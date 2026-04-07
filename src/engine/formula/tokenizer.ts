@@ -1,0 +1,147 @@
+import { Token, TokenType } from "./tokens";
+
+const CELL_REF_RE = /^(\$?)([A-Z]+)(\$?)(\d+)/i;
+
+export function tokenize(input: string): Token[] {
+  const tokens: Token[] = [];
+  let pos = 0;
+
+  while (pos < input.length) {
+    const ch = input[pos];
+
+    // Skip whitespace
+    if (ch === " " || ch === "\t") {
+      pos++;
+      continue;
+    }
+
+    // String literal
+    if (ch === '"') {
+      const start = pos;
+      pos++;
+      let value = "";
+      while (pos < input.length && input[pos] !== '"') {
+        if (input[pos] === "\\" && pos + 1 < input.length) {
+          pos++;
+          value += input[pos];
+        } else {
+          value += input[pos];
+        }
+        pos++;
+      }
+      if (pos >= input.length) {
+        throw new Error(`Unterminated string at position ${start}`);
+      }
+      pos++; // closing quote
+      tokens.push({ type: TokenType.String, value, position: start });
+      continue;
+    }
+
+    // Number literal
+    if (isDigit(ch) || (ch === "." && pos + 1 < input.length && isDigit(input[pos + 1]))) {
+      const start = pos;
+      while (pos < input.length && isDigit(input[pos])) pos++;
+      if (pos < input.length && input[pos] === ".") {
+        pos++;
+        while (pos < input.length && isDigit(input[pos])) pos++;
+      }
+      tokens.push({ type: TokenType.Number, value: input.slice(start, pos), position: start });
+      continue;
+    }
+
+    // Cell reference (starting with $) or identifier/cellref (starting with letter)
+    if (ch === "$") {
+      const start = pos;
+      const remaining = input.slice(pos);
+      const cellMatch = remaining.match(CELL_REF_RE);
+      if (cellMatch && cellMatch.index === 0) {
+        const fullMatch = cellMatch[0];
+        tokens.push({ type: TokenType.CellRef, value: fullMatch, position: start });
+        pos += fullMatch.length;
+        continue;
+      }
+      throw new Error(`Unexpected character '$' at position ${pos}`);
+    }
+
+    if (isAlpha(ch)) {
+      const start = pos;
+      // Try cell reference first: letters followed by digits, NOT followed by alphanumeric or !
+      const remaining = input.slice(pos);
+      const cellMatch = remaining.match(CELL_REF_RE);
+      if (cellMatch && cellMatch.index === 0) {
+        const fullMatch = cellMatch[0];
+        const afterMatch = pos + fullMatch.length;
+        // Only treat as cell ref if not followed by alphanumeric or ! (which would make it an identifier/sheet name)
+        if (afterMatch >= input.length || (!isAlphaNumeric(input[afterMatch]) && input[afterMatch] !== "!")) {
+          tokens.push({ type: TokenType.CellRef, value: fullMatch, position: start });
+          pos += fullMatch.length;
+          continue;
+        }
+      }
+
+      // Identifier: letters, digits, underscores
+      while (pos < input.length && isAlphaNumeric(input[pos])) pos++;
+      const word = input.slice(start, pos);
+      const upper = word.toUpperCase();
+
+      if (upper === "TRUE" || upper === "FALSE") {
+        tokens.push({ type: TokenType.Boolean, value: upper, position: start });
+      } else {
+        // Could be a sheet name (followed by !) or a function name
+        tokens.push({ type: TokenType.Identifier, value: word, position: start });
+      }
+      continue;
+    }
+
+    // Operators and punctuation
+    const start = pos;
+    switch (ch) {
+      case "+": tokens.push({ type: TokenType.Plus, value: "+", position: start }); pos++; break;
+      case "-": tokens.push({ type: TokenType.Minus, value: "-", position: start }); pos++; break;
+      case "*": tokens.push({ type: TokenType.Star, value: "*", position: start }); pos++; break;
+      case "/": tokens.push({ type: TokenType.Slash, value: "/", position: start }); pos++; break;
+      case "&": tokens.push({ type: TokenType.Ampersand, value: "&", position: start }); pos++; break;
+      case "(": tokens.push({ type: TokenType.LParen, value: "(", position: start }); pos++; break;
+      case ")": tokens.push({ type: TokenType.RParen, value: ")", position: start }); pos++; break;
+      case ",": tokens.push({ type: TokenType.Comma, value: ",", position: start }); pos++; break;
+      case ":": tokens.push({ type: TokenType.Colon, value: ":", position: start }); pos++; break;
+      case "!": tokens.push({ type: TokenType.Exclamation, value: "!", position: start }); pos++; break;
+      case ">":
+        if (pos + 1 < input.length && input[pos + 1] === "=") {
+          tokens.push({ type: TokenType.GTE, value: ">=", position: start }); pos += 2;
+        } else {
+          tokens.push({ type: TokenType.GT, value: ">", position: start }); pos++;
+        }
+        break;
+      case "<":
+        if (pos + 1 < input.length && input[pos + 1] === "=") {
+          tokens.push({ type: TokenType.LTE, value: "<=", position: start }); pos += 2;
+        } else if (pos + 1 < input.length && input[pos + 1] === ">") {
+          tokens.push({ type: TokenType.NEQ, value: "<>", position: start }); pos += 2;
+        } else {
+          tokens.push({ type: TokenType.LT, value: "<", position: start }); pos++;
+        }
+        break;
+      case "=":
+        tokens.push({ type: TokenType.EQ, value: "=", position: start }); pos++;
+        break;
+      default:
+        throw new Error(`Unexpected character '${ch}' at position ${pos}`);
+    }
+  }
+
+  tokens.push({ type: TokenType.EOF, value: "", position: pos });
+  return tokens;
+}
+
+function isDigit(ch: string): boolean {
+  return ch >= "0" && ch <= "9";
+}
+
+function isAlpha(ch: string): boolean {
+  return (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || ch === "_";
+}
+
+function isAlphaNumeric(ch: string): boolean {
+  return isAlpha(ch) || isDigit(ch);
+}

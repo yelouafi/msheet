@@ -1,0 +1,161 @@
+import { describe, it, expect } from "vitest";
+import { tokenize } from "../tokenizer";
+import { parse } from "../parser";
+import type { ASTNode } from "../ast";
+
+function parseFormula(input: string): ASTNode {
+  return parse(tokenize(input));
+}
+
+describe("parser", () => {
+  it("parses number literals", () => {
+    expect(parseFormula("42")).toMatchObject({ type: "number", value: 42 });
+  });
+
+  it("parses string literals", () => {
+    expect(parseFormula('"hello"')).toMatchObject({ type: "string", value: "hello" });
+  });
+
+  it("parses boolean literals", () => {
+    expect(parseFormula("TRUE")).toMatchObject({ type: "boolean", value: true });
+    expect(parseFormula("FALSE")).toMatchObject({ type: "boolean", value: false });
+  });
+
+  it("parses cell references", () => {
+    const ast = parseFormula("A1");
+    expect(ast).toMatchObject({
+      type: "cellRef",
+      ref: { row: 0, col: 0, absRow: false, absCol: false },
+    });
+  });
+
+  it("parses absolute cell references", () => {
+    const ast = parseFormula("$B$3");
+    expect(ast).toMatchObject({
+      type: "cellRef",
+      ref: { row: 2, col: 1, absRow: true, absCol: true },
+    });
+  });
+
+  it("parses cell ranges", () => {
+    const ast = parseFormula("A1:B10");
+    expect(ast.type).toBe("range");
+    if (ast.type === "range") {
+      expect(ast.start.row).toBe(0);
+      expect(ast.start.col).toBe(0);
+      expect(ast.end.row).toBe(9);
+      expect(ast.end.col).toBe(1);
+    }
+  });
+
+  it("parses binary addition", () => {
+    const ast = parseFormula("1 + 2");
+    expect(ast).toMatchObject({
+      type: "binaryOp",
+      op: "+",
+      left: { type: "number", value: 1 },
+      right: { type: "number", value: 2 },
+    });
+  });
+
+  it("respects operator precedence (* before +)", () => {
+    const ast = parseFormula("1 + 2 * 3");
+    expect(ast.type).toBe("binaryOp");
+    if (ast.type === "binaryOp") {
+      expect(ast.op).toBe("+");
+      expect(ast.right).toMatchObject({
+        type: "binaryOp",
+        op: "*",
+        left: { type: "number", value: 2 },
+        right: { type: "number", value: 3 },
+      });
+    }
+  });
+
+  it("respects parentheses", () => {
+    const ast = parseFormula("(1 + 2) * 3");
+    expect(ast.type).toBe("binaryOp");
+    if (ast.type === "binaryOp") {
+      expect(ast.op).toBe("*");
+      expect(ast.left).toMatchObject({
+        type: "binaryOp",
+        op: "+",
+        left: { type: "number", value: 1 },
+        right: { type: "number", value: 2 },
+      });
+    }
+  });
+
+  it("parses unary minus", () => {
+    const ast = parseFormula("-5");
+    expect(ast).toMatchObject({
+      type: "unaryOp",
+      op: "-",
+      operand: { type: "number", value: 5 },
+    });
+  });
+
+  it("parses function calls", () => {
+    const ast = parseFormula("SUM(A1:A10)");
+    expect(ast.type).toBe("functionCall");
+    if (ast.type === "functionCall") {
+      expect(ast.name).toBe("SUM");
+      expect(ast.args.length).toBe(1);
+      expect(ast.args[0].type).toBe("range");
+    }
+  });
+
+  it("parses function calls with multiple args", () => {
+    const ast = parseFormula("IF(A1 > 0, A1, 0)");
+    expect(ast.type).toBe("functionCall");
+    if (ast.type === "functionCall") {
+      expect(ast.name).toBe("IF");
+      expect(ast.args.length).toBe(3);
+    }
+  });
+
+  it("parses nested function calls", () => {
+    const ast = parseFormula("SUM(A1:A10) + IF(B1 > 0, B1, 0)");
+    expect(ast.type).toBe("binaryOp");
+  });
+
+  it("parses cross-sheet references", () => {
+    const ast = parseFormula("Sheet2!A1");
+    expect(ast.type).toBe("cellRef");
+    if (ast.type === "cellRef") {
+      expect(ast.ref.sheet).toBe("Sheet2");
+      expect(ast.ref.row).toBe(0);
+      expect(ast.ref.col).toBe(0);
+    }
+  });
+
+  it("parses cross-sheet ranges", () => {
+    const ast = parseFormula("Sheet2!A1:B10");
+    expect(ast.type).toBe("range");
+    if (ast.type === "range") {
+      expect(ast.start.sheet).toBe("Sheet2");
+      expect(ast.end.sheet).toBe("Sheet2");
+    }
+  });
+
+  it("parses comparison operators", () => {
+    const ast = parseFormula("A1 >= 10");
+    expect(ast.type).toBe("binaryOp");
+    if (ast.type === "binaryOp") {
+      expect(ast.op).toBe(">=");
+    }
+  });
+
+  it("parses string concatenation", () => {
+    const ast = parseFormula('"hello" & " " & "world"');
+    expect(ast.type).toBe("binaryOp");
+  });
+
+  it("throws on unexpected tokens", () => {
+    expect(() => parseFormula("1 +")).toThrow();
+  });
+
+  it("throws on trailing tokens", () => {
+    expect(() => parseFormula("1 2")).toThrow();
+  });
+});

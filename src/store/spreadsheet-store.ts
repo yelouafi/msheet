@@ -1,12 +1,15 @@
 import { create } from "zustand";
 import type { CellCoord, CellData, CellFormat, SelectionState, Worksheet } from "../core/types";
-import { cellKey, coordToLabel } from "../core/cell-address";
-import { DEFAULT_COLS, DEFAULT_ROWS } from "../config";
-import { parseInput, recalculate } from "./recalc";
-import { withHistory, undo as undoFn, redo as redoFn, HistoryEntry } from "./history";
-import { createSelection, getSelectionBounds, iterateSelection } from "../selection/selection-model";
-import { loadState, debouncedSave, PersistedState } from "./persistence";
+import type { HistoryEntry } from "./history";
+import {
+  SpreadsheetEngine,
+  type PersistenceAdapter,
+} from "../engine/SpreadsheetEngine";
+import { loadState, debouncedSave } from "./persistence";
 
+// ---------------------------------------------------------------------------
+// Store interface — kept identical so UI components don't change
+// ---------------------------------------------------------------------------
 export interface SpreadsheetStore {
   // Data
   sheets: Record<string, Worksheet>;
@@ -17,16 +20,16 @@ export interface SpreadsheetStore {
   // Selection
   selection: SelectionState;
   editingCell: CellCoord | null;
-  editingSheetId: string | null; // sheet where the cell being edited lives
+  editingSheetId: string | null;
   editValue: string;
   editCursorPos: number;
 
   // Formula click/arrow-to-insert state
-  formulaRefAnchor: CellCoord | null; // the anchor cell of the current ref insertion
-  formulaRefCurrent: CellCoord | null; // the current cell (for arrow key navigation)
-  formulaRefSheetId: string | null; // sheet where the current formula ref anchor lives
-  formulaRefInsertPos: number; // where in editValue the ref text was inserted
-  formulaRefLength: number; // length of the inserted ref text (so we can replace on drag/arrow)
+  formulaRefAnchor: CellCoord | null;
+  formulaRefCurrent: CellCoord | null;
+  formulaRefSheetId: string | null;
+  formulaRefInsertPos: number;
+  formulaRefLength: number;
 
   // History
   undoStack: HistoryEntry[];
@@ -53,7 +56,7 @@ export interface SpreadsheetStore {
   commitEdit: () => void;
   cancelEdit: () => void;
 
-  // Formula ref insertion (click/arrow-to-insert cell references)
+  // Formula ref insertion
   isFormulaMode: () => boolean;
   isAtRefInsertPoint: () => boolean;
   insertFormulaRef: (coord: CellCoord) => void;
@@ -85,533 +88,73 @@ export interface SpreadsheetStore {
   getCellData: (sheetId: string, row: number, col: number) => CellData | undefined;
 }
 
-function createSheet(id: string, name: string): Worksheet {
-  return { id, name, cells: {}, columnWidths: {}, rowHeights: {} };
-}
+// ---------------------------------------------------------------------------
+// localStorage persistence adapter
+// ---------------------------------------------------------------------------
+const localStorageAdapter: PersistenceAdapter = {
+  load: loadState,
+  save: debouncedSave,
+};
 
-let sheetCounter = 0;
-function nextSheetId(): string {
-  return `sheet_${++sheetCounter}`;
-}
+// ---------------------------------------------------------------------------
+// Shared engine instance
+// ---------------------------------------------------------------------------
+const engine = new SpreadsheetEngine({ persistence: localStorageAdapter });
 
-function initState(): Pick<SpreadsheetStore, "sheets" | "sheetOrder" | "activeSheetId"> {
-  const persisted = loadState();
-  if (persisted) {
-    // Re-parse all formulas and recalculate
-    for (const sheet of Object.values(persisted.sheets)) {
-      for (const cell of Object.values(sheet.cells)) {
-        parseInput(cell as CellData);
-      }
-    }
-    recalculate(persisted.sheets as Record<string, Worksheet>, persisted.sheetOrder);
-    // Set counter to avoid id collisions
-    sheetCounter = persisted.sheetOrder.length;
-    return persisted as Pick<SpreadsheetStore, "sheets" | "sheetOrder" | "activeSheetId">;
-  }
+// Re-export for direct access if needed
+export { engine };
 
-  const id = nextSheetId();
-  const sheet = createSheet(id, "Sheet1");
-  return {
-    sheets: { [id]: sheet },
-    sheetOrder: [id],
-    activeSheetId: id,
-  };
-}
-
-function persistState(state: SpreadsheetStore): void {
-  const data: PersistedState = {
-    sheets: state.sheets,
-    sheetOrder: state.sheetOrder,
-    activeSheetId: state.activeSheetId,
-  };
-  debouncedSave(data);
-}
-
-export const useSpreadsheetStore = create<SpreadsheetStore>((set, get) => {
-  const initial = initState();
-
-  function doRecalc(): void {
-    const { sheets, sheetOrder } = get();
-    recalculate(sheets, sheetOrder);
-  }
-
-  /** Build a cell label, prefixed with sheet name if on a different sheet than the one being edited */
-  function makeRefLabel(coord: CellCoord, refSheetId: string): string {
-    const { editingSheetId, sheets } = get();
-    const label = coordToLabel(coord);
-    if (editingSheetId && refSheetId !== editingSheetId) {
-      return `${sheets[refSheetId].name}!${label}`;
-    }
-    return label;
-  }
-
-  /** Build a range label like "A1:B3" or "Sheet2!A1:B3" */
-  function makeRangeLabel(anchor: CellCoord, end: CellCoord, refSheetId: string): string {
-    const { editingSheetId, sheets } = get();
-    const prefix = (editingSheetId && refSheetId !== editingSheetId) ? `${sheets[refSheetId].name}!` : "";
-    return `${prefix}${coordToLabel(anchor)}:${coordToLabel(end)}`;
-  }
-
-  function withUndoHistory(action: () => void): void {
-    withHistory(
-      () => get().sheets,
-      () => ({ undoStack: get().undoStack, redoStack: get().redoStack }),
-      (h) => set(h),
-      (sheets) => set({ sheets }),
-      action,
-    );
-  }
+// ---------------------------------------------------------------------------
+// Zustand store — thin wrapper that syncs from engine state
+// ---------------------------------------------------------------------------
+export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
+  // Sync engine state → Zustand whenever engine notifies
+  engine.subscribe(() => {
+    set(engine.getState());
+  });
 
   return {
-    ...initial,
-    config: { rows: DEFAULT_ROWS, cols: DEFAULT_COLS },
-    selection: createSelection({ row: 0, col: 0 }),
-    editingCell: null,
-    editingSheetId: null,
-    editValue: "",
-    editCursorPos: 0,
-    formulaRefAnchor: null,
-    formulaRefCurrent: null,
-    formulaRefSheetId: null,
-    formulaRefInsertPos: 0,
-    formulaRefLength: 0,
-    undoStack: [],
-    redoStack: [],
-    clipboard: null,
-    clipboardMode: null,
+    // Spread current engine state as initial values
+    ...engine.getState(),
 
-    setCellInput(row, col, input) {
-      withUndoHistory(() => {
-        const { sheets, activeSheetId } = get();
-        const sheet = sheets[activeSheetId];
-        const key = cellKey(row, col);
+    // Delegate every action to engine
+    setCellInput: (row, col, input) => engine.setCellInput(row, col, input),
+    clearSelectedCells: () => engine.clearSelectedCells(),
+    formatSelectedCells: (format) => engine.formatSelectedCells(format),
 
-        if (input.trim() === "") {
-          delete sheet.cells[key];
-        } else {
-          const cell: CellData = sheet.cells[key] ?? { input: "", value: null };
-          cell.input = input;
-          parseInput(cell);
-          sheet.cells[key] = cell;
-        }
+    setActiveCell: (coord) => engine.setActiveCell(coord),
+    setSelection: (anchor, extent) => engine.setSelection(anchor, extent),
+    extendSelection: (extent) => engine.extendSelection(extent),
 
-        doRecalc();
-        set({ sheets: { ...sheets } });
-      });
-      persistState(get());
-    },
+    startEditing: (initialValue?) => engine.startEditing(initialValue),
+    setEditValue: (value) => engine.setEditValue(value),
+    setEditCursorPos: (pos) => engine.setEditCursorPos(pos),
+    commitEdit: () => engine.commitEdit(),
+    cancelEdit: () => engine.cancelEdit(),
 
-    clearSelectedCells() {
-      withUndoHistory(() => {
-        const { sheets, activeSheetId, selection } = get();
-        const sheet = sheets[activeSheetId];
-        for (const coord of iterateSelection(selection)) {
-          const key = cellKey(coord.row, coord.col);
-          if (sheet.cells[key]) {
-            // Preserve formatting, clear content
-            const cell = sheet.cells[key];
-            sheet.cells[key] = { ...cell, input: "", value: null, formula: undefined };
-          }
-        }
-        doRecalc();
-        set({ sheets: { ...sheets } });
-      });
-      persistState(get());
-    },
+    isFormulaMode: () => engine.isFormulaMode(),
+    isAtRefInsertPoint: () => engine.isAtRefInsertPoint(),
+    insertFormulaRef: (coord) => engine.insertFormulaRef(coord),
+    extendFormulaRef: (coord) => engine.extendFormulaRef(coord),
+    moveFormulaRef: (dRow, dCol, extend) => engine.moveFormulaRef(dRow, dCol, extend),
+    finishFormulaRef: () => engine.finishFormulaRef(),
 
-    formatSelectedCells(format) {
-      withUndoHistory(() => {
-        const { sheets, activeSheetId, selection } = get();
-        const sheet = sheets[activeSheetId];
-        for (const coord of iterateSelection(selection)) {
-          const key = cellKey(coord.row, coord.col);
-          if (!sheet.cells[key]) {
-            sheet.cells[key] = { input: "", value: null };
-          }
-          sheet.cells[key].format = { ...sheet.cells[key].format, ...format };
-        }
-        set({ sheets: { ...sheets } });
-      });
-      persistState(get());
-    },
+    addSheet: () => engine.addSheet(),
+    removeSheet: (sheetId) => engine.removeSheet(sheetId),
+    renameSheet: (sheetId, name) => engine.renameSheet(sheetId, name),
+    setActiveSheet: (sheetId) => engine.setActiveSheet(sheetId),
 
-    setActiveCell(coord) {
-      set({
-        selection: createSelection(coord),
-        editingCell: null,
-      });
-    },
+    setColumnWidth: (col, width) => engine.setColumnWidth(col, width),
+    setRowHeight: (row, height) => engine.setRowHeight(row, height),
 
-    setSelection(anchor, extent) {
-      set({
-        selection: {
-          activeCell: anchor,
-          ranges: [{ start: anchor, end: extent }],
-        },
-      });
-    },
+    copy: () => engine.copy(),
+    cut: () => engine.cut(),
+    paste: () => engine.paste(),
 
-    extendSelection(extent) {
-      const { selection } = get();
-      const lastRange = selection.ranges[selection.ranges.length - 1];
-      const newRange = { ...lastRange, end: extent };
-      set({
-        selection: {
-          ...selection,
-          ranges: [...selection.ranges.slice(0, -1), newRange],
-        },
-      });
-    },
+    undo: () => engine.undo(),
+    redo: () => engine.redo(),
 
-    startEditing(initialValue) {
-      const { selection, sheets, activeSheetId } = get();
-      const { activeCell } = selection;
-      const sheet = sheets[activeSheetId];
-      const cell = sheet.cells[cellKey(activeCell.row, activeCell.col)];
-      const value = initialValue ?? cell?.input ?? "";
-      set({
-        editingCell: activeCell,
-        editingSheetId: activeSheetId,
-        editValue: value,
-        editCursorPos: value.length,
-        formulaRefAnchor: null,
-        formulaRefCurrent: null,
-        formulaRefSheetId: null,
-        formulaRefInsertPos: 0,
-        formulaRefLength: 0,
-      });
-    },
-
-    setEditValue(value) {
-      set({ editValue: value });
-    },
-
-    setEditCursorPos(pos) {
-      set({ editCursorPos: pos });
-    },
-
-    commitEdit() {
-      const { editingCell, editValue, editingSheetId, activeSheetId } = get();
-      if (!editingCell) return;
-      const targetSheet = editingSheetId ?? activeSheetId;
-      // Switch back to editing sheet so setCellInput writes to the correct sheet
-      if (targetSheet !== activeSheetId) {
-        set({ activeSheetId: targetSheet });
-      }
-      get().setCellInput(editingCell.row, editingCell.col, editValue);
-      set({
-        editingCell: null,
-        editingSheetId: null,
-        editValue: "",
-        selection: createSelection(editingCell),
-        formulaRefAnchor: null,
-        formulaRefCurrent: null,
-        formulaRefSheetId: null,
-      });
-    },
-
-    cancelEdit() {
-      const { editingSheetId, activeSheetId } = get();
-      const targetSheet = editingSheetId ?? activeSheetId;
-      set({
-        activeSheetId: targetSheet,
-        editingCell: null,
-        editingSheetId: null,
-        editValue: "",
-        formulaRefAnchor: null,
-        formulaRefCurrent: null,
-        formulaRefSheetId: null,
-      });
-    },
-
-    isFormulaMode() {
-      const { editingCell, editValue } = get();
-      return editingCell !== null && editValue.trimStart().startsWith("=");
-    },
-
-    isAtRefInsertPoint() {
-      const { editValue, editCursorPos, formulaRefAnchor } = get();
-      // If we're already navigating a ref, stay in ref mode
-      if (formulaRefAnchor) return true;
-      // Only trigger when cursor is at the very end of the formula
-      if (editCursorPos !== editValue.length) return false;
-      if (editValue.length === 0) return false;
-      const lastChar = editValue[editValue.length - 1];
-      return "=+-*/(&,><:".includes(lastChar);
-    },
-
-    insertFormulaRef(coord) {
-      const { editValue, editCursorPos, activeSheetId } = get();
-      const label = makeRefLabel(coord, activeSheetId);
-      const pos = editCursorPos;
-
-      const before = editValue.slice(0, pos);
-      const after = editValue.slice(pos);
-
-      // Replace any partial ref/text at cursor
-      const partialMatch = before.match(/[\w$]*$/);
-      const partialLen = partialMatch ? partialMatch[0].length : 0;
-
-      const newBefore = before.slice(0, before.length - partialLen);
-      const newValue = newBefore + label + after;
-      const newCursorPos = newBefore.length + label.length;
-
-      set({
-        editValue: newValue,
-        editCursorPos: newCursorPos,
-        formulaRefAnchor: coord,
-        formulaRefCurrent: coord,
-        formulaRefSheetId: activeSheetId,
-        formulaRefInsertPos: newBefore.length,
-        formulaRefLength: label.length,
-      });
-    },
-
-    extendFormulaRef(coord) {
-      const { formulaRefAnchor, formulaRefSheetId, formulaRefInsertPos, formulaRefLength, editValue, activeSheetId } = get();
-      if (!formulaRefAnchor) return;
-
-      const refSheet = formulaRefSheetId ?? activeSheetId;
-      const anchor = formulaRefAnchor;
-      let refText: string;
-      if (anchor.row === coord.row && anchor.col === coord.col) {
-        refText = makeRefLabel(anchor, refSheet);
-      } else {
-        refText = makeRangeLabel(anchor, coord, refSheet);
-      }
-
-      const before = editValue.slice(0, formulaRefInsertPos);
-      const after = editValue.slice(formulaRefInsertPos + formulaRefLength);
-      const newValue = before + refText + after;
-
-      set({
-        editValue: newValue,
-        editCursorPos: formulaRefInsertPos + refText.length,
-        formulaRefCurrent: coord,
-        formulaRefLength: refText.length,
-      });
-    },
-
-    moveFormulaRef(dRow, dCol, extend) {
-      const state = get();
-      const { formulaRefCurrent, formulaRefAnchor, editingCell, config, activeSheetId } = state;
-
-      // Determine the cell to move from
-      const from = formulaRefCurrent ?? editingCell!;
-      const newRow = Math.max(0, Math.min(config.rows - 1, from.row + dRow));
-      const newCol = Math.max(0, Math.min(config.cols - 1, from.col + dCol));
-      const target = { row: newRow, col: newCol };
-
-      if (!formulaRefAnchor) {
-        // First arrow press — insert a new ref
-        state.insertFormulaRef(target);
-      } else if (extend) {
-        // Shift+arrow — extend to range
-        state.extendFormulaRef(target);
-      } else {
-        // Move the entire ref (replace anchor)
-        const { formulaRefInsertPos, formulaRefLength, editValue, formulaRefSheetId } = state;
-        const refSheet = formulaRefSheetId ?? activeSheetId;
-        const label = makeRefLabel(target, refSheet);
-        const before = editValue.slice(0, formulaRefInsertPos);
-        const after = editValue.slice(formulaRefInsertPos + formulaRefLength);
-        const newValue = before + label + after;
-
-        set({
-          editValue: newValue,
-          editCursorPos: formulaRefInsertPos + label.length,
-          formulaRefAnchor: target,
-          formulaRefCurrent: target,
-          formulaRefLength: label.length,
-        });
-      }
-    },
-
-    finishFormulaRef() {
-      set({ formulaRefAnchor: null, formulaRefCurrent: null, formulaRefSheetId: null });
-    },
-
-    addSheet() {
-      const id = nextSheetId();
-      const { sheets, sheetOrder } = get();
-      const name = `Sheet${sheetOrder.length + 1}`;
-      const sheet = createSheet(id, name);
-      set({
-        sheets: { ...sheets, [id]: sheet },
-        sheetOrder: [...sheetOrder, id],
-        activeSheetId: id,
-        selection: createSelection({ row: 0, col: 0 }),
-        editingCell: null,
-      });
-      persistState(get());
-    },
-
-    removeSheet(sheetId) {
-      const { sheets, sheetOrder, activeSheetId } = get();
-      if (sheetOrder.length <= 1) return; // Can't remove last sheet
-      const newOrder = sheetOrder.filter((id) => id !== sheetId);
-      const newSheets = { ...sheets };
-      delete newSheets[sheetId];
-      const newActive = activeSheetId === sheetId ? newOrder[0] : activeSheetId;
-      set({
-        sheets: newSheets,
-        sheetOrder: newOrder,
-        activeSheetId: newActive,
-        selection: createSelection({ row: 0, col: 0 }),
-        editingCell: null,
-      });
-      doRecalc();
-      persistState(get());
-    },
-
-    renameSheet(sheetId, name) {
-      const { sheets } = get();
-      const sheet = sheets[sheetId];
-      if (!sheet) return;
-      sheet.name = name;
-      set({ sheets: { ...sheets } });
-      doRecalc();
-      persistState(get());
-    },
-
-    setActiveSheet(sheetId) {
-      if (get().isFormulaMode()) {
-        // During formula editing, just switch the view — keep editing state
-        set({ activeSheetId: sheetId });
-      } else {
-        set({
-          activeSheetId: sheetId,
-          selection: createSelection({ row: 0, col: 0 }),
-          editingCell: null,
-          editingSheetId: null,
-        });
-      }
-    },
-
-    setColumnWidth(col, width) {
-      const { sheets, activeSheetId } = get();
-      const sheet = sheets[activeSheetId];
-      sheet.columnWidths[col] = Math.max(30, width);
-      set({ sheets: { ...sheets } });
-      persistState(get());
-    },
-
-    setRowHeight(row, height) {
-      const { sheets, activeSheetId } = get();
-      const sheet = sheets[activeSheetId];
-      sheet.rowHeights[row] = Math.max(16, height);
-      set({ sheets: { ...sheets } });
-      persistState(get());
-    },
-
-    copy() {
-      const { selection, sheets, activeSheetId } = get();
-      const sheet = sheets[activeSheetId];
-      const bounds = getSelectionBounds(selection);
-      const cells: Record<string, CellData> = {};
-      for (const coord of iterateSelection(selection)) {
-        const key = cellKey(coord.row, coord.col);
-        const cell = sheet.cells[key];
-        if (cell) {
-          // Store relative to selection origin
-          const relKey = cellKey(coord.row - bounds.topLeft.row, coord.col - bounds.topLeft.col);
-          cells[relKey] = { ...cell, format: cell.format ? { ...cell.format } : undefined };
-        }
-      }
-      set({ clipboard: { cells, bounds }, clipboardMode: "copy" });
-    },
-
-    cut() {
-      get().copy();
-      set({ clipboardMode: "cut" });
-    },
-
-    paste() {
-      const { clipboard, clipboardMode, selection, sheets, activeSheetId } = get();
-      if (!clipboard) return;
-
-      withUndoHistory(() => {
-        const sheet = sheets[activeSheetId];
-        const { activeCell } = selection;
-        const { topLeft, bottomRight } = clipboard.bounds;
-        const rows = bottomRight.row - topLeft.row + 1;
-        const cols = bottomRight.col - topLeft.col + 1;
-
-        for (let r = 0; r < rows; r++) {
-          for (let c = 0; c < cols; c++) {
-            const srcKey = cellKey(r, c);
-            const dstKey = cellKey(activeCell.row + r, activeCell.col + c);
-            const srcCell = clipboard.cells[srcKey];
-            if (srcCell) {
-              const newCell: CellData = { input: srcCell.input, value: null, format: srcCell.format ? { ...srcCell.format } : undefined };
-              parseInput(newCell);
-              sheet.cells[dstKey] = newCell;
-            }
-          }
-        }
-
-        // If cut, clear source cells
-        if (clipboardMode === "cut") {
-          const { topLeft: srcTL } = clipboard.bounds;
-          for (let r = 0; r < rows; r++) {
-            for (let c = 0; c < cols; c++) {
-              const key = cellKey(srcTL.row + r, srcTL.col + c);
-              delete sheet.cells[key];
-            }
-          }
-          set({ clipboard: null, clipboardMode: null });
-        }
-
-        doRecalc();
-        set({ sheets: { ...sheets } });
-      });
-      persistState(get());
-    },
-
-    undo() {
-      undoFn(
-        () => get().sheets,
-        () => ({ undoStack: get().undoStack, redoStack: get().redoStack }),
-        (h) => set(h),
-        (sheets) => {
-          // Re-parse and recalc after undo
-          for (const sheet of Object.values(sheets)) {
-            for (const cell of Object.values(sheet.cells)) {
-              parseInput(cell);
-            }
-          }
-          recalculate(sheets, get().sheetOrder);
-          set({ sheets });
-        },
-      );
-      persistState(get());
-    },
-
-    redo() {
-      redoFn(
-        () => get().sheets,
-        () => ({ undoStack: get().undoStack, redoStack: get().redoStack }),
-        (h) => set(h),
-        (sheets) => {
-          for (const sheet of Object.values(sheets)) {
-            for (const cell of Object.values(sheet.cells)) {
-              parseInput(cell);
-            }
-          }
-          recalculate(sheets, get().sheetOrder);
-          set({ sheets });
-        },
-      );
-      persistState(get());
-    },
-
-    getActiveSheet() {
-      const { sheets, activeSheetId } = get();
-      return sheets[activeSheetId];
-    },
-
-    getCellData(sheetId, row, col) {
-      return get().sheets[sheetId]?.cells[cellKey(row, col)];
-    },
+    getActiveSheet: () => engine.getActiveSheet(),
+    getCellData: (sheetId, row, col) => engine.getCellData(sheetId, row, col),
   };
 });

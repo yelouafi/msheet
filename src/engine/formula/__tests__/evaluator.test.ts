@@ -1,0 +1,202 @@
+import { describe, it, expect } from "vitest";
+import { tokenize } from "../tokenizer";
+import { parse } from "../parser";
+import { evaluate, EvalContext } from "../evaluator";
+import type { CellValue } from "../../core/types";
+import { SpreadsheetError, ErrorType } from "../../core/errors";
+
+function makeContext(cells: Record<string, CellValue> = {}): EvalContext {
+  return {
+    currentSheet: "Sheet1",
+    getCellValue(_sheet: string, row: number, col: number): CellValue {
+      const key = `${row},${col}`;
+      return cells[key] ?? null;
+    },
+    getRangeValues(_sheet: string, startRow: number, startCol: number, endRow: number, endCol: number): CellValue[][] {
+      const result: CellValue[][] = [];
+      for (let r = startRow; r <= endRow; r++) {
+        const row: CellValue[] = [];
+        for (let c = startCol; c <= endCol; c++) {
+          const key = `${r},${c}`;
+          row.push(cells[key] ?? null);
+        }
+        result.push(row);
+      }
+      return result;
+    },
+  };
+}
+
+function evalFormula(input: string, cells: Record<string, CellValue> = {}): CellValue {
+  const ast = parse(tokenize(input));
+  return evaluate(ast, makeContext(cells));
+}
+
+describe("evaluator", () => {
+  describe("literals", () => {
+    it("evaluates numbers", () => {
+      expect(evalFormula("42")).toBe(42);
+    });
+
+    it("evaluates strings", () => {
+      expect(evalFormula('"hello"')).toBe("hello");
+    });
+
+    it("evaluates booleans", () => {
+      expect(evalFormula("TRUE")).toBe(true);
+      expect(evalFormula("FALSE")).toBe(false);
+    });
+  });
+
+  describe("arithmetic", () => {
+    it("adds", () => expect(evalFormula("1 + 2")).toBe(3));
+    it("subtracts", () => expect(evalFormula("10 - 3")).toBe(7));
+    it("multiplies", () => expect(evalFormula("4 * 5")).toBe(20));
+    it("divides", () => expect(evalFormula("10 / 4")).toBe(2.5));
+    it("respects precedence", () => expect(evalFormula("1 + 2 * 3")).toBe(7));
+    it("respects parentheses", () => expect(evalFormula("(1 + 2) * 3")).toBe(9));
+    it("handles unary minus", () => expect(evalFormula("-5")).toBe(-5));
+    it("handles double negation", () => expect(evalFormula("--5")).toBe(5));
+
+    it("returns #DIV/0! on division by zero", () => {
+      const result = evalFormula("10 / 0");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.DIV0);
+    });
+  });
+
+  describe("string concatenation", () => {
+    it("concatenates with &", () => {
+      expect(evalFormula('"hello" & " " & "world"')).toBe("hello world");
+    });
+  });
+
+  describe("comparisons", () => {
+    it("greater than", () => expect(evalFormula("5 > 3")).toBe(true));
+    it("less than", () => expect(evalFormula("3 < 5")).toBe(true));
+    it("equal", () => expect(evalFormula("5 = 5")).toBe(true));
+    it("not equal", () => expect(evalFormula("5 <> 3")).toBe(true));
+    it("greater or equal", () => expect(evalFormula("5 >= 5")).toBe(true));
+    it("less or equal", () => expect(evalFormula("3 <= 5")).toBe(true));
+  });
+
+  describe("cell references", () => {
+    it("reads cell values", () => {
+      expect(evalFormula("A1 + B1", { "0,0": 10, "0,1": 20 })).toBe(30);
+    });
+
+    it("treats empty cells as null (0 in arithmetic)", () => {
+      expect(evalFormula("A1 + 1")).toBe(1);
+    });
+  });
+
+  describe("functions", () => {
+    it("SUM", () => {
+      const cells = { "0,0": 1, "1,0": 2, "2,0": 3 };
+      expect(evalFormula("SUM(A1:A3)", cells)).toBe(6);
+    });
+
+    it("AVG", () => {
+      const cells = { "0,0": 10, "1,0": 20, "2,0": 30 };
+      expect(evalFormula("AVG(A1:A3)", cells)).toBe(20);
+    });
+
+    it("MIN", () => {
+      const cells = { "0,0": 5, "1,0": 2, "2,0": 8 };
+      expect(evalFormula("MIN(A1:A3)", cells)).toBe(2);
+    });
+
+    it("MAX", () => {
+      const cells = { "0,0": 5, "1,0": 2, "2,0": 8 };
+      expect(evalFormula("MAX(A1:A3)", cells)).toBe(8);
+    });
+
+    it("COUNT", () => {
+      const cells = { "0,0": 1, "1,0": "hello", "2,0": 3 };
+      expect(evalFormula("COUNT(A1:A3)", cells)).toBe(2);
+    });
+
+    it("IF true branch", () => {
+      expect(evalFormula("IF(TRUE, 1, 2)")).toBe(1);
+    });
+
+    it("IF false branch", () => {
+      expect(evalFormula("IF(FALSE, 1, 2)")).toBe(2);
+    });
+
+    it("IF with condition expression", () => {
+      const cells = { "0,0": 10 };
+      expect(evalFormula("IF(A1 > 5, A1, 0)", cells)).toBe(10);
+    });
+
+    it("CONCATENATE", () => {
+      expect(evalFormula('CONCATENATE("a", "b", "c")')).toBe("abc");
+    });
+
+    it("LEN", () => {
+      expect(evalFormula('LEN("hello")')).toBe(5);
+    });
+
+    it("UPPER", () => {
+      expect(evalFormula('UPPER("hello")')).toBe("HELLO");
+    });
+
+    it("LOWER", () => {
+      expect(evalFormula('LOWER("HELLO")')).toBe("hello");
+    });
+
+    it("ABS", () => {
+      expect(evalFormula("ABS(-5)")).toBe(5);
+    });
+
+    it("ROUND", () => {
+      expect(evalFormula("ROUND(3.14159, 2)")).toBe(3.14);
+    });
+
+    it("MOD", () => {
+      expect(evalFormula("MOD(10, 3)")).toBe(1);
+    });
+
+    it("POWER", () => {
+      expect(evalFormula("POWER(2, 10)")).toBe(1024);
+    });
+
+    it("returns #NAME? for unknown functions", () => {
+      const result = evalFormula("UNKNOWN(1)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NAME);
+    });
+  });
+
+  describe("error propagation", () => {
+    it("propagates errors through arithmetic", () => {
+      const cells = { "0,0": new SpreadsheetError(ErrorType.REF) };
+      const result = evalFormula("A1 + 1", cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.REF);
+    });
+
+    it("returns #VALUE! for range used outside function", () => {
+      // This tests a direct range node being evaluated as an expression
+      // In practice the parser produces ranges only in valid contexts,
+      // but the evaluator handles it defensively
+      const ast = parse(tokenize("A1:B2"));
+      const result = evaluate(ast, makeContext());
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    });
+  });
+
+  describe("type coercion", () => {
+    it("coerces string to number in arithmetic", () => {
+      const cells = { "0,0": "5" };
+      expect(evalFormula("A1 + 3", cells)).toBe(8);
+    });
+
+    it("returns #VALUE! for non-numeric string in arithmetic", () => {
+      const cells = { "0,0": "hello" };
+      const result = evalFormula("A1 + 1", cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+    });
+  });
+});

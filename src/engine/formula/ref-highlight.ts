@@ -1,0 +1,184 @@
+import type { CellCoord } from "../core/types";
+import type { ASTNode } from "./ast";
+import { tokenize } from "./tokenizer";
+import { parse } from "./parser";
+import { TokenType, Token } from "./tokens";
+import { letterToCol } from "../core/cell-address";
+
+export const REF_COLORS = [
+  "#4285f4", // blue
+  "#ea4335", // red
+  "#34a853", // green
+  "#ff6d01", // orange
+  "#46bdc6", // teal
+  "#7b1fa2", // purple
+  "#f538a0", // pink
+  "#00897b", // dark teal
+];
+
+export interface FormulaRef {
+  start: number; // position in formula string (after "=")
+  end: number;
+  label: string;
+  color: string;
+  cells: CellCoord[];
+  sheet?: string; // sheet name if cross-sheet ref, undefined for same-sheet
+}
+
+function parseCellRefToken(value: string): CellCoord {
+  const match = value.match(/^\$?([A-Z]+)\$?(\d+)$/i);
+  if (!match) return { row: 0, col: 0 };
+  return {
+    col: letterToCol(match[1].toUpperCase()),
+    row: parseInt(match[2], 10) - 1,
+  };
+}
+
+function cellsForRange(start: CellCoord, end: CellCoord): CellCoord[] {
+  const cells: CellCoord[] = [];
+  const minRow = Math.min(start.row, end.row);
+  const maxRow = Math.max(start.row, end.row);
+  const minCol = Math.min(start.col, end.col);
+  const maxCol = Math.max(start.col, end.col);
+  for (let r = minRow; r <= maxRow; r++) {
+    for (let c = minCol; c <= maxCol; c++) {
+      cells.push({ row: r, col: c });
+    }
+  }
+  return cells;
+}
+
+// --- AST-based extraction (for complete formulas) ---
+
+function collectRefsFromAST(node: ASTNode, out: { start: number; end: number; cells: CellCoord[]; sheet?: string }[]): void {
+  switch (node.type) {
+    case "cellRef":
+      out.push({
+        start: node.span.start,
+        end: node.span.end,
+        cells: [{ row: node.ref.row, col: node.ref.col }],
+        sheet: node.ref.sheet,
+      });
+      break;
+    case "range":
+      out.push({
+        start: node.span.start,
+        end: node.span.end,
+        cells: cellsForRange(
+          { row: node.start.row, col: node.start.col },
+          { row: node.end.row, col: node.end.col },
+        ),
+        sheet: node.start.sheet,
+      });
+      break;
+    case "binaryOp":
+      collectRefsFromAST(node.left, out);
+      collectRefsFromAST(node.right, out);
+      break;
+    case "unaryOp":
+      collectRefsFromAST(node.operand, out);
+      break;
+    case "functionCall":
+      for (const arg of node.args) collectRefsFromAST(arg, out);
+      break;
+    case "number":
+    case "string":
+    case "boolean":
+      break;
+  }
+}
+
+// --- Token-based extraction (fallback for incomplete formulas) ---
+
+function collectRefsFromTokens(tokens: Token[]): { start: number; end: number; cells: CellCoord[]; sheet?: string }[] {
+  const out: { start: number; end: number; cells: CellCoord[]; sheet?: string }[] = [];
+  let i = 0;
+  while (i < tokens.length) {
+    const tok = tokens[i];
+
+    // Check for sheet-qualified ref: Identifier ! CellRef
+    if (tok.type === TokenType.Identifier && i + 2 < tokens.length && tokens[i + 1].type === TokenType.Exclamation && tokens[i + 2].type === TokenType.CellRef) {
+      const sheetName = tok.value;
+      const cellTok = tokens[i + 2];
+      const startCoord = parseCellRefToken(cellTok.value);
+      // Check for range: Sheet!CellRef : CellRef
+      if (i + 4 < tokens.length && tokens[i + 3].type === TokenType.Colon && tokens[i + 4].type === TokenType.CellRef) {
+        const endTok = tokens[i + 4];
+        const endCoord = parseCellRefToken(endTok.value);
+        out.push({
+          start: tok.position,
+          end: endTok.position + endTok.value.length,
+          cells: cellsForRange(startCoord, endCoord),
+          sheet: sheetName,
+        });
+        i += 5;
+      } else {
+        out.push({
+          start: tok.position,
+          end: cellTok.position + cellTok.value.length,
+          cells: [startCoord],
+          sheet: sheetName,
+        });
+        i += 3;
+      }
+    } else if (tok.type === TokenType.CellRef) {
+      const startCoord = parseCellRefToken(tok.value);
+      // Check for range: CellRef : CellRef
+      if (i + 2 < tokens.length && tokens[i + 1].type === TokenType.Colon && tokens[i + 2].type === TokenType.CellRef) {
+        const endTok = tokens[i + 2];
+        const endCoord = parseCellRefToken(endTok.value);
+        out.push({
+          start: tok.position,
+          end: endTok.position + endTok.value.length,
+          cells: cellsForRange(startCoord, endCoord),
+        });
+        i += 3;
+      } else {
+        out.push({
+          start: tok.position,
+          end: tok.position + tok.value.length,
+          cells: [startCoord],
+        });
+        i++;
+      }
+    } else {
+      i++;
+    }
+  }
+  return out;
+}
+
+/**
+ * Extract cell references from a formula string (without "=").
+ * Uses the AST when the formula is complete, falls back to the tokenizer
+ * for incomplete formulas (e.g. during typing/dragging).
+ */
+export function extractFormulaRefs(formula: string): FormulaRef[] {
+  let raw: { start: number; end: number; cells: CellCoord[]; sheet?: string }[];
+
+  try {
+    const tokens = tokenize(formula);
+    try {
+      const ast = parse(tokens);
+      raw = [];
+      collectRefsFromAST(ast, raw);
+    } catch {
+      // Parse failed (incomplete formula) — use tokens directly
+      raw = collectRefsFromTokens(tokens);
+    }
+  } catch {
+    // Tokenizer failed — nothing to extract
+    return [];
+  }
+
+  raw.sort((a, b) => a.start - b.start);
+
+  return raw.map((r, i) => ({
+    start: r.start,
+    end: r.end,
+    label: formula.slice(r.start, r.end),
+    color: REF_COLORS[i % REF_COLORS.length],
+    cells: r.cells,
+    sheet: r.sheet,
+  }));
+}

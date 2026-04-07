@@ -1,0 +1,30 @@
+export enum TokenType {
+  Number,
+  String,
+  Boolean,
+  CellRef,
+  Identifier,
+  Plus,
+  Minus,
+  Star,
+  Slash,
+  Ampersand,
+  GT,
+  LT,
+  GTE,
+  LTE,
+  EQ,
+  NEQ,
+  LParen,
+  RParen,
+  Comma,
+  Colon,
+  Exclamation,
+  EOF,
+}
+
+export interface Token {
+  type: TokenType;
+  value: string;
+  position: number;
+}

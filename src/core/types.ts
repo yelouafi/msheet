@@ -1,57 +1,11 @@
-import type { ASTNode } from "../formula/ast";
-import type { SpreadsheetError } from "./errors";
-
-export interface CellCoord {
-  row: number;
-  col: number;
-}
-
-export interface CellRef {
-  row: number;
-  col: number;
-  absRow: boolean;
-  absCol: boolean;
-  sheet?: string;
-}
-
-export interface CellRange {
-  start: CellCoord;
-  end: CellCoord;
-  sheet?: string;
-}
-
-export type CellValue = string | number | boolean | SpreadsheetError | null;
-
-export interface CellFormat {
-  bold?: boolean;
-  italic?: boolean;
-  textColor?: string;
-  bgColor?: string;
-  align?: "left" | "center" | "right";
-  numberFormat?: string;
-}
-
-export interface CellData {
-  input: string;
-  value: CellValue;
-  formula?: ASTNode;
-  format?: CellFormat;
-}
-
-export interface Worksheet {
-  id: string;
-  name: string;
-  cells: Record<string, CellData>;
-  columnWidths: Record<number, number>;
-  rowHeights: Record<number, number>;
-}
-
-export interface SelectionRange {
-  start: CellCoord;
-  end: CellCoord;
-}
-
-export interface SelectionState {
-  activeCell: CellCoord;
-  ranges: SelectionRange[];
-}
+export type {
+  CellCoord,
+  CellRef,
+  CellRange,
+  CellValue,
+  CellFormat,
+  CellData,
+  Worksheet,
+  SelectionRange,
+  SelectionState,
+} from "../engine/core/types";
