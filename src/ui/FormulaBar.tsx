@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import { coordToLabel, cellKey } from "../core/cell-address";
+import { coordToLabel, cellKey } from "../engine/core/cell-address";
 
 export function FormulaBar() {
   const activeCell = useSpreadsheetStore((s) => s.selection.activeCell);

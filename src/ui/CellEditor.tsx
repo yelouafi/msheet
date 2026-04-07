@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { useFormulaRefs } from "../store/selectors";
-import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "../config";
-import type { FormulaRef } from "../formula/ref-highlight";
+import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "../engine/config";
+import type { FormulaRef } from "../engine/formula/ref-highlight";
 
 function buildColoredSegments(editValue: string, refs: FormulaRef[]): { text: string; color?: string }[] {
   if (!editValue.startsWith("=") || refs.length === 0) {

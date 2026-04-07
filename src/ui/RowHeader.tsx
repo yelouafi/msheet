@@ -1,5 +1,5 @@
 import { memo, useCallback, useRef } from "react";
-import { ROW_HEADER_WIDTH } from "../config";
+import { ROW_HEADER_WIDTH } from "../engine/config";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 
 interface RowHeaderProps {

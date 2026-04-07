@@ -1,5 +1,5 @@
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import { cellKey } from "../core/cell-address";
+import { cellKey } from "../engine/core/cell-address";
 
 function useActiveCellFormat() {
   return useSpreadsheetStore((s) => {

@@ -1,4 +1,4 @@
-import type { Worksheet } from "../core/types";
+import type { Worksheet } from "../engine/core/types";
 
 const STORAGE_KEY = "msheet-data";
 const SAVE_DEBOUNCE_MS = 500;

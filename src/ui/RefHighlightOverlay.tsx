@@ -1,7 +1,7 @@
 import { useFormulaRefs } from "../store/selectors";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "../config";
-import type { CellCoord } from "../core/types";
+import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "../engine/config";
+import type { CellCoord } from "../engine/core/types";
 
 /**
  * Renders colored dashed borders on cells referenced by the formula being edited.

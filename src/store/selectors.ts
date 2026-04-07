@@ -1,9 +1,9 @@
 import { useRef } from "react";
 import { useSpreadsheetStore } from "./spreadsheet-store";
-import { cellKey } from "../core/cell-address";
-import { isCellInRange } from "../selection/selection-model";
-import type { CellData } from "../core/types";
-import { extractFormulaRefs, FormulaRef } from "../formula/ref-highlight";
+import { cellKey } from "../engine/core/cell-address";
+import { isCellInRange } from "../engine/selection/selection-model";
+import type { CellData } from "../engine/core/types";
+import { extractFormulaRefs, FormulaRef } from "../engine/formula/ref-highlight";
 
 
 export function useCellData(row: number, col: number): CellData | undefined {

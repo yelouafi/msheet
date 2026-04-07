@@ -5,7 +5,7 @@ import { CellEditor } from "./CellEditor";
 import { RefHighlightOverlay } from "./RefHighlightOverlay";
 import { ColumnHeaders } from "./ColumnHeader";
 import { RowHeaderCell } from "./RowHeader";
-import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, ROW_HEADER_WIDTH, COL_HEADER_HEIGHT } from "../config";
+import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, ROW_HEADER_WIDTH, COL_HEADER_HEIGHT } from "../engine/config";
 
 export function Grid() {
   const rows = useSpreadsheetStore((s) => s.config.rows);

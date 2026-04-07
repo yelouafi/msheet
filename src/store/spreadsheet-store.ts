@@ -1,6 +1,6 @@
 import { create } from "zustand";
-import type { CellCoord, CellData, CellFormat, SelectionState, Worksheet } from "../core/types";
-import type { HistoryEntry } from "./history";
+import type { CellCoord, CellData, CellFormat, SelectionState, Worksheet } from "../engine/core/types";
+import type { HistoryEntry } from "../engine/history";
 import {
   SpreadsheetEngine,
   type PersistenceAdapter,

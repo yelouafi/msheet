@@ -1,5 +1,5 @@
 import { memo, useCallback, useRef } from "react";
-import { colToLetter } from "../core/cell-address";
+import { colToLetter } from "../engine/core/cell-address";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 
 interface ColumnHeaderProps {

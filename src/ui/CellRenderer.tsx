@@ -1,8 +1,8 @@
 import { memo } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { useCellData, useIsActiveCell, useSelectionEdge, EDGE_TOP, EDGE_BOTTOM, EDGE_LEFT, EDGE_RIGHT } from "../store/selectors";
-import { isError } from "../core/errors";
-import type { CellData } from "../core/types";
+import { isError } from "../engine/core/errors";
+import type { CellData } from "../engine/core/types";
 
 interface CellRendererProps {
   row: number;
