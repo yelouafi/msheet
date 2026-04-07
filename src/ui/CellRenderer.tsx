@@ -47,7 +47,7 @@ export const CellRenderer = memo(function CellRenderer({ row, col }: CellRendere
 
   return (
     <div
-      className="relative overflow-hidden text-ellipsis whitespace-nowrap px-1 text-[13px] border-r border-b border-gray-200 h-full leading-[22px]"
+      className="relative overflow-hidden text-ellipsis whitespace-nowrap px-1 text-[13px] border-r border-b border-gray-200 h-full leading-[22px] select-none"
       style={{
         textAlign: align as "left" | "center" | "right",
         fontWeight: cell?.format?.bold ? "bold" : "normal",

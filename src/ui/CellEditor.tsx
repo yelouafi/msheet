@@ -39,26 +39,34 @@ export function CellEditor() {
   const commitEdit = useSpreadsheetStore((s) => s.commitEdit);
   const cancelEdit = useSpreadsheetStore((s) => s.cancelEdit);
   const activeSheetId = useSpreadsheetStore((s) => s.activeSheetId);
+  const editingSheetId = useSpreadsheetStore((s) => s.editingSheetId);
   const sheets = useSpreadsheetStore((s) => s.sheets);
   const formulaRefs = useFormulaRefs();
   const inputRef = useRef<HTMLInputElement>(null);
   const lastKnownCursorPos = useRef(editCursorPos);
 
   useEffect(() => {
-    if (editingCell && inputRef.current) {
-      inputRef.current.focus();
+    if (editingCell && inputRef.current && activeSheetId === editingSheetId) {
+      // Don't steal focus from formula bar or other inputs
+      const active = document.activeElement;
+      if (!(active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement)) {
+        inputRef.current.focus();
+      }
     }
-  }, [editingCell]);
+  }, [editingCell, activeSheetId, editingSheetId]);
 
   useEffect(() => {
-    if (inputRef.current && editingCell && editCursorPos !== lastKnownCursorPos.current) {
-      inputRef.current.focus();
-      inputRef.current.setSelectionRange(editCursorPos, editCursorPos);
+    if (inputRef.current && editingCell && editCursorPos !== lastKnownCursorPos.current && activeSheetId === editingSheetId) {
+      // Only update cursor if CellEditor already has focus (don't steal from formula bar)
+      if (document.activeElement === inputRef.current) {
+        inputRef.current.setSelectionRange(editCursorPos, editCursorPos);
+      }
       lastKnownCursorPos.current = editCursorPos;
     }
-  }, [editCursorPos, editingCell]);
+  }, [editCursorPos, editingCell, activeSheetId, editingSheetId]);
 
-  if (!editingCell) return null;
+  // Hide in-cell editor when viewing a different sheet during cross-sheet formula editing
+  if (!editingCell || activeSheetId !== editingSheetId) return null;
 
   const sheet = sheets[activeSheetId];
 
@@ -96,7 +104,7 @@ export function CellEditor() {
           style={{ lineHeight: `${height - 4}px` }}
         >
           {segments.map((seg, i) => (
-            <span key={i} style={{ color: seg.color ?? "#000", fontWeight: seg.color ? 700 : 400 }}>
+            <span key={i} style={{ color: seg.color ?? "#000" }}>
               {seg.text}
             </span>
           ))}

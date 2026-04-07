@@ -79,7 +79,7 @@ export function recalculate(
     if (sheet) {
       const cell = sheet.cells[coord];
       if (cell) {
-        cell.value = new SpreadsheetError(ErrorType.CYCLE);
+        sheet.cells[coord] = { ...cell, value: new SpreadsheetError(ErrorType.CYCLE) };
       }
     }
   }
@@ -121,9 +121,10 @@ export function recalculate(
 
     ctx.currentSheet = sheetIdToName[sheetId];
     try {
-      cell.value = evaluate(cell.formula, ctx);
+      const newValue = evaluate(cell.formula, ctx);
+      sheet.cells[coord] = { ...cell, value: newValue };
     } catch {
-      cell.value = new SpreadsheetError(ErrorType.VALUE);
+      sheet.cells[coord] = { ...cell, value: new SpreadsheetError(ErrorType.VALUE) };
     }
   }
 
@@ -134,9 +135,10 @@ export function recalculate(
       if (cell.formula && !graph.has(sheetCellKey(sheetId, ...coordFromKey(coord)))) {
         ctx.currentSheet = sheetIdToName[sheetId];
         try {
-          cell.value = evaluate(cell.formula, ctx);
+          const newValue = evaluate(cell.formula, ctx);
+          sheet.cells[coord] = { ...cell, value: newValue };
         } catch {
-          cell.value = new SpreadsheetError(ErrorType.VALUE);
+          sheet.cells[coord] = { ...cell, value: new SpreadsheetError(ErrorType.VALUE) };
         }
       }
     }

@@ -17,12 +17,14 @@ export interface SpreadsheetStore {
   // Selection
   selection: SelectionState;
   editingCell: CellCoord | null;
+  editingSheetId: string | null; // sheet where the cell being edited lives
   editValue: string;
   editCursorPos: number;
 
   // Formula click/arrow-to-insert state
   formulaRefAnchor: CellCoord | null; // the anchor cell of the current ref insertion
   formulaRefCurrent: CellCoord | null; // the current cell (for arrow key navigation)
+  formulaRefSheetId: string | null; // sheet where the current formula ref anchor lives
   formulaRefInsertPos: number; // where in editValue the ref text was inserted
   formulaRefLength: number; // length of the inserted ref text (so we can replace on drag/arrow)
 
@@ -133,6 +135,23 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, get) => {
     recalculate(sheets, sheetOrder);
   }
 
+  /** Build a cell label, prefixed with sheet name if on a different sheet than the one being edited */
+  function makeRefLabel(coord: CellCoord, refSheetId: string): string {
+    const { editingSheetId, sheets } = get();
+    const label = coordToLabel(coord);
+    if (editingSheetId && refSheetId !== editingSheetId) {
+      return `${sheets[refSheetId].name}!${label}`;
+    }
+    return label;
+  }
+
+  /** Build a range label like "A1:B3" or "Sheet2!A1:B3" */
+  function makeRangeLabel(anchor: CellCoord, end: CellCoord, refSheetId: string): string {
+    const { editingSheetId, sheets } = get();
+    const prefix = (editingSheetId && refSheetId !== editingSheetId) ? `${sheets[refSheetId].name}!` : "";
+    return `${prefix}${coordToLabel(anchor)}:${coordToLabel(end)}`;
+  }
+
   function withUndoHistory(action: () => void): void {
     withHistory(
       () => get().sheets,
@@ -148,10 +167,12 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, get) => {
     config: { rows: DEFAULT_ROWS, cols: DEFAULT_COLS },
     selection: createSelection({ row: 0, col: 0 }),
     editingCell: null,
+    editingSheetId: null,
     editValue: "",
     editCursorPos: 0,
     formulaRefAnchor: null,
     formulaRefCurrent: null,
+    formulaRefSheetId: null,
     formulaRefInsertPos: 0,
     formulaRefLength: 0,
     undoStack: [],
@@ -189,9 +210,7 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, get) => {
           if (sheet.cells[key]) {
             // Preserve formatting, clear content
             const cell = sheet.cells[key];
-            cell.input = "";
-            cell.value = null;
-            cell.formula = undefined;
+            sheet.cells[key] = { ...cell, input: "", value: null, formula: undefined };
           }
         }
         doRecalc();
@@ -252,10 +271,12 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, get) => {
       const value = initialValue ?? cell?.input ?? "";
       set({
         editingCell: activeCell,
+        editingSheetId: activeSheetId,
         editValue: value,
         editCursorPos: value.length,
         formulaRefAnchor: null,
         formulaRefCurrent: null,
+        formulaRefSheetId: null,
         formulaRefInsertPos: 0,
         formulaRefLength: 0,
       });
@@ -270,14 +291,37 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, get) => {
     },
 
     commitEdit() {
-      const { editingCell, editValue } = get();
+      const { editingCell, editValue, editingSheetId, activeSheetId } = get();
       if (!editingCell) return;
+      const targetSheet = editingSheetId ?? activeSheetId;
+      // Switch back to editing sheet so setCellInput writes to the correct sheet
+      if (targetSheet !== activeSheetId) {
+        set({ activeSheetId: targetSheet });
+      }
       get().setCellInput(editingCell.row, editingCell.col, editValue);
-      set({ editingCell: null, editValue: "", formulaRefAnchor: null, formulaRefCurrent: null });
+      set({
+        editingCell: null,
+        editingSheetId: null,
+        editValue: "",
+        selection: createSelection(editingCell),
+        formulaRefAnchor: null,
+        formulaRefCurrent: null,
+        formulaRefSheetId: null,
+      });
     },
 
     cancelEdit() {
-      set({ editingCell: null, editValue: "", formulaRefAnchor: null, formulaRefCurrent: null });
+      const { editingSheetId, activeSheetId } = get();
+      const targetSheet = editingSheetId ?? activeSheetId;
+      set({
+        activeSheetId: targetSheet,
+        editingCell: null,
+        editingSheetId: null,
+        editValue: "",
+        formulaRefAnchor: null,
+        formulaRefCurrent: null,
+        formulaRefSheetId: null,
+      });
     },
 
     isFormulaMode() {
@@ -297,8 +341,8 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, get) => {
     },
 
     insertFormulaRef(coord) {
-      const { editValue, editCursorPos } = get();
-      const label = coordToLabel(coord);
+      const { editValue, editCursorPos, activeSheetId } = get();
+      const label = makeRefLabel(coord, activeSheetId);
       const pos = editCursorPos;
 
       const before = editValue.slice(0, pos);
@@ -317,21 +361,23 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, get) => {
         editCursorPos: newCursorPos,
         formulaRefAnchor: coord,
         formulaRefCurrent: coord,
+        formulaRefSheetId: activeSheetId,
         formulaRefInsertPos: newBefore.length,
         formulaRefLength: label.length,
       });
     },
 
     extendFormulaRef(coord) {
-      const { formulaRefAnchor, formulaRefInsertPos, formulaRefLength, editValue } = get();
+      const { formulaRefAnchor, formulaRefSheetId, formulaRefInsertPos, formulaRefLength, editValue, activeSheetId } = get();
       if (!formulaRefAnchor) return;
 
+      const refSheet = formulaRefSheetId ?? activeSheetId;
       const anchor = formulaRefAnchor;
       let refText: string;
       if (anchor.row === coord.row && anchor.col === coord.col) {
-        refText = coordToLabel(anchor);
+        refText = makeRefLabel(anchor, refSheet);
       } else {
-        refText = coordToLabel(anchor) + ":" + coordToLabel(coord);
+        refText = makeRangeLabel(anchor, coord, refSheet);
       }
 
       const before = editValue.slice(0, formulaRefInsertPos);
@@ -348,7 +394,7 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, get) => {
 
     moveFormulaRef(dRow, dCol, extend) {
       const state = get();
-      const { formulaRefCurrent, formulaRefAnchor, editingCell, config } = state;
+      const { formulaRefCurrent, formulaRefAnchor, editingCell, config, activeSheetId } = state;
 
       // Determine the cell to move from
       const from = formulaRefCurrent ?? editingCell!;
@@ -364,8 +410,9 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, get) => {
         state.extendFormulaRef(target);
       } else {
         // Move the entire ref (replace anchor)
-        const { formulaRefInsertPos, formulaRefLength, editValue } = state;
-        const label = coordToLabel(target);
+        const { formulaRefInsertPos, formulaRefLength, editValue, formulaRefSheetId } = state;
+        const refSheet = formulaRefSheetId ?? activeSheetId;
+        const label = makeRefLabel(target, refSheet);
         const before = editValue.slice(0, formulaRefInsertPos);
         const after = editValue.slice(formulaRefInsertPos + formulaRefLength);
         const newValue = before + label + after;
@@ -381,7 +428,7 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, get) => {
     },
 
     finishFormulaRef() {
-      set({ formulaRefAnchor: null, formulaRefCurrent: null });
+      set({ formulaRefAnchor: null, formulaRefCurrent: null, formulaRefSheetId: null });
     },
 
     addSheet() {
@@ -428,11 +475,17 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, get) => {
     },
 
     setActiveSheet(sheetId) {
-      set({
-        activeSheetId: sheetId,
-        selection: createSelection({ row: 0, col: 0 }),
-        editingCell: null,
-      });
+      if (get().isFormulaMode()) {
+        // During formula editing, just switch the view — keep editing state
+        set({ activeSheetId: sheetId });
+      } else {
+        set({
+          activeSheetId: sheetId,
+          selection: createSelection({ row: 0, col: 0 }),
+          editingCell: null,
+          editingSheetId: null,
+        });
+      }
     },
 
     setColumnWidth(col, width) {

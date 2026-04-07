@@ -22,6 +22,7 @@ export interface FormulaRef {
   label: string;
   color: string;
   cells: CellCoord[];
+  sheet?: string; // sheet name if cross-sheet ref, undefined for same-sheet
 }
 
 function parseCellRefToken(value: string): CellCoord {
@@ -49,13 +50,14 @@ function cellsForRange(start: CellCoord, end: CellCoord): CellCoord[] {
 
 // --- AST-based extraction (for complete formulas) ---
 
-function collectRefsFromAST(node: ASTNode, out: { start: number; end: number; cells: CellCoord[] }[]): void {
+function collectRefsFromAST(node: ASTNode, out: { start: number; end: number; cells: CellCoord[]; sheet?: string }[]): void {
   switch (node.type) {
     case "cellRef":
       out.push({
         start: node.span.start,
         end: node.span.end,
         cells: [{ row: node.ref.row, col: node.ref.col }],
+        sheet: node.ref.sheet,
       });
       break;
     case "range":
@@ -66,6 +68,7 @@ function collectRefsFromAST(node: ASTNode, out: { start: number; end: number; ce
           { row: node.start.row, col: node.start.col },
           { row: node.end.row, col: node.end.col },
         ),
+        sheet: node.start.sheet,
       });
       break;
     case "binaryOp":
@@ -87,12 +90,38 @@ function collectRefsFromAST(node: ASTNode, out: { start: number; end: number; ce
 
 // --- Token-based extraction (fallback for incomplete formulas) ---
 
-function collectRefsFromTokens(tokens: Token[]): { start: number; end: number; cells: CellCoord[] }[] {
-  const out: { start: number; end: number; cells: CellCoord[] }[] = [];
+function collectRefsFromTokens(tokens: Token[]): { start: number; end: number; cells: CellCoord[]; sheet?: string }[] {
+  const out: { start: number; end: number; cells: CellCoord[]; sheet?: string }[] = [];
   let i = 0;
   while (i < tokens.length) {
     const tok = tokens[i];
-    if (tok.type === TokenType.CellRef) {
+
+    // Check for sheet-qualified ref: Identifier ! CellRef
+    if (tok.type === TokenType.Identifier && i + 2 < tokens.length && tokens[i + 1].type === TokenType.Exclamation && tokens[i + 2].type === TokenType.CellRef) {
+      const sheetName = tok.value;
+      const cellTok = tokens[i + 2];
+      const startCoord = parseCellRefToken(cellTok.value);
+      // Check for range: Sheet!CellRef : CellRef
+      if (i + 4 < tokens.length && tokens[i + 3].type === TokenType.Colon && tokens[i + 4].type === TokenType.CellRef) {
+        const endTok = tokens[i + 4];
+        const endCoord = parseCellRefToken(endTok.value);
+        out.push({
+          start: tok.position,
+          end: endTok.position + endTok.value.length,
+          cells: cellsForRange(startCoord, endCoord),
+          sheet: sheetName,
+        });
+        i += 5;
+      } else {
+        out.push({
+          start: tok.position,
+          end: cellTok.position + cellTok.value.length,
+          cells: [startCoord],
+          sheet: sheetName,
+        });
+        i += 3;
+      }
+    } else if (tok.type === TokenType.CellRef) {
       const startCoord = parseCellRefToken(tok.value);
       // Check for range: CellRef : CellRef
       if (i + 2 < tokens.length && tokens[i + 1].type === TokenType.Colon && tokens[i + 2].type === TokenType.CellRef) {
@@ -125,7 +154,7 @@ function collectRefsFromTokens(tokens: Token[]): { start: number; end: number; c
  * for incomplete formulas (e.g. during typing/dragging).
  */
 export function extractFormulaRefs(formula: string): FormulaRef[] {
-  let raw: { start: number; end: number; cells: CellCoord[] }[];
+  let raw: { start: number; end: number; cells: CellCoord[]; sheet?: string }[];
 
   try {
     const tokens = tokenize(formula);
@@ -150,5 +179,6 @@ export function extractFormulaRefs(formula: string): FormulaRef[] {
     label: formula.slice(r.start, r.end),
     color: REF_COLORS[i % REF_COLORS.length],
     cells: r.cells,
+    sheet: r.sheet,
   }));
 }

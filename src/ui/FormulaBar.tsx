@@ -7,6 +7,8 @@ export function FormulaBar() {
   const editingCell = useSpreadsheetStore((s) => s.editingCell);
   const editValue = useSpreadsheetStore((s) => s.editValue);
   const editCursorPos = useSpreadsheetStore((s) => s.editCursorPos);
+  const activeSheetId = useSpreadsheetStore((s) => s.activeSheetId);
+  const editingSheetId = useSpreadsheetStore((s) => s.editingSheetId);
   const setEditValue = useSpreadsheetStore((s) => s.setEditValue);
   const setEditCursorPos = useSpreadsheetStore((s) => s.setEditCursorPos);
   const startEditing = useSpreadsheetStore((s) => s.startEditing);
@@ -19,19 +21,27 @@ export function FormulaBar() {
 
   const inputRef = useRef<HTMLInputElement>(null);
   const prevCursorPos = useRef(editCursorPos);
+  const isCrossSheet = editingCell && editingSheetId && activeSheetId !== editingSheetId;
   const label = coordToLabel(activeCell);
   const displayValue = editingCell ? editValue : (cellData?.input ?? "");
+
+  // Focus formula bar when CellEditor is hidden during cross-sheet formula editing
+  useEffect(() => {
+    if (isCrossSheet && inputRef.current) {
+      inputRef.current.focus();
+    }
+  }, [isCrossSheet]);
 
   // Sync cursor position when formula ref is inserted
   useEffect(() => {
     if (inputRef.current && editingCell && editCursorPos !== prevCursorPos.current) {
-      // Only set cursor if the formula bar input is focused
-      if (document.activeElement === inputRef.current) {
+      if (isCrossSheet || document.activeElement === inputRef.current) {
+        inputRef.current.focus();
         inputRef.current.setSelectionRange(editCursorPos, editCursorPos);
       }
       prevCursorPos.current = editCursorPos;
     }
-  }, [editCursorPos, editValue, editingCell]);
+  }, [editCursorPos, editValue, editingCell, isCrossSheet]);
 
   const handleCursorChange = () => {
     if (inputRef.current && editingCell) {
@@ -68,6 +78,27 @@ export function FormulaBar() {
             }
           }}
           onKeyDown={(e) => {
+            const store = useSpreadsheetStore.getState();
+
+            // Formula ref arrow key handling (same as CellEditor)
+            if (store.isFormulaMode() && store.isAtRefInsertPoint()) {
+              const arrowMap: Record<string, [number, number]> = {
+                ArrowUp: [-1, 0], ArrowDown: [1, 0],
+                ArrowLeft: [0, -1], ArrowRight: [0, 1],
+              };
+              const delta = arrowMap[e.key];
+              if (delta) {
+                e.preventDefault();
+                e.stopPropagation();
+                store.moveFormulaRef(delta[0], delta[1], e.shiftKey);
+                return;
+              }
+            }
+
+            if (store.formulaRefAnchor && e.key !== "Shift") {
+              store.finishFormulaRef();
+            }
+
             if (e.key === "Enter") {
               e.preventDefault();
               commitEdit();

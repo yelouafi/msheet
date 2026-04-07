@@ -5,6 +5,7 @@ import { isCellInRange } from "../selection/selection-model";
 import type { CellData } from "../core/types";
 import { extractFormulaRefs, FormulaRef } from "../formula/ref-highlight";
 
+
 export function useCellData(row: number, col: number): CellData | undefined {
   return useSpreadsheetStore((s) => {
     const sheet = s.sheets[s.activeSheetId];
@@ -87,11 +88,12 @@ export function useFormulaRefs(): FormulaRef[] {
   return refs;
 }
 
-// Encodes edge info as a bitmask: top=1, bottom=2, left=4, right=8
+// Encodes edge info as a bitmask: top=1, bottom=2, left=4, right=8, in_range=16
 export const EDGE_TOP = 1;
 export const EDGE_BOTTOM = 2;
 export const EDGE_LEFT = 4;
 export const EDGE_RIGHT = 8;
+export const IN_RANGE = 16;
 
 export function useSelectionEdge(row: number, col: number): number {
   return useSpreadsheetStore((s) => {
@@ -103,7 +105,7 @@ export function useSelectionEdge(row: number, col: number): number {
     const maxCol = Math.max(range.start.col, range.end.col);
     const inRange = row >= minRow && row <= maxRow && col >= minCol && col <= maxCol;
     if (!inRange) return 0;
-    let edge = 0;
+    let edge = IN_RANGE;
     if (row === minRow) edge |= EDGE_TOP;
     if (row === maxRow) edge |= EDGE_BOTTOM;
     if (col === minCol) edge |= EDGE_LEFT;

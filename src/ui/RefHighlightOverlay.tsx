@@ -9,11 +9,16 @@ import type { CellCoord } from "../core/types";
 export function RefHighlightOverlay() {
   const formulaRefs = useFormulaRefs();
   const activeSheetId = useSpreadsheetStore((s) => s.activeSheetId);
+  const editingSheetId = useSpreadsheetStore((s) => s.editingSheetId);
   const sheets = useSpreadsheetStore((s) => s.sheets);
 
   if (formulaRefs.length === 0) return null;
 
   const sheet = sheets[activeSheetId];
+  // Determine the active sheet's name so we can match cross-sheet refs
+  const activeSheetName = sheet?.name;
+  // The editing sheet name — refs without a sheet qualifier belong to this sheet
+  const editingSheetName = editingSheetId ? sheets[editingSheetId]?.name : activeSheetName;
 
   function getRect(cells: CellCoord[]): { left: number; top: number; width: number; height: number } | null {
     if (cells.length === 0) return null;
@@ -40,6 +45,9 @@ export function RefHighlightOverlay() {
   return (
     <>
       {formulaRefs.map((ref, i) => {
+        // Only show highlights for refs that belong to the currently viewed sheet
+        const refSheetName = ref.sheet ?? editingSheetName;
+        if (refSheetName !== activeSheetName) return null;
         const rect = getRect(ref.cells);
         if (!rect) return null;
         return (

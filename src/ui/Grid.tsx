@@ -159,26 +159,50 @@ export function Grid() {
       switch (e.key) {
         case "ArrowUp": {
           e.preventDefault();
-          const nr = Math.max(0, activeCell.row - 1);
-          e.shiftKey ? state.extendSelection({ row: nr, col: activeCell.col }) : state.setActiveCell({ row: nr, col: activeCell.col });
+          if (e.shiftKey) {
+            const lastRange = state.selection.ranges[state.selection.ranges.length - 1];
+            const nr = Math.max(0, lastRange.end.row - 1);
+            state.extendSelection({ row: nr, col: lastRange.end.col });
+          } else {
+            const nr = Math.max(0, activeCell.row - 1);
+            state.setActiveCell({ row: nr, col: activeCell.col });
+          }
           break;
         }
         case "ArrowDown": {
           e.preventDefault();
-          const nr = Math.min(r - 1, activeCell.row + 1);
-          e.shiftKey ? state.extendSelection({ row: nr, col: activeCell.col }) : state.setActiveCell({ row: nr, col: activeCell.col });
+          if (e.shiftKey) {
+            const lastRange = state.selection.ranges[state.selection.ranges.length - 1];
+            const nr = Math.min(r - 1, lastRange.end.row + 1);
+            state.extendSelection({ row: nr, col: lastRange.end.col });
+          } else {
+            const nr = Math.min(r - 1, activeCell.row + 1);
+            state.setActiveCell({ row: nr, col: activeCell.col });
+          }
           break;
         }
         case "ArrowLeft": {
           e.preventDefault();
-          const nc = Math.max(0, activeCell.col - 1);
-          e.shiftKey ? state.extendSelection({ row: activeCell.row, col: nc }) : state.setActiveCell({ row: activeCell.row, col: nc });
+          if (e.shiftKey) {
+            const lastRange = state.selection.ranges[state.selection.ranges.length - 1];
+            const nc = Math.max(0, lastRange.end.col - 1);
+            state.extendSelection({ row: lastRange.end.row, col: nc });
+          } else {
+            const nc = Math.max(0, activeCell.col - 1);
+            state.setActiveCell({ row: activeCell.row, col: nc });
+          }
           break;
         }
         case "ArrowRight": {
           e.preventDefault();
-          const nc = Math.min(c - 1, activeCell.col + 1);
-          e.shiftKey ? state.extendSelection({ row: activeCell.row, col: nc }) : state.setActiveCell({ row: activeCell.row, col: nc });
+          if (e.shiftKey) {
+            const lastRange = state.selection.ranges[state.selection.ranges.length - 1];
+            const nc = Math.min(c - 1, lastRange.end.col + 1);
+            state.extendSelection({ row: lastRange.end.row, col: nc });
+          } else {
+            const nc = Math.min(c - 1, activeCell.col + 1);
+            state.setActiveCell({ row: activeCell.row, col: nc });
+          }
           break;
         }
         case "Tab": {
