@@ -19,6 +19,10 @@ import {
   getSelectionBounds,
   iterateSelection,
 } from "./selection/selection-model";
+import {
+  renameSheetRefsInFormula,
+  serializeSheetName,
+} from "./formula/sheet-names";
 
 // ---------------------------------------------------------------------------
 // Persistence adapter interface — inject your own or use null for headless
@@ -75,6 +79,7 @@ export interface SpreadsheetState {
   clipboard: {
     cells: Record<string, CellData>;
     bounds: { topLeft: CellCoord; bottomRight: CellCoord };
+    sourceSheetId: string;
   } | null;
   clipboardMode: "copy" | "cut" | null;
 }
@@ -221,7 +226,7 @@ export class SpreadsheetEngine {
     const { editingSheetId, sheets } = this.state;
     const label = coordToLabel(coord);
     if (editingSheetId && refSheetId !== editingSheetId) {
-      return `${sheets[refSheetId].name}!${label}`;
+      return `${serializeSheetName(sheets[refSheetId].name)}!${label}`;
     }
     return label;
   }
@@ -234,7 +239,7 @@ export class SpreadsheetEngine {
     const { editingSheetId, sheets } = this.state;
     const prefix =
       editingSheetId && refSheetId !== editingSheetId
-        ? `${sheets[refSheetId].name}!`
+        ? `${serializeSheetName(sheets[refSheetId].name)}!`
         : "";
     return `${prefix}${coordToLabel(anchor)}:${coordToLabel(end)}`;
   }
@@ -547,6 +552,9 @@ export class SpreadsheetEngine {
     delete newSheets[sheetId];
     const newActive =
       activeSheetId === sheetId ? newOrder[0] : activeSheetId;
+
+    recalculate(newSheets, newOrder);
+
     this.set({
       sheets: newSheets,
       sheetOrder: newOrder,
@@ -554,7 +562,6 @@ export class SpreadsheetEngine {
       selection: createSelection({ row: 0, col: 0 }),
       editingCell: null,
     });
-    this.doRecalc();
     this.persistState();
   }
 
@@ -562,9 +569,43 @@ export class SpreadsheetEngine {
     const { sheets } = this.state;
     const sheet = sheets[sheetId];
     if (!sheet) return;
-    sheet.name = name;
-    this.set({ sheets: { ...sheets } });
-    this.doRecalc();
+
+    const nextName = name.trim();
+    if (!nextName || nextName === sheet.name) return;
+    if (Object.values(sheets).some((other) => other.id !== sheetId && other.name === nextName)) {
+      return;
+    }
+
+    const previousName = sheet.name;
+    sheet.name = nextName;
+
+    for (const worksheet of Object.values(sheets)) {
+      for (const cell of Object.values(worksheet.cells)) {
+        const nextInput = renameSheetRefsInFormula(
+          cell.input,
+          previousName,
+          nextName,
+        );
+        if (nextInput !== cell.input) {
+          cell.input = nextInput;
+          parseInput(cell);
+        }
+      }
+    }
+
+    const nextEditValue = renameSheetRefsInFormula(
+      this.state.editValue,
+      previousName,
+      nextName,
+    );
+
+    recalculate(sheets, this.state.sheetOrder);
+
+    this.set({
+      sheets: { ...sheets },
+      editValue: nextEditValue,
+      editCursorPos: Math.min(this.state.editCursorPos, nextEditValue.length),
+    });
     this.persistState();
   }
 
@@ -624,7 +665,10 @@ export class SpreadsheetEngine {
         };
       }
     }
-    this.set({ clipboard: { cells, bounds }, clipboardMode: "copy" });
+    this.set({
+      clipboard: { cells, bounds, sourceSheetId: activeSheetId },
+      clipboardMode: "copy",
+    });
   }
 
   cut(): void {
@@ -644,6 +688,19 @@ export class SpreadsheetEngine {
       const rows = bottomRight.row - topLeft.row + 1;
       const cols = bottomRight.col - topLeft.col + 1;
 
+      if (clipboardMode === "cut") {
+        const sourceSheet = sheets[clipboard.sourceSheetId];
+        if (sourceSheet) {
+          const { topLeft: srcTL } = clipboard.bounds;
+          for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+              const key = cellKey(srcTL.row + r, srcTL.col + c);
+              delete sourceSheet.cells[key];
+            }
+          }
+        }
+      }
+
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
           const srcKey = cellKey(r, c);
@@ -662,13 +719,6 @@ export class SpreadsheetEngine {
       }
 
       if (clipboardMode === "cut") {
-        const { topLeft: srcTL } = clipboard.bounds;
-        for (let r = 0; r < rows; r++) {
-          for (let c = 0; c < cols; c++) {
-            const key = cellKey(srcTL.row + r, srcTL.col + c);
-            delete sheet.cells[key];
-          }
-        }
         this.set({ clipboard: null, clipboardMode: null });
       }
 

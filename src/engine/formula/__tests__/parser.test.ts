@@ -138,6 +138,25 @@ describe("parser", () => {
     }
   });
 
+  it("parses quoted cross-sheet references", () => {
+    const ast = parseFormula("'Input Data'!A1");
+    expect(ast.type).toBe("cellRef");
+    if (ast.type === "cellRef") {
+      expect(ast.ref.sheet).toBe("Input Data");
+      expect(ast.ref.row).toBe(0);
+      expect(ast.ref.col).toBe(0);
+    }
+  });
+
+  it("parses quoted cross-sheet ranges", () => {
+    const ast = parseFormula("'Input Data'!A1:B10");
+    expect(ast.type).toBe("range");
+    if (ast.type === "range") {
+      expect(ast.start.sheet).toBe("Input Data");
+      expect(ast.end.sheet).toBe("Input Data");
+    }
+  });
+
   it("parses comparison operators", () => {
     const ast = parseFormula("A1 >= 10");
     expect(ast.type).toBe("binaryOp");

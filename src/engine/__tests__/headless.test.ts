@@ -353,6 +353,60 @@ describe("cross-sheet references", () => {
     // Should have resolved the cross-sheet ref
     expect(engine.getCellData(sheet2Id, 0, 0)?.value).toBe(50);
   });
+
+  it("should keep cross-sheet refs working when a referenced sheet is renamed", () => {
+    const sheet1Id = engine.getState().activeSheetId;
+    engine.setCellInput(0, 0, "100");
+
+    engine.addSheet();
+    const sheet2Id = engine.getState().activeSheetId;
+    engine.setCellInput(0, 0, "=Sheet1!A1");
+
+    engine.renameSheet(sheet1Id, "Input Data");
+
+    const cell = engine.getCellData(sheet2Id, 0, 0);
+    expect(cell?.input).toBe("='Input Data'!A1");
+    expect(cell?.value).toBe(100);
+  });
+
+  it("should reject duplicate sheet names so refs stay unambiguous", () => {
+    const sheet1Id = engine.getState().activeSheetId;
+    engine.setCellInput(0, 0, "1");
+
+    engine.addSheet();
+    const sheet2Id = engine.getState().activeSheetId;
+    engine.setCellInput(0, 0, "2");
+
+    engine.addSheet();
+    const sheet3Id = engine.getState().activeSheetId;
+    engine.setCellInput(0, 0, "=Sheet1!A1");
+
+    engine.renameSheet(sheet2Id, "Sheet1");
+
+    expect(engine.getState().sheets[sheet2Id].name).toBe("Sheet2");
+    expect(engine.getCellData(sheet3Id, 0, 0)?.value).toBe(1);
+    expect(engine.getState().sheets[sheet1Id].name).toBe("Sheet1");
+  });
+
+  it("should quote cross-sheet refs for sheet names with spaces during ref insertion", () => {
+    const sheet1Id = engine.getState().activeSheetId;
+    engine.renameSheet(sheet1Id, "Input Data");
+    engine.setCellInput(0, 0, "50");
+
+    engine.addSheet();
+    const sheet2Id = engine.getState().activeSheetId;
+    engine.setActiveCell({ row: 0, col: 0 });
+    engine.startEditing("=");
+
+    engine.setActiveSheet(sheet1Id);
+    engine.insertFormulaRef({ row: 0, col: 0 });
+    expect(engine.getState().editValue).toBe("='Input Data'!A1");
+
+    engine.finishFormulaRef();
+    engine.commitEdit();
+
+    expect(engine.getCellData(sheet2Id, 0, 0)?.value).toBe(50);
+  });
 });
 
 // =========================================================================
@@ -435,6 +489,21 @@ describe("copy and paste", () => {
     expect(cellValue(engine, 2, 2)).toBe(42);
     // Source cleared
     expect(cellValue(engine, 0, 0)).toBeNull();
+  });
+
+  it("should cut and paste across sheets", () => {
+    const sheet1Id = engine.getState().activeSheetId;
+    engine.setCellInput(0, 0, "42");
+    engine.setActiveCell({ row: 0, col: 0 });
+    commands.shortcutCut(engine);
+
+    engine.addSheet();
+    const sheet2Id = engine.getState().activeSheetId;
+    engine.setActiveCell({ row: 2, col: 2 });
+    commands.shortcutPaste(engine);
+
+    expect(engine.getCellData(sheet2Id, 2, 2)?.value).toBe(42);
+    expect(engine.getCellData(sheet1Id, 0, 0)).toBeUndefined();
   });
 
   it("should copy and paste a range", () => {
@@ -572,6 +641,24 @@ describe("sheet management", () => {
     const [first] = s.sheetOrder;
     engine.setActiveSheet(first);
     expect(engine.getState().activeSheetId).toBe(first);
+  });
+
+  it("should notify listeners after recalculating formulas for removed sheets", () => {
+    const sheet1Id = engine.getState().activeSheetId;
+    engine.setCellInput(0, 0, "123");
+
+    engine.addSheet();
+    const sheet2Id = engine.getState().activeSheetId;
+    engine.setCellInput(0, 0, "=Sheet1!A1");
+
+    const seen: string[] = [];
+    engine.subscribe(() => {
+      seen.push(String(engine.getCellData(sheet2Id, 0, 0)?.value));
+    });
+
+    engine.removeSheet(sheet1Id);
+
+    expect(seen[seen.length - 1]).toBe("#REF!");
   });
 });
 

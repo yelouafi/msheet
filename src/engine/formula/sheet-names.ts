@@ -1,0 +1,73 @@
+import { tokenize } from "./tokenizer";
+import { TokenType } from "./tokens";
+
+const UNQUOTED_SHEET_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+export function serializeSheetName(name: string): string {
+  if (UNQUOTED_SHEET_NAME_RE.test(name)) {
+    return name;
+  }
+  return `'${name.replace(/'/g, "''")}'`;
+}
+
+function quotedIdentifierEnd(input: string, start: number): number {
+  let pos = start + 1;
+  while (pos < input.length) {
+    if (input[pos] === "'") {
+      if (pos + 1 < input.length && input[pos + 1] === "'") {
+        pos += 2;
+        continue;
+      }
+      return pos + 1;
+    }
+    pos++;
+  }
+  return input.length;
+}
+
+export function renameSheetRefsInFormula(
+  input: string,
+  oldName: string,
+  newName: string,
+): string {
+  if (!input.trimStart().startsWith("=")) return input;
+
+  const body = input.slice(1);
+  let tokens;
+  try {
+    tokens = tokenize(body);
+  } catch {
+    return input;
+  }
+
+  let changed = false;
+  let cursor = 0;
+  let result = "";
+
+  for (let i = 0; i < tokens.length - 1; i++) {
+    const token = tokens[i];
+    const next = tokens[i + 1];
+    if (
+      token.type !== TokenType.Identifier ||
+      next.type !== TokenType.Exclamation ||
+      token.value !== oldName
+    ) {
+      continue;
+    }
+
+    const tokenEnd =
+      body[token.position] === "'"
+        ? quotedIdentifierEnd(body, token.position)
+        : token.position + token.value.length;
+
+    result += body.slice(cursor, token.position);
+    result += serializeSheetName(newName);
+    cursor = tokenEnd;
+    changed = true;
+  }
+
+  if (!changed) return input;
+
+  result += body.slice(cursor);
+  return `=${result}`;
+}

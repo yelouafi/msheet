@@ -37,6 +37,34 @@ export function tokenize(input: string): Token[] {
       continue;
     }
 
+    // Quoted sheet/function identifier. We only accept this in places where
+    // the parser expects an identifier, such as 'Input Data'!A1.
+    if (ch === "'") {
+      const start = pos;
+      pos++;
+      let closed = false;
+      let value = "";
+      while (pos < input.length) {
+        if (input[pos] === "'") {
+          if (pos + 1 < input.length && input[pos + 1] === "'") {
+            value += "'";
+            pos += 2;
+            continue;
+          }
+          pos++;
+          tokens.push({ type: TokenType.Identifier, value, position: start });
+          closed = true;
+          break;
+        }
+        value += input[pos];
+        pos++;
+      }
+      if (!closed) {
+        throw new Error(`Unterminated sheet name at position ${start}`);
+      }
+      continue;
+    }
+
     // Number literal
     if (isDigit(ch) || (ch === "." && pos + 1 < input.length && isDigit(input[pos + 1]))) {
       const start = pos;
