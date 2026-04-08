@@ -666,6 +666,72 @@ describe("copy and paste", () => {
 });
 
 // =========================================================================
+// Autofill
+// =========================================================================
+describe("autofill", () => {
+  let engine: SpreadsheetEngine;
+
+  beforeEach(() => {
+    engine = createEngine();
+  });
+
+  it("should extend formulas downward with shifted relative refs", () => {
+    engine.setCellInput(0, 0, "10");
+    engine.setCellInput(1, 0, "20");
+    engine.setCellInput(2, 0, "30");
+    engine.setCellInput(0, 1, "=A1");
+    engine.setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
+
+    commands.autofillTo(engine, { row: 2, col: 1 });
+
+    const s = engine.getState();
+    expect(engine.getCellData(s.activeSheetId, 1, 1)?.input).toBe("=A2");
+    expect(engine.getCellData(s.activeSheetId, 2, 1)?.input).toBe("=A3");
+    expect(cellValue(engine, 1, 1)).toBe(20);
+    expect(cellValue(engine, 2, 1)).toBe(30);
+    expect(s.selection.ranges[0].end).toEqual({ row: 2, col: 1 });
+  });
+
+  it("should extend an arithmetic series when dragging down", () => {
+    engine.setCellInput(0, 0, "1");
+    engine.setCellInput(1, 0, "2");
+    engine.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+
+    commands.autofillTo(engine, { row: 4, col: 0 });
+
+    expect(cellValue(engine, 2, 0)).toBe(3);
+    expect(cellValue(engine, 3, 0)).toBe(4);
+    expect(cellValue(engine, 4, 0)).toBe(5);
+  });
+
+  it("should repeat patterns and clear copied blanks when dragging right", () => {
+    const sheetId = engine.getState().activeSheetId;
+    engine.setCellInput(0, 0, "keep");
+    engine.setCellInput(0, 2, "old");
+    engine.setCellInput(0, 3, "old");
+    engine.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
+
+    commands.autofillTo(engine, { row: 0, col: 3 });
+
+    expect(cellValue(engine, 0, 2)).toBe("keep");
+    expect(cellValue(engine, 0, 3)).toBeNull();
+    expect(engine.getCellData(sheetId, 0, 3)).toBeUndefined();
+  });
+
+  it("should undo an autofill operation", () => {
+    engine.setCellInput(0, 0, "1");
+    engine.setCellInput(1, 0, "2");
+    engine.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+
+    commands.autofillTo(engine, { row: 3, col: 0 });
+    commands.shortcutUndo(engine);
+
+    expect(cellValue(engine, 2, 0)).toBeNull();
+    expect(cellValue(engine, 3, 0)).toBeNull();
+  });
+});
+
+// =========================================================================
 // Selection
 // =========================================================================
 describe("selection", () => {

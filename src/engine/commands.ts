@@ -219,6 +219,17 @@ export function dragTo(
 }
 
 // -------------------------------------------------------------------------
+// Mouse: drag the fill handle to a target cell
+// -------------------------------------------------------------------------
+
+export function autofillTo(
+  engine: SpreadsheetEngine,
+  coord: CellCoord,
+): void {
+  engine.autofillSelectionTo(coord);
+}
+
+// -------------------------------------------------------------------------
 // Mouse: release
 // -------------------------------------------------------------------------
 

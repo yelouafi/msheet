@@ -54,11 +54,11 @@ export const CellRenderer = memo(function CellRenderer({ row, col }: CellRendere
         fontStyle: cell?.format?.italic ? "italic" : "normal",
         color: hasError ? "#cc0000" : (cell?.format?.textColor ?? "inherit"),
         backgroundColor: isActive ? "#fff" : (cell?.format?.bgColor ?? (isSelected ? "#e8f0fe" : "white")),
-        boxShadow: isActive ? "inset 0 0 0 2px #1a73e8" : undefined,
-        borderTop: (edge & EDGE_TOP) ? "2px solid #1a73e8" : undefined,
-        borderBottom: (edge & EDGE_BOTTOM) ? "2px solid #1a73e8" : undefined,
-        borderLeft: (edge & EDGE_LEFT) ? "2px solid #1a73e8" : undefined,
-        borderRight: (edge & EDGE_RIGHT) ? "2px solid #1a73e8" : undefined,
+        boxShadow: isActive ? "inset 0 0 0 1px #1a73e8" : undefined,
+        borderTop: (edge & EDGE_TOP) ? "1px solid #1a73e8" : undefined,
+        borderBottom: (edge & EDGE_BOTTOM) ? "1px solid #1a73e8" : undefined,
+        borderLeft: (edge & EDGE_LEFT) ? "1px solid #1a73e8" : undefined,
+        borderRight: (edge & EDGE_RIGHT) ? "1px solid #1a73e8" : undefined,
       }}
       data-row={row}
       data-col={col}

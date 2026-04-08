@@ -51,6 +51,7 @@ export interface SpreadsheetStore {
   setActiveCell: (coord: CellCoord) => void;
   setSelection: (anchor: CellCoord, extent: CellCoord) => void;
   extendSelection: (extent: CellCoord) => void;
+  autofillSelectionTo: (coord: CellCoord) => void;
 
   // Editing actions
   startEditing: (initialValue?: string) => void;
@@ -133,6 +134,7 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     setActiveCell: (coord) => engine.setActiveCell(coord),
     setSelection: (anchor, extent) => engine.setSelection(anchor, extent),
     extendSelection: (extent) => engine.extendSelection(extent),
+    autofillSelectionTo: (coord) => engine.autofillSelectionTo(coord),
 
     startEditing: (initialValue?) => engine.startEditing(initialValue),
     setEditValue: (value) => engine.setEditValue(value),

@@ -33,10 +33,40 @@ import {
   stringifyTSV,
   translateFormulaReferences,
 } from "./clipboard";
+import { getAutofillPlan, isAutofillVertical } from "./autofill";
 export type {
   SpreadsheetClipboard,
   SpreadsheetClipboardPayload,
 } from "./clipboard";
+
+const SERIES_EPSILON = 1e-9;
+
+function mod(value: number, size: number): number {
+  return ((value % size) + size) % size;
+}
+
+function parseNumericInput(input: string | undefined): number | null {
+  if (input === undefined) return null;
+  const trimmed = input.trim();
+  if (trimmed === "" || trimmed.startsWith("=")) return null;
+  const value = Number(trimmed);
+  return Number.isNaN(value) ? null : value;
+}
+
+function isArithmeticSeries(values: number[]): boolean {
+  if (values.length < 2) return false;
+  const step = values[1] - values[0];
+  for (let i = 2; i < values.length; i++) {
+    const nextStep = values[i] - values[i - 1];
+    if (Math.abs(nextStep - step) > SERIES_EPSILON) return false;
+  }
+  return true;
+}
+
+function formatSeriesValue(value: number): string {
+  const normalized = Math.abs(value) < SERIES_EPSILON ? 0 : parseFloat(value.toPrecision(12));
+  return String(normalized);
+}
 
 // ---------------------------------------------------------------------------
 // Persistence adapter interface — inject your own or use null for headless
@@ -356,6 +386,129 @@ export class SpreadsheetEngine {
       },
       ...this.dismissClipboardOverlayPatch(),
     });
+  }
+
+  autofillSelectionTo(target: CellCoord): void {
+    if (this.state.editingCell) return;
+
+    const plan = getAutofillPlan(this.state.selection, target);
+    if (!plan) return;
+
+    this.withUndoHistory(() => {
+      const { sheets, activeSheetId, selection } = this.state;
+      const sheet = sheets[activeSheetId];
+      const sourceRows = plan.source.bottomRight.row - plan.source.topLeft.row + 1;
+      const sourceCols = plan.source.bottomRight.col - plan.source.topLeft.col + 1;
+      const isVertical = isAutofillVertical(plan.direction);
+
+      const getSeriesInput = (coord: CellCoord): string | null => {
+        if (isVertical) {
+          const values: number[] = [];
+          for (let row = plan.source.topLeft.row; row <= plan.source.bottomRight.row; row++) {
+            const value = parseNumericInput(sheet.cells[cellKey(row, coord.col)]?.input);
+            if (value === null) return null;
+            values.push(value);
+          }
+
+          if (!isArithmeticSeries(values)) return null;
+
+          const step = values[1] - values[0];
+          const distance =
+            plan.direction === "down"
+              ? coord.row - plan.source.bottomRight.row
+              : plan.source.topLeft.row - coord.row;
+          const base =
+            plan.direction === "down"
+              ? values[values.length - 1]
+              : values[0];
+          const nextValue =
+            plan.direction === "down"
+              ? base + step * distance
+              : base - step * distance;
+          return formatSeriesValue(nextValue);
+        }
+
+        const values: number[] = [];
+        for (let col = plan.source.topLeft.col; col <= plan.source.bottomRight.col; col++) {
+          const value = parseNumericInput(sheet.cells[cellKey(coord.row, col)]?.input);
+          if (value === null) return null;
+          values.push(value);
+        }
+
+        if (!isArithmeticSeries(values)) return null;
+
+        const step = values[1] - values[0];
+        const distance =
+          plan.direction === "right"
+            ? coord.col - plan.source.bottomRight.col
+            : plan.source.topLeft.col - coord.col;
+        const base =
+          plan.direction === "right"
+            ? values[values.length - 1]
+            : values[0];
+        const nextValue =
+          plan.direction === "right"
+            ? base + step * distance
+            : base - step * distance;
+        return formatSeriesValue(nextValue);
+      };
+
+      for (let row = plan.extension.topLeft.row; row <= plan.extension.bottomRight.row; row++) {
+        for (let col = plan.extension.topLeft.col; col <= plan.extension.bottomRight.col; col++) {
+          const src = isVertical
+            ? {
+                row: plan.source.topLeft.row + mod(row - plan.source.topLeft.row, sourceRows),
+                col,
+              }
+            : {
+                row,
+                col: plan.source.topLeft.col + mod(col - plan.source.topLeft.col, sourceCols),
+              };
+          const srcCell = sheet.cells[cellKey(src.row, src.col)];
+          const dstKey = cellKey(row, col);
+          const seriesInput = getSeriesInput({ row, col });
+
+          if (seriesInput !== null) {
+            const nextCell: CellData = {
+              input: seriesInput,
+              value: null,
+              format: srcCell?.format ? { ...srcCell.format } : undefined,
+            };
+            parseInput(nextCell);
+            sheet.cells[dstKey] = nextCell;
+            continue;
+          }
+
+          if (!srcCell) {
+            delete sheet.cells[dstKey];
+            continue;
+          }
+
+          const nextCell: CellData = {
+            input: translateFormulaReferences(
+              srcCell.input,
+              row - src.row,
+              col - src.col,
+            ),
+            value: null,
+            format: srcCell.format ? { ...srcCell.format } : undefined,
+          };
+          parseInput(nextCell);
+          sheet.cells[dstKey] = nextCell;
+        }
+      }
+
+      this.doRecalc();
+      this.set({
+        sheets: { ...sheets },
+        selection: {
+          activeCell: selection.activeCell,
+          ranges: [{ start: plan.expanded.topLeft, end: plan.expanded.bottomRight }],
+        },
+        ...this.dismissClipboardOverlayPatch(),
+      });
+    });
+    this.persistState();
   }
 
   // =======================================================================

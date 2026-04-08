@@ -1,30 +1,6 @@
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "../engine/config";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-
-function getOffset(
-  sizes: Record<number, number>,
-  count: number,
-  fallback: number,
-): number {
-  let total = 0;
-  for (let i = 0; i < count; i++) {
-    total += sizes[i] ?? fallback;
-  }
-  return total;
-}
-
-function getSpanSize(
-  sizes: Record<number, number>,
-  start: number,
-  end: number,
-  fallback: number,
-): number {
-  let total = 0;
-  for (let i = start; i <= end; i++) {
-    total += sizes[i] ?? fallback;
-  }
-  return total;
-}
+import { getOffset, getSpanSize } from "./grid-metrics";
 
 export function ClipboardOverlay() {
   const clipboard = useSpreadsheetStore((s) => s.clipboard);

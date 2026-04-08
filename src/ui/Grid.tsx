@@ -1,8 +1,10 @@
-import { memo, useCallback, useEffect, useRef } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import { getAutofillPlan, type AutofillPlan } from "../engine/autofill";
 import { CellRenderer } from "./CellRenderer";
 import { CellEditor } from "./CellEditor";
 import { ClipboardOverlay } from "./ClipboardOverlay";
+import { FillHandleOverlay } from "./FillHandleOverlay";
 import { RefHighlightOverlay } from "./RefHighlightOverlay";
 import { ColumnHeaders } from "./ColumnHeader";
 import { RowHeaderCell } from "./RowHeader";
@@ -15,6 +17,9 @@ export function Grid() {
   const gridRef = useRef<HTMLDivElement>(null);
   const isDragging = useRef(false);
   const formulaDragging = useRef(false);
+  const fillPreviewRef = useRef<AutofillPlan | null>(null);
+  const [fillPreview, setFillPreview] = useState<AutofillPlan | null>(null);
+  const [isFillDragging, setIsFillDragging] = useState(false);
 
   // Use getState() for event handlers to avoid subscribing to sheets
   const getColWidth = useCallback(
@@ -33,14 +38,23 @@ export function Grid() {
   );
 
   const getCellFromPoint = useCallback(
-    (clientX: number, clientY: number): { row: number; col: number } | null => {
+    (
+      clientX: number,
+      clientY: number,
+      clampToGrid: boolean = false,
+    ): { row: number; col: number } | null => {
       const grid = gridRef.current;
       if (!grid) return null;
       const rect = grid.getBoundingClientRect();
-      const x = clientX - rect.left - ROW_HEADER_WIDTH + grid.scrollLeft;
-      const y = clientY - rect.top - COL_HEADER_HEIGHT + grid.scrollTop;
+      let x = clientX - rect.left - ROW_HEADER_WIDTH + grid.scrollLeft;
+      let y = clientY - rect.top - COL_HEADER_HEIGHT + grid.scrollTop;
 
-      if (x < 0 || y < 0) return null;
+      if (clampToGrid) {
+        x = Math.max(0, x);
+        y = Math.max(0, y);
+      } else if (x < 0 || y < 0) {
+        return null;
+      }
 
       let col = 0;
       let accX = 0;
@@ -62,6 +76,11 @@ export function Grid() {
     },
     [rows, cols, getColWidth, getRowHeight],
   );
+
+  const updateFillPreview = useCallback((nextPlan: AutofillPlan | null) => {
+    fillPreviewRef.current = nextPlan;
+    setFillPreview(nextPlan);
+  }, []);
 
   const handleMouseDown = useCallback(
     (e: React.MouseEvent) => {
@@ -111,6 +130,20 @@ export function Grid() {
     [getCellFromPoint],
   );
 
+  const handleFillHandleMouseDown = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+
+    e.preventDefault();
+    e.stopPropagation();
+
+    const state = useSpreadsheetStore.getState();
+    if (state.editingCell || state.isFormulaMode()) return;
+
+    gridRef.current?.focus();
+    updateFillPreview(null);
+    setIsFillDragging(true);
+  }, [updateFillPreview]);
+
   const handleMouseUp = useCallback(() => {
     if (formulaDragging.current) {
       useSpreadsheetStore.getState().finishFormulaRef();
@@ -118,6 +151,53 @@ export function Grid() {
     isDragging.current = false;
     formulaDragging.current = false;
   }, []);
+
+  useEffect(() => {
+    if (!isFillDragging) return;
+
+    const handleWindowMouseMove = (event: MouseEvent) => {
+      const coord = getCellFromPoint(event.clientX, event.clientY, true);
+      if (!coord) return;
+      const plan = getAutofillPlan(useSpreadsheetStore.getState().selection, coord);
+      updateFillPreview(plan);
+    };
+
+    const stopFillDrag = (commit: boolean, event?: MouseEvent) => {
+      if (commit && event) {
+        const coord = getCellFromPoint(event.clientX, event.clientY, true);
+        const plan = coord
+          ? getAutofillPlan(useSpreadsheetStore.getState().selection, coord)
+          : fillPreviewRef.current;
+
+        if (coord && plan) {
+          useSpreadsheetStore.getState().autofillSelectionTo(coord);
+        }
+      }
+
+      updateFillPreview(null);
+      setIsFillDragging(false);
+    };
+
+    const handleWindowMouseUp = (event: MouseEvent) => {
+      stopFillDrag(true, event);
+    };
+
+    const handleWindowKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        stopFillDrag(false);
+      }
+    };
+
+    document.addEventListener("mousemove", handleWindowMouseMove);
+    document.addEventListener("mouseup", handleWindowMouseUp);
+    document.addEventListener("keydown", handleWindowKeyDown);
+
+    return () => {
+      document.removeEventListener("mousemove", handleWindowMouseMove);
+      document.removeEventListener("mouseup", handleWindowMouseUp);
+      document.removeEventListener("keydown", handleWindowKeyDown);
+    };
+  }, [getCellFromPoint, isFillDragging, updateFillPreview]);
 
   const handleDoubleClick = useCallback(
     (e: React.MouseEvent) => {
@@ -345,6 +425,10 @@ export function Grid() {
           onDoubleClick={handleDoubleClick}
         >
           <CellGrid rows={rows} cols={cols} />
+          <FillHandleOverlay
+            preview={fillPreview}
+            onHandleMouseDown={handleFillHandleMouseDown}
+          />
           <ClipboardOverlay />
           <RefHighlightOverlay />
           <CellEditor />
