@@ -21,8 +21,8 @@ function restoreEditorFocus(target: Element | null) {
     target.focus();
 
     if (typeof target.setSelectionRange === "function") {
-      const { editCursorPos } = useSpreadsheetStore.getState();
-      target.setSelectionRange(editCursorPos, editCursorPos);
+      const { editorSelectionStart, editorSelectionEnd } = useSpreadsheetStore.getState();
+      target.setSelectionRange(editorSelectionStart, editorSelectionEnd);
     }
   });
 }
@@ -104,32 +104,20 @@ export function Grid() {
       if (!coord) return;
 
       const state = useSpreadsheetStore.getState();
+      const activeEditor = state.isFormulaMode() ? document.activeElement : null;
+      state.pointerDownOnCell(coord, e.shiftKey);
 
-      // Formula mode: clicking inserts a cell reference instead of navigating
-      if (state.isFormulaMode()) {
-        const activeEditor = document.activeElement;
+      const nextState = useSpreadsheetStore.getState();
+      if (nextState.pointerMode === "formulaRef") {
         e.preventDefault();
         e.stopPropagation();
-        state.insertFormulaRef(coord);
         restoreEditorFocus(activeEditor);
-        isDragging.current = true;
-        formulaDragging.current = true;
-        return;
-      }
-
-      gridRef.current?.focus();
-
-      if (state.editingCell) {
-        state.commitEdit();
-      }
-
-      if (e.shiftKey) {
-        state.extendSelection(coord);
       } else {
-        state.setActiveCell(coord);
+        gridRef.current?.focus();
       }
+
       isDragging.current = true;
-      formulaDragging.current = false;
+      formulaDragging.current = nextState.pointerMode === "formulaRef";
     },
     [getCellFromPoint],
   );
@@ -140,11 +128,9 @@ export function Grid() {
       const coord = getCellFromPoint(e.clientX, e.clientY);
       if (!coord) return;
 
-      if (formulaDragging.current) {
-        useSpreadsheetStore.getState().extendFormulaRef(coord);
-      } else {
-        useSpreadsheetStore.getState().extendSelection(coord);
-      }
+      const state = useSpreadsheetStore.getState();
+      state.pointerMoveToCell(coord);
+      formulaDragging.current = state.pointerMode === "formulaRef";
     },
     [getCellFromPoint],
   );
@@ -164,9 +150,7 @@ export function Grid() {
   }, [updateFillPreview]);
 
   const handleMouseUp = useCallback(() => {
-    if (formulaDragging.current) {
-      useSpreadsheetStore.getState().finishFormulaRef();
-    }
+    useSpreadsheetStore.getState().pointerUp();
     isDragging.current = false;
     formulaDragging.current = false;
   }, []);
@@ -222,9 +206,7 @@ export function Grid() {
     (e: React.MouseEvent) => {
       const coord = getCellFromPoint(e.clientX, e.clientY);
       if (!coord) return;
-      const state = useSpreadsheetStore.getState();
-      state.setActiveCell(coord);
-      state.startEditing();
+      useSpreadsheetStore.getState().doubleClickCell(coord);
     },
     [getCellFromPoint],
   );
@@ -232,105 +214,14 @@ export function Grid() {
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       const state = useSpreadsheetStore.getState();
-      if (state.editingCell) return;
-
-      const { activeCell } = state.selection;
-      const { rows: r, cols: c } = state.config;
-
-      if ((e.metaKey || e.ctrlKey) && e.key === "z") {
+      if (state.handleGridKey({
+        key: e.key,
+        shift: e.shiftKey,
+        meta: e.metaKey,
+        ctrl: e.ctrlKey,
+        alt: e.altKey,
+      })) {
         e.preventDefault();
-        if (e.shiftKey) state.redo(); else state.undo();
-        return;
-      }
-      if ((e.metaKey || e.ctrlKey) && e.key === "b") {
-        e.preventDefault();
-        const cell = state.getCellData(state.activeSheetId, activeCell.row, activeCell.col);
-        state.formatSelectedCells({ bold: !cell?.format?.bold });
-        return;
-      }
-      if ((e.metaKey || e.ctrlKey) && e.key === "i") {
-        e.preventDefault();
-        const cell = state.getCellData(state.activeSheetId, activeCell.row, activeCell.col);
-        state.formatSelectedCells({ italic: !cell?.format?.italic });
-        return;
-      }
-
-      switch (e.key) {
-        case "ArrowUp": {
-          e.preventDefault();
-          if (e.shiftKey) {
-            const lastRange = state.selection.ranges[state.selection.ranges.length - 1];
-            const nr = Math.max(0, lastRange.end.row - 1);
-            state.extendSelection({ row: nr, col: lastRange.end.col });
-          } else {
-            const nr = Math.max(0, activeCell.row - 1);
-            state.setActiveCell({ row: nr, col: activeCell.col });
-          }
-          break;
-        }
-        case "ArrowDown": {
-          e.preventDefault();
-          if (e.shiftKey) {
-            const lastRange = state.selection.ranges[state.selection.ranges.length - 1];
-            const nr = Math.min(r - 1, lastRange.end.row + 1);
-            state.extendSelection({ row: nr, col: lastRange.end.col });
-          } else {
-            const nr = Math.min(r - 1, activeCell.row + 1);
-            state.setActiveCell({ row: nr, col: activeCell.col });
-          }
-          break;
-        }
-        case "ArrowLeft": {
-          e.preventDefault();
-          if (e.shiftKey) {
-            const lastRange = state.selection.ranges[state.selection.ranges.length - 1];
-            const nc = Math.max(0, lastRange.end.col - 1);
-            state.extendSelection({ row: lastRange.end.row, col: nc });
-          } else {
-            const nc = Math.max(0, activeCell.col - 1);
-            state.setActiveCell({ row: activeCell.row, col: nc });
-          }
-          break;
-        }
-        case "ArrowRight": {
-          e.preventDefault();
-          if (e.shiftKey) {
-            const lastRange = state.selection.ranges[state.selection.ranges.length - 1];
-            const nc = Math.min(c - 1, lastRange.end.col + 1);
-            state.extendSelection({ row: lastRange.end.row, col: nc });
-          } else {
-            const nc = Math.min(c - 1, activeCell.col + 1);
-            state.setActiveCell({ row: activeCell.row, col: nc });
-          }
-          break;
-        }
-        case "Tab": {
-          e.preventDefault();
-          const nc = e.shiftKey ? Math.max(0, activeCell.col - 1) : Math.min(c - 1, activeCell.col + 1);
-          state.setActiveCell({ row: activeCell.row, col: nc });
-          break;
-        }
-        case "Enter": {
-          e.preventDefault();
-          if (e.shiftKey) state.setActiveCell({ row: Math.max(0, activeCell.row - 1), col: activeCell.col });
-          else state.startEditing();
-          break;
-        }
-        case "Escape": {
-          e.preventDefault();
-          state.dismissClipboardOverlay();
-          break;
-        }
-        case "F2": { e.preventDefault(); state.startEditing(); break; }
-        case "Delete":
-        case "Backspace": { e.preventDefault(); state.clearSelectedCells(); break; }
-        default: {
-          if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
-            e.preventDefault();
-            state.startEditing(e.key);
-          }
-          break;
-        }
       }
     },
     [],

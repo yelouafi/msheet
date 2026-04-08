@@ -37,17 +37,20 @@ function buildColoredSegments(editValue: string, refs: FormulaRef[]): { text: st
 export function CellEditor() {
   const editingCell = useSpreadsheetStore((s) => s.editingCell);
   const editValue = useSpreadsheetStore((s) => s.editValue);
-  const editCursorPos = useSpreadsheetStore((s) => s.editCursorPos);
   const setEditValue = useSpreadsheetStore((s) => s.setEditValue);
-  const setEditCursorPos = useSpreadsheetStore((s) => s.setEditCursorPos);
+  const editorSelectionStart = useSpreadsheetStore((s) => s.editorSelectionStart);
+  const editorSelectionEnd = useSpreadsheetStore((s) => s.editorSelectionEnd);
+  const setEditorSelection = useSpreadsheetStore((s) => s.setEditorSelection);
   const commitEdit = useSpreadsheetStore((s) => s.commitEdit);
-  const cancelEdit = useSpreadsheetStore((s) => s.cancelEdit);
   const activeSheetId = useSpreadsheetStore((s) => s.activeSheetId);
   const editingSheetId = useSpreadsheetStore((s) => s.editingSheetId);
   const sheets = useSpreadsheetStore((s) => s.sheets);
   const formulaRefs = useFormulaRefs();
   const inputRef = useRef<HTMLInputElement>(null);
-  const lastKnownCursorPos = useRef(editCursorPos);
+  const lastKnownSelection = useRef({
+    start: editorSelectionStart,
+    end: editorSelectionEnd,
+  });
 
   useEffect(() => {
     if (editingCell && inputRef.current && activeSheetId === editingSheetId) {
@@ -60,14 +63,26 @@ export function CellEditor() {
   }, [editingCell, activeSheetId, editingSheetId]);
 
   useEffect(() => {
-    if (inputRef.current && editingCell && editCursorPos !== lastKnownCursorPos.current && activeSheetId === editingSheetId) {
+    const input = inputRef.current;
+    if (
+      input &&
+      editingCell &&
+      activeSheetId === editingSheetId &&
+      (
+        editorSelectionStart !== lastKnownSelection.current.start ||
+        editorSelectionEnd !== lastKnownSelection.current.end
+      )
+    ) {
       // Only update cursor if CellEditor already has focus (don't steal from formula bar)
-      if (document.activeElement === inputRef.current) {
-        inputRef.current.setSelectionRange(editCursorPos, editCursorPos);
+      if (document.activeElement === input) {
+        input.setSelectionRange(editorSelectionStart, editorSelectionEnd);
       }
-      lastKnownCursorPos.current = editCursorPos;
+      lastKnownSelection.current = {
+        start: editorSelectionStart,
+        end: editorSelectionEnd,
+      };
     }
-  }, [editCursorPos, editingCell, activeSheetId, editingSheetId]);
+  }, [editorSelectionStart, editorSelectionEnd, editingCell, activeSheetId, editingSheetId]);
 
   // Hide in-cell editor when viewing a different sheet during cross-sheet formula editing
   if (!editingCell || activeSheetId !== editingSheetId) return null;
@@ -85,11 +100,12 @@ export function CellEditor() {
   const width = sheet.columnWidths[editingCell.col] ?? DEFAULT_COL_WIDTH;
   const height = sheet.rowHeights[editingCell.row] ?? DEFAULT_ROW_HEIGHT;
 
-  const syncCursorToStore = () => {
+  const syncSelectionToStore = () => {
     if (inputRef.current) {
-      const pos = inputRef.current.selectionStart ?? editValue.length;
-      lastKnownCursorPos.current = pos;
-      setEditCursorPos(pos);
+      const start = inputRef.current.selectionStart ?? editValue.length;
+      const end = inputRef.current.selectionEnd ?? start;
+      lastKnownSelection.current = { start, end };
+      setEditorSelection(start, end);
     }
   };
 
@@ -117,6 +133,7 @@ export function CellEditor() {
       {/* Actual input — transparent text when overlay is active */}
       <input
         ref={inputRef}
+        aria-label="Cell editor"
         className="absolute inset-0 border-2 border-blue-600 outline-none px-1 text-[13px]"
         style={{
           lineHeight: `${height - 4}px`,
@@ -127,52 +144,22 @@ export function CellEditor() {
         value={editValue}
         onChange={(e) => {
           setEditValue(e.target.value);
-          requestAnimationFrame(() => syncCursorToStore());
+          requestAnimationFrame(() => syncSelectionToStore());
         }}
-        onKeyUp={syncCursorToStore}
-        onClick={syncCursorToStore}
+        onKeyUp={syncSelectionToStore}
+        onClick={syncSelectionToStore}
+        onFocus={syncSelectionToStore}
         onKeyDown={(e) => {
           const store = useSpreadsheetStore.getState();
-
-          if (store.isFormulaMode() && store.isAtRefInsertPoint()) {
-            const arrowMap: Record<string, [number, number]> = {
-              ArrowUp: [-1, 0], ArrowDown: [1, 0],
-              ArrowLeft: [0, -1], ArrowRight: [0, 1],
-            };
-            const delta = arrowMap[e.key];
-            if (delta) {
-              e.preventDefault();
-              e.stopPropagation();
-              store.moveFormulaRef(delta[0], delta[1], e.shiftKey);
-              return;
-            }
-          }
-
-          if (store.formulaRefAnchor && e.key !== "Shift") {
-            store.finishFormulaRef();
-          }
-
-          if (e.key === "Enter") {
+          if (store.handleEditorKey({
+            key: e.key,
+            shift: e.shiftKey,
+            meta: e.metaKey,
+            ctrl: e.ctrlKey,
+            alt: e.altKey,
+          }, "cell")) {
             e.preventDefault();
             e.stopPropagation();
-            commitEdit();
-            const s = useSpreadsheetStore.getState();
-            const { activeCell } = s.selection;
-            s.setActiveCell({ row: activeCell.row + 1, col: activeCell.col });
-          } else if (e.key === "Tab") {
-            e.preventDefault();
-            e.stopPropagation();
-            commitEdit();
-            const s = useSpreadsheetStore.getState();
-            const { activeCell } = s.selection;
-            if (e.shiftKey) {
-              s.setActiveCell({ row: activeCell.row, col: Math.max(0, activeCell.col - 1) });
-            } else {
-              s.setActiveCell({ row: activeCell.row, col: activeCell.col + 1 });
-            }
-          } else if (e.key === "Escape") {
-            e.stopPropagation();
-            cancelEdit();
           }
         }}
         onBlur={() => {

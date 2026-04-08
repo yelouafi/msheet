@@ -1,0 +1,140 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { SpreadsheetEngine } from "../SpreadsheetEngine";
+import { SpreadsheetSession } from "../SpreadsheetSession";
+import { SpreadsheetInteractionController } from "../InteractionController";
+
+function createHarness() {
+  const engine = new SpreadsheetEngine({ persistence: null, rows: 20, cols: 10 });
+  const session = new SpreadsheetSession(engine);
+  const controller = new SpreadsheetInteractionController(session);
+  return { engine, session, controller };
+}
+
+describe("SpreadsheetInteractionController keyboard routing", () => {
+  let engine: SpreadsheetEngine;
+  let session: SpreadsheetSession;
+  let controller: SpreadsheetInteractionController;
+
+  beforeEach(() => {
+    ({ engine, session, controller } = createHarness());
+  });
+
+  it("routes grid arrows as navigation while staying in grid mode", () => {
+    expect(controller.handleGridKey({ key: "ArrowRight" })).toBe(true);
+    expect(engine.getState().selection.activeCell).toEqual({ row: 0, col: 1 });
+    expect(controller.getState().keyboardTarget).toBe("grid");
+  });
+
+  it("starts editing from grid text entry and switches keyboard routing to the editor", () => {
+    expect(controller.handleGridKey({ key: "x" })).toBe(true);
+    expect(engine.getState().editingCell).toEqual({ row: 0, col: 0 });
+    expect(engine.getState().editValue).toBe("x");
+    expect(controller.getState().keyboardTarget).toBe("editor");
+  });
+
+  it("commits from the cell editor and moves selection", () => {
+    session.startEditing("42");
+
+    expect(controller.handleEditorKey({ key: "Enter" }, "cell")).toBe(true);
+    expect(engine.getState().editingCell).toBeNull();
+    expect(engine.getState().selection.activeCell).toEqual({ row: 1, col: 0 });
+    expect(controller.getState()).toMatchObject({
+      keyboardTarget: "grid",
+      pointerMode: "idle",
+    });
+  });
+
+  it("commits from the formula bar without moving selection", () => {
+    session.startEditing("42");
+
+    expect(controller.handleEditorKey({ key: "Enter" }, "formulaBar")).toBe(true);
+    expect(engine.getState().editingCell).toBeNull();
+    expect(engine.getState().selection.activeCell).toEqual({ row: 0, col: 0 });
+    expect(controller.getState().keyboardTarget).toBe("grid");
+  });
+
+  it("cancels editing from the editor surface and restores grid routing", () => {
+    session.startEditing("42");
+
+    expect(controller.handleEditorKey({ key: "Escape" }, "cell")).toBe(true);
+    expect(engine.getState().editingCell).toBeNull();
+    expect(controller.getState()).toMatchObject({
+      keyboardTarget: "grid",
+      pointerMode: "idle",
+    });
+  });
+});
+
+describe("SpreadsheetInteractionController pointer policy", () => {
+  let engine: SpreadsheetEngine;
+  let session: SpreadsheetSession;
+  let controller: SpreadsheetInteractionController;
+
+  beforeEach(() => {
+    ({ engine, session, controller } = createHarness());
+  });
+
+  it("selects a cell on pointer down and extends the selection while dragging", () => {
+    controller.pointerDownOnCell({ row: 1, col: 1 });
+    expect(engine.getState().selection.activeCell).toEqual({ row: 1, col: 1 });
+    expect(controller.getState().pointerMode).toBe("selecting");
+
+    controller.pointerMoveToCell({ row: 3, col: 3 });
+    expect(engine.getState().selection.ranges[0].end).toEqual({ row: 3, col: 3 });
+
+    controller.pointerUp();
+    expect(controller.getState().pointerMode).toBe("idle");
+    expect(controller.getState().keyboardTarget).toBe("grid");
+  });
+
+  it("extends an existing selection on shift-click", () => {
+    controller.pointerDownOnCell({ row: 1, col: 1 });
+    controller.pointerUp();
+
+    controller.pointerDownOnCell({ row: 3, col: 3 }, true);
+
+    const s = engine.getState();
+    expect(s.selection.activeCell).toEqual({ row: 1, col: 1 });
+    expect(s.selection.ranges[0].end).toEqual({ row: 3, col: 3 });
+  });
+
+  it("keeps keyboard input routed to the editor after formula ref clicks", () => {
+    session.startEditing("=");
+
+    controller.pointerDownOnCell({ row: 0, col: 0 });
+    expect(engine.getState().editValue).toBe("=A1");
+    expect(controller.getState()).toMatchObject({
+      keyboardTarget: "editor",
+      pointerMode: "formulaRef",
+    });
+
+    controller.pointerUp();
+    expect(controller.getState().pointerMode).toBe("idle");
+
+    session.insertText("+");
+    expect(engine.getState().editValue).toBe("=A1+");
+    expect(engine.getState().editCursorPos).toBe(4);
+    expect(session.getState()).toMatchObject({
+      editorSelectionStart: 4,
+      editorSelectionEnd: 4,
+    });
+    expect(controller.getState().keyboardTarget).toBe("editor");
+  });
+
+  it("builds formula ranges through pointer drag without dropping editor routing", () => {
+    engine.setCellInput(1, 1, "42");
+    engine.setCellInput(2, 1, "8");
+    session.startEditing("=SUM(");
+
+    controller.pointerDownOnCell({ row: 1, col: 1 });
+    controller.pointerMoveToCell({ row: 2, col: 1 });
+    expect(engine.getState().editValue).toBe("=SUM(B2:B3");
+    expect(controller.getState().pointerMode).toBe("formulaRef");
+
+    controller.pointerUp();
+    expect(controller.getState()).toMatchObject({
+      keyboardTarget: "editor",
+      pointerMode: "idle",
+    });
+  });
+});

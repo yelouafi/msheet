@@ -1,4 +1,17 @@
 export { SpreadsheetEngine } from "./SpreadsheetEngine";
+export {
+  SpreadsheetSession,
+  type Direction,
+  type SessionState,
+} from "./SpreadsheetSession";
+export {
+  SpreadsheetInteractionController,
+  type EditorSurface,
+  type InteractionState,
+  type KeyboardTarget,
+  type KeyInput,
+  type PointerMode,
+} from "./InteractionController";
 export type {
   EngineOptions,
   PersistenceAdapter,
@@ -6,5 +19,3 @@ export type {
   SpreadsheetState,
   Listener,
 } from "./SpreadsheetEngine";
-
-export * as commands from "./commands";
