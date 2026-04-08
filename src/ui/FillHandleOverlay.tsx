@@ -86,6 +86,7 @@ export function FillHandleOverlay({
       ) : null}
       <div
         className="absolute z-[9] shadow-sm"
+        data-testid="fill-handle"
         style={{
           left: `${sourceLeft + sourceWidth - HANDLE_SIZE / 2}px`,
           top: `${sourceTop + sourceHeight - HANDLE_SIZE / 2}px`,
@@ -94,6 +95,9 @@ export function FillHandleOverlay({
           backgroundColor: "#1a73e8",
           boxShadow: "0 0 0 1px #ffffff",
           cursor: "crosshair",
+        }}
+        onPointerDownCapture={(event) => {
+          event.stopPropagation();
         }}
         onMouseDown={onHandleMouseDown}
         title="Drag to fill"

@@ -35,6 +35,14 @@ function getGrid(container: HTMLElement) {
   return grid as HTMLDivElement;
 }
 
+function getGridSurface(container: HTMLElement) {
+  return within(container).getByTestId("grid-surface") as HTMLDivElement;
+}
+
+function getFillHandle(container: HTMLElement) {
+  return within(container).getByTestId("fill-handle") as HTMLDivElement;
+}
+
 function getFormulaBarInput(container: HTMLElement) {
   return within(container).getByLabelText("Formula bar") as HTMLInputElement;
 }
@@ -55,8 +63,23 @@ function clickCell(container: HTMLElement, row: number, col: number) {
   const cell = getCell(container, row, col);
   const clientX = ROW_HEADER_WIDTH + (col * DEFAULT_COL_WIDTH) + 10;
   const clientY = COL_HEADER_HEIGHT + (row * DEFAULT_ROW_HEIGHT) + 6;
-  fireEvent.mouseDown(cell, { clientX, clientY });
-  fireEvent.mouseUp(cell, { clientX, clientY });
+  fireEvent.pointerDown(cell, {
+    clientX,
+    clientY,
+    button: 0,
+    buttons: 1,
+    isPrimary: true,
+    pointerId: 1,
+    pointerType: "mouse",
+  });
+  fireEvent.pointerUp(cell, {
+    clientX,
+    clientY,
+    button: 0,
+    isPrimary: true,
+    pointerId: 1,
+    pointerType: "mouse",
+  });
 }
 
 describe("Spreadsheet DOM interactions", () => {
@@ -196,6 +219,98 @@ describe("Spreadsheet DOM interactions", () => {
 
     expect(useSpreadsheetStore.getState().selection.activeCell).toEqual({ row: 0, col: 0 });
     expect(useSpreadsheetStore.getState().selection.ranges[0].end).toEqual({ row: 1, col: 1 });
+  });
+
+  it("extends the selection when the drag leaves the grid", () => {
+    const { container } = render(<Spreadsheet />);
+    const cell = getCell(container, 0, 0);
+    const surface = getGridSurface(container);
+    const clientX = ROW_HEADER_WIDTH + 10;
+    const clientY = COL_HEADER_HEIGHT + 6;
+
+    fireEvent.pointerDown(cell, {
+      clientX,
+      clientY,
+      button: 0,
+      buttons: 1,
+      isPrimary: true,
+      pointerId: 1,
+      pointerType: "mouse",
+    });
+    fireEvent.pointerMove(surface, {
+      clientX: 1400,
+      clientY: 850,
+      button: 0,
+      buttons: 1,
+      isPrimary: true,
+      pointerId: 1,
+      pointerType: "mouse",
+    });
+    fireEvent.pointerUp(surface, {
+      clientX: 1400,
+      clientY: 850,
+      button: 0,
+      isPrimary: true,
+      pointerId: 1,
+      pointerType: "mouse",
+    });
+
+    expect(useSpreadsheetStore.getState().selection.activeCell).toEqual({ row: 0, col: 0 });
+    expect(useSpreadsheetStore.getState().selection.ranges[0].end).toEqual({ row: 19, col: 9 });
+  });
+
+  it("autofills from the fill handle without starting a neighboring selection", () => {
+    const { container } = render(<Spreadsheet />);
+    const handle = getFillHandle(container);
+    const startX = ROW_HEADER_WIDTH + DEFAULT_COL_WIDTH - 1;
+    const startY = COL_HEADER_HEIGHT + DEFAULT_ROW_HEIGHT - 1;
+    const targetX = startX;
+    const targetY = COL_HEADER_HEIGHT + DEFAULT_ROW_HEIGHT + 6;
+
+    act(() => {
+      useSpreadsheetStore.getState().setCellInput(0, 0, "1");
+      useSpreadsheetStore.getState().setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    });
+
+    fireEvent.pointerDown(handle, {
+      clientX: startX,
+      clientY: startY,
+      button: 0,
+      buttons: 1,
+      isPrimary: true,
+      pointerId: 2,
+      pointerType: "mouse",
+    });
+    fireEvent.mouseDown(handle, {
+      clientX: startX,
+      clientY: startY,
+      button: 0,
+      buttons: 1,
+    });
+    fireEvent.mouseMove(document, {
+      clientX: targetX,
+      clientY: targetY,
+      button: 0,
+      buttons: 1,
+    });
+    fireEvent.mouseUp(document, {
+      clientX: targetX,
+      clientY: targetY,
+      button: 0,
+    });
+    fireEvent.pointerUp(handle, {
+      clientX: targetX,
+      clientY: targetY,
+      button: 0,
+      isPrimary: true,
+      pointerId: 2,
+      pointerType: "mouse",
+    });
+
+    const state = useSpreadsheetStore.getState();
+    expect(state.selection.activeCell).toEqual({ row: 0, col: 0 });
+    expect(state.selection.ranges[0].end).toEqual({ row: 1, col: 0 });
+    expect(state.getCellData(state.activeSheetId, 1, 0)?.value).toBe(1);
   });
 
   it("applies border presets from the toolbar", async () => {

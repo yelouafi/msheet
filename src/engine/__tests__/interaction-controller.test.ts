@@ -86,6 +86,21 @@ describe("SpreadsheetInteractionController pointer policy", () => {
     expect(controller.getState().keyboardTarget).toBe("grid");
   });
 
+  it("keeps selection drag mode active across intermediate pointer moves", () => {
+    controller.pointerDownOnCell({ row: 0, col: 0 });
+
+    controller.pointerMoveToCell({ row: 0, col: 0 });
+    expect(controller.getState().pointerMode).toBe("selecting");
+
+    controller.pointerMoveToCell({ row: 0, col: 1 });
+    controller.pointerMoveToCell({ row: 1, col: 1 });
+
+    expect(session.getState().selection.ranges[0].end).toEqual({ row: 1, col: 1 });
+
+    controller.pointerUp();
+    expect(controller.getState().pointerMode).toBe("idle");
+  });
+
   it("extends an existing selection on shift-click", () => {
     controller.pointerDownOnCell({ row: 1, col: 1 });
     controller.pointerUp();

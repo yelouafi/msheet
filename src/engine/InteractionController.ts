@@ -74,9 +74,13 @@ export class SpreadsheetInteractionController {
   private syncWithSession(): void {
     const sessionState = this.session.getState();
     if (!sessionState.editingCell) {
+      const nextPointerMode =
+        this.state.pointerMode === "selecting" || this.state.pointerMode === "fill"
+          ? this.state.pointerMode
+          : "idle";
       this.set({
         keyboardTarget: "grid",
-        pointerMode: this.state.pointerMode === "fill" ? "fill" : "idle",
+        pointerMode: nextPointerMode,
       });
     }
   }
