@@ -30,7 +30,7 @@ export class SpreadsheetInteractionController {
   private listeners = new Set<InteractionListener>();
 
   constructor(private readonly session: SpreadsheetSession) {
-    this.session.subscribeToEngine(() => this.syncWithSession());
+    this.session.subscribe(() => this.syncWithSession());
     this.syncWithSession();
   }
 
@@ -60,8 +60,8 @@ export class SpreadsheetInteractionController {
   }
 
   private syncWithSession(): void {
-    const engineState = this.session.getEngineState();
-    if (!engineState.editingCell) {
+    const sessionState = this.session.getState();
+    if (!sessionState.editingCell) {
       this.set({
         keyboardTarget: "grid",
         pointerMode: this.state.pointerMode === "fill" ? "fill" : "idle",
@@ -82,7 +82,7 @@ export class SpreadsheetInteractionController {
 
   handleGridKey(input: KeyInput): boolean {
     const { key, shift = false, meta = false, ctrl = false, alt = false } = input;
-    const state = this.session.getEngineState();
+    const state = this.session.getState();
     if (state.editingCell) return false;
 
     if ((meta || ctrl) && key === "z") {
@@ -120,7 +120,6 @@ export class SpreadsheetInteractionController {
         if (!shift) this.set({ keyboardTarget: "editor", pointerMode: "idle" });
         return true;
       case "Escape":
-        this.session.dismissClipboardOverlay();
         this.focusGrid();
         return true;
       case "F2":
@@ -158,7 +157,7 @@ export class SpreadsheetInteractionController {
       return true;
     }
 
-    if (this.session.getEngineState().formulaRefAnchor && key !== "Shift") {
+    if (this.session.getState().formulaRefAnchor && key !== "Shift") {
       this.session.finishFormulaRef();
       this.set({ pointerMode: "idle" });
     }
@@ -189,7 +188,7 @@ export class SpreadsheetInteractionController {
   }
 
   pointerDownOnCell(coord: CellCoord, shift: boolean = false): void {
-    const engineState = this.session.getEngineState();
+    const sessionState = this.session.getState();
 
     if (this.session.isFormulaMode()) {
       this.session.insertFormulaRef(coord);
@@ -200,7 +199,7 @@ export class SpreadsheetInteractionController {
       return;
     }
 
-    if (engineState.editingCell) {
+    if (sessionState.editingCell) {
       this.session.commitEdit();
     }
 

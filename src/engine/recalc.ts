@@ -1,6 +1,7 @@
 import type { CellData, CellValue, Worksheet } from "./core/types";
 import { cellKey, sheetCellKey } from "./core/cell-address";
 import { SpreadsheetError, ErrorType } from "./core/errors";
+import type { ASTNode } from "./formula/ast";
 import { getFormulaExpression, normalizeFormulaInput } from "./formula/input";
 import { tokenize } from "./formula/tokenizer";
 import { parse } from "./formula/parser";
@@ -17,25 +18,14 @@ export function parseInput(cell: CellData): void {
 
   if (input === "") {
     cell.value = null;
-    cell.formula = undefined;
     return;
   }
 
   const formulaExpression = getFormulaExpression(input);
   if (formulaExpression !== null) {
-    try {
-      const tokens = tokenize(formulaExpression);
-      cell.formula = parse(tokens);
-      // Value will be set during recalculation
-      cell.value = null;
-    } catch (e) {
-      cell.formula = undefined;
-      cell.value = new SpreadsheetError(ErrorType.NAME, e instanceof Error ? e.message : "Parse error");
-    }
+    cell.value = null;
     return;
   }
-
-  cell.formula = undefined;
 
   // Try to parse as number
   const num = Number(input);
@@ -60,6 +50,8 @@ export function recalculate(
   sheets: Record<string, Worksheet>,
   sheetOrder: string[],
 ): void {
+  const formulas = collectParsedFormulas(sheets, sheetOrder);
+
   // Build sheet name <-> id maps
   const sheetIdToName: Record<string, string> = {};
   const sheetNameToId: Record<string, string> = {};
@@ -70,7 +62,7 @@ export function recalculate(
   }
 
   // Build dependency graph
-  const graph = buildDependencyGraph(sheets, sheetIdToName, sheetNameToId);
+  const graph = buildDependencyGraph(formulas, sheetIdToName, sheetNameToId);
 
   // Topological sort
   const { sorted, cycles } = topologicalSort(graph);
@@ -120,11 +112,12 @@ export function recalculate(
     const sheet = sheets[sheetId];
     if (!sheet) continue;
     const cell = sheet.cells[coord];
-    if (!cell?.formula) continue;
+    const formula = formulas[sheetId]?.[coord];
+    if (!cell || !formula) continue;
 
     ctx.currentSheet = sheetIdToName[sheetId];
     try {
-      const newValue = evaluate(cell.formula, ctx);
+      const newValue = evaluate(formula, ctx);
       sheet.cells[coord] = { ...cell, value: newValue };
     } catch {
       sheet.cells[coord] = { ...cell, value: new SpreadsheetError(ErrorType.VALUE) };
@@ -134,11 +127,13 @@ export function recalculate(
   // Also evaluate formula cells that weren't in the graph (no dependencies)
   for (const sheetId of sheetOrder) {
     const sheet = sheets[sheetId];
-    for (const [coord, cell] of Object.entries(sheet.cells)) {
-      if (cell.formula && !graph.has(sheetCellKey(sheetId, ...coordFromKey(coord)))) {
+    const sheetFormulas = formulas[sheetId] ?? {};
+    for (const [coord, formula] of Object.entries(sheetFormulas)) {
+      const cell = sheet.cells[coord];
+      if (cell && !graph.has(sheetCellKey(sheetId, ...coordFromKey(coord)))) {
         ctx.currentSheet = sheetIdToName[sheetId];
         try {
-          const newValue = evaluate(cell.formula, ctx);
+          const newValue = evaluate(formula, ctx);
           sheet.cells[coord] = { ...cell, value: newValue };
         } catch {
           sheet.cells[coord] = { ...cell, value: new SpreadsheetError(ErrorType.VALUE) };
@@ -146,6 +141,38 @@ export function recalculate(
       }
     }
   }
+}
+
+function collectParsedFormulas(
+  sheets: Record<string, Worksheet>,
+  sheetOrder: string[],
+): Record<string, Record<string, ASTNode>> {
+  const formulas: Record<string, Record<string, ASTNode>> = {};
+
+  for (const sheetId of sheetOrder) {
+    const sheet = sheets[sheetId];
+    for (const [coord, cell] of Object.entries(sheet.cells)) {
+      const expression = getFormulaExpression(cell.input.trim());
+      if (expression === null) continue;
+
+      try {
+        const ast = parse(tokenize(expression));
+        formulas[sheetId] ??= {};
+        formulas[sheetId][coord] = ast;
+        sheet.cells[coord] = { ...cell, value: null };
+      } catch (e) {
+        sheet.cells[coord] = {
+          ...cell,
+          value: new SpreadsheetError(
+            ErrorType.NAME,
+            e instanceof Error ? e.message : "Parse error",
+          ),
+        };
+      }
+    }
+  }
+
+  return formulas;
 }
 
 function coordFromKey(key: string): [number, number] {

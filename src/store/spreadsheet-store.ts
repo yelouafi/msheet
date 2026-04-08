@@ -3,19 +3,17 @@ import type { CellCoord, CellData, CellFormat, SelectionState, Worksheet } from 
 import type { HistoryEntry } from "../engine/history";
 import {
   SpreadsheetInteractionController,
-  type InteractionState,
   type EditorSurface,
   type KeyboardTarget,
   type KeyInput,
   type PointerMode,
 } from "../engine/InteractionController";
-import { SpreadsheetSession, type SessionState } from "../engine/SpreadsheetSession";
+import { SpreadsheetSession } from "../engine/SpreadsheetSession";
 import {
   SpreadsheetEngine,
   type SpreadsheetClipboard,
   type SpreadsheetClipboardPayload,
   type PersistenceAdapter,
-  type SpreadsheetState,
 } from "../engine/SpreadsheetEngine";
 import { loadState, debouncedSave } from "./persistence";
 
@@ -158,20 +156,69 @@ let { engine, session, interaction } = createRuntime({
 let syncStoreState: ((partial: Partial<SpreadsheetStore>) => void) | null = null;
 let detachRuntimeListeners = () => {};
 
-function runtimeSnapshot(): SpreadsheetState & SessionState & InteractionState {
+type StoreSnapshot = Pick<
+  SpreadsheetStore,
+  | "sheets"
+  | "sheetOrder"
+  | "config"
+  | "activeSheetId"
+  | "selection"
+  | "editingCell"
+  | "editingSheetId"
+  | "editValue"
+  | "editCursorPos"
+  | "formulaRefAnchor"
+  | "formulaRefCurrent"
+  | "formulaRefSheetId"
+  | "formulaRefInsertPos"
+  | "formulaRefLength"
+  | "undoStack"
+  | "redoStack"
+  | "clipboard"
+  | "clipboardMode"
+  | "keyboardTarget"
+  | "pointerMode"
+  | "editorSelectionStart"
+  | "editorSelectionEnd"
+>;
+
+function composeStoreState(): StoreSnapshot {
+  const document = engine.getState();
+  const runtime = session.getState();
+  const interactionState = interaction.getState();
   return {
-    ...engine.getState(),
-    ...session.getState(),
-    ...interaction.getState(),
+    sheets: document.sheets,
+    sheetOrder: document.sheetOrder,
+    config: document.config,
+    activeSheetId: runtime.activeSheetId,
+    selection: runtime.selection,
+    editingCell: runtime.editingCell,
+    editingSheetId: runtime.editingSheetId,
+    editValue: runtime.editValue,
+    editCursorPos: runtime.editCursorPos,
+    formulaRefAnchor: runtime.formulaRefAnchor,
+    formulaRefCurrent: runtime.formulaRefCurrent,
+    formulaRefSheetId: runtime.formulaRefSheetId,
+    formulaRefInsertPos: runtime.formulaRefInsertPos,
+    formulaRefLength: runtime.formulaRefLength,
+    undoStack: runtime.undoStack,
+    redoStack: runtime.redoStack,
+    clipboard: runtime.clipboard,
+    clipboardMode: runtime.clipboardMode,
+    keyboardTarget: interactionState.keyboardTarget,
+    pointerMode: interactionState.pointerMode,
+    editorSelectionStart: runtime.editorSelectionStart,
+    editorSelectionEnd: runtime.editorSelectionEnd,
   };
 }
 
 function attachRuntimeListeners(set: (partial: Partial<SpreadsheetStore>) => void) {
   detachRuntimeListeners();
+  const sync = () => set(composeStoreState());
   const unsubscribers = [
-    engine.subscribe(() => set(engine.getState())),
-    session.subscribe(() => set(session.getState())),
-    interaction.subscribe(() => set(interaction.getState())),
+    engine.subscribe(sync),
+    session.subscribe(sync),
+    interaction.subscribe(sync),
   ];
   detachRuntimeListeners = () => {
     for (const unsubscribe of unsubscribers) unsubscribe();
@@ -188,7 +235,10 @@ export function resetSpreadsheetStore(options: Partial<RuntimeOptions> = {}): vo
 
   if (syncStoreState) {
     attachRuntimeListeners(syncStoreState);
-    useSpreadsheetStore.setState(runtimeSnapshot());
+    useSpreadsheetStore.setState({
+      ...composeStoreState(),
+      showClipboardOverlay: false,
+    });
   }
 }
 
@@ -204,73 +254,181 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
   syncStoreState = set;
   attachRuntimeListeners(set);
 
+  const hideClipboardOverlay = () => set({ showClipboardOverlay: false });
+  const showClipboardOverlay = () => set({ showClipboardOverlay: true });
+
   return {
-    // Spread current engine state as initial values
-    ...runtimeSnapshot(),
+    // Compose current document, session, and interaction state explicitly.
+    ...composeStoreState(),
+    showClipboardOverlay: false,
 
     // Delegate every action to engine
-    setCellInput: (row, col, input) => engine.setCellInput(row, col, input),
-    clearSelectedCells: () => engine.clearSelectedCells(),
-    formatSelectedCells: (format) => engine.formatSelectedCells(format),
+    setCellInput: (row, col, input) => {
+      engine.setCellInput(session.getState().activeSheetId, row, col, input);
+      hideClipboardOverlay();
+    },
+    clearSelectedCells: () => {
+      session.clearSelection();
+      hideClipboardOverlay();
+    },
+    formatSelectedCells: (format) => {
+      session.formatSelectedCells(format);
+      hideClipboardOverlay();
+    },
 
     setActiveCell: (coord) => {
       session.setActiveCell(coord);
       interaction.focusGrid();
+      hideClipboardOverlay();
     },
-    setSelection: (anchor, extent) => session.setSelection(anchor, extent),
-    extendSelection: (extent) => session.extendSelection(extent),
-    autofillSelectionTo: (coord) => engine.autofillSelectionTo(coord),
+    setSelection: (anchor, extent) => {
+      session.setSelection(anchor, extent);
+      hideClipboardOverlay();
+    },
+    extendSelection: (extent) => {
+      session.extendSelection(extent);
+      hideClipboardOverlay();
+    },
+    autofillSelectionTo: (coord) => {
+      session.autofillSelectionTo(coord);
+      hideClipboardOverlay();
+    },
 
     startEditing: (initialValue?) => {
       session.startEditing(initialValue);
       interaction.focusEditor();
+      hideClipboardOverlay();
     },
-    setEditValue: (value) => session.setEditValue(value),
-    setEditCursorPos: (pos) => session.setEditorSelection(pos, pos),
-    setEditorSelection: (start, end) => session.setEditorSelection(start, end),
-    commitEdit: () => session.commitEdit(),
-    cancelEdit: () => session.cancelEdit(),
+    setEditValue: (value) => {
+      session.setEditValue(value);
+      hideClipboardOverlay();
+    },
+    setEditCursorPos: (pos) => {
+      session.setEditorSelection(pos, pos);
+      hideClipboardOverlay();
+    },
+    setEditorSelection: (start, end) => {
+      session.setEditorSelection(start, end);
+      hideClipboardOverlay();
+    },
+    commitEdit: () => {
+      session.commitEdit();
+      hideClipboardOverlay();
+    },
+    cancelEdit: () => {
+      session.cancelEdit();
+      hideClipboardOverlay();
+    },
     focusGrid: () => interaction.focusGrid(),
-    focusEditor: (start, end) => interaction.focusEditor(start, end),
-    insertText: (text) => session.insertText(text),
-    handleGridKey: (input) => interaction.handleGridKey(input),
-    handleEditorKey: (input, surface) => interaction.handleEditorKey(input, surface),
-    pointerDownOnCell: (coord, shift) => interaction.pointerDownOnCell(coord, shift),
+    focusEditor: (start, end) => {
+      interaction.focusEditor(start, end);
+      hideClipboardOverlay();
+    },
+    insertText: (text) => {
+      session.insertText(text);
+      hideClipboardOverlay();
+    },
+    handleGridKey: (input) => {
+      const handled = interaction.handleGridKey(input);
+      if (handled) hideClipboardOverlay();
+      return handled;
+    },
+    handleEditorKey: (input, surface) => {
+      const handled = interaction.handleEditorKey(input, surface);
+      if (handled) hideClipboardOverlay();
+      return handled;
+    },
+    pointerDownOnCell: (coord, shift) => {
+      interaction.pointerDownOnCell(coord, shift);
+      hideClipboardOverlay();
+    },
     pointerMoveToCell: (coord) => interaction.pointerMoveToCell(coord),
     pointerUp: () => interaction.pointerUp(),
     doubleClickCell: (coord) => {
       session.doubleClickCell(coord);
       interaction.focusEditor();
+      hideClipboardOverlay();
     },
 
-    isFormulaMode: () => engine.isFormulaMode(),
-    isAtRefInsertPoint: () => engine.isAtRefInsertPoint(),
-    insertFormulaRef: (coord) => session.insertFormulaRef(coord),
-    extendFormulaRef: (coord) => session.extendFormulaRef(coord),
-    moveFormulaRef: (dRow, dCol, extend) => session.moveFormulaRef(dRow, dCol, extend),
-    finishFormulaRef: () => session.finishFormulaRef(),
+    isFormulaMode: () => session.isFormulaMode(),
+    isAtRefInsertPoint: () => session.isAtRefInsertPoint(),
+    insertFormulaRef: (coord) => {
+      session.insertFormulaRef(coord);
+      hideClipboardOverlay();
+    },
+    extendFormulaRef: (coord) => {
+      session.extendFormulaRef(coord);
+      hideClipboardOverlay();
+    },
+    moveFormulaRef: (dRow, dCol, extend) => {
+      session.moveFormulaRef(dRow, dCol, extend);
+      hideClipboardOverlay();
+    },
+    finishFormulaRef: () => {
+      session.finishFormulaRef();
+      hideClipboardOverlay();
+    },
 
-    addSheet: () => engine.addSheet(),
-    removeSheet: (sheetId) => engine.removeSheet(sheetId),
-    renameSheet: (sheetId, name) => engine.renameSheet(sheetId, name),
-    setActiveSheet: (sheetId) => engine.setActiveSheet(sheetId),
+    addSheet: () => {
+      session.addSheet();
+      hideClipboardOverlay();
+    },
+    removeSheet: (sheetId) => {
+      session.removeSheet(sheetId);
+      hideClipboardOverlay();
+    },
+    renameSheet: (sheetId, name) => {
+      session.renameSheet(sheetId, name);
+      hideClipboardOverlay();
+    },
+    setActiveSheet: (sheetId) => {
+      session.setActiveSheet(sheetId);
+      hideClipboardOverlay();
+    },
 
-    setColumnWidth: (col, width) => engine.setColumnWidth(col, width),
-    setRowHeight: (row, height) => engine.setRowHeight(row, height),
+    setColumnWidth: (col, width) => {
+      session.setColumnWidth(col, width);
+      hideClipboardOverlay();
+    },
+    setRowHeight: (row, height) => {
+      session.setRowHeight(row, height);
+      hideClipboardOverlay();
+    },
 
-    copy: () => engine.copy(),
-    cut: () => engine.cut(),
-    paste: () => engine.paste(),
-    dismissClipboardOverlay: () => engine.dismissClipboardOverlay(),
-    copySelectionAsTSV: () => engine.copySelectionAsTSV(),
-    getClipboardPayload: () => engine.getClipboardPayload(),
-    pasteText: (text) => engine.pasteText(text),
-    pasteClipboardPayload: (payload) => engine.pasteClipboardPayload(payload),
+    copy: () => {
+      session.copy();
+      showClipboardOverlay();
+    },
+    cut: () => {
+      session.cut();
+      showClipboardOverlay();
+    },
+    paste: () => {
+      session.paste();
+      hideClipboardOverlay();
+    },
+    dismissClipboardOverlay: () => hideClipboardOverlay(),
+    copySelectionAsTSV: () => session.copySelectionAsTSV(),
+    getClipboardPayload: () => session.getClipboardPayload(),
+    pasteText: (text) => {
+      session.pasteText(text);
+      hideClipboardOverlay();
+    },
+    pasteClipboardPayload: (payload) => {
+      session.pasteClipboardPayload(payload);
+      hideClipboardOverlay();
+    },
 
-    undo: () => engine.undo(),
-    redo: () => engine.redo(),
+    undo: () => {
+      session.undo();
+      hideClipboardOverlay();
+    },
+    redo: () => {
+      session.redo();
+      hideClipboardOverlay();
+    },
 
-    getActiveSheet: () => engine.getActiveSheet(),
-    getCellData: (sheetId, row, col) => engine.getCellData(sheetId, row, col),
+    getActiveSheet: () => session.getActiveSheet(),
+    getCellData: (sheetId, row, col) => session.getCellData(sheetId, row, col),
   };
 });

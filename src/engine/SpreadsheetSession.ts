@@ -1,9 +1,36 @@
-import type { CellCoord } from "./core/types";
-import { SpreadsheetEngine, type SpreadsheetState } from "./SpreadsheetEngine";
+import {
+  cellValueToClipboardText,
+  cloneClipboard,
+  cloneClipboardPayload,
+  parseTSV,
+  stringifyTSV,
+  translateFormulaReferences,
+  type SpreadsheetClipboard,
+  type SpreadsheetClipboardPayload,
+} from "./clipboard";
+import { coordToLabel, cellKey } from "./core/cell-address";
+import type { CellCoord, CellData, CellFormat } from "./core/types";
+import { SpreadsheetEngine } from "./SpreadsheetEngine";
+import { getAutofillPlan, isAutofillVertical } from "./autofill";
+import {
+  type HistoryState,
+  withHistory,
+  undo as undoHistory,
+  redo as redoHistory,
+} from "./history";
+import { isFormulaInput } from "./formula/input";
+import {
+  renameSheetRefsInFormula,
+  serializeSheetName,
+} from "./formula/sheet-names";
+import { parseInput } from "./recalc";
+import { createSelection, getSelectionBounds, iterateSelection } from "./selection/selection-model";
+import type { SpreadsheetDocumentState } from "./document-state";
+import type { SpreadsheetRuntimeState } from "./runtime-state";
 
 export type Direction = "up" | "down" | "left" | "right";
 
-export interface SessionState {
+export interface SessionState extends SpreadsheetRuntimeState {
   editorSelectionStart: number;
   editorSelectionEnd: number;
 }
@@ -17,15 +44,62 @@ const DELTAS: Record<Direction, [number, number]> = {
   right: [0, 1],
 };
 
-export class SpreadsheetSession {
-  private state: SessionState = {
-    editorSelectionStart: 0,
-    editorSelectionEnd: 0,
-  };
+const SERIES_EPSILON = 1e-9;
 
+function mod(value: number, size: number): number {
+  return ((value % size) + size) % size;
+}
+
+function parseNumericInput(input: string | undefined): number | null {
+  if (input === undefined) return null;
+  const trimmed = input.trim();
+  if (trimmed === "" || isFormulaInput(trimmed)) return null;
+  const value = Number(trimmed);
+  return Number.isNaN(value) ? null : value;
+}
+
+function isArithmeticSeries(values: number[]): boolean {
+  if (values.length < 2) return false;
+  const step = values[1] - values[0];
+  for (let i = 2; i < values.length; i++) {
+    const nextStep = values[i] - values[i - 1];
+    if (Math.abs(nextStep - step) > SERIES_EPSILON) return false;
+  }
+  return true;
+}
+
+function formatSeriesValue(value: number): string {
+  const normalized =
+    Math.abs(value) < SERIES_EPSILON ? 0 : parseFloat(value.toPrecision(12));
+  return String(normalized);
+}
+
+export class SpreadsheetSession {
+  private state: SessionState;
   private listeners = new Set<SessionListener>();
 
   constructor(private readonly engine: SpreadsheetEngine) {
+    const initialSheetId = this.engine.getState().sheetOrder[0];
+    this.state = {
+      activeSheetId: initialSheetId,
+      selection: createSelection({ row: 0, col: 0 }),
+      editingCell: null,
+      editingSheetId: null,
+      editValue: "",
+      editCursorPos: 0,
+      formulaRefAnchor: null,
+      formulaRefCurrent: null,
+      formulaRefSheetId: null,
+      formulaRefInsertPos: 0,
+      formulaRefLength: 0,
+      undoStack: [],
+      redoStack: [],
+      clipboard: null,
+      clipboardMode: null,
+      editorSelectionStart: 0,
+      editorSelectionEnd: 0,
+    };
+
     this.engine.subscribe(() => this.syncWithEngine());
     this.syncWithEngine();
   }
@@ -34,7 +108,7 @@ export class SpreadsheetSession {
     return this.state;
   }
 
-  getEngineState(): SpreadsheetState {
+  getDocumentState(): SpreadsheetDocumentState {
     return this.engine.getState();
   }
 
@@ -43,177 +117,164 @@ export class SpreadsheetSession {
     return () => this.listeners.delete(listener);
   }
 
-  subscribeToEngine(listener: () => void): () => void {
-    return this.engine.subscribe(listener);
-  }
-
   private notify(): void {
     for (const listener of this.listeners) listener();
   }
 
   private set(partial: Partial<SessionState>): void {
     const next = { ...this.state, ...partial };
-    if (
-      next.editorSelectionStart === this.state.editorSelectionStart &&
-      next.editorSelectionEnd === this.state.editorSelectionEnd
-    ) {
-      return;
-    }
+    if (shallowEqualSessionState(next, this.state)) return;
     this.state = next;
     this.notify();
   }
 
-  private clampSelection(start: number, end: number): { start: number; end: number } {
-    const length = this.engine.getState().editValue.length;
-    const min = Math.max(0, Math.min(start, end, length));
-    const max = Math.max(0, Math.min(Math.max(start, end), length));
-    return { start: min, end: max };
+  private getHistoryState(): HistoryState {
+    return {
+      undoStack: this.state.undoStack,
+      redoStack: this.state.redoStack,
+    };
   }
 
-  private setEditorSelectionState(start: number, end: number, syncCursor: boolean): void {
-    const next = this.clampSelection(start, end);
-    if (syncCursor && this.engine.getState().editingCell) {
-      this.engine.setEditCursorPos(next.end);
-    }
-    this.set({
-      editorSelectionStart: next.start,
-      editorSelectionEnd: next.end,
-    });
+  private setHistoryState(partial: Partial<HistoryState>): void {
+    this.set(partial);
+  }
+
+  private withDocumentHistory(action: () => void): void {
+    withHistory(
+      () => this.engine.getState(),
+      () => this.getHistoryState(),
+      (history) => this.setHistoryState(history),
+      action,
+    );
   }
 
   private syncWithEngine(): void {
-    const engineState = this.engine.getState();
-    if (!engineState.editingCell) {
+    const document = this.engine.getState();
+    const nextActiveSheetId =
+      document.sheets[this.state.activeSheetId]
+        ? this.state.activeSheetId
+        : document.sheetOrder[0];
+
+    const editingSheetMissing =
+      this.state.editingSheetId !== null &&
+      !document.sheets[this.state.editingSheetId];
+
+    if (editingSheetMissing) {
       this.set({
+        activeSheetId: nextActiveSheetId,
+        selection: createSelection({ row: 0, col: 0 }),
+        editingCell: null,
+        editingSheetId: null,
+        editValue: "",
+        editCursorPos: 0,
+        formulaRefAnchor: null,
+        formulaRefCurrent: null,
+        formulaRefSheetId: null,
+        formulaRefInsertPos: 0,
+        formulaRefLength: 0,
         editorSelectionStart: 0,
         editorSelectionEnd: 0,
       });
       return;
     }
 
-    const length = engineState.editValue.length;
-    let { editorSelectionStart, editorSelectionEnd } = this.state;
-    editorSelectionStart = Math.min(editorSelectionStart, length);
-    editorSelectionEnd = Math.min(editorSelectionEnd, length);
-
-    if (engineState.editCursorPos !== editorSelectionEnd) {
-      editorSelectionStart = engineState.editCursorPos;
-      editorSelectionEnd = engineState.editCursorPos;
-    }
-
-    this.set({ editorSelectionStart, editorSelectionEnd });
-  }
-
-  isFormulaMode(): boolean {
-    return this.engine.isFormulaMode();
-  }
-
-  isAtRefInsertPoint(): boolean {
-    return this.engine.isAtRefInsertPoint();
-  }
-
-  startEditing(initialValue?: string): void {
-    this.engine.startEditing(initialValue);
-    const { editCursorPos } = this.engine.getState();
-    this.set({
-      editorSelectionStart: editCursorPos,
-      editorSelectionEnd: editCursorPos,
-    });
-  }
-
-  focusEditor(start?: number, end?: number): void {
-    const fallback = this.engine.getState().editCursorPos;
-    this.setEditorSelectionState(start ?? fallback, end ?? start ?? fallback, true);
-  }
-
-  setEditorSelection(start: number, end: number = start): void {
-    if (!this.engine.getState().editingCell) return;
-    this.setEditorSelectionState(start, end, true);
-  }
-
-  setEditValue(value: string): void {
-    const engineState = this.engine.getState();
-    if (!engineState.editingCell) return;
-
-    if (engineState.formulaRefAnchor) {
-      this.engine.finishFormulaRef();
-    }
-
-    this.engine.setEditValue(value);
-    const nextEnd = Math.min(this.state.editorSelectionEnd, value.length);
-    const nextStart = Math.min(this.state.editorSelectionStart, nextEnd);
-    this.setEditorSelectionState(nextStart, nextEnd, true);
-  }
-
-  insertText(text: string): void {
-    const engineState = this.engine.getState();
-    if (!engineState.editingCell) {
-      this.startEditing(text);
+    if (nextActiveSheetId !== this.state.activeSheetId) {
+      this.set({
+        activeSheetId: nextActiveSheetId,
+        selection: createSelection({ row: 0, col: 0 }),
+      });
       return;
     }
 
-    if (engineState.formulaRefAnchor) {
-      this.engine.finishFormulaRef();
+    if (!this.state.editingCell) {
+      if (
+        this.state.editorSelectionStart !== 0 ||
+        this.state.editorSelectionEnd !== 0
+      ) {
+        this.set({
+          editorSelectionStart: 0,
+          editorSelectionEnd: 0,
+        });
+      }
+      return;
     }
 
-    const { start, end } = this.clampSelection(
-      this.state.editorSelectionStart,
-      this.state.editorSelectionEnd,
-    );
-    const nextValue =
-      engineState.editValue.slice(0, start) +
-      text +
-      engineState.editValue.slice(end);
-    const nextPos = start + text.length;
+    const length = this.state.editValue.length;
+    let { editorSelectionStart, editorSelectionEnd, editCursorPos } = this.state;
+    editorSelectionStart = Math.min(editorSelectionStart, length);
+    editorSelectionEnd = Math.min(editorSelectionEnd, length);
+    editCursorPos = Math.min(editCursorPos, length);
 
-    this.engine.setEditValue(nextValue);
-    this.setEditorSelectionState(nextPos, nextPos, true);
-  }
-
-  commitEdit(): void {
-    this.engine.commitEdit();
-    this.set({
-      editorSelectionStart: 0,
-      editorSelectionEnd: 0,
-    });
-  }
-
-  commitEditAndMove(dRow: number, dCol: number): void {
-    const state = this.engine.getState();
-    if (!state.editingCell) return;
-    if (state.formulaRefAnchor) {
-      this.engine.finishFormulaRef();
+    if (editCursorPos !== editorSelectionEnd) {
+      editorSelectionStart = editCursorPos;
+      editorSelectionEnd = editCursorPos;
     }
-    this.commitEdit();
-    this.moveActiveCellBy(dRow, dCol);
+
+    this.set({ editorSelectionStart, editorSelectionEnd, editCursorPos });
   }
 
-  cancelEdit(): void {
-    this.engine.cancelEdit();
+  private clampSelection(start: number, end: number): { start: number; end: number } {
+    const length = this.state.editValue.length;
+    const min = Math.max(0, Math.min(start, end, length));
+    const max = Math.max(0, Math.min(Math.max(start, end), length));
+    return { start: min, end: max };
+  }
+
+  private setEditorSelectionState(start: number, end: number): void {
+    const next = this.clampSelection(start, end);
     this.set({
-      editorSelectionStart: 0,
-      editorSelectionEnd: 0,
+      editorSelectionStart: next.start,
+      editorSelectionEnd: next.end,
+      editCursorPos: next.end,
     });
   }
 
-  dismissClipboardOverlay(): void {
-    this.engine.dismissClipboardOverlay();
+  private resetFormulaRefState(): Pick<
+    SessionState,
+    | "formulaRefAnchor"
+    | "formulaRefCurrent"
+    | "formulaRefSheetId"
+    | "formulaRefInsertPos"
+    | "formulaRefLength"
+  > {
+    return {
+      formulaRefAnchor: null,
+      formulaRefCurrent: null,
+      formulaRefSheetId: null,
+      formulaRefInsertPos: 0,
+      formulaRefLength: 0,
+    };
   }
 
-  setActiveCell(coord: CellCoord): void {
-    this.engine.setActiveCell(coord);
-    this.set({
+  private resetEditingState(activeSheetId: string): Partial<SessionState> {
+    return {
+      activeSheetId,
+      editingCell: null,
+      editingSheetId: null,
+      editValue: "",
+      editCursorPos: 0,
+      ...this.resetFormulaRefState(),
       editorSelectionStart: 0,
       editorSelectionEnd: 0,
-    });
+    };
   }
 
-  setSelection(anchor: CellCoord, extent: CellCoord): void {
-    this.engine.setSelection(anchor, extent);
+  private makeRefLabel(coord: CellCoord, refSheetId: string): string {
+    const document = this.engine.getState();
+    const label = coordToLabel(coord);
+    if (this.state.editingSheetId && refSheetId !== this.state.editingSheetId) {
+      return `${serializeSheetName(document.sheets[refSheetId].name)}!${label}`;
+    }
+    return label;
   }
 
-  extendSelection(extent: CellCoord): void {
-    this.engine.extendSelection(extent);
+  private makeRangeLabel(anchor: CellCoord, end: CellCoord, refSheetId: string): string {
+    const document = this.engine.getState();
+    const prefix =
+      this.state.editingSheetId && refSheetId !== this.state.editingSheetId
+        ? `${serializeSheetName(document.sheets[refSheetId].name)}!`
+        : "";
+    return `${prefix}${coordToLabel(anchor)}:${coordToLabel(end)}`;
   }
 
   private moveActiveCellTo(coord: CellCoord): void {
@@ -221,8 +282,8 @@ export class SpreadsheetSession {
   }
 
   private moveActiveCellBy(dRow: number, dCol: number): void {
-    const { selection, config } = this.engine.getState();
-    const { activeCell } = selection;
+    const { config } = this.engine.getState();
+    const { activeCell } = this.state.selection;
     const next = {
       row: Math.max(0, Math.min(config.rows - 1, activeCell.row + dRow)),
       col: Math.max(0, Math.min(config.cols - 1, activeCell.col + dCol)),
@@ -230,46 +291,257 @@ export class SpreadsheetSession {
     this.moveActiveCellTo(next);
   }
 
+  private applyClipboardPaste(
+    payload: SpreadsheetClipboardPayload,
+    replaceClipboardState: boolean,
+  ): void {
+    const { clipboard, clipboardMode } = payload;
+
+    this.withDocumentHistory(() => {
+      this.engine.updateDocument((document) => {
+        const sheet = document.sheets[this.state.activeSheetId];
+        if (!sheet) return;
+
+        const { activeCell } = this.state.selection;
+        const { topLeft, bottomRight } = clipboard.bounds;
+        const rows = bottomRight.row - topLeft.row + 1;
+        const cols = bottomRight.col - topLeft.col + 1;
+        const rowOffset = activeCell.row - topLeft.row;
+        const colOffset = activeCell.col - topLeft.col;
+
+        if (clipboardMode === "cut") {
+          const sourceSheet = document.sheets[clipboard.sourceSheetId];
+          if (sourceSheet) {
+            for (const [srcKey] of Object.entries(clipboard.cells)) {
+              const [relRow, relCol] = srcKey
+                .split(",")
+                .map((part) => parseInt(part, 10));
+              delete sourceSheet.cells[
+                cellKey(topLeft.row + relRow, topLeft.col + relCol)
+              ];
+            }
+          }
+        }
+
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const srcKey = cellKey(r, c);
+            if (!(srcKey in clipboard.cells)) continue;
+
+            const dstKey = cellKey(activeCell.row + r, activeCell.col + c);
+            const srcCell = clipboard.cells[srcKey];
+
+            if (srcCell === null) {
+              delete sheet.cells[dstKey];
+              continue;
+            }
+
+            const input =
+              clipboardMode === "copy"
+                ? translateFormulaReferences(srcCell.input, rowOffset, colOffset)
+                : srcCell.input;
+            const newCell: CellData = {
+              input,
+              value: null,
+              format: srcCell.format ? { ...srcCell.format } : undefined,
+            };
+            parseInput(newCell);
+            sheet.cells[dstKey] = newCell;
+          }
+        }
+      });
+    });
+
+    if (replaceClipboardState || clipboardMode === "cut") {
+      this.set({
+        clipboard: clipboardMode === "cut" ? null : cloneClipboard(clipboard),
+        clipboardMode: clipboardMode === "cut" ? null : "copy",
+      });
+    }
+  }
+
+  isFormulaMode(): boolean {
+    return this.state.editingCell !== null && isFormulaInput(this.state.editValue);
+  }
+
+  isAtRefInsertPoint(): boolean {
+    if (this.state.formulaRefAnchor) return true;
+    if (this.state.editCursorPos !== this.state.editValue.length) return false;
+    if (this.state.editValue.length === 0) return false;
+    const lastChar = this.state.editValue[this.state.editValue.length - 1];
+    return "=+-*/(&,><:".includes(lastChar);
+  }
+
+  startEditing(initialValue?: string): void {
+    const { activeCell } = this.state.selection;
+    const sheet = this.engine.getSheet(this.state.activeSheetId);
+    const cell = sheet?.cells[cellKey(activeCell.row, activeCell.col)];
+    const value = initialValue ?? cell?.input ?? "";
+
+    this.set({
+      editingCell: activeCell,
+      editingSheetId: this.state.activeSheetId,
+      editValue: value,
+      editCursorPos: value.length,
+      ...this.resetFormulaRefState(),
+      editorSelectionStart: value.length,
+      editorSelectionEnd: value.length,
+    });
+  }
+
+  focusEditor(start?: number, end?: number): void {
+    const fallback = this.state.editCursorPos;
+    this.setEditorSelectionState(start ?? fallback, end ?? start ?? fallback);
+  }
+
+  setEditorSelection(start: number, end: number = start): void {
+    if (!this.state.editingCell) return;
+    this.setEditorSelectionState(start, end);
+  }
+
+  setEditValue(value: string): void {
+    if (!this.state.editingCell) return;
+
+    if (this.state.formulaRefAnchor) {
+      this.finishFormulaRef();
+    }
+
+    const nextEnd = Math.min(this.state.editorSelectionEnd, value.length);
+    const nextStart = Math.min(this.state.editorSelectionStart, nextEnd);
+    this.set({
+      editValue: value,
+      editorSelectionStart: nextStart,
+      editorSelectionEnd: nextEnd,
+      editCursorPos: nextEnd,
+    });
+  }
+
+  insertText(text: string): void {
+    if (!this.state.editingCell) {
+      this.startEditing(text);
+      return;
+    }
+
+    if (this.state.formulaRefAnchor) {
+      this.finishFormulaRef();
+    }
+
+    const { start, end } = this.clampSelection(
+      this.state.editorSelectionStart,
+      this.state.editorSelectionEnd,
+    );
+    const nextValue =
+      this.state.editValue.slice(0, start) +
+      text +
+      this.state.editValue.slice(end);
+    const nextPos = start + text.length;
+
+    this.set({
+      editValue: nextValue,
+      editorSelectionStart: nextPos,
+      editorSelectionEnd: nextPos,
+      editCursorPos: nextPos,
+    });
+  }
+
+  commitEdit(): void {
+    const { editingCell, editValue, editingSheetId, activeSheetId } = this.state;
+    if (!editingCell) return;
+
+    if (this.state.formulaRefAnchor) {
+      this.finishFormulaRef();
+    }
+
+    const targetSheetId = editingSheetId ?? activeSheetId;
+    this.withDocumentHistory(() => {
+      this.engine.setCellInput(targetSheetId, editingCell.row, editingCell.col, editValue);
+    });
+
+    this.set({
+      ...this.resetEditingState(targetSheetId),
+      selection: createSelection(editingCell),
+    });
+  }
+
+  commitEditAndMove(dRow: number, dCol: number): void {
+    if (!this.state.editingCell) return;
+    this.commitEdit();
+    this.moveActiveCellBy(dRow, dCol);
+  }
+
+  cancelEdit(): void {
+    const targetSheetId = this.state.editingSheetId ?? this.state.activeSheetId;
+    this.set(this.resetEditingState(targetSheetId));
+  }
+
+  setActiveCell(coord: CellCoord): void {
+    this.set({
+      selection: createSelection(coord),
+      editingCell: null,
+      editorSelectionStart: 0,
+      editorSelectionEnd: 0,
+    });
+  }
+
+  setSelection(anchor: CellCoord, extent: CellCoord): void {
+    this.set({
+      selection: {
+        activeCell: anchor,
+        ranges: [{ start: anchor, end: extent }],
+      },
+    });
+  }
+
+  extendSelection(extent: CellCoord): void {
+    const lastRange = this.state.selection.ranges[this.state.selection.ranges.length - 1];
+    const newRange = { ...lastRange, end: extent };
+    this.set({
+      selection: {
+        ...this.state.selection,
+        ranges: [...this.state.selection.ranges.slice(0, -1), newRange],
+      },
+    });
+  }
+
   navigate(direction: Direction, shift: boolean = false): void {
-    const state = this.engine.getState();
     const [dRow, dCol] = DELTAS[direction];
 
-    if (state.editingCell && this.engine.isFormulaMode() && this.engine.isAtRefInsertPoint()) {
+    if (this.state.editingCell && this.isFormulaMode() && this.isAtRefInsertPoint()) {
       this.moveFormulaRef(dRow, dCol, shift);
       return;
     }
 
-    if (state.editingCell) return;
+    if (this.state.editingCell) return;
 
-    const { activeCell } = state.selection;
-    const { rows, cols } = state.config;
+    const { activeCell } = this.state.selection;
+    const { rows, cols } = this.engine.getState().config;
     if (shift) {
-      const lastRange = state.selection.ranges[state.selection.ranges.length - 1];
+      const lastRange = this.state.selection.ranges[this.state.selection.ranges.length - 1];
       const nr = Math.max(0, Math.min(rows - 1, lastRange.end.row + dRow));
       const nc = Math.max(0, Math.min(cols - 1, lastRange.end.col + dCol));
-      this.engine.extendSelection({ row: nr, col: nc });
+      this.extendSelection({ row: nr, col: nc });
     } else {
       const nr = Math.max(0, Math.min(rows - 1, activeCell.row + dRow));
       const nc = Math.max(0, Math.min(cols - 1, activeCell.col + dCol));
-      this.engine.setActiveCell({ row: nr, col: nc });
+      this.setActiveCell({ row: nr, col: nc });
     }
   }
 
   tab(shift: boolean = false): void {
-    const { selection, config } = this.engine.getState();
-    const { activeCell } = selection;
+    const { activeCell } = this.state.selection;
+    const { cols } = this.engine.getState().config;
     this.moveActiveCellTo({
       row: activeCell.row,
       col: shift
         ? Math.max(0, activeCell.col - 1)
-        : Math.min(config.cols - 1, activeCell.col + 1),
+        : Math.min(cols - 1, activeCell.col + 1),
     });
   }
 
   enterFromGrid(shift: boolean = false): void {
     if (shift) {
       this.moveActiveCellBy(-1, 0);
-    } else if (!this.engine.getState().editingCell) {
+    } else if (!this.state.editingCell) {
       this.startEditing();
     }
   }
@@ -279,9 +551,20 @@ export class SpreadsheetSession {
   }
 
   clearSelection(): void {
-    if (!this.engine.getState().editingCell) {
-      this.engine.clearSelectedCells();
-    }
+    if (this.state.editingCell) return;
+    this.withDocumentHistory(() => {
+      this.engine.clearCells(this.state.activeSheetId, iterateSelection(this.state.selection));
+    });
+  }
+
+  formatSelectedCells(format: Partial<CellFormat>): void {
+    this.withDocumentHistory(() => {
+      this.engine.formatCells(
+        this.state.activeSheetId,
+        iterateSelection(this.state.selection),
+        format,
+      );
+    });
   }
 
   doubleClickCell(coord: CellCoord): void {
@@ -290,48 +573,465 @@ export class SpreadsheetSession {
   }
 
   toggleFormat(kind: "bold" | "italic"): void {
-    const s = this.engine.getState();
+    const { activeSheetId, selection } = this.state;
     const cell = this.engine.getCellData(
-      s.activeSheetId,
-      s.selection.activeCell.row,
-      s.selection.activeCell.col,
+      activeSheetId,
+      selection.activeCell.row,
+      selection.activeCell.col,
     );
     if (kind === "bold") {
-      this.engine.formatSelectedCells({ bold: !cell?.format?.bold });
+      this.formatSelectedCells({ bold: !cell?.format?.bold });
     } else {
-      this.engine.formatSelectedCells({ italic: !cell?.format?.italic });
+      this.formatSelectedCells({ italic: !cell?.format?.italic });
     }
   }
 
   undo(): void {
-    this.engine.undo();
+    undoHistory(
+      () => this.getHistoryState(),
+      (history) => this.setHistoryState(history),
+      (document) => this.engine.replaceDocument(document),
+    );
   }
 
   redo(): void {
-    this.engine.redo();
+    redoHistory(
+      () => this.getHistoryState(),
+      (history) => this.setHistoryState(history),
+      (document) => this.engine.replaceDocument(document),
+    );
+  }
+
+  addSheet(): void {
+    const id = this.engine.addSheet();
+    this.set({
+      activeSheetId: id,
+      selection: createSelection({ row: 0, col: 0 }),
+      ...this.resetEditingState(id),
+    });
+  }
+
+  removeSheet(sheetId: string): void {
+    const document = this.engine.getState();
+    const fallbackSheetId =
+      document.sheetOrder.find((id) => id !== sheetId) ?? this.state.activeSheetId;
+
+    const removed = this.engine.removeSheet(sheetId);
+    if (!removed) return;
+
+    if (this.state.activeSheetId === sheetId || this.state.editingSheetId === sheetId) {
+      this.set({
+        activeSheetId: fallbackSheetId,
+        selection: createSelection({ row: 0, col: 0 }),
+        ...this.resetEditingState(fallbackSheetId),
+      });
+    }
+  }
+
+  renameSheet(sheetId: string, name: string): void {
+    const sheet = this.engine.getSheet(sheetId);
+    if (!sheet) return;
+
+    const previousName = sheet.name;
+    const nextName = name.trim();
+    const changed = this.engine.renameSheet(sheetId, name);
+    if (!changed || !nextName) return;
+
+    const nextEditValue = renameSheetRefsInFormula(
+      this.state.editValue,
+      previousName,
+      nextName,
+    );
+    if (nextEditValue !== this.state.editValue) {
+      this.set({
+        editValue: nextEditValue,
+        editCursorPos: Math.min(this.state.editCursorPos, nextEditValue.length),
+        editorSelectionStart: Math.min(
+          this.state.editorSelectionStart,
+          nextEditValue.length,
+        ),
+        editorSelectionEnd: Math.min(
+          this.state.editorSelectionEnd,
+          nextEditValue.length,
+        ),
+      });
+    }
+  }
+
+  setActiveSheet(sheetId: string): void {
+    if (!this.engine.getSheet(sheetId)) return;
+    if (this.isFormulaMode()) {
+      this.set({ activeSheetId: sheetId });
+      return;
+    }
+
+    this.set({
+      activeSheetId: sheetId,
+      selection: createSelection({ row: 0, col: 0 }),
+      ...this.resetEditingState(sheetId),
+    });
+  }
+
+  setColumnWidth(col: number, width: number): void {
+    this.engine.setColumnWidth(this.state.activeSheetId, col, width);
+  }
+
+  setRowHeight(row: number, height: number): void {
+    this.engine.setRowHeight(this.state.activeSheetId, row, height);
+  }
+
+  copy(): void {
+    const { selection, activeSheetId } = this.state;
+    const sheet = this.engine.getSheet(activeSheetId);
+    if (!sheet) return;
+
+    const bounds = getSelectionBounds(selection);
+    const cells: SpreadsheetClipboard["cells"] = {};
+    for (const coord of iterateSelection(selection)) {
+      const key = cellKey(coord.row, coord.col);
+      const cell = sheet.cells[key];
+      const relKey = cellKey(
+        coord.row - bounds.topLeft.row,
+        coord.col - bounds.topLeft.col,
+      );
+      cells[relKey] = cell
+        ? {
+            input: cell.input,
+            format: cell.format ? { ...cell.format } : undefined,
+          }
+        : null;
+    }
+
+    this.set({
+      clipboard: { cells, bounds, sourceSheetId: activeSheetId },
+      clipboardMode: "copy",
+    });
+  }
+
+  cut(): void {
+    this.copy();
+    this.set({ clipboardMode: "cut" });
+  }
+
+  copySelectionAsTSV(): string {
+    const { selection, activeSheetId } = this.state;
+    const sheet = this.engine.getSheet(activeSheetId);
+    if (!sheet) return "";
+
+    const bounds = getSelectionBounds(selection);
+    const rows: string[][] = [];
+
+    for (let r = bounds.topLeft.row; r <= bounds.bottomRight.row; r++) {
+      const row: string[] = [];
+      for (let c = bounds.topLeft.col; c <= bounds.bottomRight.col; c++) {
+        const cell = sheet.cells[cellKey(r, c)];
+        row.push(cellValueToClipboardText(cell?.value ?? null));
+      }
+      rows.push(row);
+    }
+
+    return stringifyTSV(rows);
+  }
+
+  getClipboardPayload(): SpreadsheetClipboardPayload | null {
+    const { clipboard, clipboardMode } = this.state;
+    if (!clipboard || !clipboardMode) return null;
+    return cloneClipboardPayload({ clipboard, clipboardMode });
+  }
+
+  pasteText(text: string): void {
+    const rows = parseTSV(text);
+    if (rows.length === 0) return;
+    if (rows.length === 1 && rows[0].length === 1 && rows[0][0] === "") return;
+
+    this.withDocumentHistory(() => {
+      this.engine.updateDocument((document) => {
+        const sheet = document.sheets[this.state.activeSheetId];
+        if (!sheet) return;
+
+        const { activeCell } = this.state.selection;
+        for (let r = 0; r < rows.length; r++) {
+          for (let c = 0; c < rows[r].length; c++) {
+            const dstKey = cellKey(activeCell.row + r, activeCell.col + c);
+            const input = rows[r][c];
+            if (input === "") {
+              delete sheet.cells[dstKey];
+              continue;
+            }
+
+            const cell: CellData = {
+              input,
+              value: null,
+            };
+            parseInput(cell);
+            sheet.cells[dstKey] = cell;
+          }
+        }
+      });
+    });
+  }
+
+  pasteClipboardPayload(payload: SpreadsheetClipboardPayload): void {
+    this.applyClipboardPaste(cloneClipboardPayload(payload), true);
+  }
+
+  paste(): void {
+    const payload = this.getClipboardPayload();
+    if (!payload) return;
+    this.applyClipboardPaste(payload, false);
+  }
+
+  autofillSelectionTo(target: CellCoord): void {
+    if (this.state.editingCell) return;
+
+    const plan = getAutofillPlan(this.state.selection, target);
+    if (!plan) return;
+
+    this.withDocumentHistory(() => {
+      this.engine.updateDocument((document) => {
+        const sheet = document.sheets[this.state.activeSheetId];
+        if (!sheet) return;
+
+        const sourceRows = plan.source.bottomRight.row - plan.source.topLeft.row + 1;
+        const sourceCols = plan.source.bottomRight.col - plan.source.topLeft.col + 1;
+        const isVertical = isAutofillVertical(plan.direction);
+
+        const getSeriesInput = (coord: CellCoord): string | null => {
+          if (isVertical) {
+            const values: number[] = [];
+            for (let row = plan.source.topLeft.row; row <= plan.source.bottomRight.row; row++) {
+              const value = parseNumericInput(sheet.cells[cellKey(row, coord.col)]?.input);
+              if (value === null) return null;
+              values.push(value);
+            }
+
+            if (!isArithmeticSeries(values)) return null;
+
+            const step = values[1] - values[0];
+            const distance =
+              plan.direction === "down"
+                ? coord.row - plan.source.bottomRight.row
+                : plan.source.topLeft.row - coord.row;
+            const base =
+              plan.direction === "down"
+                ? values[values.length - 1]
+                : values[0];
+            const nextValue =
+              plan.direction === "down"
+                ? base + step * distance
+                : base - step * distance;
+            return formatSeriesValue(nextValue);
+          }
+
+          const values: number[] = [];
+          for (let col = plan.source.topLeft.col; col <= plan.source.bottomRight.col; col++) {
+            const value = parseNumericInput(sheet.cells[cellKey(coord.row, col)]?.input);
+            if (value === null) return null;
+            values.push(value);
+          }
+
+          if (!isArithmeticSeries(values)) return null;
+
+          const step = values[1] - values[0];
+          const distance =
+            plan.direction === "right"
+              ? coord.col - plan.source.bottomRight.col
+              : plan.source.topLeft.col - coord.col;
+          const base =
+            plan.direction === "right"
+              ? values[values.length - 1]
+              : values[0];
+          const nextValue =
+            plan.direction === "right"
+              ? base + step * distance
+              : base - step * distance;
+          return formatSeriesValue(nextValue);
+        };
+
+        for (let row = plan.extension.topLeft.row; row <= plan.extension.bottomRight.row; row++) {
+          for (let col = plan.extension.topLeft.col; col <= plan.extension.bottomRight.col; col++) {
+            const src = isVertical
+              ? {
+                  row: plan.source.topLeft.row + mod(row - plan.source.topLeft.row, sourceRows),
+                  col,
+                }
+              : {
+                  row,
+                  col: plan.source.topLeft.col + mod(col - plan.source.topLeft.col, sourceCols),
+                };
+            const srcCell = sheet.cells[cellKey(src.row, src.col)];
+            const dstKey = cellKey(row, col);
+            const seriesInput = getSeriesInput({ row, col });
+
+            if (seriesInput !== null) {
+              const cell: CellData = {
+                input: seriesInput,
+                value: null,
+                format: srcCell?.format ? { ...srcCell.format } : undefined,
+              };
+              parseInput(cell);
+              sheet.cells[dstKey] = cell;
+              continue;
+            }
+
+            if (!srcCell) {
+              delete sheet.cells[dstKey];
+              continue;
+            }
+
+            const cell: CellData = {
+              input: translateFormulaReferences(
+                srcCell.input,
+                row - src.row,
+                col - src.col,
+              ),
+              value: null,
+              format: srcCell.format ? { ...srcCell.format } : undefined,
+            };
+            parseInput(cell);
+            sheet.cells[dstKey] = cell;
+          }
+        }
+      });
+    });
+
+    this.set({
+      selection: {
+        activeCell: this.state.selection.activeCell,
+        ranges: [{ start: plan.expanded.topLeft, end: plan.expanded.bottomRight }],
+      },
+    });
   }
 
   insertFormulaRef(coord: CellCoord): void {
-    this.engine.insertFormulaRef(coord);
-    const { editCursorPos } = this.engine.getState();
-    this.setEditorSelectionState(editCursorPos, editCursorPos, false);
+    const label = this.makeRefLabel(coord, this.state.activeSheetId);
+    const pos = this.state.editCursorPos;
+    const before = this.state.editValue.slice(0, pos);
+    const after = this.state.editValue.slice(pos);
+
+    const partialMatch = before.match(/[\w$]*$/);
+    const partialLen = partialMatch ? partialMatch[0].length : 0;
+    const newBefore = before.slice(0, before.length - partialLen);
+    const newValue = newBefore + label + after;
+    const newCursorPos = newBefore.length + label.length;
+
+    this.set({
+      editValue: newValue,
+      editCursorPos: newCursorPos,
+      formulaRefAnchor: coord,
+      formulaRefCurrent: coord,
+      formulaRefSheetId: this.state.activeSheetId,
+      formulaRefInsertPos: newBefore.length,
+      formulaRefLength: label.length,
+      editorSelectionStart: newCursorPos,
+      editorSelectionEnd: newCursorPos,
+    });
   }
 
   extendFormulaRef(coord: CellCoord): void {
-    this.engine.extendFormulaRef(coord);
-    const { editCursorPos } = this.engine.getState();
-    this.setEditorSelectionState(editCursorPos, editCursorPos, false);
+    if (!this.state.formulaRefAnchor) return;
+
+    const refSheet = this.state.formulaRefSheetId ?? this.state.activeSheetId;
+    const anchor = this.state.formulaRefAnchor;
+    const refText =
+      anchor.row === coord.row && anchor.col === coord.col
+        ? this.makeRefLabel(anchor, refSheet)
+        : this.makeRangeLabel(anchor, coord, refSheet);
+
+    const before = this.state.editValue.slice(0, this.state.formulaRefInsertPos);
+    const after = this.state.editValue.slice(
+      this.state.formulaRefInsertPos + this.state.formulaRefLength,
+    );
+    const newValue = before + refText + after;
+    const newCursorPos = this.state.formulaRefInsertPos + refText.length;
+
+    this.set({
+      editValue: newValue,
+      editCursorPos: newCursorPos,
+      formulaRefCurrent: coord,
+      formulaRefLength: refText.length,
+      editorSelectionStart: newCursorPos,
+      editorSelectionEnd: newCursorPos,
+    });
   }
 
   moveFormulaRef(dRow: number, dCol: number, extend: boolean): void {
-    this.engine.moveFormulaRef(dRow, dCol, extend);
-    const { editCursorPos } = this.engine.getState();
-    this.setEditorSelectionState(editCursorPos, editCursorPos, false);
+    const { rows, cols } = this.engine.getState().config;
+    const from = this.state.formulaRefCurrent ?? this.state.editingCell;
+    if (!from) return;
+
+    const target = {
+      row: Math.max(0, Math.min(rows - 1, from.row + dRow)),
+      col: Math.max(0, Math.min(cols - 1, from.col + dCol)),
+    };
+
+    if (!this.state.formulaRefAnchor) {
+      this.insertFormulaRef(target);
+      return;
+    }
+
+    if (extend) {
+      this.extendFormulaRef(target);
+      return;
+    }
+
+    const refSheet = this.state.formulaRefSheetId ?? this.state.activeSheetId;
+    const label = this.makeRefLabel(target, refSheet);
+    const before = this.state.editValue.slice(0, this.state.formulaRefInsertPos);
+    const after = this.state.editValue.slice(
+      this.state.formulaRefInsertPos + this.state.formulaRefLength,
+    );
+    const newValue = before + label + after;
+    const newCursorPos = this.state.formulaRefInsertPos + label.length;
+
+    this.set({
+      editValue: newValue,
+      editCursorPos: newCursorPos,
+      formulaRefAnchor: target,
+      formulaRefCurrent: target,
+      formulaRefLength: label.length,
+      editorSelectionStart: newCursorPos,
+      editorSelectionEnd: newCursorPos,
+    });
   }
 
   finishFormulaRef(): void {
-    this.engine.finishFormulaRef();
-    const { editCursorPos } = this.engine.getState();
-    this.setEditorSelectionState(editCursorPos, editCursorPos, false);
+    this.set({
+      formulaRefAnchor: null,
+      formulaRefCurrent: null,
+      formulaRefSheetId: null,
+      editorSelectionStart: this.state.editCursorPos,
+      editorSelectionEnd: this.state.editCursorPos,
+    });
   }
+
+  getActiveSheet() {
+    return this.engine.getSheet(this.state.activeSheetId)!;
+  }
+
+  getCellData(sheetId: string, row: number, col: number) {
+    return this.engine.getCellData(sheetId, row, col);
+  }
+}
+
+function shallowEqualSessionState(a: SessionState, b: SessionState): boolean {
+  return (
+    a.activeSheetId === b.activeSheetId &&
+    a.selection === b.selection &&
+    a.editingCell === b.editingCell &&
+    a.editingSheetId === b.editingSheetId &&
+    a.editValue === b.editValue &&
+    a.editCursorPos === b.editCursorPos &&
+    a.formulaRefAnchor === b.formulaRefAnchor &&
+    a.formulaRefCurrent === b.formulaRefCurrent &&
+    a.formulaRefSheetId === b.formulaRefSheetId &&
+    a.formulaRefInsertPos === b.formulaRefInsertPos &&
+    a.formulaRefLength === b.formulaRefLength &&
+    a.undoStack === b.undoStack &&
+    a.redoStack === b.redoStack &&
+    a.clipboard === b.clipboard &&
+    a.clipboardMode === b.clipboardMode &&
+    a.editorSelectionStart === b.editorSelectionStart &&
+    a.editorSelectionEnd === b.editorSelectionEnd
+  );
 }

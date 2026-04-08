@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { SpreadsheetEngine } from "../SpreadsheetEngine";
 import { SpreadsheetSession } from "../SpreadsheetSession";
+import { ErrorType, SpreadsheetError } from "../core/errors";
 
 function createHarness() {
   const engine = new SpreadsheetEngine({ persistence: null, rows: 20, cols: 10 });
@@ -8,9 +9,17 @@ function createHarness() {
   return { engine, session };
 }
 
-function cellValue(engine: SpreadsheetEngine, row: number, col: number) {
-  const s = engine.getState();
-  return engine.getCellData(s.activeSheetId, row, col)?.value ?? null;
+function activeSheetId(session: SpreadsheetSession) {
+  return session.getState().activeSheetId;
+}
+
+function cellValue(
+  engine: SpreadsheetEngine,
+  session: SpreadsheetSession,
+  row: number,
+  col: number,
+) {
+  return engine.getCellData(activeSheetId(session), row, col)?.value ?? null;
 }
 
 describe("SpreadsheetSession editing lifecycle", () => {
@@ -25,15 +34,15 @@ describe("SpreadsheetSession editing lifecycle", () => {
     session.insertText("5");
     session.insertText("0");
 
-    expect(engine.getState().editingCell).toEqual({ row: 0, col: 0 });
-    expect(engine.getState().editValue).toBe("50");
+    expect(session.getState().editingCell).toEqual({ row: 0, col: 0 });
+    expect(session.getState().editValue).toBe("50");
     expect(session.getState()).toMatchObject({
       editorSelectionStart: 2,
       editorSelectionEnd: 2,
     });
 
     session.commitEdit();
-    expect(cellValue(engine, 0, 0)).toBe(50);
+    expect(cellValue(engine, session, 0, 0)).toBe(50);
   });
 
   it("replaces the selected editor range when inserting text", () => {
@@ -41,7 +50,7 @@ describe("SpreadsheetSession editing lifecycle", () => {
     session.setEditorSelection(5, 5);
     session.insertText("A1");
 
-    expect(engine.getState().editValue).toBe("=SUM(A1)");
+    expect(session.getState().editValue).toBe("=SUM(A1)");
     expect(session.getState()).toMatchObject({
       editorSelectionStart: 7,
       editorSelectionEnd: 7,
@@ -51,11 +60,11 @@ describe("SpreadsheetSession editing lifecycle", () => {
   it("finishes active formula ref insertion before accepting more typed text", () => {
     session.startEditing("=");
     session.insertFormulaRef({ row: 0, col: 0 });
-    expect(engine.getState().formulaRefAnchor).toEqual({ row: 0, col: 0 });
+    expect(session.getState().formulaRefAnchor).toEqual({ row: 0, col: 0 });
 
     session.insertText("+");
-    expect(engine.getState().formulaRefAnchor).toBeNull();
-    expect(engine.getState().editValue).toBe("=A1+");
+    expect(session.getState().formulaRefAnchor).toBeNull();
+    expect(session.getState().editValue).toBe("=A1+");
     expect(session.getState()).toMatchObject({
       editorSelectionStart: 4,
       editorSelectionEnd: 4,
@@ -68,7 +77,7 @@ describe("SpreadsheetSession editing lifecycle", () => {
 
     session.cancelEdit();
 
-    expect(engine.getState().editingCell).toBeNull();
+    expect(session.getState().editingCell).toBeNull();
     expect(session.getState()).toMatchObject({
       editorSelectionStart: 0,
       editorSelectionEnd: 0,
@@ -88,15 +97,15 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     session.navigate("right");
     session.navigate("down");
 
-    expect(engine.getState().selection.activeCell).toEqual({ row: 1, col: 1 });
-    expect(engine.getState().editingCell).toBeNull();
+    expect(session.getState().selection.activeCell).toEqual({ row: 1, col: 1 });
+    expect(session.getState().editingCell).toBeNull();
   });
 
   it("extends the selection with shift navigation", () => {
     session.navigate("right", true);
     session.navigate("down", true);
 
-    const s = engine.getState();
+    const s = session.getState();
     expect(s.selection.activeCell).toEqual({ row: 0, col: 0 });
     expect(s.selection.ranges[0].start).toEqual({ row: 0, col: 0 });
     expect(s.selection.ranges[0].end).toEqual({ row: 1, col: 1 });
@@ -104,69 +113,72 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
 
   it("tabs between cells when not editing", () => {
     session.tab();
-    expect(engine.getState().selection.activeCell).toEqual({ row: 0, col: 1 });
+    expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 1 });
 
     session.tab(true);
-    expect(engine.getState().selection.activeCell).toEqual({ row: 0, col: 0 });
+    expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 0 });
   });
 
   it("starts editing from the grid on enter and commits with movement", () => {
     session.enterFromGrid();
-    expect(engine.getState().editingCell).toEqual({ row: 0, col: 0 });
+    expect(session.getState().editingCell).toEqual({ row: 0, col: 0 });
 
     session.setEditValue("42");
     session.commitEditAndMove(1, 0);
 
-    expect(cellValue(engine, 0, 0)).toBe(42);
-    expect(engine.getState().selection.activeCell).toEqual({ row: 1, col: 0 });
+    expect(cellValue(engine, session, 0, 0)).toBe(42);
+    expect(session.getState().selection.activeCell).toEqual({ row: 1, col: 0 });
   });
 
   it("clears the selected range through the semantic session API", () => {
-    engine.setCellInput(0, 0, "10");
-    engine.setCellInput(0, 1, "20");
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "10");
+    engine.setCellInput(sheetId, 0, 1, "20");
     session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
 
     session.clearSelection();
 
-    expect(cellValue(engine, 0, 0)).toBeNull();
-    expect(cellValue(engine, 0, 1)).toBeNull();
+    expect(cellValue(engine, session, 0, 0)).toBeNull();
+    expect(cellValue(engine, session, 0, 1)).toBeNull();
   });
 
   it("double-click editing targets the clicked cell", () => {
-    engine.setCellInput(1, 1, "hello");
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 1, 1, "hello");
 
     session.doubleClickCell({ row: 1, col: 1 });
 
-    expect(engine.getState().selection.activeCell).toEqual({ row: 1, col: 1 });
-    expect(engine.getState().editingCell).toEqual({ row: 1, col: 1 });
-    expect(engine.getState().editValue).toBe("hello");
+    expect(session.getState().selection.activeCell).toEqual({ row: 1, col: 1 });
+    expect(session.getState().editingCell).toEqual({ row: 1, col: 1 });
+    expect(session.getState().editValue).toBe("hello");
   });
 
   it("toggles formatting through semantic commands", () => {
-    engine.setCellInput(0, 0, "text");
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "text");
     session.setActiveCell({ row: 0, col: 0 });
 
     session.toggleFormat("bold");
     session.toggleFormat("italic");
 
-    let cell = engine.getCellData(engine.getState().activeSheetId, 0, 0);
+    let cell = engine.getCellData(sheetId, 0, 0);
     expect(cell?.format).toMatchObject({ bold: true, italic: true });
 
     session.toggleFormat("bold");
-    cell = engine.getCellData(engine.getState().activeSheetId, 0, 0);
+    cell = engine.getCellData(sheetId, 0, 0);
     expect(cell?.format?.bold).toBe(false);
   });
 
   it("proxies history operations through the semantic session API", () => {
     session.startEditing("hello");
     session.commitEdit();
-    expect(cellValue(engine, 0, 0)).toBe("hello");
+    expect(cellValue(engine, session, 0, 0)).toBe("hello");
 
     session.undo();
-    expect(cellValue(engine, 0, 0)).toBeNull();
+    expect(cellValue(engine, session, 0, 0)).toBeNull();
 
     session.redo();
-    expect(cellValue(engine, 0, 0)).toBe("hello");
+    expect(cellValue(engine, session, 0, 0)).toBe("hello");
   });
 });
 
@@ -176,10 +188,11 @@ describe("SpreadsheetSession formula semantics", () => {
 
   beforeEach(() => {
     ({ engine, session } = createHarness());
-    engine.setCellInput(0, 0, "5");
-    engine.setCellInput(1, 0, "10");
-    engine.setCellInput(2, 0, "15");
-    engine.setCellInput(1, 1, "42");
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "5");
+    engine.setCellInput(sheetId, 1, 0, "10");
+    engine.setCellInput(sheetId, 2, 0, "15");
+    engine.setCellInput(sheetId, 1, 1, "42");
   });
 
   it("builds a formula from direct session ref commands", () => {
@@ -188,9 +201,8 @@ describe("SpreadsheetSession formula semantics", () => {
     session.finishFormulaRef();
     session.commitEdit();
 
-    const s = engine.getState();
-    expect(engine.getCellData(s.activeSheetId, 0, 0)?.input).toBe("=B2");
-    expect(cellValue(engine, 0, 0)).toBe(42);
+    expect(engine.getCellData(activeSheetId(session), 0, 0)?.input).toBe("=B2");
+    expect(cellValue(engine, session, 0, 0)).toBe(42);
   });
 
   it("uses arrow navigation to insert and extend refs in formula mode", () => {
@@ -198,14 +210,207 @@ describe("SpreadsheetSession formula semantics", () => {
     session.startEditing("=SUM(");
 
     session.navigate("up");
-    expect(engine.getState().editValue).toBe("=SUM(A3");
+    expect(session.getState().editValue).toBe("=SUM(A3");
 
     session.navigate("up", true);
-    expect(engine.getState().editValue).toBe("=SUM(A3:A2");
+    expect(session.getState().editValue).toBe("=SUM(A3:A2");
 
     session.finishFormulaRef();
     session.setEditValue("=SUM(A3:A2)");
     session.commitEdit();
-    expect(cellValue(engine, 3, 0)).toBe(25);
+    expect(cellValue(engine, session, 3, 0)).toBe(25);
+  });
+
+  it("supports building multi-reference formulas through successive session ref inserts", () => {
+    session.startEditing("=");
+
+    session.insertFormulaRef({ row: 1, col: 1 });
+    session.finishFormulaRef();
+    session.setEditValue("=B2+");
+    session.setEditorSelection(4);
+
+    session.insertFormulaRef({ row: 2, col: 0 });
+    expect(session.getState().editValue).toBe("=B2+A3");
+
+    session.finishFormulaRef();
+    session.commitEdit();
+    expect(cellValue(engine, session, 0, 0)).toBe(57);
+  });
+
+  it("quotes sheet names with spaces when inserting refs across sheets", () => {
+    const firstSheetId = activeSheetId(session);
+    session.renameSheet(firstSheetId, "Input Data");
+    engine.setCellInput(firstSheetId, 0, 0, "50");
+
+    session.addSheet();
+    const secondSheetId = activeSheetId(session);
+    session.setActiveCell({ row: 0, col: 0 });
+    session.startEditing("=");
+
+    session.setActiveSheet(firstSheetId);
+    session.insertFormulaRef({ row: 0, col: 0 });
+    expect(session.getState().editValue).toBe("='Input Data'!A1");
+
+    session.finishFormulaRef();
+    session.setActiveSheet(secondSheetId);
+    session.commitEdit();
+    expect(engine.getCellData(secondSheetId, 0, 0)?.value).toBe(50);
+  });
+});
+
+describe("SpreadsheetSession sheet and clipboard commands", () => {
+  let engine: SpreadsheetEngine;
+  let session: SpreadsheetSession;
+
+  beforeEach(() => {
+    ({ engine, session } = createHarness());
+  });
+
+  it("switches sheets through the session API", () => {
+    const firstSheetId = activeSheetId(session);
+
+    session.addSheet();
+    const secondSheetId = activeSheetId(session);
+    expect(secondSheetId).not.toBe(firstSheetId);
+
+    session.renameSheet(secondSheetId, "Planning");
+    expect(engine.getState().sheets[secondSheetId].name).toBe("Planning");
+
+    session.setActiveSheet(firstSheetId);
+    expect(activeSheetId(session)).toBe(firstSheetId);
+
+    session.removeSheet(secondSheetId);
+    expect(engine.getState().sheetOrder).toEqual([firstSheetId]);
+  });
+
+  it("copies and pastes through the session clipboard API", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "A");
+    engine.setCellInput(sheetId, 0, 1, "B");
+
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
+    session.copy();
+
+    session.setActiveCell({ row: 2, col: 2 });
+    session.paste();
+
+    expect(cellValue(engine, session, 2, 2)).toBe("A");
+    expect(cellValue(engine, session, 2, 3)).toBe("B");
+  });
+
+  it("cuts and pastes across sheets", () => {
+    const sheet1Id = activeSheetId(session);
+    engine.setCellInput(sheet1Id, 0, 0, "42");
+    session.setActiveCell({ row: 0, col: 0 });
+    session.cut();
+
+    session.addSheet();
+    const sheet2Id = activeSheetId(session);
+    session.setActiveCell({ row: 2, col: 2 });
+    session.paste();
+
+    expect(engine.getCellData(sheet2Id, 2, 2)?.value).toBe(42);
+    expect(engine.getCellData(sheet1Id, 0, 0)).toBeUndefined();
+  });
+
+  it("shifts relative refs on paste while keeping absolute refs fixed", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "10");
+    engine.setCellInput(sheetId, 0, 1, "20");
+    engine.setCellInput(sheetId, 1, 0, "30");
+    engine.setCellInput(sheetId, 3, 3, "=A1+$A1+A$1+$A$1");
+
+    session.setSelection({ row: 3, col: 3 }, { row: 3, col: 3 });
+    session.copy();
+    session.setActiveCell({ row: 4, col: 4 });
+    session.paste();
+
+    expect(engine.getCellData(sheetId, 4, 4)?.input).toBe("=B2+$A2+B$1+$A$1");
+  });
+
+  it("exports displayed values as TSV and pastes quoted TSV text", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "=1+1");
+    engine.setCellInput(sheetId, 0, 1, "hello\tworld");
+    engine.setCellInput(sheetId, 1, 0, "line1\nline2");
+
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+    expect(session.copySelectionAsTSV()).toBe("2\t\"hello\tworld\"\n\"line1\nline2\"\t");
+
+    session.setActiveCell({ row: 3, col: 3 });
+    session.pasteText("1\t\"hello\tworld\"\n\"line1\nline2\"\t=1+1");
+
+    expect(engine.getCellData(sheetId, 3, 3)?.value).toBe(1);
+    expect(engine.getCellData(sheetId, 3, 4)?.value).toBe("hello\tworld");
+    expect(engine.getCellData(sheetId, 4, 3)?.value).toBe("line1\nline2");
+    expect(engine.getCellData(sheetId, 4, 4)?.input).toBe("=1+1");
+    expect(engine.getCellData(sheetId, 4, 4)?.value).toBe(2);
+  });
+
+  it("turns shifted refs that move out of bounds into #REF!", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 1, "=A1");
+
+    session.setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
+    session.copy();
+    session.setActiveCell({ row: 0, col: 0 });
+    session.paste();
+
+    const pasted = engine.getCellData(sheetId, 0, 0);
+    expect(pasted?.input).toBe("=#REF!");
+    expect(pasted?.value).toBeInstanceOf(SpreadsheetError);
+    expect((pasted?.value as SpreadsheetError).type).toBe(ErrorType.REF);
+  });
+});
+
+describe("SpreadsheetSession autofill", () => {
+  let engine: SpreadsheetEngine;
+  let session: SpreadsheetSession;
+
+  beforeEach(() => {
+    ({ engine, session } = createHarness());
+  });
+
+  it("extends formulas downward with shifted relative refs", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "10");
+    engine.setCellInput(sheetId, 1, 0, "20");
+    engine.setCellInput(sheetId, 2, 0, "30");
+    engine.setCellInput(sheetId, 0, 1, "=A1");
+
+    session.setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
+    session.autofillSelectionTo({ row: 2, col: 1 });
+
+    expect(engine.getCellData(sheetId, 1, 1)?.input).toBe("=A2");
+    expect(engine.getCellData(sheetId, 2, 1)?.input).toBe("=A3");
+    expect(cellValue(engine, session, 1, 1)).toBe(20);
+    expect(cellValue(engine, session, 2, 1)).toBe(30);
+    expect(session.getState().selection.ranges[0].end).toEqual({ row: 2, col: 1 });
+  });
+
+  it("extends arithmetic series when dragging down", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 1, 0, "2");
+
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    session.autofillSelectionTo({ row: 4, col: 0 });
+
+    expect(cellValue(engine, session, 2, 0)).toBe(3);
+    expect(cellValue(engine, session, 3, 0)).toBe(4);
+    expect(cellValue(engine, session, 4, 0)).toBe(5);
+  });
+
+  it("can undo an autofill operation", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 1, 0, "2");
+
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    session.autofillSelectionTo({ row: 3, col: 0 });
+    session.undo();
+
+    expect(cellValue(engine, session, 2, 0)).toBeNull();
+    expect(cellValue(engine, session, 3, 0)).toBeNull();
   });
 });

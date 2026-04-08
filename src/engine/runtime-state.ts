@@ -1,0 +1,21 @@
+import type { SpreadsheetClipboard } from "./clipboard";
+import type { CellCoord, SelectionState } from "./core/types";
+import type { HistoryEntry } from "./history";
+
+export interface SpreadsheetRuntimeState {
+  activeSheetId: string;
+  selection: SelectionState;
+  editingCell: CellCoord | null;
+  editingSheetId: string | null;
+  editValue: string;
+  editCursorPos: number;
+  formulaRefAnchor: CellCoord | null;
+  formulaRefCurrent: CellCoord | null;
+  formulaRefSheetId: string | null;
+  formulaRefInsertPos: number;
+  formulaRefLength: number;
+  undoStack: HistoryEntry[];
+  redoStack: HistoryEntry[];
+  clipboard: SpreadsheetClipboard | null;
+  clipboardMode: "copy" | "cut" | null;
+}

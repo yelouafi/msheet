@@ -10,9 +10,13 @@ function createHarness() {
   return { engine, session, controller };
 }
 
-function cellValue(engine: SpreadsheetEngine, row: number, col: number) {
-  const s = engine.getState();
-  return engine.getCellData(s.activeSheetId, row, col)?.value ?? null;
+function cellValue(
+  engine: SpreadsheetEngine,
+  session: SpreadsheetSession,
+  row: number,
+  col: number,
+) {
+  return engine.getCellData(session.getState().activeSheetId, row, col)?.value ?? null;
 }
 
 describe("headless spreadsheet flows", () => {
@@ -25,8 +29,9 @@ describe("headless spreadsheet flows", () => {
   });
 
   it("builds a formula through typing, ref clicks, and commit", () => {
-    engine.setCellInput(0, 0, "10");
-    engine.setCellInput(0, 1, "20");
+    const sheetId = session.getState().activeSheetId;
+    engine.setCellInput(sheetId, 0, 0, "10");
+    engine.setCellInput(sheetId, 0, 1, "20");
     session.setActiveCell({ row: 0, col: 2 });
 
     expect(controller.handleGridKey({ key: "=" })).toBe(true);
@@ -38,16 +43,17 @@ describe("headless spreadsheet flows", () => {
     controller.pointerDownOnCell({ row: 0, col: 1 });
     controller.pointerUp();
 
-    expect(engine.getState().editValue).toBe("=A1+B1");
+    expect(session.getState().editValue).toBe("=A1+B1");
     expect(controller.handleEditorKey({ key: "Enter" }, "cell")).toBe(true);
-    expect(cellValue(engine, 0, 2)).toBe(30);
-    expect(engine.getState().selection.activeCell).toEqual({ row: 1, col: 2 });
+    expect(cellValue(engine, session, 0, 2)).toBe(30);
+    expect(session.getState().selection.activeCell).toEqual({ row: 1, col: 2 });
   });
 
   it("builds a range formula through arrow-based ref insertion", () => {
-    engine.setCellInput(0, 0, "5");
-    engine.setCellInput(1, 0, "10");
-    engine.setCellInput(2, 0, "15");
+    const sheetId = session.getState().activeSheetId;
+    engine.setCellInput(sheetId, 0, 0, "5");
+    engine.setCellInput(sheetId, 1, 0, "10");
+    engine.setCellInput(sheetId, 2, 0, "15");
     session.setActiveCell({ row: 3, col: 0 });
 
     expect(controller.handleGridKey({ key: "=" })).toBe(true);
@@ -55,32 +61,32 @@ describe("headless spreadsheet flows", () => {
 
     expect(controller.handleEditorKey({ key: "ArrowUp" }, "cell")).toBe(true);
     expect(controller.handleEditorKey({ key: "ArrowUp", shift: true }, "cell")).toBe(true);
-    expect(engine.getState().editValue).toBe("=SUM(A3:A2");
+    expect(session.getState().editValue).toBe("=SUM(A3:A2");
 
     session.insertText(")");
 
     expect(controller.handleEditorKey({ key: "Enter" }, "cell")).toBe(true);
-    expect(cellValue(engine, 3, 0)).toBe(25);
-    expect(engine.getState().selection.activeCell).toEqual({ row: 4, col: 0 });
+    expect(cellValue(engine, session, 3, 0)).toBe(25);
+    expect(session.getState().selection.activeCell).toEqual({ row: 4, col: 0 });
   });
 
   it("keeps editing on the original sheet while inserting a cross-sheet ref", () => {
-    const sheet1Id = engine.getState().activeSheetId;
-    engine.setCellInput(0, 0, "50");
+    const sheet1Id = session.getState().activeSheetId;
+    engine.setCellInput(sheet1Id, 0, 0, "50");
 
-    engine.addSheet();
-    const sheet2Id = engine.getState().activeSheetId;
+    session.addSheet();
+    const sheet2Id = session.getState().activeSheetId;
     session.setActiveCell({ row: 0, col: 0 });
 
     expect(controller.handleGridKey({ key: "=" })).toBe(true);
 
-    engine.setActiveSheet(sheet1Id);
+    session.setActiveSheet(sheet1Id);
     controller.pointerDownOnCell({ row: 0, col: 0 });
     controller.pointerUp();
-    expect(engine.getState().editValue).toBe("=Sheet1!A1");
+    expect(session.getState().editValue).toBe("=Sheet1!A1");
 
     session.insertText("+1");
-    engine.setActiveSheet(sheet2Id);
+    session.setActiveSheet(sheet2Id);
 
     expect(controller.handleEditorKey({ key: "Enter" }, "formulaBar")).toBe(true);
     expect(engine.getCellData(sheet2Id, 0, 0)?.input).toBe("=Sheet1!A1+1");
@@ -88,26 +94,27 @@ describe("headless spreadsheet flows", () => {
   });
 
   it("copies, navigates, pastes, then undoes and redoes the flow", () => {
-    engine.setCellInput(0, 0, "A");
-    engine.setCellInput(0, 1, "B");
+    const sheetId = session.getState().activeSheetId;
+    engine.setCellInput(sheetId, 0, 0, "A");
+    engine.setCellInput(sheetId, 0, 1, "B");
     session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
-    engine.copy();
+    session.copy();
 
     expect(controller.handleGridKey({ key: "ArrowDown" })).toBe(true);
     expect(controller.handleGridKey({ key: "ArrowDown" })).toBe(true);
     expect(controller.handleGridKey({ key: "ArrowRight" })).toBe(true);
     expect(controller.handleGridKey({ key: "ArrowRight" })).toBe(true);
 
-    engine.paste();
-    expect(cellValue(engine, 2, 2)).toBe("A");
-    expect(cellValue(engine, 2, 3)).toBe("B");
+    session.paste();
+    expect(cellValue(engine, session, 2, 2)).toBe("A");
+    expect(cellValue(engine, session, 2, 3)).toBe("B");
 
     session.undo();
-    expect(cellValue(engine, 2, 2)).toBeNull();
-    expect(cellValue(engine, 2, 3)).toBeNull();
+    expect(cellValue(engine, session, 2, 2)).toBeNull();
+    expect(cellValue(engine, session, 2, 3)).toBeNull();
 
     session.redo();
-    expect(cellValue(engine, 2, 2)).toBe("A");
-    expect(cellValue(engine, 2, 3)).toBe("B");
+    expect(cellValue(engine, session, 2, 2)).toBe("A");
+    expect(cellValue(engine, session, 2, 3)).toBe("B");
   });
 });

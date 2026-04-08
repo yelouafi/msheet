@@ -16,6 +16,7 @@ export type {
   EngineOptions,
   PersistenceAdapter,
   PersistedState,
-  SpreadsheetState,
   Listener,
 } from "./SpreadsheetEngine";
+export type { SpreadsheetDocumentState } from "./document-state";
+export type { SpreadsheetRuntimeState } from "./runtime-state";

@@ -1,4 +1,3 @@
-import type { ASTNode } from "../formula/ast";
 import type { SpreadsheetError } from "./errors";
 
 export interface CellCoord {
@@ -34,7 +33,6 @@ export interface CellFormat {
 export interface CellData {
   input: string;
   value: CellValue;
-  formula?: ASTNode;
   format?: CellFormat;
 }
 

@@ -1,9 +1,15 @@
+import type { SpreadsheetDocumentState } from "./document-state";
 import type { Worksheet } from "./core/types";
 import { MAX_UNDO_STACK } from "./config";
 
+export interface DocumentSnapshot {
+  sheets: Record<string, Worksheet>;
+  sheetOrder: string[];
+}
+
 export interface HistoryEntry {
-  before: Record<string, Worksheet>;
-  after: Record<string, Worksheet>;
+  before: DocumentSnapshot;
+  after: DocumentSnapshot;
 }
 
 export interface HistoryState {
@@ -21,7 +27,6 @@ export function cloneSheets(sheets: Record<string, Worksheet>): Record<string, W
       columnWidths: { ...sheet.columnWidths },
       rowHeights: { ...sheet.rowHeights },
     };
-    // Deep clone each cell
     for (const [key, cell] of Object.entries(result[id].cells)) {
       result[id].cells[key] = {
         ...cell,
@@ -32,19 +37,28 @@ export function cloneSheets(sheets: Record<string, Worksheet>): Record<string, W
   return result;
 }
 
+export function cloneDocument(
+  document: Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder">,
+): DocumentSnapshot {
+  return {
+    sheets: cloneSheets(document.sheets),
+    sheetOrder: [...document.sheetOrder],
+  };
+}
+
 /**
  * Wrap a mutating action to support undo/redo.
  * Takes a snapshot before, runs the action, takes a snapshot after.
  */
 export function withHistory(
-  getSheets: () => Record<string, Worksheet>,
+  getDocument: () => Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder">,
   getHistory: () => HistoryState,
   setHistory: (state: Partial<HistoryState>) => void,
   action: () => void,
 ): void {
-  const before = cloneSheets(getSheets());
+  const before = cloneDocument(getDocument());
   action();
-  const after = cloneSheets(getSheets());
+  const after = cloneDocument(getDocument());
 
   const entry: HistoryEntry = { before, after };
   const undoStack = [...getHistory().undoStack, entry];
@@ -56,7 +70,7 @@ export function withHistory(
 export function undo(
   getHistory: () => HistoryState,
   setHistory: (state: Partial<HistoryState>) => void,
-  setSheets: (sheets: Record<string, Worksheet>) => void,
+  setDocument: (document: DocumentSnapshot) => void,
 ): void {
   const { undoStack, redoStack } = getHistory();
   if (undoStack.length === 0) return;
@@ -65,14 +79,14 @@ export function undo(
   const newUndo = undoStack.slice(0, -1);
   const newRedo = [...redoStack, entry];
 
-  setSheets(cloneSheets(entry.before));
+  setDocument(cloneDocument(entry.before));
   setHistory({ undoStack: newUndo, redoStack: newRedo });
 }
 
 export function redo(
   getHistory: () => HistoryState,
   setHistory: (state: Partial<HistoryState>) => void,
-  setSheets: (sheets: Record<string, Worksheet>) => void,
+  setDocument: (document: DocumentSnapshot) => void,
 ): void {
   const { undoStack, redoStack } = getHistory();
   if (redoStack.length === 0) return;
@@ -81,6 +95,6 @@ export function redo(
   const newRedo = redoStack.slice(0, -1);
   const newUndo = [...undoStack, entry];
 
-  setSheets(cloneSheets(entry.after));
+  setDocument(cloneDocument(entry.after));
   setHistory({ undoStack: newUndo, redoStack: newRedo });
 }

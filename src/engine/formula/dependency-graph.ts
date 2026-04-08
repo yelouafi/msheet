@@ -119,27 +119,24 @@ export function topologicalSort(
  * Returns a map from sheet-qualified cell key to its dependencies.
  */
 export function buildDependencyGraph(
-  sheets: Record<string, { cells: Record<string, { formula?: ASTNode }> }>,
+  formulas: Record<string, Record<string, ASTNode>>,
   sheetIdToName: Record<string, string>,
   sheetNameToId: Record<string, string>,
 ): Map<string, Set<string>> {
   const graph = new Map<string, Set<string>>();
 
-  for (const [sheetId, sheet] of Object.entries(sheets)) {
+  for (const [sheetId, sheetFormulas] of Object.entries(formulas)) {
     const sheetName = sheetIdToName[sheetId];
-    for (const [key, cell] of Object.entries(sheet.cells)) {
-      if (cell.formula) {
-        const qualifiedKey = `${sheetId}!${key}`;
-        const rawDeps = extractDependencies(cell.formula, sheetName);
-        // Convert sheet names in deps to sheet IDs
-        const deps = new Set<string>();
-        for (const dep of rawDeps) {
-          const [depSheet, depCoord] = dep.split("!");
-          const depSheetId = sheetNameToId[depSheet] ?? depSheet;
-          deps.add(`${depSheetId}!${depCoord}`);
-        }
-        graph.set(qualifiedKey, deps);
+    for (const [key, formula] of Object.entries(sheetFormulas)) {
+      const qualifiedKey = `${sheetId}!${key}`;
+      const rawDeps = extractDependencies(formula, sheetName);
+      const deps = new Set<string>();
+      for (const dep of rawDeps) {
+        const [depSheet, depCoord] = dep.split("!");
+        const depSheetId = sheetNameToId[depSheet] ?? depSheet;
+        deps.add(`${depSheetId}!${depCoord}`);
       }
+      graph.set(qualifiedKey, deps);
     }
   }
 

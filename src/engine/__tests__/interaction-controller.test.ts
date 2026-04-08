@@ -11,24 +11,23 @@ function createHarness() {
 }
 
 describe("SpreadsheetInteractionController keyboard routing", () => {
-  let engine: SpreadsheetEngine;
   let session: SpreadsheetSession;
   let controller: SpreadsheetInteractionController;
 
   beforeEach(() => {
-    ({ engine, session, controller } = createHarness());
+    ({ session, controller } = createHarness());
   });
 
   it("routes grid arrows as navigation while staying in grid mode", () => {
     expect(controller.handleGridKey({ key: "ArrowRight" })).toBe(true);
-    expect(engine.getState().selection.activeCell).toEqual({ row: 0, col: 1 });
+    expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 1 });
     expect(controller.getState().keyboardTarget).toBe("grid");
   });
 
   it("starts editing from grid text entry and switches keyboard routing to the editor", () => {
     expect(controller.handleGridKey({ key: "x" })).toBe(true);
-    expect(engine.getState().editingCell).toEqual({ row: 0, col: 0 });
-    expect(engine.getState().editValue).toBe("x");
+    expect(session.getState().editingCell).toEqual({ row: 0, col: 0 });
+    expect(session.getState().editValue).toBe("x");
     expect(controller.getState().keyboardTarget).toBe("editor");
   });
 
@@ -36,8 +35,8 @@ describe("SpreadsheetInteractionController keyboard routing", () => {
     session.startEditing("42");
 
     expect(controller.handleEditorKey({ key: "Enter" }, "cell")).toBe(true);
-    expect(engine.getState().editingCell).toBeNull();
-    expect(engine.getState().selection.activeCell).toEqual({ row: 1, col: 0 });
+    expect(session.getState().editingCell).toBeNull();
+    expect(session.getState().selection.activeCell).toEqual({ row: 1, col: 0 });
     expect(controller.getState()).toMatchObject({
       keyboardTarget: "grid",
       pointerMode: "idle",
@@ -48,8 +47,8 @@ describe("SpreadsheetInteractionController keyboard routing", () => {
     session.startEditing("42");
 
     expect(controller.handleEditorKey({ key: "Enter" }, "formulaBar")).toBe(true);
-    expect(engine.getState().editingCell).toBeNull();
-    expect(engine.getState().selection.activeCell).toEqual({ row: 0, col: 0 });
+    expect(session.getState().editingCell).toBeNull();
+    expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 0 });
     expect(controller.getState().keyboardTarget).toBe("grid");
   });
 
@@ -57,7 +56,7 @@ describe("SpreadsheetInteractionController keyboard routing", () => {
     session.startEditing("42");
 
     expect(controller.handleEditorKey({ key: "Escape" }, "cell")).toBe(true);
-    expect(engine.getState().editingCell).toBeNull();
+    expect(session.getState().editingCell).toBeNull();
     expect(controller.getState()).toMatchObject({
       keyboardTarget: "grid",
       pointerMode: "idle",
@@ -76,11 +75,11 @@ describe("SpreadsheetInteractionController pointer policy", () => {
 
   it("selects a cell on pointer down and extends the selection while dragging", () => {
     controller.pointerDownOnCell({ row: 1, col: 1 });
-    expect(engine.getState().selection.activeCell).toEqual({ row: 1, col: 1 });
+    expect(session.getState().selection.activeCell).toEqual({ row: 1, col: 1 });
     expect(controller.getState().pointerMode).toBe("selecting");
 
     controller.pointerMoveToCell({ row: 3, col: 3 });
-    expect(engine.getState().selection.ranges[0].end).toEqual({ row: 3, col: 3 });
+    expect(session.getState().selection.ranges[0].end).toEqual({ row: 3, col: 3 });
 
     controller.pointerUp();
     expect(controller.getState().pointerMode).toBe("idle");
@@ -93,7 +92,7 @@ describe("SpreadsheetInteractionController pointer policy", () => {
 
     controller.pointerDownOnCell({ row: 3, col: 3 }, true);
 
-    const s = engine.getState();
+    const s = session.getState();
     expect(s.selection.activeCell).toEqual({ row: 1, col: 1 });
     expect(s.selection.ranges[0].end).toEqual({ row: 3, col: 3 });
   });
@@ -102,7 +101,7 @@ describe("SpreadsheetInteractionController pointer policy", () => {
     session.startEditing("=");
 
     controller.pointerDownOnCell({ row: 0, col: 0 });
-    expect(engine.getState().editValue).toBe("=A1");
+    expect(session.getState().editValue).toBe("=A1");
     expect(controller.getState()).toMatchObject({
       keyboardTarget: "editor",
       pointerMode: "formulaRef",
@@ -112,8 +111,8 @@ describe("SpreadsheetInteractionController pointer policy", () => {
     expect(controller.getState().pointerMode).toBe("idle");
 
     session.insertText("+");
-    expect(engine.getState().editValue).toBe("=A1+");
-    expect(engine.getState().editCursorPos).toBe(4);
+    expect(session.getState().editValue).toBe("=A1+");
+    expect(session.getState().editCursorPos).toBe(4);
     expect(session.getState()).toMatchObject({
       editorSelectionStart: 4,
       editorSelectionEnd: 4,
@@ -122,13 +121,14 @@ describe("SpreadsheetInteractionController pointer policy", () => {
   });
 
   it("builds formula ranges through pointer drag without dropping editor routing", () => {
-    engine.setCellInput(1, 1, "42");
-    engine.setCellInput(2, 1, "8");
+    const sheetId = session.getState().activeSheetId;
+    engine.setCellInput(sheetId, 1, 1, "42");
+    engine.setCellInput(sheetId, 2, 1, "8");
     session.startEditing("=SUM(");
 
     controller.pointerDownOnCell({ row: 1, col: 1 });
     controller.pointerMoveToCell({ row: 2, col: 1 });
-    expect(engine.getState().editValue).toBe("=SUM(B2:B3");
+    expect(session.getState().editValue).toBe("=SUM(B2:B3");
     expect(controller.getState().pointerMode).toBe("formulaRef");
 
     controller.pointerUp();
