@@ -521,6 +521,56 @@ describe("copy and paste", () => {
     expect(cellValue(engine, 4, 3)).toBe("C");
     expect(cellValue(engine, 4, 4)).toBe("D");
   });
+
+  it("should shift relative formula refs on copy-paste while keeping absolute refs fixed", () => {
+    engine.setCellInput(0, 0, "10");
+    engine.setCellInput(0, 1, "20");
+    engine.setCellInput(1, 0, "30");
+    engine.setCellInput(3, 3, "=A1+$A1+A$1+$A$1");
+    engine.setSelection({ row: 3, col: 3 }, { row: 3, col: 3 });
+    commands.shortcutCopy(engine);
+
+    engine.setActiveCell({ row: 4, col: 4 });
+    commands.shortcutPaste(engine);
+
+    const s = engine.getState();
+    expect(engine.getCellData(s.activeSheetId, 4, 4)?.input).toBe("=B2+$A2+B$1+$A$1");
+  });
+
+  it("should clear destination cells when copied blanks are pasted", () => {
+    const sheetId = engine.getState().activeSheetId;
+    engine.setCellInput(0, 0, "1");
+    engine.setCellInput(0, 2, "old");
+    engine.setCellInput(0, 3, "old");
+    engine.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
+    commands.shortcutCopy(engine);
+
+    engine.setActiveCell({ row: 0, col: 2 });
+    commands.shortcutPaste(engine);
+
+    expect(cellValue(engine, 0, 2)).toBe(1);
+    expect(cellValue(engine, 0, 3)).toBeNull();
+    expect(engine.getCellData(sheetId, 0, 3)).toBeUndefined();
+  });
+
+  it("should export displayed values as TSV and paste quoted TSV text", () => {
+    engine.setCellInput(0, 0, "=1+1");
+    engine.setCellInput(0, 1, "hello\tworld");
+    engine.setCellInput(1, 0, "line1\nline2");
+    engine.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+
+    expect(engine.copySelectionAsTSV()).toBe("2\t\"hello\tworld\"\n\"line1\nline2\"\t");
+
+    engine.setActiveCell({ row: 3, col: 3 });
+    engine.pasteText("1\t\"hello\tworld\"\n\"line1\nline2\"\t=1+1");
+
+    const s = engine.getState();
+    expect(engine.getCellData(s.activeSheetId, 3, 3)?.value).toBe(1);
+    expect(engine.getCellData(s.activeSheetId, 3, 4)?.value).toBe("hello\tworld");
+    expect(engine.getCellData(s.activeSheetId, 4, 3)?.value).toBe("line1\nline2");
+    expect(engine.getCellData(s.activeSheetId, 4, 4)?.input).toBe("=1+1");
+    expect(engine.getCellData(s.activeSheetId, 4, 4)?.value).toBe(2);
+  });
 });
 
 // =========================================================================

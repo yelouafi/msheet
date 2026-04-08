@@ -23,6 +23,20 @@ import {
   renameSheetRefsInFormula,
   serializeSheetName,
 } from "./formula/sheet-names";
+import {
+  cellValueToClipboardText,
+  cloneClipboard,
+  cloneClipboardPayload,
+  parseTSV,
+  type SpreadsheetClipboard,
+  type SpreadsheetClipboardPayload,
+  stringifyTSV,
+  translateFormulaReferences,
+} from "./clipboard";
+export type {
+  SpreadsheetClipboard,
+  SpreadsheetClipboardPayload,
+} from "./clipboard";
 
 // ---------------------------------------------------------------------------
 // Persistence adapter interface — inject your own or use null for headless
@@ -76,11 +90,7 @@ export interface SpreadsheetState {
   redoStack: HistoryEntry[];
 
   // Clipboard
-  clipboard: {
-    cells: Record<string, CellData>;
-    bounds: { topLeft: CellCoord; bottomRight: CellCoord };
-    sourceSheetId: string;
-  } | null;
+  clipboard: SpreadsheetClipboard | null;
   clipboardMode: "copy" | "cut" | null;
 }
 
@@ -650,20 +660,20 @@ export class SpreadsheetEngine {
     const { selection, sheets, activeSheetId } = this.state;
     const sheet = sheets[activeSheetId];
     const bounds = getSelectionBounds(selection);
-    const cells: Record<string, CellData> = {};
+    const cells: SpreadsheetClipboard["cells"] = {};
     for (const coord of iterateSelection(selection)) {
       const key = cellKey(coord.row, coord.col);
       const cell = sheet.cells[key];
-      if (cell) {
-        const relKey = cellKey(
-          coord.row - bounds.topLeft.row,
-          coord.col - bounds.topLeft.col,
-        );
-        cells[relKey] = {
-          ...cell,
-          format: cell.format ? { ...cell.format } : undefined,
-        };
-      }
+      const relKey = cellKey(
+        coord.row - bounds.topLeft.row,
+        coord.col - bounds.topLeft.col,
+      );
+      cells[relKey] = cell
+        ? {
+            input: cell.input,
+            format: cell.format ? { ...cell.format } : undefined,
+          }
+        : null;
     }
     this.set({
       clipboard: { cells, bounds, sourceSheetId: activeSheetId },
@@ -676,27 +686,96 @@ export class SpreadsheetEngine {
     this.set({ clipboardMode: "cut" });
   }
 
-  paste(): void {
-    const { clipboard, clipboardMode, selection, sheets, activeSheetId } =
-      this.state;
-    if (!clipboard) return;
+  copySelectionAsTSV(): string {
+    const { selection, sheets, activeSheetId } = this.state;
+    const sheet = sheets[activeSheetId];
+    const bounds = getSelectionBounds(selection);
+    const rows: string[][] = [];
+
+    for (let r = bounds.topLeft.row; r <= bounds.bottomRight.row; r++) {
+      const row: string[] = [];
+      for (let c = bounds.topLeft.col; c <= bounds.bottomRight.col; c++) {
+        const cell = sheet.cells[cellKey(r, c)];
+        row.push(cellValueToClipboardText(cell?.value ?? null));
+      }
+      rows.push(row);
+    }
+
+    return stringifyTSV(rows);
+  }
+
+  getClipboardPayload(): SpreadsheetClipboardPayload | null {
+    const { clipboard, clipboardMode } = this.state;
+    if (!clipboard || !clipboardMode) return null;
+    return cloneClipboardPayload({ clipboard, clipboardMode });
+  }
+
+  pasteText(text: string): void {
+    const rows = parseTSV(text);
+    if (rows.length === 0) return;
+    if (rows.length === 1 && rows[0].length === 1 && rows[0][0] === "") return;
 
     this.withUndoHistory(() => {
+      const { selection, sheets, activeSheetId } = this.state;
+      const sheet = sheets[activeSheetId];
+      const { activeCell } = selection;
+
+      for (let r = 0; r < rows.length; r++) {
+        for (let c = 0; c < rows[r].length; c++) {
+          const dstKey = cellKey(activeCell.row + r, activeCell.col + c);
+          const input = rows[r][c];
+          if (input === "") {
+            delete sheet.cells[dstKey];
+            continue;
+          }
+
+          const cell: CellData = {
+            input,
+            value: null,
+          };
+          parseInput(cell);
+          sheet.cells[dstKey] = cell;
+        }
+      }
+
+      this.doRecalc();
+      this.set({ sheets: { ...sheets } });
+    });
+    this.persistState();
+  }
+
+  pasteClipboardPayload(payload: SpreadsheetClipboardPayload): void {
+    this.applyClipboardPaste(cloneClipboardPayload(payload), true);
+  }
+
+  paste(): void {
+    const payload = this.getClipboardPayload();
+    if (!payload) return;
+    this.applyClipboardPaste(payload, false);
+  }
+
+  private applyClipboardPaste(
+    payload: SpreadsheetClipboardPayload,
+    replaceClipboardState: boolean,
+  ): void {
+    const { clipboard, clipboardMode } = payload;
+
+    this.withUndoHistory(() => {
+      const { selection, sheets, activeSheetId } = this.state;
       const sheet = sheets[activeSheetId];
       const { activeCell } = selection;
       const { topLeft, bottomRight } = clipboard.bounds;
       const rows = bottomRight.row - topLeft.row + 1;
       const cols = bottomRight.col - topLeft.col + 1;
+      const rowOffset = activeCell.row - topLeft.row;
+      const colOffset = activeCell.col - topLeft.col;
 
       if (clipboardMode === "cut") {
         const sourceSheet = sheets[clipboard.sourceSheetId];
         if (sourceSheet) {
-          const { topLeft: srcTL } = clipboard.bounds;
-          for (let r = 0; r < rows; r++) {
-            for (let c = 0; c < cols; c++) {
-              const key = cellKey(srcTL.row + r, srcTL.col + c);
-              delete sourceSheet.cells[key];
-            }
+          for (const [srcKey] of Object.entries(clipboard.cells)) {
+            const [relRow, relCol] = srcKey.split(",").map((part) => parseInt(part, 10));
+            delete sourceSheet.cells[cellKey(topLeft.row + relRow, topLeft.col + relCol)];
           }
         }
       }
@@ -704,26 +783,41 @@ export class SpreadsheetEngine {
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
           const srcKey = cellKey(r, c);
+          if (!(srcKey in clipboard.cells)) continue;
+
           const dstKey = cellKey(activeCell.row + r, activeCell.col + c);
           const srcCell = clipboard.cells[srcKey];
-          if (srcCell) {
-            const newCell: CellData = {
-              input: srcCell.input,
-              value: null,
-              format: srcCell.format ? { ...srcCell.format } : undefined,
-            };
-            parseInput(newCell);
-            sheet.cells[dstKey] = newCell;
+
+          if (srcCell === null) {
+            delete sheet.cells[dstKey];
+            continue;
           }
+
+          const input =
+            clipboardMode === "copy"
+              ? translateFormulaReferences(srcCell.input, rowOffset, colOffset)
+              : srcCell.input;
+          const newCell: CellData = {
+            input,
+            value: null,
+            format: srcCell.format ? { ...srcCell.format } : undefined,
+          };
+          parseInput(newCell);
+          sheet.cells[dstKey] = newCell;
         }
       }
 
-      if (clipboardMode === "cut") {
-        this.set({ clipboard: null, clipboardMode: null });
-      }
-
       this.doRecalc();
-      this.set({ sheets: { ...sheets } });
+      this.set({
+        sheets: { ...sheets },
+        ...(replaceClipboardState || clipboardMode === "cut"
+          ? {
+              clipboard:
+                clipboardMode === "cut" ? null : cloneClipboard(clipboard),
+              clipboardMode: clipboardMode === "cut" ? null : "copy",
+            }
+          : {}),
+      });
     });
     this.persistState();
   }

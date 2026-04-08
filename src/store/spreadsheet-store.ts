@@ -3,6 +3,8 @@ import type { CellCoord, CellData, CellFormat, SelectionState, Worksheet } from 
 import type { HistoryEntry } from "../engine/history";
 import {
   SpreadsheetEngine,
+  type SpreadsheetClipboard,
+  type SpreadsheetClipboardPayload,
   type PersistenceAdapter,
 } from "../engine/SpreadsheetEngine";
 import { loadState, debouncedSave } from "./persistence";
@@ -36,7 +38,7 @@ export interface SpreadsheetStore {
   redoStack: HistoryEntry[];
 
   // Clipboard
-  clipboard: { cells: Record<string, CellData>; bounds: { topLeft: CellCoord; bottomRight: CellCoord } } | null;
+  clipboard: SpreadsheetClipboard | null;
   clipboardMode: "copy" | "cut" | null;
 
   // Cell actions
@@ -78,6 +80,10 @@ export interface SpreadsheetStore {
   copy: () => void;
   cut: () => void;
   paste: () => void;
+  copySelectionAsTSV: () => string;
+  getClipboardPayload: () => SpreadsheetClipboardPayload | null;
+  pasteText: (text: string) => void;
+  pasteClipboardPayload: (payload: SpreadsheetClipboardPayload) => void;
 
   // History actions
   undo: () => void;
@@ -150,6 +156,10 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     copy: () => engine.copy(),
     cut: () => engine.cut(),
     paste: () => engine.paste(),
+    copySelectionAsTSV: () => engine.copySelectionAsTSV(),
+    getClipboardPayload: () => engine.getClipboardPayload(),
+    pasteText: (text) => engine.pasteText(text),
+    pasteClipboardPayload: (payload) => engine.pasteClipboardPayload(payload),
 
     undo: () => engine.undo(),
     redo: () => engine.redo(),

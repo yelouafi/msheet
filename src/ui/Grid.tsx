@@ -1,4 +1,4 @@
-import { useCallback, useRef, useEffect } from "react";
+import { memo, useCallback, useEffect, useRef } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { CellRenderer } from "./CellRenderer";
 import { CellEditor } from "./CellEditor";
@@ -6,6 +6,7 @@ import { RefHighlightOverlay } from "./RefHighlightOverlay";
 import { ColumnHeaders } from "./ColumnHeader";
 import { RowHeaderCell } from "./RowHeader";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, ROW_HEADER_WIDTH, COL_HEADER_HEIGHT } from "../engine/config";
+import { SPREADSHEET_CLIPBOARD_MIME } from "../engine/clipboard";
 
 export function Grid() {
   const rows = useSpreadsheetStore((s) => s.config.rows);
@@ -65,6 +66,7 @@ export function Grid() {
     (e: React.MouseEvent) => {
       const coord = getCellFromPoint(e.clientX, e.clientY);
       if (!coord) return;
+      gridRef.current?.focus();
 
       const state = useSpreadsheetStore.getState();
 
@@ -140,9 +142,6 @@ export function Grid() {
         if (e.shiftKey) state.redo(); else state.undo();
         return;
       }
-      if ((e.metaKey || e.ctrlKey) && e.key === "c") { e.preventDefault(); state.copy(); return; }
-      if ((e.metaKey || e.ctrlKey) && e.key === "x") { e.preventDefault(); state.cut(); return; }
-      if ((e.metaKey || e.ctrlKey) && e.key === "v") { e.preventDefault(); state.paste(); return; }
       if ((e.metaKey || e.ctrlKey) && e.key === "b") {
         e.preventDefault();
         const cell = state.getCellData(state.activeSheetId, activeCell.row, activeCell.col);
@@ -232,6 +231,72 @@ export function Grid() {
     [],
   );
 
+  const handleCopy = useCallback((e: React.ClipboardEvent<HTMLDivElement>) => {
+    const state = useSpreadsheetStore.getState();
+    if (state.editingCell) return;
+
+    state.copy();
+
+    const nextState = useSpreadsheetStore.getState();
+    e.clipboardData.setData("text/plain", nextState.copySelectionAsTSV());
+
+    const payload = nextState.getClipboardPayload();
+    if (payload) {
+      e.clipboardData.setData(
+        SPREADSHEET_CLIPBOARD_MIME,
+        JSON.stringify(payload),
+      );
+    }
+
+    e.preventDefault();
+  }, []);
+
+  const handleCut = useCallback((e: React.ClipboardEvent<HTMLDivElement>) => {
+    const state = useSpreadsheetStore.getState();
+    if (state.editingCell) return;
+
+    state.cut();
+
+    const nextState = useSpreadsheetStore.getState();
+    e.clipboardData.setData("text/plain", nextState.copySelectionAsTSV());
+
+    const payload = nextState.getClipboardPayload();
+    if (payload) {
+      e.clipboardData.setData(
+        SPREADSHEET_CLIPBOARD_MIME,
+        JSON.stringify(payload),
+      );
+    }
+
+    e.preventDefault();
+  }, []);
+
+  const handlePaste = useCallback((e: React.ClipboardEvent<HTMLDivElement>) => {
+    const state = useSpreadsheetStore.getState();
+    if (state.editingCell) return;
+
+    const richPayload = e.clipboardData.getData(SPREADSHEET_CLIPBOARD_MIME);
+    if (richPayload) {
+      try {
+        state.pasteClipboardPayload(JSON.parse(richPayload));
+        e.preventDefault();
+        return;
+      } catch {
+        // Fall back to plain text below.
+      }
+    }
+
+    const text = e.clipboardData.getData("text/plain");
+    if (text !== "") {
+      state.pasteText(text);
+      e.preventDefault();
+      return;
+    }
+
+    state.paste();
+    e.preventDefault();
+  }, []);
+
   // Refocus grid when editing ends
   const editingCell = useSpreadsheetStore((s) => s.editingCell);
   useEffect(() => {
@@ -246,6 +311,9 @@ export function Grid() {
       className="flex-1 overflow-auto outline-none relative"
       tabIndex={0}
       onKeyDown={handleKeyDown}
+      onCopy={handleCopy}
+      onCut={handleCut}
+      onPaste={handlePaste}
       onMouseUp={handleMouseUp}
     >
       {/* Corner cell */}
@@ -278,9 +346,6 @@ export function Grid() {
     </div>
   );
 }
-
-/** Separated to avoid re-rendering the entire grid when column widths change */
-import { memo } from "react";
 
 const ColumnHeaderRow = memo(function ColumnHeaderRow({ cols }: { cols: number }) {
   // Subscribe to column widths via a serialized key
