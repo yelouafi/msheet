@@ -1,4 +1,5 @@
 import type { CellRef } from "../core/types";
+import type { ErrorType } from "../core/errors";
 
 /** Source location in the formula string */
 export interface Span {
@@ -21,6 +22,12 @@ export interface StringLiteral {
 export interface BooleanLiteral {
   type: "boolean";
   value: boolean;
+  span: Span;
+}
+
+export interface ErrorLiteral {
+  type: "error";
+  errorType: ErrorType;
   span: Span;
 }
 
@@ -63,6 +70,7 @@ export type ASTNode =
   | NumberLiteral
   | StringLiteral
   | BooleanLiteral
+  | ErrorLiteral
   | CellRefNode
   | RangeNode
   | BinaryOpNode

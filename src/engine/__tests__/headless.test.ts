@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { SpreadsheetEngine } from "../SpreadsheetEngine";
 import { commands } from "../index";
-import { SpreadsheetError } from "../core/errors";
+import { ErrorType, SpreadsheetError } from "../core/errors";
 
 // Helper: create a fresh headless engine (no persistence, small grid)
 function createEngine() {
@@ -570,6 +570,38 @@ describe("copy and paste", () => {
     expect(engine.getCellData(s.activeSheetId, 4, 3)?.value).toBe("line1\nline2");
     expect(engine.getCellData(s.activeSheetId, 4, 4)?.input).toBe("=1+1");
     expect(engine.getCellData(s.activeSheetId, 4, 4)?.value).toBe(2);
+  });
+
+  it("should turn shifted refs that move above row 1 or left of column A into #REF!", () => {
+    engine.setCellInput(0, 1, "=A1");
+    engine.setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
+    commands.shortcutCopy(engine);
+
+    engine.setActiveCell({ row: 0, col: 0 });
+    commands.shortcutPaste(engine);
+
+    const s = engine.getState();
+    const pasted = engine.getCellData(s.activeSheetId, 0, 0);
+    expect(pasted?.input).toBe("=#REF!");
+    expect(pasted?.value).toBeInstanceOf(SpreadsheetError);
+    expect((pasted?.value as SpreadsheetError).type).toBe(ErrorType.REF);
+  });
+
+  it("should turn invalid shifted ranges into #REF! instead of clamping", () => {
+    engine.setCellInput(0, 0, "1");
+    engine.setCellInput(0, 1, "2");
+    engine.setCellInput(1, 1, "=SUM(A1:B1)");
+    engine.setSelection({ row: 1, col: 1 }, { row: 1, col: 1 });
+    commands.shortcutCopy(engine);
+
+    engine.setActiveCell({ row: 1, col: 0 });
+    commands.shortcutPaste(engine);
+
+    const s = engine.getState();
+    const pasted = engine.getCellData(s.activeSheetId, 1, 0);
+    expect(pasted?.input).toBe("=SUM(#REF!)");
+    expect(pasted?.value).toBeInstanceOf(SpreadsheetError);
+    expect((pasted?.value as SpreadsheetError).type).toBe(ErrorType.REF);
   });
 });
 

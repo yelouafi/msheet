@@ -1,6 +1,7 @@
 import { Token, TokenType } from "./tokens";
 
 const CELL_REF_RE = /^(\$?)([A-Z]+)(\$?)(\d+)/i;
+const ERROR_LITERAL_RE = /^(#REF!|#DIV\/0!|#VALUE!|#NAME\?|#NULL!|#CYCLE!)/i;
 
 export function tokenize(input: string): Token[] {
   const tokens: Token[] = [];
@@ -75,6 +76,20 @@ export function tokenize(input: string): Token[] {
       }
       tokens.push({ type: TokenType.Number, value: input.slice(start, pos), position: start });
       continue;
+    }
+
+    // Error literal
+    if (ch === "#") {
+      const start = pos;
+      const remaining = input.slice(pos);
+      const errorMatch = remaining.match(ERROR_LITERAL_RE);
+      if (errorMatch && errorMatch.index === 0) {
+        const fullMatch = errorMatch[0].toUpperCase();
+        tokens.push({ type: TokenType.Error, value: fullMatch, position: start });
+        pos += errorMatch[0].length;
+        continue;
+      }
+      throw new Error(`Unexpected character '#' at position ${pos}`);
     }
 
     // Cell reference (starting with $) or identifier/cellref (starting with letter)

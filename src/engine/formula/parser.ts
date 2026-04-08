@@ -1,5 +1,6 @@
 import type { ASTNode } from "./ast";
 import type { CellRef } from "../core/types";
+import { ErrorType } from "../core/errors";
 import { Token, TokenType } from "./tokens";
 import { letterToCol } from "../core/cell-address";
 
@@ -116,6 +117,16 @@ export function parse(tokens: Token[]): ASTNode {
     if (token.type === TokenType.Boolean) {
       advance();
       return { type: "boolean", value: token.value === "TRUE", span: { start: token.position, end: token.position + token.value.length } };
+    }
+
+    // Error literal
+    if (token.type === TokenType.Error) {
+      advance();
+      return {
+        type: "error",
+        errorType: token.value.toUpperCase() as ErrorType,
+        span: { start: token.position, end: token.position + token.value.length },
+      };
     }
 
     // Cell reference (possibly followed by : for range)

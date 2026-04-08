@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useRef } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { CellRenderer } from "./CellRenderer";
 import { CellEditor } from "./CellEditor";
+import { ClipboardOverlay } from "./ClipboardOverlay";
 import { RefHighlightOverlay } from "./RefHighlightOverlay";
 import { ColumnHeaders } from "./ColumnHeader";
 import { RowHeaderCell } from "./RowHeader";
@@ -339,6 +340,7 @@ export function Grid() {
           onDoubleClick={handleDoubleClick}
         >
           <CellGrid rows={rows} cols={cols} />
+          <ClipboardOverlay />
           <RefHighlightOverlay />
           <CellEditor />
         </div>

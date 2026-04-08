@@ -33,6 +33,9 @@ export function evaluate(node: ASTNode, ctx: EvalContext): CellValue {
     case "boolean":
       return node.value;
 
+    case "error":
+      return new SpreadsheetError(node.errorType);
+
     case "cellRef": {
       const sheet = node.ref.sheet ?? ctx.currentSheet;
       return ctx.getCellValue(sheet, node.ref.row, node.ref.col);

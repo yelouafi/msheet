@@ -2,6 +2,7 @@ export enum TokenType {
   Number,
   String,
   Boolean,
+  Error,
   CellRef,
   Identifier,
   Plus,
