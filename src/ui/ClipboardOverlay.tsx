@@ -29,10 +29,11 @@ function getSpanSize(
 export function ClipboardOverlay() {
   const clipboard = useSpreadsheetStore((s) => s.clipboard);
   const clipboardMode = useSpreadsheetStore((s) => s.clipboardMode);
+  const showClipboardOverlay = useSpreadsheetStore((s) => s.showClipboardOverlay);
   const activeSheetId = useSpreadsheetStore((s) => s.activeSheetId);
   const sheets = useSpreadsheetStore((s) => s.sheets);
 
-  if (!clipboard || !clipboardMode) return null;
+  if (!clipboard || !clipboardMode || !showClipboardOverlay) return null;
   if (clipboard.sourceSheetId !== activeSheetId) return null;
 
   const sheet = sheets[activeSheetId];

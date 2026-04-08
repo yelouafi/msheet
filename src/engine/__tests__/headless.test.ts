@@ -522,6 +522,66 @@ describe("copy and paste", () => {
     expect(cellValue(engine, 4, 4)).toBe("D");
   });
 
+  it("should dismiss the clipboard overlay on escape without clearing paste data", () => {
+    engine.setCellInput(0, 0, "42");
+    engine.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    commands.shortcutCopy(engine);
+
+    expect(engine.getState().showClipboardOverlay).toBe(true);
+    commands.escape(engine);
+    expect(engine.getState().showClipboardOverlay).toBe(false);
+    expect(engine.getState().clipboardMode).toBe("copy");
+    expect(engine.getState().clipboard).not.toBeNull();
+
+    engine.setActiveCell({ row: 1, col: 1 });
+    commands.shortcutPaste(engine);
+    expect(cellValue(engine, 1, 1)).toBe(42);
+  });
+
+  it("should dismiss the clipboard overlay when starting a new edit", () => {
+    engine.setCellInput(0, 0, "42");
+    engine.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    commands.shortcutCopy(engine);
+
+    expect(engine.getState().showClipboardOverlay).toBe(true);
+    engine.setActiveCell({ row: 2, col: 2 });
+    engine.startEditing();
+
+    expect(engine.getState().showClipboardOverlay).toBe(false);
+    expect(engine.getState().clipboardMode).toBe("copy");
+    expect(engine.getState().clipboard).not.toBeNull();
+  });
+
+  it("should dismiss the clipboard overlay on the next navigation command", () => {
+    engine.setCellInput(0, 0, "42");
+    engine.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    commands.shortcutCopy(engine);
+
+    expect(engine.getState().showClipboardOverlay).toBe(true);
+    commands.navigate(engine, "right");
+
+    expect(engine.getState().showClipboardOverlay).toBe(false);
+    expect(engine.getState().clipboardMode).toBe("copy");
+    expect(engine.getState().clipboard).not.toBeNull();
+  });
+
+  it("should dismiss the clipboard overlay after paste but keep copied data available", () => {
+    engine.setCellInput(0, 0, "42");
+    engine.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    commands.shortcutCopy(engine);
+
+    expect(engine.getState().showClipboardOverlay).toBe(true);
+    commands.shortcutPaste(engine);
+
+    expect(engine.getState().showClipboardOverlay).toBe(false);
+    expect(engine.getState().clipboardMode).toBe("copy");
+    expect(engine.getState().clipboard).not.toBeNull();
+
+    engine.setActiveCell({ row: 1, col: 1 });
+    commands.shortcutPaste(engine);
+    expect(cellValue(engine, 1, 1)).toBe(42);
+  });
+
   it("should shift relative formula refs on copy-paste while keeping absolute refs fixed", () => {
     engine.setCellInput(0, 0, "10");
     engine.setCellInput(0, 1, "20");

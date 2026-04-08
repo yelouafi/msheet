@@ -217,6 +217,11 @@ export function Grid() {
           else state.startEditing();
           break;
         }
+        case "Escape": {
+          e.preventDefault();
+          state.dismissClipboardOverlay();
+          break;
+        }
         case "F2": { e.preventDefault(); state.startEditing(); break; }
         case "Delete":
         case "Backspace": { e.preventDefault(); state.clearSelectedCells(); break; }

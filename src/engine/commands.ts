@@ -113,6 +113,8 @@ export function escape(engine: SpreadsheetEngine): void {
   const s = engine.getState();
   if (s.editingCell) {
     engine.cancelEdit();
+  } else {
+    engine.dismissClipboardOverlay();
   }
 }
 

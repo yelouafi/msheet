@@ -40,6 +40,7 @@ export interface SpreadsheetStore {
   // Clipboard
   clipboard: SpreadsheetClipboard | null;
   clipboardMode: "copy" | "cut" | null;
+  showClipboardOverlay: boolean;
 
   // Cell actions
   setCellInput: (row: number, col: number, input: string) => void;
@@ -80,6 +81,7 @@ export interface SpreadsheetStore {
   copy: () => void;
   cut: () => void;
   paste: () => void;
+  dismissClipboardOverlay: () => void;
   copySelectionAsTSV: () => string;
   getClipboardPayload: () => SpreadsheetClipboardPayload | null;
   pasteText: (text: string) => void;
@@ -156,6 +158,7 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     copy: () => engine.copy(),
     cut: () => engine.cut(),
     paste: () => engine.paste(),
+    dismissClipboardOverlay: () => engine.dismissClipboardOverlay(),
     copySelectionAsTSV: () => engine.copySelectionAsTSV(),
     getClipboardPayload: () => engine.getClipboardPayload(),
     pasteText: (text) => engine.pasteText(text),

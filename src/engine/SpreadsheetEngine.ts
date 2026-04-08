@@ -92,6 +92,7 @@ export interface SpreadsheetState {
   // Clipboard
   clipboard: SpreadsheetClipboard | null;
   clipboardMode: "copy" | "cut" | null;
+  showClipboardOverlay: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -133,6 +134,7 @@ export class SpreadsheetEngine {
       redoStack: [],
       clipboard: null,
       clipboardMode: null,
+      showClipboardOverlay: false,
     };
   }
 
@@ -158,6 +160,10 @@ export class SpreadsheetEngine {
   private set(partial: Partial<SpreadsheetState>): void {
     this.state = { ...this.state, ...partial };
     this.notify();
+  }
+
+  private dismissClipboardOverlayPatch(): Partial<SpreadsheetState> {
+    return this.state.showClipboardOverlay ? { showClipboardOverlay: false } : {};
   }
 
   // -----------------------------------------------------------------------
@@ -274,7 +280,7 @@ export class SpreadsheetEngine {
       }
 
       this.doRecalc();
-      this.set({ sheets: { ...sheets } });
+      this.set({ sheets: { ...sheets }, ...this.dismissClipboardOverlayPatch() });
     });
     this.persistState();
   }
@@ -296,7 +302,7 @@ export class SpreadsheetEngine {
         }
       }
       this.doRecalc();
-      this.set({ sheets: { ...sheets } });
+      this.set({ sheets: { ...sheets }, ...this.dismissClipboardOverlayPatch() });
     });
     this.persistState();
   }
@@ -312,7 +318,7 @@ export class SpreadsheetEngine {
         }
         sheet.cells[key].format = { ...sheet.cells[key].format, ...format };
       }
-      this.set({ sheets: { ...sheets } });
+      this.set({ sheets: { ...sheets }, ...this.dismissClipboardOverlayPatch() });
     });
     this.persistState();
   }
@@ -325,6 +331,7 @@ export class SpreadsheetEngine {
     this.set({
       selection: createSelection(coord),
       editingCell: null,
+      ...this.dismissClipboardOverlayPatch(),
     });
   }
 
@@ -334,6 +341,7 @@ export class SpreadsheetEngine {
         activeCell: anchor,
         ranges: [{ start: anchor, end: extent }],
       },
+      ...this.dismissClipboardOverlayPatch(),
     });
   }
 
@@ -346,6 +354,7 @@ export class SpreadsheetEngine {
         ...selection,
         ranges: [...selection.ranges.slice(0, -1), newRange],
       },
+      ...this.dismissClipboardOverlayPatch(),
     });
   }
 
@@ -369,6 +378,7 @@ export class SpreadsheetEngine {
       formulaRefSheetId: null,
       formulaRefInsertPos: 0,
       formulaRefLength: 0,
+      showClipboardOverlay: false,
     });
   }
 
@@ -550,6 +560,7 @@ export class SpreadsheetEngine {
       activeSheetId: id,
       selection: createSelection({ row: 0, col: 0 }),
       editingCell: null,
+      ...this.dismissClipboardOverlayPatch(),
     });
     this.persistState();
   }
@@ -571,6 +582,7 @@ export class SpreadsheetEngine {
       activeSheetId: newActive,
       selection: createSelection({ row: 0, col: 0 }),
       editingCell: null,
+      ...this.dismissClipboardOverlayPatch(),
     });
     this.persistState();
   }
@@ -615,6 +627,7 @@ export class SpreadsheetEngine {
       sheets: { ...sheets },
       editValue: nextEditValue,
       editCursorPos: Math.min(this.state.editCursorPos, nextEditValue.length),
+      ...this.dismissClipboardOverlayPatch(),
     });
     this.persistState();
   }
@@ -628,6 +641,7 @@ export class SpreadsheetEngine {
         selection: createSelection({ row: 0, col: 0 }),
         editingCell: null,
         editingSheetId: null,
+        ...this.dismissClipboardOverlayPatch(),
       });
     }
   }
@@ -640,7 +654,7 @@ export class SpreadsheetEngine {
     const { sheets, activeSheetId } = this.state;
     const sheet = sheets[activeSheetId];
     sheet.columnWidths[col] = Math.max(30, width);
-    this.set({ sheets: { ...sheets } });
+    this.set({ sheets: { ...sheets }, ...this.dismissClipboardOverlayPatch() });
     this.persistState();
   }
 
@@ -648,7 +662,7 @@ export class SpreadsheetEngine {
     const { sheets, activeSheetId } = this.state;
     const sheet = sheets[activeSheetId];
     sheet.rowHeights[row] = Math.max(16, height);
-    this.set({ sheets: { ...sheets } });
+    this.set({ sheets: { ...sheets }, ...this.dismissClipboardOverlayPatch() });
     this.persistState();
   }
 
@@ -678,12 +692,18 @@ export class SpreadsheetEngine {
     this.set({
       clipboard: { cells, bounds, sourceSheetId: activeSheetId },
       clipboardMode: "copy",
+      showClipboardOverlay: true,
     });
   }
 
   cut(): void {
     this.copy();
-    this.set({ clipboardMode: "cut" });
+    this.set({ clipboardMode: "cut", showClipboardOverlay: true });
+  }
+
+  dismissClipboardOverlay(): void {
+    if (!this.state.showClipboardOverlay) return;
+    this.set({ showClipboardOverlay: false });
   }
 
   copySelectionAsTSV(): string {
@@ -739,7 +759,7 @@ export class SpreadsheetEngine {
       }
 
       this.doRecalc();
-      this.set({ sheets: { ...sheets } });
+      this.set({ sheets: { ...sheets }, showClipboardOverlay: false });
     });
     this.persistState();
   }
@@ -810,6 +830,7 @@ export class SpreadsheetEngine {
       this.doRecalc();
       this.set({
         sheets: { ...sheets },
+        showClipboardOverlay: false,
         ...(replaceClipboardState || clipboardMode === "cut"
           ? {
               clipboard:
@@ -840,7 +861,7 @@ export class SpreadsheetEngine {
           }
         }
         recalculate(sheets, this.state.sheetOrder);
-        this.set({ sheets });
+        this.set({ sheets, ...this.dismissClipboardOverlayPatch() });
       },
     );
     this.persistState();
@@ -860,7 +881,7 @@ export class SpreadsheetEngine {
           }
         }
         recalculate(sheets, this.state.sheetOrder);
-        this.set({ sheets });
+        this.set({ sheets, ...this.dismissClipboardOverlayPatch() });
       },
     );
     this.persistState();
