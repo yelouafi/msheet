@@ -3,6 +3,7 @@ import { useSpreadsheetStore } from "./spreadsheet-store";
 import { cellKey } from "../engine/core/cell-address";
 import { isCellInRange } from "../engine/selection/selection-model";
 import type { CellData } from "../engine/core/types";
+import { getFormulaExpression } from "../engine/formula/input";
 import { extractFormulaRefs, FormulaRef } from "../engine/formula/ref-highlight";
 
 
@@ -73,15 +74,15 @@ export function useFormulaRefs(): FormulaRef[] {
   const editValue = useSpreadsheetStore((s) => s.editValue);
   const editingCell = useSpreadsheetStore((s) => s.editingCell);
   const prevRef = useRef<{ value: string; refs: FormulaRef[] }>({ value: "", refs: [] });
+  const formula = getFormulaExpression(editValue);
 
-  if (!editingCell || !editValue.trimStart().startsWith("=")) {
+  if (!editingCell || formula === null) {
     if (prevRef.current.refs.length > 0) {
       prevRef.current = { value: "", refs: [] };
     }
     return prevRef.current.refs;
   }
 
-  const formula = editValue.trimStart().slice(1);
   if (formula === prevRef.current.value) return prevRef.current.refs;
   const refs = extractFormulaRefs(formula);
   prevRef.current = { value: formula, refs };

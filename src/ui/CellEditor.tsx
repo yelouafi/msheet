@@ -2,29 +2,33 @@ import { useEffect, useRef } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { useFormulaRefs } from "../store/selectors";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "../engine/config";
+import { getFormulaInputParts } from "../engine/formula/input";
 import type { FormulaRef } from "../engine/formula/ref-highlight";
 
 function buildColoredSegments(editValue: string, refs: FormulaRef[]): { text: string; color?: string }[] {
-  if (!editValue.startsWith("=") || refs.length === 0) {
+  const formula = getFormulaInputParts(editValue);
+  if (!formula || refs.length === 0) {
     return [{ text: editValue }];
   }
 
   const segments: { text: string; color?: string }[] = [];
-  const formula = editValue.slice(1); // after "="
+  const body = formula.expression;
   let pos = 0;
 
-  // "=" prefix
-  segments.push({ text: "=" });
+  if (formula.prefixIndex > 0) {
+    segments.push({ text: editValue.slice(0, formula.prefixIndex) });
+  }
+  segments.push({ text: formula.prefix });
 
   for (const ref of refs) {
     if (ref.start > pos) {
-      segments.push({ text: formula.slice(pos, ref.start) });
+      segments.push({ text: body.slice(pos, ref.start) });
     }
     segments.push({ text: ref.label, color: ref.color });
     pos = ref.end;
   }
-  if (pos < formula.length) {
-    segments.push({ text: formula.slice(pos) });
+  if (pos < body.length) {
+    segments.push({ text: body.slice(pos) });
   }
 
   return segments;

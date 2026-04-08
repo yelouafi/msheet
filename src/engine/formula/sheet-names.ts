@@ -1,3 +1,4 @@
+import { getFormulaInputParts } from "./input";
 import { tokenize } from "./tokenizer";
 import { TokenType } from "./tokens";
 
@@ -30,9 +31,10 @@ export function renameSheetRefsInFormula(
   oldName: string,
   newName: string,
 ): string {
-  if (!input.trimStart().startsWith("=")) return input;
+  const formula = getFormulaInputParts(input);
+  if (!formula) return input;
 
-  const body = input.slice(1);
+  const body = formula.expression;
   let tokens;
   try {
     tokens = tokenize(body);
@@ -69,5 +71,5 @@ export function renameSheetRefsInFormula(
   if (!changed) return input;
 
   result += body.slice(cursor);
-  return `=${result}`;
+  return `${input.slice(0, formula.prefixIndex + 1)}${result}`;
 }

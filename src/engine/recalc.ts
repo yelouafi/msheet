@@ -1,6 +1,7 @@
 import type { CellData, CellValue, Worksheet } from "./core/types";
 import { cellKey, sheetCellKey } from "./core/cell-address";
 import { SpreadsheetError, ErrorType } from "./core/errors";
+import { getFormulaExpression, normalizeFormulaInput } from "./formula/input";
 import { tokenize } from "./formula/tokenizer";
 import { parse } from "./formula/parser";
 import { evaluate, EvalContext } from "./formula/evaluator";
@@ -11,6 +12,7 @@ import { buildDependencyGraph, topologicalSort } from "./formula/dependency-grap
  * Does NOT trigger recalculation of dependents.
  */
 export function parseInput(cell: CellData): void {
+  cell.input = normalizeFormulaInput(cell.input);
   const input = cell.input.trim();
 
   if (input === "") {
@@ -19,9 +21,10 @@ export function parseInput(cell: CellData): void {
     return;
   }
 
-  if (input.startsWith("=")) {
+  const formulaExpression = getFormulaExpression(input);
+  if (formulaExpression !== null) {
     try {
-      const tokens = tokenize(input.slice(1));
+      const tokens = tokenize(formulaExpression);
       cell.formula = parse(tokens);
       // Value will be set during recalculation
       cell.value = null;

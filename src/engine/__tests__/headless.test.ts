@@ -53,6 +53,16 @@ describe("basic cell editing", () => {
     expect(cellValue(engine, 0, 2)).toBe(30);
   });
 
+  it("should treat a leading plus as formula shorthand and canonicalize storage", () => {
+    engine.setCellInput(0, 0, "10");
+    engine.setCellInput(0, 1, "20");
+    engine.setCellInput(0, 2, "+A1+B1");
+
+    const s = engine.getState();
+    expect(engine.getCellData(s.activeSheetId, 0, 2)?.input).toBe("=A1+B1");
+    expect(cellValue(engine, 0, 2)).toBe(30);
+  });
+
   it("should recalculate when a dependency changes", () => {
     engine.setCellInput(0, 0, "10");
     engine.setCellInput(0, 1, "=A1*2");
@@ -236,6 +246,22 @@ describe("formula ref insertion via clicking", () => {
     commands.enter(engine);
     expect(cellValue(engine, 0, 0)).toBe(52); // 42 + 10
   });
+
+  it("should insert a cell ref when formula editing starts with plus shorthand", () => {
+    engine.setActiveCell({ row: 0, col: 0 }); // A1
+    engine.startEditing("+");
+
+    commands.clickCell(engine, { row: 1, col: 1 });
+    expect(engine.getState().editValue).toBe("+B2");
+    expect(engine.getState().formulaRefAnchor).toEqual({ row: 1, col: 1 });
+
+    engine.finishFormulaRef();
+    commands.enter(engine);
+
+    const s = engine.getState();
+    expect(engine.getCellData(s.activeSheetId, 0, 0)?.input).toBe("=B2");
+    expect(cellValue(engine, 0, 0)).toBe(42);
+  });
 });
 
 // =========================================================================
@@ -293,6 +319,22 @@ describe("formula ref insertion via arrow keys", () => {
     commands.setEditText(engine, "=SUM(A3:A1)");
     commands.enter(engine);
     expect(cellValue(engine, 3, 0)).toBe(30); // 5+10+15
+  });
+
+  it("should insert refs on arrow keys when formula editing starts with plus shorthand", () => {
+    engine.setActiveCell({ row: 3, col: 0 }); // A4
+    engine.startEditing("+");
+
+    commands.navigate(engine, "up");
+    expect(engine.getState().editValue).toBe("+A3");
+    expect(engine.getState().formulaRefAnchor).toEqual({ row: 2, col: 0 });
+
+    engine.finishFormulaRef();
+    commands.enter(engine);
+
+    const s = engine.getState();
+    expect(engine.getCellData(s.activeSheetId, 3, 0)?.input).toBe("=A3");
+    expect(cellValue(engine, 3, 0)).toBe(15);
   });
 });
 

@@ -11,6 +11,22 @@ import { RowHeaderCell } from "./RowHeader";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, ROW_HEADER_WIDTH, COL_HEADER_HEIGHT } from "../engine/config";
 import { SPREADSHEET_CLIPBOARD_MIME } from "../engine/clipboard";
 
+function restoreEditorFocus(target: Element | null) {
+  if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
+    return;
+  }
+
+  requestAnimationFrame(() => {
+    if (!target.isConnected) return;
+    target.focus();
+
+    if (typeof target.setSelectionRange === "function") {
+      const { editCursorPos } = useSpreadsheetStore.getState();
+      target.setSelectionRange(editCursorPos, editCursorPos);
+    }
+  });
+}
+
 export function Grid() {
   const rows = useSpreadsheetStore((s) => s.config.rows);
   const cols = useSpreadsheetStore((s) => s.config.cols);
@@ -86,19 +102,22 @@ export function Grid() {
     (e: React.MouseEvent) => {
       const coord = getCellFromPoint(e.clientX, e.clientY);
       if (!coord) return;
-      gridRef.current?.focus();
 
       const state = useSpreadsheetStore.getState();
 
       // Formula mode: clicking inserts a cell reference instead of navigating
       if (state.isFormulaMode()) {
+        const activeEditor = document.activeElement;
         e.preventDefault();
         e.stopPropagation();
         state.insertFormulaRef(coord);
+        restoreEditorFocus(activeEditor);
         isDragging.current = true;
         formulaDragging.current = true;
         return;
       }
+
+      gridRef.current?.focus();
 
       if (state.editingCell) {
         state.commitEdit();

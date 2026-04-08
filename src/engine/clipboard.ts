@@ -2,6 +2,7 @@ import { colToLetter, letterToCol } from "./core/cell-address";
 import { ErrorType } from "./core/errors";
 import { SpreadsheetError } from "./core/errors";
 import type { CellCoord, CellFormat, CellValue } from "./core/types";
+import { getFormulaInputParts } from "./formula/input";
 import { tokenize } from "./formula/tokenizer";
 import { TokenType } from "./formula/tokens";
 
@@ -94,14 +95,11 @@ export function translateFormulaReferences(
 ): string {
   if (rowOffset === 0 && colOffset === 0) return input;
 
-  const trimmed = input.trimStart();
-  if (!trimmed.startsWith("=")) return input;
+  const formula = getFormulaInputParts(input);
+  if (!formula) return input;
 
-  const eqPos = input.indexOf("=");
-  if (eqPos < 0) return input;
-
-  const prefix = input.slice(0, eqPos + 1);
-  const body = input.slice(eqPos + 1);
+  const prefix = input.slice(0, formula.prefixIndex + 1);
+  const body = formula.expression;
 
   let tokens;
   try {

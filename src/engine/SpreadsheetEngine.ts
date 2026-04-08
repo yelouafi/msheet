@@ -23,6 +23,7 @@ import {
   renameSheetRefsInFormula,
   serializeSheetName,
 } from "./formula/sheet-names";
+import { isFormulaInput } from "./formula/input";
 import {
   cellValueToClipboardText,
   cloneClipboard,
@@ -48,7 +49,7 @@ function mod(value: number, size: number): number {
 function parseNumericInput(input: string | undefined): number | null {
   if (input === undefined) return null;
   const trimmed = input.trim();
-  if (trimmed === "" || trimmed.startsWith("=")) return null;
+  if (trimmed === "" || isFormulaInput(trimmed)) return null;
   const value = Number(trimmed);
   return Number.isNaN(value) ? null : value;
 }
@@ -583,7 +584,7 @@ export class SpreadsheetEngine {
 
   isFormulaMode(): boolean {
     const { editingCell, editValue } = this.state;
-    return editingCell !== null && editValue.trimStart().startsWith("=");
+    return editingCell !== null && isFormulaInput(editValue);
   }
 
   isAtRefInsertPoint(): boolean {
