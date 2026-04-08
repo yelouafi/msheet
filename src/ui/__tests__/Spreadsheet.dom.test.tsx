@@ -8,7 +8,7 @@ import { resetSpreadsheetStore, useSpreadsheetStore } from "../../store/spreadsh
 import { COL_HEADER_HEIGHT, DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, ROW_HEADER_WIDTH } from "../../engine/config";
 
 function mockGridLayout() {
-  const rect = {
+  const baseRect = {
     x: 0,
     y: 0,
     left: 0,
@@ -17,12 +17,32 @@ function mockGridLayout() {
     bottom: 800,
     width: 1200,
     height: 800,
-    toJSON() {
-      return this;
-    },
   };
 
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => rect);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    if (this.dataset.autofitMeasure === "true") {
+      const text = this.textContent ?? "";
+      const width = Math.max(30, text.length * 8 + 12);
+      const height = text === "" ? DEFAULT_ROW_HEIGHT : 32;
+      return {
+        ...baseRect,
+        right: width,
+        bottom: height,
+        width,
+        height,
+        toJSON() {
+          return this;
+        },
+      };
+    }
+
+    return {
+      ...baseRect,
+      toJSON() {
+        return this;
+      },
+    };
+  });
   vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback: FrameRequestCallback) => {
     callback(0);
     return 0;
@@ -45,6 +65,14 @@ function getFillHandle(container: HTMLElement) {
 
 function getFormulaBarInput(container: HTMLElement) {
   return within(container).getByLabelText("Formula bar") as HTMLInputElement;
+}
+
+function getColumnResizeHandle(container: HTMLElement, col: number) {
+  return within(container).getByTestId(`column-resize-handle-${col}`) as HTMLDivElement;
+}
+
+function getRowResizeHandle(container: HTMLElement, row: number) {
+  return within(container).getByTestId(`row-resize-handle-${row}`) as HTMLDivElement;
 }
 
 function getCell(container: HTMLElement, row: number, col: number) {
@@ -311,6 +339,120 @@ describe("Spreadsheet DOM interactions", () => {
     expect(state.selection.activeCell).toEqual({ row: 0, col: 0 });
     expect(state.selection.ranges[0].end).toEqual({ row: 1, col: 0 });
     expect(state.getCellData(state.activeSheetId, 1, 0)?.value).toBe(1);
+  });
+
+  it("shows a ghost guide for column resize and commits once on mouseup", () => {
+    const { container } = render(<Spreadsheet />);
+    const handle = getColumnResizeHandle(container, 0);
+    const startX = ROW_HEADER_WIDTH + DEFAULT_COL_WIDTH;
+    const nextX = startX + 40;
+
+    fireEvent.mouseDown(handle, {
+      clientX: startX,
+      clientY: COL_HEADER_HEIGHT / 2,
+      button: 0,
+      buttons: 1,
+    });
+
+    const overlay = within(container).getByTestId("resize-overlay") as HTMLDivElement;
+    expect(overlay.style.cursor).toBe("col-resize");
+    expect(document.body.style.cursor).toBe("col-resize");
+
+    fireEvent.mouseMove(document, {
+      clientX: nextX,
+      clientY: COL_HEADER_HEIGHT / 2,
+      buttons: 1,
+    });
+
+    expect(useSpreadsheetStore.getState().getActiveSheet().columnWidths[0]).toBeUndefined();
+    expect((within(container).getByTestId("resize-ghost-line") as HTMLDivElement).style.left).toBe(`${nextX}px`);
+    expect(within(container).getByTestId("resize-size-badge").textContent).toBe("140px");
+
+    fireEvent.mouseUp(document, {
+      clientX: nextX,
+      clientY: COL_HEADER_HEIGHT / 2,
+      button: 0,
+    });
+
+    expect(useSpreadsheetStore.getState().getActiveSheet().columnWidths[0]).toBe(140);
+    expect(within(container).queryByTestId("resize-overlay")).toBeNull();
+    expect(document.body.style.cursor).toBe("");
+  });
+
+  it("shows a ghost guide for row resize and commits once on mouseup", () => {
+    const { container } = render(<Spreadsheet />);
+    const handle = getRowResizeHandle(container, 0);
+    const startY = COL_HEADER_HEIGHT + DEFAULT_ROW_HEIGHT;
+    const nextY = startY + 18;
+
+    fireEvent.mouseDown(handle, {
+      clientX: ROW_HEADER_WIDTH / 2,
+      clientY: startY,
+      button: 0,
+      buttons: 1,
+    });
+
+    const overlay = within(container).getByTestId("resize-overlay") as HTMLDivElement;
+    expect(overlay.style.cursor).toBe("row-resize");
+    expect(document.body.style.cursor).toBe("row-resize");
+
+    fireEvent.mouseMove(document, {
+      clientX: ROW_HEADER_WIDTH / 2,
+      clientY: nextY,
+      buttons: 1,
+    });
+
+    expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBeUndefined();
+    expect((within(container).getByTestId("resize-ghost-line") as HTMLDivElement).style.top).toBe(`${nextY}px`);
+    expect(within(container).getByTestId("resize-size-badge").textContent).toBe("42px");
+
+    fireEvent.mouseUp(document, {
+      clientX: ROW_HEADER_WIDTH / 2,
+      clientY: nextY,
+      button: 0,
+    });
+
+    expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(42);
+    expect(within(container).queryByTestId("resize-overlay")).toBeNull();
+    expect(document.body.style.cursor).toBe("");
+  });
+
+  it("double-click auto-fits a column to the natural content width", () => {
+    const { container } = render(<Spreadsheet />);
+    const handle = getColumnResizeHandle(container, 0);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "A somewhat longer value");
+      store.setColumnWidth(0, 260);
+    });
+
+    fireEvent.doubleClick(handle, {
+      clientX: ROW_HEADER_WIDTH + 260,
+      clientY: COL_HEADER_HEIGHT / 2,
+      button: 0,
+    });
+
+    expect(useSpreadsheetStore.getState().getActiveSheet().columnWidths[0]).toBe(196);
+  });
+
+  it("double-click auto-fits a row to the natural content height", () => {
+    const { container } = render(<Spreadsheet />);
+    const handle = getRowResizeHandle(container, 0);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Row content");
+      store.setRowHeight(0, 60);
+    });
+
+    fireEvent.doubleClick(handle, {
+      clientX: ROW_HEADER_WIDTH / 2,
+      clientY: COL_HEADER_HEIGHT + 60,
+      button: 0,
+    });
+
+    expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(32);
   });
 
   it("applies border presets from the toolbar", async () => {

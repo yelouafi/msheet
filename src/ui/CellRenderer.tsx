@@ -10,10 +10,11 @@ import {
   EDGE_LEFT,
   EDGE_RIGHT,
 } from "../store/selectors";
-import { isError } from "../engine/core/errors";
 import { cellKey } from "../engine/core/cell-address";
 import { resolveMergeAnchor } from "../engine/merge-model";
 import type { CellData } from "../engine/core/types";
+import { isError } from "../engine/core/errors";
+import { formatCellValue } from "./cell-display";
 
 interface CellRendererProps {
   row: number;
@@ -23,21 +24,6 @@ interface CellRendererProps {
 const GRID_BORDER = "1px solid #e5e7eb";
 const CUSTOM_BORDER = "1px solid #111827";
 const SELECTION_BORDER = "1px solid #1a73e8";
-
-function formatValue(cell: CellData | undefined): string {
-  if (!cell) return "";
-  const v = cell.value;
-  if (v === null || v === undefined) return "";
-  if (isError(v)) return v.toString();
-  if (typeof v === "boolean") return v ? "TRUE" : "FALSE";
-  if (typeof v === "number") {
-    if (cell.format?.numberFormat) {
-      return v.toLocaleString();
-    }
-    return String(v);
-  }
-  return String(v);
-}
 
 function getAlign(cell: CellData | undefined): string {
   if (cell?.format?.align) return cell.format.align;
@@ -90,7 +76,7 @@ export const CellRenderer = memo(function CellRenderer({ row, col }: CellRendere
 
   if (merge.isCovered) return null;
 
-  const displayValue = isEditing ? "" : formatValue(cell);
+  const displayValue = isEditing ? "" : formatCellValue(cell);
   const align = getAlign(cell);
   const hasError = cell?.value && isError(cell.value);
   const belowHasTopBorder = (adjacentBorderMask & 1) !== 0;

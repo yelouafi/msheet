@@ -1,38 +1,35 @@
-import { memo, useCallback, useRef } from "react";
+import { memo, useCallback } from "react";
 import { colToLetter } from "../engine/core/cell-address";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
 
 interface ColumnHeaderProps {
   col: number;
   width: number;
+  onResizeStart: (col: number, startClientX: number, startWidth: number) => void;
+  onResizeAutoFit: (col: number) => void;
 }
 
-export const ColumnHeaderCell = memo(function ColumnHeaderCell({ col, width }: ColumnHeaderProps) {
-  const setColumnWidth = useSpreadsheetStore((s) => s.setColumnWidth);
-  const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
-
+export const ColumnHeaderCell = memo(function ColumnHeaderCell({
+  col,
+  width,
+  onResizeStart,
+  onResizeAutoFit,
+}: ColumnHeaderProps) {
   const onResizeMouseDown = useCallback(
     (e: React.MouseEvent) => {
       e.preventDefault();
       e.stopPropagation();
-      dragRef.current = { startX: e.clientX, startWidth: width };
-
-      const onMouseMove = (ev: MouseEvent) => {
-        if (!dragRef.current) return;
-        const delta = ev.clientX - dragRef.current.startX;
-        setColumnWidth(col, dragRef.current.startWidth + delta);
-      };
-
-      const onMouseUp = () => {
-        dragRef.current = null;
-        document.removeEventListener("mousemove", onMouseMove);
-        document.removeEventListener("mouseup", onMouseUp);
-      };
-
-      document.addEventListener("mousemove", onMouseMove);
-      document.addEventListener("mouseup", onMouseUp);
+      onResizeStart(col, e.clientX, width);
     },
-    [col, width, setColumnWidth],
+    [col, onResizeStart, width],
+  );
+
+  const onResizeDoubleClick = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      onResizeAutoFit(col);
+    },
+    [col, onResizeAutoFit],
   );
 
   return (
@@ -42,18 +39,36 @@ export const ColumnHeaderCell = memo(function ColumnHeaderCell({ col, width }: C
     >
       {colToLetter(col)}
       <div
+        data-testid={`column-resize-handle-${col}`}
         className="absolute right-0 top-0 bottom-0 w-[4px] cursor-col-resize hover:bg-blue-400 z-10"
         onMouseDown={onResizeMouseDown}
+        onDoubleClick={onResizeDoubleClick}
       />
     </div>
   );
 });
 
-export function ColumnHeaders({ cols, getWidth }: { cols: number; getWidth: (col: number) => number }) {
+export function ColumnHeaders({
+  cols,
+  getWidth,
+  onResizeStart,
+  onResizeAutoFit,
+}: {
+  cols: number;
+  getWidth: (col: number) => number;
+  onResizeStart: (col: number, startClientX: number, startWidth: number) => void;
+  onResizeAutoFit: (col: number) => void;
+}) {
   return (
     <div className="flex">
       {Array.from({ length: cols }, (_, col) => (
-        <ColumnHeaderCell key={col} col={col} width={getWidth(col)} />
+        <ColumnHeaderCell
+          key={col}
+          col={col}
+          width={getWidth(col)}
+          onResizeStart={onResizeStart}
+          onResizeAutoFit={onResizeAutoFit}
+        />
       ))}
     </div>
   );
