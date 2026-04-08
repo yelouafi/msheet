@@ -21,6 +21,9 @@ export interface InteractionState {
 
 export type InteractionListener = () => void;
 
+/**
+ * Headless controller that maps keyboard and pointer events onto a spreadsheet session.
+ */
 export class SpreadsheetInteractionController {
   private state: InteractionState = {
     keyboardTarget: "grid",
@@ -29,15 +32,24 @@ export class SpreadsheetInteractionController {
 
   private listeners = new Set<InteractionListener>();
 
+  /**
+   * Creates a controller bound to a spreadsheet session.
+   */
   constructor(private readonly session: SpreadsheetSession) {
     this.session.subscribe(() => this.syncWithSession());
     this.syncWithSession();
   }
 
+  /**
+   * Returns the current interaction state.
+   */
   getState(): InteractionState {
     return this.state;
   }
 
+  /**
+   * Registers a listener that fires when interaction state changes.
+   */
   subscribe(listener: InteractionListener): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -69,10 +81,16 @@ export class SpreadsheetInteractionController {
     }
   }
 
+  /**
+   * Switches keyboard focus back to the grid surface.
+   */
   focusGrid(): void {
     this.set({ keyboardTarget: "grid" });
   }
 
+  /**
+   * Switches keyboard focus to the editor and optionally updates its selection.
+   */
   focusEditor(start?: number, end?: number): void {
     if (start !== undefined || end !== undefined) {
       this.session.focusEditor(start, end);
@@ -80,6 +98,9 @@ export class SpreadsheetInteractionController {
     this.set({ keyboardTarget: "editor" });
   }
 
+  /**
+   * Handles a key press while the grid surface owns keyboard focus.
+   */
   handleGridKey(input: KeyInput): boolean {
     const { key, shift = false, meta = false, ctrl = false, alt = false } = input;
     const state = this.session.getState();
@@ -140,6 +161,9 @@ export class SpreadsheetInteractionController {
     }
   }
 
+  /**
+   * Handles a key press while a cell editor or formula bar owns keyboard focus.
+   */
   handleEditorKey(input: KeyInput, surface: EditorSurface): boolean {
     const { key, shift = false, meta = false, ctrl = false, alt = false } = input;
     if (meta || ctrl || alt) return false;
@@ -187,6 +211,9 @@ export class SpreadsheetInteractionController {
     return false;
   }
 
+  /**
+   * Starts selection, editing, or formula-reference interactions from a pointer down event.
+   */
   pointerDownOnCell(coord: CellCoord, shift: boolean = false): void {
     const sessionState = this.session.getState();
 
@@ -215,6 +242,9 @@ export class SpreadsheetInteractionController {
     });
   }
 
+  /**
+   * Updates the active pointer interaction while dragging across cells.
+   */
   pointerMoveToCell(coord: CellCoord): void {
     if (this.state.pointerMode === "formulaRef") {
       this.session.extendFormulaRef(coord);
@@ -226,6 +256,9 @@ export class SpreadsheetInteractionController {
     }
   }
 
+  /**
+   * Finishes the current pointer interaction.
+   */
   pointerUp(): void {
     if (this.state.pointerMode === "formulaRef") {
       this.session.finishFormulaRef();

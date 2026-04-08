@@ -35,12 +35,19 @@ export interface DocumentMutationOptions {
   recalc?: boolean;
 }
 
+/**
+ * Headless spreadsheet document engine responsible for storing sheets,
+ * recalculating formulas, and persisting document snapshots.
+ */
 export class SpreadsheetEngine {
   private state: SpreadsheetDocumentState;
   private persistence: PersistenceAdapter | null;
   private listeners: Set<Listener> = new Set();
   private sheetCounter = 0;
 
+  /**
+   * Creates a new engine with optional persistence and grid sizing settings.
+   */
   constructor(options: EngineOptions = {}) {
     this.persistence = options.persistence ?? null;
     const rows = options.rows ?? DEFAULT_ROWS;
@@ -53,15 +60,24 @@ export class SpreadsheetEngine {
     };
   }
 
+  /**
+   * Registers a listener that fires after document changes are committed.
+   */
   subscribe(listener: Listener): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
 
+  /**
+   * Returns the current document state.
+   */
   getState(): SpreadsheetDocumentState {
     return this.state;
   }
 
+  /**
+   * Applies a document mutation, optionally recalculates formulas, and notifies listeners.
+   */
   updateDocument(
     action: (document: SpreadsheetDocumentState) => void,
     options: DocumentMutationOptions = {},
@@ -79,6 +95,9 @@ export class SpreadsheetEngine {
     this.persistState();
   }
 
+  /**
+   * Replaces the current document with a history snapshot and recalculates formulas.
+   */
   replaceDocument(snapshot: DocumentSnapshot): void {
     this.state = {
       ...this.state,
@@ -89,6 +108,9 @@ export class SpreadsheetEngine {
     this.persistState();
   }
 
+  /**
+   * Sets the raw input string for a cell, parsing formulas and clearing empty values.
+   */
   setCellInput(sheetId: string, row: number, col: number, input: string): void {
     this.updateDocument((document) => {
       const sheet = document.sheets[sheetId];
@@ -107,6 +129,9 @@ export class SpreadsheetEngine {
     });
   }
 
+  /**
+   * Clears the input and computed value for each provided cell coordinate.
+   */
   clearCells(sheetId: string, coords: Iterable<CellCoord>): void {
     this.updateDocument((document) => {
       const sheet = document.sheets[sheetId];
@@ -125,6 +150,9 @@ export class SpreadsheetEngine {
     });
   }
 
+  /**
+   * Merges formatting properties into the provided cells without recalculating formulas.
+   */
   formatCells(
     sheetId: string,
     coords: Iterable<CellCoord>,
@@ -144,6 +172,9 @@ export class SpreadsheetEngine {
     }, { recalc: false });
   }
 
+  /**
+   * Adds a new sheet to the document and returns its generated id.
+   */
   addSheet(): string {
     const id = this.nextSheetId();
     const name = `Sheet${this.state.sheetOrder.length + 1}`;
@@ -157,6 +188,9 @@ export class SpreadsheetEngine {
     return id;
   }
 
+  /**
+   * Removes a sheet when at least one sheet remains in the document.
+   */
   removeSheet(sheetId: string): boolean {
     if (this.state.sheetOrder.length <= 1) return false;
     if (!this.state.sheets[sheetId]) return false;
@@ -169,6 +203,9 @@ export class SpreadsheetEngine {
     return true;
   }
 
+  /**
+   * Renames a sheet and rewrites sheet-qualified formula references across the document.
+   */
   renameSheet(sheetId: string, name: string): boolean {
     const sheet = this.state.sheets[sheetId];
     if (!sheet) return false;
@@ -208,6 +245,9 @@ export class SpreadsheetEngine {
     return true;
   }
 
+  /**
+   * Sets the pixel width for a column on a sheet, clamped to a minimum width.
+   */
   setColumnWidth(sheetId: string, col: number, width: number): void {
     this.updateDocument((document) => {
       const sheet = document.sheets[sheetId];
@@ -216,6 +256,9 @@ export class SpreadsheetEngine {
     }, { recalc: false });
   }
 
+  /**
+   * Sets the pixel height for a row on a sheet, clamped to a minimum height.
+   */
   setRowHeight(sheetId: string, row: number, height: number): void {
     this.updateDocument((document) => {
       const sheet = document.sheets[sheetId];
@@ -224,10 +267,16 @@ export class SpreadsheetEngine {
     }, { recalc: false });
   }
 
+  /**
+   * Returns a worksheet by id.
+   */
   getSheet(sheetId: string): Worksheet | undefined {
     return this.state.sheets[sheetId];
   }
 
+  /**
+   * Returns the stored cell data for a coordinate, if present.
+   */
   getCellData(sheetId: string, row: number, col: number): CellData | undefined {
     return this.state.sheets[sheetId]?.cells[cellKey(row, col)];
   }

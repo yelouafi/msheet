@@ -74,10 +74,17 @@ function formatSeriesValue(value: number): string {
   return String(normalized);
 }
 
+/**
+ * Headless interaction session layered on top of the document engine.
+ * Tracks selection, editing state, clipboard state, and history.
+ */
 export class SpreadsheetSession {
   private state: SessionState;
   private listeners = new Set<SessionListener>();
 
+  /**
+   * Creates a session bound to a spreadsheet engine instance.
+   */
   constructor(private readonly engine: SpreadsheetEngine) {
     const initialSheetId = this.engine.getState().sheetOrder[0];
     this.state = {
@@ -104,14 +111,23 @@ export class SpreadsheetSession {
     this.syncWithEngine();
   }
 
+  /**
+   * Returns the current session state.
+   */
   getState(): SessionState {
     return this.state;
   }
 
+  /**
+   * Returns the underlying document state from the engine.
+   */
   getDocumentState(): SpreadsheetDocumentState {
     return this.engine.getState();
   }
 
+  /**
+   * Registers a listener that fires when session state changes.
+   */
   subscribe(listener: SessionListener): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -360,10 +376,16 @@ export class SpreadsheetSession {
     }
   }
 
+  /**
+   * Returns whether the current edit value is being treated as a formula.
+   */
   isFormulaMode(): boolean {
     return this.state.editingCell !== null && isFormulaInput(this.state.editValue);
   }
 
+  /**
+   * Returns whether directional input should insert or extend a formula reference.
+   */
   isAtRefInsertPoint(): boolean {
     if (this.state.formulaRefAnchor) return true;
     if (this.state.editCursorPos !== this.state.editValue.length) return false;
@@ -372,6 +394,9 @@ export class SpreadsheetSession {
     return "=+-*/(&,><:".includes(lastChar);
   }
 
+  /**
+   * Enters edit mode for the active cell, optionally replacing its initial value.
+   */
   startEditing(initialValue?: string): void {
     const { activeCell } = this.state.selection;
     const sheet = this.engine.getSheet(this.state.activeSheetId);
@@ -389,16 +414,25 @@ export class SpreadsheetSession {
     });
   }
 
+  /**
+   * Focuses the editor selection, defaulting to the current cursor position.
+   */
   focusEditor(start?: number, end?: number): void {
     const fallback = this.state.editCursorPos;
     this.setEditorSelectionState(start ?? fallback, end ?? start ?? fallback);
   }
 
+  /**
+   * Updates the current editor selection range.
+   */
   setEditorSelection(start: number, end: number = start): void {
     if (!this.state.editingCell) return;
     this.setEditorSelectionState(start, end);
   }
 
+  /**
+   * Replaces the current edit buffer value.
+   */
   setEditValue(value: string): void {
     if (!this.state.editingCell) return;
 
@@ -416,6 +450,9 @@ export class SpreadsheetSession {
     });
   }
 
+  /**
+   * Inserts text at the current editor selection, starting an edit if needed.
+   */
   insertText(text: string): void {
     if (!this.state.editingCell) {
       this.startEditing(text);
@@ -444,6 +481,9 @@ export class SpreadsheetSession {
     });
   }
 
+  /**
+   * Commits the current edit buffer into the backing document.
+   */
   commitEdit(): void {
     const { editingCell, editValue, editingSheetId, activeSheetId } = this.state;
     if (!editingCell) return;
@@ -463,17 +503,26 @@ export class SpreadsheetSession {
     });
   }
 
+  /**
+   * Commits the current edit and then moves the active cell by the provided offset.
+   */
   commitEditAndMove(dRow: number, dCol: number): void {
     if (!this.state.editingCell) return;
     this.commitEdit();
     this.moveActiveCellBy(dRow, dCol);
   }
 
+  /**
+   * Abandons the current edit and restores non-editing session state.
+   */
   cancelEdit(): void {
     const targetSheetId = this.state.editingSheetId ?? this.state.activeSheetId;
     this.set(this.resetEditingState(targetSheetId));
   }
 
+  /**
+   * Moves the active cell and collapses the selection to that coordinate.
+   */
   setActiveCell(coord: CellCoord): void {
     this.set({
       selection: createSelection(coord),
@@ -483,6 +532,9 @@ export class SpreadsheetSession {
     });
   }
 
+  /**
+   * Replaces the current selection with a single range.
+   */
   setSelection(anchor: CellCoord, extent: CellCoord): void {
     this.set({
       selection: {
@@ -492,6 +544,9 @@ export class SpreadsheetSession {
     });
   }
 
+  /**
+   * Extends the last selection range to a new extent coordinate.
+   */
   extendSelection(extent: CellCoord): void {
     const lastRange = this.state.selection.ranges[this.state.selection.ranges.length - 1];
     const newRange = { ...lastRange, end: extent };
@@ -503,6 +558,9 @@ export class SpreadsheetSession {
     });
   }
 
+  /**
+   * Navigates the active cell or formula reference in the given direction.
+   */
   navigate(direction: Direction, shift: boolean = false): void {
     const [dRow, dCol] = DELTAS[direction];
 
@@ -527,6 +585,9 @@ export class SpreadsheetSession {
     }
   }
 
+  /**
+   * Moves the active cell horizontally as if tabbing through the grid.
+   */
   tab(shift: boolean = false): void {
     const { activeCell } = this.state.selection;
     const { cols } = this.engine.getState().config;
@@ -538,6 +599,9 @@ export class SpreadsheetSession {
     });
   }
 
+  /**
+   * Handles Enter from the grid, either moving upward or entering edit mode.
+   */
   enterFromGrid(shift: boolean = false): void {
     if (shift) {
       this.moveActiveCellBy(-1, 0);
@@ -546,10 +610,16 @@ export class SpreadsheetSession {
     }
   }
 
+  /**
+   * Starts editing the active cell.
+   */
   editCell(): void {
     this.startEditing();
   }
 
+  /**
+   * Clears the currently selected cells.
+   */
   clearSelection(): void {
     if (this.state.editingCell) return;
     this.withDocumentHistory(() => {
@@ -557,6 +627,9 @@ export class SpreadsheetSession {
     });
   }
 
+  /**
+   * Applies partial formatting to the current selection.
+   */
   formatSelectedCells(format: Partial<CellFormat>): void {
     this.withDocumentHistory(() => {
       this.engine.formatCells(
@@ -567,11 +640,17 @@ export class SpreadsheetSession {
     });
   }
 
+  /**
+   * Activates a cell and immediately enters edit mode.
+   */
   doubleClickCell(coord: CellCoord): void {
     this.moveActiveCellTo(coord);
     this.startEditing();
   }
 
+  /**
+   * Toggles a text formatting flag across the current selection.
+   */
   toggleFormat(kind: "bold" | "italic"): void {
     const { activeSheetId, selection } = this.state;
     const cell = this.engine.getCellData(
@@ -586,6 +665,9 @@ export class SpreadsheetSession {
     }
   }
 
+  /**
+   * Restores the previous document snapshot from session history.
+   */
   undo(): void {
     undoHistory(
       () => this.getHistoryState(),
@@ -594,6 +676,9 @@ export class SpreadsheetSession {
     );
   }
 
+  /**
+   * Reapplies a document snapshot that was previously undone.
+   */
   redo(): void {
     redoHistory(
       () => this.getHistoryState(),
@@ -602,6 +687,9 @@ export class SpreadsheetSession {
     );
   }
 
+  /**
+   * Creates a new sheet and switches the session to it.
+   */
   addSheet(): void {
     const id = this.engine.addSheet();
     this.set({
@@ -611,6 +699,9 @@ export class SpreadsheetSession {
     });
   }
 
+  /**
+   * Removes a sheet and resets selection if it was active or being edited.
+   */
   removeSheet(sheetId: string): void {
     const document = this.engine.getState();
     const fallbackSheetId =
@@ -628,6 +719,9 @@ export class SpreadsheetSession {
     }
   }
 
+  /**
+   * Renames a sheet and keeps the in-progress formula editor value in sync.
+   */
   renameSheet(sheetId: string, name: string): void {
     const sheet = this.engine.getSheet(sheetId);
     if (!sheet) return;
@@ -658,6 +752,9 @@ export class SpreadsheetSession {
     }
   }
 
+  /**
+   * Switches the active sheet, preserving formula reference mode when editing.
+   */
   setActiveSheet(sheetId: string): void {
     if (!this.engine.getSheet(sheetId)) return;
     if (this.isFormulaMode()) {
@@ -672,14 +769,23 @@ export class SpreadsheetSession {
     });
   }
 
+  /**
+   * Sets the width of a column on the active sheet.
+   */
   setColumnWidth(col: number, width: number): void {
     this.engine.setColumnWidth(this.state.activeSheetId, col, width);
   }
 
+  /**
+   * Sets the height of a row on the active sheet.
+   */
   setRowHeight(row: number, height: number): void {
     this.engine.setRowHeight(this.state.activeSheetId, row, height);
   }
 
+  /**
+   * Copies the current selection into the internal clipboard.
+   */
   copy(): void {
     const { selection, activeSheetId } = this.state;
     const sheet = this.engine.getSheet(activeSheetId);
@@ -708,11 +814,17 @@ export class SpreadsheetSession {
     });
   }
 
+  /**
+   * Marks the copied selection as a cut operation.
+   */
   cut(): void {
     this.copy();
     this.set({ clipboardMode: "cut" });
   }
 
+  /**
+   * Serializes the current selection's displayed values as TSV text.
+   */
   copySelectionAsTSV(): string {
     const { selection, activeSheetId } = this.state;
     const sheet = this.engine.getSheet(activeSheetId);
@@ -733,12 +845,18 @@ export class SpreadsheetSession {
     return stringifyTSV(rows);
   }
 
+  /**
+   * Returns a cloned clipboard payload suitable for external paste targets.
+   */
   getClipboardPayload(): SpreadsheetClipboardPayload | null {
     const { clipboard, clipboardMode } = this.state;
     if (!clipboard || !clipboardMode) return null;
     return cloneClipboardPayload({ clipboard, clipboardMode });
   }
 
+  /**
+   * Pastes raw TSV text into the grid starting at the active cell.
+   */
   pasteText(text: string): void {
     const rows = parseTSV(text);
     if (rows.length === 0) return;
@@ -771,16 +889,25 @@ export class SpreadsheetSession {
     });
   }
 
+  /**
+   * Pastes an explicit clipboard payload into the current selection anchor.
+   */
   pasteClipboardPayload(payload: SpreadsheetClipboardPayload): void {
     this.applyClipboardPaste(cloneClipboardPayload(payload), true);
   }
 
+  /**
+   * Pastes the current internal clipboard contents into the grid.
+   */
   paste(): void {
     const payload = this.getClipboardPayload();
     if (!payload) return;
     this.applyClipboardPaste(payload, false);
   }
 
+  /**
+   * Extends the selection with spreadsheet autofill behavior toward a target cell.
+   */
   autofillSelectionTo(target: CellCoord): void {
     if (this.state.editingCell) return;
 
@@ -903,6 +1030,9 @@ export class SpreadsheetSession {
     });
   }
 
+  /**
+   * Inserts a cell reference into the current formula at the cursor position.
+   */
   insertFormulaRef(coord: CellCoord): void {
     const label = this.makeRefLabel(coord, this.state.activeSheetId);
     const pos = this.state.editCursorPos;
@@ -928,6 +1058,9 @@ export class SpreadsheetSession {
     });
   }
 
+  /**
+   * Extends the in-progress formula reference to cover a range.
+   */
   extendFormulaRef(coord: CellCoord): void {
     if (!this.state.formulaRefAnchor) return;
 
@@ -955,6 +1088,9 @@ export class SpreadsheetSession {
     });
   }
 
+  /**
+   * Moves the active formula reference cursor, optionally extending a range.
+   */
   moveFormulaRef(dRow: number, dCol: number, extend: boolean): void {
     const { rows, cols } = this.engine.getState().config;
     const from = this.state.formulaRefCurrent ?? this.state.editingCell;
@@ -995,6 +1131,9 @@ export class SpreadsheetSession {
     });
   }
 
+  /**
+   * Ends formula reference insertion mode while keeping the cursor in place.
+   */
   finishFormulaRef(): void {
     this.set({
       formulaRefAnchor: null,
@@ -1005,10 +1144,16 @@ export class SpreadsheetSession {
     });
   }
 
+  /**
+   * Returns the active worksheet.
+   */
   getActiveSheet() {
     return this.engine.getSheet(this.state.activeSheetId)!;
   }
 
+  /**
+   * Returns the stored cell data for a coordinate, if present.
+   */
   getCellData(sheetId: string, row: number, col: number) {
     return this.engine.getCellData(sheetId, row, col);
   }
