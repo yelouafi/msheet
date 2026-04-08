@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { SpreadsheetEngine } from "../SpreadsheetEngine";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 import { ErrorType, SpreadsheetError } from "../core/errors";
+import { cellKey } from "../core/cell-address";
 
 function createHarness() {
   const engine = new SpreadsheetEngine({ persistence: null, rows: 20, cols: 10 });
@@ -179,6 +180,63 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
 
     session.redo();
     expect(cellValue(engine, session, 0, 0)).toBe("hello");
+  });
+
+  it("selects and edits the merge anchor when a covered cell is activated", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "merge");
+    engine.mergeRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    });
+
+    session.setActiveCell({ row: 0, col: 1 });
+    expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 0 });
+    expect(session.getState().selection.ranges[0].end).toEqual({ row: 1, col: 1 });
+
+    session.startEditing();
+    expect(session.getState().editingCell).toEqual({ row: 0, col: 0 });
+    expect(session.getState().editValue).toBe("merge");
+  });
+
+  it("navigates across merged bounds instead of entering covered cells", () => {
+    const sheetId = activeSheetId(session);
+    engine.mergeRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    });
+
+    session.setActiveCell({ row: 0, col: 0 });
+    session.navigate("right");
+    expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 2 });
+
+    session.navigate("left");
+    expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 0 });
+
+    session.navigate("down");
+    expect(session.getState().selection.activeCell).toEqual({ row: 2, col: 0 });
+  });
+
+  it("merges and splits selections through session history", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "keep");
+    engine.setCellInput(sheetId, 0, 1, "discard");
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+
+    expect(session.mergeSelection()).toBe(true);
+    expect(engine.getSheet(sheetId)?.merges[cellKey(0, 0)]).toBeDefined();
+    expect(engine.getSheet(sheetId)?.cells[cellKey(0, 1)]).toBeUndefined();
+
+    session.undo();
+    expect(engine.getSheet(sheetId)?.merges).toEqual({});
+    expect(engine.getSheet(sheetId)?.cells[cellKey(0, 1)]?.input).toBe("discard");
+
+    session.redo();
+    expect(engine.getSheet(sheetId)?.merges[cellKey(0, 0)]).toBeDefined();
+
+    expect(session.splitSelection()).toBe(true);
+    expect(engine.getSheet(sheetId)?.merges).toEqual({});
+    expect(engine.getSheet(sheetId)?.cells[cellKey(0, 0)]?.input).toBe("keep");
   });
 });
 

@@ -175,4 +175,20 @@ describe("Spreadsheet DOM interactions", () => {
     expect(useSpreadsheetStore.getState().getCellData(sheet2Id, 0, 0)?.input).toBe("=Sheet1!A1+1");
     expect(useSpreadsheetStore.getState().getCellData(sheet2Id, 0, 0)?.value).toBe(51);
   });
+
+  it("activates the merge anchor when clicking a covered merged cell", async () => {
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Merged");
+      store.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+      store.mergeSelectedCells();
+    });
+
+    clickCell(container, 0, 1);
+
+    expect(useSpreadsheetStore.getState().selection.activeCell).toEqual({ row: 0, col: 0 });
+    expect(useSpreadsheetStore.getState().selection.ranges[0].end).toEqual({ row: 1, col: 1 });
+  });
 });

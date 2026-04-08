@@ -4,6 +4,8 @@ import { useFormulaRefs } from "../store/selectors";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "../engine/config";
 import { getFormulaInputParts } from "../engine/formula/input";
 import type { FormulaRef } from "../engine/formula/ref-highlight";
+import { getMergeBounds } from "../engine/merge-model";
+import { getOffset, getSpanSize } from "./grid-metrics";
 
 function buildColoredSegments(editValue: string, refs: FormulaRef[]): { text: string; color?: string }[] {
   const formula = getFormulaInputParts(editValue);
@@ -88,17 +90,21 @@ export function CellEditor() {
   if (!editingCell || activeSheetId !== editingSheetId) return null;
 
   const sheet = sheets[activeSheetId];
-
-  let left = 0;
-  for (let c = 0; c < editingCell.col; c++) {
-    left += sheet.columnWidths[c] ?? DEFAULT_COL_WIDTH;
-  }
-  let top = 0;
-  for (let r = 0; r < editingCell.row; r++) {
-    top += sheet.rowHeights[r] ?? DEFAULT_ROW_HEIGHT;
-  }
-  const width = sheet.columnWidths[editingCell.col] ?? DEFAULT_COL_WIDTH;
-  const height = sheet.rowHeights[editingCell.row] ?? DEFAULT_ROW_HEIGHT;
+  const bounds = getMergeBounds(sheet, editingCell);
+  const left = getOffset(sheet.columnWidths, bounds.topLeft.col, DEFAULT_COL_WIDTH);
+  const top = getOffset(sheet.rowHeights, bounds.topLeft.row, DEFAULT_ROW_HEIGHT);
+  const width = getSpanSize(
+    sheet.columnWidths,
+    bounds.topLeft.col,
+    bounds.bottomRight.col,
+    DEFAULT_COL_WIDTH,
+  );
+  const height = getSpanSize(
+    sheet.rowHeights,
+    bounds.topLeft.row,
+    bounds.bottomRight.row,
+    DEFAULT_ROW_HEIGHT,
+  );
 
   const syncSelectionToStore = () => {
     if (inputRef.current) {

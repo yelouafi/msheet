@@ -24,6 +24,7 @@ export function cloneSheets(sheets: Record<string, Worksheet>): Record<string, W
     result[id] = {
       ...sheet,
       cells: { ...sheet.cells },
+      merges: { ...sheet.merges },
       columnWidths: { ...sheet.columnWidths },
       rowHeights: { ...sheet.rowHeights },
     };
@@ -31,6 +32,12 @@ export function cloneSheets(sheets: Record<string, Worksheet>): Record<string, W
       result[id].cells[key] = {
         ...cell,
         format: cell.format ? { ...cell.format } : undefined,
+      };
+    }
+    for (const [key, region] of Object.entries(result[id].merges)) {
+      result[id].merges[key] = {
+        start: { ...region.start },
+        end: { ...region.end },
       };
     }
   }

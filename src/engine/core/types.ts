@@ -36,10 +36,16 @@ export interface CellData {
   format?: CellFormat;
 }
 
+export interface MergeRegion {
+  start: CellCoord;
+  end: CellCoord;
+}
+
 export interface Worksheet {
   id: string;
   name: string;
   cells: Record<string, CellData>;
+  merges: Record<string, MergeRegion>;
   columnWidths: Record<number, number>;
   rowHeights: Record<number, number>;
 }

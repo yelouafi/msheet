@@ -137,4 +137,21 @@ describe("SpreadsheetInteractionController pointer policy", () => {
       pointerMode: "idle",
     });
   });
+
+  it("inserts the merge anchor when clicking a merged block during formula editing", () => {
+    const sheetId = session.getState().activeSheetId;
+    engine.setCellInput(sheetId, 0, 0, "10");
+    engine.mergeRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 0, col: 1 },
+    });
+
+    session.setActiveCell({ row: 0, col: 2 });
+    session.startEditing("=");
+
+    controller.pointerDownOnCell({ row: 0, col: 1 });
+    controller.pointerUp();
+
+    expect(session.getState().editValue).toBe("=A1");
+  });
 });

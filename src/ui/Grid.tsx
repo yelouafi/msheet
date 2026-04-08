@@ -8,6 +8,7 @@ import { FillHandleOverlay } from "./FillHandleOverlay";
 import { RefHighlightOverlay } from "./RefHighlightOverlay";
 import { ColumnHeaders } from "./ColumnHeader";
 import { RowHeaderCell } from "./RowHeader";
+import { useCellMergeState } from "../store/selectors";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, ROW_HEADER_WIDTH, COL_HEADER_HEIGHT } from "../engine/config";
 import { SPREADSHEET_CLIPBOARD_MIME } from "../engine/clipboard";
 
@@ -381,21 +382,45 @@ const CellGrid = memo(function CellGrid({ rows, cols }: { rows: number; cols: nu
     const sheet = s.sheets[s.activeSheetId];
     return Array.from({ length: cols }, (_, c) => `${sheet?.columnWidths[c] ?? DEFAULT_COL_WIDTH}px`).join(" ");
   });
-  const rowHeightKey = useSpreadsheetStore((s) => {
+  const rowTemplate = useSpreadsheetStore((s) => {
     const sheet = s.sheets[s.activeSheetId];
-    return JSON.stringify(sheet?.rowHeights ?? {});
+    return Array.from({ length: rows }, (_, r) => `${sheet?.rowHeights[r] ?? DEFAULT_ROW_HEIGHT}px`).join(" ");
   });
-  const rowHeights = JSON.parse(rowHeightKey) as Record<string, number>;
 
   return (
-    <div className="grid" style={{ gridTemplateColumns: colTemplate }}>
+    <div
+      className="grid"
+      style={{
+        gridTemplateColumns: colTemplate,
+        gridTemplateRows: rowTemplate,
+      }}
+    >
       {Array.from({ length: rows }, (_, row) =>
         Array.from({ length: cols }, (_, col) => (
-          <div key={`${row},${col}`} style={{ height: `${rowHeights[row] ?? DEFAULT_ROW_HEIGHT}px` }}>
-            <CellRenderer row={row} col={col} />
-          </div>
+          <CellSlot key={`${row},${col}`} row={row} col={col} />
         )),
       )}
+    </div>
+  );
+});
+
+const CellSlot = memo(function CellSlot({ row, col }: { row: number; col: number }) {
+  const merge = useCellMergeState(row, col);
+
+  return (
+    <div
+      data-row={row}
+      data-col={col}
+      className="relative min-h-0 min-w-0"
+      style={{
+        gridColumnStart: col + 1,
+        gridColumnEnd: `span ${merge.colSpan}`,
+        gridRowStart: row + 1,
+        gridRowEnd: `span ${merge.rowSpan}`,
+        zIndex: merge.isCovered ? 0 : 1,
+      }}
+    >
+      <CellRenderer row={row} col={col} />
     </div>
   );
 });

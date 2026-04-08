@@ -120,6 +120,7 @@ export function topologicalSort(
  */
 export function buildDependencyGraph(
   formulas: Record<string, Record<string, ASTNode>>,
+  _sheets: Record<string, unknown>,
   sheetIdToName: Record<string, string>,
   sheetNameToId: Record<string, string>,
 ): Map<string, Set<string>> {

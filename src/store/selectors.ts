@@ -1,16 +1,64 @@
 import { useRef } from "react";
 import { useSpreadsheetStore } from "./spreadsheet-store";
 import { cellKey } from "../engine/core/cell-address";
-import { isCellInRange } from "../engine/selection/selection-model";
-import type { CellData } from "../engine/core/types";
+import type { CellCoord, CellData } from "../engine/core/types";
 import { getFormulaExpression } from "../engine/formula/input";
 import { extractFormulaRefs, FormulaRef } from "../engine/formula/ref-highlight";
+import { getMergeBounds, getMergeInfo, normalizeBounds } from "../engine/merge-model";
+
+export interface CellMergeState {
+  anchor: CellCoord;
+  isAnchor: boolean;
+  isCovered: boolean;
+  rowSpan: number;
+  colSpan: number;
+}
 
 
 export function useCellData(row: number, col: number): CellData | undefined {
   return useSpreadsheetStore((s) => {
     const sheet = s.sheets[s.activeSheetId];
-    return sheet?.cells[cellKey(row, col)];
+    const anchor = getMergeInfo(sheet, { row, col })?.anchor ?? { row, col };
+    return sheet?.cells[cellKey(anchor.row, anchor.col)];
+  });
+}
+
+export function useCellMergeState(row: number, col: number): CellMergeState {
+  const prevRef = useRef<CellMergeState | null>(null);
+  return useSpreadsheetStore((s) => {
+    const sheet = s.sheets[s.activeSheetId];
+    const info = getMergeInfo(sheet, { row, col });
+    const next = !info
+      ? {
+          anchor: { row, col },
+          isAnchor: true,
+          isCovered: false,
+          rowSpan: 1,
+          colSpan: 1,
+        }
+      : {
+          anchor: info.anchor,
+          isAnchor: info.isAnchor,
+          isCovered: !info.isAnchor,
+          rowSpan: normalizeBounds(info.region).bottomRight.row - normalizeBounds(info.region).topLeft.row + 1,
+          colSpan: normalizeBounds(info.region).bottomRight.col - normalizeBounds(info.region).topLeft.col + 1,
+        };
+
+    const prev = prevRef.current;
+    if (
+      prev &&
+      prev.anchor.row === next.anchor.row &&
+      prev.anchor.col === next.anchor.col &&
+      prev.isAnchor === next.isAnchor &&
+      prev.isCovered === next.isCovered &&
+      prev.rowSpan === next.rowSpan &&
+      prev.colSpan === next.colSpan
+    ) {
+      return prev;
+    }
+
+    prevRef.current = next;
+    return next;
   });
 }
 
@@ -21,9 +69,19 @@ export function useIsActiveCell(row: number, col: number): boolean {
 }
 
 export function useIsSelected(row: number, col: number): boolean {
-  return useSpreadsheetStore((s) =>
-    s.selection.ranges.some((range) => isCellInRange(range, row, col)),
-  );
+  return useSpreadsheetStore((s) => {
+    const sheet = s.sheets[s.activeSheetId];
+    const bounds = getMergeBounds(sheet, { row, col });
+    return s.selection.ranges.some((range) => {
+      const selection = normalizeBounds(range);
+      return (
+        bounds.topLeft.row >= selection.topLeft.row &&
+        bounds.bottomRight.row <= selection.bottomRight.row &&
+        bounds.topLeft.col >= selection.topLeft.col &&
+        bounds.bottomRight.col <= selection.bottomRight.col
+      );
+    });
+  });
 }
 
 export function useActiveSheetId(): string {
@@ -100,17 +158,24 @@ export function useSelectionEdge(row: number, col: number): number {
   return useSpreadsheetStore((s) => {
     const range = s.selection.ranges[s.selection.ranges.length - 1];
     if (!range) return 0;
-    const minRow = Math.min(range.start.row, range.end.row);
-    const maxRow = Math.max(range.start.row, range.end.row);
-    const minCol = Math.min(range.start.col, range.end.col);
-    const maxCol = Math.max(range.start.col, range.end.col);
-    const inRange = row >= minRow && row <= maxRow && col >= minCol && col <= maxCol;
+    const sheet = s.sheets[s.activeSheetId];
+    const merge = getMergeInfo(sheet, { row, col });
+    if (merge && !merge.isAnchor) return 0;
+
+    const bounds = getMergeBounds(sheet, { row, col });
+    const selection = normalizeBounds(range);
+    const inRange =
+      bounds.topLeft.row >= selection.topLeft.row &&
+      bounds.bottomRight.row <= selection.bottomRight.row &&
+      bounds.topLeft.col >= selection.topLeft.col &&
+      bounds.bottomRight.col <= selection.bottomRight.col;
     if (!inRange) return 0;
+
     let edge = IN_RANGE;
-    if (row === minRow) edge |= EDGE_TOP;
-    if (row === maxRow) edge |= EDGE_BOTTOM;
-    if (col === minCol) edge |= EDGE_LEFT;
-    if (col === maxCol) edge |= EDGE_RIGHT;
+    if (bounds.topLeft.row === selection.topLeft.row) edge |= EDGE_TOP;
+    if (bounds.bottomRight.row === selection.bottomRight.row) edge |= EDGE_BOTTOM;
+    if (bounds.topLeft.col === selection.topLeft.col) edge |= EDGE_LEFT;
+    if (bounds.bottomRight.col === selection.bottomRight.col) edge |= EDGE_RIGHT;
     return edge;
   });
 }

@@ -60,6 +60,8 @@ export interface SpreadsheetStore {
   setCellInput: (row: number, col: number, input: string) => void;
   clearSelectedCells: () => void;
   formatSelectedCells: (format: Partial<CellFormat>) => void;
+  mergeSelectedCells: () => void;
+  splitSelectedCells: () => void;
 
   // Selection actions
   setActiveCell: (coord: CellCoord) => void;
@@ -273,6 +275,14 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     },
     formatSelectedCells: (format) => {
       session.formatSelectedCells(format);
+      hideClipboardOverlay();
+    },
+    mergeSelectedCells: () => {
+      session.mergeSelection();
+      hideClipboardOverlay();
+    },
+    splitSelectedCells: () => {
+      session.splitSelection();
       hideClipboardOverlay();
     },
 

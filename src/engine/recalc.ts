@@ -62,7 +62,7 @@ export function recalculate(
   }
 
   // Build dependency graph
-  const graph = buildDependencyGraph(formulas, sheetIdToName, sheetNameToId);
+  const graph = buildDependencyGraph(formulas, sheets, sheetIdToName, sheetNameToId);
 
   // Topological sort
   const { sorted, cycles } = topologicalSort(graph);

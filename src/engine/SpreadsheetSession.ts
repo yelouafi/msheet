@@ -27,6 +27,7 @@ import { parseInput } from "./recalc";
 import { createSelection, getSelectionBounds, iterateSelection } from "./selection/selection-model";
 import type { SpreadsheetDocumentState } from "./document-state";
 import type { SpreadsheetRuntimeState } from "./runtime-state";
+import { normalizeBounds, type RectBounds } from "./merge-model";
 
 export type Direction = "up" | "down" | "left" | "right";
 
@@ -178,7 +179,11 @@ export class SpreadsheetSession {
     if (editingSheetMissing) {
       this.set({
         activeSheetId: nextActiveSheetId,
-        selection: createSelection({ row: 0, col: 0 }),
+        selection: this.buildSelectionState(
+          { row: 0, col: 0 },
+          { row: 0, col: 0 },
+          nextActiveSheetId,
+        ),
         editingCell: null,
         editingSheetId: null,
         editValue: "",
@@ -197,7 +202,11 @@ export class SpreadsheetSession {
     if (nextActiveSheetId !== this.state.activeSheetId) {
       this.set({
         activeSheetId: nextActiveSheetId,
-        selection: createSelection({ row: 0, col: 0 }),
+        selection: this.buildSelectionState(
+          { row: 0, col: 0 },
+          { row: 0, col: 0 },
+          nextActiveSheetId,
+        ),
       });
       return;
     }
@@ -297,14 +306,93 @@ export class SpreadsheetSession {
     this.setActiveCell(coord);
   }
 
-  private moveActiveCellBy(dRow: number, dCol: number): void {
-    const { config } = this.engine.getState();
-    const { activeCell } = this.state.selection;
-    const next = {
-      row: Math.max(0, Math.min(config.rows - 1, activeCell.row + dRow)),
-      col: Math.max(0, Math.min(config.cols - 1, activeCell.col + dCol)),
+  private resolveCoord(coord: CellCoord, sheetId: string = this.state.activeSheetId): CellCoord {
+    return this.engine.getResolvedCoord(sheetId, coord);
+  }
+
+  private buildSelectionState(
+    anchor: CellCoord,
+    extent: CellCoord,
+    sheetId: string = this.state.activeSheetId,
+  ) {
+    const resolvedAnchor = this.resolveCoord(anchor, sheetId);
+    const resolvedExtent = this.resolveCoord(extent, sheetId);
+    const expanded = this.engine.getExpandedBounds(
+      sheetId,
+      normalizeBounds({ start: resolvedAnchor, end: resolvedExtent }),
+    );
+
+    const end = {
+      row:
+        resolvedExtent.row >= resolvedAnchor.row
+          ? expanded.bottomRight.row
+          : expanded.topLeft.row,
+      col:
+        resolvedExtent.col >= resolvedAnchor.col
+          ? expanded.bottomRight.col
+          : expanded.topLeft.col,
     };
-    this.moveActiveCellTo(next);
+
+    return {
+      activeCell: resolvedAnchor,
+      ranges: [{ start: resolvedAnchor, end }],
+    };
+  }
+
+  private getNavigatedCoord(coord: CellCoord, direction: Direction): CellCoord {
+    const { rows, cols } = this.engine.getState().config;
+    const info = this.engine.getMergeInfo(this.state.activeSheetId, coord);
+    const bounds: RectBounds = info
+      ? normalizeBounds(info.region)
+      : {
+          topLeft: { ...coord },
+          bottomRight: { ...coord },
+        };
+
+    switch (direction) {
+      case "up":
+        if (bounds.topLeft.row === 0) return this.resolveCoord(coord);
+        return this.resolveCoord({
+          row: bounds.topLeft.row - 1,
+          col: Math.min(bounds.topLeft.col, cols - 1),
+        });
+      case "down":
+        if (bounds.bottomRight.row >= rows - 1) return this.resolveCoord(coord);
+        return this.resolveCoord({
+          row: bounds.bottomRight.row + 1,
+          col: Math.min(bounds.topLeft.col, cols - 1),
+        });
+      case "left":
+        if (bounds.topLeft.col === 0) return this.resolveCoord(coord);
+        return this.resolveCoord({
+          row: Math.min(bounds.topLeft.row, rows - 1),
+          col: bounds.topLeft.col - 1,
+        });
+      case "right":
+        if (bounds.bottomRight.col >= cols - 1) return this.resolveCoord(coord);
+        return this.resolveCoord({
+          row: Math.min(bounds.topLeft.row, rows - 1),
+          col: bounds.bottomRight.col + 1,
+        });
+    }
+  }
+
+  private moveActiveCellBy(dRow: number, dCol: number): void {
+    if (dRow < 0) {
+      this.moveActiveCellTo(this.getNavigatedCoord(this.state.selection.activeCell, "up"));
+      return;
+    }
+    if (dRow > 0) {
+      this.moveActiveCellTo(this.getNavigatedCoord(this.state.selection.activeCell, "down"));
+      return;
+    }
+    if (dCol < 0) {
+      this.moveActiveCellTo(this.getNavigatedCoord(this.state.selection.activeCell, "left"));
+      return;
+    }
+    if (dCol > 0) {
+      this.moveActiveCellTo(this.getNavigatedCoord(this.state.selection.activeCell, "right"));
+    }
   }
 
   private applyClipboardPaste(
@@ -312,16 +400,25 @@ export class SpreadsheetSession {
     replaceClipboardState: boolean,
   ): void {
     const { clipboard, clipboardMode } = payload;
+    const { activeCell } = this.state.selection;
+    const { topLeft, bottomRight } = clipboard.bounds;
+    const rows = bottomRight.row - topLeft.row + 1;
+    const cols = bottomRight.col - topLeft.col + 1;
+    const targetBounds = normalizeBounds({
+      start: activeCell,
+      end: {
+        row: activeCell.row + rows - 1,
+        col: activeCell.col + cols - 1,
+      },
+    });
+
+    if (this.engine.hasMergeInRange(this.state.activeSheetId, targetBounds)) return;
 
     this.withDocumentHistory(() => {
       this.engine.updateDocument((document) => {
         const sheet = document.sheets[this.state.activeSheetId];
         if (!sheet) return;
 
-        const { activeCell } = this.state.selection;
-        const { topLeft, bottomRight } = clipboard.bounds;
-        const rows = bottomRight.row - topLeft.row + 1;
-        const cols = bottomRight.col - topLeft.col + 1;
         const rowOffset = activeCell.row - topLeft.row;
         const colOffset = activeCell.col - topLeft.col;
 
@@ -499,7 +596,7 @@ export class SpreadsheetSession {
 
     this.set({
       ...this.resetEditingState(targetSheetId),
-      selection: createSelection(editingCell),
+      selection: this.buildSelectionState(editingCell, editingCell, targetSheetId),
     });
   }
 
@@ -524,8 +621,9 @@ export class SpreadsheetSession {
    * Moves the active cell and collapses the selection to that coordinate.
    */
   setActiveCell(coord: CellCoord): void {
+    const selection = this.buildSelectionState(coord, coord);
     this.set({
-      selection: createSelection(coord),
+      selection,
       editingCell: null,
       editorSelectionStart: 0,
       editorSelectionEnd: 0,
@@ -536,11 +634,9 @@ export class SpreadsheetSession {
    * Replaces the current selection with a single range.
    */
   setSelection(anchor: CellCoord, extent: CellCoord): void {
+    const selection = this.buildSelectionState(anchor, extent);
     this.set({
-      selection: {
-        activeCell: anchor,
-        ranges: [{ start: anchor, end: extent }],
-      },
+      selection,
     });
   }
 
@@ -549,12 +645,9 @@ export class SpreadsheetSession {
    */
   extendSelection(extent: CellCoord): void {
     const lastRange = this.state.selection.ranges[this.state.selection.ranges.length - 1];
-    const newRange = { ...lastRange, end: extent };
+    const selection = this.buildSelectionState(lastRange.start, extent);
     this.set({
-      selection: {
-        ...this.state.selection,
-        ranges: [...this.state.selection.ranges.slice(0, -1), newRange],
-      },
+      selection,
     });
   }
 
@@ -579,9 +672,7 @@ export class SpreadsheetSession {
       const nc = Math.max(0, Math.min(cols - 1, lastRange.end.col + dCol));
       this.extendSelection({ row: nr, col: nc });
     } else {
-      const nr = Math.max(0, Math.min(rows - 1, activeCell.row + dRow));
-      const nc = Math.max(0, Math.min(cols - 1, activeCell.col + dCol));
-      this.setActiveCell({ row: nr, col: nc });
+      this.setActiveCell(this.getNavigatedCoord(activeCell, direction));
     }
   }
 
@@ -589,14 +680,12 @@ export class SpreadsheetSession {
    * Moves the active cell horizontally as if tabbing through the grid.
    */
   tab(shift: boolean = false): void {
-    const { activeCell } = this.state.selection;
-    const { cols } = this.engine.getState().config;
-    this.moveActiveCellTo({
-      row: activeCell.row,
-      col: shift
-        ? Math.max(0, activeCell.col - 1)
-        : Math.min(cols - 1, activeCell.col + 1),
-    });
+    this.moveActiveCellTo(
+      this.getNavigatedCoord(
+        this.state.selection.activeCell,
+        shift ? "left" : "right",
+      ),
+    );
   }
 
   /**
@@ -638,6 +727,44 @@ export class SpreadsheetSession {
         format,
       );
     });
+  }
+
+  /**
+   * Merges the current rectangular selection, discarding covered cell contents.
+   */
+  mergeSelection(): boolean {
+    const bounds = normalizeBounds(getSelectionBounds(this.state.selection));
+    const preflight = this.engine.canMergeRange(this.state.activeSheetId, bounds);
+    if (!preflight.ok || preflight.changed === false) return false;
+
+    this.withDocumentHistory(() => {
+      this.engine.mergeRange(this.state.activeSheetId, bounds);
+    });
+
+    this.set({
+      selection: this.buildSelectionState(bounds.topLeft, bounds.topLeft),
+    });
+    return true;
+  }
+
+  /**
+   * Splits any merged regions touched by the current selection.
+   */
+  splitSelection(): boolean {
+    const bounds = normalizeBounds(getSelectionBounds(this.state.selection));
+    if (!this.engine.hasMergeInRange(this.state.activeSheetId, bounds)) return false;
+
+    this.withDocumentHistory(() => {
+      this.engine.splitRange(this.state.activeSheetId, bounds);
+    });
+
+    this.set({
+      selection: this.buildSelectionState(
+        this.state.selection.activeCell,
+        this.state.selection.ranges[this.state.selection.ranges.length - 1].end,
+      ),
+    });
+    return true;
   }
 
   /**
@@ -694,7 +821,7 @@ export class SpreadsheetSession {
     const id = this.engine.addSheet();
     this.set({
       activeSheetId: id,
-      selection: createSelection({ row: 0, col: 0 }),
+      selection: this.buildSelectionState({ row: 0, col: 0 }, { row: 0, col: 0 }, id),
       ...this.resetEditingState(id),
     });
   }
@@ -713,7 +840,11 @@ export class SpreadsheetSession {
     if (this.state.activeSheetId === sheetId || this.state.editingSheetId === sheetId) {
       this.set({
         activeSheetId: fallbackSheetId,
-        selection: createSelection({ row: 0, col: 0 }),
+        selection: this.buildSelectionState(
+          { row: 0, col: 0 },
+          { row: 0, col: 0 },
+          fallbackSheetId,
+        ),
         ...this.resetEditingState(fallbackSheetId),
       });
     }
@@ -764,7 +895,7 @@ export class SpreadsheetSession {
 
     this.set({
       activeSheetId: sheetId,
-      selection: createSelection({ row: 0, col: 0 }),
+      selection: this.buildSelectionState({ row: 0, col: 0 }, { row: 0, col: 0 }, sheetId),
       ...this.resetEditingState(sheetId),
     });
   }
@@ -862,12 +993,21 @@ export class SpreadsheetSession {
     if (rows.length === 0) return;
     if (rows.length === 1 && rows[0].length === 1 && rows[0][0] === "") return;
 
+    const { activeCell } = this.state.selection;
+    const targetBounds = normalizeBounds({
+      start: activeCell,
+      end: {
+        row: activeCell.row + rows.length - 1,
+        col: activeCell.col + Math.max(...rows.map((row) => row.length), 1) - 1,
+      },
+    });
+    if (this.engine.hasMergeInRange(this.state.activeSheetId, targetBounds)) return;
+
     this.withDocumentHistory(() => {
       this.engine.updateDocument((document) => {
         const sheet = document.sheets[this.state.activeSheetId];
         if (!sheet) return;
 
-        const { activeCell } = this.state.selection;
         for (let r = 0; r < rows.length; r++) {
           for (let c = 0; c < rows[r].length; c++) {
             const dstKey = cellKey(activeCell.row + r, activeCell.col + c);
@@ -911,8 +1051,12 @@ export class SpreadsheetSession {
   autofillSelectionTo(target: CellCoord): void {
     if (this.state.editingCell) return;
 
+    const selectionBounds = normalizeBounds(getSelectionBounds(this.state.selection));
+    if (this.engine.hasMergeInRange(this.state.activeSheetId, selectionBounds)) return;
+
     const plan = getAutofillPlan(this.state.selection, target);
     if (!plan) return;
+    if (this.engine.hasMergeInRange(this.state.activeSheetId, plan.expanded)) return;
 
     this.withDocumentHistory(() => {
       this.engine.updateDocument((document) => {
@@ -1034,7 +1178,8 @@ export class SpreadsheetSession {
    * Inserts a cell reference into the current formula at the cursor position.
    */
   insertFormulaRef(coord: CellCoord): void {
-    const label = this.makeRefLabel(coord, this.state.activeSheetId);
+    const target = this.resolveCoord(coord, this.state.activeSheetId);
+    const label = this.makeRefLabel(target, this.state.activeSheetId);
     const pos = this.state.editCursorPos;
     const before = this.state.editValue.slice(0, pos);
     const after = this.state.editValue.slice(pos);
@@ -1048,8 +1193,8 @@ export class SpreadsheetSession {
     this.set({
       editValue: newValue,
       editCursorPos: newCursorPos,
-      formulaRefAnchor: coord,
-      formulaRefCurrent: coord,
+      formulaRefAnchor: target,
+      formulaRefCurrent: target,
       formulaRefSheetId: this.state.activeSheetId,
       formulaRefInsertPos: newBefore.length,
       formulaRefLength: label.length,
@@ -1066,10 +1211,11 @@ export class SpreadsheetSession {
 
     const refSheet = this.state.formulaRefSheetId ?? this.state.activeSheetId;
     const anchor = this.state.formulaRefAnchor;
+    const target = this.resolveCoord(coord, refSheet);
     const refText =
-      anchor.row === coord.row && anchor.col === coord.col
+      anchor.row === target.row && anchor.col === target.col
         ? this.makeRefLabel(anchor, refSheet)
-        : this.makeRangeLabel(anchor, coord, refSheet);
+        : this.makeRangeLabel(anchor, target, refSheet);
 
     const before = this.state.editValue.slice(0, this.state.formulaRefInsertPos);
     const after = this.state.editValue.slice(
@@ -1081,7 +1227,7 @@ export class SpreadsheetSession {
     this.set({
       editValue: newValue,
       editCursorPos: newCursorPos,
-      formulaRefCurrent: coord,
+      formulaRefCurrent: target,
       formulaRefLength: refText.length,
       editorSelectionStart: newCursorPos,
       editorSelectionEnd: newCursorPos,
@@ -1096,10 +1242,10 @@ export class SpreadsheetSession {
     const from = this.state.formulaRefCurrent ?? this.state.editingCell;
     if (!from) return;
 
-    const target = {
+    const target = this.resolveCoord({
       row: Math.max(0, Math.min(rows - 1, from.row + dRow)),
       col: Math.max(0, Math.min(cols - 1, from.col + dCol)),
-    };
+    }, this.state.formulaRefSheetId ?? this.state.activeSheetId);
 
     if (!this.state.formulaRefAnchor) {
       this.insertFormulaRef(target);

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { SpreadsheetEngine } from "../SpreadsheetEngine";
 import { ErrorType, SpreadsheetError } from "../core/errors";
+import { cellKey } from "../core/cell-address";
 
 function createEngine() {
   return new SpreadsheetEngine({ persistence: null, rows: 20, cols: 10 });
@@ -191,6 +192,106 @@ describe("SpreadsheetEngine document commands", () => {
   it("does not remove the last remaining sheet", () => {
     expect(engine.removeSheet(sheetId)).toBe(false);
     expect(engine.getState().sheetOrder).toHaveLength(1);
+  });
+
+  it("merges a range by keeping the top-left cell and discarding covered cells", () => {
+    engine.setCellInput(sheetId, 0, 0, "keep");
+    engine.setCellInput(sheetId, 0, 1, "discard");
+    engine.setCellInput(sheetId, 1, 0, "discard too");
+
+    const result = engine.mergeRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    });
+
+    expect(result).toEqual({ ok: true, changed: true });
+    expect(engine.getSheet(sheetId)?.merges[cellKey(0, 0)]).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 1, col: 1 },
+    });
+    expect(engine.getSheet(sheetId)?.cells[cellKey(0, 0)]?.input).toBe("keep");
+    expect(engine.getSheet(sheetId)?.cells[cellKey(0, 1)]).toBeUndefined();
+    expect(engine.getSheet(sheetId)?.cells[cellKey(1, 0)]).toBeUndefined();
+    expect(engine.getCellData(sheetId, 0, 1)).toBeUndefined();
+  });
+
+  it("rejects merges that overlap an existing merged region", () => {
+    engine.mergeRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    });
+
+    const result = engine.mergeRange(sheetId, {
+      topLeft: { row: 1, col: 1 },
+      bottomRight: { row: 2, col: 2 },
+    });
+
+    expect(result).toEqual({ ok: false, reason: "overlap" });
+  });
+
+  it("splits merged regions and preserves the anchor cell", () => {
+    engine.setCellInput(sheetId, 0, 0, "keep");
+    engine.mergeRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    });
+
+    expect(engine.splitRange(sheetId, {
+      topLeft: { row: 1, col: 1 },
+      bottomRight: { row: 1, col: 1 },
+    })).toBe(true);
+
+    expect(engine.getSheet(sheetId)?.merges).toEqual({});
+    expect(engine.getSheet(sheetId)?.cells[cellKey(0, 0)]?.input).toBe("keep");
+    expect(engine.getCellData(sheetId, 1, 1)).toBeUndefined();
+  });
+});
+
+describe("SpreadsheetEngine merged cell formula semantics", () => {
+  let engine: SpreadsheetEngine;
+  let sheetId: string;
+
+  beforeEach(() => {
+    engine = createEngine();
+    sheetId = firstSheetId(engine);
+  });
+
+  it("keeps single-cell refs tied to their original covered cells after merge", () => {
+    engine.setCellInput(sheetId, 0, 0, "5");
+    engine.mergeRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    });
+    engine.setCellInput(sheetId, 0, 2, "=B1");
+
+    expect(cellValue(engine, sheetId, 0, 2)).toBeNull();
+  });
+
+  it("treats covered cells as empty in ranges while keeping anchor cells visible", () => {
+    engine.setCellInput(sheetId, 0, 0, "5");
+    engine.mergeRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    });
+    engine.setCellInput(sheetId, 0, 2, "=SUM(A1:B2)");
+    engine.setCellInput(sheetId, 1, 2, "=SUM(B1:B2)");
+
+    expect(cellValue(engine, sheetId, 0, 2)).toBe(5);
+    expect(cellValue(engine, sheetId, 1, 2)).toBe(0);
+  });
+
+  it("recalculates formulas against discarded covered cells when merging", () => {
+    engine.setCellInput(sheetId, 0, 1, "7");
+    engine.setCellInput(sheetId, 0, 2, "=B1");
+    expect(cellValue(engine, sheetId, 0, 2)).toBe(7);
+
+    engine.mergeRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    });
+
+    expect(engine.getCellData(sheetId, 0, 2)?.input).toBe("=B1");
+    expect(cellValue(engine, sheetId, 0, 2)).toBeNull();
   });
 });
 

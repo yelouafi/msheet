@@ -8,6 +8,17 @@ import {
   cloneDocument,
 } from "./history";
 import { renameSheetRefsInFormula } from "./formula/sheet-names";
+import {
+  boundsToRegion,
+  ensureSheetMerges,
+  expandBoundsToMergedRegions,
+  findIntersectingMerges,
+  getMergeInfo as lookupMergeInfo,
+  isSingleCellBounds,
+  normalizeBounds,
+  resolveMergeAnchor,
+  type RectBounds,
+} from "./merge-model";
 export type {
   SpreadsheetClipboard,
   SpreadsheetClipboardPayload,
@@ -33,6 +44,12 @@ export type Listener = () => void;
 
 export interface DocumentMutationOptions {
   recalc?: boolean;
+}
+
+export interface MergeCommandResult {
+  ok: boolean;
+  reason?: "single-cell" | "overlap" | "missing-sheet";
+  changed?: boolean;
 }
 
 /**
@@ -116,7 +133,8 @@ export class SpreadsheetEngine {
       const sheet = document.sheets[sheetId];
       if (!sheet) return;
 
-      const key = cellKey(row, col);
+      const target = resolveMergeAnchor(sheet, { row, col });
+      const key = cellKey(target.row, target.col);
       if (input.trim() === "") {
         delete sheet.cells[key];
         return;
@@ -137,8 +155,12 @@ export class SpreadsheetEngine {
       const sheet = document.sheets[sheetId];
       if (!sheet) return;
 
+      const cleared = new Set<string>();
       for (const coord of coords) {
-        const key = cellKey(coord.row, coord.col);
+        const target = resolveMergeAnchor(sheet, coord);
+        const key = cellKey(target.row, target.col);
+        if (cleared.has(key)) continue;
+        cleared.add(key);
         const cell = sheet.cells[key];
         if (!cell) continue;
         sheet.cells[key] = {
@@ -162,8 +184,12 @@ export class SpreadsheetEngine {
       const sheet = document.sheets[sheetId];
       if (!sheet) return;
 
+      const formatted = new Set<string>();
       for (const coord of coords) {
-        const key = cellKey(coord.row, coord.col);
+        const target = resolveMergeAnchor(sheet, coord);
+        const key = cellKey(target.row, target.col);
+        if (formatted.has(key)) continue;
+        formatted.add(key);
         if (!sheet.cells[key]) {
           sheet.cells[key] = { input: "", value: null };
         }
@@ -245,6 +271,84 @@ export class SpreadsheetEngine {
     return true;
   }
 
+  canMergeRange(sheetId: string, bounds: RectBounds): MergeCommandResult {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return { ok: false, reason: "missing-sheet" };
+
+    const normalized = normalizeBounds(bounds);
+    if (isSingleCellBounds(normalized)) {
+      return { ok: false, reason: "single-cell" };
+    }
+
+    const overlaps = findIntersectingMerges(sheet, normalized);
+    if (overlaps.length > 0) {
+      if (
+        overlaps.length === 1 &&
+        overlaps[0].key === cellKey(normalized.topLeft.row, normalized.topLeft.col)
+      ) {
+        const existing = normalizeBounds(overlaps[0].region);
+        if (
+          existing.topLeft.row === normalized.topLeft.row &&
+          existing.topLeft.col === normalized.topLeft.col &&
+          existing.bottomRight.row === normalized.bottomRight.row &&
+          existing.bottomRight.col === normalized.bottomRight.col
+        ) {
+          return { ok: true, changed: false };
+        }
+      }
+      return { ok: false, reason: "overlap" };
+    }
+
+    return { ok: true, changed: true };
+  }
+
+  mergeRange(sheetId: string, bounds: RectBounds): MergeCommandResult {
+    const preflight = this.canMergeRange(sheetId, bounds);
+    if (!preflight.ok || preflight.changed === false) return preflight;
+
+    this.updateDocument((document) => {
+      const sheet = document.sheets[sheetId];
+      if (!sheet) return;
+
+      const normalized = normalizeBounds(bounds);
+      const anchor = normalized.topLeft;
+      const anchorKey = cellKey(anchor.row, anchor.col);
+      const merges = ensureSheetMerges(sheet);
+      merges[anchorKey] = boundsToRegion(normalized);
+
+      for (let row = normalized.topLeft.row; row <= normalized.bottomRight.row; row++) {
+        for (let col = normalized.topLeft.col; col <= normalized.bottomRight.col; col++) {
+          if (row === anchor.row && col === anchor.col) continue;
+          delete sheet.cells[cellKey(row, col)];
+        }
+      }
+    });
+
+    return { ok: true, changed: true };
+  }
+
+  hasMergeInRange(sheetId: string, bounds: RectBounds): boolean {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return false;
+    return findIntersectingMerges(sheet, normalizeBounds(bounds)).length > 0;
+  }
+
+  splitRange(sheetId: string, bounds: RectBounds): boolean {
+    if (!this.hasMergeInRange(sheetId, bounds)) return false;
+
+    this.updateDocument((document) => {
+      const sheet = document.sheets[sheetId];
+      if (!sheet) return;
+
+      const merges = ensureSheetMerges(sheet);
+      for (const { key } of findIntersectingMerges(sheet, normalizeBounds(bounds))) {
+        delete merges[key];
+      }
+    });
+
+    return true;
+  }
+
   /**
    * Sets the pixel width for a column on a sheet, clamped to a minimum width.
    */
@@ -274,6 +378,19 @@ export class SpreadsheetEngine {
     return this.state.sheets[sheetId];
   }
 
+  getResolvedCoord(sheetId: string, coord: CellCoord): CellCoord {
+    const sheet = this.state.sheets[sheetId];
+    return resolveMergeAnchor(sheet, coord);
+  }
+
+  getMergeInfo(sheetId: string, coord: CellCoord) {
+    return lookupMergeInfo(this.state.sheets[sheetId], coord);
+  }
+
+  getExpandedBounds(sheetId: string, bounds: RectBounds): RectBounds {
+    return expandBoundsToMergedRegions(this.state.sheets[sheetId], normalizeBounds(bounds));
+  }
+
   /**
    * Returns the stored cell data for a coordinate, if present.
    */
@@ -290,13 +407,14 @@ export class SpreadsheetEngine {
   }
 
   private createSheet(id: string, name: string): Worksheet {
-    return { id, name, cells: {}, columnWidths: {}, rowHeights: {} };
+    return { id, name, cells: {}, merges: {}, columnWidths: {}, rowHeights: {} };
   }
 
   private initState(): Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder"> {
     const persisted = this.persistence?.load() ?? null;
     if (persisted) {
       for (const sheet of Object.values(persisted.sheets)) {
+        sheet.merges ??= {};
         for (const cell of Object.values(sheet.cells)) {
           parseInput(cell as CellData);
         }
