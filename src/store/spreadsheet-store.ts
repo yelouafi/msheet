@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { CellCoord, CellData, CellFormat, SelectionState, Worksheet } from "../engine/core/types";
 import type { HistoryEntry } from "../engine/history";
+import type { BorderPreset } from "../engine/formatting";
 import {
   SpreadsheetInteractionController,
   type EditorSurface,
@@ -60,6 +61,7 @@ export interface SpreadsheetStore {
   setCellInput: (row: number, col: number, input: string) => void;
   clearSelectedCells: () => void;
   formatSelectedCells: (format: Partial<CellFormat>) => void;
+  applyBorderPreset: (preset: BorderPreset) => void;
   mergeSelectedCells: () => void;
   splitSelectedCells: () => void;
 
@@ -275,6 +277,10 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     },
     formatSelectedCells: (format) => {
       session.formatSelectedCells(format);
+      hideClipboardOverlay();
+    },
+    applyBorderPreset: (preset) => {
+      session.applyBorderPreset(preset);
       hideClipboardOverlay();
     },
     mergeSelectedCells: () => {

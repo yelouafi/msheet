@@ -170,6 +170,65 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(cell?.format?.bold).toBe(false);
   });
 
+  it("applies border presets across the current selection", () => {
+    const sheetId = activeSheetId(session);
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+
+    session.applyBorderPreset("outer");
+
+    expect(engine.getCellData(sheetId, 0, 0)?.format).toMatchObject({
+      borderTop: true,
+      borderLeft: true,
+    });
+    expect(engine.getCellData(sheetId, 0, 1)?.format).toMatchObject({
+      borderTop: true,
+      borderRight: true,
+    });
+    expect(engine.getCellData(sheetId, 1, 0)?.format).toMatchObject({
+      borderBottom: true,
+      borderLeft: true,
+    });
+    expect(engine.getCellData(sheetId, 1, 1)?.format).toMatchObject({
+      borderBottom: true,
+      borderRight: true,
+    });
+
+    session.applyBorderPreset("inner");
+
+    expect(engine.getCellData(sheetId, 0, 0)?.format).toMatchObject({
+      borderRight: true,
+      borderBottom: true,
+    });
+    expect(engine.getCellData(sheetId, 1, 1)?.format).toMatchObject({
+      borderTop: true,
+      borderLeft: true,
+    });
+  });
+
+  it("clears borders through history-aware border commands", () => {
+    const sheetId = activeSheetId(session);
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
+
+    session.applyBorderPreset("all");
+    expect(engine.getCellData(sheetId, 0, 0)?.format).toMatchObject({
+      borderTop: true,
+      borderRight: true,
+      borderBottom: true,
+      borderLeft: true,
+    });
+
+    session.applyBorderPreset("none");
+    expect(engine.getCellData(sheetId, 0, 0)?.format).toMatchObject({
+      borderTop: false,
+      borderRight: false,
+      borderBottom: false,
+      borderLeft: false,
+    });
+
+    session.undo();
+    expect(engine.getCellData(sheetId, 0, 0)?.format?.borderTop).toBe(true);
+  });
+
   it("proxies history operations through the semantic session API", () => {
     session.startEditing("hello");
     session.commitEdit();
@@ -215,6 +274,54 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
 
     session.navigate("down");
     expect(session.getState().selection.activeCell).toEqual({ row: 2, col: 0 });
+  });
+
+  it("shrinks a shift selection across merged cells by logical cell units", () => {
+    const sheetId = activeSheetId(session);
+    engine.mergeRange(sheetId, {
+      topLeft: { row: 0, col: 1 },
+      bottomRight: { row: 0, col: 3 },
+    });
+
+    session.setActiveCell({ row: 0, col: 0 });
+
+    session.navigate("right", true);
+    expect(session.getState().selection.ranges[0]).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 0, col: 3 },
+    });
+
+    session.navigate("left", true);
+    expect(session.getState().selection.ranges[0]).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 0, col: 0 },
+    });
+  });
+
+  it("shrinks a mixed merged selection back to the left merged cell", () => {
+    const sheetId = activeSheetId(session);
+    engine.mergeRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 0 },
+    });
+    engine.mergeRange(sheetId, {
+      topLeft: { row: 0, col: 1 },
+      bottomRight: { row: 0, col: 2 },
+    });
+
+    session.setActiveCell({ row: 0, col: 0 });
+
+    session.navigate("right", true);
+    expect(session.getState().selection.ranges[0]).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 1, col: 2 },
+    });
+
+    session.navigate("left", true);
+    expect(session.getState().selection.ranges[0]).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 1, col: 0 },
+    });
   });
 
   it("merges and splits selections through session history", () => {

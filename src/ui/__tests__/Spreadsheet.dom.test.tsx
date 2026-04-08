@@ -45,6 +45,12 @@ function getCell(container: HTMLElement, row: number, col: number) {
   return cell as HTMLElement;
 }
 
+function getCellContent(container: HTMLElement, row: number, col: number) {
+  const content = getCell(container, row, col).firstElementChild;
+  expect(content).toBeInstanceOf(HTMLElement);
+  return content as HTMLElement;
+}
+
 function clickCell(container: HTMLElement, row: number, col: number) {
   const cell = getCell(container, row, col);
   const clientX = ROW_HEADER_WIDTH + (col * DEFAULT_COL_WIDTH) + 10;
@@ -190,5 +196,39 @@ describe("Spreadsheet DOM interactions", () => {
 
     expect(useSpreadsheetStore.getState().selection.activeCell).toEqual({ row: 0, col: 0 });
     expect(useSpreadsheetStore.getState().selection.ranges[0].end).toEqual({ row: 1, col: 1 });
+  });
+
+  it("applies border presets from the toolbar", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    clickCell(container, 0, 0);
+
+    await user.click(within(container).getByRole("button", { name: "Borders" }));
+    await user.click(within(container).getByRole("menuitem", { name: "All Borders" }));
+
+    expect(useSpreadsheetStore.getState().getCellData(useSpreadsheetStore.getState().activeSheetId, 0, 0)?.format).toMatchObject({
+      borderTop: true,
+      borderRight: true,
+      borderBottom: true,
+      borderLeft: true,
+    });
+  });
+
+  it("applies horizontal alignment from the toolbar", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      useSpreadsheetStore.getState().setCellInput(0, 0, "Hello");
+    });
+
+    clickCell(container, 0, 0);
+    await user.click(within(container).getByTitle("Align Center"));
+
+    expect(getCellContent(container, 0, 0).style.justifyContent).toBe("center");
+
+    await user.click(within(container).getByTitle("Align Right"));
+    expect(getCellContent(container, 0, 0).style.justifyContent).toBe("flex-end");
   });
 });

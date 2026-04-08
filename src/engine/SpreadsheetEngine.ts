@@ -52,6 +52,11 @@ export interface MergeCommandResult {
   changed?: boolean;
 }
 
+export interface CellFormatPatch {
+  coord: CellCoord;
+  format: Partial<CellFormat>;
+}
+
 /**
  * Headless spreadsheet document engine responsible for storing sheets,
  * recalculating formulas, and persisting document snapshots.
@@ -190,6 +195,36 @@ export class SpreadsheetEngine {
         const key = cellKey(target.row, target.col);
         if (formatted.has(key)) continue;
         formatted.add(key);
+        if (!sheet.cells[key]) {
+          sheet.cells[key] = { input: "", value: null };
+        }
+        sheet.cells[key].format = { ...sheet.cells[key].format, ...format };
+      }
+    }, { recalc: false });
+  }
+
+  /**
+   * Applies per-cell formatting patches without recalculating formulas.
+   */
+  formatCellPatches(
+    sheetId: string,
+    patches: Iterable<CellFormatPatch>,
+  ): void {
+    this.updateDocument((document) => {
+      const sheet = document.sheets[sheetId];
+      if (!sheet) return;
+
+      const mergedPatches = new Map<string, Partial<CellFormat>>();
+      for (const patch of patches) {
+        const target = resolveMergeAnchor(sheet, patch.coord);
+        const key = cellKey(target.row, target.col);
+        mergedPatches.set(key, {
+          ...mergedPatches.get(key),
+          ...patch.format,
+        });
+      }
+
+      for (const [key, format] of mergedPatches) {
         if (!sheet.cells[key]) {
           sheet.cells[key] = { input: "", value: null };
         }

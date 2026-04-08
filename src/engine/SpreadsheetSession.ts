@@ -23,11 +23,22 @@ import {
   renameSheetRefsInFormula,
   serializeSheetName,
 } from "./formula/sheet-names";
+import {
+  createBorderFormatPatch,
+  getBorderSidesForPreset,
+  type BorderPreset,
+  type BorderSide,
+} from "./formatting";
 import { parseInput } from "./recalc";
 import { createSelection, getSelectionBounds, iterateSelection } from "./selection/selection-model";
 import type { SpreadsheetDocumentState } from "./document-state";
 import type { SpreadsheetRuntimeState } from "./runtime-state";
-import { normalizeBounds, type RectBounds } from "./merge-model";
+import {
+  getMergeBounds,
+  normalizeBounds,
+  resolveMergeAnchor,
+  type RectBounds,
+} from "./merge-model";
 
 export type Direction = "up" | "down" | "left" | "right";
 
@@ -46,6 +57,12 @@ const DELTAS: Record<Direction, [number, number]> = {
 };
 
 const SERIES_EPSILON = 1e-9;
+const ALL_BORDER_SIDES: BorderSide[] = ["top", "right", "bottom", "left"];
+
+interface SelectedCellUnit {
+  anchor: CellCoord;
+  bounds: RectBounds;
+}
 
 function mod(value: number, size: number): number {
   return ((value % size) + size) % size;
@@ -82,6 +99,7 @@ function formatSeriesValue(value: number): string {
 export class SpreadsheetSession {
   private state: SessionState;
   private listeners = new Set<SessionListener>();
+  private selectionFocus: CellCoord;
 
   /**
    * Creates a session bound to a spreadsheet engine instance.
@@ -107,6 +125,7 @@ export class SpreadsheetSession {
       editorSelectionStart: 0,
       editorSelectionEnd: 0,
     };
+    this.selectionFocus = { row: 0, col: 0 };
 
     this.engine.subscribe(() => this.syncWithEngine());
     this.syncWithEngine();
@@ -165,6 +184,33 @@ export class SpreadsheetSession {
     );
   }
 
+  private getSelectedCellUnits(): SelectedCellUnit[] {
+    const sheet = this.engine.getSheet(this.state.activeSheetId);
+    if (!sheet) return [];
+
+    const units = new Map<string, SelectedCellUnit>();
+    for (const coord of iterateSelection(this.state.selection)) {
+      const anchor = resolveMergeAnchor(sheet, coord);
+      const key = cellKey(anchor.row, anchor.col);
+      if (units.has(key)) continue;
+      units.set(key, {
+        anchor,
+        bounds: getMergeBounds(sheet, anchor),
+      });
+    }
+
+    return [...units.values()];
+  }
+
+  private setSelectionFocus(
+    coord: CellCoord,
+    sheetId: string = this.state.activeSheetId,
+  ): CellCoord {
+    const resolved = this.resolveCoord(coord, sheetId);
+    this.selectionFocus = resolved;
+    return resolved;
+  }
+
   private syncWithEngine(): void {
     const document = this.engine.getState();
     const nextActiveSheetId =
@@ -177,6 +223,7 @@ export class SpreadsheetSession {
       !document.sheets[this.state.editingSheetId];
 
     if (editingSheetMissing) {
+      this.setSelectionFocus({ row: 0, col: 0 }, nextActiveSheetId);
       this.set({
         activeSheetId: nextActiveSheetId,
         selection: this.buildSelectionState(
@@ -200,6 +247,7 @@ export class SpreadsheetSession {
     }
 
     if (nextActiveSheetId !== this.state.activeSheetId) {
+      this.setSelectionFocus({ row: 0, col: 0 }, nextActiveSheetId);
       this.set({
         activeSheetId: nextActiveSheetId,
         selection: this.buildSelectionState(
@@ -594,6 +642,7 @@ export class SpreadsheetSession {
       this.engine.setCellInput(targetSheetId, editingCell.row, editingCell.col, editValue);
     });
 
+    this.setSelectionFocus(editingCell, targetSheetId);
     this.set({
       ...this.resetEditingState(targetSheetId),
       selection: this.buildSelectionState(editingCell, editingCell, targetSheetId),
@@ -621,6 +670,7 @@ export class SpreadsheetSession {
    * Moves the active cell and collapses the selection to that coordinate.
    */
   setActiveCell(coord: CellCoord): void {
+    this.setSelectionFocus(coord);
     const selection = this.buildSelectionState(coord, coord);
     this.set({
       selection,
@@ -634,6 +684,7 @@ export class SpreadsheetSession {
    * Replaces the current selection with a single range.
    */
   setSelection(anchor: CellCoord, extent: CellCoord): void {
+    this.setSelectionFocus(extent);
     const selection = this.buildSelectionState(anchor, extent);
     this.set({
       selection,
@@ -645,6 +696,7 @@ export class SpreadsheetSession {
    */
   extendSelection(extent: CellCoord): void {
     const lastRange = this.state.selection.ranges[this.state.selection.ranges.length - 1];
+    this.setSelectionFocus(extent);
     const selection = this.buildSelectionState(lastRange.start, extent);
     this.set({
       selection,
@@ -665,12 +717,8 @@ export class SpreadsheetSession {
     if (this.state.editingCell) return;
 
     const { activeCell } = this.state.selection;
-    const { rows, cols } = this.engine.getState().config;
     if (shift) {
-      const lastRange = this.state.selection.ranges[this.state.selection.ranges.length - 1];
-      const nr = Math.max(0, Math.min(rows - 1, lastRange.end.row + dRow));
-      const nc = Math.max(0, Math.min(cols - 1, lastRange.end.col + dCol));
-      this.extendSelection({ row: nr, col: nc });
+      this.extendSelection(this.getNavigatedCoord(this.selectionFocus, direction));
     } else {
       this.setActiveCell(this.getNavigatedCoord(activeCell, direction));
     }
@@ -730,6 +778,44 @@ export class SpreadsheetSession {
   }
 
   /**
+   * Applies an Excel-style border preset to the current selection.
+   */
+  applyBorderPreset(preset: BorderPreset): void {
+    const units = this.getSelectedCellUnits();
+    if (units.length === 0) return;
+
+    const patches =
+      preset === "none"
+        ? units.map(({ anchor }) => ({
+            coord: anchor,
+            format: createBorderFormatPatch(ALL_BORDER_SIDES, false),
+          }))
+        : preset === "all"
+          ? units.map(({ anchor }) => ({
+              coord: anchor,
+              format: createBorderFormatPatch(ALL_BORDER_SIDES, true),
+            }))
+          : (() => {
+              const selectionBounds = normalizeBounds(getSelectionBounds(this.state.selection));
+              return units.flatMap(({ anchor, bounds }) => {
+                const sides = getBorderSidesForPreset(preset, bounds, selectionBounds);
+                return sides.length > 0
+                  ? [{
+                      coord: anchor,
+                      format: createBorderFormatPatch(sides, true),
+                    }]
+                  : [];
+              });
+            })();
+
+    if (patches.length === 0) return;
+
+    this.withDocumentHistory(() => {
+      this.engine.formatCellPatches(this.state.activeSheetId, patches);
+    });
+  }
+
+  /**
    * Merges the current rectangular selection, discarding covered cell contents.
    */
   mergeSelection(): boolean {
@@ -741,6 +827,7 @@ export class SpreadsheetSession {
       this.engine.mergeRange(this.state.activeSheetId, bounds);
     });
 
+    this.setSelectionFocus(bounds.topLeft);
     this.set({
       selection: this.buildSelectionState(bounds.topLeft, bounds.topLeft),
     });
@@ -758,6 +845,7 @@ export class SpreadsheetSession {
       this.engine.splitRange(this.state.activeSheetId, bounds);
     });
 
+    this.setSelectionFocus(this.state.selection.ranges[this.state.selection.ranges.length - 1].end);
     this.set({
       selection: this.buildSelectionState(
         this.state.selection.activeCell,
@@ -819,6 +907,7 @@ export class SpreadsheetSession {
    */
   addSheet(): void {
     const id = this.engine.addSheet();
+    this.setSelectionFocus({ row: 0, col: 0 }, id);
     this.set({
       activeSheetId: id,
       selection: this.buildSelectionState({ row: 0, col: 0 }, { row: 0, col: 0 }, id),
@@ -838,6 +927,7 @@ export class SpreadsheetSession {
     if (!removed) return;
 
     if (this.state.activeSheetId === sheetId || this.state.editingSheetId === sheetId) {
+      this.setSelectionFocus({ row: 0, col: 0 }, fallbackSheetId);
       this.set({
         activeSheetId: fallbackSheetId,
         selection: this.buildSelectionState(
@@ -893,6 +983,7 @@ export class SpreadsheetSession {
       return;
     }
 
+    this.setSelectionFocus({ row: 0, col: 0 }, sheetId);
     this.set({
       activeSheetId: sheetId,
       selection: this.buildSelectionState({ row: 0, col: 0 }, { row: 0, col: 0 }, sheetId),

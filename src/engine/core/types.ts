@@ -28,6 +28,10 @@ export interface CellFormat {
   bgColor?: string;
   align?: "left" | "center" | "right";
   numberFormat?: string;
+  borderTop?: boolean;
+  borderRight?: boolean;
+  borderBottom?: boolean;
+  borderLeft?: boolean;
 }
 
 export interface CellData {

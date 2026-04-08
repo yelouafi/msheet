@@ -170,6 +170,31 @@ describe("SpreadsheetEngine document commands", () => {
     });
   });
 
+  it("applies individual border patches in a single pass", () => {
+    engine.setCellInput(sheetId, 0, 0, "A");
+    engine.setCellInput(sheetId, 0, 1, "B");
+
+    engine.formatCellPatches(sheetId, [
+      {
+        coord: { row: 0, col: 0 },
+        format: { borderTop: true, borderLeft: true },
+      },
+      {
+        coord: { row: 0, col: 1 },
+        format: { borderRight: true, borderBottom: true },
+      },
+    ]);
+
+    expect(engine.getCellData(sheetId, 0, 0)?.format).toMatchObject({
+      borderTop: true,
+      borderLeft: true,
+    });
+    expect(engine.getCellData(sheetId, 0, 1)?.format).toMatchObject({
+      borderRight: true,
+      borderBottom: true,
+    });
+  });
+
   it("updates row heights and column widths", () => {
     engine.setColumnWidth(sheetId, 1, 120);
     engine.setRowHeight(sheetId, 2, 44);

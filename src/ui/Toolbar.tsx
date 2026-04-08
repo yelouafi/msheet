@@ -1,7 +1,13 @@
+import { useEffect, useId, useRef, useState } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { cellKey } from "../engine/core/cell-address";
 import { getSelectionBounds } from "../engine/selection/selection-model";
 import { doBoundsIntersect, normalizeBounds } from "../engine/merge-model";
+import {
+  BORDER_PRESET_OPTIONS,
+  hasBorders,
+  type BorderPreset,
+} from "../engine/formatting";
 
 function useActiveCellFormat() {
   return useSpreadsheetStore((s) => {
@@ -13,6 +19,7 @@ function useActiveCellFormat() {
 
 export function Toolbar() {
   const formatSelectedCells = useSpreadsheetStore((s) => s.formatSelectedCells);
+  const applyBorderPreset = useSpreadsheetStore((s) => s.applyBorderPreset);
   const mergeSelectedCells = useSpreadsheetStore((s) => s.mergeSelectedCells);
   const splitSelectedCells = useSpreadsheetStore((s) => s.splitSelectedCells);
   const undo = useSpreadsheetStore((s) => s.undo);
@@ -57,6 +64,7 @@ export function Toolbar() {
       <ToolButton title="Align Right" active={fmt?.align === "right"} onClick={() => formatSelectedCells({ align: "right" })}>
         <AlignIcon type="right" />
       </ToolButton>
+      <BorderPicker active={hasBorders(fmt)} onApply={applyBorderPreset} />
       <Separator />
 
       <ToolButton title="Merge selected cells" active={hasMerge} disabled={!canMerge} onClick={mergeSelectedCells}>
@@ -140,6 +148,121 @@ function AlignIcon({ type }: { type: "left" | "center" | "right" }) {
           fill="currentColor"
         />
       ))}
+    </svg>
+  );
+}
+
+function BorderPicker({
+  active,
+  onApply,
+}: {
+  active: boolean;
+  onApply: (preset: BorderPreset) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+
+  useEffect(() => {
+    if (!open) return;
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (rootRef.current?.contains(event.target as Node)) return;
+      setOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        className={`px-2 py-1 text-[13px] rounded min-w-[28px] h-[26px] flex items-center justify-center gap-1 hover:bg-gray-200 active:bg-gray-300 ${
+          active ? "bg-gray-200" : ""
+        }`}
+        onClick={() => setOpen((value) => !value)}
+        title="Borders"
+        aria-label="Borders"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={menuId}
+      >
+        <BorderButtonIcon />
+        <ChevronDownIcon />
+      </button>
+      {open ? (
+        <div
+          id={menuId}
+          role="menu"
+          className="absolute left-0 top-full z-40 mt-1 w-[170px] rounded-md border border-gray-300 bg-white p-1 shadow-lg"
+        >
+          {BORDER_PRESET_OPTIONS.map((option) => (
+            <button
+              key={option.value}
+              role="menuitem"
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[12px] hover:bg-gray-100"
+              onClick={() => {
+                onApply(option.value);
+                setOpen(false);
+              }}
+            >
+              <BorderPresetIcon preset={option.value} />
+              <span>{option.label}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function BorderButtonIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+      <rect x="2" y="2" width="10" height="10" fill="none" stroke="currentColor" strokeWidth="1" />
+      <path d="M2 11.5h10" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+function ChevronDownIcon() {
+  return (
+    <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true">
+      <path d="M1.5 2.5 4 5.5l2.5-3" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function BorderPresetIcon({ preset }: { preset: BorderPreset }) {
+  const stroke = "#111827";
+
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" className="shrink-0">
+      <rect x="1.5" y="1.5" width="11" height="11" fill="none" stroke="#d1d5db" strokeWidth="1" />
+      {(preset === "all" || preset === "outer") ? (
+        <rect x="1.5" y="1.5" width="11" height="11" fill="none" stroke={stroke} strokeWidth="1.2" />
+      ) : null}
+      {(preset === "all" || preset === "inner") ? (
+        <>
+          <path d="M7 2v10" stroke={stroke} strokeWidth="1.2" />
+          <path d="M2 7h10" stroke={stroke} strokeWidth="1.2" />
+        </>
+      ) : null}
+      {preset === "top" ? <path d="M2 2h10" stroke={stroke} strokeWidth="1.2" /> : null}
+      {preset === "right" ? <path d="M12 2v10" stroke={stroke} strokeWidth="1.2" /> : null}
+      {preset === "bottom" ? <path d="M2 12h10" stroke={stroke} strokeWidth="1.2" /> : null}
+      {preset === "left" ? <path d="M2 2v10" stroke={stroke} strokeWidth="1.2" /> : null}
+      {preset === "none" ? (
+        <path d="M2 2 12 12" stroke={stroke} strokeWidth="1.2" strokeLinecap="round" />
+      ) : null}
     </svg>
   );
 }

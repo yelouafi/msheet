@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { useSpreadsheetStore } from "./spreadsheet-store";
 import { cellKey } from "../engine/core/cell-address";
-import type { CellCoord, CellData } from "../engine/core/types";
+import type { CellCoord, CellData, CellFormat } from "../engine/core/types";
 import { getFormulaExpression } from "../engine/formula/input";
 import { extractFormulaRefs, FormulaRef } from "../engine/formula/ref-highlight";
 import { getMergeBounds, getMergeInfo, normalizeBounds } from "../engine/merge-model";
@@ -14,12 +14,52 @@ export interface CellMergeState {
   colSpan: number;
 }
 
+function areFormatsEqual(a?: CellFormat, b?: CellFormat): boolean {
+  return (
+    a?.bold === b?.bold &&
+    a?.italic === b?.italic &&
+    a?.textColor === b?.textColor &&
+    a?.bgColor === b?.bgColor &&
+    a?.align === b?.align &&
+    a?.numberFormat === b?.numberFormat &&
+    a?.borderTop === b?.borderTop &&
+    a?.borderRight === b?.borderRight &&
+    a?.borderBottom === b?.borderBottom &&
+    a?.borderLeft === b?.borderLeft
+  );
+}
+
+function cloneCellData(cell: CellData | undefined): CellData | undefined {
+  if (!cell) return undefined;
+  return {
+    ...cell,
+    format: cell.format ? { ...cell.format } : undefined,
+  };
+}
 
 export function useCellData(row: number, col: number): CellData | undefined {
+  const prevRef = useRef<CellData | undefined>(undefined);
   return useSpreadsheetStore((s) => {
     const sheet = s.sheets[s.activeSheetId];
     const anchor = getMergeInfo(sheet, { row, col })?.anchor ?? { row, col };
-    return sheet?.cells[cellKey(anchor.row, anchor.col)];
+    const cell = sheet?.cells[cellKey(anchor.row, anchor.col)];
+    const prev = prevRef.current;
+
+    if (
+      prev &&
+      cell &&
+      prev.input === cell.input &&
+      prev.value === cell.value &&
+      areFormatsEqual(prev.format, cell.format)
+    ) {
+      return prev;
+    }
+
+    if (!prev && !cell) return prev;
+
+    const next = cloneCellData(cell);
+    prevRef.current = next;
+    return next;
   });
 }
 
