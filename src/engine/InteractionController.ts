@@ -21,6 +21,10 @@ export interface InteractionState {
 
 export type InteractionListener = () => void;
 
+function shouldInsertSoftLineBreak(input: KeyInput): boolean {
+  return input.key === "Enter" && Boolean(input.alt || input.ctrl || input.meta);
+}
+
 /**
  * Headless controller that maps keyboard and pointer events onto a spreadsheet session.
  */
@@ -170,6 +174,13 @@ export class SpreadsheetInteractionController {
    */
   handleEditorKey(input: KeyInput, surface: EditorSurface): boolean {
     const { key, shift = false, meta = false, ctrl = false, alt = false } = input;
+
+    if (shouldInsertSoftLineBreak(input)) {
+      this.session.insertText("\n");
+      this.set({ keyboardTarget: "editor", pointerMode: "idle" });
+      return true;
+    }
+
     if (meta || ctrl || alt) return false;
 
     const arrowDirection: Record<string, Direction> = {

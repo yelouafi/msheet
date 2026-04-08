@@ -23,7 +23,8 @@ function mockGridLayout() {
     if (this.dataset.autofitMeasure === "true") {
       const text = this.textContent ?? "";
       const width = Math.max(30, text.length * 8 + 12);
-      const height = text === "" ? DEFAULT_ROW_HEIGHT : 32;
+      const lineCount = Math.max(1, text.split(/\r?\n/).length);
+      const height = text === "" ? DEFAULT_ROW_HEIGHT : 12 + (lineCount * 20);
       return {
         ...baseRect,
         right: width,
@@ -64,7 +65,11 @@ function getFillHandle(container: HTMLElement) {
 }
 
 function getFormulaBarInput(container: HTMLElement) {
-  return within(container).getByLabelText("Formula bar") as HTMLInputElement;
+  return within(container).getByLabelText("Formula bar") as HTMLTextAreaElement;
+}
+
+function getFormulaBar(container: HTMLElement) {
+  return within(container).getByTestId("formula-bar") as HTMLDivElement;
 }
 
 function getColumnResizeHandle(container: HTMLElement, col: number) {
@@ -136,7 +141,7 @@ describe("Spreadsheet DOM interactions", () => {
     (grid as HTMLDivElement).focus();
     await user.keyboard("=");
 
-    let editor = within(grid).getByLabelText("Cell editor") as HTMLInputElement;
+    let editor = within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement;
     expect(editor.value).toBe("=");
     await waitFor(() => {
       expect(document.activeElement).toBe(editor);
@@ -144,7 +149,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     clickCell(container, 0, 0);
 
-    editor = within(grid).getByLabelText("Cell editor") as HTMLInputElement;
+    editor = within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement;
     await waitFor(() => {
       expect(document.activeElement).toBe(editor);
       expect(editor.value).toBe("=A1");
@@ -188,6 +193,161 @@ describe("Spreadsheet DOM interactions", () => {
     expect(document.activeElement).toBe(formulaBarInput);
     expect(formulaBarInput.value).toBe("=A1+");
     expect(useSpreadsheetStore.getState().editValue).toBe("=A1+");
+  });
+
+  it("supports multiline in-cell edits with Alt+Enter", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const grid = getGrid(container);
+
+    (grid as HTMLDivElement).focus();
+    await user.keyboard("hello");
+
+    let editor = within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement;
+    expect(editor.value).toBe("hello");
+
+    fireEvent.keyDown(editor, { key: "Enter", altKey: true });
+
+    await waitFor(() => {
+      editor = within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement;
+      expect(editor.value).toBe("hello\n");
+      expect(useSpreadsheetStore.getState().editingCell).toEqual({ row: 0, col: 0 });
+    });
+
+    await user.keyboard("world");
+    expect(editor.value).toBe("hello\nworld");
+
+    await user.keyboard("{Enter}");
+
+    const store = useSpreadsheetStore.getState();
+    expect(store.editingCell).toBeNull();
+    expect(store.getCellData(store.activeSheetId, 0, 0)?.input).toBe("hello\nworld");
+    expect(getCellContent(container, 0, 0).textContent).toBe("hello\nworld");
+    expect(getCellContent(container, 0, 0).firstElementChild?.className).toContain("whitespace-pre-wrap");
+  });
+
+  it("supports multiline formula-bar edits with Ctrl+Enter", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const formulaBarInput = getFormulaBarInput(container);
+    const formulaBar = getFormulaBar(container);
+
+    await user.click(formulaBarInput);
+    await user.keyboard("hello");
+    expect(formulaBarInput.value).toBe("hello");
+    expect(formulaBar.style.height).toBe("28px");
+
+    fireEvent.keyDown(formulaBarInput, { key: "Enter", ctrlKey: true });
+
+    await waitFor(() => {
+      expect(formulaBarInput.value).toBe("hello\n");
+      expect(useSpreadsheetStore.getState().editingCell).toEqual({ row: 0, col: 0 });
+      expect(formulaBar.style.height).toBe("28px");
+    });
+
+    await user.keyboard("world");
+    expect(formulaBarInput.value).toBe("hello\nworld");
+    expect(formulaBar.style.height).toBe("28px");
+
+    await user.keyboard("{Enter}");
+
+    const store = useSpreadsheetStore.getState();
+    expect(store.editingCell).toBeNull();
+    expect(store.selection.activeCell).toEqual({ row: 0, col: 0 });
+    expect(store.getCellData(store.activeSheetId, 0, 0)?.input).toBe("hello\nworld");
+  });
+
+  it("expands the row after committing a multiline edit", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const grid = getGrid(container);
+
+    (grid as HTMLDivElement).focus();
+    await user.keyboard("hello");
+
+    const editor = within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement;
+    fireEvent.keyDown(editor, { key: "Enter", altKey: true });
+
+    await waitFor(() => {
+      expect((within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement).value).toBe("hello\n");
+    });
+
+    await user.keyboard("world");
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(44);
+    });
+  });
+
+  it("shrinks a previously auto-expanded multiline row back to its base height", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const grid = getGrid(container);
+
+    (grid as HTMLDivElement).focus();
+    await user.keyboard("hello");
+
+    let editor = within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement;
+    fireEvent.keyDown(editor, { key: "Enter", altKey: true });
+
+    await waitFor(() => {
+      expect((within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement).value).toBe("hello\n");
+    });
+
+    await user.keyboard("world");
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(44);
+    });
+
+    clickCell(container, 0, 0);
+    await user.keyboard("x");
+    editor = within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement;
+    expect(editor.value).toBe("x");
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(DEFAULT_ROW_HEIGHT);
+    });
+  });
+
+  it("shrinks a previously auto-expanded multiline row back to a manual base height", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const grid = getGrid(container);
+
+    act(() => {
+      useSpreadsheetStore.getState().setRowHeight(0, 40);
+    });
+
+    clickCell(container, 0, 0);
+    await user.keyboard("hello");
+
+    let editor = within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement;
+    fireEvent.keyDown(editor, { key: "Enter", altKey: true });
+
+    await waitFor(() => {
+      expect((within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement).value).toBe("hello\n");
+    });
+
+    await user.keyboard("world");
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(60);
+    });
+
+    clickCell(container, 0, 0);
+    await user.keyboard("x");
+    editor = within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement;
+    expect(editor.value).toBe("x");
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(40);
+    });
   });
 
   it("keeps cross-sheet formula editing on the formula bar when the in-cell editor is hidden", async () => {

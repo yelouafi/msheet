@@ -17,6 +17,7 @@ import { formatCellValue } from "./cell-display";
 
 const MIN_COL_WIDTH = 30;
 const MIN_ROW_HEIGHT = 16;
+const CELL_LINE_HEIGHT = 20;
 
 type ResizeAxis = "column" | "row";
 
@@ -37,6 +38,12 @@ interface ResizePreview {
 interface MeasuredSize {
   width: number;
   height: number;
+}
+
+interface EditSnapshot {
+  cell: { row: number; col: number };
+  sheetId: string;
+  value: string;
 }
 
 function restoreEditorFocus(target: Element | null) {
@@ -64,9 +71,13 @@ export function Grid() {
   const activePointerId = useRef<number | null>(null);
   const fillPreviewRef = useRef<AutofillPlan | null>(null);
   const resizeSessionRef = useRef<ResizeSession | null>(null);
+  const lastEditSnapshotRef = useRef<EditSnapshot | null>(null);
+  const autoExpandedRowBaseHeightsRef = useRef(new Map<string, number>());
   const [fillPreview, setFillPreview] = useState<AutofillPlan | null>(null);
   const [isFillDragging, setIsFillDragging] = useState(false);
   const [resizePreview, setResizePreview] = useState<ResizePreview | null>(null);
+
+  const rowKey = useCallback((sheetId: string, row: number) => `${sheetId}:${row}`, []);
 
   const clampResizeSize = useCallback((axis: ResizeAxis, size: number) => {
     const minSize = axis === "column" ? MIN_COL_WIDTH : MIN_ROW_HEIGHT;
@@ -88,6 +99,10 @@ export function Grid() {
     },
     [],
   );
+
+  const clearAutoExpandedRow = useCallback((sheetId: string, row: number) => {
+    autoExpandedRowBaseHeightsRef.current.delete(rowKey(sheetId, row));
+  }, [rowKey]);
 
   const getCellFromPoint = useCallback(
     (
@@ -157,13 +172,14 @@ export function Grid() {
       if (session.axis === "column") {
         state.setColumnWidth(session.index, session.currentSize);
       } else {
+        clearAutoExpandedRow(state.activeSheetId, session.index);
         state.setRowHeight(session.index, session.currentSize);
       }
     }
 
     resizeSessionRef.current = null;
     setResizePreview(null);
-  }, []);
+  }, [clearAutoExpandedRow]);
 
   const startResizeDrag = useCallback(
     (axis: ResizeAxis, index: number, startClientPos: number, startSize: number) => {
@@ -197,7 +213,11 @@ export function Grid() {
     if (!(measurement instanceof HTMLElement)) return null;
 
     measurement.dataset.autofitMeasure = "true";
-    measurement.textContent = text;
+    const measurementTextTarget =
+      measurement.firstElementChild instanceof HTMLElement
+        ? measurement.firstElementChild
+        : measurement;
+    measurementTextTarget.textContent = text;
     measurement.style.position = "fixed";
     measurement.style.left = "-99999px";
     measurement.style.top = "0";
@@ -278,9 +298,56 @@ export function Grid() {
     if (axis === "column") {
       state.setColumnWidth(index, nextSize);
     } else {
+      clearAutoExpandedRow(state.activeSheetId, index);
       state.setRowHeight(index, nextSize);
     }
-  }, [finishResizeDrag, getAutoFitSize]);
+  }, [clearAutoExpandedRow, finishResizeDrag, getAutoFitSize]);
+
+  const autoAdjustRowHeightForCommittedEdit = useCallback((row: number, sheetId: string) => {
+    const state = useSpreadsheetStore.getState();
+    if (state.activeSheetId !== sheetId) return;
+
+    const sheet = state.sheets[sheetId];
+    if (!sheet) return;
+
+    const key = rowKey(sheetId, row);
+    const baseHeight =
+      autoExpandedRowBaseHeightsRef.current.get(key)
+      ?? sheet.rowHeights[row]
+      ?? DEFAULT_ROW_HEIGHT;
+
+    let nextHeight = baseHeight;
+
+    for (let col = 0; col < cols; col++) {
+      const merge = getMergeInfo(sheet, { row, col });
+      if (merge && !merge.isAnchor) continue;
+      if (merge) {
+        const bounds = normalizeBounds(merge.region);
+        if (bounds.bottomRight.row > bounds.topLeft.row) continue;
+      }
+
+      const anchor = merge?.anchor ?? { row, col };
+      const cell = sheet.cells[cellKey(anchor.row, anchor.col)];
+      const text = formatCellValue(cell);
+      if (text === "") continue;
+
+      const lineCount = Math.max(1, text.split(/\r?\n/).length);
+      nextHeight = Math.max(nextHeight, baseHeight + ((lineCount - 1) * CELL_LINE_HEIGHT));
+    }
+
+    if (nextHeight > baseHeight) {
+      autoExpandedRowBaseHeightsRef.current.set(key, baseHeight);
+      if ((sheet.rowHeights[row] ?? DEFAULT_ROW_HEIGHT) !== nextHeight) {
+        state.setRowHeight(row, nextHeight);
+      }
+      return;
+    }
+
+    clearAutoExpandedRow(sheetId, row);
+    if ((sheet.rowHeights[row] ?? DEFAULT_ROW_HEIGHT) !== baseHeight) {
+      state.setRowHeight(row, baseHeight);
+    }
+  }, [clearAutoExpandedRow, cols, rowKey]);
 
   const handleColumnResizeAutoFit = useCallback((col: number) => {
     autoFitResize("column", col);
@@ -614,11 +681,31 @@ export function Grid() {
 
   // Refocus grid when editing ends
   const editingCell = useSpreadsheetStore((s) => s.editingCell);
+  const editingSheetId = useSpreadsheetStore((s) => s.editingSheetId);
+  const editValue = useSpreadsheetStore((s) => s.editValue);
   useEffect(() => {
-    if (!editingCell) {
-      gridRef.current?.focus();
+    if (editingCell && editingSheetId) {
+      lastEditSnapshotRef.current = {
+        cell: { row: editingCell.row, col: editingCell.col },
+        sheetId: editingSheetId,
+        value: editValue,
+      };
+      return;
     }
-  }, [editingCell]);
+
+    const lastEdit = lastEditSnapshotRef.current;
+    gridRef.current?.focus();
+    if (!lastEdit) return;
+
+    lastEditSnapshotRef.current = null;
+    const state = useSpreadsheetStore.getState();
+    const committedInput = state.getCellData(lastEdit.sheetId, lastEdit.cell.row, lastEdit.cell.col)?.input;
+    if (committedInput !== lastEdit.value) return;
+
+    requestAnimationFrame(() => {
+      autoAdjustRowHeightForCommittedEdit(lastEdit.cell.row, lastEdit.sheetId);
+    });
+  }, [autoAdjustRowHeightForCommittedEdit, editValue, editingCell, editingSheetId]);
 
   const gridRect = resizePreview ? gridRef.current?.getBoundingClientRect() ?? null : null;
   const resizeCursor = resizePreview?.axis === "column" ? "col-resize" : "row-resize";

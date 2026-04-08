@@ -2,6 +2,8 @@ import { useEffect, useRef } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { coordToLabel, cellKey } from "../engine/core/cell-address";
 
+const FORMULA_BAR_HEIGHT = 28;
+
 export function FormulaBar() {
   const activeCell = useSpreadsheetStore((s) => s.selection.activeCell);
   const editingCell = useSpreadsheetStore((s) => s.editingCell);
@@ -18,7 +20,7 @@ export function FormulaBar() {
     return sheet?.cells[cellKey(s.selection.activeCell.row, s.selection.activeCell.col)];
   });
 
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const lastKnownSelection = useRef({
     start: editorSelectionStart,
     end: editorSelectionEnd,
@@ -65,17 +67,35 @@ export function FormulaBar() {
     }
   };
 
+  const applySelectionFromStore = () => {
+    const input = inputRef.current;
+    if (!input) return;
+
+    input.setSelectionRange(editorSelectionStart, editorSelectionEnd);
+    lastKnownSelection.current = {
+      start: editorSelectionStart,
+      end: editorSelectionEnd,
+    };
+  };
+
   return (
-    <div className="flex items-center h-[28px] border-b border-gray-300 bg-white">
+    <div
+      data-testid="formula-bar"
+      className="flex items-stretch border-b border-gray-300 bg-white"
+      style={{ height: `${FORMULA_BAR_HEIGHT}px` }}
+    >
       <div className="w-[80px] text-center text-[13px] font-medium border-r border-gray-300 bg-gray-50 h-full flex items-center justify-center select-none">
         {label}
       </div>
-      <div className="flex-1 flex items-center px-1">
-        <span className="text-gray-400 text-[13px] mr-1 select-none italic">fx</span>
-        <input
+      <div className="flex flex-1 items-start px-1">
+        <span className="mr-1 select-none pt-1 text-[13px] italic text-gray-400">fx</span>
+        <textarea
           ref={inputRef}
           aria-label="Formula bar"
-          className="flex-1 h-full outline-none text-[13px] bg-transparent"
+          className="h-full flex-1 resize-none overflow-y-auto bg-transparent py-1 text-[13px] leading-5 outline-none whitespace-pre-wrap break-words"
+          rows={1}
+          spellCheck={false}
+          style={{ height: `${FORMULA_BAR_HEIGHT}px` }}
           value={displayValue}
           onChange={(e) => {
             if (!editingCell) {
@@ -83,7 +103,7 @@ export function FormulaBar() {
             } else {
               setEditValue(e.target.value);
             }
-            setTimeout(() => handleCursorChange(), 0);
+            requestAnimationFrame(() => handleCursorChange());
           }}
           onKeyUp={handleCursorChange}
           onClick={handleCursorChange}
@@ -91,7 +111,7 @@ export function FormulaBar() {
             if (!editingCell) {
               startEditing();
             } else {
-              handleCursorChange();
+              applySelectionFromStore();
             }
           }}
           onKeyDown={(e) => {

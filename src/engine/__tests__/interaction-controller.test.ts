@@ -52,6 +52,32 @@ describe("SpreadsheetInteractionController keyboard routing", () => {
     expect(controller.getState().keyboardTarget).toBe("grid");
   });
 
+  it("inserts a soft line break from the cell editor without committing", () => {
+    session.startEditing("42");
+
+    expect(controller.handleEditorKey({ key: "Enter", alt: true }, "cell")).toBe(true);
+    expect(session.getState().editingCell).toEqual({ row: 0, col: 0 });
+    expect(session.getState().editValue).toBe("42\n");
+    expect(session.getState()).toMatchObject({
+      editorSelectionStart: 3,
+      editorSelectionEnd: 3,
+    });
+    expect(controller.getState()).toMatchObject({
+      keyboardTarget: "editor",
+      pointerMode: "idle",
+    });
+  });
+
+  it("inserts a soft line break from the formula bar without committing", () => {
+    session.startEditing("42");
+
+    expect(controller.handleEditorKey({ key: "Enter", ctrl: true }, "formulaBar")).toBe(true);
+    expect(session.getState().editingCell).toEqual({ row: 0, col: 0 });
+    expect(session.getState().editValue).toBe("42\n");
+    expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 0 });
+    expect(controller.getState().keyboardTarget).toBe("editor");
+  });
+
   it("cancels editing from the editor surface and restores grid routing", () => {
     session.startEditing("42");
 

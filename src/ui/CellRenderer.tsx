@@ -116,9 +116,8 @@ export const CellRenderer = memo(function CellRenderer({ row, col }: CellRendere
 
   return (
     <div
-      className="relative flex h-full w-full items-center overflow-hidden text-ellipsis whitespace-nowrap px-1 text-[13px] select-none"
+      className="relative flex h-full w-full items-center overflow-hidden px-1 text-[13px] select-none"
       style={{
-        textAlign: align as "left" | "center" | "right",
         justifyContent: getJustifyContent(align),
         fontWeight: cell?.format?.bold ? "bold" : "normal",
         fontStyle: cell?.format?.italic ? "italic" : "normal",
@@ -131,7 +130,12 @@ export const CellRenderer = memo(function CellRenderer({ row, col }: CellRendere
         borderLeft,
       }}
     >
-      {displayValue}
+      <div
+        className="w-full break-words whitespace-pre-wrap leading-5"
+        style={{ textAlign: align as "left" | "center" | "right" }}
+      >
+        {displayValue}
+      </div>
     </div>
   );
 });

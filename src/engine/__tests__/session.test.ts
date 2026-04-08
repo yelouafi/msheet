@@ -58,6 +58,23 @@ describe("SpreadsheetSession editing lifecycle", () => {
     });
   });
 
+  it("commits multiline text as a literal string value", () => {
+    session.startEditing("hello");
+    session.insertText("\nworld");
+
+    expect(session.getState().editValue).toBe("hello\nworld");
+    expect(session.getState()).toMatchObject({
+      editorSelectionStart: 11,
+      editorSelectionEnd: 11,
+    });
+
+    session.commitEdit();
+
+    const cell = engine.getCellData(activeSheetId(session), 0, 0);
+    expect(cell?.input).toBe("hello\nworld");
+    expect(cell?.value).toBe("hello\nworld");
+  });
+
   it("finishes active formula ref insertion before accepting more typed text", () => {
     session.startEditing("=");
     session.insertFormulaRef({ row: 0, col: 0 });
