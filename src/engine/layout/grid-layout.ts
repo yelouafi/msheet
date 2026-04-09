@@ -124,31 +124,31 @@ export function getBoundsSideLayoutRect(
   switch (side) {
     case "top":
       return {
-        left: rect.left - half,
+        left: rect.left,
         top: rect.top - half,
-        width: rect.width + strokeWidth,
+        width: rect.width,
         height: strokeWidth,
       };
     case "right":
       return {
         left: rect.left + rect.width - half,
-        top: rect.top - half,
+        top: rect.top,
         width: strokeWidth,
-        height: rect.height + strokeWidth,
+        height: rect.height,
       };
     case "bottom":
       return {
-        left: rect.left - half,
+        left: rect.left,
         top: rect.top + rect.height - half,
-        width: rect.width + strokeWidth,
+        width: rect.width,
         height: strokeWidth,
       };
     case "left":
       return {
         left: rect.left - half,
-        top: rect.top - half,
+        top: rect.top,
         width: strokeWidth,
-        height: rect.height + strokeWidth,
+        height: rect.height,
       };
   }
 }
@@ -176,9 +176,9 @@ export function getBorderEdgeLayoutRect(
     }
 
     return {
-      left: left - half,
+      left,
       top: top - half,
-      width: (right - left) + strokeWidth,
+      width: right - left,
       height: strokeWidth,
     };
   }
@@ -197,9 +197,9 @@ export function getBorderEdgeLayoutRect(
 
   return {
     left: left - half,
-    top: top - half,
+    top,
     width: strokeWidth,
-    height: (bottom - top) + strokeWidth,
+    height: bottom - top,
   };
 }
 

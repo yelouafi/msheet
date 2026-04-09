@@ -698,15 +698,15 @@ describe("Spreadsheet DOM interactions", () => {
     expect(topEdge).toBeInstanceOf(HTMLDivElement);
     expect(leftEdge).toBeInstanceOf(HTMLDivElement);
     expect(topEdge?.style.transform).toBe("");
-    expect(topEdge?.style.left).toBe("-1.5px");
+    expect(topEdge?.style.left).toBe("0px");
     expect(topEdge?.style.top).toBe("-1.5px");
-    expect(topEdge?.style.width).toBe("103px");
+    expect(topEdge?.style.width).toBe("100px");
     expect(topEdge?.style.height).toBe("3px");
     expect(leftEdge?.style.transform).toBe("");
     expect(leftEdge?.style.left).toBe("-1.5px");
-    expect(leftEdge?.style.top).toBe("-1.5px");
+    expect(leftEdge?.style.top).toBe("0px");
     expect(leftEdge?.style.width).toBe("3px");
-    expect(leftEdge?.style.height).toBe("27px");
+    expect(leftEdge?.style.height).toBe("24px");
   });
 
   it("renders the active selection outline as a centered overlay", () => {
@@ -716,12 +716,67 @@ describe("Spreadsheet DOM interactions", () => {
 
     const content = getCellContent(container, 0, 0);
     const outline = within(container).getByTestId("selection-outline") as HTMLDivElement;
+    const top = outline.querySelector('[data-selection-side="top"]') as HTMLDivElement | null;
+    const left = outline.querySelector('[data-selection-side="left"]') as HTMLDivElement | null;
 
     expect(content.style.boxShadow).toBe("");
-    expect(outline.style.left).toBe("-0.5px");
-    expect(outline.style.top).toBe("-0.5px");
-    expect(outline.style.width).toBe("101px");
-    expect(outline.style.height).toBe("25px");
+    expect(outline.style.left).toBe("0px");
+    expect(outline.style.top).toBe("0px");
+    expect(outline.style.width).toBe("100px");
+    expect(outline.style.height).toBe("24px");
+    expect(top?.style.left).toBe("0px");
+    expect(top?.style.top).toBe("-0.5px");
+    expect(top?.style.width).toBe("100px");
+    expect(top?.style.height).toBe("1px");
+    expect(left?.style.left).toBe("-0.5px");
+    expect(left?.style.top).toBe("0px");
+    expect(left?.style.width).toBe("1px");
+    expect(left?.style.height).toBe("24px");
+  });
+
+  it("traces the baseline grid with exact-length centered strokes", () => {
+    const { container } = render(<Spreadsheet />);
+
+    const content = getCellContent(container, 0, 0);
+
+    expect(content.style.backgroundSize).toContain("100% 1px");
+    expect(content.style.backgroundSize).not.toContain("calc(100% +");
+  });
+
+  it("renders formula reference highlights on the same centered edge geometry", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const grid = getGrid(container);
+
+    act(() => {
+      useSpreadsheetStore.getState().setActiveCell({ row: 0, col: 2 });
+    });
+
+    grid.focus();
+    await user.keyboard("=");
+    clickCell(container, 0, 0);
+
+    await waitFor(() => {
+      const outline = container.querySelector('[data-formula-ref-index="0"]');
+      expect(outline).toBeInstanceOf(HTMLDivElement);
+    });
+
+    const outline = container.querySelector('[data-formula-ref-index="0"]') as HTMLDivElement | null;
+    const left = outline?.querySelector('[data-formula-ref-side="left"]') as HTMLDivElement | null;
+    const top = outline?.querySelector('[data-formula-ref-side="top"]') as HTMLDivElement | null;
+
+    expect(outline?.style.left).toBe("0px");
+    expect(outline?.style.top).toBe("0px");
+    expect(outline?.style.width).toBe("100px");
+    expect(outline?.style.height).toBe("24px");
+    expect(left?.style.left).toBe("-1px");
+    expect(left?.style.top).toBe("0px");
+    expect(left?.style.width).toBe("2px");
+    expect(left?.style.height).toBe("24px");
+    expect(top?.style.left).toBe("0px");
+    expect(top?.style.top).toBe("-1px");
+    expect(top?.style.width).toBe("100px");
+    expect(top?.style.height).toBe("2px");
   });
 
   it("virtualizes offscreen cells and mounts them after scrolling into view", async () => {

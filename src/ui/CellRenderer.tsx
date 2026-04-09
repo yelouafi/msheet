@@ -37,16 +37,16 @@ function buildBorderOverlayStyle(strokes: {
     images.push(`linear-gradient(${stroke.color}, ${stroke.color})`);
     switch (side) {
       case "top":
-        sizes.push(`calc(100% + ${stroke.width}px) ${stroke.width}px`);
-        positions.push(`calc(0px - ${stroke.width / 2}px) top`);
+        sizes.push(`100% ${stroke.width}px`);
+        positions.push(`left calc(0px - ${stroke.width / 2}px)`);
         break;
       case "right":
         sizes.push(`${stroke.width}px 100%`);
         positions.push(`calc(100% - ${stroke.width / 2}px) top`);
         break;
       case "bottom":
-        sizes.push(`calc(100% + ${stroke.width}px) ${stroke.width}px`);
-        positions.push(`calc(0px - ${stroke.width / 2}px) bottom`);
+        sizes.push(`100% ${stroke.width}px`);
+        positions.push(`left calc(100% - ${stroke.width / 2}px)`);
         break;
       case "left":
         sizes.push(`${stroke.width}px 100%`);

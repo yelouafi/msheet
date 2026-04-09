@@ -70,9 +70,9 @@ describe("grid layout metrics", () => {
       line: 0,
       offset: 0,
     }, 3)).toEqual({
-      left: -1.5,
+      left: 0,
       top: -1.5,
-      width: 103,
+      width: 100,
       height: 3,
     });
 
@@ -82,9 +82,9 @@ describe("grid layout metrics", () => {
       offset: 0,
     }, 3)).toEqual({
       left: -1.5,
-      top: -1.5,
+      top: 0,
       width: 3,
-      height: 27,
+      height: 24,
     });
   });
 
@@ -100,9 +100,9 @@ describe("grid layout metrics", () => {
       topLeft: { row: 0, col: 0 },
       bottomRight: { row: 1, col: 1 },
     }, "bottom", 1)).toEqual({
-      left: -0.5,
+      left: 0,
       top: 47.5,
-      width: 201,
+      width: 200,
       height: 1,
     });
 

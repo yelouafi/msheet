@@ -1,17 +1,60 @@
+import type { CSSProperties } from "react";
 import { useFormulaRefs } from "../store/selectors";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import type { CellCoord } from "../engine/core/types";
 import {
   getBoundsLayoutRect,
+  getBoundsSideLayoutRect,
   type GridLayoutMetrics,
+  type LayoutRect,
 } from "../engine/layout";
-import {
-  getCenteredStrokeFrameRect,
-  rectToStyle,
-} from "./layout/sheet-layout";
+import { rectToStyle } from "./layout/sheet-layout";
 
 interface RefHighlightOverlayProps {
   layout: GridLayoutMetrics;
+}
+
+const REF_HIGHLIGHT_WIDTH = 2;
+
+function buildReferenceBounds(cells: CellCoord[]) {
+  if (cells.length === 0) return null;
+
+  let minRow = Infinity;
+  let maxRow = -Infinity;
+  let minCol = Infinity;
+  let maxCol = -Infinity;
+
+  for (const cell of cells) {
+    minRow = Math.min(minRow, cell.row);
+    maxRow = Math.max(maxRow, cell.row);
+    minCol = Math.min(minCol, cell.col);
+    maxCol = Math.max(maxCol, cell.col);
+  }
+
+  return {
+    topLeft: { row: minRow, col: minCol },
+    bottomRight: { row: maxRow, col: maxCol },
+  };
+}
+
+function getDashedStrokeStyle(
+  sideRect: LayoutRect,
+  frameRect: LayoutRect,
+  axis: "horizontal" | "vertical",
+  color: string,
+): CSSProperties {
+  return {
+    ...rectToStyle({
+      left: sideRect.left - frameRect.left,
+      top: sideRect.top - frameRect.top,
+      width: sideRect.width,
+      height: sideRect.height,
+    }),
+    backgroundImage: axis === "horizontal"
+      ? `repeating-linear-gradient(90deg, ${color} 0 6px, transparent 6px 10px)`
+      : `repeating-linear-gradient(180deg, ${color} 0 6px, transparent 6px 10px)`,
+    backgroundRepeat: "repeat",
+  };
 }
 
 /**
@@ -31,41 +74,59 @@ export function RefHighlightOverlay({ layout }: RefHighlightOverlayProps) {
   // The editing sheet name — refs without a sheet qualifier belong to this sheet
   const editingSheetName = editingSheetId ? sheets[editingSheetId]?.name : activeSheetName;
 
-  function getRect(cells: CellCoord[]) {
-    if (cells.length === 0) return null;
-    let minRow = Infinity, maxRow = -Infinity, minCol = Infinity, maxCol = -Infinity;
-    for (const c of cells) {
-      minRow = Math.min(minRow, c.row);
-      maxRow = Math.max(maxRow, c.row);
-      minCol = Math.min(minCol, c.col);
-      maxCol = Math.max(maxCol, c.col);
-    }
-
-    return getBoundsLayoutRect(layout, {
-      topLeft: { row: minRow, col: minCol },
-      bottomRight: { row: maxRow, col: maxCol },
-    });
-  }
-
   return (
     <>
       {formulaRefs.map((ref, i) => {
         // Only show highlights for refs that belong to the currently viewed sheet
         const refSheetName = ref.sheet ?? editingSheetName;
         if (refSheetName !== activeSheetName) return null;
-        const rect = getRect(ref.cells);
+        const bounds = buildReferenceBounds(ref.cells);
+        if (!bounds) return null;
+        const rect = getBoundsLayoutRect(layout, bounds);
         if (!rect) return null;
-        const frame = getCenteredStrokeFrameRect(rect, 2);
+        const sides = {
+          top: getBoundsSideLayoutRect(layout, bounds, "top", REF_HIGHLIGHT_WIDTH),
+          right: getBoundsSideLayoutRect(layout, bounds, "right", REF_HIGHLIGHT_WIDTH),
+          bottom: getBoundsSideLayoutRect(layout, bounds, "bottom", REF_HIGHLIGHT_WIDTH),
+          left: getBoundsSideLayoutRect(layout, bounds, "left", REF_HIGHLIGHT_WIDTH),
+        };
+
         return (
           <div
             key={i}
-            className="absolute pointer-events-none z-[5]"
-            style={{
-              ...rectToStyle(frame),
-              border: `2px dashed ${ref.color}`,
-              borderRadius: "1px",
-            }}
-          />
+            data-formula-ref-index={i}
+            className="absolute pointer-events-none z-[5] overflow-visible"
+            style={rectToStyle(rect)}
+          >
+            {sides.top ? (
+              <div
+                data-formula-ref-side="top"
+                className="absolute"
+                style={getDashedStrokeStyle(sides.top, rect, "horizontal", ref.color)}
+              />
+            ) : null}
+            {sides.right ? (
+              <div
+                data-formula-ref-side="right"
+                className="absolute"
+                style={getDashedStrokeStyle(sides.right, rect, "vertical", ref.color)}
+              />
+            ) : null}
+            {sides.bottom ? (
+              <div
+                data-formula-ref-side="bottom"
+                className="absolute"
+                style={getDashedStrokeStyle(sides.bottom, rect, "horizontal", ref.color)}
+              />
+            ) : null}
+            {sides.left ? (
+              <div
+                data-formula-ref-side="left"
+                className="absolute"
+                style={getDashedStrokeStyle(sides.left, rect, "vertical", ref.color)}
+              />
+            ) : null}
+          </div>
         );
       })}
     </>

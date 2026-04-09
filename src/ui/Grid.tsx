@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { getAutofillPlan, type AutofillPlan } from "../engine/autofill";
 import { CellRenderer } from "./CellRenderer";
@@ -10,6 +10,7 @@ import { RefHighlightOverlay } from "./RefHighlightOverlay";
 import { ColumnHeaderCell } from "./ColumnHeader";
 import { RowHeaderCell } from "./RowHeader";
 import { getCellFromClientPoint, useActiveSheetLayoutMetrics } from "./layout/sheet-layout";
+import { useGridWindow } from "./layout/use-grid-window";
 import { useCellMergeState } from "../store/selectors";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, ROW_HEADER_WIDTH, COL_HEADER_HEIGHT } from "../engine/config";
 import { SPREADSHEET_CLIPBOARD_MIME } from "../engine/clipboard";
@@ -17,7 +18,6 @@ import { cellKey } from "../engine/core/cell-address";
 import type { CellData, MergeRegion, Worksheet } from "../engine/core/types";
 import {
   getBoundsLayoutRect,
-  getVisibleGridWindow,
   gridWindowToBounds,
   type GridLayoutMetrics,
   type GridWindow,
@@ -28,8 +28,6 @@ import { formatCellValue } from "./cell-display";
 const MIN_COL_WIDTH = 30;
 const MIN_ROW_HEIGHT = 16;
 const CELL_LINE_HEIGHT = 20;
-const VIRTUAL_OVERSCAN_X = 240;
-const VIRTUAL_OVERSCAN_Y = 96;
 
 type ResizeAxis = "column" | "row";
 
@@ -56,13 +54,6 @@ interface EditSnapshot {
   cell: { row: number; col: number };
   sheetId: string;
   value: string;
-}
-
-interface GridViewportState {
-  scrollLeft: number;
-  scrollTop: number;
-  width: number;
-  height: number;
 }
 
 function restoreEditorFocus(target: Element | null) {
@@ -93,12 +84,6 @@ export function Grid() {
   const lastEditSnapshotRef = useRef<EditSnapshot | null>(null);
   const autoExpandedRowBaseHeightsRef = useRef(new Map<string, number>());
   const layout = useActiveSheetLayoutMetrics();
-  const [viewport, setViewport] = useState<GridViewportState>({
-    scrollLeft: 0,
-    scrollTop: 0,
-    width: 0,
-    height: 0,
-  });
   const [fillPreview, setFillPreview] = useState<AutofillPlan | null>(null);
   const [isFillDragging, setIsFillDragging] = useState(false);
   const [resizePreview, setResizePreview] = useState<ResizePreview | null>(null);
@@ -114,68 +99,12 @@ export function Grid() {
     autoExpandedRowBaseHeightsRef.current.delete(rowKey(sheetId, row));
   }, [rowKey]);
 
-  const measureViewport = useCallback(() => {
-    const grid = gridRef.current;
-    if (!grid) return;
-
-    const rect = grid.getBoundingClientRect();
-    const next: GridViewportState = {
-      scrollLeft: grid.scrollLeft,
-      scrollTop: grid.scrollTop,
-      width: rect.width,
-      height: rect.height,
-    };
-
-    setViewport((current) =>
-      current.scrollLeft === next.scrollLeft &&
-      current.scrollTop === next.scrollTop &&
-      current.width === next.width &&
-      current.height === next.height
-        ? current
-        : next,
-    );
-  }, []);
-
-  useLayoutEffect(() => {
-    measureViewport();
-
-    const handleResize = () => {
-      measureViewport();
-    };
-
-    window.addEventListener("resize", handleResize);
-    return () => {
-      window.removeEventListener("resize", handleResize);
-    };
-  }, [measureViewport]);
-
-  const handleGridScroll = useCallback(() => {
-    measureViewport();
-  }, [measureViewport]);
-
-  const effectiveViewport = useMemo(() => {
-    const fallbackWidth = typeof window === "undefined" ? 0 : window.innerWidth;
-    const fallbackHeight = typeof window === "undefined" ? 0 : window.innerHeight;
-
-    return {
-      left: viewport.scrollLeft,
-      top: viewport.scrollTop,
-      width: Math.max(0, (viewport.width || fallbackWidth) - ROW_HEADER_WIDTH),
-      height: Math.max(0, (viewport.height || fallbackHeight) - COL_HEADER_HEIGHT),
-    };
-  }, [viewport]);
-
-  const visibleWindow = useMemo(() => {
-    return getVisibleGridWindow(layout, effectiveViewport, {
-      x: VIRTUAL_OVERSCAN_X,
-      y: VIRTUAL_OVERSCAN_Y,
-    }) ?? {
-      rowStart: 0,
-      rowEnd: Math.max(0, rows - 1),
-      colStart: 0,
-      colEnd: Math.max(0, cols - 1),
-    };
-  }, [cols, effectiveViewport, layout, rows]);
+  const { visibleWindow, handleScroll: handleGridScroll } = useGridWindow({
+    gridRef,
+    layout,
+    rows,
+    cols,
+  });
 
   const getCellFromPoint = useCallback(
     (
