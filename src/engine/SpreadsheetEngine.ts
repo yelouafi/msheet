@@ -1,4 +1,4 @@
-import type { CellCoord, CellData, CellFormat, Worksheet } from "./core/types";
+import type { BorderStyle, CellCoord, CellData, CellFormat, Worksheet } from "./core/types";
 import { cellKey } from "./core/cell-address";
 import { DEFAULT_COLS, DEFAULT_ROWS } from "./config";
 import type { SpreadsheetDocumentState } from "./document-state";
@@ -8,6 +8,10 @@ import {
   cloneDocument,
 } from "./history";
 import { renameSheetRefsInFormula } from "./formula/sheet-names";
+import {
+  createBorderStyle,
+  migrateLegacyBorders,
+} from "./formatting";
 import {
   boundsToRegion,
   ensureSheetMerges,
@@ -55,6 +59,11 @@ export interface MergeCommandResult {
 export interface CellFormatPatch {
   coord: CellCoord;
   format: Partial<CellFormat>;
+}
+
+export interface BorderEdgePatch {
+  key: string;
+  style: BorderStyle | null;
 }
 
 /**
@@ -229,6 +238,35 @@ export class SpreadsheetEngine {
           sheet.cells[key] = { input: "", value: null };
         }
         sheet.cells[key].format = { ...sheet.cells[key].format, ...format };
+      }
+    }, { recalc: false });
+  }
+
+  /**
+   * Applies border edge patches without recalculating formulas.
+   */
+  patchBorderEdges(
+    sheetId: string,
+    patches: Iterable<BorderEdgePatch>,
+  ): void {
+    this.updateDocument((document) => {
+      const sheet = document.sheets[sheetId];
+      if (!sheet) return;
+
+      const mergedPatches = new Map<string, BorderStyle | null>();
+      for (const patch of patches) {
+        mergedPatches.set(
+          patch.key,
+          patch.style ? createBorderStyle(patch.style) : null,
+        );
+      }
+
+      for (const [key, style] of mergedPatches) {
+        if (style) {
+          sheet.borderEdges[key] = style;
+        } else {
+          delete sheet.borderEdges[key];
+        }
       }
     }, { recalc: false });
   }
@@ -442,14 +480,16 @@ export class SpreadsheetEngine {
   }
 
   private createSheet(id: string, name: string): Worksheet {
-    return { id, name, cells: {}, merges: {}, columnWidths: {}, rowHeights: {} };
+    return { id, name, cells: {}, borderEdges: {}, merges: {}, columnWidths: {}, rowHeights: {} };
   }
 
   private initState(): Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder"> {
     const persisted = this.persistence?.load() ?? null;
     if (persisted) {
       for (const sheet of Object.values(persisted.sheets)) {
+        sheet.borderEdges ??= {};
         sheet.merges ??= {};
+        migrateLegacyBorders(sheet as Worksheet);
         for (const cell of Object.values(sheet.cells)) {
           parseInput(cell as CellData);
         }

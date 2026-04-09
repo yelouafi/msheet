@@ -1,12 +1,23 @@
 import { useFormulaRefs } from "../store/selectors";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "../engine/config";
 import type { CellCoord } from "../engine/core/types";
+import {
+  getBoundsLayoutRect,
+  type GridLayoutMetrics,
+} from "../engine/layout";
+import {
+  getCenteredStrokeFrameRect,
+  rectToStyle,
+} from "./layout/sheet-layout";
+
+interface RefHighlightOverlayProps {
+  layout: GridLayoutMetrics;
+}
 
 /**
  * Renders colored dashed borders on cells referenced by the formula being edited.
  */
-export function RefHighlightOverlay() {
+export function RefHighlightOverlay({ layout }: RefHighlightOverlayProps) {
   const formulaRefs = useFormulaRefs();
   const activeSheetId = useSpreadsheetStore((s) => s.activeSheetId);
   const editingSheetId = useSpreadsheetStore((s) => s.editingSheetId);
@@ -20,7 +31,7 @@ export function RefHighlightOverlay() {
   // The editing sheet name — refs without a sheet qualifier belong to this sheet
   const editingSheetName = editingSheetId ? sheets[editingSheetId]?.name : activeSheetName;
 
-  function getRect(cells: CellCoord[]): { left: number; top: number; width: number; height: number } | null {
+  function getRect(cells: CellCoord[]) {
     if (cells.length === 0) return null;
     let minRow = Infinity, maxRow = -Infinity, minCol = Infinity, maxCol = -Infinity;
     for (const c of cells) {
@@ -30,16 +41,10 @@ export function RefHighlightOverlay() {
       maxCol = Math.max(maxCol, c.col);
     }
 
-    let left = 0;
-    for (let c = 0; c < minCol; c++) left += sheet.columnWidths[c] ?? DEFAULT_COL_WIDTH;
-    let top = 0;
-    for (let r = 0; r < minRow; r++) top += sheet.rowHeights[r] ?? DEFAULT_ROW_HEIGHT;
-    let width = 0;
-    for (let c = minCol; c <= maxCol; c++) width += sheet.columnWidths[c] ?? DEFAULT_COL_WIDTH;
-    let height = 0;
-    for (let r = minRow; r <= maxRow; r++) height += sheet.rowHeights[r] ?? DEFAULT_ROW_HEIGHT;
-
-    return { left, top, width, height };
+    return getBoundsLayoutRect(layout, {
+      topLeft: { row: minRow, col: minCol },
+      bottomRight: { row: maxRow, col: maxCol },
+    });
   }
 
   return (
@@ -50,15 +55,13 @@ export function RefHighlightOverlay() {
         if (refSheetName !== activeSheetName) return null;
         const rect = getRect(ref.cells);
         if (!rect) return null;
+        const frame = getCenteredStrokeFrameRect(rect, 2);
         return (
           <div
             key={i}
             className="absolute pointer-events-none z-[5]"
             style={{
-              left: `${rect.left}px`,
-              top: `${rect.top}px`,
-              width: `${rect.width}px`,
-              height: `${rect.height}px`,
+              ...rectToStyle(frame),
               border: `2px dashed ${ref.color}`,
               borderRadius: "1px",
             }}

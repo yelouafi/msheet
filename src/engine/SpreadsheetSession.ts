@@ -9,7 +9,7 @@ import {
   type SpreadsheetClipboardPayload,
 } from "./clipboard";
 import { coordToLabel, cellKey } from "./core/cell-address";
-import type { CellCoord, CellData, CellFormat } from "./core/types";
+import type { BorderStyle, CellCoord, CellData, CellFormat } from "./core/types";
 import { SpreadsheetEngine } from "./SpreadsheetEngine";
 import { getAutofillPlan, isAutofillVertical } from "./autofill";
 import {
@@ -24,8 +24,16 @@ import {
   serializeSheetName,
 } from "./formula/sheet-names";
 import {
-  createBorderFormatPatch,
+  DEFAULT_BORDER_COLOR,
+  DEFAULT_BORDER_WIDTH,
+  createBorderEdgeKey,
+  createBorderStyle,
+  getBorderEdgeRefsForSide,
   getBorderSidesForPreset,
+  isBorderEdgeKeyInBounds,
+  normalizeBorderColor,
+  normalizeBorderWidth,
+  translateBorderEdgeKey,
   type BorderPreset,
   type BorderSide,
 } from "./formatting";
@@ -122,6 +130,8 @@ export class SpreadsheetSession {
       redoStack: [],
       clipboard: null,
       clipboardMode: null,
+      nextBorderColor: DEFAULT_BORDER_COLOR,
+      nextBorderWidth: DEFAULT_BORDER_WIDTH,
       editorSelectionStart: 0,
       editorSelectionEnd: 0,
     };
@@ -470,6 +480,17 @@ export class SpreadsheetSession {
         const rowOffset = activeCell.row - topLeft.row;
         const colOffset = activeCell.col - topLeft.col;
 
+        const clearBordersInBounds = (
+          borderEdges: Record<string, BorderStyle>,
+          bounds: RectBounds,
+        ) => {
+          for (const key of Object.keys(borderEdges)) {
+            if (isBorderEdgeKeyInBounds(key, bounds)) {
+              delete borderEdges[key];
+            }
+          }
+        };
+
         if (clipboardMode === "cut") {
           const sourceSheet = document.sheets[clipboard.sourceSheetId];
           if (sourceSheet) {
@@ -481,8 +502,15 @@ export class SpreadsheetSession {
                 cellKey(topLeft.row + relRow, topLeft.col + relCol)
               ];
             }
+
+            clearBordersInBounds(sourceSheet.borderEdges, normalizeBounds({
+              start: topLeft,
+              end: bottomRight,
+            }));
           }
         }
+
+        clearBordersInBounds(sheet.borderEdges, targetBounds);
 
         for (let r = 0; r < rows; r++) {
           for (let c = 0; c < cols; c++) {
@@ -509,6 +537,16 @@ export class SpreadsheetSession {
             parseInput(newCell);
             sheet.cells[dstKey] = newCell;
           }
+        }
+
+        for (const [edgeKey, style] of Object.entries(clipboard.borderEdges ?? {})) {
+          const translated = translateBorderEdgeKey(
+            edgeKey,
+            activeCell.row,
+            activeCell.col,
+          );
+          if (!translated) continue;
+          sheet.borderEdges[translated] = { ...style };
         }
       });
     });
@@ -778,40 +816,69 @@ export class SpreadsheetSession {
   }
 
   /**
+   * Updates the pending border color used by future border applications.
+   */
+  setNextBorderColor(color: string): void {
+    this.set({ nextBorderColor: normalizeBorderColor(color) });
+  }
+
+  /**
+   * Updates the pending border width used by future border applications.
+   */
+  setNextBorderWidth(width: number): void {
+    this.set({ nextBorderWidth: normalizeBorderWidth(width) });
+  }
+
+  /**
    * Applies an Excel-style border preset to the current selection.
    */
   applyBorderPreset(preset: BorderPreset): void {
     const units = this.getSelectedCellUnits();
     if (units.length === 0) return;
 
-    const patches =
-      preset === "none"
-        ? units.map(({ anchor }) => ({
-            coord: anchor,
-            format: createBorderFormatPatch(ALL_BORDER_SIDES, false),
-          }))
-        : preset === "all"
-          ? units.map(({ anchor }) => ({
-              coord: anchor,
-              format: createBorderFormatPatch(ALL_BORDER_SIDES, true),
-            }))
-          : (() => {
-              const selectionBounds = normalizeBounds(getSelectionBounds(this.state.selection));
-              return units.flatMap(({ anchor, bounds }) => {
-                const sides = getBorderSidesForPreset(preset, bounds, selectionBounds);
-                return sides.length > 0
-                  ? [{
-                      coord: anchor,
-                      format: createBorderFormatPatch(sides, true),
-                    }]
-                  : [];
-              });
-            })();
+    const edgePatches = new Map<string, BorderStyle | null>();
+    const nextStyle = createBorderStyle({
+      color: this.state.nextBorderColor,
+      width: this.state.nextBorderWidth,
+    });
+    const selectionBounds = normalizeBounds(getSelectionBounds(this.state.selection));
 
-    if (patches.length === 0) return;
+    const patchSides = (
+      bounds: RectBounds,
+      sides: Iterable<BorderSide>,
+      style: BorderStyle | null,
+    ) => {
+      for (const side of sides) {
+        for (const edge of getBorderEdgeRefsForSide(side, bounds)) {
+          edgePatches.set(
+            createBorderEdgeKey(edge.axis, edge.line, edge.offset),
+            style ? { ...style } : null,
+          );
+        }
+      }
+    };
+
+    for (const { bounds } of units) {
+      if (preset === "none") {
+        patchSides(bounds, ALL_BORDER_SIDES, null);
+        continue;
+      }
+
+      const sides =
+        preset === "all"
+          ? ALL_BORDER_SIDES
+          : getBorderSidesForPreset(preset, bounds, selectionBounds);
+      if (sides.length === 0) continue;
+      patchSides(bounds, sides, nextStyle);
+    }
+
+    if (edgePatches.size === 0) return;
 
     this.withDocumentHistory(() => {
-      this.engine.formatCellPatches(this.state.activeSheetId, patches);
+      this.engine.patchBorderEdges(
+        this.state.activeSheetId,
+        [...edgePatches].map(([key, style]) => ({ key, style })),
+      );
     });
   }
 
@@ -1015,6 +1082,7 @@ export class SpreadsheetSession {
 
     const bounds = getSelectionBounds(selection);
     const cells: SpreadsheetClipboard["cells"] = {};
+    const borderEdges: SpreadsheetClipboard["borderEdges"] = {};
     for (const coord of iterateSelection(selection)) {
       const key = cellKey(coord.row, coord.col);
       const cell = sheet.cells[key];
@@ -1030,8 +1098,19 @@ export class SpreadsheetSession {
         : null;
     }
 
+    for (const [key, style] of Object.entries(sheet.borderEdges)) {
+      if (!isBorderEdgeKeyInBounds(key, bounds)) continue;
+      const relativeKey = translateBorderEdgeKey(
+        key,
+        -bounds.topLeft.row,
+        -bounds.topLeft.col,
+      );
+      if (!relativeKey) continue;
+      borderEdges[relativeKey] = { ...style };
+    }
+
     this.set({
-      clipboard: { cells, bounds, sourceSheetId: activeSheetId },
+      clipboard: { cells, borderEdges, bounds, sourceSheetId: activeSheetId },
       clipboardMode: "copy",
     });
   }
@@ -1413,6 +1492,8 @@ function shallowEqualSessionState(a: SessionState, b: SessionState): boolean {
     a.redoStack === b.redoStack &&
     a.clipboard === b.clipboard &&
     a.clipboardMode === b.clipboardMode &&
+    a.nextBorderColor === b.nextBorderColor &&
+    a.nextBorderWidth === b.nextBorderWidth &&
     a.editorSelectionStart === b.editorSelectionStart &&
     a.editorSelectionEnd === b.editorSelectionEnd
   );

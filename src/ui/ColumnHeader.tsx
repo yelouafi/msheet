@@ -1,4 +1,5 @@
 import { memo, useCallback } from "react";
+import { COL_HEADER_HEIGHT } from "../engine/config";
 import { colToLetter } from "../engine/core/cell-address";
 
 interface ColumnHeaderProps {
@@ -35,7 +36,7 @@ export const ColumnHeaderCell = memo(function ColumnHeaderCell({
   return (
     <div
       className="relative flex items-center justify-center bg-gray-50 border-r border-b border-gray-300 text-[12px] font-medium text-gray-600 select-none"
-      style={{ width: `${width}px` }}
+      style={{ width: `${width}px`, height: `${COL_HEADER_HEIGHT}px` }}
     >
       {colToLetter(col)}
       <div

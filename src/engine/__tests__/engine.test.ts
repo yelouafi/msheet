@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { SpreadsheetEngine } from "../SpreadsheetEngine";
 import { ErrorType, SpreadsheetError } from "../core/errors";
 import { cellKey } from "../core/cell-address";
+import { createBorderEdgeKey, getCellBorderStyle } from "../formatting";
 
 function createEngine() {
   return new SpreadsheetEngine({ persistence: null, rows: 20, cols: 10 });
@@ -171,27 +172,33 @@ describe("SpreadsheetEngine document commands", () => {
   });
 
   it("applies individual border patches in a single pass", () => {
-    engine.setCellInput(sheetId, 0, 0, "A");
-    engine.setCellInput(sheetId, 0, 1, "B");
-
-    engine.formatCellPatches(sheetId, [
+    engine.patchBorderEdges(sheetId, [
       {
-        coord: { row: 0, col: 0 },
-        format: { borderTop: true, borderLeft: true },
+        key: createBorderEdgeKey("horizontal", 0, 0),
+        style: { color: "#ff0000", width: 3 },
       },
       {
-        coord: { row: 0, col: 1 },
-        format: { borderRight: true, borderBottom: true },
+        key: createBorderEdgeKey("vertical", 2, 0),
+        style: { color: "#111827", width: 1 },
+      },
+      {
+        key: createBorderEdgeKey("horizontal", 1, 1),
+        style: { color: "#111827", width: 1 },
       },
     ]);
 
-    expect(engine.getCellData(sheetId, 0, 0)?.format).toMatchObject({
-      borderTop: true,
-      borderLeft: true,
+    const borderEdges = engine.getState().sheets[sheetId].borderEdges;
+    expect(getCellBorderStyle(borderEdges, 0, 0, "top")).toMatchObject({
+      color: "#ff0000",
+      width: 3,
     });
-    expect(engine.getCellData(sheetId, 0, 1)?.format).toMatchObject({
-      borderRight: true,
-      borderBottom: true,
+    expect(getCellBorderStyle(borderEdges, 0, 1, "right")).toMatchObject({
+      color: "#111827",
+      width: 1,
+    });
+    expect(getCellBorderStyle(borderEdges, 0, 1, "bottom")).toMatchObject({
+      color: "#111827",
+      width: 1,
     });
   });
 

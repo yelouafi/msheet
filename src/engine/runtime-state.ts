@@ -18,4 +18,6 @@ export interface SpreadsheetRuntimeState {
   redoStack: HistoryEntry[];
   clipboard: SpreadsheetClipboard | null;
   clipboardMode: "copy" | "cut" | null;
+  nextBorderColor: string;
+  nextBorderWidth: number;
 }

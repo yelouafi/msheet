@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { useFormulaRefs } from "../store/selectors";
-import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "../engine/config";
 import { getFormulaInputParts } from "../engine/formula/input";
 import type { FormulaRef } from "../engine/formula/ref-highlight";
+import {
+  getBoundsLayoutRect,
+  type GridLayoutMetrics,
+} from "../engine/layout";
 import { getMergeBounds } from "../engine/merge-model";
-import { getOffset, getSpanSize } from "./grid-metrics";
+import { rectToStyle } from "./layout/sheet-layout";
 
 function buildColoredSegments(editValue: string, refs: FormulaRef[]): { text: string; color?: string }[] {
   const formula = getFormulaInputParts(editValue);
@@ -36,7 +39,11 @@ function buildColoredSegments(editValue: string, refs: FormulaRef[]): { text: st
   return segments;
 }
 
-export function CellEditor() {
+interface CellEditorProps {
+  layout: GridLayoutMetrics;
+}
+
+export function CellEditor({ layout }: CellEditorProps) {
   const editingCell = useSpreadsheetStore((s) => s.editingCell);
   const editValue = useSpreadsheetStore((s) => s.editValue);
   const setEditValue = useSpreadsheetStore((s) => s.setEditValue);
@@ -57,24 +64,9 @@ export function CellEditor() {
   const isVisible = editingCell !== null && activeSheetId === editingSheetId;
   const sheet = isVisible ? sheets[activeSheetId] : null;
   const bounds = sheet && editingCell ? getMergeBounds(sheet, editingCell) : null;
-  const left = sheet && bounds ? getOffset(sheet.columnWidths, bounds.topLeft.col, DEFAULT_COL_WIDTH) : 0;
-  const top = sheet && bounds ? getOffset(sheet.rowHeights, bounds.topLeft.row, DEFAULT_ROW_HEIGHT) : 0;
-  const width = sheet && bounds
-    ? getSpanSize(
-        sheet.columnWidths,
-        bounds.topLeft.col,
-        bounds.bottomRight.col,
-        DEFAULT_COL_WIDTH,
-      )
-    : DEFAULT_COL_WIDTH;
-  const cellHeight = sheet && bounds
-    ? getSpanSize(
-        sheet.rowHeights,
-        bounds.topLeft.row,
-        bounds.bottomRight.row,
-        DEFAULT_ROW_HEIGHT,
-      )
-    : DEFAULT_ROW_HEIGHT;
+  const rect = bounds ? getBoundsLayoutRect(layout, bounds) : null;
+  const width = rect?.width ?? 0;
+  const cellHeight = rect?.height ?? 0;
   const editorHeight = Math.max(cellHeight, measuredHeight ?? cellHeight);
 
   const resizeEditorToFitContent = () => {
@@ -129,7 +121,7 @@ export function CellEditor() {
   }, [editorSelectionStart, editorSelectionEnd, editingCell, activeSheetId, editingSheetId]);
 
   // Hide in-cell editor when viewing a different sheet during cross-sheet formula editing
-  if (!editingCell || activeSheetId !== editingSheetId || !sheet || !bounds) return null;
+  if (!editingCell || activeSheetId !== editingSheetId || !sheet || !bounds || !rect) return null;
 
   const syncSelectionToStore = () => {
     if (inputRef.current) {
@@ -158,10 +150,10 @@ export function CellEditor() {
     <div
       className="absolute z-10"
       style={{
-        left: `${left}px`,
-        top: `${top}px`,
-        width: `${width}px`,
-        height: `${editorHeight}px`,
+        ...rectToStyle({
+          ...rect,
+          height: editorHeight,
+        }),
       }}
     >
       {/* Colored text overlay — visible but non-interactive */}

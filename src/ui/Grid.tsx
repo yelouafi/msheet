@@ -1,23 +1,35 @@
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { getAutofillPlan, type AutofillPlan } from "../engine/autofill";
 import { CellRenderer } from "./CellRenderer";
+import { BorderOverlay } from "./BorderOverlay";
 import { CellEditor } from "./CellEditor";
 import { ClipboardOverlay } from "./ClipboardOverlay";
 import { FillHandleOverlay } from "./FillHandleOverlay";
 import { RefHighlightOverlay } from "./RefHighlightOverlay";
-import { ColumnHeaders } from "./ColumnHeader";
+import { ColumnHeaderCell } from "./ColumnHeader";
 import { RowHeaderCell } from "./RowHeader";
+import { getCellFromClientPoint, useActiveSheetLayoutMetrics } from "./layout/sheet-layout";
 import { useCellMergeState } from "../store/selectors";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, ROW_HEADER_WIDTH, COL_HEADER_HEIGHT } from "../engine/config";
 import { SPREADSHEET_CLIPBOARD_MIME } from "../engine/clipboard";
 import { cellKey } from "../engine/core/cell-address";
-import { getMergeInfo, normalizeBounds } from "../engine/merge-model";
+import type { CellData, MergeRegion, Worksheet } from "../engine/core/types";
+import {
+  getBoundsLayoutRect,
+  getVisibleGridWindow,
+  gridWindowToBounds,
+  type GridLayoutMetrics,
+  type GridWindow,
+} from "../engine/layout";
+import { expandBoundsToMergedRegions, getMergeInfo, normalizeBounds } from "../engine/merge-model";
 import { formatCellValue } from "./cell-display";
 
 const MIN_COL_WIDTH = 30;
 const MIN_ROW_HEIGHT = 16;
 const CELL_LINE_HEIGHT = 20;
+const VIRTUAL_OVERSCAN_X = 240;
+const VIRTUAL_OVERSCAN_Y = 96;
 
 type ResizeAxis = "column" | "row";
 
@@ -44,6 +56,13 @@ interface EditSnapshot {
   cell: { row: number; col: number };
   sheetId: string;
   value: string;
+}
+
+interface GridViewportState {
+  scrollLeft: number;
+  scrollTop: number;
+  width: number;
+  height: number;
 }
 
 function restoreEditorFocus(target: Element | null) {
@@ -73,6 +92,13 @@ export function Grid() {
   const resizeSessionRef = useRef<ResizeSession | null>(null);
   const lastEditSnapshotRef = useRef<EditSnapshot | null>(null);
   const autoExpandedRowBaseHeightsRef = useRef(new Map<string, number>());
+  const layout = useActiveSheetLayoutMetrics();
+  const [viewport, setViewport] = useState<GridViewportState>({
+    scrollLeft: 0,
+    scrollTop: 0,
+    width: 0,
+    height: 0,
+  });
   const [fillPreview, setFillPreview] = useState<AutofillPlan | null>(null);
   const [isFillDragging, setIsFillDragging] = useState(false);
   const [resizePreview, setResizePreview] = useState<ResizePreview | null>(null);
@@ -84,25 +110,72 @@ export function Grid() {
     return Math.max(minSize, Math.round(size));
   }, []);
 
-  // Use getState() for event handlers to avoid subscribing to sheets
-  const getColWidth = useCallback(
-    (col: number) => {
-      const s = useSpreadsheetStore.getState();
-      return s.sheets[s.activeSheetId]?.columnWidths[col] ?? DEFAULT_COL_WIDTH;
-    },
-    [],
-  );
-  const getRowHeight = useCallback(
-    (row: number) => {
-      const s = useSpreadsheetStore.getState();
-      return s.sheets[s.activeSheetId]?.rowHeights[row] ?? DEFAULT_ROW_HEIGHT;
-    },
-    [],
-  );
-
   const clearAutoExpandedRow = useCallback((sheetId: string, row: number) => {
     autoExpandedRowBaseHeightsRef.current.delete(rowKey(sheetId, row));
   }, [rowKey]);
+
+  const measureViewport = useCallback(() => {
+    const grid = gridRef.current;
+    if (!grid) return;
+
+    const rect = grid.getBoundingClientRect();
+    const next: GridViewportState = {
+      scrollLeft: grid.scrollLeft,
+      scrollTop: grid.scrollTop,
+      width: rect.width,
+      height: rect.height,
+    };
+
+    setViewport((current) =>
+      current.scrollLeft === next.scrollLeft &&
+      current.scrollTop === next.scrollTop &&
+      current.width === next.width &&
+      current.height === next.height
+        ? current
+        : next,
+    );
+  }, []);
+
+  useLayoutEffect(() => {
+    measureViewport();
+
+    const handleResize = () => {
+      measureViewport();
+    };
+
+    window.addEventListener("resize", handleResize);
+    return () => {
+      window.removeEventListener("resize", handleResize);
+    };
+  }, [measureViewport]);
+
+  const handleGridScroll = useCallback(() => {
+    measureViewport();
+  }, [measureViewport]);
+
+  const effectiveViewport = useMemo(() => {
+    const fallbackWidth = typeof window === "undefined" ? 0 : window.innerWidth;
+    const fallbackHeight = typeof window === "undefined" ? 0 : window.innerHeight;
+
+    return {
+      left: viewport.scrollLeft,
+      top: viewport.scrollTop,
+      width: Math.max(0, (viewport.width || fallbackWidth) - ROW_HEADER_WIDTH),
+      height: Math.max(0, (viewport.height || fallbackHeight) - COL_HEADER_HEIGHT),
+    };
+  }, [viewport]);
+
+  const visibleWindow = useMemo(() => {
+    return getVisibleGridWindow(layout, effectiveViewport, {
+      x: VIRTUAL_OVERSCAN_X,
+      y: VIRTUAL_OVERSCAN_Y,
+    }) ?? {
+      rowStart: 0,
+      rowEnd: Math.max(0, rows - 1),
+      colStart: 0,
+      colEnd: Math.max(0, cols - 1),
+    };
+  }, [cols, effectiveViewport, layout, rows]);
 
   const getCellFromPoint = useCallback(
     (
@@ -112,36 +185,9 @@ export function Grid() {
     ): { row: number; col: number } | null => {
       const grid = gridRef.current;
       if (!grid) return null;
-      const rect = grid.getBoundingClientRect();
-      let x = clientX - rect.left - ROW_HEADER_WIDTH + grid.scrollLeft;
-      let y = clientY - rect.top - COL_HEADER_HEIGHT + grid.scrollTop;
-
-      if (clampToGrid) {
-        x = Math.max(0, x);
-        y = Math.max(0, y);
-      } else if (x < 0 || y < 0) {
-        return null;
-      }
-
-      let col = 0;
-      let accX = 0;
-      while (col < cols && accX + getColWidth(col) <= x) {
-        accX += getColWidth(col);
-        col++;
-      }
-      if (col >= cols) col = cols - 1;
-
-      let row = 0;
-      let accY = 0;
-      while (row < rows && accY + getRowHeight(row) <= y) {
-        accY += getRowHeight(row);
-        row++;
-      }
-      if (row >= rows) row = rows - 1;
-
-      return { row, col };
+      return getCellFromClientPoint(layout, grid, clientX, clientY, clampToGrid);
     },
-    [rows, cols, getColWidth, getRowHeight],
+    [layout],
   );
 
   const updateFillPreview = useCallback((nextPlan: AutofillPlan | null) => {
@@ -208,16 +254,17 @@ export function Grid() {
     startResizeDrag("row", row, startClientY, startHeight);
   }, [startResizeDrag]);
 
-  const measureNaturalCellSize = useCallback((content: HTMLElement, text: string): MeasuredSize | null => {
-    const measurement = content.cloneNode(true);
-    if (!(measurement instanceof HTMLElement)) return null;
-
+  const measureNaturalCellSize = useCallback((cell: CellData | undefined, text: string): MeasuredSize | null => {
+    const measurement = document.createElement("div");
     measurement.dataset.autofitMeasure = "true";
-    const measurementTextTarget =
-      measurement.firstElementChild instanceof HTMLElement
-        ? measurement.firstElementChild
-        : measurement;
-    measurementTextTarget.textContent = text;
+    measurement.className = "relative flex h-full w-full items-center overflow-hidden px-1 text-[13px] select-none";
+    const align = cell?.format?.align ?? (typeof cell?.value === "number" ? "right" : "left");
+    measurement.style.justifyContent =
+      align === "center" ? "center" : align === "right" ? "flex-end" : "flex-start";
+    measurement.style.fontWeight = cell?.format?.bold ? "bold" : "normal";
+    measurement.style.fontStyle = cell?.format?.italic ? "italic" : "normal";
+    measurement.style.color = cell?.format?.textColor ?? "inherit";
+    measurement.style.backgroundColor = cell?.format?.bgColor ?? "white";
     measurement.style.position = "fixed";
     measurement.style.left = "-99999px";
     measurement.style.top = "0";
@@ -234,6 +281,12 @@ export function Grid() {
     measurement.style.display = "inline-flex";
     measurement.style.flex = "none";
 
+    const inner = document.createElement("div");
+    inner.className = "w-full break-words whitespace-pre-wrap leading-5";
+    inner.style.textAlign = align;
+    inner.textContent = text;
+    measurement.appendChild(inner);
+
     document.body.appendChild(measurement);
     const rect = measurement.getBoundingClientRect();
     measurement.remove();
@@ -245,10 +298,9 @@ export function Grid() {
   }, []);
 
   const getAutoFitSize = useCallback((axis: ResizeAxis, index: number) => {
-    const grid = gridRef.current;
     const state = useSpreadsheetStore.getState();
     const sheet = state.sheets[state.activeSheetId];
-    if (!grid || !sheet) {
+    if (!sheet) {
       return axis === "column" ? DEFAULT_COL_WIDTH : DEFAULT_ROW_HEIGHT;
     }
 
@@ -270,18 +322,12 @@ export function Grid() {
         if (span > 1) continue;
       }
 
-      const slot = grid.querySelector(`[data-row="${row}"][data-col="${col}"]`);
-      if (!(slot instanceof HTMLElement)) continue;
-
-      const content = slot.firstElementChild;
-      if (!(content instanceof HTMLElement)) continue;
-
       const anchor = merge?.anchor ?? { row, col };
       const cell = sheet.cells[cellKey(anchor.row, anchor.col)];
       const text = formatCellValue(cell);
       if (text === "") continue;
 
-      const naturalSize = measureNaturalCellSize(content, text);
+      const naturalSize = measureNaturalCellSize(cell, text);
       if (!naturalSize) continue;
 
       maxSize = Math.max(maxSize, axis === "column" ? naturalSize.width : naturalSize.height);
@@ -747,6 +793,7 @@ export function Grid() {
       onCopy={handleCopy}
       onCut={handleCut}
       onPaste={handlePaste}
+      onScroll={handleGridScroll}
     >
       {/* Corner cell */}
       <div
@@ -755,9 +802,17 @@ export function Grid() {
       />
 
       {/* Sticky column headers */}
-      <div className="sticky top-0 z-20 flex" style={{ marginLeft: `${ROW_HEADER_WIDTH}px` }}>
+      <div
+        className="sticky top-0 z-20"
+        style={{
+          marginLeft: `${ROW_HEADER_WIDTH}px`,
+          width: `${layout.width}px`,
+          height: `${COL_HEADER_HEIGHT}px`,
+        }}
+      >
         <ColumnHeaderRow
-          cols={cols}
+          layout={layout}
+          window={visibleWindow}
           onResizeStart={handleColumnResizeStart}
           onResizeAutoFit={handleColumnResizeAutoFit}
         />
@@ -765,9 +820,16 @@ export function Grid() {
 
       {/* Body: row headers + cells */}
       <div className="flex">
-        <div className="sticky left-0 z-10">
+        <div
+          className="sticky left-0 z-10 shrink-0"
+          style={{
+            width: `${ROW_HEADER_WIDTH}px`,
+            height: `${layout.height}px`,
+          }}
+        >
           <RowHeaderColumn
-            rows={rows}
+            layout={layout}
+            window={visibleWindow}
             onResizeStart={handleRowResizeStart}
             onResizeAutoFit={handleRowResizeAutoFit}
           />
@@ -777,16 +839,22 @@ export function Grid() {
           className="relative select-none"
           onPointerDown={handlePointerDown}
           onDoubleClick={handleDoubleClick}
-          style={{ touchAction: "none" }}
+          style={{
+            touchAction: "none",
+            width: `${layout.width}px`,
+            height: `${layout.height}px`,
+          }}
         >
-          <CellGrid rows={rows} cols={cols} />
+          <CellGrid layout={layout} window={visibleWindow} />
+          <BorderOverlay layout={layout} />
           <FillHandleOverlay
+            layout={layout}
             preview={fillPreview}
             onHandleMouseDown={handleFillHandleMouseDown}
           />
-          <ClipboardOverlay />
-          <RefHighlightOverlay />
-          <CellEditor />
+          <ClipboardOverlay layout={layout} />
+          <RefHighlightOverlay layout={layout} />
+          <CellEditor layout={layout} />
         </div>
       </div>
       {resizePreview && gridRect ? (
@@ -818,103 +886,168 @@ export function Grid() {
 }
 
 const ColumnHeaderRow = memo(function ColumnHeaderRow({
-  cols,
+  layout,
+  window,
   onResizeStart,
   onResizeAutoFit,
 }: {
-  cols: number;
+  layout: GridLayoutMetrics;
+  window: GridWindow;
   onResizeStart: (col: number, startClientX: number, startWidth: number) => void;
   onResizeAutoFit: (col: number) => void;
 }) {
-  // Subscribe to column widths via a serialized key
-  const widthKey = useSpreadsheetStore((s) => {
-    const sheet = s.sheets[s.activeSheetId];
-    return JSON.stringify(sheet?.columnWidths ?? {});
-  });
-  const widths = JSON.parse(widthKey) as Record<string, number>;
-  const getWidth = (col: number) => widths[col] ?? DEFAULT_COL_WIDTH;
-
-  return (
-    <ColumnHeaders
-      cols={cols}
-      getWidth={getWidth}
-      onResizeStart={onResizeStart}
-      onResizeAutoFit={onResizeAutoFit}
-    />
+  const columns = useMemo(
+    () => Array.from(
+      { length: Math.max(0, window.colEnd - window.colStart + 1) },
+      (_, index) => window.colStart + index,
+    ),
+    [window],
   );
-});
-
-const RowHeaderColumn = memo(function RowHeaderColumn({
-  rows,
-  onResizeStart,
-  onResizeAutoFit,
-}: {
-  rows: number;
-  onResizeStart: (row: number, startClientY: number, startHeight: number) => void;
-  onResizeAutoFit: (row: number) => void;
-}) {
-  const heightKey = useSpreadsheetStore((s) => {
-    const sheet = s.sheets[s.activeSheetId];
-    return JSON.stringify(sheet?.rowHeights ?? {});
-  });
-  const heights = JSON.parse(heightKey) as Record<string, number>;
 
   return (
-    <>
-      {Array.from({ length: rows }, (_, row) => (
-        <RowHeaderCell
-          key={row}
-          row={row}
-          height={heights[row] ?? DEFAULT_ROW_HEIGHT}
-          onResizeStart={onResizeStart}
-          onResizeAutoFit={onResizeAutoFit}
-        />
-      ))}
-    </>
-  );
-});
+    <div className="relative h-full" style={{ width: `${layout.width}px` }}>
+      {columns.map((col) => {
+        const left = layout.columnBoundaries[col] ?? 0;
+        const right = layout.columnBoundaries[col + 1] ?? left;
 
-const CellGrid = memo(function CellGrid({ rows, cols }: { rows: number; cols: number }) {
-  const colTemplate = useSpreadsheetStore((s) => {
-    const sheet = s.sheets[s.activeSheetId];
-    return Array.from({ length: cols }, (_, c) => `${sheet?.columnWidths[c] ?? DEFAULT_COL_WIDTH}px`).join(" ");
-  });
-  const rowTemplate = useSpreadsheetStore((s) => {
-    const sheet = s.sheets[s.activeSheetId];
-    return Array.from({ length: rows }, (_, r) => `${sheet?.rowHeights[r] ?? DEFAULT_ROW_HEIGHT}px`).join(" ");
-  });
-
-  return (
-    <div
-      className="grid"
-      style={{
-        gridTemplateColumns: colTemplate,
-        gridTemplateRows: rowTemplate,
-      }}
-    >
-      {Array.from({ length: rows }, (_, row) =>
-        Array.from({ length: cols }, (_, col) => (
-          <CellSlot key={`${row},${col}`} row={row} col={col} />
-        )),
-      )}
+        return (
+          <div
+            key={col}
+            className="absolute top-0"
+            style={{ left: `${left}px` }}
+          >
+            <ColumnHeaderCell
+              col={col}
+              width={right - left}
+              onResizeStart={onResizeStart}
+              onResizeAutoFit={onResizeAutoFit}
+            />
+          </div>
+        );
+      })}
     </div>
   );
 });
 
-const CellSlot = memo(function CellSlot({ row, col }: { row: number; col: number }) {
+const RowHeaderColumn = memo(function RowHeaderColumn({
+  layout,
+  window,
+  onResizeStart,
+  onResizeAutoFit,
+}: {
+  layout: GridLayoutMetrics;
+  window: GridWindow;
+  onResizeStart: (row: number, startClientY: number, startHeight: number) => void;
+  onResizeAutoFit: (row: number) => void;
+}) {
+  const rows = useMemo(
+    () => Array.from(
+      { length: Math.max(0, window.rowEnd - window.rowStart + 1) },
+      (_, index) => window.rowStart + index,
+    ),
+    [window],
+  );
+
+  return (
+    <div className="relative" style={{ width: `${ROW_HEADER_WIDTH}px`, height: `${layout.height}px` }}>
+      {rows.map((row) => {
+        const top = layout.rowBoundaries[row] ?? 0;
+        const bottom = layout.rowBoundaries[row + 1] ?? top;
+
+        return (
+          <div
+            key={row}
+            className="absolute left-0"
+            style={{ top: `${top}px` }}
+          >
+            <RowHeaderCell
+              row={row}
+              height={bottom - top}
+              onResizeStart={onResizeStart}
+              onResizeAutoFit={onResizeAutoFit}
+            />
+          </div>
+        );
+      })}
+    </div>
+  );
+});
+
+const CellGrid = memo(function CellGrid({
+  layout,
+  window,
+}: {
+  layout: GridLayoutMetrics;
+  window: GridWindow;
+}) {
+  const mergesKey = useSpreadsheetStore((s) =>
+    JSON.stringify(s.sheets[s.activeSheetId]?.merges ?? {}),
+  );
+
+  const cells = useMemo(() => {
+    const visibleBounds = gridWindowToBounds(window);
+    const renderBounds = expandBoundsToMergedRegions(
+      { merges: JSON.parse(mergesKey) as Record<string, MergeRegion> } as Worksheet,
+      visibleBounds,
+    );
+    const next: Array<{ row: number; col: number }> = [];
+
+    for (let row = renderBounds.topLeft.row; row <= renderBounds.bottomRight.row; row++) {
+      for (let col = renderBounds.topLeft.col; col <= renderBounds.bottomRight.col; col++) {
+        next.push({ row, col });
+      }
+    }
+
+    return next;
+  }, [mergesKey, window]);
+
+  return (
+    <div className="absolute inset-0">
+      {cells.map(({ row, col }) => (
+        <CellSlot
+          key={`${row},${col}`}
+          layout={layout}
+          row={row}
+          col={col}
+        />
+      ))}
+    </div>
+  );
+});
+
+const CellSlot = memo(function CellSlot({
+  layout,
+  row,
+  col,
+}: {
+  layout: GridLayoutMetrics;
+  row: number;
+  col: number;
+}) {
   const merge = useCellMergeState(row, col);
+  if (merge.isCovered) return null;
+
+  const rect = getBoundsLayoutRect(layout, {
+    topLeft: { row, col },
+    bottomRight: {
+      row: row + merge.rowSpan - 1,
+      col: col + merge.colSpan - 1,
+    },
+  });
+
+  if (!rect) return null;
 
   return (
     <div
       data-row={row}
       data-col={col}
-      className="relative min-h-0 min-w-0"
+      className="absolute min-h-0 min-w-0"
       style={{
-        gridColumnStart: col + 1,
-        gridColumnEnd: `span ${merge.colSpan}`,
-        gridRowStart: row + 1,
-        gridRowEnd: `span ${merge.rowSpan}`,
-        zIndex: merge.isCovered ? 0 : 1,
+        left: `${rect.left}px`,
+        top: `${rect.top}px`,
+        width: `${rect.width}px`,
+        height: `${rect.height}px`,
+        zIndex: 1,
       }}
     >
       <CellRenderer row={row} col={col} />

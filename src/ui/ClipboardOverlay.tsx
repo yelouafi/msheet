@@ -1,33 +1,22 @@
-import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "../engine/config";
+import { getBoundsLayoutRect, type GridLayoutMetrics } from "../engine/layout";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import { getOffset, getSpanSize } from "./grid-metrics";
+import { rectToStyle } from "./layout/sheet-layout";
 
-export function ClipboardOverlay() {
+interface ClipboardOverlayProps {
+  layout: GridLayoutMetrics;
+}
+
+export function ClipboardOverlay({ layout }: ClipboardOverlayProps) {
   const clipboard = useSpreadsheetStore((s) => s.clipboard);
   const clipboardMode = useSpreadsheetStore((s) => s.clipboardMode);
   const showClipboardOverlay = useSpreadsheetStore((s) => s.showClipboardOverlay);
   const activeSheetId = useSpreadsheetStore((s) => s.activeSheetId);
-  const sheets = useSpreadsheetStore((s) => s.sheets);
 
   if (!clipboard || !clipboardMode || !showClipboardOverlay) return null;
   if (clipboard.sourceSheetId !== activeSheetId) return null;
 
-  const sheet = sheets[activeSheetId];
-  const { topLeft, bottomRight } = clipboard.bounds;
-  const left = getOffset(sheet.columnWidths, topLeft.col, DEFAULT_COL_WIDTH);
-  const top = getOffset(sheet.rowHeights, topLeft.row, DEFAULT_ROW_HEIGHT);
-  const width = getSpanSize(
-    sheet.columnWidths,
-    topLeft.col,
-    bottomRight.col,
-    DEFAULT_COL_WIDTH,
-  );
-  const height = getSpanSize(
-    sheet.rowHeights,
-    topLeft.row,
-    bottomRight.row,
-    DEFAULT_ROW_HEIGHT,
-  );
+  const rect = getBoundsLayoutRect(layout, clipboard.bounds);
+  if (!rect) return null;
 
   const primary = clipboardMode === "cut" ? "#d97706" : "#111827";
   const secondary = "#ffffff";
@@ -37,12 +26,7 @@ export function ClipboardOverlay() {
   return (
     <div
       className="absolute pointer-events-none z-[7]"
-      style={{
-        left: `${left}px`,
-        top: `${top}px`,
-        width: `${width}px`,
-        height: `${height}px`,
-      }}
+      style={rectToStyle(rect)}
     >
       <div
         className="msheet-clipboard-ants absolute inset-0"

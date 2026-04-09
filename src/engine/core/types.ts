@@ -21,6 +21,11 @@ export interface CellRange {
 
 export type CellValue = string | number | boolean | SpreadsheetError | null;
 
+export interface BorderStyle {
+  color: string;
+  width: number;
+}
+
 export interface CellFormat {
   bold?: boolean;
   italic?: boolean;
@@ -28,10 +33,6 @@ export interface CellFormat {
   bgColor?: string;
   align?: "left" | "center" | "right";
   numberFormat?: string;
-  borderTop?: boolean;
-  borderRight?: boolean;
-  borderBottom?: boolean;
-  borderLeft?: boolean;
 }
 
 export interface CellData {
@@ -49,6 +50,7 @@ export interface Worksheet {
   id: string;
   name: string;
   cells: Record<string, CellData>;
+  borderEdges: Record<string, BorderStyle>;
   merges: Record<string, MergeRegion>;
   columnWidths: Record<number, number>;
   rowHeights: Record<number, number>;

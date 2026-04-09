@@ -1,17 +1,10 @@
-import { memo } from "react";
+import { memo, type CSSProperties } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   useCellData,
-  useCellMergeState,
   useIsActiveCell,
-  useSelectionEdge,
-  EDGE_TOP,
-  EDGE_BOTTOM,
-  EDGE_LEFT,
-  EDGE_RIGHT,
+  useIsSelected,
 } from "../store/selectors";
-import { cellKey } from "../engine/core/cell-address";
-import { resolveMergeAnchor } from "../engine/merge-model";
 import type { CellData } from "../engine/core/types";
 import { isError } from "../engine/core/errors";
 import { formatCellValue } from "./cell-display";
@@ -21,16 +14,66 @@ interface CellRendererProps {
   col: number;
 }
 
-const GRID_BORDER = "1px solid #e5e7eb";
-const CUSTOM_BORDER = "1px solid #111827";
-const SELECTION_BORDER = "1px solid #1a73e8";
+const GRID_BORDER_COLOR = "#e5e7eb";
+const GRID_BORDER_WIDTH = 1;
+
+interface BorderStroke {
+  color: string;
+  width: number;
+}
+
+function buildBorderOverlayStyle(strokes: {
+  top?: BorderStroke;
+  right?: BorderStroke;
+  bottom?: BorderStroke;
+  left?: BorderStroke;
+}): CSSProperties {
+  const images: string[] = [];
+  const sizes: string[] = [];
+  const positions: string[] = [];
+
+  const push = (stroke: BorderStroke | undefined, side: "top" | "right" | "bottom" | "left") => {
+    if (!stroke || stroke.width <= 0) return;
+    images.push(`linear-gradient(${stroke.color}, ${stroke.color})`);
+    switch (side) {
+      case "top":
+        sizes.push(`calc(100% + ${stroke.width}px) ${stroke.width}px`);
+        positions.push(`calc(0px - ${stroke.width / 2}px) top`);
+        break;
+      case "right":
+        sizes.push(`${stroke.width}px 100%`);
+        positions.push(`calc(100% - ${stroke.width / 2}px) top`);
+        break;
+      case "bottom":
+        sizes.push(`calc(100% + ${stroke.width}px) ${stroke.width}px`);
+        positions.push(`calc(0px - ${stroke.width / 2}px) bottom`);
+        break;
+      case "left":
+        sizes.push(`${stroke.width}px 100%`);
+        positions.push(`calc(0px - ${stroke.width / 2}px) top`);
+        break;
+    }
+  };
+
+  push(strokes.top, "top");
+  push(strokes.right, "right");
+  push(strokes.bottom, "bottom");
+  push(strokes.left, "left");
+
+  if (images.length === 0) return {};
+
+  return {
+    backgroundImage: images.join(", "),
+    backgroundSize: sizes.join(", "),
+    backgroundPosition: positions.join(", "),
+    backgroundRepeat: "no-repeat",
+  };
+}
 
 function getAlign(cell: CellData | undefined): string {
   if (cell?.format?.align) return cell.format.align;
   if (!cell) return "left";
-  const v = cell.value;
-  if (typeof v === "number") return "right";
-  return "left";
+  return typeof cell.value === "number" ? "right" : "left";
 }
 
 function getJustifyContent(
@@ -43,76 +86,25 @@ function getJustifyContent(
 
 export const CellRenderer = memo(function CellRenderer({ row, col }: CellRendererProps) {
   const cell = useCellData(row, col);
-  const merge = useCellMergeState(row, col);
   const isActive = useIsActiveCell(row, col);
+  const isSelected = useIsSelected(row, col);
   const isEditing = useSpreadsheetStore((s) =>
     s.editingCell !== null && s.editingCell.row === row && s.editingCell.col === col,
   );
-  const edge = useSelectionEdge(row, col);
-  const isSelected = edge !== 0;
-  const adjacentBorderMask = useSpreadsheetStore((s) => {
-    const sheet = s.sheets[s.activeSheetId];
-    const anchor = merge.anchor;
-    const bottomRow = anchor.row + merge.rowSpan - 1;
-    const rightCol = anchor.col + merge.colSpan - 1;
-    const below =
-      bottomRow + 1 < s.config.rows
-        ? resolveMergeAnchor(sheet, { row: bottomRow + 1, col: anchor.col })
-        : null;
-    const right =
-      rightCol + 1 < s.config.cols
-        ? resolveMergeAnchor(sheet, { row: anchor.row, col: rightCol + 1 })
-        : null;
-
-    let mask = 0;
-    if (below && sheet?.cells[cellKey(below.row, below.col)]?.format?.borderTop) {
-      mask |= 1;
-    }
-    if (right && sheet?.cells[cellKey(right.row, right.col)]?.format?.borderLeft) {
-      mask |= 2;
-    }
-    return mask;
-  });
-
-  if (merge.isCovered) return null;
 
   const displayValue = isEditing ? "" : formatCellValue(cell);
   const align = getAlign(cell);
   const hasError = cell?.value && isError(cell.value);
-  const belowHasTopBorder = (adjacentBorderMask & 1) !== 0;
-  const rightHasLeftBorder = (adjacentBorderMask & 2) !== 0;
-  const borderTop =
-    edge & EDGE_TOP
-      ? SELECTION_BORDER
-      : cell?.format?.borderTop
-        ? CUSTOM_BORDER
-        : row === 0
-          ? GRID_BORDER
-          : undefined;
-  const borderRight =
-    edge & EDGE_RIGHT
-      ? SELECTION_BORDER
-      : rightHasLeftBorder
-        ? undefined
-        : cell?.format?.borderRight
-          ? CUSTOM_BORDER
-          : GRID_BORDER;
-  const borderBottom =
-    edge & EDGE_BOTTOM
-      ? SELECTION_BORDER
-      : belowHasTopBorder
-        ? undefined
-        : cell?.format?.borderBottom
-          ? CUSTOM_BORDER
-          : GRID_BORDER;
-  const borderLeft =
-    edge & EDGE_LEFT
-      ? SELECTION_BORDER
-      : cell?.format?.borderLeft
-        ? CUSTOM_BORDER
-        : col === 0
-          ? GRID_BORDER
-          : undefined;
+  const borderOverlayStyle = buildBorderOverlayStyle({
+    top: row === 0
+      ? { color: GRID_BORDER_COLOR, width: GRID_BORDER_WIDTH }
+      : undefined,
+    right: { color: GRID_BORDER_COLOR, width: GRID_BORDER_WIDTH },
+    bottom: { color: GRID_BORDER_COLOR, width: GRID_BORDER_WIDTH },
+    left: col === 0
+      ? { color: GRID_BORDER_COLOR, width: GRID_BORDER_WIDTH }
+      : undefined,
+  });
 
   return (
     <div
@@ -123,11 +115,7 @@ export const CellRenderer = memo(function CellRenderer({ row, col }: CellRendere
         fontStyle: cell?.format?.italic ? "italic" : "normal",
         color: hasError ? "#cc0000" : (cell?.format?.textColor ?? "inherit"),
         backgroundColor: isActive ? "#fff" : (cell?.format?.bgColor ?? (isSelected ? "#e8f0fe" : "white")),
-        boxShadow: isActive ? "inset 0 0 0 1px #1a73e8" : undefined,
-        borderTop,
-        borderRight,
-        borderBottom,
-        borderLeft,
+        ...borderOverlayStyle,
       }}
     >
       <div

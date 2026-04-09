@@ -3,6 +3,7 @@ import { SpreadsheetEngine } from "../SpreadsheetEngine";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 import { ErrorType, SpreadsheetError } from "../core/errors";
 import { cellKey } from "../core/cell-address";
+import { getCellBorderStyle } from "../formatting";
 
 function createHarness() {
   const engine = new SpreadsheetEngine({ persistence: null, rows: 20, cols: 10 });
@@ -21,6 +22,21 @@ function cellValue(
   col: number,
 ) {
   return engine.getCellData(activeSheetId(session), row, col)?.value ?? null;
+}
+
+function borderStyle(
+  engine: SpreadsheetEngine,
+  session: SpreadsheetSession,
+  row: number,
+  col: number,
+  side: "top" | "right" | "bottom" | "left",
+) {
+  return getCellBorderStyle(
+    engine.getState().sheets[activeSheetId(session)]?.borderEdges,
+    row,
+    col,
+    side,
+  );
 }
 
 describe("SpreadsheetSession editing lifecycle", () => {
@@ -188,62 +204,90 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
   });
 
   it("applies border presets across the current selection", () => {
-    const sheetId = activeSheetId(session);
     session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
 
     session.applyBorderPreset("outer");
 
-    expect(engine.getCellData(sheetId, 0, 0)?.format).toMatchObject({
-      borderTop: true,
-      borderLeft: true,
-    });
-    expect(engine.getCellData(sheetId, 0, 1)?.format).toMatchObject({
-      borderTop: true,
-      borderRight: true,
-    });
-    expect(engine.getCellData(sheetId, 1, 0)?.format).toMatchObject({
-      borderBottom: true,
-      borderLeft: true,
-    });
-    expect(engine.getCellData(sheetId, 1, 1)?.format).toMatchObject({
-      borderBottom: true,
-      borderRight: true,
-    });
+    expect(borderStyle(engine, session, 0, 0, "top")).toMatchObject({ color: "#111827", width: 1 });
+    expect(borderStyle(engine, session, 0, 0, "left")).toMatchObject({ color: "#111827", width: 1 });
+    expect(borderStyle(engine, session, 0, 1, "top")).toMatchObject({ color: "#111827", width: 1 });
+    expect(borderStyle(engine, session, 0, 1, "right")).toMatchObject({ color: "#111827", width: 1 });
+    expect(borderStyle(engine, session, 1, 0, "bottom")).toMatchObject({ color: "#111827", width: 1 });
+    expect(borderStyle(engine, session, 1, 0, "left")).toMatchObject({ color: "#111827", width: 1 });
+    expect(borderStyle(engine, session, 1, 1, "bottom")).toMatchObject({ color: "#111827", width: 1 });
+    expect(borderStyle(engine, session, 1, 1, "right")).toMatchObject({ color: "#111827", width: 1 });
 
     session.applyBorderPreset("inner");
 
-    expect(engine.getCellData(sheetId, 0, 0)?.format).toMatchObject({
-      borderRight: true,
-      borderBottom: true,
-    });
-    expect(engine.getCellData(sheetId, 1, 1)?.format).toMatchObject({
-      borderTop: true,
-      borderLeft: true,
-    });
+    expect(borderStyle(engine, session, 0, 0, "right")).toMatchObject({ color: "#111827", width: 1 });
+    expect(borderStyle(engine, session, 0, 0, "bottom")).toMatchObject({ color: "#111827", width: 1 });
+    expect(borderStyle(engine, session, 1, 1, "top")).toMatchObject({ color: "#111827", width: 1 });
+    expect(borderStyle(engine, session, 1, 1, "left")).toMatchObject({ color: "#111827", width: 1 });
+  });
+
+  it("keeps border color and thickness as pending state for future applications", () => {
+    session.setNextBorderColor("#ff0000");
+    session.setNextBorderWidth(3);
+    session.setActiveCell({ row: 0, col: 0 });
+    session.applyBorderPreset("all");
+
+    expect(session.getState().nextBorderColor).toBe("#ff0000");
+    expect(session.getState().nextBorderWidth).toBe(3);
+    expect(borderStyle(engine, session, 0, 0, "top")).toMatchObject({ color: "#ff0000", width: 3 });
+    expect(borderStyle(engine, session, 0, 0, "right")).toMatchObject({ color: "#ff0000", width: 3 });
+    expect(borderStyle(engine, session, 0, 0, "bottom")).toMatchObject({ color: "#ff0000", width: 3 });
+    expect(borderStyle(engine, session, 0, 0, "left")).toMatchObject({ color: "#ff0000", width: 3 });
+
+    session.setActiveCell({ row: 0, col: 1 });
+    session.applyBorderPreset("left");
+
+    expect(borderStyle(engine, session, 0, 1, "left")).toMatchObject({ color: "#ff0000", width: 3 });
+    expect(borderStyle(engine, session, 0, 0, "right")).toMatchObject({ color: "#ff0000", width: 3 });
+  });
+
+  it("keeps inner border styles when outside borders are restyled later", () => {
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+    session.applyBorderPreset("all");
+    session.setNextBorderColor("#ff0000");
+    session.setNextBorderWidth(3);
+    session.applyBorderPreset("outer");
+
+    expect(borderStyle(engine, session, 0, 0, "top")).toMatchObject({ color: "#ff0000", width: 3 });
+    expect(borderStyle(engine, session, 0, 0, "left")).toMatchObject({ color: "#ff0000", width: 3 });
+    expect(borderStyle(engine, session, 0, 0, "right")).toMatchObject({ color: "#111827", width: 1 });
+    expect(borderStyle(engine, session, 0, 0, "bottom")).toMatchObject({ color: "#111827", width: 1 });
+  });
+
+  it("treats a shared edge as a single border where the latest write wins", () => {
+    session.setActiveCell({ row: 0, col: 0 });
+    session.applyBorderPreset("right");
+
+    session.setNextBorderColor("#ff0000");
+    session.setNextBorderWidth(3);
+    session.setActiveCell({ row: 0, col: 1 });
+    session.applyBorderPreset("left");
+
+    expect(borderStyle(engine, session, 0, 0, "right")).toMatchObject({ color: "#ff0000", width: 3 });
+    expect(borderStyle(engine, session, 0, 1, "left")).toMatchObject({ color: "#ff0000", width: 3 });
   });
 
   it("clears borders through history-aware border commands", () => {
-    const sheetId = activeSheetId(session);
     session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
 
     session.applyBorderPreset("all");
-    expect(engine.getCellData(sheetId, 0, 0)?.format).toMatchObject({
-      borderTop: true,
-      borderRight: true,
-      borderBottom: true,
-      borderLeft: true,
-    });
+    expect(borderStyle(engine, session, 0, 0, "top")).toMatchObject({ color: "#111827", width: 1 });
+    expect(borderStyle(engine, session, 0, 0, "right")).toMatchObject({ color: "#111827", width: 1 });
+    expect(borderStyle(engine, session, 0, 0, "bottom")).toMatchObject({ color: "#111827", width: 1 });
+    expect(borderStyle(engine, session, 0, 0, "left")).toMatchObject({ color: "#111827", width: 1 });
 
     session.applyBorderPreset("none");
-    expect(engine.getCellData(sheetId, 0, 0)?.format).toMatchObject({
-      borderTop: false,
-      borderRight: false,
-      borderBottom: false,
-      borderLeft: false,
-    });
+    expect(borderStyle(engine, session, 0, 0, "top")).toBeUndefined();
+    expect(borderStyle(engine, session, 0, 0, "right")).toBeUndefined();
+    expect(borderStyle(engine, session, 0, 0, "bottom")).toBeUndefined();
+    expect(borderStyle(engine, session, 0, 0, "left")).toBeUndefined();
 
     session.undo();
-    expect(engine.getCellData(sheetId, 0, 0)?.format?.borderTop).toBe(true);
+    expect(borderStyle(engine, session, 0, 0, "top")).toMatchObject({ color: "#111827", width: 1 });
   });
 
   it("proxies history operations through the semantic session API", () => {

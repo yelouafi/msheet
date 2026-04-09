@@ -4,6 +4,15 @@ import { cellKey } from "../engine/core/cell-address";
 import type { CellCoord, CellData, CellFormat } from "../engine/core/types";
 import { getFormulaExpression } from "../engine/formula/input";
 import { extractFormulaRefs, FormulaRef } from "../engine/formula/ref-highlight";
+import {
+  getSelectionEdgeMask,
+  isBoundsInSelection,
+  SELECTION_EDGE_BOTTOM,
+  SELECTION_EDGE_LEFT,
+  SELECTION_EDGE_RIGHT,
+  SELECTION_EDGE_TOP,
+  SELECTION_IN_RANGE,
+} from "../engine/layout";
 import { getMergeBounds, getMergeInfo, normalizeBounds } from "../engine/merge-model";
 
 export interface CellMergeState {
@@ -21,11 +30,7 @@ function areFormatsEqual(a?: CellFormat, b?: CellFormat): boolean {
     a?.textColor === b?.textColor &&
     a?.bgColor === b?.bgColor &&
     a?.align === b?.align &&
-    a?.numberFormat === b?.numberFormat &&
-    a?.borderTop === b?.borderTop &&
-    a?.borderRight === b?.borderRight &&
-    a?.borderBottom === b?.borderBottom &&
-    a?.borderLeft === b?.borderLeft
+    a?.numberFormat === b?.numberFormat
   );
 }
 
@@ -112,15 +117,7 @@ export function useIsSelected(row: number, col: number): boolean {
   return useSpreadsheetStore((s) => {
     const sheet = s.sheets[s.activeSheetId];
     const bounds = getMergeBounds(sheet, { row, col });
-    return s.selection.ranges.some((range) => {
-      const selection = normalizeBounds(range);
-      return (
-        bounds.topLeft.row >= selection.topLeft.row &&
-        bounds.bottomRight.row <= selection.bottomRight.row &&
-        bounds.topLeft.col >= selection.topLeft.col &&
-        bounds.bottomRight.col <= selection.bottomRight.col
-      );
-    });
+    return isBoundsInSelection(bounds, s.selection);
   });
 }
 
@@ -188,34 +185,19 @@ export function useFormulaRefs(): FormulaRef[] {
 }
 
 // Encodes edge info as a bitmask: top=1, bottom=2, left=4, right=8, in_range=16
-export const EDGE_TOP = 1;
-export const EDGE_BOTTOM = 2;
-export const EDGE_LEFT = 4;
-export const EDGE_RIGHT = 8;
-export const IN_RANGE = 16;
+export const EDGE_TOP = SELECTION_EDGE_TOP;
+export const EDGE_BOTTOM = SELECTION_EDGE_BOTTOM;
+export const EDGE_LEFT = SELECTION_EDGE_LEFT;
+export const EDGE_RIGHT = SELECTION_EDGE_RIGHT;
+export const IN_RANGE = SELECTION_IN_RANGE;
 
 export function useSelectionEdge(row: number, col: number): number {
   return useSpreadsheetStore((s) => {
-    const range = s.selection.ranges[s.selection.ranges.length - 1];
-    if (!range) return 0;
     const sheet = s.sheets[s.activeSheetId];
     const merge = getMergeInfo(sheet, { row, col });
     if (merge && !merge.isAnchor) return 0;
 
     const bounds = getMergeBounds(sheet, { row, col });
-    const selection = normalizeBounds(range);
-    const inRange =
-      bounds.topLeft.row >= selection.topLeft.row &&
-      bounds.bottomRight.row <= selection.bottomRight.row &&
-      bounds.topLeft.col >= selection.topLeft.col &&
-      bounds.bottomRight.col <= selection.bottomRight.col;
-    if (!inRange) return 0;
-
-    let edge = IN_RANGE;
-    if (bounds.topLeft.row === selection.topLeft.row) edge |= EDGE_TOP;
-    if (bounds.bottomRight.row === selection.bottomRight.row) edge |= EDGE_BOTTOM;
-    if (bounds.topLeft.col === selection.topLeft.col) edge |= EDGE_LEFT;
-    if (bounds.bottomRight.col === selection.bottomRight.col) edge |= EDGE_RIGHT;
-    return edge;
+    return getSelectionEdgeMask(bounds, s.selection);
   });
 }

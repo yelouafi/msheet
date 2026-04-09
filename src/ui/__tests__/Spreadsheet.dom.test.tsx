@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { Spreadsheet } from "../Spreadsheet";
 import { resetSpreadsheetStore, useSpreadsheetStore } from "../../store/spreadsheet-store";
 import { COL_HEADER_HEIGHT, DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, ROW_HEADER_WIDTH } from "../../engine/config";
+import { getCellBorderStyle } from "../../engine/formatting";
 
 function mockGridLayout() {
   const baseRect = {
@@ -93,10 +94,10 @@ function getCellContent(container: HTMLElement, row: number, col: number) {
 }
 
 function clickCell(container: HTMLElement, row: number, col: number) {
-  const cell = getCell(container, row, col);
+  const surface = getGridSurface(container);
   const clientX = ROW_HEADER_WIDTH + (col * DEFAULT_COL_WIDTH) + 10;
   const clientY = COL_HEADER_HEIGHT + (row * DEFAULT_ROW_HEIGHT) + 6;
-  fireEvent.pointerDown(cell, {
+  fireEvent.pointerDown(surface, {
     clientX,
     clientY,
     button: 0,
@@ -105,7 +106,7 @@ function clickCell(container: HTMLElement, row: number, col: number) {
     pointerId: 1,
     pointerType: "mouse",
   });
-  fireEvent.pointerUp(cell, {
+  fireEvent.pointerUp(surface, {
     clientX,
     clientY,
     button: 0,
@@ -624,11 +625,142 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByRole("button", { name: "Borders" }));
     await user.click(within(container).getByRole("menuitem", { name: "All Borders" }));
 
-    expect(useSpreadsheetStore.getState().getCellData(useSpreadsheetStore.getState().activeSheetId, 0, 0)?.format).toMatchObject({
-      borderTop: true,
-      borderRight: true,
-      borderBottom: true,
-      borderLeft: true,
+    const sheet = useSpreadsheetStore.getState().getActiveSheet();
+    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "top")).toMatchObject({ color: "#111827", width: 1 });
+    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "right")).toMatchObject({ color: "#111827", width: 1 });
+    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "bottom")).toMatchObject({ color: "#111827", width: 1 });
+    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "left")).toMatchObject({ color: "#111827", width: 1 });
+  });
+
+  it("uses the pending border color and thickness from the toolbar", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    clickCell(container, 0, 0);
+
+    await user.click(within(container).getByRole("button", { name: "Borders" }));
+    fireEvent.change(within(container).getByLabelText("Border Color"), {
+      target: { value: "#ff0000" },
+    });
+    await user.selectOptions(within(container).getByLabelText("Border Thickness"), "3");
+    await user.click(within(container).getByRole("menuitem", { name: "All Borders" }));
+
+    const sheet = useSpreadsheetStore.getState().getActiveSheet();
+    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "top")).toMatchObject({ color: "#ff0000", width: 3 });
+    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "right")).toMatchObject({ color: "#ff0000", width: 3 });
+    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "bottom")).toMatchObject({ color: "#ff0000", width: 3 });
+    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "left")).toMatchObject({ color: "#ff0000", width: 3 });
+  });
+
+  it("keeps existing inner border styles when outside borders are restyled from the toolbar", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+      store.applyBorderPreset("all");
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Borders" }));
+    fireEvent.change(within(container).getByLabelText("Border Color"), {
+      target: { value: "#ff0000" },
+    });
+    await user.selectOptions(within(container).getByLabelText("Border Thickness"), "3");
+    await user.click(within(container).getByRole("menuitem", { name: "Outside Borders" }));
+
+    const sheet = useSpreadsheetStore.getState().getActiveSheet();
+    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "top")).toMatchObject({ color: "#ff0000", width: 3 });
+    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "left")).toMatchObject({ color: "#ff0000", width: 3 });
+    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "right")).toMatchObject({ color: "#111827", width: 1 });
+    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "bottom")).toMatchObject({ color: "#111827", width: 1 });
+  });
+
+  it("renders thick borders in a centered overlay instead of layout borders", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    clickCell(container, 0, 0);
+
+    await user.click(within(container).getByRole("button", { name: "Borders" }));
+    fireEvent.change(within(container).getByLabelText("Border Color"), {
+      target: { value: "#ff0000" },
+    });
+    await user.selectOptions(within(container).getByLabelText("Border Thickness"), "3");
+    await user.click(within(container).getByRole("menuitem", { name: "All Borders" }));
+
+    const content = getCellContent(container, 0, 0);
+    const topEdge = container.querySelector('[data-border-edge-key="h:0:0"]') as HTMLDivElement | null;
+    const leftEdge = container.querySelector('[data-border-edge-key="v:0:0"]') as HTMLDivElement | null;
+
+    expect(content.style.borderTopWidth).toBe("");
+    expect(content.style.borderRightWidth).toBe("");
+    expect(topEdge).toBeInstanceOf(HTMLDivElement);
+    expect(leftEdge).toBeInstanceOf(HTMLDivElement);
+    expect(topEdge?.style.transform).toBe("");
+    expect(topEdge?.style.left).toBe("-1.5px");
+    expect(topEdge?.style.top).toBe("-1.5px");
+    expect(topEdge?.style.width).toBe("103px");
+    expect(topEdge?.style.height).toBe("3px");
+    expect(leftEdge?.style.transform).toBe("");
+    expect(leftEdge?.style.left).toBe("-1.5px");
+    expect(leftEdge?.style.top).toBe("-1.5px");
+    expect(leftEdge?.style.width).toBe("3px");
+    expect(leftEdge?.style.height).toBe("27px");
+  });
+
+  it("renders the active selection outline as a centered overlay", () => {
+    const { container } = render(<Spreadsheet />);
+
+    clickCell(container, 0, 0);
+
+    const content = getCellContent(container, 0, 0);
+    const outline = within(container).getByTestId("selection-outline") as HTMLDivElement;
+
+    expect(content.style.boxShadow).toBe("");
+    expect(outline.style.left).toBe("-0.5px");
+    expect(outline.style.top).toBe("-0.5px");
+    expect(outline.style.width).toBe("101px");
+    expect(outline.style.height).toBe("25px");
+  });
+
+  it("virtualizes offscreen cells and mounts them after scrolling into view", async () => {
+    resetSpreadsheetStore({ persistence: null, rows: 100, cols: 40 });
+    const { container } = render(<Spreadsheet />);
+    const grid = getGrid(container);
+
+    expect(container.querySelector('[data-row="50"][data-col="20"]')).toBeNull();
+
+    Object.assign(grid, {
+      scrollLeft: 1900,
+      scrollTop: 1150,
+    });
+    fireEvent.scroll(grid);
+
+    await waitFor(() => {
+      expect(container.querySelector('[data-row="50"][data-col="20"]')).toBeInstanceOf(HTMLElement);
+    });
+  });
+
+  it("virtualizes offscreen headers and mounts them after scrolling into view", async () => {
+    resetSpreadsheetStore({ persistence: null, rows: 100, cols: 40 });
+    const { container } = render(<Spreadsheet />);
+    const grid = getGrid(container);
+
+    expect(within(container).queryByTestId("column-resize-handle-20")).toBeNull();
+    expect(within(container).queryByTestId("row-resize-handle-50")).toBeNull();
+
+    Object.assign(grid, {
+      scrollLeft: 1900,
+      scrollTop: 1150,
+    });
+    fireEvent.scroll(grid);
+
+    await waitFor(() => {
+      expect(within(container).queryByTestId("column-resize-handle-0")).toBeNull();
+      expect(within(container).queryByTestId("row-resize-handle-0")).toBeNull();
+      expect(within(container).getByTestId("column-resize-handle-20")).toBeInstanceOf(HTMLDivElement);
+      expect(within(container).getByTestId("row-resize-handle-50")).toBeInstanceOf(HTMLDivElement);
     });
   });
 

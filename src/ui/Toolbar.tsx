@@ -5,7 +5,10 @@ import { getSelectionBounds } from "../engine/selection/selection-model";
 import { doBoundsIntersect, normalizeBounds } from "../engine/merge-model";
 import {
   BORDER_PRESET_OPTIONS,
-  hasBorders,
+  BORDER_WIDTH_OPTIONS,
+  DEFAULT_BORDER_COLOR,
+  DEFAULT_BORDER_WIDTH,
+  hasBorderEdgesInBounds,
   type BorderPreset,
 } from "../engine/formatting";
 
@@ -19,6 +22,10 @@ function useActiveCellFormat() {
 
 export function Toolbar() {
   const formatSelectedCells = useSpreadsheetStore((s) => s.formatSelectedCells);
+  const nextBorderColor = useSpreadsheetStore((s) => s.nextBorderColor);
+  const nextBorderWidth = useSpreadsheetStore((s) => s.nextBorderWidth);
+  const setNextBorderColor = useSpreadsheetStore((s) => s.setNextBorderColor);
+  const setNextBorderWidth = useSpreadsheetStore((s) => s.setNextBorderWidth);
   const applyBorderPreset = useSpreadsheetStore((s) => s.applyBorderPreset);
   const mergeSelectedCells = useSpreadsheetStore((s) => s.mergeSelectedCells);
   const splitSelectedCells = useSpreadsheetStore((s) => s.splitSelectedCells);
@@ -38,6 +45,14 @@ export function Toolbar() {
     const bounds = normalizeBounds(getSelectionBounds(s.selection));
     return Object.values(sheet.merges ?? {}).some((region) =>
       doBoundsIntersect(bounds, normalizeBounds(region)),
+    );
+  });
+  const hasSelectionBorders = useSpreadsheetStore((s) => {
+    const sheet = s.sheets[s.activeSheetId];
+    if (!sheet) return false;
+    return hasBorderEdgesInBounds(
+      sheet.borderEdges,
+      normalizeBounds(getSelectionBounds(s.selection)),
     );
   });
 
@@ -64,7 +79,14 @@ export function Toolbar() {
       <ToolButton title="Align Right" active={fmt?.align === "right"} onClick={() => formatSelectedCells({ align: "right" })}>
         <AlignIcon type="right" />
       </ToolButton>
-      <BorderPicker active={hasBorders(fmt)} onApply={applyBorderPreset} />
+      <BorderPicker
+        active={hasSelectionBorders}
+        color={nextBorderColor}
+        width={nextBorderWidth}
+        onColorChange={setNextBorderColor}
+        onWidthChange={setNextBorderWidth}
+        onApply={applyBorderPreset}
+      />
       <Separator />
 
       <ToolButton title="Merge selected cells" active={hasMerge} disabled={!canMerge} onClick={mergeSelectedCells}>
@@ -154,9 +176,17 @@ function AlignIcon({ type }: { type: "left" | "center" | "right" }) {
 
 function BorderPicker({
   active,
+  color,
+  width,
+  onColorChange,
+  onWidthChange,
   onApply,
 }: {
   active: boolean;
+  color: string;
+  width: number;
+  onColorChange: (color: string) => void;
+  onWidthChange: (width: number) => void;
   onApply: (preset: BorderPreset) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -195,7 +225,7 @@ function BorderPicker({
         aria-expanded={open}
         aria-controls={menuId}
       >
-        <BorderButtonIcon />
+        <BorderButtonIcon color={color} width={width} />
         <ChevronDownIcon />
       </button>
       {open ? (
@@ -204,6 +234,34 @@ function BorderPicker({
           role="menu"
           className="absolute left-0 top-full z-40 mt-1 w-[170px] rounded-md border border-gray-300 bg-white p-1 shadow-lg"
         >
+          <div className="flex items-center gap-2 rounded px-2 py-1.5">
+            <label className="flex min-w-0 items-center gap-2 text-[12px] text-gray-700">
+              <span className="shrink-0">Color</span>
+              <input
+                aria-label="Border Color"
+                type="color"
+                className="h-6 w-8 cursor-pointer rounded border border-gray-300 bg-white p-0"
+                value={color}
+                onChange={(e) => onColorChange(e.target.value)}
+              />
+            </label>
+            <label className="flex min-w-0 items-center gap-2 text-[12px] text-gray-700">
+              <span className="shrink-0">Thickness</span>
+              <select
+                aria-label="Border Thickness"
+                className="h-6 min-w-0 rounded border border-gray-300 bg-white px-1 text-[12px]"
+                value={String(width)}
+                onChange={(e) => onWidthChange(Number(e.target.value))}
+              >
+                {BORDER_WIDTH_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="my-1 h-px bg-gray-200" />
           {BORDER_PRESET_OPTIONS.map((option) => (
             <button
               key={option.value}
@@ -214,7 +272,7 @@ function BorderPicker({
                 setOpen(false);
               }}
             >
-              <BorderPresetIcon preset={option.value} />
+              <BorderPresetIcon preset={option.value} color={color} width={width} />
               <span>{option.label}</span>
             </button>
           ))}
@@ -224,11 +282,17 @@ function BorderPicker({
   );
 }
 
-function BorderButtonIcon() {
+function BorderButtonIcon({
+  color = DEFAULT_BORDER_COLOR,
+  width = DEFAULT_BORDER_WIDTH,
+}: {
+  color?: string;
+  width?: number;
+}) {
   return (
     <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-      <rect x="2" y="2" width="10" height="10" fill="none" stroke="currentColor" strokeWidth="1" />
-      <path d="M2 11.5h10" stroke="currentColor" strokeWidth="1.5" />
+      <rect x="2" y="2" width="10" height="10" fill="none" stroke="#9ca3af" strokeWidth="1" />
+      <path d="M2 11.5h10" stroke={color} strokeWidth={Math.min(width + 0.5, 3.5)} />
     </svg>
   );
 }
@@ -241,27 +305,36 @@ function ChevronDownIcon() {
   );
 }
 
-function BorderPresetIcon({ preset }: { preset: BorderPreset }) {
-  const stroke = "#111827";
+function BorderPresetIcon({
+  preset,
+  color = DEFAULT_BORDER_COLOR,
+  width = DEFAULT_BORDER_WIDTH,
+}: {
+  preset: BorderPreset;
+  color?: string;
+  width?: number;
+}) {
+  const stroke = color;
+  const strokeWidth = Math.min(width + 0.2, 3.2);
 
   return (
     <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" className="shrink-0">
       <rect x="1.5" y="1.5" width="11" height="11" fill="none" stroke="#d1d5db" strokeWidth="1" />
       {(preset === "all" || preset === "outer") ? (
-        <rect x="1.5" y="1.5" width="11" height="11" fill="none" stroke={stroke} strokeWidth="1.2" />
+        <rect x="1.5" y="1.5" width="11" height="11" fill="none" stroke={stroke} strokeWidth={strokeWidth} />
       ) : null}
       {(preset === "all" || preset === "inner") ? (
         <>
-          <path d="M7 2v10" stroke={stroke} strokeWidth="1.2" />
-          <path d="M2 7h10" stroke={stroke} strokeWidth="1.2" />
+          <path d="M7 2v10" stroke={stroke} strokeWidth={strokeWidth} />
+          <path d="M2 7h10" stroke={stroke} strokeWidth={strokeWidth} />
         </>
       ) : null}
-      {preset === "top" ? <path d="M2 2h10" stroke={stroke} strokeWidth="1.2" /> : null}
-      {preset === "right" ? <path d="M12 2v10" stroke={stroke} strokeWidth="1.2" /> : null}
-      {preset === "bottom" ? <path d="M2 12h10" stroke={stroke} strokeWidth="1.2" /> : null}
-      {preset === "left" ? <path d="M2 2v10" stroke={stroke} strokeWidth="1.2" /> : null}
+      {preset === "top" ? <path d="M2 2h10" stroke={stroke} strokeWidth={strokeWidth} /> : null}
+      {preset === "right" ? <path d="M12 2v10" stroke={stroke} strokeWidth={strokeWidth} /> : null}
+      {preset === "bottom" ? <path d="M2 12h10" stroke={stroke} strokeWidth={strokeWidth} /> : null}
+      {preset === "left" ? <path d="M2 2v10" stroke={stroke} strokeWidth={strokeWidth} /> : null}
       {preset === "none" ? (
-        <path d="M2 2 12 12" stroke={stroke} strokeWidth="1.2" strokeLinecap="round" />
+        <path d="M2 2 12 12" stroke={stroke} strokeWidth={strokeWidth} strokeLinecap="round" />
       ) : null}
     </svg>
   );

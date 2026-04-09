@@ -50,6 +50,8 @@ export interface SpreadsheetStore {
   clipboard: SpreadsheetClipboard | null;
   clipboardMode: "copy" | "cut" | null;
   showClipboardOverlay: boolean;
+  nextBorderColor: string;
+  nextBorderWidth: number;
 
   // Headless interaction state
   keyboardTarget: KeyboardTarget;
@@ -61,6 +63,8 @@ export interface SpreadsheetStore {
   setCellInput: (row: number, col: number, input: string) => void;
   clearSelectedCells: () => void;
   formatSelectedCells: (format: Partial<CellFormat>) => void;
+  setNextBorderColor: (color: string) => void;
+  setNextBorderWidth: (width: number) => void;
   applyBorderPreset: (preset: BorderPreset) => void;
   mergeSelectedCells: () => void;
   splitSelectedCells: () => void;
@@ -180,6 +184,8 @@ type StoreSnapshot = Pick<
   | "redoStack"
   | "clipboard"
   | "clipboardMode"
+  | "nextBorderColor"
+  | "nextBorderWidth"
   | "keyboardTarget"
   | "pointerMode"
   | "editorSelectionStart"
@@ -209,6 +215,8 @@ function composeStoreState(): StoreSnapshot {
     redoStack: runtime.redoStack,
     clipboard: runtime.clipboard,
     clipboardMode: runtime.clipboardMode,
+    nextBorderColor: runtime.nextBorderColor,
+    nextBorderWidth: runtime.nextBorderWidth,
     keyboardTarget: interactionState.keyboardTarget,
     pointerMode: interactionState.pointerMode,
     editorSelectionStart: runtime.editorSelectionStart,
@@ -277,6 +285,14 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     },
     formatSelectedCells: (format) => {
       session.formatSelectedCells(format);
+      hideClipboardOverlay();
+    },
+    setNextBorderColor: (color) => {
+      session.setNextBorderColor(color);
+      hideClipboardOverlay();
+    },
+    setNextBorderWidth: (width) => {
+      session.setNextBorderWidth(width);
       hideClipboardOverlay();
     },
     applyBorderPreset: (preset) => {

@@ -1,7 +1,14 @@
-import type { RectBounds } from "./merge-model";
-import type { CellFormat } from "./core/types";
+import { parseKey } from "./core/cell-address";
+import type { BorderStyle, Worksheet } from "./core/types";
+import { getMergeBounds, type RectBounds } from "./merge-model";
 
 export type BorderSide = "top" | "right" | "bottom" | "left";
+export type BorderAxis = "horizontal" | "vertical";
+export interface BorderEdgeRef {
+  axis: BorderAxis;
+  line: number;
+  offset: number;
+}
 export type BorderPreset =
   | "all"
   | "outer"
@@ -12,18 +19,13 @@ export type BorderPreset =
   | "left"
   | "none";
 
-type BorderFormatKey =
-  | "borderTop"
-  | "borderRight"
-  | "borderBottom"
-  | "borderLeft";
-
-const BORDER_KEY_BY_SIDE: Record<BorderSide, BorderFormatKey> = {
-  top: "borderTop",
-  right: "borderRight",
-  bottom: "borderBottom",
-  left: "borderLeft",
-};
+export const DEFAULT_BORDER_COLOR = "#111827";
+export const DEFAULT_BORDER_WIDTH = 1;
+export const BORDER_WIDTH_OPTIONS: Array<{ value: number; label: string }> = [
+  { value: 1, label: "Thin" },
+  { value: 2, label: "Medium" },
+  { value: 3, label: "Thick" },
+];
 
 export const BORDER_PRESET_OPTIONS: Array<{ value: BorderPreset; label: string }> = [
   { value: "all", label: "All Borders" },
@@ -36,24 +38,255 @@ export const BORDER_PRESET_OPTIONS: Array<{ value: BorderPreset; label: string }
   { value: "none", label: "No Borders" },
 ];
 
-export function createBorderFormatPatch(
-  sides: Iterable<BorderSide>,
-  value: boolean,
-): Partial<CellFormat> {
-  const patch: Partial<CellFormat> = {};
-  for (const side of sides) {
-    patch[BORDER_KEY_BY_SIDE[side]] = value;
-  }
-  return patch;
+export function normalizeBorderColor(color: string | undefined): string {
+  return color && color.trim() ? color : DEFAULT_BORDER_COLOR;
 }
 
-export function hasBorders(format?: CellFormat): boolean {
-  return !!(
-    format?.borderTop ||
-    format?.borderRight ||
-    format?.borderBottom ||
-    format?.borderLeft
+export function normalizeBorderWidth(width: number | undefined): number {
+  if (width === undefined || !Number.isFinite(width)) return DEFAULT_BORDER_WIDTH;
+  return Math.max(1, Math.round(width));
+}
+
+export function createBorderStyle(
+  style?: Partial<BorderStyle>,
+): BorderStyle {
+  return {
+    color: normalizeBorderColor(style?.color),
+    width: normalizeBorderWidth(style?.width),
+  };
+}
+
+export function cloneBorderEdges(
+  borderEdges: Record<string, BorderStyle> | undefined,
+): Record<string, BorderStyle> {
+  const cloned: Record<string, BorderStyle> = {};
+  for (const [key, style] of Object.entries(borderEdges ?? {})) {
+    cloned[key] = { ...style };
+  }
+  return cloned;
+}
+
+export function createBorderEdgeKey(
+  axis: BorderAxis,
+  line: number,
+  offset: number,
+): string {
+  return `${axis === "horizontal" ? "h" : "v"}:${line}:${offset}`;
+}
+
+export function parseBorderEdgeKey(key: string): BorderEdgeRef | null {
+  const [axisToken, lineText, offsetText] = key.split(":");
+  if ((axisToken !== "h" && axisToken !== "v") || lineText === undefined || offsetText === undefined) {
+    return null;
+  }
+
+  const line = Number.parseInt(lineText, 10);
+  const offset = Number.parseInt(offsetText, 10);
+  if (!Number.isFinite(line) || !Number.isFinite(offset)) return null;
+
+  return {
+    axis: axisToken === "h" ? "horizontal" : "vertical",
+    line,
+    offset,
+  };
+}
+
+export function getCellBorderEdgeRef(
+  row: number,
+  col: number,
+  side: BorderSide,
+): BorderEdgeRef {
+  switch (side) {
+    case "top":
+      return { axis: "horizontal", line: row, offset: col };
+    case "right":
+      return { axis: "vertical", line: col + 1, offset: row };
+    case "bottom":
+      return { axis: "horizontal", line: row + 1, offset: col };
+    case "left":
+      return { axis: "vertical", line: col, offset: row };
+  }
+}
+
+export function getCellBorderStyle(
+  borderEdges: Record<string, BorderStyle> | undefined,
+  row: number,
+  col: number,
+  side: BorderSide,
+): BorderStyle | undefined {
+  const edge = getCellBorderEdgeRef(row, col, side);
+  return borderEdges?.[createBorderEdgeKey(edge.axis, edge.line, edge.offset)];
+}
+
+export function getBorderEdgeRefsForSide(
+  side: BorderSide,
+  bounds: RectBounds,
+): BorderEdgeRef[] {
+  const refs: BorderEdgeRef[] = [];
+  switch (side) {
+    case "top":
+      for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col++) {
+        refs.push({ axis: "horizontal", line: bounds.topLeft.row, offset: col });
+      }
+      break;
+    case "right":
+      for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row++) {
+        refs.push({ axis: "vertical", line: bounds.bottomRight.col + 1, offset: row });
+      }
+      break;
+    case "bottom":
+      for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col++) {
+        refs.push({ axis: "horizontal", line: bounds.bottomRight.row + 1, offset: col });
+      }
+      break;
+    case "left":
+      for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row++) {
+        refs.push({ axis: "vertical", line: bounds.topLeft.col, offset: row });
+      }
+      break;
+  }
+  return refs;
+}
+
+export function translateBorderEdgeKey(
+  key: string,
+  rowOffset: number,
+  colOffset: number,
+): string | null {
+  const edge = parseBorderEdgeKey(key);
+  if (!edge) return null;
+
+  return createBorderEdgeKey(
+    edge.axis,
+    edge.axis === "horizontal" ? edge.line + rowOffset : edge.line + colOffset,
+    edge.axis === "horizontal" ? edge.offset + colOffset : edge.offset + rowOffset,
   );
+}
+
+export function isBorderEdgeInBounds(
+  edge: BorderEdgeRef,
+  bounds: RectBounds,
+): boolean {
+  if (edge.axis === "horizontal") {
+    return (
+      edge.line >= bounds.topLeft.row &&
+      edge.line <= bounds.bottomRight.row + 1 &&
+      edge.offset >= bounds.topLeft.col &&
+      edge.offset <= bounds.bottomRight.col
+    );
+  }
+
+  return (
+    edge.line >= bounds.topLeft.col &&
+    edge.line <= bounds.bottomRight.col + 1 &&
+    edge.offset >= bounds.topLeft.row &&
+    edge.offset <= bounds.bottomRight.row
+  );
+}
+
+export function isBorderEdgeKeyInBounds(
+  key: string,
+  bounds: RectBounds,
+): boolean {
+  const edge = parseBorderEdgeKey(key);
+  return edge ? isBorderEdgeInBounds(edge, bounds) : false;
+}
+
+export function hasBorderEdgesInBounds(
+  borderEdges: Record<string, BorderStyle> | undefined,
+  bounds: RectBounds,
+): boolean {
+  return Object.keys(borderEdges ?? {}).some((key) => isBorderEdgeKeyInBounds(key, bounds));
+}
+
+type LegacyBorderFormat = {
+  borderTop?: boolean;
+  borderRight?: boolean;
+  borderBottom?: boolean;
+  borderLeft?: boolean;
+  borderTopColor?: string;
+  borderRightColor?: string;
+  borderBottomColor?: string;
+  borderLeftColor?: string;
+  borderTopWidth?: number;
+  borderRightWidth?: number;
+  borderBottomWidth?: number;
+  borderLeftWidth?: number;
+  borderColor?: string;
+  borderWidth?: number;
+} & Record<string, unknown>;
+
+function getLegacyBorderStyle(
+  format: LegacyBorderFormat,
+  side: BorderSide,
+): BorderStyle {
+  const color =
+    (side === "top"
+      ? format.borderTopColor
+      : side === "right"
+        ? format.borderRightColor
+        : side === "bottom"
+          ? format.borderBottomColor
+          : format.borderLeftColor) ?? format.borderColor;
+  const width =
+    (side === "top"
+      ? format.borderTopWidth
+      : side === "right"
+        ? format.borderRightWidth
+        : side === "bottom"
+          ? format.borderBottomWidth
+          : format.borderLeftWidth) ?? format.borderWidth;
+  return createBorderStyle({ color, width });
+}
+
+function deleteLegacyBorderFields(format: LegacyBorderFormat): void {
+  delete format.borderTop;
+  delete format.borderRight;
+  delete format.borderBottom;
+  delete format.borderLeft;
+  delete format.borderTopColor;
+  delete format.borderRightColor;
+  delete format.borderBottomColor;
+  delete format.borderLeftColor;
+  delete format.borderTopWidth;
+  delete format.borderRightWidth;
+  delete format.borderBottomWidth;
+  delete format.borderLeftWidth;
+  delete format.borderColor;
+  delete format.borderWidth;
+}
+
+export function migrateLegacyBorders(sheet: Worksheet): void {
+  const normalizedEdges = cloneBorderEdges(sheet.borderEdges);
+  for (const [key, style] of Object.entries(normalizedEdges)) {
+    normalizedEdges[key] = createBorderStyle(style);
+  }
+
+  for (const [cellAddress, cell] of Object.entries(sheet.cells)) {
+    const format = cell.format as LegacyBorderFormat | undefined;
+    if (!format) continue;
+
+    const bounds = getMergeBounds(sheet, parseKey(cellAddress));
+    const sides: BorderSide[] = [];
+    if (format.borderTop) sides.push("top");
+    if (format.borderRight) sides.push("right");
+    if (format.borderBottom) sides.push("bottom");
+    if (format.borderLeft) sides.push("left");
+
+    for (const side of sides) {
+      for (const edge of getBorderEdgeRefsForSide(side, bounds)) {
+        const edgeKey = createBorderEdgeKey(edge.axis, edge.line, edge.offset);
+        normalizedEdges[edgeKey] ??= getLegacyBorderStyle(format, side);
+      }
+    }
+
+    deleteLegacyBorderFields(format);
+    if (Object.keys(format).length === 0) {
+      delete cell.format;
+    }
+  }
+
+  sheet.borderEdges = normalizedEdges;
 }
 
 export function getBorderSidesForPreset(

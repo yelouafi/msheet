@@ -1,7 +1,8 @@
 import { colToLetter, letterToCol } from "./core/cell-address";
 import { ErrorType } from "./core/errors";
 import { SpreadsheetError } from "./core/errors";
-import type { CellCoord, CellFormat, CellValue } from "./core/types";
+import type { BorderStyle, CellCoord, CellFormat, CellValue } from "./core/types";
+import { cloneBorderEdges } from "./formatting";
 import { getFormulaInputParts } from "./formula/input";
 import { tokenize } from "./formula/tokenizer";
 import { TokenType } from "./formula/tokens";
@@ -15,6 +16,7 @@ export interface SpreadsheetClipboardCell {
 
 export interface SpreadsheetClipboard {
   cells: Record<string, SpreadsheetClipboardCell | null>;
+  borderEdges?: Record<string, BorderStyle>;
   bounds: { topLeft: CellCoord; bottomRight: CellCoord };
   sourceSheetId: string;
 }
@@ -45,6 +47,7 @@ export function cloneClipboard(
   }
   return {
     cells,
+    borderEdges: cloneBorderEdges(clipboard.borderEdges),
     bounds: {
       topLeft: { ...clipboard.bounds.topLeft },
       bottomRight: { ...clipboard.bounds.bottomRight },
