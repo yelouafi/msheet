@@ -1316,6 +1316,24 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("shows the leading digits when a right-aligned numeric overflow is blocked on the left", async () => {
+    const { container } = render(<Spreadsheet />);
+    const canvas = getGridCanvas(container);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 1, "95.3846153846154");
+      store.setActiveCell({ row: 0, col: 0 });
+    });
+
+    await waitFor(() => {
+      const op = findLastCanvasTextOperation(canvas, "95.3846153846154");
+      expect(op).toBeDefined();
+      expect(op?.textAlign).toBe("left");
+      expect(op?.x).toBe(DEFAULT_COL_WIDTH + CELL_PADDING_X);
+    });
+  });
+
   it("applies vertical alignment from the toolbar", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

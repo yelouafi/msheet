@@ -403,23 +403,21 @@ function drawCellText(
   const startY = top + topInset;
   const { ascent, descent } = getFontVerticalMetrics(ctx, fontMetricsCache, cell.font);
   const textHeight = Math.max(1, ascent + descent);
-  const textX =
-    cell.textAlign === "center"
-      ? left + (cell.rect.width / 2)
-      : cell.textAlign === "right"
-        ? left + cell.rect.width - CELL_PADDING_X
-        : left + CELL_PADDING_X;
 
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index] ?? "";
     const lineTop = startY + (index * CELL_LINE_HEIGHT);
     const baselineY = lineTop + ((CELL_LINE_HEIGHT - textHeight) / 2) + ascent;
+    const lineWidth = ctx.measureText(line).width;
+    const textAlign = getPaintTextAlign(cell, lineWidth, maxTextWidth);
+    const textX = getTextLineAnchorX(textAlign, left, cell.rect.width);
+
+    ctx.textAlign = textAlign;
     ctx.fillText(line, textX, baselineY);
 
-    const lineWidth = ctx.measureText(line).width;
     if (lineWidth <= 0) continue;
 
-    const lineLeft = getTextLineLeft(cell.textAlign, textX, lineWidth);
+    const lineLeft = getTextLineLeft(textAlign, textX, lineWidth);
     const lineThickness = 1;
 
     if (cell.strikethrough) {
@@ -452,6 +450,29 @@ function getTextLineLeft(
   if (textAlign === "center") return textX - (lineWidth / 2);
   if (textAlign === "right") return textX - lineWidth;
   return textX;
+}
+
+function getTextLineAnchorX(
+  textAlign: CanvasCell["textAlign"],
+  left: number,
+  width: number,
+) {
+  if (textAlign === "center") return left + (width / 2);
+  if (textAlign === "right") return left + width - CELL_PADDING_X;
+  return left + CELL_PADDING_X;
+}
+
+function getPaintTextAlign(
+  cell: CanvasCell,
+  lineWidth: number,
+  maxTextWidth: number,
+): CanvasCell["textAlign"] {
+  if (cell.wrapStyle !== "overflow") return cell.textAlign;
+  if (cell.textAlign !== "right") return cell.textAlign;
+  if (lineWidth <= maxTextWidth) return cell.textAlign;
+
+  const canOverflowLeft = cell.textClipRect.left < cell.rect.left;
+  return canOverflowLeft ? cell.textAlign : "left";
 }
 
 export const SheetCanvas = memo(function SheetCanvas({
