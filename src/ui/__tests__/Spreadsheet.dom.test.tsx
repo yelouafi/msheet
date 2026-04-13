@@ -1381,6 +1381,34 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("applies a custom display format from the toolbar modal", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const canvas = getGridCanvas(container);
+
+    act(() => {
+      useSpreadsheetStore.getState().setCellInput(0, 0, "1000.12");
+    });
+
+    clickCell(container, 0, 0);
+    await user.click(within(container).getByRole("button", { name: "Number format: Automatic" }));
+    await user.click(within(container).getByRole("menuitem", { name: /Custom format/ }));
+
+    const dialog = within(container).getByRole("dialog", { name: "Custom number format" });
+    const input = within(dialog).getByLabelText("Format pattern");
+    await user.clear(input);
+    await user.type(input, "#,##0.0000");
+    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+
+    await waitFor(() => {
+      expect(findLastCanvasTextOperation(canvas, "1,000.1200")).toBeDefined();
+      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.displayFormat).toBe("#,##0.0000");
+      expect(within(container).getByRole("button", { name: "Number format: Custom" })).toBeTruthy();
+    });
+
+    expect(within(container).queryByRole("dialog", { name: "Custom number format" })).toBeNull();
+  });
+
   it("updates global settings from the toolbar modal", async () => {
     resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, locale: "en-US" });
     const user = userEvent.setup();

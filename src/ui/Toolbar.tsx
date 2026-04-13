@@ -263,6 +263,7 @@ type DisplayFormatMenuOption = {
   label: string;
   displayFormat?: string;
   preview?: string;
+  kind?: "preset" | "custom";
 };
 
 const DATE_ORDER_OPTIONS: Array<{ value: SpreadsheetSettings["dateOrderPreference"]; label: string }> = [
@@ -291,7 +292,27 @@ const DISPLAY_FORMAT_MENU_SECTIONS: DisplayFormatMenuOption[][] = [
     { label: "Date time", displayFormat: DISPLAY_FORMAT_DATE_TIME, preview: "9/26/2008 15:59:00" },
     { label: "Duration", displayFormat: DISPLAY_FORMAT_DURATION, preview: "24:01:00" },
   ],
+  [
+    { label: "Custom format ...", kind: "custom" },
+  ],
 ];
+
+const BUILTIN_DISPLAY_FORMATS = new Set([
+  DISPLAY_FORMAT_PLAIN_TEXT,
+  DISPLAY_FORMAT_NUMBER,
+  DISPLAY_FORMAT_PERCENT,
+  DISPLAY_FORMAT_SCIENTIFIC,
+  DISPLAY_FORMAT_CURRENCY,
+  DISPLAY_FORMAT_CURRENCY_ROUNDED,
+  DISPLAY_FORMAT_DATE,
+  DISPLAY_FORMAT_TIME,
+  DISPLAY_FORMAT_DATE_TIME,
+  DISPLAY_FORMAT_DURATION,
+]);
+
+function isCustomDisplayFormatValue(value: string | undefined): value is string {
+  return !!value && !BUILTIN_DISPLAY_FORMATS.has(value);
+}
 
 function DisplayFormatControls({
   value,
@@ -301,9 +322,11 @@ function DisplayFormatControls({
   onChange: (value: string | undefined) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [customFormatOpen, setCustomFormatOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const currentLabel = getDisplayFormatLabel(value);
+  const customPreview = isCustomDisplayFormatValue(value) ? value : "Type a pattern";
 
   useEffect(() => {
     if (!open) return;
@@ -385,15 +408,25 @@ function DisplayFormatControls({
               className={`${sectionIndex > 0 ? "mt-2 border-t border-gray-200 pt-2" : ""}`}
             >
               {section.map((option) => {
-                const selected = option.displayFormat === value || (!option.displayFormat && !value);
+                const selected = option.kind === "custom"
+                  ? isCustomDisplayFormatValue(value)
+                  : option.displayFormat === value || (!option.displayFormat && !value);
+                const preview = option.kind === "custom"
+                  ? customPreview
+                  : (option.preview ?? "");
                 return (
                   <button
                     key={`${option.label}-${option.displayFormat ?? "automatic"}`}
                     type="button"
-                    role="menuitemradio"
-                    aria-checked={selected}
+                    role={option.kind === "custom" ? "menuitem" : "menuitemradio"}
+                    aria-checked={option.kind === "custom" ? undefined : selected}
                     className="grid w-full grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-gray-100"
                     onClick={() => {
+                      if (option.kind === "custom") {
+                        setOpen(false);
+                        setCustomFormatOpen(true);
+                        return;
+                      }
                       onChange(option.displayFormat);
                       setOpen(false);
                     }}
@@ -402,13 +435,23 @@ function DisplayFormatControls({
                       {selected ? "\u2713" : ""}
                     </span>
                     <span className="truncate text-[15px] text-gray-800">{option.label}</span>
-                    <span className="text-[15px] text-gray-500">{option.preview ?? ""}</span>
+                    <span className="truncate text-[15px] text-gray-500">{preview}</span>
                   </button>
                 );
               })}
             </div>
           ))}
         </div>
+      ) : null}
+      {customFormatOpen ? (
+        <CustomDisplayFormatModal
+          initialValue={value ?? ""}
+          onCancel={() => setCustomFormatOpen(false)}
+          onSave={(nextValue) => {
+            onChange(nextValue);
+            setCustomFormatOpen(false);
+          }}
+        />
       ) : null}
     </div>
   );
@@ -454,6 +497,113 @@ function GearIcon() {
       />
       <circle cx="7" cy="7" r="2.1" fill="none" stroke="currentColor" strokeWidth="1.1" />
     </svg>
+  );
+}
+
+function CustomDisplayFormatModal({
+  initialValue,
+  onCancel,
+  onSave,
+}: {
+  initialValue: string;
+  onCancel: () => void;
+  onSave: (value: string | undefined) => void;
+}) {
+  const dialogId = useId();
+  const inputId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [draft, setDraft] = useState(initialValue);
+
+  useEffect(() => {
+    setDraft(initialValue);
+  }, [initialValue]);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onCancel();
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [onCancel]);
+
+  const handleApply = () => {
+    const trimmed = draft.trim();
+    onSave(trimmed || undefined);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onCancel();
+      }}
+    >
+      <form
+        id={dialogId}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Custom number format"
+        className="w-full max-w-[480px] rounded-2xl border border-gray-200 bg-white p-5 shadow-[0_24px_64px_rgba(15,23,42,0.24)]"
+        onSubmit={(event) => {
+          event.preventDefault();
+          handleApply();
+        }}
+      >
+        <div className="flex items-center justify-between">
+          <h2 className="text-[18px] font-semibold text-gray-900">Custom format</h2>
+          <button
+            type="button"
+            className="rounded-md px-2 py-1 text-[13px] text-gray-500 hover:bg-gray-100"
+            onClick={onCancel}
+            aria-label="Close custom number format"
+          >
+            Close
+          </button>
+        </div>
+        <div className="mt-4 space-y-3">
+          <p className="text-[13px] leading-5 text-gray-600">
+            Type a spreadsheet display pattern to control how the selected cells render.
+          </p>
+          <label className="block" htmlFor={inputId}>
+            <span className="mb-1 block text-[13px] font-medium text-gray-700">Format pattern</span>
+            <input
+              id={inputId}
+              ref={inputRef}
+              type="text"
+              className="h-[38px] w-full rounded-lg border border-gray-300 px-3 text-[14px] text-gray-800"
+              value={draft}
+              placeholder="#,##0.00"
+              onChange={(event) => setDraft(event.target.value)}
+            />
+          </label>
+          <p className="text-[12px] text-gray-500">
+            Examples: <code>#,##0.00</code>, <code>0.00%</code>, <code>yyyy-mm-dd</code>, <code>[h]:mm:ss</code>
+          </p>
+        </div>
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            type="button"
+            className="rounded-lg border border-gray-300 px-3 py-2 text-[13px] text-gray-700 hover:bg-gray-50"
+            onClick={onCancel}
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="rounded-lg bg-blue-600 px-3 py-2 text-[13px] font-medium text-white hover:bg-blue-700"
+          >
+            Apply
+          </button>
+        </div>
+      </form>
+    </div>
   );
 }
 
