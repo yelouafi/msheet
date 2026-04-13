@@ -397,6 +397,42 @@ export function Grid() {
     autoFitResize("row", row);
   }, [autoFitResize]);
 
+  const handleColumnHeaderSelect = useCallback((col: number, shift: boolean) => {
+    const state = useSpreadsheetStore.getState();
+    if (state.isFormulaMode()) return;
+
+    if (state.editingCell) {
+      state.commitEdit();
+    }
+
+    const nextState = useSpreadsheetStore.getState();
+    const anchorCol = shift ? nextState.selection.activeCell.col : col;
+    nextState.setSelection(
+      { row: 0, col: anchorCol },
+      { row: rows - 1, col },
+    );
+    nextState.focusGrid();
+    gridRef.current?.focus();
+  }, [rows]);
+
+  const handleRowHeaderSelect = useCallback((row: number, shift: boolean) => {
+    const state = useSpreadsheetStore.getState();
+    if (state.isFormulaMode()) return;
+
+    if (state.editingCell) {
+      state.commitEdit();
+    }
+
+    const nextState = useSpreadsheetStore.getState();
+    const anchorRow = shift ? nextState.selection.activeCell.row : row;
+    nextState.setSelection(
+      { row: anchorRow, col: 0 },
+      { row, col: cols - 1 },
+    );
+    nextState.focusGrid();
+    gridRef.current?.focus();
+  }, [cols]);
+
   const updatePointerDrag = useCallback((clientX: number, clientY: number, clampToGrid: boolean) => {
     if (!isDragging.current) return;
 
@@ -799,6 +835,7 @@ export function Grid() {
           window={visibleWindow}
           onResizeStart={handleColumnResizeStart}
           onResizeAutoFit={handleColumnResizeAutoFit}
+          onSelect={handleColumnHeaderSelect}
         />
       </div>
 
@@ -817,6 +854,7 @@ export function Grid() {
             window={visibleWindow}
             onResizeStart={handleRowResizeStart}
             onResizeAutoFit={handleRowResizeAutoFit}
+            onSelect={handleRowHeaderSelect}
           />
         </div>
         <div
@@ -876,6 +914,7 @@ const ColumnHeaderRow = memo(function ColumnHeaderRow({
   window,
   onResizeStart,
   onResizeAutoFit,
+  onSelect,
 }: {
   layout: GridLayoutMetrics;
   viewport: {
@@ -887,6 +926,7 @@ const ColumnHeaderRow = memo(function ColumnHeaderRow({
   window: GridWindow;
   onResizeStart: (col: number, startClientX: number, startWidth: number) => void;
   onResizeAutoFit: (col: number) => void;
+  onSelect: (col: number, shift: boolean) => void;
 }) {
   const columns = useMemo(
     () => Array.from(
@@ -914,6 +954,7 @@ const ColumnHeaderRow = memo(function ColumnHeaderRow({
               width={right - left}
               onResizeStart={onResizeStart}
               onResizeAutoFit={onResizeAutoFit}
+              onSelect={onSelect}
               canvasOnly
             />
           </div>
@@ -929,6 +970,7 @@ const RowHeaderColumn = memo(function RowHeaderColumn({
   window,
   onResizeStart,
   onResizeAutoFit,
+  onSelect,
 }: {
   layout: GridLayoutMetrics;
   viewport: {
@@ -940,6 +982,7 @@ const RowHeaderColumn = memo(function RowHeaderColumn({
   window: GridWindow;
   onResizeStart: (row: number, startClientY: number, startHeight: number) => void;
   onResizeAutoFit: (row: number) => void;
+  onSelect: (row: number, shift: boolean) => void;
 }) {
   const rows = useMemo(
     () => Array.from(
@@ -967,6 +1010,7 @@ const RowHeaderColumn = memo(function RowHeaderColumn({
               height={bottom - top}
               onResizeStart={onResizeStart}
               onResizeAutoFit={onResizeAutoFit}
+              onSelect={onSelect}
               canvasOnly
             />
           </div>

@@ -21,9 +21,12 @@ export interface CellRange {
 
 export type CellValue = string | number | boolean | SpreadsheetError | null;
 
+export type BorderLineStyle = "solid" | "dotted" | "dashed" | "double";
+
 export interface BorderStyle {
   color: string;
   width: number;
+  lineStyle: BorderLineStyle;
 }
 
 export type CellWrapStyle = "overflow" | "wrap" | "clip";

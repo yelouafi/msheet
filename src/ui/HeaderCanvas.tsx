@@ -1,7 +1,9 @@
-import { memo, useLayoutEffect, useRef } from "react";
+import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "../engine/config";
 import { colToLetter } from "../engine/core/cell-address";
+import type { SelectionState } from "../engine/core/types";
 import type { GridLayoutMetrics, GridWindow } from "../engine/layout";
+import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { CELL_FONT_FAMILY } from "./cell-text-layout";
 import type { GridViewportState } from "./layout/use-grid-window";
 import { coverGridSeamStrokeRect, snapThinStrokeRect } from "./layout/sheet-layout";
@@ -9,8 +11,33 @@ import { coverGridSeamStrokeRect, snapThinStrokeRect } from "./layout/sheet-layo
 const HEADER_BG_COLOR = "#f9fafb";
 const HEADER_STROKE_COLOR = "#e5e7eb";
 const HEADER_TEXT_COLOR = "#4b5563";
+const HEADER_SELECTED_BG_COLOR = "#dbeafe";
+const HEADER_SELECTED_TEXT_COLOR = "#1d4ed8";
 const HEADER_FONT = `500 12px ${CELL_FONT_FAMILY}`;
 const THIN_STROKE_WIDTH = 1;
+
+function getSelectedIndexSpans(
+  selection: SelectionState,
+  axis: "row" | "col",
+): Array<{ start: number; end: number }> {
+  const spans = selection.ranges.map((range) => {
+    const start = axis === "col"
+      ? Math.min(range.start.col, range.end.col)
+      : Math.min(range.start.row, range.end.row);
+    const end = axis === "col"
+      ? Math.max(range.start.col, range.end.col)
+      : Math.max(range.start.row, range.end.row);
+
+    return { start, end };
+  });
+
+  spans.sort((a, b) => a.start - b.start);
+  return spans;
+}
+
+function isIndexSelected(index: number, spans: Array<{ start: number; end: number }>): boolean {
+  return spans.some((span) => index >= span.start && index <= span.end);
+}
 
 function setCanvasSize(
   canvas: HTMLCanvasElement,
@@ -124,6 +151,11 @@ export const ColumnHeaderCanvas = memo(function ColumnHeaderCanvas({
   visibleWindow: GridWindow;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const selection = useSpreadsheetStore((s) => s.selection);
+  const selectedColumns = useMemo(
+    () => getSelectedIndexSpans(selection, "col"),
+    [selection],
+  );
   const surfaceWidth = Math.max(0, viewport.width - ROW_HEADER_WIDTH);
   const canvasWidth = surfaceWidth + THIN_STROKE_WIDTH;
   const canvasHeight = COL_HEADER_HEIGHT + THIN_STROKE_WIDTH;
@@ -137,6 +169,17 @@ export const ColumnHeaderCanvas = memo(function ColumnHeaderCanvas({
 
     ctx.fillStyle = HEADER_BG_COLOR;
     ctx.fillRect(0, 0, surfaceWidth, COL_HEADER_HEIGHT);
+
+    ctx.fillStyle = HEADER_SELECTED_BG_COLOR;
+    for (let col = visibleWindow.colStart; col <= visibleWindow.colEnd; col++) {
+      if (!isIndexSelected(col, selectedColumns)) continue;
+
+      const left = (layout.columnBoundaries[col] ?? 0) - viewport.scrollLeft;
+      const right = (layout.columnBoundaries[col + 1] ?? left) - viewport.scrollLeft;
+
+      if (right < 0 || left > surfaceWidth) continue;
+      ctx.fillRect(left, 0, right - left, COL_HEADER_HEIGHT);
+    }
 
     ctx.fillStyle = HEADER_STROKE_COLOR;
     drawHorizontalStroke(ctx, 0, COL_HEADER_HEIGHT, canvasWidth);
@@ -156,12 +199,16 @@ export const ColumnHeaderCanvas = memo(function ColumnHeaderCanvas({
       const right = (layout.columnBoundaries[col + 1] ?? left) - viewport.scrollLeft;
 
       if (right < 0 || left > surfaceWidth) continue;
+      ctx.fillStyle = isIndexSelected(col, selectedColumns)
+        ? HEADER_SELECTED_TEXT_COLOR
+        : HEADER_TEXT_COLOR;
       ctx.fillText(colToLetter(col), left + ((right - left) / 2), COL_HEADER_HEIGHT / 2);
     }
   }, [
     canvasHeight,
     canvasWidth,
     layout.columnBoundaries,
+    selectedColumns,
     surfaceWidth,
     viewport.scrollLeft,
     visibleWindow.colEnd,
@@ -193,6 +240,11 @@ export const RowHeaderCanvas = memo(function RowHeaderCanvas({
   visibleWindow: GridWindow;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const selection = useSpreadsheetStore((s) => s.selection);
+  const selectedRows = useMemo(
+    () => getSelectedIndexSpans(selection, "row"),
+    [selection],
+  );
   const surfaceHeight = Math.max(0, viewport.height - COL_HEADER_HEIGHT);
   const canvasWidth = ROW_HEADER_WIDTH + THIN_STROKE_WIDTH;
   const canvasHeight = surfaceHeight + THIN_STROKE_WIDTH;
@@ -206,6 +258,17 @@ export const RowHeaderCanvas = memo(function RowHeaderCanvas({
 
     ctx.fillStyle = HEADER_BG_COLOR;
     ctx.fillRect(0, 0, ROW_HEADER_WIDTH, surfaceHeight);
+
+    ctx.fillStyle = HEADER_SELECTED_BG_COLOR;
+    for (let row = visibleWindow.rowStart; row <= visibleWindow.rowEnd; row++) {
+      if (!isIndexSelected(row, selectedRows)) continue;
+
+      const top = (layout.rowBoundaries[row] ?? 0) - viewport.scrollTop;
+      const bottom = (layout.rowBoundaries[row + 1] ?? top) - viewport.scrollTop;
+
+      if (bottom < 0 || top > surfaceHeight) continue;
+      ctx.fillRect(0, top, ROW_HEADER_WIDTH, bottom - top);
+    }
 
     ctx.fillStyle = HEADER_STROKE_COLOR;
     drawVerticalStroke(ctx, ROW_HEADER_WIDTH, 0, canvasHeight);
@@ -225,12 +288,16 @@ export const RowHeaderCanvas = memo(function RowHeaderCanvas({
       const bottom = (layout.rowBoundaries[row + 1] ?? top) - viewport.scrollTop;
 
       if (bottom < 0 || top > surfaceHeight) continue;
+      ctx.fillStyle = isIndexSelected(row, selectedRows)
+        ? HEADER_SELECTED_TEXT_COLOR
+        : HEADER_TEXT_COLOR;
       ctx.fillText(`${row + 1}`, ROW_HEADER_WIDTH / 2, top + ((bottom - top) / 2));
     }
   }, [
     canvasHeight,
     canvasWidth,
     layout.rowBoundaries,
+    selectedRows,
     surfaceHeight,
     viewport.scrollTop,
     visibleWindow.rowEnd,

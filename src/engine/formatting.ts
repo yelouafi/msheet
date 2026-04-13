@@ -1,5 +1,5 @@
 import { parseKey } from "./core/cell-address";
-import type { BorderStyle, Worksheet } from "./core/types";
+import type { BorderLineStyle, BorderStyle, Worksheet } from "./core/types";
 import { getMergeBounds, type RectBounds } from "./merge-model";
 
 export type BorderSide = "top" | "right" | "bottom" | "left";
@@ -13,6 +13,8 @@ export type BorderPreset =
   | "all"
   | "outer"
   | "inner"
+  | "horizontal"
+  | "vertical"
   | "top"
   | "right"
   | "bottom"
@@ -21,20 +23,31 @@ export type BorderPreset =
 
 export const DEFAULT_BORDER_COLOR = "#111827";
 export const DEFAULT_BORDER_WIDTH = 1;
-export const BORDER_WIDTH_OPTIONS: Array<{ value: number; label: string }> = [
-  { value: 1, label: "Thin" },
-  { value: 2, label: "Medium" },
-  { value: 3, label: "Thick" },
+export const DEFAULT_BORDER_LINE_STYLE: BorderLineStyle = "solid";
+export const BORDER_STROKE_OPTIONS: Array<{
+  value: string;
+  label: string;
+  width: number;
+  lineStyle: BorderLineStyle;
+}> = [
+  { value: "thin", label: "Thin", width: 1, lineStyle: "solid" },
+  { value: "medium", label: "Medium", width: 2, lineStyle: "solid" },
+  { value: "thick", label: "Thick", width: 3, lineStyle: "solid" },
+  { value: "dotted", label: "Dotted", width: 1, lineStyle: "dotted" },
+  { value: "dashed", label: "Dashed", width: 1, lineStyle: "dashed" },
+  { value: "double", label: "Double", width: 3, lineStyle: "double" },
 ];
 
 export const BORDER_PRESET_OPTIONS: Array<{ value: BorderPreset; label: string }> = [
   { value: "all", label: "All Borders" },
-  { value: "outer", label: "Outside Borders" },
   { value: "inner", label: "Inside Borders" },
-  { value: "top", label: "Top Border" },
-  { value: "right", label: "Right Border" },
-  { value: "bottom", label: "Bottom Border" },
+  { value: "horizontal", label: "Inner Horizontal Borders" },
+  { value: "vertical", label: "Inner Vertical Borders" },
+  { value: "outer", label: "Outside Borders" },
   { value: "left", label: "Left Border" },
+  { value: "top", label: "Top Border" },
+  { value: "bottom", label: "Bottom Border" },
+  { value: "right", label: "Right Border" },
   { value: "none", label: "No Borders" },
 ];
 
@@ -47,12 +60,26 @@ export function normalizeBorderWidth(width: number | undefined): number {
   return Math.max(1, Math.round(width));
 }
 
+export function normalizeBorderLineStyle(
+  lineStyle: BorderLineStyle | undefined,
+): BorderLineStyle {
+  switch (lineStyle) {
+    case "dotted":
+    case "dashed":
+    case "double":
+      return lineStyle;
+    default:
+      return DEFAULT_BORDER_LINE_STYLE;
+  }
+}
+
 export function createBorderStyle(
   style?: Partial<BorderStyle>,
 ): BorderStyle {
   return {
     color: normalizeBorderColor(style?.color),
     width: normalizeBorderWidth(style?.width),
+    lineStyle: normalizeBorderLineStyle(style?.lineStyle),
   };
 }
 
@@ -307,6 +334,16 @@ export function getBorderSidesForPreset(
         ...(bounds.topLeft.row > selectionBounds.topLeft.row ? ["top" as const] : []),
         ...(bounds.bottomRight.col < selectionBounds.bottomRight.col ? ["right" as const] : []),
         ...(bounds.bottomRight.row < selectionBounds.bottomRight.row ? ["bottom" as const] : []),
+        ...(bounds.topLeft.col > selectionBounds.topLeft.col ? ["left" as const] : []),
+      ];
+    case "horizontal":
+      return [
+        ...(bounds.topLeft.row > selectionBounds.topLeft.row ? ["top" as const] : []),
+        ...(bounds.bottomRight.row < selectionBounds.bottomRight.row ? ["bottom" as const] : []),
+      ];
+    case "vertical":
+      return [
+        ...(bounds.bottomRight.col < selectionBounds.bottomRight.col ? ["right" as const] : []),
         ...(bounds.topLeft.col > selectionBounds.topLeft.col ? ["left" as const] : []),
       ];
     case "top":

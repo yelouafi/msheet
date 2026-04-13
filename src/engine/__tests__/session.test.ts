@@ -235,7 +235,29 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(borderStyle(engine, session, 1, 1, "left")).toMatchObject({ color: "#111827", width: 1 });
   });
 
-  it("keeps border color and thickness as pending state for future applications", () => {
+  it("applies inner horizontal and vertical border presets independently", () => {
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+
+    session.applyBorderPreset("horizontal");
+
+    expect(borderStyle(engine, session, 0, 0, "bottom")).toMatchObject({ color: "#111827", width: 1 });
+    expect(borderStyle(engine, session, 0, 1, "bottom")).toMatchObject({ color: "#111827", width: 1 });
+    expect(borderStyle(engine, session, 1, 0, "top")).toMatchObject({ color: "#111827", width: 1 });
+    expect(borderStyle(engine, session, 1, 1, "top")).toMatchObject({ color: "#111827", width: 1 });
+    expect(borderStyle(engine, session, 0, 0, "top")).toBeUndefined();
+    expect(borderStyle(engine, session, 1, 1, "bottom")).toBeUndefined();
+
+    session.applyBorderPreset("vertical");
+
+    expect(borderStyle(engine, session, 0, 0, "right")).toMatchObject({ color: "#111827", width: 1 });
+    expect(borderStyle(engine, session, 1, 0, "right")).toMatchObject({ color: "#111827", width: 1 });
+    expect(borderStyle(engine, session, 0, 1, "left")).toMatchObject({ color: "#111827", width: 1 });
+    expect(borderStyle(engine, session, 1, 1, "left")).toMatchObject({ color: "#111827", width: 1 });
+    expect(borderStyle(engine, session, 0, 0, "left")).toBeUndefined();
+    expect(borderStyle(engine, session, 1, 1, "right")).toBeUndefined();
+  });
+
+  it("keeps border color and stroke as pending state for future applications", () => {
     session.setNextBorderColor("#ff0000");
     session.setNextBorderWidth(3);
     session.setActiveCell({ row: 0, col: 0 });
@@ -243,16 +265,31 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
 
     expect(session.getState().nextBorderColor).toBe("#ff0000");
     expect(session.getState().nextBorderWidth).toBe(3);
-    expect(borderStyle(engine, session, 0, 0, "top")).toMatchObject({ color: "#ff0000", width: 3 });
-    expect(borderStyle(engine, session, 0, 0, "right")).toMatchObject({ color: "#ff0000", width: 3 });
-    expect(borderStyle(engine, session, 0, 0, "bottom")).toMatchObject({ color: "#ff0000", width: 3 });
-    expect(borderStyle(engine, session, 0, 0, "left")).toMatchObject({ color: "#ff0000", width: 3 });
+    expect(session.getState().nextBorderLineStyle).toBe("solid");
+    expect(borderStyle(engine, session, 0, 0, "top")).toMatchObject({ color: "#ff0000", width: 3, lineStyle: "solid" });
+    expect(borderStyle(engine, session, 0, 0, "right")).toMatchObject({ color: "#ff0000", width: 3, lineStyle: "solid" });
+    expect(borderStyle(engine, session, 0, 0, "bottom")).toMatchObject({ color: "#ff0000", width: 3, lineStyle: "solid" });
+    expect(borderStyle(engine, session, 0, 0, "left")).toMatchObject({ color: "#ff0000", width: 3, lineStyle: "solid" });
 
     session.setActiveCell({ row: 0, col: 1 });
     session.applyBorderPreset("left");
 
-    expect(borderStyle(engine, session, 0, 1, "left")).toMatchObject({ color: "#ff0000", width: 3 });
-    expect(borderStyle(engine, session, 0, 0, "right")).toMatchObject({ color: "#ff0000", width: 3 });
+    expect(borderStyle(engine, session, 0, 1, "left")).toMatchObject({ color: "#ff0000", width: 3, lineStyle: "solid" });
+    expect(borderStyle(engine, session, 0, 0, "right")).toMatchObject({ color: "#ff0000", width: 3, lineStyle: "solid" });
+  });
+
+  it("applies dashed border strokes from pending session state", () => {
+    session.setNextBorderColor("#ff0000");
+    session.setNextBorderLineStyle("dashed");
+    session.setActiveCell({ row: 0, col: 0 });
+
+    session.applyBorderPreset("all");
+
+    expect(session.getState().nextBorderLineStyle).toBe("dashed");
+    expect(borderStyle(engine, session, 0, 0, "top")).toMatchObject({ color: "#ff0000", width: 1, lineStyle: "dashed" });
+    expect(borderStyle(engine, session, 0, 0, "right")).toMatchObject({ color: "#ff0000", width: 1, lineStyle: "dashed" });
+    expect(borderStyle(engine, session, 0, 0, "bottom")).toMatchObject({ color: "#ff0000", width: 1, lineStyle: "dashed" });
+    expect(borderStyle(engine, session, 0, 0, "left")).toMatchObject({ color: "#ff0000", width: 1, lineStyle: "dashed" });
   });
 
   it("keeps inner border styles when outside borders are restyled later", () => {

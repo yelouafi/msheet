@@ -9,7 +9,7 @@ import {
   type SpreadsheetClipboardPayload,
 } from "./clipboard";
 import { coordToLabel, cellKey } from "./core/cell-address";
-import type { BorderStyle, CellCoord, CellData, CellFormat } from "./core/types";
+import type { BorderLineStyle, BorderStyle, CellCoord, CellData, CellFormat } from "./core/types";
 import { SpreadsheetEngine } from "./SpreadsheetEngine";
 import { getAutofillPlan, isAutofillVertical } from "./autofill";
 import {
@@ -25,6 +25,7 @@ import {
 } from "./formula/sheet-names";
 import {
   DEFAULT_BORDER_COLOR,
+  DEFAULT_BORDER_LINE_STYLE,
   DEFAULT_BORDER_WIDTH,
   createBorderEdgeKey,
   createBorderStyle,
@@ -32,6 +33,7 @@ import {
   getBorderSidesForPreset,
   isBorderEdgeKeyInBounds,
   normalizeBorderColor,
+  normalizeBorderLineStyle,
   normalizeBorderWidth,
   translateBorderEdgeKey,
   type BorderPreset,
@@ -132,6 +134,7 @@ export class SpreadsheetSession {
       clipboardMode: null,
       nextBorderColor: DEFAULT_BORDER_COLOR,
       nextBorderWidth: DEFAULT_BORDER_WIDTH,
+      nextBorderLineStyle: DEFAULT_BORDER_LINE_STYLE,
       editorSelectionStart: 0,
       editorSelectionEnd: 0,
     };
@@ -830,6 +833,13 @@ export class SpreadsheetSession {
   }
 
   /**
+   * Updates the pending border line style used by future border applications.
+   */
+  setNextBorderLineStyle(lineStyle: BorderLineStyle): void {
+    this.set({ nextBorderLineStyle: normalizeBorderLineStyle(lineStyle) });
+  }
+
+  /**
    * Applies an Excel-style border preset to the current selection.
    */
   applyBorderPreset(preset: BorderPreset): void {
@@ -840,6 +850,7 @@ export class SpreadsheetSession {
     const nextStyle = createBorderStyle({
       color: this.state.nextBorderColor,
       width: this.state.nextBorderWidth,
+      lineStyle: this.state.nextBorderLineStyle,
     });
     const selectionBounds = normalizeBounds(getSelectionBounds(this.state.selection));
 
@@ -1494,6 +1505,7 @@ function shallowEqualSessionState(a: SessionState, b: SessionState): boolean {
     a.clipboardMode === b.clipboardMode &&
     a.nextBorderColor === b.nextBorderColor &&
     a.nextBorderWidth === b.nextBorderWidth &&
+    a.nextBorderLineStyle === b.nextBorderLineStyle &&
     a.editorSelectionStart === b.editorSelectionStart &&
     a.editorSelectionEnd === b.editorSelectionEnd
   );

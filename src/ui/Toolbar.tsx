@@ -1,12 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
-import type { CellWrapStyle } from "../engine/core/types";
+import type { BorderLineStyle, CellWrapStyle } from "../engine/core/types";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { cellKey } from "../engine/core/cell-address";
 import { getSelectionBounds } from "../engine/selection/selection-model";
 import { doBoundsIntersect, normalizeBounds } from "../engine/merge-model";
 import {
+  BORDER_STROKE_OPTIONS,
   BORDER_PRESET_OPTIONS,
-  BORDER_WIDTH_OPTIONS,
   DEFAULT_BORDER_COLOR,
   DEFAULT_BORDER_WIDTH,
   hasBorderEdgesInBounds,
@@ -25,8 +25,10 @@ export function Toolbar() {
   const formatSelectedCells = useSpreadsheetStore((s) => s.formatSelectedCells);
   const nextBorderColor = useSpreadsheetStore((s) => s.nextBorderColor);
   const nextBorderWidth = useSpreadsheetStore((s) => s.nextBorderWidth);
+  const nextBorderLineStyle = useSpreadsheetStore((s) => s.nextBorderLineStyle);
   const setNextBorderColor = useSpreadsheetStore((s) => s.setNextBorderColor);
   const setNextBorderWidth = useSpreadsheetStore((s) => s.setNextBorderWidth);
+  const setNextBorderLineStyle = useSpreadsheetStore((s) => s.setNextBorderLineStyle);
   const applyBorderPreset = useSpreadsheetStore((s) => s.applyBorderPreset);
   const mergeSelectedCells = useSpreadsheetStore((s) => s.mergeSelectedCells);
   const splitSelectedCells = useSpreadsheetStore((s) => s.splitSelectedCells);
@@ -100,8 +102,10 @@ export function Toolbar() {
         active={hasSelectionBorders}
         color={nextBorderColor}
         width={nextBorderWidth}
+        lineStyle={nextBorderLineStyle}
         onColorChange={setNextBorderColor}
         onWidthChange={setNextBorderWidth}
+        onLineStyleChange={setNextBorderLineStyle}
         onApply={applyBorderPreset}
       />
       <Separator />
@@ -319,20 +323,29 @@ function BorderPicker({
   active,
   color,
   width,
+  lineStyle,
   onColorChange,
   onWidthChange,
+  onLineStyleChange,
   onApply,
 }: {
   active: boolean;
   color: string;
   width: number;
+  lineStyle: BorderLineStyle;
   onColorChange: (color: string) => void;
   onWidthChange: (width: number) => void;
+  onLineStyleChange: (lineStyle: BorderLineStyle) => void;
   onApply: (preset: BorderPreset) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [strokeMenuOpen, setStrokeMenuOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
+
+  useEffect(() => {
+    if (!open) setStrokeMenuOpen(false);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -373,50 +386,96 @@ function BorderPicker({
         <div
           id={menuId}
           role="menu"
-          className="absolute left-0 top-full z-40 mt-1 w-[170px] rounded-md border border-gray-300 bg-white p-1 shadow-lg"
+          aria-label="Border options"
+          className="absolute left-0 top-full z-40 mt-1 flex min-w-[228px] gap-2 rounded-lg border border-gray-300 bg-white p-2 shadow-lg"
         >
-          <div className="flex items-center gap-2 rounded px-2 py-1.5">
-            <label className="flex min-w-0 items-center gap-2 text-[12px] text-gray-700">
-              <span className="shrink-0">Color</span>
+          <div className="grid grid-cols-5 gap-1">
+            {BORDER_PRESET_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                role="menuitem"
+                aria-label={option.label}
+                title={option.label}
+                className="flex h-8 w-8 items-center justify-center rounded-md text-gray-700 hover:bg-gray-100"
+                onClick={() => {
+                  onApply(option.value);
+                  setStrokeMenuOpen(false);
+                  setOpen(false);
+                }}
+              >
+                <BorderPresetIcon preset={option.value} color={color} width={width} />
+              </button>
+            ))}
+          </div>
+          <div className="w-px self-stretch bg-gray-200" />
+          <div className="flex flex-col gap-1">
+            <label
+              className="relative flex h-8 w-10 cursor-pointer items-center justify-center rounded-md text-gray-700 hover:bg-gray-100"
+              title="Border Color"
+            >
+              <BorderColorControlIcon color={color} />
               <input
                 aria-label="Border Color"
                 type="color"
-                className="h-6 w-8 cursor-pointer rounded border border-gray-300 bg-white p-0"
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                 value={color}
                 onChange={(e) => onColorChange(e.target.value)}
               />
             </label>
-            <label className="flex min-w-0 items-center gap-2 text-[12px] text-gray-700">
-              <span className="shrink-0">Thickness</span>
-              <select
+            <div className="relative">
+              <button
+                type="button"
+                className="flex h-8 w-10 items-center justify-center rounded-md text-gray-700 hover:bg-gray-100"
+                title="Border Thickness"
                 aria-label="Border Thickness"
-                className="h-6 min-w-0 rounded border border-gray-300 bg-white px-1 text-[12px]"
-                value={String(width)}
-                onChange={(e) => onWidthChange(Number(e.target.value))}
+                aria-haspopup="menu"
+                aria-expanded={strokeMenuOpen}
+                onClick={() => setStrokeMenuOpen((value) => !value)}
               >
-                {BORDER_WIDTH_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+                <div className="flex items-center gap-0.5">
+                  <BorderThicknessIcon width={width} lineStyle={lineStyle} color={color} />
+                  <ChevronDownIcon />
+                </div>
+              </button>
+              {strokeMenuOpen ? (
+                <div
+                  role="menu"
+                  aria-label="Border thickness options"
+                  className="absolute right-0 top-full z-10 mt-1 w-[118px] rounded-md border border-gray-300 bg-white py-1 shadow-lg"
+                >
+                  {BORDER_STROKE_OPTIONS.map((option) => {
+                    const selected = option.width === width && option.lineStyle === lineStyle;
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={selected}
+                        aria-label={option.label}
+                        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12px] text-gray-700 hover:bg-gray-100"
+                        onClick={() => {
+                          onWidthChange(option.width);
+                          onLineStyleChange(option.lineStyle);
+                          setStrokeMenuOpen(false);
+                        }}
+                      >
+                        <span className="w-3 shrink-0 text-[12px] text-gray-600" aria-hidden="true">
+                          {selected ? "\u2713" : ""}
+                        </span>
+                        <BorderStrokePreview
+                          color="#111827"
+                          width={option.width}
+                          lineStyle={option.lineStyle}
+                          className="w-full"
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
           </div>
-          <div className="my-1 h-px bg-gray-200" />
-          {BORDER_PRESET_OPTIONS.map((option) => (
-            <button
-              key={option.value}
-              role="menuitem"
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[12px] hover:bg-gray-100"
-              onClick={() => {
-                onApply(option.value);
-                setOpen(false);
-              }}
-            >
-              <BorderPresetIcon preset={option.value} color={color} width={width} />
-              <span>{option.label}</span>
-            </button>
-          ))}
         </div>
       ) : null}
     </div>
@@ -430,11 +489,66 @@ function BorderButtonIcon({
   color?: string;
   width?: number;
 }) {
+  return <BorderPresetIcon preset="all" color={color} width={width} size={14} />;
+}
+
+function BorderColorControlIcon({ color }: { color: string }) {
   return (
-    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-      <rect x="2" y="2" width="10" height="10" fill="none" stroke="#9ca3af" strokeWidth="1" />
-      <path d="M2 11.5h10" stroke={color} strokeWidth={Math.min(width + 0.5, 3.5)} />
-    </svg>
+    <span className="relative flex h-5 w-5 items-center justify-center">
+      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+        <path
+          d="M9.9 2.3 11.7 4.1 5 10.8 3.1 11 3.3 9.1 9.9 2.3Z"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.1"
+          strokeLinejoin="round"
+        />
+        <path d="M8.9 3.3 10.7 5.1" fill="none" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" />
+      </svg>
+      <span
+        className="absolute bottom-0 h-[2.5px] w-4 rounded-full"
+        style={{ backgroundColor: color }}
+      />
+    </span>
+  );
+}
+
+function BorderStrokePreview({
+  color,
+  width,
+  lineStyle,
+  className = "",
+}: {
+  color: string;
+  width: number;
+  lineStyle: BorderLineStyle;
+  className?: string;
+}) {
+  const stroke = `${width}px ${lineStyle} ${color}`;
+
+  return (
+    <span className={`relative block h-4 ${className}`.trim()}>
+      <span
+        className="absolute left-0 right-0 top-1/2 -translate-y-1/2"
+        style={{ borderTop: stroke }}
+      />
+    </span>
+  );
+}
+
+function BorderThicknessIcon({
+  width,
+  lineStyle,
+  color,
+}: {
+  width: number;
+  lineStyle: BorderLineStyle;
+  color: string;
+}) {
+  return (
+    <span className="flex h-4 w-4 items-center">
+      <BorderStrokePreview color={color} width={width} lineStyle={lineStyle} className="w-4" />
+    </span>
   );
 }
 
@@ -450,32 +564,84 @@ function BorderPresetIcon({
   preset,
   color = DEFAULT_BORDER_COLOR,
   width = DEFAULT_BORDER_WIDTH,
+  size = 18,
 }: {
   preset: BorderPreset;
   color?: string;
   width?: number;
+  size?: number;
 }) {
   const stroke = color;
-  const strokeWidth = Math.min(width + 0.2, 3.2);
+  const strokeWidth = Math.min(width * 0.65 + 0.45, 2.4);
+  const guideStroke = "#cbd5e1";
+
+  const activeOuter = (
+    <rect
+      x="2.5"
+      y="2.5"
+      width="13"
+      height="13"
+      rx="1"
+      fill="none"
+      stroke={stroke}
+      strokeWidth={strokeWidth}
+      strokeLinejoin="round"
+    />
+  );
+  const activeVertical = (
+    <path d="M9 3v12" stroke={stroke} strokeWidth={strokeWidth} strokeLinecap="round" />
+  );
+  const activeHorizontal = (
+    <path d="M3 9h12" stroke={stroke} strokeWidth={strokeWidth} strokeLinecap="round" />
+  );
 
   return (
-    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" className="shrink-0">
-      <rect x="1.5" y="1.5" width="11" height="11" fill="none" stroke="#d1d5db" strokeWidth="1" />
-      {(preset === "all" || preset === "outer") ? (
-        <rect x="1.5" y="1.5" width="11" height="11" fill="none" stroke={stroke} strokeWidth={strokeWidth} />
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 18 18"
+      aria-hidden="true"
+      className="shrink-0"
+    >
+      <rect
+        x="2.5"
+        y="2.5"
+        width="13"
+        height="13"
+        rx="1"
+        fill="none"
+        stroke={guideStroke}
+        strokeWidth="1"
+        strokeDasharray="1.3 1.3"
+        strokeLinecap="round"
+      />
+      <path
+        d="M9 3v12M3 9h12"
+        fill="none"
+        stroke={guideStroke}
+        strokeWidth="1"
+        strokeDasharray="1.3 1.3"
+        strokeLinecap="round"
+      />
+      {preset === "all" ? activeOuter : null}
+      {preset === "all" ? activeVertical : null}
+      {preset === "all" ? activeHorizontal : null}
+      {preset === "inner" ? activeVertical : null}
+      {preset === "inner" ? activeHorizontal : null}
+      {preset === "horizontal" ? activeHorizontal : null}
+      {preset === "vertical" ? activeVertical : null}
+      {preset === "outer" ? activeOuter : null}
+      {preset === "left" ? (
+        <path d="M3 3v12" stroke={stroke} strokeWidth={strokeWidth} strokeLinecap="round" />
       ) : null}
-      {(preset === "all" || preset === "inner") ? (
-        <>
-          <path d="M7 2v10" stroke={stroke} strokeWidth={strokeWidth} />
-          <path d="M2 7h10" stroke={stroke} strokeWidth={strokeWidth} />
-        </>
+      {preset === "top" ? (
+        <path d="M3 3h12" stroke={stroke} strokeWidth={strokeWidth} strokeLinecap="round" />
       ) : null}
-      {preset === "top" ? <path d="M2 2h10" stroke={stroke} strokeWidth={strokeWidth} /> : null}
-      {preset === "right" ? <path d="M12 2v10" stroke={stroke} strokeWidth={strokeWidth} /> : null}
-      {preset === "bottom" ? <path d="M2 12h10" stroke={stroke} strokeWidth={strokeWidth} /> : null}
-      {preset === "left" ? <path d="M2 2v10" stroke={stroke} strokeWidth={strokeWidth} /> : null}
-      {preset === "none" ? (
-        <path d="M2 2 12 12" stroke={stroke} strokeWidth={strokeWidth} strokeLinecap="round" />
+      {preset === "bottom" ? (
+        <path d="M3 15h12" stroke={stroke} strokeWidth={strokeWidth} strokeLinecap="round" />
+      ) : null}
+      {preset === "right" ? (
+        <path d="M15 3v12" stroke={stroke} strokeWidth={strokeWidth} strokeLinecap="round" />
       ) : null}
     </svg>
   );

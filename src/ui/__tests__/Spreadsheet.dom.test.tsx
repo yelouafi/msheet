@@ -285,6 +285,14 @@ function getRowResizeHandle(container: HTMLElement, row: number) {
   return within(container).getByTestId(`row-resize-handle-${row}`) as HTMLDivElement;
 }
 
+function getColumnHeaderCell(container: HTMLElement, col: number) {
+  return within(container).getByTestId(`column-header-cell-${col}`) as HTMLDivElement;
+}
+
+function getRowHeaderCell(container: HTMLElement, row: number) {
+  return within(container).getByTestId(`row-header-cell-${row}`) as HTMLDivElement;
+}
+
 function getCurrentCanvasOperations(canvas: HTMLCanvasElement): CanvasOperation[] {
   const operations = canvasOperations.get(canvas) ?? [];
   let lastClearIndex = -1;
@@ -340,6 +348,15 @@ function clickCell(container: HTMLElement, row: number, col: number) {
     pointerId: 1,
     pointerType: "mouse",
   });
+}
+
+async function chooseBorderStroke(
+  container: HTMLElement,
+  user: ReturnType<typeof userEvent.setup>,
+  label: string,
+) {
+  await user.click(within(container).getByRole("button", { name: "Border Thickness" }));
+  await user.click(within(container).getByRole("menuitemradio", { name: label }));
 }
 
 describe("Spreadsheet DOM interactions", () => {
@@ -844,6 +861,64 @@ describe("Spreadsheet DOM interactions", () => {
     expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(32);
   });
 
+  it("selects an entire column from the header and shift-extends across columns", () => {
+    const { container } = render(<Spreadsheet />);
+
+    fireEvent.mouseDown(getColumnHeaderCell(container, 1), {
+      clientX: ROW_HEADER_WIDTH + DEFAULT_COL_WIDTH + 10,
+      clientY: COL_HEADER_HEIGHT / 2,
+      button: 0,
+    });
+
+    expect(useSpreadsheetStore.getState().selection.activeCell).toEqual({ row: 0, col: 1 });
+    expect(useSpreadsheetStore.getState().selection.ranges[0]).toEqual({
+      start: { row: 0, col: 1 },
+      end: { row: 19, col: 1 },
+    });
+
+    fireEvent.mouseDown(getColumnHeaderCell(container, 3), {
+      clientX: ROW_HEADER_WIDTH + (DEFAULT_COL_WIDTH * 3) + 10,
+      clientY: COL_HEADER_HEIGHT / 2,
+      button: 0,
+      shiftKey: true,
+    });
+
+    expect(useSpreadsheetStore.getState().selection.activeCell).toEqual({ row: 0, col: 1 });
+    expect(useSpreadsheetStore.getState().selection.ranges[0]).toEqual({
+      start: { row: 0, col: 1 },
+      end: { row: 19, col: 3 },
+    });
+  });
+
+  it("selects an entire row from the header and shift-extends across rows", () => {
+    const { container } = render(<Spreadsheet />);
+
+    fireEvent.mouseDown(getRowHeaderCell(container, 2), {
+      clientX: ROW_HEADER_WIDTH / 2,
+      clientY: COL_HEADER_HEIGHT + (DEFAULT_ROW_HEIGHT * 2) + 6,
+      button: 0,
+    });
+
+    expect(useSpreadsheetStore.getState().selection.activeCell).toEqual({ row: 2, col: 0 });
+    expect(useSpreadsheetStore.getState().selection.ranges[0]).toEqual({
+      start: { row: 2, col: 0 },
+      end: { row: 2, col: 9 },
+    });
+
+    fireEvent.mouseDown(getRowHeaderCell(container, 4), {
+      clientX: ROW_HEADER_WIDTH / 2,
+      clientY: COL_HEADER_HEIGHT + (DEFAULT_ROW_HEIGHT * 4) + 6,
+      button: 0,
+      shiftKey: true,
+    });
+
+    expect(useSpreadsheetStore.getState().selection.activeCell).toEqual({ row: 2, col: 0 });
+    expect(useSpreadsheetStore.getState().selection.ranges[0]).toEqual({
+      start: { row: 2, col: 0 },
+      end: { row: 4, col: 9 },
+    });
+  });
+
   it("applies border presets from the toolbar", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
@@ -860,6 +935,26 @@ describe("Spreadsheet DOM interactions", () => {
     expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "left")).toMatchObject({ color: "#111827", width: 1 });
   });
 
+  it("applies inner horizontal borders from the toolbar", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      useSpreadsheetStore.getState().setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Borders" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Inner Horizontal Borders" }));
+
+    const sheet = useSpreadsheetStore.getState().getActiveSheet();
+    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "bottom")).toMatchObject({ color: "#111827", width: 1 });
+    expect(getCellBorderStyle(sheet.borderEdges, 0, 1, "bottom")).toMatchObject({ color: "#111827", width: 1 });
+    expect(getCellBorderStyle(sheet.borderEdges, 1, 0, "top")).toMatchObject({ color: "#111827", width: 1 });
+    expect(getCellBorderStyle(sheet.borderEdges, 1, 1, "top")).toMatchObject({ color: "#111827", width: 1 });
+    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "top")).toBeUndefined();
+    expect(getCellBorderStyle(sheet.borderEdges, 1, 1, "bottom")).toBeUndefined();
+  });
+
   it("uses the pending border color and thickness from the toolbar", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
@@ -870,14 +965,35 @@ describe("Spreadsheet DOM interactions", () => {
     fireEvent.change(within(container).getByLabelText("Border Color"), {
       target: { value: "#ff0000" },
     });
-    await user.selectOptions(within(container).getByLabelText("Border Thickness"), "3");
+    await chooseBorderStroke(container, user, "Thick");
     await user.click(within(container).getByRole("menuitem", { name: "All Borders" }));
 
     const sheet = useSpreadsheetStore.getState().getActiveSheet();
-    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "top")).toMatchObject({ color: "#ff0000", width: 3 });
-    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "right")).toMatchObject({ color: "#ff0000", width: 3 });
-    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "bottom")).toMatchObject({ color: "#ff0000", width: 3 });
-    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "left")).toMatchObject({ color: "#ff0000", width: 3 });
+    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "top")).toMatchObject({ color: "#ff0000", width: 3, lineStyle: "solid" });
+    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "right")).toMatchObject({ color: "#ff0000", width: 3, lineStyle: "solid" });
+    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "bottom")).toMatchObject({ color: "#ff0000", width: 3, lineStyle: "solid" });
+    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "left")).toMatchObject({ color: "#ff0000", width: 3, lineStyle: "solid" });
+  });
+
+  it("uses dashed border strokes from the toolbar menu", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    clickCell(container, 1, 1);
+
+    await user.click(within(container).getByRole("button", { name: "Borders" }));
+    fireEvent.change(within(container).getByLabelText("Border Color"), {
+      target: { value: "#ff0000" },
+    });
+    await chooseBorderStroke(container, user, "Dashed");
+    await user.click(within(container).getByRole("menuitem", { name: "All Borders" }));
+
+    const sheet = useSpreadsheetStore.getState().getActiveSheet();
+    expect(getCellBorderStyle(sheet.borderEdges, 1, 1, "top")).toMatchObject({ color: "#ff0000", width: 1, lineStyle: "dashed" });
+
+    const topEdge = container.querySelector('[data-border-edge-key="h:1:1"]') as HTMLDivElement | null;
+    expect(topEdge?.style.borderTopStyle).toBe("dashed");
+    expect(topEdge?.style.borderTopColor).toBe("rgb(255, 0, 0)");
   });
 
   it("keeps existing inner border styles when outside borders are restyled from the toolbar", async () => {
@@ -894,14 +1010,14 @@ describe("Spreadsheet DOM interactions", () => {
     fireEvent.change(within(container).getByLabelText("Border Color"), {
       target: { value: "#ff0000" },
     });
-    await user.selectOptions(within(container).getByLabelText("Border Thickness"), "3");
+    await chooseBorderStroke(container, user, "Thick");
     await user.click(within(container).getByRole("menuitem", { name: "Outside Borders" }));
 
     const sheet = useSpreadsheetStore.getState().getActiveSheet();
-    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "top")).toMatchObject({ color: "#ff0000", width: 3 });
-    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "left")).toMatchObject({ color: "#ff0000", width: 3 });
-    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "right")).toMatchObject({ color: "#111827", width: 1 });
-    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "bottom")).toMatchObject({ color: "#111827", width: 1 });
+    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "top")).toMatchObject({ color: "#ff0000", width: 3, lineStyle: "solid" });
+    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "left")).toMatchObject({ color: "#ff0000", width: 3, lineStyle: "solid" });
+    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "right")).toMatchObject({ color: "#111827", width: 1, lineStyle: "solid" });
+    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "bottom")).toMatchObject({ color: "#111827", width: 1, lineStyle: "solid" });
   });
 
   it("joins thick border corners into a clean centered overlay frame", async () => {
@@ -914,7 +1030,7 @@ describe("Spreadsheet DOM interactions", () => {
     fireEvent.change(within(container).getByLabelText("Border Color"), {
       target: { value: "#ff0000" },
     });
-    await user.selectOptions(within(container).getByLabelText("Border Thickness"), "3");
+    await chooseBorderStroke(container, user, "Thick");
     await user.click(within(container).getByRole("menuitem", { name: "All Borders" }));
 
     const topEdge = container.querySelector('[data-border-edge-key="h:1:1"]') as HTMLDivElement | null;
@@ -1112,6 +1228,61 @@ describe("Spreadsheet DOM interactions", () => {
         (operation) => operation.fillStyle === "#e5e7eb" && operation.width === 1,
       ),
     ).toBe(true);
+  });
+
+  it("highlights the selected row and column headers on canvas", () => {
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      useSpreadsheetStore.getState().setSelection({ row: 1, col: 1 }, { row: 2, col: 3 });
+    });
+
+    const columnCanvas = getColumnHeaderCanvas(container);
+    const rowCanvas = getRowHeaderCanvas(container);
+
+    expect(
+      getCurrentCanvasFillRectOperations(columnCanvas).some((operation) =>
+        operation.fillStyle === "#dbeafe" &&
+        operation.x === 100 &&
+        operation.y === 0 &&
+        operation.width === 100 &&
+        operation.height === COL_HEADER_HEIGHT
+      ),
+    ).toBe(true);
+    expect(
+      getCurrentCanvasFillRectOperations(columnCanvas).some((operation) =>
+        operation.fillStyle === "#dbeafe" &&
+        operation.x === 300 &&
+        operation.y === 0 &&
+        operation.width === 100 &&
+        operation.height === COL_HEADER_HEIGHT
+      ),
+    ).toBe(true);
+    expect(findLastCanvasTextOperation(columnCanvas, "A")?.fillStyle).toBe("#4b5563");
+    expect(findLastCanvasTextOperation(columnCanvas, "B")?.fillStyle).toBe("#1d4ed8");
+    expect(findLastCanvasTextOperation(columnCanvas, "D")?.fillStyle).toBe("#1d4ed8");
+
+    expect(
+      getCurrentCanvasFillRectOperations(rowCanvas).some((operation) =>
+        operation.fillStyle === "#dbeafe" &&
+        operation.x === 0 &&
+        operation.y === 24 &&
+        operation.width === ROW_HEADER_WIDTH &&
+        operation.height === DEFAULT_ROW_HEIGHT
+      ),
+    ).toBe(true);
+    expect(
+      getCurrentCanvasFillRectOperations(rowCanvas).some((operation) =>
+        operation.fillStyle === "#dbeafe" &&
+        operation.x === 0 &&
+        operation.y === 48 &&
+        operation.width === ROW_HEADER_WIDTH &&
+        operation.height === DEFAULT_ROW_HEIGHT
+      ),
+    ).toBe(true);
+    expect(findLastCanvasTextOperation(rowCanvas, "1")?.fillStyle).toBe("#4b5563");
+    expect(findLastCanvasTextOperation(rowCanvas, "2")?.fillStyle).toBe("#1d4ed8");
+    expect(findLastCanvasTextOperation(rowCanvas, "3")?.fillStyle).toBe("#1d4ed8");
   });
 
   it("applies horizontal alignment from the toolbar", async () => {

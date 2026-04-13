@@ -1,3 +1,4 @@
+import type { BorderLineStyle } from "./core/types";
 import type { SpreadsheetClipboard } from "./clipboard";
 import type { CellCoord, SelectionState } from "./core/types";
 import type { HistoryEntry } from "./history";
@@ -20,4 +21,5 @@ export interface SpreadsheetRuntimeState {
   clipboardMode: "copy" | "cut" | null;
   nextBorderColor: string;
   nextBorderWidth: number;
+  nextBorderLineStyle: BorderLineStyle;
 }

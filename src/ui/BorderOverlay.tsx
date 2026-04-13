@@ -1,4 +1,4 @@
-import { memo, useMemo } from "react";
+import { memo, useMemo, type CSSProperties } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import type { BorderStyle } from "../engine/core/types";
 import {
@@ -21,7 +21,33 @@ function hasMatchingBorderStyle(
   candidate: BorderStyle | undefined,
   style: BorderStyle,
 ): candidate is BorderStyle {
-  return !!candidate && candidate.color === style.color && candidate.width === style.width;
+  return (
+    !!candidate &&
+    candidate.color === style.color &&
+    candidate.width === style.width &&
+    candidate.lineStyle === style.lineStyle
+  );
+}
+
+function getBorderLineCss(
+  style: BorderStyle,
+  axis: "horizontal" | "vertical",
+): CSSProperties {
+  if (style.lineStyle === "solid") {
+    return { backgroundColor: style.color };
+  }
+
+  return axis === "horizontal"
+    ? {
+        boxSizing: "border-box",
+        borderTop: `${style.width}px ${style.lineStyle} ${style.color}`,
+        backgroundColor: "transparent",
+      }
+    : {
+        boxSizing: "border-box",
+        borderLeft: `${style.width}px ${style.lineStyle} ${style.color}`,
+        backgroundColor: "transparent",
+      };
 }
 
 function getMaxConnectedHalfWidth(
@@ -121,7 +147,7 @@ export const BorderOverlay = memo(function BorderOverlay({ layout }: BorderOverl
         key,
         style: {
           ...rectToStyle(joinedRect),
-          backgroundColor: style.color,
+          ...getBorderLineCss(style, edge.axis),
         },
       }];
     });

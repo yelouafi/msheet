@@ -7,6 +7,7 @@ interface ColumnHeaderProps {
   width: number;
   onResizeStart: (col: number, startClientX: number, startWidth: number) => void;
   onResizeAutoFit: (col: number) => void;
+  onSelect?: (col: number, shift: boolean) => void;
   canvasOnly?: boolean;
 }
 
@@ -15,8 +16,18 @@ export const ColumnHeaderCell = memo(function ColumnHeaderCell({
   width,
   onResizeStart,
   onResizeAutoFit,
+  onSelect,
   canvasOnly = false,
 }: ColumnHeaderProps) {
+  const onHeaderMouseDown = useCallback(
+    (e: React.MouseEvent) => {
+      if (e.button !== 0 || !onSelect) return;
+      e.preventDefault();
+      onSelect(col, e.shiftKey);
+    },
+    [col, onSelect],
+  );
+
   const onResizeMouseDown = useCallback(
     (e: React.MouseEvent) => {
       e.preventDefault();
@@ -39,11 +50,12 @@ export const ColumnHeaderCell = memo(function ColumnHeaderCell({
     <div
       className={
         canvasOnly
-          ? "relative flex h-full items-center justify-center select-none pointer-events-none text-transparent"
+          ? "relative flex h-full items-center justify-center select-none text-transparent"
           : "relative flex items-center justify-center bg-gray-50 border-r border-b border-gray-300 text-[12px] font-medium text-gray-600 select-none"
       }
       style={{ width: `${width}px`, height: `${COL_HEADER_HEIGHT}px` }}
-      aria-hidden={canvasOnly}
+      data-testid={`column-header-cell-${col}`}
+      onMouseDown={onHeaderMouseDown}
     >
       {colToLetter(col)}
       <div
@@ -61,11 +73,13 @@ export function ColumnHeaders({
   getWidth,
   onResizeStart,
   onResizeAutoFit,
+  onSelect,
 }: {
   cols: number;
   getWidth: (col: number) => number;
   onResizeStart: (col: number, startClientX: number, startWidth: number) => void;
   onResizeAutoFit: (col: number) => void;
+  onSelect?: (col: number, shift: boolean) => void;
 }) {
   return (
     <div className="flex">
@@ -76,6 +90,7 @@ export function ColumnHeaders({
           width={getWidth(col)}
           onResizeStart={onResizeStart}
           onResizeAutoFit={onResizeAutoFit}
+          onSelect={onSelect}
         />
       ))}
     </div>

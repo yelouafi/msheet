@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { CellCoord, CellData, CellFormat, SelectionState, Worksheet } from "../engine/core/types";
+import type { BorderLineStyle, CellCoord, CellData, CellFormat, SelectionState, Worksheet } from "../engine/core/types";
 import type { HistoryEntry } from "../engine/history";
 import type { BorderPreset } from "../engine/formatting";
 import {
@@ -52,6 +52,7 @@ export interface SpreadsheetStore {
   showClipboardOverlay: boolean;
   nextBorderColor: string;
   nextBorderWidth: number;
+  nextBorderLineStyle: BorderLineStyle;
 
   // Headless interaction state
   keyboardTarget: KeyboardTarget;
@@ -65,6 +66,7 @@ export interface SpreadsheetStore {
   formatSelectedCells: (format: Partial<CellFormat>) => void;
   setNextBorderColor: (color: string) => void;
   setNextBorderWidth: (width: number) => void;
+  setNextBorderLineStyle: (lineStyle: BorderLineStyle) => void;
   applyBorderPreset: (preset: BorderPreset) => void;
   mergeSelectedCells: () => void;
   splitSelectedCells: () => void;
@@ -186,6 +188,7 @@ type StoreSnapshot = Pick<
   | "clipboardMode"
   | "nextBorderColor"
   | "nextBorderWidth"
+  | "nextBorderLineStyle"
   | "keyboardTarget"
   | "pointerMode"
   | "editorSelectionStart"
@@ -217,6 +220,7 @@ function composeStoreState(): StoreSnapshot {
     clipboardMode: runtime.clipboardMode,
     nextBorderColor: runtime.nextBorderColor,
     nextBorderWidth: runtime.nextBorderWidth,
+    nextBorderLineStyle: runtime.nextBorderLineStyle,
     keyboardTarget: interactionState.keyboardTarget,
     pointerMode: interactionState.pointerMode,
     editorSelectionStart: runtime.editorSelectionStart,
@@ -293,6 +297,10 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     },
     setNextBorderWidth: (width) => {
       session.setNextBorderWidth(width);
+      hideClipboardOverlay();
+    },
+    setNextBorderLineStyle: (lineStyle) => {
+      session.setNextBorderLineStyle(lineStyle);
       hideClipboardOverlay();
     },
     applyBorderPreset: (preset) => {

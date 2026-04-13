@@ -179,15 +179,15 @@ describe("SpreadsheetEngine document commands", () => {
     engine.patchBorderEdges(sheetId, [
       {
         key: createBorderEdgeKey("horizontal", 0, 0),
-        style: { color: "#ff0000", width: 3 },
+        style: { color: "#ff0000", width: 3, lineStyle: "solid" },
       },
       {
         key: createBorderEdgeKey("vertical", 2, 0),
-        style: { color: "#111827", width: 1 },
+        style: { color: "#111827", width: 1, lineStyle: "solid" },
       },
       {
         key: createBorderEdgeKey("horizontal", 1, 1),
-        style: { color: "#111827", width: 1 },
+        style: { color: "#111827", width: 1, lineStyle: "solid" },
       },
     ]);
 
