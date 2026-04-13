@@ -157,6 +157,26 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(s.selection.ranges[0].end).toEqual({ row: 1, col: 1 });
   });
 
+  it("adds a disjoint range and keeps extending only the most recent range", () => {
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
+    session.addSelectionRange({ row: 2, col: 2 });
+    session.extendSelection({ row: 3, col: 3 });
+
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 2, col: 2 },
+      ranges: [
+        {
+          start: { row: 0, col: 0 },
+          end: { row: 0, col: 1 },
+        },
+        {
+          start: { row: 2, col: 2 },
+          end: { row: 3, col: 3 },
+        },
+      ],
+    });
+  });
+
   it("tabs between cells when not editing", () => {
     session.tab();
     expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 1 });
@@ -300,6 +320,16 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(borderStyle(engine, session, 1, 1, "left")).toMatchObject({ color: "#111827", width: 1 });
     expect(borderStyle(engine, session, 0, 0, "left")).toBeUndefined();
     expect(borderStyle(engine, session, 1, 1, "right")).toBeUndefined();
+  });
+
+  it("applies border presets independently across disjoint ranges", () => {
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    session.addSelectionRange({ row: 0, col: 2 });
+
+    session.applyBorderPreset("outer");
+
+    expect(borderStyle(engine, session, 0, 0, "right")).toMatchObject({ color: "#111827", width: 1 });
+    expect(borderStyle(engine, session, 0, 2, "left")).toMatchObject({ color: "#111827", width: 1 });
   });
 
   it("keeps border color and stroke as pending state for future applications", () => {
@@ -497,6 +527,20 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(session.splitSelection()).toBe(true);
     expect(engine.getSheet(sheetId)?.merges).toEqual({});
     expect(engine.getSheet(sheetId)?.cells[cellKey(0, 0)]?.input).toBe("keep");
+  });
+
+  it("does not merge or split disjoint multi-range selections", () => {
+    const sheetId = activeSheetId(session);
+    engine.mergeRange(sheetId, {
+      topLeft: { row: 2, col: 2 },
+      bottomRight: { row: 2, col: 3 },
+    });
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    session.addSelectionRange({ row: 2, col: 2 });
+
+    expect(session.mergeSelection()).toBe(false);
+    expect(session.splitSelection()).toBe(false);
+    expect(engine.getSheet(sheetId)?.merges[cellKey(2, 2)]).toBeDefined();
   });
 });
 

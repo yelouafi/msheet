@@ -716,6 +716,59 @@ describe("Spreadsheet DOM interactions", () => {
     expect(useSpreadsheetStore.getState().selection.ranges[0].end).toEqual({ row: 19, col: 9 });
   });
 
+  it("adds a disjoint range on ctrl-click and hides the fill handle", () => {
+    const { container } = render(<Spreadsheet />);
+    const surface = getGridSurface(container);
+
+    clickCell(container, 0, 0);
+
+    fireEvent.pointerDown(surface, {
+      clientX: ROW_HEADER_WIDTH + (2 * DEFAULT_COL_WIDTH) + 10,
+      clientY: COL_HEADER_HEIGHT + (2 * DEFAULT_ROW_HEIGHT) + 6,
+      button: 0,
+      buttons: 1,
+      ctrlKey: true,
+      isPrimary: true,
+      pointerId: 2,
+      pointerType: "mouse",
+    });
+    fireEvent.pointerMove(surface, {
+      clientX: ROW_HEADER_WIDTH + (3 * DEFAULT_COL_WIDTH) + 10,
+      clientY: COL_HEADER_HEIGHT + (3 * DEFAULT_ROW_HEIGHT) + 6,
+      button: 0,
+      buttons: 1,
+      ctrlKey: true,
+      isPrimary: true,
+      pointerId: 2,
+      pointerType: "mouse",
+    });
+    fireEvent.pointerUp(surface, {
+      clientX: ROW_HEADER_WIDTH + (3 * DEFAULT_COL_WIDTH) + 10,
+      clientY: COL_HEADER_HEIGHT + (3 * DEFAULT_ROW_HEIGHT) + 6,
+      button: 0,
+      ctrlKey: true,
+      isPrimary: true,
+      pointerId: 2,
+      pointerType: "mouse",
+    });
+
+    expect(useSpreadsheetStore.getState().selection).toEqual({
+      activeCell: { row: 2, col: 2 },
+      ranges: [
+        {
+          start: { row: 0, col: 0 },
+          end: { row: 0, col: 0 },
+        },
+        {
+          start: { row: 2, col: 2 },
+          end: { row: 3, col: 3 },
+        },
+      ],
+    });
+    expect(container.querySelectorAll("[data-selection-range-index]")).toHaveLength(2);
+    expect(within(container).queryByTestId("fill-handle")).toBeNull();
+  });
+
   it("autofills from the fill handle without starting a neighboring selection", () => {
     const { container } = render(<Spreadsheet />);
     const handle = getFillHandle(container);
@@ -939,6 +992,36 @@ describe("Spreadsheet DOM interactions", () => {
     expect(useSpreadsheetStore.getState().selection.ranges[0]).toEqual({
       start: { row: 2, col: 0 },
       end: { row: 4, col: 9 },
+    });
+  });
+
+  it("adds entire columns on ctrl-click from the header", () => {
+    const { container } = render(<Spreadsheet />);
+
+    fireEvent.mouseDown(getColumnHeaderCell(container, 1), {
+      clientX: ROW_HEADER_WIDTH + DEFAULT_COL_WIDTH + 10,
+      clientY: COL_HEADER_HEIGHT / 2,
+      button: 0,
+    });
+    fireEvent.mouseDown(getColumnHeaderCell(container, 3), {
+      clientX: ROW_HEADER_WIDTH + (DEFAULT_COL_WIDTH * 3) + 10,
+      clientY: COL_HEADER_HEIGHT / 2,
+      button: 0,
+      ctrlKey: true,
+    });
+
+    expect(useSpreadsheetStore.getState().selection).toEqual({
+      activeCell: { row: 0, col: 3 },
+      ranges: [
+        {
+          start: { row: 0, col: 1 },
+          end: { row: 19, col: 1 },
+        },
+        {
+          start: { row: 0, col: 3 },
+          end: { row: 19, col: 3 },
+        },
+      ],
     });
   });
 

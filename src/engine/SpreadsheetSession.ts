@@ -10,7 +10,14 @@ import {
 } from "./clipboard";
 import { cloneCellFormat } from "./cell-format";
 import { coordToLabel, cellKey } from "./core/cell-address";
-import type { BorderLineStyle, BorderStyle, CellCoord, CellData, CellFormat } from "./core/types";
+import type {
+  BorderLineStyle,
+  BorderStyle,
+  CellCoord,
+  CellData,
+  CellFormat,
+  SelectionRange,
+} from "./core/types";
 import { SpreadsheetEngine } from "./SpreadsheetEngine";
 import { getAutofillPlan, isAutofillVertical } from "./autofill";
 import {
@@ -449,6 +456,21 @@ export class SpreadsheetSession {
     extent: CellCoord,
     sheetId: string = this.state.activeSheetId,
   ) {
+    const { activeCell, range } = this.buildSelectionRange(anchor, extent, sheetId);
+    return {
+      activeCell,
+      ranges: [range],
+    };
+  }
+
+  private buildSelectionRange(
+    anchor: CellCoord,
+    extent: CellCoord,
+    sheetId: string = this.state.activeSheetId,
+  ): {
+    activeCell: CellCoord;
+    range: SelectionRange;
+  } {
     const resolvedAnchor = this.resolveCoord(anchor, sheetId);
     const resolvedExtent = this.resolveCoord(extent, sheetId);
     const expanded = this.engine.getExpandedBounds(
@@ -469,8 +491,33 @@ export class SpreadsheetSession {
 
     return {
       activeCell: resolvedAnchor,
-      ranges: [{ start: resolvedAnchor, end }],
+      range: { start: resolvedAnchor, end },
     };
+  }
+
+  private rangesEqual(a: SelectionRange, b: SelectionRange): boolean {
+    return (
+      a.start.row === b.start.row &&
+      a.start.col === b.start.col &&
+      a.end.row === b.end.row &&
+      a.end.col === b.end.col
+    );
+  }
+
+  private getContainingSelectionBounds(bounds: RectBounds): RectBounds {
+    for (let index = this.state.selection.ranges.length - 1; index >= 0; index--) {
+      const rangeBounds = normalizeBounds(this.state.selection.ranges[index]);
+      const containsBounds =
+        bounds.topLeft.row >= rangeBounds.topLeft.row &&
+        bounds.bottomRight.row <= rangeBounds.bottomRight.row &&
+        bounds.topLeft.col >= rangeBounds.topLeft.col &&
+        bounds.bottomRight.col <= rangeBounds.bottomRight.col;
+      if (containsBounds) {
+        return rangeBounds;
+      }
+    }
+
+    return normalizeBounds(getSelectionBounds(this.state.selection));
   }
 
   private getNavigatedCoord(coord: CellCoord, direction: Direction): CellCoord {
@@ -813,14 +860,41 @@ export class SpreadsheetSession {
   }
 
   /**
+   * Appends a new selection range without discarding the existing ones.
+   */
+  addSelectionRange(anchor: CellCoord, extent: CellCoord = anchor): void {
+    this.setSelectionFocus(extent);
+    const { activeCell, range } = this.buildSelectionRange(anchor, extent);
+    const ranges = this.state.selection.ranges;
+    const nextRanges = ranges.some((existing) => this.rangesEqual(existing, range))
+      ? ranges
+      : [...ranges, range];
+
+    this.set({
+      selection: {
+        activeCell,
+        ranges: nextRanges,
+      },
+    });
+  }
+
+  /**
    * Extends the last selection range to a new extent coordinate.
    */
   extendSelection(extent: CellCoord): void {
     const lastRange = this.state.selection.ranges[this.state.selection.ranges.length - 1];
+    if (!lastRange) {
+      this.setSelection(extent, extent);
+      return;
+    }
+
     this.setSelectionFocus(extent);
-    const selection = this.buildSelectionState(lastRange.start, extent);
+    const { activeCell, range } = this.buildSelectionRange(lastRange.start, extent);
     this.set({
-      selection,
+      selection: {
+        activeCell,
+        ranges: [...this.state.selection.ranges.slice(0, -1), range],
+      },
     });
   }
 
@@ -932,8 +1006,6 @@ export class SpreadsheetSession {
       width: this.state.nextBorderWidth,
       lineStyle: this.state.nextBorderLineStyle,
     });
-    const selectionBounds = normalizeBounds(getSelectionBounds(this.state.selection));
-
     const patchSides = (
       bounds: RectBounds,
       sides: Iterable<BorderSide>,
@@ -958,7 +1030,11 @@ export class SpreadsheetSession {
       const sides =
         preset === "all"
           ? ALL_BORDER_SIDES
-          : getBorderSidesForPreset(preset, bounds, selectionBounds);
+          : getBorderSidesForPreset(
+              preset,
+              bounds,
+              this.getContainingSelectionBounds(bounds),
+            );
       if (sides.length === 0) continue;
       patchSides(bounds, sides, nextStyle);
     }
@@ -977,6 +1053,8 @@ export class SpreadsheetSession {
    * Merges the current rectangular selection, discarding covered cell contents.
    */
   mergeSelection(): boolean {
+    if (this.state.selection.ranges.length !== 1) return false;
+
     const bounds = normalizeBounds(getSelectionBounds(this.state.selection));
     const preflight = this.engine.canMergeRange(this.state.activeSheetId, bounds);
     if (!preflight.ok || preflight.changed === false) return false;
@@ -996,6 +1074,8 @@ export class SpreadsheetSession {
    * Splits any merged regions touched by the current selection.
    */
   splitSelection(): boolean {
+    if (this.state.selection.ranges.length !== 1) return false;
+
     const bounds = normalizeBounds(getSelectionBounds(this.state.selection));
     if (!this.engine.hasMergeInRange(this.state.activeSheetId, bounds)) return false;
 
@@ -1322,6 +1402,7 @@ export class SpreadsheetSession {
    */
   autofillSelectionTo(target: CellCoord): void {
     if (this.state.editingCell) return;
+    if (this.state.selection.ranges.length !== 1) return;
 
     const selectionBounds = normalizeBounds(getSelectionBounds(this.state.selection));
     if (this.engine.hasMergeInRange(this.state.activeSheetId, selectionBounds)) return;

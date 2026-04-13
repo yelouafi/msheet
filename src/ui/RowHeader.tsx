@@ -6,7 +6,7 @@ interface RowHeaderProps {
   height: number;
   onResizeStart: (row: number, startClientY: number, startHeight: number) => void;
   onResizeAutoFit: (row: number) => void;
-  onSelect?: (row: number, shift: boolean) => void;
+  onSelect?: (row: number, shift: boolean, additive: boolean) => void;
   canvasOnly?: boolean;
 }
 
@@ -22,7 +22,7 @@ export const RowHeaderCell = memo(function RowHeaderCell({
     (e: React.MouseEvent) => {
       if (e.button !== 0 || !onSelect) return;
       e.preventDefault();
-      onSelect(row, e.shiftKey);
+      onSelect(row, e.shiftKey, e.metaKey || e.ctrlKey);
     },
     [onSelect, row],
   );

@@ -425,7 +425,7 @@ export function Grid() {
     autoFitResize("row", row);
   }, [autoFitResize]);
 
-  const handleColumnHeaderSelect = useCallback((col: number, shift: boolean) => {
+  const handleColumnHeaderSelect = useCallback((col: number, shift: boolean, additive: boolean) => {
     const state = useSpreadsheetStore.getState();
     if (state.isFormulaMode()) return;
 
@@ -434,16 +434,28 @@ export function Grid() {
     }
 
     const nextState = useSpreadsheetStore.getState();
-    const anchorCol = shift ? nextState.selection.activeCell.col : col;
-    nextState.setSelection(
-      { row: 0, col: anchorCol },
-      { row: rows - 1, col },
-    );
+    if (shift) {
+      const anchorCol = nextState.selection.activeCell.col;
+      nextState.setSelection(
+        { row: 0, col: anchorCol },
+        { row: rows - 1, col },
+      );
+    } else if (additive) {
+      nextState.addSelectionRange(
+        { row: 0, col },
+        { row: rows - 1, col },
+      );
+    } else {
+      nextState.setSelection(
+        { row: 0, col },
+        { row: rows - 1, col },
+      );
+    }
     nextState.focusGrid();
     gridRef.current?.focus();
   }, [rows]);
 
-  const handleRowHeaderSelect = useCallback((row: number, shift: boolean) => {
+  const handleRowHeaderSelect = useCallback((row: number, shift: boolean, additive: boolean) => {
     const state = useSpreadsheetStore.getState();
     if (state.isFormulaMode()) return;
 
@@ -452,11 +464,23 @@ export function Grid() {
     }
 
     const nextState = useSpreadsheetStore.getState();
-    const anchorRow = shift ? nextState.selection.activeCell.row : row;
-    nextState.setSelection(
-      { row: anchorRow, col: 0 },
-      { row, col: cols - 1 },
-    );
+    if (shift) {
+      const anchorRow = nextState.selection.activeCell.row;
+      nextState.setSelection(
+        { row: anchorRow, col: 0 },
+        { row, col: cols - 1 },
+      );
+    } else if (additive) {
+      nextState.addSelectionRange(
+        { row, col: 0 },
+        { row, col: cols - 1 },
+      );
+    } else {
+      nextState.setSelection(
+        { row, col: 0 },
+        { row, col: cols - 1 },
+      );
+    }
     nextState.focusGrid();
     gridRef.current?.focus();
   }, [cols]);
@@ -498,7 +522,7 @@ export function Grid() {
 
       const state = useSpreadsheetStore.getState();
       const activeEditor = state.isFormulaMode() ? document.activeElement : null;
-      state.pointerDownOnCell(coord, e.shiftKey);
+      state.pointerDownOnCell(coord, e.shiftKey, e.metaKey || e.ctrlKey);
 
       const nextState = useSpreadsheetStore.getState();
       if (nextState.pointerMode === "formulaRef") {
@@ -954,7 +978,7 @@ const ColumnHeaderRow = memo(function ColumnHeaderRow({
   window: GridWindow;
   onResizeStart: (col: number, startClientX: number, startWidth: number) => void;
   onResizeAutoFit: (col: number) => void;
-  onSelect: (col: number, shift: boolean) => void;
+  onSelect: (col: number, shift: boolean, additive: boolean) => void;
 }) {
   const columns = useMemo(
     () => Array.from(
@@ -1010,7 +1034,7 @@ const RowHeaderColumn = memo(function RowHeaderColumn({
   window: GridWindow;
   onResizeStart: (row: number, startClientY: number, startHeight: number) => void;
   onResizeAutoFit: (row: number) => void;
-  onSelect: (row: number, shift: boolean) => void;
+  onSelect: (row: number, shift: boolean, additive: boolean) => void;
 }) {
   const rows = useMemo(
     () => Array.from(

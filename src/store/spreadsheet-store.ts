@@ -83,6 +83,7 @@ export interface SpreadsheetStore {
   // Selection actions
   setActiveCell: (coord: CellCoord) => void;
   setSelection: (anchor: CellCoord, extent: CellCoord) => void;
+  addSelectionRange: (anchor: CellCoord, extent?: CellCoord) => void;
   extendSelection: (extent: CellCoord) => void;
   autofillSelectionTo: (coord: CellCoord) => void;
 
@@ -98,7 +99,7 @@ export interface SpreadsheetStore {
   insertText: (text: string) => void;
   handleGridKey: (input: KeyInput) => boolean;
   handleEditorKey: (input: KeyInput, surface: EditorSurface) => boolean;
-  pointerDownOnCell: (coord: CellCoord, shift?: boolean) => void;
+  pointerDownOnCell: (coord: CellCoord, shift?: boolean, additive?: boolean) => void;
   pointerMoveToCell: (coord: CellCoord) => void;
   pointerUp: () => void;
   doubleClickCell: (coord: CellCoord) => void;
@@ -369,6 +370,10 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
       session.setSelection(anchor, extent);
       hideClipboardOverlay();
     },
+    addSelectionRange: (anchor, extent) => {
+      session.addSelectionRange(anchor, extent);
+      hideClipboardOverlay();
+    },
     extendSelection: (extent) => {
       session.extendSelection(extent);
       hideClipboardOverlay();
@@ -422,8 +427,8 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
       if (handled) hideClipboardOverlay();
       return handled;
     },
-    pointerDownOnCell: (coord, shift) => {
-      interaction.pointerDownOnCell(coord, shift);
+    pointerDownOnCell: (coord, shift, additive) => {
+      interaction.pointerDownOnCell(coord, shift, additive);
       hideClipboardOverlay();
     },
     pointerMoveToCell: (coord) => interaction.pointerMoveToCell(coord),

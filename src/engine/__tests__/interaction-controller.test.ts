@@ -148,6 +148,30 @@ describe("SpreadsheetInteractionController pointer policy", () => {
     expect(s.selection.ranges[0].end).toEqual({ row: 3, col: 3 });
   });
 
+  it("adds a disjoint range on modifier-click and drags only that range", () => {
+    controller.pointerDownOnCell({ row: 0, col: 0 });
+    controller.pointerUp();
+
+    controller.pointerDownOnCell({ row: 2, col: 2 }, false, true);
+    controller.pointerMoveToCell({ row: 3, col: 3 });
+    controller.pointerUp();
+
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 2, col: 2 },
+      ranges: [
+        {
+          start: { row: 0, col: 0 },
+          end: { row: 0, col: 0 },
+        },
+        {
+          start: { row: 2, col: 2 },
+          end: { row: 3, col: 3 },
+        },
+      ],
+    });
+    expect(controller.getState().pointerMode).toBe("idle");
+  });
+
   it("keeps keyboard input routed to the editor after formula ref clicks", () => {
     session.startEditing("=");
 

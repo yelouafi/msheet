@@ -233,7 +233,11 @@ export class SpreadsheetInteractionController {
   /**
    * Starts selection, editing, or formula-reference interactions from a pointer down event.
    */
-  pointerDownOnCell(coord: CellCoord, shift: boolean = false): void {
+  pointerDownOnCell(
+    coord: CellCoord,
+    shift: boolean = false,
+    additive: boolean = false,
+  ): void {
     const sessionState = this.session.getState();
 
     if (this.session.isFormulaMode()) {
@@ -251,6 +255,8 @@ export class SpreadsheetInteractionController {
 
     if (shift) {
       this.session.extendSelection(coord);
+    } else if (additive) {
+      this.session.addSelectionRange(coord);
     } else {
       this.session.setActiveCell(coord);
     }

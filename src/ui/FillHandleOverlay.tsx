@@ -4,7 +4,7 @@ import {
   getBoundsSideLayoutRect,
   type GridLayoutMetrics,
 } from "../engine/layout";
-import { getSelectionBounds } from "../engine/selection/selection-model";
+import { normalizeBounds } from "../engine/merge-model";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   coverGridSeamStrokeRect,
@@ -37,6 +37,24 @@ function getDashedSideStyle(
   } as const;
 }
 
+function getOutlineFrame(
+  layout: GridLayoutMetrics,
+  bounds: ReturnType<typeof normalizeBounds>,
+) {
+  const rect = getBoundsLayoutRect(layout, bounds);
+  if (!rect) return null;
+
+  return {
+    rect,
+    sides: {
+      top: getBoundsSideLayoutRect(layout, bounds, "top", SELECTION_BORDER_WIDTH),
+      right: getBoundsSideLayoutRect(layout, bounds, "right", SELECTION_BORDER_WIDTH),
+      bottom: getBoundsSideLayoutRect(layout, bounds, "bottom", SELECTION_BORDER_WIDTH),
+      left: getBoundsSideLayoutRect(layout, bounds, "left", SELECTION_BORDER_WIDTH),
+    },
+  };
+}
+
 interface FillHandleOverlayProps {
   layout: GridLayoutMetrics;
   preview: AutofillPlan | null;
@@ -50,20 +68,16 @@ export function FillHandleOverlay({
 }: FillHandleOverlayProps) {
   const selection = useSpreadsheetStore((s) => s.selection);
   const editingCell = useSpreadsheetStore((s) => s.editingCell);
+  const canAutofill = selection.ranges.length === 1;
 
   if (editingCell) return null;
 
-  const source = preview?.source ?? getSelectionBounds(selection);
-  const sourceRect = getBoundsLayoutRect(layout, source);
-  if (!sourceRect) return null;
-  const selectionSides = {
-    top: getBoundsSideLayoutRect(layout, source, "top", SELECTION_BORDER_WIDTH),
-    right: getBoundsSideLayoutRect(layout, source, "right", SELECTION_BORDER_WIDTH),
-    bottom: getBoundsSideLayoutRect(layout, source, "bottom", SELECTION_BORDER_WIDTH),
-    left: getBoundsSideLayoutRect(layout, source, "left", SELECTION_BORDER_WIDTH),
-  };
+  const outlineFrames = selection.ranges
+    .map((range) => getOutlineFrame(layout, normalizeBounds(range)))
+    .filter((frame): frame is NonNullable<typeof frame> => frame !== null);
+  const primaryFrame = outlineFrames[outlineFrames.length - 1] ?? null;
 
-  const previewBounds = preview?.expanded ?? null;
+  const previewBounds = canAutofill ? preview?.expanded ?? null : null;
   const previewRect = previewBounds ? getBoundsLayoutRect(layout, previewBounds) : null;
   const previewFrame = previewBounds && previewRect ? {
     top: getBoundsSideLayoutRect(layout, previewBounds, "top", PREVIEW_BORDER_WIDTH),
@@ -120,94 +134,100 @@ export function FillHandleOverlay({
           ) : null}
         </>
       ) : null}
-      <div
-        data-testid="selection-outline"
-        className="absolute pointer-events-none z-[11] overflow-visible"
-        style={rectToStyle(sourceRect)}
-      >
-        {selectionSides.top ? (
-          <div
-            data-selection-side="top"
-            className="absolute bg-blue-600"
-            style={rectToStyle((() => {
-              const snapped = snapThinStrokeRect(selectionSides.top, "horizontal");
-              const covered = coverGridSeamStrokeRect(snapped, "horizontal");
-              return {
-                left: covered.left - sourceRect.left,
-                top: covered.top - sourceRect.top,
-                width: covered.width,
-                height: covered.height,
-              };
-            })())}
-          />
-        ) : null}
-        {selectionSides.right ? (
-          <div
-            data-selection-side="right"
-            className="absolute bg-blue-600"
-            style={rectToStyle((() => {
-              const snapped = snapThinStrokeRect(selectionSides.right, "vertical");
-              const covered = coverGridSeamStrokeRect(snapped, "vertical");
-              return {
-                left: covered.left - sourceRect.left,
-                top: covered.top - sourceRect.top,
-                width: covered.width,
-                height: covered.height,
-              };
-            })())}
-          />
-        ) : null}
-        {selectionSides.bottom ? (
-          <div
-            data-selection-side="bottom"
-            className="absolute bg-blue-600"
-            style={rectToStyle((() => {
-              const snapped = snapThinStrokeRect(selectionSides.bottom, "horizontal");
-              const covered = coverGridSeamStrokeRect(snapped, "horizontal");
-              return {
-                left: covered.left - sourceRect.left,
-                top: covered.top - sourceRect.top,
-                width: covered.width,
-                height: covered.height,
-              };
-            })())}
-          />
-        ) : null}
-        {selectionSides.left ? (
-          <div
-            data-selection-side="left"
-            className="absolute bg-blue-600"
-            style={rectToStyle((() => {
-              const snapped = snapThinStrokeRect(selectionSides.left, "vertical");
-              const covered = coverGridSeamStrokeRect(snapped, "vertical");
-              return {
-                left: covered.left - sourceRect.left,
-                top: covered.top - sourceRect.top,
-                width: covered.width,
-                height: covered.height,
-              };
-            })())}
-          />
-        ) : null}
-      </div>
-      <div
-        className="absolute z-[12] shadow-sm"
-        data-testid="fill-handle"
-        style={{
-          left: `${sourceRect.left + sourceRect.width - HANDLE_SIZE / 2}px`,
-          top: `${sourceRect.top + sourceRect.height - HANDLE_SIZE / 2}px`,
-          width: `${HANDLE_SIZE}px`,
-          height: `${HANDLE_SIZE}px`,
-          backgroundColor: "#1a73e8",
-          boxShadow: "0 0 0 1px #ffffff",
-          cursor: "crosshair",
-        }}
-        onPointerDownCapture={(event) => {
-          event.stopPropagation();
-        }}
-        onMouseDown={onHandleMouseDown}
-        title="Drag to fill"
-      />
+      {outlineFrames.map((frame, index) => (
+        <div
+          key={`${frame.rect.left}:${frame.rect.top}:${frame.rect.width}:${frame.rect.height}:${index}`}
+          data-testid={index === outlineFrames.length - 1 ? "selection-outline" : undefined}
+          data-selection-range-index={index}
+          className="absolute pointer-events-none z-[11] overflow-visible"
+          style={rectToStyle(frame.rect)}
+        >
+          {frame.sides.top ? (
+            <div
+              data-selection-side="top"
+              className="absolute bg-blue-600"
+              style={rectToStyle((() => {
+                const snapped = snapThinStrokeRect(frame.sides.top, "horizontal");
+                const covered = coverGridSeamStrokeRect(snapped, "horizontal");
+                return {
+                  left: covered.left - frame.rect.left,
+                  top: covered.top - frame.rect.top,
+                  width: covered.width,
+                  height: covered.height,
+                };
+              })())}
+            />
+          ) : null}
+          {frame.sides.right ? (
+            <div
+              data-selection-side="right"
+              className="absolute bg-blue-600"
+              style={rectToStyle((() => {
+                const snapped = snapThinStrokeRect(frame.sides.right, "vertical");
+                const covered = coverGridSeamStrokeRect(snapped, "vertical");
+                return {
+                  left: covered.left - frame.rect.left,
+                  top: covered.top - frame.rect.top,
+                  width: covered.width,
+                  height: covered.height,
+                };
+              })())}
+            />
+          ) : null}
+          {frame.sides.bottom ? (
+            <div
+              data-selection-side="bottom"
+              className="absolute bg-blue-600"
+              style={rectToStyle((() => {
+                const snapped = snapThinStrokeRect(frame.sides.bottom, "horizontal");
+                const covered = coverGridSeamStrokeRect(snapped, "horizontal");
+                return {
+                  left: covered.left - frame.rect.left,
+                  top: covered.top - frame.rect.top,
+                  width: covered.width,
+                  height: covered.height,
+                };
+              })())}
+            />
+          ) : null}
+          {frame.sides.left ? (
+            <div
+              data-selection-side="left"
+              className="absolute bg-blue-600"
+              style={rectToStyle((() => {
+                const snapped = snapThinStrokeRect(frame.sides.left, "vertical");
+                const covered = coverGridSeamStrokeRect(snapped, "vertical");
+                return {
+                  left: covered.left - frame.rect.left,
+                  top: covered.top - frame.rect.top,
+                  width: covered.width,
+                  height: covered.height,
+                };
+              })())}
+            />
+          ) : null}
+        </div>
+      ))}
+      {canAutofill && primaryFrame ? (
+        <div
+          className="absolute z-[12] shadow-sm"
+          data-testid="fill-handle"
+          style={{
+            left: `${primaryFrame.rect.left + primaryFrame.rect.width - HANDLE_SIZE / 2}px`,
+            top: `${primaryFrame.rect.top + primaryFrame.rect.height - HANDLE_SIZE / 2}px`,
+            width: `${HANDLE_SIZE}px`,
+            height: `${HANDLE_SIZE}px`,
+            backgroundColor: "#1a73e8",
+            boxShadow: "0 0 0 1px #ffffff",
+            cursor: "crosshair",
+          }}
+          onPointerDownCapture={(event) => {
+            event.stopPropagation();
+          }}
+          onMouseDown={onHandleMouseDown}
+          title="Drag to fill"
+        />
+      ) : null}
     </>
   );
 }

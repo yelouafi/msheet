@@ -129,7 +129,9 @@ export function Toolbar() {
   const currentFontFamily = fmt?.fontFamily;
   const currentFontSize = fmt?.fontSize ?? CELL_TEXT_SIZE;
   const currentWrapStyle = fmt?.wrapStyle ?? "overflow";
+  const hasSingleSelectionRange = useSpreadsheetStore((s) => s.selection.ranges.length === 1);
   const canMerge = useSpreadsheetStore((s) => {
+    if (s.selection.ranges.length !== 1) return false;
     const bounds = normalizeBounds(getSelectionBounds(s.selection));
     return (
       bounds.topLeft.row !== bounds.bottomRight.row ||
@@ -137,6 +139,7 @@ export function Toolbar() {
     );
   });
   const hasMerge = useSpreadsheetStore((s) => {
+    if (s.selection.ranges.length !== 1) return false;
     const sheet = s.sheets[s.activeSheetId];
     if (!sheet) return false;
     const bounds = normalizeBounds(getSelectionBounds(s.selection));
@@ -233,7 +236,11 @@ export function Toolbar() {
       <ToolButton title="Merge selected cells" active={hasMerge} disabled={!canMerge} onClick={mergeSelectedCells}>
         Merge
       </ToolButton>
-      <ToolButton title="Split merged cells in selection" disabled={!hasMerge} onClick={splitSelectedCells}>
+      <ToolButton
+        title={hasSingleSelectionRange ? "Split merged cells in selection" : "Split is only available for a single range"}
+        disabled={!hasMerge}
+        onClick={splitSelectedCells}
+      >
         Split
       </ToolButton>
       <Separator />

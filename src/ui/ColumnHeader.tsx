@@ -7,7 +7,7 @@ interface ColumnHeaderProps {
   width: number;
   onResizeStart: (col: number, startClientX: number, startWidth: number) => void;
   onResizeAutoFit: (col: number) => void;
-  onSelect?: (col: number, shift: boolean) => void;
+  onSelect?: (col: number, shift: boolean, additive: boolean) => void;
   canvasOnly?: boolean;
 }
 
@@ -23,7 +23,7 @@ export const ColumnHeaderCell = memo(function ColumnHeaderCell({
     (e: React.MouseEvent) => {
       if (e.button !== 0 || !onSelect) return;
       e.preventDefault();
-      onSelect(col, e.shiftKey);
+      onSelect(col, e.shiftKey, e.metaKey || e.ctrlKey);
     },
     [col, onSelect],
   );
@@ -79,7 +79,7 @@ export function ColumnHeaders({
   getWidth: (col: number) => number;
   onResizeStart: (col: number, startClientX: number, startWidth: number) => void;
   onResizeAutoFit: (col: number) => void;
-  onSelect?: (col: number, shift: boolean) => void;
+  onSelect?: (col: number, shift: boolean, additive: boolean) => void;
 }) {
   return (
     <div className="flex">
