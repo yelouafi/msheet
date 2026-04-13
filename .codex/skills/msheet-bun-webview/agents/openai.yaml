@@ -1,0 +1,4 @@
+interface:
+  display_name: "msheet Bun WebView"
+  short_description: "Use Bun.WebView for local UI checks"
+  default_prompt: "Use $msheet-bun-webview to inspect the current spreadsheet UI with Bun.WebView instead of MCP and save a fresh screenshot."

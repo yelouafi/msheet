@@ -84,7 +84,10 @@ export function FormulaBar() {
       className="flex items-stretch border-b border-gray-300 bg-white"
       style={{ height: `${FORMULA_BAR_HEIGHT}px` }}
     >
-      <div className="w-[80px] text-center text-[13px] font-medium border-r border-gray-300 bg-gray-50 h-full flex items-center justify-center select-none">
+      <div
+        data-testid="active-cell-label"
+        className="w-[80px] text-center text-[13px] font-medium border-r border-gray-300 bg-gray-50 h-full flex items-center justify-center select-none"
+      >
         {label}
       </div>
       <div className="flex flex-1 items-start px-1">

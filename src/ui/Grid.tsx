@@ -6,6 +6,7 @@ import { CellEditor } from "./CellEditor";
 import { ClipboardOverlay } from "./ClipboardOverlay";
 import { FillHandleOverlay } from "./FillHandleOverlay";
 import { RefHighlightOverlay } from "./RefHighlightOverlay";
+import { ColumnHeaderCanvas, CornerHeaderCanvas, RowHeaderCanvas } from "./HeaderCanvas";
 import { SheetCanvas } from "./SheetCanvas";
 import { ColumnHeaderCell } from "./ColumnHeader";
 import { RowHeaderCell } from "./RowHeader";
@@ -729,6 +730,7 @@ export function Grid() {
   return (
     <div
       ref={gridRef}
+      data-testid="grid-root"
       className="flex-1 overflow-auto outline-none relative select-none"
       tabIndex={0}
       onKeyDown={handleKeyDown}
@@ -738,10 +740,7 @@ export function Grid() {
       onScroll={handleGridScroll}
     >
       {/* Corner cell */}
-      <div
-        className="absolute top-0 left-0 z-30 bg-gray-100 border-r border-b border-gray-300"
-        style={{ width: `${ROW_HEADER_WIDTH}px`, height: `${COL_HEADER_HEIGHT}px` }}
-      />
+      <CornerHeaderCanvas />
 
       {/* Sticky column headers */}
       <div
@@ -754,6 +753,7 @@ export function Grid() {
       >
         <ColumnHeaderRow
           layout={layout}
+          viewport={viewport}
           window={visibleWindow}
           onResizeStart={handleColumnResizeStart}
           onResizeAutoFit={handleColumnResizeAutoFit}
@@ -771,6 +771,7 @@ export function Grid() {
         >
           <RowHeaderColumn
             layout={layout}
+            viewport={viewport}
             window={visibleWindow}
             onResizeStart={handleRowResizeStart}
             onResizeAutoFit={handleRowResizeAutoFit}
@@ -829,11 +830,18 @@ export function Grid() {
 
 const ColumnHeaderRow = memo(function ColumnHeaderRow({
   layout,
+  viewport,
   window,
   onResizeStart,
   onResizeAutoFit,
 }: {
   layout: GridLayoutMetrics;
+  viewport: {
+    scrollLeft: number;
+    scrollTop: number;
+    width: number;
+    height: number;
+  };
   window: GridWindow;
   onResizeStart: (col: number, startClientX: number, startWidth: number) => void;
   onResizeAutoFit: (col: number) => void;
@@ -848,6 +856,7 @@ const ColumnHeaderRow = memo(function ColumnHeaderRow({
 
   return (
     <div className="relative h-full" style={{ width: `${layout.width}px` }}>
+      <ColumnHeaderCanvas layout={layout} viewport={viewport} visibleWindow={window} />
       {columns.map((col) => {
         const left = layout.columnBoundaries[col] ?? 0;
         const right = layout.columnBoundaries[col + 1] ?? left;
@@ -863,6 +872,7 @@ const ColumnHeaderRow = memo(function ColumnHeaderRow({
               width={right - left}
               onResizeStart={onResizeStart}
               onResizeAutoFit={onResizeAutoFit}
+              canvasOnly
             />
           </div>
         );
@@ -873,11 +883,18 @@ const ColumnHeaderRow = memo(function ColumnHeaderRow({
 
 const RowHeaderColumn = memo(function RowHeaderColumn({
   layout,
+  viewport,
   window,
   onResizeStart,
   onResizeAutoFit,
 }: {
   layout: GridLayoutMetrics;
+  viewport: {
+    scrollLeft: number;
+    scrollTop: number;
+    width: number;
+    height: number;
+  };
   window: GridWindow;
   onResizeStart: (row: number, startClientY: number, startHeight: number) => void;
   onResizeAutoFit: (row: number) => void;
@@ -892,6 +909,7 @@ const RowHeaderColumn = memo(function RowHeaderColumn({
 
   return (
     <div className="relative" style={{ width: `${ROW_HEADER_WIDTH}px`, height: `${layout.height}px` }}>
+      <RowHeaderCanvas layout={layout} viewport={viewport} visibleWindow={window} />
       {rows.map((row) => {
         const top = layout.rowBoundaries[row] ?? 0;
         const bottom = layout.rowBoundaries[row + 1] ?? top;
@@ -907,6 +925,7 @@ const RowHeaderColumn = memo(function RowHeaderColumn({
               height={bottom - top}
               onResizeStart={onResizeStart}
               onResizeAutoFit={onResizeAutoFit}
+              canvasOnly
             />
           </div>
         );

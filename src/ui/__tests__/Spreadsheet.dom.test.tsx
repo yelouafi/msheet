@@ -235,6 +235,18 @@ function getGridCanvas(container: HTMLElement) {
   return within(container).getByTestId("sheet-grid-canvas") as HTMLCanvasElement;
 }
 
+function getColumnHeaderCanvas(container: HTMLElement) {
+  return within(container).getByTestId("column-header-canvas") as HTMLCanvasElement;
+}
+
+function getRowHeaderCanvas(container: HTMLElement) {
+  return within(container).getByTestId("row-header-canvas") as HTMLCanvasElement;
+}
+
+function getCornerHeaderCanvas(container: HTMLElement) {
+  return within(container).getByTestId("corner-header-canvas") as HTMLCanvasElement;
+}
+
 function getFormulaBarInput(container: HTMLElement) {
   return within(container).getByLabelText("Formula bar") as HTMLTextAreaElement;
 }
@@ -1045,6 +1057,25 @@ describe("Spreadsheet DOM interactions", () => {
       expect(within(container).getByTestId("column-resize-handle-20")).toBeInstanceOf(HTMLDivElement);
       expect(within(container).getByTestId("row-resize-handle-50")).toBeInstanceOf(HTMLDivElement);
     });
+  });
+
+  it("renders header chrome and labels on canvas", () => {
+    const { container } = render(<Spreadsheet />);
+    const columnCanvas = getColumnHeaderCanvas(container);
+    const rowCanvas = getRowHeaderCanvas(container);
+    const cornerCanvas = getCornerHeaderCanvas(container);
+
+    expect(
+      getCurrentCanvasTextOperations(columnCanvas).some((operation) => operation.text === "A"),
+    ).toBe(true);
+    expect(
+      getCurrentCanvasTextOperations(rowCanvas).some((operation) => operation.text === "1"),
+    ).toBe(true);
+    expect(
+      getCurrentCanvasFillRectOperations(cornerCanvas).some(
+        (operation) => operation.fillStyle === "#e5e7eb" && operation.width === 1,
+      ),
+    ).toBe(true);
   });
 
   it("applies horizontal alignment from the toolbar", async () => {

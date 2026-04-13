@@ -18,6 +18,7 @@ export function SheetTabs() {
       {sheetNames.map(({ id, name }) => (
         <div
           key={id}
+          data-testid="sheet-tab"
           className={`px-3 py-1 text-[12px] cursor-pointer select-none rounded-t border border-b-0
             ${id === activeSheetId ? "bg-white border-gray-300 font-medium" : "bg-gray-50 border-transparent hover:bg-gray-200"}`}
           onClick={() => setActiveSheet(id)}
@@ -59,6 +60,7 @@ export function SheetTabs() {
         </div>
       ))}
       <button
+        data-testid="add-sheet-button"
         className="px-2 py-1 text-[14px] text-gray-500 hover:text-gray-800 hover:bg-gray-200 rounded"
         onClick={addSheet}
         title="Add sheet"

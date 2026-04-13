@@ -7,6 +7,7 @@ interface ColumnHeaderProps {
   width: number;
   onResizeStart: (col: number, startClientX: number, startWidth: number) => void;
   onResizeAutoFit: (col: number) => void;
+  canvasOnly?: boolean;
 }
 
 export const ColumnHeaderCell = memo(function ColumnHeaderCell({
@@ -14,6 +15,7 @@ export const ColumnHeaderCell = memo(function ColumnHeaderCell({
   width,
   onResizeStart,
   onResizeAutoFit,
+  canvasOnly = false,
 }: ColumnHeaderProps) {
   const onResizeMouseDown = useCallback(
     (e: React.MouseEvent) => {
@@ -35,13 +37,18 @@ export const ColumnHeaderCell = memo(function ColumnHeaderCell({
 
   return (
     <div
-      className="relative flex items-center justify-center bg-gray-50 border-r border-b border-gray-300 text-[12px] font-medium text-gray-600 select-none"
+      className={
+        canvasOnly
+          ? "relative flex h-full items-center justify-center select-none pointer-events-none text-transparent"
+          : "relative flex items-center justify-center bg-gray-50 border-r border-b border-gray-300 text-[12px] font-medium text-gray-600 select-none"
+      }
       style={{ width: `${width}px`, height: `${COL_HEADER_HEIGHT}px` }}
+      aria-hidden={canvasOnly}
     >
       {colToLetter(col)}
       <div
         data-testid={`column-resize-handle-${col}`}
-        className="absolute right-0 top-0 bottom-0 w-[4px] cursor-col-resize hover:bg-blue-400 z-10"
+        className="pointer-events-auto absolute right-0 top-0 bottom-0 w-[4px] cursor-col-resize hover:bg-blue-400/25 z-10"
         onMouseDown={onResizeMouseDown}
         onDoubleClick={onResizeDoubleClick}
       />
