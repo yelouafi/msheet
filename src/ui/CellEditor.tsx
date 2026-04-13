@@ -70,6 +70,7 @@ export function CellEditor({ layout }: CellEditorProps) {
   const formulaRefs = useFormulaRefs();
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [measuredHeight, setMeasuredHeight] = useState<number | null>(null);
+  const [measuredWidth, setMeasuredWidth] = useState<number | null>(null);
   const [measuredContentHeight, setMeasuredContentHeight] = useState(CELL_LINE_HEIGHT);
   const lastKnownSelection = useRef({
     start: editorSelectionStart,
@@ -80,8 +81,9 @@ export function CellEditor({ layout }: CellEditorProps) {
   const bounds = sheet && editingCell ? getMergeBounds(sheet, editingCell) : null;
   const cell = sheet && editingCell ? sheet.cells[cellKey(editingCell.row, editingCell.col)] : undefined;
   const rect = bounds ? getBoundsLayoutRect(layout, bounds) : null;
-  const width = rect?.width ?? 0;
+  const cellWidth = rect?.width ?? 0;
   const cellHeight = rect?.height ?? 0;
+  const editorWidth = Math.max(cellWidth, measuredWidth ?? cellWidth);
   const editorHeight = Math.max(cellHeight, measuredHeight ?? cellHeight);
   const align = getCellTextAlign(cell);
   const verticalAlign = getCellVerticalAlign(cell);
@@ -94,6 +96,7 @@ export function CellEditor({ layout }: CellEditorProps) {
     fontWeight: `${getCellFontWeight(cell)}`,
     lineHeight: `${CELL_LINE_HEIGHT}px`,
     textAlign: align,
+    whiteSpace: "pre",
     paddingLeft: `${textInsets.x}px`,
     paddingRight: `${textInsets.x}px`,
     paddingTop: `${verticalInsets.top}px`,
@@ -104,7 +107,12 @@ export function CellEditor({ layout }: CellEditorProps) {
     const input = inputRef.current;
     if (!input || !isVisible) return;
 
+    input.style.width = `${cellWidth}px`;
     input.style.height = "0px";
+    const contentWidth = Math.max(
+      cellWidth,
+      input.scrollWidth + (CELL_EDITOR_BORDER_WIDTH * 2),
+    );
     const contentHeight = Math.max(
       CELL_LINE_HEIGHT,
       input.scrollHeight - verticalInsets.top - verticalInsets.bottom,
@@ -114,7 +122,9 @@ export function CellEditor({ layout }: CellEditorProps) {
       cellHeight,
       contentHeight + nextVerticalInsets.top + nextVerticalInsets.bottom + (CELL_EDITOR_BORDER_WIDTH * 2),
     );
+    input.style.width = `${contentWidth}px`;
     input.style.height = `${nextHeight}px`;
+    setMeasuredWidth((current) => (current === contentWidth ? current : contentWidth));
     setMeasuredContentHeight((current) => (current === contentHeight ? current : contentHeight));
     setMeasuredHeight((current) => (current === nextHeight ? current : nextHeight));
   };
@@ -132,12 +142,13 @@ export function CellEditor({ layout }: CellEditorProps) {
   useEffect(() => {
     if (!isVisible) {
       setMeasuredHeight(null);
+      setMeasuredWidth(null);
       setMeasuredContentHeight(CELL_LINE_HEIGHT);
       return;
     }
 
     resizeEditorToFitContent();
-  }, [editValue, isVisible, cellHeight, verticalAlign, width]);
+  }, [cellHeight, cellWidth, editValue, isVisible, verticalAlign]);
 
   useEffect(() => {
     const input = inputRef.current;
@@ -193,6 +204,7 @@ export function CellEditor({ layout }: CellEditorProps) {
       style={{
         ...rectToStyle({
           ...rect,
+          width: editorWidth,
           height: editorHeight,
         }),
       }}
@@ -201,7 +213,7 @@ export function CellEditor({ layout }: CellEditorProps) {
       {hasColoredRefs && (
         <div
           aria-hidden="true"
-          className="absolute inset-0 pointer-events-none overflow-hidden whitespace-pre-wrap break-words"
+          className="absolute inset-0 pointer-events-none overflow-hidden whitespace-pre"
           style={{
             ...editorTextStyle,
             boxSizing: "border-box",
@@ -221,13 +233,16 @@ export function CellEditor({ layout }: CellEditorProps) {
       <textarea
         ref={inputRef}
         aria-label="Cell editor"
-        className="absolute left-0 top-0 w-full resize-none overflow-hidden whitespace-pre-wrap break-words outline-none"
+        wrap="off"
+        className="absolute left-0 top-0 resize-none overflow-hidden whitespace-pre outline-none"
         rows={1}
         spellCheck={false}
         style={{
           ...editorTextStyle,
           border: `${CELL_EDITOR_BORDER_WIDTH}px solid #2563eb`,
           boxSizing: "border-box",
+          minWidth: `${cellWidth}px`,
+          width: `${editorWidth}px`,
           minHeight: `${cellHeight}px`,
           height: `${editorHeight}px`,
           color: hasColoredRefs ? "transparent" : (cell?.format?.textColor ?? "#000"),

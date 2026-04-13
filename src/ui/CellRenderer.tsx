@@ -9,9 +9,12 @@ import type { CellData } from "../engine/core/types";
 import { isError } from "../engine/core/errors";
 import { formatCellValue } from "./cell-display";
 import {
+  getCellOverflowWrap,
   CELL_PADDING_Y,
   getCellTextAlign,
   getCellVerticalAlign,
+  getCellWhiteSpace,
+  getCellWrapStyle,
 } from "./cell-text-layout";
 
 interface CellRendererProps {
@@ -50,11 +53,12 @@ export const CellRenderer = memo(function CellRenderer({ row, col }: CellRendere
   const displayValue = isEditing ? "" : formatCellValue(cell);
   const align = getAlign(cell);
   const verticalAlign = getCellVerticalAlign(cell);
+  const wrapStyle = getCellWrapStyle(cell);
   const hasError = cell?.value && isError(cell.value);
 
   return (
     <div
-      className="relative flex h-full w-full overflow-hidden px-1 text-[13px] select-none"
+      className={`relative flex h-full w-full px-1 text-[13px] select-none ${wrapStyle === "overflow" ? "overflow-visible" : "overflow-hidden"}`}
       style={{
         justifyContent: getJustifyContent(align),
         alignItems: getAlignItems(verticalAlign),
@@ -67,8 +71,13 @@ export const CellRenderer = memo(function CellRenderer({ row, col }: CellRendere
       }}
     >
       <div
-        className="w-full break-words whitespace-pre-wrap leading-5"
-        style={{ textAlign: align as "left" | "center" | "right" }}
+        className="leading-5"
+        style={{
+          width: wrapStyle === "wrap" ? "100%" : "max-content",
+          textAlign: align as "left" | "center" | "right",
+          whiteSpace: getCellWhiteSpace(wrapStyle),
+          overflowWrap: getCellOverflowWrap(wrapStyle),
+        }}
       >
         {displayValue}
       </div>

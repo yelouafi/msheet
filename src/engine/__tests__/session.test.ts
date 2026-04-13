@@ -203,6 +203,16 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(cell?.format?.bold).toBe(false);
   });
 
+  it("applies wrap formatting across the current selection", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "hello");
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+
+    session.formatSelectedCells({ wrapStyle: "wrap" });
+
+    expect(engine.getCellData(sheetId, 0, 0)?.format?.wrapStyle).toBe("wrap");
+  });
+
   it("applies border presets across the current selection", () => {
     session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
 

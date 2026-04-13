@@ -1,4 +1,4 @@
-import type { CellData } from "../engine/core/types";
+import type { CellData, CellWrapStyle } from "../engine/core/types";
 
 export const CELL_TEXT_SIZE = 13;
 export const CELL_LINE_HEIGHT = 20;
@@ -13,6 +13,18 @@ export type CellVerticalAlign = "top" | "middle" | "bottom";
 export function getCellTextAlign(cell: CellData | undefined): "left" | "center" | "right" {
   if (cell?.format?.align) return cell.format.align;
   return typeof cell?.value === "number" ? "right" : "left";
+}
+
+export function getCellWrapStyle(cell: CellData | undefined): CellWrapStyle {
+  return cell?.format?.wrapStyle ?? "overflow";
+}
+
+export function getCellWhiteSpace(wrapStyle: CellWrapStyle): "pre" | "pre-wrap" {
+  return wrapStyle === "wrap" ? "pre-wrap" : "pre";
+}
+
+export function getCellOverflowWrap(wrapStyle: CellWrapStyle): "normal" | "break-word" {
+  return wrapStyle === "wrap" ? "break-word" : "normal";
 }
 
 export function getCellVerticalAlign(cell: CellData | undefined): CellVerticalAlign {

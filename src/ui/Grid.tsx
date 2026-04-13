@@ -15,7 +15,7 @@ import { useGridWindow } from "./layout/use-grid-window";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, ROW_HEADER_WIDTH, COL_HEADER_HEIGHT } from "../engine/config";
 import { SPREADSHEET_CLIPBOARD_MIME } from "../engine/clipboard";
 import { cellKey } from "../engine/core/cell-address";
-import type { CellData } from "../engine/core/types";
+import type { CellData, Worksheet } from "../engine/core/types";
 import { type GridLayoutMetrics, type GridWindow } from "../engine/layout";
 import { getMergeInfo, normalizeBounds } from "../engine/merge-model";
 import { formatCellValue } from "./cell-display";
@@ -28,7 +28,10 @@ import {
   getCellFontStyle,
   getCellFontWeight,
   getCellTextAlign,
+  getCellOverflowWrap,
   getCellVerticalAlign,
+  getCellWhiteSpace,
+  getCellWrapStyle,
 } from "./cell-text-layout";
 
 const MIN_COL_WIDTH = 30;
@@ -53,12 +56,6 @@ interface ResizePreview {
 interface MeasuredSize {
   width: number;
   height: number;
-}
-
-interface EditSnapshot {
-  cell: { row: number; col: number };
-  sheetId: string;
-  value: string;
 }
 
 function restoreEditorFocus(target: Element | null) {
@@ -86,12 +83,21 @@ export function Grid() {
   const activePointerId = useRef<number | null>(null);
   const fillPreviewRef = useRef<AutofillPlan | null>(null);
   const resizeSessionRef = useRef<ResizeSession | null>(null);
-  const lastEditSnapshotRef = useRef<EditSnapshot | null>(null);
   const autoExpandedRowBaseHeightsRef = useRef(new Map<string, number>());
   const layout = useActiveSheetLayoutMetrics();
   const [fillPreview, setFillPreview] = useState<AutofillPlan | null>(null);
   const [isFillDragging, setIsFillDragging] = useState(false);
   const [resizePreview, setResizePreview] = useState<ResizePreview | null>(null);
+  const activeSheetId = useSpreadsheetStore((s) => s.activeSheetId);
+  const activeSheetCellsKey = useSpreadsheetStore((s) =>
+    JSON.stringify(s.sheets[s.activeSheetId]?.cells ?? {}),
+  );
+  const activeSheetColumnWidthsKey = useSpreadsheetStore((s) =>
+    JSON.stringify(s.sheets[s.activeSheetId]?.columnWidths ?? {}),
+  );
+  const activeSheetMergesKey = useSpreadsheetStore((s) =>
+    JSON.stringify(s.sheets[s.activeSheetId]?.merges ?? {}),
+  );
 
   const rowKey = useCallback((sheetId: string, row: number) => `${sheetId}:${row}`, []);
 
@@ -188,11 +194,35 @@ export function Grid() {
     startResizeDrag("row", row, startClientY, startHeight);
   }, [startResizeDrag]);
 
-  const measureNaturalCellSize = useCallback((cell: CellData | undefined, text: string): MeasuredSize | null => {
+  const getRenderedCellWidth = useCallback((sheet: Worksheet, row: number, col: number) => {
+    const merge = getMergeInfo(sheet, { row, col });
+    const bounds = merge
+      ? normalizeBounds(merge.region)
+      : { topLeft: { row, col }, bottomRight: { row, col } };
+    const left = layout.columnBoundaries[bounds.topLeft.col] ?? 0;
+    const right = layout.columnBoundaries[bounds.bottomRight.col + 1] ?? left + DEFAULT_COL_WIDTH;
+    return Math.max(0, right - left);
+  }, [layout.columnBoundaries]);
+
+  const measureCellTextSize = useCallback((
+    cell: CellData | undefined,
+    text: string,
+    options: {
+      availableTextWidth?: number | null;
+      wrapStyle?: ReturnType<typeof getCellWrapStyle>;
+    } = {},
+  ): MeasuredSize | null => {
     const measurement = document.createElement("div");
     measurement.dataset.autofitMeasure = "true";
     const align = getCellTextAlign(cell);
     const verticalAlign = getCellVerticalAlign(cell);
+    const wrapStyle = options.wrapStyle ?? getCellWrapStyle(cell);
+    const availableTextWidth = options.availableTextWidth ?? null;
+    const shouldWrap = wrapStyle === "wrap" && availableTextWidth !== null;
+    measurement.dataset.wrapStyle = wrapStyle;
+    if (availableTextWidth !== null) {
+      measurement.dataset.availableWidth = String(availableTextWidth);
+    }
     measurement.style.justifyContent =
       align === "center" ? "center" : align === "right" ? "flex-end" : "flex-start";
     measurement.style.fontFamily = CELL_FONT_FAMILY;
@@ -205,9 +235,9 @@ export function Grid() {
     measurement.style.position = "fixed";
     measurement.style.left = "-99999px";
     measurement.style.top = "0";
-    measurement.style.width = "max-content";
+    measurement.style.width = shouldWrap ? `${Math.max(0, availableTextWidth)}px` : "max-content";
     measurement.style.minWidth = "0";
-    measurement.style.maxWidth = "none";
+    measurement.style.maxWidth = shouldWrap ? `${Math.max(0, availableTextWidth)}px` : "none";
     measurement.style.height = "auto";
     measurement.style.minHeight = "0";
     measurement.style.maxHeight = "none";
@@ -225,9 +255,9 @@ export function Grid() {
     measurement.style.paddingBottom = `${CELL_PADDING_Y}px`;
 
     const inner = document.createElement("div");
-    inner.style.width = "100%";
-    inner.style.whiteSpace = "pre-wrap";
-    inner.style.overflowWrap = "break-word";
+    inner.style.width = shouldWrap ? "100%" : "max-content";
+    inner.style.whiteSpace = getCellWhiteSpace(wrapStyle);
+    inner.style.overflowWrap = getCellOverflowWrap(wrapStyle);
     inner.style.lineHeight = `${CELL_LINE_HEIGHT}px`;
     inner.style.textAlign = align;
     inner.textContent = text;
@@ -273,14 +303,18 @@ export function Grid() {
       const text = formatCellValue(cell);
       if (text === "") continue;
 
-      const naturalSize = measureNaturalCellSize(cell, text);
+      const wrapStyle = getCellWrapStyle(cell);
+      const availableTextWidth = Math.max(0, getRenderedCellWidth(sheet, anchor.row, anchor.col) - (CELL_PADDING_X * 2));
+      const naturalSize = measureCellTextSize(cell, text, axis === "column"
+        ? { wrapStyle: "overflow" }
+        : { availableTextWidth, wrapStyle });
       if (!naturalSize) continue;
 
       maxSize = Math.max(maxSize, axis === "column" ? naturalSize.width : naturalSize.height);
     }
 
     return clampResizeSize(axis, maxSize);
-  }, [clampResizeSize, cols, measureNaturalCellSize, rows]);
+  }, [clampResizeSize, cols, getRenderedCellWidth, measureCellTextSize, rows]);
 
   const autoFitResize = useCallback((axis: ResizeAxis, index: number) => {
     finishResizeDrag(false);
@@ -295,51 +329,65 @@ export function Grid() {
     }
   }, [clearAutoExpandedRow, finishResizeDrag, getAutoFitSize]);
 
-  const autoAdjustRowHeightForCommittedEdit = useCallback((row: number, sheetId: string) => {
+  const recomputeAutoExpandedRowHeights = useCallback((sheetId: string) => {
     const state = useSpreadsheetStore.getState();
     if (state.activeSheetId !== sheetId) return;
 
     const sheet = state.sheets[sheetId];
     if (!sheet) return;
 
-    const key = rowKey(sheetId, row);
-    const baseHeight =
-      autoExpandedRowBaseHeightsRef.current.get(key)
-      ?? sheet.rowHeights[row]
-      ?? DEFAULT_ROW_HEIGHT;
+    for (let row = 0; row < rows; row++) {
+      const key = rowKey(sheetId, row);
+      const baseHeight =
+        autoExpandedRowBaseHeightsRef.current.get(key)
+        ?? sheet.rowHeights[row]
+        ?? DEFAULT_ROW_HEIGHT;
 
-    let nextHeight = baseHeight;
+      let nextHeight = baseHeight;
 
-    for (let col = 0; col < cols; col++) {
-      const merge = getMergeInfo(sheet, { row, col });
-      if (merge && !merge.isAnchor) continue;
-      if (merge) {
-        const bounds = normalizeBounds(merge.region);
-        if (bounds.bottomRight.row > bounds.topLeft.row) continue;
+      for (let col = 0; col < cols; col++) {
+        const merge = getMergeInfo(sheet, { row, col });
+        if (merge && !merge.isAnchor) continue;
+        if (merge) {
+          const bounds = normalizeBounds(merge.region);
+          if (bounds.bottomRight.row > bounds.topLeft.row) continue;
+        }
+
+        const anchor = merge?.anchor ?? { row, col };
+        const cell = sheet.cells[cellKey(anchor.row, anchor.col)];
+        const text = formatCellValue(cell);
+        if (text === "") continue;
+
+        const wrapStyle = getCellWrapStyle(cell);
+        if (wrapStyle !== "wrap") {
+          const lineCount = Math.max(1, text.split(/\r?\n/).length);
+          nextHeight = Math.max(nextHeight, baseHeight + ((lineCount - 1) * CELL_LINE_HEIGHT));
+          continue;
+        }
+
+        const availableTextWidth = Math.max(0, getRenderedCellWidth(sheet, anchor.row, anchor.col) - (CELL_PADDING_X * 2));
+        const measuredSize = measureCellTextSize(cell, text, {
+          availableTextWidth,
+          wrapStyle,
+        });
+        if (!measuredSize) continue;
+        nextHeight = Math.max(nextHeight, measuredSize.height);
       }
 
-      const anchor = merge?.anchor ?? { row, col };
-      const cell = sheet.cells[cellKey(anchor.row, anchor.col)];
-      const text = formatCellValue(cell);
-      if (text === "") continue;
-
-      const lineCount = Math.max(1, text.split(/\r?\n/).length);
-      nextHeight = Math.max(nextHeight, baseHeight + ((lineCount - 1) * CELL_LINE_HEIGHT));
-    }
-
-    if (nextHeight > baseHeight) {
-      autoExpandedRowBaseHeightsRef.current.set(key, baseHeight);
-      if ((sheet.rowHeights[row] ?? DEFAULT_ROW_HEIGHT) !== nextHeight) {
-        state.setRowHeight(row, nextHeight);
+      if (nextHeight > baseHeight) {
+        autoExpandedRowBaseHeightsRef.current.set(key, baseHeight);
+        if ((sheet.rowHeights[row] ?? DEFAULT_ROW_HEIGHT) !== nextHeight) {
+          state.setRowHeight(row, nextHeight);
+        }
+        continue;
       }
-      return;
-    }
 
-    clearAutoExpandedRow(sheetId, row);
-    if ((sheet.rowHeights[row] ?? DEFAULT_ROW_HEIGHT) !== baseHeight) {
-      state.setRowHeight(row, baseHeight);
+      autoExpandedRowBaseHeightsRef.current.delete(key);
+      if ((sheet.rowHeights[row] ?? DEFAULT_ROW_HEIGHT) !== baseHeight) {
+        state.setRowHeight(row, baseHeight);
+      }
     }
-  }, [clearAutoExpandedRow, cols, rowKey]);
+  }, [cols, getRenderedCellWidth, measureCellTextSize, rowKey, rows]);
 
   const handleColumnResizeAutoFit = useCallback((col: number) => {
     autoFitResize("column", col);
@@ -673,31 +721,22 @@ export function Grid() {
 
   // Refocus grid when editing ends
   const editingCell = useSpreadsheetStore((s) => s.editingCell);
-  const editingSheetId = useSpreadsheetStore((s) => s.editingSheetId);
-  const editValue = useSpreadsheetStore((s) => s.editValue);
   useEffect(() => {
-    if (editingCell && editingSheetId) {
-      lastEditSnapshotRef.current = {
-        cell: { row: editingCell.row, col: editingCell.col },
-        sheetId: editingSheetId,
-        value: editValue,
-      };
-      return;
-    }
-
-    const lastEdit = lastEditSnapshotRef.current;
+    if (editingCell) return;
     gridRef.current?.focus();
-    if (!lastEdit) return;
+  }, [editingCell]);
 
-    lastEditSnapshotRef.current = null;
-    const state = useSpreadsheetStore.getState();
-    const committedInput = state.getCellData(lastEdit.sheetId, lastEdit.cell.row, lastEdit.cell.col)?.input;
-    if (committedInput !== lastEdit.value) return;
-
+  useEffect(() => {
     requestAnimationFrame(() => {
-      autoAdjustRowHeightForCommittedEdit(lastEdit.cell.row, lastEdit.sheetId);
+      recomputeAutoExpandedRowHeights(activeSheetId);
     });
-  }, [autoAdjustRowHeightForCommittedEdit, editValue, editingCell, editingSheetId]);
+  }, [
+    activeSheetCellsKey,
+    activeSheetColumnWidthsKey,
+    activeSheetId,
+    activeSheetMergesKey,
+    recomputeAutoExpandedRowHeights,
+  ]);
 
   const gridRect = resizePreview ? gridRef.current?.getBoundingClientRect() ?? null : null;
   const resizeCursor = resizePreview?.axis === "column" ? "col-resize" : "row-resize";

@@ -83,8 +83,19 @@ function mockGridLayout() {
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
     if (this.dataset.autofitMeasure === "true") {
       const text = this.textContent ?? "";
-      const width = Math.max(30, text.length * 8 + 12);
-      const lineCount = Math.max(1, text.split(/\r?\n/).length);
+      const wrapStyle = this.dataset.wrapStyle ?? "overflow";
+      const availableWidth = Number.parseFloat(this.dataset.availableWidth ?? "0") || 0;
+      const lines = text.split(/\r?\n/);
+      const contentWidth = lines.reduce((max, line) => Math.max(max, line.length * 8), 0);
+      const lineCount = wrapStyle === "wrap" && availableWidth > 0
+        ? lines.reduce((total, line) => {
+            const width = Math.max(1, line.length * 8);
+            return total + Math.max(1, Math.ceil(width / availableWidth));
+          }, 0)
+        : Math.max(1, lines.length);
+      const width = wrapStyle === "wrap" && availableWidth > 0
+        ? Math.max(30, availableWidth + (CELL_PADDING_X * 2))
+        : Math.max(30, contentWidth + 12);
       const height = text === "" ? DEFAULT_ROW_HEIGHT : 12 + (lineCount * 20);
       return {
         ...baseRect,
@@ -117,6 +128,17 @@ function mockGridLayout() {
     const paddingTop = Number.parseFloat(this.style.paddingTop || "0") || 0;
     const paddingBottom = Number.parseFloat(this.style.paddingBottom || "0") || 0;
     return (lineCount * CELL_LINE_HEIGHT) + paddingTop + paddingBottom;
+  });
+  vi.spyOn(HTMLTextAreaElement.prototype, "scrollWidth", "get").mockImplementation(function (
+    this: HTMLTextAreaElement,
+  ) {
+    const value = this.value || this.textContent || "";
+    const longestLine = value.split(/\r?\n/).reduce((max, line) => Math.max(max, line.length), 0);
+    const paddingLeft = Number.parseFloat(this.style.paddingLeft || "0") || 0;
+    const paddingRight = Number.parseFloat(this.style.paddingRight || "0") || 0;
+    const currentWidth = Number.parseFloat(this.style.width || "0") || DEFAULT_COL_WIDTH;
+    const currentClientWidth = Math.max(0, currentWidth - (CELL_EDITOR_BORDER_WIDTH * 2));
+    return Math.max(currentClientWidth, (longestLine * 8) + paddingLeft + paddingRight);
   });
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (
     this: HTMLCanvasElement,
@@ -1136,6 +1158,87 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("defaults text wrapping to overflow and lets the toolbar switch wrap styles", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const canvas = getGridCanvas(container);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "hello world");
+      store.setColumnWidth(0, 72);
+    });
+
+    clickCell(container, 0, 0);
+    await waitFor(() => {
+      expect(findLastCanvasTextOperation(canvas, "hello world")).toBeTruthy();
+    });
+
+    const wrapButton = within(container).getByTitle("Text wrapping");
+    await user.click(wrapButton);
+
+    const overflowOption = within(container).getByRole("menuitemradio", { name: "Overflow" });
+    expect(overflowOption.getAttribute("aria-checked")).toBe("true");
+
+    await user.click(within(container).getByRole("menuitemradio", { name: "Wrap" }));
+    await waitFor(() => {
+      const wrappedOps = getCurrentCanvasTextOperations(canvas)
+        .filter((operation) => operation.text === "hello " || operation.text === "world");
+      expect(wrappedOps).toHaveLength(2);
+      expect(findLastCanvasTextOperation(canvas, "hello world")).toBeUndefined();
+      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.wrapStyle).toBe("wrap");
+    });
+
+    await user.click(wrapButton);
+    await user.click(within(container).getByRole("menuitemradio", { name: "Clip" }));
+    expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.wrapStyle).toBe("clip");
+  });
+
+  it("auto-expands the row immediately when switching a long cell to wrap", async () => {
+    render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "hello world");
+      store.setColumnWidth(0, 72);
+      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    });
+
+    expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBeUndefined();
+
+    act(() => {
+      useSpreadsheetStore.getState().formatSelectedCells({ wrapStyle: "wrap" });
+    });
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(52);
+    });
+  });
+
+  it("recomputes wrapped row height when the column width changes", async () => {
+    render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "hello world");
+      store.setColumnWidth(0, 48);
+      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      store.formatSelectedCells({ wrapStyle: "wrap" });
+    });
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(72);
+    });
+
+    act(() => {
+      useSpreadsheetStore.getState().setColumnWidth(0, 72);
+    });
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(52);
+    });
+  });
+
   it("matches in-cell editor text metrics to the rendered cell text", () => {
     const { container } = render(<Spreadsheet />);
 
@@ -1157,6 +1260,24 @@ describe("Spreadsheet DOM interactions", () => {
     expect(editor.style.color).toBe("rgb(18, 52, 86)");
     expect(Number.parseInt(editor.style.paddingLeft, 10) + CELL_EDITOR_BORDER_WIDTH).toBe(CELL_PADDING_X);
     expect(Number.parseInt(editor.style.paddingTop, 10) + CELL_EDITOR_BORDER_WIDTH).toBe(CELL_PADDING_Y);
+  });
+
+  it("keeps the in-cell editor unwrapped and expands it horizontally while editing", async () => {
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "hello world again");
+      store.doubleClickCell({ row: 0, col: 0 });
+    });
+
+    const editor = within(getGrid(container)).getByLabelText("Cell editor") as HTMLTextAreaElement;
+    await waitFor(() => {
+      expect(editor.getAttribute("wrap")).toBe("off");
+      expect(editor.style.whiteSpace).toBe("pre");
+      expect(editor.style.height).toBe(`${DEFAULT_ROW_HEIGHT}px`);
+      expect(Number.parseInt(editor.style.width, 10)).toBeGreaterThan(DEFAULT_COL_WIDTH);
+    });
   });
 
   it("positions editor text at the top or bottom of taller rows", async () => {
@@ -1206,6 +1327,25 @@ describe("Spreadsheet DOM interactions", () => {
       expect(editor.style.height).toBe("60px");
       expect(editor.style.paddingTop).toBe("18px");
       expect(editor.style.paddingBottom).toBe("18px");
+    });
+  });
+
+  it("expands the row after committing a wrapped long edit", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const grid = getGrid(container);
+
+    act(() => {
+      useSpreadsheetStore.getState().setColumnWidth(0, 72);
+      useSpreadsheetStore.getState().formatSelectedCells({ wrapStyle: "wrap" });
+    });
+
+    (grid as HTMLDivElement).focus();
+    await user.keyboard("hello world");
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(52);
     });
   });
 

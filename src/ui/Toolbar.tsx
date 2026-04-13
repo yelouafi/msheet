@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import type { CellWrapStyle } from "../engine/core/types";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { cellKey } from "../engine/core/cell-address";
 import { getSelectionBounds } from "../engine/selection/selection-model";
@@ -32,6 +33,7 @@ export function Toolbar() {
   const undo = useSpreadsheetStore((s) => s.undo);
   const redo = useSpreadsheetStore((s) => s.redo);
   const fmt = useActiveCellFormat();
+  const currentWrapStyle = fmt?.wrapStyle ?? "overflow";
   const canMerge = useSpreadsheetStore((s) => {
     const bounds = normalizeBounds(getSelectionBounds(s.selection));
     return (
@@ -89,6 +91,11 @@ export function Toolbar() {
       <ToolButton title="Align Bottom" active={fmt?.verticalAlign === "bottom"} onClick={() => formatSelectedCells({ verticalAlign: "bottom" })}>
         <VerticalAlignIcon type="bottom" />
       </ToolButton>
+      <Separator />
+      <WrapPicker
+        value={currentWrapStyle}
+        onChange={(wrapStyle) => formatSelectedCells({ wrapStyle })}
+      />
       <BorderPicker
         active={hasSelectionBorders}
         color={nextBorderColor}
@@ -190,6 +197,120 @@ function VerticalAlignIcon({ type }: { type: "top" | "middle" | "bottom" }) {
     <svg width="14" height="12" viewBox="0 0 14 12">
       <rect x="1" y="0.5" width="12" height="11" rx="1" fill="none" stroke="currentColor" strokeOpacity="0.35" />
       <rect x="2" y={y} width="10" height="2" fill="currentColor" />
+    </svg>
+  );
+}
+
+function WrapPicker({
+  value,
+  onChange,
+}: {
+  value: CellWrapStyle;
+  onChange: (value: CellWrapStyle) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+  const options: Array<{ value: CellWrapStyle; label: string }> = [
+    { value: "overflow", label: "Overflow" },
+    { value: "wrap", label: "Wrap" },
+    { value: "clip", label: "Clip" },
+  ];
+
+  useEffect(() => {
+    if (!open) return;
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (rootRef.current?.contains(event.target as Node)) return;
+      setOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        className={`px-2 py-1 text-[13px] rounded min-w-[28px] h-[26px] flex items-center justify-center gap-1 hover:bg-gray-200 active:bg-gray-300 ${
+          value !== "overflow" ? "bg-gray-200" : ""
+        }`}
+        onClick={() => setOpen((next) => !next)}
+        title="Text wrapping"
+        aria-label="Text wrapping"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={menuId}
+      >
+        <WrapStyleIcon value={value} />
+        <ChevronDownIcon />
+      </button>
+      {open ? (
+        <div
+          id={menuId}
+          role="menu"
+          aria-label="Text wrapping options"
+          className="absolute left-0 top-full z-40 mt-1 w-[136px] rounded-md border border-gray-300 bg-white p-1 shadow-lg"
+        >
+          {options.map((option) => {
+            const selected = option.value === value;
+            return (
+              <button
+                key={option.value}
+                role="menuitemradio"
+                aria-checked={selected}
+                className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[12px] hover:bg-gray-100"
+                onClick={() => {
+                  onChange(option.value);
+                  setOpen(false);
+                }}
+              >
+                <span className="w-3 shrink-0 text-[12px] text-blue-600" aria-hidden="true">
+                  {selected ? "\u2713" : ""}
+                </span>
+                <WrapStyleIcon value={option.value} />
+                <span>{option.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function WrapStyleIcon({ value }: { value: CellWrapStyle }) {
+  if (value === "wrap") {
+    return (
+      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" className="shrink-0">
+        <path d="M2 2.5v9" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+        <path d="M5 4h6" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+        <path d="M5 7h4a2 2 0 1 1 0 4H7.5" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M7.5 9.6 5.7 11l1.8 1.4" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+
+  if (value === "clip") {
+    return (
+      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" className="shrink-0">
+        <path d="M2 2.5v9M12 2.5v9" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+        <path d="M4.5 4h5M4.5 10h5" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" className="shrink-0">
+      <path d="M2 2.5v9" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+      <path d="M5 4h7M5 7h7M5 10h5" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
     </svg>
   );
 }

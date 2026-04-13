@@ -26,6 +26,8 @@ export interface BorderStyle {
   width: number;
 }
 
+export type CellWrapStyle = "overflow" | "wrap" | "clip";
+
 export interface CellFormat {
   bold?: boolean;
   italic?: boolean;
@@ -33,6 +35,7 @@ export interface CellFormat {
   bgColor?: string;
   align?: "left" | "center" | "right";
   verticalAlign?: "top" | "middle" | "bottom";
+  wrapStyle?: CellWrapStyle;
   numberFormat?: string;
 }
 

@@ -164,12 +164,14 @@ describe("SpreadsheetEngine document commands", () => {
       bold: true,
       italic: true,
       verticalAlign: "bottom",
+      wrapStyle: "clip",
     });
 
     expect(engine.getCellData(sheetId, 0, 0)?.format).toMatchObject({
       bold: true,
       italic: true,
       verticalAlign: "bottom",
+      wrapStyle: "clip",
     });
   });
 

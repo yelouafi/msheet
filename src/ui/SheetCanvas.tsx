@@ -2,7 +2,7 @@ import { memo, useLayoutEffect, useRef } from "react";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "../engine/config";
 import { cellKey } from "../engine/core/cell-address";
 import { isError } from "../engine/core/errors";
-import type { CellData, Worksheet } from "../engine/core/types";
+import type { CellData, CellWrapStyle, Worksheet } from "../engine/core/types";
 import {
   getBoundsLayoutRect,
   getBoundsSideLayoutRect,
@@ -27,6 +27,7 @@ import {
   getCellTextAlign,
   getCellVerticalAlign,
   getCellVerticalInsets,
+  getCellWrapStyle,
   type CellVerticalAlign,
 } from "./cell-text-layout";
 import { coverGridSeamStrokeRect, snapThinStrokeRect } from "./layout/sheet-layout";
@@ -58,6 +59,11 @@ interface CanvasCell {
   textColor: string;
   textAlign: "left" | "center" | "right";
   verticalAlign: CellVerticalAlign;
+  wrapStyle: CellWrapStyle;
+  textClipRect: {
+    left: number;
+    width: number;
+  };
   font: string;
 }
 
@@ -75,6 +81,66 @@ function getCellBackgroundColor(
   if (cell?.format?.bgColor) return cell.format.bgColor;
   if (isSelected) return "#e8f0fe";
   return null;
+}
+
+function getOverflowTextClipRect(
+  sheet: Worksheet,
+  layout: GridLayoutMetrics,
+  bounds: RectBounds,
+  rect: CanvasCell["rect"],
+  cell: CellData | undefined,
+  selection: ReturnType<typeof useSpreadsheetStore.getState>["selection"],
+  wrapStyle: CellWrapStyle,
+): CanvasCell["textClipRect"] {
+  if (wrapStyle !== "overflow") {
+    return {
+      left: rect.left,
+      width: rect.width,
+    };
+  }
+
+  const textAlign = getCellTextAlign(cell);
+  const totalCols = Math.max(0, layout.columnBoundaries.length - 1);
+  let clipLeft = rect.left;
+  let clipRight = rect.left + rect.width;
+
+  const isBlocked = (col: number): boolean => {
+    if (col < 0 || col >= totalCols) return true;
+
+    const merge = getMergeInfo(sheet, { row: bounds.topLeft.row, col });
+    if (merge) return true;
+
+    const neighbor = sheet.cells[cellKey(bounds.topLeft.row, col)];
+    if (formatCellValue(neighbor) !== "") return true;
+
+    const isActive =
+      selection.activeCell.row === bounds.topLeft.row &&
+      selection.activeCell.col === col;
+    const isSelected = isBoundsInSelection({
+      topLeft: { row: bounds.topLeft.row, col },
+      bottomRight: { row: bounds.topLeft.row, col },
+    }, selection);
+    return getCellBackgroundColor(neighbor, isActive, isSelected) !== null;
+  };
+
+  if (textAlign !== "right") {
+    for (let col = bounds.bottomRight.col + 1; col < totalCols; col++) {
+      if (isBlocked(col)) break;
+      clipRight = layout.columnBoundaries[col + 1] ?? clipRight;
+    }
+  }
+
+  if (textAlign !== "left") {
+    for (let col = bounds.topLeft.col - 1; col >= 0; col--) {
+      if (isBlocked(col)) break;
+      clipLeft = layout.columnBoundaries[col] ?? clipLeft;
+    }
+  }
+
+  return {
+    left: clipLeft,
+    width: Math.max(rect.width, clipRight - clipLeft),
+  };
 }
 
 function buildCanvasCells(
@@ -116,6 +182,7 @@ function buildCanvasCells(
         editingSheetId === activeSheetId &&
         editingCell?.row === anchor.row &&
         editingCell?.col === anchor.col;
+      const wrapStyle = getCellWrapStyle(cell);
 
       cells.push({
         bounds,
@@ -128,6 +195,16 @@ function buildCanvasCells(
             : (cell?.format?.textColor ?? "#000"),
         textAlign: getCellTextAlign(cell),
         verticalAlign: getCellVerticalAlign(cell),
+        wrapStyle,
+        textClipRect: getOverflowTextClipRect(
+          sheet,
+          layout,
+          bounds,
+          rect,
+          cell,
+          selection,
+          wrapStyle,
+        ),
         font: getCanvasCellFont(cell),
       });
     }
@@ -200,6 +277,23 @@ function getWrappedLines(
   }
   cache.set(cacheKey, wrapped);
   return wrapped;
+}
+
+function getPlainLines(text: string): string[] {
+  return text.split(/\r?\n/);
+}
+
+function getDisplayLines(
+  ctx: CanvasRenderingContext2D,
+  cache: Map<string, string[]>,
+  font: string,
+  text: string,
+  maxWidth: number,
+  wrapStyle: CellWrapStyle,
+): string[] {
+  return wrapStyle === "wrap"
+    ? getWrappedLines(ctx, cache, font, text, maxWidth)
+    : getPlainLines(text);
 }
 
 function getFontVerticalMetrics(
@@ -278,10 +372,11 @@ function drawCellText(
   const left = cell.rect.left - scrollLeft;
   const top = cell.rect.top - scrollTop;
   const maxTextWidth = Math.max(0, cell.rect.width - (CELL_PADDING_X * 2));
+  const clipLeft = cell.textClipRect.left - scrollLeft;
 
   ctx.save();
   ctx.beginPath();
-  ctx.rect(left, top, cell.rect.width, cell.rect.height);
+  ctx.rect(clipLeft, top, cell.textClipRect.width, cell.rect.height);
   ctx.clip();
 
   ctx.font = cell.font;
@@ -289,7 +384,14 @@ function drawCellText(
   ctx.textBaseline = "alphabetic";
   ctx.textAlign = cell.textAlign;
 
-  const lines = getWrappedLines(ctx, cache, cell.font, cell.displayValue, maxTextWidth);
+  const lines = getDisplayLines(
+    ctx,
+    cache,
+    cell.font,
+    cell.displayValue,
+    maxTextWidth,
+    cell.wrapStyle,
+  );
   const blockHeight = lines.length * CELL_LINE_HEIGHT;
   const { top: topInset } = getCellVerticalInsets(cell.rect.height, blockHeight, cell.verticalAlign);
   const startY = top + topInset;
