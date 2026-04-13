@@ -7,6 +7,14 @@ import { Spreadsheet } from "../Spreadsheet";
 import { resetSpreadsheetStore, useSpreadsheetStore } from "../../store/spreadsheet-store";
 import { COL_HEADER_HEIGHT, DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, ROW_HEADER_WIDTH } from "../../engine/config";
 import { getCellBorderStyle } from "../../engine/formatting";
+import {
+  CELL_EDITOR_BORDER_WIDTH,
+  CELL_FONT_FAMILY,
+  CELL_LINE_HEIGHT,
+  CELL_PADDING_X,
+  CELL_PADDING_Y,
+  CELL_TEXT_SIZE,
+} from "../cell-text-layout";
 
 type CanvasOperation =
   | {
@@ -36,6 +44,29 @@ type CanvasOperation =
 
 const canvasContexts = new WeakMap<HTMLCanvasElement, CanvasRenderingContext2D>();
 const canvasOperations = new WeakMap<HTMLCanvasElement, CanvasOperation[]>();
+
+function getMockTextMetrics(text: string) {
+  const hasDescender = /[gjpqy]/.test(text);
+  const hasTallGlyph = /[A-Zbdfhklt]/.test(text);
+  const isNumeric = /^[0-9]+$/.test(text);
+  const actualBoundingBoxAscent = isNumeric ? 10 : (hasTallGlyph ? 10 : 8);
+  const actualBoundingBoxDescent = isNumeric ? 1 : (hasDescender ? 4 : 1);
+
+  return {
+    width: text.length * 8,
+    actualBoundingBoxAscent,
+    actualBoundingBoxDescent,
+    actualBoundingBoxLeft: 0,
+    actualBoundingBoxRight: text.length * 8,
+    alphabeticBaseline: 0,
+    emHeightAscent: 10,
+    emHeightDescent: 4,
+    fontBoundingBoxAscent: 10,
+    fontBoundingBoxDescent: 4,
+    hangingBaseline: 0,
+    ideographicBaseline: 0,
+  };
+}
 
 function mockGridLayout() {
   const baseRect = {
@@ -77,6 +108,15 @@ function mockGridLayout() {
   vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback: FrameRequestCallback) => {
     callback(0);
     return 0;
+  });
+  vi.spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get").mockImplementation(function (
+    this: HTMLTextAreaElement,
+  ) {
+    const value = this.value || this.textContent || "";
+    const lineCount = Math.max(1, value.split(/\r?\n/).length);
+    const paddingTop = Number.parseFloat(this.style.paddingTop || "0") || 0;
+    const paddingBottom = Number.parseFloat(this.style.paddingBottom || "0") || 0;
+    return (lineCount * CELL_LINE_HEIGHT) + paddingTop + paddingBottom;
   });
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (
     this: HTMLCanvasElement,
@@ -142,20 +182,7 @@ function mockGridLayout() {
           textAlign,
         });
       }),
-      measureText: vi.fn((text: string) => ({
-        width: text.length * 8,
-        actualBoundingBoxAscent: 10,
-        actualBoundingBoxDescent: 4,
-        actualBoundingBoxLeft: 0,
-        actualBoundingBoxRight: text.length * 8,
-        alphabeticBaseline: 0,
-        emHeightAscent: 10,
-        emHeightDescent: 4,
-        fontBoundingBoxAscent: 10,
-        fontBoundingBoxDescent: 4,
-        hangingBaseline: 0,
-        ideographicBaseline: 0,
-      })),
+      measureText: vi.fn((text: string) => getMockTextMetrics(text)),
     } as unknown as CanvasRenderingContext2D;
 
     Object.defineProperties(context, {
@@ -898,7 +925,7 @@ describe("Spreadsheet DOM interactions", () => {
     expect(left?.style.height).toBe("25px");
   });
 
-  it("traces the baseline grid with exact-length centered strokes", () => {
+  it("omits redundant top and left baseline seams while keeping internal strokes aligned", () => {
     const { container } = render(<Spreadsheet />);
     const gridOps = getCurrentCanvasFillRectOperations(getGridCanvas(container)).filter(
       (operation) => operation.fillStyle === "#e5e7eb",
@@ -909,7 +936,7 @@ describe("Spreadsheet DOM interactions", () => {
       Object.is(operation.y, -0) &&
       operation.width === 101 &&
       operation.height === 1,
-    )).toBe(true);
+    )).toBe(false);
     expect(gridOps.some((operation) =>
       operation.x === 100 &&
       Object.is(operation.y, -0) &&
@@ -927,7 +954,7 @@ describe("Spreadsheet DOM interactions", () => {
       Object.is(operation.y, -0) &&
       operation.width === 1 &&
       operation.height === 25,
-    )).toBe(true);
+    )).toBe(false);
   });
 
   it("renders formula reference highlights on the same centered edge geometry", async () => {
@@ -1041,6 +1068,47 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("matches in-cell editor text metrics to the rendered cell text", () => {
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Hello");
+      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      store.formatSelectedCells({ align: "right", bold: true, italic: true, textColor: "#123456" });
+      store.doubleClickCell({ row: 0, col: 0 });
+    });
+
+    const editor = within(getGrid(container)).getByLabelText("Cell editor") as HTMLTextAreaElement;
+    expect(editor.style.textAlign).toBe("right");
+    expect(editor.style.fontFamily).toBe(CELL_FONT_FAMILY);
+    expect(editor.style.fontSize).toBe(`${CELL_TEXT_SIZE}px`);
+    expect(editor.style.lineHeight).toBe(`${CELL_LINE_HEIGHT}px`);
+    expect(editor.style.fontWeight).toBe("700");
+    expect(editor.style.fontStyle).toBe("italic");
+    expect(editor.style.color).toBe("rgb(18, 52, 86)");
+    expect(Number.parseInt(editor.style.paddingLeft, 10) + CELL_EDITOR_BORDER_WIDTH).toBe(CELL_PADDING_X);
+    expect(Number.parseInt(editor.style.paddingTop, 10) + CELL_EDITOR_BORDER_WIDTH).toBe(CELL_PADDING_Y);
+  });
+
+  it("vertically centers single-line editor text in taller rows", async () => {
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "salut");
+      store.setRowHeight(0, 60);
+      store.doubleClickCell({ row: 0, col: 0 });
+    });
+
+    const editor = within(getGrid(container)).getByLabelText("Cell editor") as HTMLTextAreaElement;
+    await waitFor(() => {
+      expect(editor.style.height).toBe("60px");
+      expect(editor.style.paddingTop).toBe("18px");
+      expect(editor.style.paddingBottom).toBe("18px");
+    });
+  });
+
   it("centers single-line canvas text vertically within the cell line box", async () => {
     const { container } = render(<Spreadsheet />);
     const canvas = getGridCanvas(container);
@@ -1053,6 +1121,25 @@ describe("Spreadsheet DOM interactions", () => {
       const op = findLastCanvasTextOperation(canvas, "Hello");
       expect(op).toBeDefined();
       expect(op?.y).toBe(15);
+    });
+  });
+
+  it("uses a consistent canvas baseline across glyph shapes", async () => {
+    const { container } = render(<Spreadsheet />);
+    const canvas = getGridCanvas(container);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Hello");
+      store.setCellInput(0, 1, "yyy");
+    });
+
+    await waitFor(() => {
+      const hello = findLastCanvasTextOperation(canvas, "Hello");
+      const yyy = findLastCanvasTextOperation(canvas, "yyy");
+      expect(hello).toBeDefined();
+      expect(yyy).toBeDefined();
+      expect(hello?.y).toBe(yyy?.y);
     });
   });
 });

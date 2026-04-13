@@ -19,16 +19,18 @@ import {
 } from "../engine/merge-model";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { formatCellValue } from "./cell-display";
+import {
+  CELL_TEXT_SIZE,
+  CELL_LINE_HEIGHT,
+  CELL_PADDING_X,
+  CELL_PADDING_Y,
+  getCanvasCellFont,
+  getCellTextAlign,
+} from "./cell-text-layout";
 import { coverGridSeamStrokeRect, snapThinStrokeRect } from "./layout/sheet-layout";
 
 const GRID_STROKE_COLOR = "#e5e7eb";
 const GRID_STROKE_WIDTH = 1;
-const CELL_TEXT_SIZE = 13;
-const CELL_LINE_HEIGHT = 20;
-const CELL_PADDING_X = 4;
-const CELL_PADDING_Y = 2;
-const CELL_FONT_FAMILY =
-  'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 
 interface SheetCanvasProps {
   layout: GridLayoutMetrics;
@@ -56,15 +58,9 @@ interface CanvasCell {
   font: string;
 }
 
-function getCanvasFont(cell: CellData | undefined): string {
-  const style = cell?.format?.italic ? "italic " : "";
-  const weight = cell?.format?.bold ? "700 " : "400 ";
-  return `${style}${weight}${CELL_TEXT_SIZE}px ${CELL_FONT_FAMILY}`;
-}
-
-function getCellAlign(cell: CellData | undefined): "left" | "center" | "right" {
-  if (cell?.format?.align) return cell.format.align;
-  return typeof cell?.value === "number" ? "right" : "left";
+interface FontVerticalMetrics {
+  ascent: number;
+  descent: number;
 }
 
 function getCellBackgroundColor(
@@ -127,8 +123,8 @@ function buildCanvasCells(
           cell?.value && isError(cell.value)
             ? "#cc0000"
             : (cell?.format?.textColor ?? "#000"),
-        textAlign: getCellAlign(cell),
-        font: getCanvasFont(cell),
+        textAlign: getCellTextAlign(cell),
+        font: getCanvasCellFont(cell),
       });
     }
   }
@@ -202,6 +198,23 @@ function getWrappedLines(
   return wrapped;
 }
 
+function getFontVerticalMetrics(
+  ctx: CanvasRenderingContext2D,
+  cache: Map<string, FontVerticalMetrics>,
+  font: string,
+): FontVerticalMetrics {
+  const cached = cache.get(font);
+  if (cached) return cached;
+
+  const sample = ctx.measureText("Hg");
+  const metrics = {
+    ascent: sample.fontBoundingBoxAscent || sample.actualBoundingBoxAscent || CELL_TEXT_SIZE,
+    descent: sample.fontBoundingBoxDescent || sample.actualBoundingBoxDescent || 0,
+  };
+  cache.set(font, metrics);
+  return metrics;
+}
+
 function drawCellBackground(
   ctx: CanvasRenderingContext2D,
   cell: CanvasCell,
@@ -222,17 +235,14 @@ function drawCellBackground(
 function drawCellGrid(
   ctx: CanvasRenderingContext2D,
   layout: GridLayoutMetrics,
-  window: GridWindow,
   cell: CanvasCell,
   scrollLeft: number,
   scrollTop: number,
 ) {
   const visibleSides = [
-    cell.bounds.topLeft.row === window.rowStart ? "top" : null,
     "right",
     "bottom",
-    cell.bounds.topLeft.col === window.colStart ? "left" : null,
-  ].filter((side): side is "top" | "right" | "bottom" | "left" => side !== null);
+  ] as const;
 
   ctx.fillStyle = GRID_STROKE_COLOR;
 
@@ -240,7 +250,7 @@ function drawCellGrid(
     const rect = getBoundsSideLayoutRect(layout, cell.bounds, side, GRID_STROKE_WIDTH);
     if (!rect) continue;
 
-    const axis = side === "top" || side === "bottom" ? "horizontal" : "vertical";
+    const axis = side === "bottom" ? "horizontal" : "vertical";
     const snapped = snapThinStrokeRect(coverGridSeamStrokeRect(rect, axis), axis);
     ctx.fillRect(
       snapped.left - scrollLeft,
@@ -254,6 +264,7 @@ function drawCellGrid(
 function drawCellText(
   ctx: CanvasRenderingContext2D,
   cache: Map<string, string[]>,
+  fontMetricsCache: Map<string, FontVerticalMetrics>,
   cell: CanvasCell,
   scrollLeft: number,
   scrollTop: number,
@@ -277,6 +288,8 @@ function drawCellText(
   const lines = getWrappedLines(ctx, cache, cell.font, cell.displayValue, maxTextWidth);
   const blockHeight = lines.length * CELL_LINE_HEIGHT;
   const startY = top + Math.max(CELL_PADDING_Y, (cell.rect.height - blockHeight) / 2);
+  const { ascent, descent } = getFontVerticalMetrics(ctx, fontMetricsCache, cell.font);
+  const textHeight = Math.max(1, ascent + descent);
   const textX =
     cell.textAlign === "center"
       ? left + (cell.rect.width / 2)
@@ -286,10 +299,6 @@ function drawCellText(
 
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index] ?? "";
-    const metrics = ctx.measureText(line);
-    const ascent = metrics.actualBoundingBoxAscent || CELL_TEXT_SIZE;
-    const descent = metrics.actualBoundingBoxDescent || 0;
-    const textHeight = Math.max(1, ascent + descent);
     const lineTop = startY + (index * CELL_LINE_HEIGHT);
     const baselineY = lineTop + ((CELL_LINE_HEIGHT - textHeight) / 2) + ascent;
     ctx.fillText(line, textX, baselineY);
@@ -305,6 +314,7 @@ export const SheetCanvas = memo(function SheetCanvas({
 }: SheetCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const textLayoutCacheRef = useRef(new Map<string, string[]>());
+  const fontMetricsCacheRef = useRef(new Map<string, FontVerticalMetrics>());
   const { sheets, activeSheetId, selection, editingCell, editingSheetId } = useSpreadsheetStore();
   const sheet = sheets[activeSheetId];
 
@@ -347,11 +357,18 @@ export const SheetCanvas = memo(function SheetCanvas({
     }
 
     for (const cell of cells) {
-      drawCellGrid(ctx, layout, visibleWindow, cell, viewport.scrollLeft, viewport.scrollTop);
+      drawCellGrid(ctx, layout, cell, viewport.scrollLeft, viewport.scrollTop);
     }
 
     for (const cell of cells) {
-      drawCellText(ctx, textLayoutCacheRef.current, cell, viewport.scrollLeft, viewport.scrollTop);
+      drawCellText(
+        ctx,
+        textLayoutCacheRef.current,
+        fontMetricsCacheRef.current,
+        cell,
+        viewport.scrollLeft,
+        viewport.scrollTop,
+      );
     }
   }, [
     cells,

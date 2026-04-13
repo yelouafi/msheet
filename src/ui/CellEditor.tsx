@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { cellKey } from "../engine/core/cell-address";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { useFormulaRefs } from "../store/selectors";
 import { getFormulaInputParts } from "../engine/formula/input";
@@ -8,6 +9,17 @@ import {
   type GridLayoutMetrics,
 } from "../engine/layout";
 import { getMergeBounds } from "../engine/merge-model";
+import {
+  CELL_EDITOR_BORDER_WIDTH,
+  CELL_FONT_FAMILY,
+  CELL_LINE_HEIGHT,
+  CELL_TEXT_SIZE,
+  getCellFontStyle,
+  getCellFontWeight,
+  getCellTextAlign,
+  getEditorTextInsets,
+  getEditorVerticalInsets,
+} from "./cell-text-layout";
 import { rectToStyle } from "./layout/sheet-layout";
 
 function buildColoredSegments(editValue: string, refs: FormulaRef[]): { text: string; color?: string }[] {
@@ -57,6 +69,7 @@ export function CellEditor({ layout }: CellEditorProps) {
   const formulaRefs = useFormulaRefs();
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [measuredHeight, setMeasuredHeight] = useState<number | null>(null);
+  const [measuredContentHeight, setMeasuredContentHeight] = useState(CELL_LINE_HEIGHT);
   const lastKnownSelection = useRef({
     start: editorSelectionStart,
     end: editorSelectionEnd,
@@ -64,18 +77,43 @@ export function CellEditor({ layout }: CellEditorProps) {
   const isVisible = editingCell !== null && activeSheetId === editingSheetId;
   const sheet = isVisible ? sheets[activeSheetId] : null;
   const bounds = sheet && editingCell ? getMergeBounds(sheet, editingCell) : null;
+  const cell = sheet && editingCell ? sheet.cells[cellKey(editingCell.row, editingCell.col)] : undefined;
   const rect = bounds ? getBoundsLayoutRect(layout, bounds) : null;
   const width = rect?.width ?? 0;
   const cellHeight = rect?.height ?? 0;
   const editorHeight = Math.max(cellHeight, measuredHeight ?? cellHeight);
+  const align = getCellTextAlign(cell);
+  const textInsets = getEditorTextInsets();
+  const verticalInsets = getEditorVerticalInsets(cellHeight, measuredContentHeight);
+  const editorTextStyle = {
+    fontFamily: CELL_FONT_FAMILY,
+    fontSize: `${CELL_TEXT_SIZE}px`,
+    fontStyle: getCellFontStyle(cell),
+    fontWeight: `${getCellFontWeight(cell)}`,
+    lineHeight: `${CELL_LINE_HEIGHT}px`,
+    textAlign: align,
+    paddingLeft: `${textInsets.x}px`,
+    paddingRight: `${textInsets.x}px`,
+    paddingTop: `${verticalInsets.top}px`,
+    paddingBottom: `${verticalInsets.bottom}px`,
+  } as const;
 
   const resizeEditorToFitContent = () => {
     const input = inputRef.current;
     if (!input || !isVisible) return;
 
     input.style.height = "0px";
-    const nextHeight = Math.max(cellHeight, input.scrollHeight);
+    const contentHeight = Math.max(
+      CELL_LINE_HEIGHT,
+      input.scrollHeight - verticalInsets.top - verticalInsets.bottom,
+    );
+    const nextVerticalInsets = getEditorVerticalInsets(cellHeight, contentHeight);
+    const nextHeight = Math.max(
+      cellHeight,
+      contentHeight + nextVerticalInsets.top + nextVerticalInsets.bottom + (CELL_EDITOR_BORDER_WIDTH * 2),
+    );
     input.style.height = `${nextHeight}px`;
+    setMeasuredContentHeight((current) => (current === contentHeight ? current : contentHeight));
     setMeasuredHeight((current) => (current === nextHeight ? current : nextHeight));
   };
 
@@ -92,6 +130,7 @@ export function CellEditor({ layout }: CellEditorProps) {
   useEffect(() => {
     if (!isVisible) {
       setMeasuredHeight(null);
+      setMeasuredContentHeight(CELL_LINE_HEIGHT);
       return;
     }
 
@@ -160,10 +199,17 @@ export function CellEditor({ layout }: CellEditorProps) {
       {hasColoredRefs && (
         <div
           aria-hidden="true"
-          className="absolute inset-0 pointer-events-none overflow-hidden border-2 border-blue-600 bg-white px-1 py-0.5 text-[13px] leading-5 whitespace-pre-wrap break-words"
+          className="absolute inset-0 pointer-events-none overflow-hidden whitespace-pre-wrap break-words"
+          style={{
+            ...editorTextStyle,
+            boxSizing: "border-box",
+            border: `${CELL_EDITOR_BORDER_WIDTH}px solid #2563eb`,
+            color: cell?.format?.textColor ?? "#000",
+            backgroundColor: "white",
+          }}
         >
           {segments.map((seg, i) => (
-            <span key={i} style={{ color: seg.color ?? "#000" }}>
+            <span key={i} style={{ color: seg.color ?? (cell?.format?.textColor ?? "#000") }}>
               {seg.text}
             </span>
           ))}
@@ -173,14 +219,17 @@ export function CellEditor({ layout }: CellEditorProps) {
       <textarea
         ref={inputRef}
         aria-label="Cell editor"
-        className="absolute left-0 top-0 w-full resize-none overflow-hidden border-2 border-blue-600 px-1 py-0.5 text-[13px] leading-5 outline-none whitespace-pre-wrap break-words"
+        className="absolute left-0 top-0 w-full resize-none overflow-hidden whitespace-pre-wrap break-words outline-none"
         rows={1}
         spellCheck={false}
         style={{
+          ...editorTextStyle,
+          border: `${CELL_EDITOR_BORDER_WIDTH}px solid #2563eb`,
+          boxSizing: "border-box",
           minHeight: `${cellHeight}px`,
           height: `${editorHeight}px`,
-          color: hasColoredRefs ? "transparent" : "#000",
-          caretColor: "#000",
+          color: hasColoredRefs ? "transparent" : (cell?.format?.textColor ?? "#000"),
+          caretColor: cell?.format?.textColor ?? "#000",
           backgroundColor: hasColoredRefs ? "transparent" : "white",
         }}
         value={editValue}

@@ -18,10 +18,19 @@ import type { CellData } from "../engine/core/types";
 import { type GridLayoutMetrics, type GridWindow } from "../engine/layout";
 import { getMergeInfo, normalizeBounds } from "../engine/merge-model";
 import { formatCellValue } from "./cell-display";
+import {
+  CELL_FONT_FAMILY,
+  CELL_LINE_HEIGHT,
+  CELL_PADDING_X,
+  CELL_PADDING_Y,
+  CELL_TEXT_SIZE,
+  getCellFontStyle,
+  getCellFontWeight,
+  getCellTextAlign,
+} from "./cell-text-layout";
 
 const MIN_COL_WIDTH = 30;
 const MIN_ROW_HEIGHT = 16;
-const CELL_LINE_HEIGHT = 20;
 
 type ResizeAxis = "column" | "row";
 
@@ -180,12 +189,14 @@ export function Grid() {
   const measureNaturalCellSize = useCallback((cell: CellData | undefined, text: string): MeasuredSize | null => {
     const measurement = document.createElement("div");
     measurement.dataset.autofitMeasure = "true";
-    measurement.className = "relative flex h-full w-full items-center overflow-hidden px-1 text-[13px] select-none";
-    const align = cell?.format?.align ?? (typeof cell?.value === "number" ? "right" : "left");
+    const align = getCellTextAlign(cell);
     measurement.style.justifyContent =
       align === "center" ? "center" : align === "right" ? "flex-end" : "flex-start";
-    measurement.style.fontWeight = cell?.format?.bold ? "bold" : "normal";
-    measurement.style.fontStyle = cell?.format?.italic ? "italic" : "normal";
+    measurement.style.fontFamily = CELL_FONT_FAMILY;
+    measurement.style.fontSize = `${CELL_TEXT_SIZE}px`;
+    measurement.style.lineHeight = `${CELL_LINE_HEIGHT}px`;
+    measurement.style.fontWeight = `${getCellFontWeight(cell)}`;
+    measurement.style.fontStyle = getCellFontStyle(cell);
     measurement.style.color = cell?.format?.textColor ?? "inherit";
     measurement.style.backgroundColor = cell?.format?.bgColor ?? "white";
     measurement.style.position = "fixed";
@@ -203,9 +214,17 @@ export function Grid() {
     measurement.style.boxShadow = "none";
     measurement.style.display = "inline-flex";
     measurement.style.flex = "none";
+    measurement.style.alignItems = "center";
+    measurement.style.paddingLeft = `${CELL_PADDING_X}px`;
+    measurement.style.paddingRight = `${CELL_PADDING_X}px`;
+    measurement.style.paddingTop = `${CELL_PADDING_Y}px`;
+    measurement.style.paddingBottom = `${CELL_PADDING_Y}px`;
 
     const inner = document.createElement("div");
-    inner.className = "w-full break-words whitespace-pre-wrap leading-5";
+    inner.style.width = "100%";
+    inner.style.whiteSpace = "pre-wrap";
+    inner.style.overflowWrap = "break-word";
+    inner.style.lineHeight = `${CELL_LINE_HEIGHT}px`;
     inner.style.textAlign = align;
     inner.textContent = text;
     measurement.appendChild(inner);
