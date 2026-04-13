@@ -8,7 +8,7 @@ import {
   type GridLayoutMetrics,
   type LayoutRect,
 } from "../engine/layout";
-import { rectToStyle } from "./layout/sheet-layout";
+import { coverGridSeamStrokeRect, rectToStyle } from "./layout/sheet-layout";
 
 interface RefHighlightOverlayProps {
   layout: GridLayoutMetrics;
@@ -43,12 +43,14 @@ function getDashedStrokeStyle(
   axis: "horizontal" | "vertical",
   color: string,
 ): CSSProperties {
+  const coveredRect = coverGridSeamStrokeRect(sideRect, axis);
+
   return {
     ...rectToStyle({
-      left: sideRect.left - frameRect.left,
-      top: sideRect.top - frameRect.top,
-      width: sideRect.width,
-      height: sideRect.height,
+      left: coveredRect.left - frameRect.left,
+      top: coveredRect.top - frameRect.top,
+      width: coveredRect.width,
+      height: coveredRect.height,
     }),
     backgroundImage: axis === "horizontal"
       ? `repeating-linear-gradient(90deg, ${color} 0 6px, transparent 6px 10px)`

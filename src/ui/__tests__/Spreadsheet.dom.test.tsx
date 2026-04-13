@@ -700,13 +700,13 @@ describe("Spreadsheet DOM interactions", () => {
     expect(topEdge?.style.transform).toBe("");
     expect(topEdge?.style.left).toBe("0px");
     expect(topEdge?.style.top).toBe("-1.5px");
-    expect(topEdge?.style.width).toBe("100px");
+    expect(topEdge?.style.width).toBe("101px");
     expect(topEdge?.style.height).toBe("3px");
     expect(leftEdge?.style.transform).toBe("");
     expect(leftEdge?.style.left).toBe("-1.5px");
     expect(leftEdge?.style.top).toBe("0px");
     expect(leftEdge?.style.width).toBe("3px");
-    expect(leftEdge?.style.height).toBe("24px");
+    expect(leftEdge?.style.height).toBe("25px");
   });
 
   it("renders the active selection outline as a centered overlay", () => {
@@ -725,22 +725,40 @@ describe("Spreadsheet DOM interactions", () => {
     expect(outline.style.width).toBe("100px");
     expect(outline.style.height).toBe("24px");
     expect(top?.style.left).toBe("0px");
-    expect(top?.style.top).toBe("-0.5px");
-    expect(top?.style.width).toBe("100px");
+    expect(top?.style.top).toBe("0px");
+    expect(top?.style.width).toBe("101px");
     expect(top?.style.height).toBe("1px");
-    expect(left?.style.left).toBe("-0.5px");
+    expect(left?.style.left).toBe("0px");
     expect(left?.style.top).toBe("0px");
     expect(left?.style.width).toBe("1px");
-    expect(left?.style.height).toBe("24px");
+    expect(left?.style.height).toBe("25px");
   });
 
   it("traces the baseline grid with exact-length centered strokes", () => {
     const { container } = render(<Spreadsheet />);
 
-    const content = getCellContent(container, 0, 0);
+    const overlay = within(container).getByTestId("grid-stroke-overlay") as HTMLDivElement;
+    const top = overlay.querySelector('[data-grid-stroke-key="h:0:0:1"]') as HTMLDivElement | null;
+    const right = overlay.querySelector('[data-grid-stroke-key="v:1:0:1"]') as HTMLDivElement | null;
+    const bottom = overlay.querySelector('[data-grid-stroke-key="h:1:0:1"]') as HTMLDivElement | null;
+    const left = overlay.querySelector('[data-grid-stroke-key="v:0:0:1"]') as HTMLDivElement | null;
 
-    expect(content.style.backgroundSize).toContain("100% 1px");
-    expect(content.style.backgroundSize).not.toContain("calc(100% +");
+    expect(top?.style.left).toBe("0px");
+    expect(top?.style.top).toBe("0px");
+    expect(top?.style.width).toBe("101px");
+    expect(top?.style.height).toBe("1px");
+    expect(right?.style.left).toBe("100px");
+    expect(right?.style.top).toBe("0px");
+    expect(right?.style.width).toBe("1px");
+    expect(right?.style.height).toBe("25px");
+    expect(bottom?.style.left).toBe("0px");
+    expect(bottom?.style.top).toBe("24px");
+    expect(bottom?.style.width).toBe("101px");
+    expect(bottom?.style.height).toBe("1px");
+    expect(left?.style.left).toBe("0px");
+    expect(left?.style.top).toBe("0px");
+    expect(left?.style.width).toBe("1px");
+    expect(left?.style.height).toBe("25px");
   });
 
   it("renders formula reference highlights on the same centered edge geometry", async () => {
@@ -772,10 +790,10 @@ describe("Spreadsheet DOM interactions", () => {
     expect(left?.style.left).toBe("-1px");
     expect(left?.style.top).toBe("0px");
     expect(left?.style.width).toBe("2px");
-    expect(left?.style.height).toBe("24px");
+    expect(left?.style.height).toBe("25px");
     expect(top?.style.left).toBe("0px");
     expect(top?.style.top).toBe("-1px");
-    expect(top?.style.width).toBe("100px");
+    expect(top?.style.width).toBe("101px");
     expect(top?.style.height).toBe("2px");
   });
 

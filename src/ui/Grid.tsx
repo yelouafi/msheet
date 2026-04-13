@@ -6,6 +6,7 @@ import { BorderOverlay } from "./BorderOverlay";
 import { CellEditor } from "./CellEditor";
 import { ClipboardOverlay } from "./ClipboardOverlay";
 import { FillHandleOverlay } from "./FillHandleOverlay";
+import { GridStrokeOverlay, type RenderedGridCell } from "./GridStrokeOverlay";
 import { RefHighlightOverlay } from "./RefHighlightOverlay";
 import { ColumnHeaderCell } from "./ColumnHeader";
 import { RowHeaderCell } from "./RowHeader";
@@ -72,6 +73,23 @@ function restoreEditorFocus(target: Element | null) {
   });
 }
 
+function buildRenderedGridCells(window: GridWindow, mergesKey: string): RenderedGridCell[] {
+  const visibleBounds = gridWindowToBounds(window);
+  const renderBounds = expandBoundsToMergedRegions(
+    { merges: JSON.parse(mergesKey) as Record<string, MergeRegion> } as Worksheet,
+    visibleBounds,
+  );
+  const cells: RenderedGridCell[] = [];
+
+  for (let row = renderBounds.topLeft.row; row <= renderBounds.bottomRight.row; row++) {
+    for (let col = renderBounds.topLeft.col; col <= renderBounds.bottomRight.col; col++) {
+      cells.push({ row, col });
+    }
+  }
+
+  return cells;
+}
+
 export function Grid() {
   const rows = useSpreadsheetStore((s) => s.config.rows);
   const cols = useSpreadsheetStore((s) => s.config.cols);
@@ -84,6 +102,9 @@ export function Grid() {
   const lastEditSnapshotRef = useRef<EditSnapshot | null>(null);
   const autoExpandedRowBaseHeightsRef = useRef(new Map<string, number>());
   const layout = useActiveSheetLayoutMetrics();
+  const mergesKey = useSpreadsheetStore((s) =>
+    JSON.stringify(s.sheets[s.activeSheetId]?.merges ?? {}),
+  );
   const [fillPreview, setFillPreview] = useState<AutofillPlan | null>(null);
   const [isFillDragging, setIsFillDragging] = useState(false);
   const [resizePreview, setResizePreview] = useState<ResizePreview | null>(null);
@@ -105,6 +126,10 @@ export function Grid() {
     rows,
     cols,
   });
+  const renderedCells = useMemo(
+    () => buildRenderedGridCells(visibleWindow, mergesKey),
+    [mergesKey, visibleWindow],
+  );
 
   const getCellFromPoint = useCallback(
     (
@@ -774,7 +799,8 @@ export function Grid() {
             height: `${layout.height}px`,
           }}
         >
-          <CellGrid layout={layout} window={visibleWindow} />
+          <CellGrid layout={layout} cells={renderedCells} />
+          <GridStrokeOverlay layout={layout} window={visibleWindow} cells={renderedCells} />
           <BorderOverlay layout={layout} />
           <FillHandleOverlay
             layout={layout}
@@ -903,33 +929,12 @@ const RowHeaderColumn = memo(function RowHeaderColumn({
 });
 
 const CellGrid = memo(function CellGrid({
+  cells,
   layout,
-  window,
 }: {
+  cells: RenderedGridCell[];
   layout: GridLayoutMetrics;
-  window: GridWindow;
 }) {
-  const mergesKey = useSpreadsheetStore((s) =>
-    JSON.stringify(s.sheets[s.activeSheetId]?.merges ?? {}),
-  );
-
-  const cells = useMemo(() => {
-    const visibleBounds = gridWindowToBounds(window);
-    const renderBounds = expandBoundsToMergedRegions(
-      { merges: JSON.parse(mergesKey) as Record<string, MergeRegion> } as Worksheet,
-      visibleBounds,
-    );
-    const next: Array<{ row: number; col: number }> = [];
-
-    for (let row = renderBounds.topLeft.row; row <= renderBounds.bottomRight.row; row++) {
-      for (let col = renderBounds.topLeft.col; col <= renderBounds.bottomRight.col; col++) {
-        next.push({ row, col });
-      }
-    }
-
-    return next;
-  }, [mergesKey, window]);
-
   return (
     <div className="absolute inset-0">
       {cells.map(({ row, col }) => (

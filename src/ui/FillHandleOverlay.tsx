@@ -7,7 +7,9 @@ import {
 import { getSelectionBounds } from "../engine/selection/selection-model";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
+  coverGridSeamStrokeRect,
   rectToStyle,
+  snapThinStrokeRect,
 } from "./layout/sheet-layout";
 
 const HANDLE_SIZE = 6;
@@ -19,12 +21,14 @@ function getDashedSideStyle(
   frameRect: { left: number; top: number; width: number; height: number },
   axis: "horizontal" | "vertical",
 ) {
+  const snappedSideRect = snapThinStrokeRect(coverGridSeamStrokeRect(sideRect, axis), axis);
+
   return {
     ...rectToStyle({
-      left: sideRect.left - frameRect.left,
-      top: sideRect.top - frameRect.top,
-      width: sideRect.width,
-      height: sideRect.height,
+      left: snappedSideRect.left - frameRect.left,
+      top: snappedSideRect.top - frameRect.top,
+      width: snappedSideRect.width,
+      height: snappedSideRect.height,
     }),
     backgroundImage: axis === "horizontal"
       ? "repeating-linear-gradient(90deg, #2563eb 0 6px, transparent 6px 10px)"
@@ -125,48 +129,64 @@ export function FillHandleOverlay({
           <div
             data-selection-side="top"
             className="absolute bg-blue-600"
-            style={rectToStyle({
-              left: 0,
-              top: selectionSides.top.top - sourceRect.top,
-              width: selectionSides.top.width,
-              height: selectionSides.top.height,
-            })}
+            style={rectToStyle((() => {
+              const snapped = snapThinStrokeRect(selectionSides.top, "horizontal");
+              const covered = coverGridSeamStrokeRect(snapped, "horizontal");
+              return {
+                left: covered.left - sourceRect.left,
+                top: covered.top - sourceRect.top,
+                width: covered.width,
+                height: covered.height,
+              };
+            })())}
           />
         ) : null}
         {selectionSides.right ? (
           <div
             data-selection-side="right"
             className="absolute bg-blue-600"
-            style={rectToStyle({
-              left: selectionSides.right.left - sourceRect.left,
-              top: 0,
-              width: selectionSides.right.width,
-              height: selectionSides.right.height,
-            })}
+            style={rectToStyle((() => {
+              const snapped = snapThinStrokeRect(selectionSides.right, "vertical");
+              const covered = coverGridSeamStrokeRect(snapped, "vertical");
+              return {
+                left: covered.left - sourceRect.left,
+                top: covered.top - sourceRect.top,
+                width: covered.width,
+                height: covered.height,
+              };
+            })())}
           />
         ) : null}
         {selectionSides.bottom ? (
           <div
             data-selection-side="bottom"
             className="absolute bg-blue-600"
-            style={rectToStyle({
-              left: 0,
-              top: selectionSides.bottom.top - sourceRect.top,
-              width: selectionSides.bottom.width,
-              height: selectionSides.bottom.height,
-            })}
+            style={rectToStyle((() => {
+              const snapped = snapThinStrokeRect(selectionSides.bottom, "horizontal");
+              const covered = coverGridSeamStrokeRect(snapped, "horizontal");
+              return {
+                left: covered.left - sourceRect.left,
+                top: covered.top - sourceRect.top,
+                width: covered.width,
+                height: covered.height,
+              };
+            })())}
           />
         ) : null}
         {selectionSides.left ? (
           <div
             data-selection-side="left"
             className="absolute bg-blue-600"
-            style={rectToStyle({
-              left: selectionSides.left.left - sourceRect.left,
-              top: 0,
-              width: selectionSides.left.width,
-              height: selectionSides.left.height,
-            })}
+            style={rectToStyle((() => {
+              const snapped = snapThinStrokeRect(selectionSides.left, "vertical");
+              const covered = coverGridSeamStrokeRect(snapped, "vertical");
+              return {
+                left: covered.left - sourceRect.left,
+                top: covered.top - sourceRect.top,
+                width: covered.width,
+                height: covered.height,
+              };
+            })())}
           />
         ) : null}
       </div>

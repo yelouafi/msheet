@@ -6,7 +6,7 @@ import {
   getBorderEdgeLayoutRect,
   type GridLayoutMetrics,
 } from "../engine/layout";
-import { rectToStyle } from "./layout/sheet-layout";
+import { coverGridSeamStrokeRect, rectToStyle, snapThinStrokeRect } from "./layout/sheet-layout";
 
 interface BorderOverlayProps {
   layout: GridLayoutMetrics;
@@ -28,11 +28,15 @@ export const BorderOverlay = memo(function BorderOverlay({ layout }: BorderOverl
       if (!edge) return [];
       const rect = getBorderEdgeLayoutRect(layout, edge, style.width);
       if (!rect) return [];
+      const snappedRect = snapThinStrokeRect(
+        coverGridSeamStrokeRect(rect, edge.axis === "horizontal" ? "horizontal" : "vertical"),
+        edge.axis === "horizontal" ? "horizontal" : "vertical",
+      );
 
       return [{
         key,
         style: {
-          ...rectToStyle(rect),
+          ...rectToStyle(snappedRect),
           backgroundColor: style.color,
         },
       }];

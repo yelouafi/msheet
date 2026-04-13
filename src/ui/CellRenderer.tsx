@@ -1,4 +1,4 @@
-import { memo, type CSSProperties } from "react";
+import { memo } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   useCellData,
@@ -12,62 +12,6 @@ import { formatCellValue } from "./cell-display";
 interface CellRendererProps {
   row: number;
   col: number;
-}
-
-const GRID_BORDER_COLOR = "#e5e7eb";
-const GRID_BORDER_WIDTH = 1;
-
-interface BorderStroke {
-  color: string;
-  width: number;
-}
-
-function buildBorderOverlayStyle(strokes: {
-  top?: BorderStroke;
-  right?: BorderStroke;
-  bottom?: BorderStroke;
-  left?: BorderStroke;
-}): CSSProperties {
-  const images: string[] = [];
-  const sizes: string[] = [];
-  const positions: string[] = [];
-
-  const push = (stroke: BorderStroke | undefined, side: "top" | "right" | "bottom" | "left") => {
-    if (!stroke || stroke.width <= 0) return;
-    images.push(`linear-gradient(${stroke.color}, ${stroke.color})`);
-    switch (side) {
-      case "top":
-        sizes.push(`100% ${stroke.width}px`);
-        positions.push(`left calc(0px - ${stroke.width / 2}px)`);
-        break;
-      case "right":
-        sizes.push(`${stroke.width}px 100%`);
-        positions.push(`calc(100% - ${stroke.width / 2}px) top`);
-        break;
-      case "bottom":
-        sizes.push(`100% ${stroke.width}px`);
-        positions.push(`left calc(100% - ${stroke.width / 2}px)`);
-        break;
-      case "left":
-        sizes.push(`${stroke.width}px 100%`);
-        positions.push(`calc(0px - ${stroke.width / 2}px) top`);
-        break;
-    }
-  };
-
-  push(strokes.top, "top");
-  push(strokes.right, "right");
-  push(strokes.bottom, "bottom");
-  push(strokes.left, "left");
-
-  if (images.length === 0) return {};
-
-  return {
-    backgroundImage: images.join(", "),
-    backgroundSize: sizes.join(", "),
-    backgroundPosition: positions.join(", "),
-    backgroundRepeat: "no-repeat",
-  };
 }
 
 function getAlign(cell: CellData | undefined): string {
@@ -95,16 +39,6 @@ export const CellRenderer = memo(function CellRenderer({ row, col }: CellRendere
   const displayValue = isEditing ? "" : formatCellValue(cell);
   const align = getAlign(cell);
   const hasError = cell?.value && isError(cell.value);
-  const borderOverlayStyle = buildBorderOverlayStyle({
-    top: row === 0
-      ? { color: GRID_BORDER_COLOR, width: GRID_BORDER_WIDTH }
-      : undefined,
-    right: { color: GRID_BORDER_COLOR, width: GRID_BORDER_WIDTH },
-    bottom: { color: GRID_BORDER_COLOR, width: GRID_BORDER_WIDTH },
-    left: col === 0
-      ? { color: GRID_BORDER_COLOR, width: GRID_BORDER_WIDTH }
-      : undefined,
-  });
 
   return (
     <div
@@ -115,7 +49,6 @@ export const CellRenderer = memo(function CellRenderer({ row, col }: CellRendere
         fontStyle: cell?.format?.italic ? "italic" : "normal",
         color: hasError ? "#cc0000" : (cell?.format?.textColor ?? "inherit"),
         backgroundColor: isActive ? "#fff" : (cell?.format?.bgColor ?? (isSelected ? "#e8f0fe" : "white")),
-        ...borderOverlayStyle,
       }}
     >
       <div
