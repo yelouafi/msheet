@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "bench:display-format": "vitest bench src/engine/__benchmarks__/display-format.bench.ts",
     "test:webview": "bun test tests/webview/smoke.test.ts"
   },
   "dependencies": {

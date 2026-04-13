@@ -38,10 +38,13 @@ export {
   normalizeCellFormat,
 } from "./cell-format";
 export {
+  formatCellDisplay,
   formatCellDisplayValue,
   formatCellScalarValue,
   getCellDisplayFormat,
+  getCellDisplayTextColor,
 } from "./display-format";
+export type { FormattedCellDisplay } from "./display-format";
 export {
   buildAxisBoundaries,
   buildGridLayoutMetrics,

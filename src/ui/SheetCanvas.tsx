@@ -18,7 +18,7 @@ import {
   type RectBounds,
 } from "../engine/merge-model";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import { formatCellValue } from "./cell-display";
+import { formatCellDisplay, formatCellValue } from "./cell-display";
 import {
   CELL_TEXT_SIZE,
   CELL_LINE_HEIGHT,
@@ -196,17 +196,19 @@ function buildCanvasCells(
       const wrapStyle = getCellWrapStyle(cell);
       const textDecorations = getCellTextDecorations(cell);
 
+      const display = isEditing
+        ? { text: "" }
+        : formatCellDisplay(cell, locale, dateOrderPreference, decimalSeparator, thousandsSeparator);
+
       cells.push({
         bounds,
         rect,
         backgroundColor: getCellBackgroundColor(cell, isActive, isSelected),
-        displayValue: isEditing
-          ? ""
-          : formatCellValue(cell, locale, dateOrderPreference, decimalSeparator, thousandsSeparator),
+        displayValue: display.text,
         textColor:
           cell?.value && isError(cell.value)
             ? "#cc0000"
-            : (cell?.format?.textColor ?? "#000"),
+            : (display.color ?? cell?.format?.textColor ?? "#000"),
         textAlign: getCellTextAlign(cell),
         verticalAlign: getCellVerticalAlign(cell),
         wrapStyle,

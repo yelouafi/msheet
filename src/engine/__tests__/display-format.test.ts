@@ -7,7 +7,9 @@ import {
   DISPLAY_FORMAT_PERCENT,
   DISPLAY_FORMAT_SCIENTIFIC,
   DISPLAY_FORMAT_TIME,
+  formatCellDisplay,
   formatCellScalarValue,
+  getCellDisplayTextColor,
   stepDisplayFormatFractionDigits,
 } from "../display-format";
 import { numberBackend } from "../numeric";
@@ -84,5 +86,117 @@ describe("display format helpers", () => {
   it("steps decimal places for scientific formats", () => {
     expect(stepDisplayFormatFractionDigits("0.00E+00", -1)).toBe("0.0E+00");
     expect(stepDisplayFormatFractionDigits("0.00E+00", 1)).toBe("0.000E+00");
+  });
+
+  it("formats custom date patterns", () => {
+    expect(
+      formatCellScalarValue(
+        numberBackend.fromNumber(45293),
+        { displayFormat: "yyyy-mm-dd" },
+      ),
+    ).toBe("2024-01-02");
+  });
+
+  it("formats quoted numeric literals around placeholder sections", () => {
+    expect(
+      formatCellScalarValue(
+        numberBackend.fromNumber(12.5),
+        { displayFormat: "\"USD \"0.00\" kg\"" },
+      ),
+    ).toBe("USD 12.50 kg");
+  });
+
+  it("formats literal and text sections from multi-section patterns", () => {
+    expect(
+      formatCellScalarValue(
+        numberBackend.fromNumber(0),
+        { displayFormat: "0.00;[Red]-0.00;\"zero\";\"text \"@" },
+      ),
+    ).toBe("zero");
+
+    expect(
+      formatCellScalarValue(
+        "hello",
+        { displayFormat: "0.00;[Red]-0.00;\"zero\";\"text \"@" },
+      ),
+    ).toBe("text hello");
+  });
+
+  it("steps decimal places across quoted numeric sections", () => {
+    expect(stepDisplayFormatFractionDigits("\"USD \"0.00\" kg\"", -1)).toBe("USD 0.0 kg");
+    expect(stepDisplayFormatFractionDigits("\"USD \"0.00\" kg\"", 1)).toBe("USD 0.000 kg");
+  });
+
+  it("formats variable and fixed denominator fractions", () => {
+    expect(
+      formatCellScalarValue(
+        numberBackend.fromNumber(1.25),
+        { displayFormat: "# ?/?" },
+      ),
+    ).toBe("1 1/4");
+
+    expect(
+      formatCellScalarValue(
+        numberBackend.fromNumber(1.5),
+        { displayFormat: "# ?/8" },
+      ),
+    ).toBe("1 4/8");
+
+    expect(
+      formatCellScalarValue(
+        numberBackend.fromNumber(1.25),
+        { displayFormat: "?/?" },
+      ),
+    ).toBe("5/4");
+  });
+
+  it("formats bracketed currency tokens and comma scaling", () => {
+    expect(
+      formatCellScalarValue(
+        numberBackend.fromNumber(1000.12),
+        { displayFormat: "[$€-407]#,##0.00" },
+      ),
+    ).toBe("€1,000.12");
+
+    expect(
+      formatCellScalarValue(
+        numberBackend.fromNumber(12345),
+        { displayFormat: "0.0," },
+      ),
+    ).toBe("12.3");
+  });
+
+  it("formats short meridiem tokens", () => {
+    expect(
+      formatCellScalarValue(
+        numberBackend.fromNumber(39717.665972222225),
+        { displayFormat: "h:mm A/P" },
+      ),
+    ).toBe("3:59 P");
+  });
+
+  it("resolves display-format colors from the selected section", () => {
+    expect(getCellDisplayTextColor({
+      input: "12.5",
+      value: numberBackend.fromNumber(12.5),
+      format: { displayFormat: "[Red]0.00" },
+    })).toBe("#ff0000");
+
+    expect(getCellDisplayTextColor({
+      input: "hello",
+      value: "hello",
+      format: { displayFormat: "0.00;[Blue]-0.00;\"zero\";[Green]@" },
+    })).toBe("#008000");
+  });
+
+  it("returns text and color together for combined display formatting", () => {
+    expect(formatCellDisplay({
+      input: "-12.5",
+      value: numberBackend.fromNumber(-12.5),
+      format: { displayFormat: "0.00;[Blue]-0.00" },
+    })).toEqual({
+      text: "-12.50",
+      color: "#0000ff",
+    });
   });
 });

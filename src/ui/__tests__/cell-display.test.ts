@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCellValue } from "../cell-display";
+import { formatCellDisplay, formatCellValue, getCellDisplayColor } from "../cell-display";
 import { numberBackend } from "../../engine/numeric";
 
 describe("formatCellValue", () => {
@@ -60,5 +60,38 @@ describe("formatCellValue", () => {
       input: "2/1/2024",
       value: numberBackend.fromNumber(45293),
     }, "en-US", "dmy")).toBe("2/1/2024");
+  });
+
+  it("renders custom text sections for string values", () => {
+    expect(formatCellValue({
+      input: "hello",
+      value: "hello",
+      format: { displayFormat: "0.00;[Red]-0.00;\"text \"@" },
+    })).toBe("hello");
+
+    expect(formatCellValue({
+      input: "hello",
+      value: "hello",
+      format: { displayFormat: "0.00;[Red]-0.00;\"zero\";\"text \"@" },
+    })).toBe("text hello");
+  });
+
+  it("exposes display-format color overrides for UI renderers", () => {
+    expect(getCellDisplayColor({
+      input: "-12.5",
+      value: numberBackend.fromNumber(-12.5),
+      format: { displayFormat: "0.00;[Blue]-0.00" },
+    })).toBe("#0000ff");
+  });
+
+  it("returns a combined memoized display payload for UI rendering", () => {
+    expect(formatCellDisplay({
+      input: "-12.5",
+      value: numberBackend.fromNumber(-12.5),
+      format: { displayFormat: "0.00;[Blue]-0.00" },
+    })).toEqual({
+      text: "-12.50",
+      color: "#0000ff",
+    });
   });
 });

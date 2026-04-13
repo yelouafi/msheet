@@ -126,19 +126,43 @@ interface ScientificNumberFormat {
   showPositiveExponentSign: boolean;
 }
 
-type DisplayNumberFormat = StandardNumberFormat | ScientificNumberFormat;
+interface FractionNumberFormat {
+  kind: "fraction";
+  prefix: string;
+  suffix: string;
+  scale: number;
+  useGrouping: boolean;
+  hasWholePart: boolean;
+  wholeMinDigits: number;
+  numeratorDigits: number;
+  denominatorDigits: number;
+  fixedDenominator?: number;
+}
+
+type DisplayNumberFormat =
+  | StandardNumberFormat
+  | ScientificNumberFormat
+  | FractionNumberFormat;
+
+function countTrailingCommas(text: string): { core: string; count: number } {
+  const trailing = text.match(/,+$/)?.[0].length ?? 0;
+  return {
+    core: text.slice(0, text.length - trailing),
+    count: trailing,
+  };
+}
 
 function parseScientificNumberFormat(
   pattern: string,
 ): ScientificNumberFormat | null {
-  const match = pattern.match(/^([^#0,.E%]*)(0+)(?:\.([#0]+))?E(\+?)(0+)(%?)$/i);
+  const match = pattern.match(/^([^#0?,.E%]*)(0+)(?:\.([#0?]+))?E(\+?)(0+)(%?)([^#0?,.E%]*)$/i);
   if (!match) return null;
 
-  const [, prefix, , fractionPart = "", exponentSign, exponentDigits, percentSuffix] = match;
+  const [, prefix, , fractionPart = "", exponentSign, exponentDigits, percentSuffix, trailingSuffix = ""] = match;
   return {
     kind: "scientific",
     prefix,
-    suffix: percentSuffix,
+    suffix: `${percentSuffix}${trailingSuffix}`,
     scale: percentSuffix ? 100 : 1,
     minFractionDigits: [...fractionPart].filter((ch) => ch === "0").length,
     maxFractionDigits: fractionPart.length,
@@ -150,25 +174,72 @@ function parseScientificNumberFormat(
 function parseStandardNumberFormat(
   pattern: string,
 ): StandardNumberFormat | null {
-  const match = pattern.match(/^([^#0,.E%]*)([#,0]+)(?:\.([#,0]+))?(%?)$/);
+  const match = pattern.match(/^([^#0?,.E%]*)([?#,0]+)(?:\.([?#,0]+))?(%?)([^#0?,.E%]*)$/);
   if (!match) return null;
 
-  const [, prefix, integerPart, fractionPart = "", percentSuffix] = match;
-  if (!/[#0]/.test(integerPart)) return null;
+  const [, prefix, integerPart, fractionPart = "", percentSuffix, trailingSuffix = ""] = match;
+  const integerInfo = countTrailingCommas(integerPart);
+  const fractionInfo = countTrailingCommas(fractionPart);
+  if (!/[#0?]/.test(integerInfo.core)) return null;
+  if (fractionInfo.core.includes(",")) return null;
 
   return {
     kind: "standard",
     prefix,
-    suffix: percentSuffix,
-    scale: percentSuffix ? 100 : 1,
-    useGrouping: integerPart.includes(","),
-    minFractionDigits: [...fractionPart].filter((ch) => ch === "0").length,
-    maxFractionDigits: fractionPart.length,
+    suffix: `${percentSuffix}${trailingSuffix}`,
+    scale: (percentSuffix ? 100 : 1) / Math.pow(1000, integerInfo.count + fractionInfo.count),
+    useGrouping: integerInfo.core.includes(","),
+    minFractionDigits: [...fractionInfo.core].filter((ch) => ch === "0").length,
+    maxFractionDigits: fractionInfo.core.length,
+  };
+}
+
+function parseFractionNumberFormat(
+  pattern: string,
+): FractionNumberFormat | null {
+  const match = pattern.match(/^([^#0?,.E%/]*)([?#0,]+)?(\s+)?([?#0]+)\/([?#0]+|\d+)(%?)([^#0?,.E%/]*)$/);
+  if (!match) return null;
+
+  const [
+    ,
+    prefix,
+    wholePart = "",
+    ,
+    numeratorPart,
+    denominatorPart,
+    percentSuffix,
+    trailingSuffix = "",
+  ] = match;
+  const wholeInfo = countTrailingCommas(wholePart);
+  if (wholeInfo.core && !/[#0?]/.test(wholeInfo.core)) return null;
+
+  const fixedDenominator = /^\d+$/.test(denominatorPart)
+    ? Number(denominatorPart)
+    : undefined;
+  if (fixedDenominator !== undefined && (!Number.isFinite(fixedDenominator) || fixedDenominator <= 0)) {
+    return null;
+  }
+
+  return {
+    kind: "fraction",
+    prefix,
+    suffix: `${percentSuffix}${trailingSuffix}`,
+    scale: (percentSuffix ? 100 : 1) / Math.pow(1000, wholeInfo.count),
+    useGrouping: wholeInfo.core.includes(","),
+    hasWholePart: wholePart !== "",
+    wholeMinDigits: [...wholeInfo.core].filter((ch) => ch === "0").length,
+    numeratorDigits: numeratorPart.length,
+    denominatorDigits: denominatorPart.length,
+    fixedDenominator,
   };
 }
 
 function parseSimpleNumberFormat(pattern: string): DisplayNumberFormat | null {
-  return parseScientificNumberFormat(pattern) ?? parseStandardNumberFormat(pattern);
+  return (
+    parseScientificNumberFormat(pattern)
+    ?? parseFractionNumberFormat(pattern)
+    ?? parseStandardNumberFormat(pattern)
+  );
 }
 
 function formatRoundedNumber(value: number, fractionDigits: number): string {
@@ -191,6 +262,120 @@ function trimOptionalFractionDigits(
   }
 
   return next;
+}
+
+function greatestCommonDivisor(a: number, b: number): number {
+  let left = Math.abs(a);
+  let right = Math.abs(b);
+  while (right !== 0) {
+    const next = left % right;
+    left = right;
+    right = next;
+  }
+  return left || 1;
+}
+
+function approximateFraction(
+  value: number,
+  maxDenominator: number,
+): { numerator: number; denominator: number } {
+  let bestNumerator = 0;
+  let bestDenominator = 1;
+  let bestError = Number.POSITIVE_INFINITY;
+
+  for (let denominator = 1; denominator <= maxDenominator; denominator++) {
+    const numerator = Math.round(value * denominator);
+    const error = Math.abs(value - (numerator / denominator));
+    if (error < bestError) {
+      bestNumerator = numerator;
+      bestDenominator = denominator;
+      bestError = error;
+      if (error === 0) break;
+    }
+  }
+
+  if (bestNumerator === 0) {
+    return { numerator: 0, denominator: 1 };
+  }
+
+  const divisor = greatestCommonDivisor(bestNumerator, bestDenominator);
+  return {
+    numerator: bestNumerator / divisor,
+    denominator: bestDenominator / divisor,
+  };
+}
+
+function formatFractionNumber(
+  value: number,
+  format: FractionNumberFormat,
+  thousandsSeparator: string,
+): string {
+  const sign = value < 0 ? "-" : "";
+  const scaled = Math.abs(value) * format.scale;
+  const wholeValue = format.hasWholePart ? Math.floor(scaled) : 0;
+  const fractionalValue = format.hasWholePart ? scaled - wholeValue : scaled;
+
+  const approximated = format.fixedDenominator
+    ? {
+        numerator: Math.round(fractionalValue * format.fixedDenominator),
+        denominator: format.fixedDenominator,
+      }
+    : approximateFraction(
+        fractionalValue,
+        Math.max(1, Math.pow(10, format.denominatorDigits) - 1),
+      );
+
+  let whole = wholeValue;
+  let numerator = approximated.numerator;
+  let denominator = approximated.denominator;
+
+  if (denominator !== 0 && numerator === denominator) {
+    whole += 1;
+    numerator = 0;
+  }
+
+  if (!format.hasWholePart && format.fixedDenominator) {
+    numerator = Math.round(scaled * format.fixedDenominator);
+    denominator = format.fixedDenominator;
+  } else if (!format.hasWholePart) {
+    const improper = approximateFraction(
+      scaled,
+      Math.max(1, Math.pow(10, format.denominatorDigits) - 1),
+    );
+    numerator = improper.numerator;
+    denominator = improper.denominator;
+  }
+
+  if (!format.fixedDenominator && numerator !== 0) {
+    const divisor = greatestCommonDivisor(numerator, denominator);
+    numerator /= divisor;
+    denominator /= divisor;
+  }
+
+  if (numerator === 0) {
+    const wholeText = format.useGrouping
+      ? groupThousands(String(whole), thousandsSeparator)
+      : String(whole);
+    return `${sign}${format.prefix}${wholeText}${format.suffix}`;
+  }
+
+  if (!format.hasWholePart) {
+    if (numerator % denominator === 0) {
+      const integerValue = numerator / denominator;
+      const integerText = format.useGrouping
+        ? groupThousands(String(integerValue), thousandsSeparator)
+        : String(integerValue);
+      return `${sign}${format.prefix}${integerText}${format.suffix}`;
+    }
+    return `${sign}${format.prefix}${numerator}/${denominator}${format.suffix}`;
+  }
+
+  const shouldShowWhole = whole !== 0 || format.wholeMinDigits > 0;
+  const wholeText = shouldShowWhole
+    ? (format.useGrouping ? groupThousands(String(whole), thousandsSeparator) : String(whole))
+    : "";
+  const spacer = shouldShowWhole ? " " : "";
+  return `${sign}${format.prefix}${wholeText}${spacer}${numerator}/${denominator}${format.suffix}`;
 }
 
 function assertFiniteNumber(value: number, operation: string): number {
@@ -450,6 +635,10 @@ export function formatNumericForDisplay(
       ? `${integerPart}${decimalSeparator}${fractionPart}`
       : integerPart;
     return `${sign}${format.prefix}${mantissa}E${exponentSign}${exponentDigits}${format.suffix}`;
+  }
+
+  if (format.kind === "fraction") {
+    return formatFractionNumber(raw, format, thousandsSeparator);
   }
 
   const rounded = backend.round(
