@@ -3,10 +3,14 @@ import type { BorderLineStyle, CellWrapStyle } from "../engine/core/types";
 import {
   DISPLAY_FORMAT_CURRENCY,
   DISPLAY_FORMAT_CURRENCY_ROUNDED,
+  DISPLAY_FORMAT_DATE,
+  DISPLAY_FORMAT_DATE_TIME,
+  DISPLAY_FORMAT_DURATION,
   DISPLAY_FORMAT_NUMBER,
   DISPLAY_FORMAT_PERCENT,
   DISPLAY_FORMAT_PLAIN_TEXT,
   DISPLAY_FORMAT_SCIENTIFIC,
+  DISPLAY_FORMAT_TIME,
   getDisplayFormatLabel,
   stepDisplayFormatFractionDigits,
 } from "../engine/display-format";
@@ -248,6 +252,12 @@ const DISPLAY_FORMAT_MENU_SECTIONS: DisplayFormatMenuOption[][] = [
     { label: "Currency", displayFormat: DISPLAY_FORMAT_CURRENCY, preview: "$1,000.12" },
     { label: "Currency rounded", displayFormat: DISPLAY_FORMAT_CURRENCY_ROUNDED, preview: "$1,000" },
   ],
+  [
+    { label: "Date", displayFormat: DISPLAY_FORMAT_DATE, preview: "9/26/2008" },
+    { label: "Time", displayFormat: DISPLAY_FORMAT_TIME, preview: "3:59:00 PM" },
+    { label: "Date time", displayFormat: DISPLAY_FORMAT_DATE_TIME, preview: "9/26/2008 15:59:00" },
+    { label: "Duration", displayFormat: DISPLAY_FORMAT_DURATION, preview: "24:01:00" },
+  ],
 ];
 
 function DisplayFormatControls({
@@ -312,10 +322,10 @@ function DisplayFormatControls({
       <button
         type="button"
         data-testid="display-format-button"
-        className={`flex h-[28px] items-center gap-2 rounded-md border px-1.5 pr-2 text-[13px] shadow-sm transition-colors ${
+        className={`flex h-[28px] items-center justify-center gap-1 rounded-md px-2 text-[13px] text-gray-700 transition-colors ${
           open
-            ? "border-gray-400 bg-white"
-            : "border-gray-300 bg-white hover:bg-gray-50"
+            ? "bg-gray-200"
+            : "hover:bg-gray-200 active:bg-gray-300"
         }`}
         onClick={() => setOpen((next) => !next)}
         title="Number format"
@@ -324,13 +334,8 @@ function DisplayFormatControls({
         aria-expanded={open}
         aria-controls={menuId}
       >
-        <span className={`flex h-[24px] min-w-[36px] items-center justify-center rounded-[7px] px-2 font-medium tracking-tight ${
-          open ? "bg-gray-200 text-gray-900" : "bg-gray-100 text-gray-700"
-        }`}>
+        <span className="font-medium tracking-tight text-[15px] leading-none text-gray-700">
           123
-        </span>
-        <span className="max-w-[118px] truncate text-left text-[15px] text-gray-700">
-          {currentLabel}
         </span>
         <ChevronDownIcon />
       </button>

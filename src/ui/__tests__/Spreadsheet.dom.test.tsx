@@ -1362,6 +1362,25 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("applies date-time display formats from the toolbar menu", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const canvas = getGridCanvas(container);
+
+    act(() => {
+      useSpreadsheetStore.getState().setCellInput(0, 0, "39717.665972222225");
+    });
+
+    clickCell(container, 0, 0);
+    await user.click(within(container).getByRole("button", { name: "Number format: Automatic" }));
+    await user.click(within(container).getByRole("menuitemradio", { name: /Date time/ }));
+
+    await waitFor(() => {
+      expect(findLastCanvasTextOperation(canvas, "9/26/2008 15:59:00")).toBeDefined();
+      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.displayFormat).toBe("m/d/yyyy hh:mm:ss");
+    });
+  });
+
   it("shows the leading digits when a right-aligned numeric overflow is blocked on the left", async () => {
     const { container } = render(<Spreadsheet />);
     const canvas = getGridCanvas(container);
