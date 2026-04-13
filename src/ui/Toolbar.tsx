@@ -1,5 +1,15 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { BorderLineStyle, CellWrapStyle } from "../engine/core/types";
+import {
+  DISPLAY_FORMAT_CURRENCY,
+  DISPLAY_FORMAT_CURRENCY_ROUNDED,
+  DISPLAY_FORMAT_NUMBER,
+  DISPLAY_FORMAT_PERCENT,
+  DISPLAY_FORMAT_PLAIN_TEXT,
+  DISPLAY_FORMAT_SCIENTIFIC,
+  getDisplayFormatLabel,
+  stepDisplayFormatFractionDigits,
+} from "../engine/display-format";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { cellKey } from "../engine/core/cell-address";
 import { getSelectionBounds } from "../engine/selection/selection-model";
@@ -35,6 +45,7 @@ export function Toolbar() {
   const undo = useSpreadsheetStore((s) => s.undo);
   const redo = useSpreadsheetStore((s) => s.redo);
   const fmt = useActiveCellFormat();
+  const currentDisplayFormat = fmt?.displayFormat;
   const currentWrapStyle = fmt?.wrapStyle ?? "overflow";
   const canMerge = useSpreadsheetStore((s) => {
     const bounds = normalizeBounds(getSelectionBounds(s.selection));
@@ -64,6 +75,12 @@ export function Toolbar() {
     <div className="flex items-center h-[34px] border-b border-gray-300 bg-gray-50 px-2 gap-1">
       <ToolButton title="Undo (Ctrl+Z)" onClick={undo}>&#x21B6;</ToolButton>
       <ToolButton title="Redo (Ctrl+Shift+Z)" onClick={redo}>&#x21B7;</ToolButton>
+      <Separator />
+
+      <DisplayFormatControls
+        value={currentDisplayFormat}
+        onChange={(displayFormat) => formatSelectedCells({ displayFormat })}
+      />
       <Separator />
 
       <ToolButton title="Bold (Ctrl+B)" active={!!fmt?.bold} onClick={() => formatSelectedCells({ bold: !fmt?.bold })}>
@@ -208,6 +225,193 @@ function VerticalAlignIcon({ type }: { type: "top" | "middle" | "bottom" }) {
       <rect x="1" y="0.5" width="12" height="11" rx="1" fill="none" stroke="currentColor" strokeOpacity="0.35" />
       <rect x="2" y={y} width="10" height="2" fill="currentColor" />
     </svg>
+  );
+}
+
+type DisplayFormatMenuOption = {
+  label: string;
+  displayFormat?: string;
+  preview?: string;
+};
+
+const DISPLAY_FORMAT_MENU_SECTIONS: DisplayFormatMenuOption[][] = [
+  [
+    { label: "Automatic" },
+    { label: "Plain text", displayFormat: DISPLAY_FORMAT_PLAIN_TEXT },
+  ],
+  [
+    { label: "Number", displayFormat: DISPLAY_FORMAT_NUMBER, preview: "1,000.12" },
+    { label: "Percent", displayFormat: DISPLAY_FORMAT_PERCENT, preview: "10.12%" },
+    { label: "Scientific", displayFormat: DISPLAY_FORMAT_SCIENTIFIC, preview: "1.00E+03" },
+  ],
+  [
+    { label: "Currency", displayFormat: DISPLAY_FORMAT_CURRENCY, preview: "$1,000.12" },
+    { label: "Currency rounded", displayFormat: DISPLAY_FORMAT_CURRENCY_ROUNDED, preview: "$1,000" },
+  ],
+];
+
+function DisplayFormatControls({
+  value,
+  onChange,
+}: {
+  value: string | undefined;
+  onChange: (value: string | undefined) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+  const currentLabel = getDisplayFormatLabel(value);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (rootRef.current?.contains(event.target as Node)) return;
+      setOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className="relative flex items-center gap-1">
+      <FormatShortcutButton
+        title="Currency format"
+        active={value === DISPLAY_FORMAT_CURRENCY || value === DISPLAY_FORMAT_CURRENCY_ROUNDED}
+        onClick={() => onChange(DISPLAY_FORMAT_CURRENCY)}
+      >
+        $
+      </FormatShortcutButton>
+      <FormatShortcutButton
+        title="Percent format"
+        active={value === DISPLAY_FORMAT_PERCENT}
+        onClick={() => onChange(DISPLAY_FORMAT_PERCENT)}
+      >
+        %
+      </FormatShortcutButton>
+      <FormatShortcutButton
+        title="Decrease decimal places"
+        onClick={() => onChange(stepDisplayFormatFractionDigits(value, -1))}
+      >
+        <DecimalStepIcon direction="down" />
+      </FormatShortcutButton>
+      <FormatShortcutButton
+        title="Increase decimal places"
+        onClick={() => onChange(stepDisplayFormatFractionDigits(value, 1))}
+      >
+        <DecimalStepIcon direction="up" />
+      </FormatShortcutButton>
+      <button
+        type="button"
+        data-testid="display-format-button"
+        className={`flex h-[28px] items-center gap-2 rounded-md border px-1.5 pr-2 text-[13px] shadow-sm transition-colors ${
+          open
+            ? "border-gray-400 bg-white"
+            : "border-gray-300 bg-white hover:bg-gray-50"
+        }`}
+        onClick={() => setOpen((next) => !next)}
+        title="Number format"
+        aria-label={`Number format: ${currentLabel}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={menuId}
+      >
+        <span className={`flex h-[24px] min-w-[36px] items-center justify-center rounded-[7px] px-2 font-medium tracking-tight ${
+          open ? "bg-gray-200 text-gray-900" : "bg-gray-100 text-gray-700"
+        }`}>
+          123
+        </span>
+        <span className="max-w-[118px] truncate text-left text-[15px] text-gray-700">
+          {currentLabel}
+        </span>
+        <ChevronDownIcon />
+      </button>
+      {open ? (
+        <div
+          id={menuId}
+          role="menu"
+          aria-label="Number format options"
+          className="absolute left-0 top-full z-40 mt-2 w-[360px] rounded-2xl border border-gray-200 bg-white p-2.5 shadow-[0_18px_48px_rgba(15,23,42,0.18)]"
+        >
+          {DISPLAY_FORMAT_MENU_SECTIONS.map((section, sectionIndex) => (
+            <div
+              key={sectionIndex}
+              className={`${sectionIndex > 0 ? "mt-2 border-t border-gray-200 pt-2" : ""}`}
+            >
+              {section.map((option) => {
+                const selected = option.displayFormat === value || (!option.displayFormat && !value);
+                return (
+                  <button
+                    key={`${option.label}-${option.displayFormat ?? "automatic"}`}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={selected}
+                    className="grid w-full grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-gray-100"
+                    onClick={() => {
+                      onChange(option.displayFormat);
+                      setOpen(false);
+                    }}
+                  >
+                    <span className="text-[16px] text-gray-700" aria-hidden="true">
+                      {selected ? "\u2713" : ""}
+                    </span>
+                    <span className="truncate text-[15px] text-gray-800">{option.label}</span>
+                    <span className="text-[15px] text-gray-500">{option.preview ?? ""}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function FormatShortcutButton({
+  children,
+  title,
+  active,
+  onClick,
+}: {
+  children: React.ReactNode;
+  title: string;
+  active?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      onClick={onClick}
+      className={`flex h-[28px] min-w-[30px] items-center justify-center rounded-md px-2 text-[18px] text-gray-700 transition-colors ${
+        active
+          ? "bg-gray-200"
+          : "hover:bg-gray-200 active:bg-gray-300"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function DecimalStepIcon({ direction }: { direction: "down" | "up" }) {
+  return (
+    <span className="flex items-center gap-[1px] text-[14px] leading-none">
+      <span className="font-medium tracking-tight">.0</span>
+      <span aria-hidden="true" className="text-[11px]">
+        {direction === "up" ? "\u2192" : "\u2190"}
+      </span>
+    </span>
   );
 }
 

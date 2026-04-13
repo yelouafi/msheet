@@ -1,6 +1,7 @@
 import type { SpreadsheetDocumentState } from "./document-state";
 import type { Worksheet } from "./core/types";
 import { MAX_UNDO_STACK } from "./config";
+import { cloneCellFormat } from "./cell-format";
 import { cloneBorderEdges } from "./formatting";
 
 export interface DocumentSnapshot {
@@ -33,7 +34,7 @@ export function cloneSheets(sheets: Record<string, Worksheet>): Record<string, W
     for (const [key, cell] of Object.entries(result[id].cells)) {
       result[id].cells[key] = {
         ...cell,
-        format: cell.format ? { ...cell.format } : undefined,
+        format: cloneCellFormat(cell.format),
       };
     }
     for (const [key, region] of Object.entries(result[id].merges)) {

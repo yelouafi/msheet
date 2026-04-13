@@ -42,7 +42,7 @@ export interface CellFormat {
   align?: "left" | "center" | "right";
   verticalAlign?: "top" | "middle" | "bottom";
   wrapStyle?: CellWrapStyle;
-  numberFormat?: string;
+  displayFormat?: string;
 }
 
 export interface CellData {

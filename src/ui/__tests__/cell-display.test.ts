@@ -14,7 +14,7 @@ describe("formatCellValue", () => {
     expect(formatCellValue({
       input: "1.2",
       value: numberBackend.fromNumber(1.2),
-      format: { numberFormat: "0.00" },
+      format: { displayFormat: "0.00" },
     })).toBe("1.20");
   });
 
@@ -22,7 +22,7 @@ describe("formatCellValue", () => {
     expect(formatCellValue({
       input: "1000.5",
       value: numberBackend.fromNumber(1000.5),
-      format: { numberFormat: "#,##0.00" },
+      format: { displayFormat: "#,##0.00" },
     })).toBe("1,000.50");
   });
 });

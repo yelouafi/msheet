@@ -1,5 +1,6 @@
 import type { CellData, CellWrapStyle } from "../engine/core/types";
 import { isNumericValue } from "../engine/numeric";
+import { DISPLAY_FORMAT_PLAIN_TEXT } from "../engine/display-format";
 
 export const CELL_TEXT_SIZE = 13;
 export const CELL_LINE_HEIGHT = 20;
@@ -23,6 +24,7 @@ export interface CellTextDecorations {
 
 export function getCellTextAlign(cell: CellData | undefined): "left" | "center" | "right" {
   if (cell?.format?.align) return cell.format.align;
+  if (cell?.format?.displayFormat === DISPLAY_FORMAT_PLAIN_TEXT) return "left";
   return isNumericValue(cell?.value) ? "right" : "left";
 }
 

@@ -7,6 +7,10 @@ import {
   type DocumentSnapshot,
   cloneDocument,
 } from "./history";
+import {
+  mergeCellFormats,
+  normalizeSheetCellFormats,
+} from "./cell-format";
 import { renameSheetRefsInFormula } from "./formula/sheet-names";
 import {
   createBorderStyle,
@@ -212,7 +216,7 @@ export class SpreadsheetEngine {
         if (!sheet.cells[key]) {
           sheet.cells[key] = { input: "", value: null };
         }
-        sheet.cells[key].format = { ...sheet.cells[key].format, ...format };
+        sheet.cells[key].format = mergeCellFormats(sheet.cells[key].format, format);
       }
     }, { recalc: false });
   }
@@ -242,7 +246,7 @@ export class SpreadsheetEngine {
         if (!sheet.cells[key]) {
           sheet.cells[key] = { input: "", value: null };
         }
-        sheet.cells[key].format = { ...sheet.cells[key].format, ...format };
+        sheet.cells[key].format = mergeCellFormats(sheet.cells[key].format, format);
       }
     }, { recalc: false });
   }
@@ -495,8 +499,9 @@ export class SpreadsheetEngine {
         sheet.borderEdges ??= {};
         sheet.merges ??= {};
         migrateLegacyBorders(sheet as Worksheet);
+        normalizeSheetCellFormats(sheet as Worksheet);
         for (const cell of Object.values(sheet.cells)) {
-      parseInput(cell as CellData, this.numericBackend);
+          parseInput(cell as CellData, this.numericBackend);
         }
       }
       recalculate(

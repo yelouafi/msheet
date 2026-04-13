@@ -1316,6 +1316,52 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("applies display format presets from the toolbar menu", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const canvas = getGridCanvas(container);
+
+    act(() => {
+      useSpreadsheetStore.getState().setCellInput(0, 0, "1000.12");
+    });
+
+    clickCell(container, 0, 0);
+    await user.click(within(container).getByRole("button", { name: "Number format: Automatic" }));
+
+    const automaticOption = within(container).getByRole("menuitemradio", { name: /Automatic/ });
+    expect(automaticOption.getAttribute("aria-checked")).toBe("true");
+
+    await user.click(within(container).getByRole("menuitemradio", { name: /Scientific/ }));
+    await waitFor(() => {
+      expect(findLastCanvasTextOperation(canvas, "1.00E+03")).toBeDefined();
+      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.displayFormat).toBe("0.00E+00");
+      expect(within(container).getByRole("button", { name: "Number format: Scientific" })).toBeTruthy();
+    });
+  });
+
+  it("applies quick percent format buttons from the toolbar", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const canvas = getGridCanvas(container);
+
+    act(() => {
+      useSpreadsheetStore.getState().setCellInput(0, 0, "0.1012");
+    });
+
+    clickCell(container, 0, 0);
+    await user.click(within(container).getByTitle("Percent format"));
+    await waitFor(() => {
+      expect(findLastCanvasTextOperation(canvas, "10.12%")).toBeDefined();
+      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.displayFormat).toBe("0.00%");
+    });
+
+    await user.click(within(container).getByTitle("Increase decimal places"));
+    await waitFor(() => {
+      expect(findLastCanvasTextOperation(canvas, "10.120%")).toBeDefined();
+      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.displayFormat).toBe("0.000%");
+    });
+  });
+
   it("shows the leading digits when a right-aligned numeric overflow is blocked on the left", async () => {
     const { container } = render(<Spreadsheet />);
     const canvas = getGridCanvas(container);

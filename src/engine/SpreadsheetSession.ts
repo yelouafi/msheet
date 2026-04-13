@@ -8,6 +8,7 @@ import {
   type SpreadsheetClipboard,
   type SpreadsheetClipboardPayload,
 } from "./clipboard";
+import { cloneCellFormat } from "./cell-format";
 import { coordToLabel, cellKey } from "./core/cell-address";
 import type { BorderLineStyle, BorderStyle, CellCoord, CellData, CellFormat } from "./core/types";
 import { SpreadsheetEngine } from "./SpreadsheetEngine";
@@ -546,7 +547,7 @@ export class SpreadsheetSession {
             const newCell: CellData = {
               input,
               value: null,
-              format: srcCell.format ? { ...srcCell.format } : undefined,
+              format: cloneCellFormat(srcCell.format),
             };
             parseInput(newCell, this.engine.getNumericBackend());
             sheet.cells[dstKey] = newCell;
@@ -1119,7 +1120,7 @@ export class SpreadsheetSession {
       cells[relKey] = cell
         ? {
             input: cell.input,
-            format: cell.format ? { ...cell.format } : undefined,
+            format: cloneCellFormat(cell.format),
           }
         : null;
     }
@@ -1341,7 +1342,7 @@ export class SpreadsheetSession {
               const cell: CellData = {
                 input: seriesInput,
                 value: null,
-                format: srcCell?.format ? { ...srcCell.format } : undefined,
+                format: cloneCellFormat(srcCell?.format),
               };
               parseInput(cell, numeric);
               sheet.cells[dstKey] = cell;
@@ -1360,7 +1361,7 @@ export class SpreadsheetSession {
                 col - src.col,
               ),
               value: null,
-              format: srcCell.format ? { ...srcCell.format } : undefined,
+              format: cloneCellFormat(srcCell.format),
             };
             parseInput(cell, numeric);
             sheet.cells[dstKey] = cell;

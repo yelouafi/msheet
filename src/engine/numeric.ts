@@ -71,27 +71,92 @@ function groupThousands(integerPart: string): string {
   return integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
-function parseSimpleNumberFormat(pattern: string): {
+interface StandardNumberFormat {
+  kind: "standard";
+  prefix: string;
+  suffix: string;
+  scale: number;
   useGrouping: boolean;
   minFractionDigits: number;
   maxFractionDigits: number;
-} | null {
-  const match = pattern.match(/^([#,0]+)(?:\.([#,0]+))?$/);
+}
+
+interface ScientificNumberFormat {
+  kind: "scientific";
+  prefix: string;
+  suffix: string;
+  scale: number;
+  minFractionDigits: number;
+  maxFractionDigits: number;
+  exponentDigits: number;
+  showPositiveExponentSign: boolean;
+}
+
+type DisplayNumberFormat = StandardNumberFormat | ScientificNumberFormat;
+
+function parseScientificNumberFormat(
+  pattern: string,
+): ScientificNumberFormat | null {
+  const match = pattern.match(/^([^#0,.E%]*)(0+)(?:\.([#0]+))?E(\+?)(0+)(%?)$/i);
   if (!match) return null;
 
-  const [, integerPart, fractionPart = ""] = match;
+  const [, prefix, , fractionPart = "", exponentSign, exponentDigits, percentSuffix] = match;
+  return {
+    kind: "scientific",
+    prefix,
+    suffix: percentSuffix,
+    scale: percentSuffix ? 100 : 1,
+    minFractionDigits: [...fractionPart].filter((ch) => ch === "0").length,
+    maxFractionDigits: fractionPart.length,
+    exponentDigits: exponentDigits.length,
+    showPositiveExponentSign: exponentSign === "+",
+  };
+}
+
+function parseStandardNumberFormat(
+  pattern: string,
+): StandardNumberFormat | null {
+  const match = pattern.match(/^([^#0,.E%]*)([#,0]+)(?:\.([#,0]+))?(%?)$/);
+  if (!match) return null;
+
+  const [, prefix, integerPart, fractionPart = "", percentSuffix] = match;
   if (!/[#0]/.test(integerPart)) return null;
 
   return {
+    kind: "standard",
+    prefix,
+    suffix: percentSuffix,
+    scale: percentSuffix ? 100 : 1,
     useGrouping: integerPart.includes(","),
     minFractionDigits: [...fractionPart].filter((ch) => ch === "0").length,
     maxFractionDigits: fractionPart.length,
   };
 }
 
+function parseSimpleNumberFormat(pattern: string): DisplayNumberFormat | null {
+  return parseScientificNumberFormat(pattern) ?? parseStandardNumberFormat(pattern);
+}
+
 function formatRoundedNumber(value: number, fractionDigits: number): string {
   if (fractionDigits <= 0) return String(Math.trunc(value));
   return value.toFixed(fractionDigits);
+}
+
+function trimOptionalFractionDigits(
+  fractionPart: string,
+  minFractionDigits: number,
+  maxFractionDigits: number,
+): string {
+  let next = fractionPart;
+  if (maxFractionDigits > minFractionDigits) {
+    next = next.replace(/0+$/, "");
+  }
+
+  while (next.length < minFractionDigits) {
+    next += "0";
+  }
+
+  return next;
 }
 
 function assertFiniteNumber(value: number, operation: string): number {
@@ -247,8 +312,32 @@ export function formatNumericForDisplay(
 
   const raw = backend.toApproxNumber(value);
   const sign = raw < 0 ? "-" : "";
+  const scaled = Math.abs(raw) * format.scale;
+
+  if (format.kind === "scientific") {
+    const exponential = scaled === 0
+      ? `0${format.maxFractionDigits > 0 ? `.${"0".repeat(format.maxFractionDigits)}` : ""}e+0`
+      : scaled.toExponential(format.maxFractionDigits);
+    const [mantissaPart, exponentPart = "+0"] = exponential.split("e");
+    const [integerPart, rawFractionPart = ""] = mantissaPart.split(".");
+    const fractionPart = trimOptionalFractionDigits(
+      rawFractionPart,
+      format.minFractionDigits,
+      format.maxFractionDigits,
+    );
+    const exponentValue = Number(exponentPart);
+    const exponentSign = exponentValue < 0
+      ? "-"
+      : (format.showPositiveExponentSign ? "+" : "");
+    const exponentDigits = String(Math.abs(exponentValue)).padStart(format.exponentDigits, "0");
+    const mantissa = fractionPart.length > 0
+      ? `${integerPart}.${fractionPart}`
+      : integerPart;
+    return `${sign}${format.prefix}${mantissa}E${exponentSign}${exponentDigits}${format.suffix}`;
+  }
+
   const rounded = backend.round(
-    backend.fromNumber(Math.abs(raw)),
+    backend.fromNumber(scaled),
     format.maxFractionDigits,
   );
   let [integerPart, fractionPart = ""] = formatRoundedNumber(
@@ -256,19 +345,18 @@ export function formatNumericForDisplay(
     format.maxFractionDigits,
   ).split(".");
 
-  if (format.maxFractionDigits > format.minFractionDigits) {
-    fractionPart = fractionPart.replace(/0+$/, "");
-  }
-
-  while (fractionPart.length < format.minFractionDigits) {
-    fractionPart += "0";
-  }
+  fractionPart = trimOptionalFractionDigits(
+    fractionPart,
+    format.minFractionDigits,
+    format.maxFractionDigits,
+  );
 
   if (format.useGrouping) {
     integerPart = groupThousands(integerPart);
   }
 
-  return fractionPart.length > 0
-    ? `${sign}${integerPart}.${fractionPart}`
-    : `${sign}${integerPart}`;
+  const numberPortion = fractionPart.length > 0
+    ? `${integerPart}.${fractionPart}`
+    : integerPart;
+  return `${sign}${format.prefix}${numberPortion}${format.suffix}`;
 }

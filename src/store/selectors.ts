@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { useSpreadsheetStore } from "./spreadsheet-store";
 import { cellKey } from "../engine/core/cell-address";
 import type { CellCoord, CellData, CellFormat } from "../engine/core/types";
+import { cloneCellFormat } from "../engine/cell-format";
 import { getFormulaExpression } from "../engine/formula/input";
 import { extractFormulaRefs, FormulaRef } from "../engine/formula/ref-highlight";
 import { isNumericValue, numericEquals } from "../engine/numeric";
@@ -35,7 +36,7 @@ function areFormatsEqual(a?: CellFormat, b?: CellFormat): boolean {
     a?.align === b?.align &&
     a?.verticalAlign === b?.verticalAlign &&
     a?.wrapStyle === b?.wrapStyle &&
-    a?.numberFormat === b?.numberFormat
+    a?.displayFormat === b?.displayFormat
   );
 }
 
@@ -43,7 +44,7 @@ function cloneCellData(cell: CellData | undefined): CellData | undefined {
   if (!cell) return undefined;
   return {
     ...cell,
-    format: cell.format ? { ...cell.format } : undefined,
+    format: cloneCellFormat(cell.format),
   };
 }
 

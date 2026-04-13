@@ -2,6 +2,7 @@ import { colToLetter, letterToCol } from "./core/cell-address";
 import { ErrorType } from "./core/errors";
 import { SpreadsheetError } from "./core/errors";
 import type { BorderStyle, CellCoord, CellFormat, CellValue } from "./core/types";
+import { cloneCellFormat } from "./cell-format";
 import { cloneBorderEdges } from "./formatting";
 import { getFormulaInputParts } from "./formula/input";
 import { tokenize } from "./formula/tokenizer";
@@ -35,7 +36,7 @@ export function cloneClipboardCell(
   if (!cell) return null;
   return {
     input: cell.input,
-    format: cell.format ? { ...cell.format } : undefined,
+    format: cloneCellFormat(cell.format),
   };
 }
 

@@ -33,6 +33,16 @@ export type {
   NumericValue,
 } from "./numeric";
 export {
+  cloneCellFormat,
+  mergeCellFormats,
+  normalizeCellFormat,
+} from "./cell-format";
+export {
+  formatCellDisplayValue,
+  formatCellScalarValue,
+  getCellDisplayFormat,
+} from "./display-format";
+export {
   buildAxisBoundaries,
   buildGridLayoutMetrics,
   expandLayoutRect,
