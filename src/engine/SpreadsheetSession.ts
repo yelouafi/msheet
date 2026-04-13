@@ -43,6 +43,8 @@ import { parseInput } from "./recalc";
 import { createSelection, getSelectionBounds, iterateSelection } from "./selection/selection-model";
 import type { SpreadsheetDocumentState } from "./document-state";
 import type { SpreadsheetRuntimeState } from "./runtime-state";
+import type { NumericBackend, NumericValue } from "./numeric";
+import { numericToApproxNumber } from "./numeric";
 import {
   getMergeBounds,
   normalizeBounds,
@@ -78,28 +80,37 @@ function mod(value: number, size: number): number {
   return ((value % size) + size) % size;
 }
 
-function parseNumericInput(input: string | undefined): number | null {
+function parseNumericInput(
+  input: string | undefined,
+  numeric: NumericBackend,
+): NumericValue | null {
   if (input === undefined) return null;
   const trimmed = input.trim();
   if (trimmed === "" || isFormulaInput(trimmed)) return null;
-  const value = Number(trimmed);
-  return Number.isNaN(value) ? null : value;
+  return numeric.parseInput(trimmed);
 }
 
-function isArithmeticSeries(values: number[]): boolean {
+function isArithmeticSeries(
+  values: NumericValue[],
+  numeric: NumericBackend,
+): boolean {
   if (values.length < 2) return false;
-  const step = values[1] - values[0];
+  const step = numeric.sub(values[1], values[0]);
+  const stepNumber = numericToApproxNumber(step);
   for (let i = 2; i < values.length; i++) {
-    const nextStep = values[i] - values[i - 1];
-    if (Math.abs(nextStep - step) > SERIES_EPSILON) return false;
+    const nextStep = numeric.sub(values[i], values[i - 1]);
+    if (Math.abs(numericToApproxNumber(nextStep) - stepNumber) > SERIES_EPSILON) {
+      return false;
+    }
   }
   return true;
 }
 
-function formatSeriesValue(value: number): string {
-  const normalized =
-    Math.abs(value) < SERIES_EPSILON ? 0 : parseFloat(value.toPrecision(12));
-  return String(normalized);
+function formatSeriesValue(value: NumericValue, numeric: NumericBackend): string {
+  if (Math.abs(numericToApproxNumber(value)) < SERIES_EPSILON) {
+    return numeric.toCanonicalString(numeric.fromNumber(0));
+  }
+  return numeric.toCanonicalString(value);
 }
 
 /**
@@ -537,7 +548,7 @@ export class SpreadsheetSession {
               value: null,
               format: srcCell.format ? { ...srcCell.format } : undefined,
             };
-            parseInput(newCell);
+            parseInput(newCell, this.engine.getNumericBackend());
             sheet.cells[dstKey] = newCell;
           }
         }
@@ -1206,7 +1217,7 @@ export class SpreadsheetSession {
               input,
               value: null,
             };
-            parseInput(cell);
+            parseInput(cell, this.engine.getNumericBackend());
             sheet.cells[dstKey] = cell;
           }
         }
@@ -1247,6 +1258,7 @@ export class SpreadsheetSession {
       this.engine.updateDocument((document) => {
         const sheet = document.sheets[this.state.activeSheetId];
         if (!sheet) return;
+        const numeric = this.engine.getNumericBackend();
 
         const sourceRows = plan.source.bottomRight.row - plan.source.topLeft.row + 1;
         const sourceCols = plan.source.bottomRight.col - plan.source.topLeft.col + 1;
@@ -1254,16 +1266,19 @@ export class SpreadsheetSession {
 
         const getSeriesInput = (coord: CellCoord): string | null => {
           if (isVertical) {
-            const values: number[] = [];
+            const values: NumericValue[] = [];
             for (let row = plan.source.topLeft.row; row <= plan.source.bottomRight.row; row++) {
-              const value = parseNumericInput(sheet.cells[cellKey(row, coord.col)]?.input);
+              const value = parseNumericInput(
+                sheet.cells[cellKey(row, coord.col)]?.input,
+                numeric,
+              );
               if (value === null) return null;
               values.push(value);
             }
 
-            if (!isArithmeticSeries(values)) return null;
+            if (!isArithmeticSeries(values, numeric)) return null;
 
-            const step = values[1] - values[0];
+            const step = numeric.sub(values[1], values[0]);
             const distance =
               plan.direction === "down"
                 ? coord.row - plan.source.bottomRight.row
@@ -1274,21 +1289,24 @@ export class SpreadsheetSession {
                 : values[0];
             const nextValue =
               plan.direction === "down"
-                ? base + step * distance
-                : base - step * distance;
-            return formatSeriesValue(nextValue);
+                ? numeric.add(base, numeric.mul(step, numeric.fromNumber(distance)))
+                : numeric.sub(base, numeric.mul(step, numeric.fromNumber(distance)));
+            return formatSeriesValue(nextValue, numeric);
           }
 
-          const values: number[] = [];
+          const values: NumericValue[] = [];
           for (let col = plan.source.topLeft.col; col <= plan.source.bottomRight.col; col++) {
-            const value = parseNumericInput(sheet.cells[cellKey(coord.row, col)]?.input);
+            const value = parseNumericInput(
+              sheet.cells[cellKey(coord.row, col)]?.input,
+              numeric,
+            );
             if (value === null) return null;
             values.push(value);
           }
 
-          if (!isArithmeticSeries(values)) return null;
+          if (!isArithmeticSeries(values, numeric)) return null;
 
-          const step = values[1] - values[0];
+          const step = numeric.sub(values[1], values[0]);
           const distance =
             plan.direction === "right"
               ? coord.col - plan.source.bottomRight.col
@@ -1299,9 +1317,9 @@ export class SpreadsheetSession {
               : values[0];
           const nextValue =
             plan.direction === "right"
-              ? base + step * distance
-              : base - step * distance;
-          return formatSeriesValue(nextValue);
+              ? numeric.add(base, numeric.mul(step, numeric.fromNumber(distance)))
+              : numeric.sub(base, numeric.mul(step, numeric.fromNumber(distance)));
+          return formatSeriesValue(nextValue, numeric);
         };
 
         for (let row = plan.extension.topLeft.row; row <= plan.extension.bottomRight.row; row++) {
@@ -1325,7 +1343,7 @@ export class SpreadsheetSession {
                 value: null,
                 format: srcCell?.format ? { ...srcCell.format } : undefined,
               };
-              parseInput(cell);
+              parseInput(cell, numeric);
               sheet.cells[dstKey] = cell;
               continue;
             }
@@ -1344,7 +1362,7 @@ export class SpreadsheetSession {
               value: null,
               format: srcCell.format ? { ...srcCell.format } : undefined,
             };
-            parseInput(cell);
+            parseInput(cell, numeric);
             sheet.cells[dstKey] = cell;
           }
         }

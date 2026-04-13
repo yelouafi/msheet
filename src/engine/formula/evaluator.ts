@@ -2,64 +2,62 @@ import type { ASTNode } from "./ast";
 import type { CellValue } from "../core/types";
 import { SpreadsheetError, ErrorType, isError } from "../core/errors";
 import { FUNCTIONS } from "./functions";
+import {
+  coerceToNumeric,
+  coerceToText,
+} from "./coercion";
+import type { NumericBackend } from "../numeric";
 
 export interface EvalContext {
   getCellValue(sheet: string, row: number, col: number): CellValue;
   getRangeValues(sheet: string, startRow: number, startCol: number, endRow: number, endCol: number): CellValue[][];
   currentSheet: string;
-}
-
-function toNumber(v: CellValue): number | SpreadsheetError {
-  if (isError(v)) return v;
-  if (typeof v === "number") return v;
-  if (typeof v === "boolean") return v ? 1 : 0;
-  if (typeof v === "string") {
-    if (v === "") return 0;
-    const n = Number(v);
-    if (isNaN(n)) return new SpreadsheetError(ErrorType.VALUE);
-    return n;
-  }
-  return 0;
+  numeric: NumericBackend;
 }
 
 export function evaluate(node: ASTNode, ctx: EvalContext): CellValue {
-  switch (node.type) {
-    case "number":
-      return node.value;
+  try {
+    switch (node.type) {
+      case "number":
+        return ctx.numeric.parseFormulaLiteral(node.literal)
+          ?? new SpreadsheetError(ErrorType.VALUE);
 
-    case "string":
-      return node.value;
+      case "string":
+        return node.value;
 
-    case "boolean":
-      return node.value;
+      case "boolean":
+        return node.value;
 
-    case "error":
-      return new SpreadsheetError(node.errorType);
+      case "error":
+        return new SpreadsheetError(node.errorType);
 
-    case "cellRef": {
-      const sheet = node.ref.sheet ?? ctx.currentSheet;
-      return ctx.getCellValue(sheet, node.ref.row, node.ref.col);
+      case "cellRef": {
+        const sheet = node.ref.sheet ?? ctx.currentSheet;
+        return ctx.getCellValue(sheet, node.ref.row, node.ref.col);
+      }
+
+      case "range":
+        return new SpreadsheetError(ErrorType.VALUE, "Range used outside of function");
+
+      case "unaryOp": {
+        const operand = evaluate(node.operand, ctx);
+        if (isError(operand)) return operand;
+        const num = coerceToNumeric(operand, ctx.numeric);
+        if (isError(num)) return num;
+        return node.op === "-" ? ctx.numeric.mul(ctx.numeric.fromNumber(-1), num) : num;
+      }
+
+      case "binaryOp":
+        return evaluateBinaryOp(node.op, node.left, node.right, ctx);
+
+      case "functionCall": {
+        const fn = FUNCTIONS[node.name];
+        if (!fn) return new SpreadsheetError(ErrorType.NAME, `Unknown function: ${node.name}`);
+        return fn(node.args, ctx, evaluate);
+      }
     }
-
-    case "range":
-      return new SpreadsheetError(ErrorType.VALUE, "Range used outside of function");
-
-    case "unaryOp": {
-      const operand = evaluate(node.operand, ctx);
-      if (isError(operand)) return operand;
-      const num = toNumber(operand);
-      if (isError(num)) return num;
-      return node.op === "-" ? -num : num;
-    }
-
-    case "binaryOp":
-      return evaluateBinaryOp(node.op, node.left, node.right, ctx);
-
-    case "functionCall": {
-      const fn = FUNCTIONS[node.name];
-      if (!fn) return new SpreadsheetError(ErrorType.NAME, `Unknown function: ${node.name}`);
-      return fn(node.args, ctx, evaluate);
-    }
+  } catch {
+    return new SpreadsheetError(ErrorType.VALUE);
   }
 }
 
@@ -75,33 +73,38 @@ function evaluateBinaryOp(
   if (isError(right)) return right;
 
   if (op === "&") {
-    return String(left ?? "") + String(right ?? "");
+    return coerceToText(left, ctx.numeric) + coerceToText(right, ctx.numeric);
   }
 
   // Comparison operators work on both strings and numbers
   if (op === ">" || op === "<" || op === ">=" || op === "<=" || op === "=" || op === "<>") {
-    return compareValues(op, left, right);
+    return compareValues(op, left, right, ctx);
   }
 
   // Arithmetic operators
-  const l = toNumber(left);
+  const l = coerceToNumeric(left, ctx.numeric);
   if (isError(l)) return l;
-  const r = toNumber(right);
+  const r = coerceToNumeric(right, ctx.numeric);
   if (isError(r)) return r;
 
   switch (op) {
-    case "+": return l + r;
-    case "-": return l - r;
-    case "*": return l * r;
+    case "+": return ctx.numeric.add(l, r);
+    case "-": return ctx.numeric.sub(l, r);
+    case "*": return ctx.numeric.mul(l, r);
     case "/":
-      if (r === 0) return new SpreadsheetError(ErrorType.DIV0);
-      return l / r;
+      if (ctx.numeric.isZero(r)) return new SpreadsheetError(ErrorType.DIV0);
+      return ctx.numeric.div(l, r);
     default:
       return new SpreadsheetError(ErrorType.VALUE);
   }
 }
 
-function compareValues(op: string, left: CellValue, right: CellValue): boolean {
+function compareValues(
+  op: string,
+  left: CellValue,
+  right: CellValue,
+  ctx: EvalContext,
+): boolean {
   let l: string | number;
   let r: string | number;
 
@@ -109,15 +112,15 @@ function compareValues(op: string, left: CellValue, right: CellValue): boolean {
     l = left.toLowerCase();
     r = right.toLowerCase();
   } else {
-    const ln = toNumber(left);
-    const rn = toNumber(right);
+    const ln = coerceToNumeric(left, ctx.numeric);
+    const rn = coerceToNumeric(right, ctx.numeric);
     if (isError(ln) || isError(rn)) {
       // Fall back to string comparison
-      l = String(left ?? "");
-      r = String(right ?? "");
+      l = coerceToText(left, ctx.numeric);
+      r = coerceToText(right, ctx.numeric);
     } else {
-      l = ln;
-      r = rn;
+      l = ctx.numeric.toApproxNumber(ln);
+      r = ctx.numeric.toApproxNumber(rn);
     }
   }
 

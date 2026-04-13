@@ -13,6 +13,11 @@ describe("tokenizer", () => {
     expect(tokens[0]).toEqual({ type: TokenType.Number, value: "3.14", position: 0 });
   });
 
+  it("tokenizes scientific notation numbers", () => {
+    const tokens = tokenize("1.2e3");
+    expect(tokens[0]).toEqual({ type: TokenType.Number, value: "1.2e3", position: 0 });
+  });
+
   it("tokenizes string literals", () => {
     const tokens = tokenize('"hello world"');
     expect(tokens[0]).toEqual({ type: TokenType.String, value: "hello world", position: 0 });

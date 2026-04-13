@@ -7,6 +7,7 @@ import { Spreadsheet } from "../Spreadsheet";
 import { resetSpreadsheetStore, useSpreadsheetStore } from "../../store/spreadsheet-store";
 import { COL_HEADER_HEIGHT, DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, ROW_HEADER_WIDTH } from "../../engine/config";
 import { getCellBorderStyle } from "../../engine/formatting";
+import { unwrapCellValue } from "../../test-utils/cell-values";
 import {
   CELL_EDITOR_BORDER_WIDTH,
   CELL_FONT_FAMILY,
@@ -646,7 +647,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     expect(useSpreadsheetStore.getState().editingCell).toBeNull();
     expect(useSpreadsheetStore.getState().getCellData(sheet2Id, 0, 0)?.input).toBe("=Sheet1!A1+1");
-    expect(useSpreadsheetStore.getState().getCellData(sheet2Id, 0, 0)?.value).toBe(51);
+    expect(unwrapCellValue(useSpreadsheetStore.getState().getCellData(sheet2Id, 0, 0)?.value ?? null)).toBe(51);
   });
 
   it("activates the merge anchor when clicking a covered merged cell", async () => {
@@ -753,7 +754,7 @@ describe("Spreadsheet DOM interactions", () => {
     const state = useSpreadsheetStore.getState();
     expect(state.selection.activeCell).toEqual({ row: 0, col: 0 });
     expect(state.selection.ranges[0].end).toEqual({ row: 1, col: 0 });
-    expect(state.getCellData(state.activeSheetId, 1, 0)?.value).toBe(1);
+    expect(unwrapCellValue(state.getCellData(state.activeSheetId, 1, 0)?.value ?? null)).toBe(1);
   });
 
   it("shows a ghost guide for column resize and commits once on mouseup", () => {

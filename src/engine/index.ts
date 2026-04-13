@@ -21,6 +21,18 @@ export type {
 export type { SpreadsheetDocumentState } from "./document-state";
 export type { SpreadsheetRuntimeState } from "./runtime-state";
 export {
+  numberBackend,
+  formatNumericForDisplay,
+  isNumericValue,
+  numericEquals,
+  numericToApproxNumber,
+  numericToCanonicalString,
+} from "./numeric";
+export type {
+  NumericBackend,
+  NumericValue,
+} from "./numeric";
+export {
   buildAxisBoundaries,
   buildGridLayoutMetrics,
   expandLayoutRect,

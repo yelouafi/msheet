@@ -74,6 +74,16 @@ export function tokenize(input: string): Token[] {
         pos++;
         while (pos < input.length && isDigit(input[pos])) pos++;
       }
+      if (pos < input.length && (input[pos] === "e" || input[pos] === "E")) {
+        const exponentStart = pos;
+        pos++;
+        if (pos < input.length && (input[pos] === "+" || input[pos] === "-")) pos++;
+        const digitsStart = pos;
+        while (pos < input.length && isDigit(input[pos])) pos++;
+        if (digitsStart === pos) {
+          pos = exponentStart;
+        }
+      }
       tokens.push({ type: TokenType.Number, value: input.slice(start, pos), position: start });
       continue;
     }

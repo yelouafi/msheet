@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { SpreadsheetEngine } from "../SpreadsheetEngine";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 import { SpreadsheetInteractionController } from "../InteractionController";
+import { unwrapCellValue } from "../../test-utils/cell-values";
 
 function createHarness() {
   const engine = new SpreadsheetEngine({ persistence: null, rows: 20, cols: 10 });
@@ -16,7 +17,9 @@ function cellValue(
   row: number,
   col: number,
 ) {
-  return engine.getCellData(session.getState().activeSheetId, row, col)?.value ?? null;
+  return unwrapCellValue(
+    engine.getCellData(session.getState().activeSheetId, row, col)?.value ?? null,
+  );
 }
 
 describe("headless spreadsheet flows", () => {
@@ -90,7 +93,7 @@ describe("headless spreadsheet flows", () => {
 
     expect(controller.handleEditorKey({ key: "Enter" }, "formulaBar")).toBe(true);
     expect(engine.getCellData(sheet2Id, 0, 0)?.input).toBe("=Sheet1!A1+1");
-    expect(engine.getCellData(sheet2Id, 0, 0)?.value).toBe(51);
+    expect(unwrapCellValue(engine.getCellData(sheet2Id, 0, 0)?.value ?? null)).toBe(51);
   });
 
   it("copies, navigates, pastes, then undoes and redoes the flow", () => {

@@ -4,13 +4,20 @@ import { parse } from "../parser";
 import { evaluate, EvalContext } from "../evaluator";
 import type { CellValue } from "../../core/types";
 import { SpreadsheetError, ErrorType } from "../../core/errors";
+import { numberBackend } from "../../numeric";
+import { unwrapCellValue } from "../../../test-utils/cell-values";
 
-function makeContext(cells: Record<string, CellValue> = {}): EvalContext {
+function toCellValue(value: CellValue | number): CellValue {
+  return typeof value === "number" ? numberBackend.fromNumber(value) : value;
+}
+
+function makeContext(cells: Record<string, CellValue | number> = {}): EvalContext {
   return {
     currentSheet: "Sheet1",
+    numeric: numberBackend,
     getCellValue(_sheet: string, row: number, col: number): CellValue {
       const key = `${row},${col}`;
-      return cells[key] ?? null;
+      return key in cells ? toCellValue(cells[key]) : null;
     },
     getRangeValues(_sheet: string, startRow: number, startCol: number, endRow: number, endCol: number): CellValue[][] {
       const result: CellValue[][] = [];
@@ -18,7 +25,7 @@ function makeContext(cells: Record<string, CellValue> = {}): EvalContext {
         const row: CellValue[] = [];
         for (let c = startCol; c <= endCol; c++) {
           const key = `${r},${c}`;
-          row.push(cells[key] ?? null);
+          row.push(key in cells ? toCellValue(cells[key]) : null);
         }
         result.push(row);
       }
@@ -27,15 +34,19 @@ function makeContext(cells: Record<string, CellValue> = {}): EvalContext {
   };
 }
 
-function evalFormula(input: string, cells: Record<string, CellValue> = {}): CellValue {
+function evalFormula(input: string, cells: Record<string, CellValue | number> = {}): CellValue {
   const ast = parse(tokenize(input));
-  return evaluate(ast, makeContext(cells));
+  return unwrapCellValue(evaluate(ast, makeContext(cells))) as CellValue;
 }
 
 describe("evaluator", () => {
   describe("literals", () => {
     it("evaluates numbers", () => {
       expect(evalFormula("42")).toBe(42);
+    });
+
+    it("evaluates scientific notation numbers", () => {
+      expect(evalFormula("1.2e3")).toBe(1200);
     });
 
     it("evaluates strings", () => {
@@ -151,6 +162,11 @@ describe("evaluator", () => {
 
     it("ROUND", () => {
       expect(evalFormula("ROUND(3.14159, 2)")).toBe(3.14);
+    });
+
+    it("rounds halves away from zero", () => {
+      expect(evalFormula("ROUND(1.005, 2)")).toBe(1.01);
+      expect(evalFormula("ROUND(-1.005, 2)")).toBe(-1.01);
     });
 
     it("MOD", () => {

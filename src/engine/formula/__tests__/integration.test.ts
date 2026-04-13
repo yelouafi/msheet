@@ -3,20 +3,27 @@ import { tokenize } from "../tokenizer";
 import { parse } from "../parser";
 import { evaluate, EvalContext } from "../evaluator";
 import type { CellValue } from "../../core/types";
+import { numberBackend } from "../../numeric";
+import { unwrapCellValue } from "../../../test-utils/cell-values";
 
 /** Create a context from a grid of values (row-major, starting at A1) */
-function makeGrid(rows: CellValue[][]): EvalContext {
+function toCellValue(value: CellValue | number): CellValue {
+  return typeof value === "number" ? numberBackend.fromNumber(value) : value;
+}
+
+function makeGrid(rows: Array<Array<CellValue | number>>): EvalContext {
   const cells = new Map<string, CellValue>();
   for (let r = 0; r < rows.length; r++) {
     for (let c = 0; c < rows[r].length; c++) {
       if (rows[r][c] !== null) {
-        cells.set(`${r},${c}`, rows[r][c]);
+        cells.set(`${r},${c}`, toCellValue(rows[r][c]));
       }
     }
   }
 
   return {
     currentSheet: "Sheet1",
+    numeric: numberBackend,
     getCellValue(_sheet: string, row: number, col: number): CellValue {
       return cells.get(`${row},${col}`) ?? null;
     },
@@ -36,7 +43,7 @@ function makeGrid(rows: CellValue[][]): EvalContext {
 
 function evalFormula(input: string, ctx: EvalContext): CellValue {
   const ast = parse(tokenize(input));
-  return evaluate(ast, ctx);
+  return unwrapCellValue(evaluate(ast, ctx)) as CellValue;
 }
 
 describe("integration: full formula pipeline", () => {

@@ -1,5 +1,9 @@
 import type { CellData } from "../engine/core/types";
 import { isError } from "../engine/core/errors";
+import {
+  formatNumericForDisplay,
+  isNumericValue,
+} from "../engine/numeric";
 
 export function formatCellValue(cell: CellData | undefined): string {
   if (!cell) return "";
@@ -7,11 +11,8 @@ export function formatCellValue(cell: CellData | undefined): string {
   if (value === null || value === undefined) return "";
   if (isError(value)) return value.toString();
   if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
-  if (typeof value === "number") {
-    if (cell.format?.numberFormat) {
-      return value.toLocaleString();
-    }
-    return String(value);
+  if (isNumericValue(value)) {
+    return formatNumericForDisplay(value, cell.format?.numberFormat);
   }
   return String(value);
 }

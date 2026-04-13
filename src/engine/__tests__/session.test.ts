@@ -4,6 +4,7 @@ import { SpreadsheetSession } from "../SpreadsheetSession";
 import { ErrorType, SpreadsheetError } from "../core/errors";
 import { cellKey } from "../core/cell-address";
 import { getCellBorderStyle } from "../formatting";
+import { unwrapCellValue } from "../../test-utils/cell-values";
 
 function createHarness() {
   const engine = new SpreadsheetEngine({ persistence: null, rows: 20, cols: 10 });
@@ -21,7 +22,9 @@ function cellValue(
   row: number,
   col: number,
 ) {
-  return engine.getCellData(activeSheetId(session), row, col)?.value ?? null;
+  return unwrapCellValue(
+    engine.getCellData(activeSheetId(session), row, col)?.value ?? null,
+  );
 }
 
 function borderStyle(
@@ -88,7 +91,7 @@ describe("SpreadsheetSession editing lifecycle", () => {
 
     const cell = engine.getCellData(activeSheetId(session), 0, 0);
     expect(cell?.input).toBe("hello\nworld");
-    expect(cell?.value).toBe("hello\nworld");
+    expect(unwrapCellValue(cell?.value ?? null)).toBe("hello\nworld");
   });
 
   it("finishes active formula ref insertion before accepting more typed text", () => {
@@ -536,7 +539,7 @@ describe("SpreadsheetSession formula semantics", () => {
     session.finishFormulaRef();
     session.setActiveSheet(secondSheetId);
     session.commitEdit();
-    expect(engine.getCellData(secondSheetId, 0, 0)?.value).toBe(50);
+    expect(unwrapCellValue(engine.getCellData(secondSheetId, 0, 0)?.value ?? null)).toBe(50);
   });
 });
 
@@ -591,7 +594,7 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     session.setActiveCell({ row: 2, col: 2 });
     session.paste();
 
-    expect(engine.getCellData(sheet2Id, 2, 2)?.value).toBe(42);
+    expect(unwrapCellValue(engine.getCellData(sheet2Id, 2, 2)?.value ?? null)).toBe(42);
     expect(engine.getCellData(sheet1Id, 0, 0)).toBeUndefined();
   });
 
@@ -622,11 +625,11 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     session.setActiveCell({ row: 3, col: 3 });
     session.pasteText("1\t\"hello\tworld\"\n\"line1\nline2\"\t=1+1");
 
-    expect(engine.getCellData(sheetId, 3, 3)?.value).toBe(1);
-    expect(engine.getCellData(sheetId, 3, 4)?.value).toBe("hello\tworld");
-    expect(engine.getCellData(sheetId, 4, 3)?.value).toBe("line1\nline2");
+    expect(unwrapCellValue(engine.getCellData(sheetId, 3, 3)?.value ?? null)).toBe(1);
+    expect(unwrapCellValue(engine.getCellData(sheetId, 3, 4)?.value ?? null)).toBe("hello\tworld");
+    expect(unwrapCellValue(engine.getCellData(sheetId, 4, 3)?.value ?? null)).toBe("line1\nline2");
     expect(engine.getCellData(sheetId, 4, 4)?.input).toBe("=1+1");
-    expect(engine.getCellData(sheetId, 4, 4)?.value).toBe(2);
+    expect(unwrapCellValue(engine.getCellData(sheetId, 4, 4)?.value ?? null)).toBe(2);
   });
 
   it("turns shifted refs that move out of bounds into #REF!", () => {
@@ -681,6 +684,20 @@ describe("SpreadsheetSession autofill", () => {
     expect(cellValue(engine, session, 2, 0)).toBe(3);
     expect(cellValue(engine, session, 3, 0)).toBe(4);
     expect(cellValue(engine, session, 4, 0)).toBe(5);
+  });
+
+  it("extends decimal arithmetic series with normalized inputs", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "0.1");
+    engine.setCellInput(sheetId, 1, 0, "0.2");
+
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    session.autofillSelectionTo({ row: 4, col: 0 });
+
+    expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("0.3");
+    expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("0.4");
+    expect(engine.getCellData(sheetId, 4, 0)?.input).toBe("0.5");
+    expect(cellValue(engine, session, 4, 0)).toBe(0.5);
   });
 
   it("can undo an autofill operation", () => {

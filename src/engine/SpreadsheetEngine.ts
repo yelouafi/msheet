@@ -12,6 +12,8 @@ import {
   createBorderStyle,
   migrateLegacyBorders,
 } from "./formatting";
+import type { NumericBackend } from "./numeric";
+import { numberBackend } from "./numeric";
 import {
   boundsToRegion,
   ensureSheetMerges,
@@ -42,6 +44,7 @@ export interface EngineOptions {
   persistence?: PersistenceAdapter | null;
   rows?: number;
   cols?: number;
+  numericBackend?: NumericBackend;
 }
 
 export type Listener = () => void;
@@ -75,12 +78,14 @@ export class SpreadsheetEngine {
   private persistence: PersistenceAdapter | null;
   private listeners: Set<Listener> = new Set();
   private sheetCounter = 0;
+  private readonly numericBackend: NumericBackend;
 
   /**
    * Creates a new engine with optional persistence and grid sizing settings.
    */
   constructor(options: EngineOptions = {}) {
     this.persistence = options.persistence ?? null;
+    this.numericBackend = options.numericBackend ?? numberBackend;
     const rows = options.rows ?? DEFAULT_ROWS;
     const cols = options.cols ?? DEFAULT_COLS;
 
@@ -156,7 +161,7 @@ export class SpreadsheetEngine {
 
       const cell: CellData = sheet.cells[key] ?? { input: "", value: null };
       cell.input = input;
-      parseInput(cell);
+      parseInput(cell, this.numericBackend);
       sheet.cells[key] = cell;
     });
   }
@@ -335,7 +340,7 @@ export class SpreadsheetEngine {
           );
           if (nextInput !== cell.input) {
             cell.input = nextInput;
-            parseInput(cell);
+            parseInput(cell, this.numericBackend);
           }
         }
       }
@@ -491,12 +496,13 @@ export class SpreadsheetEngine {
         sheet.merges ??= {};
         migrateLegacyBorders(sheet as Worksheet);
         for (const cell of Object.values(sheet.cells)) {
-          parseInput(cell as CellData);
+      parseInput(cell as CellData, this.numericBackend);
         }
       }
       recalculate(
         persisted.sheets as Record<string, Worksheet>,
         persisted.sheetOrder,
+        this.numericBackend,
       );
       this.sheetCounter = persisted.sheetOrder.length;
       return {
@@ -519,6 +525,10 @@ export class SpreadsheetEngine {
   }
 
   private doRecalc(): void {
-    recalculate(this.state.sheets, this.state.sheetOrder);
+    recalculate(this.state.sheets, this.state.sheetOrder, this.numericBackend);
+  }
+
+  getNumericBackend(): NumericBackend {
+    return this.numericBackend;
   }
 }

@@ -1,0 +1,274 @@
+export interface NumberValue {
+  kind: "number";
+  value: number;
+}
+
+export type NumericValue = NumberValue;
+
+export interface NumericBackend {
+  readonly id: NumericValue["kind"];
+  parseInput(text: string): NumericValue | null;
+  parseFormulaLiteral(text: string): NumericValue | null;
+  parseText(text: string): NumericValue | null;
+  fromNumber(value: number): NumericValue;
+  toApproxNumber(value: NumericValue): number;
+  toCanonicalString(value: NumericValue): string;
+  add(a: NumericValue, b: NumericValue): NumericValue;
+  sub(a: NumericValue, b: NumericValue): NumericValue;
+  mul(a: NumericValue, b: NumericValue): NumericValue;
+  div(a: NumericValue, b: NumericValue): NumericValue;
+  mod(a: NumericValue, b: NumericValue): NumericValue;
+  pow(a: NumericValue, b: NumericValue): NumericValue;
+  abs(value: NumericValue): NumericValue;
+  floor(value: NumericValue): NumericValue;
+  round(value: NumericValue, places: number): NumericValue;
+  compare(a: NumericValue, b: NumericValue): -1 | 0 | 1;
+  equals(a: NumericValue, b: NumericValue): boolean;
+  isZero(value: NumericValue): boolean;
+  isInteger(value: NumericValue): boolean;
+}
+
+class NumericBackendError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "NumericBackendError";
+  }
+}
+
+const NUMERIC_LITERAL_RE = /^[+-]?(?:(?:\d+\.?\d*)|(?:\.\d+))(?:[eE][+-]?\d+)?$/;
+const GENERAL_PRECISION = 15;
+
+function shiftBase10(value: number, exponent: number): number {
+  if (value === 0) return 0;
+  const [mantissa, sourceExponent = "0"] = value.toString().split("e");
+  return Number(`${mantissa}e${Number(sourceExponent) + exponent}`);
+}
+
+function normalizeSignedZero(value: number): number {
+  return Object.is(value, -0) ? 0 : value;
+}
+
+function stripTrailingZeros(text: string): string {
+  if (!text.includes(".")) return text;
+  return text.replace(/(?:\.0+|(\.\d*?[1-9])0+)$/, "$1");
+}
+
+function normalizeExponent(text: string): string {
+  const [mantissa, exponent] = text.split(/e/i);
+  if (!exponent) return stripTrailingZeros(text);
+  const normalizedMantissa = stripTrailingZeros(mantissa);
+  const normalizedExponent = String(Number(exponent));
+  return `${normalizedMantissa}e${normalizedExponent}`;
+}
+
+function formatGeneralNumber(value: number): string {
+  const normalized = normalizeSignedZero(value);
+  if (normalized === 0) return "0";
+  return normalizeExponent(normalized.toPrecision(GENERAL_PRECISION));
+}
+
+function groupThousands(integerPart: string): string {
+  return integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
+function parseSimpleNumberFormat(pattern: string): {
+  useGrouping: boolean;
+  minFractionDigits: number;
+  maxFractionDigits: number;
+} | null {
+  const match = pattern.match(/^([#,0]+)(?:\.([#,0]+))?$/);
+  if (!match) return null;
+
+  const [, integerPart, fractionPart = ""] = match;
+  if (!/[#0]/.test(integerPart)) return null;
+
+  return {
+    useGrouping: integerPart.includes(","),
+    minFractionDigits: [...fractionPart].filter((ch) => ch === "0").length,
+    maxFractionDigits: fractionPart.length,
+  };
+}
+
+function formatRoundedNumber(value: number, fractionDigits: number): string {
+  if (fractionDigits <= 0) return String(Math.trunc(value));
+  return value.toFixed(fractionDigits);
+}
+
+function assertFiniteNumber(value: number, operation: string): number {
+  if (!Number.isFinite(value)) {
+    throw new NumericBackendError(`${operation} produced a non-finite number`);
+  }
+  return normalizeSignedZero(value);
+}
+
+function wrapNumber(value: number, operation: string): NumberValue {
+  return {
+    kind: "number",
+    value: assertFiniteNumber(value, operation),
+  };
+}
+
+function parseFiniteNumber(text: string): NumberValue | null {
+  const trimmed = text.trim();
+  if (!NUMERIC_LITERAL_RE.test(trimmed)) return null;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? wrapNumber(parsed, "parse") : null;
+}
+
+function roundHalfAwayFromZero(value: number, places: number): number {
+  const sign = value < 0 ? -1 : 1;
+  const shifted = shiftBase10(Math.abs(value), places);
+  const rounded = Math.round(shifted);
+  return sign * shiftBase10(rounded, -places);
+}
+
+export const numberBackend: NumericBackend = {
+  id: "number",
+
+  parseInput(text) {
+    return parseFiniteNumber(text);
+  },
+
+  parseFormulaLiteral(text) {
+    return parseFiniteNumber(text);
+  },
+
+  parseText(text) {
+    return parseFiniteNumber(text);
+  },
+
+  fromNumber(value) {
+    return wrapNumber(value, "fromNumber");
+  },
+
+  toApproxNumber(value) {
+    return value.value;
+  },
+
+  toCanonicalString(value) {
+    return formatGeneralNumber(value.value);
+  },
+
+  add(a, b) {
+    return wrapNumber(a.value + b.value, "add");
+  },
+
+  sub(a, b) {
+    return wrapNumber(a.value - b.value, "sub");
+  },
+
+  mul(a, b) {
+    return wrapNumber(a.value * b.value, "mul");
+  },
+
+  div(a, b) {
+    return wrapNumber(a.value / b.value, "div");
+  },
+
+  mod(a, b) {
+    return wrapNumber(a.value - (b.value * Math.floor(a.value / b.value)), "mod");
+  },
+
+  pow(a, b) {
+    return wrapNumber(Math.pow(a.value, b.value), "pow");
+  },
+
+  abs(value) {
+    return wrapNumber(Math.abs(value.value), "abs");
+  },
+
+  floor(value) {
+    return wrapNumber(Math.floor(value.value), "floor");
+  },
+
+  round(value, places) {
+    return wrapNumber(roundHalfAwayFromZero(value.value, places), "round");
+  },
+
+  compare(a, b) {
+    if (a.value < b.value) return -1;
+    if (a.value > b.value) return 1;
+    return 0;
+  },
+
+  equals(a, b) {
+    return a.value === b.value;
+  },
+
+  isZero(value) {
+    return value.value === 0;
+  },
+
+  isInteger(value) {
+    return Number.isInteger(value.value);
+  },
+};
+
+function getBackend(value: NumericValue): NumericBackend {
+  switch (value.kind) {
+    case "number":
+      return numberBackend;
+  }
+}
+
+export function isNumericValue(value: unknown): value is NumericValue {
+  return (
+    typeof value === "object"
+    && value !== null
+    && "kind" in value
+    && (value as { kind?: string }).kind === "number"
+    && typeof (value as { value?: unknown }).value === "number"
+  );
+}
+
+export function numericToApproxNumber(value: NumericValue): number {
+  return getBackend(value).toApproxNumber(value);
+}
+
+export function numericToCanonicalString(value: NumericValue): string {
+  return getBackend(value).toCanonicalString(value);
+}
+
+export function numericEquals(a: NumericValue, b: NumericValue): boolean {
+  if (a.kind !== b.kind) return false;
+  return getBackend(a).equals(a, b);
+}
+
+export function formatNumericForDisplay(
+  value: NumericValue,
+  pattern?: string,
+): string {
+  const backend = getBackend(value);
+  const trimmedPattern = pattern?.trim();
+  if (!trimmedPattern) return numericToCanonicalString(value);
+
+  const format = parseSimpleNumberFormat(trimmedPattern);
+  if (!format) return numericToCanonicalString(value);
+
+  const raw = backend.toApproxNumber(value);
+  const sign = raw < 0 ? "-" : "";
+  const rounded = backend.round(
+    backend.fromNumber(Math.abs(raw)),
+    format.maxFractionDigits,
+  );
+  let [integerPart, fractionPart = ""] = formatRoundedNumber(
+    backend.toApproxNumber(rounded),
+    format.maxFractionDigits,
+  ).split(".");
+
+  if (format.maxFractionDigits > format.minFractionDigits) {
+    fractionPart = fractionPart.replace(/0+$/, "");
+  }
+
+  while (fractionPart.length < format.minFractionDigits) {
+    fractionPart += "0";
+  }
+
+  if (format.useGrouping) {
+    integerPart = groupThousands(integerPart);
+  }
+
+  return fractionPart.length > 0
+    ? `${sign}${integerPart}.${fractionPart}`
+    : `${sign}${integerPart}`;
+}

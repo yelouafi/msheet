@@ -9,7 +9,7 @@ export interface Span {
 
 export interface NumberLiteral {
   type: "number";
-  value: number;
+  literal: string;
   span: Span;
 }
 

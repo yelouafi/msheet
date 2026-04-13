@@ -7,12 +7,17 @@ import { tokenize } from "./formula/tokenizer";
 import { parse } from "./formula/parser";
 import { evaluate, EvalContext } from "./formula/evaluator";
 import { buildDependencyGraph, topologicalSort } from "./formula/dependency-graph";
+import type { NumericBackend } from "./numeric";
+import { numberBackend } from "./numeric";
 
 /**
  * Parse a cell's input and set its value and formula.
  * Does NOT trigger recalculation of dependents.
  */
-export function parseInput(cell: CellData): void {
+export function parseInput(
+  cell: CellData,
+  numeric: NumericBackend = numberBackend,
+): void {
   cell.input = normalizeFormulaInput(cell.input);
   const input = cell.input.trim();
 
@@ -28,8 +33,8 @@ export function parseInput(cell: CellData): void {
   }
 
   // Try to parse as number
-  const num = Number(input);
-  if (!isNaN(num) && input !== "") {
+  const num = numeric.parseInput(input);
+  if (num !== null && input !== "") {
     cell.value = num;
     return;
   }
@@ -49,6 +54,7 @@ export function parseInput(cell: CellData): void {
 export function recalculate(
   sheets: Record<string, Worksheet>,
   sheetOrder: string[],
+  numeric: NumericBackend = numberBackend,
 ): void {
   const formulas = collectParsedFormulas(sheets, sheetOrder);
 
@@ -82,6 +88,7 @@ export function recalculate(
   // Create evaluation context
   const ctx: EvalContext = {
     currentSheet: "",
+    numeric,
     getCellValue(sheetName: string, row: number, col: number): CellValue {
       const sheetId = sheetNameToId[sheetName] ?? sheetName;
       const sheet = sheets[sheetId];

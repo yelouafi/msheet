@@ -1,4 +1,5 @@
 import type { SpreadsheetError } from "./errors";
+import type { NumericValue } from "../numeric";
 
 export interface CellCoord {
   row: number;
@@ -19,7 +20,7 @@ export interface CellRange {
   sheet?: string;
 }
 
-export type CellValue = string | number | boolean | SpreadsheetError | null;
+export type CellValue = string | NumericValue | boolean | SpreadsheetError | null;
 
 export type BorderLineStyle = "solid" | "dotted" | "dashed" | "double";
 

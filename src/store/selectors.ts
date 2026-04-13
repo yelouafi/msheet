@@ -4,6 +4,7 @@ import { cellKey } from "../engine/core/cell-address";
 import type { CellCoord, CellData, CellFormat } from "../engine/core/types";
 import { getFormulaExpression } from "../engine/formula/input";
 import { extractFormulaRefs, FormulaRef } from "../engine/formula/ref-highlight";
+import { isNumericValue, numericEquals } from "../engine/numeric";
 import {
   getSelectionEdgeMask,
   isBoundsInSelection,
@@ -46,6 +47,12 @@ function cloneCellData(cell: CellData | undefined): CellData | undefined {
   };
 }
 
+function areCellValuesEqual(a: CellData["value"], b: CellData["value"]): boolean {
+  if (a === b) return true;
+  if (isNumericValue(a) && isNumericValue(b)) return numericEquals(a, b);
+  return false;
+}
+
 export function useCellData(row: number, col: number): CellData | undefined {
   const prevRef = useRef<CellData | undefined>(undefined);
   return useSpreadsheetStore((s) => {
@@ -58,7 +65,7 @@ export function useCellData(row: number, col: number): CellData | undefined {
       prev &&
       cell &&
       prev.input === cell.input &&
-      prev.value === cell.value &&
+      areCellValuesEqual(prev.value, cell.value) &&
       areFormatsEqual(prev.format, cell.format)
     ) {
       return prev;

@@ -103,7 +103,7 @@ export function parse(tokens: Token[]): ASTNode {
     // Number
     if (token.type === TokenType.Number) {
       advance();
-      return { type: "number", value: parseFloat(token.value), span: { start: token.position, end: token.position + token.value.length } };
+      return { type: "number", literal: token.value, span: { start: token.position, end: token.position + token.value.length } };
     }
 
     // String

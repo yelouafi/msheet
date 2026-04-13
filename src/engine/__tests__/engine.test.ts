@@ -3,6 +3,7 @@ import { SpreadsheetEngine } from "../SpreadsheetEngine";
 import { ErrorType, SpreadsheetError } from "../core/errors";
 import { cellKey } from "../core/cell-address";
 import { createBorderEdgeKey, getCellBorderStyle } from "../formatting";
+import { unwrapCellValue } from "../../test-utils/cell-values";
 
 function createEngine() {
   return new SpreadsheetEngine({ persistence: null, rows: 20, cols: 10 });
@@ -18,7 +19,7 @@ function cellValue(
   row: number,
   col: number,
 ) {
-  return engine.getCellData(sheetId, row, col)?.value ?? null;
+  return unwrapCellValue(engine.getCellData(sheetId, row, col)?.value ?? null);
 }
 
 describe("SpreadsheetEngine cell evaluation", () => {
@@ -38,6 +39,16 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 0, 0)).toBe(42);
     expect(cellValue(engine, sheetId, 0, 1)).toBe("hello");
     expect(cellValue(engine, sheetId, 0, 2)).toBe(true);
+  });
+
+  it("parses spreadsheet numeric literals while rejecting JS-only ones", () => {
+    engine.setCellInput(sheetId, 0, 0, "1e3");
+    engine.setCellInput(sheetId, 0, 1, "0x10");
+    engine.setCellInput(sheetId, 0, 2, "Infinity");
+
+    expect(cellValue(engine, sheetId, 0, 0)).toBe(1000);
+    expect(cellValue(engine, sheetId, 0, 1)).toBe("0x10");
+    expect(cellValue(engine, sheetId, 0, 2)).toBe("Infinity");
   });
 
   it("clears a cell when the input becomes empty", () => {
@@ -90,7 +101,7 @@ describe("SpreadsheetEngine cross-sheet references", () => {
     expect(sheet2Id).not.toBe(sheet1Id);
 
     engine.setCellInput(sheet2Id, 0, 0, "=Sheet1!A1");
-    expect(engine.getCellData(sheet2Id, 0, 0)?.value).toBe(100);
+    expect(unwrapCellValue(engine.getCellData(sheet2Id, 0, 0)?.value ?? null)).toBe(100);
   });
 
   it("preserves refs when a referenced sheet is renamed", () => {
@@ -103,7 +114,7 @@ describe("SpreadsheetEngine cross-sheet references", () => {
 
     const cell = engine.getCellData(sheet2Id, 0, 0);
     expect(cell?.input).toBe("='Input Data'!A1");
-    expect(cell?.value).toBe(100);
+    expect(unwrapCellValue(cell?.value ?? null)).toBe(100);
   });
 
   it("rejects duplicate sheet names so refs stay unambiguous", () => {
@@ -117,7 +128,7 @@ describe("SpreadsheetEngine cross-sheet references", () => {
 
     expect(engine.renameSheet(sheet2Id, "Sheet1")).toBe(false);
     expect(engine.getState().sheets[sheet2Id].name).toBe("Sheet2");
-    expect(engine.getCellData(sheet3Id, 0, 0)?.value).toBe(1);
+    expect(unwrapCellValue(engine.getCellData(sheet3Id, 0, 0)?.value ?? null)).toBe(1);
     expect(engine.getState().sheets[sheet1Id].name).toBe("Sheet1");
   });
 

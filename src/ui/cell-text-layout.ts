@@ -1,4 +1,5 @@
 import type { CellData, CellWrapStyle } from "../engine/core/types";
+import { isNumericValue } from "../engine/numeric";
 
 export const CELL_TEXT_SIZE = 13;
 export const CELL_LINE_HEIGHT = 20;
@@ -22,7 +23,7 @@ export interface CellTextDecorations {
 
 export function getCellTextAlign(cell: CellData | undefined): "left" | "center" | "right" {
   if (cell?.format?.align) return cell.format.align;
-  return typeof cell?.value === "number" ? "right" : "left";
+  return isNumericValue(cell?.value) ? "right" : "left";
 }
 
 export function getCellWrapStyle(cell: CellData | undefined): CellWrapStyle {

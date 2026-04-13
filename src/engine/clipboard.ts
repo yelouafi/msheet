@@ -6,6 +6,7 @@ import { cloneBorderEdges } from "./formatting";
 import { getFormulaInputParts } from "./formula/input";
 import { tokenize } from "./formula/tokenizer";
 import { TokenType } from "./formula/tokens";
+import { isNumericValue, numericToCanonicalString } from "./numeric";
 
 export const SPREADSHEET_CLIPBOARD_MIME = "application/x-msheet";
 
@@ -274,7 +275,7 @@ export function parseTSV(text: string): string[][] {
 export function cellValueToClipboardText(value: CellValue): string {
   if (value === null) return "";
   if (typeof value === "string") return value;
-  if (typeof value === "number") return String(value);
+  if (isNumericValue(value)) return numericToCanonicalString(value);
   if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
   if (value instanceof SpreadsheetError) return value.toString();
   return "";

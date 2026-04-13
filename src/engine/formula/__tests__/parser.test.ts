@@ -9,7 +9,11 @@ function parseFormula(input: string): ASTNode {
 
 describe("parser", () => {
   it("parses number literals", () => {
-    expect(parseFormula("42")).toMatchObject({ type: "number", value: 42 });
+    expect(parseFormula("42")).toMatchObject({ type: "number", literal: "42" });
+  });
+
+  it("preserves scientific notation literals", () => {
+    expect(parseFormula("1.2e3")).toMatchObject({ type: "number", literal: "1.2e3" });
   });
 
   it("parses string literals", () => {
@@ -53,8 +57,8 @@ describe("parser", () => {
     expect(ast).toMatchObject({
       type: "binaryOp",
       op: "+",
-      left: { type: "number", value: 1 },
-      right: { type: "number", value: 2 },
+      left: { type: "number", literal: "1" },
+      right: { type: "number", literal: "2" },
     });
   });
 
@@ -66,8 +70,8 @@ describe("parser", () => {
       expect(ast.right).toMatchObject({
         type: "binaryOp",
         op: "*",
-        left: { type: "number", value: 2 },
-        right: { type: "number", value: 3 },
+        left: { type: "number", literal: "2" },
+        right: { type: "number", literal: "3" },
       });
     }
   });
@@ -80,8 +84,8 @@ describe("parser", () => {
       expect(ast.left).toMatchObject({
         type: "binaryOp",
         op: "+",
-        left: { type: "number", value: 1 },
-        right: { type: "number", value: 2 },
+        left: { type: "number", literal: "1" },
+        right: { type: "number", literal: "2" },
       });
     }
   });
@@ -91,7 +95,7 @@ describe("parser", () => {
     expect(ast).toMatchObject({
       type: "unaryOp",
       op: "-",
-      operand: { type: "number", value: 5 },
+      operand: { type: "number", literal: "5" },
     });
   });
 
