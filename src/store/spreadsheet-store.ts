@@ -17,6 +17,8 @@ import {
   type PersistenceAdapter,
 } from "../engine/SpreadsheetEngine";
 import { loadState, debouncedSave } from "./persistence";
+import type { DateOrderPreference } from "../engine/temporal";
+import type { SpreadsheetSettings } from "../engine/settings";
 
 // ---------------------------------------------------------------------------
 // Store interface — kept identical so UI components don't change
@@ -27,6 +29,10 @@ export interface SpreadsheetStore {
   sheetOrder: string[];
   activeSheetId: string;
   config: { rows: number; cols: number };
+  locale: string;
+  dateOrderPreference: DateOrderPreference;
+  decimalSeparator: string;
+  thousandsSeparator: string;
 
   // Selection
   selection: SelectionState;
@@ -62,6 +68,8 @@ export interface SpreadsheetStore {
 
   // Cell actions
   setCellInput: (row: number, col: number, input: string) => void;
+  setDateOrderPreference: (value: DateOrderPreference) => void;
+  setSettings: (settings: Partial<SpreadsheetSettings>) => void;
   clearSelectedCells: () => void;
   formatSelectedCells: (format: Partial<CellFormat>) => void;
   setNextBorderColor: (color: string) => void;
@@ -143,13 +151,22 @@ interface RuntimeOptions {
   persistence: PersistenceAdapter | null;
   rows?: number;
   cols?: number;
+  locale?: string;
+  dateOrderPreference?: DateOrderPreference;
+  decimalSeparator?: string;
+  thousandsSeparator?: string;
 }
 
 function createRuntime(options: RuntimeOptions) {
+  const locale = options.locale ?? new Intl.DateTimeFormat().resolvedOptions().locale;
   const engine = new SpreadsheetEngine({
     persistence: options.persistence,
     rows: options.rows,
     cols: options.cols,
+    locale,
+    dateOrderPreference: options.dateOrderPreference,
+    decimalSeparator: options.decimalSeparator,
+    thousandsSeparator: options.thousandsSeparator,
   });
   const session = new SpreadsheetSession(engine);
   const interaction = new SpreadsheetInteractionController(session);
@@ -171,6 +188,10 @@ type StoreSnapshot = Pick<
   | "sheets"
   | "sheetOrder"
   | "config"
+  | "locale"
+  | "dateOrderPreference"
+  | "decimalSeparator"
+  | "thousandsSeparator"
   | "activeSheetId"
   | "selection"
   | "editingCell"
@@ -199,10 +220,15 @@ function composeStoreState(): StoreSnapshot {
   const document = engine.getState();
   const runtime = session.getState();
   const interactionState = interaction.getState();
+  const settings = engine.getSettings();
   return {
     sheets: document.sheets,
     sheetOrder: document.sheetOrder,
     config: document.config,
+    locale: engine.getLocale() ?? new Intl.DateTimeFormat().resolvedOptions().locale,
+    dateOrderPreference: settings.dateOrderPreference,
+    decimalSeparator: settings.decimalSeparator,
+    thousandsSeparator: settings.thousandsSeparator,
     activeSheetId: runtime.activeSheetId,
     selection: runtime.selection,
     editingCell: runtime.editingCell,
@@ -247,6 +273,10 @@ export function resetSpreadsheetStore(options: Partial<RuntimeOptions> = {}): vo
     persistence: options.persistence ?? null,
     rows: options.rows,
     cols: options.cols,
+    locale: options.locale,
+    dateOrderPreference: options.dateOrderPreference,
+    decimalSeparator: options.decimalSeparator,
+    thousandsSeparator: options.thousandsSeparator,
   }));
 
   if (syncStoreState) {
@@ -281,6 +311,14 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     // Delegate every action to engine
     setCellInput: (row, col, input) => {
       engine.setCellInput(session.getState().activeSheetId, row, col, input);
+      hideClipboardOverlay();
+    },
+    setDateOrderPreference: (value) => {
+      engine.setDateOrderPreference(value);
+      hideClipboardOverlay();
+    },
+    setSettings: (settings) => {
+      engine.setSettings(settings);
       hideClipboardOverlay();
     },
     clearSelectedCells: () => {

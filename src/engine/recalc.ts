@@ -8,7 +8,9 @@ import { parse } from "./formula/parser";
 import { evaluate, EvalContext } from "./formula/evaluator";
 import { buildDependencyGraph, topologicalSort } from "./formula/dependency-graph";
 import type { NumericBackend } from "./numeric";
-import { numberBackend } from "./numeric";
+import { numberBackend, parseNumericInputWithSeparators } from "./numeric";
+import type { DateOrderPreference } from "./temporal";
+import { parseTemporalInput } from "./temporal";
 
 /**
  * Parse a cell's input and set its value and formula.
@@ -17,6 +19,10 @@ import { numberBackend } from "./numeric";
 export function parseInput(
   cell: CellData,
   numeric: NumericBackend = numberBackend,
+  locale?: string,
+  dateOrderPreference: DateOrderPreference = "browser",
+  decimalSeparator = "",
+  thousandsSeparator = "",
 ): void {
   cell.input = normalizeFormulaInput(cell.input);
   const input = cell.input.trim();
@@ -33,9 +39,19 @@ export function parseInput(
   }
 
   // Try to parse as number
-  const num = numeric.parseInput(input);
+  const num = parseNumericInputWithSeparators(input, {
+    locale,
+    decimalSeparator,
+    thousandsSeparator,
+  });
   if (num !== null && input !== "") {
     cell.value = num;
+    return;
+  }
+
+  const temporal = parseTemporalInput(input, locale, dateOrderPreference);
+  if (temporal !== null) {
+    cell.value = numeric.fromNumber(temporal.serialNumber);
     return;
   }
 

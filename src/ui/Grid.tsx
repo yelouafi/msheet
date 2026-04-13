@@ -90,6 +90,10 @@ export function Grid() {
   const [isFillDragging, setIsFillDragging] = useState(false);
   const [resizePreview, setResizePreview] = useState<ResizePreview | null>(null);
   const activeSheetId = useSpreadsheetStore((s) => s.activeSheetId);
+  const locale = useSpreadsheetStore((s) => s.locale);
+  const dateOrderPreference = useSpreadsheetStore((s) => s.dateOrderPreference);
+  const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
+  const thousandsSeparator = useSpreadsheetStore((s) => s.thousandsSeparator);
   const activeSheetCellsKey = useSpreadsheetStore((s) =>
     JSON.stringify(s.sheets[s.activeSheetId]?.cells ?? {}),
   );
@@ -302,7 +306,7 @@ export function Grid() {
 
       const anchor = merge?.anchor ?? { row, col };
       const cell = sheet.cells[cellKey(anchor.row, anchor.col)];
-      const text = formatCellValue(cell);
+      const text = formatCellValue(cell, locale, dateOrderPreference, decimalSeparator, thousandsSeparator);
       if (text === "") continue;
 
       const wrapStyle = getCellWrapStyle(cell);
@@ -316,7 +320,7 @@ export function Grid() {
     }
 
     return clampResizeSize(axis, maxSize);
-  }, [clampResizeSize, cols, getRenderedCellWidth, measureCellTextSize, rows]);
+  }, [clampResizeSize, cols, dateOrderPreference, decimalSeparator, getRenderedCellWidth, locale, measureCellTextSize, rows, thousandsSeparator]);
 
   const autoFitResize = useCallback((axis: ResizeAxis, index: number) => {
     finishResizeDrag(false);
@@ -357,7 +361,7 @@ export function Grid() {
 
         const anchor = merge?.anchor ?? { row, col };
         const cell = sheet.cells[cellKey(anchor.row, anchor.col)];
-        const text = formatCellValue(cell);
+        const text = formatCellValue(cell, locale, dateOrderPreference, decimalSeparator, thousandsSeparator);
         if (text === "") continue;
 
         const wrapStyle = getCellWrapStyle(cell);
@@ -389,7 +393,7 @@ export function Grid() {
         state.setRowHeight(row, baseHeight);
       }
     }
-  }, [cols, getRenderedCellWidth, measureCellTextSize, rowKey, rows]);
+  }, [cols, dateOrderPreference, decimalSeparator, getRenderedCellWidth, locale, measureCellTextSize, rowKey, rows, thousandsSeparator]);
 
   const handleColumnResizeAutoFit = useCallback((col: number) => {
     autoFitResize("column", col);

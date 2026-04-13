@@ -18,6 +18,9 @@ import {
 } from "./formatting";
 import type { NumericBackend } from "./numeric";
 import { numberBackend } from "./numeric";
+import type { DateOrderPreference } from "./temporal";
+import type { SpreadsheetSettings } from "./settings";
+import { normalizeSeparatorSetting } from "./settings";
 import {
   boundsToRegion,
   ensureSheetMerges,
@@ -42,6 +45,9 @@ export interface PersistenceAdapter {
 export interface PersistedState {
   sheets: Record<string, Worksheet>;
   sheetOrder: string[];
+  dateOrderPreference?: DateOrderPreference;
+  decimalSeparator?: string;
+  thousandsSeparator?: string;
 }
 
 export interface EngineOptions {
@@ -49,6 +55,10 @@ export interface EngineOptions {
   rows?: number;
   cols?: number;
   numericBackend?: NumericBackend;
+  locale?: string;
+  dateOrderPreference?: DateOrderPreference;
+  decimalSeparator?: string;
+  thousandsSeparator?: string;
 }
 
 export type Listener = () => void;
@@ -83,6 +93,13 @@ export class SpreadsheetEngine {
   private listeners: Set<Listener> = new Set();
   private sheetCounter = 0;
   private readonly numericBackend: NumericBackend;
+  private readonly locale: string | undefined;
+  private dateOrderPreference: DateOrderPreference;
+  private decimalSeparator: string;
+  private thousandsSeparator: string;
+  private readonly hasConfiguredDateOrderPreference: boolean;
+  private readonly hasConfiguredDecimalSeparator: boolean;
+  private readonly hasConfiguredThousandsSeparator: boolean;
 
   /**
    * Creates a new engine with optional persistence and grid sizing settings.
@@ -90,6 +107,13 @@ export class SpreadsheetEngine {
   constructor(options: EngineOptions = {}) {
     this.persistence = options.persistence ?? null;
     this.numericBackend = options.numericBackend ?? numberBackend;
+    this.locale = options.locale;
+    this.dateOrderPreference = options.dateOrderPreference ?? "browser";
+    this.decimalSeparator = normalizeSeparatorSetting(options.decimalSeparator);
+    this.thousandsSeparator = normalizeSeparatorSetting(options.thousandsSeparator);
+    this.hasConfiguredDateOrderPreference = options.dateOrderPreference !== undefined;
+    this.hasConfiguredDecimalSeparator = options.decimalSeparator !== undefined;
+    this.hasConfiguredThousandsSeparator = options.thousandsSeparator !== undefined;
     const rows = options.rows ?? DEFAULT_ROWS;
     const cols = options.cols ?? DEFAULT_COLS;
 
@@ -165,7 +189,14 @@ export class SpreadsheetEngine {
 
       const cell: CellData = sheet.cells[key] ?? { input: "", value: null };
       cell.input = input;
-      parseInput(cell, this.numericBackend);
+      parseInput(
+        cell,
+        this.numericBackend,
+        this.locale,
+        this.dateOrderPreference,
+        this.decimalSeparator,
+        this.thousandsSeparator,
+      );
       sheet.cells[key] = cell;
     });
   }
@@ -344,7 +375,14 @@ export class SpreadsheetEngine {
           );
           if (nextInput !== cell.input) {
             cell.input = nextInput;
-            parseInput(cell, this.numericBackend);
+            parseInput(
+              cell,
+              this.numericBackend,
+              this.locale,
+              this.dateOrderPreference,
+              this.decimalSeparator,
+              this.thousandsSeparator,
+            );
           }
         }
       }
@@ -495,13 +533,29 @@ export class SpreadsheetEngine {
   private initState(): Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder"> {
     const persisted = this.persistence?.load() ?? null;
     if (persisted) {
+      if (!this.hasConfiguredDateOrderPreference) {
+        this.dateOrderPreference = persisted.dateOrderPreference ?? "browser";
+      }
+      if (!this.hasConfiguredDecimalSeparator) {
+        this.decimalSeparator = normalizeSeparatorSetting(persisted.decimalSeparator);
+      }
+      if (!this.hasConfiguredThousandsSeparator) {
+        this.thousandsSeparator = normalizeSeparatorSetting(persisted.thousandsSeparator);
+      }
       for (const sheet of Object.values(persisted.sheets)) {
         sheet.borderEdges ??= {};
         sheet.merges ??= {};
         migrateLegacyBorders(sheet as Worksheet);
         normalizeSheetCellFormats(sheet as Worksheet);
         for (const cell of Object.values(sheet.cells)) {
-          parseInput(cell as CellData, this.numericBackend);
+          parseInput(
+            cell as CellData,
+            this.numericBackend,
+            this.locale,
+            this.dateOrderPreference,
+            this.decimalSeparator,
+            this.thousandsSeparator,
+          );
         }
       }
       recalculate(
@@ -526,7 +580,13 @@ export class SpreadsheetEngine {
   private persistState(): void {
     if (!this.persistence) return;
     const { sheets, sheetOrder } = this.state;
-    this.persistence.save({ sheets, sheetOrder });
+    this.persistence.save({
+      sheets,
+      sheetOrder,
+      dateOrderPreference: this.dateOrderPreference,
+      decimalSeparator: this.decimalSeparator,
+      thousandsSeparator: this.thousandsSeparator,
+    });
   }
 
   private doRecalc(): void {
@@ -535,5 +595,62 @@ export class SpreadsheetEngine {
 
   getNumericBackend(): NumericBackend {
     return this.numericBackend;
+  }
+
+  getLocale(): string | undefined {
+    return this.locale;
+  }
+
+  getDateOrderPreference(): DateOrderPreference {
+    return this.dateOrderPreference;
+  }
+
+  getSettings(): SpreadsheetSettings {
+    return {
+      dateOrderPreference: this.dateOrderPreference,
+      decimalSeparator: this.decimalSeparator,
+      thousandsSeparator: this.thousandsSeparator,
+    };
+  }
+
+  setSettings(settings: Partial<SpreadsheetSettings>): void {
+    const nextDateOrderPreference = settings.dateOrderPreference ?? this.dateOrderPreference;
+    const nextDecimalSeparator = settings.decimalSeparator === undefined
+      ? this.decimalSeparator
+      : normalizeSeparatorSetting(settings.decimalSeparator);
+    const nextThousandsSeparator = settings.thousandsSeparator === undefined
+      ? this.thousandsSeparator
+      : normalizeSeparatorSetting(settings.thousandsSeparator);
+
+    if (
+      this.dateOrderPreference === nextDateOrderPreference &&
+      this.decimalSeparator === nextDecimalSeparator &&
+      this.thousandsSeparator === nextThousandsSeparator
+    ) {
+      return;
+    }
+
+    this.dateOrderPreference = nextDateOrderPreference;
+    this.decimalSeparator = nextDecimalSeparator;
+    this.thousandsSeparator = nextThousandsSeparator;
+
+    this.updateDocument((document) => {
+      for (const sheet of Object.values(document.sheets)) {
+        for (const cell of Object.values(sheet.cells)) {
+          parseInput(
+            cell,
+            this.numericBackend,
+            this.locale,
+            this.dateOrderPreference,
+            this.decimalSeparator,
+            this.thousandsSeparator,
+          );
+        }
+      }
+    });
+  }
+
+  setDateOrderPreference(dateOrderPreference: DateOrderPreference): void {
+    this.setSettings({ dateOrderPreference });
   }
 }

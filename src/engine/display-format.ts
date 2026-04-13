@@ -4,6 +4,14 @@ import {
   formatNumericForDisplay,
   isNumericValue,
 } from "./numeric";
+import {
+  formatDateSerial,
+  formatDateTimeSerial,
+  formatTemporalDisplay,
+  formatTimeSerial,
+  type DateOrderPreference,
+  parseTemporalInput,
+} from "./temporal";
 
 export const DISPLAY_FORMAT_PLAIN_TEXT = "@";
 export const DISPLAY_FORMAT_NUMBER = "#,##0.00";
@@ -15,10 +23,7 @@ export const DISPLAY_FORMAT_DATE = "m/d/yyyy";
 export const DISPLAY_FORMAT_TIME = "h:mm:ss AM/PM";
 export const DISPLAY_FORMAT_DATE_TIME = "m/d/yyyy hh:mm:ss";
 export const DISPLAY_FORMAT_DURATION = "[h]:mm:ss";
-
 const SECONDS_PER_DAY = 24 * 60 * 60;
-const MILLISECONDS_PER_DAY = SECONDS_PER_DAY * 1000;
-const SPREADSHEET_EPOCH_UTC_MS = Date.UTC(1899, 11, 30);
 
 export function getCellDisplayFormat(
   format?: CellFormat,
@@ -88,39 +93,6 @@ function pad2(value: number): string {
   return String(value).padStart(2, "0");
 }
 
-function getSerialDateParts(serialValue: number) {
-  const totalSeconds = Math.round(serialValue * SECONDS_PER_DAY);
-  const dayOffset = Math.floor(totalSeconds / SECONDS_PER_DAY);
-  const secondsIntoDay = totalSeconds - (dayOffset * SECONDS_PER_DAY);
-  const date = new Date(SPREADSHEET_EPOCH_UTC_MS + (dayOffset * MILLISECONDS_PER_DAY));
-
-  return {
-    month: date.getUTCMonth() + 1,
-    day: date.getUTCDate(),
-    year: date.getUTCFullYear(),
-    hours24: Math.floor(secondsIntoDay / 3600),
-    minutes: Math.floor((secondsIntoDay % 3600) / 60),
-    seconds: secondsIntoDay % 60,
-  };
-}
-
-function formatDateSerial(serialValue: number): string {
-  const { month, day, year } = getSerialDateParts(serialValue);
-  return `${month}/${day}/${year}`;
-}
-
-function formatTimeSerial(serialValue: number): string {
-  const { hours24, minutes, seconds } = getSerialDateParts(serialValue);
-  const meridiem = hours24 >= 12 ? "PM" : "AM";
-  const hours12 = hours24 % 12 || 12;
-  return `${hours12}:${pad2(minutes)}:${pad2(seconds)} ${meridiem}`;
-}
-
-function formatDateTimeSerial(serialValue: number): string {
-  const { month, day, year, hours24, minutes, seconds } = getSerialDateParts(serialValue);
-  return `${month}/${day}/${year} ${hours24}:${pad2(minutes)}:${pad2(seconds)}`;
-}
-
 function formatDurationSerial(serialValue: number): string {
   const sign = serialValue < 0 ? "-" : "";
   const totalSeconds = Math.round(Math.abs(serialValue) * SECONDS_PER_DAY);
@@ -151,6 +123,9 @@ function formatTemporalSerial(
 export function formatCellScalarValue(
   value: CellValue,
   format?: CellFormat,
+  locale?: string,
+  decimalSeparator = "",
+  thousandsSeparator = "",
 ): string {
   if (value === null || value === undefined) return "";
   if (isError(value)) return value.toString();
@@ -161,14 +136,46 @@ export function formatCellScalarValue(
       const temporal = formatTemporalSerial(value.value, displayFormat);
       if (temporal !== null) return temporal;
     }
-    return formatNumericForDisplay(value, displayFormat);
+    return formatNumericForDisplay(value, displayFormat, {
+      locale,
+      decimalSeparator,
+      thousandsSeparator,
+    });
   }
   return String(value);
 }
 
 export function formatCellDisplayValue(
   cell: CellData | undefined,
+  locale?: string,
+  dateOrderPreference: DateOrderPreference = "browser",
+  decimalSeparator = "",
+  thousandsSeparator = "",
 ): string {
   if (!cell) return "";
-  return formatCellScalarValue(cell.value, cell.format);
+  const explicitDisplayFormat = getCellDisplayFormat(cell.format);
+  if (explicitDisplayFormat) {
+    return formatCellScalarValue(
+      cell.value,
+      cell.format,
+      locale,
+      decimalSeparator,
+      thousandsSeparator,
+    );
+  }
+
+  if (isNumericValue(cell.value)) {
+    const temporal = parseTemporalInput(cell.input, locale, dateOrderPreference);
+    if (temporal) {
+      return formatTemporalDisplay(cell.value.value, temporal.kind, locale, dateOrderPreference);
+    }
+  }
+
+  return formatCellScalarValue(
+    cell.value,
+    cell.format,
+    locale,
+    decimalSeparator,
+    thousandsSeparator,
+  );
 }

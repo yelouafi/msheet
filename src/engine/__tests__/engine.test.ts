@@ -5,8 +5,17 @@ import { cellKey } from "../core/cell-address";
 import { createBorderEdgeKey, getCellBorderStyle } from "../formatting";
 import { unwrapCellValue } from "../../test-utils/cell-values";
 
-function createEngine() {
-  return new SpreadsheetEngine({ persistence: null, rows: 20, cols: 10 });
+function createEngine(
+  locale?: string,
+  dateOrderPreference?: "browser" | "dmy" | "mdy" | "ymd",
+) {
+  return new SpreadsheetEngine({
+    persistence: null,
+    rows: 20,
+    cols: 10,
+    locale,
+    dateOrderPreference,
+  });
 }
 
 function firstSheetId(engine: SpreadsheetEngine) {
@@ -49,6 +58,80 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 0, 0)).toBe(1000);
     expect(cellValue(engine, sheetId, 0, 1)).toBe("0x10");
     expect(cellValue(engine, sheetId, 0, 2)).toBe("Infinity");
+  });
+
+  it("parses temporal literals into spreadsheet serial numbers", () => {
+    engine.setCellInput(sheetId, 0, 0, "1/2/2024");
+    engine.setCellInput(sheetId, 0, 1, "15:04:05");
+    engine.setCellInput(sheetId, 0, 2, "2024-01-02 15:04:05");
+
+    expect(cellValue(engine, sheetId, 0, 0)).toBe(45293);
+    expect(cellValue(engine, sheetId, 0, 1)).toBeCloseTo(0.6278356481481482);
+    expect(cellValue(engine, sheetId, 0, 2)).toBeCloseTo(45293.62783564815);
+  });
+
+  it("keeps ambiguous non-temporal slash input as text", () => {
+    engine.setCellInput(sheetId, 0, 0, "1/2");
+
+    expect(cellValue(engine, sheetId, 0, 0)).toBe("1/2");
+  });
+
+  it("parses locale-ordered slash dates using the engine locale", () => {
+    const gbEngine = createEngine("en-GB");
+    const gbSheetId = firstSheetId(gbEngine);
+
+    gbEngine.setCellInput(gbSheetId, 0, 0, "2/1/2024");
+
+    expect(cellValue(gbEngine, gbSheetId, 0, 0)).toBe(45293);
+  });
+
+  it("parses slash dates using the explicit date-order preference", () => {
+    const overrideEngine = createEngine("en-US", "dmy");
+    const overrideSheetId = firstSheetId(overrideEngine);
+
+    overrideEngine.setCellInput(overrideSheetId, 0, 0, "2/1/2024");
+
+    expect(cellValue(overrideEngine, overrideSheetId, 0, 0)).toBe(45293);
+  });
+
+  it("parses localized numeric literals using configured separators", () => {
+    const localizedEngine = new SpreadsheetEngine({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      locale: "en-US",
+      decimalSeparator: ",",
+      thousandsSeparator: ".",
+    });
+    const localizedSheetId = firstSheetId(localizedEngine);
+
+    localizedEngine.setCellInput(localizedSheetId, 0, 0, "1.234,5");
+
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 0)).toBe(1234.5);
+  });
+
+  it("reparses existing numeric text when separator settings change", () => {
+    engine.setCellInput(sheetId, 0, 0, "1.234,5");
+
+    expect(cellValue(engine, sheetId, 0, 0)).toBe("1.234,5");
+
+    engine.setSettings({
+      decimalSeparator: ",",
+      thousandsSeparator: ".",
+    });
+
+    expect(cellValue(engine, sheetId, 0, 0)).toBe(1234.5);
+  });
+
+  it("preserves space thousands separators in settings", () => {
+    engine.setSettings({
+      decimalSeparator: ",",
+      thousandsSeparator: " ",
+    });
+    engine.setCellInput(sheetId, 0, 0, "1 234,5");
+
+    expect(engine.getSettings().thousandsSeparator).toBe(" ");
+    expect(cellValue(engine, sheetId, 0, 0)).toBe(1234.5);
   });
 
   it("clears a cell when the input becomes empty", () => {

@@ -28,6 +28,12 @@ export interface NumericBackend {
   isInteger(value: NumericValue): boolean;
 }
 
+export interface NumericSeparatorSettings {
+  locale?: string;
+  decimalSeparator?: string;
+  thousandsSeparator?: string;
+}
+
 class NumericBackendError extends Error {
   constructor(message: string) {
     super(message);
@@ -37,6 +43,7 @@ class NumericBackendError extends Error {
 
 const NUMERIC_LITERAL_RE = /^[+-]?(?:(?:\d+\.?\d*)|(?:\.\d+))(?:[eE][+-]?\d+)?$/;
 const GENERAL_PRECISION = 15;
+const numericSeparatorCache = new Map<string, { decimalSeparator: string; thousandsSeparator: string }>();
 
 function shiftBase10(value: number, exponent: number): number {
   if (value === 0) return 0;
@@ -61,14 +68,41 @@ function normalizeExponent(text: string): string {
   return `${normalizedMantissa}e${normalizedExponent}`;
 }
 
+function resolveAutoNumericSeparators(locale?: string): { decimalSeparator: string; thousandsSeparator: string } {
+  const resolvedLocale = new Intl.NumberFormat(locale).resolvedOptions().locale;
+  const cached = numericSeparatorCache.get(resolvedLocale);
+  if (cached) return cached;
+
+  const parts = new Intl.NumberFormat(resolvedLocale).formatToParts(12345.6);
+  const resolved = {
+    decimalSeparator: parts.find((part) => part.type === "decimal")?.value ?? ".",
+    thousandsSeparator: parts.find((part) => part.type === "group")?.value ?? ",",
+  };
+  numericSeparatorCache.set(resolvedLocale, resolved);
+  return resolved;
+}
+
+export function resolveNumericSeparators(
+  settings: NumericSeparatorSettings = {},
+): { decimalSeparator: string; thousandsSeparator: string } {
+  const auto = resolveAutoNumericSeparators(settings.locale);
+  const decimalSeparator = settings.decimalSeparator || auto.decimalSeparator;
+  let thousandsSeparator = settings.thousandsSeparator || auto.thousandsSeparator;
+  if (thousandsSeparator === decimalSeparator) {
+    thousandsSeparator = "";
+  }
+  return { decimalSeparator, thousandsSeparator };
+}
+
 function formatGeneralNumber(value: number): string {
   const normalized = normalizeSignedZero(value);
   if (normalized === 0) return "0";
   return normalizeExponent(normalized.toPrecision(GENERAL_PRECISION));
 }
 
-function groupThousands(integerPart: string): string {
-  return integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+function groupThousands(integerPart: string, separator: string): string {
+  if (!separator) return integerPart;
+  return integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, separator);
 }
 
 interface StandardNumberFormat {
@@ -178,6 +212,76 @@ function parseFiniteNumber(text: string): NumberValue | null {
   if (!NUMERIC_LITERAL_RE.test(trimmed)) return null;
   const parsed = Number(trimmed);
   return Number.isFinite(parsed) ? wrapNumber(parsed, "parse") : null;
+}
+
+function normalizeLocalizedMantissa(
+  text: string,
+  decimalSeparator: string,
+  thousandsSeparator: string,
+): string | null {
+  const signMatch = text.match(/^([+-]?)(.*)$/);
+  if (!signMatch) return null;
+
+  const [, sign, unsignedText] = signMatch;
+  if (unsignedText === "") return null;
+
+  let integerPart = unsignedText;
+  let fractionPart: string | undefined;
+
+  if (decimalSeparator) {
+    const decimalParts = unsignedText.split(decimalSeparator);
+    if (decimalParts.length > 2) return null;
+    if (decimalParts.length === 2) {
+      [integerPart, fractionPart] = decimalParts;
+    }
+  }
+
+  if (
+    thousandsSeparator
+    && integerPart.includes(thousandsSeparator)
+  ) {
+    const groups = integerPart.split(thousandsSeparator);
+    if (groups.some((group) => group === "")) return null;
+    const [firstGroup = "", ...restGroups] = groups;
+    if (!/^\d{1,3}$/.test(firstGroup)) return null;
+    if (restGroups.some((group) => !/^\d{3}$/.test(group))) return null;
+    integerPart = groups.join("");
+  } else if (integerPart !== "" && !/^\d+$/.test(integerPart)) {
+    return null;
+  }
+
+  if (fractionPart !== undefined) {
+    if (thousandsSeparator && fractionPart.includes(thousandsSeparator)) return null;
+    if (!/^\d*$/.test(fractionPart)) return null;
+    if (integerPart === "" && fractionPart === "") return null;
+    return `${sign}${integerPart === "" ? "0" : integerPart}.${fractionPart}`;
+  }
+
+  if (integerPart === "") return null;
+  return `${sign}${integerPart}`;
+}
+
+export function parseNumericInputWithSeparators(
+  text: string,
+  settings: NumericSeparatorSettings = {},
+): NumberValue | null {
+  const trimmed = text.trim();
+  if (trimmed === "") return null;
+
+  const exponentMatch = trimmed.match(/^(.*?)([eE][+-]?\d+)?$/);
+  if (!exponentMatch) return null;
+
+  const [, mantissaText, exponentText = ""] = exponentMatch;
+  const { decimalSeparator, thousandsSeparator } = resolveNumericSeparators(settings);
+  const normalizedMantissa = normalizeLocalizedMantissa(
+    mantissaText,
+    decimalSeparator,
+    thousandsSeparator,
+  );
+  if (normalizedMantissa === null) return null;
+
+  const normalized = `${normalizedMantissa}${exponentText}`;
+  return parseFiniteNumber(normalized);
 }
 
 function roundHalfAwayFromZero(value: number, places: number): number {
@@ -302,13 +406,25 @@ export function numericEquals(a: NumericValue, b: NumericValue): boolean {
 export function formatNumericForDisplay(
   value: NumericValue,
   pattern?: string,
+  settings: NumericSeparatorSettings = {},
 ): string {
   const backend = getBackend(value);
   const trimmedPattern = pattern?.trim();
-  if (!trimmedPattern) return numericToCanonicalString(value);
+  const { decimalSeparator, thousandsSeparator } = resolveNumericSeparators(settings);
+  if (!trimmedPattern) {
+    const canonical = numericToCanonicalString(value);
+    const [mantissa, exponent] = canonical.split(/e/i);
+    const localizedMantissa = mantissa.replace(".", decimalSeparator);
+    return exponent ? `${localizedMantissa}e${exponent}` : localizedMantissa;
+  }
 
   const format = parseSimpleNumberFormat(trimmedPattern);
-  if (!format) return numericToCanonicalString(value);
+  if (!format) {
+    const canonical = numericToCanonicalString(value);
+    const [mantissa, exponent] = canonical.split(/e/i);
+    const localizedMantissa = mantissa.replace(".", decimalSeparator);
+    return exponent ? `${localizedMantissa}e${exponent}` : localizedMantissa;
+  }
 
   const raw = backend.toApproxNumber(value);
   const sign = raw < 0 ? "-" : "";
@@ -331,7 +447,7 @@ export function formatNumericForDisplay(
       : (format.showPositiveExponentSign ? "+" : "");
     const exponentDigits = String(Math.abs(exponentValue)).padStart(format.exponentDigits, "0");
     const mantissa = fractionPart.length > 0
-      ? `${integerPart}.${fractionPart}`
+      ? `${integerPart}${decimalSeparator}${fractionPart}`
       : integerPart;
     return `${sign}${format.prefix}${mantissa}E${exponentSign}${exponentDigits}${format.suffix}`;
   }
@@ -352,11 +468,11 @@ export function formatNumericForDisplay(
   );
 
   if (format.useGrouping) {
-    integerPart = groupThousands(integerPart);
+    integerPart = groupThousands(integerPart, thousandsSeparator);
   }
 
   const numberPortion = fractionPart.length > 0
-    ? `${integerPart}.${fractionPart}`
+    ? `${integerPart}${decimalSeparator}${fractionPart}`
     : integerPart;
   return `${sign}${format.prefix}${numberPortion}${format.suffix}`;
 }

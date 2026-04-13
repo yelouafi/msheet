@@ -45,13 +45,19 @@ function getAlignItems(
 
 export const CellRenderer = memo(function CellRenderer({ row, col }: CellRendererProps) {
   const cell = useCellData(row, col);
+  const locale = useSpreadsheetStore((s) => s.locale);
+  const dateOrderPreference = useSpreadsheetStore((s) => s.dateOrderPreference);
+  const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
+  const thousandsSeparator = useSpreadsheetStore((s) => s.thousandsSeparator);
   const isActive = useIsActiveCell(row, col);
   const isSelected = useIsSelected(row, col);
   const isEditing = useSpreadsheetStore((s) =>
     s.editingCell !== null && s.editingCell.row === row && s.editingCell.col === col,
   );
 
-  const displayValue = isEditing ? "" : formatCellValue(cell);
+  const displayValue = isEditing
+    ? ""
+    : formatCellValue(cell, locale, dateOrderPreference, decimalSeparator, thousandsSeparator);
   const align = getAlign(cell);
   const verticalAlign = getCellVerticalAlign(cell);
   const wrapStyle = getCellWrapStyle(cell);

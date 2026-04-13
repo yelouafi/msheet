@@ -25,4 +25,40 @@ describe("formatCellValue", () => {
       format: { displayFormat: "#,##0.00" },
     })).toBe("1,000.50");
   });
+
+  it("renders general numeric display using explicit separators", () => {
+    expect(formatCellValue({
+      input: "1.234,5",
+      value: numberBackend.fromNumber(1234.5),
+    }, undefined, "browser", ",", ".")).toBe("1234,5");
+  });
+
+  it("renders grouped numeric formats using explicit separators", () => {
+    expect(formatCellValue({
+      input: "1234.5",
+      value: numberBackend.fromNumber(1234.5),
+      format: { displayFormat: "#,##0.00" },
+    }, undefined, "browser", ",", ".")).toBe("1.234,50");
+  });
+
+  it("infers date display from temporal input when no explicit format is set", () => {
+    expect(formatCellValue({
+      input: "2024-01-02",
+      value: numberBackend.fromNumber(45293),
+    })).toBe("1/2/2024");
+  });
+
+  it("renders inferred temporal display using the provided locale", () => {
+    expect(formatCellValue({
+      input: "2/1/2024",
+      value: numberBackend.fromNumber(45293),
+    }, "en-GB")).toBe("02/01/2024");
+  });
+
+  it("renders inferred temporal display using the explicit date-order preference", () => {
+    expect(formatCellValue({
+      input: "2/1/2024",
+      value: numberBackend.fromNumber(45293),
+    }, "en-US", "dmy")).toBe("2/1/2024");
+  });
 });

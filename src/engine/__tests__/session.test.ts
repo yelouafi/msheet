@@ -6,8 +6,17 @@ import { cellKey } from "../core/cell-address";
 import { getCellBorderStyle } from "../formatting";
 import { unwrapCellValue } from "../../test-utils/cell-values";
 
-function createHarness() {
-  const engine = new SpreadsheetEngine({ persistence: null, rows: 20, cols: 10 });
+function createHarness(
+  locale?: string,
+  dateOrderPreference?: "browser" | "dmy" | "mdy" | "ymd",
+) {
+  const engine = new SpreadsheetEngine({
+    persistence: null,
+    rows: 20,
+    cols: 10,
+    locale,
+    dateOrderPreference,
+  });
   const session = new SpreadsheetSession(engine);
   return { engine, session };
 }
@@ -698,6 +707,46 @@ describe("SpreadsheetSession autofill", () => {
     expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("0.4");
     expect(engine.getCellData(sheetId, 4, 0)?.input).toBe("0.5");
     expect(cellValue(engine, session, 4, 0)).toBe(0.5);
+  });
+
+  it("extends date series when dragging down", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "1/1/2024");
+    engine.setCellInput(sheetId, 1, 0, "1/2/2024");
+
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    session.autofillSelectionTo({ row: 4, col: 0 });
+
+    expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("1/3/2024");
+    expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("1/4/2024");
+    expect(engine.getCellData(sheetId, 4, 0)?.input).toBe("1/5/2024");
+    expect(cellValue(engine, session, 4, 0)).toBe(45296);
+  });
+
+  it("extends date series using locale-ordered input", () => {
+    const { engine: gbEngine, session: gbSession } = createHarness("en-GB");
+    const sheetId = activeSheetId(gbSession);
+    gbEngine.setCellInput(sheetId, 0, 0, "1/1/2024");
+    gbEngine.setCellInput(sheetId, 1, 0, "2/1/2024");
+
+    gbSession.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    gbSession.autofillSelectionTo({ row: 3, col: 0 });
+
+    expect(gbEngine.getCellData(sheetId, 2, 0)?.input).toBe("3/1/2024");
+    expect(gbEngine.getCellData(sheetId, 3, 0)?.input).toBe("4/1/2024");
+    expect(unwrapCellValue(gbEngine.getCellData(sheetId, 3, 0)?.value ?? null)).toBe(45295);
+  });
+
+  it("reparses existing slash dates when the date-order preference changes", () => {
+    const { engine: overrideEngine } = createHarness("en-US");
+    const sheetId = overrideEngine.getState().sheetOrder[0];
+
+    overrideEngine.setCellInput(sheetId, 0, 0, "2/1/2024");
+    expect(unwrapCellValue(overrideEngine.getCellData(sheetId, 0, 0)?.value ?? null)).toBe(45323);
+
+    overrideEngine.setDateOrderPreference("dmy");
+
+    expect(unwrapCellValue(overrideEngine.getCellData(sheetId, 0, 0)?.value ?? null)).toBe(45293);
   });
 
   it("can undo an autofill operation", () => {

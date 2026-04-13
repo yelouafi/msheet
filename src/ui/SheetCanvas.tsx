@@ -94,6 +94,10 @@ function getOverflowTextClipRect(
   cell: CellData | undefined,
   selection: ReturnType<typeof useSpreadsheetStore.getState>["selection"],
   wrapStyle: CellWrapStyle,
+  locale: string,
+  dateOrderPreference: ReturnType<typeof useSpreadsheetStore.getState>["dateOrderPreference"],
+  decimalSeparator: string,
+  thousandsSeparator: string,
 ): CanvasCell["textClipRect"] {
   if (wrapStyle !== "overflow") {
     return {
@@ -114,7 +118,7 @@ function getOverflowTextClipRect(
     if (merge) return true;
 
     const neighbor = sheet.cells[cellKey(bounds.topLeft.row, col)];
-    if (formatCellValue(neighbor) !== "") return true;
+    if (formatCellValue(neighbor, locale, dateOrderPreference, decimalSeparator, thousandsSeparator) !== "") return true;
 
     const isActive =
       selection.activeCell.row === bounds.topLeft.row &&
@@ -154,6 +158,10 @@ function buildCanvasCells(
   activeSheetId: string,
   editingSheetId: string | null,
   editingCell: ReturnType<typeof useSpreadsheetStore.getState>["editingCell"],
+  locale: string,
+  dateOrderPreference: ReturnType<typeof useSpreadsheetStore.getState>["dateOrderPreference"],
+  decimalSeparator: string,
+  thousandsSeparator: string,
 ): CanvasCell[] {
   if (!sheet) return [];
 
@@ -192,7 +200,9 @@ function buildCanvasCells(
         bounds,
         rect,
         backgroundColor: getCellBackgroundColor(cell, isActive, isSelected),
-        displayValue: isEditing ? "" : formatCellValue(cell),
+        displayValue: isEditing
+          ? ""
+          : formatCellValue(cell, locale, dateOrderPreference, decimalSeparator, thousandsSeparator),
         textColor:
           cell?.value && isError(cell.value)
             ? "#cc0000"
@@ -208,6 +218,10 @@ function buildCanvasCells(
           cell,
           selection,
           wrapStyle,
+          locale,
+          dateOrderPreference,
+          decimalSeparator,
+          thousandsSeparator,
         ),
         font: getCanvasCellFont(cell),
         underline: textDecorations.underline,
@@ -483,7 +497,17 @@ export const SheetCanvas = memo(function SheetCanvas({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const textLayoutCacheRef = useRef(new Map<string, string[]>());
   const fontMetricsCacheRef = useRef(new Map<string, FontVerticalMetrics>());
-  const { sheets, activeSheetId, selection, editingCell, editingSheetId } = useSpreadsheetStore();
+  const {
+    sheets,
+    activeSheetId,
+    selection,
+    editingCell,
+    editingSheetId,
+    locale,
+    dateOrderPreference,
+    decimalSeparator,
+    thousandsSeparator,
+  } = useSpreadsheetStore();
   const sheet = sheets[activeSheetId];
 
   const surfaceWidth = Math.max(0, viewport.width - ROW_HEADER_WIDTH);
@@ -496,6 +520,10 @@ export const SheetCanvas = memo(function SheetCanvas({
     activeSheetId,
     editingSheetId,
     editingCell,
+    locale,
+    dateOrderPreference,
+    decimalSeparator,
+    thousandsSeparator,
   );
 
   useLayoutEffect(() => {

@@ -26,6 +26,7 @@ import {
   hasBorderEdgesInBounds,
   type BorderPreset,
 } from "../engine/formatting";
+import type { SpreadsheetSettings } from "../engine/settings";
 
 function useActiveCellFormat() {
   return useSpreadsheetStore((s) => {
@@ -48,7 +49,17 @@ export function Toolbar() {
   const splitSelectedCells = useSpreadsheetStore((s) => s.splitSelectedCells);
   const undo = useSpreadsheetStore((s) => s.undo);
   const redo = useSpreadsheetStore((s) => s.redo);
+  const dateOrderPreference = useSpreadsheetStore((s) => s.dateOrderPreference);
+  const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
+  const thousandsSeparator = useSpreadsheetStore((s) => s.thousandsSeparator);
+  const setSettings = useSpreadsheetStore((s) => s.setSettings);
   const fmt = useActiveCellFormat();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settings: SpreadsheetSettings = {
+    dateOrderPreference,
+    decimalSeparator,
+    thousandsSeparator,
+  };
   const currentDisplayFormat = fmt?.displayFormat;
   const currentWrapStyle = fmt?.wrapStyle ?? "overflow";
   const canMerge = useSpreadsheetStore((s) => {
@@ -163,6 +174,20 @@ export function Toolbar() {
           onChange={(e) => formatSelectedCells({ bgColor: e.target.value })}
         />
       </label>
+      <Separator />
+      <ToolButton title="Settings" onClick={() => setSettingsOpen(true)}>
+        <GearIcon />
+      </ToolButton>
+      {settingsOpen ? (
+        <SettingsModal
+          initialSettings={settings}
+          onCancel={() => setSettingsOpen(false)}
+          onSave={(nextSettings) => {
+            setSettings(nextSettings);
+            setSettingsOpen(false);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -182,6 +207,7 @@ function ToolButton({
 }) {
   return (
     <button
+      type="button"
       className={`px-2 py-1 text-[13px] rounded min-w-[28px] h-[26px] flex items-center justify-center ${
         disabled
           ? "text-gray-400 cursor-not-allowed"
@@ -189,6 +215,7 @@ function ToolButton({
       } ${active ? "bg-gray-200" : ""}`}
       onClick={onClick}
       title={title}
+      aria-label={title}
       disabled={disabled}
     >
       {children}
@@ -237,6 +264,12 @@ type DisplayFormatMenuOption = {
   displayFormat?: string;
   preview?: string;
 };
+
+const DATE_ORDER_OPTIONS: Array<{ value: SpreadsheetSettings["dateOrderPreference"]; label: string }> = [
+  { value: "browser", label: "Auto" },
+  { value: "dmy", label: "DMY" },
+  { value: "mdy", label: "MDY" },
+];
 
 const DISPLAY_FORMAT_MENU_SECTIONS: DisplayFormatMenuOption[][] = [
   [
@@ -406,6 +439,139 @@ function FormatShortcutButton({
     >
       {children}
     </button>
+  );
+}
+
+function GearIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+      <path
+        d="M5.8 1.2h2.4l.3 1.4c.4.1.8.3 1.1.5l1.3-.7 1.7 1.7-.7 1.3c.2.3.4.7.5 1.1l1.4.3v2.4l-1.4.3c-.1.4-.3.8-.5 1.1l.7 1.3-1.7 1.7-1.3-.7c-.3.2-.7.4-1.1.5l-.3 1.4H5.8l-.3-1.4c-.4-.1-.8-.3-1.1-.5l-1.3.7-1.7-1.7.7-1.3c-.2-.3-.4-.7-.5-1.1L1 8.2V5.8l1.4-.3c.1-.4.3-.8.5-1.1l-.7-1.3 1.7-1.7 1.3.7c.3-.2.7-.4 1.1-.5z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.1"
+        strokeLinejoin="round"
+      />
+      <circle cx="7" cy="7" r="2.1" fill="none" stroke="currentColor" strokeWidth="1.1" />
+    </svg>
+  );
+}
+
+function SettingsModal({
+  initialSettings,
+  onCancel,
+  onSave,
+}: {
+  initialSettings: SpreadsheetSettings;
+  onCancel: () => void;
+  onSave: (settings: SpreadsheetSettings) => void;
+}) {
+  const dialogId = useId();
+  const [draft, setDraft] = useState<SpreadsheetSettings>(initialSettings);
+
+  useEffect(() => {
+    setDraft(initialSettings);
+  }, [initialSettings]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onCancel();
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [onCancel]);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onCancel();
+      }}
+    >
+      <div
+        id={dialogId}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Global settings"
+        className="w-full max-w-[420px] rounded-2xl border border-gray-200 bg-white p-5 shadow-[0_24px_64px_rgba(15,23,42,0.24)]"
+      >
+        <div className="flex items-center justify-between">
+          <h2 className="text-[18px] font-semibold text-gray-900">Settings</h2>
+          <button
+            type="button"
+            className="rounded-md px-2 py-1 text-[13px] text-gray-500 hover:bg-gray-100"
+            onClick={onCancel}
+            aria-label="Close settings"
+          >
+            Close
+          </button>
+        </div>
+        <div className="mt-4 space-y-4">
+          <label className="block">
+            <span className="mb-1 block text-[13px] font-medium text-gray-700">Date order</span>
+            <select
+              className="h-[36px] w-full rounded-lg border border-gray-300 bg-white px-3 text-[14px] text-gray-800"
+              value={draft.dateOrderPreference}
+              onChange={(event) => setDraft((current) => ({
+                ...current,
+                dateOrderPreference: event.target.value as SpreadsheetSettings["dateOrderPreference"],
+              }))}
+            >
+              {DATE_ORDER_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-[13px] font-medium text-gray-700">Decimal separator</span>
+            <input
+              type="text"
+              className="h-[36px] w-full rounded-lg border border-gray-300 px-3 text-[14px] text-gray-800"
+              value={draft.decimalSeparator}
+              placeholder="Auto / browser"
+              onChange={(event) => setDraft((current) => ({
+                ...current,
+                decimalSeparator: event.target.value,
+              }))}
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-[13px] font-medium text-gray-700">Thousands separator</span>
+            <input
+              type="text"
+              className="h-[36px] w-full rounded-lg border border-gray-300 px-3 text-[14px] text-gray-800"
+              value={draft.thousandsSeparator}
+              placeholder="Auto / browser"
+              onChange={(event) => setDraft((current) => ({
+                ...current,
+                thousandsSeparator: event.target.value,
+              }))}
+            />
+          </label>
+          <p className="text-[12px] text-gray-500">
+            Leave separator fields empty to follow the browser defaults.
+          </p>
+        </div>
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            type="button"
+            className="rounded-lg border border-gray-300 px-3 py-2 text-[13px] text-gray-700 hover:bg-gray-50"
+            onClick={onCancel}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="rounded-lg bg-blue-600 px-3 py-2 text-[13px] font-medium text-white hover:bg-blue-700"
+            onClick={() => onSave(draft)}
+          >
+            Apply
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 

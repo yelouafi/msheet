@@ -45,7 +45,17 @@ import { createSelection, getSelectionBounds, iterateSelection } from "./selecti
 import type { SpreadsheetDocumentState } from "./document-state";
 import type { SpreadsheetRuntimeState } from "./runtime-state";
 import type { NumericBackend, NumericValue } from "./numeric";
-import { numericToApproxNumber } from "./numeric";
+import {
+  formatNumericForDisplay,
+  numericToApproxNumber,
+  parseNumericInputWithSeparators,
+} from "./numeric";
+import {
+  type DateOrderPreference,
+  formatTemporalInput,
+  parseTemporalInput,
+  type TemporalInputKind,
+} from "./temporal";
 import {
   getMergeBounds,
   normalizeBounds,
@@ -77,18 +87,50 @@ interface SelectedCellUnit {
   bounds: RectBounds;
 }
 
+type SeriesInputKind = "number" | TemporalInputKind;
+
+interface ParsedSeriesInput {
+  kind: SeriesInputKind;
+  value: NumericValue;
+}
+
 function mod(value: number, size: number): number {
   return ((value % size) + size) % size;
 }
 
-function parseNumericInput(
+function parseSeriesInput(
   input: string | undefined,
   numeric: NumericBackend,
-): NumericValue | null {
+  locale?: string,
+  dateOrderPreference: DateOrderPreference = "browser",
+  decimalSeparator = "",
+  thousandsSeparator = "",
+): ParsedSeriesInput | null {
   if (input === undefined) return null;
   const trimmed = input.trim();
   if (trimmed === "" || isFormulaInput(trimmed)) return null;
-  return numeric.parseInput(trimmed);
+
+  const numericValue = parseNumericInputWithSeparators(trimmed, {
+    locale,
+    decimalSeparator,
+    thousandsSeparator,
+  });
+  if (numericValue) {
+    return {
+      kind: "number",
+      value: numericValue,
+    };
+  }
+
+  const temporal = parseTemporalInput(trimmed, locale, dateOrderPreference);
+  if (temporal) {
+    return {
+      kind: temporal.kind,
+      value: numeric.fromNumber(temporal.serialNumber),
+    };
+  }
+
+  return null;
 }
 
 function isArithmeticSeries(
@@ -107,11 +149,30 @@ function isArithmeticSeries(
   return true;
 }
 
-function formatSeriesValue(value: NumericValue, numeric: NumericBackend): string {
-  if (Math.abs(numericToApproxNumber(value)) < SERIES_EPSILON) {
-    return numeric.toCanonicalString(numeric.fromNumber(0));
+function formatSeriesValue(
+  value: NumericValue,
+  numeric: NumericBackend,
+  kind: SeriesInputKind,
+  locale?: string,
+  dateOrderPreference: DateOrderPreference = "browser",
+  decimalSeparator = "",
+  thousandsSeparator = "",
+): string {
+  if (kind !== "number") {
+    return formatTemporalInput(numericToApproxNumber(value), kind, locale, dateOrderPreference);
   }
-  return numeric.toCanonicalString(value);
+  if (Math.abs(numericToApproxNumber(value)) < SERIES_EPSILON) {
+    return formatNumericForDisplay(numeric.fromNumber(0), undefined, {
+      locale,
+      decimalSeparator,
+      thousandsSeparator,
+    });
+  }
+  return formatNumericForDisplay(value, undefined, {
+    locale,
+    decimalSeparator,
+    thousandsSeparator,
+  });
 }
 
 /**
@@ -549,7 +610,14 @@ export class SpreadsheetSession {
               value: null,
               format: cloneCellFormat(srcCell.format),
             };
-            parseInput(newCell, this.engine.getNumericBackend());
+            parseInput(
+              newCell,
+              this.engine.getNumericBackend(),
+              this.engine.getLocale(),
+              this.engine.getDateOrderPreference(),
+              this.engine.getSettings().decimalSeparator,
+              this.engine.getSettings().thousandsSeparator,
+            );
             sheet.cells[dstKey] = newCell;
           }
         }
@@ -1218,7 +1286,14 @@ export class SpreadsheetSession {
               input,
               value: null,
             };
-            parseInput(cell, this.engine.getNumericBackend());
+            parseInput(
+              cell,
+              this.engine.getNumericBackend(),
+              this.engine.getLocale(),
+              this.engine.getDateOrderPreference(),
+              this.engine.getSettings().decimalSeparator,
+              this.engine.getSettings().thousandsSeparator,
+            );
             sheet.cells[dstKey] = cell;
           }
         }
@@ -1260,6 +1335,8 @@ export class SpreadsheetSession {
         const sheet = document.sheets[this.state.activeSheetId];
         if (!sheet) return;
         const numeric = this.engine.getNumericBackend();
+        const locale = this.engine.getLocale();
+        const { dateOrderPreference, decimalSeparator, thousandsSeparator } = this.engine.getSettings();
 
         const sourceRows = plan.source.bottomRight.row - plan.source.topLeft.row + 1;
         const sourceCols = plan.source.bottomRight.col - plan.source.topLeft.col + 1;
@@ -1267,16 +1344,23 @@ export class SpreadsheetSession {
 
         const getSeriesInput = (coord: CellCoord): string | null => {
           if (isVertical) {
-            const values: NumericValue[] = [];
+            const seriesInputs: ParsedSeriesInput[] = [];
             for (let row = plan.source.topLeft.row; row <= plan.source.bottomRight.row; row++) {
-              const value = parseNumericInput(
+              const value = parseSeriesInput(
                 sheet.cells[cellKey(row, coord.col)]?.input,
                 numeric,
+                locale,
+                dateOrderPreference,
+                decimalSeparator,
+                thousandsSeparator,
               );
               if (value === null) return null;
-              values.push(value);
+              seriesInputs.push(value);
             }
 
+            if (!seriesInputs.every((entry) => entry.kind === seriesInputs[0].kind)) return null;
+            const kind = seriesInputs[0].kind;
+            const values = seriesInputs.map((entry) => entry.value);
             if (!isArithmeticSeries(values, numeric)) return null;
 
             const step = numeric.sub(values[1], values[0]);
@@ -1292,19 +1376,34 @@ export class SpreadsheetSession {
               plan.direction === "down"
                 ? numeric.add(base, numeric.mul(step, numeric.fromNumber(distance)))
                 : numeric.sub(base, numeric.mul(step, numeric.fromNumber(distance)));
-            return formatSeriesValue(nextValue, numeric);
-          }
-
-          const values: NumericValue[] = [];
-          for (let col = plan.source.topLeft.col; col <= plan.source.bottomRight.col; col++) {
-            const value = parseNumericInput(
-              sheet.cells[cellKey(coord.row, col)]?.input,
+            return formatSeriesValue(
+              nextValue,
               numeric,
+              kind,
+              locale,
+              dateOrderPreference,
+              decimalSeparator,
+              thousandsSeparator,
             );
-            if (value === null) return null;
-            values.push(value);
           }
 
+          const seriesInputs: ParsedSeriesInput[] = [];
+          for (let col = plan.source.topLeft.col; col <= plan.source.bottomRight.col; col++) {
+              const value = parseSeriesInput(
+                sheet.cells[cellKey(coord.row, col)]?.input,
+                numeric,
+                locale,
+                dateOrderPreference,
+                decimalSeparator,
+                thousandsSeparator,
+              );
+            if (value === null) return null;
+            seriesInputs.push(value);
+          }
+
+          if (!seriesInputs.every((entry) => entry.kind === seriesInputs[0].kind)) return null;
+          const kind = seriesInputs[0].kind;
+          const values = seriesInputs.map((entry) => entry.value);
           if (!isArithmeticSeries(values, numeric)) return null;
 
           const step = numeric.sub(values[1], values[0]);
@@ -1320,7 +1419,15 @@ export class SpreadsheetSession {
             plan.direction === "right"
               ? numeric.add(base, numeric.mul(step, numeric.fromNumber(distance)))
               : numeric.sub(base, numeric.mul(step, numeric.fromNumber(distance)));
-          return formatSeriesValue(nextValue, numeric);
+          return formatSeriesValue(
+            nextValue,
+            numeric,
+            kind,
+            locale,
+            dateOrderPreference,
+            decimalSeparator,
+            thousandsSeparator,
+          );
         };
 
         for (let row = plan.extension.topLeft.row; row <= plan.extension.bottomRight.row; row++) {
@@ -1344,7 +1451,14 @@ export class SpreadsheetSession {
                 value: null,
                 format: cloneCellFormat(srcCell?.format),
               };
-              parseInput(cell, numeric);
+              parseInput(
+                cell,
+                numeric,
+                this.engine.getLocale(),
+                this.engine.getDateOrderPreference(),
+                this.engine.getSettings().decimalSeparator,
+                this.engine.getSettings().thousandsSeparator,
+              );
               sheet.cells[dstKey] = cell;
               continue;
             }
@@ -1363,7 +1477,14 @@ export class SpreadsheetSession {
               value: null,
               format: cloneCellFormat(srcCell.format),
             };
-            parseInput(cell, numeric);
+            parseInput(
+              cell,
+              numeric,
+              this.engine.getLocale(),
+              this.engine.getDateOrderPreference(),
+              this.engine.getSettings().decimalSeparator,
+              this.engine.getSettings().thousandsSeparator,
+            );
             sheet.cells[dstKey] = cell;
           }
         }

@@ -1,4 +1,5 @@
 import type { Worksheet } from "../engine/core/types";
+import type { DateOrderPreference } from "../engine/temporal";
 
 const STORAGE_KEY = "msheet-data";
 const SAVE_DEBOUNCE_MS = 500;
@@ -6,6 +7,9 @@ const SAVE_DEBOUNCE_MS = 500;
 export interface PersistedState {
   sheets: Record<string, Worksheet>;
   sheetOrder: string[];
+  dateOrderPreference?: DateOrderPreference;
+  decimalSeparator?: string;
+  thousandsSeparator?: string;
 }
 
 export function saveState(state: PersistedState): void {
@@ -25,6 +29,9 @@ export function loadState(): PersistedState | null {
     return {
       sheets: data.sheets,
       sheetOrder: data.sheetOrder,
+      dateOrderPreference: data.dateOrderPreference,
+      decimalSeparator: data.decimalSeparator,
+      thousandsSeparator: data.thousandsSeparator,
     };
   } catch {
     return null;

@@ -1381,6 +1381,51 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("updates global settings from the toolbar modal", async () => {
+    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, locale: "en-US" });
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const canvas = getGridCanvas(container);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "2/1/2024");
+      store.setCellInput(0, 1, "1.234,5");
+    });
+
+    clickCell(container, 0, 0);
+    await user.click(within(container).getByRole("button", { name: "Settings" }));
+
+    const dialog = within(container).getByRole("dialog", { name: "Global settings" });
+    await user.selectOptions(within(dialog).getByLabelText("Date order"), "dmy");
+    await user.clear(within(dialog).getByLabelText("Decimal separator"));
+    await user.type(within(dialog).getByLabelText("Decimal separator"), ",");
+    await user.clear(within(dialog).getByLabelText("Thousands separator"));
+    await user.type(within(dialog).getByLabelText("Thousands separator"), ".");
+    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+
+    await waitFor(() => {
+      const store = useSpreadsheetStore.getState();
+      expect(store.dateOrderPreference).toBe("dmy");
+      expect(store.decimalSeparator).toBe(",");
+      expect(store.thousandsSeparator).toBe(".");
+      expect(
+        unwrapCellValue(
+          store.getActiveSheet().cells["0,0"]?.value ?? null,
+        ),
+      ).toBe(45293);
+      expect(
+        unwrapCellValue(
+          store.getActiveSheet().cells["0,1"]?.value ?? null,
+        ),
+      ).toBe(1234.5);
+      expect(findLastCanvasTextOperation(canvas, "2/1/2024")).toBeDefined();
+      expect(findLastCanvasTextOperation(canvas, "1234,5")).toBeDefined();
+    });
+
+    expect(within(container).queryByRole("dialog", { name: "Global settings" })).toBeNull();
+  });
+
   it("shows the leading digits when a right-aligned numeric overflow is blocked on the left", async () => {
     const { container } = render(<Spreadsheet />);
     const canvas = getGridCanvas(container);
