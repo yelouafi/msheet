@@ -8,7 +8,34 @@ import { isNumericValue } from "../engine/numeric";
 import type { DateOrderPreference } from "../engine/temporal";
 
 const DISPLAY_CACHE_LIMIT = 4096;
-const displayCache = new Map<string, FormattedCellDisplay>();
+
+interface DisplayCacheNode {
+  children: Map<string, DisplayCacheNode>;
+  value?: DisplayCacheEntry;
+}
+
+interface DisplayCachePathSegment {
+  node: DisplayCacheNode;
+  key: string;
+}
+
+interface DisplayCacheEntry {
+  result: FormattedCellDisplay;
+  leaf: DisplayCacheNode;
+  path: DisplayCachePathSegment[];
+  older?: DisplayCacheEntry;
+  newer?: DisplayCacheEntry;
+}
+
+const displayCacheRoot: DisplayCacheNode = {
+  children: new Map(),
+};
+let displayCacheSize = 0;
+let oldestDisplayCacheEntry: DisplayCacheEntry | undefined;
+let newestDisplayCacheEntry: DisplayCacheEntry | undefined;
+
+export const EMPTY_CELL_DISPLAY: FormattedCellDisplay = Object.freeze({ text: "" });
+export type CellDisplayResolver = (cell: CellData | undefined) => FormattedCellDisplay;
 
 function getCellValueCacheToken(value: CellValue): string {
   if (value === null || value === undefined) return "null";
@@ -19,33 +46,190 @@ function getCellValueCacheToken(value: CellValue): string {
   return `u:${String(value)}`;
 }
 
-function getDisplayCacheKey(
-  cell: CellData,
+function getDisplayCacheNode(
+  node: DisplayCacheNode,
+  key: string,
+): DisplayCacheNode | undefined {
+  return node.children.get(key);
+}
+
+function getOrCreateDisplayCacheNode(
+  node: DisplayCacheNode,
+  key: string,
+  path: DisplayCachePathSegment[],
+): DisplayCacheNode {
+  path.push({ node, key });
+  const existing = node.children.get(key);
+  if (existing) return existing;
+
+  const child: DisplayCacheNode = { children: new Map() };
+  node.children.set(key, child);
+  return child;
+}
+
+function unlinkDisplayCacheEntry(entry: DisplayCacheEntry): void {
+  if (entry.older) {
+    entry.older.newer = entry.newer;
+  } else {
+    oldestDisplayCacheEntry = entry.newer;
+  }
+
+  if (entry.newer) {
+    entry.newer.older = entry.older;
+  } else {
+    newestDisplayCacheEntry = entry.older;
+  }
+
+  entry.older = undefined;
+  entry.newer = undefined;
+}
+
+function linkDisplayCacheEntry(entry: DisplayCacheEntry): void {
+  entry.older = newestDisplayCacheEntry;
+  entry.newer = undefined;
+
+  if (newestDisplayCacheEntry) {
+    newestDisplayCacheEntry.newer = entry;
+  } else {
+    oldestDisplayCacheEntry = entry;
+  }
+
+  newestDisplayCacheEntry = entry;
+}
+
+function touchDisplayCacheEntry(entry: DisplayCacheEntry): void {
+  if (newestDisplayCacheEntry === entry) return;
+  unlinkDisplayCacheEntry(entry);
+  linkDisplayCacheEntry(entry);
+}
+
+function pruneDisplayCachePath(path: DisplayCachePathSegment[]): void {
+  for (let index = path.length - 1; index >= 0; index--) {
+    const { node, key } = path[index];
+    const child = node.children.get(key);
+    if (!child || child.value || child.children.size > 0) {
+      break;
+    }
+    node.children.delete(key);
+  }
+}
+
+function evictOldestDisplayCacheEntry(): void {
+  const entry = oldestDisplayCacheEntry;
+  if (!entry) return;
+
+  unlinkDisplayCacheEntry(entry);
+  entry.leaf.value = undefined;
+  pruneDisplayCachePath(entry.path);
+  displayCacheSize--;
+}
+
+function getCachedDisplayEntry(
+  localeKey: string,
+  dateOrderPreference: DateOrderPreference,
+  decimalSeparator: string,
+  thousandsSeparator: string,
+  input: string,
+  displayFormat: string,
+  valueToken: string,
+): DisplayCacheEntry | undefined {
+  let node = getDisplayCacheNode(displayCacheRoot, localeKey);
+  if (!node) return undefined;
+
+  node = getDisplayCacheNode(node, dateOrderPreference);
+  if (!node) return undefined;
+
+  node = getDisplayCacheNode(node, decimalSeparator);
+  if (!node) return undefined;
+
+  node = getDisplayCacheNode(node, thousandsSeparator);
+  if (!node) return undefined;
+
+  node = getDisplayCacheNode(node, input);
+  if (!node) return undefined;
+
+  node = getDisplayCacheNode(node, displayFormat);
+  if (!node) return undefined;
+
+  node = getDisplayCacheNode(node, valueToken);
+  return node?.value;
+}
+
+function cacheDisplayResult(
+  localeKey: string,
+  dateOrderPreference: DateOrderPreference,
+  decimalSeparator: string,
+  thousandsSeparator: string,
+  input: string,
+  displayFormat: string,
+  valueToken: string,
+  result: FormattedCellDisplay,
+): FormattedCellDisplay {
+  while (displayCacheSize >= DISPLAY_CACHE_LIMIT) {
+    evictOldestDisplayCacheEntry();
+  }
+
+  const path: DisplayCachePathSegment[] = [];
+  let node = getOrCreateDisplayCacheNode(displayCacheRoot, localeKey, path);
+  node = getOrCreateDisplayCacheNode(node, dateOrderPreference, path);
+  node = getOrCreateDisplayCacheNode(node, decimalSeparator, path);
+  node = getOrCreateDisplayCacheNode(node, thousandsSeparator, path);
+  node = getOrCreateDisplayCacheNode(node, input, path);
+  node = getOrCreateDisplayCacheNode(node, displayFormat, path);
+  node = getOrCreateDisplayCacheNode(node, valueToken, path);
+
+  if (node.value) {
+    node.value.result = result;
+    touchDisplayCacheEntry(node.value);
+    return result;
+  }
+
+  const entry: DisplayCacheEntry = {
+    result,
+    leaf: node,
+    path,
+  };
+  node.value = entry;
+  linkDisplayCacheEntry(entry);
+  displayCacheSize++;
+  return result;
+}
+
+function resetDisplayCache(): void {
+  displayCacheRoot.children.clear();
+  displayCacheSize = 0;
+  oldestDisplayCacheEntry = undefined;
+  newestDisplayCacheEntry = undefined;
+}
+
+export function __resetDisplayCacheForTests(): void {
+  resetDisplayCache();
+}
+
+export function createCellDisplayResolver(
   locale?: string,
   dateOrderPreference: DateOrderPreference = "browser",
   decimalSeparator = "",
   thousandsSeparator = "",
-): string {
-  return JSON.stringify([
-    locale ?? "",
-    dateOrderPreference,
-    decimalSeparator,
-    thousandsSeparator,
-    cell.input,
-    cell.format?.displayFormat ?? "",
-    getCellValueCacheToken(cell.value),
-  ]);
-}
+): CellDisplayResolver {
+  const localCache = new WeakMap<CellData, FormattedCellDisplay>();
 
-function cacheDisplayResult(
-  key: string,
-  value: FormattedCellDisplay,
-): FormattedCellDisplay {
-  if (displayCache.size >= DISPLAY_CACHE_LIMIT) {
-    displayCache.clear();
-  }
-  displayCache.set(key, value);
-  return value;
+  return (cell) => {
+    if (!cell) return EMPTY_CELL_DISPLAY;
+
+    const cached = localCache.get(cell);
+    if (cached) return cached;
+
+    const display = formatCellDisplay(
+      cell,
+      locale,
+      dateOrderPreference,
+      decimalSeparator,
+      thousandsSeparator,
+    );
+    localCache.set(cell, display);
+    return display;
+  };
 }
 
 export function formatCellDisplay(
@@ -56,21 +240,34 @@ export function formatCellDisplay(
   thousandsSeparator = "",
 ): FormattedCellDisplay {
   if (!cell) {
-    return { text: "" };
+    return EMPTY_CELL_DISPLAY;
   }
 
-  const key = getDisplayCacheKey(
-    cell,
-    locale,
+  const localeKey = locale ?? "";
+  const displayFormat = cell.format?.displayFormat ?? "";
+  const valueToken = getCellValueCacheToken(cell.value);
+  const cached = getCachedDisplayEntry(
+    localeKey,
     dateOrderPreference,
     decimalSeparator,
     thousandsSeparator,
+    cell.input,
+    displayFormat,
+    valueToken,
   );
-  const cached = displayCache.get(key);
-  if (cached) return cached;
+  if (cached) {
+    touchDisplayCacheEntry(cached);
+    return cached.result;
+  }
 
   return cacheDisplayResult(
-    key,
+    localeKey,
+    dateOrderPreference,
+    decimalSeparator,
+    thousandsSeparator,
+    cell.input,
+    displayFormat,
+    valueToken,
     resolveCellDisplay(
       cell,
       locale,

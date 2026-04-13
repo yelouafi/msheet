@@ -15,6 +15,15 @@ We now have:
 - A display benchmark harness in `src/engine/__benchmarks__/display-format.bench.ts`
 - A UI-layer combined display wrapper and memo in `src/ui/cell-display.ts`
 
+The latest follow-up pass also added:
+
+- A nested-map LRU-style display memo in `src/ui/cell-display.ts`
+- A reusable overflow clip helper in `src/ui/overflow-clip.ts`
+- A blank-neighbor fast path for overflow blocking
+- Per-pass/per-view display resolvers for `SheetCanvas` and Grid measurement loops
+- A cache-behavior regression test in `src/ui/__tests__/cell-display.test.ts`
+- An overflow clip benchmark case in `src/engine/__benchmarks__/display-format.bench.ts`
+
 ## Implemented Features
 
 The current dialect supports:
@@ -35,21 +44,15 @@ The current dialect supports:
 
 ## Performance Work Already Done
 
-The latest optimization pass:
+The latest optimization passes:
 
 - Added a combined engine display result: `{ text, color? }`
 - Switched visible-cell UI callers to consume one combined display payload instead of selecting format sections twice
 - Added a small rendered-cell memo in `src/ui/cell-display.ts`
-
-This memo is keyed by:
-
-- locale
-- date-order preference
-- decimal separator
-- thousands separator
-- `cell.input`
-- `cell.format?.displayFormat`
-- normalized value token
+- Replaced JSON-stringified UI cache keys with a nested-map LRU path
+- Replaced full-cache clears with bounded eviction
+- Added a cheap blank-neighbor fast path in overflow clipping
+- Reused display formatting work in `SheetCanvas` and Grid measurement flows
 
 ## Latest Benchmark Command
 
@@ -61,20 +64,21 @@ npm run bench:display-format
 
 ## Latest Benchmark Baseline
 
-From the latest successful run:
+From the latest successful run on `2026-04-13`:
 
-- `formatCellDisplay general numeric`: about `3.07M ops/sec`
-- `formatCellDisplay cached custom currency`: about `2.38M ops/sec`
-- `formatCellDisplay cached custom fraction`: about `3.31M ops/sec`
-- `formatCellDisplay cached custom date-time`: about `2.47M ops/sec`
-- `formatCellDisplay combined text + color`: about `2.64M ops/sec`
-- `formatCellValue + getCellDisplayColor via memoized wrappers`: about `1.42M ops/sec`
-- `viewport-sized mixed formatting pass`: about `5,159 ops/sec`, mean about `0.194ms`
-- `compileDisplayFormat unique patterns`: about `312k ops/sec`
+- `formatCellDisplay general numeric`: about `7.94M ops/sec`
+- `formatCellDisplay cached custom currency`: about `7.61M ops/sec`
+- `formatCellDisplay cached custom fraction`: about `7.37M ops/sec`
+- `formatCellDisplay cached custom date-time`: about `8.42M ops/sec`
+- `formatCellDisplay combined text + color`: about `6.85M ops/sec`
+- `formatCellValue + getCellDisplayColor via memoized wrappers`: about `4.15M ops/sec`
+- `viewport-sized mixed formatting pass`: about `9,851 ops/sec`, mean about `0.102ms`
+- `overflow clip neighbor scan`: about `113.6k ops/sec`
+- `compileDisplayFormat unique patterns`: about `305k ops/sec`
 
 ## Verification Status
 
-Last verified successfully with:
+Last verified successfully on `2026-04-13` with:
 
 ```bash
 npm test
@@ -84,42 +88,7 @@ npm run bench:display-format
 
 ## Most Likely Next Optimizations
 
-### 1. Replace `JSON.stringify(...)` cache keys
-
-Current hot code:
-
-- `src/ui/cell-display.ts`
-
-The UI display memo currently builds cache keys with `JSON.stringify(...)`. That is simple and correct, but it likely leaves performance on the table. A cheaper composite key strategy or nested `Map` structure is the next most promising improvement.
-
-### 2. Avoid whole-cache clears
-
-Current behavior:
-
-- `DISPLAY_CACHE_LIMIT = 4096`
-- full `displayCache.clear()` when the limit is reached
-
-This creates periodic cliffs. Replace it with a tiny LRU or FIFO eviction scheme.
-
-### 3. Add a cheap “visually empty” path for overflow blocking
-
-Current hot path:
-
-- `src/ui/SheetCanvas.tsx`
-- `getOverflowTextClipRect`
-
-That path still calls full formatting on neighbor cells only to decide whether overflow is blocked. A fast path here should help real scrolling/rendering work.
-
-### 4. Reuse/collapse formatting work in measurement loops
-
-Current hot paths:
-
-- `src/ui/Grid.tsx` auto-fit
-- `src/ui/Grid.tsx` row auto-expanded height recomputation
-
-These still call `formatCellValue(...)` repeatedly while measuring text. They should reuse memoized display results or cache locally per pass.
-
-### 5. Optimize fraction approximation
+### 1. Optimize fraction approximation
 
 Current hot path:
 
@@ -128,11 +97,31 @@ Current hot path:
 
 This is still a bounded denominator scan. If fraction-heavy sheets become a hotspot, replacing it with a continued-fraction approximation would be a good next step.
 
+### 2. Reduce `activeSheet*Key` JSON serialization churn in Grid
+
+Current hot code:
+
+- `src/ui/Grid.tsx`
+
+The display-measurement paths now reuse display resolvers, but the Grid component still derives invalidation keys with `JSON.stringify(...)` over sheet cells, merges, and column widths. If auto-expanded rows or frequent edits show up in profiles, replacing those dependency keys with cheaper revision counters is the next obvious UI-side follow-up.
+
+### 3. Add more canvas-focused benchmarks
+
+Current benchmark coverage:
+
+- `src/engine/__benchmarks__/display-format.bench.ts`
+
+We now have an overflow clip scan benchmark, but there is still no benchmark for full visible-canvas cell building or wrapped-text measurement passes. If UI performance work continues, add benchmarks around:
+
+- `buildCanvasCells(...)`
+- row auto-expanded height recomputation
+- column/row auto-fit scans
+
 ## Suggested Next Session Plan
 
-1. Add a benchmark for overflow blocking / neighbor scan work.
-2. Replace the `JSON.stringify` cache key path in `src/ui/cell-display.ts`.
-3. Replace full cache clears with bounded eviction.
+1. Profile fraction-heavy formatting and decide whether `approximateFraction(...)` needs a continued-fraction rewrite.
+2. Replace Grid’s `activeSheet*Key` JSON invalidation with cheaper revision counters or scoped stamps.
+3. Add a benchmark for row-height recomputation and/or full canvas cell building.
 4. Re-run `npm run bench:display-format` and compare against this handoff baseline.
 
 ## Files Most Relevant To Resume
@@ -144,11 +133,12 @@ This is still a bounded denominator scan. If fraction-heavy sheets become a hots
 - `src/ui/cell-display.ts`
 - `src/ui/CellRenderer.tsx`
 - `src/ui/SheetCanvas.tsx`
+- `src/ui/overflow-clip.ts`
+- `src/ui/Grid.tsx`
 - `src/engine/__benchmarks__/display-format.bench.ts`
 - `src/engine/__tests__/display-format.test.ts`
 - `src/ui/__tests__/cell-display.test.ts`
 
 ## Notes
 
-- `tsconfig.tsbuildinfo` is currently modified because of successful builds.
 - The repo instructions say engine behavior changes should be covered by headless tests in `src/engine/__tests__/`.

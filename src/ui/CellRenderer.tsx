@@ -7,7 +7,7 @@ import {
 } from "../store/selectors";
 import type { CellData } from "../engine/core/types";
 import { isError } from "../engine/core/errors";
-import { formatCellDisplay } from "./cell-display";
+import { EMPTY_CELL_DISPLAY, formatCellDisplay } from "./cell-display";
 import {
   getCellOverflowWrap,
   getCellTextDecorationLine,
@@ -56,7 +56,7 @@ export const CellRenderer = memo(function CellRenderer({ row, col }: CellRendere
   );
 
   const display = isEditing
-    ? { text: "" }
+    ? EMPTY_CELL_DISPLAY
     : formatCellDisplay(cell, locale, dateOrderPreference, decimalSeparator, thousandsSeparator);
   const align = getAlign(cell);
   const verticalAlign = getCellVerticalAlign(cell);

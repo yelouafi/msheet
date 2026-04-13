@@ -1,8 +1,17 @@
-import { describe, expect, it } from "vitest";
-import { formatCellDisplay, formatCellValue, getCellDisplayColor } from "../cell-display";
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  __resetDisplayCacheForTests,
+  formatCellDisplay,
+  formatCellValue,
+  getCellDisplayColor,
+} from "../cell-display";
 import { numberBackend } from "../../engine/numeric";
 
 describe("formatCellValue", () => {
+  beforeEach(() => {
+    __resetDisplayCacheForTests();
+  });
+
   it("hides binary float noise in general display", () => {
     expect(formatCellValue({
       input: "=0.1+0.2",
@@ -93,5 +102,32 @@ describe("formatCellValue", () => {
       text: "-12.50",
       color: "#0000ff",
     });
+  });
+
+  it("keeps recently used entries cached when the memo reaches capacity", () => {
+    const hotCell = {
+      input: "1",
+      value: numberBackend.fromNumber(1),
+      format: { displayFormat: "0.00" },
+    };
+    const first = formatCellDisplay(hotCell);
+
+    for (let index = 0; index < 4095; index++) {
+      formatCellDisplay({
+        input: String(index + 2),
+        value: numberBackend.fromNumber(index + 2),
+        format: { displayFormat: "0.00" },
+      });
+    }
+
+    expect(formatCellDisplay(hotCell)).toBe(first);
+
+    formatCellDisplay({
+      input: "4098",
+      value: numberBackend.fromNumber(4098),
+      format: { displayFormat: "0.00" },
+    });
+
+    expect(formatCellDisplay(hotCell)).toBe(first);
   });
 });

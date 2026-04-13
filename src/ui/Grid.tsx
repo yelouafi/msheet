@@ -18,7 +18,7 @@ import { cellKey } from "../engine/core/cell-address";
 import type { CellData, Worksheet } from "../engine/core/types";
 import { type GridLayoutMetrics, type GridWindow } from "../engine/layout";
 import { getMergeInfo, normalizeBounds } from "../engine/merge-model";
-import { formatCellValue } from "./cell-display";
+import { createCellDisplayResolver } from "./cell-display";
 import {
   CELL_FONT_FAMILY,
   CELL_LINE_HEIGHT,
@@ -102,6 +102,22 @@ export function Grid() {
   );
   const activeSheetMergesKey = useSpreadsheetStore((s) =>
     JSON.stringify(s.sheets[s.activeSheetId]?.merges ?? {}),
+  );
+  const resolveMeasuredDisplay = useMemo(
+    () => createCellDisplayResolver(
+      locale,
+      dateOrderPreference,
+      decimalSeparator,
+      thousandsSeparator,
+    ),
+    [
+      activeSheetCellsKey,
+      activeSheetId,
+      dateOrderPreference,
+      decimalSeparator,
+      locale,
+      thousandsSeparator,
+    ],
   );
 
   const rowKey = useCallback((sheetId: string, row: number) => `${sheetId}:${row}`, []);
@@ -306,7 +322,7 @@ export function Grid() {
 
       const anchor = merge?.anchor ?? { row, col };
       const cell = sheet.cells[cellKey(anchor.row, anchor.col)];
-      const text = formatCellValue(cell, locale, dateOrderPreference, decimalSeparator, thousandsSeparator);
+      const text = resolveMeasuredDisplay(cell).text;
       if (text === "") continue;
 
       const wrapStyle = getCellWrapStyle(cell);
@@ -320,7 +336,7 @@ export function Grid() {
     }
 
     return clampResizeSize(axis, maxSize);
-  }, [clampResizeSize, cols, dateOrderPreference, decimalSeparator, getRenderedCellWidth, locale, measureCellTextSize, rows, thousandsSeparator]);
+  }, [clampResizeSize, cols, getRenderedCellWidth, measureCellTextSize, resolveMeasuredDisplay, rows]);
 
   const autoFitResize = useCallback((axis: ResizeAxis, index: number) => {
     finishResizeDrag(false);
@@ -361,7 +377,7 @@ export function Grid() {
 
         const anchor = merge?.anchor ?? { row, col };
         const cell = sheet.cells[cellKey(anchor.row, anchor.col)];
-        const text = formatCellValue(cell, locale, dateOrderPreference, decimalSeparator, thousandsSeparator);
+        const text = resolveMeasuredDisplay(cell).text;
         if (text === "") continue;
 
         const wrapStyle = getCellWrapStyle(cell);
@@ -393,7 +409,7 @@ export function Grid() {
         state.setRowHeight(row, baseHeight);
       }
     }
-  }, [cols, dateOrderPreference, decimalSeparator, getRenderedCellWidth, locale, measureCellTextSize, rowKey, rows, thousandsSeparator]);
+  }, [cols, getRenderedCellWidth, measureCellTextSize, resolveMeasuredDisplay, rowKey, rows]);
 
   const handleColumnResizeAutoFit = useCallback((col: number) => {
     autoFitResize("column", col);

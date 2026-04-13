@@ -1,12 +1,17 @@
 import { bench, describe } from "vitest";
-import type { CellData } from "../core/types";
+import type { CellData, SelectionState, Worksheet } from "../core/types";
+import { cellKey } from "../core/cell-address";
 import { compileDisplayFormat } from "../display-format-compiler";
 import { numberBackend } from "../numeric";
+import { buildGridLayoutMetrics, getBoundsLayoutRect } from "../layout";
+import { cellBounds } from "../merge-model";
 import {
+  createCellDisplayResolver,
   formatCellDisplay,
   formatCellValue,
   getCellDisplayColor,
 } from "../../ui/cell-display";
+import { getOverflowTextClipRect } from "../../ui/overflow-clip";
 
 const BENCH_LOCALE = "en-US";
 const BENCH_DATE_ORDER = "browser" as const;
@@ -115,6 +120,47 @@ const mixedViewportCells: CellData[] = Array.from({ length: 512 }, (_, index) =>
   }
 });
 
+const overflowLayout = buildGridLayoutMetrics({
+  rows: 1,
+  cols: 64,
+  defaultColumnWidth: 80,
+  defaultRowHeight: 24,
+});
+const overflowBounds = cellBounds({ row: 0, col: 10 });
+const overflowRect = getBoundsLayoutRect(overflowLayout, overflowBounds);
+if (!overflowRect) {
+  throw new Error("Failed to build overflow clip benchmark layout.");
+}
+const overflowSelection: SelectionState = {
+  activeCell: { row: 0, col: 10 },
+  ranges: [{ start: { row: 0, col: 10 }, end: { row: 0, col: 10 } }],
+};
+const overflowSheet: Worksheet = {
+  id: "sheet-1",
+  name: "Sheet 1",
+  cells: {
+    [cellKey(0, 10)]: {
+      input: "hello world",
+      value: "hello world",
+      format: { align: "left", wrapStyle: "overflow" },
+    },
+    [cellKey(0, 51)]: {
+      input: "blocked",
+      value: "blocked",
+    },
+  },
+  borderEdges: {},
+  merges: {},
+  columnWidths: {},
+  rowHeights: {},
+};
+const resolveOverflowDisplay = createCellDisplayResolver(
+  BENCH_LOCALE,
+  BENCH_DATE_ORDER,
+  BENCH_DECIMAL_SEPARATOR,
+  BENCH_THOUSANDS_SEPARATOR,
+);
+
 describe("display format benchmarks", () => {
   bench("formatCellDisplay general numeric", () => {
     formatCell(generalNumericCell);
@@ -144,6 +190,20 @@ describe("display format benchmarks", () => {
     for (const cell of mixedViewportCells) {
       formatCell(cell);
     }
+  });
+
+  bench("overflow clip neighbor scan", () => {
+    const clip = getOverflowTextClipRect(
+      overflowSheet,
+      overflowLayout,
+      overflowBounds,
+      overflowRect,
+      overflowSheet.cells[cellKey(0, 10)],
+      overflowSelection,
+      "overflow",
+      resolveOverflowDisplay,
+    );
+    sink += clip.width;
   });
 
   let compileCounter = 0;
