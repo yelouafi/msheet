@@ -134,6 +134,14 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 0, 0)).toBe(1234.5);
   });
 
+  it("preserves the configured currency symbol in settings", () => {
+    engine.setSettings({
+      currencySymbol: "€",
+    });
+
+    expect(engine.getSettings().currencySymbol).toBe("€");
+  });
+
   it("clears a cell when the input becomes empty", () => {
     engine.setCellInput(sheetId, 0, 0, "42");
     engine.setCellInput(sheetId, 0, 0, "");

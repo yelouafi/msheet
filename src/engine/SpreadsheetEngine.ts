@@ -20,7 +20,7 @@ import type { NumericBackend } from "./numeric";
 import { numberBackend } from "./numeric";
 import type { DateOrderPreference } from "./temporal";
 import type { SpreadsheetSettings } from "./settings";
-import { normalizeSeparatorSetting } from "./settings";
+import { normalizeCurrencySetting, normalizeSeparatorSetting } from "./settings";
 import {
   boundsToRegion,
   ensureSheetMerges,
@@ -48,6 +48,7 @@ export interface PersistedState {
   dateOrderPreference?: DateOrderPreference;
   decimalSeparator?: string;
   thousandsSeparator?: string;
+  currencySymbol?: string;
 }
 
 export interface EngineOptions {
@@ -59,6 +60,7 @@ export interface EngineOptions {
   dateOrderPreference?: DateOrderPreference;
   decimalSeparator?: string;
   thousandsSeparator?: string;
+  currencySymbol?: string;
 }
 
 export type Listener = () => void;
@@ -97,9 +99,11 @@ export class SpreadsheetEngine {
   private dateOrderPreference: DateOrderPreference;
   private decimalSeparator: string;
   private thousandsSeparator: string;
+  private currencySymbol: string;
   private readonly hasConfiguredDateOrderPreference: boolean;
   private readonly hasConfiguredDecimalSeparator: boolean;
   private readonly hasConfiguredThousandsSeparator: boolean;
+  private readonly hasConfiguredCurrencySymbol: boolean;
 
   /**
    * Creates a new engine with optional persistence and grid sizing settings.
@@ -111,9 +115,11 @@ export class SpreadsheetEngine {
     this.dateOrderPreference = options.dateOrderPreference ?? "browser";
     this.decimalSeparator = normalizeSeparatorSetting(options.decimalSeparator);
     this.thousandsSeparator = normalizeSeparatorSetting(options.thousandsSeparator);
+    this.currencySymbol = normalizeCurrencySetting(options.currencySymbol);
     this.hasConfiguredDateOrderPreference = options.dateOrderPreference !== undefined;
     this.hasConfiguredDecimalSeparator = options.decimalSeparator !== undefined;
     this.hasConfiguredThousandsSeparator = options.thousandsSeparator !== undefined;
+    this.hasConfiguredCurrencySymbol = options.currencySymbol !== undefined;
     const rows = options.rows ?? DEFAULT_ROWS;
     const cols = options.cols ?? DEFAULT_COLS;
 
@@ -542,6 +548,9 @@ export class SpreadsheetEngine {
       if (!this.hasConfiguredThousandsSeparator) {
         this.thousandsSeparator = normalizeSeparatorSetting(persisted.thousandsSeparator);
       }
+      if (!this.hasConfiguredCurrencySymbol) {
+        this.currencySymbol = normalizeCurrencySetting(persisted.currencySymbol);
+      }
       for (const sheet of Object.values(persisted.sheets)) {
         sheet.borderEdges ??= {};
         sheet.merges ??= {};
@@ -586,6 +595,7 @@ export class SpreadsheetEngine {
       dateOrderPreference: this.dateOrderPreference,
       decimalSeparator: this.decimalSeparator,
       thousandsSeparator: this.thousandsSeparator,
+      currencySymbol: this.currencySymbol,
     });
   }
 
@@ -610,6 +620,7 @@ export class SpreadsheetEngine {
       dateOrderPreference: this.dateOrderPreference,
       decimalSeparator: this.decimalSeparator,
       thousandsSeparator: this.thousandsSeparator,
+      currencySymbol: this.currencySymbol,
     };
   }
 
@@ -621,11 +632,15 @@ export class SpreadsheetEngine {
     const nextThousandsSeparator = settings.thousandsSeparator === undefined
       ? this.thousandsSeparator
       : normalizeSeparatorSetting(settings.thousandsSeparator);
+    const nextCurrencySymbol = settings.currencySymbol === undefined
+      ? this.currencySymbol
+      : normalizeCurrencySetting(settings.currencySymbol);
 
     if (
       this.dateOrderPreference === nextDateOrderPreference &&
       this.decimalSeparator === nextDecimalSeparator &&
-      this.thousandsSeparator === nextThousandsSeparator
+      this.thousandsSeparator === nextThousandsSeparator &&
+      this.currencySymbol === nextCurrencySymbol
     ) {
       return;
     }
@@ -633,6 +648,7 @@ export class SpreadsheetEngine {
     this.dateOrderPreference = nextDateOrderPreference;
     this.decimalSeparator = nextDecimalSeparator;
     this.thousandsSeparator = nextThousandsSeparator;
+    this.currencySymbol = nextCurrencySymbol;
 
     this.updateDocument((document) => {
       for (const sheet of Object.values(document.sheets)) {

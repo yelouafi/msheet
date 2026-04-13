@@ -10,6 +10,7 @@ export interface PersistedState {
   dateOrderPreference?: DateOrderPreference;
   decimalSeparator?: string;
   thousandsSeparator?: string;
+  currencySymbol?: string;
 }
 
 export function saveState(state: PersistedState): void {
@@ -32,6 +33,7 @@ export function loadState(): PersistedState | null {
       dateOrderPreference: data.dateOrderPreference,
       decimalSeparator: data.decimalSeparator,
       thousandsSeparator: data.thousandsSeparator,
+      currencySymbol: data.currencySymbol,
     };
   } catch {
     return null;

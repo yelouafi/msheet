@@ -33,6 +33,7 @@ export interface SpreadsheetStore {
   dateOrderPreference: DateOrderPreference;
   decimalSeparator: string;
   thousandsSeparator: string;
+  currencySymbol: string;
 
   // Selection
   selection: SelectionState;
@@ -155,6 +156,7 @@ interface RuntimeOptions {
   dateOrderPreference?: DateOrderPreference;
   decimalSeparator?: string;
   thousandsSeparator?: string;
+  currencySymbol?: string;
 }
 
 function createRuntime(options: RuntimeOptions) {
@@ -167,6 +169,7 @@ function createRuntime(options: RuntimeOptions) {
     dateOrderPreference: options.dateOrderPreference,
     decimalSeparator: options.decimalSeparator,
     thousandsSeparator: options.thousandsSeparator,
+    currencySymbol: options.currencySymbol,
   });
   const session = new SpreadsheetSession(engine);
   const interaction = new SpreadsheetInteractionController(session);
@@ -192,6 +195,7 @@ type StoreSnapshot = Pick<
   | "dateOrderPreference"
   | "decimalSeparator"
   | "thousandsSeparator"
+  | "currencySymbol"
   | "activeSheetId"
   | "selection"
   | "editingCell"
@@ -229,6 +233,7 @@ function composeStoreState(): StoreSnapshot {
     dateOrderPreference: settings.dateOrderPreference,
     decimalSeparator: settings.decimalSeparator,
     thousandsSeparator: settings.thousandsSeparator,
+    currencySymbol: settings.currencySymbol,
     activeSheetId: runtime.activeSheetId,
     selection: runtime.selection,
     editingCell: runtime.editingCell,
@@ -277,6 +282,7 @@ export function resetSpreadsheetStore(options: Partial<RuntimeOptions> = {}): vo
     dateOrderPreference: options.dateOrderPreference,
     decimalSeparator: options.decimalSeparator,
     thousandsSeparator: options.thousandsSeparator,
+    currencySymbol: options.currencySymbol,
   }));
 
   if (syncStoreState) {

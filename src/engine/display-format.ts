@@ -18,6 +18,10 @@ import {
   type DateOrderPreference,
   parseTemporalInput,
 } from "./temporal";
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  normalizeCurrencySetting,
+} from "./settings";
 
 export const DISPLAY_FORMAT_PLAIN_TEXT = "@";
 export const DISPLAY_FORMAT_NUMBER = "#,##0.00";
@@ -57,8 +61,34 @@ export function getCellDisplayFormat(
   return format?.displayFormat;
 }
 
+function escapeDisplayFormatLiteral(text: string): string {
+  return text.replace(/"/g, "\"\"");
+}
+
+export function buildCurrencyDisplayFormat(
+  currencySymbol = DEFAULT_CURRENCY_SYMBOL,
+  rounded = false,
+): string {
+  const normalizedCurrencySymbol = normalizeCurrencySetting(currencySymbol);
+  if (normalizedCurrencySymbol === DEFAULT_CURRENCY_SYMBOL) {
+    return rounded ? DISPLAY_FORMAT_CURRENCY_ROUNDED : DISPLAY_FORMAT_CURRENCY;
+  }
+
+  const basePattern = rounded ? "#,##0" : "#,##0.00";
+  return `"${escapeDisplayFormatLiteral(normalizedCurrencySymbol)}"${basePattern}`;
+}
+
+export function getCurrencyDisplayPreview(
+  currencySymbol = DEFAULT_CURRENCY_SYMBOL,
+  rounded = false,
+): string {
+  const normalizedCurrencySymbol = normalizeCurrencySetting(currencySymbol);
+  return `${normalizedCurrencySymbol}${rounded ? "1,000" : "1,000.12"}`;
+}
+
 export function getDisplayFormatLabel(
   displayFormat?: string,
+  currencySymbol = DEFAULT_CURRENCY_SYMBOL,
 ): string {
   switch (displayFormat) {
     case undefined:
@@ -71,9 +101,9 @@ export function getDisplayFormatLabel(
       return "Percent";
     case DISPLAY_FORMAT_SCIENTIFIC:
       return "Scientific";
-    case DISPLAY_FORMAT_CURRENCY:
+    case buildCurrencyDisplayFormat(currencySymbol):
       return "Currency";
-    case DISPLAY_FORMAT_CURRENCY_ROUNDED:
+    case buildCurrencyDisplayFormat(currencySymbol, true):
       return "Currency rounded";
     case DISPLAY_FORMAT_DATE:
       return "Date";

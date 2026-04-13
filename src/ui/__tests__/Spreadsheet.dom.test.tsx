@@ -1395,9 +1395,13 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByRole("menuitem", { name: /Custom format/ }));
 
     const dialog = within(container).getByRole("dialog", { name: "Custom number format" });
+    expect(within(dialog).getByTestId("custom-format-preview").textContent).toBe("1000.12");
     const input = within(dialog).getByLabelText("Format pattern");
     await user.clear(input);
     await user.type(input, "#,##0.0000");
+    await waitFor(() => {
+      expect(within(dialog).getByTestId("custom-format-preview").textContent).toBe("1,000.1200");
+    });
     await user.click(within(dialog).getByRole("button", { name: "Apply" }));
 
     await waitFor(() => {
@@ -1425,6 +1429,8 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByRole("button", { name: "Settings" }));
 
     const dialog = within(container).getByRole("dialog", { name: "Global settings" });
+    await user.clear(within(dialog).getByLabelText("Default currency"));
+    await user.type(within(dialog).getByLabelText("Default currency"), "€");
     await user.selectOptions(within(dialog).getByLabelText("Date order"), "dmy");
     await user.clear(within(dialog).getByLabelText("Decimal separator"));
     await user.type(within(dialog).getByLabelText("Decimal separator"), ",");
@@ -1434,6 +1440,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       const store = useSpreadsheetStore.getState();
+      expect(store.currencySymbol).toBe("€");
       expect(store.dateOrderPreference).toBe("dmy");
       expect(store.decimalSeparator).toBe(",");
       expect(store.thousandsSeparator).toBe(".");
@@ -1452,6 +1459,28 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     expect(within(container).queryByRole("dialog", { name: "Global settings" })).toBeNull();
+  });
+
+  it("uses the configured default currency for toolbar presets", async () => {
+    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, locale: "en-US" });
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const canvas = getGridCanvas(container);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setSettings({ currencySymbol: "€" });
+      store.setCellInput(0, 0, "1000.12");
+    });
+
+    clickCell(container, 0, 0);
+    await user.click(within(container).getByTitle("Currency format"));
+
+    await waitFor(() => {
+      expect(findLastCanvasTextOperation(canvas, "€1,000.12")).toBeDefined();
+      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.displayFormat).toBe("\"€\"#,##0.00");
+      expect(within(container).getByRole("button", { name: "Number format: Currency" })).toBeTruthy();
+    });
   });
 
   it("shows the leading digits when a right-aligned numeric overflow is blocked on the left", async () => {

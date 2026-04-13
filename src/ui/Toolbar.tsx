@@ -1,8 +1,7 @@
-import { useEffect, useId, useRef, useState } from "react";
-import type { BorderLineStyle, CellWrapStyle } from "../engine/core/types";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import type { BorderLineStyle, CellData, CellWrapStyle } from "../engine/core/types";
 import {
-  DISPLAY_FORMAT_CURRENCY,
-  DISPLAY_FORMAT_CURRENCY_ROUNDED,
+  buildCurrencyDisplayFormat,
   DISPLAY_FORMAT_DATE,
   DISPLAY_FORMAT_DATE_TIME,
   DISPLAY_FORMAT_DURATION,
@@ -11,11 +10,13 @@ import {
   DISPLAY_FORMAT_PLAIN_TEXT,
   DISPLAY_FORMAT_SCIENTIFIC,
   DISPLAY_FORMAT_TIME,
+  getCurrencyDisplayPreview,
   getDisplayFormatLabel,
   stepDisplayFormatFractionDigits,
 } from "../engine/display-format";
+import { numberBackend } from "../engine/numeric";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import { cellKey } from "../engine/core/cell-address";
+import { cellKey, coordToLabel } from "../engine/core/cell-address";
 import { getSelectionBounds } from "../engine/selection/selection-model";
 import { doBoundsIntersect, normalizeBounds } from "../engine/merge-model";
 import {
@@ -27,6 +28,7 @@ import {
   type BorderPreset,
 } from "../engine/formatting";
 import type { SpreadsheetSettings } from "../engine/settings";
+import { formatCellDisplay } from "./cell-display";
 
 function useActiveCellFormat() {
   return useSpreadsheetStore((s) => {
@@ -35,6 +37,11 @@ function useActiveCellFormat() {
     return cell?.format;
   });
 }
+
+const DEFAULT_CUSTOM_FORMAT_PREVIEW_CELL: CellData = {
+  input: "1234.56",
+  value: numberBackend.fromNumber(1234.56),
+};
 
 export function Toolbar() {
   const formatSelectedCells = useSpreadsheetStore((s) => s.formatSelectedCells);
@@ -52,13 +59,36 @@ export function Toolbar() {
   const dateOrderPreference = useSpreadsheetStore((s) => s.dateOrderPreference);
   const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
   const thousandsSeparator = useSpreadsheetStore((s) => s.thousandsSeparator);
+  const currencySymbol = useSpreadsheetStore((s) => s.currencySymbol);
+  const locale = useSpreadsheetStore((s) => s.locale);
+  const activeCell = useSpreadsheetStore((s) => s.selection.activeCell);
+  const activeCellInput = useSpreadsheetStore((s) => {
+    const sheet = s.sheets[s.activeSheetId];
+    return sheet?.cells[cellKey(s.selection.activeCell.row, s.selection.activeCell.col)]?.input ?? "";
+  });
+  const activeCellValue = useSpreadsheetStore((s) => {
+    const sheet = s.sheets[s.activeSheetId];
+    return sheet?.cells[cellKey(s.selection.activeCell.row, s.selection.activeCell.col)]?.value ?? null;
+  });
   const setSettings = useSpreadsheetStore((s) => s.setSettings);
   const fmt = useActiveCellFormat();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const activeCellData = useMemo<CellData | undefined>(() => {
+    if (activeCellInput === "" && activeCellValue === null && !fmt) {
+      return undefined;
+    }
+
+    return {
+      input: activeCellInput,
+      value: activeCellValue,
+      ...(fmt ? { format: fmt } : {}),
+    };
+  }, [activeCellInput, activeCellValue, fmt]);
   const settings: SpreadsheetSettings = {
     dateOrderPreference,
     decimalSeparator,
     thousandsSeparator,
+    currencySymbol,
   };
   const currentDisplayFormat = fmt?.displayFormat;
   const currentWrapStyle = fmt?.wrapStyle ?? "overflow";
@@ -93,6 +123,13 @@ export function Toolbar() {
       <Separator />
 
       <DisplayFormatControls
+        currencySymbol={currencySymbol}
+        locale={locale}
+        dateOrderPreference={dateOrderPreference}
+        decimalSeparator={decimalSeparator}
+        thousandsSeparator={thousandsSeparator}
+        previewCell={activeCellData}
+        previewCellLabel={coordToLabel(activeCell)}
         value={currentDisplayFormat}
         onChange={(displayFormat) => formatSelectedCells({ displayFormat })}
       />
@@ -272,52 +309,77 @@ const DATE_ORDER_OPTIONS: Array<{ value: SpreadsheetSettings["dateOrderPreferenc
   { value: "mdy", label: "MDY" },
 ];
 
-const DISPLAY_FORMAT_MENU_SECTIONS: DisplayFormatMenuOption[][] = [
-  [
-    { label: "Automatic" },
-    { label: "Plain text", displayFormat: DISPLAY_FORMAT_PLAIN_TEXT },
-  ],
-  [
-    { label: "Number", displayFormat: DISPLAY_FORMAT_NUMBER, preview: "1,000.12" },
-    { label: "Percent", displayFormat: DISPLAY_FORMAT_PERCENT, preview: "10.12%" },
-    { label: "Scientific", displayFormat: DISPLAY_FORMAT_SCIENTIFIC, preview: "1.00E+03" },
-  ],
-  [
-    { label: "Currency", displayFormat: DISPLAY_FORMAT_CURRENCY, preview: "$1,000.12" },
-    { label: "Currency rounded", displayFormat: DISPLAY_FORMAT_CURRENCY_ROUNDED, preview: "$1,000" },
-  ],
-  [
-    { label: "Date", displayFormat: DISPLAY_FORMAT_DATE, preview: "9/26/2008" },
-    { label: "Time", displayFormat: DISPLAY_FORMAT_TIME, preview: "3:59:00 PM" },
-    { label: "Date time", displayFormat: DISPLAY_FORMAT_DATE_TIME, preview: "9/26/2008 15:59:00" },
-    { label: "Duration", displayFormat: DISPLAY_FORMAT_DURATION, preview: "24:01:00" },
-  ],
-  [
-    { label: "Custom format ...", kind: "custom" },
-  ],
-];
-
 const BUILTIN_DISPLAY_FORMATS = new Set([
   DISPLAY_FORMAT_PLAIN_TEXT,
   DISPLAY_FORMAT_NUMBER,
   DISPLAY_FORMAT_PERCENT,
   DISPLAY_FORMAT_SCIENTIFIC,
-  DISPLAY_FORMAT_CURRENCY,
-  DISPLAY_FORMAT_CURRENCY_ROUNDED,
   DISPLAY_FORMAT_DATE,
   DISPLAY_FORMAT_TIME,
   DISPLAY_FORMAT_DATE_TIME,
   DISPLAY_FORMAT_DURATION,
 ]);
 
-function isCustomDisplayFormatValue(value: string | undefined): value is string {
-  return !!value && !BUILTIN_DISPLAY_FORMATS.has(value);
+function getDisplayFormatMenuSections(currencySymbol: string): DisplayFormatMenuOption[][] {
+  return [
+    [
+      { label: "Automatic" },
+      { label: "Plain text", displayFormat: DISPLAY_FORMAT_PLAIN_TEXT },
+    ],
+    [
+      { label: "Number", displayFormat: DISPLAY_FORMAT_NUMBER, preview: "1,000.12" },
+      { label: "Percent", displayFormat: DISPLAY_FORMAT_PERCENT, preview: "10.12%" },
+      { label: "Scientific", displayFormat: DISPLAY_FORMAT_SCIENTIFIC, preview: "1.00E+03" },
+    ],
+    [
+      {
+        label: "Currency",
+        displayFormat: buildCurrencyDisplayFormat(currencySymbol),
+        preview: getCurrencyDisplayPreview(currencySymbol),
+      },
+      {
+        label: "Currency rounded",
+        displayFormat: buildCurrencyDisplayFormat(currencySymbol, true),
+        preview: getCurrencyDisplayPreview(currencySymbol, true),
+      },
+    ],
+    [
+      { label: "Date", displayFormat: DISPLAY_FORMAT_DATE, preview: "9/26/2008" },
+      { label: "Time", displayFormat: DISPLAY_FORMAT_TIME, preview: "3:59:00 PM" },
+      { label: "Date time", displayFormat: DISPLAY_FORMAT_DATE_TIME, preview: "9/26/2008 15:59:00" },
+      { label: "Duration", displayFormat: DISPLAY_FORMAT_DURATION, preview: "24:01:00" },
+    ],
+    [
+      { label: "Custom format ...", kind: "custom" },
+    ],
+  ];
+}
+
+function isCustomDisplayFormatValue(value: string | undefined, currencySymbol: string): value is string {
+  return !!value
+    && !BUILTIN_DISPLAY_FORMATS.has(value)
+    && value !== buildCurrencyDisplayFormat(currencySymbol)
+    && value !== buildCurrencyDisplayFormat(currencySymbol, true);
 }
 
 function DisplayFormatControls({
+  currencySymbol,
+  locale,
+  dateOrderPreference,
+  decimalSeparator,
+  thousandsSeparator,
+  previewCell,
+  previewCellLabel,
   value,
   onChange,
 }: {
+  currencySymbol: string;
+  locale?: string;
+  dateOrderPreference: SpreadsheetSettings["dateOrderPreference"];
+  decimalSeparator: string;
+  thousandsSeparator: string;
+  previewCell?: CellData;
+  previewCellLabel: string;
   value: string | undefined;
   onChange: (value: string | undefined) => void;
 }) {
@@ -325,8 +387,11 @@ function DisplayFormatControls({
   const [customFormatOpen, setCustomFormatOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
-  const currentLabel = getDisplayFormatLabel(value);
-  const customPreview = isCustomDisplayFormatValue(value) ? value : "Type a pattern";
+  const currentLabel = getDisplayFormatLabel(value, currencySymbol);
+  const customPreview = isCustomDisplayFormatValue(value, currencySymbol) ? value : "Type a pattern";
+  const currencyDisplayFormat = buildCurrencyDisplayFormat(currencySymbol);
+  const currencyRoundedDisplayFormat = buildCurrencyDisplayFormat(currencySymbol, true);
+  const displayFormatMenuSections = getDisplayFormatMenuSections(currencySymbol);
 
   useEffect(() => {
     if (!open) return;
@@ -351,10 +416,10 @@ function DisplayFormatControls({
     <div ref={rootRef} className="relative flex items-center gap-1">
       <FormatShortcutButton
         title="Currency format"
-        active={value === DISPLAY_FORMAT_CURRENCY || value === DISPLAY_FORMAT_CURRENCY_ROUNDED}
-        onClick={() => onChange(DISPLAY_FORMAT_CURRENCY)}
+        active={value === currencyDisplayFormat || value === currencyRoundedDisplayFormat}
+        onClick={() => onChange(currencyDisplayFormat)}
       >
-        $
+        {currencySymbol}
       </FormatShortcutButton>
       <FormatShortcutButton
         title="Percent format"
@@ -400,16 +465,16 @@ function DisplayFormatControls({
           id={menuId}
           role="menu"
           aria-label="Number format options"
-          className="absolute left-0 top-full z-40 mt-2 w-[360px] rounded-2xl border border-gray-200 bg-white p-2.5 shadow-[0_18px_48px_rgba(15,23,42,0.18)]"
+          className="absolute left-0 top-full z-40 mt-1.5 w-[320px] rounded-xl border border-gray-200 bg-white p-1.5 shadow-[0_16px_40px_rgba(15,23,42,0.16)]"
         >
-          {DISPLAY_FORMAT_MENU_SECTIONS.map((section, sectionIndex) => (
+          {displayFormatMenuSections.map((section, sectionIndex) => (
             <div
               key={sectionIndex}
-              className={`${sectionIndex > 0 ? "mt-2 border-t border-gray-200 pt-2" : ""}`}
+              className={`${sectionIndex > 0 ? "mt-1.5 border-t border-gray-200 pt-1.5" : ""}`}
             >
               {section.map((option) => {
                 const selected = option.kind === "custom"
-                  ? isCustomDisplayFormatValue(value)
+                  ? isCustomDisplayFormatValue(value, currencySymbol)
                   : option.displayFormat === value || (!option.displayFormat && !value);
                 const preview = option.kind === "custom"
                   ? customPreview
@@ -420,7 +485,7 @@ function DisplayFormatControls({
                     type="button"
                     role={option.kind === "custom" ? "menuitem" : "menuitemradio"}
                     aria-checked={option.kind === "custom" ? undefined : selected}
-                    className="grid w-full grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-gray-100"
+                    className="grid w-full grid-cols-[18px_minmax(0,1fr)_auto] items-center gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-gray-100"
                     onClick={() => {
                       if (option.kind === "custom") {
                         setOpen(false);
@@ -431,11 +496,11 @@ function DisplayFormatControls({
                       setOpen(false);
                     }}
                   >
-                    <span className="text-[16px] text-gray-700" aria-hidden="true">
+                    <span className="text-[14px] text-gray-700" aria-hidden="true">
                       {selected ? "\u2713" : ""}
                     </span>
-                    <span className="truncate text-[15px] text-gray-800">{option.label}</span>
-                    <span className="truncate text-[15px] text-gray-500">{preview}</span>
+                    <span className="truncate text-[14px] text-gray-800">{option.label}</span>
+                    <span className="truncate text-[13px] text-gray-500">{preview}</span>
                   </button>
                 );
               })}
@@ -446,6 +511,12 @@ function DisplayFormatControls({
       {customFormatOpen ? (
         <CustomDisplayFormatModal
           initialValue={value ?? ""}
+          locale={locale}
+          dateOrderPreference={dateOrderPreference}
+          decimalSeparator={decimalSeparator}
+          thousandsSeparator={thousandsSeparator}
+          previewCell={previewCell}
+          previewCellLabel={previewCellLabel}
           onCancel={() => setCustomFormatOpen(false)}
           onSave={(nextValue) => {
             onChange(nextValue);
@@ -502,10 +573,22 @@ function GearIcon() {
 
 function CustomDisplayFormatModal({
   initialValue,
+  locale,
+  dateOrderPreference,
+  decimalSeparator,
+  thousandsSeparator,
+  previewCell,
+  previewCellLabel,
   onCancel,
   onSave,
 }: {
   initialValue: string;
+  locale?: string;
+  dateOrderPreference: SpreadsheetSettings["dateOrderPreference"];
+  decimalSeparator: string;
+  thousandsSeparator: string;
+  previewCell?: CellData;
+  previewCellLabel: string;
   onCancel: () => void;
   onSave: (value: string | undefined) => void;
 }) {
@@ -537,6 +620,28 @@ function CustomDisplayFormatModal({
     const trimmed = draft.trim();
     onSave(trimmed || undefined);
   };
+  const trimmedDraft = draft.trim();
+  const previewBaseCell = previewCell && previewCell.input.trim() !== ""
+    ? previewCell
+    : DEFAULT_CUSTOM_FORMAT_PREVIEW_CELL;
+  const previewSourceLabel = previewBaseCell === previewCell
+    ? previewCellLabel
+    : "sample";
+  const previewDisplay = formatCellDisplay(
+    {
+      ...previewBaseCell,
+      format: trimmedDraft
+        ? {
+          ...previewBaseCell.format,
+          displayFormat: trimmedDraft,
+        }
+        : previewBaseCell.format,
+    },
+    locale,
+    dateOrderPreference,
+    decimalSeparator,
+    thousandsSeparator,
+  );
 
   return (
     <div
@@ -586,6 +691,25 @@ function CustomDisplayFormatModal({
           <p className="text-[12px] text-gray-500">
             Examples: <code>#,##0.00</code>, <code>0.00%</code>, <code>yyyy-mm-dd</code>, <code>[h]:mm:ss</code>
           </p>
+          <div className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-[12px] font-medium uppercase tracking-[0.08em] text-gray-500">
+                Preview
+              </span>
+              <span className="text-[12px] text-gray-500">
+                {previewSourceLabel === "sample"
+                  ? "Using sample value 1234.56"
+                  : `Using ${previewSourceLabel}: ${previewBaseCell.input}`}
+              </span>
+            </div>
+            <div
+              data-testid="custom-format-preview"
+              className="mt-2 truncate text-[18px] font-medium tracking-tight text-gray-900"
+              style={{ color: previewDisplay.color ?? undefined }}
+            >
+              {previewDisplay.text}
+            </div>
+          </div>
         </div>
         <div className="mt-5 flex justify-end gap-2">
           <button
@@ -659,6 +783,19 @@ function SettingsModal({
           </button>
         </div>
         <div className="mt-4 space-y-4">
+          <label className="block">
+            <span className="mb-1 block text-[13px] font-medium text-gray-700">Default currency</span>
+            <input
+              type="text"
+              className="h-[36px] w-full rounded-lg border border-gray-300 px-3 text-[14px] text-gray-800"
+              value={draft.currencySymbol}
+              placeholder="$"
+              onChange={(event) => setDraft((current) => ({
+                ...current,
+                currencySymbol: event.target.value,
+              }))}
+            />
+          </label>
           <label className="block">
             <span className="mb-1 block text-[13px] font-medium text-gray-700">Date order</span>
             <select

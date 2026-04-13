@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildCurrencyDisplayFormat,
   DISPLAY_FORMAT_CURRENCY,
   DISPLAY_FORMAT_DATE,
   DISPLAY_FORMAT_DATE_TIME,
@@ -10,6 +11,7 @@ import {
   formatCellDisplay,
   formatCellScalarValue,
   getCellDisplayTextColor,
+  getDisplayFormatLabel,
   stepDisplayFormatFractionDigits,
 } from "../display-format";
 import { numberBackend } from "../numeric";
@@ -40,6 +42,18 @@ describe("display format helpers", () => {
         { displayFormat: DISPLAY_FORMAT_CURRENCY },
       ),
     ).toBe("$1,000.12");
+  });
+
+  it("formats configured currency preset patterns", () => {
+    const euroCurrency = buildCurrencyDisplayFormat("€");
+
+    expect(
+      formatCellScalarValue(
+        numberBackend.fromNumber(1000.12),
+        { displayFormat: euroCurrency },
+      ),
+    ).toBe("€1,000.12");
+    expect(getDisplayFormatLabel(euroCurrency, "€")).toBe("Currency");
   });
 
   it("formats date values from spreadsheet serial numbers", () => {
