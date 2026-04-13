@@ -8,6 +8,35 @@ import { resetSpreadsheetStore, useSpreadsheetStore } from "../../store/spreadsh
 import { COL_HEADER_HEIGHT, DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, ROW_HEADER_WIDTH } from "../../engine/config";
 import { getCellBorderStyle } from "../../engine/formatting";
 
+type CanvasOperation =
+  | {
+      type: "clearRect";
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    }
+  | {
+      type: "fillRect";
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      fillStyle: string;
+    }
+  | {
+      type: "fillText";
+      text: string;
+      x: number;
+      y: number;
+      fillStyle: string;
+      font: string;
+      textAlign: CanvasTextAlign;
+    };
+
+const canvasContexts = new WeakMap<HTMLCanvasElement, CanvasRenderingContext2D>();
+const canvasOperations = new WeakMap<HTMLCanvasElement, CanvasOperation[]>();
+
 function mockGridLayout() {
   const baseRect = {
     x: 0,
@@ -49,6 +78,116 @@ function mockGridLayout() {
     callback(0);
     return 0;
   });
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (
+    this: HTMLCanvasElement,
+    contextId: string,
+  ) {
+    if (contextId !== "2d") return null;
+
+    const existing = canvasContexts.get(this);
+    if (existing) return existing;
+
+    const operations: CanvasOperation[] = [];
+    canvasOperations.set(this, operations);
+
+    const stateStack: Array<{
+      fillStyle: string | CanvasGradient | CanvasPattern;
+      font: string;
+      textAlign: CanvasTextAlign;
+      textBaseline: CanvasTextBaseline;
+    }> = [];
+    let fillStyle: string | CanvasGradient | CanvasPattern = "#000";
+    let font = "400 13px sans-serif";
+    let textAlign: CanvasTextAlign = "left";
+    let textBaseline: CanvasTextBaseline = "alphabetic";
+
+    const context = {
+      canvas: this,
+      save: vi.fn(() => {
+        stateStack.push({ fillStyle, font, textAlign, textBaseline });
+      }),
+      restore: vi.fn(() => {
+        const next = stateStack.pop();
+        if (!next) return;
+        fillStyle = next.fillStyle;
+        font = next.font;
+        textAlign = next.textAlign;
+        textBaseline = next.textBaseline;
+      }),
+      beginPath: vi.fn(),
+      rect: vi.fn(),
+      clip: vi.fn(),
+      setTransform: vi.fn(),
+      clearRect: vi.fn((x: number, y: number, width: number, height: number) => {
+        operations.push({ type: "clearRect", x, y, width, height });
+      }),
+      fillRect: vi.fn((x: number, y: number, width: number, height: number) => {
+        operations.push({
+          type: "fillRect",
+          x,
+          y,
+          width,
+          height,
+          fillStyle: String(fillStyle),
+        });
+      }),
+      fillText: vi.fn((text: string, x: number, y: number) => {
+        operations.push({
+          type: "fillText",
+          text,
+          x,
+          y,
+          fillStyle: String(fillStyle),
+          font,
+          textAlign,
+        });
+      }),
+      measureText: vi.fn((text: string) => ({
+        width: text.length * 8,
+        actualBoundingBoxAscent: 10,
+        actualBoundingBoxDescent: 4,
+        actualBoundingBoxLeft: 0,
+        actualBoundingBoxRight: text.length * 8,
+        alphabeticBaseline: 0,
+        emHeightAscent: 10,
+        emHeightDescent: 4,
+        fontBoundingBoxAscent: 10,
+        fontBoundingBoxDescent: 4,
+        hangingBaseline: 0,
+        ideographicBaseline: 0,
+      })),
+    } as unknown as CanvasRenderingContext2D;
+
+    Object.defineProperties(context, {
+      fillStyle: {
+        get: () => fillStyle,
+        set: (value: string | CanvasGradient | CanvasPattern) => {
+          fillStyle = value;
+        },
+      },
+      font: {
+        get: () => font,
+        set: (value: string) => {
+          font = value;
+        },
+      },
+      textAlign: {
+        get: () => textAlign,
+        set: (value: CanvasTextAlign) => {
+          textAlign = value;
+        },
+      },
+      textBaseline: {
+        get: () => textBaseline,
+        set: (value: CanvasTextBaseline) => {
+          textBaseline = value;
+        },
+      },
+    });
+
+    canvasContexts.set(this, context);
+    return context;
+  });
 }
 
 function getGrid(container: HTMLElement) {
@@ -63,6 +202,10 @@ function getGridSurface(container: HTMLElement) {
 
 function getFillHandle(container: HTMLElement) {
   return within(container).getByTestId("fill-handle") as HTMLDivElement;
+}
+
+function getGridCanvas(container: HTMLElement) {
+  return within(container).getByTestId("sheet-grid-canvas") as HTMLCanvasElement;
 }
 
 function getFormulaBarInput(container: HTMLElement) {
@@ -81,16 +224,38 @@ function getRowResizeHandle(container: HTMLElement, row: number) {
   return within(container).getByTestId(`row-resize-handle-${row}`) as HTMLDivElement;
 }
 
-function getCell(container: HTMLElement, row: number, col: number) {
-  const cell = container.querySelector(`[data-row="${row}"][data-col="${col}"]`);
-  expect(cell).toBeInstanceOf(HTMLElement);
-  return cell as HTMLElement;
+function getCurrentCanvasOperations(canvas: HTMLCanvasElement): CanvasOperation[] {
+  const operations = canvasOperations.get(canvas) ?? [];
+  let lastClearIndex = -1;
+
+  for (let index = operations.length - 1; index >= 0; index--) {
+    if (operations[index]?.type === "clearRect") {
+      lastClearIndex = index;
+      break;
+    }
+  }
+
+  return operations.slice(lastClearIndex + 1);
 }
 
-function getCellContent(container: HTMLElement, row: number, col: number) {
-  const content = getCell(container, row, col).firstElementChild;
-  expect(content).toBeInstanceOf(HTMLElement);
-  return content as HTMLElement;
+function getCurrentCanvasTextOperations(canvas: HTMLCanvasElement) {
+  return getCurrentCanvasOperations(canvas).filter(
+    (operation): operation is Extract<CanvasOperation, { type: "fillText" }> =>
+      operation.type === "fillText",
+  );
+}
+
+function getCurrentCanvasFillRectOperations(canvas: HTMLCanvasElement) {
+  return getCurrentCanvasOperations(canvas).filter(
+    (operation): operation is Extract<CanvasOperation, { type: "fillRect" }> =>
+      operation.type === "fillRect",
+  );
+}
+
+function findLastCanvasTextOperation(canvas: HTMLCanvasElement, text: string) {
+  const matches = getCurrentCanvasTextOperations(canvas)
+    .filter((operation) => operation.text === text);
+  return matches[matches.length - 1];
 }
 
 function clickCell(container: HTMLElement, row: number, col: number) {
@@ -223,8 +388,11 @@ describe("Spreadsheet DOM interactions", () => {
     const store = useSpreadsheetStore.getState();
     expect(store.editingCell).toBeNull();
     expect(store.getCellData(store.activeSheetId, 0, 0)?.input).toBe("hello\nworld");
-    expect(getCellContent(container, 0, 0).textContent).toBe("hello\nworld");
-    expect(getCellContent(container, 0, 0).firstElementChild?.className).toContain("whitespace-pre-wrap");
+    await waitFor(() => {
+      const textOps = getCurrentCanvasTextOperations(getGridCanvas(container));
+      expect(textOps.some((operation) => operation.text === "hello")).toBe(true);
+      expect(textOps.some((operation) => operation.text === "world")).toBe(true);
+    });
   });
 
   it("supports multiline formula-bar edits with Ctrl+Enter", async () => {
@@ -412,12 +580,11 @@ describe("Spreadsheet DOM interactions", () => {
 
   it("extends the selection when the drag leaves the grid", () => {
     const { container } = render(<Spreadsheet />);
-    const cell = getCell(container, 0, 0);
     const surface = getGridSurface(container);
     const clientX = ROW_HEADER_WIDTH + 10;
     const clientY = COL_HEADER_HEIGHT + 6;
 
-    fireEvent.pointerDown(cell, {
+    fireEvent.pointerDown(surface, {
       clientX,
       clientY,
       button: 0,
@@ -689,12 +856,10 @@ describe("Spreadsheet DOM interactions", () => {
     await user.selectOptions(within(container).getByLabelText("Border Thickness"), "3");
     await user.click(within(container).getByRole("menuitem", { name: "All Borders" }));
 
-    const content = getCellContent(container, 0, 0);
     const topEdge = container.querySelector('[data-border-edge-key="h:0:0"]') as HTMLDivElement | null;
     const leftEdge = container.querySelector('[data-border-edge-key="v:0:0"]') as HTMLDivElement | null;
 
-    expect(content.style.borderTopWidth).toBe("");
-    expect(content.style.borderRightWidth).toBe("");
+    expect(container.querySelector('[data-row="0"][data-col="0"]')).toBeNull();
     expect(topEdge).toBeInstanceOf(HTMLDivElement);
     expect(leftEdge).toBeInstanceOf(HTMLDivElement);
     expect(topEdge?.style.transform).toBe("");
@@ -714,12 +879,11 @@ describe("Spreadsheet DOM interactions", () => {
 
     clickCell(container, 0, 0);
 
-    const content = getCellContent(container, 0, 0);
     const outline = within(container).getByTestId("selection-outline") as HTMLDivElement;
     const top = outline.querySelector('[data-selection-side="top"]') as HTMLDivElement | null;
     const left = outline.querySelector('[data-selection-side="left"]') as HTMLDivElement | null;
 
-    expect(content.style.boxShadow).toBe("");
+    expect(container.querySelector('[data-row="0"][data-col="0"]')).toBeNull();
     expect(outline.style.left).toBe("0px");
     expect(outline.style.top).toBe("0px");
     expect(outline.style.width).toBe("100px");
@@ -736,29 +900,34 @@ describe("Spreadsheet DOM interactions", () => {
 
   it("traces the baseline grid with exact-length centered strokes", () => {
     const { container } = render(<Spreadsheet />);
+    const gridOps = getCurrentCanvasFillRectOperations(getGridCanvas(container)).filter(
+      (operation) => operation.fillStyle === "#e5e7eb",
+    );
 
-    const overlay = within(container).getByTestId("grid-stroke-overlay") as HTMLDivElement;
-    const top = overlay.querySelector('[data-grid-stroke-key="h:0:0:1"]') as HTMLDivElement | null;
-    const right = overlay.querySelector('[data-grid-stroke-key="v:1:0:1"]') as HTMLDivElement | null;
-    const bottom = overlay.querySelector('[data-grid-stroke-key="h:1:0:1"]') as HTMLDivElement | null;
-    const left = overlay.querySelector('[data-grid-stroke-key="v:0:0:1"]') as HTMLDivElement | null;
-
-    expect(top?.style.left).toBe("0px");
-    expect(top?.style.top).toBe("0px");
-    expect(top?.style.width).toBe("101px");
-    expect(top?.style.height).toBe("1px");
-    expect(right?.style.left).toBe("100px");
-    expect(right?.style.top).toBe("0px");
-    expect(right?.style.width).toBe("1px");
-    expect(right?.style.height).toBe("25px");
-    expect(bottom?.style.left).toBe("0px");
-    expect(bottom?.style.top).toBe("24px");
-    expect(bottom?.style.width).toBe("101px");
-    expect(bottom?.style.height).toBe("1px");
-    expect(left?.style.left).toBe("0px");
-    expect(left?.style.top).toBe("0px");
-    expect(left?.style.width).toBe("1px");
-    expect(left?.style.height).toBe("25px");
+    expect(gridOps.some((operation) =>
+      Object.is(operation.x, -0) &&
+      Object.is(operation.y, -0) &&
+      operation.width === 101 &&
+      operation.height === 1,
+    )).toBe(true);
+    expect(gridOps.some((operation) =>
+      operation.x === 100 &&
+      Object.is(operation.y, -0) &&
+      operation.width === 1 &&
+      operation.height === 25,
+    )).toBe(true);
+    expect(gridOps.some((operation) =>
+      Object.is(operation.x, -0) &&
+      operation.y === 24 &&
+      operation.width === 101 &&
+      operation.height === 1,
+    )).toBe(true);
+    expect(gridOps.some((operation) =>
+      Object.is(operation.x, -0) &&
+      Object.is(operation.y, -0) &&
+      operation.width === 1 &&
+      operation.height === 25,
+    )).toBe(true);
   });
 
   it("renders formula reference highlights on the same centered edge geometry", async () => {
@@ -799,10 +968,20 @@ describe("Spreadsheet DOM interactions", () => {
 
   it("virtualizes offscreen cells and mounts them after scrolling into view", async () => {
     resetSpreadsheetStore({ persistence: null, rows: 100, cols: 40 });
+
+    act(() => {
+      useSpreadsheetStore.getState().setCellInput(50, 20, "FarCell");
+    });
+
     const { container } = render(<Spreadsheet />);
     const grid = getGrid(container);
+    const canvas = getGridCanvas(container);
 
-    expect(container.querySelector('[data-row="50"][data-col="20"]')).toBeNull();
+    expect(
+      getCurrentCanvasTextOperations(canvas).some(
+        (operation) => operation.text === "FarCell",
+      ),
+    ).toBe(false);
 
     Object.assign(grid, {
       scrollLeft: 1900,
@@ -811,7 +990,11 @@ describe("Spreadsheet DOM interactions", () => {
     fireEvent.scroll(grid);
 
     await waitFor(() => {
-      expect(container.querySelector('[data-row="50"][data-col="20"]')).toBeInstanceOf(HTMLElement);
+      expect(
+        getCurrentCanvasTextOperations(canvas).some(
+          (operation) => operation.text === "FarCell",
+        ),
+      ).toBe(true);
     });
   });
 
@@ -840,6 +1023,7 @@ describe("Spreadsheet DOM interactions", () => {
   it("applies horizontal alignment from the toolbar", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
+    const canvas = getGridCanvas(container);
 
     act(() => {
       useSpreadsheetStore.getState().setCellInput(0, 0, "Hello");
@@ -847,10 +1031,28 @@ describe("Spreadsheet DOM interactions", () => {
 
     clickCell(container, 0, 0);
     await user.click(within(container).getByTitle("Align Center"));
-
-    expect(getCellContent(container, 0, 0).style.justifyContent).toBe("center");
+    await waitFor(() => {
+      expect(findLastCanvasTextOperation(canvas, "Hello")?.textAlign).toBe("center");
+    });
 
     await user.click(within(container).getByTitle("Align Right"));
-    expect(getCellContent(container, 0, 0).style.justifyContent).toBe("flex-end");
+    await waitFor(() => {
+      expect(findLastCanvasTextOperation(canvas, "Hello")?.textAlign).toBe("right");
+    });
+  });
+
+  it("centers single-line canvas text vertically within the cell line box", async () => {
+    const { container } = render(<Spreadsheet />);
+    const canvas = getGridCanvas(container);
+
+    act(() => {
+      useSpreadsheetStore.getState().setCellInput(0, 0, "Hello");
+    });
+
+    await waitFor(() => {
+      const op = findLastCanvasTextOperation(canvas, "Hello");
+      expect(op).toBeDefined();
+      expect(op?.y).toBe(15);
+    });
   });
 });
