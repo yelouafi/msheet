@@ -47,6 +47,48 @@ type CanvasOperation =
 const canvasContexts = new WeakMap<HTMLCanvasElement, CanvasRenderingContext2D>();
 const canvasOperations = new WeakMap<HTMLCanvasElement, CanvasOperation[]>();
 
+interface MockFontFaceSetController {
+  fontFaceSet: {
+    ready: Promise<void>;
+    addEventListener: ReturnType<typeof vi.fn>;
+    removeEventListener: ReturnType<typeof vi.fn>;
+  };
+  dispatch(type: "loadingdone" | "loadingerror"): void;
+  resolveReady(): Promise<void>;
+}
+
+function createMockFontFaceSetController(): MockFontFaceSetController {
+  const listeners = new Map<"loadingdone" | "loadingerror", Set<() => void>>([
+    ["loadingdone", new Set()],
+    ["loadingerror", new Set()],
+  ]);
+  let resolveReadyPromise: (() => void) | null = null;
+  const ready = new Promise<void>((resolve) => {
+    resolveReadyPromise = resolve;
+  });
+
+  return {
+    fontFaceSet: {
+      ready,
+      addEventListener: vi.fn((type: "loadingdone" | "loadingerror", listener: () => void) => {
+        listeners.get(type)?.add(listener);
+      }),
+      removeEventListener: vi.fn((type: "loadingdone" | "loadingerror", listener: () => void) => {
+        listeners.get(type)?.delete(listener);
+      }),
+    },
+    dispatch(type) {
+      for (const listener of listeners.get(type) ?? []) {
+        listener();
+      }
+    },
+    async resolveReady() {
+      resolveReadyPromise?.();
+      await Promise.resolve();
+    },
+  };
+}
+
 function getMockFontSize(font: string): number {
   return Number.parseFloat(font.match(/(\d+(?:\.\d+)?)px/)?.[1] ?? `${CELL_TEXT_SIZE}`) || CELL_TEXT_SIZE;
 }
@@ -1437,6 +1479,52 @@ describe("Spreadsheet DOM interactions", () => {
       expect(findLastCanvasTextOperation(canvas, "Hello")?.font).toContain(CELL_FONT_FAMILY);
       expect(within(container).getByRole("button", { name: "Font family: Default" })).toBeTruthy();
     });
+  });
+
+  it("redraws canvas text when document fonts finish loading", async () => {
+    const fontFaceSet = createMockFontFaceSetController();
+    const originalFonts = Object.getOwnPropertyDescriptor(document, "fonts");
+    Object.defineProperty(document, "fonts", {
+      configurable: true,
+      value: fontFaceSet.fontFaceSet,
+    });
+
+    try {
+      const { container } = render(<Spreadsheet />);
+      const canvas = getGridCanvas(container);
+
+      act(() => {
+        const store = useSpreadsheetStore.getState();
+        store.setCellInput(0, 0, "Hello");
+        store.formatSelectedCells({ fontFamily: "Montserrat, sans-serif" });
+      });
+
+      await waitFor(() => {
+        expect(findLastCanvasTextOperation(canvas, "Hello")?.font).toContain("Montserrat, sans-serif");
+      });
+
+      const clearRectCountBefore = (canvasOperations.get(canvas) ?? []).filter(
+        (operation) => operation.type === "clearRect",
+      ).length;
+
+      await act(async () => {
+        fontFaceSet.dispatch("loadingdone");
+        await fontFaceSet.resolveReady();
+      });
+
+      await waitFor(() => {
+        const clearRectCountAfter = (canvasOperations.get(canvas) ?? []).filter(
+          (operation) => operation.type === "clearRect",
+        ).length;
+        expect(clearRectCountAfter).toBeGreaterThan(clearRectCountBefore);
+      });
+    } finally {
+      if (originalFonts) {
+        Object.defineProperty(document, "fonts", originalFonts);
+      } else {
+        Reflect.deleteProperty(document, "fonts");
+      }
+    }
   });
 
   it("applies font size controls from the toolbar", async () => {

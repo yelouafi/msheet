@@ -49,6 +49,7 @@ interface SheetCanvasProps {
     height: number;
   };
   visibleWindow: GridWindow;
+  fontVersion: number;
 }
 
 interface CanvasCell {
@@ -432,10 +433,12 @@ export const SheetCanvas = memo(function SheetCanvas({
   layout,
   viewport,
   visibleWindow,
+  fontVersion,
 }: SheetCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const textLayoutCacheRef = useRef(new Map<string, string[]>());
   const fontMetricsCacheRef = useRef(new Map<string, FontVerticalMetrics>());
+  const lastFontVersionRef = useRef<number | null>(null);
   const {
     sheets,
     activeSheetId,
@@ -471,6 +474,12 @@ export const SheetCanvas = memo(function SheetCanvas({
 
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+
+    if (lastFontVersionRef.current !== fontVersion) {
+      textLayoutCacheRef.current.clear();
+      fontMetricsCacheRef.current.clear();
+      lastFontVersionRef.current = fontVersion;
+    }
 
     const dpr = globalThis.window?.devicePixelRatio || 1;
     const pixelWidth = Math.max(1, Math.round(surfaceWidth * dpr));
@@ -510,6 +519,7 @@ export const SheetCanvas = memo(function SheetCanvas({
     layout,
     surfaceHeight,
     surfaceWidth,
+    fontVersion,
     viewport.scrollLeft,
     viewport.scrollTop,
     visibleWindow,

@@ -34,6 +34,7 @@ import {
   getCellWhiteSpace,
   getCellWrapStyle,
 } from "./cell-text-layout";
+import { useDocumentFontVersion } from "./use-document-font-version";
 
 const MIN_COL_WIDTH = 30;
 const MIN_ROW_HEIGHT = 16;
@@ -86,6 +87,7 @@ export function Grid() {
   const resizeSessionRef = useRef<ResizeSession | null>(null);
   const autoExpandedRowBaseHeightsRef = useRef(new Map<string, number>());
   const layout = useActiveSheetLayoutMetrics();
+  const fontVersion = useDocumentFontVersion();
   const [fillPreview, setFillPreview] = useState<AutofillPlan | null>(null);
   const [isFillDragging, setIsFillDragging] = useState(false);
   const [resizePreview, setResizePreview] = useState<ResizePreview | null>(null);
@@ -823,6 +825,7 @@ export function Grid() {
     activeSheetColumnWidthsKey,
     activeSheetId,
     activeSheetMergesKey,
+    fontVersion,
     recomputeAutoExpandedRowHeights,
   ]);
 
@@ -920,7 +923,12 @@ export function Grid() {
             height: `${layout.height}px`,
           }}
         >
-          <SheetCanvas layout={layout} viewport={viewport} visibleWindow={visibleWindow} />
+          <SheetCanvas
+            layout={layout}
+            viewport={viewport}
+            visibleWindow={visibleWindow}
+            fontVersion={fontVersion}
+          />
           <BorderOverlay layout={layout} />
           <FillHandleOverlay
             layout={layout}
