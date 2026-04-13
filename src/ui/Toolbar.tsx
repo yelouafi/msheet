@@ -1,6 +1,11 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { BorderLineStyle, CellData, CellWrapStyle } from "../engine/core/types";
 import {
+  MAX_CELL_FONT_SIZE,
+  MIN_CELL_FONT_SIZE,
+  normalizeCellFontSize,
+} from "../engine/cell-format";
+import {
   buildCurrencyDisplayFormat,
   DISPLAY_FORMAT_DATE,
   DISPLAY_FORMAT_DATE_TIME,
@@ -29,6 +34,7 @@ import {
 } from "../engine/formatting";
 import type { SpreadsheetSettings } from "../engine/settings";
 import { formatCellDisplay } from "./cell-display";
+import { CELL_TEXT_SIZE } from "./cell-text-layout";
 
 function useActiveCellFormat() {
   return useSpreadsheetStore((s) => {
@@ -43,15 +49,33 @@ const DEFAULT_CUSTOM_FORMAT_PREVIEW_CELL: CellData = {
   value: numberBackend.fromNumber(1234.56),
 };
 
-const DEFAULT_FONT_FAMILY_OPTION_VALUE = "__default__";
 const FONT_FAMILY_OPTIONS: Array<{ label: string; value: string }> = [
   { label: "Arial", value: "Arial, Helvetica, sans-serif" },
-  { label: "Helvetica", value: "Helvetica, Arial, sans-serif" },
-  { label: "Verdana", value: "Verdana, Geneva, sans-serif" },
-  { label: "Georgia", value: "Georgia, serif" },
-  { label: "Times New Roman", value: "Times New Roman, Times, serif" },
+  { label: "Amatic SC", value: "\"Amatic SC\", cursive" },
+  { label: "Caveat", value: "Caveat, cursive" },
+  { label: "Comfortaa", value: "Comfortaa, sans-serif" },
+  { label: "Comic Sans MS", value: "\"Comic Sans MS\", cursive" },
   { label: "Courier New", value: "Courier New, Courier, monospace" },
+  { label: "EB Garamond", value: "\"EB Garamond\", serif" },
+  { label: "Georgia", value: "Georgia, serif" },
+  { label: "Helvetica", value: "Helvetica, Arial, sans-serif" },
+  { label: "Impact", value: "Impact, Haettenschweiler, 'Arial Narrow Bold', sans-serif" },
+  { label: "Lexend", value: "Lexend, sans-serif" },
+  { label: "Lora", value: "Lora, serif" },
+  { label: "Merriweather", value: "Merriweather, serif" },
+  { label: "Montserrat", value: "Montserrat, sans-serif" },
+  { label: "Nunito", value: "Nunito, sans-serif" },
+  { label: "Open Sans", value: "\"Open Sans\", sans-serif" },
+  { label: "Oswald", value: "Oswald, sans-serif" },
+  { label: "Pacifico", value: "Pacifico, cursive" },
+  { label: "Playfair Display", value: "\"Playfair Display\", serif" },
+  { label: "Roboto", value: "Roboto, sans-serif" },
+  { label: "Roboto Mono", value: "\"Roboto Mono\", monospace" },
+  { label: "Roboto Serif", value: "\"Roboto Serif\", serif" },
+  { label: "Spectral", value: "Spectral, serif" },
   { label: "Trebuchet MS", value: "Trebuchet MS, sans-serif" },
+  { label: "Times New Roman", value: "Times New Roman, Times, serif" },
+  { label: "Verdana", value: "Verdana, Geneva, sans-serif" },
 ];
 
 export function Toolbar() {
@@ -103,6 +127,7 @@ export function Toolbar() {
   };
   const currentDisplayFormat = fmt?.displayFormat;
   const currentFontFamily = fmt?.fontFamily;
+  const currentFontSize = fmt?.fontSize ?? CELL_TEXT_SIZE;
   const currentWrapStyle = fmt?.wrapStyle ?? "overflow";
   const canMerge = useSpreadsheetStore((s) => {
     const bounds = normalizeBounds(getSelectionBounds(s.selection));
@@ -148,6 +173,10 @@ export function Toolbar() {
       <FontFamilyPicker
         value={currentFontFamily}
         onChange={(fontFamily) => formatSelectedCells({ fontFamily })}
+      />
+      <FontSizeControls
+        value={currentFontSize}
+        onChange={(fontSize) => formatSelectedCells({ fontSize })}
       />
       <Separator />
 
@@ -549,11 +578,13 @@ function FormatShortcutButton({
   title,
   active,
   onClick,
+  disabled,
 }: {
   children: React.ReactNode;
   title: string;
   active?: boolean;
   onClick: () => void;
+  disabled?: boolean;
 }) {
   return (
     <button
@@ -561,8 +592,11 @@ function FormatShortcutButton({
       title={title}
       aria-label={title}
       onClick={onClick}
+      disabled={disabled}
       className={`flex h-[28px] min-w-[30px] items-center justify-center rounded-md px-2 text-[18px] text-gray-700 transition-colors ${
-        active
+        disabled
+          ? "cursor-not-allowed text-gray-300"
+          : active
           ? "bg-gray-200"
           : "hover:bg-gray-200 active:bg-gray-300"
       }`}
@@ -889,6 +923,17 @@ function DecimalStepIcon({ direction }: { direction: "down" | "up" }) {
   );
 }
 
+function getFontFamilyLabel(value: string | undefined): string {
+  if (!value) return "Default";
+  return FONT_FAMILY_OPTIONS.find((option) => option.value === value)?.label ?? "Custom";
+}
+
+function toFormatFontSizeValue(fontSize: number | undefined): number | undefined {
+  const normalized = normalizeCellFontSize(fontSize);
+  if (normalized === undefined) return undefined;
+  return normalized === CELL_TEXT_SIZE ? undefined : normalized;
+}
+
 function FontFamilyPicker({
   value,
   onChange,
@@ -896,37 +941,199 @@ function FontFamilyPicker({
   value: string | undefined;
   onChange: (value: string | undefined) => void;
 }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
   const options = value && !FONT_FAMILY_OPTIONS.some((option) => option.value === value)
     ? [{ label: "Custom", value }, ...FONT_FAMILY_OPTIONS]
     : FONT_FAMILY_OPTIONS;
+  const currentLabel = getFontFamilyLabel(value);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (rootRef.current?.contains(event.target as Node)) return;
+      setOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+
+    requestAnimationFrame(() => {
+      const selected = menuRef.current?.querySelector<HTMLElement>(
+        '[role="menuitemradio"][aria-checked="true"]',
+      );
+      if (selected && typeof selected.scrollIntoView === "function") {
+        selected.scrollIntoView({ block: "nearest" });
+      }
+    });
+  }, [open]);
 
   return (
-    <label className="relative flex items-center" title="Font family">
-      <span className="sr-only">Font family</span>
-      <select
-        aria-label="Font family"
+    <div ref={rootRef} className="relative">
+      <button
+        type="button"
+        data-testid="font-family-button"
         title="Font family"
-        className="h-[28px] min-w-[132px] max-w-[168px] appearance-none rounded-md border border-gray-300 bg-white pl-2 pr-7 text-[13px] text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-1 focus:ring-blue-500"
-        value={value ?? DEFAULT_FONT_FAMILY_OPTION_VALUE}
-        onChange={(event) =>
-          onChange(
-            event.target.value === DEFAULT_FONT_FAMILY_OPTION_VALUE
-              ? undefined
-              : event.target.value,
-          )}
-        style={value ? { fontFamily: value } : undefined}
+        className={`flex h-[28px] min-w-[132px] max-w-[168px] items-center justify-between gap-2 rounded-md border border-gray-300 bg-white px-3 text-[13px] text-gray-700 transition-colors ${
+          open
+            ? "bg-gray-100"
+            : "hover:bg-gray-50 active:bg-gray-100"
+        }`}
+        onClick={() => setOpen((next) => !next)}
+        aria-label={`Font family: ${currentLabel}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={menuId}
       >
-        <option value={DEFAULT_FONT_FAMILY_OPTION_VALUE}>Default</option>
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-      <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-gray-500">
+        <span
+          className="truncate"
+          style={value ? { fontFamily: value } : undefined}
+        >
+          {currentLabel}
+        </span>
         <ChevronDownIcon />
-      </span>
-    </label>
+      </button>
+      {open ? (
+        <div
+          ref={menuRef}
+          id={menuId}
+          role="menu"
+          aria-label="Font family options"
+          className="absolute left-0 top-full z-40 mt-1.5 max-h-[min(70vh,560px)] w-[260px] overflow-y-auto overscroll-contain rounded-xl border border-gray-200 bg-white p-1.5 shadow-[0_16px_40px_rgba(15,23,42,0.16)]"
+        >
+          <button
+            type="button"
+            role="menuitemradio"
+            aria-label="Font family option: Default"
+            aria-checked={!value}
+            className="grid w-full grid-cols-[18px_minmax(0,1fr)] items-center gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-gray-100"
+            onClick={() => {
+              onChange(undefined);
+              setOpen(false);
+            }}
+          >
+            <span className="text-[14px] text-gray-700" aria-hidden="true">
+              {!value ? "\u2713" : ""}
+            </span>
+            <span className="truncate text-[14px] text-gray-800">Default</span>
+          </button>
+          <div className="mt-1.5 border-t border-gray-200 pt-1.5">
+            {options.map((option) => {
+              const selected = option.value === value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="menuitemradio"
+                  aria-label={`Font family option: ${option.label}`}
+                  aria-checked={selected}
+                  className="grid w-full grid-cols-[18px_minmax(0,1fr)] items-center gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-gray-100"
+                  onClick={() => {
+                    onChange(option.value);
+                    setOpen(false);
+                  }}
+                >
+                  <span className="text-[14px] text-gray-700" aria-hidden="true">
+                    {selected ? "\u2713" : ""}
+                  </span>
+                  <span
+                    className="truncate text-[14px] text-gray-800"
+                    style={{ fontFamily: option.value }}
+                  >
+                    {option.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function FontSizeControls({
+  value,
+  onChange,
+}: {
+  value: number;
+  onChange: (value: number | undefined) => void;
+}) {
+  const [draft, setDraft] = useState(String(value));
+
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+
+  const commitDraft = () => {
+    const normalized = normalizeCellFontSize(Number.parseInt(draft, 10));
+    if (normalized === undefined) {
+      setDraft(String(value));
+      return;
+    }
+    onChange(toFormatFontSizeValue(normalized));
+  };
+
+  const decrement = () => {
+    onChange(toFormatFontSizeValue(value - 1));
+  };
+
+  const increment = () => {
+    onChange(toFormatFontSizeValue(value + 1));
+  };
+
+  return (
+    <div className="flex items-center gap-1">
+      <FormatShortcutButton
+        title="Decrease font size"
+        onClick={decrement}
+        disabled={value <= MIN_CELL_FONT_SIZE}
+      >
+        <span className="text-[20px] leading-none">-</span>
+      </FormatShortcutButton>
+      <input
+        aria-label="Font size"
+        title="Font size"
+        inputMode="numeric"
+        className="h-[28px] w-[44px] rounded-md border border-gray-300 bg-white px-1 text-center text-[13px] text-gray-700 outline-none transition-colors focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+        value={draft}
+        onChange={(event) => {
+          const next = event.target.value.replace(/[^\d]/g, "");
+          setDraft(next);
+        }}
+        onBlur={commitDraft}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            commitDraft();
+            event.currentTarget.blur();
+          } else if (event.key === "Escape") {
+            setDraft(String(value));
+            event.currentTarget.blur();
+          }
+        }}
+      />
+      <FormatShortcutButton
+        title="Increase font size"
+        onClick={increment}
+        disabled={value >= MAX_CELL_FONT_SIZE}
+      >
+        <span className="text-[20px] leading-none">+</span>
+      </FormatShortcutButton>
+    </div>
   );
 }
 

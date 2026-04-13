@@ -23,10 +23,10 @@ import {
   EMPTY_CELL_DISPLAY,
 } from "./cell-display";
 import {
-  CELL_TEXT_SIZE,
-  CELL_LINE_HEIGHT,
   CELL_PADDING_X,
   getCanvasCellFont,
+  getCellLineHeight,
+  getCellTextSize,
   getCellTextAlign,
   getCellTextDecorations,
   getCellVerticalAlign,
@@ -70,6 +70,8 @@ interface CanvasCell {
     width: number;
   };
   font: string;
+  fontSize: number;
+  lineHeight: number;
   underline: boolean;
   strikethrough: boolean;
 }
@@ -158,6 +160,8 @@ function buildCanvasCells(
           resolveDisplay,
         ),
         font: getCanvasCellFont(cell),
+        fontSize: getCellTextSize(cell),
+        lineHeight: getCellLineHeight(cell),
         underline: textDecorations.underline,
         strikethrough: textDecorations.strikethrough,
       });
@@ -254,13 +258,14 @@ function getFontVerticalMetrics(
   ctx: CanvasRenderingContext2D,
   cache: Map<string, FontVerticalMetrics>,
   font: string,
+  fontSize: number,
 ): FontVerticalMetrics {
   const cached = cache.get(font);
   if (cached) return cached;
 
   const sample = ctx.measureText("Hg");
   const metrics = {
-    ascent: sample.fontBoundingBoxAscent || sample.actualBoundingBoxAscent || CELL_TEXT_SIZE,
+    ascent: sample.fontBoundingBoxAscent || sample.actualBoundingBoxAscent || fontSize,
     descent: sample.fontBoundingBoxDescent || sample.actualBoundingBoxDescent || 0,
   };
   cache.set(font, metrics);
@@ -346,16 +351,16 @@ function drawCellText(
     maxTextWidth,
     cell.wrapStyle,
   );
-  const blockHeight = lines.length * CELL_LINE_HEIGHT;
+  const blockHeight = lines.length * cell.lineHeight;
   const { top: topInset } = getCellVerticalInsets(cell.rect.height, blockHeight, cell.verticalAlign);
   const startY = top + topInset;
-  const { ascent, descent } = getFontVerticalMetrics(ctx, fontMetricsCache, cell.font);
+  const { ascent, descent } = getFontVerticalMetrics(ctx, fontMetricsCache, cell.font, cell.fontSize);
   const textHeight = Math.max(1, ascent + descent);
 
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index] ?? "";
-    const lineTop = startY + (index * CELL_LINE_HEIGHT);
-    const baselineY = lineTop + ((CELL_LINE_HEIGHT - textHeight) / 2) + ascent;
+    const lineTop = startY + (index * cell.lineHeight);
+    const baselineY = lineTop + ((cell.lineHeight - textHeight) / 2) + ascent;
     const lineWidth = ctx.measureText(line).width;
     const textAlign = getPaintTextAlign(cell, lineWidth, maxTextWidth);
     const textX = getTextLineAnchorX(textAlign, left, cell.rect.width);

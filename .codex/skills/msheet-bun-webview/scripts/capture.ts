@@ -206,21 +206,33 @@ async function waitForServer(url: string, child: Bun.Subprocess | null, timeoutM
 }
 
 async function clickCell(view: Bun.WebView, row: number, col: number): Promise<void> {
-  const pointJson = String(await view.evaluate(`(() => {
+  await view.evaluate(`(() => {
     const grid = document.querySelector('[data-testid="grid-surface"]');
     if (!(grid instanceof HTMLElement)) {
       throw new Error("Missing grid surface");
     }
 
     const rect = grid.getBoundingClientRect();
-    return JSON.stringify({
-      x: Math.round(rect.left + ${(col * DEFAULT_COL_WIDTH) + 20}),
-      y: Math.round(rect.top + ${(row * DEFAULT_ROW_HEIGHT) + 12}),
-    });
-  })()`));
+    const clientX = Math.round(rect.left + ${(col * DEFAULT_COL_WIDTH) + (DEFAULT_COL_WIDTH / 2)});
+    const clientY = Math.round(rect.top + ${(row * DEFAULT_ROW_HEIGHT) + (DEFAULT_ROW_HEIGHT / 2)});
+    const pointerInit = {
+      bubbles: true,
+      cancelable: true,
+      clientX,
+      clientY,
+      button: 0,
+      buttons: 1,
+      pointerId: 1,
+      pointerType: "mouse",
+      isPrimary: true,
+    };
 
-  const { x, y } = JSON.parse(pointJson) as { x: number; y: number };
-  await view.click(x, y);
+    grid.dispatchEvent(new PointerEvent("pointerdown", pointerInit));
+    document.dispatchEvent(new PointerEvent("pointerup", {
+      ...pointerInit,
+      buttons: 0,
+    }));
+  })()`);
 }
 
 async function main(): Promise<void> {

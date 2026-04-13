@@ -1,5 +1,9 @@
 import type { CellFormat, Worksheet } from "./core/types";
 
+export const DEFAULT_CELL_FONT_SIZE = 13;
+export const MIN_CELL_FONT_SIZE = 6;
+export const MAX_CELL_FONT_SIZE = 72;
+
 function setFormatValue<K extends keyof CellFormat>(
   target: CellFormat,
   key: K,
@@ -20,6 +24,11 @@ function normalizeFontFamily(format: Partial<CellFormat>): string | undefined {
   return trimmed ? trimmed : undefined;
 }
 
+export function normalizeCellFontSize(fontSize: number | undefined): number | undefined {
+  if (fontSize === undefined || !Number.isFinite(fontSize)) return undefined;
+  return Math.min(MAX_CELL_FONT_SIZE, Math.max(MIN_CELL_FONT_SIZE, Math.round(fontSize)));
+}
+
 export function normalizeCellFormat(
   format?: Partial<CellFormat>,
 ): CellFormat | undefined {
@@ -31,6 +40,7 @@ export function normalizeCellFormat(
   setFormatValue(normalized, "underline", format.underline);
   setFormatValue(normalized, "strikethrough", format.strikethrough);
   setFormatValue(normalized, "fontFamily", normalizeFontFamily(format));
+  setFormatValue(normalized, "fontSize", normalizeCellFontSize(format.fontSize));
   setFormatValue(normalized, "textColor", format.textColor);
   setFormatValue(normalized, "bgColor", format.bgColor);
   setFormatValue(normalized, "align", format.align);

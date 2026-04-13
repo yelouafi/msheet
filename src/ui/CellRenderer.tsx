@@ -11,6 +11,8 @@ import { EMPTY_CELL_DISPLAY, formatCellDisplay } from "./cell-display";
 import {
   getCellOverflowWrap,
   getCellFontFamily,
+  getCellLineHeight,
+  getCellTextSize,
   getCellTextDecorationLine,
   CELL_PADDING_Y,
   getCellTextAlign,
@@ -62,15 +64,18 @@ export const CellRenderer = memo(function CellRenderer({ row, col }: CellRendere
   const align = getAlign(cell);
   const verticalAlign = getCellVerticalAlign(cell);
   const wrapStyle = getCellWrapStyle(cell);
+  const fontSize = getCellTextSize(cell);
+  const lineHeight = getCellLineHeight(cell);
   const hasError = cell?.value && isError(cell.value);
 
   return (
     <div
-      className={`relative flex h-full w-full px-1 text-[13px] select-none ${wrapStyle === "overflow" ? "overflow-visible" : "overflow-hidden"}`}
+      className={`relative flex h-full w-full px-1 select-none ${wrapStyle === "overflow" ? "overflow-visible" : "overflow-hidden"}`}
       style={{
         justifyContent: getJustifyContent(align),
         alignItems: getAlignItems(verticalAlign),
         fontFamily: getCellFontFamily(cell),
+        fontSize: `${fontSize}px`,
         fontWeight: cell?.format?.bold ? "bold" : "normal",
         fontStyle: cell?.format?.italic ? "italic" : "normal",
         textDecorationLine: getCellTextDecorationLine(cell),
@@ -81,9 +86,9 @@ export const CellRenderer = memo(function CellRenderer({ row, col }: CellRendere
       }}
     >
       <div
-        className="leading-5"
         style={{
           width: wrapStyle === "wrap" ? "100%" : "max-content",
+          lineHeight: `${lineHeight}px`,
           textAlign: align as "left" | "center" | "right",
           whiteSpace: getCellWhiteSpace(wrapStyle),
           overflowWrap: getCellOverflowWrap(wrapStyle),

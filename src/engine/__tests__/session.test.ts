@@ -246,6 +246,18 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getCellData(sheetId, 0, 0)?.format?.fontFamily).toBeUndefined();
   });
 
+  it("applies and clears font size formatting across the current selection", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "hello");
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+
+    session.formatSelectedCells({ fontSize: 18 });
+    expect(engine.getCellData(sheetId, 0, 0)?.format?.fontSize).toBe(18);
+
+    session.formatSelectedCells({ fontSize: undefined });
+    expect(engine.getCellData(sheetId, 0, 0)?.format?.fontSize).toBeUndefined();
+  });
+
   it("applies border presets across the current selection", () => {
     session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
 

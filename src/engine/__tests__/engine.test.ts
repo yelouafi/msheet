@@ -268,6 +268,7 @@ describe("SpreadsheetEngine document commands", () => {
       underline: true,
       strikethrough: true,
       fontFamily: "Georgia, serif",
+      fontSize: 18,
       verticalAlign: "bottom",
       wrapStyle: "clip",
     });
@@ -278,6 +279,7 @@ describe("SpreadsheetEngine document commands", () => {
       underline: true,
       strikethrough: true,
       fontFamily: "Georgia, serif",
+      fontSize: 18,
       verticalAlign: "bottom",
       wrapStyle: "clip",
     });
@@ -302,6 +304,25 @@ describe("SpreadsheetEngine document commands", () => {
       bold: true,
     });
     expect(engine.getCellData(sheetId, 0, 0)?.format?.fontFamily).toBeUndefined();
+  });
+
+  it("clamps and clears font size formatting", () => {
+    engine.setCellInput(sheetId, 0, 0, "text");
+
+    engine.formatCells(sheetId, [{ row: 0, col: 0 }], {
+      fontSize: 5.2,
+    });
+    expect(engine.getCellData(sheetId, 0, 0)?.format?.fontSize).toBe(6);
+
+    engine.formatCells(sheetId, [{ row: 0, col: 0 }], {
+      fontSize: 99,
+    });
+    expect(engine.getCellData(sheetId, 0, 0)?.format?.fontSize).toBe(72);
+
+    engine.formatCells(sheetId, [{ row: 0, col: 0 }], {
+      fontSize: undefined,
+    });
+    expect(engine.getCellData(sheetId, 0, 0)?.format?.fontSize).toBeUndefined();
   });
 
   it("applies individual border patches in a single pass", () => {

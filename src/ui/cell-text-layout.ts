@@ -1,8 +1,12 @@
 import type { CellData, CellWrapStyle } from "../engine/core/types";
+import {
+  DEFAULT_CELL_FONT_SIZE,
+  normalizeCellFontSize,
+} from "../engine/cell-format";
 import { isNumericValue } from "../engine/numeric";
 import { DISPLAY_FORMAT_PLAIN_TEXT } from "../engine/display-format";
 
-export const CELL_TEXT_SIZE = 13;
+export const CELL_TEXT_SIZE = DEFAULT_CELL_FONT_SIZE;
 export const CELL_LINE_HEIGHT = 20;
 export const CELL_PADDING_X = 4;
 export const CELL_PADDING_Y = 2;
@@ -48,6 +52,18 @@ export function getCellFontFamily(cell: CellData | undefined): string {
   return cell?.format?.fontFamily ?? CELL_FONT_FAMILY;
 }
 
+export function getCellTextSize(cell: CellData | undefined): number {
+  return normalizeCellFontSize(cell?.format?.fontSize) ?? CELL_TEXT_SIZE;
+}
+
+export function getCellLineHeightForSize(fontSize: number): number {
+  return Math.max(fontSize, Math.round((fontSize * CELL_LINE_HEIGHT) / CELL_TEXT_SIZE));
+}
+
+export function getCellLineHeight(cell: CellData | undefined): number {
+  return getCellLineHeightForSize(getCellTextSize(cell));
+}
+
 export function getCellFontStyle(cell: CellData | undefined): "normal" | "italic" {
   return cell?.format?.italic ? "italic" : "normal";
 }
@@ -74,7 +90,7 @@ export function getCellTextDecorationLine(cell: CellData | undefined): CellTextD
 export function getCanvasCellFont(cell: CellData | undefined): string {
   const style = getCellFontStyle(cell);
   const weight = getCellFontWeight(cell);
-  return `${style === "italic" ? "italic " : ""}${weight} ${CELL_TEXT_SIZE}px ${getCellFontFamily(cell)}`;
+  return `${style === "italic" ? "italic " : ""}${weight} ${getCellTextSize(cell)}px ${getCellFontFamily(cell)}`;
 }
 
 export function getEditorTextInsets(borderWidth: number = CELL_EDITOR_BORDER_WIDTH) {

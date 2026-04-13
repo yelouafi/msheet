@@ -38,6 +38,7 @@ export interface CellFormat {
   underline?: boolean;
   strikethrough?: boolean;
   fontFamily?: string;
+  fontSize?: number;
   textColor?: string;
   bgColor?: string;
   align?: "left" | "center" | "right";

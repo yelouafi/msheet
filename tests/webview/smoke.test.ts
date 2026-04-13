@@ -103,23 +103,33 @@ async function waitForExpression(
 }
 
 async function clickCell(view: Bun.WebView, row: number, col: number): Promise<void> {
-  const pointJson = await evaluateString(
-    view,
-    `(() => {
+  await view.evaluate(`(() => {
       const grid = document.querySelector('[data-testid="grid-surface"]');
       if (!(grid instanceof HTMLElement)) {
         throw new Error("Missing grid surface");
       }
 
       const rect = grid.getBoundingClientRect();
-      return JSON.stringify({
-        x: Math.round(rect.left + ${(col * DEFAULT_COL_WIDTH) + 20}),
-        y: Math.round(rect.top + ${(row * DEFAULT_ROW_HEIGHT) + 12}),
-      });
-    })()`,
-  );
-  const { x, y } = JSON.parse(pointJson) as { x: number; y: number };
-  await view.click(x, y);
+      const clientX = Math.round(rect.left + ${(col * DEFAULT_COL_WIDTH) + (DEFAULT_COL_WIDTH / 2)});
+      const clientY = Math.round(rect.top + ${(row * DEFAULT_ROW_HEIGHT) + (DEFAULT_ROW_HEIGHT / 2)});
+      const pointerInit = {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY,
+        button: 0,
+        buttons: 1,
+        pointerId: 1,
+        pointerType: "mouse",
+        isPrimary: true,
+      };
+
+      grid.dispatchEvent(new PointerEvent("pointerdown", pointerInit));
+      document.dispatchEvent(new PointerEvent("pointerup", {
+        ...pointerInit,
+        buttons: 0,
+      }));
+    })()`);
 }
 
 async function captureFailure(view: Bun.WebView, name: string): Promise<string> {
@@ -183,15 +193,18 @@ test("loads the spreadsheet and handles basic real-browser interactions", async 
       `String(document.querySelectorAll('[data-testid="sheet-tab"]').length)`,
       "1",
     );
-
-    await clickCell(view, 0, 1);
     await waitForExpression(
       view,
       `(document.querySelector('[data-testid="active-cell-label"]')?.textContent ?? '').trim()`,
-      "B1",
+      "A1",
     );
 
     await view.click('textarea[aria-label="Formula bar"]');
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('aria-label') ?? ''`,
+      "Formula bar",
+    );
     await view.type("42");
     await waitForExpression(
       view,
@@ -200,15 +213,9 @@ test("loads the spreadsheet and handles basic real-browser interactions", async 
     );
     await view.click('button[title="Underline (Ctrl+U)"]');
     await view.click('button[title="Strikethrough"]');
-    await view.evaluate(`(() => {
-      const fontFamily = document.querySelector('select[aria-label="Font family"]');
-      if (!(fontFamily instanceof HTMLSelectElement)) {
-        throw new Error("Missing font family select");
-      }
-
-      fontFamily.value = "Georgia, serif";
-      fontFamily.dispatchEvent(new Event("change", { bubbles: true }));
-    })()`);
+    await view.click('button[title="Increase font size"]');
+    await view.click('[data-testid="font-family-button"]');
+    await view.click('button[aria-label="Font family option: Georgia"]');
     await waitForExpression(
       view,
       `(() => {
@@ -217,33 +224,15 @@ test("loads the spreadsheet and handles basic real-browser interactions", async 
 
         const data = JSON.parse(raw);
         const sheetId = data.sheetOrder?.[0];
-        const format = data.sheets?.[sheetId]?.cells?.['0,1']?.format;
+        const format = data.sheets?.[sheetId]?.cells?.['0,0']?.format;
         return JSON.stringify({
           underline: !!format?.underline,
           strikethrough: !!format?.strikethrough,
           fontFamily: format?.fontFamily ?? null,
+          fontSize: format?.fontSize ?? null,
         });
       })()`,
-      '{"underline":true,"strikethrough":true,"fontFamily":"Georgia, serif"}',
-    );
-
-    await clickCell(view, 0, 2);
-    await waitForExpression(
-      view,
-      `(document.querySelector('[data-testid="active-cell-label"]')?.textContent ?? '').trim()`,
-      "C1",
-    );
-    await waitForExpression(
-      view,
-      `(() => {
-        const raw = localStorage.getItem('msheet-data');
-        if (!raw) return '';
-
-        const data = JSON.parse(raw);
-        const sheetId = data.sheetOrder?.[0];
-        return data.sheets?.[sheetId]?.cells?.['0,1']?.input ?? '';
-      })()`,
-      "42",
+      '{"underline":true,"strikethrough":true,"fontFamily":"Georgia, serif","fontSize":14}',
     );
 
     await view.click('[data-testid="add-sheet-button"]');

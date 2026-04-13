@@ -15,6 +15,7 @@ import {
   CELL_PADDING_X,
   CELL_PADDING_Y,
   CELL_TEXT_SIZE,
+  getCellLineHeightForSize,
 } from "../cell-text-layout";
 
 type CanvasOperation =
@@ -46,24 +47,30 @@ type CanvasOperation =
 const canvasContexts = new WeakMap<HTMLCanvasElement, CanvasRenderingContext2D>();
 const canvasOperations = new WeakMap<HTMLCanvasElement, CanvasOperation[]>();
 
-function getMockTextMetrics(text: string) {
+function getMockFontSize(font: string): number {
+  return Number.parseFloat(font.match(/(\d+(?:\.\d+)?)px/)?.[1] ?? `${CELL_TEXT_SIZE}`) || CELL_TEXT_SIZE;
+}
+
+function getMockTextMetrics(text: string, font: string = `400 ${CELL_TEXT_SIZE}px sans-serif`) {
   const hasDescender = /[gjpqy]/.test(text);
   const hasTallGlyph = /[A-Zbdfhklt]/.test(text);
   const isNumeric = /^[0-9]+$/.test(text);
-  const actualBoundingBoxAscent = isNumeric ? 10 : (hasTallGlyph ? 10 : 8);
-  const actualBoundingBoxDescent = isNumeric ? 1 : (hasDescender ? 4 : 1);
+  const scale = getMockFontSize(font) / CELL_TEXT_SIZE;
+  const actualBoundingBoxAscent = (isNumeric ? 10 : (hasTallGlyph ? 10 : 8)) * scale;
+  const actualBoundingBoxDescent = (isNumeric ? 1 : (hasDescender ? 4 : 1)) * scale;
+  const width = text.length * 8 * scale;
 
   return {
-    width: text.length * 8,
+    width,
     actualBoundingBoxAscent,
     actualBoundingBoxDescent,
     actualBoundingBoxLeft: 0,
-    actualBoundingBoxRight: text.length * 8,
+    actualBoundingBoxRight: width,
     alphabeticBaseline: 0,
-    emHeightAscent: 10,
-    emHeightDescent: 4,
-    fontBoundingBoxAscent: 10,
-    fontBoundingBoxDescent: 4,
+    emHeightAscent: 10 * scale,
+    emHeightDescent: 4 * scale,
+    fontBoundingBoxAscent: 10 * scale,
+    fontBoundingBoxDescent: 4 * scale,
     hangingBaseline: 0,
     ideographicBaseline: 0,
   };
@@ -86,18 +93,21 @@ function mockGridLayout() {
       const text = this.textContent ?? "";
       const wrapStyle = this.dataset.wrapStyle ?? "overflow";
       const availableWidth = Number.parseFloat(this.dataset.availableWidth ?? "0") || 0;
+      const fontSize = Number.parseFloat(this.style.fontSize || `${CELL_TEXT_SIZE}`) || CELL_TEXT_SIZE;
+      const lineHeight = Number.parseFloat(this.style.lineHeight || `${CELL_LINE_HEIGHT}`) || CELL_LINE_HEIGHT;
+      const widthScale = fontSize / CELL_TEXT_SIZE;
       const lines = text.split(/\r?\n/);
-      const contentWidth = lines.reduce((max, line) => Math.max(max, line.length * 8), 0);
+      const contentWidth = lines.reduce((max, line) => Math.max(max, line.length * 8 * widthScale), 0);
       const lineCount = wrapStyle === "wrap" && availableWidth > 0
         ? lines.reduce((total, line) => {
-            const width = Math.max(1, line.length * 8);
+            const width = Math.max(1, line.length * 8 * widthScale);
             return total + Math.max(1, Math.ceil(width / availableWidth));
           }, 0)
         : Math.max(1, lines.length);
       const width = wrapStyle === "wrap" && availableWidth > 0
         ? Math.max(30, availableWidth + (CELL_PADDING_X * 2))
         : Math.max(30, contentWidth + 12);
-      const height = text === "" ? DEFAULT_ROW_HEIGHT : 12 + (lineCount * 20);
+      const height = text === "" ? DEFAULT_ROW_HEIGHT : 12 + (lineCount * lineHeight);
       return {
         ...baseRect,
         right: width,
@@ -126,20 +136,23 @@ function mockGridLayout() {
   ) {
     const value = this.value || this.textContent || "";
     const lineCount = Math.max(1, value.split(/\r?\n/).length);
+    const lineHeight = Number.parseFloat(this.style.lineHeight || `${CELL_LINE_HEIGHT}`) || CELL_LINE_HEIGHT;
     const paddingTop = Number.parseFloat(this.style.paddingTop || "0") || 0;
     const paddingBottom = Number.parseFloat(this.style.paddingBottom || "0") || 0;
-    return (lineCount * CELL_LINE_HEIGHT) + paddingTop + paddingBottom;
+    return (lineCount * lineHeight) + paddingTop + paddingBottom;
   });
   vi.spyOn(HTMLTextAreaElement.prototype, "scrollWidth", "get").mockImplementation(function (
     this: HTMLTextAreaElement,
   ) {
     const value = this.value || this.textContent || "";
     const longestLine = value.split(/\r?\n/).reduce((max, line) => Math.max(max, line.length), 0);
+    const fontSize = Number.parseFloat(this.style.fontSize || `${CELL_TEXT_SIZE}`) || CELL_TEXT_SIZE;
+    const widthScale = fontSize / CELL_TEXT_SIZE;
     const paddingLeft = Number.parseFloat(this.style.paddingLeft || "0") || 0;
     const paddingRight = Number.parseFloat(this.style.paddingRight || "0") || 0;
     const currentWidth = Number.parseFloat(this.style.width || "0") || DEFAULT_COL_WIDTH;
     const currentClientWidth = Math.max(0, currentWidth - (CELL_EDITOR_BORDER_WIDTH * 2));
-    return Math.max(currentClientWidth, (longestLine * 8) + paddingLeft + paddingRight);
+    return Math.max(currentClientWidth, (longestLine * 8 * widthScale) + paddingLeft + paddingRight);
   });
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (
     this: HTMLCanvasElement,
@@ -205,7 +218,7 @@ function mockGridLayout() {
           textAlign,
         });
       }),
-      measureText: vi.fn((text: string) => getMockTextMetrics(text)),
+      measureText: vi.fn((text: string) => getMockTextMetrics(text, font)),
     } as unknown as CanvasRenderingContext2D;
 
     Object.defineProperties(context, {
@@ -1326,16 +1339,52 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     clickCell(container, 0, 0);
-    await user.selectOptions(within(container).getByLabelText("Font family"), "Georgia, serif");
+    await user.click(within(container).getByRole("button", { name: "Font family: Default" }));
+    await user.click(within(container).getByRole("menuitemradio", { name: "Font family option: Georgia" }));
     await waitFor(() => {
       expect(findLastCanvasTextOperation(canvas, "Hello")?.font).toContain("Georgia, serif");
       expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.fontFamily).toBe("Georgia, serif");
+      expect(within(container).getByRole("button", { name: "Font family: Georgia" })).toBeTruthy();
     });
 
-    await user.selectOptions(within(container).getByLabelText("Font family"), "__default__");
+    await user.click(within(container).getByRole("button", { name: "Font family: Georgia" }));
+    await user.click(within(container).getByRole("menuitemradio", { name: "Font family option: Default" }));
     await waitFor(() => {
       expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.fontFamily).toBeUndefined();
       expect(findLastCanvasTextOperation(canvas, "Hello")?.font).toContain(CELL_FONT_FAMILY);
+      expect(within(container).getByRole("button", { name: "Font family: Default" })).toBeTruthy();
+    });
+  });
+
+  it("applies font size controls from the toolbar", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const canvas = getGridCanvas(container);
+
+    act(() => {
+      useSpreadsheetStore.getState().setCellInput(0, 0, "Hello");
+    });
+
+    clickCell(container, 0, 0);
+    const fontSizeInput = within(container).getByLabelText("Font size");
+    await user.clear(fontSizeInput);
+    await user.type(fontSizeInput, "18{enter}");
+    await waitFor(() => {
+      expect(findLastCanvasTextOperation(canvas, "Hello")?.font).toContain("18px");
+      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.fontSize).toBe(18);
+    });
+
+    await user.click(within(container).getByTitle("Decrease font size"));
+    await waitFor(() => {
+      expect(findLastCanvasTextOperation(canvas, "Hello")?.font).toContain("17px");
+      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.fontSize).toBe(17);
+    });
+
+    await user.clear(fontSizeInput);
+    await user.type(fontSizeInput, "13{enter}");
+    await waitFor(() => {
+      expect(findLastCanvasTextOperation(canvas, "Hello")?.font).toContain("13px");
+      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.fontSize).toBeUndefined();
     });
   });
 
@@ -1653,6 +1702,50 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("recomputes wrapped row height when the font size changes", async () => {
+    render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "hello world");
+      store.setColumnWidth(0, 72);
+      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      store.formatSelectedCells({ wrapStyle: "wrap" });
+    });
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(52);
+    });
+
+    act(() => {
+      useSpreadsheetStore.getState().formatSelectedCells({ fontSize: 18 });
+    });
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(68);
+    });
+  });
+
+  it("recomputes row height for larger single-line font sizes", async () => {
+    render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Hello");
+      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    });
+
+    expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBeUndefined();
+
+    act(() => {
+      useSpreadsheetStore.getState().formatSelectedCells({ fontSize: 24 });
+    });
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(41);
+    });
+  });
+
   it("matches in-cell editor text metrics to the rendered cell text", () => {
     const { container } = render(<Spreadsheet />);
 
@@ -1667,6 +1760,7 @@ describe("Spreadsheet DOM interactions", () => {
         underline: true,
         strikethrough: true,
         fontFamily: "Georgia, serif",
+        fontSize: 18,
         textColor: "#123456",
       });
       store.doubleClickCell({ row: 0, col: 0 });
@@ -1675,8 +1769,8 @@ describe("Spreadsheet DOM interactions", () => {
     const editor = within(getGrid(container)).getByLabelText("Cell editor") as HTMLTextAreaElement;
     expect(editor.style.textAlign).toBe("right");
     expect(editor.style.fontFamily).toBe("Georgia, serif");
-    expect(editor.style.fontSize).toBe(`${CELL_TEXT_SIZE}px`);
-    expect(editor.style.lineHeight).toBe(`${CELL_LINE_HEIGHT}px`);
+    expect(editor.style.fontSize).toBe("18px");
+    expect(editor.style.lineHeight).toBe(`${getCellLineHeightForSize(18)}px`);
     expect(editor.style.fontWeight).toBe("700");
     expect(editor.style.fontStyle).toBe("italic");
     expect(editor.style.textDecorationLine).toBe("underline line-through");

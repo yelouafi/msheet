@@ -20,13 +20,13 @@ import { type GridLayoutMetrics, type GridWindow } from "../engine/layout";
 import { getMergeInfo, normalizeBounds } from "../engine/merge-model";
 import { createCellDisplayResolver } from "./cell-display";
 import {
-  CELL_LINE_HEIGHT,
   CELL_PADDING_X,
   CELL_PADDING_Y,
-  CELL_TEXT_SIZE,
   getCellFontFamily,
+  getCellLineHeight,
   getCellFontStyle,
   getCellFontWeight,
+  getCellTextSize,
   getCellTextAlign,
   getCellTextDecorationLine,
   getCellOverflowWrap,
@@ -247,8 +247,8 @@ export function Grid() {
     measurement.style.justifyContent =
       align === "center" ? "center" : align === "right" ? "flex-end" : "flex-start";
     measurement.style.fontFamily = getCellFontFamily(cell);
-    measurement.style.fontSize = `${CELL_TEXT_SIZE}px`;
-    measurement.style.lineHeight = `${CELL_LINE_HEIGHT}px`;
+    measurement.style.fontSize = `${getCellTextSize(cell)}px`;
+    measurement.style.lineHeight = `${getCellLineHeight(cell)}px`;
     measurement.style.fontWeight = `${getCellFontWeight(cell)}`;
     measurement.style.fontStyle = getCellFontStyle(cell);
     measurement.style.textDecorationLine = getCellTextDecorationLine(cell);
@@ -280,7 +280,7 @@ export function Grid() {
     inner.style.width = shouldWrap ? "100%" : "max-content";
     inner.style.whiteSpace = getCellWhiteSpace(wrapStyle);
     inner.style.overflowWrap = getCellOverflowWrap(wrapStyle);
-    inner.style.lineHeight = `${CELL_LINE_HEIGHT}px`;
+    inner.style.lineHeight = `${getCellLineHeight(cell)}px`;
     inner.style.textAlign = align;
     inner.textContent = text;
     measurement.appendChild(inner);
@@ -382,8 +382,14 @@ export function Grid() {
 
         const wrapStyle = getCellWrapStyle(cell);
         if (wrapStyle !== "wrap") {
+          const lineHeight = getCellLineHeight(cell);
           const lineCount = Math.max(1, text.split(/\r?\n/).length);
-          nextHeight = Math.max(nextHeight, baseHeight + ((lineCount - 1) * CELL_LINE_HEIGHT));
+          const minSingleLineHeight = lineHeight + (CELL_PADDING_Y * 2);
+          const requiredHeight = Math.max(
+            baseHeight + ((lineCount - 1) * lineHeight),
+            minSingleLineHeight,
+          );
+          nextHeight = Math.max(nextHeight, requiredHeight);
           continue;
         }
 

@@ -11,11 +11,11 @@ import {
 import { getMergeBounds } from "../engine/merge-model";
 import {
   CELL_EDITOR_BORDER_WIDTH,
-  CELL_LINE_HEIGHT,
-  CELL_TEXT_SIZE,
   getCellFontFamily,
+  getCellLineHeight,
   getCellFontStyle,
   getCellFontWeight,
+  getCellTextSize,
   getCellTextAlign,
   getCellTextDecorationLine,
   getCellVerticalAlign,
@@ -72,7 +72,6 @@ export function CellEditor({ layout }: CellEditorProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [measuredHeight, setMeasuredHeight] = useState<number | null>(null);
   const [measuredWidth, setMeasuredWidth] = useState<number | null>(null);
-  const [measuredContentHeight, setMeasuredContentHeight] = useState(CELL_LINE_HEIGHT);
   const lastKnownSelection = useRef({
     start: editorSelectionStart,
     end: editorSelectionEnd,
@@ -88,15 +87,18 @@ export function CellEditor({ layout }: CellEditorProps) {
   const editorHeight = Math.max(cellHeight, measuredHeight ?? cellHeight);
   const align = getCellTextAlign(cell);
   const verticalAlign = getCellVerticalAlign(cell);
+  const fontSize = getCellTextSize(cell);
+  const lineHeight = getCellLineHeight(cell);
+  const [measuredContentHeight, setMeasuredContentHeight] = useState(lineHeight);
   const textInsets = getEditorTextInsets();
   const verticalInsets = getEditorVerticalInsets(cellHeight, measuredContentHeight, verticalAlign);
   const editorTextStyle = {
     fontFamily: getCellFontFamily(cell),
-    fontSize: `${CELL_TEXT_SIZE}px`,
+    fontSize: `${fontSize}px`,
     fontStyle: getCellFontStyle(cell),
     fontWeight: `${getCellFontWeight(cell)}`,
     textDecorationLine: getCellTextDecorationLine(cell),
-    lineHeight: `${CELL_LINE_HEIGHT}px`,
+    lineHeight: `${lineHeight}px`,
     textAlign: align,
     whiteSpace: "pre",
     paddingLeft: `${textInsets.x}px`,
@@ -116,7 +118,7 @@ export function CellEditor({ layout }: CellEditorProps) {
       input.scrollWidth + (CELL_EDITOR_BORDER_WIDTH * 2),
     );
     const contentHeight = Math.max(
-      CELL_LINE_HEIGHT,
+      lineHeight,
       input.scrollHeight - verticalInsets.top - verticalInsets.bottom,
     );
     const nextVerticalInsets = getEditorVerticalInsets(cellHeight, contentHeight, verticalAlign);
@@ -145,12 +147,12 @@ export function CellEditor({ layout }: CellEditorProps) {
     if (!isVisible) {
       setMeasuredHeight(null);
       setMeasuredWidth(null);
-      setMeasuredContentHeight(CELL_LINE_HEIGHT);
+      setMeasuredContentHeight(lineHeight);
       return;
     }
 
     resizeEditorToFitContent();
-  }, [cellHeight, cellWidth, editValue, isVisible, verticalAlign]);
+  }, [cellHeight, cellWidth, editValue, isVisible, lineHeight, verticalAlign]);
 
   useEffect(() => {
     const input = inputRef.current;
