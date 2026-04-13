@@ -25,6 +25,7 @@ import {
   CELL_PADDING_X,
   getCanvasCellFont,
   getCellTextAlign,
+  getCellTextDecorations,
   getCellVerticalAlign,
   getCellVerticalInsets,
   getCellWrapStyle,
@@ -65,6 +66,8 @@ interface CanvasCell {
     width: number;
   };
   font: string;
+  underline: boolean;
+  strikethrough: boolean;
 }
 
 interface FontVerticalMetrics {
@@ -183,6 +186,7 @@ function buildCanvasCells(
         editingCell?.row === anchor.row &&
         editingCell?.col === anchor.col;
       const wrapStyle = getCellWrapStyle(cell);
+      const textDecorations = getCellTextDecorations(cell);
 
       cells.push({
         bounds,
@@ -206,6 +210,8 @@ function buildCanvasCells(
           wrapStyle,
         ),
         font: getCanvasCellFont(cell),
+        underline: textDecorations.underline,
+        strikethrough: textDecorations.strikethrough,
       });
     }
   }
@@ -409,9 +415,43 @@ function drawCellText(
     const lineTop = startY + (index * CELL_LINE_HEIGHT);
     const baselineY = lineTop + ((CELL_LINE_HEIGHT - textHeight) / 2) + ascent;
     ctx.fillText(line, textX, baselineY);
+
+    const lineWidth = ctx.measureText(line).width;
+    if (lineWidth <= 0) continue;
+
+    const lineLeft = getTextLineLeft(cell.textAlign, textX, lineWidth);
+    const lineThickness = 1;
+
+    if (cell.strikethrough) {
+      ctx.fillRect(
+        lineLeft,
+        baselineY - (ascent * 0.35),
+        lineWidth,
+        lineThickness,
+      );
+    }
+
+    if (cell.underline) {
+      ctx.fillRect(
+        lineLeft,
+        baselineY + Math.max(1, descent * 0.6),
+        lineWidth,
+        lineThickness,
+      );
+    }
   }
 
   ctx.restore();
+}
+
+function getTextLineLeft(
+  textAlign: CanvasCell["textAlign"],
+  textX: number,
+  lineWidth: number,
+) {
+  if (textAlign === "center") return textX - (lineWidth / 2);
+  if (textAlign === "right") return textX - lineWidth;
+  return textX;
 }
 
 export const SheetCanvas = memo(function SheetCanvas({

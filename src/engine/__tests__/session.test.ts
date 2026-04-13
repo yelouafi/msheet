@@ -187,20 +187,29 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(session.getState().editValue).toBe("hello");
   });
 
-  it("toggles formatting through semantic commands", () => {
+  it("toggles text formatting through semantic commands", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "text");
     session.setActiveCell({ row: 0, col: 0 });
 
     session.toggleFormat("bold");
     session.toggleFormat("italic");
+    session.toggleFormat("underline");
+    session.toggleFormat("strikethrough");
 
     let cell = engine.getCellData(sheetId, 0, 0);
-    expect(cell?.format).toMatchObject({ bold: true, italic: true });
+    expect(cell?.format).toMatchObject({
+      bold: true,
+      italic: true,
+      underline: true,
+      strikethrough: true,
+    });
 
     session.toggleFormat("bold");
+    session.toggleFormat("strikethrough");
     cell = engine.getCellData(sheetId, 0, 0);
     expect(cell?.format?.bold).toBe(false);
+    expect(cell?.format?.strikethrough).toBe(false);
   });
 
   it("applies wrap formatting across the current selection", () => {

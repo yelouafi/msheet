@@ -198,6 +198,24 @@ test("loads the spreadsheet and handles basic real-browser interactions", async 
       `document.querySelector('textarea[aria-label="Formula bar"]')?.value ?? ''`,
       "42",
     );
+    await view.click('button[title="Underline (Ctrl+U)"]');
+    await view.click('button[title="Strikethrough"]');
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+
+        const data = JSON.parse(raw);
+        const sheetId = data.sheetOrder?.[0];
+        const format = data.sheets?.[sheetId]?.cells?.['0,1']?.format;
+        return JSON.stringify({
+          underline: !!format?.underline,
+          strikethrough: !!format?.strikethrough,
+        });
+      })()`,
+      '{"underline":true,"strikethrough":true}',
+    );
 
     await clickCell(view, 0, 2);
     await waitForExpression(

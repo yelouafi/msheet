@@ -72,6 +72,12 @@ export function Toolbar() {
       <ToolButton title="Italic (Ctrl+I)" active={!!fmt?.italic} onClick={() => formatSelectedCells({ italic: !fmt?.italic })}>
         <i>I</i>
       </ToolButton>
+      <ToolButton title="Underline (Ctrl+U)" active={!!fmt?.underline} onClick={() => formatSelectedCells({ underline: !fmt?.underline })}>
+        <span style={{ textDecorationLine: "underline" }}>U</span>
+      </ToolButton>
+      <ToolButton title="Strikethrough" active={!!fmt?.strikethrough} onClick={() => formatSelectedCells({ strikethrough: !fmt?.strikethrough })}>
+        <span style={{ textDecorationLine: "line-through" }}>S</span>
+      </ToolButton>
       <Separator />
 
       <ToolButton title="Align Left" active={fmt?.align === "left"} onClick={() => formatSelectedCells({ align: "left" })}>

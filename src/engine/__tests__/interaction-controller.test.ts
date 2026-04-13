@@ -31,6 +31,16 @@ describe("SpreadsheetInteractionController keyboard routing", () => {
     expect(controller.getState().keyboardTarget).toBe("editor");
   });
 
+  it("routes Ctrl+U to underline formatting while in grid mode", () => {
+    const { engine, session, controller } = createHarness();
+    const sheetId = session.getState().activeSheetId;
+    engine.setCellInput(sheetId, 0, 0, "text");
+
+    expect(controller.handleGridKey({ key: "u", ctrl: true })).toBe(true);
+    expect(engine.getCellData(sheetId, 0, 0)?.format?.underline).toBe(true);
+    expect(controller.getState().keyboardTarget).toBe("grid");
+  });
+
   it("commits from the cell editor and moves selection", () => {
     session.startEditing("42");
 

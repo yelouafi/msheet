@@ -9,6 +9,16 @@ export const CELL_FONT_FAMILY =
   'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 
 export type CellVerticalAlign = "top" | "middle" | "bottom";
+export type CellTextDecorationLine =
+  | "none"
+  | "underline"
+  | "line-through"
+  | "underline line-through";
+
+export interface CellTextDecorations {
+  underline: boolean;
+  strikethrough: boolean;
+}
 
 export function getCellTextAlign(cell: CellData | undefined): "left" | "center" | "right" {
   if (cell?.format?.align) return cell.format.align;
@@ -37,6 +47,21 @@ export function getCellFontStyle(cell: CellData | undefined): "normal" | "italic
 
 export function getCellFontWeight(cell: CellData | undefined): 400 | 700 {
   return cell?.format?.bold ? 700 : 400;
+}
+
+export function getCellTextDecorations(cell: CellData | undefined): CellTextDecorations {
+  return {
+    underline: !!cell?.format?.underline,
+    strikethrough: !!cell?.format?.strikethrough,
+  };
+}
+
+export function getCellTextDecorationLine(cell: CellData | undefined): CellTextDecorationLine {
+  const { underline, strikethrough } = getCellTextDecorations(cell);
+  if (underline && strikethrough) return "underline line-through";
+  if (underline) return "underline";
+  if (strikethrough) return "line-through";
+  return "none";
 }
 
 export function getCanvasCellFont(cell: CellData | undefined): string {

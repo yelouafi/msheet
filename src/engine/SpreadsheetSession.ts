@@ -944,7 +944,7 @@ export class SpreadsheetSession {
   /**
    * Toggles a text formatting flag across the current selection.
    */
-  toggleFormat(kind: "bold" | "italic"): void {
+  toggleFormat(kind: "bold" | "italic" | "underline" | "strikethrough"): void {
     const { activeSheetId, selection } = this.state;
     const cell = this.engine.getCellData(
       activeSheetId,
@@ -953,8 +953,12 @@ export class SpreadsheetSession {
     );
     if (kind === "bold") {
       this.formatSelectedCells({ bold: !cell?.format?.bold });
-    } else {
+    } else if (kind === "italic") {
       this.formatSelectedCells({ italic: !cell?.format?.italic });
+    } else if (kind === "underline") {
+      this.formatSelectedCells({ underline: !cell?.format?.underline });
+    } else {
+      this.formatSelectedCells({ strikethrough: !cell?.format?.strikethrough });
     }
   }
 

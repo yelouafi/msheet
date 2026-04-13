@@ -163,6 +163,8 @@ describe("SpreadsheetEngine document commands", () => {
     engine.formatCells(sheetId, [{ row: 0, col: 0 }], {
       bold: true,
       italic: true,
+      underline: true,
+      strikethrough: true,
       verticalAlign: "bottom",
       wrapStyle: "clip",
     });
@@ -170,6 +172,8 @@ describe("SpreadsheetEngine document commands", () => {
     expect(engine.getCellData(sheetId, 0, 0)?.format).toMatchObject({
       bold: true,
       italic: true,
+      underline: true,
+      strikethrough: true,
       verticalAlign: "bottom",
       wrapStyle: "clip",
     });

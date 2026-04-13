@@ -28,6 +28,7 @@ import {
   getCellFontStyle,
   getCellFontWeight,
   getCellTextAlign,
+  getCellTextDecorationLine,
   getCellOverflowWrap,
   getCellVerticalAlign,
   getCellWhiteSpace,
@@ -230,6 +231,7 @@ export function Grid() {
     measurement.style.lineHeight = `${CELL_LINE_HEIGHT}px`;
     measurement.style.fontWeight = `${getCellFontWeight(cell)}`;
     measurement.style.fontStyle = getCellFontStyle(cell);
+    measurement.style.textDecorationLine = getCellTextDecorationLine(cell);
     measurement.style.color = cell?.format?.textColor ?? "inherit";
     measurement.style.backgroundColor = cell?.format?.bgColor ?? "white";
     measurement.style.position = "fixed";

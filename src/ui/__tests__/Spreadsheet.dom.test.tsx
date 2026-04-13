@@ -327,6 +327,15 @@ function findLastCanvasTextOperation(canvas: HTMLCanvasElement, text: string) {
   return matches[matches.length - 1];
 }
 
+function getCanvasDecorationOperations(canvas: HTMLCanvasElement, text: string, fillStyle: string = "#000") {
+  const textWidth = getMockTextMetrics(text).width;
+  return getCurrentCanvasFillRectOperations(canvas).filter((operation) =>
+    operation.fillStyle === fillStyle &&
+    operation.width === textWidth &&
+    operation.height === 1,
+  );
+}
+
 function clickCell(container: HTMLElement, row: number, col: number) {
   const surface = getGridSurface(container);
   const clientX = ROW_HEADER_WIDTH + (col * DEFAULT_COL_WIDTH) + 10;
@@ -1329,6 +1338,31 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("applies underline and strikethrough from the toolbar", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const canvas = getGridCanvas(container);
+
+    act(() => {
+      useSpreadsheetStore.getState().setCellInput(0, 0, "Hello");
+    });
+
+    clickCell(container, 0, 0);
+    await user.click(within(container).getByTitle("Underline (Ctrl+U)"));
+    await waitFor(() => {
+      const decorations = getCanvasDecorationOperations(canvas, "Hello");
+      expect(decorations).toHaveLength(1);
+      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.underline).toBe(true);
+    });
+
+    await user.click(within(container).getByTitle("Strikethrough"));
+    await waitFor(() => {
+      const decorations = getCanvasDecorationOperations(canvas, "Hello");
+      expect(decorations).toHaveLength(2);
+      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.strikethrough).toBe(true);
+    });
+  });
+
   it("defaults text wrapping to overflow and lets the toolbar switch wrap styles", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
@@ -1417,7 +1451,14 @@ describe("Spreadsheet DOM interactions", () => {
       const store = useSpreadsheetStore.getState();
       store.setCellInput(0, 0, "Hello");
       store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-      store.formatSelectedCells({ align: "right", bold: true, italic: true, textColor: "#123456" });
+      store.formatSelectedCells({
+        align: "right",
+        bold: true,
+        italic: true,
+        underline: true,
+        strikethrough: true,
+        textColor: "#123456",
+      });
       store.doubleClickCell({ row: 0, col: 0 });
     });
 
@@ -1428,6 +1469,7 @@ describe("Spreadsheet DOM interactions", () => {
     expect(editor.style.lineHeight).toBe(`${CELL_LINE_HEIGHT}px`);
     expect(editor.style.fontWeight).toBe("700");
     expect(editor.style.fontStyle).toBe("italic");
+    expect(editor.style.textDecorationLine).toBe("underline line-through");
     expect(editor.style.color).toBe("rgb(18, 52, 86)");
     expect(Number.parseInt(editor.style.paddingLeft, 10) + CELL_EDITOR_BORDER_WIDTH).toBe(CELL_PADDING_X);
     expect(Number.parseInt(editor.style.paddingTop, 10) + CELL_EDITOR_BORDER_WIDTH).toBe(CELL_PADDING_Y);

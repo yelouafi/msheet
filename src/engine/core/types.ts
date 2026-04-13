@@ -34,6 +34,8 @@ export type CellWrapStyle = "overflow" | "wrap" | "clip";
 export interface CellFormat {
   bold?: boolean;
   italic?: boolean;
+  underline?: boolean;
+  strikethrough?: boolean;
   textColor?: string;
   bgColor?: string;
   align?: "left" | "center" | "right";

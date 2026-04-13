@@ -127,6 +127,10 @@ export class SpreadsheetInteractionController {
       this.session.toggleFormat("italic");
       return true;
     }
+    if ((meta || ctrl) && key === "u") {
+      this.session.toggleFormat("underline");
+      return true;
+    }
 
     switch (key) {
       case "ArrowUp":
