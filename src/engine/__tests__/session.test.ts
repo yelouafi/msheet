@@ -234,6 +234,18 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getCellData(sheetId, 0, 0)?.format?.wrapStyle).toBe("wrap");
   });
 
+  it("applies and clears font family formatting across the current selection", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "hello");
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+
+    session.formatSelectedCells({ fontFamily: "Georgia, serif" });
+    expect(engine.getCellData(sheetId, 0, 0)?.format?.fontFamily).toBe("Georgia, serif");
+
+    session.formatSelectedCells({ fontFamily: undefined });
+    expect(engine.getCellData(sheetId, 0, 0)?.format?.fontFamily).toBeUndefined();
+  });
+
   it("applies border presets across the current selection", () => {
     session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
 

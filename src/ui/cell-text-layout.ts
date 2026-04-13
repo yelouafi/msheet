@@ -44,6 +44,10 @@ export function getCellVerticalAlign(cell: CellData | undefined): CellVerticalAl
   return cell?.format?.verticalAlign ?? "middle";
 }
 
+export function getCellFontFamily(cell: CellData | undefined): string {
+  return cell?.format?.fontFamily ?? CELL_FONT_FAMILY;
+}
+
 export function getCellFontStyle(cell: CellData | undefined): "normal" | "italic" {
   return cell?.format?.italic ? "italic" : "normal";
 }
@@ -70,7 +74,7 @@ export function getCellTextDecorationLine(cell: CellData | undefined): CellTextD
 export function getCanvasCellFont(cell: CellData | undefined): string {
   const style = getCellFontStyle(cell);
   const weight = getCellFontWeight(cell);
-  return `${style === "italic" ? "italic " : ""}${weight} ${CELL_TEXT_SIZE}px ${CELL_FONT_FAMILY}`;
+  return `${style === "italic" ? "italic " : ""}${weight} ${CELL_TEXT_SIZE}px ${getCellFontFamily(cell)}`;
 }
 
 export function getEditorTextInsets(borderWidth: number = CELL_EDITOR_BORDER_WIDTH) {

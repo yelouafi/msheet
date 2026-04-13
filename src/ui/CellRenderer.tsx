@@ -10,6 +10,7 @@ import { isError } from "../engine/core/errors";
 import { EMPTY_CELL_DISPLAY, formatCellDisplay } from "./cell-display";
 import {
   getCellOverflowWrap,
+  getCellFontFamily,
   getCellTextDecorationLine,
   CELL_PADDING_Y,
   getCellTextAlign,
@@ -69,6 +70,7 @@ export const CellRenderer = memo(function CellRenderer({ row, col }: CellRendere
       style={{
         justifyContent: getJustifyContent(align),
         alignItems: getAlignItems(verticalAlign),
+        fontFamily: getCellFontFamily(cell),
         fontWeight: cell?.format?.bold ? "bold" : "normal",
         fontStyle: cell?.format?.italic ? "italic" : "normal",
         textDecorationLine: getCellTextDecorationLine(cell),

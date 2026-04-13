@@ -200,6 +200,15 @@ test("loads the spreadsheet and handles basic real-browser interactions", async 
     );
     await view.click('button[title="Underline (Ctrl+U)"]');
     await view.click('button[title="Strikethrough"]');
+    await view.evaluate(`(() => {
+      const fontFamily = document.querySelector('select[aria-label="Font family"]');
+      if (!(fontFamily instanceof HTMLSelectElement)) {
+        throw new Error("Missing font family select");
+      }
+
+      fontFamily.value = "Georgia, serif";
+      fontFamily.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`);
     await waitForExpression(
       view,
       `(() => {
@@ -212,9 +221,10 @@ test("loads the spreadsheet and handles basic real-browser interactions", async 
         return JSON.stringify({
           underline: !!format?.underline,
           strikethrough: !!format?.strikethrough,
+          fontFamily: format?.fontFamily ?? null,
         });
       })()`,
-      '{"underline":true,"strikethrough":true}',
+      '{"underline":true,"strikethrough":true,"fontFamily":"Georgia, serif"}',
     );
 
     await clickCell(view, 0, 2);

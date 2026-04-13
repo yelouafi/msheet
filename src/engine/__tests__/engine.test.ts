@@ -267,6 +267,7 @@ describe("SpreadsheetEngine document commands", () => {
       italic: true,
       underline: true,
       strikethrough: true,
+      fontFamily: "Georgia, serif",
       verticalAlign: "bottom",
       wrapStyle: "clip",
     });
@@ -276,9 +277,31 @@ describe("SpreadsheetEngine document commands", () => {
       italic: true,
       underline: true,
       strikethrough: true,
+      fontFamily: "Georgia, serif",
       verticalAlign: "bottom",
       wrapStyle: "clip",
     });
+  });
+
+  it("trims and clears font family formatting", () => {
+    engine.setCellInput(sheetId, 0, 0, "text");
+
+    engine.formatCells(sheetId, [{ row: 0, col: 0 }], {
+      bold: true,
+      fontFamily: "  Georgia, serif  ",
+    });
+    expect(engine.getCellData(sheetId, 0, 0)?.format).toMatchObject({
+      bold: true,
+      fontFamily: "Georgia, serif",
+    });
+
+    engine.formatCells(sheetId, [{ row: 0, col: 0 }], {
+      fontFamily: undefined,
+    });
+    expect(engine.getCellData(sheetId, 0, 0)?.format).toMatchObject({
+      bold: true,
+    });
+    expect(engine.getCellData(sheetId, 0, 0)?.format?.fontFamily).toBeUndefined();
   });
 
   it("applies individual border patches in a single pass", () => {

@@ -1316,6 +1316,29 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("applies font family presets from the toolbar", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const canvas = getGridCanvas(container);
+
+    act(() => {
+      useSpreadsheetStore.getState().setCellInput(0, 0, "Hello");
+    });
+
+    clickCell(container, 0, 0);
+    await user.selectOptions(within(container).getByLabelText("Font family"), "Georgia, serif");
+    await waitFor(() => {
+      expect(findLastCanvasTextOperation(canvas, "Hello")?.font).toContain("Georgia, serif");
+      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.fontFamily).toBe("Georgia, serif");
+    });
+
+    await user.selectOptions(within(container).getByLabelText("Font family"), "__default__");
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.fontFamily).toBeUndefined();
+      expect(findLastCanvasTextOperation(canvas, "Hello")?.font).toContain(CELL_FONT_FAMILY);
+    });
+  });
+
   it("applies display format presets from the toolbar menu", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
@@ -1643,6 +1666,7 @@ describe("Spreadsheet DOM interactions", () => {
         italic: true,
         underline: true,
         strikethrough: true,
+        fontFamily: "Georgia, serif",
         textColor: "#123456",
       });
       store.doubleClickCell({ row: 0, col: 0 });
@@ -1650,7 +1674,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     const editor = within(getGrid(container)).getByLabelText("Cell editor") as HTMLTextAreaElement;
     expect(editor.style.textAlign).toBe("right");
-    expect(editor.style.fontFamily).toBe(CELL_FONT_FAMILY);
+    expect(editor.style.fontFamily).toBe("Georgia, serif");
     expect(editor.style.fontSize).toBe(`${CELL_TEXT_SIZE}px`);
     expect(editor.style.lineHeight).toBe(`${CELL_LINE_HEIGHT}px`);
     expect(editor.style.fontWeight).toBe("700");

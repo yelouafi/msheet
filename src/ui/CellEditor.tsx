@@ -11,9 +11,9 @@ import {
 import { getMergeBounds } from "../engine/merge-model";
 import {
   CELL_EDITOR_BORDER_WIDTH,
-  CELL_FONT_FAMILY,
   CELL_LINE_HEIGHT,
   CELL_TEXT_SIZE,
+  getCellFontFamily,
   getCellFontStyle,
   getCellFontWeight,
   getCellTextAlign,
@@ -91,7 +91,7 @@ export function CellEditor({ layout }: CellEditorProps) {
   const textInsets = getEditorTextInsets();
   const verticalInsets = getEditorVerticalInsets(cellHeight, measuredContentHeight, verticalAlign);
   const editorTextStyle = {
-    fontFamily: CELL_FONT_FAMILY,
+    fontFamily: getCellFontFamily(cell),
     fontSize: `${CELL_TEXT_SIZE}px`,
     fontStyle: getCellFontStyle(cell),
     fontWeight: `${getCellFontWeight(cell)}`,

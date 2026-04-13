@@ -20,11 +20,11 @@ import { type GridLayoutMetrics, type GridWindow } from "../engine/layout";
 import { getMergeInfo, normalizeBounds } from "../engine/merge-model";
 import { createCellDisplayResolver } from "./cell-display";
 import {
-  CELL_FONT_FAMILY,
   CELL_LINE_HEIGHT,
   CELL_PADDING_X,
   CELL_PADDING_Y,
   CELL_TEXT_SIZE,
+  getCellFontFamily,
   getCellFontStyle,
   getCellFontWeight,
   getCellTextAlign,
@@ -246,7 +246,7 @@ export function Grid() {
     }
     measurement.style.justifyContent =
       align === "center" ? "center" : align === "right" ? "flex-end" : "flex-start";
-    measurement.style.fontFamily = CELL_FONT_FAMILY;
+    measurement.style.fontFamily = getCellFontFamily(cell);
     measurement.style.fontSize = `${CELL_TEXT_SIZE}px`;
     measurement.style.lineHeight = `${CELL_LINE_HEIGHT}px`;
     measurement.style.fontWeight = `${getCellFontWeight(cell)}`;

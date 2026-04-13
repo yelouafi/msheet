@@ -43,6 +43,17 @@ const DEFAULT_CUSTOM_FORMAT_PREVIEW_CELL: CellData = {
   value: numberBackend.fromNumber(1234.56),
 };
 
+const DEFAULT_FONT_FAMILY_OPTION_VALUE = "__default__";
+const FONT_FAMILY_OPTIONS: Array<{ label: string; value: string }> = [
+  { label: "Arial", value: "Arial, Helvetica, sans-serif" },
+  { label: "Helvetica", value: "Helvetica, Arial, sans-serif" },
+  { label: "Verdana", value: "Verdana, Geneva, sans-serif" },
+  { label: "Georgia", value: "Georgia, serif" },
+  { label: "Times New Roman", value: "Times New Roman, Times, serif" },
+  { label: "Courier New", value: "Courier New, Courier, monospace" },
+  { label: "Trebuchet MS", value: "Trebuchet MS, sans-serif" },
+];
+
 export function Toolbar() {
   const formatSelectedCells = useSpreadsheetStore((s) => s.formatSelectedCells);
   const nextBorderColor = useSpreadsheetStore((s) => s.nextBorderColor);
@@ -91,6 +102,7 @@ export function Toolbar() {
     currencySymbol,
   };
   const currentDisplayFormat = fmt?.displayFormat;
+  const currentFontFamily = fmt?.fontFamily;
   const currentWrapStyle = fmt?.wrapStyle ?? "overflow";
   const canMerge = useSpreadsheetStore((s) => {
     const bounds = normalizeBounds(getSelectionBounds(s.selection));
@@ -132,6 +144,10 @@ export function Toolbar() {
         previewCellLabel={coordToLabel(activeCell)}
         value={currentDisplayFormat}
         onChange={(displayFormat) => formatSelectedCells({ displayFormat })}
+      />
+      <FontFamilyPicker
+        value={currentFontFamily}
+        onChange={(fontFamily) => formatSelectedCells({ fontFamily })}
       />
       <Separator />
 
@@ -870,6 +886,47 @@ function DecimalStepIcon({ direction }: { direction: "down" | "up" }) {
         {direction === "up" ? "\u2192" : "\u2190"}
       </span>
     </span>
+  );
+}
+
+function FontFamilyPicker({
+  value,
+  onChange,
+}: {
+  value: string | undefined;
+  onChange: (value: string | undefined) => void;
+}) {
+  const options = value && !FONT_FAMILY_OPTIONS.some((option) => option.value === value)
+    ? [{ label: "Custom", value }, ...FONT_FAMILY_OPTIONS]
+    : FONT_FAMILY_OPTIONS;
+
+  return (
+    <label className="relative flex items-center" title="Font family">
+      <span className="sr-only">Font family</span>
+      <select
+        aria-label="Font family"
+        title="Font family"
+        className="h-[28px] min-w-[132px] max-w-[168px] appearance-none rounded-md border border-gray-300 bg-white pl-2 pr-7 text-[13px] text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-1 focus:ring-blue-500"
+        value={value ?? DEFAULT_FONT_FAMILY_OPTION_VALUE}
+        onChange={(event) =>
+          onChange(
+            event.target.value === DEFAULT_FONT_FAMILY_OPTION_VALUE
+              ? undefined
+              : event.target.value,
+          )}
+        style={value ? { fontFamily: value } : undefined}
+      >
+        <option value={DEFAULT_FONT_FAMILY_OPTION_VALUE}>Default</option>
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-gray-500">
+        <ChevronDownIcon />
+      </span>
+    </label>
   );
 }
 

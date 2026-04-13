@@ -15,6 +15,11 @@ function normalizeDisplayFormat(format: Partial<CellFormat>): string | undefined
   return trimmed ? trimmed : undefined;
 }
 
+function normalizeFontFamily(format: Partial<CellFormat>): string | undefined {
+  const trimmed = format.fontFamily?.trim();
+  return trimmed ? trimmed : undefined;
+}
+
 export function normalizeCellFormat(
   format?: Partial<CellFormat>,
 ): CellFormat | undefined {
@@ -25,6 +30,7 @@ export function normalizeCellFormat(
   setFormatValue(normalized, "italic", format.italic);
   setFormatValue(normalized, "underline", format.underline);
   setFormatValue(normalized, "strikethrough", format.strikethrough);
+  setFormatValue(normalized, "fontFamily", normalizeFontFamily(format));
   setFormatValue(normalized, "textColor", format.textColor);
   setFormatValue(normalized, "bgColor", format.bgColor);
   setFormatValue(normalized, "align", format.align);

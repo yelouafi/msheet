@@ -31,6 +31,7 @@ function areFormatsEqual(a?: CellFormat, b?: CellFormat): boolean {
     a?.italic === b?.italic &&
     a?.underline === b?.underline &&
     a?.strikethrough === b?.strikethrough &&
+    a?.fontFamily === b?.fontFamily &&
     a?.textColor === b?.textColor &&
     a?.bgColor === b?.bgColor &&
     a?.align === b?.align &&
