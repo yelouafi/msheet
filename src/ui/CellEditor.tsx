@@ -17,6 +17,7 @@ import {
   getCellFontStyle,
   getCellFontWeight,
   getCellTextAlign,
+  getCellVerticalAlign,
   getEditorTextInsets,
   getEditorVerticalInsets,
 } from "./cell-text-layout";
@@ -83,8 +84,9 @@ export function CellEditor({ layout }: CellEditorProps) {
   const cellHeight = rect?.height ?? 0;
   const editorHeight = Math.max(cellHeight, measuredHeight ?? cellHeight);
   const align = getCellTextAlign(cell);
+  const verticalAlign = getCellVerticalAlign(cell);
   const textInsets = getEditorTextInsets();
-  const verticalInsets = getEditorVerticalInsets(cellHeight, measuredContentHeight);
+  const verticalInsets = getEditorVerticalInsets(cellHeight, measuredContentHeight, verticalAlign);
   const editorTextStyle = {
     fontFamily: CELL_FONT_FAMILY,
     fontSize: `${CELL_TEXT_SIZE}px`,
@@ -107,7 +109,7 @@ export function CellEditor({ layout }: CellEditorProps) {
       CELL_LINE_HEIGHT,
       input.scrollHeight - verticalInsets.top - verticalInsets.bottom,
     );
-    const nextVerticalInsets = getEditorVerticalInsets(cellHeight, contentHeight);
+    const nextVerticalInsets = getEditorVerticalInsets(cellHeight, contentHeight, verticalAlign);
     const nextHeight = Math.max(
       cellHeight,
       contentHeight + nextVerticalInsets.top + nextVerticalInsets.bottom + (CELL_EDITOR_BORDER_WIDTH * 2),
@@ -135,7 +137,7 @@ export function CellEditor({ layout }: CellEditorProps) {
     }
 
     resizeEditorToFitContent();
-  }, [editValue, isVisible, cellHeight, width]);
+  }, [editValue, isVisible, cellHeight, verticalAlign, width]);
 
   useEffect(() => {
     const input = inputRef.current;

@@ -163,11 +163,13 @@ describe("SpreadsheetEngine document commands", () => {
     engine.formatCells(sheetId, [{ row: 0, col: 0 }], {
       bold: true,
       italic: true,
+      verticalAlign: "bottom",
     });
 
     expect(engine.getCellData(sheetId, 0, 0)?.format).toMatchObject({
       bold: true,
       italic: true,
+      verticalAlign: "bottom",
     });
   });
 

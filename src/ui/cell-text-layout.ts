@@ -8,9 +8,15 @@ export const CELL_EDITOR_BORDER_WIDTH = 2;
 export const CELL_FONT_FAMILY =
   'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 
+export type CellVerticalAlign = "top" | "middle" | "bottom";
+
 export function getCellTextAlign(cell: CellData | undefined): "left" | "center" | "right" {
   if (cell?.format?.align) return cell.format.align;
   return typeof cell?.value === "number" ? "right" : "left";
+}
+
+export function getCellVerticalAlign(cell: CellData | undefined): CellVerticalAlign {
+  return cell?.format?.verticalAlign ?? "middle";
 }
 
 export function getCellFontStyle(cell: CellData | undefined): "normal" | "italic" {
@@ -34,14 +40,33 @@ export function getEditorTextInsets(borderWidth: number = CELL_EDITOR_BORDER_WID
   };
 }
 
+export function getCellVerticalInsets(
+  cellHeight: number,
+  contentHeight: number,
+  verticalAlign: CellVerticalAlign,
+) {
+  let top = CELL_PADDING_Y;
+  if (verticalAlign === "middle") {
+    top = Math.max(CELL_PADDING_Y, (cellHeight - contentHeight) / 2);
+  } else if (verticalAlign === "bottom") {
+    top = Math.max(CELL_PADDING_Y, cellHeight - contentHeight - CELL_PADDING_Y);
+  }
+
+  return {
+    top,
+    bottom: Math.max(0, cellHeight - contentHeight - top),
+  };
+}
+
 export function getEditorVerticalInsets(
   cellHeight: number,
   contentHeight: number,
+  verticalAlign: CellVerticalAlign,
   borderWidth: number = CELL_EDITOR_BORDER_WIDTH,
 ) {
-  const topInset = Math.max(CELL_PADDING_Y, (cellHeight - contentHeight) / 2);
-  const top = Math.max(0, topInset - borderWidth);
-  const bottom = Math.max(0, cellHeight - contentHeight - top - (borderWidth * 2));
+  const outerInsets = getCellVerticalInsets(cellHeight, contentHeight, verticalAlign);
+  const top = Math.max(0, outerInsets.top - borderWidth);
+  const bottom = Math.max(0, outerInsets.bottom - borderWidth);
 
   return { top, bottom };
 }

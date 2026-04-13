@@ -23,9 +23,11 @@ import {
   CELL_TEXT_SIZE,
   CELL_LINE_HEIGHT,
   CELL_PADDING_X,
-  CELL_PADDING_Y,
   getCanvasCellFont,
   getCellTextAlign,
+  getCellVerticalAlign,
+  getCellVerticalInsets,
+  type CellVerticalAlign,
 } from "./cell-text-layout";
 import { coverGridSeamStrokeRect, snapThinStrokeRect } from "./layout/sheet-layout";
 
@@ -55,6 +57,7 @@ interface CanvasCell {
   displayValue: string;
   textColor: string;
   textAlign: "left" | "center" | "right";
+  verticalAlign: CellVerticalAlign;
   font: string;
 }
 
@@ -124,6 +127,7 @@ function buildCanvasCells(
             ? "#cc0000"
             : (cell?.format?.textColor ?? "#000"),
         textAlign: getCellTextAlign(cell),
+        verticalAlign: getCellVerticalAlign(cell),
         font: getCanvasCellFont(cell),
       });
     }
@@ -287,7 +291,8 @@ function drawCellText(
 
   const lines = getWrappedLines(ctx, cache, cell.font, cell.displayValue, maxTextWidth);
   const blockHeight = lines.length * CELL_LINE_HEIGHT;
-  const startY = top + Math.max(CELL_PADDING_Y, (cell.rect.height - blockHeight) / 2);
+  const { top: topInset } = getCellVerticalInsets(cell.rect.height, blockHeight, cell.verticalAlign);
+  const startY = top + topInset;
   const { ascent, descent } = getFontVerticalMetrics(ctx, fontMetricsCache, cell.font);
   const textHeight = Math.max(1, ascent + descent);
   const textX =

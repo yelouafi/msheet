@@ -79,6 +79,16 @@ export function Toolbar() {
       <ToolButton title="Align Right" active={fmt?.align === "right"} onClick={() => formatSelectedCells({ align: "right" })}>
         <AlignIcon type="right" />
       </ToolButton>
+      <Separator />
+      <ToolButton title="Align Top" active={fmt?.verticalAlign === "top"} onClick={() => formatSelectedCells({ verticalAlign: "top" })}>
+        <VerticalAlignIcon type="top" />
+      </ToolButton>
+      <ToolButton title="Align Middle" active={fmt?.verticalAlign === "middle"} onClick={() => formatSelectedCells({ verticalAlign: "middle" })}>
+        <VerticalAlignIcon type="middle" />
+      </ToolButton>
+      <ToolButton title="Align Bottom" active={fmt?.verticalAlign === "bottom"} onClick={() => formatSelectedCells({ verticalAlign: "bottom" })}>
+        <VerticalAlignIcon type="bottom" />
+      </ToolButton>
       <BorderPicker
         active={hasSelectionBorders}
         color={nextBorderColor}
@@ -170,6 +180,16 @@ function AlignIcon({ type }: { type: "left" | "center" | "right" }) {
           fill="currentColor"
         />
       ))}
+    </svg>
+  );
+}
+
+function VerticalAlignIcon({ type }: { type: "top" | "middle" | "bottom" }) {
+  const y = type === "top" ? 1 : type === "middle" ? 5 : 9;
+  return (
+    <svg width="14" height="12" viewBox="0 0 14 12">
+      <rect x="1" y="0.5" width="12" height="11" rx="1" fill="none" stroke="currentColor" strokeOpacity="0.35" />
+      <rect x="2" y={y} width="10" height="2" fill="currentColor" />
     </svg>
   );
 }

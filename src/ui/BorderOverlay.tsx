@@ -1,15 +1,102 @@
 import { memo, useMemo } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import type { BorderStyle } from "../engine/core/types";
-import { parseBorderEdgeKey } from "../engine/formatting";
+import {
+  createBorderEdgeKey,
+  parseBorderEdgeKey,
+  type BorderEdgeRef,
+} from "../engine/formatting";
 import {
   getBorderEdgeLayoutRect,
   type GridLayoutMetrics,
+  type LayoutRect,
 } from "../engine/layout";
 import { coverGridSeamStrokeRect, rectToStyle, snapThinStrokeRect } from "./layout/sheet-layout";
 
 interface BorderOverlayProps {
   layout: GridLayoutMetrics;
+}
+
+function hasMatchingBorderStyle(
+  candidate: BorderStyle | undefined,
+  style: BorderStyle,
+): candidate is BorderStyle {
+  return !!candidate && candidate.color === style.color && candidate.width === style.width;
+}
+
+function getMaxConnectedHalfWidth(
+  keys: string[],
+  style: BorderStyle,
+  borderEdges: Record<string, BorderStyle>,
+): number {
+  let maxHalfWidth = 0;
+
+  for (const key of keys) {
+    const candidate = borderEdges[key];
+    if (!hasMatchingBorderStyle(candidate, style)) continue;
+    maxHalfWidth = Math.max(maxHalfWidth, candidate.width / 2);
+  }
+
+  return maxHalfWidth;
+}
+
+function getJoinedBorderRect(
+  rect: LayoutRect,
+  edge: BorderEdgeRef,
+  style: BorderStyle,
+  borderEdges: Record<string, BorderStyle>,
+  layout: GridLayoutMetrics,
+): LayoutRect {
+  const axis = edge.axis === "horizontal" ? "horizontal" : "vertical";
+  const seamCoveredRect = snapThinStrokeRect(coverGridSeamStrokeRect(rect, axis), axis);
+
+  if (edge.axis === "horizontal") {
+    const leftBoundary = layout.columnBoundaries[edge.offset];
+    const rightBoundary = layout.columnBoundaries[edge.offset + 1];
+    const leftJoinHalfWidth = getMaxConnectedHalfWidth([
+      createBorderEdgeKey("vertical", edge.offset, edge.line - 1),
+      createBorderEdgeKey("vertical", edge.offset, edge.line),
+    ], style, borderEdges);
+    const rightJoinHalfWidth = getMaxConnectedHalfWidth([
+      createBorderEdgeKey("vertical", edge.offset + 1, edge.line - 1),
+      createBorderEdgeKey("vertical", edge.offset + 1, edge.line),
+    ], style, borderEdges);
+    const left = leftBoundary === undefined || leftJoinHalfWidth === 0
+      ? seamCoveredRect.left
+      : Math.min(seamCoveredRect.left, leftBoundary - leftJoinHalfWidth);
+    const right = rightBoundary === undefined || rightJoinHalfWidth === 0
+      ? seamCoveredRect.left + seamCoveredRect.width
+      : Math.max(seamCoveredRect.left + seamCoveredRect.width, rightBoundary + rightJoinHalfWidth);
+
+    return {
+      ...seamCoveredRect,
+      left,
+      width: right - left,
+    };
+  }
+
+  const topBoundary = layout.rowBoundaries[edge.offset];
+  const bottomBoundary = layout.rowBoundaries[edge.offset + 1];
+  const topJoinHalfWidth = getMaxConnectedHalfWidth([
+    createBorderEdgeKey("horizontal", edge.offset, edge.line - 1),
+    createBorderEdgeKey("horizontal", edge.offset, edge.line),
+  ], style, borderEdges);
+  const bottomJoinHalfWidth = getMaxConnectedHalfWidth([
+    createBorderEdgeKey("horizontal", edge.offset + 1, edge.line - 1),
+    createBorderEdgeKey("horizontal", edge.offset + 1, edge.line),
+  ], style, borderEdges);
+  const top = topBoundary === undefined || topJoinHalfWidth === 0
+    ? seamCoveredRect.top
+    : Math.min(seamCoveredRect.top, topBoundary - topJoinHalfWidth);
+  const bottom = bottomBoundary === undefined || bottomJoinHalfWidth === 0
+    ? seamCoveredRect.top + seamCoveredRect.height
+    : Math.max(seamCoveredRect.top + seamCoveredRect.height, bottomBoundary + bottomJoinHalfWidth);
+
+  return {
+    ...seamCoveredRect,
+    top,
+    height: bottom - top,
+  };
 }
 
 export const BorderOverlay = memo(function BorderOverlay({ layout }: BorderOverlayProps) {
@@ -28,15 +115,12 @@ export const BorderOverlay = memo(function BorderOverlay({ layout }: BorderOverl
       if (!edge) return [];
       const rect = getBorderEdgeLayoutRect(layout, edge, style.width);
       if (!rect) return [];
-      const snappedRect = snapThinStrokeRect(
-        coverGridSeamStrokeRect(rect, edge.axis === "horizontal" ? "horizontal" : "vertical"),
-        edge.axis === "horizontal" ? "horizontal" : "vertical",
-      );
+      const joinedRect = getJoinedBorderRect(rect, edge, style, borderEdges, layout);
 
       return [{
         key,
         style: {
-          ...rectToStyle(snappedRect),
+          ...rectToStyle(joinedRect),
           backgroundColor: style.color,
         },
       }];

@@ -28,6 +28,7 @@ import {
   getCellFontStyle,
   getCellFontWeight,
   getCellTextAlign,
+  getCellVerticalAlign,
 } from "./cell-text-layout";
 
 const MIN_COL_WIDTH = 30;
@@ -191,6 +192,7 @@ export function Grid() {
     const measurement = document.createElement("div");
     measurement.dataset.autofitMeasure = "true";
     const align = getCellTextAlign(cell);
+    const verticalAlign = getCellVerticalAlign(cell);
     measurement.style.justifyContent =
       align === "center" ? "center" : align === "right" ? "flex-end" : "flex-start";
     measurement.style.fontFamily = CELL_FONT_FAMILY;
@@ -215,7 +217,8 @@ export function Grid() {
     measurement.style.boxShadow = "none";
     measurement.style.display = "inline-flex";
     measurement.style.flex = "none";
-    measurement.style.alignItems = "center";
+    measurement.style.alignItems =
+      verticalAlign === "top" ? "flex-start" : verticalAlign === "bottom" ? "flex-end" : "center";
     measurement.style.paddingLeft = `${CELL_PADDING_X}px`;
     measurement.style.paddingRight = `${CELL_PADDING_X}px`;
     measurement.style.paddingTop = `${CELL_PADDING_Y}px`;

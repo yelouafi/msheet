@@ -882,11 +882,11 @@ describe("Spreadsheet DOM interactions", () => {
     expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "bottom")).toMatchObject({ color: "#111827", width: 1 });
   });
 
-  it("renders thick borders in a centered overlay instead of layout borders", async () => {
+  it("joins thick border corners into a clean centered overlay frame", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
 
-    clickCell(container, 0, 0);
+    clickCell(container, 1, 1);
 
     await user.click(within(container).getByRole("button", { name: "Borders" }));
     fireEvent.change(within(container).getByLabelText("Border Color"), {
@@ -895,22 +895,36 @@ describe("Spreadsheet DOM interactions", () => {
     await user.selectOptions(within(container).getByLabelText("Border Thickness"), "3");
     await user.click(within(container).getByRole("menuitem", { name: "All Borders" }));
 
-    const topEdge = container.querySelector('[data-border-edge-key="h:0:0"]') as HTMLDivElement | null;
-    const leftEdge = container.querySelector('[data-border-edge-key="v:0:0"]') as HTMLDivElement | null;
+    const topEdge = container.querySelector('[data-border-edge-key="h:1:1"]') as HTMLDivElement | null;
+    const rightEdge = container.querySelector('[data-border-edge-key="v:2:1"]') as HTMLDivElement | null;
+    const bottomEdge = container.querySelector('[data-border-edge-key="h:2:1"]') as HTMLDivElement | null;
+    const leftEdge = container.querySelector('[data-border-edge-key="v:1:1"]') as HTMLDivElement | null;
 
-    expect(container.querySelector('[data-row="0"][data-col="0"]')).toBeNull();
+    expect(container.querySelector('[data-row="1"][data-col="1"]')).toBeNull();
     expect(topEdge).toBeInstanceOf(HTMLDivElement);
+    expect(rightEdge).toBeInstanceOf(HTMLDivElement);
+    expect(bottomEdge).toBeInstanceOf(HTMLDivElement);
     expect(leftEdge).toBeInstanceOf(HTMLDivElement);
     expect(topEdge?.style.transform).toBe("");
-    expect(topEdge?.style.left).toBe("0px");
-    expect(topEdge?.style.top).toBe("-1.5px");
-    expect(topEdge?.style.width).toBe("101px");
+    expect(topEdge?.style.left).toBe("98.5px");
+    expect(topEdge?.style.top).toBe("22.5px");
+    expect(topEdge?.style.width).toBe("103px");
     expect(topEdge?.style.height).toBe("3px");
+    expect(rightEdge?.style.transform).toBe("");
+    expect(rightEdge?.style.left).toBe("198.5px");
+    expect(rightEdge?.style.top).toBe("22.5px");
+    expect(rightEdge?.style.width).toBe("3px");
+    expect(rightEdge?.style.height).toBe("27px");
+    expect(bottomEdge?.style.transform).toBe("");
+    expect(bottomEdge?.style.left).toBe("98.5px");
+    expect(bottomEdge?.style.top).toBe("46.5px");
+    expect(bottomEdge?.style.width).toBe("103px");
+    expect(bottomEdge?.style.height).toBe("3px");
     expect(leftEdge?.style.transform).toBe("");
-    expect(leftEdge?.style.left).toBe("-1.5px");
-    expect(leftEdge?.style.top).toBe("0px");
+    expect(leftEdge?.style.left).toBe("98.5px");
+    expect(leftEdge?.style.top).toBe("22.5px");
     expect(leftEdge?.style.width).toBe("3px");
-    expect(leftEdge?.style.height).toBe("25px");
+    expect(leftEdge?.style.height).toBe("27px");
   });
 
   it("renders the active selection outline as a centered overlay", () => {
@@ -1099,6 +1113,29 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("applies vertical alignment from the toolbar", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const canvas = getGridCanvas(container);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Hello");
+      store.setRowHeight(0, 60);
+    });
+
+    clickCell(container, 0, 0);
+    await user.click(within(container).getByTitle("Align Top"));
+    await waitFor(() => {
+      expect(findLastCanvasTextOperation(canvas, "Hello")?.y).toBe(15);
+    });
+
+    await user.click(within(container).getByTitle("Align Bottom"));
+    await waitFor(() => {
+      expect(findLastCanvasTextOperation(canvas, "Hello")?.y).toBe(51);
+    });
+  });
+
   it("matches in-cell editor text metrics to the rendered cell text", () => {
     const { container } = render(<Spreadsheet />);
 
@@ -1120,6 +1157,38 @@ describe("Spreadsheet DOM interactions", () => {
     expect(editor.style.color).toBe("rgb(18, 52, 86)");
     expect(Number.parseInt(editor.style.paddingLeft, 10) + CELL_EDITOR_BORDER_WIDTH).toBe(CELL_PADDING_X);
     expect(Number.parseInt(editor.style.paddingTop, 10) + CELL_EDITOR_BORDER_WIDTH).toBe(CELL_PADDING_Y);
+  });
+
+  it("positions editor text at the top or bottom of taller rows", async () => {
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "salut");
+      store.setRowHeight(0, 60);
+      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      store.formatSelectedCells({ verticalAlign: "top" });
+      store.doubleClickCell({ row: 0, col: 0 });
+    });
+
+    let editor = within(getGrid(container)).getByLabelText("Cell editor") as HTMLTextAreaElement;
+    await waitFor(() => {
+      expect(editor.style.paddingTop).toBe("0px");
+      expect(editor.style.paddingBottom).toBe("36px");
+    });
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.commitEdit();
+      store.formatSelectedCells({ verticalAlign: "bottom" });
+      store.doubleClickCell({ row: 0, col: 0 });
+    });
+
+    editor = within(getGrid(container)).getByLabelText("Cell editor") as HTMLTextAreaElement;
+    await waitFor(() => {
+      expect(editor.style.paddingTop).toBe("36px");
+      expect(editor.style.paddingBottom).toBe("0px");
+    });
   });
 
   it("vertically centers single-line editor text in taller rows", async () => {

@@ -30,6 +30,7 @@ function areFormatsEqual(a?: CellFormat, b?: CellFormat): boolean {
     a?.textColor === b?.textColor &&
     a?.bgColor === b?.bgColor &&
     a?.align === b?.align &&
+    a?.verticalAlign === b?.verticalAlign &&
     a?.numberFormat === b?.numberFormat
   );
 }

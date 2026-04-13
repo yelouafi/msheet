@@ -8,6 +8,11 @@ import {
 import type { CellData } from "../engine/core/types";
 import { isError } from "../engine/core/errors";
 import { formatCellValue } from "./cell-display";
+import {
+  CELL_PADDING_Y,
+  getCellTextAlign,
+  getCellVerticalAlign,
+} from "./cell-text-layout";
 
 interface CellRendererProps {
   row: number;
@@ -15,9 +20,7 @@ interface CellRendererProps {
 }
 
 function getAlign(cell: CellData | undefined): string {
-  if (cell?.format?.align) return cell.format.align;
-  if (!cell) return "left";
-  return typeof cell.value === "number" ? "right" : "left";
+  return getCellTextAlign(cell);
 }
 
 function getJustifyContent(
@@ -26,6 +29,14 @@ function getJustifyContent(
   if (align === "center") return "center";
   if (align === "right") return "flex-end";
   return "flex-start";
+}
+
+function getAlignItems(
+  verticalAlign: "top" | "middle" | "bottom",
+): "flex-start" | "center" | "flex-end" {
+  if (verticalAlign === "top") return "flex-start";
+  if (verticalAlign === "bottom") return "flex-end";
+  return "center";
 }
 
 export const CellRenderer = memo(function CellRenderer({ row, col }: CellRendererProps) {
@@ -38,17 +49,21 @@ export const CellRenderer = memo(function CellRenderer({ row, col }: CellRendere
 
   const displayValue = isEditing ? "" : formatCellValue(cell);
   const align = getAlign(cell);
+  const verticalAlign = getCellVerticalAlign(cell);
   const hasError = cell?.value && isError(cell.value);
 
   return (
     <div
-      className="relative flex h-full w-full items-center overflow-hidden px-1 text-[13px] select-none"
+      className="relative flex h-full w-full overflow-hidden px-1 text-[13px] select-none"
       style={{
         justifyContent: getJustifyContent(align),
+        alignItems: getAlignItems(verticalAlign),
         fontWeight: cell?.format?.bold ? "bold" : "normal",
         fontStyle: cell?.format?.italic ? "italic" : "normal",
         color: hasError ? "#cc0000" : (cell?.format?.textColor ?? "inherit"),
         backgroundColor: isActive ? "#fff" : (cell?.format?.bgColor ?? (isSelected ? "#e8f0fe" : "white")),
+        paddingTop: `${CELL_PADDING_Y}px`,
+        paddingBottom: `${CELL_PADDING_Y}px`,
       }}
     >
       <div

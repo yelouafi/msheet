@@ -32,6 +32,7 @@ export interface CellFormat {
   textColor?: string;
   bgColor?: string;
   align?: "left" | "center" | "right";
+  verticalAlign?: "top" | "middle" | "bottom";
   numberFormat?: string;
 }
 
