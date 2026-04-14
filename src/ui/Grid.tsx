@@ -12,7 +12,13 @@ import { ColumnHeaderCell } from "./ColumnHeader";
 import { RowHeaderCell } from "./RowHeader";
 import { getCellFromClientPoint, useActiveSheetLayoutMetrics } from "./layout/sheet-layout";
 import { useGridWindow } from "./layout/use-grid-window";
-import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, ROW_HEADER_WIDTH, COL_HEADER_HEIGHT } from "../engine/config";
+import {
+  COL_HEADER_HEIGHT,
+  DEFAULT_COL_WIDTH,
+  DEFAULT_ROW_HEIGHT,
+  MIN_ROW_HEIGHT,
+  ROW_HEADER_WIDTH,
+} from "../engine/config";
 import { SPREADSHEET_CLIPBOARD_MIME } from "../engine/clipboard";
 import { cellKey } from "../engine/core/cell-address";
 import type { CellData, Worksheet } from "../engine/core/types";
@@ -37,7 +43,6 @@ import {
 import { useDocumentFontVersion } from "./use-document-font-version";
 
 const MIN_COL_WIDTH = 30;
-const MIN_ROW_HEIGHT = 16;
 
 type ResizeAxis = "column" | "row";
 

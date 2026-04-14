@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { SpreadsheetEngine, type PersistedState } from "../SpreadsheetEngine";
 import { ErrorType, SpreadsheetError } from "../core/errors";
 import { cellKey } from "../core/cell-address";
+import { MIN_ROW_HEIGHT } from "../config";
 import { createBorderEdgeKey, getCellBorderStyle } from "../formatting";
 import { unwrapCellValue } from "../../test-utils/cell-values";
 
@@ -436,6 +437,12 @@ describe("SpreadsheetEngine document commands", () => {
 
     expect(engine.getSheet(sheetId)?.columnWidths[1]).toBe(120);
     expect(engine.getSheet(sheetId)?.rowHeights[2]).toBe(44);
+  });
+
+  it("clamps row heights to the minimum", () => {
+    engine.setRowHeight(sheetId, 2, MIN_ROW_HEIGHT - 5);
+
+    expect(engine.getSheet(sheetId)?.rowHeights[2]).toBe(MIN_ROW_HEIGHT);
   });
 
   it("adds, removes, and renames sheets", () => {

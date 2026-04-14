@@ -1,6 +1,6 @@
 import type { BorderStyle, CellCoord, CellData, CellFormat, Worksheet } from "./core/types";
 import { cellKey } from "./core/cell-address";
-import { DEFAULT_COLS, DEFAULT_ROWS } from "./config";
+import { DEFAULT_COLS, DEFAULT_ROWS, MIN_ROW_HEIGHT } from "./config";
 import type { SpreadsheetDocumentState } from "./document-state";
 import { parseInput, recalculate } from "./recalc";
 import {
@@ -481,7 +481,7 @@ export class SpreadsheetEngine {
     this.updateDocument((document) => {
       const sheet = document.sheets[sheetId];
       if (!sheet) return;
-      sheet.rowHeights[row] = Math.max(16, height);
+      sheet.rowHeights[row] = Math.max(MIN_ROW_HEIGHT, height);
     }, { recalc: false });
   }
 

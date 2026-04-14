@@ -5,7 +5,13 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import userEvent from "@testing-library/user-event";
 import { Spreadsheet } from "../Spreadsheet";
 import { resetSpreadsheetStore, useSpreadsheetStore } from "../../store/spreadsheet-store";
-import { COL_HEADER_HEIGHT, DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, ROW_HEADER_WIDTH } from "../../engine/config";
+import {
+  COL_HEADER_HEIGHT,
+  DEFAULT_COL_WIDTH,
+  DEFAULT_ROW_HEIGHT,
+  MIN_ROW_HEIGHT,
+  ROW_HEADER_WIDTH,
+} from "../../engine/config";
 import { getCellBorderStyle } from "../../engine/formatting";
 import { unwrapCellValue } from "../../test-utils/cell-values";
 import {
@@ -1054,6 +1060,38 @@ describe("Spreadsheet DOM interactions", () => {
     expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(42);
     expect(within(container).queryByTestId("resize-overlay")).toBeNull();
     expect(document.body.style.cursor).toBe("");
+  });
+
+  it("clamps row resize drag to the minimum row height", () => {
+    const { container } = render(<Spreadsheet />);
+    const handle = getRowResizeHandle(container, 0);
+    const startY = COL_HEADER_HEIGHT + DEFAULT_ROW_HEIGHT;
+    const nextY = COL_HEADER_HEIGHT + MIN_ROW_HEIGHT - 4;
+
+    fireEvent.mouseDown(handle, {
+      clientX: ROW_HEADER_WIDTH / 2,
+      clientY: startY,
+      button: 0,
+      buttons: 1,
+    });
+
+    fireEvent.mouseMove(document, {
+      clientX: ROW_HEADER_WIDTH / 2,
+      clientY: nextY,
+      buttons: 1,
+    });
+
+    expect((within(container).getByTestId("resize-ghost-line") as HTMLDivElement).style.top)
+      .toBe(`${COL_HEADER_HEIGHT + MIN_ROW_HEIGHT}px`);
+    expect(within(container).getByTestId("resize-size-badge").textContent).toBe(`${MIN_ROW_HEIGHT}px`);
+
+    fireEvent.mouseUp(document, {
+      clientX: ROW_HEADER_WIDTH / 2,
+      clientY: nextY,
+      button: 0,
+    });
+
+    expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(MIN_ROW_HEIGHT);
   });
 
   it("resizes all selected columns when dragging a selected column handle", () => {
