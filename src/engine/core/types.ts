@@ -45,6 +45,7 @@ export interface CellFormat {
   verticalAlign?: "top" | "middle" | "bottom";
   wrapStyle?: CellWrapStyle;
   displayFormat?: string;
+  displayFormatSource?: "auto";
 }
 
 export interface CellData {

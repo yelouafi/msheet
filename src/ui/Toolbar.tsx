@@ -24,7 +24,12 @@ import { numberBackend } from "../engine/numeric";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { cellKey, coordToLabel } from "../engine/core/cell-address";
 import { getSelectionBounds } from "../engine/selection/selection-model";
-import { doBoundsIntersect, normalizeBounds } from "../engine/merge-model";
+import {
+  canMergeBounds,
+  doBoundsIntersect,
+  normalizeBounds,
+  type MergeSelectionMode,
+} from "../engine/merge-model";
 import {
   BORDER_STROKE_OPTIONS,
   BORDER_PRESET_OPTIONS,
@@ -103,6 +108,8 @@ export function Toolbar() {
   const setNextBorderLineStyle = useSpreadsheetStore((s) => s.setNextBorderLineStyle);
   const applyBorderPreset = useSpreadsheetStore((s) => s.applyBorderPreset);
   const mergeSelectedCells = useSpreadsheetStore((s) => s.mergeSelectedCells);
+  const mergeSelectedCellsHorizontally = useSpreadsheetStore((s) => s.mergeSelectedCellsHorizontally);
+  const mergeSelectedCellsVertically = useSpreadsheetStore((s) => s.mergeSelectedCellsVertically);
   const splitSelectedCells = useSpreadsheetStore((s) => s.splitSelectedCells);
   const undo = useSpreadsheetStore((s) => s.undo);
   const redo = useSpreadsheetStore((s) => s.redo);
@@ -147,13 +154,35 @@ export function Toolbar() {
   const currentFontSize = fmt?.fontSize ?? CELL_TEXT_SIZE;
   const currentWrapStyle = fmt?.wrapStyle ?? "overflow";
   const hasSingleSelectionRange = useSpreadsheetStore((s) => s.selection.ranges.length === 1);
-  const canMerge = useSpreadsheetStore((s) => {
-    if (s.selection.ranges.length !== 1) return false;
+  const canMergeAll = useSpreadsheetStore((s) => {
+    if (s.selection.ranges.length !== 1) {
+      return false;
+    }
+
+    const sheet = s.sheets[s.activeSheetId];
     const bounds = normalizeBounds(getSelectionBounds(s.selection));
-    return (
-      bounds.topLeft.row !== bounds.bottomRight.row ||
-      bounds.topLeft.col !== bounds.bottomRight.col
-    );
+    const result = canMergeBounds(sheet, bounds, "all");
+    return result.ok && result.changed !== false;
+  });
+  const canMergeHorizontally = useSpreadsheetStore((s) => {
+    if (s.selection.ranges.length !== 1) {
+      return false;
+    }
+
+    const sheet = s.sheets[s.activeSheetId];
+    const bounds = normalizeBounds(getSelectionBounds(s.selection));
+    const result = canMergeBounds(sheet, bounds, "horizontal");
+    return result.ok && result.changed !== false;
+  });
+  const canMergeVertically = useSpreadsheetStore((s) => {
+    if (s.selection.ranges.length !== 1) {
+      return false;
+    }
+
+    const sheet = s.sheets[s.activeSheetId];
+    const bounds = normalizeBounds(getSelectionBounds(s.selection));
+    const result = canMergeBounds(sheet, bounds, "vertical");
+    return result.ok && result.changed !== false;
   });
   const hasMerge = useSpreadsheetStore((s) => {
     if (s.selection.ranges.length !== 1) return false;
@@ -172,14 +201,6 @@ export function Toolbar() {
       normalizeBounds(getSelectionBounds(s.selection)),
     );
   });
-  const mergeSplitDisabled = !hasMerge && !canMerge;
-  const mergeSplitTitle = hasMerge
-    ? "Split merged cells in selection"
-    : !hasSingleSelectionRange
-      ? "Merge and split are only available for a single range"
-      : canMerge
-        ? "Merge selected cells"
-        : "Select more than one cell to merge";
 
   return (
     <div className="flex items-center h-[34px] border-b border-gray-300 bg-gray-50 px-2 gap-1">
@@ -258,15 +279,17 @@ export function Toolbar() {
       />
       <Separator />
 
-      <ToolButton
-        title={mergeSplitTitle}
-        active={hasMerge}
-        disabled={mergeSplitDisabled}
-        onClick={hasMerge ? splitSelectedCells : mergeSelectedCells}
-        className={mergeSplitDisabled ? "" : hasMerge ? "bg-blue-100 text-blue-900 hover:bg-blue-200 active:bg-blue-300" : "text-gray-700"}
-      >
-        <MergeSplitIcon />
-      </ToolButton>
+      <MergePicker
+        hasMerge={hasMerge}
+        hasSingleSelectionRange={hasSingleSelectionRange}
+        canMergeAll={canMergeAll}
+        canMergeHorizontally={canMergeHorizontally}
+        canMergeVertically={canMergeVertically}
+        onMergeAll={mergeSelectedCells}
+        onMergeHorizontally={mergeSelectedCellsHorizontally}
+        onMergeVertically={mergeSelectedCellsVertically}
+        onSplit={splitSelectedCells}
+      />
       <Separator />
 
       <ColorPickerButton
@@ -695,6 +718,160 @@ function MergeSplitIcon() {
         strokeLinejoin="round"
       />
     </svg>
+  );
+}
+
+const MERGE_OPTION_LABELS: Record<MergeSelectionMode, string> = {
+  all: "Merge all",
+  horizontal: "Merge horizontally",
+  vertical: "Merge vertically",
+};
+
+function MergePicker({
+  hasMerge,
+  hasSingleSelectionRange,
+  canMergeAll,
+  canMergeHorizontally,
+  canMergeVertically,
+  onMergeAll,
+  onMergeHorizontally,
+  onMergeVertically,
+  onSplit,
+}: {
+  hasMerge: boolean;
+  hasSingleSelectionRange: boolean;
+  canMergeAll: boolean;
+  canMergeHorizontally: boolean;
+  canMergeVertically: boolean;
+  onMergeAll: () => void;
+  onMergeHorizontally: () => void;
+  onMergeVertically: () => void;
+  onSplit: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+  const canOpenMenu =
+    hasSingleSelectionRange &&
+    (canMergeAll || canMergeHorizontally || canMergeVertically);
+  const primaryDisabled = hasMerge ? false : !canMergeAll;
+  const primaryTitle = hasMerge
+    ? "Split merged cells in selection"
+    : !hasSingleSelectionRange
+      ? "Merge and split are only available for a single range"
+      : canMergeAll
+        ? "Merge selected cells"
+        : "Merge selected cells (all) is unavailable for this selection";
+  const menuTitle = !hasSingleSelectionRange
+    ? "Merge options are only available for a single range"
+    : canOpenMenu
+      ? "Merge options"
+      : "No merge options are available for this selection";
+  const options: Array<{
+    mode: MergeSelectionMode;
+    enabled: boolean;
+    onSelect: () => void;
+  }> = [
+    { mode: "all", enabled: canMergeAll, onSelect: onMergeAll },
+    { mode: "horizontal", enabled: canMergeHorizontally, onSelect: onMergeHorizontally },
+    { mode: "vertical", enabled: canMergeVertically, onSelect: onMergeVertically },
+  ];
+
+  useEffect(() => {
+    if (!open) return;
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (rootRef.current?.contains(event.target as Node)) return;
+      setOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (canOpenMenu) return;
+    setOpen(false);
+  }, [canOpenMenu]);
+
+  return (
+    <div ref={rootRef} className="relative flex">
+      <button
+        type="button"
+        className={`px-2 py-1 text-[13px] rounded-l min-w-[28px] h-[26px] flex items-center justify-center ${
+          primaryDisabled
+            ? "text-gray-400 cursor-not-allowed"
+            : hasMerge
+              ? "bg-blue-100 text-blue-900 hover:bg-blue-200 active:bg-blue-300"
+              : "text-gray-700 hover:bg-gray-200 active:bg-gray-300"
+        }`}
+        onClick={hasMerge ? onSplit : onMergeAll}
+        title={primaryTitle}
+        aria-label={primaryTitle}
+        disabled={primaryDisabled}
+      >
+        <MergeSplitIcon />
+      </button>
+      <button
+        type="button"
+        className={`px-1.5 py-1 text-[13px] rounded-r h-[26px] flex items-center justify-center border-l border-gray-300 ${
+          canOpenMenu
+            ? hasMerge
+              ? "bg-blue-100 text-blue-900 hover:bg-blue-200 active:bg-blue-300"
+              : "text-gray-700 hover:bg-gray-200 active:bg-gray-300"
+            : "text-gray-400 cursor-not-allowed"
+        }`}
+        onClick={() => {
+          if (!canOpenMenu) return;
+          setOpen((value) => !value);
+        }}
+        title={menuTitle}
+        aria-label={menuTitle}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={menuId}
+        disabled={!canOpenMenu}
+      >
+        <ChevronDownIcon />
+      </button>
+      {open ? (
+        <div
+          id={menuId}
+          role="menu"
+          aria-label="Merge options"
+          className="absolute left-0 top-full z-40 mt-1 w-[188px] rounded-md border border-gray-300 bg-white p-1 shadow-lg"
+        >
+          {options.map((option) => (
+            <button
+              key={option.mode}
+              type="button"
+              role="menuitem"
+              aria-label={MERGE_OPTION_LABELS[option.mode]}
+              className={`flex w-full items-center rounded px-2 py-1.5 text-left text-[12px] ${
+                option.enabled
+                  ? "text-gray-700 hover:bg-gray-100"
+                  : "text-gray-400 cursor-not-allowed"
+              }`}
+              onClick={() => {
+                if (!option.enabled) return;
+                option.onSelect();
+                setOpen(false);
+              }}
+              disabled={!option.enabled}
+            >
+              {MERGE_OPTION_LABELS[option.mode]}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }
 

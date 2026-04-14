@@ -110,6 +110,44 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(localizedEngine, localizedSheetId, 0, 0)).toBe(1234.5);
   });
 
+  it("parses percent literals into fractional values and infers optional percent formatting", () => {
+    engine.setCellInput(sheetId, 0, 0, "20%");
+    engine.setCellInput(sheetId, 0, 1, "20.5%");
+
+    expect(cellValue(engine, sheetId, 0, 0)).toBeCloseTo(0.2);
+    expect(engine.getCellData(sheetId, 0, 0)?.format).toMatchObject({
+      displayFormat: "0%",
+      displayFormatSource: "auto",
+    });
+
+    expect(cellValue(engine, sheetId, 0, 1)).toBeCloseTo(0.205);
+    expect(engine.getCellData(sheetId, 0, 1)?.format).toMatchObject({
+      displayFormat: "0.#%",
+      displayFormatSource: "auto",
+    });
+  });
+
+  it("clears auto-inferred percent formatting when later edits are not percents", () => {
+    engine.setCellInput(sheetId, 0, 0, "20%");
+    engine.setCellInput(sheetId, 0, 0, "20");
+
+    expect(cellValue(engine, sheetId, 0, 0)).toBe(20);
+    expect(engine.getCellData(sheetId, 0, 0)?.format).toBeUndefined();
+  });
+
+  it("preserves explicit display formats when percent text is parsed as a number", () => {
+    engine.formatCells(sheetId, [{ row: 0, col: 0 }], {
+      displayFormat: "0.00%",
+    });
+
+    engine.setCellInput(sheetId, 0, 0, "20%");
+
+    expect(cellValue(engine, sheetId, 0, 0)).toBeCloseTo(0.2);
+    expect(engine.getCellData(sheetId, 0, 0)?.format).toEqual({
+      displayFormat: "0.00%",
+    });
+  });
+
   it("reparses existing numeric text when separator settings change", () => {
     engine.setCellInput(sheetId, 0, 0, "1.234,5");
 
@@ -437,6 +475,62 @@ describe("SpreadsheetEngine document commands", () => {
     expect(engine.getCellData(sheetId, 0, 1)).toBeUndefined();
   });
 
+  it("merges selected rows horizontally while keeping each row anchor", () => {
+    engine.setCellInput(sheetId, 0, 0, "keep top");
+    engine.setCellInput(sheetId, 0, 1, "discard top");
+    engine.setCellInput(sheetId, 1, 0, "keep bottom");
+    engine.setCellInput(sheetId, 1, 1, "discard bottom");
+
+    const result = engine.mergeRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    }, "horizontal");
+
+    expect(result).toEqual({ ok: true, changed: true });
+    expect(engine.getSheet(sheetId)?.merges).toEqual({
+      [cellKey(0, 0)]: {
+        start: { row: 0, col: 0 },
+        end: { row: 0, col: 1 },
+      },
+      [cellKey(1, 0)]: {
+        start: { row: 1, col: 0 },
+        end: { row: 1, col: 1 },
+      },
+    });
+    expect(engine.getSheet(sheetId)?.cells[cellKey(0, 0)]?.input).toBe("keep top");
+    expect(engine.getSheet(sheetId)?.cells[cellKey(1, 0)]?.input).toBe("keep bottom");
+    expect(engine.getSheet(sheetId)?.cells[cellKey(0, 1)]).toBeUndefined();
+    expect(engine.getSheet(sheetId)?.cells[cellKey(1, 1)]).toBeUndefined();
+  });
+
+  it("merges selected columns vertically while keeping each column anchor", () => {
+    engine.setCellInput(sheetId, 0, 0, "keep left");
+    engine.setCellInput(sheetId, 1, 0, "discard left");
+    engine.setCellInput(sheetId, 0, 1, "keep right");
+    engine.setCellInput(sheetId, 1, 1, "discard right");
+
+    const result = engine.mergeRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    }, "vertical");
+
+    expect(result).toEqual({ ok: true, changed: true });
+    expect(engine.getSheet(sheetId)?.merges).toEqual({
+      [cellKey(0, 0)]: {
+        start: { row: 0, col: 0 },
+        end: { row: 1, col: 0 },
+      },
+      [cellKey(0, 1)]: {
+        start: { row: 0, col: 1 },
+        end: { row: 1, col: 1 },
+      },
+    });
+    expect(engine.getSheet(sheetId)?.cells[cellKey(0, 0)]?.input).toBe("keep left");
+    expect(engine.getSheet(sheetId)?.cells[cellKey(0, 1)]?.input).toBe("keep right");
+    expect(engine.getSheet(sheetId)?.cells[cellKey(1, 0)]).toBeUndefined();
+    expect(engine.getSheet(sheetId)?.cells[cellKey(1, 1)]).toBeUndefined();
+  });
+
   it("rejects merges that overlap an existing merged region", () => {
     engine.mergeRange(sheetId, {
       topLeft: { row: 0, col: 0 },
@@ -449,6 +543,53 @@ describe("SpreadsheetEngine document commands", () => {
     });
 
     expect(result).toEqual({ ok: false, reason: "overlap" });
+  });
+
+  it("allows horizontal merges to reuse exact existing row merges", () => {
+    engine.mergeRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 0, col: 1 },
+    });
+
+    const result = engine.mergeRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    }, "horizontal");
+
+    expect(result).toEqual({ ok: true, changed: true });
+    expect(engine.getSheet(sheetId)?.merges).toEqual({
+      [cellKey(0, 0)]: {
+        start: { row: 0, col: 0 },
+        end: { row: 0, col: 1 },
+      },
+      [cellKey(1, 0)]: {
+        start: { row: 1, col: 0 },
+        end: { row: 1, col: 1 },
+      },
+    });
+  });
+
+  it("rejects horizontal merges that conflict with an existing vertical merge", () => {
+    engine.mergeRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 0 },
+    });
+
+    const result = engine.mergeRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    }, "horizontal");
+
+    expect(result).toEqual({ ok: false, reason: "overlap" });
+  });
+
+  it("rejects horizontal merges for single-column selections", () => {
+    const result = engine.mergeRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 0 },
+    }, "horizontal");
+
+    expect(result).toEqual({ ok: false, reason: "single-cell" });
   });
 
   it("splits merged regions and preserves the anchor cell", () => {
@@ -514,6 +655,20 @@ describe("SpreadsheetEngine merged cell formula semantics", () => {
 
     expect(engine.getCellData(sheetId, 0, 2)?.input).toBe("=B1");
     expect(cellValue(engine, sheetId, 0, 2)).toBeNull();
+  });
+
+  it("treats covered cells from horizontal merges as empty while keeping row anchors visible", () => {
+    engine.setCellInput(sheetId, 0, 0, "5");
+    engine.setCellInput(sheetId, 1, 0, "7");
+    engine.mergeRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    }, "horizontal");
+    engine.setCellInput(sheetId, 0, 2, "=SUM(A1:B2)");
+    engine.setCellInput(sheetId, 1, 2, "=SUM(B1:B2)");
+
+    expect(cellValue(engine, sheetId, 0, 2)).toBe(12);
+    expect(cellValue(engine, sheetId, 1, 2)).toBe(0);
   });
 });
 

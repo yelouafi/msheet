@@ -17,6 +17,14 @@ export interface MergeInfo {
   isAnchor: boolean;
 }
 
+export type MergeSelectionMode = "all" | "horizontal" | "vertical";
+
+export interface MergeCommandResult {
+  ok: boolean;
+  reason?: "single-cell" | "overlap" | "missing-sheet";
+  changed?: boolean;
+}
+
 export function normalizeBounds(range: SelectionRange | MergeRegion | RectBounds): RectBounds {
   const start = "start" in range ? range.start : range.topLeft;
   const end = "end" in range ? range.end : range.bottomRight;
@@ -50,6 +58,15 @@ export function isSingleCellBounds(bounds: RectBounds): boolean {
   return (
     bounds.topLeft.row === bounds.bottomRight.row &&
     bounds.topLeft.col === bounds.bottomRight.col
+  );
+}
+
+export function areBoundsEqual(a: RectBounds, b: RectBounds): boolean {
+  return (
+    a.topLeft.row === b.topLeft.row &&
+    a.topLeft.col === b.topLeft.col &&
+    a.bottomRight.row === b.bottomRight.row &&
+    a.bottomRight.col === b.bottomRight.col
   );
 }
 
@@ -96,6 +113,75 @@ export function unionBounds(a: RectBounds, b: RectBounds): RectBounds {
 export function ensureSheetMerges(sheet: Worksheet): Record<string, MergeRegion> {
   sheet.merges ??= {};
   return sheet.merges;
+}
+
+export function getMergeTargets(
+  bounds: RectBounds,
+  mode: MergeSelectionMode = "all",
+): RectBounds[] {
+  const normalized = normalizeBounds(bounds);
+
+  if (mode === "all") {
+    return isSingleCellBounds(normalized) ? [] : [normalized];
+  }
+
+  if (mode === "horizontal") {
+    if (normalized.topLeft.col === normalized.bottomRight.col) return [];
+
+    const result: RectBounds[] = [];
+    for (let row = normalized.topLeft.row; row <= normalized.bottomRight.row; row++) {
+      result.push({
+        topLeft: { row, col: normalized.topLeft.col },
+        bottomRight: { row, col: normalized.bottomRight.col },
+      });
+    }
+    return result;
+  }
+
+  if (normalized.topLeft.row === normalized.bottomRight.row) return [];
+
+  const result: RectBounds[] = [];
+  for (let col = normalized.topLeft.col; col <= normalized.bottomRight.col; col++) {
+    result.push({
+      topLeft: { row: normalized.topLeft.row, col },
+      bottomRight: { row: normalized.bottomRight.row, col },
+    });
+  }
+  return result;
+}
+
+export function canMergeBounds(
+  sheet: Worksheet | undefined,
+  bounds: RectBounds,
+  mode: MergeSelectionMode = "all",
+): MergeCommandResult {
+  if (!sheet) return { ok: false, reason: "missing-sheet" };
+
+  const targets = getMergeTargets(bounds, mode);
+  if (targets.length === 0) {
+    return { ok: false, reason: "single-cell" };
+  }
+
+  let changed = false;
+  for (const target of targets) {
+    const overlaps = findIntersectingMerges(sheet, target);
+    if (overlaps.length === 0) {
+      changed = true;
+      continue;
+    }
+
+    if (
+      overlaps.length === 1 &&
+      overlaps[0].key === cellKey(target.topLeft.row, target.topLeft.col) &&
+      areBoundsEqual(normalizeBounds(overlaps[0].region), target)
+    ) {
+      continue;
+    }
+
+    return { ok: false, reason: "overlap" };
+  }
+
+  return { ok: true, changed };
 }
 
 export function getMergeInfo(sheet: Worksheet | undefined, coord: CellCoord): MergeInfo | null {

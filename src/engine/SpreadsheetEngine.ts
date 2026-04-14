@@ -26,14 +26,17 @@ import type { DateOrderPreference } from "./temporal";
 import type { SpreadsheetSettings } from "./settings";
 import { normalizeCurrencySetting, normalizeSeparatorSetting } from "./settings";
 import {
+  canMergeBounds,
   boundsToRegion,
   ensureSheetMerges,
   expandBoundsToMergedRegions,
   findIntersectingMerges,
+  getMergeTargets,
   getMergeInfo as lookupMergeInfo,
-  isSingleCellBounds,
   normalizeBounds,
   resolveMergeAnchor,
+  type MergeCommandResult,
+  type MergeSelectionMode,
   type RectBounds,
 } from "./merge-model";
 export type {
@@ -72,12 +75,6 @@ export type Listener = () => void;
 
 export interface DocumentMutationOptions {
   recalc?: boolean;
-}
-
-export interface MergeCommandResult {
-  ok: boolean;
-  reason?: "single-cell" | "overlap" | "missing-sheet";
-  changed?: boolean;
 }
 
 export interface CellFormatPatch {
@@ -403,55 +400,40 @@ export class SpreadsheetEngine {
     return true;
   }
 
-  canMergeRange(sheetId: string, bounds: RectBounds): MergeCommandResult {
+  canMergeRange(
+    sheetId: string,
+    bounds: RectBounds,
+    mode: MergeSelectionMode = "all",
+  ): MergeCommandResult {
     const sheet = this.state.sheets[sheetId];
-    if (!sheet) return { ok: false, reason: "missing-sheet" };
-
-    const normalized = normalizeBounds(bounds);
-    if (isSingleCellBounds(normalized)) {
-      return { ok: false, reason: "single-cell" };
-    }
-
-    const overlaps = findIntersectingMerges(sheet, normalized);
-    if (overlaps.length > 0) {
-      if (
-        overlaps.length === 1 &&
-        overlaps[0].key === cellKey(normalized.topLeft.row, normalized.topLeft.col)
-      ) {
-        const existing = normalizeBounds(overlaps[0].region);
-        if (
-          existing.topLeft.row === normalized.topLeft.row &&
-          existing.topLeft.col === normalized.topLeft.col &&
-          existing.bottomRight.row === normalized.bottomRight.row &&
-          existing.bottomRight.col === normalized.bottomRight.col
-        ) {
-          return { ok: true, changed: false };
-        }
-      }
-      return { ok: false, reason: "overlap" };
-    }
-
-    return { ok: true, changed: true };
+    return canMergeBounds(sheet, normalizeBounds(bounds), mode);
   }
 
-  mergeRange(sheetId: string, bounds: RectBounds): MergeCommandResult {
-    const preflight = this.canMergeRange(sheetId, bounds);
+  mergeRange(
+    sheetId: string,
+    bounds: RectBounds,
+    mode: MergeSelectionMode = "all",
+  ): MergeCommandResult {
+    const preflight = this.canMergeRange(sheetId, bounds, mode);
     if (!preflight.ok || preflight.changed === false) return preflight;
 
     this.updateDocument((document) => {
       const sheet = document.sheets[sheetId];
       if (!sheet) return;
 
-      const normalized = normalizeBounds(bounds);
-      const anchor = normalized.topLeft;
-      const anchorKey = cellKey(anchor.row, anchor.col);
+      const targets = getMergeTargets(bounds, mode);
       const merges = ensureSheetMerges(sheet);
-      merges[anchorKey] = boundsToRegion(normalized);
 
-      for (let row = normalized.topLeft.row; row <= normalized.bottomRight.row; row++) {
-        for (let col = normalized.topLeft.col; col <= normalized.bottomRight.col; col++) {
-          if (row === anchor.row && col === anchor.col) continue;
-          delete sheet.cells[cellKey(row, col)];
+      for (const target of targets) {
+        const anchor = target.topLeft;
+        const anchorKey = cellKey(anchor.row, anchor.col);
+        merges[anchorKey] = boundsToRegion(target);
+
+        for (let row = target.topLeft.row; row <= target.bottomRight.row; row++) {
+          for (let col = target.topLeft.col; col <= target.bottomRight.col; col++) {
+            if (row === anchor.row && col === anchor.col) continue;
+            delete sheet.cells[cellKey(row, col)];
+          }
         }
       }
     });

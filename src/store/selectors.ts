@@ -38,7 +38,8 @@ function areFormatsEqual(a?: CellFormat, b?: CellFormat): boolean {
     a?.align === b?.align &&
     a?.verticalAlign === b?.verticalAlign &&
     a?.wrapStyle === b?.wrapStyle &&
-    a?.displayFormat === b?.displayFormat
+    a?.displayFormat === b?.displayFormat &&
+    a?.displayFormatSource === b?.displayFormatSource
   );
 }
 

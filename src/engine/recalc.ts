@@ -7,10 +7,39 @@ import { tokenize } from "./formula/tokenizer";
 import { parse } from "./formula/parser";
 import { evaluate, EvalContext } from "./formula/evaluator";
 import { buildDependencyGraph, topologicalSort } from "./formula/dependency-graph";
+import { mergeCellFormats } from "./cell-format";
+import { buildInferredPercentDisplayFormat } from "./display-format";
 import type { NumericBackend } from "./numeric";
-import { numberBackend, parseNumericInputWithSeparators } from "./numeric";
+import {
+  numberBackend,
+  parseNumericInputDetailsWithSeparators,
+} from "./numeric";
 import type { DateOrderPreference } from "./temporal";
 import { parseTemporalInput } from "./temporal";
+
+function applyAutoDisplayFormat(
+  cell: CellData,
+  displayFormat?: string,
+): void {
+  const hasAutoDisplayFormat = cell.format?.displayFormatSource === "auto";
+
+  if (displayFormat) {
+    if (!cell.format?.displayFormat || hasAutoDisplayFormat) {
+      cell.format = mergeCellFormats(cell.format, {
+        displayFormat,
+        displayFormatSource: "auto",
+      });
+    }
+    return;
+  }
+
+  if (hasAutoDisplayFormat) {
+    cell.format = mergeCellFormats(cell.format, {
+      displayFormat: undefined,
+      displayFormatSource: undefined,
+    });
+  }
+}
 
 /**
  * Parse a cell's input and set its value and formula.
@@ -29,38 +58,48 @@ export function parseInput(
 
   if (input === "") {
     cell.value = null;
+    applyAutoDisplayFormat(cell);
     return;
   }
 
   const formulaExpression = getFormulaExpression(input);
   if (formulaExpression !== null) {
     cell.value = null;
+    applyAutoDisplayFormat(cell);
     return;
   }
 
   // Try to parse as number
-  const num = parseNumericInputWithSeparators(input, {
+  const numericInput = parseNumericInputDetailsWithSeparators(input, {
     locale,
     decimalSeparator,
     thousandsSeparator,
   });
-  if (num !== null && input !== "") {
-    cell.value = num;
+  if (numericInput !== null && input !== "") {
+    cell.value = numericInput.value;
+    applyAutoDisplayFormat(
+      cell,
+      numericInput.isPercent
+        ? buildInferredPercentDisplayFormat(numericInput.fractionDigits)
+        : undefined,
+    );
     return;
   }
 
   const temporal = parseTemporalInput(input, locale, dateOrderPreference);
   if (temporal !== null) {
     cell.value = numeric.fromNumber(temporal.serialNumber);
+    applyAutoDisplayFormat(cell);
     return;
   }
 
   // Try to parse as boolean
-  if (input.toUpperCase() === "TRUE") { cell.value = true; return; }
-  if (input.toUpperCase() === "FALSE") { cell.value = false; return; }
+  if (input.toUpperCase() === "TRUE") { cell.value = true; applyAutoDisplayFormat(cell); return; }
+  if (input.toUpperCase() === "FALSE") { cell.value = false; applyAutoDisplayFormat(cell); return; }
 
   // Otherwise it's a string
   cell.value = input;
+  applyAutoDisplayFormat(cell);
 }
 
 /**

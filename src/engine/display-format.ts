@@ -49,6 +49,7 @@ const DISPLAY_FORMAT_COLOR_MAP: Record<string, string> = {
   yellow: "#ffff00",
 };
 const compiledDisplayFormatCache = new Map<string, CompiledDisplayFormat>();
+const MAX_INFERRED_PERCENT_FRACTION_DIGITS = 15;
 
 export interface FormattedCellDisplay {
   text: string;
@@ -86,10 +87,29 @@ export function getCurrencyDisplayPreview(
   return `${normalizedCurrencySymbol}${rounded ? "1,000" : "1,000.12"}`;
 }
 
+export function buildInferredPercentDisplayFormat(
+  fractionDigits: number,
+): string {
+  const normalizedDigits = Math.max(
+    0,
+    Math.min(MAX_INFERRED_PERCENT_FRACTION_DIGITS, Math.floor(fractionDigits)),
+  );
+  return normalizedDigits > 0 ? `0.${"#".repeat(normalizedDigits)}%` : "0%";
+}
+
+function isSimplePercentDisplayFormat(displayFormat: string | undefined): boolean {
+  const trimmed = displayFormat?.trim();
+  return trimmed === "0%" || /^0\.[#0?]+%$/.test(trimmed ?? "");
+}
+
 export function getDisplayFormatLabel(
   displayFormat?: string,
   currencySymbol = DEFAULT_CURRENCY_SYMBOL,
 ): string {
+  if (isSimplePercentDisplayFormat(displayFormat)) {
+    return "Percent";
+  }
+
   switch (displayFormat) {
     case undefined:
       return "Automatic";
@@ -97,8 +117,6 @@ export function getDisplayFormatLabel(
       return "Plain text";
     case DISPLAY_FORMAT_NUMBER:
       return "Number";
-    case DISPLAY_FORMAT_PERCENT:
-      return "Percent";
     case DISPLAY_FORMAT_SCIENTIFIC:
       return "Scientific";
     case buildCurrencyDisplayFormat(currencySymbol):

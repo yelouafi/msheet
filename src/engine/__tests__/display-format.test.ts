@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildInferredPercentDisplayFormat,
   buildCurrencyDisplayFormat,
   DISPLAY_FORMAT_CURRENCY,
   DISPLAY_FORMAT_DATE,
@@ -24,6 +25,24 @@ describe("display format helpers", () => {
         { displayFormat: DISPLAY_FORMAT_PERCENT },
       ),
     ).toBe("10.12%");
+  });
+
+  it("formats inferred percent patterns without fixed trailing zeros", () => {
+    const inferredPercent = buildInferredPercentDisplayFormat(3);
+
+    expect(
+      formatCellScalarValue(
+        numberBackend.fromNumber(0.2),
+        { displayFormat: inferredPercent },
+      ),
+    ).toBe("20%");
+    expect(
+      formatCellScalarValue(
+        numberBackend.fromNumber(0.205),
+        { displayFormat: inferredPercent },
+      ),
+    ).toBe("20.5%");
+    expect(getDisplayFormatLabel(inferredPercent)).toBe("Percent");
   });
 
   it("formats scientific values", () => {

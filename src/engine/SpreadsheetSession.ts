@@ -67,6 +67,7 @@ import {
   getMergeBounds,
   normalizeBounds,
   resolveMergeAnchor,
+  type MergeSelectionMode,
   type RectBounds,
 } from "./merge-model";
 
@@ -1097,20 +1098,29 @@ export class SpreadsheetSession {
   /**
    * Merges the current rectangular selection, discarding covered cell contents.
    */
-  mergeSelection(): boolean {
+  mergeSelection(mode: MergeSelectionMode = "all"): boolean {
     if (this.state.selection.ranges.length !== 1) return false;
 
+    const selectionRange = this.state.selection.ranges[0];
     const bounds = normalizeBounds(getSelectionBounds(this.state.selection));
-    const preflight = this.engine.canMergeRange(this.state.activeSheetId, bounds);
+    const preflight = this.engine.canMergeRange(this.state.activeSheetId, bounds, mode);
     if (!preflight.ok || preflight.changed === false) return false;
 
     this.withDocumentHistory(() => {
-      this.engine.mergeRange(this.state.activeSheetId, bounds);
+      this.engine.mergeRange(this.state.activeSheetId, bounds, mode);
     });
 
-    this.setSelectionFocus(bounds.topLeft);
+    if (mode === "all") {
+      this.setSelectionFocus(bounds.topLeft);
+      this.set({
+        selection: this.buildSelectionState(bounds.topLeft, bounds.topLeft),
+      });
+      return true;
+    }
+
+    this.setSelectionFocus(selectionRange.end);
     this.set({
-      selection: this.buildSelectionState(bounds.topLeft, bounds.topLeft),
+      selection: this.buildSelectionState(selectionRange.start, selectionRange.end),
     });
     return true;
   }

@@ -778,6 +778,64 @@ describe("Spreadsheet DOM interactions", () => {
     expect((within(container).getByRole("button", { name: "Merge selected cells" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it("merges the selection horizontally from the merge options menu", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      useSpreadsheetStore.getState().setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Merge options" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Merge horizontally" }));
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().getActiveSheet().merges).toEqual({
+        "0,0": {
+          start: { row: 0, col: 0 },
+          end: { row: 0, col: 1 },
+        },
+        "1,0": {
+          start: { row: 1, col: 0 },
+          end: { row: 1, col: 1 },
+        },
+      });
+    });
+    expect(useSpreadsheetStore.getState().selection.ranges[0]).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 1, col: 1 },
+    });
+  });
+
+  it("merges the selection vertically from the merge options menu", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      useSpreadsheetStore.getState().setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Merge options" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Merge vertically" }));
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().getActiveSheet().merges).toEqual({
+        "0,0": {
+          start: { row: 0, col: 0 },
+          end: { row: 1, col: 0 },
+        },
+        "0,1": {
+          start: { row: 0, col: 1 },
+          end: { row: 1, col: 1 },
+        },
+      });
+    });
+    expect(useSpreadsheetStore.getState().selection.ranges[0]).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 1, col: 1 },
+    });
+  });
+
   it("extends the selection when the drag leaves the grid", () => {
     const { container } = render(<Spreadsheet />);
     const surface = getGridSurface(container);

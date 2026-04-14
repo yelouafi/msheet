@@ -34,6 +34,12 @@ export interface NumericSeparatorSettings {
   thousandsSeparator?: string;
 }
 
+export interface ParsedNumericInputDetails {
+  value: NumberValue;
+  isPercent: boolean;
+  fractionDigits: number;
+}
+
 class NumericBackendError extends Error {
   constructor(message: string) {
     super(message);
@@ -446,14 +452,30 @@ function normalizeLocalizedMantissa(
   return `${sign}${integerPart}`;
 }
 
-export function parseNumericInputWithSeparators(
+function countLocalizedFractionDigits(
+  text: string,
+  decimalSeparator: string,
+): number {
+  if (!decimalSeparator) return 0;
+  const decimalIndex = text.indexOf(decimalSeparator);
+  if (decimalIndex < 0) return 0;
+  return text.length - decimalIndex - decimalSeparator.length;
+}
+
+export function parseNumericInputDetailsWithSeparators(
   text: string,
   settings: NumericSeparatorSettings = {},
-): NumberValue | null {
+): ParsedNumericInputDetails | null {
   const trimmed = text.trim();
   if (trimmed === "") return null;
 
-  const exponentMatch = trimmed.match(/^(.*?)([eE][+-]?\d+)?$/);
+  const isPercent = trimmed.endsWith("%");
+  const numericPortion = isPercent
+    ? trimmed.slice(0, -1).trimEnd()
+    : trimmed;
+  if (numericPortion === "") return null;
+
+  const exponentMatch = numericPortion.match(/^(.*?)([eE][+-]?\d+)?$/);
   if (!exponentMatch) return null;
 
   const [, mantissaText, exponentText = ""] = exponentMatch;
@@ -466,7 +488,21 @@ export function parseNumericInputWithSeparators(
   if (normalizedMantissa === null) return null;
 
   const normalized = `${normalizedMantissa}${exponentText}`;
-  return parseFiniteNumber(normalized);
+  const parsed = parseFiniteNumber(normalized);
+  if (!parsed) return null;
+
+  return {
+    value: isPercent ? wrapNumber(parsed.value / 100, "parse") : parsed,
+    isPercent,
+    fractionDigits: countLocalizedFractionDigits(mantissaText, decimalSeparator),
+  };
+}
+
+export function parseNumericInputWithSeparators(
+  text: string,
+  settings: NumericSeparatorSettings = {},
+): NumberValue | null {
+  return parseNumericInputDetailsWithSeparators(text, settings)?.value ?? null;
 }
 
 function roundHalfAwayFromZero(value: number, places: number): number {

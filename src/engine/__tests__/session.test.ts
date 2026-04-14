@@ -567,6 +567,56 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getSheet(sheetId)?.cells[cellKey(0, 0)]?.input).toBe("keep");
   });
 
+  it("merges selections horizontally through session history while preserving the selection bounds", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "top");
+    engine.setCellInput(sheetId, 1, 0, "bottom");
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+
+    expect(session.mergeSelection("horizontal")).toBe(true);
+    expect(engine.getSheet(sheetId)?.merges).toEqual({
+      [cellKey(0, 0)]: {
+        start: { row: 0, col: 0 },
+        end: { row: 0, col: 1 },
+      },
+      [cellKey(1, 0)]: {
+        start: { row: 1, col: 0 },
+        end: { row: 1, col: 1 },
+      },
+    });
+    expect(session.getState().selection.ranges[0]).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 1, col: 1 },
+    });
+
+    session.undo();
+    expect(engine.getSheet(sheetId)?.merges).toEqual({});
+
+    session.redo();
+    expect(engine.getSheet(sheetId)?.merges[cellKey(1, 0)]).toBeDefined();
+  });
+
+  it("merges selections vertically through session history while preserving the selection bounds", () => {
+    const sheetId = activeSheetId(session);
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+
+    expect(session.mergeSelection("vertical")).toBe(true);
+    expect(engine.getSheet(sheetId)?.merges).toEqual({
+      [cellKey(0, 0)]: {
+        start: { row: 0, col: 0 },
+        end: { row: 1, col: 0 },
+      },
+      [cellKey(0, 1)]: {
+        start: { row: 0, col: 1 },
+        end: { row: 1, col: 1 },
+      },
+    });
+    expect(session.getState().selection.ranges[0]).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 1, col: 1 },
+    });
+  });
+
   it("does not merge or split disjoint multi-range selections", () => {
     const sheetId = activeSheetId(session);
     engine.mergeRange(sheetId, {

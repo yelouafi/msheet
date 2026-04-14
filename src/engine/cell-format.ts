@@ -19,6 +19,12 @@ function normalizeDisplayFormat(format: Partial<CellFormat>): string | undefined
   return trimmed ? trimmed : undefined;
 }
 
+function normalizeDisplayFormatSource(
+  format: Partial<CellFormat>,
+): CellFormat["displayFormatSource"] | undefined {
+  return format.displayFormatSource === "auto" ? "auto" : undefined;
+}
+
 function normalizeFontFamily(format: Partial<CellFormat>): string | undefined {
   const trimmed = format.fontFamily?.trim();
   return trimmed ? trimmed : undefined;
@@ -35,6 +41,7 @@ export function normalizeCellFormat(
   if (!format) return undefined;
 
   const normalized: CellFormat = {};
+  const displayFormat = normalizeDisplayFormat(format);
   setFormatValue(normalized, "bold", format.bold);
   setFormatValue(normalized, "italic", format.italic);
   setFormatValue(normalized, "underline", format.underline);
@@ -46,7 +53,10 @@ export function normalizeCellFormat(
   setFormatValue(normalized, "align", format.align);
   setFormatValue(normalized, "verticalAlign", format.verticalAlign);
   setFormatValue(normalized, "wrapStyle", format.wrapStyle);
-  setFormatValue(normalized, "displayFormat", normalizeDisplayFormat(format));
+  setFormatValue(normalized, "displayFormat", displayFormat);
+  if (displayFormat) {
+    setFormatValue(normalized, "displayFormatSource", normalizeDisplayFormatSource(format));
+  }
 
   return Object.keys(normalized).length > 0 ? normalized : undefined;
 }
@@ -62,10 +72,21 @@ export function mergeCellFormats(
   patch?: Partial<CellFormat>,
 ): CellFormat | undefined {
   if (!current && !patch) return undefined;
-  return normalizeCellFormat({
+  const merged: Partial<CellFormat> = {
     ...current,
     ...patch,
-  });
+  };
+
+  if (patch && Object.prototype.hasOwnProperty.call(patch, "displayFormat")) {
+    if (patch.displayFormat === undefined) {
+      merged.displayFormat = undefined;
+      merged.displayFormatSource = undefined;
+    } else if (!Object.prototype.hasOwnProperty.call(patch, "displayFormatSource")) {
+      merged.displayFormatSource = undefined;
+    }
+  }
+
+  return normalizeCellFormat(merged);
 }
 
 export function normalizeSheetCellFormats(sheet: Worksheet): void {

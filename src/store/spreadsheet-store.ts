@@ -81,6 +81,8 @@ export interface SpreadsheetStore {
   setNextBorderLineStyle: (lineStyle: BorderLineStyle) => void;
   applyBorderPreset: (preset: BorderPreset) => void;
   mergeSelectedCells: () => void;
+  mergeSelectedCellsHorizontally: () => void;
+  mergeSelectedCellsVertically: () => void;
   splitSelectedCells: () => void;
 
   // Selection actions
@@ -367,6 +369,14 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     },
     mergeSelectedCells: () => {
       session.mergeSelection();
+      hideClipboardOverlay();
+    },
+    mergeSelectedCellsHorizontally: () => {
+      session.mergeSelection("horizontal");
+      hideClipboardOverlay();
+    },
+    mergeSelectedCellsVertically: () => {
+      session.mergeSelection("vertical");
       hideClipboardOverlay();
     },
     splitSelectedCells: () => {
