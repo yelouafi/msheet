@@ -802,15 +802,15 @@ function MergePicker({
   }, [canOpenMenu]);
 
   return (
-    <div ref={rootRef} className="relative flex">
+    <div ref={rootRef} className="relative flex overflow-hidden rounded-md border border-gray-300 bg-white">
       <button
         type="button"
-        className={`px-2 py-1 text-[13px] rounded-l min-w-[28px] h-[26px] flex items-center justify-center ${
+        className={`px-2 py-1 text-[13px] min-w-[28px] h-[26px] flex items-center justify-center ${
           primaryDisabled
             ? "text-gray-400 cursor-not-allowed"
             : hasMerge
               ? "bg-blue-100 text-blue-900 hover:bg-blue-200 active:bg-blue-300"
-              : "text-gray-700 hover:bg-gray-200 active:bg-gray-300"
+              : "text-gray-700 hover:bg-gray-100 active:bg-gray-200"
         }`}
         onClick={hasMerge ? onSplit : onMergeAll}
         title={primaryTitle}
@@ -821,11 +821,11 @@ function MergePicker({
       </button>
       <button
         type="button"
-        className={`px-1.5 py-1 text-[13px] rounded-r h-[26px] flex items-center justify-center border-l border-gray-300 ${
+        className={`px-2 py-1 text-[13px] h-[26px] flex items-center justify-center border-l border-gray-300 ${
           canOpenMenu
             ? hasMerge
               ? "bg-blue-100 text-blue-900 hover:bg-blue-200 active:bg-blue-300"
-              : "text-gray-700 hover:bg-gray-200 active:bg-gray-300"
+              : "text-gray-700 hover:bg-gray-100 active:bg-gray-200"
             : "text-gray-400 cursor-not-allowed"
         }`}
         onClick={() => {

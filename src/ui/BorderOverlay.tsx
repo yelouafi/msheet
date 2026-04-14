@@ -1,8 +1,9 @@
 import { memo, useMemo, type CSSProperties } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import type { BorderStyle } from "../engine/core/types";
+import type { BorderStyle, MergeRegion } from "../engine/core/types";
 import {
   createBorderEdgeKey,
+  isBorderEdgeInsideMergedRegion,
   parseBorderEdgeKey,
   type BorderEdgeRef,
 } from "../engine/formatting";
@@ -129,19 +130,37 @@ export const BorderOverlay = memo(function BorderOverlay({ layout }: BorderOverl
   const borderEdgesKey = useSpreadsheetStore((s) =>
     JSON.stringify(s.sheets[s.activeSheetId]?.borderEdges ?? {}),
   );
+  const mergesKey = useSpreadsheetStore((s) =>
+    JSON.stringify(s.sheets[s.activeSheetId]?.merges ?? {}),
+  );
 
   const borderEdges = useMemo(
     () => JSON.parse(borderEdgesKey) as Record<string, BorderStyle>,
     [borderEdgesKey],
   );
+  const merges = useMemo(
+    () => JSON.parse(mergesKey) as Record<string, MergeRegion>,
+    [mergesKey],
+  );
+  const visibleBorderEdges = useMemo(() => {
+    const result: Record<string, BorderStyle> = {};
+
+    for (const [key, style] of Object.entries(borderEdges)) {
+      const edge = parseBorderEdgeKey(key);
+      if (!edge || isBorderEdgeInsideMergedRegion(merges, edge)) continue;
+      result[key] = style;
+    }
+
+    return result;
+  }, [borderEdges, merges]);
 
   const lines = useMemo(() => {
-    return Object.entries(borderEdges).flatMap(([key, style]) => {
+    return Object.entries(visibleBorderEdges).flatMap(([key, style]) => {
       const edge = parseBorderEdgeKey(key);
       if (!edge) return [];
       const rect = getBorderEdgeLayoutRect(layout, edge, style.width);
       if (!rect) return [];
-      const joinedRect = getJoinedBorderRect(rect, edge, style, borderEdges, layout);
+      const joinedRect = getJoinedBorderRect(rect, edge, style, visibleBorderEdges, layout);
 
       return [{
         key,
@@ -151,7 +170,7 @@ export const BorderOverlay = memo(function BorderOverlay({ layout }: BorderOverl
         },
       }];
     });
-  }, [borderEdges, layout]);
+  }, [layout, visibleBorderEdges]);
 
   return (
     <div

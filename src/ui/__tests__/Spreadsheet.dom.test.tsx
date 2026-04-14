@@ -1553,6 +1553,36 @@ describe("Spreadsheet DOM interactions", () => {
     expect(leftEdge?.style.height).toBe("27px");
   });
 
+  it("hides internal border overlay seams inside merged cells", () => {
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+      store.applyBorderPreset("all");
+      store.mergeSelectedCells();
+    });
+
+    const sheet = useSpreadsheetStore.getState().getActiveSheet();
+    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "bottom")).toMatchObject({
+      color: "#111827",
+      width: 1,
+      lineStyle: "solid",
+    });
+    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "right")).toMatchObject({
+      color: "#111827",
+      width: 1,
+      lineStyle: "solid",
+    });
+
+    expect(container.querySelector('[data-border-edge-key="h:1:0"]')).toBeNull();
+    expect(container.querySelector('[data-border-edge-key="h:1:1"]')).toBeNull();
+    expect(container.querySelector('[data-border-edge-key="v:1:0"]')).toBeNull();
+    expect(container.querySelector('[data-border-edge-key="v:1:1"]')).toBeNull();
+    expect(container.querySelector('[data-border-edge-key="h:0:0"]')).toBeInstanceOf(HTMLDivElement);
+    expect(container.querySelector('[data-border-edge-key="v:0:0"]')).toBeInstanceOf(HTMLDivElement);
+  });
+
   it("renders the active selection outline as a centered overlay", () => {
     const { container } = render(<Spreadsheet />);
 

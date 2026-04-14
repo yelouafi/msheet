@@ -1,6 +1,6 @@
 import { parseKey } from "./core/cell-address";
-import type { BorderLineStyle, BorderStyle, Worksheet } from "./core/types";
-import { getMergeBounds, type RectBounds } from "./merge-model";
+import type { BorderLineStyle, BorderStyle, MergeRegion, Worksheet } from "./core/types";
+import { getMergeBounds, normalizeBounds, type RectBounds } from "./merge-model";
 
 export type BorderSide = "top" | "right" | "bottom" | "left";
 export type BorderAxis = "horizontal" | "vertical";
@@ -143,6 +143,27 @@ export function getCellBorderStyle(
 ): BorderStyle | undefined {
   const edge = getCellBorderEdgeRef(row, col, side);
   return borderEdges?.[createBorderEdgeKey(edge.axis, edge.line, edge.offset)];
+}
+
+export function isBorderEdgeInsideMergedRegion(
+  merges: Record<string, MergeRegion> | undefined,
+  edge: BorderEdgeRef,
+): boolean {
+  for (const region of Object.values(merges ?? {})) {
+    const bounds = normalizeBounds(region);
+
+    if (edge.axis === "horizontal") {
+      if (edge.line <= bounds.topLeft.row || edge.line > bounds.bottomRight.row) continue;
+      if (edge.offset < bounds.topLeft.col || edge.offset > bounds.bottomRight.col) continue;
+      return true;
+    }
+
+    if (edge.line <= bounds.topLeft.col || edge.line > bounds.bottomRight.col) continue;
+    if (edge.offset < bounds.topLeft.row || edge.offset > bounds.bottomRight.row) continue;
+    return true;
+  }
+
+  return false;
 }
 
 export function getBorderEdgeRefsForSide(
