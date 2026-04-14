@@ -1922,6 +1922,78 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("applies preset text and background colors from the toolbar and can reset them", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const canvas = getGridCanvas(container);
+
+    act(() => {
+      useSpreadsheetStore.getState().setCellInput(0, 0, "Hello");
+    });
+
+    clickCell(container, 0, 0);
+
+    await user.click(within(container).getByRole("button", { name: "Text color" }));
+    await user.click(within(container).getByRole("menuitemradio", { name: "Use text color #34a853" }));
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.textColor).toBe("#34a853");
+      expect(findLastCanvasTextOperation(canvas, "Hello")?.fillStyle).toBe("#34a853");
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Background color" }));
+    await user.click(within(container).getByRole("menuitemradio", { name: "Use background color #fbbc04" }));
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.bgColor).toBe("#fbbc04");
+      expect(findLastCanvasFillRectIndex(canvas, "#fbbc04")).toBeGreaterThanOrEqual(0);
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Text color" }));
+    await user.click(within(container).getByRole("button", { name: "Reset" }));
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.textColor).toBeUndefined();
+      expect(findLastCanvasTextOperation(canvas, "Hello")?.fillStyle).toBe("#000");
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Background color" }));
+    await user.click(within(container).getByRole("button", { name: "Reset" }));
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.bgColor).toBeUndefined();
+    });
+  });
+
+  it("remembers more-colors picks at the document level and shows them as custom colors", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      useSpreadsheetStore.getState().setCellInput(0, 0, "Hello");
+    });
+
+    clickCell(container, 0, 0);
+
+    await user.click(within(container).getByRole("button", { name: "Text color" }));
+    fireEvent.change(within(container).getByTestId("text-color-more-input"), {
+      target: { value: "#123456" },
+    });
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.textColor).toBe("#123456");
+      expect(useSpreadsheetStore.getState().customColors).toEqual(["#123456"]);
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Background color" }));
+    expect(within(container).getByText("Custom colors")).toBeTruthy();
+    await user.click(within(container).getByRole("menuitemradio", { name: "Use background color #123456" }));
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.bgColor).toBe("#123456");
+    });
+  });
+
   it("clears selected formatting from the toolbar", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

@@ -1003,7 +1003,7 @@ export class SpreadsheetSession {
     });
     const borderPatches = Object.keys(sheet.borderEdges)
       .filter((key) => selectedUnits.some(({ bounds }) => isBorderEdgeKeyInBounds(key, bounds)))
-      .map((key) => ({ key, style: null as const }));
+      .map((key) => ({ key, style: null }));
 
     if (formatPatches.length === 0 && borderPatches.length === 0) return;
 

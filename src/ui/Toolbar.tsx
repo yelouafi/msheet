@@ -5,6 +5,7 @@ import {
   MIN_CELL_FONT_SIZE,
   normalizeCellFontSize,
 } from "../engine/cell-format";
+import { normalizeDocumentColor } from "../engine/document-colors";
 import {
   buildCurrencyDisplayFormat,
   DISPLAY_FORMAT_DATE,
@@ -78,6 +79,19 @@ const FONT_FAMILY_OPTIONS: Array<{ label: string; value: string }> = [
   { label: "Verdana", value: "Verdana, Geneva, sans-serif" },
 ];
 
+const COLOR_PRESET_ROWS: string[][] = [
+  ["#ffffff", "#d7e3fc", "#fce8e6", "#feefe3", "#fff4c2", "#d7f4df", "#d7f0f8", "#e7e3fd", "#fce7f3"],
+  ["#d0d4dc", "#a8c7fa", "#f6aea9", "#fbc28b", "#fdd663", "#a8e6c3", "#9adbe8", "#c5b8ff", "#f6b8da"],
+  ["#9aa0ac", "#669df6", "#f28b82", "#ff8a50", "#fbbc04", "#34a853", "#46bdc6", "#9c7cf7", "#e84298"],
+  ["#5f6368", "#4285f4", "#ea4335", "#ff6d01", "#d69200", "#0f9d58", "#0097a7", "#7e57c2", "#c2185b"],
+  ["#000000", "#174ea6", "#a50e0e", "#b23c17", "#8d6600", "#0b8043", "#006c7a", "#5b2ab9", "#8e2457"],
+];
+
+const COLOR_PRESETS = COLOR_PRESET_ROWS.flat();
+const COLOR_PRESET_SET = new Set(COLOR_PRESETS);
+const COLOR_MENU_WIDTH = 300;
+const COLOR_MENU_VIEWPORT_PADDING = 8;
+
 export function Toolbar() {
   const clearSelectedFormatting = useSpreadsheetStore((s) => s.clearSelectedFormatting);
   const formatSelectedCells = useSpreadsheetStore((s) => s.formatSelectedCells);
@@ -107,6 +121,8 @@ export function Toolbar() {
     return sheet?.cells[cellKey(s.selection.activeCell.row, s.selection.activeCell.col)]?.value ?? null;
   });
   const setSettings = useSpreadsheetStore((s) => s.setSettings);
+  const customColors = useSpreadsheetStore((s) => s.customColors);
+  const rememberCustomColor = useSpreadsheetStore((s) => s.rememberCustomColor);
   const fmt = useActiveCellFormat();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const activeCellData = useMemo<CellData | undefined>(() => {
@@ -246,24 +262,30 @@ export function Toolbar() {
       </ToolButton>
       <Separator />
 
-      <label className="relative" title="Text Color">
-        <span className="text-[13px] font-bold px-1 cursor-pointer hover:bg-gray-200 rounded" style={{ color: fmt?.textColor ?? "#000" }}>A</span>
-        <input
-          type="color"
-          className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
-          value={fmt?.textColor ?? "#000000"}
-          onChange={(e) => formatSelectedCells({ textColor: e.target.value })}
-        />
-      </label>
-      <label className="relative" title="Background Color">
-        <span className="text-[13px] px-1 cursor-pointer hover:bg-gray-200 rounded" style={{ backgroundColor: fmt?.bgColor ?? "#ffff00" }}>&#x25A0;</span>
-        <input
-          type="color"
-          className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
-          value={fmt?.bgColor ?? "#ffff00"}
-          onChange={(e) => formatSelectedCells({ bgColor: e.target.value })}
-        />
-      </label>
+      <ColorPickerButton
+        title="Text color"
+        menuLabel="Text color options"
+        swatchLabel="text color"
+        moreColorsInputTestId="text-color-more-input"
+        color={fmt?.textColor}
+        defaultColor="#000000"
+        customColors={customColors}
+        icon={<TextColorIcon color={fmt?.textColor} />}
+        onChange={(textColor) => formatSelectedCells({ textColor })}
+        onRememberCustomColor={rememberCustomColor}
+      />
+      <ColorPickerButton
+        title="Background color"
+        menuLabel="Background color options"
+        swatchLabel="background color"
+        moreColorsInputTestId="background-color-more-input"
+        color={fmt?.bgColor}
+        defaultColor="#ffffff"
+        customColors={customColors}
+        icon={<FillColorIcon color={fmt?.bgColor} />}
+        onChange={(bgColor) => formatSelectedCells({ bgColor })}
+        onRememberCustomColor={rememberCustomColor}
+      />
       <ToolButton title="Clear formatting" onClick={clearSelectedFormatting}>
         <ClearFormattingIcon />
       </ToolButton>
@@ -318,6 +340,293 @@ function ToolButton({
 
 function Separator() {
   return <div className="w-px h-[20px] bg-gray-300 mx-1" />;
+}
+
+function ColorPickerButton({
+  title,
+  menuLabel,
+  swatchLabel,
+  moreColorsInputTestId,
+  color,
+  defaultColor,
+  customColors,
+  icon,
+  onChange,
+  onRememberCustomColor,
+}: {
+  title: string;
+  menuLabel: string;
+  swatchLabel: string;
+  moreColorsInputTestId: string;
+  color: string | undefined;
+  defaultColor: string;
+  customColors: string[];
+  icon: React.ReactNode;
+  onChange: (color: string | undefined) => void;
+  onRememberCustomColor: (color: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [menuOffsetX, setMenuOffsetX] = useState(0);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const moreColorsInputRef = useRef<HTMLInputElement>(null);
+  const menuId = useId();
+  const normalizedColor = normalizeDocumentColor(color);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (rootRef.current?.contains(event.target as Node)) return;
+      setOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) {
+      setMenuOffsetX(0);
+      return;
+    }
+
+    const updateMenuOffset = () => {
+      const root = rootRef.current;
+      if (!root) return;
+
+      const rect = root.getBoundingClientRect();
+      const overflowRight = (rect.left + COLOR_MENU_WIDTH) - (window.innerWidth - COLOR_MENU_VIEWPORT_PADDING);
+      const maxShiftLeft = Math.max(0, rect.left - COLOR_MENU_VIEWPORT_PADDING);
+      const nextOffset = overflowRight > 0
+        ? -Math.min(overflowRight, maxShiftLeft)
+        : 0;
+      setMenuOffsetX(nextOffset);
+    };
+
+    updateMenuOffset();
+    window.addEventListener("resize", updateMenuOffset);
+    return () => {
+      window.removeEventListener("resize", updateMenuOffset);
+    };
+  }, [open]);
+
+  const openMoreColors = () => {
+    const input = moreColorsInputRef.current;
+    if (!input) return;
+
+    if ("showPicker" in input && typeof input.showPicker === "function") {
+      try {
+        input.showPicker();
+        return;
+      } catch {
+        // Fall back to click() when showPicker is unavailable or blocked.
+      }
+    }
+
+    input.click();
+  };
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        type="button"
+        className={`flex h-[26px] min-w-[28px] items-center justify-center gap-1 rounded px-2 text-[13px] ${
+          normalizedColor ? "bg-gray-200" : "hover:bg-gray-200 active:bg-gray-300"
+        } ${normalizedColor ? "hover:bg-gray-200 active:bg-gray-300" : ""}`}
+        onClick={() => setOpen((value) => !value)}
+        title={title}
+        aria-label={title}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={menuId}
+      >
+        {icon}
+        <ChevronDownIcon />
+      </button>
+      {open ? (
+        <div
+          id={menuId}
+          role="menu"
+          aria-label={menuLabel}
+          className="absolute left-0 top-full z-40 mt-1.5 rounded-xl border border-gray-200 bg-white p-2.5 shadow-[0_18px_40px_rgba(15,23,42,0.16)]"
+          style={{ width: COLOR_MENU_WIDTH, left: menuOffsetX }}
+        >
+          <ColorSwatchGrid
+            colors={COLOR_PRESETS}
+            selectedColor={normalizedColor}
+            swatchLabel={swatchLabel}
+            onSelect={(nextColor) => {
+              onChange(nextColor);
+              setOpen(false);
+            }}
+          />
+          {customColors.length > 0 ? (
+            <>
+              <div className="mt-2.5 text-[12px] font-medium text-gray-700">Custom colors</div>
+              <div className="mt-1.5">
+                <ColorSwatchGrid
+                  colors={customColors}
+                  selectedColor={normalizedColor}
+                  swatchLabel={swatchLabel}
+                  onSelect={(nextColor) => {
+                    onChange(nextColor);
+                    setOpen(false);
+                  }}
+                />
+              </div>
+            </>
+          ) : null}
+          <button
+            type="button"
+            className="mt-3 text-left text-[13px] font-medium text-gray-800 hover:text-gray-950"
+            onClick={openMoreColors}
+          >
+            More colors
+          </button>
+          <input
+            ref={moreColorsInputRef}
+            aria-label={`${title} more colors`}
+            data-testid={moreColorsInputTestId}
+            type="color"
+            tabIndex={-1}
+            className="sr-only"
+            value={normalizedColor ?? defaultColor}
+            onChange={(event) => {
+              const nextColor = normalizeDocumentColor(event.target.value);
+              if (!nextColor) return;
+              if (!COLOR_PRESET_SET.has(nextColor)) {
+                onRememberCustomColor(nextColor);
+              }
+              onChange(nextColor);
+              setOpen(false);
+            }}
+          />
+          <button
+            type="button"
+            className="mt-2.5 flex items-center gap-2 rounded-md px-1 py-1 text-[13px] text-gray-700 hover:bg-gray-100 hover:text-gray-900"
+            onClick={() => {
+              onChange(undefined);
+              setOpen(false);
+            }}
+          >
+            <ResetColorIcon />
+            <span>Reset</span>
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function ColorSwatchGrid({
+  colors,
+  selectedColor,
+  swatchLabel,
+  onSelect,
+}: {
+  colors: string[];
+  selectedColor: string | undefined;
+  swatchLabel: string;
+  onSelect: (color: string) => void;
+}) {
+  return (
+    <div className="grid grid-cols-9 gap-[5px]">
+      {colors.map((value) => {
+        const color = normalizeDocumentColor(value);
+        if (!color) return null;
+        const selected = color === selectedColor;
+        return (
+          <button
+            key={color}
+            type="button"
+            role="menuitemradio"
+            aria-checked={selected}
+            aria-label={`Use ${swatchLabel} ${color}`}
+            className={`h-[26px] w-[26px] rounded-full transition-transform hover:scale-[1.04] ${
+              selected ? "ring-2 ring-blue-300 ring-offset-2" : ""
+            } ${color === "#ffffff" ? "border border-gray-200" : ""}`}
+            style={{ backgroundColor: color }}
+            onClick={() => onSelect(color)}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+function TextColorIcon({ color }: { color: string | undefined }) {
+  return (
+    <span className="relative flex h-4 w-4 items-center justify-center">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+        <path
+          d="m5 12.5 3-9 3 9M6 9.5h4"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+      <span
+        className="absolute bottom-[-1px] left-1/2 h-[2.5px] w-[13px] -translate-x-1/2 rounded-full"
+        style={{ backgroundColor: color ?? "#000000" }}
+      />
+    </span>
+  );
+}
+
+function FillColorIcon({ color }: { color: string | undefined }) {
+  return (
+    <span className="relative flex h-4 w-4 items-center justify-center">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+        <path
+          d="m10.9 3.3 1.8 1.8-4.9 4.9-3.4-3.4 4.9-4.9a1.1 1.1 0 0 1 1.6 0Z"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.25"
+          strokeLinejoin="round"
+        />
+        <path
+          d="m4.4 6.6 3.4 3.4M9.8 10.3c0 .9.8 1.7 1.8 1.7h.1"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.25"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+      <span
+        className="absolute bottom-[-1px] left-1/2 h-[2.5px] w-[13px] -translate-x-1/2 rounded-full"
+        style={{ backgroundColor: color ?? "#9ca3af" }}
+      />
+    </span>
+  );
+}
+
+function ResetColorIcon() {
+  return (
+    <span className="relative flex h-5 w-5 items-center justify-center rounded border border-gray-300 bg-white">
+      <span
+        className="absolute inset-[1px] rounded-sm bg-white"
+        aria-hidden="true"
+      />
+      <span
+        className="absolute inset-x-[2px] top-1/2 h-[1.5px] -rotate-45 rounded-full bg-blue-600"
+        aria-hidden="true"
+      />
+      <span
+        className="absolute inset-y-[2px] right-[5px] w-[1.5px] rotate-45 rounded-full bg-blue-600"
+        aria-hidden="true"
+      />
+    </span>
+  );
 }
 
 function AlignIcon({ type }: { type: "left" | "center" | "right" }) {

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { SpreadsheetEngine } from "../SpreadsheetEngine";
+import { SpreadsheetEngine, type PersistedState } from "../SpreadsheetEngine";
 import { ErrorType, SpreadsheetError } from "../core/errors";
 import { cellKey } from "../core/cell-address";
 import { createBorderEdgeKey, getCellBorderStyle } from "../formatting";
@@ -140,6 +140,42 @@ describe("SpreadsheetEngine cell evaluation", () => {
     });
 
     expect(engine.getSettings().currencySymbol).toBe("€");
+  });
+
+  it("persists custom colors with the document", () => {
+    let persistedState: PersistedState | null = null;
+    const persistence = {
+      load: (): PersistedState | null => persistedState,
+      save: (state: PersistedState) => {
+        persistedState = JSON.parse(JSON.stringify(state)) as PersistedState;
+      },
+    };
+
+    const persistedEngine = new SpreadsheetEngine({
+      persistence,
+      rows: 20,
+      cols: 10,
+    });
+
+    persistedEngine.rememberCustomColor("#123456");
+    persistedEngine.rememberCustomColor("#abcdef");
+    persistedEngine.rememberCustomColor("#123456");
+
+    expect(persistedEngine.getCustomColors()).toEqual(["#123456", "#abcdef"]);
+    const savedState = persistence.load();
+    expect(savedState).not.toBeNull();
+    if (!savedState) {
+      throw new Error("Expected persisted state to be saved");
+    }
+    expect(savedState.customColors).toEqual(["#123456", "#abcdef"]);
+
+    const restoredEngine = new SpreadsheetEngine({
+      persistence,
+      rows: 20,
+      cols: 10,
+    });
+
+    expect(restoredEngine.getCustomColors()).toEqual(["#123456", "#abcdef"]);
   });
 
   it("clears a cell when the input becomes empty", () => {

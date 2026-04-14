@@ -11,6 +11,10 @@ import {
   mergeCellFormats,
   normalizeSheetCellFormats,
 } from "./cell-format";
+import {
+  normalizeDocumentCustomColors,
+  rememberDocumentCustomColor,
+} from "./document-colors";
 import { renameSheetRefsInFormula } from "./formula/sheet-names";
 import {
   createBorderStyle,
@@ -49,6 +53,7 @@ export interface PersistedState {
   decimalSeparator?: string;
   thousandsSeparator?: string;
   currencySymbol?: string;
+  customColors?: string[];
 }
 
 export interface EngineOptions {
@@ -100,6 +105,7 @@ export class SpreadsheetEngine {
   private decimalSeparator: string;
   private thousandsSeparator: string;
   private currencySymbol: string;
+  private customColors: string[] = [];
   private readonly hasConfiguredDateOrderPreference: boolean;
   private readonly hasConfiguredDecimalSeparator: boolean;
   private readonly hasConfiguredThousandsSeparator: boolean;
@@ -551,6 +557,7 @@ export class SpreadsheetEngine {
       if (!this.hasConfiguredCurrencySymbol) {
         this.currencySymbol = normalizeCurrencySetting(persisted.currencySymbol);
       }
+      this.customColors = normalizeDocumentCustomColors(persisted.customColors);
       for (const sheet of Object.values(persisted.sheets)) {
         sheet.borderEdges ??= {};
         sheet.merges ??= {};
@@ -579,6 +586,7 @@ export class SpreadsheetEngine {
       };
     }
 
+    this.customColors = [];
     const id = this.nextSheetId();
     return {
       sheets: { [id]: this.createSheet(id, "Sheet1") },
@@ -596,6 +604,7 @@ export class SpreadsheetEngine {
       decimalSeparator: this.decimalSeparator,
       thousandsSeparator: this.thousandsSeparator,
       currencySymbol: this.currencySymbol,
+      customColors: this.customColors,
     });
   }
 
@@ -622,6 +631,24 @@ export class SpreadsheetEngine {
       thousandsSeparator: this.thousandsSeparator,
       currencySymbol: this.currencySymbol,
     };
+  }
+
+  getCustomColors(): string[] {
+    return [...this.customColors];
+  }
+
+  rememberCustomColor(color: string): void {
+    const nextCustomColors = rememberDocumentCustomColor(this.customColors, color);
+    if (
+      nextCustomColors.length === this.customColors.length
+      && nextCustomColors.every((value, index) => value === this.customColors[index])
+    ) {
+      return;
+    }
+
+    this.customColors = nextCustomColors;
+    this.notify();
+    this.persistState();
   }
 
   setSettings(settings: Partial<SpreadsheetSettings>): void {

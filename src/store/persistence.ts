@@ -11,6 +11,7 @@ export interface PersistedState {
   decimalSeparator?: string;
   thousandsSeparator?: string;
   currencySymbol?: string;
+  customColors?: string[];
 }
 
 export function saveState(state: PersistedState): void {
@@ -34,6 +35,7 @@ export function loadState(): PersistedState | null {
       decimalSeparator: data.decimalSeparator,
       thousandsSeparator: data.thousandsSeparator,
       currencySymbol: data.currencySymbol,
+      customColors: data.customColors,
     };
   } catch {
     return null;

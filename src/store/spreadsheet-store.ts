@@ -34,6 +34,7 @@ export interface SpreadsheetStore {
   decimalSeparator: string;
   thousandsSeparator: string;
   currencySymbol: string;
+  customColors: string[];
 
   // Selection
   selection: SelectionState;
@@ -71,6 +72,7 @@ export interface SpreadsheetStore {
   setCellInput: (row: number, col: number, input: string) => void;
   setDateOrderPreference: (value: DateOrderPreference) => void;
   setSettings: (settings: Partial<SpreadsheetSettings>) => void;
+  rememberCustomColor: (color: string) => void;
   clearSelectedCells: () => void;
   clearSelectedFormatting: () => void;
   formatSelectedCells: (format: Partial<CellFormat>) => void;
@@ -198,6 +200,7 @@ type StoreSnapshot = Pick<
   | "decimalSeparator"
   | "thousandsSeparator"
   | "currencySymbol"
+  | "customColors"
   | "activeSheetId"
   | "selection"
   | "editingCell"
@@ -236,6 +239,7 @@ function composeStoreState(): StoreSnapshot {
     decimalSeparator: settings.decimalSeparator,
     thousandsSeparator: settings.thousandsSeparator,
     currencySymbol: settings.currencySymbol,
+    customColors: engine.getCustomColors(),
     activeSheetId: runtime.activeSheetId,
     selection: runtime.selection,
     editingCell: runtime.editingCell,
@@ -327,6 +331,10 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     },
     setSettings: (settings) => {
       engine.setSettings(settings);
+      hideClipboardOverlay();
+    },
+    rememberCustomColor: (color) => {
+      engine.rememberCustomColor(color);
       hideClipboardOverlay();
     },
     clearSelectedCells: () => {
