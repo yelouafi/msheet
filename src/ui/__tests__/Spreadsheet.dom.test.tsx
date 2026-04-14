@@ -325,6 +325,10 @@ function getCornerHeaderCanvas(container: HTMLElement) {
   return within(container).getByTestId("corner-header-canvas") as HTMLCanvasElement;
 }
 
+function getCornerHeaderHitbox(container: HTMLElement) {
+  return within(container).getByTestId("corner-header-hitbox") as HTMLDivElement;
+}
+
 function getFormulaBarInput(container: HTMLElement) {
   return within(container).getByLabelText("Formula bar") as HTMLTextAreaElement;
 }
@@ -1059,6 +1063,50 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("drags across column headers to select multiple entire columns", () => {
+    const { container } = render(<Spreadsheet />);
+
+    fireEvent.mouseDown(getColumnHeaderCell(container, 1), {
+      clientX: ROW_HEADER_WIDTH + DEFAULT_COL_WIDTH + 10,
+      clientY: COL_HEADER_HEIGHT / 2,
+      button: 0,
+    });
+    fireEvent.mouseMove(document, {
+      clientX: ROW_HEADER_WIDTH + (DEFAULT_COL_WIDTH * 3) + 10,
+      clientY: COL_HEADER_HEIGHT / 2,
+      buttons: 1,
+    });
+    fireEvent.mouseUp(document, { button: 0 });
+
+    expect(useSpreadsheetStore.getState().selection.activeCell).toEqual({ row: 0, col: 1 });
+    expect(useSpreadsheetStore.getState().selection.ranges[0]).toEqual({
+      start: { row: 0, col: 1 },
+      end: { row: 19, col: 3 },
+    });
+  });
+
+  it("drags across row headers to select multiple entire rows", () => {
+    const { container } = render(<Spreadsheet />);
+
+    fireEvent.mouseDown(getRowHeaderCell(container, 2), {
+      clientX: ROW_HEADER_WIDTH / 2,
+      clientY: COL_HEADER_HEIGHT + (DEFAULT_ROW_HEIGHT * 2) + 6,
+      button: 0,
+    });
+    fireEvent.mouseMove(document, {
+      clientX: ROW_HEADER_WIDTH / 2,
+      clientY: COL_HEADER_HEIGHT + (DEFAULT_ROW_HEIGHT * 4) + 6,
+      buttons: 1,
+    });
+    fireEvent.mouseUp(document, { button: 0 });
+
+    expect(useSpreadsheetStore.getState().selection.activeCell).toEqual({ row: 2, col: 0 });
+    expect(useSpreadsheetStore.getState().selection.ranges[0]).toEqual({
+      start: { row: 2, col: 0 },
+      end: { row: 4, col: 9 },
+    });
+  });
+
   it("adds entire columns on ctrl-click from the header", () => {
     const { container } = render(<Spreadsheet />);
 
@@ -1084,6 +1132,66 @@ describe("Spreadsheet DOM interactions", () => {
         {
           start: { row: 0, col: 3 },
           end: { row: 19, col: 3 },
+        },
+      ],
+    });
+  });
+
+  it("adds entire row ranges on ctrl-drag from the header", () => {
+    const { container } = render(<Spreadsheet />);
+
+    fireEvent.mouseDown(getRowHeaderCell(container, 1), {
+      clientX: ROW_HEADER_WIDTH / 2,
+      clientY: COL_HEADER_HEIGHT + DEFAULT_ROW_HEIGHT + 6,
+      button: 0,
+    });
+    fireEvent.mouseDown(getRowHeaderCell(container, 3), {
+      clientX: ROW_HEADER_WIDTH / 2,
+      clientY: COL_HEADER_HEIGHT + (DEFAULT_ROW_HEIGHT * 3) + 6,
+      button: 0,
+      ctrlKey: true,
+    });
+    fireEvent.mouseMove(document, {
+      clientX: ROW_HEADER_WIDTH / 2,
+      clientY: COL_HEADER_HEIGHT + (DEFAULT_ROW_HEIGHT * 4) + 6,
+      buttons: 1,
+    });
+    fireEvent.mouseUp(document, { button: 0 });
+
+    expect(useSpreadsheetStore.getState().selection).toEqual({
+      activeCell: { row: 3, col: 0 },
+      ranges: [
+        {
+          start: { row: 1, col: 0 },
+          end: { row: 1, col: 9 },
+        },
+        {
+          start: { row: 3, col: 0 },
+          end: { row: 4, col: 9 },
+        },
+      ],
+    });
+  });
+
+  it("selects the full sheet from the corner header", () => {
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      useSpreadsheetStore.getState().setSelection({ row: 2, col: 2 }, { row: 4, col: 4 });
+    });
+
+    fireEvent.mouseDown(getCornerHeaderHitbox(container), {
+      clientX: ROW_HEADER_WIDTH / 2,
+      clientY: COL_HEADER_HEIGHT / 2,
+      button: 0,
+    });
+
+    expect(useSpreadsheetStore.getState().selection).toEqual({
+      activeCell: { row: 0, col: 0 },
+      ranges: [
+        {
+          start: { row: 0, col: 0 },
+          end: { row: 19, col: 9 },
         },
       ],
     });
@@ -1811,6 +1919,34 @@ describe("Spreadsheet DOM interactions", () => {
       const decorations = getCanvasDecorationOperations(canvas, "Hello");
       expect(decorations).toHaveLength(2);
       expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.strikethrough).toBe(true);
+    });
+  });
+
+  it("clears selected formatting from the toolbar", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const canvas = getGridCanvas(container);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "1000.12");
+      store.formatSelectedCells({
+        bold: true,
+        bgColor: "#ff00ff",
+        displayFormat: "0.00E+00",
+      });
+      store.applyBorderPreset("all");
+    });
+
+    clickCell(container, 0, 0);
+    await user.click(within(container).getByTitle("Clear formatting"));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.cells["0,0"]?.input).toBe("1000.12");
+      expect(sheet.cells["0,0"]?.format).toBeUndefined();
+      expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "top")).toBeUndefined();
+      expect(findLastCanvasTextOperation(canvas, "1000.12")).toBeDefined();
     });
   });
 

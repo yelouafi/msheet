@@ -79,6 +79,7 @@ const FONT_FAMILY_OPTIONS: Array<{ label: string; value: string }> = [
 ];
 
 export function Toolbar() {
+  const clearSelectedFormatting = useSpreadsheetStore((s) => s.clearSelectedFormatting);
   const formatSelectedCells = useSpreadsheetStore((s) => s.formatSelectedCells);
   const nextBorderColor = useSpreadsheetStore((s) => s.nextBorderColor);
   const nextBorderWidth = useSpreadsheetStore((s) => s.nextBorderWidth);
@@ -263,6 +264,9 @@ export function Toolbar() {
           onChange={(e) => formatSelectedCells({ bgColor: e.target.value })}
         />
       </label>
+      <ToolButton title="Clear formatting" onClick={clearSelectedFormatting}>
+        <ClearFormattingIcon />
+      </ToolButton>
       <Separator />
       <ToolButton title="Settings" onClick={() => setSettingsOpen(true)}>
         <GearIcon />
@@ -624,6 +628,49 @@ function GearIcon() {
         strokeLinejoin="round"
       />
       <circle cx="7" cy="7" r="2.1" fill="none" stroke="currentColor" strokeWidth="1.1" />
+    </svg>
+  );
+}
+
+function ClearFormattingIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+      <path
+        d="M4.4 2.2h4.2"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.1"
+        strokeLinecap="round"
+      />
+      <path
+        d="M7 2.2v3.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.1"
+        strokeLinecap="round"
+      />
+      <path
+        d="M5.1 5.7h3.8"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.1"
+        strokeLinecap="round"
+      />
+      <path
+        d="M2.2 11.2 11.8 2.8"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.35"
+        strokeLinecap="round"
+      />
+      <path
+        d="M8.1 8.4 10.7 11.2h1.1"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }

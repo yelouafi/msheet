@@ -16,7 +16,7 @@ import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, ROW_HEADER_WIDTH, COL_HEADER_HEI
 import { SPREADSHEET_CLIPBOARD_MIME } from "../engine/clipboard";
 import { cellKey } from "../engine/core/cell-address";
 import type { CellData, Worksheet } from "../engine/core/types";
-import { type GridLayoutMetrics, type GridWindow } from "../engine/layout";
+import { getCellAtSheetPoint, type GridLayoutMetrics, type GridWindow } from "../engine/layout";
 import { getMergeInfo, normalizeBounds } from "../engine/merge-model";
 import { createCellDisplayResolver } from "./cell-display";
 import {
@@ -83,6 +83,7 @@ export function Grid() {
   const dragCaptureTarget = useRef<HTMLDivElement | null>(null);
   const isDragging = useRef(false);
   const activePointerId = useRef<number | null>(null);
+  const headerDragAxis = useRef<ResizeAxis | null>(null);
   const fillPreviewRef = useRef<AutofillPlan | null>(null);
   const resizeSessionRef = useRef<ResizeSession | null>(null);
   const autoExpandedRowBaseHeightsRef = useRef(new Map<string, number>());
@@ -152,6 +153,24 @@ export function Grid() {
     },
     [layout],
   );
+
+  const getColumnHeaderFromPoint = useCallback((clientX: number, clampToGrid: boolean = false) => {
+    const grid = gridRef.current;
+    if (!grid) return null;
+
+    const rect = grid.getBoundingClientRect();
+    const x = clientX - rect.left - ROW_HEADER_WIDTH + grid.scrollLeft;
+    return getCellAtSheetPoint(layout, x, 0, clampToGrid)?.col ?? null;
+  }, [layout]);
+
+  const getRowHeaderFromPoint = useCallback((clientY: number, clampToGrid: boolean = false) => {
+    const grid = gridRef.current;
+    if (!grid) return null;
+
+    const rect = grid.getBoundingClientRect();
+    const y = clientY - rect.top - COL_HEADER_HEIGHT + grid.scrollTop;
+    return getCellAtSheetPoint(layout, 0, y, clampToGrid)?.row ?? null;
+  }, [layout]);
 
   const updateFillPreview = useCallback((nextPlan: AutofillPlan | null) => {
     fillPreviewRef.current = nextPlan;
@@ -427,9 +446,9 @@ export function Grid() {
     autoFitResize("row", row);
   }, [autoFitResize]);
 
-  const handleColumnHeaderSelect = useCallback((col: number, shift: boolean, additive: boolean) => {
+  const selectColumnHeader = useCallback((col: number, shift: boolean, additive: boolean) => {
     const state = useSpreadsheetStore.getState();
-    if (state.isFormulaMode()) return;
+    if (state.isFormulaMode()) return false;
 
     if (state.editingCell) {
       state.commitEdit();
@@ -455,11 +474,12 @@ export function Grid() {
     }
     nextState.focusGrid();
     gridRef.current?.focus();
+    return true;
   }, [rows]);
 
-  const handleRowHeaderSelect = useCallback((row: number, shift: boolean, additive: boolean) => {
+  const selectRowHeader = useCallback((row: number, shift: boolean, additive: boolean) => {
     const state = useSpreadsheetStore.getState();
-    if (state.isFormulaMode()) return;
+    if (state.isFormulaMode()) return false;
 
     if (state.editingCell) {
       state.commitEdit();
@@ -485,7 +505,54 @@ export function Grid() {
     }
     nextState.focusGrid();
     gridRef.current?.focus();
+    return true;
   }, [cols]);
+
+  const extendColumnHeaderSelection = useCallback((col: number) => {
+    const state = useSpreadsheetStore.getState();
+    state.extendSelection({ row: rows - 1, col });
+    state.focusGrid();
+    gridRef.current?.focus();
+  }, [rows]);
+
+  const extendRowHeaderSelection = useCallback((row: number) => {
+    const state = useSpreadsheetStore.getState();
+    state.extendSelection({ row, col: cols - 1 });
+    state.focusGrid();
+    gridRef.current?.focus();
+  }, [cols]);
+
+  const handleColumnHeaderSelect = useCallback((col: number, shift: boolean, additive: boolean) => {
+    if (!selectColumnHeader(col, shift, additive)) return;
+    headerDragAxis.current = "column";
+  }, [selectColumnHeader]);
+
+  const handleRowHeaderSelect = useCallback((row: number, shift: boolean, additive: boolean) => {
+    if (!selectRowHeader(row, shift, additive)) return;
+    headerDragAxis.current = "row";
+  }, [selectRowHeader]);
+
+  const handleCornerHeaderMouseDown = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+
+    e.preventDefault();
+    headerDragAxis.current = null;
+
+    const state = useSpreadsheetStore.getState();
+    if (state.isFormulaMode()) return;
+
+    if (state.editingCell) {
+      state.commitEdit();
+    }
+
+    const nextState = useSpreadsheetStore.getState();
+    nextState.setSelection(
+      { row: 0, col: 0 },
+      { row: rows - 1, col: cols - 1 },
+    );
+    nextState.focusGrid();
+    gridRef.current?.focus();
+  }, [cols, rows]);
 
   const updatePointerDrag = useCallback((clientX: number, clientY: number, clampToGrid: boolean) => {
     if (!isDragging.current) return;
@@ -611,6 +678,50 @@ export function Grid() {
       window.removeEventListener("blur", handleWindowBlur);
     };
   }, [releasePointerCapture, stopPointerDrag, updatePointerDrag]);
+
+  useEffect(() => {
+    const clearHeaderDrag = () => {
+      headerDragAxis.current = null;
+    };
+
+    const handleWindowMouseMove = (event: MouseEvent) => {
+      const axis = headerDragAxis.current;
+      if (!axis) return;
+
+      if ((event.buttons & 1) !== 1) {
+        clearHeaderDrag();
+        return;
+      }
+
+      if (axis === "column") {
+        const col = getColumnHeaderFromPoint(event.clientX, true);
+        if (col !== null) {
+          extendColumnHeaderSelection(col);
+        }
+        return;
+      }
+
+      const row = getRowHeaderFromPoint(event.clientY, true);
+      if (row !== null) {
+        extendRowHeaderSelection(row);
+      }
+    };
+
+    document.addEventListener("mousemove", handleWindowMouseMove);
+    document.addEventListener("mouseup", clearHeaderDrag);
+    window.addEventListener("blur", clearHeaderDrag);
+
+    return () => {
+      document.removeEventListener("mousemove", handleWindowMouseMove);
+      document.removeEventListener("mouseup", clearHeaderDrag);
+      window.removeEventListener("blur", clearHeaderDrag);
+    };
+  }, [
+    extendColumnHeaderSelection,
+    extendRowHeaderSelection,
+    getColumnHeaderFromPoint,
+    getRowHeaderFromPoint,
+  ]);
 
   useEffect(() => {
     if (!isFillDragging) return;
@@ -874,6 +985,16 @@ export function Grid() {
     >
       {/* Corner cell */}
       <CornerHeaderCanvas />
+      <div
+        data-testid="corner-header-hitbox"
+        aria-label="Select all cells"
+        className="absolute top-0 left-0 z-40 cursor-pointer"
+        style={{
+          width: `${ROW_HEADER_WIDTH}px`,
+          height: `${COL_HEADER_HEIGHT}px`,
+        }}
+        onMouseDown={handleCornerHeaderMouseDown}
+      />
 
       {/* Sticky column headers */}
       <div

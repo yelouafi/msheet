@@ -72,6 +72,7 @@ export interface SpreadsheetStore {
   setDateOrderPreference: (value: DateOrderPreference) => void;
   setSettings: (settings: Partial<SpreadsheetSettings>) => void;
   clearSelectedCells: () => void;
+  clearSelectedFormatting: () => void;
   formatSelectedCells: (format: Partial<CellFormat>) => void;
   setNextBorderColor: (color: string) => void;
   setNextBorderWidth: (width: number) => void;
@@ -330,6 +331,10 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     },
     clearSelectedCells: () => {
       session.clearSelection();
+      hideClipboardOverlay();
+    },
+    clearSelectedFormatting: () => {
+      session.clearSelectedFormatting();
       hideClipboardOverlay();
     },
     formatSelectedCells: (format) => {

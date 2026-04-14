@@ -278,6 +278,44 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getCellData(sheetId, 0, 0)?.format?.fontSize).toBeUndefined();
   });
 
+  it("clears cell and border formatting through a single history-aware command", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "1000.12");
+    engine.setCellInput(sheetId, 0, 1, "hello");
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
+
+    session.formatSelectedCells({
+      bold: true,
+      bgColor: "#ff00ff",
+      displayFormat: "0.00E+00",
+    });
+    session.applyBorderPreset("all");
+
+    session.clearSelectedFormatting();
+
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("1000.12");
+    expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("hello");
+    expect(engine.getCellData(sheetId, 0, 0)?.format).toBeUndefined();
+    expect(engine.getCellData(sheetId, 0, 1)?.format).toBeUndefined();
+    expect(borderStyle(engine, session, 0, 0, "top")).toBeUndefined();
+    expect(borderStyle(engine, session, 0, 0, "right")).toBeUndefined();
+
+    session.undo();
+
+    expect(engine.getCellData(sheetId, 0, 0)?.format).toMatchObject({
+      bold: true,
+      bgColor: "#ff00ff",
+      displayFormat: "0.00E+00",
+    });
+    expect(engine.getCellData(sheetId, 0, 1)?.format).toMatchObject({
+      bold: true,
+      bgColor: "#ff00ff",
+      displayFormat: "0.00E+00",
+    });
+    expect(borderStyle(engine, session, 0, 0, "top")).toMatchObject({ color: "#111827", width: 1 });
+    expect(borderStyle(engine, session, 0, 0, "right")).toMatchObject({ color: "#111827", width: 1 });
+  });
+
   it("applies border presets across the current selection", () => {
     session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
 

@@ -88,6 +88,20 @@ const DELTAS: Record<Direction, [number, number]> = {
 
 const SERIES_EPSILON = 1e-9;
 const ALL_BORDER_SIDES: BorderSide[] = ["top", "right", "bottom", "left"];
+const CLEAR_CELL_FORMAT: Partial<CellFormat> = {
+  bold: undefined,
+  italic: undefined,
+  underline: undefined,
+  strikethrough: undefined,
+  fontFamily: undefined,
+  fontSize: undefined,
+  textColor: undefined,
+  bgColor: undefined,
+  align: undefined,
+  verticalAlign: undefined,
+  wrapStyle: undefined,
+  displayFormat: undefined,
+};
 
 interface SelectedCellUnit {
   anchor: CellCoord;
@@ -969,6 +983,37 @@ export class SpreadsheetSession {
         iterateSelection(this.state.selection),
         format,
       );
+    });
+  }
+
+  /**
+   * Clears all cell formatting and borders from the current selection while preserving content.
+   */
+  clearSelectedFormatting(): void {
+    const { activeSheetId } = this.state;
+    const sheet = this.engine.getSheet(activeSheetId);
+    if (!sheet) return;
+
+    const selectedUnits = this.getSelectedCellUnits();
+    const formatPatches = selectedUnits.flatMap(({ anchor }) => {
+      const cell = this.engine.getCellData(activeSheetId, anchor.row, anchor.col);
+      return cell?.format
+        ? [{ coord: anchor, format: CLEAR_CELL_FORMAT }]
+        : [];
+    });
+    const borderPatches = Object.keys(sheet.borderEdges)
+      .filter((key) => selectedUnits.some(({ bounds }) => isBorderEdgeKeyInBounds(key, bounds)))
+      .map((key) => ({ key, style: null as const }));
+
+    if (formatPatches.length === 0 && borderPatches.length === 0) return;
+
+    this.withDocumentHistory(() => {
+      if (formatPatches.length > 0) {
+        this.engine.formatCellPatches(activeSheetId, formatPatches);
+      }
+      if (borderPatches.length > 0) {
+        this.engine.patchBorderEdges(activeSheetId, borderPatches);
+      }
     });
   }
 
