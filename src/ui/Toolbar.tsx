@@ -596,19 +596,24 @@ function FillColorIcon({ color }: { color: string | undefined }) {
     <span className="relative flex h-4 w-4 items-center justify-center">
       <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
         <path
-          d="m10.9 3.3 1.8 1.8-4.9 4.9-3.4-3.4 4.9-4.9a1.1 1.1 0 0 1 1.6 0Z"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.25"
-          strokeLinejoin="round"
-        />
-        <path
-          d="m4.4 6.6 3.4 3.4M9.8 10.3c0 .9.8 1.7 1.8 1.7h.1"
+          d="m9.9 2 2.7 2.7-4.8 4.8-3.4-3.4 4.8-4.8a.95.95 0 0 1 1.3 0Z"
           fill="none"
           stroke="currentColor"
           strokeWidth="1.25"
           strokeLinecap="round"
           strokeLinejoin="round"
+        />
+        <path
+          d="m4.8 6.4 3.4 3.4"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.25"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M13 2.9c.13-.2.42-.2.55 0 .54.82 1.08 1.34 1.08 2a1.35 1.35 0 1 1-2.7 0c0-.66.54-1.18 1.07-2Z"
+          fill="currentColor"
         />
       </svg>
       <span
