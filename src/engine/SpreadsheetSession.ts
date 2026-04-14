@@ -7,6 +7,7 @@ import {
   translateFormulaReferences,
   type SpreadsheetClipboard,
   type SpreadsheetClipboardPayload,
+  type SpreadsheetPasteSpecialMode,
 } from "./clipboard";
 import { cloneCellFormat } from "./cell-format";
 import { coordToLabel, cellKey } from "./core/cell-address";
@@ -617,8 +618,10 @@ export class SpreadsheetSession {
   private applyClipboardPaste(
     payload: SpreadsheetClipboardPayload,
     replaceClipboardState: boolean,
+    mode: "all" | SpreadsheetPasteSpecialMode = "all",
   ): void {
-    const { clipboard, clipboardMode } = payload;
+    const { clipboard } = payload;
+    const clipboardMode = mode === "all" ? payload.clipboardMode : "copy";
     const { activeCell } = this.state.selection;
     const { topLeft, bottomRight } = clipboard.bounds;
     const rows = bottomRight.row - topLeft.row + 1;
@@ -631,7 +634,7 @@ export class SpreadsheetSession {
       },
     });
 
-    if (this.engine.hasMergeInRange(this.state.activeSheetId, targetBounds)) return;
+    if (mode !== "column-width" && this.engine.hasMergeInRange(this.state.activeSheetId, targetBounds)) return;
 
     this.withDocumentHistory(() => {
       this.engine.updateDocument((document) => {
@@ -652,7 +655,85 @@ export class SpreadsheetSession {
           }
         };
 
-        if (clipboardMode === "cut") {
+        const clearCellInput = (key: string) => {
+          const existing = sheet.cells[key];
+          if (!existing) return;
+          if (!existing.format) {
+            delete sheet.cells[key];
+            return;
+          }
+          sheet.cells[key] = {
+            ...existing,
+            input: "",
+            value: null,
+            format: cloneCellFormat(existing.format),
+          };
+        };
+
+        const setCellInputWithFormat = (
+          key: string,
+          input: string,
+          format: CellFormat | undefined,
+        ) => {
+          if (input === "") {
+            clearCellInput(key);
+            return;
+          }
+
+          const nextCell: CellData = {
+            input,
+            value: null,
+          };
+          const nextFormat = cloneCellFormat(format);
+          if (nextFormat) {
+            nextCell.format = nextFormat;
+          }
+          parseInput(
+            nextCell,
+            this.engine.getNumericBackend(),
+            this.engine.getLocale(),
+            this.engine.getDateOrderPreference(),
+            this.engine.getSettings().decimalSeparator,
+            this.engine.getSettings().thousandsSeparator,
+          );
+          sheet.cells[key] = nextCell;
+        };
+
+        const setCellFormatOnly = (
+          key: string,
+          format: CellFormat | undefined,
+        ) => {
+          const nextFormat = cloneCellFormat(format);
+          const existing = sheet.cells[key];
+
+          if (nextFormat) {
+            if (existing) {
+              sheet.cells[key] = {
+                ...existing,
+                format: nextFormat,
+              };
+            } else {
+              sheet.cells[key] = {
+                input: "",
+                value: null,
+                format: nextFormat,
+              };
+            }
+            return;
+          }
+
+          if (!existing) return;
+          if (existing.input === "" && existing.value === null) {
+            delete sheet.cells[key];
+            return;
+          }
+
+          const nextCell = { ...existing };
+          delete nextCell.format;
+          sheet.cells[key] = nextCell;
+        };
+
+        if (mode === "all" && clipboardMode === "cut") {
           const sourceSheet = document.sheets[clipboard.sourceSheetId];
           if (sourceSheet) {
             for (const [srcKey] of Object.entries(clipboard.cells)) {
@@ -671,7 +752,23 @@ export class SpreadsheetSession {
           }
         }
 
-        clearBordersInBounds(sheet.borderEdges, targetBounds);
+        if (mode === "column-width") {
+          for (let c = 0; c < cols; c++) {
+            if (!(c in (clipboard.columnWidths ?? {}))) continue;
+            const width = clipboard.columnWidths?.[c] ?? null;
+            const targetCol = activeCell.col + c;
+            if (width === null) {
+              delete sheet.columnWidths[targetCol];
+            } else {
+              sheet.columnWidths[targetCol] = Math.max(30, width);
+            }
+          }
+          return;
+        }
+
+        if (mode === "all" || mode === "formats") {
+          clearBordersInBounds(sheet.borderEdges, targetBounds);
+        }
 
         for (let r = 0; r < rows; r++) {
           for (let c = 0; c < cols; c++) {
@@ -680,6 +777,33 @@ export class SpreadsheetSession {
 
             const dstKey = cellKey(activeCell.row + r, activeCell.col + c);
             const srcCell = clipboard.cells[srcKey];
+
+            if (mode === "formats") {
+              setCellFormatOnly(dstKey, srcCell?.format);
+              continue;
+            }
+
+            if (mode === "values") {
+              if (srcCell === null) {
+                clearCellInput(dstKey);
+                continue;
+              }
+
+              const input = isFormulaInput(srcCell.input)
+                ? (srcCell.valueText ?? "")
+                : srcCell.input;
+              setCellInputWithFormat(dstKey, input, sheet.cells[dstKey]?.format);
+              continue;
+            }
+
+            if (mode === "formula") {
+              const input =
+                srcCell === null
+                  ? ""
+                  : translateFormulaReferences(srcCell.input, rowOffset, colOffset);
+              setCellInputWithFormat(dstKey, input, sheet.cells[dstKey]?.format);
+              continue;
+            }
 
             if (srcCell === null) {
               delete sheet.cells[dstKey];
@@ -707,24 +831,32 @@ export class SpreadsheetSession {
           }
         }
 
-        for (const [edgeKey, style] of Object.entries(clipboard.borderEdges ?? {})) {
-          const translated = translateBorderEdgeKey(
-            edgeKey,
-            activeCell.row,
-            activeCell.col,
-          );
-          if (!translated) continue;
-          sheet.borderEdges[translated] = { ...style };
+        if (mode === "all" || mode === "formats") {
+          for (const [edgeKey, style] of Object.entries(clipboard.borderEdges ?? {})) {
+            const translated = translateBorderEdgeKey(
+              edgeKey,
+              activeCell.row,
+              activeCell.col,
+            );
+            if (!translated) continue;
+            sheet.borderEdges[translated] = { ...style };
+          }
         }
       });
     });
 
-    if (replaceClipboardState || clipboardMode === "cut") {
-      this.set({
-        clipboard: clipboardMode === "cut" ? null : cloneClipboard(clipboard),
-        clipboardMode: clipboardMode === "cut" ? null : "copy",
-      });
-    }
+    this.setSelectionFocus(targetBounds.topLeft);
+    const shouldClearClipboard = mode === "all" && clipboardMode === "cut";
+    const shouldKeepClipboard = replaceClipboardState || mode !== "all" || clipboardMode === "cut";
+    this.set({
+      selection: this.buildSelectionState(targetBounds.topLeft, targetBounds.bottomRight),
+      ...(shouldKeepClipboard
+        ? {
+            clipboard: shouldClearClipboard ? null : cloneClipboard(clipboard),
+            clipboardMode: shouldClearClipboard ? null : "copy" as const,
+          }
+        : {}),
+    });
   }
 
   /**
@@ -1336,6 +1468,7 @@ export class SpreadsheetSession {
     const bounds = getSelectionBounds(selection);
     const cells: SpreadsheetClipboard["cells"] = {};
     const borderEdges: SpreadsheetClipboard["borderEdges"] = {};
+    const columnWidths: SpreadsheetClipboard["columnWidths"] = {};
     for (const coord of iterateSelection(selection)) {
       const key = cellKey(coord.row, coord.col);
       const cell = sheet.cells[key];
@@ -1347,8 +1480,13 @@ export class SpreadsheetSession {
         ? {
             input: cell.input,
             format: cloneCellFormat(cell.format),
+            valueText: cellValueToClipboardText(cell.value),
           }
         : null;
+    }
+
+    for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col++) {
+      columnWidths[col - bounds.topLeft.col] = sheet.columnWidths[col] ?? null;
     }
 
     for (const [key, style] of Object.entries(sheet.borderEdges)) {
@@ -1363,7 +1501,13 @@ export class SpreadsheetSession {
     }
 
     this.set({
-      clipboard: { cells, borderEdges, bounds, sourceSheetId: activeSheetId },
+      clipboard: {
+        cells,
+        borderEdges,
+        columnWidths,
+        bounds,
+        sourceSheetId: activeSheetId,
+      },
       clipboardMode: "copy",
     });
   }
@@ -1457,6 +1601,11 @@ export class SpreadsheetSession {
         }
       });
     });
+
+    this.setSelectionFocus(targetBounds.topLeft);
+    this.set({
+      selection: this.buildSelectionState(targetBounds.topLeft, targetBounds.bottomRight),
+    });
   }
 
   /**
@@ -1473,6 +1622,15 @@ export class SpreadsheetSession {
     const payload = this.getClipboardPayload();
     if (!payload) return;
     this.applyClipboardPaste(payload, false);
+  }
+
+  /**
+   * Pastes a specific clipboard facet into the grid.
+   */
+  pasteSpecial(mode: SpreadsheetPasteSpecialMode): void {
+    const payload = this.getClipboardPayload();
+    if (!payload) return;
+    this.applyClipboardPaste(payload, false, mode);
   }
 
   /**

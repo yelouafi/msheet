@@ -14,6 +14,7 @@ import {
   SpreadsheetEngine,
   type SpreadsheetClipboard,
   type SpreadsheetClipboardPayload,
+  type SpreadsheetPasteSpecialMode,
   type PersistenceAdapter,
 } from "../engine/SpreadsheetEngine";
 import { loadState, debouncedSave } from "./persistence";
@@ -136,6 +137,7 @@ export interface SpreadsheetStore {
   getClipboardPayload: () => SpreadsheetClipboardPayload | null;
   pasteText: (text: string) => void;
   pasteClipboardPayload: (payload: SpreadsheetClipboardPayload) => void;
+  pasteSpecial: (mode: SpreadsheetPasteSpecialMode) => void;
 
   // History actions
   undo: () => void;
@@ -180,6 +182,17 @@ function createRuntime(options: RuntimeOptions) {
   const session = new SpreadsheetSession(engine);
   const interaction = new SpreadsheetInteractionController(session);
   return { engine, session, interaction };
+}
+
+function shouldPreserveClipboardOverlayForGridKey(input: KeyInput): boolean {
+  const { key, shift = false, meta = false, ctrl = false, alt = false } = input;
+  if (alt) return false;
+  if (key === "ArrowUp" || key === "ArrowDown" || key === "ArrowLeft" || key === "ArrowRight") {
+    return true;
+  }
+  if (key === "Tab") return true;
+  if (key === "Enter" && shift && !meta && !ctrl) return true;
+  return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -387,19 +400,15 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     setActiveCell: (coord) => {
       session.setActiveCell(coord);
       interaction.focusGrid();
-      hideClipboardOverlay();
     },
     setSelection: (anchor, extent) => {
       session.setSelection(anchor, extent);
-      hideClipboardOverlay();
     },
     addSelectionRange: (anchor, extent) => {
       session.addSelectionRange(anchor, extent);
-      hideClipboardOverlay();
     },
     extendSelection: (extent) => {
       session.extendSelection(extent);
-      hideClipboardOverlay();
     },
     autofillSelectionTo: (coord) => {
       session.autofillSelectionTo(coord);
@@ -442,7 +451,9 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     },
     handleGridKey: (input) => {
       const handled = interaction.handleGridKey(input);
-      if (handled) hideClipboardOverlay();
+      if (handled && !shouldPreserveClipboardOverlayForGridKey(input)) {
+        hideClipboardOverlay();
+      }
       return handled;
     },
     handleEditorKey: (input, surface) => {
@@ -452,7 +463,6 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     },
     pointerDownOnCell: (coord, shift, additive) => {
       interaction.pointerDownOnCell(coord, shift, additive);
-      hideClipboardOverlay();
     },
     pointerMoveToCell: (coord) => interaction.pointerMoveToCell(coord),
     pointerUp: () => interaction.pointerUp(),
@@ -495,7 +505,6 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     },
     setActiveSheet: (sheetId) => {
       session.setActiveSheet(sheetId);
-      hideClipboardOverlay();
     },
 
     setColumnWidth: (col, width) => {
@@ -528,6 +537,10 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     },
     pasteClipboardPayload: (payload) => {
       session.pasteClipboardPayload(payload);
+      hideClipboardOverlay();
+    },
+    pasteSpecial: (mode) => {
+      session.pasteSpecial(mode);
       hideClipboardOverlay();
     },
 

@@ -10,15 +10,22 @@ import { TokenType } from "./formula/tokens";
 import { isNumericValue, numericToCanonicalString } from "./numeric";
 
 export const SPREADSHEET_CLIPBOARD_MIME = "application/x-msheet";
+export type SpreadsheetPasteSpecialMode =
+  | "values"
+  | "formats"
+  | "formula"
+  | "column-width";
 
 export interface SpreadsheetClipboardCell {
   input: string;
   format?: CellFormat;
+  valueText?: string;
 }
 
 export interface SpreadsheetClipboard {
   cells: Record<string, SpreadsheetClipboardCell | null>;
   borderEdges?: Record<string, BorderStyle>;
+  columnWidths?: Record<number, number | null>;
   bounds: { topLeft: CellCoord; bottomRight: CellCoord };
   sourceSheetId: string;
 }
@@ -37,6 +44,7 @@ export function cloneClipboardCell(
   return {
     input: cell.input,
     format: cloneCellFormat(cell.format),
+    valueText: cell.valueText,
   };
 }
 
@@ -50,6 +58,7 @@ export function cloneClipboard(
   return {
     cells,
     borderEdges: cloneBorderEdges(clipboard.borderEdges),
+    columnWidths: clipboard.columnWidths ? { ...clipboard.columnWidths } : undefined,
     bounds: {
       topLeft: { ...clipboard.bounds.topLeft },
       bottomRight: { ...clipboard.bounds.bottomRight },

@@ -790,6 +790,11 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
 
     expect(cellValue(engine, session, 2, 2)).toBe("A");
     expect(cellValue(engine, session, 2, 3)).toBe("B");
+    expect(session.getState().selection.activeCell).toEqual({ row: 2, col: 2 });
+    expect(session.getState().selection.ranges[0]).toEqual({
+      start: { row: 2, col: 2 },
+      end: { row: 2, col: 3 },
+    });
   });
 
   it("cuts and pastes across sheets", () => {
@@ -839,6 +844,11 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     expect(unwrapCellValue(engine.getCellData(sheetId, 4, 3)?.value ?? null)).toBe("line1\nline2");
     expect(engine.getCellData(sheetId, 4, 4)?.input).toBe("=1+1");
     expect(unwrapCellValue(engine.getCellData(sheetId, 4, 4)?.value ?? null)).toBe(2);
+    expect(session.getState().selection.activeCell).toEqual({ row: 3, col: 3 });
+    expect(session.getState().selection.ranges[0]).toEqual({
+      start: { row: 3, col: 3 },
+      end: { row: 4, col: 4 },
+    });
   });
 
   it("turns shifted refs that move out of bounds into #REF!", () => {
@@ -854,6 +864,109 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     expect(pasted?.input).toBe("=#REF!");
     expect(pasted?.value).toBeInstanceOf(SpreadsheetError);
     expect((pasted?.value as SpreadsheetError).type).toBe(ErrorType.REF);
+  });
+
+  it("pastes copied formula results as frozen values", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "10");
+    engine.setCellInput(sheetId, 0, 1, "=A1*2");
+
+    session.setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
+    session.copy();
+
+    engine.setCellInput(sheetId, 0, 0, "25");
+    session.setActiveCell({ row: 2, col: 2 });
+    session.pasteSpecial("values");
+
+    const pasted = engine.getCellData(sheetId, 2, 2);
+    expect(pasted?.input).toBe("20");
+    expect(unwrapCellValue(pasted?.value ?? null)).toBe(20);
+    expect(session.getState().selection.ranges[0]).toEqual({
+      start: { row: 2, col: 2 },
+      end: { row: 2, col: 2 },
+    });
+  });
+
+  it("pastes formats and border configuration without replacing content", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Source");
+    engine.setCellInput(sheetId, 0, 1, "Format");
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
+    session.formatSelectedCells({ bold: true, bgColor: "#ffee88" });
+    session.applyBorderPreset("all");
+    session.copy();
+
+    engine.setCellInput(sheetId, 3, 3, "Keep");
+    engine.setCellInput(sheetId, 3, 4, "Text");
+    session.setSelection({ row: 3, col: 3 }, { row: 3, col: 4 });
+    session.formatSelectedCells({ italic: true, textColor: "#123456" });
+    session.applyBorderPreset("outer");
+
+    session.setActiveCell({ row: 3, col: 3 });
+    session.pasteSpecial("formats");
+
+    expect(engine.getCellData(sheetId, 3, 3)?.input).toBe("Keep");
+    expect(engine.getCellData(sheetId, 3, 4)?.input).toBe("Text");
+    expect(engine.getCellData(sheetId, 3, 3)?.format).toMatchObject({
+      bold: true,
+      bgColor: "#ffee88",
+    });
+    expect(engine.getCellData(sheetId, 3, 3)?.format?.italic).toBeUndefined();
+    expect(engine.getCellData(sheetId, 3, 3)?.format?.textColor).toBeUndefined();
+    expect(borderStyle(engine, session, 3, 3, "top")).toMatchObject({
+      color: "#111827",
+      width: 1,
+    });
+    expect(borderStyle(engine, session, 3, 4, "right")).toMatchObject({
+      color: "#111827",
+      width: 1,
+    });
+  });
+
+  it("pastes translated formulas while preserving destination formatting", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "10");
+    engine.setCellInput(sheetId, 0, 1, "=A1");
+    session.setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
+    session.copy();
+
+    engine.setCellInput(sheetId, 2, 2, "Placeholder");
+    session.setActiveCell({ row: 2, col: 2 });
+    session.formatSelectedCells({ textColor: "#00aa00" });
+
+    session.pasteSpecial("formula");
+
+    const pasted = engine.getCellData(sheetId, 2, 2);
+    expect(pasted?.input).toBe("=B3");
+    expect(pasted?.format).toMatchObject({ textColor: "#00aa00" });
+  });
+
+  it("pastes copied column widths without replacing cells", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "A");
+    engine.setCellInput(sheetId, 0, 1, "B");
+    session.setColumnWidth(0, 140);
+
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
+    session.copy();
+
+    session.setColumnWidth(3, 80);
+    session.setColumnWidth(4, 160);
+    session.setActiveCell({ row: 4, col: 3 });
+    session.pasteSpecial("column-width");
+
+    expect(engine.getState().sheets[sheetId].columnWidths[3]).toBe(140);
+    expect(engine.getState().sheets[sheetId].columnWidths[4]).toBeUndefined();
+    expect(engine.getCellData(sheetId, 4, 3)).toBeUndefined();
+    expect(session.getState().selection.ranges[0]).toEqual({
+      start: { row: 4, col: 3 },
+      end: { row: 4, col: 4 },
+    });
+
+    session.undo();
+
+    expect(engine.getState().sheets[sheetId].columnWidths[3]).toBe(80);
+    expect(engine.getState().sheets[sheetId].columnWidths[4]).toBe(160);
   });
 });
 

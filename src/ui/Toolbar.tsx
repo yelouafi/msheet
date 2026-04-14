@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { BorderLineStyle, CellData, CellWrapStyle } from "../engine/core/types";
+import type { SpreadsheetPasteSpecialMode } from "../engine/SpreadsheetEngine";
 import {
   MAX_CELL_FONT_SIZE,
   MIN_CELL_FONT_SIZE,
@@ -98,6 +99,15 @@ const COLOR_MENU_WIDTH = 300;
 const COLOR_MENU_VIEWPORT_PADDING = 8;
 
 export function Toolbar() {
+  const editingCell = useSpreadsheetStore((s) => s.editingCell);
+  const clipboard = useSpreadsheetStore((s) => s.clipboard);
+  const clipboardMode = useSpreadsheetStore((s) => s.clipboardMode);
+  const copy = useSpreadsheetStore((s) => s.copy);
+  const cut = useSpreadsheetStore((s) => s.cut);
+  const paste = useSpreadsheetStore((s) => s.paste);
+  const pasteText = useSpreadsheetStore((s) => s.pasteText);
+  const pasteSpecial = useSpreadsheetStore((s) => s.pasteSpecial);
+  const copySelectionAsTSV = useSpreadsheetStore((s) => s.copySelectionAsTSV);
   const clearSelectedFormatting = useSpreadsheetStore((s) => s.clearSelectedFormatting);
   const formatSelectedCells = useSpreadsheetStore((s) => s.formatSelectedCells);
   const nextBorderColor = useSpreadsheetStore((s) => s.nextBorderColor);
@@ -201,11 +211,57 @@ export function Toolbar() {
       normalizeBounds(getSelectionBounds(s.selection)),
     );
   });
+  const hasClipboard = !!clipboard && !!clipboardMode;
+
+  const writeSelectionToClipboard = () => {
+    const text = copySelectionAsTSV();
+    if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) return;
+    void navigator.clipboard.writeText(text).catch(() => {});
+  };
+
+  const handleCopyCommand = () => {
+    copy();
+    writeSelectionToClipboard();
+  };
+
+  const handleCutCommand = () => {
+    cut();
+    writeSelectionToClipboard();
+  };
+
+  const handlePasteCommand = () => {
+    if (hasClipboard) {
+      paste();
+      return;
+    }
+    if (typeof navigator === "undefined" || !navigator.clipboard?.readText) return;
+    void navigator.clipboard.readText()
+      .then((text) => {
+        if (text !== "") {
+          pasteText(text);
+        }
+      })
+      .catch(() => {});
+  };
 
   return (
     <div className="flex items-center h-[34px] border-b border-gray-300 bg-gray-50 px-2 gap-1">
       <ToolButton title="Undo (Ctrl+Z)" onClick={undo}>&#x21B6;</ToolButton>
       <ToolButton title="Redo (Ctrl+Shift+Z)" onClick={redo}>&#x21B7;</ToolButton>
+      <Separator />
+
+      <ToolButton title="Copy" onClick={handleCopyCommand} disabled={!!editingCell}>
+        Copy
+      </ToolButton>
+      <ToolButton title="Cut" onClick={handleCutCommand} disabled={!!editingCell}>
+        Cut
+      </ToolButton>
+      <PasteSpecialPicker
+        disabled={!!editingCell}
+        canPasteSpecial={hasClipboard}
+        onPaste={handlePasteCommand}
+        onPasteSpecial={pasteSpecial}
+      />
       <Separator />
 
       <DisplayFormatControls
@@ -372,6 +428,128 @@ function ToolButton({
 
 function Separator() {
   return <div className="w-px h-[20px] bg-gray-300 mx-1" />;
+}
+
+const PASTE_SPECIAL_OPTIONS: Array<{
+  value: SpreadsheetPasteSpecialMode;
+  label: string;
+}> = [
+  { value: "values", label: "Values" },
+  { value: "formats", label: "Formats" },
+  { value: "formula", label: "Formulas" },
+  { value: "column-width", label: "Column widths" },
+];
+
+function PasteSpecialPicker({
+  disabled,
+  canPasteSpecial,
+  onPaste,
+  onPasteSpecial,
+}: {
+  disabled: boolean;
+  canPasteSpecial: boolean;
+  onPaste: () => void;
+  onPasteSpecial: (mode: SpreadsheetPasteSpecialMode) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+  const pasteTitle = disabled
+    ? "Paste is unavailable while editing"
+    : "Paste";
+  const specialTitle = disabled
+    ? "Paste special is unavailable while editing"
+    : canPasteSpecial
+      ? "Paste special"
+      : "Paste special requires a copied selection";
+
+  useEffect(() => {
+    if (!open) return;
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (rootRef.current?.contains(event.target as Node)) return;
+      setOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!canPasteSpecial || disabled) {
+      setOpen(false);
+    }
+  }, [canPasteSpecial, disabled]);
+
+  return (
+    <div ref={rootRef} className="relative flex rounded-md border border-gray-300 bg-white">
+      <button
+        type="button"
+        className={`px-3 py-1 text-[13px] min-w-[56px] h-[26px] flex items-center justify-center ${
+          disabled
+            ? "text-gray-400 cursor-not-allowed"
+            : "text-gray-700 hover:bg-gray-100 active:bg-gray-200"
+        }`}
+        onClick={onPaste}
+        title={pasteTitle}
+        aria-label={pasteTitle}
+        disabled={disabled}
+      >
+        Paste
+      </button>
+      <button
+        type="button"
+        className={`px-2 py-1 text-[13px] h-[26px] flex items-center justify-center border-l border-gray-300 ${
+          disabled || !canPasteSpecial
+            ? "text-gray-400 cursor-not-allowed"
+            : "text-gray-700 hover:bg-gray-100 active:bg-gray-200"
+        }`}
+        onClick={() => {
+          if (disabled || !canPasteSpecial) return;
+          setOpen((value) => !value);
+        }}
+        title={specialTitle}
+        aria-label={specialTitle}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={menuId}
+        disabled={disabled || !canPasteSpecial}
+      >
+        <ChevronDownIcon />
+      </button>
+      {open ? (
+        <div
+          id={menuId}
+          role="menu"
+          aria-label="Paste special options"
+          className="absolute left-0 top-full z-40 mt-1 w-[164px] rounded-md border border-gray-300 bg-white p-1 shadow-lg"
+        >
+          {PASTE_SPECIAL_OPTIONS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              role="menuitem"
+              aria-label={option.label}
+              className="flex w-full items-center rounded px-2 py-1.5 text-left text-[12px] text-gray-700 hover:bg-gray-100"
+              onClick={() => {
+                onPasteSpecial(option.value);
+                setOpen(false);
+              }}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 function ColorPickerButton({
@@ -802,7 +980,7 @@ function MergePicker({
   }, [canOpenMenu]);
 
   return (
-    <div ref={rootRef} className="relative flex overflow-hidden rounded-md border border-gray-300 bg-white">
+    <div ref={rootRef} className="relative flex rounded-md border border-gray-300 bg-white">
       <button
         type="button"
         className={`px-2 py-1 text-[13px] min-w-[28px] h-[26px] flex items-center justify-center ${

@@ -503,6 +503,28 @@ describe("Spreadsheet DOM interactions", () => {
     expect(useSpreadsheetStore.getState().editValue).toBe("=A1+");
   });
 
+  it("keeps the clipboard overlay visible while navigating to a paste destination", async () => {
+    const { container } = render(<Spreadsheet />);
+    const grid = getGrid(container);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Hello");
+      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      store.copy();
+    });
+
+    expect(container.querySelector(".msheet-clipboard-ants")).toBeTruthy();
+    expect(within(container).getByText("COPY")).toBeTruthy();
+
+    fireEvent.keyDown(grid, { key: "ArrowRight" });
+    expect(container.querySelector(".msheet-clipboard-ants")).toBeTruthy();
+
+    clickCell(container, 2, 2);
+    expect(container.querySelector(".msheet-clipboard-ants")).toBeTruthy();
+    expect(within(container).getByText("COPY")).toBeTruthy();
+  });
+
   it("keeps the formula bar focused after clicking a formula reference", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
@@ -1856,6 +1878,51 @@ describe("Spreadsheet DOM interactions", () => {
     expect(findLastCanvasTextOperation(rowCanvas, "1")?.fillStyle).toBe("#4b5563");
     expect(findLastCanvasTextOperation(rowCanvas, "2")?.fillStyle).toBe("#1d4ed8");
     expect(findLastCanvasTextOperation(rowCanvas, "3")?.fillStyle).toBe("#1d4ed8");
+  });
+
+  it("copies and pastes through the toolbar clipboard commands", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      useSpreadsheetStore.getState().setCellInput(0, 0, "Hello");
+    });
+
+    clickCell(container, 0, 0);
+    await user.click(within(container).getByTitle("Copy"));
+
+    clickCell(container, 2, 2);
+    await user.click(within(container).getByTitle("Paste"));
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().getActiveSheet().cells["2,2"]?.input).toBe("Hello");
+    });
+  });
+
+  it("runs paste special values from the toolbar menu", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "10");
+      store.setCellInput(0, 1, "=A1*2");
+    });
+
+    clickCell(container, 0, 1);
+    await user.click(within(container).getByTitle("Copy"));
+
+    act(() => {
+      useSpreadsheetStore.getState().setCellInput(0, 0, "30");
+    });
+
+    clickCell(container, 2, 2);
+    await user.click(within(container).getByTitle("Paste special"));
+    await user.click(within(container).getByRole("menuitem", { name: "Values" }));
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().getActiveSheet().cells["2,2"]?.input).toBe("20");
+    });
   });
 
   it("applies horizontal alignment from the toolbar", async () => {

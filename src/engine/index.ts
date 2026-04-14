@@ -17,6 +17,7 @@ export type {
   PersistenceAdapter,
   PersistedState,
   Listener,
+  SpreadsheetPasteSpecialMode,
 } from "./SpreadsheetEngine";
 export type { SpreadsheetDocumentState } from "./document-state";
 export type { SpreadsheetRuntimeState } from "./runtime-state";

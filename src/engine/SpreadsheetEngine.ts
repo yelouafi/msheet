@@ -42,6 +42,7 @@ import {
 export type {
   SpreadsheetClipboard,
   SpreadsheetClipboardPayload,
+  SpreadsheetPasteSpecialMode,
 } from "./clipboard";
 
 export interface PersistenceAdapter {
