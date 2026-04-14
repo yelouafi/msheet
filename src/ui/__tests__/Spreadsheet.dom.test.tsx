@@ -998,6 +998,79 @@ describe("Spreadsheet DOM interactions", () => {
     expect(document.body.style.cursor).toBe("");
   });
 
+  it("resizes all selected columns when dragging a selected column handle", () => {
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setSelection({ row: 0, col: 1 }, { row: 19, col: 1 });
+      store.addSelectionRange({ row: 0, col: 3 }, { row: 19, col: 3 });
+    });
+
+    const handle = getColumnResizeHandle(container, 3);
+    const startX = ROW_HEADER_WIDTH + (DEFAULT_COL_WIDTH * 4);
+    const nextX = startX + 20;
+
+    fireEvent.mouseDown(handle, {
+      clientX: startX,
+      clientY: COL_HEADER_HEIGHT / 2,
+      button: 0,
+      buttons: 1,
+    });
+
+    fireEvent.mouseMove(document, {
+      clientX: nextX,
+      clientY: COL_HEADER_HEIGHT / 2,
+      buttons: 1,
+    });
+    fireEvent.mouseUp(document, {
+      clientX: nextX,
+      clientY: COL_HEADER_HEIGHT / 2,
+      button: 0,
+    });
+
+    const sheet = useSpreadsheetStore.getState().getActiveSheet();
+    expect(sheet.columnWidths[1]).toBe(120);
+    expect(sheet.columnWidths[3]).toBe(120);
+    expect(sheet.columnWidths[2]).toBeUndefined();
+  });
+
+  it("resizes all selected rows when dragging a selected row handle", () => {
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      useSpreadsheetStore.getState().setSelection({ row: 1, col: 0 }, { row: 3, col: 9 });
+    });
+
+    const handle = getRowResizeHandle(container, 3);
+    const startY = COL_HEADER_HEIGHT + (DEFAULT_ROW_HEIGHT * 4);
+    const nextY = startY + 18;
+
+    fireEvent.mouseDown(handle, {
+      clientX: ROW_HEADER_WIDTH / 2,
+      clientY: startY,
+      button: 0,
+      buttons: 1,
+    });
+
+    fireEvent.mouseMove(document, {
+      clientX: ROW_HEADER_WIDTH / 2,
+      clientY: nextY,
+      buttons: 1,
+    });
+    fireEvent.mouseUp(document, {
+      clientX: ROW_HEADER_WIDTH / 2,
+      clientY: nextY,
+      button: 0,
+    });
+
+    const sheet = useSpreadsheetStore.getState().getActiveSheet();
+    expect(sheet.rowHeights[1]).toBe(42);
+    expect(sheet.rowHeights[2]).toBe(42);
+    expect(sheet.rowHeights[3]).toBe(42);
+    expect(sheet.rowHeights[0]).toBeUndefined();
+  });
+
   it("double-click auto-fits a column to the natural content width", () => {
     const { container } = render(<Spreadsheet />);
     const handle = getColumnResizeHandle(container, 0);
@@ -1017,6 +1090,30 @@ describe("Spreadsheet DOM interactions", () => {
     expect(useSpreadsheetStore.getState().getActiveSheet().columnWidths[0]).toBe(196);
   });
 
+  it("double-click auto-fits all selected columns", () => {
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setSelection({ row: 0, col: 1 }, { row: 19, col: 2 });
+      store.setCellInput(0, 1, "ABCDEFGHIJKLM");
+      store.setCellInput(0, 2, "ABCDEFGHIJKLMNOPQRST");
+      store.setColumnWidth(1, 260);
+      store.setColumnWidth(2, 260);
+    });
+
+    const handle = getColumnResizeHandle(container, 1);
+    fireEvent.doubleClick(handle, {
+      clientX: ROW_HEADER_WIDTH + DEFAULT_COL_WIDTH + 260,
+      clientY: COL_HEADER_HEIGHT / 2,
+      button: 0,
+    });
+
+    const sheet = useSpreadsheetStore.getState().getActiveSheet();
+    expect(sheet.columnWidths[1]).toBe(116);
+    expect(sheet.columnWidths[2]).toBe(172);
+  });
+
   it("double-click auto-fits a row to the natural content height", () => {
     const { container } = render(<Spreadsheet />);
     const handle = getRowResizeHandle(container, 0);
@@ -1034,6 +1131,30 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(32);
+  });
+
+  it("double-click auto-fits all selected rows", () => {
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setSelection({ row: 1, col: 0 }, { row: 2, col: 9 });
+      store.setCellInput(1, 0, "Row content");
+      store.setCellInput(2, 0, "line1\nline2");
+      store.setRowHeight(1, 60);
+      store.setRowHeight(2, 60);
+    });
+
+    const handle = getRowResizeHandle(container, 1);
+    fireEvent.doubleClick(handle, {
+      clientX: ROW_HEADER_WIDTH / 2,
+      clientY: COL_HEADER_HEIGHT + (DEFAULT_ROW_HEIGHT * 2),
+      button: 0,
+    });
+
+    const sheet = useSpreadsheetStore.getState().getActiveSheet();
+    expect(sheet.rowHeights[1]).toBe(32);
+    expect(sheet.rowHeights[2]).toBe(72);
   });
 
   it("selects an entire column from the header and shift-extends across columns", () => {

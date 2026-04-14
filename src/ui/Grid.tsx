@@ -44,6 +44,7 @@ type ResizeAxis = "column" | "row";
 interface ResizeSession {
   axis: ResizeAxis;
   index: number;
+  targetIndexes: number[];
   startClientPos: number;
   startSize: number;
   currentSize: number;
@@ -134,6 +135,37 @@ export function Grid() {
     autoExpandedRowBaseHeightsRef.current.delete(rowKey(sheetId, row));
   }, [rowKey]);
 
+  const getResizeTargetIndexes = useCallback((axis: ResizeAxis, index: number) => {
+    const { selection } = useSpreadsheetStore.getState();
+    const targetIndexes = new Set<number>();
+
+    for (const range of selection.ranges) {
+      const startRow = Math.min(range.start.row, range.end.row);
+      const endRow = Math.max(range.start.row, range.end.row);
+      const startCol = Math.min(range.start.col, range.end.col);
+      const endCol = Math.max(range.start.col, range.end.col);
+
+      if (axis === "column") {
+        if (startRow !== 0 || endRow !== rows - 1) continue;
+        for (let col = startCol; col <= endCol; col++) {
+          targetIndexes.add(col);
+        }
+        continue;
+      }
+
+      if (startCol !== 0 || endCol !== cols - 1) continue;
+      for (let row = startRow; row <= endRow; row++) {
+        targetIndexes.add(row);
+      }
+    }
+
+    if (!targetIndexes.has(index)) {
+      return [index];
+    }
+
+    return [...targetIndexes].sort((a, b) => a - b);
+  }, [cols, rows]);
+
   const { viewport, visibleWindow, handleScroll: handleGridScroll } = useGridWindow({
     gridRef,
     layout,
@@ -198,10 +230,14 @@ export function Grid() {
     if (commit) {
       const state = useSpreadsheetStore.getState();
       if (session.axis === "column") {
-        state.setColumnWidth(session.index, session.currentSize);
+        for (const index of session.targetIndexes) {
+          state.setColumnWidth(index, session.currentSize);
+        }
       } else {
-        clearAutoExpandedRow(state.activeSheetId, session.index);
-        state.setRowHeight(session.index, session.currentSize);
+        for (const index of session.targetIndexes) {
+          clearAutoExpandedRow(state.activeSheetId, index);
+          state.setRowHeight(index, session.currentSize);
+        }
       }
     }
 
@@ -212,9 +248,11 @@ export function Grid() {
   const startResizeDrag = useCallback(
     (axis: ResizeAxis, index: number, startClientPos: number, startSize: number) => {
       const initialSize = clampResizeSize(axis, startSize);
+      const targetIndexes = getResizeTargetIndexes(axis, index);
       resizeSessionRef.current = {
         axis,
         index,
+        targetIndexes,
         startClientPos,
         startSize: initialSize,
         currentSize: initialSize,
@@ -225,7 +263,7 @@ export function Grid() {
         currentClientPos: startClientPos,
       });
     },
-    [clampResizeSize],
+    [clampResizeSize, getResizeTargetIndexes],
   );
 
   const handleColumnResizeStart = useCallback((col: number, startClientX: number, startWidth: number) => {
@@ -362,15 +400,19 @@ export function Grid() {
   const autoFitResize = useCallback((axis: ResizeAxis, index: number) => {
     finishResizeDrag(false);
 
-    const nextSize = getAutoFitSize(axis, index);
+    const targetIndexes = getResizeTargetIndexes(axis, index);
     const state = useSpreadsheetStore.getState();
     if (axis === "column") {
-      state.setColumnWidth(index, nextSize);
+      for (const targetIndex of targetIndexes) {
+        state.setColumnWidth(targetIndex, getAutoFitSize(axis, targetIndex));
+      }
     } else {
-      clearAutoExpandedRow(state.activeSheetId, index);
-      state.setRowHeight(index, nextSize);
+      for (const targetIndex of targetIndexes) {
+        clearAutoExpandedRow(state.activeSheetId, targetIndex);
+        state.setRowHeight(targetIndex, getAutoFitSize(axis, targetIndex));
+      }
     }
-  }, [clearAutoExpandedRow, finishResizeDrag, getAutoFitSize]);
+  }, [clearAutoExpandedRow, finishResizeDrag, getAutoFitSize, getResizeTargetIndexes]);
 
   const recomputeAutoExpandedRowHeights = useCallback((sheetId: string) => {
     const state = useSpreadsheetStore.getState();
