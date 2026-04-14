@@ -1925,6 +1925,18 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("dismisses toolbar dropdowns when clicking outside", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    await user.click(within(container).getByRole("button", { name: "Number format: Automatic" }));
+    expect(within(container).getByRole("menu", { name: "Number format options" })).toBeTruthy();
+
+    clickCell(container, 0, 0);
+
+    expect(within(container).queryByRole("menu", { name: "Number format options" })).toBeNull();
+  });
+
   it("applies horizontal alignment from the toolbar", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

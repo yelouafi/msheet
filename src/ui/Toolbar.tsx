@@ -1,4 +1,13 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type RefObject,
+  type SetStateAction,
+} from "react";
 import type { BorderLineStyle, CellData, CellWrapStyle } from "../engine/core/types";
 import type { SpreadsheetPasteSpecialMode } from "../engine/SpreadsheetEngine";
 import {
@@ -97,6 +106,31 @@ const COLOR_PRESETS = COLOR_PRESET_ROWS.flat();
 const COLOR_PRESET_SET = new Set(COLOR_PRESETS);
 const COLOR_MENU_WIDTH = 300;
 const COLOR_MENU_VIEWPORT_PADDING = 8;
+
+function useDismissibleMenu<T extends HTMLElement>(
+  open: boolean,
+  rootRef: RefObject<T | null>,
+  setOpen: Dispatch<SetStateAction<boolean>>,
+) {
+  useEffect(() => {
+    if (!open) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (rootRef.current?.contains(event.target as Node)) return;
+      setOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open, rootRef, setOpen]);
+}
 
 export function Toolbar() {
   const editingCell = useSpreadsheetStore((s) => s.editingCell);
@@ -462,25 +496,7 @@ function PasteSpecialPicker({
     : canPasteSpecial
       ? "Paste special"
       : "Paste special requires a copied selection";
-
-  useEffect(() => {
-    if (!open) return;
-
-    const handlePointerDown = (event: MouseEvent) => {
-      if (rootRef.current?.contains(event.target as Node)) return;
-      setOpen(false);
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [open]);
+  useDismissibleMenu(open, rootRef, setOpen);
 
   useEffect(() => {
     if (!canPasteSpecial || disabled) {
@@ -581,25 +597,7 @@ function ColorPickerButton({
   const moreColorsInputRef = useRef<HTMLInputElement>(null);
   const menuId = useId();
   const normalizedColor = normalizeDocumentColor(color);
-
-  useEffect(() => {
-    if (!open) return;
-
-    const handlePointerDown = (event: MouseEvent) => {
-      if (rootRef.current?.contains(event.target as Node)) return;
-      setOpen(false);
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [open]);
+  useDismissibleMenu(open, rootRef, setOpen);
 
   useEffect(() => {
     if (!open) {
@@ -954,25 +952,7 @@ function MergePicker({
     { mode: "horizontal", enabled: canMergeHorizontally, onSelect: onMergeHorizontally },
     { mode: "vertical", enabled: canMergeVertically, onSelect: onMergeVertically },
   ];
-
-  useEffect(() => {
-    if (!open) return;
-
-    const handlePointerDown = (event: MouseEvent) => {
-      if (rootRef.current?.contains(event.target as Node)) return;
-      setOpen(false);
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [open]);
+  useDismissibleMenu(open, rootRef, setOpen);
 
   useEffect(() => {
     if (canOpenMenu) return;
@@ -1149,25 +1129,7 @@ function DisplayFormatControls({
   const currencyDisplayFormat = buildCurrencyDisplayFormat(currencySymbol);
   const currencyRoundedDisplayFormat = buildCurrencyDisplayFormat(currencySymbol, true);
   const displayFormatMenuSections = getDisplayFormatMenuSections(currencySymbol);
-
-  useEffect(() => {
-    if (!open) return;
-
-    const handlePointerDown = (event: MouseEvent) => {
-      if (rootRef.current?.contains(event.target as Node)) return;
-      setOpen(false);
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [open]);
+  useDismissibleMenu(open, rootRef, setOpen);
 
   return (
     <div ref={rootRef} className="relative flex items-center gap-1">
@@ -1704,25 +1666,7 @@ function FontFamilyPicker({
     ? [{ label: "Custom", value }, ...FONT_FAMILY_OPTIONS]
     : FONT_FAMILY_OPTIONS;
   const currentLabel = getFontFamilyLabel(value);
-
-  useEffect(() => {
-    if (!open) return;
-
-    const handlePointerDown = (event: MouseEvent) => {
-      if (rootRef.current?.contains(event.target as Node)) return;
-      setOpen(false);
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [open]);
+  useDismissibleMenu(open, rootRef, setOpen);
 
   useEffect(() => {
     if (!open) return;
@@ -1907,25 +1851,7 @@ function WrapPicker({
     { value: "wrap", label: "Wrap" },
     { value: "clip", label: "Clip" },
   ];
-
-  useEffect(() => {
-    if (!open) return;
-
-    const handlePointerDown = (event: MouseEvent) => {
-      if (rootRef.current?.contains(event.target as Node)) return;
-      setOpen(false);
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [open]);
+  useDismissibleMenu(open, rootRef, setOpen);
 
   return (
     <div ref={rootRef} className="relative">
@@ -2033,25 +1959,7 @@ function BorderPicker({
   useEffect(() => {
     if (!open) setStrokeMenuOpen(false);
   }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-
-    const handlePointerDown = (event: MouseEvent) => {
-      if (rootRef.current?.contains(event.target as Node)) return;
-      setOpen(false);
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [open]);
+  useDismissibleMenu(open, rootRef, setOpen);
 
   return (
     <div ref={rootRef} className="relative">
