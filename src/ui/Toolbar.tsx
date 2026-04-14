@@ -172,6 +172,14 @@ export function Toolbar() {
       normalizeBounds(getSelectionBounds(s.selection)),
     );
   });
+  const mergeSplitDisabled = !hasMerge && !canMerge;
+  const mergeSplitTitle = hasMerge
+    ? "Split merged cells in selection"
+    : !hasSingleSelectionRange
+      ? "Merge and split are only available for a single range"
+      : canMerge
+        ? "Merge selected cells"
+        : "Select more than one cell to merge";
 
   return (
     <div className="flex items-center h-[34px] border-b border-gray-300 bg-gray-50 px-2 gap-1">
@@ -250,15 +258,14 @@ export function Toolbar() {
       />
       <Separator />
 
-      <ToolButton title="Merge selected cells" active={hasMerge} disabled={!canMerge} onClick={mergeSelectedCells}>
-        Merge
-      </ToolButton>
       <ToolButton
-        title={hasSingleSelectionRange ? "Split merged cells in selection" : "Split is only available for a single range"}
-        disabled={!hasMerge}
-        onClick={splitSelectedCells}
+        title={mergeSplitTitle}
+        active={hasMerge}
+        disabled={mergeSplitDisabled}
+        onClick={hasMerge ? splitSelectedCells : mergeSelectedCells}
+        className={mergeSplitDisabled ? "" : hasMerge ? "bg-blue-100 text-blue-900 hover:bg-blue-200 active:bg-blue-300" : "text-gray-700"}
       >
-        Split
+        <MergeSplitIcon />
       </ToolButton>
       <Separator />
 
@@ -313,12 +320,14 @@ function ToolButton({
   title,
   active,
   disabled,
+  className,
 }: {
   children: React.ReactNode;
   onClick: () => void;
   title: string;
   active?: boolean;
   disabled?: boolean;
+  className?: string;
 }) {
   return (
     <button
@@ -327,7 +336,7 @@ function ToolButton({
         disabled
           ? "text-gray-400 cursor-not-allowed"
           : "hover:bg-gray-200 active:bg-gray-300"
-      } ${active ? "bg-gray-200" : ""}`}
+      } ${active ? "bg-gray-200" : ""} ${className ?? ""}`}
       onClick={onClick}
       title={title}
       aria-label={title}
@@ -657,6 +666,29 @@ function VerticalAlignIcon({ type }: { type: "top" | "middle" | "bottom" }) {
     <svg width="14" height="12" viewBox="0 0 14 12">
       <rect x="1" y="0.5" width="12" height="11" rx="1" fill="none" stroke="currentColor" strokeOpacity="0.35" />
       <rect x="2" y={y} width="10" height="2" fill="currentColor" />
+    </svg>
+  );
+}
+
+function MergeSplitIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" className="shrink-0">
+      <path
+        d="M4.75 2.5H2.5v2.25M11.25 2.5h2.25v2.25M4.75 13.5H2.5v-2.25M11.25 13.5h2.25v-2.25"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M3.75 8h8.5M6 5.75 3.75 8 6 10.25M10 5.75 12.25 8 10 10.25"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }

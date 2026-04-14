@@ -747,6 +747,37 @@ describe("Spreadsheet DOM interactions", () => {
     expect(useSpreadsheetStore.getState().selection.ranges[0].end).toEqual({ row: 1, col: 1 });
   });
 
+  it("toggles the merge toolbar button between merge and split modes", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      useSpreadsheetStore.getState().setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+    });
+
+    const mergeButton = within(container).getByRole("button", { name: "Merge selected cells" });
+    expect((mergeButton as HTMLButtonElement).disabled).toBe(false);
+    expect((mergeButton as HTMLButtonElement).className).not.toContain("bg-blue-100");
+
+    await user.click(mergeButton);
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().getActiveSheet().merges["0,0"]).toBeDefined();
+    });
+
+    const splitButton = within(container).getByRole("button", { name: "Split merged cells in selection" });
+    expect((splitButton as HTMLButtonElement).className).toContain("bg-blue-100");
+    expect((splitButton as HTMLButtonElement).className).toContain("text-blue-900");
+
+    await user.click(splitButton);
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().getActiveSheet().merges).toEqual({});
+    });
+
+    expect((within(container).getByRole("button", { name: "Merge selected cells" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it("extends the selection when the drag leaves the grid", () => {
     const { container } = render(<Spreadsheet />);
     const surface = getGridSurface(container);
