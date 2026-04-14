@@ -478,6 +478,19 @@ export class SpreadsheetSession {
     };
   }
 
+  private isWholeAxisSelection(
+    anchor: CellCoord,
+    extent: CellCoord,
+  ): boolean {
+    const requested = normalizeBounds({ start: anchor, end: extent });
+    const { rows, cols } = this.engine.getState().config;
+    const spansAllRows =
+      requested.topLeft.row === 0 && requested.bottomRight.row === rows - 1;
+    const spansAllCols =
+      requested.topLeft.col === 0 && requested.bottomRight.col === cols - 1;
+    return spansAllRows || spansAllCols;
+  }
+
   private buildSelectionRange(
     anchor: CellCoord,
     extent: CellCoord,
@@ -486,6 +499,16 @@ export class SpreadsheetSession {
     activeCell: CellCoord;
     range: SelectionRange;
   } {
+    if (this.isWholeAxisSelection(anchor, extent)) {
+      return {
+        activeCell: { ...anchor },
+        range: {
+          start: { ...anchor },
+          end: { ...extent },
+        },
+      };
+    }
+
     const resolvedAnchor = this.resolveCoord(anchor, sheetId);
     const resolvedExtent = this.resolveCoord(extent, sheetId);
     const expanded = this.engine.getExpandedBounds(

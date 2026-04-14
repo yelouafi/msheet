@@ -545,6 +545,50 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
   });
 
+  it("keeps whole-column selections constrained to the requested columns", () => {
+    const sheetId = activeSheetId(session);
+    const { rows } = engine.getState().config;
+    engine.mergeRange(sheetId, {
+      topLeft: { row: 4, col: 1 },
+      bottomRight: { row: 4, col: 3 },
+    });
+
+    session.setSelection({ row: 0, col: 2 }, { row: rows - 1, col: 2 });
+    expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 2 });
+    expect(session.getState().selection.ranges[0]).toEqual({
+      start: { row: 0, col: 2 },
+      end: { row: rows - 1, col: 2 },
+    });
+
+    session.extendSelection({ row: rows - 1, col: 4 });
+    expect(session.getState().selection.ranges[0]).toEqual({
+      start: { row: 0, col: 2 },
+      end: { row: rows - 1, col: 4 },
+    });
+  });
+
+  it("keeps whole-row selections constrained to the requested rows", () => {
+    const sheetId = activeSheetId(session);
+    const { cols } = engine.getState().config;
+    engine.mergeRange(sheetId, {
+      topLeft: { row: 1, col: 4 },
+      bottomRight: { row: 3, col: 4 },
+    });
+
+    session.setSelection({ row: 2, col: 0 }, { row: 2, col: cols - 1 });
+    expect(session.getState().selection.activeCell).toEqual({ row: 2, col: 0 });
+    expect(session.getState().selection.ranges[0]).toEqual({
+      start: { row: 2, col: 0 },
+      end: { row: 2, col: cols - 1 },
+    });
+
+    session.extendSelection({ row: 4, col: cols - 1 });
+    expect(session.getState().selection.ranges[0]).toEqual({
+      start: { row: 2, col: 0 },
+      end: { row: 4, col: cols - 1 },
+    });
+  });
+
   it("merges and splits selections through session history", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "keep");
