@@ -1148,6 +1148,23 @@ describe("Spreadsheet DOM interactions", () => {
     expect(useSpreadsheetStore.getState().getActiveSheet().columnWidths[0]).toBe(196);
   });
 
+  it("double-click auto-fits a column narrower than the default width", () => {
+    const { container } = render(<Spreadsheet />);
+    const handle = getColumnResizeHandle(container, 0);
+
+    act(() => {
+      useSpreadsheetStore.getState().setCellInput(0, 0, "B");
+    });
+
+    fireEvent.doubleClick(handle, {
+      clientX: ROW_HEADER_WIDTH + DEFAULT_COL_WIDTH,
+      clientY: COL_HEADER_HEIGHT / 2,
+      button: 0,
+    });
+
+    expect(useSpreadsheetStore.getState().getActiveSheet().columnWidths[0]).toBe(30);
+  });
+
   it("double-click auto-fits all selected columns", () => {
     const { container } = render(<Spreadsheet />);
 

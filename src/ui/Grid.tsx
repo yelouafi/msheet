@@ -363,7 +363,8 @@ export function Grid() {
 
     const fallback = axis === "column" ? DEFAULT_COL_WIDTH : DEFAULT_ROW_HEIGHT;
     const limit = axis === "column" ? rows : cols;
-    let maxSize = fallback;
+    let maxSize = axis === "column" ? MIN_COL_WIDTH : fallback;
+    let measuredContent = false;
 
     for (let offset = 0; offset < limit; offset++) {
       const row = axis === "column" ? offset : index;
@@ -391,10 +392,11 @@ export function Grid() {
         : { availableTextWidth, wrapStyle });
       if (!naturalSize) continue;
 
+      measuredContent = true;
       maxSize = Math.max(maxSize, axis === "column" ? naturalSize.width : naturalSize.height);
     }
 
-    return clampResizeSize(axis, maxSize);
+    return clampResizeSize(axis, measuredContent ? maxSize : fallback);
   }, [clampResizeSize, cols, getRenderedCellWidth, measureCellTextSize, resolveMeasuredDisplay, rows]);
 
   const autoFitResize = useCallback((axis: ResizeAxis, index: number) => {
