@@ -392,6 +392,28 @@ function getCanvasDecorationOperations(canvas: HTMLCanvasElement, text: string, 
   );
 }
 
+function findLastCanvasFillRectIndex(canvas: HTMLCanvasElement, fillStyle: string) {
+  const operations = getCurrentCanvasOperations(canvas);
+
+  for (let index = operations.length - 1; index >= 0; index--) {
+    const operation = operations[index];
+    if (operation?.type === "fillRect" && operation.fillStyle === fillStyle) {
+      return index;
+    }
+  }
+
+  return -1;
+}
+
+function findCanvasFillRect(
+  canvas: HTMLCanvasElement,
+  matcher: Partial<Extract<CanvasOperation, { type: "fillRect" }>>,
+) {
+  return getCurrentCanvasFillRectOperations(canvas).find((operation) =>
+    Object.entries(matcher).every(([key, value]) => operation[key as keyof typeof operation] === value)
+  );
+}
+
 function clickCell(container: HTMLElement, row: number, col: number) {
   const surface = getGridSurface(container);
   const clientX = ROW_HEADER_WIDTH + (col * DEFAULT_COL_WIDTH) + 10;
@@ -1789,6 +1811,63 @@ describe("Spreadsheet DOM interactions", () => {
       const decorations = getCanvasDecorationOperations(canvas, "Hello");
       expect(decorations).toHaveLength(2);
       expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.strikethrough).toBe(true);
+    });
+  });
+
+  it("renders selection shading beneath baseline grid strokes", async () => {
+    const { container } = render(<Spreadsheet />);
+    const canvas = getGridCanvas(container);
+
+    act(() => {
+      useSpreadsheetStore.getState().setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    });
+
+    await waitFor(() => {
+      const selectionFillIndex = findLastCanvasFillRectIndex(canvas, "#e8f0fe");
+      const gridStrokeIndex = findLastCanvasFillRectIndex(canvas, "#e5e7eb");
+
+      expect(selectionFillIndex).toBeGreaterThanOrEqual(0);
+      expect(gridStrokeIndex).toBeGreaterThan(selectionFillIndex);
+    });
+  });
+
+  it("renders formatted cell fills above baseline grid strokes", async () => {
+    const { container } = render(<Spreadsheet />);
+    const canvas = getGridCanvas(container);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+      store.formatSelectedCells({ bgColor: "#ff00ff" });
+      store.setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
+    });
+
+    await waitFor(() => {
+      const formattedFillIndex = findLastCanvasFillRectIndex(canvas, "#ff00ff");
+      const gridStrokeIndex = findLastCanvasFillRectIndex(canvas, "#e5e7eb");
+
+      expect(formattedFillIndex).toBeGreaterThan(gridStrokeIndex);
+    });
+  });
+
+  it("keeps the active formatted cell background instead of forcing white", async () => {
+    const { container } = render(<Spreadsheet />);
+    const canvas = getGridCanvas(container);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+      store.formatSelectedCells({ bgColor: "#ff00ff" });
+    });
+
+    await waitFor(() => {
+      expect(findCanvasFillRect(canvas, {
+        x: 0,
+        y: 0,
+        width: DEFAULT_COL_WIDTH,
+        height: DEFAULT_ROW_HEIGHT,
+        fillStyle: "#ff00ff",
+      })).toBeDefined();
     });
   });
 

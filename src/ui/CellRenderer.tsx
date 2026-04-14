@@ -20,6 +20,7 @@ import {
   getCellWhiteSpace,
   getCellWrapStyle,
 } from "./cell-text-layout";
+import { getCellBackgroundColor } from "./overflow-clip";
 
 interface CellRendererProps {
   row: number;
@@ -80,7 +81,7 @@ export const CellRenderer = memo(function CellRenderer({ row, col }: CellRendere
         fontStyle: cell?.format?.italic ? "italic" : "normal",
         textDecorationLine: getCellTextDecorationLine(cell),
         color: hasError ? "#cc0000" : (display.color ?? cell?.format?.textColor ?? "inherit"),
-        backgroundColor: isActive ? "#fff" : (cell?.format?.bgColor ?? (isSelected ? "#e8f0fe" : "white")),
+        backgroundColor: getCellBackgroundColor(cell, isActive, isSelected) ?? "white",
         paddingTop: `${CELL_PADDING_Y}px`,
         paddingBottom: `${CELL_PADDING_Y}px`,
       }}

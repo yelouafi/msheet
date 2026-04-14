@@ -12,8 +12,8 @@ export function getCellBackgroundColor(
   isActive: boolean,
   isSelected: boolean,
 ): string | null {
-  if (isActive) return "#fff";
   if (cell?.format?.bgColor) return cell.format.bgColor;
+  if (isActive) return "#fff";
   if (isSelected) return "#e8f0fe";
   return null;
 }

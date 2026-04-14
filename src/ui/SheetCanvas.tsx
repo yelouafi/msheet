@@ -61,6 +61,7 @@ interface CanvasCell {
     height: number;
   };
   backgroundColor: string | null;
+  backgroundPaintLayer: "under-grid" | "over-grid";
   displayValue: string;
   textColor: string;
   textAlign: "left" | "center" | "right";
@@ -133,6 +134,7 @@ function buildCanvasCells(
         editingCell?.col === anchor.col;
       const wrapStyle = getCellWrapStyle(cell);
       const textDecorations = getCellTextDecorations(cell);
+      const backgroundColor = getCellBackgroundColor(cell, isActive, isSelected);
 
       const display = isEditing
         ? EMPTY_CELL_DISPLAY
@@ -141,7 +143,10 @@ function buildCanvasCells(
       cells.push({
         bounds,
         rect,
-        backgroundColor: getCellBackgroundColor(cell, isActive, isSelected),
+        backgroundColor,
+        backgroundPaintLayer: isActive || !!cell?.format?.bgColor
+          ? "over-grid"
+          : "under-grid",
         displayValue: display.text,
         textColor:
           cell?.value && isError(cell.value)
@@ -497,11 +502,17 @@ export const SheetCanvas = memo(function SheetCanvas({
     ctx.fillRect(0, 0, surfaceWidth, surfaceHeight);
 
     for (const cell of cells) {
+      if (cell.backgroundPaintLayer !== "under-grid") continue;
       drawCellBackground(ctx, cell, viewport.scrollLeft, viewport.scrollTop);
     }
 
     for (const cell of cells) {
       drawCellGrid(ctx, layout, cell, viewport.scrollLeft, viewport.scrollTop);
+    }
+
+    for (const cell of cells) {
+      if (cell.backgroundPaintLayer !== "over-grid") continue;
+      drawCellBackground(ctx, cell, viewport.scrollLeft, viewport.scrollTop);
     }
 
     for (const cell of cells) {
