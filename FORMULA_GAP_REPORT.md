@@ -21,11 +21,14 @@ Generated: 2026-04-16
 - Normalized backlog in this report: 539 canonical worksheet functions across 13 categories.
 - Current coverage across that normalized backlog: 17 full + 7 partial.
 - Entirely missing families today: lookup/reference, date/time, financial, database, engineering, array/spill, web/import, and most statistical/text helper functions.
+- Formula-platform groundwork now exists for localized function names plus locale-driven argument/decimal separators, which lowers the implementation cost of broad Excel/Sheets catch-up even though it does not change the function-count totals above.
 
 ### Current msheet Formula Surface
 
 - Named functions in the engine today: `SUM`, `AVG`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `IF`, `AND`, `OR`, `NOT`, `CONCATENATE`, `LEFT`, `RIGHT`, `MID`, `LEN`, `TRIM`, `UPPER`, `LOWER`, `ABS`, `ROUND`, `INT`, `MOD`, `POWER`.
-- Formula syntax already present outside the function registry: arithmetic operators `+ - * / ^`, comparison operators `= <> > >= < <=`, string concatenation via `&`, percent postfix, ranges, cross-sheet refs, and boolean literals `TRUE` / `FALSE`.
+- Function-name resolution now supports canonical English names plus localized French aliases, with formulas stored internally in canonical English form.
+- Formula syntax already present outside the function registry: arithmetic operators `+ - * / ^`, comparison operators `= <> > >= < <=`, string concatenation via `&`, percent postfix, ranges, cross-sheet refs, and boolean literals `TRUE` / `FALSE` plus French `VRAI` / `FAUX`.
+- Formula separator dialect now follows the numeric decimal separator: if the decimal separator is `,`, function arguments use `;`; otherwise function arguments use `,`. Inputs are canonicalized to internal English/comma/dot-decimal form on storage.
 
 ## Category Inventory
 
@@ -97,7 +100,7 @@ The categories below are lightly normalized from the two vendor catalogs. Excel 
 - `COUNT` is flagged partial because the current implementation routes all scalar args through numeric coercion, which is narrower than Excel/Sheets counting semantics for non-numeric direct arguments and mixed-type edge cases.
 - `LEFT`, `RIGHT`, and `MID` are flagged partial because the current implementation does not yet mirror spreadsheet-compatible validation for invalid lengths / start positions.
 - `TRIM` is flagged partial because the current implementation uses JavaScript `trim()`, while spreadsheet `TRIM` also collapses repeated internal spaces.
-- `TRUE` and `FALSE` are flagged partial because msheet supports them as boolean literals, not as first-class registry functions.
+- `TRUE` and `FALSE` are flagged partial because msheet supports them as boolean literals, including localized French spellings, not as first-class registry functions.
 
 ## Excluded From the Main Backlog
 

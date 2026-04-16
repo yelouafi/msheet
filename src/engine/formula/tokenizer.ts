@@ -150,8 +150,9 @@ export function tokenize(
       // Identifier: letters, digits, underscores, dots
       while (pos < input.length && isIdentifierContinue(input[pos])) pos++;
       const word = input.slice(start, pos);
+      const nextNonWhitespace = skipFormulaWhitespace(input, pos);
 
-      if (resolveBooleanLiteral(word) !== null) {
+      if (resolveBooleanLiteral(word) !== null && input[nextNonWhitespace] !== "(") {
         tokens.push({ type: TokenType.Boolean, value: word, position: start });
       } else {
         // Could be a sheet name (followed by !) or a function name
@@ -230,6 +231,11 @@ function isDecimalSeparator(
   decimalSeparator: "." | ",",
 ): boolean {
   return pos + 1 < input.length && input[pos] === decimalSeparator && isDigit(input[pos + 1]);
+}
+
+function skipFormulaWhitespace(input: string, pos: number): number {
+  while (pos < input.length && (input[pos] === " " || input[pos] === "\t")) pos++;
+  return pos;
 }
 
 function isAlpha(ch: string): boolean {

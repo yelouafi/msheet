@@ -4,6 +4,32 @@ import { isTruthyValue } from "../coercion";
 
 export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
+    id: "true",
+    canonicalName: "TRUE",
+    category: "logical",
+    localizedNames: {
+      en: ["TRUE"],
+      fr: ["VRAI"],
+    },
+    impl: (args) => {
+      if (args.length !== 0) return new SpreadsheetError(ErrorType.VALUE);
+      return true;
+    },
+  },
+  {
+    id: "false",
+    canonicalName: "FALSE",
+    category: "logical",
+    localizedNames: {
+      en: ["FALSE"],
+      fr: ["FAUX"],
+    },
+    impl: (args) => {
+      if (args.length !== 0) return new SpreadsheetError(ErrorType.VALUE);
+      return false;
+    },
+  },
+  {
     id: "if",
     canonicalName: "IF",
     category: "logical",
@@ -21,6 +47,20 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
         return evaluate(args[1], ctx);
       }
       return args.length === 3 ? evaluate(args[2], ctx) : false;
+    },
+  },
+  {
+    id: "iferror",
+    canonicalName: "IFERROR",
+    category: "logical",
+    localizedNames: {
+      en: ["IFERROR"],
+      fr: ["SIERREUR"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
+      const value = evaluate(args[0], ctx);
+      return isError(value) ? evaluate(args[1], ctx) : value;
     },
   },
   {

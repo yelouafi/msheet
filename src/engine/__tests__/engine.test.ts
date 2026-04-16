@@ -332,6 +332,39 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(localizedEngine, localizedSheetId, 0, 0)).toBe(1);
   });
 
+  it("canonicalizes localized French boolean functions on storage", () => {
+    const localizedEngine = createEngine({ locale: "fr-FR" });
+    const localizedSheetId = firstSheetId(localizedEngine);
+
+    localizedEngine.setCellInput(localizedSheetId, 0, 0, "=VRAI()");
+
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 0)?.input).toBe("=TRUE()");
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 0)).toBe(true);
+  });
+
+  it("evaluates localized scalar catch-up functions", () => {
+    const localizedEngine = createEngine({ locale: "fr-FR" });
+    const localizedSheetId = firstSheetId(localizedEngine);
+
+    localizedEngine.setCellInput(localizedSheetId, 0, 0, '=SIERREUR(TROUVE("x";"abc");99)');
+    localizedEngine.setCellInput(localizedSheetId, 0, 1, "=DATE(2024;1;2)");
+
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 0)?.input).toBe('=IFERROR(FIND("x","abc"),99)');
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 0)).toBe(99);
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 1)).toBe(45293);
+  });
+
+  it("evaluates date parts and updated COUNT semantics in formulas", () => {
+    engine.setCellInput(sheetId, 0, 0, "1/2/2024");
+    engine.setCellInput(sheetId, 1, 0, "hello");
+    engine.setCellInput(sheetId, 2, 0, "4");
+    engine.setCellInput(sheetId, 0, 1, "=YEAR(A1)+MONTH(A1)+DAY(A1)");
+    engine.setCellInput(sheetId, 1, 1, '=COUNT("5",TRUE,A2,A3+1)');
+
+    expect(cellValue(engine, sheetId, 0, 1)).toBe(2027);
+    expect(cellValue(engine, sheetId, 1, 1)).toBe(3);
+  });
+
   it("detects circular references", () => {
     engine.setCellInput(sheetId, 0, 0, "=B1");
     engine.setCellInput(sheetId, 0, 1, "=A1");

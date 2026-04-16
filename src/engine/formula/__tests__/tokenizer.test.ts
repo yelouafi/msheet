@@ -69,6 +69,19 @@ describe("tokenizer", () => {
     });
   });
 
+  it("tokenizes boolean function names as identifiers when called", () => {
+    expect(tokenizeFormula("TRUE()").slice(0, 3)).toEqual([
+      { type: TokenType.Identifier, value: "TRUE", position: 0 },
+      { type: TokenType.LParen, value: "(", position: 4 },
+      { type: TokenType.RParen, value: ")", position: 5 },
+    ]);
+    expect(tokenizeFormula("VRAI()").slice(0, 3)).toEqual([
+      { type: TokenType.Identifier, value: "VRAI", position: 0 },
+      { type: TokenType.LParen, value: "(", position: 4 },
+      { type: TokenType.RParen, value: ")", position: 5 },
+    ]);
+  });
+
   it("tokenizes cell references", () => {
     const tokens = tokenizeFormula("A1");
     expect(tokens[0]).toEqual({ type: TokenType.CellRef, value: "A1", position: 0 });

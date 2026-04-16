@@ -177,6 +177,10 @@ describe("evaluator", () => {
       expect(evalFormula('CONCATENATE("a", "b", "c")')).toBe("abc");
     });
 
+    it("CONCAT alias", () => {
+      expect(evalFormula('CONCAT("a", "b", "c")')).toBe("abc");
+    });
+
     it("keeps commas as argument separators in comma-separated calls", () => {
       expect(evalFormula("SUM(1,2)")).toBe(3);
     });
@@ -191,6 +195,38 @@ describe("evaluator", () => {
 
     it("LOWER", () => {
       expect(evalFormula('LOWER("HELLO")')).toBe("hello");
+    });
+
+    it("TRIM collapses repeated spaces", () => {
+      expect(evalFormula('TRIM("  hello   world  ")')).toBe("hello world");
+    });
+
+    it("EXACT", () => {
+      expect(evalFormula('EXACT("Hello", "Hello")')).toBe(true);
+      expect(evalFormula('EXACT("Hello", "hello")')).toBe(false);
+    });
+
+    it("SUBSTITUTE replaces all matches by default", () => {
+      expect(evalFormula('SUBSTITUTE("banana", "a", "o")')).toBe("bonono");
+    });
+
+    it("SUBSTITUTE can replace a specific occurrence", () => {
+      expect(evalFormula('SUBSTITUTE("banana", "a", "o", 2)')).toBe("banona");
+    });
+
+    it("REPLACE", () => {
+      expect(evalFormula('REPLACE("abcdef", 2, 3, "Z")')).toBe("aZef");
+    });
+
+    it("FIND is case-sensitive", () => {
+      expect(evalFormula('FIND("lo", "Hello")')).toBe(4);
+      const result = evalFormula('FIND("LO", "Hello")');
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    });
+
+    it("SEARCH is case-insensitive", () => {
+      expect(evalFormula('SEARCH("LO", "Hello")')).toBe(4);
     });
 
     it("ABS", () => {
@@ -212,6 +248,52 @@ describe("evaluator", () => {
 
     it("POWER", () => {
       expect(evalFormula("POWER(2, 10)")).toBe(1024);
+    });
+
+    it("TRUE and FALSE functions", () => {
+      expect(evalFormula("TRUE()")).toBe(true);
+      expect(evalFormula("FALSE()")).toBe(false);
+      expect(evalFormula("VRAI()")).toBe(true);
+      expect(evalFormula("FAUX()")).toBe(false);
+    });
+
+    it("IFERROR", () => {
+      expect(evalFormula('IFERROR(FIND("x", "abc"), 99)')).toBe(99);
+      expect(evalFormula('IFERROR(10, 99)')).toBe(10);
+    });
+
+    it("ISNUMBER, ISTEXT, and ISBLANK", () => {
+      expect(evalFormula("ISNUMBER(1+2)")).toBe(true);
+      expect(evalFormula('ISTEXT("hello")')).toBe(true);
+      expect(evalFormula("ISBLANK(A1)")).toBe(true);
+      expect(evalFormula('ISNUMBER("hello")')).toBe(false);
+    });
+
+    it("DATE, TIME, YEAR, MONTH, and DAY", () => {
+      expect(evalFormula("DATE(2024, 1, 2)")).toBe(45293);
+      expect(evalFormula("TIME(27, 4, 5)")).toBeCloseTo((3 * 3600 + 4 * 60 + 5) / 86400);
+      expect(evalFormula("YEAR(DATE(2024, 1, 2))")).toBe(2024);
+      expect(evalFormula("MONTH(DATE(2024, 1, 2))")).toBe(1);
+      expect(evalFormula("DAY(DATE(2024, 1, 2))")).toBe(2);
+    });
+
+    it("validates text length and start arguments", () => {
+      let result = evalFormula('LEFT("abc", -1)');
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula('RIGHT("abc", -1)');
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula('MID("abc", 0, 1)');
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    });
+
+    it("COUNT counts direct numeric strings and booleans but ignores text references", () => {
+      const cells = { "0,0": "7", "1,0": 4 };
+      expect(evalFormula('COUNT("5", TRUE, "hello", A1, A2+1)', cells)).toBe(3);
     });
 
     it("returns #NAME? for unknown functions", () => {

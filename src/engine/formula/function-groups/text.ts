@@ -3,11 +3,47 @@ import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { coerceToText } from "../coercion";
 import { getCountArg } from "./shared";
 
+function findTextPosition(
+  needle: string,
+  haystack: string,
+  start: number,
+  caseSensitive: boolean,
+): number | SpreadsheetError {
+  if (start < 1 || start > haystack.length + 1) {
+    return new SpreadsheetError(ErrorType.VALUE);
+  }
+  if (needle === "") return start;
+
+  const source = caseSensitive ? haystack : haystack.toLowerCase();
+  const target = caseSensitive ? needle : needle.toLowerCase();
+  const index = source.indexOf(target, start - 1);
+  return index >= 0 ? index + 1 : new SpreadsheetError(ErrorType.VALUE);
+}
+
+function replaceNthOccurrence(
+  text: string,
+  search: string,
+  replacement: string,
+  occurrence: number,
+): string {
+  let fromIndex = 0;
+  let matchIndex = -1;
+
+  for (let i = 0; i < occurrence; i++) {
+    matchIndex = text.indexOf(search, fromIndex);
+    if (matchIndex < 0) return text;
+    fromIndex = matchIndex + search.length;
+  }
+
+  return text.slice(0, matchIndex) + replacement + text.slice(matchIndex + search.length);
+}
+
 export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
     id: "concatenate",
     canonicalName: "CONCATENATE",
     category: "text",
+    aliases: ["CONCAT"],
     localizedNames: {
       en: ["CONCATENATE"],
       fr: ["CONCATENER"],
@@ -38,6 +74,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
         ? getCountArg(evaluate(args[1], ctx), ctx)
         : 1;
       if (isError(len)) return len;
+      if (len < 0) return new SpreadsheetError(ErrorType.VALUE);
       return coerceToText(text, ctx.numeric).slice(0, len);
     },
   },
@@ -57,6 +94,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
         ? getCountArg(evaluate(args[1], ctx), ctx)
         : 1;
       if (isError(len)) return len;
+      if (len < 0) return new SpreadsheetError(ErrorType.VALUE);
       const stringValue = coerceToText(text, ctx.numeric);
       return stringValue.slice(Math.max(0, stringValue.length - len));
     },
@@ -77,6 +115,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (isError(start)) return start;
       const len = getCountArg(evaluate(args[2], ctx), ctx);
       if (isError(len)) return len;
+      if (start < 1 || len < 0) return new SpreadsheetError(ErrorType.VALUE);
       return coerceToText(text, ctx.numeric).slice(start - 1, start - 1 + len);
     },
   },
@@ -107,7 +146,136 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
       if (isError(value)) return value;
-      return coerceToText(value, ctx.numeric).trim();
+      return coerceToText(value, ctx.numeric).trim().replace(/ +/g, " ");
+    },
+  },
+  {
+    id: "exact",
+    canonicalName: "EXACT",
+    category: "text",
+    localizedNames: {
+      en: ["EXACT"],
+      fr: ["EXACT"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
+      const left = evaluate(args[0], ctx);
+      if (isError(left)) return left;
+      const right = evaluate(args[1], ctx);
+      if (isError(right)) return right;
+      return coerceToText(left, ctx.numeric) === coerceToText(right, ctx.numeric);
+    },
+  },
+  {
+    id: "substitute",
+    canonicalName: "SUBSTITUTE",
+    category: "text",
+    localizedNames: {
+      en: ["SUBSTITUTE"],
+      fr: ["SUBSTITUE"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 3 || args.length > 4) return new SpreadsheetError(ErrorType.VALUE);
+      const text = evaluate(args[0], ctx);
+      if (isError(text)) return text;
+      const oldText = evaluate(args[1], ctx);
+      if (isError(oldText)) return oldText;
+      const newText = evaluate(args[2], ctx);
+      if (isError(newText)) return newText;
+      const sourceText = coerceToText(text, ctx.numeric);
+      const searchText = coerceToText(oldText, ctx.numeric);
+      const replacementText = coerceToText(newText, ctx.numeric);
+      if (searchText === "") return sourceText;
+      if (args.length === 3) {
+        return sourceText.split(searchText).join(replacementText);
+      }
+      const occurrence = getCountArg(evaluate(args[3], ctx), ctx);
+      if (isError(occurrence)) return occurrence;
+      if (occurrence < 1) return new SpreadsheetError(ErrorType.VALUE);
+      return replaceNthOccurrence(sourceText, searchText, replacementText, occurrence);
+    },
+  },
+  {
+    id: "replace",
+    canonicalName: "REPLACE",
+    category: "text",
+    localizedNames: {
+      en: ["REPLACE"],
+      fr: ["REMPLACE"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 4) return new SpreadsheetError(ErrorType.VALUE);
+      const text = evaluate(args[0], ctx);
+      if (isError(text)) return text;
+      const start = getCountArg(evaluate(args[1], ctx), ctx);
+      if (isError(start)) return start;
+      const len = getCountArg(evaluate(args[2], ctx), ctx);
+      if (isError(len)) return len;
+      const newText = evaluate(args[3], ctx);
+      if (isError(newText)) return newText;
+      if (start < 1 || len < 0) return new SpreadsheetError(ErrorType.VALUE);
+      const sourceText = coerceToText(text, ctx.numeric);
+      const replacementText = coerceToText(newText, ctx.numeric);
+      const startIndex = Math.min(sourceText.length, start - 1);
+      return sourceText.slice(0, startIndex) +
+        replacementText +
+        sourceText.slice(startIndex + len);
+    },
+  },
+  {
+    id: "find",
+    canonicalName: "FIND",
+    category: "text",
+    localizedNames: {
+      en: ["FIND"],
+      fr: ["TROUVE"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
+      const needle = evaluate(args[0], ctx);
+      if (isError(needle)) return needle;
+      const haystack = evaluate(args[1], ctx);
+      if (isError(haystack)) return haystack;
+      const start = args.length === 3
+        ? getCountArg(evaluate(args[2], ctx), ctx)
+        : 1;
+      if (isError(start)) return start;
+      const position = findTextPosition(
+        coerceToText(needle, ctx.numeric),
+        coerceToText(haystack, ctx.numeric),
+        start,
+        true,
+      );
+      if (isError(position)) return position;
+      return ctx.numeric.fromNumber(position);
+    },
+  },
+  {
+    id: "search",
+    canonicalName: "SEARCH",
+    category: "text",
+    localizedNames: {
+      en: ["SEARCH"],
+      fr: ["CHERCHE"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
+      const needle = evaluate(args[0], ctx);
+      if (isError(needle)) return needle;
+      const haystack = evaluate(args[1], ctx);
+      if (isError(haystack)) return haystack;
+      const start = args.length === 3
+        ? getCountArg(evaluate(args[2], ctx), ctx)
+        : 1;
+      if (isError(start)) return start;
+      const position = findTextPosition(
+        coerceToText(needle, ctx.numeric),
+        coerceToText(haystack, ctx.numeric),
+        start,
+        false,
+      );
+      if (isError(position)) return position;
+      return ctx.numeric.fromNumber(position);
     },
   },
   {

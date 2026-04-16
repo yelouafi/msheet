@@ -198,6 +198,16 @@ describe("parser", () => {
     }
   });
 
+  it("parses boolean functions when called", () => {
+    const ast = parseFormula("TRUE()");
+    expect(ast.type).toBe("functionCall");
+    if (ast.type === "functionCall") {
+      expect(ast.functionId).toBe("true");
+      expect(ast.sourceName).toBe("TRUE");
+      expect(ast.args).toHaveLength(0);
+    }
+  });
+
   it("keeps commas as argument separators in comma-separated function calls", () => {
     const ast = parseFormula("SUM(1,2)");
     expect(ast.type).toBe("functionCall");

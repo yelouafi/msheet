@@ -1,6 +1,27 @@
+import type { ASTNode } from "../ast";
+import type { CellValue } from "../../core/types";
 import type { FormulaFunctionDefinition } from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { collectNumbers, sumNumbers } from "./shared";
+import { isNumericValue } from "../../numeric";
+
+function countReferencedValue(value: CellValue): number | SpreadsheetError {
+  if (isError(value)) return value;
+  return typeof value === "number" || isNumericValue(value) ? 1 : 0;
+}
+
+function countArgumentValue(
+  arg: ASTNode,
+  value: CellValue,
+  ctx: Parameters<NonNullable<FormulaFunctionDefinition["impl"]>>[1],
+): number | SpreadsheetError {
+  if (isError(value)) return value;
+  if (arg.type === "number" || arg.type === "boolean") return 1;
+  if (arg.type === "string") {
+    return ctx.numeric.parseText(arg.value) !== null ? 1 : 0;
+  }
+  return typeof value === "number" || isNumericValue(value) ? 1 : 0;
+}
 
 export const AGGREGATE_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
@@ -79,9 +100,34 @@ export const AGGREGATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       fr: ["NB"],
     },
     impl: (args, ctx, evaluate) => {
-      const nums = collectNumbers(args, ctx, evaluate);
-      if (isError(nums)) return nums;
-      return ctx.numeric.fromNumber(nums.length);
+      let count = 0;
+      for (const arg of args) {
+        if (arg.type === "range") {
+          const values = ctx.getRangeValues(
+            arg.start.sheet ?? ctx.currentSheet,
+            Math.min(arg.start.row, arg.end.row),
+            Math.min(arg.start.col, arg.end.col),
+            Math.max(arg.start.row, arg.end.row),
+            Math.max(arg.start.col, arg.end.col),
+          );
+          for (const row of values) {
+            for (const value of row) {
+              const nextCount = countReferencedValue(value);
+              if (isError(nextCount)) return nextCount;
+              count += nextCount;
+            }
+          }
+          continue;
+        }
+
+        const value = evaluate(arg, ctx);
+        const nextCount = arg.type === "cellRef"
+          ? countReferencedValue(value)
+          : countArgumentValue(arg, value, ctx);
+        if (isError(nextCount)) return nextCount;
+        count += nextCount;
+      }
+      return ctx.numeric.fromNumber(count);
     },
   },
 ];

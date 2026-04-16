@@ -3,12 +3,16 @@ import type {
   SupportedFormulaLocale,
 } from "./function-definition";
 import { AGGREGATE_FUNCTIONS } from "./function-groups/aggregates";
+import { DATE_FUNCTIONS } from "./function-groups/date";
+import { INFORMATION_FUNCTIONS } from "./function-groups/information";
 import { LOGICAL_FUNCTIONS } from "./function-groups/logical";
 import { TEXT_FUNCTIONS } from "./function-groups/text";
 import { MATH_FUNCTIONS } from "./function-groups/math";
 
 export const FUNCTION_DEFINITIONS: FormulaFunctionDefinition[] = [
   ...AGGREGATE_FUNCTIONS,
+  ...DATE_FUNCTIONS,
+  ...INFORMATION_FUNCTIONS,
   ...LOGICAL_FUNCTIONS,
   ...TEXT_FUNCTIONS,
   ...MATH_FUNCTIONS,

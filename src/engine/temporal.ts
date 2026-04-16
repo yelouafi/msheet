@@ -133,6 +133,14 @@ function timePartsToSerial(hours24: number, minutes: number, seconds: number): n
   return ((hours24 * 3600) + (minutes * 60) + seconds) / SECONDS_PER_DAY;
 }
 
+export function buildDateSerial(year: number, month: number, day: number): number {
+  return datePartsToSerial(year, month, day);
+}
+
+export function buildTimeSerial(hours24: number, minutes: number, seconds: number): number {
+  return timePartsToSerial(hours24, minutes, seconds);
+}
+
 function detectDatePattern(
   locale: string,
 ): { dateOrder: DateOrder; dateSeparator: string } {
