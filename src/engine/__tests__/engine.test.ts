@@ -327,6 +327,54 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(localizedEngine, localizedSheetId, 0, 2)).toBeCloseTo(buildTimeSerial(15, 4, 5));
   });
 
+  it("evaluates criteria aggregate functions and canonicalizes French aliases", () => {
+    const localizedEngine = createEngine({
+      locale: "fr-FR",
+      decimalSeparator: ",",
+    });
+    const localizedSheetId = firstSheetId(localizedEngine);
+
+    localizedEngine.setCellInput(localizedSheetId, 0, 0, "pommes");
+    localizedEngine.setCellInput(localizedSheetId, 1, 0, "poires");
+    localizedEngine.setCellInput(localizedSheetId, 2, 0, "pomelos");
+    localizedEngine.setCellInput(localizedSheetId, 0, 1, "Tom");
+    localizedEngine.setCellInput(localizedSheetId, 1, 1, "Tom");
+    localizedEngine.setCellInput(localizedSheetId, 2, 1, "Sarah");
+    localizedEngine.setCellInput(localizedSheetId, 0, 2, "10");
+    localizedEngine.setCellInput(localizedSheetId, 1, 2, "20");
+    localizedEngine.setCellInput(localizedSheetId, 2, 2, "30");
+
+    localizedEngine.setCellInput(localizedSheetId, 0, 3, '=SOMME.SI(A1:A3;"po*";C1:C3)');
+    localizedEngine.setCellInput(localizedSheetId, 1, 3, '=NB.SI(A1:A3;"po*")');
+    localizedEngine.setCellInput(localizedSheetId, 2, 3, '=SOMME.SI.ENS(C1:C3;A1:A3;"po*";B1:B3;"Tom")');
+    localizedEngine.setCellInput(localizedSheetId, 3, 3, '=MOYENNE.SI.ENS(C1:C3;A1:A3;"po*";B1:B3;"Tom")');
+    localizedEngine.setCellInput(localizedSheetId, 4, 3, '=SOUS.TOTAL(9;C1:C3)');
+
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 3)?.input).toBe('=SUMIF(A1:A3,"po*",C1:C3)');
+    expect(localizedEngine.getCellData(localizedSheetId, 1, 3)?.input).toBe('=COUNTIF(A1:A3,"po*")');
+    expect(localizedEngine.getCellData(localizedSheetId, 2, 3)?.input).toBe('=SUMIFS(C1:C3,A1:A3,"po*",B1:B3,"Tom")');
+    expect(localizedEngine.getCellData(localizedSheetId, 3, 3)?.input).toBe('=AVERAGEIFS(C1:C3,A1:A3,"po*",B1:B3,"Tom")');
+    expect(localizedEngine.getCellData(localizedSheetId, 4, 3)?.input).toBe('=SUBTOTAL(9,C1:C3)');
+
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 3)).toBe(60);
+    expect(cellValue(localizedEngine, localizedSheetId, 1, 3)).toBe(3);
+    expect(cellValue(localizedEngine, localizedSheetId, 2, 3)).toBe(30);
+    expect(cellValue(localizedEngine, localizedSheetId, 3, 3)).toBe(15);
+    expect(cellValue(localizedEngine, localizedSheetId, 4, 3)).toBe(60);
+  });
+
+  it("evaluates AGGREGATE with ignore-errors behavior", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 1, 0, "=NA()");
+    engine.setCellInput(sheetId, 2, 0, "3");
+    engine.setCellInput(sheetId, 0, 1, "=AGGREGATE(9,6,A1:A3)");
+    engine.setCellInput(sheetId, 1, 1, "=AGGREGATE(9,4,A1:A3)");
+
+    expect(cellValue(engine, sheetId, 0, 1)).toBe(4);
+    expect(engine.getCellData(sheetId, 1, 1)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 1, 1)?.value as SpreadsheetError).type).toBe(ErrorType.NA);
+  });
+
   it("evaluates TODAY and NOW from the current clock and canonicalizes French aliases", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2024-01-02T15:04:05Z"));

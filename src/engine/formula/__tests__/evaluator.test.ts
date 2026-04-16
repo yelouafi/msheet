@@ -500,6 +500,116 @@ describe("evaluator", () => {
       expect(evalFormula("PRODUCT(A1:A3, 2)", cells)).toBe(6);
     });
 
+    it("SUMIF, COUNTIF, and AVERAGEIF apply single criteria", () => {
+      const cells = {
+        "0,0": 1,
+        "1,0": 3,
+        "2,0": 5,
+        "3,0": 7,
+        "0,1": 10,
+        "1,1": 20,
+        "2,1": 30,
+        "3,1": 40,
+      };
+      expect(evalFormula('SUMIF(A1:A4, ">3", B1:B4)', cells)).toBe(70);
+      expect(evalFormula('COUNTIF(A1:A4, ">=3")', cells)).toBe(3);
+      expect(evalFormula('AVERAGEIF(B1:B4, ">15")', cells)).toBe(30);
+    });
+
+    it("criteria functions support wildcards, blanks, and criteria references", () => {
+      const cells = {
+        "0,0": "apples",
+        "1,0": "apricots",
+        "2,0": "bananas",
+        "3,0": null,
+        "0,1": 1,
+        "1,1": 2,
+        "2,1": 3,
+        "3,1": 4,
+        "0,2": "ap*",
+      };
+      expect(evalFormula('COUNTIF(A1:A4, "ap*")', cells)).toBe(2);
+      expect(evalFormula('COUNTIF(A1:A4, "")', cells)).toBe(1);
+      expect(evalFormula("COUNTIF(A1:A4, C1)", cells)).toBe(2);
+      expect(evalFormula('SUMIF(A1:A4, "ap*", B1:B4)', cells)).toBe(3);
+    });
+
+    it("SUMIFS, COUNTIFS, and AVERAGEIFS apply multiple criteria", () => {
+      const cells = {
+        "0,0": "Apples",
+        "1,0": "Apples",
+        "2,0": "Bananas",
+        "3,0": "Carrots",
+        "0,1": "Tom",
+        "1,1": "Sarah",
+        "2,1": "Tom",
+        "3,1": "Tom",
+        "0,2": 5,
+        "1,2": 4,
+        "2,2": 22,
+        "3,2": 10,
+      };
+      expect(evalFormula('SUMIFS(C1:C4, A1:A4, "A*", B1:B4, "Tom")', cells)).toBe(5);
+      expect(evalFormula('COUNTIFS(A1:A4, "A*", B1:B4, "Tom")', cells)).toBe(1);
+      expect(evalFormula('AVERAGEIFS(C1:C4, B1:B4, "Tom", C1:C4, ">6")', cells)).toBe(16);
+    });
+
+    it("SUMIF and AVERAGEIF align optional result ranges from their top-left cell", () => {
+      const cells = {
+        "0,0": 1,
+        "1,0": 2,
+        "2,0": 3,
+        "0,1": 10,
+        "1,1": 20,
+        "2,1": 30,
+      };
+      expect(evalFormula('SUMIF(A1:A3, ">1", B1)', cells)).toBe(50);
+      expect(evalFormula('AVERAGEIF(A1:A3, ">1", B1)', cells)).toBe(25);
+    });
+
+    it("SUBTOTAL dispatches to supported aggregate functions", () => {
+      const cells = {
+        "0,0": 1,
+        "1,0": 2,
+        "2,0": 3,
+        "3,0": null,
+        "4,0": "hello",
+      };
+      expect(evalFormula("SUBTOTAL(9, A1:A5)", cells)).toBe(6);
+      expect(evalFormula("SUBTOTAL(1, A1:A3)", cells)).toBe(2);
+      expect(evalFormula("SUBTOTAL(2, A1:A5)", cells)).toBe(3);
+      expect(evalFormula("SUBTOTAL(3, A1:A5)", cells)).toBe(4);
+      expect(evalFormula("SUBTOTAL(109, A1:A5)", cells)).toBe(6);
+    });
+
+    it("AGGREGATE can ignore errors for supported functions", () => {
+      const cells = {
+        "0,0": 1,
+        "1,0": new SpreadsheetError(ErrorType.NA),
+        "2,0": 3,
+      };
+      expect(evalFormula("AGGREGATE(9, 6, A1:A3)", cells)).toBe(4);
+      const result = evalFormula("AGGREGATE(9, 4, A1:A3)", cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NA);
+    });
+
+    it("localized French criteria and subtotal function names resolve", () => {
+      const cells = {
+        "0,0": "pommes",
+        "1,0": "poires",
+        "2,0": "pomelos",
+        "0,1": 10,
+        "1,1": 20,
+        "2,1": 30,
+      };
+      expect(evalFormula('SOMME.SI(A1:A3;"po*";B1:B3)', cells, { decimalSeparator: "," })).toBe(60);
+      expect(evalFormula('NB.SI(A1:A3;"po*")', cells, { decimalSeparator: "," })).toBe(3);
+      expect(evalFormula('MOYENNE.SI(B1:B3;">15")', cells, { decimalSeparator: "," })).toBe(25);
+      expect(evalFormula('SOUS.TOTAL(9;B1:B3)', cells, { decimalSeparator: "," })).toBe(60);
+      expect(evalFormula('AGREGAT(9;6;B1:B3)', cells, { decimalSeparator: "," })).toBe(60);
+    });
+
     it("CLEAN strips ASCII control characters", () => {
       expect(evalFormula('CLEAN("a' + "\u0000" + 'b' + "\u0007" + 'c")')).toBe("abc");
     });
