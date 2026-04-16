@@ -67,6 +67,8 @@ describe("parser", () => {
   it("parses boolean literals", () => {
     expect(parseFormula("TRUE")).toMatchObject({ type: "boolean", value: true });
     expect(parseFormula("FALSE")).toMatchObject({ type: "boolean", value: false });
+    expect(parseFormula("VRAI")).toMatchObject({ type: "boolean", value: true });
+    expect(parseFormula("FAUX")).toMatchObject({ type: "boolean", value: false });
   });
 
   it("parses cell references", () => {
@@ -147,7 +149,8 @@ describe("parser", () => {
     const ast = parseFormula("SUM(A1:A10)");
     expect(ast.type).toBe("functionCall");
     if (ast.type === "functionCall") {
-      expect(ast.name).toBe("SUM");
+      expect(ast.functionId).toBe("sum");
+      expect(ast.sourceName).toBe("SUM");
       expect(ast.args.length).toBe(1);
       expect(ast.args[0].type).toBe("range");
     }
@@ -157,8 +160,19 @@ describe("parser", () => {
     const ast = parseFormula("IF(A1 > 0, A1, 0)");
     expect(ast.type).toBe("functionCall");
     if (ast.type === "functionCall") {
-      expect(ast.name).toBe("IF");
+      expect(ast.functionId).toBe("if");
+      expect(ast.sourceName).toBe("IF");
       expect(ast.args.length).toBe(3);
+    }
+  });
+
+  it("parses localized French function calls", () => {
+    const ast = parseFormula("SOMME(A1;B1)");
+    expect(ast.type).toBe("functionCall");
+    if (ast.type === "functionCall") {
+      expect(ast.functionId).toBe("sum");
+      expect(ast.sourceName).toBe("SOMME");
+      expect(ast.args.length).toBe(2);
     }
   });
 

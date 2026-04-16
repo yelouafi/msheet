@@ -3,6 +3,8 @@ import type { CellRef } from "../core/types";
 import { ErrorType } from "../core/errors";
 import { Token, TokenType } from "./tokens";
 import { letterToCol } from "../core/cell-address";
+import { resolveFunctionDefinition } from "./functions";
+import { resolveBooleanLiteral } from "./localization";
 
 export function parse(tokens: Token[]): ASTNode {
   let pos = 0;
@@ -140,7 +142,11 @@ export function parse(tokens: Token[]): ASTNode {
     // Boolean
     if (token.type === TokenType.Boolean) {
       advance();
-      return { type: "boolean", value: token.value === "TRUE", span: { start: token.position, end: token.position + token.value.length } };
+      return {
+        type: "boolean",
+        value: resolveBooleanLiteral(token.value) ?? false,
+        span: { start: token.position, end: token.position + token.value.length },
+      };
     }
 
     // Error literal
@@ -204,7 +210,13 @@ export function parse(tokens: Token[]): ASTNode {
           }
         }
         const rParen = expect(TokenType.RParen);
-        return { type: "functionCall", name: token.value.toUpperCase(), args, span: { start: startPos, end: rParen.position + 1 } };
+        return {
+          type: "functionCall",
+          functionId: resolveFunctionDefinition(token.value)?.id ?? null,
+          sourceName: token.value,
+          args,
+          span: { start: startPos, end: rParen.position + 1 },
+        };
       }
 
       throw new Error(`Unexpected identifier '${token.value}' at position ${token.position}`);

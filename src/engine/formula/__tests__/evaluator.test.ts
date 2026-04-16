@@ -60,6 +60,8 @@ describe("evaluator", () => {
     it("evaluates booleans", () => {
       expect(evalFormula("TRUE")).toBe(true);
       expect(evalFormula("FALSE")).toBe(false);
+      expect(evalFormula("VRAI")).toBe(true);
+      expect(evalFormula("FAUX")).toBe(false);
     });
   });
 
@@ -116,6 +118,11 @@ describe("evaluator", () => {
       expect(evalFormula("SUM(A1:A3)", cells)).toBe(6);
     });
 
+    it("localized French SUM with semicolon separators", () => {
+      const cells = { "0,0": 1, "0,1": 2, "0,2": 3 };
+      expect(evalFormula("SOMME(A1;B1;C1)", cells)).toBe(6);
+    });
+
     it("AVG", () => {
       const cells = { "0,0": 10, "1,0": 20, "2,0": 30 };
       expect(evalFormula("AVG(A1:A3)", cells)).toBe(20);
@@ -142,6 +149,10 @@ describe("evaluator", () => {
 
     it("IF false branch", () => {
       expect(evalFormula("IF(FALSE, 1, 2)")).toBe(2);
+    });
+
+    it("localized French IF", () => {
+      expect(evalFormula("SI(VRAI; 1; 2)")).toBe(1);
     });
 
     it("IF with condition expression", () => {

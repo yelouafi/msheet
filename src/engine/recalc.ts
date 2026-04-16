@@ -2,7 +2,11 @@ import type { CellData, CellValue, Worksheet } from "./core/types";
 import { cellKey, sheetCellKey } from "./core/cell-address";
 import { SpreadsheetError, ErrorType } from "./core/errors";
 import type { ASTNode } from "./formula/ast";
-import { getFormulaExpression, normalizeFormulaInput } from "./formula/input";
+import {
+  canonicalizeFormulaInput,
+  getFormulaExpression,
+  normalizeFormulaInput,
+} from "./formula/input";
 import { tokenize } from "./formula/tokenizer";
 import { parse } from "./formula/parser";
 import { evaluate, EvalContext } from "./formula/evaluator";
@@ -16,6 +20,7 @@ import {
 } from "./numeric";
 import type { DateOrderPreference } from "./temporal";
 import { parseTemporalInput } from "./temporal";
+import { resolveBooleanLiteral } from "./formula/localization";
 
 function applyAutoDisplayFormat(
   cell: CellData,
@@ -64,6 +69,7 @@ export function parseInput(
 
   const formulaExpression = getFormulaExpression(input);
   if (formulaExpression !== null) {
+    cell.input = canonicalizeFormulaInput(cell.input);
     cell.value = null;
     applyAutoDisplayFormat(cell);
     return;
@@ -94,8 +100,12 @@ export function parseInput(
   }
 
   // Try to parse as boolean
-  if (input.toUpperCase() === "TRUE") { cell.value = true; applyAutoDisplayFormat(cell); return; }
-  if (input.toUpperCase() === "FALSE") { cell.value = false; applyAutoDisplayFormat(cell); return; }
+  const booleanValue = resolveBooleanLiteral(input);
+  if (booleanValue !== null) {
+    cell.value = booleanValue;
+    applyAutoDisplayFormat(cell);
+    return;
+  }
 
   // Otherwise it's a string
   cell.value = input;

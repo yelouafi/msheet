@@ -1,4 +1,5 @@
 import { Token, TokenType } from "./tokens";
+import { resolveBooleanLiteral } from "./localization";
 
 const CELL_REF_RE = /^(\$?)([A-Z]+)(\$?)(\d+)/i;
 const ERROR_LITERAL_RE = /^(#REF!|#DIV\/0!|#VALUE!|#NAME\?|#NULL!|#CYCLE!)/i;
@@ -132,13 +133,12 @@ export function tokenize(input: string): Token[] {
         }
       }
 
-      // Identifier: letters, digits, underscores
-      while (pos < input.length && isAlphaNumeric(input[pos])) pos++;
+      // Identifier: letters, digits, underscores, dots
+      while (pos < input.length && isIdentifierContinue(input[pos])) pos++;
       const word = input.slice(start, pos);
-      const upper = word.toUpperCase();
 
-      if (upper === "TRUE" || upper === "FALSE") {
-        tokens.push({ type: TokenType.Boolean, value: upper, position: start });
+      if (resolveBooleanLiteral(word) !== null) {
+        tokens.push({ type: TokenType.Boolean, value: word, position: start });
       } else {
         // Could be a sheet name (followed by !) or a function name
         tokens.push({ type: TokenType.Identifier, value: word, position: start });
@@ -158,7 +158,10 @@ export function tokenize(input: string): Token[] {
       case "&": tokens.push({ type: TokenType.Ampersand, value: "&", position: start }); pos++; break;
       case "(": tokens.push({ type: TokenType.LParen, value: "(", position: start }); pos++; break;
       case ")": tokens.push({ type: TokenType.RParen, value: ")", position: start }); pos++; break;
-      case ",": tokens.push({ type: TokenType.Comma, value: ",", position: start }); pos++; break;
+      case ",":
+      case ";":
+        tokens.push({ type: TokenType.Comma, value: ch, position: start }); pos++;
+        break;
       case ":": tokens.push({ type: TokenType.Colon, value: ":", position: start }); pos++; break;
       case "!": tokens.push({ type: TokenType.Exclamation, value: "!", position: start }); pos++; break;
       case ">":
@@ -194,9 +197,13 @@ function isDigit(ch: string): boolean {
 }
 
 function isAlpha(ch: string): boolean {
-  return (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || ch === "_";
+  return /[\p{L}_]/u.test(ch);
 }
 
 function isAlphaNumeric(ch: string): boolean {
   return isAlpha(ch) || isDigit(ch);
+}
+
+function isIdentifierContinue(ch: string): boolean {
+  return isAlphaNumeric(ch) || ch === ".";
 }

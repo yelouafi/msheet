@@ -41,6 +41,19 @@ describe("tokenizer", () => {
     expect(tokens[0]).toEqual({ type: TokenType.Boolean, value: "FALSE", position: 0 });
   });
 
+  it("tokenizes localized French booleans", () => {
+    expect(tokenize("VRAI")[0]).toEqual({
+      type: TokenType.Boolean,
+      value: "VRAI",
+      position: 0,
+    });
+    expect(tokenize("FAUX")[0]).toEqual({
+      type: TokenType.Boolean,
+      value: "FAUX",
+      position: 0,
+    });
+  });
+
   it("tokenizes cell references", () => {
     const tokens = tokenize("A1");
     expect(tokens[0]).toEqual({ type: TokenType.CellRef, value: "A1", position: 0 });
@@ -99,6 +112,18 @@ describe("tokenizer", () => {
       TokenType.CellRef, TokenType.RParen,
       TokenType.EOF,
     ]);
+  });
+
+  it("treats semicolons as argument separators", () => {
+    const tokens = tokenize("SOMME(A1;B10)");
+    const types = tokens.map((t) => t.type);
+    expect(types).toEqual([
+      TokenType.Identifier, TokenType.LParen,
+      TokenType.CellRef, TokenType.Comma,
+      TokenType.CellRef, TokenType.RParen,
+      TokenType.EOF,
+    ]);
+    expect(tokens[3]).toEqual({ type: TokenType.Comma, value: ";", position: 8 });
   });
 
   it("tokenizes ampersand", () => {

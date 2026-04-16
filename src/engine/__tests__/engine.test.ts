@@ -51,6 +51,14 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 0, 2)).toBe(true);
   });
 
+  it("accepts localized French booleans as scalar cell values", () => {
+    engine.setCellInput(sheetId, 0, 0, "VRAI");
+    engine.setCellInput(sheetId, 0, 1, "FAUX");
+
+    expect(cellValue(engine, sheetId, 0, 0)).toBe(true);
+    expect(cellValue(engine, sheetId, 0, 1)).toBe(false);
+  });
+
   it("parses spreadsheet numeric literals while rejecting JS-only ones", () => {
     engine.setCellInput(sheetId, 0, 0, "1e3");
     engine.setCellInput(sheetId, 0, 1, "0x10");
@@ -263,6 +271,22 @@ describe("SpreadsheetEngine cell evaluation", () => {
 
     expect(engine.getCellData(sheetId, 0, 2)?.input).toBe("=A1+B1");
     expect(cellValue(engine, sheetId, 0, 2)).toBe(30);
+  });
+
+  it("canonicalizes localized French formulas on storage", () => {
+    engine.setCellInput(sheetId, 0, 0, "10");
+    engine.setCellInput(sheetId, 0, 1, "20");
+    engine.setCellInput(sheetId, 0, 2, "=SOMME(A1;B1)");
+
+    expect(engine.getCellData(sheetId, 0, 2)?.input).toBe("=SUM(A1,B1)");
+    expect(cellValue(engine, sheetId, 0, 2)).toBe(30);
+  });
+
+  it("canonicalizes localized French logical formulas on storage", () => {
+    engine.setCellInput(sheetId, 0, 0, "=SI(VRAI; 1; 2)");
+
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("=IF(TRUE, 1, 2)");
+    expect(cellValue(engine, sheetId, 0, 0)).toBe(1);
   });
 
   it("detects circular references", () => {

@@ -68,7 +68,8 @@ export interface PostfixOpNode {
 
 export interface FunctionCallNode {
   type: "functionCall";
-  name: string;
+  functionId: string | null;
+  sourceName: string;
   args: ASTNode[];
   span: Span;
 }

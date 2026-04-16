@@ -1,7 +1,7 @@
 import type { ASTNode } from "./ast";
 import type { CellValue } from "../core/types";
 import { SpreadsheetError, ErrorType, isError } from "../core/errors";
-import { FUNCTIONS } from "./functions";
+import { getFunctionDefinition } from "./functions";
 import {
   coerceToNumeric,
   coerceToText,
@@ -59,9 +59,11 @@ export function evaluate(node: ASTNode, ctx: EvalContext): CellValue {
         return evaluateBinaryOp(node.op, node.left, node.right, ctx);
 
       case "functionCall": {
-        const fn = FUNCTIONS[node.name];
-        if (!fn) return new SpreadsheetError(ErrorType.NAME, `Unknown function: ${node.name}`);
-        return fn(node.args, ctx, evaluate);
+        const definition = getFunctionDefinition(node.functionId);
+        if (!definition) {
+          return new SpreadsheetError(ErrorType.NAME, `Unknown function: ${node.sourceName}`);
+        }
+        return definition.impl(node.args, ctx, evaluate);
       }
     }
   } catch {

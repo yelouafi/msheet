@@ -1,3 +1,8 @@
+import { resolveFunctionDefinition, getLocalizedFunctionName } from "./functions";
+import { getCanonicalBooleanLiteral, resolveBooleanLiteral } from "./localization";
+import { tokenize } from "./tokenizer";
+import { TokenType } from "./tokens";
+
 export interface FormulaInputParts {
   prefix: "=" | "+";
   prefixIndex: number;
@@ -31,4 +36,55 @@ export function normalizeFormulaInput(input: string): string {
   if (!parts || parts.prefix === "=") return input;
 
   return `${input.slice(0, parts.prefixIndex)}=${input.slice(parts.prefixIndex + 1)}`;
+}
+
+export function canonicalizeFormulaInput(input: string): string {
+  const normalized = normalizeFormulaInput(input);
+  const parts = getFormulaInputParts(normalized);
+  if (!parts) return normalized;
+
+  let tokens;
+  try {
+    tokens = tokenize(parts.expression);
+  } catch {
+    return normalized;
+  }
+
+  const prefix = normalized.slice(0, parts.prefixIndex + 1);
+  const body = parts.expression;
+  let cursor = 0;
+  let changed = false;
+  let result = "";
+
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (token.type === TokenType.EOF) break;
+
+    result += body.slice(cursor, token.position);
+    let replacement = body.slice(token.position, token.position + token.value.length);
+
+    if (token.type === TokenType.Boolean) {
+      const value = resolveBooleanLiteral(token.value);
+      if (value !== null) {
+        replacement = getCanonicalBooleanLiteral(value);
+      }
+    } else if (token.type === TokenType.Identifier && tokens[i + 1]?.type === TokenType.LParen) {
+      const definition = resolveFunctionDefinition(token.value);
+      const canonicalName = definition
+        ? getLocalizedFunctionName(definition.id, "en")
+        : null;
+      if (canonicalName) {
+        replacement = canonicalName;
+      }
+    } else if (token.type === TokenType.Comma) {
+      replacement = ",";
+    }
+
+    changed ||= replacement !== body.slice(token.position, token.position + token.value.length);
+    result += replacement;
+    cursor = token.position + token.value.length;
+  }
+
+  result += body.slice(cursor);
+  return changed ? `${prefix}${result}` : normalized;
 }
