@@ -262,6 +262,19 @@ describe("evaluator", () => {
       expect(evalFormula('IFERROR(10, 99)')).toBe(10);
     });
 
+    it("NA returns #N/A and IFNA only catches that error type", () => {
+      let result = evalFormula("NA()");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NA);
+
+      expect(evalFormula("IFNA(NA(), 99)")).toBe(99);
+      expect(evalFormula("IFNA(10, FIND(\"x\", \"abc\"))")).toBe(10);
+
+      result = evalFormula('IFNA(FIND("x", "abc"), 99)');
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    });
+
     it("XOR returns true when an odd number of arguments are truthy", () => {
       expect(evalFormula("XOR(TRUE, FALSE, TRUE)")).toBe(false);
       expect(evalFormula("XOR(TRUE, 0, 2)")).toBe(false);
@@ -274,10 +287,10 @@ describe("evaluator", () => {
       expect(evalFormula('IFS(TRUE, 1, FIND("x", "abc"), 2)')).toBe(1);
     });
 
-    it("IFS returns #VALUE! when no condition matches until #N/A exists", () => {
+    it("IFS returns #N/A when no condition matches", () => {
       const result = evalFormula("IFS(FALSE, 1, 0, 2)");
       expect(result).toBeInstanceOf(SpreadsheetError);
-      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NA);
     });
 
     it("SWITCH matches cases, falls back to defaults, and stays lazy", () => {
@@ -287,10 +300,10 @@ describe("evaluator", () => {
       expect(evalFormula('SWITCH(1, 1, 10, FIND("x", "abc"), 20)')).toBe(10);
     });
 
-    it("SWITCH returns #VALUE! when no case matches and no default is provided", () => {
+    it("SWITCH returns #N/A when no case matches and no default is provided", () => {
       const result = evalFormula("SWITCH(3, 1, 10, 2, 20)");
       expect(result).toBeInstanceOf(SpreadsheetError);
-      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NA);
     });
 
     it("CHAR and CODE convert between text and character codes", () => {
@@ -383,14 +396,17 @@ describe("evaluator", () => {
       expect(evalFormula('REPT("ab", 0)')).toBe("");
     });
 
-    it("ISERROR, ISERR, ISLOGICAL, ISNONTEXT, and TYPE", () => {
+    it("ISERROR, ISERR, ISNA, ISLOGICAL, ISNONTEXT, and TYPE", () => {
       expect(evalFormula('ISERROR(FIND("x", "abc"))')).toBe(true);
       expect(evalFormula('ISERR(FIND("x", "abc"))')).toBe(true);
+      expect(evalFormula("ISNA(NA())")).toBe(true);
+      expect(evalFormula("ISERR(NA())")).toBe(false);
       expect(evalFormula("ISLOGICAL(TRUE)")).toBe(true);
       expect(evalFormula("ISNONTEXT(A1)")).toBe(true);
       expect(evalFormula('TYPE("hello")')).toBe(2);
       expect(evalFormula("TYPE(TRUE)")).toBe(4);
       expect(evalFormula('TYPE(FIND("x", "abc"))')).toBe(16);
+      expect(evalFormula("TYPE(NA())")).toBe(16);
       expect(evalFormula("TYPE(A1:B2)")).toBe(64);
     });
 

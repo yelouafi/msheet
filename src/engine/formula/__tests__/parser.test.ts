@@ -3,6 +3,7 @@ import type { FormulaDialectOptions } from "../dialect";
 import { tokenize } from "../tokenizer";
 import { parse } from "../parser";
 import type { ASTNode } from "../ast";
+import { ErrorType } from "../../core/errors";
 
 function parseFormula(input: string, options: FormulaDialectOptions = {}): ASTNode {
   return parse(tokenize(input, options));
@@ -79,6 +80,10 @@ describe("parser", () => {
     expect(parseFormula("FALSE")).toMatchObject({ type: "boolean", value: false });
     expect(parseFormula("VRAI")).toMatchObject({ type: "boolean", value: true });
     expect(parseFormula("FAUX")).toMatchObject({ type: "boolean", value: false });
+  });
+
+  it("parses #N/A error literals", () => {
+    expect(parseFormula("#N/A")).toMatchObject({ type: "error", errorType: ErrorType.NA });
   });
 
   it("parses cell references", () => {

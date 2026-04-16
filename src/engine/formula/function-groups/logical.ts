@@ -84,6 +84,20 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
   },
   {
+    id: "ifna",
+    canonicalName: "IFNA",
+    category: "logical",
+    localizedNames: {
+      en: ["IFNA"],
+      fr: ["SI.NON.DISP"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
+      const value = evaluate(args[0], ctx);
+      return isError(value) && value.type === ErrorType.NA ? evaluate(args[1], ctx) : value;
+    },
+  },
+  {
     id: "and",
     canonicalName: "AND",
     category: "logical",
@@ -158,8 +172,7 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
         }
       }
 
-      // Excel/Sheets return #N/A here; until that exists in the error model, use #VALUE!.
-      return new SpreadsheetError(ErrorType.VALUE, "IFS did not find a matching condition");
+      return new SpreadsheetError(ErrorType.NA, "IFS did not find a matching condition");
     },
   },
   {
@@ -194,8 +207,7 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
         return evaluate(args[defaultIndex], ctx);
       }
 
-      // Excel/Sheets return #N/A here; until that exists in the error model, use #VALUE!.
-      return new SpreadsheetError(ErrorType.VALUE, "SWITCH did not find a matching case");
+      return new SpreadsheetError(ErrorType.NA, "SWITCH did not find a matching case");
     },
   },
   {

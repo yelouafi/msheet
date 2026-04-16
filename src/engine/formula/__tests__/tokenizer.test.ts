@@ -82,6 +82,14 @@ describe("tokenizer", () => {
     ]);
   });
 
+  it("tokenizes #N/A error literals", () => {
+    expect(tokenizeFormula("#N/A")[0]).toEqual({
+      type: TokenType.Error,
+      value: "#N/A",
+      position: 0,
+    });
+  });
+
   it("tokenizes cell references", () => {
     const tokens = tokenizeFormula("A1");
     expect(tokens[0]).toEqual({ type: TokenType.CellRef, value: "A1", position: 0 });

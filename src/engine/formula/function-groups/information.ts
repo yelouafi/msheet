@@ -22,6 +22,19 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
   },
   {
+    id: "na",
+    canonicalName: "NA",
+    category: "information",
+    localizedNames: {
+      en: ["NA"],
+      fr: ["NA"],
+    },
+    impl: (args) => {
+      if (args.length !== 0) return new SpreadsheetError(ErrorType.VALUE);
+      return new SpreadsheetError(ErrorType.NA);
+    },
+  },
+  {
     id: "isblank",
     canonicalName: "ISBLANK",
     category: "information",
@@ -86,8 +99,22 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      // Until #N/A exists in the error model, ISERR matches ISERROR.
-      return isError(evaluate(args[0], ctx));
+      const value = evaluate(args[0], ctx);
+      return isError(value) && value.type !== ErrorType.NA;
+    },
+  },
+  {
+    id: "isna",
+    canonicalName: "ISNA",
+    category: "information",
+    localizedNames: {
+      en: ["ISNA"],
+      fr: ["ESTNA"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = evaluate(args[0], ctx);
+      return isError(value) && value.type === ErrorType.NA;
     },
   },
   {

@@ -368,6 +368,35 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 1, 1)).toBe(66);
   });
 
+  it("evaluates #N/A-aware functions and no-match branches end to end", () => {
+    const localizedEngine = createEngine({ locale: "fr-FR" });
+    const localizedSheetId = firstSheetId(localizedEngine);
+
+    localizedEngine.setCellInput(localizedSheetId, 0, 0, "=NA()");
+    localizedEngine.setCellInput(localizedSheetId, 0, 1, "=ESTNA(A1)");
+    localizedEngine.setCellInput(localizedSheetId, 0, 2, "=ESTERR(A1)");
+    localizedEngine.setCellInput(localizedSheetId, 1, 0, "=SI.NON.DISP(A1;99)");
+    localizedEngine.setCellInput(localizedSheetId, 1, 1, "=IFS(FALSE;1)");
+    localizedEngine.setCellInput(localizedSheetId, 1, 2, '=SWITCH("x";"a";1;"b";2)');
+
+    expect(localizedEngine.getCellData(localizedSheetId, 1, 0)?.input).toBe("=IFNA(A1,99)");
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 1)).toBe(true);
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 2)).toBe(false);
+    expect(cellValue(localizedEngine, localizedSheetId, 1, 0)).toBe(99);
+
+    let value = cellValue(localizedEngine, localizedSheetId, 0, 0);
+    expect(value).toBeInstanceOf(SpreadsheetError);
+    expect((value as SpreadsheetError).type).toBe(ErrorType.NA);
+
+    value = cellValue(localizedEngine, localizedSheetId, 1, 1);
+    expect(value).toBeInstanceOf(SpreadsheetError);
+    expect((value as SpreadsheetError).type).toBe(ErrorType.NA);
+
+    value = cellValue(localizedEngine, localizedSheetId, 1, 2);
+    expect(value).toBeInstanceOf(SpreadsheetError);
+    expect((value as SpreadsheetError).type).toBe(ErrorType.NA);
+  });
+
   it("evaluates date parts and updated COUNT semantics in formulas", () => {
     engine.setCellInput(sheetId, 0, 0, "1/2/2024");
     engine.setCellInput(sheetId, 1, 0, "hello");
