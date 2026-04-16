@@ -241,6 +241,21 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 0, 1)).toBe(40);
   });
 
+  it("evaluates exponentiation inside formulas", () => {
+    engine.setCellInput(sheetId, 0, 0, "12");
+    engine.setCellInput(sheetId, 0, 1, "=A1^2");
+
+    expect(cellValue(engine, sheetId, 0, 1)).toBe(144);
+  });
+
+  it("applies postfix percent to formula expressions", () => {
+    engine.setCellInput(sheetId, 0, 0, "10");
+    engine.setCellInput(sheetId, 0, 1, "=A1+5");
+    engine.setCellInput(sheetId, 0, 2, "=(A1+5)%");
+
+    expect(cellValue(engine, sheetId, 0, 2)).toBe(0.15);
+  });
+
   it("treats a leading plus as formula shorthand and canonicalizes storage", () => {
     engine.setCellInput(sheetId, 0, 0, "10");
     engine.setCellInput(sheetId, 0, 1, "20");

@@ -78,6 +78,9 @@ function collectRefsFromAST(node: ASTNode, out: { start: number; end: number; ce
     case "unaryOp":
       collectRefsFromAST(node.operand, out);
       break;
+    case "postfixOp":
+      collectRefsFromAST(node.operand, out);
+      break;
     case "functionCall":
       for (const arg of node.args) collectRefsFromAST(arg, out);
       break;

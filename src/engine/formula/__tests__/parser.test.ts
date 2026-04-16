@@ -16,8 +16,48 @@ describe("parser", () => {
     expect(parseFormula("1.2e3")).toMatchObject({ type: "number", literal: "1.2e3" });
   });
 
-  it("parses percent number literals", () => {
-    expect(parseFormula("20%")).toMatchObject({ type: "number", literal: "20%" });
+  it("parses postfix percent", () => {
+    expect(parseFormula("20%")).toMatchObject({
+      type: "postfixOp",
+      op: "%",
+      operand: { type: "number", literal: "20" },
+    });
+  });
+
+  it("parses exponentiation", () => {
+    expect(parseFormula("A1^2")).toMatchObject({
+      type: "binaryOp",
+      op: "^",
+      left: { type: "cellRef" },
+      right: { type: "number", literal: "2" },
+    });
+  });
+
+  it("gives postfix percent higher precedence than exponentiation", () => {
+    expect(parseFormula("20%^2")).toMatchObject({
+      type: "binaryOp",
+      op: "^",
+      left: {
+        type: "postfixOp",
+        op: "%",
+        operand: { type: "number", literal: "20" },
+      },
+      right: { type: "number", literal: "2" },
+    });
+  });
+
+  it("chains exponentiation left to right", () => {
+    expect(parseFormula("2^3^2")).toMatchObject({
+      type: "binaryOp",
+      op: "^",
+      left: {
+        type: "binaryOp",
+        op: "^",
+        left: { type: "number", literal: "2" },
+        right: { type: "number", literal: "3" },
+      },
+      right: { type: "number", literal: "2" },
+    });
   });
 
   it("parses string literals", () => {

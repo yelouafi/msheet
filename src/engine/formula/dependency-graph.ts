@@ -38,6 +38,9 @@ function walk(node: ASTNode, currentSheet: string, deps: Set<string>): void {
     case "unaryOp":
       walk(node.operand, currentSheet, deps);
       break;
+    case "postfixOp":
+      walk(node.operand, currentSheet, deps);
+      break;
     case "functionCall":
       for (const arg of node.args) {
         walk(arg, currentSheet, deps);

@@ -84,9 +84,6 @@ export function tokenize(input: string): Token[] {
           pos = exponentStart;
         }
       }
-      if (pos < input.length && input[pos] === "%") {
-        pos++;
-      }
       tokens.push({ type: TokenType.Number, value: input.slice(start, pos), position: start });
       continue;
     }
@@ -156,6 +153,8 @@ export function tokenize(input: string): Token[] {
       case "-": tokens.push({ type: TokenType.Minus, value: "-", position: start }); pos++; break;
       case "*": tokens.push({ type: TokenType.Star, value: "*", position: start }); pos++; break;
       case "/": tokens.push({ type: TokenType.Slash, value: "/", position: start }); pos++; break;
+      case "^": tokens.push({ type: TokenType.Caret, value: "^", position: start }); pos++; break;
+      case "%": tokens.push({ type: TokenType.Percent, value: "%", position: start }); pos++; break;
       case "&": tokens.push({ type: TokenType.Ampersand, value: "&", position: start }); pos++; break;
       case "(": tokens.push({ type: TokenType.LParen, value: "(", position: start }); pos++; break;
       case ")": tokens.push({ type: TokenType.RParen, value: ")", position: start }); pos++; break;

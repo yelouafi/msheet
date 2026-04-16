@@ -49,7 +49,7 @@ describe("evaluator", () => {
       expect(evalFormula("1.2e3")).toBe(1200);
     });
 
-    it("evaluates percent numbers", () => {
+    it("evaluates postfix percent", () => {
       expect(evalFormula("20%")).toBe(0.2);
     });
 
@@ -68,6 +68,10 @@ describe("evaluator", () => {
     it("subtracts", () => expect(evalFormula("10 - 3")).toBe(7));
     it("multiplies", () => expect(evalFormula("4 * 5")).toBe(20));
     it("multiplies by percent literals", () => expect(evalFormula("200 * 20%")).toBe(40));
+    it("applies postfix percent to expressions", () => expect(evalFormula("(10 + 5)%")).toBe(0.15));
+    it("evaluates exponentiation", () => expect(evalFormula("2^3")).toBe(8));
+    it("gives postfix percent higher precedence than exponentiation", () => expect(evalFormula("20%^2")).toBeCloseTo(0.04));
+    it("chains exponentiation left to right", () => expect(evalFormula("2^3^2")).toBe(64));
     it("divides", () => expect(evalFormula("10 / 4")).toBe(2.5));
     it("respects precedence", () => expect(evalFormula("1 + 2 * 3")).toBe(7));
     it("respects parentheses", () => expect(evalFormula("(1 + 2) * 3")).toBe(9));

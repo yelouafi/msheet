@@ -20,7 +20,10 @@ describe("tokenizer", () => {
 
   it("tokenizes percent numbers", () => {
     const tokens = tokenize("20%");
-    expect(tokens[0]).toEqual({ type: TokenType.Number, value: "20%", position: 0 });
+    expect(tokens.slice(0, 2)).toEqual([
+      { type: TokenType.Number, value: "20", position: 0 },
+      { type: TokenType.Percent, value: "%", position: 2 },
+    ]);
   });
 
   it("tokenizes string literals", () => {
@@ -62,6 +65,18 @@ describe("tokenizer", () => {
       TokenType.Number, TokenType.Star,
       TokenType.Number, TokenType.Slash,
       TokenType.Number, TokenType.EOF,
+    ]);
+  });
+
+  it("tokenizes exponentiation and postfix percent", () => {
+    const tokens = tokenize("A1^2%");
+    const types = tokens.map((t) => t.type);
+    expect(types).toEqual([
+      TokenType.CellRef,
+      TokenType.Caret,
+      TokenType.Number,
+      TokenType.Percent,
+      TokenType.EOF,
     ]);
   });
 

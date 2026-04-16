@@ -46,7 +46,7 @@ export interface RangeNode {
 
 export interface BinaryOpNode {
   type: "binaryOp";
-  op: "+" | "-" | "*" | "/" | "&" | ">" | "<" | ">=" | "<=" | "=" | "<>";
+  op: "+" | "-" | "*" | "/" | "^" | "&" | ">" | "<" | ">=" | "<=" | "=" | "<>";
   left: ASTNode;
   right: ASTNode;
   span: Span;
@@ -55,6 +55,13 @@ export interface BinaryOpNode {
 export interface UnaryOpNode {
   type: "unaryOp";
   op: "+" | "-";
+  operand: ASTNode;
+  span: Span;
+}
+
+export interface PostfixOpNode {
+  type: "postfixOp";
+  op: "%";
   operand: ASTNode;
   span: Span;
 }
@@ -75,4 +82,5 @@ export type ASTNode =
   | RangeNode
   | BinaryOpNode
   | UnaryOpNode
+  | PostfixOpNode
   | FunctionCallNode;

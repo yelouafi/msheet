@@ -62,13 +62,37 @@ export function parse(tokens: Token[]): ASTNode {
   }
 
   function parseMultiplication(): ASTNode {
-    let left = parseUnary();
+    let left = parseExponentiation();
     while (peek().type === TokenType.Star || peek().type === TokenType.Slash) {
       const op = advance().value as "*" | "/";
-      const right = parseUnary();
+      const right = parseExponentiation();
       left = { type: "binaryOp", op, left, right, span: { start: left.span.start, end: right.span.end } };
     }
     return left;
+  }
+
+  function parseExponentiation(): ASTNode {
+    let left = parsePostfix();
+    while (peek().type === TokenType.Caret) {
+      advance();
+      const right = parsePostfix();
+      left = { type: "binaryOp", op: "^", left, right, span: { start: left.span.start, end: right.span.end } };
+    }
+    return left;
+  }
+
+  function parsePostfix(): ASTNode {
+    let operand = parseUnary();
+    while (peek().type === TokenType.Percent) {
+      const opTok = advance();
+      operand = {
+        type: "postfixOp",
+        op: "%",
+        operand,
+        span: { start: operand.span.start, end: opTok.position + opTok.value.length },
+      };
+    }
+    return operand;
   }
 
   function parseUnary(): ASTNode {

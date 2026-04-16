@@ -405,17 +405,6 @@ function parseFiniteNumber(text: string): NumberValue | null {
   return Number.isFinite(parsed) ? wrapNumber(parsed, "parse") : null;
 }
 
-function parseFormulaNumberLiteral(text: string): NumberValue | null {
-  const trimmed = text.trim();
-  if (!trimmed.endsWith("%")) {
-    return parseFiniteNumber(trimmed);
-  }
-
-  const numericPortion = trimmed.slice(0, -1);
-  const parsed = parseFiniteNumber(numericPortion);
-  return parsed ? wrapNumber(parsed.value / 100, "parse") : null;
-}
-
 function normalizeLocalizedMantissa(
   text: string,
   decimalSeparator: string,
@@ -531,7 +520,7 @@ export const numberBackend: NumericBackend = {
   },
 
   parseFormulaLiteral(text) {
-    return parseFormulaNumberLiteral(text);
+    return parseFiniteNumber(text);
   },
 
   parseText(text) {

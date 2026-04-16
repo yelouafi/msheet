@@ -9,6 +9,8 @@ export enum TokenType {
   Minus,
   Star,
   Slash,
+  Caret,
+  Percent,
   Ampersand,
   GT,
   LT,

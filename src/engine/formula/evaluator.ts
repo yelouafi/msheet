@@ -47,6 +47,14 @@ export function evaluate(node: ASTNode, ctx: EvalContext): CellValue {
         return node.op === "-" ? ctx.numeric.mul(ctx.numeric.fromNumber(-1), num) : num;
       }
 
+      case "postfixOp": {
+        const operand = evaluate(node.operand, ctx);
+        if (isError(operand)) return operand;
+        const num = coerceToNumeric(operand, ctx.numeric);
+        if (isError(num)) return num;
+        return ctx.numeric.div(num, ctx.numeric.fromNumber(100));
+      }
+
       case "binaryOp":
         return evaluateBinaryOp(node.op, node.left, node.right, ctx);
 
@@ -94,6 +102,8 @@ function evaluateBinaryOp(
     case "/":
       if (ctx.numeric.isZero(r)) return new SpreadsheetError(ErrorType.DIV0);
       return ctx.numeric.div(l, r);
+    case "^":
+      return ctx.numeric.pow(l, r);
     default:
       return new SpreadsheetError(ErrorType.VALUE);
   }
