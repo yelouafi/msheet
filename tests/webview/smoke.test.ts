@@ -102,6 +102,25 @@ async function waitForExpression(
   expect(actual).toBe(expected);
 }
 
+async function pressKey(view: Bun.WebView, key: string): Promise<void> {
+  await view.evaluate(`(() => {
+      const target = document.activeElement;
+      if (!(target instanceof HTMLElement)) {
+        throw new Error("Missing active element for key press");
+      }
+
+      const init = {
+        key: ${JSON.stringify(key)},
+        code: ${JSON.stringify(key === "Enter" ? "Enter" : key)},
+        bubbles: true,
+        cancelable: true,
+      };
+
+      target.dispatchEvent(new KeyboardEvent("keydown", init));
+      target.dispatchEvent(new KeyboardEvent("keyup", init));
+    })()`);
+}
+
 async function clickCell(view: Bun.WebView, row: number, col: number): Promise<void> {
   await view.evaluate(`(() => {
       const grid = document.querySelector('[data-testid="grid-surface"]');
@@ -250,6 +269,95 @@ test("loads the spreadsheet and handles basic real-browser interactions", async 
     const screenshotPath = await captureFailure(view, "webview-smoke-failure");
     throw new Error(
       `Bun WebView smoke test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
+test("commits formula-bar edits using exponentiation and postfix percent in a real browser", async () => {
+  await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+
+    await view.click('textarea[aria-label="Formula bar"]');
+    await view.type("12");
+    await pressKey(view, "Enter");
+
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+
+        const data = JSON.parse(raw);
+        const sheetId = data.sheetOrder?.[0];
+        const cell = data.sheets?.[sheetId]?.cells?.['0,0'];
+        if (!cell) return '';
+        return JSON.stringify({
+          input: cell.input,
+          value: cell.value?.value ?? cell.value ?? null,
+        });
+      })()`,
+      '{"input":"12","value":12}',
+    );
+
+    await clickCell(view, 0, 1);
+    await view.click('textarea[aria-label="Formula bar"]');
+    await view.type("=A1^2");
+    await pressKey(view, "Enter");
+
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+
+        const data = JSON.parse(raw);
+        const sheetId = data.sheetOrder?.[0];
+        const cell = data.sheets?.[sheetId]?.cells?.['0,1'];
+        if (!cell) return '';
+        return JSON.stringify({
+          input: cell.input,
+          value: cell.value?.value ?? cell.value ?? null,
+        });
+      })()`,
+      '{"input":"=A1^2","value":144}',
+    );
+
+    await clickCell(view, 0, 2);
+    await view.click('textarea[aria-label="Formula bar"]');
+    await view.type("=(A1+5)%");
+    await pressKey(view, "Enter");
+
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+
+        const data = JSON.parse(raw);
+        const sheetId = data.sheetOrder?.[0];
+        const cell = data.sheets?.[sheetId]?.cells?.['0,2'];
+        if (!cell) return '';
+        const value = cell.value?.value ?? cell.value ?? null;
+        return JSON.stringify({
+          input: cell.input,
+          value: typeof value === "number" ? Number(value.toFixed(6)) : value,
+        });
+      })()`,
+      '{"input":"=(A1+5)%","value":0.17}',
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-formula-operators-failure");
+    throw new Error(
+      `Bun WebView formula operator smoke test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
     );
   }
 }, 20_000);
