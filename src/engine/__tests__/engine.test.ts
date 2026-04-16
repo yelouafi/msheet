@@ -234,6 +234,13 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 0, 2)).toBe(25);
   });
 
+  it("evaluates percent literals inside formulas", () => {
+    engine.setCellInput(sheetId, 0, 0, "200");
+    engine.setCellInput(sheetId, 0, 1, "=A1 * 20%");
+
+    expect(cellValue(engine, sheetId, 0, 1)).toBe(40);
+  });
+
   it("treats a leading plus as formula shorthand and canonicalizes storage", () => {
     engine.setCellInput(sheetId, 0, 0, "10");
     engine.setCellInput(sheetId, 0, 1, "20");

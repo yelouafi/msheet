@@ -84,6 +84,9 @@ export function tokenize(input: string): Token[] {
           pos = exponentStart;
         }
       }
+      if (pos < input.length && input[pos] === "%") {
+        pos++;
+      }
       tokens.push({ type: TokenType.Number, value: input.slice(start, pos), position: start });
       continue;
     }

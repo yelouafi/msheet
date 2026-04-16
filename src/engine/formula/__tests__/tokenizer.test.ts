@@ -18,6 +18,11 @@ describe("tokenizer", () => {
     expect(tokens[0]).toEqual({ type: TokenType.Number, value: "1.2e3", position: 0 });
   });
 
+  it("tokenizes percent numbers", () => {
+    const tokens = tokenize("20%");
+    expect(tokens[0]).toEqual({ type: TokenType.Number, value: "20%", position: 0 });
+  });
+
   it("tokenizes string literals", () => {
     const tokens = tokenize('"hello world"');
     expect(tokens[0]).toEqual({ type: TokenType.String, value: "hello world", position: 0 });

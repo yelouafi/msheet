@@ -49,6 +49,10 @@ describe("evaluator", () => {
       expect(evalFormula("1.2e3")).toBe(1200);
     });
 
+    it("evaluates percent numbers", () => {
+      expect(evalFormula("20%")).toBe(0.2);
+    });
+
     it("evaluates strings", () => {
       expect(evalFormula('"hello"')).toBe("hello");
     });
@@ -63,6 +67,7 @@ describe("evaluator", () => {
     it("adds", () => expect(evalFormula("1 + 2")).toBe(3));
     it("subtracts", () => expect(evalFormula("10 - 3")).toBe(7));
     it("multiplies", () => expect(evalFormula("4 * 5")).toBe(20));
+    it("multiplies by percent literals", () => expect(evalFormula("200 * 20%")).toBe(40));
     it("divides", () => expect(evalFormula("10 / 4")).toBe(2.5));
     it("respects precedence", () => expect(evalFormula("1 + 2 * 3")).toBe(7));
     it("respects parentheses", () => expect(evalFormula("(1 + 2) * 3")).toBe(9));

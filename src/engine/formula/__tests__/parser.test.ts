@@ -16,6 +16,10 @@ describe("parser", () => {
     expect(parseFormula("1.2e3")).toMatchObject({ type: "number", literal: "1.2e3" });
   });
 
+  it("parses percent number literals", () => {
+    expect(parseFormula("20%")).toMatchObject({ type: "number", literal: "20%" });
+  });
+
   it("parses string literals", () => {
     expect(parseFormula('"hello"')).toMatchObject({ type: "string", value: "hello" });
   });
