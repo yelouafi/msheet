@@ -3,7 +3,13 @@ import type { FormulaFunctionDefinition } from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { coerceToNumeric } from "../coercion";
 import { getCountArg } from "./shared";
-import { buildDateSerial, buildTimeSerial, getSerialDateParts } from "../../temporal";
+import {
+  buildDateSerial,
+  buildDateSerialFromDate,
+  buildDateTimeSerialFromDate,
+  buildTimeSerial,
+  getSerialDateParts,
+} from "../../temporal";
 
 const SECONDS_PER_DAY = 24 * 60 * 60;
 
@@ -43,6 +49,12 @@ function getWeekdayNumber(serial: number, returnType: number): number | Spreadsh
     default:
       return new SpreadsheetError(ErrorType.VALUE);
   }
+}
+
+function getEvaluationNow(
+  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
+): Date {
+  return ctx.now ?? new Date();
 }
 
 export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
@@ -93,6 +105,32 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       return ctx.numeric.fromNumber(
         buildTimeSerial(normalizedHours, normalizedMinutes, normalizedRemainderSeconds),
       );
+    },
+  },
+  {
+    id: "today",
+    canonicalName: "TODAY",
+    category: "date",
+    localizedNames: {
+      en: ["TODAY"],
+      fr: ["AUJOURDHUI"],
+    },
+    impl: (args, ctx) => {
+      if (args.length !== 0) return new SpreadsheetError(ErrorType.VALUE);
+      return ctx.numeric.fromNumber(buildDateSerialFromDate(getEvaluationNow(ctx)));
+    },
+  },
+  {
+    id: "now",
+    canonicalName: "NOW",
+    category: "date",
+    localizedNames: {
+      en: ["NOW"],
+      fr: ["MAINTENANT"],
+    },
+    impl: (args, ctx) => {
+      if (args.length !== 0) return new SpreadsheetError(ErrorType.VALUE);
+      return ctx.numeric.fromNumber(buildDateTimeSerialFromDate(getEvaluationNow(ctx)));
     },
   },
   {

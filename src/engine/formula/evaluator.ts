@@ -7,12 +7,18 @@ import {
   coerceToText,
 } from "./coercion";
 import type { NumericBackend } from "../numeric";
+import type { DateOrderPreference } from "../temporal";
 
 export interface EvalContext {
   getCellValue(sheet: string, row: number, col: number): CellValue;
   getRangeValues(sheet: string, startRow: number, startCol: number, endRow: number, endCol: number): CellValue[][];
   currentSheet: string;
   numeric: NumericBackend;
+  locale?: string;
+  dateOrderPreference?: DateOrderPreference;
+  decimalSeparator?: string;
+  thousandsSeparator?: string;
+  now?: Date;
 }
 
 export function evaluate(node: ASTNode, ctx: EvalContext): CellValue {

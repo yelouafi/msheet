@@ -561,6 +561,12 @@ export class SpreadsheetEngine {
         persisted.sheets as Record<string, Worksheet>,
         persisted.sheetOrder,
         this.numericBackend,
+        {
+          locale: this.locale,
+          dateOrderPreference: this.dateOrderPreference,
+          decimalSeparator: this.decimalSeparator,
+          thousandsSeparator: this.thousandsSeparator,
+        },
       );
       this.sheetCounter = persisted.sheetOrder.length;
       return {
@@ -592,7 +598,12 @@ export class SpreadsheetEngine {
   }
 
   private doRecalc(): void {
-    recalculate(this.state.sheets, this.state.sheetOrder, this.numericBackend);
+    recalculate(this.state.sheets, this.state.sheetOrder, this.numericBackend, {
+      locale: this.locale,
+      dateOrderPreference: this.dateOrderPreference,
+      decimalSeparator: this.decimalSeparator,
+      thousandsSeparator: this.thousandsSeparator,
+    });
   }
 
   getNumericBackend(): NumericBackend {

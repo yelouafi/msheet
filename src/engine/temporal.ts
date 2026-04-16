@@ -141,6 +141,22 @@ export function buildTimeSerial(hours24: number, minutes: number, seconds: numbe
   return timePartsToSerial(hours24, minutes, seconds);
 }
 
+export function buildDateSerialFromDate(date: Date): number {
+  return buildDateSerial(
+    date.getFullYear(),
+    date.getMonth() + 1,
+    date.getDate(),
+  );
+}
+
+export function buildDateTimeSerialFromDate(date: Date): number {
+  return buildDateSerialFromDate(date) + buildTimeSerial(
+    date.getHours(),
+    date.getMinutes(),
+    date.getSeconds(),
+  );
+}
+
 function detectDatePattern(
   locale: string,
 ): { dateOrder: DateOrder; dateSeparator: string } {

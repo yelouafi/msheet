@@ -7,15 +7,32 @@ import type { CellValue } from "../../core/types";
 import { SpreadsheetError, ErrorType } from "../../core/errors";
 import { numberBackend } from "../../numeric";
 import { unwrapCellValue } from "../../../test-utils/cell-values";
+import { buildDateSerial, buildTimeSerial, type DateOrderPreference } from "../../temporal";
 
 function toCellValue(value: CellValue | number): CellValue {
   return typeof value === "number" ? numberBackend.fromNumber(value) : value;
 }
 
-function makeContext(cells: Record<string, CellValue | number> = {}): EvalContext {
+interface ContextOptions {
+  locale?: string;
+  dateOrderPreference?: DateOrderPreference;
+  decimalSeparator?: string;
+  thousandsSeparator?: string;
+  now?: Date;
+}
+
+function makeContext(
+  cells: Record<string, CellValue | number> = {},
+  options: ContextOptions = {},
+): EvalContext {
   return {
     currentSheet: "Sheet1",
     numeric: numberBackend,
+    locale: options.locale,
+    dateOrderPreference: options.dateOrderPreference ?? "browser",
+    decimalSeparator: options.decimalSeparator,
+    thousandsSeparator: options.thousandsSeparator,
+    now: options.now,
     getCellValue(_sheet: string, row: number, col: number): CellValue {
       const key = `${row},${col}`;
       return key in cells ? toCellValue(cells[key]) : null;
@@ -39,9 +56,10 @@ function evalFormula(
   input: string,
   cells: Record<string, CellValue | number> = {},
   options: FormulaDialectOptions = {},
+  contextOptions: ContextOptions = {},
 ): CellValue {
   const ast = parse(tokenize(input, options));
-  return unwrapCellValue(evaluate(ast, makeContext(cells))) as CellValue;
+  return unwrapCellValue(evaluate(ast, makeContext(cells, contextOptions))) as CellValue;
 }
 
 describe("evaluator", () => {
@@ -334,6 +352,105 @@ describe("evaluator", () => {
       expect(evalFormula("YEAR(DATE(2024, 1, 2))")).toBe(2024);
       expect(evalFormula("MONTH(DATE(2024, 1, 2))")).toBe(1);
       expect(evalFormula("DAY(DATE(2024, 1, 2))")).toBe(2);
+    });
+
+    it("VALUE parses localized numeric and temporal text", () => {
+      expect(
+        evalFormula(
+          'VALUE("1.234,5")',
+          {},
+          {},
+          {
+            locale: "fr-FR",
+            decimalSeparator: ",",
+            thousandsSeparator: ".",
+          },
+        ),
+      ).toBe(1234.5);
+      expect(
+        evalFormula(
+          'VALUE("02/01/2024 15:04:05")',
+          {},
+          {},
+          {
+            locale: "en-GB",
+          },
+        ),
+      ).toBeCloseTo(
+        buildDateSerial(2024, 1, 2) + buildTimeSerial(15, 4, 5),
+      );
+    });
+
+    it("DATEVALUE and TIMEVALUE split localized date-time text", () => {
+      expect(
+        evalFormula(
+          'DATEVALUE("02/01/2024 15:04:05")',
+          {},
+          {},
+          {
+            locale: "en-GB",
+          },
+        ),
+      ).toBe(buildDateSerial(2024, 1, 2));
+      expect(
+        evalFormula(
+          'TIMEVALUE("02/01/2024 15:04:05")',
+          {},
+          {},
+          {
+            locale: "en-GB",
+          },
+        ),
+      ).toBeCloseTo(buildTimeSerial(15, 4, 5));
+      expect(
+        evalFormula(
+          'TIMEVALUE("02/01/2024")',
+          {},
+          {},
+          {
+            locale: "en-GB",
+          },
+        ),
+      ).toBe(0);
+    });
+
+    it("DATEVALUE rejects time-only text", () => {
+      const result = evalFormula('DATEVALUE("15:04:05")');
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    });
+
+    it("TODAY and NOW use the evaluation clock, including French aliases", () => {
+      const now = new Date("2024-01-02T15:04:05Z");
+      const expectedToday = buildDateSerial(
+        now.getFullYear(),
+        now.getMonth() + 1,
+        now.getDate(),
+      );
+      const expectedNow = expectedToday + buildTimeSerial(
+        now.getHours(),
+        now.getMinutes(),
+        now.getSeconds(),
+      );
+
+      expect(evalFormula("TODAY()", {}, {}, { now })).toBe(expectedToday);
+      expect(evalFormula("NOW()", {}, {}, { now })).toBe(expectedNow);
+      expect(
+        evalFormula(
+          "AUJOURDHUI()",
+          {},
+          { decimalSeparator: "," },
+          { now },
+        ),
+      ).toBe(expectedToday);
+      expect(
+        evalFormula(
+          "MAINTENANT()",
+          {},
+          { decimalSeparator: "," },
+          { now },
+        ),
+      ).toBe(expectedNow);
     });
 
     it("HOUR, MINUTE, SECOND, and WEEKDAY", () => {

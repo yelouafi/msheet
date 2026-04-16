@@ -22,6 +22,14 @@ import type { DateOrderPreference } from "./temporal";
 import { parseTemporalInput } from "./temporal";
 import { resolveBooleanLiteral } from "./formula/localization";
 
+export interface RecalculationOptions {
+  locale?: string;
+  dateOrderPreference?: DateOrderPreference;
+  decimalSeparator?: string;
+  thousandsSeparator?: string;
+  now?: Date;
+}
+
 function applyAutoDisplayFormat(
   cell: CellData,
   displayFormat?: string,
@@ -123,6 +131,7 @@ export function recalculate(
   sheets: Record<string, Worksheet>,
   sheetOrder: string[],
   numeric: NumericBackend = numberBackend,
+  options: RecalculationOptions = {},
 ): void {
   const formulas = collectParsedFormulas(sheets, sheetOrder);
 
@@ -153,10 +162,17 @@ export function recalculate(
     }
   }
 
+  const evaluationNow = options.now ?? new Date();
+
   // Create evaluation context
   const ctx: EvalContext = {
     currentSheet: "",
     numeric,
+    locale: options.locale,
+    dateOrderPreference: options.dateOrderPreference ?? "browser",
+    decimalSeparator: options.decimalSeparator,
+    thousandsSeparator: options.thousandsSeparator,
+    now: evaluationNow,
     getCellValue(sheetName: string, row: number, col: number): CellValue {
       const sheetId = sheetNameToId[sheetName] ?? sheetName;
       const sheet = sheets[sheetId];

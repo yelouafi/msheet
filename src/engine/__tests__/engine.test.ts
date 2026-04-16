@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SpreadsheetEngine, type PersistedState } from "../SpreadsheetEngine";
 import { ErrorType, SpreadsheetError } from "../core/errors";
 import { cellKey } from "../core/cell-address";
@@ -6,6 +6,7 @@ import { MIN_ROW_HEIGHT } from "../config";
 import { createBorderEdgeKey, getCellBorderStyle } from "../formatting";
 import { unwrapCellValue } from "../../test-utils/cell-values";
 import type { EngineOptions } from "../SpreadsheetEngine";
+import { buildDateSerial, buildTimeSerial } from "../temporal";
 
 function createEngine(options: Partial<EngineOptions> = {}) {
   return new SpreadsheetEngine({
@@ -36,6 +37,10 @@ describe("SpreadsheetEngine cell evaluation", () => {
   beforeEach(() => {
     engine = createEngine();
     sheetId = firstSheetId(engine);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("sets scalar cell values", () => {
@@ -300,6 +305,83 @@ describe("SpreadsheetEngine cell evaluation", () => {
 
     expect(localizedEngine.getCellData(localizedSheetId, 0, 0)?.input).toBe("=SUM(1.5,2)");
     expect(cellValue(localizedEngine, localizedSheetId, 0, 0)).toBe(3.5);
+  });
+
+  it("evaluates locale-aware conversion functions and canonicalizes French aliases", () => {
+    const localizedEngine = createEngine({
+      locale: "fr-FR",
+      decimalSeparator: ",",
+      thousandsSeparator: ".",
+    });
+    const localizedSheetId = firstSheetId(localizedEngine);
+
+    localizedEngine.setCellInput(localizedSheetId, 0, 0, '=CNUM("1.234,5")');
+    localizedEngine.setCellInput(localizedSheetId, 0, 1, '=DATEVAL("02/01/2024 15:04:05")');
+    localizedEngine.setCellInput(localizedSheetId, 0, 2, '=TEMPSVAL("02/01/2024 15:04:05")');
+
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 0)?.input).toBe('=VALUE("1.234,5")');
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 1)?.input).toBe('=DATEVALUE("02/01/2024 15:04:05")');
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 2)?.input).toBe('=TIMEVALUE("02/01/2024 15:04:05")');
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 0)).toBe(1234.5);
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 1)).toBe(45293);
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 2)).toBeCloseTo(buildTimeSerial(15, 4, 5));
+  });
+
+  it("evaluates TODAY and NOW from the current clock and canonicalizes French aliases", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2024-01-02T15:04:05Z"));
+
+    const localizedEngine = createEngine({ locale: "fr-FR" });
+    const localizedSheetId = firstSheetId(localizedEngine);
+
+    localizedEngine.setCellInput(localizedSheetId, 0, 0, "=AUJOURDHUI()");
+    localizedEngine.setCellInput(localizedSheetId, 0, 1, "=MAINTENANT()");
+
+    const now = new Date();
+    const expectedToday = buildDateSerial(
+      now.getFullYear(),
+      now.getMonth() + 1,
+      now.getDate(),
+    );
+    const expectedNow = expectedToday + buildTimeSerial(
+      now.getHours(),
+      now.getMinutes(),
+      now.getSeconds(),
+    );
+
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 0)?.input).toBe("=TODAY()");
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 1)?.input).toBe("=NOW()");
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 0)).toBe(expectedToday);
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 1)).toBeCloseTo(expectedNow);
+  });
+
+  it("recalculates volatile functions when the clock changes", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2024-01-02T12:00:00Z"));
+
+    engine.setCellInput(sheetId, 0, 0, "=TODAY()");
+    engine.setCellInput(sheetId, 0, 1, "=NOW()");
+
+    const firstNow = cellValue(engine, sheetId, 0, 1);
+
+    vi.setSystemTime(new Date("2024-01-04T01:02:03Z"));
+    engine.setCellInput(sheetId, 1, 0, "1");
+
+    const now = new Date();
+    const expectedToday = buildDateSerial(
+      now.getFullYear(),
+      now.getMonth() + 1,
+      now.getDate(),
+    );
+    const expectedNow = expectedToday + buildTimeSerial(
+      now.getHours(),
+      now.getMinutes(),
+      now.getSeconds(),
+    );
+
+    expect(cellValue(engine, sheetId, 0, 0)).toBe(expectedToday);
+    expect(cellValue(engine, sheetId, 0, 1)).toBeCloseTo(expectedNow);
+    expect(cellValue(engine, sheetId, 0, 1)).not.toBe(firstNow);
   });
 
   it("uses semicolon-separated formulas when the decimal separator is explicitly comma", () => {
