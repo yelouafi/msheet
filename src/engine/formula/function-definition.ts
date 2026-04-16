@@ -14,6 +14,7 @@ export interface FormulaFunctionDefinition {
   id: string;
   canonicalName: string;
   category: string;
+  volatile?: boolean;
   aliases?: readonly string[];
   localizedNames?: Partial<Record<SupportedFormulaLocale, readonly string[]>>;
   impl: FormulaFunctionImplementation;

@@ -84,6 +84,7 @@ export type Listener = () => void;
 export interface DocumentMutationOptions {
   recalc?: boolean;
   formulaPlan?: "preserve" | "rebuild";
+  dirtyFormulaRoots?: Iterable<string>;
 }
 
 export interface CellFormatPatch {
@@ -170,7 +171,7 @@ export class SpreadsheetEngine {
       this.rebuildFormulaPlan(this.state);
     }
     if (options.recalc ?? true) {
-      this.doRecalc();
+      this.doRecalc(options.dirtyFormulaRoots);
     }
     this.state = {
       ...this.state,
@@ -199,12 +200,14 @@ export class SpreadsheetEngine {
    * Sets the raw input string for a cell, parsing formulas and clearing empty values.
    */
   setCellInput(sheetId: string, row: number, col: number, input: string): void {
+    const dirtyFormulaRoots: string[] = [];
     this.updateDocument((document) => {
       const sheet = document.sheets[sheetId];
       if (!sheet) return;
 
       const target = resolveMergeAnchor(sheet, { row, col });
       const key = cellKey(target.row, target.col);
+      dirtyFormulaRoots.push(`${sheetId}!${key}`);
       if (input.trim() === "") {
         delete sheet.cells[key];
         this.syncFormulaPlanCell(document, sheetId, key);
@@ -223,13 +226,14 @@ export class SpreadsheetEngine {
       );
       sheet.cells[key] = cell;
       this.syncFormulaPlanCell(document, sheetId, key);
-    });
+    }, { dirtyFormulaRoots });
   }
 
   /**
    * Clears the input and computed value for each provided cell coordinate.
    */
   clearCells(sheetId: string, coords: Iterable<CellCoord>): void {
+    const dirtyFormulaRoots: string[] = [];
     this.updateDocument((document) => {
       const sheet = document.sheets[sheetId];
       if (!sheet) return;
@@ -240,6 +244,7 @@ export class SpreadsheetEngine {
         const key = cellKey(target.row, target.col);
         if (cleared.has(key)) continue;
         cleared.add(key);
+        dirtyFormulaRoots.push(`${sheetId}!${key}`);
         const cell = sheet.cells[key];
         if (!cell) continue;
         sheet.cells[key] = {
@@ -249,7 +254,7 @@ export class SpreadsheetEngine {
         };
         this.syncFormulaPlanCell(document, sheetId, key);
       }
-    });
+    }, { dirtyFormulaRoots });
   }
 
   /**
@@ -626,13 +631,14 @@ export class SpreadsheetEngine {
     });
   }
 
-  private doRecalc(): void {
+  private doRecalc(dirtyRoots?: Iterable<string>): void {
     recalculate(this.state.sheets, this.state.sheetOrder, this.numericBackend, {
       locale: this.locale,
       dateOrderPreference: this.dateOrderPreference,
       decimalSeparator: this.decimalSeparator,
       thousandsSeparator: this.thousandsSeparator,
       formulaPlan: this.formulaRecalcPlan,
+      dirtyRoots,
     });
   }
 

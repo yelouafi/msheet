@@ -111,6 +111,7 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "today",
     canonicalName: "TODAY",
     category: "date",
+    volatile: true,
     localizedNames: {
       en: ["TODAY"],
       fr: ["AUJOURDHUI"],
@@ -124,6 +125,7 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "now",
     canonicalName: "NOW",
     category: "date",
+    volatile: true,
     localizedNames: {
       en: ["NOW"],
       fr: ["MAINTENANT"],

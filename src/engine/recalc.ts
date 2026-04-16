@@ -7,6 +7,7 @@ import {
   getFormulaExpression,
   normalizeFormulaInput,
 } from "./formula/input";
+import { getFunctionDefinition } from "./formula/functions";
 import { tokenize } from "./formula/tokenizer";
 import { parse } from "./formula/parser";
 import { evaluate, EvalContext } from "./formula/evaluator";
@@ -29,12 +30,15 @@ export interface RecalculationOptions {
   thousandsSeparator?: string;
   now?: Date;
   formulaPlan?: FormulaRecalcPlan;
+  dirtyRoots?: Iterable<string>;
 }
 
 export interface FormulaRecalcPlan {
   formulas: Record<string, Record<string, ASTNode>>;
   graph: Map<string, Set<string>>;
+  dependents: Map<string, Set<string>>;
   parseErrors: Record<string, Record<string, string>>;
+  volatileKeys: Set<string>;
 }
 
 interface SheetNameMaps {
@@ -46,7 +50,9 @@ export function createEmptyFormulaRecalcPlan(): FormulaRecalcPlan {
   return {
     formulas: {},
     graph: new Map(),
+    dependents: new Map(),
     parseErrors: {},
+    volatileKeys: new Set(),
   };
 }
 
@@ -120,6 +126,93 @@ function buildQualifiedDependencies(
   return deps;
 }
 
+function astContainsVolatileFunction(node: ASTNode): boolean {
+  switch (node.type) {
+    case "functionCall":
+      if (getFunctionDefinition(node.functionId)?.volatile) {
+        return true;
+      }
+      return node.args.some((arg) => astContainsVolatileFunction(arg));
+    case "binaryOp":
+      return astContainsVolatileFunction(node.left) || astContainsVolatileFunction(node.right);
+    case "unaryOp":
+    case "postfixOp":
+      return astContainsVolatileFunction(node.operand);
+    case "number":
+    case "string":
+    case "boolean":
+    case "error":
+    case "cellRef":
+    case "range":
+      return false;
+  }
+}
+
+function addDependentEdge(
+  dependents: Map<string, Set<string>>,
+  dependencyKey: string,
+  dependentKey: string,
+): void {
+  const entries = dependents.get(dependencyKey) ?? new Set<string>();
+  entries.add(dependentKey);
+  dependents.set(dependencyKey, entries);
+}
+
+function removeDependentEdge(
+  dependents: Map<string, Set<string>>,
+  dependencyKey: string,
+  dependentKey: string,
+): void {
+  const entries = dependents.get(dependencyKey);
+  if (!entries) return;
+  entries.delete(dependentKey);
+  if (entries.size === 0) {
+    dependents.delete(dependencyKey);
+  }
+}
+
+function updateGraphEntry(
+  plan: FormulaRecalcPlan,
+  qualifiedKey: string,
+  ast: ASTNode,
+  currentSheetName: string,
+  sheetNameToId: Record<string, string>,
+): void {
+  const previousDeps = plan.graph.get(qualifiedKey);
+  if (previousDeps) {
+    for (const dep of previousDeps) {
+      removeDependentEdge(plan.dependents, dep, qualifiedKey);
+    }
+  }
+
+  const nextDeps = buildQualifiedDependencies(ast, currentSheetName, sheetNameToId);
+  plan.graph.set(qualifiedKey, nextDeps);
+  for (const dep of nextDeps) {
+    addDependentEdge(plan.dependents, dep, qualifiedKey);
+  }
+
+  if (astContainsVolatileFunction(ast)) {
+    plan.volatileKeys.add(qualifiedKey);
+  } else {
+    plan.volatileKeys.delete(qualifiedKey);
+  }
+}
+
+function removeGraphEntry(
+  plan: FormulaRecalcPlan,
+  qualifiedKey: string,
+): void {
+  const previousDeps = plan.graph.get(qualifiedKey);
+  if (previousDeps) {
+    for (const dep of previousDeps) {
+      removeDependentEdge(plan.dependents, dep, qualifiedKey);
+    }
+  }
+
+  plan.graph.delete(qualifiedKey);
+  plan.volatileKeys.delete(qualifiedKey);
+}
+
 export function rebuildFormulaRecalcPlan(
   sheets: Record<string, Worksheet>,
   sheetOrder: string[],
@@ -142,9 +235,12 @@ export function rebuildFormulaRecalcPlan(
       }
 
       setFormulaPlanValue(plan.formulas, sheetId, coord, parsed.ast);
-      plan.graph.set(
+      updateGraphEntry(
+        plan,
         `${sheetId}!${coord}`,
-        buildQualifiedDependencies(parsed.ast, currentSheetName, sheetNameToId),
+        parsed.ast,
+        currentSheetName,
+        sheetNameToId,
       );
     }
   }
@@ -161,7 +257,7 @@ export function syncFormulaRecalcPlanCell(
 ): void {
   deleteFormulaPlanValue(plan.formulas, sheetId, coord);
   deleteFormulaPlanValue(plan.parseErrors, sheetId, coord);
-  plan.graph.delete(`${sheetId}!${coord}`);
+  removeGraphEntry(plan, `${sheetId}!${coord}`);
 
   const sheet = sheets[sheetId];
   const cell = sheet?.cells[coord];
@@ -178,10 +274,100 @@ export function syncFormulaRecalcPlanCell(
   const { sheetIdToName, sheetNameToId } = buildSheetNameMaps(sheets, sheetOrder);
   const currentSheetName = sheetIdToName[sheetId] ?? sheetId;
   setFormulaPlanValue(plan.formulas, sheetId, coord, parsed.ast);
-  plan.graph.set(
+  updateGraphEntry(
+    plan,
     `${sheetId}!${coord}`,
-    buildQualifiedDependencies(parsed.ast, currentSheetName, sheetNameToId),
+    parsed.ast,
+    currentSheetName,
+    sheetNameToId,
   );
+}
+
+function buildEvaluationGraph(
+  graph: Map<string, Set<string>>,
+  affectedKeys: Set<string> | null,
+): Map<string, Set<string>> {
+  if (affectedKeys === null) {
+    return graph;
+  }
+
+  const evaluationGraph = new Map<string, Set<string>>();
+  for (const [key, deps] of graph) {
+    if (!affectedKeys.has(key)) continue;
+
+    const filteredDeps = new Set<string>();
+    for (const dep of deps) {
+      if (affectedKeys.has(dep)) {
+        filteredDeps.add(dep);
+      }
+    }
+    evaluationGraph.set(key, filteredDeps);
+  }
+
+  return evaluationGraph;
+}
+
+function collectAffectedFormulaKeys(
+  plan: FormulaRecalcPlan,
+  dirtyRoots: Iterable<string>,
+): Set<string> {
+  const affected = new Set<string>();
+  const queue: string[] = [];
+  const visited = new Set<string>();
+
+  for (const key of dirtyRoots) {
+    if (plan.graph.has(key)) {
+      affected.add(key);
+    }
+    if (!visited.has(key)) {
+      visited.add(key);
+      queue.push(key);
+    }
+  }
+
+  for (const key of plan.volatileKeys) {
+    affected.add(key);
+    if (!visited.has(key)) {
+      visited.add(key);
+      queue.push(key);
+    }
+  }
+
+  for (let index = 0; index < queue.length; index++) {
+    const key = queue[index];
+    const dependents = plan.dependents.get(key);
+    if (!dependents) continue;
+
+    for (const dependent of dependents) {
+      affected.add(dependent);
+      if (!visited.has(dependent)) {
+        visited.add(dependent);
+        queue.push(dependent);
+      }
+    }
+  }
+
+  return affected;
+}
+
+function collectParseErrorKeys(
+  parseErrors: Record<string, Record<string, string>>,
+  dirtyRoots: Set<string> | null,
+): string[] {
+  if (dirtyRoots === null) {
+    return Object.entries(parseErrors).flatMap(([sheetId, sheetErrors]) =>
+      Object.keys(sheetErrors).map((coord) => `${sheetId}!${coord}`));
+  }
+
+  const keys: string[] = [];
+  for (const key of dirtyRoots) {
+    const [sheetId, coord] = key.split("!");
+    if (parseErrors[sheetId]?.[coord] !== undefined) {
+      keys.push(key);
+    }
+  }
+
+  return keys;
 }
 
 function applyAutoDisplayFormat(
@@ -290,34 +476,43 @@ export function recalculate(
   const formulaPlan = options.formulaPlan ?? rebuildFormulaRecalcPlan(sheets, sheetOrder);
   const { formulas, graph, parseErrors } = formulaPlan;
   const { sheetIdToName, sheetNameToId } = buildSheetNameMaps(sheets, sheetOrder);
+  const dirtyRoots = options.dirtyRoots ? new Set(options.dirtyRoots) : null;
+  const dirtyAffectedFormulaKeys = dirtyRoots === null
+    ? null
+    : collectAffectedFormulaKeys(formulaPlan, dirtyRoots);
+  const affectedFormulaKeys =
+    dirtyAffectedFormulaKeys !== null && dirtyAffectedFormulaKeys.size === graph.size
+      ? null
+      : dirtyAffectedFormulaKeys;
+  const evaluationGraph = buildEvaluationGraph(graph, affectedFormulaKeys);
+  const parseErrorKeys = collectParseErrorKeys(parseErrors, dirtyRoots);
 
-  for (const [sheetId, sheetFormulas] of Object.entries(formulas)) {
+  const formulaKeysToReset = affectedFormulaKeys ?? new Set(evaluationGraph.keys());
+  for (const key of formulaKeysToReset) {
+    const [sheetId, coord] = key.split("!");
     const sheet = sheets[sheetId];
     if (!sheet) continue;
-
-    for (const coord of Object.keys(sheetFormulas)) {
-      const cell = sheet.cells[coord];
-      if (!cell) continue;
-      sheet.cells[coord] = { ...cell, value: null };
-    }
+    const cell = sheet.cells[coord];
+    if (!cell) continue;
+    sheet.cells[coord] = { ...cell, value: null };
   }
 
-  for (const [sheetId, sheetErrors] of Object.entries(parseErrors)) {
+  for (const key of parseErrorKeys) {
+    const [sheetId, coord] = key.split("!");
+    const message = parseErrors[sheetId]?.[coord];
+    if (!message) continue;
     const sheet = sheets[sheetId];
     if (!sheet) continue;
-
-    for (const [coord, message] of Object.entries(sheetErrors)) {
-      const cell = sheet.cells[coord];
-      if (!cell) continue;
-      sheet.cells[coord] = {
-        ...cell,
-        value: new SpreadsheetError(ErrorType.NAME, message),
-      };
-    }
+    const cell = sheet.cells[coord];
+    if (!cell) continue;
+    sheet.cells[coord] = {
+      ...cell,
+      value: new SpreadsheetError(ErrorType.NAME, message),
+    };
   }
 
   // Topological sort
-  const { sorted, cycles } = topologicalSort(graph);
+  const { sorted, cycles } = topologicalSort(evaluationGraph);
 
   // Mark cycles
   for (const key of cycles) {
@@ -384,21 +579,4 @@ export function recalculate(
     }
   }
 
-  // Also evaluate formula cells that weren't in the graph (no dependencies)
-  for (const sheetId of sheetOrder) {
-    const sheet = sheets[sheetId];
-    const sheetFormulas = formulas[sheetId] ?? {};
-    for (const [coord, formula] of Object.entries(sheetFormulas)) {
-      const cell = sheet.cells[coord];
-      if (cell && !graph.has(`${sheetId}!${coord}`)) {
-        ctx.currentSheet = sheetIdToName[sheetId];
-        try {
-          const newValue = evaluate(formula, ctx);
-          sheet.cells[coord] = { ...cell, value: newValue };
-        } catch {
-          sheet.cells[coord] = { ...cell, value: new SpreadsheetError(ErrorType.VALUE) };
-        }
-      }
-    }
-  }
 }
