@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import type { FormulaDialectOptions } from "../dialect";
 import { tokenize } from "../tokenizer";
 import { parse } from "../parser";
 import { evaluate, EvalContext } from "../evaluator";
@@ -34,8 +35,12 @@ function makeContext(cells: Record<string, CellValue | number> = {}): EvalContex
   };
 }
 
-function evalFormula(input: string, cells: Record<string, CellValue | number> = {}): CellValue {
-  const ast = parse(tokenize(input));
+function evalFormula(
+  input: string,
+  cells: Record<string, CellValue | number> = {},
+  options: FormulaDialectOptions = {},
+): CellValue {
+  const ast = parse(tokenize(input, options));
   return unwrapCellValue(evaluate(ast, makeContext(cells))) as CellValue;
 }
 
@@ -47,6 +52,10 @@ describe("evaluator", () => {
 
     it("evaluates scientific notation numbers", () => {
       expect(evalFormula("1.2e3")).toBe(1200);
+    });
+
+    it("evaluates decimal comma literals when the decimal separator is comma", () => {
+      expect(evalFormula("1,5 + 2", {}, { decimalSeparator: "," })).toBe(3.5);
     });
 
     it("evaluates postfix percent", () => {
@@ -120,7 +129,11 @@ describe("evaluator", () => {
 
     it("localized French SUM with semicolon separators", () => {
       const cells = { "0,0": 1, "0,1": 2, "0,2": 3 };
-      expect(evalFormula("SOMME(A1;B1;C1)", cells)).toBe(6);
+      expect(evalFormula("SOMME(A1;B1;C1)", cells, { decimalSeparator: "," })).toBe(6);
+    });
+
+    it("localized French SUM accepts decimal commas in semicolon-separated calls", () => {
+      expect(evalFormula("SOMME(1,5;2)", {}, { decimalSeparator: "," })).toBe(3.5);
     });
 
     it("AVG", () => {
@@ -152,7 +165,7 @@ describe("evaluator", () => {
     });
 
     it("localized French IF", () => {
-      expect(evalFormula("SI(VRAI; 1; 2)")).toBe(1);
+      expect(evalFormula("SI(VRAI; 1; 2)", {}, { decimalSeparator: "," })).toBe(1);
     });
 
     it("IF with condition expression", () => {
@@ -162,6 +175,10 @@ describe("evaluator", () => {
 
     it("CONCATENATE", () => {
       expect(evalFormula('CONCATENATE("a", "b", "c")')).toBe("abc");
+    });
+
+    it("keeps commas as argument separators in comma-separated calls", () => {
+      expect(evalFormula("SUM(1,2)")).toBe(3);
     });
 
     it("LEN", () => {

@@ -1408,6 +1408,10 @@ export class SpreadsheetSession {
       this.state.editValue,
       previousName,
       nextName,
+      {
+        locale: this.engine.getLocale(),
+        decimalSeparator: this.engine.getSettings().decimalSeparator,
+      },
     );
     if (nextEditValue !== this.state.editValue) {
       this.set({

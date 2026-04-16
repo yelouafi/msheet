@@ -1,3 +1,4 @@
+import type { FormulaDialectOptions } from "./dialect";
 import { getFormulaInputParts } from "./input";
 import { tokenize } from "./tokenizer";
 import { TokenType } from "./tokens";
@@ -30,6 +31,7 @@ export function renameSheetRefsInFormula(
   input: string,
   oldName: string,
   newName: string,
+  dialectOptions: FormulaDialectOptions = {},
 ): string {
   const formula = getFormulaInputParts(input);
   if (!formula) return input;
@@ -37,7 +39,11 @@ export function renameSheetRefsInFormula(
   const body = formula.expression;
   let tokens;
   try {
-    tokens = tokenize(body);
+    try {
+      tokens = tokenize(body, dialectOptions);
+    } catch {
+      tokens = tokenize(body);
+    }
   } catch {
     return input;
   }

@@ -1,10 +1,11 @@
 import { describe, it, expect } from "vitest";
+import type { FormulaDialectOptions } from "../dialect";
 import { tokenize } from "../tokenizer";
 import { parse } from "../parser";
 import type { ASTNode } from "../ast";
 
-function parseFormula(input: string): ASTNode {
-  return parse(tokenize(input));
+function parseFormula(input: string, options: FormulaDialectOptions = {}): ASTNode {
+  return parse(tokenize(input, options));
 }
 
 describe("parser", () => {
@@ -14,6 +15,15 @@ describe("parser", () => {
 
   it("preserves scientific notation literals", () => {
     expect(parseFormula("1.2e3")).toMatchObject({ type: "number", literal: "1.2e3" });
+  });
+
+  it("parses decimal comma literals when the decimal separator is comma", () => {
+    expect(parseFormula("1,5 + 2", { decimalSeparator: "," })).toMatchObject({
+      type: "binaryOp",
+      op: "+",
+      left: { type: "number", literal: "1.5" },
+      right: { type: "number", literal: "2" },
+    });
   });
 
   it("parses postfix percent", () => {
@@ -167,12 +177,36 @@ describe("parser", () => {
   });
 
   it("parses localized French function calls", () => {
-    const ast = parseFormula("SOMME(A1;B1)");
+    const ast = parseFormula("SOMME(A1;B1)", { decimalSeparator: "," });
     expect(ast.type).toBe("functionCall");
     if (ast.type === "functionCall") {
       expect(ast.functionId).toBe("sum");
       expect(ast.sourceName).toBe("SOMME");
       expect(ast.args.length).toBe(2);
+    }
+  });
+
+  it("parses decimal comma literals inside semicolon-separated function calls", () => {
+    const ast = parseFormula("SOMME(1,5;2)", { decimalSeparator: "," });
+    expect(ast.type).toBe("functionCall");
+    if (ast.type === "functionCall") {
+      expect(ast.functionId).toBe("sum");
+      expect(ast.args).toMatchObject([
+        { type: "number", literal: "1.5" },
+        { type: "number", literal: "2" },
+      ]);
+    }
+  });
+
+  it("keeps commas as argument separators in comma-separated function calls", () => {
+    const ast = parseFormula("SUM(1,2)");
+    expect(ast.type).toBe("functionCall");
+    if (ast.type === "functionCall") {
+      expect(ast.functionId).toBe("sum");
+      expect(ast.args).toMatchObject([
+        { type: "number", literal: "1" },
+        { type: "number", literal: "2" },
+      ]);
     }
   });
 

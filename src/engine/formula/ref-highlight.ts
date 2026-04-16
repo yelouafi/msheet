@@ -1,5 +1,6 @@
 import type { CellCoord } from "../core/types";
 import type { ASTNode } from "./ast";
+import type { FormulaDialectOptions } from "./dialect";
 import { tokenize } from "./tokenizer";
 import { parse } from "./parser";
 import { TokenType, Token } from "./tokens";
@@ -156,11 +157,20 @@ function collectRefsFromTokens(tokens: Token[]): { start: number; end: number; c
  * Uses the AST when the formula is complete, falls back to the tokenizer
  * for incomplete formulas (e.g. during typing/dragging).
  */
-export function extractFormulaRefs(formula: string): FormulaRef[] {
+export function extractFormulaRefs(
+  formula: string,
+  dialectOptions: FormulaDialectOptions = {},
+): FormulaRef[] {
   let raw: { start: number; end: number; cells: CellCoord[]; sheet?: string }[];
+  let tokens: Token[];
 
   try {
-    const tokens = tokenize(formula);
+    try {
+      tokens = tokenize(formula, dialectOptions);
+    } catch {
+      tokens = tokenize(formula);
+    }
+
     try {
       const ast = parse(tokens);
       raw = [];

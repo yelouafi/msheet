@@ -183,19 +183,22 @@ export function useEditValue() {
 export function useFormulaRefs(): FormulaRef[] {
   const editValue = useSpreadsheetStore((s) => s.editValue);
   const editingCell = useSpreadsheetStore((s) => s.editingCell);
-  const prevRef = useRef<{ value: string; refs: FormulaRef[] }>({ value: "", refs: [] });
+  const locale = useSpreadsheetStore((s) => s.locale);
+  const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
+  const prevRef = useRef<{ key: string; refs: FormulaRef[] }>({ key: "", refs: [] });
   const formula = getFormulaExpression(editValue);
 
   if (!editingCell || formula === null) {
     if (prevRef.current.refs.length > 0) {
-      prevRef.current = { value: "", refs: [] };
+      prevRef.current = { key: "", refs: [] };
     }
     return prevRef.current.refs;
   }
 
-  if (formula === prevRef.current.value) return prevRef.current.refs;
-  const refs = extractFormulaRefs(formula);
-  prevRef.current = { value: formula, refs };
+  const key = `${locale}\u0000${decimalSeparator}\u0000${formula}`;
+  if (key === prevRef.current.key) return prevRef.current.refs;
+  const refs = extractFormulaRefs(formula, { locale, decimalSeparator });
+  prevRef.current = { key, refs };
   return refs;
 }
 

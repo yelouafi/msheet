@@ -1,3 +1,4 @@
+import type { FormulaDialectOptions } from "./dialect";
 import { resolveFunctionDefinition, getLocalizedFunctionName } from "./functions";
 import { getCanonicalBooleanLiteral, resolveBooleanLiteral } from "./localization";
 import { tokenize } from "./tokenizer";
@@ -38,14 +39,17 @@ export function normalizeFormulaInput(input: string): string {
   return `${input.slice(0, parts.prefixIndex)}=${input.slice(parts.prefixIndex + 1)}`;
 }
 
-export function canonicalizeFormulaInput(input: string): string {
+export function canonicalizeFormulaInput(
+  input: string,
+  dialectOptions: FormulaDialectOptions = {},
+): string {
   const normalized = normalizeFormulaInput(input);
   const parts = getFormulaInputParts(normalized);
   if (!parts) return normalized;
 
   let tokens;
   try {
-    tokens = tokenize(parts.expression);
+    tokens = tokenize(parts.expression, dialectOptions);
   } catch {
     return normalized;
   }
@@ -63,7 +67,9 @@ export function canonicalizeFormulaInput(input: string): string {
     result += body.slice(cursor, token.position);
     let replacement = body.slice(token.position, token.position + token.value.length);
 
-    if (token.type === TokenType.Boolean) {
+    if (token.type === TokenType.Number) {
+      replacement = token.value;
+    } else if (token.type === TokenType.Boolean) {
       const value = resolveBooleanLiteral(token.value);
       if (value !== null) {
         replacement = getCanonicalBooleanLiteral(value);

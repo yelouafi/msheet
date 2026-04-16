@@ -5,17 +5,14 @@ import { cellKey } from "../core/cell-address";
 import { MIN_ROW_HEIGHT } from "../config";
 import { createBorderEdgeKey, getCellBorderStyle } from "../formatting";
 import { unwrapCellValue } from "../../test-utils/cell-values";
+import type { EngineOptions } from "../SpreadsheetEngine";
 
-function createEngine(
-  locale?: string,
-  dateOrderPreference?: "browser" | "dmy" | "mdy" | "ymd",
-) {
+function createEngine(options: Partial<EngineOptions> = {}) {
   return new SpreadsheetEngine({
     persistence: null,
     rows: 20,
     cols: 10,
-    locale,
-    dateOrderPreference,
+    ...options,
   });
 }
 
@@ -86,7 +83,7 @@ describe("SpreadsheetEngine cell evaluation", () => {
   });
 
   it("parses locale-ordered slash dates using the engine locale", () => {
-    const gbEngine = createEngine("en-GB");
+    const gbEngine = createEngine({ locale: "en-GB" });
     const gbSheetId = firstSheetId(gbEngine);
 
     gbEngine.setCellInput(gbSheetId, 0, 0, "2/1/2024");
@@ -95,7 +92,7 @@ describe("SpreadsheetEngine cell evaluation", () => {
   });
 
   it("parses slash dates using the explicit date-order preference", () => {
-    const overrideEngine = createEngine("en-US", "dmy");
+    const overrideEngine = createEngine({ locale: "en-US", dateOrderPreference: "dmy" });
     const overrideSheetId = firstSheetId(overrideEngine);
 
     overrideEngine.setCellInput(overrideSheetId, 0, 0, "2/1/2024");
@@ -274,19 +271,65 @@ describe("SpreadsheetEngine cell evaluation", () => {
   });
 
   it("canonicalizes localized French formulas on storage", () => {
-    engine.setCellInput(sheetId, 0, 0, "10");
-    engine.setCellInput(sheetId, 0, 1, "20");
-    engine.setCellInput(sheetId, 0, 2, "=SOMME(A1;B1)");
+    const localizedEngine = createEngine({ locale: "fr-FR" });
+    const localizedSheetId = firstSheetId(localizedEngine);
 
-    expect(engine.getCellData(sheetId, 0, 2)?.input).toBe("=SUM(A1,B1)");
-    expect(cellValue(engine, sheetId, 0, 2)).toBe(30);
+    localizedEngine.setCellInput(localizedSheetId, 0, 0, "10");
+    localizedEngine.setCellInput(localizedSheetId, 0, 1, "20");
+    localizedEngine.setCellInput(localizedSheetId, 0, 2, "=SOMME(A1;B1)");
+
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 2)?.input).toBe("=SUM(A1,B1)");
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 2)).toBe(30);
+  });
+
+  it("canonicalizes decimal comma formulas outside function calls", () => {
+    const localizedEngine = createEngine({ locale: "fr-FR" });
+    const localizedSheetId = firstSheetId(localizedEngine);
+
+    localizedEngine.setCellInput(localizedSheetId, 0, 0, "=1,5+2");
+
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 0)?.input).toBe("=1.5+2");
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 0)).toBe(3.5);
+  });
+
+  it("canonicalizes decimal commas inside semicolon-separated function calls", () => {
+    const localizedEngine = createEngine({ locale: "fr-FR" });
+    const localizedSheetId = firstSheetId(localizedEngine);
+
+    localizedEngine.setCellInput(localizedSheetId, 0, 0, "=SOMME(1,5;2)");
+
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 0)?.input).toBe("=SUM(1.5,2)");
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 0)).toBe(3.5);
+  });
+
+  it("uses semicolon-separated formulas when the decimal separator is explicitly comma", () => {
+    const localizedEngine = createEngine({
+      locale: "en-US",
+      decimalSeparator: ",",
+    });
+    const localizedSheetId = firstSheetId(localizedEngine);
+
+    localizedEngine.setCellInput(localizedSheetId, 0, 0, "=SUM(1,5;2)");
+
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 0)?.input).toBe("=SUM(1.5,2)");
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 0)).toBe(3.5);
+  });
+
+  it("keeps comma-separated function arguments unambiguous", () => {
+    engine.setCellInput(sheetId, 0, 0, "=SUM(1,2)");
+
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("=SUM(1,2)");
+    expect(cellValue(engine, sheetId, 0, 0)).toBe(3);
   });
 
   it("canonicalizes localized French logical formulas on storage", () => {
-    engine.setCellInput(sheetId, 0, 0, "=SI(VRAI; 1; 2)");
+    const localizedEngine = createEngine({ locale: "fr-FR" });
+    const localizedSheetId = firstSheetId(localizedEngine);
 
-    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("=IF(TRUE, 1, 2)");
-    expect(cellValue(engine, sheetId, 0, 0)).toBe(1);
+    localizedEngine.setCellInput(localizedSheetId, 0, 0, "=SI(VRAI; 1; 2)");
+
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 0)?.input).toBe("=IF(TRUE, 1, 2)");
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 0)).toBe(1);
   });
 
   it("detects circular references", () => {

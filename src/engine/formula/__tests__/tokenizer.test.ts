@@ -1,25 +1,40 @@
 import { describe, it, expect } from "vitest";
+import type { FormulaDialectOptions } from "../dialect";
 import { tokenize } from "../tokenizer";
 import { TokenType } from "../tokens";
 
+function tokenizeFormula(input: string, options: FormulaDialectOptions = {}) {
+  return tokenize(input, options);
+}
+
 describe("tokenizer", () => {
   it("tokenizes numbers", () => {
-    const tokens = tokenize("42");
+    const tokens = tokenizeFormula("42");
     expect(tokens[0]).toEqual({ type: TokenType.Number, value: "42", position: 0 });
   });
 
   it("tokenizes decimal numbers", () => {
-    const tokens = tokenize("3.14");
+    const tokens = tokenizeFormula("3.14");
     expect(tokens[0]).toEqual({ type: TokenType.Number, value: "3.14", position: 0 });
   });
 
+  it("tokenizes decimal comma literals when the decimal separator is comma", () => {
+    const tokens = tokenizeFormula("1,5+2", { decimalSeparator: "," });
+    expect(tokens.slice(0, 4)).toEqual([
+      { type: TokenType.Number, value: "1.5", position: 0 },
+      { type: TokenType.Plus, value: "+", position: 3 },
+      { type: TokenType.Number, value: "2", position: 4 },
+      { type: TokenType.EOF, value: "", position: 5 },
+    ]);
+  });
+
   it("tokenizes scientific notation numbers", () => {
-    const tokens = tokenize("1.2e3");
+    const tokens = tokenizeFormula("1.2e3");
     expect(tokens[0]).toEqual({ type: TokenType.Number, value: "1.2e3", position: 0 });
   });
 
   it("tokenizes percent numbers", () => {
-    const tokens = tokenize("20%");
+    const tokens = tokenizeFormula("20%");
     expect(tokens.slice(0, 2)).toEqual([
       { type: TokenType.Number, value: "20", position: 0 },
       { type: TokenType.Percent, value: "%", position: 2 },
@@ -27,27 +42,27 @@ describe("tokenizer", () => {
   });
 
   it("tokenizes string literals", () => {
-    const tokens = tokenize('"hello world"');
+    const tokens = tokenizeFormula('"hello world"');
     expect(tokens[0]).toEqual({ type: TokenType.String, value: "hello world", position: 0 });
   });
 
   it("tokenizes boolean TRUE", () => {
-    const tokens = tokenize("TRUE");
+    const tokens = tokenizeFormula("TRUE");
     expect(tokens[0]).toEqual({ type: TokenType.Boolean, value: "TRUE", position: 0 });
   });
 
   it("tokenizes boolean FALSE", () => {
-    const tokens = tokenize("FALSE");
+    const tokens = tokenizeFormula("FALSE");
     expect(tokens[0]).toEqual({ type: TokenType.Boolean, value: "FALSE", position: 0 });
   });
 
   it("tokenizes localized French booleans", () => {
-    expect(tokenize("VRAI")[0]).toEqual({
+    expect(tokenizeFormula("VRAI")[0]).toEqual({
       type: TokenType.Boolean,
       value: "VRAI",
       position: 0,
     });
-    expect(tokenize("FAUX")[0]).toEqual({
+    expect(tokenizeFormula("FAUX")[0]).toEqual({
       type: TokenType.Boolean,
       value: "FAUX",
       position: 0,
@@ -55,22 +70,22 @@ describe("tokenizer", () => {
   });
 
   it("tokenizes cell references", () => {
-    const tokens = tokenize("A1");
+    const tokens = tokenizeFormula("A1");
     expect(tokens[0]).toEqual({ type: TokenType.CellRef, value: "A1", position: 0 });
   });
 
   it("tokenizes absolute cell references", () => {
-    const tokens = tokenize("$A$1");
+    const tokens = tokenizeFormula("$A$1");
     expect(tokens[0]).toEqual({ type: TokenType.CellRef, value: "$A$1", position: 0 });
   });
 
   it("tokenizes mixed absolute references", () => {
-    const tokens = tokenize("$A1");
+    const tokens = tokenizeFormula("$A1");
     expect(tokens[0]).toEqual({ type: TokenType.CellRef, value: "$A1", position: 0 });
   });
 
   it("tokenizes arithmetic operators", () => {
-    const tokens = tokenize("1 + 2 - 3 * 4 / 5");
+    const tokens = tokenizeFormula("1 + 2 - 3 * 4 / 5");
     const types = tokens.map((t) => t.type);
     expect(types).toEqual([
       TokenType.Number, TokenType.Plus,
@@ -82,7 +97,7 @@ describe("tokenizer", () => {
   });
 
   it("tokenizes exponentiation and postfix percent", () => {
-    const tokens = tokenize("A1^2%");
+    const tokens = tokenizeFormula("A1^2%");
     const types = tokens.map((t) => t.type);
     expect(types).toEqual([
       TokenType.CellRef,
@@ -94,17 +109,17 @@ describe("tokenizer", () => {
   });
 
   it("tokenizes comparison operators", () => {
-    const tokens = tokenize("A1 >= B1");
+    const tokens = tokenizeFormula("A1 >= B1");
     expect(tokens[1]).toEqual({ type: TokenType.GTE, value: ">=", position: 3 });
   });
 
   it("tokenizes not-equal operator", () => {
-    const tokens = tokenize("A1 <> B1");
+    const tokens = tokenizeFormula("A1 <> B1");
     expect(tokens[1]).toEqual({ type: TokenType.NEQ, value: "<>", position: 3 });
   });
 
   it("tokenizes function calls", () => {
-    const tokens = tokenize("SUM(A1:B10)");
+    const tokens = tokenizeFormula("SUM(A1:B10)");
     const types = tokens.map((t) => t.type);
     expect(types).toEqual([
       TokenType.Identifier, TokenType.LParen,
@@ -114,8 +129,8 @@ describe("tokenizer", () => {
     ]);
   });
 
-  it("treats semicolons as argument separators", () => {
-    const tokens = tokenize("SOMME(A1;B10)");
+  it("treats semicolons as argument separators when decimal separator is comma", () => {
+    const tokens = tokenizeFormula("SOMME(A1;B10)", { decimalSeparator: "," });
     const types = tokens.map((t) => t.type);
     expect(types).toEqual([
       TokenType.Identifier, TokenType.LParen,
@@ -126,46 +141,74 @@ describe("tokenizer", () => {
     expect(tokens[3]).toEqual({ type: TokenType.Comma, value: ";", position: 8 });
   });
 
+  it("treats decimal commas as number literals in semicolon-separated function calls", () => {
+    const tokens = tokenizeFormula("SOMME(1,5;2)", { decimalSeparator: "," });
+    expect(tokens.slice(0, 6)).toEqual([
+      { type: TokenType.Identifier, value: "SOMME", position: 0 },
+      { type: TokenType.LParen, value: "(", position: 5 },
+      { type: TokenType.Number, value: "1.5", position: 6 },
+      { type: TokenType.Comma, value: ";", position: 9 },
+      { type: TokenType.Number, value: "2", position: 10 },
+      { type: TokenType.RParen, value: ")", position: 11 },
+    ]);
+  });
+
+  it("keeps commas as argument separators in comma-separated function calls", () => {
+    const tokens = tokenizeFormula("SUM(1,2)");
+    expect(tokens.slice(0, 6)).toEqual([
+      { type: TokenType.Identifier, value: "SUM", position: 0 },
+      { type: TokenType.LParen, value: "(", position: 3 },
+      { type: TokenType.Number, value: "1", position: 4 },
+      { type: TokenType.Comma, value: ",", position: 5 },
+      { type: TokenType.Number, value: "2", position: 6 },
+      { type: TokenType.RParen, value: ")", position: 7 },
+    ]);
+  });
+
+  it("rejects semicolons in comma-decimal formulas", () => {
+    expect(() => tokenizeFormula("SUM(1;2)")).toThrow("Unexpected character ';'");
+  });
+
   it("tokenizes ampersand", () => {
-    const tokens = tokenize('"a" & "b"');
+    const tokens = tokenizeFormula('"a" & "b"');
     expect(tokens[1].type).toBe(TokenType.Ampersand);
   });
 
   it("tokenizes sheet references", () => {
-    const tokens = tokenize("Sheet2!A1");
+    const tokens = tokenizeFormula("Sheet2!A1");
     expect(tokens[0]).toEqual({ type: TokenType.Identifier, value: "Sheet2", position: 0 });
     expect(tokens[1]).toEqual({ type: TokenType.Exclamation, value: "!", position: 6 });
     expect(tokens[2]).toEqual({ type: TokenType.CellRef, value: "A1", position: 7 });
   });
 
   it("tokenizes quoted sheet references", () => {
-    const tokens = tokenize("'Input Data'!A1");
+    const tokens = tokenizeFormula("'Input Data'!A1");
     expect(tokens[0]).toEqual({ type: TokenType.Identifier, value: "Input Data", position: 0 });
     expect(tokens[1]).toEqual({ type: TokenType.Exclamation, value: "!", position: 12 });
     expect(tokens[2]).toEqual({ type: TokenType.CellRef, value: "A1", position: 13 });
   });
 
   it("tokenizes quoted sheet references with escaped apostrophes", () => {
-    const tokens = tokenize("'Bob''s Data'!A1");
+    const tokens = tokenizeFormula("'Bob''s Data'!A1");
     expect(tokens[0]).toEqual({ type: TokenType.Identifier, value: "Bob's Data", position: 0 });
     expect(tokens[1]).toEqual({ type: TokenType.Exclamation, value: "!", position: 13 });
     expect(tokens[2]).toEqual({ type: TokenType.CellRef, value: "A1", position: 14 });
   });
 
   it("throws on unexpected characters", () => {
-    expect(() => tokenize("@")).toThrow("Unexpected character");
+    expect(() => tokenizeFormula("@")).toThrow("Unexpected character");
   });
 
   it("throws on unterminated strings", () => {
-    expect(() => tokenize('"hello')).toThrow("Unterminated string");
+    expect(() => tokenizeFormula('"hello')).toThrow("Unterminated string");
   });
 
   it("throws on unterminated quoted sheet names", () => {
-    expect(() => tokenize("'Input Data!A1")).toThrow("Unterminated sheet name");
+    expect(() => tokenizeFormula("'Input Data!A1")).toThrow("Unterminated sheet name");
   });
 
   it("skips whitespace", () => {
-    const tokens = tokenize("  1  +  2  ");
+    const tokens = tokenizeFormula("  1  +  2  ");
     expect(tokens.length).toBe(4); // Number, Plus, Number, EOF
   });
 });

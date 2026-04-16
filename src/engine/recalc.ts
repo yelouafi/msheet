@@ -69,7 +69,10 @@ export function parseInput(
 
   const formulaExpression = getFormulaExpression(input);
   if (formulaExpression !== null) {
-    cell.input = canonicalizeFormulaInput(cell.input);
+    cell.input = canonicalizeFormulaInput(cell.input, {
+      locale,
+      decimalSeparator,
+    });
     cell.value = null;
     applyAutoDisplayFormat(cell);
     return;

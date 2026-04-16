@@ -1,10 +1,15 @@
 import { Token, TokenType } from "./tokens";
+import { resolveFormulaDialect, type FormulaDialectOptions } from "./dialect";
 import { resolveBooleanLiteral } from "./localization";
 
 const CELL_REF_RE = /^(\$?)([A-Z]+)(\$?)(\d+)/i;
 const ERROR_LITERAL_RE = /^(#REF!|#DIV\/0!|#VALUE!|#NAME\?|#NULL!|#CYCLE!)/i;
 
-export function tokenize(input: string): Token[] {
+export function tokenize(
+  input: string,
+  options: FormulaDialectOptions = {},
+): Token[] {
+  const dialect = resolveFormulaDialect(options);
   const tokens: Token[] = [];
   let pos = 0;
 
@@ -68,13 +73,18 @@ export function tokenize(input: string): Token[] {
     }
 
     // Number literal
-    if (isDigit(ch) || (ch === "." && pos + 1 < input.length && isDigit(input[pos + 1]))) {
+    if (isNumberStart(input, pos, dialect.decimalSeparator)) {
       const start = pos;
-      while (pos < input.length && isDigit(input[pos])) pos++;
-      if (pos < input.length && input[pos] === ".") {
+      if (ch === dialect.decimalSeparator) {
         pos++;
+      } else {
         while (pos < input.length && isDigit(input[pos])) pos++;
+        if (isDecimalSeparator(input, pos, dialect.decimalSeparator)) {
+          pos++;
+          while (pos < input.length && isDigit(input[pos])) pos++;
+        }
       }
+
       if (pos < input.length && (input[pos] === "e" || input[pos] === "E")) {
         const exponentStart = pos;
         pos++;
@@ -85,7 +95,11 @@ export function tokenize(input: string): Token[] {
           pos = exponentStart;
         }
       }
-      tokens.push({ type: TokenType.Number, value: input.slice(start, pos), position: start });
+      tokens.push({
+        type: TokenType.Number,
+        value: input.slice(start, pos).replace(dialect.decimalSeparator, "."),
+        position: start,
+      });
       continue;
     }
 
@@ -160,8 +174,12 @@ export function tokenize(input: string): Token[] {
       case ")": tokens.push({ type: TokenType.RParen, value: ")", position: start }); pos++; break;
       case ",":
       case ";":
-        tokens.push({ type: TokenType.Comma, value: ch, position: start }); pos++;
-        break;
+        if (ch === dialect.argumentSeparator) {
+          tokens.push({ type: TokenType.Comma, value: ch, position: start });
+          pos++;
+          break;
+        }
+        throw new Error(`Unexpected character '${ch}' at position ${pos}`);
       case ":": tokens.push({ type: TokenType.Colon, value: ":", position: start }); pos++; break;
       case "!": tokens.push({ type: TokenType.Exclamation, value: "!", position: start }); pos++; break;
       case ">":
@@ -194,6 +212,24 @@ export function tokenize(input: string): Token[] {
 
 function isDigit(ch: string): boolean {
   return ch >= "0" && ch <= "9";
+}
+
+function isNumberStart(
+  input: string,
+  pos: number,
+  decimalSeparator: "." | ",",
+): boolean {
+  const ch = input[pos];
+  if (isDigit(ch)) return true;
+  return ch === decimalSeparator && pos + 1 < input.length && isDigit(input[pos + 1]);
+}
+
+function isDecimalSeparator(
+  input: string,
+  pos: number,
+  decimalSeparator: "." | ",",
+): boolean {
+  return pos + 1 < input.length && input[pos] === decimalSeparator && isDigit(input[pos + 1]);
 }
 
 function isAlpha(ch: string): boolean {
