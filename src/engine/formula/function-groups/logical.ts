@@ -1,6 +1,26 @@
 import type { FormulaFunctionDefinition } from "../function-definition";
+import type { CellValue } from "../../core/types";
+import type { EvalContext } from "../evaluator";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
-import { isTruthyValue } from "../coercion";
+import { coerceToNumeric, coerceToText, isTruthyValue } from "../coercion";
+
+function valuesAreEqual(
+  left: CellValue,
+  right: CellValue,
+  ctx: EvalContext,
+): boolean {
+  if (typeof left === "string" && typeof right === "string") {
+    return left.toLowerCase() === right.toLowerCase();
+  }
+
+  const leftNumeric = coerceToNumeric(left, ctx.numeric);
+  const rightNumeric = coerceToNumeric(right, ctx.numeric);
+  if (isError(leftNumeric) || isError(rightNumeric)) {
+    return coerceToText(left, ctx.numeric) === coerceToText(right, ctx.numeric);
+  }
+
+  return ctx.numeric.equals(leftNumeric, rightNumeric);
+}
 
 export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
@@ -81,6 +101,26 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
   },
   {
+    id: "xor",
+    canonicalName: "XOR",
+    category: "logical",
+    localizedNames: {
+      en: ["XOR"],
+      fr: ["XOR"],
+    },
+    impl: (args, ctx, evaluate) => {
+      let truthyCount = 0;
+      for (const arg of args) {
+        const value = evaluate(arg, ctx);
+        if (isError(value)) return value;
+        if (isTruthyValue(value, ctx.numeric)) {
+          truthyCount += 1;
+        }
+      }
+      return truthyCount % 2 === 1;
+    },
+  },
+  {
     id: "or",
     canonicalName: "OR",
     category: "logical",
@@ -95,6 +135,67 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
         if (isTruthyValue(value, ctx.numeric)) return true;
       }
       return false;
+    },
+  },
+  {
+    id: "ifs",
+    canonicalName: "IFS",
+    category: "logical",
+    localizedNames: {
+      en: ["IFS"],
+      fr: ["IFS"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 2 || args.length % 2 !== 0) {
+        return new SpreadsheetError(ErrorType.VALUE, "IFS requires condition/value pairs");
+      }
+
+      for (let index = 0; index < args.length; index += 2) {
+        const condition = evaluate(args[index], ctx);
+        if (isError(condition)) return condition;
+        if (isTruthyValue(condition, ctx.numeric)) {
+          return evaluate(args[index + 1], ctx);
+        }
+      }
+
+      // Excel/Sheets return #N/A here; until that exists in the error model, use #VALUE!.
+      return new SpreadsheetError(ErrorType.VALUE, "IFS did not find a matching condition");
+    },
+  },
+  {
+    id: "switch",
+    canonicalName: "SWITCH",
+    category: "logical",
+    localizedNames: {
+      en: ["SWITCH"],
+      fr: ["SWITCH"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 3) {
+        return new SpreadsheetError(ErrorType.VALUE, "SWITCH requires an expression and at least one case/value pair");
+      }
+
+      const expression = evaluate(args[0], ctx);
+      if (isError(expression)) return expression;
+
+      const hasDefault = (args.length - 1) % 2 === 1;
+      const defaultIndex = hasDefault ? args.length - 1 : -1;
+      const pairEnd = hasDefault ? defaultIndex : args.length;
+
+      for (let index = 1; index < pairEnd; index += 2) {
+        const caseValue = evaluate(args[index], ctx);
+        if (isError(caseValue)) return caseValue;
+        if (valuesAreEqual(expression, caseValue, ctx)) {
+          return evaluate(args[index + 1], ctx);
+        }
+      }
+
+      if (hasDefault) {
+        return evaluate(args[defaultIndex], ctx);
+      }
+
+      // Excel/Sheets return #N/A here; until that exists in the error model, use #VALUE!.
+      return new SpreadsheetError(ErrorType.VALUE, "SWITCH did not find a matching case");
     },
   },
   {

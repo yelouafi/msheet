@@ -4,6 +4,24 @@ import { isNumericValue } from "../../numeric";
 
 export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
+    id: "n",
+    canonicalName: "N",
+    category: "information",
+    localizedNames: {
+      en: ["N"],
+      fr: ["N"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = evaluate(args[0], ctx);
+      if (isError(value)) return value;
+      if (typeof value === "number") return ctx.numeric.fromNumber(value);
+      if (isNumericValue(value)) return value;
+      if (typeof value === "boolean") return ctx.numeric.fromNumber(value ? 1 : 0);
+      return ctx.numeric.fromNumber(0);
+    },
+  },
+  {
     id: "isblank",
     canonicalName: "ISBLANK",
     category: "information",

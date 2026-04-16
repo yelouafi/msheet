@@ -48,6 +48,41 @@ function toProperCase(text: string): string {
 
 export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
+    id: "char",
+    canonicalName: "CHAR",
+    category: "text",
+    localizedNames: {
+      en: ["CHAR"],
+      fr: ["CHAR"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = evaluate(args[0], ctx);
+      if (isError(value)) return value;
+      const code = getCountArg(value, ctx);
+      if (isError(code)) return code;
+      if (code < 1 || code > 65535) return new SpreadsheetError(ErrorType.VALUE);
+      return String.fromCharCode(code);
+    },
+  },
+  {
+    id: "code",
+    canonicalName: "CODE",
+    category: "text",
+    localizedNames: {
+      en: ["CODE"],
+      fr: ["CODE"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = evaluate(args[0], ctx);
+      if (isError(value)) return value;
+      const text = coerceToText(value, ctx.numeric);
+      if (text === "") return new SpreadsheetError(ErrorType.VALUE);
+      return ctx.numeric.fromNumber(text.charCodeAt(0));
+    },
+  },
+  {
     id: "concatenate",
     canonicalName: "CONCATENATE",
     category: "text",
@@ -366,6 +401,21 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       const value = evaluate(args[0], ctx);
       if (isError(value)) return value;
       return coerceToText(value, ctx.numeric).toLowerCase();
+    },
+  },
+  {
+    id: "t",
+    canonicalName: "T",
+    category: "text",
+    localizedNames: {
+      en: ["T"],
+      fr: ["T"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = evaluate(args[0], ctx);
+      if (isError(value)) return value;
+      return typeof value === "string" ? value : "";
     },
   },
 ];

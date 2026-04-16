@@ -354,6 +354,20 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(localizedEngine, localizedSheetId, 0, 1)).toBe(45293);
   });
 
+  it("evaluates the next scalar formula batch end to end", () => {
+    engine.setCellInput(sheetId, 0, 0, "=IFS(FALSE,1,TRUE,2)");
+    engine.setCellInput(sheetId, 0, 1, '=SWITCH("b","a",1,"b",2,0)');
+    engine.setCellInput(sheetId, 0, 2, "=XOR(TRUE,FALSE,TRUE)");
+    engine.setCellInput(sheetId, 1, 0, '=CHAR(65)&T("!")');
+    engine.setCellInput(sheetId, 1, 1, '=CODE("A")+N(TRUE)+N("7")');
+
+    expect(cellValue(engine, sheetId, 0, 0)).toBe(2);
+    expect(cellValue(engine, sheetId, 0, 1)).toBe(2);
+    expect(cellValue(engine, sheetId, 0, 2)).toBe(false);
+    expect(cellValue(engine, sheetId, 1, 0)).toBe("A!");
+    expect(cellValue(engine, sheetId, 1, 1)).toBe(66);
+  });
+
   it("evaluates date parts and updated COUNT semantics in formulas", () => {
     engine.setCellInput(sheetId, 0, 0, "1/2/2024");
     engine.setCellInput(sheetId, 1, 0, "hello");

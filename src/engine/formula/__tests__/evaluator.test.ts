@@ -262,6 +262,52 @@ describe("evaluator", () => {
       expect(evalFormula('IFERROR(10, 99)')).toBe(10);
     });
 
+    it("XOR returns true when an odd number of arguments are truthy", () => {
+      expect(evalFormula("XOR(TRUE, FALSE, TRUE)")).toBe(false);
+      expect(evalFormula("XOR(TRUE, 0, 2)")).toBe(false);
+      expect(evalFormula("XOR(TRUE, FALSE, 2)")).toBe(false);
+      expect(evalFormula("XOR(TRUE, FALSE, FALSE)")).toBe(true);
+    });
+
+    it("IFS returns the first matching branch and evaluates lazily", () => {
+      expect(evalFormula("IFS(FALSE, 1, 2 < 3, 4, TRUE, 5)")).toBe(4);
+      expect(evalFormula('IFS(TRUE, 1, FIND("x", "abc"), 2)')).toBe(1);
+    });
+
+    it("IFS returns #VALUE! when no condition matches until #N/A exists", () => {
+      const result = evalFormula("IFS(FALSE, 1, 0, 2)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    });
+
+    it("SWITCH matches cases, falls back to defaults, and stays lazy", () => {
+      expect(evalFormula('SWITCH(2, 1, "one", 2, "two", "other")')).toBe("two");
+      expect(evalFormula('SWITCH("Hi", "hi", 1, 0)')).toBe(1);
+      expect(evalFormula('SWITCH("x", "a", 1, "other")')).toBe("other");
+      expect(evalFormula('SWITCH(1, 1, 10, FIND("x", "abc"), 20)')).toBe(10);
+    });
+
+    it("SWITCH returns #VALUE! when no case matches and no default is provided", () => {
+      const result = evalFormula("SWITCH(3, 1, 10, 2, 20)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    });
+
+    it("CHAR and CODE convert between text and character codes", () => {
+      expect(evalFormula("CHAR(65)")).toBe("A");
+      expect(evalFormula('CODE("A")')).toBe(65);
+      expect(evalFormula("CHAR(66.9)")).toBe("B");
+    });
+
+    it("T and N follow spreadsheet scalar conversion rules", () => {
+      expect(evalFormula('T("hello")')).toBe("hello");
+      expect(evalFormula("T(42)")).toBe("");
+      expect(evalFormula("N(TRUE)")).toBe(1);
+      expect(evalFormula("N(FALSE)")).toBe(0);
+      expect(evalFormula('N("42")')).toBe(0);
+      expect(evalFormula("N(A1)")).toBe(0);
+    });
+
     it("ISNUMBER, ISTEXT, and ISBLANK", () => {
       expect(evalFormula("ISNUMBER(1+2)")).toBe(true);
       expect(evalFormula('ISTEXT("hello")')).toBe(true);
