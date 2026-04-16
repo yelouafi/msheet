@@ -277,6 +277,77 @@ describe("evaluator", () => {
       expect(evalFormula("DAY(DATE(2024, 1, 2))")).toBe(2);
     });
 
+    it("HOUR, MINUTE, SECOND, and WEEKDAY", () => {
+      const dateTime = "DATE(2024, 1, 1) + TIME(13, 4, 5)";
+      expect(evalFormula(`HOUR(${dateTime})`)).toBe(13);
+      expect(evalFormula(`MINUTE(${dateTime})`)).toBe(4);
+      expect(evalFormula(`SECOND(${dateTime})`)).toBe(5);
+      expect(evalFormula("WEEKDAY(DATE(2024, 1, 1))")).toBe(2);
+      expect(evalFormula("WEEKDAY(DATE(2024, 1, 1), 2)")).toBe(1);
+      expect(evalFormula("WEEKDAY(DATE(2024, 1, 1), 3)")).toBe(0);
+    });
+
+    it("COUNTA counts any non-empty value, including empty text and errors", () => {
+      const cells = {
+        "0,0": 1,
+        "1,0": null,
+        "2,0": "",
+        "3,0": new SpreadsheetError(ErrorType.REF),
+        "4,0": false,
+      };
+      expect(evalFormula("COUNTA(A1:A5)", cells)).toBe(4);
+    });
+
+    it("COUNTBLANK counts empty cells and empty text", () => {
+      const cells = {
+        "0,0": null,
+        "1,0": "",
+        "2,0": 0,
+        "3,0": false,
+      };
+      expect(evalFormula("COUNTBLANK(A1:A4)", cells)).toBe(2);
+    });
+
+    it("localized French COUNTBLANK resolves dotted names", () => {
+      const cells = {
+        "1,0": "",
+      };
+      expect(evalFormula("NB.VIDE(A1:A3)", cells, { decimalSeparator: "," })).toBe(3);
+    });
+
+    it("PRODUCT multiplies numeric values and ignores non-numeric references", () => {
+      const cells = {
+        "0,0": 3,
+        "1,0": "hello",
+        "2,0": null,
+      };
+      expect(evalFormula("PRODUCT(A1:A3, 2)", cells)).toBe(6);
+    });
+
+    it("CLEAN strips ASCII control characters", () => {
+      expect(evalFormula('CLEAN("a' + "\u0000" + 'b' + "\u0007" + 'c")')).toBe("abc");
+    });
+
+    it("PROPER capitalizes letters after non-letter separators", () => {
+      expect(evalFormula('PROPER("2-way STREET")')).toBe("2-Way Street");
+    });
+
+    it("REPT repeats text with truncated repeat counts", () => {
+      expect(evalFormula('REPT("ab", 3.8)')).toBe("ababab");
+      expect(evalFormula('REPT("ab", 0)')).toBe("");
+    });
+
+    it("ISERROR, ISERR, ISLOGICAL, ISNONTEXT, and TYPE", () => {
+      expect(evalFormula('ISERROR(FIND("x", "abc"))')).toBe(true);
+      expect(evalFormula('ISERR(FIND("x", "abc"))')).toBe(true);
+      expect(evalFormula("ISLOGICAL(TRUE)")).toBe(true);
+      expect(evalFormula("ISNONTEXT(A1)")).toBe(true);
+      expect(evalFormula('TYPE("hello")')).toBe(2);
+      expect(evalFormula("TYPE(TRUE)")).toBe(4);
+      expect(evalFormula('TYPE(FIND("x", "abc"))')).toBe(16);
+      expect(evalFormula("TYPE(A1:B2)")).toBe(64);
+    });
+
     it("validates text length and start arguments", () => {
       let result = evalFormula('LEFT("abc", -1)');
       expect(result).toBeInstanceOf(SpreadsheetError);

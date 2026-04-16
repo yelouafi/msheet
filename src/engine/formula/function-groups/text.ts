@@ -38,6 +38,14 @@ function replaceNthOccurrence(
   return text.slice(0, matchIndex) + replacement + text.slice(matchIndex + search.length);
 }
 
+function toProperCase(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/(^|[^\p{L}])(\p{L})/gu, (_match, prefix: string, letter: string) =>
+      `${prefix}${letter.toUpperCase()}`,
+    );
+}
+
 export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
     id: "concatenate",
@@ -132,6 +140,21 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       const value = evaluate(args[0], ctx);
       if (isError(value)) return value;
       return ctx.numeric.fromNumber(coerceToText(value, ctx.numeric).length);
+    },
+  },
+  {
+    id: "clean",
+    canonicalName: "CLEAN",
+    category: "text",
+    localizedNames: {
+      en: ["CLEAN"],
+      fr: ["CLEAN"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = evaluate(args[0], ctx);
+      if (isError(value)) return value;
+      return coerceToText(value, ctx.numeric).replace(/[\x00-\x1F]/g, "");
     },
   },
   {
@@ -276,6 +299,43 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       );
       if (isError(position)) return position;
       return ctx.numeric.fromNumber(position);
+    },
+  },
+  {
+    id: "proper",
+    canonicalName: "PROPER",
+    category: "text",
+    localizedNames: {
+      en: ["PROPER"],
+      fr: ["NOMPROPRE"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = evaluate(args[0], ctx);
+      if (isError(value)) return value;
+      return toProperCase(coerceToText(value, ctx.numeric));
+    },
+  },
+  {
+    id: "rept",
+    canonicalName: "REPT",
+    category: "text",
+    localizedNames: {
+      en: ["REPT"],
+      fr: ["REPT"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
+      const value = evaluate(args[0], ctx);
+      if (isError(value)) return value;
+      const repeatCount = getCountArg(evaluate(args[1], ctx), ctx);
+      if (isError(repeatCount)) return repeatCount;
+      if (repeatCount < 0) return new SpreadsheetError(ErrorType.VALUE);
+      const text = coerceToText(value, ctx.numeric);
+      if (text.length * repeatCount > 32767) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+      return text.repeat(repeatCount);
     },
   },
   {

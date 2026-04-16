@@ -23,6 +23,38 @@ function countArgumentValue(
   return typeof value === "number" || isNumericValue(value) ? 1 : 0;
 }
 
+function visitArgumentValues(
+  args: ASTNode[],
+  ctx: Parameters<NonNullable<FormulaFunctionDefinition["impl"]>>[1],
+  evaluate: (node: ASTNode, ctx: Parameters<NonNullable<FormulaFunctionDefinition["impl"]>>[1]) => CellValue,
+  visit: (arg: ASTNode, value: CellValue) => SpreadsheetError | void,
+): SpreadsheetError | null {
+  for (const arg of args) {
+    if (arg.type === "range") {
+      const values = ctx.getRangeValues(
+        arg.start.sheet ?? ctx.currentSheet,
+        Math.min(arg.start.row, arg.end.row),
+        Math.min(arg.start.col, arg.end.col),
+        Math.max(arg.start.row, arg.end.row),
+        Math.max(arg.start.col, arg.end.col),
+      );
+      for (const row of values) {
+        for (const value of row) {
+          const error = visit(arg, value);
+          if (error) return error;
+        }
+      }
+      continue;
+    }
+
+    const value = evaluate(arg, ctx);
+    const error = visit(arg, value);
+    if (error) return error;
+  }
+
+  return null;
+}
+
 export const AGGREGATE_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
     id: "sum",
@@ -128,6 +160,60 @@ export const AGGREGATE_FUNCTIONS: FormulaFunctionDefinition[] = [
         count += nextCount;
       }
       return ctx.numeric.fromNumber(count);
+    },
+  },
+  {
+    id: "counta",
+    canonicalName: "COUNTA",
+    category: "statistical",
+    localizedNames: {
+      en: ["COUNTA"],
+      fr: ["NBVAL"],
+    },
+    impl: (args, ctx, evaluate) => {
+      let count = 0;
+      const error = visitArgumentValues(args, ctx, evaluate, (_arg, value) => {
+        if (value !== null) count += 1;
+      });
+      if (error) return error;
+      return ctx.numeric.fromNumber(count);
+    },
+  },
+  {
+    id: "countblank",
+    canonicalName: "COUNTBLANK",
+    category: "statistical",
+    localizedNames: {
+      en: ["COUNTBLANK"],
+      fr: ["NB.VIDE"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      let count = 0;
+      const error = visitArgumentValues(args, ctx, evaluate, (_arg, value) => {
+        if (value === null || value === "") count += 1;
+      });
+      if (error) return error;
+      return ctx.numeric.fromNumber(count);
+    },
+  },
+  {
+    id: "product",
+    canonicalName: "PRODUCT",
+    category: "math",
+    localizedNames: {
+      en: ["PRODUCT"],
+      fr: ["PRODUIT"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length === 0) return new SpreadsheetError(ErrorType.VALUE);
+      const nums = collectNumbers(args, ctx, evaluate);
+      if (isError(nums)) return nums;
+      let product = ctx.numeric.fromNumber(1);
+      for (const value of nums) {
+        product = ctx.numeric.mul(product, value);
+      }
+      return product;
     },
   },
 ];

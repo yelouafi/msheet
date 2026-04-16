@@ -16,6 +16,35 @@ function getSerialNumberArg(
   return ctx.numeric.toApproxNumber(numeric);
 }
 
+function getWeekdayNumber(serial: number, returnType: number): number | SpreadsheetError {
+  const { year, month, day } = getSerialDateParts(serial);
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+
+  switch (returnType) {
+    case 1:
+      return weekday + 1;
+    case 2:
+    case 11:
+      return weekday === 0 ? 7 : weekday;
+    case 3:
+      return weekday === 0 ? 6 : weekday - 1;
+    case 12:
+      return ((weekday + 5) % 7) + 1;
+    case 13:
+      return ((weekday + 4) % 7) + 1;
+    case 14:
+      return ((weekday + 3) % 7) + 1;
+    case 15:
+      return ((weekday + 2) % 7) + 1;
+    case 16:
+      return ((weekday + 1) % 7) + 1;
+    case 17:
+      return weekday + 1;
+    default:
+      return new SpreadsheetError(ErrorType.VALUE);
+  }
+}
+
 export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
     id: "date",
@@ -109,6 +138,72 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       const serial = getSerialNumberArg(evaluate(args[0], ctx), ctx);
       if (isError(serial)) return serial;
       return ctx.numeric.fromNumber(getSerialDateParts(serial).day);
+    },
+  },
+  {
+    id: "hour",
+    canonicalName: "HOUR",
+    category: "date",
+    localizedNames: {
+      en: ["HOUR"],
+      fr: ["HEURE"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const serial = getSerialNumberArg(evaluate(args[0], ctx), ctx);
+      if (isError(serial)) return serial;
+      return ctx.numeric.fromNumber(getSerialDateParts(serial).hours24);
+    },
+  },
+  {
+    id: "minute",
+    canonicalName: "MINUTE",
+    category: "date",
+    localizedNames: {
+      en: ["MINUTE"],
+      fr: ["MINUTE"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const serial = getSerialNumberArg(evaluate(args[0], ctx), ctx);
+      if (isError(serial)) return serial;
+      return ctx.numeric.fromNumber(getSerialDateParts(serial).minutes);
+    },
+  },
+  {
+    id: "second",
+    canonicalName: "SECOND",
+    category: "date",
+    localizedNames: {
+      en: ["SECOND"],
+      fr: ["SECONDE"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const serial = getSerialNumberArg(evaluate(args[0], ctx), ctx);
+      if (isError(serial)) return serial;
+      return ctx.numeric.fromNumber(getSerialDateParts(serial).seconds);
+    },
+  },
+  {
+    id: "weekday",
+    canonicalName: "WEEKDAY",
+    category: "date",
+    localizedNames: {
+      en: ["WEEKDAY"],
+      fr: ["JOURSEM"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
+      const serial = getSerialNumberArg(evaluate(args[0], ctx), ctx);
+      if (isError(serial)) return serial;
+      const returnType = args.length === 2
+        ? getCountArg(evaluate(args[1], ctx), ctx)
+        : 1;
+      if (isError(returnType)) return returnType;
+      const weekday = getWeekdayNumber(serial, returnType);
+      if (isError(weekday)) return weekday;
+      return ctx.numeric.fromNumber(weekday);
     },
   },
 ];

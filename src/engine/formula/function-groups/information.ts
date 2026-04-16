@@ -45,4 +45,75 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
       return !isError(value) && typeof value === "string";
     },
   },
+  {
+    id: "iserror",
+    canonicalName: "ISERROR",
+    category: "information",
+    localizedNames: {
+      en: ["ISERROR"],
+      fr: ["ESTERREUR"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      return isError(evaluate(args[0], ctx));
+    },
+  },
+  {
+    id: "iserr",
+    canonicalName: "ISERR",
+    category: "information",
+    localizedNames: {
+      en: ["ISERR"],
+      fr: ["ESTERR"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      // Until #N/A exists in the error model, ISERR matches ISERROR.
+      return isError(evaluate(args[0], ctx));
+    },
+  },
+  {
+    id: "islogical",
+    canonicalName: "ISLOGICAL",
+    category: "information",
+    localizedNames: {
+      en: ["ISLOGICAL"],
+      fr: ["ESTLOGIQUE"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      return typeof evaluate(args[0], ctx) === "boolean";
+    },
+  },
+  {
+    id: "isnontext",
+    canonicalName: "ISNONTEXT",
+    category: "information",
+    localizedNames: {
+      en: ["ISNONTEXT"],
+      fr: ["ESTNONTEXTE"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      return typeof evaluate(args[0], ctx) !== "string";
+    },
+  },
+  {
+    id: "type",
+    canonicalName: "TYPE",
+    category: "information",
+    localizedNames: {
+      en: ["TYPE"],
+      fr: ["TYPE"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      if (args[0].type === "range") return ctx.numeric.fromNumber(64);
+      const value = evaluate(args[0], ctx);
+      if (isError(value)) return ctx.numeric.fromNumber(16);
+      if (typeof value === "string") return ctx.numeric.fromNumber(2);
+      if (typeof value === "boolean") return ctx.numeric.fromNumber(4);
+      return ctx.numeric.fromNumber(1);
+    },
+  },
 ];
