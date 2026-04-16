@@ -95,8 +95,8 @@ export function topologicalSort(
   }
 
   const sorted: string[] = [];
-  while (queue.length > 0) {
-    const node = queue.shift()!;
+  for (let index = 0; index < queue.length; index++) {
+    const node = queue[index];
     sorted.push(node);
     const deps = dependents.get(node);
     if (deps) {

@@ -2,7 +2,14 @@ import type { BorderStyle, CellCoord, CellData, CellFormat, Worksheet } from "./
 import { cellKey } from "./core/cell-address";
 import { DEFAULT_COLS, DEFAULT_ROWS, MIN_ROW_HEIGHT } from "./config";
 import type { SpreadsheetDocumentState } from "./document-state";
-import { parseInput, recalculate } from "./recalc";
+import {
+  createEmptyFormulaRecalcPlan,
+  type FormulaRecalcPlan,
+  parseInput,
+  recalculate,
+  rebuildFormulaRecalcPlan,
+  syncFormulaRecalcPlanCell,
+} from "./recalc";
 import {
   type DocumentSnapshot,
   cloneDocument,
@@ -76,6 +83,7 @@ export type Listener = () => void;
 
 export interface DocumentMutationOptions {
   recalc?: boolean;
+  formulaPlan?: "preserve" | "rebuild";
 }
 
 export interface CellFormatPatch {
@@ -108,6 +116,7 @@ export class SpreadsheetEngine {
   private readonly hasConfiguredDecimalSeparator: boolean;
   private readonly hasConfiguredThousandsSeparator: boolean;
   private readonly hasConfiguredCurrencySymbol: boolean;
+  private formulaRecalcPlan: FormulaRecalcPlan = createEmptyFormulaRecalcPlan();
 
   /**
    * Creates a new engine with optional persistence and grid sizing settings.
@@ -157,6 +166,9 @@ export class SpreadsheetEngine {
     options: DocumentMutationOptions = {},
   ): void {
     action(this.state);
+    if (options.formulaPlan === "rebuild") {
+      this.rebuildFormulaPlan(this.state);
+    }
     if (options.recalc ?? true) {
       this.doRecalc();
     }
@@ -177,6 +189,7 @@ export class SpreadsheetEngine {
       ...this.state,
       ...cloneDocument(snapshot),
     };
+    this.rebuildFormulaPlan(this.state);
     this.doRecalc();
     this.notify();
     this.persistState();
@@ -194,6 +207,7 @@ export class SpreadsheetEngine {
       const key = cellKey(target.row, target.col);
       if (input.trim() === "") {
         delete sheet.cells[key];
+        this.syncFormulaPlanCell(document, sheetId, key);
         return;
       }
 
@@ -208,6 +222,7 @@ export class SpreadsheetEngine {
         this.thousandsSeparator,
       );
       sheet.cells[key] = cell;
+      this.syncFormulaPlanCell(document, sheetId, key);
     });
   }
 
@@ -232,6 +247,7 @@ export class SpreadsheetEngine {
           input: "",
           value: null,
         };
+        this.syncFormulaPlanCell(document, sheetId, key);
       }
     });
   }
@@ -332,6 +348,7 @@ export class SpreadsheetEngine {
     this.updateDocument((document) => {
       document.sheets[id] = sheet;
       document.sheetOrder.push(id);
+      this.rebuildFormulaPlan(document);
     });
 
     return id;
@@ -347,6 +364,7 @@ export class SpreadsheetEngine {
     this.updateDocument((document) => {
       delete document.sheets[sheetId];
       document.sheetOrder = document.sheetOrder.filter((id) => id !== sheetId);
+      this.rebuildFormulaPlan(document);
     });
 
     return true;
@@ -396,6 +414,8 @@ export class SpreadsheetEngine {
           }
         }
       }
+
+      this.rebuildFormulaPlan(document);
     });
 
     return true;
@@ -437,6 +457,8 @@ export class SpreadsheetEngine {
           }
         }
       }
+
+      this.rebuildFormulaPlan(document);
     });
 
     return { ok: true, changed: true };
@@ -557,8 +579,13 @@ export class SpreadsheetEngine {
           );
         }
       }
+      const restoredSheets = persisted.sheets as Record<string, Worksheet>;
+      this.rebuildFormulaPlan({
+        sheets: restoredSheets,
+        sheetOrder: persisted.sheetOrder,
+      });
       recalculate(
-        persisted.sheets as Record<string, Worksheet>,
+        restoredSheets,
         persisted.sheetOrder,
         this.numericBackend,
         {
@@ -566,6 +593,7 @@ export class SpreadsheetEngine {
           dateOrderPreference: this.dateOrderPreference,
           decimalSeparator: this.decimalSeparator,
           thousandsSeparator: this.thousandsSeparator,
+          formulaPlan: this.formulaRecalcPlan,
         },
       );
       this.sheetCounter = persisted.sheetOrder.length;
@@ -577,6 +605,7 @@ export class SpreadsheetEngine {
 
     this.customColors = [];
     const id = this.nextSheetId();
+    this.formulaRecalcPlan = createEmptyFormulaRecalcPlan();
     return {
       sheets: { [id]: this.createSheet(id, "Sheet1") },
       sheetOrder: [id],
@@ -603,6 +632,7 @@ export class SpreadsheetEngine {
       dateOrderPreference: this.dateOrderPreference,
       decimalSeparator: this.decimalSeparator,
       thousandsSeparator: this.thousandsSeparator,
+      formulaPlan: this.formulaRecalcPlan,
     });
   }
 
@@ -684,10 +714,35 @@ export class SpreadsheetEngine {
           );
         }
       }
+
+      this.rebuildFormulaPlan(document);
     });
   }
 
   setDateOrderPreference(dateOrderPreference: DateOrderPreference): void {
     this.setSettings({ dateOrderPreference });
+  }
+
+  private rebuildFormulaPlan(
+    document: Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder">,
+  ): void {
+    this.formulaRecalcPlan = rebuildFormulaRecalcPlan(
+      document.sheets,
+      document.sheetOrder,
+    );
+  }
+
+  private syncFormulaPlanCell(
+    document: Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder">,
+    sheetId: string,
+    coord: string,
+  ): void {
+    syncFormulaRecalcPlanCell(
+      this.formulaRecalcPlan,
+      document.sheets,
+      document.sheetOrder,
+      sheetId,
+      coord,
+    );
   }
 }

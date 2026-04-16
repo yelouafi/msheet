@@ -544,6 +544,19 @@ describe("SpreadsheetEngine cell evaluation", () => {
 
     expect(cellValue(engine, sheetId, 0, 0)).toBeInstanceOf(SpreadsheetError);
   });
+
+  it("recovers when a parse-error formula is corrected", () => {
+    engine.setCellInput(sheetId, 0, 0, "=SUM(");
+
+    let value = engine.getCellData(sheetId, 0, 0)?.value;
+    expect(value).toBeInstanceOf(SpreadsheetError);
+    expect((value as SpreadsheetError).type).toBe(ErrorType.NAME);
+
+    engine.setCellInput(sheetId, 0, 0, "=SUM(1,2)");
+
+    value = engine.getCellData(sheetId, 0, 0)?.value;
+    expect(unwrapCellValue(value ?? null)).toBe(3);
+  });
 });
 
 describe("SpreadsheetEngine cross-sheet references", () => {
@@ -563,6 +576,20 @@ describe("SpreadsheetEngine cross-sheet references", () => {
 
     engine.setCellInput(sheet2Id, 0, 0, "=Sheet1!A1");
     expect(unwrapCellValue(engine.getCellData(sheet2Id, 0, 0)?.value ?? null)).toBe(100);
+  });
+
+  it("re-evaluates unresolved sheet refs when a matching sheet is later added", () => {
+    engine.setCellInput(sheet1Id, 0, 0, "=Sheet2!A1");
+
+    let value = engine.getCellData(sheet1Id, 0, 0)?.value;
+    expect(value).toBeInstanceOf(SpreadsheetError);
+    expect((value as SpreadsheetError).type).toBe(ErrorType.REF);
+
+    const sheet2Id = engine.addSheet();
+    engine.setCellInput(sheet2Id, 0, 0, "42");
+
+    value = engine.getCellData(sheet1Id, 0, 0)?.value;
+    expect(unwrapCellValue(value ?? null)).toBe(42);
   });
 
   it("preserves refs when a referenced sheet is renamed", () => {

@@ -1,5 +1,5 @@
 import type { CellData, CellValue, Worksheet } from "./core/types";
-import { cellKey, sheetCellKey } from "./core/cell-address";
+import { cellKey } from "./core/cell-address";
 import { SpreadsheetError, ErrorType } from "./core/errors";
 import type { ASTNode } from "./formula/ast";
 import {
@@ -10,7 +10,7 @@ import {
 import { tokenize } from "./formula/tokenizer";
 import { parse } from "./formula/parser";
 import { evaluate, EvalContext } from "./formula/evaluator";
-import { buildDependencyGraph, topologicalSort } from "./formula/dependency-graph";
+import { extractDependencies, topologicalSort } from "./formula/dependency-graph";
 import { mergeCellFormats } from "./cell-format";
 import { buildInferredPercentDisplayFormat } from "./display-format";
 import type { NumericBackend } from "./numeric";
@@ -28,6 +28,160 @@ export interface RecalculationOptions {
   decimalSeparator?: string;
   thousandsSeparator?: string;
   now?: Date;
+  formulaPlan?: FormulaRecalcPlan;
+}
+
+export interface FormulaRecalcPlan {
+  formulas: Record<string, Record<string, ASTNode>>;
+  graph: Map<string, Set<string>>;
+  parseErrors: Record<string, Record<string, string>>;
+}
+
+interface SheetNameMaps {
+  sheetIdToName: Record<string, string>;
+  sheetNameToId: Record<string, string>;
+}
+
+export function createEmptyFormulaRecalcPlan(): FormulaRecalcPlan {
+  return {
+    formulas: {},
+    graph: new Map(),
+    parseErrors: {},
+  };
+}
+
+function buildSheetNameMaps(
+  sheets: Record<string, Worksheet>,
+  sheetOrder: string[],
+): SheetNameMaps {
+  const sheetIdToName: Record<string, string> = {};
+  const sheetNameToId: Record<string, string> = {};
+
+  for (const id of sheetOrder) {
+    const sheet = sheets[id];
+    if (!sheet) continue;
+    sheetIdToName[id] = sheet.name;
+    sheetNameToId[sheet.name] = id;
+  }
+
+  return { sheetIdToName, sheetNameToId };
+}
+
+function parseFormulaCell(cell: CellData): { ast: ASTNode } | { error: string } | null {
+  const expression = getFormulaExpression(cell.input.trim());
+  if (expression === null) return null;
+
+  try {
+    return { ast: parse(tokenize(expression)) };
+  } catch (error) {
+    return {
+      error: error instanceof Error ? error.message : "Parse error",
+    };
+  }
+}
+
+function setFormulaPlanValue<T>(
+  record: Record<string, Record<string, T>>,
+  sheetId: string,
+  coord: string,
+  value: T,
+): void {
+  record[sheetId] ??= {};
+  record[sheetId][coord] = value;
+}
+
+function deleteFormulaPlanValue<T>(
+  record: Record<string, Record<string, T>>,
+  sheetId: string,
+  coord: string,
+): void {
+  const sheetEntries = record[sheetId];
+  if (!sheetEntries) return;
+
+  delete sheetEntries[coord];
+  if (Object.keys(sheetEntries).length === 0) {
+    delete record[sheetId];
+  }
+}
+
+function buildQualifiedDependencies(
+  ast: ASTNode,
+  currentSheetName: string,
+  sheetNameToId: Record<string, string>,
+): Set<string> {
+  const deps = new Set<string>();
+
+  for (const dep of extractDependencies(ast, currentSheetName)) {
+    const [depSheet, depCoord] = dep.split("!");
+    const depSheetId = sheetNameToId[depSheet] ?? depSheet;
+    deps.add(`${depSheetId}!${depCoord}`);
+  }
+
+  return deps;
+}
+
+export function rebuildFormulaRecalcPlan(
+  sheets: Record<string, Worksheet>,
+  sheetOrder: string[],
+): FormulaRecalcPlan {
+  const plan = createEmptyFormulaRecalcPlan();
+  const { sheetIdToName, sheetNameToId } = buildSheetNameMaps(sheets, sheetOrder);
+
+  for (const sheetId of sheetOrder) {
+    const sheet = sheets[sheetId];
+    if (!sheet) continue;
+
+    const currentSheetName = sheetIdToName[sheetId] ?? sheetId;
+    for (const [coord, cell] of Object.entries(sheet.cells)) {
+      const parsed = parseFormulaCell(cell);
+      if (parsed === null) continue;
+
+      if ("error" in parsed) {
+        setFormulaPlanValue(plan.parseErrors, sheetId, coord, parsed.error);
+        continue;
+      }
+
+      setFormulaPlanValue(plan.formulas, sheetId, coord, parsed.ast);
+      plan.graph.set(
+        `${sheetId}!${coord}`,
+        buildQualifiedDependencies(parsed.ast, currentSheetName, sheetNameToId),
+      );
+    }
+  }
+
+  return plan;
+}
+
+export function syncFormulaRecalcPlanCell(
+  plan: FormulaRecalcPlan,
+  sheets: Record<string, Worksheet>,
+  sheetOrder: string[],
+  sheetId: string,
+  coord: string,
+): void {
+  deleteFormulaPlanValue(plan.formulas, sheetId, coord);
+  deleteFormulaPlanValue(plan.parseErrors, sheetId, coord);
+  plan.graph.delete(`${sheetId}!${coord}`);
+
+  const sheet = sheets[sheetId];
+  const cell = sheet?.cells[coord];
+  if (!sheet || !cell) return;
+
+  const parsed = parseFormulaCell(cell);
+  if (parsed === null) return;
+
+  if ("error" in parsed) {
+    setFormulaPlanValue(plan.parseErrors, sheetId, coord, parsed.error);
+    return;
+  }
+
+  const { sheetIdToName, sheetNameToId } = buildSheetNameMaps(sheets, sheetOrder);
+  const currentSheetName = sheetIdToName[sheetId] ?? sheetId;
+  setFormulaPlanValue(plan.formulas, sheetId, coord, parsed.ast);
+  plan.graph.set(
+    `${sheetId}!${coord}`,
+    buildQualifiedDependencies(parsed.ast, currentSheetName, sheetNameToId),
+  );
 }
 
 function applyAutoDisplayFormat(
@@ -133,19 +287,34 @@ export function recalculate(
   numeric: NumericBackend = numberBackend,
   options: RecalculationOptions = {},
 ): void {
-  const formulas = collectParsedFormulas(sheets, sheetOrder);
+  const formulaPlan = options.formulaPlan ?? rebuildFormulaRecalcPlan(sheets, sheetOrder);
+  const { formulas, graph, parseErrors } = formulaPlan;
+  const { sheetIdToName, sheetNameToId } = buildSheetNameMaps(sheets, sheetOrder);
 
-  // Build sheet name <-> id maps
-  const sheetIdToName: Record<string, string> = {};
-  const sheetNameToId: Record<string, string> = {};
-  for (const id of sheetOrder) {
-    const name = sheets[id].name;
-    sheetIdToName[id] = name;
-    sheetNameToId[name] = id;
+  for (const [sheetId, sheetFormulas] of Object.entries(formulas)) {
+    const sheet = sheets[sheetId];
+    if (!sheet) continue;
+
+    for (const coord of Object.keys(sheetFormulas)) {
+      const cell = sheet.cells[coord];
+      if (!cell) continue;
+      sheet.cells[coord] = { ...cell, value: null };
+    }
   }
 
-  // Build dependency graph
-  const graph = buildDependencyGraph(formulas, sheets, sheetIdToName, sheetNameToId);
+  for (const [sheetId, sheetErrors] of Object.entries(parseErrors)) {
+    const sheet = sheets[sheetId];
+    if (!sheet) continue;
+
+    for (const [coord, message] of Object.entries(sheetErrors)) {
+      const cell = sheet.cells[coord];
+      if (!cell) continue;
+      sheet.cells[coord] = {
+        ...cell,
+        value: new SpreadsheetError(ErrorType.NAME, message),
+      };
+    }
+  }
 
   // Topological sort
   const { sorted, cycles } = topologicalSort(graph);
@@ -221,7 +390,7 @@ export function recalculate(
     const sheetFormulas = formulas[sheetId] ?? {};
     for (const [coord, formula] of Object.entries(sheetFormulas)) {
       const cell = sheet.cells[coord];
-      if (cell && !graph.has(sheetCellKey(sheetId, ...coordFromKey(coord)))) {
+      if (cell && !graph.has(`${sheetId}!${coord}`)) {
         ctx.currentSheet = sheetIdToName[sheetId];
         try {
           const newValue = evaluate(formula, ctx);
@@ -232,41 +401,4 @@ export function recalculate(
       }
     }
   }
-}
-
-function collectParsedFormulas(
-  sheets: Record<string, Worksheet>,
-  sheetOrder: string[],
-): Record<string, Record<string, ASTNode>> {
-  const formulas: Record<string, Record<string, ASTNode>> = {};
-
-  for (const sheetId of sheetOrder) {
-    const sheet = sheets[sheetId];
-    for (const [coord, cell] of Object.entries(sheet.cells)) {
-      const expression = getFormulaExpression(cell.input.trim());
-      if (expression === null) continue;
-
-      try {
-        const ast = parse(tokenize(expression));
-        formulas[sheetId] ??= {};
-        formulas[sheetId][coord] = ast;
-        sheet.cells[coord] = { ...cell, value: null };
-      } catch (e) {
-        sheet.cells[coord] = {
-          ...cell,
-          value: new SpreadsheetError(
-            ErrorType.NAME,
-            e instanceof Error ? e.message : "Parse error",
-          ),
-        };
-      }
-    }
-  }
-
-  return formulas;
-}
-
-function coordFromKey(key: string): [number, number] {
-  const [r, c] = key.split(",");
-  return [parseInt(r, 10), parseInt(c, 10)];
 }

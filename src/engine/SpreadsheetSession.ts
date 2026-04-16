@@ -842,6 +842,8 @@ export class SpreadsheetSession {
             sheet.borderEdges[translated] = { ...style };
           }
         }
+      }, {
+        formulaPlan: mode === "formats" || mode === "column-width" ? "preserve" : "rebuild",
       });
     });
 
@@ -1603,7 +1605,7 @@ export class SpreadsheetSession {
             sheet.cells[dstKey] = cell;
           }
         }
-      });
+      }, { formulaPlan: "rebuild" });
     });
 
     this.setSelectionFocus(targetBounds.topLeft);
@@ -1809,7 +1811,7 @@ export class SpreadsheetSession {
             sheet.cells[dstKey] = cell;
           }
         }
-      });
+      }, { formulaPlan: "rebuild" });
     });
 
     this.set({
