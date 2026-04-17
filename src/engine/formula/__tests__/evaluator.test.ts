@@ -1547,7 +1547,46 @@ describe("evaluator", () => {
       expect(evalFormula("COLUMNS(TRANSPOSE(A1:C2))", cells)).toBe(2);
     });
 
-    it("returns spreadsheet errors for invalid SEQUENCE dimensions and TRANSPOSE arity", () => {
+    it("supports HSTACK appends, padding, and downstream scalar consumers", () => {
+      const cells = {
+        "0,0": 1,
+        "0,1": 2,
+        "1,0": 3,
+        "1,1": 4,
+        "2,0": 5,
+        "2,1": 6,
+        "0,3": 10,
+        "0,4": 20,
+        "1,3": 30,
+        "1,4": 40,
+        "0,6": 100,
+      };
+
+      const result = evaluate(parse(tokenize("HSTACK(A1:B3,D1:E2,G1)")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+
+      expect(unwrapMatrix([result.values[0] ?? []])).toEqual([[1, 2, 10, 20, 100]]);
+      expect(unwrapMatrix([(result.values[1] ?? []).slice(0, 4)])).toEqual([[3, 4, 30, 40]]);
+      expect(unwrapMatrix([(result.values[2] ?? []).slice(0, 2)])).toEqual([[5, 6]]);
+
+      expect(result.values[1]?.[4]).toBeInstanceOf(SpreadsheetError);
+      expect((result.values[1]?.[4] as SpreadsheetError).type).toBe(ErrorType.NA);
+      expect(result.values[2]?.[2]).toBeInstanceOf(SpreadsheetError);
+      expect((result.values[2]?.[2] as SpreadsheetError).type).toBe(ErrorType.NA);
+      expect(result.values[2]?.[3]).toBeInstanceOf(SpreadsheetError);
+      expect((result.values[2]?.[3] as SpreadsheetError).type).toBe(ErrorType.NA);
+      expect(result.values[2]?.[4]).toBeInstanceOf(SpreadsheetError);
+      expect((result.values[2]?.[4] as SpreadsheetError).type).toBe(ErrorType.NA);
+
+      expect(evalFormula("SUM(HSTACK(A1:B2,D1:E2))", cells)).toBe(110);
+      expect(evalFormula("ROWS(HSTACK(A1:B3,D1:E2,G1))", cells)).toBe(3);
+      expect(evalFormula("COLUMNS(HSTACK(A1:B3,D1:E2,G1))", cells)).toBe(5);
+    });
+
+    it("returns spreadsheet errors for invalid SEQUENCE dimensions and TRANSPOSE/HSTACK arity", () => {
       let result = evalFormula("SEQUENCE()", {});
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
@@ -1561,6 +1600,10 @@ describe("evaluator", () => {
       expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
 
       result = evalFormula("TRANSPOSE()", {});
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("HSTACK()", {});
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
     });

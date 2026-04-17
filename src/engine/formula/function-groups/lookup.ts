@@ -92,6 +92,25 @@ function resolveArrayLikeOperand(
     : new SpreadsheetError(ErrorType.VALUE);
 }
 
+function resolveStackOperand(
+  arg: ASTNode,
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
+): ArrayLikeData | SpreadsheetError {
+  const ref = resolveReferenceData(arg, ctx);
+  if (!isError(ref)) return toArrayLikeResult(ref);
+
+  const value = evaluate(arg, ctx);
+  if (isError(value)) return value;
+  if (isArrayLikeValue(value)) return toArrayLikeResult(value);
+
+  return {
+    height: 1,
+    width: 1,
+    values: [[value]],
+  };
+}
+
 function resolveArrayLikeResultOperand(
   arg: ASTNode,
   ctx: EvalContext,
@@ -490,6 +509,34 @@ function createTransposedArrayValue(source: ArrayLikeData): FormulaResult {
   return createArrayValue({
     height: source.width,
     width: source.height,
+    values,
+  });
+}
+
+function createHStackArrayValue(sources: ArrayLikeData[]): FormulaResult {
+  const height = Math.max(...sources.map((source) => source.height));
+  const width = sources.reduce((sum, source) => sum + source.width, 0);
+  const values: CellValue[][] = [];
+
+  for (let rowIndex = 0; rowIndex < height; rowIndex += 1) {
+    const row: CellValue[] = [];
+
+    for (const source of sources) {
+      for (let colIndex = 0; colIndex < source.width; colIndex += 1) {
+        if (rowIndex < source.height) {
+          row.push(source.values[rowIndex]?.[colIndex] ?? null);
+        } else {
+          row.push(new SpreadsheetError(ErrorType.NA));
+        }
+      }
+    }
+
+    values.push(row);
+  }
+
+  return createArrayValue({
+    height,
+    width,
     values,
   });
 }
@@ -1158,6 +1205,25 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (isError(source)) return source;
 
       return createTransposedArrayValue(source);
+    },
+  },
+  {
+    id: "hstack",
+    canonicalName: "HSTACK",
+    category: "array",
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 1) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const sources: ArrayLikeData[] = [];
+      for (const arg of args) {
+        const source = resolveStackOperand(arg, ctx, evaluate);
+        if (isError(source)) return source;
+        sources.push(source);
+      }
+
+      return createHStackArrayValue(sources);
     },
   },
   {

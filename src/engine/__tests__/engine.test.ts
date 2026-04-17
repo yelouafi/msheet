@@ -1321,6 +1321,51 @@ describe("SpreadsheetEngine cell evaluation", () => {
     });
   });
 
+  it("spills HSTACK results from the formula anchor and pads shorter inputs with #N/A", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 0, 1, "2");
+    engine.setCellInput(sheetId, 1, 0, "3");
+    engine.setCellInput(sheetId, 1, 1, "4");
+    engine.setCellInput(sheetId, 2, 0, "5");
+    engine.setCellInput(sheetId, 2, 1, "6");
+    engine.setCellInput(sheetId, 0, 3, "10");
+    engine.setCellInput(sheetId, 0, 4, "20");
+    engine.setCellInput(sheetId, 1, 3, "30");
+    engine.setCellInput(sheetId, 1, 4, "40");
+    engine.setCellInput(sheetId, 0, 6, "100");
+
+    engine.setCellInput(sheetId, 4, 0, "=HSTACK(A1:B3,D1:E2,G1)");
+
+    expect(cellValue(engine, sheetId, 4, 0)).toBe(1);
+    expect(cellValue(engine, sheetId, 4, 1)).toBe(2);
+    expect(cellValue(engine, sheetId, 4, 2)).toBe(10);
+    expect(cellValue(engine, sheetId, 4, 3)).toBe(20);
+    expect(cellValue(engine, sheetId, 4, 4)).toBe(100);
+    expect(cellValue(engine, sheetId, 5, 0)).toBe(3);
+    expect(cellValue(engine, sheetId, 5, 1)).toBe(4);
+    expect(cellValue(engine, sheetId, 5, 2)).toBe(30);
+    expect(cellValue(engine, sheetId, 5, 3)).toBe(40);
+    expect(cellValue(engine, sheetId, 6, 0)).toBe(5);
+    expect(cellValue(engine, sheetId, 6, 1)).toBe(6);
+    expect(cellValue(engine, sheetId, 5, 4)).toBeInstanceOf(SpreadsheetError);
+    expect((cellValue(engine, sheetId, 5, 4) as SpreadsheetError).type).toBe(ErrorType.NA);
+    expect(cellValue(engine, sheetId, 6, 2)).toBeInstanceOf(SpreadsheetError);
+    expect((cellValue(engine, sheetId, 6, 2) as SpreadsheetError).type).toBe(ErrorType.NA);
+    expect(cellValue(engine, sheetId, 6, 3)).toBeInstanceOf(SpreadsheetError);
+    expect((cellValue(engine, sheetId, 6, 3) as SpreadsheetError).type).toBe(ErrorType.NA);
+    expect(cellValue(engine, sheetId, 6, 4)).toBeInstanceOf(SpreadsheetError);
+    expect((cellValue(engine, sheetId, 6, 4) as SpreadsheetError).type).toBe(ErrorType.NA);
+    expect(engine.getCellData(sheetId, 4, 0)?.spill).toEqual({
+      kind: "anchor",
+      width: 5,
+      height: 3,
+    });
+    expect(engine.getCellData(sheetId, 6, 4)?.spill).toEqual({
+      kind: "child",
+      anchor: { row: 4, col: 0 },
+    });
+  });
+
   it("spills TAKE results when the row-count argument is omitted", () => {
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 0, 1, "2");
