@@ -86,6 +86,10 @@ describe("parser", () => {
     expect(parseFormula("#N/A")).toMatchObject({ type: "error", errorType: ErrorType.NA });
   });
 
+  it("parses #NUM! error literals", () => {
+    expect(parseFormula("#NUM!")).toMatchObject({ type: "error", errorType: ErrorType.NUM });
+  });
+
   it("parses cell references", () => {
     const ast = parseFormula("A1");
     expect(ast).toMatchObject({

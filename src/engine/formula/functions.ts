@@ -9,12 +9,14 @@ import { INFORMATION_FUNCTIONS } from "./function-groups/information";
 import { LOGICAL_FUNCTIONS } from "./function-groups/logical";
 import { TEXT_FUNCTIONS } from "./function-groups/text";
 import { MATH_FUNCTIONS } from "./function-groups/math";
+import { LOOKUP_FUNCTIONS } from "./function-groups/lookup";
 
 export const FUNCTION_DEFINITIONS: FormulaFunctionDefinition[] = [
   ...AGGREGATE_FUNCTIONS,
   ...CONVERSION_FUNCTIONS,
   ...DATE_FUNCTIONS,
   ...INFORMATION_FUNCTIONS,
+  ...LOOKUP_FUNCTIONS,
   ...LOGICAL_FUNCTIONS,
   ...TEXT_FUNCTIONS,
   ...MATH_FUNCTIONS,

@@ -1,6 +1,7 @@
 export enum ErrorType {
   REF = "#REF!",
   DIV0 = "#DIV/0!",
+  NUM = "#NUM!",
   VALUE = "#VALUE!",
   NA = "#N/A",
   NAME = "#NAME?",

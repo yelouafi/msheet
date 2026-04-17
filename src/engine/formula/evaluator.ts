@@ -13,6 +13,10 @@ export interface EvalContext {
   getCellValue(sheet: string, row: number, col: number): CellValue;
   getRangeValues(sheet: string, startRow: number, startCol: number, endRow: number, endCol: number): CellValue[][];
   currentSheet: string;
+  currentCell?: {
+    row: number;
+    col: number;
+  };
   numeric: NumericBackend;
   locale?: string;
   dateOrderPreference?: DateOrderPreference;

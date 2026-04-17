@@ -19,6 +19,10 @@ interface ContextOptions {
   decimalSeparator?: string;
   thousandsSeparator?: string;
   now?: Date;
+  currentCell?: {
+    row: number;
+    col: number;
+  };
 }
 
 function makeContext(
@@ -27,6 +31,7 @@ function makeContext(
 ): EvalContext {
   return {
     currentSheet: "Sheet1",
+    currentCell: options.currentCell ?? { row: 0, col: 0 },
     numeric: numberBackend,
     locale: options.locale,
     dateOrderPreference: options.dateOrderPreference ?? "browser",
@@ -463,6 +468,42 @@ describe("evaluator", () => {
       expect(evalFormula("WEEKDAY(DATE(2024, 1, 1), 3)")).toBe(0);
     });
 
+    it("evaluates scalar date expansion helpers", () => {
+      const start = buildDateSerial(2001, 6, 1);
+      const end = buildDateSerial(2002, 8, 15);
+
+      expect(evalFormula("DAYS(DATE(2024, 1, 10), DATE(2024, 1, 1))")).toBe(9);
+      expect(evalFormula("EDATE(DATE(2024, 1, 31), 1)")).toBe(buildDateSerial(2024, 2, 29));
+      expect(evalFormula("EOMONTH(DATE(2024, 1, 15), 1)")).toBe(buildDateSerial(2024, 2, 29));
+      expect(evalFormula('DATEDIF(DATE(2001, 6, 1), DATE(2002, 8, 15), "Y")')).toBe(1);
+      expect(evalFormula('DATEDIF(DATE(2001, 6, 1), DATE(2002, 8, 15), "M")')).toBe(14);
+      expect(evalFormula('DATEDIF(DATE(2001, 6, 1), DATE(2002, 8, 15), "D")')).toBe(end - start);
+      expect(evalFormula('DATEDIF(DATE(2001, 6, 1), DATE(2002, 8, 15), "YM")')).toBe(2);
+      expect(evalFormula('DATEDIF(DATE(2001, 6, 1), DATE(2002, 8, 15), "MD")')).toBe(14);
+      expect(evalFormula('DATEDIF(DATE(2001, 6, 1), DATE(2002, 8, 15), "YD")')).toBe(75);
+      expect(evalFormula("WEEKNUM(DATE(2021, 1, 1))")).toBe(1);
+      expect(evalFormula("WEEKNUM(DATE(2021, 1, 1), 21)")).toBe(53);
+      expect(evalFormula("ISOWEEKNUM(DATE(2021, 1, 1))")).toBe(53);
+    });
+
+    it("supports localized French scalar date helpers", () => {
+      expect(evalFormula("JOURS(DATE(2024;1;10);DATE(2024;1;1))", {}, { decimalSeparator: "," })).toBe(9);
+      expect(evalFormula("MOIS.DECALER(DATE(2024;1;31);1)", {}, { decimalSeparator: "," })).toBe(buildDateSerial(2024, 2, 29));
+      expect(evalFormula("FIN.MOIS(DATE(2024;1;15);1)", {}, { decimalSeparator: "," })).toBe(buildDateSerial(2024, 2, 29));
+      expect(evalFormula("NO.SEMAINE(DATE(2021;1;1);21)", {}, { decimalSeparator: "," })).toBe(53);
+      expect(evalFormula("NO.SEMAINE.ISO(DATE(2021;1;1))", {}, { decimalSeparator: "," })).toBe(53);
+    });
+
+    it("returns #NUM! for invalid scalar date domains", () => {
+      let result = evalFormula('DATEDIF(DATE(2024, 2, 1), DATE(2024, 1, 1), "D")');
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula("WEEKNUM(DATE(2024, 1, 1), 99)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+    });
+
     it("COUNTA counts any non-empty value, including empty text and errors", () => {
       const cells = {
         "0,0": 1,
@@ -654,6 +695,78 @@ describe("evaluator", () => {
     it("COUNT counts direct numeric strings and booleans but ignores text references", () => {
       const cells = { "0,0": "7", "1,0": 4 };
       expect(evalFormula('COUNT("5", TRUE, "hello", A1, A2+1)', cells)).toBe(3);
+    });
+
+    it("evaluates lookup and reference helpers against ranges", () => {
+      const cells = {
+        "0,0": "Key",
+        "0,1": "Value",
+        "1,0": "apples",
+        "1,1": 10,
+        "2,0": "bananas",
+        "2,1": 20,
+        "3,0": "carrots",
+        "3,1": 30,
+        "5,0": 1,
+        "5,1": 3,
+        "5,2": 5,
+        "5,3": 9,
+        "7,0": "Q1",
+        "7,1": "Q2",
+        "7,2": "Q3",
+        "8,0": 100,
+        "8,1": 125,
+        "8,2": 150,
+      };
+
+      expect(evalFormula("CHOOSE(2, 10, 20, 30)", cells)).toBe(20);
+      expect(evalFormula("ROW()", cells, {}, { currentCell: { row: 4, col: 3 } })).toBe(5);
+      expect(evalFormula("COLUMN()", cells, {}, { currentCell: { row: 4, col: 3 } })).toBe(4);
+      expect(evalFormula("ROW(B3:C4)", cells)).toBe(3);
+      expect(evalFormula("COLUMN(B3:C4)", cells)).toBe(2);
+      expect(evalFormula("ROWS(B3:C4)", cells)).toBe(2);
+      expect(evalFormula("COLUMNS(B3:C4)", cells)).toBe(2);
+      expect(evalFormula("INDEX(A2:B4, 2, 2)", cells)).toBe(20);
+      expect(evalFormula('MATCH("bananas", A2:A4, 0)', cells)).toBe(2);
+      expect(evalFormula("MATCH(6, A6:D6, 1)", cells)).toBe(3);
+      expect(evalFormula('VLOOKUP("carrots", A2:B4, 2, FALSE)', cells)).toBe(30);
+      expect(evalFormula('HLOOKUP("Q2", A8:C9, 2, FALSE)', cells)).toBe(125);
+    });
+
+    it("supports localized lookup aliases and wildcard exact matching", () => {
+      const cells = {
+        "0,0": "apples",
+        "1,0": "bananas",
+        "2,0": "berries",
+        "0,1": 10,
+        "1,1": 20,
+        "2,1": 30,
+      };
+
+      expect(evalFormula('EQUIV("b*"; A1:A3; 0)', cells, { decimalSeparator: "," })).toBe(2);
+      expect(evalFormula('RECHERCHEV("b*"; A1:B3; 2; FAUX)', cells, { decimalSeparator: "," })).toBe(20);
+      expect(evalFormula('LIGNE()', cells, { decimalSeparator: "," }, { currentCell: { row: 6, col: 1 } })).toBe(7);
+    });
+
+    it("returns spreadsheet errors for invalid lookup coordinates and misses", () => {
+      const cells = {
+        "0,0": "apples",
+        "1,0": "bananas",
+        "0,1": 10,
+        "1,1": 20,
+      };
+
+      let result = evalFormula("INDEX(A1:B2, 3, 1)", cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.REF);
+
+      result = evalFormula('MATCH("pears", A1:A2, 0)', cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NA);
+
+      result = evalFormula('VLOOKUP("apples", A1:B2, 3, FALSE)', cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.REF);
     });
 
     it("returns #NAME? for unknown functions", () => {

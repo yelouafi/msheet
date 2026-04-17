@@ -1,0 +1,506 @@
+import type { ASTNode } from "../ast";
+import type { CellValue } from "../../core/types";
+import type { FormulaFunctionDefinition } from "../function-definition";
+import type { EvalContext } from "../evaluator";
+import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
+import { isNumericValue } from "../../numeric";
+import { getCountArg } from "./shared";
+
+interface ReferenceData {
+  sheet: string;
+  startRow: number;
+  startCol: number;
+  height: number;
+  width: number;
+  values: CellValue[][];
+}
+
+type MatchMode = -1 | 0 | 1;
+
+function resolveReferenceData(
+  arg: ASTNode,
+  ctx: EvalContext,
+): ReferenceData | SpreadsheetError {
+  if (arg.type === "cellRef") {
+    const sheet = arg.ref.sheet ?? ctx.currentSheet;
+    return {
+      sheet,
+      startRow: arg.ref.row,
+      startCol: arg.ref.col,
+      height: 1,
+      width: 1,
+      values: ctx.getRangeValues(
+        sheet,
+        arg.ref.row,
+        arg.ref.col,
+        arg.ref.row,
+        arg.ref.col,
+      ),
+    };
+  }
+
+  if (arg.type === "range") {
+    const sheet = arg.start.sheet ?? ctx.currentSheet;
+    const startRow = Math.min(arg.start.row, arg.end.row);
+    const endRow = Math.max(arg.start.row, arg.end.row);
+    const startCol = Math.min(arg.start.col, arg.end.col);
+    const endCol = Math.max(arg.start.col, arg.end.col);
+    return {
+      sheet,
+      startRow,
+      startCol,
+      height: (endRow - startRow) + 1,
+      width: (endCol - startCol) + 1,
+      values: ctx.getRangeValues(sheet, startRow, startCol, endRow, endCol),
+    };
+  }
+
+  return new SpreadsheetError(ErrorType.VALUE);
+}
+
+function getReferenceTopLeft(
+  arg: ASTNode,
+  ctx: EvalContext,
+): { row: number; col: number } | SpreadsheetError {
+  const ref = resolveReferenceData(arg, ctx);
+  if (isError(ref)) return ref;
+  return {
+    row: ref.startRow,
+    col: ref.startCol,
+  };
+}
+
+function getCurrentCellIndex(
+  ctx: EvalContext,
+  axis: "row" | "col",
+): number | SpreadsheetError {
+  const currentCell = ctx.currentCell;
+  if (!currentCell) return new SpreadsheetError(ErrorType.VALUE);
+  return axis === "row" ? currentCell.row : currentCell.col;
+}
+
+function getLookupVector(
+  arg: ASTNode,
+  ctx: EvalContext,
+): CellValue[] | SpreadsheetError {
+  const ref = resolveReferenceData(arg, ctx);
+  if (isError(ref)) return ref;
+
+  if (ref.height === 1) return ref.values[0] ?? [];
+  if (ref.width === 1) return ref.values.map((row) => row[0] ?? null);
+  return new SpreadsheetError(ErrorType.VALUE);
+}
+
+function getIndexedValue(
+  ref: ReferenceData,
+  rowIndex: number,
+  colIndex: number,
+): CellValue | SpreadsheetError {
+  if (rowIndex < 1 || colIndex < 1) {
+    return new SpreadsheetError(ErrorType.VALUE);
+  }
+  if (rowIndex > ref.height || colIndex > ref.width) {
+    return new SpreadsheetError(ErrorType.REF);
+  }
+  return ref.values[rowIndex - 1]?.[colIndex - 1] ?? null;
+}
+
+function getPositiveIndexArg(
+  arg: ASTNode | undefined,
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => CellValue,
+): number | SpreadsheetError | null {
+  if (!arg) return null;
+  const index = getCountArg(evaluate(arg, ctx), ctx);
+  if (isError(index)) return index;
+  if (index < 0) return new SpreadsheetError(ErrorType.VALUE);
+  return index;
+}
+
+function getMatchMode(
+  arg: ASTNode | undefined,
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => CellValue,
+): MatchMode | SpreadsheetError {
+  if (!arg) return 1;
+  const raw = getCountArg(evaluate(arg, ctx), ctx);
+  if (isError(raw)) return raw;
+  if (raw === -1 || raw === 0 || raw === 1) return raw;
+  return new SpreadsheetError(ErrorType.VALUE);
+}
+
+function isBlankValue(value: CellValue): boolean {
+  return value === null || value === "";
+}
+
+function toLookupNumber(value: CellValue, ctx: EvalContext): number | null {
+  if (typeof value === "number") return value;
+  if (isNumericValue(value)) return ctx.numeric.toApproxNumber(value);
+  return null;
+}
+
+function compileWildcardPattern(pattern: string): RegExp {
+  let source = "^";
+  for (let index = 0; index < pattern.length; index++) {
+    const char = pattern[index];
+    if (char === "~") {
+      const next = pattern[index + 1];
+      if (next === "*" || next === "?" || next === "~") {
+        source += escapeRegExp(next);
+        index += 1;
+        continue;
+      }
+      source += escapeRegExp(char);
+      continue;
+    }
+    if (char === "*") {
+      source += ".*";
+      continue;
+    }
+    if (char === "?") {
+      source += ".";
+      continue;
+    }
+    source += escapeRegExp(char);
+  }
+  source += "$";
+  return new RegExp(source, "i");
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function textHasWildcard(text: string): boolean {
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index];
+    if (char === "~") {
+      index += 1;
+      continue;
+    }
+    if (char === "*" || char === "?") return true;
+  }
+  return false;
+}
+
+function valuesEqualExact(
+  lookupValue: CellValue,
+  candidate: CellValue,
+  ctx: EvalContext,
+): boolean {
+  if (isError(candidate)) return false;
+  if (isBlankValue(lookupValue)) return isBlankValue(candidate);
+
+  const lookupNumber = toLookupNumber(lookupValue, ctx);
+  const candidateNumber = toLookupNumber(candidate, ctx);
+  if (lookupNumber !== null || candidateNumber !== null) {
+    return lookupNumber !== null
+      && candidateNumber !== null
+      && lookupNumber === candidateNumber;
+  }
+
+  if (typeof lookupValue === "boolean" || typeof candidate === "boolean") {
+    return typeof lookupValue === "boolean"
+      && typeof candidate === "boolean"
+      && lookupValue === candidate;
+  }
+
+  const lookupText = String(lookupValue ?? "");
+  const candidateText = String(candidate ?? "");
+  if (textHasWildcard(lookupText)) {
+    return compileWildcardPattern(lookupText).test(candidateText);
+  }
+  return lookupText.localeCompare(candidateText, undefined, { sensitivity: "accent" }) === 0;
+}
+
+function compareLookupValues(
+  left: CellValue,
+  right: CellValue,
+  ctx: EvalContext,
+): number | null {
+  if (isError(left) || isError(right)) return null;
+  if (isBlankValue(left) && isBlankValue(right)) return 0;
+
+  const leftNumber = toLookupNumber(left, ctx);
+  const rightNumber = toLookupNumber(right, ctx);
+  if (leftNumber !== null || rightNumber !== null) {
+    if (leftNumber === null || rightNumber === null) return null;
+    return leftNumber === rightNumber ? 0 : (leftNumber < rightNumber ? -1 : 1);
+  }
+
+  if (typeof left === "boolean" || typeof right === "boolean") {
+    if (typeof left !== "boolean" || typeof right !== "boolean") return null;
+    if (left === right) return 0;
+    return left ? 1 : -1;
+  }
+
+  const leftText = String(left ?? "").toLocaleLowerCase();
+  const rightText = String(right ?? "").toLocaleLowerCase();
+  return leftText === rightText ? 0 : (leftText < rightText ? -1 : 1);
+}
+
+function findMatchIndex(
+  lookupValue: CellValue,
+  vector: CellValue[],
+  mode: MatchMode,
+  ctx: EvalContext,
+): number | SpreadsheetError {
+  if (isError(lookupValue)) return lookupValue;
+
+  if (mode === 0) {
+    for (let index = 0; index < vector.length; index++) {
+      if (valuesEqualExact(lookupValue, vector[index], ctx)) {
+        return index;
+      }
+    }
+    return new SpreadsheetError(ErrorType.NA);
+  }
+
+  let bestIndex = -1;
+  for (let index = 0; index < vector.length; index++) {
+    const candidate = vector[index];
+    const comparison = compareLookupValues(candidate, lookupValue, ctx);
+    if (comparison === null) continue;
+
+    if (mode === 1) {
+      if (comparison <= 0) {
+        bestIndex = index;
+        continue;
+      }
+      break;
+    }
+
+    if (comparison >= 0) {
+      bestIndex = index;
+      continue;
+    }
+    break;
+  }
+
+  return bestIndex >= 0 ? bestIndex : new SpreadsheetError(ErrorType.NA);
+}
+
+function isApproximateLookup(
+  arg: ASTNode | undefined,
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => CellValue,
+): boolean | SpreadsheetError {
+  if (!arg) return true;
+  const value = evaluate(arg, ctx);
+  if (isError(value)) return value;
+  if (value === null || value === "") return false;
+  if (typeof value === "boolean") return value;
+
+  const numeric = toLookupNumber(value, ctx);
+  if (numeric !== null) return numeric !== 0;
+
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === "false" || normalized === "0") return false;
+    return true;
+  }
+
+  return true;
+}
+
+export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
+  {
+    id: "choose",
+    canonicalName: "CHOOSE",
+    category: "lookup",
+    localizedNames: {
+      en: ["CHOOSE"],
+      fr: ["CHOISIR"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 2) return new SpreadsheetError(ErrorType.VALUE);
+      const index = getCountArg(evaluate(args[0], ctx), ctx);
+      if (isError(index)) return index;
+      if (index < 1 || index >= args.length) return new SpreadsheetError(ErrorType.VALUE);
+      return evaluate(args[index], ctx);
+    },
+  },
+  {
+    id: "row",
+    canonicalName: "ROW",
+    category: "lookup",
+    localizedNames: {
+      en: ["ROW"],
+      fr: ["LIGNE"],
+    },
+    impl: (args, ctx) => {
+      if (args.length > 1) return new SpreadsheetError(ErrorType.VALUE);
+      if (args.length === 0) {
+        const row = getCurrentCellIndex(ctx, "row");
+        return isError(row) ? row : row + 1;
+      }
+      const ref = getReferenceTopLeft(args[0], ctx);
+      return isError(ref) ? ref : ref.row + 1;
+    },
+  },
+  {
+    id: "rows",
+    canonicalName: "ROWS",
+    category: "lookup",
+    localizedNames: {
+      en: ["ROWS"],
+      fr: ["LIGNES"],
+    },
+    impl: (args, ctx) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const ref = resolveReferenceData(args[0], ctx);
+      return isError(ref) ? ref : ref.height;
+    },
+  },
+  {
+    id: "column",
+    canonicalName: "COLUMN",
+    category: "lookup",
+    localizedNames: {
+      en: ["COLUMN"],
+      fr: ["COLONNE"],
+    },
+    impl: (args, ctx) => {
+      if (args.length > 1) return new SpreadsheetError(ErrorType.VALUE);
+      if (args.length === 0) {
+        const col = getCurrentCellIndex(ctx, "col");
+        return isError(col) ? col : col + 1;
+      }
+      const ref = getReferenceTopLeft(args[0], ctx);
+      return isError(ref) ? ref : ref.col + 1;
+    },
+  },
+  {
+    id: "columns",
+    canonicalName: "COLUMNS",
+    category: "lookup",
+    localizedNames: {
+      en: ["COLUMNS"],
+      fr: ["COLONNES"],
+    },
+    impl: (args, ctx) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const ref = resolveReferenceData(args[0], ctx);
+      return isError(ref) ? ref : ref.width;
+    },
+  },
+  {
+    id: "index",
+    canonicalName: "INDEX",
+    category: "lookup",
+    localizedNames: {
+      en: ["INDEX"],
+      fr: ["INDEX"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 2 || args.length > 3) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const ref = resolveReferenceData(args[0], ctx);
+      if (isError(ref)) return ref;
+
+      const rowIndex = getPositiveIndexArg(args[1], ctx, evaluate);
+      if (isError(rowIndex)) return rowIndex;
+      const colIndex = getPositiveIndexArg(args[2], ctx, evaluate);
+      if (isError(colIndex)) return colIndex;
+
+      const resolvedRow = rowIndex ?? 1;
+      const resolvedCol = colIndex ?? 1;
+      if (resolvedRow === 0 || resolvedCol === 0) {
+        // Returning whole rows/columns requires spill/reference semantics.
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      return getIndexedValue(ref, resolvedRow, resolvedCol);
+    },
+  },
+  {
+    id: "match",
+    canonicalName: "MATCH",
+    category: "lookup",
+    localizedNames: {
+      en: ["MATCH"],
+      fr: ["EQUIV"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 2 || args.length > 3) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const vector = getLookupVector(args[1], ctx);
+      if (isError(vector)) return vector;
+
+      const mode = getMatchMode(args[2], ctx, evaluate);
+      if (isError(mode)) return mode;
+
+      const lookupValue = evaluate(args[0], ctx);
+      const index = findMatchIndex(lookupValue, vector, mode, ctx);
+      return isError(index) ? index : index + 1;
+    },
+  },
+  {
+    id: "vlookup",
+    canonicalName: "VLOOKUP",
+    category: "lookup",
+    localizedNames: {
+      en: ["VLOOKUP"],
+      fr: ["RECHERCHEV"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 3 || args.length > 4) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const table = resolveReferenceData(args[1], ctx);
+      if (isError(table)) return table;
+
+      const colIndex = getCountArg(evaluate(args[2], ctx), ctx);
+      if (isError(colIndex)) return colIndex;
+      if (colIndex < 1) return new SpreadsheetError(ErrorType.VALUE);
+      if (colIndex > table.width) return new SpreadsheetError(ErrorType.REF);
+
+      const approximate = isApproximateLookup(args[3], ctx, evaluate);
+      if (isError(approximate)) return approximate;
+
+      const lookupValue = evaluate(args[0], ctx);
+      const vector = table.values.map((row) => row[0] ?? null);
+      const matchIndex = findMatchIndex(lookupValue, vector, approximate ? 1 : 0, ctx);
+      if (isError(matchIndex)) return matchIndex;
+
+      return table.values[matchIndex]?.[colIndex - 1] ?? null;
+    },
+  },
+  {
+    id: "hlookup",
+    canonicalName: "HLOOKUP",
+    category: "lookup",
+    localizedNames: {
+      en: ["HLOOKUP"],
+      fr: ["RECHERCHEH"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 3 || args.length > 4) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const table = resolveReferenceData(args[1], ctx);
+      if (isError(table)) return table;
+
+      const rowIndex = getCountArg(evaluate(args[2], ctx), ctx);
+      if (isError(rowIndex)) return rowIndex;
+      if (rowIndex < 1) return new SpreadsheetError(ErrorType.VALUE);
+      if (rowIndex > table.height) return new SpreadsheetError(ErrorType.REF);
+
+      const approximate = isApproximateLookup(args[3], ctx, evaluate);
+      if (isError(approximate)) return approximate;
+
+      const lookupValue = evaluate(args[0], ctx);
+      const vector = table.values[0] ?? [];
+      const matchIndex = findMatchIndex(lookupValue, vector, approximate ? 1 : 0, ctx);
+      if (isError(matchIndex)) return matchIndex;
+
+      return table.values[rowIndex - 1]?.[matchIndex] ?? null;
+    },
+  },
+];

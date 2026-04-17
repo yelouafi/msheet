@@ -531,6 +531,7 @@ export function recalculate(
   // Create evaluation context
   const ctx: EvalContext = {
     currentSheet: "",
+    currentCell: undefined,
     numeric,
     locale: options.locale,
     dateOrderPreference: options.dateOrderPreference ?? "browser",
@@ -571,6 +572,11 @@ export function recalculate(
     if (!cell || !formula) continue;
 
     ctx.currentSheet = sheetIdToName[sheetId];
+    const [rowPart, colPart] = coord.split(",");
+    ctx.currentCell = {
+      row: Number(rowPart),
+      col: Number(colPart),
+    };
     try {
       const newValue = evaluate(formula, ctx);
       sheet.cells[coord] = { ...cell, value: newValue };

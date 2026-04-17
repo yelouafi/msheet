@@ -484,6 +484,45 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(localizedEngine, localizedSheetId, 0, 1)).toBe(45293);
   });
 
+  it("evaluates the next scalar date batch end to end", () => {
+    engine.setCellInput(sheetId, 0, 0, "=EDATE(DATE(2024,1,31),1)");
+    engine.setCellInput(sheetId, 0, 1, "=EOMONTH(DATE(2024,1,15),1)");
+    engine.setCellInput(sheetId, 0, 2, '=DATEDIF(DATE(2001,6,1),DATE(2002,8,15),"YM")');
+    engine.setCellInput(sheetId, 1, 0, "=DAYS(DATE(2024,1,10),DATE(2024,1,1))");
+    engine.setCellInput(sheetId, 1, 1, "=WEEKNUM(DATE(2021,1,1),21)");
+    engine.setCellInput(sheetId, 1, 2, "=ISOWEEKNUM(DATE(2021,1,1))");
+
+    expect(cellValue(engine, sheetId, 0, 0)).toBe(buildDateSerial(2024, 2, 29));
+    expect(cellValue(engine, sheetId, 0, 1)).toBe(buildDateSerial(2024, 2, 29));
+    expect(cellValue(engine, sheetId, 0, 2)).toBe(2);
+    expect(cellValue(engine, sheetId, 1, 0)).toBe(9);
+    expect(cellValue(engine, sheetId, 1, 1)).toBe(53);
+    expect(cellValue(engine, sheetId, 1, 2)).toBe(53);
+  });
+
+  it("canonicalizes and evaluates localized scalar date formulas", () => {
+    const localizedEngine = createEngine({ locale: "fr-FR" });
+    const localizedSheetId = firstSheetId(localizedEngine);
+
+    localizedEngine.setCellInput(localizedSheetId, 0, 0, "=MOIS.DECALER(DATE(2024;1;31);1)");
+    localizedEngine.setCellInput(localizedSheetId, 0, 1, "=FIN.MOIS(DATE(2024;1;15);1)");
+    localizedEngine.setCellInput(localizedSheetId, 0, 2, "=JOURS(DATE(2024;1;10);DATE(2024;1;1))");
+    localizedEngine.setCellInput(localizedSheetId, 1, 0, "=NO.SEMAINE(DATE(2021;1;1);21)");
+    localizedEngine.setCellInput(localizedSheetId, 1, 1, "=NO.SEMAINE.ISO(DATE(2021;1;1))");
+
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 0)?.input).toBe("=EDATE(DATE(2024,1,31),1)");
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 1)?.input).toBe("=EOMONTH(DATE(2024,1,15),1)");
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 2)?.input).toBe("=DAYS(DATE(2024,1,10),DATE(2024,1,1))");
+    expect(localizedEngine.getCellData(localizedSheetId, 1, 0)?.input).toBe("=WEEKNUM(DATE(2021,1,1),21)");
+    expect(localizedEngine.getCellData(localizedSheetId, 1, 1)?.input).toBe("=ISOWEEKNUM(DATE(2021,1,1))");
+
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 0)).toBe(buildDateSerial(2024, 2, 29));
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 1)).toBe(buildDateSerial(2024, 2, 29));
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 2)).toBe(9);
+    expect(cellValue(localizedEngine, localizedSheetId, 1, 0)).toBe(53);
+    expect(cellValue(localizedEngine, localizedSheetId, 1, 1)).toBe(53);
+  });
+
   it("evaluates the next scalar formula batch end to end", () => {
     engine.setCellInput(sheetId, 0, 0, "=IFS(FALSE,1,TRUE,2)");
     engine.setCellInput(sheetId, 0, 1, '=SWITCH("b","a",1,"b",2,0)');
@@ -496,6 +535,53 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 0, 2)).toBe(false);
     expect(cellValue(engine, sheetId, 1, 0)).toBe("A!");
     expect(cellValue(engine, sheetId, 1, 1)).toBe(66);
+  });
+
+  it("evaluates the next lookup/reference batch end to end", () => {
+    engine.setCellInput(sheetId, 1, 0, "apples");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 2, 0, "bananas");
+    engine.setCellInput(sheetId, 2, 1, "20");
+    engine.setCellInput(sheetId, 3, 0, "carrots");
+    engine.setCellInput(sheetId, 3, 1, "30");
+    engine.setCellInput(sheetId, 5, 0, "Q1");
+    engine.setCellInput(sheetId, 5, 1, "Q2");
+    engine.setCellInput(sheetId, 5, 2, "Q3");
+    engine.setCellInput(sheetId, 6, 0, "100");
+    engine.setCellInput(sheetId, 6, 1, "125");
+    engine.setCellInput(sheetId, 6, 2, "150");
+
+    engine.setCellInput(sheetId, 1, 3, '=VLOOKUP("bananas",A2:B4,2,FALSE)');
+    engine.setCellInput(sheetId, 2, 3, '=INDEX(B2:B4,MATCH("carrots",A2:A4,0))');
+    engine.setCellInput(sheetId, 3, 3, "=CHOOSE(2,ROWS(A2:A4),COLUMNS(A2:B4),99)");
+    engine.setCellInput(sheetId, 4, 3, "=ROW()+COLUMN()");
+    engine.setCellInput(sheetId, 5, 3, '=HLOOKUP("Q2",A6:C7,2,FALSE)');
+
+    expect(cellValue(engine, sheetId, 1, 3)).toBe(20);
+    expect(cellValue(engine, sheetId, 2, 3)).toBe(30);
+    expect(cellValue(engine, sheetId, 3, 3)).toBe(2);
+    expect(cellValue(engine, sheetId, 4, 3)).toBe(9);
+    expect(cellValue(engine, sheetId, 5, 3)).toBe(125);
+  });
+
+  it("canonicalizes and evaluates localized lookup/reference formulas", () => {
+    const localizedEngine = createEngine({ locale: "fr-FR" });
+    const localizedSheetId = firstSheetId(localizedEngine);
+
+    localizedEngine.setCellInput(localizedSheetId, 0, 0, "apples");
+    localizedEngine.setCellInput(localizedSheetId, 1, 0, "bananas");
+    localizedEngine.setCellInput(localizedSheetId, 2, 0, "carrots");
+    localizedEngine.setCellInput(localizedSheetId, 0, 1, "10");
+    localizedEngine.setCellInput(localizedSheetId, 1, 1, "20");
+    localizedEngine.setCellInput(localizedSheetId, 2, 1, "30");
+
+    localizedEngine.setCellInput(localizedSheetId, 0, 3, '=RECHERCHEV("ban*";A1:B3;2;FAUX)');
+    localizedEngine.setCellInput(localizedSheetId, 1, 3, '=LIGNE()+COLONNE()');
+
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 3)?.input).toBe('=VLOOKUP("ban*",A1:B3,2,FALSE)');
+    expect(localizedEngine.getCellData(localizedSheetId, 1, 3)?.input).toBe("=ROW()+COLUMN()");
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 3)).toBe(20);
+    expect(cellValue(localizedEngine, localizedSheetId, 1, 3)).toBe(6);
   });
 
   it("evaluates #N/A-aware functions and no-match branches end to end", () => {
