@@ -363,6 +363,38 @@ describe("evaluator", () => {
       expect(evalFormula("SECH(1,5)", {}, { decimalSeparator: "," })).toBeCloseTo(1 / Math.cosh(1.5));
     });
 
+    it("evaluates scalar significance rounding and combinatorics helpers", () => {
+      expect(evalFormula("CEILING(2.5, 2)")).toBe(4);
+      expect(evalFormula("CEILING(-2.5, 2)")).toBe(-2);
+      expect(evalFormula("CEILING.MATH(-5.5, 2, -1)")).toBe(-6);
+      expect(evalFormula("CEILING.MATHS(-5.5, 2, -1)")).toBe(-6);
+      expect(evalFormula("CEILING.PRECISE(-4.3, -2)")).toBe(-4);
+      expect(evalFormula("ISO.CEILING(-4.3, 2)")).toBe(-4);
+      expect(evalFormula("FLOOR(2.5, 2)")).toBe(2);
+      expect(evalFormula("FLOOR.MATH(-5.5, 2, -1)")).toBe(-4);
+      expect(evalFormula("FLOOR.PRECISE(-3.2, 1)")).toBe(-4);
+      expect(evalFormula("MROUND(1.3, 0.2)")).toBeCloseTo(1.4);
+      expect(evalFormula("FACT(5)")).toBe(120);
+      expect(evalFormula("FACTDOUBLE(7)")).toBe(105);
+      expect(evalFormula("COMBIN(8, 2)")).toBe(28);
+      expect(evalFormula("COMBINA(4, 3)")).toBe(20);
+    });
+
+    it("supports localized French significance rounding helpers", () => {
+      expect(evalFormula("PLAFOND(2,5;2)", {}, { decimalSeparator: "," })).toBe(4);
+      expect(evalFormula("PLAFOND.MATH(-5,5;2;-1)", {}, { decimalSeparator: "," })).toBe(-6);
+      expect(evalFormula("PLAFOND.PRECIS(-4,3;-2)", {}, { decimalSeparator: "," })).toBe(-4);
+      expect(evalFormula("ISO.PLAFOND(-4,3;2)", {}, { decimalSeparator: "," })).toBe(-4);
+      expect(evalFormula("PLANCHER(2,5;2)", {}, { decimalSeparator: "," })).toBe(2);
+      expect(evalFormula("PLANCHER.MATH(-5,5;2;-1)", {}, { decimalSeparator: "," })).toBe(-4);
+      expect(evalFormula("PLANCHER.PRECIS(-3,2;1)", {}, { decimalSeparator: "," })).toBe(-4);
+      expect(evalFormula("ARRONDI.AU.MULTIPLE(1,3;0,2)", {}, { decimalSeparator: "," })).toBeCloseTo(1.4);
+      expect(evalFormula("FACT(5)", {}, { decimalSeparator: "," })).toBe(120);
+      expect(evalFormula("FACTDOUBLE(7)", {}, { decimalSeparator: "," })).toBe(105);
+      expect(evalFormula("COMBIN(8;2)", {}, { decimalSeparator: "," })).toBe(28);
+      expect(evalFormula("COMBINA(4;3)", {}, { decimalSeparator: "," })).toBe(20);
+    });
+
     it("returns spreadsheet errors for invalid scalar math domains and reciprocal trig singularities", () => {
       let result = evalFormula("SQRT(-1)");
       expect(result).toBeInstanceOf(SpreadsheetError);
@@ -453,6 +485,36 @@ describe("evaluator", () => {
       result = evalFormula('ISEVEN("hello")');
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    });
+
+    it("returns spreadsheet errors for invalid scalar significance and combinatorics domains", () => {
+      let result = evalFormula("CEILING(2.5, -2)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula("FLOOR(-2.5, 2)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula("FACT(-1)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula("FACTDOUBLE(-1)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula("COMBIN(2, 3)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula("COMBINA(2, 3)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula("MROUND(5, -2)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
     });
 
     it("TRUE and FALSE functions", () => {

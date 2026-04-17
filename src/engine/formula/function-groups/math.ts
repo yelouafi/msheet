@@ -75,6 +75,106 @@ function roundAwayToParity(value: number, parity: 0 | 1): number {
   return Math.sign(value) * rounded;
 }
 
+const SCALAR_ROUNDING_TOLERANCE = 1e-12;
+
+function isZeroish(value: number): boolean {
+  return Math.abs(value) < SCALAR_ROUNDING_TOLERANCE;
+}
+
+function getOptionalApproxNumberArg(
+  args: Parameters<FormulaFunctionDefinition["impl"]>[0],
+  index: number,
+  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
+  evaluate: Parameters<FormulaFunctionDefinition["impl"]>[2],
+  defaultValue: number,
+): number | SpreadsheetError {
+  if (index >= args.length) return defaultValue;
+  return getApproxNumberArg(args, index, ctx, evaluate);
+}
+
+function getTruncatedArg(
+  args: Parameters<FormulaFunctionDefinition["impl"]>[0],
+  index: number,
+  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
+  evaluate: Parameters<FormulaFunctionDefinition["impl"]>[2],
+): number | SpreadsheetError {
+  const value = getApproxNumberArg(args, index, ctx, evaluate);
+  if (isError(value)) return value;
+  return Math.trunc(value);
+}
+
+function roundToMultiple(
+  value: number,
+  significance: number,
+  rounder: (value: number) => number,
+): number {
+  const quotient = normalizeNearInteger(value / significance);
+  return normalizeNearInteger(rounder(quotient) * significance);
+}
+
+function preciseCeiling(value: number, significance: number): number {
+  const absSignificance = Math.abs(significance);
+  if (isZeroish(value) || isZeroish(absSignificance)) return 0;
+  return roundToMultiple(value, absSignificance, Math.ceil);
+}
+
+function preciseFloor(value: number, significance: number): number {
+  const absSignificance = Math.abs(significance);
+  if (isZeroish(value) || isZeroish(absSignificance)) return 0;
+  return roundToMultiple(value, absSignificance, Math.floor);
+}
+
+function ceilingMath(value: number, significance: number, mode: number): number {
+  const absSignificance = Math.abs(significance);
+  if (isZeroish(value) || isZeroish(absSignificance)) return 0;
+  if (value >= 0 || isZeroish(mode)) {
+    return roundToMultiple(value, absSignificance, Math.ceil);
+  }
+  return roundToMultiple(value, absSignificance, Math.floor);
+}
+
+function floorMath(value: number, significance: number, mode: number): number {
+  const absSignificance = Math.abs(significance);
+  if (isZeroish(value) || isZeroish(absSignificance)) return 0;
+  if (value >= 0 || !isZeroish(mode)) {
+    return roundToMultiple(value, absSignificance, value >= 0 ? Math.floor : Math.ceil);
+  }
+  return roundToMultiple(value, absSignificance, Math.floor);
+}
+
+function factorial(value: number): number {
+  let result = 1;
+  for (let current = 2; current <= value; current += 1) {
+    result *= current;
+    if (!Number.isFinite(result)) return Number.POSITIVE_INFINITY;
+  }
+  return result;
+}
+
+function doubleFactorial(value: number): number {
+  let result = 1;
+  for (let current = value; current > 1; current -= 2) {
+    result *= current;
+    if (!Number.isFinite(result)) return Number.POSITIVE_INFINITY;
+  }
+  return result;
+}
+
+function combinations(number: number, chosen: number): number {
+  const width = Math.min(chosen, number - chosen);
+  let result = 1;
+  for (let index = 1; index <= width; index += 1) {
+    result = (result * (number - width + index)) / index;
+    if (!Number.isFinite(result)) return Number.POSITIVE_INFINITY;
+  }
+  return normalizeNearInteger(result);
+}
+
+function roundHalfAwayFromZero(value: number): number {
+  const magnitude = Math.abs(normalizeNearInteger(value));
+  return Math.sign(value) * Math.floor(magnitude + 0.5);
+}
+
 export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
     id: "abs",
@@ -371,6 +471,229 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       const value = getApproxNumberArg(args, 0, ctx, evaluate);
       if (isError(value)) return value;
       return toFiniteResult(roundAwayToParity(value, 0), ctx);
+    },
+  },
+  {
+    id: "ceiling",
+    canonicalName: "CEILING",
+    category: "math",
+    localizedNames: {
+      en: ["CEILING"],
+      fr: ["PLAFOND"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      const significance = getApproxNumberArg(args, 1, ctx, evaluate);
+      if (isError(significance)) return significance;
+      if (isZeroish(value) || isZeroish(significance)) return ctx.numeric.fromNumber(0);
+      if (value > 0 && significance < 0) return new SpreadsheetError(ErrorType.NUM);
+      return toFiniteResult(roundToMultiple(value, significance, Math.ceil), ctx);
+    },
+  },
+  {
+    id: "ceiling_math",
+    canonicalName: "CEILING.MATH",
+    category: "math",
+    aliases: ["CEILING.MATHS"],
+    localizedNames: {
+      en: ["CEILING.MATH"],
+      fr: ["PLAFOND.MATH"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 1 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      const significance = getOptionalApproxNumberArg(args, 1, ctx, evaluate, 1);
+      if (isError(significance)) return significance;
+      const mode = getOptionalApproxNumberArg(args, 2, ctx, evaluate, 0);
+      if (isError(mode)) return mode;
+      return toFiniteResult(ceilingMath(value, significance, mode), ctx);
+    },
+  },
+  {
+    id: "ceiling_precise",
+    canonicalName: "CEILING.PRECISE",
+    category: "math",
+    localizedNames: {
+      en: ["CEILING.PRECISE"],
+      fr: ["PLAFOND.PRECIS"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      const significance = getOptionalApproxNumberArg(args, 1, ctx, evaluate, 1);
+      if (isError(significance)) return significance;
+      return toFiniteResult(preciseCeiling(value, significance), ctx);
+    },
+  },
+  {
+    id: "iso_ceiling",
+    canonicalName: "ISO.CEILING",
+    category: "math",
+    localizedNames: {
+      en: ["ISO.CEILING"],
+      fr: ["ISO.PLAFOND"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      const significance = getOptionalApproxNumberArg(args, 1, ctx, evaluate, 1);
+      if (isError(significance)) return significance;
+      return toFiniteResult(preciseCeiling(value, significance), ctx);
+    },
+  },
+  {
+    id: "floor",
+    canonicalName: "FLOOR",
+    category: "math",
+    localizedNames: {
+      en: ["FLOOR"],
+      fr: ["PLANCHER"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      const significance = getApproxNumberArg(args, 1, ctx, evaluate);
+      if (isError(significance)) return significance;
+      if (isZeroish(value) || isZeroish(significance)) return ctx.numeric.fromNumber(0);
+      if (value * significance < 0) return new SpreadsheetError(ErrorType.NUM);
+      return toFiniteResult(roundToMultiple(value, significance, Math.floor), ctx);
+    },
+  },
+  {
+    id: "floor_math",
+    canonicalName: "FLOOR.MATH",
+    category: "math",
+    localizedNames: {
+      en: ["FLOOR.MATH"],
+      fr: ["PLANCHER.MATH"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 1 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      const significance = getOptionalApproxNumberArg(args, 1, ctx, evaluate, 1);
+      if (isError(significance)) return significance;
+      const mode = getOptionalApproxNumberArg(args, 2, ctx, evaluate, 0);
+      if (isError(mode)) return mode;
+      return toFiniteResult(floorMath(value, significance, mode), ctx);
+    },
+  },
+  {
+    id: "floor_precise",
+    canonicalName: "FLOOR.PRECISE",
+    category: "math",
+    localizedNames: {
+      en: ["FLOOR.PRECISE"],
+      fr: ["PLANCHER.PRECIS"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      const significance = getOptionalApproxNumberArg(args, 1, ctx, evaluate, 1);
+      if (isError(significance)) return significance;
+      return toFiniteResult(preciseFloor(value, significance), ctx);
+    },
+  },
+  {
+    id: "mround",
+    canonicalName: "MROUND",
+    category: "math",
+    localizedNames: {
+      en: ["MROUND"],
+      fr: ["ARRONDI.AU.MULTIPLE"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      const multiple = getApproxNumberArg(args, 1, ctx, evaluate);
+      if (isError(multiple)) return multiple;
+      if (isZeroish(value) || isZeroish(multiple)) return ctx.numeric.fromNumber(0);
+      if (value * multiple < 0) return new SpreadsheetError(ErrorType.NUM);
+      const absMultiple = Math.abs(multiple);
+      return toFiniteResult(roundHalfAwayFromZero(value / absMultiple) * absMultiple, ctx);
+    },
+  },
+  {
+    id: "fact",
+    canonicalName: "FACT",
+    category: "math",
+    localizedNames: {
+      en: ["FACT"],
+      fr: ["FACT"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getTruncatedArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      if (value < 0) return new SpreadsheetError(ErrorType.NUM);
+      return toFiniteResult(factorial(value), ctx);
+    },
+  },
+  {
+    id: "factdouble",
+    canonicalName: "FACTDOUBLE",
+    category: "math",
+    localizedNames: {
+      en: ["FACTDOUBLE"],
+      fr: ["FACTDOUBLE"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getTruncatedArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      if (value < 0) return new SpreadsheetError(ErrorType.NUM);
+      return toFiniteResult(doubleFactorial(value), ctx);
+    },
+  },
+  {
+    id: "combin",
+    canonicalName: "COMBIN",
+    category: "math",
+    localizedNames: {
+      en: ["COMBIN"],
+      fr: ["COMBIN"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
+      const number = getTruncatedArg(args, 0, ctx, evaluate);
+      if (isError(number)) return number;
+      const chosen = getTruncatedArg(args, 1, ctx, evaluate);
+      if (isError(chosen)) return chosen;
+      if (number < 0 || chosen < 0 || number < chosen) {
+        return new SpreadsheetError(ErrorType.NUM);
+      }
+      return toFiniteResult(combinations(number, chosen), ctx);
+    },
+  },
+  {
+    id: "combina",
+    canonicalName: "COMBINA",
+    category: "math",
+    localizedNames: {
+      en: ["COMBINA"],
+      fr: ["COMBINA"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
+      const number = getTruncatedArg(args, 0, ctx, evaluate);
+      if (isError(number)) return number;
+      const chosen = getTruncatedArg(args, 1, ctx, evaluate);
+      if (isError(chosen)) return chosen;
+      if (number < 0 || chosen < 0 || number < chosen) {
+        return new SpreadsheetError(ErrorType.NUM);
+      }
+      if (number === 0 && chosen === 0) {
+        return ctx.numeric.fromNumber(1);
+      }
+      return toFiniteResult(combinations(number + chosen - 1, chosen), ctx);
     },
   },
   {

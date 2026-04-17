@@ -801,6 +801,70 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(localizedEngine, localizedSheetId, 2, 0)).toBe(true);
   });
 
+  it("evaluates the next scalar significance and combinatorics batch end to end", () => {
+    engine.setCellInput(sheetId, 0, 0, "=CEILING(2.5,2)");
+    engine.setCellInput(sheetId, 0, 1, "=FLOOR(2.5,2)");
+    engine.setCellInput(sheetId, 0, 2, "=MROUND(1.3,0.2)");
+    engine.setCellInput(sheetId, 1, 0, "=CEILING.MATH(-5.5,2,-1)");
+    engine.setCellInput(sheetId, 1, 1, "=FLOOR.MATH(-5.5,2,-1)");
+    engine.setCellInput(sheetId, 1, 2, "=CEILING.PRECISE(-4.3,-2)");
+    engine.setCellInput(sheetId, 2, 0, "=FLOOR.PRECISE(-3.2,1)");
+    engine.setCellInput(sheetId, 2, 1, "=ISO.CEILING(-4.3,2)");
+    engine.setCellInput(sheetId, 2, 2, "=FACT(5)+FACTDOUBLE(6)");
+    engine.setCellInput(sheetId, 3, 0, "=COMBIN(8,2)");
+    engine.setCellInput(sheetId, 3, 1, "=COMBINA(4,3)");
+
+    expect(cellValue(engine, sheetId, 0, 0)).toBe(4);
+    expect(cellValue(engine, sheetId, 0, 1)).toBe(2);
+    expect(cellValue(engine, sheetId, 0, 2)).toBeCloseTo(1.4);
+    expect(cellValue(engine, sheetId, 1, 0)).toBe(-6);
+    expect(cellValue(engine, sheetId, 1, 1)).toBe(-4);
+    expect(cellValue(engine, sheetId, 1, 2)).toBe(-4);
+    expect(cellValue(engine, sheetId, 2, 0)).toBe(-4);
+    expect(cellValue(engine, sheetId, 2, 1)).toBe(-4);
+    expect(cellValue(engine, sheetId, 2, 2)).toBe(168);
+    expect(cellValue(engine, sheetId, 3, 0)).toBe(28);
+    expect(cellValue(engine, sheetId, 3, 1)).toBe(20);
+  });
+
+  it("canonicalizes and evaluates localized scalar significance formulas", () => {
+    const localizedEngine = createEngine({ locale: "fr-FR" });
+    const localizedSheetId = firstSheetId(localizedEngine);
+
+    localizedEngine.setCellInput(localizedSheetId, 0, 0, "=PLAFOND(2,5;2)");
+    localizedEngine.setCellInput(localizedSheetId, 0, 1, "=PLANCHER(2,5;2)");
+    localizedEngine.setCellInput(localizedSheetId, 0, 2, "=ARRONDI.AU.MULTIPLE(1,3;0,2)");
+    localizedEngine.setCellInput(localizedSheetId, 1, 0, "=PLAFOND.MATH(-5,5;2;-1)");
+    localizedEngine.setCellInput(localizedSheetId, 1, 1, "=PLANCHER.MATH(-5,5;2;-1)");
+    localizedEngine.setCellInput(localizedSheetId, 1, 2, "=PLAFOND.PRECIS(-4,3;-2)");
+    localizedEngine.setCellInput(localizedSheetId, 2, 0, "=PLANCHER.PRECIS(-3,2;1)");
+    localizedEngine.setCellInput(localizedSheetId, 2, 1, "=ISO.PLAFOND(-4,3;2)");
+    localizedEngine.setCellInput(localizedSheetId, 2, 2, "=FACTDOUBLE(7)");
+    localizedEngine.setCellInput(localizedSheetId, 3, 0, "=COMBIN(8;2)");
+    localizedEngine.setCellInput(localizedSheetId, 3, 1, "=COMBINA(4;3)");
+
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 0)?.input).toBe("=CEILING(2.5,2)");
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 1)?.input).toBe("=FLOOR(2.5,2)");
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 2)?.input).toBe("=MROUND(1.3,0.2)");
+    expect(localizedEngine.getCellData(localizedSheetId, 1, 0)?.input).toBe("=CEILING.MATH(-5.5,2,-1)");
+    expect(localizedEngine.getCellData(localizedSheetId, 1, 1)?.input).toBe("=FLOOR.MATH(-5.5,2,-1)");
+    expect(localizedEngine.getCellData(localizedSheetId, 1, 2)?.input).toBe("=CEILING.PRECISE(-4.3,-2)");
+    expect(localizedEngine.getCellData(localizedSheetId, 2, 0)?.input).toBe("=FLOOR.PRECISE(-3.2,1)");
+    expect(localizedEngine.getCellData(localizedSheetId, 2, 1)?.input).toBe("=ISO.CEILING(-4.3,2)");
+
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 0)).toBe(4);
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 1)).toBe(2);
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 2)).toBeCloseTo(1.4);
+    expect(cellValue(localizedEngine, localizedSheetId, 1, 0)).toBe(-6);
+    expect(cellValue(localizedEngine, localizedSheetId, 1, 1)).toBe(-4);
+    expect(cellValue(localizedEngine, localizedSheetId, 1, 2)).toBe(-4);
+    expect(cellValue(localizedEngine, localizedSheetId, 2, 0)).toBe(-4);
+    expect(cellValue(localizedEngine, localizedSheetId, 2, 1)).toBe(-4);
+    expect(cellValue(localizedEngine, localizedSheetId, 2, 2)).toBe(105);
+    expect(cellValue(localizedEngine, localizedSheetId, 3, 0)).toBe(28);
+    expect(cellValue(localizedEngine, localizedSheetId, 3, 1)).toBe(20);
+  });
+
   it("evaluates the next lookup/reference batch end to end", () => {
     engine.setCellInput(sheetId, 1, 0, "apples");
     engine.setCellInput(sheetId, 1, 1, "10");
