@@ -537,6 +537,41 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 1, 1)).toBe(66);
   });
 
+  it("evaluates the next scalar math batch end to end", () => {
+    engine.setCellInput(sheetId, 0, 0, "=PI()");
+    engine.setCellInput(sheetId, 0, 1, "=SQRT(81)");
+    engine.setCellInput(sheetId, 0, 2, "=SIGN(-42)");
+    engine.setCellInput(sheetId, 1, 0, "=EXP(1)");
+    engine.setCellInput(sheetId, 1, 1, "=LOG(8,2)+LOG10(1000)");
+    engine.setCellInput(sheetId, 1, 2, "=DEGREES(PI())+LN(EXP(2))");
+    engine.setCellInput(sheetId, 2, 0, "=RADIANS(180)");
+
+    expect(cellValue(engine, sheetId, 0, 0)).toBeCloseTo(Math.PI);
+    expect(cellValue(engine, sheetId, 0, 1)).toBe(9);
+    expect(cellValue(engine, sheetId, 0, 2)).toBe(-1);
+    expect(cellValue(engine, sheetId, 1, 0)).toBeCloseTo(Math.E);
+    expect(cellValue(engine, sheetId, 1, 1)).toBeCloseTo(6);
+    expect(cellValue(engine, sheetId, 1, 2)).toBeCloseTo(182);
+    expect(cellValue(engine, sheetId, 2, 0)).toBeCloseTo(Math.PI);
+  });
+
+  it("canonicalizes and evaluates localized scalar math formulas", () => {
+    const localizedEngine = createEngine({ locale: "fr-FR" });
+    const localizedSheetId = firstSheetId(localizedEngine);
+
+    localizedEngine.setCellInput(localizedSheetId, 0, 0, "=RACINE(81)");
+    localizedEngine.setCellInput(localizedSheetId, 0, 1, "=SIGNE(-5)");
+    localizedEngine.setCellInput(localizedSheetId, 0, 2, "=DEGRES(PI())");
+
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 0)?.input).toBe("=SQRT(81)");
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 1)?.input).toBe("=SIGN(-5)");
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 2)?.input).toBe("=DEGREES(PI())");
+
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 0)).toBe(9);
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 1)).toBe(-1);
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 2)).toBeCloseTo(180);
+  });
+
   it("evaluates the next lookup/reference batch end to end", () => {
     engine.setCellInput(sheetId, 1, 0, "apples");
     engine.setCellInput(sheetId, 1, 1, "10");

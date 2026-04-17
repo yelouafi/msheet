@@ -150,6 +150,16 @@ describe("tokenizer", () => {
     ]);
   });
 
+  it("keeps digit-suffixed function names as identifiers when called", () => {
+    const tokens = tokenizeFormula("LOG10(100000)");
+    expect(tokens.slice(0, 4)).toEqual([
+      { type: TokenType.Identifier, value: "LOG10", position: 0 },
+      { type: TokenType.LParen, value: "(", position: 5 },
+      { type: TokenType.Number, value: "100000", position: 6 },
+      { type: TokenType.RParen, value: ")", position: 12 },
+    ]);
+  });
+
   it("treats semicolons as argument separators when decimal separator is comma", () => {
     const tokens = tokenizeFormula("SOMME(A1;B10)", { decimalSeparator: "," });
     const types = tokens.map((t) => t.type);

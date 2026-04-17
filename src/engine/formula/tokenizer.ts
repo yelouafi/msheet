@@ -140,7 +140,14 @@ export function tokenize(
         const fullMatch = cellMatch[0];
         const afterMatch = pos + fullMatch.length;
         // Only treat as cell ref if not followed by alphanumeric or ! (which would make it an identifier/sheet name)
-        if (afterMatch >= input.length || (!isAlphaNumeric(input[afterMatch]) && input[afterMatch] !== "!")) {
+        if (
+          afterMatch >= input.length
+          || (
+            !isAlphaNumeric(input[afterMatch])
+            && input[afterMatch] !== "!"
+            && input[afterMatch] !== "("
+          )
+        ) {
           tokens.push({ type: TokenType.CellRef, value: fullMatch, position: start });
           pos += fullMatch.length;
           continue;

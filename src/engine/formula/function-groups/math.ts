@@ -3,6 +3,35 @@ import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { coerceToNumeric } from "../coercion";
 import { getCountArg } from "./shared";
 
+function getNumericArg(
+  args: Parameters<FormulaFunctionDefinition["impl"]>[0],
+  index: number,
+  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
+  evaluate: Parameters<FormulaFunctionDefinition["impl"]>[2],
+) {
+  const value = evaluate(args[index], ctx);
+  if (isError(value)) return value;
+  return coerceToNumeric(value, ctx.numeric);
+}
+
+function getApproxNumberArg(
+  args: Parameters<FormulaFunctionDefinition["impl"]>[0],
+  index: number,
+  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
+  evaluate: Parameters<FormulaFunctionDefinition["impl"]>[2],
+): number | SpreadsheetError {
+  const numeric = getNumericArg(args, index, ctx, evaluate);
+  if (isError(numeric)) return numeric;
+  return ctx.numeric.toApproxNumber(numeric);
+}
+
+function toFiniteResult(value: number, ctx: Parameters<FormulaFunctionDefinition["impl"]>[1]) {
+  if (!Number.isFinite(value)) {
+    return new SpreadsheetError(ErrorType.NUM);
+  }
+  return ctx.numeric.fromNumber(value);
+}
+
 export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
     id: "abs",
@@ -17,6 +46,36 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       const value = coerceToNumeric(evaluate(args[0], ctx), ctx.numeric);
       if (isError(value)) return value;
       return ctx.numeric.abs(value);
+    },
+  },
+  {
+    id: "degrees",
+    canonicalName: "DEGREES",
+    category: "math",
+    localizedNames: {
+      en: ["DEGREES"],
+      fr: ["DEGRES"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const angle = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(angle)) return angle;
+      return toFiniteResult((angle * 180) / Math.PI, ctx);
+    },
+  },
+  {
+    id: "exp",
+    canonicalName: "EXP",
+    category: "math",
+    localizedNames: {
+      en: ["EXP"],
+      fr: ["EXP"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const exponent = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(exponent)) return exponent;
+      return toFiniteResult(Math.exp(exponent), ctx);
     },
   },
   {
@@ -36,6 +95,60 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
         : 0;
       if (isError(digits)) return digits;
       return ctx.numeric.round(value, digits);
+    },
+  },
+  {
+    id: "ln",
+    canonicalName: "LN",
+    category: "math",
+    localizedNames: {
+      en: ["LN"],
+      fr: ["LN"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      if (value <= 0) return new SpreadsheetError(ErrorType.NUM);
+      return toFiniteResult(Math.log(value), ctx);
+    },
+  },
+  {
+    id: "log",
+    canonicalName: "LOG",
+    category: "math",
+    localizedNames: {
+      en: ["LOG"],
+      fr: ["LOG"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      const base = args.length === 2
+        ? getApproxNumberArg(args, 1, ctx, evaluate)
+        : 10;
+      if (isError(base)) return base;
+      if (value <= 0 || base <= 0 || base === 1) {
+        return new SpreadsheetError(ErrorType.NUM);
+      }
+      return toFiniteResult(Math.log(value) / Math.log(base), ctx);
+    },
+  },
+  {
+    id: "log10",
+    canonicalName: "LOG10",
+    category: "math",
+    localizedNames: {
+      en: ["LOG10"],
+      fr: ["LOG10"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      if (value <= 0) return new SpreadsheetError(ErrorType.NUM);
+      return toFiniteResult(Math.log10(value), ctx);
     },
   },
   {
@@ -72,6 +185,19 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
   },
   {
+    id: "pi",
+    canonicalName: "PI",
+    category: "math",
+    localizedNames: {
+      en: ["PI"],
+      fr: ["PI"],
+    },
+    impl: (args, ctx) => {
+      if (args.length !== 0) return new SpreadsheetError(ErrorType.VALUE);
+      return ctx.numeric.fromNumber(Math.PI);
+    },
+  },
+  {
     id: "power",
     canonicalName: "POWER",
     category: "math",
@@ -86,6 +212,53 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       const exp = coerceToNumeric(evaluate(args[1], ctx), ctx.numeric);
       if (isError(exp)) return exp;
       return ctx.numeric.pow(base, exp);
+    },
+  },
+  {
+    id: "radians",
+    canonicalName: "RADIANS",
+    category: "math",
+    localizedNames: {
+      en: ["RADIANS"],
+      fr: ["RADIANS"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const angle = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(angle)) return angle;
+      return toFiniteResult((angle * Math.PI) / 180, ctx);
+    },
+  },
+  {
+    id: "sign",
+    canonicalName: "SIGN",
+    category: "math",
+    localizedNames: {
+      en: ["SIGN"],
+      fr: ["SIGNE"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getNumericArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      const comparison = ctx.numeric.compare(value, ctx.numeric.fromNumber(0));
+      return ctx.numeric.fromNumber(comparison);
+    },
+  },
+  {
+    id: "sqrt",
+    canonicalName: "SQRT",
+    category: "math",
+    localizedNames: {
+      en: ["SQRT"],
+      fr: ["RACINE"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      if (value < 0) return new SpreadsheetError(ErrorType.NUM);
+      return toFiniteResult(Math.sqrt(value), ctx);
     },
   },
 ];

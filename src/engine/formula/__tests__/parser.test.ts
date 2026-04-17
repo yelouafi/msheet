@@ -185,6 +185,18 @@ describe("parser", () => {
     }
   });
 
+  it("parses digit-suffixed function names when called", () => {
+    const ast = parseFormula("LOG10(100000)");
+    expect(ast.type).toBe("functionCall");
+    if (ast.type === "functionCall") {
+      expect(ast.functionId).toBe("log10");
+      expect(ast.sourceName).toBe("LOG10");
+      expect(ast.args).toMatchObject([
+        { type: "number", literal: "100000" },
+      ]);
+    }
+  });
+
   it("parses localized French function calls", () => {
     const ast = parseFormula("SOMME(A1;B1)", { decimalSeparator: "," });
     expect(ast.type).toBe("functionCall");

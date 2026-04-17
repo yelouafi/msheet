@@ -273,6 +273,45 @@ describe("evaluator", () => {
       expect(evalFormula("POWER(2, 10)")).toBe(1024);
     });
 
+    it("PI, SQRT, SIGN, EXP, LN, LOG, LOG10, RADIANS, and DEGREES", () => {
+      expect(evalFormula("PI()")).toBeCloseTo(Math.PI);
+      expect(evalFormula("SQRT(81)")).toBe(9);
+      expect(evalFormula("SIGN(-42)")).toBe(-1);
+      expect(evalFormula("SIGN(0)")).toBe(0);
+      expect(evalFormula("SIGN(42)")).toBe(1);
+      expect(evalFormula("EXP(1)")).toBeCloseTo(Math.E);
+      expect(evalFormula("LN(EXP(3))")).toBeCloseTo(3);
+      expect(evalFormula("LOG(8, 2)")).toBeCloseTo(3);
+      expect(evalFormula("LOG(1000)")).toBeCloseTo(3);
+      expect(evalFormula("LOG10(100000)")).toBe(5);
+      expect(evalFormula("RADIANS(180)")).toBeCloseTo(Math.PI);
+      expect(evalFormula("DEGREES(PI())")).toBeCloseTo(180);
+    });
+
+    it("supports localized French scalar math helpers", () => {
+      expect(evalFormula("RACINE(81)", {}, { decimalSeparator: "," })).toBe(9);
+      expect(evalFormula("SIGNE(-5)", {}, { decimalSeparator: "," })).toBe(-1);
+      expect(evalFormula("DEGRES(PI())", {}, { decimalSeparator: "," })).toBeCloseTo(180);
+    });
+
+    it("returns #NUM! for invalid scalar math domains", () => {
+      let result = evalFormula("SQRT(-1)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula("LN(0)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula("LOG(10, 1)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula("LOG10(-10)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+    });
+
     it("TRUE and FALSE functions", () => {
       expect(evalFormula("TRUE()")).toBe(true);
       expect(evalFormula("FALSE()")).toBe(false);
