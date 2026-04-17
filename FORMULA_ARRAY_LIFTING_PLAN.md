@@ -7,7 +7,7 @@ Generated: 2026-04-17
 - Goal: turn the cross-cutting array-lifting gap identified in [`FORMULA_GAP_REPORT.md`](/Users/yelouafi/cod/demos/msheet/FORMULA_GAP_REPORT.md:1) and [`FORMULA_SHAPING_SPILL_PLAN.md`](/Users/yelouafi/cod/demos/msheet/FORMULA_SHAPING_SPILL_PLAN.md:1) into a dedicated engine-first implementation plan.
 - Semantics target for this batch: Excel-style dynamic-array composition.
 - Immediate user-facing unlock: formulas such as `FILTER(DataRange, ISNUMBER(SEARCH(SearchCell, ColumnToSearch)), "No Match")` should work end to end.
-- Primary problem statement: the engine already supports dynamic-array shaping and spill, but most ordinary scalar functions still collapse array inputs to the top-left cell or reject non-`1x1` arrays with `#VALUE!`.
+- Primary problem statement: the engine already supports dynamic-array shaping and spill, but many ordinary scalar functions still collapse array inputs to the top-left cell or reject non-`1x1` arrays with `#VALUE!`.
 
 ## Status
 
@@ -22,30 +22,49 @@ Generated: 2026-04-17
   - preserved existing `coerceToNumeric`, `coerceToText`, and `isTruthyValue` semantics for scalar consumers by keeping `FormulaResult` scalarization there
   - switched existing element-wise consumers in the evaluator and selected aggregate / lookup / math helpers over to the new cell-level helpers
   - added focused coercion coverage in `src/engine/formula/__tests__/coercion.test.ts`
+- Completed Phase 3 predicate-unlock batch:
+  - migrated `SEARCH`, `FIND`, `LEN`, `LOWER`, `UPPER`, `TRIM`, `CLEAN`, and `EXACT` in `src/engine/formula/function-groups/text.ts`
+  - migrated `ISNUMBER`, `ISTEXT`, `ISERROR`, `ISERR`, `ISNA`, and `ISBLANK` in `src/engine/formula/function-groups/information.ts`
+  - landed evaluator coverage plus engine spill coverage for `FILTER(..., ISNUMBER(SEARCH(...)), "No Match")`, including spill resize and fallback behavior
+- Completed Phase 4 operator and unary numeric/date/conversion batch:
+  - migrated evaluator operators `+`, `-`, `*`, `/`, `^`, and `&` to the shared lifting path
+  - migrated `ABS`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `INT`, `TRUNC`, `YEAR`, `MONTH`, `DAY`, `VALUE`, `DATEVALUE`, and `TIMEVALUE`
+  - landed evaluator and engine coverage for per-cell division errors, arithmetic-mask `FILTER` formulas, `ROUND` with digit arrays, `YEAR` spill recalculation, and per-cell conversion parse errors
+- Completed Phase 5 text follow-up batch:
+  - migrated `LEFT`, `RIGHT`, `MID`, `SUBSTITUTE`, `REPLACE`, `PROPER`, and `REPT` in `src/engine/formula/function-groups/text.ts`
+  - extended `src/engine/formula/array-lifting.ts` with `liftQuaternary(...)` so the 4-argument text helpers can stay on the shared lifting path
+  - landed evaluator coverage for remaining text helper lifting, mismatch handling, and per-cell validation errors, plus engine spill coverage for `LEFT(A1:A3,B1:B3)` recalculation
+- Completed Phase 5 logical follow-up batch:
+  - migrated `IF`, `IFERROR`, `IFNA`, and `NOT` in `src/engine/formula/function-groups/logical.ts`
+  - preserved scalar `IF` laziness while adding array-aware per-cell branch selection for array conditions
+  - landed evaluator coverage for lifted logical branching, per-cell error replacement, `NOT` masks, and mismatch handling, plus engine spill coverage for `IF(A1:A3>0,B1:B3,C1:C3)` recalculation
 - Current next slice:
-  - Phase 3 predicate-unlock function migration for text and information helpers
+  - Phase 5 broader parity follow-up for the remaining logical and smaller scalar-only helper tails
 
 ## Current gap
 
-- The current engine is already array-aware in a few important places:
+- The current engine is already array-aware across a meaningful first milestone:
   - comparison operators in expressions such as `A1:A5="x"`
+  - arithmetic and concatenation operators `+`, `-`, `*`, `/`, `^`, and `&`
   - explicit shaping functions such as `FILTER`, `SORT`, `TAKE`, `UNIQUE`, `MAP`, and `SCAN`
-  - selected scalar consumers that intentionally read array-like results
-- The missing parity gap is broader than `SEARCH`:
-  - text coercion often scalarizes array-like values to the top-left cell
-  - numeric coercion often rejects array-like values unless they are `1x1`
-  - information predicates usually stay scalar instead of producing element-wise boolean masks
-  - arithmetic and concatenation operators are only partially array-aware today
+  - selected scalar families that now lift element-wise:
+    - text: `SEARCH`, `FIND`, `LEN`, `LOWER`, `UPPER`, `TRIM`, `CLEAN`, `EXACT`, `LEFT`, `RIGHT`, `MID`, `SUBSTITUTE`, `REPLACE`, `PROPER`, `REPT`
+    - information: `ISNUMBER`, `ISTEXT`, `ISERROR`, `ISERR`, `ISNA`, `ISBLANK`
+    - unary math/date/conversion: `ABS`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `INT`, `TRUNC`, `YEAR`, `MONTH`, `DAY`, `VALUE`, `DATEVALUE`, `TIMEVALUE`
+- The remaining parity gap is narrower and more specific:
+  - some logical helpers still consume array-like inputs scalar-only, especially `IFS`, `AND`, `OR`, `XOR`, and `SWITCH`
+  - a smaller tail of lower-priority text helpers still follows scalar-only paths, especially `ARABIC`, `CHAR`, `CODE`, `CONCATENATE` / `CONCAT`, `ROMAN`, and `T`
+  - advanced non-scalar broadcasting beyond scalar-vs-array / same-shape array-vs-array is still intentionally unsupported
 - Representative current evaluator behavior:
-  - `LEN(A1:A3) => 3`
-  - `UPPER(A1:A3) => "FOO"`
-  - `SEARCH(A5,A1:A3) => #VALUE!`
-  - `ISNUMBER(B1:B3) => FALSE`
-  - `ABS(B1:B3) => #VALUE!`
-  - `YEAR(C1:C3) => #VALUE!`
-  - `A1:A3&"!" => "foo!"`
-  - `A1:A3+1 => #VALUE!`
-  - `FILTER(B1:C3,ISNUMBER(SEARCH(A5,A1:A3)),"No Match") => #VALUE!`
+  - `LEN(A1:A3)` spills lengths
+  - `SEARCH(A5,A1:A3)` spills positions and per-cell `#VALUE!`
+  - `ISNUMBER(SEARCH(A5,A1:A3))` spills a Boolean mask
+  - `ABS(B1:B3)` and `YEAR(C1:C3)` spill element-wise results
+  - `A1:A3&"!"` and `A1:A3+1` spill element-wise results
+  - `FILTER(B1:C3,ISNUMBER(SEARCH(A5,A1:A3)),"No Match")` works end to end
+  - `LEFT(A1:A3,B1:B3)`, `SUBSTITUTE(A1:A3,D1:D3,E1:E3)`, and `REPT(H1:H3,B1:B3)` now spill element-wise results
+  - `IF(A1:A3>0,B1:B3,C1:C3)`, `IFERROR(VALUE(A1:A3),B1:B3)`, `IFNA(C1:C3,D1:D3)`, and `NOT(A1:A4)` now spill element-wise results
+  - `ROUND(A1:A3,B1:B2)` still returns `#VALUE!` because mismatched non-scalar shapes are intentionally rejected in v1
 
 ## Goals
 
@@ -220,7 +239,7 @@ Primary sources:
 
 ### Phase 0: semantic inventory and locking tests
 
-Status: not started.
+Status: complete for the first milestone target.
 
 Before writing infrastructure, pin expected behavior for a narrow but representative set of formulas:
 
@@ -245,6 +264,11 @@ Why this phase matters:
 
 - It forces us to pin the intended lifting/broadcasting rules before code changes spread across many functions.
 - It gives us a failure corpus that protects against partial implementations that only fix one showcase formula.
+
+Implemented in the current codebase:
+
+- targeted evaluator coverage now locks predicate composition, unary text/info/math/date/conversion lifting, operator lifting, and mismatch cases in [`src/engine/formula/__tests__/evaluator.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/evaluator.test.ts:1)
+- targeted engine coverage now locks spill, resize, recalculation, fallback, and per-cell-error behavior for lifted compositions in [`src/engine/__tests__/engine.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/__tests__/engine.test.ts:1)
 
 ### Phase 1: add generic array-lifting helpers
 
@@ -309,7 +333,7 @@ Implemented in the current codebase:
 
 ### Phase 3: predicate-unlock function batch
 
-Status: not started.
+Status: complete.
 
 This should be the first implementation batch because it unlocks the most important real formulas with the smallest semantic surface.
 
@@ -343,9 +367,16 @@ Implementation preference:
 - add focused wrappers inside the text and information function-group modules
 - do not try to retrofit all groups at once
 
+Implemented in the current codebase:
+
+- [`src/engine/formula/function-groups/text.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/text.ts:1) now lifts `SEARCH`, `FIND`, `LEN`, `LOWER`, `UPPER`, `TRIM`, `CLEAN`, and `EXACT`
+- [`src/engine/formula/function-groups/information.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/information.ts:1) now lifts `ISNUMBER`, `ISTEXT`, `ISERROR`, `ISERR`, `ISNA`, and `ISBLANK` without propagating per-cell errors
+- [`src/engine/formula/__tests__/evaluator.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/evaluator.test.ts:1) now covers lifted predicate composition, unary text lifting, start-position arrays, mismatch errors, and information predicates over error-containing ranges
+- [`src/engine/__tests__/engine.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/__tests__/engine.test.ts:1) now covers spilled `FILTER(..., ISNUMBER(SEARCH(...)), "No Match")` behavior, including resize and fallback transitions
+
 ### Phase 4: operator and unary numeric/date batch
 
-Status: not started.
+Status: complete.
 
 Once predicate-style lifting is stable, extend the same infrastructure to:
 
@@ -375,25 +406,40 @@ Why this is a separate phase:
 - operator lifting touches the evaluator, not just function-group call sites
 - numeric/date coercion semantics are more likely to expose edge cases than predicate-oriented text/info lifting
 
+Implemented in the current codebase:
+
+- [`src/engine/formula/evaluator.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/evaluator.ts:1) now lifts `+`, `-`, `*`, `/`, `^`, and `&` over scalar/array and same-shape array/array operands
+- [`src/engine/formula/function-groups/math.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/math.ts:1) now lifts `ABS`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `INT`, and `TRUNC`
+- [`src/engine/formula/function-groups/date.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/date.ts:1) now lifts `YEAR`, `MONTH`, and `DAY`
+- [`src/engine/formula/function-groups/conversion.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/conversion.ts:1) now lifts `VALUE`, `DATEVALUE`, and `TIMEVALUE`
+- evaluator and engine coverage now locks arithmetic spill behavior, per-cell division errors, arithmetic-mask `FILTER` composition, `ROUND` with digit arrays, `YEAR` spill recalculation, and per-cell conversion parse errors
+
 ### Phase 5: broader parity follow-up
 
-Status: not started.
+Status: in progress.
 
-After the first two batches land, decide whether to continue with:
+With Phases 3 and 4 landed plus the Phase 5 text and first logical slices complete, decide whether to continue with:
 
-- more text functions:
-  - `LEFT`
-  - `RIGHT`
-  - `MID`
-  - `SUBSTITUTE`
-  - `REPLACE`
-  - `PROPER`
-  - `REPT`
+- more selective logical lifting such as `IFS`, `AND`, `OR`, `XOR`, and `SWITCH`
+- smaller remaining text follow-up if parity evidence justifies it:
+  - `ARABIC`
+  - `CHAR`
+  - `CODE`
+  - `CONCATENATE` / `CONCAT`
+  - `ROMAN`
+  - `T`
 - more math/date functions
-- selective logical lifting for functions such as `IF`
 - more advanced broadcasting if real formulas justify it
 
 This phase should be driven by actual remaining parity gaps, not by a blanket "make everything lift" policy.
+
+Implemented in the current codebase:
+
+- [`src/engine/formula/function-groups/text.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/text.ts:1) now lifts `LEFT`, `RIGHT`, `MID`, `SUBSTITUTE`, `REPLACE`, `PROPER`, and `REPT`
+- [`src/engine/formula/function-groups/logical.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/logical.ts:1) now lifts `IF`, `IFERROR`, `IFNA`, and `NOT` while preserving scalar `IF` laziness
+- [`src/engine/formula/array-lifting.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/array-lifting.ts:1) now includes `liftQuaternary(...)` for shared 4-operand element-wise mapping
+- [`src/engine/formula/__tests__/evaluator.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/evaluator.test.ts:1) now covers the remaining text helper batch plus the first logical batch, mismatch `#VALUE!`, scalar laziness, and per-cell validation/error handling
+- [`src/engine/__tests__/engine.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/__tests__/engine.test.ts:1) now covers spilled `LEFT(A1:A3,B1:B3)` and `IF(A1:A3>0,B1:B3,C1:C3)` recalculation plus per-cell validation/error behavior
 
 ## Suggested code touch points
 
@@ -403,26 +449,30 @@ This phase should be driven by actual remaining parity gaps, not by a blanket "m
   - [`src/engine/formula/reference-value.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/reference-value.ts:1)
 - shared helper module now in place:
   - [`src/engine/formula/array-lifting.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/array-lifting.ts:1)
-- first function families to migrate:
+- first function families already migrated:
   - [`src/engine/formula/function-groups/text.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/text.ts:1)
   - [`src/engine/formula/function-groups/information.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/information.ts:1)
-- later batches:
+- remaining follow-up candidates:
+  - [`src/engine/formula/function-groups/text.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/text.ts:1)
+  - [`src/engine/formula/function-groups/logical.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/logical.ts:1)
   - [`src/engine/formula/function-groups/math.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/math.ts:1)
   - [`src/engine/formula/function-groups/date.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/date.ts:1)
+  - [`src/engine/formula/function-groups/conversion.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/conversion.ts:1)
 
 ## Testing plan
 
 Any engine behavior change here must be validated with headless tests in `src/engine/__tests__/` per repo guidance, plus focused evaluator coverage in `src/engine/formula/__tests__/`.
 
-Already completed as infrastructure coverage:
+Already completed coverage:
 
-- [`src/engine/formula/__tests__/array-lifting.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/array-lifting.test.ts:1) now covers scalar preservation, scalar/array broadcasting, same-shape validation, computed-array construction, default per-cell error propagation, and ternary opt-out behavior
+- [`src/engine/formula/__tests__/array-lifting.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/array-lifting.test.ts:1) now covers scalar preservation, scalar/array broadcasting, same-shape validation, computed-array construction, default per-cell error propagation, ternary opt-out behavior, and quaternary mappings
 - [`src/engine/formula/__tests__/coercion.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/coercion.test.ts:1) now covers the split between `CellValue` coercion and `FormulaResult` scalarization
-- [`src/engine/__tests__/engine.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/__tests__/engine.test.ts:1219) now verifies that a lifted comparison expression spills and preserves an error cell inside the spill footprint
+- [`src/engine/formula/__tests__/evaluator.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/evaluator.test.ts:1) now covers lifted Phase 3 text/info formulas, Phase 5 text/logical formulas, lifted operators, unary math/date/conversion helpers, mismatch `#VALUE!` behavior, arithmetic `FILTER` masks, scalar `IF` laziness, and per-cell conversion/validation errors
+- [`src/engine/__tests__/engine.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/__tests__/engine.test.ts:1) now covers lifted comparison/operator/math/date/conversion spill behavior plus Phase 5 text/logical spill behavior, including `FILTER(..., ISNUMBER(SEARCH(...)))`, arithmetic division errors, `ROUND` spill recalculation, `YEAR` spill recalculation, `LEFT(A1:A3,B1:B3)` recalculation, `IF(A1:A3>0,B1:B3,C1:C3)` recalculation, and per-cell `VALUE` / `LEFT` / logical branch behavior
 
 ### A. Evaluator tests
 
-Add focused coverage in [`src/engine/formula/__tests__/evaluator.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/evaluator.test.ts:1) for:
+Coverage now includes focused assertions in [`src/engine/formula/__tests__/evaluator.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/evaluator.test.ts:1) for:
 
 - unary lifted functions over ranges
 - scalar-vs-array and same-shape array-vs-array function calls
@@ -445,7 +495,7 @@ Minimum must-have formulas:
 
 ### B. Engine spill tests
 
-Add end-to-end coverage in [`src/engine/__tests__/engine.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/__tests__/engine.test.ts:1) for:
+Coverage now includes end-to-end assertions in [`src/engine/__tests__/engine.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/__tests__/engine.test.ts:1) for:
 
 - a formula anchor spilling the result of a lifted scalar-function composition
 - source edits changing the spilled result
@@ -477,23 +527,32 @@ Status: complete.
 
 ### PR 2: predicate-unlock batch
 
-Status: next.
+Status: complete.
 
-- migrate `SEARCH`, `FIND`, and the selected text/info predicates
-- land the `FILTER(..., ISNUMBER(SEARCH(...)), ...)` end-to-end scenario
-- validate spill behavior through engine tests
+- migrated `SEARCH`, `FIND`, and the selected text/info predicates
+- landed the `FILTER(..., ISNUMBER(SEARCH(...)), ...)` end-to-end scenario
+- validated spill behavior through evaluator and engine tests
 
 ### PR 3: operator and numeric/date batch
 
-- lift `&` and arithmetic operators
-- lift the first unary numeric/date/conversion helpers
-- add mismatch/error coverage
+Status: complete.
+
+- lifted `&` and arithmetic operators
+- lifted the first unary numeric/date/conversion helpers
+- added mismatch/error coverage plus per-cell operator/conversion error assertions
 
 ### PR 4: follow-up parity batch
 
-- expand to the next set of text/math/date/logical functions only after the first three PRs stabilize
+Status: in progress.
+
+- landed the highest-value remaining text helper batch: `LEFT`, `RIGHT`, `MID`, `SUBSTITUTE`, `REPLACE`, `PROPER`, and `REPT`
+- added shared quaternary lifting support plus focused evaluator/engine coverage for mismatch and per-cell validation behavior
+- landed the first logical batch: `IF`, `IFERROR`, `IFNA`, and `NOT`, while preserving scalar `IF` laziness
+- next follow-up should focus on the remaining logical tail before broadening again
 
 ## Exit criteria for the first milestone
+
+Status: complete.
 
 The first milestone is done when all of the following are true:
 
@@ -506,19 +565,19 @@ The first milestone is done when all of the following are true:
 
 ## Recommended next coding step
 
-Start with Phase 3 on top of the already-landed lifting/coercion infrastructure, but keep the implementation target scoped to the predicate-unlock batch.
+Start the next Phase 5 sub-slice with the remaining logical tail, but keep it narrow and test-driven.
 
 Concrete next move:
 
-1. Add failing evaluator and engine tests for `SEARCH`, `ISNUMBER`, and `FILTER` composition.
-2. Wrap only the first text/info functions needed to make those tests pass using the existing lifting helpers.
-3. Keep operators and numeric/date families out of scope until the predicate path is stable.
+1. Add failing evaluator and engine tests for the next logical tail where semantics are still scalar-only, likely starting with one reduction-style contrast plus one branching-style helper such as `IFS` or `SWITCH`.
+2. Migrate only the subset whose element-wise semantics are clear, keeping reducer semantics such as `AND` / `OR` conservative unless we have strong parity evidence.
+3. Re-evaluate the smaller remaining text tail only after the remaining logical branching semantics are stable.
 
 Why this is the right next slice:
 
-- it attacks the highest-value real-world formula gap
-- it exercises the architecture we already landed before touching math/date/operator semantics
-- it keeps the first delivery small enough to review safely
+- it targets the biggest remaining user-visible logical composition gaps after the shipped `IF` / `IFERROR` / `IFNA` / `NOT` slice without reopening core evaluator/coercion work
+- it keeps reducer-style logical semantics explicit instead of accidentally broadening them under a blanket lifting policy
+- it keeps the next review small enough to reason about function-by-function semantics and reducer guardrails
 
 ## Notes
 

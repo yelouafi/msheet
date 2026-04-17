@@ -1,8 +1,9 @@
 import type { FormulaFunctionDefinition } from "../function-definition";
 import type { EvalContext } from "../evaluator";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
-import { coerceToNumeric, coerceToText, isTruthyValue } from "../coercion";
-import type { FormulaResult } from "../reference-value";
+import { liftBinary, liftTernary, liftUnary } from "../array-lifting";
+import { coerceToNumeric, coerceToText, isTruthyCellValue, isTruthyValue } from "../coercion";
+import { isArrayLikeValue, type FormulaResult } from "../reference-value";
 import { extractLambdaDefinition } from "../lambda";
 
 function valuesAreEqual(
@@ -80,6 +81,20 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       }
       const condition = evaluate(args[0], ctx);
       if (isError(condition)) return condition;
+      if (isArrayLikeValue(condition)) {
+        const trueValue = evaluate(args[1], ctx);
+        const falseValue = args.length === 3 ? evaluate(args[2], ctx) : false;
+        return liftTernary(
+          condition,
+          trueValue,
+          falseValue,
+          (conditionCell, trueCell, falseCell) => {
+            if (isError(conditionCell)) return conditionCell;
+            return isTruthyCellValue(conditionCell, ctx.numeric) ? trueCell : falseCell;
+          },
+          { propagateErrors: false },
+        );
+      }
       if (isTruthyValue(condition, ctx.numeric)) {
         return evaluate(args[1], ctx);
       }
@@ -97,7 +112,13 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
-      return isError(value) ? evaluate(args[1], ctx) : value;
+      const fallback = evaluate(args[1], ctx);
+      return liftBinary(
+        value,
+        fallback,
+        (valueCell, fallbackCell) => isError(valueCell) ? fallbackCell : valueCell,
+        { propagateErrors: false },
+      );
     },
   },
   {
@@ -111,7 +132,15 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
-      return isError(value) && value.type === ErrorType.NA ? evaluate(args[1], ctx) : value;
+      const fallback = evaluate(args[1], ctx);
+      return liftBinary(
+        value,
+        fallback,
+        (valueCell, fallbackCell) => (
+          isError(valueCell) && valueCell.type === ErrorType.NA ? fallbackCell : valueCell
+        ),
+        { propagateErrors: false },
+      );
     },
   },
   {
@@ -238,8 +267,7 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
-      if (isError(value)) return value;
-      return !isTruthyValue(value, ctx.numeric);
+      return liftUnary(value, (cell) => !isTruthyCellValue(cell, ctx.numeric));
     },
   },
 ];

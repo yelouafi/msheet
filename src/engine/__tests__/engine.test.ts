@@ -1302,6 +1302,60 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 2, 3)).toBe(2027);
   });
 
+  it("spills lifted LEFT results, preserves per-cell errors, and recalculates after length edits", () => {
+    engine.setCellInput(sheetId, 0, 0, "alpha");
+    engine.setCellInput(sheetId, 1, 0, "beta");
+    engine.setCellInput(sheetId, 2, 0, "gamma");
+    engine.setCellInput(sheetId, 0, 1, "1");
+    engine.setCellInput(sheetId, 1, 1, "-1");
+    engine.setCellInput(sheetId, 2, 1, "3");
+    engine.setCellInput(sheetId, 0, 3, "=LEFT(A1:A3,B1:B3)");
+
+    expect(cellValue(engine, sheetId, 0, 3)).toBe("a");
+    expect(engine.getCellData(sheetId, 1, 3)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 1, 3)?.value as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    expect(cellValue(engine, sheetId, 2, 3)).toBe("gam");
+    expect(engine.getCellData(sheetId, 0, 3)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 3,
+    });
+
+    engine.setCellInput(sheetId, 1, 1, "2");
+
+    expect(cellValue(engine, sheetId, 0, 3)).toBe("a");
+    expect(cellValue(engine, sheetId, 1, 3)).toBe("be");
+    expect(cellValue(engine, sheetId, 2, 3)).toBe("gam");
+  });
+
+  it("spills lifted IF results, ignores unselected branch errors, and recalculates after condition edits", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 1, 0, "0");
+    engine.setCellInput(sheetId, 2, 0, "2");
+    engine.setCellInput(sheetId, 0, 1, "10");
+    engine.setCellInput(sheetId, 1, 1, "20");
+    engine.setCellInput(sheetId, 2, 1, "30");
+    engine.setCellInput(sheetId, 0, 2, "=NA()");
+    engine.setCellInput(sheetId, 1, 2, "200");
+    engine.setCellInput(sheetId, 2, 2, "=1/0");
+    engine.setCellInput(sheetId, 0, 3, "=IF(A1:A3>0,B1:B3,C1:C3)");
+
+    expect(cellValue(engine, sheetId, 0, 3)).toBe(10);
+    expect(cellValue(engine, sheetId, 1, 3)).toBe(200);
+    expect(cellValue(engine, sheetId, 2, 3)).toBe(30);
+    expect(engine.getCellData(sheetId, 0, 3)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 3,
+    });
+
+    engine.setCellInput(sheetId, 1, 0, "2");
+
+    expect(cellValue(engine, sheetId, 0, 3)).toBe(10);
+    expect(cellValue(engine, sheetId, 1, 3)).toBe(20);
+    expect(cellValue(engine, sheetId, 2, 3)).toBe(30);
+  });
+
   it("spills lifted VALUE results and preserves per-cell parse errors", () => {
     engine.setCellInput(sheetId, 0, 0, "1.5");
     engine.setCellInput(sheetId, 1, 0, "2024-01-02 15:04:05");

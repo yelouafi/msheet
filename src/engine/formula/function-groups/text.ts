@@ -1,7 +1,7 @@
 import type { CellValue } from "../../core/types";
 import type { FormulaFunctionDefinition } from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
-import { liftBinary, liftTernary, liftUnary } from "../array-lifting";
+import { liftBinary, liftQuaternary, liftTernary, liftUnary } from "../array-lifting";
 import { coerceScalarToNumeric, coerceScalarToText, coerceToText } from "../coercion";
 import type { EvalContext } from "../evaluator";
 import type { FormulaResult } from "../reference-value";
@@ -195,6 +195,35 @@ function liftFindLike(
   });
 }
 
+function liftTextWithCount(
+  text: FormulaResult,
+  count: FormulaResult,
+  ctx: EvalContext,
+  mapText: (text: string, count: number) => CellValue,
+): FormulaResult {
+  return liftBinary(text, count, (textCell, countCell) => {
+    const countArg = getLiftedCountArg(countCell, ctx);
+    if (isError(countArg)) return countArg;
+    return mapText(coerceScalarToText(textCell, ctx.numeric), countArg);
+  });
+}
+
+function liftTextWithTwoCounts(
+  text: FormulaResult,
+  firstCount: FormulaResult,
+  secondCount: FormulaResult,
+  ctx: EvalContext,
+  mapText: (text: string, firstCount: number, secondCount: number) => CellValue,
+): FormulaResult {
+  return liftTernary(text, firstCount, secondCount, (textCell, firstCountCell, secondCountCell) => {
+    const startArg = getLiftedCountArg(firstCountCell, ctx);
+    if (isError(startArg)) return startArg;
+    const lengthArg = getLiftedCountArg(secondCountCell, ctx);
+    if (isError(lengthArg)) return lengthArg;
+    return mapText(coerceScalarToText(textCell, ctx.numeric), startArg, lengthArg);
+  });
+}
+
 export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
     id: "arabic",
@@ -280,13 +309,11 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
       const text = evaluate(args[0], ctx);
-      if (isError(text)) return text;
-      const len = args.length === 2
-        ? getCountArg(evaluate(args[1], ctx), ctx)
-        : 1;
-      if (isError(len)) return len;
-      if (len < 0) return new SpreadsheetError(ErrorType.VALUE);
-      return coerceToText(text, ctx.numeric).slice(0, len);
+      const len = args.length === 2 ? evaluate(args[1], ctx) : ctx.numeric.fromNumber(1);
+      return liftTextWithCount(text, len, ctx, (sourceText, count) => {
+        if (count < 0) return new SpreadsheetError(ErrorType.VALUE);
+        return sourceText.slice(0, count);
+      });
     },
   },
   {
@@ -300,14 +327,11 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
       const text = evaluate(args[0], ctx);
-      if (isError(text)) return text;
-      const len = args.length === 2
-        ? getCountArg(evaluate(args[1], ctx), ctx)
-        : 1;
-      if (isError(len)) return len;
-      if (len < 0) return new SpreadsheetError(ErrorType.VALUE);
-      const stringValue = coerceToText(text, ctx.numeric);
-      return stringValue.slice(Math.max(0, stringValue.length - len));
+      const len = args.length === 2 ? evaluate(args[1], ctx) : ctx.numeric.fromNumber(1);
+      return liftTextWithCount(text, len, ctx, (sourceText, count) => {
+        if (count < 0) return new SpreadsheetError(ErrorType.VALUE);
+        return sourceText.slice(Math.max(0, sourceText.length - count));
+      });
     },
   },
   {
@@ -321,13 +345,12 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 3) return new SpreadsheetError(ErrorType.VALUE);
       const text = evaluate(args[0], ctx);
-      if (isError(text)) return text;
-      const start = getCountArg(evaluate(args[1], ctx), ctx);
-      if (isError(start)) return start;
-      const len = getCountArg(evaluate(args[2], ctx), ctx);
-      if (isError(len)) return len;
-      if (start < 1 || len < 0) return new SpreadsheetError(ErrorType.VALUE);
-      return coerceToText(text, ctx.numeric).slice(start - 1, start - 1 + len);
+      const start = evaluate(args[1], ctx);
+      const len = evaluate(args[2], ctx);
+      return liftTextWithTwoCounts(text, start, len, ctx, (sourceText, startIndex, count) => {
+        if (startIndex < 1 || count < 0) return new SpreadsheetError(ErrorType.VALUE);
+        return sourceText.slice(startIndex - 1, startIndex - 1 + count);
+      });
     },
   },
   {
@@ -415,22 +438,34 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length < 3 || args.length > 4) return new SpreadsheetError(ErrorType.VALUE);
       const text = evaluate(args[0], ctx);
-      if (isError(text)) return text;
       const oldText = evaluate(args[1], ctx);
-      if (isError(oldText)) return oldText;
       const newText = evaluate(args[2], ctx);
-      if (isError(newText)) return newText;
-      const sourceText = coerceToText(text, ctx.numeric);
-      const searchText = coerceToText(oldText, ctx.numeric);
-      const replacementText = coerceToText(newText, ctx.numeric);
-      if (searchText === "") return sourceText;
       if (args.length === 3) {
-        return sourceText.split(searchText).join(replacementText);
+        return liftTernary(text, oldText, newText, (textCell, oldTextCell, newTextCell) => {
+          const sourceText = coerceScalarToText(textCell, ctx.numeric);
+          const searchText = coerceScalarToText(oldTextCell, ctx.numeric);
+          const replacementText = coerceScalarToText(newTextCell, ctx.numeric);
+          if (searchText === "") return sourceText;
+          return sourceText.split(searchText).join(replacementText);
+        });
       }
-      const occurrence = getCountArg(evaluate(args[3], ctx), ctx);
-      if (isError(occurrence)) return occurrence;
-      if (occurrence < 1) return new SpreadsheetError(ErrorType.VALUE);
-      return replaceNthOccurrence(sourceText, searchText, replacementText, occurrence);
+      const occurrence = evaluate(args[3], ctx);
+      return liftQuaternary(
+        text,
+        oldText,
+        newText,
+        occurrence,
+        (textCell, oldTextCell, newTextCell, occurrenceCell) => {
+          const sourceText = coerceScalarToText(textCell, ctx.numeric);
+          const searchText = coerceScalarToText(oldTextCell, ctx.numeric);
+          const replacementText = coerceScalarToText(newTextCell, ctx.numeric);
+          if (searchText === "") return sourceText;
+          const occurrenceNumber = getLiftedCountArg(occurrenceCell, ctx);
+          if (isError(occurrenceNumber)) return occurrenceNumber;
+          if (occurrenceNumber < 1) return new SpreadsheetError(ErrorType.VALUE);
+          return replaceNthOccurrence(sourceText, searchText, replacementText, occurrenceNumber);
+        },
+      );
     },
   },
   {
@@ -444,20 +479,22 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 4) return new SpreadsheetError(ErrorType.VALUE);
       const text = evaluate(args[0], ctx);
-      if (isError(text)) return text;
-      const start = getCountArg(evaluate(args[1], ctx), ctx);
-      if (isError(start)) return start;
-      const len = getCountArg(evaluate(args[2], ctx), ctx);
-      if (isError(len)) return len;
+      const start = evaluate(args[1], ctx);
+      const len = evaluate(args[2], ctx);
       const newText = evaluate(args[3], ctx);
-      if (isError(newText)) return newText;
-      if (start < 1 || len < 0) return new SpreadsheetError(ErrorType.VALUE);
-      const sourceText = coerceToText(text, ctx.numeric);
-      const replacementText = coerceToText(newText, ctx.numeric);
-      const startIndex = Math.min(sourceText.length, start - 1);
-      return sourceText.slice(0, startIndex) +
-        replacementText +
-        sourceText.slice(startIndex + len);
+      return liftQuaternary(text, start, len, newText, (textCell, startCell, lenCell, newTextCell) => {
+        const startIndex = getLiftedCountArg(startCell, ctx);
+        if (isError(startIndex)) return startIndex;
+        const length = getLiftedCountArg(lenCell, ctx);
+        if (isError(length)) return length;
+        if (startIndex < 1 || length < 0) return new SpreadsheetError(ErrorType.VALUE);
+        const sourceText = coerceScalarToText(textCell, ctx.numeric);
+        const replacementText = coerceScalarToText(newTextCell, ctx.numeric);
+        const sourceStartIndex = Math.min(sourceText.length, startIndex - 1);
+        return sourceText.slice(0, sourceStartIndex) +
+          replacementText +
+          sourceText.slice(sourceStartIndex + length);
+      });
     },
   },
   {
@@ -521,8 +558,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
-      if (isError(value)) return value;
-      return toProperCase(coerceToText(value, ctx.numeric));
+      return liftTextUnary(value, ctx, toProperCase);
     },
   },
   {
@@ -536,15 +572,14 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
-      if (isError(value)) return value;
-      const repeatCount = getCountArg(evaluate(args[1], ctx), ctx);
-      if (isError(repeatCount)) return repeatCount;
-      if (repeatCount < 0) return new SpreadsheetError(ErrorType.VALUE);
-      const text = coerceToText(value, ctx.numeric);
-      if (text.length * repeatCount > 32767) {
-        return new SpreadsheetError(ErrorType.VALUE);
-      }
-      return text.repeat(repeatCount);
+      const repeatCount = evaluate(args[1], ctx);
+      return liftTextWithCount(value, repeatCount, ctx, (text, count) => {
+        if (count < 0) return new SpreadsheetError(ErrorType.VALUE);
+        if (text.length * count > 32767) {
+          return new SpreadsheetError(ErrorType.VALUE);
+        }
+        return text.repeat(count);
+      });
     },
   },
   {

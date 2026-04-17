@@ -110,30 +110,30 @@ Generated: 2026-04-17
 
 ## Remaining follow-ups
 
-### 1. Array-aware comparison evaluation is now in place, but broader lifting is still future work
+### 1. Array-aware expression evaluation and the first broader lifting milestone are now in place
 
 - Raw ranges can now participate in expressions as reference results.
-- Comparison lifting now works for scalar-vs-array and same-shape array-vs-array cases, which is enough for Excel-style `FILTER` predicates such as `B2:B10="x"`.
-- The shared lifting/coercion groundwork for the broader batch is now in place too:
-  - [`src/engine/formula/array-lifting.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/array-lifting.ts:1) now provides opt-in lifting helpers for unary, binary, and ternary mappings
-  - [`src/engine/formula/coercion.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/coercion.ts:1) now separates `CellValue` coercion from `FormulaResult` scalarization
-  - comparison evaluation already consumes that shared lifting path
-- Function-call lifting beyond that is still largely missing:
-  - many text helpers still call `coerceToText(...)`, which intentionally scalarizes `FormulaResult` arrays to the top-left cell for non-lifted code paths
-  - many math/date/conversion helpers still call `coerceToNumeric(...)`, which intentionally rejects non-`1x1` array-like inputs with `#VALUE!` for non-lifted code paths
-  - information predicates such as `ISNUMBER` and `ISTEXT` still inspect the container value directly instead of lifting over each element
-- That means the current dynamic-array surface is good at explicit shaping, but not yet at Excel-style scalar-function composition over arrays.
+- Comparison lifting still works for scalar-vs-array and same-shape array-vs-array cases, which is enough for Excel-style `FILTER` predicates such as `B2:B10="x"`.
+- The shared lifting/coercion groundwork is now consumed by a broader first milestone too:
+  - [`src/engine/formula/array-lifting.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/array-lifting.ts:1) provides opt-in lifting helpers for unary, binary, ternary, and quaternary mappings
+  - [`src/engine/formula/coercion.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/coercion.ts:1) separates `CellValue` coercion from `FormulaResult` scalarization
+  - [`src/engine/formula/evaluator.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/evaluator.ts:1) now lifts the binary operators `+`, `-`, `*`, `/`, `^`, and `&`
+  - lifted function families now include:
+    - text: `SEARCH`, `FIND`, `LEN`, `LOWER`, `UPPER`, `TRIM`, `CLEAN`, `EXACT`, `LEFT`, `RIGHT`, `MID`, `SUBSTITUTE`, `REPLACE`, `PROPER`, `REPT`
+    - information: `ISNUMBER`, `ISTEXT`, `ISERROR`, `ISERR`, `ISNA`, `ISBLANK`
+    - unary math/date/conversion: `ABS`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `INT`, `TRUNC`, `YEAR`, `MONTH`, `DAY`, `VALUE`, `DATEVALUE`, `TIMEVALUE`
+- That means the current dynamic-array surface now supports both explicit shaping and the first meaningful layer of Excel-style scalar-function composition over arrays.
+- Remaining follow-up is narrower:
+  - some logical helpers still consume arrays scalar-only, especially `IFS`, `AND`, `OR`, `XOR`, and `SWITCH`
+  - a smaller tail of text helpers such as `ARABIC`, `CHAR`, `CODE`, `CONCATENATE` / `CONCAT`, `ROMAN`, and `T` still follows scalar-only paths
+  - advanced non-scalar broadcasting remains intentionally out of scope
 - Representative current behavior:
-  - `LEN(A1:A3) => 3`
-  - `UPPER(A1:A3) => "FOO"`
-  - `SEARCH(A5,A1:A3) => #VALUE!`
-  - `ISNUMBER(B1:B3) => FALSE`
-  - `ABS(B1:B3) => #VALUE!`
-  - `YEAR(C1:C3) => #VALUE!`
-  - `A1:A3+1 => #VALUE!`
-  - `FILTER(B1:C3,ISNUMBER(SEARCH(A5,A1:A3)),"No Match") => #VALUE!`
-- In other words, the missing parity gap is not just "`SEARCH` in `FILTER`": it is the broader absence of general element-wise lifting, array-aware coercion, and broadcasting for ordinary scalar functions.
-- The remaining work is now mostly function-family migration and later operator lifting, not missing core infrastructure.
+  - `FILTER(B1:C3,ISNUMBER(SEARCH(A5,A1:A3)),"No Match")` now works
+  - `ABS(B1:B3)`, `YEAR(C1:C3)`, and `A1:A3+1` now spill element-wise results
+  - `LEFT(A1:A3,B1:B3)` now spills and preserves per-cell validation errors
+  - `IF(A1:A3>0,B1:B3,C1:C3)` now spills and ignores unselected branch errors
+  - shape mismatches such as `ROUND(A1:A3,B1:B2)` still return `#VALUE!`
+- The remaining work is now mostly follow-up function-family migration and selective logical lifting, not missing core infrastructure or operator lifting.
 
 Relevant code:
 
@@ -141,7 +141,7 @@ Relevant code:
 - [`src/engine/formula/evaluator.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/evaluator.ts:1)
 - [`src/engine/formula/coercion.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/coercion.ts:1)
 - [`src/engine/formula/reference-value.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/reference-value.ts:1)
-- representative scalar call sites in [`src/engine/formula/function-groups/text.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/text.ts:205), [`src/engine/formula/function-groups/information.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/information.ts:53), and [`src/engine/formula/function-groups/math.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/math.ts:968)
+- lifted function-family call sites in [`src/engine/formula/function-groups/text.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/text.ts:1), [`src/engine/formula/function-groups/information.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/information.ts:1), [`src/engine/formula/function-groups/math.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/math.ts:1), [`src/engine/formula/function-groups/date.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/date.ts:1), and [`src/engine/formula/function-groups/conversion.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/conversion.ts:1)
 
 ### 2. Predicate-based shaping for this batch is complete
 

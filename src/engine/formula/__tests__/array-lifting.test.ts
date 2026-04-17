@@ -6,6 +6,7 @@ import {
   createLiftedArrayValue,
   getLiftedElement,
   liftBinary,
+  liftQuaternary,
   liftTernary,
   liftUnary,
   resolveArrayLiftShape,
@@ -194,6 +195,30 @@ describe("array lifting helpers", () => {
     expect(unwrapMatrix(result.values)).toEqual([
       [true],
       [false],
+    ]);
+  });
+
+  it("lifts quaternary mappings across mixed scalar and array operands", () => {
+    const first = createArrayValue({
+      height: 2,
+      width: 1,
+      values: [["a"], ["b"]],
+    });
+    const third = createArrayValue({
+      height: 2,
+      width: 1,
+      values: [["1"], ["2"]],
+    });
+
+    const result = liftQuaternary(first, "x", third, "!", (a, b, c, d) => `${a}${b}${c}${d}`);
+
+    expect(isArrayValue(result)).toBe(true);
+    if (!isArrayValue(result)) {
+      throw new Error("Expected an array result");
+    }
+    expect(unwrapMatrix(result.values)).toEqual([
+      ["ax1!"],
+      ["bx2!"],
     ]);
   });
 });

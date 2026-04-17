@@ -429,6 +429,80 @@ describe("evaluator", () => {
       expectLiftedArray("CLEAN(D1:D3)", [["abc"], ["clean"], [""]]);
     });
 
+    it("lifts the remaining text helper batch over arrays", () => {
+      const cells = {
+        "0,0": "alpha",
+        "1,0": "beta",
+        "2,0": "gamma",
+        "0,1": 1,
+        "1,1": 2,
+        "2,1": 3,
+        "0,2": 2,
+        "1,2": 2,
+        "2,2": 2,
+        "0,3": "a",
+        "1,3": "t",
+        "2,3": "m",
+        "0,4": "o",
+        "1,4": "z",
+        "2,4": "n",
+        "0,5": 2,
+        "1,5": 1,
+        "2,5": 1,
+        "0,6": 2,
+        "1,6": 1,
+        "2,6": 3,
+        "0,7": "two words",
+        "1,7": "MIXED-case",
+        "2,7": "3rd STREET",
+        "0,8": "ha",
+        "1,8": "xo",
+        "2,8": "!",
+      };
+      const context = makeContext(cells);
+
+      const expectLiftedArray = (formula: string, expected: CellValue[][]) => {
+        const result = evaluate(parse(tokenize(formula)), context);
+        expect(isArrayValue(result)).toBe(true);
+        if (!isArrayValue(result)) {
+          throw new Error("Expected a computed array result");
+        }
+        expect(unwrapMatrix(result.values)).toEqual(expected);
+      };
+
+      expectLiftedArray("LEFT(A1:A3,B1:B3)", [["a"], ["be"], ["gam"]]);
+      expectLiftedArray("RIGHT(A1:A3,B1:B3)", [["a"], ["ta"], ["mma"]]);
+      expectLiftedArray("MID(A1:A3,G1:G3,B1:B3)", [["l"], ["be"], ["mma"]]);
+      expectLiftedArray("SUBSTITUTE(A1:A3,D1:D3,E1:E3)", [["olpho"], ["beza"], ["ganna"]]);
+      expectLiftedArray("SUBSTITUTE(A1:A3,D1:D3,E1:E3,F1:F3)", [["alpho"], ["beza"], ["ganma"]]);
+      expectLiftedArray("REPLACE(A1:A3,B1:B3,1,E1:E3)", [["olpha"], ["bzta"], ["ganma"]]);
+      expectLiftedArray("PROPER(H1:H3)", [["Two Words"], ["Mixed-Case"], ["3Rd Street"]]);
+      expectLiftedArray("REPT(I1:I3,B1:B3)", [["ha"], ["xoxo"], ["!!!"]]);
+    });
+
+    it("preserves per-cell validation errors for lifted remaining text helpers", () => {
+      const cells = {
+        "0,0": "alpha",
+        "1,0": "beta",
+        "2,0": "gamma",
+        "0,1": 1,
+        "1,1": -1,
+        "2,1": 3,
+      };
+
+      const result = evaluate(parse(tokenize("LEFT(A1:A3,B1:B3)")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+
+      const values = unwrapMatrix(result.values);
+      expect(values[0][0]).toBe("a");
+      expect(values[1][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[1][0] as SpreadsheetError).type).toBe(ErrorType.VALUE);
+      expect(values[2][0]).toBe("gam");
+    });
+
     it("lifts FIND and EXACT over arrays, including array start positions", () => {
       const cells = {
         "0,0": "apple",
@@ -495,7 +569,11 @@ describe("evaluator", () => {
         "2,1": "citrus",
       };
 
-      const result = evaluate(parse(tokenize("SEARCH(A1:A2,B1:B3)")), makeContext(cells));
+      let result = evaluate(parse(tokenize("SEARCH(A1:A2,B1:B3)")), makeContext(cells));
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evaluate(parse(tokenize("LEFT(B1:B3,A1:A2)")), makeContext(cells));
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
     });
@@ -525,6 +603,123 @@ describe("evaluator", () => {
       expectLiftedArray("ISERROR(A1:A5)", [[false], [false], [false], [true], [true]]);
       expectLiftedArray("ISERR(A1:A5)", [[false], [false], [false], [false], [true]]);
       expectLiftedArray("ISNA(A1:A5)", [[false], [false], [false], [true], [false]]);
+    });
+
+    it("lifts IF over array conditions and preserves per-cell branch choice", () => {
+      const cells = {
+        "0,0": 1,
+        "1,0": 0,
+        "2,0": 2,
+        "0,1": 10,
+        "1,1": new SpreadsheetError(ErrorType.VALUE),
+        "2,1": 30,
+        "0,2": new SpreadsheetError(ErrorType.NA),
+        "1,2": 200,
+        "2,2": new SpreadsheetError(ErrorType.DIV0),
+      };
+      const context = makeContext(cells);
+
+      const ifResult = evaluate(parse(tokenize("IF(A1:A3>0,B1:B3,C1:C3)")), context);
+      expect(isArrayValue(ifResult)).toBe(true);
+      if (!isArrayValue(ifResult)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(ifResult.values)).toEqual([
+        [10],
+        [200],
+        [30],
+      ]);
+
+      const ifDefaultFalseResult = evaluate(parse(tokenize("IF(A1:A3>0,B1:B3)")), context);
+      expect(isArrayValue(ifDefaultFalseResult)).toBe(true);
+      if (!isArrayValue(ifDefaultFalseResult)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(ifDefaultFalseResult.values)).toEqual([
+        [10],
+        [false],
+        [30],
+      ]);
+    });
+
+    it("lifts IFERROR and IFNA over arrays with per-cell error handling", () => {
+      const cells = {
+        "0,0": "1.5",
+        "1,0": "oops",
+        "2,0": "3",
+        "0,1": new SpreadsheetError(ErrorType.NA),
+        "1,1": 200,
+        "2,1": new SpreadsheetError(ErrorType.DIV0),
+        "0,2": new SpreadsheetError(ErrorType.NA),
+        "1,2": new SpreadsheetError(ErrorType.VALUE),
+        "2,2": 7,
+        "0,3": 100,
+        "1,3": 200,
+        "2,3": new SpreadsheetError(ErrorType.DIV0),
+      };
+      const context = makeContext(cells);
+
+      const ifErrorResult = evaluate(parse(tokenize("IFERROR(VALUE(A1:A3),B1:B3)")), context);
+      expect(isArrayValue(ifErrorResult)).toBe(true);
+      if (!isArrayValue(ifErrorResult)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(ifErrorResult.values)).toEqual([
+        [1.5],
+        [200],
+        [3],
+      ]);
+
+      const ifNaResult = evaluate(parse(tokenize("IFNA(C1:C3,D1:D3)")), context);
+      expect(isArrayValue(ifNaResult)).toBe(true);
+      if (!isArrayValue(ifNaResult)) {
+        throw new Error("Expected a computed array result");
+      }
+      const ifNaValues = unwrapMatrix(ifNaResult.values);
+      expect(ifNaValues[0][0]).toBe(100);
+      expect(ifNaValues[1][0]).toBeInstanceOf(SpreadsheetError);
+      expect((ifNaValues[1][0] as SpreadsheetError).type).toBe(ErrorType.VALUE);
+      expect(ifNaValues[2][0]).toBe(7);
+    });
+
+    it("lifts NOT over arrays and preserves per-cell errors", () => {
+      const cells = {
+        "0,0": 0,
+        "1,0": 1,
+        "2,0": null,
+        "3,0": new SpreadsheetError(ErrorType.NA),
+      };
+
+      const result = evaluate(parse(tokenize("NOT(A1:A4)")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+
+      const values = unwrapMatrix(result.values);
+      expect(values[0][0]).toBe(true);
+      expect(values[1][0]).toBe(false);
+      expect(values[2][0]).toBe(true);
+      expect(values[3][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[3][0] as SpreadsheetError).type).toBe(ErrorType.NA);
+    });
+
+    it("returns #VALUE! for mismatched lifted logical helper shapes", () => {
+      const cells = {
+        "0,0": 1,
+        "1,0": 0,
+        "2,0": 2,
+        "0,1": 10,
+        "1,1": 20,
+      };
+
+      let result = evaluate(parse(tokenize("IF(A1:A3>0,B1:B2,0)")), makeContext(cells));
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evaluate(parse(tokenize("IFERROR(A1:A3,B1:B2)")), makeContext(cells));
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
     });
 
     it("lifts unary math helpers over arrays", () => {
@@ -697,6 +892,11 @@ describe("evaluator", () => {
     it("IF with condition expression", () => {
       const cells = { "0,0": 10 };
       expect(evalFormula("IF(A1 > 5, A1, 0)", cells)).toBe(10);
+    });
+
+    it("IF stays lazy for scalar branches", () => {
+      expect(evalFormula('IF(TRUE, 1, FIND("x", "abc"))')).toBe(1);
+      expect(evalFormula('IF(FALSE, FIND("x", "abc"), 2)')).toBe(2);
     });
 
     it("CONCATENATE", () => {
