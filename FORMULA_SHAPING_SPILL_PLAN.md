@@ -58,8 +58,15 @@ Generated: 2026-04-17
   - matched Excel-style vertical append sizing and `#N/A` padding for `VSTACK`
   - parser support now accepts omitted-argument forms such as `SEQUENCE(,4,,2)`
   - validated evaluator coverage plus anchor-spill engine coverage for `SEQUENCE`, `TRANSPOSE`, `HSTACK`, and `VSTACK`
+- Continued the broader array slice:
+  - implemented `TOCOL`
+  - implemented `TOROW`
+  - matched Excel-style `ignore` modes for blanks and errors
+  - matched Excel-style row-major default scanning plus `scan_by_column`
+  - parser support now accepts omitted-middle-argument forms such as `TOCOL(A1:C3,,TRUE)` and `TOROW(A1:C3,,TRUE)`
+  - validated evaluator coverage plus anchor-spill engine coverage for `TOCOL` and `TOROW`
 - Next slice:
-  - continue the broader dynamic-array batch with functions such as `TOCOL` and `TOROW`
+  - continue the broader dynamic-array batch with functions such as `WRAPROWS` and `WRAPCOLS`
 
 ## Concept
 
@@ -478,7 +485,7 @@ Start the next post-batch spill follow-up rather than more work inside this comp
 
 Concrete next implementation move:
 
-1. Continue the broader array batch with functions such as `TOCOL` and `TOROW`
+1. Continue the broader array batch with functions such as `WRAPROWS` and `WRAPCOLS`
 2. Revisit the conservative spill-dependency stabilization pass if broader array adoption exposes recalculation edge cases
 3. Decide whether the next parity cleanup should prioritize `COUNT` or the hidden-row/nested semantics in `SUBTOTAL` / `AGGREGATE`
 

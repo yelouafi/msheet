@@ -1417,6 +1417,57 @@ describe("SpreadsheetEngine cell evaluation", () => {
     });
   });
 
+  it("spills TOCOL results from the formula anchor", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 0, 1, "2");
+    engine.setCellInput(sheetId, 0, 2, "3");
+    engine.setCellInput(sheetId, 1, 0, "4");
+    engine.setCellInput(sheetId, 1, 1, "5");
+    engine.setCellInput(sheetId, 1, 2, "6");
+
+    engine.setCellInput(sheetId, 0, 4, "=TOCOL(A1:C2)");
+
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(1);
+    expect(cellValue(engine, sheetId, 1, 4)).toBe(2);
+    expect(cellValue(engine, sheetId, 2, 4)).toBe(3);
+    expect(cellValue(engine, sheetId, 3, 4)).toBe(4);
+    expect(cellValue(engine, sheetId, 4, 4)).toBe(5);
+    expect(cellValue(engine, sheetId, 5, 4)).toBe(6);
+    expect(engine.getCellData(sheetId, 0, 4)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 6,
+    });
+    expect(engine.getCellData(sheetId, 5, 4)?.spill).toEqual({
+      kind: "child",
+      anchor: { row: 0, col: 4 },
+    });
+  });
+
+  it("spills TOROW results from the formula anchor with ignore and column-scan options", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 0, 2, "3");
+    engine.setCellInput(sheetId, 1, 0, "4");
+    engine.setCellInput(sheetId, 1, 1, "=NA()");
+    engine.setCellInput(sheetId, 1, 2, "6");
+
+    engine.setCellInput(sheetId, 4, 0, "=TOROW(A1:C2,3,TRUE)");
+
+    expect(cellValue(engine, sheetId, 4, 0)).toBe(1);
+    expect(cellValue(engine, sheetId, 4, 1)).toBe(4);
+    expect(cellValue(engine, sheetId, 4, 2)).toBe(3);
+    expect(cellValue(engine, sheetId, 4, 3)).toBe(6);
+    expect(engine.getCellData(sheetId, 4, 0)?.spill).toEqual({
+      kind: "anchor",
+      width: 4,
+      height: 1,
+    });
+    expect(engine.getCellData(sheetId, 4, 3)?.spill).toEqual({
+      kind: "child",
+      anchor: { row: 4, col: 0 },
+    });
+  });
+
   it("spills TAKE results when the row-count argument is omitted", () => {
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 0, 1, "2");

@@ -1632,6 +1632,63 @@ describe("evaluator", () => {
       expect(evalFormula("COLUMNS(VSTACK(A1:B3,D1:F2,H1))", cells)).toBe(3);
     });
 
+    it("supports TOCOL and TOROW flattening semantics, ignore modes, and downstream scalar consumers", () => {
+      const cells = {
+        "0,0": 1,
+        "0,2": 3,
+        "1,0": 4,
+        "1,1": new SpreadsheetError(ErrorType.NA),
+        "1,2": 6,
+      };
+
+      let result = evaluate(parse(tokenize("TOCOL(A1:C2)")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(result.height).toBe(6);
+      expect(result.width).toBe(1);
+      expect(result.values.map((row) => unwrapCellValue(row[0] ?? null))).toEqual([
+        1,
+        null,
+        3,
+        4,
+        expect.any(SpreadsheetError),
+        6,
+      ]);
+      expect(result.values[4]?.[0]).toBeInstanceOf(SpreadsheetError);
+      expect((result.values[4]?.[0] as SpreadsheetError).type).toBe(ErrorType.NA);
+
+      result = evaluate(parse(tokenize("TOCOL(A1:C2,3,TRUE)")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(result.values)).toEqual([
+        [1],
+        [4],
+        [3],
+        [6],
+      ]);
+
+      result = evaluate(parse(tokenize("TOROW(A1:C2,,TRUE)")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(result.height).toBe(1);
+      expect(result.width).toBe(6);
+      expect(result.values.map((row) => row.map((cell) => unwrapCellValue(cell ?? null)))).toEqual([
+        [1, 4, null, expect.any(SpreadsheetError), 3, 6],
+      ]);
+      expect(result.values[0]?.[3]).toBeInstanceOf(SpreadsheetError);
+      expect((result.values[0]?.[3] as SpreadsheetError).type).toBe(ErrorType.NA);
+
+      expect(evalFormula("SUM(TOROW(A1:C2,3,TRUE))", cells)).toBe(14);
+      expect(evalFormula("ROWS(TOCOL(A1:C2,3))", cells)).toBe(4);
+      expect(evalFormula("COLUMNS(TOROW(A1:C2,3,TRUE))", cells)).toBe(4);
+    });
+
     it("returns spreadsheet errors for invalid SEQUENCE dimensions and TRANSPOSE/HSTACK/VSTACK arity", () => {
       let result = evalFormula("SEQUENCE()", {});
       expect(result).toBeInstanceOf(SpreadsheetError);
@@ -1656,6 +1713,24 @@ describe("evaluator", () => {
       result = evalFormula("VSTACK()", {});
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("TOCOL()", {});
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("TOROW()", {});
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("TOCOL(A1:B2,4)", { "0,0": 1 });
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("TOROW(A1:B2,3)", {
+        "0,1": new SpreadsheetError(ErrorType.NA),
+      });
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.CALC);
     });
 
     it("returns spreadsheet errors for invalid shaping coordinates", () => {

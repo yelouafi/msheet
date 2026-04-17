@@ -219,7 +219,7 @@ describe("parser", () => {
     }
   });
 
-  it("parses omitted arguments for TAKE, DROP, and SEQUENCE", () => {
+  it("parses omitted arguments for TAKE, DROP, SEQUENCE, TOCOL, and TOROW", () => {
     const takeAst = parseFormula("TAKE(A1:C3,,2)");
     expect(takeAst.type).toBe("functionCall");
     if (takeAst.type === "functionCall") {
@@ -251,6 +251,28 @@ describe("parser", () => {
         { type: "number", literal: "4" },
         { type: "omitted" },
         { type: "number", literal: "2" },
+      ]);
+    }
+
+    const tocolAst = parseFormula("TOCOL(A1:C3,,TRUE)");
+    expect(tocolAst.type).toBe("functionCall");
+    if (tocolAst.type === "functionCall") {
+      expect(tocolAst.functionId).toBe("tocol");
+      expect(tocolAst.args).toMatchObject([
+        { type: "range" },
+        { type: "omitted" },
+        { type: "boolean", value: true },
+      ]);
+    }
+
+    const torowAst = parseFormula("TOROW(A1:C3,,TRUE)");
+    expect(torowAst.type).toBe("functionCall");
+    if (torowAst.type === "functionCall") {
+      expect(torowAst.functionId).toBe("torow");
+      expect(torowAst.args).toMatchObject([
+        { type: "range" },
+        { type: "omitted" },
+        { type: "boolean", value: true },
       ]);
     }
   });

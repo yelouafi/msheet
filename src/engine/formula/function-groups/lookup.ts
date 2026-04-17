@@ -24,6 +24,7 @@ type XMatchMode = -1 | 0 | 1 | 2;
 type SearchMode = -2 | -1 | 1 | 2;
 type SortOrder = -1 | 1;
 type SortAxis = "row" | "col";
+type FlattenIgnoreMode = 0 | 1 | 2 | 3;
 
 function resolveReferenceData(
   arg: ASTNode,
@@ -389,6 +390,20 @@ function getLogicalValueArg(
   return isTruthyValue(value, ctx.numeric);
 }
 
+function getFlattenIgnoreArg(
+  arg: ASTNode | undefined,
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
+): FlattenIgnoreMode | SpreadsheetError {
+  if (!arg || arg.type === "omitted") return 0;
+  const ignoreMode = getCountArg(evaluate(arg, ctx), ctx);
+  if (isError(ignoreMode)) return ignoreMode;
+  if (ignoreMode === 0 || ignoreMode === 1 || ignoreMode === 2 || ignoreMode === 3) {
+    return ignoreMode;
+  }
+  return new SpreadsheetError(ErrorType.VALUE);
+}
+
 function resolveTakeSlice(
   size: number,
   count: number | null,
@@ -511,6 +526,62 @@ function createTransposedArrayValue(source: ArrayLikeData): FormulaResult {
     width: source.height,
     values,
   });
+}
+
+function shouldIgnoreFlattenedValue(
+  value: CellValue,
+  ignoreMode: FlattenIgnoreMode,
+): boolean {
+  if ((ignoreMode === 1 || ignoreMode === 3) && isBlankValue(value)) {
+    return true;
+  }
+  if ((ignoreMode === 2 || ignoreMode === 3) && isError(value)) {
+    return true;
+  }
+  return false;
+}
+
+function createFlattenedArrayValue(
+  source: ArrayLikeData,
+  orientation: SortAxis,
+  ignoreMode: FlattenIgnoreMode,
+  scanByColumn: boolean,
+): FormulaResult {
+  const flattened: CellValue[] = [];
+
+  if (scanByColumn) {
+    for (let colIndex = 0; colIndex < source.width; colIndex += 1) {
+      for (let rowIndex = 0; rowIndex < source.height; rowIndex += 1) {
+        const value = source.values[rowIndex]?.[colIndex] ?? null;
+        if (shouldIgnoreFlattenedValue(value, ignoreMode)) continue;
+        flattened.push(value);
+      }
+    }
+  } else {
+    for (let rowIndex = 0; rowIndex < source.height; rowIndex += 1) {
+      for (let colIndex = 0; colIndex < source.width; colIndex += 1) {
+        const value = source.values[rowIndex]?.[colIndex] ?? null;
+        if (shouldIgnoreFlattenedValue(value, ignoreMode)) continue;
+        flattened.push(value);
+      }
+    }
+  }
+
+  if (flattened.length === 0) {
+    return new SpreadsheetError(ErrorType.CALC);
+  }
+
+  return orientation === "col"
+    ? createArrayValue({
+      height: flattened.length,
+      width: 1,
+      values: flattened.map((value) => [value]),
+    })
+    : createArrayValue({
+      height: 1,
+      width: flattened.length,
+      values: [flattened],
+    });
 }
 
 function createHStackArrayValue(sources: ArrayLikeData[]): FormulaResult {
@@ -1233,6 +1304,48 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (isError(source)) return source;
 
       return createTransposedArrayValue(source);
+    },
+  },
+  {
+    id: "tocol",
+    canonicalName: "TOCOL",
+    category: "array",
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 1 || args.length > 3) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const source = resolveArrayLikeOperand(args[0], ctx, evaluate);
+      if (isError(source)) return source;
+
+      const ignoreMode = getFlattenIgnoreArg(args[1], ctx, evaluate);
+      if (isError(ignoreMode)) return ignoreMode;
+
+      const scanByColumn = getLogicalValueArg(args[2], ctx, evaluate, false);
+      if (isError(scanByColumn)) return scanByColumn;
+
+      return createFlattenedArrayValue(source, "col", ignoreMode, scanByColumn);
+    },
+  },
+  {
+    id: "torow",
+    canonicalName: "TOROW",
+    category: "array",
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 1 || args.length > 3) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const source = resolveArrayLikeOperand(args[0], ctx, evaluate);
+      if (isError(source)) return source;
+
+      const ignoreMode = getFlattenIgnoreArg(args[1], ctx, evaluate);
+      if (isError(ignoreMode)) return ignoreMode;
+
+      const scanByColumn = getLogicalValueArg(args[2], ctx, evaluate, false);
+      if (isError(scanByColumn)) return scanByColumn;
+
+      return createFlattenedArrayValue(source, "row", ignoreMode, scanByColumn);
     },
   },
   {
