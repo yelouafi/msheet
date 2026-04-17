@@ -1912,6 +1912,63 @@ describe("SpreadsheetEngine cell evaluation", () => {
     });
   });
 
+  it("spills FILTER results for lifted SEARCH predicates and recalculates fallback states", () => {
+    engine.setCellInput(sheetId, 0, 0, "apple pie");
+    engine.setCellInput(sheetId, 0, 1, "101");
+    engine.setCellInput(sheetId, 0, 2, "apple");
+    engine.setCellInput(sheetId, 1, 0, "berry tart");
+    engine.setCellInput(sheetId, 1, 1, "202");
+    engine.setCellInput(sheetId, 1, 2, "berry");
+    engine.setCellInput(sheetId, 2, 0, "apricot jam");
+    engine.setCellInput(sheetId, 2, 1, "303");
+    engine.setCellInput(sheetId, 2, 2, "apricot");
+    engine.setCellInput(sheetId, 3, 0, "melon bowl");
+    engine.setCellInput(sheetId, 3, 1, "404");
+    engine.setCellInput(sheetId, 3, 2, "melon");
+    engine.setCellInput(sheetId, 0, 4, "ap");
+
+    engine.setCellInput(
+      sheetId,
+      0,
+      6,
+      '=FILTER(B1:C4,ISNUMBER(SEARCH(E1,A1:A4)),"No Match")',
+    );
+
+    expect(cellValue(engine, sheetId, 0, 6)).toBe(101);
+    expect(cellValue(engine, sheetId, 0, 7)).toBe("apple");
+    expect(cellValue(engine, sheetId, 1, 6)).toBe(303);
+    expect(cellValue(engine, sheetId, 1, 7)).toBe("apricot");
+    expect(engine.getCellData(sheetId, 0, 6)?.spill).toEqual({
+      kind: "anchor",
+      width: 2,
+      height: 2,
+    });
+    expect(engine.getCellData(sheetId, 1, 7)?.spill).toEqual({
+      kind: "child",
+      anchor: { row: 0, col: 6 },
+    });
+
+    engine.setCellInput(sheetId, 0, 4, "berry");
+
+    expect(cellValue(engine, sheetId, 0, 6)).toBe(202);
+    expect(cellValue(engine, sheetId, 0, 7)).toBe("berry");
+    expect(engine.getCellData(sheetId, 1, 6)).toBeUndefined();
+    expect(engine.getCellData(sheetId, 1, 7)).toBeUndefined();
+    expect(engine.getCellData(sheetId, 0, 6)?.spill).toEqual({
+      kind: "anchor",
+      width: 2,
+      height: 1,
+    });
+
+    engine.setCellInput(sheetId, 0, 4, "zzz");
+
+    expect(cellValue(engine, sheetId, 0, 6)).toBe("No Match");
+    expect(engine.getCellData(sheetId, 0, 7)).toBeUndefined();
+    expect(engine.getCellData(sheetId, 1, 6)).toBeUndefined();
+    expect(engine.getCellData(sheetId, 1, 7)).toBeUndefined();
+    expect(engine.getCellData(sheetId, 0, 6)?.spill).toBeUndefined();
+  });
+
   it("detects circular references", () => {
     engine.setCellInput(sheetId, 0, 0, "=B1");
     engine.setCellInput(sheetId, 0, 1, "=A1");

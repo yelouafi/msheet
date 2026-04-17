@@ -9,6 +9,22 @@ Generated: 2026-04-17
 - Immediate user-facing unlock: formulas such as `FILTER(DataRange, ISNUMBER(SEARCH(SearchCell, ColumnToSearch)), "No Match")` should work end to end.
 - Primary problem statement: the engine already supports dynamic-array shaping and spill, but most ordinary scalar functions still collapse array inputs to the top-left cell or reject non-`1x1` arrays with `#VALUE!`.
 
+## Status
+
+- Completed groundwork slice:
+  - added opt-in lifting infrastructure in `src/engine/formula/array-lifting.ts`
+  - implemented shared shape resolution, scalar/array element extraction, computed-array construction, and `liftUnary` / `liftBinary` / `liftTernary`
+  - migrated comparison evaluation to the shared lifting helper so array comparison behavior now runs through the same v1 lifting platform intended for later function batches
+  - added focused helper coverage in `src/engine/formula/__tests__/array-lifting.test.ts`
+  - added engine spill coverage proving a lifted comparison formula spills and preserves per-cell errors
+- Completed coercion split slice:
+  - added explicit cell-level coercion helpers in `src/engine/formula/coercion.ts`: `coerceScalarToNumeric`, `coerceScalarToText`, and `isTruthyCellValue`
+  - preserved existing `coerceToNumeric`, `coerceToText`, and `isTruthyValue` semantics for scalar consumers by keeping `FormulaResult` scalarization there
+  - switched existing element-wise consumers in the evaluator and selected aggregate / lookup / math helpers over to the new cell-level helpers
+  - added focused coercion coverage in `src/engine/formula/__tests__/coercion.test.ts`
+- Current next slice:
+  - Phase 3 predicate-unlock function migration for text and information helpers
+
 ## Current gap
 
 - The current engine is already array-aware in a few important places:
@@ -232,7 +248,7 @@ Why this phase matters:
 
 ### Phase 1: add generic array-lifting helpers
 
-Status: not started.
+Status: complete.
 
 Build reusable helpers for element-wise mapping instead of patching each function ad hoc.
 
@@ -258,9 +274,15 @@ Important guardrail:
 
 - keep this layer opt-in; do not route all function calls through it by default
 
+Implemented in the current codebase:
+
+- [`src/engine/formula/array-lifting.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/array-lifting.ts:1) now provides `resolveArrayLiftShape`, `getLiftedElement`, `createLiftedArrayValue`, `liftUnary`, `liftBinary`, and `liftTernary`
+- [`src/engine/formula/evaluator.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/evaluator.ts:152) comparison evaluation now uses `liftBinary(...)` instead of bespoke comparison-only lifting logic
+- focused infrastructure coverage now lives in [`src/engine/formula/__tests__/array-lifting.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/array-lifting.test.ts:1) plus an engine spill regression in [`src/engine/__tests__/engine.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/__tests__/engine.test.ts:1219)
+
 ### Phase 2: separate scalar coercion from element coercion
 
-Status: not started.
+Status: complete.
 
 Current root issue:
 
@@ -277,6 +299,13 @@ Relevant code:
 
 - [`src/engine/formula/coercion.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/coercion.ts:1)
 - [`src/engine/formula/reference-value.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/reference-value.ts:1)
+
+Implemented in the current codebase:
+
+- [`src/engine/formula/coercion.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/coercion.ts:1) now separates `CellValue` coercion from `FormulaResult` coercion via `coerceScalarToNumeric`, `coerceScalarToText`, and `isTruthyCellValue`
+- the existing `FormulaResult` helpers still intentionally scalarize arrays for reducer/scalar-only code paths, so this phase did not change global coercion semantics
+- selected existing element-wise consumers now call the scalar helpers directly, including comparison fallback logic in [`src/engine/formula/evaluator.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/evaluator.ts:167), number collection in [`src/engine/formula/function-groups/shared.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/shared.ts:8), aggregate criteria/result handling in [`src/engine/formula/function-groups/aggregates.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/aggregates.ts:323), `FILTER` mask truthiness in [`src/engine/formula/function-groups/lookup.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/lookup.ts:816), and range coefficient collection in [`src/engine/formula/function-groups/math.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/math.ts:266)
+- focused coercion coverage now lives in [`src/engine/formula/__tests__/coercion.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/coercion.test.ts:1)
 
 ### Phase 3: predicate-unlock function batch
 
@@ -372,8 +401,8 @@ This phase should be driven by actual remaining parity gaps, not by a blanket "m
   - [`src/engine/formula/evaluator.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/evaluator.ts:1)
   - [`src/engine/formula/coercion.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/coercion.ts:1)
   - [`src/engine/formula/reference-value.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/reference-value.ts:1)
-- likely new helper module:
-  - `src/engine/formula/array-lifting.ts`
+- shared helper module now in place:
+  - [`src/engine/formula/array-lifting.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/array-lifting.ts:1)
 - first function families to migrate:
   - [`src/engine/formula/function-groups/text.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/text.ts:1)
   - [`src/engine/formula/function-groups/information.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/information.ts:1)
@@ -384,6 +413,12 @@ This phase should be driven by actual remaining parity gaps, not by a blanket "m
 ## Testing plan
 
 Any engine behavior change here must be validated with headless tests in `src/engine/__tests__/` per repo guidance, plus focused evaluator coverage in `src/engine/formula/__tests__/`.
+
+Already completed as infrastructure coverage:
+
+- [`src/engine/formula/__tests__/array-lifting.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/array-lifting.test.ts:1) now covers scalar preservation, scalar/array broadcasting, same-shape validation, computed-array construction, default per-cell error propagation, and ternary opt-out behavior
+- [`src/engine/formula/__tests__/coercion.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/coercion.test.ts:1) now covers the split between `CellValue` coercion and `FormulaResult` scalarization
+- [`src/engine/__tests__/engine.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/__tests__/engine.test.ts:1219) now verifies that a lifted comparison expression spills and preserves an error cell inside the spill footprint
 
 ### A. Evaluator tests
 
@@ -433,11 +468,16 @@ Add explicit checks that existing scalar-only and reducer semantics do not chang
 
 ### PR 1: semantic tests plus lifting helpers
 
-- add failing evaluator and engine tests for the pinned formulas
-- add the reusable array-lifting helper layer
-- add element-coercion helpers without yet migrating many functions
+Status: complete.
+
+- landed the reusable array-lifting helper layer
+- landed element-coercion helpers without changing global scalar coercion semantics
+- migrated the comparison path and a small set of existing element-wise consumers to the new infrastructure
+- added focused helper/coercion tests plus an engine spill regression for lifted comparison behavior
 
 ### PR 2: predicate-unlock batch
+
+Status: next.
 
 - migrate `SEARCH`, `FIND`, and the selected text/info predicates
 - land the `FILTER(..., ISNUMBER(SEARCH(...)), ...)` end-to-end scenario
@@ -466,18 +506,18 @@ The first milestone is done when all of the following are true:
 
 ## Recommended next coding step
 
-Start with Phase 0 plus Phase 1, but scope the first implementation target to the predicate-unlock batch.
+Start with Phase 3 on top of the already-landed lifting/coercion infrastructure, but keep the implementation target scoped to the predicate-unlock batch.
 
 Concrete next move:
 
-1. Add failing tests for `SEARCH`, `ISNUMBER`, and `FILTER` composition.
-2. Add an explicit array-lifting helper layer without changing global coercion semantics.
-3. Migrate only the first text/info functions needed to make those tests pass.
+1. Add failing evaluator and engine tests for `SEARCH`, `ISNUMBER`, and `FILTER` composition.
+2. Wrap only the first text/info functions needed to make those tests pass using the existing lifting helpers.
+3. Keep operators and numeric/date families out of scope until the predicate path is stable.
 
 Why this is the right next slice:
 
 - it attacks the highest-value real-world formula gap
-- it validates the architecture before touching math/date/operator semantics
+- it exercises the architecture we already landed before touching math/date/operator semantics
 - it keeps the first delivery small enough to review safely
 
 ## Notes

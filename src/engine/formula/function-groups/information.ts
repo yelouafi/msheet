@@ -1,7 +1,17 @@
+import type { CellValue } from "../../core/types";
 import type { FormulaFunctionDefinition } from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { isNumericValue } from "../../numeric";
+import { liftUnary } from "../array-lifting";
+import type { FormulaResult } from "../reference-value";
 import { getCountArg } from "./shared";
+
+function liftInformationPredicate(
+  value: FormulaResult,
+  predicate: (value: CellValue) => boolean,
+): FormulaResult {
+  return liftUnary(value, predicate, { propagateErrors: false });
+}
 
 export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
@@ -46,7 +56,7 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
-      return !isError(value) && value === null;
+      return liftInformationPredicate(value, (cell) => cell === null);
     },
   },
   {
@@ -60,7 +70,10 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
-      return !isError(value) && (typeof value === "number" || isNumericValue(value));
+      return liftInformationPredicate(
+        value,
+        (cell) => typeof cell === "number" || isNumericValue(cell),
+      );
     },
   },
   {
@@ -74,7 +87,7 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
-      return !isError(value) && typeof value === "string";
+      return liftInformationPredicate(value, (cell) => typeof cell === "string");
     },
   },
   {
@@ -87,7 +100,8 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      return isError(evaluate(args[0], ctx));
+      const value = evaluate(args[0], ctx);
+      return liftInformationPredicate(value, (cell) => isError(cell));
     },
   },
   {
@@ -101,7 +115,10 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
-      return isError(value) && value.type !== ErrorType.NA;
+      return liftInformationPredicate(
+        value,
+        (cell) => isError(cell) && cell.type !== ErrorType.NA,
+      );
     },
   },
   {
@@ -115,7 +132,10 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
-      return isError(value) && value.type === ErrorType.NA;
+      return liftInformationPredicate(
+        value,
+        (cell) => isError(cell) && cell.type === ErrorType.NA,
+      );
     },
   },
   {

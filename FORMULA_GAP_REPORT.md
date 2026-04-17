@@ -23,7 +23,7 @@ Generated: 2026-04-17
 - Normalized backlog in this report: 539 canonical worksheet functions across 13 categories.
 - Current coverage across that normalized backlog: 180 full + 2 partial.
 - Entirely missing worksheet-function families today: financial, database, engineering, and web/import.
-- Formula-platform groundwork now includes localized function names, locale-driven argument/decimal separators, locale-aware scalar parsing, volatile evaluation timestamps, an Excel-style spill foundation, array-lifted comparison evaluation, and a broader dynamic-array batch: richer formula result types, `#SPILL!`, `#CALC!` for empty dynamic-array slices, spill projection from the anchor cell, spill-child dependency stabilization, implemented `FILTER` / `SORT` / `SORTBY` / `UNIQUE` / `CHOOSECOLS` / `CHOOSEROWS` / `TAKE` / `DROP` / `SEQUENCE` / `TRANSPOSE` / `HSTACK` / `VSTACK` / `TOCOL` / `TOROW` / `WRAPROWS` / `WRAPCOLS` / `MAKEARRAY` / `BYROW` / `BYCOL` / `MAP` / `REDUCE` / `SCAN`.
+- Formula-platform groundwork now includes localized function names, locale-driven argument/decimal separators, locale-aware scalar parsing, volatile evaluation timestamps, an Excel-style spill foundation, array-lifted comparison evaluation, shared opt-in array-lifting helpers, split `CellValue` vs `FormulaResult` coercion helpers, and a broader dynamic-array batch: richer formula result types, `#SPILL!`, `#CALC!` for empty dynamic-array slices, spill projection from the anchor cell, spill-child dependency stabilization, implemented `FILTER` / `SORT` / `SORTBY` / `UNIQUE` / `CHOOSECOLS` / `CHOOSEROWS` / `TAKE` / `DROP` / `SEQUENCE` / `TRANSPOSE` / `HSTACK` / `VSTACK` / `TOCOL` / `TOROW` / `WRAPROWS` / `WRAPCOLS` / `MAKEARRAY` / `BYROW` / `BYCOL` / `MAP` / `REDUCE` / `SCAN`.
 
 ### Category Summary
 
@@ -71,7 +71,11 @@ Note: category rows intentionally follow overlapping vendor buckets; the `Total`
   - comparison operators in expressions such as `A1:A5="x"`
   - explicit shaping/higher-order helpers such as `FILTER`, `SORT`, `TAKE`, `MAP`, and `SCAN`
   - selected downstream consumers that were taught to read array-like results intentionally
-- Most ordinary scalar functions still do not auto-lift element-wise over range or computed-array arguments.
+- The infrastructure gap is now narrower than it was at the start of the dynamic-array batch:
+  - [`src/engine/formula/array-lifting.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/array-lifting.ts:1) now provides shared opt-in lifting helpers
+  - [`src/engine/formula/coercion.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/coercion.ts:1) now separates `CellValue` coercion from `FormulaResult` scalarization
+  - comparison evaluation already runs through that shared lifting path
+- Most ordinary scalar functions still do not auto-lift element-wise over range or computed-array arguments because the function-family migration itself has not happened yet.
 - The current evaluator behavior splits into three broad cases:
   - text coercion scalarizes array-like inputs to the top-left cell, so formulas like `LEN(A1:A3)` and `UPPER(A1:A3)` behave like `LEN(A1)` and `UPPER(A1)`
   - numeric coercion requires a `1x1` array-like input, so formulas like `ABS(B1:B3)`, `YEAR(C1:C3)`, or `A1:A3+1` yield `#VALUE!`
@@ -86,6 +90,7 @@ Note: category rows intentionally follow overlapping vendor buckets; the `Total`
   - `FILTER(B1:B3,ISNUMBER(SEARCH(A5,A1:A3)),"No Match") => "No Match"`
   - `FILTER(B1:C3,ISNUMBER(SEARCH(A5,A1:A3)),"No Match") => #VALUE!`
 - Relevant root-cause code paths:
+  - [`src/engine/formula/array-lifting.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/array-lifting.ts:1)
   - [`src/engine/formula/coercion.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/coercion.ts:1)
   - [`src/engine/formula/reference-value.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/reference-value.ts:1)
   - [`src/engine/formula/evaluator.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/evaluator.ts:1)
@@ -150,7 +155,7 @@ The categories below are lightly normalized from the two vendor catalogs. Excel 
 ## Recommended Catch-up Order
 
 1. Partial-parity cleanup after the broader array batch: full hidden-row and nested semantics for `SUBTOTAL` / `AGGREGATE`.
-2. Cross-cutting array-lifting parity for already-shipped functions: define and implement Excel-style element-wise lifting and array-aware coercion for scalar text, information, math, conversion, date/time, and logical helpers so formulas such as `FILTER(..., ISNUMBER(SEARCH(...)), ...)` work end to end.
+2. Cross-cutting array-lifting parity for already-shipped functions: on top of the now-landed lifting/coercion groundwork, migrate scalar text, information, math, conversion, date/time, and logical helpers toward Excel-style element-wise lifting so formulas such as `FILTER(..., ISNUMBER(SEARCH(...)), ...)` work end to end.
 3. Remaining array-spill backlog after `MAP` / `REDUCE` / `SCAN`: `ARRAYFORMULA`, `ARRAYTOTEXT`, `ARRAY_CONSTRAIN`, `EXPAND`, `FLATTEN`, `RANDARRAY`, and matrix-oriented helpers such as `MMULT`, `SUMPRODUCT`, and `FREQUENCY`.
 4. Optional spill-platform polish after the current exposure layer: stronger spill-ownership dependency modeling plus broader UI validation around selection, clipboard, formatting, and merged-cell interactions.
 

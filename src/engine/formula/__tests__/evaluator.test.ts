@@ -243,6 +243,203 @@ describe("evaluator", () => {
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
     });
+
+    it("lifts SEARCH and ISNUMBER for FILTER-style predicate composition", () => {
+      const cells = {
+        "0,0": "apple pie",
+        "1,0": "berry tart",
+        "2,0": "apricot jam",
+        "3,0": null,
+        "4,0": "melon bowl",
+        "0,1": 101,
+        "0,2": "apple",
+        "1,1": 202,
+        "1,2": "berry",
+        "2,1": 303,
+        "2,2": "apricot",
+        "3,1": 404,
+        "3,2": "empty",
+        "4,1": 505,
+        "4,2": "melon",
+        "0,4": "ap",
+      };
+
+      const searchResult = evaluate(parse(tokenize("SEARCH(E1,A1:A5)")), makeContext(cells));
+      expect(isArrayValue(searchResult)).toBe(true);
+      if (!isArrayValue(searchResult)) {
+        throw new Error("Expected a computed array result");
+      }
+
+      const searchValues = unwrapMatrix(searchResult.values);
+      expect(searchValues[0][0]).toBe(1);
+      expect(searchValues[1][0]).toBeInstanceOf(SpreadsheetError);
+      expect((searchValues[1][0] as SpreadsheetError).type).toBe(ErrorType.VALUE);
+      expect(searchValues[2][0]).toBe(1);
+      expect(searchValues[3][0]).toBeInstanceOf(SpreadsheetError);
+      expect((searchValues[3][0] as SpreadsheetError).type).toBe(ErrorType.VALUE);
+      expect(searchValues[4][0]).toBeInstanceOf(SpreadsheetError);
+      expect((searchValues[4][0] as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      const predicateResult = evaluate(
+        parse(tokenize("ISNUMBER(SEARCH(E1,A1:A5))")),
+        makeContext(cells),
+      );
+      expect(isArrayValue(predicateResult)).toBe(true);
+      if (!isArrayValue(predicateResult)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(predicateResult.values)).toEqual([
+        [true],
+        [false],
+        [true],
+        [false],
+        [false],
+      ]);
+
+      const filteredResult = evaluate(
+        parse(tokenize('FILTER(B1:C5,ISNUMBER(SEARCH(E1,A1:A5)),"No Match")')),
+        makeContext(cells),
+      );
+      expect(isArrayValue(filteredResult)).toBe(true);
+      if (!isArrayValue(filteredResult)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(filteredResult.values)).toEqual([
+        [101, "apple"],
+        [303, "apricot"],
+      ]);
+    });
+
+    it("lifts unary text helpers over arrays", () => {
+      const cells = {
+        "0,0": "hello",
+        "1,0": 42,
+        "2,0": null,
+        "0,1": "hello",
+        "1,1": "MiXeD",
+        "2,1": true,
+        "0,2": "  hello   world  ",
+        "1,2": "one space",
+        "2,2": null,
+        "0,3": "a" + "\u0000" + "b" + "\u0007" + "c",
+        "1,3": "clean",
+        "2,3": null,
+      };
+      const context = makeContext(cells);
+
+      const expectLiftedArray = (formula: string, expected: CellValue[][]) => {
+        const result = evaluate(parse(tokenize(formula)), context);
+        expect(isArrayValue(result)).toBe(true);
+        if (!isArrayValue(result)) {
+          throw new Error("Expected a computed array result");
+        }
+        expect(unwrapMatrix(result.values)).toEqual(expected);
+      };
+
+      expectLiftedArray("LEN(A1:A3)", [[5], [2], [0]]);
+      expectLiftedArray("UPPER(B1:B3)", [["HELLO"], ["MIXED"], ["TRUE"]]);
+      expectLiftedArray("LOWER(B1:B3)", [["hello"], ["mixed"], ["true"]]);
+      expectLiftedArray("TRIM(C1:C3)", [["hello world"], ["one space"], [""]]);
+      expectLiftedArray("CLEAN(D1:D3)", [["abc"], ["clean"], [""]]);
+    });
+
+    it("lifts FIND and EXACT over arrays, including array start positions", () => {
+      const cells = {
+        "0,0": "apple",
+        "1,0": "Apple",
+        "2,0": "pear",
+        "0,1": "apple",
+        "1,1": "APPLE",
+        "2,1": "pear",
+        "0,2": "cocoa",
+        "1,2": "cocoa",
+        "2,2": "cocoa",
+        "0,3": 1,
+        "1,3": 3,
+        "2,3": 5,
+        "0,4": "Ap",
+        "1,4": "co",
+      };
+      const context = makeContext(cells);
+
+      const findResult = evaluate(parse(tokenize("FIND(E1,A1:A3)")), context);
+      expect(isArrayValue(findResult)).toBe(true);
+      if (!isArrayValue(findResult)) {
+        throw new Error("Expected a computed array result");
+      }
+      const findValues = unwrapMatrix(findResult.values);
+      expect(findValues[0][0]).toBeInstanceOf(SpreadsheetError);
+      expect((findValues[0][0] as SpreadsheetError).type).toBe(ErrorType.VALUE);
+      expect(findValues[1][0]).toBe(1);
+      expect(findValues[2][0]).toBeInstanceOf(SpreadsheetError);
+      expect((findValues[2][0] as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      const searchWithStartResult = evaluate(
+        parse(tokenize("SEARCH(E2,C1:C3,D1:D3)")),
+        context,
+      );
+      expect(isArrayValue(searchWithStartResult)).toBe(true);
+      if (!isArrayValue(searchWithStartResult)) {
+        throw new Error("Expected a computed array result");
+      }
+      const searchWithStartValues = unwrapMatrix(searchWithStartResult.values);
+      expect(searchWithStartValues[0][0]).toBe(1);
+      expect(searchWithStartValues[1][0]).toBe(3);
+      expect(searchWithStartValues[2][0]).toBeInstanceOf(SpreadsheetError);
+      expect((searchWithStartValues[2][0] as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      const exactResult = evaluate(parse(tokenize("EXACT(A1:A3,B1:B3)")), context);
+      expect(isArrayValue(exactResult)).toBe(true);
+      if (!isArrayValue(exactResult)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(exactResult.values)).toEqual([
+        [true],
+        [false],
+        [true],
+      ]);
+    });
+
+    it("returns #VALUE! for mismatched lifted text helper shapes", () => {
+      const cells = {
+        "0,0": "ap",
+        "1,0": "be",
+        "0,1": "apple",
+        "1,1": "berry",
+        "2,1": "citrus",
+      };
+
+      const result = evaluate(parse(tokenize("SEARCH(A1:A2,B1:B3)")), makeContext(cells));
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    });
+
+    it("lifts information predicates over arrays without propagating cell errors", () => {
+      const cells = {
+        "0,0": 7,
+        "1,0": "hello",
+        "2,0": null,
+        "3,0": new SpreadsheetError(ErrorType.NA),
+        "4,0": new SpreadsheetError(ErrorType.VALUE),
+      };
+      const context = makeContext(cells);
+
+      const expectLiftedArray = (formula: string, expected: CellValue[][]) => {
+        const result = evaluate(parse(tokenize(formula)), context);
+        expect(isArrayValue(result)).toBe(true);
+        if (!isArrayValue(result)) {
+          throw new Error("Expected a computed array result");
+        }
+        expect(unwrapMatrix(result.values)).toEqual(expected);
+      };
+
+      expectLiftedArray("ISNUMBER(A1:A5)", [[true], [false], [false], [false], [false]]);
+      expectLiftedArray("ISTEXT(A1:A5)", [[false], [true], [false], [false], [false]]);
+      expectLiftedArray("ISBLANK(A1:A5)", [[false], [false], [true], [false], [false]]);
+      expectLiftedArray("ISERROR(A1:A5)", [[false], [false], [false], [true], [true]]);
+      expectLiftedArray("ISERR(A1:A5)", [[false], [false], [false], [false], [true]]);
+      expectLiftedArray("ISNA(A1:A5)", [[false], [false], [false], [true], [false]]);
+    });
   });
 
   describe("cell references", () => {

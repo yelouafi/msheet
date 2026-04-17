@@ -114,10 +114,14 @@ Generated: 2026-04-17
 
 - Raw ranges can now participate in expressions as reference results.
 - Comparison lifting now works for scalar-vs-array and same-shape array-vs-array cases, which is enough for Excel-style `FILTER` predicates such as `B2:B10="x"`.
+- The shared lifting/coercion groundwork for the broader batch is now in place too:
+  - [`src/engine/formula/array-lifting.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/array-lifting.ts:1) now provides opt-in lifting helpers for unary, binary, and ternary mappings
+  - [`src/engine/formula/coercion.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/coercion.ts:1) now separates `CellValue` coercion from `FormulaResult` scalarization
+  - comparison evaluation already consumes that shared lifting path
 - Function-call lifting beyond that is still largely missing:
-  - many text helpers call `coerceToText(...)`, which currently scalarizes array-like values to the top-left cell
-  - many math/date/conversion helpers call `coerceToNumeric(...)`, which currently rejects non-`1x1` array-like inputs with `#VALUE!`
-  - information predicates such as `ISNUMBER` and `ISTEXT` inspect the container value directly instead of lifting over each element
+  - many text helpers still call `coerceToText(...)`, which intentionally scalarizes `FormulaResult` arrays to the top-left cell for non-lifted code paths
+  - many math/date/conversion helpers still call `coerceToNumeric(...)`, which intentionally rejects non-`1x1` array-like inputs with `#VALUE!` for non-lifted code paths
+  - information predicates such as `ISNUMBER` and `ISTEXT` still inspect the container value directly instead of lifting over each element
 - That means the current dynamic-array surface is good at explicit shaping, but not yet at Excel-style scalar-function composition over arrays.
 - Representative current behavior:
   - `LEN(A1:A3) => 3`
@@ -129,10 +133,11 @@ Generated: 2026-04-17
   - `A1:A3+1 => #VALUE!`
   - `FILTER(B1:C3,ISNUMBER(SEARCH(A5,A1:A3)),"No Match") => #VALUE!`
 - In other words, the missing parity gap is not just "`SEARCH` in `FILTER`": it is the broader absence of general element-wise lifting, array-aware coercion, and broadcasting for ordinary scalar functions.
-- Coercion, broadcasting, and arithmetic lifting beyond comparisons remain intentionally minimal and are still future dynamic-array work.
+- The remaining work is now mostly function-family migration and later operator lifting, not missing core infrastructure.
 
 Relevant code:
 
+- [`src/engine/formula/array-lifting.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/array-lifting.ts:1)
 - [`src/engine/formula/evaluator.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/evaluator.ts:1)
 - [`src/engine/formula/coercion.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/coercion.ts:1)
 - [`src/engine/formula/reference-value.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/reference-value.ts:1)

@@ -1,6 +1,6 @@
 import type { FormulaFunctionDefinition } from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
-import { coerceToNumeric } from "../coercion";
+import { coerceScalarToNumeric, coerceToNumeric } from "../coercion";
 import { isNumericValue } from "../../numeric";
 import { collectNumbers, getCountArg } from "./shared";
 import { isArrayLikeValue } from "../reference-value";
@@ -267,7 +267,7 @@ function collectSeriesCoefficients(
   for (const row of values) {
     for (const value of row) {
       if (isError(value)) return value;
-      const numeric = coerceToNumeric(value, ctx.numeric);
+      const numeric = coerceScalarToNumeric(value, ctx.numeric);
       if (isError(numeric)) return numeric;
       coefficients.push(ctx.numeric.toApproxNumber(numeric));
     }

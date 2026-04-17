@@ -3,7 +3,12 @@ import type { CellValue } from "../../core/types";
 import type { FormulaFunctionDefinition } from "../function-definition";
 import { SpreadsheetError, ErrorType, isError, type ErrorType as SpreadsheetErrorType } from "../../core/errors";
 import { collectNumbers, getCountArg, sumNumbers } from "./shared";
-import { coerceToNumeric, coerceToText } from "../coercion";
+import {
+  coerceScalarToNumeric,
+  coerceScalarToText,
+  coerceToNumeric,
+  coerceToText,
+} from "../coercion";
 import { isNumericValue, parseNumericInputWithSeparators } from "../../numeric";
 import { parseTemporalInput } from "../../temporal";
 import { resolveBooleanLiteral } from "../localization";
@@ -316,7 +321,7 @@ function getComparableNumber(
 }
 
 function getComparableText(value: CellValue, ctx: AggregateEvalContext): string {
-  return coerceToText(value, ctx.numeric);
+  return coerceScalarToText(value, ctx.numeric);
 }
 
 function parseCriteriaString(
@@ -576,7 +581,7 @@ function addMatchedValue(
   if (isError(value)) return value;
   if (value === null || value === "") return total;
 
-  const numeric = coerceToNumeric(value, ctx.numeric);
+  const numeric = coerceScalarToNumeric(value, ctx.numeric);
   if (isError(numeric)) {
     if (typeof value === "string") return total;
     return numeric;
@@ -824,7 +829,7 @@ function averageIfAggregate(
       if (isError(candidate)) return candidate;
       if (candidate === null || candidate === "") continue;
 
-      const numeric = coerceToNumeric(candidate, ctx.numeric);
+      const numeric = coerceScalarToNumeric(candidate, ctx.numeric);
       if (isError(numeric)) {
         if (typeof candidate === "string") continue;
         return numeric;
@@ -950,7 +955,7 @@ function averageIfsAggregate(
       if (isError(candidate)) return candidate;
       if (candidate === null || candidate === "") continue;
 
-      const numeric = coerceToNumeric(candidate, ctx.numeric);
+      const numeric = coerceScalarToNumeric(candidate, ctx.numeric);
       if (isError(numeric)) {
         if (typeof candidate === "string") continue;
         return numeric;

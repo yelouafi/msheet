@@ -1,7 +1,7 @@
 import type { ASTNode } from "../ast";
 import { SpreadsheetError, isError } from "../../core/errors";
 import type { EvalContext } from "../evaluator";
-import { coerceToNumeric } from "../coercion";
+import { coerceScalarToNumeric, coerceToNumeric } from "../coercion";
 import type { NumericValue } from "../../numeric";
 import { isArrayLikeValue, type FormulaResult } from "../reference-value";
 
@@ -26,7 +26,7 @@ export function collectNumbers(
         for (const value of row) {
           if (isError(value)) return value;
           if (value === null || value === "") continue;
-          const numeric = coerceToNumeric(value, ctx.numeric);
+          const numeric = coerceScalarToNumeric(value, ctx.numeric);
           if (isError(numeric)) {
             if (typeof value === "string") continue;
             return numeric;
@@ -44,7 +44,7 @@ export function collectNumbers(
         for (const cell of row) {
           if (isError(cell)) return cell;
           if (cell === null || cell === "") continue;
-          const numeric = coerceToNumeric(cell, ctx.numeric);
+          const numeric = coerceScalarToNumeric(cell, ctx.numeric);
           if (isError(numeric)) {
             if (typeof cell === "string") continue;
             return numeric;

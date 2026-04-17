@@ -1,6 +1,10 @@
+import type { CellValue } from "../../core/types";
 import type { FormulaFunctionDefinition } from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
-import { coerceToText } from "../coercion";
+import { liftBinary, liftTernary, liftUnary } from "../array-lifting";
+import { coerceScalarToNumeric, coerceScalarToText, coerceToText } from "../coercion";
+import type { EvalContext } from "../evaluator";
+import type { FormulaResult } from "../reference-value";
 import { getCountArg } from "./shared";
 
 const MAX_ROMAN_INPUT_LENGTH = 255;
@@ -152,6 +156,45 @@ function decodeRomanNumber(text: string): number | SpreadsheetError {
   return sign * total;
 }
 
+function getLiftedCountArg(
+  value: CellValue,
+  ctx: EvalContext,
+): number | SpreadsheetError {
+  const numeric = coerceScalarToNumeric(value, ctx.numeric);
+  if (isError(numeric)) return numeric;
+  return Math.trunc(ctx.numeric.toApproxNumber(numeric));
+}
+
+function liftTextUnary(
+  value: FormulaResult,
+  ctx: EvalContext,
+  mapText: (text: string) => CellValue,
+): FormulaResult {
+  return liftUnary(value, (cell) => mapText(coerceScalarToText(cell, ctx.numeric)));
+}
+
+function liftFindLike(
+  needle: FormulaResult,
+  haystack: FormulaResult,
+  start: FormulaResult,
+  ctx: EvalContext,
+  caseSensitive: boolean,
+): FormulaResult {
+  return liftTernary(needle, haystack, start, (needleCell, haystackCell, startCell) => {
+    const startIndex = getLiftedCountArg(startCell, ctx);
+    if (isError(startIndex)) return startIndex;
+
+    const position = findTextPosition(
+      coerceScalarToText(needleCell, ctx.numeric),
+      coerceScalarToText(haystackCell, ctx.numeric),
+      startIndex,
+      caseSensitive,
+    );
+    if (isError(position)) return position;
+    return ctx.numeric.fromNumber(position);
+  });
+}
+
 export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
     id: "arabic",
@@ -298,8 +341,11 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
-      if (isError(value)) return value;
-      return ctx.numeric.fromNumber(coerceToText(value, ctx.numeric).length);
+      return liftTextUnary(
+        value,
+        ctx,
+        (text) => ctx.numeric.fromNumber(text.length),
+      );
     },
   },
   {
@@ -313,8 +359,11 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
-      if (isError(value)) return value;
-      return coerceToText(value, ctx.numeric).replace(/[\x00-\x1F]/g, "");
+      return liftTextUnary(
+        value,
+        ctx,
+        (text) => text.replace(/[\x00-\x1F]/g, ""),
+      );
     },
   },
   {
@@ -328,8 +377,11 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
-      if (isError(value)) return value;
-      return coerceToText(value, ctx.numeric).trim().replace(/ +/g, " ");
+      return liftTextUnary(
+        value,
+        ctx,
+        (text) => text.trim().replace(/ +/g, " "),
+      );
     },
   },
   {
@@ -343,10 +395,13 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
       const left = evaluate(args[0], ctx);
-      if (isError(left)) return left;
       const right = evaluate(args[1], ctx);
-      if (isError(right)) return right;
-      return coerceToText(left, ctx.numeric) === coerceToText(right, ctx.numeric);
+      return liftBinary(
+        left,
+        right,
+        (leftCell, rightCell) =>
+          coerceScalarToText(leftCell, ctx.numeric) === coerceScalarToText(rightCell, ctx.numeric),
+      );
     },
   },
   {
@@ -416,21 +471,18 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
       const needle = evaluate(args[0], ctx);
-      if (isError(needle)) return needle;
       const haystack = evaluate(args[1], ctx);
-      if (isError(haystack)) return haystack;
-      const start = args.length === 3
-        ? getCountArg(evaluate(args[2], ctx), ctx)
-        : 1;
-      if (isError(start)) return start;
-      const position = findTextPosition(
-        coerceToText(needle, ctx.numeric),
-        coerceToText(haystack, ctx.numeric),
-        start,
+      if (args.length === 2) {
+        return liftFindLike(needle, haystack, ctx.numeric.fromNumber(1), ctx, true);
+      }
+      const startValue = evaluate(args[2], ctx);
+      return liftFindLike(
+        needle,
+        haystack,
+        startValue,
+        ctx,
         true,
       );
-      if (isError(position)) return position;
-      return ctx.numeric.fromNumber(position);
     },
   },
   {
@@ -444,21 +496,18 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
       const needle = evaluate(args[0], ctx);
-      if (isError(needle)) return needle;
       const haystack = evaluate(args[1], ctx);
-      if (isError(haystack)) return haystack;
-      const start = args.length === 3
-        ? getCountArg(evaluate(args[2], ctx), ctx)
-        : 1;
-      if (isError(start)) return start;
-      const position = findTextPosition(
-        coerceToText(needle, ctx.numeric),
-        coerceToText(haystack, ctx.numeric),
-        start,
+      if (args.length === 2) {
+        return liftFindLike(needle, haystack, ctx.numeric.fromNumber(1), ctx, false);
+      }
+      const startValue = evaluate(args[2], ctx);
+      return liftFindLike(
+        needle,
+        haystack,
+        startValue,
+        ctx,
         false,
       );
-      if (isError(position)) return position;
-      return ctx.numeric.fromNumber(position);
     },
   },
   {
@@ -509,8 +558,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
-      if (isError(value)) return value;
-      return coerceToText(value, ctx.numeric).toUpperCase();
+      return liftTextUnary(value, ctx, (text) => text.toUpperCase());
     },
   },
   {
@@ -524,8 +572,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
-      if (isError(value)) return value;
-      return coerceToText(value, ctx.numeric).toLowerCase();
+      return liftTextUnary(value, ctx, (text) => text.toLowerCase());
     },
   },
   {

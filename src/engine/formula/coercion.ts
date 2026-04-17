@@ -1,3 +1,4 @@
+import type { CellValue } from "../core/types";
 import { ErrorType, SpreadsheetError, isError } from "../core/errors";
 import type { NumericBackend, NumericValue } from "../numeric";
 import { isNumericValue } from "../numeric";
@@ -8,14 +9,10 @@ import {
   type FormulaResult,
 } from "./reference-value";
 
-export function coerceToNumeric(
-  value: FormulaResult,
+export function coerceScalarToNumeric(
+  value: CellValue,
   numeric: NumericBackend,
 ): NumericValue | SpreadsheetError {
-  if (isArrayLikeValue(value)) {
-    const scalar = getArrayLikeScalarValue(value);
-    return isError(scalar) ? scalar : coerceToNumeric(scalar, numeric);
-  }
   if (isError(value)) return value;
   if (typeof value === "number") return numeric.fromNumber(value);
   if (isNumericValue(value)) return value;
@@ -28,10 +25,18 @@ export function coerceToNumeric(
   return numeric.fromNumber(0);
 }
 
-export function coerceToText(value: FormulaResult, numeric: NumericBackend): string {
+export function coerceToNumeric(
+  value: FormulaResult,
+  numeric: NumericBackend,
+): NumericValue | SpreadsheetError {
   if (isArrayLikeValue(value)) {
-    return coerceToText(getArrayLikeTopLeftValue(value), numeric);
+    const scalar = getArrayLikeScalarValue(value);
+    return isError(scalar) ? scalar : coerceScalarToNumeric(scalar, numeric);
   }
+  return coerceScalarToNumeric(value, numeric);
+}
+
+export function coerceScalarToText(value: CellValue, numeric: NumericBackend): string {
   if (value === null) return "";
   if (typeof value === "string") return value;
   if (typeof value === "number") return numeric.toCanonicalString(numeric.fromNumber(value));
@@ -41,13 +46,24 @@ export function coerceToText(value: FormulaResult, numeric: NumericBackend): str
   return "";
 }
 
-export function isTruthyValue(value: FormulaResult, numeric: NumericBackend): boolean {
+export function coerceToText(value: FormulaResult, numeric: NumericBackend): string {
   if (isArrayLikeValue(value)) {
-    return isTruthyValue(getArrayLikeTopLeftValue(value), numeric);
+    return coerceScalarToText(getArrayLikeTopLeftValue(value), numeric);
   }
+  return coerceScalarToText(value, numeric);
+}
+
+export function isTruthyCellValue(value: CellValue, numeric: NumericBackend): boolean {
   if (value === null || value === "" || value === false) return false;
   if (typeof value === "number") return value !== 0;
   if (isNumericValue(value)) return !numeric.isZero(value);
   if (isError(value)) return true;
   return true;
+}
+
+export function isTruthyValue(value: FormulaResult, numeric: NumericBackend): boolean {
+  if (isArrayLikeValue(value)) {
+    return isTruthyCellValue(getArrayLikeTopLeftValue(value), numeric);
+  }
+  return isTruthyCellValue(value, numeric);
 }

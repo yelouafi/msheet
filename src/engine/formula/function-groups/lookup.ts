@@ -4,7 +4,7 @@ import type { FormulaFunctionDefinition } from "../function-definition";
 import type { EvalContext } from "../evaluator";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { isNumericValue, type NumericValue } from "../../numeric";
-import { coerceToNumeric, isTruthyValue } from "../coercion";
+import { coerceToNumeric, isTruthyCellValue, isTruthyValue } from "../coercion";
 import { getCountArg } from "./shared";
 import {
   createArrayValue,
@@ -817,7 +817,7 @@ function getFilterIndexes(
       ? include.values[index]?.[0] ?? null
       : include.values[0]?.[index] ?? null;
     if (isError(value)) return value;
-    if (isTruthyValue(value, ctx.numeric)) {
+    if (isTruthyCellValue(value, ctx.numeric)) {
       indexes.push(index);
     }
   }

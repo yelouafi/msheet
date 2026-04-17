@@ -4,6 +4,8 @@ import { SpreadsheetError, ErrorType, isError } from "../core/errors";
 import { getFunctionDefinition } from "./functions";
 import { liftBinary } from "./array-lifting";
 import {
+  coerceScalarToNumeric,
+  coerceScalarToText,
   coerceToNumeric,
   coerceToText,
 } from "./coercion";
@@ -175,12 +177,12 @@ function compareScalarValues(
     l = left.toLowerCase();
     r = right.toLowerCase();
   } else {
-    const ln = coerceToNumeric(left, ctx.numeric);
-    const rn = coerceToNumeric(right, ctx.numeric);
+    const ln = coerceScalarToNumeric(left, ctx.numeric);
+    const rn = coerceScalarToNumeric(right, ctx.numeric);
     if (isError(ln) || isError(rn)) {
       // Fall back to string comparison
-      l = coerceToText(left, ctx.numeric);
-      r = coerceToText(right, ctx.numeric);
+      l = coerceScalarToText(left, ctx.numeric);
+      r = coerceScalarToText(right, ctx.numeric);
     } else {
       l = ctx.numeric.toApproxNumber(ln);
       r = ctx.numeric.toApproxNumber(rn);
