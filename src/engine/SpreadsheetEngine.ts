@@ -46,6 +46,7 @@ import {
   type MergeSelectionMode,
   type RectBounds,
 } from "./merge-model";
+import { resolveSpillAnchor } from "./spill";
 export type {
   SpreadsheetClipboard,
   SpreadsheetClipboardPayload,
@@ -205,7 +206,7 @@ export class SpreadsheetEngine {
       const sheet = document.sheets[sheetId];
       if (!sheet) return;
 
-      const target = resolveMergeAnchor(sheet, { row, col });
+      const target = this.resolveSheetCoord(sheet, { row, col });
       const key = cellKey(target.row, target.col);
       dirtyFormulaRoots.push(`${sheetId}!${key}`);
       if (input.trim() === "") {
@@ -240,7 +241,7 @@ export class SpreadsheetEngine {
 
       const cleared = new Set<string>();
       for (const coord of coords) {
-        const target = resolveMergeAnchor(sheet, coord);
+        const target = this.resolveSheetCoord(sheet, coord);
         const key = cellKey(target.row, target.col);
         if (cleared.has(key)) continue;
         cleared.add(key);
@@ -271,7 +272,7 @@ export class SpreadsheetEngine {
 
       const formatted = new Set<string>();
       for (const coord of coords) {
-        const target = resolveMergeAnchor(sheet, coord);
+        const target = this.resolveSheetCoord(sheet, coord);
         const key = cellKey(target.row, target.col);
         if (formatted.has(key)) continue;
         formatted.add(key);
@@ -296,7 +297,7 @@ export class SpreadsheetEngine {
 
       const mergedPatches = new Map<string, Partial<CellFormat>>();
       for (const patch of patches) {
-        const target = resolveMergeAnchor(sheet, patch.coord);
+        const target = this.resolveSheetCoord(sheet, patch.coord);
         const key = cellKey(target.row, target.col);
         mergedPatches.set(key, {
           ...mergedPatches.get(key),
@@ -522,7 +523,7 @@ export class SpreadsheetEngine {
 
   getResolvedCoord(sheetId: string, coord: CellCoord): CellCoord {
     const sheet = this.state.sheets[sheetId];
-    return resolveMergeAnchor(sheet, coord);
+    return this.resolveSheetCoord(sheet, coord);
   }
 
   getMergeInfo(sheetId: string, coord: CellCoord) {
@@ -546,6 +547,10 @@ export class SpreadsheetEngine {
 
   private nextSheetId(): string {
     return `sheet_${++this.sheetCounter}`;
+  }
+
+  private resolveSheetCoord(sheet: Worksheet | undefined, coord: CellCoord): CellCoord {
+    return resolveSpillAnchor(sheet, resolveMergeAnchor(sheet, coord));
   }
 
   private createSheet(id: string, name: string): Worksheet {
@@ -589,7 +594,7 @@ export class SpreadsheetEngine {
         sheets: restoredSheets,
         sheetOrder: persisted.sheetOrder,
       });
-      recalculate(
+      this.formulaRecalcPlan = recalculate(
         restoredSheets,
         persisted.sheetOrder,
         this.numericBackend,
@@ -632,7 +637,7 @@ export class SpreadsheetEngine {
   }
 
   private doRecalc(dirtyRoots?: Iterable<string>): void {
-    recalculate(this.state.sheets, this.state.sheetOrder, this.numericBackend, {
+    this.formulaRecalcPlan = recalculate(this.state.sheets, this.state.sheetOrder, this.numericBackend, {
       locale: this.locale,
       dateOrderPreference: this.dateOrderPreference,
       decimalSeparator: this.decimalSeparator,

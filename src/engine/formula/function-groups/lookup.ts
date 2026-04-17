@@ -8,6 +8,7 @@ import { getCountArg } from "./shared";
 import {
   createReferenceValue,
   isReferenceValue,
+  type FormulaResult,
   type FormulaReferenceValue,
 } from "../reference-value";
 
@@ -61,7 +62,7 @@ function resolveReferenceData(
 function resolveReferenceOperand(
   arg: ASTNode,
   ctx: EvalContext,
-  evaluate: (node: ASTNode, ctx: EvalContext) => CellValue,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
 ): ReferenceData | SpreadsheetError {
   const ref = resolveReferenceData(arg, ctx);
   if (!isError(ref)) return ref;
@@ -82,7 +83,7 @@ function getCurrentCellIndex(
 function getReferenceTopLeft(
   arg: ASTNode,
   ctx: EvalContext,
-  evaluate: (node: ASTNode, ctx: EvalContext) => CellValue,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
 ): { row: number; col: number } | SpreadsheetError {
   const ref = resolveReferenceOperand(arg, ctx, evaluate);
   if (isError(ref)) return ref;
@@ -103,7 +104,7 @@ function getLookupVector(
 function getLookupVectorOperand(
   arg: ASTNode,
   ctx: EvalContext,
-  evaluate: (node: ASTNode, ctx: EvalContext) => CellValue,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
 ): CellValue[] | SpreadsheetError {
   const ref = resolveReferenceOperand(arg, ctx, evaluate);
   if (isError(ref)) return ref;
@@ -139,7 +140,7 @@ function sliceReferenceData(
 function getPositiveIndexArg(
   arg: ASTNode | undefined,
   ctx: EvalContext,
-  evaluate: (node: ASTNode, ctx: EvalContext) => CellValue,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
 ): number | SpreadsheetError | null {
   if (!arg) return null;
   const index = getCountArg(evaluate(arg, ctx), ctx);
@@ -151,7 +152,7 @@ function getPositiveIndexArg(
 function getMatchMode(
   arg: ASTNode | undefined,
   ctx: EvalContext,
-  evaluate: (node: ASTNode, ctx: EvalContext) => CellValue,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
 ): MatchMode | SpreadsheetError {
   if (!arg) return 1;
   const raw = getCountArg(evaluate(arg, ctx), ctx);
@@ -163,7 +164,7 @@ function getMatchMode(
 function getXMatchMode(
   arg: ASTNode | undefined,
   ctx: EvalContext,
-  evaluate: (node: ASTNode, ctx: EvalContext) => CellValue,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
 ): XMatchMode | SpreadsheetError {
   if (!arg) return 0;
   const raw = getCountArg(evaluate(arg, ctx), ctx);
@@ -175,7 +176,7 @@ function getXMatchMode(
 function getSearchMode(
   arg: ASTNode | undefined,
   ctx: EvalContext,
-  evaluate: (node: ASTNode, ctx: EvalContext) => CellValue,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
 ): SearchMode | SpreadsheetError {
   if (!arg) return 1;
   const raw = getCountArg(evaluate(arg, ctx), ctx);
@@ -184,11 +185,11 @@ function getSearchMode(
   return new SpreadsheetError(ErrorType.VALUE);
 }
 
-function isBlankValue(value: CellValue): boolean {
+function isBlankValue(value: FormulaResult): boolean {
   return value === null || value === "";
 }
 
-function toLookupNumber(value: CellValue, ctx: EvalContext): number | null {
+function toLookupNumber(value: FormulaResult, ctx: EvalContext): number | null {
   if (typeof value === "number") return value;
   if (isNumericValue(value)) return ctx.numeric.toApproxNumber(value);
   return null;
@@ -239,8 +240,8 @@ function textHasWildcard(text: string): boolean {
 }
 
 function valuesEqualExact(
-  lookupValue: CellValue,
-  candidate: CellValue,
+  lookupValue: FormulaResult,
+  candidate: FormulaResult,
   ctx: EvalContext,
   options: {
     allowWildcards?: boolean;
@@ -277,8 +278,8 @@ function getSearchDirection(searchMode: SearchMode): -1 | 1 {
 }
 
 function findExactMatchIndex(
-  lookupValue: CellValue,
-  vector: CellValue[],
+  lookupValue: FormulaResult,
+  vector: FormulaResult[],
   ctx: EvalContext,
   direction: -1 | 1,
   allowWildcards: boolean,
@@ -303,8 +304,8 @@ function findExactMatchIndex(
 }
 
 function findNearestMatchIndex(
-  lookupValue: CellValue,
-  vector: CellValue[],
+  lookupValue: FormulaResult,
+  vector: FormulaResult[],
   mode: -1 | 1,
   ctx: EvalContext,
 ): number | SpreadsheetError {
@@ -344,8 +345,8 @@ function findNearestMatchIndex(
 }
 
 function findXMatchIndex(
-  lookupValue: CellValue,
-  vector: CellValue[],
+  lookupValue: FormulaResult,
+  vector: FormulaResult[],
   matchMode: XMatchMode,
   searchMode: SearchMode,
   ctx: EvalContext,
@@ -367,8 +368,8 @@ function findXMatchIndex(
 }
 
 function compareLookupValues(
-  left: CellValue,
-  right: CellValue,
+  left: FormulaResult,
+  right: FormulaResult,
   ctx: EvalContext,
 ): number | null {
   if (isError(left) || isError(right)) return null;
@@ -393,8 +394,8 @@ function compareLookupValues(
 }
 
 function findMatchIndex(
-  lookupValue: CellValue,
-  vector: CellValue[],
+  lookupValue: FormulaResult,
+  vector: FormulaResult[],
   mode: MatchMode,
   ctx: EvalContext,
 ): number | SpreadsheetError {
@@ -436,7 +437,7 @@ function findMatchIndex(
 function isApproximateLookup(
   arg: ASTNode | undefined,
   ctx: EvalContext,
-  evaluate: (node: ASTNode, ctx: EvalContext) => CellValue,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
 ): boolean | SpreadsheetError {
   if (!arg) return true;
   const value = evaluate(arg, ctx);

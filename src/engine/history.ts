@@ -35,6 +35,18 @@ export function cloneSheets(sheets: Record<string, Worksheet>): Record<string, W
       result[id].cells[key] = {
         ...cell,
         format: cloneCellFormat(cell.format),
+        spill: cell.spill?.kind === "child"
+          ? {
+              kind: "child",
+              anchor: { ...cell.spill.anchor },
+            }
+          : cell.spill?.kind === "anchor"
+            ? {
+                kind: "anchor",
+                width: cell.spill.width,
+                height: cell.spill.height,
+              }
+            : undefined,
       };
     }
     for (const [key, region] of Object.entries(result[id].merges)) {

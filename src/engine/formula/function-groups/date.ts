@@ -1,9 +1,9 @@
-import type { CellValue } from "../../core/types";
 import type { ASTNode } from "../ast";
 import type { FormulaFunctionDefinition } from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { coerceToNumeric, coerceToText } from "../coercion";
 import { getCountArg } from "./shared";
+import type { FormulaResult } from "../reference-value";
 import {
   buildDateSerial,
   buildDateSerialFromDate,
@@ -21,7 +21,7 @@ type DateEvalContext = Parameters<FormulaFunctionDefinition["impl"]>[1];
 type WeekendDays = ReadonlySet<number>;
 
 function getSerialNumberArg(
-  value: CellValue,
+  value: FormulaResult,
   ctx: DateEvalContext,
 ): number | SpreadsheetError {
   const numeric = coerceToNumeric(value, ctx.numeric);
@@ -30,7 +30,7 @@ function getSerialNumberArg(
 }
 
 function getWholeDateSerialArg(
-  value: CellValue,
+  value: FormulaResult,
   ctx: DateEvalContext,
 ): number | SpreadsheetError {
   const serial = getSerialNumberArg(value, ctx);
@@ -44,7 +44,7 @@ function getUtcDateFromSerial(serial: number): Date {
 }
 
 function getWholeDateArg(
-  value: CellValue,
+  value: FormulaResult,
   ctx: DateEvalContext,
 ): Date | SpreadsheetError {
   const serial = getWholeDateSerialArg(value, ctx);
@@ -151,7 +151,7 @@ function getWeekNumber(
 }
 
 function getDateUnitArg(
-  value: CellValue,
+  value: FormulaResult,
   ctx: DateEvalContext,
 ): string | SpreadsheetError {
   if (isError(value)) return value;
@@ -233,7 +233,7 @@ function buildWeekendDaysFromMask(mask: string): WeekendDays | SpreadsheetError 
 }
 
 function getWeekendDaysArg(
-  value: CellValue,
+  value: FormulaResult,
   ctx: DateEvalContext,
 ): WeekendDays | SpreadsheetError {
   if (isError(value)) return value;
@@ -252,7 +252,7 @@ function getWeekendDaysArg(
 function collectWeekendDays(
   arg: ASTNode | undefined,
   ctx: DateEvalContext,
-  evaluate: (node: ASTNode, ctx: DateEvalContext) => CellValue,
+  evaluate: (node: ASTNode, ctx: DateEvalContext) => FormulaResult,
 ): WeekendDays | SpreadsheetError {
   if (!arg) return DEFAULT_WEEKEND_DAYS;
   return getWeekendDaysArg(evaluate(arg, ctx), ctx);
@@ -276,7 +276,7 @@ function isBusinessDay(
 function collectHolidaySerials(
   arg: ASTNode | undefined,
   ctx: DateEvalContext,
-  evaluate: (node: ASTNode, ctx: DateEvalContext) => CellValue,
+  evaluate: (node: ASTNode, ctx: DateEvalContext) => FormulaResult,
 ): Set<number> | SpreadsheetError {
   const serials = new Set<number>();
   if (!arg) return serials;

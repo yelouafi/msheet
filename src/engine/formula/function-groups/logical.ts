@@ -1,12 +1,12 @@
 import type { FormulaFunctionDefinition } from "../function-definition";
-import type { CellValue } from "../../core/types";
 import type { EvalContext } from "../evaluator";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { coerceToNumeric, coerceToText, isTruthyValue } from "../coercion";
+import type { FormulaResult } from "../reference-value";
 
 function valuesAreEqual(
-  left: CellValue,
-  right: CellValue,
+  left: FormulaResult,
+  right: FormulaResult,
   ctx: EvalContext,
 ): boolean {
   if (typeof left === "string" && typeof right === "string") {

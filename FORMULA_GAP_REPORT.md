@@ -5,6 +5,7 @@ Generated: 2026-04-17
 ## Scope
 
 - Goal: compare `msheet`'s current formula surface against the mainstream Excel + Google Sheets worksheet-function surface, then turn that into a roadmap-friendly backlog.
+- Near-term shaping/spill implementation direction: when Excel and Google Sheets differ, `msheet` now follows Excel semantics for this batch.
 - Current engine inventory source: [`src/engine/formula/functions.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/functions.ts:1), plus parser/evaluator support in [`src/engine/formula/evaluator.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/evaluator.ts:1).
 - Official catalogs used as primary sources: [Google Sheets function list](https://support.google.com/docs/table/25273?hl=en-GB), [Excel functions by category](https://support.microsoft.com/en-us/office/excel-functions-by-category-5f91f4e9-7b42-46d2-9bd1-63f26a86c0eb).
 - Excel source last-published date observed in page metadata: 2026-02-26.
@@ -19,16 +20,16 @@ Generated: 2026-04-17
 
 - Current canonical function registry: 162 worksheet functions in code, spanning aggregates, conversion/parsing, date/time, information, logical, lookup/reference, math, and text.
 - Normalized backlog in this report: 539 canonical worksheet functions across 13 categories.
-- Current coverage across that normalized backlog: 160 full + 6 partial.
-- Entirely missing families today: financial, database, engineering, array/spill, and web/import.
-- Formula-platform groundwork now exists for localized function names, locale-driven argument/decimal separators, locale-aware scalar parsing, and volatile evaluation timestamps, which lowers the implementation cost of broad Excel/Sheets catch-up even though it does not change the function-count totals above.
+- Current coverage across that normalized backlog: 162 full + 4 partial.
+- Entirely missing worksheet-function families today: financial, database, engineering, array/spill, and web/import.
+- Formula-platform groundwork now includes localized function names, locale-driven argument/decimal separators, locale-aware scalar parsing, volatile evaluation timestamps, and an initial Excel-style spill foundation: richer formula result types, `#SPILL!`, spill projection from the anchor cell, and spill-child dependency stabilization.
 
 ### Category Summary
 
 | Category | Total | Full | Partial | Missing |
 | --- | ---: | ---: | ---: | ---: |
 | Logical | 12 | 11 | 0 | 1 |
-| Lookup & Reference | 21 | 8 | 3 | 10 |
+| Lookup & Reference | 21 | 10 | 1 | 10 |
 | Math & Trig | 83 | 70 | 1 | 12 |
 | Statistical | 143 | 9 | 1 | 133 |
 | Text | 46 | 21 | 0 | 25 |
@@ -40,7 +41,7 @@ Generated: 2026-04-17
 | Array / Spill / Lambda | 42 | 0 | 0 | 42 |
 | Conversion / Parsing | 17 | 5 | 1 | 11 |
 | Web / External / Google-specific | 17 | 0 | 0 | 17 |
-| **Total** | **539** | **160** | **6** | **373** |
+| **Total** | **539** | **162** | **4** | **373** |
 
 ### Current msheet Formula Surface
 
@@ -55,6 +56,7 @@ Generated: 2026-04-17
 - Function-name resolution now supports canonical English names plus localized French aliases, with formulas stored internally in canonical English form.
 - Formula syntax already present outside the function registry: arithmetic operators `+ - * / ^`, comparison operators `= <> > >= < <=`, string concatenation via `&`, percent postfix, ranges, cross-sheet refs, boolean literals `TRUE` / `FALSE` plus French `VRAI` / `FAUX`, and error literals including `#N/A` and `#NUM!`.
 - Formula separator dialect now follows the numeric decimal separator: if the decimal separator is `,`, function arguments use `;`; otherwise function arguments use `,`. Inputs are canonicalized to internal English/comma/dot-decimal form on storage.
+- The engine now has an initial Excel-style spill platform: multi-cell formula results can project from the formula anchor, blocked targets yield `#SPILL!`, and existing reference-return `CHOOSE` / whole-row-or-column `INDEX` flows now work at the grid boundary rather than only as downstream helper values.
 
 ## Category Inventory
 
@@ -64,9 +66,9 @@ The categories below are lightly normalized from the two vendor catalogs. Excel 
 
 `AND` ✅, `FALSE` ✅, `IF` ✅, `IFERROR` ✅, `IFNA` ✅, `IFS` ✅, `LAMBDA`, `NOT` ✅, `OR` ✅, `SWITCH` ✅, `TRUE` ✅, `XOR` ✅
 
-### Lookup & Reference (21 total; 8 full, 3 partial)
+### Lookup & Reference (21 total; 10 full, 1 partial)
 
-`ADDRESS`, `AREAS`, `CHOOSE` 🟡, `COLUMN` ✅, `COLUMNS` ✅, `FORMULATEXT`, `GETPIVOTDATA`, `GROUPBY`, `HLOOKUP` ✅, `INDEX` 🟡, `INDIRECT`, `LOOKUP`, `MATCH` ✅, `OFFSET`, `PIVOTBY`, `ROW` ✅, `ROWS` ✅, `RTD`, `VLOOKUP` ✅, `XLOOKUP` 🟡, `XMATCH` ✅
+`ADDRESS`, `AREAS`, `CHOOSE` ✅, `COLUMN` ✅, `COLUMNS` ✅, `FORMULATEXT`, `GETPIVOTDATA`, `GROUPBY`, `HLOOKUP` ✅, `INDEX` ✅, `INDIRECT`, `LOOKUP`, `MATCH` ✅, `OFFSET`, `PIVOTBY`, `ROW` ✅, `ROWS` ✅, `RTD`, `VLOOKUP` ✅, `XLOOKUP` 🟡, `XMATCH` ✅
 
 ### Math & Trig (83 total; 70 full, 1 partial)
 
@@ -114,18 +116,20 @@ The categories below are lightly normalized from the two vendor catalogs. Excel 
 
 ## Recommended Catch-up Order
 
-1. Remaining lookup and shaping next: spill-aware `XLOOKUP` row/column returns, `FILTER`, `SORT`, `SORTBY`, `UNIQUE`, `CHOOSECOLS`, `CHOOSEROWS`, `TAKE`, `DROP`.
-2. Array-spill platform now that the non-spill date/time surface is caught up: `ARRAYFORMULA`, `SEQUENCE`, `TRANSPOSE`, `HSTACK`, `VSTACK`, `TOCOL`, `TOROW`, `WRAPROWS`, `WRAPCOLS`, `MAKEARRAY`, `BYROW`, `BYCOL`.
-3. Partial-parity cleanup after the spill work: reference-return `CHOOSE`, whole-row/whole-column `INDEX`, richer `COUNT` scalar semantics, and full hidden-row/nested semantics for `SUBTOTAL` / `AGGREGATE`.
+1. Next slice on top of the implemented spill platform: `TAKE`, `DROP`, `CHOOSECOLS`, `CHOOSEROWS`.
+2. Then computed-order shaping: `SORT`, `SORTBY`, `UNIQUE`.
+3. Then `FILTER`, after array-lifted comparison semantics land.
+4. Remaining lookup spill parity after the shaping batch: spill-aware `XLOOKUP` row/column returns.
+5. Broader array-spill function family after the shaping batch: `ARRAYFORMULA`, `SEQUENCE`, `TRANSPOSE`, `HSTACK`, `VSTACK`, `TOCOL`, `TOROW`, `WRAPROWS`, `WRAPCOLS`, `MAKEARRAY`, `BYROW`, `BYCOL`.
+6. Partial-parity cleanup after that spill work: richer `COUNT` scalar semantics, and full hidden-row/nested semantics for `SUBTOTAL` / `AGGREGATE`.
 
 ## Notes on Partial Flags
 
 - `COUNT` is flagged partial because the current implementation routes all scalar args through numeric coercion, which is narrower than Excel/Sheets counting semantics for non-numeric direct arguments and mixed-type edge cases.
-- `CHOOSE` is flagged partial because the current implementation correctly selects and lazily evaluates scalar/cell arguments, but it does not yet preserve reference-return semantics for downstream functions that expect a chosen range/reference.
-- `INDEX` is flagged partial because the current implementation supports scalar extraction from cell/range references, but not the `row_num=0` / `column_num=0` whole-row/whole-column spill/reference outputs.
 - `XLOOKUP` is flagged partial because the current implementation covers scalar/vector lookup semantics, wildcard and reverse search, `if_not_found`, and localized aliases, but it does not yet spill multi-cell row/column return arrays.
 - `SUBTOTAL` is flagged partial because the engine currently supports the already-implemented aggregate function codes (`1`, `2`, `3`, `4`, `5`, `6`, `9`, plus `101`/`102`/`103`/`104`/`105`/`106`/`109`) but does not yet model hidden-row or nested-subtotal semantics.
 - `AGGREGATE` is flagged partial because the engine currently supports the same implemented aggregate family as `SUBTOTAL`, with basic `ignore errors` option handling, but not the full Excel function-number and option surface.
+- `CHOOSE` and `INDEX` are no longer flagged partial: the engine now preserves reference-return semantics and supports Excel-style spill-at-anchor behavior for the existing reference-return flows.
 
 ## Excluded From the Main Backlog
 

@@ -10,6 +10,7 @@ import { resolveBooleanLiteral } from "../localization";
 import {
   createReferenceValue,
   isReferenceValue,
+  type FormulaResult,
   type FormulaReferenceValue,
 } from "../reference-value";
 
@@ -17,7 +18,7 @@ type AggregateEvalContext = Parameters<NonNullable<FormulaFunctionDefinition["im
 type AggregateEvaluate = (
   node: ASTNode,
   ctx: AggregateEvalContext,
-) => CellValue;
+) => FormulaResult;
 
 type CriteriaOperator = "=" | "<>" | ">" | "<" | ">=" | "<=";
 
@@ -66,13 +67,13 @@ type CriteriaSpec =
       wildcard: RegExp | null;
     };
 
-function countReferencedValue(value: CellValue): number {
+function countReferencedValue(value: FormulaResult): number {
   if (isError(value)) return 0;
   return typeof value === "number" || isNumericValue(value) ? 1 : 0;
 }
 
 function countArgumentValue(
-  value: CellValue,
+  value: FormulaResult,
   ctx: AggregateEvalContext,
 ): number {
   if (isError(value) || value === null || value === "") return 0;
@@ -148,7 +149,7 @@ function visitArgumentValues(
   evaluate: AggregateEvaluate,
   visit: (
     arg: ASTNode,
-    value: CellValue,
+    value: FormulaResult,
     meta: { fromReference: boolean; sheet?: string; row?: number; col?: number },
   ) => SpreadsheetError | void,
   options: AggregateTraversalOptions = {},
@@ -376,7 +377,7 @@ function parseCriteriaString(
 }
 
 function buildCriteriaSpec(
-  criteria: CellValue,
+  criteria: FormulaResult,
   ctx: AggregateEvalContext,
 ): CriteriaSpec {
   if (isError(criteria)) {
@@ -416,7 +417,7 @@ function buildCriteriaSpec(
     };
   }
 
-  return parseCriteriaString(criteria ?? "", ctx);
+  return parseCriteriaString(coerceToText(criteria, ctx.numeric), ctx);
 }
 
 function hasWildcard(text: string): boolean {

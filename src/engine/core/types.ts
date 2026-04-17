@@ -22,6 +22,19 @@ export interface CellRange {
 
 export type CellValue = string | NumericValue | boolean | SpreadsheetError | null;
 
+export interface SpillAnchorState {
+  kind: "anchor";
+  width: number;
+  height: number;
+}
+
+export interface SpillChildState {
+  kind: "child";
+  anchor: CellCoord;
+}
+
+export type SpillState = SpillAnchorState | SpillChildState;
+
 export type BorderLineStyle = "solid" | "dotted" | "dashed" | "double";
 
 export interface BorderStyle {
@@ -52,6 +65,7 @@ export interface CellData {
   input: string;
   value: CellValue;
   format?: CellFormat;
+  spill?: SpillState;
 }
 
 export interface MergeRegion {

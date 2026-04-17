@@ -8,6 +8,7 @@ import { SpreadsheetError, ErrorType } from "../../core/errors";
 import { numberBackend } from "../../numeric";
 import { unwrapCellValue } from "../../../test-utils/cell-values";
 import { buildDateSerial, buildTimeSerial, type DateOrderPreference } from "../../temporal";
+import { isReferenceValue } from "../reference-value";
 
 function toCellValue(value: CellValue | number): CellValue {
   return typeof value === "number" ? numberBackend.fromNumber(value) : value;
@@ -1320,6 +1321,26 @@ describe("evaluator", () => {
       expect(evalFormula("SUM(INDEX(A1:B3, 2))", cells)).toBe(22);
       expect(evalFormula("INDEX(C1:E1, 2)", cells)).toBe(125);
       expect(evalFormula("INDEX(B1:B3, 2)", cells)).toBe(20);
+    });
+
+    it("returns a reference result for whole-row or whole-column INDEX selections", () => {
+      const cells = {
+        "0,0": 1,
+        "1,0": 2,
+        "2,0": 3,
+        "0,1": 10,
+        "1,1": 20,
+        "2,1": 30,
+      };
+
+      const result = evaluate(parse(tokenize("INDEX(A1:B3,0,2)")), makeContext(cells));
+      expect(isReferenceValue(result)).toBe(true);
+      if (!isReferenceValue(result)) {
+        throw new Error("Expected a reference result");
+      }
+      expect(result.height).toBe(3);
+      expect(result.width).toBe(1);
+      expect(result.values.map((row) => unwrapCellValue(row[0] ?? null))).toEqual([10, 20, 30]);
     });
 
     it("supports localized lookup aliases and wildcard exact matching", () => {

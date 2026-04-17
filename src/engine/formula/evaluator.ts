@@ -8,6 +8,7 @@ import {
 } from "./coercion";
 import type { NumericBackend } from "../numeric";
 import type { DateOrderPreference } from "../temporal";
+import type { FormulaResult } from "./reference-value";
 
 export interface EvalContext {
   getCellValue(sheet: string, row: number, col: number): CellValue;
@@ -26,7 +27,7 @@ export interface EvalContext {
   now?: Date;
 }
 
-export function evaluate(node: ASTNode, ctx: EvalContext): CellValue {
+export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
   try {
     switch (node.type) {
       case "number":
@@ -87,7 +88,7 @@ function evaluateBinaryOp(
   leftNode: ASTNode,
   rightNode: ASTNode,
   ctx: EvalContext,
-): CellValue {
+): FormulaResult {
   const left = evaluate(leftNode, ctx);
   if (isError(left)) return left;
   const right = evaluate(rightNode, ctx);
@@ -124,8 +125,8 @@ function evaluateBinaryOp(
 
 function compareValues(
   op: string,
-  left: CellValue,
-  right: CellValue,
+  left: FormulaResult,
+  right: FormulaResult,
   ctx: EvalContext,
 ): boolean {
   let l: string | number;

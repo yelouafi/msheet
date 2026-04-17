@@ -48,6 +48,18 @@ function cloneCellData(cell: CellData | undefined): CellData | undefined {
   return {
     ...cell,
     format: cloneCellFormat(cell.format),
+    spill: cell.spill?.kind === "child"
+      ? {
+          kind: "child",
+          anchor: { ...cell.spill.anchor },
+        }
+      : cell.spill?.kind === "anchor"
+        ? {
+            kind: "anchor",
+            width: cell.spill.width,
+            height: cell.spill.height,
+          }
+        : undefined,
   };
 }
 

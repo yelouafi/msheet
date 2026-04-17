@@ -11,7 +11,6 @@ import { getFunctionDefinition } from "./formula/functions";
 import { tokenize } from "./formula/tokenizer";
 import { parse } from "./formula/parser";
 import { evaluate, EvalContext } from "./formula/evaluator";
-import { materializeFormulaResult } from "./formula/reference-value";
 import { extractDependencies, topologicalSort } from "./formula/dependency-graph";
 import { mergeCellFormats } from "./cell-format";
 import { buildInferredPercentDisplayFormat } from "./display-format";
@@ -23,6 +22,11 @@ import {
 import type { DateOrderPreference } from "./temporal";
 import { parseTemporalInput } from "./temporal";
 import { resolveBooleanLiteral } from "./formula/localization";
+import {
+  clearSheetSpills,
+  getSpillAliasSignature,
+  projectFormulaResult,
+} from "./spill";
 
 export interface RecalculationOptions {
   locale?: string;
@@ -115,12 +119,18 @@ function buildQualifiedDependencies(
   ast: ASTNode,
   currentSheetName: string,
   sheetNameToId: Record<string, string>,
+  sheets: Record<string, Worksheet>,
 ): Set<string> {
   const deps = new Set<string>();
 
   for (const dep of extractDependencies(ast, currentSheetName)) {
     const [depSheet, depCoord] = dep.split("!");
     const depSheetId = sheetNameToId[depSheet] ?? depSheet;
+    const spillCell = sheets[depSheetId]?.cells[depCoord];
+    if (spillCell?.spill?.kind === "child") {
+      deps.add(`${depSheetId}!${cellKey(spillCell.spill.anchor.row, spillCell.spill.anchor.col)}`);
+      continue;
+    }
     deps.add(`${depSheetId}!${depCoord}`);
   }
 
@@ -178,6 +188,7 @@ function updateGraphEntry(
   ast: ASTNode,
   currentSheetName: string,
   sheetNameToId: Record<string, string>,
+  sheets: Record<string, Worksheet>,
 ): void {
   const previousDeps = plan.graph.get(qualifiedKey);
   if (previousDeps) {
@@ -186,7 +197,7 @@ function updateGraphEntry(
     }
   }
 
-  const nextDeps = buildQualifiedDependencies(ast, currentSheetName, sheetNameToId);
+  const nextDeps = buildQualifiedDependencies(ast, currentSheetName, sheetNameToId, sheets);
   plan.graph.set(qualifiedKey, nextDeps);
   for (const dep of nextDeps) {
     addDependentEdge(plan.dependents, dep, qualifiedKey);
@@ -242,6 +253,7 @@ export function rebuildFormulaRecalcPlan(
         parsed.ast,
         currentSheetName,
         sheetNameToId,
+        sheets,
       );
     }
   }
@@ -281,74 +293,8 @@ export function syncFormulaRecalcPlanCell(
     parsed.ast,
     currentSheetName,
     sheetNameToId,
+    sheets,
   );
-}
-
-function buildEvaluationGraph(
-  graph: Map<string, Set<string>>,
-  affectedKeys: Set<string> | null,
-): Map<string, Set<string>> {
-  if (affectedKeys === null) {
-    return graph;
-  }
-
-  const evaluationGraph = new Map<string, Set<string>>();
-  for (const [key, deps] of graph) {
-    if (!affectedKeys.has(key)) continue;
-
-    const filteredDeps = new Set<string>();
-    for (const dep of deps) {
-      if (affectedKeys.has(dep)) {
-        filteredDeps.add(dep);
-      }
-    }
-    evaluationGraph.set(key, filteredDeps);
-  }
-
-  return evaluationGraph;
-}
-
-function collectAffectedFormulaKeys(
-  plan: FormulaRecalcPlan,
-  dirtyRoots: Iterable<string>,
-): Set<string> {
-  const affected = new Set<string>();
-  const queue: string[] = [];
-  const visited = new Set<string>();
-
-  for (const key of dirtyRoots) {
-    if (plan.graph.has(key)) {
-      affected.add(key);
-    }
-    if (!visited.has(key)) {
-      visited.add(key);
-      queue.push(key);
-    }
-  }
-
-  for (const key of plan.volatileKeys) {
-    affected.add(key);
-    if (!visited.has(key)) {
-      visited.add(key);
-      queue.push(key);
-    }
-  }
-
-  for (let index = 0; index < queue.length; index++) {
-    const key = queue[index];
-    const dependents = plan.dependents.get(key);
-    if (!dependents) continue;
-
-    for (const dependent of dependents) {
-      affected.add(dependent);
-      if (!visited.has(dependent)) {
-        visited.add(dependent);
-        queue.push(dependent);
-      }
-    }
-  }
-
-  return affected;
 }
 
 function collectParseErrorKeys(
@@ -468,28 +414,23 @@ export function parseInput(
  * Recalculate all formula cells across all sheets.
  * Uses topological sort to evaluate in dependency order.
  */
-export function recalculate(
+function recalculateOnce(
   sheets: Record<string, Worksheet>,
   sheetOrder: string[],
   numeric: NumericBackend = numberBackend,
-  options: RecalculationOptions = {},
+  options: Omit<RecalculationOptions, "formulaPlan" | "dirtyRoots">,
+  formulaPlan: FormulaRecalcPlan,
 ): void {
-  const formulaPlan = options.formulaPlan ?? rebuildFormulaRecalcPlan(sheets, sheetOrder);
   const { formulas, graph, parseErrors } = formulaPlan;
   const { sheetIdToName, sheetNameToId } = buildSheetNameMaps(sheets, sheetOrder);
-  const dirtyRoots = options.dirtyRoots ? new Set(options.dirtyRoots) : null;
-  const dirtyAffectedFormulaKeys = dirtyRoots === null
-    ? null
-    : collectAffectedFormulaKeys(formulaPlan, dirtyRoots);
-  const affectedFormulaKeys =
-    dirtyAffectedFormulaKeys !== null && dirtyAffectedFormulaKeys.size === graph.size
-      ? null
-      : dirtyAffectedFormulaKeys;
-  const evaluationGraph = buildEvaluationGraph(graph, affectedFormulaKeys);
-  const parseErrorKeys = collectParseErrorKeys(parseErrors, dirtyRoots);
+  const evaluationGraph = graph;
+  const parseErrorKeys = collectParseErrorKeys(parseErrors, null);
 
-  const formulaKeysToReset = affectedFormulaKeys ?? new Set(evaluationGraph.keys());
-  for (const key of formulaKeysToReset) {
+  for (const sheet of Object.values(sheets)) {
+    clearSheetSpills(sheet);
+  }
+
+  for (const key of evaluationGraph.keys()) {
     const [sheetId, coord] = key.split("!");
     const sheet = sheets[sheetId];
     if (!sheet) continue;
@@ -586,11 +527,34 @@ export function recalculate(
       col: Number(colPart),
     };
     try {
-      const newValue = materializeFormulaResult(evaluate(formula, ctx));
-      sheet.cells[coord] = { ...cell, value: newValue };
+      const result = evaluate(formula, ctx);
+      projectFormulaResult(sheet, ctx.currentCell, cell, result);
     } catch {
       sheet.cells[coord] = { ...cell, value: new SpreadsheetError(ErrorType.VALUE) };
     }
   }
+}
 
+export function recalculate(
+  sheets: Record<string, Worksheet>,
+  sheetOrder: string[],
+  numeric: NumericBackend = numberBackend,
+  options: RecalculationOptions = {},
+): FormulaRecalcPlan {
+  let formulaPlan = options.formulaPlan ?? rebuildFormulaRecalcPlan(sheets, sheetOrder);
+  let previousAliasSignature = getSpillAliasSignature(sheets, sheetOrder);
+
+  for (let pass = 0; pass < 3; pass++) {
+    recalculateOnce(sheets, sheetOrder, numeric, options, formulaPlan);
+
+    const nextAliasSignature = getSpillAliasSignature(sheets, sheetOrder);
+    if (nextAliasSignature === previousAliasSignature) {
+      return formulaPlan;
+    }
+
+    previousAliasSignature = nextAliasSignature;
+    formulaPlan = rebuildFormulaRecalcPlan(sheets, sheetOrder);
+  }
+
+  return formulaPlan;
 }

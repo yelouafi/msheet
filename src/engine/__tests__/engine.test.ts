@@ -1084,6 +1084,87 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 5, 3)).toBe(12);
   });
 
+  it("spills whole-column INDEX results from the formula anchor", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 1, 0, "2");
+    engine.setCellInput(sheetId, 2, 0, "3");
+    engine.setCellInput(sheetId, 0, 1, "10");
+    engine.setCellInput(sheetId, 1, 1, "20");
+    engine.setCellInput(sheetId, 2, 1, "30");
+
+    engine.setCellInput(sheetId, 0, 3, "=INDEX(A1:B3,0,2)");
+
+    expect(cellValue(engine, sheetId, 0, 3)).toBe(10);
+    expect(cellValue(engine, sheetId, 1, 3)).toBe(20);
+    expect(cellValue(engine, sheetId, 2, 3)).toBe(30);
+    expect(engine.getCellData(sheetId, 0, 3)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 3,
+    });
+    expect(engine.getCellData(sheetId, 1, 3)?.spill).toEqual({
+      kind: "child",
+      anchor: { row: 0, col: 3 },
+    });
+  });
+
+  it("returns #SPILL! when a spill target is blocked and spills once the blocker is cleared", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 1, 0, "2");
+    engine.setCellInput(sheetId, 2, 0, "3");
+    engine.setCellInput(sheetId, 0, 1, "10");
+    engine.setCellInput(sheetId, 1, 1, "20");
+    engine.setCellInput(sheetId, 2, 1, "30");
+    engine.setCellInput(sheetId, 1, 3, "blocked");
+
+    engine.setCellInput(sheetId, 0, 3, "=INDEX(A1:B3,0,2)");
+
+    const blocked = engine.getCellData(sheetId, 0, 3)?.value;
+    expect(blocked).toBeInstanceOf(SpreadsheetError);
+    expect((blocked as SpreadsheetError).type).toBe(ErrorType.SPILL);
+    expect(cellValue(engine, sheetId, 1, 3)).toBe("blocked");
+    expect(engine.getCellData(sheetId, 2, 3)).toBeUndefined();
+
+    engine.clearCells(sheetId, [{ row: 1, col: 3 }]);
+
+    expect(cellValue(engine, sheetId, 0, 3)).toBe(10);
+    expect(cellValue(engine, sheetId, 1, 3)).toBe(20);
+    expect(cellValue(engine, sheetId, 2, 3)).toBe(30);
+  });
+
+  it("clears an existing spill footprint when the anchor formula is replaced through a spill child", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 1, 0, "2");
+    engine.setCellInput(sheetId, 2, 0, "3");
+    engine.setCellInput(sheetId, 0, 1, "10");
+    engine.setCellInput(sheetId, 1, 1, "20");
+    engine.setCellInput(sheetId, 2, 1, "30");
+    engine.setCellInput(sheetId, 0, 3, "=INDEX(A1:B3,0,2)");
+
+    engine.setCellInput(sheetId, 1, 3, "99");
+
+    expect(cellValue(engine, sheetId, 0, 3)).toBe(99);
+    expect(engine.getCellData(sheetId, 1, 3)).toBeUndefined();
+    expect(engine.getCellData(sheetId, 2, 3)).toBeUndefined();
+  });
+
+  it("recalculates formulas that reference a spill child before the spill exists", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 1, 0, "2");
+    engine.setCellInput(sheetId, 2, 0, "3");
+    engine.setCellInput(sheetId, 0, 1, "10");
+    engine.setCellInput(sheetId, 1, 1, "20");
+    engine.setCellInput(sheetId, 2, 1, "30");
+    engine.setCellInput(sheetId, 0, 4, "=D3+1");
+
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(1);
+
+    engine.setCellInput(sheetId, 0, 3, "=INDEX(A1:B3,0,2)");
+
+    expect(cellValue(engine, sheetId, 2, 3)).toBe(30);
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(31);
+  });
+
   it("detects circular references", () => {
     engine.setCellInput(sheetId, 0, 0, "=B1");
     engine.setCellInput(sheetId, 0, 1, "=A1");

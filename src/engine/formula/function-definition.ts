@@ -1,14 +1,14 @@
 import type { ASTNode } from "./ast";
-import type { CellValue } from "../core/types";
 import type { EvalContext } from "./evaluator";
+import type { FormulaResult } from "./reference-value";
 
 export type SupportedFormulaLocale = "en" | "fr";
 
 export type FormulaFunctionImplementation = (
   args: ASTNode[],
   ctx: EvalContext,
-  evaluate: (node: ASTNode, ctx: EvalContext) => CellValue,
-) => CellValue;
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
+) => FormulaResult;
 
 export interface FormulaFunctionDefinition {
   id: string;

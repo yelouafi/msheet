@@ -1,15 +1,14 @@
 import type { ASTNode } from "../ast";
-import type { CellValue } from "../../core/types";
 import { SpreadsheetError, isError } from "../../core/errors";
 import type { EvalContext } from "../evaluator";
 import { coerceToNumeric } from "../coercion";
 import type { NumericValue } from "../../numeric";
-import { isReferenceValue } from "../reference-value";
+import { isArrayLikeValue, type FormulaResult } from "../reference-value";
 
 export function collectNumbers(
   args: ASTNode[],
   ctx: EvalContext,
-  evaluate: (node: ASTNode, ctx: EvalContext) => CellValue,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
 ): NumericValue[] | SpreadsheetError {
   const numbers: NumericValue[] = [];
   for (const arg of args) {
@@ -40,7 +39,7 @@ export function collectNumbers(
 
     const value = evaluate(arg, ctx);
     if (isError(value)) return value;
-    if (isReferenceValue(value)) {
+    if (isArrayLikeValue(value)) {
       for (const row of value.values) {
         for (const cell of row) {
           if (isError(cell)) return cell;
@@ -72,7 +71,7 @@ export function sumNumbers(numbers: NumericValue[], ctx: EvalContext): NumericVa
 }
 
 export function getCountArg(
-  value: CellValue,
+  value: FormulaResult,
   ctx: EvalContext,
 ): number | SpreadsheetError {
   const numeric = coerceToNumeric(value, ctx.numeric);

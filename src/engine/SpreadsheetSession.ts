@@ -67,7 +67,6 @@ import {
 import {
   getMergeBounds,
   normalizeBounds,
-  resolveMergeAnchor,
   type MergeSelectionMode,
   type RectBounds,
 } from "./merge-model";
@@ -299,7 +298,7 @@ export class SpreadsheetSession {
 
     const units = new Map<string, SelectedCellUnit>();
     for (const coord of iterateSelection(this.state.selection)) {
-      const anchor = resolveMergeAnchor(sheet, coord);
+      const anchor = this.resolveCoord(coord);
       const key = cellKey(anchor.row, anchor.col);
       if (units.has(key)) continue;
       units.set(key, {
