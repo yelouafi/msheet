@@ -43,8 +43,12 @@ Generated: 2026-04-17
   - spill-child selection/edit flows continue to resolve back to the anchor
   - the UI now outlines the full spill footprint when the active selection is a spill anchor
   - spill footprint highlighting now uses a contrasted secondary accent so it reads distinctly from the active selection outline
+- Completed post-batch lookup spill follow-up:
+  - `XLOOKUP` now returns matched row/column arrays instead of rejecting 2D return arrays
+  - range-backed return arrays preserve reference slices so anchor spills stay tied to source coordinates
+  - computed return arrays now slice and spill through the same dynamic-array result pipeline
 - Next slice:
-  - next dynamic-array work beyond this batch, likely spill-aware `XLOOKUP` row/column returns or broader array functions such as `SEQUENCE`, `TRANSPOSE`, `HSTACK`, and `VSTACK`
+  - next dynamic-array work beyond this batch, likely omitted-argument parser support for `TAKE` / `DROP` or broader array functions such as `SEQUENCE`, `TRANSPOSE`, `HSTACK`, and `VSTACK`
 
 ## Concept
 
@@ -463,15 +467,15 @@ Start the next post-batch spill follow-up rather than more work inside this comp
 
 Concrete next implementation move:
 
-1. Add spill-aware `XLOOKUP` row/column return arrays
-2. Close the parser gap for omitted-argument `TAKE` / `DROP` forms such as `TAKE(A1:C3,,2)`
-3. Start the next broader array batch such as `SEQUENCE`, `TRANSPOSE`, `HSTACK`, or `VSTACK`
+1. Close the parser gap for omitted-argument `TAKE` / `DROP` forms such as `TAKE(A1:C3,,2)`
+2. Start the next broader array batch such as `SEQUENCE`, `TRANSPOSE`, `HSTACK`, or `VSTACK`
+3. Revisit the conservative spill-dependency stabilization pass if broader array adoption exposes recalculation edge cases
 
 Why this is the right next slice:
 
 - the target function set for this plan is now complete
 - the engine and UI now both expose the current spill platform end to end
-- the next highest-value gap has moved from `FILTER` to spill-aware lookup returns and the broader array-function family
+- the next highest-value gap has moved from spill-aware lookup returns to parser cleanup and the broader array-function family
 
 ## Notes
 

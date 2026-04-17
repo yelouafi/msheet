@@ -69,9 +69,9 @@ The categories below are lightly normalized from the two vendor catalogs. Excel 
 
 `AND` ✅, `FALSE` ✅, `IF` ✅, `IFERROR` ✅, `IFNA` ✅, `IFS` ✅, `LAMBDA`, `NOT` ✅, `OR` ✅, `SWITCH` ✅, `TRUE` ✅, `XOR` ✅
 
-### Lookup & Reference (21 total; 10 full, 1 partial)
+### Lookup & Reference (21 total; 11 full, 0 partial)
 
-`ADDRESS`, `AREAS`, `CHOOSE` ✅, `COLUMN` ✅, `COLUMNS` ✅, `FORMULATEXT`, `GETPIVOTDATA`, `GROUPBY`, `HLOOKUP` ✅, `INDEX` ✅, `INDIRECT`, `LOOKUP`, `MATCH` ✅, `OFFSET`, `PIVOTBY`, `ROW` ✅, `ROWS` ✅, `RTD`, `VLOOKUP` ✅, `XLOOKUP` 🟡, `XMATCH` ✅
+`ADDRESS`, `AREAS`, `CHOOSE` ✅, `COLUMN` ✅, `COLUMNS` ✅, `FORMULATEXT`, `GETPIVOTDATA`, `GROUPBY`, `HLOOKUP` ✅, `INDEX` ✅, `INDIRECT`, `LOOKUP`, `MATCH` ✅, `OFFSET`, `PIVOTBY`, `ROW` ✅, `ROWS` ✅, `RTD`, `VLOOKUP` ✅, `XLOOKUP` ✅, `XMATCH` ✅
 
 ### Math & Trig (83 total; 70 full, 1 partial)
 
@@ -119,20 +119,18 @@ The categories below are lightly normalized from the two vendor catalogs. Excel 
 
 ## Recommended Catch-up Order
 
-1. Remaining lookup spill parity after the shaping batch: spill-aware `XLOOKUP` row/column returns.
+1. Partial-parity cleanup after the shaping batch: richer `COUNT` scalar semantics, full hidden-row/nested semantics for `SUBTOTAL` / `AGGREGATE`, and omitted-argument parser support for cols-only `TAKE` / `DROP` calls such as `TAKE(A1:C3,,2)`.
 2. Broader array-spill function family after the shaping batch: `ARRAYFORMULA`, `SEQUENCE`, `TRANSPOSE`, `HSTACK`, `VSTACK`, `TOCOL`, `TOROW`, `WRAPROWS`, `WRAPCOLS`, `MAKEARRAY`, `BYROW`, `BYCOL`.
-3. Partial-parity cleanup after that spill work: richer `COUNT` scalar semantics, full hidden-row/nested semantics for `SUBTOTAL` / `AGGREGATE`, and omitted-argument parser support for cols-only `TAKE` / `DROP` calls such as `TAKE(A1:C3,,2)`.
-4. Optional UI parity polish after the current spill exposure layer: richer Excel-style spill affordances if we want to go beyond the existing anchor-resolution and spill-footprint outline behavior.
+3. Optional UI parity polish after the current spill exposure layer: richer Excel-style spill affordances if we want to go beyond the existing anchor-resolution and spill-footprint outline behavior.
 
 ## Notes on Partial Flags
 
 - `COUNT` is flagged partial because the current implementation routes all scalar args through numeric coercion, which is narrower than Excel/Sheets counting semantics for non-numeric direct arguments and mixed-type edge cases.
-- `XLOOKUP` is flagged partial because the current implementation covers scalar/vector lookup semantics, wildcard and reverse search, `if_not_found`, and localized aliases, but it does not yet spill multi-cell row/column return arrays.
 - `TAKE` is flagged partial because row slicing, row/column slicing, negative counts, computed-array results, spill-at-anchor behavior, and empty-array `#CALC!` handling are implemented, but omitted-argument forms such as `TAKE(A1:C3,,2)` are still blocked by the parser's lack of blank argument support.
 - `DROP` is flagged partial because row dropping, row/column dropping, negative counts, computed-array results, spill-at-anchor behavior, and empty-array `#CALC!` handling are implemented, but omitted-argument forms such as `DROP(A1:C3,,2)` are still blocked by the parser's lack of blank argument support.
 - `SUBTOTAL` is flagged partial because the engine currently supports the already-implemented aggregate function codes (`1`, `2`, `3`, `4`, `5`, `6`, `9`, plus `101`/`102`/`103`/`104`/`105`/`106`/`109`) but does not yet model hidden-row or nested-subtotal semantics.
 - `AGGREGATE` is flagged partial because the engine currently supports the same implemented aggregate family as `SUBTOTAL`, with basic `ignore errors` option handling, but not the full Excel function-number and option surface.
-- `CHOOSE` and `INDEX` are no longer flagged partial: the engine now preserves reference-return semantics and supports Excel-style spill-at-anchor behavior for the existing reference-return flows.
+- `CHOOSE`, `INDEX`, and `XLOOKUP` are no longer flagged partial: the engine now preserves reference-return semantics and supports Excel-style spill-at-anchor behavior for the existing reference-return flows.
 
 ## Excluded From the Main Backlog
 

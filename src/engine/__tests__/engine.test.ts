@@ -1108,6 +1108,58 @@ describe("SpreadsheetEngine cell evaluation", () => {
     });
   });
 
+  it("spills matched xlookup rows from the formula anchor", () => {
+    engine.setCellInput(sheetId, 0, 0, "apples");
+    engine.setCellInput(sheetId, 1, 0, "bananas");
+    engine.setCellInput(sheetId, 2, 0, "carrots");
+    engine.setCellInput(sheetId, 0, 1, "10");
+    engine.setCellInput(sheetId, 0, 2, "100");
+    engine.setCellInput(sheetId, 1, 1, "20");
+    engine.setCellInput(sheetId, 1, 2, "200");
+    engine.setCellInput(sheetId, 2, 1, "30");
+    engine.setCellInput(sheetId, 2, 2, "300");
+
+    engine.setCellInput(sheetId, 0, 4, '=XLOOKUP("bananas",A1:A3,B1:C3)');
+
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(20);
+    expect(cellValue(engine, sheetId, 0, 5)).toBe(200);
+    expect(engine.getCellData(sheetId, 0, 4)?.spill).toEqual({
+      kind: "anchor",
+      width: 2,
+      height: 1,
+    });
+    expect(engine.getCellData(sheetId, 0, 5)?.spill).toEqual({
+      kind: "child",
+      anchor: { row: 0, col: 4 },
+    });
+  });
+
+  it("spills matched xlookup columns from the formula anchor", () => {
+    engine.setCellInput(sheetId, 0, 0, "Q1");
+    engine.setCellInput(sheetId, 0, 1, "Q2");
+    engine.setCellInput(sheetId, 0, 2, "Q3");
+    engine.setCellInput(sheetId, 1, 0, "100");
+    engine.setCellInput(sheetId, 1, 1, "125");
+    engine.setCellInput(sheetId, 1, 2, "150");
+    engine.setCellInput(sheetId, 2, 0, "10");
+    engine.setCellInput(sheetId, 2, 1, "12.5");
+    engine.setCellInput(sheetId, 2, 2, "15");
+
+    engine.setCellInput(sheetId, 0, 4, '=XLOOKUP("Q2",A1:C1,A2:C3)');
+
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(125);
+    expect(cellValue(engine, sheetId, 1, 4)).toBe(12.5);
+    expect(engine.getCellData(sheetId, 0, 4)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 2,
+    });
+    expect(engine.getCellData(sheetId, 1, 4)?.spill).toEqual({
+      kind: "child",
+      anchor: { row: 0, col: 4 },
+    });
+  });
+
   it("returns #SPILL! when a spill target is blocked and spills once the blocker is cleared", () => {
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 1, 0, "2");

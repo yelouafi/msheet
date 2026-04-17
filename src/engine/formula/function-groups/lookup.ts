@@ -92,6 +92,20 @@ function resolveArrayLikeOperand(
     : new SpreadsheetError(ErrorType.VALUE);
 }
 
+function resolveArrayLikeResultOperand(
+  arg: ASTNode,
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
+): FormulaReferenceValue | ReturnType<typeof createArrayValue> | SpreadsheetError {
+  const ref = resolveReferenceData(arg, ctx);
+  if (!isError(ref)) return ref;
+
+  const value = evaluate(arg, ctx);
+  return isArrayLikeValue(value)
+    ? value
+    : new SpreadsheetError(ErrorType.VALUE);
+}
+
 function resolveFilterIncludeOperand(
   arg: ASTNode,
   ctx: EvalContext,
@@ -141,6 +155,24 @@ function getLookupVector(
   return new SpreadsheetError(ErrorType.VALUE);
 }
 
+function getLookupVectorInfo(
+  ref: ArrayLikeData,
+): { values: CellValue[]; lookupAxis: "row" | "col" } | SpreadsheetError {
+  if (ref.height === 1) {
+    return {
+      values: ref.values[0] ?? [],
+      lookupAxis: "col",
+    };
+  }
+  if (ref.width === 1) {
+    return {
+      values: ref.values.map((row) => row[0] ?? null),
+      lookupAxis: "row",
+    };
+  }
+  return new SpreadsheetError(ErrorType.VALUE);
+}
+
 function getLookupVectorOperand(
   arg: ASTNode,
   ctx: EvalContext,
@@ -175,6 +207,52 @@ function sliceReferenceData(
       .slice(rowIndex - 1, rowIndex - 1 + height)
       .map((row) => row.slice(colIndex - 1, colIndex - 1 + width)),
   });
+}
+
+function sliceArrayLikeValue(
+  source: FormulaReferenceValue | ReturnType<typeof createArrayValue>,
+  rowIndex: number,
+  colIndex: number,
+  height: number,
+  width: number,
+): FormulaResult | SpreadsheetError {
+  if (isReferenceValue(source)) {
+    return sliceReferenceData(source, rowIndex, colIndex, height, width);
+  }
+
+  if (rowIndex < 1 || colIndex < 1) {
+    return new SpreadsheetError(ErrorType.VALUE);
+  }
+  if ((rowIndex + height - 1) > source.height || (colIndex + width - 1) > source.width) {
+    return new SpreadsheetError(ErrorType.REF);
+  }
+
+  return createArrayValue({
+    height,
+    width,
+    values: source.values
+      .slice(rowIndex - 1, rowIndex - 1 + height)
+      .map((row) => row.slice(colIndex - 1, colIndex - 1 + width)),
+  });
+}
+
+function resolveXLookupReturnValue(
+  returnArray: FormulaReferenceValue | ReturnType<typeof createArrayValue>,
+  lookupAxis: "row" | "col",
+  lookupLength: number,
+  matchIndex: number,
+): FormulaResult | SpreadsheetError {
+  if (lookupAxis === "row") {
+    if (returnArray.height !== lookupLength) {
+      return new SpreadsheetError(ErrorType.VALUE);
+    }
+    return sliceArrayLikeValue(returnArray, matchIndex + 1, 1, 1, returnArray.width);
+  }
+
+  if (returnArray.width !== lookupLength) {
+    return new SpreadsheetError(ErrorType.VALUE);
+  }
+  return sliceArrayLikeValue(returnArray, 1, matchIndex + 1, returnArray.height, 1);
 }
 
 function getPositiveIndexArg(
@@ -1373,14 +1451,13 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         return new SpreadsheetError(ErrorType.VALUE);
       }
 
-      const lookupVector = getLookupVectorOperand(args[1], ctx, evaluate);
+      const lookupArray = resolveArrayLikeOperand(args[1], ctx, evaluate);
+      if (isError(lookupArray)) return lookupArray;
+      const lookupVector = getLookupVectorInfo(lookupArray);
       if (isError(lookupVector)) return lookupVector;
 
-      const returnVector = getLookupVectorOperand(args[2], ctx, evaluate);
-      if (isError(returnVector)) return returnVector;
-      if (lookupVector.length !== returnVector.length) {
-        return new SpreadsheetError(ErrorType.VALUE);
-      }
+      const returnArray = resolveArrayLikeResultOperand(args[2], ctx, evaluate);
+      if (isError(returnArray)) return returnArray;
 
       const matchMode = getXMatchMode(args[4], ctx, evaluate);
       if (isError(matchMode)) return matchMode;
@@ -1389,7 +1466,13 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (isError(searchMode)) return searchMode;
 
       const lookupValue = evaluate(args[0], ctx);
-      const matchIndex = findXMatchIndex(lookupValue, lookupVector, matchMode, searchMode, ctx);
+      const matchIndex = findXMatchIndex(
+        lookupValue,
+        lookupVector.values,
+        matchMode,
+        searchMode,
+        ctx,
+      );
       if (isError(matchIndex)) {
         if (matchIndex.type === ErrorType.NA && args[3]) {
           return evaluate(args[3], ctx);
@@ -1397,7 +1480,12 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         return matchIndex;
       }
 
-      return returnVector[matchIndex] ?? null;
+      return resolveXLookupReturnValue(
+        returnArray,
+        lookupVector.lookupAxis,
+        lookupVector.values.length,
+        matchIndex,
+      );
     },
   },
 ];

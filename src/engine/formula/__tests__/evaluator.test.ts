@@ -1749,6 +1749,67 @@ describe("evaluator", () => {
       expect(evalFormula('XLOOKUP("pears", A1:A4, B1:B4, "missing")', cells)).toBe("missing");
     });
 
+    it("returns row and column array results for spill-aware xlookup matches", () => {
+      const cells = {
+        "0,0": "apples",
+        "1,0": "bananas",
+        "2,0": "carrots",
+        "0,1": 10,
+        "0,2": 100,
+        "1,1": 20,
+        "1,2": 200,
+        "2,1": 30,
+        "2,2": 300,
+        "4,0": "Q1",
+        "4,1": "Q2",
+        "4,2": "Q3",
+        "5,0": 1000,
+        "5,1": 1250,
+        "5,2": 1500,
+        "6,0": 10,
+        "6,1": 12.5,
+        "6,2": 15,
+      };
+
+      let result = evaluate(parse(tokenize('XLOOKUP("bananas", A1:A3, B1:C3)')), makeContext(cells));
+      expect(isReferenceValue(result)).toBe(true);
+      if (!isReferenceValue(result)) {
+        throw new Error("Expected a reference result");
+      }
+      expect(result.height).toBe(1);
+      expect(result.width).toBe(2);
+      expect(result.values.map((row) => row.map((cell) => unwrapCellValue(cell ?? null)))).toEqual([
+        [20, 200],
+      ]);
+
+      result = evaluate(parse(tokenize('XLOOKUP("Q2", A5:C5, A6:C7)')), makeContext(cells));
+      expect(isReferenceValue(result)).toBe(true);
+      if (!isReferenceValue(result)) {
+        throw new Error("Expected a reference result");
+      }
+      expect(result.height).toBe(2);
+      expect(result.width).toBe(1);
+      expect(result.values.map((row) => row.map((cell) => unwrapCellValue(cell ?? null)))).toEqual([
+        [1250],
+        [12.5],
+      ]);
+
+      result = evaluate(
+        parse(tokenize('XLOOKUP("bananas", A1:A3, CHOOSECOLS(B1:D3,3,1))')),
+        makeContext({
+          ...cells,
+          "0,3": 1000,
+          "1,3": 2000,
+          "2,3": 3000,
+        }),
+      );
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(result.values)).toEqual([[2000, 20]]);
+    });
+
     it("returns spreadsheet errors for invalid lookup coordinates and misses", () => {
       const cells = {
         "0,0": "apples",
@@ -1773,7 +1834,7 @@ describe("evaluator", () => {
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
 
-      result = evalFormula('XLOOKUP("apples", A1:A2, B1:C2)', cells);
+      result = evalFormula('XLOOKUP("apples", A1:A2, B1:C1)', cells);
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
 
