@@ -1,7 +1,14 @@
 import type { FormulaFunctionDefinition } from "../function-definition";
 import type { EvalContext } from "../evaluator";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
-import { liftBinary, liftTernary, liftUnary } from "../array-lifting";
+import {
+  createLiftedArrayValue,
+  getLiftedElement,
+  liftBinary,
+  liftTernary,
+  liftUnary,
+  resolveArrayLiftShape,
+} from "../array-lifting";
 import { coerceToNumeric, coerceToText, isTruthyCellValue, isTruthyValue } from "../coercion";
 import { isArrayLikeValue, type FormulaResult } from "../reference-value";
 import { extractLambdaDefinition } from "../lambda";
@@ -22,6 +29,74 @@ function valuesAreEqual(
   }
 
   return ctx.numeric.equals(leftNumeric, rightNumeric);
+}
+
+function liftIfsBranches(
+  conditions: readonly FormulaResult[],
+  values: readonly FormulaResult[],
+  ctx: EvalContext,
+): FormulaResult {
+  const shape = resolveArrayLiftShape([...conditions, ...values]);
+  if (isError(shape)) return shape;
+  if (shape === null) return new SpreadsheetError(ErrorType.VALUE);
+
+  return createLiftedArrayValue(shape, (position) => {
+    for (let index = 0; index < conditions.length; index += 1) {
+      const conditionCell = getLiftedElement(
+        conditions[index],
+        position.rowIndex,
+        position.colIndex,
+      );
+      if (isError(conditionCell)) return conditionCell;
+      if (isTruthyCellValue(conditionCell, ctx.numeric)) {
+        return getLiftedElement(values[index], position.rowIndex, position.colIndex);
+      }
+    }
+
+    return new SpreadsheetError(ErrorType.NA, "IFS did not find a matching condition");
+  });
+}
+
+function liftSwitchCases(
+  expression: FormulaResult,
+  caseValues: readonly FormulaResult[],
+  resultValues: readonly FormulaResult[],
+  defaultValue: FormulaResult | null,
+  ctx: EvalContext,
+): FormulaResult {
+  const liftedInputs = defaultValue === null
+    ? [expression, ...caseValues, ...resultValues]
+    : [expression, ...caseValues, ...resultValues, defaultValue];
+  const shape = resolveArrayLiftShape(liftedInputs);
+  if (isError(shape)) return shape;
+  if (shape === null) return new SpreadsheetError(ErrorType.VALUE);
+
+  return createLiftedArrayValue(shape, (position) => {
+    const expressionCell = getLiftedElement(
+      expression,
+      position.rowIndex,
+      position.colIndex,
+    );
+    if (isError(expressionCell)) return expressionCell;
+
+    for (let index = 0; index < caseValues.length; index += 1) {
+      const caseCell = getLiftedElement(
+        caseValues[index],
+        position.rowIndex,
+        position.colIndex,
+      );
+      if (isError(caseCell)) return caseCell;
+      if (valuesAreEqual(expressionCell, caseCell, ctx)) {
+        return getLiftedElement(resultValues[index], position.rowIndex, position.colIndex);
+      }
+    }
+
+    if (defaultValue !== null) {
+      return getLiftedElement(defaultValue, position.rowIndex, position.colIndex);
+    }
+
+    return new SpreadsheetError(ErrorType.NA, "SWITCH did not find a matching case");
+  });
 }
 
 export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
@@ -210,15 +285,33 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
         return new SpreadsheetError(ErrorType.VALUE, "IFS requires condition/value pairs");
       }
 
+      const conditions: FormulaResult[] = [];
+      let arrayMode = false;
+
       for (let index = 0; index < args.length; index += 2) {
         const condition = evaluate(args[index], ctx);
-        if (isError(condition)) return condition;
+        if (!arrayMode && isError(condition)) return condition;
+        conditions.push(condition);
+
+        if (arrayMode) continue;
+        if (isArrayLikeValue(condition)) {
+          arrayMode = true;
+          continue;
+        }
         if (isTruthyValue(condition, ctx.numeric)) {
           return evaluate(args[index + 1], ctx);
         }
       }
 
-      return new SpreadsheetError(ErrorType.NA, "IFS did not find a matching condition");
+      if (!arrayMode) {
+        return new SpreadsheetError(ErrorType.NA, "IFS did not find a matching condition");
+      }
+
+      const values = args
+        .filter((_arg, index) => index % 2 === 1)
+        .map((arg) => evaluate(arg, ctx));
+
+      return liftIfsBranches(conditions, values, ctx);
     },
   },
   {
@@ -240,20 +333,39 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       const hasDefault = (args.length - 1) % 2 === 1;
       const defaultIndex = hasDefault ? args.length - 1 : -1;
       const pairEnd = hasDefault ? defaultIndex : args.length;
+      const caseValues: FormulaResult[] = [];
+      let arrayMode = isArrayLikeValue(expression);
 
       for (let index = 1; index < pairEnd; index += 2) {
         const caseValue = evaluate(args[index], ctx);
-        if (isError(caseValue)) return caseValue;
+        if (!arrayMode && isError(caseValue)) return caseValue;
+        caseValues.push(caseValue);
+
+        if (arrayMode) continue;
+        if (isArrayLikeValue(caseValue)) {
+          arrayMode = true;
+          continue;
+        }
         if (valuesAreEqual(expression, caseValue, ctx)) {
           return evaluate(args[index + 1], ctx);
         }
       }
 
-      if (hasDefault) {
-        return evaluate(args[defaultIndex], ctx);
+      if (!arrayMode) {
+        if (hasDefault) {
+          return evaluate(args[defaultIndex], ctx);
+        }
+
+        return new SpreadsheetError(ErrorType.NA, "SWITCH did not find a matching case");
       }
 
-      return new SpreadsheetError(ErrorType.NA, "SWITCH did not find a matching case");
+      const resultValues: FormulaResult[] = [];
+      for (let index = 2; index < pairEnd; index += 2) {
+        resultValues.push(evaluate(args[index], ctx));
+      }
+
+      const defaultValue = hasDefault ? evaluate(args[defaultIndex], ctx) : null;
+      return liftSwitchCases(expression, caseValues, resultValues, defaultValue, ctx);
     },
   },
   {

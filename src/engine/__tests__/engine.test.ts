@@ -1356,6 +1356,87 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 2, 3)).toBe(30);
   });
 
+  it("spills lifted IFS results, ignores unselected condition errors, and recalculates after edits", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 1, 0, "0");
+    engine.setCellInput(sheetId, 2, 0, "0");
+    engine.setCellInput(sheetId, 0, 1, "10");
+    engine.setCellInput(sheetId, 1, 1, "20");
+    engine.setCellInput(sheetId, 2, 1, "30");
+    engine.setCellInput(sheetId, 0, 2, "=NA()");
+    engine.setCellInput(sheetId, 1, 2, "1");
+    engine.setCellInput(sheetId, 2, 2, "0");
+    engine.setCellInput(sheetId, 0, 3, "100");
+    engine.setCellInput(sheetId, 1, 3, "=1/0");
+    engine.setCellInput(sheetId, 2, 3, "300");
+    engine.setCellInput(sheetId, 0, 4, "1000");
+    engine.setCellInput(sheetId, 1, 4, "2000");
+    engine.setCellInput(sheetId, 2, 4, "3000");
+    engine.setCellInput(sheetId, 0, 6, "=IFS(A1:A3>0,B1:B3,C1:C3>0,D1:D3,TRUE,E1:E3)");
+
+    expect(cellValue(engine, sheetId, 0, 6)).toBe(10);
+    expect(engine.getCellData(sheetId, 1, 6)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 1, 6)?.value as SpreadsheetError).type).toBe(ErrorType.DIV0);
+    expect(cellValue(engine, sheetId, 2, 6)).toBe(3000);
+    expect(engine.getCellData(sheetId, 0, 6)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 3,
+    });
+
+    engine.setCellInput(sheetId, 2, 2, "2");
+
+    expect(cellValue(engine, sheetId, 0, 6)).toBe(10);
+    expect((engine.getCellData(sheetId, 1, 6)?.value as SpreadsheetError).type).toBe(ErrorType.DIV0);
+    expect(cellValue(engine, sheetId, 2, 6)).toBe(300);
+  });
+
+  it("spills lifted SWITCH results, ignores later case errors, and recalculates after expression edits", () => {
+    engine.setCellInput(sheetId, 0, 0, "a");
+    engine.setCellInput(sheetId, 1, 0, "b");
+    engine.setCellInput(sheetId, 2, 0, "c");
+    engine.setCellInput(sheetId, 3, 0, "d");
+    engine.setCellInput(sheetId, 0, 1, "a");
+    engine.setCellInput(sheetId, 1, 1, "x");
+    engine.setCellInput(sheetId, 2, 1, "z");
+    engine.setCellInput(sheetId, 3, 1, "w");
+    engine.setCellInput(sheetId, 0, 2, "10");
+    engine.setCellInput(sheetId, 1, 2, "20");
+    engine.setCellInput(sheetId, 2, 2, "30");
+    engine.setCellInput(sheetId, 3, 2, "40");
+    engine.setCellInput(sheetId, 0, 3, "=NA()");
+    engine.setCellInput(sheetId, 1, 3, "b");
+    engine.setCellInput(sheetId, 2, 3, "c");
+    engine.setCellInput(sheetId, 3, 3, "q");
+    engine.setCellInput(sheetId, 0, 4, "100");
+    engine.setCellInput(sheetId, 1, 4, "=1/0");
+    engine.setCellInput(sheetId, 2, 4, "300");
+    engine.setCellInput(sheetId, 3, 4, "400");
+    engine.setCellInput(sheetId, 0, 5, "1000");
+    engine.setCellInput(sheetId, 1, 5, "2000");
+    engine.setCellInput(sheetId, 2, 5, "3000");
+    engine.setCellInput(sheetId, 3, 5, "4000");
+    engine.setCellInput(sheetId, 0, 7, "=SWITCH(A1:A4,B1:B4,C1:C4,D1:D4,E1:E4,F1:F4)");
+
+    expect(cellValue(engine, sheetId, 0, 7)).toBe(10);
+    expect(engine.getCellData(sheetId, 1, 7)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 1, 7)?.value as SpreadsheetError).type).toBe(ErrorType.DIV0);
+    expect(cellValue(engine, sheetId, 2, 7)).toBe(300);
+    expect(cellValue(engine, sheetId, 3, 7)).toBe(4000);
+    expect(engine.getCellData(sheetId, 0, 7)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 4,
+    });
+
+    engine.setCellInput(sheetId, 3, 0, "w");
+
+    expect(cellValue(engine, sheetId, 0, 7)).toBe(10);
+    expect((engine.getCellData(sheetId, 1, 7)?.value as SpreadsheetError).type).toBe(ErrorType.DIV0);
+    expect(cellValue(engine, sheetId, 2, 7)).toBe(300);
+    expect(cellValue(engine, sheetId, 3, 7)).toBe(40);
+  });
+
   it("spills lifted VALUE results and preserves per-cell parse errors", () => {
     engine.setCellInput(sheetId, 0, 0, "1.5");
     engine.setCellInput(sheetId, 1, 0, "2024-01-02 15:04:05");

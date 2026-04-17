@@ -704,6 +704,86 @@ describe("evaluator", () => {
       expect((values[3][0] as SpreadsheetError).type).toBe(ErrorType.NA);
     });
 
+    it("lifts IFS over array conditions with per-cell matching", () => {
+      const cells = {
+        "0,0": 1,
+        "1,0": 0,
+        "2,0": 0,
+        "0,1": 10,
+        "1,1": 20,
+        "2,1": 30,
+        "0,2": new SpreadsheetError(ErrorType.NA),
+        "1,2": 1,
+        "2,2": 0,
+        "0,3": 100,
+        "1,3": new SpreadsheetError(ErrorType.DIV0),
+        "2,3": 300,
+        "0,4": 1000,
+        "1,4": 2000,
+        "2,4": 3000,
+      };
+
+      const result = evaluate(
+        parse(tokenize("IFS(A1:A3>0,B1:B3,C1:C3>0,D1:D3,TRUE,E1:E3)")),
+        makeContext(cells),
+      );
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+
+      const values = unwrapMatrix(result.values);
+      expect(values[0][0]).toBe(10);
+      expect(values[1][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[1][0] as SpreadsheetError).type).toBe(ErrorType.DIV0);
+      expect(values[2][0]).toBe(3000);
+    });
+
+    it("lifts SWITCH over array expressions and cases with per-cell matching", () => {
+      const cells = {
+        "0,0": "a",
+        "1,0": "b",
+        "2,0": "c",
+        "3,0": "d",
+        "0,1": "a",
+        "1,1": "x",
+        "2,1": "z",
+        "3,1": "w",
+        "0,2": 10,
+        "1,2": 20,
+        "2,2": 30,
+        "3,2": 40,
+        "0,3": new SpreadsheetError(ErrorType.NA),
+        "1,3": "b",
+        "2,3": "c",
+        "3,3": "q",
+        "0,4": 100,
+        "1,4": new SpreadsheetError(ErrorType.DIV0),
+        "2,4": 300,
+        "3,4": 400,
+        "0,5": 1000,
+        "1,5": 2000,
+        "2,5": 3000,
+        "3,5": 4000,
+      };
+
+      const result = evaluate(
+        parse(tokenize("SWITCH(A1:A4,B1:B4,C1:C4,D1:D4,E1:E4,F1:F4)")),
+        makeContext(cells),
+      );
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+
+      const values = unwrapMatrix(result.values);
+      expect(values[0][0]).toBe(10);
+      expect(values[1][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[1][0] as SpreadsheetError).type).toBe(ErrorType.DIV0);
+      expect(values[2][0]).toBe(300);
+      expect(values[3][0]).toBe(4000);
+    });
+
     it("returns #VALUE! for mismatched lifted logical helper shapes", () => {
       const cells = {
         "0,0": 1,
@@ -718,6 +798,14 @@ describe("evaluator", () => {
       expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
 
       result = evaluate(parse(tokenize("IFERROR(A1:A3,B1:B2)")), makeContext(cells));
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evaluate(parse(tokenize("IFS(A1:A3>0,B1:B2,TRUE,0)")), makeContext(cells));
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evaluate(parse(tokenize("SWITCH(A1:A3,B1:B2,1,0)")), makeContext(cells));
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
     });
@@ -1308,6 +1396,22 @@ describe("evaluator", () => {
       expect(evalFormula("XOR(TRUE, 0, 2)")).toBe(false);
       expect(evalFormula("XOR(TRUE, FALSE, 2)")).toBe(false);
       expect(evalFormula("XOR(TRUE, FALSE, FALSE)")).toBe(true);
+    });
+
+    it("keeps AND and OR from spilling over range inputs", () => {
+      const cells = {
+        "0,0": 1,
+        "1,0": 0,
+        "2,0": 2,
+      };
+
+      const andResult = evaluate(parse(tokenize("AND(A1:A3)")), makeContext(cells));
+      const orResult = evaluate(parse(tokenize("OR(A1:A3)")), makeContext(cells));
+
+      expect(isArrayValue(andResult)).toBe(false);
+      expect(isArrayValue(orResult)).toBe(false);
+      expect(andResult).toBe(true);
+      expect(orResult).toBe(true);
     });
 
     it("IFS returns the first matching branch and evaluates lazily", () => {

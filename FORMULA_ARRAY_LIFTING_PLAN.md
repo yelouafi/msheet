@@ -38,8 +38,13 @@ Generated: 2026-04-17
   - migrated `IF`, `IFERROR`, `IFNA`, and `NOT` in `src/engine/formula/function-groups/logical.ts`
   - preserved scalar `IF` laziness while adding array-aware per-cell branch selection for array conditions
   - landed evaluator coverage for lifted logical branching, per-cell error replacement, `NOT` masks, and mismatch handling, plus engine spill coverage for `IF(A1:A3>0,B1:B3,C1:C3)` recalculation
+- Completed Phase 5 logical branching follow-up batch:
+  - migrated `IFS` and `SWITCH` in `src/engine/formula/function-groups/logical.ts`
+  - preserved scalar laziness for scalar-only calls while adding array-aware per-cell branch and case selection when conditions or cases are array-like
+  - kept reducer-style logical helpers `AND`, `OR`, and `XOR` conservative and non-spilling in this batch
+  - landed evaluator coverage for lifted `IFS` / `SWITCH`, mismatch handling, and reducer non-spill guardrails, plus engine spill coverage for `IFS(...)` and `SWITCH(...)` recalculation
 - Current next slice:
-  - Phase 5 broader parity follow-up for the remaining logical and smaller scalar-only helper tails
+  - Phase 5 broader parity follow-up for the smaller scalar-only helper tails while keeping reducer-style logical semantics explicit
 
 ## Current gap
 
@@ -52,7 +57,7 @@ Generated: 2026-04-17
     - information: `ISNUMBER`, `ISTEXT`, `ISERROR`, `ISERR`, `ISNA`, `ISBLANK`
     - unary math/date/conversion: `ABS`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `INT`, `TRUNC`, `YEAR`, `MONTH`, `DAY`, `VALUE`, `DATEVALUE`, `TIMEVALUE`
 - The remaining parity gap is narrower and more specific:
-  - some logical helpers still consume array-like inputs scalar-only, especially `IFS`, `AND`, `OR`, `XOR`, and `SWITCH`
+  - reducer-style logical helpers still intentionally keep their conservative scalar/reducer behavior, especially `AND`, `OR`, and `XOR`
   - a smaller tail of lower-priority text helpers still follows scalar-only paths, especially `ARABIC`, `CHAR`, `CODE`, `CONCATENATE` / `CONCAT`, `ROMAN`, and `T`
   - advanced non-scalar broadcasting beyond scalar-vs-array / same-shape array-vs-array is still intentionally unsupported
 - Representative current evaluator behavior:
@@ -63,7 +68,7 @@ Generated: 2026-04-17
   - `A1:A3&"!"` and `A1:A3+1` spill element-wise results
   - `FILTER(B1:C3,ISNUMBER(SEARCH(A5,A1:A3)),"No Match")` works end to end
   - `LEFT(A1:A3,B1:B3)`, `SUBSTITUTE(A1:A3,D1:D3,E1:E3)`, and `REPT(H1:H3,B1:B3)` now spill element-wise results
-  - `IF(A1:A3>0,B1:B3,C1:C3)`, `IFERROR(VALUE(A1:A3),B1:B3)`, `IFNA(C1:C3,D1:D3)`, and `NOT(A1:A4)` now spill element-wise results
+  - `IF(A1:A3>0,B1:B3,C1:C3)`, `IFERROR(VALUE(A1:A3),B1:B3)`, `IFNA(C1:C3,D1:D3)`, `NOT(A1:A4)`, `IFS(A1:A3>0,B1:B3,C1:C3>0,D1:D3,TRUE,E1:E3)`, and `SWITCH(A1:A4,B1:B4,C1:C4,D1:D4,E1:E4,F1:F4)` now spill element-wise results
   - `ROUND(A1:A3,B1:B2)` still returns `#VALUE!` because mismatched non-scalar shapes are intentionally rejected in v1
 
 ## Goals
@@ -418,9 +423,12 @@ Implemented in the current codebase:
 
 Status: in progress.
 
-With Phases 3 and 4 landed plus the Phase 5 text and first logical slices complete, decide whether to continue with:
+With Phases 3 and 4 landed plus the Phase 5 text and both logical branching slices complete, decide whether to continue with:
 
-- more selective logical lifting such as `IFS`, `AND`, `OR`, `XOR`, and `SWITCH`
+- reducer-style logical follow-up only if stronger parity evidence justifies it:
+  - `AND`
+  - `OR`
+  - `XOR`
 - smaller remaining text follow-up if parity evidence justifies it:
   - `ARABIC`
   - `CHAR`
@@ -436,10 +444,10 @@ This phase should be driven by actual remaining parity gaps, not by a blanket "m
 Implemented in the current codebase:
 
 - [`src/engine/formula/function-groups/text.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/text.ts:1) now lifts `LEFT`, `RIGHT`, `MID`, `SUBSTITUTE`, `REPLACE`, `PROPER`, and `REPT`
-- [`src/engine/formula/function-groups/logical.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/logical.ts:1) now lifts `IF`, `IFERROR`, `IFNA`, and `NOT` while preserving scalar `IF` laziness
+- [`src/engine/formula/function-groups/logical.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/logical.ts:1) now lifts `IF`, `IFERROR`, `IFNA`, `NOT`, `IFS`, and `SWITCH` while preserving scalar laziness for scalar-only logical branching calls
 - [`src/engine/formula/array-lifting.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/array-lifting.ts:1) now includes `liftQuaternary(...)` for shared 4-operand element-wise mapping
-- [`src/engine/formula/__tests__/evaluator.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/evaluator.test.ts:1) now covers the remaining text helper batch plus the first logical batch, mismatch `#VALUE!`, scalar laziness, and per-cell validation/error handling
-- [`src/engine/__tests__/engine.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/__tests__/engine.test.ts:1) now covers spilled `LEFT(A1:A3,B1:B3)` and `IF(A1:A3>0,B1:B3,C1:C3)` recalculation plus per-cell validation/error behavior
+- [`src/engine/formula/__tests__/evaluator.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/evaluator.test.ts:1) now covers the remaining text helper batch plus both logical branching batches, mismatch `#VALUE!`, scalar laziness, and reducer non-spill guardrails
+- [`src/engine/__tests__/engine.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/__tests__/engine.test.ts:1) now covers spilled `LEFT(A1:A3,B1:B3)`, `IF(A1:A3>0,B1:B3,C1:C3)`, `IFS(...)`, and `SWITCH(...)` recalculation plus per-cell validation/error behavior
 
 ## Suggested code touch points
 
@@ -548,7 +556,8 @@ Status: in progress.
 - landed the highest-value remaining text helper batch: `LEFT`, `RIGHT`, `MID`, `SUBSTITUTE`, `REPLACE`, `PROPER`, and `REPT`
 - added shared quaternary lifting support plus focused evaluator/engine coverage for mismatch and per-cell validation behavior
 - landed the first logical batch: `IF`, `IFERROR`, `IFNA`, and `NOT`, while preserving scalar `IF` laziness
-- next follow-up should focus on the remaining logical tail before broadening again
+- landed the second logical branching batch: `IFS` and `SWITCH`, while keeping `AND` / `OR` / `XOR` conservative
+- next follow-up should focus on the smaller scalar-only helper tail unless new parity evidence justifies broader reducer semantics
 
 ## Exit criteria for the first milestone
 
@@ -565,17 +574,17 @@ The first milestone is done when all of the following are true:
 
 ## Recommended next coding step
 
-Start the next Phase 5 sub-slice with the remaining logical tail, but keep it narrow and test-driven.
+Start the next Phase 5 sub-slice with the smaller scalar-only helper tail, and keep it narrow and test-driven.
 
 Concrete next move:
 
-1. Add failing evaluator and engine tests for the next logical tail where semantics are still scalar-only, likely starting with one reduction-style contrast plus one branching-style helper such as `IFS` or `SWITCH`.
-2. Migrate only the subset whose element-wise semantics are clear, keeping reducer semantics such as `AND` / `OR` conservative unless we have strong parity evidence.
-3. Re-evaluate the smaller remaining text tail only after the remaining logical branching semantics are stable.
+1. Add failing evaluator and engine tests for one low-risk text helper slice that still scalarizes today, likely starting with `CHAR`, `CODE`, `T`, or `CONCATENATE` / `CONCAT`.
+2. Migrate only the subset whose element-wise semantics are clear, keeping reducer-style logical helpers such as `AND` / `OR` / `XOR` conservative unless we have stronger parity evidence.
+3. Leave advanced broadcasting out of scope and re-evaluate the remaining `ARABIC` / `ROMAN` parity questions separately if real formulas justify them.
 
 Why this is the right next slice:
 
-- it targets the biggest remaining user-visible logical composition gaps after the shipped `IF` / `IFERROR` / `IFNA` / `NOT` slice without reopening core evaluator/coercion work
+- it picks off the remaining easy-win scalar helper gaps after the shipped logical branching work without reopening core evaluator/coercion work
 - it keeps reducer-style logical semantics explicit instead of accidentally broadening them under a blanket lifting policy
 - it keeps the next review small enough to reason about function-by-function semantics and reducer guardrails
 
