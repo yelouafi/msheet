@@ -503,6 +503,75 @@ describe("evaluator", () => {
       expect(values[2][0]).toBe("gam");
     });
 
+    it("lifts CHAR, CODE, and T over arrays", () => {
+      const cells = {
+        "0,0": 65,
+        "1,0": 66,
+        "2,0": 0,
+        "3,0": new SpreadsheetError(ErrorType.NA),
+        "0,1": "Alpha",
+        "1,1": "",
+        "2,1": new SpreadsheetError(ErrorType.DIV0),
+        "3,1": "beta",
+        "0,2": "hello",
+        "1,2": 42,
+        "2,2": true,
+        "3,2": new SpreadsheetError(ErrorType.VALUE),
+      };
+      const context = makeContext(cells);
+
+      let result = evaluate(parse(tokenize("CHAR(A1:A4)")), context);
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      let values = unwrapMatrix(result.values);
+      expect(values[0][0]).toBe("A");
+      expect(values[1][0]).toBe("B");
+      expect(values[2][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[2][0] as SpreadsheetError).type).toBe(ErrorType.VALUE);
+      expect(values[3][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[3][0] as SpreadsheetError).type).toBe(ErrorType.NA);
+
+      result = evaluate(parse(tokenize("CODE(B1:B4)")), context);
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      values = unwrapMatrix(result.values);
+      expect(values[0][0]).toBe(65);
+      expect(values[1][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[1][0] as SpreadsheetError).type).toBe(ErrorType.VALUE);
+      expect(values[2][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[2][0] as SpreadsheetError).type).toBe(ErrorType.DIV0);
+      expect(values[3][0]).toBe(98);
+
+      result = evaluate(parse(tokenize("T(C1:C4)")), context);
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      values = unwrapMatrix(result.values);
+      expect(values[0][0]).toBe("hello");
+      expect(values[1][0]).toBe("");
+      expect(values[2][0]).toBe("");
+      expect(values[3][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[3][0] as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    });
+
+    it("keeps CONCAT scalar while flattening array inputs in row-major order", () => {
+      const cells = {
+        "0,0": "a1",
+        "0,1": "b1",
+        "1,0": "a2",
+        "1,1": "b2",
+      };
+
+      const result = evaluate(parse(tokenize('CONCAT(A1:B2,"!")')), makeContext(cells));
+      expect(isArrayValue(result)).toBe(false);
+      expect(result).toBe("a1b1a2b2!");
+    });
+
     it("lifts FIND and EXACT over arrays, including array start positions", () => {
       const cells = {
         "0,0": "apple",

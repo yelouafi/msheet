@@ -43,8 +43,12 @@ Generated: 2026-04-17
   - preserved scalar laziness for scalar-only calls while adding array-aware per-cell branch and case selection when conditions or cases are array-like
   - kept reducer-style logical helpers `AND`, `OR`, and `XOR` conservative and non-spilling in this batch
   - landed evaluator coverage for lifted `IFS` / `SWITCH`, mismatch handling, and reducer non-spill guardrails, plus engine spill coverage for `IFS(...)` and `SWITCH(...)` recalculation
+- Completed Phase 5 low-risk scalar text helper batch:
+  - migrated `CHAR`, `CODE`, and `T` in `src/engine/formula/function-groups/text.ts` onto the shared unary lifting path
+  - made `CONCATENATE` / `CONCAT` range-aware by flattening array-like inputs in row-major order into one scalar string instead of top-left scalarizing them
+  - landed evaluator coverage plus engine spill / recalc coverage for lifted `CHAR` / `CODE` / `T`, and scalar engine coverage for `CONCAT(A1:B2,"!")`
 - Current next slice:
-  - Phase 5 broader parity follow-up for the smaller scalar-only helper tails while keeping reducer-style logical semantics explicit
+  - Phase 5 broader parity follow-up for the remaining Roman numeral helpers and any later parity evidence, while keeping reducer-style logical semantics explicit
 
 ## Current gap
 
@@ -58,7 +62,7 @@ Generated: 2026-04-17
     - unary math/date/conversion: `ABS`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `INT`, `TRUNC`, `YEAR`, `MONTH`, `DAY`, `VALUE`, `DATEVALUE`, `TIMEVALUE`
 - The remaining parity gap is narrower and more specific:
   - reducer-style logical helpers still intentionally keep their conservative scalar/reducer behavior, especially `AND`, `OR`, and `XOR`
-  - a smaller tail of lower-priority text helpers still follows scalar-only paths, especially `ARABIC`, `CHAR`, `CODE`, `CONCATENATE` / `CONCAT`, `ROMAN`, and `T`
+  - the remaining lower-priority text tail is mostly the Roman numeral pair `ARABIC` / `ROMAN`
   - advanced non-scalar broadcasting beyond scalar-vs-array / same-shape array-vs-array is still intentionally unsupported
 - Representative current evaluator behavior:
   - `LEN(A1:A3)` spills lengths
@@ -68,7 +72,9 @@ Generated: 2026-04-17
   - `A1:A3&"!"` and `A1:A3+1` spill element-wise results
   - `FILTER(B1:C3,ISNUMBER(SEARCH(A5,A1:A3)),"No Match")` works end to end
   - `LEFT(A1:A3,B1:B3)`, `SUBSTITUTE(A1:A3,D1:D3,E1:E3)`, and `REPT(H1:H3,B1:B3)` now spill element-wise results
+  - `CHAR(A1:A4)`, `CODE(B1:B4)`, and `T(C1:C4)` now spill element-wise results
   - `IF(A1:A3>0,B1:B3,C1:C3)`, `IFERROR(VALUE(A1:A3),B1:B3)`, `IFNA(C1:C3,D1:D3)`, `NOT(A1:A4)`, `IFS(A1:A3>0,B1:B3,C1:C3>0,D1:D3,TRUE,E1:E3)`, and `SWITCH(A1:A4,B1:B4,C1:C4,D1:D4,E1:E4,F1:F4)` now spill element-wise results
+  - `CONCAT(A1:B2,"!")` stays scalar and flattens the referenced range in row-major order
   - `ROUND(A1:A3,B1:B2)` still returns `#VALUE!` because mismatched non-scalar shapes are intentionally rejected in v1
 
 ## Goals
@@ -431,11 +437,7 @@ With Phases 3 and 4 landed plus the Phase 5 text and both logical branching slic
   - `XOR`
 - smaller remaining text follow-up if parity evidence justifies it:
   - `ARABIC`
-  - `CHAR`
-  - `CODE`
-  - `CONCATENATE` / `CONCAT`
   - `ROMAN`
-  - `T`
 - more math/date functions
 - more advanced broadcasting if real formulas justify it
 
@@ -443,11 +445,11 @@ This phase should be driven by actual remaining parity gaps, not by a blanket "m
 
 Implemented in the current codebase:
 
-- [`src/engine/formula/function-groups/text.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/text.ts:1) now lifts `LEFT`, `RIGHT`, `MID`, `SUBSTITUTE`, `REPLACE`, `PROPER`, and `REPT`
+- [`src/engine/formula/function-groups/text.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/text.ts:1) now lifts `LEFT`, `RIGHT`, `MID`, `SUBSTITUTE`, `REPLACE`, `PROPER`, `REPT`, `CHAR`, `CODE`, and `T`, while `CONCATENATE` / `CONCAT` flatten array-like inputs into one scalar result
 - [`src/engine/formula/function-groups/logical.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/logical.ts:1) now lifts `IF`, `IFERROR`, `IFNA`, `NOT`, `IFS`, and `SWITCH` while preserving scalar laziness for scalar-only logical branching calls
 - [`src/engine/formula/array-lifting.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/array-lifting.ts:1) now includes `liftQuaternary(...)` for shared 4-operand element-wise mapping
-- [`src/engine/formula/__tests__/evaluator.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/evaluator.test.ts:1) now covers the remaining text helper batch plus both logical branching batches, mismatch `#VALUE!`, scalar laziness, and reducer non-spill guardrails
-- [`src/engine/__tests__/engine.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/__tests__/engine.test.ts:1) now covers spilled `LEFT(A1:A3,B1:B3)`, `IF(A1:A3>0,B1:B3,C1:C3)`, `IFS(...)`, and `SWITCH(...)` recalculation plus per-cell validation/error behavior
+- [`src/engine/formula/__tests__/evaluator.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/evaluator.test.ts:1) now covers the remaining text helper batches plus both logical branching batches, mismatch `#VALUE!`, scalar laziness, reducer non-spill guardrails, and `CONCAT` range flattening
+- [`src/engine/__tests__/engine.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/__tests__/engine.test.ts:1) now covers spilled `LEFT(A1:A3,B1:B3)`, `CHAR(A1:A4)`, `CODE(B1:B4)`, `T(C1:C4)`, `IF(A1:A3>0,B1:B3,C1:C3)`, `IFS(...)`, and `SWITCH(...)` recalculation plus scalar `CONCAT` range behavior
 
 ## Suggested code touch points
 
@@ -476,7 +478,7 @@ Already completed coverage:
 - [`src/engine/formula/__tests__/array-lifting.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/array-lifting.test.ts:1) now covers scalar preservation, scalar/array broadcasting, same-shape validation, computed-array construction, default per-cell error propagation, ternary opt-out behavior, and quaternary mappings
 - [`src/engine/formula/__tests__/coercion.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/coercion.test.ts:1) now covers the split between `CellValue` coercion and `FormulaResult` scalarization
 - [`src/engine/formula/__tests__/evaluator.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/evaluator.test.ts:1) now covers lifted Phase 3 text/info formulas, Phase 5 text/logical formulas, lifted operators, unary math/date/conversion helpers, mismatch `#VALUE!` behavior, arithmetic `FILTER` masks, scalar `IF` laziness, and per-cell conversion/validation errors
-- [`src/engine/__tests__/engine.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/__tests__/engine.test.ts:1) now covers lifted comparison/operator/math/date/conversion spill behavior plus Phase 5 text/logical spill behavior, including `FILTER(..., ISNUMBER(SEARCH(...)))`, arithmetic division errors, `ROUND` spill recalculation, `YEAR` spill recalculation, `LEFT(A1:A3,B1:B3)` recalculation, `IF(A1:A3>0,B1:B3,C1:C3)` recalculation, and per-cell `VALUE` / `LEFT` / logical branch behavior
+- [`src/engine/__tests__/engine.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/__tests__/engine.test.ts:1) now covers lifted comparison/operator/math/date/conversion spill behavior plus Phase 5 text/logical spill behavior, including `FILTER(..., ISNUMBER(SEARCH(...)))`, arithmetic division errors, `ROUND` spill recalculation, `YEAR` spill recalculation, `LEFT(A1:A3,B1:B3)` recalculation, `CHAR(A1:A4)` / `CODE(B1:B4)` / `T(C1:C4)` recalculation, scalar `CONCAT` range behavior, `IF(A1:A3>0,B1:B3,C1:C3)` recalculation, and per-cell validation / logical branch behavior
 
 ### A. Evaluator tests
 
@@ -557,7 +559,8 @@ Status: in progress.
 - added shared quaternary lifting support plus focused evaluator/engine coverage for mismatch and per-cell validation behavior
 - landed the first logical batch: `IF`, `IFERROR`, `IFNA`, and `NOT`, while preserving scalar `IF` laziness
 - landed the second logical branching batch: `IFS` and `SWITCH`, while keeping `AND` / `OR` / `XOR` conservative
-- next follow-up should focus on the smaller scalar-only helper tail unless new parity evidence justifies broader reducer semantics
+- landed the low-risk scalar text helper batch: lifted `CHAR` / `CODE` / `T` plus scalar range-aware `CONCATENATE` / `CONCAT`
+- next follow-up should focus on `ARABIC` / `ROMAN` only if parity evidence justifies broadening the text tail further
 
 ## Exit criteria for the first milestone
 
@@ -574,17 +577,17 @@ The first milestone is done when all of the following are true:
 
 ## Recommended next coding step
 
-Start the next Phase 5 sub-slice with the smaller scalar-only helper tail, and keep it narrow and test-driven.
+Start the next Phase 5 sub-slice with the remaining Roman numeral pair only if real formulas justify it, and keep it narrow and test-driven.
 
 Concrete next move:
 
-1. Add failing evaluator and engine tests for one low-risk text helper slice that still scalarizes today, likely starting with `CHAR`, `CODE`, `T`, or `CONCATENATE` / `CONCAT`.
-2. Migrate only the subset whose element-wise semantics are clear, keeping reducer-style logical helpers such as `AND` / `OR` / `XOR` conservative unless we have stronger parity evidence.
-3. Leave advanced broadcasting out of scope and re-evaluate the remaining `ARABIC` / `ROMAN` parity questions separately if real formulas justify them.
+1. Add failing evaluator and engine tests for `ARABIC` / `ROMAN` only if we have a concrete parity gap that benefits from lifting rather than leaving them scalar.
+2. Keep reducer-style logical helpers such as `AND` / `OR` / `XOR` conservative unless we have stronger parity evidence.
+3. Leave advanced broadcasting out of scope and prefer broader math/date follow-up work if it unlocks more real formulas than the remaining Roman numeral tail.
 
 Why this is the right next slice:
 
-- it picks off the remaining easy-win scalar helper gaps after the shipped logical branching work without reopening core evaluator/coercion work
+- it keeps the remaining text tail constrained to the only helpers still clearly outside the current batch
 - it keeps reducer-style logical semantics explicit instead of accidentally broadening them under a blanket lifting policy
 - it keeps the next review small enough to reason about function-by-function semantics and reducer guardrails
 

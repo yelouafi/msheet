@@ -2,11 +2,12 @@ import type { CellValue } from "../../core/types";
 import type { FormulaFunctionDefinition } from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { liftBinary, liftQuaternary, liftTernary, liftUnary } from "../array-lifting";
-import { coerceScalarToNumeric, coerceScalarToText, coerceToText } from "../coercion";
+import { coerceScalarToNumeric, coerceScalarToText } from "../coercion";
 import type { EvalContext } from "../evaluator";
-import type { FormulaResult } from "../reference-value";
+import { isArrayLikeValue, type FormulaResult } from "../reference-value";
 import { getCountArg } from "./shared";
 
+const MAX_CONCAT_RESULT_LENGTH = 32767;
 const MAX_ROMAN_INPUT_LENGTH = 255;
 const ROMAN_SYMBOL_VALUES: Readonly<Record<string, number>> = {
   I: 1,
@@ -165,6 +166,38 @@ function getLiftedCountArg(
   return Math.trunc(ctx.numeric.toApproxNumber(numeric));
 }
 
+function flattenTextResult(
+  value: FormulaResult,
+  ctx: EvalContext,
+): string | SpreadsheetError {
+  const parts: string[] = [];
+  let length = 0;
+  const pushText = (text: string): SpreadsheetError | null => {
+    length += text.length;
+    if (length > MAX_CONCAT_RESULT_LENGTH) {
+      return new SpreadsheetError(ErrorType.VALUE);
+    }
+    parts.push(text);
+    return null;
+  };
+
+  if (isArrayLikeValue(value)) {
+    for (const row of value.values) {
+      for (const cell of row) {
+        if (isError(cell)) return cell;
+        const lengthError = pushText(coerceScalarToText(cell, ctx.numeric));
+        if (lengthError) return lengthError;
+      }
+    }
+    return parts.join("");
+  }
+
+  if (isError(value)) return value;
+  const lengthError = pushText(coerceScalarToText(value, ctx.numeric));
+  if (lengthError) return lengthError;
+  return parts.join("");
+}
+
 function liftTextUnary(
   value: FormulaResult,
   ctx: EvalContext,
@@ -255,11 +288,12 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
-      if (isError(value)) return value;
-      const code = getCountArg(value, ctx);
-      if (isError(code)) return code;
-      if (code < 1 || code > 65535) return new SpreadsheetError(ErrorType.VALUE);
-      return String.fromCharCode(code);
+      return liftUnary(value, (cell) => {
+        const code = getLiftedCountArg(cell, ctx);
+        if (isError(code)) return code;
+        if (code < 1 || code > 65535) return new SpreadsheetError(ErrorType.VALUE);
+        return String.fromCharCode(code);
+      });
     },
   },
   {
@@ -273,10 +307,11 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
-      if (isError(value)) return value;
-      const text = coerceToText(value, ctx.numeric);
-      if (text === "") return new SpreadsheetError(ErrorType.VALUE);
-      return ctx.numeric.fromNumber(text.charCodeAt(0));
+      return liftUnary(value, (cell) => {
+        const text = coerceScalarToText(cell, ctx.numeric);
+        if (text === "") return new SpreadsheetError(ErrorType.VALUE);
+        return ctx.numeric.fromNumber(text.charCodeAt(0));
+      });
     },
   },
   {
@@ -289,13 +324,17 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       fr: ["CONCATENER"],
     },
     impl: (args, ctx, evaluate) => {
-      let result = "";
+      const parts: string[] = [];
       for (const arg of args) {
         const value = evaluate(arg, ctx);
-        if (isError(value)) return value;
-        result += coerceToText(value, ctx.numeric);
+        const flattened = flattenTextResult(value, ctx);
+        if (isError(flattened)) return flattened;
+        parts.push(flattened);
       }
-      return result;
+      const result = parts.join("");
+      return result.length > MAX_CONCAT_RESULT_LENGTH
+        ? new SpreadsheetError(ErrorType.VALUE)
+        : result;
     },
   },
   {
@@ -641,8 +680,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
-      if (isError(value)) return value;
-      return typeof value === "string" ? value : "";
+      return liftUnary(value, (cell) => typeof cell === "string" ? cell : "");
     },
   },
 ];

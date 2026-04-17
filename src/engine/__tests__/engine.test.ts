@@ -627,6 +627,22 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 1, 1)).toBe(66);
   });
 
+  it("concatenates range inputs into a single scalar cell without spilling", () => {
+    engine.setCellInput(sheetId, 0, 0, "a1");
+    engine.setCellInput(sheetId, 0, 1, "b1");
+    engine.setCellInput(sheetId, 1, 0, "a2");
+    engine.setCellInput(sheetId, 1, 1, "b2");
+    engine.setCellInput(sheetId, 0, 3, '=CONCAT(A1:B2,"!")');
+
+    expect(cellValue(engine, sheetId, 0, 3)).toBe("a1b1a2b2!");
+    expect(engine.getCellData(sheetId, 0, 3)?.spill).toBeUndefined();
+
+    engine.setCellInput(sheetId, 1, 1, "B2");
+
+    expect(cellValue(engine, sheetId, 0, 3)).toBe("a1b1a2B2!");
+    expect(engine.getCellData(sheetId, 0, 3)?.spill).toBeUndefined();
+  });
+
   it("evaluates the next scalar math batch end to end", () => {
     engine.setCellInput(sheetId, 0, 0, "=PI()");
     engine.setCellInput(sheetId, 0, 1, "=SQRT(81)");
@@ -1326,6 +1342,56 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 0, 3)).toBe("a");
     expect(cellValue(engine, sheetId, 1, 3)).toBe("be");
     expect(cellValue(engine, sheetId, 2, 3)).toBe("gam");
+  });
+
+  it("spills lifted CHAR, CODE, and T results with per-cell validation and recalculation", () => {
+    engine.setCellInput(sheetId, 0, 0, "65");
+    engine.setCellInput(sheetId, 1, 0, "66");
+    engine.setCellInput(sheetId, 2, 0, "0");
+    engine.setCellInput(sheetId, 3, 0, "67");
+    engine.setCellInput(sheetId, 0, 1, "Alpha");
+    engine.setCellInput(sheetId, 1, 1, "");
+    engine.setCellInput(sheetId, 2, 1, "=1/0");
+    engine.setCellInput(sheetId, 3, 1, "beta");
+    engine.setCellInput(sheetId, 0, 2, "hello");
+    engine.setCellInput(sheetId, 1, 2, "42");
+    engine.setCellInput(sheetId, 2, 2, "TRUE");
+    engine.setCellInput(sheetId, 3, 2, "=NA()");
+    engine.setCellInput(sheetId, 0, 4, "=CHAR(A1:A4)");
+    engine.setCellInput(sheetId, 0, 5, "=CODE(B1:B4)");
+    engine.setCellInput(sheetId, 0, 6, "=T(C1:C4)");
+
+    expect(cellValue(engine, sheetId, 0, 4)).toBe("A");
+    expect(cellValue(engine, sheetId, 1, 4)).toBe("B");
+    expect(engine.getCellData(sheetId, 2, 4)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 2, 4)?.value as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    expect(cellValue(engine, sheetId, 3, 4)).toBe("C");
+    expect(engine.getCellData(sheetId, 0, 4)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 4,
+    });
+
+    expect(cellValue(engine, sheetId, 0, 5)).toBe(65);
+    expect(engine.getCellData(sheetId, 1, 5)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 1, 5)?.value as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    expect(engine.getCellData(sheetId, 2, 5)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 2, 5)?.value as SpreadsheetError).type).toBe(ErrorType.DIV0);
+    expect(cellValue(engine, sheetId, 3, 5)).toBe(98);
+
+    expect(cellValue(engine, sheetId, 0, 6)).toBe("hello");
+    expect(cellValue(engine, sheetId, 1, 6)).toBe("");
+    expect(cellValue(engine, sheetId, 2, 6)).toBe("");
+    expect(engine.getCellData(sheetId, 3, 6)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 3, 6)?.value as SpreadsheetError).type).toBe(ErrorType.NA);
+
+    engine.setCellInput(sheetId, 2, 0, "68");
+    engine.setCellInput(sheetId, 1, 1, "!");
+    engine.setCellInput(sheetId, 1, 2, "world");
+
+    expect(cellValue(engine, sheetId, 2, 4)).toBe("D");
+    expect(cellValue(engine, sheetId, 1, 5)).toBe(33);
+    expect(cellValue(engine, sheetId, 1, 6)).toBe("world");
   });
 
   it("spills lifted IF results, ignores unselected branch errors, and recalculates after condition edits", () => {
