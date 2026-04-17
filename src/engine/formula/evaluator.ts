@@ -2,6 +2,7 @@ import type { ASTNode } from "./ast";
 import type { CellValue } from "../core/types";
 import { SpreadsheetError, ErrorType, isError } from "../core/errors";
 import { getFunctionDefinition } from "./functions";
+import { liftBinary } from "./array-lifting";
 import {
   coerceToNumeric,
   coerceToText,
@@ -9,10 +10,7 @@ import {
 import type { NumericBackend } from "../numeric";
 import type { DateOrderPreference } from "../temporal";
 import {
-  createArrayValue,
   createReferenceValue,
-  isArrayLikeValue,
-  toArrayLikeResult,
   type FormulaResult,
 } from "./reference-value";
 
@@ -157,60 +155,17 @@ function compareValues(
   right: FormulaResult,
   ctx: EvalContext,
 ): FormulaResult {
-  if (!isArrayLikeValue(left) && !isArrayLikeValue(right)) {
-    return compareScalarValues(op, left, right, ctx);
-  }
-
-  if (isArrayLikeValue(left) && isArrayLikeValue(right)) {
-    const leftArray = toArrayLikeResult(left);
-    const rightArray = toArrayLikeResult(right);
-    if (leftArray.height !== rightArray.height || leftArray.width !== rightArray.width) {
-      return new SpreadsheetError(ErrorType.VALUE);
-    }
-
-    return createArrayValue({
-      height: leftArray.height,
-      width: leftArray.width,
-      values: Array.from({ length: leftArray.height }, (_, rowIndex) => (
-        Array.from({ length: leftArray.width }, (_, colIndex) => compareScalarValues(
-          op,
-          leftArray.values[rowIndex]?.[colIndex] ?? null,
-          rightArray.values[rowIndex]?.[colIndex] ?? null,
-          ctx,
-        ))
-      )),
-    });
-  }
-
-  const arrayValue = isArrayLikeValue(left) ? left : right;
-  const scalarValue = isArrayLikeValue(left) ? right : left;
-  const arrayOnLeft = isArrayLikeValue(left);
-  if (!isArrayLikeValue(arrayValue)) {
-    return new SpreadsheetError(ErrorType.VALUE);
-  }
-  const liftedArray = toArrayLikeResult(arrayValue);
-
-  return createArrayValue({
-    height: liftedArray.height,
-    width: liftedArray.width,
-    values: Array.from({ length: liftedArray.height }, (_, rowIndex) => (
-      Array.from({ length: liftedArray.width }, (_, colIndex) => {
-        const arrayCell = liftedArray.values[rowIndex]?.[colIndex] ?? null;
-        return compareScalarValues(
-          op,
-          arrayOnLeft ? arrayCell : scalarValue,
-          arrayOnLeft ? scalarValue : arrayCell,
-          ctx,
-        );
-      })
-    )),
-  });
+  return liftBinary(
+    left,
+    right,
+    (leftValue, rightValue) => compareScalarValues(op, leftValue, rightValue, ctx),
+  );
 }
 
 function compareScalarValues(
   op: string,
-  left: FormulaResult,
-  right: FormulaResult,
+  left: CellValue,
+  right: CellValue,
   ctx: EvalContext,
 ): boolean {
   let l: string | number;

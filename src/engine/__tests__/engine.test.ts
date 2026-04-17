@@ -1216,6 +1216,27 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect((engine.getCellData(sheetId, 0, 3)?.value as SpreadsheetError).type).toBe(ErrorType.SPILL);
   });
 
+  it("spills lifted comparison results and preserves error cells", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 1, 0, "=NA()");
+    engine.setCellInput(sheetId, 2, 0, "3");
+    engine.setCellInput(sheetId, 0, 3, "=A1:A3>0");
+
+    expect(cellValue(engine, sheetId, 0, 3)).toBe(true);
+    expect(engine.getCellData(sheetId, 1, 3)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 1, 3)?.value as SpreadsheetError).type).toBe(ErrorType.NA);
+    expect(cellValue(engine, sheetId, 2, 3)).toBe(true);
+    expect(engine.getCellData(sheetId, 0, 3)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 3,
+    });
+    expect(engine.getCellData(sheetId, 1, 3)?.spill).toEqual({
+      kind: "child",
+      anchor: { row: 0, col: 3 },
+    });
+  });
+
   it("recalculates formulas that reference a spill child before the spill exists", () => {
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 1, 0, "2");

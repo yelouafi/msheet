@@ -1,0 +1,164 @@
+import type { CellValue } from "../core/types";
+import { ErrorType, SpreadsheetError, isError } from "../core/errors";
+import {
+  createArrayValue,
+  isArrayLikeValue,
+  type FormulaArrayValue,
+  type FormulaResult,
+} from "./reference-value";
+
+export interface ArrayLiftShape {
+  height: number;
+  width: number;
+}
+
+export interface ArrayLiftPosition {
+  rowIndex: number;
+  colIndex: number;
+}
+
+interface LiftOptions {
+  propagateErrors?: boolean;
+}
+
+export function resolveArrayLiftShape(
+  values: readonly FormulaResult[],
+): ArrayLiftShape | null | SpreadsheetError {
+  let shape: ArrayLiftShape | null = null;
+
+  for (const value of values) {
+    if (!isArrayLikeValue(value)) continue;
+
+    if (shape === null) {
+      shape = {
+        height: value.height,
+        width: value.width,
+      };
+      continue;
+    }
+
+    if (value.height !== shape.height || value.width !== shape.width) {
+      return new SpreadsheetError(ErrorType.VALUE);
+    }
+  }
+
+  return shape;
+}
+
+export function getLiftedElement(
+  value: FormulaResult,
+  rowIndex: number,
+  colIndex: number,
+): CellValue {
+  if (!isArrayLikeValue(value)) return value;
+  return value.values[rowIndex]?.[colIndex] ?? null;
+}
+
+export function createLiftedArrayValue(
+  shape: ArrayLiftShape,
+  getCell: (position: ArrayLiftPosition) => CellValue,
+): FormulaArrayValue {
+  return createArrayValue({
+    height: shape.height,
+    width: shape.width,
+    values: Array.from({ length: shape.height }, (_, rowIndex) => (
+      Array.from({ length: shape.width }, (_, colIndex) => getCell({ rowIndex, colIndex }))
+    )),
+  });
+}
+
+export function liftUnary(
+  value: FormulaResult,
+  mapCell: (value: CellValue, position: ArrayLiftPosition) => CellValue,
+  options: LiftOptions = {},
+): FormulaResult {
+  const shape = resolveArrayLiftShape([value]);
+  if (isError(shape)) return shape;
+
+  if (shape === null) {
+    if (isArrayLikeValue(value)) return new SpreadsheetError(ErrorType.VALUE);
+    if (options.propagateErrors !== false && isError(value)) return value;
+    return mapCell(value, { rowIndex: 0, colIndex: 0 });
+  }
+
+  return createLiftedArrayValue(shape, (position) => {
+    const cell = getLiftedElement(value, position.rowIndex, position.colIndex);
+    if (options.propagateErrors !== false && isError(cell)) return cell;
+    return mapCell(cell, position);
+  });
+}
+
+export function liftBinary(
+  left: FormulaResult,
+  right: FormulaResult,
+  mapCell: (
+    left: CellValue,
+    right: CellValue,
+    position: ArrayLiftPosition,
+  ) => CellValue,
+  options: LiftOptions = {},
+): FormulaResult {
+  const shape = resolveArrayLiftShape([left, right]);
+  if (isError(shape)) return shape;
+
+  if (shape === null) {
+    if (isArrayLikeValue(left) || isArrayLikeValue(right)) {
+      return new SpreadsheetError(ErrorType.VALUE);
+    }
+    if (options.propagateErrors !== false) {
+      if (isError(left)) return left;
+      if (isError(right)) return right;
+    }
+    return mapCell(left, right, { rowIndex: 0, colIndex: 0 });
+  }
+
+  return createLiftedArrayValue(shape, (position) => {
+    const leftCell = getLiftedElement(left, position.rowIndex, position.colIndex);
+    const rightCell = getLiftedElement(right, position.rowIndex, position.colIndex);
+    if (options.propagateErrors !== false) {
+      if (isError(leftCell)) return leftCell;
+      if (isError(rightCell)) return rightCell;
+    }
+    return mapCell(leftCell, rightCell, position);
+  });
+}
+
+export function liftTernary(
+  first: FormulaResult,
+  second: FormulaResult,
+  third: FormulaResult,
+  mapCell: (
+    first: CellValue,
+    second: CellValue,
+    third: CellValue,
+    position: ArrayLiftPosition,
+  ) => CellValue,
+  options: LiftOptions = {},
+): FormulaResult {
+  const shape = resolveArrayLiftShape([first, second, third]);
+  if (isError(shape)) return shape;
+
+  if (shape === null) {
+    if (isArrayLikeValue(first) || isArrayLikeValue(second) || isArrayLikeValue(third)) {
+      return new SpreadsheetError(ErrorType.VALUE);
+    }
+    if (options.propagateErrors !== false) {
+      if (isError(first)) return first;
+      if (isError(second)) return second;
+      if (isError(third)) return third;
+    }
+    return mapCell(first, second, third, { rowIndex: 0, colIndex: 0 });
+  }
+
+  return createLiftedArrayValue(shape, (position) => {
+    const firstCell = getLiftedElement(first, position.rowIndex, position.colIndex);
+    const secondCell = getLiftedElement(second, position.rowIndex, position.colIndex);
+    const thirdCell = getLiftedElement(third, position.rowIndex, position.colIndex);
+    if (options.propagateErrors !== false) {
+      if (isError(firstCell)) return firstCell;
+      if (isError(secondCell)) return secondCell;
+      if (isError(thirdCell)) return thirdCell;
+    }
+    return mapCell(firstCell, secondCell, thirdCell, position);
+  });
+}
