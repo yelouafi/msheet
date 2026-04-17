@@ -1263,6 +1263,37 @@ describe("SpreadsheetEngine cell evaluation", () => {
     });
   });
 
+  it("spills SEQUENCE results from the formula anchor and resizes with omitted rows", () => {
+    engine.setCellInput(sheetId, 0, 4, "=SEQUENCE(2,3,10,5)");
+
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(10);
+    expect(cellValue(engine, sheetId, 0, 5)).toBe(15);
+    expect(cellValue(engine, sheetId, 0, 6)).toBe(20);
+    expect(cellValue(engine, sheetId, 1, 4)).toBe(25);
+    expect(cellValue(engine, sheetId, 1, 5)).toBe(30);
+    expect(cellValue(engine, sheetId, 1, 6)).toBe(35);
+    expect(engine.getCellData(sheetId, 0, 4)?.spill).toEqual({
+      kind: "anchor",
+      width: 3,
+      height: 2,
+    });
+
+    engine.setCellInput(sheetId, 0, 4, "=SEQUENCE(,4,,2)");
+
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(1);
+    expect(cellValue(engine, sheetId, 0, 5)).toBe(3);
+    expect(cellValue(engine, sheetId, 0, 6)).toBe(5);
+    expect(cellValue(engine, sheetId, 0, 7)).toBe(7);
+    expect(engine.getCellData(sheetId, 1, 4)).toBeUndefined();
+    expect(engine.getCellData(sheetId, 1, 5)).toBeUndefined();
+    expect(engine.getCellData(sheetId, 1, 6)).toBeUndefined();
+    expect(engine.getCellData(sheetId, 0, 4)?.spill).toEqual({
+      kind: "anchor",
+      width: 4,
+      height: 1,
+    });
+  });
+
   it("spills TAKE results when the row-count argument is omitted", () => {
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 0, 1, "2");

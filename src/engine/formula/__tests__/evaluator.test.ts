@@ -1497,6 +1497,44 @@ describe("evaluator", () => {
       expect(evalFormula("ROWS(TAKE(A1:C3,,2))", cells)).toBe(3);
     });
 
+    it("supports SEQUENCE defaults, omitted arguments, and downstream scalar consumers", () => {
+      let result = evaluate(parse(tokenize("SEQUENCE(2,3,10,5)")), makeContext());
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(result.values)).toEqual([
+        [10, 15, 20],
+        [25, 30, 35],
+      ]);
+
+      result = evaluate(parse(tokenize("SEQUENCE(,4,,2)")), makeContext());
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(result.values)).toEqual([[1, 3, 5, 7]]);
+
+      expect(evalFormula("SUM(SEQUENCE(3))")).toBe(6);
+      expect(evalFormula("ROWS(SEQUENCE(,4))")).toBe(1);
+      expect(evalFormula("COLUMNS(SEQUENCE(,4))")).toBe(4);
+      expect(evalFormula("SUM(SEQUENCE(2,2,5,0))")).toBe(20);
+    });
+
+    it("returns spreadsheet errors for invalid SEQUENCE dimensions", () => {
+      let result = evalFormula("SEQUENCE()", {});
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("SEQUENCE(0)", {});
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("SEQUENCE(2,-1)", {});
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    });
+
     it("returns spreadsheet errors for invalid shaping coordinates", () => {
       const cells = {
         "0,0": 1,

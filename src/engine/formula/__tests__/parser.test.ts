@@ -219,7 +219,7 @@ describe("parser", () => {
     }
   });
 
-  it("parses omitted middle arguments for TAKE and DROP", () => {
+  it("parses omitted arguments for TAKE, DROP, and SEQUENCE", () => {
     const takeAst = parseFormula("TAKE(A1:C3,,2)");
     expect(takeAst.type).toBe("functionCall");
     if (takeAst.type === "functionCall") {
@@ -237,6 +237,18 @@ describe("parser", () => {
       expect(dropAst.functionId).toBe("drop");
       expect(dropAst.args).toMatchObject([
         { type: "range" },
+        { type: "omitted" },
+        { type: "number", literal: "2" },
+      ]);
+    }
+
+    const sequenceAst = parseFormula("SEQUENCE(,4,,2)");
+    expect(sequenceAst.type).toBe("functionCall");
+    if (sequenceAst.type === "functionCall") {
+      expect(sequenceAst.functionId).toBe("sequence");
+      expect(sequenceAst.args).toMatchObject([
+        { type: "omitted" },
+        { type: "number", literal: "4" },
         { type: "omitted" },
         { type: "number", literal: "2" },
       ]);

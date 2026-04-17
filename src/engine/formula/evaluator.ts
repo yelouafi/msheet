@@ -180,6 +180,9 @@ function compareValues(
   const arrayValue = isArrayLikeValue(left) ? left : right;
   const scalarValue = isArrayLikeValue(left) ? right : left;
   const arrayOnLeft = isArrayLikeValue(left);
+  if (!isArrayLikeValue(arrayValue)) {
+    return new SpreadsheetError(ErrorType.VALUE);
+  }
   const liftedArray = toArrayLikeResult(arrayValue);
 
   return createArrayValue({

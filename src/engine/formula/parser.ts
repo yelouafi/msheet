@@ -17,7 +17,7 @@ export function parse(tokens: Token[]): ASTNode {
   }
 
   function allowsOmittedFunctionArgs(functionId: string | null): boolean {
-    return functionId === "take" || functionId === "drop";
+    return functionId === "take" || functionId === "drop" || functionId === "sequence";
   }
 
   function peek(): Token {

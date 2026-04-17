@@ -111,11 +111,14 @@ export function FillHandleOverlay({
     : spillAnchorCell?.spill?.kind === "anchor"
       ? spillAnchorCell
       : undefined;
+  const spillAnchorState = spillAnchorData?.spill?.kind === "anchor"
+    ? spillAnchorData.spill
+    : null;
   const shouldShowSpillOutline = (
     isSingleCellSelection(selection)
     && spillAnchorCoord !== null
-    && spillAnchorData?.spill?.kind === "anchor"
-    && (spillAnchorData.spill.width > 1 || spillAnchorData.spill.height > 1)
+    && spillAnchorState !== null
+    && (spillAnchorState.width > 1 || spillAnchorState.height > 1)
   );
   const spillFrame = (
     shouldShowSpillOutline
@@ -123,8 +126,8 @@ export function FillHandleOverlay({
     ? getOutlineFrame(layout, {
         topLeft: { ...spillAnchorCoord },
         bottomRight: {
-          row: spillAnchorCoord.row + spillAnchorData.spill.height - 1,
-          col: spillAnchorCoord.col + spillAnchorData.spill.width - 1,
+          row: spillAnchorCoord.row + spillAnchorState.height - 1,
+          col: spillAnchorCoord.col + spillAnchorState.width - 1,
         },
       })
     : null;

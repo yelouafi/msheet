@@ -3,8 +3,8 @@ import type { CellValue } from "../../core/types";
 import type { FormulaFunctionDefinition } from "../function-definition";
 import type { EvalContext } from "../evaluator";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
-import { isNumericValue } from "../../numeric";
-import { isTruthyValue } from "../coercion";
+import { isNumericValue, type NumericValue } from "../../numeric";
+import { coerceToNumeric, isTruthyValue } from "../coercion";
 import { getCountArg } from "./shared";
 import {
   createArrayValue,
@@ -276,6 +276,27 @@ function getCountValueArg(
   return getCountArg(evaluate(arg, ctx), ctx);
 }
 
+function getPositiveCountValueArg(
+  arg: ASTNode | undefined,
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
+): number | SpreadsheetError | null {
+  if (!arg || arg.type === "omitted") return null;
+  const count = getCountArg(evaluate(arg, ctx), ctx);
+  if (isError(count)) return count;
+  if (count < 1) return new SpreadsheetError(ErrorType.VALUE);
+  return count;
+}
+
+function getNumericValueArg(
+  arg: ASTNode | undefined,
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
+): NumericValue | SpreadsheetError | null {
+  if (!arg || arg.type === "omitted") return null;
+  return coerceToNumeric(evaluate(arg, ctx), ctx.numeric);
+}
+
 function getMatchMode(
   arg: ASTNode | undefined,
   ctx: EvalContext,
@@ -426,6 +447,32 @@ function createProjectedArrayValue(
       const row = source.values[rowIndex] ?? [];
       return colIndexes.map((colIndex) => row[colIndex] ?? null);
     }),
+  });
+}
+
+function createSequenceArrayValue(
+  rows: number,
+  columns: number,
+  start: NumericValue,
+  step: NumericValue,
+  ctx: EvalContext,
+): FormulaResult {
+  let nextValue = start;
+  const values: CellValue[][] = [];
+
+  for (let rowIndex = 0; rowIndex < rows; rowIndex += 1) {
+    const row: CellValue[] = [];
+    for (let colIndex = 0; colIndex < columns; colIndex += 1) {
+      row.push(nextValue);
+      nextValue = ctx.numeric.add(nextValue, step);
+    }
+    values.push(row);
+  }
+
+  return createArrayValue({
+    height: rows,
+    width: columns,
+    values,
   });
 }
 
@@ -1047,6 +1094,37 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
 
       const cellRef = sliceReferenceData(ref, rowIndex, colIndex, 1, 1);
       return isError(cellRef) ? cellRef : cellRef as unknown as CellValue;
+    },
+  },
+  {
+    id: "sequence",
+    canonicalName: "SEQUENCE",
+    category: "array",
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 1 || args.length > 4) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const rowsArg = getPositiveCountValueArg(args[0], ctx, evaluate);
+      if (isError(rowsArg)) return rowsArg;
+      const columnsArg = getPositiveCountValueArg(args[1], ctx, evaluate);
+      if (isError(columnsArg)) return columnsArg;
+      const startArg = getNumericValueArg(args[2], ctx, evaluate);
+      if (isError(startArg)) return startArg;
+      const stepArg = getNumericValueArg(args[3], ctx, evaluate);
+      if (isError(stepArg)) return stepArg;
+
+      if (rowsArg === null && columnsArg === null && startArg === null && stepArg === null) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      return createSequenceArrayValue(
+        rowsArg ?? 1,
+        columnsArg ?? 1,
+        startArg ?? ctx.numeric.fromNumber(1),
+        stepArg ?? ctx.numeric.fromNumber(1),
+        ctx,
+      );
     },
   },
   {
