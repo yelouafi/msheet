@@ -22,7 +22,7 @@ Generated: 2026-04-17
 - Normalized backlog in this report: 539 canonical worksheet functions across 13 categories.
 - Current coverage across that normalized backlog: 168 full + 6 partial.
 - Entirely missing worksheet-function families today: financial, database, engineering, and web/import.
-- Formula-platform groundwork now includes localized function names, locale-driven argument/decimal separators, locale-aware scalar parsing, volatile evaluation timestamps, an initial Excel-style spill foundation, array-lifted comparison evaluation, and the first dynamic-array shaping slice: richer formula result types, `#SPILL!`, `#CALC!` for empty dynamic-array slices, spill projection from the anchor cell, spill-child dependency stabilization, implemented `FILTER` / `SORT` / `SORTBY` / `UNIQUE` / `CHOOSECOLS` / `CHOOSEROWS`, and near-full `TAKE` / `DROP`.
+- Formula-platform groundwork now includes localized function names, locale-driven argument/decimal separators, locale-aware scalar parsing, volatile evaluation timestamps, an initial Excel-style spill foundation, array-lifted comparison evaluation, and the first dynamic-array shaping slice: richer formula result types, `#SPILL!`, `#CALC!` for empty dynamic-array slices, spill projection from the anchor cell, spill-child dependency stabilization, implemented `FILTER` / `SORT` / `SORTBY` / `UNIQUE` / `CHOOSECOLS` / `CHOOSEROWS`, and full `TAKE` / `DROP`.
 
 ### Category Summary
 
@@ -105,9 +105,9 @@ The categories below are lightly normalized from the two vendor catalogs. Excel 
 
 `BESSELI`, `BESSELJ`, `BESSELK`, `BESSELY`, `BIN2DEC`, `BIN2HEX`, `BIN2OCT`, `BITAND`, `BITLSHIFT`, `BITOR`, `BITRSHIFT`, `BITXOR`, `COMPLEX`, `DEC2BIN`, `DEC2HEX`, `DEC2OCT`, `DELTA`, `ERF`, `ERF.PRECISE`, `ERFC`, `ERFC.PRECISE`, `GESTEP`, `HEX2BIN`, `HEX2DEC`, `HEX2OCT`, `IMABS`, `IMAGINARY`, `IMARGUMENT`, `IMCONJUGATE`, `IMCOS`, `IMCOSH`, `IMCOT`, `IMCOTH`, `IMCSC`, `IMCSCH`, `IMDIV`, `IMEXP`, `IMLN`, `IMLOG`, `IMLOG10`, `IMLOG2`, `IMPOWER`, `IMPRODUCT`, `IMREAL`, `IMSEC`, `IMSECH`, `IMSIN`, `IMSINH`, `IMSQRT`, `IMSUB`, `IMSUM`, `IMTAN`, `IMTANH`, `OCT2BIN`, `OCT2DEC`, `OCT2HEX`
 
-### Array / Spill / Lambda (42 total; 6 full, 2 partial)
+### Array / Spill / Lambda (42 total; 8 full, 0 partial)
 
-`ARRAYFORMULA`, `ARRAYTOTEXT`, `ARRAY_CONSTRAIN`, `BYCOL`, `BYROW`, `CHOOSECOLS` ✅, `CHOOSEROWS` ✅, `DROP` 🟡, `EXPAND`, `FILTER` ✅, `FLATTEN`, `FREQUENCY`, `GROWTH`, `HSTACK`, `LINEST`, `LOGEST`, `MAKEARRAY`, `MAP`, `MDETERM`, `MINVERSE`, `MMULT`, `RANDARRAY`, `REDUCE`, `SCAN`, `SEQUENCE`, `SORT` ✅, `SORTBY` ✅, `SORTN`, `SUMPRODUCT`, `SUMX2MY2`, `SUMX2PY2`, `SUMXMY2`, `TAKE` 🟡, `TOCOL`, `TOROW`, `TRANSPOSE`, `TREND`, `TRIMRANGE`, `UNIQUE` ✅, `VSTACK`, `WRAPCOLS`, `WRAPROWS`
+`ARRAYFORMULA`, `ARRAYTOTEXT`, `ARRAY_CONSTRAIN`, `BYCOL`, `BYROW`, `CHOOSECOLS` ✅, `CHOOSEROWS` ✅, `DROP` ✅, `EXPAND`, `FILTER` ✅, `FLATTEN`, `FREQUENCY`, `GROWTH`, `HSTACK`, `LINEST`, `LOGEST`, `MAKEARRAY`, `MAP`, `MDETERM`, `MINVERSE`, `MMULT`, `RANDARRAY`, `REDUCE`, `SCAN`, `SEQUENCE`, `SORT` ✅, `SORTBY` ✅, `SORTN`, `SUMPRODUCT`, `SUMX2MY2`, `SUMX2PY2`, `SUMXMY2`, `TAKE` ✅, `TOCOL`, `TOROW`, `TRANSPOSE`, `TREND`, `TRIMRANGE`, `UNIQUE` ✅, `VSTACK`, `WRAPCOLS`, `WRAPROWS`
 
 ### Conversion / Parsing (17 total; 5 full, 1 partial)
 
@@ -119,18 +119,16 @@ The categories below are lightly normalized from the two vendor catalogs. Excel 
 
 ## Recommended Catch-up Order
 
-1. Partial-parity cleanup after the shaping batch: richer `COUNT` scalar semantics, full hidden-row/nested semantics for `SUBTOTAL` / `AGGREGATE`, and omitted-argument parser support for cols-only `TAKE` / `DROP` calls such as `TAKE(A1:C3,,2)`.
+1. Partial-parity cleanup after the shaping batch: richer `COUNT` scalar semantics and full hidden-row/nested semantics for `SUBTOTAL` / `AGGREGATE`.
 2. Broader array-spill function family after the shaping batch: `ARRAYFORMULA`, `SEQUENCE`, `TRANSPOSE`, `HSTACK`, `VSTACK`, `TOCOL`, `TOROW`, `WRAPROWS`, `WRAPCOLS`, `MAKEARRAY`, `BYROW`, `BYCOL`.
 3. Optional UI parity polish after the current spill exposure layer: richer Excel-style spill affordances if we want to go beyond the existing anchor-resolution and spill-footprint outline behavior.
 
 ## Notes on Partial Flags
 
 - `COUNT` is flagged partial because the current implementation routes all scalar args through numeric coercion, which is narrower than Excel/Sheets counting semantics for non-numeric direct arguments and mixed-type edge cases.
-- `TAKE` is flagged partial because row slicing, row/column slicing, negative counts, computed-array results, spill-at-anchor behavior, and empty-array `#CALC!` handling are implemented, but omitted-argument forms such as `TAKE(A1:C3,,2)` are still blocked by the parser's lack of blank argument support.
-- `DROP` is flagged partial because row dropping, row/column dropping, negative counts, computed-array results, spill-at-anchor behavior, and empty-array `#CALC!` handling are implemented, but omitted-argument forms such as `DROP(A1:C3,,2)` are still blocked by the parser's lack of blank argument support.
 - `SUBTOTAL` is flagged partial because the engine currently supports the already-implemented aggregate function codes (`1`, `2`, `3`, `4`, `5`, `6`, `9`, plus `101`/`102`/`103`/`104`/`105`/`106`/`109`) but does not yet model hidden-row or nested-subtotal semantics.
 - `AGGREGATE` is flagged partial because the engine currently supports the same implemented aggregate family as `SUBTOTAL`, with basic `ignore errors` option handling, but not the full Excel function-number and option surface.
-- `CHOOSE`, `INDEX`, and `XLOOKUP` are no longer flagged partial: the engine now preserves reference-return semantics and supports Excel-style spill-at-anchor behavior for the existing reference-return flows.
+- `CHOOSE`, `INDEX`, `XLOOKUP`, `TAKE`, and `DROP` are no longer flagged partial: the engine now preserves reference-return or array-shaping semantics and supports Excel-style spill-at-anchor behavior for the existing implemented flows.
 
 ## Excluded From the Main Backlog
 

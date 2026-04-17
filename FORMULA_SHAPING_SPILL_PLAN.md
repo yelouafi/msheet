@@ -27,7 +27,7 @@ Generated: 2026-04-17
   - added `#CALC!` for empty `TAKE` / `DROP` array results
   - taught downstream helpers such as `ROWS`, `COLUMNS`, `VLOOKUP`, and `HLOOKUP` to consume computed arrays where needed
   - validated computed-array evaluator coverage plus anchor-spill engine coverage for each shipped shaping function
-  - left one parser follow-up: omitted-argument forms such as `TAKE(A1:C3,,2)` and `DROP(A1:C3,,2)` are still unsupported
+  - parser support now accepts omitted middle arguments for cols-only forms such as `TAKE(A1:C3,,2)` and `DROP(A1:C3,,2)`
 - Completed computed-order slice:
   - implemented `SORT`, `SORTBY`, and `UNIQUE`
   - matched the intended Excel-style defaults for `SORT` row-vs-column orientation, `SORTBY` multi-key ordering, and `UNIQUE` `exactly_once`
@@ -48,7 +48,7 @@ Generated: 2026-04-17
   - range-backed return arrays preserve reference slices so anchor spills stay tied to source coordinates
   - computed return arrays now slice and spill through the same dynamic-array result pipeline
 - Next slice:
-  - next dynamic-array work beyond this batch, likely omitted-argument parser support for `TAKE` / `DROP` or broader array functions such as `SEQUENCE`, `TRANSPOSE`, `HSTACK`, and `VSTACK`
+  - next dynamic-array work beyond this batch, likely broader array functions such as `SEQUENCE`, `TRANSPOSE`, `HSTACK`, and `VSTACK`
 
 ## Concept
 
@@ -86,7 +86,7 @@ Relevant code:
 - The engine now has `FormulaArrayValue` and spill projection support.
 - `FILTER` now runs on top of that platform too.
 - The current behavior follows the pinned Excel-style v1 surface: one include mask plus optional `if_empty`, with row-wise or column-wise masks that must align to the source shape.
-- There is still one adjacent parser gap for the shipped slice: omitted-argument `TAKE` / `DROP` forms are not yet accepted.
+- The adjacent parser follow-up for omitted-argument `TAKE` / `DROP` forms is now closed.
 
 Relevant code:
 
@@ -236,9 +236,9 @@ Delivered:
 - `#CALC!` for empty `TAKE` / `DROP` results
 - evaluator and engine spill coverage for each function
 
-Remaining caveat:
+Parser follow-up now complete:
 
-- parser-level omitted-argument forms such as `TAKE(A1:C3,,2)` and `DROP(A1:C3,,2)` still need follow-up support
+- cols-only omitted-argument forms such as `TAKE(A1:C3,,2)` and `DROP(A1:C3,,2)` now parse and evaluate through the same shaping/spill path
 
 Why first:
 
@@ -467,15 +467,15 @@ Start the next post-batch spill follow-up rather than more work inside this comp
 
 Concrete next implementation move:
 
-1. Close the parser gap for omitted-argument `TAKE` / `DROP` forms such as `TAKE(A1:C3,,2)`
-2. Start the next broader array batch such as `SEQUENCE`, `TRANSPOSE`, `HSTACK`, or `VSTACK`
-3. Revisit the conservative spill-dependency stabilization pass if broader array adoption exposes recalculation edge cases
+1. Start the next broader array batch such as `SEQUENCE`, `TRANSPOSE`, `HSTACK`, or `VSTACK`
+2. Revisit the conservative spill-dependency stabilization pass if broader array adoption exposes recalculation edge cases
+3. Decide whether the next parity cleanup should prioritize `COUNT` or the hidden-row/nested semantics in `SUBTOTAL` / `AGGREGATE`
 
 Why this is the right next slice:
 
 - the target function set for this plan is now complete
 - the engine and UI now both expose the current spill platform end to end
-- the next highest-value gap has moved from spill-aware lookup returns to parser cleanup and the broader array-function family
+- the next highest-value gap has moved from parser cleanup to the broader array-function family and deeper spill-dependency follow-up
 
 ## Notes
 
@@ -483,5 +483,5 @@ Why this is the right next slice:
 - `FILTER` was intentionally last in this batch because it depended on the comparison-lifting work; that dependency is now satisfied and the function is shipped.
 - The first spill slice is intentionally conservative: it uses derived spill child cells plus a stabilization pass rather than a deeper spill-specific dependency graph.
 - The UI now has an initial Excel-style spill exposure layer too: the formula bar stays anchored to the spill owner, and the spill footprint is rendered with a contrasted secondary outline.
-- The shipped simple shape slice still has one parser-level caveat: blank middle arguments are not yet supported, so cols-only `TAKE` / `DROP` forms remain a follow-up.
+- The shipped simple shape slice no longer has the blank-middle-argument caveat: cols-only `TAKE` / `DROP` forms now parse and run through the existing evaluator and spill platform.
 - Once this platform exists, it also lowers the cost of the next dynamic-array batch listed in the gap report: `ARRAYFORMULA`, `SEQUENCE`, `TRANSPOSE`, `HSTACK`, `VSTACK`, `TOCOL`, `TOROW`, `WRAPROWS`, `WRAPCOLS`, `MAKEARRAY`, `BYROW`, `BYCOL`.

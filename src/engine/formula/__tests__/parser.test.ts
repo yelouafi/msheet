@@ -219,6 +219,30 @@ describe("parser", () => {
     }
   });
 
+  it("parses omitted middle arguments for TAKE and DROP", () => {
+    const takeAst = parseFormula("TAKE(A1:C3,,2)");
+    expect(takeAst.type).toBe("functionCall");
+    if (takeAst.type === "functionCall") {
+      expect(takeAst.functionId).toBe("take");
+      expect(takeAst.args).toMatchObject([
+        { type: "range" },
+        { type: "omitted" },
+        { type: "number", literal: "2" },
+      ]);
+    }
+
+    const dropAst = parseFormula("DROP(A1:C3,,2)");
+    expect(dropAst.type).toBe("functionCall");
+    if (dropAst.type === "functionCall") {
+      expect(dropAst.functionId).toBe("drop");
+      expect(dropAst.args).toMatchObject([
+        { type: "range" },
+        { type: "omitted" },
+        { type: "number", literal: "2" },
+      ]);
+    }
+  });
+
   it("parses boolean functions when called", () => {
     const ast = parseFormula("TRUE()");
     expect(ast.type).toBe("functionCall");
@@ -303,5 +327,10 @@ describe("parser", () => {
 
   it("throws on trailing tokens", () => {
     expect(() => parseFormula("1 2")).toThrow();
+  });
+
+  it("still rejects omitted arguments for functions that do not support them", () => {
+    expect(() => parseFormula("SUM(1,,2)")).toThrow();
+    expect(() => parseFormula("SUM(1,)")).toThrow();
   });
 });

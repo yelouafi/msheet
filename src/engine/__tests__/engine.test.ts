@@ -1263,6 +1263,32 @@ describe("SpreadsheetEngine cell evaluation", () => {
     });
   });
 
+  it("spills TAKE results when the row-count argument is omitted", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 0, 1, "2");
+    engine.setCellInput(sheetId, 0, 2, "3");
+    engine.setCellInput(sheetId, 1, 0, "4");
+    engine.setCellInput(sheetId, 1, 1, "5");
+    engine.setCellInput(sheetId, 1, 2, "6");
+    engine.setCellInput(sheetId, 2, 0, "7");
+    engine.setCellInput(sheetId, 2, 1, "8");
+    engine.setCellInput(sheetId, 2, 2, "9");
+
+    engine.setCellInput(sheetId, 0, 4, "=TAKE(A1:C3,,2)");
+
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(1);
+    expect(cellValue(engine, sheetId, 0, 5)).toBe(2);
+    expect(cellValue(engine, sheetId, 1, 4)).toBe(4);
+    expect(cellValue(engine, sheetId, 1, 5)).toBe(5);
+    expect(cellValue(engine, sheetId, 2, 4)).toBe(7);
+    expect(cellValue(engine, sheetId, 2, 5)).toBe(8);
+    expect(engine.getCellData(sheetId, 0, 4)?.spill).toEqual({
+      kind: "anchor",
+      width: 2,
+      height: 3,
+    });
+  });
+
   it("spills DROP results from the formula anchor", () => {
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 0, 1, "2");
@@ -1284,6 +1310,32 @@ describe("SpreadsheetEngine cell evaluation", () => {
       kind: "anchor",
       width: 2,
       height: 2,
+    });
+  });
+
+  it("spills DROP results when the row-count argument is omitted", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 0, 1, "2");
+    engine.setCellInput(sheetId, 0, 2, "3");
+    engine.setCellInput(sheetId, 1, 0, "4");
+    engine.setCellInput(sheetId, 1, 1, "5");
+    engine.setCellInput(sheetId, 1, 2, "6");
+    engine.setCellInput(sheetId, 2, 0, "7");
+    engine.setCellInput(sheetId, 2, 1, "8");
+    engine.setCellInput(sheetId, 2, 2, "9");
+
+    engine.setCellInput(sheetId, 0, 4, "=DROP(A1:C3,,1)");
+
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(2);
+    expect(cellValue(engine, sheetId, 0, 5)).toBe(3);
+    expect(cellValue(engine, sheetId, 1, 4)).toBe(5);
+    expect(cellValue(engine, sheetId, 1, 5)).toBe(6);
+    expect(cellValue(engine, sheetId, 2, 4)).toBe(8);
+    expect(cellValue(engine, sheetId, 2, 5)).toBe(9);
+    expect(engine.getCellData(sheetId, 0, 4)?.spill).toEqual({
+      kind: "anchor",
+      width: 2,
+      height: 3,
     });
   });
 

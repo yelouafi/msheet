@@ -9,6 +9,17 @@ import { resolveBooleanLiteral } from "./localization";
 export function parse(tokens: Token[]): ASTNode {
   let pos = 0;
 
+  function createOmittedArg(position: number): ASTNode {
+    return {
+      type: "omitted",
+      span: { start: position, end: position },
+    };
+  }
+
+  function allowsOmittedFunctionArgs(functionId: string | null): boolean {
+    return functionId === "take" || functionId === "drop";
+  }
+
   function peek(): Token {
     return tokens[pos];
   }
@@ -202,17 +213,34 @@ export function parse(tokens: Token[]): ASTNode {
       if (peek().type === TokenType.LParen) {
         advance();
         const args: ASTNode[] = [];
+        const functionId = resolveFunctionDefinition(token.value)?.id ?? null;
+        const allowOmittedArgs = allowsOmittedFunctionArgs(functionId);
         if (peek().type !== TokenType.RParen) {
-          args.push(parseExpression());
-          while (peek().type === TokenType.Comma) {
-            advance();
-            args.push(parseExpression());
+          while (peek().type !== TokenType.RParen) {
+            if (allowOmittedArgs && peek().type === TokenType.Comma) {
+              args.push(createOmittedArg(peek().position));
+            } else {
+              args.push(parseExpression());
+            }
+
+            if (peek().type !== TokenType.Comma) {
+              break;
+            }
+
+            const comma = advance();
+            if (allowOmittedArgs && peek().type === TokenType.RParen) {
+              args.push(createOmittedArg(comma.position + 1));
+              break;
+            }
+            if (!allowOmittedArgs && peek().type === TokenType.RParen) {
+              throw new Error(`Unexpected token ')' at position ${peek().position}`);
+            }
           }
         }
         const rParen = expect(TokenType.RParen);
         return {
           type: "functionCall",
-          functionId: resolveFunctionDefinition(token.value)?.id ?? null,
+          functionId,
           sourceName: token.value,
           args,
           span: { start: startPos, end: rParen.position + 1 },

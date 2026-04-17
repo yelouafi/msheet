@@ -31,6 +31,11 @@ export interface ErrorLiteral {
   span: Span;
 }
 
+export interface OmittedArgumentNode {
+  type: "omitted";
+  span: Span;
+}
+
 export interface CellRefNode {
   type: "cellRef";
   ref: CellRef;
@@ -79,6 +84,7 @@ export type ASTNode =
   | StringLiteral
   | BooleanLiteral
   | ErrorLiteral
+  | OmittedArgumentNode
   | CellRefNode
   | RangeNode
   | BinaryOpNode

@@ -1488,10 +1488,13 @@ describe("evaluator", () => {
 
       expect(evalFormula("SUM(DROP(A1:C3,1,1))", cells)).toBe(28);
       expect(evalFormula("SUM(DROP(A1:C3,-1,-1))", cells)).toBe(12);
+      expect(evalFormula("SUM(DROP(A1:C3,,1))", cells)).toBe(33);
       expect(evalFormula("SUM(CHOOSECOLS(A1:C3,3,1,3))", cells)).toBe(48);
       expect(evalFormula("COLUMNS(CHOOSECOLS(A1:C3,3,1,3))", cells)).toBe(3);
       expect(evalFormula("SUM(CHOOSEROWS(A1:C3,3,1))", cells)).toBe(30);
       expect(evalFormula("ROWS(CHOOSEROWS(A1:C3,-1,-2))", cells)).toBe(2);
+      expect(evalFormula("SUM(TAKE(A1:C3,,2))", cells)).toBe(27);
+      expect(evalFormula("ROWS(TAKE(A1:C3,,2))", cells)).toBe(3);
     });
 
     it("returns spreadsheet errors for invalid shaping coordinates", () => {

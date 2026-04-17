@@ -49,6 +49,9 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
       case "error":
         return new SpreadsheetError(node.errorType);
 
+      case "omitted":
+        return new SpreadsheetError(ErrorType.VALUE);
+
       case "cellRef": {
         const sheet = node.ref.sheet ?? ctx.currentSheet;
         return ctx.getCellValue(sheet, node.ref.row, node.ref.col);

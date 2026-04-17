@@ -260,7 +260,7 @@ function getPositiveIndexArg(
   ctx: EvalContext,
   evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
 ): number | SpreadsheetError | null {
-  if (!arg) return null;
+  if (!arg || arg.type === "omitted") return null;
   const index = getCountArg(evaluate(arg, ctx), ctx);
   if (isError(index)) return index;
   if (index < 0) return new SpreadsheetError(ErrorType.VALUE);
@@ -272,7 +272,7 @@ function getCountValueArg(
   ctx: EvalContext,
   evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
 ): number | SpreadsheetError | null {
-  if (!arg) return null;
+  if (!arg || arg.type === "omitted") return null;
   return getCountArg(evaluate(arg, ctx), ctx);
 }
 
@@ -1063,9 +1063,11 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
 
       const rowCount = getCountValueArg(args[1], ctx, evaluate);
       if (isError(rowCount)) return rowCount;
-      if (rowCount === null) return new SpreadsheetError(ErrorType.VALUE);
       const colCount = getCountValueArg(args[2], ctx, evaluate);
       if (isError(colCount)) return colCount;
+      if (rowCount === null && colCount === null) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
 
       const rowSlice = resolveTakeSlice(source.height, rowCount);
       if (isError(rowSlice)) return rowSlice;
@@ -1089,9 +1091,11 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
 
       const rowCount = getCountValueArg(args[1], ctx, evaluate);
       if (isError(rowCount)) return rowCount;
-      if (rowCount === null) return new SpreadsheetError(ErrorType.VALUE);
       const colCount = getCountValueArg(args[2], ctx, evaluate);
       if (isError(colCount)) return colCount;
+      if (rowCount === null && colCount === null) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
 
       const rowSlice = resolveDropSlice(source.height, rowCount);
       if (isError(rowSlice)) return rowSlice;
