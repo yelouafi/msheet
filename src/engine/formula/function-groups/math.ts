@@ -1,9 +1,11 @@
+import type { CellValue } from "../../core/types";
 import type { FormulaFunctionDefinition } from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
+import { liftBinary, liftUnary } from "../array-lifting";
 import { coerceScalarToNumeric, coerceToNumeric } from "../coercion";
-import { isNumericValue } from "../../numeric";
+import { isNumericValue, type NumericValue } from "../../numeric";
 import { collectNumbers, getCountArg } from "./shared";
-import { isArrayLikeValue } from "../reference-value";
+import { isArrayLikeValue, type FormulaResult } from "../reference-value";
 
 function shiftBase10(value: number, exponent: number): number {
   if (value === 0) return 0;
@@ -18,6 +20,7 @@ function normalizeNearInteger(value: number): number {
 
 const RECIPROCAL_TRIG_SINGULARITY_TOLERANCE = 1e-15;
 const MAX_RANDOM_INTEGER = Number.MAX_SAFE_INTEGER;
+type MathEvalContext = Parameters<FormulaFunctionDefinition["impl"]>[1];
 
 function isNearInteger(value: number): boolean {
   return Math.abs(value - Math.round(value)) < RECIPROCAL_TRIG_SINGULARITY_TOLERANCE;
@@ -58,6 +61,75 @@ function toFiniteResult(value: number, ctx: Parameters<FormulaFunctionDefinition
     return new SpreadsheetError(ErrorType.NUM);
   }
   return ctx.numeric.fromNumber(value);
+}
+
+function getScalarNumericArg(
+  value: CellValue,
+  ctx: MathEvalContext,
+): NumericValue | SpreadsheetError {
+  const numeric = coerceScalarToNumeric(value, ctx.numeric);
+  if (isError(numeric)) return numeric;
+  return numeric;
+}
+
+function getScalarApproxNumberArg(
+  value: CellValue,
+  ctx: MathEvalContext,
+): number | SpreadsheetError {
+  const numeric = getScalarNumericArg(value, ctx);
+  if (isError(numeric)) return numeric;
+  return ctx.numeric.toApproxNumber(numeric);
+}
+
+function getScalarCountArg(
+  value: CellValue,
+  ctx: MathEvalContext,
+): number | SpreadsheetError {
+  const numeric = getScalarNumericArg(value, ctx);
+  if (isError(numeric)) return numeric;
+  return Math.trunc(ctx.numeric.toApproxNumber(numeric));
+}
+
+function liftUnaryNumeric(
+  value: FormulaResult,
+  ctx: MathEvalContext,
+  mapNumeric: (value: NumericValue) => CellValue,
+): FormulaResult {
+  return liftUnary(value, (cell) => {
+    const numeric = getScalarNumericArg(cell, ctx);
+    if (isError(numeric)) return numeric;
+    return mapNumeric(numeric);
+  });
+}
+
+function liftBinaryNumericAndDigits(
+  value: FormulaResult,
+  digits: FormulaResult,
+  ctx: MathEvalContext,
+  mapCell: (value: NumericValue, digits: number) => CellValue,
+): FormulaResult {
+  return liftBinary(value, digits, (valueCell, digitsCell) => {
+    const numeric = getScalarNumericArg(valueCell, ctx);
+    if (isError(numeric)) return numeric;
+    const digitCount = getScalarCountArg(digitsCell, ctx);
+    if (isError(digitCount)) return digitCount;
+    return mapCell(numeric, digitCount);
+  });
+}
+
+function liftBinaryApproxNumberAndDigits(
+  value: FormulaResult,
+  digits: FormulaResult,
+  ctx: MathEvalContext,
+  mapCell: (value: number, digits: number) => CellValue,
+): FormulaResult {
+  return liftBinary(value, digits, (valueCell, digitsCell) => {
+    const approxValue = getScalarApproxNumberArg(valueCell, ctx);
+    if (isError(approxValue)) return approxValue;
+    const digitCount = getScalarCountArg(digitsCell, ctx);
+    if (isError(digitCount)) return digitCount;
+    return mapCell(approxValue, digitCount);
+  });
 }
 
 function roundAwayFromZero(value: number, digits: number): number {
@@ -342,9 +414,8 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = coerceToNumeric(evaluate(args[0], ctx), ctx.numeric);
-      if (isError(value)) return value;
-      return ctx.numeric.abs(value);
+      const value = evaluate(args[0], ctx);
+      return liftUnaryNumeric(value, ctx, (numeric) => ctx.numeric.abs(numeric));
     },
   },
   {
@@ -965,13 +1036,16 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
-      const value = coerceToNumeric(evaluate(args[0], ctx), ctx.numeric);
-      if (isError(value)) return value;
+      const value = evaluate(args[0], ctx);
       const digits = args.length === 2
-        ? getCountArg(evaluate(args[1], ctx), ctx)
-        : 0;
-      if (isError(digits)) return digits;
-      return ctx.numeric.round(value, digits);
+        ? evaluate(args[1], ctx)
+        : ctx.numeric.fromNumber(0);
+      return liftBinaryNumericAndDigits(
+        value,
+        digits,
+        ctx,
+        (numeric, digitCount) => ctx.numeric.round(numeric, digitCount),
+      );
     },
   },
   {
@@ -984,11 +1058,14 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const value = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(value)) return value;
-      const digits = getCountArg(evaluate(args[1], ctx), ctx);
-      if (isError(digits)) return digits;
-      return toFiniteResult(roundTowardZero(value, digits), ctx);
+      const value = evaluate(args[0], ctx);
+      const digits = evaluate(args[1], ctx);
+      return liftBinaryApproxNumberAndDigits(
+        value,
+        digits,
+        ctx,
+        (approxValue, digitCount) => toFiniteResult(roundTowardZero(approxValue, digitCount), ctx),
+      );
     },
   },
   {
@@ -1001,11 +1078,14 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const value = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(value)) return value;
-      const digits = getCountArg(evaluate(args[1], ctx), ctx);
-      if (isError(digits)) return digits;
-      return toFiniteResult(roundAwayFromZero(value, digits), ctx);
+      const value = evaluate(args[0], ctx);
+      const digits = evaluate(args[1], ctx);
+      return liftBinaryApproxNumberAndDigits(
+        value,
+        digits,
+        ctx,
+        (approxValue, digitCount) => toFiniteResult(roundAwayFromZero(approxValue, digitCount), ctx),
+      );
     },
   },
   {
@@ -1072,9 +1152,8 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = coerceToNumeric(evaluate(args[0], ctx), ctx.numeric);
-      if (isError(value)) return value;
-      return ctx.numeric.floor(value);
+      const value = evaluate(args[0], ctx);
+      return liftUnaryNumeric(value, ctx, (numeric) => ctx.numeric.floor(numeric));
     },
   },
   {
@@ -1323,13 +1402,16 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
-      const value = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(value)) return value;
+      const value = evaluate(args[0], ctx);
       const digits = args.length === 2
-        ? getCountArg(evaluate(args[1], ctx), ctx)
-        : 0;
-      if (isError(digits)) return digits;
-      return toFiniteResult(roundTowardZero(value, digits), ctx);
+        ? evaluate(args[1], ctx)
+        : ctx.numeric.fromNumber(0);
+      return liftBinaryApproxNumberAndDigits(
+        value,
+        digits,
+        ctx,
+        (approxValue, digitCount) => toFiniteResult(roundTowardZero(approxValue, digitCount), ctx),
+      );
     },
   },
   {

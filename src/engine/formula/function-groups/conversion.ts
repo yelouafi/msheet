@@ -1,7 +1,9 @@
+import type { CellValue } from "../../core/types";
 import type { TemporalInputKind } from "../../temporal";
 import type { FormulaFunctionDefinition } from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
-import { coerceToNumeric, coerceToText } from "../coercion";
+import { liftUnary } from "../array-lifting";
+import { coerceScalarToText, coerceToNumeric, coerceToText } from "../coercion";
 import {
   isNumericValue,
   parseNumericInputWithSeparators,
@@ -55,7 +57,7 @@ function getBaseTextArg(
 }
 
 function getTemporalValue(
-  value: ReturnType<Parameters<FormulaFunctionDefinition["impl"]>[2]>,
+  value: CellValue,
   ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
 ): { serialNumber: number; kind: TemporalInputKind } | SpreadsheetError {
   if (typeof value === "number") {
@@ -82,6 +84,30 @@ function getTemporalValue(
 function getTimeFraction(serialNumber: number): number {
   const wholeDays = Math.floor(serialNumber);
   return serialNumber - wholeDays;
+}
+
+function parseScalarValue(
+  value: CellValue,
+  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
+): CellValue {
+  if (typeof value === "number" || isNumericValue(value)) return value;
+
+  const text = coerceScalarToText(value, ctx.numeric);
+  const numeric = parseNumericInputWithSeparators(text, {
+    locale: ctx.locale,
+    decimalSeparator: ctx.decimalSeparator,
+    thousandsSeparator: ctx.thousandsSeparator,
+  });
+  if (numeric) return numeric;
+
+  const temporal = parseTemporalInput(
+    text,
+    ctx.locale,
+    ctx.dateOrderPreference ?? "browser",
+  );
+  if (temporal) return ctx.numeric.fromNumber(temporal.serialNumber);
+
+  return new SpreadsheetError(ErrorType.VALUE);
 }
 
 export const CONVERSION_FUNCTIONS: FormulaFunctionDefinition[] = [
@@ -157,25 +183,7 @@ export const CONVERSION_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
-      if (isError(value)) return value;
-      if (typeof value === "number" || isNumericValue(value)) return value;
-
-      const text = coerceToText(value, ctx.numeric);
-      const numeric = parseNumericInputWithSeparators(text, {
-        locale: ctx.locale,
-        decimalSeparator: ctx.decimalSeparator,
-        thousandsSeparator: ctx.thousandsSeparator,
-      });
-      if (numeric) return numeric;
-
-      const temporal = parseTemporalInput(
-        text,
-        ctx.locale,
-        ctx.dateOrderPreference ?? "browser",
-      );
-      if (temporal) return ctx.numeric.fromNumber(temporal.serialNumber);
-
-      return new SpreadsheetError(ErrorType.VALUE);
+      return liftUnary(value, (cell) => parseScalarValue(cell, ctx));
     },
   },
   {
@@ -189,12 +197,12 @@ export const CONVERSION_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
-      if (isError(value)) return value;
-
-      const temporal = getTemporalValue(value, ctx);
-      if (isError(temporal)) return temporal;
-      if (temporal.kind === "time") return new SpreadsheetError(ErrorType.VALUE);
-      return ctx.numeric.fromNumber(Math.floor(temporal.serialNumber));
+      return liftUnary(value, (cell) => {
+        const temporal = getTemporalValue(cell, ctx);
+        if (isError(temporal)) return temporal;
+        if (temporal.kind === "time") return new SpreadsheetError(ErrorType.VALUE);
+        return ctx.numeric.fromNumber(Math.floor(temporal.serialNumber));
+      });
     },
   },
   {
@@ -208,11 +216,11 @@ export const CONVERSION_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
-      if (isError(value)) return value;
-
-      const temporal = getTemporalValue(value, ctx);
-      if (isError(temporal)) return temporal;
-      return ctx.numeric.fromNumber(getTimeFraction(temporal.serialNumber));
+      return liftUnary(value, (cell) => {
+        const temporal = getTemporalValue(cell, ctx);
+        if (isError(temporal)) return temporal;
+        return ctx.numeric.fromNumber(getTimeFraction(temporal.serialNumber));
+      });
     },
   },
 ];

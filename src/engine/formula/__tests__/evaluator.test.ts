@@ -526,6 +526,115 @@ describe("evaluator", () => {
       expectLiftedArray("ISERR(A1:A5)", [[false], [false], [false], [false], [true]]);
       expectLiftedArray("ISNA(A1:A5)", [[false], [false], [false], [true], [false]]);
     });
+
+    it("lifts unary math helpers over arrays", () => {
+      const cells = {
+        "0,0": -5.4,
+        "1,0": 3.14159,
+        "2,0": 31415.92654,
+        "0,1": 0,
+        "1,1": 2,
+        "2,1": -2,
+      };
+      const context = makeContext(cells);
+
+      const expectLiftedArray = (formula: string, expected: CellValue[][]) => {
+        const result = evaluate(parse(tokenize(formula)), context);
+        expect(isArrayValue(result)).toBe(true);
+        if (!isArrayValue(result)) {
+          throw new Error("Expected a computed array result");
+        }
+        expect(unwrapMatrix(result.values)).toEqual(expected);
+      };
+
+      expectLiftedArray("ABS(A1:A3)", [[5.4], [3.14159], [31415.92654]]);
+      expectLiftedArray("INT(A1:A3)", [[-6], [3], [31415]]);
+      expectLiftedArray("ROUND(A1:A3,B1:B3)", [[-5], [3.14], [31400]]);
+      expectLiftedArray("ROUNDDOWN(A1:A3,B1:B3)", [[-5], [3.14], [31400]]);
+      expectLiftedArray("ROUNDUP(A1:A3,B1:B3)", [[-6], [3.15], [31500]]);
+      expectLiftedArray("TRUNC(A1:A3,B1:B3)", [[-5], [3.14], [31400]]);
+    });
+
+    it("returns #VALUE! for mismatched lifted math helper shapes", () => {
+      const cells = {
+        "0,0": 1.5,
+        "1,0": 2.5,
+        "2,0": 3.5,
+        "0,1": 0,
+        "1,1": 1,
+      };
+
+      const result = evaluate(parse(tokenize("ROUND(A1:A3,B1:B2)")), makeContext(cells));
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    });
+
+    it("lifts unary date helpers over arrays", () => {
+      const cells = {
+        "0,0": buildDateSerial(2024, 1, 2),
+        "1,0": buildDateSerial(2025, 12, 31),
+        "2,0": buildDateSerial(2026, 7, 4),
+      };
+      const context = makeContext(cells);
+
+      const expectLiftedArray = (formula: string, expected: CellValue[][]) => {
+        const result = evaluate(parse(tokenize(formula)), context);
+        expect(isArrayValue(result)).toBe(true);
+        if (!isArrayValue(result)) {
+          throw new Error("Expected a computed array result");
+        }
+        expect(unwrapMatrix(result.values)).toEqual(expected);
+      };
+
+      expectLiftedArray("YEAR(A1:A3)", [[2024], [2025], [2026]]);
+      expectLiftedArray("MONTH(A1:A3)", [[1], [12], [7]]);
+      expectLiftedArray("DAY(A1:A3)", [[2], [31], [4]]);
+    });
+
+    it("lifts unary conversion helpers over arrays and preserves per-cell parse errors", () => {
+      const dateTimeSerial = buildDateSerial(2024, 1, 2) + buildTimeSerial(15, 4, 5);
+      const cells = {
+        "0,0": "1.5",
+        "1,0": "2024-01-02 15:04:05",
+        "2,0": "bad",
+        "0,1": "2024-01-02 15:04:05",
+        "1,1": "2024-02-29",
+        "2,1": "15:04:05",
+      };
+      const context = makeContext(cells);
+
+      const valueResult = evaluate(parse(tokenize("VALUE(A1:A3)")), context);
+      expect(isArrayValue(valueResult)).toBe(true);
+      if (!isArrayValue(valueResult)) {
+        throw new Error("Expected a computed array result");
+      }
+      const valueValues = unwrapMatrix(valueResult.values);
+      expect(valueValues[0][0]).toBe(1.5);
+      expect(valueValues[1][0]).toBeCloseTo(dateTimeSerial);
+      expect(valueValues[2][0]).toBeInstanceOf(SpreadsheetError);
+      expect((valueValues[2][0] as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      const dateValueResult = evaluate(parse(tokenize("DATEVALUE(B1:B3)")), context);
+      expect(isArrayValue(dateValueResult)).toBe(true);
+      if (!isArrayValue(dateValueResult)) {
+        throw new Error("Expected a computed array result");
+      }
+      const dateValueValues = unwrapMatrix(dateValueResult.values);
+      expect(dateValueValues[0][0]).toBe(buildDateSerial(2024, 1, 2));
+      expect(dateValueValues[1][0]).toBe(buildDateSerial(2024, 2, 29));
+      expect(dateValueValues[2][0]).toBeInstanceOf(SpreadsheetError);
+      expect((dateValueValues[2][0] as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      const timeValueResult = evaluate(parse(tokenize("TIMEVALUE(B1:B3)")), context);
+      expect(isArrayValue(timeValueResult)).toBe(true);
+      if (!isArrayValue(timeValueResult)) {
+        throw new Error("Expected a computed array result");
+      }
+      const timeValueValues = unwrapMatrix(timeValueResult.values);
+      expect(timeValueValues[0][0]).toBeCloseTo(buildTimeSerial(15, 4, 5));
+      expect(timeValueValues[1][0]).toBe(0);
+      expect(timeValueValues[2][0]).toBeCloseTo(buildTimeSerial(15, 4, 5));
+    });
   });
 
   describe("cell references", () => {

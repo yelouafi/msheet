@@ -1257,6 +1257,70 @@ describe("SpreadsheetEngine cell evaluation", () => {
     });
   });
 
+  it("spills lifted ROUND results and recalculates when source digits change", () => {
+    engine.setCellInput(sheetId, 0, 0, "-5.4");
+    engine.setCellInput(sheetId, 1, 0, "3.14159");
+    engine.setCellInput(sheetId, 2, 0, "31415.92654");
+    engine.setCellInput(sheetId, 0, 1, "0");
+    engine.setCellInput(sheetId, 1, 1, "2");
+    engine.setCellInput(sheetId, 2, 1, "-2");
+    engine.setCellInput(sheetId, 0, 3, "=ROUND(A1:A3,B1:B3)");
+
+    expect(cellValue(engine, sheetId, 0, 3)).toBe(-5);
+    expect(cellValue(engine, sheetId, 1, 3)).toBe(3.14);
+    expect(cellValue(engine, sheetId, 2, 3)).toBe(31400);
+    expect(engine.getCellData(sheetId, 0, 3)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 3,
+    });
+
+    engine.setCellInput(sheetId, 1, 1, "1");
+
+    expect(cellValue(engine, sheetId, 0, 3)).toBe(-5);
+    expect(cellValue(engine, sheetId, 1, 3)).toBe(3.1);
+    expect(cellValue(engine, sheetId, 2, 3)).toBe(31400);
+  });
+
+  it("spills lifted YEAR results and recalculates after source date edits", () => {
+    engine.setCellInput(sheetId, 0, 0, "2024-01-02");
+    engine.setCellInput(sheetId, 1, 0, "2025-12-31");
+    engine.setCellInput(sheetId, 2, 0, "2026-07-04");
+    engine.setCellInput(sheetId, 0, 3, "=YEAR(A1:A3)");
+
+    expect(cellValue(engine, sheetId, 0, 3)).toBe(2024);
+    expect(cellValue(engine, sheetId, 1, 3)).toBe(2025);
+    expect(cellValue(engine, sheetId, 2, 3)).toBe(2026);
+    expect(engine.getCellData(sheetId, 0, 3)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 3,
+    });
+
+    engine.setCellInput(sheetId, 2, 0, "2027-01-15");
+
+    expect(cellValue(engine, sheetId, 2, 3)).toBe(2027);
+  });
+
+  it("spills lifted VALUE results and preserves per-cell parse errors", () => {
+    engine.setCellInput(sheetId, 0, 0, "1.5");
+    engine.setCellInput(sheetId, 1, 0, "2024-01-02 15:04:05");
+    engine.setCellInput(sheetId, 2, 0, "oops");
+    engine.setCellInput(sheetId, 0, 3, "=VALUE(A1:A3)");
+
+    expect(cellValue(engine, sheetId, 0, 3)).toBe(1.5);
+    expect(cellValue(engine, sheetId, 1, 3)).toBeCloseTo(
+      buildDateSerial(2024, 1, 2) + buildTimeSerial(15, 4, 5),
+    );
+    expect(engine.getCellData(sheetId, 2, 3)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 2, 3)?.value as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    expect(engine.getCellData(sheetId, 0, 3)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 3,
+    });
+  });
+
   it("recalculates formulas that reference a spill child before the spill exists", () => {
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 1, 0, "2");

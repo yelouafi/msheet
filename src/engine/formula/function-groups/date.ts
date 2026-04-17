@@ -1,7 +1,9 @@
 import type { ASTNode } from "../ast";
+import type { CellValue } from "../../core/types";
 import type { FormulaFunctionDefinition } from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
-import { coerceToNumeric, coerceToText } from "../coercion";
+import { liftUnary } from "../array-lifting";
+import { coerceScalarToNumeric, coerceToNumeric, coerceToText } from "../coercion";
 import { getCountArg } from "./shared";
 import type { FormulaResult } from "../reference-value";
 import {
@@ -27,6 +29,27 @@ function getSerialNumberArg(
   const numeric = coerceToNumeric(value, ctx.numeric);
   if (isError(numeric)) return numeric;
   return ctx.numeric.toApproxNumber(numeric);
+}
+
+function getScalarSerialNumberArg(
+  value: CellValue,
+  ctx: DateEvalContext,
+): number | SpreadsheetError {
+  const numeric = coerceScalarToNumeric(value, ctx.numeric);
+  if (isError(numeric)) return numeric;
+  return ctx.numeric.toApproxNumber(numeric);
+}
+
+function liftUnaryDatePart(
+  value: FormulaResult,
+  ctx: DateEvalContext,
+  mapCell: (serial: number) => CellValue,
+): FormulaResult {
+  return liftUnary(value, (cell) => {
+    const serial = getScalarSerialNumberArg(cell, ctx);
+    if (isError(serial)) return serial;
+    return mapCell(serial);
+  });
 }
 
 function getWholeDateSerialArg(
@@ -624,9 +647,12 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const serial = getSerialNumberArg(evaluate(args[0], ctx), ctx);
-      if (isError(serial)) return serial;
-      return ctx.numeric.fromNumber(getSerialDateParts(serial).year);
+      const value = evaluate(args[0], ctx);
+      return liftUnaryDatePart(
+        value,
+        ctx,
+        (serial) => ctx.numeric.fromNumber(getSerialDateParts(serial).year),
+      );
     },
   },
   {
@@ -639,9 +665,12 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const serial = getSerialNumberArg(evaluate(args[0], ctx), ctx);
-      if (isError(serial)) return serial;
-      return ctx.numeric.fromNumber(getSerialDateParts(serial).month);
+      const value = evaluate(args[0], ctx);
+      return liftUnaryDatePart(
+        value,
+        ctx,
+        (serial) => ctx.numeric.fromNumber(getSerialDateParts(serial).month),
+      );
     },
   },
   {
@@ -654,9 +683,12 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const serial = getSerialNumberArg(evaluate(args[0], ctx), ctx);
-      if (isError(serial)) return serial;
-      return ctx.numeric.fromNumber(getSerialDateParts(serial).day);
+      const value = evaluate(args[0], ctx);
+      return liftUnaryDatePart(
+        value,
+        ctx,
+        (serial) => ctx.numeric.fromNumber(getSerialDateParts(serial).day),
+      );
     },
   },
   {
