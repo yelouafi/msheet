@@ -73,6 +73,10 @@ function evalFormula(
   return unwrapCellValue(evaluate(ast, makeContext(cells, contextOptions))) as CellValue;
 }
 
+function unwrapMatrix(values: CellValue[][]) {
+  return values.map((row) => row.map((cell) => unwrapCellValue(cell ?? null)));
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -142,6 +146,103 @@ describe("evaluator", () => {
     it("not equal", () => expect(evalFormula("5 <> 3")).toBe(true));
     it("greater or equal", () => expect(evalFormula("5 >= 5")).toBe(true));
     it("less or equal", () => expect(evalFormula("3 <= 5")).toBe(true));
+  });
+
+  describe("array expressions", () => {
+    it("evaluates bare ranges as reference results", () => {
+      const cells = {
+        "0,0": 1,
+        "0,1": 2,
+        "1,0": 3,
+        "1,1": 4,
+      };
+
+      const result = evaluate(parse(tokenize("A1:B2")), makeContext(cells));
+      expect(isReferenceValue(result)).toBe(true);
+      if (!isReferenceValue(result)) {
+        throw new Error("Expected a reference result");
+      }
+      expect(result.height).toBe(2);
+      expect(result.width).toBe(2);
+      expect(unwrapMatrix(result.values)).toEqual([
+        [1, 2],
+        [3, 4],
+      ]);
+    });
+
+    it("lifts numeric comparisons over arrays", () => {
+      const cells = {
+        "0,0": 1,
+        "1,0": 2,
+        "2,0": 3,
+      };
+
+      const result = evaluate(parse(tokenize("A1:A3>1")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(result.values)).toEqual([
+        [false],
+        [true],
+        [true],
+      ]);
+    });
+
+    it("lifts string comparisons over arrays", () => {
+      const cells = {
+        "0,0": "x",
+        "1,0": "y",
+        "2,0": "X",
+      };
+
+      const result = evaluate(parse(tokenize('A1:A3="x"')), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(result.values)).toEqual([
+        [true],
+        [false],
+        [true],
+      ]);
+    });
+
+    it("lifts matching array comparisons element-wise", () => {
+      const cells = {
+        "0,0": 1,
+        "1,0": 2,
+        "2,0": 3,
+        "0,1": 1,
+        "1,1": 0,
+        "2,1": 3,
+      };
+
+      const result = evaluate(parse(tokenize("A1:A3=B1:B3")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(result.values)).toEqual([
+        [true],
+        [false],
+        [true],
+      ]);
+    });
+
+    it("returns #VALUE! for mismatched array comparison shapes", () => {
+      const cells = {
+        "0,0": 1,
+        "1,0": 2,
+        "2,0": 3,
+        "0,1": 1,
+        "1,1": 2,
+      };
+
+      const result = evaluate(parse(tokenize("A1:A3=B1:B2")), makeContext(cells));
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    });
   });
 
   describe("cell references", () => {
@@ -1557,6 +1658,63 @@ describe("evaluator", () => {
       expect((result as SpreadsheetError).type).toBe(ErrorType.CALC);
     });
 
+    it("supports FILTER include masks and downstream scalar consumers", () => {
+      const cells = {
+        "0,0": "x",
+        "0,1": 10,
+        "1,0": "y",
+        "1,1": 20,
+        "2,0": "x",
+        "2,1": 30,
+        "3,0": "x",
+        "3,1": 40,
+      };
+
+      const result = evaluate(parse(tokenize('FILTER(B1:B4,A1:A4="x")')), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(result.values)).toEqual([
+        [10],
+        [30],
+        [40],
+      ]);
+
+      expect(evalFormula('SUM(TAKE(FILTER(B1:B4,A1:A4="x"),2))', cells)).toBe(40);
+    });
+
+    it("returns spreadsheet errors or if_empty values for empty FILTER results", () => {
+      const cells = {
+        "0,0": "x",
+        "0,1": 10,
+        "1,0": "y",
+        "1,1": 20,
+      };
+
+      let result = evalFormula('FILTER(B1:B2,A1:A2="z")', cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.CALC);
+
+      result = evalFormula('FILTER(B1:B2,A1:A2="z","none")', cells);
+      expect(result).toBe("none");
+    });
+
+    it("returns spreadsheet errors for invalid FILTER masks", () => {
+      const cells = {
+        "0,0": 1,
+        "0,1": 10,
+        "1,0": 2,
+        "1,1": 20,
+        "2,0": 3,
+        "2,1": 30,
+      };
+
+      const result = evalFormula("FILTER(A1:B3,A1:A2>0)", cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    });
+
     it("supports localized lookup aliases and wildcard exact matching", () => {
       const cells = {
         "0,0": "apples",
@@ -1637,16 +1795,6 @@ describe("evaluator", () => {
       const result = evalFormula("A1 + 1", cells);
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.REF);
-    });
-
-    it("returns #VALUE! for range used outside function", () => {
-      // This tests a direct range node being evaluated as an expression
-      // In practice the parser produces ranges only in valid contexts,
-      // but the evaluator handles it defensively
-      const ast = parse(tokenize("A1:B2"));
-      const result = evaluate(ast, makeContext());
-      expect(result).toBeInstanceOf(SpreadsheetError);
-      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
     });
   });
 

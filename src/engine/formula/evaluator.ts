@@ -8,7 +8,13 @@ import {
 } from "./coercion";
 import type { NumericBackend } from "../numeric";
 import type { DateOrderPreference } from "../temporal";
-import type { FormulaResult } from "./reference-value";
+import {
+  createArrayValue,
+  createReferenceValue,
+  isArrayLikeValue,
+  toArrayLikeResult,
+  type FormulaResult,
+} from "./reference-value";
 
 export interface EvalContext {
   getCellValue(sheet: string, row: number, col: number): CellValue;
@@ -49,7 +55,21 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
       }
 
       case "range":
-        return new SpreadsheetError(ErrorType.VALUE, "Range used outside of function");
+      {
+        const sheet = node.start.sheet ?? node.end.sheet ?? ctx.currentSheet;
+        const startRow = Math.min(node.start.row, node.end.row);
+        const endRow = Math.max(node.start.row, node.end.row);
+        const startCol = Math.min(node.start.col, node.end.col);
+        const endCol = Math.max(node.start.col, node.end.col);
+        return createReferenceValue({
+          sheet,
+          startRow,
+          startCol,
+          height: (endRow - startRow) + 1,
+          width: (endCol - startCol) + 1,
+          values: ctx.getRangeValues(sheet, startRow, startCol, endRow, endCol),
+        });
+      }
 
       case "unaryOp": {
         const operand = evaluate(node.operand, ctx);
@@ -124,6 +144,59 @@ function evaluateBinaryOp(
 }
 
 function compareValues(
+  op: string,
+  left: FormulaResult,
+  right: FormulaResult,
+  ctx: EvalContext,
+): FormulaResult {
+  if (!isArrayLikeValue(left) && !isArrayLikeValue(right)) {
+    return compareScalarValues(op, left, right, ctx);
+  }
+
+  if (isArrayLikeValue(left) && isArrayLikeValue(right)) {
+    const leftArray = toArrayLikeResult(left);
+    const rightArray = toArrayLikeResult(right);
+    if (leftArray.height !== rightArray.height || leftArray.width !== rightArray.width) {
+      return new SpreadsheetError(ErrorType.VALUE);
+    }
+
+    return createArrayValue({
+      height: leftArray.height,
+      width: leftArray.width,
+      values: Array.from({ length: leftArray.height }, (_, rowIndex) => (
+        Array.from({ length: leftArray.width }, (_, colIndex) => compareScalarValues(
+          op,
+          leftArray.values[rowIndex]?.[colIndex] ?? null,
+          rightArray.values[rowIndex]?.[colIndex] ?? null,
+          ctx,
+        ))
+      )),
+    });
+  }
+
+  const arrayValue = isArrayLikeValue(left) ? left : right;
+  const scalarValue = isArrayLikeValue(left) ? right : left;
+  const arrayOnLeft = isArrayLikeValue(left);
+  const liftedArray = toArrayLikeResult(arrayValue);
+
+  return createArrayValue({
+    height: liftedArray.height,
+    width: liftedArray.width,
+    values: Array.from({ length: liftedArray.height }, (_, rowIndex) => (
+      Array.from({ length: liftedArray.width }, (_, colIndex) => {
+        const arrayCell = liftedArray.values[rowIndex]?.[colIndex] ?? null;
+        return compareScalarValues(
+          op,
+          arrayOnLeft ? arrayCell : scalarValue,
+          arrayOnLeft ? scalarValue : arrayCell,
+          ctx,
+        );
+      })
+    )),
+  });
+}
+
+function compareScalarValues(
   op: string,
   left: FormulaResult,
   right: FormulaResult,

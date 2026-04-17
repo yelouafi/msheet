@@ -1684,6 +1684,55 @@ describe("Spreadsheet DOM interactions", () => {
     expect(left?.style.height).toBe("25px");
   });
 
+  it("shows the spill footprint outline and anchor formula when a spill cell is selected", () => {
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(5, 3, "1");
+      store.setCellInput(6, 3, "2");
+      store.setCellInput(7, 3, "3");
+      store.setCellInput(8, 3, "4");
+      store.setCellInput(9, 3, "5");
+      store.setCellInput(10, 3, "6");
+      store.setCellInput(11, 3, "7");
+      store.setCellInput(13, 3, "=FILTER(D6:D12,D6:D12>0)");
+    });
+
+    clickCell(container, 15, 3);
+
+    expect(within(container).getByTestId("active-cell-label").textContent).toBe("D14");
+    expect(getFormulaBarInput(container).value).toBe("=FILTER(D6:D12,D6:D12>0)");
+    expect(
+      useSpreadsheetStore.getState().sheets[
+        useSpreadsheetStore.getState().activeSheetId
+      ]?.cells["13,3"]?.spill,
+    ).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 7,
+    });
+
+    const selectionOutline = within(container).getByTestId("selection-outline") as HTMLDivElement;
+    expect(selectionOutline.style.left).toBe("300px");
+    expect(selectionOutline.style.top).toBe("312px");
+    expect(selectionOutline.style.width).toBe("100px");
+    expect(selectionOutline.style.height).toBe("24px");
+
+    const spillOutline = within(container).getByTestId("spill-outline") as HTMLDivElement;
+    const spillLeft = spillOutline.querySelector('[data-spill-side="left"]') as HTMLDivElement | null;
+    const spillBottom = spillOutline.querySelector('[data-spill-side="bottom"]') as HTMLDivElement | null;
+
+    expect(spillOutline.style.left).toBe("300px");
+    expect(spillOutline.style.top).toBe("312px");
+    expect(spillOutline.style.width).toBe("100px");
+    expect(spillOutline.style.height).toBe("168px");
+    expect(spillLeft?.style.width).toBe("1px");
+    expect(spillLeft?.style.height).toBe("169px");
+    expect(spillBottom?.style.width).toBe("101px");
+    expect(spillBottom?.style.height).toBe("1px");
+  });
+
   it("omits redundant top and left baseline seams while keeping internal strokes aligned", () => {
     const { container } = render(<Spreadsheet />);
     const gridOps = getCurrentCanvasFillRectOperations(getGridCanvas(container)).filter(

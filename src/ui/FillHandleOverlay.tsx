@@ -1,4 +1,5 @@
 import { type AutofillPlan } from "../engine/autofill";
+import { cellKey } from "../engine/core/cell-address";
 import {
   getBoundsLayoutRect,
   getBoundsSideLayoutRect,
@@ -15,6 +16,8 @@ import {
 const HANDLE_SIZE = 6;
 const SELECTION_BORDER_WIDTH = 1;
 const PREVIEW_BORDER_WIDTH = 2;
+const SELECTION_OUTLINE_CLASS_NAME = "absolute bg-blue-600";
+const SPILL_OUTLINE_CLASS_NAME = "absolute bg-emerald-500";
 
 function getDashedSideStyle(
   sideRect: { left: number; top: number; width: number; height: number },
@@ -55,6 +58,19 @@ function getOutlineFrame(
   };
 }
 
+function isSingleCellSelection(
+  selection: ReturnType<typeof useSpreadsheetStore.getState>["selection"],
+) {
+  if (selection.ranges.length !== 1) return false;
+  const bounds = normalizeBounds(selection.ranges[0]);
+  return (
+    bounds.topLeft.row === selection.activeCell.row &&
+    bounds.topLeft.col === selection.activeCell.col &&
+    bounds.bottomRight.row === selection.activeCell.row &&
+    bounds.bottomRight.col === selection.activeCell.col
+  );
+}
+
 interface FillHandleOverlayProps {
   layout: GridLayoutMetrics;
   preview: AutofillPlan | null;
@@ -68,6 +84,8 @@ export function FillHandleOverlay({
 }: FillHandleOverlayProps) {
   const selection = useSpreadsheetStore((s) => s.selection);
   const editingCell = useSpreadsheetStore((s) => s.editingCell);
+  const sheets = useSpreadsheetStore((s) => s.sheets);
+  const activeSheetId = useSpreadsheetStore((s) => s.activeSheetId);
   const canAutofill = selection.ranges.length === 1;
 
   if (editingCell) return null;
@@ -76,6 +94,25 @@ export function FillHandleOverlay({
     .map((range) => getOutlineFrame(layout, normalizeBounds(range)))
     .filter((frame): frame is NonNullable<typeof frame> => frame !== null);
   const primaryFrame = outlineFrames[outlineFrames.length - 1] ?? null;
+  const activeCellData = sheets[activeSheetId]?.cells[
+    cellKey(selection.activeCell.row, selection.activeCell.col)
+  ];
+  const shouldShowSpillOutline = (
+    isSingleCellSelection(selection)
+    && activeCellData?.spill?.kind === "anchor"
+    && (activeCellData.spill.width > 1 || activeCellData.spill.height > 1)
+  );
+  const spillFrame = (
+    shouldShowSpillOutline
+  )
+    ? getOutlineFrame(layout, {
+        topLeft: { ...selection.activeCell },
+        bottomRight: {
+          row: selection.activeCell.row + activeCellData.spill.height - 1,
+          col: selection.activeCell.col + activeCellData.spill.width - 1,
+        },
+      })
+    : null;
 
   const previewBounds = canAutofill ? preview?.expanded ?? null : null;
   const previewRect = previewBounds ? getBoundsLayoutRect(layout, previewBounds) : null;
@@ -145,7 +182,7 @@ export function FillHandleOverlay({
           {frame.sides.top ? (
             <div
               data-selection-side="top"
-              className="absolute bg-blue-600"
+              className={SELECTION_OUTLINE_CLASS_NAME}
               style={rectToStyle((() => {
                 const snapped = snapThinStrokeRect(frame.sides.top, "horizontal");
                 const covered = coverGridSeamStrokeRect(snapped, "horizontal");
@@ -161,7 +198,7 @@ export function FillHandleOverlay({
           {frame.sides.right ? (
             <div
               data-selection-side="right"
-              className="absolute bg-blue-600"
+              className={SELECTION_OUTLINE_CLASS_NAME}
               style={rectToStyle((() => {
                 const snapped = snapThinStrokeRect(frame.sides.right, "vertical");
                 const covered = coverGridSeamStrokeRect(snapped, "vertical");
@@ -177,7 +214,7 @@ export function FillHandleOverlay({
           {frame.sides.bottom ? (
             <div
               data-selection-side="bottom"
-              className="absolute bg-blue-600"
+              className={SELECTION_OUTLINE_CLASS_NAME}
               style={rectToStyle((() => {
                 const snapped = snapThinStrokeRect(frame.sides.bottom, "horizontal");
                 const covered = coverGridSeamStrokeRect(snapped, "horizontal");
@@ -193,7 +230,7 @@ export function FillHandleOverlay({
           {frame.sides.left ? (
             <div
               data-selection-side="left"
-              className="absolute bg-blue-600"
+              className={SELECTION_OUTLINE_CLASS_NAME}
               style={rectToStyle((() => {
                 const snapped = snapThinStrokeRect(frame.sides.left, "vertical");
                 const covered = coverGridSeamStrokeRect(snapped, "vertical");
@@ -208,6 +245,78 @@ export function FillHandleOverlay({
           ) : null}
         </div>
       ))}
+      {spillFrame ? (
+        <div
+          data-testid="spill-outline"
+          className="absolute pointer-events-none z-[10] overflow-visible"
+          style={rectToStyle(spillFrame.rect)}
+        >
+          {spillFrame.sides.top ? (
+            <div
+              data-spill-side="top"
+              className={SPILL_OUTLINE_CLASS_NAME}
+              style={rectToStyle((() => {
+                const snapped = snapThinStrokeRect(spillFrame.sides.top, "horizontal");
+                const covered = coverGridSeamStrokeRect(snapped, "horizontal");
+                return {
+                  left: covered.left - spillFrame.rect.left,
+                  top: covered.top - spillFrame.rect.top,
+                  width: covered.width,
+                  height: covered.height,
+                };
+              })())}
+            />
+          ) : null}
+          {spillFrame.sides.right ? (
+            <div
+              data-spill-side="right"
+              className={SPILL_OUTLINE_CLASS_NAME}
+              style={rectToStyle((() => {
+                const snapped = snapThinStrokeRect(spillFrame.sides.right, "vertical");
+                const covered = coverGridSeamStrokeRect(snapped, "vertical");
+                return {
+                  left: covered.left - spillFrame.rect.left,
+                  top: covered.top - spillFrame.rect.top,
+                  width: covered.width,
+                  height: covered.height,
+                };
+              })())}
+            />
+          ) : null}
+          {spillFrame.sides.bottom ? (
+            <div
+              data-spill-side="bottom"
+              className={SPILL_OUTLINE_CLASS_NAME}
+              style={rectToStyle((() => {
+                const snapped = snapThinStrokeRect(spillFrame.sides.bottom, "horizontal");
+                const covered = coverGridSeamStrokeRect(snapped, "horizontal");
+                return {
+                  left: covered.left - spillFrame.rect.left,
+                  top: covered.top - spillFrame.rect.top,
+                  width: covered.width,
+                  height: covered.height,
+                };
+              })())}
+            />
+          ) : null}
+          {spillFrame.sides.left ? (
+            <div
+              data-spill-side="left"
+              className={SPILL_OUTLINE_CLASS_NAME}
+              style={rectToStyle((() => {
+                const snapped = snapThinStrokeRect(spillFrame.sides.left, "vertical");
+                const covered = coverGridSeamStrokeRect(snapped, "vertical");
+                return {
+                  left: covered.left - spillFrame.rect.left,
+                  top: covered.top - spillFrame.rect.top,
+                  width: covered.width,
+                  height: covered.height,
+                };
+              })())}
+            />
+          ) : null}
+        </div>
+      ) : null}
       {canAutofill && primaryFrame ? (
         <div
           className="absolute z-[12] shadow-sm"

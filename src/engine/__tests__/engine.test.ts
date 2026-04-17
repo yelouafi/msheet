@@ -1346,6 +1346,31 @@ describe("SpreadsheetEngine cell evaluation", () => {
     });
   });
 
+  it("spills FILTER results from the formula anchor", () => {
+    engine.setCellInput(sheetId, 0, 0, "x");
+    engine.setCellInput(sheetId, 0, 1, "10");
+    engine.setCellInput(sheetId, 1, 0, "y");
+    engine.setCellInput(sheetId, 1, 1, "20");
+    engine.setCellInput(sheetId, 2, 0, "x");
+    engine.setCellInput(sheetId, 2, 1, "30");
+    engine.setCellInput(sheetId, 3, 0, "x");
+    engine.setCellInput(sheetId, 3, 1, "40");
+
+    engine.setCellInput(sheetId, 0, 4, '=FILTER(A1:B4,A1:A4="x")');
+
+    expect(cellValue(engine, sheetId, 0, 4)).toBe("x");
+    expect(cellValue(engine, sheetId, 0, 5)).toBe(10);
+    expect(cellValue(engine, sheetId, 1, 4)).toBe("x");
+    expect(cellValue(engine, sheetId, 1, 5)).toBe(30);
+    expect(cellValue(engine, sheetId, 2, 4)).toBe("x");
+    expect(cellValue(engine, sheetId, 2, 5)).toBe(40);
+    expect(engine.getCellData(sheetId, 0, 4)?.spill).toEqual({
+      kind: "anchor",
+      width: 2,
+      height: 3,
+    });
+  });
+
   it("detects circular references", () => {
     engine.setCellInput(sheetId, 0, 0, "=B1");
     engine.setCellInput(sheetId, 0, 1, "=A1");

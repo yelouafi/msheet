@@ -92,6 +92,25 @@ function resolveArrayLikeOperand(
     : new SpreadsheetError(ErrorType.VALUE);
 }
 
+function resolveFilterIncludeOperand(
+  arg: ASTNode,
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
+): ArrayLikeData | SpreadsheetError {
+  const ref = resolveReferenceData(arg, ctx);
+  if (!isError(ref)) return toArrayLikeResult(ref);
+
+  const value = evaluate(arg, ctx);
+  if (isError(value)) return value;
+  if (isArrayLikeValue(value)) return toArrayLikeResult(value);
+
+  return {
+    height: 1,
+    width: 1,
+    values: [[value]],
+  };
+}
+
 function getCurrentCellIndex(
   ctx: EvalContext,
   axis: "row" | "col",
@@ -334,6 +353,40 @@ function createProjectedArrayValue(
 
 function createSequentialIndexes(length: number): number[] {
   return Array.from({ length }, (_, index) => index);
+}
+
+function resolveFilterAxis(
+  source: ArrayLikeData,
+  include: ArrayLikeData,
+): SortAxis | SpreadsheetError {
+  if (include.height === source.height && include.width === 1) {
+    return "row";
+  }
+  if (include.height === 1 && include.width === source.width) {
+    return "col";
+  }
+  return new SpreadsheetError(ErrorType.VALUE);
+}
+
+function getFilterIndexes(
+  include: ArrayLikeData,
+  axis: SortAxis,
+  ctx: EvalContext,
+): number[] | SpreadsheetError {
+  const indexes: number[] = [];
+  const length = axis === "row" ? include.height : include.width;
+
+  for (let index = 0; index < length; index += 1) {
+    const value = axis === "row"
+      ? include.values[index]?.[0] ?? null
+      : include.values[0]?.[index] ?? null;
+    if (isError(value)) return value;
+    if (isTruthyValue(value, ctx.numeric)) {
+      indexes.push(index);
+    }
+  }
+
+  return indexes;
 }
 
 function isBlankValue(value: FormulaResult): boolean {
@@ -1018,6 +1071,40 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
 
       const colIndexes = Array.from({ length: source.width }, (_, index) => index);
       return createProjectedArrayValue(source, rowIndexes, colIndexes);
+    },
+  },
+  {
+    id: "filter",
+    canonicalName: "FILTER",
+    category: "array",
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 2 || args.length > 3) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const source = resolveArrayLikeOperand(args[0], ctx, evaluate);
+      if (isError(source)) return source;
+
+      const include = resolveFilterIncludeOperand(args[1], ctx, evaluate);
+      if (isError(include)) return include;
+
+      const axis = resolveFilterAxis(source, include);
+      if (isError(axis)) return axis;
+
+      const indexes = getFilterIndexes(include, axis, ctx);
+      if (isError(indexes)) return indexes;
+
+      if (indexes.length === 0) {
+        return args[2]
+          ? evaluate(args[2], ctx)
+          : new SpreadsheetError(ErrorType.CALC);
+      }
+
+      return createProjectedArrayValue(
+        source,
+        axis === "row" ? indexes : createSequentialIndexes(source.height),
+        axis === "col" ? indexes : createSequentialIndexes(source.width),
+      );
     },
   },
   {
