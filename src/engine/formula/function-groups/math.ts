@@ -16,6 +16,7 @@ function normalizeNearInteger(value: number): number {
 }
 
 const RECIPROCAL_TRIG_SINGULARITY_TOLERANCE = 1e-15;
+const MAX_RANDOM_INTEGER = Number.MAX_SAFE_INTEGER;
 
 function isNearInteger(value: number): boolean {
   return Math.abs(value - Math.round(value)) < RECIPROCAL_TRIG_SINGULARITY_TOLERANCE;
@@ -102,6 +103,28 @@ function getTruncatedArg(
   const value = getApproxNumberArg(args, index, ctx, evaluate);
   if (isError(value)) return value;
   return Math.trunc(value);
+}
+
+function getRandomIntegerBounds(
+  args: Parameters<FormulaFunctionDefinition["impl"]>[0],
+  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
+  evaluate: Parameters<FormulaFunctionDefinition["impl"]>[2],
+): { min: number; max: number } | SpreadsheetError {
+  const low = getApproxNumberArg(args, 0, ctx, evaluate);
+  if (isError(low)) return low;
+  const high = getApproxNumberArg(args, 1, ctx, evaluate);
+  if (isError(high)) return high;
+
+  const min = Math.ceil(normalizeNearInteger(low));
+  const max = Math.floor(normalizeNearInteger(high));
+  if (!Number.isFinite(min) || !Number.isFinite(max)) {
+    return new SpreadsheetError(ErrorType.NUM);
+  }
+  if (Math.abs(min) > MAX_RANDOM_INTEGER || Math.abs(max) > MAX_RANDOM_INTEGER || min > max) {
+    return new SpreadsheetError(ErrorType.NUM);
+  }
+
+  return { min, max };
 }
 
 function roundToMultiple(
@@ -1064,6 +1087,40 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx) => {
       if (args.length !== 0) return new SpreadsheetError(ErrorType.VALUE);
       return ctx.numeric.fromNumber(Math.PI);
+    },
+  },
+  {
+    id: "rand",
+    canonicalName: "RAND",
+    category: "math",
+    volatile: true,
+    localizedNames: {
+      en: ["RAND"],
+      fr: ["ALEA"],
+    },
+    impl: (args, ctx) => {
+      if (args.length !== 0) return new SpreadsheetError(ErrorType.VALUE);
+      return ctx.numeric.fromNumber(Math.random());
+    },
+  },
+  {
+    id: "randbetween",
+    canonicalName: "RANDBETWEEN",
+    category: "math",
+    volatile: true,
+    localizedNames: {
+      en: ["RANDBETWEEN"],
+      fr: ["ALEA.ENTRE.BORNES"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
+      const bounds = getRandomIntegerBounds(args, ctx, evaluate);
+      if (isError(bounds)) return bounds;
+
+      const span = bounds.max - bounds.min + 1;
+      return ctx.numeric.fromNumber(
+        bounds.min + Math.floor(Math.random() * span),
+      );
     },
   },
   {

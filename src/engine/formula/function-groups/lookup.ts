@@ -5,15 +5,13 @@ import type { EvalContext } from "../evaluator";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { isNumericValue } from "../../numeric";
 import { getCountArg } from "./shared";
+import {
+  createReferenceValue,
+  isReferenceValue,
+  type FormulaReferenceValue,
+} from "../reference-value";
 
-interface ReferenceData {
-  sheet: string;
-  startRow: number;
-  startCol: number;
-  height: number;
-  width: number;
-  values: CellValue[][];
-}
+type ReferenceData = FormulaReferenceValue;
 
 type MatchMode = -1 | 0 | 1;
 type XMatchMode = -1 | 0 | 1 | 2;
@@ -25,7 +23,7 @@ function resolveReferenceData(
 ): ReferenceData | SpreadsheetError {
   if (arg.type === "cellRef") {
     const sheet = arg.ref.sheet ?? ctx.currentSheet;
-    return {
+    return createReferenceValue({
       sheet,
       startRow: arg.ref.row,
       startCol: arg.ref.col,
@@ -38,7 +36,7 @@ function resolveReferenceData(
         arg.ref.row,
         arg.ref.col,
       ),
-    };
+    });
   }
 
   if (arg.type === "range") {
@@ -47,29 +45,29 @@ function resolveReferenceData(
     const endRow = Math.max(arg.start.row, arg.end.row);
     const startCol = Math.min(arg.start.col, arg.end.col);
     const endCol = Math.max(arg.start.col, arg.end.col);
-    return {
+    return createReferenceValue({
       sheet,
       startRow,
       startCol,
       height: (endRow - startRow) + 1,
       width: (endCol - startCol) + 1,
       values: ctx.getRangeValues(sheet, startRow, startCol, endRow, endCol),
-    };
+    });
   }
 
   return new SpreadsheetError(ErrorType.VALUE);
 }
 
-function getReferenceTopLeft(
+function resolveReferenceOperand(
   arg: ASTNode,
   ctx: EvalContext,
-): { row: number; col: number } | SpreadsheetError {
+  evaluate: (node: ASTNode, ctx: EvalContext) => CellValue,
+): ReferenceData | SpreadsheetError {
   const ref = resolveReferenceData(arg, ctx);
-  if (isError(ref)) return ref;
-  return {
-    row: ref.startRow,
-    col: ref.startCol,
-  };
+  if (!isError(ref)) return ref;
+
+  const value = evaluate(arg, ctx);
+  return isReferenceValue(value) ? value : new SpreadsheetError(ErrorType.VALUE);
 }
 
 function getCurrentCellIndex(
@@ -81,30 +79,61 @@ function getCurrentCellIndex(
   return axis === "row" ? currentCell.row : currentCell.col;
 }
 
-function getLookupVector(
+function getReferenceTopLeft(
   arg: ASTNode,
   ctx: EvalContext,
-): CellValue[] | SpreadsheetError {
-  const ref = resolveReferenceData(arg, ctx);
+  evaluate: (node: ASTNode, ctx: EvalContext) => CellValue,
+): { row: number; col: number } | SpreadsheetError {
+  const ref = resolveReferenceOperand(arg, ctx, evaluate);
   if (isError(ref)) return ref;
+  return {
+    row: ref.startRow,
+    col: ref.startCol,
+  };
+}
 
+function getLookupVector(
+  ref: ReferenceData,
+): CellValue[] | SpreadsheetError {
   if (ref.height === 1) return ref.values[0] ?? [];
   if (ref.width === 1) return ref.values.map((row) => row[0] ?? null);
   return new SpreadsheetError(ErrorType.VALUE);
 }
 
-function getIndexedValue(
+function getLookupVectorOperand(
+  arg: ASTNode,
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => CellValue,
+): CellValue[] | SpreadsheetError {
+  const ref = resolveReferenceOperand(arg, ctx, evaluate);
+  if (isError(ref)) return ref;
+  return getLookupVector(ref);
+}
+
+function sliceReferenceData(
   ref: ReferenceData,
   rowIndex: number,
   colIndex: number,
-): CellValue | SpreadsheetError {
+  height: number,
+  width: number,
+): ReferenceData | SpreadsheetError {
   if (rowIndex < 1 || colIndex < 1) {
     return new SpreadsheetError(ErrorType.VALUE);
   }
-  if (rowIndex > ref.height || colIndex > ref.width) {
+  if ((rowIndex + height - 1) > ref.height || (colIndex + width - 1) > ref.width) {
     return new SpreadsheetError(ErrorType.REF);
   }
-  return ref.values[rowIndex - 1]?.[colIndex - 1] ?? null;
+
+  return createReferenceValue({
+    sheet: ref.sheet,
+    startRow: ref.startRow + rowIndex - 1,
+    startCol: ref.startCol + colIndex - 1,
+    height,
+    width,
+    values: ref.values
+      .slice(rowIndex - 1, rowIndex - 1 + height)
+      .map((row) => row.slice(colIndex - 1, colIndex - 1 + width)),
+  });
 }
 
 function getPositiveIndexArg(
@@ -441,6 +470,8 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       const index = getCountArg(evaluate(args[0], ctx), ctx);
       if (isError(index)) return index;
       if (index < 1 || index >= args.length) return new SpreadsheetError(ErrorType.VALUE);
+      const ref = resolveReferenceData(args[index], ctx);
+      if (!isError(ref)) return ref as unknown as CellValue;
       return evaluate(args[index], ctx);
     },
   },
@@ -452,14 +483,14 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       en: ["ROW"],
       fr: ["LIGNE"],
     },
-    impl: (args, ctx) => {
+    impl: (args, ctx, evaluate) => {
       if (args.length > 1) return new SpreadsheetError(ErrorType.VALUE);
       if (args.length === 0) {
         const row = getCurrentCellIndex(ctx, "row");
-        return isError(row) ? row : row + 1;
+        return isError(row) ? row : ctx.numeric.fromNumber(row + 1);
       }
-      const ref = getReferenceTopLeft(args[0], ctx);
-      return isError(ref) ? ref : ref.row + 1;
+      const ref = getReferenceTopLeft(args[0], ctx, evaluate);
+      return isError(ref) ? ref : ctx.numeric.fromNumber(ref.row + 1);
     },
   },
   {
@@ -470,10 +501,10 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       en: ["ROWS"],
       fr: ["LIGNES"],
     },
-    impl: (args, ctx) => {
+    impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const ref = resolveReferenceData(args[0], ctx);
-      return isError(ref) ? ref : ref.height;
+      const ref = resolveReferenceOperand(args[0], ctx, evaluate);
+      return isError(ref) ? ref : ctx.numeric.fromNumber(ref.height);
     },
   },
   {
@@ -484,14 +515,14 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       en: ["COLUMN"],
       fr: ["COLONNE"],
     },
-    impl: (args, ctx) => {
+    impl: (args, ctx, evaluate) => {
       if (args.length > 1) return new SpreadsheetError(ErrorType.VALUE);
       if (args.length === 0) {
         const col = getCurrentCellIndex(ctx, "col");
-        return isError(col) ? col : col + 1;
+        return isError(col) ? col : ctx.numeric.fromNumber(col + 1);
       }
-      const ref = getReferenceTopLeft(args[0], ctx);
-      return isError(ref) ? ref : ref.col + 1;
+      const ref = getReferenceTopLeft(args[0], ctx, evaluate);
+      return isError(ref) ? ref : ctx.numeric.fromNumber(ref.col + 1);
     },
   },
   {
@@ -502,10 +533,10 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       en: ["COLUMNS"],
       fr: ["COLONNES"],
     },
-    impl: (args, ctx) => {
+    impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const ref = resolveReferenceData(args[0], ctx);
-      return isError(ref) ? ref : ref.width;
+      const ref = resolveReferenceOperand(args[0], ctx, evaluate);
+      return isError(ref) ? ref : ctx.numeric.fromNumber(ref.width);
     },
   },
   {
@@ -521,22 +552,45 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         return new SpreadsheetError(ErrorType.VALUE);
       }
 
-      const ref = resolveReferenceData(args[0], ctx);
+      const ref = resolveReferenceOperand(args[0], ctx, evaluate);
       if (isError(ref)) return ref;
 
-      const rowIndex = getPositiveIndexArg(args[1], ctx, evaluate);
+      let rowIndex = getPositiveIndexArg(args[1], ctx, evaluate);
       if (isError(rowIndex)) return rowIndex;
-      const colIndex = getPositiveIndexArg(args[2], ctx, evaluate);
+      let colIndex = getPositiveIndexArg(args[2], ctx, evaluate);
       if (isError(colIndex)) return colIndex;
 
-      const resolvedRow = rowIndex ?? 1;
-      const resolvedCol = colIndex ?? 1;
-      if (resolvedRow === 0 || resolvedCol === 0) {
-        // Returning whole rows/columns requires spill/reference semantics.
-        return new SpreadsheetError(ErrorType.VALUE);
+      const hasColumnArg = args.length >= 3;
+      if (!hasColumnArg) {
+        if (ref.height === 1) {
+          colIndex = rowIndex ?? 1;
+          rowIndex = 1;
+        } else if (ref.width === 1) {
+          rowIndex ??= 1;
+          colIndex = 1;
+        } else {
+          rowIndex ??= 1;
+          colIndex = 0;
+        }
+      } else {
+        rowIndex ??= 1;
+        colIndex ??= 1;
       }
 
-      return getIndexedValue(ref, resolvedRow, resolvedCol);
+      if (rowIndex === 0 && colIndex === 0) {
+        return ref as unknown as CellValue;
+      }
+      if (rowIndex === 0) {
+        const columnRef = sliceReferenceData(ref, 1, colIndex, ref.height, 1);
+        return isError(columnRef) ? columnRef : columnRef as unknown as CellValue;
+      }
+      if (colIndex === 0) {
+        const rowRef = sliceReferenceData(ref, rowIndex, 1, 1, ref.width);
+        return isError(rowRef) ? rowRef : rowRef as unknown as CellValue;
+      }
+
+      const cellRef = sliceReferenceData(ref, rowIndex, colIndex, 1, 1);
+      return isError(cellRef) ? cellRef : cellRef as unknown as CellValue;
     },
   },
   {
@@ -552,7 +606,7 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         return new SpreadsheetError(ErrorType.VALUE);
       }
 
-      const vector = getLookupVector(args[1], ctx);
+      const vector = getLookupVectorOperand(args[1], ctx, evaluate);
       if (isError(vector)) return vector;
 
       const mode = getMatchMode(args[2], ctx, evaluate);
@@ -560,7 +614,7 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
 
       const lookupValue = evaluate(args[0], ctx);
       const index = findMatchIndex(lookupValue, vector, mode, ctx);
-      return isError(index) ? index : index + 1;
+      return isError(index) ? index : ctx.numeric.fromNumber(index + 1);
     },
   },
   {
@@ -576,7 +630,7 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         return new SpreadsheetError(ErrorType.VALUE);
       }
 
-      const table = resolveReferenceData(args[1], ctx);
+      const table = resolveReferenceOperand(args[1], ctx, evaluate);
       if (isError(table)) return table;
 
       const colIndex = getCountArg(evaluate(args[2], ctx), ctx);
@@ -608,7 +662,7 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         return new SpreadsheetError(ErrorType.VALUE);
       }
 
-      const table = resolveReferenceData(args[1], ctx);
+      const table = resolveReferenceOperand(args[1], ctx, evaluate);
       if (isError(table)) return table;
 
       const rowIndex = getCountArg(evaluate(args[2], ctx), ctx);
@@ -640,7 +694,7 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         return new SpreadsheetError(ErrorType.VALUE);
       }
 
-      const vector = getLookupVector(args[1], ctx);
+      const vector = getLookupVectorOperand(args[1], ctx, evaluate);
       if (isError(vector)) return vector;
 
       const matchMode = getXMatchMode(args[2], ctx, evaluate);
@@ -651,7 +705,7 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
 
       const lookupValue = evaluate(args[0], ctx);
       const matchIndex = findXMatchIndex(lookupValue, vector, matchMode, searchMode, ctx);
-      return isError(matchIndex) ? matchIndex : matchIndex + 1;
+      return isError(matchIndex) ? matchIndex : ctx.numeric.fromNumber(matchIndex + 1);
     },
   },
   {
@@ -667,10 +721,10 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         return new SpreadsheetError(ErrorType.VALUE);
       }
 
-      const lookupVector = getLookupVector(args[1], ctx);
+      const lookupVector = getLookupVectorOperand(args[1], ctx, evaluate);
       if (isError(lookupVector)) return lookupVector;
 
-      const returnVector = getLookupVector(args[2], ctx);
+      const returnVector = getLookupVectorOperand(args[2], ctx, evaluate);
       if (isError(returnVector)) return returnVector;
       if (lookupVector.length !== returnVector.length) {
         return new SpreadsheetError(ErrorType.VALUE);

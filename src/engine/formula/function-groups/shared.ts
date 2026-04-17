@@ -4,6 +4,7 @@ import { SpreadsheetError, isError } from "../../core/errors";
 import type { EvalContext } from "../evaluator";
 import { coerceToNumeric } from "../coercion";
 import type { NumericValue } from "../../numeric";
+import { isReferenceValue } from "../reference-value";
 
 export function collectNumbers(
   args: ASTNode[],
@@ -12,14 +13,16 @@ export function collectNumbers(
 ): NumericValue[] | SpreadsheetError {
   const numbers: NumericValue[] = [];
   for (const arg of args) {
-    if (arg.type === "range") {
-      const values = ctx.getRangeValues(
+    const values = arg.type === "range"
+      ? ctx.getRangeValues(
         arg.start.sheet ?? ctx.currentSheet,
         Math.min(arg.start.row, arg.end.row),
         Math.min(arg.start.col, arg.end.col),
         Math.max(arg.start.row, arg.end.row),
         Math.max(arg.start.col, arg.end.col),
-      );
+      )
+      : null;
+    if (values) {
       for (const row of values) {
         for (const value of row) {
           if (isError(value)) return value;
@@ -37,6 +40,21 @@ export function collectNumbers(
 
     const value = evaluate(arg, ctx);
     if (isError(value)) return value;
+    if (isReferenceValue(value)) {
+      for (const row of value.values) {
+        for (const cell of row) {
+          if (isError(cell)) return cell;
+          if (cell === null || cell === "") continue;
+          const numeric = coerceToNumeric(cell, ctx.numeric);
+          if (isError(numeric)) {
+            if (typeof cell === "string") continue;
+            return numeric;
+          }
+          numbers.push(numeric);
+        }
+      }
+      continue;
+    }
     if (value === null || value === "") continue;
     const numeric = coerceToNumeric(value, ctx.numeric);
     if (isError(numeric)) return numeric;

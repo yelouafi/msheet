@@ -12,6 +12,7 @@ import type { DateOrderPreference } from "../temporal";
 export interface EvalContext {
   getCellValue(sheet: string, row: number, col: number): CellValue;
   getRangeValues(sheet: string, startRow: number, startCol: number, endRow: number, endCol: number): CellValue[][];
+  getCellInput?(sheet: string, row: number, col: number): string | null;
   currentSheet: string;
   currentCell?: {
     row: number;

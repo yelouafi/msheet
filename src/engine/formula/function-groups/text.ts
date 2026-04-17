@@ -3,6 +3,45 @@ import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { coerceToText } from "../coercion";
 import { getCountArg } from "./shared";
 
+const MAX_ROMAN_INPUT_LENGTH = 255;
+const ROMAN_SYMBOL_VALUES: Readonly<Record<string, number>> = {
+  I: 1,
+  V: 5,
+  X: 10,
+  L: 50,
+  C: 100,
+  D: 500,
+  M: 1000,
+};
+
+const ROMAN_TOKENS = [
+  { value: 1000, symbol: "M", minForm: 0 },
+  { value: 999, symbol: "IM", minForm: 4 },
+  { value: 995, symbol: "VM", minForm: 3 },
+  { value: 990, symbol: "XM", minForm: 2 },
+  { value: 950, symbol: "LM", minForm: 1 },
+  { value: 900, symbol: "CM", minForm: 0 },
+  { value: 500, symbol: "D", minForm: 0 },
+  { value: 499, symbol: "ID", minForm: 4 },
+  { value: 495, symbol: "VD", minForm: 3 },
+  { value: 490, symbol: "XD", minForm: 2 },
+  { value: 450, symbol: "LD", minForm: 1 },
+  { value: 400, symbol: "CD", minForm: 0 },
+  { value: 100, symbol: "C", minForm: 0 },
+  { value: 99, symbol: "IC", minForm: 2 },
+  { value: 95, symbol: "VC", minForm: 1 },
+  { value: 90, symbol: "XC", minForm: 0 },
+  { value: 50, symbol: "L", minForm: 0 },
+  { value: 49, symbol: "IL", minForm: 2 },
+  { value: 45, symbol: "VL", minForm: 1 },
+  { value: 40, symbol: "XL", minForm: 0 },
+  { value: 10, symbol: "X", minForm: 0 },
+  { value: 9, symbol: "IX", minForm: 0 },
+  { value: 5, symbol: "V", minForm: 0 },
+  { value: 4, symbol: "IV", minForm: 0 },
+  { value: 1, symbol: "I", minForm: 0 },
+] as const;
+
 function findTextPosition(
   needle: string,
   haystack: string,
@@ -46,7 +85,93 @@ function toProperCase(text: string): string {
     );
 }
 
+function getRomanFormArg(
+  value: ReturnType<Parameters<FormulaFunctionDefinition["impl"]>[2]>,
+  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
+): number | SpreadsheetError {
+  if (typeof value === "boolean") {
+    return value ? 0 : 4;
+  }
+  const form = getCountArg(value, ctx);
+  if (isError(form)) return form;
+  if (form < 0 || form > 4) {
+    return new SpreadsheetError(ErrorType.VALUE);
+  }
+  return form;
+}
+
+function encodeRomanNumber(value: number, form: number): string {
+  if (value === 0) return "";
+
+  const tokens = ROMAN_TOKENS.filter((token) => token.minForm <= form);
+  const best: string[] = Array(value + 1).fill("");
+  const reachable: boolean[] = Array(value + 1).fill(false);
+  reachable[0] = true;
+
+  for (let amount = 1; amount <= value; amount += 1) {
+    let bestCandidate: string | null = null;
+    for (const token of tokens) {
+      if (token.value > amount || !reachable[amount - token.value]) continue;
+      const candidate = token.symbol + best[amount - token.value];
+      if (bestCandidate === null || candidate.length < bestCandidate.length) {
+        bestCandidate = candidate;
+      }
+    }
+    if (bestCandidate !== null) {
+      best[amount] = bestCandidate;
+      reachable[amount] = true;
+    }
+  }
+
+  return best[value];
+}
+
+function decodeRomanNumber(text: string): number | SpreadsheetError {
+  const trimmed = text.trim();
+  if (trimmed.length === 0) return 0;
+  if (trimmed.length > MAX_ROMAN_INPUT_LENGTH) {
+    return new SpreadsheetError(ErrorType.VALUE);
+  }
+
+  const sign = trimmed.startsWith("-") ? -1 : 1;
+  const raw = sign < 0 ? trimmed.slice(1) : trimmed;
+  if (raw.length === 0 || !/^[IVXLCDM]+$/i.test(raw)) {
+    return new SpreadsheetError(ErrorType.VALUE);
+  }
+
+  const normalized = raw.toUpperCase();
+  let total = 0;
+  for (let index = 0; index < normalized.length; index += 1) {
+    const current = ROMAN_SYMBOL_VALUES[normalized[index] as keyof typeof ROMAN_SYMBOL_VALUES];
+    const next = index + 1 < normalized.length
+      ? ROMAN_SYMBOL_VALUES[normalized[index + 1] as keyof typeof ROMAN_SYMBOL_VALUES]
+      : 0;
+    total += current < next ? -current : current;
+  }
+
+  return sign * total;
+}
+
 export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
+  {
+    id: "arabic",
+    canonicalName: "ARABIC",
+    category: "text",
+    localizedNames: {
+      en: ["ARABIC"],
+      fr: ["CHIFFRE.ARABE"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = evaluate(args[0], ctx);
+      if (isError(value)) return value;
+      if (typeof value !== "string") return new SpreadsheetError(ErrorType.VALUE);
+
+      const decoded = decodeRomanNumber(value);
+      if (isError(decoded)) return decoded;
+      return ctx.numeric.fromNumber(decoded);
+    },
+  },
   {
     id: "char",
     canonicalName: "CHAR",
@@ -401,6 +526,26 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       const value = evaluate(args[0], ctx);
       if (isError(value)) return value;
       return coerceToText(value, ctx.numeric).toLowerCase();
+    },
+  },
+  {
+    id: "roman",
+    canonicalName: "ROMAN",
+    category: "text",
+    localizedNames: {
+      en: ["ROMAN"],
+      fr: ["ROMAIN"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
+      const number = getCountArg(evaluate(args[0], ctx), ctx);
+      if (isError(number)) return number;
+      const form = args.length === 2
+        ? getRomanFormArg(evaluate(args[1], ctx), ctx)
+        : 0;
+      if (isError(form)) return form;
+      if (number < 0 || number > 3999) return new SpreadsheetError(ErrorType.VALUE);
+      return encodeRomanNumber(number, form);
     },
   },
   {

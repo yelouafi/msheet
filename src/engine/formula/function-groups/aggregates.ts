@@ -7,6 +7,11 @@ import { coerceToNumeric, coerceToText } from "../coercion";
 import { isNumericValue, parseNumericInputWithSeparators } from "../../numeric";
 import { parseTemporalInput } from "../../temporal";
 import { resolveBooleanLiteral } from "../localization";
+import {
+  createReferenceValue,
+  isReferenceValue,
+  type FormulaReferenceValue,
+} from "../reference-value";
 
 type AggregateEvalContext = Parameters<NonNullable<FormulaFunctionDefinition["impl"]>>[1];
 type AggregateEvaluate = (
@@ -28,6 +33,11 @@ interface RangeData {
   ref: RangeRef;
   values: CellValue[][];
 }
+
+type AggregateTraversalOptions = {
+  ignoreErrors?: boolean;
+  ignoreNestedAggregates?: boolean;
+};
 
 type CriteriaSpec =
   | {
@@ -70,31 +80,114 @@ function countArgumentValue(
     return 1;
   }
   if (typeof value === "string") {
-    return ctx.numeric.parseText(value) !== null ? 1 : 0;
+    return getComparableNumber(value, ctx) !== null ? 1 : 0;
   }
   return 0;
+}
+
+function isNestedAggregateFunctionCall(arg: ASTNode): boolean {
+  return arg.type === "functionCall"
+    && (arg.functionId === "subtotal" || arg.functionId === "aggregate");
+}
+
+function isNestedAggregateCell(
+  sheet: string,
+  row: number,
+  col: number,
+  ctx: AggregateEvalContext,
+): boolean {
+  const input = ctx.getCellInput?.(sheet, row, col);
+  return input !== null
+    && input !== undefined
+    && /^\s*=\s*(SUBTOTAL|AGGREGATE)\s*\(/i.test(input);
+}
+
+function resolveReferenceValue(
+  arg: ASTNode,
+  ctx: AggregateEvalContext,
+  evaluate?: AggregateEvaluate,
+): FormulaReferenceValue | SpreadsheetError | null {
+  if (arg.type === "range") {
+    const sheet = arg.start.sheet ?? ctx.currentSheet;
+    const startRow = Math.min(arg.start.row, arg.end.row);
+    const endRow = Math.max(arg.start.row, arg.end.row);
+    const startCol = Math.min(arg.start.col, arg.end.col);
+    const endCol = Math.max(arg.start.col, arg.end.col);
+    return createReferenceValue({
+      sheet,
+      startRow,
+      startCol,
+      height: (endRow - startRow) + 1,
+      width: (endCol - startCol) + 1,
+      values: ctx.getRangeValues(sheet, startRow, startCol, endRow, endCol),
+    });
+  }
+
+  if (arg.type === "cellRef") {
+    const sheet = arg.ref.sheet ?? ctx.currentSheet;
+    return createReferenceValue({
+      sheet,
+      startRow: arg.ref.row,
+      startCol: arg.ref.col,
+      height: 1,
+      width: 1,
+      values: ctx.getRangeValues(sheet, arg.ref.row, arg.ref.col, arg.ref.row, arg.ref.col),
+    });
+  }
+
+  if (!evaluate) return null;
+
+  const value = evaluate(arg, ctx);
+  if (isError(value)) return value;
+  return isReferenceValue(value) ? value : null;
 }
 
 function visitArgumentValues(
   args: ASTNode[],
   ctx: AggregateEvalContext,
   evaluate: AggregateEvaluate,
-  visit: (arg: ASTNode, value: CellValue) => SpreadsheetError | void,
-  options: { ignoreErrors?: boolean } = {},
+  visit: (
+    arg: ASTNode,
+    value: CellValue,
+    meta: { fromReference: boolean; sheet?: string; row?: number; col?: number },
+  ) => SpreadsheetError | void,
+  options: AggregateTraversalOptions = {},
 ): SpreadsheetError | null {
   for (const arg of args) {
-    if (arg.type === "range") {
-      const values = ctx.getRangeValues(
-        arg.start.sheet ?? ctx.currentSheet,
-        Math.min(arg.start.row, arg.end.row),
-        Math.min(arg.start.col, arg.end.col),
-        Math.max(arg.start.row, arg.end.row),
-        Math.max(arg.start.col, arg.end.col),
-      );
-      for (const row of values) {
-        for (const value of row) {
+    if (options.ignoreNestedAggregates && isNestedAggregateFunctionCall(arg)) {
+      continue;
+    }
+
+    const reference = resolveReferenceValue(arg, ctx, evaluate);
+    if (isError(reference)) {
+      if (options.ignoreErrors) continue;
+      const error = visit(arg, reference, { fromReference: false });
+      if (error) return error;
+      continue;
+    }
+
+    if (reference) {
+      for (let rowIndex = 0; rowIndex < reference.height; rowIndex += 1) {
+        for (let colIndex = 0; colIndex < reference.width; colIndex += 1) {
+          if (
+            options.ignoreNestedAggregates
+            && isNestedAggregateCell(
+              reference.sheet,
+              reference.startRow + rowIndex,
+              reference.startCol + colIndex,
+              ctx,
+            )
+          ) {
+            continue;
+          }
+          const value = reference.values[rowIndex]?.[colIndex] ?? null;
           if (options.ignoreErrors && isError(value)) continue;
-          const error = visit(arg, value);
+          const error = visit(arg, value, {
+            fromReference: true,
+            sheet: reference.sheet,
+            row: reference.startRow + rowIndex,
+            col: reference.startCol + colIndex,
+          });
           if (error) return error;
         }
       }
@@ -103,7 +196,7 @@ function visitArgumentValues(
 
     const value = evaluate(arg, ctx);
     if (options.ignoreErrors && isError(value)) continue;
-    const error = visit(arg, value);
+    const error = visit(arg, value, { fromReference: false });
     if (error) return error;
   }
 
@@ -114,83 +207,49 @@ function collectNumbersForAggregate(
   args: ASTNode[],
   ctx: AggregateEvalContext,
   evaluate: AggregateEvaluate,
-  options: { ignoreErrors?: boolean } = {},
+  options: AggregateTraversalOptions = {},
 ) {
-  if (!options.ignoreErrors) {
+  if (!options.ignoreErrors && !options.ignoreNestedAggregates) {
     return collectNumbers(args, ctx, evaluate);
   }
 
-  const numbers = [];
-  for (const arg of args) {
-    if (arg.type === "range") {
-      const values = ctx.getRangeValues(
-        arg.start.sheet ?? ctx.currentSheet,
-        Math.min(arg.start.row, arg.end.row),
-        Math.min(arg.start.col, arg.end.col),
-        Math.max(arg.start.row, arg.end.row),
-        Math.max(arg.start.col, arg.end.col),
-      );
-      for (const row of values) {
-        for (const value of row) {
-          if (isError(value)) continue;
-          if (value === null || value === "") continue;
-          const numeric = coerceToNumeric(value, ctx.numeric);
-          if (isError(numeric)) {
-            if (typeof value === "string") continue;
-            return numeric;
-          }
-          numbers.push(numeric);
-        }
-      }
-      continue;
-    }
-
-    const value = evaluate(arg, ctx);
-    if (isError(value)) continue;
-    if (value === null || value === "") continue;
+  const numbers: ReturnType<AggregateEvalContext["numeric"]["fromNumber"]>[] = [];
+  const error = visitArgumentValues(args, ctx, evaluate, (_arg, value) => {
+    if (value === null || value === "") return;
     const numeric = coerceToNumeric(value, ctx.numeric);
-    if (isError(numeric)) return numeric;
+    if (isError(numeric)) {
+      if (typeof value === "string") return;
+      return numeric;
+    }
     numbers.push(numeric);
-  }
+  }, options);
+  if (error) return error;
   return numbers;
 }
 
 function getRangeRef(
   arg: ASTNode,
   ctx: AggregateEvalContext,
+  evaluate?: AggregateEvaluate,
 ): RangeRef | SpreadsheetError {
-  if (arg.type === "range") {
-    const startRow = Math.min(arg.start.row, arg.end.row);
-    const endRow = Math.max(arg.start.row, arg.end.row);
-    const startCol = Math.min(arg.start.col, arg.end.col);
-    const endCol = Math.max(arg.start.col, arg.end.col);
-    return {
-      sheet: arg.start.sheet ?? ctx.currentSheet,
-      startRow,
-      startCol,
-      height: (endRow - startRow) + 1,
-      width: (endCol - startCol) + 1,
-    };
-  }
-
-  if (arg.type === "cellRef") {
-    return {
-      sheet: arg.ref.sheet ?? ctx.currentSheet,
-      startRow: arg.ref.row,
-      startCol: arg.ref.col,
-      height: 1,
-      width: 1,
-    };
-  }
-
-  return new SpreadsheetError(ErrorType.VALUE);
+  const reference = resolveReferenceValue(arg, ctx, evaluate);
+  if (isError(reference)) return reference;
+  if (!reference) return new SpreadsheetError(ErrorType.VALUE);
+  return {
+    sheet: reference.sheet,
+    startRow: reference.startRow,
+    startCol: reference.startCol,
+    height: reference.height,
+    width: reference.width,
+  };
 }
 
 function loadRangeData(
   arg: ASTNode,
   ctx: AggregateEvalContext,
+  evaluate?: AggregateEvaluate,
 ): RangeData | SpreadsheetError {
-  const ref = getRangeRef(arg, ctx);
+  const ref = getRangeRef(arg, ctx, evaluate);
   if (isError(ref)) return ref;
   return loadRangeDataFromRef(ref, ctx);
 }
@@ -215,8 +274,9 @@ function loadAlignedRangeData(
   baseRef: RangeRef,
   arg: ASTNode,
   ctx: AggregateEvalContext,
+  evaluate?: AggregateEvaluate,
 ): RangeData | SpreadsheetError {
-  const targetRef = getRangeRef(arg, ctx);
+  const targetRef = getRangeRef(arg, ctx, evaluate);
   if (isError(targetRef)) return targetRef;
   return loadRangeDataFromRef({
     sheet: targetRef.sheet,
@@ -528,34 +588,15 @@ function countAggregate(
   args: ASTNode[],
   ctx: AggregateEvalContext,
   evaluate: AggregateEvaluate,
-  options: { ignoreErrors?: boolean } = {},
+  options: AggregateTraversalOptions = {},
 ): CellValue {
   let count = 0;
-  for (const arg of args) {
-    if (arg.type === "range") {
-      const values = ctx.getRangeValues(
-        arg.start.sheet ?? ctx.currentSheet,
-        Math.min(arg.start.row, arg.end.row),
-        Math.min(arg.start.col, arg.end.col),
-        Math.max(arg.start.row, arg.end.row),
-        Math.max(arg.start.col, arg.end.col),
-      );
-      for (const row of values) {
-        for (const value of row) {
-          if (options.ignoreErrors && isError(value)) continue;
-          count += countReferencedValue(value);
-        }
-      }
-      continue;
-    }
-
-    const value = evaluate(arg, ctx);
-    if (options.ignoreErrors && isError(value)) continue;
-    const nextCount = arg.type === "cellRef"
+  const error = visitArgumentValues(args, ctx, evaluate, (_arg, value, meta) => {
+    count += meta.fromReference
       ? countReferencedValue(value)
       : countArgumentValue(value, ctx);
-    count += nextCount;
-  }
+  }, options);
+  if (error) return error;
   return ctx.numeric.fromNumber(count);
 }
 
@@ -563,7 +604,7 @@ function countAAggregate(
   args: ASTNode[],
   ctx: AggregateEvalContext,
   evaluate: AggregateEvaluate,
-  options: { ignoreErrors?: boolean } = {},
+  options: AggregateTraversalOptions = {},
 ): CellValue {
   let count = 0;
   const error = visitArgumentValues(args, ctx, evaluate, (_arg, value) => {
@@ -577,7 +618,7 @@ function sumAggregate(
   args: ASTNode[],
   ctx: AggregateEvalContext,
   evaluate: AggregateEvaluate,
-  options: { ignoreErrors?: boolean } = {},
+  options: AggregateTraversalOptions = {},
 ): CellValue {
   const nums = collectNumbersForAggregate(args, ctx, evaluate, options);
   if (isError(nums)) return nums;
@@ -588,7 +629,7 @@ function averageAggregate(
   args: ASTNode[],
   ctx: AggregateEvalContext,
   evaluate: AggregateEvaluate,
-  options: { ignoreErrors?: boolean } = {},
+  options: AggregateTraversalOptions = {},
 ): CellValue {
   const nums = collectNumbersForAggregate(args, ctx, evaluate, options);
   if (isError(nums)) return nums;
@@ -603,7 +644,7 @@ function minAggregate(
   args: ASTNode[],
   ctx: AggregateEvalContext,
   evaluate: AggregateEvaluate,
-  options: { ignoreErrors?: boolean } = {},
+  options: AggregateTraversalOptions = {},
 ): CellValue {
   const nums = collectNumbersForAggregate(args, ctx, evaluate, options);
   if (isError(nums)) return nums;
@@ -617,7 +658,7 @@ function maxAggregate(
   args: ASTNode[],
   ctx: AggregateEvalContext,
   evaluate: AggregateEvaluate,
-  options: { ignoreErrors?: boolean } = {},
+  options: AggregateTraversalOptions = {},
 ): CellValue {
   const nums = collectNumbersForAggregate(args, ctx, evaluate, options);
   if (isError(nums)) return nums;
@@ -631,7 +672,7 @@ function productAggregate(
   args: ASTNode[],
   ctx: AggregateEvalContext,
   evaluate: AggregateEvaluate,
-  options: { ignoreErrors?: boolean } = {},
+  options: AggregateTraversalOptions = {},
 ): CellValue {
   if (args.length === 0) return new SpreadsheetError(ErrorType.VALUE);
   const nums = collectNumbersForAggregate(args, ctx, evaluate, options);
@@ -648,7 +689,7 @@ function applyAggregateByCode(
   args: ASTNode[],
   ctx: AggregateEvalContext,
   evaluate: AggregateEvaluate,
-  options: { ignoreErrors?: boolean } = {},
+  options: AggregateTraversalOptions = {},
 ): CellValue {
   switch (functionNum) {
     case 1:
@@ -679,7 +720,9 @@ function subtotalAggregate(
   const functionNum = getCountArg(evaluate(args[0], ctx), ctx);
   if (isError(functionNum)) return functionNum;
   const normalizedFunctionNum = functionNum >= 100 ? functionNum - 100 : functionNum;
-  return applyAggregateByCode(normalizedFunctionNum, args.slice(1), ctx, evaluate);
+  return applyAggregateByCode(normalizedFunctionNum, args.slice(1), ctx, evaluate, {
+    ignoreNestedAggregates: true,
+  });
 }
 
 function aggregateAggregate(
@@ -697,6 +740,7 @@ function aggregateAggregate(
 
   return applyAggregateByCode(functionNum, args.slice(2), ctx, evaluate, {
     ignoreErrors: option === 2 || option === 3 || option === 6 || option === 7,
+    ignoreNestedAggregates: option >= 0 && option <= 3,
   });
 }
 
@@ -707,7 +751,7 @@ function countIfAggregate(
 ): CellValue {
   if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
 
-  const range = loadRangeData(args[0], ctx);
+  const range = loadRangeData(args[0], ctx, evaluate);
   if (isError(range)) return range;
   const criteria = evaluate(args[1], ctx);
   const spec = buildCriteriaSpec(criteria, ctx);
@@ -729,10 +773,10 @@ function sumIfAggregate(
 ): CellValue {
   if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
 
-  const criteriaRange = loadRangeData(args[0], ctx);
+  const criteriaRange = loadRangeData(args[0], ctx, evaluate);
   if (isError(criteriaRange)) return criteriaRange;
   const resultRange = args.length === 3
-    ? loadAlignedRangeData(criteriaRange.ref, args[2], ctx)
+    ? loadAlignedRangeData(criteriaRange.ref, args[2], ctx, evaluate)
     : criteriaRange;
   if (isError(resultRange)) return resultRange;
 
@@ -759,10 +803,10 @@ function averageIfAggregate(
 ): CellValue {
   if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
 
-  const criteriaRange = loadRangeData(args[0], ctx);
+  const criteriaRange = loadRangeData(args[0], ctx, evaluate);
   if (isError(criteriaRange)) return criteriaRange;
   const resultRange = args.length === 3
-    ? loadAlignedRangeData(criteriaRange.ref, args[2], ctx)
+    ? loadAlignedRangeData(criteriaRange.ref, args[2], ctx, evaluate)
     : criteriaRange;
   if (isError(resultRange)) return resultRange;
 
@@ -801,12 +845,12 @@ function countIfsAggregate(
 ): CellValue {
   if (args.length < 2 || args.length % 2 !== 0) return new SpreadsheetError(ErrorType.VALUE);
 
-  const range = loadRangeData(args[0], ctx);
+  const range = loadRangeData(args[0], ctx, evaluate);
   if (isError(range)) return range;
 
   const criteriaPairs: Array<{ range: RangeData; spec: CriteriaSpec }> = [];
   for (let index = 0; index < args.length; index += 2) {
-    const nextRange = loadRangeData(args[index], ctx);
+    const nextRange = loadRangeData(args[index], ctx, evaluate);
     if (isError(nextRange)) return nextRange;
     if (!haveSameShape(range.ref, nextRange.ref)) {
       return new SpreadsheetError(ErrorType.VALUE);
@@ -837,12 +881,12 @@ function sumIfsAggregate(
 ): CellValue {
   if (args.length < 3 || args.length % 2 !== 1) return new SpreadsheetError(ErrorType.VALUE);
 
-  const sumRange = loadRangeData(args[0], ctx);
+  const sumRange = loadRangeData(args[0], ctx, evaluate);
   if (isError(sumRange)) return sumRange;
 
   const criteriaPairs: Array<{ range: RangeData; spec: CriteriaSpec }> = [];
   for (let index = 1; index < args.length; index += 2) {
-    const nextRange = loadRangeData(args[index], ctx);
+    const nextRange = loadRangeData(args[index], ctx, evaluate);
     if (isError(nextRange)) return nextRange;
     if (!haveSameShape(sumRange.ref, nextRange.ref)) {
       return new SpreadsheetError(ErrorType.VALUE);
@@ -876,12 +920,12 @@ function averageIfsAggregate(
 ): CellValue {
   if (args.length < 3 || args.length % 2 !== 1) return new SpreadsheetError(ErrorType.VALUE);
 
-  const averageRange = loadRangeData(args[0], ctx);
+  const averageRange = loadRangeData(args[0], ctx, evaluate);
   if (isError(averageRange)) return averageRange;
 
   const criteriaPairs: Array<{ range: RangeData; spec: CriteriaSpec }> = [];
   for (let index = 1; index < args.length; index += 2) {
-    const nextRange = loadRangeData(args[index], ctx);
+    const nextRange = loadRangeData(args[index], ctx, evaluate);
     if (isError(nextRange)) return nextRange;
     if (!haveSameShape(averageRange.ref, nextRange.ref)) {
       return new SpreadsheetError(ErrorType.VALUE);

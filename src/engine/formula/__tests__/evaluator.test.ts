@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import type { FormulaDialectOptions } from "../dialect";
 import { tokenize } from "../tokenizer";
 import { parse } from "../parser";
@@ -19,6 +19,7 @@ interface ContextOptions {
   decimalSeparator?: string;
   thousandsSeparator?: string;
   now?: Date;
+  cellInputs?: Record<string, string>;
   currentCell?: {
     row: number;
     col: number;
@@ -41,6 +42,10 @@ function makeContext(
     getCellValue(_sheet: string, row: number, col: number): CellValue {
       const key = `${row},${col}`;
       return key in cells ? toCellValue(cells[key]) : null;
+    },
+    getCellInput(_sheet: string, row: number, col: number): string | null {
+      const key = `${row},${col}`;
+      return options.cellInputs?.[key] ?? null;
     },
     getRangeValues(_sheet: string, startRow: number, startCol: number, endRow: number, endCol: number): CellValue[][] {
       const result: CellValue[][] = [];
@@ -66,6 +71,10 @@ function evalFormula(
   const ast = parse(tokenize(input, options));
   return unwrapCellValue(evaluate(ast, makeContext(cells, contextOptions))) as CellValue;
 }
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("evaluator", () => {
   describe("literals", () => {
@@ -637,6 +646,81 @@ describe("evaluator", () => {
       expect(evalFormula("CHAR(66.9)")).toBe("B");
     });
 
+    it("RAND and RANDBETWEEN produce deterministic ranges when randomness is mocked", () => {
+      vi.spyOn(Math, "random")
+        .mockReturnValueOnce(0.125)
+        .mockReturnValueOnce(0)
+        .mockReturnValueOnce(0.999999);
+
+      expect(evalFormula("RAND()")).toBeCloseTo(0.125);
+      expect(evalFormula("RANDBETWEEN(1.2, 3.8)")).toBe(2);
+      expect(evalFormula("RANDBETWEEN(1.2, 3.8)")).toBe(3);
+    });
+
+    it("supports localized French random helpers", () => {
+      vi.spyOn(Math, "random").mockReturnValueOnce(0.25).mockReturnValueOnce(0.75);
+
+      expect(evalFormula("ALEA()", {}, { decimalSeparator: "," })).toBeCloseTo(0.25);
+      expect(
+        evalFormula("ALEA.ENTRE.BORNES(1,2;3,8)", {}, { decimalSeparator: "," }),
+      ).toBe(3);
+    });
+
+    it("BASE and DECIMAL convert values across radices", () => {
+      expect(evalFormula("BASE(255, 16)")).toBe("FF");
+      expect(evalFormula("BASE(15, 2, 10)")).toBe("0000001111");
+      expect(evalFormula("BASE(16.9, 2)")).toBe("10000");
+      expect(evalFormula('DECIMAL("ff", 16)')).toBe(255);
+      expect(evalFormula("DECIMAL(111, 2)")).toBe(7);
+      expect(evalFormula('DECIMAL("zap", 36)')).toBe(45745);
+    });
+
+    it("supports localized French BASE and DECIMAL", () => {
+      expect(evalFormula("BASE(31;16)", {}, { decimalSeparator: "," })).toBe("1F");
+      expect(evalFormula('DECIMAL("1F";16)', {}, { decimalSeparator: "," })).toBe(31);
+    });
+
+    it("ROMAN and ARABIC convert between Arabic and Roman numerals", () => {
+      expect(evalFormula("ROMAN(499, 0)")).toBe("CDXCIX");
+      expect(evalFormula("ROMAN(499, 1)")).toBe("LDVLIV");
+      expect(evalFormula("ROMAN(499, 2)")).toBe("XDIX");
+      expect(evalFormula("ROMAN(499, 3)")).toBe("VDIV");
+      expect(evalFormula("ROMAN(499, 4)")).toBe("ID");
+      expect(evalFormula("ROMAN(499, TRUE)")).toBe("CDXCIX");
+      expect(evalFormula("ROMAN(499, FALSE)")).toBe("ID");
+      expect(evalFormula('ARABIC("mxmvii")')).toBe(1997);
+      expect(evalFormula('ARABIC("ID")')).toBe(499);
+      expect(evalFormula('ARABIC("-MMXI")')).toBe(-2011);
+      expect(evalFormula('ARABIC("")')).toBe(0);
+    });
+
+    it("supports localized French Roman helpers", () => {
+      expect(evalFormula("ROMAIN(499;4)", {}, { decimalSeparator: "," })).toBe("ID");
+      expect(evalFormula('CHIFFRE.ARABE("ID")', {}, { decimalSeparator: "," })).toBe(499);
+    });
+
+    it("returns spreadsheet errors for invalid random, radix, and Roman conversion inputs", () => {
+      let result = evalFormula("RANDBETWEEN(4.2, 4.8)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula("BASE(-1, 2)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula('DECIMAL("2", 2)');
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula("ROMAN(4000)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("ARABIC(42)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    });
+
     it("T and N follow spreadsheet scalar conversion rules", () => {
       expect(evalFormula('T("hello")')).toBe("hello");
       expect(evalFormula("T(42)")).toBe("");
@@ -1066,6 +1150,22 @@ describe("evaluator", () => {
       expect((result as SpreadsheetError).type).toBe(ErrorType.NA);
     });
 
+    it("SUBTOTAL and AGGREGATE can ignore nested aggregate formulas inside references", () => {
+      const cells = {
+        "0,0": 1,
+        "1,0": 2,
+        "2,0": 3,
+        "3,0": 6,
+      };
+      const cellInputs = {
+        "3,0": "=SUBTOTAL(9,A1:A3)",
+      };
+
+      expect(evalFormula("SUBTOTAL(9, A1:A4)", cells, {}, { cellInputs })).toBe(6);
+      expect(evalFormula("AGGREGATE(9, 0, A1:A4)", cells, {}, { cellInputs })).toBe(6);
+      expect(evalFormula("AGGREGATE(9, 4, A1:A4)", cells, {}, { cellInputs })).toBe(12);
+    });
+
     it("localized French criteria and subtotal function names resolve", () => {
       const cells = {
         "0,0": "pommes",
@@ -1144,6 +1244,22 @@ describe("evaluator", () => {
       expect(evalFormula("COUNT(NA(), A1:A3)", cells)).toBe(1);
     });
 
+    it("COUNT recognizes direct numeric and temporal text expressions but not referenced text", () => {
+      const cells = {
+        "0,0": "1234.5",
+        "1,0": "02/01/2024",
+      };
+
+      expect(
+        evalFormula(
+          'COUNT("1234.5", "02/01/2024", A1:A2)',
+          cells,
+          {},
+          { locale: "en-GB" },
+        ),
+      ).toBe(2);
+    });
+
     it("evaluates lookup and reference helpers against ranges", () => {
       const cells = {
         "0,0": "Key",
@@ -1182,6 +1298,28 @@ describe("evaluator", () => {
       expect(evalFormula('XLOOKUP("carrots", A2:A4, B2:B4)', cells)).toBe(30);
       expect(evalFormula("XMATCH(6, A6:D6, 1)", cells)).toBe(4);
       expect(evalFormula("XLOOKUP(6, A6:D6, A9:D9, \"missing\", -1)", cells)).toBe(150);
+    });
+
+    it("lets downstream functions consume CHOOSE and INDEX reference results", () => {
+      const cells = {
+        "0,0": 1,
+        "1,0": 2,
+        "2,0": 3,
+        "0,1": 10,
+        "1,1": 20,
+        "2,1": 30,
+        "0,2": 100,
+        "0,3": 125,
+        "0,4": 150,
+      };
+
+      expect(evalFormula("SUM(CHOOSE(2, A1:A3, B1:B3))", cells)).toBe(60);
+      expect(evalFormula("ROW(CHOOSE(2, A2:A3, B2:B3))", cells)).toBe(2);
+      expect(evalFormula("ROWS(CHOOSE(2, A1:A2, B1:B3))", cells)).toBe(3);
+      expect(evalFormula("SUM(INDEX(A1:B3, 0, 2))", cells)).toBe(60);
+      expect(evalFormula("SUM(INDEX(A1:B3, 2))", cells)).toBe(22);
+      expect(evalFormula("INDEX(C1:E1, 2)", cells)).toBe(125);
+      expect(evalFormula("INDEX(B1:B3, 2)", cells)).toBe(20);
     });
 
     it("supports localized lookup aliases and wildcard exact matching", () => {
@@ -1245,6 +1383,10 @@ describe("evaluator", () => {
       result = evalFormula('XLOOKUP("apples", A1:A2, B1:C2)', cells);
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("SUM(INDEX(A1:B2, 0, 3))", cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.REF);
     });
 
     it("returns #NAME? for unknown functions", () => {

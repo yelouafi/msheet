@@ -17,9 +17,9 @@ Generated: 2026-04-17
 
 ## Snapshot
 
-- Current canonical function registry: 156 worksheet functions in code, spanning aggregates, conversion/parsing, date/time, information, logical, lookup/reference, math, and text.
+- Current canonical function registry: 162 worksheet functions in code, spanning aggregates, conversion/parsing, date/time, information, logical, lookup/reference, math, and text.
 - Normalized backlog in this report: 539 canonical worksheet functions across 13 categories.
-- Current coverage across that normalized backlog: 152 full + 6 partial.
+- Current coverage across that normalized backlog: 160 full + 6 partial.
 - Entirely missing families today: financial, database, engineering, array/spill, and web/import.
 - Formula-platform groundwork now exists for localized function names, locale-driven argument/decimal separators, locale-aware scalar parsing, and volatile evaluation timestamps, which lowers the implementation cost of broad Excel/Sheets catch-up even though it does not change the function-count totals above.
 
@@ -29,9 +29,9 @@ Generated: 2026-04-17
 | --- | ---: | ---: | ---: | ---: |
 | Logical | 12 | 11 | 0 | 1 |
 | Lookup & Reference | 21 | 8 | 3 | 10 |
-| Math & Trig | 83 | 64 | 1 | 18 |
+| Math & Trig | 83 | 70 | 1 | 12 |
 | Statistical | 143 | 9 | 1 | 133 |
-| Text | 46 | 19 | 0 | 27 |
+| Text | 46 | 21 | 0 | 25 |
 | Date & Time | 24 | 24 | 0 | 0 |
 | Financial | 55 | 0 | 0 | 55 |
 | Information | 22 | 12 | 0 | 10 |
@@ -40,18 +40,18 @@ Generated: 2026-04-17
 | Array / Spill / Lambda | 42 | 0 | 0 | 42 |
 | Conversion / Parsing | 17 | 5 | 1 | 11 |
 | Web / External / Google-specific | 17 | 0 | 0 | 17 |
-| **Total** | **539** | **152** | **6** | **381** |
+| **Total** | **539** | **160** | **6** | **373** |
 
 ### Current msheet Formula Surface
 
 - Aggregates/statistical: `SUM`, `SUMIF`, `SUMIFS`, `AVERAGE`, `AVERAGEIF`, `AVERAGEIFS`, `AVG`, `MIN`, `MAX`, `COUNT`, `COUNTIF`, `COUNTIFS`, `COUNTA`, `COUNTBLANK`, `PRODUCT`, `SUBTOTAL`, `AGGREGATE`.
 - Logical: `TRUE`, `FALSE`, `IF`, `IFERROR`, `IFNA`, `IFS`, `AND`, `OR`, `XOR`, `NOT`, `SWITCH`.
 - Lookup/reference: `CHOOSE`, `COLUMN`, `COLUMNS`, `HLOOKUP`, `INDEX`, `MATCH`, `ROW`, `ROWS`, `VLOOKUP`, `XLOOKUP`, `XMATCH`.
-- Text: `CONCATENATE`, `CONCAT`, `LEFT`, `RIGHT`, `MID`, `LEN`, `CLEAN`, `TRIM`, `EXACT`, `SUBSTITUTE`, `REPLACE`, `FIND`, `SEARCH`, `PROPER`, `REPT`, `UPPER`, `LOWER`, `CHAR`, `CODE`.
+- Text: `ARABIC`, `CHAR`, `CODE`, `CONCATENATE`, `CONCAT`, `LEFT`, `RIGHT`, `MID`, `LEN`, `CLEAN`, `TRIM`, `EXACT`, `SUBSTITUTE`, `REPLACE`, `FIND`, `SEARCH`, `PROPER`, `REPT`, `ROMAN`, `UPPER`, `LOWER`.
 - Date/time: `DATE`, `TIME`, `TODAY`, `NOW`, `YEAR`, `MONTH`, `DAY`, `HOUR`, `MINUTE`, `SECOND`, `WEEKDAY`, `DAYS`, `DAYS360`, `DATEDIF`, `EDATE`, `EOMONTH`, `EPOCHTODATE`, `WORKDAY`, `WORKDAY.INTL`, `NETWORKDAYS`, `NETWORKDAYS.INTL`, `YEARFRAC`, `WEEKNUM`, `ISOWEEKNUM`.
 - Information: `ISBLANK`, `ISNUMBER`, `ISTEXT`, `ISERROR`, `ISERR`, `ISNA`, `ISLOGICAL`, `ISNONTEXT`, `ISEVEN`, `ISODD`, `NA`, `TYPE`.
-- Conversion / parsing: `N`, `T`, `VALUE`, `DATEVALUE`, `TIMEVALUE`.
-- Math: `ABS`, `ACOS`, `ACOSH`, `ACOT`, `ACOTH`, `ASIN`, `ASINH`, `ATAN`, `ATAN2`, `ATANH`, `CEILING`, `CEILING.MATH`, `CEILING.PRECISE`, `COMBIN`, `COMBINA`, `COS`, `COSH`, `COT`, `COTH`, `CSC`, `CSCH`, `DEGREES`, `EVEN`, `EXP`, `FACT`, `FACTDOUBLE`, `FLOOR`, `FLOOR.MATH`, `FLOOR.PRECISE`, `GCD`, `INT`, `ISO.CEILING`, `LCM`, `LN`, `LOG`, `LOG10`, `MOD`, `MROUND`, `MULTINOMIAL`, `ODD`, `PI`, `POWER`, `QUOTIENT`, `RADIANS`, `ROUND`, `ROUNDDOWN`, `ROUNDUP`, `SEC`, `SECH`, `SERIESSUM`, `SIGN`, `SIN`, `SINH`, `SQRT`, `SQRTPI`, `SUMSQ`, `TAN`, `TANH`, `TRUNC`.
+- Conversion / parsing: `BASE`, `DECIMAL`, `N`, `T`, `VALUE`, `DATEVALUE`, `TIMEVALUE`.
+- Math: `ABS`, `ACOS`, `ACOSH`, `ACOT`, `ACOTH`, `ASIN`, `ASINH`, `ATAN`, `ATAN2`, `ATANH`, `CEILING`, `CEILING.MATH`, `CEILING.PRECISE`, `COMBIN`, `COMBINA`, `COS`, `COSH`, `COT`, `COTH`, `CSC`, `CSCH`, `DEGREES`, `EVEN`, `EXP`, `FACT`, `FACTDOUBLE`, `FLOOR`, `FLOOR.MATH`, `FLOOR.PRECISE`, `GCD`, `INT`, `ISO.CEILING`, `LCM`, `LN`, `LOG`, `LOG10`, `MOD`, `MROUND`, `MULTINOMIAL`, `ODD`, `PI`, `POWER`, `QUOTIENT`, `RADIANS`, `RAND`, `RANDBETWEEN`, `ROUND`, `ROUNDDOWN`, `ROUNDUP`, `SEC`, `SECH`, `SERIESSUM`, `SIGN`, `SIN`, `SINH`, `SQRT`, `SQRTPI`, `SUMSQ`, `TAN`, `TANH`, `TRUNC`.
 - Function-name resolution now supports canonical English names plus localized French aliases, with formulas stored internally in canonical English form.
 - Formula syntax already present outside the function registry: arithmetic operators `+ - * / ^`, comparison operators `= <> > >= < <=`, string concatenation via `&`, percent postfix, ranges, cross-sheet refs, boolean literals `TRUE` / `FALSE` plus French `VRAI` / `FAUX`, and error literals including `#N/A` and `#NUM!`.
 - Formula separator dialect now follows the numeric decimal separator: if the decimal separator is `,`, function arguments use `;`; otherwise function arguments use `,`. Inputs are canonicalized to internal English/comma/dot-decimal form on storage.
@@ -68,17 +68,17 @@ The categories below are lightly normalized from the two vendor catalogs. Excel 
 
 `ADDRESS`, `AREAS`, `CHOOSE` 🟡, `COLUMN` ✅, `COLUMNS` ✅, `FORMULATEXT`, `GETPIVOTDATA`, `GROUPBY`, `HLOOKUP` ✅, `INDEX` 🟡, `INDIRECT`, `LOOKUP`, `MATCH` ✅, `OFFSET`, `PIVOTBY`, `ROW` ✅, `ROWS` ✅, `RTD`, `VLOOKUP` ✅, `XLOOKUP` 🟡, `XMATCH` ✅
 
-### Math & Trig (83 total; 64 full, 1 partial)
+### Math & Trig (83 total; 70 full, 1 partial)
 
-`ABS` ✅, `ACOS` ✅, `ACOSH` ✅, `ACOT` ✅, `ACOTH` ✅, `AGGREGATE` 🟡, `ARABIC`, `ASIN` ✅, `ASINH` ✅, `ATAN` ✅, `ATAN2` ✅, `ATANH` ✅, `BASE`, `CEILING` ✅, `CEILING.MATH` ✅, `CEILING.MATHS` ✅, `CEILING.PRECISE` ✅, `COMBIN` ✅, `COMBINA` ✅, `COS` ✅, `COSH` ✅, `COT` ✅, `COTH` ✅, `CSC` ✅, `CSCH` ✅, `DECIMAL`, `DEGREES` ✅, `ERFC`, `ERFC.PRECISE`, `EVEN` ✅, `EXP` ✅, `FACT` ✅, `FACTDOUBLE` ✅, `FLOOR` ✅, `FLOOR.MATH` ✅, `FLOOR.PRECISE` ✅, `GAMMALN`, `GAMMALN.PRECISE`, `GCD` ✅, `IMLN`, `IMPOWER`, `IMSQRT`, `INT` ✅, `ISEVEN`, `ISO.CEILING` ✅, `ISODD`, `LCM` ✅, `LN` ✅, `LOG` ✅, `LOG10` ✅, `MOD` ✅, `MROUND` ✅, `MULTINOMIAL` ✅, `MUNIT`, `ODD` ✅, `PERCENTOF`, `PI` ✅, `POWER` ✅, `PRODUCT` ✅, `QUOTIENT` ✅, `RADIANS` ✅, `RAND`, `RANDARRAY`, `RANDBETWEEN`, `ROMAN`, `ROUND` ✅, `ROUNDDOWN` ✅, `ROUNDUP` ✅, `SEC` ✅, `SECH` ✅, `SERIESSUM` ✅, `SIGN` ✅, `SIN` ✅, `SINH` ✅, `SQRT` ✅, `SQRTPI` ✅, `SUM` ✅, `SUMIF` ✅, `SUMIFS` ✅, `SUMSQ` ✅, `TAN` ✅, `TANH` ✅, `TRUNC` ✅
+`ABS` ✅, `ACOS` ✅, `ACOSH` ✅, `ACOT` ✅, `ACOTH` ✅, `AGGREGATE` 🟡, `ARABIC` ✅, `ASIN` ✅, `ASINH` ✅, `ATAN` ✅, `ATAN2` ✅, `ATANH` ✅, `BASE` ✅, `CEILING` ✅, `CEILING.MATH` ✅, `CEILING.MATHS` ✅, `CEILING.PRECISE` ✅, `COMBIN` ✅, `COMBINA` ✅, `COS` ✅, `COSH` ✅, `COT` ✅, `COTH` ✅, `CSC` ✅, `CSCH` ✅, `DECIMAL` ✅, `DEGREES` ✅, `ERFC`, `ERFC.PRECISE`, `EVEN` ✅, `EXP` ✅, `FACT` ✅, `FACTDOUBLE` ✅, `FLOOR` ✅, `FLOOR.MATH` ✅, `FLOOR.PRECISE` ✅, `GAMMALN`, `GAMMALN.PRECISE`, `GCD` ✅, `IMLN`, `IMPOWER`, `IMSQRT`, `INT` ✅, `ISEVEN`, `ISO.CEILING` ✅, `ISODD`, `LCM` ✅, `LN` ✅, `LOG` ✅, `LOG10` ✅, `MOD` ✅, `MROUND` ✅, `MULTINOMIAL` ✅, `MUNIT`, `ODD` ✅, `PERCENTOF`, `PI` ✅, `POWER` ✅, `PRODUCT` ✅, `QUOTIENT` ✅, `RADIANS` ✅, `RAND` ✅, `RANDARRAY`, `RANDBETWEEN` ✅, `ROMAN` ✅, `ROUND` ✅, `ROUNDDOWN` ✅, `ROUNDUP` ✅, `SEC` ✅, `SECH` ✅, `SERIESSUM` ✅, `SIGN` ✅, `SIN` ✅, `SINH` ✅, `SQRT` ✅, `SQRTPI` ✅, `SUM` ✅, `SUMIF` ✅, `SUMIFS` ✅, `SUMSQ` ✅, `TAN` ✅, `TANH` ✅, `TRUNC` ✅
 
 ### Statistical (143 total; 9 full, 1 partial)
 
 `AVEDEV`, `AVERAGE` ✅, `AVERAGE.WEIGHTED`, `AVERAGEA`, `AVERAGEIF` ✅, `AVERAGEIFS` ✅, `BETA.DIST`, `BETA.INV`, `BETADIST`, `BETAINV`, `BINOM.DIST`, `BINOM.DIST.RANGE`, `BINOM.INV`, `BINOMDIST`, `CHIDIST`, `CHIINV`, `CHISQ.DIST`, `CHISQ.DIST.RT`, `CHISQ.INV`, `CHISQ.INV.RT`, `CHISQ.TEST`, `CHITEST`, `CONFIDENCE`, `CONFIDENCE.NORM`, `CONFIDENCE.T`, `CORREL`, `COUNT` 🟡, `COUNTIF` ✅, `COUNTIFS` ✅, `COUNTA` ✅, `COVAR`, `COVARIANCE.P`, `COVARIANCE.S`, `CRITBINOM`, `DEVSQ`, `EXPON.DIST`, `EXPONDIST`, `F.DIST`, `F.DIST.RT`, `F.INV`, `F.INV.RT`, `F.TEST`, `FDIST`, `FINV`, `FISHER`, `FISHERINV`, `FORECAST`, `FORECAST.ETS`, `FORECAST.ETS.CONFINT`, `FORECAST.ETS.SEASONALITY`, `FORECAST.ETS.STAT`, `FORECAST.LINEAR`, `FTEST`, `GAMMA`, `GAMMA.DIST`, `GAMMA.INV`, `GAMMADIST`, `GAMMAINV`, `GAMMALN`, `GAMMALN.PRECISE`, `GAUSS`, `GEOMEAN`, `HARMEAN`, `HYPGEOM.DIST`, `HYPGEOMDIST`, `INTERCEPT`, `KURT`, `LARGE`, `LOGINV`, `LOGNORM.DIST`, `LOGNORM.INV`, `LOGNORMDIST`, `MARGINOFERROR`, `MAX` ✅, `MAXA`, `MAXIFS`, `MEDIAN`, `MIN` ✅, `MINA`, `MINIFS`, `MODE`, `MODE.MULT`, `MODE.SNGL`, `NEGBINOM.DIST`, `NEGBINOMDIST`, `NORM.DIST`, `NORM.INV`, `NORM.S.DIST`, `NORM.S.INV`, `NORMDIST`, `NORMINV`, `NORMSDIST`, `NORMSINV`, `PEARSON`, `PERCENTILE`, `PERCENTILE.EXC`, `PERCENTILE.INC`, `PERCENTRANK`, `PERCENTRANK.EXC`, `PERCENTRANK.INC`, `PERMUT`, `PERMUTATIONA`, `PHI`, `POISSON`, `POISSON.DIST`, `PROB`, `QUARTILE`, `QUARTILE.EXC`, `QUARTILE.INC`, `RANK`, `RANK.AVG`, `RANK.EQ`, `RSQ`, `SKEW`, `SKEW.P`, `SLOPE`, `SMALL`, `STANDARDIZE`, `STDEV`, `STDEV.P`, `STDEV.S`, `STDEVA`, `STDEVP`, `STDEVPA`, `STEYX`, `T.DIST`, `T.DIST.2T`, `T.DIST.RT`, `T.INV`, `T.INV.2T`, `T.TEST`, `TDIST`, `TINV`, `TRIMMEAN`, `TTEST`, `VAR`, `VAR.P`, `VAR.S`, `VARA`, `VARP`, `VARPA`, `WEIBULL`, `WEIBULL.DIST`, `Z.TEST`, `ZTEST`
 
-### Text (46 total; 19 full, 0 partial)
+### Text (46 total; 21 full, 0 partial)
 
-`ARABIC`, `ASC`, `BAHTTEXT`, `CHAR` ✅, `CLEAN` ✅, `CODE` ✅, `CONCAT` ✅, `CONCATENATE` ✅, `DBCS`, `EXACT` ✅, `FIND` ✅, `FINDB`, `JOIN`, `LEFT` ✅, `LEFTB`, `LEN` ✅, `LENB`, `LOWER` ✅, `MID` ✅, `MIDB`, `PHONETIC`, `PROPER` ✅, `REGEXEXTRACT`, `REGEXMATCH`, `REGEXREPLACE`, `REGEXTEST`, `REPLACE` ✅, `REPLACEB`, `REPT` ✅, `RIGHT` ✅, `RIGHTB`, `ROMAN`, `SEARCH` ✅, `SEARCHB`, `SPLIT`, `SUBSTITUTE` ✅, `TEXTAFTER`, `TEXTBEFORE`, `TEXTJOIN`, `TEXTSPLIT`, `TRANSLATE`, `TRIM` ✅, `UNICHAR`, `UNICODE`, `UPPER` ✅, `VALUETOTEXT`
+`ARABIC` ✅, `ASC`, `BAHTTEXT`, `CHAR` ✅, `CLEAN` ✅, `CODE` ✅, `CONCAT` ✅, `CONCATENATE` ✅, `DBCS`, `EXACT` ✅, `FIND` ✅, `FINDB`, `JOIN`, `LEFT` ✅, `LEFTB`, `LEN` ✅, `LENB`, `LOWER` ✅, `MID` ✅, `MIDB`, `PHONETIC`, `PROPER` ✅, `REGEXEXTRACT`, `REGEXMATCH`, `REGEXREPLACE`, `REGEXTEST`, `REPLACE` ✅, `REPLACEB`, `REPT` ✅, `RIGHT` ✅, `RIGHTB`, `ROMAN` ✅, `SEARCH` ✅, `SEARCHB`, `SPLIT`, `SUBSTITUTE` ✅, `TEXTAFTER`, `TEXTBEFORE`, `TEXTJOIN`, `TEXTSPLIT`, `TRANSLATE`, `TRIM` ✅, `UNICHAR`, `UNICODE`, `UPPER` ✅, `VALUETOTEXT`
 
 ### Date & Time (24 total; 24 full, 0 partial)
 

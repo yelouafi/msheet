@@ -432,6 +432,22 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 0, 1)).not.toBe(firstNow);
   });
 
+  it("recalculates RAND and RANDBETWEEN when volatile formulas rerun", () => {
+    const randomValues = [0.11, 0.22, 0.33, 0.44, 0.55];
+    vi.spyOn(Math, "random").mockImplementation(() => randomValues.shift() ?? 0);
+
+    engine.setCellInput(sheetId, 0, 0, "=RAND()");
+    engine.setCellInput(sheetId, 0, 1, "=RANDBETWEEN(1.2,3.8)");
+
+    expect(cellValue(engine, sheetId, 0, 0)).toBeCloseTo(0.22);
+    expect(cellValue(engine, sheetId, 0, 1)).toBe(2);
+
+    engine.setCellInput(sheetId, 1, 0, "1");
+
+    expect(cellValue(engine, sheetId, 0, 0)).toBeCloseTo(0.44);
+    expect(cellValue(engine, sheetId, 0, 1)).toBe(3);
+  });
+
   it("uses semicolon-separated formulas when the decimal separator is explicitly comma", () => {
     const localizedEngine = createEngine({
       locale: "en-US",
@@ -1041,6 +1057,31 @@ describe("SpreadsheetEngine cell evaluation", () => {
 
     expect(cellValue(engine, sheetId, 0, 1)).toBe(2027);
     expect(cellValue(engine, sheetId, 1, 1)).toBe(3);
+  });
+
+  it("supports reference-return CHOOSE/INDEX flows and nested subtotal handling end to end", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 1, 0, "2");
+    engine.setCellInput(sheetId, 2, 0, "3");
+    engine.setCellInput(sheetId, 0, 1, "10");
+    engine.setCellInput(sheetId, 1, 1, "20");
+    engine.setCellInput(sheetId, 2, 1, "30");
+    engine.setCellInput(sheetId, 3, 0, "=SUBTOTAL(9,A1:A3)");
+
+    engine.setCellInput(sheetId, 0, 3, "=SUM(CHOOSE(2,A1:A3,B1:B3))");
+    engine.setCellInput(sheetId, 1, 3, "=SUM(INDEX(A1:B3,0,2))");
+    engine.setCellInput(sheetId, 2, 3, "=SUM(INDEX(A1:B3,2))");
+    engine.setCellInput(sheetId, 3, 3, "=SUBTOTAL(9,A1:A4)");
+    engine.setCellInput(sheetId, 4, 3, "=AGGREGATE(9,0,A1:A4)");
+    engine.setCellInput(sheetId, 5, 3, "=AGGREGATE(9,4,A1:A4)");
+
+    expect(cellValue(engine, sheetId, 3, 0)).toBe(6);
+    expect(cellValue(engine, sheetId, 0, 3)).toBe(60);
+    expect(cellValue(engine, sheetId, 1, 3)).toBe(60);
+    expect(cellValue(engine, sheetId, 2, 3)).toBe(22);
+    expect(cellValue(engine, sheetId, 3, 3)).toBe(6);
+    expect(cellValue(engine, sheetId, 4, 3)).toBe(6);
+    expect(cellValue(engine, sheetId, 5, 3)).toBe(12);
   });
 
   it("detects circular references", () => {

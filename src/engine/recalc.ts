@@ -11,6 +11,7 @@ import { getFunctionDefinition } from "./formula/functions";
 import { tokenize } from "./formula/tokenizer";
 import { parse } from "./formula/parser";
 import { evaluate, EvalContext } from "./formula/evaluator";
+import { materializeFormulaResult } from "./formula/reference-value";
 import { extractDependencies, topologicalSort } from "./formula/dependency-graph";
 import { mergeCellFormats } from "./cell-format";
 import { buildInferredPercentDisplayFormat } from "./display-format";
@@ -545,6 +546,13 @@ export function recalculate(
       const cell = sheet.cells[cellKey(row, col)];
       return cell?.value ?? null;
     },
+    getCellInput(sheetName: string, row: number, col: number): string | null {
+      const sheetId = sheetNameToId[sheetName] ?? sheetName;
+      const sheet = sheets[sheetId];
+      if (!sheet) return null;
+      const cell = sheet.cells[cellKey(row, col)];
+      return cell?.input ?? null;
+    },
     getRangeValues(sheetName: string, startRow: number, startCol: number, endRow: number, endCol: number): CellValue[][] {
       const sheetId = sheetNameToId[sheetName] ?? sheetName;
       const sheet = sheets[sheetId];
@@ -578,7 +586,7 @@ export function recalculate(
       col: Number(colPart),
     };
     try {
-      const newValue = evaluate(formula, ctx);
+      const newValue = materializeFormulaResult(evaluate(formula, ctx));
       sheet.cells[coord] = { ...cell, value: newValue };
     } catch {
       sheet.cells[coord] = { ...cell, value: new SpreadsheetError(ErrorType.VALUE) };
