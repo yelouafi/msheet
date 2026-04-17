@@ -523,6 +523,80 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(localizedEngine, localizedSheetId, 1, 1)).toBe(53);
   });
 
+  it("evaluates the business-date batch end to end", () => {
+    engine.setCellInput(sheetId, 0, 1, "=DATE(2024,1,3)");
+    engine.setCellInput(sheetId, 1, 1, "=DATE(2024,1,8)");
+    engine.setCellInput(sheetId, 0, 2, "=WORKDAY(DATE(2024,1,1),5,B1:B2)");
+    engine.setCellInput(sheetId, 1, 2, "=NETWORKDAYS(DATE(2024,1,1),DATE(2024,1,10),B1:B2)");
+    engine.setCellInput(sheetId, 2, 2, "=YEARFRAC(DATE(2012,1,1),DATE(2012,7,30),1)");
+
+    expect(cellValue(engine, sheetId, 0, 2)).toBe(buildDateSerial(2024, 1, 10));
+    expect(cellValue(engine, sheetId, 1, 2)).toBe(6);
+    expect(cellValue(engine, sheetId, 2, 2)).toBeCloseTo(0.5765027322, 10);
+  });
+
+  it("canonicalizes and evaluates localized business-date formulas", () => {
+    const localizedEngine = createEngine({ locale: "fr-FR" });
+    const localizedSheetId = firstSheetId(localizedEngine);
+
+    localizedEngine.setCellInput(localizedSheetId, 0, 1, "=DATE(2024;1;3)");
+    localizedEngine.setCellInput(localizedSheetId, 1, 1, "=DATE(2024;1;8)");
+    localizedEngine.setCellInput(localizedSheetId, 0, 2, "=SERIE.JOUR.OUVRE(DATE(2024;1;1);5;B1:B2)");
+    localizedEngine.setCellInput(localizedSheetId, 1, 2, "=NB.JOURS.OUVRES(DATE(2024;1;1);DATE(2024;1;10);B1:B2)");
+    localizedEngine.setCellInput(localizedSheetId, 2, 2, "=FRACTION.ANNEE(DATE(2012;1;1);DATE(2012;7;30);1)");
+
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 2)?.input)
+      .toBe("=WORKDAY(DATE(2024,1,1),5,B1:B2)");
+    expect(localizedEngine.getCellData(localizedSheetId, 1, 2)?.input)
+      .toBe("=NETWORKDAYS(DATE(2024,1,1),DATE(2024,1,10),B1:B2)");
+    expect(localizedEngine.getCellData(localizedSheetId, 2, 2)?.input)
+      .toBe("=YEARFRAC(DATE(2012,1,1),DATE(2012,7,30),1)");
+
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 2)).toBe(buildDateSerial(2024, 1, 10));
+    expect(cellValue(localizedEngine, localizedSheetId, 1, 2)).toBe(6);
+    expect(cellValue(localizedEngine, localizedSheetId, 2, 2)).toBeCloseTo(0.5765027322, 10);
+  });
+
+  it("evaluates the next scalar date intl batch end to end", () => {
+    engine.setCellInput(sheetId, 0, 1, "=DATE(2024,1,3)");
+    engine.setCellInput(sheetId, 1, 1, "=DATE(2024,1,8)");
+    engine.setCellInput(sheetId, 0, 2, "=DAYS360(DATE(2011,1,1),DATE(2011,12,31))");
+    engine.setCellInput(sheetId, 1, 2, "=WORKDAY.INTL(DATE(2024,1,1),5,11,B1:B2)");
+    engine.setCellInput(sheetId, 2, 2, '=NETWORKDAYS.INTL(DATE(2024,1,1),DATE(2024,1,10),"0000011",B1:B2)');
+    engine.setCellInput(sheetId, 3, 2, "=EPOCHTODATE(0,2)");
+
+    expect(cellValue(engine, sheetId, 0, 2)).toBe(360);
+    expect(cellValue(engine, sheetId, 1, 2)).toBe(buildDateSerial(2024, 1, 9));
+    expect(cellValue(engine, sheetId, 2, 2)).toBe(6);
+    expect(cellValue(engine, sheetId, 3, 2)).toBe(buildDateSerial(1970, 1, 1));
+  });
+
+  it("canonicalizes and evaluates localized scalar date intl formulas", () => {
+    const localizedEngine = createEngine({ locale: "fr-FR" });
+    const localizedSheetId = firstSheetId(localizedEngine);
+
+    localizedEngine.setCellInput(localizedSheetId, 0, 1, "=DATE(2024;1;3)");
+    localizedEngine.setCellInput(localizedSheetId, 1, 1, "=DATE(2024;1;8)");
+    localizedEngine.setCellInput(localizedSheetId, 0, 2, "=JOURS360(DATE(2011;1;1);DATE(2011;12;31))");
+    localizedEngine.setCellInput(localizedSheetId, 1, 2, "=SERIE.JOUR.OUVRE.INTL(DATE(2024;1;1);5;11;B1:B2)");
+    localizedEngine.setCellInput(localizedSheetId, 2, 2, '=NB.JOURS.OUVRES.INTL(DATE(2024;1;1);DATE(2024;1;10);"0000011";B1:B2)');
+    localizedEngine.setCellInput(localizedSheetId, 3, 2, "=EPOCHTODATE(0;2)");
+
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 2)?.input)
+      .toBe("=DAYS360(DATE(2011,1,1),DATE(2011,12,31))");
+    expect(localizedEngine.getCellData(localizedSheetId, 1, 2)?.input)
+      .toBe("=WORKDAY.INTL(DATE(2024,1,1),5,11,B1:B2)");
+    expect(localizedEngine.getCellData(localizedSheetId, 2, 2)?.input)
+      .toBe('=NETWORKDAYS.INTL(DATE(2024,1,1),DATE(2024,1,10),"0000011",B1:B2)');
+    expect(localizedEngine.getCellData(localizedSheetId, 3, 2)?.input)
+      .toBe("=EPOCHTODATE(0,2)");
+
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 2)).toBe(360);
+    expect(cellValue(localizedEngine, localizedSheetId, 1, 2)).toBe(buildDateSerial(2024, 1, 9));
+    expect(cellValue(localizedEngine, localizedSheetId, 2, 2)).toBe(6);
+    expect(cellValue(localizedEngine, localizedSheetId, 3, 2)).toBe(buildDateSerial(1970, 1, 1));
+  });
+
   it("evaluates the next scalar formula batch end to end", () => {
     engine.setCellInput(sheetId, 0, 0, "=IFS(FALSE,1,TRUE,2)");
     engine.setCellInput(sheetId, 0, 1, '=SWITCH("b","a",1,"b",2,0)');
@@ -570,6 +644,60 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(localizedEngine, localizedSheetId, 0, 0)).toBe(9);
     expect(cellValue(localizedEngine, localizedSheetId, 0, 1)).toBe(-1);
     expect(cellValue(localizedEngine, localizedSheetId, 0, 2)).toBeCloseTo(180);
+  });
+
+  it("evaluates the next scalar trig batch end to end", () => {
+    engine.setCellInput(sheetId, 0, 0, "=COS(PI())");
+    engine.setCellInput(sheetId, 0, 1, "=SIN(PI()/2)");
+    engine.setCellInput(sheetId, 0, 2, "=TAN(PI()/4)");
+    engine.setCellInput(sheetId, 1, 0, "=ACOS(-0.5)");
+    engine.setCellInput(sheetId, 1, 1, "=ASIN(0.5)");
+    engine.setCellInput(sheetId, 1, 2, "=ATAN2(-1,-1)");
+    engine.setCellInput(sheetId, 2, 0, "=COSH(4)");
+    engine.setCellInput(sheetId, 2, 1, "=SINH(-2)");
+    engine.setCellInput(sheetId, 2, 2, "=TANH(0.5)");
+    engine.setCellInput(sheetId, 3, 0, "=ACOSH(2)");
+    engine.setCellInput(sheetId, 3, 1, "=ASINH(-2)");
+    engine.setCellInput(sheetId, 3, 2, "=ATANH(0.5)");
+
+    expect(cellValue(engine, sheetId, 0, 0)).toBeCloseTo(-1);
+    expect(cellValue(engine, sheetId, 0, 1)).toBeCloseTo(1);
+    expect(cellValue(engine, sheetId, 0, 2)).toBeCloseTo(1);
+    expect(cellValue(engine, sheetId, 1, 0)).toBeCloseTo((2 * Math.PI) / 3);
+    expect(cellValue(engine, sheetId, 1, 1)).toBeCloseTo(Math.PI / 6);
+    expect(cellValue(engine, sheetId, 1, 2)).toBeCloseTo((-3 * Math.PI) / 4);
+    expect(cellValue(engine, sheetId, 2, 0)).toBeCloseTo(Math.cosh(4));
+    expect(cellValue(engine, sheetId, 2, 1)).toBeCloseTo(Math.sinh(-2));
+    expect(cellValue(engine, sheetId, 2, 2)).toBeCloseTo(Math.tanh(0.5));
+    expect(cellValue(engine, sheetId, 3, 0)).toBeCloseTo(Math.acosh(2));
+    expect(cellValue(engine, sheetId, 3, 1)).toBeCloseTo(Math.asinh(-2));
+    expect(cellValue(engine, sheetId, 3, 2)).toBeCloseTo(Math.atanh(0.5));
+  });
+
+  it("canonicalizes and evaluates localized scalar trig formulas", () => {
+    const localizedEngine = createEngine({ locale: "fr-FR" });
+    const localizedSheetId = firstSheetId(localizedEngine);
+
+    localizedEngine.setCellInput(localizedSheetId, 0, 0, "=COS(PI())");
+    localizedEngine.setCellInput(localizedSheetId, 0, 1, "=SIN(PI()/2)");
+    localizedEngine.setCellInput(localizedSheetId, 0, 2, "=ATAN2(-1;-1)");
+    localizedEngine.setCellInput(localizedSheetId, 1, 0, "=TANH(0,5)");
+    localizedEngine.setCellInput(localizedSheetId, 1, 1, "=ACOSH(2)");
+    localizedEngine.setCellInput(localizedSheetId, 1, 2, "=ATANH(0,5)");
+
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 0)?.input).toBe("=COS(PI())");
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 1)?.input).toBe("=SIN(PI()/2)");
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 2)?.input).toBe("=ATAN2(-1,-1)");
+    expect(localizedEngine.getCellData(localizedSheetId, 1, 0)?.input).toBe("=TANH(0.5)");
+    expect(localizedEngine.getCellData(localizedSheetId, 1, 1)?.input).toBe("=ACOSH(2)");
+    expect(localizedEngine.getCellData(localizedSheetId, 1, 2)?.input).toBe("=ATANH(0.5)");
+
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 0)).toBeCloseTo(-1);
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 1)).toBeCloseTo(1);
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 2)).toBeCloseTo((-3 * Math.PI) / 4);
+    expect(cellValue(localizedEngine, localizedSheetId, 1, 0)).toBeCloseTo(Math.tanh(0.5));
+    expect(cellValue(localizedEngine, localizedSheetId, 1, 1)).toBeCloseTo(Math.acosh(2));
+    expect(cellValue(localizedEngine, localizedSheetId, 1, 2)).toBeCloseTo(Math.atanh(0.5));
   });
 
   it("evaluates the next scalar rounding/parity batch end to end", () => {

@@ -303,6 +303,22 @@ describe("evaluator", () => {
       expect(evalFormula("DEGREES(PI())")).toBeCloseTo(180);
     });
 
+    it("evaluates scalar trig, inverse trig, and hyperbolic trig helpers", () => {
+      expect(evalFormula("COS(PI())")).toBeCloseTo(-1);
+      expect(evalFormula("SIN(PI()/2)")).toBeCloseTo(1);
+      expect(evalFormula("TAN(PI()/4)")).toBeCloseTo(1);
+      expect(evalFormula("ACOS(-0.5)")).toBeCloseTo((2 * Math.PI) / 3);
+      expect(evalFormula("ASIN(0.5)")).toBeCloseTo(Math.PI / 6);
+      expect(evalFormula("ATAN(1)")).toBeCloseTo(Math.PI / 4);
+      expect(evalFormula("ATAN2(-1, -1)")).toBeCloseTo((-3 * Math.PI) / 4);
+      expect(evalFormula("COSH(4)")).toBeCloseTo(Math.cosh(4));
+      expect(evalFormula("SINH(-2)")).toBeCloseTo(Math.sinh(-2));
+      expect(evalFormula("TANH(0.5)")).toBeCloseTo(Math.tanh(0.5));
+      expect(evalFormula("ACOSH(2)")).toBeCloseTo(Math.acosh(2));
+      expect(evalFormula("ASINH(-2)")).toBeCloseTo(Math.asinh(-2));
+      expect(evalFormula("ATANH(0.76159416)")).toBeCloseTo(Math.atanh(0.76159416), 7);
+    });
+
     it("supports localized French scalar math helpers", () => {
       expect(evalFormula("RACINE(81)", {}, { decimalSeparator: "," })).toBe(9);
       expect(evalFormula("SIGNE(-5)", {}, { decimalSeparator: "," })).toBe(-1);
@@ -312,6 +328,15 @@ describe("evaluator", () => {
       expect(evalFormula("TRONQUE(-8,9)", {}, { decimalSeparator: "," })).toBe(-8);
       expect(evalFormula("PAIR(1,5)", {}, { decimalSeparator: "," })).toBe(2);
       expect(evalFormula("IMPAIR(-2)", {}, { decimalSeparator: "," })).toBe(-3);
+    });
+
+    it("supports localized French scalar trig helpers", () => {
+      expect(evalFormula("COS(PI())", {}, { decimalSeparator: "," })).toBeCloseTo(-1);
+      expect(evalFormula("SIN(PI()/2)", {}, { decimalSeparator: "," })).toBeCloseTo(1);
+      expect(evalFormula("ATAN2(-1;-1)", {}, { decimalSeparator: "," })).toBeCloseTo((-3 * Math.PI) / 4);
+      expect(evalFormula("TANH(0,5)", {}, { decimalSeparator: "," })).toBeCloseTo(Math.tanh(0.5));
+      expect(evalFormula("ACOSH(2)", {}, { decimalSeparator: "," })).toBeCloseTo(Math.acosh(2));
+      expect(evalFormula("ATANH(0,5)", {}, { decimalSeparator: "," })).toBeCloseTo(Math.atanh(0.5));
     });
 
     it("returns #NUM! for invalid scalar math domains", () => {
@@ -330,6 +355,26 @@ describe("evaluator", () => {
       result = evalFormula("LOG10(-10)");
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula("ACOS(2)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula("ASIN(-2)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula("ACOSH(0.5)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula("ATANH(1)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula("ATAN2(0, 0)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.DIV0);
     });
 
     it("ISEVEN and ISODD truncate decimals before checking parity", () => {
@@ -579,12 +624,141 @@ describe("evaluator", () => {
       expect(evalFormula("NO.SEMAINE.ISO(DATE(2021;1;1))", {}, { decimalSeparator: "," })).toBe(53);
     });
 
+    it("evaluates business-date helpers with holiday ranges and YEARFRAC bases", () => {
+      const holidays = {
+        "0,1": buildDateSerial(2024, 1, 3),
+        "1,1": buildDateSerial(2024, 1, 8),
+      };
+
+      expect(evalFormula("WORKDAY(DATE(2024, 1, 1), 5, B1:B2)", holidays))
+        .toBe(buildDateSerial(2024, 1, 10));
+      expect(evalFormula("WORKDAY(DATE(2024, 1, 10), -5, B1:B2)", holidays))
+        .toBe(buildDateSerial(2024, 1, 1));
+      expect(evalFormula("NETWORKDAYS(DATE(2024, 1, 1), DATE(2024, 1, 10), B1:B2)", holidays))
+        .toBe(6);
+      expect(evalFormula("NETWORKDAYS(DATE(2024, 1, 10), DATE(2024, 1, 1), B1:B2)", holidays))
+        .toBe(-6);
+      expect(evalFormula("YEARFRAC(DATE(2012, 1, 1), DATE(2012, 7, 30))"))
+        .toBeCloseTo(0.5805555556, 10);
+      expect(evalFormula("YEARFRAC(DATE(2012, 1, 1), DATE(2012, 7, 30), 1)"))
+        .toBeCloseTo(0.5765027322, 10);
+      expect(evalFormula("YEARFRAC(DATE(2012, 1, 1), DATE(2012, 7, 30), 3)"))
+        .toBeCloseTo(0.5780821918, 10);
+      expect(evalFormula("YEARFRAC(DATE(2024, 1, 31), DATE(2024, 2, 29), 4)"))
+        .toBeCloseTo(29 / 360, 10);
+    });
+
+    it("supports localized French business-date helpers", () => {
+      const holidays = {
+        "0,1": buildDateSerial(2024, 1, 3),
+        "1,1": buildDateSerial(2024, 1, 8),
+      };
+
+      expect(
+        evalFormula(
+          "SERIE.JOUR.OUVRE(DATE(2024;1;1);5;B1:B2)",
+          holidays,
+          { decimalSeparator: "," },
+        ),
+      ).toBe(buildDateSerial(2024, 1, 10));
+      expect(
+        evalFormula(
+          "NB.JOURS.OUVRES(DATE(2024;1;1);DATE(2024;1;10);B1:B2)",
+          holidays,
+          { decimalSeparator: "," },
+        ),
+      ).toBe(6);
+      expect(
+        evalFormula(
+          "FRACTION.ANNEE(DATE(2012;1;1);DATE(2012;7;30);1)",
+          {},
+          { decimalSeparator: "," },
+        ),
+      ).toBeCloseTo(0.5765027322, 10);
+    });
+
+    it("evaluates DAYS360, the INTL business-date helpers, and EPOCHTODATE", () => {
+      const holidays = {
+        "0,1": buildDateSerial(2024, 1, 3),
+        "1,1": buildDateSerial(2024, 1, 8),
+      };
+      const secondsPerDay = 24 * 60 * 60;
+
+      expect(evalFormula("DAYS360(DATE(2011, 1, 1), DATE(2011, 12, 31))")).toBe(360);
+      expect(evalFormula("DAYS360(DATE(2024, 1, 31), DATE(2024, 2, 29), 1)")).toBe(29);
+      expect(evalFormula("WORKDAY.INTL(DATE(2024, 1, 1), 5, 11, B1:B2)", holidays))
+        .toBe(buildDateSerial(2024, 1, 9));
+      expect(
+        evalFormula('NETWORKDAYS.INTL(DATE(2024, 1, 1), DATE(2024, 1, 10), "0000011", B1:B2)', holidays),
+      ).toBe(6);
+      expect(evalFormula("NETWORKDAYS.INTL(DATE(2024, 1, 1), DATE(2024, 1, 10), 11, B1:B2)", holidays))
+        .toBe(7);
+      expect(evalFormula("EPOCHTODATE(0, 2)")).toBe(buildDateSerial(1970, 1, 1));
+      expect(evalFormula("EPOCHTODATE(1655906710)"))
+        .toBeCloseTo(buildDateSerial(2022, 6, 22) + (((14 * 3600) + (5 * 60) + 10) / secondsPerDay), 10);
+      expect(evalFormula("EPOCHTODATE(1655906568893, 2)"))
+        .toBeCloseTo(buildDateSerial(2022, 6, 22) + (((14 * 3600) + (2 * 60) + 48.893) / secondsPerDay), 10);
+      expect(evalFormula("EPOCHTODATE(1656356678000410, 3)"))
+        .toBeCloseTo(buildDateSerial(2022, 6, 27) + (((19 * 3600) + (4 * 60) + 38) / secondsPerDay), 10);
+    });
+
+    it("supports localized French DAYS360 and INTL business-date helpers", () => {
+      const holidays = {
+        "0,1": buildDateSerial(2024, 1, 3),
+        "1,1": buildDateSerial(2024, 1, 8),
+      };
+
+      expect(
+        evalFormula(
+          "JOURS360(DATE(2011;1;1);DATE(2011;12;31))",
+          {},
+          { decimalSeparator: "," },
+        ),
+      ).toBe(360);
+      expect(
+        evalFormula(
+          "SERIE.JOUR.OUVRE.INTL(DATE(2024;1;1);5;11;B1:B2)",
+          holidays,
+          { decimalSeparator: "," },
+        ),
+      ).toBe(buildDateSerial(2024, 1, 9));
+      expect(
+        evalFormula(
+          'NB.JOURS.OUVRES.INTL(DATE(2024;1;1);DATE(2024;1;10);"0000011";B1:B2)',
+          holidays,
+          { decimalSeparator: "," },
+        ),
+      ).toBe(6);
+      expect(evalFormula("EPOCHTODATE(0;2)", {}, { decimalSeparator: "," }))
+        .toBe(buildDateSerial(1970, 1, 1));
+    });
+
     it("returns #NUM! for invalid scalar date domains", () => {
       let result = evalFormula('DATEDIF(DATE(2024, 2, 1), DATE(2024, 1, 1), "D")');
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
 
       result = evalFormula("WEEKNUM(DATE(2024, 1, 1), 99)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula("YEARFRAC(DATE(2024, 1, 1), DATE(2024, 1, 10), 9)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula("WORKDAY.INTL(DATE(2024, 1, 1), 5, 0)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula('NETWORKDAYS.INTL(DATE(2024, 1, 1), DATE(2024, 1, 10), "1111111")');
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("EPOCHTODATE(-1)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula("EPOCHTODATE(1, 9)");
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
     });

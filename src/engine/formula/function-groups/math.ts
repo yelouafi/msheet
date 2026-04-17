@@ -78,6 +78,118 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
   },
   {
+    id: "acos",
+    canonicalName: "ACOS",
+    category: "math",
+    localizedNames: {
+      en: ["ACOS"],
+      fr: ["ACOS"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      if (value < -1 || value > 1) return new SpreadsheetError(ErrorType.NUM);
+      return toFiniteResult(Math.acos(value), ctx);
+    },
+  },
+  {
+    id: "acosh",
+    canonicalName: "ACOSH",
+    category: "math",
+    localizedNames: {
+      en: ["ACOSH"],
+      fr: ["ACOSH"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      if (value < 1) return new SpreadsheetError(ErrorType.NUM);
+      return toFiniteResult(Math.acosh(value), ctx);
+    },
+  },
+  {
+    id: "asin",
+    canonicalName: "ASIN",
+    category: "math",
+    localizedNames: {
+      en: ["ASIN"],
+      fr: ["ASIN"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      if (value < -1 || value > 1) return new SpreadsheetError(ErrorType.NUM);
+      return toFiniteResult(Math.asin(value), ctx);
+    },
+  },
+  {
+    id: "asinh",
+    canonicalName: "ASINH",
+    category: "math",
+    localizedNames: {
+      en: ["ASINH"],
+      fr: ["ASINH"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      return toFiniteResult(Math.asinh(value), ctx);
+    },
+  },
+  {
+    id: "atan",
+    canonicalName: "ATAN",
+    category: "math",
+    localizedNames: {
+      en: ["ATAN"],
+      fr: ["ATAN"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      return toFiniteResult(Math.atan(value), ctx);
+    },
+  },
+  {
+    id: "atan2",
+    canonicalName: "ATAN2",
+    category: "math",
+    localizedNames: {
+      en: ["ATAN2"],
+      fr: ["ATAN2"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
+      const x = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(x)) return x;
+      const y = getApproxNumberArg(args, 1, ctx, evaluate);
+      if (isError(y)) return y;
+      if (x === 0 && y === 0) return new SpreadsheetError(ErrorType.DIV0);
+      return toFiniteResult(Math.atan2(y, x), ctx);
+    },
+  },
+  {
+    id: "atanh",
+    canonicalName: "ATANH",
+    category: "math",
+    localizedNames: {
+      en: ["ATANH"],
+      fr: ["ATANH"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      if (value <= -1 || value >= 1) return new SpreadsheetError(ErrorType.NUM);
+      return toFiniteResult(Math.atanh(value), ctx);
+    },
+  },
+  {
     id: "degrees",
     canonicalName: "DEGREES",
     category: "math",
@@ -90,6 +202,36 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       const angle = getApproxNumberArg(args, 0, ctx, evaluate);
       if (isError(angle)) return angle;
       return toFiniteResult((angle * 180) / Math.PI, ctx);
+    },
+  },
+  {
+    id: "cos",
+    canonicalName: "COS",
+    category: "math",
+    localizedNames: {
+      en: ["COS"],
+      fr: ["COS"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const angle = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(angle)) return angle;
+      return toFiniteResult(Math.cos(angle), ctx);
+    },
+  },
+  {
+    id: "cosh",
+    canonicalName: "COSH",
+    category: "math",
+    localizedNames: {
+      en: ["COSH"],
+      fr: ["COSH"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      return toFiniteResult(Math.cosh(value), ctx);
     },
   },
   {
@@ -308,6 +450,36 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
   },
   {
+    id: "sin",
+    canonicalName: "SIN",
+    category: "math",
+    localizedNames: {
+      en: ["SIN"],
+      fr: ["SIN"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const angle = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(angle)) return angle;
+      return toFiniteResult(Math.sin(angle), ctx);
+    },
+  },
+  {
+    id: "sinh",
+    canonicalName: "SINH",
+    category: "math",
+    localizedNames: {
+      en: ["SINH"],
+      fr: ["SINH"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      return toFiniteResult(Math.sinh(value), ctx);
+    },
+  },
+  {
     id: "sign",
     canonicalName: "SIGN",
     category: "math",
@@ -337,6 +509,36 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (isError(value)) return value;
       if (value < 0) return new SpreadsheetError(ErrorType.NUM);
       return toFiniteResult(Math.sqrt(value), ctx);
+    },
+  },
+  {
+    id: "tan",
+    canonicalName: "TAN",
+    category: "math",
+    localizedNames: {
+      en: ["TAN"],
+      fr: ["TAN"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const angle = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(angle)) return angle;
+      return toFiniteResult(Math.tan(angle), ctx);
+    },
+  },
+  {
+    id: "tanh",
+    canonicalName: "TANH",
+    category: "math",
+    localizedNames: {
+      en: ["TANH"],
+      fr: ["TANH"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      return toFiniteResult(Math.tanh(value), ctx);
     },
   },
   {

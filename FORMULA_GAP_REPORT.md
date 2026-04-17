@@ -17,11 +17,30 @@ Generated: 2026-04-17
 
 ## Snapshot
 
-- Current canonical function registry: 110 worksheet functions in code, spanning aggregates, conversion/parsing, date/time, information, logical, lookup/reference, math, and text.
+- Current canonical function registry: 130 worksheet functions in code, spanning aggregates, conversion/parsing, date/time, information, logical, lookup/reference, math, and text.
 - Normalized backlog in this report: 539 canonical worksheet functions across 13 categories.
-- Current coverage across that normalized backlog: 105 full + 6 partial.
+- Current coverage across that normalized backlog: 125 full + 6 partial.
 - Entirely missing families today: financial, database, engineering, array/spill, and web/import.
 - Formula-platform groundwork now exists for localized function names, locale-driven argument/decimal separators, locale-aware scalar parsing, and volatile evaluation timestamps, which lowers the implementation cost of broad Excel/Sheets catch-up even though it does not change the function-count totals above.
+
+### Category Summary
+
+| Category | Total | Full | Partial | Missing |
+| --- | ---: | ---: | ---: | ---: |
+| Logical | 12 | 11 | 0 | 1 |
+| Lookup & Reference | 21 | 8 | 3 | 10 |
+| Math & Trig | 83 | 37 | 1 | 45 |
+| Statistical | 143 | 9 | 1 | 133 |
+| Text | 46 | 19 | 0 | 27 |
+| Date & Time | 24 | 24 | 0 | 0 |
+| Financial | 55 | 0 | 0 | 55 |
+| Information | 22 | 12 | 0 | 10 |
+| Database | 12 | 0 | 0 | 12 |
+| Engineering | 56 | 0 | 0 | 56 |
+| Array / Spill / Lambda | 42 | 0 | 0 | 42 |
+| Conversion / Parsing | 17 | 5 | 1 | 11 |
+| Web / External / Google-specific | 17 | 0 | 0 | 17 |
+| **Total** | **539** | **125** | **6** | **408** |
 
 ### Current msheet Formula Surface
 
@@ -29,10 +48,10 @@ Generated: 2026-04-17
 - Logical: `TRUE`, `FALSE`, `IF`, `IFERROR`, `IFNA`, `IFS`, `AND`, `OR`, `XOR`, `NOT`, `SWITCH`.
 - Lookup/reference: `CHOOSE`, `COLUMN`, `COLUMNS`, `HLOOKUP`, `INDEX`, `MATCH`, `ROW`, `ROWS`, `VLOOKUP`, `XLOOKUP`, `XMATCH`.
 - Text: `CONCATENATE`, `CONCAT`, `LEFT`, `RIGHT`, `MID`, `LEN`, `CLEAN`, `TRIM`, `EXACT`, `SUBSTITUTE`, `REPLACE`, `FIND`, `SEARCH`, `PROPER`, `REPT`, `UPPER`, `LOWER`, `CHAR`, `CODE`.
-- Date/time: `DATE`, `TIME`, `TODAY`, `NOW`, `YEAR`, `MONTH`, `DAY`, `HOUR`, `MINUTE`, `SECOND`, `WEEKDAY`, `DAYS`, `DATEDIF`, `EDATE`, `EOMONTH`, `WEEKNUM`, `ISOWEEKNUM`.
+- Date/time: `DATE`, `TIME`, `TODAY`, `NOW`, `YEAR`, `MONTH`, `DAY`, `HOUR`, `MINUTE`, `SECOND`, `WEEKDAY`, `DAYS`, `DAYS360`, `DATEDIF`, `EDATE`, `EOMONTH`, `EPOCHTODATE`, `WORKDAY`, `WORKDAY.INTL`, `NETWORKDAYS`, `NETWORKDAYS.INTL`, `YEARFRAC`, `WEEKNUM`, `ISOWEEKNUM`.
 - Information: `ISBLANK`, `ISNUMBER`, `ISTEXT`, `ISERROR`, `ISERR`, `ISNA`, `ISLOGICAL`, `ISNONTEXT`, `ISEVEN`, `ISODD`, `NA`, `TYPE`.
 - Conversion / parsing: `N`, `T`, `VALUE`, `DATEVALUE`, `TIMEVALUE`.
-- Math: `ABS`, `DEGREES`, `EVEN`, `EXP`, `INT`, `LN`, `LOG`, `LOG10`, `MOD`, `ODD`, `PI`, `POWER`, `QUOTIENT`, `RADIANS`, `ROUND`, `ROUNDDOWN`, `ROUNDUP`, `SIGN`, `SQRT`, `TRUNC`.
+- Math: `ABS`, `ACOS`, `ACOSH`, `ASIN`, `ASINH`, `ATAN`, `ATAN2`, `ATANH`, `COS`, `COSH`, `DEGREES`, `EVEN`, `EXP`, `INT`, `LN`, `LOG`, `LOG10`, `MOD`, `ODD`, `PI`, `POWER`, `QUOTIENT`, `RADIANS`, `ROUND`, `ROUNDDOWN`, `ROUNDUP`, `SIGN`, `SIN`, `SINH`, `SQRT`, `TAN`, `TANH`, `TRUNC`.
 - Function-name resolution now supports canonical English names plus localized French aliases, with formulas stored internally in canonical English form.
 - Formula syntax already present outside the function registry: arithmetic operators `+ - * / ^`, comparison operators `= <> > >= < <=`, string concatenation via `&`, percent postfix, ranges, cross-sheet refs, boolean literals `TRUE` / `FALSE` plus French `VRAI` / `FAUX`, and error literals including `#N/A` and `#NUM!`.
 - Formula separator dialect now follows the numeric decimal separator: if the decimal separator is `,`, function arguments use `;`; otherwise function arguments use `,`. Inputs are canonicalized to internal English/comma/dot-decimal form on storage.
@@ -49,9 +68,9 @@ The categories below are lightly normalized from the two vendor catalogs. Excel 
 
 `ADDRESS`, `AREAS`, `CHOOSE` 🟡, `COLUMN` ✅, `COLUMNS` ✅, `FORMULATEXT`, `GETPIVOTDATA`, `GROUPBY`, `HLOOKUP` ✅, `INDEX` 🟡, `INDIRECT`, `LOOKUP`, `MATCH` ✅, `OFFSET`, `PIVOTBY`, `ROW` ✅, `ROWS` ✅, `RTD`, `VLOOKUP` ✅, `XLOOKUP` 🟡, `XMATCH` ✅
 
-### Math & Trig (83 total; 24 full, 1 partial)
+### Math & Trig (83 total; 37 full, 1 partial)
 
-`ABS` ✅, `ACOS`, `ACOSH`, `ACOT`, `ACOTH`, `AGGREGATE` 🟡, `ARABIC`, `ASIN`, `ASINH`, `ATAN`, `ATAN2`, `ATANH`, `BASE`, `CEILING`, `CEILING.MATH`, `CEILING.MATHS`, `CEILING.PRECISE`, `COMBIN`, `COMBINA`, `COS`, `COSH`, `COT`, `COTH`, `CSC`, `CSCH`, `DECIMAL`, `DEGREES` ✅, `ERFC`, `ERFC.PRECISE`, `EVEN` ✅, `EXP` ✅, `FACT`, `FACTDOUBLE`, `FLOOR`, `FLOOR.MATH`, `FLOOR.PRECISE`, `GAMMALN`, `GAMMALN.PRECISE`, `GCD`, `IMLN`, `IMPOWER`, `IMSQRT`, `INT` ✅, `ISEVEN`, `ISO.CEILING`, `ISODD`, `LCM`, `LN` ✅, `LOG` ✅, `LOG10` ✅, `MOD` ✅, `MROUND`, `MULTINOMIAL`, `MUNIT`, `ODD` ✅, `PERCENTOF`, `PI` ✅, `POWER` ✅, `PRODUCT` ✅, `QUOTIENT` ✅, `RADIANS` ✅, `RAND`, `RANDARRAY`, `RANDBETWEEN`, `ROMAN`, `ROUND` ✅, `ROUNDDOWN` ✅, `ROUNDUP` ✅, `SEC`, `SECH`, `SERIESSUM`, `SIGN` ✅, `SIN`, `SINH`, `SQRT` ✅, `SQRTPI`, `SUM` ✅, `SUMIF` ✅, `SUMIFS` ✅, `SUMSQ`, `TAN`, `TANH`, `TRUNC` ✅
+`ABS` ✅, `ACOS` ✅, `ACOSH` ✅, `ACOT`, `ACOTH`, `AGGREGATE` 🟡, `ARABIC`, `ASIN` ✅, `ASINH` ✅, `ATAN` ✅, `ATAN2` ✅, `ATANH` ✅, `BASE`, `CEILING`, `CEILING.MATH`, `CEILING.MATHS`, `CEILING.PRECISE`, `COMBIN`, `COMBINA`, `COS` ✅, `COSH` ✅, `COT`, `COTH`, `CSC`, `CSCH`, `DECIMAL`, `DEGREES` ✅, `ERFC`, `ERFC.PRECISE`, `EVEN` ✅, `EXP` ✅, `FACT`, `FACTDOUBLE`, `FLOOR`, `FLOOR.MATH`, `FLOOR.PRECISE`, `GAMMALN`, `GAMMALN.PRECISE`, `GCD`, `IMLN`, `IMPOWER`, `IMSQRT`, `INT` ✅, `ISEVEN`, `ISO.CEILING`, `ISODD`, `LCM`, `LN` ✅, `LOG` ✅, `LOG10` ✅, `MOD` ✅, `MROUND`, `MULTINOMIAL`, `MUNIT`, `ODD` ✅, `PERCENTOF`, `PI` ✅, `POWER` ✅, `PRODUCT` ✅, `QUOTIENT` ✅, `RADIANS` ✅, `RAND`, `RANDARRAY`, `RANDBETWEEN`, `ROMAN`, `ROUND` ✅, `ROUNDDOWN` ✅, `ROUNDUP` ✅, `SEC`, `SECH`, `SERIESSUM`, `SIGN` ✅, `SIN` ✅, `SINH` ✅, `SQRT` ✅, `SQRTPI`, `SUM` ✅, `SUMIF` ✅, `SUMIFS` ✅, `SUMSQ`, `TAN` ✅, `TANH` ✅, `TRUNC` ✅
 
 ### Statistical (143 total; 9 full, 1 partial)
 
@@ -61,9 +80,9 @@ The categories below are lightly normalized from the two vendor catalogs. Excel 
 
 `ARABIC`, `ASC`, `BAHTTEXT`, `CHAR` ✅, `CLEAN` ✅, `CODE` ✅, `CONCAT` ✅, `CONCATENATE` ✅, `DBCS`, `EXACT` ✅, `FIND` ✅, `FINDB`, `JOIN`, `LEFT` ✅, `LEFTB`, `LEN` ✅, `LENB`, `LOWER` ✅, `MID` ✅, `MIDB`, `PHONETIC`, `PROPER` ✅, `REGEXEXTRACT`, `REGEXMATCH`, `REGEXREPLACE`, `REGEXTEST`, `REPLACE` ✅, `REPLACEB`, `REPT` ✅, `RIGHT` ✅, `RIGHTB`, `ROMAN`, `SEARCH` ✅, `SEARCHB`, `SPLIT`, `SUBSTITUTE` ✅, `TEXTAFTER`, `TEXTBEFORE`, `TEXTJOIN`, `TEXTSPLIT`, `TRANSLATE`, `TRIM` ✅, `UNICHAR`, `UNICODE`, `UPPER` ✅, `VALUETOTEXT`
 
-### Date & Time (24 total; 17 full, 0 partial)
+### Date & Time (24 total; 24 full, 0 partial)
 
-`DATE` ✅, `DATEDIF` ✅, `DAY` ✅, `DAYS` ✅, `DAYS360`, `EDATE` ✅, `EOMONTH` ✅, `EPOCHTODATE`, `HOUR` ✅, `ISOWEEKNUM` ✅, `MINUTE` ✅, `MONTH` ✅, `NETWORKDAYS`, `NETWORKDAYS.INTL`, `NOW` ✅, `SECOND` ✅, `TIME` ✅, `TODAY` ✅, `WEEKDAY` ✅, `WEEKNUM` ✅, `WORKDAY`, `WORKDAY.INTL`, `YEAR` ✅, `YEARFRAC`
+`DATE` ✅, `DATEDIF` ✅, `DAY` ✅, `DAYS` ✅, `DAYS360` ✅, `EDATE` ✅, `EOMONTH` ✅, `EPOCHTODATE` ✅, `HOUR` ✅, `ISOWEEKNUM` ✅, `MINUTE` ✅, `MONTH` ✅, `NETWORKDAYS` ✅, `NETWORKDAYS.INTL` ✅, `NOW` ✅, `SECOND` ✅, `TIME` ✅, `TODAY` ✅, `WEEKDAY` ✅, `WEEKNUM` ✅, `WORKDAY` ✅, `WORKDAY.INTL` ✅, `YEAR` ✅, `YEARFRAC` ✅
 
 ### Financial (55 total; 0 full, 0 partial)
 
@@ -96,8 +115,8 @@ The categories below are lightly normalized from the two vendor catalogs. Excel 
 ## Recommended Catch-up Order
 
 1. Remaining lookup and shaping next: spill-aware `XLOOKUP` row/column returns, `FILTER`, `SORT`, `SORTBY`, `UNIQUE`, `CHOOSECOLS`, `CHOOSEROWS`, `TAKE`, `DROP`.
-2. Date/time expansion after that: `WORKDAY`, `NETWORKDAYS`, `YEARFRAC`.
-3. Array-spill platform: `ARRAYFORMULA`, `SEQUENCE`, `TRANSPOSE`, `HSTACK`, `VSTACK`, `TOCOL`, `TOROW`, `WRAPROWS`, `WRAPCOLS`, `MAKEARRAY`, `BYROW`, `BYCOL`.
+2. Array-spill platform now that the non-spill date/time surface is caught up: `ARRAYFORMULA`, `SEQUENCE`, `TRANSPOSE`, `HSTACK`, `VSTACK`, `TOCOL`, `TOROW`, `WRAPROWS`, `WRAPCOLS`, `MAKEARRAY`, `BYROW`, `BYCOL`.
+3. Partial-parity cleanup after the spill work: reference-return `CHOOSE`, whole-row/whole-column `INDEX`, richer `COUNT` scalar semantics, and full hidden-row/nested semantics for `SUBTOTAL` / `AGGREGATE`.
 
 ## Notes on Partial Flags
 

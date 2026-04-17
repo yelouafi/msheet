@@ -1,4 +1,5 @@
 import type { CellValue } from "../../core/types";
+import type { ASTNode } from "../ast";
 import type { FormulaFunctionDefinition } from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { coerceToNumeric, coerceToText } from "../coercion";
@@ -13,8 +14,11 @@ import {
 
 const SECONDS_PER_DAY = 24 * 60 * 60;
 const MILLISECONDS_PER_DAY = SECONDS_PER_DAY * 1000;
+const UNIX_EPOCH_SERIAL = buildDateSerial(1970, 1, 1);
+const DEFAULT_WEEKEND_DAYS = new Set<number>([0, 6]);
 
 type DateEvalContext = Parameters<FormulaFunctionDefinition["impl"]>[1];
+type WeekendDays = ReadonlySet<number>;
 
 function getSerialNumberArg(
   value: CellValue,
@@ -183,6 +187,320 @@ function getDateDifference(
     default:
       return new SpreadsheetError(ErrorType.VALUE);
   }
+}
+
+function isLeapYear(year: number): boolean {
+  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+}
+
+function isLastDayOfFebruary(date: Date): boolean {
+  if (date.getUTCMonth() !== 1) return false;
+  const lastDay = new Date(Date.UTC(
+    date.getUTCFullYear(),
+    date.getUTCMonth() + 1,
+    0,
+  )).getUTCDate();
+  return date.getUTCDate() === lastDay;
+}
+
+function buildWeekendDaysFromNumber(code: number): WeekendDays | SpreadsheetError {
+  if (code >= 1 && code <= 7) {
+    const pairedWeekendStartDays = [6, 0, 1, 2, 3, 4, 5] as const;
+    const startDay = pairedWeekendStartDays[code - 1];
+    return new Set([startDay, (startDay + 1) % 7]);
+  }
+
+  if (code >= 11 && code <= 17) {
+    return new Set([code - 11]);
+  }
+
+  return new SpreadsheetError(ErrorType.NUM);
+}
+
+function buildWeekendDaysFromMask(mask: string): WeekendDays | SpreadsheetError {
+  if (mask.length !== 7 || /[^01]/.test(mask) || mask === "1111111") {
+    return new SpreadsheetError(ErrorType.VALUE);
+  }
+
+  const weekendDays = new Set<number>();
+  for (let i = 0; i < mask.length; i += 1) {
+    if (mask[i] === "1") {
+      // Weekend masks start on Monday, while JS dates start on Sunday.
+      weekendDays.add((i + 1) % 7);
+    }
+  }
+  return weekendDays;
+}
+
+function getWeekendDaysArg(
+  value: CellValue,
+  ctx: DateEvalContext,
+): WeekendDays | SpreadsheetError {
+  if (isError(value)) return value;
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (trimmed.length === 7) {
+      return buildWeekendDaysFromMask(trimmed);
+    }
+  }
+
+  const code = getCountArg(value, ctx);
+  if (isError(code)) return code;
+  return buildWeekendDaysFromNumber(code);
+}
+
+function collectWeekendDays(
+  arg: ASTNode | undefined,
+  ctx: DateEvalContext,
+  evaluate: (node: ASTNode, ctx: DateEvalContext) => CellValue,
+): WeekendDays | SpreadsheetError {
+  if (!arg) return DEFAULT_WEEKEND_DAYS;
+  return getWeekendDaysArg(evaluate(arg, ctx), ctx);
+}
+
+function isWeekendUtcDate(
+  date: Date,
+  weekendDays: WeekendDays = DEFAULT_WEEKEND_DAYS,
+): boolean {
+  return weekendDays.has(date.getUTCDay());
+}
+
+function isBusinessDay(
+  date: Date,
+  holidaySerials: ReadonlySet<number>,
+  weekendDays: WeekendDays = DEFAULT_WEEKEND_DAYS,
+): boolean {
+  return !isWeekendUtcDate(date, weekendDays) && !holidaySerials.has(buildSerialFromUtcDate(date));
+}
+
+function collectHolidaySerials(
+  arg: ASTNode | undefined,
+  ctx: DateEvalContext,
+  evaluate: (node: ASTNode, ctx: DateEvalContext) => CellValue,
+): Set<number> | SpreadsheetError {
+  const serials = new Set<number>();
+  if (!arg) return serials;
+
+  if (arg.type === "range") {
+    const sheet = arg.start.sheet ?? ctx.currentSheet;
+    const startRow = Math.min(arg.start.row, arg.end.row);
+    const endRow = Math.max(arg.start.row, arg.end.row);
+    const startCol = Math.min(arg.start.col, arg.end.col);
+    const endCol = Math.max(arg.start.col, arg.end.col);
+    const values = ctx.getRangeValues(sheet, startRow, startCol, endRow, endCol);
+    for (const row of values) {
+      for (const value of row) {
+        if (value === null || value === "") continue;
+        const serial = getWholeDateSerialArg(value, ctx);
+        if (isError(serial)) return serial;
+        serials.add(serial);
+      }
+    }
+    return serials;
+  }
+
+  const value = evaluate(arg, ctx);
+  if (value === null || value === "") return serials;
+  const serial = getWholeDateSerialArg(value, ctx);
+  if (isError(serial)) return serial;
+  serials.add(serial);
+  return serials;
+}
+
+function shiftBusinessDays(
+  start: Date,
+  days: number,
+  holidaySerials: ReadonlySet<number>,
+  weekendDays: WeekendDays = DEFAULT_WEEKEND_DAYS,
+): Date | SpreadsheetError {
+  if (days === 0) return start;
+
+  let current = start;
+  let remaining = Math.abs(days);
+  const direction = days < 0 ? -1 : 1;
+
+  while (remaining > 0) {
+    current = addDaysToUtcDate(current, direction);
+    if (!Number.isFinite(current.getTime())) {
+      return new SpreadsheetError(ErrorType.NUM);
+    }
+    if (isBusinessDay(current, holidaySerials, weekendDays)) {
+      remaining -= 1;
+    }
+  }
+
+  return current;
+}
+
+function countBusinessDaysBetween(
+  start: Date,
+  end: Date,
+  holidaySerials: ReadonlySet<number>,
+  weekendDays: WeekendDays = DEFAULT_WEEKEND_DAYS,
+): number {
+  let count = 0;
+  for (let current = start; current.getTime() <= end.getTime(); current = addDaysToUtcDate(current, 1)) {
+    if (isBusinessDay(current, holidaySerials, weekendDays)) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+function hasLeapDayBetween(start: Date, end: Date): boolean {
+  const startYear = start.getUTCFullYear();
+  const startYearMarch = new Date(Date.UTC(startYear, 2, 1));
+  if (
+    isLeapYear(startYear)
+    && start.getTime() < startYearMarch.getTime()
+    && end.getTime() >= startYearMarch.getTime()
+  ) {
+    return true;
+  }
+
+  const endYear = end.getUTCFullYear();
+  const endYearMarch = new Date(Date.UTC(endYear, 2, 1));
+  return (
+    isLeapYear(endYear)
+    && end.getTime() >= endYearMarch.getTime()
+    && start.getTime() < endYearMarch.getTime()
+  );
+}
+
+function getActualActualYearFraction(start: Date, end: Date): number {
+  const startYear = start.getUTCFullYear();
+  const endYear = end.getUTCFullYear();
+  const startMonth = start.getUTCMonth();
+  const endMonth = end.getUTCMonth();
+  const startDay = start.getUTCDate();
+  const endDay = end.getUTCDate();
+  const dayCount = differenceInUtcDays(start, end);
+
+  if (
+    startYear === endYear
+    || (startYear + 1 === endYear && (
+      startMonth > endMonth
+      || (startMonth === endMonth && startDay >= endDay)
+    ))
+  ) {
+    let yearLength = 365;
+    if (
+      (startYear === endYear && isLeapYear(startYear))
+      || hasLeapDayBetween(start, end)
+      || (endMonth === 1 && endDay === 29)
+    ) {
+      yearLength = 366;
+    }
+    return dayCount / yearLength;
+  }
+
+  const yearSpan = (endYear - startYear) + 1;
+  const spanDays = differenceInUtcDays(
+    new Date(Date.UTC(startYear, 0, 1)),
+    new Date(Date.UTC(endYear + 1, 0, 1)),
+  );
+  return dayCount / (spanDays / yearSpan);
+}
+
+function getUsThirty360DayCount(start: Date, end: Date): number {
+  let startDay = start.getUTCDate();
+  const startMonth = start.getUTCMonth() + 1;
+  const startYear = start.getUTCFullYear();
+  let endDay = end.getUTCDate();
+  let endMonth = end.getUTCMonth() + 1;
+  let endYear = end.getUTCFullYear();
+
+  if (isLastDayOfFebruary(start)) {
+    startDay = 30;
+  }
+  if (startDay === 31) {
+    startDay = 30;
+  }
+
+  if (isLastDayOfFebruary(end) && isLastDayOfFebruary(start)) {
+    endDay = 30;
+  }
+
+  if (endDay === 31) {
+    if (startDay < 30) {
+      endDay = 1;
+      endMonth += 1;
+      if (endMonth === 13) {
+        endMonth = 1;
+        endYear += 1;
+      }
+    } else {
+      endDay = 30;
+    }
+  }
+
+  return (
+    ((endYear - startYear) * 360)
+    + ((endMonth - startMonth) * 30)
+    + (endDay - startDay)
+  );
+}
+
+function getEuropeanThirty360DayCount(start: Date, end: Date): number {
+  const startDay = Math.min(start.getUTCDate(), 30);
+  const endDay = Math.min(end.getUTCDate(), 30);
+  const startMonth = start.getUTCMonth() + 1;
+  const endMonth = end.getUTCMonth() + 1;
+  const startYear = start.getUTCFullYear();
+  const endYear = end.getUTCFullYear();
+  return (
+    ((endYear - startYear) * 360)
+    + ((endMonth - startMonth) * 30)
+    + (endDay - startDay)
+  );
+}
+
+function getYearFraction(start: Date, end: Date, basis: number): number {
+  const dayCount = differenceInUtcDays(start, end);
+  switch (basis) {
+    case 0:
+      return getUsThirty360DayCount(start, end) / 360;
+    case 1:
+      return getActualActualYearFraction(start, end);
+    case 2:
+      return dayCount / 360;
+    case 3:
+      return dayCount / 365;
+    case 4:
+      return getEuropeanThirty360DayCount(start, end) / 360;
+    default:
+      return dayCount / 360;
+  }
+}
+
+function getEpochToDateSerial(
+  timestamp: number,
+  unit: number,
+): number | SpreadsheetError {
+  if (timestamp < 0 || !Number.isFinite(timestamp)) {
+    return new SpreadsheetError(ErrorType.NUM);
+  }
+
+  let milliseconds: number;
+  switch (unit) {
+    case 1:
+      milliseconds = Math.trunc(timestamp * 1000);
+      break;
+    case 2:
+      milliseconds = Math.trunc(timestamp);
+      break;
+    case 3:
+      milliseconds = Math.trunc(timestamp / 1000);
+      break;
+    default:
+      return new SpreadsheetError(ErrorType.NUM);
+  }
+
+  if (!Number.isFinite(milliseconds)) {
+    return new SpreadsheetError(ErrorType.NUM);
+  }
+
+  return UNIX_EPOCH_SERIAL + (milliseconds / MILLISECONDS_PER_DAY);
 }
 
 function getWeekdayNumber(serial: number, returnType: number): number | SpreadsheetError {
@@ -425,6 +743,31 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
   },
   {
+    id: "days360",
+    canonicalName: "DAYS360",
+    category: "date",
+    localizedNames: {
+      en: ["DAYS360"],
+      fr: ["JOURS360"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
+      const startDate = getWholeDateArg(evaluate(args[0], ctx), ctx);
+      if (isError(startDate)) return startDate;
+      const endDate = getWholeDateArg(evaluate(args[1], ctx), ctx);
+      if (isError(endDate)) return endDate;
+      const method = args.length === 3
+        ? getCountArg(evaluate(args[2], ctx), ctx)
+        : 0;
+      if (isError(method)) return method;
+      return ctx.numeric.fromNumber(
+        method === 0
+          ? getUsThirty360DayCount(startDate, endDate)
+          : getEuropeanThirty360DayCount(startDate, endDate),
+      );
+    },
+  },
+  {
     id: "datedif",
     canonicalName: "DATEDIF",
     category: "date",
@@ -477,6 +820,157 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       const months = getCountArg(evaluate(args[1], ctx), ctx);
       if (isError(months)) return months;
       return ctx.numeric.fromNumber(buildSerialFromUtcDate(getEndOfMonthUtcDate(startDate, months)));
+    },
+  },
+  {
+    id: "workday",
+    canonicalName: "WORKDAY",
+    category: "date",
+    localizedNames: {
+      en: ["WORKDAY"],
+      fr: ["SERIE.JOUR.OUVRE"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
+      const startDate = getWholeDateArg(evaluate(args[0], ctx), ctx);
+      if (isError(startDate)) return startDate;
+      const days = getCountArg(evaluate(args[1], ctx), ctx);
+      if (isError(days)) return days;
+      const holidaySerials = collectHolidaySerials(args[2], ctx, evaluate);
+      if (isError(holidaySerials)) return holidaySerials;
+      const resultDate = shiftBusinessDays(startDate, days, holidaySerials);
+      if (isError(resultDate)) return resultDate;
+      return ctx.numeric.fromNumber(buildSerialFromUtcDate(resultDate));
+    },
+  },
+  {
+    id: "workday_intl",
+    canonicalName: "WORKDAY.INTL",
+    category: "date",
+    localizedNames: {
+      en: ["WORKDAY.INTL"],
+      fr: ["SERIE.JOUR.OUVRE.INTL"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 2 || args.length > 4) return new SpreadsheetError(ErrorType.VALUE);
+      const startDate = getWholeDateArg(evaluate(args[0], ctx), ctx);
+      if (isError(startDate)) return startDate;
+      const days = getCountArg(evaluate(args[1], ctx), ctx);
+      if (isError(days)) return days;
+      const weekendDays = collectWeekendDays(args[2], ctx, evaluate);
+      if (isError(weekendDays)) return weekendDays;
+      const holidaySerials = collectHolidaySerials(args[3], ctx, evaluate);
+      if (isError(holidaySerials)) return holidaySerials;
+      const resultDate = shiftBusinessDays(startDate, days, holidaySerials, weekendDays);
+      if (isError(resultDate)) return resultDate;
+      return ctx.numeric.fromNumber(buildSerialFromUtcDate(resultDate));
+    },
+  },
+  {
+    id: "networkdays",
+    canonicalName: "NETWORKDAYS",
+    category: "date",
+    localizedNames: {
+      en: ["NETWORKDAYS"],
+      fr: ["NB.JOURS.OUVRES"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
+      const startDate = getWholeDateArg(evaluate(args[0], ctx), ctx);
+      if (isError(startDate)) return startDate;
+      const endDate = getWholeDateArg(evaluate(args[1], ctx), ctx);
+      if (isError(endDate)) return endDate;
+      const holidaySerials = collectHolidaySerials(args[2], ctx, evaluate);
+      if (isError(holidaySerials)) return holidaySerials;
+
+      const startTime = startDate.getTime();
+      const endTime = endDate.getTime();
+      const sign = startTime <= endTime ? 1 : -1;
+      const rangeStart = sign === 1 ? startDate : endDate;
+      const rangeEnd = sign === 1 ? endDate : startDate;
+
+      return ctx.numeric.fromNumber(
+        sign * countBusinessDaysBetween(rangeStart, rangeEnd, holidaySerials),
+      );
+    },
+  },
+  {
+    id: "networkdays_intl",
+    canonicalName: "NETWORKDAYS.INTL",
+    category: "date",
+    localizedNames: {
+      en: ["NETWORKDAYS.INTL"],
+      fr: ["NB.JOURS.OUVRES.INTL"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 2 || args.length > 4) return new SpreadsheetError(ErrorType.VALUE);
+      const startDate = getWholeDateArg(evaluate(args[0], ctx), ctx);
+      if (isError(startDate)) return startDate;
+      const endDate = getWholeDateArg(evaluate(args[1], ctx), ctx);
+      if (isError(endDate)) return endDate;
+      const weekendDays = collectWeekendDays(args[2], ctx, evaluate);
+      if (isError(weekendDays)) return weekendDays;
+      const holidaySerials = collectHolidaySerials(args[3], ctx, evaluate);
+      if (isError(holidaySerials)) return holidaySerials;
+
+      const startTime = startDate.getTime();
+      const endTime = endDate.getTime();
+      const sign = startTime <= endTime ? 1 : -1;
+      const rangeStart = sign === 1 ? startDate : endDate;
+      const rangeEnd = sign === 1 ? endDate : startDate;
+
+      return ctx.numeric.fromNumber(
+        sign * countBusinessDaysBetween(rangeStart, rangeEnd, holidaySerials, weekendDays),
+      );
+    },
+  },
+  {
+    id: "epochtodate",
+    canonicalName: "EPOCHTODATE",
+    category: "date",
+    localizedNames: {
+      en: ["EPOCHTODATE"],
+      fr: ["EPOCHTODATE"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
+      const timestamp = getSerialNumberArg(evaluate(args[0], ctx), ctx);
+      if (isError(timestamp)) return timestamp;
+      const unit = args.length === 2
+        ? getCountArg(evaluate(args[1], ctx), ctx)
+        : 1;
+      if (isError(unit)) return unit;
+      const serial = getEpochToDateSerial(timestamp, unit);
+      if (isError(serial)) return serial;
+      return ctx.numeric.fromNumber(serial);
+    },
+  },
+  {
+    id: "yearfrac",
+    canonicalName: "YEARFRAC",
+    category: "date",
+    localizedNames: {
+      en: ["YEARFRAC"],
+      fr: ["FRACTION.ANNEE"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
+      const startSerial = getWholeDateSerialArg(evaluate(args[0], ctx), ctx);
+      if (isError(startSerial)) return startSerial;
+      const endSerial = getWholeDateSerialArg(evaluate(args[1], ctx), ctx);
+      if (isError(endSerial)) return endSerial;
+      const basis = args.length === 3
+        ? getCountArg(evaluate(args[2], ctx), ctx)
+        : 0;
+      if (isError(basis)) return basis;
+      if (basis < 0 || basis > 4) {
+        return new SpreadsheetError(ErrorType.NUM);
+      }
+
+      const sign = startSerial <= endSerial ? 1 : -1;
+      const normalizedStart = sign === 1 ? getUtcDateFromSerial(startSerial) : getUtcDateFromSerial(endSerial);
+      const normalizedEnd = sign === 1 ? getUtcDateFromSerial(endSerial) : getUtcDateFromSerial(startSerial);
+      return ctx.numeric.fromNumber(sign * getYearFraction(normalizedStart, normalizedEnd, basis));
     },
   },
   {
