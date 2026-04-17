@@ -3,6 +3,7 @@ export enum ErrorType {
   DIV0 = "#DIV/0!",
   NUM = "#NUM!",
   VALUE = "#VALUE!",
+  CALC = "#CALC!",
   SPILL = "#SPILL!",
   NA = "#N/A",
   NAME = "#NAME?",

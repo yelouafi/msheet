@@ -1165,6 +1165,187 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 0, 4)).toBe(31);
   });
 
+  it("spills TAKE results from the formula anchor", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 0, 1, "2");
+    engine.setCellInput(sheetId, 0, 2, "3");
+    engine.setCellInput(sheetId, 1, 0, "4");
+    engine.setCellInput(sheetId, 1, 1, "5");
+    engine.setCellInput(sheetId, 1, 2, "6");
+    engine.setCellInput(sheetId, 2, 0, "7");
+    engine.setCellInput(sheetId, 2, 1, "8");
+    engine.setCellInput(sheetId, 2, 2, "9");
+
+    engine.setCellInput(sheetId, 0, 4, "=TAKE(A1:C3,2)");
+
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(1);
+    expect(cellValue(engine, sheetId, 0, 5)).toBe(2);
+    expect(cellValue(engine, sheetId, 0, 6)).toBe(3);
+    expect(cellValue(engine, sheetId, 1, 4)).toBe(4);
+    expect(cellValue(engine, sheetId, 1, 5)).toBe(5);
+    expect(cellValue(engine, sheetId, 1, 6)).toBe(6);
+    expect(engine.getCellData(sheetId, 0, 4)?.spill).toEqual({
+      kind: "anchor",
+      width: 3,
+      height: 2,
+    });
+    expect(engine.getCellData(sheetId, 1, 6)?.spill).toEqual({
+      kind: "child",
+      anchor: { row: 0, col: 4 },
+    });
+  });
+
+  it("spills DROP results from the formula anchor", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 0, 1, "2");
+    engine.setCellInput(sheetId, 0, 2, "3");
+    engine.setCellInput(sheetId, 1, 0, "4");
+    engine.setCellInput(sheetId, 1, 1, "5");
+    engine.setCellInput(sheetId, 1, 2, "6");
+    engine.setCellInput(sheetId, 2, 0, "7");
+    engine.setCellInput(sheetId, 2, 1, "8");
+    engine.setCellInput(sheetId, 2, 2, "9");
+
+    engine.setCellInput(sheetId, 0, 4, "=DROP(A1:C3,1,1)");
+
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(5);
+    expect(cellValue(engine, sheetId, 0, 5)).toBe(6);
+    expect(cellValue(engine, sheetId, 1, 4)).toBe(8);
+    expect(cellValue(engine, sheetId, 1, 5)).toBe(9);
+    expect(engine.getCellData(sheetId, 0, 4)?.spill).toEqual({
+      kind: "anchor",
+      width: 2,
+      height: 2,
+    });
+  });
+
+  it("spills CHOOSECOLS results from the formula anchor", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 0, 1, "2");
+    engine.setCellInput(sheetId, 0, 2, "3");
+    engine.setCellInput(sheetId, 1, 0, "4");
+    engine.setCellInput(sheetId, 1, 1, "5");
+    engine.setCellInput(sheetId, 1, 2, "6");
+    engine.setCellInput(sheetId, 2, 0, "7");
+    engine.setCellInput(sheetId, 2, 1, "8");
+    engine.setCellInput(sheetId, 2, 2, "9");
+
+    engine.setCellInput(sheetId, 0, 4, "=CHOOSECOLS(A1:C3,3,1)");
+
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(3);
+    expect(cellValue(engine, sheetId, 0, 5)).toBe(1);
+    expect(cellValue(engine, sheetId, 1, 4)).toBe(6);
+    expect(cellValue(engine, sheetId, 1, 5)).toBe(4);
+    expect(cellValue(engine, sheetId, 2, 4)).toBe(9);
+    expect(cellValue(engine, sheetId, 2, 5)).toBe(7);
+    expect(engine.getCellData(sheetId, 0, 4)?.spill).toEqual({
+      kind: "anchor",
+      width: 2,
+      height: 3,
+    });
+  });
+
+  it("spills CHOOSEROWS results from the formula anchor", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 0, 1, "2");
+    engine.setCellInput(sheetId, 0, 2, "3");
+    engine.setCellInput(sheetId, 1, 0, "4");
+    engine.setCellInput(sheetId, 1, 1, "5");
+    engine.setCellInput(sheetId, 1, 2, "6");
+    engine.setCellInput(sheetId, 2, 0, "7");
+    engine.setCellInput(sheetId, 2, 1, "8");
+    engine.setCellInput(sheetId, 2, 2, "9");
+
+    engine.setCellInput(sheetId, 0, 4, "=CHOOSEROWS(A1:C3,3,1)");
+
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(7);
+    expect(cellValue(engine, sheetId, 0, 5)).toBe(8);
+    expect(cellValue(engine, sheetId, 0, 6)).toBe(9);
+    expect(cellValue(engine, sheetId, 1, 4)).toBe(1);
+    expect(cellValue(engine, sheetId, 1, 5)).toBe(2);
+    expect(cellValue(engine, sheetId, 1, 6)).toBe(3);
+    expect(engine.getCellData(sheetId, 0, 4)?.spill).toEqual({
+      kind: "anchor",
+      width: 3,
+      height: 2,
+    });
+  });
+
+  it("spills SORT results from the formula anchor", () => {
+    engine.setCellInput(sheetId, 0, 0, "2");
+    engine.setCellInput(sheetId, 0, 1, "b");
+    engine.setCellInput(sheetId, 1, 0, "1");
+    engine.setCellInput(sheetId, 1, 1, "c");
+    engine.setCellInput(sheetId, 2, 0, "2");
+    engine.setCellInput(sheetId, 2, 1, "a");
+
+    engine.setCellInput(sheetId, 0, 4, "=SORT(A1:B3)");
+
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(1);
+    expect(cellValue(engine, sheetId, 0, 5)).toBe("c");
+    expect(cellValue(engine, sheetId, 1, 4)).toBe(2);
+    expect(cellValue(engine, sheetId, 1, 5)).toBe("b");
+    expect(cellValue(engine, sheetId, 2, 4)).toBe(2);
+    expect(cellValue(engine, sheetId, 2, 5)).toBe("a");
+    expect(engine.getCellData(sheetId, 0, 4)?.spill).toEqual({
+      kind: "anchor",
+      width: 2,
+      height: 3,
+    });
+  });
+
+  it("spills SORTBY results from the formula anchor", () => {
+    engine.setCellInput(sheetId, 0, 0, "2");
+    engine.setCellInput(sheetId, 0, 1, "z");
+    engine.setCellInput(sheetId, 1, 0, "1");
+    engine.setCellInput(sheetId, 1, 1, "a");
+    engine.setCellInput(sheetId, 2, 0, "2");
+    engine.setCellInput(sheetId, 2, 1, "a");
+    engine.setCellInput(sheetId, 3, 0, "1");
+    engine.setCellInput(sheetId, 3, 1, "b");
+
+    engine.setCellInput(sheetId, 0, 4, "=SORTBY(A1:B4,B1:B4,1,A1:A4,-1)");
+
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(2);
+    expect(cellValue(engine, sheetId, 0, 5)).toBe("a");
+    expect(cellValue(engine, sheetId, 1, 4)).toBe(1);
+    expect(cellValue(engine, sheetId, 1, 5)).toBe("a");
+    expect(cellValue(engine, sheetId, 2, 4)).toBe(1);
+    expect(cellValue(engine, sheetId, 2, 5)).toBe("b");
+    expect(cellValue(engine, sheetId, 3, 4)).toBe(2);
+    expect(cellValue(engine, sheetId, 3, 5)).toBe("z");
+    expect(engine.getCellData(sheetId, 0, 4)?.spill).toEqual({
+      kind: "anchor",
+      width: 2,
+      height: 4,
+    });
+  });
+
+  it("spills UNIQUE results from the formula anchor", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 0, 1, "red");
+    engine.setCellInput(sheetId, 1, 0, "2");
+    engine.setCellInput(sheetId, 1, 1, "blue");
+    engine.setCellInput(sheetId, 2, 0, "1");
+    engine.setCellInput(sheetId, 2, 1, "red");
+    engine.setCellInput(sheetId, 3, 0, "3");
+    engine.setCellInput(sheetId, 3, 1, "blue");
+
+    engine.setCellInput(sheetId, 0, 4, "=UNIQUE(A1:B4)");
+
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(1);
+    expect(cellValue(engine, sheetId, 0, 5)).toBe("red");
+    expect(cellValue(engine, sheetId, 1, 4)).toBe(2);
+    expect(cellValue(engine, sheetId, 1, 5)).toBe("blue");
+    expect(cellValue(engine, sheetId, 2, 4)).toBe(3);
+    expect(cellValue(engine, sheetId, 2, 5)).toBe("blue");
+    expect(engine.getCellData(sheetId, 0, 4)?.spill).toEqual({
+      kind: "anchor",
+      width: 2,
+      height: 3,
+    });
+  });
+
   it("detects circular references", () => {
     engine.setCellInput(sheetId, 0, 0, "=B1");
     engine.setCellInput(sheetId, 0, 1, "=A1");

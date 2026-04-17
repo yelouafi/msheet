@@ -8,7 +8,7 @@ import { SpreadsheetError, ErrorType } from "../../core/errors";
 import { numberBackend } from "../../numeric";
 import { unwrapCellValue } from "../../../test-utils/cell-values";
 import { buildDateSerial, buildTimeSerial, type DateOrderPreference } from "../../temporal";
-import { isReferenceValue } from "../reference-value";
+import { isArrayValue, isReferenceValue } from "../reference-value";
 
 function toCellValue(value: CellValue | number): CellValue {
   return typeof value === "number" ? numberBackend.fromNumber(value) : value;
@@ -1341,6 +1341,220 @@ describe("evaluator", () => {
       expect(result.height).toBe(3);
       expect(result.width).toBe(1);
       expect(result.values.map((row) => unwrapCellValue(row[0] ?? null))).toEqual([10, 20, 30]);
+    });
+
+    it("returns computed array results for TAKE and lets downstream consumers read their shape", () => {
+      const cells = {
+        "0,0": 1,
+        "0,1": 2,
+        "0,2": 3,
+        "1,0": 4,
+        "1,1": 5,
+        "1,2": 6,
+        "2,0": 7,
+        "2,1": 8,
+        "2,2": 9,
+      };
+
+      const result = evaluate(parse(tokenize("TAKE(A1:C3,-2,2)")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(result.height).toBe(2);
+      expect(result.width).toBe(2);
+      expect(result.values.map((row) => row.map((cell) => unwrapCellValue(cell ?? null)))).toEqual([
+        [4, 5],
+        [7, 8],
+      ]);
+
+      expect(evalFormula("ROWS(TAKE(A1:C3,2))", cells)).toBe(2);
+      expect(evalFormula("SUM(TAKE(A1:C3,2))", cells)).toBe(21);
+    });
+
+    it("supports DROP, CHOOSECOLS, and CHOOSEROWS array shaping semantics", () => {
+      const cells = {
+        "0,0": 1,
+        "0,1": 2,
+        "0,2": 3,
+        "1,0": 4,
+        "1,1": 5,
+        "1,2": 6,
+        "2,0": 7,
+        "2,1": 8,
+        "2,2": 9,
+      };
+
+      expect(evalFormula("SUM(DROP(A1:C3,1,1))", cells)).toBe(28);
+      expect(evalFormula("SUM(DROP(A1:C3,-1,-1))", cells)).toBe(12);
+      expect(evalFormula("SUM(CHOOSECOLS(A1:C3,3,1,3))", cells)).toBe(48);
+      expect(evalFormula("COLUMNS(CHOOSECOLS(A1:C3,3,1,3))", cells)).toBe(3);
+      expect(evalFormula("SUM(CHOOSEROWS(A1:C3,3,1))", cells)).toBe(30);
+      expect(evalFormula("ROWS(CHOOSEROWS(A1:C3,-1,-2))", cells)).toBe(2);
+    });
+
+    it("returns spreadsheet errors for invalid shaping coordinates", () => {
+      const cells = {
+        "0,0": 1,
+        "0,1": 2,
+        "1,0": 3,
+        "1,1": 4,
+      };
+
+      let result = evalFormula("TAKE(A1:B2,0)", cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.CALC);
+
+      result = evalFormula("DROP(A1:B2,2)", cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.CALC);
+
+      result = evalFormula("CHOOSECOLS(A1:B2,0)", cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("CHOOSEROWS(A1:B2,3)", cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    });
+
+    it("supports SORT and SORTBY array ordering semantics", () => {
+      const cells = {
+        "0,0": 2,
+        "0,1": "b",
+        "1,0": 1,
+        "1,1": "c",
+        "2,0": 2,
+        "2,1": "a",
+        "4,0": 9,
+        "4,1": 7,
+        "4,2": 8,
+        "5,0": "c",
+        "5,1": "a",
+        "5,2": "b",
+      };
+
+      let result = evaluate(parse(tokenize("SORT(A1:B3)")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(result.values.map((row) => row.map((cell) => unwrapCellValue(cell ?? null)))).toEqual([
+        [1, "c"],
+        [2, "b"],
+        [2, "a"],
+      ]);
+
+      expect(evalFormula("SUM(SORT(A1:B3,2,-1))", cells)).toBe(5);
+
+      result = evaluate(parse(tokenize("SORT(A1:B3,2,-1)")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(result.values.map((row) => row.map((cell) => unwrapCellValue(cell ?? null)))).toEqual([
+        [1, "c"],
+        [2, "b"],
+        [2, "a"],
+      ]);
+
+      result = evaluate(parse(tokenize("SORT(A5:C6,2,1,TRUE)")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(result.values.map((row) => row.map((cell) => unwrapCellValue(cell ?? null)))).toEqual([
+        [7, 8, 9],
+        ["a", "b", "c"],
+      ]);
+
+      result = evaluate(parse(tokenize("SORTBY(A1:B3,B1:B3,1,A1:A3,-1)")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(result.values.map((row) => row.map((cell) => unwrapCellValue(cell ?? null)))).toEqual([
+        [2, "a"],
+        [2, "b"],
+        [1, "c"],
+      ]);
+    });
+
+    it("supports UNIQUE row and column dedupe semantics", () => {
+      const cells = {
+        "0,0": 1,
+        "0,1": "red",
+        "1,0": 2,
+        "1,1": "blue",
+        "2,0": 1,
+        "2,1": "red",
+        "3,0": 3,
+        "3,1": "blue",
+        "5,0": "x",
+        "5,1": "x",
+        "5,2": "y",
+        "6,0": 1,
+        "6,1": 1,
+        "6,2": 2,
+      };
+
+      let result = evaluate(parse(tokenize("UNIQUE(A1:B4)")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(result.values.map((row) => row.map((cell) => unwrapCellValue(cell ?? null)))).toEqual([
+        [1, "red"],
+        [2, "blue"],
+        [3, "blue"],
+      ]);
+
+      result = evaluate(parse(tokenize("UNIQUE(A1:B4,FALSE,TRUE)")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(result.values.map((row) => row.map((cell) => unwrapCellValue(cell ?? null)))).toEqual([
+        [2, "blue"],
+        [3, "blue"],
+      ]);
+
+      result = evaluate(parse(tokenize("UNIQUE(A6:C7,TRUE)")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(result.values.map((row) => row.map((cell) => unwrapCellValue(cell ?? null)))).toEqual([
+        ["x", "y"],
+        [1, 2],
+      ]);
+      expect(evalFormula("COLUMNS(UNIQUE(A6:C7,TRUE,TRUE))", cells)).toBe(1);
+    });
+
+    it("returns spreadsheet errors for invalid SORT, SORTBY, and UNIQUE inputs", () => {
+      const cells = {
+        "0,0": 1,
+        "0,1": 2,
+        "1,0": 1,
+        "1,1": 2,
+        "0,2": 10,
+      };
+
+      let result = evalFormula("SORT(A1:B2,3)", cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("SORT(A1:B2,1,0)", cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("SORTBY(A1:B2,C1:C1)", cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("UNIQUE(A1:B2,FALSE,TRUE)", cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.CALC);
     });
 
     it("supports localized lookup aliases and wildcard exact matching", () => {

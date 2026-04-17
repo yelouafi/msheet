@@ -4,19 +4,26 @@ import type { FormulaFunctionDefinition } from "../function-definition";
 import type { EvalContext } from "../evaluator";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { isNumericValue } from "../../numeric";
+import { isTruthyValue } from "../coercion";
 import { getCountArg } from "./shared";
 import {
+  createArrayValue,
   createReferenceValue,
+  isArrayLikeValue,
   isReferenceValue,
+  toArrayLikeResult,
   type FormulaResult,
   type FormulaReferenceValue,
 } from "../reference-value";
 
 type ReferenceData = FormulaReferenceValue;
+type ArrayLikeData = ReturnType<typeof toArrayLikeResult>;
 
 type MatchMode = -1 | 0 | 1;
 type XMatchMode = -1 | 0 | 1 | 2;
 type SearchMode = -2 | -1 | 1 | 2;
+type SortOrder = -1 | 1;
+type SortAxis = "row" | "col";
 
 function resolveReferenceData(
   arg: ASTNode,
@@ -71,6 +78,20 @@ function resolveReferenceOperand(
   return isReferenceValue(value) ? value : new SpreadsheetError(ErrorType.VALUE);
 }
 
+function resolveArrayLikeOperand(
+  arg: ASTNode,
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
+): ArrayLikeData | SpreadsheetError {
+  const ref = resolveReferenceData(arg, ctx);
+  if (!isError(ref)) return toArrayLikeResult(ref);
+
+  const value = evaluate(arg, ctx);
+  return isArrayLikeValue(value)
+    ? toArrayLikeResult(value)
+    : new SpreadsheetError(ErrorType.VALUE);
+}
+
 function getCurrentCellIndex(
   ctx: EvalContext,
   axis: "row" | "col",
@@ -94,7 +115,7 @@ function getReferenceTopLeft(
 }
 
 function getLookupVector(
-  ref: ReferenceData,
+  ref: ArrayLikeData,
 ): CellValue[] | SpreadsheetError {
   if (ref.height === 1) return ref.values[0] ?? [];
   if (ref.width === 1) return ref.values.map((row) => row[0] ?? null);
@@ -106,7 +127,7 @@ function getLookupVectorOperand(
   ctx: EvalContext,
   evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
 ): CellValue[] | SpreadsheetError {
-  const ref = resolveReferenceOperand(arg, ctx, evaluate);
+  const ref = resolveArrayLikeOperand(arg, ctx, evaluate);
   if (isError(ref)) return ref;
   return getLookupVector(ref);
 }
@@ -149,6 +170,15 @@ function getPositiveIndexArg(
   return index;
 }
 
+function getCountValueArg(
+  arg: ASTNode | undefined,
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
+): number | SpreadsheetError | null {
+  if (!arg) return null;
+  return getCountArg(evaluate(arg, ctx), ctx);
+}
+
 function getMatchMode(
   arg: ASTNode | undefined,
   ctx: EvalContext,
@@ -183,6 +213,127 @@ function getSearchMode(
   if (isError(raw)) return raw;
   if (raw === -2 || raw === -1 || raw === 1 || raw === 2) return raw;
   return new SpreadsheetError(ErrorType.VALUE);
+}
+
+function getSortIndexArg(
+  arg: ASTNode | undefined,
+  size: number,
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
+): number | SpreadsheetError {
+  if (!arg) return 1;
+  const index = getCountArg(evaluate(arg, ctx), ctx);
+  if (isError(index)) return index;
+  if (index < 1 || index > size) return new SpreadsheetError(ErrorType.VALUE);
+  return index;
+}
+
+function getSortOrderArg(
+  arg: ASTNode | undefined,
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
+): SortOrder | SpreadsheetError {
+  if (!arg) return 1;
+  const order = getCountArg(evaluate(arg, ctx), ctx);
+  if (isError(order)) return order;
+  if (order === -1 || order === 1) return order;
+  return new SpreadsheetError(ErrorType.VALUE);
+}
+
+function getLogicalValueArg(
+  arg: ASTNode | undefined,
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
+  fallback: boolean,
+): boolean | SpreadsheetError {
+  if (!arg) return fallback;
+  const value = evaluate(arg, ctx);
+  if (isError(value)) return value;
+  return isTruthyValue(value, ctx.numeric);
+}
+
+function resolveTakeSlice(
+  size: number,
+  count: number | null,
+): { start: number; count: number } | SpreadsheetError {
+  if (count === null) {
+    return { start: 0, count: size };
+  }
+  if (count === 0) {
+    return new SpreadsheetError(ErrorType.CALC);
+  }
+
+  const nextCount = Math.min(Math.abs(count), size);
+  return {
+    start: count > 0 ? 0 : size - nextCount,
+    count: nextCount,
+  };
+}
+
+function resolveDropSlice(
+  size: number,
+  count: number | null,
+): { start: number; count: number } | SpreadsheetError {
+  if (count === null) {
+    return { start: 0, count: size };
+  }
+  if (count === 0) {
+    return new SpreadsheetError(ErrorType.CALC);
+  }
+
+  const dropCount = Math.min(Math.abs(count), size);
+  const remaining = size - dropCount;
+  if (remaining === 0) {
+    return new SpreadsheetError(ErrorType.CALC);
+  }
+
+  return {
+    start: count > 0 ? dropCount : 0,
+    count: remaining,
+  };
+}
+
+function normalizeChooseIndex(
+  index: number,
+  size: number,
+): number | SpreadsheetError {
+  if (index === 0 || Math.abs(index) > size) {
+    return new SpreadsheetError(ErrorType.VALUE);
+  }
+  return index > 0 ? index - 1 : size + index;
+}
+
+function createSlicedArrayValue(
+  source: ArrayLikeData,
+  rowSlice: { start: number; count: number },
+  colSlice: { start: number; count: number },
+): FormulaResult {
+  return createArrayValue({
+    height: rowSlice.count,
+    width: colSlice.count,
+    values: source.values
+      .slice(rowSlice.start, rowSlice.start + rowSlice.count)
+      .map((row) => row.slice(colSlice.start, colSlice.start + colSlice.count)),
+  });
+}
+
+function createProjectedArrayValue(
+  source: ArrayLikeData,
+  rowIndexes: number[],
+  colIndexes: number[],
+): FormulaResult {
+  return createArrayValue({
+    height: rowIndexes.length,
+    width: colIndexes.length,
+    values: rowIndexes.map((rowIndex) => {
+      const row = source.values[rowIndex] ?? [];
+      return colIndexes.map((colIndex) => row[colIndex] ?? null);
+    }),
+  });
+}
+
+function createSequentialIndexes(length: number): number[] {
+  return Array.from({ length }, (_, index) => index);
 }
 
 function isBlankValue(value: FormulaResult): boolean {
@@ -393,6 +544,179 @@ function compareLookupValues(
   return leftText === rightText ? 0 : (leftText < rightText ? -1 : 1);
 }
 
+function getSortValueRank(value: FormulaResult, ctx: EvalContext): number {
+  if (isBlankValue(value)) return 4;
+  if (isError(value)) return 3;
+  if (typeof value === "boolean") return 2;
+  if (toLookupNumber(value, ctx) !== null) return 0;
+  return 1;
+}
+
+function compareSortValues(
+  left: FormulaResult,
+  right: FormulaResult,
+  ctx: EvalContext,
+): number {
+  const comparison = compareLookupValues(left, right, ctx);
+  if (comparison !== null) return comparison;
+
+  const leftRank = getSortValueRank(left, ctx);
+  const rightRank = getSortValueRank(right, ctx);
+  if (leftRank !== rightRank) {
+    return leftRank < rightRank ? -1 : 1;
+  }
+
+  if (isError(left) && isError(right)) {
+    if (left.type === right.type) return 0;
+    return left.type < right.type ? -1 : 1;
+  }
+
+  return 0;
+}
+
+function sortIndexes(
+  length: number,
+  criteria: Array<{ values: CellValue[]; order: SortOrder }>,
+  ctx: EvalContext,
+): number[] {
+  return createSequentialIndexes(length).sort((leftIndex, rightIndex) => {
+    for (const criterion of criteria) {
+      const comparison = compareSortValues(
+        criterion.values[leftIndex] ?? null,
+        criterion.values[rightIndex] ?? null,
+        ctx,
+      );
+      if (comparison !== 0) return comparison * criterion.order;
+    }
+    return leftIndex - rightIndex;
+  });
+}
+
+function getSortByAxis(
+  source: ArrayLikeData,
+  byArray: ArrayLikeData,
+): SortAxis | SpreadsheetError {
+  const matchesRows = byArray.height === source.height && byArray.width === 1;
+  const matchesCols = byArray.height === 1 && byArray.width === source.width;
+  if (matchesRows && !matchesCols) return "row";
+  if (matchesCols && !matchesRows) return "col";
+  if (matchesRows && matchesCols) return "row";
+  return new SpreadsheetError(ErrorType.VALUE);
+}
+
+function resolveSortByVector(
+  source: ArrayLikeData,
+  byArray: ArrayLikeData,
+  axis: SortAxis | null,
+): { axis: SortAxis; values: CellValue[] } | SpreadsheetError {
+  const nextAxis = axis ?? getSortByAxis(source, byArray);
+  if (isError(nextAxis)) return nextAxis;
+
+  if (nextAxis === "row") {
+    if (byArray.height !== source.height || byArray.width !== 1) {
+      return new SpreadsheetError(ErrorType.VALUE);
+    }
+    return {
+      axis: nextAxis,
+      values: byArray.values.map((row) => row[0] ?? null),
+    };
+  }
+
+  if (byArray.height !== 1 || byArray.width !== source.width) {
+    return new SpreadsheetError(ErrorType.VALUE);
+  }
+
+  return {
+    axis: nextAxis,
+    values: byArray.values[0]?.slice(0, source.width) ?? [],
+  };
+}
+
+function tryResolveSortByVector(
+  arg: ASTNode,
+  source: ArrayLikeData,
+  axis: SortAxis | null,
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
+): { axis: SortAxis; values: CellValue[] } | null {
+  const byArray = resolveArrayLikeOperand(arg, ctx, evaluate);
+  if (isError(byArray)) return null;
+
+  const vector = resolveSortByVector(source, byArray, axis);
+  return isError(vector) ? null : vector;
+}
+
+function getArraySliceValues(
+  source: ArrayLikeData,
+  axis: SortAxis,
+  index: number,
+): CellValue[] {
+  if (axis === "row") {
+    return source.values[index]?.slice(0, source.width) ?? [];
+  }
+
+  return createSequentialIndexes(source.height).map((rowIndex) => {
+    return source.values[rowIndex]?.[index] ?? null;
+  });
+}
+
+function serializeNumericIdentity(
+  value: FormulaResult,
+  ctx: EvalContext,
+): string | null {
+  if (typeof value === "number") {
+    return ctx.numeric.toCanonicalString(ctx.numeric.fromNumber(value));
+  }
+  if (isNumericValue(value)) {
+    return ctx.numeric.toCanonicalString(value);
+  }
+  return null;
+}
+
+function serializeArrayIdentityValue(
+  value: FormulaResult,
+  ctx: EvalContext,
+): string {
+  if (isBlankValue(value)) return "blank";
+  if (isError(value)) return `error:${value.type}`;
+
+  const numeric = serializeNumericIdentity(value, ctx);
+  if (numeric !== null) return `number:${numeric}`;
+  if (typeof value === "boolean") return `boolean:${value ? "true" : "false"}`;
+
+  return `text:${String(value ?? "").toLocaleLowerCase()}`;
+}
+
+function getUniqueIndexes(
+  source: ArrayLikeData,
+  axis: SortAxis,
+  exactlyOnce: boolean,
+  ctx: EvalContext,
+): number[] | SpreadsheetError {
+  const itemCount = axis === "row" ? source.height : source.width;
+  const counts = new Map<string, number>();
+  const firstSeen = new Set<string>();
+  const ordered: Array<{ key: string; index: number }> = [];
+
+  for (let index = 0; index < itemCount; index++) {
+    const key = getArraySliceValues(source, axis, index)
+      .map((value) => serializeArrayIdentityValue(value, ctx))
+      .join("\u001f");
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+    if (firstSeen.has(key)) continue;
+    firstSeen.add(key);
+    ordered.push({ key, index });
+  }
+
+  const indexes = ordered
+    .filter(({ key }) => exactlyOnce ? counts.get(key) === 1 : true)
+    .map(({ index }) => index);
+
+  return indexes.length > 0
+    ? indexes
+    : new SpreadsheetError(ErrorType.CALC);
+}
+
 function findMatchIndex(
   lookupValue: FormulaResult,
   vector: FormulaResult[],
@@ -504,7 +828,7 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const ref = resolveReferenceOperand(args[0], ctx, evaluate);
+      const ref = resolveArrayLikeOperand(args[0], ctx, evaluate);
       return isError(ref) ? ref : ctx.numeric.fromNumber(ref.height);
     },
   },
@@ -536,7 +860,7 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const ref = resolveReferenceOperand(args[0], ctx, evaluate);
+      const ref = resolveArrayLikeOperand(args[0], ctx, evaluate);
       return isError(ref) ? ref : ctx.numeric.fromNumber(ref.width);
     },
   },
@@ -595,6 +919,246 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
   },
   {
+    id: "take",
+    canonicalName: "TAKE",
+    category: "array",
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 2 || args.length > 3) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const source = resolveArrayLikeOperand(args[0], ctx, evaluate);
+      if (isError(source)) return source;
+
+      const rowCount = getCountValueArg(args[1], ctx, evaluate);
+      if (isError(rowCount)) return rowCount;
+      if (rowCount === null) return new SpreadsheetError(ErrorType.VALUE);
+      const colCount = getCountValueArg(args[2], ctx, evaluate);
+      if (isError(colCount)) return colCount;
+
+      const rowSlice = resolveTakeSlice(source.height, rowCount);
+      if (isError(rowSlice)) return rowSlice;
+      const colSlice = resolveTakeSlice(source.width, colCount);
+      if (isError(colSlice)) return colSlice;
+
+      return createSlicedArrayValue(source, rowSlice, colSlice);
+    },
+  },
+  {
+    id: "drop",
+    canonicalName: "DROP",
+    category: "array",
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 2 || args.length > 3) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const source = resolveArrayLikeOperand(args[0], ctx, evaluate);
+      if (isError(source)) return source;
+
+      const rowCount = getCountValueArg(args[1], ctx, evaluate);
+      if (isError(rowCount)) return rowCount;
+      if (rowCount === null) return new SpreadsheetError(ErrorType.VALUE);
+      const colCount = getCountValueArg(args[2], ctx, evaluate);
+      if (isError(colCount)) return colCount;
+
+      const rowSlice = resolveDropSlice(source.height, rowCount);
+      if (isError(rowSlice)) return rowSlice;
+      const colSlice = resolveDropSlice(source.width, colCount);
+      if (isError(colSlice)) return colSlice;
+
+      return createSlicedArrayValue(source, rowSlice, colSlice);
+    },
+  },
+  {
+    id: "choosecols",
+    canonicalName: "CHOOSECOLS",
+    category: "array",
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 2) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const source = resolveArrayLikeOperand(args[0], ctx, evaluate);
+      if (isError(source)) return source;
+
+      const colIndexes: number[] = [];
+      for (const arg of args.slice(1)) {
+        const rawIndex = getCountArg(evaluate(arg, ctx), ctx);
+        if (isError(rawIndex)) return rawIndex;
+        const colIndex = normalizeChooseIndex(rawIndex, source.width);
+        if (isError(colIndex)) return colIndex;
+        colIndexes.push(colIndex);
+      }
+
+      const rowIndexes = Array.from({ length: source.height }, (_, index) => index);
+      return createProjectedArrayValue(source, rowIndexes, colIndexes);
+    },
+  },
+  {
+    id: "chooserows",
+    canonicalName: "CHOOSEROWS",
+    category: "array",
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 2) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const source = resolveArrayLikeOperand(args[0], ctx, evaluate);
+      if (isError(source)) return source;
+
+      const rowIndexes: number[] = [];
+      for (const arg of args.slice(1)) {
+        const rawIndex = getCountArg(evaluate(arg, ctx), ctx);
+        if (isError(rawIndex)) return rawIndex;
+        const rowIndex = normalizeChooseIndex(rawIndex, source.height);
+        if (isError(rowIndex)) return rowIndex;
+        rowIndexes.push(rowIndex);
+      }
+
+      const colIndexes = Array.from({ length: source.width }, (_, index) => index);
+      return createProjectedArrayValue(source, rowIndexes, colIndexes);
+    },
+  },
+  {
+    id: "sort",
+    canonicalName: "SORT",
+    category: "array",
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 1 || args.length > 4) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const source = resolveArrayLikeOperand(args[0], ctx, evaluate);
+      if (isError(source)) return source;
+
+      const byCol = getLogicalValueArg(args[3], ctx, evaluate, false);
+      if (isError(byCol)) return byCol;
+
+      const sortIndex = getSortIndexArg(
+        args[1],
+        byCol ? source.height : source.width,
+        ctx,
+        evaluate,
+      );
+      if (isError(sortIndex)) return sortIndex;
+
+      const sortOrder = getSortOrderArg(args[2], ctx, evaluate);
+      if (isError(sortOrder)) return sortOrder;
+
+      const sortValues = byCol
+        ? source.values[sortIndex - 1]?.slice(0, source.width) ?? []
+        : source.values.map((row) => row[sortIndex - 1] ?? null);
+      const orderedIndexes = sortIndexes(
+        byCol ? source.width : source.height,
+        [{ values: sortValues, order: sortOrder }],
+        ctx,
+      );
+
+      return createProjectedArrayValue(
+        source,
+        byCol ? createSequentialIndexes(source.height) : orderedIndexes,
+        byCol ? orderedIndexes : createSequentialIndexes(source.width),
+      );
+    },
+  },
+  {
+    id: "sortby",
+    canonicalName: "SORTBY",
+    category: "array",
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 2) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const source = resolveArrayLikeOperand(args[0], ctx, evaluate);
+      if (isError(source)) return source;
+
+      const criteria: Array<{ values: CellValue[]; order: SortOrder }> = [];
+      let axis: SortAxis | null = null;
+      let argIndex = 1;
+
+      while (argIndex < args.length) {
+        const byArray = resolveArrayLikeOperand(args[argIndex], ctx, evaluate);
+        if (isError(byArray)) return byArray;
+
+        const vector = resolveSortByVector(source, byArray, axis);
+        if (isError(vector)) return vector;
+        axis = vector.axis;
+        argIndex += 1;
+
+        let sortOrder: SortOrder = 1;
+        if (argIndex < args.length) {
+          const maybeNextByArray = tryResolveSortByVector(
+            args[argIndex],
+            source,
+            axis,
+            ctx,
+            evaluate,
+          );
+          if (!maybeNextByArray) {
+            const nextSortOrder = getSortOrderArg(args[argIndex], ctx, evaluate);
+            if (isError(nextSortOrder)) return nextSortOrder;
+            sortOrder = nextSortOrder;
+            argIndex += 1;
+          }
+        }
+
+        criteria.push({
+          values: vector.values,
+          order: sortOrder,
+        });
+      }
+
+      if (!axis) return new SpreadsheetError(ErrorType.VALUE);
+
+      const orderedIndexes = sortIndexes(
+        axis === "row" ? source.height : source.width,
+        criteria,
+        ctx,
+      );
+
+      return createProjectedArrayValue(
+        source,
+        axis === "row" ? orderedIndexes : createSequentialIndexes(source.height),
+        axis === "col" ? orderedIndexes : createSequentialIndexes(source.width),
+      );
+    },
+  },
+  {
+    id: "unique",
+    canonicalName: "UNIQUE",
+    category: "array",
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 1 || args.length > 3) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const source = resolveArrayLikeOperand(args[0], ctx, evaluate);
+      if (isError(source)) return source;
+
+      const byCol = getLogicalValueArg(args[1], ctx, evaluate, false);
+      if (isError(byCol)) return byCol;
+
+      const exactlyOnce = getLogicalValueArg(args[2], ctx, evaluate, false);
+      if (isError(exactlyOnce)) return exactlyOnce;
+
+      const uniqueIndexes = getUniqueIndexes(
+        source,
+        byCol ? "col" : "row",
+        exactlyOnce,
+        ctx,
+      );
+      if (isError(uniqueIndexes)) return uniqueIndexes;
+
+      return createProjectedArrayValue(
+        source,
+        byCol ? createSequentialIndexes(source.height) : uniqueIndexes,
+        byCol ? uniqueIndexes : createSequentialIndexes(source.width),
+      );
+    },
+  },
+  {
     id: "match",
     canonicalName: "MATCH",
     category: "lookup",
@@ -631,7 +1195,7 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         return new SpreadsheetError(ErrorType.VALUE);
       }
 
-      const table = resolveReferenceOperand(args[1], ctx, evaluate);
+      const table = resolveArrayLikeOperand(args[1], ctx, evaluate);
       if (isError(table)) return table;
 
       const colIndex = getCountArg(evaluate(args[2], ctx), ctx);
@@ -663,7 +1227,7 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         return new SpreadsheetError(ErrorType.VALUE);
       }
 
-      const table = resolveReferenceOperand(args[1], ctx, evaluate);
+      const table = resolveArrayLikeOperand(args[1], ctx, evaluate);
       if (isError(table)) return table;
 
       const rowIndex = getCountArg(evaluate(args[2], ctx), ctx);

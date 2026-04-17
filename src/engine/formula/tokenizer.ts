@@ -3,7 +3,7 @@ import { resolveFormulaDialect, type FormulaDialectOptions } from "./dialect";
 import { resolveBooleanLiteral } from "./localization";
 
 const CELL_REF_RE = /^(\$?)([A-Z]+)(\$?)(\d+)/i;
-const ERROR_LITERAL_RE = /^(#REF!|#DIV\/0!|#NUM!|#VALUE!|#SPILL!|#N\/A|#NAME\?|#NULL!|#CYCLE!)/i;
+const ERROR_LITERAL_RE = /^(#REF!|#DIV\/0!|#NUM!|#VALUE!|#CALC!|#SPILL!|#N\/A|#NAME\?|#NULL!|#CYCLE!)/i;
 
 export function tokenize(
   input: string,

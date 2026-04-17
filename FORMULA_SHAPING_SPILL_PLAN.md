@@ -22,11 +22,19 @@ Generated: 2026-04-17
 - Lookup status changed because of that foundation:
   - `CHOOSE` is now treated as full for reference-return semantics
   - `INDEX` is now treated as full for whole-row / whole-column spill-at-anchor behavior
+- Completed simple shape slice:
+  - implemented `TAKE`, `DROP`, `CHOOSECOLS`, and `CHOOSEROWS`
+  - added `#CALC!` for empty `TAKE` / `DROP` array results
+  - taught downstream helpers such as `ROWS`, `COLUMNS`, `VLOOKUP`, and `HLOOKUP` to consume computed arrays where needed
+  - validated computed-array evaluator coverage plus anchor-spill engine coverage for each shipped shaping function
+  - left one parser follow-up: omitted-argument forms such as `TAKE(A1:C3,,2)` and `DROP(A1:C3,,2)` are still unsupported
+- Completed computed-order slice:
+  - implemented `SORT`, `SORTBY`, and `UNIQUE`
+  - matched the intended Excel-style defaults for `SORT` row-vs-column orientation, `SORTBY` multi-key ordering, and `UNIQUE` `exactly_once`
+  - kept ordering stable for ties by preserving original source order as the final tiebreaker
+  - validated evaluator coverage plus anchor-spill engine coverage for ordering and dedupe semantics
 - Next slice:
-  - `TAKE`
-  - `DROP`
-  - `CHOOSECOLS`
-  - `CHOOSEROWS`
+  - `FILTER`
 
 ## Concept
 
@@ -59,11 +67,14 @@ Relevant code:
 - [`src/engine/formula/evaluator.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/evaluator.ts:1)
 - [`src/engine/formula/coercion.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/coercion.ts:1)
 
-### 2. The shaping functions themselves are still missing
+### 2. Predicate-based shaping is still missing
 
 - The engine now has `FormulaArrayValue` and spill projection support.
-- The missing work is now function-layer behavior rather than the absence of a spill carrier.
-- `TAKE`, `DROP`, `CHOOSECOLS`, `CHOOSEROWS`, `SORT`, `SORTBY`, `UNIQUE`, and `FILTER` still need to be implemented on top of that platform.
+- The remaining work is now function-layer behavior rather than the absence of a spill carrier.
+- The easiest slice is no longer missing: `TAKE`, `DROP`, `CHOOSECOLS`, and `CHOOSEROWS` are implemented on top of that platform.
+- The computed-order slice is no longer missing either: `SORT`, `SORTBY`, and `UNIQUE` now run on top of that same platform.
+- The remaining target function for this batch is now `FILTER`.
+- There is still one adjacent parser gap for the shipped slice: omitted-argument `TAKE` / `DROP` forms are not yet accepted.
 
 Relevant code:
 
@@ -210,16 +221,25 @@ This allows formulas like:
 
 ### Phase 4: implement the easiest shaping functions first
 
-Status: next implementation slice.
+Status: complete.
 
 These validate the spill platform with the least evaluator complexity.
 
-Implementation order:
+Delivered:
 
-1. `TAKE`
-2. `DROP`
-3. `CHOOSECOLS`
-4. `CHOOSEROWS`
+- `TAKE`
+- `DROP`
+- `CHOOSECOLS`
+- `CHOOSEROWS`
+- computed-array return paths for those functions on top of `FormulaArrayValue`
+- negative counts for `TAKE` / `DROP`
+- reordered / duplicate / negative-from-end indices for `CHOOSECOLS` / `CHOOSEROWS`
+- `#CALC!` for empty `TAKE` / `DROP` results
+- evaluator and engine spill coverage for each function
+
+Remaining caveat:
+
+- parser-level omitted-argument forms such as `TAKE(A1:C3,,2)` and `DROP(A1:C3,,2)` still need follow-up support
 
 Why first:
 
@@ -232,22 +252,27 @@ Why first:
 
 ### Phase 5: implement computed-order functions
 
-Status: pending after the simple shape slice.
+Status: complete.
 
-Next functions:
+Delivered:
 
-1. `SORT`
-2. `SORTBY`
-3. `UNIQUE`
+- `SORT`
+- `SORTBY`
+- `UNIQUE`
+- Excel-style defaults for `SORT` sort index / sort order / `by_col`
+- multi-key `SORTBY` ordering with per-key sort directions
+- row-wise and column-wise `UNIQUE` dedupe plus `exactly_once`
+- stable tie handling by preserving source order after explicit sort criteria
+- evaluator and engine spill coverage for each function
 
-Why next:
+Why this worked well:
 
-- They need real computed arrays rather than source-backed references
-- They do not require array-lifted boolean predicates to get started
+- They needed real computed arrays rather than source-backed references
+- They validated non-reference ordering and dedupe semantics without yet requiring array-lifted boolean predicates
 
 ### Phase 6: implement `FILTER` last in this batch
 
-Status: pending after phases 3-5.
+Status: next implementation slice after Phase 3.
 
 `FILTER` should be last because it depends on both:
 
@@ -274,7 +299,7 @@ Add tests for:
 
 Current status:
 
-- Initial coverage added for non-scalar `INDEX` results and reference-result inspection.
+- Coverage now includes non-scalar `INDEX` results, reference-result inspection, computed-array `TAKE` results, computed-array `SORT` / `SORTBY` / `UNIQUE` results, and downstream scalar consumers such as `SUM` / `ROWS` over shaped arrays.
 
 ### B. Spill engine tests
 
@@ -293,7 +318,7 @@ Add tests for:
 
 Current status:
 
-- Initial coverage added for `INDEX(...,0,...)` anchor spill, blocked spill, spill-footprint cleanup, and spill-child dependency stabilization.
+- Coverage now includes `INDEX(...,0,...)` anchor spill, blocked spill, spill-footprint cleanup, spill-child dependency stabilization, and one anchor-spill case each for `TAKE`, `DROP`, `CHOOSECOLS`, `CHOOSEROWS`, `SORT`, `SORTBY`, and `UNIQUE`.
 
 ### C. Array-expression tests
 
@@ -352,6 +377,11 @@ Minimum cases:
   - mask shape mismatch
   - multiple masks if supported
 
+Current status:
+
+- Coverage landed for `TAKE`, `DROP`, `CHOOSECOLS`, `CHOOSEROWS`, `SORT`, `SORTBY`, and `UNIQUE`, including computed-array inspection, downstream scalar consumers, negative counts, duplicate/reordered selectors, ordering defaults, multi-key sort behavior, dedupe semantics, and invalid-coordinate error cases.
+- `FILTER` coverage remains to be added.
+
 ### E. End-to-end spill tests for the target functions
 
 File:
@@ -364,10 +394,6 @@ Add at least one anchor-spill test for each of:
 - `SORT`
 - `SORTBY`
 - `UNIQUE`
-- `TAKE`
-- `DROP`
-- `CHOOSECOLS`
-- `CHOOSEROWS`
 
 Also add one nested scalar-consumer case such as:
 
@@ -377,6 +403,12 @@ This proves both:
 
 - internal array consumption works
 - final scalar reduction still works
+
+Current status:
+
+- Anchor-spill coverage is now in place for `TAKE`, `DROP`, `CHOOSECOLS`, `CHOOSEROWS`, `SORT`, `SORTBY`, and `UNIQUE`.
+- Remaining spill target for this batch is `FILTER`.
+- A nested scalar-consumer check already exists for the simple shaping slice via evaluator coverage such as `SUM(TAKE(...))`.
 
 ## Suggested PR slicing
 
@@ -393,24 +425,27 @@ Status: complete.
 
 ### PR 2: simple shape functions
 
-Status: next.
+Status: complete.
 
 - `TAKE`
 - `DROP`
 - `CHOOSECOLS`
 - `CHOOSEROWS`
+- evaluator and engine spill coverage
+- `#CALC!` support for empty `TAKE` / `DROP` results
 
 ### PR 3: order and dedupe functions
 
-Status: after PR 2.
+Status: complete.
 
 - `SORT`
 - `SORTBY`
 - `UNIQUE`
+- evaluator and engine spill coverage
 
 ### PR 4: array-lifted predicates and `FILTER`
 
-Status: after PR 2 and PR 3.
+Status: next, after the array-expression work in Phase 3.
 
 - comparison lifting over arrays
 - `FILTER`
@@ -418,25 +453,26 @@ Status: after PR 2 and PR 3.
 
 ## Recommended next coding step
 
-Start with the simple shape functions on top of the implemented spill platform.
+Start with array-lifted comparisons, then land `FILTER` on top of the now-implemented shaping platform.
 
 Concrete next implementation move:
 
-1. Implement `TAKE`
-2. Implement `DROP`
-3. Implement `CHOOSECOLS`
-4. Implement `CHOOSEROWS`
-5. Add engine-level anchor-spill tests for each of those functions
+1. Lift comparison operators over array-like values in the evaluator
+2. Implement `FILTER`
+3. Add evaluator coverage for include-mask behavior, empty results, and shape mismatch
+4. Add engine-level anchor-spill coverage for `FILTER`
+5. Add one nested scalar-consumer case such as `SUM(TAKE(FILTER(...), 3))`
 
 Why this is the right next slice:
 
-- the spill foundation is already in place
-- these functions mostly exercise shape/slice behavior rather than full computed ordering or predicate lifting
-- they are the cleanest way to validate `FormulaArrayValue` as a real producer, not just `INDEX` / `CHOOSE` reference-return flows
+- the spill foundation plus the first shaping and computed-order functions are already in place
+- the main missing ingredient is now array-lifted predicate evaluation rather than more array carriers
+- `FILTER` is the remaining function in this batch that exercises both computed-array production and boolean-mask semantics together
 
 ## Notes
 
 - This plan intentionally separates internal array semantics from visible grid spill behavior. We need both.
 - `FILTER` is not the first function to implement even though it is a headline user-facing feature; it depends on more evaluator work than the other target functions.
 - The first spill slice is intentionally conservative: it uses derived spill child cells plus a stabilization pass rather than a deeper spill-specific dependency graph.
+- The shipped simple shape slice still has one parser-level caveat: blank middle arguments are not yet supported, so cols-only `TAKE` / `DROP` forms remain a follow-up.
 - Once this platform exists, it also lowers the cost of the next dynamic-array batch listed in the gap report: `ARRAYFORMULA`, `SEQUENCE`, `TRANSPOSE`, `HSTACK`, `VSTACK`, `TOCOL`, `TOROW`, `WRAPROWS`, `WRAPCOLS`, `MAKEARRAY`, `BYROW`, `BYCOL`.

@@ -90,6 +90,14 @@ describe("tokenizer", () => {
     });
   });
 
+  it("tokenizes #CALC! error literals", () => {
+    expect(tokenizeFormula("#CALC!")[0]).toEqual({
+      type: TokenType.Error,
+      value: "#CALC!",
+      position: 0,
+    });
+  });
+
   it("tokenizes cell references", () => {
     const tokens = tokenizeFormula("A1");
     expect(tokens[0]).toEqual({ type: TokenType.CellRef, value: "A1", position: 0 });
