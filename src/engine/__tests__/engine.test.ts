@@ -732,10 +732,11 @@ describe("SpreadsheetEngine cell evaluation", () => {
 
   it("evaluates date parts and updated COUNT semantics in formulas", () => {
     engine.setCellInput(sheetId, 0, 0, "1/2/2024");
-    engine.setCellInput(sheetId, 1, 0, "hello");
-    engine.setCellInput(sheetId, 2, 0, "4");
+    engine.setCellInput(sheetId, 1, 0, '="7"');
+    engine.setCellInput(sheetId, 2, 0, "9");
+    engine.setCellInput(sheetId, 3, 0, "=NA()");
     engine.setCellInput(sheetId, 0, 1, "=YEAR(A1)+MONTH(A1)+DAY(A1)");
-    engine.setCellInput(sheetId, 1, 1, '=COUNT("5",TRUE,A2,A3+1)');
+    engine.setCellInput(sheetId, 1, 1, '=COUNT(NA(),NOT(FALSE),"1"&"2",A2:A4)');
 
     expect(cellValue(engine, sheetId, 0, 1)).toBe(2027);
     expect(cellValue(engine, sheetId, 1, 1)).toBe(3);

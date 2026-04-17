@@ -777,9 +777,25 @@ describe("evaluator", () => {
       expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
     });
 
-    it("COUNT counts direct numeric strings and booleans but ignores text references", () => {
-      const cells = { "0,0": "7", "1,0": 4 };
-      expect(evalFormula('COUNT("5", TRUE, "hello", A1, A2+1)', cells)).toBe(3);
+    it("COUNT counts direct scalar expressions but ignores text and error references", () => {
+      const cells = {
+        "0,0": "7",
+        "1,0": 4,
+        "2,0": new SpreadsheetError(ErrorType.NA),
+      };
+
+      expect(evalFormula('COUNT(NOT(FALSE), "1"&"2", CONCAT("3","4"), A1, A2, A3)', cells))
+        .toBe(4);
+    });
+
+    it("COUNT ignores direct errors and error values inside references", () => {
+      const cells = {
+        "0,0": new SpreadsheetError(ErrorType.NA),
+        "1,0": 9,
+        "2,0": "4",
+      };
+
+      expect(evalFormula("COUNT(NA(), A1:A3)", cells)).toBe(1);
     });
 
     it("evaluates lookup and reference helpers against ranges", () => {

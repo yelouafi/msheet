@@ -56,22 +56,23 @@ type CriteriaSpec =
       wildcard: RegExp | null;
     };
 
-function countReferencedValue(value: CellValue): number | SpreadsheetError {
-  if (isError(value)) return value;
+function countReferencedValue(value: CellValue): number {
+  if (isError(value)) return 0;
   return typeof value === "number" || isNumericValue(value) ? 1 : 0;
 }
 
 function countArgumentValue(
-  arg: ASTNode,
   value: CellValue,
   ctx: AggregateEvalContext,
-): number | SpreadsheetError {
-  if (isError(value)) return value;
-  if (arg.type === "number" || arg.type === "boolean") return 1;
-  if (arg.type === "string") {
-    return ctx.numeric.parseText(arg.value) !== null ? 1 : 0;
+): number {
+  if (isError(value) || value === null || value === "") return 0;
+  if (typeof value === "number" || isNumericValue(value) || typeof value === "boolean") {
+    return 1;
   }
-  return typeof value === "number" || isNumericValue(value) ? 1 : 0;
+  if (typeof value === "string") {
+    return ctx.numeric.parseText(value) !== null ? 1 : 0;
+  }
+  return 0;
 }
 
 function visitArgumentValues(
@@ -542,9 +543,7 @@ function countAggregate(
       for (const row of values) {
         for (const value of row) {
           if (options.ignoreErrors && isError(value)) continue;
-          const nextCount = countReferencedValue(value);
-          if (isError(nextCount)) return nextCount;
-          count += nextCount;
+          count += countReferencedValue(value);
         }
       }
       continue;
@@ -554,8 +553,7 @@ function countAggregate(
     if (options.ignoreErrors && isError(value)) continue;
     const nextCount = arg.type === "cellRef"
       ? countReferencedValue(value)
-      : countArgumentValue(arg, value, ctx);
-    if (isError(nextCount)) return nextCount;
+      : countArgumentValue(value, ctx);
     count += nextCount;
   }
   return ctx.numeric.fromNumber(count);
