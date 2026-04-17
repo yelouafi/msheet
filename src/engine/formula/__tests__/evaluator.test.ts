@@ -244,6 +244,92 @@ describe("evaluator", () => {
       expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
     });
 
+    it("lifts arithmetic and concatenation operators over arrays", () => {
+      const cells = {
+        "0,0": 1,
+        "1,0": 2,
+        "2,0": 3,
+        "0,1": 10,
+        "1,1": 20,
+        "2,1": 30,
+        "0,2": "x",
+        "1,2": "y",
+        "2,2": "z",
+      };
+      const context = makeContext(cells);
+
+      const expectLiftedArray = (formula: string, expected: CellValue[][]) => {
+        const result = evaluate(parse(tokenize(formula)), context);
+        expect(isArrayValue(result)).toBe(true);
+        if (!isArrayValue(result)) {
+          throw new Error("Expected a computed array result");
+        }
+        expect(unwrapMatrix(result.values)).toEqual(expected);
+      };
+
+      expectLiftedArray("A1:A3+1", [[2], [3], [4]]);
+      expectLiftedArray("A1:A3+B1:B3", [[11], [22], [33]]);
+      expectLiftedArray("B1:B3-A1:A3", [[9], [18], [27]]);
+      expectLiftedArray("A1:A3*B1:B3", [[10], [40], [90]]);
+      expectLiftedArray("B1:B3/10", [[1], [2], [3]]);
+      expectLiftedArray("A1:A3^2", [[1], [4], [9]]);
+      expectLiftedArray('C1:C3&"!"', [["x!"], ["y!"], ["z!"]]);
+    });
+
+    it("propagates operator errors cell-by-cell and returns #VALUE! for mismatched shapes", () => {
+      const cells = {
+        "0,0": 20,
+        "1,0": 30,
+        "2,0": 40,
+        "0,1": 10,
+        "1,1": 0,
+        "2,1": 5,
+        "0,2": 1,
+        "1,2": 2,
+      };
+
+      const result = evaluate(parse(tokenize("A1:A3/B1:B3")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      const values = unwrapMatrix(result.values);
+      expect(values[0][0]).toBe(2);
+      expect(values[1][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[1][0] as SpreadsheetError).type).toBe(ErrorType.DIV0);
+      expect(values[2][0]).toBe(8);
+
+      const mismatchResult = evaluate(parse(tokenize("A1:A3+C1:C2")), makeContext(cells));
+      expect(mismatchResult).toBeInstanceOf(SpreadsheetError);
+      expect((mismatchResult as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    });
+
+    it("supports lifted arithmetic masks feeding FILTER", () => {
+      const cells = {
+        "0,0": "x",
+        "1,0": "y",
+        "2,0": "x",
+        "3,0": "x",
+        "0,1": 10,
+        "1,1": 20,
+        "2,1": 30,
+        "3,1": 40,
+      };
+
+      const result = evaluate(
+        parse(tokenize('FILTER(B1:B4,(A1:A4="x")*(B1:B4>10),"none")')),
+        makeContext(cells),
+      );
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(result.values)).toEqual([
+        [30],
+        [40],
+      ]);
+    });
+
     it("lifts SEARCH and ISNUMBER for FILTER-style predicate composition", () => {
       const cells = {
         "0,0": "apple pie",

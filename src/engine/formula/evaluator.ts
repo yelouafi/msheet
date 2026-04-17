@@ -7,7 +7,6 @@ import {
   coerceScalarToNumeric,
   coerceScalarToText,
   coerceToNumeric,
-  coerceToText,
 } from "./coercion";
 import type { NumericBackend } from "../numeric";
 import type { DateOrderPreference } from "../temporal";
@@ -122,33 +121,16 @@ function evaluateBinaryOp(
   const right = evaluate(rightNode, ctx);
   if (isError(right)) return right;
 
-  if (op === "&") {
-    return coerceToText(left, ctx.numeric) + coerceToText(right, ctx.numeric);
-  }
-
   // Comparison operators work on both strings and numbers
   if (op === ">" || op === "<" || op === ">=" || op === "<=" || op === "=" || op === "<>") {
     return compareValues(op, left, right, ctx);
   }
 
-  // Arithmetic operators
-  const l = coerceToNumeric(left, ctx.numeric);
-  if (isError(l)) return l;
-  const r = coerceToNumeric(right, ctx.numeric);
-  if (isError(r)) return r;
-
-  switch (op) {
-    case "+": return ctx.numeric.add(l, r);
-    case "-": return ctx.numeric.sub(l, r);
-    case "*": return ctx.numeric.mul(l, r);
-    case "/":
-      if (ctx.numeric.isZero(r)) return new SpreadsheetError(ErrorType.DIV0);
-      return ctx.numeric.div(l, r);
-    case "^":
-      return ctx.numeric.pow(l, r);
-    default:
-      return new SpreadsheetError(ErrorType.VALUE);
+  if (op === "&" || op === "+" || op === "-" || op === "*" || op === "/" || op === "^") {
+    return evaluateLiftedBinaryOp(op, left, right, ctx);
   }
+
+  return new SpreadsheetError(ErrorType.VALUE);
 }
 
 function compareValues(
@@ -197,5 +179,47 @@ function compareScalarValues(
     case "=": return l === r;
     case "<>": return l !== r;
     default: return false;
+  }
+}
+
+function evaluateLiftedBinaryOp(
+  op: string,
+  left: FormulaResult,
+  right: FormulaResult,
+  ctx: EvalContext,
+): FormulaResult {
+  return liftBinary(
+    left,
+    right,
+    (leftValue, rightValue) => evaluateScalarBinaryOp(op, leftValue, rightValue, ctx),
+  );
+}
+
+function evaluateScalarBinaryOp(
+  op: string,
+  left: CellValue,
+  right: CellValue,
+  ctx: EvalContext,
+): CellValue {
+  if (op === "&") {
+    return coerceScalarToText(left, ctx.numeric) + coerceScalarToText(right, ctx.numeric);
+  }
+
+  const l = coerceScalarToNumeric(left, ctx.numeric);
+  if (isError(l)) return l;
+  const r = coerceScalarToNumeric(right, ctx.numeric);
+  if (isError(r)) return r;
+
+  switch (op) {
+    case "+": return ctx.numeric.add(l, r);
+    case "-": return ctx.numeric.sub(l, r);
+    case "*": return ctx.numeric.mul(l, r);
+    case "/":
+      if (ctx.numeric.isZero(r)) return new SpreadsheetError(ErrorType.DIV0);
+      return ctx.numeric.div(l, r);
+    case "^":
+      return ctx.numeric.pow(l, r);
+    default:
+      return new SpreadsheetError(ErrorType.VALUE);
   }
 }

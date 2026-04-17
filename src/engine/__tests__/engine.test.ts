@@ -1237,6 +1237,26 @@ describe("SpreadsheetEngine cell evaluation", () => {
     });
   });
 
+  it("spills lifted arithmetic results and preserves per-cell division errors", () => {
+    engine.setCellInput(sheetId, 0, 0, "20");
+    engine.setCellInput(sheetId, 1, 0, "30");
+    engine.setCellInput(sheetId, 2, 0, "40");
+    engine.setCellInput(sheetId, 0, 1, "10");
+    engine.setCellInput(sheetId, 1, 1, "0");
+    engine.setCellInput(sheetId, 2, 1, "5");
+    engine.setCellInput(sheetId, 0, 3, "=A1:A3/B1:B3");
+
+    expect(cellValue(engine, sheetId, 0, 3)).toBe(2);
+    expect(engine.getCellData(sheetId, 1, 3)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 1, 3)?.value as SpreadsheetError).type).toBe(ErrorType.DIV0);
+    expect(cellValue(engine, sheetId, 2, 3)).toBe(8);
+    expect(engine.getCellData(sheetId, 0, 3)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 3,
+    });
+  });
+
   it("recalculates formulas that reference a spill child before the spill exists", () => {
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 1, 0, "2");
@@ -1967,6 +1987,40 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(engine.getCellData(sheetId, 1, 6)).toBeUndefined();
     expect(engine.getCellData(sheetId, 1, 7)).toBeUndefined();
     expect(engine.getCellData(sheetId, 0, 6)?.spill).toBeUndefined();
+  });
+
+  it("spills FILTER results for lifted arithmetic criteria masks", () => {
+    engine.setCellInput(sheetId, 0, 0, "x");
+    engine.setCellInput(sheetId, 1, 0, "y");
+    engine.setCellInput(sheetId, 2, 0, "x");
+    engine.setCellInput(sheetId, 3, 0, "x");
+    engine.setCellInput(sheetId, 0, 1, "10");
+    engine.setCellInput(sheetId, 1, 1, "20");
+    engine.setCellInput(sheetId, 2, 1, "30");
+    engine.setCellInput(sheetId, 3, 1, "40");
+    engine.setCellInput(sheetId, 0, 4, '=FILTER(A1:B4,(A1:A4="x")*(B1:B4>10),"No Match")');
+
+    expect(cellValue(engine, sheetId, 0, 4)).toBe("x");
+    expect(cellValue(engine, sheetId, 0, 5)).toBe(30);
+    expect(cellValue(engine, sheetId, 1, 4)).toBe("x");
+    expect(cellValue(engine, sheetId, 1, 5)).toBe(40);
+    expect(engine.getCellData(sheetId, 0, 4)?.spill).toEqual({
+      kind: "anchor",
+      width: 2,
+      height: 2,
+    });
+
+    engine.setCellInput(sheetId, 3, 1, "5");
+
+    expect(cellValue(engine, sheetId, 0, 4)).toBe("x");
+    expect(cellValue(engine, sheetId, 0, 5)).toBe(30);
+    expect(engine.getCellData(sheetId, 1, 4)).toBeUndefined();
+    expect(engine.getCellData(sheetId, 1, 5)).toBeUndefined();
+    expect(engine.getCellData(sheetId, 0, 4)?.spill).toEqual({
+      kind: "anchor",
+      width: 2,
+      height: 1,
+    });
   });
 
   it("detects circular references", () => {
