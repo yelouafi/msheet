@@ -21,6 +21,8 @@ export function parse(tokens: Token[]): ASTNode {
       functionId === "take"
       || functionId === "drop"
       || functionId === "sequence"
+      || functionId === "reduce"
+      || functionId === "scan"
       || functionId === "tocol"
       || functionId === "torow"
     );

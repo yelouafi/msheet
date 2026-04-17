@@ -1588,6 +1588,81 @@ describe("SpreadsheetEngine cell evaluation", () => {
     });
   });
 
+  it("spills MAP results from the formula anchor", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 0, 1, "2");
+    engine.setCellInput(sheetId, 0, 2, "3");
+    engine.setCellInput(sheetId, 1, 0, "4");
+    engine.setCellInput(sheetId, 1, 1, "5");
+    engine.setCellInput(sheetId, 1, 2, "6");
+    engine.setCellInput(sheetId, 0, 3, "10");
+    engine.setCellInput(sheetId, 0, 4, "20");
+    engine.setCellInput(sheetId, 0, 5, "30");
+    engine.setCellInput(sheetId, 1, 3, "40");
+    engine.setCellInput(sheetId, 1, 4, "50");
+    engine.setCellInput(sheetId, 1, 5, "60");
+
+    engine.setCellInput(sheetId, 4, 4, "=MAP(A1:C2,D1:F2,LAMBDA(a,b,a+b))");
+
+    expect(cellValue(engine, sheetId, 4, 4)).toBe(11);
+    expect(cellValue(engine, sheetId, 4, 5)).toBe(22);
+    expect(cellValue(engine, sheetId, 4, 6)).toBe(33);
+    expect(cellValue(engine, sheetId, 5, 4)).toBe(44);
+    expect(cellValue(engine, sheetId, 5, 5)).toBe(55);
+    expect(cellValue(engine, sheetId, 5, 6)).toBe(66);
+    expect(engine.getCellData(sheetId, 4, 4)?.spill).toEqual({
+      kind: "anchor",
+      width: 3,
+      height: 2,
+    });
+    expect(engine.getCellData(sheetId, 5, 6)?.spill).toEqual({
+      kind: "child",
+      anchor: { row: 4, col: 4 },
+    });
+  });
+
+  it("evaluates REDUCE results with omitted and explicit initial values", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 0, 1, "2");
+    engine.setCellInput(sheetId, 0, 2, "3");
+    engine.setCellInput(sheetId, 1, 0, "4");
+    engine.setCellInput(sheetId, 1, 1, "5");
+    engine.setCellInput(sheetId, 1, 2, "6");
+
+    engine.setCellInput(sheetId, 4, 4, "=REDUCE(,A1:C2,LAMBDA(a,b,a+b^2))");
+    engine.setCellInput(sheetId, 5, 4, "=REDUCE(10,A1:C2,LAMBDA(a,b,a+b))");
+
+    expect(cellValue(engine, sheetId, 4, 4)).toBe(91);
+    expect(cellValue(engine, sheetId, 5, 4)).toBe(31);
+  });
+
+  it("spills SCAN results from the formula anchor", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 0, 1, "2");
+    engine.setCellInput(sheetId, 0, 2, "3");
+    engine.setCellInput(sheetId, 1, 0, "4");
+    engine.setCellInput(sheetId, 1, 1, "5");
+    engine.setCellInput(sheetId, 1, 2, "6");
+
+    engine.setCellInput(sheetId, 7, 4, "=SCAN(1,A1:C2,LAMBDA(a,b,a*b))");
+
+    expect(cellValue(engine, sheetId, 7, 4)).toBe(1);
+    expect(cellValue(engine, sheetId, 7, 5)).toBe(2);
+    expect(cellValue(engine, sheetId, 7, 6)).toBe(6);
+    expect(cellValue(engine, sheetId, 8, 4)).toBe(24);
+    expect(cellValue(engine, sheetId, 8, 5)).toBe(120);
+    expect(cellValue(engine, sheetId, 8, 6)).toBe(720);
+    expect(engine.getCellData(sheetId, 7, 4)?.spill).toEqual({
+      kind: "anchor",
+      width: 3,
+      height: 2,
+    });
+    expect(engine.getCellData(sheetId, 8, 6)?.spill).toEqual({
+      kind: "child",
+      anchor: { row: 7, col: 4 },
+    });
+  });
+
   it("spills TAKE results when the row-count argument is omitted", () => {
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 0, 1, "2");

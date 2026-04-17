@@ -244,7 +244,7 @@ describe("parser", () => {
     }
   });
 
-  it("parses omitted arguments for TAKE, DROP, SEQUENCE, TOCOL, and TOROW", () => {
+  it("parses omitted arguments for TAKE, DROP, SEQUENCE, REDUCE, SCAN, TOCOL, and TOROW", () => {
     const takeAst = parseFormula("TAKE(A1:C3,,2)");
     expect(takeAst.type).toBe("functionCall");
     if (takeAst.type === "functionCall") {
@@ -276,6 +276,28 @@ describe("parser", () => {
         { type: "number", literal: "4" },
         { type: "omitted" },
         { type: "number", literal: "2" },
+      ]);
+    }
+
+    const reduceAst = parseFormula("REDUCE(,A1:C3,LAMBDA(a,b,a+b))");
+    expect(reduceAst.type).toBe("functionCall");
+    if (reduceAst.type === "functionCall") {
+      expect(reduceAst.functionId).toBe("reduce");
+      expect(reduceAst.args).toMatchObject([
+        { type: "omitted" },
+        { type: "range" },
+        { type: "functionCall", functionId: "lambda" },
+      ]);
+    }
+
+    const scanAst = parseFormula("SCAN(,A1:C3,LAMBDA(a,b,a+b))");
+    expect(scanAst.type).toBe("functionCall");
+    if (scanAst.type === "functionCall") {
+      expect(scanAst.functionId).toBe("scan");
+      expect(scanAst.args).toMatchObject([
+        { type: "omitted" },
+        { type: "range" },
+        { type: "functionCall", functionId: "lambda" },
       ]);
     }
 

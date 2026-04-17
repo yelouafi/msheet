@@ -16,7 +16,11 @@ import {
   type FormulaResult,
   type FormulaReferenceValue,
 } from "../reference-value";
-import { extractLambdaDefinition, invokeLambda } from "../lambda";
+import {
+  extractLambdaDefinition,
+  invokeLambda,
+  type FormulaLambdaDefinition,
+} from "../lambda";
 
 type ReferenceData = FormulaReferenceValue;
 type ArrayLikeData = ReturnType<typeof toArrayLikeResult>;
@@ -661,14 +665,11 @@ function createWrappedArrayValue(
   });
 }
 
-function evaluateLambdaScalarResult(
+function resolveLambdaDefinitionForInvocation(
   lambdaArg: ASTNode,
-  lambdaArgs: FormulaResult[],
   lambdaArity: number,
   missingLambdaError: ErrorType,
-  ctx: EvalContext,
-  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
-): CellValue | SpreadsheetError {
+): FormulaLambdaDefinition | SpreadsheetError {
   const lambda = extractLambdaDefinition(lambdaArg);
   if (lambda === null) {
     return new SpreadsheetError(missingLambdaError);
@@ -677,8 +678,12 @@ function evaluateLambdaScalarResult(
   if (lambda.params.length !== lambdaArity) {
     return new SpreadsheetError(ErrorType.VALUE, "Incorrect Parameters");
   }
+  return lambda;
+}
 
-  const result = invokeLambda(lambda, lambdaArgs, ctx, evaluate);
+function resolveLambdaScalarOutput(
+  result: FormulaResult,
+): CellValue | SpreadsheetError {
   if (isArrayLikeValue(result)) {
     const scalar = getArrayLikeScalarValue(result);
     return isError(scalar)
@@ -687,6 +692,43 @@ function evaluateLambdaScalarResult(
   }
 
   return result;
+}
+
+function resolveSharedArrayShape(
+  sources: ArrayLikeData[],
+): { height: number; width: number } | SpreadsheetError {
+  const [firstSource, ...restSources] = sources;
+  if (!firstSource) return new SpreadsheetError(ErrorType.VALUE);
+
+  for (const source of restSources) {
+    if (source.height !== firstSource.height || source.width !== firstSource.width) {
+      return new SpreadsheetError(ErrorType.VALUE);
+    }
+  }
+
+  return {
+    height: firstSource.height,
+    width: firstSource.width,
+  };
+}
+
+function evaluateLambdaScalarResult(
+  lambdaArg: ASTNode,
+  lambdaArgs: FormulaResult[],
+  lambdaArity: number,
+  missingLambdaError: ErrorType,
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
+): CellValue | SpreadsheetError {
+  const lambda = resolveLambdaDefinitionForInvocation(
+    lambdaArg,
+    lambdaArity,
+    missingLambdaError,
+  );
+  if (isError(lambda)) return lambda;
+
+  const result = invokeLambda(lambda, lambdaArgs, ctx, evaluate);
+  return resolveLambdaScalarOutput(result);
 }
 
 function createHStackArrayValue(sources: ArrayLikeData[]): FormulaResult {
@@ -1613,6 +1655,154 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         height: 1,
         width: source.width,
         values: [row],
+      });
+    },
+  },
+  {
+    id: "map",
+    canonicalName: "MAP",
+    category: "array",
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 2) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const lambdaArg = args[args.length - 1]!;
+      const lambda = resolveLambdaDefinitionForInvocation(
+        lambdaArg,
+        args.length - 1,
+        ErrorType.VALUE,
+      );
+      if (isError(lambda)) return lambda;
+
+      const sources: ArrayLikeData[] = [];
+      for (const arg of args.slice(0, -1)) {
+        const source = resolveStackOperand(arg, ctx, evaluate);
+        if (isError(source)) return source;
+        sources.push(source);
+      }
+
+      const shape = resolveSharedArrayShape(sources);
+      if (isError(shape)) return shape;
+
+      const values: CellValue[][] = [];
+      for (let rowIndex = 0; rowIndex < shape.height; rowIndex += 1) {
+        const row: CellValue[] = [];
+        for (let colIndex = 0; colIndex < shape.width; colIndex += 1) {
+          const lambdaResult = invokeLambda(
+            lambda,
+            sources.map((source) => source.values[rowIndex]?.[colIndex] ?? null),
+            ctx,
+            evaluate,
+          );
+          const value = resolveLambdaScalarOutput(lambdaResult);
+          if (isError(value)) return value;
+          row.push(value);
+        }
+        values.push(row);
+      }
+
+      return createArrayValue({
+        height: shape.height,
+        width: shape.width,
+        values,
+      });
+    },
+  },
+  {
+    id: "reduce",
+    canonicalName: "REDUCE",
+    category: "array",
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 3) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const source = resolveStackOperand(args[1], ctx, evaluate);
+      if (isError(source)) return source;
+
+      const lambda = resolveLambdaDefinitionForInvocation(args[2]!, 2, ErrorType.VALUE);
+      if (isError(lambda)) return lambda;
+
+      let accumulator: FormulaResult;
+      let hasAccumulator = false;
+
+      if (args[0] && args[0].type !== "omitted") {
+        accumulator = evaluate(args[0], ctx);
+        if (isError(accumulator)) return accumulator;
+        hasAccumulator = true;
+      } else {
+        accumulator = null;
+      }
+
+      for (let rowIndex = 0; rowIndex < source.height; rowIndex += 1) {
+        for (let colIndex = 0; colIndex < source.width; colIndex += 1) {
+          const value = source.values[rowIndex]?.[colIndex] ?? null;
+          if (!hasAccumulator) {
+            accumulator = value;
+            hasAccumulator = true;
+            continue;
+          }
+
+          accumulator = invokeLambda(lambda, [accumulator, value], ctx, evaluate);
+          if (isError(accumulator)) return accumulator;
+        }
+      }
+
+      return accumulator;
+    },
+  },
+  {
+    id: "scan",
+    canonicalName: "SCAN",
+    category: "array",
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 3) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const source = resolveStackOperand(args[1], ctx, evaluate);
+      if (isError(source)) return source;
+
+      const lambda = resolveLambdaDefinitionForInvocation(args[2]!, 2, ErrorType.VALUE);
+      if (isError(lambda)) return lambda;
+
+      const values: CellValue[][] = [];
+      let accumulator: FormulaResult;
+      let hasAccumulator = false;
+
+      if (args[0] && args[0].type !== "omitted") {
+        accumulator = evaluate(args[0], ctx);
+        if (isError(accumulator)) return accumulator;
+        hasAccumulator = true;
+      } else {
+        accumulator = null;
+      }
+
+      for (let rowIndex = 0; rowIndex < source.height; rowIndex += 1) {
+        const row: CellValue[] = [];
+        for (let colIndex = 0; colIndex < source.width; colIndex += 1) {
+          const value = source.values[rowIndex]?.[colIndex] ?? null;
+
+          if (!hasAccumulator) {
+            accumulator = value;
+            hasAccumulator = true;
+          } else {
+            accumulator = invokeLambda(lambda, [accumulator, value], ctx, evaluate);
+            if (isError(accumulator)) return accumulator;
+          }
+
+          const outputValue = resolveLambdaScalarOutput(accumulator);
+          if (isError(outputValue)) return outputValue;
+          row.push(outputValue);
+        }
+        values.push(row);
+      }
+
+      return createArrayValue({
+        height: source.height,
+        width: source.width,
+        values,
       });
     },
   },

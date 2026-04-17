@@ -1768,7 +1768,80 @@ describe("evaluator", () => {
       expect(evalFormula("SUM(BYCOL(A1:C2,LAMBDA(col,MAX(col))))", cells)).toBe(15);
     });
 
-    it("returns spreadsheet errors for invalid SEQUENCE dimensions and TRANSPOSE/HSTACK/VSTACK arity", () => {
+    it("supports MAP, REDUCE, and SCAN lambda semantics", () => {
+      const cells = {
+        "0,0": 1,
+        "0,1": 2,
+        "0,2": 3,
+        "1,0": 4,
+        "1,1": 5,
+        "1,2": 6,
+        "0,3": 10,
+        "0,4": 20,
+        "0,5": 30,
+        "1,3": 40,
+        "1,4": 50,
+        "1,5": 60,
+      };
+
+      let result = evaluate(parse(tokenize("MAP(A1:C2,LAMBDA(a,a*2))")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(result.values)).toEqual([
+        [2, 4, 6],
+        [8, 10, 12],
+      ]);
+
+      result = evaluate(
+        parse(tokenize("MAP(A1:C2,D1:F2,LAMBDA(a,b,a+b))")),
+        makeContext(cells),
+      );
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(result.values)).toEqual([
+        [11, 22, 33],
+        [44, 55, 66],
+      ]);
+
+      result = evaluate(
+        parse(tokenize("SCAN(1,A1:C2,LAMBDA(a,b,a*b))")),
+        makeContext(cells),
+      );
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(result.values)).toEqual([
+        [1, 2, 6],
+        [24, 120, 720],
+      ]);
+
+      result = evaluate(
+        parse(tokenize("SCAN(,A1:C2,LAMBDA(a,b,a+b))")),
+        makeContext(cells),
+      );
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(result.values)).toEqual([
+        [1, 3, 6],
+        [10, 15, 21],
+      ]);
+
+      expect(evalFormula("SUM(MAP(A1:C2,LAMBDA(a,a^2)))", cells)).toBe(91);
+      expect(evalFormula("REDUCE(,A1:C2,LAMBDA(a,b,a+b^2))", cells)).toBe(91);
+      expect(evalFormula("REDUCE(10,A1:C2,LAMBDA(a,b,a+b))", cells)).toBe(31);
+      expect(evalFormula("SUM(SCAN(0,A1:C2,LAMBDA(a,b,a+b)))", cells)).toBe(56);
+      expect(evalFormula("ROWS(SCAN(1,A1:C2,LAMBDA(a,b,a*b)))", cells)).toBe(2);
+      expect(evalFormula("COLUMNS(MAP(A1:C2,D1:F2,LAMBDA(a,b,a+b)))", cells)).toBe(3);
+    });
+
+    it("returns spreadsheet errors for invalid SEQUENCE dimensions and TRANSPOSE/HSTACK/VSTACK/MAP/REDUCE/SCAN arity", () => {
       let result = evalFormula("SEQUENCE()", {});
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
@@ -1831,6 +1904,18 @@ describe("evaluator", () => {
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
 
+      result = evalFormula("MAP()", {});
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("REDUCE()", {});
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("SCAN()", {});
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
       result = evalFormula("LAMBDA(x,x+1)", {});
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.CALC);
@@ -1885,6 +1970,41 @@ describe("evaluator", () => {
       expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
 
       result = evalFormula("BYROW(A1:B2,LAMBDA(x,x))", cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.CALC);
+    });
+
+    it("returns spreadsheet errors for invalid MAP, REDUCE, and SCAN lambda semantics", () => {
+      const cells = {
+        "0,0": 1,
+        "0,1": 2,
+        "1,0": 3,
+        "1,1": 4,
+        "0,2": 10,
+        "1,2": 20,
+      };
+
+      let result = evalFormula("MAP(A1:B2,C1:C2,LAMBDA(a,b,a+b))", cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("MAP(A1:B2,LAMBDA(a,A1:B2))", cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.CALC);
+
+      result = evalFormula("REDUCE(0,A1:B2,1)", cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("REDUCE(0,A1:B2,LAMBDA(a,a))", cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("SCAN(0,A1:B2,1)", cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("SCAN(0,A1:B2,LAMBDA(a,b,A1:B2))", cells);
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.CALC);
     });

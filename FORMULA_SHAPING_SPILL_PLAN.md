@@ -80,8 +80,15 @@ Generated: 2026-04-17
   - matched Excel-style `MAKEARRAY` positive-dimension validation and lambda arity requirements
   - matched Excel-style `BYROW` / `BYCOL` lambda-parameter validation plus scalar-result requirements
   - validated evaluator coverage plus anchor-spill engine coverage for `MAKEARRAY`, `BYROW`, and `BYCOL`
-- Next slice:
-  - continue the lambda-backed array batch with functions such as `MAP`, `REDUCE`, and `SCAN`
+- Completed the lambda-backed array slice:
+  - implemented `MAP`
+  - implemented `REDUCE`
+  - implemented `SCAN`
+  - matched Excel-style same-shape multi-array mapping for `MAP`
+  - matched Excel-style scalar-result requirements for higher-order helper lambdas
+  - matched Excel-style omitted-initial-value behavior for `REDUCE` and `SCAN`
+  - parser support now accepts omitted-leading-argument forms such as `REDUCE(,A1:C3,LAMBDA(a,b,a+b))` and `SCAN(,A1:C3,LAMBDA(a,b,a+b))`
+  - validated evaluator coverage for `MAP`, `REDUCE`, and `SCAN`, plus anchor-spill engine coverage for `MAP` and `SCAN`
 
 ## Concept
 
@@ -107,12 +114,29 @@ Generated: 2026-04-17
 
 - Raw ranges can now participate in expressions as reference results.
 - Comparison lifting now works for scalar-vs-array and same-shape array-vs-array cases, which is enough for Excel-style `FILTER` predicates such as `B2:B10="x"`.
-- Coercion, broadcasting, and arithmetic lifting beyond that remain intentionally minimal and are still future dynamic-array work.
+- Function-call lifting beyond that is still largely missing:
+  - many text helpers call `coerceToText(...)`, which currently scalarizes array-like values to the top-left cell
+  - many math/date/conversion helpers call `coerceToNumeric(...)`, which currently rejects non-`1x1` array-like inputs with `#VALUE!`
+  - information predicates such as `ISNUMBER` and `ISTEXT` inspect the container value directly instead of lifting over each element
+- That means the current dynamic-array surface is good at explicit shaping, but not yet at Excel-style scalar-function composition over arrays.
+- Representative current behavior:
+  - `LEN(A1:A3) => 3`
+  - `UPPER(A1:A3) => "FOO"`
+  - `SEARCH(A5,A1:A3) => #VALUE!`
+  - `ISNUMBER(B1:B3) => FALSE`
+  - `ABS(B1:B3) => #VALUE!`
+  - `YEAR(C1:C3) => #VALUE!`
+  - `A1:A3+1 => #VALUE!`
+  - `FILTER(B1:C3,ISNUMBER(SEARCH(A5,A1:A3)),"No Match") => #VALUE!`
+- In other words, the missing parity gap is not just "`SEARCH` in `FILTER`": it is the broader absence of general element-wise lifting, array-aware coercion, and broadcasting for ordinary scalar functions.
+- Coercion, broadcasting, and arithmetic lifting beyond comparisons remain intentionally minimal and are still future dynamic-array work.
 
 Relevant code:
 
 - [`src/engine/formula/evaluator.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/evaluator.ts:1)
 - [`src/engine/formula/coercion.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/coercion.ts:1)
+- [`src/engine/formula/reference-value.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/reference-value.ts:1)
+- representative scalar call sites in [`src/engine/formula/function-groups/text.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/text.ts:205), [`src/engine/formula/function-groups/information.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/information.ts:53), and [`src/engine/formula/function-groups/math.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/math.ts:968)
 
 ### 2. Predicate-based shaping for this batch is complete
 
@@ -340,7 +364,7 @@ Add tests for:
 
 Current status:
 
-- Coverage now includes non-scalar `INDEX` results, reference-result inspection, computed-array `TAKE` results, computed-array `SORT` / `SORTBY` / `UNIQUE` / `FILTER` results, and downstream scalar consumers such as `SUM` / `ROWS` over shaped arrays.
+- Coverage now includes non-scalar `INDEX` results, reference-result inspection, computed-array `TAKE` results, computed-array `SORT` / `SORTBY` / `UNIQUE` / `FILTER` / `MAP` / `SCAN` results, and downstream scalar consumers such as `SUM` / `ROWS` over shaped arrays.
 
 ### B. Spill engine tests
 
@@ -359,7 +383,7 @@ Add tests for:
 
 Current status:
 
-- Coverage now includes `INDEX(...,0,...)` anchor spill, blocked spill, spill-footprint cleanup, spill-child dependency stabilization, and one anchor-spill case each for `TAKE`, `DROP`, `CHOOSECOLS`, `CHOOSEROWS`, `SORT`, `SORTBY`, and `UNIQUE`.
+- Coverage now includes `INDEX(...,0,...)` anchor spill, blocked spill, spill-footprint cleanup, spill-child dependency stabilization, and one anchor-spill case each for `TAKE`, `DROP`, `CHOOSECOLS`, `CHOOSEROWS`, `SORT`, `SORTBY`, `UNIQUE`, `MAP`, and `SCAN`.
 
 ### C. Array-expression tests
 
@@ -424,7 +448,7 @@ Minimum cases:
 
 Current status:
 
-- Coverage landed for `TAKE`, `DROP`, `CHOOSECOLS`, `CHOOSEROWS`, `SORT`, `SORTBY`, `UNIQUE`, and `FILTER`, including computed-array inspection, downstream scalar consumers, negative counts, duplicate/reordered selectors, ordering defaults, multi-key sort behavior, dedupe semantics, include-mask behavior, `if_empty`, and invalid-coordinate or shape-mismatch cases.
+- Coverage landed for `TAKE`, `DROP`, `CHOOSECOLS`, `CHOOSEROWS`, `SORT`, `SORTBY`, `UNIQUE`, `FILTER`, `MAP`, `REDUCE`, and `SCAN`, including computed-array inspection, downstream scalar consumers, negative counts, duplicate/reordered selectors, ordering defaults, multi-key sort behavior, dedupe semantics, include-mask behavior, `if_empty`, omitted initial values, and invalid-coordinate or shape-mismatch cases.
 
 ### E. End-to-end spill tests for the target functions
 
@@ -450,7 +474,7 @@ This proves both:
 
 Current status:
 
-- Anchor-spill coverage is now in place for `TAKE`, `DROP`, `CHOOSECOLS`, `CHOOSEROWS`, `SORT`, `SORTBY`, `UNIQUE`, and `FILTER`.
+- Anchor-spill coverage is now in place for `TAKE`, `DROP`, `CHOOSECOLS`, `CHOOSEROWS`, `SORT`, `SORTBY`, `UNIQUE`, `FILTER`, `MAP`, and `SCAN`.
 - Nested scalar-consumer coverage now explicitly includes `FILTER` via evaluator checks such as `SUM(TAKE(FILTER(...),2))`.
 
 ## Suggested PR slicing
@@ -494,21 +518,31 @@ Status: complete.
 - `FILTER`
 - nested scalar-consumer coverage
 
+### PR 5: lambda-backed higher-order array helpers
+
+Status: complete.
+
+- `MAP`
+- `REDUCE`
+- `SCAN`
+- parser coverage for omitted-leading-argument `REDUCE` / `SCAN` forms
+- evaluator coverage plus engine spill coverage where the result shape is non-scalar
+
 ## Recommended next coding step
 
-Start the next post-batch spill follow-up rather than more work inside this completed target set.
+Start the next post-lambda spill follow-up rather than more work inside this now-complete higher-order array slice.
 
 Concrete next implementation move:
 
-1. Continue the lambda-backed array batch with functions such as `MAP`, `REDUCE`, and `SCAN`
-2. Revisit the conservative spill-dependency stabilization pass if broader array adoption exposes recalculation edge cases
-3. Decide whether the next parity cleanup should prioritize `COUNT` or the hidden-row/nested semantics in `SUBTOTAL` / `AGGREGATE`
+1. Revisit the conservative spill-dependency stabilization pass if broader array adoption exposes recalculation edge cases
+2. Decide whether the next parity cleanup should prioritize the hidden-row/nested semantics in `SUBTOTAL` / `AGGREGATE` or the remaining dynamic-array backlog such as `ARRAYFORMULA`, `EXPAND`, `RANDARRAY`, `MMULT`, and `SUMPRODUCT`
+3. Run a broader UI validation pass for spill-heavy formulas across selection, clipboard, formatting, and merged-cell flows
 
 Why this is the right next slice:
 
 - the target function set for this plan is now complete
-- the engine and UI now both expose the current spill platform end to end
-- the next highest-value gap has moved from parser cleanup to the broader array-function family and deeper spill-dependency follow-up
+- the engine and UI now both expose the current spill platform end to end, including higher-order array helpers
+- the next highest-value gap has moved from lambda-batch delivery to deeper spill-dependency follow-up, remaining array helpers, and parity cleanup around aggregate semantics
 
 ## Notes
 
@@ -516,5 +550,5 @@ Why this is the right next slice:
 - `FILTER` was intentionally last in this batch because it depended on the comparison-lifting work; that dependency is now satisfied and the function is shipped.
 - The first spill slice is intentionally conservative: it uses derived spill child cells plus a stabilization pass rather than a deeper spill-specific dependency graph.
 - The UI now has an initial Excel-style spill exposure layer too: the formula bar stays anchored to the spill owner, and the spill footprint is rendered with a contrasted secondary outline.
-- The shipped simple shape slice no longer has the blank-middle-argument caveat: cols-only `TAKE` / `DROP` forms now parse and run through the existing evaluator and spill platform.
-- Once this platform exists, it also lowers the cost of the remaining dynamic-array batch listed in the gap report: `ARRAYFORMULA`, `TOCOL`, `TOROW`, `WRAPROWS`, `WRAPCOLS`, `MAKEARRAY`, `BYROW`, `BYCOL`.
+- The shipped array batch no longer has the omitted-argument caveat: cols-only `TAKE` / `DROP` forms plus omitted-initial-value `REDUCE` / `SCAN` forms now parse and run through the existing evaluator and spill platform.
+- Once this platform exists, it also lowers the cost of the remaining dynamic-array backlog listed in the gap report: `ARRAYFORMULA`, `ARRAYTOTEXT`, `ARRAY_CONSTRAIN`, `EXPAND`, `FLATTEN`, `RANDARRAY`, `MMULT`, `SUMPRODUCT`, and related matrix-oriented helpers.
