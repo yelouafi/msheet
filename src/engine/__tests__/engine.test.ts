@@ -700,6 +700,60 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(localizedEngine, localizedSheetId, 1, 2)).toBeCloseTo(Math.atanh(0.5));
   });
 
+  it("evaluates the next scalar reciprocal trig batch end to end", () => {
+    engine.setCellInput(sheetId, 0, 0, "=ACOT(2)");
+    engine.setCellInput(sheetId, 0, 1, "=COT(PI()/4)");
+    engine.setCellInput(sheetId, 0, 2, "=CSC(PI()/2)");
+    engine.setCellInput(sheetId, 1, 0, "=SEC(PI()/3)");
+    engine.setCellInput(sheetId, 1, 1, "=ACOTH(2)");
+    engine.setCellInput(sheetId, 1, 2, "=COTH(2)");
+    engine.setCellInput(sheetId, 2, 0, "=CSCH(1.5)");
+    engine.setCellInput(sheetId, 2, 1, "=SECH(1.5)");
+    engine.setCellInput(sheetId, 2, 2, "=SQRTPI(9)");
+
+    expect(cellValue(engine, sheetId, 0, 0)).toBeCloseTo(Math.atan2(1, 2));
+    expect(cellValue(engine, sheetId, 0, 1)).toBeCloseTo(1);
+    expect(cellValue(engine, sheetId, 0, 2)).toBeCloseTo(1);
+    expect(cellValue(engine, sheetId, 1, 0)).toBeCloseTo(2);
+    expect(cellValue(engine, sheetId, 1, 1)).toBeCloseTo(Math.atanh(0.5));
+    expect(cellValue(engine, sheetId, 1, 2)).toBeCloseTo(1 / Math.tanh(2));
+    expect(cellValue(engine, sheetId, 2, 0)).toBeCloseTo(1 / Math.sinh(1.5));
+    expect(cellValue(engine, sheetId, 2, 1)).toBeCloseTo(1 / Math.cosh(1.5));
+    expect(cellValue(engine, sheetId, 2, 2)).toBeCloseTo(Math.sqrt(9 * Math.PI));
+  });
+
+  it("canonicalizes and evaluates localized scalar reciprocal trig formulas", () => {
+    const localizedEngine = createEngine({ locale: "fr-FR" });
+    const localizedSheetId = firstSheetId(localizedEngine);
+
+    localizedEngine.setCellInput(localizedSheetId, 0, 0, "=ACOT(2)");
+    localizedEngine.setCellInput(localizedSheetId, 0, 1, "=COT(PI()/4)");
+    localizedEngine.setCellInput(localizedSheetId, 0, 2, "=SEC(PI()/3)");
+    localizedEngine.setCellInput(localizedSheetId, 1, 0, "=ACOTH(2)");
+    localizedEngine.setCellInput(localizedSheetId, 1, 1, "=COTH(0,5)");
+    localizedEngine.setCellInput(localizedSheetId, 1, 2, "=CSCH(1,5)");
+    localizedEngine.setCellInput(localizedSheetId, 2, 0, "=SECH(1,5)");
+    localizedEngine.setCellInput(localizedSheetId, 2, 1, "=SQRTPI(9)");
+
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 0)?.input).toBe("=ACOT(2)");
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 1)?.input).toBe("=COT(PI()/4)");
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 2)?.input).toBe("=SEC(PI()/3)");
+    expect(localizedEngine.getCellData(localizedSheetId, 1, 0)?.input).toBe("=ACOTH(2)");
+    expect(localizedEngine.getCellData(localizedSheetId, 1, 1)?.input).toBe("=COTH(0.5)");
+    expect(localizedEngine.getCellData(localizedSheetId, 1, 2)?.input).toBe("=CSCH(1.5)");
+    expect(localizedEngine.getCellData(localizedSheetId, 2, 0)?.input).toBe("=SECH(1.5)");
+    expect(localizedEngine.getCellData(localizedSheetId, 2, 1)?.input).toBe("=SQRTPI(9)");
+
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 0)).toBeCloseTo(Math.atan2(1, 2));
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 1)).toBeCloseTo(1);
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 2)).toBeCloseTo(2);
+    expect(cellValue(localizedEngine, localizedSheetId, 1, 0)).toBeCloseTo(Math.atanh(0.5));
+    expect(cellValue(localizedEngine, localizedSheetId, 1, 1)).toBeCloseTo(1 / Math.tanh(0.5));
+    expect(cellValue(localizedEngine, localizedSheetId, 1, 2)).toBeCloseTo(1 / Math.sinh(1.5));
+    expect(cellValue(localizedEngine, localizedSheetId, 2, 0)).toBeCloseTo(1 / Math.cosh(1.5));
+    expect(cellValue(localizedEngine, localizedSheetId, 2, 1)).toBeCloseTo(Math.sqrt(9 * Math.PI));
+  });
+
   it("evaluates the next scalar rounding/parity batch end to end", () => {
     engine.setCellInput(sheetId, 0, 0, "=ROUNDUP(3.14159,3)");
     engine.setCellInput(sheetId, 0, 1, "=ROUNDDOWN(-3.14159,1)");

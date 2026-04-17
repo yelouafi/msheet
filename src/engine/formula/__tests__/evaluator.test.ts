@@ -288,9 +288,10 @@ describe("evaluator", () => {
       expect(evalFormula("ODD(-2)")).toBe(-3);
     });
 
-    it("PI, SQRT, SIGN, EXP, LN, LOG, LOG10, RADIANS, and DEGREES", () => {
+    it("PI, SQRT, SQRTPI, SIGN, EXP, LN, LOG, LOG10, RADIANS, and DEGREES", () => {
       expect(evalFormula("PI()")).toBeCloseTo(Math.PI);
       expect(evalFormula("SQRT(81)")).toBe(9);
+      expect(evalFormula("SQRTPI(9)")).toBeCloseTo(Math.sqrt(9 * Math.PI));
       expect(evalFormula("SIGN(-42)")).toBe(-1);
       expect(evalFormula("SIGN(0)")).toBe(0);
       expect(evalFormula("SIGN(42)")).toBe(1);
@@ -319,8 +320,21 @@ describe("evaluator", () => {
       expect(evalFormula("ATANH(0.76159416)")).toBeCloseTo(Math.atanh(0.76159416), 7);
     });
 
+    it("evaluates reciprocal scalar trig and inverse cotangent helpers", () => {
+      expect(evalFormula("ACOT(2)")).toBeCloseTo(Math.atan2(1, 2));
+      expect(evalFormula("ACOT(-1)")).toBeCloseTo((3 * Math.PI) / 4);
+      expect(evalFormula("COT(PI()/4)")).toBeCloseTo(1);
+      expect(evalFormula("CSC(PI()/2)")).toBeCloseTo(1);
+      expect(evalFormula("SEC(PI()/3)")).toBeCloseTo(2);
+      expect(evalFormula("ACOTH(2)")).toBeCloseTo(Math.atanh(0.5));
+      expect(evalFormula("COTH(2)")).toBeCloseTo(1 / Math.tanh(2));
+      expect(evalFormula("CSCH(1.5)")).toBeCloseTo(1 / Math.sinh(1.5));
+      expect(evalFormula("SECH(1.5)")).toBeCloseTo(1 / Math.cosh(1.5));
+    });
+
     it("supports localized French scalar math helpers", () => {
       expect(evalFormula("RACINE(81)", {}, { decimalSeparator: "," })).toBe(9);
+      expect(evalFormula("SQRTPI(9)", {}, { decimalSeparator: "," })).toBeCloseTo(Math.sqrt(9 * Math.PI));
       expect(evalFormula("SIGNE(-5)", {}, { decimalSeparator: "," })).toBe(-1);
       expect(evalFormula("DEGRES(PI())", {}, { decimalSeparator: "," })).toBeCloseTo(180);
       expect(evalFormula("ARRONDI.SUP(3,14159;3)", {}, { decimalSeparator: "," })).toBe(3.142);
@@ -339,8 +353,22 @@ describe("evaluator", () => {
       expect(evalFormula("ATANH(0,5)", {}, { decimalSeparator: "," })).toBeCloseTo(Math.atanh(0.5));
     });
 
-    it("returns #NUM! for invalid scalar math domains", () => {
+    it("supports localized French reciprocal trig helpers", () => {
+      expect(evalFormula("ACOT(2)", {}, { decimalSeparator: "," })).toBeCloseTo(Math.atan2(1, 2));
+      expect(evalFormula("COT(PI()/4)", {}, { decimalSeparator: "," })).toBeCloseTo(1);
+      expect(evalFormula("SEC(PI()/3)", {}, { decimalSeparator: "," })).toBeCloseTo(2);
+      expect(evalFormula("ACOTH(2)", {}, { decimalSeparator: "," })).toBeCloseTo(Math.atanh(0.5));
+      expect(evalFormula("COTH(0,5)", {}, { decimalSeparator: "," })).toBeCloseTo(1 / Math.tanh(0.5));
+      expect(evalFormula("CSCH(1,5)", {}, { decimalSeparator: "," })).toBeCloseTo(1 / Math.sinh(1.5));
+      expect(evalFormula("SECH(1,5)", {}, { decimalSeparator: "," })).toBeCloseTo(1 / Math.cosh(1.5));
+    });
+
+    it("returns spreadsheet errors for invalid scalar math domains and reciprocal trig singularities", () => {
       let result = evalFormula("SQRT(-1)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula("SQRTPI(-1)");
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
 
@@ -372,7 +400,31 @@ describe("evaluator", () => {
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
 
+      result = evalFormula("ACOTH(1)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
       result = evalFormula("ATAN2(0, 0)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.DIV0);
+
+      result = evalFormula("COT(0)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.DIV0);
+
+      result = evalFormula("CSC(PI())");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.DIV0);
+
+      result = evalFormula("SEC(PI()/2)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.DIV0);
+
+      result = evalFormula("COTH(0)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.DIV0);
+
+      result = evalFormula("CSCH(0)");
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.DIV0);
     });

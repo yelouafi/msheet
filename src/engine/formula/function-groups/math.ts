@@ -14,6 +14,20 @@ function normalizeNearInteger(value: number): number {
   return Math.abs(value - nearest) < 1e-10 ? nearest : value;
 }
 
+const RECIPROCAL_TRIG_SINGULARITY_TOLERANCE = 1e-15;
+
+function isNearInteger(value: number): boolean {
+  return Math.abs(value - Math.round(value)) < RECIPROCAL_TRIG_SINGULARITY_TOLERANCE;
+}
+
+function isNearMultipleOfPi(angle: number): boolean {
+  return Number.isFinite(angle) && isNearInteger(angle / Math.PI);
+}
+
+function isNearOddHalfMultipleOfPi(angle: number): boolean {
+  return Number.isFinite(angle) && isNearInteger((angle / Math.PI) - 0.5);
+}
+
 function getNumericArg(
   args: Parameters<FormulaFunctionDefinition["impl"]>[0],
   index: number,
@@ -107,6 +121,37 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (isError(value)) return value;
       if (value < 1) return new SpreadsheetError(ErrorType.NUM);
       return toFiniteResult(Math.acosh(value), ctx);
+    },
+  },
+  {
+    id: "acot",
+    canonicalName: "ACOT",
+    category: "math",
+    localizedNames: {
+      en: ["ACOT"],
+      fr: ["ACOT"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      return toFiniteResult(Math.atan2(1, value), ctx);
+    },
+  },
+  {
+    id: "acoth",
+    canonicalName: "ACOTH",
+    category: "math",
+    localizedNames: {
+      en: ["ACOTH"],
+      fr: ["ACOTH"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      if (Math.abs(value) <= 1) return new SpreadsheetError(ErrorType.NUM);
+      return toFiniteResult(0.5 * Math.log((value + 1) / (value - 1)), ctx);
     },
   },
   {
@@ -232,6 +277,70 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       const value = getApproxNumberArg(args, 0, ctx, evaluate);
       if (isError(value)) return value;
       return toFiniteResult(Math.cosh(value), ctx);
+    },
+  },
+  {
+    id: "cot",
+    canonicalName: "COT",
+    category: "math",
+    localizedNames: {
+      en: ["COT"],
+      fr: ["COT"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const angle = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(angle)) return angle;
+      if (isNearMultipleOfPi(angle)) return new SpreadsheetError(ErrorType.DIV0);
+      return toFiniteResult(Math.cos(angle) / Math.sin(angle), ctx);
+    },
+  },
+  {
+    id: "coth",
+    canonicalName: "COTH",
+    category: "math",
+    localizedNames: {
+      en: ["COTH"],
+      fr: ["COTH"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      if (value === 0) return new SpreadsheetError(ErrorType.DIV0);
+      return toFiniteResult(1 / Math.tanh(value), ctx);
+    },
+  },
+  {
+    id: "csc",
+    canonicalName: "CSC",
+    category: "math",
+    localizedNames: {
+      en: ["CSC"],
+      fr: ["CSC"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const angle = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(angle)) return angle;
+      if (isNearMultipleOfPi(angle)) return new SpreadsheetError(ErrorType.DIV0);
+      return toFiniteResult(1 / Math.sin(angle), ctx);
+    },
+  },
+  {
+    id: "csch",
+    canonicalName: "CSCH",
+    category: "math",
+    localizedNames: {
+      en: ["CSCH"],
+      fr: ["CSCH"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      if (value === 0) return new SpreadsheetError(ErrorType.DIV0);
+      return toFiniteResult(1 / Math.sinh(value), ctx);
     },
   },
   {
@@ -450,6 +559,37 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
   },
   {
+    id: "sec",
+    canonicalName: "SEC",
+    category: "math",
+    localizedNames: {
+      en: ["SEC"],
+      fr: ["SEC"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const angle = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(angle)) return angle;
+      if (isNearOddHalfMultipleOfPi(angle)) return new SpreadsheetError(ErrorType.DIV0);
+      return toFiniteResult(1 / Math.cos(angle), ctx);
+    },
+  },
+  {
+    id: "sech",
+    canonicalName: "SECH",
+    category: "math",
+    localizedNames: {
+      en: ["SECH"],
+      fr: ["SECH"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      return toFiniteResult(1 / Math.cosh(value), ctx);
+    },
+  },
+  {
     id: "sin",
     canonicalName: "SIN",
     category: "math",
@@ -509,6 +649,22 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (isError(value)) return value;
       if (value < 0) return new SpreadsheetError(ErrorType.NUM);
       return toFiniteResult(Math.sqrt(value), ctx);
+    },
+  },
+  {
+    id: "sqrtpi",
+    canonicalName: "SQRTPI",
+    category: "math",
+    localizedNames: {
+      en: ["SQRTPI"],
+      fr: ["SQRTPI"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      if (value < 0) return new SpreadsheetError(ErrorType.NUM);
+      return toFiniteResult(Math.sqrt(value * Math.PI), ctx);
     },
   },
   {
