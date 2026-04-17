@@ -18,11 +18,11 @@ Generated: 2026-04-17
 
 ## Snapshot
 
-- Current canonical function registry: 169 worksheet functions in code, spanning aggregates, conversion/parsing, date/time, information, logical, lookup/reference, math, text, and the first array/shaping helpers.
+- Current canonical function registry: 170 worksheet functions in code, spanning aggregates, conversion/parsing, date/time, information, logical, lookup/reference, math, text, and the first array/shaping helpers.
 - Normalized backlog in this report: 539 canonical worksheet functions across 13 categories.
-- Current coverage across that normalized backlog: 167 full + 6 partial.
+- Current coverage across that normalized backlog: 168 full + 6 partial.
 - Entirely missing worksheet-function families today: financial, database, engineering, and web/import.
-- Formula-platform groundwork now includes localized function names, locale-driven argument/decimal separators, locale-aware scalar parsing, volatile evaluation timestamps, an initial Excel-style spill foundation, and the first dynamic-array shaping slice: richer formula result types, `#SPILL!`, `#CALC!` for empty dynamic-array slices, spill projection from the anchor cell, spill-child dependency stabilization, implemented `SORT` / `SORTBY` / `UNIQUE` / `CHOOSECOLS` / `CHOOSEROWS`, and near-full `TAKE` / `DROP`.
+- Formula-platform groundwork now includes localized function names, locale-driven argument/decimal separators, locale-aware scalar parsing, volatile evaluation timestamps, an initial Excel-style spill foundation, array-lifted comparison evaluation, and the first dynamic-array shaping slice: richer formula result types, `#SPILL!`, `#CALC!` for empty dynamic-array slices, spill projection from the anchor cell, spill-child dependency stabilization, implemented `FILTER` / `SORT` / `SORTBY` / `UNIQUE` / `CHOOSECOLS` / `CHOOSEROWS`, and near-full `TAKE` / `DROP`.
 
 ### Category Summary
 
@@ -38,17 +38,17 @@ Generated: 2026-04-17
 | Information | 22 | 12 | 0 | 10 |
 | Database | 12 | 0 | 0 | 12 |
 | Engineering | 56 | 0 | 0 | 56 |
-| Array / Spill / Lambda | 42 | 5 | 2 | 35 |
+| Array / Spill / Lambda | 42 | 6 | 2 | 34 |
 | Conversion / Parsing | 17 | 5 | 1 | 11 |
 | Web / External / Google-specific | 17 | 0 | 0 | 17 |
-| **Total** | **539** | **167** | **6** | **366** |
+| **Total** | **539** | **168** | **6** | **365** |
 
 ### Current msheet Formula Surface
 
 - Aggregates/statistical: `SUM`, `SUMIF`, `SUMIFS`, `AVERAGE`, `AVERAGEIF`, `AVERAGEIFS`, `AVG`, `MIN`, `MAX`, `COUNT`, `COUNTIF`, `COUNTIFS`, `COUNTA`, `COUNTBLANK`, `PRODUCT`, `SUBTOTAL`, `AGGREGATE`.
 - Logical: `TRUE`, `FALSE`, `IF`, `IFERROR`, `IFNA`, `IFS`, `AND`, `OR`, `XOR`, `NOT`, `SWITCH`.
 - Lookup/reference: `CHOOSE`, `COLUMN`, `COLUMNS`, `HLOOKUP`, `INDEX`, `MATCH`, `ROW`, `ROWS`, `VLOOKUP`, `XLOOKUP`, `XMATCH`.
-- Array / spill: `CHOOSECOLS`, `CHOOSEROWS`, `DROP`, `SORT`, `SORTBY`, `TAKE`, `UNIQUE`.
+- Array / spill: `CHOOSECOLS`, `CHOOSEROWS`, `DROP`, `FILTER`, `SORT`, `SORTBY`, `TAKE`, `UNIQUE`.
 - Text: `ARABIC`, `CHAR`, `CODE`, `CONCATENATE`, `CONCAT`, `LEFT`, `RIGHT`, `MID`, `LEN`, `CLEAN`, `TRIM`, `EXACT`, `SUBSTITUTE`, `REPLACE`, `FIND`, `SEARCH`, `PROPER`, `REPT`, `ROMAN`, `UPPER`, `LOWER`.
 - Date/time: `DATE`, `TIME`, `TODAY`, `NOW`, `YEAR`, `MONTH`, `DAY`, `HOUR`, `MINUTE`, `SECOND`, `WEEKDAY`, `DAYS`, `DAYS360`, `DATEDIF`, `EDATE`, `EOMONTH`, `EPOCHTODATE`, `WORKDAY`, `WORKDAY.INTL`, `NETWORKDAYS`, `NETWORKDAYS.INTL`, `YEARFRAC`, `WEEKNUM`, `ISOWEEKNUM`.
 - Information: `ISBLANK`, `ISNUMBER`, `ISTEXT`, `ISERROR`, `ISERR`, `ISNA`, `ISLOGICAL`, `ISNONTEXT`, `ISEVEN`, `ISODD`, `NA`, `TYPE`.
@@ -56,8 +56,10 @@ Generated: 2026-04-17
 - Math: `ABS`, `ACOS`, `ACOSH`, `ACOT`, `ACOTH`, `ASIN`, `ASINH`, `ATAN`, `ATAN2`, `ATANH`, `CEILING`, `CEILING.MATH`, `CEILING.PRECISE`, `COMBIN`, `COMBINA`, `COS`, `COSH`, `COT`, `COTH`, `CSC`, `CSCH`, `DEGREES`, `EVEN`, `EXP`, `FACT`, `FACTDOUBLE`, `FLOOR`, `FLOOR.MATH`, `FLOOR.PRECISE`, `GCD`, `INT`, `ISO.CEILING`, `LCM`, `LN`, `LOG`, `LOG10`, `MOD`, `MROUND`, `MULTINOMIAL`, `ODD`, `PI`, `POWER`, `QUOTIENT`, `RADIANS`, `RAND`, `RANDBETWEEN`, `ROUND`, `ROUNDDOWN`, `ROUNDUP`, `SEC`, `SECH`, `SERIESSUM`, `SIGN`, `SIN`, `SINH`, `SQRT`, `SQRTPI`, `SUMSQ`, `TAN`, `TANH`, `TRUNC`.
 - Function-name resolution now supports canonical English names plus localized French aliases, with formulas stored internally in canonical English form.
 - Formula syntax already present outside the function registry: arithmetic operators `+ - * / ^`, comparison operators `= <> > >= < <=`, string concatenation via `&`, percent postfix, ranges, cross-sheet refs, boolean literals `TRUE` / `FALSE` plus French `VRAI` / `FAUX`, and error literals including `#N/A`, `#NUM!`, `#CALC!`, and `#SPILL!`.
+- Array-aware comparison lifting now lets range expressions participate in predicates such as `A1:A5="x"` and `FILTER(A1:B5,A1:A5="x")`.
 - Formula separator dialect now follows the numeric decimal separator: if the decimal separator is `,`, function arguments use `;`; otherwise function arguments use `,`. Inputs are canonicalized to internal English/comma/dot-decimal form on storage.
-- The engine now has an initial Excel-style spill platform plus the first shaping batch: multi-cell formula results can project from the formula anchor, blocked targets yield `#SPILL!`, empty `TAKE` / `DROP` slices yield `#CALC!`, existing reference-return `CHOOSE` / whole-row-or-column `INDEX` flows work at the grid boundary, and computed-array `TAKE` / `DROP` / `CHOOSECOLS` / `CHOOSEROWS` / `SORT` / `SORTBY` / `UNIQUE` results now spill end to end.
+- The engine now has an initial Excel-style spill platform plus the first shaping batch: multi-cell formula results can project from the formula anchor, blocked targets yield `#SPILL!`, empty `TAKE` / `DROP` slices yield `#CALC!`, existing reference-return `CHOOSE` / whole-row-or-column `INDEX` flows work at the grid boundary, and computed-array `TAKE` / `DROP` / `CHOOSECOLS` / `CHOOSEROWS` / `FILTER` / `SORT` / `SORTBY` / `UNIQUE` results now spill end to end.
+- The UI now exposes spill behavior more explicitly too: spill-child selection/edit flows still resolve to the anchor formula, and the active spill footprint is rendered with a contrasted secondary outline distinct from the active selection.
 
 ## Category Inventory
 
@@ -103,9 +105,9 @@ The categories below are lightly normalized from the two vendor catalogs. Excel 
 
 `BESSELI`, `BESSELJ`, `BESSELK`, `BESSELY`, `BIN2DEC`, `BIN2HEX`, `BIN2OCT`, `BITAND`, `BITLSHIFT`, `BITOR`, `BITRSHIFT`, `BITXOR`, `COMPLEX`, `DEC2BIN`, `DEC2HEX`, `DEC2OCT`, `DELTA`, `ERF`, `ERF.PRECISE`, `ERFC`, `ERFC.PRECISE`, `GESTEP`, `HEX2BIN`, `HEX2DEC`, `HEX2OCT`, `IMABS`, `IMAGINARY`, `IMARGUMENT`, `IMCONJUGATE`, `IMCOS`, `IMCOSH`, `IMCOT`, `IMCOTH`, `IMCSC`, `IMCSCH`, `IMDIV`, `IMEXP`, `IMLN`, `IMLOG`, `IMLOG10`, `IMLOG2`, `IMPOWER`, `IMPRODUCT`, `IMREAL`, `IMSEC`, `IMSECH`, `IMSIN`, `IMSINH`, `IMSQRT`, `IMSUB`, `IMSUM`, `IMTAN`, `IMTANH`, `OCT2BIN`, `OCT2DEC`, `OCT2HEX`
 
-### Array / Spill / Lambda (42 total; 5 full, 2 partial)
+### Array / Spill / Lambda (42 total; 6 full, 2 partial)
 
-`ARRAYFORMULA`, `ARRAYTOTEXT`, `ARRAY_CONSTRAIN`, `BYCOL`, `BYROW`, `CHOOSECOLS` ✅, `CHOOSEROWS` ✅, `DROP` 🟡, `EXPAND`, `FILTER`, `FLATTEN`, `FREQUENCY`, `GROWTH`, `HSTACK`, `LINEST`, `LOGEST`, `MAKEARRAY`, `MAP`, `MDETERM`, `MINVERSE`, `MMULT`, `RANDARRAY`, `REDUCE`, `SCAN`, `SEQUENCE`, `SORT` ✅, `SORTBY` ✅, `SORTN`, `SUMPRODUCT`, `SUMX2MY2`, `SUMX2PY2`, `SUMXMY2`, `TAKE` 🟡, `TOCOL`, `TOROW`, `TRANSPOSE`, `TREND`, `TRIMRANGE`, `UNIQUE` ✅, `VSTACK`, `WRAPCOLS`, `WRAPROWS`
+`ARRAYFORMULA`, `ARRAYTOTEXT`, `ARRAY_CONSTRAIN`, `BYCOL`, `BYROW`, `CHOOSECOLS` ✅, `CHOOSEROWS` ✅, `DROP` 🟡, `EXPAND`, `FILTER` ✅, `FLATTEN`, `FREQUENCY`, `GROWTH`, `HSTACK`, `LINEST`, `LOGEST`, `MAKEARRAY`, `MAP`, `MDETERM`, `MINVERSE`, `MMULT`, `RANDARRAY`, `REDUCE`, `SCAN`, `SEQUENCE`, `SORT` ✅, `SORTBY` ✅, `SORTN`, `SUMPRODUCT`, `SUMX2MY2`, `SUMX2PY2`, `SUMXMY2`, `TAKE` 🟡, `TOCOL`, `TOROW`, `TRANSPOSE`, `TREND`, `TRIMRANGE`, `UNIQUE` ✅, `VSTACK`, `WRAPCOLS`, `WRAPROWS`
 
 ### Conversion / Parsing (17 total; 5 full, 1 partial)
 
@@ -117,10 +119,10 @@ The categories below are lightly normalized from the two vendor catalogs. Excel 
 
 ## Recommended Catch-up Order
 
-1. Next dynamic-array slice: array-lifted comparison semantics plus `FILTER`.
-2. Remaining lookup spill parity after the shaping batch: spill-aware `XLOOKUP` row/column returns.
-3. Broader array-spill function family after the shaping batch: `ARRAYFORMULA`, `SEQUENCE`, `TRANSPOSE`, `HSTACK`, `VSTACK`, `TOCOL`, `TOROW`, `WRAPROWS`, `WRAPCOLS`, `MAKEARRAY`, `BYROW`, `BYCOL`.
-4. Partial-parity cleanup after that spill work: richer `COUNT` scalar semantics, full hidden-row/nested semantics for `SUBTOTAL` / `AGGREGATE`, and omitted-argument parser support for cols-only `TAKE` / `DROP` calls such as `TAKE(A1:C3,,2)`.
+1. Remaining lookup spill parity after the shaping batch: spill-aware `XLOOKUP` row/column returns.
+2. Broader array-spill function family after the shaping batch: `ARRAYFORMULA`, `SEQUENCE`, `TRANSPOSE`, `HSTACK`, `VSTACK`, `TOCOL`, `TOROW`, `WRAPROWS`, `WRAPCOLS`, `MAKEARRAY`, `BYROW`, `BYCOL`.
+3. Partial-parity cleanup after that spill work: richer `COUNT` scalar semantics, full hidden-row/nested semantics for `SUBTOTAL` / `AGGREGATE`, and omitted-argument parser support for cols-only `TAKE` / `DROP` calls such as `TAKE(A1:C3,,2)`.
+4. Optional UI parity polish after the current spill exposure layer: richer Excel-style spill affordances if we want to go beyond the existing anchor-resolution and spill-footprint outline behavior.
 
 ## Notes on Partial Flags
 

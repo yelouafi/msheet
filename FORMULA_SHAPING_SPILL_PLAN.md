@@ -33,8 +33,18 @@ Generated: 2026-04-17
   - matched the intended Excel-style defaults for `SORT` row-vs-column orientation, `SORTBY` multi-key ordering, and `UNIQUE` `exactly_once`
   - kept ordering stable for ties by preserving original source order as the final tiebreaker
   - validated evaluator coverage plus anchor-spill engine coverage for ordering and dedupe semantics
+- Completed predicate slice:
+  - raw ranges now evaluate as reference results in expressions instead of defaulting to `#VALUE!`
+  - lifted comparison operators over scalar/array and same-shape array/array operands
+  - implemented `FILTER`
+  - validated evaluator coverage for array expressions, `FILTER` include-mask behavior, `if_empty`, shape mismatch, and nested scalar consumers such as `SUM(TAKE(FILTER(...),2))`
+  - validated anchor-spill engine coverage for `FILTER`
+- Completed initial spill UI exposure slice:
+  - spill-child selection/edit flows continue to resolve back to the anchor
+  - the UI now outlines the full spill footprint when the active selection is a spill anchor
+  - spill footprint highlighting now uses a contrasted secondary accent so it reads distinctly from the active selection outline
 - Next slice:
-  - `FILTER`
+  - next dynamic-array work beyond this batch, likely spill-aware `XLOOKUP` row/column returns or broader array functions such as `SEQUENCE`, `TRANSPOSE`, `HSTACK`, and `VSTACK`
 
 ## Concept
 
@@ -54,26 +64,24 @@ Generated: 2026-04-17
 
 `msheet` now has the first real dynamic-array foundation in place: non-scalar formula results can project into the grid from the anchor cell, while downstream functions can still consume multi-cell results in memory.
 
-## Remaining engine blockers
+## Remaining follow-ups
 
-### 1. Array-aware expression evaluation is still missing
+### 1. Array-aware comparison evaluation is now in place, but broader lifting is still future work
 
-- A raw range used as an expression still evaluates to `#VALUE!`.
-- Coercion rules for array-like values still mostly use top-left or 1x1 semantics.
-- That remains the main blocker for Excel-style `FILTER` predicates such as `B2:B10="x"`.
+- Raw ranges can now participate in expressions as reference results.
+- Comparison lifting now works for scalar-vs-array and same-shape array-vs-array cases, which is enough for Excel-style `FILTER` predicates such as `B2:B10="x"`.
+- Coercion, broadcasting, and arithmetic lifting beyond that remain intentionally minimal and are still future dynamic-array work.
 
 Relevant code:
 
 - [`src/engine/formula/evaluator.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/evaluator.ts:1)
 - [`src/engine/formula/coercion.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/coercion.ts:1)
 
-### 2. Predicate-based shaping is still missing
+### 2. Predicate-based shaping for this batch is complete
 
 - The engine now has `FormulaArrayValue` and spill projection support.
-- The remaining work is now function-layer behavior rather than the absence of a spill carrier.
-- The easiest slice is no longer missing: `TAKE`, `DROP`, `CHOOSECOLS`, and `CHOOSEROWS` are implemented on top of that platform.
-- The computed-order slice is no longer missing either: `SORT`, `SORTBY`, and `UNIQUE` now run on top of that same platform.
-- The remaining target function for this batch is now `FILTER`.
+- `FILTER` now runs on top of that platform too.
+- The current behavior follows the pinned Excel-style v1 surface: one include mask plus optional `if_empty`, with row-wise or column-wise masks that must align to the source shape.
 - There is still one adjacent parser gap for the shipped slice: omitted-argument `TAKE` / `DROP` forms are not yet accepted.
 
 Relevant code:
@@ -95,6 +103,10 @@ Relevant code:
 ### 4. Cross-cutting UI behavior still needs broader validation as new functions land
 
 - The first slice makes spill children look like derived cells in `sheet.cells`, which keeps existing rendering paths working.
+- Initial spill UI exposure is now in place:
+  - spill-child selection/edit flows resolve to the anchor
+  - the formula bar continues to show the anchor formula
+  - the grid overlays the full spill footprint with a secondary outline distinct from the active selection
 - That is intentionally conservative, but future shaping functions should still be validated carefully against:
   - selection behavior
   - clipboard flows
@@ -107,6 +119,8 @@ Relevant code:
 - [`src/engine/SpreadsheetEngine.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/SpreadsheetEngine.ts:539)
 - [`src/engine/SpreadsheetSession.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/SpreadsheetSession.ts:1)
 - [`src/store/selectors.ts`](/Users/yelouafi/cod/demos/msheet/src/store/selectors.ts:1)
+- [`src/ui/FormulaBar.tsx`](/Users/yelouafi/cod/demos/msheet/src/ui/FormulaBar.tsx:1)
+- [`src/ui/FillHandleOverlay.tsx`](/Users/yelouafi/cod/demos/msheet/src/ui/FillHandleOverlay.tsx:1)
 
 ## Implementation order
 
@@ -191,33 +205,14 @@ Design preference:
 
 ### Phase 3: add array-aware expression evaluation
 
-Status: next foundation gap.
+Status: complete.
 
-This is the main prerequisite for `FILTER`.
+Delivered:
 
-Teach the evaluator to lift selected operators over arrays:
-
-- comparisons first:
-  - `=`
-  - `<>`
-  - `>`
-  - `>=`
-  - `<`
-  - `<=`
-- arithmetic later if needed for the broader dynamic-array roadmap
-
-Suggested v1 rules:
-
-- scalar vs array: apply element-wise
-- array vs array: require matching shapes
-- mismatched shapes: return an error
-- keep broadcasting rules intentionally minimal in v1
-
-This allows formulas like:
-
-- `A1:A5="x"`
-- `B1:B5>0`
-- `FILTER(A1:C5, B1:B5="x")`
+- raw range expressions now evaluate to reference results instead of `#VALUE!`
+- comparison operators lift over scalar/reference/computed-array values
+- same-shape array comparisons return computed boolean arrays; mismatched shapes yield `#VALUE!`
+- evaluator coverage now includes raw range results, scalar-vs-array comparisons, same-shape array comparisons, and mismatch errors
 
 ### Phase 4: implement the easiest shaping functions first
 
@@ -272,7 +267,7 @@ Why this worked well:
 
 ### Phase 6: implement `FILTER` last in this batch
 
-Status: next implementation slice after Phase 3.
+Status: complete.
 
 `FILTER` should be last because it depends on both:
 
@@ -280,6 +275,15 @@ Status: next implementation slice after Phase 3.
 - array-aware predicate evaluation
 
 That makes it the best final validation that the platform is complete enough for the rest of the dynamic-array roadmap.
+
+Delivered:
+
+- implemented `FILTER`
+- shipped the pinned Excel-style v1 surface: one include mask plus optional `if_empty`
+- support row-wise or column-wise masks that align to the source height/width
+- return `#CALC!` for empty results when `if_empty` is omitted
+- added evaluator coverage for matches, empty results, `if_empty`, shape mismatch, and nested scalar consumers
+- added engine-level anchor-spill coverage for `FILTER`
 
 ## Test plan
 
@@ -299,7 +303,7 @@ Add tests for:
 
 Current status:
 
-- Coverage now includes non-scalar `INDEX` results, reference-result inspection, computed-array `TAKE` results, computed-array `SORT` / `SORTBY` / `UNIQUE` results, and downstream scalar consumers such as `SUM` / `ROWS` over shaped arrays.
+- Coverage now includes non-scalar `INDEX` results, reference-result inspection, computed-array `TAKE` results, computed-array `SORT` / `SORTBY` / `UNIQUE` / `FILTER` results, and downstream scalar consumers such as `SUM` / `ROWS` over shaped arrays.
 
 ### B. Spill engine tests
 
@@ -333,6 +337,10 @@ Add tests for:
 - scalar-vs-array comparison lifting
 - array-vs-array same-shape comparisons
 - mismatched-shape comparison errors
+
+Current status:
+
+- Coverage now includes raw range expressions, scalar-vs-array comparisons, same-shape array comparisons, and mismatched-shape comparison errors.
 
 ### D. Per-function evaluator tests
 
@@ -379,8 +387,7 @@ Minimum cases:
 
 Current status:
 
-- Coverage landed for `TAKE`, `DROP`, `CHOOSECOLS`, `CHOOSEROWS`, `SORT`, `SORTBY`, and `UNIQUE`, including computed-array inspection, downstream scalar consumers, negative counts, duplicate/reordered selectors, ordering defaults, multi-key sort behavior, dedupe semantics, and invalid-coordinate error cases.
-- `FILTER` coverage remains to be added.
+- Coverage landed for `TAKE`, `DROP`, `CHOOSECOLS`, `CHOOSEROWS`, `SORT`, `SORTBY`, `UNIQUE`, and `FILTER`, including computed-array inspection, downstream scalar consumers, negative counts, duplicate/reordered selectors, ordering defaults, multi-key sort behavior, dedupe semantics, include-mask behavior, `if_empty`, and invalid-coordinate or shape-mismatch cases.
 
 ### E. End-to-end spill tests for the target functions
 
@@ -406,9 +413,8 @@ This proves both:
 
 Current status:
 
-- Anchor-spill coverage is now in place for `TAKE`, `DROP`, `CHOOSECOLS`, `CHOOSEROWS`, `SORT`, `SORTBY`, and `UNIQUE`.
-- Remaining spill target for this batch is `FILTER`.
-- A nested scalar-consumer check already exists for the simple shaping slice via evaluator coverage such as `SUM(TAKE(...))`.
+- Anchor-spill coverage is now in place for `TAKE`, `DROP`, `CHOOSECOLS`, `CHOOSEROWS`, `SORT`, `SORTBY`, `UNIQUE`, and `FILTER`.
+- Nested scalar-consumer coverage now explicitly includes `FILTER` via evaluator checks such as `SUM(TAKE(FILTER(...),2))`.
 
 ## Suggested PR slicing
 
@@ -445,7 +451,7 @@ Status: complete.
 
 ### PR 4: array-lifted predicates and `FILTER`
 
-Status: next, after the array-expression work in Phase 3.
+Status: complete.
 
 - comparison lifting over arrays
 - `FILTER`
@@ -453,26 +459,25 @@ Status: next, after the array-expression work in Phase 3.
 
 ## Recommended next coding step
 
-Start with array-lifted comparisons, then land `FILTER` on top of the now-implemented shaping platform.
+Start the next post-batch spill follow-up rather than more work inside this completed target set.
 
 Concrete next implementation move:
 
-1. Lift comparison operators over array-like values in the evaluator
-2. Implement `FILTER`
-3. Add evaluator coverage for include-mask behavior, empty results, and shape mismatch
-4. Add engine-level anchor-spill coverage for `FILTER`
-5. Add one nested scalar-consumer case such as `SUM(TAKE(FILTER(...), 3))`
+1. Add spill-aware `XLOOKUP` row/column return arrays
+2. Close the parser gap for omitted-argument `TAKE` / `DROP` forms such as `TAKE(A1:C3,,2)`
+3. Start the next broader array batch such as `SEQUENCE`, `TRANSPOSE`, `HSTACK`, or `VSTACK`
 
 Why this is the right next slice:
 
-- the spill foundation plus the first shaping and computed-order functions are already in place
-- the main missing ingredient is now array-lifted predicate evaluation rather than more array carriers
-- `FILTER` is the remaining function in this batch that exercises both computed-array production and boolean-mask semantics together
+- the target function set for this plan is now complete
+- the engine and UI now both expose the current spill platform end to end
+- the next highest-value gap has moved from `FILTER` to spill-aware lookup returns and the broader array-function family
 
 ## Notes
 
 - This plan intentionally separates internal array semantics from visible grid spill behavior. We need both.
-- `FILTER` is not the first function to implement even though it is a headline user-facing feature; it depends on more evaluator work than the other target functions.
+- `FILTER` was intentionally last in this batch because it depended on the comparison-lifting work; that dependency is now satisfied and the function is shipped.
 - The first spill slice is intentionally conservative: it uses derived spill child cells plus a stabilization pass rather than a deeper spill-specific dependency graph.
+- The UI now has an initial Excel-style spill exposure layer too: the formula bar stays anchored to the spill owner, and the spill footprint is rendered with a contrasted secondary outline.
 - The shipped simple shape slice still has one parser-level caveat: blank middle arguments are not yet supported, so cols-only `TAKE` / `DROP` forms remain a follow-up.
 - Once this platform exists, it also lowers the cost of the next dynamic-array batch listed in the gap report: `ARRAYFORMULA`, `SEQUENCE`, `TRANSPOSE`, `HSTACK`, `VSTACK`, `TOCOL`, `TOROW`, `WRAPROWS`, `WRAPCOLS`, `MAKEARRAY`, `BYROW`, `BYCOL`.
