@@ -541,6 +541,34 @@ function createHStackArrayValue(sources: ArrayLikeData[]): FormulaResult {
   });
 }
 
+function createVStackArrayValue(sources: ArrayLikeData[]): FormulaResult {
+  const height = sources.reduce((sum, source) => sum + source.height, 0);
+  const width = Math.max(...sources.map((source) => source.width));
+  const values: CellValue[][] = [];
+
+  for (const source of sources) {
+    for (let rowIndex = 0; rowIndex < source.height; rowIndex += 1) {
+      const row: CellValue[] = [];
+
+      for (let colIndex = 0; colIndex < width; colIndex += 1) {
+        if (colIndex < source.width) {
+          row.push(source.values[rowIndex]?.[colIndex] ?? null);
+        } else {
+          row.push(new SpreadsheetError(ErrorType.NA));
+        }
+      }
+
+      values.push(row);
+    }
+  }
+
+  return createArrayValue({
+    height,
+    width,
+    values,
+  });
+}
+
 function createSequentialIndexes(length: number): number[] {
   return Array.from({ length }, (_, index) => index);
 }
@@ -1224,6 +1252,25 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       }
 
       return createHStackArrayValue(sources);
+    },
+  },
+  {
+    id: "vstack",
+    canonicalName: "VSTACK",
+    category: "array",
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 1) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const sources: ArrayLikeData[] = [];
+      for (const arg of args) {
+        const source = resolveStackOperand(arg, ctx, evaluate);
+        if (isError(source)) return source;
+        sources.push(source);
+      }
+
+      return createVStackArrayValue(sources);
     },
   },
   {
