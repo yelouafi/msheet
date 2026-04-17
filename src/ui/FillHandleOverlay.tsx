@@ -94,22 +94,37 @@ export function FillHandleOverlay({
     .map((range) => getOutlineFrame(layout, normalizeBounds(range)))
     .filter((frame): frame is NonNullable<typeof frame> => frame !== null);
   const primaryFrame = outlineFrames[outlineFrames.length - 1] ?? null;
-  const activeCellData = sheets[activeSheetId]?.cells[
+  const activeSheet = sheets[activeSheetId];
+  const activeCellData = activeSheet?.cells[
     cellKey(selection.activeCell.row, selection.activeCell.col)
   ];
+  const spillAnchorCoord = activeCellData?.spill?.kind === "anchor"
+    ? selection.activeCell
+    : activeCellData?.spill?.kind === "child"
+      ? activeCellData.spill.anchor
+      : null;
+  const spillAnchorCell = spillAnchorCoord
+    ? activeSheet?.cells[cellKey(spillAnchorCoord.row, spillAnchorCoord.col)]
+    : undefined;
+  const spillAnchorData = activeCellData?.spill?.kind === "anchor"
+    ? activeCellData
+    : spillAnchorCell?.spill?.kind === "anchor"
+      ? spillAnchorCell
+      : undefined;
   const shouldShowSpillOutline = (
     isSingleCellSelection(selection)
-    && activeCellData?.spill?.kind === "anchor"
-    && (activeCellData.spill.width > 1 || activeCellData.spill.height > 1)
+    && spillAnchorCoord !== null
+    && spillAnchorData?.spill?.kind === "anchor"
+    && (spillAnchorData.spill.width > 1 || spillAnchorData.spill.height > 1)
   );
   const spillFrame = (
     shouldShowSpillOutline
   )
     ? getOutlineFrame(layout, {
-        topLeft: { ...selection.activeCell },
+        topLeft: { ...spillAnchorCoord },
         bottomRight: {
-          row: selection.activeCell.row + activeCellData.spill.height - 1,
-          col: selection.activeCell.col + activeCellData.spill.width - 1,
+          row: spillAnchorCoord.row + spillAnchorData.spill.height - 1,
+          col: spillAnchorCoord.col + spillAnchorData.spill.width - 1,
         },
       })
     : null;

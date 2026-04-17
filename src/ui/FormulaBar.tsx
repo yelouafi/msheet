@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import { cellValueToClipboardText } from "../engine/clipboard";
 import { coordToLabel, cellKey } from "../engine/core/cell-address";
 
 const FORMULA_BAR_HEIGHT = 28;
@@ -27,7 +28,11 @@ export function FormulaBar() {
   });
   const isCrossSheet = editingCell && editingSheetId && activeSheetId !== editingSheetId;
   const label = coordToLabel(activeCell);
-  const displayValue = editingCell ? editValue : (cellData?.input ?? "");
+  const displayValue = editingCell
+    ? editValue
+    : (cellData?.input !== ""
+      ? (cellData?.input ?? "")
+      : cellValueToClipboardText(cellData?.value ?? null));
 
   // Focus formula bar when CellEditor is hidden during cross-sheet formula editing
   useEffect(() => {

@@ -219,6 +219,23 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(session.getState().editValue).toBe("hello");
   });
 
+  it("navigates through spill children without snapping back to the anchor", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 1, 0, "2");
+    engine.setCellInput(sheetId, 2, 0, "3");
+    engine.setCellInput(sheetId, 0, 3, "=FILTER(A1:A3,A1:A3>0)");
+
+    session.setActiveCell({ row: 1, col: 3 });
+    expect(session.getState().selection.activeCell).toEqual({ row: 1, col: 3 });
+
+    session.navigate("down");
+    expect(session.getState().selection.activeCell).toEqual({ row: 2, col: 3 });
+
+    session.navigate("down");
+    expect(session.getState().selection.activeCell).toEqual({ row: 3, col: 3 });
+  });
+
   it("toggles text formatting through semantic commands", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "text");

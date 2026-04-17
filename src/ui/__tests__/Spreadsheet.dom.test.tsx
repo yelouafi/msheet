@@ -1684,8 +1684,9 @@ describe("Spreadsheet DOM interactions", () => {
     expect(left?.style.height).toBe("25px");
   });
 
-  it("shows the spill footprint outline and anchor formula when a spill cell is selected", () => {
+  it("keeps spill children active while showing the spill footprint outline", () => {
     const { container } = render(<Spreadsheet />);
+    const grid = getGrid(container);
 
     act(() => {
       const store = useSpreadsheetStore.getState();
@@ -1701,8 +1702,9 @@ describe("Spreadsheet DOM interactions", () => {
 
     clickCell(container, 15, 3);
 
-    expect(within(container).getByTestId("active-cell-label").textContent).toBe("D14");
-    expect(getFormulaBarInput(container).value).toBe("=FILTER(D6:D12,D6:D12>0)");
+    expect(within(container).getByTestId("active-cell-label").textContent).toBe("D16");
+    expect(getFormulaBarInput(container).value).toBe("3");
+    expect(useSpreadsheetStore.getState().selection.activeCell).toEqual({ row: 15, col: 3 });
     expect(
       useSpreadsheetStore.getState().sheets[
         useSpreadsheetStore.getState().activeSheetId
@@ -1715,7 +1717,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     const selectionOutline = within(container).getByTestId("selection-outline") as HTMLDivElement;
     expect(selectionOutline.style.left).toBe("300px");
-    expect(selectionOutline.style.top).toBe("312px");
+    expect(selectionOutline.style.top).toBe("360px");
     expect(selectionOutline.style.width).toBe("100px");
     expect(selectionOutline.style.height).toBe("24px");
 
@@ -1731,6 +1733,14 @@ describe("Spreadsheet DOM interactions", () => {
     expect(spillLeft?.style.height).toBe("169px");
     expect(spillBottom?.style.width).toBe("101px");
     expect(spillBottom?.style.height).toBe("1px");
+
+    grid.focus();
+    fireEvent.keyDown(grid, { key: "ArrowDown" });
+
+    expect(within(container).getByTestId("active-cell-label").textContent).toBe("D17");
+    expect(useSpreadsheetStore.getState().selection.activeCell).toEqual({ row: 16, col: 3 });
+    expect((within(container).getByTestId("selection-outline") as HTMLDivElement).style.top).toBe("384px");
+    expect((within(container).getByTestId("spill-outline") as HTMLDivElement).style.top).toBe("312px");
   });
 
   it("omits redundant top and left baseline seams while keeping internal strokes aligned", () => {

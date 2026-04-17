@@ -46,7 +46,6 @@ import {
   type MergeSelectionMode,
   type RectBounds,
 } from "./merge-model";
-import { resolveSpillAnchor } from "./spill";
 export type {
   SpreadsheetClipboard,
   SpreadsheetClipboardPayload,
@@ -215,7 +214,10 @@ export class SpreadsheetEngine {
         return;
       }
 
-      const cell: CellData = sheet.cells[key] ?? { input: "", value: null };
+      const cell: CellData = sheet.cells[key]
+        ? { ...sheet.cells[key] }
+        : { input: "", value: null };
+      delete cell.spill;
       cell.input = input;
       parseInput(
         cell,
@@ -550,7 +552,7 @@ export class SpreadsheetEngine {
   }
 
   private resolveSheetCoord(sheet: Worksheet | undefined, coord: CellCoord): CellCoord {
-    return resolveSpillAnchor(sheet, resolveMergeAnchor(sheet, coord));
+    return resolveMergeAnchor(sheet, coord);
   }
 
   private createSheet(id: string, name: string): Worksheet {

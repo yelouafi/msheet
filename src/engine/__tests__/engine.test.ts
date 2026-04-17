@@ -1132,7 +1132,7 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 2, 3)).toBe(30);
   });
 
-  it("clears an existing spill footprint when the anchor formula is replaced through a spill child", () => {
+  it("clears an existing spill footprint when the anchor formula cell is replaced", () => {
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 1, 0, "2");
     engine.setCellInput(sheetId, 2, 0, "3");
@@ -1141,11 +1141,27 @@ describe("SpreadsheetEngine cell evaluation", () => {
     engine.setCellInput(sheetId, 2, 1, "30");
     engine.setCellInput(sheetId, 0, 3, "=INDEX(A1:B3,0,2)");
 
-    engine.setCellInput(sheetId, 1, 3, "99");
+    engine.setCellInput(sheetId, 0, 3, "99");
 
     expect(cellValue(engine, sheetId, 0, 3)).toBe(99);
     expect(engine.getCellData(sheetId, 1, 3)).toBeUndefined();
     expect(engine.getCellData(sheetId, 2, 3)).toBeUndefined();
+  });
+
+  it("blocks a spill when a child cell is edited directly", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 1, 0, "2");
+    engine.setCellInput(sheetId, 2, 0, "3");
+    engine.setCellInput(sheetId, 0, 3, "=FILTER(A1:A3,A1:A3>0)");
+
+    engine.setCellInput(sheetId, 1, 3, "99");
+
+    expect(engine.getCellData(sheetId, 1, 3)?.input).toBe("99");
+    expect(cellValue(engine, sheetId, 1, 3)).toBe(99);
+    expect(engine.getCellData(sheetId, 1, 3)?.spill).toBeUndefined();
+    expect(engine.getCellData(sheetId, 2, 3)).toBeUndefined();
+    expect(engine.getCellData(sheetId, 0, 3)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 0, 3)?.value as SpreadsheetError).type).toBe(ErrorType.SPILL);
   });
 
   it("recalculates formulas that reference a spill child before the spill exists", () => {
