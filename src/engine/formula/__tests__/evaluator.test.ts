@@ -395,6 +395,42 @@ describe("evaluator", () => {
       expect(evalFormula("COMBINA(4;3)", {}, { decimalSeparator: "," })).toBe(20);
     });
 
+    it("evaluates scalar integer and series helpers", () => {
+      const cells = {
+        "0,0": 1,
+        "0,1": "skip",
+        "1,0": true,
+        "1,1": new SpreadsheetError(ErrorType.NA),
+        "2,0": 1,
+        "3,0": -1 / 2,
+        "4,0": 1 / 24,
+        "5,0": -1 / 720,
+      };
+
+      expect(evalFormula("GCD(24, 36, 54)", cells)).toBe(6);
+      expect(evalFormula("LCM(5, 6, 15)", cells)).toBe(30);
+      expect(evalFormula("MULTINOMIAL(2, 3, 4)", cells)).toBe(1260);
+      expect(evalFormula('SUMSQ(3, "4", A1:B2)', cells)).toBe(26);
+      expect(evalFormula("SERIESSUM(PI()/4, 0, 2, A3:A6)", cells))
+        .toBeCloseTo(0.7071032148228457);
+    });
+
+    it("supports localized French scalar integer and series helpers", () => {
+      const cells = {
+        "0,0": 1,
+        "1,0": -1 / 2,
+        "2,0": 1 / 24,
+        "3,0": -1 / 720,
+      };
+
+      expect(evalFormula("PGCD(24;36;54)", cells, { decimalSeparator: "," })).toBe(6);
+      expect(evalFormula("PPCM(5;6;15)", cells, { decimalSeparator: "," })).toBe(30);
+      expect(evalFormula("MULTINOMIALE(2;3;4)", cells, { decimalSeparator: "," })).toBe(1260);
+      expect(evalFormula("SOMME.CARRES(3;4)", cells, { decimalSeparator: "," })).toBe(25);
+      expect(evalFormula("SOMME.SERIES(PI()/4;0;2;A1:A4)", cells, { decimalSeparator: "," }))
+        .toBeCloseTo(0.7071032148228457);
+    });
+
     it("returns spreadsheet errors for invalid scalar math domains and reciprocal trig singularities", () => {
       let result = evalFormula("SQRT(-1)");
       expect(result).toBeInstanceOf(SpreadsheetError);
@@ -515,6 +551,28 @@ describe("evaluator", () => {
       result = evalFormula("MROUND(5, -2)");
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+    });
+
+    it("returns spreadsheet errors for invalid scalar integer and series helpers", () => {
+      let result = evalFormula("GCD(-1, 2)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula("LCM(9007199254740992, 2)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula("MULTINOMIAL(2, -1)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula('SERIESSUM(1, 0, 2, "oops")');
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula('SUMSQ("oops")');
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
     });
 
     it("TRUE and FALSE functions", () => {

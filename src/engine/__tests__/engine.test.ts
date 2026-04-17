@@ -865,6 +865,61 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(localizedEngine, localizedSheetId, 3, 1)).toBe(20);
   });
 
+  it("evaluates the next scalar integer and series batch end to end", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 1, 0, "-0.5");
+    engine.setCellInput(sheetId, 2, 0, "0.041666666666666664");
+    engine.setCellInput(sheetId, 3, 0, "-0.001388888888888889");
+    engine.setCellInput(sheetId, 0, 1, "2");
+    engine.setCellInput(sheetId, 1, 1, "skip");
+    engine.setCellInput(sheetId, 2, 1, "TRUE");
+    engine.setCellInput(sheetId, 3, 1, "=NA()");
+
+    engine.setCellInput(sheetId, 0, 2, "=GCD(24,36,54)");
+    engine.setCellInput(sheetId, 1, 2, "=LCM(5,6,15)");
+    engine.setCellInput(sheetId, 2, 2, "=MULTINOMIAL(2,3,4)");
+    engine.setCellInput(sheetId, 3, 2, "=SERIESSUM(PI()/4,0,2,A1:A4)");
+    engine.setCellInput(sheetId, 4, 2, '=SUMSQ(3,"4",B1:B4)');
+
+    expect(cellValue(engine, sheetId, 0, 2)).toBe(6);
+    expect(cellValue(engine, sheetId, 1, 2)).toBe(30);
+    expect(cellValue(engine, sheetId, 2, 2)).toBe(1260);
+    expect(cellValue(engine, sheetId, 3, 2)).toBeCloseTo(0.7071032148228457);
+    expect(cellValue(engine, sheetId, 4, 2)).toBe(29);
+  });
+
+  it("canonicalizes and evaluates localized scalar integer and series formulas", () => {
+    const localizedEngine = createEngine({ locale: "fr-FR" });
+    const localizedSheetId = firstSheetId(localizedEngine);
+
+    localizedEngine.setCellInput(localizedSheetId, 0, 0, "1");
+    localizedEngine.setCellInput(localizedSheetId, 1, 0, "-0,5");
+    localizedEngine.setCellInput(localizedSheetId, 2, 0, "0,041666666666666664");
+    localizedEngine.setCellInput(localizedSheetId, 3, 0, "-0,001388888888888889");
+    localizedEngine.setCellInput(localizedSheetId, 0, 1, "2");
+    localizedEngine.setCellInput(localizedSheetId, 1, 1, "skip");
+    localizedEngine.setCellInput(localizedSheetId, 2, 1, "VRAI");
+    localizedEngine.setCellInput(localizedSheetId, 3, 1, "=NA()");
+
+    localizedEngine.setCellInput(localizedSheetId, 0, 2, "=PGCD(24;36;54)");
+    localizedEngine.setCellInput(localizedSheetId, 1, 2, "=PPCM(5;6;15)");
+    localizedEngine.setCellInput(localizedSheetId, 2, 2, "=MULTINOMIALE(2;3;4)");
+    localizedEngine.setCellInput(localizedSheetId, 3, 2, "=SOMME.SERIES(PI()/4;0;2;A1:A4)");
+    localizedEngine.setCellInput(localizedSheetId, 4, 2, '=SOMME.CARRES(3;"4";B1:B4)');
+
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 2)?.input).toBe("=GCD(24,36,54)");
+    expect(localizedEngine.getCellData(localizedSheetId, 1, 2)?.input).toBe("=LCM(5,6,15)");
+    expect(localizedEngine.getCellData(localizedSheetId, 2, 2)?.input).toBe("=MULTINOMIAL(2,3,4)");
+    expect(localizedEngine.getCellData(localizedSheetId, 3, 2)?.input).toBe("=SERIESSUM(PI()/4,0,2,A1:A4)");
+    expect(localizedEngine.getCellData(localizedSheetId, 4, 2)?.input).toBe('=SUMSQ(3,"4",B1:B4)');
+
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 2)).toBe(6);
+    expect(cellValue(localizedEngine, localizedSheetId, 1, 2)).toBe(30);
+    expect(cellValue(localizedEngine, localizedSheetId, 2, 2)).toBe(1260);
+    expect(cellValue(localizedEngine, localizedSheetId, 3, 2)).toBeCloseTo(0.7071032148228457);
+    expect(cellValue(localizedEngine, localizedSheetId, 4, 2)).toBe(29);
+  });
+
   it("evaluates the next lookup/reference batch end to end", () => {
     engine.setCellInput(sheetId, 1, 0, "apples");
     engine.setCellInput(sheetId, 1, 1, "10");

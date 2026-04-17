@@ -1,7 +1,8 @@
 import type { FormulaFunctionDefinition } from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { coerceToNumeric } from "../coercion";
-import { getCountArg } from "./shared";
+import { isNumericValue } from "../../numeric";
+import { collectNumbers, getCountArg } from "./shared";
 
 function shiftBase10(value: number, exponent: number): number {
   if (value === 0) return 0;
@@ -173,6 +174,119 @@ function combinations(number: number, chosen: number): number {
 function roundHalfAwayFromZero(value: number): number {
   const magnitude = Math.abs(normalizeNearInteger(value));
   return Math.sign(value) * Math.floor(magnitude + 0.5);
+}
+
+function collectIntegerArgs(
+  args: Parameters<FormulaFunctionDefinition["impl"]>[0],
+  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
+  evaluate: Parameters<FormulaFunctionDefinition["impl"]>[2],
+): number[] | SpreadsheetError {
+  const values = collectNumbers(args, ctx, evaluate);
+  if (isError(values)) return values;
+  const integers: number[] = [];
+  for (const value of values) {
+    const integer = Math.trunc(ctx.numeric.toApproxNumber(value));
+    if (!Number.isFinite(integer) || Math.abs(integer) > Number.MAX_SAFE_INTEGER) {
+      return new SpreadsheetError(ErrorType.NUM);
+    }
+    integers.push(integer);
+  }
+  return integers;
+}
+
+function greatestCommonDivisor(left: number, right: number): number {
+  let a = Math.abs(left);
+  let b = Math.abs(right);
+  while (b !== 0) {
+    const remainder = a % b;
+    a = b;
+    b = remainder;
+  }
+  return a;
+}
+
+function leastCommonMultiple(left: number, right: number): number {
+  if (left === 0 || right === 0) return 0;
+  return normalizeNearInteger(Math.abs((left / greatestCommonDivisor(left, right)) * right));
+}
+
+function multinomial(values: number[]): number {
+  let total = 0;
+  let result = 1;
+  for (const value of values) {
+    result *= combinations(total + value, value);
+    if (!Number.isFinite(result)) return Number.POSITIVE_INFINITY;
+    total += value;
+  }
+  return normalizeNearInteger(result);
+}
+
+function collectSeriesCoefficients(
+  arg: Parameters<FormulaFunctionDefinition["impl"]>[0][number],
+  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
+  evaluate: Parameters<FormulaFunctionDefinition["impl"]>[2],
+): number[] | SpreadsheetError {
+  if (arg.type !== "range") {
+    const value = coerceToNumeric(evaluate(arg, ctx), ctx.numeric);
+    if (isError(value)) return value;
+    return [ctx.numeric.toApproxNumber(value)];
+  }
+
+  const values = ctx.getRangeValues(
+    arg.start.sheet ?? ctx.currentSheet,
+    Math.min(arg.start.row, arg.end.row),
+    Math.min(arg.start.col, arg.end.col),
+    Math.max(arg.start.row, arg.end.row),
+    Math.max(arg.start.col, arg.end.col),
+  );
+  const coefficients: number[] = [];
+  for (const row of values) {
+    for (const value of row) {
+      if (isError(value)) return value;
+      const numeric = coerceToNumeric(value, ctx.numeric);
+      if (isError(numeric)) return numeric;
+      coefficients.push(ctx.numeric.toApproxNumber(numeric));
+    }
+  }
+  return coefficients;
+}
+
+function sumSquaresFromArgs(
+  args: Parameters<FormulaFunctionDefinition["impl"]>[0],
+  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
+  evaluate: Parameters<FormulaFunctionDefinition["impl"]>[2],
+): number | SpreadsheetError {
+  let total = 0;
+  for (const arg of args) {
+    if (arg.type === "range") {
+      const values = ctx.getRangeValues(
+        arg.start.sheet ?? ctx.currentSheet,
+        Math.min(arg.start.row, arg.end.row),
+        Math.min(arg.start.col, arg.end.col),
+        Math.max(arg.start.row, arg.end.row),
+        Math.max(arg.start.col, arg.end.col),
+      );
+      for (const row of values) {
+        for (const value of row) {
+          if (typeof value === "number") {
+            total += value * value;
+            continue;
+          }
+          if (isNumericValue(value)) {
+            const numeric = ctx.numeric.toApproxNumber(value);
+            total += numeric * numeric;
+          }
+        }
+      }
+      continue;
+    }
+
+    const value = coerceToNumeric(evaluate(arg, ctx), ctx.numeric);
+    if (isError(value)) return value;
+    const numeric = ctx.numeric.toApproxNumber(value);
+    total += numeric * numeric;
+  }
+  return total;
 }
 
 export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
@@ -694,6 +808,109 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
         return ctx.numeric.fromNumber(1);
       }
       return toFiniteResult(combinations(number + chosen - 1, chosen), ctx);
+    },
+  },
+  {
+    id: "gcd",
+    canonicalName: "GCD",
+    category: "math",
+    localizedNames: {
+      en: ["GCD"],
+      fr: ["PGCD"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
+      const values = collectIntegerArgs(args, ctx, evaluate);
+      if (isError(values)) return values;
+      let result = 0;
+      for (const value of values) {
+        if (value < 0) return new SpreadsheetError(ErrorType.NUM);
+        result = greatestCommonDivisor(result, value);
+      }
+      return ctx.numeric.fromNumber(result);
+    },
+  },
+  {
+    id: "lcm",
+    canonicalName: "LCM",
+    category: "math",
+    localizedNames: {
+      en: ["LCM"],
+      fr: ["PPCM"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
+      const values = collectIntegerArgs(args, ctx, evaluate);
+      if (isError(values)) return values;
+      if (values.length === 0) return ctx.numeric.fromNumber(0);
+      let result = 1;
+      for (const value of values) {
+        if (value < 0) return new SpreadsheetError(ErrorType.NUM);
+        result = leastCommonMultiple(result, value);
+        if (!Number.isSafeInteger(result) || result >= 2 ** 53) {
+          return new SpreadsheetError(ErrorType.NUM);
+        }
+      }
+      return ctx.numeric.fromNumber(result);
+    },
+  },
+  {
+    id: "multinomial",
+    canonicalName: "MULTINOMIAL",
+    category: "math",
+    localizedNames: {
+      en: ["MULTINOMIAL"],
+      fr: ["MULTINOMIALE"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
+      const values = collectIntegerArgs(args, ctx, evaluate);
+      if (isError(values)) return values;
+      for (const value of values) {
+        if (value < 0) return new SpreadsheetError(ErrorType.NUM);
+      }
+      return toFiniteResult(multinomial(values), ctx);
+    },
+  },
+  {
+    id: "seriessum",
+    canonicalName: "SERIESSUM",
+    category: "math",
+    localizedNames: {
+      en: ["SERIESSUM"],
+      fr: ["SOMME.SERIES"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 4) return new SpreadsheetError(ErrorType.VALUE);
+      const x = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(x)) return x;
+      const initialPower = getApproxNumberArg(args, 1, ctx, evaluate);
+      if (isError(initialPower)) return initialPower;
+      const step = getApproxNumberArg(args, 2, ctx, evaluate);
+      if (isError(step)) return step;
+      const coefficients = collectSeriesCoefficients(args[3], ctx, evaluate);
+      if (isError(coefficients)) return coefficients;
+
+      let result = 0;
+      for (let index = 0; index < coefficients.length; index += 1) {
+        result += coefficients[index] * Math.pow(x, initialPower + (step * index));
+      }
+      return toFiniteResult(result, ctx);
+    },
+  },
+  {
+    id: "sumsq",
+    canonicalName: "SUMSQ",
+    category: "math",
+    localizedNames: {
+      en: ["SUMSQ"],
+      fr: ["SOMME.CARRES"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
+      const result = sumSquaresFromArgs(args, ctx, evaluate);
+      if (isError(result)) return result;
+      return toFiniteResult(result, ctx);
     },
   },
   {
