@@ -1726,6 +1726,48 @@ describe("evaluator", () => {
       expect(evalFormula("ROWS(WRAPCOLS(A1:E1,9))", cells)).toBe(5);
     });
 
+    it("supports MAKEARRAY, BYROW, and BYCOL lambda semantics", () => {
+      const cells = {
+        "0,0": 1,
+        "0,1": 2,
+        "0,2": 3,
+        "1,0": 4,
+        "1,1": 5,
+        "1,2": 6,
+      };
+
+      let result = evaluate(parse(tokenize("MAKEARRAY(2,3,LAMBDA(r,c,r*c))")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(result.values)).toEqual([
+        [1, 2, 3],
+        [2, 4, 6],
+      ]);
+
+      result = evaluate(parse(tokenize("BYROW(A1:C2,LAMBDA(row,MAX(row)))")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(result.values)).toEqual([
+        [3],
+        [6],
+      ]);
+
+      result = evaluate(parse(tokenize("BYCOL(A1:C2,LAMBDA(col,SUMSQ(col)))")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(result.values)).toEqual([[17, 29, 45]]);
+
+      expect(evalFormula("SUM(MAKEARRAY(2,3,LAMBDA(r,c,r*c)))", cells)).toBe(18);
+      expect(evalFormula("SUM(BYROW(A1:C2,LAMBDA(row,MAX(row))))", cells)).toBe(9);
+      expect(evalFormula("SUM(BYCOL(A1:C2,LAMBDA(col,MAX(col))))", cells)).toBe(15);
+    });
+
     it("returns spreadsheet errors for invalid SEQUENCE dimensions and TRANSPOSE/HSTACK/VSTACK arity", () => {
       let result = evalFormula("SEQUENCE()", {});
       expect(result).toBeInstanceOf(SpreadsheetError);
@@ -1776,6 +1818,22 @@ describe("evaluator", () => {
       result = evalFormula("WRAPCOLS()", {});
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("MAKEARRAY()", {});
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("BYROW()", {});
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("BYCOL()", {});
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("LAMBDA(x,x+1)", {});
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.CALC);
     });
 
     it("returns spreadsheet errors for invalid shaping coordinates", () => {
@@ -1809,6 +1867,26 @@ describe("evaluator", () => {
       result = evalFormula("WRAPCOLS(A1:B1,0)", { "0,0": 1, "0,1": 2 });
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula("MAKEARRAY(0,2,LAMBDA(r,c,1))", cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("MAKEARRAY(2,2,1)", cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("BYROW(A1:B2,1)", cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.CALC);
+
+      result = evalFormula("BYCOL(A1:B2,LAMBDA(x,y,1))", cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("BYROW(A1:B2,LAMBDA(x,x))", cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.CALC);
     });
 
     it("supports SORT and SORTBY array ordering semantics", () => {

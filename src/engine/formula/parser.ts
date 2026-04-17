@@ -253,7 +253,11 @@ export function parse(tokens: Token[]): ASTNode {
         };
       }
 
-      throw new Error(`Unexpected identifier '${token.value}' at position ${token.position}`);
+      return {
+        type: "name",
+        name: token.value,
+        span: { start: startPos, end: startPos + token.value.length },
+      };
     }
 
     // Parenthesized expression

@@ -51,6 +51,7 @@ function walk(node: ASTNode, currentSheet: string, deps: Set<string>): void {
     case "string":
     case "boolean":
     case "omitted":
+    case "name":
     case "error":
       break;
   }

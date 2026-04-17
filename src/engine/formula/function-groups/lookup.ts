@@ -9,12 +9,14 @@ import { getCountArg } from "./shared";
 import {
   createArrayValue,
   createReferenceValue,
+  getArrayLikeScalarValue,
   isArrayLikeValue,
   isReferenceValue,
   toArrayLikeResult,
   type FormulaResult,
   type FormulaReferenceValue,
 } from "../reference-value";
+import { extractLambdaDefinition, invokeLambda } from "../lambda";
 
 type ReferenceData = FormulaReferenceValue;
 type ArrayLikeData = ReturnType<typeof toArrayLikeResult>;
@@ -657,6 +659,34 @@ function createWrappedArrayValue(
     width,
     values,
   });
+}
+
+function evaluateLambdaScalarResult(
+  lambdaArg: ASTNode,
+  lambdaArgs: FormulaResult[],
+  lambdaArity: number,
+  missingLambdaError: ErrorType,
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
+): CellValue | SpreadsheetError {
+  const lambda = extractLambdaDefinition(lambdaArg);
+  if (lambda === null) {
+    return new SpreadsheetError(missingLambdaError);
+  }
+  if (isError(lambda)) return lambda;
+  if (lambda.params.length !== lambdaArity) {
+    return new SpreadsheetError(ErrorType.VALUE, "Incorrect Parameters");
+  }
+
+  const result = invokeLambda(lambda, lambdaArgs, ctx, evaluate);
+  if (isArrayLikeValue(result)) {
+    const scalar = getArrayLikeScalarValue(result);
+    return isError(scalar)
+      ? new SpreadsheetError(ErrorType.CALC)
+      : scalar;
+  }
+
+  return result;
 }
 
 function createHStackArrayValue(sources: ArrayLikeData[]): FormulaResult {
@@ -1465,6 +1495,125 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
 
       const padWith = resolveWrapPadValue(args[2], ctx, evaluate);
       return createWrappedArrayValue(vector, wrapCount, "col", padWith);
+    },
+  },
+  {
+    id: "makearray",
+    canonicalName: "MAKEARRAY",
+    category: "array",
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 3) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const rows = getPositiveCountValueArg(args[0], ctx, evaluate);
+      if (isError(rows) || rows === null) {
+        return rows ?? new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const cols = getPositiveCountValueArg(args[1], ctx, evaluate);
+      if (isError(cols) || cols === null) {
+        return cols ?? new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const values: CellValue[][] = [];
+      for (let rowIndex = 0; rowIndex < rows; rowIndex += 1) {
+        const row: CellValue[] = [];
+        for (let colIndex = 0; colIndex < cols; colIndex += 1) {
+          const value = evaluateLambdaScalarResult(
+            args[2],
+            [
+              ctx.numeric.fromNumber(rowIndex + 1),
+              ctx.numeric.fromNumber(colIndex + 1),
+            ],
+            2,
+            ErrorType.VALUE,
+            ctx,
+            evaluate,
+          );
+          if (isError(value)) return value;
+          row.push(value);
+        }
+        values.push(row);
+      }
+
+      return createArrayValue({
+        height: rows,
+        width: cols,
+        values,
+      });
+    },
+  },
+  {
+    id: "byrow",
+    canonicalName: "BYROW",
+    category: "array",
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 2) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const source = resolveArrayLikeResultOperand(args[0], ctx, evaluate);
+      if (isError(source)) return source;
+
+      const values: CellValue[][] = [];
+      for (let rowIndex = 0; rowIndex < source.height; rowIndex += 1) {
+        const rowSlice = sliceArrayLikeValue(source, rowIndex + 1, 1, 1, source.width);
+        if (isError(rowSlice)) return rowSlice;
+
+        const value = evaluateLambdaScalarResult(
+          args[1],
+          [rowSlice],
+          1,
+          ErrorType.CALC,
+          ctx,
+          evaluate,
+        );
+        if (isError(value)) return value;
+        values.push([value]);
+      }
+
+      return createArrayValue({
+        height: source.height,
+        width: 1,
+        values,
+      });
+    },
+  },
+  {
+    id: "bycol",
+    canonicalName: "BYCOL",
+    category: "array",
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 2) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const source = resolveArrayLikeResultOperand(args[0], ctx, evaluate);
+      if (isError(source)) return source;
+
+      const row: CellValue[] = [];
+      for (let colIndex = 0; colIndex < source.width; colIndex += 1) {
+        const colSlice = sliceArrayLikeValue(source, 1, colIndex + 1, source.height, 1);
+        if (isError(colSlice)) return colSlice;
+
+        const value = evaluateLambdaScalarResult(
+          args[1],
+          [colSlice],
+          1,
+          ErrorType.CALC,
+          ctx,
+          evaluate,
+        );
+        if (isError(value)) return value;
+        row.push(value);
+      }
+
+      return createArrayValue({
+        height: 1,
+        width: source.width,
+        values: [row],
+      });
     },
   },
   {

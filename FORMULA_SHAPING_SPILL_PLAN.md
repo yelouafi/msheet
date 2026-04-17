@@ -72,8 +72,16 @@ Generated: 2026-04-17
   - matched Excel-style `#NUM!` handling for `wrap_count < 1`
   - matched Excel-style default `#N/A` padding plus custom `pad_with` values
   - validated evaluator coverage plus anchor-spill engine coverage for `WRAPROWS` and `WRAPCOLS`
+- Continued the broader array slice yet again:
+  - implemented `MAKEARRAY`
+  - implemented `BYROW`
+  - implemented `BYCOL`
+  - added minimal `LAMBDA` parser/evaluator groundwork for bound name references inside higher-order array helpers
+  - matched Excel-style `MAKEARRAY` positive-dimension validation and lambda arity requirements
+  - matched Excel-style `BYROW` / `BYCOL` lambda-parameter validation plus scalar-result requirements
+  - validated evaluator coverage plus anchor-spill engine coverage for `MAKEARRAY`, `BYROW`, and `BYCOL`
 - Next slice:
-  - continue the broader dynamic-array batch with functions such as `MAKEARRAY`, `BYROW`, and `BYCOL`
+  - continue the lambda-backed array batch with functions such as `MAP`, `REDUCE`, and `SCAN`
 
 ## Concept
 
@@ -492,7 +500,7 @@ Start the next post-batch spill follow-up rather than more work inside this comp
 
 Concrete next implementation move:
 
-1. Continue the broader array batch with functions such as `MAKEARRAY`, `BYROW`, and `BYCOL`
+1. Continue the lambda-backed array batch with functions such as `MAP`, `REDUCE`, and `SCAN`
 2. Revisit the conservative spill-dependency stabilization pass if broader array adoption exposes recalculation edge cases
 3. Decide whether the next parity cleanup should prioritize `COUNT` or the hidden-row/nested semantics in `SUBTOTAL` / `AGGREGATE`
 

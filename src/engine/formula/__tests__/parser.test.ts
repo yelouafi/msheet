@@ -175,6 +175,13 @@ describe("parser", () => {
     }
   });
 
+  it("parses bare identifiers as name references", () => {
+    expect(parseFormula("value")).toMatchObject({
+      type: "name",
+      name: "value",
+    });
+  });
+
   it("parses function calls with multiple args", () => {
     const ast = parseFormula("IF(A1 > 0, A1, 0)");
     expect(ast.type).toBe("functionCall");
@@ -215,6 +222,24 @@ describe("parser", () => {
       expect(ast.args).toMatchObject([
         { type: "number", literal: "1.5" },
         { type: "number", literal: "2" },
+      ]);
+    }
+  });
+
+  it("parses lambda parameter names and body references", () => {
+    const ast = parseFormula("LAMBDA(r,c,r*c)");
+    expect(ast.type).toBe("functionCall");
+    if (ast.type === "functionCall") {
+      expect(ast.functionId).toBe("lambda");
+      expect(ast.args).toMatchObject([
+        { type: "name", name: "r" },
+        { type: "name", name: "c" },
+        {
+          type: "binaryOp",
+          op: "*",
+          left: { type: "name", name: "r" },
+          right: { type: "name", name: "c" },
+        },
       ]);
     }
   });

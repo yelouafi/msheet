@@ -153,6 +153,7 @@ function astContainsVolatileFunction(node: ASTNode): boolean {
     case "string":
     case "boolean":
     case "omitted":
+    case "name":
     case "error":
     case "cellRef":
     case "range":

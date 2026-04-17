@@ -3,6 +3,7 @@ import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { coerceToNumeric } from "../coercion";
 import { isNumericValue } from "../../numeric";
 import { collectNumbers, getCountArg } from "./shared";
+import { isArrayLikeValue } from "../reference-value";
 
 function shiftBase10(value: number, exponent: number): number {
   if (value === 0) return 0;
@@ -304,7 +305,25 @@ function sumSquaresFromArgs(
       continue;
     }
 
-    const value = coerceToNumeric(evaluate(arg, ctx), ctx.numeric);
+    const evaluated = evaluate(arg, ctx);
+    if (isError(evaluated)) return evaluated;
+    if (isArrayLikeValue(evaluated)) {
+      for (const row of evaluated.values) {
+        for (const value of row) {
+          if (typeof value === "number") {
+            total += value * value;
+            continue;
+          }
+          if (isNumericValue(value)) {
+            const numeric = ctx.numeric.toApproxNumber(value);
+            total += numeric * numeric;
+          }
+        }
+      }
+      continue;
+    }
+
+    const value = coerceToNumeric(evaluated, ctx.numeric);
     if (isError(value)) return value;
     const numeric = ctx.numeric.toApproxNumber(value);
     total += numeric * numeric;

@@ -89,6 +89,7 @@ function collectRefsFromAST(node: ASTNode, out: { start: number; end: number; ce
     case "string":
     case "boolean":
     case "omitted":
+    case "name":
     case "error":
       break;
   }

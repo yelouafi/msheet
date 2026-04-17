@@ -3,6 +3,7 @@ import type { EvalContext } from "../evaluator";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { coerceToNumeric, coerceToText, isTruthyValue } from "../coercion";
 import type { FormulaResult } from "../reference-value";
+import { extractLambdaDefinition } from "../lambda";
 
 function valuesAreEqual(
   left: FormulaResult,
@@ -47,6 +48,22 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args) => {
       if (args.length !== 0) return new SpreadsheetError(ErrorType.VALUE);
       return false;
+    },
+  },
+  {
+    id: "lambda",
+    canonicalName: "LAMBDA",
+    category: "logical",
+    impl: (args) => {
+      const lambda = extractLambdaDefinition({
+        type: "functionCall",
+        functionId: "lambda",
+        sourceName: "LAMBDA",
+        args,
+        span: { start: 0, end: 0 },
+      });
+      if (isError(lambda)) return lambda;
+      return new SpreadsheetError(ErrorType.CALC);
     },
   },
   {

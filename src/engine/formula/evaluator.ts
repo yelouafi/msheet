@@ -31,6 +31,7 @@ export interface EvalContext {
   decimalSeparator?: string;
   thousandsSeparator?: string;
   now?: Date;
+  names?: Record<string, FormulaResult>;
 }
 
 export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
@@ -51,6 +52,10 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
 
       case "omitted":
         return new SpreadsheetError(ErrorType.VALUE);
+
+      case "name":
+        return ctx.names?.[node.name.trim().toUpperCase()]
+          ?? new SpreadsheetError(ErrorType.NAME, `Unknown name: ${node.name}`);
 
       case "cellRef": {
         const sheet = node.ref.sheet ?? ctx.currentSheet;

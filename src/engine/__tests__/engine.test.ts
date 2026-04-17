@@ -1521,6 +1521,73 @@ describe("SpreadsheetEngine cell evaluation", () => {
     });
   });
 
+  it("spills MAKEARRAY results from the formula anchor", () => {
+    engine.setCellInput(sheetId, 0, 4, "=MAKEARRAY(2,3,LAMBDA(r,c,r*c))");
+
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(1);
+    expect(cellValue(engine, sheetId, 0, 5)).toBe(2);
+    expect(cellValue(engine, sheetId, 0, 6)).toBe(3);
+    expect(cellValue(engine, sheetId, 1, 4)).toBe(2);
+    expect(cellValue(engine, sheetId, 1, 5)).toBe(4);
+    expect(cellValue(engine, sheetId, 1, 6)).toBe(6);
+    expect(engine.getCellData(sheetId, 0, 4)?.spill).toEqual({
+      kind: "anchor",
+      width: 3,
+      height: 2,
+    });
+    expect(engine.getCellData(sheetId, 1, 6)?.spill).toEqual({
+      kind: "child",
+      anchor: { row: 0, col: 4 },
+    });
+  });
+
+  it("spills BYROW results from the formula anchor", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 0, 1, "2");
+    engine.setCellInput(sheetId, 0, 2, "3");
+    engine.setCellInput(sheetId, 1, 0, "4");
+    engine.setCellInput(sheetId, 1, 1, "5");
+    engine.setCellInput(sheetId, 1, 2, "6");
+
+    engine.setCellInput(sheetId, 4, 4, "=BYROW(A1:C2,LAMBDA(row,MAX(row)))");
+
+    expect(cellValue(engine, sheetId, 4, 4)).toBe(3);
+    expect(cellValue(engine, sheetId, 5, 4)).toBe(6);
+    expect(engine.getCellData(sheetId, 4, 4)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 2,
+    });
+    expect(engine.getCellData(sheetId, 5, 4)?.spill).toEqual({
+      kind: "child",
+      anchor: { row: 4, col: 4 },
+    });
+  });
+
+  it("spills BYCOL results from the formula anchor", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 0, 1, "2");
+    engine.setCellInput(sheetId, 0, 2, "3");
+    engine.setCellInput(sheetId, 1, 0, "4");
+    engine.setCellInput(sheetId, 1, 1, "5");
+    engine.setCellInput(sheetId, 1, 2, "6");
+
+    engine.setCellInput(sheetId, 7, 4, "=BYCOL(A1:C2,LAMBDA(col,SUMSQ(col)))");
+
+    expect(cellValue(engine, sheetId, 7, 4)).toBe(17);
+    expect(cellValue(engine, sheetId, 7, 5)).toBe(29);
+    expect(cellValue(engine, sheetId, 7, 6)).toBe(45);
+    expect(engine.getCellData(sheetId, 7, 4)?.spill).toEqual({
+      kind: "anchor",
+      width: 3,
+      height: 1,
+    });
+    expect(engine.getCellData(sheetId, 7, 6)?.spill).toEqual({
+      kind: "child",
+      anchor: { row: 7, col: 4 },
+    });
+  });
+
   it("spills TAKE results when the row-count argument is omitted", () => {
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 0, 1, "2");
