@@ -564,6 +564,35 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 5, 3)).toBe(125);
   });
 
+  it("evaluates the next xlookup/xmatch batch end to end", () => {
+    engine.setCellInput(sheetId, 0, 0, "apples");
+    engine.setCellInput(sheetId, 0, 1, "10");
+    engine.setCellInput(sheetId, 1, 0, "bananas");
+    engine.setCellInput(sheetId, 1, 1, "20");
+    engine.setCellInput(sheetId, 2, 0, "bananas");
+    engine.setCellInput(sheetId, 2, 1, "25");
+    engine.setCellInput(sheetId, 3, 0, "carrots");
+    engine.setCellInput(sheetId, 3, 1, "30");
+    engine.setCellInput(sheetId, 5, 0, "1");
+    engine.setCellInput(sheetId, 5, 1, "3");
+    engine.setCellInput(sheetId, 5, 2, "5");
+    engine.setCellInput(sheetId, 5, 3, "9");
+    engine.setCellInput(sheetId, 7, 0, "100");
+    engine.setCellInput(sheetId, 7, 1, "125");
+    engine.setCellInput(sheetId, 7, 2, "150");
+    engine.setCellInput(sheetId, 7, 3, "175");
+
+    engine.setCellInput(sheetId, 0, 3, '=XMATCH("bananas",A1:A4,0,-1)');
+    engine.setCellInput(sheetId, 1, 3, '=XLOOKUP("bananas",A1:A4,B1:B4,"missing",0,-1)');
+    engine.setCellInput(sheetId, 2, 3, '=XLOOKUP(6,A6:D6,A8:D8,"missing",-1)');
+    engine.setCellInput(sheetId, 3, 3, '=XLOOKUP("pears",A1:A4,B1:B4,"missing")');
+
+    expect(cellValue(engine, sheetId, 0, 3)).toBe(3);
+    expect(cellValue(engine, sheetId, 1, 3)).toBe(25);
+    expect(cellValue(engine, sheetId, 2, 3)).toBe(150);
+    expect(cellValue(engine, sheetId, 3, 3)).toBe("missing");
+  });
+
   it("canonicalizes and evaluates localized lookup/reference formulas", () => {
     const localizedEngine = createEngine({ locale: "fr-FR" });
     const localizedSheetId = firstSheetId(localizedEngine);
@@ -576,12 +605,18 @@ describe("SpreadsheetEngine cell evaluation", () => {
     localizedEngine.setCellInput(localizedSheetId, 2, 1, "30");
 
     localizedEngine.setCellInput(localizedSheetId, 0, 3, '=RECHERCHEV("ban*";A1:B3;2;FAUX)');
-    localizedEngine.setCellInput(localizedSheetId, 1, 3, '=LIGNE()+COLONNE()');
+    localizedEngine.setCellInput(localizedSheetId, 1, 3, '=RECHERCHEX("ban*";A1:A3;B1:B3;"raté";2)');
+    localizedEngine.setCellInput(localizedSheetId, 2, 3, '=EQUIVX("ban*";A1:A3;2)');
+    localizedEngine.setCellInput(localizedSheetId, 3, 3, '=LIGNE()+COLONNE()');
 
     expect(localizedEngine.getCellData(localizedSheetId, 0, 3)?.input).toBe('=VLOOKUP("ban*",A1:B3,2,FALSE)');
-    expect(localizedEngine.getCellData(localizedSheetId, 1, 3)?.input).toBe("=ROW()+COLUMN()");
+    expect(localizedEngine.getCellData(localizedSheetId, 1, 3)?.input).toBe('=XLOOKUP("ban*",A1:A3,B1:B3,"raté",2)');
+    expect(localizedEngine.getCellData(localizedSheetId, 2, 3)?.input).toBe('=XMATCH("ban*",A1:A3,2)');
+    expect(localizedEngine.getCellData(localizedSheetId, 3, 3)?.input).toBe("=ROW()+COLUMN()");
     expect(cellValue(localizedEngine, localizedSheetId, 0, 3)).toBe(20);
-    expect(cellValue(localizedEngine, localizedSheetId, 1, 3)).toBe(6);
+    expect(cellValue(localizedEngine, localizedSheetId, 1, 3)).toBe(20);
+    expect(cellValue(localizedEngine, localizedSheetId, 2, 3)).toBe(2);
+    expect(cellValue(localizedEngine, localizedSheetId, 3, 3)).toBe(8);
   });
 
   it("evaluates #N/A-aware functions and no-match branches end to end", () => {

@@ -16,6 +16,8 @@ interface ReferenceData {
 }
 
 type MatchMode = -1 | 0 | 1;
+type XMatchMode = -1 | 0 | 1 | 2;
+type SearchMode = -2 | -1 | 1 | 2;
 
 function resolveReferenceData(
   arg: ASTNode,
@@ -129,6 +131,30 @@ function getMatchMode(
   return new SpreadsheetError(ErrorType.VALUE);
 }
 
+function getXMatchMode(
+  arg: ASTNode | undefined,
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => CellValue,
+): XMatchMode | SpreadsheetError {
+  if (!arg) return 0;
+  const raw = getCountArg(evaluate(arg, ctx), ctx);
+  if (isError(raw)) return raw;
+  if (raw === -1 || raw === 0 || raw === 1 || raw === 2) return raw;
+  return new SpreadsheetError(ErrorType.VALUE);
+}
+
+function getSearchMode(
+  arg: ASTNode | undefined,
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => CellValue,
+): SearchMode | SpreadsheetError {
+  if (!arg) return 1;
+  const raw = getCountArg(evaluate(arg, ctx), ctx);
+  if (isError(raw)) return raw;
+  if (raw === -2 || raw === -1 || raw === 1 || raw === 2) return raw;
+  return new SpreadsheetError(ErrorType.VALUE);
+}
+
 function isBlankValue(value: CellValue): boolean {
   return value === null || value === "";
 }
@@ -187,7 +213,11 @@ function valuesEqualExact(
   lookupValue: CellValue,
   candidate: CellValue,
   ctx: EvalContext,
+  options: {
+    allowWildcards?: boolean;
+  } = {},
 ): boolean {
+  const allowWildcards = options.allowWildcards ?? true;
   if (isError(candidate)) return false;
   if (isBlankValue(lookupValue)) return isBlankValue(candidate);
 
@@ -207,10 +237,104 @@ function valuesEqualExact(
 
   const lookupText = String(lookupValue ?? "");
   const candidateText = String(candidate ?? "");
-  if (textHasWildcard(lookupText)) {
+  if (allowWildcards && textHasWildcard(lookupText)) {
     return compileWildcardPattern(lookupText).test(candidateText);
   }
   return lookupText.localeCompare(candidateText, undefined, { sensitivity: "accent" }) === 0;
+}
+
+function getSearchDirection(searchMode: SearchMode): -1 | 1 {
+  return searchMode < 0 ? -1 : 1;
+}
+
+function findExactMatchIndex(
+  lookupValue: CellValue,
+  vector: CellValue[],
+  ctx: EvalContext,
+  direction: -1 | 1,
+  allowWildcards: boolean,
+): number | SpreadsheetError {
+  if (isError(lookupValue)) return lookupValue;
+
+  if (direction === 1) {
+    for (let index = 0; index < vector.length; index++) {
+      if (valuesEqualExact(lookupValue, vector[index], ctx, { allowWildcards })) {
+        return index;
+      }
+    }
+  } else {
+    for (let index = vector.length - 1; index >= 0; index--) {
+      if (valuesEqualExact(lookupValue, vector[index], ctx, { allowWildcards })) {
+        return index;
+      }
+    }
+  }
+
+  return new SpreadsheetError(ErrorType.NA);
+}
+
+function findNearestMatchIndex(
+  lookupValue: CellValue,
+  vector: CellValue[],
+  mode: -1 | 1,
+  ctx: EvalContext,
+): number | SpreadsheetError {
+  if (isError(lookupValue)) return lookupValue;
+
+  let bestIndex = -1;
+  for (let index = 0; index < vector.length; index++) {
+    const candidate = vector[index];
+    const comparison = compareLookupValues(candidate, lookupValue, ctx);
+    if (comparison === null || comparison === 0) continue;
+
+    if (mode === -1 && comparison < 0) {
+      if (bestIndex < 0) {
+        bestIndex = index;
+        continue;
+      }
+      const bestComparison = compareLookupValues(candidate, vector[bestIndex], ctx);
+      if (bestComparison !== null && bestComparison > 0) {
+        bestIndex = index;
+      }
+      continue;
+    }
+
+    if (mode === 1 && comparison > 0) {
+      if (bestIndex < 0) {
+        bestIndex = index;
+        continue;
+      }
+      const bestComparison = compareLookupValues(candidate, vector[bestIndex], ctx);
+      if (bestComparison !== null && bestComparison < 0) {
+        bestIndex = index;
+      }
+    }
+  }
+
+  return bestIndex >= 0 ? bestIndex : new SpreadsheetError(ErrorType.NA);
+}
+
+function findXMatchIndex(
+  lookupValue: CellValue,
+  vector: CellValue[],
+  matchMode: XMatchMode,
+  searchMode: SearchMode,
+  ctx: EvalContext,
+): number | SpreadsheetError {
+  const exact = findExactMatchIndex(
+    lookupValue,
+    vector,
+    ctx,
+    getSearchDirection(searchMode),
+    matchMode === 2,
+  );
+  if (!isError(exact)) return exact;
+
+  if (matchMode === 0 || matchMode === 2) {
+    return exact;
+  }
+
+  return findNearestMatchIndex(lookupValue, vector, matchMode, ctx);
 }
 
 function compareLookupValues(
@@ -501,6 +625,73 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (isError(matchIndex)) return matchIndex;
 
       return table.values[rowIndex - 1]?.[matchIndex] ?? null;
+    },
+  },
+  {
+    id: "xmatch",
+    canonicalName: "XMATCH",
+    category: "lookup",
+    localizedNames: {
+      en: ["XMATCH"],
+      fr: ["EQUIVX"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 2 || args.length > 4) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const vector = getLookupVector(args[1], ctx);
+      if (isError(vector)) return vector;
+
+      const matchMode = getXMatchMode(args[2], ctx, evaluate);
+      if (isError(matchMode)) return matchMode;
+
+      const searchMode = getSearchMode(args[3], ctx, evaluate);
+      if (isError(searchMode)) return searchMode;
+
+      const lookupValue = evaluate(args[0], ctx);
+      const matchIndex = findXMatchIndex(lookupValue, vector, matchMode, searchMode, ctx);
+      return isError(matchIndex) ? matchIndex : matchIndex + 1;
+    },
+  },
+  {
+    id: "xlookup",
+    canonicalName: "XLOOKUP",
+    category: "lookup",
+    localizedNames: {
+      en: ["XLOOKUP"],
+      fr: ["RECHERCHEX"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 3 || args.length > 6) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const lookupVector = getLookupVector(args[1], ctx);
+      if (isError(lookupVector)) return lookupVector;
+
+      const returnVector = getLookupVector(args[2], ctx);
+      if (isError(returnVector)) return returnVector;
+      if (lookupVector.length !== returnVector.length) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const matchMode = getXMatchMode(args[4], ctx, evaluate);
+      if (isError(matchMode)) return matchMode;
+
+      const searchMode = getSearchMode(args[5], ctx, evaluate);
+      if (isError(searchMode)) return searchMode;
+
+      const lookupValue = evaluate(args[0], ctx);
+      const matchIndex = findXMatchIndex(lookupValue, lookupVector, matchMode, searchMode, ctx);
+      if (isError(matchIndex)) {
+        if (matchIndex.type === ErrorType.NA && args[3]) {
+          return evaluate(args[3], ctx);
+        }
+        return matchIndex;
+      }
+
+      return returnVector[matchIndex] ?? null;
     },
   },
 ];

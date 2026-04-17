@@ -731,6 +731,10 @@ describe("evaluator", () => {
       expect(evalFormula("MATCH(6, A6:D6, 1)", cells)).toBe(3);
       expect(evalFormula('VLOOKUP("carrots", A2:B4, 2, FALSE)', cells)).toBe(30);
       expect(evalFormula('HLOOKUP("Q2", A8:C9, 2, FALSE)', cells)).toBe(125);
+      expect(evalFormula('XMATCH("bananas", A2:A4)', cells)).toBe(2);
+      expect(evalFormula('XLOOKUP("carrots", A2:A4, B2:B4)', cells)).toBe(30);
+      expect(evalFormula("XMATCH(6, A6:D6, 1)", cells)).toBe(4);
+      expect(evalFormula("XLOOKUP(6, A6:D6, A9:D9, \"missing\", -1)", cells)).toBe(150);
     });
 
     it("supports localized lookup aliases and wildcard exact matching", () => {
@@ -745,7 +749,26 @@ describe("evaluator", () => {
 
       expect(evalFormula('EQUIV("b*"; A1:A3; 0)', cells, { decimalSeparator: "," })).toBe(2);
       expect(evalFormula('RECHERCHEV("b*"; A1:B3; 2; FAUX)', cells, { decimalSeparator: "," })).toBe(20);
+      expect(evalFormula('EQUIVX("b*"; A1:A3; 2)', cells, { decimalSeparator: "," })).toBe(2);
+      expect(evalFormula('RECHERCHEX("b*"; A1:A3; B1:B3; "raté"; 2)', cells, { decimalSeparator: "," })).toBe(20);
       expect(evalFormula('LIGNE()', cells, { decimalSeparator: "," }, { currentCell: { row: 6, col: 1 } })).toBe(7);
+    });
+
+    it("supports reverse search and not-found branches for xlookup helpers", () => {
+      const cells = {
+        "0,0": "apples",
+        "1,0": "bananas",
+        "2,0": "bananas",
+        "3,0": "carrots",
+        "0,1": 10,
+        "1,1": 20,
+        "2,1": 25,
+        "3,1": 30,
+      };
+
+      expect(evalFormula('XMATCH("bananas", A1:A4, 0, -1)', cells)).toBe(3);
+      expect(evalFormula('XLOOKUP("bananas", A1:A4, B1:B4, "missing", 0, -1)', cells)).toBe(25);
+      expect(evalFormula('XLOOKUP("pears", A1:A4, B1:B4, "missing")', cells)).toBe("missing");
     });
 
     it("returns spreadsheet errors for invalid lookup coordinates and misses", () => {
@@ -767,6 +790,14 @@ describe("evaluator", () => {
       result = evalFormula('VLOOKUP("apples", A1:B2, 3, FALSE)', cells);
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.REF);
+
+      result = evalFormula('XMATCH("apples", A1:A2, 0, 0)', cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula('XLOOKUP("apples", A1:A2, B1:C2)', cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
     });
 
     it("returns #NAME? for unknown functions", () => {
