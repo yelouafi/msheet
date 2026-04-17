@@ -1689,6 +1689,43 @@ describe("evaluator", () => {
       expect(evalFormula("COLUMNS(TOROW(A1:C2,3,TRUE))", cells)).toBe(4);
     });
 
+    it("supports WRAPROWS and WRAPCOLS wrapping, padding, and downstream scalar consumers", () => {
+      const cells = {
+        "0,0": 1,
+        "0,1": 2,
+        "0,2": 3,
+        "0,3": 4,
+        "0,4": 5,
+      };
+
+      let result = evaluate(parse(tokenize('WRAPROWS(A1:E1,3,"x")')), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(result.values)).toEqual([
+        [1, 2, 3],
+        [4, 5, "x"],
+      ]);
+
+      result = evaluate(parse(tokenize("WRAPCOLS(A1:E1,2)")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix([(result.values[0] ?? []).slice(0, 3)])).toEqual([[1, 3, 5]]);
+      expect(unwrapMatrix([(result.values[1] ?? []).slice(0, 2)])).toEqual([[2, 4]]);
+      expect(result.values[1]?.[2]).toBeInstanceOf(SpreadsheetError);
+      expect((result.values[1]?.[2] as SpreadsheetError).type).toBe(ErrorType.NA);
+
+      expect(evalFormula("SUM(WRAPROWS(A1:E1,2,0))", cells)).toBe(15);
+      expect(evalFormula('SUM(WRAPCOLS(A1:E1,2,""))', cells)).toBe(15);
+      expect(evalFormula("ROWS(WRAPROWS(A1:E1,3))", cells)).toBe(2);
+      expect(evalFormula("COLUMNS(WRAPCOLS(A1:E1,2))", cells)).toBe(3);
+      expect(evalFormula("COLUMNS(WRAPROWS(A1:E1,9))", cells)).toBe(5);
+      expect(evalFormula("ROWS(WRAPCOLS(A1:E1,9))", cells)).toBe(5);
+    });
+
     it("returns spreadsheet errors for invalid SEQUENCE dimensions and TRANSPOSE/HSTACK/VSTACK arity", () => {
       let result = evalFormula("SEQUENCE()", {});
       expect(result).toBeInstanceOf(SpreadsheetError);
@@ -1731,6 +1768,14 @@ describe("evaluator", () => {
       });
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.CALC);
+
+      result = evalFormula("WRAPROWS()", {});
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("WRAPCOLS()", {});
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
     });
 
     it("returns spreadsheet errors for invalid shaping coordinates", () => {
@@ -1756,6 +1801,14 @@ describe("evaluator", () => {
       result = evalFormula("CHOOSEROWS(A1:B2,3)", cells);
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("WRAPROWS(A1:B2,2)", cells);
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("WRAPCOLS(A1:B1,0)", { "0,0": 1, "0,1": 2 });
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
     });
 
     it("supports SORT and SORTBY array ordering semantics", () => {

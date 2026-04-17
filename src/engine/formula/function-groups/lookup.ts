@@ -404,6 +404,18 @@ function getFlattenIgnoreArg(
   return new SpreadsheetError(ErrorType.VALUE);
 }
 
+function getPositiveWrapCountArg(
+  arg: ASTNode | undefined,
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
+): number | SpreadsheetError {
+  if (!arg || arg.type === "omitted") return new SpreadsheetError(ErrorType.VALUE);
+  const wrapCount = getCountArg(evaluate(arg, ctx), ctx);
+  if (isError(wrapCount)) return wrapCount;
+  if (wrapCount < 1) return new SpreadsheetError(ErrorType.NUM);
+  return wrapCount;
+}
+
 function resolveTakeSlice(
   size: number,
   count: number | null,
@@ -582,6 +594,69 @@ function createFlattenedArrayValue(
       width: flattened.length,
       values: [flattened],
     });
+}
+
+function getWrapVectorValues(source: ArrayLikeData): CellValue[] | SpreadsheetError {
+  if (source.height === 1) {
+    return source.values[0]?.slice(0, source.width) ?? [];
+  }
+  if (source.width === 1) {
+    return createSequentialIndexes(source.height).map((rowIndex) => {
+      return source.values[rowIndex]?.[0] ?? null;
+    });
+  }
+  return new SpreadsheetError(ErrorType.VALUE);
+}
+
+function resolveWrapPadValue(
+  arg: ASTNode | undefined,
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
+): CellValue | SpreadsheetError {
+  if (!arg || arg.type === "omitted") {
+    return new SpreadsheetError(ErrorType.NA);
+  }
+
+  const value = evaluate(arg, ctx);
+  if (!isArrayLikeValue(value)) return value;
+  if (value.height !== 1 || value.width !== 1) {
+    return new SpreadsheetError(ErrorType.VALUE);
+  }
+  return value.values[0]?.[0] ?? null;
+}
+
+function createWrappedArrayValue(
+  vector: CellValue[],
+  wrapCount: number,
+  orientation: SortAxis,
+  padWith: CellValue,
+): FormulaResult {
+  const height = orientation === "row"
+    ? Math.ceil(vector.length / wrapCount)
+    : Math.min(wrapCount, vector.length);
+  const width = orientation === "row"
+    ? Math.min(wrapCount, vector.length)
+    : Math.ceil(vector.length / wrapCount);
+
+  const values = Array.from({ length: height }, () => {
+    return Array.from({ length: width }, () => padWith);
+  });
+
+  for (let index = 0; index < vector.length; index += 1) {
+    const rowIndex = orientation === "row"
+      ? Math.floor(index / wrapCount)
+      : index % wrapCount;
+    const colIndex = orientation === "row"
+      ? index % wrapCount
+      : Math.floor(index / wrapCount);
+    values[rowIndex]![colIndex] = vector[index] ?? null;
+  }
+
+  return createArrayValue({
+    height,
+    width,
+    values,
+  });
 }
 
 function createHStackArrayValue(sources: ArrayLikeData[]): FormulaResult {
@@ -1346,6 +1421,50 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (isError(scanByColumn)) return scanByColumn;
 
       return createFlattenedArrayValue(source, "row", ignoreMode, scanByColumn);
+    },
+  },
+  {
+    id: "wraprows",
+    canonicalName: "WRAPROWS",
+    category: "array",
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 2 || args.length > 3) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const source = resolveArrayLikeOperand(args[0], ctx, evaluate);
+      if (isError(source)) return source;
+
+      const vector = getWrapVectorValues(source);
+      if (isError(vector)) return vector;
+
+      const wrapCount = getPositiveWrapCountArg(args[1], ctx, evaluate);
+      if (isError(wrapCount)) return wrapCount;
+
+      const padWith = resolveWrapPadValue(args[2], ctx, evaluate);
+      return createWrappedArrayValue(vector, wrapCount, "row", padWith);
+    },
+  },
+  {
+    id: "wrapcols",
+    canonicalName: "WRAPCOLS",
+    category: "array",
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 2 || args.length > 3) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const source = resolveArrayLikeOperand(args[0], ctx, evaluate);
+      if (isError(source)) return source;
+
+      const vector = getWrapVectorValues(source);
+      if (isError(vector)) return vector;
+
+      const wrapCount = getPositiveWrapCountArg(args[1], ctx, evaluate);
+      if (isError(wrapCount)) return wrapCount;
+
+      const padWith = resolveWrapPadValue(args[2], ctx, evaluate);
+      return createWrappedArrayValue(vector, wrapCount, "col", padWith);
     },
   },
   {

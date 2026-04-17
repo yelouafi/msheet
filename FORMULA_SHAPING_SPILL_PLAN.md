@@ -65,8 +65,15 @@ Generated: 2026-04-17
   - matched Excel-style row-major default scanning plus `scan_by_column`
   - parser support now accepts omitted-middle-argument forms such as `TOCOL(A1:C3,,TRUE)` and `TOROW(A1:C3,,TRUE)`
   - validated evaluator coverage plus anchor-spill engine coverage for `TOCOL` and `TOROW`
+- Continued the broader array slice again:
+  - implemented `WRAPROWS`
+  - implemented `WRAPCOLS`
+  - matched Excel-style one-dimensional vector requirements
+  - matched Excel-style `#NUM!` handling for `wrap_count < 1`
+  - matched Excel-style default `#N/A` padding plus custom `pad_with` values
+  - validated evaluator coverage plus anchor-spill engine coverage for `WRAPROWS` and `WRAPCOLS`
 - Next slice:
-  - continue the broader dynamic-array batch with functions such as `WRAPROWS` and `WRAPCOLS`
+  - continue the broader dynamic-array batch with functions such as `MAKEARRAY`, `BYROW`, and `BYCOL`
 
 ## Concept
 
@@ -485,7 +492,7 @@ Start the next post-batch spill follow-up rather than more work inside this comp
 
 Concrete next implementation move:
 
-1. Continue the broader array batch with functions such as `WRAPROWS` and `WRAPCOLS`
+1. Continue the broader array batch with functions such as `MAKEARRAY`, `BYROW`, and `BYCOL`
 2. Revisit the conservative spill-dependency stabilization pass if broader array adoption exposes recalculation edge cases
 3. Decide whether the next parity cleanup should prioritize `COUNT` or the hidden-row/nested semantics in `SUBTOTAL` / `AGGREGATE`
 

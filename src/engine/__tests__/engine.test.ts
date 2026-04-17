@@ -1468,6 +1468,59 @@ describe("SpreadsheetEngine cell evaluation", () => {
     });
   });
 
+  it("spills WRAPROWS results from the formula anchor and pads the last row", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 0, 1, "2");
+    engine.setCellInput(sheetId, 0, 2, "3");
+    engine.setCellInput(sheetId, 0, 3, "4");
+    engine.setCellInput(sheetId, 0, 4, "5");
+
+    engine.setCellInput(sheetId, 4, 0, '=WRAPROWS(A1:E1,3,"x")');
+
+    expect(cellValue(engine, sheetId, 4, 0)).toBe(1);
+    expect(cellValue(engine, sheetId, 4, 1)).toBe(2);
+    expect(cellValue(engine, sheetId, 4, 2)).toBe(3);
+    expect(cellValue(engine, sheetId, 5, 0)).toBe(4);
+    expect(cellValue(engine, sheetId, 5, 1)).toBe(5);
+    expect(cellValue(engine, sheetId, 5, 2)).toBe("x");
+    expect(engine.getCellData(sheetId, 4, 0)?.spill).toEqual({
+      kind: "anchor",
+      width: 3,
+      height: 2,
+    });
+    expect(engine.getCellData(sheetId, 5, 2)?.spill).toEqual({
+      kind: "child",
+      anchor: { row: 4, col: 0 },
+    });
+  });
+
+  it("spills WRAPCOLS results from the formula anchor and pads the last column", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 0, 1, "2");
+    engine.setCellInput(sheetId, 0, 2, "3");
+    engine.setCellInput(sheetId, 0, 3, "4");
+    engine.setCellInput(sheetId, 0, 4, "5");
+
+    engine.setCellInput(sheetId, 7, 0, "=WRAPCOLS(A1:E1,2)");
+
+    expect(cellValue(engine, sheetId, 7, 0)).toBe(1);
+    expect(cellValue(engine, sheetId, 8, 0)).toBe(2);
+    expect(cellValue(engine, sheetId, 7, 1)).toBe(3);
+    expect(cellValue(engine, sheetId, 8, 1)).toBe(4);
+    expect(cellValue(engine, sheetId, 7, 2)).toBe(5);
+    expect(cellValue(engine, sheetId, 8, 2)).toBeInstanceOf(SpreadsheetError);
+    expect((cellValue(engine, sheetId, 8, 2) as SpreadsheetError).type).toBe(ErrorType.NA);
+    expect(engine.getCellData(sheetId, 7, 0)?.spill).toEqual({
+      kind: "anchor",
+      width: 3,
+      height: 2,
+    });
+    expect(engine.getCellData(sheetId, 8, 2)?.spill).toEqual({
+      kind: "child",
+      anchor: { row: 7, col: 0 },
+    });
+  });
+
   it("spills TAKE results when the row-count argument is omitted", () => {
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 0, 1, "2");
