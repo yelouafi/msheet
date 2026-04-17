@@ -3,6 +3,17 @@ import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { coerceToNumeric } from "../coercion";
 import { getCountArg } from "./shared";
 
+function shiftBase10(value: number, exponent: number): number {
+  if (value === 0) return 0;
+  const [mantissa, sourceExponent = "0"] = value.toString().split("e");
+  return Number(`${mantissa}e${Number(sourceExponent) + exponent}`);
+}
+
+function normalizeNearInteger(value: number): number {
+  const nearest = Math.round(value);
+  return Math.abs(value - nearest) < 1e-10 ? nearest : value;
+}
+
 function getNumericArg(
   args: Parameters<FormulaFunctionDefinition["impl"]>[0],
   index: number,
@@ -30,6 +41,24 @@ function toFiniteResult(value: number, ctx: Parameters<FormulaFunctionDefinition
     return new SpreadsheetError(ErrorType.NUM);
   }
   return ctx.numeric.fromNumber(value);
+}
+
+function roundAwayFromZero(value: number, digits: number): number {
+  const shifted = normalizeNearInteger(shiftBase10(Math.abs(value), digits));
+  return Math.sign(value) * shiftBase10(Math.ceil(shifted), -digits);
+}
+
+function roundTowardZero(value: number, digits: number): number {
+  const shifted = normalizeNearInteger(shiftBase10(Math.abs(value), digits));
+  return Math.sign(value) * shiftBase10(Math.floor(shifted), -digits);
+}
+
+function roundAwayToParity(value: number, parity: 0 | 1): number {
+  let rounded = Math.ceil(normalizeNearInteger(Math.abs(value)));
+  if (rounded % 2 !== parity) {
+    rounded += 1;
+  }
+  return Math.sign(value) * rounded;
 }
 
 export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
@@ -79,6 +108,21 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
   },
   {
+    id: "even",
+    canonicalName: "EVEN",
+    category: "math",
+    localizedNames: {
+      en: ["EVEN"],
+      fr: ["PAIR"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      return toFiniteResult(roundAwayToParity(value, 0), ctx);
+    },
+  },
+  {
     id: "round",
     canonicalName: "ROUND",
     category: "math",
@@ -95,6 +139,40 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
         : 0;
       if (isError(digits)) return digits;
       return ctx.numeric.round(value, digits);
+    },
+  },
+  {
+    id: "rounddown",
+    canonicalName: "ROUNDDOWN",
+    category: "math",
+    localizedNames: {
+      en: ["ROUNDDOWN"],
+      fr: ["ARRONDI.INF"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      const digits = getCountArg(evaluate(args[1], ctx), ctx);
+      if (isError(digits)) return digits;
+      return toFiniteResult(roundTowardZero(value, digits), ctx);
+    },
+  },
+  {
+    id: "roundup",
+    canonicalName: "ROUNDUP",
+    category: "math",
+    localizedNames: {
+      en: ["ROUNDUP"],
+      fr: ["ARRONDI.SUP"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      const digits = getCountArg(evaluate(args[1], ctx), ctx);
+      if (isError(digits)) return digits;
+      return toFiniteResult(roundAwayFromZero(value, digits), ctx);
     },
   },
   {
@@ -259,6 +337,58 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (isError(value)) return value;
       if (value < 0) return new SpreadsheetError(ErrorType.NUM);
       return toFiniteResult(Math.sqrt(value), ctx);
+    },
+  },
+  {
+    id: "trunc",
+    canonicalName: "TRUNC",
+    category: "math",
+    localizedNames: {
+      en: ["TRUNC"],
+      fr: ["TRONQUE"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      const digits = args.length === 2
+        ? getCountArg(evaluate(args[1], ctx), ctx)
+        : 0;
+      if (isError(digits)) return digits;
+      return toFiniteResult(roundTowardZero(value, digits), ctx);
+    },
+  },
+  {
+    id: "quotient",
+    canonicalName: "QUOTIENT",
+    category: "math",
+    localizedNames: {
+      en: ["QUOTIENT"],
+      fr: ["QUOTIENT"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
+      const numerator = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(numerator)) return numerator;
+      const denominator = getApproxNumberArg(args, 1, ctx, evaluate);
+      if (isError(denominator)) return denominator;
+      if (denominator === 0) return new SpreadsheetError(ErrorType.DIV0);
+      return toFiniteResult(Math.trunc(normalizeNearInteger(numerator / denominator)), ctx);
+    },
+  },
+  {
+    id: "odd",
+    canonicalName: "ODD",
+    category: "math",
+    localizedNames: {
+      en: ["ODD"],
+      fr: ["IMPAIR"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(value)) return value;
+      return toFiniteResult(roundAwayToParity(value, 1), ctx);
     },
   },
 ];

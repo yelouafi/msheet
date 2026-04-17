@@ -1,6 +1,7 @@
 import type { FormulaFunctionDefinition } from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { isNumericValue } from "../../numeric";
+import { getCountArg } from "./shared";
 
 export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
@@ -128,6 +129,36 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       return typeof evaluate(args[0], ctx) === "boolean";
+    },
+  },
+  {
+    id: "iseven",
+    canonicalName: "ISEVEN",
+    category: "information",
+    localizedNames: {
+      en: ["ISEVEN"],
+      fr: ["EST.PAIR"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getCountArg(evaluate(args[0], ctx), ctx);
+      if (isError(value)) return value;
+      return value % 2 === 0;
+    },
+  },
+  {
+    id: "isodd",
+    canonicalName: "ISODD",
+    category: "information",
+    localizedNames: {
+      en: ["ISODD"],
+      fr: ["EST.IMPAIR"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = getCountArg(evaluate(args[0], ctx), ctx);
+      if (isError(value)) return value;
+      return Math.abs(value % 2) === 1;
     },
   },
   {

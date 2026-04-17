@@ -273,6 +273,21 @@ describe("evaluator", () => {
       expect(evalFormula("POWER(2, 10)")).toBe(1024);
     });
 
+    it("ROUNDUP, ROUNDDOWN, TRUNC, QUOTIENT, EVEN, and ODD", () => {
+      expect(evalFormula("ROUNDUP(3.14159, 3)")).toBe(3.142);
+      expect(evalFormula("ROUNDUP(-3.14159, 1)")).toBe(-3.2);
+      expect(evalFormula("ROUNDDOWN(3.14159, 3)")).toBe(3.141);
+      expect(evalFormula("ROUNDDOWN(-3.14159, 1)")).toBe(-3.1);
+      expect(evalFormula("TRUNC(-8.9)")).toBe(-8);
+      expect(evalFormula("TRUNC(31415.92654, -2)")).toBe(31400);
+      expect(evalFormula("QUOTIENT(5, 2)")).toBe(2);
+      expect(evalFormula("QUOTIENT(-10, 3)")).toBe(-3);
+      expect(evalFormula("EVEN(3)")).toBe(4);
+      expect(evalFormula("EVEN(-1)")).toBe(-2);
+      expect(evalFormula("ODD(1.5)")).toBe(3);
+      expect(evalFormula("ODD(-2)")).toBe(-3);
+    });
+
     it("PI, SQRT, SIGN, EXP, LN, LOG, LOG10, RADIANS, and DEGREES", () => {
       expect(evalFormula("PI()")).toBeCloseTo(Math.PI);
       expect(evalFormula("SQRT(81)")).toBe(9);
@@ -292,6 +307,11 @@ describe("evaluator", () => {
       expect(evalFormula("RACINE(81)", {}, { decimalSeparator: "," })).toBe(9);
       expect(evalFormula("SIGNE(-5)", {}, { decimalSeparator: "," })).toBe(-1);
       expect(evalFormula("DEGRES(PI())", {}, { decimalSeparator: "," })).toBeCloseTo(180);
+      expect(evalFormula("ARRONDI.SUP(3,14159;3)", {}, { decimalSeparator: "," })).toBe(3.142);
+      expect(evalFormula("ARRONDI.INF(-3,14159;1)", {}, { decimalSeparator: "," })).toBe(-3.1);
+      expect(evalFormula("TRONQUE(-8,9)", {}, { decimalSeparator: "," })).toBe(-8);
+      expect(evalFormula("PAIR(1,5)", {}, { decimalSeparator: "," })).toBe(2);
+      expect(evalFormula("IMPAIR(-2)", {}, { decimalSeparator: "," })).toBe(-3);
     });
 
     it("returns #NUM! for invalid scalar math domains", () => {
@@ -310,6 +330,32 @@ describe("evaluator", () => {
       result = evalFormula("LOG10(-10)");
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+    });
+
+    it("ISEVEN and ISODD truncate decimals before checking parity", () => {
+      expect(evalFormula("ISEVEN(2.5)")).toBe(true);
+      expect(evalFormula("ISODD(2.5)")).toBe(false);
+      expect(evalFormula("ISODD(-1)")).toBe(true);
+      expect(evalFormula("ISEVEN(0)")).toBe(true);
+    });
+
+    it("supports localized French parity predicates", () => {
+      expect(evalFormula("EST.PAIR(2,5)", {}, { decimalSeparator: "," })).toBe(true);
+      expect(evalFormula("EST.IMPAIR(-1)", {}, { decimalSeparator: "," })).toBe(true);
+    });
+
+    it("returns spreadsheet errors for invalid rounding/parity inputs", () => {
+      let result = evalFormula("ROUNDUP(1)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("QUOTIENT(1, 0)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.DIV0);
+
+      result = evalFormula('ISEVEN("hello")');
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
     });
 
     it("TRUE and FALSE functions", () => {

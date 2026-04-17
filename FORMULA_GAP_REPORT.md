@@ -17,9 +17,9 @@ Generated: 2026-04-17
 
 ## Snapshot
 
-- Current canonical function registry: 102 worksheet functions in code, spanning aggregates, conversion/parsing, date/time, information, logical, lookup/reference, math, and text.
+- Current canonical function registry: 110 worksheet functions in code, spanning aggregates, conversion/parsing, date/time, information, logical, lookup/reference, math, and text.
 - Normalized backlog in this report: 539 canonical worksheet functions across 13 categories.
-- Current coverage across that normalized backlog: 97 full + 6 partial.
+- Current coverage across that normalized backlog: 105 full + 6 partial.
 - Entirely missing families today: financial, database, engineering, array/spill, and web/import.
 - Formula-platform groundwork now exists for localized function names, locale-driven argument/decimal separators, locale-aware scalar parsing, and volatile evaluation timestamps, which lowers the implementation cost of broad Excel/Sheets catch-up even though it does not change the function-count totals above.
 
@@ -30,9 +30,9 @@ Generated: 2026-04-17
 - Lookup/reference: `CHOOSE`, `COLUMN`, `COLUMNS`, `HLOOKUP`, `INDEX`, `MATCH`, `ROW`, `ROWS`, `VLOOKUP`, `XLOOKUP`, `XMATCH`.
 - Text: `CONCATENATE`, `CONCAT`, `LEFT`, `RIGHT`, `MID`, `LEN`, `CLEAN`, `TRIM`, `EXACT`, `SUBSTITUTE`, `REPLACE`, `FIND`, `SEARCH`, `PROPER`, `REPT`, `UPPER`, `LOWER`, `CHAR`, `CODE`.
 - Date/time: `DATE`, `TIME`, `TODAY`, `NOW`, `YEAR`, `MONTH`, `DAY`, `HOUR`, `MINUTE`, `SECOND`, `WEEKDAY`, `DAYS`, `DATEDIF`, `EDATE`, `EOMONTH`, `WEEKNUM`, `ISOWEEKNUM`.
-- Information: `ISBLANK`, `ISNUMBER`, `ISTEXT`, `ISERROR`, `ISERR`, `ISNA`, `ISLOGICAL`, `ISNONTEXT`, `NA`, `TYPE`.
+- Information: `ISBLANK`, `ISNUMBER`, `ISTEXT`, `ISERROR`, `ISERR`, `ISNA`, `ISLOGICAL`, `ISNONTEXT`, `ISEVEN`, `ISODD`, `NA`, `TYPE`.
 - Conversion / parsing: `N`, `T`, `VALUE`, `DATEVALUE`, `TIMEVALUE`.
-- Math: `ABS`, `DEGREES`, `EXP`, `INT`, `LN`, `LOG`, `LOG10`, `MOD`, `PI`, `POWER`, `RADIANS`, `ROUND`, `SIGN`, `SQRT`.
+- Math: `ABS`, `DEGREES`, `EVEN`, `EXP`, `INT`, `LN`, `LOG`, `LOG10`, `MOD`, `ODD`, `PI`, `POWER`, `QUOTIENT`, `RADIANS`, `ROUND`, `ROUNDDOWN`, `ROUNDUP`, `SIGN`, `SQRT`, `TRUNC`.
 - Function-name resolution now supports canonical English names plus localized French aliases, with formulas stored internally in canonical English form.
 - Formula syntax already present outside the function registry: arithmetic operators `+ - * / ^`, comparison operators `= <> > >= < <=`, string concatenation via `&`, percent postfix, ranges, cross-sheet refs, boolean literals `TRUE` / `FALSE` plus French `VRAI` / `FAUX`, and error literals including `#N/A` and `#NUM!`.
 - Formula separator dialect now follows the numeric decimal separator: if the decimal separator is `,`, function arguments use `;`; otherwise function arguments use `,`. Inputs are canonicalized to internal English/comma/dot-decimal form on storage.
@@ -49,9 +49,9 @@ The categories below are lightly normalized from the two vendor catalogs. Excel 
 
 `ADDRESS`, `AREAS`, `CHOOSE` 🟡, `COLUMN` ✅, `COLUMNS` ✅, `FORMULATEXT`, `GETPIVOTDATA`, `GROUPBY`, `HLOOKUP` ✅, `INDEX` 🟡, `INDIRECT`, `LOOKUP`, `MATCH` ✅, `OFFSET`, `PIVOTBY`, `ROW` ✅, `ROWS` ✅, `RTD`, `VLOOKUP` ✅, `XLOOKUP` 🟡, `XMATCH` ✅
 
-### Math & Trig (83 total; 18 full, 1 partial)
+### Math & Trig (83 total; 24 full, 1 partial)
 
-`ABS` ✅, `ACOS`, `ACOSH`, `ACOT`, `ACOTH`, `AGGREGATE` 🟡, `ARABIC`, `ASIN`, `ASINH`, `ATAN`, `ATAN2`, `ATANH`, `BASE`, `CEILING`, `CEILING.MATH`, `CEILING.MATHS`, `CEILING.PRECISE`, `COMBIN`, `COMBINA`, `COS`, `COSH`, `COT`, `COTH`, `CSC`, `CSCH`, `DECIMAL`, `DEGREES` ✅, `ERFC`, `ERFC.PRECISE`, `EVEN`, `EXP` ✅, `FACT`, `FACTDOUBLE`, `FLOOR`, `FLOOR.MATH`, `FLOOR.PRECISE`, `GAMMALN`, `GAMMALN.PRECISE`, `GCD`, `IMLN`, `IMPOWER`, `IMSQRT`, `INT` ✅, `ISEVEN`, `ISO.CEILING`, `ISODD`, `LCM`, `LN` ✅, `LOG` ✅, `LOG10` ✅, `MOD` ✅, `MROUND`, `MULTINOMIAL`, `MUNIT`, `ODD`, `PERCENTOF`, `PI` ✅, `POWER` ✅, `PRODUCT` ✅, `QUOTIENT`, `RADIANS` ✅, `RAND`, `RANDARRAY`, `RANDBETWEEN`, `ROMAN`, `ROUND` ✅, `ROUNDDOWN`, `ROUNDUP`, `SEC`, `SECH`, `SERIESSUM`, `SIGN` ✅, `SIN`, `SINH`, `SQRT` ✅, `SQRTPI`, `SUM` ✅, `SUMIF` ✅, `SUMIFS` ✅, `SUMSQ`, `TAN`, `TANH`, `TRUNC`
+`ABS` ✅, `ACOS`, `ACOSH`, `ACOT`, `ACOTH`, `AGGREGATE` 🟡, `ARABIC`, `ASIN`, `ASINH`, `ATAN`, `ATAN2`, `ATANH`, `BASE`, `CEILING`, `CEILING.MATH`, `CEILING.MATHS`, `CEILING.PRECISE`, `COMBIN`, `COMBINA`, `COS`, `COSH`, `COT`, `COTH`, `CSC`, `CSCH`, `DECIMAL`, `DEGREES` ✅, `ERFC`, `ERFC.PRECISE`, `EVEN` ✅, `EXP` ✅, `FACT`, `FACTDOUBLE`, `FLOOR`, `FLOOR.MATH`, `FLOOR.PRECISE`, `GAMMALN`, `GAMMALN.PRECISE`, `GCD`, `IMLN`, `IMPOWER`, `IMSQRT`, `INT` ✅, `ISEVEN`, `ISO.CEILING`, `ISODD`, `LCM`, `LN` ✅, `LOG` ✅, `LOG10` ✅, `MOD` ✅, `MROUND`, `MULTINOMIAL`, `MUNIT`, `ODD` ✅, `PERCENTOF`, `PI` ✅, `POWER` ✅, `PRODUCT` ✅, `QUOTIENT` ✅, `RADIANS` ✅, `RAND`, `RANDARRAY`, `RANDBETWEEN`, `ROMAN`, `ROUND` ✅, `ROUNDDOWN` ✅, `ROUNDUP` ✅, `SEC`, `SECH`, `SERIESSUM`, `SIGN` ✅, `SIN`, `SINH`, `SQRT` ✅, `SQRTPI`, `SUM` ✅, `SUMIF` ✅, `SUMIFS` ✅, `SUMSQ`, `TAN`, `TANH`, `TRUNC` ✅
 
 ### Statistical (143 total; 9 full, 1 partial)
 
@@ -69,9 +69,9 @@ The categories below are lightly normalized from the two vendor catalogs. Excel 
 
 `ACCRINT`, `ACCRINTM`, `AMORDEGRC`, `AMORLINC`, `COUPDAYBS`, `COUPDAYS`, `COUPDAYSNC`, `COUPNCD`, `COUPNUM`, `COUPPCD`, `CUMIPMT`, `CUMPRINC`, `DB`, `DDB`, `DISC`, `DOLLARDE`, `DOLLARFR`, `DURATION`, `EFFECT`, `FV`, `FVSCHEDULE`, `INTRATE`, `IPMT`, `IRR`, `ISPMT`, `MDURATION`, `MIRR`, `NOMINAL`, `NPER`, `NPV`, `ODDFPRICE`, `ODDFYIELD`, `ODDLPRICE`, `ODDLYIELD`, `PDURATION`, `PMT`, `PPMT`, `PRICE`, `PRICEDISC`, `PRICEMAT`, `PV`, `RATE`, `RECEIVED`, `RRI`, `SLN`, `SYD`, `TBILLEQ`, `TBILLPRICE`, `TBILLYIELD`, `VDB`, `XIRR`, `XNPV`, `YIELD`, `YIELDDISC`, `YIELDMAT`
 
-### Information (22 total; 10 full, 0 partial)
+### Information (22 total; 12 full, 0 partial)
 
-`CELL`, `ERROR.TYPE`, `INFO`, `ISBLANK` ✅, `ISDATE`, `ISEMAIL`, `ISERR` ✅, `ISERROR` ✅, `ISEVEN`, `ISFORMULA`, `ISLOGICAL` ✅, `ISNA` ✅, `ISNONTEXT` ✅, `ISNUMBER` ✅, `ISODD`, `ISOMITTED`, `ISREF`, `ISTEXT` ✅, `NA` ✅, `SHEETS`, `STOCKHISTORY`, `TYPE` ✅
+`CELL`, `ERROR.TYPE`, `INFO`, `ISBLANK` ✅, `ISDATE`, `ISEMAIL`, `ISERR` ✅, `ISERROR` ✅, `ISEVEN` ✅, `ISFORMULA`, `ISLOGICAL` ✅, `ISNA` ✅, `ISNONTEXT` ✅, `ISNUMBER` ✅, `ISODD` ✅, `ISOMITTED`, `ISREF`, `ISTEXT` ✅, `NA` ✅, `SHEETS`, `STOCKHISTORY`, `TYPE` ✅
 
 ### Database (12 total; 0 full, 0 partial)
 

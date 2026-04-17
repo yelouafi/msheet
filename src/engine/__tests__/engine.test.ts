@@ -572,6 +572,53 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(localizedEngine, localizedSheetId, 0, 2)).toBeCloseTo(180);
   });
 
+  it("evaluates the next scalar rounding/parity batch end to end", () => {
+    engine.setCellInput(sheetId, 0, 0, "=ROUNDUP(3.14159,3)");
+    engine.setCellInput(sheetId, 0, 1, "=ROUNDDOWN(-3.14159,1)");
+    engine.setCellInput(sheetId, 0, 2, "=TRUNC(31415.92654,-2)");
+    engine.setCellInput(sheetId, 1, 0, "=QUOTIENT(-10,3)");
+    engine.setCellInput(sheetId, 1, 1, "=EVEN(1.5)+ODD(-2)");
+    engine.setCellInput(sheetId, 1, 2, "=ISEVEN(2.5)");
+    engine.setCellInput(sheetId, 2, 0, "=ISODD(-1)");
+
+    expect(cellValue(engine, sheetId, 0, 0)).toBe(3.142);
+    expect(cellValue(engine, sheetId, 0, 1)).toBe(-3.1);
+    expect(cellValue(engine, sheetId, 0, 2)).toBe(31400);
+    expect(cellValue(engine, sheetId, 1, 0)).toBe(-3);
+    expect(cellValue(engine, sheetId, 1, 1)).toBe(-1);
+    expect(cellValue(engine, sheetId, 1, 2)).toBe(true);
+    expect(cellValue(engine, sheetId, 2, 0)).toBe(true);
+  });
+
+  it("canonicalizes and evaluates localized scalar rounding/parity formulas", () => {
+    const localizedEngine = createEngine({ locale: "fr-FR" });
+    const localizedSheetId = firstSheetId(localizedEngine);
+
+    localizedEngine.setCellInput(localizedSheetId, 0, 0, "=ARRONDI.SUP(3,14159;3)");
+    localizedEngine.setCellInput(localizedSheetId, 0, 1, "=ARRONDI.INF(-3,14159;1)");
+    localizedEngine.setCellInput(localizedSheetId, 0, 2, "=TRONQUE(31415,92654;-2)");
+    localizedEngine.setCellInput(localizedSheetId, 1, 0, "=PAIR(1,5)");
+    localizedEngine.setCellInput(localizedSheetId, 1, 1, "=IMPAIR(-2)");
+    localizedEngine.setCellInput(localizedSheetId, 1, 2, "=EST.PAIR(2,5)");
+    localizedEngine.setCellInput(localizedSheetId, 2, 0, "=EST.IMPAIR(-1)");
+
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 0)?.input).toBe("=ROUNDUP(3.14159,3)");
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 1)?.input).toBe("=ROUNDDOWN(-3.14159,1)");
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 2)?.input).toBe("=TRUNC(31415.92654,-2)");
+    expect(localizedEngine.getCellData(localizedSheetId, 1, 0)?.input).toBe("=EVEN(1.5)");
+    expect(localizedEngine.getCellData(localizedSheetId, 1, 1)?.input).toBe("=ODD(-2)");
+    expect(localizedEngine.getCellData(localizedSheetId, 1, 2)?.input).toBe("=ISEVEN(2.5)");
+    expect(localizedEngine.getCellData(localizedSheetId, 2, 0)?.input).toBe("=ISODD(-1)");
+
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 0)).toBe(3.142);
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 1)).toBe(-3.1);
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 2)).toBe(31400);
+    expect(cellValue(localizedEngine, localizedSheetId, 1, 0)).toBe(2);
+    expect(cellValue(localizedEngine, localizedSheetId, 1, 1)).toBe(-3);
+    expect(cellValue(localizedEngine, localizedSheetId, 1, 2)).toBe(true);
+    expect(cellValue(localizedEngine, localizedSheetId, 2, 0)).toBe(true);
+  });
+
   it("evaluates the next lookup/reference batch end to end", () => {
     engine.setCellInput(sheetId, 1, 0, "apples");
     engine.setCellInput(sheetId, 1, 1, "10");
