@@ -38,10 +38,10 @@ Generated: 2026-04-17
 | Information | 22 | 12 | 0 | 10 |
 | Database | 12 | 0 | 0 | 12 |
 | Engineering | 56 | 0 | 0 | 56 |
-| Array / Spill / Lambda | 42 | 6 | 2 | 34 |
+| Array / Spill / Lambda | 42 | 9 | 0 | 33 |
 | Conversion / Parsing | 17 | 5 | 1 | 11 |
 | Web / External / Google-specific | 17 | 0 | 0 | 17 |
-| **Total** | **539** | **168** | **6** | **365** |
+| **Total** | **539** | **171** | **4** | **364** |
 
 ### Current msheet Formula Surface
 
@@ -105,9 +105,9 @@ The categories below are lightly normalized from the two vendor catalogs. Excel 
 
 `BESSELI`, `BESSELJ`, `BESSELK`, `BESSELY`, `BIN2DEC`, `BIN2HEX`, `BIN2OCT`, `BITAND`, `BITLSHIFT`, `BITOR`, `BITRSHIFT`, `BITXOR`, `COMPLEX`, `DEC2BIN`, `DEC2HEX`, `DEC2OCT`, `DELTA`, `ERF`, `ERF.PRECISE`, `ERFC`, `ERFC.PRECISE`, `GESTEP`, `HEX2BIN`, `HEX2DEC`, `HEX2OCT`, `IMABS`, `IMAGINARY`, `IMARGUMENT`, `IMCONJUGATE`, `IMCOS`, `IMCOSH`, `IMCOT`, `IMCOTH`, `IMCSC`, `IMCSCH`, `IMDIV`, `IMEXP`, `IMLN`, `IMLOG`, `IMLOG10`, `IMLOG2`, `IMPOWER`, `IMPRODUCT`, `IMREAL`, `IMSEC`, `IMSECH`, `IMSIN`, `IMSINH`, `IMSQRT`, `IMSUB`, `IMSUM`, `IMTAN`, `IMTANH`, `OCT2BIN`, `OCT2DEC`, `OCT2HEX`
 
-### Array / Spill / Lambda (42 total; 8 full, 0 partial)
+### Array / Spill / Lambda (42 total; 9 full, 0 partial)
 
-`ARRAYFORMULA`, `ARRAYTOTEXT`, `ARRAY_CONSTRAIN`, `BYCOL`, `BYROW`, `CHOOSECOLS` ✅, `CHOOSEROWS` ✅, `DROP` ✅, `EXPAND`, `FILTER` ✅, `FLATTEN`, `FREQUENCY`, `GROWTH`, `HSTACK`, `LINEST`, `LOGEST`, `MAKEARRAY`, `MAP`, `MDETERM`, `MINVERSE`, `MMULT`, `RANDARRAY`, `REDUCE`, `SCAN`, `SEQUENCE` ✅, `SORT` ✅, `SORTBY` ✅, `SORTN`, `SUMPRODUCT`, `SUMX2MY2`, `SUMX2PY2`, `SUMXMY2`, `TAKE` ✅, `TOCOL`, `TOROW`, `TRANSPOSE`, `TREND`, `TRIMRANGE`, `UNIQUE` ✅, `VSTACK`, `WRAPCOLS`, `WRAPROWS`
+`ARRAYFORMULA`, `ARRAYTOTEXT`, `ARRAY_CONSTRAIN`, `BYCOL`, `BYROW`, `CHOOSECOLS` ✅, `CHOOSEROWS` ✅, `DROP` ✅, `EXPAND`, `FILTER` ✅, `FLATTEN`, `FREQUENCY`, `GROWTH`, `HSTACK`, `LINEST`, `LOGEST`, `MAKEARRAY`, `MAP`, `MDETERM`, `MINVERSE`, `MMULT`, `RANDARRAY`, `REDUCE`, `SCAN`, `SEQUENCE` ✅, `SORT` ✅, `SORTBY` ✅, `SORTN`, `SUMPRODUCT`, `SUMX2MY2`, `SUMX2PY2`, `SUMXMY2`, `TAKE` ✅, `TOCOL`, `TOROW`, `TRANSPOSE` ✅, `TREND`, `TRIMRANGE`, `UNIQUE` ✅, `VSTACK`, `WRAPCOLS`, `WRAPROWS`
 
 ### Conversion / Parsing (17 total; 5 full, 1 partial)
 
@@ -120,7 +120,7 @@ The categories below are lightly normalized from the two vendor catalogs. Excel 
 ## Recommended Catch-up Order
 
 1. Partial-parity cleanup after the shaping batch: richer `COUNT` scalar semantics and full hidden-row/nested semantics for `SUBTOTAL` / `AGGREGATE`.
-2. Broader array-spill function family after the shaping batch: `ARRAYFORMULA`, `TRANSPOSE`, `HSTACK`, `VSTACK`, `TOCOL`, `TOROW`, `WRAPROWS`, `WRAPCOLS`, `MAKEARRAY`, `BYROW`, `BYCOL`.
+2. Broader array-spill function family after the shaping batch: `ARRAYFORMULA`, `HSTACK`, `VSTACK`, `TOCOL`, `TOROW`, `WRAPROWS`, `WRAPCOLS`, `MAKEARRAY`, `BYROW`, `BYCOL`.
 3. Optional UI parity polish after the current spill exposure layer: richer Excel-style spill affordances if we want to go beyond the existing anchor-resolution and spill-footprint outline behavior.
 
 ## Notes on Partial Flags

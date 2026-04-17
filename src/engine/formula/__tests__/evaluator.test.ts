@@ -1521,7 +1521,33 @@ describe("evaluator", () => {
       expect(evalFormula("SUM(SEQUENCE(2,2,5,0))")).toBe(20);
     });
 
-    it("returns spreadsheet errors for invalid SEQUENCE dimensions", () => {
+    it("supports TRANSPOSE orientation changes and downstream scalar consumers", () => {
+      const cells = {
+        "0,0": 1,
+        "0,1": 2,
+        "0,2": 3,
+        "1,0": 4,
+        "1,1": 5,
+        "1,2": 6,
+      };
+
+      const result = evaluate(parse(tokenize("TRANSPOSE(A1:C2)")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(result.values)).toEqual([
+        [1, 4],
+        [2, 5],
+        [3, 6],
+      ]);
+
+      expect(evalFormula("SUM(TRANSPOSE(A1:C2))", cells)).toBe(21);
+      expect(evalFormula("ROWS(TRANSPOSE(A1:C2))", cells)).toBe(3);
+      expect(evalFormula("COLUMNS(TRANSPOSE(A1:C2))", cells)).toBe(2);
+    });
+
+    it("returns spreadsheet errors for invalid SEQUENCE dimensions and TRANSPOSE arity", () => {
       let result = evalFormula("SEQUENCE()", {});
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
@@ -1531,6 +1557,10 @@ describe("evaluator", () => {
       expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
 
       result = evalFormula("SEQUENCE(2,-1)", {});
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("TRANSPOSE()", {});
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
     });

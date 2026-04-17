@@ -476,6 +476,24 @@ function createSequenceArrayValue(
   });
 }
 
+function createTransposedArrayValue(source: ArrayLikeData): FormulaResult {
+  const values: CellValue[][] = [];
+
+  for (let colIndex = 0; colIndex < source.width; colIndex += 1) {
+    const row: CellValue[] = [];
+    for (let rowIndex = 0; rowIndex < source.height; rowIndex += 1) {
+      row.push(source.values[rowIndex]?.[colIndex] ?? null);
+    }
+    values.push(row);
+  }
+
+  return createArrayValue({
+    height: source.width,
+    width: source.height,
+    values,
+  });
+}
+
 function createSequentialIndexes(length: number): number[] {
   return Array.from({ length }, (_, index) => index);
 }
@@ -1125,6 +1143,21 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         stepArg ?? ctx.numeric.fromNumber(1),
         ctx,
       );
+    },
+  },
+  {
+    id: "transpose",
+    canonicalName: "TRANSPOSE",
+    category: "array",
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const source = resolveArrayLikeOperand(args[0], ctx, evaluate);
+      if (isError(source)) return source;
+
+      return createTransposedArrayValue(source);
     },
   },
   {

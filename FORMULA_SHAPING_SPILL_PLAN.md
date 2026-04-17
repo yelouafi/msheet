@@ -49,11 +49,13 @@ Generated: 2026-04-17
   - computed return arrays now slice and spill through the same dynamic-array result pipeline
 - Started the next broader array slice:
   - implemented `SEQUENCE`
-  - matched Excel-style defaults for omitted `columns`, `start`, and `step`
+  - implemented `TRANSPOSE`
+  - matched Excel-style defaults for `SEQUENCE` omitted `columns`, `start`, and `step`
+  - matched Excel-style row/column axis swapping for `TRANSPOSE`
   - parser support now accepts omitted-argument forms such as `SEQUENCE(,4,,2)`
-  - validated evaluator coverage plus anchor-spill engine coverage for `SEQUENCE`
+  - validated evaluator coverage plus anchor-spill engine coverage for `SEQUENCE` and `TRANSPOSE`
 - Next slice:
-  - continue the broader dynamic-array batch with functions such as `TRANSPOSE`, `HSTACK`, and `VSTACK`
+  - continue the broader dynamic-array batch with functions such as `HSTACK` and `VSTACK`
 
 ## Concept
 
@@ -472,7 +474,7 @@ Start the next post-batch spill follow-up rather than more work inside this comp
 
 Concrete next implementation move:
 
-1. Continue the broader array batch with functions such as `TRANSPOSE`, `HSTACK`, or `VSTACK`
+1. Continue the broader array batch with functions such as `HSTACK` or `VSTACK`
 2. Revisit the conservative spill-dependency stabilization pass if broader array adoption exposes recalculation edge cases
 3. Decide whether the next parity cleanup should prioritize `COUNT` or the hidden-row/nested semantics in `SUBTOTAL` / `AGGREGATE`
 
@@ -489,4 +491,4 @@ Why this is the right next slice:
 - The first spill slice is intentionally conservative: it uses derived spill child cells plus a stabilization pass rather than a deeper spill-specific dependency graph.
 - The UI now has an initial Excel-style spill exposure layer too: the formula bar stays anchored to the spill owner, and the spill footprint is rendered with a contrasted secondary outline.
 - The shipped simple shape slice no longer has the blank-middle-argument caveat: cols-only `TAKE` / `DROP` forms now parse and run through the existing evaluator and spill platform.
-- Once this platform exists, it also lowers the cost of the remaining dynamic-array batch listed in the gap report: `ARRAYFORMULA`, `TRANSPOSE`, `HSTACK`, `VSTACK`, `TOCOL`, `TOROW`, `WRAPROWS`, `WRAPCOLS`, `MAKEARRAY`, `BYROW`, `BYCOL`.
+- Once this platform exists, it also lowers the cost of the remaining dynamic-array batch listed in the gap report: `ARRAYFORMULA`, `HSTACK`, `VSTACK`, `TOCOL`, `TOROW`, `WRAPROWS`, `WRAPCOLS`, `MAKEARRAY`, `BYROW`, `BYCOL`.
