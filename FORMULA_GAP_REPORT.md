@@ -1,14 +1,17 @@
 # Spreadsheet Function Gap Report
 
-Generated: 2026-04-17
+Generated: 2026-04-18
 
 ## Scope
 
 - Goal: compare `msheet`'s current formula surface against the mainstream Excel + Google Sheets worksheet-function surface, then turn that into a roadmap-friendly backlog.
+- This file is the canonical planning document for formula parity. The conformity audit, batch docs, and review-finding notes are supporting evidence that should feed this backlog rather than act as separate roadmaps.
 - Near-term shaping/spill implementation direction: when Excel and Google Sheets differ, `msheet` now follows Excel semantics for this batch.
 - Explicit non-goal: we do not plan to emulate Excel's legacy machine-code-page behavior for `CHAR` / `CODE`. The current JS/Unicode-oriented behavior is acceptable for now; if we expand text-encoding coverage later, prefer Unicode-first functions such as `UNICHAR` / `UNICODE` rather than ANSI/Mac code-page fidelity.
 - Locale/time policy: browser / `Intl` inference is acceptable as the default source for locale-sensitive parsing and formatting, as long as users can explicitly override settings such as date order, decimal separators, thousands separators, currency symbol, and later time zone if needed. Exact parity with desktop Excel's OS-level regional customization is not a roadmap requirement.
 - Current engine inventory source: [`src/engine/formula/functions.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/functions.ts:1), plus parser/evaluator support in [`src/engine/formula/evaluator.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/evaluator.ts:1).
+- Supporting evidence sources: the implemented-function evidence sweep consolidated below, per-batch evidence docs in [`docs/formula-function-conformity-audit/`](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit), the forward-looking unsupported-function evidence set in [`docs/formula-function-unsupported/`](/Users/yelouafi/cod/demos/msheet/docs/formula-function-unsupported), and audit corrections in [`audit-review-findings.md`](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/audit-review-findings.md:1).
+- Previous dedicated top-level docs for array lifting, shaping/spill, and implemented-function conformity have been folded into this report. Those files should now act only as short redirect/history notes, not parallel planning documents.
 - Official catalogs used as primary sources: [Google Sheets function list](https://support.google.com/docs/table/25273?hl=en-GB), [Excel functions by category](https://support.microsoft.com/en-us/office/excel-functions-by-category-5f91f4e9-7b42-46d2-9bd1-63f26a86c0eb).
 - Excel source last-published date observed in page metadata: 2026-02-26.
 
@@ -25,6 +28,7 @@ Generated: 2026-04-17
 - Normalized backlog in this report: 539 canonical worksheet functions across 13 categories.
 - Current coverage across that normalized backlog: 180 full + 2 partial.
 - Entirely missing worksheet-function families today: financial, database, engineering, and web/import.
+- Current implemented-function evidence sweep: 203 audited function rows across 9 batch reports, with the audit currently distributing them as 58 `Aligned`, 1 `Aligned (Google baseline)`, 72 `Mostly aligned`, 34 `Partially aligned`, 33 `Diverges`, and 5 `Needs deeper verification`.
 - Formula-platform groundwork now includes localized function names, locale-driven argument/decimal separators, locale-aware scalar parsing, volatile evaluation timestamps, an Excel-style spill foundation, array-lifted comparison evaluation, shared opt-in array-lifting helpers, split `CellValue` vs `FormulaResult` coercion helpers, a broader dynamic-array batch, and a much broader scalar-function lifting milestone: richer formula result types, `#SPILL!`, `#CALC!` for empty dynamic-array slices, spill projection from the anchor cell, spill-child dependency stabilization, implemented `FILTER` / `SORT` / `SORTBY` / `UNIQUE` / `CHOOSECOLS` / `CHOOSEROWS` / `TAKE` / `DROP` / `SEQUENCE` / `TRANSPOSE` / `HSTACK` / `VSTACK` / `TOCOL` / `TOROW` / `WRAPROWS` / `WRAPCOLS` / `MAKEARRAY` / `BYROW` / `BYCOL` / `MAP` / `REDUCE` / `SCAN`, lifted text/info helpers, lifted logical branching helpers, lifted binary operators, and lifted unary math/date/conversion/trig helpers.
 
 ### Category Summary
@@ -95,6 +99,104 @@ Note: category rows intentionally follow overlapping vendor buckets; the `Total`
   - [`src/engine/formula/reference-value.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/reference-value.ts:1)
   - [`src/engine/formula/evaluator.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/evaluator.ts:1)
   - representative remaining scalar call sites in [`src/engine/formula/function-groups/logical.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/logical.ts:1) plus the smaller remaining text tail in [`src/engine/formula/function-groups/text.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/text.ts:1), along with any later unary helpers in [`src/engine/formula/function-groups/math.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/math.ts:1), [`src/engine/formula/function-groups/date.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/date.ts:1), and [`src/engine/formula/function-groups/conversion.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/conversion.ts:1)
+
+## Delivered Foundations
+
+### Shaping / spill platform
+
+- The engine now has a real dynamic-array result pipeline instead of scalarizing every final formula result.
+- Delivered foundation pieces include:
+  - richer formula result typing for scalar, reference, and computed-array outputs
+  - Excel-style spill projection from the anchor cell
+  - `#SPILL!` for blocked targets and `#CALC!` for empty dynamic-array slices
+  - spill-child metadata plus conservative dependency stabilization
+  - anchor-first edit/selection behavior so spill children resolve back to the formula cell
+- Implemented shaping / spill function surface now includes `FILTER`, `SORT`, `SORTBY`, `UNIQUE`, `TAKE`, `DROP`, `CHOOSECOLS`, `CHOOSEROWS`, `SEQUENCE`, `TRANSPOSE`, `HSTACK`, `VSTACK`, `TOCOL`, `TOROW`, `WRAPROWS`, `WRAPCOLS`, `MAKEARRAY`, `BYROW`, `BYCOL`, `MAP`, `REDUCE`, and `SCAN`.
+- Remaining work is no longer "build the spill engine"; it is function-level parity cleanup, tighter shape/error contracts, and selective UI validation around the already-shipped platform.
+
+### Array lifting / scalar composition
+
+- The engine now has shared opt-in lifting infrastructure plus a split between cell-level coercion and scalarized `FormulaResult` coercion.
+- Delivered lifting coverage now includes:
+  - comparison plus arithmetic/concatenation operators `+`, `-`, `*`, `/`, `^`, and `&`
+  - text helpers such as `SEARCH`, `FIND`, `LEN`, `LOWER`, `UPPER`, `TRIM`, `CLEAN`, `EXACT`, `LEFT`, `RIGHT`, `MID`, `SUBSTITUTE`, `REPLACE`, `PROPER`, `REPT`, `CHAR`, `CODE`, `T`, `ARABIC`, and `ROMAN`
+  - information helpers `ISNUMBER`, `ISTEXT`, `ISERROR`, `ISERR`, `ISNA`, and `ISBLANK`
+  - logical branching helpers `IF`, `IFERROR`, `IFNA`, `NOT`, `IFS`, and `SWITCH`
+  - unary/binary math, date, and conversion helpers including `ABS`, `SQRT`, `SQRTPI`, `SIGN`, `EXP`, `LN`, `LOG`, `LOG10`, `MOD`, `POWER`, `QUOTIENT`, `ATAN2`, trig families, significance-rounding helpers, `INT`, `TRUNC`, `YEAR`, `MONTH`, `DAY`, `VALUE`, `DATEVALUE`, and `TIMEVALUE`
+- The remaining tail is now mostly policy and parity cleanup rather than missing infrastructure: reducer-style logical helpers still stay conservative, some scalar-only helpers still do not lift, and advanced broadcasting remains intentionally out of scope.
+
+## Implemented-Function Evidence Sweep
+
+- The implemented-function conformity sweep currently covers `203` audited function rows across `9` batch reports.
+- Use the batch docs under [`docs/formula-function-conformity-audit/`](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit) for per-function evidence and citations; use the summary below for project-level planning.
+
+### Status Totals
+
+| Status | Count |
+| --- | ---: |
+| `Aligned` | 58 |
+| `Aligned (Google baseline)` | 1 |
+| `Mostly aligned` | 72 |
+| `Partially aligned` | 34 |
+| `Diverges` | 33 |
+| `Needs deeper verification` | 5 |
+
+### Batch Index
+
+| Batch | Scope | Functions | Status Mix | Report |
+| --- | --- | ---: | --- | --- |
+| 1 | Aggregates | 16 | `6 Mostly`, `7 Partially`, `3 Diverges` | [batch-1-aggregates.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-1-aggregates.md) |
+| 2 | Conversion + Date | 29 | `2 Aligned`, `1 Google baseline`, `13 Mostly`, `11 Partially`, `1 Diverges`, `1 Verify` | [batch-2-conversion-date.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-2-conversion-date.md) |
+| 3 | Information + Logical | 28 | `9 Aligned`, `4 Mostly`, `5 Partially`, `9 Diverges`, `1 Verify` | [batch-3-information-logical.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-3-information-logical.md) |
+| 4 | Text | 27 | `5 Aligned`, `9 Mostly`, `1 Partially`, `12 Diverges` | [batch-4-text.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-4-text.md) |
+| 5 | Lookup / Dynamic Arrays | 32 | `5 Aligned`, `16 Mostly`, `7 Partially`, `4 Diverges` | [batch-5-lookup-arrays.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-5-lookup-arrays.md) |
+| 6 | Classic Lookup / Match | 5 | `3 Mostly`, `2 Partially` | [batch-6-lookup-match.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-6-lookup-match.md) |
+| 7 | Math: Trig + Unary Numeric | 29 | `22 Aligned`, `6 Mostly`, `1 Verify` | [batch-7-math-trig-unary.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-7-math-trig-unary.md) |
+| 8 | Math: Rounding + Combinatorics | 26 | `8 Aligned`, `13 Mostly`, `1 Partially`, `3 Diverges`, `1 Verify` | [batch-8-math-rounding-combinatorics.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-8-math-rounding-combinatorics.md) |
+| 9 | Math: Logs + Random + Core Numeric | 11 | `7 Aligned`, `2 Mostly`, `1 Diverges`, `1 Verify` | [batch-9-math-core.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-9-math-core.md) |
+
+### Highest-Priority Implemented-Function Gaps
+
+- Date-system compatibility is still the broadest foundational mismatch: pre-March-1900 behavior and the fake `1900-02-29` contract diverge across multiple date functions.
+- Aggregate coercion remains too broad for Excel parity, especially for referenced numeric text and referenced logical values.
+- `SUBTOTAL` and `AGGREGATE` are materially incomplete on function-number coverage, hidden-row semantics, and option behavior.
+- `SEARCH`, `CONCATENATE`, `TRIM`, `CHAR`, and `CODE` remain high-visibility text mismatches.
+- `INDEX`, approximate matching, and `XMATCH` / `XLOOKUP` binary-search modes still need lookup-semantics cleanup.
+- `FILTER` include-mask coercion is too permissive, and several remaining scalar-only helpers still diverge from Excel lifting behavior.
+- Numeric edge-contract mismatches remain in places where the docs are specific, especially `POWER`, reciprocal trig bounds, `ROUND`, and parts of the numeric error surface.
+- Engine-wide tokenizer support for `{a,b;c,d}` array-constant literals is still a real cross-cutting gap that affects multiple audited functions and examples.
+- Locale/OS parser coupling for `VALUE`, `DATEVALUE`, and `TIMEVALUE` remains a known secondary gap; our browser/override policy is acceptable for product direction, but it is not literal Excel parity.
+
+## Unsupported-Function Evidence Set
+
+- Detailed vendor-spec evidence for currently-unimplemented functions lives in [`docs/formula-function-unsupported/`](/Users/yelouafi/cod/demos/msheet/docs/formula-function-unsupported) (see the [index](/Users/yelouafi/cod/demos/msheet/docs/formula-function-unsupported/README.md) for batch breakdown and cross-cutting findings).
+- That set is a forward-looking evidence ledger, not a competing roadmap. It normalizes signature/semantics/error-contract/array-shape documentation per function plus 1–3 candidate harness cases, so later conformity-harness work can start from pre-digested vendor contracts rather than re-researching Microsoft / Google docs.
+- Scope covers roughly 350+ worksheet functions across 15 batches (financial, statistical, engineering, database, lookup/reference, information, LAMBDA, array/matrix, text, conversion/parsing, and web/external). Source policy matches the implemented-function audit: Microsoft Support primary, Google Sheets secondary where Microsoft is missing or the function is Google-native, other sources labeled explicitly.
+- When a function moves from unsupported to implemented, port its entry out of `docs/formula-function-unsupported/` into a batch doc under `docs/formula-function-conformity-audit/` and update the relevant row in this report.
+
+## Consolidated Planning Model
+
+- Treat this report as the single place for roadmap scope, prioritization, non-goals, and cross-cutting parity themes.
+- Treat the batch docs under [`docs/formula-function-conformity-audit/`](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit) as the detailed evidence ledger for already-implemented functions, not as a second backlog.
+- Treat [`docs/formula-function-unsupported/`](/Users/yelouafi/cod/demos/msheet/docs/formula-function-unsupported) as the detailed evidence ledger for not-yet-implemented functions. It is supporting evidence, not a competing roadmap.
+- Treat array lifting / spill behavior, coercion policy, parser gaps, locale coupling, lookup semantics, and error contracts as parity axes inside this backlog. They should not fork into separate planning documents just because they cut across many functions.
+- When an audit batch surfaces a rating correction, missing function row, or new engine-wide gap, fold the planning consequence back into this file and leave the batch docs at function-evidence granularity.
+- Temporary review artifacts such as [`audit-review-findings.md`](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/audit-review-findings.md:1) are useful for reconciliation work, but they should converge back into either this report or the batch evidence docs once incorporated.
+
+## Harness-Driven Execution Policy
+
+- Formula parity work should begin with deterministic headless cases in [`src/engine/formula/__tests__/conformity-audit/`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/conformity-audit), then flow outward into implementation and documentation updates.
+- Prefer the audit harness in [`harness.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/conformity-audit/harness.ts:1) over ad hoc test helpers. The harness now gives us a fixed default locale/date/number context, injectable clocks, parse/tokenize-to-`#VALUE!` normalization, `excelSerial(...)` for pre-1900 expectations, and explicit `conformityTarget` labels.
+- Use `conformityTarget: "excel"` as the default, `google-baseline` for intentional non-Excel functions such as `EPOCHTODATE`, `browser-policy` for accepted browser/`Intl` behavior, and `excluded` for documented non-goals such as legacy code-page fidelity.
+- Keep locale/time-sensitive tests deterministic unless the purpose of the case is to exercise override or browser-policy behavior. The audit harness should model a stable baseline first and only opt into host-sensitive behavior explicitly.
+- If a function is listed in a batch evidence table, it should have at least one corresponding harness case in that batch's test file. The coverage gate exists to stop doc/test drift, including for not-yet-implemented functions that are intentionally documented as gaps.
+- UI/rendering-layer behavior is not a formula-parity target, so it should not drive conformity harness design unless a future metadata function is explicitly scoped.
+- Preferred sequence for parity work:
+  1. Add or tighten the deterministic audit-harness case.
+  2. Implement the engine change.
+  3. Re-run the narrow conformity batch and any directly-related headless engine tests.
+  4. Update the batch evidence doc.
+  5. Update this gap report if the change affects prioritization, track wording, or project scope.
 
 ## Category Inventory
 

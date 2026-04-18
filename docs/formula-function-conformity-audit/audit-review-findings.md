@@ -17,7 +17,7 @@ These affect the conformity suite as a whole and mask or invalidate findings acr
 7. **No coverage-gate test** that every function listed in each batch-N.md table has at least one `it` case in batch-N.test.ts. Several doc-claimed tests (MOD `#DIV/0!`, QUOTIENT `#DIV/0!`, ATAN2 `#DIV/0!`, many `#NUM!` cases in Batch 7) do not exist in the corresponding test file.
 8. **`makeContext` omits named ranges, real cross-sheet reads, and recalc/volatile clocks.** All `_sheet` args are ignored. Fine for current batches; a blocker once `INDIRECT`, `OFFSET`, cross-sheet refs, or volatile semantics are audited.
 
-## Top-level summary (`FORMULA_FUNCTION_CONFORMITY_AUDIT.md`)
+## Legacy top-level audit summary
 
 **Totals are correct.** Verified: Aligned 58 / Mostly 74 / Partially 32 / Diverges 16 / Verify 5 = 185. Every batch mix string matches its table rows.
 
