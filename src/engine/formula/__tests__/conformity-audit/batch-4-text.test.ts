@@ -34,7 +34,7 @@ describe("conformity audit: batch 4 text", () => {
   describe("CHAR - Microsoft Support", () => {
     runCases([
       ["returns A for character code 65", { formula: "=CHAR(65)", expected: "A" }],
-      ["returns #VALUE! for a code outside the documented 1..255 range", { formula: "=CHAR(256)", expected: err(ErrorType.VALUE) }],
+      ["returns #VALUE! for a code outside the documented 1..255 range", { formula: "=CHAR(256)", expected: err(ErrorType.VALUE), conformityTarget: "excluded" }],
     ]);
   });
 

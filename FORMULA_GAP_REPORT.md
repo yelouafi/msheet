@@ -6,6 +6,8 @@ Generated: 2026-04-17
 
 - Goal: compare `msheet`'s current formula surface against the mainstream Excel + Google Sheets worksheet-function surface, then turn that into a roadmap-friendly backlog.
 - Near-term shaping/spill implementation direction: when Excel and Google Sheets differ, `msheet` now follows Excel semantics for this batch.
+- Explicit non-goal: we do not plan to emulate Excel's legacy machine-code-page behavior for `CHAR` / `CODE`. The current JS/Unicode-oriented behavior is acceptable for now; if we expand text-encoding coverage later, prefer Unicode-first functions such as `UNICHAR` / `UNICODE` rather than ANSI/Mac code-page fidelity.
+- Locale/time policy: browser / `Intl` inference is acceptable as the default source for locale-sensitive parsing and formatting, as long as users can explicitly override settings such as date order, decimal separators, thousands separators, currency symbol, and later time zone if needed. Exact parity with desktop Excel's OS-level regional customization is not a roadmap requirement.
 - Current engine inventory source: [`src/engine/formula/functions.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/functions.ts:1), plus parser/evaluator support in [`src/engine/formula/evaluator.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/evaluator.ts:1).
 - Official catalogs used as primary sources: [Google Sheets function list](https://support.google.com/docs/table/25273?hl=en-GB), [Excel functions by category](https://support.microsoft.com/en-us/office/excel-functions-by-category-5f91f4e9-7b42-46d2-9bd1-63f26a86c0eb).
 - Excel source last-published date observed in page metadata: 2026-02-26.
@@ -166,5 +168,9 @@ The categories below are lightly normalized from the two vendor catalogs. Excel 
 ## Excluded From the Main Backlog
 
 - Excel compatibility aliases and legacy duplicates were not used to inflate the main backlog, even though they remain relevant for import compatibility.
+- Legacy Excel code-page fidelity for `CHAR` / `CODE` is intentionally excluded from the roadmap backlog; this project is not targeting ANSI/Mac charset emulation as a parity goal.
+- More broadly, we are not currently targeting the smaller family of legacy compatibility-text surfaces whose value is mostly import fidelity rather than modern spreadsheet authoring: byte-count / DBCS variants such as `LEFTB`, `RIGHTB`, `MIDB`, `LENB`, `FINDB`, `SEARCHB`, `REPLACEB`, plus older East-Asian compatibility helpers such as `ASC`, `DBCS`, and `PHONETIC`.
+- Legacy semantic oddities that still matter for mainstream formula compatibility (for example `DATEDIF`, old `CEILING` / `FLOOR` sign rules, or serial-date quirks) are still tracked elsewhere in the audit backlog; this exclusion is only about low-priority compatibility-only surfaces.
+- We do not currently intend to support formula semantics that depend on the UI/rendering layer rather than workbook data and formula inputs: font metrics, rendered text measurement, viewport/layout state, or visual row-height / column-width effects are out of scope as parity targets. If explicit metadata functions such as `CELL(...)` are ever scoped later, they should be treated as a separate product decision rather than implied by general formula parity.
 - Excel cube/add-in buckets and Google's operator pseudo-functions were excluded because they are not the right near-term target for worksheet parity.
 - If we want a second-pass report focused on import compatibility, we should add a dedicated appendix for legacy aliases like `BETADIST`, `CHIDIST`, and `CONFIDENCE`.

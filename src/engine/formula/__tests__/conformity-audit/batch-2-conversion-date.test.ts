@@ -312,9 +312,9 @@ describe("conformity audit: batch 2 conversion and date", () => {
 
   describe("EPOCHTODATE - Google Sheets baseline (non-Excel)", () => {
     runCases([
-      ["converts a Unix-seconds epoch to a serial date", { formula: "=EPOCHTODATE(1609459200,1)", expected: dateSerial(2021, 1, 1) }],
-      ["converts milliseconds when unit=2", { formula: "=EPOCHTODATE(1609459200000,2)", expected: dateSerial(2021, 1, 1) }],
-      ["rejects negative epoch values", { formula: "=EPOCHTODATE(-1,1)", expected: err(ErrorType.NUM) }],
+      ["converts a Unix-seconds epoch to a serial date", { formula: "=EPOCHTODATE(1609459200,1)", expected: dateSerial(2021, 1, 1), conformityTarget: "google-baseline" }],
+      ["converts milliseconds when unit=2", { formula: "=EPOCHTODATE(1609459200000,2)", expected: dateSerial(2021, 1, 1), conformityTarget: "google-baseline" }],
+      ["rejects negative epoch values", { formula: "=EPOCHTODATE(-1,1)", expected: err(ErrorType.NUM), conformityTarget: "google-baseline" }],
     ]);
   });
 });

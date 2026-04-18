@@ -31,6 +31,12 @@ export interface AuditContextOptions {
   };
 }
 
+export type AuditConformityTarget =
+  | "excel"
+  | "google-baseline"
+  | "browser-policy"
+  | "excluded";
+
 export interface AuditFormulaCase {
   formula: string;
   expected: AuditExpected;
@@ -38,6 +44,7 @@ export interface AuditFormulaCase {
   cells?: Record<string, InputScalar>;
   dialect?: FormulaDialectOptions;
   context?: AuditContextOptions;
+  conformityTarget?: AuditConformityTarget;
 }
 
 export type AuditExpected =
@@ -64,6 +71,13 @@ interface AuditApproxExpectation {
   digits?: number;
 }
 
+const DEFAULT_AUDIT_CONTEXT = {
+  locale: "en-US",
+  dateOrderPreference: "mdy" as const,
+  decimalSeparator: ".",
+  thousandsSeparator: ",",
+};
+
 function toCellValue(value: InputScalar): CellValue {
   return typeof value === "number" ? numberBackend.fromNumber(value) : value;
 }
@@ -89,10 +103,13 @@ function makeContext(
     currentSheet: "Sheet1",
     currentCell: options.currentCell ?? { row: 0, col: 0 },
     numeric: numberBackend,
-    locale: options.locale,
-    dateOrderPreference: options.dateOrderPreference ?? "browser",
-    decimalSeparator: options.decimalSeparator,
-    thousandsSeparator: options.thousandsSeparator,
+    locale: options.locale ?? DEFAULT_AUDIT_CONTEXT.locale,
+    dateOrderPreference:
+      options.dateOrderPreference ?? DEFAULT_AUDIT_CONTEXT.dateOrderPreference,
+    decimalSeparator:
+      options.decimalSeparator ?? DEFAULT_AUDIT_CONTEXT.decimalSeparator,
+    thousandsSeparator:
+      options.thousandsSeparator ?? DEFAULT_AUDIT_CONTEXT.thousandsSeparator,
     now: options.now,
     getCellValue(_sheet: string, row: number, col: number): CellValue {
       const key = `${row},${col}`;
@@ -144,23 +161,61 @@ function evaluateFormula(caseSpec: AuditFormulaCase) {
   return evaluate(ast, makeContext(cells, caseSpec.context));
 }
 
+function getConformityTarget(caseSpec: AuditFormulaCase): AuditConformityTarget {
+  return caseSpec.conformityTarget ?? "excel";
+}
+
+function formatCaseLabel(caseSpec: AuditFormulaCase): string {
+  return `${caseSpec.formula} (target: ${getConformityTarget(caseSpec)})`;
+}
+
+function describeScalarValue(value: CellValue): string {
+  if (value instanceof SpreadsheetError) return value.type;
+  if (value === null) return "blank";
+  if (typeof value === "string") return JSON.stringify(value);
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  return Object.prototype.toString.call(value);
+}
+
+function describeResult(result: ReturnType<typeof evaluateFormula>): string {
+  if (isArrayValue(result) || isReferenceValue(result)) {
+    return `${result.kind} ${result.height}x${result.width}`;
+  }
+  return describeScalarValue(unwrapCellValue(result) as CellValue);
+}
+
 function expectMatrix(
   actual: CellValue[][],
   expected: AuditMatrixExpectation["values"],
+  caseLabel: string,
 ) {
   const actualMatrix = unwrapMatrix(actual);
-  expect(actualMatrix).toHaveLength(expected.length);
+  expect(actualMatrix, `${caseLabel}: matrix row count`).toHaveLength(
+    expected.length,
+  );
 
   for (let row = 0; row < expected.length; row++) {
-    expect(actualMatrix[row]).toHaveLength(expected[row].length);
+    expect(
+      actualMatrix[row],
+      `${caseLabel}: row ${row + 1} width`,
+    ).toHaveLength(expected[row].length);
     for (let col = 0; col < expected[row].length; col++) {
       const actualCell = actualMatrix[row][col];
       const expectedCell = expected[row][col];
       if (isErrorExpectation(expectedCell)) {
-        expect(actualCell).toBeInstanceOf(SpreadsheetError);
-        expect((actualCell as SpreadsheetError).type).toBe(expectedCell.error);
+        expect(
+          actualCell,
+          `${caseLabel}: cell [${row + 1}, ${col + 1}] should be ${expectedCell.error}`,
+        ).toBeInstanceOf(SpreadsheetError);
+        expect(
+          (actualCell as SpreadsheetError).type,
+          `${caseLabel}: cell [${row + 1}, ${col + 1}] error type`,
+        ).toBe(expectedCell.error);
       } else {
-        expect(actualCell).toEqual(expectedCell);
+        expect(
+          actualCell,
+          `${caseLabel}: cell [${row + 1}, ${col + 1}] value`,
+        ).toEqual(expectedCell);
       }
     }
   }
@@ -195,17 +250,28 @@ function isMatrixExpectation(value: unknown): value is AuditMatrixExpectation {
 
 export function runAuditCase(caseSpec: AuditFormulaCase) {
   const result = evaluateFormula(caseSpec);
+  const caseLabel = formatCaseLabel(caseSpec);
 
   if (isErrorExpectation(caseSpec.expected)) {
-    expect(result).toBeInstanceOf(SpreadsheetError);
-    expect((result as SpreadsheetError).type).toBe(caseSpec.expected.error);
+    expect(
+      result,
+      `${caseLabel}: expected ${caseSpec.expected.error}, got ${describeResult(result)}`,
+    ).toBeInstanceOf(SpreadsheetError);
+    expect(
+      (result as SpreadsheetError).type,
+      `${caseLabel}: error type`,
+    ).toBe(caseSpec.expected.error);
     return;
   }
 
   if (isApproxExpectation(caseSpec.expected)) {
     const scalar = unwrapCellValue(result) as CellValue;
-    expect(typeof scalar).toBe("number");
-    expect(scalar as number).toBeCloseTo(
+    if (typeof scalar !== "number") {
+      throw new Error(
+        `${caseLabel}: expected numeric scalar close to ${caseSpec.expected.value}, got ${describeResult(result)}`,
+      );
+    }
+    expect(scalar, `${caseLabel}: approximate value`).toBeCloseTo(
       caseSpec.expected.value,
       caseSpec.expected.digits ?? 10,
     );
@@ -214,14 +280,19 @@ export function runAuditCase(caseSpec: AuditFormulaCase) {
 
   if (isMatrixExpectation(caseSpec.expected)) {
     if (isArrayValue(result) || isReferenceValue(result)) {
-      expectMatrix(result.values, caseSpec.expected.values);
+      expectMatrix(result.values, caseSpec.expected.values, caseLabel);
       return;
     }
-    throw new Error("Expected an array or reference result");
+    throw new Error(
+      `${caseLabel}: expected an array or reference result, got ${describeResult(result)}`,
+    );
   }
 
   const scalar = unwrapCellValue(result) as CellValue;
-  expect(scalar).toEqual(caseSpec.expected);
+  expect(
+    scalar,
+    `${caseLabel}: scalar value (resolved from ${describeResult(result)})`,
+  ).toEqual(caseSpec.expected);
 }
 
 export function err(error: ErrorType): AuditErrorExpectation {
