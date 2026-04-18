@@ -39,6 +39,7 @@ describe("EVEN - Microsoft Support", () => {
     ["rounds 3 up to the nearest even integer", { formula: "=EVEN(3)", expected: 4 }],
     ["keeps 2 at the same even integer", { formula: "=EVEN(2)", expected: 2 }],
     ["rounds -1 away from zero to the nearest even integer", { formula: "=EVEN(-1)", expected: -2 }],
+    ["keeps 0 at 0 per MS docs", { formula: "=EVEN(0)", expected: 0 }],
   ]);
 });
 
@@ -151,6 +152,19 @@ describe("MROUND - Microsoft Support", () => {
       { formula: "=MROUND(1.3, 0.2)", expected: sourceApprox("1.4") },
     ],
     ["returns #NUM! when the arguments have different signs", { formula: "=MROUND(5, -2)", expected: numError }],
+    [
+      "returns #NUM! when the multiple is zero (Excel contract)",
+      { formula: "=MROUND(5, 0)", expected: numError },
+    ],
+  ]);
+});
+
+describe("CEILING sign-mismatch - Microsoft Support", () => {
+  auditCases([
+    [
+      "legacy CEILING errors on mixed signs per MS docs",
+      { formula: "=CEILING(-5, 2)", expected: numError },
+    ],
   ]);
 });
 
@@ -161,6 +175,18 @@ describe("FACT - Microsoft Support", () => {
     ["returns 1 for FACT(0)", { formula: "=FACT(0)", expected: 1 }],
     ["returns #NUM! for a negative input", { formula: "=FACT(-1)", expected: numError }],
     ["returns 1 for FACT(1)", { formula: "=FACT(1)", expected: 1 }],
+    [
+      "returns #NUM! on any negative fractional input (truncation must not precede domain check)",
+      { formula: "=FACT(-0.5)", expected: numError },
+    ],
+    [
+      "computes FACT(170) near the IEEE-754 boundary",
+      { formula: "=FACT(170)", expected: sourceApprox("7.257415615307994e306") },
+    ],
+    [
+      "returns #NUM! for FACT(171) (overflow past Number.MAX_VALUE)",
+      { formula: "=FACT(171)", expected: numError },
+    ],
   ]);
 });
 
@@ -168,12 +194,24 @@ describe("FACTDOUBLE - Microsoft Support", () => {
   auditCases([
     ["returns the double factorial of 6", { formula: "=FACTDOUBLE(6)", expected: 48 }],
     ["returns the double factorial of 7", { formula: "=FACTDOUBLE(7)", expected: 105 }],
+    [
+      "returns #NUM! on any negative fractional input (truncation must not precede domain check)",
+      { formula: "=FACTDOUBLE(-0.5)", expected: numError },
+    ],
   ]);
 });
 
 describe("COMBIN - Microsoft Support", () => {
   auditCases([
     ["returns the number of two-person teams from 8 candidates", { formula: "=COMBIN(8,2)", expected: 28 }],
+    [
+      "returns #NUM! when number_chosen exceeds number",
+      { formula: "=COMBIN(3,5)", expected: numError },
+    ],
+    [
+      "returns #NUM! on any negative fractional input (truncation must not precede domain check)",
+      { formula: "=COMBIN(-0.5, 0)", expected: numError },
+    ],
   ]);
 });
 
@@ -286,5 +324,40 @@ describe("ODD - Microsoft Support", () => {
     ["rounds 2 up to the nearest odd integer", { formula: "=ODD(2)", expected: 3 }],
     ["keeps -1 at the same odd integer", { formula: "=ODD(-1)", expected: -1 }],
     ["rounds -2 away from zero to the nearest odd integer", { formula: "=ODD(-2)", expected: -3 }],
+    [
+      "rounds 0 up to 1 per MS docs (documents roundAwayToParity sign-zero bug)",
+      { formula: "=ODD(0)", expected: 1 },
+    ],
+  ]);
+});
+
+describe("INT / TRUNC distinguisher - Microsoft Support", () => {
+  auditCases([
+    ["INT(-2.5) rounds toward negative infinity", { formula: "=INT(-2.5)", expected: -3 }],
+    ["TRUNC(-2.5) truncates toward zero", { formula: "=TRUNC(-2.5)", expected: -2 }],
+    ["INT(2.5) rounds down to 2", { formula: "=INT(2.5)", expected: 2 }],
+    ["TRUNC(2.5) truncates to 2", { formula: "=TRUNC(2.5)", expected: 2 }],
+    [
+      "TRUNC with omitted num_digits defaults to 0",
+      { formula: "=TRUNC(2.5678)", expected: 2 },
+    ],
+  ]);
+});
+
+describe("PERMUT - Microsoft Support", () => {
+  auditCases([
+    [
+      "returns the number of 2-permutations of 5 (documents unimplemented PERMUT)",
+      { formula: "=PERMUT(5,2)", expected: 20 },
+    ],
+  ]);
+});
+
+describe("PERMUTATIONA - Microsoft Support", () => {
+  auditCases([
+    [
+      "returns the number of 2-permutations with repetition of 3 (documents unimplemented PERMUTATIONA)",
+      { formula: "=PERMUTATIONA(3,2)", expected: 9 },
+    ],
   ]);
 });

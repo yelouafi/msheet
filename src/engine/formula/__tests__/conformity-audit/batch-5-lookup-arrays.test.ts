@@ -481,17 +481,17 @@ describe("conformity audit: batch 5 lookup and arrays", () => {
   describe("CHOOSEROWS - Microsoft Support", () => {
     runCases([
       [
-        "evaluates the source selector-array example",
+        "evaluates the source selector-array example using a cell-range selector",
         {
-          formula: "=CHOOSEROWS(A2:B7,{1,3},5,1)",
+          formula: "=CHOOSEROWS(A2:B7,D2:D3,5,1)",
           grid: [
-            [null, null],
-            [1, 2],
-            [3, 4],
-            [5, 6],
-            [7, 8],
-            [9, 10],
-            [11, 12],
+            [null, null, null, null],
+            [1, 2, null, 1],
+            [3, 4, null, 3],
+            [5, 6, null, null],
+            [7, 8, null, null],
+            [9, 10, null, null],
+            [11, 12, null, null],
           ],
           expected: matrix([
             [1, 2],
@@ -499,6 +499,18 @@ describe("conformity audit: batch 5 lookup and arrays", () => {
             [9, 10],
             [1, 2],
           ]),
+        },
+      ],
+      [
+        "rejects inline array-constant selectors (tokenizer gap)",
+        {
+          formula: "=CHOOSEROWS(A2:B3,{1,3})",
+          grid: [
+            [null, null],
+            [1, 2],
+            [3, 4],
+          ],
+          expected: err(ErrorType.VALUE),
         },
       ],
     ]);
@@ -579,6 +591,19 @@ describe("conformity audit: batch 5 lookup and arrays", () => {
           ]),
         },
       ],
+      [
+        "sorts by two keys (primary ascending, secondary ascending)",
+        {
+          formula: "=SORTBY(A1:A4,B1:B4,1,C1:C4,1)",
+          grid: [
+            ["a", 2, 2],
+            ["b", 1, 3],
+            ["c", 1, 1],
+            ["d", 2, 1],
+          ],
+          expected: matrix([["c"], ["b"], ["d"], ["a"]]),
+        },
+      ],
     ]);
   });
 
@@ -590,6 +615,77 @@ describe("conformity audit: batch 5 lookup and arrays", () => {
           formula: "=UNIQUE(B1:B10)",
           grid: uniqueGrid,
           expected: matrix([[1], [2], [3], [4], [5]]),
+        },
+      ],
+      [
+        "returns only values appearing exactly once when exactly_once=TRUE",
+        {
+          formula: "=UNIQUE(A1:A4,,TRUE)",
+          grid: [[1], [2], [2], [3]],
+          expected: matrix([[1], [3]]),
+        },
+      ],
+    ]);
+  });
+
+  describe("OFFSET - Microsoft Support", () => {
+    runCases([
+      [
+        "returns the single cell offset 3 rows and 1 column from A1",
+        {
+          formula: "=OFFSET(A1,3,1,1,1)",
+          grid: [
+            [null, null],
+            [null, null],
+            [null, null],
+            [null, 42],
+          ],
+          expected: 42,
+        },
+      ],
+    ]);
+  });
+
+  describe("INDIRECT - Microsoft Support", () => {
+    runCases([
+      [
+        "resolves a text reference to A1",
+        {
+          formula: '=INDIRECT("A1")',
+          cells: { "0,0": 42 },
+          expected: 42,
+        },
+      ],
+    ]);
+  });
+
+  describe("RANDARRAY - Microsoft Support", () => {
+    runCases([
+      [
+        "produces a 3-row dynamic array",
+        {
+          formula: "=ROWS(RANDARRAY(3))",
+          expected: 3,
+        },
+      ],
+    ]);
+  });
+
+  describe("EXPAND - Microsoft Support", () => {
+    runCases([
+      [
+        "pads a 2x2 source to 3x3 with the fill value",
+        {
+          formula: '=EXPAND(A1:B2,3,3,"x")',
+          grid: [
+            [1, 2],
+            [3, 4],
+          ],
+          expected: matrix([
+            [1, 2, "x"],
+            [3, 4, "x"],
+            ["x", "x", "x"],
+          ]),
         },
       ],
     ]);

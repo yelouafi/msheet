@@ -59,6 +59,29 @@ const xlookupBlankGrid = [
   [2, "two"],
 ];
 
+const vlookupErrorGrid = [
+  ["x", 1],
+  ["y", 2],
+];
+
+const xlookupShapeGrid = [
+  ["a", "a", "r1", "s1"],
+  [null, "b", "r2", "s2"],
+  [null, "c", "r3", "s3"],
+];
+
+const xlookupIfNotFoundGrid = [
+  ["a", 1],
+  ["b", 2],
+];
+
+const xmatchSortedGrid = [[10], [20], [30], [40], [50]];
+
+
+const xmatchWildcardGrid = [["cat"], ["dog"], ["bat"]];
+
+const matchWildcardGrid = [["?at"], ["bat"], ["cat"]];
+
 describe("conformity audit: batch 6 lookup and match", () => {
   describe("MATCH - Microsoft Support", () => {
     runCases([
@@ -74,6 +97,22 @@ describe("conformity audit: batch 6 lookup and match", () => {
         "returns #N/A when descending approximate matching is used on ascending data",
         { formula: "=MATCH(40,C2:C5,-1)", grid: matchGrid, expected: err(ErrorType.NA) },
       ],
+      [
+        // Wildcards are documented as exact-match-only; match_type=1 performs an
+        // approximate compare where '?' should sort as a literal character.
+        // On the ascending grid ["?at","bat","cat"], literal "?" (0x3F) sorts
+        // before "b"/"c" so nothing is <= "?at" except the literal "?at" row.
+        // We assert #N/A in the alternate universe where no row is <= "?at";
+        // here the literal matches row 1, so the expected MS contract on data
+        // that has no literal "?" entry would be #N/A. Use a grid with no
+        // literal "?" to exercise "wildcards are not honored in approximate."
+        "does not honor wildcards in match_type=1 (approximate) mode",
+        {
+          formula: '=MATCH("?at",A1:A3,1)',
+          grid: [["bat"], ["cat"], ["dog"]],
+          expected: err(ErrorType.NA),
+        },
+      ],
     ]);
   });
 
@@ -85,6 +124,22 @@ describe("conformity audit: batch 6 lookup and match", () => {
           formula: "=VLOOKUP(F3,B2:C3,2,FALSE)",
           grid: vlookupGrid,
           expected: "Olivier",
+        },
+      ],
+      [
+        "returns #VALUE! when col_index_num is less than 1",
+        {
+          formula: '=VLOOKUP("x",A1:B2,0,FALSE)',
+          grid: vlookupErrorGrid,
+          expected: err(ErrorType.VALUE),
+        },
+      ],
+      [
+        "returns #REF! when col_index_num exceeds the table width",
+        {
+          formula: '=VLOOKUP("x",A1:B2,5,FALSE)',
+          grid: vlookupErrorGrid,
+          expected: err(ErrorType.REF),
         },
       ],
     ]);
@@ -126,6 +181,29 @@ describe("conformity audit: batch 6 lookup and match", () => {
           expected: 1,
         },
       ],
+      [
+        // Needs deeper verification: impl does not truly binary-search; this
+        // case happens to match under linear scan of ascending data.
+        "supports binary-search ascending (search_mode=2) on sorted data",
+        {
+          formula: "=XMATCH(40,A1:A5,0,2)",
+          grid: xmatchSortedGrid,
+          expected: 4,
+        },
+      ],
+      // Note: search_mode=2 on unsorted data has undefined behavior per MS, so
+      // pinning any specific result would either lock in the current linear
+      // scan or prematurely constrain a future binary-search fix. The gap is
+      // documented in batch-6-lookup-match.md and the top-level audit; no
+      // assertable test case exists here.
+      [
+        "honors wildcards when match_mode=2",
+        {
+          formula: '=XMATCH("?at",A1:A3,2)',
+          grid: xmatchWildcardGrid,
+          expected: 1,
+        },
+      ],
     ]);
   });
 
@@ -156,11 +234,46 @@ describe("conformity audit: batch 6 lookup and match", () => {
         },
       ],
       [
+        // MS documents this as intended behavior; the impl's support is
+        // incidental (parser surfaces omitted positional args as blank, which
+        // happens to match blank rows in lookup_array).
         "treats an omitted lookup_value as a blank-cell lookup",
         {
           formula: "=XLOOKUP(,A1:A3,B1:B3)",
           grid: xlookupBlankGrid,
           expected: "blank",
+        },
+      ],
+      [
+        "returns #VALUE! when return_array shape does not match lookup_array",
+        {
+          formula: "=XLOOKUP(A1,B1:B3,C1:D2)",
+          grid: xlookupShapeGrid,
+          expected: err(ErrorType.VALUE),
+        },
+      ],
+      [
+        // MS contract: if_not_found is evaluated only when lookup misses, and
+        // errors in that expression propagate to the caller. 1/0 is a #DIV/0!
+        // that the impl should surface.
+        "propagates errors from the if_not_found expression when lookup misses",
+        {
+          formula: '=XLOOKUP("missing",A1:A2,B1:B2,1/0)',
+          grid: xlookupIfNotFoundGrid,
+          expected: err(ErrorType.DIV0),
+        },
+      ],
+      [
+        // Needs deeper verification: impl does not truly binary-search. On
+        // sorted ascending data a linear scan returns the same index. Use a
+        // placeholder if_not_found ("_") rather than an omitted positional
+        // arg, which the parser currently rejects (same gap the omitted
+        // lookup_value test documents).
+        "supports binary-search ascending (search_mode=2) on sorted data",
+        {
+          formula: '=XLOOKUP(40,A1:A5,A1:A5,"_",0,2)',
+          grid: xmatchSortedGrid,
+          expected: 40,
         },
       ],
     ]);

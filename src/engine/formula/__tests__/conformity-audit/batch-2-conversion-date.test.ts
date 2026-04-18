@@ -84,6 +84,7 @@ describe("conformity audit: batch 2 conversion and date", () => {
       ["uses the current year for a month-day text string", { formula: '=DATEVALUE("5-JUL")', context: { ...usContext, now: new Date(2011, 0, 1, 12, 0, 0) }, expected: dateSerial(2011, 7, 5) }],
       ["builds a date string from worksheet cells", { formula: '=DATEVALUE(A2&"/"&A3&"/"&A4)', grid: dateValuePartsGrid, context: usContext, expected: dateSerial(2011, 11, 3) }],
       ["returns value error for a day-first date on an mdy system", { formula: '=DATEVALUE("22/6/2000")', context: usContext, expected: err(ErrorType.VALUE) }],
+      ["returns value error for numeric input per MS docs (text-only)", { formula: "=DATEVALUE(1)", context: usContext, expected: err(ErrorType.VALUE) }],
     ]);
   });
 
@@ -181,6 +182,7 @@ describe("conformity audit: batch 2 conversion and date", () => {
       ["uses the default Sunday-first numbering", { formula: "=WEEKDAY(A2)", grid: weekdayGrid, expected: 5 }],
       ["uses Monday-first numbering with return type 2", { formula: "=WEEKDAY(A2,2)", grid: weekdayGrid, expected: 4 }],
       ["uses zero-based Monday-first numbering with return type 3", { formula: "=WEEKDAY(A2,3)", grid: weekdayGrid, expected: 3 }],
+      ["returns num error for an invalid return type per MS docs", { formula: "=WEEKDAY(DATE(2024,1,1),4)", expected: err(ErrorType.NUM) }],
     ]);
   });
 
@@ -205,6 +207,13 @@ describe("conformity audit: batch 2 conversion and date", () => {
       ["returns total days between the example dates", { formula: '=DATEDIF(A1,B1,"D")', cells: { "0,0": dateSerial(2001, 6, 1), "0,1": dateSerial(2002, 8, 15) }, expected: 440 }],
       ["returns year-ignored day difference for the example dates", { formula: '=DATEDIF(A1,B1,"YD")', cells: { "0,0": dateSerial(2001, 6, 1), "0,1": dateSerial(2002, 8, 15) }, expected: 75 }],
       ["accepts text dates as documented", { formula: '=DATEDIF("1/1/2001","1/1/2003","Y")', context: usContext, expected: 2 }],
+      [
+        'returns day-of-month difference for a clean "MD" cross-month case',
+        {
+          formula: '=DATEDIF(DATE(2024,1,1),DATE(2024,3,15),"MD")',
+          expected: 14,
+        },
+      ],
     ]);
   });
 
@@ -250,9 +259,32 @@ describe("conformity audit: batch 2 conversion and date", () => {
     runCases([
       ["counts default-weekend workdays in January 2006", { formula: "=NETWORKDAYS.INTL(DATE(2006,1,1),DATE(2006,1,31))", expected: 22 }],
       ["returns a negative count when the end date is earlier", { formula: "=NETWORKDAYS.INTL(DATE(2006,2,28),DATE(2006,1,31))", expected: -21 }],
-      ["counts workdays with Friday-Saturday weekends and inline holidays", { formula: '=NETWORKDAYS.INTL(DATE(2006,1,1),DATE(2006,2,1),7,{"2006/1/2","2006/1/16"})', context: usContext, expected: 22 }],
-      ["counts workdays with a weekend mask and inline holidays", { formula: '=NETWORKDAYS.INTL(DATE(2006,1,1),DATE(2006,2,1),"0010001",{"2006/1/2","2006/1/16"})', context: usContext, expected: 20 }],
+      [
+        "counts workdays with Friday-Saturday weekends and inline holidays",
+        {
+          formula: "=NETWORKDAYS.INTL(DATE(2006,1,1),DATE(2006,2,1),7,B1:B2)",
+          cells: { "0,1": dateSerial(2006, 1, 2), "1,1": dateSerial(2006, 1, 16) },
+          context: usContext,
+          expected: 22,
+        },
+      ],
+      [
+        "counts workdays with a weekend mask and inline holidays",
+        {
+          formula: '=NETWORKDAYS.INTL(DATE(2006,1,1),DATE(2006,2,1),"0010001",B1:B2)',
+          cells: { "0,1": dateSerial(2006, 1, 2), "1,1": dateSerial(2006, 1, 16) },
+          context: usContext,
+          expected: 20,
+        },
+      ],
       ["returns zero when every day of the week is marked as a weekend", { formula: '=NETWORKDAYS.INTL(DATE(2006,1,1),DATE(2006,1,31),"1111111")', expected: 0 }],
+      [
+        "array-constant holiday literal is unsupported by the tokenizer",
+        {
+          formula: '=NETWORKDAYS.INTL(DATE(2006,1,1),DATE(2006,1,31),1,{"2006/1/2"})',
+          expected: err(ErrorType.VALUE),
+        },
+      ],
     ]);
   });
 
@@ -260,6 +292,7 @@ describe("conformity audit: batch 2 conversion and date", () => {
     runCases([
       ["computes the default 30/360 basis example", { formula: "=YEARFRAC(A2,A3)", grid: yearfracGrid, expected: approx(0.58055556, 8) }],
       ["computes the Actual/Actual basis example", { formula: "=YEARFRAC(A2,A3,1)", grid: yearfracGrid, expected: approx(0.57650273, 8) }],
+      ["computes the Actual/360 basis example", { formula: "=YEARFRAC(A2,A3,2)", grid: yearfracGrid, expected: approx(0.58611111, 8) }],
       ["computes the Actual/365 basis example", { formula: "=YEARFRAC(A2,A3,3)", grid: yearfracGrid, expected: approx(0.57808219, 8) }],
     ]);
   });
@@ -274,6 +307,14 @@ describe("conformity audit: batch 2 conversion and date", () => {
   describe("ISOWEEKNUM - Microsoft Support", () => {
     runCases([
       ["returns the ISO week number for the page example", { formula: "=ISOWEEKNUM(A2)", grid: isoWeeknumGrid, expected: 10 }],
+    ]);
+  });
+
+  describe("EPOCHTODATE - Google Sheets baseline (non-Excel)", () => {
+    runCases([
+      ["converts a Unix-seconds epoch to a serial date", { formula: "=EPOCHTODATE(1609459200,1)", expected: dateSerial(2021, 1, 1) }],
+      ["converts milliseconds when unit=2", { formula: "=EPOCHTODATE(1609459200000,2)", expected: dateSerial(2021, 1, 1) }],
+      ["rejects negative epoch values", { formula: "=EPOCHTODATE(-1,1)", expected: err(ErrorType.NUM) }],
     ]);
   });
 });

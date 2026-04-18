@@ -1,5 +1,5 @@
 import { afterEach, describe, it, vi } from "vitest";
-import { runAuditCase, type AuditFormulaCase } from "./harness";
+import { err, ErrorType, runAuditCase, type AuditFormulaCase } from "./harness";
 
 function inferDigits(source: string) {
   const normalized = source.toLowerCase();
@@ -65,6 +65,18 @@ describe("LOG - Microsoft Support", () => {
       "returns the logarithm of 86 with base e",
       { formula: "=LOG(86, 2.7182818)", expected: sourceApprox("4.4543473") },
     ],
+    [
+      "returns #NUM! when number is zero",
+      { formula: "=LOG(0)", expected: err(ErrorType.NUM) },
+    ],
+    [
+      "returns #NUM! when number is negative",
+      { formula: "=LOG(-1)", expected: err(ErrorType.NUM) },
+    ],
+    [
+      "returns #DIV/0! when base is 1 (MS docs: base = 1 -> #DIV/0!; impl currently returns #NUM!)",
+      { formula: "=LOG(100,1)", expected: err(ErrorType.DIV0) },
+    ],
   ]);
 });
 
@@ -86,6 +98,10 @@ describe("LOG10 - Microsoft Support", () => {
       "returns the base-10 logarithm of 10^5",
       { formula: "=LOG10(10^5)", expected: sourceApprox("5", 10) },
     ],
+    [
+      "returns #NUM! when number is zero",
+      { formula: "=LOG10(0)", expected: err(ErrorType.NUM) },
+    ],
   ]);
 });
 
@@ -106,6 +122,10 @@ describe("MOD - Microsoft Support", () => {
     ["keeps the divisor sign for -3/2", { formula: "=MOD(-3, 2)", expected: 1 }],
     ["keeps the divisor sign for 3/-2", { formula: "=MOD(3, -2)", expected: -1 }],
     ["keeps the divisor sign for -3/-2", { formula: "=MOD(-3, -2)", expected: -1 }],
+    [
+      "returns #DIV/0! when divisor is zero",
+      { formula: "=MOD(5,0)", expected: err(ErrorType.DIV0) },
+    ],
   ]);
 });
 
@@ -116,6 +136,10 @@ describe("PI - Microsoft Support", () => {
     [
       "returns the area of a circle using the A3 example radius",
       { formula: "=PI()*(A3^2)", cells: { "2,0": 3 }, expected: sourceApprox("28.27433388") },
+    ],
+    [
+      "returns #VALUE! when called with any argument (MS: PI takes no args)",
+      { formula: "=PI(1)", expected: err(ErrorType.VALUE) },
     ],
   ]);
 });
@@ -147,6 +171,10 @@ describe("RANDBETWEEN - Microsoft Support", () => {
     vi.spyOn(Math, "random").mockReturnValue(0.5);
     runAuditCase({ formula: "=RANDBETWEEN(-1,1)", expected: 0 });
   });
+
+  it("returns #NUM! when bottom is greater than top", () => {
+    runAuditCase({ formula: "=RANDBETWEEN(10,5)", expected: err(ErrorType.NUM) });
+  });
 });
 
 describe("POWER - Microsoft Support", () => {
@@ -176,5 +204,9 @@ describe("QUOTIENT - Microsoft Support", () => {
     ["returns the integer portion of 5/2", { formula: "=QUOTIENT(5, 2)", expected: 2 }],
     ["returns the integer portion of 4.5/3.1", { formula: "=QUOTIENT(4.5, 3.1)", expected: 1 }],
     ["returns the integer portion of -10/3", { formula: "=QUOTIENT(-10, 3)", expected: -3 }],
+    [
+      "returns #DIV/0! when denominator is zero",
+      { formula: "=QUOTIENT(5,0)", expected: err(ErrorType.DIV0) },
+    ],
   ]);
 });

@@ -1,0 +1,80 @@
+import { describe, it, expect } from "vitest";
+// @ts-expect-error node:fs is provided by the runtime; @types/node is not in the src tsconfig.
+import { readFileSync } from "node:fs";
+// @ts-expect-error node:path is provided by the runtime; @types/node is not in the src tsconfig.
+import { join, dirname } from "node:path";
+// @ts-expect-error node:url is provided by the runtime; @types/node is not in the src tsconfig.
+import { fileURLToPath } from "node:url";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const docsDir = join(__dirname, "../../../../../docs/formula-function-conformity-audit");
+const testsDir = __dirname;
+
+const batches: Array<{ doc: string; test: string }> = [
+  { doc: "batch-1-aggregates.md", test: "batch-1-aggregates.test.ts" },
+  { doc: "batch-2-conversion-date.md", test: "batch-2-conversion-date.test.ts" },
+  { doc: "batch-3-information-logical.md", test: "batch-3-information-logical.test.ts" },
+  { doc: "batch-4-text.md", test: "batch-4-text.test.ts" },
+  { doc: "batch-5-lookup-arrays.md", test: "batch-5-lookup-arrays.test.ts" },
+  { doc: "batch-6-lookup-match.md", test: "batch-6-lookup-match.test.ts" },
+  { doc: "batch-7-math-trig-unary.md", test: "batch-7-math-trig-unary.test.ts" },
+  { doc: "batch-8-math-rounding-combinatorics.md", test: "batch-8-math-rounding-combinatorics.test.ts" },
+  { doc: "batch-9-math-core.md", test: "batch-9-math-core.test.ts" },
+];
+
+function stripBackticks(s: string): string {
+  return s.replace(/`/g, "").trim();
+}
+
+function isSeparatorRow(cells: string[]): boolean {
+  return cells.every((c) => /^:?-{2,}:?$/.test(c.trim()));
+}
+
+function parseFunctionNames(markdown: string): string[] {
+  const lines = markdown.split(/\r?\n/);
+  const names: string[] = [];
+  let sawHeader = false;
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("|")) continue;
+    // Split pipe-delimited row and drop the leading/trailing empty chunks.
+    const cells = trimmed.split("|").slice(1, -1).map((c) => c.trim());
+    if (cells.length < 2) continue;
+    if (isSeparatorRow(cells)) continue;
+    if (!sawHeader) {
+      // First table line is the header; skip it.
+      sawHeader = true;
+      continue;
+    }
+    const nameCell = stripBackticks(cells[0]);
+    if (!nameCell || nameCell.includes("—")) continue;
+    // Only accept plausible function-name tokens (letters, digits, dots).
+    if (!/^[A-Z][A-Z0-9._]*$/i.test(nameCell)) continue;
+    names.push(nameCell);
+  }
+  return names;
+}
+
+function mentions(testSource: string, fnName: string): boolean {
+  // Match fnName followed by "(", '"', or "=" — tolerant of whitespace.
+  const escaped = fnName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(`\\b${escaped}\\s*[("=]`);
+  return re.test(testSource);
+}
+
+describe("conformity audit coverage gate", () => {
+  for (const { doc, test } of batches) {
+    it(`${doc} functions all appear in ${test}`, () => {
+      const docPath = join(docsDir, doc);
+      const testPath = join(testsDir, test);
+      const md = readFileSync(docPath, "utf8");
+      const src = readFileSync(testPath, "utf8");
+      const fnNames = parseFunctionNames(md);
+      const missing = fnNames.filter((name) => !mentions(src, name));
+      expect(
+        missing,
+        `Batch ${doc}: functions listed in doc but not mentioned in ${test}: ${missing.join(", ")}`,
+      ).toEqual([]);
+    });
+  }
+});

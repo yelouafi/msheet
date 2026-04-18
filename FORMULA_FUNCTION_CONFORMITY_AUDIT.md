@@ -18,6 +18,7 @@ Generated: 2026-04-18
 ## Status Legend
 
 - `Aligned`: implementation and tests appear consistent with documented Excel semantics.
+- `Aligned (Google baseline)`: non-Excel function behavior matches the documented Google Sheets baseline; tracked separately from Excel-parity statuses.
 - `Mostly aligned`: primary behavior matches, with minor gaps or unverified edges.
 - `Partially aligned`: some important semantics match, but notable gaps or mismatches remain.
 - `Diverges`: implementation behavior clearly conflicts with documented Excel semantics.
@@ -25,32 +26,35 @@ Generated: 2026-04-18
 
 ## Audit Coverage
 
-- Audited functions: `185`
+- Audited functions: `203`
 - Batch reports: `9`
 - Per-function tables live in [`docs/formula-function-conformity-audit/`](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit) so each session-sized slice stays readable.
+
+> A post-audit review surfaced status-rating corrections, missing function rows, and harness gaps. See [audit-review-findings.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/audit-review-findings.md).
 
 ### Status Totals
 
 | Status | Count |
 | --- | ---: |
 | `Aligned` | 58 |
-| `Mostly aligned` | 74 |
-| `Partially aligned` | 32 |
-| `Diverges` | 16 |
+| `Aligned (Google baseline)` | 1 |
+| `Mostly aligned` | 72 |
+| `Partially aligned` | 34 |
+| `Diverges` | 33 |
 | `Needs deeper verification` | 5 |
 
 ## Batch Reports
 
 | Batch | Scope | Functions | Status Mix | Report |
 | --- | --- | ---: | --- | --- |
-| 1 | Aggregates | 16 | `7 Mostly`, `6 Partially`, `3 Diverges` | [batch-1-aggregates.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-1-aggregates.md) |
-| 2 | Conversion + Date | 29 | `14 Mostly`, `10 Partially`, `2 Diverges`, `2 Aligned`, `1 Verify` | [batch-2-conversion-date.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-2-conversion-date.md) |
-| 3 | Information + Logical | 25 | `9 Aligned`, `5 Mostly`, `6 Partially`, `4 Diverges`, `1 Verify` | [batch-3-information-logical.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-3-information-logical.md) |
-| 4 | Text | 21 | `6 Aligned`, `9 Mostly`, `1 Partially`, `5 Diverges` | [batch-4-text.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-4-text.md) |
-| 5 | Lookup / Dynamic Arrays | 28 | `5 Aligned`, `17 Mostly`, `6 Partially` | [batch-5-lookup-arrays.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-5-lookup-arrays.md) |
+| 1 | Aggregates | 16 | `6 Mostly`, `7 Partially`, `3 Diverges` | [batch-1-aggregates.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-1-aggregates.md) |
+| 2 | Conversion + Date | 29 | `2 Aligned`, `1 Google baseline`, `13 Mostly`, `11 Partially`, `1 Diverges`, `1 Verify` | [batch-2-conversion-date.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-2-conversion-date.md) |
+| 3 | Information + Logical | 28 | `9 Aligned`, `4 Mostly`, `5 Partially`, `9 Diverges`, `1 Verify` | [batch-3-information-logical.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-3-information-logical.md) |
+| 4 | Text | 27 | `5 Aligned`, `9 Mostly`, `1 Partially`, `12 Diverges` | [batch-4-text.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-4-text.md) |
+| 5 | Lookup / Dynamic Arrays | 32 | `5 Aligned`, `16 Mostly`, `7 Partially`, `4 Diverges` | [batch-5-lookup-arrays.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-5-lookup-arrays.md) |
 | 6 | Classic Lookup / Match | 5 | `3 Mostly`, `2 Partially` | [batch-6-lookup-match.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-6-lookup-match.md) |
-| 7 | Math: Trig + Unary Numeric | 28 | `21 Aligned`, `6 Mostly`, `1 Verify` | [batch-7-math-trig-unary.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-7-math-trig-unary.md) |
-| 8 | Math: Rounding + Combinatorics | 22 | `8 Aligned`, `11 Mostly`, `1 Partially`, `1 Diverges`, `1 Verify` | [batch-8-math-rounding-combinatorics.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-8-math-rounding-combinatorics.md) |
+| 7 | Math: Trig + Unary Numeric | 29 | `22 Aligned`, `6 Mostly`, `1 Verify` | [batch-7-math-trig-unary.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-7-math-trig-unary.md) |
+| 8 | Math: Rounding + Combinatorics | 26 | `8 Aligned`, `13 Mostly`, `1 Partially`, `3 Diverges`, `1 Verify` | [batch-8-math-rounding-combinatorics.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-8-math-rounding-combinatorics.md) |
 | 9 | Math: Logs + Random + Core Numeric | 11 | `7 Aligned`, `2 Mostly`, `1 Diverges`, `1 Verify` | [batch-9-math-core.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-9-math-core.md) |
 
 ## Highest-Priority Gaps
@@ -71,6 +75,7 @@ Generated: 2026-04-18
 - `POWER` maps invalid numeric operations and overflow to `#VALUE!` instead of an Excel-style numeric error.
 - Several reciprocal trig functions (`COT`, `COTH`, `CSC`, `CSCH`, `SEC`, `SECH`) miss Excel's documented `|number| < 2^27` bound.
 - `ROUND` currently accepts omitted `num_digits`, but Microsoft documents the second argument as required.
+- Engine-wide tokenizer gap: `{a,b;c,d}` array-constant literals are not tokenized, so any audit case relying on MS array-constant examples throws at parse time. Surfaces across batches 2 (NETWORKDAYS.INTL holidays) and 5 (CHOOSEROWS selectors).
 
 ## Secondary / Verification Buckets
 
@@ -80,6 +85,7 @@ Generated: 2026-04-18
 - `MROUND` still needs direct Excel verification for decimal midpoint cases.
 - `RANDBETWEEN` currently normalizes decimal bounds inward; Microsoft only documents integer bounds, so current behavior remains a verification item rather than a confirmed parity match.
 - `EPOCHTODATE` is not an Excel function and should stay explicitly out-of-scope for strict Excel-parity planning.
+- Locale/OS parser coupling: `VALUE`, `DATEVALUE`, `TIMEVALUE` use an Intl-driven path whose default is `dateOrderPreference: "browser"` — neither matches Excel's OS-locale coupling for en-US.
 
 ## Suggested Planning Tracks
 
@@ -88,3 +94,4 @@ Generated: 2026-04-18
 - Track 3: Tighten lookup semantics around `INDEX`, approximate matching, and true binary-search modes for `XMATCH` / `XLOOKUP`.
 - Track 4: Correct high-visibility text mismatches first: `SEARCH`, `CONCATENATE`, `TRIM`, `CHAR`, and `CODE`.
 - Track 5: Clean up error typing and boundary rules in math where the docs are specific: `POWER`, reciprocal trig bounds, `ROUND`, and any remaining scalar-only helpers that Excel lifts.
+- Track 6: Align spilling / array-lifting policy across function families. Mirror of Track 2 (reducing coercion) — several math and information functions are scalar-only where Excel lifts (`EVEN`, `ODD`, `CEILING.*`, `FLOOR.*`, `ROW`, `COLUMN`, plus `ISLOGICAL`/`ISNONTEXT` and others that collapse ranges to a single scalar verdict).

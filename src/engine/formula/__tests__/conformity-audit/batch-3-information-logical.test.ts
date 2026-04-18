@@ -4,6 +4,7 @@ import {
   ErrorType,
   dateSerial,
   err,
+  matrix,
   runAuditCase,
   type AuditFormulaCase,
 } from "./harness";
@@ -99,6 +100,18 @@ describe("conformity audit: batch 3 information and logical", () => {
       ["does not count #N/A as ISERR", { formula: "=ISERR(A6)", grid: isFunctionsGrid, expected: false }],
       ["recognizes a numeric cell", { formula: "=ISNUMBER(A5)", grid: isFunctionsGrid, expected: true }],
       ["recognizes a text cell", { formula: "=ISTEXT(A3)", grid: isFunctionsGrid, expected: true }],
+      ["returns TRUE for a cell that contains a formula", { formula: "=ISFORMULA(A1)", cells: { "0,0": "=1+1" }, expected: true }],
+      ["returns FALSE for a cell that does not contain a formula", { formula: "=ISFORMULA(A1)", cells: { "0,0": 5 }, expected: false }],
+      ["returns TRUE when every cell in the range is a boolean", { formula: "=ISLOGICAL(A1:A3)", cells: { "0,0": true, "1,0": false, "2,0": true }, expected: matrix([[true], [true], [true]]) }],
+      ["returns FALSE when every cell in the range is text", { formula: "=ISNONTEXT(A1:A3)", cells: { "0,0": "alpha", "1,0": "beta", "2,0": "gamma" }, expected: matrix([[false], [false], [false]]) }],
+    ]);
+  });
+
+  describe("ERROR.TYPE - Microsoft Support", () => {
+    runCases([
+      ["maps #DIV/0! to code 2", { formula: "=ERROR.TYPE(1/0)", expected: 2 }],
+      ["maps #N/A to code 7", { formula: "=ERROR.TYPE(NA())", expected: 7 }],
+      ["returns #N/A for a non-error argument", { formula: "=ERROR.TYPE(1)", expected: err(ErrorType.NA) }],
     ]);
   });
 
@@ -153,6 +166,11 @@ describe("conformity audit: batch 3 information and logical", () => {
       ["returns the within-budget text example branch", { formula: '=IF(C2>B2,"Over Budget","Within Budget")', cells: { "1,1": 100, "1,2": 120 }, expected: "Over Budget" }],
       ["returns the numeric difference branch", { formula: '=IF(C2>B2,C2-B2,0)', cells: { "1,1": 100, "1,2": 120 }, expected: 20 }],
       ["calculates sales tax from the final example", { formula: '=IF(E7="Yes",F5*0.0825,0)', cells: { "6,4": "Yes", "4,5": 100 }, expected: 8.25 }],
+      ["evaluates array branches lazily per cell", {
+        formula: "=IF(A1:A3>0, 1/A1:A3, 0)",
+        cells: { "0,0": 2, "1,0": 0, "2,0": 4 },
+        expected: matrix([[0.5], [0], [0.25]]),
+      }],
     ]);
   });
 
@@ -164,6 +182,14 @@ describe("conformity audit: batch 3 information and logical", () => {
     ]);
   });
 
+  describe("IFNA - Microsoft Support", () => {
+    runCases([
+      ["returns the value when no #N/A occurs", { formula: '=IFNA(1+1,"missing")', expected: 2 }],
+      ["returns the fallback when value is #N/A", { formula: '=IFNA(NA(),"missing")', expected: "missing" }],
+      ["propagates non-#N/A errors instead of replacing them", { formula: '=IFNA(1/0,"missing")', expected: err(ErrorType.DIV0) }],
+    ]);
+  });
+
   describe("AND - Microsoft Support", () => {
     runCases([
       ["returns true when A2 is within the range", { formula: "=AND(A2>1,A2<100)", cells: rangeCheckCells, expected: true }],
@@ -171,6 +197,7 @@ describe("conformity audit: batch 3 information and logical", () => {
       ["returns the message when A3 fails the upper bound", { formula: '=IF(AND(A3>1,A3<100),A3,"The value is out of range")', cells: rangeCheckCells, expected: "The value is out of range" }],
       ["ignores blank cells in a referenced range", { formula: "=AND(A1:A3)", cells: andRangeCells, expected: true }],
       ["returns #VALUE! when a referenced range contains no logical values", { formula: "=AND(A1:A2)", cells: noLogicalRangeCells, expected: err(ErrorType.VALUE) }],
+      ["returns #VALUE! when called with zero arguments", { formula: "=AND()", expected: err(ErrorType.VALUE) }],
     ]);
   });
 

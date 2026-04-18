@@ -3,6 +3,7 @@ import { ErrorType } from "../../../core/errors";
 import { runAuditCase, type AuditFormulaCase } from "./harness";
 
 const numError = { kind: "error" as const, error: ErrorType.NUM };
+const div0Error = { kind: "error" as const, error: ErrorType.DIV0 };
 
 function inferDigits(source: string) {
   const normalized = source.toLowerCase();
@@ -58,6 +59,10 @@ describe("ACOS - Microsoft Support", () => {
       "converts the arccosine of -0.5 to degrees with DEGREES",
       { formula: "=DEGREES(ACOS(-0.5))", expected: sourceApprox("120", 10) },
     ],
+    [
+      "returns #NUM! for arguments outside [-1, 1]",
+      { formula: "=ACOS(-2)", expected: numError },
+    ],
   ]);
 });
 
@@ -67,6 +72,10 @@ describe("ACOSH - Microsoft Support", () => {
     [
       "returns the inverse hyperbolic cosine of 10",
       { formula: "=ACOSH(10)", expected: sourceApprox("2.9932228") },
+    ],
+    [
+      "returns #NUM! for arguments less than 1",
+      { formula: "=ACOSH(0.5)", expected: numError },
     ],
   ]);
 });
@@ -86,6 +95,10 @@ describe("ACOTH - Microsoft Support", () => {
       "returns the hyperbolic arccotangent of 6",
       { formula: "=ACOTH(6)", expected: sourceApprox("0.168") },
     ],
+    [
+      "returns #NUM! at the negative boundary ACOTH(-1)",
+      { formula: "=ACOTH(-1)", expected: numError },
+    ],
   ]);
 });
 
@@ -102,6 +115,10 @@ describe("ASIN - Microsoft Support", () => {
     [
       "converts the arcsine of -0.5 to degrees with DEGREES",
       { formula: "=DEGREES(ASIN(-0.5))", expected: sourceApprox("-30", 10) },
+    ],
+    [
+      "returns #NUM! for arguments outside [-1, 1]",
+      { formula: "=ASIN(2)", expected: numError },
     ],
   ]);
 });
@@ -154,6 +171,14 @@ describe("ATAN2 - Microsoft Support", () => {
       "converts the point -1,-1 example to degrees with DEGREES",
       { formula: "=DEGREES(ATAN2(-1, -1))", expected: sourceApprox("-135", 10) },
     ],
+    [
+      "respects Excel arg order (x_num first, y_num second) for (3, 4)",
+      { formula: "=ATAN2(3, 4)", expected: sourceApprox("0.9273", 4) },
+    ],
+    [
+      "returns #DIV/0! at the origin (0, 0)",
+      { formula: "=ATAN2(0, 0)", expected: div0Error },
+    ],
   ]);
 });
 
@@ -166,6 +191,14 @@ describe("ATANH - Microsoft Support", () => {
     [
       "returns the inverse hyperbolic tangent of -0.1",
       { formula: "=ATANH(-0.1)", expected: sourceApprox("-0.100335348") },
+    ],
+    [
+      "returns #NUM! at the positive boundary ATANH(1)",
+      { formula: "=ATANH(1)", expected: numError },
+    ],
+    [
+      "returns #NUM! at the negative boundary ATANH(-1)",
+      { formula: "=ATANH(-1)", expected: numError },
     ],
   ]);
 });
@@ -359,6 +392,10 @@ describe("SQRTPI - Microsoft Support", () => {
       "returns the square root of 2*pi",
       { formula: "=SQRTPI(2)", expected: sourceApprox("2.506628") },
     ],
+    [
+      "returns #NUM! for negative arguments",
+      { formula: "=SQRTPI(-1)", expected: numError },
+    ],
   ]);
 });
 
@@ -389,6 +426,36 @@ describe("TANH - Microsoft Support", () => {
     [
       "returns the hyperbolic tangent of 0.5",
       { formula: "=TANH(0.5)", expected: sourceApprox("0.462117") },
+    ],
+  ]);
+});
+
+describe("LN - Microsoft Support", () => {
+  auditCases([
+    [
+      "returns #NUM! for LN(0)",
+      { formula: "=LN(0)", expected: numError },
+    ],
+    [
+      "returns #NUM! for negative arguments",
+      { formula: "=LN(-1)", expected: numError },
+    ],
+  ]);
+});
+
+describe("Reciprocal trig |n| < 2^27 bound", () => {
+  auditCases([
+    [
+      "COT returns #NUM! for |n| >= 2^27 (MS documented bound)",
+      { formula: "=COT(2^27)", expected: numError },
+    ],
+    [
+      "CSC returns #NUM! for |n| >= 2^27 (MS documented bound)",
+      { formula: "=CSC(2^27)", expected: numError },
+    ],
+    [
+      "SEC returns #NUM! for |n| >= 2^27 (MS documented bound)",
+      { formula: "=SEC(2^27)", expected: numError },
     ],
   ]);
 });

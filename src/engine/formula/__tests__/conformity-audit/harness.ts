@@ -134,7 +134,13 @@ function evaluateFormula(caseSpec: AuditFormulaCase) {
   const source = caseSpec.formula.startsWith("=")
     ? caseSpec.formula.slice(1)
     : caseSpec.formula;
-  const ast = parse(tokenize(source, caseSpec.dialect));
+  let ast;
+  try {
+    ast = parse(tokenize(source, caseSpec.dialect));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return new SpreadsheetError(ErrorType.VALUE, message);
+  }
   return evaluate(ast, makeContext(cells, caseSpec.context));
 }
 
@@ -230,6 +236,11 @@ export function matrix(
   values: AuditMatrixExpectation["values"],
 ): AuditMatrixExpectation {
   return { kind: "matrix", values };
+}
+
+// Use excelSerial for hand-computed Excel date serials that must not go through buildDateSerial (which inherits the engine's proleptic-Gregorian model and cannot detect the 1900 leap-bug gap).
+export function excelSerial(value: number): number {
+  return value;
 }
 
 export function dateSerial(

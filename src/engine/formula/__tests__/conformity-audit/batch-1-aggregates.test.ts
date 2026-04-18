@@ -193,6 +193,27 @@ const aggregateCoercionGrid = [
   [2],
 ];
 
+const maxCoercionGrid = [
+  ["5"],
+  [0.5],
+  [true],
+  [0.3],
+];
+
+const averageIfBooleanGrid = [
+  [10, "meat"],
+  [true, "meat"],
+  [20, "meat"],
+];
+
+const sumIfsShapeMismatchCells = {
+  "0,0": 1,
+  "1,0": 2,
+  "2,0": 3,
+  "0,1": 5,
+  "1,1": 6,
+};
+
 const blankCriteriaCells = {
   "0,1": 0,
   "1,1": 1,
@@ -244,6 +265,7 @@ describe("conformity audit: batch 1 aggregates", () => {
       ["sums rows matching wildcard and salesperson criteria", { formula: '=SUMIFS(A2:A9,B2:B9,"=A*",C2:C9,"Tom")', grid: sumIfsGrid, expected: 20 }],
       ["sums rows excluding bananas for Tom", { formula: '=SUMIFS(A2:A9,B2:B9,"<>Bananas",C2:C9,"Tom")', grid: sumIfsGrid, expected: 30 }],
       ["sums wildcard question-mark matches from the remarks example", { formula: '=SUMIFS(A2:A9,B2:B9,"=A*",C2:C9,"To?")', grid: sumIfsGrid, expected: 20 }],
+      ["returns value error on mismatched range shapes", { formula: '=SUMIFS(A1:A3,B1:B2,">0")', cells: sumIfsShapeMismatchCells, expected: err(ErrorType.VALUE) }],
     ]);
   });
 
@@ -266,6 +288,7 @@ describe("conformity audit: batch 1 aggregates", () => {
       ["averages wildcard region matches", { formula: '=AVERAGEIF(A2:A6,"=*West",B2:B6)', grid: regionProfitsGrid, expected: 16733.5 }],
       ["excludes new-office rows with a wildcard pattern", { formula: '=AVERAGEIF(A2:A6,"<>*(New Office)",B2:B6)', grid: regionProfitsGrid, expected: 18589 }],
       ["treats an empty criteria reference as zero", { formula: "=AVERAGEIF(B1:B3,A1,C1:C3)", cells: blankCriteriaCells, expected: 20 }],
+      ["ignores TRUE/FALSE cells in the range per Microsoft documentation", { formula: '=AVERAGEIF(A1:A3,">0",A1:A3)', grid: averageIfBooleanGrid, expected: 15 }],
     ]);
   });
 
@@ -292,7 +315,7 @@ describe("conformity audit: batch 1 aggregates", () => {
     runCases([
       ["returns the maximum from the page range example", { formula: "=MAX(A2:A6)", grid: minMaxGrid, expected: 27 }],
       ["returns the maximum when including a direct scalar", { formula: "=MAX(A2:A6,30)", grid: minMaxGrid, expected: 30 }],
-      ["ignores referenced text numerals and logicals", { formula: "=MAX(A1:A4)", grid: aggregateCoercionGrid, expected: 10 }],
+      ["ignores referenced text numerals and logicals", { formula: "=MAX(A1:A4)", grid: maxCoercionGrid, expected: 0.5 }],
     ]);
   });
 
@@ -301,6 +324,7 @@ describe("conformity audit: batch 1 aggregates", () => {
       ["counts numeric and date cells in the example range", { formula: "=COUNT(A2:A6)", grid: countGrid, expected: 3 }],
       ["counts only numeric cells in the shorter slice", { formula: "=COUNT(A5:A6)", grid: countGrid, expected: 1 }],
       ["counts the direct scalar argument in addition to the range", { formula: "=COUNT(A2:A6,2)", grid: countGrid, expected: 4 }],
+      ["expands a computed array (SEQUENCE) elementwise", { formula: "=COUNT(SEQUENCE(3))", expected: 3 }],
     ]);
   });
 
@@ -333,12 +357,14 @@ describe("conformity audit: batch 1 aggregates", () => {
   describe("COUNTA - Microsoft Support", () => {
     runCases([
       ["counts all nonblank values in the example range", { formula: "=COUNTA(A2:A6)", grid: countAGrid, expected: 5 }],
+      ["expands a computed array (SEQUENCE) elementwise", { formula: "=COUNTA(SEQUENCE(3))", expected: 3 }],
     ]);
   });
 
   describe("COUNTBLANK - Microsoft Support", () => {
     runCases([
       ["counts blank cells in the documented two-column range", { formula: "=COUNTBLANK(A2:B4)", grid: countBlankGrid, expected: 2 }],
+      ["expands a computed array (SEQUENCE) elementwise", { formula: "=COUNTBLANK(SEQUENCE(3))", expected: 0 }],
     ]);
   });
 
@@ -353,7 +379,9 @@ describe("conformity audit: batch 1 aggregates", () => {
     runCases([
       ["returns the max while ignoring errors", { formula: "=AGGREGATE(4,6,A1:A11)", grid: aggregateGrid, expected: 96 }],
       ["returns the third-largest value while ignoring errors", { formula: "=AGGREGATE(14,6,A1:A11,3)", grid: aggregateGrid, expected: 72 }],
-      ["returns value error when SMALL is missing its k argument", { formula: "=AGGREGATE(15,6,A1:A11)", grid: aggregateGrid, expected: err(ErrorType.VALUE) }],
+      ["rejects unsupported function_num (SMALL not implemented)", { formula: "=AGGREGATE(15,6,A1:A11)", grid: aggregateGrid, expected: err(ErrorType.VALUE) }],
+      ["rejects out-of-range option argument", { formula: "=AGGREGATE(4,99,A1:A11)", grid: aggregateGrid, expected: err(ErrorType.VALUE) }],
+      ["rejects call with missing reference argument", { formula: "=AGGREGATE(4,6)", grid: aggregateGrid, expected: err(ErrorType.VALUE) }],
       ["returns the median across both reference arguments while ignoring errors", { formula: "=AGGREGATE(12,6,A1:A11,B1:B11)", grid: aggregateGrid, expected: 68 }],
     ]);
   });

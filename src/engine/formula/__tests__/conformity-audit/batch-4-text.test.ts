@@ -1,5 +1,5 @@
 import { describe, it } from "vitest";
-import { ErrorType, err, runAuditCase, type AuditFormulaCase } from "./harness";
+import { ErrorType, err, matrix, runAuditCase, type AuditFormulaCase } from "./harness";
 
 type NamedAuditCase = [description: string, spec: AuditFormulaCase];
 
@@ -51,8 +51,15 @@ describe("conformity audit: batch 4 text", () => {
         { formula: '=CONCATENATE(B2," ",C2)', grid: concatenateGrid, expected: "Andreas Hauser" },
       ],
       [
-        "returns #VALUE! when the concatenated result exceeds the legacy 8192-character limit",
-        { formula: '=CONCATENATE(REPT("a",8192),"b")', expected: err(ErrorType.VALUE) },
+        "returns #VALUE! when the concatenated result exceeds the 32,767-character cap",
+        {
+          formula: '=CONCATENATE(REPT("a",20000),REPT("a",13000))',
+          expected: err(ErrorType.VALUE),
+        },
+      ],
+      [
+        "returns #VALUE! when called with zero arguments (MS requires >= 1)",
+        { formula: "=CONCATENATE()", expected: err(ErrorType.VALUE) },
       ],
     ]);
   });
@@ -110,6 +117,10 @@ describe("conformity audit: batch 4 text", () => {
   describe("EXACT - Microsoft Support", () => {
     runCases([
       ["treats differently cased text as non-equal", { formula: "=EXACT(A3,B3)", grid: exactGrid, expected: false }],
+      [
+        "returns FALSE when comparing a number to its text representation",
+        { formula: '=EXACT(1,"1")', expected: false },
+      ],
     ]);
   });
 
@@ -118,6 +129,10 @@ describe("conformity audit: batch 4 text", () => {
       [
         "replaces only the third instance of 1",
         { formula: '=SUBSTITUTE(A4,"1","2",3)', grid: substituteGrid, expected: "Quarter 1, 2012" },
+      ],
+      [
+        "returns the original text when instance_num exceeds the occurrence count",
+        { formula: '=SUBSTITUTE("a-b-c","-","_",5)', expected: "a-b-c" },
       ],
     ]);
   });
@@ -166,6 +181,10 @@ describe("conformity audit: batch 4 text", () => {
   describe("REPT - Microsoft Support", () => {
     runCases([
       ["repeats the pattern three times", { formula: '=REPT("*-",3)', expected: "*-*-*-" }],
+      [
+        "returns #VALUE! when the repeat count exceeds the documented 32,767-character cap",
+        { formula: '=REPT("a",40000)', expected: err(ErrorType.VALUE) },
+      ],
     ]);
   });
 
@@ -192,6 +211,57 @@ describe("conformity audit: batch 4 text", () => {
       ["returns text unchanged", { formula: "=T(A2)", grid: tGrid, expected: "Rainfall" }],
       ["returns an empty string for numbers", { formula: "=T(A3)", grid: tGrid, expected: "" }],
       ["returns an empty string for logicals", { formula: "=T(A4)", grid: tGrid, expected: "" }],
+    ]);
+  });
+
+  describe("TEXTJOIN - Microsoft Support", () => {
+    runCases([
+      [
+        "joins values with a delimiter while skipping empty strings",
+        { formula: '=TEXTJOIN(",",TRUE,"a","","b")', expected: "a,b" },
+      ],
+    ]);
+  });
+
+  describe("TEXTBEFORE - Microsoft Support", () => {
+    runCases([
+      [
+        "returns the text before the first space",
+        { formula: '=TEXTBEFORE("Jones Smith"," ")', expected: "Jones" },
+      ],
+    ]);
+  });
+
+  describe("TEXTAFTER - Microsoft Support", () => {
+    runCases([
+      [
+        "returns the text after the first space",
+        { formula: '=TEXTAFTER("Jones Smith"," ")', expected: "Smith" },
+      ],
+    ]);
+  });
+
+  describe("TEXTSPLIT - Microsoft Support", () => {
+    runCases([
+      [
+        "splits a string by a single column delimiter",
+        {
+          formula: '=TEXTSPLIT("a,b,c",",")',
+          expected: matrix([["a", "b", "c"]]),
+        },
+      ],
+    ]);
+  });
+
+  describe("UNICHAR - Microsoft Support", () => {
+    runCases([
+      ["returns A for Unicode code point 65", { formula: "=UNICHAR(65)", expected: "A" }],
+    ]);
+  });
+
+  describe("UNICODE - Microsoft Support", () => {
+    runCases([
+      ['returns 65 for "A"', { formula: '=UNICODE("A")', expected: 65 }],
     ]);
   });
 });
