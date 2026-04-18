@@ -96,7 +96,9 @@ describe("conformity audit: batch 2 conversion and date", () => {
 
   describe("DATE - Microsoft Support", () => {
     runCases([
+      ["treats year zero as 1900", { formula: "=DATE(0,1,1)", expected: 1 }],
       ["treats years from 0 to 1899 as offsets from 1900", { formula: "=DATE(108,1,2)", expected: dateSerial(2008, 1, 2) }],
+      ["preserves Excel's fake 1900 leap day at serial 60", { formula: "=DATE(1900,2,29)", expected: 60 }],
       ["uses four-digit years as-is", { formula: "=DATE(2008,1,2)", expected: dateSerial(2008, 1, 2) }],
       ["rolls overflowing months into the next year", { formula: "=DATE(2008,14,2)", expected: dateSerial(2009, 2, 2) }],
       ["rolls negative months into the prior year", { formula: "=DATE(2008,-3,2)", expected: dateSerial(2007, 9, 2) }],
@@ -155,12 +157,14 @@ describe("conformity audit: batch 2 conversion and date", () => {
       ["extracts the hour from a fractional-day value", { formula: "=HOUR(A2)", grid: hourGrid, expected: 18 }],
       ["extracts the hour from a date-time value", { formula: "=HOUR(A3)", grid: hourGrid, expected: 7 }],
       ["returns zero for a date with no time component", { formula: "=HOUR(A4)", grid: hourGrid, expected: 0 }],
+      ["accepts a quoted time string", { formula: '=HOUR("6:45 PM")', context: usContext, expected: 18 }],
     ]);
   });
 
   describe("MINUTE - Microsoft Support", () => {
     runCases([
       ["extracts the minute portion of the example time", { formula: "=MINUTE(A2)", grid: minuteGrid, expected: 45 }],
+      ["accepts a quoted time string", { formula: '=MINUTE("6:45 PM")', context: usContext, expected: 45 }],
     ]);
   });
 
@@ -168,6 +172,7 @@ describe("conformity audit: batch 2 conversion and date", () => {
     runCases([
       ["extracts explicit seconds from the first example", { formula: "=SECOND(A3)", grid: secondGrid, expected: 18 }],
       ["returns zero seconds when none are specified", { formula: "=SECOND(A4)", grid: secondGrid, expected: 0 }],
+      ["accepts a quoted time string", { formula: '=SECOND("6:45:18 PM")', context: usContext, expected: 18 }],
     ]);
   });
 
@@ -199,6 +204,7 @@ describe("conformity audit: batch 2 conversion and date", () => {
       ["returns complete years between the example dates", { formula: '=DATEDIF(A1,B1,"Y")', cells: { "0,0": dateSerial(2001, 1, 1), "0,1": dateSerial(2003, 1, 1) }, expected: 2 }],
       ["returns total days between the example dates", { formula: '=DATEDIF(A1,B1,"D")', cells: { "0,0": dateSerial(2001, 6, 1), "0,1": dateSerial(2002, 8, 15) }, expected: 440 }],
       ["returns year-ignored day difference for the example dates", { formula: '=DATEDIF(A1,B1,"YD")', cells: { "0,0": dateSerial(2001, 6, 1), "0,1": dateSerial(2002, 8, 15) }, expected: 75 }],
+      ["accepts text dates as documented", { formula: '=DATEDIF("1/1/2001","1/1/2003","Y")', context: usContext, expected: 2 }],
     ]);
   });
 
@@ -246,6 +252,7 @@ describe("conformity audit: batch 2 conversion and date", () => {
       ["returns a negative count when the end date is earlier", { formula: "=NETWORKDAYS.INTL(DATE(2006,2,28),DATE(2006,1,31))", expected: -21 }],
       ["counts workdays with Friday-Saturday weekends and inline holidays", { formula: '=NETWORKDAYS.INTL(DATE(2006,1,1),DATE(2006,2,1),7,{"2006/1/2","2006/1/16"})', context: usContext, expected: 22 }],
       ["counts workdays with a weekend mask and inline holidays", { formula: '=NETWORKDAYS.INTL(DATE(2006,1,1),DATE(2006,2,1),"0010001",{"2006/1/2","2006/1/16"})', context: usContext, expected: 20 }],
+      ["returns zero when every day of the week is marked as a weekend", { formula: '=NETWORKDAYS.INTL(DATE(2006,1,1),DATE(2006,1,31),"1111111")', expected: 0 }],
     ]);
   });
 

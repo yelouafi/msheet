@@ -53,6 +53,12 @@ const xlookupApproxGrid = [
   [0.37, 510300, null, null, null],
 ];
 
+const xlookupBlankGrid = [
+  [null, "blank"],
+  [1, "one"],
+  [2, "two"],
+];
+
 describe("conformity audit: batch 6 lookup and match", () => {
   describe("MATCH - Microsoft Support", () => {
     runCases([
@@ -147,6 +153,14 @@ describe("conformity audit: batch 6 lookup and match", () => {
           formula: "=XLOOKUP(E1,B1:B6,A1:A6,0,1,1)",
           grid: xlookupApproxGrid,
           expected: 0.24,
+        },
+      ],
+      [
+        "treats an omitted lookup_value as a blank-cell lookup",
+        {
+          formula: "=XLOOKUP(,A1:A3,B1:B3)",
+          grid: xlookupBlankGrid,
+          expected: "blank",
         },
       ],
     ]);

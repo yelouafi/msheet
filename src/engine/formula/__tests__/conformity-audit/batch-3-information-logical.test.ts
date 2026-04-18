@@ -60,6 +60,20 @@ const switchCells = {
   "5,0": 3,
 };
 
+const andRangeCells = {
+  "1,0": true,
+  "2,0": true,
+};
+
+const orXorRangeCells = {
+  "1,0": false,
+  "2,0": true,
+};
+
+const noLogicalRangeCells = {
+  "1,0": "north",
+};
+
 describe("conformity audit: batch 3 information and logical", () => {
   describe("N - Microsoft Support", () => {
     runCases([
@@ -112,6 +126,7 @@ describe("conformity audit: batch 3 information and logical", () => {
       ["returns text type for the concatenated expression result", { formula: '=TYPE("Mr. "&A2)', grid: typeGrid, expected: 2 }],
       ["returns error type when numeric addition hits text", { formula: "=TYPE(2+A2)", grid: typeGrid, expected: 16 }],
       ["returns array type for an array constant", { formula: "=TYPE({1,2;3,4})", expected: 64 }],
+      ["returns array type for a function-produced dynamic array", { formula: "=TYPE(SEQUENCE(2,2))", expected: 64 }],
     ]);
   });
 
@@ -154,6 +169,8 @@ describe("conformity audit: batch 3 information and logical", () => {
       ["returns true when A2 is within the range", { formula: "=AND(A2>1,A2<100)", cells: rangeCheckCells, expected: true }],
       ["returns A2 when both conditions are true", { formula: '=IF(AND(A2<A3,A2<100),A2,"The value is out of range")', cells: rangeCheckCells, expected: 50 }],
       ["returns the message when A3 fails the upper bound", { formula: '=IF(AND(A3>1,A3<100),A3,"The value is out of range")', cells: rangeCheckCells, expected: "The value is out of range" }],
+      ["ignores blank cells in a referenced range", { formula: "=AND(A1:A3)", cells: andRangeCells, expected: true }],
+      ["returns #VALUE! when a referenced range contains no logical values", { formula: "=AND(A1:A2)", cells: noLogicalRangeCells, expected: err(ErrorType.VALUE) }],
     ]);
   });
 
@@ -161,6 +178,7 @@ describe("conformity audit: batch 3 information and logical", () => {
     runCases([
       ["returns false when both tests are true", { formula: "=XOR(3>0,2<9)", expected: false }],
       ["returns false when both tests are false", { formula: "=XOR(3>12,4>6)", expected: false }],
+      ["ignores blanks while evaluating a referenced range", { formula: "=XOR(A1:A3)", cells: orXorRangeCells, expected: true }],
     ]);
   });
 
@@ -169,6 +187,8 @@ describe("conformity audit: batch 3 information and logical", () => {
       ["returns true when A2 satisfies the range check", { formula: "=OR(A2>1,A2<100)", cells: rangeCheckCells, expected: true }],
       ["returns A3 when either OR condition is true", { formula: '=IF(OR(A2>1,A2<100),A3,"The value is out of range")', cells: rangeCheckCells, expected: 100 }],
       ["returns the message when neither OR condition is true", { formula: '=IF(OR(A2<0,A2>50),A2,"The value is out of range")', cells: rangeCheckCells, expected: "The value is out of range" }],
+      ["ignores blanks while scanning a referenced range", { formula: "=OR(A1:A3)", cells: orXorRangeCells, expected: true }],
+      ["returns #VALUE! when a referenced range contains no logical values", { formula: "=OR(A1:A2)", cells: noLogicalRangeCells, expected: err(ErrorType.VALUE) }],
     ]);
   });
 
@@ -177,6 +197,7 @@ describe("conformity audit: batch 3 information and logical", () => {
       ["returns the A grade from the first example", { formula: '=IFS(A2>89,"A",A2>79,"B",A2>69,"C",A2>59,"D",TRUE,"F")', cells: { "1,0": 95 }, expected: "A" }],
       ["falls back to the TRUE default in the grade example", { formula: '=IFS(A2>89,"A",A2>79,"B",A2>69,"C",A2>59,"D",TRUE,"F")', cells: { "1,0": 58 }, expected: "F" }],
       ["returns the weekday label from the multi-branch lookup example", { formula: '=IFS(F2=1,D2,F2=2,D3,F2=3,D4,F2=4,D5,F2=5,D6,F2=6,D7,F2=7,D8)', cells: weekdayNameCells, expected: "Tuesday" }],
+      ["returns #VALUE! when a logical_test is not TRUE or FALSE", { formula: '=IFS(0,"zero",TRUE,"fallback")', expected: err(ErrorType.VALUE) }],
     ]);
   });
 

@@ -186,6 +186,29 @@ const productGrid = [
   [30],
 ];
 
+const aggregateCoercionGrid = [
+  ["5"],
+  [10],
+  [true],
+  [2],
+];
+
+const blankCriteriaCells = {
+  "0,1": 0,
+  "1,1": 1,
+  "2,1": 0,
+  "0,2": 10,
+  "1,2": 20,
+  "2,2": 30,
+};
+
+const blankCriteriaRangeCells = {
+  "1,1": 1,
+  "0,2": 10,
+  "1,2": 20,
+  "2,2": 30,
+};
+
 const usDateContext = {
   locale: "en-US",
   dateOrderPreference: "mdy" as const,
@@ -199,6 +222,7 @@ describe("conformity audit: batch 1 aggregates", () => {
       ["sums a list of scalar cell arguments", { formula: "=SUM(A1,A2,A3,B1,B2,B3)", grid: sumGrid, expected: 42 }],
       ["sums multiple disjoint ranges", { formula: "=SUM(A1:A3,B1:B3)", grid: sumGrid, expected: 42 }],
       ["sums a single row range", { formula: "=SUM(A6:C6)", grid: sumGrid, expected: 48 }],
+      ["ignores referenced text numerals and logicals", { formula: "=SUM(A1:A4)", grid: aggregateCoercionGrid, expected: 12 }],
     ]);
   });
 
@@ -228,6 +252,8 @@ describe("conformity audit: batch 1 aggregates", () => {
       ["averages a single range", { formula: "=AVERAGE(A2:A6)", grid: averageGrid, expected: 11 }],
       ["averages a range plus a direct scalar", { formula: "=AVERAGE(A2:A6,5)", grid: averageGrid, expected: 10 }],
       ["averages a row slice", { formula: "=AVERAGE(A2:C2)", grid: averageGrid, expected: 19 }],
+      ["ignores direct logical and quoted numeric arguments", { formula: '=AVERAGE(TRUE,10,"12")', expected: 10 }],
+      ["ignores referenced text numerals and logicals", { formula: "=AVERAGE(A1:A4)", grid: aggregateCoercionGrid, expected: 6 }],
     ]);
   });
 
@@ -239,6 +265,7 @@ describe("conformity audit: batch 1 aggregates", () => {
       ["averages commissions based on another range", { formula: '=AVERAGEIF(A2:A5,">250000",B2:B5)', grid: propertyCommissionGrid, expected: 24500 }],
       ["averages wildcard region matches", { formula: '=AVERAGEIF(A2:A6,"=*West",B2:B6)', grid: regionProfitsGrid, expected: 16733.5 }],
       ["excludes new-office rows with a wildcard pattern", { formula: '=AVERAGEIF(A2:A6,"<>*(New Office)",B2:B6)', grid: regionProfitsGrid, expected: 18589 }],
+      ["treats an empty criteria reference as zero", { formula: "=AVERAGEIF(B1:B3,A1,C1:C3)", cells: blankCriteriaCells, expected: 20 }],
     ]);
   });
 
@@ -249,6 +276,7 @@ describe("conformity audit: batch 1 aggregates", () => {
       ["averages final-exam scores after excluding incomplete entries", { formula: '=AVERAGEIFS(D2:D5,D2:D5,"<>Incomplete",D2:D5,">80")', grid: averageIfsQuizGrid, expected: 87.5 }],
       ["averages Bellevue homes with at least three bedrooms and a garage", { formula: '=AVERAGEIFS(B2:B7,C2:C7,"Bellevue",D2:D7,">2",E2:E7,"Yes")', grid: averageIfsHousingGrid, expected: 397839 }],
       ["averages Issaquah homes with up to three bedrooms and no garage", { formula: '=AVERAGEIFS(B2:B7,C2:C7,"Issaquah",D2:D7,"<=3",E2:E7,"No")', grid: averageIfsHousingGrid, expected: 230000 }],
+      ["treats blank criteria-range cells as zero", { formula: '=AVERAGEIFS(C1:C3,B1:B3,0)', cells: blankCriteriaRangeCells, expected: 20 }],
     ]);
   });
 
@@ -256,6 +284,7 @@ describe("conformity audit: batch 1 aggregates", () => {
     runCases([
       ["returns the minimum from the page range example", { formula: "=MIN(A2:A6)", grid: minMaxGrid, expected: 2 }],
       ["returns the minimum when including a direct zero", { formula: "=MIN(A2:A6,0)", grid: minMaxGrid, expected: 0 }],
+      ["ignores referenced text numerals and logicals", { formula: "=MIN(A1:A4)", grid: aggregateCoercionGrid, expected: 2 }],
     ]);
   });
 
@@ -263,6 +292,7 @@ describe("conformity audit: batch 1 aggregates", () => {
     runCases([
       ["returns the maximum from the page range example", { formula: "=MAX(A2:A6)", grid: minMaxGrid, expected: 27 }],
       ["returns the maximum when including a direct scalar", { formula: "=MAX(A2:A6,30)", grid: minMaxGrid, expected: 30 }],
+      ["ignores referenced text numerals and logicals", { formula: "=MAX(A1:A4)", grid: aggregateCoercionGrid, expected: 10 }],
     ]);
   });
 
@@ -296,6 +326,7 @@ describe("conformity audit: batch 1 aggregates", () => {
       ["counts values between two numeric criteria", { formula: '=COUNTIFS(A2:A7,"<6",A2:A7,">1")', grid: countIfsDateGrid, expected: 4 }],
       ["counts rows matching numeric and date criteria together", { formula: '=COUNTIFS(A2:A7,"<5",B2:B7,"<5/3/2011")', grid: countIfsDateGrid, context: usDateContext, expected: 2 }],
       ["counts rows using criteria references instead of literals", { formula: '=COUNTIFS(A2:A7,"<"&A6,B2:B7,"<"&B4)', grid: countIfsDateGrid, expected: 2 }],
+      ["treats an empty criteria reference as zero", { formula: "=COUNTIFS(B1:B3,A1)", cells: blankCriteriaCells, expected: 2 }],
     ]);
   });
 
@@ -331,6 +362,7 @@ describe("conformity audit: batch 1 aggregates", () => {
     runCases([
       ["multiplies the documented input range", { formula: "=PRODUCT(A2:A4)", grid: productGrid, expected: 2250 }],
       ["multiplies the range and a direct scalar", { formula: "=PRODUCT(A2:A4,2)", grid: productGrid, expected: 4500 }],
+      ["ignores referenced text numerals and logicals", { formula: "=PRODUCT(A1:A4)", grid: aggregateCoercionGrid, expected: 20 }],
     ]);
   });
 });

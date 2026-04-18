@@ -1,5 +1,5 @@
 import { describe, it } from "vitest";
-import { matrix, runAuditCase, type AuditFormulaCase } from "./harness";
+import { ErrorType, err, matrix, runAuditCase, type AuditFormulaCase } from "./harness";
 
 type NamedAuditCase = [description: string, spec: AuditFormulaCase];
 
@@ -103,6 +103,21 @@ const uniqueGrid = [
   [null, 5],
 ];
 
+const blankFlattenGrid = [
+  [1, null],
+  [2, 3],
+];
+
+const stackBlankGrid = [
+  [1, null, null, 4],
+  [2, 3, null, 5],
+];
+
+const filterIncludeTextGrid = [
+  [1, 2, "yes"],
+  [3, 4, false],
+];
+
 describe("conformity audit: batch 5 lookup and arrays", () => {
   describe("CHOOSE - Microsoft Support", () => {
     runCases([
@@ -116,6 +131,7 @@ describe("conformity audit: batch 5 lookup and arrays", () => {
   describe("ROW - Microsoft Support", () => {
     runCases([
       ["returns the row number of a single reference", { formula: "=ROW(C10)", expected: 10 }],
+      ["returns the full vertical array for a multi-cell reference", { formula: "=ROW(B2:B4)", expected: matrix([[2], [3], [4]]) }],
     ]);
   });
 
@@ -141,6 +157,8 @@ describe("conformity audit: batch 5 lookup and arrays", () => {
   describe("INDEX - Microsoft Support", () => {
     runCases([
       ["returns Pears from the 2x2 lookup table", { formula: "=INDEX(A1:B2,2,2)", grid: indexGrid, expected: "Pears" }],
+      ["returns #REF! for a negative row index", { formula: "=INDEX(A1:B2,-1,1)", grid: indexGrid, expected: err(ErrorType.REF) }],
+      ["supports array-form indexing over a computed array", { formula: "=INDEX(SEQUENCE(2,2),2,1)", expected: 3 }],
     ]);
   });
 
@@ -200,6 +218,14 @@ describe("conformity audit: batch 5 lookup and arrays", () => {
           ]),
         },
       ],
+      [
+        "materializes blank cells as zero when blanks are not ignored",
+        {
+          formula: "=TOCOL(A1:B2)",
+          grid: blankFlattenGrid,
+          expected: matrix([[1], [0], [2], [3]]),
+        },
+      ],
     ]);
   });
 
@@ -224,6 +250,14 @@ describe("conformity audit: batch 5 lookup and arrays", () => {
             "Felicity",
             "Joe",
           ]]),
+        },
+      ],
+      [
+        "materializes blank cells as zero when blanks are not ignored",
+        {
+          formula: "=TOROW(A1:B2)",
+          grid: blankFlattenGrid,
+          expected: matrix([[1, 0, 2, 3]]),
         },
       ],
     ]);
@@ -363,6 +397,17 @@ describe("conformity audit: batch 5 lookup and arrays", () => {
           ]),
         },
       ],
+      [
+        "materializes blank source cells as zero in the stacked output",
+        {
+          formula: "=HSTACK(A1:B2,D1:D2)",
+          grid: stackBlankGrid,
+          expected: matrix([
+            [1, 0, 4],
+            [2, 3, 5],
+          ]),
+        },
+      ],
     ]);
   });
 
@@ -472,6 +517,14 @@ describe("conformity audit: batch 5 lookup and arrays", () => {
             ["South", "Sal", "Apple", 1310],
             ["South", "Hector", "Apple", 9814],
           ]),
+        },
+      ],
+      [
+        "returns #VALUE! when include contains non-boolean text",
+        {
+          formula: "=FILTER(A1:B2,C1:C2)",
+          grid: filterIncludeTextGrid,
+          expected: err(ErrorType.VALUE),
         },
       ],
     ]);

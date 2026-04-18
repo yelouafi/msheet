@@ -50,6 +50,10 @@ describe("conformity audit: batch 4 text", () => {
         "joins first and last name with a space",
         { formula: '=CONCATENATE(B2," ",C2)', grid: concatenateGrid, expected: "Andreas Hauser" },
       ],
+      [
+        "returns #VALUE! when the concatenated result exceeds the legacy 8192-character limit",
+        { formula: '=CONCATENATE(REPT("a",8192),"b")', expected: err(ErrorType.VALUE) },
+      ],
     ]);
   });
 
@@ -96,6 +100,10 @@ describe("conformity audit: batch 4 text", () => {
         "does not remove non-breaking spaces per the Microsoft remarks",
         { formula: '=TRIM(CHAR(160)&"NBSP"&CHAR(160))', expected: "\u00A0NBSP\u00A0" },
       ],
+      [
+        "does not strip line-feed characters because Excel TRIM only targets ASCII spaces",
+        { formula: '=TRIM(CHAR(10)&"Line"&CHAR(10))', expected: "\nLine\n" },
+      ],
     ]);
   });
 
@@ -135,8 +143,16 @@ describe("conformity audit: batch 4 text", () => {
         { formula: '=SEARCH("m?rgin","Profit Margin")', expected: 8 },
       ],
       [
+        "supports asterisk wildcards from the documented remarks",
+        { formula: '=SEARCH("Margin*","Profit Margin Report")', expected: 8 },
+      ],
+      [
         "supports tilde escaping for literal question marks",
         { formula: '=SEARCH("~?","What?")', expected: 5 },
+      ],
+      [
+        "supports tilde escaping for literal asterisks",
+        { formula: '=SEARCH("~*","Total*")', expected: 6 },
       ],
     ]);
   });
