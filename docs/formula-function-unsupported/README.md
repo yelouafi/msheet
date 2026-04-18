@@ -44,7 +44,7 @@ Target coverage across the batches is roughly 350+ worksheet functions spread ac
 | FIN-2 | Financial — Depreciation, dollar fraction | 9 | Excel | [fin-2-depreciation.md](fin-2-depreciation.md) |
 | FIN-3 | Financial — Securities, bonds, coupon, treasury | 26 | Excel | [fin-3-securities-bonds.md](fin-3-securities-bonds.md) |
 | STAT-1 | Statistical — Descriptives, rank, percentile/quartile | 34 | Excel + Google (`AVERAGE.WEIGHTED`, `MARGINOFERROR`) | [stat-1-descriptives-rank.md](stat-1-descriptives-rank.md) |
-| STAT-2 | Statistical — Distributions A (Beta/Binom/Chi/Confidence/Exp/F/Fisher/Gamma/Gauss) | 39 | Excel | [stat-2-distributions-a.md](stat-2-distributions-a.md) |
+| STAT-2 | Statistical — Distributions A (Beta/Binom/Chi/Confidence/Exp/F/Fisher/Gamma/Gauss) | 40 | Excel | [stat-2-distributions-a.md](stat-2-distributions-a.md) |
 | STAT-3 | Statistical — Distributions B (Hypergeom/LogNorm/NegBinom/Norm/Phi/Poisson/T/Weibull/Z) | 33 | Excel | [stat-3-distributions-b.md](stat-3-distributions-b.md) |
 | STAT-4 | Statistical — Regression, correlation, forecasting, variance, permutations | 29 | Excel | [stat-4-regression-forecast-variance.md](stat-4-regression-forecast-variance.md) |
 | ENG-1 | Engineering — Base conversion, bit ops, unit CONVERT, Bessel, Error, Delta/Gestep | 28 | Excel | [eng-1-base-bit-special.md](eng-1-base-bit-special.md) |
@@ -120,6 +120,14 @@ Several functions are effectively **not** harness-testable in the current headle
 - `CELL`, `SHEETS`, `FORMULATEXT`, `ISFORMULA` — need workbook-model hooks beyond cell values.
 - Most of batch WEB: `WEBSERVICE`, `GOOGLEFINANCE`, `GOOGLETRANSLATE`, `DETECTLANGUAGE`, `IMAGE`, `IMPORTDATA`, `IMPORTFEED`, `IMPORTHTML`, `IMPORTRANGE`, `IMPORTXML`, `QUERY`, `SPARKLINE`, `AI`.
 - Pure-syntactic exceptions in WEB that **are** harness-feasible today: `ENCODEURL`, `ISURL`, and (with an XPath engine) `FILTERXML`.
+
+### Explicitly no intent to implement (display-format / UI-layer)
+
+`FORMULA_GAP_REPORT.md` excludes UI/rendering-layer behavior from the formula-parity roadmap. Functions whose *only* defined behavior is to attach or strip a cell display format therefore have **no intent to implement**, and their batch entries carry no candidate harness cases:
+
+- Google `TO_*` family — `TO_DATE`, `TO_DOLLARS`, `TO_PERCENT`, `TO_PURE_NUMBER`, `TO_TEXT` (CONV batch). Every member is a display-format operation: the underlying value is untouched; the only effect is UI-visible. Reviving any of these later requires a separate product decision plus a formatting-layer adapter; it is not implied by general formula parity.
+
+These are distinct from "host-coupled, future-feasible-with-adapter" functions above — they are explicit non-goals.
 
 ### Vendor mix and Google-only functions
 

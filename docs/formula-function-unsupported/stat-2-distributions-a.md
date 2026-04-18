@@ -1,6 +1,6 @@
 # STAT-2 — Statistical Distributions A (Beta, Binom, Chi-square, Confidence, Exponential, F, Fisher, Gamma, Gauss) (Unsupported)
 
-This batch captures forward-looking vendor-baseline evidence for 39 Excel
+This batch captures forward-looking vendor-baseline evidence for 40 Excel
 statistical distribution helpers that are **not** currently implemented
 in `msheet`: the Beta, Binomial, Chi-square, Confidence-interval,
 Exponential, F, Fisher, Gamma, and Gauss families. Nothing here describes

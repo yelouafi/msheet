@@ -2,7 +2,13 @@
 
 This document is a forward-looking specification for conversion, parsing, and formatting functions that are **not** implemented in msheet today. It is intended to drive future conformity-harness cases. The batch mixes Excel-native builtins (`TEXT`, `DOLLAR`, `FIXED`, `NUMBERVALUE`) with Google-baseline coercion helpers (`TO_DATE`, `TO_DOLLARS`, `TO_PERCENT`, `TO_PURE_NUMBER`, `TO_TEXT`, and the ambiguous `PERCENT`). Several of these functions are deeply **locale-coupled** (thousands/decimal separators, currency symbols, date pattern tokens) — the project's formula gap report already calls out that locale policy should be driven by browser/Intl defaults with user overrides, and that policy is the relevant baseline for specifying these functions.
 
-A second cross-cutting observation: Google's `TO_*` family is designed to **apply display formatting to the underlying numeric value** (equivalent to menu-driven `Format > Number > …`) rather than producing formatted text; Excel's `TEXT`/`DOLLAR`/`FIXED` return **text strings**. Any implementation must make this distinction explicit, because it determines whether the result participates in downstream arithmetic.
+A second cross-cutting observation: Google's `TO_*` family is designed to **apply display formatting to the underlying numeric value** (equivalent to menu-driven `Format > Number > …`) rather than producing formatted text; Excel's `TEXT`/`DOLLAR`/`FIXED` return **text strings**. The distinction matters because it places the `TO_*` family entirely outside the formula-parity roadmap — see the explicit roadmap status below.
+
+> **Roadmap status — Google `TO_*` family: NO INTENT TO IMPLEMENT.**
+>
+> `TO_DATE`, `TO_DOLLARS`, `TO_PERCENT`, `TO_PURE_NUMBER`, and `TO_TEXT` are display-format operations: their only effect is to attach or strip a cell-display format while leaving the underlying value untouched. That behavior is UI/rendering-layer, which [`FORMULA_GAP_REPORT.md`](../../FORMULA_GAP_REPORT.md) explicitly excludes from the parity roadmap ("we do not currently intend to support formula semantics that depend on the UI/rendering layer rather than workbook data and formula inputs"). These functions are documented below for inventory completeness only — they carry **no candidate harness cases** and should not be ported into the conformity harness. If msheet ever wants them, it needs to be a separate product decision that also scopes a display-format adapter, not an implied parity target.
+>
+> The in-scope (Excel) members of this batch — `TEXT`, `DOLLAR`, `FIXED`, `NUMBERVALUE` — return text values or parse text and are fully harness-feasible as specified.
 
 ## Summary
 
@@ -197,40 +203,17 @@ Not documented. Spec: lift element-wise over arrays.
 
 ---
 
-## PERCENT
+## PERCENT — Unresolved inventory item (no vendor contract)
 
-### Vendor baseline
-**Mixed / unclear.** No function literally named `PERCENT` appears in the published Microsoft or Google function lists (confirmed against [Google's function list](https://support.google.com/docs/table/25273?hl=en)). The most-likely-intended behavior is Google's `UNARY_PERCENT(value)` — "returns a value interpreted as a percentage" — which is the function form of the `%` suffix operator.
+**Status:** No authoritative vendor contract. This entry does **not** define a signature, semantics, or candidate harness cases — per the source policy, we do not invent specs for functions that no vendor documents.
 
-### Signature (proposed, matching `UNARY_PERCENT`)
-```
-PERCENT(value)
-```
+No function literally named `PERCENT` appears in either the [Microsoft Excel function catalog](https://support.microsoft.com/en-us/office/excel-functions-by-category-5f91f4e9-7b42-46d2-9bd1-63f26a86c0eb) or the [Google Sheets function list](https://support.google.com/docs/table/25273?hl=en). The name most likely originated as either:
 
-### Semantics (proposed)
-Divides `value` by 100 and returns the numeric result. `PERCENT(100) = 1`. Equivalent to the `%` postfix operator: `=5%` → `0.05`. This is the inverse of Excel's `%` placeholder in format codes (which multiplies display by 100).
+- a typo / confusion with Google's `TO_PERCENT` (display-format coercion; documented in this batch), or
+- an intended alias for Google's `UNARY_PERCENT(value)` (the function form of the `%` postfix operator), or
+- a msheet-specific coinage carried over from the gap-report normalization pass that does not map to any vendor baseline.
 
-### Edge cases & errors
-- Non-numeric input: per Google's `UNARY_PERCENT` convention, returns `#VALUE!`.
-- Boolean coercion: `TRUE` → `0.01`, `FALSE` → `0` (consistent with implicit numeric coercion).
-- Negative values supported: `PERCENT(-50) = -0.5`.
-
-### Locale coupling
-None — operates on raw numbers, no separator or currency involvement.
-
-### Array / spill behavior
-Not documented. Spec: lift element-wise over arrays.
-
-### Sources
-- [Google — function list (no PERCENT; closest is UNARY_PERCENT)](https://support.google.com/docs/table/25273?hl=en)
-- [Google — TO_PERCENT (distinct from this)](https://support.google.com/docs/answer/3094284?hl=en)
-
-### Candidate harness cases
-- `=PERCENT(100)` → `1`
-- `=PERCENT(25)` → `0.25`
-- `=PERCENT("abc")` → `#VALUE!`
-
-> **Unclear:** This function's name does not map to a documented vendor function. Before implementation, the harness owner should decide whether `PERCENT` is (a) an alias for `UNARY_PERCENT`, (b) a typo for `TO_PERCENT`, or (c) a msheet-specific coinage and document accordingly.
+**Action required before this becomes harness-spec-able:** `FORMULA_GAP_REPORT.md` should resolve the `PERCENT` row to whichever real vendor function is intended (`UNARY_PERCENT` or `TO_PERCENT`) — or drop it from the inventory entirely if it was a normalization artifact. Only after that resolution does it become appropriate to write signature / semantics / harness-case content here. This entry intentionally stays as a no-contract note to avoid seeding conformity tests for a non-existent vendor surface.
 
 ---
 
@@ -262,10 +245,8 @@ Not documented. Spec: lift element-wise over arrays.
 ### Sources
 - [Google — TO_DATE](https://support.google.com/docs/answer/3094239?hl=en)
 
-### Candidate harness cases
-- `=TO_DATE(44927)` → displays as `1/1/2023` (en-US); underlying value `44927`
-- `=TO_DATE(0)` → displays as `12/30/1899`
-- `=TO_DATE("hello")` → `"hello"` (passthrough, no error)
+### Roadmap status
+**No intent to implement.** See the batch-level callout. `TO_DATE` is a display-format operation (applies a date format to an already-numeric value); UI/rendering-layer behavior is out of parity scope per [`FORMULA_GAP_REPORT.md`](../../FORMULA_GAP_REPORT.md). No candidate harness cases are specified.
 
 ---
 
@@ -296,10 +277,8 @@ Not documented. Spec: lift element-wise over arrays.
 ### Sources
 - [Google — TO_DOLLARS](https://support.google.com/docs/answer/3094241?hl=en)
 
-### Candidate harness cases
-- `=TO_DOLLARS(1234.5)` → `1234.5` with display `"$1,234.50"` (en-US)
-- `=TO_DOLLARS("abc")` → `"abc"` (passthrough)
-- `=TO_DOLLARS(TO_DOLLARS(10)) + 5` → `15` (underlying value still numeric)
+### Roadmap status
+**No intent to implement.** See the batch-level callout. `TO_DOLLARS` applies a currency display format; UI/rendering-layer behavior is out of parity scope. No candidate harness cases are specified.
 
 ---
 
@@ -332,10 +311,8 @@ Not documented. Spec: lift element-wise over arrays.
 ### Sources
 - [Google — TO_PERCENT](https://support.google.com/docs/answer/3094284?hl=en)
 
-### Candidate harness cases
-- `=TO_PERCENT(0.5)` → `0.5` displayed as `"50.00%"` (en-US default)
-- `=TO_PERCENT("hi")` → `"hi"` (passthrough)
-- `=TO_PERCENT(0.5) + 0.25` → `0.75` (underlying value preserved)
+### Roadmap status
+**No intent to implement.** See the batch-level callout. `TO_PERCENT` applies a percent display format (no multiplicative conversion); UI/rendering-layer behavior is out of parity scope. No candidate harness cases are specified.
 
 ---
 
@@ -366,10 +343,8 @@ Not documented. Spec: lift element-wise over arrays.
 ### Sources
 - [Google — TO_PURE_NUMBER](https://support.google.com/docs/answer/3094243?hl=en)
 
-### Candidate harness cases
-- `=TO_PURE_NUMBER(TO_PERCENT(0.5))` → `0.5` (plain number, no % display)
-- `=TO_PURE_NUMBER(DATE(2023,1,1))` → `44927`
-- `=TO_PURE_NUMBER("abc")` → `"abc"` (passthrough)
+### Roadmap status
+**No intent to implement.** See the batch-level callout. `TO_PURE_NUMBER` strips display formatting from a cell; its only observable effect is UI-layer, which is out of parity scope. No candidate harness cases are specified.
 
 ---
 
@@ -401,18 +376,15 @@ Not documented. Spec: lift element-wise over arrays.
 ### Sources
 - [Google — TO_TEXT](https://support.google.com/docs/answer/3094285?hl=en)
 
-### Candidate harness cases
-- `=TO_TEXT(1234.5)` → `"1234.5"` (no format applied)
-- `=TO_TEXT(TO_DOLLARS(1234.5))` → `"$1,234.50"` (preserves display format, en-US)
-- `=TO_TEXT("already text")` → `"already text"`
-- `=T(123)` vs `=TO_TEXT(123)` → `""` vs `"123"` (behavioral contrast)
+### Roadmap status
+**No intent to implement.** See the batch-level callout. `TO_TEXT`'s distinctive behavior — preserving the cell's display format in its stringified output — is UI/rendering-coupled, which is out of parity scope. Pure stringification without format preservation overlaps with existing scalar coercion and does not justify a separate function. No candidate harness cases are specified.
 
 ---
 
 ## Cross-cutting notes for the harness
 
-1. **Locale policy.** `TEXT`, `DOLLAR`, `FIXED`, and the Google `TO_*` family all depend on the resolved user locale (thousands/decimal glyph, currency symbol, date pattern). Harness cases should fix a locale (`en-US`) explicitly — or run matched pairs across multiple locales — to keep assertions stable.
-2. **Text-producing vs format-applying.** Excel's `TEXT` / `DOLLAR` / `FIXED` return text; Google's `TO_*` leave the numeric value intact and only tag display format. Tests should assert both the rendered string **and** the downstream arithmetic usability.
+1. **In-scope vs. out-of-scope members.** The Excel members of this batch — `TEXT`, `DOLLAR`, `FIXED`, `NUMBERVALUE` — are text-producing or text-parsing value-layer functions and are fully harness-feasible. The Google `TO_*` family is deliberately **not** in the parity roadmap (display-format operations are UI-layer; see the batch-level callout). Treat `TO_*` entries as inventory evidence only, not harness targets.
+2. **Locale policy for the in-scope text functions.** `TEXT`, `DOLLAR`, and `FIXED` depend on the resolved user locale (thousands/decimal glyph, currency symbol, date pattern). The harness should fix a locale (`en-US`) explicitly — or run matched pairs across locales — to keep assertions stable.
 3. **Negative `decimals`.** `DOLLAR` and `FIXED` both round to the left of the decimal point when `decimals < 0`. This is a common edge case and should be explicitly tested.
-4. **Ambiguous `PERCENT`.** No documented vendor function by that exact name. Resolve before spec-lock.
+4. **Unresolved `PERCENT`.** No documented vendor function by that exact name; no signature or candidate cases proposed here. See the `PERCENT` note above — this needs to be reconciled at the gap-report inventory level (probably replacing `PERCENT` with the real `UNARY_PERCENT` or `TO_PERCENT`, or dropping it) before it becomes harness-spec-able.
 5. **`NUMBERVALUE` percent additivity.** `NUMBERVALUE("9%%") = 0.0009` — worth a harness case because many implementations mishandle trailing percent stacks.
