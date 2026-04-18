@@ -159,7 +159,7 @@ Note: category rows intentionally follow overlapping vendor buckets; the `Total`
 
 - Date-system compatibility is still the broadest foundational mismatch: pre-March-1900 behavior and the fake `1900-02-29` contract diverge across multiple date functions.
 - Aggregate coercion remains too broad for Excel parity, especially for referenced numeric text and referenced logical values.
-- `SUBTOTAL` and `AGGREGATE` are materially incomplete on function-number coverage, hidden-row semantics, and option behavior.
+- `SUBTOTAL` and `AGGREGATE` row-visibility / filter-state semantics remain **under review**. They likely require evaluation-context metadata for hidden-row, filtered-row, and nested-aggregate state, so they are not part of the current automated remediation batch.
 - `SEARCH`, `CONCATENATE`, `TRIM`, `CHAR`, and `CODE` remain high-visibility text mismatches.
 - `INDEX`, approximate matching, and `XMATCH` / `XLOOKUP` binary-search modes still need lookup-semantics cleanup.
 - `FILTER` include-mask coercion is too permissive, and several remaining scalar-only helpers still diverge from Excel lifting behavior.
@@ -256,15 +256,14 @@ The categories below are lightly normalized from the two vendor catalogs. Excel 
 
 ## Recommended Catch-up Order
 
-1. Partial-parity cleanup after the broader array batch: full hidden-row and nested semantics for `SUBTOTAL` / `AGGREGATE`.
+1. Partial-parity cleanup after the broader array batch: aggregate coercion, remaining lifting/error-contract cleanup, and other value-layer parity work that stays within the current headless evaluation model.
 2. Cross-cutting array-lifting follow-up for already-shipped functions: on top of the landed lifting/coercion groundwork plus the shipped text and first logical follow-up batches, prioritize the remaining logical tail and any smaller text/math/date/conversion tails toward broader Excel-style element-wise lifting.
 3. Remaining array-spill backlog after `MAP` / `REDUCE` / `SCAN`: `ARRAYFORMULA`, `ARRAYTOTEXT`, `ARRAY_CONSTRAIN`, `EXPAND`, `FLATTEN`, `RANDARRAY`, and matrix-oriented helpers such as `MMULT`, `SUMPRODUCT`, and `FREQUENCY`.
 4. Optional spill-platform polish after the current exposure layer: stronger spill-ownership dependency modeling plus broader UI validation around selection, clipboard, formatting, and merged-cell interactions.
 
 ## Notes on Partial Flags
 
-- `SUBTOTAL` is flagged partial because the engine currently supports the already-implemented aggregate function codes (`1`, `2`, `3`, `4`, `5`, `6`, `9`, plus `101`/`102`/`103`/`104`/`105`/`106`/`109`) but does not yet model hidden-row or nested-subtotal semantics.
-- `AGGREGATE` is flagged partial because the engine currently supports the same implemented aggregate family as `SUBTOTAL`, with basic `ignore errors` option handling, but not the full Excel function-number and option surface.
+- `SUBTOTAL` / `AGGREGATE` note: the remaining Excel-parity gap is no longer just scalar formula logic. Correct hidden-row, filtered-row, and nested-aggregate behavior appears to require explicit worksheet-view metadata in the evaluation context. That design is **under review** and is intentionally excluded from the current automated remediation plan until we decide whether to model row-visibility state in the headless engine.
 - `COUNT`, `CHOOSE`, `INDEX`, `XLOOKUP`, `TAKE`, and `DROP` are no longer flagged partial: the engine now covers the intended direct-argument counting semantics plus the reference-return or array-shaping behavior needed for the existing spill-enabled flows.
 
 ## Excluded From the Main Backlog
