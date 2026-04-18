@@ -1061,6 +1061,197 @@ describe("evaluator", () => {
       expect(values[3][0]).toBeCloseTo(360);
     });
 
+    it("lifts binary math helpers over arrays and preserves per-cell errors", () => {
+      const cells = {
+        "0,0": 8,
+        "1,0": 1000,
+        "2,0": 10,
+        "3,0": 16,
+        "0,1": 2,
+        "1,1": 10,
+        "2,1": 1,
+        "3,1": 0,
+        "0,2": 10,
+        "1,2": 100,
+        "2,2": -10,
+        "3,2": 1000,
+        "0,3": 10,
+        "1,3": -10,
+        "2,3": 5,
+        "3,3": 7,
+        "0,4": 3,
+        "1,4": 3,
+        "2,4": 0,
+        "3,4": -4,
+        "0,5": 2,
+        "1,5": 3,
+        "2,5": 4,
+        "3,5": 5,
+        "0,6": 2,
+        "1,6": 3,
+        "2,6": 0.5,
+        "3,6": 2,
+        "0,7": 5,
+        "1,7": -10,
+        "2,7": 9,
+        "3,7": 1,
+        "0,8": 2,
+        "1,8": 3,
+        "2,8": 0,
+        "3,8": -4,
+      };
+      const context = makeContext(cells);
+
+      const getLiftedValues = (formula: string) => {
+        const result = evaluate(parse(tokenize(formula)), context);
+        expect(isArrayValue(result)).toBe(true);
+        if (!isArrayValue(result)) {
+          throw new Error("Expected a computed array result");
+        }
+        return unwrapMatrix(result.values);
+      };
+
+      let values = getLiftedValues("LOG(A1:A4,B1:B4)");
+      expect(values[0][0]).toBeCloseTo(3);
+      expect(values[1][0]).toBeCloseTo(3);
+      expect(values[2][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[2][0] as SpreadsheetError).type).toBe(ErrorType.NUM);
+      expect(values[3][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[3][0] as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      values = getLiftedValues("LOG(C1:C4)");
+      expect(values[0][0]).toBeCloseTo(1);
+      expect(values[1][0]).toBeCloseTo(2);
+      expect(values[2][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[2][0] as SpreadsheetError).type).toBe(ErrorType.NUM);
+      expect(values[3][0]).toBeCloseTo(3);
+
+      values = getLiftedValues("MOD(D1:D4,E1:E4)");
+      expect(values[0][0]).toBe(1);
+      expect(values[1][0]).toBe(2);
+      expect(values[2][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[2][0] as SpreadsheetError).type).toBe(ErrorType.DIV0);
+      expect(values[3][0]).toBe(-1);
+
+      values = getLiftedValues("POWER(F1:F4,2)");
+      expect(values).toEqual([[4], [9], [16], [25]]);
+
+      values = getLiftedValues("POWER(F1:F4,G1:G4)");
+      expect(values[0][0]).toBe(4);
+      expect(values[1][0]).toBe(27);
+      expect(values[2][0]).toBe(2);
+      expect(values[3][0]).toBe(25);
+
+      values = getLiftedValues("QUOTIENT(H1:H4,I1:I4)");
+      expect(values[0][0]).toBe(2);
+      expect(values[1][0]).toBe(-3);
+      expect(values[2][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[2][0] as SpreadsheetError).type).toBe(ErrorType.DIV0);
+      expect(values[3][0]).toBe(0);
+    });
+
+    it("lifts ATAN2 and significance-rounding math helpers over arrays and preserves per-cell errors", () => {
+      const cells = {
+        "0,0": 1,
+        "1,0": -1,
+        "2,0": 0,
+        "3,0": 2,
+        "0,1": 0,
+        "1,1": -1,
+        "2,1": 0,
+        "3,1": 2,
+        "0,2": 2.5,
+        "1,2": -2.5,
+        "2,2": 0,
+        "3,2": 3.5,
+        "0,3": 2,
+        "1,3": 2,
+        "2,3": 5,
+        "3,3": -2,
+        "0,4": -5.5,
+        "1,4": -5.5,
+        "2,4": 4.2,
+        "3,4": 0,
+        "0,5": 2,
+        "1,5": 2,
+        "2,5": -2,
+        "3,5": 5,
+        "0,6": -1,
+        "1,6": 0,
+        "2,6": 0,
+        "3,6": 0,
+        "0,7": -4.3,
+        "1,7": 4.3,
+        "2,7": 0,
+        "3,7": 7.1,
+        "0,8": -2,
+        "1,8": 2,
+        "2,8": 5,
+        "3,8": 0.5,
+        "0,9": 1.3,
+        "1,9": -1.3,
+        "2,9": 0,
+        "3,9": 5,
+        "0,10": 0.2,
+        "1,10": -0.2,
+        "2,10": 2,
+        "3,10": -2,
+      };
+      const context = makeContext(cells);
+
+      const getLiftedValues = (formula: string) => {
+        const result = evaluate(parse(tokenize(formula)), context);
+        expect(isArrayValue(result)).toBe(true);
+        if (!isArrayValue(result)) {
+          throw new Error("Expected a computed array result");
+        }
+        return unwrapMatrix(result.values);
+      };
+
+      let values = getLiftedValues("ATAN2(A1:A4,B1:B4)");
+      expect(values[0][0]).toBeCloseTo(0);
+      expect(values[1][0]).toBeCloseTo((-3 * Math.PI) / 4);
+      expect(values[2][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[2][0] as SpreadsheetError).type).toBe(ErrorType.DIV0);
+      expect(values[3][0]).toBeCloseTo(Math.PI / 4);
+
+      values = getLiftedValues("CEILING(C1:C4,D1:D4)");
+      expect(values[0][0]).toBe(4);
+      expect(values[1][0]).toBe(-2);
+      expect(values[2][0]).toBe(0);
+      expect(values[3][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[3][0] as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      values = getLiftedValues("FLOOR(C1:C4,D1:D4)");
+      expect(values[0][0]).toBe(2);
+      expect(values[1][0]).toBe(-4);
+      expect(values[2][0]).toBe(0);
+      expect(values[3][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[3][0] as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      values = getLiftedValues("CEILING.MATH(E1:E4,F1:F4,G1:G4)");
+      expect(values).toEqual([[-6], [-4], [6], [0]]);
+
+      values = getLiftedValues("FLOOR.MATH(E1:E4,F1:F4,G1:G4)");
+      expect(values).toEqual([[-4], [-6], [4], [0]]);
+
+      values = getLiftedValues("CEILING.PRECISE(H1:H4,I1:I4)");
+      expect(values).toEqual([[-4], [6], [0], [7.5]]);
+
+      values = getLiftedValues("ISO.CEILING(H1:H4)");
+      expect(values).toEqual([[-4], [5], [0], [8]]);
+
+      values = getLiftedValues("FLOOR.PRECISE(H1:H4,I1:I4)");
+      expect(values).toEqual([[-6], [4], [0], [7]]);
+
+      values = getLiftedValues("MROUND(J1:J4,K1:K4)");
+      expect(values[0][0]).toBeCloseTo(1.4);
+      expect(values[1][0]).toBeCloseTo(-1.4);
+      expect(values[2][0]).toBe(0);
+      expect(values[3][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[3][0] as SpreadsheetError).type).toBe(ErrorType.NUM);
+    });
+
     it("lifts unary trig helpers over arrays and preserves per-cell NUM and DIV0 errors", () => {
       const cells = {
         "0,0": 0,
@@ -1255,6 +1446,18 @@ describe("evaluator", () => {
       const result = evaluate(parse(tokenize("ROUND(A1:A3,B1:B2)")), makeContext(cells));
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      const logResult = evaluate(parse(tokenize("LOG(A1:A3,B1:B2)")), makeContext(cells));
+      expect(logResult).toBeInstanceOf(SpreadsheetError);
+      expect((logResult as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      const atan2Result = evaluate(parse(tokenize("ATAN2(A1:A3,B1:B2)")), makeContext(cells));
+      expect(atan2Result).toBeInstanceOf(SpreadsheetError);
+      expect((atan2Result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      const ceilingMathResult = evaluate(parse(tokenize("CEILING.MATH(A1:A3,B1:B2,1)")), makeContext(cells));
+      expect(ceilingMathResult).toBeInstanceOf(SpreadsheetError);
+      expect((ceilingMathResult as SpreadsheetError).type).toBe(ErrorType.VALUE);
     });
 
     it("lifts unary date helpers over arrays", () => {
@@ -1567,6 +1770,7 @@ describe("evaluator", () => {
       expect(evalFormula("CEILING.PRECISE(-4.3, -2)")).toBe(-4);
       expect(evalFormula("ISO.CEILING(-4.3, 2)")).toBe(-4);
       expect(evalFormula("FLOOR(2.5, 2)")).toBe(2);
+      expect(evalFormula("FLOOR(-2.5, 2)")).toBe(-4);
       expect(evalFormula("FLOOR.MATH(-5.5, 2, -1)")).toBe(-4);
       expect(evalFormula("FLOOR.PRECISE(-3.2, 1)")).toBe(-4);
       expect(evalFormula("MROUND(1.3, 0.2)")).toBeCloseTo(1.4);
@@ -1724,7 +1928,7 @@ describe("evaluator", () => {
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
 
-      result = evalFormula("FLOOR(-2.5, 2)");
+      result = evalFormula("FLOOR(2.5, -2)");
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
 

@@ -59,8 +59,16 @@ Generated: 2026-04-17
   - migrated unary trig / inverse trig / hyperbolic / reciprocal trig helpers in `src/engine/formula/function-groups/math.ts` onto the shared unary approx-number lifting path
   - covered `SIN`, `COS`, `TAN`, `SINH`, `COSH`, `TANH`, `SEC`, `CSC`, `COT`, `SECH`, `CSCH`, `COTH`, `ACOS`, `ASIN`, `ATAN`, `ACOT`, `ACOSH`, `ASINH`, `ATANH`, and `ACOTH`
   - landed evaluator coverage plus engine spill / recalc coverage for per-cell `#NUM!` and `#DIV/0!` trig behavior
+- Completed Phase 5 binary math follow-up batch:
+  - added shared binary numeric and approx-number lifting helpers in `src/engine/formula/function-groups/math.ts`
+  - migrated `LOG`, `MOD`, `POWER`, and `QUOTIENT` onto the shared lifting path while preserving scalar default-base, domain, and divide-by-zero behavior
+  - landed evaluator coverage plus engine spill / recalc coverage for lifted binary math arrays, per-cell `#NUM!` / `#DIV/0!` behavior, and mismatch `#VALUE!` guardrails
+- Completed Phase 5 significance and `ATAN2` math follow-up batch:
+  - added a shared ternary approx-number lifting helper in `src/engine/formula/function-groups/math.ts`
+  - migrated `ATAN2`, `CEILING`, `CEILING.MATH`, `CEILING.PRECISE`, `ISO.CEILING`, `FLOOR`, `FLOOR.MATH`, `FLOOR.PRECISE`, and `MROUND`
+  - landed evaluator coverage plus engine spill / recalc coverage for lifted significance-rounding arrays, optional-argument scalar defaults, per-cell `#NUM!` / `#DIV/0!` behavior, and mismatch `#VALUE!` guardrails
 - Current next slice:
-  - Phase 5 broader parity follow-up for the remaining scalar-only math helpers, likely continuing with a small binary numeric batch such as `LOG`, `MOD`, `POWER`, and `QUOTIENT`, while keeping reducer-style logical semantics explicit
+  - Phase 5 low-risk integer/combinatorics follow-up for remaining scalar-style math helpers, likely `EVEN`, `ODD`, `FACT`, `FACTDOUBLE`, `COMBIN`, and `COMBINA`, while keeping reducer-style families such as `GCD`, `LCM`, and `MULTINOMIAL` conservative
 
 ## Current gap
 
@@ -72,7 +80,7 @@ Generated: 2026-04-17
     - text: `SEARCH`, `FIND`, `LEN`, `LOWER`, `UPPER`, `TRIM`, `CLEAN`, `EXACT`, `LEFT`, `RIGHT`, `MID`, `SUBSTITUTE`, `REPLACE`, `PROPER`, `REPT`, `CHAR`, `CODE`, `T`, `ARABIC`, and `ROMAN`, while `CONCATENATE` / `CONCAT` stay scalar and flatten array-like inputs
     - information: `ISNUMBER`, `ISTEXT`, `ISERROR`, `ISERR`, `ISNA`, `ISBLANK`
     - logical branching: `IF`, `IFERROR`, `IFNA`, `NOT`, `IFS`, and `SWITCH`
-    - unary math/date/conversion: `ABS`, `SQRT`, `SQRTPI`, `SIGN`, `EXP`, `LN`, `LOG10`, `RADIANS`, `DEGREES`, `SIN`, `COS`, `TAN`, `SINH`, `COSH`, `TANH`, `SEC`, `CSC`, `COT`, `SECH`, `CSCH`, `COTH`, `ACOS`, `ASIN`, `ATAN`, `ACOT`, `ACOSH`, `ASINH`, `ATANH`, `ACOTH`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `INT`, `TRUNC`, `YEAR`, `MONTH`, `DAY`, `VALUE`, `DATEVALUE`, and `TIMEVALUE`
+    - math/date/conversion: `ABS`, `SQRT`, `SQRTPI`, `SIGN`, `EXP`, `LN`, `LOG`, `LOG10`, `MOD`, `POWER`, `QUOTIENT`, `ATAN2`, `RADIANS`, `DEGREES`, `SIN`, `COS`, `TAN`, `SINH`, `COSH`, `TANH`, `SEC`, `CSC`, `COT`, `SECH`, `CSCH`, `COTH`, `ACOS`, `ASIN`, `ATAN`, `ACOT`, `ACOSH`, `ASINH`, `ATANH`, `ACOTH`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `INT`, `TRUNC`, `CEILING`, `CEILING.MATH`, `CEILING.PRECISE`, `ISO.CEILING`, `FLOOR`, `FLOOR.MATH`, `FLOOR.PRECISE`, `MROUND`, `YEAR`, `MONTH`, `DAY`, `VALUE`, `DATEVALUE`, and `TIMEVALUE`
 - The remaining parity gap is narrower and more specific:
   - reducer-style logical helpers still intentionally keep their conservative scalar/reducer behavior, especially `AND`, `OR`, and `XOR`
   - advanced non-scalar broadcasting beyond scalar-vs-array / same-shape array-vs-array is still intentionally unsupported
@@ -86,8 +94,8 @@ Generated: 2026-04-17
   - `LEFT(A1:A3,B1:B3)`, `SUBSTITUTE(A1:A3,D1:D3,E1:E3)`, and `REPT(H1:H3,B1:B3)` now spill element-wise results
   - `CHAR(A1:A4)`, `CODE(B1:B4)`, and `T(C1:C4)` now spill element-wise results
   - `ROMAN(A1:A4,B1:B4)` and `ARABIC(C1:C4)` now spill element-wise results
-  - `SQRT(A1:A4)`, `SQRTPI(A1:A4)`, `SIGN(A1:A4)`, `EXP(A1:A4)`, `LN(A1:A4)`, `LOG10(A1:A4)`, `RADIANS(B1:B4)`, and `DEGREES(C1:C4)` now spill element-wise results
-  - `SIN(A1:A4)`, `ACOS(C1:C4)`, `COT(B1:B4)`, `SEC(F1:F4)`, `SINH(D1:D4)`, `ACOSH(G1:G4)`, and `ATANH(H1:H4)` now spill element-wise results with per-cell domain and singularity errors
+  - `SQRT(A1:A4)`, `SQRTPI(A1:A4)`, `SIGN(A1:A4)`, `EXP(A1:A4)`, `LN(A1:A4)`, `LOG(A1:A4,B1:B4)`, `LOG10(A1:A4)`, `MOD(D1:D4,E1:E4)`, `POWER(F1:F4,G1:G4)`, `QUOTIENT(H1:H4,I1:I4)`, `ATAN2(A1:A4,B1:B4)`, `CEILING(C1:C4,D1:D4)`, `FLOOR(C1:C4,D1:D4)`, `CEILING.MATH(E1:E4,F1:F4,G1:G4)`, `FLOOR.MATH(E1:E4,F1:F4,G1:G4)`, `CEILING.PRECISE(H1:H4,I1:I4)`, `ISO.CEILING(H1:H4)`, `MROUND(J1:J4,K1:K4)`, `RADIANS(B1:B4)`, and `DEGREES(C1:C4)` now spill element-wise results
+  - `SIN(A1:A4)`, `ACOS(C1:C4)`, `COT(B1:B4)`, `SEC(F1:F4)`, `SINH(D1:D4)`, `ACOSH(G1:G4)`, `ATANH(H1:H4)`, and the significance-rounding helpers above now spill element-wise results with per-cell domain and singularity errors
   - `IF(A1:A3>0,B1:B3,C1:C3)`, `IFERROR(VALUE(A1:A3),B1:B3)`, `IFNA(C1:C3,D1:D3)`, `NOT(A1:A4)`, `IFS(A1:A3>0,B1:B3,C1:C3>0,D1:D3,TRUE,E1:E3)`, and `SWITCH(A1:A4,B1:B4,C1:C4,D1:D4,E1:E4,F1:F4)` now spill element-wise results
   - `CONCAT(A1:B2,"!")` stays scalar and flattens the referenced range in row-major order
   - `ROUND(A1:A3,B1:B2)` still returns `#VALUE!` because mismatched non-scalar shapes are intentionally rejected in v1
@@ -491,8 +499,8 @@ Already completed coverage:
 
 - [`src/engine/formula/__tests__/array-lifting.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/array-lifting.test.ts:1) now covers scalar preservation, scalar/array broadcasting, same-shape validation, computed-array construction, default per-cell error propagation, ternary opt-out behavior, and quaternary mappings
 - [`src/engine/formula/__tests__/coercion.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/coercion.test.ts:1) now covers the split between `CellValue` coercion and `FormulaResult` scalarization
-- [`src/engine/formula/__tests__/evaluator.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/evaluator.test.ts:1) now covers lifted Phase 3 text/info formulas, Phase 5 text/logical formulas, lifted operators, unary math/date/conversion helpers, unary trig helpers, mismatch `#VALUE!` behavior, arithmetic `FILTER` masks, scalar `IF` laziness, and per-cell conversion/validation errors
-- [`src/engine/__tests__/engine.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/__tests__/engine.test.ts:1) now covers lifted comparison/operator/math/date/conversion spill behavior plus Phase 5 text/logical spill behavior, including `FILTER(..., ISNUMBER(SEARCH(...)))`, arithmetic division errors, `ROUND` spill recalculation, `YEAR` spill recalculation, `LEFT(A1:A3,B1:B3)` recalculation, `CHAR(A1:A4)` / `CODE(B1:B4)` / `T(C1:C4)` / `ROMAN(A1:A4,B1:B4)` / `ARABIC(C1:C4)` recalculation, `SIN(A1:A4)` / `ACOS(C1:C4)` / `COT(B1:B4)` / `SEC(F1:F4)` / `SINH(D1:D4)` / `ACOSH(G1:G4)` / `ATANH(H1:H4)` recalculation, scalar `CONCAT` range behavior, `IF(A1:A3>0,B1:B3,C1:C3)` recalculation, and per-cell validation / logical branch behavior
+- [`src/engine/formula/__tests__/evaluator.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/evaluator.test.ts:1) now covers lifted Phase 3 text/info formulas, Phase 5 text/logical formulas, lifted operators, unary/binary/ternary math/date/conversion helpers, unary trig helpers, mismatch `#VALUE!` behavior, arithmetic `FILTER` masks, scalar `IF` laziness, and per-cell conversion/validation errors
+- [`src/engine/__tests__/engine.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/__tests__/engine.test.ts:1) now covers lifted comparison/operator/math/date/conversion spill behavior plus Phase 5 text/logical spill behavior, including `FILTER(..., ISNUMBER(SEARCH(...)))`, arithmetic division errors, `ROUND` spill recalculation, `YEAR` spill recalculation, `ATAN2(A1:A4,B1:B4)` / `CEILING(C1:C4,D1:D4)` / `CEILING.MATH(E1:E4,F1:F4,G1:G4)` / `MROUND(J1:J4,K1:K4)` recalculation, `LEFT(A1:A3,B1:B3)` recalculation, `CHAR(A1:A4)` / `CODE(B1:B4)` / `T(C1:C4)` / `ROMAN(A1:A4,B1:B4)` / `ARABIC(C1:C4)` recalculation, `SIN(A1:A4)` / `ACOS(C1:C4)` / `COT(B1:B4)` / `SEC(F1:F4)` / `SINH(D1:D4)` / `ACOSH(G1:G4)` / `ATANH(H1:H4)` recalculation, scalar `CONCAT` range behavior, `IF(A1:A3>0,B1:B3,C1:C3)` recalculation, and per-cell validation / logical branch behavior
 
 ### A. Evaluator tests
 

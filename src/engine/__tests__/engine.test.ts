@@ -845,6 +845,7 @@ describe("SpreadsheetEngine cell evaluation", () => {
     engine.setCellInput(sheetId, 2, 2, "=FACT(5)+FACTDOUBLE(6)");
     engine.setCellInput(sheetId, 3, 0, "=COMBIN(8,2)");
     engine.setCellInput(sheetId, 3, 1, "=COMBINA(4,3)");
+    engine.setCellInput(sheetId, 3, 2, "=FLOOR(-2.5,2)");
 
     expect(cellValue(engine, sheetId, 0, 0)).toBe(4);
     expect(cellValue(engine, sheetId, 0, 1)).toBe(2);
@@ -857,6 +858,7 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 2, 2)).toBe(168);
     expect(cellValue(engine, sheetId, 3, 0)).toBe(28);
     expect(cellValue(engine, sheetId, 3, 1)).toBe(20);
+    expect(cellValue(engine, sheetId, 3, 2)).toBe(-4);
   });
 
   it("canonicalizes and evaluates localized scalar significance formulas", () => {
@@ -1390,6 +1392,224 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 2, 11)).toBeCloseTo(Math.sqrt(16 * Math.PI));
     expect(cellValue(engine, sheetId, 1, 8)).toBeCloseTo(Math.PI / 2);
     expect(cellValue(engine, sheetId, 3, 9)).toBeCloseTo(180);
+  });
+
+  it("spills lifted binary math helpers, preserves per-cell errors, and recalculates after edits", () => {
+    engine.setCellInput(sheetId, 0, 0, "8");
+    engine.setCellInput(sheetId, 1, 0, "1000");
+    engine.setCellInput(sheetId, 2, 0, "10");
+    engine.setCellInput(sheetId, 3, 0, "16");
+    engine.setCellInput(sheetId, 0, 1, "2");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 2, 1, "1");
+    engine.setCellInput(sheetId, 3, 1, "0");
+    engine.setCellInput(sheetId, 0, 2, "10");
+    engine.setCellInput(sheetId, 1, 2, "100");
+    engine.setCellInput(sheetId, 2, 2, "-10");
+    engine.setCellInput(sheetId, 3, 2, "1000");
+    engine.setCellInput(sheetId, 0, 3, "10");
+    engine.setCellInput(sheetId, 1, 3, "-10");
+    engine.setCellInput(sheetId, 2, 3, "5");
+    engine.setCellInput(sheetId, 3, 3, "7");
+    engine.setCellInput(sheetId, 0, 4, "3");
+    engine.setCellInput(sheetId, 1, 4, "3");
+    engine.setCellInput(sheetId, 2, 4, "0");
+    engine.setCellInput(sheetId, 3, 4, "-4");
+    engine.setCellInput(sheetId, 0, 5, "2");
+    engine.setCellInput(sheetId, 1, 5, "3");
+    engine.setCellInput(sheetId, 2, 5, "4");
+    engine.setCellInput(sheetId, 3, 5, "5");
+    engine.setCellInput(sheetId, 0, 6, "2");
+    engine.setCellInput(sheetId, 1, 6, "3");
+    engine.setCellInput(sheetId, 2, 6, "0.5");
+    engine.setCellInput(sheetId, 3, 6, "2");
+    engine.setCellInput(sheetId, 0, 7, "5");
+    engine.setCellInput(sheetId, 1, 7, "-10");
+    engine.setCellInput(sheetId, 2, 7, "9");
+    engine.setCellInput(sheetId, 3, 7, "1");
+    engine.setCellInput(sheetId, 0, 8, "2");
+    engine.setCellInput(sheetId, 1, 8, "3");
+    engine.setCellInput(sheetId, 2, 8, "0");
+    engine.setCellInput(sheetId, 3, 8, "-4");
+    engine.setCellInput(sheetId, 0, 10, "=LOG(A1:A4,B1:B4)");
+    engine.setCellInput(sheetId, 0, 11, "=LOG(C1:C4)");
+    engine.setCellInput(sheetId, 0, 12, "=MOD(D1:D4,E1:E4)");
+    engine.setCellInput(sheetId, 0, 13, "=POWER(F1:F4,G1:G4)");
+    engine.setCellInput(sheetId, 0, 14, "=QUOTIENT(H1:H4,I1:I4)");
+
+    expect(cellValue(engine, sheetId, 0, 10)).toBeCloseTo(3);
+    expect(cellValue(engine, sheetId, 1, 10)).toBeCloseTo(3);
+    expect(engine.getCellData(sheetId, 2, 10)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 2, 10)?.value as SpreadsheetError).type).toBe(ErrorType.NUM);
+    expect(engine.getCellData(sheetId, 3, 10)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 3, 10)?.value as SpreadsheetError).type).toBe(ErrorType.NUM);
+    expect(engine.getCellData(sheetId, 0, 10)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 4,
+    });
+
+    expect(cellValue(engine, sheetId, 0, 11)).toBeCloseTo(1);
+    expect(cellValue(engine, sheetId, 1, 11)).toBeCloseTo(2);
+    expect(engine.getCellData(sheetId, 2, 11)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 2, 11)?.value as SpreadsheetError).type).toBe(ErrorType.NUM);
+    expect(cellValue(engine, sheetId, 3, 11)).toBeCloseTo(3);
+
+    expect(cellValue(engine, sheetId, 0, 12)).toBe(1);
+    expect(cellValue(engine, sheetId, 1, 12)).toBe(2);
+    expect(engine.getCellData(sheetId, 2, 12)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 2, 12)?.value as SpreadsheetError).type).toBe(ErrorType.DIV0);
+    expect(cellValue(engine, sheetId, 3, 12)).toBe(-1);
+
+    expect(cellValue(engine, sheetId, 0, 13)).toBe(4);
+    expect(cellValue(engine, sheetId, 1, 13)).toBe(27);
+    expect(cellValue(engine, sheetId, 2, 13)).toBe(2);
+    expect(cellValue(engine, sheetId, 3, 13)).toBe(25);
+
+    expect(cellValue(engine, sheetId, 0, 14)).toBe(2);
+    expect(cellValue(engine, sheetId, 1, 14)).toBe(-3);
+    expect(engine.getCellData(sheetId, 2, 14)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 2, 14)?.value as SpreadsheetError).type).toBe(ErrorType.DIV0);
+    expect(cellValue(engine, sheetId, 3, 14)).toBe(0);
+
+    engine.setCellInput(sheetId, 2, 1, "5");
+    engine.setCellInput(sheetId, 3, 1, "2");
+    engine.setCellInput(sheetId, 2, 2, "10000");
+    engine.setCellInput(sheetId, 2, 4, "4");
+    engine.setCellInput(sheetId, 2, 6, "3");
+    engine.setCellInput(sheetId, 2, 8, "2");
+
+    expect(cellValue(engine, sheetId, 2, 10)).toBeCloseTo(Math.log(10) / Math.log(5));
+    expect(cellValue(engine, sheetId, 3, 10)).toBeCloseTo(4);
+    expect(cellValue(engine, sheetId, 2, 11)).toBeCloseTo(4);
+    expect(cellValue(engine, sheetId, 2, 12)).toBe(1);
+    expect(cellValue(engine, sheetId, 2, 13)).toBe(64);
+    expect(cellValue(engine, sheetId, 2, 14)).toBe(4);
+  });
+
+  it("spills lifted ATAN2 and significance-rounding helpers, preserves per-cell errors, and recalculates after edits", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 1, 0, "-1");
+    engine.setCellInput(sheetId, 2, 0, "0");
+    engine.setCellInput(sheetId, 3, 0, "2");
+    engine.setCellInput(sheetId, 0, 1, "0");
+    engine.setCellInput(sheetId, 1, 1, "-1");
+    engine.setCellInput(sheetId, 2, 1, "0");
+    engine.setCellInput(sheetId, 3, 1, "2");
+    engine.setCellInput(sheetId, 0, 2, "2.5");
+    engine.setCellInput(sheetId, 1, 2, "-2.5");
+    engine.setCellInput(sheetId, 2, 2, "0");
+    engine.setCellInput(sheetId, 3, 2, "3.5");
+    engine.setCellInput(sheetId, 0, 3, "2");
+    engine.setCellInput(sheetId, 1, 3, "2");
+    engine.setCellInput(sheetId, 2, 3, "5");
+    engine.setCellInput(sheetId, 3, 3, "-2");
+    engine.setCellInput(sheetId, 0, 4, "-5.5");
+    engine.setCellInput(sheetId, 1, 4, "-5.5");
+    engine.setCellInput(sheetId, 2, 4, "4.2");
+    engine.setCellInput(sheetId, 3, 4, "0");
+    engine.setCellInput(sheetId, 0, 5, "2");
+    engine.setCellInput(sheetId, 1, 5, "2");
+    engine.setCellInput(sheetId, 2, 5, "-2");
+    engine.setCellInput(sheetId, 3, 5, "5");
+    engine.setCellInput(sheetId, 0, 6, "-1");
+    engine.setCellInput(sheetId, 1, 6, "0");
+    engine.setCellInput(sheetId, 2, 6, "0");
+    engine.setCellInput(sheetId, 3, 6, "0");
+    engine.setCellInput(sheetId, 0, 7, "-4.3");
+    engine.setCellInput(sheetId, 1, 7, "4.3");
+    engine.setCellInput(sheetId, 2, 7, "0");
+    engine.setCellInput(sheetId, 3, 7, "7.1");
+    engine.setCellInput(sheetId, 0, 8, "-2");
+    engine.setCellInput(sheetId, 1, 8, "2");
+    engine.setCellInput(sheetId, 2, 8, "5");
+    engine.setCellInput(sheetId, 3, 8, "0.5");
+    engine.setCellInput(sheetId, 0, 9, "1.3");
+    engine.setCellInput(sheetId, 1, 9, "-1.3");
+    engine.setCellInput(sheetId, 2, 9, "0");
+    engine.setCellInput(sheetId, 3, 9, "5");
+    engine.setCellInput(sheetId, 0, 10, "0.2");
+    engine.setCellInput(sheetId, 1, 10, "-0.2");
+    engine.setCellInput(sheetId, 2, 10, "2");
+    engine.setCellInput(sheetId, 3, 10, "-2");
+    engine.setCellInput(sheetId, 0, 12, "=ATAN2(A1:A4,B1:B4)");
+    engine.setCellInput(sheetId, 0, 13, "=CEILING(C1:C4,D1:D4)");
+    engine.setCellInput(sheetId, 0, 14, "=FLOOR(C1:C4,D1:D4)");
+    engine.setCellInput(sheetId, 0, 15, "=CEILING.MATH(E1:E4,F1:F4,G1:G4)");
+    engine.setCellInput(sheetId, 0, 16, "=FLOOR.MATH(E1:E4,F1:F4,G1:G4)");
+    engine.setCellInput(sheetId, 0, 17, "=CEILING.PRECISE(H1:H4,I1:I4)");
+    engine.setCellInput(sheetId, 0, 18, "=ISO.CEILING(H1:H4)");
+    engine.setCellInput(sheetId, 0, 19, "=FLOOR.PRECISE(H1:H4,I1:I4)");
+    engine.setCellInput(sheetId, 0, 20, "=MROUND(J1:J4,K1:K4)");
+
+    expect(cellValue(engine, sheetId, 0, 12)).toBeCloseTo(0);
+    expect(cellValue(engine, sheetId, 1, 12)).toBeCloseTo((-3 * Math.PI) / 4);
+    expect(engine.getCellData(sheetId, 2, 12)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 2, 12)?.value as SpreadsheetError).type).toBe(ErrorType.DIV0);
+    expect(cellValue(engine, sheetId, 3, 12)).toBeCloseTo(Math.PI / 4);
+    expect(engine.getCellData(sheetId, 0, 12)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 4,
+    });
+
+    expect(cellValue(engine, sheetId, 0, 13)).toBe(4);
+    expect(cellValue(engine, sheetId, 1, 13)).toBe(-2);
+    expect(cellValue(engine, sheetId, 2, 13)).toBe(0);
+    expect(engine.getCellData(sheetId, 3, 13)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 3, 13)?.value as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+    expect(cellValue(engine, sheetId, 0, 14)).toBe(2);
+    expect(cellValue(engine, sheetId, 1, 14)).toBe(-4);
+    expect(cellValue(engine, sheetId, 2, 14)).toBe(0);
+    expect(engine.getCellData(sheetId, 3, 14)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 3, 14)?.value as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+    expect(cellValue(engine, sheetId, 0, 15)).toBe(-6);
+    expect(cellValue(engine, sheetId, 1, 15)).toBe(-4);
+    expect(cellValue(engine, sheetId, 2, 15)).toBe(6);
+    expect(cellValue(engine, sheetId, 3, 15)).toBe(0);
+
+    expect(cellValue(engine, sheetId, 0, 16)).toBe(-4);
+    expect(cellValue(engine, sheetId, 1, 16)).toBe(-6);
+    expect(cellValue(engine, sheetId, 2, 16)).toBe(4);
+    expect(cellValue(engine, sheetId, 3, 16)).toBe(0);
+
+    expect(cellValue(engine, sheetId, 0, 17)).toBe(-4);
+    expect(cellValue(engine, sheetId, 1, 17)).toBe(6);
+    expect(cellValue(engine, sheetId, 2, 17)).toBe(0);
+    expect(cellValue(engine, sheetId, 3, 17)).toBe(7.5);
+
+    expect(cellValue(engine, sheetId, 0, 18)).toBe(-4);
+    expect(cellValue(engine, sheetId, 1, 18)).toBe(5);
+    expect(cellValue(engine, sheetId, 2, 18)).toBe(0);
+    expect(cellValue(engine, sheetId, 3, 18)).toBe(8);
+
+    expect(cellValue(engine, sheetId, 0, 19)).toBe(-6);
+    expect(cellValue(engine, sheetId, 1, 19)).toBe(4);
+    expect(cellValue(engine, sheetId, 2, 19)).toBe(0);
+    expect(cellValue(engine, sheetId, 3, 19)).toBe(7);
+
+    expect(cellValue(engine, sheetId, 0, 20)).toBeCloseTo(1.4);
+    expect(cellValue(engine, sheetId, 1, 20)).toBeCloseTo(-1.4);
+    expect(cellValue(engine, sheetId, 2, 20)).toBe(0);
+    expect(engine.getCellData(sheetId, 3, 20)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 3, 20)?.value as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+    engine.setCellInput(sheetId, 2, 1, "1");
+    engine.setCellInput(sheetId, 3, 3, "2");
+    engine.setCellInput(sheetId, 1, 6, "-1");
+    engine.setCellInput(sheetId, 3, 8, "2");
+    engine.setCellInput(sheetId, 3, 10, "2");
+
+    expect(cellValue(engine, sheetId, 2, 12)).toBeCloseTo(Math.PI / 2);
+    expect(cellValue(engine, sheetId, 3, 13)).toBe(4);
+    expect(cellValue(engine, sheetId, 3, 14)).toBe(2);
+    expect(cellValue(engine, sheetId, 1, 15)).toBe(-6);
+    expect(cellValue(engine, sheetId, 1, 16)).toBe(-4);
+    expect(cellValue(engine, sheetId, 3, 17)).toBe(8);
+    expect(cellValue(engine, sheetId, 3, 19)).toBe(6);
+    expect(cellValue(engine, sheetId, 3, 20)).toBe(6);
   });
 
   it("spills lifted unary trig helpers, preserves per-cell errors, and recalculates after edits", () => {

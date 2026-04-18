@@ -1,7 +1,7 @@
 import type { CellValue } from "../../core/types";
 import type { FormulaFunctionDefinition } from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
-import { liftBinary, liftUnary } from "../array-lifting";
+import { liftBinary, liftTernary, liftUnary } from "../array-lifting";
 import { coerceScalarToNumeric, coerceToNumeric } from "../coercion";
 import { isNumericValue, type NumericValue } from "../../numeric";
 import { collectNumbers, getCountArg } from "./shared";
@@ -114,6 +114,54 @@ function liftUnaryApproxNumber(
   });
 }
 
+function liftBinaryNumeric(
+  left: FormulaResult,
+  right: FormulaResult,
+  ctx: MathEvalContext,
+  mapCell: (left: NumericValue, right: NumericValue) => CellValue,
+): FormulaResult {
+  return liftBinary(left, right, (leftCell, rightCell) => {
+    const leftNumeric = getScalarNumericArg(leftCell, ctx);
+    if (isError(leftNumeric)) return leftNumeric;
+    const rightNumeric = getScalarNumericArg(rightCell, ctx);
+    if (isError(rightNumeric)) return rightNumeric;
+    return mapCell(leftNumeric, rightNumeric);
+  });
+}
+
+function liftBinaryApproxNumbers(
+  left: FormulaResult,
+  right: FormulaResult,
+  ctx: MathEvalContext,
+  mapCell: (left: number, right: number) => CellValue,
+): FormulaResult {
+  return liftBinary(left, right, (leftCell, rightCell) => {
+    const leftApproxValue = getScalarApproxNumberArg(leftCell, ctx);
+    if (isError(leftApproxValue)) return leftApproxValue;
+    const rightApproxValue = getScalarApproxNumberArg(rightCell, ctx);
+    if (isError(rightApproxValue)) return rightApproxValue;
+    return mapCell(leftApproxValue, rightApproxValue);
+  });
+}
+
+function liftTernaryApproxNumbers(
+  first: FormulaResult,
+  second: FormulaResult,
+  third: FormulaResult,
+  ctx: MathEvalContext,
+  mapCell: (first: number, second: number, third: number) => CellValue,
+): FormulaResult {
+  return liftTernary(first, second, third, (firstCell, secondCell, thirdCell) => {
+    const firstApproxValue = getScalarApproxNumberArg(firstCell, ctx);
+    if (isError(firstApproxValue)) return firstApproxValue;
+    const secondApproxValue = getScalarApproxNumberArg(secondCell, ctx);
+    if (isError(secondApproxValue)) return secondApproxValue;
+    const thirdApproxValue = getScalarApproxNumberArg(thirdCell, ctx);
+    if (isError(thirdApproxValue)) return thirdApproxValue;
+    return mapCell(firstApproxValue, secondApproxValue, thirdApproxValue);
+  });
+}
+
 function liftBinaryNumericAndDigits(
   value: FormulaResult,
   digits: FormulaResult,
@@ -166,17 +214,6 @@ const SCALAR_ROUNDING_TOLERANCE = 1e-12;
 
 function isZeroish(value: number): boolean {
   return Math.abs(value) < SCALAR_ROUNDING_TOLERANCE;
-}
-
-function getOptionalApproxNumberArg(
-  args: Parameters<FormulaFunctionDefinition["impl"]>[0],
-  index: number,
-  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
-  evaluate: Parameters<FormulaFunctionDefinition["impl"]>[2],
-  defaultValue: number,
-): number | SpreadsheetError {
-  if (index >= args.length) return defaultValue;
-  return getApproxNumberArg(args, index, ctx, evaluate);
 }
 
 function getTruncatedArg(
@@ -562,12 +599,12 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const x = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(x)) return x;
-      const y = getApproxNumberArg(args, 1, ctx, evaluate);
-      if (isError(y)) return y;
-      if (x === 0 && y === 0) return new SpreadsheetError(ErrorType.DIV0);
-      return toFiniteResult(Math.atan2(y, x), ctx);
+      const x = evaluate(args[0], ctx);
+      const y = evaluate(args[1], ctx);
+      return liftBinaryApproxNumbers(x, y, ctx, (approxX, approxY) => {
+        if (approxX === 0 && approxY === 0) return new SpreadsheetError(ErrorType.DIV0);
+        return toFiniteResult(Math.atan2(approxY, approxX), ctx);
+      });
     },
   },
   {
@@ -752,13 +789,13 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const value = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(value)) return value;
-      const significance = getApproxNumberArg(args, 1, ctx, evaluate);
-      if (isError(significance)) return significance;
-      if (isZeroish(value) || isZeroish(significance)) return ctx.numeric.fromNumber(0);
-      if (value > 0 && significance < 0) return new SpreadsheetError(ErrorType.NUM);
-      return toFiniteResult(roundToMultiple(value, significance, Math.ceil), ctx);
+      const value = evaluate(args[0], ctx);
+      const significance = evaluate(args[1], ctx);
+      return liftBinaryApproxNumbers(value, significance, ctx, (approxValue, approxSignificance) => {
+        if (isZeroish(approxValue) || isZeroish(approxSignificance)) return ctx.numeric.fromNumber(0);
+        if (approxValue > 0 && approxSignificance < 0) return new SpreadsheetError(ErrorType.NUM);
+        return toFiniteResult(roundToMultiple(approxValue, approxSignificance, Math.ceil), ctx);
+      });
     },
   },
   {
@@ -772,13 +809,16 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length < 1 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
-      const value = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(value)) return value;
-      const significance = getOptionalApproxNumberArg(args, 1, ctx, evaluate, 1);
-      if (isError(significance)) return significance;
-      const mode = getOptionalApproxNumberArg(args, 2, ctx, evaluate, 0);
-      if (isError(mode)) return mode;
-      return toFiniteResult(ceilingMath(value, significance, mode), ctx);
+      const value = evaluate(args[0], ctx);
+      const significance = args.length >= 2
+        ? evaluate(args[1], ctx)
+        : ctx.numeric.fromNumber(1);
+      const mode = args.length === 3
+        ? evaluate(args[2], ctx)
+        : ctx.numeric.fromNumber(0);
+      return liftTernaryApproxNumbers(value, significance, mode, ctx, (approxValue, approxSignificance, approxMode) => (
+        toFiniteResult(ceilingMath(approxValue, approxSignificance, approxMode), ctx)
+      ));
     },
   },
   {
@@ -791,11 +831,13 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
-      const value = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(value)) return value;
-      const significance = getOptionalApproxNumberArg(args, 1, ctx, evaluate, 1);
-      if (isError(significance)) return significance;
-      return toFiniteResult(preciseCeiling(value, significance), ctx);
+      const value = evaluate(args[0], ctx);
+      const significance = args.length === 2
+        ? evaluate(args[1], ctx)
+        : ctx.numeric.fromNumber(1);
+      return liftBinaryApproxNumbers(value, significance, ctx, (approxValue, approxSignificance) => (
+        toFiniteResult(preciseCeiling(approxValue, approxSignificance), ctx)
+      ));
     },
   },
   {
@@ -808,11 +850,13 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
-      const value = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(value)) return value;
-      const significance = getOptionalApproxNumberArg(args, 1, ctx, evaluate, 1);
-      if (isError(significance)) return significance;
-      return toFiniteResult(preciseCeiling(value, significance), ctx);
+      const value = evaluate(args[0], ctx);
+      const significance = args.length === 2
+        ? evaluate(args[1], ctx)
+        : ctx.numeric.fromNumber(1);
+      return liftBinaryApproxNumbers(value, significance, ctx, (approxValue, approxSignificance) => (
+        toFiniteResult(preciseCeiling(approxValue, approxSignificance), ctx)
+      ));
     },
   },
   {
@@ -825,13 +869,13 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const value = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(value)) return value;
-      const significance = getApproxNumberArg(args, 1, ctx, evaluate);
-      if (isError(significance)) return significance;
-      if (isZeroish(value) || isZeroish(significance)) return ctx.numeric.fromNumber(0);
-      if (value * significance < 0) return new SpreadsheetError(ErrorType.NUM);
-      return toFiniteResult(roundToMultiple(value, significance, Math.floor), ctx);
+      const value = evaluate(args[0], ctx);
+      const significance = evaluate(args[1], ctx);
+      return liftBinaryApproxNumbers(value, significance, ctx, (approxValue, approxSignificance) => {
+        if (isZeroish(approxValue) || isZeroish(approxSignificance)) return ctx.numeric.fromNumber(0);
+        if (approxValue > 0 && approxSignificance < 0) return new SpreadsheetError(ErrorType.NUM);
+        return toFiniteResult(roundToMultiple(approxValue, approxSignificance, Math.floor), ctx);
+      });
     },
   },
   {
@@ -844,13 +888,16 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length < 1 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
-      const value = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(value)) return value;
-      const significance = getOptionalApproxNumberArg(args, 1, ctx, evaluate, 1);
-      if (isError(significance)) return significance;
-      const mode = getOptionalApproxNumberArg(args, 2, ctx, evaluate, 0);
-      if (isError(mode)) return mode;
-      return toFiniteResult(floorMath(value, significance, mode), ctx);
+      const value = evaluate(args[0], ctx);
+      const significance = args.length >= 2
+        ? evaluate(args[1], ctx)
+        : ctx.numeric.fromNumber(1);
+      const mode = args.length === 3
+        ? evaluate(args[2], ctx)
+        : ctx.numeric.fromNumber(0);
+      return liftTernaryApproxNumbers(value, significance, mode, ctx, (approxValue, approxSignificance, approxMode) => (
+        toFiniteResult(floorMath(approxValue, approxSignificance, approxMode), ctx)
+      ));
     },
   },
   {
@@ -863,11 +910,13 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
-      const value = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(value)) return value;
-      const significance = getOptionalApproxNumberArg(args, 1, ctx, evaluate, 1);
-      if (isError(significance)) return significance;
-      return toFiniteResult(preciseFloor(value, significance), ctx);
+      const value = evaluate(args[0], ctx);
+      const significance = args.length === 2
+        ? evaluate(args[1], ctx)
+        : ctx.numeric.fromNumber(1);
+      return liftBinaryApproxNumbers(value, significance, ctx, (approxValue, approxSignificance) => (
+        toFiniteResult(preciseFloor(approxValue, approxSignificance), ctx)
+      ));
     },
   },
   {
@@ -880,14 +929,14 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const value = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(value)) return value;
-      const multiple = getApproxNumberArg(args, 1, ctx, evaluate);
-      if (isError(multiple)) return multiple;
-      if (isZeroish(value) || isZeroish(multiple)) return ctx.numeric.fromNumber(0);
-      if (value * multiple < 0) return new SpreadsheetError(ErrorType.NUM);
-      const absMultiple = Math.abs(multiple);
-      return toFiniteResult(roundHalfAwayFromZero(value / absMultiple) * absMultiple, ctx);
+      const value = evaluate(args[0], ctx);
+      const multiple = evaluate(args[1], ctx);
+      return liftBinaryApproxNumbers(value, multiple, ctx, (approxValue, approxMultiple) => {
+        if (isZeroish(approxValue) || isZeroish(approxMultiple)) return ctx.numeric.fromNumber(0);
+        if (approxValue * approxMultiple < 0) return new SpreadsheetError(ErrorType.NUM);
+        const absMultiple = Math.abs(approxMultiple);
+        return toFiniteResult(roundHalfAwayFromZero(approxValue / absMultiple) * absMultiple, ctx);
+      });
     },
   },
   {
@@ -1157,16 +1206,16 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
-      const value = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(value)) return value;
+      const value = evaluate(args[0], ctx);
       const base = args.length === 2
-        ? getApproxNumberArg(args, 1, ctx, evaluate)
-        : 10;
-      if (isError(base)) return base;
-      if (value <= 0 || base <= 0 || base === 1) {
-        return new SpreadsheetError(ErrorType.NUM);
-      }
-      return toFiniteResult(Math.log(value) / Math.log(base), ctx);
+        ? evaluate(args[1], ctx)
+        : ctx.numeric.fromNumber(10);
+      return liftBinaryApproxNumbers(value, base, ctx, (approxValue, approxBase) => {
+        if (approxValue <= 0 || approxBase <= 0 || approxBase === 1) {
+          return new SpreadsheetError(ErrorType.NUM);
+        }
+        return toFiniteResult(Math.log(approxValue) / Math.log(approxBase), ctx);
+      });
     },
   },
   {
@@ -1210,12 +1259,12 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const dividend = coerceToNumeric(evaluate(args[0], ctx), ctx.numeric);
-      if (isError(dividend)) return dividend;
-      const divisor = coerceToNumeric(evaluate(args[1], ctx), ctx.numeric);
-      if (isError(divisor)) return divisor;
-      if (ctx.numeric.isZero(divisor)) return new SpreadsheetError(ErrorType.DIV0);
-      return ctx.numeric.mod(dividend, divisor);
+      const dividend = evaluate(args[0], ctx);
+      const divisor = evaluate(args[1], ctx);
+      return liftBinaryNumeric(dividend, divisor, ctx, (dividendValue, divisorValue) => {
+        if (ctx.numeric.isZero(divisorValue)) return new SpreadsheetError(ErrorType.DIV0);
+        return ctx.numeric.mod(dividendValue, divisorValue);
+      });
     },
   },
   {
@@ -1275,11 +1324,11 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const base = coerceToNumeric(evaluate(args[0], ctx), ctx.numeric);
-      if (isError(base)) return base;
-      const exp = coerceToNumeric(evaluate(args[1], ctx), ctx.numeric);
-      if (isError(exp)) return exp;
-      return ctx.numeric.pow(base, exp);
+      const base = evaluate(args[0], ctx);
+      const exp = evaluate(args[1], ctx);
+      return liftBinaryNumeric(base, exp, ctx, (baseValue, exponentValue) => (
+        ctx.numeric.pow(baseValue, exponentValue)
+      ));
     },
   },
   {
@@ -1490,12 +1539,12 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const numerator = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(numerator)) return numerator;
-      const denominator = getApproxNumberArg(args, 1, ctx, evaluate);
-      if (isError(denominator)) return denominator;
-      if (denominator === 0) return new SpreadsheetError(ErrorType.DIV0);
-      return toFiniteResult(Math.trunc(normalizeNearInteger(numerator / denominator)), ctx);
+      const numerator = evaluate(args[0], ctx);
+      const denominator = evaluate(args[1], ctx);
+      return liftBinaryApproxNumbers(numerator, denominator, ctx, (approxNumerator, approxDenominator) => {
+        if (approxDenominator === 0) return new SpreadsheetError(ErrorType.DIV0);
+        return toFiniteResult(Math.trunc(normalizeNearInteger(approxNumerator / approxDenominator)), ctx);
+      });
     },
   },
   {
