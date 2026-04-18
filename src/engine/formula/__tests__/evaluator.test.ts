@@ -1061,6 +1061,188 @@ describe("evaluator", () => {
       expect(values[3][0]).toBeCloseTo(360);
     });
 
+    it("lifts unary trig helpers over arrays and preserves per-cell NUM and DIV0 errors", () => {
+      const cells = {
+        "0,0": 0,
+        "1,0": Math.PI / 6,
+        "2,0": Math.PI / 4,
+        "3,0": -Math.PI / 4,
+        "0,1": 0,
+        "1,1": Math.PI / 4,
+        "2,1": -Math.PI / 4,
+        "3,1": Math.PI,
+        "0,2": -1,
+        "1,2": -0.5,
+        "2,2": 0.5,
+        "3,2": 2,
+        "0,3": -2,
+        "1,3": -0.5,
+        "2,3": 0.5,
+        "3,3": 2,
+        "0,4": Math.PI / 2,
+        "1,4": Math.PI / 6,
+        "2,4": Math.PI,
+        "3,4": -Math.PI / 2,
+        "0,5": 0,
+        "1,5": Math.PI / 3,
+        "2,5": Math.PI / 2,
+        "3,5": Math.PI,
+        "0,6": 1,
+        "1,6": 2,
+        "2,6": 0.5,
+        "3,6": 3,
+        "0,7": -0.5,
+        "1,7": 0,
+        "2,7": 0.5,
+        "3,7": 1,
+        "0,8": 2,
+        "1,8": 0,
+        "2,8": 1.5,
+        "3,8": -2,
+      };
+      const context = makeContext(cells);
+
+      const getLiftedValues = (formula: string) => {
+        const result = evaluate(parse(tokenize(formula)), context);
+        expect(isArrayValue(result)).toBe(true);
+        if (!isArrayValue(result)) {
+          throw new Error("Expected a computed array result");
+        }
+        return unwrapMatrix(result.values);
+      };
+
+      let values = getLiftedValues("SIN(A1:A4)");
+      expect(values[0][0]).toBeCloseTo(0);
+      expect(values[1][0]).toBeCloseTo(0.5);
+      expect(values[2][0]).toBeCloseTo(Math.SQRT1_2);
+      expect(values[3][0]).toBeCloseTo(-Math.SQRT1_2);
+
+      values = getLiftedValues("COS(A1:A4)");
+      expect(values[0][0]).toBeCloseTo(1);
+      expect(values[1][0]).toBeCloseTo(Math.sqrt(3) / 2);
+      expect(values[2][0]).toBeCloseTo(Math.SQRT1_2);
+      expect(values[3][0]).toBeCloseTo(Math.SQRT1_2);
+
+      values = getLiftedValues("TAN(B1:B4)");
+      expect(values[0][0]).toBeCloseTo(0);
+      expect(values[1][0]).toBeCloseTo(1);
+      expect(values[2][0]).toBeCloseTo(-1);
+      expect(values[3][0]).toBeCloseTo(0);
+
+      values = getLiftedValues("ACOS(C1:C4)");
+      expect(values[0][0]).toBeCloseTo(Math.PI);
+      expect(values[1][0]).toBeCloseTo((2 * Math.PI) / 3);
+      expect(values[2][0]).toBeCloseTo(Math.PI / 3);
+      expect(values[3][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[3][0] as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      values = getLiftedValues("ASIN(C1:C4)");
+      expect(values[0][0]).toBeCloseTo(-Math.PI / 2);
+      expect(values[1][0]).toBeCloseTo(-Math.PI / 6);
+      expect(values[2][0]).toBeCloseTo(Math.PI / 6);
+      expect(values[3][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[3][0] as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      values = getLiftedValues("ATAN(D1:D4)");
+      expect(values[0][0]).toBeCloseTo(Math.atan(-2));
+      expect(values[1][0]).toBeCloseTo(Math.atan(-0.5));
+      expect(values[2][0]).toBeCloseTo(Math.atan(0.5));
+      expect(values[3][0]).toBeCloseTo(Math.atan(2));
+
+      values = getLiftedValues("ACOT(D1:D4)");
+      expect(values[0][0]).toBeCloseTo(Math.atan2(1, -2));
+      expect(values[1][0]).toBeCloseTo(Math.atan2(1, -0.5));
+      expect(values[2][0]).toBeCloseTo(Math.atan2(1, 0.5));
+      expect(values[3][0]).toBeCloseTo(Math.atan2(1, 2));
+
+      values = getLiftedValues("SINH(D1:D4)");
+      expect(values[0][0]).toBeCloseTo(Math.sinh(-2));
+      expect(values[1][0]).toBeCloseTo(Math.sinh(-0.5));
+      expect(values[2][0]).toBeCloseTo(Math.sinh(0.5));
+      expect(values[3][0]).toBeCloseTo(Math.sinh(2));
+
+      values = getLiftedValues("COSH(D1:D4)");
+      expect(values[0][0]).toBeCloseTo(Math.cosh(-2));
+      expect(values[1][0]).toBeCloseTo(Math.cosh(-0.5));
+      expect(values[2][0]).toBeCloseTo(Math.cosh(0.5));
+      expect(values[3][0]).toBeCloseTo(Math.cosh(2));
+
+      values = getLiftedValues("TANH(D1:D4)");
+      expect(values[0][0]).toBeCloseTo(Math.tanh(-2));
+      expect(values[1][0]).toBeCloseTo(Math.tanh(-0.5));
+      expect(values[2][0]).toBeCloseTo(Math.tanh(0.5));
+      expect(values[3][0]).toBeCloseTo(Math.tanh(2));
+
+      values = getLiftedValues("ASINH(D1:D4)");
+      expect(values[0][0]).toBeCloseTo(Math.asinh(-2));
+      expect(values[1][0]).toBeCloseTo(Math.asinh(-0.5));
+      expect(values[2][0]).toBeCloseTo(Math.asinh(0.5));
+      expect(values[3][0]).toBeCloseTo(Math.asinh(2));
+
+      values = getLiftedValues("COT(B1:B4)");
+      expect(values[0][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[0][0] as SpreadsheetError).type).toBe(ErrorType.DIV0);
+      expect(values[1][0]).toBeCloseTo(1);
+      expect(values[2][0]).toBeCloseTo(-1);
+      expect(values[3][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[3][0] as SpreadsheetError).type).toBe(ErrorType.DIV0);
+
+      values = getLiftedValues("CSC(E1:E4)");
+      expect(values[0][0]).toBeCloseTo(1);
+      expect(values[1][0]).toBeCloseTo(2);
+      expect(values[2][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[2][0] as SpreadsheetError).type).toBe(ErrorType.DIV0);
+      expect(values[3][0]).toBeCloseTo(-1);
+
+      values = getLiftedValues("SEC(F1:F4)");
+      expect(values[0][0]).toBeCloseTo(1);
+      expect(values[1][0]).toBeCloseTo(2);
+      expect(values[2][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[2][0] as SpreadsheetError).type).toBe(ErrorType.DIV0);
+      expect(values[3][0]).toBeCloseTo(-1);
+
+      values = getLiftedValues("ACOSH(G1:G4)");
+      expect(values[0][0]).toBeCloseTo(0);
+      expect(values[1][0]).toBeCloseTo(Math.acosh(2));
+      expect(values[2][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[2][0] as SpreadsheetError).type).toBe(ErrorType.NUM);
+      expect(values[3][0]).toBeCloseTo(Math.acosh(3));
+
+      values = getLiftedValues("ATANH(H1:H4)");
+      expect(values[0][0]).toBeCloseTo(Math.atanh(-0.5));
+      expect(values[1][0]).toBeCloseTo(0);
+      expect(values[2][0]).toBeCloseTo(Math.atanh(0.5));
+      expect(values[3][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[3][0] as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      values = getLiftedValues("COTH(I1:I4)");
+      expect(values[0][0]).toBeCloseTo(1 / Math.tanh(2));
+      expect(values[1][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[1][0] as SpreadsheetError).type).toBe(ErrorType.DIV0);
+      expect(values[2][0]).toBeCloseTo(1 / Math.tanh(1.5));
+      expect(values[3][0]).toBeCloseTo(1 / Math.tanh(-2));
+
+      values = getLiftedValues("CSCH(I1:I4)");
+      expect(values[0][0]).toBeCloseTo(1 / Math.sinh(2));
+      expect(values[1][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[1][0] as SpreadsheetError).type).toBe(ErrorType.DIV0);
+      expect(values[2][0]).toBeCloseTo(1 / Math.sinh(1.5));
+      expect(values[3][0]).toBeCloseTo(1 / Math.sinh(-2));
+
+      values = getLiftedValues("SECH(I1:I4)");
+      expect(values[0][0]).toBeCloseTo(1 / Math.cosh(2));
+      expect(values[1][0]).toBeCloseTo(1);
+      expect(values[2][0]).toBeCloseTo(1 / Math.cosh(1.5));
+      expect(values[3][0]).toBeCloseTo(1 / Math.cosh(-2));
+
+      values = getLiftedValues("ACOTH(I1:I4)");
+      expect(values[0][0]).toBeCloseTo(Math.atanh(0.5));
+      expect(values[1][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[1][0] as SpreadsheetError).type).toBe(ErrorType.NUM);
+      expect(values[2][0]).toBeCloseTo(Math.atanh(1 / 1.5));
+      expect(values[3][0]).toBeCloseTo(Math.atanh(-0.5));
+    });
+
     it("returns #VALUE! for mismatched lifted math helper shapes", () => {
       const cells = {
         "0,0": 1.5,

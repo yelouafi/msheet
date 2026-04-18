@@ -440,10 +440,11 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(value)) return value;
-      if (value < -1 || value > 1) return new SpreadsheetError(ErrorType.NUM);
-      return toFiniteResult(Math.acos(value), ctx);
+      const value = evaluate(args[0], ctx);
+      return liftUnaryApproxNumber(value, ctx, (approxValue) => {
+        if (approxValue < -1 || approxValue > 1) return new SpreadsheetError(ErrorType.NUM);
+        return toFiniteResult(Math.acos(approxValue), ctx);
+      });
     },
   },
   {
@@ -456,10 +457,11 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(value)) return value;
-      if (value < 1) return new SpreadsheetError(ErrorType.NUM);
-      return toFiniteResult(Math.acosh(value), ctx);
+      const value = evaluate(args[0], ctx);
+      return liftUnaryApproxNumber(value, ctx, (approxValue) => {
+        if (approxValue < 1) return new SpreadsheetError(ErrorType.NUM);
+        return toFiniteResult(Math.acosh(approxValue), ctx);
+      });
     },
   },
   {
@@ -472,9 +474,12 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(value)) return value;
-      return toFiniteResult(Math.atan2(1, value), ctx);
+      const value = evaluate(args[0], ctx);
+      return liftUnaryApproxNumber(
+        value,
+        ctx,
+        (approxValue) => toFiniteResult(Math.atan2(1, approxValue), ctx),
+      );
     },
   },
   {
@@ -487,10 +492,11 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(value)) return value;
-      if (Math.abs(value) <= 1) return new SpreadsheetError(ErrorType.NUM);
-      return toFiniteResult(0.5 * Math.log((value + 1) / (value - 1)), ctx);
+      const value = evaluate(args[0], ctx);
+      return liftUnaryApproxNumber(value, ctx, (approxValue) => {
+        if (Math.abs(approxValue) <= 1) return new SpreadsheetError(ErrorType.NUM);
+        return toFiniteResult(0.5 * Math.log((approxValue + 1) / (approxValue - 1)), ctx);
+      });
     },
   },
   {
@@ -503,10 +509,11 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(value)) return value;
-      if (value < -1 || value > 1) return new SpreadsheetError(ErrorType.NUM);
-      return toFiniteResult(Math.asin(value), ctx);
+      const value = evaluate(args[0], ctx);
+      return liftUnaryApproxNumber(value, ctx, (approxValue) => {
+        if (approxValue < -1 || approxValue > 1) return new SpreadsheetError(ErrorType.NUM);
+        return toFiniteResult(Math.asin(approxValue), ctx);
+      });
     },
   },
   {
@@ -519,9 +526,12 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(value)) return value;
-      return toFiniteResult(Math.asinh(value), ctx);
+      const value = evaluate(args[0], ctx);
+      return liftUnaryApproxNumber(
+        value,
+        ctx,
+        (approxValue) => toFiniteResult(Math.asinh(approxValue), ctx),
+      );
     },
   },
   {
@@ -534,9 +544,12 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(value)) return value;
-      return toFiniteResult(Math.atan(value), ctx);
+      const value = evaluate(args[0], ctx);
+      return liftUnaryApproxNumber(
+        value,
+        ctx,
+        (approxValue) => toFiniteResult(Math.atan(approxValue), ctx),
+      );
     },
   },
   {
@@ -567,10 +580,11 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(value)) return value;
-      if (value <= -1 || value >= 1) return new SpreadsheetError(ErrorType.NUM);
-      return toFiniteResult(Math.atanh(value), ctx);
+      const value = evaluate(args[0], ctx);
+      return liftUnaryApproxNumber(value, ctx, (approxValue) => {
+        if (approxValue <= -1 || approxValue >= 1) return new SpreadsheetError(ErrorType.NUM);
+        return toFiniteResult(Math.atanh(approxValue), ctx);
+      });
     },
   },
   {
@@ -601,9 +615,12 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const angle = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(angle)) return angle;
-      return toFiniteResult(Math.cos(angle), ctx);
+      const angle = evaluate(args[0], ctx);
+      return liftUnaryApproxNumber(
+        angle,
+        ctx,
+        (approxAngle) => toFiniteResult(Math.cos(approxAngle), ctx),
+      );
     },
   },
   {
@@ -616,9 +633,12 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(value)) return value;
-      return toFiniteResult(Math.cosh(value), ctx);
+      const value = evaluate(args[0], ctx);
+      return liftUnaryApproxNumber(
+        value,
+        ctx,
+        (approxValue) => toFiniteResult(Math.cosh(approxValue), ctx),
+      );
     },
   },
   {
@@ -631,10 +651,11 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const angle = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(angle)) return angle;
-      if (isNearMultipleOfPi(angle)) return new SpreadsheetError(ErrorType.DIV0);
-      return toFiniteResult(Math.cos(angle) / Math.sin(angle), ctx);
+      const angle = evaluate(args[0], ctx);
+      return liftUnaryApproxNumber(angle, ctx, (approxAngle) => {
+        if (isNearMultipleOfPi(approxAngle)) return new SpreadsheetError(ErrorType.DIV0);
+        return toFiniteResult(Math.cos(approxAngle) / Math.sin(approxAngle), ctx);
+      });
     },
   },
   {
@@ -647,10 +668,11 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(value)) return value;
-      if (value === 0) return new SpreadsheetError(ErrorType.DIV0);
-      return toFiniteResult(1 / Math.tanh(value), ctx);
+      const value = evaluate(args[0], ctx);
+      return liftUnaryApproxNumber(value, ctx, (approxValue) => {
+        if (approxValue === 0) return new SpreadsheetError(ErrorType.DIV0);
+        return toFiniteResult(1 / Math.tanh(approxValue), ctx);
+      });
     },
   },
   {
@@ -663,10 +685,11 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const angle = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(angle)) return angle;
-      if (isNearMultipleOfPi(angle)) return new SpreadsheetError(ErrorType.DIV0);
-      return toFiniteResult(1 / Math.sin(angle), ctx);
+      const angle = evaluate(args[0], ctx);
+      return liftUnaryApproxNumber(angle, ctx, (approxAngle) => {
+        if (isNearMultipleOfPi(approxAngle)) return new SpreadsheetError(ErrorType.DIV0);
+        return toFiniteResult(1 / Math.sin(approxAngle), ctx);
+      });
     },
   },
   {
@@ -679,10 +702,11 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(value)) return value;
-      if (value === 0) return new SpreadsheetError(ErrorType.DIV0);
-      return toFiniteResult(1 / Math.sinh(value), ctx);
+      const value = evaluate(args[0], ctx);
+      return liftUnaryApproxNumber(value, ctx, (approxValue) => {
+        if (approxValue === 0) return new SpreadsheetError(ErrorType.DIV0);
+        return toFiniteResult(1 / Math.sinh(approxValue), ctx);
+      });
     },
   },
   {
@@ -1286,10 +1310,11 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const angle = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(angle)) return angle;
-      if (isNearOddHalfMultipleOfPi(angle)) return new SpreadsheetError(ErrorType.DIV0);
-      return toFiniteResult(1 / Math.cos(angle), ctx);
+      const angle = evaluate(args[0], ctx);
+      return liftUnaryApproxNumber(angle, ctx, (approxAngle) => {
+        if (isNearOddHalfMultipleOfPi(approxAngle)) return new SpreadsheetError(ErrorType.DIV0);
+        return toFiniteResult(1 / Math.cos(approxAngle), ctx);
+      });
     },
   },
   {
@@ -1302,9 +1327,12 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(value)) return value;
-      return toFiniteResult(1 / Math.cosh(value), ctx);
+      const value = evaluate(args[0], ctx);
+      return liftUnaryApproxNumber(
+        value,
+        ctx,
+        (approxValue) => toFiniteResult(1 / Math.cosh(approxValue), ctx),
+      );
     },
   },
   {
@@ -1317,9 +1345,12 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const angle = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(angle)) return angle;
-      return toFiniteResult(Math.sin(angle), ctx);
+      const angle = evaluate(args[0], ctx);
+      return liftUnaryApproxNumber(
+        angle,
+        ctx,
+        (approxAngle) => toFiniteResult(Math.sin(approxAngle), ctx),
+      );
     },
   },
   {
@@ -1332,9 +1363,12 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(value)) return value;
-      return toFiniteResult(Math.sinh(value), ctx);
+      const value = evaluate(args[0], ctx);
+      return liftUnaryApproxNumber(
+        value,
+        ctx,
+        (approxValue) => toFiniteResult(Math.sinh(approxValue), ctx),
+      );
     },
   },
   {
@@ -1398,9 +1432,12 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const angle = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(angle)) return angle;
-      return toFiniteResult(Math.tan(angle), ctx);
+      const angle = evaluate(args[0], ctx);
+      return liftUnaryApproxNumber(
+        angle,
+        ctx,
+        (approxAngle) => toFiniteResult(Math.tan(approxAngle), ctx),
+      );
     },
   },
   {
@@ -1413,9 +1450,12 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(value)) return value;
-      return toFiniteResult(Math.tanh(value), ctx);
+      const value = evaluate(args[0], ctx);
+      return liftUnaryApproxNumber(
+        value,
+        ctx,
+        (approxValue) => toFiniteResult(Math.tanh(approxValue), ctx),
+      );
     },
   },
   {
