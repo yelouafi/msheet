@@ -51,8 +51,12 @@ Generated: 2026-04-17
   - migrated `ARABIC` and `ROMAN` in `src/engine/formula/function-groups/text.ts` onto the shared unary / binary lifting path
   - preserved scalar semantics for scalar-only calls while adding per-cell validation and same-shape `form` handling for `ROMAN(numberArray, formArray)`
   - landed evaluator coverage plus engine spill / recalc coverage for lifted `ARABIC(C1:C4)` and `ROMAN(A1:A4,B1:B4)` behavior
+- Completed Phase 5 unary math follow-up batch:
+  - added a shared unary approx-number lifting path in `src/engine/formula/function-groups/math.ts`
+  - migrated `SQRT`, `SQRTPI`, `SIGN`, `EXP`, `LN`, `LOG10`, `RADIANS`, and `DEGREES`
+  - landed evaluator coverage plus engine spill / recalc coverage for lifted unary math arrays and per-cell `#NUM!` behavior
 - Current next slice:
-  - Phase 5 broader parity follow-up for whichever non-text family now shows the strongest remaining parity gap, while keeping reducer-style logical semantics explicit
+  - Phase 5 broader parity follow-up for the remaining scalar-only math helpers, likely starting with unary trig/hyperbolic helpers or a small binary numeric batch, while keeping reducer-style logical semantics explicit
 
 ## Current gap
 
@@ -63,7 +67,7 @@ Generated: 2026-04-17
   - selected scalar families that now lift element-wise:
     - text: `SEARCH`, `FIND`, `LEN`, `LOWER`, `UPPER`, `TRIM`, `CLEAN`, `EXACT`, `LEFT`, `RIGHT`, `MID`, `SUBSTITUTE`, `REPLACE`, `PROPER`, `REPT`
     - information: `ISNUMBER`, `ISTEXT`, `ISERROR`, `ISERR`, `ISNA`, `ISBLANK`
-    - unary math/date/conversion: `ABS`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `INT`, `TRUNC`, `YEAR`, `MONTH`, `DAY`, `VALUE`, `DATEVALUE`, `TIMEVALUE`
+    - unary math/date/conversion: `ABS`, `SQRT`, `SQRTPI`, `SIGN`, `EXP`, `LN`, `LOG10`, `RADIANS`, `DEGREES`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `INT`, `TRUNC`, `YEAR`, `MONTH`, `DAY`, `VALUE`, `DATEVALUE`, `TIMEVALUE`
 - The remaining parity gap is narrower and more specific:
   - reducer-style logical helpers still intentionally keep their conservative scalar/reducer behavior, especially `AND`, `OR`, and `XOR`
   - advanced non-scalar broadcasting beyond scalar-vs-array / same-shape array-vs-array is still intentionally unsupported
@@ -77,6 +81,7 @@ Generated: 2026-04-17
   - `LEFT(A1:A3,B1:B3)`, `SUBSTITUTE(A1:A3,D1:D3,E1:E3)`, and `REPT(H1:H3,B1:B3)` now spill element-wise results
   - `CHAR(A1:A4)`, `CODE(B1:B4)`, and `T(C1:C4)` now spill element-wise results
   - `ROMAN(A1:A4,B1:B4)` and `ARABIC(C1:C4)` now spill element-wise results
+  - `SQRT(A1:A4)`, `SQRTPI(A1:A4)`, `SIGN(A1:A4)`, `EXP(A1:A4)`, `LN(A1:A4)`, `LOG10(A1:A4)`, `RADIANS(B1:B4)`, and `DEGREES(C1:C4)` now spill element-wise results
   - `IF(A1:A3>0,B1:B3,C1:C3)`, `IFERROR(VALUE(A1:A3),B1:B3)`, `IFNA(C1:C3,D1:D3)`, `NOT(A1:A4)`, `IFS(A1:A3>0,B1:B3,C1:C3>0,D1:D3,TRUE,E1:E3)`, and `SWITCH(A1:A4,B1:B4,C1:C4,D1:D4,E1:E4,F1:F4)` now spill element-wise results
   - `CONCAT(A1:B2,"!")` stays scalar and flattens the referenced range in row-major order
   - `ROUND(A1:A3,B1:B2)` still returns `#VALUE!` because mismatched non-scalar shapes are intentionally rejected in v1
@@ -440,6 +445,8 @@ With Phases 3 and 4 landed plus the Phase 5 text and both logical branching slic
   - `OR`
   - `XOR`
 - more math/date functions
+- more trig / hyperbolic / reciprocal trig helpers on the same unary lifting pattern
+- smaller binary numeric follow-up such as `LOG`, `MOD`, `POWER`, and `QUOTIENT`
 - more advanced broadcasting if real formulas justify it
 
 This phase should be driven by actual remaining parity gaps, not by a blanket "make everything lift" policy.
@@ -447,10 +454,11 @@ This phase should be driven by actual remaining parity gaps, not by a blanket "m
 Implemented in the current codebase:
 
 - [`src/engine/formula/function-groups/text.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/text.ts:1) now lifts `LEFT`, `RIGHT`, `MID`, `SUBSTITUTE`, `REPLACE`, `PROPER`, `REPT`, `CHAR`, `CODE`, `T`, `ARABIC`, and `ROMAN`, while `CONCATENATE` / `CONCAT` flatten array-like inputs into one scalar result
+- [`src/engine/formula/function-groups/math.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/math.ts:1) now lifts `ABS`, `SQRT`, `SQRTPI`, `SIGN`, `EXP`, `LN`, `LOG10`, `RADIANS`, `DEGREES`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `INT`, and `TRUNC`
 - [`src/engine/formula/function-groups/logical.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/function-groups/logical.ts:1) now lifts `IF`, `IFERROR`, `IFNA`, `NOT`, `IFS`, and `SWITCH` while preserving scalar laziness for scalar-only logical branching calls
 - [`src/engine/formula/array-lifting.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/array-lifting.ts:1) now includes `liftQuaternary(...)` for shared 4-operand element-wise mapping
-- [`src/engine/formula/__tests__/evaluator.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/evaluator.test.ts:1) now covers the remaining text helper batches plus both logical branching batches, mismatch `#VALUE!`, scalar laziness, reducer non-spill guardrails, and `CONCAT` range flattening
-- [`src/engine/__tests__/engine.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/__tests__/engine.test.ts:1) now covers spilled `LEFT(A1:A3,B1:B3)`, `CHAR(A1:A4)`, `CODE(B1:B4)`, `T(C1:C4)`, `ROMAN(A1:A4,B1:B4)`, `ARABIC(C1:C4)`, `IF(A1:A3>0,B1:B3,C1:C3)`, `IFS(...)`, and `SWITCH(...)` recalculation plus scalar `CONCAT` range behavior
+- [`src/engine/formula/__tests__/evaluator.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/evaluator.test.ts:1) now covers the remaining text helper batches plus both logical branching batches, lifted unary math follow-up coverage, mismatch `#VALUE!`, scalar laziness, reducer non-spill guardrails, and `CONCAT` range flattening
+- [`src/engine/__tests__/engine.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/__tests__/engine.test.ts:1) now covers spilled `LEFT(A1:A3,B1:B3)`, `CHAR(A1:A4)`, `CODE(B1:B4)`, `T(C1:C4)`, `ROMAN(A1:A4,B1:B4)`, `ARABIC(C1:C4)`, `SQRT(A1:A4)`, `LN(A1:A4)`, `RADIANS(B1:B4)`, `DEGREES(C1:C4)`, `IF(A1:A3>0,B1:B3,C1:C3)`, `IFS(...)`, and `SWITCH(...)` recalculation plus scalar `CONCAT` range behavior
 
 ## Suggested code touch points
 
@@ -562,7 +570,8 @@ Status: in progress.
 - landed the second logical branching batch: `IFS` and `SWITCH`, while keeping `AND` / `OR` / `XOR` conservative
 - landed the low-risk scalar text helper batch: lifted `CHAR` / `CODE` / `T` plus scalar range-aware `CONCATENATE` / `CONCAT`
 - landed the Roman numeral follow-up batch: lifted `ARABIC` / `ROMAN`
-- next follow-up should move outside the text family unless new parity evidence suggests a clearer target there
+- landed the unary math follow-up batch: `SQRT`, `SQRTPI`, `SIGN`, `EXP`, `LN`, `LOG10`, `RADIANS`, and `DEGREES`
+- next follow-up should stay in the math family, likely on unary trig/hyperbolic helpers or a small binary numeric batch
 
 ## Exit criteria for the first milestone
 
@@ -583,13 +592,13 @@ Start the next Phase 5 sub-slice outside the text family, and keep it narrow and
 
 Concrete next move:
 
-1. Add failing evaluator and engine tests for whichever remaining math/date/conversion helper family still scalarizes in real formulas we care about.
+1. Add failing evaluator and engine tests for the next unary math cluster that still scalarizes, likely `SIN`, `COS`, `TAN`, `SINH`, `COSH`, `TANH`, and a couple of reciprocal trig helpers with per-cell `#DIV/0!`.
 2. Keep reducer-style logical helpers such as `AND` / `OR` / `XOR` conservative unless we have stronger parity evidence.
-3. Leave advanced broadcasting out of scope until a concrete formula requires it.
+3. If unary trig feels too wide for one slice, do a smaller binary numeric batch next: `LOG`, `MOD`, `POWER`, and `QUOTIENT`.
 
 Why this is the right next slice:
 
-- it moves the work toward higher-impact remaining parity gaps now that the text tail is fully covered
+- it reuses the same lifting pattern we just landed in math without reopening reducers or broadcasting
 - it keeps reducer-style logical semantics explicit instead of accidentally broadening them under a blanket lifting policy
 - it keeps the next review small enough to reason about function-by-function semantics and reducer guardrails
 

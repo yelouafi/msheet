@@ -1318,6 +1318,80 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 2, 3)).toBe(2027);
   });
 
+  it("spills lifted unary math helpers, preserves per-cell NUM errors, and recalculates after edits", () => {
+    engine.setCellInput(sheetId, 0, 0, "4");
+    engine.setCellInput(sheetId, 1, 0, "9");
+    engine.setCellInput(sheetId, 2, 0, "-1");
+    engine.setCellInput(sheetId, 3, 0, "0");
+    engine.setCellInput(sheetId, 0, 1, "0");
+    engine.setCellInput(sheetId, 1, 1, "180");
+    engine.setCellInput(sheetId, 2, 1, "-90");
+    engine.setCellInput(sheetId, 3, 1, "360");
+    engine.setCellInput(sheetId, 0, 2, "0");
+    engine.setCellInput(sheetId, 1, 2, `${Math.PI}`);
+    engine.setCellInput(sheetId, 2, 2, `${-Math.PI / 2}`);
+    engine.setCellInput(sheetId, 3, 2, `${2 * Math.PI}`);
+    engine.setCellInput(sheetId, 0, 4, "=SQRT(A1:A4)");
+    engine.setCellInput(sheetId, 0, 5, "=SIGN(A1:A4)");
+    engine.setCellInput(sheetId, 0, 6, "=LN(A1:A4)");
+    engine.setCellInput(sheetId, 0, 7, "=LOG10(A1:A4)");
+    engine.setCellInput(sheetId, 0, 8, "=RADIANS(B1:B4)");
+    engine.setCellInput(sheetId, 0, 9, "=DEGREES(C1:C4)");
+    engine.setCellInput(sheetId, 0, 10, "=EXP(A1:A4)");
+    engine.setCellInput(sheetId, 0, 11, "=SQRTPI(A1:A4)");
+
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(2);
+    expect(cellValue(engine, sheetId, 1, 4)).toBe(3);
+    expect(engine.getCellData(sheetId, 2, 4)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 2, 4)?.value as SpreadsheetError).type).toBe(ErrorType.NUM);
+    expect(cellValue(engine, sheetId, 3, 4)).toBe(0);
+    expect(engine.getCellData(sheetId, 0, 4)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 4,
+    });
+
+    expect(cellValue(engine, sheetId, 0, 5)).toBe(1);
+    expect(cellValue(engine, sheetId, 2, 5)).toBe(-1);
+    expect(cellValue(engine, sheetId, 3, 5)).toBe(0);
+
+    expect(cellValue(engine, sheetId, 0, 6)).toBeCloseTo(Math.log(4));
+    expect(engine.getCellData(sheetId, 2, 6)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 2, 6)?.value as SpreadsheetError).type).toBe(ErrorType.NUM);
+    expect(engine.getCellData(sheetId, 3, 6)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 3, 6)?.value as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+    expect(cellValue(engine, sheetId, 0, 7)).toBeCloseTo(Math.log10(4));
+    expect(engine.getCellData(sheetId, 2, 7)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 2, 7)?.value as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+    expect(cellValue(engine, sheetId, 1, 8)).toBeCloseTo(Math.PI);
+    expect(cellValue(engine, sheetId, 2, 8)).toBeCloseTo(-Math.PI / 2);
+    expect(cellValue(engine, sheetId, 3, 8)).toBeCloseTo(2 * Math.PI);
+
+    expect(cellValue(engine, sheetId, 1, 9)).toBeCloseTo(180);
+    expect(cellValue(engine, sheetId, 2, 9)).toBeCloseTo(-90);
+    expect(cellValue(engine, sheetId, 3, 9)).toBeCloseTo(360);
+
+    expect(cellValue(engine, sheetId, 0, 10)).toBeCloseTo(Math.exp(4));
+    expect(cellValue(engine, sheetId, 2, 10)).toBeCloseTo(Math.exp(-1));
+    expect(cellValue(engine, sheetId, 1, 11)).toBeCloseTo(Math.sqrt(9 * Math.PI));
+    expect(engine.getCellData(sheetId, 2, 11)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 2, 11)?.value as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+    engine.setCellInput(sheetId, 2, 0, "16");
+    engine.setCellInput(sheetId, 1, 1, "90");
+    engine.setCellInput(sheetId, 3, 2, `${Math.PI}`);
+
+    expect(cellValue(engine, sheetId, 2, 4)).toBe(4);
+    expect(cellValue(engine, sheetId, 2, 6)).toBeCloseTo(Math.log(16));
+    expect(cellValue(engine, sheetId, 2, 7)).toBeCloseTo(Math.log10(16));
+    expect(cellValue(engine, sheetId, 2, 10)).toBeCloseTo(Math.exp(16));
+    expect(cellValue(engine, sheetId, 2, 11)).toBeCloseTo(Math.sqrt(16 * Math.PI));
+    expect(cellValue(engine, sheetId, 1, 8)).toBeCloseTo(Math.PI / 2);
+    expect(cellValue(engine, sheetId, 3, 9)).toBeCloseTo(180);
+  });
+
   it("spills lifted LEFT results, preserves per-cell errors, and recalculates after length edits", () => {
     engine.setCellInput(sheetId, 0, 0, "alpha");
     engine.setCellInput(sheetId, 1, 0, "beta");

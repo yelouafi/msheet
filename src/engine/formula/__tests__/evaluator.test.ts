@@ -953,6 +953,114 @@ describe("evaluator", () => {
       expectLiftedArray("TRUNC(A1:A3,B1:B3)", [[-5], [3.14], [31400]]);
     });
 
+    it("lifts unary approx-number math helpers over arrays and preserves per-cell NUM errors", () => {
+      const cells = {
+        "0,0": 4,
+        "1,0": 9,
+        "2,0": -1,
+        "3,0": 0,
+        "0,1": 0,
+        "1,1": 180,
+        "2,1": -90,
+        "3,1": 360,
+        "0,2": 0,
+        "1,2": Math.PI,
+        "2,2": -Math.PI / 2,
+        "3,2": 2 * Math.PI,
+      };
+      const context = makeContext(cells);
+
+      const sqrtResult = evaluate(parse(tokenize("SQRT(A1:A4)")), context);
+      expect(isArrayValue(sqrtResult)).toBe(true);
+      if (!isArrayValue(sqrtResult)) {
+        throw new Error("Expected a computed array result");
+      }
+      let values = unwrapMatrix(sqrtResult.values);
+      expect(values[0][0]).toBe(2);
+      expect(values[1][0]).toBe(3);
+      expect(values[2][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[2][0] as SpreadsheetError).type).toBe(ErrorType.NUM);
+      expect(values[3][0]).toBe(0);
+
+      const sqrtPiResult = evaluate(parse(tokenize("SQRTPI(A1:A4)")), context);
+      expect(isArrayValue(sqrtPiResult)).toBe(true);
+      if (!isArrayValue(sqrtPiResult)) {
+        throw new Error("Expected a computed array result");
+      }
+      values = unwrapMatrix(sqrtPiResult.values);
+      expect(values[0][0]).toBeCloseTo(Math.sqrt(4 * Math.PI));
+      expect(values[1][0]).toBeCloseTo(Math.sqrt(9 * Math.PI));
+      expect(values[2][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[2][0] as SpreadsheetError).type).toBe(ErrorType.NUM);
+      expect(values[3][0]).toBe(0);
+
+      const signResult = evaluate(parse(tokenize("SIGN(A1:A4)")), context);
+      expect(isArrayValue(signResult)).toBe(true);
+      if (!isArrayValue(signResult)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(signResult.values)).toEqual([[1], [1], [-1], [0]]);
+
+      const expResult = evaluate(parse(tokenize("EXP(A1:A4)")), context);
+      expect(isArrayValue(expResult)).toBe(true);
+      if (!isArrayValue(expResult)) {
+        throw new Error("Expected a computed array result");
+      }
+      values = unwrapMatrix(expResult.values);
+      expect(values[0][0]).toBeCloseTo(Math.exp(4));
+      expect(values[1][0]).toBeCloseTo(Math.exp(9));
+      expect(values[2][0]).toBeCloseTo(Math.exp(-1));
+      expect(values[3][0]).toBeCloseTo(1);
+
+      const lnResult = evaluate(parse(tokenize("LN(A1:A4)")), context);
+      expect(isArrayValue(lnResult)).toBe(true);
+      if (!isArrayValue(lnResult)) {
+        throw new Error("Expected a computed array result");
+      }
+      values = unwrapMatrix(lnResult.values);
+      expect(values[0][0]).toBeCloseTo(Math.log(4));
+      expect(values[1][0]).toBeCloseTo(Math.log(9));
+      expect(values[2][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[2][0] as SpreadsheetError).type).toBe(ErrorType.NUM);
+      expect(values[3][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[3][0] as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      const log10Result = evaluate(parse(tokenize("LOG10(A1:A4)")), context);
+      expect(isArrayValue(log10Result)).toBe(true);
+      if (!isArrayValue(log10Result)) {
+        throw new Error("Expected a computed array result");
+      }
+      values = unwrapMatrix(log10Result.values);
+      expect(values[0][0]).toBeCloseTo(Math.log10(4));
+      expect(values[1][0]).toBeCloseTo(Math.log10(9));
+      expect(values[2][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[2][0] as SpreadsheetError).type).toBe(ErrorType.NUM);
+      expect(values[3][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[3][0] as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      const radiansResult = evaluate(parse(tokenize("RADIANS(B1:B4)")), context);
+      expect(isArrayValue(radiansResult)).toBe(true);
+      if (!isArrayValue(radiansResult)) {
+        throw new Error("Expected a computed array result");
+      }
+      values = unwrapMatrix(radiansResult.values);
+      expect(values[0][0]).toBeCloseTo(0);
+      expect(values[1][0]).toBeCloseTo(Math.PI);
+      expect(values[2][0]).toBeCloseTo(-Math.PI / 2);
+      expect(values[3][0]).toBeCloseTo(2 * Math.PI);
+
+      const degreesResult = evaluate(parse(tokenize("DEGREES(C1:C4)")), context);
+      expect(isArrayValue(degreesResult)).toBe(true);
+      if (!isArrayValue(degreesResult)) {
+        throw new Error("Expected a computed array result");
+      }
+      values = unwrapMatrix(degreesResult.values);
+      expect(values[0][0]).toBeCloseTo(0);
+      expect(values[1][0]).toBeCloseTo(180);
+      expect(values[2][0]).toBeCloseTo(-90);
+      expect(values[3][0]).toBeCloseTo(360);
+    });
+
     it("returns #VALUE! for mismatched lifted math helper shapes", () => {
       const cells = {
         "0,0": 1.5,
