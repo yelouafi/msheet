@@ -1,0 +1,181 @@
+import { describe, it } from "vitest";
+import { ErrorType, err, runAuditCase, type AuditFormulaCase } from "./harness";
+
+type NamedAuditCase = [description: string, spec: AuditFormulaCase];
+
+function runCases(cases: NamedAuditCase[]) {
+  cases.forEach(([description, spec]) => {
+    it(description, () => runAuditCase(spec));
+  });
+}
+
+const arabicGrid = [["mcmxii"]];
+const concatenateGrid = [[null, null, null], [null, "Andreas", "Hauser"]];
+const leftRightGrid = [["Sale Price"]];
+const midGrid = [["Fluid Flow"]];
+const lenGrid = [[null, "Phoenix, AZ"]];
+const exactGrid = [[null, null], [null, null], ["Word", "word"]];
+const substituteGrid = [[null], [null], [null], ["Quarter 1, 2011"]];
+const replaceGrid = [[null], [null], ["2009"]];
+const findGrid = [[null], ["Miriam McGovern"]];
+const searchGrid = [[null], [null], ["Profit Margin"], ["margin"]];
+const properGrid = [[null], [null], ["2-way street"]];
+const upperGrid = [[null], [null], ["Yield"]];
+const lowerGrid = [[null], [null], ["Apt. 2B"]];
+const tGrid = [[null], ["Rainfall"], [19], [true]];
+
+describe("conformity audit: batch 4 text", () => {
+  describe("ARABIC - Microsoft Support", () => {
+    runCases([
+      ["converts the visible Roman numeral example", { formula: "=ARABIC(A1)", grid: arabicGrid, expected: 1912 }],
+    ]);
+  });
+
+  describe("CHAR - Microsoft Support", () => {
+    runCases([
+      ["returns A for character code 65", { formula: "=CHAR(65)", expected: "A" }],
+      ["returns #VALUE! for a code outside the documented 1..255 range", { formula: "=CHAR(256)", expected: err(ErrorType.VALUE) }],
+    ]);
+  });
+
+  describe("CODE - Microsoft Support", () => {
+    runCases([
+      ['returns 33 for "!"', { formula: '=CODE("!")', expected: 33 }],
+    ]);
+  });
+
+  describe("CONCATENATE - Microsoft Support", () => {
+    runCases([
+      [
+        "joins first and last name with a space",
+        { formula: '=CONCATENATE(B2," ",C2)', grid: concatenateGrid, expected: "Andreas Hauser" },
+      ],
+    ]);
+  });
+
+  describe("LEFT - Microsoft Support", () => {
+    runCases([
+      ["returns the first four characters", { formula: "=LEFT(A1,4)", grid: leftRightGrid, expected: "Sale" }],
+    ]);
+  });
+
+  describe("RIGHT - Microsoft Support", () => {
+    runCases([
+      ["returns the last five characters", { formula: "=RIGHT(A1,5)", grid: leftRightGrid, expected: "Price" }],
+    ]);
+  });
+
+  describe("MID - Microsoft Support", () => {
+    runCases([
+      ["returns the substring starting at position seven", { formula: "=MID(A1,7,20)", grid: midGrid, expected: "Flow" }],
+    ]);
+  });
+
+  describe("LEN - Microsoft Support", () => {
+    runCases([
+      ["counts all characters in the city/state string", { formula: "=LEN(B1)", grid: lenGrid, expected: 11 }],
+    ]);
+  });
+
+  describe("CLEAN - Microsoft Support", () => {
+    runCases([
+      [
+        "removes tab and line-feed control characters",
+        { formula: '=CLEAN(CHAR(9)&"Monthly report"&CHAR(10))', expected: "Monthly report" },
+      ],
+    ]);
+  });
+
+  describe("TRIM - Microsoft Support", () => {
+    runCases([
+      [
+        "removes leading and trailing spaces",
+        { formula: '=TRIM(" First Quarter Earnings ")', expected: "First Quarter Earnings" },
+      ],
+      [
+        "does not remove non-breaking spaces per the Microsoft remarks",
+        { formula: '=TRIM(CHAR(160)&"NBSP"&CHAR(160))', expected: "\u00A0NBSP\u00A0" },
+      ],
+    ]);
+  });
+
+  describe("EXACT - Microsoft Support", () => {
+    runCases([
+      ["treats differently cased text as non-equal", { formula: "=EXACT(A3,B3)", grid: exactGrid, expected: false }],
+    ]);
+  });
+
+  describe("SUBSTITUTE - Microsoft Support", () => {
+    runCases([
+      [
+        "replaces only the third instance of 1",
+        { formula: '=SUBSTITUTE(A4,"1","2",3)', grid: substituteGrid, expected: "Quarter 1, 2012" },
+      ],
+    ]);
+  });
+
+  describe("REPLACE - Microsoft Support", () => {
+    runCases([
+      ["replaces the last two digits of 2009", { formula: '=REPLACE(A3,3,2,"10")', grid: replaceGrid, expected: "2010" }],
+    ]);
+  });
+
+  describe("FIND - Microsoft Support", () => {
+    runCases([
+      ["finds the next capital M starting at position three", { formula: '=FIND("M",A2,3)', grid: findGrid, expected: 8 }],
+    ]);
+  });
+
+  describe("SEARCH - Microsoft Support", () => {
+    runCases([
+      ["finds the first e starting from the sixth character", { formula: '=SEARCH("e","Statements",6)', expected: 7 }],
+      ["finds a case-insensitive text match", { formula: "=SEARCH(A4,A3)", grid: searchGrid, expected: 8 }],
+      [
+        "supports question-mark wildcards from the documented remarks",
+        { formula: '=SEARCH("m?rgin","Profit Margin")', expected: 8 },
+      ],
+      [
+        "supports tilde escaping for literal question marks",
+        { formula: '=SEARCH("~?","What?")', expected: 5 },
+      ],
+    ]);
+  });
+
+  describe("PROPER - Microsoft Support", () => {
+    runCases([
+      ["capitalizes words around punctuation", { formula: "=PROPER(A3)", grid: properGrid, expected: "2-Way Street" }],
+    ]);
+  });
+
+  describe("REPT - Microsoft Support", () => {
+    runCases([
+      ["repeats the pattern three times", { formula: '=REPT("*-",3)', expected: "*-*-*-" }],
+    ]);
+  });
+
+  describe("UPPER - Microsoft Support", () => {
+    runCases([
+      ["converts yield to uppercase", { formula: "=UPPER(A3)", grid: upperGrid, expected: "YIELD" }],
+    ]);
+  });
+
+  describe("LOWER - Microsoft Support", () => {
+    runCases([
+      ["converts Apt. 2B to lowercase", { formula: "=LOWER(A3)", grid: lowerGrid, expected: "apt. 2b" }],
+    ]);
+  });
+
+  describe("ROMAN - Microsoft Support", () => {
+    runCases([
+      ["returns the classic Roman numeral form", { formula: "=ROMAN(499,0)", expected: "CDXCIX" }],
+    ]);
+  });
+
+  describe("T - Microsoft Support", () => {
+    runCases([
+      ["returns text unchanged", { formula: "=T(A2)", grid: tGrid, expected: "Rainfall" }],
+      ["returns an empty string for numbers", { formula: "=T(A3)", grid: tGrid, expected: "" }],
+      ["returns an empty string for logicals", { formula: "=T(A4)", grid: tGrid, expected: "" }],
+    ]);
+  });
+});

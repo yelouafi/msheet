@@ -1,0 +1,544 @@
+import { describe, it } from "vitest";
+import { matrix, runAuditCase, type AuditFormulaCase } from "./harness";
+
+type NamedAuditCase = [description: string, spec: AuditFormulaCase];
+
+function runCases(cases: NamedAuditCase[]) {
+  cases.forEach(([description, spec]) => {
+    it(description, () => runAuditCase(spec));
+  });
+}
+
+const chooseGrid = [[null], [23], [45], [12], [10]];
+const rowColumnGrid = [
+  [null, null, null, null],
+  [null, null, null, null],
+];
+const indexGrid = [
+  ["Apples", "Lemons"],
+  ["Bananas", "Pears"],
+];
+const transposeGrid = [
+  ["Jan", 100],
+  ["Feb", 200],
+  ["Mar", 150],
+  ["Apr", 300],
+];
+const namesGrid = [
+  ["Ben", "Peter", "Mary", "Sam"],
+  ["John", "Hillary", "Jenny", "James"],
+  ["Agnes", "Harry", "Felicity", "Joe"],
+];
+const wrapGrid = [["A", "B", "C", "D", "E", "F", "G"]];
+const lambdaGrid = [
+  [1, 2, 3],
+  [4, 5, 6],
+];
+const stackGrid = [
+  ["A", "B", "C", null, "AA", "BB", "CC"],
+  ["D", "E", "F", null, "DD", "EE", "FF"],
+];
+const takeDropGrid = [
+  [1, 2, 3],
+  [4, 5, 6],
+  [7, 8, 9],
+];
+const chooseColsGrid = [
+  [1, 2, 3, 4, 5],
+  [6, 7, 8, 9, 10],
+  [11, 12, 13, 14, 15],
+  [16, 17, 18, 19, 20],
+  [21, 22, 23, 24, 25],
+  [26, 27, 28, 29, 30],
+];
+const filterGrid = [
+  [null, null, null, null, null, null, null, "Apple"],
+  [null, null, null, null, null, null, null, null],
+  [null, null, null, null, null, null, null, null],
+  [null, null, null, null, null, null, null, null],
+  ["East", "Tom", "Apple", 6380, null, null, null, null],
+  ["East", "Fritz", "Apple", 4394, null, null, null, null],
+  ["West", "Ana", "Orange", 1000, null, null, null, null],
+  ["South", "Sal", "Apple", 1310, null, null, null, null],
+  ["South", "Hector", "Apple", 9814, null, null, null, null],
+];
+const sortGrid = [
+  ["East"],
+  ["West"],
+  ["North"],
+  ["South"],
+  ["East"],
+  ["West"],
+  ["North"],
+  ["South"],
+  ["East"],
+  ["West"],
+  ["North"],
+  ["South"],
+  ["East"],
+  ["West"],
+  ["North"],
+  ["South"],
+];
+const sortByGrid = [
+  [null, null, null, "Tom", 52],
+  [null, null, null, "Fred", 65],
+  [null, null, null, "Amy", 22],
+  [null, null, null, "Sal", 73],
+  [null, null, null, "Fritz", 19],
+  [null, null, null, "Srivan", 39],
+  [null, null, null, "Xi", 19],
+  [null, null, null, "Hector", 66],
+];
+const uniqueGrid = [
+  [null, 1],
+  [null, 1],
+  [null, 2],
+  [null, 2],
+  [null, 3],
+  [null, 3],
+  [null, 4],
+  [null, 4],
+  [null, 5],
+  [null, 5],
+];
+
+describe("conformity audit: batch 5 lookup and arrays", () => {
+  describe("CHOOSE - Microsoft Support", () => {
+    runCases([
+      [
+        "returns a reference that can be consumed by SUM",
+        { formula: "=SUM(A2:CHOOSE(2,A3,A4,A5))", grid: chooseGrid, expected: 80 },
+      ],
+    ]);
+  });
+
+  describe("ROW - Microsoft Support", () => {
+    runCases([
+      ["returns the row number of a single reference", { formula: "=ROW(C10)", expected: 10 }],
+    ]);
+  });
+
+  describe("ROWS - Microsoft Support", () => {
+    runCases([
+      ["counts rows in the source-shaped range", { formula: "=ROWS(A1:C2)", grid: rowColumnGrid, expected: 2 }],
+    ]);
+  });
+
+  describe("COLUMN - Microsoft Support", () => {
+    runCases([
+      ["returns the column number of a single reference", { formula: "=COLUMN(B13)", expected: 2 }],
+      ["returns the full horizontal array for a multi-cell reference", { formula: "=COLUMN(B2:D2)", expected: matrix([[2, 3, 4]]) }],
+    ]);
+  });
+
+  describe("COLUMNS - Microsoft Support", () => {
+    runCases([
+      ["counts columns in the source-shaped range", { formula: "=COLUMNS(A1:C2)", grid: rowColumnGrid, expected: 3 }],
+    ]);
+  });
+
+  describe("INDEX - Microsoft Support", () => {
+    runCases([
+      ["returns Pears from the 2x2 lookup table", { formula: "=INDEX(A1:B2,2,2)", grid: indexGrid, expected: "Pears" }],
+    ]);
+  });
+
+  describe("SEQUENCE - Microsoft Support", () => {
+    runCases([
+      [
+        "returns the documented 4x5 spill",
+        {
+          formula: "=SEQUENCE(4,5)",
+          expected: matrix([
+            [1, 2, 3, 4, 5],
+            [6, 7, 8, 9, 10],
+            [11, 12, 13, 14, 15],
+            [16, 17, 18, 19, 20],
+          ]),
+        },
+      ],
+    ]);
+  });
+
+  describe("TRANSPOSE - Microsoft Support", () => {
+    runCases([
+      [
+        "transposes the month/value table",
+        {
+          formula: "=TRANSPOSE(A1:B4)",
+          grid: transposeGrid,
+          expected: matrix([
+            ["Jan", "Feb", "Mar", "Apr"],
+            [100, 200, 150, 300],
+          ]),
+        },
+      ],
+    ]);
+  });
+
+  describe("TOCOL - Microsoft Support", () => {
+    runCases([
+      [
+        "flattens the 3x4 name grid into a single column",
+        {
+          formula: "=TOCOL(A1:D3)",
+          grid: namesGrid,
+          expected: matrix([
+            ["Ben"],
+            ["Peter"],
+            ["Mary"],
+            ["Sam"],
+            ["John"],
+            ["Hillary"],
+            ["Jenny"],
+            ["James"],
+            ["Agnes"],
+            ["Harry"],
+            ["Felicity"],
+            ["Joe"],
+          ]),
+        },
+      ],
+    ]);
+  });
+
+  describe("TOROW - Microsoft Support", () => {
+    runCases([
+      [
+        "flattens the 3x4 name grid into a single row",
+        {
+          formula: "=TOROW(A1:D3)",
+          grid: namesGrid,
+          expected: matrix([[
+            "Ben",
+            "Peter",
+            "Mary",
+            "Sam",
+            "John",
+            "Hillary",
+            "Jenny",
+            "James",
+            "Agnes",
+            "Harry",
+            "Felicity",
+            "Joe",
+          ]]),
+        },
+      ],
+    ]);
+  });
+
+  describe("WRAPROWS - Microsoft Support", () => {
+    runCases([
+      [
+        "wraps the vector into rows of three with x padding",
+        {
+          formula: '=WRAPROWS(A1:G1,3,"x")',
+          grid: wrapGrid,
+          expected: matrix([
+            ["A", "B", "C"],
+            ["D", "E", "F"],
+            ["G", "x", "x"],
+          ]),
+        },
+      ],
+    ]);
+  });
+
+  describe("WRAPCOLS - Microsoft Support", () => {
+    runCases([
+      [
+        "wraps the vector into columns of three with x padding",
+        {
+          formula: '=WRAPCOLS(A1:G1,3,"x")',
+          grid: wrapGrid,
+          expected: matrix([
+            ["A", "D", "G"],
+            ["B", "E", "x"],
+            ["C", "F", "x"],
+          ]),
+        },
+      ],
+    ]);
+  });
+
+  describe("MAKEARRAY - Microsoft Support", () => {
+    runCases([
+      [
+        "builds the multiplication table example",
+        {
+          formula: "=MAKEARRAY(3,3,LAMBDA(r,c,r*c))",
+          expected: matrix([
+            [1, 2, 3],
+            [2, 4, 6],
+            [3, 6, 9],
+          ]),
+        },
+      ],
+    ]);
+  });
+
+  describe("BYROW - Microsoft Support", () => {
+    runCases([
+      [
+        "returns the row maxima",
+        {
+          formula: "=BYROW(A1:C2,LAMBDA(array,MAX(array)))",
+          grid: lambdaGrid,
+          expected: matrix([[3], [6]]),
+        },
+      ],
+    ]);
+  });
+
+  describe("BYCOL - Microsoft Support", () => {
+    runCases([
+      [
+        "returns the column maxima",
+        {
+          formula: "=BYCOL(A1:C2,LAMBDA(array,MAX(array)))",
+          grid: lambdaGrid,
+          expected: matrix([[4, 5, 6]]),
+        },
+      ],
+    ]);
+  });
+
+  describe("MAP - Microsoft Support", () => {
+    runCases([
+      [
+        "squares only values greater than four",
+        {
+          formula: "=MAP(A1:C2,LAMBDA(a,IF(a>4,a*a,a)))",
+          grid: lambdaGrid,
+          expected: matrix([
+            [1, 2, 3],
+            [4, 25, 36],
+          ]),
+        },
+      ],
+    ]);
+  });
+
+  describe("REDUCE - Microsoft Support", () => {
+    runCases([
+      [
+        "reduces with the source sum-of-squares lambda",
+        {
+          formula: "=REDUCE(,A1:C2,LAMBDA(a,b,a+b^2))",
+          grid: lambdaGrid,
+          expected: 91,
+        },
+      ],
+    ]);
+  });
+
+  describe("SCAN - Microsoft Support", () => {
+    runCases([
+      [
+        "returns the running product scan",
+        {
+          formula: "=SCAN(1,A1:C2,LAMBDA(a,b,a*b))",
+          grid: lambdaGrid,
+          expected: matrix([
+            [1, 2, 6],
+            [24, 120, 720],
+          ]),
+        },
+      ],
+    ]);
+  });
+
+  describe("HSTACK - Microsoft Support", () => {
+    runCases([
+      [
+        "appends the two visible blocks horizontally",
+        {
+          formula: "=HSTACK(A1:C2,E1:G2)",
+          grid: stackGrid,
+          expected: matrix([
+            ["A", "B", "C", "AA", "BB", "CC"],
+            ["D", "E", "F", "DD", "EE", "FF"],
+          ]),
+        },
+      ],
+    ]);
+  });
+
+  describe("VSTACK - Microsoft Support", () => {
+    runCases([
+      [
+        "appends the two visible blocks vertically",
+        {
+          formula: "=VSTACK(A1:C2,E1:G2)",
+          grid: stackGrid,
+          expected: matrix([
+            ["A", "B", "C"],
+            ["D", "E", "F"],
+            ["AA", "BB", "CC"],
+            ["DD", "EE", "FF"],
+          ]),
+        },
+      ],
+    ]);
+  });
+
+  describe("TAKE - Microsoft Support", () => {
+    runCases([
+      [
+        "returns the last two rows of the 3x3 block",
+        {
+          formula: "=TAKE(A1:C3,-2)",
+          grid: takeDropGrid,
+          expected: matrix([
+            [4, 5, 6],
+            [7, 8, 9],
+          ]),
+        },
+      ],
+    ]);
+  });
+
+  describe("DROP - Microsoft Support", () => {
+    runCases([
+      [
+        "drops the first two columns",
+        {
+          formula: "=DROP(A1:C3,,2)",
+          grid: takeDropGrid,
+          expected: matrix([[3], [6], [9]]),
+        },
+      ],
+    ]);
+  });
+
+  describe("CHOOSECOLS - Microsoft Support", () => {
+    runCases([
+      [
+        "projects and repeats the requested columns",
+        {
+          formula: "=CHOOSECOLS(A1:E6,1,3,5,1)",
+          grid: chooseColsGrid,
+          expected: matrix([
+            [1, 3, 5, 1],
+            [6, 8, 10, 6],
+            [11, 13, 15, 11],
+            [16, 18, 20, 16],
+            [21, 23, 25, 21],
+            [26, 28, 30, 26],
+          ]),
+        },
+      ],
+    ]);
+  });
+
+  describe("CHOOSEROWS - Microsoft Support", () => {
+    runCases([
+      [
+        "evaluates the source selector-array example",
+        {
+          formula: "=CHOOSEROWS(A2:B7,{1,3},5,1)",
+          grid: [
+            [null, null],
+            [1, 2],
+            [3, 4],
+            [5, 6],
+            [7, 8],
+            [9, 10],
+            [11, 12],
+          ],
+          expected: matrix([
+            [1, 2],
+            [5, 6],
+            [9, 10],
+            [1, 2],
+          ]),
+        },
+      ],
+    ]);
+  });
+
+  describe("FILTER - Microsoft Support", () => {
+    runCases([
+      [
+        "returns only the Apple sales rows from the visible table",
+        {
+          formula: "=FILTER(A5:D9,C5:C9=H1)",
+          grid: filterGrid,
+          expected: matrix([
+            ["East", "Tom", "Apple", 6380],
+            ["East", "Fritz", "Apple", 4394],
+            ["South", "Sal", "Apple", 1310],
+            ["South", "Hector", "Apple", 9814],
+          ]),
+        },
+      ],
+    ]);
+  });
+
+  describe("SORT - Microsoft Support", () => {
+    runCases([
+      [
+        "sorts the region column ascending",
+        {
+          formula: "=SORT(A1:A16)",
+          grid: sortGrid,
+          expected: matrix([
+            ["East"],
+            ["East"],
+            ["East"],
+            ["East"],
+            ["North"],
+            ["North"],
+            ["North"],
+            ["North"],
+            ["South"],
+            ["South"],
+            ["South"],
+            ["South"],
+            ["West"],
+            ["West"],
+            ["West"],
+            ["West"],
+          ]),
+        },
+      ],
+    ]);
+  });
+
+  describe("SORTBY - Microsoft Support", () => {
+    runCases([
+      [
+        "sorts the visible name/score table by score",
+        {
+          formula: "=SORTBY(D1:E8,E1:E8)",
+          grid: sortByGrid,
+          expected: matrix([
+            ["Fritz", 19],
+            ["Xi", 19],
+            ["Amy", 22],
+            ["Srivan", 39],
+            ["Tom", 52],
+            ["Fred", 65],
+            ["Hector", 66],
+            ["Sal", 73],
+          ]),
+        },
+      ],
+    ]);
+  });
+
+  describe("UNIQUE - Microsoft Support", () => {
+    runCases([
+      [
+        "deduplicates the repeated number list",
+        {
+          formula: "=UNIQUE(B1:B10)",
+          grid: uniqueGrid,
+          expected: matrix([[1], [2], [3], [4], [5]]),
+        },
+      ],
+    ]);
+  });
+});
