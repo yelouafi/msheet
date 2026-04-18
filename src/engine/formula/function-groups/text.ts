@@ -90,14 +90,14 @@ function toProperCase(text: string): string {
     );
 }
 
-function getRomanFormArg(
-  value: ReturnType<Parameters<FormulaFunctionDefinition["impl"]>[2]>,
-  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
+function getLiftedRomanFormArg(
+  value: CellValue,
+  ctx: EvalContext,
 ): number | SpreadsheetError {
   if (typeof value === "boolean") {
     return value ? 0 : 4;
   }
-  const form = getCountArg(value, ctx);
+  const form = getLiftedCountArg(value, ctx);
   if (isError(form)) return form;
   if (form < 0 || form > 4) {
     return new SpreadsheetError(ErrorType.VALUE);
@@ -269,12 +269,12 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
-      if (isError(value)) return value;
-      if (typeof value !== "string") return new SpreadsheetError(ErrorType.VALUE);
-
-      const decoded = decodeRomanNumber(value);
-      if (isError(decoded)) return decoded;
-      return ctx.numeric.fromNumber(decoded);
+      return liftUnary(value, (cell) => {
+        if (typeof cell !== "string") return new SpreadsheetError(ErrorType.VALUE);
+        const decoded = decodeRomanNumber(cell);
+        if (isError(decoded)) return decoded;
+        return ctx.numeric.fromNumber(decoded);
+      });
     },
   },
   {
@@ -659,14 +659,16 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
-      const number = getCountArg(evaluate(args[0], ctx), ctx);
-      if (isError(number)) return number;
-      const form = args.length === 2
-        ? getRomanFormArg(evaluate(args[1], ctx), ctx)
-        : 0;
-      if (isError(form)) return form;
-      if (number < 0 || number > 3999) return new SpreadsheetError(ErrorType.VALUE);
-      return encodeRomanNumber(number, form);
+      const number = evaluate(args[0], ctx);
+      const form = args.length === 2 ? evaluate(args[1], ctx) : 0;
+      return liftBinary(number, form, (numberCell, formCell) => {
+        const numericValue = getLiftedCountArg(numberCell, ctx);
+        if (isError(numericValue)) return numericValue;
+        const formValue = getLiftedRomanFormArg(formCell, ctx);
+        if (isError(formValue)) return formValue;
+        if (numericValue < 0 || numericValue > 3999) return new SpreadsheetError(ErrorType.VALUE);
+        return encodeRomanNumber(numericValue, formValue);
+      });
     },
   },
   {

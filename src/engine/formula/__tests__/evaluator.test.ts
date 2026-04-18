@@ -559,6 +559,48 @@ describe("evaluator", () => {
       expect((values[3][0] as SpreadsheetError).type).toBe(ErrorType.VALUE);
     });
 
+    it("lifts ROMAN and ARABIC over arrays with per-cell validation", () => {
+      const cells = {
+        "0,0": 499,
+        "1,0": 499,
+        "2,0": 499,
+        "3,0": 9,
+        "0,1": 0,
+        "1,1": 4,
+        "2,1": 5,
+        "3,1": true,
+        "0,2": "mxmvii",
+        "1,2": "ID",
+        "2,2": "oops",
+        "3,2": "-MMXI",
+      };
+      const context = makeContext(cells);
+
+      let result = evaluate(parse(tokenize("ROMAN(A1:A4,B1:B4)")), context);
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      let values = unwrapMatrix(result.values);
+      expect(values[0][0]).toBe("CDXCIX");
+      expect(values[1][0]).toBe("ID");
+      expect(values[2][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[2][0] as SpreadsheetError).type).toBe(ErrorType.VALUE);
+      expect(values[3][0]).toBe("IX");
+
+      result = evaluate(parse(tokenize("ARABIC(C1:C4)")), context);
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      values = unwrapMatrix(result.values);
+      expect(values[0][0]).toBe(1997);
+      expect(values[1][0]).toBe(499);
+      expect(values[2][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[2][0] as SpreadsheetError).type).toBe(ErrorType.VALUE);
+      expect(values[3][0]).toBe(-2011);
+    });
+
     it("keeps CONCAT scalar while flattening array inputs in row-major order", () => {
       const cells = {
         "0,0": "a1",
@@ -643,6 +685,10 @@ describe("evaluator", () => {
       expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
 
       result = evaluate(parse(tokenize("LEFT(B1:B3,A1:A2)")), makeContext(cells));
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evaluate(parse(tokenize("ROMAN(A1:A2,B1:B3)")), makeContext(cells));
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
     });

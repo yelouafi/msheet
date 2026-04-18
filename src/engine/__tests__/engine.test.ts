@@ -1394,6 +1394,46 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 1, 6)).toBe("world");
   });
 
+  it("spills lifted ROMAN and ARABIC results with per-cell validation and recalculation", () => {
+    engine.setCellInput(sheetId, 0, 0, "499");
+    engine.setCellInput(sheetId, 1, 0, "499");
+    engine.setCellInput(sheetId, 2, 0, "499");
+    engine.setCellInput(sheetId, 3, 0, "9");
+    engine.setCellInput(sheetId, 0, 1, "0");
+    engine.setCellInput(sheetId, 1, 1, "4");
+    engine.setCellInput(sheetId, 2, 1, "5");
+    engine.setCellInput(sheetId, 3, 1, "TRUE");
+    engine.setCellInput(sheetId, 0, 2, "mxmvii");
+    engine.setCellInput(sheetId, 1, 2, "ID");
+    engine.setCellInput(sheetId, 2, 2, "oops");
+    engine.setCellInput(sheetId, 3, 2, "-MMXI");
+    engine.setCellInput(sheetId, 0, 4, "=ROMAN(A1:A4,B1:B4)");
+    engine.setCellInput(sheetId, 0, 5, "=ARABIC(C1:C4)");
+
+    expect(cellValue(engine, sheetId, 0, 4)).toBe("CDXCIX");
+    expect(cellValue(engine, sheetId, 1, 4)).toBe("ID");
+    expect(engine.getCellData(sheetId, 2, 4)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 2, 4)?.value as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    expect(cellValue(engine, sheetId, 3, 4)).toBe("IX");
+    expect(engine.getCellData(sheetId, 0, 4)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 4,
+    });
+
+    expect(cellValue(engine, sheetId, 0, 5)).toBe(1997);
+    expect(cellValue(engine, sheetId, 1, 5)).toBe(499);
+    expect(engine.getCellData(sheetId, 2, 5)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 2, 5)?.value as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    expect(cellValue(engine, sheetId, 3, 5)).toBe(-2011);
+
+    engine.setCellInput(sheetId, 2, 1, "1");
+    engine.setCellInput(sheetId, 2, 2, "X");
+
+    expect(cellValue(engine, sheetId, 2, 4)).toBe("LDVLIV");
+    expect(cellValue(engine, sheetId, 2, 5)).toBe(10);
+  });
+
   it("spills lifted IF results, ignores unselected branch errors, and recalculates after condition edits", () => {
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 1, 0, "0");
