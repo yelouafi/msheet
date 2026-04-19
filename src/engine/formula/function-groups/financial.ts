@@ -358,7 +358,7 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       const per = getApproxArg(args, 3, ctx, evaluate);
       if (isError(per)) return per;
 
-      if (life <= 0 || per <= 0 || per > life) {
+      if (life <= 0 || per < 1 || per > life) {
         return new SpreadsheetError(ErrorType.NUM);
       }
 
