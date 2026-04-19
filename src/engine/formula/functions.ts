@@ -5,21 +5,25 @@ import type {
 import { AGGREGATE_FUNCTIONS } from "./function-groups/aggregates";
 import { CONVERSION_FUNCTIONS } from "./function-groups/conversion";
 import { DATE_FUNCTIONS } from "./function-groups/date";
+import { FORMATTING_FUNCTIONS } from "./function-groups/formatting";
 import { INFORMATION_FUNCTIONS } from "./function-groups/information";
 import { LOGICAL_FUNCTIONS } from "./function-groups/logical";
 import { TEXT_FUNCTIONS } from "./function-groups/text";
 import { MATH_FUNCTIONS } from "./function-groups/math";
 import { LOOKUP_FUNCTIONS } from "./function-groups/lookup";
+import { STATISTICS_REGRESSION_FUNCTIONS } from "./function-groups/statistics-regression";
 
 export const FUNCTION_DEFINITIONS: FormulaFunctionDefinition[] = [
   ...AGGREGATE_FUNCTIONS,
   ...CONVERSION_FUNCTIONS,
   ...DATE_FUNCTIONS,
+  ...FORMATTING_FUNCTIONS,
   ...INFORMATION_FUNCTIONS,
   ...LOOKUP_FUNCTIONS,
   ...LOGICAL_FUNCTIONS,
   ...TEXT_FUNCTIONS,
   ...MATH_FUNCTIONS,
+  ...STATISTICS_REGRESSION_FUNCTIONS,
 ];
 
 const FUNCTIONS_BY_ID = new Map<string, FormulaFunctionDefinition>();
