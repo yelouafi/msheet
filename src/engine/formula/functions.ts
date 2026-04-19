@@ -10,10 +10,12 @@ import { INFORMATION_FUNCTIONS } from "./function-groups/information";
 import { LOGICAL_FUNCTIONS } from "./function-groups/logical";
 import { TEXT_FUNCTIONS } from "./function-groups/text";
 import { MATH_FUNCTIONS } from "./function-groups/math";
+import { MATH_SPECIAL_FUNCTIONS } from "./function-groups/math-special";
 import { LOOKUP_FUNCTIONS } from "./function-groups/lookup";
 import { STATISTICS_REGRESSION_FUNCTIONS } from "./function-groups/statistics-regression";
 import { STATISTICS_DESCRIPTIVE_FUNCTIONS } from "./function-groups/statistics-descriptive";
 import { STATISTICS_PERCENTILES_FUNCTIONS } from "./function-groups/statistics-percentiles";
+import { FINANCIAL_FUNCTIONS } from "./function-groups/financial";
 
 export const FUNCTION_DEFINITIONS: FormulaFunctionDefinition[] = [
   ...AGGREGATE_FUNCTIONS,
@@ -25,9 +27,11 @@ export const FUNCTION_DEFINITIONS: FormulaFunctionDefinition[] = [
   ...LOGICAL_FUNCTIONS,
   ...TEXT_FUNCTIONS,
   ...MATH_FUNCTIONS,
+  ...MATH_SPECIAL_FUNCTIONS,
   ...STATISTICS_REGRESSION_FUNCTIONS,
   ...STATISTICS_DESCRIPTIVE_FUNCTIONS,
   ...STATISTICS_PERCENTILES_FUNCTIONS,
+  ...FINANCIAL_FUNCTIONS,
 ];
 
 const FUNCTIONS_BY_ID = new Map<string, FormulaFunctionDefinition>();
