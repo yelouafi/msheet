@@ -85,7 +85,7 @@ export const FORMATTING_FUNCTIONS: FormulaFunctionDefinition[] = [
         : 2;
       if (isError(decimals)) return decimals;
       const formatted = formatFixed(value, decimals, false);
-      return formatted.startsWith("-") ? "-$" + formatted.slice(1) : "$" + formatted;
+      return formatted.startsWith("-") ? "($" + formatted.slice(1) + ")" : "$" + formatted;
     },
   },
   {

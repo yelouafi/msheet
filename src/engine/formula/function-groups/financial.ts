@@ -358,11 +358,11 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       const per = getApproxArg(args, 3, ctx, evaluate);
       if (isError(per)) return per;
 
-      const denom = (life * (life + 1)) / 2;
-      if (denom === 0) {
-        return new SpreadsheetError(ErrorType.DIV0);
+      if (life <= 0 || per <= 0 || per > life) {
+        return new SpreadsheetError(ErrorType.NUM);
       }
 
+      const denom = (life * (life + 1)) / 2;
       const result = ((cost - salvage) * (life - per + 1)) / denom;
       if (!Number.isFinite(result)) {
         return new SpreadsheetError(ErrorType.NUM);
@@ -388,7 +388,7 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (isError(fractionRaw)) return fractionRaw;
 
       const n = Math.floor(fractionRaw);
-      if (n < 1) return new SpreadsheetError(ErrorType.NUM);
+      if (n < 0) return new SpreadsheetError(ErrorType.NUM);
       if (n === 0) return new SpreadsheetError(ErrorType.DIV0);
 
       const intPart = Math.trunc(fractionalDollar);
@@ -424,7 +424,7 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (isError(fractionRaw)) return fractionRaw;
 
       const n = Math.floor(fractionRaw);
-      if (n < 1) return new SpreadsheetError(ErrorType.NUM);
+      if (n < 0) return new SpreadsheetError(ErrorType.NUM);
       if (n === 0) return new SpreadsheetError(ErrorType.DIV0);
 
       const intPart = Math.trunc(decimalDollar);
