@@ -12,6 +12,8 @@ import { TEXT_FUNCTIONS } from "./function-groups/text";
 import { MATH_FUNCTIONS } from "./function-groups/math";
 import { LOOKUP_FUNCTIONS } from "./function-groups/lookup";
 import { STATISTICS_REGRESSION_FUNCTIONS } from "./function-groups/statistics-regression";
+import { STATISTICS_DESCRIPTIVE_FUNCTIONS } from "./function-groups/statistics-descriptive";
+import { STATISTICS_PERCENTILES_FUNCTIONS } from "./function-groups/statistics-percentiles";
 
 export const FUNCTION_DEFINITIONS: FormulaFunctionDefinition[] = [
   ...AGGREGATE_FUNCTIONS,
@@ -24,6 +26,8 @@ export const FUNCTION_DEFINITIONS: FormulaFunctionDefinition[] = [
   ...TEXT_FUNCTIONS,
   ...MATH_FUNCTIONS,
   ...STATISTICS_REGRESSION_FUNCTIONS,
+  ...STATISTICS_DESCRIPTIVE_FUNCTIONS,
+  ...STATISTICS_PERCENTILES_FUNCTIONS,
 ];
 
 const FUNCTIONS_BY_ID = new Map<string, FormulaFunctionDefinition>();
