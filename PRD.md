@@ -31,7 +31,7 @@ The initial wave deliberately targets easy wins: pure headless functions with de
 ## Hard Constraints
 
 - Engine logic must stay self-contained under `src/engine/`.
-- Every function change must be backed by headless tests. Prefer deterministic cases under `src/engine/formula/__tests__/conformity-audit/`.
+- Every function change must be backed by headless tests. Prefer deterministic cases under `src/engine/formula/__tests__/conformity-audit/function-groups/`.
 - Use Microsoft support docs as the default contract source. Use Google docs only when Microsoft is missing or when a function is explicitly Google-only.
 - For locale-sensitive formatting/parsing, use the repo's accepted browser/`Intl` + override policy rather than chasing OS-specific Excel quirks.
 - Do not rely on UI/browser tests for formula parity unless a function is explicitly host-coupled.
@@ -45,9 +45,10 @@ The existing function groups are broad, and `aggregates.ts` in particular is alr
 Recommended pattern:
 
 - add one new function-group file per batch
-- add one new conformity audit test file per batch
+- add one new conformity audit test file per batch under `src/engine/formula/__tests__/conformity-audit/function-groups/`
 - add one new conformity evidence doc per batch
 - keep `functions.ts`, `coverage-gate.test.ts`, and `FORMULA_GAP_REPORT.md` as integration-owner files
+- keep the broader `runtime/`, `language/`, and `parity/` test folders untouched unless the batch actually changes shared evaluator/parser behavior
 
 ### Integration-owner rule
 
@@ -57,21 +58,28 @@ If batches are implemented in parallel, one final integration pass should own:
 - extending `src/engine/formula/__tests__/conformity-audit/coverage-gate.test.ts`
 - updating `FORMULA_GAP_REPORT.md` counts and category rows
 - resolving any tiny merge conflicts in shared helper files
+- wiring new batch test filenames into the coverage-gate `function-groups` manifest
 
 Important repo hygiene note:
 
-- `coverage-gate.test.ts` currently enumerates batches `1-9` only, even though the repo already has batch files `10-12`. Before relying on the gate for new work, update that manifest so it includes all existing and new batches.
+- The conformity suite is now organized into `function-groups/`, `runtime/`, `language/`, and `parity/`. New formula-surface batches should add their conformity coverage under `function-groups/` and extend the coverage-gate batch manifest there.
 
 ## Test Policy
 
 Every batch must satisfy all of the following:
 
-1. Add a new conformity audit file under `src/engine/formula/__tests__/conformity-audit/`.
+1. Add a new conformity audit file under `src/engine/formula/__tests__/conformity-audit/function-groups/`.
 2. Add a matching evidence doc under `docs/formula-function-conformity-audit/`.
 3. Add at least one direct mention of every new function in the matching audit test file so the coverage gate can see it.
 4. Cover happy path, argument-count validation, core error contract, and at least one edge case per function.
 5. Add array-lifting or spill cases only when the vendor contract is clear or when `msheet` intentionally defines the lifting policy.
 6. Run the new batch file directly, then run the full conformity suite. If shared helpers changed, also run the broader engine suite.
+
+Initial TDD note:
+
+- Planned-but-unimplemented batch expectations should live directly in their target `src/engine/formula/__tests__/conformity-audit/function-groups/` files.
+- Those tests are expected to fail until implementation lands; that red state is intentional and acts as the batch north star.
+- As each batch is implemented, keep the tests in place and make them pass rather than moving them out to a separate lane.
 
 Suggested minimum per-function coverage:
 
@@ -82,7 +90,8 @@ Suggested minimum per-function coverage:
 Use these commands:
 
 ```sh
-npx vitest run <new-batch-test-file>
+npx vitest run src/engine/formula/__tests__/conformity-audit/function-groups/<new-batch-test-file>
+npm run test:formulas:function-groups
 npm run test:formula-conformity
 npm test
 ```
@@ -107,7 +116,7 @@ Recommended write scope:
 
 - `src/engine/formula/function-groups/formatting.ts` (new)
 - `src/engine/formula/functions.ts`
-- `src/engine/formula/__tests__/conformity-audit/batch-13-formatting.test.ts` (new)
+- `src/engine/formula/__tests__/conformity-audit/function-groups/formatting.test.ts` (new)
 - `docs/formula-function-conformity-audit/batch-13-formatting.md` (new)
 - Optional helper touch points only if needed:
   - `src/engine/display-format.ts`
@@ -152,7 +161,7 @@ Recommended write scope:
 
 - `src/engine/formula/function-groups/statistics-regression.ts` (new)
 - `src/engine/formula/functions.ts`
-- `src/engine/formula/__tests__/conformity-audit/batch-14-statistics-regression.test.ts` (new)
+- `src/engine/formula/__tests__/conformity-audit/function-groups/statistics-regression.test.ts` (new)
 - `docs/formula-function-conformity-audit/batch-14-statistics-regression.md` (new)
 
 Success criteria:
@@ -190,7 +199,7 @@ Recommended write scope:
 
 - `src/engine/formula/function-groups/statistics-descriptive.ts` (new)
 - `src/engine/formula/functions.ts`
-- `src/engine/formula/__tests__/conformity-audit/batch-15-statistics-descriptive.test.ts` (new)
+- `src/engine/formula/__tests__/conformity-audit/function-groups/statistics-descriptive.test.ts` (new)
 - `docs/formula-function-conformity-audit/batch-15-statistics-descriptive.md` (new)
 
 Success criteria:
@@ -224,7 +233,7 @@ Recommended write scope:
 
 - `src/engine/formula/function-groups/statistics-percentiles.ts` (new)
 - `src/engine/formula/functions.ts`
-- `src/engine/formula/__tests__/conformity-audit/batch-16-statistics-percentiles.test.ts` (new)
+- `src/engine/formula/__tests__/conformity-audit/function-groups/statistics-percentiles.test.ts` (new)
 - `docs/formula-function-conformity-audit/batch-16-statistics-percentiles.md` (new)
 
 Success criteria:
@@ -255,7 +264,7 @@ Recommended write scope:
 
 - `src/engine/formula/function-groups/math-special.ts` (new)
 - `src/engine/formula/functions.ts`
-- `src/engine/formula/__tests__/conformity-audit/batch-17-math-special.test.ts` (new)
+- `src/engine/formula/__tests__/conformity-audit/function-groups/math-special.test.ts` (new)
 - `docs/formula-function-conformity-audit/batch-17-math-special.md` (new)
 
 Success criteria:
@@ -290,7 +299,7 @@ Recommended write scope:
 
 - `src/engine/formula/function-groups/financial.ts` (new)
 - `src/engine/formula/functions.ts`
-- `src/engine/formula/__tests__/conformity-audit/batch-18-financial-foundations.test.ts` (new)
+- `src/engine/formula/__tests__/conformity-audit/function-groups/financial-foundations.test.ts` (new)
 - `docs/formula-function-conformity-audit/batch-18-financial-foundations.md` (new)
 
 Success criteria:
@@ -340,4 +349,3 @@ These remain good candidates, but are intentionally excluded from this easy-win 
 - `docs/formula-function-unsupported/stat-2-distributions-a.md`
 - `docs/formula-function-unsupported/fin-1-tvm-cashflow.md`
 - `docs/formula-function-unsupported/fin-2-depreciation.md`
-
