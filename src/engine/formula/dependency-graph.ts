@@ -31,6 +31,12 @@ function walk(node: ASTNode, currentSheet: string, deps: Set<string>): void {
       }
       break;
     }
+    case "referenceRange": {
+      const sheet = node.start.sheet ?? currentSheet;
+      deps.add(sheetCellKey(sheet, node.start.row, node.start.col));
+      walk(node.end, currentSheet, deps);
+      break;
+    }
     case "binaryOp":
       walk(node.left, currentSheet, deps);
       walk(node.right, currentSheet, deps);
@@ -42,6 +48,12 @@ function walk(node: ASTNode, currentSheet: string, deps: Set<string>): void {
       walk(node.operand, currentSheet, deps);
       break;
     case "functionCall":
+      for (const arg of node.args) {
+        walk(arg, currentSheet, deps);
+      }
+      break;
+    case "call":
+      walk(node.callee, currentSheet, deps);
       for (const arg of node.args) {
         walk(arg, currentSheet, deps);
       }

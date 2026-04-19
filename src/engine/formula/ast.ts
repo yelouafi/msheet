@@ -55,6 +55,13 @@ export interface RangeNode {
   span: Span;
 }
 
+export interface ReferenceRangeNode {
+  type: "referenceRange";
+  start: CellRef;
+  end: ASTNode;
+  span: Span;
+}
+
 export interface BinaryOpNode {
   type: "binaryOp";
   op: "+" | "-" | "*" | "/" | "^" | "&" | ">" | "<" | ">=" | "<=" | "=" | "<>";
@@ -85,6 +92,13 @@ export interface FunctionCallNode {
   span: Span;
 }
 
+export interface CallExpressionNode {
+  type: "call";
+  callee: ASTNode;
+  args: ASTNode[];
+  span: Span;
+}
+
 /**
  * An Excel-style inline array constant such as `{1,2;3,4}`.
  * Commas separate columns within a row; semicolons separate rows.
@@ -106,8 +120,10 @@ export type ASTNode =
   | NameNode
   | CellRefNode
   | RangeNode
+  | ReferenceRangeNode
   | BinaryOpNode
   | UnaryOpNode
   | PostfixOpNode
   | FunctionCallNode
+  | CallExpressionNode
   | ArrayConstantNode;

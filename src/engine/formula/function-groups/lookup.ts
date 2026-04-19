@@ -5,6 +5,8 @@ import type { EvalContext } from "../evaluator";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { isNumericValue, type NumericValue } from "../../numeric";
 import { coerceToNumeric, isTruthyCellValue, isTruthyValue } from "../coercion";
+import { parse } from "../parser";
+import { tokenize } from "../tokenizer";
 import { getCountArg } from "./shared";
 import {
   createArrayValue,
@@ -31,6 +33,9 @@ type SearchMode = -2 | -1 | 1 | 2;
 type SortOrder = -1 | 1;
 type SortAxis = "row" | "col";
 type FlattenIgnoreMode = 0 | 1 | 2 | 3;
+
+const EXCEL_MAX_COL_INDEX = 16383; // XFD
+const EXCEL_MAX_ROW_INDEX = 1048575; // 1,048,576 rows
 
 function resolveReferenceData(
   arg: ASTNode,
@@ -517,6 +522,93 @@ function createSequenceArrayValue(
     width: columns,
     values,
   });
+}
+
+function createRandomArrayValue(
+  rows: number,
+  columns: number,
+  min: NumericValue,
+  max: NumericValue,
+  wholeNumber: boolean,
+  ctx: EvalContext,
+): FormulaResult | SpreadsheetError {
+  const minValue = ctx.numeric.toApproxNumber(min);
+  const maxValue = ctx.numeric.toApproxNumber(max);
+  if (minValue > maxValue) {
+    return new SpreadsheetError(ErrorType.VALUE);
+  }
+
+  let integerMin = minValue;
+  let integerMax = maxValue;
+  if (wholeNumber) {
+    integerMin = Math.ceil(minValue);
+    integerMax = Math.floor(maxValue);
+    if (integerMin > integerMax) {
+      return new SpreadsheetError(ErrorType.VALUE);
+    }
+  }
+
+  const values: CellValue[][] = [];
+  for (let rowIndex = 0; rowIndex < rows; rowIndex += 1) {
+    const row: CellValue[] = [];
+    for (let colIndex = 0; colIndex < columns; colIndex += 1) {
+      const nextValue = wholeNumber
+        ? integerMin + Math.floor(Math.random() * ((integerMax - integerMin) + 1))
+        : minValue + (Math.random() * (maxValue - minValue));
+      row.push(ctx.numeric.fromNumber(nextValue));
+    }
+    values.push(row);
+  }
+
+  return createArrayValue({
+    height: rows,
+    width: columns,
+    values,
+  });
+}
+
+function createExpandedArrayValue(
+  source: ArrayLikeData,
+  rows: number,
+  columns: number,
+  padWith: CellValue,
+): FormulaResult | SpreadsheetError {
+  if (rows < source.height || columns < source.width) {
+    return new SpreadsheetError(ErrorType.VALUE);
+  }
+
+  return createArrayValue({
+    height: rows,
+    width: columns,
+    values: Array.from({ length: rows }, (_, rowIndex) => (
+      Array.from({ length: columns }, (_, colIndex) => (
+        rowIndex < source.height && colIndex < source.width
+          ? (source.values[rowIndex]?.[colIndex] ?? null)
+          : padWith
+      ))
+    )),
+  });
+}
+
+function resolveIndirectReference(
+  text: string,
+  ctx: EvalContext,
+): FormulaReferenceValue | SpreadsheetError {
+  let parsed: ASTNode;
+  try {
+    parsed = parse(tokenize(text.trim()));
+  } catch {
+    return new SpreadsheetError(ErrorType.REF);
+  }
+
+  if (parsed.type !== "cellRef" && parsed.type !== "range") {
+    return new SpreadsheetError(ErrorType.REF);
+  }
+
+  const reference = resolveReferenceData(parsed, ctx);
+  return isError(reference)
+    ? new SpreadsheetError(ErrorType.REF)
+    : reference;
 }
 
 function createTransposedArrayValue(source: ArrayLikeData): FormulaResult {
@@ -1487,6 +1579,90 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
   },
   {
+    id: "offset",
+    canonicalName: "OFFSET",
+    category: "lookup",
+    volatile: true,
+    localizedNames: {
+      en: ["OFFSET"],
+      fr: ["DECALER"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 3 || args.length > 5) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const base = resolveReferenceOperand(args[0], ctx, evaluate);
+      if (isError(base)) return base;
+
+      const rowOffset = getCountArg(evaluate(args[1], ctx), ctx);
+      if (isError(rowOffset)) return rowOffset;
+      const colOffset = getCountArg(evaluate(args[2], ctx), ctx);
+      if (isError(colOffset)) return colOffset;
+
+      const height = getPositiveCountValueArg(args[3], ctx, evaluate);
+      if (isError(height)) return height;
+      const width = getPositiveCountValueArg(args[4], ctx, evaluate);
+      if (isError(width)) return width;
+
+      const startRow = base.startRow + rowOffset;
+      const startCol = base.startCol + colOffset;
+      const nextHeight = height ?? base.height;
+      const nextWidth = width ?? base.width;
+      const endRow = startRow + nextHeight - 1;
+      const endCol = startCol + nextWidth - 1;
+
+      if (
+        startRow < 0
+        || startCol < 0
+        || endRow > EXCEL_MAX_ROW_INDEX
+        || endCol > EXCEL_MAX_COL_INDEX
+      ) {
+        return new SpreadsheetError(ErrorType.REF);
+      }
+
+      return createReferenceValue({
+        sheet: base.sheet,
+        startRow,
+        startCol,
+        height: nextHeight,
+        width: nextWidth,
+        values: ctx.getRangeValues(base.sheet, startRow, startCol, endRow, endCol),
+      });
+    },
+  },
+  {
+    id: "indirect",
+    canonicalName: "INDIRECT",
+    category: "lookup",
+    volatile: true,
+    localizedNames: {
+      en: ["INDIRECT"],
+      fr: ["INDIRECT"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 1 || args.length > 2) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const refTextValue = evaluate(args[0], ctx);
+      if (isError(refTextValue)) return refTextValue;
+      const refTextScalar = isArrayLikeValue(refTextValue)
+        ? getArrayLikeScalarValue(refTextValue)
+        : refTextValue;
+      if (isError(refTextScalar)) return refTextScalar;
+      const refText = String(refTextScalar ?? "").trim();
+
+      const a1Style = getLogicalValueArg(args[1], ctx, evaluate, true);
+      if (isError(a1Style)) return a1Style;
+      if (!a1Style) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      return resolveIndirectReference(refText, ctx);
+    },
+  },
+  {
     id: "index",
     canonicalName: "INDEX",
     category: "lookup",
@@ -1553,6 +1729,41 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
   },
   {
+    id: "randarray",
+    canonicalName: "RANDARRAY",
+    category: "array",
+    volatile: true,
+    localizedNames: {
+      en: ["RANDARRAY"],
+      fr: ["RANDARRAY"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length > 5) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const rows = getPositiveCountValueArg(args[0], ctx, evaluate);
+      if (isError(rows)) return rows;
+      const columns = getPositiveCountValueArg(args[1], ctx, evaluate);
+      if (isError(columns)) return columns;
+      const min = getNumericValueArg(args[2], ctx, evaluate);
+      if (isError(min)) return min;
+      const max = getNumericValueArg(args[3], ctx, evaluate);
+      if (isError(max)) return max;
+      const wholeNumber = getLogicalValueArg(args[4], ctx, evaluate, false);
+      if (isError(wholeNumber)) return wholeNumber;
+
+      return createRandomArrayValue(
+        rows ?? 1,
+        columns ?? 1,
+        min ?? ctx.numeric.fromNumber(0),
+        max ?? ctx.numeric.fromNumber(1),
+        wholeNumber,
+        ctx,
+      );
+    },
+  },
+  {
     id: "sequence",
     canonicalName: "SEQUENCE",
     category: "array",
@@ -1580,6 +1791,41 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         startArg ?? ctx.numeric.fromNumber(1),
         stepArg ?? ctx.numeric.fromNumber(1),
         ctx,
+      );
+    },
+  },
+  {
+    id: "expand",
+    canonicalName: "EXPAND",
+    category: "array",
+    localizedNames: {
+      en: ["EXPAND"],
+      fr: ["EXPAND"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 2 || args.length > 4) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const source = resolveArrayLikeOperand(args[0], ctx, evaluate);
+      if (isError(source)) return source;
+
+      const rows = getPositiveCountValueArg(args[1], ctx, evaluate);
+      if (isError(rows) || rows === null) {
+        return rows ?? new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const columns = getPositiveCountValueArg(args[2], ctx, evaluate);
+      if (isError(columns)) return columns;
+
+      const padWith = resolveWrapPadValue(args[3], ctx, evaluate);
+      if (isError(padWith)) return padWith;
+
+      return createExpandedArrayValue(
+        source,
+        rows,
+        columns ?? source.width,
+        padWith,
       );
     },
   },

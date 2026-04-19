@@ -244,6 +244,32 @@ describe("parser", () => {
     }
   });
 
+  it("parses direct lambda invocation as a call expression", () => {
+    const ast = parseFormula("LAMBDA(number,number+1)(1)");
+    expect(ast.type).toBe("call");
+    if (ast.type === "call") {
+      expect(ast.callee).toMatchObject({
+        type: "functionCall",
+        functionId: "lambda",
+      });
+      expect(ast.args).toMatchObject([
+        { type: "number", literal: "1" },
+      ]);
+    }
+  });
+
+  it("parses a cell ref followed by a reference-returning endpoint expression", () => {
+    const ast = parseFormula("A2:CHOOSE(2,A3,A4,A5)");
+    expect(ast.type).toBe("referenceRange");
+    if (ast.type === "referenceRange") {
+      expect(ast.start).toMatchObject({ row: 1, col: 0 });
+      expect(ast.end).toMatchObject({
+        type: "functionCall",
+        functionId: "choose",
+      });
+    }
+  });
+
   it("parses omitted arguments for TAKE, DROP, SEQUENCE, REDUCE, SCAN, TOCOL, and TOROW", () => {
     const takeAst = parseFormula("TAKE(A1:C3,,2)");
     expect(takeAst.type).toBe("functionCall");

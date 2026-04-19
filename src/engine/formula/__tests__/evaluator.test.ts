@@ -1791,6 +1791,7 @@ describe("evaluator", () => {
     it("evaluates scalar significance rounding and combinatorics helpers", () => {
       expect(evalFormula("CEILING(2.5, 2)")).toBe(4);
       expect(evalFormula("CEILING(-2.5, 2)")).toBe(-2);
+      expect(evalFormula("CEILING(-4, 2)")).toBe(-4);
       expect(evalFormula("CEILING.MATH(-5.5, 2, -1)")).toBe(-6);
       expect(evalFormula("CEILING.MATHS(-5.5, 2, -1)")).toBe(-6);
       expect(evalFormula("CEILING.PRECISE(-4.3, -2)")).toBe(-4);
@@ -1951,6 +1952,10 @@ describe("evaluator", () => {
 
     it("returns spreadsheet errors for invalid scalar significance and combinatorics domains", () => {
       let result = evalFormula("CEILING(2.5, -2)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula("CEILING(-5, 2)");
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
 
@@ -2810,6 +2815,7 @@ describe("evaluator", () => {
       };
 
       expect(evalFormula("SUM(CHOOSE(2, A1:A3, B1:B3))", cells)).toBe(60);
+      expect(evalFormula("SUM(C1:CHOOSE(2, D1, E1))", cells)).toBe(375);
       // ROW on a multi-row reference-return (CHOOSE → B2:B3) spills an array.
       {
         const rowResult = evaluate(parse(tokenize("ROW(CHOOSE(2, A2:A3, B2:B3))")), makeContext(cells));
@@ -3320,6 +3326,8 @@ describe("evaluator", () => {
       result = evalFormula("LAMBDA(x,x+1)", {});
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.CALC);
+
+      expect(evalFormula("LAMBDA(x,x+1)(1)", {})).toBe(2);
     });
 
     it("returns spreadsheet errors for invalid shaping coordinates", () => {

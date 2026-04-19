@@ -72,6 +72,15 @@ function collectRefsFromAST(node: ASTNode, out: { start: number; end: number; ce
         sheet: node.start.sheet,
       });
       break;
+    case "referenceRange":
+      out.push({
+        start: node.span.start,
+        end: node.span.end,
+        cells: [{ row: node.start.row, col: node.start.col }],
+        sheet: node.start.sheet,
+      });
+      collectRefsFromAST(node.end, out);
+      break;
     case "binaryOp":
       collectRefsFromAST(node.left, out);
       collectRefsFromAST(node.right, out);
@@ -83,6 +92,10 @@ function collectRefsFromAST(node: ASTNode, out: { start: number; end: number; ce
       collectRefsFromAST(node.operand, out);
       break;
     case "functionCall":
+      for (const arg of node.args) collectRefsFromAST(arg, out);
+      break;
+    case "call":
+      collectRefsFromAST(node.callee, out);
       for (const arg of node.args) collectRefsFromAST(arg, out);
       break;
     case "number":

@@ -107,14 +107,41 @@ export function parse(tokens: Token[]): ASTNode {
 
   function parsePostfix(): ASTNode {
     let operand = parseUnary();
-    while (peek().type === TokenType.Percent) {
-      const opTok = advance();
-      operand = {
-        type: "postfixOp",
-        op: "%",
-        operand,
-        span: { start: operand.span.start, end: opTok.position + opTok.value.length },
-      };
+    while (true) {
+      if (peek().type === TokenType.LParen) {
+        const lParen = advance();
+        const args: ASTNode[] = [];
+        if (peek().type !== TokenType.RParen) {
+          while (peek().type !== TokenType.RParen) {
+            args.push(parseExpression());
+            if (peek().type !== TokenType.Comma) {
+              break;
+            }
+            advance();
+          }
+        }
+        const rParen = expect(TokenType.RParen);
+        operand = {
+          type: "call",
+          callee: operand,
+          args,
+          span: { start: operand.span.start, end: rParen.position + 1 },
+        };
+        continue;
+      }
+
+      if (peek().type === TokenType.Percent) {
+        const opTok = advance();
+        operand = {
+          type: "postfixOp",
+          op: "%",
+          operand,
+          span: { start: operand.span.start, end: opTok.position + opTok.value.length },
+        };
+        continue;
+      }
+
+      break;
     }
     return operand;
   }
@@ -310,9 +337,19 @@ export function parse(tokens: Token[]): ASTNode {
       // Check for range operator
       if (peek().type === TokenType.Colon) {
         advance();
-        const endToken = expect(TokenType.CellRef);
-        const endRef = parseCellRef(endToken.value, ref.sheet);
-        return { type: "range", start: ref, end: endRef, span: { start: startPos, end: endToken.position + endToken.value.length } };
+        if (peek().type === TokenType.CellRef) {
+          const endToken = expect(TokenType.CellRef);
+          const endRef = parseCellRef(endToken.value, ref.sheet);
+          return { type: "range", start: ref, end: endRef, span: { start: startPos, end: endToken.position + endToken.value.length } };
+        }
+
+        const endExpr = parsePostfix();
+        return {
+          type: "referenceRange",
+          start: ref,
+          end: endExpr,
+          span: { start: startPos, end: endExpr.span.end },
+        };
       }
 
       return { type: "cellRef", ref, span: { start: startPos, end: startPos + token.value.length } };
@@ -332,9 +369,19 @@ export function parse(tokens: Token[]): ASTNode {
         // Check for range
         if (peek().type === TokenType.Colon) {
           advance();
-          const endToken = expect(TokenType.CellRef);
-          const endRef = parseCellRef(endToken.value, token.value);
-          return { type: "range", start: ref, end: endRef, span: { start: startPos, end: endToken.position + endToken.value.length } };
+          if (peek().type === TokenType.CellRef) {
+            const endToken = expect(TokenType.CellRef);
+            const endRef = parseCellRef(endToken.value, token.value);
+            return { type: "range", start: ref, end: endRef, span: { start: startPos, end: endToken.position + endToken.value.length } };
+          }
+
+          const endExpr = parsePostfix();
+          return {
+            type: "referenceRange",
+            start: ref,
+            end: endExpr,
+            span: { start: startPos, end: endExpr.span.end },
+          };
         }
 
         return { type: "cellRef", ref, span: { start: startPos, end: cellToken.position + cellToken.value.length } };

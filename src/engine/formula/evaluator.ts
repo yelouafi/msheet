@@ -1,8 +1,10 @@
 import type { ASTNode } from "./ast";
+import type { CellRef } from "../core/types";
 import type { CellValue } from "../core/types";
 import { SpreadsheetError, ErrorType, isError } from "../core/errors";
 import { getFunctionDefinition } from "./functions";
 import { liftBinary } from "./array-lifting";
+import { extractLambdaDefinition, invokeLambda } from "./lambda";
 import {
   coerceScalarToNumeric,
   coerceScalarToText,
@@ -13,6 +15,7 @@ import type { DateOrderPreference } from "../temporal";
 import {
   createArrayValue,
   createReferenceValue,
+  isReferenceValue,
   type FormulaResult,
 } from "./reference-value";
 
@@ -32,6 +35,51 @@ export interface EvalContext {
   thousandsSeparator?: string;
   now?: Date;
   names?: Record<string, FormulaResult>;
+}
+
+function createReferenceFromCellRef(
+  ref: CellRef,
+  ctx: EvalContext,
+) {
+  const sheet = ref.sheet ?? ctx.currentSheet;
+  return createReferenceValue({
+    sheet,
+    startRow: ref.row,
+    startCol: ref.col,
+    height: 1,
+    width: 1,
+    values: ctx.getRangeValues(sheet, ref.row, ref.col, ref.row, ref.col),
+  });
+}
+
+function resolveReferenceEndpoint(
+  node: ASTNode,
+  ctx: EvalContext,
+): ReturnType<typeof createReferenceValue> | SpreadsheetError {
+  if (node.type === "cellRef") {
+    return createReferenceFromCellRef(node.ref, ctx);
+  }
+
+  if (node.type === "range") {
+    const sheet = node.start.sheet ?? node.end.sheet ?? ctx.currentSheet;
+    const startRow = Math.min(node.start.row, node.end.row);
+    const endRow = Math.max(node.start.row, node.end.row);
+    const startCol = Math.min(node.start.col, node.end.col);
+    const endCol = Math.max(node.start.col, node.end.col);
+    return createReferenceValue({
+      sheet,
+      startRow,
+      startCol,
+      height: (endRow - startRow) + 1,
+      width: (endCol - startCol) + 1,
+      values: ctx.getRangeValues(sheet, startRow, startCol, endRow, endCol),
+    });
+  }
+
+  const value = evaluate(node, ctx);
+  return isReferenceValue(value)
+    ? value
+    : new SpreadsheetError(ErrorType.VALUE);
 }
 
 export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
@@ -79,6 +127,28 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
         });
       }
 
+      case "referenceRange": {
+        const start = createReferenceFromCellRef(node.start, ctx);
+        const end = resolveReferenceEndpoint(node.end, ctx);
+        if (isError(end)) return end;
+        if (start.sheet !== end.sheet) return new SpreadsheetError(ErrorType.VALUE);
+
+        const endRow = end.startRow + end.height - 1;
+        const endCol = end.startCol + end.width - 1;
+        const startRow = Math.min(start.startRow, endRow);
+        const lastRow = Math.max(start.startRow, endRow);
+        const startCol = Math.min(start.startCol, endCol);
+        const lastCol = Math.max(start.startCol, endCol);
+        return createReferenceValue({
+          sheet: start.sheet,
+          startRow,
+          startCol,
+          height: (lastRow - startRow) + 1,
+          width: (lastCol - startCol) + 1,
+          values: ctx.getRangeValues(start.sheet, startRow, startCol, lastRow, lastCol),
+        });
+      }
+
       case "unaryOp": {
         const operand = evaluate(node.operand, ctx);
         if (isError(operand)) return operand;
@@ -104,6 +174,20 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
           return new SpreadsheetError(ErrorType.NAME, `Unknown function: ${node.sourceName}`);
         }
         return definition.impl(node.args, ctx, evaluate);
+      }
+
+      case "call": {
+        const lambda = extractLambdaDefinition(node.callee);
+        if (lambda === null) return new SpreadsheetError(ErrorType.VALUE);
+        if (isError(lambda)) return lambda;
+
+        const args: FormulaResult[] = [];
+        for (const arg of node.args) {
+          const value = evaluate(arg, ctx);
+          if (isError(value)) return value;
+          args.push(value);
+        }
+        return invokeLambda(lambda, args, ctx, evaluate);
       }
 
       case "arrayConstant": {
