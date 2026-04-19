@@ -237,6 +237,10 @@ describe("conformity audit: batch 4 text", () => {
         "supports counting delimiters from the end with a negative instance",
         { formula: '=TEXTBEFORE("Little red Riding Hood\'s red hood","red",-2)', expected: "Little " },
       ],
+      [
+        "falls back to if_not_found when a large instance_num cannot be found",
+        { formula: '=TEXTBEFORE("a-b","-",99,0,0,"NF")', expected: "NF" },
+      ],
     ]);
   });
 
@@ -250,6 +254,10 @@ describe("conformity audit: batch 4 text", () => {
         "can treat the end of the text as a delimiter",
         { formula: '=TEXTAFTER("Socrates"," ",1,0,1)', expected: "" },
       ],
+      [
+        "falls back to if_not_found when a large instance_num cannot be found",
+        { formula: '=TEXTAFTER("a-b","-",99,0,0,"NF")', expected: "NF" },
+      ],
     ]);
   });
 
@@ -260,6 +268,13 @@ describe("conformity audit: batch 4 text", () => {
         {
           formula: '=TEXTSPLIT("a,b,c",",")',
           expected: matrix([["a", "b", "c"]]),
+        },
+      ],
+      [
+        "supports splitting into multiple rows and columns",
+        {
+          formula: '=TEXTSPLIT("a,b;c,d",",",";")',
+          expected: matrix([["a", "b"], ["c", "d"]]),
         },
       ],
     ]);

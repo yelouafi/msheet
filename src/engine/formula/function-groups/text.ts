@@ -414,7 +414,7 @@ function resolveTextBoundary(
   returnAfterMatch: boolean,
 ): CellValue {
   if (text === "") return "";
-  if (instance === 0 || Math.abs(instance) > text.length) {
+  if (instance === 0) {
     return new SpreadsheetError(ErrorType.VALUE);
   }
 
@@ -443,6 +443,15 @@ function resolveTextBoundary(
     return text.slice(matchIndex + delimiter.length);
   }
   return text.slice(0, matchIndex);
+}
+
+function splitTextTokens(
+  text: string,
+  delimiter: string,
+  ignoreEmpty: boolean,
+): string[] {
+  const parts = text.split(delimiter);
+  return ignoreEmpty ? parts.filter((part) => part !== "") : parts;
 }
 
 function liftTextBoundary(
@@ -1113,8 +1122,11 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (isError(textValue)) return textValue;
       const colDelimiterValue = evaluate(args[1], ctx);
       if (isError(colDelimiterValue)) return colDelimiterValue;
+      const rowDelimiterValue = args.length >= 3 ? evaluate(args[2], ctx) : null;
+      if (isError(rowDelimiterValue)) return rowDelimiterValue;
       const text = coerceToText(textValue, ctx.numeric);
       const colDelimiter = coerceToText(colDelimiterValue, ctx.numeric);
+      const rowDelimiter = rowDelimiterValue === null ? null : coerceToText(rowDelimiterValue, ctx.numeric);
       const ignoreEmpty = args.length >= 4 && (() => {
         const flag = evaluate(args[3], ctx);
         if (isError(flag)) return flag;
@@ -1123,14 +1135,21 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
         return !ctx.numeric.isZero(numeric);
       })();
       if (isError(ignoreEmpty)) return ignoreEmpty;
+      const padWith = args.length >= 6 ? evaluate(args[5], ctx) : new SpreadsheetError(ErrorType.NA);
 
-      const parts = text.split(colDelimiter);
-      const filtered = ignoreEmpty ? parts.filter((part) => part !== "") : parts;
+      const rowParts = rowDelimiter === null
+        ? [text]
+        : splitTextTokens(text, rowDelimiter, ignoreEmpty);
+      const rows = rowParts.map((rowPart) => splitTextTokens(rowPart, colDelimiter, ignoreEmpty));
+      const normalizedRows = rows.length > 0 ? rows : [[]];
+      const width = normalizedRows.reduce((maxWidth, row) => Math.max(maxWidth, row.length), 0);
       return {
         kind: "array",
-        height: 1,
-        width: filtered.length,
-        values: [filtered],
+        height: normalizedRows.length,
+        width,
+        values: normalizedRows.map((row) => (
+          Array.from({ length: width }, (_value, index) => row[index] ?? padWith)
+        )),
       };
     },
   },

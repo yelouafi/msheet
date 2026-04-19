@@ -2082,6 +2082,23 @@ describe("evaluator", () => {
       expect(evalFormula("CHAR(66.9)")).toBe("B");
     });
 
+    it("TEXTSPLIT respects row delimiters and TEXTBEFORE/TEXTAFTER use if_not_found for missing large instances", () => {
+      const splitResult = evaluate(parse(tokenize('TEXTSPLIT("a,b;c,d",",",";")')), makeContext());
+      expect(isArrayValue(splitResult)).toBe(true);
+      if (!isArrayValue(splitResult)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(splitResult.values)).toEqual([
+        ["a", "b"],
+        ["c", "d"],
+      ]);
+
+      expect(evalFormula('ROWS(TEXTSPLIT("a,b;c,d",",",";"))')).toBe(2);
+      expect(evalFormula('COLUMNS(TEXTSPLIT("a,b;c,d",",",";"))')).toBe(2);
+      expect(evalFormula('TEXTBEFORE("a-b","-",99,0,0,"NF")')).toBe("NF");
+      expect(evalFormula('TEXTAFTER("a-b","-",99,0,0,"NF")')).toBe("NF");
+    });
+
     it("RAND and RANDBETWEEN produce deterministic ranges when randomness is mocked", () => {
       vi.spyOn(Math, "random")
         .mockReturnValueOnce(0.125)
