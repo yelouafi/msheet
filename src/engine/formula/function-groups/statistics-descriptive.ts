@@ -1,0 +1,454 @@
+import type { ASTNode } from "../ast";
+import type { FormulaFunctionDefinition } from "../function-definition";
+import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
+import { coerceScalarToNumeric, coerceToNumeric } from "../coercion";
+import type { EvalContext } from "../evaluator";
+import { collectNumbers } from "./shared";
+import { isArrayLikeValue, type FormulaResult } from "../reference-value";
+import type { NumericValue } from "../../numeric";
+
+// ---------------------------------------------------------------------------
+// A-variant coercion helper
+// In ranges: text → 0, booleans → 1/0, included in count
+// Inline scalar args: booleans coerce normally; text strings error #VALUE!
+// ---------------------------------------------------------------------------
+function collectNumbersA(
+  args: ASTNode[],
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
+): NumericValue[] | SpreadsheetError {
+  const numbers: NumericValue[] = [];
+  for (const arg of args) {
+    const values =
+      arg.type === "range"
+        ? ctx.getRangeValues(
+            arg.start.sheet ?? ctx.currentSheet,
+            Math.min(arg.start.row, arg.end.row),
+            Math.min(arg.start.col, arg.end.col),
+            Math.max(arg.start.row, arg.end.row),
+            Math.max(arg.start.col, arg.end.col),
+          )
+        : null;
+
+    if (values) {
+      // Range: text → 0, booleans → 1/0, null/"" → skip
+      for (const row of values) {
+        for (const value of row) {
+          if (isError(value)) return value;
+          if (value === null || value === "") continue;
+          // Text in a range → 0
+          if (typeof value === "string") {
+            numbers.push(ctx.numeric.fromNumber(0));
+            continue;
+          }
+          // Boolean in a range → 1/0
+          if (typeof value === "boolean") {
+            numbers.push(ctx.numeric.fromNumber(value ? 1 : 0));
+            continue;
+          }
+          const numeric = coerceScalarToNumeric(value, ctx.numeric);
+          if (isError(numeric)) return numeric;
+          numbers.push(numeric);
+        }
+      }
+      continue;
+    }
+
+    // Non-range arg: evaluate, then coerce (booleans ok, non-numeric text → #VALUE!)
+    const value = evaluate(arg, ctx);
+    if (isError(value)) return value;
+
+    if (isArrayLikeValue(value)) {
+      // Treat array-like same as range
+      for (const row of value.values) {
+        for (const cell of row) {
+          if (isError(cell)) return cell;
+          if (cell === null || cell === "") continue;
+          if (typeof cell === "string") {
+            numbers.push(ctx.numeric.fromNumber(0));
+            continue;
+          }
+          if (typeof cell === "boolean") {
+            numbers.push(ctx.numeric.fromNumber(cell ? 1 : 0));
+            continue;
+          }
+          const numeric = coerceScalarToNumeric(cell, ctx.numeric);
+          if (isError(numeric)) return numeric;
+          numbers.push(numeric);
+        }
+      }
+      continue;
+    }
+
+    if (value === null || value === "") continue;
+    // Scalar: coerce normally (booleans → 1/0, text strings → #VALUE!)
+    const numeric = coerceToNumeric(value, ctx.numeric);
+    if (isError(numeric)) return numeric;
+    numbers.push(numeric);
+  }
+  return numbers;
+}
+
+// ---------------------------------------------------------------------------
+// Utility: convert NumericValue[] to plain JS numbers
+// ---------------------------------------------------------------------------
+function toFloats(numbers: NumericValue[], ctx: EvalContext): number[] {
+  return numbers.map((n) => ctx.numeric.toApproxNumber(n));
+}
+
+// ---------------------------------------------------------------------------
+// Sample variance (n-1 denominator)
+// ---------------------------------------------------------------------------
+function sampleVariance(xs: number[]): number {
+  const n = xs.length;
+  if (n < 2) return NaN;
+  const mean = xs.reduce((a, b) => a + b, 0) / n;
+  const ssq = xs.reduce((a, x) => a + (x - mean) ** 2, 0);
+  return ssq / (n - 1);
+}
+
+// ---------------------------------------------------------------------------
+// Population variance (n denominator)
+// ---------------------------------------------------------------------------
+function populationVariance(xs: number[]): number {
+  const n = xs.length;
+  if (n < 1) return NaN;
+  const mean = xs.reduce((a, b) => a + b, 0) / n;
+  const ssq = xs.reduce((a, x) => a + (x - mean) ** 2, 0);
+  return ssq / n;
+}
+
+// ---------------------------------------------------------------------------
+// VARA — sample variance with A-coercion
+// ---------------------------------------------------------------------------
+const varaFn: FormulaFunctionDefinition = {
+  id: "vara",
+  canonicalName: "VARA",
+  category: "statistics",
+  localizedNames: { en: ["VARA"], fr: ["VARA"] },
+  impl(args, ctx, evaluate) {
+    if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
+    const nums = collectNumbersA(args, ctx, evaluate);
+    if (isError(nums)) return nums;
+    if (nums.length < 2) return new SpreadsheetError(ErrorType.DIV0);
+    const xs = toFloats(nums, ctx);
+    const v = sampleVariance(xs);
+    return ctx.numeric.fromNumber(v);
+  },
+};
+
+// ---------------------------------------------------------------------------
+// VARPA — population variance with A-coercion
+// ---------------------------------------------------------------------------
+const varpaFn: FormulaFunctionDefinition = {
+  id: "varpa",
+  canonicalName: "VARPA",
+  category: "statistics",
+  localizedNames: { en: ["VARPA"], fr: ["VARPA"] },
+  impl(args, ctx, evaluate) {
+    if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
+    const nums = collectNumbersA(args, ctx, evaluate);
+    if (isError(nums)) return nums;
+    if (nums.length < 1) return new SpreadsheetError(ErrorType.DIV0);
+    const xs = toFloats(nums, ctx);
+    const v = populationVariance(xs);
+    return ctx.numeric.fromNumber(v);
+  },
+};
+
+// ---------------------------------------------------------------------------
+// STDEVA — sample std dev with A-coercion
+// ---------------------------------------------------------------------------
+const stdevaFn: FormulaFunctionDefinition = {
+  id: "stdeva",
+  canonicalName: "STDEVA",
+  category: "statistics",
+  localizedNames: { en: ["STDEVA"], fr: ["STDEVA"] },
+  impl(args, ctx, evaluate) {
+    if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
+    const nums = collectNumbersA(args, ctx, evaluate);
+    if (isError(nums)) return nums;
+    if (nums.length < 2) return new SpreadsheetError(ErrorType.DIV0);
+    const xs = toFloats(nums, ctx);
+    const v = sampleVariance(xs);
+    return ctx.numeric.fromNumber(Math.sqrt(v));
+  },
+};
+
+// ---------------------------------------------------------------------------
+// STDEVPA — population std dev with A-coercion
+// ---------------------------------------------------------------------------
+const stdevpaFn: FormulaFunctionDefinition = {
+  id: "stdevpa",
+  canonicalName: "STDEVPA",
+  category: "statistics",
+  localizedNames: { en: ["STDEVPA"], fr: ["STDEVPA"] },
+  impl(args, ctx, evaluate) {
+    if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
+    const nums = collectNumbersA(args, ctx, evaluate);
+    if (isError(nums)) return nums;
+    if (nums.length < 1) return new SpreadsheetError(ErrorType.DIV0);
+    const xs = toFloats(nums, ctx);
+    const v = populationVariance(xs);
+    return ctx.numeric.fromNumber(Math.sqrt(v));
+  },
+};
+
+// ---------------------------------------------------------------------------
+// AVEDEV — mean absolute deviation
+// ---------------------------------------------------------------------------
+const avedevFn: FormulaFunctionDefinition = {
+  id: "avedev",
+  canonicalName: "AVEDEV",
+  category: "statistics",
+  localizedNames: { en: ["AVEDEV"], fr: ["AVEDEV"] },
+  impl(args, ctx, evaluate) {
+    if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
+    const nums = collectNumbers(args, ctx, evaluate);
+    if (isError(nums)) return nums;
+    if (nums.length < 1) return new SpreadsheetError(ErrorType.DIV0);
+    const xs = toFloats(nums, ctx);
+    const n = xs.length;
+    const mean = xs.reduce((a, b) => a + b, 0) / n;
+    const mad = xs.reduce((a, x) => a + Math.abs(x - mean), 0) / n;
+    return ctx.numeric.fromNumber(mad);
+  },
+};
+
+// ---------------------------------------------------------------------------
+// DEVSQ — sum of squared deviations from mean
+// ---------------------------------------------------------------------------
+const devsqFn: FormulaFunctionDefinition = {
+  id: "devsq",
+  canonicalName: "DEVSQ",
+  category: "statistics",
+  localizedNames: { en: ["DEVSQ"], fr: ["DEVSQ"] },
+  impl(args, ctx, evaluate) {
+    if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
+    const nums = collectNumbers(args, ctx, evaluate);
+    if (isError(nums)) return nums;
+    if (nums.length < 1) return new SpreadsheetError(ErrorType.DIV0);
+    const xs = toFloats(nums, ctx);
+    const n = xs.length;
+    const mean = xs.reduce((a, b) => a + b, 0) / n;
+    const ssq = xs.reduce((a, x) => a + (x - mean) ** 2, 0);
+    return ctx.numeric.fromNumber(ssq);
+  },
+};
+
+// ---------------------------------------------------------------------------
+// GEOMEAN — geometric mean
+// ---------------------------------------------------------------------------
+const geomeanFn: FormulaFunctionDefinition = {
+  id: "geomean",
+  canonicalName: "GEOMEAN",
+  category: "statistics",
+  localizedNames: { en: ["GEOMEAN"], fr: ["GEOMEAN"] },
+  impl(args, ctx, evaluate) {
+    if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
+    const nums = collectNumbers(args, ctx, evaluate);
+    if (isError(nums)) return nums;
+    if (nums.length < 1) return new SpreadsheetError(ErrorType.NUM);
+    const xs = toFloats(nums, ctx);
+    for (const x of xs) {
+      if (x <= 0) return new SpreadsheetError(ErrorType.NUM);
+    }
+    const n = xs.length;
+    // Use product then nth-root for small n; log-sum for large n to avoid overflow
+    if (n <= 20) {
+      const product = xs.reduce((a, x) => a * x, 1);
+      return ctx.numeric.fromNumber(Math.pow(product, 1 / n));
+    }
+    const logSum = xs.reduce((a, x) => a + Math.log(x), 0);
+    return ctx.numeric.fromNumber(Math.exp(logSum / n));
+  },
+};
+
+// ---------------------------------------------------------------------------
+// HARMEAN — harmonic mean
+// ---------------------------------------------------------------------------
+const harmeanFn: FormulaFunctionDefinition = {
+  id: "harmean",
+  canonicalName: "HARMEAN",
+  category: "statistics",
+  localizedNames: { en: ["HARMEAN"], fr: ["HARMEAN"] },
+  impl(args, ctx, evaluate) {
+    if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
+    const nums = collectNumbers(args, ctx, evaluate);
+    if (isError(nums)) return nums;
+    if (nums.length < 1) return new SpreadsheetError(ErrorType.NUM);
+    const xs = toFloats(nums, ctx);
+    for (const x of xs) {
+      if (x <= 0) return new SpreadsheetError(ErrorType.NUM);
+    }
+    const n = xs.length;
+    const reciprocalSum = xs.reduce((a, x) => a + 1 / x, 0);
+    return ctx.numeric.fromNumber(n / reciprocalSum);
+  },
+};
+
+// ---------------------------------------------------------------------------
+// STANDARDIZE — z-score: (x - mean) / std_dev
+// ---------------------------------------------------------------------------
+const standardizeFn: FormulaFunctionDefinition = {
+  id: "standardize",
+  canonicalName: "STANDARDIZE",
+  category: "statistics",
+  localizedNames: { en: ["STANDARDIZE"], fr: ["STANDARDIZE"] },
+  impl(args, ctx, evaluate) {
+    if (args.length < 3) return new SpreadsheetError(ErrorType.VALUE);
+    const xRaw = evaluate(args[0], ctx);
+    if (isError(xRaw)) return xRaw;
+    const xNum = coerceToNumeric(xRaw, ctx.numeric);
+    if (isError(xNum)) return xNum;
+
+    const meanRaw = evaluate(args[1], ctx);
+    if (isError(meanRaw)) return meanRaw;
+    const meanNum = coerceToNumeric(meanRaw, ctx.numeric);
+    if (isError(meanNum)) return meanNum;
+
+    const sdRaw = evaluate(args[2], ctx);
+    if (isError(sdRaw)) return sdRaw;
+    const sdNum = coerceToNumeric(sdRaw, ctx.numeric);
+    if (isError(sdNum)) return sdNum;
+
+    const x = ctx.numeric.toApproxNumber(xNum);
+    const mean = ctx.numeric.toApproxNumber(meanNum);
+    const sd = ctx.numeric.toApproxNumber(sdNum);
+
+    if (sd <= 0) return new SpreadsheetError(ErrorType.NUM);
+    return ctx.numeric.fromNumber((x - mean) / sd);
+  },
+};
+
+// ---------------------------------------------------------------------------
+// SKEW — sample skewness
+// n/(n-1)/(n-2) * Σ((xi-mean)/s)^3   requires n >= 3
+// ---------------------------------------------------------------------------
+const skewFn: FormulaFunctionDefinition = {
+  id: "skew",
+  canonicalName: "SKEW",
+  category: "statistics",
+  localizedNames: { en: ["SKEW"], fr: ["SKEW"] },
+  impl(args, ctx, evaluate) {
+    if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
+    const nums = collectNumbers(args, ctx, evaluate);
+    if (isError(nums)) return nums;
+    const xs = toFloats(nums, ctx);
+    const n = xs.length;
+    if (n < 3) return new SpreadsheetError(ErrorType.DIV0);
+    const mean = xs.reduce((a, b) => a + b, 0) / n;
+    const s = Math.sqrt(sampleVariance(xs));
+    if (s === 0) return new SpreadsheetError(ErrorType.DIV0);
+    const cubedSum = xs.reduce((a, x) => a + ((x - mean) / s) ** 3, 0);
+    const result = (n / ((n - 1) * (n - 2))) * cubedSum;
+    return ctx.numeric.fromNumber(result);
+  },
+};
+
+// ---------------------------------------------------------------------------
+// SKEW.P — population skewness
+// (1/n) * Σ((xi-mean)/sigma_pop)^3   requires n >= 1
+// ---------------------------------------------------------------------------
+const skewPFn: FormulaFunctionDefinition = {
+  id: "skew.p",
+  canonicalName: "SKEW.P",
+  category: "statistics",
+  localizedNames: { en: ["SKEW.P"], fr: ["SKEW.P"] },
+  impl(args, ctx, evaluate) {
+    if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
+    const nums = collectNumbers(args, ctx, evaluate);
+    if (isError(nums)) return nums;
+    const xs = toFloats(nums, ctx);
+    const n = xs.length;
+    if (n < 1) return new SpreadsheetError(ErrorType.DIV0);
+    const mean = xs.reduce((a, b) => a + b, 0) / n;
+    const sigma = Math.sqrt(populationVariance(xs));
+    if (sigma === 0) return new SpreadsheetError(ErrorType.DIV0);
+    const cubedSum = xs.reduce((a, x) => a + ((x - mean) / sigma) ** 3, 0);
+    const result = cubedSum / n;
+    return ctx.numeric.fromNumber(result);
+  },
+};
+
+// ---------------------------------------------------------------------------
+// KURT — excess kurtosis (Fisher's definition)
+// n(n+1)/((n-1)(n-2)(n-3)) * Σ((xi-mean)/s)^4 - 3(n-1)^2/((n-2)(n-3))
+// Requires n >= 4
+// ---------------------------------------------------------------------------
+const kurtFn: FormulaFunctionDefinition = {
+  id: "kurt",
+  canonicalName: "KURT",
+  category: "statistics",
+  localizedNames: { en: ["KURT"], fr: ["KURT"] },
+  impl(args, ctx, evaluate) {
+    if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
+    const nums = collectNumbers(args, ctx, evaluate);
+    if (isError(nums)) return nums;
+    const xs = toFloats(nums, ctx);
+    const n = xs.length;
+    if (n < 4) return new SpreadsheetError(ErrorType.DIV0);
+    const mean = xs.reduce((a, b) => a + b, 0) / n;
+    const s = Math.sqrt(sampleVariance(xs));
+    if (s === 0) return new SpreadsheetError(ErrorType.DIV0);
+    const fourthSum = xs.reduce((a, x) => a + ((x - mean) / s) ** 4, 0);
+    const result =
+      ((n * (n + 1)) / ((n - 1) * (n - 2) * (n - 3))) * fourthSum -
+      (3 * (n - 1) ** 2) / ((n - 2) * (n - 3));
+    return ctx.numeric.fromNumber(result);
+  },
+};
+
+// ---------------------------------------------------------------------------
+// TRIMMEAN — trimmed mean
+// Trim floor(n * percent / 2) values from each tail, then average remainder
+// ---------------------------------------------------------------------------
+const trimmeanFn: FormulaFunctionDefinition = {
+  id: "trimmean",
+  canonicalName: "TRIMMEAN",
+  category: "statistics",
+  localizedNames: { en: ["TRIMMEAN"], fr: ["TRIMMEAN"] },
+  impl(args, ctx, evaluate) {
+    if (args.length < 2) return new SpreadsheetError(ErrorType.VALUE);
+
+    // Collect the data range (first arg)
+    const nums = collectNumbers([args[0]], ctx, evaluate);
+    if (isError(nums)) return nums;
+    if (nums.length < 1) return new SpreadsheetError(ErrorType.NUM);
+
+    // Evaluate the percent arg
+    const percentRaw = evaluate(args[1], ctx);
+    if (isError(percentRaw)) return percentRaw;
+    const percentNum = coerceToNumeric(percentRaw, ctx.numeric);
+    if (isError(percentNum)) return percentNum;
+    const percent = ctx.numeric.toApproxNumber(percentNum);
+    if (percent < 0 || percent >= 1) return new SpreadsheetError(ErrorType.NUM);
+
+    const xs = toFloats(nums, ctx);
+    xs.sort((a, b) => a - b);
+    const n = xs.length;
+    const trimCount = Math.floor(n * percent / 2);
+    const trimmed = xs.slice(trimCount, n - trimCount);
+    const mean = trimmed.reduce((a, b) => a + b, 0) / trimmed.length;
+    return ctx.numeric.fromNumber(mean);
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Export
+// ---------------------------------------------------------------------------
+export const STATISTICS_DESCRIPTIVE_FUNCTIONS: FormulaFunctionDefinition[] = [
+  varaFn,
+  varpaFn,
+  stdevaFn,
+  stdevpaFn,
+  avedevFn,
+  devsqFn,
+  geomeanFn,
+  harmeanFn,
+  standardizeFn,
+  skewFn,
+  skewPFn,
+  kurtFn,
+  trimmeanFn,
+];
