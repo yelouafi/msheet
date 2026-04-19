@@ -1,11 +1,11 @@
 import { describe, it } from "vitest";
-import { ErrorType } from "../../core/errors";
+import { ErrorType } from "../../../core/errors";
 import {
   approx,
   err,
   runAuditCase,
   type AuditFormulaCase,
-} from "./conformity-audit/harness";
+} from "../conformity-audit/harness";
 
 type NamedDebtCase = [description: string, spec: AuditFormulaCase];
 

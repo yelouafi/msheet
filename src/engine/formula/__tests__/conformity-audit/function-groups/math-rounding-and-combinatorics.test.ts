@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
-import { ErrorType } from "../../../core/errors";
-import { runAuditCase, type AuditFormulaCase } from "./harness";
+import { ErrorType } from "../../../../core/errors";
+import { runAuditCase, type AuditFormulaCase } from "../harness";
 
 const numError = { kind: "error" as const, error: ErrorType.NUM };
 

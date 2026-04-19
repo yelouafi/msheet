@@ -8,18 +8,21 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const docsDir = join(__dirname, "../../../../../docs/formula-function-conformity-audit");
-const testsDir = __dirname;
+const functionGroupTestsDir = join(__dirname, "function-groups");
 
 const batches: Array<{ doc: string; test: string }> = [
-  { doc: "batch-1-aggregates.md", test: "batch-1-aggregates.test.ts" },
-  { doc: "batch-2-conversion-date.md", test: "batch-2-conversion-date.test.ts" },
-  { doc: "batch-3-information-logical.md", test: "batch-3-information-logical.test.ts" },
-  { doc: "batch-4-text.md", test: "batch-4-text.test.ts" },
-  { doc: "batch-5-lookup-arrays.md", test: "batch-5-lookup-arrays.test.ts" },
-  { doc: "batch-6-lookup-match.md", test: "batch-6-lookup-match.test.ts" },
-  { doc: "batch-7-math-trig-unary.md", test: "batch-7-math-trig-unary.test.ts" },
-  { doc: "batch-8-math-rounding-combinatorics.md", test: "batch-8-math-rounding-combinatorics.test.ts" },
-  { doc: "batch-9-math-core.md", test: "batch-9-math-core.test.ts" },
+  { doc: "batch-1-aggregates.md", test: "aggregates.test.ts" },
+  { doc: "batch-2-conversion-date.md", test: "conversion-and-date.test.ts" },
+  { doc: "batch-3-information-logical.md", test: "information-and-logical.test.ts" },
+  { doc: "batch-4-text.md", test: "text.test.ts" },
+  { doc: "batch-5-lookup-arrays.md", test: "lookup-and-arrays.test.ts" },
+  { doc: "batch-6-lookup-match.md", test: "lookup-and-match.test.ts" },
+  { doc: "batch-7-math-trig-unary.md", test: "math-trig-and-unary.test.ts" },
+  { doc: "batch-8-math-rounding-combinatorics.md", test: "math-rounding-and-combinatorics.test.ts" },
+  { doc: "batch-9-math-core.md", test: "math-core.test.ts" },
+  { doc: "batch-10-engineering-base-conversion.md", test: "engineering-base-conversion.test.ts" },
+  { doc: "batch-11-engineering-bitwise-step.md", test: "engineering-bitwise-and-step.test.ts" },
+  { doc: "batch-12-statistics-core.md", test: "statistics-core.test.ts" },
 ];
 
 function stripBackticks(s: string): string {
@@ -66,7 +69,7 @@ describe("conformity audit coverage gate", () => {
   for (const { doc, test } of batches) {
     it(`${doc} functions all appear in ${test}`, () => {
       const docPath = join(docsDir, doc);
-      const testPath = join(testsDir, test);
+      const testPath = join(functionGroupTestsDir, test);
       const md = readFileSync(docPath, "utf8");
       const src = readFileSync(testPath, "utf8");
       const fnNames = parseFunctionNames(md);

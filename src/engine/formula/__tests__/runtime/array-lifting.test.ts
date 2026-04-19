@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { ErrorType, SpreadsheetError } from "../../core/errors";
-import { numberBackend } from "../../numeric";
-import { unwrapCellValue } from "../../../test-utils/cell-values";
+import { ErrorType, SpreadsheetError } from "../../../core/errors";
+import { numberBackend } from "../../../numeric";
+import { unwrapCellValue } from "../../../../test-utils/cell-values";
 import {
   createLiftedArrayValue,
   getLiftedElement,
@@ -10,12 +10,12 @@ import {
   liftTernary,
   liftUnary,
   resolveArrayLiftShape,
-} from "../array-lifting";
+} from "../../array-lifting";
 import {
   createArrayValue,
   createReferenceValue,
   isArrayValue,
-} from "../reference-value";
+} from "../../reference-value";
 
 function numeric(value: number) {
   return numberBackend.fromNumber(value);

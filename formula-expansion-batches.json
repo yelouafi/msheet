@@ -1,331 +1,334 @@
 {
-  "version": 1,
-  "source_documents": [
-    "FORMULA_GAP_REPORT.md",
-    "docs/formula-function-unsupported/README.md",
-    "docs/formula-function-unsupported/conversion-parsing.md",
-    "docs/formula-function-unsupported/eng-1-base-bit-special.md",
-    "docs/formula-function-unsupported/ref-info-lambda.md",
-    "docs/formula-function-unsupported/array-matrix-misc.md",
-    "docs/formula-function-unsupported/text-modern-legacy.md",
-    "docs/formula-function-unsupported/stat-1-descriptives-rank.md"
+  "schema_version": 1,
+  "name": "msheet-easy-win-excel-function-expansion",
+  "generated_at": "2026-04-19",
+  "goal": "Add a focused first wave of high-value Excel functions to the headless engine with deterministic conformity-driven coverage and parallelizable batch ownership.",
+  "canonical_backlog_doc": "FORMULA_GAP_REPORT.md",
+  "recommended_max_concurrent_agents": 4,
+  "total_batches": 6,
+  "global_constraints": [
+    "Keep engine logic self-contained under src/engine.",
+    "Every engine behavior change must land with headless tests.",
+    "Prefer deterministic conformity tests under src/engine/formula/__tests__/conformity-audit/.",
+    "Use Microsoft support docs as the default semantics source.",
+    "Treat browser/Intl plus user overrides as the accepted baseline for locale-sensitive formatting and parsing.",
+    "Do not take on host-coupled or UI-only functions in this wave."
   ],
-  "goals": [
-    "Add low-risk Excel-compatible functions first.",
-    "Keep implementation batches small enough for one agent context window.",
-    "Align batches to existing function-group ownership for parallel work.",
-    "Require deterministic conformity coverage for every function in scope."
+  "integration_owner_notes": [
+    "Use one integration owner for src/engine/formula/functions.ts, src/engine/formula/__tests__/conformity-audit/coverage-gate.test.ts, and FORMULA_GAP_REPORT.md.",
+    "Before adding new batches, extend coverage-gate.test.ts so it includes existing batches 10-12 as well as the new batch files.",
+    "Prefer one new function-group file per batch to keep parallel branches disjoint."
   ],
-  "non_goals": [
-    "Host-coupled or service-coupled functions.",
-    "High-complexity numerical families such as distributions, regression, matrix inversion, and finance.",
-    "Locale-heavy TEXT format-string work.",
-    "Regex functions before a regex-engine decision.",
-    "Google TO_* display-format functions."
-  ],
-  "shared_parallelization_rules": {
-    "feature_branches_should_not_edit": [
-      "FORMULA_GAP_REPORT.md",
-      "src/engine/formula/__tests__/conformity-audit/coverage-gate.test.ts"
+  "shared_test_policy": {
+    "minimum_cases_per_function": {
+      "simple_alias_or_wrapper": 3,
+      "scalar_math_stats_financial": 4,
+      "formatting_or_interpolation": 5
+    },
+    "required_coverage": [
+      "happy path",
+      "argument count validation",
+      "documented error contract",
+      "at least one representative edge case"
     ],
-    "final_integration_owner_updates": [
-      "FORMULA_GAP_REPORT.md",
-      "src/engine/formula/__tests__/conformity-audit/coverage-gate.test.ts",
-      "docs/formula-function-unsupported/*"
-    ],
-    "test_policy": [
-      "Every function gets at least one happy-path case.",
-      "Every function gets at least one edge or error-contract case.",
-      "Every relevant function gets at least one range, coercion, or spill case."
+    "commands": [
+      "npx vitest run <new-batch-test-file>",
+      "npm run test:formula-conformity",
+      "npm test"
     ]
   },
   "batches": [
     {
-      "id": "batch-1-conversion-base-encoding",
+      "id": "batch-13-formatting",
+      "priority": "P0",
+      "title": "Formatting text functions",
+      "complexity": "medium",
+      "functions": [
+        "TEXT",
+        "DOLLAR",
+        "FIXED"
+      ],
+      "why_now": [
+        "High user-facing value.",
+        "Can reuse the existing display-format infrastructure.",
+        "No workbook-model or host integration required."
+      ],
+      "recommended_write_scope": [
+        "src/engine/formula/function-groups/formatting.ts",
+        "src/engine/formula/functions.ts",
+        "src/engine/formula/__tests__/conformity-audit/batch-13-formatting.test.ts",
+        "docs/formula-function-conformity-audit/batch-13-formatting.md"
+      ],
+      "optional_helper_touch_points": [
+        "src/engine/display-format.ts",
+        "src/engine/display-format-compiler.ts"
+      ],
+      "supporting_docs": [
+        "docs/formula-function-unsupported/conversion-parsing.md"
+      ],
+      "dependencies": [],
+      "success_criteria": [
+        "TEXT returns deterministic en-US text for numeric, percent, and date serial inputs in the audit harness.",
+        "DOLLAR and FIXED return text values and honor negative-decimal rounding semantics.",
+        "Invalid format or coercion paths return Excel-style errors.",
+        "Locale-sensitive cases pin audit context explicitly."
+      ],
+      "must_cover": [
+        "number formatting",
+        "percent formatting",
+        "date serial formatting",
+        "invalid format string",
+        "negative decimals",
+        "text-not-number error path"
+      ]
+    },
+    {
+      "id": "batch-14-statistics-regression",
+      "priority": "P0",
+      "title": "Statistics regression and dispersion",
+      "complexity": "medium",
+      "functions": [
+        "VAR",
+        "VAR.P",
+        "VAR.S",
+        "VARP",
+        "STDEV",
+        "STDEV.P",
+        "STDEV.S",
+        "STDEVP",
+        "COVAR",
+        "COVARIANCE.P",
+        "COVARIANCE.S",
+        "CORREL",
+        "PEARSON",
+        "RSQ",
+        "SLOPE",
+        "INTERCEPT",
+        "STEYX"
+      ],
+      "why_now": [
+        "Pure numeric reducers with clear formulas.",
+        "Several functions are aliases or divisor variants.",
+        "Good leverage for later statistical work."
+      ],
+      "recommended_write_scope": [
+        "src/engine/formula/function-groups/statistics-regression.ts",
+        "src/engine/formula/functions.ts",
+        "src/engine/formula/__tests__/conformity-audit/batch-14-statistics-regression.test.ts",
+        "docs/formula-function-conformity-audit/batch-14-statistics-regression.md"
+      ],
+      "supporting_docs": [
+        "docs/formula-function-unsupported/stat-4-regression-forecast-variance.md"
+      ],
+      "dependencies": [],
+      "success_criteria": [
+        "Sample vs population divisor rules match Excel.",
+        "Alias pairs match Microsoft-documented equivalence.",
+        "Length mismatch, empty-input, and zero-variance paths return the documented errors.",
+        "Numeric fixtures match expected values within explicit test tolerances."
+      ],
+      "must_cover": [
+        "sample vs population divisor differences",
+        "mismatched array length",
+        "zero variance",
+        "single-point invalid case where applicable",
+        "alias parity"
+      ]
+    },
+    {
+      "id": "batch-15-statistics-descriptive",
       "priority": "P1",
-      "primary_owner": "src/engine/formula/function-groups/conversion.ts",
+      "title": "Statistics A-variants and descriptive reducers",
+      "complexity": "medium",
       "functions": [
-        "NUMBERVALUE",
-        "BIN2DEC",
-        "BIN2HEX",
-        "BIN2OCT",
-        "DEC2BIN",
-        "DEC2HEX",
-        "DEC2OCT",
-        "HEX2BIN",
-        "HEX2DEC",
-        "HEX2OCT",
-        "OCT2BIN",
-        "OCT2DEC",
-        "OCT2HEX"
+        "VARA",
+        "VARPA",
+        "STDEVA",
+        "STDEVPA",
+        "AVEDEV",
+        "DEVSQ",
+        "GEOMEAN",
+        "HARMEAN",
+        "STANDARDIZE",
+        "SKEW",
+        "SKEW.P",
+        "KURT",
+        "TRIMMEAN"
       ],
-      "why_easy": [
-        "NUMBERVALUE extends existing parsing helpers.",
-        "The base-conversion family can reuse BASE and DECIMAL helper logic.",
-        "The contracts are explicit and pattern-based."
+      "why_now": [
+        "Pure headless math with no workbook coupling.",
+        "A-variant coercion rules are shared and well documented.",
+        "Adds useful descriptive statistics without entering heavy distribution work."
       ],
-      "write_scope": [
-        "src/engine/formula/function-groups/conversion.ts",
-        "src/engine/formula/__tests__/conformity-audit/batch-2-conversion-date.test.ts",
-        "src/engine/formula/__tests__/conformity-audit/batch-10-engineering-base-conversion.test.ts",
-        "docs/formula-function-conformity-audit/batch-10-engineering-base-conversion.md"
+      "recommended_write_scope": [
+        "src/engine/formula/function-groups/statistics-descriptive.ts",
+        "src/engine/formula/functions.ts",
+        "src/engine/formula/__tests__/conformity-audit/batch-15-statistics-descriptive.test.ts",
+        "docs/formula-function-conformity-audit/batch-15-statistics-descriptive.md"
       ],
+      "supporting_docs": [
+        "docs/formula-function-unsupported/stat-1-descriptives-rank.md",
+        "docs/formula-function-unsupported/stat-4-regression-forecast-variance.md"
+      ],
+      "dependencies": [],
       "success_criteria": [
-        "NUMBERVALUE matches explicit separator, empty-string, whitespace, and repeated-percent behavior.",
-        "Base-conversion functions enforce documented ranges, places rules, and negative two's-complement outputs.",
-        "Invalid digits and out-of-range values return the documented error codes.",
-        "All functions are registered and evaluable through normal formula execution."
+        "A-variants coerce booleans and text exactly as Excel documents.",
+        "GEOMEAN and HARMEAN reject invalid domains with Excel-style errors.",
+        "STANDARDIZE follows the documented formula and rejects zero standard deviation.",
+        "SKEW, SKEW.P, KURT, and TRIMMEAN match vendor semantics on representative fixtures."
       ],
-      "required_tests": [
-        "NUMBERVALUE: explicit separators, omitted separators, repeated percent, empty string, invalid separator order.",
-        "Base conversions: happy path, negative path, out-of-range path, invalid digit path, places-too-small path.",
-        "At least one round-trip per base family."
-      ],
-      "audit_plan": {
-        "existing_batches_to_extend": [
-          "batch-2-conversion-date"
-        ],
-        "new_batches_to_add": [
-          "batch-10-engineering-base-conversion"
-        ]
-      },
-      "parallel_safe_with": [
-        "batch-2-bitwise-step-helpers",
-        "batch-3-lookup-array-helpers",
-        "batch-4-text-representation",
-        "batch-5-aggregate-statistical-core"
+      "must_cover": [
+        "A-variant coercion in inline args",
+        "A-variant coercion in ranges",
+        "domain errors for GEOMEAN and HARMEAN",
+        "zero standard deviation for STANDARDIZE",
+        "trim percent validation for TRIMMEAN"
       ]
     },
     {
-      "id": "batch-2-bitwise-step-helpers",
+      "id": "batch-16-statistics-percentiles",
       "priority": "P1",
-      "primary_owner": "src/engine/formula/function-groups/math.ts",
+      "title": "Statistics percentiles and rank interpolation",
+      "complexity": "medium",
       "functions": [
-        "BITAND",
-        "BITOR",
-        "BITXOR",
-        "BITLSHIFT",
-        "BITRSHIFT",
-        "DELTA",
-        "GESTEP"
+        "PERCENTILE",
+        "PERCENTILE.INC",
+        "PERCENTILE.EXC",
+        "PERCENTRANK",
+        "PERCENTRANK.INC",
+        "PERCENTRANK.EXC",
+        "QUARTILE",
+        "QUARTILE.INC",
+        "QUARTILE.EXC"
       ],
-      "why_easy": [
-        "These are pure scalar numeric functions.",
-        "They have tight range contracts and almost no shape ambiguity.",
-        "They map cleanly into the existing math module."
+      "why_now": [
+        "High-value analytics functions.",
+        "Tight scope around sorting and interpolation.",
+        "Deterministic and well suited to audit-harness fixtures."
       ],
-      "write_scope": [
-        "src/engine/formula/function-groups/math.ts",
-        "src/engine/formula/__tests__/conformity-audit/batch-11-engineering-bitwise-step.test.ts",
-        "docs/formula-function-conformity-audit/batch-11-engineering-bitwise-step.md"
+      "recommended_write_scope": [
+        "src/engine/formula/function-groups/statistics-percentiles.ts",
+        "src/engine/formula/functions.ts",
+        "src/engine/formula/__tests__/conformity-audit/batch-16-statistics-percentiles.test.ts",
+        "docs/formula-function-conformity-audit/batch-16-statistics-percentiles.md"
       ],
+      "supporting_docs": [
+        "docs/formula-function-unsupported/stat-1-descriptives-rank.md"
+      ],
+      "dependencies": [],
       "success_criteria": [
-        "Bitwise functions reject negative, non-integer, and >2^48-1 inputs.",
-        "Shift functions support negative shifts by flipping direction.",
-        "DELTA and GESTEP return numeric 1 or 0.",
-        "NUM vs VALUE error boundaries are explicit in tests."
+        "Inclusive and exclusive semantics are implemented separately and tested explicitly.",
+        "Legacy aliases PERCENTILE and QUARTILE match the modern documented equivalents.",
+        "Boundary conditions on k and sample size return the correct Excel errors.",
+        "Interpolation expectations are checked with explicit tolerance cases."
       ],
-      "required_tests": [
-        "Happy-path bitwise arithmetic.",
-        "Negative and non-integer rejection.",
-        "Negative shift-direction tests.",
-        "DELTA default-second-arg test.",
-        "GESTEP default-threshold and equality-edge test."
-      ],
-      "audit_plan": {
-        "existing_batches_to_extend": [],
-        "new_batches_to_add": [
-          "batch-11-engineering-bitwise-step"
-        ]
-      },
-      "parallel_safe_with": [
-        "batch-1-conversion-base-encoding",
-        "batch-3-lookup-array-helpers",
-        "batch-4-text-representation",
-        "batch-5-aggregate-statistical-core"
+      "must_cover": [
+        "inclusive percentile",
+        "exclusive percentile",
+        "k out of range",
+        "too-small sample",
+        "alias parity",
+        "interpolation fixtures"
       ]
     },
     {
-      "id": "batch-3-lookup-array-helpers",
-      "priority": "P2",
-      "primary_owner": "src/engine/formula/function-groups/lookup.ts",
+      "id": "batch-17-math-special",
+      "priority": "P0",
+      "title": "Math special functions",
+      "complexity": "small",
       "functions": [
-        "ADDRESS",
-        "MUNIT",
-        "TRIMRANGE"
+        "ERF",
+        "ERF.PRECISE",
+        "ERFC",
+        "ERFC.PRECISE",
+        "GAMMALN",
+        "GAMMALN.PRECISE"
       ],
-      "why_easy": [
-        "ADDRESS is pure address formatting.",
-        "MUNIT is a simple identity-matrix constructor.",
-        "TRIMRANGE builds on existing array and spill infrastructure."
+      "why_now": [
+        "Small, self-contained family.",
+        "No host or workbook-model dependencies.",
+        "Useful foundation for later statistical distributions."
       ],
-      "write_scope": [
-        "src/engine/formula/function-groups/lookup.ts",
-        "src/engine/formula/__tests__/conformity-audit/batch-5-lookup-arrays.test.ts",
-        "docs/formula-function-conformity-audit/batch-5-lookup-arrays.md"
+      "recommended_write_scope": [
+        "src/engine/formula/function-groups/math-special.ts",
+        "src/engine/formula/functions.ts",
+        "src/engine/formula/__tests__/conformity-audit/batch-17-math-special.test.ts",
+        "docs/formula-function-conformity-audit/batch-17-math-special.md"
       ],
+      "supporting_docs": [
+        "docs/formula-function-unsupported/eng-1-base-bit-special.md",
+        "docs/formula-function-unsupported/stat-2-distributions-a.md"
+      ],
+      "dependencies": [],
       "success_criteria": [
-        "ADDRESS supports abs_num, A1 vs R1C1, and sheet quoting.",
-        "MUNIT returns the correct identity matrix shape and values.",
-        "TRIMRANGE trims only blank edges and treats empty-string cells as non-blank."
+        "Functions produce numerically stable results for documented examples.",
+        "Domain validation returns Excel-style numeric errors.",
+        "Precise variants follow the documented relationship to the legacy names."
       ],
-      "required_tests": [
-        "ADDRESS default and R1C1 cases.",
-        "ADDRESS invalid abs_num case.",
-        "MUNIT happy path and invalid dimension case.",
-        "TRIMRANGE leading and trailing trim cases.",
-        "TRIMRANGE fully blank range case.",
-        "TRIMRANGE empty-string non-blank case."
-      ],
-      "audit_plan": {
-        "existing_batches_to_extend": [
-          "batch-5-lookup-arrays"
-        ],
-        "new_batches_to_add": []
-      },
-      "parallel_safe_with": [
-        "batch-1-conversion-base-encoding",
-        "batch-2-bitwise-step-helpers",
-        "batch-4-text-representation",
-        "batch-5-aggregate-statistical-core"
+      "must_cover": [
+        "documented example values",
+        "domain error cases",
+        "legacy vs precise alias behavior"
       ]
     },
     {
-      "id": "batch-4-text-representation",
-      "priority": "P2",
-      "primary_owner": "src/engine/formula/function-groups/text.ts",
+      "id": "batch-18-financial-foundations",
+      "priority": "P0",
+      "title": "Financial foundations",
+      "complexity": "medium",
       "functions": [
-        "VALUETOTEXT",
-        "ARRAYTOTEXT"
+        "PV",
+        "FV",
+        "PMT",
+        "NPER",
+        "RRI",
+        "FVSCHEDULE",
+        "SLN",
+        "SYD",
+        "DOLLARDE",
+        "DOLLARFR"
       ],
-      "why_easy": [
-        "These are serialization helpers, not parsing or regex features.",
-        "They can reuse existing coercion and array iteration paths.",
-        "Their strict-vs-concise behavior is well documented."
+      "why_now": [
+        "High-value financial surface without date-basis complexity.",
+        "Mostly closed-form formulas.",
+        "Clean isolation in a new financial group file."
       ],
-      "write_scope": [
-        "src/engine/formula/function-groups/text.ts",
-        "src/engine/formula/__tests__/conformity-audit/batch-4-text.test.ts",
-        "docs/formula-function-conformity-audit/batch-4-text.md"
+      "recommended_write_scope": [
+        "src/engine/formula/function-groups/financial.ts",
+        "src/engine/formula/functions.ts",
+        "src/engine/formula/__tests__/conformity-audit/batch-18-financial-foundations.test.ts",
+        "docs/formula-function-conformity-audit/batch-18-financial-foundations.md"
       ],
+      "supporting_docs": [
+        "docs/formula-function-unsupported/fin-1-tvm-cashflow.md",
+        "docs/formula-function-unsupported/fin-2-depreciation.md"
+      ],
+      "dependencies": [],
       "success_criteria": [
-        "VALUETOTEXT supports concise and strict modes, including mode-specific error behavior.",
-        "ARRAYTOTEXT supports concise and strict array serialization.",
-        "Invalid format flags return VALUE.",
-        "Strict output is deterministic and correctly escaped."
+        "Cash-flow sign conventions are documented and verified in tests.",
+        "Zero-rate branches for PV, FV, PMT, and NPER are implemented correctly.",
+        "Depreciation and fractional-dollar conversions honor Excel argument validation and rounding behavior.",
+        "The batch does not introduce securities or date-basis logic."
       ],
-      "required_tests": [
-        "VALUETOTEXT text, number, boolean, error, and invalid-format cases.",
-        "ARRAYTOTEXT concise and strict 2-D cases.",
-        "ARRAYTOTEXT scalar input case.",
-        "At least one strict-vs-concise difference assertion."
-      ],
-      "audit_plan": {
-        "existing_batches_to_extend": [
-          "batch-4-text"
-        ],
-        "new_batches_to_add": []
-      },
-      "parallel_safe_with": [
-        "batch-1-conversion-base-encoding",
-        "batch-2-bitwise-step-helpers",
-        "batch-3-lookup-array-helpers",
-        "batch-5-aggregate-statistical-core"
-      ]
-    },
-    {
-      "id": "batch-5-aggregate-statistical-core",
-      "priority": "P1",
-      "primary_owner": "src/engine/formula/function-groups/aggregates.ts",
-      "functions": [
-        "AVERAGEA",
-        "MAXA",
-        "MINA",
-        "MAXIFS",
-        "MINIFS",
-        "MEDIAN",
-        "LARGE",
-        "SMALL",
-        "MODE",
-        "MODE.SNGL",
-        "RANK",
-        "RANK.EQ",
-        "RANK.AVG",
-        "SUMPRODUCT",
-        "PERCENTOF"
-      ],
-      "why_easy": [
-        "The repo already has criteria parsing, wildcard handling, and aggregate traversal.",
-        "These functions are more about coercion and ordering than new platform work.",
-        "They are high value without entering distribution or regression complexity."
-      ],
-      "write_scope": [
-        "src/engine/formula/function-groups/aggregates.ts",
-        "src/engine/formula/__tests__/conformity-audit/batch-12-statistics-core.test.ts",
-        "docs/formula-function-conformity-audit/batch-12-statistics-core.md"
-      ],
-      "success_criteria": [
-        "A-variant coercion matches direct-argument vs referenced-range expectations.",
-        "MAXIFS and MINIFS reuse existing criteria semantics and no-match returns 0.",
-        "MEDIAN, LARGE, SMALL, MODE, and RANK functions honor documented tie and empty-input rules.",
-        "SUMPRODUCT enforces exact shape matching and treats text and blanks as zero.",
-        "PERCENTOF behaves as SUM(subset)/SUM(all) and returns DIV/0 when the denominator sum is zero."
-      ],
-      "required_tests": [
-        "A-variant coercion tests with booleans, text, empties, direct args, and ranges.",
-        "MAXIFS and MINIFS happy-path, wildcard, shape-mismatch, and no-match cases.",
-        "MEDIAN odd/even and no-numeric cases.",
-        "LARGE and SMALL valid and invalid k cases.",
-        "MODE and MODE.SNGL duplicate, tie, and no-duplicate cases.",
-        "RANK, RANK.EQ, and RANK.AVG ascending, descending, and tie cases.",
-        "SUMPRODUCT shape mismatch and text-blank coercion cases.",
-        "PERCENTOF scalar, range, and zero-denominator cases."
-      ],
-      "audit_plan": {
-        "existing_batches_to_extend": [],
-        "new_batches_to_add": [
-          "batch-12-statistics-core"
-        ]
-      },
-      "parallel_safe_with": [
-        "batch-1-conversion-base-encoding",
-        "batch-2-bitwise-step-helpers",
-        "batch-3-lookup-array-helpers",
-        "batch-4-text-representation"
+      "must_cover": [
+        "zero-rate branches",
+        "sign convention examples",
+        "invalid denominator or period arguments",
+        "rounding for DOLLARDE and DOLLARFR",
+        "basic depreciation fixtures"
       ]
     }
   ],
-  "final_integration_pass": {
-    "owner": "single integrator",
-    "tasks": [
-      "Update coverage-gate.test.ts for newly-added audit batches.",
-      "Port implemented function rows out of docs/formula-function-unsupported/* into conformity docs.",
-      "Refresh FORMULA_GAP_REPORT.md counts and surfaced function lists.",
-      "Run npm run test:formula-conformity.",
-      "Run npm test."
-    ]
-  },
-  "explicitly_deferred": [
-    "DOLLAR",
-    "FIXED",
-    "TEXT",
-    "MODE.MULT",
-    "PERCENTILE",
-    "PERCENTILE.INC",
-    "PERCENTILE.EXC",
-    "QUARTILE",
-    "QUARTILE.INC",
-    "QUARTILE.EXC",
-    "PERCENTRANK",
-    "PERCENTRANK.INC",
-    "PERCENTRANK.EXC",
+  "deferred_backlog": [
     "LOOKUP",
-    "ARRAY_CONSTRAIN",
-    "FLATTEN",
-    "SPLIT",
-    "JOIN",
-    "SUMX2MY2",
-    "SUMX2PY2",
-    "SUMXMY2"
+    "FORMULATEXT",
+    "AREAS",
+    "ISOMITTED",
+    "CONVERT",
+    "COMPLEX and IM*",
+    "MMULT, MDETERM, MINVERSE",
+    "distribution and inverse-distribution families",
+    "database functions",
+    "web and host-coupled functions"
   ]
 }

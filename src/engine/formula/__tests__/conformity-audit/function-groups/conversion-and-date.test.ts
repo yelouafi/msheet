@@ -7,7 +7,7 @@ import {
   runAuditCase,
   timeSerial,
   type AuditFormulaCase,
-} from "./harness";
+} from "../harness";
 
 type NamedAuditCase = [description: string, spec: AuditFormulaCase];
 

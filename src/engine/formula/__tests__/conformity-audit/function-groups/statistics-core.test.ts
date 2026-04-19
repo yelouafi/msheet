@@ -1,5 +1,5 @@
 import { describe, it } from "vitest";
-import { err, approx, runAuditCase, type AuditFormulaCase, ErrorType } from "./harness";
+import { err, approx, runAuditCase, type AuditFormulaCase, ErrorType } from "../harness";
 
 type NamedAuditCase = [description: string, spec: AuditFormulaCase];
 

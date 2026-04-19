@@ -1,5 +1,5 @@
 import { describe, it } from "vitest";
-import { SpreadsheetError } from "../../../core/errors";
+import { SpreadsheetError } from "../../../../core/errors";
 import {
   ErrorType,
   dateSerial,
@@ -7,7 +7,7 @@ import {
   matrix,
   runAuditCase,
   type AuditFormulaCase,
-} from "./harness";
+} from "../harness";
 
 type NamedAuditCase = [description: string, spec: AuditFormulaCase];
 

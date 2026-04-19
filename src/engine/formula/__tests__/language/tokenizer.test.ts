@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import type { FormulaDialectOptions } from "../dialect";
-import { tokenize } from "../tokenizer";
-import { TokenType } from "../tokens";
+import type { FormulaDialectOptions } from "../../dialect";
+import { tokenize } from "../../tokenizer";
+import { TokenType } from "../../tokens";
 
 function tokenizeFormula(input: string, options: FormulaDialectOptions = {}) {
   return tokenize(input, options);

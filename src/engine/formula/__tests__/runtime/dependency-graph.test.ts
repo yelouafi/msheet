@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { extractDependencies, topologicalSort } from "../dependency-graph";
-import { tokenize } from "../tokenizer";
-import { parse } from "../parser";
+import { extractDependencies, topologicalSort } from "../../dependency-graph";
+import { tokenize } from "../../tokenizer";
+import { parse } from "../../parser";
 
 function deps(formula: string, sheet = "Sheet1"): Set<string> {
   const ast = parse(tokenize(formula));

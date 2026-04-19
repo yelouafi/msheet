@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ErrorType, SpreadsheetError } from "../../core/errors";
-import { numberBackend } from "../../numeric";
+import { ErrorType, SpreadsheetError } from "../../../core/errors";
+import { numberBackend } from "../../../numeric";
 import {
   coerceScalarToNumeric,
   coerceScalarToText,
@@ -8,8 +8,8 @@ import {
   coerceToText,
   isTruthyCellValue,
   isTruthyValue,
-} from "../coercion";
-import { createArrayValue, createReferenceValue } from "../reference-value";
+} from "../../coercion";
+import { createArrayValue, createReferenceValue } from "../../reference-value";
 
 function unwrapNumericResult(
   value: ReturnType<typeof coerceScalarToNumeric> | ReturnType<typeof coerceToNumeric>,

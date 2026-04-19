@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
-import { ErrorType } from "../../core/errors";
-import { err, runAuditCase, type AuditFormulaCase } from "./conformity-audit/harness";
+import { ErrorType } from "../../../core/errors";
+import { err, runAuditCase, type AuditFormulaCase } from "../conformity-audit/harness";
 
 type NamedKnownFailureCase = [description: string, spec: AuditFormulaCase];
 

@@ -1,343 +1,343 @@
-# PRD: Formula Expansion Easy Wins
+# PRD: Easy-Win Excel Function Expansion
 
-## Purpose
+## Summary
 
-This document is a handoff plan for adding a meaningful slice of missing Excel-compatible worksheet functions to `msheet` without blowing up scope, semantic risk, or agent coordination cost.
+This document defines a handoff-ready plan for expanding `msheet`'s Excel-compatible formula surface with a small number of high-yield batches that are:
 
-The target audience is another AI coding assistant (or a human pairing with one). The plan is intentionally optimized for:
+- grounded in the current canonical backlog in `FORMULA_GAP_REPORT.md`
+- sized to fit a single coding agent context window
+- test-first and conformity-driven
+- parallelizable across subagents with minimal merge pain
 
-- easy wins only
-- deterministic headless validation
-- clean batch ownership
-- parallel execution with minimal merge conflict risk
-
-## Context
-
-`FORMULA_GAP_REPORT.md` shows a large long-tail backlog, but the repo already has strong formula infrastructure:
-
-- function-group modules split by domain
-- deterministic conformity harness under `src/engine/formula/__tests__/conformity-audit/`
-- detailed unsupported-function evidence docs with vendor-grounded candidate cases
-- dynamic-array, coercion, lookup, criteria, and lifting foundations already in place
-
-That means the next best move is not "pick the biggest missing categories". It is:
-
-1. pick functions with low semantic ambiguity
-2. group them by existing code seams
-3. require conformity-grade tests from day one
-4. defer shared doc rollups to a final integration pass
+The initial wave deliberately targets easy wins: pure headless functions with deterministic contracts, limited host coupling, and strong reuse potential in the existing engine.
 
 ## Goals
 
-- Add roughly 40 low-risk functions in 5 feature batches.
-- Keep every batch small enough for one agent to finish within a normal context window.
-- Make batches parallelizable by assigning each one a primary function-group owner.
-- Keep parity work headless-first and conformity-test-first.
-- Prefer Excel semantics when Excel and Google differ.
+- Add a focused first wave of missing Excel functions that are common, deterministic, and feasible in the current headless engine.
+- Require every function addition to land with deterministic conformity-harness coverage and targeted headless engine tests where needed.
+- Organize work so multiple agents can implement different batches in parallel without fighting over the same large files.
+- Keep the roadmap anchored to Excel semantics first, with Google-specific or UI-coupled behavior explicitly out of scope for this wave.
 
 ## Non-Goals
 
-- Host-coupled or service-coupled functions such as `FORMULATEXT`, `CELL`, `INFO`, `SHEETS`, `GETPIVOTDATA`, `RTD`, `STOCKHISTORY`, `TRANSLATE`, and import/web functions.
-- Heavy numerical families with higher implementation risk: distributions, regressions, Bessel/error functions, financial/securities, database functions, matrix inverse/determinant/multiply.
-- Locale-heavy formatting work with a larger contract surface such as `TEXT`.
-- Regex-family work until the regex flavor decision is explicit.
-- Google display-format `TO_*` functions, which are already out of roadmap scope.
+- Host-coupled or external functions such as `RTD`, `STOCKHISTORY`, `GETPIVOTDATA`, `WEBSERVICE`, and `IMPORT*`.
+- UI/rendering-only functions or behaviors.
+- Database functions.
+- Bond/securities financial functions.
+- Large dynamic-array surfaces such as `GROUPBY` and `PIVOTBY`.
+- Complex-number families and large unit-conversion catalogs in the first wave.
+- Re-opening already implemented functions unless required by the new batch tests.
 
-## Guardrails
+## Hard Constraints
 
-- Any engine behavior change must be covered by headless tests.
-- Prefer the conformity harness over ad hoc tests.
-- Every function in scope needs, at minimum:
-  - 1 happy-path case
-  - 1 documented error/edge case
-  - 1 range/array/coercion case when relevant
-- If a batch introduces a new conformity audit doc/test file pair, the shared coverage-gate wiring should be updated in the final integration pass, not independently in parallel branches.
-- Do not update `FORMULA_GAP_REPORT.md` in parallel feature branches. Roll it forward once all batch branches have landed.
+- Engine logic must stay self-contained under `src/engine/`.
+- Every function change must be backed by headless tests. Prefer deterministic cases under `src/engine/formula/__tests__/conformity-audit/`.
+- Use Microsoft support docs as the default contract source. Use Google docs only when Microsoft is missing or when a function is explicitly Google-only.
+- For locale-sensitive formatting/parsing, use the repo's accepted browser/`Intl` + override policy rather than chasing OS-specific Excel quirks.
+- Do not rely on UI/browser tests for formula parity unless a function is explicitly host-coupled.
 
-## Parallelization Strategy
+## Delivery Strategy
 
-Feature work is split by primary write scope:
+### Why these batches
 
-- `conversion.ts`
-- `math.ts`
-- `lookup.ts`
-- `text.ts`
-- `aggregates.ts`
+The existing function groups are broad, and `aggregates.ts` in particular is already large. To keep subagent work parallelizable, each batch should prefer a dedicated new function-group file instead of expanding a shared catch-all file.
 
-Each batch owner should avoid editing these shared roll-up files during parallel implementation:
+Recommended pattern:
+
+- add one new function-group file per batch
+- add one new conformity audit test file per batch
+- add one new conformity evidence doc per batch
+- keep `functions.ts`, `coverage-gate.test.ts`, and `FORMULA_GAP_REPORT.md` as integration-owner files
+
+### Integration-owner rule
+
+If batches are implemented in parallel, one final integration pass should own:
+
+- wiring new imports into `src/engine/formula/functions.ts`
+- extending `src/engine/formula/__tests__/conformity-audit/coverage-gate.test.ts`
+- updating `FORMULA_GAP_REPORT.md` counts and category rows
+- resolving any tiny merge conflicts in shared helper files
+
+Important repo hygiene note:
+
+- `coverage-gate.test.ts` currently enumerates batches `1-9` only, even though the repo already has batch files `10-12`. Before relying on the gate for new work, update that manifest so it includes all existing and new batches.
+
+## Test Policy
+
+Every batch must satisfy all of the following:
+
+1. Add a new conformity audit file under `src/engine/formula/__tests__/conformity-audit/`.
+2. Add a matching evidence doc under `docs/formula-function-conformity-audit/`.
+3. Add at least one direct mention of every new function in the matching audit test file so the coverage gate can see it.
+4. Cover happy path, argument-count validation, core error contract, and at least one edge case per function.
+5. Add array-lifting or spill cases only when the vendor contract is clear or when `msheet` intentionally defines the lifting policy.
+6. Run the new batch file directly, then run the full conformity suite. If shared helpers changed, also run the broader engine suite.
+
+Suggested minimum per-function coverage:
+
+- `3` cases for simple aliases or wrappers
+- `4-5` cases for scalar math/statistics/financial functions
+- `5-7` cases for locale-sensitive, interpolation-based, or sign-convention-sensitive functions
+
+Use these commands:
+
+```sh
+npx vitest run <new-batch-test-file>
+npm run test:formula-conformity
+npm test
+```
+
+## Batch Plan
+
+### Batch 13: Formatting Text
+
+Scope:
+
+- `TEXT`
+- `DOLLAR`
+- `FIXED`
+
+Why this is an easy win:
+
+- High user value.
+- Backed by existing display-format parser/compiler infrastructure.
+- Self-contained write scope with no new workbook model needs.
+
+Recommended write scope:
+
+- `src/engine/formula/function-groups/formatting.ts` (new)
+- `src/engine/formula/functions.ts`
+- `src/engine/formula/__tests__/conformity-audit/batch-13-formatting.test.ts` (new)
+- `docs/formula-function-conformity-audit/batch-13-formatting.md` (new)
+- Optional helper touch points only if needed:
+  - `src/engine/display-format.ts`
+  - `src/engine/display-format-compiler.ts`
+
+Success criteria:
+
+- `TEXT` formats numeric, percent, and date serial inputs into text under a deterministic `en-US` audit context.
+- `DOLLAR` and `FIXED` return text, not numbers, and respect rounding and negative-decimal behavior.
+- Invalid format strings or invalid coercions return Excel-style errors instead of silent fallbacks.
+- Locale-sensitive tests pin context explicitly.
+
+### Batch 14: Statistics Regression and Dispersion
+
+Scope:
+
+- `VAR`
+- `VAR.P`
+- `VAR.S`
+- `VARP`
+- `STDEV`
+- `STDEV.P`
+- `STDEV.S`
+- `STDEVP`
+- `COVAR`
+- `COVARIANCE.P`
+- `COVARIANCE.S`
+- `CORREL`
+- `PEARSON`
+- `RSQ`
+- `SLOPE`
+- `INTERCEPT`
+- `STEYX`
+
+Why this is an easy win:
+
+- Pure numeric reducers with well-documented formulas.
+- Many functions are aliases or divisor variants.
+- No host coupling and no spill engine changes required.
+
+Recommended write scope:
+
+- `src/engine/formula/function-groups/statistics-regression.ts` (new)
+- `src/engine/formula/functions.ts`
+- `src/engine/formula/__tests__/conformity-audit/batch-14-statistics-regression.test.ts` (new)
+- `docs/formula-function-conformity-audit/batch-14-statistics-regression.md` (new)
+
+Success criteria:
+
+- Sample vs population divisor rules match Excel exactly.
+- Alias pairs share behavior where Microsoft documents them as equivalent.
+- Range length mismatch and zero-variance paths return documented Excel errors.
+- Direct numeric fixtures match the published formulas within a tight tolerance.
+
+### Batch 15: Statistics A-Variants and Descriptive Reducers
+
+Scope:
+
+- `VARA`
+- `VARPA`
+- `STDEVA`
+- `STDEVPA`
+- `AVEDEV`
+- `DEVSQ`
+- `GEOMEAN`
+- `HARMEAN`
+- `STANDARDIZE`
+- `SKEW`
+- `SKEW.P`
+- `KURT`
+- `TRIMMEAN`
+
+Why this is an easy win:
+
+- Still pure headless math.
+- Clear shared coercion rules for A-variants.
+- Good value without opening distribution/inverse-statistics complexity.
+
+Recommended write scope:
+
+- `src/engine/formula/function-groups/statistics-descriptive.ts` (new)
+- `src/engine/formula/functions.ts`
+- `src/engine/formula/__tests__/conformity-audit/batch-15-statistics-descriptive.test.ts` (new)
+- `docs/formula-function-conformity-audit/batch-15-statistics-descriptive.md` (new)
+
+Success criteria:
+
+- A-variants coerce `TRUE=1`, `FALSE=0`, and text to `0` in both inline args and ranges where Excel does.
+- `GEOMEAN` and `HARMEAN` reject invalid domains with Excel-style errors.
+- `STANDARDIZE` matches the documented formula and rejects zero standard deviation.
+- `SKEW`, `SKEW.P`, `KURT`, and `TRIMMEAN` match Excel semantics on representative fixture sets.
+
+### Batch 16: Statistics Percentiles and Rank Interpolation
+
+Scope:
+
+- `PERCENTILE`
+- `PERCENTILE.INC`
+- `PERCENTILE.EXC`
+- `PERCENTRANK`
+- `PERCENTRANK.INC`
+- `PERCENTRANK.EXC`
+- `QUARTILE`
+- `QUARTILE.INC`
+- `QUARTILE.EXC`
+
+Why this is an easy win:
+
+- High-value analytical functions.
+- Tight conceptual scope around sorting and interpolation.
+- Easy to validate with deterministic fixtures from vendor docs.
+
+Recommended write scope:
+
+- `src/engine/formula/function-groups/statistics-percentiles.ts` (new)
+- `src/engine/formula/functions.ts`
+- `src/engine/formula/__tests__/conformity-audit/batch-16-statistics-percentiles.test.ts` (new)
+- `docs/formula-function-conformity-audit/batch-16-statistics-percentiles.md` (new)
+
+Success criteria:
+
+- Inclusive vs exclusive percentile behavior is clearly separated and tested.
+- Legacy aliases (`PERCENTILE`, `QUARTILE`) map to the documented modern semantics.
+- Boundary conditions around `k`, empty data, and too-small samples return the correct Excel errors.
+- Interpolation cases use deterministic expected values with tolerance checks where appropriate.
+
+### Batch 17: Math Special Functions
+
+Scope:
+
+- `ERF`
+- `ERF.PRECISE`
+- `ERFC`
+- `ERFC.PRECISE`
+- `GAMMALN`
+- `GAMMALN.PRECISE`
+
+Why this is an easy win:
+
+- Small, self-contained numeric family.
+- No workbook-model dependencies.
+- Good leverage for later statistical distributions.
+
+Recommended write scope:
+
+- `src/engine/formula/function-groups/math-special.ts` (new)
+- `src/engine/formula/functions.ts`
+- `src/engine/formula/__tests__/conformity-audit/batch-17-math-special.test.ts` (new)
+- `docs/formula-function-conformity-audit/batch-17-math-special.md` (new)
+
+Success criteria:
+
+- Functions return numerically stable results for documented example inputs.
+- Domain errors return `#NUM!` where Excel specifies it.
+- Legacy and precise variants follow Microsoft's documented relationship.
+- Tolerance policy is explicit in tests for floating-point comparisons.
+
+### Batch 18: Financial Foundations
+
+Scope:
+
+- `PV`
+- `FV`
+- `PMT`
+- `NPER`
+- `RRI`
+- `FVSCHEDULE`
+- `SLN`
+- `SYD`
+- `DOLLARDE`
+- `DOLLARFR`
+
+Why this is an easy win:
+
+- Strong user value with no securities-date complexity.
+- Mostly closed-form formulas.
+- Cleanly isolated in a new financial group file.
+
+Recommended write scope:
+
+- `src/engine/formula/function-groups/financial.ts` (new)
+- `src/engine/formula/functions.ts`
+- `src/engine/formula/__tests__/conformity-audit/batch-18-financial-foundations.test.ts` (new)
+- `docs/formula-function-conformity-audit/batch-18-financial-foundations.md` (new)
+
+Success criteria:
+
+- Cash-flow sign conventions are documented and tested explicitly.
+- Zero-rate branches for `PV`, `FV`, `PMT`, and `NPER` behave correctly.
+- Fractional-dollar conversions and depreciation functions honor Excel rounding and argument validation.
+- No date-basis or bond-calendar logic is introduced in this batch.
+
+## Suggested Execution Order
+
+If running with a single agent:
+
+1. Batch 13
+2. Batch 14
+3. Batch 15
+4. Batch 16
+5. Batch 17
+6. Batch 18
+
+If running with multiple subagents:
+
+- Start Batch 13, Batch 14, Batch 17, and Batch 18 first.
+- Start Batch 15 and Batch 16 once the integration owner confirms the new statistical batch-file pattern is stable.
+- Merge through a single integration owner to avoid churn in `functions.ts`, `coverage-gate.test.ts`, and `FORMULA_GAP_REPORT.md`.
+
+## Out-of-Scope Backlog for a Later Wave
+
+These remain good candidates, but are intentionally excluded from this easy-win PRD:
+
+- `LOOKUP`
+- `FORMULATEXT`
+- `AREAS`
+- `ISOMITTED`
+- `CONVERT`
+- complex-number functions (`COMPLEX`, `IM*`)
+- matrix functions (`MMULT`, `MDETERM`, `MINVERSE`)
+- distribution and inverse-distribution families
+- database, web, and host-coupled functions
+
+## Source Docs to Use During Implementation
 
 - `FORMULA_GAP_REPORT.md`
-- `src/engine/formula/__tests__/conformity-audit/coverage-gate.test.ts`
-- unsupported evidence docs outside the batch's own newly-created audit docs
-
-Those shared files should be updated once in a final integration sweep.
-
-## Batch Summary
-
-| Batch | Priority | Primary Owner | Function Count | Why This Is An Easy Win |
-| --- | --- | --- | ---: | --- |
-| 1. Conversion + Base Encoding | P1 | `src/engine/formula/function-groups/conversion.ts` | 13 | Reuses existing `BASE` / `DECIMAL`, numeric parsing, and coercion helpers |
-| 2. Bitwise + Step Helpers | P1 | `src/engine/formula/function-groups/math.ts` | 7 | Pure scalar numeric functions with tight documented contracts |
-| 3. Lookup / Array Helpers | P2 | `src/engine/formula/function-groups/lookup.ts` | 3 | Builds on existing array/reference helpers and spill infrastructure |
-| 4. Text Representation | P2 | `src/engine/formula/function-groups/text.ts` | 2 | Mostly formatting/serialization over existing scalar + array behavior |
-| 5. Aggregate / Statistical Core | P1 | `src/engine/formula/function-groups/aggregates.ts` | 15 | Reuses criteria engine, aggregate traversal, and numeric collection patterns |
-
-## Batch 1: Conversion + Base Encoding
-
-### Functions
-
-- `NUMBERVALUE`
-- `BIN2DEC`
-- `BIN2HEX`
-- `BIN2OCT`
-- `DEC2BIN`
-- `DEC2HEX`
-- `DEC2OCT`
-- `HEX2BIN`
-- `HEX2DEC`
-- `HEX2OCT`
-- `OCT2BIN`
-- `OCT2DEC`
-- `OCT2HEX`
-
-### Why this batch
-
-- `NUMBERVALUE` fits naturally beside `VALUE`, `DATEVALUE`, `TIMEVALUE`.
-- The base-conversion family should share helpers with existing `BASE` and `DECIMAL`.
-- The contracts are precise and heavily pattern-based, which makes them agent-friendly.
-
-### Primary write scope
-
-- `src/engine/formula/function-groups/conversion.ts`
-- `src/engine/formula/__tests__/conformity-audit/batch-2-conversion-date.test.ts`
-- `src/engine/formula/__tests__/conformity-audit/batch-10-engineering-base-conversion.test.ts` (new)
-- `docs/formula-function-conformity-audit/batch-10-engineering-base-conversion.md` (new)
-
-### Success criteria
-
-- `NUMBERVALUE` matches documented separator, whitespace, empty-string, and trailing-percent behavior.
-- The 12 base-conversion functions match Excel's documented two's-complement ranges and `places` rules.
-- Positive and negative conversion paths both have exact error-code coverage.
-- No function silently accepts out-of-range inputs that Excel rejects.
-- All functions are reachable through the registry and work through the regular evaluator path.
-
-### Required tests
-
-- `NUMBERVALUE`: explicit decimal/group separators, omitted separators, repeated `%`, invalid separator order, empty string.
-- Base conversions: happy path, negative two's-complement case, out-of-range case, invalid digit case, `places` too small, `places` ignored for negatives.
-- At least one round-trip sanity case per base family, such as `DEC2HEX` -> `HEX2DEC`.
-
-### Notes
-
-- Keep base-conversion helpers shared and table-driven where possible.
-- Do not fold in `DOLLAR`, `FIXED`, or `TEXT` here; they are materially riskier because of locale/format-string behavior.
-
-## Batch 2: Bitwise + Step Helpers
-
-### Functions
-
-- `BITAND`
-- `BITOR`
-- `BITXOR`
-- `BITLSHIFT`
-- `BITRSHIFT`
-- `DELTA`
-- `GESTEP`
-
-### Why this batch
-
-- These are isolated scalar functions with well-scoped numeric contracts.
-- They belong naturally in the math group and have almost no spill/shape ambiguity.
-- The range checks are stricter than the implementations, not algorithmically deep.
-
-### Primary write scope
-
-- `src/engine/formula/function-groups/math.ts`
-- `src/engine/formula/__tests__/conformity-audit/batch-11-engineering-bitwise-step.test.ts` (new)
-- `docs/formula-function-conformity-audit/batch-11-engineering-bitwise-step.md` (new)
-
-### Success criteria
-
-- Bitwise functions enforce Excel's integer-only, non-negative, `<= 2^48 - 1` contract.
-- Shift functions honor negative shifts by flipping direction.
-- `DELTA` and `GESTEP` return numeric `1` / `0`, not booleans.
-- All documented `#NUM!` vs `#VALUE!` boundaries are covered.
-
-### Required tests
-
-- Valid bitwise happy paths with small integers.
-- Rejection of negative inputs, non-integers, and out-of-range integers.
-- Shift-direction tests for positive and negative shift amounts.
-- `DELTA` default second-argument behavior.
-- `GESTEP` default threshold behavior and equality edge.
-
-### Notes
-
-- Avoid mixing in `ERF*`, `BESSEL*`, or `CONVERT`; those are a very different complexity class.
-
-## Batch 3: Lookup / Array Helpers
-
-### Functions
-
-- `ADDRESS`
-- `MUNIT`
-- `TRIMRANGE`
-
-### Why this batch
-
-- `ADDRESS` is a pure reference-formatting function with low semantic risk.
-- `MUNIT` is a straightforward dynamic-array constructor.
-- `TRIMRANGE` builds directly on existing array-like and spill infrastructure.
-
-### Primary write scope
-
-- `src/engine/formula/function-groups/lookup.ts`
-- `src/engine/formula/__tests__/conformity-audit/batch-5-lookup-arrays.test.ts`
-- `docs/formula-function-conformity-audit/batch-5-lookup-arrays.md`
-
-### Success criteria
-
-- `ADDRESS` supports `abs_num`, A1 vs R1C1 mode, and sheet quoting rules.
-- `MUNIT(n)` returns an `n x n` identity matrix and errors correctly for non-positive dimensions.
-- `TRIMRANGE` trims only blank edges, preserves interior blanks, and treats `""` as non-blank per Excel semantics.
-- Array results spill through the existing engine without bespoke UI handling.
-
-### Required tests
-
-- `ADDRESS`: default absolute form, mixed/relative forms, R1C1 mode, quoted sheet names, invalid `abs_num`.
-- `MUNIT`: happy path matrix, zero/negative dimension error, composition sanity with existing array functions.
-- `TRIMRANGE`: leading/trailing trim, one-sided trim flags, fully blank range error, `""`-cell non-blank behavior.
-
-### Notes
-
-- Do not pull in `LOOKUP`, `AREAS`, `GROUPBY`, or `PIVOTBY`; they expand scope too much.
-
-## Batch 4: Text Representation
-
-### Functions
-
-- `VALUETOTEXT`
-- `ARRAYTOTEXT`
-
-### Why this batch
-
-- Both functions are serialization/representation helpers and fit naturally in the text group.
-- `VALUETOTEXT` exercises scalar/error handling; `ARRAYTOTEXT` exercises array serialization.
-- The implementation can reuse existing coercion and array iteration paths.
-
-### Primary write scope
-
-- `src/engine/formula/function-groups/text.ts`
-- `src/engine/formula/__tests__/conformity-audit/batch-4-text.test.ts`
-- `docs/formula-function-conformity-audit/batch-4-text.md`
-
-### Success criteria
-
-- `VALUETOTEXT` supports concise vs strict modes and preserves the documented error behavior difference between modes.
-- `ARRAYTOTEXT` supports concise vs strict output and rejects invalid format flags.
-- String quoting/escaping is deterministic and parseable in strict mode.
-- Array serialization is row-major and stable for mixed scalar types.
-
-### Required tests
-
-- `VALUETOTEXT`: text, number, boolean, error input, invalid format flag.
-- `ARRAYTOTEXT`: concise 2-D output, strict 2-D output, scalar input, invalid format flag.
-- At least one case where strict mode differs materially from concise mode.
-
-### Notes
-
-- Leave regex functions and `TRANSLATE` out of this batch.
-
-## Batch 5: Aggregate / Statistical Core
-
-### Functions
-
-- `AVERAGEA`
-- `MAXA`
-- `MINA`
-- `MAXIFS`
-- `MINIFS`
-- `MEDIAN`
-- `LARGE`
-- `SMALL`
-- `MODE`
-- `MODE.SNGL`
-- `RANK`
-- `RANK.EQ`
-- `RANK.AVG`
-- `SUMPRODUCT`
-- `PERCENTOF`
-
-### Why this batch
-
-- The repo already has the hard parts needed here: aggregate traversal, criteria parsing, wildcard handling, and numeric collection.
-- These functions are widely useful and lower risk than distribution/regression work.
-- The biggest correctness risk is coercion policy, which is exactly what the current aggregate helpers already centralize.
-
-### Primary write scope
-
-- `src/engine/formula/function-groups/aggregates.ts`
-- `src/engine/formula/__tests__/conformity-audit/batch-12-statistics-core.test.ts` (new)
-- `docs/formula-function-conformity-audit/batch-12-statistics-core.md` (new)
-
-### Success criteria
-
-- The `A` variants implement Excel's reference-vs-direct-argument coercion rules exactly enough to satisfy the documented cases.
-- `MAXIFS` / `MINIFS` reuse existing criteria semantics, including wildcard handling and no-match returning `0`.
-- Order-statistics functions (`MEDIAN`, `LARGE`, `SMALL`, `MODE*`, `RANK*`) handle ties and empty/no-match cases with Excel-compatible error codes.
-- `SUMPRODUCT` enforces exact shape matching and treats text/blank cells as `0`.
-- `PERCENTOF` behaves like `SUM(subset) / SUM(all)` and returns `#DIV/0!` when the denominator sum is zero.
-
-### Required tests
-
-- `AVERAGEA` / `MAXA` / `MINA`: direct args vs referenced ranges, booleans, text, empty cells.
-- `MAXIFS` / `MINIFS`: happy path, wildcard criterion, shape mismatch, no-match `0`.
-- `MEDIAN`: odd/even count, no numeric data.
-- `LARGE` / `SMALL`: valid `k`, truncated non-integer `k`, out-of-range `k`.
-- `MODE` / `MODE.SNGL`: repeated values, tie behavior, no duplicate `#N/A`.
-- `RANK` / `RANK.EQ` / `RANK.AVG`: ascending vs descending, tie behavior.
-- `SUMPRODUCT`: standard happy path, shape mismatch, text/blank-to-zero behavior.
-- `PERCENTOF`: scalar case, range case, zero-denominator case.
-
-### Notes
-
-- Exclude `MODE.MULT`, percentile/quartile/percentrank interpolation, and distribution functions from this batch.
-
-## Final Integration Pass
-
-After feature branches are merged, run one integration-only sweep:
-
-1. Update `src/engine/formula/__tests__/conformity-audit/coverage-gate.test.ts` for any newly-added batch docs/tests.
-2. Move implemented function rows from `docs/formula-function-unsupported/*` into the relevant conformity-audit docs.
-3. Update `FORMULA_GAP_REPORT.md` counts, function lists, and any category summaries affected by the landed work.
-4. Run the full relevant test surface:
-   - `npm run test:formula-conformity`
-   - `npm test`
-
-## Recommended Execution Order
-
-If only one agent is available:
-
-1. Batch 1
-2. Batch 5
-3. Batch 2
-4. Batch 3
-5. Batch 4
-
-If multiple agents are available:
-
-- Run Batches 1, 2, 3, 4, and 5 in parallel.
-- Keep the final integration pass single-owner.
-
-## Explicitly Deferred Easy-ish Work
-
-These are reasonable follow-ons, but not part of this PRD because they either widen scope or reduce parallel cleanliness:
-
-- `DOLLAR`, `FIXED`
-- `TEXT`
-- `MODE.MULT`
-- `PERCENTILE*`, `QUARTILE*`, `PERCENTRANK*`
-- `LOOKUP`
-- `ARRAY_CONSTRAIN`, `FLATTEN`, `SPLIT`, `JOIN`
-- `SUMX2MY2`, `SUMX2PY2`, `SUMXMY2`
+- `docs/formula-function-unsupported/conversion-parsing.md`
+- `docs/formula-function-unsupported/stat-1-descriptives-rank.md`
+- `docs/formula-function-unsupported/stat-4-regression-forecast-variance.md`
+- `docs/formula-function-unsupported/stat-2-distributions-a.md`
+- `docs/formula-function-unsupported/fin-1-tvm-cashflow.md`
+- `docs/formula-function-unsupported/fin-2-depreciation.md`
 

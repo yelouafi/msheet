@@ -1,5 +1,5 @@
 import { afterEach, describe, it, vi } from "vitest";
-import { err, ErrorType, runAuditCase, type AuditFormulaCase } from "./harness";
+import { err, ErrorType, runAuditCase, type AuditFormulaCase } from "../harness";
 
 function inferDigits(source: string) {
   const normalized = source.toLowerCase();
