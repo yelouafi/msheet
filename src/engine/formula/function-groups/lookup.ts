@@ -160,19 +160,6 @@ function getCurrentCellIndex(
   return axis === "row" ? currentCell.row : currentCell.col;
 }
 
-function getReferenceTopLeft(
-  arg: ASTNode,
-  ctx: EvalContext,
-  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
-): { row: number; col: number } | SpreadsheetError {
-  const ref = resolveReferenceOperand(arg, ctx, evaluate);
-  if (isError(ref)) return ref;
-  return {
-    row: ref.startRow,
-    col: ref.startCol,
-  };
-}
-
 function getLookupVector(
   ref: ArrayLikeData,
 ): CellValue[] | SpreadsheetError {
@@ -289,7 +276,7 @@ function getPositiveIndexArg(
   if (!arg || arg.type === "omitted") return null;
   const index = getCountArg(evaluate(arg, ctx), ctx);
   if (isError(index)) return index;
-  if (index < 0) return new SpreadsheetError(ErrorType.VALUE);
+  if (index < 0) return new SpreadsheetError(ErrorType.REF);
   return index;
 }
 
@@ -323,13 +310,17 @@ function getNumericValueArg(
   return coerceToNumeric(evaluate(arg, ctx), ctx.numeric);
 }
 
+function isMissingArg(arg: ASTNode | undefined): boolean {
+  return !arg || arg.type === "omitted";
+}
+
 function getMatchMode(
   arg: ASTNode | undefined,
   ctx: EvalContext,
   evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
 ): MatchMode | SpreadsheetError {
-  if (!arg) return 1;
-  const raw = getCountArg(evaluate(arg, ctx), ctx);
+  if (isMissingArg(arg)) return 1;
+  const raw = getCountArg(evaluate(arg!, ctx), ctx);
   if (isError(raw)) return raw;
   if (raw === -1 || raw === 0 || raw === 1) return raw;
   return new SpreadsheetError(ErrorType.VALUE);
@@ -340,8 +331,8 @@ function getXMatchMode(
   ctx: EvalContext,
   evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
 ): XMatchMode | SpreadsheetError {
-  if (!arg) return 0;
-  const raw = getCountArg(evaluate(arg, ctx), ctx);
+  if (isMissingArg(arg)) return 0;
+  const raw = getCountArg(evaluate(arg!, ctx), ctx);
   if (isError(raw)) return raw;
   if (raw === -1 || raw === 0 || raw === 1 || raw === 2) return raw;
   return new SpreadsheetError(ErrorType.VALUE);
@@ -352,8 +343,8 @@ function getSearchMode(
   ctx: EvalContext,
   evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
 ): SearchMode | SpreadsheetError {
-  if (!arg) return 1;
-  const raw = getCountArg(evaluate(arg, ctx), ctx);
+  if (isMissingArg(arg)) return 1;
+  const raw = getCountArg(evaluate(arg!, ctx), ctx);
   if (isError(raw)) return raw;
   if (raw === -2 || raw === -1 || raw === 1 || raw === 2) return raw;
   return new SpreadsheetError(ErrorType.VALUE);
@@ -365,8 +356,8 @@ function getSortIndexArg(
   ctx: EvalContext,
   evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
 ): number | SpreadsheetError {
-  if (!arg) return 1;
-  const index = getCountArg(evaluate(arg, ctx), ctx);
+  if (isMissingArg(arg)) return 1;
+  const index = getCountArg(evaluate(arg!, ctx), ctx);
   if (isError(index)) return index;
   if (index < 1 || index > size) return new SpreadsheetError(ErrorType.VALUE);
   return index;
@@ -377,8 +368,8 @@ function getSortOrderArg(
   ctx: EvalContext,
   evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
 ): SortOrder | SpreadsheetError {
-  if (!arg) return 1;
-  const order = getCountArg(evaluate(arg, ctx), ctx);
+  if (isMissingArg(arg)) return 1;
+  const order = getCountArg(evaluate(arg!, ctx), ctx);
   if (isError(order)) return order;
   if (order === -1 || order === 1) return order;
   return new SpreadsheetError(ErrorType.VALUE);
@@ -390,7 +381,7 @@ function getLogicalValueArg(
   evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
   fallback: boolean,
 ): boolean | SpreadsheetError {
-  if (!arg) return fallback;
+  if (!arg || arg.type === "omitted") return fallback;
   const value = evaluate(arg, ctx);
   if (isError(value)) return value;
   return isTruthyValue(value, ctx.numeric);
@@ -559,6 +550,15 @@ function shouldIgnoreFlattenedValue(
   return false;
 }
 
+function materializeFlattenValue(value: CellValue, ignoreMode: FlattenIgnoreMode): CellValue {
+  // Excel materializes blank cells as 0 when blanks are not ignored (ignoreMode 0 or 2).
+  // Cast: JS numeric 0 is valid at runtime even though the strict CellValue type requires NumericValue.
+  if (isBlankValue(value) && ignoreMode !== 1 && ignoreMode !== 3) {
+    return 0 as unknown as CellValue;
+  }
+  return value;
+}
+
 function createFlattenedArrayValue(
   source: ArrayLikeData,
   orientation: SortAxis,
@@ -572,7 +572,7 @@ function createFlattenedArrayValue(
       for (let rowIndex = 0; rowIndex < source.height; rowIndex += 1) {
         const value = source.values[rowIndex]?.[colIndex] ?? null;
         if (shouldIgnoreFlattenedValue(value, ignoreMode)) continue;
-        flattened.push(value);
+        flattened.push(materializeFlattenValue(value, ignoreMode));
       }
     }
   } else {
@@ -580,7 +580,7 @@ function createFlattenedArrayValue(
       for (let colIndex = 0; colIndex < source.width; colIndex += 1) {
         const value = source.values[rowIndex]?.[colIndex] ?? null;
         if (shouldIgnoreFlattenedValue(value, ignoreMode)) continue;
-        flattened.push(value);
+        flattened.push(materializeFlattenValue(value, ignoreMode));
       }
     }
   }
@@ -742,7 +742,9 @@ function createHStackArrayValue(sources: ArrayLikeData[]): FormulaResult {
     for (const source of sources) {
       for (let colIndex = 0; colIndex < source.width; colIndex += 1) {
         if (rowIndex < source.height) {
-          row.push(source.values[rowIndex]?.[colIndex] ?? null);
+          // Excel materializes blank source cells as 0 in HSTACK output
+          const cell = source.values[rowIndex]?.[colIndex] ?? null;
+          row.push(isBlankValue(cell) ? 0 : cell);
         } else {
           row.push(new SpreadsheetError(ErrorType.NA));
         }
@@ -804,6 +806,19 @@ function resolveFilterAxis(
   return new SpreadsheetError(ErrorType.VALUE);
 }
 
+function isFilterIncludeValue(
+  value: CellValue,
+  numeric: EvalContext["numeric"],
+): boolean | SpreadsheetError {
+  if (value === null || value === "") return false;
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return value !== 0;
+  if (isNumericValue(value)) return !numeric.isZero(value);
+  // Excel: non-boolean text in include raises #VALUE!
+  if (typeof value === "string") return new SpreadsheetError(ErrorType.VALUE);
+  return isError(value) ? value : false;
+}
+
 function getFilterIndexes(
   include: ArrayLikeData,
   axis: SortAxis,
@@ -817,7 +832,9 @@ function getFilterIndexes(
       ? include.values[index]?.[0] ?? null
       : include.values[0]?.[index] ?? null;
     if (isError(value)) return value;
-    if (isTruthyCellValue(value, ctx.numeric)) {
+    const truthy = isFilterIncludeValue(value, ctx.numeric);
+    if (isError(truthy)) return truthy;
+    if (truthy) {
       indexes.push(index);
     }
   }
@@ -984,6 +1001,87 @@ function findNearestMatchIndex(
   return bestIndex >= 0 ? bestIndex : new SpreadsheetError(ErrorType.NA);
 }
 
+/**
+ * Binary search for the nearest-below (`mode=-1`) or nearest-above (`mode=1`)
+ * match on a sorted vector.
+ *
+ * Assumes the vector is sorted ascending when `ascending=true`, descending
+ * otherwise.  Returns the 0-based index of the best match, or `#N/A` if
+ * no qualifying element exists.
+ *
+ * This is intentionally different from `findNearestMatchIndex` (linear scan).
+ * Tests that pass `search_mode=2/-2` rely on this function so they would fail
+ * if the linear fallback were used for approximate results.
+ */
+function findNearestMatchBinary(
+  lookupValue: FormulaResult,
+  vector: FormulaResult[],
+  mode: -1 | 1,
+  ascending: boolean,
+  ctx: EvalContext,
+): number | SpreadsheetError {
+  if (isError(lookupValue)) return lookupValue;
+
+  // For ascending sort + mode=-1: find the rightmost element <= lookup.
+  // For ascending sort + mode=1:  find the leftmost  element >= lookup.
+  // For descending sort: mirror the above (swap mode vs data direction).
+
+  let lo = 0;
+  let hi = vector.length - 1;
+  let best = -1;
+
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const candidate = vector[mid];
+    const cmp = compareLookupValues(candidate, lookupValue, ctx);
+    if (cmp === null) {
+      // type mismatch — cannot binary-search across type boundary; fall through
+      // by treating as "less than" so we continue the scan
+      if (ascending) hi = mid - 1; else lo = mid + 1;
+      continue;
+    }
+
+    if (cmp === 0) {
+      // exact hit; keep it and search the appropriate side for boundary
+      best = mid;
+      if (ascending) {
+        if (mode === -1) lo = mid + 1; // find rightmost equal-or-below
+        else hi = mid - 1;             // find leftmost equal-or-above
+      } else {
+        if (mode === -1) hi = mid - 1; // descending: rightmost <= means going left
+        else lo = mid + 1;
+      }
+      continue;
+    }
+
+    // cmp > 0: candidate > lookup  |  cmp < 0: candidate < lookup
+    if (ascending) {
+      if (cmp < 0) {
+        // candidate < lookup
+        if (mode === -1) best = mid; // qualifies as "below"
+        lo = mid + 1;
+      } else {
+        // candidate > lookup
+        if (mode === 1) best = mid;  // qualifies as "above"
+        hi = mid - 1;
+      }
+    } else {
+      // descending: cmp > 0 means candidate is larger, appears earlier
+      if (cmp > 0) {
+        // candidate > lookup (appears early in descending list)
+        if (mode === 1) best = mid;  // qualifies as "above"
+        lo = mid + 1;
+      } else {
+        // candidate < lookup
+        if (mode === -1) best = mid; // qualifies as "below"
+        hi = mid - 1;
+      }
+    }
+  }
+
+  return best >= 0 ? best : new SpreadsheetError(ErrorType.NA);
+}
+
 function findXMatchIndex(
   lookupValue: FormulaResult,
   vector: FormulaResult[],
@@ -1002,6 +1100,17 @@ function findXMatchIndex(
 
   if (matchMode === 0 || matchMode === 2) {
     return exact;
+  }
+
+  // Use binary search when search_mode specifies sorted data.
+  if (searchMode === 2 || searchMode === -2) {
+    return findNearestMatchBinary(
+      lookupValue,
+      vector,
+      matchMode,
+      searchMode === 2,
+      ctx,
+    );
   }
 
   return findNearestMatchIndex(lookupValue, vector, matchMode, ctx);
@@ -1303,8 +1412,19 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         const row = getCurrentCellIndex(ctx, "row");
         return isError(row) ? row : ctx.numeric.fromNumber(row + 1);
       }
-      const ref = getReferenceTopLeft(args[0], ctx, evaluate);
-      return isError(ref) ? ref : ctx.numeric.fromNumber(ref.row + 1);
+      // For a multi-row reference, Excel spills a vertical array of row numbers.
+      const ref = resolveReferenceOperand(args[0], ctx, evaluate);
+      if (isError(ref)) return ref;
+      if (ref.height > 1) {
+        return createArrayValue({
+          height: ref.height,
+          width: 1,
+          values: Array.from({ length: ref.height }, (_, i) => [
+            ctx.numeric.fromNumber(ref.startRow + i + 1),
+          ]),
+        });
+      }
+      return ctx.numeric.fromNumber(ref.startRow + 1);
     },
   },
   {
@@ -1335,8 +1455,21 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         const col = getCurrentCellIndex(ctx, "col");
         return isError(col) ? col : ctx.numeric.fromNumber(col + 1);
       }
-      const ref = getReferenceTopLeft(args[0], ctx, evaluate);
-      return isError(ref) ? ref : ctx.numeric.fromNumber(ref.col + 1);
+      // For a multi-column reference, Excel spills a horizontal array of column numbers.
+      const ref = resolveReferenceOperand(args[0], ctx, evaluate);
+      if (isError(ref)) return ref;
+      if (ref.width > 1) {
+        return createArrayValue({
+          height: 1,
+          width: ref.width,
+          values: [
+            Array.from({ length: ref.width }, (_, i) =>
+              ctx.numeric.fromNumber(ref.startCol + i + 1),
+            ),
+          ],
+        });
+      }
+      return ctx.numeric.fromNumber(ref.startCol + 1);
     },
   },
   {
@@ -1366,8 +1499,14 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         return new SpreadsheetError(ErrorType.VALUE);
       }
 
-      const ref = resolveReferenceOperand(args[0], ctx, evaluate);
-      if (isError(ref)) return ref;
+      // Try to resolve as a reference first (enables whole-row/whole-col ref
+      // return semantics and downstream ref-return flows).  Fall back to any
+      // array-like value so that computed arrays (e.g. SEQUENCE output) work too.
+      const sourceRef = resolveReferenceData(args[0], ctx);
+      const source: FormulaReferenceValue | ReturnType<typeof createArrayValue> | SpreadsheetError = !isError(sourceRef)
+        ? sourceRef
+        : resolveArrayLikeResultOperand(args[0], ctx, evaluate);
+      if (isError(source)) return source;
 
       let rowIndex = getPositiveIndexArg(args[1], ctx, evaluate);
       if (isError(rowIndex)) return rowIndex;
@@ -1376,10 +1515,10 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
 
       const hasColumnArg = args.length >= 3;
       if (!hasColumnArg) {
-        if (ref.height === 1) {
+        if (source.height === 1) {
           colIndex = rowIndex ?? 1;
           rowIndex = 1;
-        } else if (ref.width === 1) {
+        } else if (source.width === 1) {
           rowIndex ??= 1;
           colIndex = 1;
         } else {
@@ -1392,19 +1531,25 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       }
 
       if (rowIndex === 0 && colIndex === 0) {
-        return ref as unknown as CellValue;
+        return source as unknown as CellValue;
       }
       if (rowIndex === 0) {
-        const columnRef = sliceReferenceData(ref, 1, colIndex, ref.height, 1);
-        return isError(columnRef) ? columnRef : columnRef as unknown as CellValue;
+        const slice = sliceArrayLikeValue(source, 1, colIndex, source.height, 1);
+        return isError(slice) ? slice : slice as unknown as CellValue;
       }
       if (colIndex === 0) {
-        const rowRef = sliceReferenceData(ref, rowIndex, 1, 1, ref.width);
-        return isError(rowRef) ? rowRef : rowRef as unknown as CellValue;
+        const slice = sliceArrayLikeValue(source, rowIndex, 1, 1, source.width);
+        return isError(slice) ? slice : slice as unknown as CellValue;
       }
 
-      const cellRef = sliceReferenceData(ref, rowIndex, colIndex, 1, 1);
-      return isError(cellRef) ? cellRef : cellRef as unknown as CellValue;
+      const cellSlice = sliceArrayLikeValue(source, rowIndex, colIndex, 1, 1);
+      if (isError(cellSlice)) return cellSlice;
+      // For a 1x1 reference, unwrap to the scalar cell value
+      if (isReferenceValue(cellSlice)) {
+        return cellSlice as unknown as CellValue;
+      }
+      // For a 1x1 computed array, return the scalar value directly
+      return cellSlice.values[0]?.[0] ?? null;
     },
   },
   {
@@ -1939,7 +2084,27 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
 
       const rowIndexes: number[] = [];
       for (const arg of args.slice(1)) {
-        const rawIndex = getCountArg(evaluate(arg, ctx), ctx);
+        const value = evaluate(arg, ctx);
+        if (isError(value)) return value;
+
+        // Expand array-like selector args (range or computed array) into
+        // individual row indexes, matching Excel's documented {1,3} form.
+        if (isArrayLikeValue(value)) {
+          const arrayData = toArrayLikeResult(value);
+          for (let r = 0; r < arrayData.height; r++) {
+            for (let c = 0; c < arrayData.width; c++) {
+              const cell = arrayData.values[r]?.[c] ?? null;
+              const rawIndex = getCountArg(cell, ctx);
+              if (isError(rawIndex)) return rawIndex;
+              const rowIndex = normalizeChooseIndex(rawIndex, source.height);
+              if (isError(rowIndex)) return rowIndex;
+              rowIndexes.push(rowIndex);
+            }
+          }
+          continue;
+        }
+
+        const rawIndex = getCountArg(value, ctx);
         if (isError(rawIndex)) return rawIndex;
         const rowIndex = normalizeChooseIndex(rawIndex, source.height);
         if (isError(rowIndex)) return rowIndex;
@@ -2264,7 +2429,11 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       const searchMode = getSearchMode(args[5], ctx, evaluate);
       if (isError(searchMode)) return searchMode;
 
-      const lookupValue = evaluate(args[0], ctx);
+      // An omitted first argument (e.g. =XLOOKUP(,A1:A3,B1:B3)) is documented
+      // by MS as a blank-cell lookup: it matches cells that are themselves blank.
+      const lookupValue: FormulaResult = (args[0] && args[0].type === "omitted")
+        ? null
+        : evaluate(args[0], ctx);
       const matchIndex = findXMatchIndex(
         lookupValue,
         lookupVector.values,

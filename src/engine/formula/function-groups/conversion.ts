@@ -77,14 +77,35 @@ function getTemporalValue(
     value,
     ctx.locale,
     ctx.dateOrderPreference ?? "browser",
+    ctx.now,
   );
   return temporal ?? new SpreadsheetError(ErrorType.VALUE);
 }
 
-function getTimeFraction(serialNumber: number): number {
-  const wholeDays = Math.floor(serialNumber);
-  return serialNumber - wholeDays;
+function getTextOnlyTemporalValue(
+  value: CellValue,
+  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
+): { serialNumber: number; kind: TemporalInputKind } | SpreadsheetError {
+  // MS docs: DATEVALUE and TIMEVALUE require text input; numeric input returns #VALUE!
+  if (typeof value === "number" || isNumericValue(value)) {
+    return new SpreadsheetError(ErrorType.VALUE);
+  }
+  return getTemporalValue(value, ctx);
 }
+
+const SECONDS_PER_DAY = 24 * 60 * 60;
+
+function getTimeFraction(serialNumber: number): number {
+  // Round-trip through whole seconds to avoid floating-point precision loss
+  // that occurs when subtracting a large integer day offset from a combined serial.
+  const totalSeconds = Math.round(serialNumber * SECONDS_PER_DAY);
+  const secondsInDay = totalSeconds % SECONDS_PER_DAY;
+  return secondsInDay / SECONDS_PER_DAY;
+}
+
+// Currency symbols that VALUE should strip before numeric parsing (mirrors Excel's behaviour).
+// We strip a single leading symbol (e.g. "$", "€", "£", "¥") to allow "$1,000" → 1000.
+const CURRENCY_PREFIX_RE = /^[+\-]?[$€£¥]/;
 
 function parseScalarValue(
   value: CellValue,
@@ -93,6 +114,8 @@ function parseScalarValue(
   if (typeof value === "number" || isNumericValue(value)) return value;
 
   const text = coerceScalarToText(value, ctx.numeric);
+
+  // Try direct numeric parse first (handles plain numbers, percentages, scientific notation).
   const numeric = parseNumericInputWithSeparators(text, {
     locale: ctx.locale,
     decimalSeparator: ctx.decimalSeparator,
@@ -100,10 +123,22 @@ function parseScalarValue(
   });
   if (numeric) return numeric;
 
+  // Try stripping a leading currency symbol and re-parsing (e.g. "$1,000" → 1000).
+  if (CURRENCY_PREFIX_RE.test(text)) {
+    const stripped = text.replace(/^([+\-]?)([$€£¥])/, "$1");
+    const currencyNumeric = parseNumericInputWithSeparators(stripped, {
+      locale: ctx.locale,
+      decimalSeparator: ctx.decimalSeparator,
+      thousandsSeparator: ctx.thousandsSeparator,
+    });
+    if (currencyNumeric) return currencyNumeric;
+  }
+
   const temporal = parseTemporalInput(
     text,
     ctx.locale,
     ctx.dateOrderPreference ?? "browser",
+    ctx.now,
   );
   if (temporal) return ctx.numeric.fromNumber(temporal.serialNumber);
 
@@ -198,7 +233,7 @@ export const CONVERSION_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
       return liftUnary(value, (cell) => {
-        const temporal = getTemporalValue(cell, ctx);
+        const temporal = getTextOnlyTemporalValue(cell, ctx);
         if (isError(temporal)) return temporal;
         if (temporal.kind === "time") return new SpreadsheetError(ErrorType.VALUE);
         return ctx.numeric.fromNumber(Math.floor(temporal.serialNumber));
@@ -217,7 +252,7 @@ export const CONVERSION_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
       return liftUnary(value, (cell) => {
-        const temporal = getTemporalValue(cell, ctx);
+        const temporal = getTextOnlyTemporalValue(cell, ctx);
         if (isError(temporal)) return temporal;
         return ctx.numeric.fromNumber(getTimeFraction(temporal.serialNumber));
       });

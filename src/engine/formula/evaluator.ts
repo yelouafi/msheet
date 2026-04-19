@@ -11,6 +11,7 @@ import {
 import type { NumericBackend } from "../numeric";
 import type { DateOrderPreference } from "../temporal";
 import {
+  createArrayValue,
   createReferenceValue,
   type FormulaResult,
 } from "./reference-value";
@@ -103,6 +104,30 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
           return new SpreadsheetError(ErrorType.NAME, `Unknown function: ${node.sourceName}`);
         }
         return definition.impl(node.args, ctx, evaluate);
+      }
+
+      case "arrayConstant": {
+        // Evaluate each element and collect into a 2-D array.
+        const values: CellValue[][] = node.rows.map((row) =>
+          row.map((element) => {
+            const result = evaluate(element, ctx);
+            // Array constants may only contain scalar values. Reject nested
+            // arrays or range references (kind === "array" | "reference").
+            if (
+              result !== null &&
+              typeof result === "object" &&
+              "kind" in result &&
+              ((result as { kind: unknown }).kind === "array" ||
+                (result as { kind: unknown }).kind === "reference")
+            ) {
+              return new SpreadsheetError(ErrorType.VALUE);
+            }
+            return result as CellValue;
+          }),
+        );
+        const height = values.length;
+        const width = height > 0 ? values[0].length : 0;
+        return createArrayValue({ height, width, values });
       }
     }
   } catch {

@@ -1440,7 +1440,7 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 0, 10)).toBeCloseTo(3);
     expect(cellValue(engine, sheetId, 1, 10)).toBeCloseTo(3);
     expect(engine.getCellData(sheetId, 2, 10)?.value).toBeInstanceOf(SpreadsheetError);
-    expect((engine.getCellData(sheetId, 2, 10)?.value as SpreadsheetError).type).toBe(ErrorType.NUM);
+    expect((engine.getCellData(sheetId, 2, 10)?.value as SpreadsheetError).type).toBe(ErrorType.DIV0);
     expect(engine.getCellData(sheetId, 3, 10)?.value).toBeInstanceOf(SpreadsheetError);
     expect((engine.getCellData(sheetId, 3, 10)?.value as SpreadsheetError).type).toBe(ErrorType.NUM);
     expect(engine.getCellData(sheetId, 0, 10)?.spill).toEqual({

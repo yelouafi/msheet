@@ -3,7 +3,7 @@ import type { FormulaFunctionDefinition } from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { isNumericValue } from "../../numeric";
 import { liftUnary } from "../array-lifting";
-import type { FormulaResult } from "../reference-value";
+import { isArrayLikeValue, type FormulaResult } from "../reference-value";
 import { getCountArg } from "./shared";
 
 function liftInformationPredicate(
@@ -43,6 +43,35 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args) => {
       if (args.length !== 0) return new SpreadsheetError(ErrorType.VALUE);
       return new SpreadsheetError(ErrorType.NA);
+    },
+  },
+  {
+    id: "errortype",
+    canonicalName: "ERROR.TYPE",
+    category: "information",
+    localizedNames: {
+      en: ["ERROR.TYPE"],
+      fr: ["TYPE.ERREUR"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = evaluate(args[0], ctx);
+      const errorCodes: Partial<Record<ErrorType, number>> = {
+        [ErrorType.NULL]: 1,
+        [ErrorType.DIV0]: 2,
+        [ErrorType.VALUE]: 3,
+        [ErrorType.REF]: 4,
+        [ErrorType.NAME]: 5,
+        [ErrorType.NUM]: 6,
+        [ErrorType.NA]: 7,
+      };
+      return liftUnary(value, (cell) => {
+        if (!isError(cell)) return new SpreadsheetError(ErrorType.NA);
+        const code = errorCodes[cell.type];
+        return code === undefined
+          ? new SpreadsheetError(ErrorType.NA)
+          : ctx.numeric.fromNumber(code);
+      }, { propagateErrors: false });
     },
   },
   {
@@ -148,7 +177,8 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      return typeof evaluate(args[0], ctx) === "boolean";
+      const value = evaluate(args[0], ctx);
+      return liftInformationPredicate(value, (cell) => typeof cell === "boolean");
     },
   },
   {
@@ -191,7 +221,8 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      return typeof evaluate(args[0], ctx) !== "string";
+      const value = evaluate(args[0], ctx);
+      return liftInformationPredicate(value, (cell) => typeof cell !== "string");
     },
   },
   {
@@ -206,6 +237,7 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       if (args[0].type === "range") return ctx.numeric.fromNumber(64);
       const value = evaluate(args[0], ctx);
+      if (isArrayLikeValue(value)) return ctx.numeric.fromNumber(64);
       if (isError(value)) return ctx.numeric.fromNumber(16);
       if (typeof value === "string") return ctx.numeric.fromNumber(2);
       if (typeof value === "boolean") return ctx.numeric.fromNumber(4);

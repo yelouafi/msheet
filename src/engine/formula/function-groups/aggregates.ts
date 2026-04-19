@@ -2,7 +2,7 @@ import type { ASTNode } from "../ast";
 import type { CellValue } from "../../core/types";
 import type { FormulaFunctionDefinition } from "../function-definition";
 import { SpreadsheetError, ErrorType, isError, type ErrorType as SpreadsheetErrorType } from "../../core/errors";
-import { collectNumbers, getCountArg, sumNumbers } from "./shared";
+import { getCountArg, sumNumbers } from "./shared";
 import {
   coerceScalarToNumeric,
   coerceScalarToText,
@@ -14,6 +14,7 @@ import { parseTemporalInput } from "../../temporal";
 import { resolveBooleanLiteral } from "../localization";
 import {
   createReferenceValue,
+  isArrayValue,
   isReferenceValue,
   type FormulaResult,
   type FormulaReferenceValue,
@@ -201,6 +202,18 @@ function visitArgumentValues(
     }
 
     const value = evaluate(arg, ctx);
+    if (isArrayValue(value)) {
+      // Expand computed arrays elementwise, mirroring reference traversal.
+      for (let rowIndex = 0; rowIndex < value.height; rowIndex += 1) {
+        for (let colIndex = 0; colIndex < value.width; colIndex += 1) {
+          const cell = value.values[rowIndex]?.[colIndex] ?? null;
+          if (options.ignoreErrors && isError(cell)) continue;
+          const cellError = visit(arg, cell, { fromReference: true });
+          if (cellError) return cellError;
+        }
+      }
+      continue;
+    }
     if (options.ignoreErrors && isError(value)) continue;
     const error = visit(arg, value, { fromReference: false });
     if (error) return error;
@@ -209,25 +222,57 @@ function visitArgumentValues(
   return null;
 }
 
+/**
+ * Excel reference-range coercion rule: text and boolean values in referenced
+ * ranges (or computed arrays treated as ranges) are silently ignored, only real
+ * numbers / numeric-wrapper values are counted.  Direct scalar arguments
+ * (non-reference) still go through full coercion (booleans → 1/0, text
+ * numerals → number) — this matches SUM/MIN/MAX/PRODUCT semantics.
+ *
+ * Pass `ignoreDirectNonNumeric: true` to also skip booleans and text-numerals
+ * in direct arguments — this matches AVERAGE semantics where Excel says those
+ * arguments are not counted.
+ */
 function collectNumbersForAggregate(
   args: ASTNode[],
   ctx: AggregateEvalContext,
   evaluate: AggregateEvaluate,
-  options: AggregateTraversalOptions = {},
+  options: AggregateTraversalOptions & { ignoreDirectNonNumeric?: boolean } = {},
 ) {
-  if (!options.ignoreErrors && !options.ignoreNestedAggregates) {
-    return collectNumbers(args, ctx, evaluate);
-  }
-
   const numbers: ReturnType<AggregateEvalContext["numeric"]["fromNumber"]>[] = [];
-  const error = visitArgumentValues(args, ctx, evaluate, (_arg, value) => {
+  const error = visitArgumentValues(args, ctx, evaluate, (_arg, value, meta) => {
     if (value === null || value === "") return;
-    const numeric = coerceToNumeric(value, ctx.numeric);
-    if (isError(numeric)) {
-      if (typeof value === "string") return;
-      return numeric;
+
+    if (meta.fromReference) {
+      // Excel: skip text and boolean values from referenced ranges.
+      if (typeof value === "string" || typeof value === "boolean") return;
+      if (isError(value)) {
+        if (options.ignoreErrors) return;
+        return value;
+      }
+      const numeric = coerceScalarToNumeric(value, ctx.numeric);
+      if (isError(numeric)) return numeric;
+      numbers.push(numeric);
+    } else {
+      // Direct scalar argument.
+      if (isError(value)) {
+        if (options.ignoreErrors) return;
+        return value;
+      }
+      if (options.ignoreDirectNonNumeric) {
+        // AVERAGE: ignore direct booleans and text-numeral arguments.
+        if (typeof value === "boolean" || typeof value === "string") return;
+        if (isArrayValue(value)) return; // arrays handled by visitArgumentValues
+        const numeric = coerceScalarToNumeric(value, ctx.numeric);
+        if (isError(numeric)) return;
+        numbers.push(numeric);
+      } else {
+        // SUM / MIN / MAX / PRODUCT: coerce direct booleans and text numerals.
+        const numeric = coerceToNumeric(value, ctx.numeric);
+        if (isError(numeric)) return numeric;
+        numbers.push(numeric);
+      }
     }
-    numbers.push(numeric);
   }, options);
   if (error) return error;
   return numbers;
@@ -385,6 +430,16 @@ function buildCriteriaSpec(
   criteria: FormulaResult,
   ctx: AggregateEvalContext,
 ): CriteriaSpec {
+  // Excel: an empty (null) criteria reference is treated as 0, not as "".
+  if (criteria === null) {
+    return {
+      operator: "=",
+      kind: "number",
+      value: 0,
+      rawOperand: "0",
+    };
+  }
+
   if (isError(criteria)) {
     return {
       operator: "=",
@@ -524,6 +579,11 @@ function matchesCriteria(
 ): boolean {
   switch (spec.kind) {
     case "number": {
+      // Excel: blank (null) cells in criteria ranges are treated as 0 for
+      // numeric comparisons (documented for AVERAGEIFS, COUNTIFS, etc.).
+      if (value === null) {
+        return compareNumbers(spec.operator, 0, spec.value);
+      }
       const comparableNumber = getComparableNumber(value, ctx);
       if (comparableNumber !== null) {
         return compareNumbers(spec.operator, comparableNumber, spec.value);
@@ -637,7 +697,10 @@ function averageAggregate(
   evaluate: AggregateEvaluate,
   options: AggregateTraversalOptions = {},
 ): CellValue {
-  const nums = collectNumbersForAggregate(args, ctx, evaluate, options);
+  const nums = collectNumbersForAggregate(args, ctx, evaluate, {
+    ...options,
+    ignoreDirectNonNumeric: true,
+  });
   if (isError(nums)) return nums;
   if (nums.length === 0) return new SpreadsheetError(ErrorType.DIV0);
   return ctx.numeric.div(
@@ -690,32 +753,79 @@ function productAggregate(
   return product;
 }
 
+function medianAggregate(
+  args: ASTNode[],
+  ctx: AggregateEvalContext,
+  evaluate: AggregateEvaluate,
+  options: AggregateTraversalOptions = {},
+): CellValue {
+  const nums = collectNumbersForAggregate(args, ctx, evaluate, options);
+  if (isError(nums)) return nums;
+  if (nums.length === 0) return new SpreadsheetError(ErrorType.NUM);
+  const sorted = nums
+    .map((n) => ctx.numeric.toApproxNumber(n))
+    .sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  const median =
+    sorted.length % 2 === 1
+      ? sorted[mid]
+      : (sorted[mid - 1] + sorted[mid]) / 2;
+  return ctx.numeric.fromNumber(median);
+}
+
+function largeAggregate(
+  dataArgs: ASTNode[],
+  k: number,
+  ctx: AggregateEvalContext,
+  evaluate: AggregateEvaluate,
+  options: AggregateTraversalOptions = {},
+): CellValue {
+  if (k < 1) return new SpreadsheetError(ErrorType.NUM);
+  const nums = collectNumbersForAggregate(dataArgs, ctx, evaluate, options);
+  if (isError(nums)) return nums;
+  if (k > nums.length) return new SpreadsheetError(ErrorType.NUM);
+  const sorted = nums
+    .map((n) => ctx.numeric.toApproxNumber(n))
+    .sort((a, b) => b - a); // descending
+  return ctx.numeric.fromNumber(sorted[k - 1]);
+}
+
 function applyAggregateByCode(
   functionNum: number,
-  args: ASTNode[],
+  dataArgs: ASTNode[],
+  k: number | null,
   ctx: AggregateEvalContext,
   evaluate: AggregateEvaluate,
   options: AggregateTraversalOptions = {},
 ): CellValue {
   switch (functionNum) {
     case 1:
-      return averageAggregate(args, ctx, evaluate, options);
+      return averageAggregate(dataArgs, ctx, evaluate, options);
     case 2:
-      return countAggregate(args, ctx, evaluate, options);
+      return countAggregate(dataArgs, ctx, evaluate, options);
     case 3:
-      return countAAggregate(args, ctx, evaluate, options);
+      return countAAggregate(dataArgs, ctx, evaluate, options);
     case 4:
-      return maxAggregate(args, ctx, evaluate, options);
+      return maxAggregate(dataArgs, ctx, evaluate, options);
     case 5:
-      return minAggregate(args, ctx, evaluate, options);
+      return minAggregate(dataArgs, ctx, evaluate, options);
     case 6:
-      return productAggregate(args, ctx, evaluate, options);
+      return productAggregate(dataArgs, ctx, evaluate, options);
     case 9:
-      return sumAggregate(args, ctx, evaluate, options);
+      return sumAggregate(dataArgs, ctx, evaluate, options);
+    case 12:
+      return medianAggregate(dataArgs, ctx, evaluate, options);
+    case 14: {
+      if (k === null) return new SpreadsheetError(ErrorType.VALUE);
+      return largeAggregate(dataArgs, k, ctx, evaluate, options);
+    }
     default:
       return new SpreadsheetError(ErrorType.VALUE);
   }
 }
+
+// Function numbers that require an additional k argument (e.g. LARGE, SMALL).
+const K_ARG_FUNCTION_NUMS = new Set([14, 15]);
 
 function subtotalAggregate(
   args: ASTNode[],
@@ -726,7 +836,7 @@ function subtotalAggregate(
   const functionNum = getCountArg(evaluate(args[0], ctx), ctx);
   if (isError(functionNum)) return functionNum;
   const normalizedFunctionNum = functionNum >= 100 ? functionNum - 100 : functionNum;
-  return applyAggregateByCode(normalizedFunctionNum, args.slice(1), ctx, evaluate, {
+  return applyAggregateByCode(normalizedFunctionNum, args.slice(1), null, ctx, evaluate, {
     ignoreNestedAggregates: true,
   });
 }
@@ -744,10 +854,22 @@ function aggregateAggregate(
   if (isError(option)) return option;
   if (option < 0 || option > 7) return new SpreadsheetError(ErrorType.VALUE);
 
-  return applyAggregateByCode(functionNum, args.slice(2), ctx, evaluate, {
+  const traversalOptions: AggregateTraversalOptions = {
     ignoreErrors: option === 2 || option === 3 || option === 6 || option === 7,
     ignoreNestedAggregates: option >= 0 && option <= 3,
-  });
+  };
+
+  // k-arg functions: the last argument after the data range(s) is the rank k.
+  if (K_ARG_FUNCTION_NUMS.has(functionNum)) {
+    // Expect at least 4 args: function_num, option, ref, k
+    if (args.length < 4) return new SpreadsheetError(ErrorType.VALUE);
+    const kValue = getCountArg(evaluate(args[args.length - 1], ctx), ctx);
+    if (isError(kValue)) return kValue;
+    const dataArgs = args.slice(2, args.length - 1);
+    return applyAggregateByCode(functionNum, dataArgs, kValue, ctx, evaluate, traversalOptions);
+  }
+
+  return applyAggregateByCode(functionNum, args.slice(2), null, ctx, evaluate, traversalOptions);
 }
 
 function countIfAggregate(

@@ -12,6 +12,7 @@ import {
   buildDateTimeSerialFromDate,
   buildTimeSerial,
   getSerialDateParts,
+  parseTemporalInput,
 } from "../../temporal";
 
 const SECONDS_PER_DAY = 24 * 60 * 60;
@@ -38,6 +39,83 @@ function getScalarSerialNumberArg(
   const numeric = coerceScalarToNumeric(value, ctx.numeric);
   if (isError(numeric)) return numeric;
   return ctx.numeric.toApproxNumber(numeric);
+}
+
+/**
+ * Like getSerialNumberArg but additionally accepts text strings by parsing
+ * them as date/time text via parseTemporalInput. Used by HOUR, MINUTE, SECOND.
+ */
+function getSerialNumberArgWithTextFallback(
+  value: FormulaResult,
+  ctx: DateEvalContext,
+): number | SpreadsheetError {
+  if (typeof value === "string") {
+    const parsed = parseTemporalInput(
+      value,
+      ctx.locale,
+      ctx.dateOrderPreference ?? "mdy",
+      ctx.now,
+    );
+    if (parsed === null) return new SpreadsheetError(ErrorType.VALUE);
+    return parsed.serialNumber;
+  }
+  return getSerialNumberArg(value, ctx);
+}
+
+/**
+ * Like getWholeDateSerialArg but additionally accepts text strings by parsing
+ * them as date text via parseTemporalInput. Used by DAYS and DATEDIF.
+ */
+function getWholeDateSerialArgWithTextFallback(
+  value: FormulaResult,
+  ctx: DateEvalContext,
+): number | SpreadsheetError {
+  if (typeof value === "string") {
+    const parsed = parseTemporalInput(
+      value,
+      ctx.locale,
+      ctx.dateOrderPreference ?? "mdy",
+      ctx.now,
+    );
+    if (parsed === null || parsed.kind === "time") {
+      return new SpreadsheetError(ErrorType.VALUE);
+    }
+    return Math.trunc(parsed.serialNumber);
+  }
+  return getWholeDateSerialArg(value, ctx);
+}
+
+// Cumulative days at the start of each month in Excel's 366-day 1900 calendar.
+// EXCEL_1900_MONTH_START[i] = Excel doy of (month=i+1, day=1) - 1.
+// Feb has 29 days here because Excel's 1900 includes the fake 1900-02-29.
+const EXCEL_1900_MONTH_START = [0, 31, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335];
+
+/**
+ * Build an Excel-compatible date serial from year/month/day components,
+ * respecting the 1900 date system:
+ * - Years 0..1899 are treated as offsets from 1900 (year += 1900).
+ * - For year=1900 with a normal month (1..12), the Excel serial is computed
+ *   directly as Excel-doy = month_start + day, so day-overflow forms like
+ *   DATE(1900,1,60) and DATE(1900,3,0) correctly land on the fake 1900-02-29
+ *   (serial 60), matching Excel's 366-day 1900 calendar.
+ * - For year != 1900 (or month overflow that pushes out of 1900), fall back to
+ *   JS Date arithmetic and apply a -1 offset for engine serials 2..60 (the
+ *   engine's Jan 1..Feb 28 1900 range, which is one ahead of Excel's).
+ */
+function buildExcelDateSerial(year: number, month: number, day: number): number {
+  const effectiveYear = year < 1900 ? year + 1900 : year;
+
+  if (effectiveYear === 1900 && month >= 1 && month <= 12) {
+    const excelDoy = EXCEL_1900_MONTH_START[month - 1] + day;
+    if (excelDoy >= 1) return excelDoy;
+    // doy < 1 (negative-day underflow): fall through to standard arithmetic.
+  }
+
+  const serial = buildDateSerial(effectiveYear, month, day);
+  if (serial >= 2 && serial <= 60) {
+    return serial - 1;
+  }
+  return serial;
 }
 
 function liftUnaryDatePart(
@@ -71,6 +149,15 @@ function getWholeDateArg(
   ctx: DateEvalContext,
 ): Date | SpreadsheetError {
   const serial = getWholeDateSerialArg(value, ctx);
+  if (isError(serial)) return serial;
+  return getUtcDateFromSerial(serial);
+}
+
+function getWholeDateArgWithTextFallback(
+  value: FormulaResult,
+  ctx: DateEvalContext,
+): Date | SpreadsheetError {
+  const serial = getWholeDateSerialArgWithTextFallback(value, ctx);
   if (isError(serial)) return serial;
   return getUtcDateFromSerial(serial);
 }
@@ -241,7 +328,9 @@ function buildWeekendDaysFromNumber(code: number): WeekendDays | SpreadsheetErro
 }
 
 function buildWeekendDaysFromMask(mask: string): WeekendDays | SpreadsheetError {
-  if (mask.length !== 7 || /[^01]/.test(mask) || mask === "1111111") {
+  // Per MS docs: a mask of "1111111" is valid and means every day is a weekend,
+  // resulting in 0 business days for any date range.
+  if (mask.length !== 7 || /[^01]/.test(mask)) {
     return new SpreadsheetError(ErrorType.VALUE);
   }
 
@@ -551,7 +640,7 @@ function getWeekdayNumber(serial: number, returnType: number): number | Spreadsh
     case 17:
       return weekday + 1;
     default:
-      return new SpreadsheetError(ErrorType.VALUE);
+      return new SpreadsheetError(ErrorType.NUM);
   }
 }
 
@@ -576,8 +665,8 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (isError(month)) return month;
       const day = getCountArg(evaluate(args[2], ctx), ctx);
       if (isError(day)) return day;
-      if (year < 0) return new SpreadsheetError(ErrorType.VALUE);
-      return ctx.numeric.fromNumber(buildDateSerial(year, month, day));
+      if (year < 0) return new SpreadsheetError(ErrorType.NUM);
+      return ctx.numeric.fromNumber(buildExcelDateSerial(year, month, day));
     },
   },
   {
@@ -701,7 +790,7 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const serial = getSerialNumberArg(evaluate(args[0], ctx), ctx);
+      const serial = getSerialNumberArgWithTextFallback(evaluate(args[0], ctx), ctx);
       if (isError(serial)) return serial;
       return ctx.numeric.fromNumber(getSerialDateParts(serial).hours24);
     },
@@ -716,7 +805,7 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const serial = getSerialNumberArg(evaluate(args[0], ctx), ctx);
+      const serial = getSerialNumberArgWithTextFallback(evaluate(args[0], ctx), ctx);
       if (isError(serial)) return serial;
       return ctx.numeric.fromNumber(getSerialDateParts(serial).minutes);
     },
@@ -731,7 +820,7 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const serial = getSerialNumberArg(evaluate(args[0], ctx), ctx);
+      const serial = getSerialNumberArgWithTextFallback(evaluate(args[0], ctx), ctx);
       if (isError(serial)) return serial;
       return ctx.numeric.fromNumber(getSerialDateParts(serial).seconds);
     },
@@ -767,9 +856,9 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const endSerial = getWholeDateSerialArg(evaluate(args[0], ctx), ctx);
+      const endSerial = getWholeDateSerialArgWithTextFallback(evaluate(args[0], ctx), ctx);
       if (isError(endSerial)) return endSerial;
-      const startSerial = getWholeDateSerialArg(evaluate(args[1], ctx), ctx);
+      const startSerial = getWholeDateSerialArgWithTextFallback(evaluate(args[1], ctx), ctx);
       if (isError(startSerial)) return startSerial;
       return ctx.numeric.fromNumber(endSerial - startSerial);
     },
@@ -809,9 +898,9 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 3) return new SpreadsheetError(ErrorType.VALUE);
-      const startDate = getWholeDateArg(evaluate(args[0], ctx), ctx);
+      const startDate = getWholeDateArgWithTextFallback(evaluate(args[0], ctx), ctx);
       if (isError(startDate)) return startDate;
-      const endDate = getWholeDateArg(evaluate(args[1], ctx), ctx);
+      const endDate = getWholeDateArgWithTextFallback(evaluate(args[1], ctx), ctx);
       if (isError(endDate)) return endDate;
       const unit = getDateUnitArg(evaluate(args[2], ctx), ctx);
       if (isError(unit)) return unit;

@@ -350,6 +350,14 @@ describe("PERMUT - Microsoft Support", () => {
       "returns the number of 2-permutations of 5 (documents unimplemented PERMUT)",
       { formula: "=PERMUT(5,2)", expected: 20 },
     ],
+    [
+      "truncates both arguments before computing permutations",
+      { formula: "=PERMUT(5.9,2.1)", expected: 20 },
+    ],
+    [
+      "returns #NUM! when number is zero",
+      { formula: "=PERMUT(0,0)", expected: numError },
+    ],
   ]);
 });
 
@@ -358,6 +366,14 @@ describe("PERMUTATIONA - Microsoft Support", () => {
     [
       "returns the number of 2-permutations with repetition of 3 (documents unimplemented PERMUTATIONA)",
       { formula: "=PERMUTATIONA(3,2)", expected: 9 },
+    ],
+    [
+      "returns 1 for the zero-objects zero-chosen case",
+      { formula: "=PERMUTATIONA(0,0)", expected: 1 },
+    ],
+    [
+      "returns #NUM! when zero objects are asked to fill a positive-length permutation",
+      { formula: "=PERMUTATIONA(0,2)", expected: numError },
     ],
   ]);
 });

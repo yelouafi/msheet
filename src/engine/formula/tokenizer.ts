@@ -12,6 +12,9 @@ export function tokenize(
   const dialect = resolveFormulaDialect(options);
   const tokens: Token[] = [];
   let pos = 0;
+  // Track brace nesting depth so that ";" inside {…} can be emitted as
+  // Semicolon (array-row separator) rather than an unexpected-character error.
+  let braceDepth = 0;
 
   while (pos < input.length) {
     const ch = input[pos];
@@ -180,10 +183,27 @@ export function tokenize(
       case "&": tokens.push({ type: TokenType.Ampersand, value: "&", position: start }); pos++; break;
       case "(": tokens.push({ type: TokenType.LParen, value: "(", position: start }); pos++; break;
       case ")": tokens.push({ type: TokenType.RParen, value: ")", position: start }); pos++; break;
+      case "{":
+        braceDepth++;
+        tokens.push({ type: TokenType.LBrace, value: "{", position: start });
+        pos++;
+        break;
+      case "}":
+        if (braceDepth > 0) braceDepth--;
+        tokens.push({ type: TokenType.RBrace, value: "}", position: start });
+        pos++;
+        break;
       case ",":
       case ";":
         if (ch === dialect.argumentSeparator) {
           tokens.push({ type: TokenType.Comma, value: ch, position: start });
+          pos++;
+          break;
+        }
+        if (ch === ";" && braceDepth > 0) {
+          // Semicolon is the row separator inside array-constant literals when
+          // the dialect uses "," as its argument separator.
+          tokens.push({ type: TokenType.Semicolon, value: ";", position: start });
           pos++;
           break;
         }

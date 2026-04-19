@@ -78,3 +78,48 @@ describe("conformity audit coverage gate", () => {
     });
   }
 });
+
+describe("conformity audit coverage gate — parser invariants", () => {
+  it("parseFunctionNames includes rows whose impl cell says 'Not implemented'", () => {
+    // This verifies that the coverage gate enforces doc/test drift for
+    // documented-but-not-implemented functions, not just implemented ones.
+    // If 'Not implemented' rows were silently excluded, the gate would not
+    // catch the case where a function is removed from the test file.
+    const notImplementedDoc = `
+| Function | Impl | Excel Source | Status |
+| --- | --- | --- | --- |
+| MYFUNC | Not implemented | [MS](https://example.com) | Diverges |
+| REALFUNC | someImpl | [MS](https://example.com) | Aligned |
+`;
+    const names = parseFunctionNames(notImplementedDoc);
+    expect(names).toContain("MYFUNC");
+    expect(names).toContain("REALFUNC");
+  });
+
+  it("parseFunctionNames skips separator and header rows", () => {
+    const doc = `
+| Function | Impl | Status |
+| --- | --- | --- |
+| SOMEFUNC | impl | Aligned |
+`;
+    const names = parseFunctionNames(doc);
+    expect(names).toEqual(["SOMEFUNC"]);
+  });
+
+  it("parseFunctionNames skips rows with em-dash placeholders in the name cell", () => {
+    const doc = `
+| Function | Impl | Status |
+| --- | --- | --- |
+| VALID | impl | Aligned |
+| — | placeholder | N/A |
+`;
+    const names = parseFunctionNames(doc);
+    expect(names).toEqual(["VALID"]);
+  });
+
+  it("mentions detects a function name appearing in a formula string", () => {
+    const src = `it("test", () => runAuditCase({ formula: "=TEXTJOIN(\\",\\",TRUE,\\"a\\")", expected: "a" }));`;
+    expect(mentions(src, "TEXTJOIN")).toBe(true);
+    expect(mentions(src, "MISSINGFUNC")).toBe(false);
+  });
+});

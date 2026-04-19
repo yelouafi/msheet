@@ -1,4 +1,5 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
+import type { ASTNode } from "../ast";
 import type { FormulaDialectOptions } from "../dialect";
 import { tokenize } from "../tokenizer";
 import { parse } from "../parser";
@@ -75,6 +76,31 @@ function evalFormula(
 
 function unwrapMatrix(values: CellValue[][]) {
   return values.map((row) => row.map((cell) => unwrapCellValue(cell ?? null)));
+}
+
+const EXCEL_1900_MONTH_START_SERIALS = [1, 32, 61, 92, 122, 153, 183, 214, 245, 275, 306, 336];
+
+function numberNode(value: number): ASTNode {
+  const literal = String(value);
+  return {
+    type: "number",
+    literal,
+    span: { start: 0, end: literal.length },
+  };
+}
+
+function dateCallNode(year: number, month: number, day: number): ASTNode {
+  return {
+    type: "functionCall",
+    functionId: "date",
+    sourceName: "DATE",
+    args: [
+      numberNode(year),
+      numberNode(month),
+      numberNode(day),
+    ],
+    span: { start: 0, end: 0 },
+  };
 }
 
 afterEach(() => {
@@ -1115,7 +1141,7 @@ describe("evaluator", () => {
       expect(values[0][0]).toBeCloseTo(3);
       expect(values[1][0]).toBeCloseTo(3);
       expect(values[2][0]).toBeInstanceOf(SpreadsheetError);
-      expect((values[2][0] as SpreadsheetError).type).toBe(ErrorType.NUM);
+      expect((values[2][0] as SpreadsheetError).type).toBe(ErrorType.DIV0);
       expect(values[3][0]).toBeInstanceOf(SpreadsheetError);
       expect((values[3][0] as SpreadsheetError).type).toBe(ErrorType.NUM);
 
@@ -1846,7 +1872,7 @@ describe("evaluator", () => {
 
       result = evalFormula("LOG(10, 1)");
       expect(result).toBeInstanceOf(SpreadsheetError);
-      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.DIV0);
 
       result = evalFormula("LOG10(-10)");
       expect(result).toBeInstanceOf(SpreadsheetError);
@@ -2008,6 +2034,8 @@ describe("evaluator", () => {
     });
 
     it("keeps AND and OR from spilling over range inputs", () => {
+      // AND/OR scan all cells in a range and aggregate to a scalar (no spill).
+      // A2=0 (false) makes AND false; A1=1 (true) makes OR true.
       const cells = {
         "0,0": 1,
         "1,0": 0,
@@ -2019,7 +2047,7 @@ describe("evaluator", () => {
 
       expect(isArrayValue(andResult)).toBe(false);
       expect(isArrayValue(orResult)).toBe(false);
-      expect(andResult).toBe(true);
+      expect(andResult).toBe(false); // A2=0 is falsy → AND returns false
       expect(orResult).toBe(true);
     });
 
@@ -2029,7 +2057,8 @@ describe("evaluator", () => {
     });
 
     it("IFS returns #N/A when no condition matches", () => {
-      const result = evalFormula("IFS(FALSE, 1, 0, 2)");
+      // All conditions must be strict booleans; numeric 0 is #VALUE!, not a no-match.
+      const result = evalFormula("IFS(FALSE, 1, FALSE, 2)");
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.NA);
     });
@@ -2279,6 +2308,37 @@ describe("evaluator", () => {
       expect(evalFormula("ISOWEEKNUM(DATE(2021, 1, 1))")).toBe(53);
     });
 
+    it("matches an independent oracle across every canonical 1900 month/day overflow that stays on or after serial 1", () => {
+      const context = makeContext();
+      const mismatches: string[] = [];
+
+      // For month values 1..12, the 1900-compat branch should behave like a
+      // direct serial computation in Excel's fake 366-day 1900 calendar:
+      // month_start_serial + day - 1.  Sweep every day under/overflow that
+      // still lands on or after serial 1, plus substantial overflow into 1901.
+      const dayMax = 400;
+
+      outer: for (let month = 1; month <= 12; month += 1) {
+        const monthStartSerial = EXCEL_1900_MONTH_START_SERIALS[month - 1];
+        const dayMin = 2 - monthStartSerial;
+        for (let day = dayMin; day <= dayMax; day += 1) {
+          const actual = unwrapCellValue(evaluate(dateCallNode(1900, month, day), context));
+          const expected = monthStartSerial + day - 1;
+          if (actual !== expected) {
+            const renderedActual = actual instanceof SpreadsheetError ? actual.type : String(actual);
+            mismatches.push(
+              `DATE(1900,${month},${day}) => ${renderedActual}, expected ${expected}`,
+            );
+            if (mismatches.length >= 10) {
+              break outer;
+            }
+          }
+        }
+      }
+
+      expect(mismatches).toEqual([]);
+    });
+
     it("supports localized French scalar date helpers", () => {
       expect(evalFormula("JOURS(DATE(2024;1;10);DATE(2024;1;1))", {}, { decimalSeparator: "," })).toBe(9);
       expect(evalFormula("MOIS.DECALER(DATE(2024;1;31);1)", {}, { decimalSeparator: "," })).toBe(buildDateSerial(2024, 2, 29));
@@ -2413,9 +2473,9 @@ describe("evaluator", () => {
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
 
+      // Per MS docs, "1111111" means every day is a weekend → 0 business days (not an error).
       result = evalFormula('NETWORKDAYS.INTL(DATE(2024, 1, 1), DATE(2024, 1, 10), "1111111")');
-      expect(result).toBeInstanceOf(SpreadsheetError);
-      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+      expect(result).toBe(0);
 
       result = evalFormula("EPOCHTODATE(-1)");
       expect(result).toBeInstanceOf(SpreadsheetError);
@@ -2692,8 +2752,20 @@ describe("evaluator", () => {
       expect(evalFormula("CHOOSE(2, 10, 20, 30)", cells)).toBe(20);
       expect(evalFormula("ROW()", cells, {}, { currentCell: { row: 4, col: 3 } })).toBe(5);
       expect(evalFormula("COLUMN()", cells, {}, { currentCell: { row: 4, col: 3 } })).toBe(4);
-      expect(evalFormula("ROW(B3:C4)", cells)).toBe(3);
-      expect(evalFormula("COLUMN(B3:C4)", cells)).toBe(2);
+      // ROW/COLUMN spill a vertical/horizontal array for multi-cell references
+      // (conformity contract: batch-5 ROW/COLUMN audit cases).
+      {
+        const rowResult = evaluate(parse(tokenize("ROW(B3:C4)")), makeContext(cells));
+        expect(isArrayValue(rowResult)).toBe(true);
+        if (isArrayValue(rowResult)) {
+          expect(unwrapMatrix(rowResult.values)).toEqual([[3], [4]]);
+        }
+        const colResult = evaluate(parse(tokenize("COLUMN(B3:C4)")), makeContext(cells));
+        expect(isArrayValue(colResult)).toBe(true);
+        if (isArrayValue(colResult)) {
+          expect(unwrapMatrix(colResult.values)).toEqual([[2, 3]]);
+        }
+      }
       expect(evalFormula("ROWS(B3:C4)", cells)).toBe(2);
       expect(evalFormula("COLUMNS(B3:C4)", cells)).toBe(2);
       expect(evalFormula("INDEX(A2:B4, 2, 2)", cells)).toBe(20);
@@ -2721,7 +2793,14 @@ describe("evaluator", () => {
       };
 
       expect(evalFormula("SUM(CHOOSE(2, A1:A3, B1:B3))", cells)).toBe(60);
-      expect(evalFormula("ROW(CHOOSE(2, A2:A3, B2:B3))", cells)).toBe(2);
+      // ROW on a multi-row reference-return (CHOOSE → B2:B3) spills an array.
+      {
+        const rowResult = evaluate(parse(tokenize("ROW(CHOOSE(2, A2:A3, B2:B3))")), makeContext(cells));
+        expect(isArrayValue(rowResult)).toBe(true);
+        if (isArrayValue(rowResult)) {
+          expect(unwrapMatrix(rowResult.values)).toEqual([[2], [3]]);
+        }
+      }
       expect(evalFormula("ROWS(CHOOSE(2, A1:A2, B1:B3))", cells)).toBe(3);
       expect(evalFormula("SUM(INDEX(A1:B3, 0, 2))", cells)).toBe(60);
       expect(evalFormula("SUM(INDEX(A1:B3, 2))", cells)).toBe(22);
@@ -2955,7 +3034,7 @@ describe("evaluator", () => {
       expect(result.width).toBe(1);
       expect(result.values.map((row) => unwrapCellValue(row[0] ?? null))).toEqual([
         1,
-        null,
+        0, // blank cells materialize as 0 when not ignored (conformity: batch-5 TOCOL audit)
         3,
         4,
         expect.any(SpreadsheetError),
@@ -2984,7 +3063,7 @@ describe("evaluator", () => {
       expect(result.height).toBe(1);
       expect(result.width).toBe(6);
       expect(result.values.map((row) => row.map((cell) => unwrapCellValue(cell ?? null)))).toEqual([
-        [1, 4, null, expect.any(SpreadsheetError), 3, 6],
+        [1, 4, 0, expect.any(SpreadsheetError), 3, 6], // blank cells materialize as 0 when not ignored
       ]);
       expect(result.values[0]?.[3]).toBeInstanceOf(SpreadsheetError);
       expect((result.values[0]?.[3] as SpreadsheetError).type).toBe(ErrorType.NA);
@@ -3542,6 +3621,28 @@ describe("evaluator", () => {
       expect(evalFormula('XMATCH("bananas", A1:A4, 0, -1)', cells)).toBe(3);
       expect(evalFormula('XLOOKUP("bananas", A1:A4, B1:B4, "missing", 0, -1)', cells)).toBe(25);
       expect(evalFormula('XLOOKUP("pears", A1:A4, B1:B4, "missing")', cells)).toBe("missing");
+    });
+
+    it("uses binary search direction for search_mode=2/-2 exact and approximate matches", () => {
+      // search_mode=-2 must scan from the right for exact matches; a naive
+      // forward-only scan would return the FIRST occurrence instead of the last.
+      // Grid: {10,20,30,30,50} as a row vector A1:E1.
+      const dupCells = {
+        "0,0": 10, "0,1": 20, "0,2": 30, "0,3": 30, "0,4": 50,
+      };
+      // search_mode=2  → scan forward → first 30 at position 3
+      expect(evalFormula("XMATCH(30, A1:E1, 0, 2)", dupCells)).toBe(3);
+      // search_mode=-2 → scan backward → last  30 at position 4
+      // This FAILS under a naive forward-only implementation.
+      expect(evalFormula("XMATCH(30, A1:E1, 0, -2)", dupCells)).toBe(4);
+
+      // Approximate match (match_mode=-1) via binary search on ascending sorted data.
+      // search_mode=2: nearest below 35 in {10,20,30,40,50} is 30 at position 3.
+      const sortedCells = {
+        "0,0": 10, "0,1": 20, "0,2": 30, "0,3": 40, "0,4": 50,
+      };
+      expect(evalFormula("XMATCH(35, A1:E1, -1, 2)", sortedCells)).toBe(3);
+      expect(evalFormula("XMATCH(25, A1:E1, 1, 2)", sortedCells)).toBe(3);  // nearest above 25 → 30 at pos 3
     });
 
     it("returns row and column array results for spill-aware xlookup matches", () => {

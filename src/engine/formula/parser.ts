@@ -5,6 +5,7 @@ import { Token, TokenType } from "./tokens";
 import { letterToCol } from "../core/cell-address";
 import { resolveFunctionDefinition } from "./functions";
 import { resolveBooleanLiteral } from "./localization";
+import type { ArrayConstantNode } from "./ast";
 
 export function parse(tokens: Token[]): ASTNode {
   let pos = 0;
@@ -25,6 +26,8 @@ export function parse(tokens: Token[]): ASTNode {
       || functionId === "scan"
       || functionId === "tocol"
       || functionId === "torow"
+      || functionId === "unique"
+      || functionId === "xlookup"
     );
   }
 
@@ -124,6 +127,126 @@ export function parse(tokens: Token[]): ASTNode {
       return { type: "unaryOp", op, operand, span: { start: opTok.position, end: operand.span.end } };
     }
     return parsePrimary();
+  }
+
+  /**
+   * Parse an array-constant literal that starts with `{`.
+   * Grammar (Excel semantics):
+   *   array-constant  = "{" row { ";" row } "}"
+   *   row             = element { "," element }
+   *   element         = ["+"|"-"] Number | String | Boolean | Error
+   */
+  function parseArrayConstant(): ArrayConstantNode {
+    const lbrace = advance(); // consume "{"
+    const rows: ASTNode[][] = [];
+    let currentRow: ASTNode[] = [];
+
+    // Empty array constant "{}" is not valid in Excel but we handle it
+    // gracefully rather than throwing.
+    if (peek().type !== TokenType.RBrace) {
+      while (true) {
+        currentRow.push(parseArrayConstantElement());
+
+        const next = peek();
+        if (next.type === TokenType.Comma) {
+          // Column separator — continue current row
+          advance();
+          continue;
+        }
+        if (next.type === TokenType.Semicolon) {
+          // Row separator — start a new row
+          advance();
+          rows.push(currentRow);
+          currentRow = [];
+          continue;
+        }
+        // RBrace or unexpected — stop
+        break;
+      }
+    }
+
+    rows.push(currentRow);
+    const rbrace = expect(TokenType.RBrace);
+
+    return {
+      type: "arrayConstant",
+      rows,
+      span: { start: lbrace.position, end: rbrace.position + 1 },
+    };
+  }
+
+  /**
+   * Parse a single element inside an array-constant literal.
+   * Allowed: Number, String, Boolean, Error, and unary +/- applied to Number.
+   */
+  function parseArrayConstantElement(): ASTNode {
+    const token = peek();
+
+    // Unary +/- applied to a number literal
+    if (token.type === TokenType.Plus || token.type === TokenType.Minus) {
+      const opTok = advance();
+      const numTok = peek();
+      if (numTok.type !== TokenType.Number) {
+        throw new Error(
+          `Expected number after unary ${opTok.value} in array constant at position ${opTok.position}`,
+        );
+      }
+      advance();
+      const inner: ASTNode = {
+        type: "number",
+        literal: numTok.value,
+        span: { start: numTok.position, end: numTok.position + numTok.value.length },
+      };
+      if (opTok.value === "-") {
+        return {
+          type: "unaryOp",
+          op: "-",
+          operand: inner,
+          span: { start: opTok.position, end: inner.span.end },
+        };
+      }
+      return { ...inner, span: { start: opTok.position, end: inner.span.end } };
+    }
+
+    if (token.type === TokenType.Number) {
+      advance();
+      return {
+        type: "number",
+        literal: token.value,
+        span: { start: token.position, end: token.position + token.value.length },
+      };
+    }
+
+    if (token.type === TokenType.String) {
+      advance();
+      return {
+        type: "string",
+        value: token.value,
+        span: { start: token.position, end: token.position + token.value.length + 2 },
+      };
+    }
+
+    if (token.type === TokenType.Boolean) {
+      advance();
+      return {
+        type: "boolean",
+        value: resolveBooleanLiteral(token.value) ?? false,
+        span: { start: token.position, end: token.position + token.value.length },
+      };
+    }
+
+    if (token.type === TokenType.Error) {
+      advance();
+      return {
+        type: "error",
+        errorType: token.value.toUpperCase() as ErrorType,
+        span: { start: token.position, end: token.position + token.value.length },
+      };
+    }
+
+    throw new Error(
+      `Unexpected token '${token.value}' in array constant at position ${token.position}`,
+    );
   }
 
   function parseCellRef(value: string, sheet?: string): CellRef {
@@ -268,6 +391,11 @@ export function parse(tokens: Token[]): ASTNode {
       const expr = parseExpression();
       const rp = expect(TokenType.RParen);
       return { ...expr, span: { start: lp.position, end: rp.position + 1 } };
+    }
+
+    // Array-constant literal: {elem, elem; elem, elem}
+    if (token.type === TokenType.LBrace) {
+      return parseArrayConstant();
     }
 
     throw new Error(

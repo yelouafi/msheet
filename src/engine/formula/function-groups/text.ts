@@ -1,11 +1,18 @@
 import type { CellValue } from "../../core/types";
 import type { FormulaFunctionDefinition } from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
-import { liftBinary, liftQuaternary, liftTernary, liftUnary } from "../array-lifting";
-import { coerceScalarToNumeric, coerceScalarToText } from "../coercion";
+import {
+  createLiftedArrayValue,
+  getLiftedElement,
+  liftBinary,
+  liftQuaternary,
+  liftTernary,
+  liftUnary,
+  resolveArrayLiftShape,
+} from "../array-lifting";
+import { coerceScalarToNumeric, coerceScalarToText, coerceToNumeric, coerceToText } from "../coercion";
 import type { EvalContext } from "../evaluator";
 import { isArrayLikeValue, type FormulaResult } from "../reference-value";
-import { getCountArg } from "./shared";
 
 const MAX_CONCAT_RESULT_LENGTH = 32767;
 const MAX_ROMAN_INPUT_LENGTH = 255;
@@ -62,6 +69,69 @@ function findTextPosition(
   const target = caseSensitive ? needle : needle.toLowerCase();
   const index = source.indexOf(target, start - 1);
   return index >= 0 ? index + 1 : new SpreadsheetError(ErrorType.VALUE);
+}
+
+/**
+ * Converts an Excel SEARCH wildcard pattern into a RegExp.
+ * Wildcards: ? matches any single character, * matches any sequence.
+ * ~ escapes the next character (~~, ~?, ~* become literal ~, ?, *).
+ * All patterns are treated case-insensitively (SEARCH is case-insensitive).
+ */
+function searchPatternToRegExp(pattern: string): RegExp {
+  let regexStr = "";
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i];
+    if (ch === "~" && i + 1 < pattern.length) {
+      // Escape the next character literally
+      regexStr += pattern[i + 1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      i++;
+    } else if (ch === "?") {
+      regexStr += "[\\s\\S]";
+    } else if (ch === "*") {
+      regexStr += "[\\s\\S]*";
+    } else {
+      regexStr += ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+  }
+  return new RegExp(regexStr, "i");
+}
+
+function searchPatternHasSpecialChars(pattern: string): boolean {
+  for (let i = 0; i < pattern.length; i++) {
+    if (pattern[i] === "~" || pattern[i] === "?" || pattern[i] === "*") {
+      return true;
+    }
+  }
+  return false;
+}
+
+function findTextPositionSearch(
+  needle: string,
+  haystack: string,
+  start: number,
+): number | SpreadsheetError {
+  if (start < 1 || start > haystack.length + 1) {
+    return new SpreadsheetError(ErrorType.VALUE);
+  }
+  if (needle === "") return start;
+
+  const searchIn = haystack.slice(start - 1);
+
+  // Use regex path whenever the pattern contains ~, ?, or * since tilde
+  // escaping must transform the pattern before searching even when there are
+  // no actual wildcards (e.g. "~?" should find a literal "?").
+  if (searchPatternHasSpecialChars(needle)) {
+    const re = searchPatternToRegExp(needle);
+    const match = re.exec(searchIn);
+    if (match === null) return new SpreadsheetError(ErrorType.VALUE);
+    return start + match.index;
+  }
+
+  // Plain case-insensitive search
+  const source = searchIn.toLowerCase();
+  const target = needle.toLowerCase();
+  const index = source.indexOf(target);
+  return index >= 0 ? start + index : new SpreadsheetError(ErrorType.VALUE);
 }
 
 function replaceNthOccurrence(
@@ -257,6 +327,196 @@ function liftTextWithTwoCounts(
   });
 }
 
+function pushTextJoinPart(
+  parts: string[],
+  text: string,
+  delimiter: string,
+  ignoreEmpty: boolean,
+): SpreadsheetError | null {
+  if (ignoreEmpty && text === "") return null;
+  parts.push(text);
+  const totalLength = parts.reduce(
+    (length, part, index) => length + part.length + (index > 0 ? delimiter.length : 0),
+    0,
+  );
+  if (totalLength > MAX_CONCAT_RESULT_LENGTH) {
+    return new SpreadsheetError(ErrorType.VALUE);
+  }
+  return null;
+}
+
+function appendTextJoinValue(
+  parts: string[],
+  value: FormulaResult,
+  delimiter: string,
+  ignoreEmpty: boolean,
+  ctx: EvalContext,
+): SpreadsheetError | null {
+  if (isArrayLikeValue(value)) {
+    for (const row of value.values) {
+      for (const cell of row) {
+        if (isError(cell)) return cell;
+        const lengthError = pushTextJoinPart(
+          parts,
+          coerceScalarToText(cell, ctx.numeric),
+          delimiter,
+          ignoreEmpty,
+        );
+        if (lengthError) return lengthError;
+      }
+    }
+    return null;
+  }
+
+  if (isError(value)) return value;
+  return pushTextJoinPart(parts, coerceScalarToText(value, ctx.numeric), delimiter, ignoreEmpty);
+}
+
+function validateTextBoundaryFlag(
+  value: CellValue,
+  ctx: EvalContext,
+): number | SpreadsheetError {
+  const flag = getLiftedCountArg(value, ctx);
+  if (isError(flag)) return flag;
+  if (flag !== 0 && flag !== 1) {
+    return new SpreadsheetError(ErrorType.VALUE);
+  }
+  return flag;
+}
+
+function findDelimiterOccurrences(
+  text: string,
+  delimiter: string,
+  caseInsensitive: boolean,
+): number[] {
+  const source = caseInsensitive ? text.toLowerCase() : text;
+  const target = caseInsensitive ? delimiter.toLowerCase() : delimiter;
+  const occurrences: number[] = [];
+  let startIndex = 0;
+
+  while (startIndex <= source.length - target.length) {
+    const index = source.indexOf(target, startIndex);
+    if (index < 0) break;
+    occurrences.push(index);
+    startIndex = index + Math.max(target.length, 1);
+  }
+
+  return occurrences;
+}
+
+function resolveTextBoundary(
+  text: string,
+  delimiter: string,
+  instance: number,
+  caseInsensitive: boolean,
+  matchEnd: boolean,
+  ifNotFound: CellValue,
+  returnAfterMatch: boolean,
+): CellValue {
+  if (text === "") return "";
+  if (instance === 0 || Math.abs(instance) > text.length) {
+    return new SpreadsheetError(ErrorType.VALUE);
+  }
+
+  if (delimiter === "") {
+    if (instance > 0) {
+      return returnAfterMatch ? text : "";
+    }
+    return returnAfterMatch ? "" : text;
+  }
+
+  const occurrences = findDelimiterOccurrences(text, delimiter, caseInsensitive);
+  if (matchEnd) {
+    occurrences.push(text.length);
+  }
+
+  if (Math.abs(instance) > occurrences.length) {
+    return ifNotFound;
+  }
+
+  const matchIndex = instance > 0
+    ? occurrences[instance - 1]
+    : occurrences[occurrences.length + instance];
+
+  if (returnAfterMatch) {
+    if (matchIndex === text.length) return "";
+    return text.slice(matchIndex + delimiter.length);
+  }
+  return text.slice(0, matchIndex);
+}
+
+function liftTextBoundary(
+  text: FormulaResult,
+  delimiter: FormulaResult,
+  instance: FormulaResult,
+  matchMode: FormulaResult,
+  matchEnd: FormulaResult,
+  ifNotFound: FormulaResult,
+  ctx: EvalContext,
+  returnAfterMatch: boolean,
+): FormulaResult {
+  const values = [text, delimiter, instance, matchMode, matchEnd, ifNotFound];
+  const shape = resolveArrayLiftShape(values);
+  if (isError(shape)) return shape;
+
+  const mapCell = (
+    textCell: CellValue,
+    delimiterCell: CellValue,
+    instanceCell: CellValue,
+    matchModeCell: CellValue,
+    matchEndCell: CellValue,
+    ifNotFoundCell: CellValue,
+  ): CellValue => {
+    const instanceValue = getLiftedCountArg(instanceCell, ctx);
+    if (isError(instanceValue)) return instanceValue;
+    const matchModeValue = validateTextBoundaryFlag(matchModeCell, ctx);
+    if (isError(matchModeValue)) return matchModeValue;
+    const matchEndValue = validateTextBoundaryFlag(matchEndCell, ctx);
+    if (isError(matchEndValue)) return matchEndValue;
+    return resolveTextBoundary(
+      coerceScalarToText(textCell, ctx.numeric),
+      coerceScalarToText(delimiterCell, ctx.numeric),
+      instanceValue,
+      matchModeValue === 1,
+      matchEndValue === 1,
+      ifNotFoundCell,
+      returnAfterMatch,
+    );
+  };
+
+  if (shape === null) {
+    if (values.some(isArrayLikeValue)) return new SpreadsheetError(ErrorType.VALUE);
+    if (isError(text)) return text;
+    if (isError(delimiter)) return delimiter;
+    if (isError(instance)) return instance;
+    if (isError(matchMode)) return matchMode;
+    if (isError(matchEnd)) return matchEnd;
+    return mapCell(text, delimiter, instance, matchMode, matchEnd, ifNotFound);
+  }
+
+  return createLiftedArrayValue(shape, (position) => {
+    const textCell = getLiftedElement(text, position.rowIndex, position.colIndex);
+    if (isError(textCell)) return textCell;
+    const delimiterCell = getLiftedElement(delimiter, position.rowIndex, position.colIndex);
+    if (isError(delimiterCell)) return delimiterCell;
+    const instanceCell = getLiftedElement(instance, position.rowIndex, position.colIndex);
+    if (isError(instanceCell)) return instanceCell;
+    const matchModeCell = getLiftedElement(matchMode, position.rowIndex, position.colIndex);
+    if (isError(matchModeCell)) return matchModeCell;
+    const matchEndCell = getLiftedElement(matchEnd, position.rowIndex, position.colIndex);
+    if (isError(matchEndCell)) return matchEndCell;
+    const ifNotFoundCell = getLiftedElement(ifNotFound, position.rowIndex, position.colIndex);
+    return mapCell(
+      textCell,
+      delimiterCell,
+      instanceCell,
+      matchModeCell,
+      matchEndCell,
+      ifNotFoundCell,
+    );
+  });
+}
+
 export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
     id: "arabic",
@@ -278,6 +538,64 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
   },
   {
+    id: "unichar",
+    canonicalName: "UNICHAR",
+    category: "text",
+    localizedNames: {
+      en: ["UNICHAR"],
+      fr: ["UNICHAR"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = evaluate(args[0], ctx);
+      return liftUnary(value, (cell) => {
+        const numeric = coerceScalarToNumeric(cell, ctx.numeric);
+        if (isError(numeric)) return numeric.type === ErrorType.VALUE
+          ? new SpreadsheetError(ErrorType.NA)
+          : numeric;
+        const code = Math.trunc(ctx.numeric.toApproxNumber(numeric));
+        if (code === 0 || code < 0 || code > 0x10FFFF) {
+          return new SpreadsheetError(ErrorType.VALUE);
+        }
+        if (code >= 0xD800 && code <= 0xDFFF) {
+          return new SpreadsheetError(ErrorType.NA);
+        }
+        return String.fromCodePoint(code);
+      });
+    },
+  },
+  {
+    id: "unicode",
+    canonicalName: "UNICODE",
+    category: "text",
+    localizedNames: {
+      en: ["UNICODE"],
+      fr: ["UNICODE"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const value = evaluate(args[0], ctx);
+      return liftUnary(value, (cell) => {
+        const text = coerceScalarToText(cell, ctx.numeric);
+        if (text === "") return new SpreadsheetError(ErrorType.VALUE);
+        const firstCodeUnit = text.charCodeAt(0);
+        if (firstCodeUnit >= 0xDC00 && firstCodeUnit <= 0xDFFF) {
+          return new SpreadsheetError(ErrorType.VALUE);
+        }
+        if (firstCodeUnit >= 0xD800 && firstCodeUnit <= 0xDBFF) {
+          const secondCodeUnit = text.charCodeAt(1);
+          if (!(secondCodeUnit >= 0xDC00 && secondCodeUnit <= 0xDFFF)) {
+            return new SpreadsheetError(ErrorType.VALUE);
+          }
+        }
+        const codePoint = text.codePointAt(0);
+        return codePoint === undefined
+          ? new SpreadsheetError(ErrorType.VALUE)
+          : ctx.numeric.fromNumber(codePoint);
+      });
+    },
+  },
+  {
     id: "char",
     canonicalName: "CHAR",
     category: "text",
@@ -291,7 +609,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       return liftUnary(value, (cell) => {
         const code = getLiftedCountArg(cell, ctx);
         if (isError(code)) return code;
-        if (code < 1 || code > 65535) return new SpreadsheetError(ErrorType.VALUE);
+        if (code < 1 || code > 255) return new SpreadsheetError(ErrorType.VALUE);
         return String.fromCharCode(code);
       });
     },
@@ -324,6 +642,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       fr: ["CONCATENER"],
     },
     impl: (args, ctx, evaluate) => {
+      if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
       const parts: string[] = [];
       for (const arg of args) {
         const value = evaluate(arg, ctx);
@@ -335,6 +654,91 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       return result.length > MAX_CONCAT_RESULT_LENGTH
         ? new SpreadsheetError(ErrorType.VALUE)
         : result;
+    },
+  },
+  {
+    id: "textjoin",
+    canonicalName: "TEXTJOIN",
+    category: "text",
+    localizedNames: {
+      en: ["TEXTJOIN"],
+      fr: ["JOINDRE.TEXTE"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 3) return new SpreadsheetError(ErrorType.VALUE);
+      const delimiter = evaluate(args[0], ctx);
+      if (isError(delimiter)) return delimiter;
+      const delimiterText = coerceToText(delimiter, ctx.numeric);
+
+      const ignoreEmptyValue = evaluate(args[1], ctx);
+      const ignoreEmptyNumeric = coerceToNumeric(ignoreEmptyValue, ctx.numeric);
+      if (isError(ignoreEmptyNumeric)) return ignoreEmptyNumeric;
+      const ignoreEmpty = !ctx.numeric.isZero(ignoreEmptyNumeric);
+
+      const parts: string[] = [];
+      for (let index = 2; index < args.length; index += 1) {
+        const value = evaluate(args[index], ctx);
+        const joinError = appendTextJoinValue(parts, value, delimiterText, ignoreEmpty, ctx);
+        if (joinError) return joinError;
+      }
+
+      return parts.join(delimiterText);
+    },
+  },
+  {
+    id: "textbefore",
+    canonicalName: "TEXTBEFORE",
+    category: "text",
+    localizedNames: {
+      en: ["TEXTBEFORE"],
+      fr: ["TEXTEAVANT"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 2 || args.length > 6) return new SpreadsheetError(ErrorType.VALUE);
+      const text = evaluate(args[0], ctx);
+      const delimiter = evaluate(args[1], ctx);
+      const instance = args.length >= 3 ? evaluate(args[2], ctx) : ctx.numeric.fromNumber(1);
+      const matchMode = args.length >= 4 ? evaluate(args[3], ctx) : ctx.numeric.fromNumber(0);
+      const matchEnd = args.length >= 5 ? evaluate(args[4], ctx) : ctx.numeric.fromNumber(0);
+      const ifNotFound = args.length >= 6 ? evaluate(args[5], ctx) : new SpreadsheetError(ErrorType.NA);
+      return liftTextBoundary(
+        text,
+        delimiter,
+        instance,
+        matchMode,
+        matchEnd,
+        ifNotFound,
+        ctx,
+        false,
+      );
+    },
+  },
+  {
+    id: "textafter",
+    canonicalName: "TEXTAFTER",
+    category: "text",
+    localizedNames: {
+      en: ["TEXTAFTER"],
+      fr: ["TEXTEAPRES"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 2 || args.length > 6) return new SpreadsheetError(ErrorType.VALUE);
+      const text = evaluate(args[0], ctx);
+      const delimiter = evaluate(args[1], ctx);
+      const instance = args.length >= 3 ? evaluate(args[2], ctx) : ctx.numeric.fromNumber(1);
+      const matchMode = args.length >= 4 ? evaluate(args[3], ctx) : ctx.numeric.fromNumber(0);
+      const matchEnd = args.length >= 5 ? evaluate(args[4], ctx) : ctx.numeric.fromNumber(0);
+      const ifNotFound = args.length >= 6 ? evaluate(args[5], ctx) : new SpreadsheetError(ErrorType.NA);
+      return liftTextBoundary(
+        text,
+        delimiter,
+        instance,
+        matchMode,
+        matchEnd,
+        ifNotFound,
+        ctx,
+        true,
+      );
     },
   },
   {
@@ -442,7 +846,9 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       return liftTextUnary(
         value,
         ctx,
-        (text) => text.trim().replace(/ +/g, " "),
+        // Excel TRIM only targets ASCII space (U+0020). It does not remove
+        // non-breaking spaces (U+00A0) or other Unicode whitespace characters.
+        (text) => text.replace(/^ +| +$/g, "").replace(/ +/g, " "),
       );
     },
   },
@@ -461,8 +867,15 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       return liftBinary(
         left,
         right,
-        (leftCell, rightCell) =>
-          coerceScalarToText(leftCell, ctx.numeric) === coerceScalarToText(rightCell, ctx.numeric),
+        (leftCell, rightCell) => {
+          // Excel EXACT compares text strings literally. When one argument is a
+          // number and the other is a text string (even one that looks like that
+          // number), Excel returns FALSE — it does not coerce numbers to text.
+          const leftIsText = typeof leftCell === "string";
+          const rightIsText = typeof rightCell === "string";
+          if (leftIsText !== rightIsText) return false;
+          return coerceScalarToText(leftCell, ctx.numeric) === coerceScalarToText(rightCell, ctx.numeric);
+        },
       );
     },
   },
@@ -573,17 +986,18 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
       const needle = evaluate(args[0], ctx);
       const haystack = evaluate(args[1], ctx);
-      if (args.length === 2) {
-        return liftFindLike(needle, haystack, ctx.numeric.fromNumber(1), ctx, false);
-      }
-      const startValue = evaluate(args[2], ctx);
-      return liftFindLike(
-        needle,
-        haystack,
-        startValue,
-        ctx,
-        false,
-      );
+      const startArg = args.length === 3 ? evaluate(args[2], ctx) : ctx.numeric.fromNumber(1);
+      return liftTernary(needle, haystack, startArg, (needleCell, haystackCell, startCell) => {
+        const startIndex = getLiftedCountArg(startCell, ctx);
+        if (isError(startIndex)) return startIndex;
+        const position = findTextPositionSearch(
+          coerceScalarToText(needleCell, ctx.numeric),
+          coerceScalarToText(haystackCell, ctx.numeric),
+          startIndex,
+        );
+        if (isError(position)) return position;
+        return ctx.numeric.fromNumber(position);
+      });
     },
   },
   {
@@ -683,6 +1097,41 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
       return liftUnary(value, (cell) => typeof cell === "string" ? cell : "");
+    },
+  },
+  {
+    id: "textsplit",
+    canonicalName: "TEXTSPLIT",
+    category: "text",
+    localizedNames: {
+      en: ["TEXTSPLIT"],
+      fr: ["TEXTSPLIT"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 2 || args.length > 6) return new SpreadsheetError(ErrorType.VALUE);
+      const textValue = evaluate(args[0], ctx);
+      if (isError(textValue)) return textValue;
+      const colDelimiterValue = evaluate(args[1], ctx);
+      if (isError(colDelimiterValue)) return colDelimiterValue;
+      const text = coerceToText(textValue, ctx.numeric);
+      const colDelimiter = coerceToText(colDelimiterValue, ctx.numeric);
+      const ignoreEmpty = args.length >= 4 && (() => {
+        const flag = evaluate(args[3], ctx);
+        if (isError(flag)) return flag;
+        const numeric = coerceToNumeric(flag, ctx.numeric);
+        if (isError(numeric)) return numeric;
+        return !ctx.numeric.isZero(numeric);
+      })();
+      if (isError(ignoreEmpty)) return ignoreEmpty;
+
+      const parts = text.split(colDelimiter);
+      const filtered = ignoreEmpty ? parts.filter((part) => part !== "") : parts;
+      return {
+        kind: "array",
+        height: 1,
+        width: filtered.length,
+        values: [filtered],
+      };
     },
   },
 ];

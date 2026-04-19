@@ -6,6 +6,17 @@ const ISO_DATE_RE = /^(\d{4})-(\d{1,2})-(\d{1,2})$/;
 const LOCALE_DATE_RE = /^(\d{1,4})([\/.-])(\d{1,4})\2(\d{1,4})$/;
 const TIME_RE = /^(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(AM|PM))?$/i;
 
+// Month-name date patterns: e.g. "22-MAY-2011", "22-Aug-2011", "5-JUL", "JUL-5-2011"
+// Accepts day-MonthName-year or day-MonthName (omitted year) or MonthName-day-year
+const MONTH_NAME_DATE_RE = /^(\d{1,2})[- ]([A-Za-z]{3,9})[- ](\d{2,4})$|^(\d{1,2})[- ]([A-Za-z]{3,9})$|^([A-Za-z]{3,9})[- ](\d{1,2})[- ](\d{2,4})$/;
+
+const MONTH_NAME_MAP: Record<string, number> = {
+  jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6,
+  jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
+  january: 1, february: 2, march: 3, april: 4, june: 6,
+  july: 7, august: 8, september: 9, october: 10, november: 11, december: 12,
+};
+
 export type DateOrder = "mdy" | "dmy" | "ymd";
 export type DateOrderPreference = "browser" | DateOrder;
 export type TemporalInputKind = "date" | "time" | "date-time";
@@ -45,10 +56,57 @@ function isValidDateParts(year: number, month: number, day: number): boolean {
   );
 }
 
+function parseMonthName(text: string): number | null {
+  return MONTH_NAME_MAP[text.toLowerCase()] ?? null;
+}
+
+function parseMonthNameDateParts(
+  text: string,
+  nowYear?: number,
+): { year: number; month: number; day: number } | null {
+  const m = text.match(MONTH_NAME_DATE_RE);
+  if (!m) return null;
+
+  let day: number;
+  let month: number;
+  let year: number;
+
+  if (m[1] !== undefined && m[2] !== undefined && m[3] !== undefined) {
+    // day-MonthName-year: "22-MAY-2011"
+    day = Number(m[1]);
+    const parsedMonth = parseMonthName(m[2]);
+    if (parsedMonth === null) return null;
+    month = parsedMonth;
+    const yearNum = Number(m[3]);
+    year = m[3].length === 2 ? normalizeTwoDigitYear(yearNum) : yearNum;
+  } else if (m[4] !== undefined && m[5] !== undefined) {
+    // day-MonthName (omitted year): "5-JUL"
+    day = Number(m[4]);
+    const parsedMonth = parseMonthName(m[5]);
+    if (parsedMonth === null) return null;
+    month = parsedMonth;
+    if (nowYear === undefined) return null;
+    year = nowYear;
+  } else if (m[6] !== undefined && m[7] !== undefined && m[8] !== undefined) {
+    // MonthName-day-year: "JUL-5-2011"
+    const parsedMonth = parseMonthName(m[6]);
+    if (parsedMonth === null) return null;
+    month = parsedMonth;
+    day = Number(m[7]);
+    const yearNum = Number(m[8]);
+    year = m[8].length === 2 ? normalizeTwoDigitYear(yearNum) : yearNum;
+  } else {
+    return null;
+  }
+
+  return isValidDateParts(year, month, day) ? { year, month, day } : null;
+}
+
 function parseDateParts(
   text: string,
   locale: TemporalLocaleInfo,
   dateOrderPreference: DateOrderPreference,
+  nowYear?: number,
 ): { year: number; month: number; day: number } | null {
   const isoMatch = text.match(ISO_DATE_RE);
   if (isoMatch) {
@@ -60,43 +118,55 @@ function parseDateParts(
   }
 
   const localeMatch = text.match(LOCALE_DATE_RE);
-  if (!localeMatch) return null;
+  if (localeMatch) {
+    const [, firstText, , secondText, thirdText] = localeMatch;
+    let yearText: string;
+    let monthText: string;
+    let dayText: string;
 
-  const [, firstText, , secondText, thirdText] = localeMatch;
-  let yearText: string;
-  let monthText: string;
-  let dayText: string;
-
-  const dateOrder = dateOrderPreference === "browser"
-    ? locale.dateOrder
-    : dateOrderPreference;
-
-  switch (dateOrder) {
-    case "dmy":
-      dayText = firstText;
-      monthText = secondText;
-      yearText = thirdText;
-      break;
-    case "ymd":
+    // If the first component has 4 digits it must be the year (YYYY/MM/DD or YYYY-MM-DD)
+    // regardless of locale date order preference.
+    const firstIsYear = firstText.length === 4 && Number(firstText) > 31;
+    if (firstIsYear) {
       yearText = firstText;
       monthText = secondText;
       dayText = thirdText;
-      break;
-    case "mdy":
-    default:
-      monthText = firstText;
-      dayText = secondText;
-      yearText = thirdText;
-      break;
+    } else {
+      const dateOrder = dateOrderPreference === "browser"
+        ? locale.dateOrder
+        : dateOrderPreference;
+
+      switch (dateOrder) {
+        case "dmy":
+          dayText = firstText;
+          monthText = secondText;
+          yearText = thirdText;
+          break;
+        case "ymd":
+          yearText = firstText;
+          monthText = secondText;
+          dayText = thirdText;
+          break;
+        case "mdy":
+        default:
+          monthText = firstText;
+          dayText = secondText;
+          yearText = thirdText;
+          break;
+      }
+    }
+
+    if (yearText.length !== 2 && yearText.length !== 4) return null;
+
+    const month = Number(monthText);
+    const day = Number(dayText);
+    const yearNumber = Number(yearText);
+    const year = yearText.length === 2 ? normalizeTwoDigitYear(yearNumber) : yearNumber;
+    if (isValidDateParts(year, month, day)) return { year, month, day };
   }
 
-  if (yearText.length !== 2 && yearText.length !== 4) return null;
-
-  const month = Number(monthText);
-  const day = Number(dayText);
-  const yearNumber = Number(yearText);
-  const year = yearText.length === 2 ? normalizeTwoDigitYear(yearNumber) : yearNumber;
-  return isValidDateParts(year, month, day) ? { year, month, day } : null;
+  // Try month-name formats: "22-MAY-2011", "22-Aug-2011", "5-JUL", "JUL-5-2011"
+  return parseMonthNameDateParts(text, nowYear);
 }
 
 function parseTimeParts(
@@ -223,15 +293,18 @@ export function parseTemporalInput(
   text: string,
   locale?: string,
   dateOrderPreference: DateOrderPreference = "browser",
+  now?: Date,
 ): ParsedTemporalInput | null {
   const localeInfo = resolveTemporalLocale(locale);
   const trimmed = text.trim();
   if (trimmed === "") return null;
 
+  const nowYear = now?.getFullYear();
+
   const splitMatch = trimmed.match(/^(.*?)[ T]+(.*)$/);
   if (splitMatch) {
     const [, dateText, timeText] = splitMatch;
-    const dateParts = parseDateParts(dateText, localeInfo, dateOrderPreference);
+    const dateParts = parseDateParts(dateText, localeInfo, dateOrderPreference, nowYear);
     const timeParts = parseTimeParts(timeText);
     if (dateParts && timeParts) {
       return {
@@ -243,7 +316,7 @@ export function parseTemporalInput(
     }
   }
 
-  const dateParts = parseDateParts(trimmed, localeInfo, dateOrderPreference);
+  const dateParts = parseDateParts(trimmed, localeInfo, dateOrderPreference, nowYear);
   if (dateParts) {
     return {
       kind: "date",

@@ -28,7 +28,7 @@ Generated: 2026-04-18
 - Normalized backlog in this report: 539 canonical worksheet functions across 13 categories.
 - Current coverage across that normalized backlog: 180 full + 2 partial.
 - Entirely missing worksheet-function families today: financial, database, engineering, and web/import.
-- Current implemented-function evidence sweep: 203 audited function rows across 9 batch reports, with the audit currently distributing them as 58 `Aligned`, 1 `Aligned (Google baseline)`, 72 `Mostly aligned`, 34 `Partially aligned`, 33 `Diverges`, and 5 `Needs deeper verification`.
+- Current implemented-function evidence sweep: 203 audited function rows across 9 batch reports, with the audit currently distributing them as 62 `Aligned`, 1 `Aligned (Google baseline)`, 108 `Mostly aligned`, 8 `Partially aligned`, 20 `Diverges`, and 4 `Needs deeper verification`.
 - Formula-platform groundwork now includes localized function names, locale-driven argument/decimal separators, locale-aware scalar parsing, volatile evaluation timestamps, an Excel-style spill foundation, array-lifted comparison evaluation, shared opt-in array-lifting helpers, split `CellValue` vs `FormulaResult` coercion helpers, a broader dynamic-array batch, and a much broader scalar-function lifting milestone: richer formula result types, `#SPILL!`, `#CALC!` for empty dynamic-array slices, spill projection from the anchor cell, spill-child dependency stabilization, implemented `FILTER` / `SORT` / `SORTBY` / `UNIQUE` / `CHOOSECOLS` / `CHOOSEROWS` / `TAKE` / `DROP` / `SEQUENCE` / `TRANSPOSE` / `HSTACK` / `VSTACK` / `TOCOL` / `TOROW` / `WRAPROWS` / `WRAPCOLS` / `MAKEARRAY` / `BYROW` / `BYCOL` / `MAP` / `REDUCE` / `SCAN`, lifted text/info helpers, lifted logical branching helpers, lifted binary operators, and lifted unary math/date/conversion/trig helpers.
 
 ### Category Summary
@@ -134,38 +134,40 @@ Note: category rows intentionally follow overlapping vendor buckets; the `Total`
 
 | Status | Count |
 | --- | ---: |
-| `Aligned` | 58 |
+| `Aligned` | 62 |
 | `Aligned (Google baseline)` | 1 |
-| `Mostly aligned` | 72 |
-| `Partially aligned` | 34 |
-| `Diverges` | 33 |
-| `Needs deeper verification` | 5 |
+| `Mostly aligned` | 108 |
+| `Partially aligned` | 8 |
+| `Diverges` | 20 |
+| `Needs deeper verification` | 4 |
 
 ### Batch Index
 
 | Batch | Scope | Functions | Status Mix | Report |
 | --- | --- | ---: | --- | --- |
-| 1 | Aggregates | 16 | `6 Mostly`, `7 Partially`, `3 Diverges` | [batch-1-aggregates.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-1-aggregates.md) |
-| 2 | Conversion + Date | 29 | `2 Aligned`, `1 Google baseline`, `13 Mostly`, `11 Partially`, `1 Diverges`, `1 Verify` | [batch-2-conversion-date.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-2-conversion-date.md) |
-| 3 | Information + Logical | 28 | `9 Aligned`, `4 Mostly`, `5 Partially`, `9 Diverges`, `1 Verify` | [batch-3-information-logical.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-3-information-logical.md) |
-| 4 | Text | 27 | `5 Aligned`, `9 Mostly`, `1 Partially`, `12 Diverges` | [batch-4-text.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-4-text.md) |
-| 5 | Lookup / Dynamic Arrays | 32 | `5 Aligned`, `16 Mostly`, `7 Partially`, `4 Diverges` | [batch-5-lookup-arrays.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-5-lookup-arrays.md) |
-| 6 | Classic Lookup / Match | 5 | `3 Mostly`, `2 Partially` | [batch-6-lookup-match.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-6-lookup-match.md) |
+| 1 | Aggregates | 16 | `14 Mostly`, `2 Diverges` | [batch-1-aggregates.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-1-aggregates.md) |
+| 2 | Conversion + Date | 29 | `2 Aligned`, `1 Google baseline`, `24 Mostly`, `1 Partially`, `1 Verify` | [batch-2-conversion-date.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-2-conversion-date.md) |
+| 3 | Information + Logical | 28 | `11 Aligned`, `9 Mostly`, `4 Partially`, `3 Diverges`, `1 Verify` | [batch-3-information-logical.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-3-information-logical.md) |
+| 4 | Text | 27 | `7 Aligned`, `12 Mostly`, `1 Partially`, `7 Diverges` | [batch-4-text.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-4-text.md) |
+| 5 | Lookup / Dynamic Arrays | 32 | `5 Aligned`, `22 Mostly`, `1 Partially`, `4 Diverges` | [batch-5-lookup-arrays.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-5-lookup-arrays.md) |
+| 6 | Classic Lookup / Match | 5 | `5 Mostly` | [batch-6-lookup-match.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-6-lookup-match.md) |
 | 7 | Math: Trig + Unary Numeric | 29 | `22 Aligned`, `6 Mostly`, `1 Verify` | [batch-7-math-trig-unary.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-7-math-trig-unary.md) |
-| 8 | Math: Rounding + Combinatorics | 26 | `8 Aligned`, `13 Mostly`, `1 Partially`, `3 Diverges`, `1 Verify` | [batch-8-math-rounding-combinatorics.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-8-math-rounding-combinatorics.md) |
+| 8 | Math: Rounding + Combinatorics | 26 | `8 Aligned`, `14 Mostly`, `1 Partially`, `3 Diverges` | [batch-8-math-rounding-combinatorics.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-8-math-rounding-combinatorics.md) |
 | 9 | Math: Logs + Random + Core Numeric | 11 | `7 Aligned`, `2 Mostly`, `1 Diverges`, `1 Verify` | [batch-9-math-core.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-9-math-core.md) |
 
 ### Highest-Priority Implemented-Function Gaps
 
-- Date-system compatibility is still the broadest foundational mismatch: pre-March-1900 behavior and the fake `1900-02-29` contract diverge across multiple date functions.
-- Aggregate coercion remains too broad for Excel parity, especially for referenced numeric text and referenced logical values.
-- `SUBTOTAL` and `AGGREGATE` row-visibility / filter-state semantics remain **under review**. They likely require evaluation-context metadata for hidden-row, filtered-row, and nested-aggregate state, so they are not part of the current automated remediation batch.
-- `SEARCH`, `CONCATENATE`, `TRIM`, `CHAR`, and `CODE` remain high-visibility text mismatches.
-- `INDEX`, approximate matching, and `XMATCH` / `XLOOKUP` binary-search modes still need lookup-semantics cleanup.
-- `FILTER` include-mask coercion is too permissive, and several remaining scalar-only helpers still diverge from Excel lifting behavior.
-- Numeric edge-contract mismatches remain in places where the docs are specific, especially `POWER`, reciprocal trig bounds, `ROUND`, and parts of the numeric error surface.
-- Engine-wide tokenizer support for `{a,b;c,d}` array-constant literals is still a real cross-cutting gap that affects multiple audited functions and examples.
-- Locale/OS parser coupling for `VALUE`, `DATEVALUE`, and `TIMEVALUE` remains a known secondary gap; our browser/override policy is acceptable for product direction, but it is not literal Excel parity.
+- `SUBTOTAL` and `AGGREGATE` row-visibility / filter-state semantics remain **under review**. Correct hidden-row, filtered-row, and nested-aggregate behavior requires evaluation-context metadata; not part of any current remediation batch.
+- `AGGREGATE` function_num coverage: `7/8/10/11/13/15–19` remain unimplemented.
+- Several unimplemented functions are documented-blockers in the batch evidence: `OFFSET`, `INDIRECT`, `RANDARRAY`, `EXPAND` (batch-5); `ISREF`, `ISFORMULA`, `ERROR.TYPE` (batch-3); `PERMUT`, `PERMUTATIONA` (batch-8); `TEXTJOIN`, `TEXTBEFORE`, `TEXTAFTER`, `TEXTSPLIT`, `UNICHAR`, `UNICODE` (batch-4).
+- `CEILING(-5,2)` contract contradiction in batch-8: MS docs say `#NUM!`; impl returns `-4`. Unresolved; requires a human policy decision.
+- `LAMBDA` direct-call form (`=LAMBDA(...)(1)`) is still a parser-level gap; cannot be expressed in the formula surface.
+- `CHOOSE` array `index_num` form is a parser/arch gap; only scalar `index_num` is supported.
+- `XLOOKUP` omitted-leading-arg form (`=XLOOKUP(,...)`) is still rejected at parse time.
+- `CODE` still uses JS UTF-16 code units for the `128..159` range; Windows-1252 glyphs differ.
+- Locale/OS parser coupling for `VALUE`, `DATEVALUE`, and `TIMEVALUE` remains a known secondary gap; browser/override policy is acceptable for product direction but is not literal Excel parity.
+- `POWER` overflow/invalid cases surface as `#VALUE!` instead of Excel-style numeric errors (`#NUM!`).
+- Approximate lookup ordering across mixed types (numbers, text, booleans) in `MATCH`, `VLOOKUP`, `HLOOKUP` still diverges from Excel's documented sort order.
 
 ## Unsupported-Function Evidence Set
 

@@ -11,7 +11,81 @@ import {
 } from "../array-lifting";
 import { coerceToNumeric, coerceToText, isTruthyCellValue, isTruthyValue } from "../coercion";
 import { isArrayLikeValue, type FormulaResult } from "../reference-value";
+import type { CellValue } from "../../core/types";
+import type { NumericBackend } from "../../numeric";
+import { isNumericValue } from "../../numeric";
 import { extractLambdaDefinition } from "../lambda";
+import type { ASTNode } from "../ast";
+
+/**
+ * AND/OR/XOR treat reference arguments per-cell (blanks/text ignored), but
+ * direct scalar arguments follow stricter rules: blank → FALSE, text → #VALUE!.
+ * The distinction comes from the original AST shape, not the evaluated value
+ * — a single-cell reference still counts as a reference.
+ */
+function isDirectScalarArg(arg: ASTNode): boolean {
+  return arg.type !== "cellRef" && arg.type !== "range";
+}
+
+/**
+ * Determine whether a scalar cell value counts as a logical input for AND/OR/XOR.
+ * Excel rules for range/array arguments:
+ *   - null (blank) → skip (do not count, do not error)
+ *   - boolean → logical value, count it
+ *   - number  → logical value (0 = false, non-zero = true), count it
+ *   - text    → skip (ignored in refs/arrays; error if passed as a direct scalar)
+ *   - error   → propagate immediately
+ * Returns null to mean "skip this cell".
+ */
+function extractLogicalFromCell(
+  cell: CellValue,
+  numeric: NumericBackend,
+): boolean | SpreadsheetError | null {
+  if (cell === null) return null; // blank – skip
+  if (isError(cell)) return cell;
+  if (typeof cell === "boolean") return cell;
+  if (typeof cell === "number") return cell !== 0;
+  if (isNumericValue(cell)) return !numeric.isZero(cell);
+  // text or anything else in a range is silently skipped
+  return null;
+}
+
+/**
+ * Scan all cells in an array-like or scalar value for logical inputs.
+ * Returns the collected boolean values, or a SpreadsheetError on the first
+ * encountered error cell, or #VALUE! if the argument is a direct text scalar.
+ */
+function collectLogicals(
+  value: FormulaResult,
+  numeric: NumericBackend,
+  isDirectArg: boolean,
+): boolean[] | SpreadsheetError {
+  if (isArrayLikeValue(value)) {
+    const found: boolean[] = [];
+    for (const row of value.values) {
+      for (const cell of row) {
+        const result = extractLogicalFromCell(cell, numeric);
+        if (result === null) continue; // skip blank/text
+        if (isError(result)) return result;
+        found.push(result);
+      }
+    }
+    return found;
+  }
+  // Scalar argument (literal or cell ref reduced to scalar)
+  const cell = value as CellValue;
+  if (isError(cell)) return cell;
+  if (typeof cell === "boolean") return [cell];
+  if (typeof cell === "number") return [cell !== 0];
+  if (isNumericValue(cell)) return [!numeric.isZero(cell)];
+  if (cell === null) {
+    // Reference cells: blanks are ignored. Direct scalars: blank → FALSE.
+    return isDirectArg ? [false] : [];
+  }
+  // Text from a reference: ignored. Direct text scalar: Excel returns #VALUE!.
+  if (!isDirectArg) return [];
+  return new SpreadsheetError(ErrorType.VALUE);
+}
 
 function valuesAreEqual(
   left: FormulaResult,
@@ -48,7 +122,11 @@ function liftIfsBranches(
         position.colIndex,
       );
       if (isError(conditionCell)) return conditionCell;
-      if (isTruthyCellValue(conditionCell, ctx.numeric)) {
+      // Excel requires each per-cell logical_test to be exactly TRUE or FALSE
+      if (typeof conditionCell !== "boolean") {
+        return new SpreadsheetError(ErrorType.VALUE, "IFS logical_test must be TRUE or FALSE");
+      }
+      if (conditionCell) {
         return getLiftedElement(values[index], position.rowIndex, position.colIndex);
       }
     }
@@ -227,11 +305,18 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       fr: ["ET"],
     },
     impl: (args, ctx, evaluate) => {
+      if (args.length === 0) return new SpreadsheetError(ErrorType.VALUE, "AND requires at least one argument");
+      let foundAny = false;
       for (const arg of args) {
         const value = evaluate(arg, ctx);
-        if (isError(value)) return value;
-        if (!isTruthyValue(value, ctx.numeric)) return false;
+        const logicals = collectLogicals(value, ctx.numeric, isDirectScalarArg(arg));
+        if (isError(logicals)) return logicals;
+        for (const b of logicals) {
+          foundAny = true;
+          if (!b) return false;
+        }
       }
+      if (!foundAny) return new SpreadsheetError(ErrorType.VALUE, "AND found no logical values");
       return true;
     },
   },
@@ -244,14 +329,19 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       fr: ["XOR"],
     },
     impl: (args, ctx, evaluate) => {
+      if (args.length === 0) return new SpreadsheetError(ErrorType.VALUE, "XOR requires at least one argument");
       let truthyCount = 0;
+      let foundAny = false;
       for (const arg of args) {
         const value = evaluate(arg, ctx);
-        if (isError(value)) return value;
-        if (isTruthyValue(value, ctx.numeric)) {
-          truthyCount += 1;
+        const logicals = collectLogicals(value, ctx.numeric, isDirectScalarArg(arg));
+        if (isError(logicals)) return logicals;
+        for (const b of logicals) {
+          foundAny = true;
+          if (b) truthyCount += 1;
         }
       }
+      if (!foundAny) return new SpreadsheetError(ErrorType.VALUE, "XOR found no logical values");
       return truthyCount % 2 === 1;
     },
   },
@@ -264,11 +354,18 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       fr: ["OU"],
     },
     impl: (args, ctx, evaluate) => {
+      if (args.length === 0) return new SpreadsheetError(ErrorType.VALUE, "OR requires at least one argument");
+      let foundAny = false;
       for (const arg of args) {
         const value = evaluate(arg, ctx);
-        if (isError(value)) return value;
-        if (isTruthyValue(value, ctx.numeric)) return true;
+        const logicals = collectLogicals(value, ctx.numeric, isDirectScalarArg(arg));
+        if (isError(logicals)) return logicals;
+        for (const b of logicals) {
+          foundAny = true;
+          if (b) return true;
+        }
       }
+      if (!foundAny) return new SpreadsheetError(ErrorType.VALUE, "OR found no logical values");
       return false;
     },
   },
@@ -298,7 +395,11 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
           arrayMode = true;
           continue;
         }
-        if (isTruthyValue(condition, ctx.numeric)) {
+        // Excel requires each logical_test to be exactly TRUE or FALSE
+        if (typeof condition !== "boolean") {
+          return new SpreadsheetError(ErrorType.VALUE, "IFS logical_test must be TRUE or FALSE");
+        }
+        if (condition) {
           return evaluate(args[index + 1], ctx);
         }
       }

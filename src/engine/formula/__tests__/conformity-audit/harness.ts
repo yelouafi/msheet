@@ -271,10 +271,22 @@ export function runAuditCase(caseSpec: AuditFormulaCase) {
         `${caseLabel}: expected numeric scalar close to ${caseSpec.expected.value}, got ${describeResult(result)}`,
       );
     }
-    expect(scalar, `${caseLabel}: approximate value`).toBeCloseTo(
-      caseSpec.expected.value,
-      caseSpec.expected.digits ?? 10,
-    );
+    const digits = caseSpec.expected.digits ?? 9;
+    const expected = caseSpec.expected.value;
+    // Tolerance policy: expected strings are rounded display values, so they carry an
+    // intrinsic rounding uncertainty of ±0.5·10^-N (where N = digits = decimal-place
+    // count of the expected string).  On top of that, we add a relative floor of 1e-9
+    // to handle large values where the display string itself has many significant digits.
+    // Full formula: absTol = 0.5·10^-digits + 1e-9·|expected|
+    const roundingUncertainty = 0.5 * Math.pow(10, -digits);
+    const relFloor = 1e-9;
+    const absTol = roundingUncertainty + relFloor * Math.abs(expected);
+    const actualDiff = Math.abs((scalar as number) - expected);
+    if (actualDiff > absTol) {
+      throw new Error(
+        `${caseLabel}: approximate value — expected ${expected} ± (rounding ${roundingUncertainty} + relative 1e-9), got ${scalar} (diff ${actualDiff})`,
+      );
+    }
     return;
   }
 
@@ -299,7 +311,21 @@ export function err(error: ErrorType): AuditErrorExpectation {
   return { kind: "error", error };
 }
 
-export function approx(value: number, digits = 10): AuditApproxExpectation {
+/**
+ * Approximate numeric matcher.
+ *
+ * `digits` is the number of decimal places present in the expected display string
+ * (e.g. "0.041666667" → digits=9, "5.73E-20" with explicit digits=21).
+ * Default is 9.
+ *
+ * Tolerance policy (accounts for rounded-display-string uncertainty):
+ *   absTol = 0.5·10^(-digits) + 1e-9·|expected|
+ *
+ * The first term (0.5·10^-digits) is the intrinsic rounding uncertainty of a
+ * value displayed with N decimal places.  The second term is a relative floor
+ * that preserves relative-tolerance semantics for large values.
+ */
+export function approx(value: number, digits = 9): AuditApproxExpectation {
   return { kind: "approx", value, digits };
 }
 

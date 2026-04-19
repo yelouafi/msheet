@@ -85,6 +85,18 @@ export interface FunctionCallNode {
   span: Span;
 }
 
+/**
+ * An Excel-style inline array constant such as `{1,2;3,4}`.
+ * Commas separate columns within a row; semicolons separate rows.
+ * Elements are restricted to literals and unary-sign-prefixed numbers.
+ */
+export interface ArrayConstantNode {
+  type: "arrayConstant";
+  /** rows[r][c] is the element at row r, column c */
+  rows: ASTNode[][];
+  span: Span;
+}
+
 export type ASTNode =
   | NumberLiteral
   | StringLiteral
@@ -97,4 +109,5 @@ export type ASTNode =
   | BinaryOpNode
   | UnaryOpNode
   | PostfixOpNode
-  | FunctionCallNode;
+  | FunctionCallNode
+  | ArrayConstantNode;

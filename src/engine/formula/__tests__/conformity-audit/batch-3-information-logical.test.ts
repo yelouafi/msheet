@@ -111,6 +111,7 @@ describe("conformity audit: batch 3 information and logical", () => {
     runCases([
       ["maps #DIV/0! to code 2", { formula: "=ERROR.TYPE(1/0)", expected: 2 }],
       ["maps #N/A to code 7", { formula: "=ERROR.TYPE(NA())", expected: 7 }],
+      ["maps #NAME? to code 5", { formula: "=ERROR.TYPE(_missing_name)", expected: 5 }],
       ["returns #N/A for a non-error argument", { formula: "=ERROR.TYPE(1)", expected: err(ErrorType.NA) }],
     ]);
   });

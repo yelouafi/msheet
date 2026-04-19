@@ -220,6 +220,10 @@ describe("conformity audit: batch 4 text", () => {
         "joins values with a delimiter while skipping empty strings",
         { formula: '=TEXTJOIN(",",TRUE,"a","","b")', expected: "a,b" },
       ],
+      [
+        "keeps empty cells when ignore_empty is FALSE",
+        { formula: '=TEXTJOIN(",",FALSE,A1:A3)', cells: { "0,0": "a", "1,0": null, "2,0": "b" }, expected: "a,,b" },
+      ],
     ]);
   });
 
@@ -229,6 +233,10 @@ describe("conformity audit: batch 4 text", () => {
         "returns the text before the first space",
         { formula: '=TEXTBEFORE("Jones Smith"," ")', expected: "Jones" },
       ],
+      [
+        "supports counting delimiters from the end with a negative instance",
+        { formula: '=TEXTBEFORE("Little red Riding Hood\'s red hood","red",-2)', expected: "Little " },
+      ],
     ]);
   });
 
@@ -237,6 +245,10 @@ describe("conformity audit: batch 4 text", () => {
       [
         "returns the text after the first space",
         { formula: '=TEXTAFTER("Jones Smith"," ")', expected: "Smith" },
+      ],
+      [
+        "can treat the end of the text as a delimiter",
+        { formula: '=TEXTAFTER("Socrates"," ",1,0,1)', expected: "" },
       ],
     ]);
   });
@@ -256,12 +268,14 @@ describe("conformity audit: batch 4 text", () => {
   describe("UNICHAR - Microsoft Support", () => {
     runCases([
       ["returns A for Unicode code point 65", { formula: "=UNICHAR(65)", expected: "A" }],
+      ["returns a supplementary-plane character for code point 128512", { formula: "=UNICHAR(128512)", expected: String.fromCodePoint(128512) }],
     ]);
   });
 
   describe("UNICODE - Microsoft Support", () => {
     runCases([
       ['returns 65 for "A"', { formula: '=UNICODE("A")', expected: 65 }],
+      ["returns the full code point for a supplementary-plane character", { formula: "=UNICODE(UNICHAR(128512))", expected: 128512 }],
     ]);
   });
 });
