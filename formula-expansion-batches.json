@@ -1,0 +1,331 @@
+{
+  "version": 1,
+  "source_documents": [
+    "FORMULA_GAP_REPORT.md",
+    "docs/formula-function-unsupported/README.md",
+    "docs/formula-function-unsupported/conversion-parsing.md",
+    "docs/formula-function-unsupported/eng-1-base-bit-special.md",
+    "docs/formula-function-unsupported/ref-info-lambda.md",
+    "docs/formula-function-unsupported/array-matrix-misc.md",
+    "docs/formula-function-unsupported/text-modern-legacy.md",
+    "docs/formula-function-unsupported/stat-1-descriptives-rank.md"
+  ],
+  "goals": [
+    "Add low-risk Excel-compatible functions first.",
+    "Keep implementation batches small enough for one agent context window.",
+    "Align batches to existing function-group ownership for parallel work.",
+    "Require deterministic conformity coverage for every function in scope."
+  ],
+  "non_goals": [
+    "Host-coupled or service-coupled functions.",
+    "High-complexity numerical families such as distributions, regression, matrix inversion, and finance.",
+    "Locale-heavy TEXT format-string work.",
+    "Regex functions before a regex-engine decision.",
+    "Google TO_* display-format functions."
+  ],
+  "shared_parallelization_rules": {
+    "feature_branches_should_not_edit": [
+      "FORMULA_GAP_REPORT.md",
+      "src/engine/formula/__tests__/conformity-audit/coverage-gate.test.ts"
+    ],
+    "final_integration_owner_updates": [
+      "FORMULA_GAP_REPORT.md",
+      "src/engine/formula/__tests__/conformity-audit/coverage-gate.test.ts",
+      "docs/formula-function-unsupported/*"
+    ],
+    "test_policy": [
+      "Every function gets at least one happy-path case.",
+      "Every function gets at least one edge or error-contract case.",
+      "Every relevant function gets at least one range, coercion, or spill case."
+    ]
+  },
+  "batches": [
+    {
+      "id": "batch-1-conversion-base-encoding",
+      "priority": "P1",
+      "primary_owner": "src/engine/formula/function-groups/conversion.ts",
+      "functions": [
+        "NUMBERVALUE",
+        "BIN2DEC",
+        "BIN2HEX",
+        "BIN2OCT",
+        "DEC2BIN",
+        "DEC2HEX",
+        "DEC2OCT",
+        "HEX2BIN",
+        "HEX2DEC",
+        "HEX2OCT",
+        "OCT2BIN",
+        "OCT2DEC",
+        "OCT2HEX"
+      ],
+      "why_easy": [
+        "NUMBERVALUE extends existing parsing helpers.",
+        "The base-conversion family can reuse BASE and DECIMAL helper logic.",
+        "The contracts are explicit and pattern-based."
+      ],
+      "write_scope": [
+        "src/engine/formula/function-groups/conversion.ts",
+        "src/engine/formula/__tests__/conformity-audit/batch-2-conversion-date.test.ts",
+        "src/engine/formula/__tests__/conformity-audit/batch-10-engineering-base-conversion.test.ts",
+        "docs/formula-function-conformity-audit/batch-10-engineering-base-conversion.md"
+      ],
+      "success_criteria": [
+        "NUMBERVALUE matches explicit separator, empty-string, whitespace, and repeated-percent behavior.",
+        "Base-conversion functions enforce documented ranges, places rules, and negative two's-complement outputs.",
+        "Invalid digits and out-of-range values return the documented error codes.",
+        "All functions are registered and evaluable through normal formula execution."
+      ],
+      "required_tests": [
+        "NUMBERVALUE: explicit separators, omitted separators, repeated percent, empty string, invalid separator order.",
+        "Base conversions: happy path, negative path, out-of-range path, invalid digit path, places-too-small path.",
+        "At least one round-trip per base family."
+      ],
+      "audit_plan": {
+        "existing_batches_to_extend": [
+          "batch-2-conversion-date"
+        ],
+        "new_batches_to_add": [
+          "batch-10-engineering-base-conversion"
+        ]
+      },
+      "parallel_safe_with": [
+        "batch-2-bitwise-step-helpers",
+        "batch-3-lookup-array-helpers",
+        "batch-4-text-representation",
+        "batch-5-aggregate-statistical-core"
+      ]
+    },
+    {
+      "id": "batch-2-bitwise-step-helpers",
+      "priority": "P1",
+      "primary_owner": "src/engine/formula/function-groups/math.ts",
+      "functions": [
+        "BITAND",
+        "BITOR",
+        "BITXOR",
+        "BITLSHIFT",
+        "BITRSHIFT",
+        "DELTA",
+        "GESTEP"
+      ],
+      "why_easy": [
+        "These are pure scalar numeric functions.",
+        "They have tight range contracts and almost no shape ambiguity.",
+        "They map cleanly into the existing math module."
+      ],
+      "write_scope": [
+        "src/engine/formula/function-groups/math.ts",
+        "src/engine/formula/__tests__/conformity-audit/batch-11-engineering-bitwise-step.test.ts",
+        "docs/formula-function-conformity-audit/batch-11-engineering-bitwise-step.md"
+      ],
+      "success_criteria": [
+        "Bitwise functions reject negative, non-integer, and >2^48-1 inputs.",
+        "Shift functions support negative shifts by flipping direction.",
+        "DELTA and GESTEP return numeric 1 or 0.",
+        "NUM vs VALUE error boundaries are explicit in tests."
+      ],
+      "required_tests": [
+        "Happy-path bitwise arithmetic.",
+        "Negative and non-integer rejection.",
+        "Negative shift-direction tests.",
+        "DELTA default-second-arg test.",
+        "GESTEP default-threshold and equality-edge test."
+      ],
+      "audit_plan": {
+        "existing_batches_to_extend": [],
+        "new_batches_to_add": [
+          "batch-11-engineering-bitwise-step"
+        ]
+      },
+      "parallel_safe_with": [
+        "batch-1-conversion-base-encoding",
+        "batch-3-lookup-array-helpers",
+        "batch-4-text-representation",
+        "batch-5-aggregate-statistical-core"
+      ]
+    },
+    {
+      "id": "batch-3-lookup-array-helpers",
+      "priority": "P2",
+      "primary_owner": "src/engine/formula/function-groups/lookup.ts",
+      "functions": [
+        "ADDRESS",
+        "MUNIT",
+        "TRIMRANGE"
+      ],
+      "why_easy": [
+        "ADDRESS is pure address formatting.",
+        "MUNIT is a simple identity-matrix constructor.",
+        "TRIMRANGE builds on existing array and spill infrastructure."
+      ],
+      "write_scope": [
+        "src/engine/formula/function-groups/lookup.ts",
+        "src/engine/formula/__tests__/conformity-audit/batch-5-lookup-arrays.test.ts",
+        "docs/formula-function-conformity-audit/batch-5-lookup-arrays.md"
+      ],
+      "success_criteria": [
+        "ADDRESS supports abs_num, A1 vs R1C1, and sheet quoting.",
+        "MUNIT returns the correct identity matrix shape and values.",
+        "TRIMRANGE trims only blank edges and treats empty-string cells as non-blank."
+      ],
+      "required_tests": [
+        "ADDRESS default and R1C1 cases.",
+        "ADDRESS invalid abs_num case.",
+        "MUNIT happy path and invalid dimension case.",
+        "TRIMRANGE leading and trailing trim cases.",
+        "TRIMRANGE fully blank range case.",
+        "TRIMRANGE empty-string non-blank case."
+      ],
+      "audit_plan": {
+        "existing_batches_to_extend": [
+          "batch-5-lookup-arrays"
+        ],
+        "new_batches_to_add": []
+      },
+      "parallel_safe_with": [
+        "batch-1-conversion-base-encoding",
+        "batch-2-bitwise-step-helpers",
+        "batch-4-text-representation",
+        "batch-5-aggregate-statistical-core"
+      ]
+    },
+    {
+      "id": "batch-4-text-representation",
+      "priority": "P2",
+      "primary_owner": "src/engine/formula/function-groups/text.ts",
+      "functions": [
+        "VALUETOTEXT",
+        "ARRAYTOTEXT"
+      ],
+      "why_easy": [
+        "These are serialization helpers, not parsing or regex features.",
+        "They can reuse existing coercion and array iteration paths.",
+        "Their strict-vs-concise behavior is well documented."
+      ],
+      "write_scope": [
+        "src/engine/formula/function-groups/text.ts",
+        "src/engine/formula/__tests__/conformity-audit/batch-4-text.test.ts",
+        "docs/formula-function-conformity-audit/batch-4-text.md"
+      ],
+      "success_criteria": [
+        "VALUETOTEXT supports concise and strict modes, including mode-specific error behavior.",
+        "ARRAYTOTEXT supports concise and strict array serialization.",
+        "Invalid format flags return VALUE.",
+        "Strict output is deterministic and correctly escaped."
+      ],
+      "required_tests": [
+        "VALUETOTEXT text, number, boolean, error, and invalid-format cases.",
+        "ARRAYTOTEXT concise and strict 2-D cases.",
+        "ARRAYTOTEXT scalar input case.",
+        "At least one strict-vs-concise difference assertion."
+      ],
+      "audit_plan": {
+        "existing_batches_to_extend": [
+          "batch-4-text"
+        ],
+        "new_batches_to_add": []
+      },
+      "parallel_safe_with": [
+        "batch-1-conversion-base-encoding",
+        "batch-2-bitwise-step-helpers",
+        "batch-3-lookup-array-helpers",
+        "batch-5-aggregate-statistical-core"
+      ]
+    },
+    {
+      "id": "batch-5-aggregate-statistical-core",
+      "priority": "P1",
+      "primary_owner": "src/engine/formula/function-groups/aggregates.ts",
+      "functions": [
+        "AVERAGEA",
+        "MAXA",
+        "MINA",
+        "MAXIFS",
+        "MINIFS",
+        "MEDIAN",
+        "LARGE",
+        "SMALL",
+        "MODE",
+        "MODE.SNGL",
+        "RANK",
+        "RANK.EQ",
+        "RANK.AVG",
+        "SUMPRODUCT",
+        "PERCENTOF"
+      ],
+      "why_easy": [
+        "The repo already has criteria parsing, wildcard handling, and aggregate traversal.",
+        "These functions are more about coercion and ordering than new platform work.",
+        "They are high value without entering distribution or regression complexity."
+      ],
+      "write_scope": [
+        "src/engine/formula/function-groups/aggregates.ts",
+        "src/engine/formula/__tests__/conformity-audit/batch-12-statistics-core.test.ts",
+        "docs/formula-function-conformity-audit/batch-12-statistics-core.md"
+      ],
+      "success_criteria": [
+        "A-variant coercion matches direct-argument vs referenced-range expectations.",
+        "MAXIFS and MINIFS reuse existing criteria semantics and no-match returns 0.",
+        "MEDIAN, LARGE, SMALL, MODE, and RANK functions honor documented tie and empty-input rules.",
+        "SUMPRODUCT enforces exact shape matching and treats text and blanks as zero.",
+        "PERCENTOF behaves as SUM(subset)/SUM(all) and returns DIV/0 when the denominator sum is zero."
+      ],
+      "required_tests": [
+        "A-variant coercion tests with booleans, text, empties, direct args, and ranges.",
+        "MAXIFS and MINIFS happy-path, wildcard, shape-mismatch, and no-match cases.",
+        "MEDIAN odd/even and no-numeric cases.",
+        "LARGE and SMALL valid and invalid k cases.",
+        "MODE and MODE.SNGL duplicate, tie, and no-duplicate cases.",
+        "RANK, RANK.EQ, and RANK.AVG ascending, descending, and tie cases.",
+        "SUMPRODUCT shape mismatch and text-blank coercion cases.",
+        "PERCENTOF scalar, range, and zero-denominator cases."
+      ],
+      "audit_plan": {
+        "existing_batches_to_extend": [],
+        "new_batches_to_add": [
+          "batch-12-statistics-core"
+        ]
+      },
+      "parallel_safe_with": [
+        "batch-1-conversion-base-encoding",
+        "batch-2-bitwise-step-helpers",
+        "batch-3-lookup-array-helpers",
+        "batch-4-text-representation"
+      ]
+    }
+  ],
+  "final_integration_pass": {
+    "owner": "single integrator",
+    "tasks": [
+      "Update coverage-gate.test.ts for newly-added audit batches.",
+      "Port implemented function rows out of docs/formula-function-unsupported/* into conformity docs.",
+      "Refresh FORMULA_GAP_REPORT.md counts and surfaced function lists.",
+      "Run npm run test:formula-conformity.",
+      "Run npm test."
+    ]
+  },
+  "explicitly_deferred": [
+    "DOLLAR",
+    "FIXED",
+    "TEXT",
+    "MODE.MULT",
+    "PERCENTILE",
+    "PERCENTILE.INC",
+    "PERCENTILE.EXC",
+    "QUARTILE",
+    "QUARTILE.INC",
+    "QUARTILE.EXC",
+    "PERCENTRANK",
+    "PERCENTRANK.INC",
+    "PERCENTRANK.EXC",
+    "LOOKUP",
+    "ARRAY_CONSTRAIN",
+    "FLATTEN",
+    "SPLIT",
+    "JOIN",
+    "SUMX2MY2",
+    "SUMX2PY2",
+    "SUMXMY2"
+  ]
+}

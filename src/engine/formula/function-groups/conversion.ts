@@ -145,7 +145,241 @@ function parseScalarValue(
   return new SpreadsheetError(ErrorType.VALUE);
 }
 
+// ---------------------------------------------------------------------------
+// Engineering base-conversion helpers (BIN/DEC/HEX/OCT families + NUMBERVALUE)
+// ---------------------------------------------------------------------------
+
+/** Parse a signed two's-complement string in the given base (bit width = 10 digits). */
+function parseTwosComplement(text: string, base: number): number {
+  // Only digits valid for the base are accepted.
+  const upper = text.toUpperCase();
+  const parsed = parseInt(upper, base);
+  if (isNaN(parsed)) return NaN;
+
+  // Determine whether the MSB is set (negative value).
+  const bitWidth = 10; // Excel always uses 10-digit two's complement
+  const maxUnsigned = Math.pow(base, bitWidth);
+  const halfUnsigned = maxUnsigned / 2;
+
+  if (parsed >= halfUnsigned) {
+    return parsed - maxUnsigned;
+  }
+  return parsed;
+}
+
+/** Validate that a string contains only valid digits for the given base. */
+function isValidBaseString(text: string, base: number): boolean {
+  if (text.length === 0 || text.length > 10) return false;
+  const validChars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ".slice(0, base);
+  const upper = text.toUpperCase();
+  for (const ch of upper) {
+    if (!validChars.includes(ch)) return false;
+  }
+  return true;
+}
+
+/**
+ * Format a signed integer in the given base using 10-digit two's complement for negatives.
+ * Returns #NUM! (as SpreadsheetError) if places is provided but too small.
+ */
+function formatTwosComplement(
+  value: number,
+  base: number,
+  places: number | null,
+): string | SpreadsheetError {
+  if (value < 0) {
+    // Two's complement: add base^10 to get the unsigned representation.
+    const unsigned = value + Math.pow(base, 10);
+    return unsigned.toString(base).toUpperCase();
+  }
+  const encoded = value.toString(base).toUpperCase();
+  if (places !== null) {
+    if (places < 1 || places > 10) return new SpreadsheetError(ErrorType.NUM);
+    if (places < encoded.length) return new SpreadsheetError(ErrorType.NUM);
+    return encoded.padStart(places, "0");
+  }
+  return encoded;
+}
+
+/** Get the optional places argument (1..10). Returns null if not provided. */
+function getPlacesArg(
+  args: Parameters<FormulaFunctionDefinition["impl"]>[0],
+  argIndex: number,
+  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
+  evaluate: Parameters<FormulaFunctionDefinition["impl"]>[2],
+): number | null | SpreadsheetError {
+  if (args.length <= argIndex) return null;
+  const raw = evaluate(args[argIndex], ctx);
+  const places = getTruncatedNumberArg(raw, ctx);
+  if (isError(places)) return places;
+  return places;
+}
+
+/** Build a "fromBase -> toBase" function definition. */
+function makeBaseConverter(
+  id: string,
+  canonicalName: string,
+  fromBase: number,
+  toBase: number,
+  decimalRange: [number, number], // [min, max] in decimal for the from-base input
+): FormulaFunctionDefinition {
+  return {
+    id,
+    canonicalName,
+    category: "conversion",
+    localizedNames: { en: [canonicalName] },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 1 || args.length > 2) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      // Get the input value
+      let inputValue: string | SpreadsheetError;
+      if (fromBase === 10) {
+        // Decimal input: treat as numeric
+        const num = getTruncatedNumberArg(evaluate(args[0], ctx), ctx);
+        if (isError(num)) return num;
+        if (num < decimalRange[0] || num > decimalRange[1]) {
+          return new SpreadsheetError(ErrorType.NUM);
+        }
+        const places = getPlacesArg(args, 1, ctx, evaluate);
+        if (isError(places)) return places;
+        return formatTwosComplement(num, toBase, places);
+      } else {
+        // String input for non-decimal bases
+        const raw = evaluate(args[0], ctx);
+        if (isError(raw)) return raw;
+        const textVal = coerceToText(raw, ctx.numeric).trim().toUpperCase();
+        if (!isValidBaseString(textVal, fromBase)) {
+          return new SpreadsheetError(ErrorType.NUM);
+        }
+        const decimal = parseTwosComplement(textVal, fromBase);
+        if (isNaN(decimal)) return new SpreadsheetError(ErrorType.NUM);
+
+        // If converting to decimal, just return the number
+        if (toBase === 10) {
+          const places = getPlacesArg(args, 1, ctx, evaluate);
+          if (isError(places)) return places;
+          // places is ignored for DEC output (no padding spec for decimal)
+          return ctx.numeric.fromNumber(decimal);
+        }
+
+        // Validate the intermediate decimal value is in the acceptable range for toBase
+        if (decimal < decimalRange[0] || decimal > decimalRange[1]) {
+          return new SpreadsheetError(ErrorType.NUM);
+        }
+
+        const places = getPlacesArg(args, 1, ctx, evaluate);
+        if (isError(places)) return places;
+        const result = formatTwosComplement(decimal, toBase, places);
+        if (isError(result)) return result;
+        return result;
+      }
+    },
+  };
+}
+
 export const CONVERSION_FUNCTIONS: FormulaFunctionDefinition[] = [
+  // -------------------------------------------------------------------------
+  // NUMBERVALUE
+  // -------------------------------------------------------------------------
+  {
+    id: "numbervalue",
+    canonicalName: "NUMBERVALUE",
+    category: "conversion",
+    localizedNames: { en: ["NUMBERVALUE"] },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 1 || args.length > 3) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+      const textVal = evaluate(args[0], ctx);
+      return liftUnary(textVal, (cell) => {
+        if (isError(cell)) return cell;
+        const text = coerceScalarToText(cell, ctx.numeric);
+
+        // Get optional separators
+        let decimalSep = ".";
+        let groupSep = ",";
+
+        if (args.length >= 2) {
+          const dRaw = evaluate(args[1], ctx);
+          if (isError(dRaw)) return dRaw;
+          const dText = coerceScalarToText(dRaw, ctx.numeric);
+          if (dText.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+          decimalSep = dText;
+        }
+        if (args.length >= 3) {
+          const gRaw = evaluate(args[2], ctx);
+          if (isError(gRaw)) return gRaw;
+          const gText = coerceScalarToText(gRaw, ctx.numeric);
+          if (gText.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+          groupSep = gText;
+        }
+
+        if (decimalSep === groupSep) {
+          return new SpreadsheetError(ErrorType.VALUE);
+        }
+
+        if (text.length === 0) return new SpreadsheetError(ErrorType.VALUE);
+
+        // Count trailing percent signs
+        let percentCount = 0;
+        let trimmed = text;
+        while (trimmed.endsWith("%")) {
+          percentCount++;
+          trimmed = trimmed.slice(0, -1);
+        }
+
+        // Replace decimal separator with a placeholder, strip group separator, then
+        // restore the decimal separator as "." for Number() parsing.
+        const DECIMAL_PLACEHOLDER = "\x00";
+        const stripped = trimmed
+          .split(decimalSep).join(DECIMAL_PLACEHOLDER)
+          .split(groupSep).join("")
+          .split(DECIMAL_PLACEHOLDER).join(".");
+
+        if (stripped.length === 0) return new SpreadsheetError(ErrorType.VALUE);
+
+        const num = Number(stripped);
+        if (isNaN(num)) return new SpreadsheetError(ErrorType.VALUE);
+
+        const result = percentCount > 0 ? num / Math.pow(100, percentCount) : num;
+        return ctx.numeric.fromNumber(result);
+      });
+    },
+  },
+
+  // -------------------------------------------------------------------------
+  // BIN2xxx
+  // -------------------------------------------------------------------------
+  makeBaseConverter("bin2dec", "BIN2DEC", 2, 10, [-512, 511]),
+  makeBaseConverter("bin2hex", "BIN2HEX", 2, 16, [-512, 511]),
+  makeBaseConverter("bin2oct", "BIN2OCT", 2, 8, [-512, 511]),
+
+  // -------------------------------------------------------------------------
+  // DEC2xxx
+  // -------------------------------------------------------------------------
+  makeBaseConverter("dec2bin", "DEC2BIN", 10, 2, [-512, 511]),
+  makeBaseConverter("dec2hex", "DEC2HEX", 10, 16, [-549755813888, 549755813887]),
+  makeBaseConverter("dec2oct", "DEC2OCT", 10, 8, [-536870912, 536870911]),
+
+  // -------------------------------------------------------------------------
+  // HEX2xxx
+  // -------------------------------------------------------------------------
+  makeBaseConverter("hex2bin", "HEX2BIN", 16, 2, [-512, 511]),
+  makeBaseConverter("hex2dec", "HEX2DEC", 16, 10, [-549755813888, 549755813887]),
+  makeBaseConverter("hex2oct", "HEX2OCT", 16, 8, [-536870912, 536870911]),
+
+  // -------------------------------------------------------------------------
+  // OCT2xxx
+  // -------------------------------------------------------------------------
+  makeBaseConverter("oct2bin", "OCT2BIN", 8, 2, [-512, 511]),
+  makeBaseConverter("oct2dec", "OCT2DEC", 8, 10, [-536870912, 536870911]),
+  makeBaseConverter("oct2hex", "OCT2HEX", 8, 16, [-536870912, 536870911]),
+
+  // -------------------------------------------------------------------------
+  // Existing functions
+  // -------------------------------------------------------------------------
   {
     id: "base",
     canonicalName: "BASE",

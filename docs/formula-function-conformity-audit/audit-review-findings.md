@@ -4,6 +4,8 @@ Reviewed: 2026-04-18. Ten parallel sub-audits cross-checked every batch doc, its
 
 This is a review of the review. It does not redo the function-level audits; it corrects and extends them.
 
+Status note: this file is now a historical review ledger, not the source of truth for current remediation status. Several findings recorded below have since been resolved in code and tests, including `ISREF`, `ISFORMULA`, `ERROR.TYPE`, `TEXTJOIN`, `TEXTBEFORE`, `TEXTAFTER`, `TEXTSPLIT`, `UNICHAR`, `UNICODE`, `OFFSET`, `INDIRECT`, `RANDARRAY`, `EXPAND`, direct-call `LAMBDA(...)(...)`, `CHOOSE` range-endpoint parsing, `PERMUT`, `PERMUTATIONA`, and the `CEILING(-5,2)` audit-contract case. Use the per-batch docs plus [FORMULA_GAP_REPORT.md](/Users/yelouafi/cod/demos/msheet/FORMULA_GAP_REPORT.md) for the current branch state.
+
 ## Cross-cutting harness / infrastructure issues
 
 These affect the conformity suite as a whole and mask or invalidate findings across multiple batches.

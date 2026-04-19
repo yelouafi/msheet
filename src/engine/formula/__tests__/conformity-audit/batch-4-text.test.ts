@@ -293,4 +293,60 @@ describe("conformity audit: batch 4 text", () => {
       ["returns the full code point for a supplementary-plane character", { formula: "=UNICODE(UNICHAR(128512))", expected: 128512 }],
     ]);
   });
+
+  describe("VALUETOTEXT - Microsoft Support", () => {
+    runCases([
+      ["concise mode returns text as-is without quotes", { formula: '=VALUETOTEXT("hello")', expected: "hello" }],
+      ['strict mode wraps text in double quotes', { formula: '=VALUETOTEXT("hello",1)', expected: '"hello"' }],
+      ["strict differs from concise for text values", { formula: '=VALUETOTEXT("hi",1)', expected: '"hi"' }],
+      ["concise mode formats a number as its string value", { formula: "=VALUETOTEXT(123)", expected: "123" }],
+      ["concise mode formats TRUE as TRUE", { formula: "=VALUETOTEXT(TRUE)", expected: "TRUE" }],
+      ["concise mode formats FALSE as FALSE", { formula: "=VALUETOTEXT(FALSE)", expected: "FALSE" }],
+      ["concise mode formats an error as its error text", { formula: '=VALUETOTEXT(1/0)', expected: "#DIV/0!" }],
+      ["strict mode preserves an error value instead of stringifying it", { formula: '=VALUETOTEXT(1/0,1)', expected: err(ErrorType.DIV0) }],
+      ["concise mode formats a blank cell as empty string", { formula: "=VALUETOTEXT(A1)", grid: [[null]], expected: "" }],
+      ["invalid format returns #VALUE!", { formula: '=VALUETOTEXT("x",2)', expected: err(ErrorType.VALUE) }],
+    ]);
+  });
+
+  describe("ARRAYTOTEXT - Microsoft Support", () => {
+    runCases([
+      [
+        "concise mode joins a 2D array with comma-space",
+        {
+          formula: "=ARRAYTOTEXT(A1:B2)",
+          cells: { "0,0": 1, "0,1": 2, "1,0": 3, "1,1": 4 },
+          expected: "1, 2, 3, 4",
+        },
+      ],
+      [
+        "strict mode wraps output in braces with semicolon row separator",
+        {
+          formula: "=ARRAYTOTEXT(A1:B2,1)",
+          cells: { "0,0": 1, "0,1": "hi", "1,0": true, "1,1": null },
+          expected: '{1,"hi";TRUE,}',
+        },
+      ],
+      [
+        "strict vs concise differ for text values",
+        {
+          formula: "=ARRAYTOTEXT(A1:A1,1)",
+          cells: { "0,0": "hello" },
+          expected: '{"hello"}',
+        },
+      ],
+      [
+        "scalar input is treated as a 1x1 array in concise mode",
+        { formula: '=ARRAYTOTEXT("scalar")', expected: "scalar" },
+      ],
+      [
+        "invalid format returns #VALUE!",
+        {
+          formula: "=ARRAYTOTEXT(A1:B1,2)",
+          cells: { "0,0": 1, "0,1": 2 },
+          expected: err(ErrorType.VALUE),
+        },
+      ],
+    ]);
+  });
 });

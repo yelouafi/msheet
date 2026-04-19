@@ -1092,6 +1092,492 @@ function averageIfsAggregate(
   return ctx.numeric.div(total, ctx.numeric.fromNumber(count));
 }
 
+/**
+ * AVERAGEA – like AVERAGE but: text in refs → 0, booleans in refs → 1/0.
+ * Direct text-numerals and booleans are still coerced. Empty cells ignored.
+ */
+function averageAAggregate(
+  args: ASTNode[],
+  ctx: AggregateEvalContext,
+  evaluate: AggregateEvaluate,
+): CellValue {
+  let total = ctx.numeric.fromNumber(0);
+  let count = 0;
+  const error = visitArgumentValues(args, ctx, evaluate, (_arg, value, meta) => {
+    if (value === null || value === "") return;
+    if (meta.fromReference) {
+      if (isError(value)) return value;
+      if (typeof value === "boolean") {
+        total = ctx.numeric.add(total, ctx.numeric.fromNumber(value ? 1 : 0));
+        count += 1;
+        return;
+      }
+      if (typeof value === "string") {
+        // text in refs → 0
+        total = ctx.numeric.add(total, ctx.numeric.fromNumber(0));
+        count += 1;
+        return;
+      }
+      const numeric = coerceScalarToNumeric(value, ctx.numeric);
+      if (isError(numeric)) return numeric;
+      total = ctx.numeric.add(total, numeric);
+      count += 1;
+    } else {
+      // direct scalar: coerce booleans and text-numerals normally
+      if (isError(value)) return value;
+      const numeric = coerceToNumeric(value, ctx.numeric);
+      if (isError(numeric)) return numeric;
+      total = ctx.numeric.add(total, numeric);
+      count += 1;
+    }
+  });
+  if (error) return error;
+  if (count === 0) return new SpreadsheetError(ErrorType.DIV0);
+  return ctx.numeric.div(total, ctx.numeric.fromNumber(count));
+}
+
+/**
+ * MAXA – like MAX but text in refs → 0, booleans in refs → 1/0.
+ * No values → 0 (not #NUM!).
+ */
+function maxAAggregate(
+  args: ASTNode[],
+  ctx: AggregateEvalContext,
+  evaluate: AggregateEvaluate,
+): CellValue {
+  let max: number | null = null;
+  const error = visitArgumentValues(args, ctx, evaluate, (_arg, value, meta) => {
+    if (value === null || value === "") return;
+    let numVal: number;
+    if (meta.fromReference) {
+      if (isError(value)) return value;
+      if (typeof value === "boolean") {
+        numVal = value ? 1 : 0;
+      } else if (typeof value === "string") {
+        numVal = 0;
+      } else {
+        const numeric = coerceScalarToNumeric(value, ctx.numeric);
+        if (isError(numeric)) return numeric;
+        numVal = ctx.numeric.toApproxNumber(numeric);
+      }
+    } else {
+      if (isError(value)) return value;
+      const numeric = coerceToNumeric(value, ctx.numeric);
+      if (isError(numeric)) return numeric;
+      numVal = ctx.numeric.toApproxNumber(numeric);
+    }
+    if (max === null || numVal > max) max = numVal;
+  });
+  if (error) return error;
+  return ctx.numeric.fromNumber(max ?? 0);
+}
+
+/**
+ * MINA – like MIN but text in refs → 0, booleans in refs → 1/0.
+ * No values → 0 (not #NUM!).
+ */
+function minAAggregate(
+  args: ASTNode[],
+  ctx: AggregateEvalContext,
+  evaluate: AggregateEvaluate,
+): CellValue {
+  let min: number | null = null;
+  const error = visitArgumentValues(args, ctx, evaluate, (_arg, value, meta) => {
+    if (value === null || value === "") return;
+    let numVal: number;
+    if (meta.fromReference) {
+      if (isError(value)) return value;
+      if (typeof value === "boolean") {
+        numVal = value ? 1 : 0;
+      } else if (typeof value === "string") {
+        numVal = 0;
+      } else {
+        const numeric = coerceScalarToNumeric(value, ctx.numeric);
+        if (isError(numeric)) return numeric;
+        numVal = ctx.numeric.toApproxNumber(numeric);
+      }
+    } else {
+      if (isError(value)) return value;
+      const numeric = coerceToNumeric(value, ctx.numeric);
+      if (isError(numeric)) return numeric;
+      numVal = ctx.numeric.toApproxNumber(numeric);
+    }
+    if (min === null || numVal < min) min = numVal;
+  });
+  if (error) return error;
+  return ctx.numeric.fromNumber(min ?? 0);
+}
+
+/**
+ * MAXIFS(max_range, criteria_range1, criteria1, ...)
+ * Returns max of max_range values where all criteria match. No match → 0.
+ */
+function maxIfsAggregate(
+  args: ASTNode[],
+  ctx: AggregateEvalContext,
+  evaluate: AggregateEvaluate,
+): CellValue {
+  if (args.length < 3 || args.length % 2 !== 1) return new SpreadsheetError(ErrorType.VALUE);
+
+  const maxRange = loadRangeData(args[0], ctx, evaluate);
+  if (isError(maxRange)) return maxRange;
+
+  const criteriaPairs: Array<{ range: RangeData; spec: CriteriaSpec }> = [];
+  for (let index = 1; index < args.length; index += 2) {
+    const nextRange = loadRangeData(args[index], ctx, evaluate);
+    if (isError(nextRange)) return nextRange;
+    if (!haveSameShape(maxRange.ref, nextRange.ref)) {
+      return new SpreadsheetError(ErrorType.VALUE);
+    }
+    criteriaPairs.push({
+      range: nextRange,
+      spec: buildCriteriaSpec(evaluate(args[index + 1], ctx), ctx),
+    });
+  }
+
+  let max: number | null = null;
+  for (let row = 0; row < maxRange.ref.height; row++) {
+    for (let col = 0; col < maxRange.ref.width; col++) {
+      const matchesAll = criteriaPairs.every((pair) =>
+        matchesCriteria(pair.range.values[row][col], pair.spec, ctx)
+      );
+      if (!matchesAll) continue;
+      const candidate = maxRange.values[row][col];
+      if (candidate === null || candidate === "" || typeof candidate === "string" || typeof candidate === "boolean") continue;
+      if (isError(candidate)) continue;
+      const numeric = coerceScalarToNumeric(candidate, ctx.numeric);
+      if (isError(numeric)) continue;
+      const numVal = ctx.numeric.toApproxNumber(numeric);
+      if (max === null || numVal > max) max = numVal;
+    }
+  }
+
+  return ctx.numeric.fromNumber(max ?? 0);
+}
+
+/**
+ * MINIFS(min_range, criteria_range1, criteria1, ...)
+ * Returns min of min_range values where all criteria match. No match → 0.
+ */
+function minIfsAggregate(
+  args: ASTNode[],
+  ctx: AggregateEvalContext,
+  evaluate: AggregateEvaluate,
+): CellValue {
+  if (args.length < 3 || args.length % 2 !== 1) return new SpreadsheetError(ErrorType.VALUE);
+
+  const minRange = loadRangeData(args[0], ctx, evaluate);
+  if (isError(minRange)) return minRange;
+
+  const criteriaPairs: Array<{ range: RangeData; spec: CriteriaSpec }> = [];
+  for (let index = 1; index < args.length; index += 2) {
+    const nextRange = loadRangeData(args[index], ctx, evaluate);
+    if (isError(nextRange)) return nextRange;
+    if (!haveSameShape(minRange.ref, nextRange.ref)) {
+      return new SpreadsheetError(ErrorType.VALUE);
+    }
+    criteriaPairs.push({
+      range: nextRange,
+      spec: buildCriteriaSpec(evaluate(args[index + 1], ctx), ctx),
+    });
+  }
+
+  let min: number | null = null;
+  for (let row = 0; row < minRange.ref.height; row++) {
+    for (let col = 0; col < minRange.ref.width; col++) {
+      const matchesAll = criteriaPairs.every((pair) =>
+        matchesCriteria(pair.range.values[row][col], pair.spec, ctx)
+      );
+      if (!matchesAll) continue;
+      const candidate = minRange.values[row][col];
+      if (candidate === null || candidate === "" || typeof candidate === "string" || typeof candidate === "boolean") continue;
+      if (isError(candidate)) continue;
+      const numeric = coerceScalarToNumeric(candidate, ctx.numeric);
+      if (isError(numeric)) continue;
+      const numVal = ctx.numeric.toApproxNumber(numeric);
+      if (min === null || numVal < min) min = numVal;
+    }
+  }
+
+  return ctx.numeric.fromNumber(min ?? 0);
+}
+
+/**
+ * SMALL(array, k) – k-th smallest value (1-based). k truncated to integer.
+ */
+function smallAggregate(
+  dataArgs: ASTNode[],
+  k: number,
+  ctx: AggregateEvalContext,
+  evaluate: AggregateEvaluate,
+  options: AggregateTraversalOptions = {},
+): CellValue {
+  if (k < 1) return new SpreadsheetError(ErrorType.NUM);
+  const nums = collectNumbersForAggregate(dataArgs, ctx, evaluate, options);
+  if (isError(nums)) return nums;
+  if (k > nums.length) return new SpreadsheetError(ErrorType.NUM);
+  const sorted = nums
+    .map((n) => ctx.numeric.toApproxNumber(n))
+    .sort((a, b) => a - b); // ascending
+  return ctx.numeric.fromNumber(sorted[k - 1]);
+}
+
+/**
+ * MODE / MODE.SNGL – most frequently occurring value. Ties → first (lowest).
+ * No duplicates → #N/A.
+ */
+function modeAggregate(
+  args: ASTNode[],
+  ctx: AggregateEvalContext,
+  evaluate: AggregateEvaluate,
+): CellValue {
+  const nums = collectNumbersForAggregate(args, ctx, evaluate);
+  if (isError(nums)) return nums;
+
+  if (nums.length === 0) return new SpreadsheetError(ErrorType.NA);
+
+  // Build frequency map; preserve insertion order to resolve ties by first encountered.
+  const freqMap = new Map<number, number>();
+  const order: number[] = [];
+  for (const n of nums) {
+    const v = ctx.numeric.toApproxNumber(n);
+    if (!freqMap.has(v)) {
+      freqMap.set(v, 0);
+      order.push(v);
+    }
+    freqMap.set(v, (freqMap.get(v) as number) + 1);
+  }
+
+  let modeValue: number | null = null;
+  let maxFreq = 0;
+  for (const v of order) {
+    const freq = freqMap.get(v) as number;
+    if (freq > maxFreq) {
+      maxFreq = freq;
+      modeValue = v;
+    }
+  }
+
+  if (maxFreq < 2) return new SpreadsheetError(ErrorType.NA);
+  return ctx.numeric.fromNumber(modeValue as number);
+}
+
+/**
+ * RANK / RANK.EQ – rank of number in ref range (descending by default).
+ * Ties get the same (lower) rank. Number not in range → #N/A.
+ */
+function rankEqAggregate(
+  args: ASTNode[],
+  ctx: AggregateEvalContext,
+  evaluate: AggregateEvaluate,
+): CellValue {
+  if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
+
+  const numberValue = evaluate(args[0], ctx);
+  if (isError(numberValue)) return numberValue;
+  const numeric = coerceToNumeric(numberValue, ctx.numeric);
+  if (isError(numeric)) return numeric;
+  const target = ctx.numeric.toApproxNumber(numeric);
+
+  const refNums = collectNumbersForAggregate([args[1]], ctx, evaluate);
+  if (isError(refNums)) return refNums;
+
+  let descending = true;
+  if (args[2] && args[2].type !== "omitted") {
+    const orderVal = evaluate(args[2], ctx);
+    if (isError(orderVal)) return orderVal;
+    const orderNum = coerceToNumeric(orderVal, ctx.numeric);
+    if (isError(orderNum)) return orderNum;
+    descending = ctx.numeric.toApproxNumber(orderNum) === 0;
+  }
+
+  const approxNums = refNums.map((n) => ctx.numeric.toApproxNumber(n));
+
+  // Check target exists in range
+  const found = approxNums.some((v) => v === target);
+  if (!found) return new SpreadsheetError(ErrorType.NA);
+
+  // Count how many values are strictly better (greater for desc, less for asc)
+  let rank = 1;
+  for (const v of approxNums) {
+    if (descending ? v > target : v < target) rank += 1;
+  }
+
+  return ctx.numeric.fromNumber(rank);
+}
+
+/**
+ * RANK.AVG – like RANK.EQ but tied values get the average of their ranks.
+ */
+function rankAvgAggregate(
+  args: ASTNode[],
+  ctx: AggregateEvalContext,
+  evaluate: AggregateEvaluate,
+): CellValue {
+  if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
+
+  const numberValue = evaluate(args[0], ctx);
+  if (isError(numberValue)) return numberValue;
+  const numeric = coerceToNumeric(numberValue, ctx.numeric);
+  if (isError(numeric)) return numeric;
+  const target = ctx.numeric.toApproxNumber(numeric);
+
+  const refNums = collectNumbersForAggregate([args[1]], ctx, evaluate);
+  if (isError(refNums)) return refNums;
+
+  let descending = true;
+  if (args[2] && args[2].type !== "omitted") {
+    const orderVal = evaluate(args[2], ctx);
+    if (isError(orderVal)) return orderVal;
+    const orderNum = coerceToNumeric(orderVal, ctx.numeric);
+    if (isError(orderNum)) return orderNum;
+    descending = ctx.numeric.toApproxNumber(orderNum) === 0;
+  }
+
+  const approxNums = refNums.map((n) => ctx.numeric.toApproxNumber(n));
+
+  const found = approxNums.some((v) => v === target);
+  if (!found) return new SpreadsheetError(ErrorType.NA);
+
+  // Count strictly better values
+  let betterCount = 0;
+  let tieCount = 0;
+  for (const v of approxNums) {
+    if (descending ? v > target : v < target) betterCount += 1;
+    if (v === target) tieCount += 1;
+  }
+
+  // Ranks occupied by ties: betterCount+1 through betterCount+tieCount
+  // Average = betterCount + (tieCount + 1) / 2
+  const avgRank = betterCount + (tieCount + 1) / 2;
+  return ctx.numeric.fromNumber(avgRank);
+}
+
+/**
+ * SUMPRODUCT(array1, [array2, ...])
+ * Multiplies corresponding elements and sums. Text/blank → 0. Shape mismatch → #VALUE!.
+ */
+function sumProductAggregate(
+  args: ASTNode[],
+  ctx: AggregateEvalContext,
+  evaluate: AggregateEvaluate,
+): CellValue {
+  if (args.length === 0) return new SpreadsheetError(ErrorType.VALUE);
+
+  // Resolve each argument to a 2D array of numbers
+  type NumArray = { rows: number; cols: number; data: number[][] };
+
+  function resolveToNumArray(arg: ASTNode): NumArray | SpreadsheetError {
+    const reference = resolveReferenceValue(arg, ctx, evaluate);
+    if (isError(reference)) return reference;
+
+    if (reference) {
+      const data: number[][] = [];
+      for (let r = 0; r < reference.height; r++) {
+        const row: number[] = [];
+        for (let c = 0; c < reference.width; c++) {
+          const cell = reference.values[r]?.[c] ?? null;
+          if (cell === null || cell === "" || typeof cell === "string" || typeof cell === "boolean") {
+            row.push(0);
+          } else if (isError(cell)) {
+            return cell;
+          } else {
+            const n = coerceScalarToNumeric(cell, ctx.numeric);
+            if (isError(n)) return n;
+            row.push(ctx.numeric.toApproxNumber(n));
+          }
+        }
+        data.push(row);
+      }
+      return { rows: reference.height, cols: reference.width, data };
+    }
+
+    // Non-reference scalar
+    const value = evaluate(arg, ctx);
+    if (isError(value)) return value;
+    if (isArrayValue(value)) {
+      const data: number[][] = [];
+      for (let r = 0; r < value.height; r++) {
+        const row: number[] = [];
+        for (let c = 0; c < value.width; c++) {
+          const cell = value.values[r]?.[c] ?? null;
+          if (cell === null || cell === "" || typeof cell === "string" || typeof cell === "boolean") {
+            row.push(0);
+          } else if (isError(cell)) {
+            return cell;
+          } else {
+            const n = coerceScalarToNumeric(cell, ctx.numeric);
+            if (isError(n)) return n;
+            row.push(ctx.numeric.toApproxNumber(n));
+          }
+        }
+        data.push(row);
+      }
+      return { rows: value.height, cols: value.width, data };
+    }
+    // scalar treated as 1x1
+    if (value === null || value === "" || typeof value === "string" || typeof value === "boolean") {
+      return { rows: 1, cols: 1, data: [[0]] };
+    }
+    const n = coerceToNumeric(value, ctx.numeric);
+    if (isError(n)) return n;
+    return { rows: 1, cols: 1, data: [[ctx.numeric.toApproxNumber(n)]] };
+  }
+
+  const arrays: NumArray[] = [];
+  for (const arg of args) {
+    const resolved = resolveToNumArray(arg);
+    if (isError(resolved)) return resolved;
+    arrays.push(resolved);
+  }
+
+  // All arrays must have the same shape
+  const { rows, cols } = arrays[0];
+  for (const arr of arrays) {
+    if (arr.rows !== rows || arr.cols !== cols) {
+      return new SpreadsheetError(ErrorType.VALUE);
+    }
+  }
+
+  let sum = 0;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      let product = 1;
+      for (const arr of arrays) {
+        product *= arr.data[r][c];
+      }
+      sum += product;
+    }
+  }
+
+  return ctx.numeric.fromNumber(sum);
+}
+
+/**
+ * PERCENTOF(data_subset, data_all) = SUM(data_subset) / SUM(data_all).
+ * Zero denominator → #DIV/0!.
+ */
+function percentOfAggregate(
+  args: ASTNode[],
+  ctx: AggregateEvalContext,
+  evaluate: AggregateEvaluate,
+): CellValue {
+  if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
+
+  const subsetNums = collectNumbersForAggregate([args[0]], ctx, evaluate);
+  if (isError(subsetNums)) return subsetNums;
+  const allNums = collectNumbersForAggregate([args[1]], ctx, evaluate);
+  if (isError(allNums)) return allNums;
+
+  const subsetSum = sumNumbers(subsetNums, ctx);
+  const allSum = sumNumbers(allNums, ctx);
+
+  const allSumNum = ctx.numeric.toApproxNumber(allSum);
+  if (allSumNum === 0) return new SpreadsheetError(ErrorType.DIV0);
+
+  return ctx.numeric.div(subsetSum, allSum);
+}
+
 export const AGGREGATE_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
     id: "sum",
@@ -1261,5 +1747,171 @@ export const AGGREGATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       fr: ["PRODUIT"],
     },
     impl: (args, ctx, evaluate) => productAggregate(args, ctx, evaluate),
+  },
+  {
+    id: "averagea",
+    canonicalName: "AVERAGEA",
+    category: "statistical",
+    localizedNames: {
+      en: ["AVERAGEA"],
+      fr: ["AVERAGEA"],
+    },
+    impl: averageAAggregate,
+  },
+  {
+    id: "maxa",
+    canonicalName: "MAXA",
+    category: "statistical",
+    localizedNames: {
+      en: ["MAXA"],
+      fr: ["MAXA"],
+    },
+    impl: maxAAggregate,
+  },
+  {
+    id: "mina",
+    canonicalName: "MINA",
+    category: "statistical",
+    localizedNames: {
+      en: ["MINA"],
+      fr: ["MINA"],
+    },
+    impl: minAAggregate,
+  },
+  {
+    id: "maxifs",
+    canonicalName: "MAXIFS",
+    category: "statistical",
+    localizedNames: {
+      en: ["MAXIFS"],
+      fr: ["MAX.SI.ENS"],
+    },
+    impl: maxIfsAggregate,
+  },
+  {
+    id: "minifs",
+    canonicalName: "MINIFS",
+    category: "statistical",
+    localizedNames: {
+      en: ["MINIFS"],
+      fr: ["MIN.SI.ENS"],
+    },
+    impl: minIfsAggregate,
+  },
+  {
+    id: "median",
+    canonicalName: "MEDIAN",
+    category: "statistical",
+    localizedNames: {
+      en: ["MEDIAN"],
+      fr: ["MEDIANE"],
+    },
+    impl: (args, ctx, evaluate) => medianAggregate(args, ctx, evaluate),
+  },
+  {
+    id: "large",
+    canonicalName: "LARGE",
+    category: "statistical",
+    localizedNames: {
+      en: ["LARGE"],
+      fr: ["GRANDE.VALEUR"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
+      const kResult = evaluate(args[1], ctx);
+      if (isError(kResult)) return kResult;
+      const kNumeric = coerceToNumeric(kResult, ctx.numeric);
+      if (isError(kNumeric)) return kNumeric;
+      const k = Math.trunc(ctx.numeric.toApproxNumber(kNumeric));
+      return largeAggregate([args[0]], k, ctx, evaluate);
+    },
+  },
+  {
+    id: "small",
+    canonicalName: "SMALL",
+    category: "statistical",
+    localizedNames: {
+      en: ["SMALL"],
+      fr: ["PETITE.VALEUR"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
+      const kResult = evaluate(args[1], ctx);
+      if (isError(kResult)) return kResult;
+      const kNumeric = coerceToNumeric(kResult, ctx.numeric);
+      if (isError(kNumeric)) return kNumeric;
+      const k = Math.trunc(ctx.numeric.toApproxNumber(kNumeric));
+      return smallAggregate([args[0]], k, ctx, evaluate);
+    },
+  },
+  {
+    id: "mode",
+    canonicalName: "MODE",
+    category: "statistical",
+    localizedNames: {
+      en: ["MODE"],
+      fr: ["MODE"],
+    },
+    impl: modeAggregate,
+  },
+  {
+    id: "mode.sngl",
+    canonicalName: "MODE.SNGL",
+    category: "statistical",
+    localizedNames: {
+      en: ["MODE.SNGL"],
+      fr: ["MODE.SIMPLE"],
+    },
+    impl: modeAggregate,
+  },
+  {
+    id: "rank",
+    canonicalName: "RANK",
+    category: "statistical",
+    localizedNames: {
+      en: ["RANK"],
+      fr: ["RANG"],
+    },
+    impl: rankEqAggregate,
+  },
+  {
+    id: "rank.eq",
+    canonicalName: "RANK.EQ",
+    category: "statistical",
+    localizedNames: {
+      en: ["RANK.EQ"],
+      fr: ["RANG.EGAL"],
+    },
+    impl: rankEqAggregate,
+  },
+  {
+    id: "rank.avg",
+    canonicalName: "RANK.AVG",
+    category: "statistical",
+    localizedNames: {
+      en: ["RANK.AVG"],
+      fr: ["RANG.MOYEN"],
+    },
+    impl: rankAvgAggregate,
+  },
+  {
+    id: "sumproduct",
+    canonicalName: "SUMPRODUCT",
+    category: "math",
+    localizedNames: {
+      en: ["SUMPRODUCT"],
+      fr: ["SOMMEPROD"],
+    },
+    impl: sumProductAggregate,
+  },
+  {
+    id: "percentof",
+    canonicalName: "PERCENTOF",
+    category: "statistical",
+    localizedNames: {
+      en: ["PERCENTOF"],
+      fr: ["PERCENTOF"],
+    },
+    impl: percentOfAggregate,
   },
 ];

@@ -8,6 +8,6 @@ export default defineConfig({
     port: 5180,
   },
   test: {
-    exclude: [...configDefaults.exclude, "tests/webview/**"],
+    exclude: [...configDefaults.exclude, "tests/webview/**", ".claude/worktrees/**"],
   },
 });

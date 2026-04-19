@@ -493,6 +493,57 @@ function sumSquaresFromArgs(
   return total;
 }
 
+// ── Bitwise helper constants and functions ────────────────────────────────────
+const BITWISE_MAX = 281474976710655; // 2^48 - 1
+
+function validateBitwiseOperand(value: number): SpreadsheetError | number {
+  // Must be a non-negative integer in [0, 2^48-1]
+  if (value < 0) return new SpreadsheetError(ErrorType.NUM);
+  if (Math.trunc(value) !== value) return new SpreadsheetError(ErrorType.NUM);
+  if (value > BITWISE_MAX) return new SpreadsheetError(ErrorType.NUM);
+  return value;
+}
+
+function bitwiseOp(
+  left: number,
+  right: number,
+  op: (a: bigint, b: bigint) => bigint,
+  ctx: MathEvalContext,
+): ReturnType<FormulaFunctionDefinition["impl"]> {
+  const leftValid = validateBitwiseOperand(left);
+  if (isError(leftValid)) return leftValid;
+  const rightValid = validateBitwiseOperand(right);
+  if (isError(rightValid)) return rightValid;
+  const result = op(BigInt(left), BigInt(right));
+  return ctx.numeric.fromNumber(Number(result));
+}
+
+function bitwiseShift(
+  number: number,
+  shiftAmount: number,
+  direction: "left" | "right",
+  ctx: MathEvalContext,
+): ReturnType<FormulaFunctionDefinition["impl"]> {
+  const numValid = validateBitwiseOperand(number);
+  if (isError(numValid)) return numValid;
+  // shift_amount is a signed integer; truncate fractional part
+  const shift = Math.trunc(shiftAmount);
+  if (Math.abs(shift) > 53) return new SpreadsheetError(ErrorType.NUM);
+  // A negative shift reverses direction
+  let effectiveShift = shift;
+  if (direction === "right") effectiveShift = -shift;
+  const input = BigInt(numValid);
+  const magnitude = BigInt(Math.abs(effectiveShift));
+  const factor = 1n << magnitude;
+  const result = effectiveShift >= 0
+    ? input * factor
+    : input / factor;
+  if (result < 0n || result > BigInt(BITWISE_MAX)) {
+    return new SpreadsheetError(ErrorType.NUM);
+  }
+  return ctx.numeric.fromNumber(Number(result));
+}
+
 export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
     id: "abs",
@@ -1648,6 +1699,131 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       const value = getApproxNumberArg(args, 0, ctx, evaluate);
       if (isError(value)) return value;
       return toFiniteResult(roundAwayToParity(value, 1), ctx);
+    },
+  },
+  // ── Bitwise functions ──────────────────────────────────────────────────────
+  {
+    id: "bitand",
+    canonicalName: "BITAND",
+    category: "math",
+    localizedNames: {
+      en: ["BITAND"],
+      fr: ["BITAND"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
+      const left = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(left)) return left;
+      const right = getApproxNumberArg(args, 1, ctx, evaluate);
+      if (isError(right)) return right;
+      return bitwiseOp(left, right, (a, b) => a & b, ctx);
+    },
+  },
+  {
+    id: "bitor",
+    canonicalName: "BITOR",
+    category: "math",
+    localizedNames: {
+      en: ["BITOR"],
+      fr: ["BITOR"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
+      const left = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(left)) return left;
+      const right = getApproxNumberArg(args, 1, ctx, evaluate);
+      if (isError(right)) return right;
+      return bitwiseOp(left, right, (a, b) => a | b, ctx);
+    },
+  },
+  {
+    id: "bitxor",
+    canonicalName: "BITXOR",
+    category: "math",
+    localizedNames: {
+      en: ["BITXOR"],
+      fr: ["BITXOR"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
+      const left = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(left)) return left;
+      const right = getApproxNumberArg(args, 1, ctx, evaluate);
+      if (isError(right)) return right;
+      return bitwiseOp(left, right, (a, b) => a ^ b, ctx);
+    },
+  },
+  {
+    id: "bitlshift",
+    canonicalName: "BITLSHIFT",
+    category: "math",
+    localizedNames: {
+      en: ["BITLSHIFT"],
+      fr: ["BITLSHIFT"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
+      const number = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(number)) return number;
+      const shiftAmount = getApproxNumberArg(args, 1, ctx, evaluate);
+      if (isError(shiftAmount)) return shiftAmount;
+      return bitwiseShift(number, shiftAmount, "left", ctx);
+    },
+  },
+  {
+    id: "bitrshift",
+    canonicalName: "BITRSHIFT",
+    category: "math",
+    localizedNames: {
+      en: ["BITRSHIFT"],
+      fr: ["BITRSHIFT"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
+      const number = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(number)) return number;
+      const shiftAmount = getApproxNumberArg(args, 1, ctx, evaluate);
+      if (isError(shiftAmount)) return shiftAmount;
+      return bitwiseShift(number, shiftAmount, "right", ctx);
+    },
+  },
+  // ── Step / comparison functions ────────────────────────────────────────────
+  {
+    id: "delta",
+    canonicalName: "DELTA",
+    category: "math",
+    localizedNames: {
+      en: ["DELTA"],
+      fr: ["DELTA"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
+      const number1 = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(number1)) return number1;
+      const number2 = args.length === 2
+        ? getApproxNumberArg(args, 1, ctx, evaluate)
+        : 0;
+      if (isError(number2)) return number2;
+      return ctx.numeric.fromNumber(number1 === number2 ? 1 : 0);
+    },
+  },
+  {
+    id: "gestep",
+    canonicalName: "GESTEP",
+    category: "math",
+    localizedNames: {
+      en: ["GESTEP"],
+      fr: ["GESTEP"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
+      const number = getApproxNumberArg(args, 0, ctx, evaluate);
+      if (isError(number)) return number;
+      const step = args.length === 2
+        ? getApproxNumberArg(args, 1, ctx, evaluate)
+        : 0;
+      if (isError(step)) return step;
+      return ctx.numeric.fromNumber(number >= step ? 1 : 0);
     },
   },
 ];

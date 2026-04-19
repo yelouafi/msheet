@@ -690,4 +690,197 @@ describe("conformity audit: batch 5 lookup and arrays", () => {
       ],
     ]);
   });
+
+  describe("ADDRESS - Microsoft Support", () => {
+    runCases([
+      [
+        "returns absolute A1-style address for row 1, col 1 (default abs_num=1)",
+        { formula: "=ADDRESS(1,1)", expected: "$A$1" },
+      ],
+      [
+        "abs_num=2: absolute row, relative column",
+        { formula: "=ADDRESS(2,3,2)", expected: "C$2" },
+      ],
+      [
+        "abs_num=3: relative row, absolute column",
+        { formula: "=ADDRESS(2,3,3)", expected: "$C2" },
+      ],
+      [
+        "abs_num=4: fully relative address",
+        { formula: "=ADDRESS(2,3,4)", expected: "C2" },
+      ],
+      [
+        "R1C1 style absolute (a1=FALSE)",
+        { formula: "=ADDRESS(2,3,1,FALSE)", expected: "R2C3" },
+      ],
+      [
+        "R1C1 style relative row and col (abs_num=4, a1=FALSE)",
+        { formula: "=ADDRESS(2,3,4,FALSE)", expected: "R[2]C[3]" },
+      ],
+      [
+        "R1C1 style absolute row, relative col (abs_num=2, a1=FALSE)",
+        { formula: "=ADDRESS(2,3,2,FALSE)", expected: "R2C[3]" },
+      ],
+      [
+        "R1C1 style relative row, absolute col (abs_num=3, a1=FALSE)",
+        { formula: "=ADDRESS(2,3,3,FALSE)", expected: "R[2]C3" },
+      ],
+      [
+        "prepends a simple sheet name without quotes",
+        { formula: '=ADDRESS(1,1,1,TRUE,"Sheet2")', expected: "Sheet2!$A$1" },
+      ],
+      [
+        "quotes sheet name containing spaces",
+        { formula: '=ADDRESS(1,1,1,TRUE,"My Sheet")', expected: "'My Sheet'!$A$1" },
+      ],
+      [
+        "column 27 maps to AA",
+        { formula: "=ADDRESS(1,27)", expected: "$AA$1" },
+      ],
+      [
+        "invalid abs_num 0 returns #VALUE!",
+        { formula: "=ADDRESS(1,1,0)", expected: err(ErrorType.VALUE) },
+      ],
+      [
+        "invalid abs_num 5 returns #VALUE!",
+        { formula: "=ADDRESS(1,1,5)", expected: err(ErrorType.VALUE) },
+      ],
+      [
+        "row 0 returns #VALUE!",
+        { formula: "=ADDRESS(0,1)", expected: err(ErrorType.VALUE) },
+      ],
+      [
+        "col 0 returns #VALUE!",
+        { formula: "=ADDRESS(1,0)", expected: err(ErrorType.VALUE) },
+      ],
+    ]);
+  });
+
+  describe("MUNIT - Microsoft Support", () => {
+    runCases([
+      [
+        "1x1 identity matrix",
+        {
+          formula: "=MUNIT(1)",
+          expected: matrix([[1]]),
+        },
+      ],
+      [
+        "3x3 identity matrix has 1s on diagonal and 0s elsewhere",
+        {
+          formula: "=MUNIT(3)",
+          expected: matrix([
+            [1, 0, 0],
+            [0, 1, 0],
+            [0, 0, 1],
+          ]),
+        },
+      ],
+      [
+        "dimension 0 returns #VALUE!",
+        { formula: "=MUNIT(0)", expected: err(ErrorType.VALUE) },
+      ],
+      [
+        "negative dimension returns #VALUE!",
+        { formula: "=MUNIT(-1)", expected: err(ErrorType.VALUE) },
+      ],
+    ]);
+  });
+
+  describe("TRIMRANGE - Microsoft Support", () => {
+    runCases([
+      [
+        "trims leading blank rows from a range",
+        {
+          formula: "=TRIMRANGE(A1:B3)",
+          grid: [
+            [null, null],
+            [1, 2],
+            [3, 4],
+          ],
+          expected: matrix([
+            [1, 2],
+            [3, 4],
+          ]),
+        },
+      ],
+      [
+        "trims trailing blank columns from a range",
+        {
+          formula: "=TRIMRANGE(A1:C2)",
+          grid: [
+            [1, 2, null],
+            [3, 4, null],
+          ],
+          expected: matrix([
+            [1, 2],
+            [3, 4],
+          ]),
+        },
+      ],
+      [
+        "interior blank cells are preserved",
+        {
+          formula: "=TRIMRANGE(A1:C3)",
+          grid: [
+            [1, null, 2],
+            [null, null, null],
+            [3, null, 4],
+          ],
+          expected: matrix([
+            [1, null, 2],
+            [null, null, null],
+            [3, null, 4],
+          ]),
+        },
+      ],
+      [
+        "all-blank range returns #REF!",
+        {
+          formula: "=TRIMRANGE(A1:B2)",
+          grid: [
+            [null, null],
+            [null, null],
+          ],
+          expected: err(ErrorType.REF),
+        },
+      ],
+      [
+        'empty string is treated as non-blank and not trimmed',
+        {
+          formula: "=TRIMRANGE(A1:B2)",
+          grid: [
+            [null, null],
+            [null, ""],
+          ],
+          expected: matrix([
+            [""],
+          ]),
+        },
+      ],
+      [
+        "trim_rows=1 trims only leading blank rows",
+        {
+          formula: "=TRIMRANGE(A1:A3,1,0)",
+          grid: [
+            [null],
+            [1],
+            [null],
+          ],
+          expected: matrix([
+            [1],
+            [null],
+          ]),
+        },
+      ],
+      [
+        "trim_cols=2 trims only trailing blank columns",
+        {
+          formula: "=TRIMRANGE(A1:C1,0,2)",
+          grid: [[null, 1, null]],
+          expected: matrix([[null, 1]]),
+        },
+      ],
+    ]);
+  });
 });

@@ -406,6 +406,20 @@ function getFlattenIgnoreArg(
   return new SpreadsheetError(ErrorType.VALUE);
 }
 
+function getTrimModeArg(
+  arg: ASTNode | undefined,
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
+): 0 | 1 | 2 | 3 | SpreadsheetError {
+  if (!arg || arg.type === "omitted") return 3;
+  const trimMode = getCountArg(evaluate(arg, ctx), ctx);
+  if (isError(trimMode)) return trimMode;
+  if (trimMode === 0 || trimMode === 1 || trimMode === 2 || trimMode === 3) {
+    return trimMode;
+  }
+  return new SpreadsheetError(ErrorType.VALUE);
+}
+
 function getPositiveWrapCountArg(
   arg: ASTNode | undefined,
   ctx: EvalContext,
@@ -1446,6 +1460,17 @@ function findMatchIndex(
   }
 
   return bestIndex >= 0 ? bestIndex : new SpreadsheetError(ErrorType.NA);
+}
+
+function columnNumberToLetter(colNum: number): string {
+  let result = "";
+  let n = colNum;
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    result = String.fromCharCode(65 + rem) + result;
+    n = Math.floor((n - 1) / 26);
+  }
+  return result;
 }
 
 function isApproximateLookup(
@@ -2646,6 +2671,205 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       const lookupValue = evaluate(args[0], ctx);
       const matchIndex = findXMatchIndex(lookupValue, vector, matchMode, searchMode, ctx);
       return isError(matchIndex) ? matchIndex : ctx.numeric.fromNumber(matchIndex + 1);
+    },
+  },
+  {
+    id: "address",
+    canonicalName: "ADDRESS",
+    category: "lookup",
+    localizedNames: {
+      en: ["ADDRESS"],
+      fr: ["ADRESSE"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 2 || args.length > 5) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const rowNum = getCountArg(evaluate(args[0], ctx), ctx);
+      if (isError(rowNum)) return rowNum;
+      if (rowNum <= 0) return new SpreadsheetError(ErrorType.VALUE);
+
+      const colNum = getCountArg(evaluate(args[1], ctx), ctx);
+      if (isError(colNum)) return colNum;
+      if (colNum <= 0) return new SpreadsheetError(ErrorType.VALUE);
+
+      // abs_num: 1=abs/abs, 2=abs row/rel col, 3=rel row/abs col, 4=rel/rel. Default 1.
+      let absNum = 1;
+      if (args[2] && args[2].type !== "omitted") {
+        const raw = getCountArg(evaluate(args[2], ctx), ctx);
+        if (isError(raw)) return raw;
+        if (raw < 1 || raw > 4) return new SpreadsheetError(ErrorType.VALUE);
+        absNum = raw;
+      }
+
+      // a1: TRUE = A1 style (default), FALSE = R1C1 style
+      const a1Style = getLogicalValueArg(args[3], ctx, evaluate, true);
+      if (isError(a1Style)) return a1Style;
+
+      // sheet_text: optional sheet name prefix
+      let sheetPrefix = "";
+      if (args[4] && args[4].type !== "omitted") {
+        const rawSheet = evaluate(args[4], ctx);
+        if (isError(rawSheet)) return rawSheet;
+        const sheetName = String(rawSheet ?? "");
+        // Quote sheet name if it contains spaces
+        sheetPrefix = sheetName.includes(" ")
+          ? `'${sheetName}'!`
+          : `${sheetName}!`;
+      }
+
+      let address: string;
+
+      if (a1Style) {
+        // A1-style
+        const colLetter = columnNumberToLetter(colNum);
+        const rowAbsolute = absNum === 1 || absNum === 2;
+        const colAbsolute = absNum === 1 || absNum === 3;
+        const colPart = colAbsolute ? `$${colLetter}` : colLetter;
+        const rowPart = rowAbsolute ? `$${rowNum}` : String(rowNum);
+        address = `${colPart}${rowPart}`;
+      } else {
+        // R1C1-style
+        const rowAbsolute = absNum === 1 || absNum === 2;
+        const colAbsolute = absNum === 1 || absNum === 3;
+        const rowPart = rowAbsolute ? `R${rowNum}` : `R[${rowNum}]`;
+        const colPart = colAbsolute ? `C${colNum}` : `C[${colNum}]`;
+        address = `${rowPart}${colPart}`;
+      }
+
+      return `${sheetPrefix}${address}`;
+    },
+  },
+  {
+    id: "munit",
+    canonicalName: "MUNIT",
+    category: "array",
+    localizedNames: {
+      en: ["MUNIT"],
+      fr: ["MUNIT"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const dim = getCountArg(evaluate(args[0], ctx), ctx);
+      if (isError(dim)) return dim;
+      if (dim <= 0) return new SpreadsheetError(ErrorType.VALUE);
+
+      const values: CellValue[][] = [];
+      for (let rowIndex = 0; rowIndex < dim; rowIndex += 1) {
+        const row: CellValue[] = [];
+        for (let colIndex = 0; colIndex < dim; colIndex += 1) {
+          row.push(ctx.numeric.fromNumber(rowIndex === colIndex ? 1 : 0));
+        }
+        values.push(row);
+      }
+
+      return createArrayValue({
+        height: dim,
+        width: dim,
+        values,
+      });
+    },
+  },
+  {
+    id: "trimrange",
+    canonicalName: "TRIMRANGE",
+    category: "array",
+    localizedNames: {
+      en: ["TRIMRANGE"],
+      fr: ["TRIMRANGE"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 1 || args.length > 3) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const source = resolveArrayLikeResultOperand(args[0], ctx, evaluate);
+      if (isError(source)) return source;
+
+      const trimRows = getTrimModeArg(args[1], ctx, evaluate);
+      if (isError(trimRows)) return trimRows;
+      const trimCols = getTrimModeArg(args[2], ctx, evaluate);
+      if (isError(trimCols)) return trimCols;
+
+      const data = toArrayLikeResult(source);
+
+      // Trim leading and trailing blank-only rows and columns.
+      // "Blank" = null (not empty string "").
+      function isRowBlank(rowIndex: number): boolean {
+        const row = data.values[rowIndex];
+        if (!row) return true;
+        for (let c = 0; c < data.width; c++) {
+          const v = row[c] ?? null;
+          if (v !== null) return false;
+        }
+        return true;
+      }
+
+      function isColBlank(colIndex: number): boolean {
+        for (let r = 0; r < data.height; r++) {
+          const v = (data.values[r]?.[colIndex]) ?? null;
+          if (v !== null) return false;
+        }
+        return true;
+      }
+
+      let hasNonBlankCell = false;
+      for (let rowIndex = 0; rowIndex < data.height && !hasNonBlankCell; rowIndex += 1) {
+        for (let colIndex = 0; colIndex < data.width; colIndex += 1) {
+          const value = data.values[rowIndex]?.[colIndex] ?? null;
+          if (value !== null) {
+            hasNonBlankCell = true;
+            break;
+          }
+        }
+      }
+      if (!hasNonBlankCell) return new SpreadsheetError(ErrorType.REF);
+
+      let firstRow = 0;
+      let lastRow = data.height - 1;
+      if (trimRows === 1 || trimRows === 3) {
+        while (firstRow <= lastRow && isRowBlank(firstRow)) firstRow++;
+      }
+      if (trimRows === 2 || trimRows === 3) {
+        while (lastRow >= firstRow && isRowBlank(lastRow)) lastRow--;
+      }
+
+      let firstCol = 0;
+      let lastCol = data.width - 1;
+      if (trimCols === 1 || trimCols === 3) {
+        while (firstCol <= lastCol && isColBlank(firstCol)) firstCol++;
+      }
+      if (trimCols === 2 || trimCols === 3) {
+        while (lastCol >= firstCol && isColBlank(lastCol)) lastCol--;
+      }
+
+      const newHeight = lastRow - firstRow + 1;
+      const newWidth = lastCol - firstCol + 1;
+
+      if (isReferenceValue(source)) {
+        return createReferenceValue({
+          sheet: source.sheet,
+          startRow: source.startRow + firstRow,
+          startCol: source.startCol + firstCol,
+          height: newHeight,
+          width: newWidth,
+          values: data.values
+            .slice(firstRow, lastRow + 1)
+            .map((row) => row.slice(firstCol, lastCol + 1)),
+        });
+      }
+
+      return createArrayValue({
+        height: newHeight,
+        width: newWidth,
+        values: data.values
+          .slice(firstRow, lastRow + 1)
+          .map((row) => row.slice(firstCol, lastCol + 1)),
+      });
     },
   },
   {

@@ -10,7 +10,7 @@ Generated: 2026-04-19
 - Explicit non-goal: we do not plan to emulate Excel's legacy machine-code-page behavior for `CHAR` / `CODE`. The current JS/Unicode-oriented behavior is acceptable for now; if we expand text-encoding coverage later, prefer Unicode-first functions such as `UNICHAR` / `UNICODE` rather than ANSI/Mac code-page fidelity.
 - Locale/time policy: browser / `Intl` inference is acceptable as the default source for locale-sensitive parsing and formatting, as long as users can explicitly override settings such as date order, decimal separators, thousands separators, currency symbol, and later time zone if needed. Exact parity with desktop Excel's OS-level regional customization is not a roadmap requirement.
 - Current engine inventory source: [`src/engine/formula/functions.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/functions.ts:1), plus parser/evaluator support in [`src/engine/formula/evaluator.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/evaluator.ts:1).
-- Supporting evidence sources: the implemented-function evidence sweep consolidated below, per-batch evidence docs in [`docs/formula-function-conformity-audit/`](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit), the forward-looking unsupported-function evidence set in [`docs/formula-function-unsupported/`](/Users/yelouafi/cod/demos/msheet/docs/formula-function-unsupported), and audit corrections in [`audit-review-findings.md`](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/audit-review-findings.md:1).
+- Supporting evidence sources: the implemented-function evidence sweep consolidated below, per-batch evidence docs in [`docs/formula-function-conformity-audit/`](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit), the row-by-row non-aligned evidence matrix in [`non-aligned-evidence-matrix.md`](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/non-aligned-evidence-matrix.md:1), the forward-looking unsupported-function evidence set in [`docs/formula-function-unsupported/`](/Users/yelouafi/cod/demos/msheet/docs/formula-function-unsupported), and audit corrections in [`audit-review-findings.md`](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/audit-review-findings.md:1).
 - Previous dedicated top-level docs for array lifting, shaping/spill, and implemented-function conformity have been folded into this report. Those files should now act only as short redirect/history notes, not parallel planning documents.
 - Official catalogs used as primary sources: [Google Sheets function list](https://support.google.com/docs/table/25273?hl=en-GB), [Excel functions by category](https://support.microsoft.com/en-us/office/excel-functions-by-category-5f91f4e9-7b42-46d2-9bd1-63f26a86c0eb).
 - Excel source last-published date observed in page metadata: 2026-02-26.
@@ -20,38 +20,39 @@ Generated: 2026-04-19
 - `✅` implemented in the current function registry and covered by the existing formula evaluator/tests.
 - `🟡` partially implemented: there is a close implementation, but the current behavior is still a subset of Excel/Sheets semantics or is exposed via literals rather than a first-class function.
 - No marker means not currently implemented.
+- Important: the registry-level `✅` / `🟡` markers answer "is this function present in the product surface?" They do not mean the function is perfectly Excel-aligned. Audit labels such as `Aligned`, `Mostly aligned`, and `Partially aligned` are a separate quality/parity grading axis used in the evidence tables below.
 - Coverage markers in this report are registry-level function-status markers, not a blanket claim of full dynamic-array composition parity for every supported argument shape. Cross-cutting array-lifting gaps are called out separately below.
 
 ## Snapshot
 
 - Current canonical function registry: 194 worksheet functions in code, spanning aggregates, conversion/parsing, date/time, information, logical, lookup/reference, math, text, and a much broader dynamic-array / spill surface.
 - Normalized backlog in this report: 539 canonical worksheet functions across 13 categories.
-- Current coverage across that normalized backlog: 189 full + 2 partial.
+- Current coverage across that normalized backlog: 196 full + 2 partial.
+  Here, `full` means the function is implemented as a first-class surfaced function in the registry; `partial` means it exists only as a subset implementation. This is intentionally different from the audit-status grading below.
 - Entirely missing worksheet-function families today: financial, database, engineering, and web/import.
-- Current implemented-function evidence sweep: 203 audited function rows across 9 batch reports, with the audit currently distributing them as 62 `Aligned`, 1 `Aligned (Google baseline)`, 108 `Mostly aligned`, 8 `Partially aligned`, 20 `Diverges`, and 4 `Needs deeper verification`.
-- Current deterministic test status on the remediation branch: `617/617` conformity cases passing and `1268/1268` total headless tests passing. The previously blocking `ISREF`, `ISFORMULA`, direct-call `LAMBDA`, `CHOOSE` range-endpoint parsing, `OFFSET`, `INDIRECT`, `RANDARRAY`, `EXPAND`, and `CEILING(-5,2)` audit case are now covered in code and tests.
+- Current implemented-function evidence sweep: 203 audited function rows across 9 batch reports, with the audit currently distributing them as 64 `Aligned`, 1 `Aligned (Google baseline)`, 121 `Mostly aligned`, 8 `Partially aligned`, 5 `Diverges`, and 4 `Needs deeper verification`.
+- Current deterministic test status on the remediation branch: `617/617` strict conformity cases passing, `11` known Excel-parity failures tracked in a separate expected-failure suite, and a new red `test:formula-parity-debt` suite for non-accepted parity gaps that now has dedicated repros. The previously blocking `ISREF`, `ISFORMULA`, direct-call `LAMBDA`, `CHOOSE` range-endpoint parsing, `OFFSET`, `INDIRECT`, `RANDARRAY`, `EXPAND`, and `CEILING(-5,2)` audit case are now covered in code and tests.
 - The registry-level counts in this snapshot are ahead of the last fully-regenerated batch evidence tables: recent landings include `ERROR.TYPE`, `TEXTJOIN`, `TEXTBEFORE`, `TEXTAFTER`, `TEXTSPLIT`, `UNICHAR`, `UNICODE`, `PERMUT`, `PERMUTATIONA`, `ISREF`, `ISFORMULA`, `OFFSET`, `INDIRECT`, `RANDARRAY`, and `EXPAND`, plus the parser/evaluator support for direct-call `LAMBDA(...)(...)` and `CHOOSE` as a range endpoint.
-- Some deeper inventory tables below still reflect the last docs-sync pass rather than the final remediation sweep; use the test status and current-surface lists in this snapshot as the most accurate branch-level summary.
 - Formula-platform groundwork now includes localized function names, locale-driven argument/decimal separators, locale-aware scalar parsing, volatile evaluation timestamps, an Excel-style spill foundation, array-lifted comparison evaluation, shared opt-in array-lifting helpers, split `CellValue` vs `FormulaResult` coercion helpers, a broader dynamic-array batch, and a much broader scalar-function lifting milestone: richer formula result types, `#SPILL!`, `#CALC!` for empty dynamic-array slices, spill projection from the anchor cell, spill-child dependency stabilization, implemented `FILTER` / `SORT` / `SORTBY` / `UNIQUE` / `CHOOSECOLS` / `CHOOSEROWS` / `TAKE` / `DROP` / `SEQUENCE` / `TRANSPOSE` / `HSTACK` / `VSTACK` / `TOCOL` / `TOROW` / `WRAPROWS` / `WRAPCOLS` / `MAKEARRAY` / `BYROW` / `BYCOL` / `MAP` / `REDUCE` / `SCAN`, lifted text/info helpers, lifted logical branching helpers, lifted binary operators, and lifted unary math/date/conversion/trig helpers.
 
 ### Category Summary
 
 | Category | Total | Full | Partial | Missing |
 | --- | ---: | ---: | ---: | ---: |
-| Logical | 12 | 11 | 0 | 1 |
-| Lookup & Reference | 21 | 11 | 0 | 10 |
-| Math & Trig | 83 | 70 | 1 | 12 |
+| Logical | 12 | 12 | 0 | 0 |
+| Lookup & Reference | 21 | 13 | 0 | 8 |
+| Math & Trig | 83 | 71 | 1 | 11 |
 | Statistical | 143 | 12 | 0 | 131 |
 | Text | 46 | 27 | 0 | 19 |
 | Date & Time | 24 | 24 | 0 | 0 |
 | Financial | 55 | 0 | 0 | 55 |
-| Information | 22 | 13 | 0 | 9 |
+| Information | 22 | 15 | 0 | 7 |
 | Database | 12 | 0 | 0 | 12 |
 | Engineering | 56 | 0 | 0 | 56 |
-| Array / Spill / Lambda | 42 | 22 | 0 | 20 |
+| Array / Spill / Lambda | 42 | 24 | 0 | 18 |
 | Conversion / Parsing | 17 | 5 | 1 | 11 |
 | Web / External / Google-specific | 17 | 0 | 0 | 17 |
-| **Total** | **539** | **189** | **2** | **348** |
+| **Total** | **539** | **196** | **2** | **341** |
 
 Note: category rows intentionally follow overlapping vendor buckets; the `Total` row reflects the normalized de-duplicated backlog used in the snapshot above.
 
@@ -132,16 +133,19 @@ Note: category rows intentionally follow overlapping vendor buckets; the `Total`
 
 - The implemented-function conformity sweep currently covers `203` audited function rows across `9` batch reports.
 - Use the batch docs under [`docs/formula-function-conformity-audit/`](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit) for per-function evidence and citations; use the summary below for project-level planning.
+- Use [`non-aligned-evidence-matrix.md`](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/non-aligned-evidence-matrix.md:1) to track the follow-up lane for every non-`Aligned` row: add a strict Excel-contract harness case, keep a real Excel-contract repro quarantined as an expected fail, verify the Excel oracle first, or acknowledge that the gap is currently blocked on missing worksheet/view metadata.
 
 ### Status Totals
 
+These counts are audit grades for implemented-function behavior, not implementation-presence counts. A function can be counted as `full` in the backlog snapshot above and still be only `Mostly aligned` here if it is implemented but still has known Excel-parity caveats.
+
 | Status | Count |
 | --- | ---: |
-| `Aligned` | 62 |
+| `Aligned` | 64 |
 | `Aligned (Google baseline)` | 1 |
-| `Mostly aligned` | 108 |
+| `Mostly aligned` | 121 |
 | `Partially aligned` | 8 |
-| `Diverges` | 20 |
+| `Diverges` | 5 |
 | `Needs deeper verification` | 4 |
 
 ### Batch Index
@@ -150,12 +154,12 @@ Note: category rows intentionally follow overlapping vendor buckets; the `Total`
 | --- | --- | ---: | --- | --- |
 | 1 | Aggregates | 16 | `14 Mostly`, `2 Diverges` | [batch-1-aggregates.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-1-aggregates.md) |
 | 2 | Conversion + Date | 29 | `2 Aligned`, `1 Google baseline`, `24 Mostly`, `1 Partially`, `1 Verify` | [batch-2-conversion-date.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-2-conversion-date.md) |
-| 3 | Information + Logical | 28 | `11 Aligned`, `9 Mostly`, `4 Partially`, `3 Diverges`, `1 Verify` | [batch-3-information-logical.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-3-information-logical.md) |
-| 4 | Text | 27 | `7 Aligned`, `12 Mostly`, `1 Partially`, `7 Diverges` | [batch-4-text.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-4-text.md) |
-| 5 | Lookup / Dynamic Arrays | 32 | `5 Aligned`, `22 Mostly`, `1 Partially`, `4 Diverges` | [batch-5-lookup-arrays.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-5-lookup-arrays.md) |
+| 3 | Information + Logical | 28 | `13 Aligned`, `11 Mostly`, `3 Partially`, `1 Verify` | [batch-3-information-logical.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-3-information-logical.md) |
+| 4 | Text | 27 | `7 Aligned`, `18 Mostly`, `1 Partially`, `1 Diverges` | [batch-4-text.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-4-text.md) |
+| 5 | Lookup / Dynamic Arrays | 32 | `5 Aligned`, `25 Mostly`, `2 Partially` | [batch-5-lookup-arrays.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-5-lookup-arrays.md) |
 | 6 | Classic Lookup / Match | 5 | `5 Mostly` | [batch-6-lookup-match.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-6-lookup-match.md) |
 | 7 | Math: Trig + Unary Numeric | 29 | `22 Aligned`, `6 Mostly`, `1 Verify` | [batch-7-math-trig-unary.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-7-math-trig-unary.md) |
-| 8 | Math: Rounding + Combinatorics | 26 | `8 Aligned`, `14 Mostly`, `1 Partially`, `3 Diverges` | [batch-8-math-rounding-combinatorics.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-8-math-rounding-combinatorics.md) |
+| 8 | Math: Rounding + Combinatorics | 26 | `8 Aligned`, `16 Mostly`, `1 Partially`, `1 Diverges` | [batch-8-math-rounding-combinatorics.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-8-math-rounding-combinatorics.md) |
 | 9 | Math: Logs + Random + Core Numeric | 11 | `7 Aligned`, `2 Mostly`, `1 Diverges`, `1 Verify` | [batch-9-math-core.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-9-math-core.md) |
 
 ### Highest-Priority Implemented-Function Gaps
@@ -163,6 +167,14 @@ Note: category rows intentionally follow overlapping vendor buckets; the `Total`
 - `SUBTOTAL` and `AGGREGATE` row-visibility / filter-state semantics remain **under review**. Correct hidden-row, filtered-row, and nested-aggregate behavior requires evaluation-context metadata; not part of any current remediation batch.
 - `AGGREGATE` function_num coverage: `7/8/10/11/13/15–19` remain unimplemented.
 - Several previously documented blockers have since landed in the engine: `ERROR.TYPE`, `TEXTJOIN`, `TEXTBEFORE`, `TEXTAFTER`, `TEXTSPLIT`, `UNICHAR`, `UNICODE`, `PERMUT`, `PERMUTATIONA`, `ISREF`, `ISFORMULA`, `OFFSET`, `INDIRECT`, `RANDARRAY`, `EXPAND`, direct-call `LAMBDA(...)(...)`, `CHOOSE` as a range endpoint, and the `CEILING(-5,2)` audit-contract path.
+- The remaining implemented-function parity gaps are now narrower and more semantic than structural:
+  - `SUBTOTAL` / `AGGREGATE` still lack Excel's hidden-row / filtered-row / nested-aggregate visibility semantics, and `AGGREGATE` still misses function_num `7/8/10/11/13/15–19`.
+  - `CHOOSE` still lacks Excel's array-valued `index_num` broadcast form even though scalar and range-endpoint forms work.
+  - `INDIRECT` still only supports A1-style references; the `FALSE` / R1C1 mode is not implemented.
+  - `TIME` still has looser domain validation than Excel's documented `0..32767` contract.
+  - `ISEVEN` / `ISODD` remain more permissive than Microsoft docs on some nonnumeric coercions.
+  - `IF`, `IFERROR`, and `IFNA` still have eager-evaluation caveats in array/fallback paths even though the audited examples now pass.
+  - `ARABIC` remains permissive on invalid Roman numeral forms, and `SERIESSUM` still only accepts literal-range coefficient sets.
 - `XLOOKUP` omitted-leading-arg form (`=XLOOKUP(,...)`) is still rejected at parse time.
 - `CODE` still uses JS UTF-16 code units for the `128..159` range; Windows-1252 glyphs differ.
 - Locale/OS parser coupling for `VALUE`, `DATEVALUE`, and `TIMEVALUE` remains a known secondary gap; browser/override policy is acceptable for product direction but is not literal Excel parity.
@@ -204,17 +216,17 @@ Note: category rows intentionally follow overlapping vendor buckets; the `Total`
 
 The categories below are lightly normalized from the two vendor catalogs. Excel compatibility-only buckets, cube/add-in buckets, and Google's internal operator bucket are intentionally excluded from the main backlog.
 
-### Logical (12 total; 11 full, 0 partial)
+### Logical (12 total; 12 full, 0 partial)
 
-`AND` ✅, `FALSE` ✅, `IF` ✅, `IFERROR` ✅, `IFNA` ✅, `IFS` ✅, `LAMBDA`, `NOT` ✅, `OR` ✅, `SWITCH` ✅, `TRUE` ✅, `XOR` ✅
+`AND` ✅, `FALSE` ✅, `IF` ✅, `IFERROR` ✅, `IFNA` ✅, `IFS` ✅, `LAMBDA` ✅, `NOT` ✅, `OR` ✅, `SWITCH` ✅, `TRUE` ✅, `XOR` ✅
 
-### Lookup & Reference (21 total; 11 full, 0 partial)
+### Lookup & Reference (21 total; 13 full, 0 partial)
 
-`ADDRESS`, `AREAS`, `CHOOSE` ✅, `COLUMN` ✅, `COLUMNS` ✅, `FORMULATEXT`, `GETPIVOTDATA`, `GROUPBY`, `HLOOKUP` ✅, `INDEX` ✅, `INDIRECT`, `LOOKUP`, `MATCH` ✅, `OFFSET`, `PIVOTBY`, `ROW` ✅, `ROWS` ✅, `RTD`, `VLOOKUP` ✅, `XLOOKUP` ✅, `XMATCH` ✅
+`ADDRESS`, `AREAS`, `CHOOSE` ✅, `COLUMN` ✅, `COLUMNS` ✅, `FORMULATEXT`, `GETPIVOTDATA`, `GROUPBY`, `HLOOKUP` ✅, `INDEX` ✅, `INDIRECT` ✅, `LOOKUP`, `MATCH` ✅, `OFFSET` ✅, `PIVOTBY`, `ROW` ✅, `ROWS` ✅, `RTD`, `VLOOKUP` ✅, `XLOOKUP` ✅, `XMATCH` ✅
 
-### Math & Trig (83 total; 70 full, 1 partial)
+### Math & Trig (83 total; 71 full, 1 partial)
 
-`ABS` ✅, `ACOS` ✅, `ACOSH` ✅, `ACOT` ✅, `ACOTH` ✅, `AGGREGATE` 🟡, `ARABIC` ✅, `ASIN` ✅, `ASINH` ✅, `ATAN` ✅, `ATAN2` ✅, `ATANH` ✅, `BASE` ✅, `CEILING` ✅, `CEILING.MATH` ✅, `CEILING.MATHS` ✅, `CEILING.PRECISE` ✅, `COMBIN` ✅, `COMBINA` ✅, `COS` ✅, `COSH` ✅, `COT` ✅, `COTH` ✅, `CSC` ✅, `CSCH` ✅, `DECIMAL` ✅, `DEGREES` ✅, `ERFC`, `ERFC.PRECISE`, `EVEN` ✅, `EXP` ✅, `FACT` ✅, `FACTDOUBLE` ✅, `FLOOR` ✅, `FLOOR.MATH` ✅, `FLOOR.PRECISE` ✅, `GAMMALN`, `GAMMALN.PRECISE`, `GCD` ✅, `IMLN`, `IMPOWER`, `IMSQRT`, `INT` ✅, `ISEVEN`, `ISO.CEILING` ✅, `ISODD`, `LCM` ✅, `LN` ✅, `LOG` ✅, `LOG10` ✅, `MOD` ✅, `MROUND` ✅, `MULTINOMIAL` ✅, `MUNIT`, `ODD` ✅, `PERCENTOF`, `PI` ✅, `POWER` ✅, `PRODUCT` ✅, `QUOTIENT` ✅, `RADIANS` ✅, `RAND` ✅, `RANDARRAY`, `RANDBETWEEN` ✅, `ROMAN` ✅, `ROUND` ✅, `ROUNDDOWN` ✅, `ROUNDUP` ✅, `SEC` ✅, `SECH` ✅, `SERIESSUM` ✅, `SIGN` ✅, `SIN` ✅, `SINH` ✅, `SQRT` ✅, `SQRTPI` ✅, `SUM` ✅, `SUMIF` ✅, `SUMIFS` ✅, `SUMSQ` ✅, `TAN` ✅, `TANH` ✅, `TRUNC` ✅
+`ABS` ✅, `ACOS` ✅, `ACOSH` ✅, `ACOT` ✅, `ACOTH` ✅, `AGGREGATE` 🟡, `ARABIC` ✅, `ASIN` ✅, `ASINH` ✅, `ATAN` ✅, `ATAN2` ✅, `ATANH` ✅, `BASE` ✅, `CEILING` ✅, `CEILING.MATH` ✅, `CEILING.MATHS` ✅, `CEILING.PRECISE` ✅, `COMBIN` ✅, `COMBINA` ✅, `COS` ✅, `COSH` ✅, `COT` ✅, `COTH` ✅, `CSC` ✅, `CSCH` ✅, `DECIMAL` ✅, `DEGREES` ✅, `ERFC`, `ERFC.PRECISE`, `EVEN` ✅, `EXP` ✅, `FACT` ✅, `FACTDOUBLE` ✅, `FLOOR` ✅, `FLOOR.MATH` ✅, `FLOOR.PRECISE` ✅, `GAMMALN`, `GAMMALN.PRECISE`, `GCD` ✅, `IMLN`, `IMPOWER`, `IMSQRT`, `INT` ✅, `ISEVEN`, `ISO.CEILING` ✅, `ISODD`, `LCM` ✅, `LN` ✅, `LOG` ✅, `LOG10` ✅, `MOD` ✅, `MROUND` ✅, `MULTINOMIAL` ✅, `MUNIT`, `ODD` ✅, `PERCENTOF`, `PI` ✅, `POWER` ✅, `PRODUCT` ✅, `QUOTIENT` ✅, `RADIANS` ✅, `RAND` ✅, `RANDARRAY` ✅, `RANDBETWEEN` ✅, `ROMAN` ✅, `ROUND` ✅, `ROUNDDOWN` ✅, `ROUNDUP` ✅, `SEC` ✅, `SECH` ✅, `SERIESSUM` ✅, `SIGN` ✅, `SIN` ✅, `SINH` ✅, `SQRT` ✅, `SQRTPI` ✅, `SUM` ✅, `SUMIF` ✅, `SUMIFS` ✅, `SUMSQ` ✅, `TAN` ✅, `TANH` ✅, `TRUNC` ✅
 
 ### Statistical (143 total; 12 full, 0 partial)
 
@@ -232,9 +244,9 @@ The categories below are lightly normalized from the two vendor catalogs. Excel 
 
 `ACCRINT`, `ACCRINTM`, `AMORDEGRC`, `AMORLINC`, `COUPDAYBS`, `COUPDAYS`, `COUPDAYSNC`, `COUPNCD`, `COUPNUM`, `COUPPCD`, `CUMIPMT`, `CUMPRINC`, `DB`, `DDB`, `DISC`, `DOLLARDE`, `DOLLARFR`, `DURATION`, `EFFECT`, `FV`, `FVSCHEDULE`, `INTRATE`, `IPMT`, `IRR`, `ISPMT`, `MDURATION`, `MIRR`, `NOMINAL`, `NPER`, `NPV`, `ODDFPRICE`, `ODDFYIELD`, `ODDLPRICE`, `ODDLYIELD`, `PDURATION`, `PMT`, `PPMT`, `PRICE`, `PRICEDISC`, `PRICEMAT`, `PV`, `RATE`, `RECEIVED`, `RRI`, `SLN`, `SYD`, `TBILLEQ`, `TBILLPRICE`, `TBILLYIELD`, `VDB`, `XIRR`, `XNPV`, `YIELD`, `YIELDDISC`, `YIELDMAT`
 
-### Information (22 total; 13 full, 0 partial)
+### Information (22 total; 15 full, 0 partial)
 
-`CELL`, `ERROR.TYPE` ✅, `INFO`, `ISBLANK` ✅, `ISDATE`, `ISEMAIL`, `ISERR` ✅, `ISERROR` ✅, `ISEVEN` ✅, `ISFORMULA`, `ISLOGICAL` ✅, `ISNA` ✅, `ISNONTEXT` ✅, `ISNUMBER` ✅, `ISODD` ✅, `ISOMITTED`, `ISREF`, `ISTEXT` ✅, `NA` ✅, `SHEETS`, `STOCKHISTORY`, `TYPE` ✅
+`CELL`, `ERROR.TYPE` ✅, `INFO`, `ISBLANK` ✅, `ISDATE`, `ISEMAIL`, `ISERR` ✅, `ISERROR` ✅, `ISEVEN` ✅, `ISFORMULA` ✅, `ISLOGICAL` ✅, `ISNA` ✅, `ISNONTEXT` ✅, `ISNUMBER` ✅, `ISODD` ✅, `ISOMITTED`, `ISREF` ✅, `ISTEXT` ✅, `NA` ✅, `SHEETS`, `STOCKHISTORY`, `TYPE` ✅
 
 ### Database (12 total; 0 full, 0 partial)
 
@@ -244,9 +256,9 @@ The categories below are lightly normalized from the two vendor catalogs. Excel 
 
 `BESSELI`, `BESSELJ`, `BESSELK`, `BESSELY`, `BIN2DEC`, `BIN2HEX`, `BIN2OCT`, `BITAND`, `BITLSHIFT`, `BITOR`, `BITRSHIFT`, `BITXOR`, `COMPLEX`, `DEC2BIN`, `DEC2HEX`, `DEC2OCT`, `DELTA`, `ERF`, `ERF.PRECISE`, `ERFC`, `ERFC.PRECISE`, `GESTEP`, `HEX2BIN`, `HEX2DEC`, `HEX2OCT`, `IMABS`, `IMAGINARY`, `IMARGUMENT`, `IMCONJUGATE`, `IMCOS`, `IMCOSH`, `IMCOT`, `IMCOTH`, `IMCSC`, `IMCSCH`, `IMDIV`, `IMEXP`, `IMLN`, `IMLOG`, `IMLOG10`, `IMLOG2`, `IMPOWER`, `IMPRODUCT`, `IMREAL`, `IMSEC`, `IMSECH`, `IMSIN`, `IMSINH`, `IMSQRT`, `IMSUB`, `IMSUM`, `IMTAN`, `IMTANH`, `OCT2BIN`, `OCT2DEC`, `OCT2HEX`
 
-### Array / Spill / Lambda (42 total; 22 full, 0 partial)
+### Array / Spill / Lambda (42 total; 24 full, 0 partial)
 
-`ARRAYFORMULA`, `ARRAYTOTEXT`, `ARRAY_CONSTRAIN`, `BYCOL` ✅, `BYROW` ✅, `CHOOSECOLS` ✅, `CHOOSEROWS` ✅, `DROP` ✅, `EXPAND`, `FILTER` ✅, `FLATTEN`, `FREQUENCY`, `GROWTH`, `HSTACK` ✅, `LINEST`, `LOGEST`, `MAKEARRAY` ✅, `MAP` ✅, `MDETERM`, `MINVERSE`, `MMULT`, `RANDARRAY`, `REDUCE` ✅, `SCAN` ✅, `SEQUENCE` ✅, `SORT` ✅, `SORTBY` ✅, `SORTN`, `SUMPRODUCT`, `SUMX2MY2`, `SUMX2PY2`, `SUMXMY2`, `TAKE` ✅, `TOCOL` ✅, `TOROW` ✅, `TRANSPOSE` ✅, `TREND`, `TRIMRANGE`, `UNIQUE` ✅, `VSTACK` ✅, `WRAPCOLS` ✅, `WRAPROWS` ✅
+`ARRAYFORMULA`, `ARRAYTOTEXT`, `ARRAY_CONSTRAIN`, `BYCOL` ✅, `BYROW` ✅, `CHOOSECOLS` ✅, `CHOOSEROWS` ✅, `DROP` ✅, `EXPAND` ✅, `FILTER` ✅, `FLATTEN`, `FREQUENCY`, `GROWTH`, `HSTACK` ✅, `LINEST`, `LOGEST`, `MAKEARRAY` ✅, `MAP` ✅, `MDETERM`, `MINVERSE`, `MMULT`, `RANDARRAY` ✅, `REDUCE` ✅, `SCAN` ✅, `SEQUENCE` ✅, `SORT` ✅, `SORTBY` ✅, `SORTN`, `SUMPRODUCT`, `SUMX2MY2`, `SUMX2PY2`, `SUMXMY2`, `TAKE` ✅, `TOCOL` ✅, `TOROW` ✅, `TRANSPOSE` ✅, `TREND`, `TRIMRANGE`, `UNIQUE` ✅, `VSTACK` ✅, `WRAPCOLS` ✅, `WRAPROWS` ✅
 
 ### Conversion / Parsing (17 total; 5 full, 1 partial)
 

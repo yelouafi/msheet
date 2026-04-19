@@ -227,6 +227,35 @@ function decodeRomanNumber(text: string): number | SpreadsheetError {
   return sign * total;
 }
 
+/**
+ * Converts a single scalar CellValue to its VALUETOTEXT representation.
+ * format=0 (concise): numbers/booleans/errors formatted normally, text as-is.
+ * format=1 (strict): same, but text strings are wrapped in double-quotes with
+ *   internal double-quotes doubled.
+ */
+function scalarToValueText(value: CellValue, strict: boolean, ctx: EvalContext): string {
+  if (value === null) return "";
+  if (isError(value)) return value.type;
+  if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
+  if (typeof value === "string") {
+    if (!strict) return value;
+    return `"${value.replace(/"/g, '""')}"`;
+  }
+  // number or NumericValue
+  return ctx.numeric.toCanonicalString(
+    typeof value === "number" ? ctx.numeric.fromNumber(value) : value,
+  );
+}
+
+function scalarToValueTextResult(
+  value: CellValue,
+  strict: boolean,
+  ctx: EvalContext,
+): CellValue {
+  if (strict && isError(value)) return value;
+  return scalarToValueText(value, strict, ctx);
+}
+
 function getLiftedCountArg(
   value: CellValue,
   ctx: EvalContext,
@@ -1151,6 +1180,86 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
           Array.from({ length: width }, (_value, index) => row[index] ?? padWith)
         )),
       };
+    },
+  },
+  {
+    id: "valuetotext",
+    canonicalName: "VALUETOTEXT",
+    category: "text",
+    localizedNames: {
+      en: ["VALUETOTEXT"],
+      fr: ["VALUETOTEXT"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
+      const value = evaluate(args[0], ctx);
+      // Resolve format argument (default 0 = concise)
+      let strict = false;
+      if (args.length === 2) {
+        const formatArg = evaluate(args[1], ctx);
+        if (isError(formatArg)) return formatArg;
+        const formatScalar = isArrayLikeValue(formatArg)
+          ? formatArg.values[0]?.[0] ?? null
+          : formatArg;
+        if (isError(formatScalar)) return formatScalar;
+        const formatNum = getLiftedCountArg(formatScalar, ctx);
+        if (isError(formatNum)) return formatNum;
+        if (formatNum !== 0 && formatNum !== 1) return new SpreadsheetError(ErrorType.VALUE);
+        strict = formatNum === 1;
+      }
+      return liftUnary(
+        value,
+        (cell) => scalarToValueTextResult(cell, strict, ctx),
+        { propagateErrors: false },
+      );
+    },
+  },
+  {
+    id: "arraytotext",
+    canonicalName: "ARRAYTOTEXT",
+    category: "text",
+    localizedNames: {
+      en: ["ARRAYTOTEXT"],
+      fr: ["ARRAYTOTEXT"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
+      const arrayArg = evaluate(args[0], ctx);
+      if (isError(arrayArg)) return arrayArg;
+      // Resolve format argument (default 0 = concise)
+      let strict = false;
+      if (args.length === 2) {
+        const formatArg = evaluate(args[1], ctx);
+        if (isError(formatArg)) return formatArg;
+        const formatScalar = isArrayLikeValue(formatArg)
+          ? formatArg.values[0]?.[0] ?? null
+          : formatArg;
+        if (isError(formatScalar)) return formatScalar;
+        const formatNum = getLiftedCountArg(formatScalar, ctx);
+        if (isError(formatNum)) return formatNum;
+        if (formatNum !== 0 && formatNum !== 1) return new SpreadsheetError(ErrorType.VALUE);
+        strict = formatNum === 1;
+      }
+      // Resolve 2D values from array/reference or treat scalar as 1x1
+      const rows: CellValue[][] = isArrayLikeValue(arrayArg)
+        ? arrayArg.values
+        : [[arrayArg]];
+      if (strict) {
+        // Strict mode: rows separated by ";", values within a row separated by ","
+        // wrapped in curly braces
+        const rowStrings = rows.map((row) =>
+          row.map((cell) => scalarToValueText(cell, true, ctx)).join(","),
+        );
+        return `{${rowStrings.join(";")}}`;
+      }
+      // Concise mode: all values joined with ", " (row-major, no row separation)
+      const parts: string[] = [];
+      for (const row of rows) {
+        for (const cell of row) {
+          parts.push(scalarToValueText(cell, false, ctx));
+        }
+      }
+      return parts.join(", ");
     },
   },
 ];
