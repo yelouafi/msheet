@@ -15,7 +15,7 @@ These affect the conformity suite as a whole and mask or invalidate findings acr
 3. **Tokenizer does not support `{...}` array-constant syntax at all.** This is an engine-wide gap exposed by the throwing tests above. No batch doc flags it as a cross-cutting issue. Any audit case that relies on `{1,2;3,4}` literals fails at tokenize time, not at evaluation.
 4. **`dateOrderPreference` defaults to `"browser"`.** Locale-dependent on the CI runner; Excel follows OS locale. Default should be `"mdy"` (en-US Excel) with explicit opt-in for other orderings.
 5. **`approx` matcher uses absolute-error `toBeCloseTo(v, 10)`.** Meaninglessly loose for small magnitudes, far stricter than Excel's 15-significant-digit contract for large ones. Should be relative-error / ULP-based.
-6. **No CI consumer.** `test:formula-conformity` exists in `package.json` but no GitHub Actions / pre-commit runs it. A regression in a foundational helper could flip dozens of assertions silently.
+6. **No CI consumer.** `test:formula:conformity` exists in `package.json` but no GitHub Actions / pre-commit runs it. A regression in a foundational helper could flip dozens of assertions silently.
 7. **No coverage-gate test** that every function listed in each batch-N.md table has at least one `it` case in batch-N.test.ts. Several doc-claimed tests (MOD `#DIV/0!`, QUOTIENT `#DIV/0!`, ATAN2 `#DIV/0!`, many `#NUM!` cases in Batch 7) do not exist in the corresponding test file.
 8. **`makeContext` omits named ranges, real cross-sheet reads, and recalc/volatile clocks.** All `_sheet` args are ignored. Fine for current batches; a blocker once `INDIRECT`, `OFFSET`, cross-sheet refs, or volatile semantics are audited.
 
@@ -113,7 +113,7 @@ Ordered by leverage:
 6. **Correct status downgrades:** `ISLOGICAL`/`ISNONTEXT` → `Diverges`; `CHOOSE` → `Partially aligned`; `WEEKDAY` → `Partially aligned`; `EPOCHTODATE` relabel away from `Diverges`.
 7. **Add coverage-gate test** that every documented function has at least one `it` in its batch test file (would have caught the MOD / QUOTIENT / ATAN2 `#DIV/0!` and the `#NUM!` trig claims).
 8. **Change `approx` to relative-error** and `dateOrderPreference` default to `"mdy"`.
-9. **Minimal CI workflow** running `test:formula-conformity` on PRs.
+9. **Minimal CI workflow** running `test:formula:conformity` on PRs.
 
 ## Scope totals after review
 

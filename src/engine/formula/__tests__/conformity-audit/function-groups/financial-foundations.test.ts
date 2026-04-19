@@ -1,5 +1,5 @@
 import { describe, it } from "vitest";
-import { approx, runAuditCase, type AuditFormulaCase } from "../harness";
+import { approx, ErrorType, err, runAuditCase, type AuditFormulaCase } from "../harness";
 
 type NamedAuditCase = [description: string, spec: AuditFormulaCase];
 
@@ -69,6 +69,27 @@ describe("conformity audit: batch 18 financial foundations (planned / TDD north 
       },
     ],
     [
+      "SYD rejects periods beyond the asset life",
+      {
+        formula: "=SYD(10000,1000,5,6)",
+        expected: err(ErrorType.NUM),
+      },
+    ],
+    [
+      "SYD rejects a non-positive asset life",
+      {
+        formula: "=SYD(10000,1000,0,1)",
+        expected: err(ErrorType.NUM),
+      },
+    ],
+    [
+      "SYD rejects periods between zero and one",
+      {
+        formula: "=SYD(10000,1000,5,0.5)",
+        expected: err(ErrorType.NUM),
+      },
+    ],
+    [
       "DOLLARDE converts a fractional dollar to decimal form",
       {
         formula: "=DOLLARDE(1.02,16)",
@@ -76,10 +97,24 @@ describe("conformity audit: batch 18 financial foundations (planned / TDD north 
       },
     ],
     [
+      "DOLLARDE returns divide-by-zero when fraction truncates to zero",
+      {
+        formula: "=DOLLARDE(1.02,0.5)",
+        expected: err(ErrorType.DIV0),
+      },
+    ],
+    [
       "DOLLARFR converts a decimal dollar to fractional form",
       {
         formula: "=DOLLARFR(1.125,16)",
         expected: 1.02,
+      },
+    ],
+    [
+      "DOLLARFR returns divide-by-zero when fraction truncates to zero",
+      {
+        formula: "=DOLLARFR(1.5,0.5)",
+        expected: err(ErrorType.DIV0),
       },
     ],
   ]);

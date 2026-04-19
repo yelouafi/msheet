@@ -75,6 +75,13 @@ Every batch must satisfy all of the following:
 5. Add array-lifting or spill cases only when the vendor contract is clear or when `msheet` intentionally defines the lifting policy.
 6. Run the new batch file directly, then run the full conformity suite. If shared helpers changed, also run the broader engine suite.
 
+IMPORTANT NOTE:
+
+- It is prohibited to tweak, weaken, skip, relocate, or delete engine tests in order to make the suite pass.
+- Do not change expected values, reduce assertion strength, broaden tolerances, convert tests to `it.skip` / `it.fails`, move tests into excluded lanes, or narrow test commands just to get green CI.
+- The engine tests are the contract and the north star. Implement the engine to satisfy the tests, not the other way around.
+- The only acceptable reason to change a test expectation is that the vendor contract, product decision, or source evidence was wrong or changed; in that case, update the supporting docs and explain the reason explicitly in the same change.
+
 Initial TDD note:
 
 - Planned-but-unimplemented batch expectations should live directly in their target `src/engine/formula/__tests__/conformity-audit/function-groups/` files.
@@ -91,8 +98,8 @@ Use these commands:
 
 ```sh
 npx vitest run src/engine/formula/__tests__/conformity-audit/function-groups/<new-batch-test-file>
-npm run test:formulas:function-groups
-npm run test:formula-conformity
+npm run test:formula:conformity
+npm run test:formula
 npm test
 ```
 

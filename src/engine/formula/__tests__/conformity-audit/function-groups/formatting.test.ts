@@ -31,6 +31,13 @@ describe("conformity audit: batch 13 formatting (planned / TDD north star)", () 
           expected: "$1,234.57",
         },
       ],
+      [
+        "uses parentheses for negative currency text",
+        {
+          formula: "=DOLLAR(-1234.567,2)",
+          expected: "($1,234.57)",
+        },
+      ],
     ]);
   });
 

@@ -34,8 +34,8 @@
     ],
     "commands": [
       "npx vitest run src/engine/formula/__tests__/conformity-audit/function-groups/<new-batch-test-file>",
-      "npm run test:formulas:function-groups",
-      "npm run test:formula-conformity",
+      "npm run test:formula:conformity",
+      "npm run test:formula",
       "npm test"
     ]
   },
