@@ -33,6 +33,20 @@ describe("conformity audit: batch 22 engineering convert (planned / TDD north st
       },
     ],
     [
+      "CONVERT supports the documented stone unit in weight and mass conversions",
+      {
+        formula: '=CONVERT(1,"stone","lbm")',
+        expected: 14,
+      },
+    ],
+    [
+      "CONVERT supports the documented U.S. short hundredweight unit",
+      {
+        formula: '=CONVERT(1,"cwt","lbm")',
+        expected: 100,
+      },
+    ],
+    [
       "CONVERT returns #N/A for cross-category conversions",
       {
         formula: '=CONVERT(1,"ft","sec")',

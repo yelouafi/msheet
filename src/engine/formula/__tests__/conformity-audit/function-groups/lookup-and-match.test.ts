@@ -390,6 +390,19 @@ describe("conformity audit: batch 6 lookup and match", () => {
           expected: err(ErrorType.VALUE),
         },
       ],
+      [
+        "accepts a reference-returning INDIRECT expression",
+        {
+          formula: '=FORMULATEXT(INDIRECT("A1"))',
+          cells: { "0,0": 3 },
+          context: {
+            cellInputs: {
+              "0,0": "=1+2",
+            },
+          },
+          expected: "=1+2",
+        },
+      ],
     ]);
   });
 });

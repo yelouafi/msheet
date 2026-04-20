@@ -47,6 +47,20 @@ describe("conformity audit: batch 20 financial TVM follow-ons (planned / TDD nor
       },
     ],
     [
+      "ISPMT rejects periods below 1",
+      {
+        formula: "=ISPMT(0.1,0,3,1000)",
+        expected: err(ErrorType.NUM),
+      },
+    ],
+    [
+      "ISPMT rejects periods above nper",
+      {
+        formula: "=ISPMT(0.1,4,3,1000)",
+        expected: err(ErrorType.NUM),
+      },
+    ],
+    [
       "EFFECT converts a nominal rate and compounding frequency into an effective annual rate",
       {
         formula: "=EFFECT(0.0525,4)",

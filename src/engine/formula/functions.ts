@@ -12,10 +12,17 @@ import { TEXT_FUNCTIONS } from "./function-groups/text";
 import { MATH_FUNCTIONS } from "./function-groups/math";
 import { MATH_SPECIAL_FUNCTIONS } from "./function-groups/math-special";
 import { LOOKUP_FUNCTIONS } from "./function-groups/lookup";
+import { LOOKUP_EXTRAS_FUNCTIONS } from "./function-groups/lookup-extras";
 import { STATISTICS_REGRESSION_FUNCTIONS } from "./function-groups/statistics-regression";
 import { STATISTICS_DESCRIPTIVE_FUNCTIONS } from "./function-groups/statistics-descriptive";
 import { STATISTICS_PERCENTILES_FUNCTIONS } from "./function-groups/statistics-percentiles";
 import { FINANCIAL_FUNCTIONS } from "./function-groups/financial";
+import { FINANCIAL_TVM_FOLLOW_ONS_FUNCTIONS } from "./function-groups/financial-tvm-follow-ons";
+import { FINANCIAL_DEPRECIATION_FUNCTIONS } from "./function-groups/financial-depreciation";
+import { ARRAY_REDUCERS_FUNCTIONS } from "./function-groups/array-reducers";
+import { ENGINEERING_CONVERT_FUNCTIONS } from "./function-groups/engineering-convert";
+import { ENGINEERING_COMPLEX_CORE_FUNCTIONS } from "./function-groups/engineering-complex-core";
+import { MATRIX_ALGEBRA_FUNCTIONS } from "./function-groups/matrix-algebra";
 
 export const FUNCTION_DEFINITIONS: FormulaFunctionDefinition[] = [
   ...AGGREGATE_FUNCTIONS,
@@ -24,6 +31,7 @@ export const FUNCTION_DEFINITIONS: FormulaFunctionDefinition[] = [
   ...FORMATTING_FUNCTIONS,
   ...INFORMATION_FUNCTIONS,
   ...LOOKUP_FUNCTIONS,
+  ...LOOKUP_EXTRAS_FUNCTIONS,
   ...LOGICAL_FUNCTIONS,
   ...TEXT_FUNCTIONS,
   ...MATH_FUNCTIONS,
@@ -32,6 +40,12 @@ export const FUNCTION_DEFINITIONS: FormulaFunctionDefinition[] = [
   ...STATISTICS_DESCRIPTIVE_FUNCTIONS,
   ...STATISTICS_PERCENTILES_FUNCTIONS,
   ...FINANCIAL_FUNCTIONS,
+  ...FINANCIAL_TVM_FOLLOW_ONS_FUNCTIONS,
+  ...FINANCIAL_DEPRECIATION_FUNCTIONS,
+  ...ARRAY_REDUCERS_FUNCTIONS,
+  ...ENGINEERING_CONVERT_FUNCTIONS,
+  ...ENGINEERING_COMPLEX_CORE_FUNCTIONS,
+  ...MATRIX_ALGEBRA_FUNCTIONS,
 ];
 
 const FUNCTIONS_BY_ID = new Map<string, FormulaFunctionDefinition>();
