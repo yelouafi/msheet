@@ -2446,6 +2446,16 @@ describe("evaluator", () => {
       expect(evalFormula('SEARCH("LO", "Hello")')).toBe(4);
     });
 
+    it("uses Excel Unicode character counting for surrogate pairs", () => {
+      expect(evalFormula('LEFT("😀x",1)')).toBe("😀");
+      expect(evalFormula('RIGHT("x😀",1)')).toBe("😀");
+      expect(evalFormula('MID("x😀y",2,1)')).toBe("😀");
+      expect(evalFormula('LEN("😀")')).toBe(1);
+      expect(evalFormula('REPLACE("😀x",1,1,"Z")')).toBe("Zx");
+      expect(evalFormula('FIND("y","x😀y")')).toBe(3);
+      expect(evalFormula('SEARCH("y","x😀y")')).toBe(3);
+    });
+
     it("ABS", () => {
       expect(evalFormula("ABS(-5)")).toBe(5);
     });
@@ -2524,6 +2534,20 @@ describe("evaluator", () => {
       expect(evalFormula("COTH(2)")).toBeCloseTo(1 / Math.tanh(2));
       expect(evalFormula("CSCH(1.5)")).toBeCloseTo(1 / Math.sinh(1.5));
       expect(evalFormula("SECH(1.5)")).toBeCloseTo(1 / Math.cosh(1.5));
+    });
+
+    it("enforces the documented reciprocal hyperbolic trig bound", () => {
+      let result = evalFormula("COTH(134217728)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula("CSCH(134217728)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula("SECH(134217728)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
     });
 
     it("supports localized French scalar math helpers", () => {
@@ -2608,6 +2632,13 @@ describe("evaluator", () => {
       expect(evalFormula("MULTINOMIAL(2, 3, 4)", cells)).toBe(1260);
       expect(evalFormula('SUMSQ(3, "4", A1:B2)', cells)).toBe(26);
       expect(evalFormula("SERIESSUM(PI()/4, 0, 2, A3:A6)", cells))
+        .toBeCloseTo(0.7071032148228457);
+      expect(
+        evalFormula(
+          "SERIESSUM(PI()/4, 0, 2, {1,-0.5,0.041666666666666664,-0.001388888888888889})",
+          cells,
+        ),
+      )
         .toBeCloseTo(0.7071032148228457);
     });
 
@@ -2718,6 +2749,18 @@ describe("evaluator", () => {
       result = evalFormula("CSCH(0)");
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.DIV0);
+
+      result = evalFormula("COTH(134217728)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula("CSCH(134217728)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula("SECH(134217728)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
     });
 
     it("ISEVEN and ISODD truncate decimals before checking parity", () => {

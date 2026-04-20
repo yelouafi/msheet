@@ -54,55 +54,125 @@ const ROMAN_TOKENS = [
   { value: 1, symbol: "I", minForm: 0 },
 ] as const;
 
+type SearchPatternToken =
+  | { kind: "literal"; value: string }
+  | { kind: "single" }
+  | { kind: "star" };
+
+function splitExcelChars(text: string): string[] {
+  return Array.from(text);
+}
+
+function normalizeExcelChar(char: string, caseSensitive: boolean): string {
+  return caseSensitive ? char : char.toLowerCase();
+}
+
+function sliceExcelText(text: string, start: number, end?: number): string {
+  return splitExcelChars(text).slice(start, end).join("");
+}
+
 function findTextPosition(
   needle: string,
   haystack: string,
   start: number,
   caseSensitive: boolean,
 ): number | SpreadsheetError {
-  if (start < 1 || start > haystack.length + 1) {
+  const haystackChars = splitExcelChars(haystack).map((char) =>
+    normalizeExcelChar(char, caseSensitive),
+  );
+  const needleChars = splitExcelChars(needle).map((char) =>
+    normalizeExcelChar(char, caseSensitive),
+  );
+
+  if (start < 1 || start > haystackChars.length + 1) {
     return new SpreadsheetError(ErrorType.VALUE);
   }
-  if (needle === "") return start;
+  if (needleChars.length === 0) return start;
 
-  const source = caseSensitive ? haystack : haystack.toLowerCase();
-  const target = caseSensitive ? needle : needle.toLowerCase();
-  const index = source.indexOf(target, start - 1);
-  return index >= 0 ? index + 1 : new SpreadsheetError(ErrorType.VALUE);
+  outer: for (
+    let haystackIndex = start - 1;
+    haystackIndex + needleChars.length <= haystackChars.length;
+    haystackIndex += 1
+  ) {
+    for (let needleIndex = 0; needleIndex < needleChars.length; needleIndex += 1) {
+      if (haystackChars[haystackIndex + needleIndex] !== needleChars[needleIndex]) {
+        continue outer;
+      }
+    }
+    return haystackIndex + 1;
+  }
+
+  return new SpreadsheetError(ErrorType.VALUE);
 }
 
-/**
- * Converts an Excel SEARCH wildcard pattern into a RegExp.
- * Wildcards: ? matches any single character, * matches any sequence.
- * ~ escapes the next character (~~, ~?, ~* become literal ~, ?, *).
- * All patterns are treated case-insensitively (SEARCH is case-insensitive).
- */
-function searchPatternToRegExp(pattern: string): RegExp {
-  let regexStr = "";
-  for (let i = 0; i < pattern.length; i++) {
-    const ch = pattern[i];
-    if (ch === "~" && i + 1 < pattern.length) {
-      // Escape the next character literally
-      regexStr += pattern[i + 1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      i++;
-    } else if (ch === "?") {
-      regexStr += "[\\s\\S]";
-    } else if (ch === "*") {
-      regexStr += "[\\s\\S]*";
-    } else {
-      regexStr += ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function searchPatternToTokens(pattern: string): SearchPatternToken[] {
+  const chars = splitExcelChars(pattern);
+  const tokens: SearchPatternToken[] = [];
+
+  for (let index = 0; index < chars.length; index += 1) {
+    const char = chars[index];
+    if (char === "~" && index + 1 < chars.length) {
+      tokens.push({
+        kind: "literal",
+        value: normalizeExcelChar(chars[index + 1], false),
+      });
+      index += 1;
+      continue;
     }
+    if (char === "?") {
+      tokens.push({ kind: "single" });
+      continue;
+    }
+    if (char === "*") {
+      tokens.push({ kind: "star" });
+      continue;
+    }
+    tokens.push({
+      kind: "literal",
+      value: normalizeExcelChar(char, false),
+    });
   }
-  return new RegExp(regexStr, "i");
+
+  return tokens;
 }
 
-function searchPatternHasSpecialChars(pattern: string): boolean {
-  for (let i = 0; i < pattern.length; i++) {
-    if (pattern[i] === "~" || pattern[i] === "?" || pattern[i] === "*") {
-      return true;
+function matchSearchPatternAt(
+  tokens: SearchPatternToken[],
+  haystackChars: string[],
+  tokenIndex: number,
+  haystackIndex: number,
+  memo: Map<string, boolean>,
+): boolean {
+  const memoKey = `${tokenIndex}:${haystackIndex}`;
+  const cached = memo.get(memoKey);
+  if (cached !== undefined) return cached;
+
+  if (tokenIndex >= tokens.length) {
+    memo.set(memoKey, true);
+    return true;
+  }
+
+  const token = tokens[tokenIndex];
+  let matched = false;
+
+  if (token.kind === "literal") {
+    matched = haystackIndex < haystackChars.length &&
+      haystackChars[haystackIndex] === token.value &&
+      matchSearchPatternAt(tokens, haystackChars, tokenIndex + 1, haystackIndex + 1, memo);
+  } else if (token.kind === "single") {
+    matched = haystackIndex < haystackChars.length &&
+      matchSearchPatternAt(tokens, haystackChars, tokenIndex + 1, haystackIndex + 1, memo);
+  } else {
+    for (let nextIndex = haystackIndex; nextIndex <= haystackChars.length; nextIndex += 1) {
+      if (matchSearchPatternAt(tokens, haystackChars, tokenIndex + 1, nextIndex, memo)) {
+        matched = true;
+        break;
+      }
     }
   }
-  return false;
+
+  memo.set(memoKey, matched);
+  return matched;
 }
 
 function findTextPositionSearch(
@@ -110,28 +180,30 @@ function findTextPositionSearch(
   haystack: string,
   start: number,
 ): number | SpreadsheetError {
-  if (start < 1 || start > haystack.length + 1) {
+  const haystackChars = splitExcelChars(haystack).map((char) =>
+    normalizeExcelChar(char, false),
+  );
+  if (start < 1 || start > haystackChars.length + 1) {
     return new SpreadsheetError(ErrorType.VALUE);
   }
   if (needle === "") return start;
 
-  const searchIn = haystack.slice(start - 1);
-
-  // Use regex path whenever the pattern contains ~, ?, or * since tilde
-  // escaping must transform the pattern before searching even when there are
-  // no actual wildcards (e.g. "~?" should find a literal "?").
-  if (searchPatternHasSpecialChars(needle)) {
-    const re = searchPatternToRegExp(needle);
-    const match = re.exec(searchIn);
-    if (match === null) return new SpreadsheetError(ErrorType.VALUE);
-    return start + match.index;
+  const tokens = searchPatternToTokens(needle);
+  for (let haystackIndex = start - 1; haystackIndex <= haystackChars.length; haystackIndex += 1) {
+    if (
+      matchSearchPatternAt(
+        tokens,
+        haystackChars,
+        0,
+        haystackIndex,
+        new Map<string, boolean>(),
+      )
+    ) {
+      return haystackIndex + 1;
+    }
   }
 
-  // Plain case-insensitive search
-  const source = searchIn.toLowerCase();
-  const target = needle.toLowerCase();
-  const index = source.indexOf(target);
-  return index >= 0 ? start + index : new SpreadsheetError(ErrorType.VALUE);
+  return new SpreadsheetError(ErrorType.VALUE);
 }
 
 function replaceNthOccurrence(
@@ -793,7 +865,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       const len = args.length === 2 ? evaluate(args[1], ctx) : ctx.numeric.fromNumber(1);
       return liftTextWithCount(text, len, ctx, (sourceText, count) => {
         if (count < 0) return new SpreadsheetError(ErrorType.VALUE);
-        return sourceText.slice(0, count);
+        return sliceExcelText(sourceText, 0, count);
       });
     },
   },
@@ -811,7 +883,8 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       const len = args.length === 2 ? evaluate(args[1], ctx) : ctx.numeric.fromNumber(1);
       return liftTextWithCount(text, len, ctx, (sourceText, count) => {
         if (count < 0) return new SpreadsheetError(ErrorType.VALUE);
-        return sourceText.slice(Math.max(0, sourceText.length - count));
+        const sourceChars = splitExcelChars(sourceText);
+        return sourceChars.slice(Math.max(0, sourceChars.length - count)).join("");
       });
     },
   },
@@ -830,7 +903,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       const len = evaluate(args[2], ctx);
       return liftTextWithTwoCounts(text, start, len, ctx, (sourceText, startIndex, count) => {
         if (startIndex < 1 || count < 0) return new SpreadsheetError(ErrorType.VALUE);
-        return sourceText.slice(startIndex - 1, startIndex - 1 + count);
+        return sliceExcelText(sourceText, startIndex - 1, startIndex - 1 + count);
       });
     },
   },
@@ -848,7 +921,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       return liftTextUnary(
         value,
         ctx,
-        (text) => ctx.numeric.fromNumber(text.length),
+        (text) => ctx.numeric.fromNumber(splitExcelChars(text).length),
       );
     },
   },
@@ -980,10 +1053,11 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
         if (startIndex < 1 || length < 0) return new SpreadsheetError(ErrorType.VALUE);
         const sourceText = coerceScalarToText(textCell, ctx.numeric);
         const replacementText = coerceScalarToText(newTextCell, ctx.numeric);
-        const sourceStartIndex = Math.min(sourceText.length, startIndex - 1);
-        return sourceText.slice(0, sourceStartIndex) +
+        const sourceChars = splitExcelChars(sourceText);
+        const sourceStartIndex = Math.min(sourceChars.length, startIndex - 1);
+        return sourceChars.slice(0, sourceStartIndex).join("") +
           replacementText +
-          sourceText.slice(sourceStartIndex + length);
+          sourceChars.slice(sourceStartIndex + length).join("");
       });
     },
   },

@@ -90,6 +90,7 @@ Note: category rows intentionally follow overlapping vendor buckets; the `Total`
 - The remaining lifting gap is now narrower:
   - reducer-style logical helpers still intentionally stay conservative, especially `AND`, `OR`, and `XOR`
   - a smaller tail of scalar-only numeric helpers still does not lift, with likely next candidates including `LOG`, `MOD`, `POWER`, and `QUOTIENT`
+  - some already-array-returning or reference-returning helpers are intentionally delayed for generic lifting because promoting their selector/control args would require explicit array-of-arrays flattening rules, array-of-ranges semantics, or variable-shape broadcast policy that Excel does not document cleanly for v1. Current delayed examples include `TEXTJOIN`, `TEXTSPLIT`, `CHOOSE`, `OFFSET`, `INDIRECT`, `INDEX`, `RANDARRAY`, `SEQUENCE`, `EXPAND`, `TOCOL`, `TOROW`, `WRAPROWS`, `WRAPCOLS`, `MAKEARRAY`, `TAKE`, `DROP`, `SORT`, `SORTBY`, `UNIQUE`, `MUNIT`, `TRIMRANGE`, and `XLOOKUP`.
   - advanced non-scalar broadcasting remains intentionally out of scope for v1
 - Current evaluator examples for that remaining gap:
   - `LEN(A1:A3)` now spills lengths
@@ -182,6 +183,7 @@ These counts are audit grades for implemented-function behavior, not implementat
   - `SUBTOTAL` / `AGGREGATE` still lack Excel's hidden-row / filtered-row / nested-aggregate visibility semantics, and `AGGREGATE` still misses function_num `7/8/10/11/13/15–19`.
   - `CHOOSE` still lacks Excel's array-valued `index_num` broadcast form even though scalar and range-endpoint forms work.
   - `INDIRECT` still only supports A1-style references; the `FALSE` / R1C1 mode is not implemented.
+  - generic array lifting for already-array-returning helpers remains intentionally delayed rather than accidentally missing. The current policy is to defer broadcast promotion for `TEXTSPLIT`, `XLOOKUP`, and the broader reference/shape family (`OFFSET`, `INDEX`, `SEQUENCE`, `TAKE`, `DROP`, `SORT`, `SORTBY`, `UNIQUE`, `EXPAND`, `TOCOL`, `TOROW`, `WRAPROWS`, `WRAPCOLS`, `MAKEARRAY`, `MUNIT`, `TRIMRANGE`, plus related selector-driven helpers) until we choose a stable flattened-result contract for nested-array and variable-shape outputs.
   - `TIME` still has looser domain validation than Excel's documented `0..32767` contract.
   - `ISEVEN` / `ISODD` remain more permissive than Microsoft docs on some nonnumeric coercions.
   - `IF`, `IFERROR`, and `IFNA` still have eager-evaluation caveats in array/fallback paths even though the audited examples now pass.
@@ -283,6 +285,7 @@ The categories below are lightly normalized from the two vendor catalogs. Excel 
 
 1. Partial-parity cleanup after the broader array batch: aggregate coercion, remaining lifting/error-contract cleanup, and other value-layer parity work that stays within the current headless evaluation model.
 2. Cross-cutting array-lifting follow-up for already-shipped functions: on top of the landed lifting/coercion groundwork plus the shipped text and first logical follow-up batches, prioritize the remaining logical tail and any smaller text/math/date/conversion tails toward broader Excel-style element-wise lifting.
+   Intentionally delayed from this lane: already-array-returning / reference-returning helpers such as `TEXTSPLIT`, `XLOOKUP`, `OFFSET`, `INDEX`, `SEQUENCE`, `TAKE`, `DROP`, `SORT`, and `UNIQUE`, because they need a separate nested-array or variable-shape composition policy rather than the current scalar-cell lifting helper.
 3. Remaining array-spill backlog after `MAP` / `REDUCE` / `SCAN`: `ARRAYFORMULA`, `ARRAY_CONSTRAIN`, `FLATTEN`, and matrix-oriented helpers such as `MMULT`, `MDETERM`, `MINVERSE`, `FREQUENCY`, `SUMX2MY2`, `SUMX2PY2`, and `SUMXMY2`.
 4. Optional spill-platform polish after the current exposure layer: stronger spill-ownership dependency modeling plus broader UI validation around selection, clipboard, formatting, and merged-cell interactions.
 

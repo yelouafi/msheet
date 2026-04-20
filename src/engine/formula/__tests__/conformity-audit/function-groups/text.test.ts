@@ -67,24 +67,40 @@ describe("conformity audit: batch 4 text", () => {
   describe("LEFT - Microsoft Support", () => {
     runCases([
       ["returns the first four characters", { formula: "=LEFT(A1,4)", grid: leftRightGrid, expected: "Sale" }],
+      [
+        "counts a surrogate pair as one character under Excel Unicode semantics",
+        { formula: '=LEFT("😀x",1)', expected: "😀" },
+      ],
     ]);
   });
 
   describe("RIGHT - Microsoft Support", () => {
     runCases([
       ["returns the last five characters", { formula: "=RIGHT(A1,5)", grid: leftRightGrid, expected: "Price" }],
+      [
+        "counts a surrogate pair as one character under Excel Unicode semantics",
+        { formula: '=RIGHT("x😀",1)', expected: "😀" },
+      ],
     ]);
   });
 
   describe("MID - Microsoft Support", () => {
     runCases([
       ["returns the substring starting at position seven", { formula: "=MID(A1,7,20)", grid: midGrid, expected: "Flow" }],
+      [
+        "slices a surrogate pair as one character under Excel Unicode semantics",
+        { formula: '=MID("x😀y",2,1)', expected: "😀" },
+      ],
     ]);
   });
 
   describe("LEN - Microsoft Support", () => {
     runCases([
       ["counts all characters in the city/state string", { formula: "=LEN(B1)", grid: lenGrid, expected: 11 }],
+      [
+        "counts a surrogate pair as one character under Excel Unicode semantics",
+        { formula: '=LEN("😀")', expected: 1 },
+      ],
     ]);
   });
 
@@ -140,12 +156,20 @@ describe("conformity audit: batch 4 text", () => {
   describe("REPLACE - Microsoft Support", () => {
     runCases([
       ["replaces the last two digits of 2009", { formula: '=REPLACE(A3,3,2,"10")', grid: replaceGrid, expected: "2010" }],
+      [
+        "counts surrogate pairs as one character under Excel Unicode semantics",
+        { formula: '=REPLACE("😀x",1,1,"Z")', expected: "Zx" },
+      ],
     ]);
   });
 
   describe("FIND - Microsoft Support", () => {
     runCases([
       ["finds the next capital M starting at position three", { formula: '=FIND("M",A2,3)', grid: findGrid, expected: 8 }],
+      [
+        "reports positions using Excel Unicode character counting",
+        { formula: '=FIND("y","x😀y")', expected: 3 },
+      ],
     ]);
   });
 
@@ -168,6 +192,10 @@ describe("conformity audit: batch 4 text", () => {
       [
         "supports tilde escaping for literal asterisks",
         { formula: '=SEARCH("~*","Total*")', expected: 6 },
+      ],
+      [
+        "reports positions using Excel Unicode character counting",
+        { formula: '=SEARCH("y","x😀y")', expected: 3 },
       ],
     ]);
   });

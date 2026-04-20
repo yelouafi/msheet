@@ -261,6 +261,10 @@ describe("COTH - Microsoft Support", () => {
       "returns the hyperbolic cotangent of 2",
       { formula: "=COTH(2)", expected: sourceApprox("1.037") },
     ],
+    [
+      "returns #NUM! for |n| >= 2^27 per the documented bound",
+      { formula: "=COTH(134217728)", expected: numError },
+    ],
   ]);
 });
 
@@ -278,6 +282,10 @@ describe("CSCH - Microsoft Support", () => {
     [
       "returns the hyperbolic cosecant of 1.5",
       { formula: "=CSCH(1.5)", expected: sourceApprox("0.4696") },
+    ],
+    [
+      "returns #NUM! for |n| >= 2^27 per the documented bound",
+      { formula: "=CSCH(134217728)", expected: numError },
     ],
   ]);
 });
@@ -323,6 +331,10 @@ describe("SECH - Microsoft Support", () => {
     [
       "returns the hyperbolic secant of 30",
       { formula: "=SECH(30)", expected: sourceApprox("1.87E-13", 14) },
+    ],
+    [
+      "returns #NUM! for |n| >= 2^27 per the documented bound",
+      { formula: "=SECH(134217728)", expected: numError },
     ],
   ]);
 });

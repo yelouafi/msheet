@@ -500,6 +500,24 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(localizedEngine, localizedSheetId, 0, 1)).toBe(45293);
   });
 
+  it("evaluates Excel Unicode text character semantics end to end", () => {
+    engine.setCellInput(sheetId, 0, 0, '=LEFT("😀x",1)');
+    engine.setCellInput(sheetId, 0, 1, '=RIGHT("x😀",1)');
+    engine.setCellInput(sheetId, 0, 2, '=MID("x😀y",2,1)');
+    engine.setCellInput(sheetId, 1, 0, '=LEN("😀")');
+    engine.setCellInput(sheetId, 1, 1, '=REPLACE("😀x",1,1,"Z")');
+    engine.setCellInput(sheetId, 1, 2, '=FIND("y","x😀y")');
+    engine.setCellInput(sheetId, 2, 0, '=SEARCH("y","x😀y")');
+
+    expect(cellValue(engine, sheetId, 0, 0)).toBe("😀");
+    expect(cellValue(engine, sheetId, 0, 1)).toBe("😀");
+    expect(cellValue(engine, sheetId, 0, 2)).toBe("😀");
+    expect(cellValue(engine, sheetId, 1, 0)).toBe(1);
+    expect(cellValue(engine, sheetId, 1, 1)).toBe("Zx");
+    expect(cellValue(engine, sheetId, 1, 2)).toBe(3);
+    expect(cellValue(engine, sheetId, 2, 0)).toBe(3);
+  });
+
   it("evaluates the next scalar date batch end to end", () => {
     engine.setCellInput(sheetId, 0, 0, "=EDATE(DATE(2024,1,31),1)");
     engine.setCellInput(sheetId, 0, 1, "=EOMONTH(DATE(2024,1,15),1)");
@@ -742,6 +760,9 @@ describe("SpreadsheetEngine cell evaluation", () => {
     engine.setCellInput(sheetId, 2, 0, "=CSCH(1.5)");
     engine.setCellInput(sheetId, 2, 1, "=SECH(1.5)");
     engine.setCellInput(sheetId, 2, 2, "=SQRTPI(9)");
+    engine.setCellInput(sheetId, 3, 0, "=COTH(134217728)");
+    engine.setCellInput(sheetId, 3, 1, "=CSCH(134217728)");
+    engine.setCellInput(sheetId, 3, 2, "=SECH(134217728)");
 
     expect(cellValue(engine, sheetId, 0, 0)).toBeCloseTo(Math.atan2(1, 2));
     expect(cellValue(engine, sheetId, 0, 1)).toBeCloseTo(1);
@@ -752,6 +773,12 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 2, 0)).toBeCloseTo(1 / Math.sinh(1.5));
     expect(cellValue(engine, sheetId, 2, 1)).toBeCloseTo(1 / Math.cosh(1.5));
     expect(cellValue(engine, sheetId, 2, 2)).toBeCloseTo(Math.sqrt(9 * Math.PI));
+    expect(engine.getCellData(sheetId, 3, 0)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 3, 0)?.value as SpreadsheetError).type).toBe(ErrorType.NUM);
+    expect(engine.getCellData(sheetId, 3, 1)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 3, 1)?.value as SpreadsheetError).type).toBe(ErrorType.NUM);
+    expect(engine.getCellData(sheetId, 3, 2)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 3, 2)?.value as SpreadsheetError).type).toBe(ErrorType.NUM);
   });
 
   it("canonicalizes and evaluates localized scalar reciprocal trig formulas", () => {
@@ -914,12 +941,19 @@ describe("SpreadsheetEngine cell evaluation", () => {
     engine.setCellInput(sheetId, 2, 2, "=MULTINOMIAL(2,3,4)");
     engine.setCellInput(sheetId, 3, 2, "=SERIESSUM(PI()/4,0,2,A1:A4)");
     engine.setCellInput(sheetId, 4, 2, '=SUMSQ(3,"4",B1:B4)');
+    engine.setCellInput(
+      sheetId,
+      5,
+      2,
+      "=SERIESSUM(PI()/4,0,2,{1,-0.5,0.041666666666666664,-0.001388888888888889})",
+    );
 
     expect(cellValue(engine, sheetId, 0, 2)).toBe(6);
     expect(cellValue(engine, sheetId, 1, 2)).toBe(30);
     expect(cellValue(engine, sheetId, 2, 2)).toBe(1260);
     expect(cellValue(engine, sheetId, 3, 2)).toBeCloseTo(0.7071032148228457);
     expect(cellValue(engine, sheetId, 4, 2)).toBe(29);
+    expect(cellValue(engine, sheetId, 5, 2)).toBeCloseTo(0.7071032148228457);
   });
 
   it("canonicalizes and evaluates localized scalar integer and series formulas", () => {

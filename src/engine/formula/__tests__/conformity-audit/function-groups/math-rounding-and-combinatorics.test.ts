@@ -276,6 +276,14 @@ describe("SERIESSUM - Microsoft Support", () => {
         expected: sourceApprox("0.707103"),
       },
     ],
+    [
+      "accepts array-constant coefficients, not just range references",
+      {
+        formula:
+          "=SERIESSUM(0.785398163,0,2,{1,-0.5,0.041666667,-0.001388889})",
+        expected: sourceApprox("0.707103", 6),
+      },
+    ],
   ]);
 });
 

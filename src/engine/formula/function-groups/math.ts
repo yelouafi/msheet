@@ -19,7 +19,7 @@ function normalizeNearInteger(value: number): number {
 }
 
 const RECIPROCAL_TRIG_SINGULARITY_TOLERANCE = 1e-15;
-// Excel documents that COT, CSC, and SEC require |number| < 2^27.
+// Excel documents that the reciprocal trig helpers require |number| < 2^27.
 const RECIPROCAL_TRIG_MAX_ABS = Math.pow(2, 27);
 const MAX_RANDOM_INTEGER = Number.MAX_SAFE_INTEGER;
 type MathEvalContext = Parameters<FormulaFunctionDefinition["impl"]>[1];
@@ -359,19 +359,16 @@ function collectSeriesCoefficients(
   ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
   evaluate: Parameters<FormulaFunctionDefinition["impl"]>[2],
 ): number[] | SpreadsheetError {
-  if (arg.type !== "range") {
-    const value = coerceToNumeric(evaluate(arg, ctx), ctx.numeric);
+  const result = evaluate(arg, ctx);
+  if (isError(result)) return result;
+
+  if (!isArrayLikeValue(result)) {
+    const value = coerceToNumeric(result, ctx.numeric);
     if (isError(value)) return value;
     return [ctx.numeric.toApproxNumber(value)];
   }
 
-  const values = ctx.getRangeValues(
-    arg.start.sheet ?? ctx.currentSheet,
-    Math.min(arg.start.row, arg.end.row),
-    Math.min(arg.start.col, arg.end.col),
-    Math.max(arg.start.row, arg.end.row),
-    Math.max(arg.start.col, arg.end.col),
-  );
+  const values = result.values;
   const coefficients: number[] = [];
   for (const row of values) {
     for (const value of row) {
@@ -747,6 +744,7 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
       return liftUnaryApproxNumber(value, ctx, (approxValue) => {
+        if (Math.abs(approxValue) >= RECIPROCAL_TRIG_MAX_ABS) return new SpreadsheetError(ErrorType.NUM);
         if (approxValue === 0) return new SpreadsheetError(ErrorType.DIV0);
         return toFiniteResult(1 / Math.tanh(approxValue), ctx);
       });
@@ -782,6 +780,7 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
       return liftUnaryApproxNumber(value, ctx, (approxValue) => {
+        if (Math.abs(approxValue) >= RECIPROCAL_TRIG_MAX_ABS) return new SpreadsheetError(ErrorType.NUM);
         if (approxValue === 0) return new SpreadsheetError(ErrorType.DIV0);
         return toFiniteResult(1 / Math.sinh(approxValue), ctx);
       });
@@ -1500,7 +1499,10 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       return liftUnaryApproxNumber(
         value,
         ctx,
-        (approxValue) => toFiniteResult(1 / Math.cosh(approxValue), ctx),
+        (approxValue) => {
+          if (Math.abs(approxValue) >= RECIPROCAL_TRIG_MAX_ABS) return new SpreadsheetError(ErrorType.NUM);
+          return toFiniteResult(1 / Math.cosh(approxValue), ctx);
+        },
       );
     },
   },
