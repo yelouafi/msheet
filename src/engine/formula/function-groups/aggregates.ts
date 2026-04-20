@@ -2,6 +2,7 @@ import type { ASTNode } from "../ast";
 import type { CellValue } from "../../core/types";
 import type { FormulaFunctionDefinition } from "../function-definition";
 import { SpreadsheetError, ErrorType, isError, type ErrorType as SpreadsheetErrorType } from "../../core/errors";
+import { liftBinary, liftUnary } from "../array-lifting";
 import { getCountArg, sumNumbers } from "./shared";
 import {
   coerceScalarToNumeric,
@@ -15,6 +16,7 @@ import { resolveBooleanLiteral } from "../localization";
 import {
   createReferenceValue,
   isArrayValue,
+  materializeFormulaResult,
   isReferenceValue,
   type FormulaResult,
   type FormulaReferenceValue,
@@ -90,6 +92,15 @@ function countArgumentValue(
     return getComparableNumber(value, ctx) !== null ? 1 : 0;
   }
   return 0;
+}
+
+function getScalarApproxNumber(
+  value: CellValue,
+  ctx: AggregateEvalContext,
+): number | SpreadsheetError {
+  const numeric = coerceScalarToNumeric(value, ctx.numeric);
+  if (isError(numeric)) return numeric;
+  return ctx.numeric.toApproxNumber(numeric);
 }
 
 function isNestedAggregateFunctionCall(arg: ASTNode): boolean {
@@ -250,7 +261,7 @@ function collectNumbersForAggregate(
         if (options.ignoreErrors) return;
         return value;
       }
-      const numeric = coerceScalarToNumeric(value, ctx.numeric);
+      const numeric = coerceScalarToNumeric(materializeFormulaResult(value), ctx.numeric);
       if (isError(numeric)) return numeric;
       numbers.push(numeric);
     } else {
@@ -263,7 +274,7 @@ function collectNumbersForAggregate(
         // AVERAGE: ignore direct booleans and text-numeral arguments.
         if (typeof value === "boolean" || typeof value === "string") return;
         if (isArrayValue(value)) return; // arrays handled by visitArgumentValues
-        const numeric = coerceScalarToNumeric(value, ctx.numeric);
+        const numeric = coerceScalarToNumeric(materializeFormulaResult(value), ctx.numeric);
         if (isError(numeric)) return;
         numbers.push(numeric);
       } else {
@@ -1118,7 +1129,7 @@ function averageAAggregate(
         count += 1;
         return;
       }
-      const numeric = coerceScalarToNumeric(value, ctx.numeric);
+      const numeric = coerceScalarToNumeric(materializeFormulaResult(value), ctx.numeric);
       if (isError(numeric)) return numeric;
       total = ctx.numeric.add(total, numeric);
       count += 1;
@@ -1156,7 +1167,7 @@ function maxAAggregate(
       } else if (typeof value === "string") {
         numVal = 0;
       } else {
-        const numeric = coerceScalarToNumeric(value, ctx.numeric);
+        const numeric = coerceScalarToNumeric(materializeFormulaResult(value), ctx.numeric);
         if (isError(numeric)) return numeric;
         numVal = ctx.numeric.toApproxNumber(numeric);
       }
@@ -1192,7 +1203,7 @@ function minAAggregate(
       } else if (typeof value === "string") {
         numVal = 0;
       } else {
-        const numeric = coerceScalarToNumeric(value, ctx.numeric);
+        const numeric = coerceScalarToNumeric(materializeFormulaResult(value), ctx.numeric);
         if (isError(numeric)) return numeric;
         numVal = ctx.numeric.toApproxNumber(numeric);
       }
@@ -1370,40 +1381,34 @@ function rankEqAggregate(
   args: ASTNode[],
   ctx: AggregateEvalContext,
   evaluate: AggregateEvaluate,
-): CellValue {
+): FormulaResult {
   if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
-
-  const numberValue = evaluate(args[0], ctx);
-  if (isError(numberValue)) return numberValue;
-  const numeric = coerceToNumeric(numberValue, ctx.numeric);
-  if (isError(numeric)) return numeric;
-  const target = ctx.numeric.toApproxNumber(numeric);
 
   const refNums = collectNumbersForAggregate([args[1]], ctx, evaluate);
   if (isError(refNums)) return refNums;
-
-  let descending = true;
-  if (args[2] && args[2].type !== "omitted") {
-    const orderVal = evaluate(args[2], ctx);
-    if (isError(orderVal)) return orderVal;
-    const orderNum = coerceToNumeric(orderVal, ctx.numeric);
-    if (isError(orderNum)) return orderNum;
-    descending = ctx.numeric.toApproxNumber(orderNum) === 0;
-  }
-
   const approxNums = refNums.map((n) => ctx.numeric.toApproxNumber(n));
+  const numberValue = evaluate(args[0], ctx);
+  const orderValue = args[2] && args[2].type !== "omitted"
+    ? evaluate(args[2], ctx)
+    : ctx.numeric.fromNumber(0);
 
-  // Check target exists in range
-  const found = approxNums.some((v) => v === target);
-  if (!found) return new SpreadsheetError(ErrorType.NA);
+  return liftBinary(numberValue, orderValue, (targetCell, orderCell) => {
+    const target = getScalarApproxNumber(targetCell, ctx);
+    if (isError(target)) return target;
+    const order = getScalarApproxNumber(orderCell, ctx);
+    if (isError(order)) return order;
+    const descending = order === 0;
 
-  // Count how many values are strictly better (greater for desc, less for asc)
-  let rank = 1;
-  for (const v of approxNums) {
-    if (descending ? v > target : v < target) rank += 1;
-  }
+    const found = approxNums.some((v) => v === target);
+    if (!found) return new SpreadsheetError(ErrorType.NA);
 
-  return ctx.numeric.fromNumber(rank);
+    let rank = 1;
+    for (const v of approxNums) {
+      if (descending ? v > target : v < target) rank += 1;
+    }
+
+    return ctx.numeric.fromNumber(rank);
+  });
 }
 
 /**
@@ -1413,44 +1418,37 @@ function rankAvgAggregate(
   args: ASTNode[],
   ctx: AggregateEvalContext,
   evaluate: AggregateEvaluate,
-): CellValue {
+): FormulaResult {
   if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
-
-  const numberValue = evaluate(args[0], ctx);
-  if (isError(numberValue)) return numberValue;
-  const numeric = coerceToNumeric(numberValue, ctx.numeric);
-  if (isError(numeric)) return numeric;
-  const target = ctx.numeric.toApproxNumber(numeric);
 
   const refNums = collectNumbersForAggregate([args[1]], ctx, evaluate);
   if (isError(refNums)) return refNums;
-
-  let descending = true;
-  if (args[2] && args[2].type !== "omitted") {
-    const orderVal = evaluate(args[2], ctx);
-    if (isError(orderVal)) return orderVal;
-    const orderNum = coerceToNumeric(orderVal, ctx.numeric);
-    if (isError(orderNum)) return orderNum;
-    descending = ctx.numeric.toApproxNumber(orderNum) === 0;
-  }
-
   const approxNums = refNums.map((n) => ctx.numeric.toApproxNumber(n));
+  const numberValue = evaluate(args[0], ctx);
+  const orderValue = args[2] && args[2].type !== "omitted"
+    ? evaluate(args[2], ctx)
+    : ctx.numeric.fromNumber(0);
 
-  const found = approxNums.some((v) => v === target);
-  if (!found) return new SpreadsheetError(ErrorType.NA);
+  return liftBinary(numberValue, orderValue, (targetCell, orderCell) => {
+    const target = getScalarApproxNumber(targetCell, ctx);
+    if (isError(target)) return target;
+    const order = getScalarApproxNumber(orderCell, ctx);
+    if (isError(order)) return order;
+    const descending = order === 0;
 
-  // Count strictly better values
-  let betterCount = 0;
-  let tieCount = 0;
-  for (const v of approxNums) {
-    if (descending ? v > target : v < target) betterCount += 1;
-    if (v === target) tieCount += 1;
-  }
+    const found = approxNums.some((v) => v === target);
+    if (!found) return new SpreadsheetError(ErrorType.NA);
 
-  // Ranks occupied by ties: betterCount+1 through betterCount+tieCount
-  // Average = betterCount + (tieCount + 1) / 2
-  const avgRank = betterCount + (tieCount + 1) / 2;
-  return ctx.numeric.fromNumber(avgRank);
+    let betterCount = 0;
+    let tieCount = 0;
+    for (const v of approxNums) {
+      if (descending ? v > target : v < target) betterCount += 1;
+      if (v === target) tieCount += 1;
+    }
+
+    const avgRank = betterCount + (tieCount + 1) / 2;
+    return ctx.numeric.fromNumber(avgRank);
+  });
 }
 
 /**
@@ -1819,11 +1817,11 @@ export const AGGREGATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
       const kResult = evaluate(args[1], ctx);
-      if (isError(kResult)) return kResult;
-      const kNumeric = coerceToNumeric(kResult, ctx.numeric);
-      if (isError(kNumeric)) return kNumeric;
-      const k = Math.trunc(ctx.numeric.toApproxNumber(kNumeric));
-      return largeAggregate([args[0]], k, ctx, evaluate);
+      return liftUnary(kResult, (kCell) => {
+        const k = getScalarApproxNumber(kCell, ctx);
+        if (isError(k)) return k;
+        return largeAggregate([args[0]], Math.trunc(k), ctx, evaluate);
+      });
     },
   },
   {
@@ -1837,11 +1835,11 @@ export const AGGREGATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
       const kResult = evaluate(args[1], ctx);
-      if (isError(kResult)) return kResult;
-      const kNumeric = coerceToNumeric(kResult, ctx.numeric);
-      if (isError(kNumeric)) return kNumeric;
-      const k = Math.trunc(ctx.numeric.toApproxNumber(kNumeric));
-      return smallAggregate([args[0]], k, ctx, evaluate);
+      return liftUnary(kResult, (kCell) => {
+        const k = getScalarApproxNumber(kCell, ctx);
+        if (isError(k)) return k;
+        return smallAggregate([args[0]], Math.trunc(k), ctx, evaluate);
+      });
     },
   },
   {

@@ -1,6 +1,8 @@
 import type { ASTNode } from "../ast";
+import type { CellValue } from "../../core/types";
 import type { FormulaFunctionDefinition } from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
+import { liftTernary, liftUnary } from "../array-lifting";
 import { coerceScalarToNumeric, coerceToNumeric } from "../coercion";
 import type { EvalContext } from "../evaluator";
 import { collectNumbers } from "./shared";
@@ -94,6 +96,15 @@ function collectNumbersA(
 // ---------------------------------------------------------------------------
 function toFloats(numbers: NumericValue[], ctx: EvalContext): number[] {
   return numbers.map((n) => ctx.numeric.toApproxNumber(n));
+}
+
+function getScalarApproxNumber(
+  value: CellValue,
+  ctx: EvalContext,
+): number | SpreadsheetError {
+  const numeric = coerceScalarToNumeric(value, ctx.numeric);
+  if (isError(numeric)) return numeric;
+  return ctx.numeric.toApproxNumber(numeric);
 }
 
 // ---------------------------------------------------------------------------
@@ -298,26 +309,19 @@ const standardizeFn: FormulaFunctionDefinition = {
   impl(args, ctx, evaluate) {
     if (args.length < 3) return new SpreadsheetError(ErrorType.VALUE);
     const xRaw = evaluate(args[0], ctx);
-    if (isError(xRaw)) return xRaw;
-    const xNum = coerceToNumeric(xRaw, ctx.numeric);
-    if (isError(xNum)) return xNum;
-
     const meanRaw = evaluate(args[1], ctx);
-    if (isError(meanRaw)) return meanRaw;
-    const meanNum = coerceToNumeric(meanRaw, ctx.numeric);
-    if (isError(meanNum)) return meanNum;
-
     const sdRaw = evaluate(args[2], ctx);
-    if (isError(sdRaw)) return sdRaw;
-    const sdNum = coerceToNumeric(sdRaw, ctx.numeric);
-    if (isError(sdNum)) return sdNum;
+    return liftTernary(xRaw, meanRaw, sdRaw, (xCell, meanCell, sdCell) => {
+      const x = getScalarApproxNumber(xCell, ctx);
+      if (isError(x)) return x;
+      const mean = getScalarApproxNumber(meanCell, ctx);
+      if (isError(mean)) return mean;
+      const sd = getScalarApproxNumber(sdCell, ctx);
+      if (isError(sd)) return sd;
 
-    const x = ctx.numeric.toApproxNumber(xNum);
-    const mean = ctx.numeric.toApproxNumber(meanNum);
-    const sd = ctx.numeric.toApproxNumber(sdNum);
-
-    if (sd <= 0) return new SpreadsheetError(ErrorType.NUM);
-    return ctx.numeric.fromNumber((x - mean) / sd);
+      if (sd <= 0) return new SpreadsheetError(ErrorType.NUM);
+      return ctx.numeric.fromNumber((x - mean) / sd);
+    });
   },
 };
 
@@ -416,21 +420,21 @@ const trimmeanFn: FormulaFunctionDefinition = {
     if (isError(nums)) return nums;
     if (nums.length < 1) return new SpreadsheetError(ErrorType.NUM);
 
-    // Evaluate the percent arg
-    const percentRaw = evaluate(args[1], ctx);
-    if (isError(percentRaw)) return percentRaw;
-    const percentNum = coerceToNumeric(percentRaw, ctx.numeric);
-    if (isError(percentNum)) return percentNum;
-    const percent = ctx.numeric.toApproxNumber(percentNum);
-    if (percent < 0 || percent >= 1) return new SpreadsheetError(ErrorType.NUM);
-
     const xs = toFloats(nums, ctx);
     xs.sort((a, b) => a - b);
     const n = xs.length;
-    const trimCount = Math.floor(n * percent / 2);
-    const trimmed = xs.slice(trimCount, n - trimCount);
-    const mean = trimmed.reduce((a, b) => a + b, 0) / trimmed.length;
-    return ctx.numeric.fromNumber(mean);
+
+    const percentRaw = evaluate(args[1], ctx);
+    return liftUnary(percentRaw, (percentCell) => {
+      const percent = getScalarApproxNumber(percentCell, ctx);
+      if (isError(percent)) return percent;
+      if (percent < 0 || percent >= 1) return new SpreadsheetError(ErrorType.NUM);
+
+      const trimCount = Math.floor(n * percent / 2);
+      const trimmed = xs.slice(trimCount, n - trimCount);
+      const mean = trimmed.reduce((a, b) => a + b, 0) / trimmed.length;
+      return ctx.numeric.fromNumber(mean);
+    });
   },
 };
 

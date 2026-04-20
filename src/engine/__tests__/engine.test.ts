@@ -1828,6 +1828,52 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 2, 5)).toBe(10);
   });
 
+  it("spills lifted TEXT, DOLLAR, and FIXED results and recalculates after edits", () => {
+    engine.setCellInput(sheetId, 0, 0, "1234.567");
+    engine.setCellInput(sheetId, 1, 0, "-89.5");
+    engine.setCellInput(sheetId, 2, 0, "oops");
+    engine.setCellInput(sheetId, 0, 1, '="0.0"');
+    engine.setCellInput(sheetId, 1, 1, '="0.00"');
+    engine.setCellInput(sheetId, 2, 1, '="0"');
+    engine.setCellInput(sheetId, 0, 2, "1");
+    engine.setCellInput(sheetId, 1, 2, "0");
+    engine.setCellInput(sheetId, 2, 2, "2");
+    engine.setCellInput(sheetId, 0, 3, "FALSE");
+    engine.setCellInput(sheetId, 1, 3, "TRUE");
+    engine.setCellInput(sheetId, 2, 3, "FALSE");
+    engine.setCellInput(sheetId, 0, 5, "=TEXT(A1:A3,B1:B3)");
+    engine.setCellInput(sheetId, 0, 6, "=DOLLAR(A1:A3,C1:C3)");
+    engine.setCellInput(sheetId, 0, 7, "=FIXED(A1:A3,C1:C3,D1:D3)");
+
+    expect(cellValue(engine, sheetId, 0, 5)).toBe("1234.6");
+    expect(cellValue(engine, sheetId, 1, 5)).toBe("-89.50");
+    expect(engine.getCellData(sheetId, 2, 5)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 2, 5)?.value as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    expect(engine.getCellData(sheetId, 0, 5)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 3,
+    });
+
+    expect(cellValue(engine, sheetId, 0, 6)).toBe("$1,234.6");
+    expect(cellValue(engine, sheetId, 1, 6)).toBe("($90)");
+    expect(engine.getCellData(sheetId, 2, 6)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 2, 6)?.value as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+    expect(cellValue(engine, sheetId, 0, 7)).toBe("1,234.6");
+    expect(cellValue(engine, sheetId, 1, 7)).toBe("-90");
+    expect(engine.getCellData(sheetId, 2, 7)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 2, 7)?.value as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+    engine.setCellInput(sheetId, 2, 0, "45.678");
+    engine.setCellInput(sheetId, 0, 3, "TRUE");
+
+    expect(cellValue(engine, sheetId, 2, 5)).toBe("46");
+    expect(cellValue(engine, sheetId, 2, 6)).toBe("$45.68");
+    expect(cellValue(engine, sheetId, 0, 7)).toBe("1234.6");
+    expect(cellValue(engine, sheetId, 2, 7)).toBe("45.68");
+  });
+
   it("spills lifted IF results, ignores unselected branch errors, and recalculates after condition edits", () => {
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 1, 0, "0");
@@ -1935,6 +1981,413 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect((engine.getCellData(sheetId, 1, 7)?.value as SpreadsheetError).type).toBe(ErrorType.DIV0);
     expect(cellValue(engine, sheetId, 2, 7)).toBe(300);
     expect(cellValue(engine, sheetId, 3, 7)).toBe(40);
+  });
+
+  it("spills lifted financial helpers and recalculates after source edits", () => {
+    engine.setCellInput(sheetId, 0, 0, "0");
+    engine.setCellInput(sheetId, 1, 0, "0.05");
+    engine.setCellInput(sheetId, 2, 0, "0");
+    engine.setCellInput(sheetId, 0, 1, "10");
+    engine.setCellInput(sheetId, 1, 1, "5");
+    engine.setCellInput(sheetId, 2, 1, "0");
+    engine.setCellInput(sheetId, 0, 2, "-100");
+    engine.setCellInput(sheetId, 1, 2, "-100");
+    engine.setCellInput(sheetId, 2, 2, "-100");
+    engine.setCellInput(sheetId, 0, 3, "0");
+    engine.setCellInput(sheetId, 1, 3, "100");
+    engine.setCellInput(sheetId, 2, 3, "200");
+    engine.setCellInput(sheetId, 0, 4, "0");
+    engine.setCellInput(sheetId, 1, 4, "1");
+    engine.setCellInput(sheetId, 2, 4, "0");
+    engine.setCellInput(sheetId, 0, 5, "10");
+    engine.setCellInput(sheetId, 1, 5, "5");
+    engine.setCellInput(sheetId, 2, 5, "0");
+    engine.setCellInput(sheetId, 0, 6, "1");
+    engine.setCellInput(sheetId, 1, 6, "6");
+    engine.setCellInput(sheetId, 2, 6, "1");
+    engine.setCellInput(sheetId, 0, 7, "1.02");
+    engine.setCellInput(sheetId, 1, 7, "1.1");
+    engine.setCellInput(sheetId, 2, 7, "1.02");
+    engine.setCellInput(sheetId, 0, 8, "16");
+    engine.setCellInput(sheetId, 1, 8, "32");
+    engine.setCellInput(sheetId, 2, 8, "0.5");
+    engine.setCellInput(sheetId, 0, 9, "100");
+    engine.setCellInput(sheetId, 1, 9, "200");
+    engine.setCellInput(sheetId, 2, 9, "300");
+    engine.setCellInput(sheetId, 0, 10, "0.1");
+    engine.setCellInput(sheetId, 2, 10, "0.2");
+    engine.setCellInput(sheetId, 0, 12, "=PV(A1:A3,B1:B3,C1:C3,D1:D3,E1:E3)");
+    engine.setCellInput(sheetId, 0, 13, "=SYD(30000,7500,F1:F3,G1:G3)");
+    engine.setCellInput(sheetId, 0, 14, "=DOLLARDE(H1:H3,I1:I3)");
+    engine.setCellInput(sheetId, 0, 15, "=FVSCHEDULE(J1:J3,K1:K3)");
+
+    expect(cellValue(engine, sheetId, 0, 12)).toBe(1000);
+    expect(cellValue(engine, sheetId, 1, 12)).toBeCloseTo(
+      -(-100 * 1.05 * ((1 - Math.pow(1.05, -5)) / 0.05) + 100 * Math.pow(1.05, -5)),
+    );
+    expect(cellValue(engine, sheetId, 2, 12)).toBe(-200);
+    expect(engine.getCellData(sheetId, 0, 12)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 3,
+    });
+
+    expect(cellValue(engine, sheetId, 0, 13)).toBeCloseTo(4090.909090909091);
+    expect(engine.getCellData(sheetId, 1, 13)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 1, 13)?.value as SpreadsheetError).type).toBe(ErrorType.NUM);
+    expect(engine.getCellData(sheetId, 2, 13)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 2, 13)?.value as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+    expect(cellValue(engine, sheetId, 0, 14)).toBe(1.125);
+    expect(cellValue(engine, sheetId, 1, 14)).toBe(1.3125);
+    expect(engine.getCellData(sheetId, 2, 14)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 2, 14)?.value as SpreadsheetError).type).toBe(ErrorType.DIV0);
+
+    expect(cellValue(engine, sheetId, 0, 15)).toBe(132);
+    expect(cellValue(engine, sheetId, 1, 15)).toBe(264);
+    expect(cellValue(engine, sheetId, 2, 15)).toBe(396);
+
+    engine.setCellInput(sheetId, 2, 1, "4");
+    engine.setCellInput(sheetId, 2, 5, "4");
+    engine.setCellInput(sheetId, 1, 6, "5");
+    engine.setCellInput(sheetId, 2, 8, "16");
+    engine.setCellInput(sheetId, 2, 10, "0.3");
+
+    expect(cellValue(engine, sheetId, 2, 12)).toBe(200);
+    expect(cellValue(engine, sheetId, 1, 13)).toBeCloseTo(1500);
+    expect(cellValue(engine, sheetId, 2, 13)).toBeCloseTo(9000);
+    expect(cellValue(engine, sheetId, 2, 14)).toBe(1.125);
+    expect(cellValue(engine, sheetId, 0, 15)).toBeCloseTo(143);
+    expect(cellValue(engine, sheetId, 1, 15)).toBeCloseTo(286);
+    expect(cellValue(engine, sheetId, 2, 15)).toBeCloseTo(429);
+  });
+
+  it("spills lifted information, math-special, and conversion helpers and recalculates after edits", () => {
+    engine.setCellInput(sheetId, 0, 0, "2.5");
+    engine.setCellInput(sheetId, 1, 0, "-1");
+    engine.setCellInput(sheetId, 2, 0, "0");
+    engine.setCellInput(sheetId, 3, 0, "oops");
+    engine.setCellInput(sheetId, 0, 1, "0");
+    engine.setCellInput(sheetId, 1, 1, "1");
+    engine.setCellInput(sheetId, 2, 1, "-1");
+    engine.setCellInput(sheetId, 3, 1, "oops");
+    engine.setCellInput(sheetId, 0, 2, "255");
+    engine.setCellInput(sheetId, 1, 2, "15");
+    engine.setCellInput(sheetId, 2, 2, "16.9");
+    engine.setCellInput(sheetId, 0, 3, "16");
+    engine.setCellInput(sheetId, 1, 3, "2");
+    engine.setCellInput(sheetId, 2, 3, "2");
+    engine.setCellInput(sheetId, 0, 4, "0");
+    engine.setCellInput(sheetId, 1, 4, "10");
+    engine.setCellInput(sheetId, 2, 4, "0");
+    engine.setCellInput(sheetId, 0, 5, "15");
+    engine.setCellInput(sheetId, 1, 5, "255");
+    engine.setCellInput(sheetId, 2, 5, "512");
+    engine.setCellInput(sheetId, 0, 6, "8");
+    engine.setCellInput(sheetId, 1, 6, "8");
+    engine.setCellInput(sheetId, 2, 6, "2");
+    engine.setCellInput(sheetId, 0, 8, "=ISEVEN(A1:A4)");
+    engine.setCellInput(sheetId, 0, 9, "=ERF.PRECISE(B1:B4)");
+    engine.setCellInput(sheetId, 0, 10, "=BASE(C1:C3,D1:D3,E1:E3)");
+    engine.setCellInput(sheetId, 0, 11, "=DEC2BIN(F1:F3,G1:G3)");
+
+    expect(cellValue(engine, sheetId, 0, 8)).toBe(true);
+    expect(cellValue(engine, sheetId, 1, 8)).toBe(false);
+    expect(cellValue(engine, sheetId, 2, 8)).toBe(true);
+    expect(engine.getCellData(sheetId, 3, 8)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 3, 8)?.value as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    expect(engine.getCellData(sheetId, 0, 8)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 4,
+    });
+
+    expect(cellValue(engine, sheetId, 0, 9)).toBeCloseTo(0, 12);
+    expect(cellValue(engine, sheetId, 1, 9)).toBeCloseTo(0.8427007929497149, 12);
+    expect(cellValue(engine, sheetId, 2, 9)).toBeCloseTo(-0.8427007929497149, 12);
+    expect(engine.getCellData(sheetId, 3, 9)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 3, 9)?.value as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+    expect(cellValue(engine, sheetId, 0, 10)).toBe("FF");
+    expect(cellValue(engine, sheetId, 1, 10)).toBe("0000001111");
+    expect(cellValue(engine, sheetId, 2, 10)).toBe("10000");
+
+    expect(cellValue(engine, sheetId, 0, 11)).toBe("00001111");
+    expect(cellValue(engine, sheetId, 1, 11)).toBe("11111111");
+    expect(engine.getCellData(sheetId, 2, 11)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 2, 11)?.value as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+    engine.setCellInput(sheetId, 3, 0, "3");
+    engine.setCellInput(sheetId, 3, 1, "2");
+    engine.setCellInput(sheetId, 2, 2, "31");
+    engine.setCellInput(sheetId, 2, 5, "31");
+    engine.setCellInput(sheetId, 2, 6, "8");
+
+    expect(cellValue(engine, sheetId, 3, 8)).toBe(false);
+    expect(cellValue(engine, sheetId, 3, 9)).toBeCloseTo(0.9953222650189527, 12);
+    expect(cellValue(engine, sheetId, 2, 10)).toBe("11111");
+    expect(cellValue(engine, sheetId, 2, 11)).toBe("00011111");
+  });
+
+  it("spills lifted discrete math helpers and recalculates after edits", () => {
+    engine.setCellInput(sheetId, 0, 0, "3");
+    engine.setCellInput(sheetId, 1, 0, "-1");
+    engine.setCellInput(sheetId, 2, 0, "4");
+    engine.setCellInput(sheetId, 3, 0, "0.5");
+    engine.setCellInput(sheetId, 0, 1, "1");
+    engine.setCellInput(sheetId, 1, 1, "2");
+    engine.setCellInput(sheetId, 2, 1, "1");
+    engine.setCellInput(sheetId, 3, 1, "-1");
+    engine.setCellInput(sheetId, 0, 2, "5");
+    engine.setCellInput(sheetId, 1, 2, "7");
+    engine.setCellInput(sheetId, 2, 2, "8");
+    engine.setCellInput(sheetId, 0, 3, "3");
+    engine.setCellInput(sheetId, 1, 3, "2");
+    engine.setCellInput(sheetId, 2, 3, "-1");
+    engine.setCellInput(sheetId, 0, 4, "1");
+    engine.setCellInput(sheetId, 1, 4, "3");
+    engine.setCellInput(sheetId, 2, 4, "5");
+    engine.setCellInput(sheetId, 0, 5, "1");
+    engine.setCellInput(sheetId, 1, 5, "4");
+    engine.setCellInput(sheetId, 2, 5, "4");
+    engine.setCellInput(sheetId, 0, 7, "=EVEN(A1:A4)");
+    engine.setCellInput(sheetId, 0, 8, "=FACT(A1:A4)");
+    engine.setCellInput(sheetId, 0, 9, "=COMBIN(A1:A4,B1:B4)");
+    engine.setCellInput(sheetId, 0, 10, "=BITAND(C1:C3,D1:D3)");
+    engine.setCellInput(sheetId, 0, 11, "=DELTA(E1:E3,F1:F3)");
+
+    expect(cellValue(engine, sheetId, 0, 7)).toBe(4);
+    expect(cellValue(engine, sheetId, 1, 7)).toBe(-2);
+    expect(cellValue(engine, sheetId, 2, 7)).toBe(4);
+    expect(cellValue(engine, sheetId, 3, 7)).toBe(2);
+    expect(engine.getCellData(sheetId, 0, 7)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 4,
+    });
+
+    expect(cellValue(engine, sheetId, 0, 8)).toBe(6);
+    expect(engine.getCellData(sheetId, 1, 8)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 1, 8)?.value as SpreadsheetError).type).toBe(ErrorType.NUM);
+    expect(cellValue(engine, sheetId, 2, 8)).toBe(24);
+    expect(cellValue(engine, sheetId, 3, 8)).toBe(1);
+
+    expect(cellValue(engine, sheetId, 0, 9)).toBe(3);
+    expect(engine.getCellData(sheetId, 1, 9)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 1, 9)?.value as SpreadsheetError).type).toBe(ErrorType.NUM);
+    expect(cellValue(engine, sheetId, 2, 9)).toBe(4);
+    expect(engine.getCellData(sheetId, 3, 9)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 3, 9)?.value as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+    expect(cellValue(engine, sheetId, 0, 10)).toBe(1);
+    expect(cellValue(engine, sheetId, 1, 10)).toBe(2);
+    expect(engine.getCellData(sheetId, 2, 10)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 2, 10)?.value as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+    expect(cellValue(engine, sheetId, 0, 11)).toBe(1);
+    expect(cellValue(engine, sheetId, 1, 11)).toBe(0);
+    expect(cellValue(engine, sheetId, 2, 11)).toBe(0);
+
+    engine.setCellInput(sheetId, 1, 0, "5");
+    engine.setCellInput(sheetId, 3, 1, "0");
+    engine.setCellInput(sheetId, 2, 3, "4");
+    engine.setCellInput(sheetId, 1, 5, "3");
+
+    expect(cellValue(engine, sheetId, 1, 7)).toBe(6);
+    expect(cellValue(engine, sheetId, 1, 8)).toBe(120);
+    expect(cellValue(engine, sheetId, 3, 9)).toBe(1);
+    expect(cellValue(engine, sheetId, 2, 10)).toBe(0);
+    expect(cellValue(engine, sheetId, 1, 11)).toBe(1);
+  });
+
+  it("spills lifted date helpers and recalculates after edits", () => {
+    engine.setCellInput(sheetId, 0, 0, "2024");
+    engine.setCellInput(sheetId, 1, 0, "2024");
+    engine.setCellInput(sheetId, 2, 0, "-1");
+    engine.setCellInput(sheetId, 0, 1, "1");
+    engine.setCellInput(sheetId, 1, 1, "2");
+    engine.setCellInput(sheetId, 2, 1, "1");
+    engine.setCellInput(sheetId, 0, 2, "2");
+    engine.setCellInput(sheetId, 1, 2, "29");
+    engine.setCellInput(sheetId, 2, 2, "1");
+    engine.setCellInput(sheetId, 0, 3, "2024-01-02 13:04:05");
+    engine.setCellInput(sheetId, 1, 3, "2024-01-03 00:30:00");
+    engine.setCellInput(sheetId, 2, 3, "bad");
+    engine.setCellInput(sheetId, 0, 4, `${buildDateSerial(2024, 1, 1)}`);
+    engine.setCellInput(sheetId, 1, 4, `${buildDateSerial(2024, 1, 2)}`);
+    engine.setCellInput(sheetId, 2, 4, `${buildDateSerial(2024, 1, 3)}`);
+    engine.setCellInput(sheetId, 0, 5, "1");
+    engine.setCellInput(sheetId, 1, 5, "2");
+    engine.setCellInput(sheetId, 2, 5, "3");
+    engine.setCellInput(sheetId, 0, 6, `${buildDateSerial(2024, 1, 1)}`);
+    engine.setCellInput(sheetId, 1, 6, `${buildDateSerial(2024, 1, 10)}`);
+    engine.setCellInput(sheetId, 2, 6, `${buildDateSerial(2024, 1, 1)}`);
+    engine.setCellInput(sheetId, 0, 7, "5");
+    engine.setCellInput(sheetId, 1, 7, "-5");
+    engine.setCellInput(sheetId, 2, 7, "5");
+    engine.setCellInput(sheetId, 0, 8, "1");
+    engine.setCellInput(sheetId, 1, 8, "11");
+    engine.setCellInput(sheetId, 2, 8, '="0000011"');
+    engine.setCellInput(sheetId, 0, 9, `${buildDateSerial(2024, 1, 3)}`);
+    engine.setCellInput(sheetId, 1, 9, `${buildDateSerial(2024, 1, 8)}`);
+    engine.setCellInput(sheetId, 0, 10, `${buildDateSerial(2012, 1, 1)}`);
+    engine.setCellInput(sheetId, 1, 10, `${buildDateSerial(2024, 1, 1)}`);
+    engine.setCellInput(sheetId, 2, 10, `${buildDateSerial(2024, 1, 31)}`);
+    engine.setCellInput(sheetId, 0, 11, `${buildDateSerial(2012, 7, 30)}`);
+    engine.setCellInput(sheetId, 1, 11, `${buildDateSerial(2024, 1, 10)}`);
+    engine.setCellInput(sheetId, 2, 11, `${buildDateSerial(2024, 2, 29)}`);
+    engine.setCellInput(sheetId, 0, 12, "0");
+    engine.setCellInput(sheetId, 1, 12, "1");
+    engine.setCellInput(sheetId, 2, 12, "4");
+    engine.setCellInput(sheetId, 0, 13, "0");
+    engine.setCellInput(sheetId, 1, 13, "1655906710");
+    engine.setCellInput(sheetId, 2, 13, "1655906568893");
+    engine.setCellInput(sheetId, 0, 14, "2");
+    engine.setCellInput(sheetId, 1, 14, "1");
+    engine.setCellInput(sheetId, 2, 14, "2");
+    engine.setCellInput(sheetId, 0, 16, "=DATE(A1:A3,B1:B3,C1:C3)");
+    engine.setCellInput(sheetId, 0, 17, "=HOUR(D1:D3)");
+    engine.setCellInput(sheetId, 0, 18, "=WEEKDAY(E1:E3,F1:F3)");
+    engine.setCellInput(sheetId, 0, 19, "=WORKDAY.INTL(G1:G3,H1:H3,I1:I3,J1:J2)");
+    engine.setCellInput(sheetId, 0, 20, "=YEARFRAC(K1:K3,L1:L3,M1:M3)");
+    engine.setCellInput(sheetId, 0, 21, "=EPOCHTODATE(N1:N3,O1:O3)");
+
+    expect(cellValue(engine, sheetId, 0, 16)).toBe(buildDateSerial(2024, 1, 2));
+    expect(cellValue(engine, sheetId, 1, 16)).toBe(buildDateSerial(2024, 2, 29));
+    expect(engine.getCellData(sheetId, 2, 16)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 2, 16)?.value as SpreadsheetError).type).toBe(ErrorType.NUM);
+    expect(engine.getCellData(sheetId, 0, 16)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 3,
+    });
+
+    expect(cellValue(engine, sheetId, 0, 17)).toBe(13);
+    expect(cellValue(engine, sheetId, 1, 17)).toBe(0);
+    expect(engine.getCellData(sheetId, 2, 17)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 2, 17)?.value as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+    expect(cellValue(engine, sheetId, 0, 18)).toBe(2);
+    expect(cellValue(engine, sheetId, 1, 18)).toBe(2);
+    expect(cellValue(engine, sheetId, 2, 18)).toBe(2);
+
+    expect(cellValue(engine, sheetId, 0, 19)).toBe(buildDateSerial(2024, 1, 10));
+    expect(cellValue(engine, sheetId, 1, 19)).toBe(buildDateSerial(2024, 1, 2));
+    expect(cellValue(engine, sheetId, 2, 19)).toBe(buildDateSerial(2024, 1, 10));
+
+    expect(cellValue(engine, sheetId, 0, 20)).toBeCloseTo(0.5805555556, 10);
+    expect(cellValue(engine, sheetId, 1, 20)).toBeCloseTo(9 / 366, 10);
+    expect(cellValue(engine, sheetId, 2, 20)).toBeCloseTo(29 / 360, 10);
+
+    expect(cellValue(engine, sheetId, 0, 21)).toBe(buildDateSerial(1970, 1, 1));
+    expect(cellValue(engine, sheetId, 1, 21)).toBeCloseTo(
+      buildDateSerial(2022, 6, 22) + (((14 * 3600) + (5 * 60) + 10) / (24 * 60 * 60)),
+      10,
+    );
+    expect(cellValue(engine, sheetId, 2, 21)).toBeCloseTo(
+      buildDateSerial(2022, 6, 22) + (((14 * 3600) + (2 * 60) + 48.893) / (24 * 60 * 60)),
+      10,
+    );
+
+    engine.setCellInput(sheetId, 2, 0, "2024");
+    engine.setCellInput(sheetId, 2, 2, "15");
+    engine.setCellInput(sheetId, 2, 3, "2024-01-04 05:06:07");
+    engine.setCellInput(sheetId, 2, 5, "2");
+    engine.setCellInput(sheetId, 2, 7, "4");
+    engine.setCellInput(sheetId, 1, 12, "3");
+    engine.setCellInput(sheetId, 2, 13, "0");
+
+    expect(cellValue(engine, sheetId, 2, 16)).toBe(buildDateSerial(2024, 1, 15));
+    expect(cellValue(engine, sheetId, 2, 17)).toBe(5);
+    expect(cellValue(engine, sheetId, 2, 18)).toBe(3);
+    expect(cellValue(engine, sheetId, 2, 19)).toBe(buildDateSerial(2024, 1, 9));
+    expect(cellValue(engine, sheetId, 1, 20)).toBeCloseTo(9 / 365, 10);
+    expect(cellValue(engine, sheetId, 2, 21)).toBe(buildDateSerial(1970, 1, 1));
+  });
+
+  it("spills lifted statistical selector helpers and recalculates after edits", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 1, 0, "2");
+    engine.setCellInput(sheetId, 2, 0, "3");
+    engine.setCellInput(sheetId, 3, 0, "4");
+    engine.setCellInput(sheetId, 4, 0, "5");
+    engine.setCellInput(sheetId, 0, 1, "0.25");
+    engine.setCellInput(sheetId, 1, 1, "0.5");
+    engine.setCellInput(sheetId, 2, 1, "0.75");
+    engine.setCellInput(sheetId, 0, 2, "1");
+    engine.setCellInput(sheetId, 1, 2, "3");
+    engine.setCellInput(sheetId, 2, 2, "5");
+    engine.setCellInput(sheetId, 0, 3, "1");
+    engine.setCellInput(sheetId, 1, 3, "3");
+    engine.setCellInput(sheetId, 2, 3, "5");
+    engine.setCellInput(sheetId, 0, 4, "3");
+    engine.setCellInput(sheetId, 1, 4, "3");
+    engine.setCellInput(sheetId, 2, 4, "3");
+    engine.setCellInput(sheetId, 0, 5, "2");
+    engine.setCellInput(sheetId, 1, 5, "0");
+    engine.setCellInput(sheetId, 2, 5, "1");
+    engine.setCellInput(sheetId, 0, 6, "3");
+    engine.setCellInput(sheetId, 1, 6, "3");
+    engine.setCellInput(sheetId, 2, 6, "3");
+    engine.setCellInput(sheetId, 0, 7, "2");
+    engine.setCellInput(sheetId, 1, 7, "0");
+    engine.setCellInput(sheetId, 2, 7, "1");
+    engine.setCellInput(sheetId, 0, 8, "0.2");
+    engine.setCellInput(sheetId, 1, 8, "0.4");
+    engine.setCellInput(sheetId, 2, 8, "1");
+    engine.setCellInput(sheetId, 0, 9, "5");
+    engine.setCellInput(sheetId, 1, 9, "4");
+    engine.setCellInput(sheetId, 2, 9, "2");
+    engine.setCellInput(sheetId, 3, 9, "2");
+    engine.setCellInput(sheetId, 4, 9, "1");
+    engine.setCellInput(sheetId, 0, 10, "2");
+    engine.setCellInput(sheetId, 1, 10, "2");
+    engine.setCellInput(sheetId, 0, 11, "0");
+    engine.setCellInput(sheetId, 1, 11, "1");
+    engine.setCellInput(sheetId, 0, 13, "=PERCENTILE.INC(A1:A5,B1:B3)");
+    engine.setCellInput(sheetId, 0, 14, "=LARGE(A1:A5,C1:C3)");
+    engine.setCellInput(sheetId, 0, 15, "=STANDARDIZE(D1:D3,E1:E3,F1:F3)");
+    engine.setCellInput(sheetId, 0, 16, "=TRIMMEAN(A1:A5,I1:I3)");
+    engine.setCellInput(sheetId, 0, 17, "=RANK.AVG(K1:K2,J1:J5,L1:L2)");
+
+    expect(cellValue(engine, sheetId, 0, 13)).toBe(2);
+    expect(cellValue(engine, sheetId, 1, 13)).toBe(3);
+    expect(cellValue(engine, sheetId, 2, 13)).toBe(4);
+    expect(engine.getCellData(sheetId, 0, 13)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 3,
+    });
+
+    expect(cellValue(engine, sheetId, 0, 14)).toBe(5);
+    expect(cellValue(engine, sheetId, 1, 14)).toBe(3);
+    expect(cellValue(engine, sheetId, 2, 14)).toBe(1);
+
+    expect(cellValue(engine, sheetId, 0, 15)).toBe(-1);
+    expect(engine.getCellData(sheetId, 1, 15)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 1, 15)?.value as SpreadsheetError).type).toBe(ErrorType.NUM);
+    expect(cellValue(engine, sheetId, 2, 15)).toBe(2);
+
+    expect(cellValue(engine, sheetId, 0, 16)).toBe(3);
+    expect(cellValue(engine, sheetId, 1, 16)).toBe(3);
+    expect(engine.getCellData(sheetId, 2, 16)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 2, 16)?.value as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+    expect(cellValue(engine, sheetId, 0, 17)).toBe(3.5);
+    expect(cellValue(engine, sheetId, 1, 17)).toBe(2.5);
+
+    engine.setCellInput(sheetId, 4, 0, "9");
+    engine.setCellInput(sheetId, 2, 1, "1");
+    engine.setCellInput(sheetId, 2, 2, "4");
+    engine.setCellInput(sheetId, 2, 5, "2");
+    engine.setCellInput(sheetId, 2, 8, "0.4");
+    engine.setCellInput(sheetId, 1, 10, "4");
+
+    expect(cellValue(engine, sheetId, 2, 13)).toBe(9);
+    expect(cellValue(engine, sheetId, 2, 14)).toBe(2);
+    expect(cellValue(engine, sheetId, 2, 15)).toBe(1);
+    expect(cellValue(engine, sheetId, 2, 16)).toBe(3);
+    expect(cellValue(engine, sheetId, 1, 17)).toBe(4);
   });
 
   it("spills lifted VALUE results and preserves per-cell parse errors", () => {

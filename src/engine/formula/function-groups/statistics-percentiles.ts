@@ -1,7 +1,9 @@
 import type { ASTNode } from "../ast";
+import type { CellValue } from "../../core/types";
 import type { FormulaFunctionDefinition } from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
-import { coerceToNumeric } from "../coercion";
+import { liftUnary } from "../array-lifting";
+import { coerceScalarToNumeric } from "../coercion";
 import type { EvalContext } from "../evaluator";
 import { collectNumbers } from "./shared";
 import { type FormulaResult } from "../reference-value";
@@ -56,6 +58,15 @@ function percentileExc(sorted: number[], k: number): number | SpreadsheetError {
   return sorted[lo] + (index - lo) * (sorted[hi] - sorted[lo]);
 }
 
+function getScalarApproxNumber(
+  value: CellValue,
+  ctx: EvalContext,
+): number | SpreadsheetError {
+  const numeric = coerceScalarToNumeric(value, ctx.numeric);
+  if (isError(numeric)) return numeric;
+  return ctx.numeric.toApproxNumber(numeric);
+}
+
 // ---------------------------------------------------------------------------
 // PERCENTILE.INC  (canonical) — alias: PERCENTILE
 // ---------------------------------------------------------------------------
@@ -72,14 +83,12 @@ const PERCENTILE_INC: FormulaFunctionDefinition = {
     if (sorted.length === 0) return new SpreadsheetError(ErrorType.NUM);
 
     const kVal = evaluate(args[1], ctx);
-    if (isError(kVal)) return kVal;
-    const kNumeric = coerceToNumeric(kVal, ctx.numeric);
-    if (isError(kNumeric)) return kNumeric;
-    const k = ctx.numeric.toApproxNumber(kNumeric);
-
-    if (k < 0 || k > 1) return new SpreadsheetError(ErrorType.NUM);
-
-    return ctx.numeric.fromNumber(percentileInc(sorted, k));
+    return liftUnary(kVal, (kCell) => {
+      const k = getScalarApproxNumber(kCell, ctx);
+      if (isError(k)) return k;
+      if (k < 0 || k > 1) return new SpreadsheetError(ErrorType.NUM);
+      return ctx.numeric.fromNumber(percentileInc(sorted, k));
+    });
   },
 };
 
@@ -98,14 +107,13 @@ const PERCENTILE_EXC: FormulaFunctionDefinition = {
     if (sorted.length === 0) return new SpreadsheetError(ErrorType.NUM);
 
     const kVal = evaluate(args[1], ctx);
-    if (isError(kVal)) return kVal;
-    const kNumeric = coerceToNumeric(kVal, ctx.numeric);
-    if (isError(kNumeric)) return kNumeric;
-    const k = ctx.numeric.toApproxNumber(kNumeric);
-
-    const result = percentileExc(sorted, k);
-    if (isError(result)) return result;
-    return ctx.numeric.fromNumber(result);
+    return liftUnary(kVal, (kCell) => {
+      const k = getScalarApproxNumber(kCell, ctx);
+      if (isError(k)) return k;
+      const result = percentileExc(sorted, k);
+      if (isError(result)) return result;
+      return ctx.numeric.fromNumber(result);
+    });
   },
 };
 
@@ -125,41 +133,33 @@ const PERCENTRANK_INC: FormulaFunctionDefinition = {
     if (isError(sorted)) return sorted;
     if (sorted.length === 0) return new SpreadsheetError(ErrorType.NUM);
 
-    const xVal = evaluate(args[1], ctx);
-    if (isError(xVal)) return xVal;
-    const xNumeric = coerceToNumeric(xVal, ctx.numeric);
-    if (isError(xNumeric)) return xNumeric;
-    const x = ctx.numeric.toApproxNumber(xNumeric);
-
     const n = sorted.length;
     const min = sorted[0];
     const max = sorted[n - 1];
+    const xVal = evaluate(args[1], ctx);
+    return liftUnary(xVal, (xCell) => {
+      const x = getScalarApproxNumber(xCell, ctx);
+      if (isError(x)) return x;
+      if (x < min || x > max) return new SpreadsheetError(ErrorType.NA);
 
-    if (x < min || x > max) return new SpreadsheetError(ErrorType.NA);
-
-    // Find surrounding indices
-    let lo = 0;
-    for (let i = 0; i < n - 1; i++) {
-      if (sorted[i] <= x && x <= sorted[i + 1]) {
-        lo = i;
-        break;
+      let lo = 0;
+      for (let i = 0; i < n - 1; i++) {
+        if (sorted[i] <= x && x <= sorted[i + 1]) {
+          lo = i;
+          break;
+        }
       }
-    }
 
-    // Check for exact match at the end
-    if (x === max) {
-      return ctx.numeric.fromNumber(1);
-    }
+      if (x === max) {
+        return ctx.numeric.fromNumber(1);
+      }
 
-    let rank: number;
-    if (sorted[lo] === x) {
-      rank = lo / (n - 1);
-    } else {
-      const frac = (x - sorted[lo]) / (sorted[lo + 1] - sorted[lo]);
-      rank = (lo + frac) / (n - 1);
-    }
+      const rank = sorted[lo] === x
+        ? lo / (n - 1)
+        : (lo + ((x - sorted[lo]) / (sorted[lo + 1] - sorted[lo]))) / (n - 1);
 
-    return ctx.numeric.fromNumber(rank);
+      return ctx.numeric.fromNumber(rank);
+    });
   },
 };
 
@@ -178,36 +178,29 @@ const PERCENTRANK_EXC: FormulaFunctionDefinition = {
     if (isError(sorted)) return sorted;
     if (sorted.length === 0) return new SpreadsheetError(ErrorType.NUM);
 
-    const xVal = evaluate(args[1], ctx);
-    if (isError(xVal)) return xVal;
-    const xNumeric = coerceToNumeric(xVal, ctx.numeric);
-    if (isError(xNumeric)) return xNumeric;
-    const x = ctx.numeric.toApproxNumber(xNumeric);
-
     const n = sorted.length;
     const min = sorted[0];
     const max = sorted[n - 1];
+    const xVal = evaluate(args[1], ctx);
+    return liftUnary(xVal, (xCell) => {
+      const x = getScalarApproxNumber(xCell, ctx);
+      if (isError(x)) return x;
+      if (x < min || x > max) return new SpreadsheetError(ErrorType.NA);
 
-    if (x < min || x > max) return new SpreadsheetError(ErrorType.NA);
-
-    // Find surrounding indices
-    let lo = 0;
-    for (let i = 0; i < n - 1; i++) {
-      if (sorted[i] <= x && x <= sorted[i + 1]) {
-        lo = i;
-        break;
+      let lo = 0;
+      for (let i = 0; i < n - 1; i++) {
+        if (sorted[i] <= x && x <= sorted[i + 1]) {
+          lo = i;
+          break;
+        }
       }
-    }
 
-    let rank: number;
-    if (sorted[lo] === x) {
-      rank = (lo + 1) / (n + 1);
-    } else {
-      const frac = (x - sorted[lo]) / (sorted[lo + 1] - sorted[lo]);
-      rank = (lo + 1 + frac) / (n + 1);
-    }
+      const rank = sorted[lo] === x
+        ? (lo + 1) / (n + 1)
+        : (lo + 1 + ((x - sorted[lo]) / (sorted[lo + 1] - sorted[lo]))) / (n + 1);
 
-    return ctx.numeric.fromNumber(rank);
+      return ctx.numeric.fromNumber(rank);
+    });
   },
 };
 
@@ -228,15 +221,13 @@ const QUARTILE_INC: FormulaFunctionDefinition = {
     if (sorted.length === 0) return new SpreadsheetError(ErrorType.NUM);
 
     const qVal = evaluate(args[1], ctx);
-    if (isError(qVal)) return qVal;
-    const qNumeric = coerceToNumeric(qVal, ctx.numeric);
-    if (isError(qNumeric)) return qNumeric;
-    const quart = Math.trunc(ctx.numeric.toApproxNumber(qNumeric));
-
-    if (quart < 0 || quart > 4) return new SpreadsheetError(ErrorType.NUM);
-
-    const k = quart / 4;
-    return ctx.numeric.fromNumber(percentileInc(sorted, k));
+    return liftUnary(qVal, (qCell) => {
+      const quartValue = getScalarApproxNumber(qCell, ctx);
+      if (isError(quartValue)) return quartValue;
+      const quart = Math.trunc(quartValue);
+      if (quart < 0 || quart > 4) return new SpreadsheetError(ErrorType.NUM);
+      return ctx.numeric.fromNumber(percentileInc(sorted, quart / 4));
+    });
   },
 };
 
@@ -256,17 +247,16 @@ const QUARTILE_EXC: FormulaFunctionDefinition = {
     if (sorted.length === 0) return new SpreadsheetError(ErrorType.NUM);
 
     const qVal = evaluate(args[1], ctx);
-    if (isError(qVal)) return qVal;
-    const qNumeric = coerceToNumeric(qVal, ctx.numeric);
-    if (isError(qNumeric)) return qNumeric;
-    const quart = Math.trunc(ctx.numeric.toApproxNumber(qNumeric));
+    return liftUnary(qVal, (qCell) => {
+      const quartValue = getScalarApproxNumber(qCell, ctx);
+      if (isError(quartValue)) return quartValue;
+      const quart = Math.trunc(quartValue);
+      if (quart < 1 || quart > 3) return new SpreadsheetError(ErrorType.NUM);
 
-    if (quart < 1 || quart > 3) return new SpreadsheetError(ErrorType.NUM);
-
-    const k = quart / 4;
-    const result = percentileExc(sorted, k);
-    if (isError(result)) return result;
-    return ctx.numeric.fromNumber(result);
+      const result = percentileExc(sorted, quart / 4);
+      if (isError(result)) return result;
+      return ctx.numeric.fromNumber(result);
+    });
   },
 };
 

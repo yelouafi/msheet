@@ -1,5 +1,6 @@
 import type { FormulaFunctionDefinition } from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
+import { liftBinary, liftUnary } from "../array-lifting";
 import { coerceToNumeric } from "../coercion";
 import type { FormulaResult } from "../reference-value";
 
@@ -86,15 +87,12 @@ function gammaln(x: number): number {
 type ImplArgs = Parameters<FormulaFunctionDefinition["impl"]>;
 type EvalCtx = ImplArgs[1];
 
-function getApproxArg(
-  args: ImplArgs[0],
-  index: number,
+function getApproxValue(
+  value: FormulaResult,
   ctx: EvalCtx,
-  evaluate: ImplArgs[2],
 ): number | SpreadsheetError {
-  const raw = evaluate(args[index], ctx);
-  if (isError(raw)) return raw as SpreadsheetError;
-  const numeric = coerceToNumeric(raw as FormulaResult, ctx.numeric);
+  if (isError(value)) return value;
+  const numeric = coerceToNumeric(value, ctx.numeric);
   if (isError(numeric)) return numeric;
   return ctx.numeric.toApproxNumber(numeric);
 }
@@ -112,17 +110,24 @@ export const MATH_SPECIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (args.length < 1 || args.length > 2) {
         return new SpreadsheetError(ErrorType.VALUE);
       }
-      const lower = getApproxArg(args, 0, ctx, evaluate);
-      if (isError(lower)) return lower;
+      const lowerValue = evaluate(args[0], ctx);
 
       if (args.length === 1) {
-        return ctx.numeric.fromNumber(erf(lower));
+        return liftUnary(lowerValue, (cell) => {
+          const lower = getApproxValue(cell, ctx);
+          if (isError(lower)) return lower;
+          return ctx.numeric.fromNumber(erf(lower));
+        });
       }
 
-      const upper = getApproxArg(args, 1, ctx, evaluate);
-      if (isError(upper)) return upper;
-
-      return ctx.numeric.fromNumber(erf(upper) - erf(lower));
+      const upperValue = evaluate(args[1], ctx);
+      return liftBinary(lowerValue, upperValue, (lowerCell, upperCell) => {
+        const lower = getApproxValue(lowerCell, ctx);
+        if (isError(lower)) return lower;
+        const upper = getApproxValue(upperCell, ctx);
+        if (isError(upper)) return upper;
+        return ctx.numeric.fromNumber(erf(upper) - erf(lower));
+      });
     },
   },
 
@@ -134,9 +139,12 @@ export const MATH_SPECIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     localizedNames: { en: ["ERF.PRECISE"], fr: ["ERF.PRECISE"] },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const x = getApproxArg(args, 0, ctx, evaluate);
-      if (isError(x)) return x;
-      return ctx.numeric.fromNumber(erf(x));
+      const value = evaluate(args[0], ctx);
+      return liftUnary(value, (cell) => {
+        const x = getApproxValue(cell, ctx);
+        if (isError(x)) return x;
+        return ctx.numeric.fromNumber(erf(x));
+      });
     },
   },
 
@@ -148,9 +156,12 @@ export const MATH_SPECIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     localizedNames: { en: ["ERFC"], fr: ["ERFC"] },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const x = getApproxArg(args, 0, ctx, evaluate);
-      if (isError(x)) return x;
-      return ctx.numeric.fromNumber(erfc(x));
+      const value = evaluate(args[0], ctx);
+      return liftUnary(value, (cell) => {
+        const x = getApproxValue(cell, ctx);
+        if (isError(x)) return x;
+        return ctx.numeric.fromNumber(erfc(x));
+      });
     },
   },
 
@@ -162,9 +173,12 @@ export const MATH_SPECIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     localizedNames: { en: ["ERFC.PRECISE"], fr: ["ERFC.PRECISE"] },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const x = getApproxArg(args, 0, ctx, evaluate);
-      if (isError(x)) return x;
-      return ctx.numeric.fromNumber(erfc(x));
+      const value = evaluate(args[0], ctx);
+      return liftUnary(value, (cell) => {
+        const x = getApproxValue(cell, ctx);
+        if (isError(x)) return x;
+        return ctx.numeric.fromNumber(erfc(x));
+      });
     },
   },
 
@@ -176,11 +190,14 @@ export const MATH_SPECIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     localizedNames: { en: ["GAMMALN"], fr: ["LOI.GAMMA.LN"] },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const x = getApproxArg(args, 0, ctx, evaluate);
-      if (isError(x)) return x;
-      const result = gammaln(x);
-      if (!Number.isFinite(result)) return new SpreadsheetError(ErrorType.NUM);
-      return ctx.numeric.fromNumber(result);
+      const value = evaluate(args[0], ctx);
+      return liftUnary(value, (cell) => {
+        const x = getApproxValue(cell, ctx);
+        if (isError(x)) return x;
+        const result = gammaln(x);
+        if (!Number.isFinite(result)) return new SpreadsheetError(ErrorType.NUM);
+        return ctx.numeric.fromNumber(result);
+      });
     },
   },
 
@@ -192,11 +209,14 @@ export const MATH_SPECIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     localizedNames: { en: ["GAMMALN.PRECISE"], fr: ["GAMMALN.PRECISE"] },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const x = getApproxArg(args, 0, ctx, evaluate);
-      if (isError(x)) return x;
-      const result = gammaln(x);
-      if (!Number.isFinite(result)) return new SpreadsheetError(ErrorType.NUM);
-      return ctx.numeric.fromNumber(result);
+      const value = evaluate(args[0], ctx);
+      return liftUnary(value, (cell) => {
+        const x = getApproxValue(cell, ctx);
+        if (isError(x)) return x;
+        const result = gammaln(x);
+        if (!Number.isFinite(result)) return new SpreadsheetError(ErrorType.NUM);
+        return ctx.numeric.fromNumber(result);
+      });
     },
   },
 ];

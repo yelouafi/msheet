@@ -322,9 +322,12 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = getCountArg(evaluate(args[0], ctx), ctx);
-      if (isError(value)) return value;
-      return value % 2 === 0;
+      const value = evaluate(args[0], ctx);
+      return liftUnary(value, (cell) => {
+        const count = getCountArg(cell, ctx);
+        if (isError(count)) return count;
+        return count % 2 === 0;
+      });
     },
   },
   {
@@ -337,9 +340,12 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = getCountArg(evaluate(args[0], ctx), ctx);
-      if (isError(value)) return value;
-      return Math.abs(value % 2) === 1;
+      const value = evaluate(args[0], ctx);
+      return liftUnary(value, (cell) => {
+        const count = getCountArg(cell, ctx);
+        if (isError(count)) return count;
+        return Math.abs(count % 2) === 1;
+      });
     },
   },
   {

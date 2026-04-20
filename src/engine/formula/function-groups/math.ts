@@ -4,7 +4,7 @@ import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { liftBinary, liftTernary, liftUnary } from "../array-lifting";
 import { coerceScalarToNumeric, coerceToNumeric } from "../coercion";
 import { isNumericValue, type NumericValue } from "../../numeric";
-import { collectNumbers, getCountArg } from "./shared";
+import { collectNumbers } from "./shared";
 import { isArrayLikeValue, type FormulaResult } from "../reference-value";
 
 function shiftBase10(value: number, exponent: number): number {
@@ -90,6 +90,25 @@ function getScalarCountArg(
   const numeric = getScalarNumericArg(value, ctx);
   if (isError(numeric)) return numeric;
   return Math.trunc(ctx.numeric.toApproxNumber(numeric));
+}
+
+function getScalarTruncatedArg(
+  value: CellValue,
+  ctx: MathEvalContext,
+): number | SpreadsheetError {
+  const approxValue = getScalarApproxNumberArg(value, ctx);
+  if (isError(approxValue)) return approxValue;
+  return Math.trunc(approxValue);
+}
+
+function getScalarNonNegativeTruncatedArg(
+  value: CellValue,
+  ctx: MathEvalContext,
+): number | SpreadsheetError {
+  const approxValue = getScalarApproxNumberArg(value, ctx);
+  if (isError(approxValue)) return approxValue;
+  if (approxValue < 0) return new SpreadsheetError(ErrorType.NUM);
+  return Math.trunc(approxValue);
 }
 
 function liftUnaryNumeric(
@@ -218,56 +237,6 @@ const SCALAR_ROUNDING_TOLERANCE = 1e-12;
 
 function isZeroish(value: number): boolean {
   return Math.abs(value) < SCALAR_ROUNDING_TOLERANCE;
-}
-
-function getTruncatedArg(
-  args: Parameters<FormulaFunctionDefinition["impl"]>[0],
-  index: number,
-  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
-  evaluate: Parameters<FormulaFunctionDefinition["impl"]>[2],
-): number | SpreadsheetError {
-  const value = getApproxNumberArg(args, index, ctx, evaluate);
-  if (isError(value)) return value;
-  return Math.trunc(value);
-}
-
-/**
- * Like getTruncatedArg but rejects any negative input (including negative
- * fractional values like -0.5) with #NUM! before truncating. Excel errors on
- * any negative input to FACT, FACTDOUBLE, and COMBIN — not just negative integers.
- */
-function getNonNegativeTruncatedArg(
-  args: Parameters<FormulaFunctionDefinition["impl"]>[0],
-  index: number,
-  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
-  evaluate: Parameters<FormulaFunctionDefinition["impl"]>[2],
-): number | SpreadsheetError {
-  const raw = getApproxNumberArg(args, index, ctx, evaluate);
-  if (isError(raw)) return raw;
-  if (raw < 0) return new SpreadsheetError(ErrorType.NUM);
-  return Math.trunc(raw);
-}
-
-function getRandomIntegerBounds(
-  args: Parameters<FormulaFunctionDefinition["impl"]>[0],
-  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
-  evaluate: Parameters<FormulaFunctionDefinition["impl"]>[2],
-): { min: number; max: number } | SpreadsheetError {
-  const low = getApproxNumberArg(args, 0, ctx, evaluate);
-  if (isError(low)) return low;
-  const high = getApproxNumberArg(args, 1, ctx, evaluate);
-  if (isError(high)) return high;
-
-  const min = Math.ceil(normalizeNearInteger(low));
-  const max = Math.floor(normalizeNearInteger(high));
-  if (!Number.isFinite(min) || !Number.isFinite(max)) {
-    return new SpreadsheetError(ErrorType.NUM);
-  }
-  if (Math.abs(min) > MAX_RANDOM_INTEGER || Math.abs(max) > MAX_RANDOM_INTEGER || min > max) {
-    return new SpreadsheetError(ErrorType.NUM);
-  }
-
-  return { min, max };
 }
 
 function roundToMultiple(
@@ -509,7 +478,7 @@ function bitwiseOp(
   right: number,
   op: (a: bigint, b: bigint) => bigint,
   ctx: MathEvalContext,
-): ReturnType<FormulaFunctionDefinition["impl"]> {
+): CellValue {
   const leftValid = validateBitwiseOperand(left);
   if (isError(leftValid)) return leftValid;
   const rightValid = validateBitwiseOperand(right);
@@ -523,7 +492,7 @@ function bitwiseShift(
   shiftAmount: number,
   direction: "left" | "right",
   ctx: MathEvalContext,
-): ReturnType<FormulaFunctionDefinition["impl"]> {
+): CellValue {
   const numValid = validateBitwiseOperand(number);
   if (isError(numValid)) return numValid;
   // shift_amount is a signed integer; truncate fractional part
@@ -868,9 +837,10 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(value)) return value;
-      return toFiniteResult(roundAwayToParity(value, 0), ctx);
+      const value = evaluate(args[0], ctx);
+      return liftUnaryApproxNumber(value, ctx, (approxValue) => (
+        toFiniteResult(roundAwayToParity(approxValue, 0), ctx)
+      ));
     },
   },
   {
@@ -1047,10 +1017,12 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      // Domain check must precede truncation: FACT(-0.5) errors in Excel.
-      const value = getNonNegativeTruncatedArg(args, 0, ctx, evaluate);
-      if (isError(value)) return value;
-      return toFiniteResult(factorial(value), ctx);
+      const value = evaluate(args[0], ctx);
+      return liftUnary(value, (cell) => {
+        const truncated = getScalarNonNegativeTruncatedArg(cell, ctx);
+        if (isError(truncated)) return truncated;
+        return toFiniteResult(factorial(truncated), ctx);
+      });
     },
   },
   {
@@ -1063,10 +1035,12 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      // Domain check must precede truncation: FACTDOUBLE(-0.5) errors in Excel.
-      const value = getNonNegativeTruncatedArg(args, 0, ctx, evaluate);
-      if (isError(value)) return value;
-      return toFiniteResult(doubleFactorial(value), ctx);
+      const value = evaluate(args[0], ctx);
+      return liftUnary(value, (cell) => {
+        const truncated = getScalarNonNegativeTruncatedArg(cell, ctx);
+        if (isError(truncated)) return truncated;
+        return toFiniteResult(doubleFactorial(truncated), ctx);
+      });
     },
   },
   {
@@ -1079,15 +1053,18 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      // Domain check must precede truncation: COMBIN(-0.5, 0) errors in Excel.
-      const number = getNonNegativeTruncatedArg(args, 0, ctx, evaluate);
-      if (isError(number)) return number;
-      const chosen = getNonNegativeTruncatedArg(args, 1, ctx, evaluate);
-      if (isError(chosen)) return chosen;
-      if (number < chosen) {
-        return new SpreadsheetError(ErrorType.NUM);
-      }
-      return toFiniteResult(combinations(number, chosen), ctx);
+      const number = evaluate(args[0], ctx);
+      const chosen = evaluate(args[1], ctx);
+      return liftBinary(number, chosen, (numberCell, chosenCell) => {
+        const truncatedNumber = getScalarNonNegativeTruncatedArg(numberCell, ctx);
+        if (isError(truncatedNumber)) return truncatedNumber;
+        const truncatedChosen = getScalarNonNegativeTruncatedArg(chosenCell, ctx);
+        if (isError(truncatedChosen)) return truncatedChosen;
+        if (truncatedNumber < truncatedChosen) {
+          return new SpreadsheetError(ErrorType.NUM);
+        }
+        return toFiniteResult(combinations(truncatedNumber, truncatedChosen), ctx);
+      });
     },
   },
   {
@@ -1100,17 +1077,21 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const number = getTruncatedArg(args, 0, ctx, evaluate);
-      if (isError(number)) return number;
-      const chosen = getTruncatedArg(args, 1, ctx, evaluate);
-      if (isError(chosen)) return chosen;
-      if (number < 0 || chosen < 0 || number < chosen) {
-        return new SpreadsheetError(ErrorType.NUM);
-      }
-      if (number === 0 && chosen === 0) {
-        return ctx.numeric.fromNumber(1);
-      }
-      return toFiniteResult(combinations(number + chosen - 1, chosen), ctx);
+      const number = evaluate(args[0], ctx);
+      const chosen = evaluate(args[1], ctx);
+      return liftBinary(number, chosen, (numberCell, chosenCell) => {
+        const truncatedNumber = getScalarTruncatedArg(numberCell, ctx);
+        if (isError(truncatedNumber)) return truncatedNumber;
+        const truncatedChosen = getScalarTruncatedArg(chosenCell, ctx);
+        if (isError(truncatedChosen)) return truncatedChosen;
+        if (truncatedNumber < 0 || truncatedChosen < 0 || truncatedNumber < truncatedChosen) {
+          return new SpreadsheetError(ErrorType.NUM);
+        }
+        if (truncatedNumber === 0 && truncatedChosen === 0) {
+          return ctx.numeric.fromNumber(1);
+        }
+        return toFiniteResult(combinations(truncatedNumber + truncatedChosen - 1, truncatedChosen), ctx);
+      });
     },
   },
   {
@@ -1123,14 +1104,18 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const number = getTruncatedArg(args, 0, ctx, evaluate);
-      if (isError(number)) return number;
-      const chosen = getTruncatedArg(args, 1, ctx, evaluate);
-      if (isError(chosen)) return chosen;
-      if (number <= 0 || chosen < 0 || number < chosen) {
-        return new SpreadsheetError(ErrorType.NUM);
-      }
-      return toFiniteResult(permutations(number, chosen), ctx);
+      const number = evaluate(args[0], ctx);
+      const chosen = evaluate(args[1], ctx);
+      return liftBinary(number, chosen, (numberCell, chosenCell) => {
+        const truncatedNumber = getScalarTruncatedArg(numberCell, ctx);
+        if (isError(truncatedNumber)) return truncatedNumber;
+        const truncatedChosen = getScalarTruncatedArg(chosenCell, ctx);
+        if (isError(truncatedChosen)) return truncatedChosen;
+        if (truncatedNumber <= 0 || truncatedChosen < 0 || truncatedNumber < truncatedChosen) {
+          return new SpreadsheetError(ErrorType.NUM);
+        }
+        return toFiniteResult(permutations(truncatedNumber, truncatedChosen), ctx);
+      });
     },
   },
   {
@@ -1143,14 +1128,18 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const number = getTruncatedArg(args, 0, ctx, evaluate);
-      if (isError(number)) return number;
-      const chosen = getTruncatedArg(args, 1, ctx, evaluate);
-      if (isError(chosen)) return chosen;
-      if (number < 0 || chosen < 0 || (number === 0 && chosen > 0)) {
-        return new SpreadsheetError(ErrorType.NUM);
-      }
-      return toFiniteResult(Math.pow(number, chosen), ctx);
+      const number = evaluate(args[0], ctx);
+      const chosen = evaluate(args[1], ctx);
+      return liftBinary(number, chosen, (numberCell, chosenCell) => {
+        const truncatedNumber = getScalarTruncatedArg(numberCell, ctx);
+        if (isError(truncatedNumber)) return truncatedNumber;
+        const truncatedChosen = getScalarTruncatedArg(chosenCell, ctx);
+        if (isError(truncatedChosen)) return truncatedChosen;
+        if (truncatedNumber < 0 || truncatedChosen < 0 || (truncatedNumber === 0 && truncatedChosen > 0)) {
+          return new SpreadsheetError(ErrorType.NUM);
+        }
+        return toFiniteResult(Math.pow(truncatedNumber, truncatedChosen), ctx);
+      });
     },
   },
   {
@@ -1443,13 +1432,21 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const bounds = getRandomIntegerBounds(args, ctx, evaluate);
-      if (isError(bounds)) return bounds;
+      const low = evaluate(args[0], ctx);
+      const high = evaluate(args[1], ctx);
+      return liftBinaryApproxNumbers(low, high, ctx, (approxLow, approxHigh) => {
+        const min = Math.ceil(normalizeNearInteger(approxLow));
+        const max = Math.floor(normalizeNearInteger(approxHigh));
+        if (!Number.isFinite(min) || !Number.isFinite(max)) {
+          return new SpreadsheetError(ErrorType.NUM);
+        }
+        if (Math.abs(min) > MAX_RANDOM_INTEGER || Math.abs(max) > MAX_RANDOM_INTEGER || min > max) {
+          return new SpreadsheetError(ErrorType.NUM);
+        }
 
-      const span = bounds.max - bounds.min + 1;
-      return ctx.numeric.fromNumber(
-        bounds.min + Math.floor(Math.random() * span),
-      );
+        const span = max - min + 1;
+        return ctx.numeric.fromNumber(min + Math.floor(Math.random() * span));
+      });
     },
   },
   {
@@ -1696,9 +1693,10 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(value)) return value;
-      return toFiniteResult(roundAwayToParity(value, 1), ctx);
+      const value = evaluate(args[0], ctx);
+      return liftUnaryApproxNumber(value, ctx, (approxValue) => (
+        toFiniteResult(roundAwayToParity(approxValue, 1), ctx)
+      ));
     },
   },
   // ── Bitwise functions ──────────────────────────────────────────────────────
@@ -1712,11 +1710,11 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const left = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(left)) return left;
-      const right = getApproxNumberArg(args, 1, ctx, evaluate);
-      if (isError(right)) return right;
-      return bitwiseOp(left, right, (a, b) => a & b, ctx);
+      const left = evaluate(args[0], ctx);
+      const right = evaluate(args[1], ctx);
+      return liftBinaryApproxNumbers(left, right, ctx, (leftValue, rightValue) => (
+        bitwiseOp(leftValue, rightValue, (a, b) => a & b, ctx)
+      ));
     },
   },
   {
@@ -1729,11 +1727,11 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const left = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(left)) return left;
-      const right = getApproxNumberArg(args, 1, ctx, evaluate);
-      if (isError(right)) return right;
-      return bitwiseOp(left, right, (a, b) => a | b, ctx);
+      const left = evaluate(args[0], ctx);
+      const right = evaluate(args[1], ctx);
+      return liftBinaryApproxNumbers(left, right, ctx, (leftValue, rightValue) => (
+        bitwiseOp(leftValue, rightValue, (a, b) => a | b, ctx)
+      ));
     },
   },
   {
@@ -1746,11 +1744,11 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const left = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(left)) return left;
-      const right = getApproxNumberArg(args, 1, ctx, evaluate);
-      if (isError(right)) return right;
-      return bitwiseOp(left, right, (a, b) => a ^ b, ctx);
+      const left = evaluate(args[0], ctx);
+      const right = evaluate(args[1], ctx);
+      return liftBinaryApproxNumbers(left, right, ctx, (leftValue, rightValue) => (
+        bitwiseOp(leftValue, rightValue, (a, b) => a ^ b, ctx)
+      ));
     },
   },
   {
@@ -1763,11 +1761,11 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const number = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(number)) return number;
-      const shiftAmount = getApproxNumberArg(args, 1, ctx, evaluate);
-      if (isError(shiftAmount)) return shiftAmount;
-      return bitwiseShift(number, shiftAmount, "left", ctx);
+      const number = evaluate(args[0], ctx);
+      const shiftAmount = evaluate(args[1], ctx);
+      return liftBinaryApproxNumbers(number, shiftAmount, ctx, (numberValue, shiftAmountValue) => (
+        bitwiseShift(numberValue, shiftAmountValue, "left", ctx)
+      ));
     },
   },
   {
@@ -1780,11 +1778,11 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const number = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(number)) return number;
-      const shiftAmount = getApproxNumberArg(args, 1, ctx, evaluate);
-      if (isError(shiftAmount)) return shiftAmount;
-      return bitwiseShift(number, shiftAmount, "right", ctx);
+      const number = evaluate(args[0], ctx);
+      const shiftAmount = evaluate(args[1], ctx);
+      return liftBinaryApproxNumbers(number, shiftAmount, ctx, (numberValue, shiftAmountValue) => (
+        bitwiseShift(numberValue, shiftAmountValue, "right", ctx)
+      ));
     },
   },
   // ── Step / comparison functions ────────────────────────────────────────────
@@ -1798,13 +1796,13 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
-      const number1 = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(number1)) return number1;
+      const number1 = evaluate(args[0], ctx);
       const number2 = args.length === 2
-        ? getApproxNumberArg(args, 1, ctx, evaluate)
-        : 0;
-      if (isError(number2)) return number2;
-      return ctx.numeric.fromNumber(number1 === number2 ? 1 : 0);
+        ? evaluate(args[1], ctx)
+        : ctx.numeric.fromNumber(0);
+      return liftBinaryApproxNumbers(number1, number2, ctx, (number1Value, number2Value) => (
+        ctx.numeric.fromNumber(number1Value === number2Value ? 1 : 0)
+      ));
     },
   },
   {
@@ -1817,13 +1815,13 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
-      const number = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(number)) return number;
+      const number = evaluate(args[0], ctx);
       const step = args.length === 2
-        ? getApproxNumberArg(args, 1, ctx, evaluate)
-        : 0;
-      if (isError(step)) return step;
-      return ctx.numeric.fromNumber(number >= step ? 1 : 0);
+        ? evaluate(args[1], ctx)
+        : ctx.numeric.fromNumber(0);
+      return liftBinaryApproxNumbers(number, step, ctx, (numberValue, stepValue) => (
+        ctx.numeric.fromNumber(numberValue >= stepValue ? 1 : 0)
+      ));
     },
   },
 ];

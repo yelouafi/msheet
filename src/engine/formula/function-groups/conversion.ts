@@ -2,13 +2,14 @@ import type { CellValue } from "../../core/types";
 import type { TemporalInputKind } from "../../temporal";
 import type { FormulaFunctionDefinition } from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
-import { liftUnary } from "../array-lifting";
+import { liftBinary, liftTernary, liftUnary } from "../array-lifting";
 import { coerceScalarToText, coerceToNumeric, coerceToText } from "../coercion";
 import {
   isNumericValue,
   parseNumericInputWithSeparators,
 } from "../../numeric";
 import { parseTemporalInput } from "../../temporal";
+import { materializeFormulaResult } from "../reference-value";
 import { getCountArg } from "./shared";
 
 const MIN_RADIX = 2;
@@ -202,17 +203,53 @@ function formatTwosComplement(
 }
 
 /** Get the optional places argument (1..10). Returns null if not provided. */
-function getPlacesArg(
-  args: Parameters<FormulaFunctionDefinition["impl"]>[0],
-  argIndex: number,
+function getPlacesValue(
+  value: CellValue,
   ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
-  evaluate: Parameters<FormulaFunctionDefinition["impl"]>[2],
-): number | null | SpreadsheetError {
-  if (args.length <= argIndex) return null;
-  const raw = evaluate(args[argIndex], ctx);
-  const places = getTruncatedNumberArg(raw, ctx);
+): number | SpreadsheetError {
+  return getTruncatedNumberArg(value, ctx);
+}
+
+function convertBaseValue(
+  inputValue: CellValue,
+  placesValue: CellValue | null,
+  hasPlacesArg: boolean,
+  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
+  fromBase: number,
+  toBase: number,
+  decimalRange: [number, number],
+): CellValue {
+  const places = hasPlacesArg
+    ? getPlacesValue(placesValue, ctx)
+    : null;
   if (isError(places)) return places;
-  return places;
+
+  if (fromBase === 10) {
+    const number = getTruncatedNumberArg(inputValue, ctx);
+    if (isError(number)) return number;
+    if (number < decimalRange[0] || number > decimalRange[1]) {
+      return new SpreadsheetError(ErrorType.NUM);
+    }
+    return formatTwosComplement(number, toBase, places);
+  }
+
+  const text = getBaseTextArg(inputValue, ctx);
+  if (isError(text)) return text;
+  if (!isValidBaseString(text, fromBase)) {
+    return new SpreadsheetError(ErrorType.NUM);
+  }
+  const decimal = parseTwosComplement(text, fromBase);
+  if (isNaN(decimal)) return new SpreadsheetError(ErrorType.NUM);
+
+  if (toBase === 10) {
+    return ctx.numeric.fromNumber(decimal);
+  }
+
+  if (decimal < decimalRange[0] || decimal > decimalRange[1]) {
+    return new SpreadsheetError(ErrorType.NUM);
+  }
+
+  return formatTwosComplement(decimal, toBase, places);
 }
 
 /** Build a "fromBase -> toBase" function definition. */
@@ -232,49 +269,17 @@ function makeBaseConverter(
       if (args.length < 1 || args.length > 2) {
         return new SpreadsheetError(ErrorType.VALUE);
       }
-
-      // Get the input value
-      let inputValue: string | SpreadsheetError;
-      if (fromBase === 10) {
-        // Decimal input: treat as numeric
-        const num = getTruncatedNumberArg(evaluate(args[0], ctx), ctx);
-        if (isError(num)) return num;
-        if (num < decimalRange[0] || num > decimalRange[1]) {
-          return new SpreadsheetError(ErrorType.NUM);
-        }
-        const places = getPlacesArg(args, 1, ctx, evaluate);
-        if (isError(places)) return places;
-        return formatTwosComplement(num, toBase, places);
-      } else {
-        // String input for non-decimal bases
-        const raw = evaluate(args[0], ctx);
-        if (isError(raw)) return raw;
-        const textVal = coerceToText(raw, ctx.numeric).trim().toUpperCase();
-        if (!isValidBaseString(textVal, fromBase)) {
-          return new SpreadsheetError(ErrorType.NUM);
-        }
-        const decimal = parseTwosComplement(textVal, fromBase);
-        if (isNaN(decimal)) return new SpreadsheetError(ErrorType.NUM);
-
-        // If converting to decimal, just return the number
-        if (toBase === 10) {
-          const places = getPlacesArg(args, 1, ctx, evaluate);
-          if (isError(places)) return places;
-          // places is ignored for DEC output (no padding spec for decimal)
-          return ctx.numeric.fromNumber(decimal);
-        }
-
-        // Validate the intermediate decimal value is in the acceptable range for toBase
-        if (decimal < decimalRange[0] || decimal > decimalRange[1]) {
-          return new SpreadsheetError(ErrorType.NUM);
-        }
-
-        const places = getPlacesArg(args, 1, ctx, evaluate);
-        if (isError(places)) return places;
-        const result = formatTwosComplement(decimal, toBase, places);
-        if (isError(result)) return result;
-        return result;
+      const inputValue = evaluate(args[0], ctx);
+      if (args.length === 1) {
+        return liftUnary(inputValue, (inputCell) => (
+          convertBaseValue(inputCell, null, false, ctx, fromBase, toBase, decimalRange)
+        ));
       }
+
+      const placesValue = evaluate(args[1], ctx);
+      return liftBinary(inputValue, placesValue, (inputCell, placesCell) => (
+        convertBaseValue(inputCell, placesCell, true, ctx, fromBase, toBase, decimalRange)
+      ));
     },
   };
 }
@@ -304,14 +309,14 @@ export const CONVERSION_FUNCTIONS: FormulaFunctionDefinition[] = [
         if (args.length >= 2) {
           const dRaw = evaluate(args[1], ctx);
           if (isError(dRaw)) return dRaw;
-          const dText = coerceScalarToText(dRaw, ctx.numeric);
+          const dText = coerceScalarToText(materializeFormulaResult(dRaw), ctx.numeric);
           if (dText.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
           decimalSep = dText;
         }
         if (args.length >= 3) {
           const gRaw = evaluate(args[2], ctx);
           if (isError(gRaw)) return gRaw;
-          const gText = coerceScalarToText(gRaw, ctx.numeric);
+          const gText = coerceScalarToText(materializeFormulaResult(gRaw), ctx.numeric);
           if (gText.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
           groupSep = gText;
         }
@@ -391,23 +396,48 @@ export const CONVERSION_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
 
-      const number = getTruncatedNumberArg(evaluate(args[0], ctx), ctx);
-      if (isError(number)) return number;
-      const radix = getRadixArg(evaluate(args[1], ctx), ctx);
-      if (isError(radix)) return radix;
-      const minLength = args.length === 3
-        ? getCountArg(evaluate(args[2], ctx), ctx)
-        : 0;
-      if (isError(minLength)) return minLength;
+      const numberValue = evaluate(args[0], ctx);
+      const radixValue = evaluate(args[1], ctx);
+      const mapBaseCell = (
+        numberCell: CellValue,
+        radixCell: CellValue,
+        minLengthCell: CellValue | null,
+        hasMinLength: boolean,
+      ): CellValue => {
+        const number = getTruncatedNumberArg(numberCell, ctx);
+        if (isError(number)) return number;
+        const radix = getRadixArg(radixCell, ctx);
+        if (isError(radix)) return radix;
+        const minLength = hasMinLength
+          ? getCountArg(minLengthCell, ctx)
+          : 0;
+        if (isError(minLength)) return minLength;
 
-      if (number < 0 || number >= MAX_BASE_VALUE || minLength < 0 || minLength > MAX_BASE_TEXT_LENGTH) {
-        return new SpreadsheetError(ErrorType.NUM);
+        if (
+          number < 0
+          || number >= MAX_BASE_VALUE
+          || minLength < 0
+          || minLength > MAX_BASE_TEXT_LENGTH
+        ) {
+          return new SpreadsheetError(ErrorType.NUM);
+        }
+
+        const encoded = number.toString(radix).toUpperCase();
+        return minLength > encoded.length
+          ? encoded.padStart(minLength, "0")
+          : encoded;
+      };
+
+      if (args.length === 2) {
+        return liftBinary(numberValue, radixValue, (numberCell, radixCell) => (
+          mapBaseCell(numberCell, radixCell, null, false)
+        ));
       }
 
-      const encoded = number.toString(radix).toUpperCase();
-      return minLength > encoded.length
-        ? encoded.padStart(minLength, "0")
-        : encoded;
+      const minLengthValue = evaluate(args[2], ctx);
+      return liftTernary(numberValue, radixValue, minLengthValue, (numberCell, radixCell, minLengthCell) => (
+        mapBaseCell(numberCell, radixCell, minLengthCell, true)
+      ));
     },
   },
   {
@@ -421,24 +451,28 @@ export const CONVERSION_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
 
-      const text = getBaseTextArg(evaluate(args[0], ctx), ctx);
-      if (isError(text)) return text;
-      const radix = getRadixArg(evaluate(args[1], ctx), ctx);
-      if (isError(radix)) return radix;
+      const textValue = evaluate(args[0], ctx);
+      const radixValue = evaluate(args[1], ctx);
+      return liftBinary(textValue, radixValue, (textCell, radixCell) => {
+        const text = getBaseTextArg(textCell, ctx);
+        if (isError(text)) return text;
+        const radix = getRadixArg(radixCell, ctx);
+        if (isError(radix)) return radix;
 
-      let result = 0;
-      for (const char of text) {
-        const digit = getBaseDigitValue(char);
-        if (digit < 0 || digit >= radix) {
-          return new SpreadsheetError(ErrorType.NUM);
+        let result = 0;
+        for (const char of text) {
+          const digit = getBaseDigitValue(char);
+          if (digit < 0 || digit >= radix) {
+            return new SpreadsheetError(ErrorType.NUM);
+          }
+          result = (result * radix) + digit;
+          if (!Number.isFinite(result) || result >= MAX_BASE_VALUE) {
+            return new SpreadsheetError(ErrorType.NUM);
+          }
         }
-        result = (result * radix) + digit;
-        if (!Number.isFinite(result) || result >= MAX_BASE_VALUE) {
-          return new SpreadsheetError(ErrorType.NUM);
-        }
-      }
 
-      return ctx.numeric.fromNumber(result);
+        return ctx.numeric.fromNumber(result);
+      });
     },
   },
   {

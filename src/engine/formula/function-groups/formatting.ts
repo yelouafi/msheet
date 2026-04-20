@@ -1,9 +1,12 @@
 import type { FormulaFunctionDefinition } from "../function-definition";
+import type { CellValue } from "../../core/types";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
-import { coerceToNumeric, coerceToText } from "../coercion";
-import { isTruthyValue } from "../coercion";
+import { liftBinary, liftTernary } from "../array-lifting";
+import { coerceScalarToNumeric, coerceScalarToText } from "../coercion";
+import { isTruthyCellValue } from "../coercion";
 import { formatCellScalarValue } from "../../display-format";
 import { numberBackend } from "../../numeric";
+import type { FormulaResult } from "../reference-value";
 
 function roundHalfAwayFromZero(value: number, decimals: number): number {
   if (decimals >= 0) {
@@ -38,6 +41,48 @@ function formatFixed(value: number, decimals: number, noCommas: boolean): string
     : `${sign}${formattedInt}`;
 }
 
+type FormattingEvalContext = Parameters<FormulaFunctionDefinition["impl"]>[1];
+
+function getScalarApproxNumberArg(
+  value: CellValue,
+  ctx: FormattingEvalContext,
+): number | SpreadsheetError {
+  const numeric = coerceScalarToNumeric(value, ctx.numeric);
+  if (isError(numeric)) return numeric;
+  return ctx.numeric.toApproxNumber(numeric);
+}
+
+function getScalarCountArg(
+  value: CellValue,
+  ctx: FormattingEvalContext,
+): number | SpreadsheetError {
+  const approxValue = getScalarApproxNumberArg(value, ctx);
+  if (isError(approxValue)) return approxValue;
+  return Math.trunc(approxValue);
+}
+
+function liftFormattingBinary(
+  first: FormulaResult,
+  second: FormulaResult,
+  mapCell: (first: CellValue, second: CellValue) => CellValue,
+) {
+  return liftBinary(first, second, (firstCell, secondCell) => mapCell(firstCell, secondCell));
+}
+
+function liftFormattingTernary(
+  first: FormulaResult,
+  second: FormulaResult,
+  third: FormulaResult,
+  mapCell: (first: CellValue, second: CellValue, third: CellValue) => CellValue,
+) {
+  return liftTernary(
+    first,
+    second,
+    third,
+    (firstCell, secondCell, thirdCell) => mapCell(firstCell, secondCell, thirdCell),
+  );
+}
+
 export const FORMATTING_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
     id: "TEXT",
@@ -50,17 +95,18 @@ export const FORMATTING_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
       const valueResult = evaluate(args[0], ctx);
-      if (isError(valueResult)) return valueResult;
       const formatResult = evaluate(args[1], ctx);
-      if (isError(formatResult)) return formatResult;
-      const numeric = coerceToNumeric(valueResult, ctx.numeric);
-      if (isError(numeric)) return numeric;
-      const formatText = coerceToText(formatResult, ctx.numeric);
-      const serialNumber = ctx.numeric.toApproxNumber(numeric);
-      return formatCellScalarValue(
-        numberBackend.fromNumber(serialNumber),
-        { displayFormat: formatText },
-      );
+
+      return liftFormattingBinary(valueResult, formatResult, (valueCell, formatCell) => {
+        const numeric = coerceScalarToNumeric(valueCell, ctx.numeric);
+        if (isError(numeric)) return numeric;
+        const formatText = coerceScalarToText(formatCell, ctx.numeric);
+        const serialNumber = ctx.numeric.toApproxNumber(numeric);
+        return formatCellScalarValue(
+          numberBackend.fromNumber(serialNumber),
+          { displayFormat: formatText },
+        );
+      });
     },
   },
   {
@@ -73,19 +119,17 @@ export const FORMATTING_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
-      const numericResult = coerceToNumeric(evaluate(args[0], ctx), ctx.numeric);
-      if (isError(numericResult)) return numericResult;
-      const value = ctx.numeric.toApproxNumber(numericResult);
-      const decimals = args.length === 2
-        ? (() => {
-          const d = coerceToNumeric(evaluate(args[1], ctx), ctx.numeric);
-          if (isError(d)) return d;
-          return Math.trunc(ctx.numeric.toApproxNumber(d));
-        })()
-        : 2;
-      if (isError(decimals)) return decimals;
-      const formatted = formatFixed(value, decimals, false);
-      return formatted.startsWith("-") ? "($" + formatted.slice(1) + ")" : "$" + formatted;
+      const valueResult = evaluate(args[0], ctx);
+      const decimalsResult = args.length === 2 ? evaluate(args[1], ctx) : ctx.numeric.fromNumber(2);
+
+      return liftFormattingBinary(valueResult, decimalsResult, (valueCell, decimalsCell) => {
+        const value = getScalarApproxNumberArg(valueCell, ctx);
+        if (isError(value)) return value;
+        const decimals = getScalarCountArg(decimalsCell, ctx);
+        if (isError(decimals)) return decimals;
+        const formatted = formatFixed(value, decimals, false);
+        return formatted.startsWith("-") ? "($" + formatted.slice(1) + ")" : "$" + formatted;
+      });
     },
   },
   {
@@ -98,21 +142,22 @@ export const FORMATTING_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length < 1 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
-      const numericResult = coerceToNumeric(evaluate(args[0], ctx), ctx.numeric);
-      if (isError(numericResult)) return numericResult;
-      const value = ctx.numeric.toApproxNumber(numericResult);
-      const decimals = args.length >= 2
-        ? (() => {
-          const d = coerceToNumeric(evaluate(args[1], ctx), ctx.numeric);
-          if (isError(d)) return d;
-          return Math.trunc(ctx.numeric.toApproxNumber(d));
-        })()
-        : 2;
-      if (isError(decimals)) return decimals;
-      const noCommas = args.length >= 3
-        ? isTruthyValue(evaluate(args[2], ctx), ctx.numeric)
-        : false;
-      return formatFixed(value, decimals, noCommas);
+      const valueResult = evaluate(args[0], ctx);
+      const decimalsResult = args.length >= 2 ? evaluate(args[1], ctx) : ctx.numeric.fromNumber(2);
+      const noCommasResult = args.length >= 3 ? evaluate(args[2], ctx) : false;
+
+      return liftFormattingTernary(
+        valueResult,
+        decimalsResult,
+        noCommasResult,
+        (valueCell, decimalsCell, noCommasCell) => {
+          const value = getScalarApproxNumberArg(valueCell, ctx);
+          if (isError(value)) return value;
+          const decimals = getScalarCountArg(decimalsCell, ctx);
+          if (isError(decimals)) return decimals;
+          return formatFixed(value, decimals, isTruthyCellValue(noCommasCell, ctx.numeric));
+        },
+      );
     },
   },
 ];

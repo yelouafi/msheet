@@ -2,7 +2,7 @@ import type { ASTNode } from "../ast";
 import type { CellValue } from "../../core/types";
 import type { FormulaFunctionDefinition } from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
-import { liftUnary } from "../array-lifting";
+import { liftBinary, liftTernary, liftUnary } from "../array-lifting";
 import { coerceScalarToNumeric, coerceToNumeric, coerceToText } from "../coercion";
 import { getCountArg } from "./shared";
 import type { FormulaResult } from "../reference-value";
@@ -361,15 +361,6 @@ function getWeekendDaysArg(
   return buildWeekendDaysFromNumber(code);
 }
 
-function collectWeekendDays(
-  arg: ASTNode | undefined,
-  ctx: DateEvalContext,
-  evaluate: (node: ASTNode, ctx: DateEvalContext) => FormulaResult,
-): WeekendDays | SpreadsheetError {
-  if (!arg) return DEFAULT_WEEKEND_DAYS;
-  return getWeekendDaysArg(evaluate(arg, ctx), ctx);
-}
-
 function isWeekendUtcDate(
   date: Date,
   weekendDays: WeekendDays = DEFAULT_WEEKEND_DAYS,
@@ -659,14 +650,19 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 3) return new SpreadsheetError(ErrorType.VALUE);
-      const year = getCountArg(evaluate(args[0], ctx), ctx);
-      if (isError(year)) return year;
-      const month = getCountArg(evaluate(args[1], ctx), ctx);
-      if (isError(month)) return month;
-      const day = getCountArg(evaluate(args[2], ctx), ctx);
-      if (isError(day)) return day;
-      if (year < 0) return new SpreadsheetError(ErrorType.NUM);
-      return ctx.numeric.fromNumber(buildExcelDateSerial(year, month, day));
+      const yearValue = evaluate(args[0], ctx);
+      const monthValue = evaluate(args[1], ctx);
+      const dayValue = evaluate(args[2], ctx);
+      return liftTernary(yearValue, monthValue, dayValue, (yearCell, monthCell, dayCell) => {
+        const year = getCountArg(yearCell, ctx);
+        if (isError(year)) return year;
+        const month = getCountArg(monthCell, ctx);
+        if (isError(month)) return month;
+        const day = getCountArg(dayCell, ctx);
+        if (isError(day)) return day;
+        if (year < 0) return new SpreadsheetError(ErrorType.NUM);
+        return ctx.numeric.fromNumber(buildExcelDateSerial(year, month, day));
+      });
     },
   },
   {
@@ -679,23 +675,28 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 3) return new SpreadsheetError(ErrorType.VALUE);
-      const hours = getCountArg(evaluate(args[0], ctx), ctx);
-      if (isError(hours)) return hours;
-      const minutes = getCountArg(evaluate(args[1], ctx), ctx);
-      if (isError(minutes)) return minutes;
-      const seconds = getCountArg(evaluate(args[2], ctx), ctx);
-      if (isError(seconds)) return seconds;
-      if (hours < 0 || minutes < 0 || seconds < 0) {
-        return new SpreadsheetError(ErrorType.VALUE);
-      }
-      const totalSeconds = (hours * 3600) + (minutes * 60) + seconds;
-      const normalizedSeconds = totalSeconds % SECONDS_PER_DAY;
-      const normalizedHours = Math.floor(normalizedSeconds / 3600);
-      const normalizedMinutes = Math.floor((normalizedSeconds % 3600) / 60);
-      const normalizedRemainderSeconds = normalizedSeconds % 60;
-      return ctx.numeric.fromNumber(
-        buildTimeSerial(normalizedHours, normalizedMinutes, normalizedRemainderSeconds),
-      );
+      const hoursValue = evaluate(args[0], ctx);
+      const minutesValue = evaluate(args[1], ctx);
+      const secondsValue = evaluate(args[2], ctx);
+      return liftTernary(hoursValue, minutesValue, secondsValue, (hoursCell, minutesCell, secondsCell) => {
+        const hours = getCountArg(hoursCell, ctx);
+        if (isError(hours)) return hours;
+        const minutes = getCountArg(minutesCell, ctx);
+        if (isError(minutes)) return minutes;
+        const seconds = getCountArg(secondsCell, ctx);
+        if (isError(seconds)) return seconds;
+        if (hours < 0 || minutes < 0 || seconds < 0) {
+          return new SpreadsheetError(ErrorType.VALUE);
+        }
+        const totalSeconds = (hours * 3600) + (minutes * 60) + seconds;
+        const normalizedSeconds = totalSeconds % SECONDS_PER_DAY;
+        const normalizedHours = Math.floor(normalizedSeconds / 3600);
+        const normalizedMinutes = Math.floor((normalizedSeconds % 3600) / 60);
+        const normalizedRemainderSeconds = normalizedSeconds % 60;
+        return ctx.numeric.fromNumber(
+          buildTimeSerial(normalizedHours, normalizedMinutes, normalizedRemainderSeconds),
+        );
+      });
     },
   },
   {
@@ -790,9 +791,12 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const serial = getSerialNumberArgWithTextFallback(evaluate(args[0], ctx), ctx);
-      if (isError(serial)) return serial;
-      return ctx.numeric.fromNumber(getSerialDateParts(serial).hours24);
+      const value = evaluate(args[0], ctx);
+      return liftUnary(value, (cell) => {
+        const serial = getSerialNumberArgWithTextFallback(cell, ctx);
+        if (isError(serial)) return serial;
+        return ctx.numeric.fromNumber(getSerialDateParts(serial).hours24);
+      });
     },
   },
   {
@@ -805,9 +809,12 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const serial = getSerialNumberArgWithTextFallback(evaluate(args[0], ctx), ctx);
-      if (isError(serial)) return serial;
-      return ctx.numeric.fromNumber(getSerialDateParts(serial).minutes);
+      const value = evaluate(args[0], ctx);
+      return liftUnary(value, (cell) => {
+        const serial = getSerialNumberArgWithTextFallback(cell, ctx);
+        if (isError(serial)) return serial;
+        return ctx.numeric.fromNumber(getSerialDateParts(serial).minutes);
+      });
     },
   },
   {
@@ -820,9 +827,12 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const serial = getSerialNumberArgWithTextFallback(evaluate(args[0], ctx), ctx);
-      if (isError(serial)) return serial;
-      return ctx.numeric.fromNumber(getSerialDateParts(serial).seconds);
+      const value = evaluate(args[0], ctx);
+      return liftUnary(value, (cell) => {
+        const serial = getSerialNumberArgWithTextFallback(cell, ctx);
+        if (isError(serial)) return serial;
+        return ctx.numeric.fromNumber(getSerialDateParts(serial).seconds);
+      });
     },
   },
   {
@@ -835,15 +845,27 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
-      const serial = getSerialNumberArg(evaluate(args[0], ctx), ctx);
-      if (isError(serial)) return serial;
-      const returnType = args.length === 2
-        ? getCountArg(evaluate(args[1], ctx), ctx)
-        : 1;
-      if (isError(returnType)) return returnType;
-      const weekday = getWeekdayNumber(serial, returnType);
-      if (isError(weekday)) return weekday;
-      return ctx.numeric.fromNumber(weekday);
+      const serialValue = evaluate(args[0], ctx);
+      if (args.length === 1) {
+        return liftUnary(serialValue, (serialCell) => {
+          const serial = getSerialNumberArg(serialCell, ctx);
+          if (isError(serial)) return serial;
+          const weekday = getWeekdayNumber(serial, 1);
+          if (isError(weekday)) return weekday;
+          return ctx.numeric.fromNumber(weekday);
+        });
+      }
+
+      const returnTypeValue = evaluate(args[1], ctx);
+      return liftBinary(serialValue, returnTypeValue, (serialCell, returnTypeCell) => {
+        const serial = getSerialNumberArg(serialCell, ctx);
+        if (isError(serial)) return serial;
+        const returnType = getCountArg(returnTypeCell, ctx);
+        if (isError(returnType)) return returnType;
+        const weekday = getWeekdayNumber(serial, returnType);
+        if (isError(weekday)) return weekday;
+        return ctx.numeric.fromNumber(weekday);
+      });
     },
   },
   {
@@ -856,11 +878,15 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const endSerial = getWholeDateSerialArgWithTextFallback(evaluate(args[0], ctx), ctx);
-      if (isError(endSerial)) return endSerial;
-      const startSerial = getWholeDateSerialArgWithTextFallback(evaluate(args[1], ctx), ctx);
-      if (isError(startSerial)) return startSerial;
-      return ctx.numeric.fromNumber(endSerial - startSerial);
+      const endValue = evaluate(args[0], ctx);
+      const startValue = evaluate(args[1], ctx);
+      return liftBinary(endValue, startValue, (endCell, startCell) => {
+        const endSerial = getWholeDateSerialArgWithTextFallback(endCell, ctx);
+        if (isError(endSerial)) return endSerial;
+        const startSerial = getWholeDateSerialArgWithTextFallback(startCell, ctx);
+        if (isError(startSerial)) return startSerial;
+        return ctx.numeric.fromNumber(endSerial - startSerial);
+      });
     },
   },
   {
@@ -873,19 +899,39 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
-      const startDate = getWholeDateArg(evaluate(args[0], ctx), ctx);
-      if (isError(startDate)) return startDate;
-      const endDate = getWholeDateArg(evaluate(args[1], ctx), ctx);
-      if (isError(endDate)) return endDate;
-      const method = args.length === 3
-        ? getCountArg(evaluate(args[2], ctx), ctx)
-        : 0;
-      if (isError(method)) return method;
-      return ctx.numeric.fromNumber(
-        method === 0
-          ? getUsThirty360DayCount(startDate, endDate)
-          : getEuropeanThirty360DayCount(startDate, endDate),
-      );
+      const startValue = evaluate(args[0], ctx);
+      const endValue = evaluate(args[1], ctx);
+      const mapDays360 = (
+        startCell: CellValue,
+        endCell: CellValue,
+        methodCell: CellValue | null,
+        hasMethod: boolean,
+      ): CellValue => {
+        const startDate = getWholeDateArg(startCell, ctx);
+        if (isError(startDate)) return startDate;
+        const endDate = getWholeDateArg(endCell, ctx);
+        if (isError(endDate)) return endDate;
+        const method = hasMethod
+          ? getCountArg(methodCell, ctx)
+          : 0;
+        if (isError(method)) return method;
+        return ctx.numeric.fromNumber(
+          method === 0
+            ? getUsThirty360DayCount(startDate, endDate)
+            : getEuropeanThirty360DayCount(startDate, endDate),
+        );
+      };
+
+      if (args.length === 2) {
+        return liftBinary(startValue, endValue, (startCell, endCell) => (
+          mapDays360(startCell, endCell, null, false)
+        ));
+      }
+
+      const methodValue = evaluate(args[2], ctx);
+      return liftTernary(startValue, endValue, methodValue, (startCell, endCell, methodCell) => (
+        mapDays360(startCell, endCell, methodCell, true)
+      ));
     },
   },
   {
@@ -898,15 +944,20 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 3) return new SpreadsheetError(ErrorType.VALUE);
-      const startDate = getWholeDateArgWithTextFallback(evaluate(args[0], ctx), ctx);
-      if (isError(startDate)) return startDate;
-      const endDate = getWholeDateArgWithTextFallback(evaluate(args[1], ctx), ctx);
-      if (isError(endDate)) return endDate;
-      const unit = getDateUnitArg(evaluate(args[2], ctx), ctx);
-      if (isError(unit)) return unit;
-      const diff = getDateDifference(startDate, endDate, unit);
-      if (isError(diff)) return diff;
-      return ctx.numeric.fromNumber(diff);
+      const startValue = evaluate(args[0], ctx);
+      const endValue = evaluate(args[1], ctx);
+      const unitValue = evaluate(args[2], ctx);
+      return liftTernary(startValue, endValue, unitValue, (startCell, endCell, unitCell) => {
+        const startDate = getWholeDateArgWithTextFallback(startCell, ctx);
+        if (isError(startDate)) return startDate;
+        const endDate = getWholeDateArgWithTextFallback(endCell, ctx);
+        if (isError(endDate)) return endDate;
+        const unit = getDateUnitArg(unitCell, ctx);
+        if (isError(unit)) return unit;
+        const diff = getDateDifference(startDate, endDate, unit);
+        if (isError(diff)) return diff;
+        return ctx.numeric.fromNumber(diff);
+      });
     },
   },
   {
@@ -919,11 +970,15 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const startDate = getWholeDateArg(evaluate(args[0], ctx), ctx);
-      if (isError(startDate)) return startDate;
-      const months = getCountArg(evaluate(args[1], ctx), ctx);
-      if (isError(months)) return months;
-      return ctx.numeric.fromNumber(buildSerialFromUtcDate(addMonthsToUtcDate(startDate, months)));
+      const startValue = evaluate(args[0], ctx);
+      const monthsValue = evaluate(args[1], ctx);
+      return liftBinary(startValue, monthsValue, (startCell, monthsCell) => {
+        const startDate = getWholeDateArg(startCell, ctx);
+        if (isError(startDate)) return startDate;
+        const months = getCountArg(monthsCell, ctx);
+        if (isError(months)) return months;
+        return ctx.numeric.fromNumber(buildSerialFromUtcDate(addMonthsToUtcDate(startDate, months)));
+      });
     },
   },
   {
@@ -936,11 +991,15 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const startDate = getWholeDateArg(evaluate(args[0], ctx), ctx);
-      if (isError(startDate)) return startDate;
-      const months = getCountArg(evaluate(args[1], ctx), ctx);
-      if (isError(months)) return months;
-      return ctx.numeric.fromNumber(buildSerialFromUtcDate(getEndOfMonthUtcDate(startDate, months)));
+      const startValue = evaluate(args[0], ctx);
+      const monthsValue = evaluate(args[1], ctx);
+      return liftBinary(startValue, monthsValue, (startCell, monthsCell) => {
+        const startDate = getWholeDateArg(startCell, ctx);
+        if (isError(startDate)) return startDate;
+        const months = getCountArg(monthsCell, ctx);
+        if (isError(months)) return months;
+        return ctx.numeric.fromNumber(buildSerialFromUtcDate(getEndOfMonthUtcDate(startDate, months)));
+      });
     },
   },
   {
@@ -953,15 +1012,19 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
-      const startDate = getWholeDateArg(evaluate(args[0], ctx), ctx);
-      if (isError(startDate)) return startDate;
-      const days = getCountArg(evaluate(args[1], ctx), ctx);
-      if (isError(days)) return days;
       const holidaySerials = collectHolidaySerials(args[2], ctx, evaluate);
       if (isError(holidaySerials)) return holidaySerials;
-      const resultDate = shiftBusinessDays(startDate, days, holidaySerials);
-      if (isError(resultDate)) return resultDate;
-      return ctx.numeric.fromNumber(buildSerialFromUtcDate(resultDate));
+      const startValue = evaluate(args[0], ctx);
+      const daysValue = evaluate(args[1], ctx);
+      return liftBinary(startValue, daysValue, (startCell, daysCell) => {
+        const startDate = getWholeDateArg(startCell, ctx);
+        if (isError(startDate)) return startDate;
+        const days = getCountArg(daysCell, ctx);
+        if (isError(days)) return days;
+        const resultDate = shiftBusinessDays(startDate, days, holidaySerials);
+        if (isError(resultDate)) return resultDate;
+        return ctx.numeric.fromNumber(buildSerialFromUtcDate(resultDate));
+      });
     },
   },
   {
@@ -974,17 +1037,34 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length < 2 || args.length > 4) return new SpreadsheetError(ErrorType.VALUE);
-      const startDate = getWholeDateArg(evaluate(args[0], ctx), ctx);
-      if (isError(startDate)) return startDate;
-      const days = getCountArg(evaluate(args[1], ctx), ctx);
-      if (isError(days)) return days;
-      const weekendDays = collectWeekendDays(args[2], ctx, evaluate);
-      if (isError(weekendDays)) return weekendDays;
       const holidaySerials = collectHolidaySerials(args[3], ctx, evaluate);
       if (isError(holidaySerials)) return holidaySerials;
-      const resultDate = shiftBusinessDays(startDate, days, holidaySerials, weekendDays);
-      if (isError(resultDate)) return resultDate;
-      return ctx.numeric.fromNumber(buildSerialFromUtcDate(resultDate));
+      const startValue = evaluate(args[0], ctx);
+      const daysValue = evaluate(args[1], ctx);
+      if (args.length < 3) {
+        return liftBinary(startValue, daysValue, (startCell, daysCell) => {
+          const startDate = getWholeDateArg(startCell, ctx);
+          if (isError(startDate)) return startDate;
+          const days = getCountArg(daysCell, ctx);
+          if (isError(days)) return days;
+          const resultDate = shiftBusinessDays(startDate, days, holidaySerials, DEFAULT_WEEKEND_DAYS);
+          if (isError(resultDate)) return resultDate;
+          return ctx.numeric.fromNumber(buildSerialFromUtcDate(resultDate));
+        });
+      }
+
+      const weekendValue = evaluate(args[2], ctx);
+      return liftTernary(startValue, daysValue, weekendValue, (startCell, daysCell, weekendCell) => {
+        const startDate = getWholeDateArg(startCell, ctx);
+        if (isError(startDate)) return startDate;
+        const days = getCountArg(daysCell, ctx);
+        if (isError(days)) return days;
+        const weekendDays = getWeekendDaysArg(weekendCell, ctx);
+        if (isError(weekendDays)) return weekendDays;
+        const resultDate = shiftBusinessDays(startDate, days, holidaySerials, weekendDays);
+        if (isError(resultDate)) return resultDate;
+        return ctx.numeric.fromNumber(buildSerialFromUtcDate(resultDate));
+      });
     },
   },
   {
@@ -997,22 +1077,26 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
-      const startDate = getWholeDateArg(evaluate(args[0], ctx), ctx);
-      if (isError(startDate)) return startDate;
-      const endDate = getWholeDateArg(evaluate(args[1], ctx), ctx);
-      if (isError(endDate)) return endDate;
       const holidaySerials = collectHolidaySerials(args[2], ctx, evaluate);
       if (isError(holidaySerials)) return holidaySerials;
+      const startValue = evaluate(args[0], ctx);
+      const endValue = evaluate(args[1], ctx);
+      return liftBinary(startValue, endValue, (startCell, endCell) => {
+        const startDate = getWholeDateArg(startCell, ctx);
+        if (isError(startDate)) return startDate;
+        const endDate = getWholeDateArg(endCell, ctx);
+        if (isError(endDate)) return endDate;
 
-      const startTime = startDate.getTime();
-      const endTime = endDate.getTime();
-      const sign = startTime <= endTime ? 1 : -1;
-      const rangeStart = sign === 1 ? startDate : endDate;
-      const rangeEnd = sign === 1 ? endDate : startDate;
+        const startTime = startDate.getTime();
+        const endTime = endDate.getTime();
+        const sign = startTime <= endTime ? 1 : -1;
+        const rangeStart = sign === 1 ? startDate : endDate;
+        const rangeEnd = sign === 1 ? endDate : startDate;
 
-      return ctx.numeric.fromNumber(
-        sign * countBusinessDaysBetween(rangeStart, rangeEnd, holidaySerials),
-      );
+        return ctx.numeric.fromNumber(
+          sign * countBusinessDaysBetween(rangeStart, rangeEnd, holidaySerials),
+        );
+      });
     },
   },
   {
@@ -1025,24 +1109,48 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length < 2 || args.length > 4) return new SpreadsheetError(ErrorType.VALUE);
-      const startDate = getWholeDateArg(evaluate(args[0], ctx), ctx);
-      if (isError(startDate)) return startDate;
-      const endDate = getWholeDateArg(evaluate(args[1], ctx), ctx);
-      if (isError(endDate)) return endDate;
-      const weekendDays = collectWeekendDays(args[2], ctx, evaluate);
-      if (isError(weekendDays)) return weekendDays;
       const holidaySerials = collectHolidaySerials(args[3], ctx, evaluate);
       if (isError(holidaySerials)) return holidaySerials;
+      const startValue = evaluate(args[0], ctx);
+      const endValue = evaluate(args[1], ctx);
+      if (args.length < 3) {
+        return liftBinary(startValue, endValue, (startCell, endCell) => {
+          const startDate = getWholeDateArg(startCell, ctx);
+          if (isError(startDate)) return startDate;
+          const endDate = getWholeDateArg(endCell, ctx);
+          if (isError(endDate)) return endDate;
 
-      const startTime = startDate.getTime();
-      const endTime = endDate.getTime();
-      const sign = startTime <= endTime ? 1 : -1;
-      const rangeStart = sign === 1 ? startDate : endDate;
-      const rangeEnd = sign === 1 ? endDate : startDate;
+          const startTime = startDate.getTime();
+          const endTime = endDate.getTime();
+          const sign = startTime <= endTime ? 1 : -1;
+          const rangeStart = sign === 1 ? startDate : endDate;
+          const rangeEnd = sign === 1 ? endDate : startDate;
 
-      return ctx.numeric.fromNumber(
-        sign * countBusinessDaysBetween(rangeStart, rangeEnd, holidaySerials, weekendDays),
-      );
+          return ctx.numeric.fromNumber(
+            sign * countBusinessDaysBetween(rangeStart, rangeEnd, holidaySerials, DEFAULT_WEEKEND_DAYS),
+          );
+        });
+      }
+
+      const weekendValue = evaluate(args[2], ctx);
+      return liftTernary(startValue, endValue, weekendValue, (startCell, endCell, weekendCell) => {
+        const startDate = getWholeDateArg(startCell, ctx);
+        if (isError(startDate)) return startDate;
+        const endDate = getWholeDateArg(endCell, ctx);
+        if (isError(endDate)) return endDate;
+        const weekendDays = getWeekendDaysArg(weekendCell, ctx);
+        if (isError(weekendDays)) return weekendDays;
+
+        const startTime = startDate.getTime();
+        const endTime = endDate.getTime();
+        const sign = startTime <= endTime ? 1 : -1;
+        const rangeStart = sign === 1 ? startDate : endDate;
+        const rangeEnd = sign === 1 ? endDate : startDate;
+
+        return ctx.numeric.fromNumber(
+          sign * countBusinessDaysBetween(rangeStart, rangeEnd, holidaySerials, weekendDays),
+        );
+      });
     },
   },
   {
@@ -1055,15 +1163,27 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
-      const timestamp = getSerialNumberArg(evaluate(args[0], ctx), ctx);
-      if (isError(timestamp)) return timestamp;
-      const unit = args.length === 2
-        ? getCountArg(evaluate(args[1], ctx), ctx)
-        : 1;
-      if (isError(unit)) return unit;
-      const serial = getEpochToDateSerial(timestamp, unit);
-      if (isError(serial)) return serial;
-      return ctx.numeric.fromNumber(serial);
+      const timestampValue = evaluate(args[0], ctx);
+      if (args.length === 1) {
+        return liftUnary(timestampValue, (timestampCell) => {
+          const timestamp = getSerialNumberArg(timestampCell, ctx);
+          if (isError(timestamp)) return timestamp;
+          const serial = getEpochToDateSerial(timestamp, 1);
+          if (isError(serial)) return serial;
+          return ctx.numeric.fromNumber(serial);
+        });
+      }
+
+      const unitValue = evaluate(args[1], ctx);
+      return liftBinary(timestampValue, unitValue, (timestampCell, unitCell) => {
+        const timestamp = getSerialNumberArg(timestampCell, ctx);
+        if (isError(timestamp)) return timestamp;
+        const unit = getCountArg(unitCell, ctx);
+        if (isError(unit)) return unit;
+        const serial = getEpochToDateSerial(timestamp, unit);
+        if (isError(serial)) return serial;
+        return ctx.numeric.fromNumber(serial);
+      });
     },
   },
   {
@@ -1076,22 +1196,42 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
-      const startSerial = getWholeDateSerialArg(evaluate(args[0], ctx), ctx);
-      if (isError(startSerial)) return startSerial;
-      const endSerial = getWholeDateSerialArg(evaluate(args[1], ctx), ctx);
-      if (isError(endSerial)) return endSerial;
-      const basis = args.length === 3
-        ? getCountArg(evaluate(args[2], ctx), ctx)
-        : 0;
-      if (isError(basis)) return basis;
-      if (basis < 0 || basis > 4) {
-        return new SpreadsheetError(ErrorType.NUM);
+      const startValue = evaluate(args[0], ctx);
+      const endValue = evaluate(args[1], ctx);
+      const mapYearFrac = (
+        startCell: CellValue,
+        endCell: CellValue,
+        basisCell: CellValue | null,
+        hasBasis: boolean,
+      ): CellValue => {
+        const startSerial = getWholeDateSerialArg(startCell, ctx);
+        if (isError(startSerial)) return startSerial;
+        const endSerial = getWholeDateSerialArg(endCell, ctx);
+        if (isError(endSerial)) return endSerial;
+        const basis = hasBasis
+          ? getCountArg(basisCell, ctx)
+          : 0;
+        if (isError(basis)) return basis;
+        if (basis < 0 || basis > 4) {
+          return new SpreadsheetError(ErrorType.NUM);
+        }
+
+        const sign = startSerial <= endSerial ? 1 : -1;
+        const normalizedStart = sign === 1 ? getUtcDateFromSerial(startSerial) : getUtcDateFromSerial(endSerial);
+        const normalizedEnd = sign === 1 ? getUtcDateFromSerial(endSerial) : getUtcDateFromSerial(startSerial);
+        return ctx.numeric.fromNumber(sign * getYearFraction(normalizedStart, normalizedEnd, basis));
+      };
+
+      if (args.length === 2) {
+        return liftBinary(startValue, endValue, (startCell, endCell) => (
+          mapYearFrac(startCell, endCell, null, false)
+        ));
       }
 
-      const sign = startSerial <= endSerial ? 1 : -1;
-      const normalizedStart = sign === 1 ? getUtcDateFromSerial(startSerial) : getUtcDateFromSerial(endSerial);
-      const normalizedEnd = sign === 1 ? getUtcDateFromSerial(endSerial) : getUtcDateFromSerial(startSerial);
-      return ctx.numeric.fromNumber(sign * getYearFraction(normalizedStart, normalizedEnd, basis));
+      const basisValue = evaluate(args[2], ctx);
+      return liftTernary(startValue, endValue, basisValue, (startCell, endCell, basisCell) => (
+        mapYearFrac(startCell, endCell, basisCell, true)
+      ));
     },
   },
   {
@@ -1104,15 +1244,27 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
-      const serial = getWholeDateSerialArg(evaluate(args[0], ctx), ctx);
-      if (isError(serial)) return serial;
-      const returnType = args.length === 2
-        ? getCountArg(evaluate(args[1], ctx), ctx)
-        : 1;
-      if (isError(returnType)) return returnType;
-      const weekNumber = getWeekNumber(serial, returnType);
-      if (isError(weekNumber)) return weekNumber;
-      return ctx.numeric.fromNumber(weekNumber);
+      const serialValue = evaluate(args[0], ctx);
+      if (args.length === 1) {
+        return liftUnary(serialValue, (serialCell) => {
+          const serial = getWholeDateSerialArg(serialCell, ctx);
+          if (isError(serial)) return serial;
+          const weekNumber = getWeekNumber(serial, 1);
+          if (isError(weekNumber)) return weekNumber;
+          return ctx.numeric.fromNumber(weekNumber);
+        });
+      }
+
+      const returnTypeValue = evaluate(args[1], ctx);
+      return liftBinary(serialValue, returnTypeValue, (serialCell, returnTypeCell) => {
+        const serial = getWholeDateSerialArg(serialCell, ctx);
+        if (isError(serial)) return serial;
+        const returnType = getCountArg(returnTypeCell, ctx);
+        if (isError(returnType)) return returnType;
+        const weekNumber = getWeekNumber(serial, returnType);
+        if (isError(weekNumber)) return weekNumber;
+        return ctx.numeric.fromNumber(weekNumber);
+      });
     },
   },
   {
@@ -1125,9 +1277,12 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const date = getWholeDateArg(evaluate(args[0], ctx), ctx);
-      if (isError(date)) return date;
-      return ctx.numeric.fromNumber(getIsoWeekNumber(date));
+      const value = evaluate(args[0], ctx);
+      return liftUnary(value, (cell) => {
+        const date = getWholeDateArg(cell, ctx);
+        if (isError(date)) return date;
+        return ctx.numeric.fromNumber(getIsoWeekNumber(date));
+      });
     },
   },
 ];
