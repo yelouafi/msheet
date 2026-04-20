@@ -8,7 +8,8 @@
 
 ## Batch summary
 
-- Batch result: **3/3 tests pass**.
+- Batch result: **4/4 tests pass**.
 - All 3 functions implemented in `src/engine/formula/function-groups/formatting.ts`.
 - `TEXT`: delegates entirely to the existing `formatCellScalarValue` display-format infrastructure, which handles date serials, number patterns, and currency patterns.
 - `DOLLAR` / `FIXED`: share `roundHalfAwayFromZero` (half-away-from-zero rounding, matching Excel) and `addThousandsSeparators` helpers for consistent en-US grouping output.
+- The later review finding about `DOLLAR` negative formatting has been resolved: the conformity suite now pins the Excel-style parenthesized negative string `($1,234.57)`.

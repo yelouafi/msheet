@@ -25,14 +25,14 @@ Generated: 2026-04-19
 
 ## Snapshot
 
-- Current canonical function registry: 228 worksheet functions in code, spanning aggregates, conversion/parsing, date/time, information, logical, lookup/reference, math, text, engineering/base-conversion, and a much broader dynamic-array / spill surface.
+- Current canonical function registry: 277 worksheet functions in code, spanning aggregates/statistics, conversion/parsing, date/time, financial foundations, information, logical, lookup/reference, math, text, engineering/base-conversion, and a much broader dynamic-array / spill surface.
 - Normalized backlog in this report: 539 canonical worksheet functions across 13 categories.
-- Current coverage across that normalized backlog: 226 full + 2 partial.
+- Current coverage across that normalized backlog: 284 full + 2 partial.
   Here, `full` means the function is implemented as a first-class surfaced function in the registry; `partial` means it exists only as a subset implementation. This is intentionally different from the audit-status grading below.
-- Entirely missing worksheet-function families today: financial, database, and web/import.
-- Current implemented-function evidence sweep: 243 audited function rows across 12 batch reports, with the audit currently distributing them as 104 `Aligned`, 1 `Aligned (Google baseline)`, 121 `Mostly aligned`, 8 `Partially aligned`, 5 `Diverges`, and 4 `Needs deeper verification`.
-- Current deterministic test status on the remediation branch: `900/900` formula-conformity tests passing across `14` files. Known expected-failure and parity-debt suites remain tracked separately. The previously blocking `ISREF`, `ISFORMULA`, direct-call `LAMBDA`, `CHOOSE` range-endpoint parsing, `OFFSET`, `INDIRECT`, `RANDARRAY`, `EXPAND`, `NUMBERVALUE`, the base-conversion family, the engineering bitwise/step family, `ADDRESS`, `MUNIT`, `TRIMRANGE`, `VALUETOTEXT`, `ARRAYTOTEXT`, `AVERAGEA`, `MAXA`, `MINA`, `MAXIFS`, `MINIFS`, `MEDIAN`, `LARGE`, `SMALL`, `MODE`, `MODE.SNGL`, `RANK`, `RANK.EQ`, `RANK.AVG`, `SUMPRODUCT`, `PERCENTOF`, and the `CEILING(-5,2)` audit case are now covered in code and tests.
-- The batch evidence tables are now caught up through batch 12, including the engineering/base-conversion, lookup/array, text-serialization, and statistics additions from the most recent remediation pass.
+- Entirely missing worksheet-function families today: database and web/import. Financial is no longer empty, but most of the family remains unimplemented beyond the current foundations batch.
+- Current implemented-function evidence sweep: 301 audited function rows across 18 batch reports, with the audit currently distributing them as 150 `Aligned`, 1 `Aligned (Google baseline)`, 133 `Mostly aligned`, 8 `Partially aligned`, 5 `Diverges`, and 4 `Needs deeper verification`.
+- Current deterministic test status on the working remediation branch: `972/973` formula-conformity assertions passing across `20` files. The new batch 13-18 suites are green (`64/64`), and the remaining red case in the full conformity run is an older batch-10 `BIN2DEC(\"\")` contract mismatch (`#VALUE!` vs expected `#NUM!`). Known expected-failure and parity-debt suites remain tracked separately.
+- The batch evidence tables are now caught up through batch 18, including formatting, statistics regression/descriptive/percentile coverage, math special functions, and the financial foundations batch.
 - Formula-platform groundwork now includes localized function names, locale-driven argument/decimal separators, locale-aware scalar parsing, volatile evaluation timestamps, an Excel-style spill foundation, array-lifted comparison evaluation, shared opt-in array-lifting helpers, split `CellValue` vs `FormulaResult` coercion helpers, a broader dynamic-array batch, and a much broader scalar-function lifting milestone: richer formula result types, `#SPILL!`, `#CALC!` for empty dynamic-array slices, spill projection from the anchor cell, spill-child dependency stabilization, implemented `FILTER` / `SORT` / `SORTBY` / `UNIQUE` / `CHOOSECOLS` / `CHOOSEROWS` / `TAKE` / `DROP` / `SEQUENCE` / `TRANSPOSE` / `HSTACK` / `VSTACK` / `TOCOL` / `TOROW` / `WRAPROWS` / `WRAPCOLS` / `MAKEARRAY` / `BYROW` / `BYCOL` / `MAP` / `REDUCE` / `SCAN`, lifted text/info helpers, lifted logical branching helpers, lifted binary operators, and lifted unary math/date/conversion/trig helpers.
 
 ### Category Summary
@@ -41,33 +41,34 @@ Generated: 2026-04-19
 | --- | ---: | ---: | ---: | ---: |
 | Logical | 12 | 12 | 0 | 0 |
 | Lookup & Reference | 21 | 14 | 0 | 7 |
-| Math & Trig | 83 | 80 | 1 | 2 |
-| Statistical | 143 | 25 | 0 | 118 |
+| Math & Trig | 90 | 84 | 1 | 5 |
+| Statistical | 145 | 65 | 0 | 80 |
 | Text | 46 | 28 | 0 | 18 |
 | Date & Time | 24 | 24 | 0 | 0 |
-| Financial | 55 | 0 | 0 | 55 |
+| Financial | 55 | 10 | 0 | 45 |
 | Information | 22 | 15 | 0 | 7 |
 | Database | 12 | 0 | 0 | 12 |
-| Engineering | 56 | 19 | 0 | 37 |
+| Engineering | 56 | 23 | 0 | 33 |
 | Array / Spill / Lambda | 42 | 27 | 0 | 15 |
-| Conversion / Parsing | 17 | 6 | 1 | 10 |
+| Conversion / Parsing | 17 | 9 | 1 | 7 |
 | Web / External / Google-specific | 17 | 0 | 0 | 17 |
-| **Total** | **539** | **226** | **2** | **311** |
+| **Total** | **539** | **284** | **2** | **253** |
 
 Note: category rows intentionally follow overlapping vendor buckets; the `Total` row reflects the normalized de-duplicated backlog used in the snapshot above.
 
 ### Current msheet Formula Surface
 
-- Aggregates/statistical: `SUM`, `SUMIF`, `SUMIFS`, `AVERAGE`, `AVERAGEIF`, `AVERAGEIFS`, `AVERAGEA`, `AVG`, `MIN`, `MINA`, `MINIFS`, `MAX`, `MAXA`, `MAXIFS`, `COUNT`, `COUNTIF`, `COUNTIFS`, `COUNTA`, `COUNTBLANK`, `PRODUCT`, `SUBTOTAL`, `AGGREGATE`, `MEDIAN`, `LARGE`, `SMALL`, `MODE`, `MODE.SNGL`, `RANK`, `RANK.EQ`, `RANK.AVG`, `SUMPRODUCT`, `PERCENTOF`, `PERMUT`, `PERMUTATIONA`.
+- Aggregates/statistical: `SUM`, `SUMIF`, `SUMIFS`, `AVERAGE`, `AVERAGEIF`, `AVERAGEIFS`, `AVERAGEA`, `AVG`, `AVEDEV`, `CORREL`, `COUNT`, `COUNTIF`, `COUNTIFS`, `COUNTA`, `COUNTBLANK`, `COVAR`, `COVARIANCE.P`, `COVARIANCE.S`, `DEVSQ`, `GEOMEAN`, `HARMEAN`, `INTERCEPT`, `KURT`, `LARGE`, `MAX`, `MAXA`, `MAXIFS`, `MEDIAN`, `MIN`, `MINA`, `MINIFS`, `MODE`, `MODE.SNGL`, `PEARSON`, `PERCENTILE`, `PERCENTILE.EXC`, `PERCENTILE.INC`, `PERCENTRANK`, `PERCENTRANK.EXC`, `PERCENTRANK.INC`, `PERCENTOF`, `PERMUT`, `PERMUTATIONA`, `PRODUCT`, `QUARTILE`, `QUARTILE.EXC`, `QUARTILE.INC`, `RANK`, `RANK.EQ`, `RANK.AVG`, `RSQ`, `SKEW`, `SKEW.P`, `SLOPE`, `SMALL`, `STANDARDIZE`, `STDEV`, `STDEV.P`, `STDEV.S`, `STDEVA`, `STDEVP`, `STDEVPA`, `STEYX`, `SUBTOTAL`, `SUMPRODUCT`, `TRIMMEAN`, `VAR`, `VAR.P`, `VAR.S`, `VARA`, `VARP`, `VARPA`.
 - Logical: `TRUE`, `FALSE`, `IF`, `IFERROR`, `IFNA`, `IFS`, `AND`, `OR`, `XOR`, `NOT`, `SWITCH`, `LAMBDA`.
 - Lookup/reference: `ADDRESS`, `CHOOSE`, `COLUMN`, `COLUMNS`, `HLOOKUP`, `INDEX`, `INDIRECT`, `MATCH`, `OFFSET`, `ROW`, `ROWS`, `VLOOKUP`, `XLOOKUP`, `XMATCH`.
 - Array / spill: `ARRAYTOTEXT`, `BYCOL`, `BYROW`, `CHOOSECOLS`, `CHOOSEROWS`, `DROP`, `EXPAND`, `FILTER`, `HSTACK`, `MAKEARRAY`, `MAP`, `MUNIT`, `RANDARRAY`, `REDUCE`, `SCAN`, `SEQUENCE`, `SORT`, `SORTBY`, `TAKE`, `TOCOL`, `TOROW`, `TRANSPOSE`, `TRIMRANGE`, `UNIQUE`, `VSTACK`, `WRAPCOLS`, `WRAPROWS`.
 - Text: `ARABIC`, `CHAR`, `CODE`, `CONCATENATE`, `CONCAT`, `TEXTJOIN`, `TEXTBEFORE`, `TEXTAFTER`, `TEXTSPLIT`, `LEFT`, `RIGHT`, `MID`, `LEN`, `CLEAN`, `TRIM`, `EXACT`, `SUBSTITUTE`, `REPLACE`, `FIND`, `SEARCH`, `PROPER`, `REPT`, `ROMAN`, `UNICHAR`, `UNICODE`, `UPPER`, `LOWER`, `VALUETOTEXT`.
 - Date/time: `DATE`, `TIME`, `TODAY`, `NOW`, `YEAR`, `MONTH`, `DAY`, `HOUR`, `MINUTE`, `SECOND`, `WEEKDAY`, `DAYS`, `DAYS360`, `DATEDIF`, `EDATE`, `EOMONTH`, `EPOCHTODATE`, `WORKDAY`, `WORKDAY.INTL`, `NETWORKDAYS`, `NETWORKDAYS.INTL`, `YEARFRAC`, `WEEKNUM`, `ISOWEEKNUM`.
 - Information: `ERROR.TYPE`, `ISBLANK`, `ISNUMBER`, `ISTEXT`, `ISERROR`, `ISERR`, `ISFORMULA`, `ISNA`, `ISLOGICAL`, `ISNONTEXT`, `ISEVEN`, `ISODD`, `ISREF`, `NA`, `TYPE`.
-- Conversion / parsing: `BASE`, `DECIMAL`, `NUMBERVALUE`, `N`, `T`, `VALUE`, `DATEVALUE`, `TIMEVALUE`.
-- Engineering / base conversion: `BIN2DEC`, `BIN2HEX`, `BIN2OCT`, `BITAND`, `BITLSHIFT`, `BITOR`, `BITRSHIFT`, `BITXOR`, `DEC2BIN`, `DEC2HEX`, `DEC2OCT`, `DELTA`, `GESTEP`, `HEX2BIN`, `HEX2DEC`, `HEX2OCT`, `OCT2BIN`, `OCT2DEC`, `OCT2HEX`.
-- Math: `ABS`, `ACOS`, `ACOSH`, `ACOT`, `ACOTH`, `ASIN`, `ASINH`, `ATAN`, `ATAN2`, `ATANH`, `CEILING`, `CEILING.MATH`, `CEILING.PRECISE`, `COMBIN`, `COMBINA`, `COS`, `COSH`, `COT`, `COTH`, `CSC`, `CSCH`, `DEGREES`, `EVEN`, `EXP`, `FACT`, `FACTDOUBLE`, `FLOOR`, `FLOOR.MATH`, `FLOOR.PRECISE`, `GCD`, `INT`, `ISO.CEILING`, `LCM`, `LN`, `LOG`, `LOG10`, `MOD`, `MROUND`, `MULTINOMIAL`, `ODD`, `PI`, `POWER`, `QUOTIENT`, `RADIANS`, `RAND`, `RANDBETWEEN`, `ROUND`, `ROUNDDOWN`, `ROUNDUP`, `SEC`, `SECH`, `SERIESSUM`, `SIGN`, `SIN`, `SINH`, `SQRT`, `SQRTPI`, `SUMSQ`, `TAN`, `TANH`, `TRUNC`.
+- Conversion / parsing: `BASE`, `DATEVALUE`, `DECIMAL`, `DOLLAR`, `FIXED`, `N`, `NUMBERVALUE`, `T`, `TEXT`, `TIMEVALUE`, `VALUE`.
+- Engineering / base conversion: `BIN2DEC`, `BIN2HEX`, `BIN2OCT`, `BITAND`, `BITLSHIFT`, `BITOR`, `BITRSHIFT`, `BITXOR`, `DEC2BIN`, `DEC2HEX`, `DEC2OCT`, `DELTA`, `ERF`, `ERF.PRECISE`, `ERFC`, `ERFC.PRECISE`, `GESTEP`, `HEX2BIN`, `HEX2DEC`, `HEX2OCT`, `OCT2BIN`, `OCT2DEC`, `OCT2HEX`.
+- Financial: `DOLLARDE`, `DOLLARFR`, `FV`, `FVSCHEDULE`, `NPER`, `PMT`, `PV`, `RRI`, `SLN`, `SYD`.
+- Math: `ABS`, `ACOS`, `ACOSH`, `ACOT`, `ACOTH`, `ASIN`, `ASINH`, `ATAN`, `ATAN2`, `ATANH`, `CEILING`, `CEILING.MATH`, `CEILING.PRECISE`, `COMBIN`, `COMBINA`, `COS`, `COSH`, `COT`, `COTH`, `CSC`, `CSCH`, `DEGREES`, `EVEN`, `EXP`, `FACT`, `FACTDOUBLE`, `FLOOR`, `FLOOR.MATH`, `FLOOR.PRECISE`, `GAMMALN`, `GAMMALN.PRECISE`, `GCD`, `INT`, `ISO.CEILING`, `LCM`, `LN`, `LOG`, `LOG10`, `MOD`, `MROUND`, `MULTINOMIAL`, `ODD`, `PI`, `POWER`, `QUOTIENT`, `RADIANS`, `RAND`, `RANDBETWEEN`, `ROUND`, `ROUNDDOWN`, `ROUNDUP`, `SEC`, `SECH`, `SERIESSUM`, `SIGN`, `SIN`, `SINH`, `SQRT`, `SQRTPI`, `SUMSQ`, `TAN`, `TANH`, `TRUNC`.
 - Function-name resolution now supports canonical English names plus localized French aliases, with formulas stored internally in canonical English form.
 - Formula syntax already present outside the function registry: arithmetic operators `+ - * / ^`, comparison operators `= <> > >= < <=`, string concatenation via `&`, percent postfix, ranges, cross-sheet refs, boolean literals `TRUE` / `FALSE` plus French `VRAI` / `FAUX`, and error literals including `#N/A`, `#NUM!`, `#CALC!`, and `#SPILL!`.
 - Array-aware comparison lifting now lets range expressions participate in predicates such as `A1:A5="x"` and `FILTER(A1:B5,A1:A5="x")`.
@@ -132,7 +133,7 @@ Note: category rows intentionally follow overlapping vendor buckets; the `Total`
 
 ## Implemented-Function Evidence Sweep
 
-- The implemented-function conformity sweep currently covers `243` audited function rows across `12` batch reports.
+- The implemented-function conformity sweep currently covers `301` audited function rows across `18` batch reports.
 - Use the batch docs under [`docs/formula-function-conformity-audit/`](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit) for per-function evidence and citations; use the summary below for project-level planning.
 - Use [`non-aligned-evidence-matrix.md`](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/non-aligned-evidence-matrix.md:1) to track the follow-up lane for every non-`Aligned` row: add a strict Excel-contract harness case, keep a real Excel-contract repro quarantined as an expected fail, verify the Excel oracle first, or acknowledge that the gap is currently blocked on missing worksheet/view metadata.
 
@@ -142,9 +143,9 @@ These counts are audit grades for implemented-function behavior, not implementat
 
 | Status | Count |
 | --- | ---: |
-| `Aligned` | 104 |
+| `Aligned` | 150 |
 | `Aligned (Google baseline)` | 1 |
-| `Mostly aligned` | 121 |
+| `Mostly aligned` | 133 |
 | `Partially aligned` | 8 |
 | `Diverges` | 5 |
 | `Needs deeper verification` | 4 |
@@ -165,12 +166,18 @@ These counts are audit grades for implemented-function behavior, not implementat
 | 10 | Engineering: Base Conversion | 13 | `13 Aligned` | [batch-10-engineering-base-conversion.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-10-engineering-base-conversion.md) |
 | 11 | Engineering: Bitwise + Step | 7 | `7 Aligned` | [batch-11-engineering-bitwise-step.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-11-engineering-bitwise-step.md) |
 | 12 | Statistics Core | 15 | `15 Aligned` | [batch-12-statistics-core.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-12-statistics-core.md) |
+| 13 | Formatting | 3 | `1 Aligned`, `2 Mostly` | [batch-13-formatting.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-13-formatting.md) |
+| 14 | Statistics: Regression + Dispersion | 17 | `17 Aligned` | [batch-14-statistics-regression.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-14-statistics-regression.md) |
+| 15 | Statistics: A-Variants + Descriptive | 13 | `13 Aligned` | [batch-15-statistics-descriptive.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-15-statistics-descriptive.md) |
+| 16 | Statistics: Percentiles + Rank Interpolation | 9 | `9 Aligned` | [batch-16-statistics-percentiles.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-16-statistics-percentiles.md) |
+| 17 | Math Special | 6 | `6 Aligned` | [batch-17-math-special.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-17-math-special.md) |
+| 18 | Financial Foundations | 10 | `10 Mostly` | [batch-18-financial-foundations.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-18-financial-foundations.md) |
 
 ### Highest-Priority Implemented-Function Gaps
 
 - `SUBTOTAL` and `AGGREGATE` row-visibility / filter-state semantics remain **under review**. Correct hidden-row, filtered-row, and nested-aggregate behavior requires evaluation-context metadata; not part of any current remediation batch.
 - `AGGREGATE` function_num coverage: `7/8/10/11/13/15–19` remain unimplemented.
-- Several previously documented blockers have since landed in the engine: `ERROR.TYPE`, the modern text family (`TEXTJOIN`, `TEXTBEFORE`, `TEXTAFTER`, `TEXTSPLIT`, `UNICHAR`, `UNICODE`, `VALUETOTEXT`, `ARRAYTOTEXT`), the lookup/array additions (`OFFSET`, `INDIRECT`, `RANDARRAY`, `EXPAND`, `ADDRESS`, `MUNIT`, `TRIMRANGE`), the engineering/base-conversion additions (`NUMBERVALUE`, `BIN2DEC`, `BIN2HEX`, `BIN2OCT`, `DEC2BIN`, `DEC2HEX`, `DEC2OCT`, `HEX2BIN`, `HEX2DEC`, `HEX2OCT`, `OCT2BIN`, `OCT2DEC`, `OCT2HEX`, `BITAND`, `BITOR`, `BITXOR`, `BITLSHIFT`, `BITRSHIFT`, `DELTA`, `GESTEP`), the statistics additions (`AVERAGEA`, `MAXA`, `MINA`, `MAXIFS`, `MINIFS`, `MEDIAN`, `LARGE`, `SMALL`, `MODE`, `MODE.SNGL`, `RANK`, `RANK.EQ`, `RANK.AVG`, `SUMPRODUCT`, `PERCENTOF`), direct-call `LAMBDA(...)(...)`, `CHOOSE` as a range endpoint, and the `CEILING(-5,2)` audit-contract path.
+- Several previously documented blockers have since landed in the engine: `ERROR.TYPE`, the modern text family (`TEXTJOIN`, `TEXTBEFORE`, `TEXTAFTER`, `TEXTSPLIT`, `UNICHAR`, `UNICODE`, `VALUETOTEXT`, `ARRAYTOTEXT`), the lookup/array additions (`OFFSET`, `INDIRECT`, `RANDARRAY`, `EXPAND`, `ADDRESS`, `MUNIT`, `TRIMRANGE`), the engineering/base-conversion additions (`NUMBERVALUE`, `BIN2DEC`, `BIN2HEX`, `BIN2OCT`, `DEC2BIN`, `DEC2HEX`, `DEC2OCT`, `HEX2BIN`, `HEX2DEC`, `HEX2OCT`, `OCT2BIN`, `OCT2DEC`, `OCT2HEX`, `BITAND`, `BITOR`, `BITXOR`, `BITLSHIFT`, `BITRSHIFT`, `DELTA`, `GESTEP`), the statistics additions (`AVERAGEA`, `MAXA`, `MINA`, `MAXIFS`, `MINIFS`, `MEDIAN`, `LARGE`, `SMALL`, `MODE`, `MODE.SNGL`, `RANK`, `RANK.EQ`, `RANK.AVG`, `SUMPRODUCT`, `PERCENTOF`), the easy-win formatting / statistics / special-math / financial-foundation batches (`TEXT`, `DOLLAR`, `FIXED`, the `VAR*` / `STDEV*` / covariance / regression families, `AVEDEV`, `DEVSQ`, `GEOMEAN`, `HARMEAN`, `STANDARDIZE`, `SKEW`, `KURT`, `TRIMMEAN`, the percentile/quartile families, `ERF*`, `ERFC*`, `GAMMALN*`, `PV`, `FV`, `PMT`, `NPER`, `RRI`, `FVSCHEDULE`, `SLN`, `SYD`, `DOLLARDE`, `DOLLARFR`), direct-call `LAMBDA(...)(...)`, `CHOOSE` as a range endpoint, and the `CEILING(-5,2)` audit-contract path.
 - The remaining implemented-function parity gaps are now narrower and more semantic than structural:
   - `SUBTOTAL` / `AGGREGATE` still lack Excel's hidden-row / filtered-row / nested-aggregate visibility semantics, and `AGGREGATE` still misses function_num `7/8/10/11/13/15–19`.
   - `CHOOSE` still lacks Excel's array-valued `index_num` broadcast form even though scalar and range-endpoint forms work.
@@ -228,13 +235,13 @@ The categories below are lightly normalized from the two vendor catalogs. Excel 
 
 `ADDRESS` ✅, `AREAS`, `CHOOSE` ✅, `COLUMN` ✅, `COLUMNS` ✅, `FORMULATEXT`, `GETPIVOTDATA`, `GROUPBY`, `HLOOKUP` ✅, `INDEX` ✅, `INDIRECT` ✅, `LOOKUP`, `MATCH` ✅, `OFFSET` ✅, `PIVOTBY`, `ROW` ✅, `ROWS` ✅, `RTD`, `VLOOKUP` ✅, `XLOOKUP` ✅, `XMATCH` ✅
 
-### Math & Trig (83 total; 80 full, 1 partial)
+### Math & Trig (90 total; 84 full, 1 partial)
 
-`ABS` ✅, `ACOS` ✅, `ACOSH` ✅, `ACOT` ✅, `ACOTH` ✅, `AGGREGATE` 🟡, `ARABIC` ✅, `ASIN` ✅, `ASINH` ✅, `ATAN` ✅, `ATAN2` ✅, `ATANH` ✅, `BASE` ✅, `CEILING` ✅, `CEILING.MATH` ✅, `CEILING.MATHS` ✅, `CEILING.PRECISE` ✅, `COMBIN` ✅, `COMBINA` ✅, `COS` ✅, `COSH` ✅, `COT` ✅, `COTH` ✅, `CSC` ✅, `CSCH` ✅, `DECIMAL` ✅, `DEGREES` ✅, `DELTA` ✅, `ERFC`, `ERFC.PRECISE`, `EVEN` ✅, `EXP` ✅, `FACT` ✅, `FACTDOUBLE` ✅, `FLOOR` ✅, `FLOOR.MATH` ✅, `FLOOR.PRECISE` ✅, `GAMMALN`, `GAMMALN.PRECISE`, `GCD` ✅, `GESTEP` ✅, `IMLN`, `IMPOWER`, `IMSQRT`, `INT` ✅, `ISEVEN`, `ISO.CEILING` ✅, `ISODD`, `LCM` ✅, `LN` ✅, `LOG` ✅, `LOG10` ✅, `MOD` ✅, `MROUND` ✅, `MULTINOMIAL` ✅, `MUNIT` ✅, `ODD` ✅, `PERCENTOF` ✅, `PI` ✅, `POWER` ✅, `PRODUCT` ✅, `QUOTIENT` ✅, `RADIANS` ✅, `RAND` ✅, `RANDARRAY` ✅, `RANDBETWEEN` ✅, `ROMAN` ✅, `ROUND` ✅, `ROUNDDOWN` ✅, `ROUNDUP` ✅, `SEC` ✅, `SECH` ✅, `SERIESSUM` ✅, `SIGN` ✅, `SIN` ✅, `SINH` ✅, `SQRT` ✅, `SQRTPI` ✅, `SUM` ✅, `SUMIF` ✅, `SUMIFS` ✅, `SUMSQ` ✅, `TAN` ✅, `TANH` ✅, `TRUNC` ✅, `BITAND` ✅, `BITLSHIFT` ✅, `BITOR` ✅, `BITRSHIFT` ✅, `BITXOR` ✅
+`ABS` ✅, `ACOS` ✅, `ACOSH` ✅, `ACOT` ✅, `ACOTH` ✅, `AGGREGATE` 🟡, `ARABIC` ✅, `ASIN` ✅, `ASINH` ✅, `ATAN` ✅, `ATAN2` ✅, `ATANH` ✅, `BASE` ✅, `CEILING` ✅, `CEILING.MATH` ✅, `CEILING.MATHS` ✅, `CEILING.PRECISE` ✅, `COMBIN` ✅, `COMBINA` ✅, `COS` ✅, `COSH` ✅, `COT` ✅, `COTH` ✅, `CSC` ✅, `CSCH` ✅, `DECIMAL` ✅, `DEGREES` ✅, `DELTA` ✅, `ERFC` ✅, `ERFC.PRECISE` ✅, `EVEN` ✅, `EXP` ✅, `FACT` ✅, `FACTDOUBLE` ✅, `FLOOR` ✅, `FLOOR.MATH` ✅, `FLOOR.PRECISE` ✅, `GAMMALN` ✅, `GAMMALN.PRECISE` ✅, `GCD` ✅, `GESTEP` ✅, `IMLN`, `IMPOWER`, `IMSQRT`, `INT` ✅, `ISEVEN`, `ISO.CEILING` ✅, `ISODD`, `LCM` ✅, `LN` ✅, `LOG` ✅, `LOG10` ✅, `MOD` ✅, `MROUND` ✅, `MULTINOMIAL` ✅, `MUNIT` ✅, `ODD` ✅, `PERCENTOF` ✅, `PI` ✅, `POWER` ✅, `PRODUCT` ✅, `QUOTIENT` ✅, `RADIANS` ✅, `RAND` ✅, `RANDARRAY` ✅, `RANDBETWEEN` ✅, `ROMAN` ✅, `ROUND` ✅, `ROUNDDOWN` ✅, `ROUNDUP` ✅, `SEC` ✅, `SECH` ✅, `SERIESSUM` ✅, `SIGN` ✅, `SIN` ✅, `SINH` ✅, `SQRT` ✅, `SQRTPI` ✅, `SUM` ✅, `SUMIF` ✅, `SUMIFS` ✅, `SUMSQ` ✅, `TAN` ✅, `TANH` ✅, `TRUNC` ✅, `BITAND` ✅, `BITLSHIFT` ✅, `BITOR` ✅, `BITRSHIFT` ✅, `BITXOR` ✅
 
-### Statistical (143 total; 25 full, 0 partial)
+### Statistical (145 total; 65 full, 0 partial)
 
-`AVEDEV`, `AVERAGE` ✅, `AVERAGE.WEIGHTED`, `AVERAGEA` ✅, `AVERAGEIF` ✅, `AVERAGEIFS` ✅, `BETA.DIST`, `BETA.INV`, `BETADIST`, `BETAINV`, `BINOM.DIST`, `BINOM.DIST.RANGE`, `BINOM.INV`, `BINOMDIST`, `CHIDIST`, `CHIINV`, `CHISQ.DIST`, `CHISQ.DIST.RT`, `CHISQ.INV`, `CHISQ.INV.RT`, `CHISQ.TEST`, `CHITEST`, `CONFIDENCE`, `CONFIDENCE.NORM`, `CONFIDENCE.T`, `CORREL`, `COUNT` ✅, `COUNTIF` ✅, `COUNTIFS` ✅, `COUNTA` ✅, `COVAR`, `COVARIANCE.P`, `COVARIANCE.S`, `CRITBINOM`, `DEVSQ`, `EXPON.DIST`, `EXPONDIST`, `F.DIST`, `F.DIST.RT`, `F.INV`, `F.INV.RT`, `F.TEST`, `FDIST`, `FINV`, `FISHER`, `FISHERINV`, `FORECAST`, `FORECAST.ETS`, `FORECAST.ETS.CONFINT`, `FORECAST.ETS.SEASONALITY`, `FORECAST.ETS.STAT`, `FORECAST.LINEAR`, `FTEST`, `GAMMA`, `GAMMA.DIST`, `GAMMA.INV`, `GAMMADIST`, `GAMMAINV`, `GAMMALN`, `GAMMALN.PRECISE`, `GAUSS`, `GEOMEAN`, `HARMEAN`, `HYPGEOM.DIST`, `HYPGEOMDIST`, `INTERCEPT`, `KURT`, `LARGE` ✅, `LOGINV`, `LOGNORM.DIST`, `LOGNORM.INV`, `LOGNORMDIST`, `MARGINOFERROR`, `MAX` ✅, `MAXA` ✅, `MAXIFS` ✅, `MEDIAN` ✅, `MIN` ✅, `MINA` ✅, `MINIFS` ✅, `MODE` ✅, `MODE.MULT`, `MODE.SNGL` ✅, `NEGBINOM.DIST`, `NEGBINOMDIST`, `NORM.DIST`, `NORM.INV`, `NORM.S.DIST`, `NORM.S.INV`, `NORMDIST`, `NORMINV`, `NORMSDIST`, `NORMSINV`, `PEARSON`, `PERCENTILE`, `PERCENTILE.EXC`, `PERCENTILE.INC`, `PERCENTRANK`, `PERCENTRANK.EXC`, `PERCENTRANK.INC`, `PERMUT` ✅, `PERMUTATIONA` ✅, `PHI`, `POISSON`, `POISSON.DIST`, `PROB`, `QUARTILE`, `QUARTILE.EXC`, `QUARTILE.INC`, `RANK` ✅, `RANK.AVG` ✅, `RANK.EQ` ✅, `RSQ`, `SKEW`, `SKEW.P`, `SLOPE`, `SMALL` ✅, `STANDARDIZE`, `STDEV`, `STDEV.P`, `STDEV.S`, `STDEVA`, `STDEVP`, `STDEVPA`, `STEYX`, `T.DIST`, `T.DIST.2T`, `T.DIST.RT`, `T.INV`, `T.INV.2T`, `T.TEST`, `TDIST`, `TINV`, `TRIMMEAN`, `TTEST`, `VAR`, `VAR.P`, `VAR.S`, `VARA`, `VARP`, `VARPA`, `WEIBULL`, `WEIBULL.DIST`, `Z.TEST`, `ZTEST`
+`AVEDEV` ✅, `AVERAGE` ✅, `AVERAGE.WEIGHTED`, `AVERAGEA` ✅, `AVERAGEIF` ✅, `AVERAGEIFS` ✅, `BETA.DIST`, `BETA.INV`, `BETADIST`, `BETAINV`, `BINOM.DIST`, `BINOM.DIST.RANGE`, `BINOM.INV`, `BINOMDIST`, `CHIDIST`, `CHIINV`, `CHISQ.DIST`, `CHISQ.DIST.RT`, `CHISQ.INV`, `CHISQ.INV.RT`, `CHISQ.TEST`, `CHITEST`, `CONFIDENCE`, `CONFIDENCE.NORM`, `CONFIDENCE.T`, `CORREL` ✅, `COUNT` ✅, `COUNTIF` ✅, `COUNTIFS` ✅, `COUNTA` ✅, `COVAR` ✅, `COVARIANCE.P` ✅, `COVARIANCE.S` ✅, `CRITBINOM`, `DEVSQ` ✅, `EXPON.DIST`, `EXPONDIST`, `F.DIST`, `F.DIST.RT`, `F.INV`, `F.INV.RT`, `F.TEST`, `FDIST`, `FINV`, `FISHER`, `FISHERINV`, `FORECAST`, `FORECAST.ETS`, `FORECAST.ETS.CONFINT`, `FORECAST.ETS.SEASONALITY`, `FORECAST.ETS.STAT`, `FORECAST.LINEAR`, `FTEST`, `GAMMA`, `GAMMA.DIST`, `GAMMA.INV`, `GAMMADIST`, `GAMMAINV`, `GAMMALN` ✅, `GAMMALN.PRECISE` ✅, `GAUSS`, `GEOMEAN` ✅, `HARMEAN` ✅, `HYPGEOM.DIST`, `HYPGEOMDIST`, `INTERCEPT` ✅, `KURT` ✅, `LARGE` ✅, `LOGINV`, `LOGNORM.DIST`, `LOGNORM.INV`, `LOGNORMDIST`, `MARGINOFERROR`, `MAX` ✅, `MAXA` ✅, `MAXIFS` ✅, `MEDIAN` ✅, `MIN` ✅, `MINA` ✅, `MINIFS` ✅, `MODE` ✅, `MODE.MULT`, `MODE.SNGL` ✅, `NEGBINOM.DIST`, `NEGBINOMDIST`, `NORM.DIST`, `NORM.INV`, `NORM.S.DIST`, `NORM.S.INV`, `NORMDIST`, `NORMINV`, `NORMSDIST`, `NORMSINV`, `PEARSON` ✅, `PERCENTILE` ✅, `PERCENTILE.EXC` ✅, `PERCENTILE.INC` ✅, `PERCENTRANK` ✅, `PERCENTRANK.EXC` ✅, `PERCENTRANK.INC` ✅, `PERMUT` ✅, `PERMUTATIONA` ✅, `PHI`, `POISSON`, `POISSON.DIST`, `PROB`, `QUARTILE` ✅, `QUARTILE.EXC` ✅, `QUARTILE.INC` ✅, `RANK` ✅, `RANK.AVG` ✅, `RANK.EQ` ✅, `RSQ` ✅, `SKEW` ✅, `SKEW.P` ✅, `SLOPE` ✅, `SMALL` ✅, `STANDARDIZE` ✅, `STDEV` ✅, `STDEV.P` ✅, `STDEV.S` ✅, `STDEVA` ✅, `STDEVP` ✅, `STDEVPA` ✅, `STEYX` ✅, `T.DIST`, `T.DIST.2T`, `T.DIST.RT`, `T.INV`, `T.INV.2T`, `T.TEST`, `TDIST`, `TINV`, `TRIMMEAN` ✅, `TTEST`, `VAR` ✅, `VAR.P` ✅, `VAR.S` ✅, `VARA` ✅, `VARP` ✅, `VARPA` ✅, `WEIBULL`, `WEIBULL.DIST`, `Z.TEST`, `ZTEST`
 
 ### Text (46 total; 28 full, 0 partial)
 
@@ -244,9 +251,9 @@ The categories below are lightly normalized from the two vendor catalogs. Excel 
 
 `DATE` ✅, `DATEDIF` ✅, `DAY` ✅, `DAYS` ✅, `DAYS360` ✅, `EDATE` ✅, `EOMONTH` ✅, `EPOCHTODATE` ✅, `HOUR` ✅, `ISOWEEKNUM` ✅, `MINUTE` ✅, `MONTH` ✅, `NETWORKDAYS` ✅, `NETWORKDAYS.INTL` ✅, `NOW` ✅, `SECOND` ✅, `TIME` ✅, `TODAY` ✅, `WEEKDAY` ✅, `WEEKNUM` ✅, `WORKDAY` ✅, `WORKDAY.INTL` ✅, `YEAR` ✅, `YEARFRAC` ✅
 
-### Financial (55 total; 0 full, 0 partial)
+### Financial (55 total; 10 full, 0 partial)
 
-`ACCRINT`, `ACCRINTM`, `AMORDEGRC`, `AMORLINC`, `COUPDAYBS`, `COUPDAYS`, `COUPDAYSNC`, `COUPNCD`, `COUPNUM`, `COUPPCD`, `CUMIPMT`, `CUMPRINC`, `DB`, `DDB`, `DISC`, `DOLLARDE`, `DOLLARFR`, `DURATION`, `EFFECT`, `FV`, `FVSCHEDULE`, `INTRATE`, `IPMT`, `IRR`, `ISPMT`, `MDURATION`, `MIRR`, `NOMINAL`, `NPER`, `NPV`, `ODDFPRICE`, `ODDFYIELD`, `ODDLPRICE`, `ODDLYIELD`, `PDURATION`, `PMT`, `PPMT`, `PRICE`, `PRICEDISC`, `PRICEMAT`, `PV`, `RATE`, `RECEIVED`, `RRI`, `SLN`, `SYD`, `TBILLEQ`, `TBILLPRICE`, `TBILLYIELD`, `VDB`, `XIRR`, `XNPV`, `YIELD`, `YIELDDISC`, `YIELDMAT`
+`ACCRINT`, `ACCRINTM`, `AMORDEGRC`, `AMORLINC`, `COUPDAYBS`, `COUPDAYS`, `COUPDAYSNC`, `COUPNCD`, `COUPNUM`, `COUPPCD`, `CUMIPMT`, `CUMPRINC`, `DB`, `DDB`, `DISC`, `DOLLARDE` ✅, `DOLLARFR` ✅, `DURATION`, `EFFECT`, `FV` ✅, `FVSCHEDULE` ✅, `INTRATE`, `IPMT`, `IRR`, `ISPMT`, `MDURATION`, `MIRR`, `NOMINAL`, `NPER` ✅, `NPV`, `ODDFPRICE`, `ODDFYIELD`, `ODDLPRICE`, `ODDLYIELD`, `PDURATION`, `PMT` ✅, `PPMT`, `PRICE`, `PRICEDISC`, `PRICEMAT`, `PV` ✅, `RATE`, `RECEIVED`, `RRI` ✅, `SLN` ✅, `SYD` ✅, `TBILLEQ`, `TBILLPRICE`, `TBILLYIELD`, `VDB`, `XIRR`, `XNPV`, `YIELD`, `YIELDDISC`, `YIELDMAT`
 
 ### Information (22 total; 15 full, 0 partial)
 
@@ -256,17 +263,17 @@ The categories below are lightly normalized from the two vendor catalogs. Excel 
 
 `DAVERAGE`, `DCOUNT`, `DCOUNTA`, `DGET`, `DMAX`, `DMIN`, `DPRODUCT`, `DSTDEV`, `DSTDEVP`, `DSUM`, `DVAR`, `DVARP`
 
-### Engineering (56 total; 19 full, 0 partial)
+### Engineering (56 total; 23 full, 0 partial)
 
-`BESSELI`, `BESSELJ`, `BESSELK`, `BESSELY`, `BIN2DEC` ✅, `BIN2HEX` ✅, `BIN2OCT` ✅, `BITAND` ✅, `BITLSHIFT` ✅, `BITOR` ✅, `BITRSHIFT` ✅, `BITXOR` ✅, `COMPLEX`, `DEC2BIN` ✅, `DEC2HEX` ✅, `DEC2OCT` ✅, `DELTA` ✅, `ERF`, `ERF.PRECISE`, `ERFC`, `ERFC.PRECISE`, `GESTEP` ✅, `HEX2BIN` ✅, `HEX2DEC` ✅, `HEX2OCT` ✅, `IMABS`, `IMAGINARY`, `IMARGUMENT`, `IMCONJUGATE`, `IMCOS`, `IMCOSH`, `IMCOT`, `IMCOTH`, `IMCSC`, `IMCSCH`, `IMDIV`, `IMEXP`, `IMLN`, `IMLOG`, `IMLOG10`, `IMLOG2`, `IMPOWER`, `IMPRODUCT`, `IMREAL`, `IMSEC`, `IMSECH`, `IMSIN`, `IMSINH`, `IMSQRT`, `IMSUB`, `IMSUM`, `IMTAN`, `IMTANH`, `OCT2BIN` ✅, `OCT2DEC` ✅, `OCT2HEX` ✅
+`BESSELI`, `BESSELJ`, `BESSELK`, `BESSELY`, `BIN2DEC` ✅, `BIN2HEX` ✅, `BIN2OCT` ✅, `BITAND` ✅, `BITLSHIFT` ✅, `BITOR` ✅, `BITRSHIFT` ✅, `BITXOR` ✅, `COMPLEX`, `DEC2BIN` ✅, `DEC2HEX` ✅, `DEC2OCT` ✅, `DELTA` ✅, `ERF` ✅, `ERF.PRECISE` ✅, `ERFC` ✅, `ERFC.PRECISE` ✅, `GESTEP` ✅, `HEX2BIN` ✅, `HEX2DEC` ✅, `HEX2OCT` ✅, `IMABS`, `IMAGINARY`, `IMARGUMENT`, `IMCONJUGATE`, `IMCOS`, `IMCOSH`, `IMCOT`, `IMCOTH`, `IMCSC`, `IMCSCH`, `IMDIV`, `IMEXP`, `IMLN`, `IMLOG`, `IMLOG10`, `IMLOG2`, `IMPOWER`, `IMPRODUCT`, `IMREAL`, `IMSEC`, `IMSECH`, `IMSIN`, `IMSINH`, `IMSQRT`, `IMSUB`, `IMSUM`, `IMTAN`, `IMTANH`, `OCT2BIN` ✅, `OCT2DEC` ✅, `OCT2HEX` ✅
 
 ### Array / Spill / Lambda (42 total; 27 full, 0 partial)
 
 `ARRAYFORMULA`, `ARRAYTOTEXT` ✅, `ARRAY_CONSTRAIN`, `BYCOL` ✅, `BYROW` ✅, `CHOOSECOLS` ✅, `CHOOSEROWS` ✅, `DROP` ✅, `EXPAND` ✅, `FILTER` ✅, `FLATTEN`, `FREQUENCY`, `GROWTH`, `HSTACK` ✅, `LINEST`, `LOGEST`, `MAKEARRAY` ✅, `MAP` ✅, `MDETERM`, `MINVERSE`, `MMULT`, `RANDARRAY` ✅, `REDUCE` ✅, `SCAN` ✅, `SEQUENCE` ✅, `SORT` ✅, `SORTBY` ✅, `SORTN`, `SUMPRODUCT` ✅, `SUMX2MY2`, `SUMX2PY2`, `SUMXMY2`, `TAKE` ✅, `TOCOL` ✅, `TOROW` ✅, `TRANSPOSE` ✅, `TREND`, `TRIMRANGE` ✅, `UNIQUE` ✅, `VSTACK` ✅, `WRAPCOLS` ✅, `WRAPROWS` ✅
 
-### Conversion / Parsing (17 total; 6 full, 1 partial)
+### Conversion / Parsing (17 total; 9 full, 1 partial)
 
-`CONVERT`, `DATEVALUE` ✅, `DOLLAR`, `FIXED`, `N` ✅, `NUMBERVALUE` ✅, `PERCENT`, `SUBTOTAL` 🟡, `T` ✅, `TEXT`, `TIMEVALUE` ✅, `TO_DATE`, `TO_DOLLARS`, `TO_PERCENT`, `TO_PURE_NUMBER`, `TO_TEXT`, `VALUE` ✅
+`CONVERT`, `DATEVALUE` ✅, `DOLLAR` ✅, `FIXED` ✅, `N` ✅, `NUMBERVALUE` ✅, `PERCENT`, `SUBTOTAL` 🟡, `T` ✅, `TEXT` ✅, `TIMEVALUE` ✅, `TO_DATE`, `TO_DOLLARS`, `TO_PERCENT`, `TO_PURE_NUMBER`, `TO_TEXT`, `VALUE` ✅
 
 ### Web / External / Google-specific (17 total; 0 full, 0 partial)
 

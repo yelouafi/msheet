@@ -4,6 +4,7 @@
   "generated_at": "2026-04-19",
   "goal": "Add a focused first wave of high-value Excel functions to the headless engine with deterministic conformity-driven coverage and parallelizable batch ownership.",
   "canonical_backlog_doc": "FORMULA_GAP_REPORT.md",
+  "status_update": "As of 2026-04-20, batches 13-18 are implemented and their dedicated conformity files are green. Use FORMULA_GAP_REPORT.md plus the batch evidence docs for live parity status.",
   "recommended_max_concurrent_agents": 4,
   "total_batches": 6,
   "global_constraints": [
@@ -42,6 +43,7 @@
   "batches": [
     {
       "id": "batch-13-formatting",
+      "implementation_status": "implemented",
       "priority": "P0",
       "title": "Formatting text functions",
       "complexity": "medium",
@@ -86,6 +88,7 @@
     },
     {
       "id": "batch-14-statistics-regression",
+      "implementation_status": "implemented",
       "priority": "P0",
       "title": "Statistics regression and dispersion",
       "complexity": "medium",
@@ -139,6 +142,7 @@
     },
     {
       "id": "batch-15-statistics-descriptive",
+      "implementation_status": "implemented",
       "priority": "P1",
       "title": "Statistics A-variants and descriptive reducers",
       "complexity": "medium",
@@ -189,6 +193,7 @@
     },
     {
       "id": "batch-16-statistics-percentiles",
+      "implementation_status": "implemented",
       "priority": "P1",
       "title": "Statistics percentiles and rank interpolation",
       "complexity": "medium",
@@ -235,6 +240,7 @@
     },
     {
       "id": "batch-17-math-special",
+      "implementation_status": "implemented",
       "priority": "P0",
       "title": "Math special functions",
       "complexity": "small",
@@ -275,6 +281,7 @@
     },
     {
       "id": "batch-18-financial-foundations",
+      "implementation_status": "implemented",
       "priority": "P0",
       "title": "Financial foundations",
       "complexity": "medium",

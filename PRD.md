@@ -11,6 +11,12 @@ This document defines a handoff-ready plan for expanding `msheet`'s Excel-compat
 
 The initial wave deliberately targets easy wins: pure headless functions with deterministic contracts, limited host coupling, and strong reuse potential in the existing engine.
 
+Status update (2026-04-20):
+
+- Batches 13-18 from this plan are now implemented.
+- Their dedicated conformity files under `src/engine/formula/__tests__/conformity-audit/function-groups/` are currently green.
+- Keep this PRD as historical sizing/scope context for future waves; use `FORMULA_GAP_REPORT.md` plus the batch evidence docs for live parity status.
+
 ## Goals
 
 - Add a focused first wave of missing Excel functions that are common, deterministic, and feasible in the current headless engine.
