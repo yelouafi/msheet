@@ -77,10 +77,30 @@ const xlookupIfNotFoundGrid = [
 
 const xmatchSortedGrid = [[10], [20], [30], [40], [50]];
 
-
 const xmatchWildcardGrid = [["cat"], ["dog"], ["bat"]];
 
 const matchWildcardGrid = [["?at"], ["bat"], ["cat"]];
+
+const lookupNumericGrid = [
+  [10, "a"],
+  [20, "b"],
+  [30, "c"],
+  [40, "d"],
+  [50, "e"],
+];
+
+const lookupTextGrid = [
+  ["Alpha", 1],
+  ["Beta", 2],
+  ["Gamma", 3],
+  ["Omega", 4],
+];
+
+const lookupMismatchGrid = [
+  [10, "a"],
+  [20, "b"],
+  [30, null],
+];
 
 describe("conformity audit: batch 6 lookup and match", () => {
   describe("MATCH - Microsoft Support", () => {
@@ -274,6 +294,100 @@ describe("conformity audit: batch 6 lookup and match", () => {
           formula: '=XLOOKUP(40,A1:A5,A1:A5,"_",0,2)',
           grid: xmatchSortedGrid,
           expected: 40,
+        },
+      ],
+    ]);
+  });
+
+  // Intentional red-state TDD coverage for PRD batch 19.
+  describe("LOOKUP - Microsoft Support", () => {
+    runCases([
+      [
+        "returns the mapped value for the largest entry less than or equal to the lookup value",
+        {
+          formula: "=LOOKUP(35,A1:A5,B1:B5)",
+          grid: lookupNumericGrid,
+          expected: "c",
+        },
+      ],
+      [
+        "returns #N/A when the lookup value is smaller than the first entry",
+        {
+          formula: "=LOOKUP(5,A1:A5,B1:B5)",
+          grid: lookupNumericGrid,
+          expected: err(ErrorType.NA),
+        },
+      ],
+      [
+        "supports sorted text lookup in vector form",
+        {
+          formula: '=LOOKUP("Gamma",A1:A4,B1:B4)',
+          grid: lookupTextGrid,
+          expected: 3,
+        },
+      ],
+      [
+        "returns the last-column value in array form when the array is taller than it is wide",
+        {
+          formula: "=LOOKUP(35,A1:B5)",
+          grid: lookupNumericGrid,
+          expected: "c",
+        },
+      ],
+      [
+        "returns #N/A when result_vector does not match lookup_vector size",
+        {
+          formula: "=LOOKUP(20,A1:A3,B1:B2)",
+          grid: lookupMismatchGrid,
+          expected: err(ErrorType.NA),
+        },
+      ],
+    ]);
+  });
+
+  // Intentional red-state TDD coverage for PRD batch 19.
+  describe("FORMULATEXT - Microsoft Support", () => {
+    runCases([
+      [
+        "returns the exact stored formula text including the leading equals sign",
+        {
+          formula: "=FORMULATEXT(A1)",
+          cells: { "0,0": 3 },
+          context: {
+            cellInputs: {
+              "0,0": "=1+2",
+            },
+          },
+          expected: "=1+2",
+        },
+      ],
+      [
+        "uses the top-left cell when the reference spans multiple cells",
+        {
+          formula: "=FORMULATEXT(A1:B1)",
+          cells: { "0,0": 3, "0,1": 7 },
+          context: {
+            cellInputs: {
+              "0,0": "=1+2",
+              "0,1": "=3+4",
+            },
+          },
+          expected: "=1+2",
+        },
+      ],
+      [
+        "returns #N/A when the referenced cell does not contain a formula",
+        {
+          formula: "=FORMULATEXT(A1)",
+          cells: { "0,0": 42 },
+          expected: err(ErrorType.NA),
+        },
+      ],
+      [
+        "returns #VALUE! for a non-reference argument",
+        {
+          formula: '=FORMULATEXT("not a ref")',
+          expected: err(ErrorType.VALUE),
         },
       ],
     ]);
