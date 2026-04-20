@@ -2409,6 +2409,177 @@ describe("SpreadsheetEngine cell evaluation", () => {
     });
   });
 
+  it("spills lifted SERIESSUM and NUMBERVALUE results and recalculates after edits", () => {
+    engine.setCellInput(sheetId, 0, 0, "2");
+    engine.setCellInput(sheetId, 1, 0, "3");
+    engine.setCellInput(sheetId, 2, 0, "4");
+    engine.setCellInput(sheetId, 0, 1, "0");
+    engine.setCellInput(sheetId, 1, 1, "1");
+    engine.setCellInput(sheetId, 2, 1, "0");
+    engine.setCellInput(sheetId, 0, 2, "1");
+    engine.setCellInput(sheetId, 1, 2, "2");
+    engine.setCellInput(sheetId, 2, 2, "1");
+    engine.setCellInput(sheetId, 0, 3, "1");
+    engine.setCellInput(sheetId, 0, 4, "2");
+    engine.setCellInput(sheetId, 0, 5, "1,5");
+    engine.setCellInput(sheetId, 1, 5, "2.500,25");
+    engine.setCellInput(sheetId, 2, 5, "3|250~5");
+    engine.setCellInput(sheetId, 0, 6, ",");
+    engine.setCellInput(sheetId, 1, 6, ",");
+    engine.setCellInput(sheetId, 2, 6, "~");
+    engine.setCellInput(sheetId, 0, 7, ".");
+    engine.setCellInput(sheetId, 1, 7, ".");
+    engine.setCellInput(sheetId, 2, 7, "|");
+
+    engine.setCellInput(sheetId, 0, 8, "=SERIESSUM(A1:A3,B1:B3,C1:C3,D1:E1)");
+    engine.setCellInput(sheetId, 0, 9, "=NUMBERVALUE(F1:F3,G1:G3,H1:H3)");
+
+    expect(cellValue(engine, sheetId, 0, 8)).toBe(5);
+    expect(cellValue(engine, sheetId, 1, 8)).toBe(57);
+    expect(cellValue(engine, sheetId, 2, 8)).toBe(9);
+    expect(engine.getCellData(sheetId, 0, 8)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 3,
+    });
+
+    expect(cellValue(engine, sheetId, 0, 9)).toBe(1.5);
+    expect(cellValue(engine, sheetId, 1, 9)).toBe(2500.25);
+    expect(cellValue(engine, sheetId, 2, 9)).toBe(3250.5);
+    expect(engine.getCellData(sheetId, 0, 9)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 3,
+    });
+
+    engine.setCellInput(sheetId, 1, 1, "0");
+    engine.setCellInput(sheetId, 2, 7, "~");
+
+    expect(cellValue(engine, sheetId, 1, 8)).toBe(19);
+    expect(engine.getCellData(sheetId, 2, 9)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 2, 9)?.value as SpreadsheetError).type).toBe(ErrorType.VALUE);
+  });
+
+  it("spills lifted lookup selector helpers and recalculates after edits", () => {
+    engine.setCellInput(sheetId, 0, 0, "15");
+    engine.setCellInput(sheetId, 1, 0, "20");
+    engine.setCellInput(sheetId, 2, 0, "35");
+    engine.setCellInput(sheetId, 0, 1, "1");
+    engine.setCellInput(sheetId, 1, 1, "0");
+    engine.setCellInput(sheetId, 2, 1, "1");
+    engine.setCellInput(sheetId, 0, 3, "10");
+    engine.setCellInput(sheetId, 1, 3, "20");
+    engine.setCellInput(sheetId, 2, 3, "30");
+    engine.setCellInput(sheetId, 3, 3, "40");
+    engine.setCellInput(sheetId, 4, 3, "50");
+
+    engine.setCellInput(sheetId, 4, 0, "bananas");
+    engine.setCellInput(sheetId, 5, 0, "bananas");
+    engine.setCellInput(sheetId, 4, 1, "0");
+    engine.setCellInput(sheetId, 5, 1, "0");
+    engine.setCellInput(sheetId, 4, 2, "1");
+    engine.setCellInput(sheetId, 5, 2, "-1");
+    engine.setCellInput(sheetId, 4, 4, "apples");
+    engine.setCellInput(sheetId, 5, 4, "bananas");
+    engine.setCellInput(sheetId, 6, 4, "bananas");
+    engine.setCellInput(sheetId, 7, 4, "carrots");
+
+    engine.setCellInput(sheetId, 7, 0, "10");
+    engine.setCellInput(sheetId, 8, 0, "35");
+    engine.setCellInput(sheetId, 9, 0, "40");
+    engine.setCellInput(sheetId, 7, 1, "2");
+    engine.setCellInput(sheetId, 8, 1, "2");
+    engine.setCellInput(sheetId, 9, 1, "1");
+    engine.setCellInput(sheetId, 7, 2, "FALSE");
+    engine.setCellInput(sheetId, 8, 2, "TRUE");
+    engine.setCellInput(sheetId, 9, 2, "FALSE");
+    engine.setCellInput(sheetId, 9, 4, "10");
+    engine.setCellInput(sheetId, 9, 5, "100");
+    engine.setCellInput(sheetId, 10, 4, "20");
+    engine.setCellInput(sheetId, 10, 5, "200");
+    engine.setCellInput(sheetId, 11, 4, "30");
+    engine.setCellInput(sheetId, 11, 5, "300");
+    engine.setCellInput(sheetId, 12, 4, "40");
+    engine.setCellInput(sheetId, 12, 5, "400");
+    engine.setCellInput(sheetId, 13, 4, "50");
+    engine.setCellInput(sheetId, 13, 5, "500");
+
+    engine.setCellInput(sheetId, 11, 0, "10");
+    engine.setCellInput(sheetId, 12, 0, "35");
+    engine.setCellInput(sheetId, 13, 0, "40");
+    engine.setCellInput(sheetId, 11, 1, "2");
+    engine.setCellInput(sheetId, 12, 1, "2");
+    engine.setCellInput(sheetId, 13, 1, "1");
+    engine.setCellInput(sheetId, 11, 2, "FALSE");
+    engine.setCellInput(sheetId, 12, 2, "TRUE");
+    engine.setCellInput(sheetId, 13, 2, "FALSE");
+    engine.setCellInput(sheetId, 6, 5, "10");
+    engine.setCellInput(sheetId, 6, 6, "20");
+    engine.setCellInput(sheetId, 6, 7, "30");
+    engine.setCellInput(sheetId, 6, 8, "40");
+    engine.setCellInput(sheetId, 6, 9, "50");
+    engine.setCellInput(sheetId, 7, 5, "100");
+    engine.setCellInput(sheetId, 7, 6, "200");
+    engine.setCellInput(sheetId, 7, 7, "300");
+    engine.setCellInput(sheetId, 7, 8, "400");
+    engine.setCellInput(sheetId, 7, 9, "500");
+
+    engine.setCellInput(sheetId, 15, 0, "1");
+    engine.setCellInput(sheetId, 16, 0, "2");
+    engine.setCellInput(sheetId, 17, 0, "3");
+    engine.setCellInput(sheetId, 15, 1, "1");
+    engine.setCellInput(sheetId, 16, 1, "2");
+    engine.setCellInput(sheetId, 17, 1, "3");
+    engine.setCellInput(sheetId, 15, 2, "1");
+    engine.setCellInput(sheetId, 16, 2, "4");
+    engine.setCellInput(sheetId, 17, 2, "2");
+    engine.setCellInput(sheetId, 15, 3, "TRUE");
+    engine.setCellInput(sheetId, 16, 3, "TRUE");
+    engine.setCellInput(sheetId, 17, 3, "FALSE");
+    engine.setCellInput(sheetId, 15, 4, "Sheet One");
+    engine.setCellInput(sheetId, 16, 4, "Sheet2");
+    engine.setCellInput(sheetId, 17, 4, "Main");
+
+    engine.setCellInput(sheetId, 0, 6, "=MATCH(A1:A3,D1:D5,B1:B3)");
+    engine.setCellInput(sheetId, 4, 7, "=XMATCH(A5:A6,E5:E8,B5:B6,C5:C6)");
+    engine.setCellInput(sheetId, 8, 7, "=VLOOKUP(A8:A10,E10:F14,B8:B10,C8:C10)");
+    engine.setCellInput(sheetId, 11, 9, "=HLOOKUP(A12:A14,F7:J8,B12:B14,C12:C14)");
+    engine.setCellInput(sheetId, 15, 6, "=ADDRESS(A16:A18,B16:B18,C16:C18,D16:D18,E16:E18)");
+
+    expect(cellValue(engine, sheetId, 0, 6)).toBe(1);
+    expect(cellValue(engine, sheetId, 1, 6)).toBe(2);
+    expect(cellValue(engine, sheetId, 2, 6)).toBe(3);
+    expect(engine.getCellData(sheetId, 0, 6)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 3,
+    });
+
+    expect(cellValue(engine, sheetId, 4, 7)).toBe(2);
+    expect(cellValue(engine, sheetId, 5, 7)).toBe(3);
+    expect(cellValue(engine, sheetId, 8, 7)).toBe(100);
+    expect(cellValue(engine, sheetId, 9, 7)).toBe(300);
+    expect(cellValue(engine, sheetId, 10, 7)).toBe(40);
+    expect(cellValue(engine, sheetId, 11, 9)).toBe(100);
+    expect(cellValue(engine, sheetId, 12, 9)).toBe(300);
+    expect(cellValue(engine, sheetId, 13, 9)).toBe(40);
+    expect(cellValue(engine, sheetId, 15, 6)).toBe("'Sheet One'!$A$1");
+    expect(cellValue(engine, sheetId, 16, 6)).toBe("Sheet2!B2");
+    expect(cellValue(engine, sheetId, 17, 6)).toBe("Main!R3C[3]");
+
+    engine.setCellInput(sheetId, 2, 0, "42");
+    engine.setCellInput(sheetId, 4, 2, "-1");
+    engine.setCellInput(sheetId, 9, 1, "2");
+    engine.setCellInput(sheetId, 13, 1, "2");
+    engine.setCellInput(sheetId, 17, 3, "TRUE");
+
+    expect(cellValue(engine, sheetId, 2, 6)).toBe(4);
+    expect(cellValue(engine, sheetId, 4, 7)).toBe(3);
+    expect(cellValue(engine, sheetId, 10, 7)).toBe(400);
+    expect(cellValue(engine, sheetId, 13, 9)).toBe(400);
+    expect(cellValue(engine, sheetId, 17, 6)).toBe("Main!C$3");
+  });
+
   it("recalculates formulas that reference a spill child before the spill exists", () => {
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 1, 0, "2");

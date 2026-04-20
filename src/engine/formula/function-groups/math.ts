@@ -36,28 +36,6 @@ function isNearOddHalfMultipleOfPi(angle: number): boolean {
   return Number.isFinite(angle) && isNearInteger((angle / Math.PI) - 0.5);
 }
 
-function getNumericArg(
-  args: Parameters<FormulaFunctionDefinition["impl"]>[0],
-  index: number,
-  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
-  evaluate: Parameters<FormulaFunctionDefinition["impl"]>[2],
-) {
-  const value = evaluate(args[index], ctx);
-  if (isError(value)) return value;
-  return coerceToNumeric(value, ctx.numeric);
-}
-
-function getApproxNumberArg(
-  args: Parameters<FormulaFunctionDefinition["impl"]>[0],
-  index: number,
-  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
-  evaluate: Parameters<FormulaFunctionDefinition["impl"]>[2],
-): number | SpreadsheetError {
-  const numeric = getNumericArg(args, index, ctx, evaluate);
-  if (isError(numeric)) return numeric;
-  return ctx.numeric.toApproxNumber(numeric);
-}
-
 function toFiniteResult(value: number, ctx: Parameters<FormulaFunctionDefinition["impl"]>[1]) {
   if (!Number.isFinite(value)) {
     return new SpreadsheetError(ErrorType.NUM);
@@ -1214,20 +1192,26 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 4) return new SpreadsheetError(ErrorType.VALUE);
-      const x = getApproxNumberArg(args, 0, ctx, evaluate);
-      if (isError(x)) return x;
-      const initialPower = getApproxNumberArg(args, 1, ctx, evaluate);
-      if (isError(initialPower)) return initialPower;
-      const step = getApproxNumberArg(args, 2, ctx, evaluate);
-      if (isError(step)) return step;
+      const x = evaluate(args[0], ctx);
+      const initialPower = evaluate(args[1], ctx);
+      const step = evaluate(args[2], ctx);
       const coefficients = collectSeriesCoefficients(args[3], ctx, evaluate);
       if (isError(coefficients)) return coefficients;
 
-      let result = 0;
-      for (let index = 0; index < coefficients.length; index += 1) {
-        result += coefficients[index] * Math.pow(x, initialPower + (step * index));
-      }
-      return toFiniteResult(result, ctx);
+      return liftTernaryApproxNumbers(x, initialPower, step, ctx, (
+        xValue,
+        initialPowerValue,
+        stepValue,
+      ) => {
+        let result = 0;
+        for (let index = 0; index < coefficients.length; index += 1) {
+          result += coefficients[index] * Math.pow(
+            xValue,
+            initialPowerValue + (stepValue * index),
+          );
+        }
+        return toFiniteResult(result, ctx);
+      });
     },
   },
   {

@@ -1668,6 +1668,36 @@ describe("evaluator", () => {
       expect(timeValueValues[2][0]).toBeCloseTo(buildTimeSerial(15, 4, 5));
     });
 
+    it("lifts NUMBERVALUE separators over arrays and preserves per-cell validation", () => {
+      const cells = {
+        "0,0": "1,5",
+        "1,0": "2.500,25",
+        "2,0": "3|250~5",
+        "0,1": ",",
+        "1,1": ",",
+        "2,1": "~",
+        "0,2": ".",
+        "1,2": ".",
+        "2,2": "~",
+      };
+
+      const result = evaluate(
+        parse(tokenize("NUMBERVALUE(A1:A3,B1:B3,C1:C3)")),
+        makeContext(cells),
+      );
+
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+
+      const values = unwrapMatrix(result.values);
+      expect(values[0][0]).toBe(1.5);
+      expect(values[1][0]).toBe(2500.25);
+      expect(values[2][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[2][0] as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    });
+
     it("lifts math-special helpers over arrays and preserves per-cell errors", () => {
       const cells = {
         "0,0": 0,
@@ -2595,6 +2625,33 @@ describe("evaluator", () => {
       expect(evalFormula("SOMME.CARRES(3;4)", cells, { decimalSeparator: "," })).toBe(25);
       expect(evalFormula("SOMME.SERIES(PI()/4;0;2;A1:A4)", cells, { decimalSeparator: "," }))
         .toBeCloseTo(0.7071032148228457);
+    });
+
+    it("lifts SERIESSUM over scalar selector args while keeping coefficients aggregate-only", () => {
+      const cells = {
+        "0,0": 2,
+        "1,0": 3,
+        "2,0": 4,
+        "0,1": 0,
+        "1,1": 1,
+        "2,1": 0,
+        "0,2": 1,
+        "1,2": 2,
+        "2,2": 1,
+        "0,3": 1,
+        "0,4": 2,
+      };
+
+      const result = evaluate(
+        parse(tokenize("SERIESSUM(A1:A3,B1:B3,C1:C3,D1:E1)")),
+        makeContext(cells),
+      );
+
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(result.values)).toEqual([[5], [57], [9]]);
     });
 
     it("returns spreadsheet errors for invalid scalar math domains and reciprocal trig singularities", () => {
@@ -3538,6 +3595,134 @@ describe("evaluator", () => {
       expect(evalFormula('XLOOKUP("carrots", A2:A4, B2:B4)', cells)).toBe(30);
       expect(evalFormula("XMATCH(6, A6:D6, 1)", cells)).toBe(4);
       expect(evalFormula("XLOOKUP(6, A6:D6, A9:D9, \"missing\", -1)", cells)).toBe(150);
+    });
+
+    it("lifts scalar lookup selectors while keeping lookup data aggregate-only", () => {
+      const cells = {
+        "0,0": 15,
+        "1,0": 20,
+        "2,0": 35,
+        "0,1": 1,
+        "1,1": 0,
+        "2,1": 1,
+        "0,3": 10,
+        "1,3": 20,
+        "2,3": 30,
+        "3,3": 40,
+        "4,3": 50,
+        "4,0": "bananas",
+        "5,0": "bananas",
+        "4,1": 0,
+        "5,1": 0,
+        "4,2": 1,
+        "5,2": -1,
+        "4,4": "apples",
+        "5,4": "bananas",
+        "6,4": "bananas",
+        "7,4": "carrots",
+        "7,0": 10,
+        "8,0": 35,
+        "9,0": 40,
+        "7,1": 2,
+        "8,1": 2,
+        "9,1": 1,
+        "7,2": false,
+        "8,2": true,
+        "9,2": false,
+        "9,4": 10,
+        "9,5": 100,
+        "10,4": 20,
+        "10,5": 200,
+        "11,4": 30,
+        "11,5": 300,
+        "12,4": 40,
+        "12,5": 400,
+        "13,4": 50,
+        "13,5": 500,
+        "11,0": 10,
+        "12,0": 35,
+        "13,0": 40,
+        "11,1": 2,
+        "12,1": 2,
+        "13,1": 1,
+        "11,2": false,
+        "12,2": true,
+        "13,2": false,
+        "6,5": 10,
+        "6,6": 20,
+        "6,7": 30,
+        "6,8": 40,
+        "6,9": 50,
+        "7,5": 100,
+        "7,6": 200,
+        "7,7": 300,
+        "7,8": 400,
+        "7,9": 500,
+        "15,0": 1,
+        "16,0": 2,
+        "17,0": 3,
+        "15,1": 1,
+        "16,1": 2,
+        "17,1": 3,
+        "15,2": 1,
+        "16,2": 4,
+        "17,2": 2,
+        "15,3": true,
+        "16,3": true,
+        "17,3": false,
+        "15,4": "Sheet One",
+        "16,4": "Sheet2",
+        "17,4": "Main",
+      };
+      const context = makeContext(cells);
+
+      const matchResult = evaluate(parse(tokenize("MATCH(A1:A3,D1:D5,B1:B3)")), context);
+      expect(isArrayValue(matchResult)).toBe(true);
+      if (!isArrayValue(matchResult)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(matchResult.values)).toEqual([[1], [2], [3]]);
+
+      const xMatchResult = evaluate(parse(tokenize("XMATCH(A5:A6,E5:E8,B5:B6,C5:C6)")), context);
+      expect(isArrayValue(xMatchResult)).toBe(true);
+      if (!isArrayValue(xMatchResult)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(xMatchResult.values)).toEqual([[2], [3]]);
+
+      const vLookupResult = evaluate(
+        parse(tokenize("VLOOKUP(A8:A10,E10:F14,B8:B10,C8:C10)")),
+        context,
+      );
+      expect(isArrayValue(vLookupResult)).toBe(true);
+      if (!isArrayValue(vLookupResult)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(vLookupResult.values)).toEqual([[100], [300], [40]]);
+
+      const hLookupResult = evaluate(
+        parse(tokenize("HLOOKUP(A12:A14,F7:J8,B12:B14,C12:C14)")),
+        context,
+      );
+      expect(isArrayValue(hLookupResult)).toBe(true);
+      if (!isArrayValue(hLookupResult)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(hLookupResult.values)).toEqual([[100], [300], [40]]);
+
+      const addressResult = evaluate(
+        parse(tokenize("ADDRESS(A16:A18,B16:B18,C16:C18,D16:D18,E16:E18)")),
+        context,
+      );
+      expect(isArrayValue(addressResult)).toBe(true);
+      if (!isArrayValue(addressResult)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(addressResult.values)).toEqual([
+        ["'Sheet One'!$A$1"],
+        ["Sheet2!B2"],
+        ["Main!R3C[3]"],
+      ]);
     });
 
     it("lets downstream functions consume CHOOSE and INDEX reference results", () => {

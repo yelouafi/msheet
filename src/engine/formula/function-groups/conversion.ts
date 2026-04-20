@@ -9,7 +9,6 @@ import {
   parseNumericInputWithSeparators,
 } from "../../numeric";
 import { parseTemporalInput } from "../../temporal";
-import { materializeFormulaResult } from "../reference-value";
 import { getCountArg } from "./shared";
 
 const MIN_RADIX = 2;
@@ -298,28 +297,17 @@ export const CONVERSION_FUNCTIONS: FormulaFunctionDefinition[] = [
         return new SpreadsheetError(ErrorType.VALUE);
       }
       const textVal = evaluate(args[0], ctx);
-      return liftUnary(textVal, (cell) => {
+      const parseNumberValueCell = (
+        cell: CellValue,
+        decimalSepCell: CellValue = ".",
+        groupSepCell: CellValue = ",",
+      ) => {
         if (isError(cell)) return cell;
         const text = coerceScalarToText(cell, ctx.numeric);
-
-        // Get optional separators
-        let decimalSep = ".";
-        let groupSep = ",";
-
-        if (args.length >= 2) {
-          const dRaw = evaluate(args[1], ctx);
-          if (isError(dRaw)) return dRaw;
-          const dText = coerceScalarToText(materializeFormulaResult(dRaw), ctx.numeric);
-          if (dText.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-          decimalSep = dText;
-        }
-        if (args.length >= 3) {
-          const gRaw = evaluate(args[2], ctx);
-          if (isError(gRaw)) return gRaw;
-          const gText = coerceScalarToText(materializeFormulaResult(gRaw), ctx.numeric);
-          if (gText.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-          groupSep = gText;
-        }
+        const decimalSep = coerceScalarToText(decimalSepCell, ctx.numeric);
+        if (decimalSep.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+        const groupSep = coerceScalarToText(groupSepCell, ctx.numeric);
+        if (groupSep.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
 
         if (decimalSep === groupSep) {
           return new SpreadsheetError(ErrorType.VALUE);
@@ -350,7 +338,30 @@ export const CONVERSION_FUNCTIONS: FormulaFunctionDefinition[] = [
 
         const result = percentCount > 0 ? num / Math.pow(100, percentCount) : num;
         return ctx.numeric.fromNumber(result);
-      });
+      };
+
+      if (args.length === 1) {
+        return liftUnary(textVal, (cell) => parseNumberValueCell(cell));
+      }
+
+      const decimalSepVal = evaluate(args[1], ctx);
+      if (args.length === 2) {
+        return liftBinary(
+          textVal,
+          decimalSepVal,
+          (cell, decimalSepCell) => parseNumberValueCell(cell, decimalSepCell),
+        );
+      }
+
+      const groupSepVal = evaluate(args[2], ctx);
+      return liftTernary(
+        textVal,
+        decimalSepVal,
+        groupSepVal,
+        (cell, decimalSepCell, groupSepCell) => (
+          parseNumberValueCell(cell, decimalSepCell, groupSepCell)
+        ),
+      );
     },
   },
 

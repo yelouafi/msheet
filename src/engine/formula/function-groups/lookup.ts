@@ -3,7 +3,13 @@ import type { CellValue } from "../../core/types";
 import type { FormulaFunctionDefinition } from "../function-definition";
 import type { EvalContext } from "../evaluator";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
-import { isNumericValue, type NumericValue } from "../../numeric";
+import { isNumericValue, numberBackend, type NumericValue } from "../../numeric";
+import {
+  liftBinary,
+  liftQuaternary,
+  liftQuinary,
+  liftTernary,
+} from "../array-lifting";
 import { coerceToNumeric, isTruthyCellValue, isTruthyValue } from "../coercion";
 import { parse } from "../parser";
 import { tokenize } from "../tokenizer";
@@ -319,13 +325,11 @@ function isMissingArg(arg: ASTNode | undefined): boolean {
   return !arg || arg.type === "omitted";
 }
 
-function getMatchMode(
-  arg: ASTNode | undefined,
+function getScalarMatchMode(
+  value: CellValue,
   ctx: EvalContext,
-  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
 ): MatchMode | SpreadsheetError {
-  if (isMissingArg(arg)) return 1;
-  const raw = getCountArg(evaluate(arg!, ctx), ctx);
+  const raw = getCountArg(value, ctx);
   if (isError(raw)) return raw;
   if (raw === -1 || raw === 0 || raw === 1) return raw;
   return new SpreadsheetError(ErrorType.VALUE);
@@ -343,6 +347,16 @@ function getXMatchMode(
   return new SpreadsheetError(ErrorType.VALUE);
 }
 
+function getScalarXMatchMode(
+  value: CellValue,
+  ctx: EvalContext,
+): XMatchMode | SpreadsheetError {
+  const raw = getCountArg(value, ctx);
+  if (isError(raw)) return raw;
+  if (raw === -1 || raw === 0 || raw === 1 || raw === 2) return raw;
+  return new SpreadsheetError(ErrorType.VALUE);
+}
+
 function getSearchMode(
   arg: ASTNode | undefined,
   ctx: EvalContext,
@@ -350,6 +364,16 @@ function getSearchMode(
 ): SearchMode | SpreadsheetError {
   if (isMissingArg(arg)) return 1;
   const raw = getCountArg(evaluate(arg!, ctx), ctx);
+  if (isError(raw)) return raw;
+  if (raw === -2 || raw === -1 || raw === 1 || raw === 2) return raw;
+  return new SpreadsheetError(ErrorType.VALUE);
+}
+
+function getScalarSearchMode(
+  value: CellValue,
+  ctx: EvalContext,
+): SearchMode | SpreadsheetError {
+  const raw = getCountArg(value, ctx);
   if (isError(raw)) return raw;
   if (raw === -2 || raw === -1 || raw === 1 || raw === 2) return raw;
   return new SpreadsheetError(ErrorType.VALUE);
@@ -850,7 +874,7 @@ function createHStackArrayValue(sources: ArrayLikeData[]): FormulaResult {
         if (rowIndex < source.height) {
           // Excel materializes blank source cells as 0 in HSTACK output
           const cell = source.values[rowIndex]?.[colIndex] ?? null;
-          row.push(isBlankValue(cell) ? 0 : cell);
+          row.push(isBlankValue(cell) ? numberBackend.fromNumber(0) : cell);
         } else {
           row.push(new SpreadsheetError(ErrorType.NA));
         }
@@ -1473,14 +1497,40 @@ function columnNumberToLetter(colNum: number): string {
   return result;
 }
 
-function isApproximateLookup(
-  arg: ASTNode | undefined,
+function buildAddressResult(
+  rowNum: number,
+  colNum: number,
+  absNum: number,
+  a1Style: boolean,
+  sheetPrefix: string,
+): string {
+  if (a1Style) {
+    const colLetter = columnNumberToLetter(colNum);
+    const rowAbsolute = absNum === 1 || absNum === 2;
+    const colAbsolute = absNum === 1 || absNum === 3;
+    const colPart = colAbsolute ? `$${colLetter}` : colLetter;
+    const rowPart = rowAbsolute ? `$${rowNum}` : String(rowNum);
+    return `${sheetPrefix}${colPart}${rowPart}`;
+  }
+
+  const rowAbsolute = absNum === 1 || absNum === 2;
+  const colAbsolute = absNum === 1 || absNum === 3;
+  const rowPart = rowAbsolute ? `R${rowNum}` : `R[${rowNum}]`;
+  const colPart = colAbsolute ? `C${colNum}` : `C[${colNum}]`;
+  return `${sheetPrefix}${rowPart}${colPart}`;
+}
+
+function getAddressSheetPrefix(sheetValue: CellValue): string {
+  const sheetName = String(sheetValue ?? "");
+  return sheetName.includes(" ")
+    ? `'${sheetName}'!`
+    : `${sheetName}!`;
+}
+
+function isApproximateLookupValue(
+  value: CellValue,
   ctx: EvalContext,
-  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
-): boolean | SpreadsheetError {
-  if (!arg) return true;
-  const value = evaluate(arg, ctx);
-  if (isError(value)) return value;
+): boolean {
   if (value === null || value === "") return false;
   if (typeof value === "boolean") return value;
 
@@ -1750,7 +1800,10 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         return cellSlice as unknown as CellValue;
       }
       // For a 1x1 computed array, return the scalar value directly
-      return cellSlice.values[0]?.[0] ?? null;
+      if (isArrayLikeValue(cellSlice)) {
+        return cellSlice.values[0]?.[0] ?? null;
+      }
+      return cellSlice;
     },
   },
   {
@@ -2574,12 +2627,14 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       const vector = getLookupVectorOperand(args[1], ctx, evaluate);
       if (isError(vector)) return vector;
 
-      const mode = getMatchMode(args[2], ctx, evaluate);
-      if (isError(mode)) return mode;
-
       const lookupValue = evaluate(args[0], ctx);
-      const index = findMatchIndex(lookupValue, vector, mode, ctx);
-      return isError(index) ? index : ctx.numeric.fromNumber(index + 1);
+      const modeValue = isMissingArg(args[2]) ? ctx.numeric.fromNumber(1) : evaluate(args[2], ctx);
+      return liftBinary(lookupValue, modeValue, (lookupCell, modeCell) => {
+        const mode = getScalarMatchMode(modeCell, ctx);
+        if (isError(mode)) return mode;
+        const index = findMatchIndex(lookupCell, vector, mode, ctx);
+        return isError(index) ? index : ctx.numeric.fromNumber(index + 1);
+      });
     },
   },
   {
@@ -2598,20 +2653,27 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       const table = resolveArrayLikeOperand(args[1], ctx, evaluate);
       if (isError(table)) return table;
 
-      const colIndex = getCountArg(evaluate(args[2], ctx), ctx);
-      if (isError(colIndex)) return colIndex;
-      if (colIndex < 1) return new SpreadsheetError(ErrorType.VALUE);
-      if (colIndex > table.width) return new SpreadsheetError(ErrorType.REF);
-
-      const approximate = isApproximateLookup(args[3], ctx, evaluate);
-      if (isError(approximate)) return approximate;
-
       const lookupValue = evaluate(args[0], ctx);
+      const colIndexValue = evaluate(args[2], ctx);
+      const approximateValue = isMissingArg(args[3]) ? true : evaluate(args[3], ctx);
       const vector = table.values.map((row) => row[0] ?? null);
-      const matchIndex = findMatchIndex(lookupValue, vector, approximate ? 1 : 0, ctx);
-      if (isError(matchIndex)) return matchIndex;
+      return liftTernary(
+        lookupValue,
+        colIndexValue,
+        approximateValue,
+        (lookupCell, colIndexCell, approximateCell) => {
+          const colIndex = getCountArg(colIndexCell, ctx);
+          if (isError(colIndex)) return colIndex;
+          if (colIndex < 1) return new SpreadsheetError(ErrorType.VALUE);
+          if (colIndex > table.width) return new SpreadsheetError(ErrorType.REF);
 
-      return table.values[matchIndex]?.[colIndex - 1] ?? null;
+          const approximate = isApproximateLookupValue(approximateCell, ctx);
+          const matchIndex = findMatchIndex(lookupCell, vector, approximate ? 1 : 0, ctx);
+          if (isError(matchIndex)) return matchIndex;
+
+          return table.values[matchIndex]?.[colIndex - 1] ?? null;
+        },
+      );
     },
   },
   {
@@ -2630,20 +2692,27 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       const table = resolveArrayLikeOperand(args[1], ctx, evaluate);
       if (isError(table)) return table;
 
-      const rowIndex = getCountArg(evaluate(args[2], ctx), ctx);
-      if (isError(rowIndex)) return rowIndex;
-      if (rowIndex < 1) return new SpreadsheetError(ErrorType.VALUE);
-      if (rowIndex > table.height) return new SpreadsheetError(ErrorType.REF);
-
-      const approximate = isApproximateLookup(args[3], ctx, evaluate);
-      if (isError(approximate)) return approximate;
-
       const lookupValue = evaluate(args[0], ctx);
+      const rowIndexValue = evaluate(args[2], ctx);
+      const approximateValue = isMissingArg(args[3]) ? true : evaluate(args[3], ctx);
       const vector = table.values[0] ?? [];
-      const matchIndex = findMatchIndex(lookupValue, vector, approximate ? 1 : 0, ctx);
-      if (isError(matchIndex)) return matchIndex;
+      return liftTernary(
+        lookupValue,
+        rowIndexValue,
+        approximateValue,
+        (lookupCell, rowIndexCell, approximateCell) => {
+          const rowIndex = getCountArg(rowIndexCell, ctx);
+          if (isError(rowIndex)) return rowIndex;
+          if (rowIndex < 1) return new SpreadsheetError(ErrorType.VALUE);
+          if (rowIndex > table.height) return new SpreadsheetError(ErrorType.REF);
 
-      return table.values[rowIndex - 1]?.[matchIndex] ?? null;
+          const approximate = isApproximateLookupValue(approximateCell, ctx);
+          const matchIndex = findMatchIndex(lookupCell, vector, approximate ? 1 : 0, ctx);
+          if (isError(matchIndex)) return matchIndex;
+
+          return table.values[rowIndex - 1]?.[matchIndex] ?? null;
+        },
+      );
     },
   },
   {
@@ -2662,15 +2731,22 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       const vector = getLookupVectorOperand(args[1], ctx, evaluate);
       if (isError(vector)) return vector;
 
-      const matchMode = getXMatchMode(args[2], ctx, evaluate);
-      if (isError(matchMode)) return matchMode;
-
-      const searchMode = getSearchMode(args[3], ctx, evaluate);
-      if (isError(searchMode)) return searchMode;
-
       const lookupValue = evaluate(args[0], ctx);
-      const matchIndex = findXMatchIndex(lookupValue, vector, matchMode, searchMode, ctx);
-      return isError(matchIndex) ? matchIndex : ctx.numeric.fromNumber(matchIndex + 1);
+      const matchModeValue = isMissingArg(args[2]) ? ctx.numeric.fromNumber(0) : evaluate(args[2], ctx);
+      const searchModeValue = isMissingArg(args[3]) ? ctx.numeric.fromNumber(1) : evaluate(args[3], ctx);
+      return liftTernary(
+        lookupValue,
+        matchModeValue,
+        searchModeValue,
+        (lookupCell, matchModeCell, searchModeCell) => {
+          const matchMode = getScalarXMatchMode(matchModeCell, ctx);
+          if (isError(matchMode)) return matchMode;
+          const searchMode = getScalarSearchMode(searchModeCell, ctx);
+          if (isError(searchMode)) return searchMode;
+          const matchIndex = findXMatchIndex(lookupCell, vector, matchMode, searchMode, ctx);
+          return isError(matchIndex) ? matchIndex : ctx.numeric.fromNumber(matchIndex + 1);
+        },
+      );
     },
   },
   {
@@ -2686,59 +2762,67 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         return new SpreadsheetError(ErrorType.VALUE);
       }
 
-      const rowNum = getCountArg(evaluate(args[0], ctx), ctx);
-      if (isError(rowNum)) return rowNum;
-      if (rowNum <= 0) return new SpreadsheetError(ErrorType.VALUE);
+      const rowNumValue = evaluate(args[0], ctx);
+      const colNumValue = evaluate(args[1], ctx);
+      const absNumValue = isMissingArg(args[2]) ? ctx.numeric.fromNumber(1) : evaluate(args[2], ctx);
+      const a1StyleValue = isMissingArg(args[3]) ? true : evaluate(args[3], ctx);
+      const buildAddressCell = (
+        rowNumCell: CellValue,
+        colNumCell: CellValue,
+        absNumCell: CellValue,
+        a1StyleCell: CellValue,
+        sheetPrefix = "",
+      ) => {
+        const rowNum = getCountArg(rowNumCell, ctx);
+        if (isError(rowNum)) return rowNum;
+        if (rowNum <= 0) return new SpreadsheetError(ErrorType.VALUE);
 
-      const colNum = getCountArg(evaluate(args[1], ctx), ctx);
-      if (isError(colNum)) return colNum;
-      if (colNum <= 0) return new SpreadsheetError(ErrorType.VALUE);
+        const colNum = getCountArg(colNumCell, ctx);
+        if (isError(colNum)) return colNum;
+        if (colNum <= 0) return new SpreadsheetError(ErrorType.VALUE);
 
-      // abs_num: 1=abs/abs, 2=abs row/rel col, 3=rel row/abs col, 4=rel/rel. Default 1.
-      let absNum = 1;
-      if (args[2] && args[2].type !== "omitted") {
-        const raw = getCountArg(evaluate(args[2], ctx), ctx);
-        if (isError(raw)) return raw;
-        if (raw < 1 || raw > 4) return new SpreadsheetError(ErrorType.VALUE);
-        absNum = raw;
+        const absNum = getCountArg(absNumCell, ctx);
+        if (isError(absNum)) return absNum;
+        if (absNum < 1 || absNum > 4) return new SpreadsheetError(ErrorType.VALUE);
+
+        return buildAddressResult(
+          rowNum,
+          colNum,
+          absNum,
+          isTruthyCellValue(a1StyleCell, ctx.numeric),
+          sheetPrefix,
+        );
+      };
+
+      if (isMissingArg(args[4])) {
+        return liftQuaternary(
+          rowNumValue,
+          colNumValue,
+          absNumValue,
+          a1StyleValue,
+          (rowNumCell, colNumCell, absNumCell, a1StyleCell) => (
+            buildAddressCell(rowNumCell, colNumCell, absNumCell, a1StyleCell)
+          ),
+        );
       }
 
-      // a1: TRUE = A1 style (default), FALSE = R1C1 style
-      const a1Style = getLogicalValueArg(args[3], ctx, evaluate, true);
-      if (isError(a1Style)) return a1Style;
-
-      // sheet_text: optional sheet name prefix
-      let sheetPrefix = "";
-      if (args[4] && args[4].type !== "omitted") {
-        const rawSheet = evaluate(args[4], ctx);
-        if (isError(rawSheet)) return rawSheet;
-        const sheetName = String(rawSheet ?? "");
-        // Quote sheet name if it contains spaces
-        sheetPrefix = sheetName.includes(" ")
-          ? `'${sheetName}'!`
-          : `${sheetName}!`;
-      }
-
-      let address: string;
-
-      if (a1Style) {
-        // A1-style
-        const colLetter = columnNumberToLetter(colNum);
-        const rowAbsolute = absNum === 1 || absNum === 2;
-        const colAbsolute = absNum === 1 || absNum === 3;
-        const colPart = colAbsolute ? `$${colLetter}` : colLetter;
-        const rowPart = rowAbsolute ? `$${rowNum}` : String(rowNum);
-        address = `${colPart}${rowPart}`;
-      } else {
-        // R1C1-style
-        const rowAbsolute = absNum === 1 || absNum === 2;
-        const colAbsolute = absNum === 1 || absNum === 3;
-        const rowPart = rowAbsolute ? `R${rowNum}` : `R[${rowNum}]`;
-        const colPart = colAbsolute ? `C${colNum}` : `C[${colNum}]`;
-        address = `${rowPart}${colPart}`;
-      }
-
-      return `${sheetPrefix}${address}`;
+      const sheetValue = evaluate(args[4], ctx);
+      return liftQuinary(
+        rowNumValue,
+        colNumValue,
+        absNumValue,
+        a1StyleValue,
+        sheetValue,
+        (rowNumCell, colNumCell, absNumCell, a1StyleCell, sheetCell) => (
+          buildAddressCell(
+            rowNumCell,
+            colNumCell,
+            absNumCell,
+            a1StyleCell,
+            getAddressSheetPrefix(sheetCell),
+          )
+        ),
+      );
     },
   },
   {
