@@ -57,7 +57,7 @@ describe("conformity audit: batch 25 financial depreciation (planned / TDD north
       "VDB respects the no_switch mode for declining-balance-only depreciation",
       {
         formula: "=VDB(2400,300,10,6,10,2,TRUE)",
-        expected: approx(392.64, 2),
+        expected: approx(329.15, 2),
       },
     ],
   ]);
