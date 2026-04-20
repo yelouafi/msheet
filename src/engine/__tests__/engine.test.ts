@@ -1111,6 +1111,58 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 1, 1)).toBe(3);
   });
 
+  it("matches the promoted conformity edge cases end to end", () => {
+    engine.setCellInput(sheetId, 0, 0, "42");
+    engine.setCellInput(sheetId, 0, 1, '=INDIRECT("R1C1",FALSE)');
+    engine.setCellInput(sheetId, 0, 2, "=IFERROR(1/0,A2)");
+    engine.setCellInput(sheetId, 0, 3, "=TIME(32768,0,0)");
+    engine.setCellInput(sheetId, 0, 4, '=ISEVEN("2")');
+    engine.setCellInput(sheetId, 0, 5, "=ISEVEN(TRUE)");
+    engine.setCellInput(sheetId, 0, 6, '=ISODD("3")');
+    engine.setCellInput(sheetId, 0, 7, "=POWER(-1,0.5)");
+    engine.setCellInput(sheetId, 0, 8, "=POWER(10,400)");
+    engine.setCellInput(sheetId, 2, 1, '=TEXTSPLIT("A-b","a","|",0,1)');
+
+    expect(cellValue(engine, sheetId, 0, 1)).toBe(42);
+    expect(cellValue(engine, sheetId, 0, 2)).toBe("");
+
+    let value = engine.getCellData(sheetId, 0, 3)?.value;
+    expect(value).toBeInstanceOf(SpreadsheetError);
+    expect((value as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+    value = engine.getCellData(sheetId, 0, 4)?.value;
+    expect(value).toBeInstanceOf(SpreadsheetError);
+    expect((value as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+    value = engine.getCellData(sheetId, 0, 5)?.value;
+    expect(value).toBeInstanceOf(SpreadsheetError);
+    expect((value as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+    value = engine.getCellData(sheetId, 0, 6)?.value;
+    expect(value).toBeInstanceOf(SpreadsheetError);
+    expect((value as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+    value = engine.getCellData(sheetId, 0, 7)?.value;
+    expect(value).toBeInstanceOf(SpreadsheetError);
+    expect((value as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+    value = engine.getCellData(sheetId, 0, 8)?.value;
+    expect(value).toBeInstanceOf(SpreadsheetError);
+    expect((value as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+    expect(cellValue(engine, sheetId, 2, 1)).toBe("");
+    expect(cellValue(engine, sheetId, 2, 2)).toBe("-b");
+    expect(engine.getCellData(sheetId, 2, 1)?.spill).toEqual({
+      kind: "anchor",
+      width: 2,
+      height: 1,
+    });
+    expect(engine.getCellData(sheetId, 2, 2)?.spill).toEqual({
+      kind: "child",
+      anchor: { row: 2, col: 1 },
+    });
+  });
+
   it("supports reference-return CHOOSE/INDEX flows and nested subtotal handling end to end", () => {
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 1, 0, "2");

@@ -550,8 +550,20 @@ function splitTextTokens(
   text: string,
   delimiter: string,
   ignoreEmpty: boolean,
+  caseInsensitive = false,
 ): string[] {
-  const parts = text.split(delimiter);
+  const occurrences = findDelimiterOccurrences(text, delimiter, caseInsensitive);
+  if (occurrences.length === 0) {
+    return ignoreEmpty && text === "" ? [] : [text];
+  }
+
+  const parts: string[] = [];
+  let lastIndex = 0;
+  for (const index of occurrences) {
+    parts.push(text.slice(lastIndex, index));
+    lastIndex = index + delimiter.length;
+  }
+  parts.push(text.slice(lastIndex));
   return ignoreEmpty ? parts.filter((part) => part !== "") : parts;
 }
 
@@ -1238,12 +1250,26 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
         return !ctx.numeric.isZero(numeric);
       })();
       if (isError(ignoreEmpty)) return ignoreEmpty;
+      const matchMode = args.length >= 5 && (() => {
+        const flag = evaluate(args[4], ctx);
+        if (isError(flag)) return flag;
+        const numeric = coerceToNumeric(flag, ctx.numeric);
+        if (isError(numeric)) return numeric;
+        const mode = Math.trunc(ctx.numeric.toApproxNumber(numeric));
+        if (mode !== 0 && mode !== 1) {
+          return new SpreadsheetError(ErrorType.VALUE);
+        }
+        return mode;
+      })();
+      if (isError(matchMode)) return matchMode;
       const padWith = args.length >= 6 ? evaluate(args[5], ctx) : new SpreadsheetError(ErrorType.NA);
 
       const rowParts = rowDelimiter === null
         ? [text]
-        : splitTextTokens(text, rowDelimiter, ignoreEmpty);
-      const rows = rowParts.map((rowPart) => splitTextTokens(rowPart, colDelimiter, ignoreEmpty));
+        : splitTextTokens(text, rowDelimiter, ignoreEmpty, matchMode === 1);
+      const rows = rowParts.map((rowPart) => (
+        splitTextTokens(rowPart, colDelimiter, ignoreEmpty, matchMode === 1)
+      ));
       const normalizedRows = rows.length > 0 ? rows : [[]];
       const width = normalizedRows.reduce((maxWidth, row) => Math.max(maxWidth, row.length), 0);
       return {

@@ -122,6 +122,8 @@ describe("conformity audit: batch 3 information and logical", () => {
       ["truncates decimals before testing parity", { formula: "=ISEVEN(2.5)", expected: true }],
       ["returns false for five", { formula: "=ISEVEN(5)", expected: false }],
       ["treats zero as even", { formula: "=ISEVEN(0)", expected: true }],
+      ["rejects numeric text as nonnumeric input", { formula: '=ISEVEN("2")', expected: err(ErrorType.VALUE) }],
+      ["rejects booleans as nonnumeric input", { formula: "=ISEVEN(TRUE)", expected: err(ErrorType.VALUE) }],
     ]);
   });
 
@@ -130,6 +132,7 @@ describe("conformity audit: batch 3 information and logical", () => {
       ["returns true for negative odd one", { formula: "=ISODD(-1)", expected: true }],
       ["truncates decimals before testing odd parity", { formula: "=ISODD(2.5)", expected: false }],
       ["returns true for five", { formula: "=ISODD(5)", expected: true }],
+      ["rejects numeric text as nonnumeric input", { formula: '=ISODD("3")', expected: err(ErrorType.VALUE) }],
     ]);
   });
 
@@ -180,6 +183,7 @@ describe("conformity audit: batch 3 information and logical", () => {
       ["returns the quotient when no error occurs", { formula: '=IFERROR(A2/B2,"Error in calculation")', grid: ifErrorGrid, expected: 6 }],
       ["returns the fallback text on divide-by-zero", { formula: '=IFERROR(A3/B3,"Error in calculation")', grid: ifErrorGrid, expected: "Error in calculation" }],
       ["returns zero when blank divided by 23 does not error", { formula: '=IFERROR(A4/B4,"Error in calculation")', grid: ifErrorGrid, expected: 0 }],
+      ["treats a blank fallback cell as an empty string", { formula: "=IFERROR(1/0,A1)", cells: {}, expected: "" }],
     ]);
   });
 
@@ -188,6 +192,7 @@ describe("conformity audit: batch 3 information and logical", () => {
       ["returns the value when no #N/A occurs", { formula: '=IFNA(1+1,"missing")', expected: 2 }],
       ["returns the fallback when value is #N/A", { formula: '=IFNA(NA(),"missing")', expected: "missing" }],
       ["propagates non-#N/A errors instead of replacing them", { formula: '=IFNA(1/0,"missing")', expected: err(ErrorType.DIV0) }],
+      ["treats a blank fallback cell as an empty string", { formula: "=IFNA(NA(),A1)", cells: {}, expected: "" }],
     ]);
   });
 

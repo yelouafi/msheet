@@ -656,6 +656,14 @@ describe("conformity audit: batch 5 lookup and arrays", () => {
           expected: 42,
         },
       ],
+      [
+        "resolves an R1C1 reference when a1=FALSE",
+        {
+          formula: '=INDIRECT("R1C1",FALSE)',
+          cells: { "0,0": 42 },
+          expected: 42,
+        },
+      ],
     ]);
   });
 

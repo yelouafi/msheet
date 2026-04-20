@@ -1444,8 +1444,8 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
       const base = evaluate(args[0], ctx);
       const exp = evaluate(args[1], ctx);
-      return liftBinaryNumeric(base, exp, ctx, (baseValue, exponentValue) => (
-        ctx.numeric.pow(baseValue, exponentValue)
+      return liftBinaryApproxNumbers(base, exp, ctx, (baseValue, exponentValue) => (
+        toFiniteResult(Math.pow(baseValue, exponentValue), ctx)
       ));
     },
   },

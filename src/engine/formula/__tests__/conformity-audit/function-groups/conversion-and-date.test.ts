@@ -112,6 +112,7 @@ describe("conformity audit: batch 2 conversion and date", () => {
     runCases([
       ["builds noon from the row-2 example", { formula: "=TIME(A2,B2,C2)", grid: timeGrid, expected: timeSerial(12, 0, 0) }],
       ["builds the row-3 example time", { formula: "=TIME(A3,B3,C3)", grid: timeGrid, expected: timeSerial(16, 48, 10) }],
+      ["returns #NUM! when an argument exceeds Excel's documented 32767 limit", { formula: "=TIME(32768,0,0)", expected: err(ErrorType.NUM) }],
     ]);
   });
 

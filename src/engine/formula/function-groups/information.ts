@@ -14,8 +14,6 @@ import {
   type FormulaReferenceValue,
   type FormulaResult,
 } from "../reference-value";
-import { getCountArg } from "./shared";
-
 function liftInformationPredicate(
   value: FormulaResult,
   predicate: (value: CellValue) => boolean,
@@ -31,6 +29,17 @@ function isGridBoundReference(ref: CellRef): boolean {
     && ref.col >= 0
     && ref.row <= EXCEL_MAX_ROW_INDEX
     && ref.col <= EXCEL_MAX_COL_INDEX;
+}
+
+function getStrictParityCountArg(
+  value: CellValue,
+  ctx: EvalContext,
+): number | SpreadsheetError {
+  if (isError(value)) return value;
+  if (value === null) return 0;
+  if (typeof value === "number") return Math.trunc(value);
+  if (isNumericValue(value)) return Math.trunc(ctx.numeric.toApproxNumber(value));
+  return new SpreadsheetError(ErrorType.VALUE);
 }
 
 function resolveReferenceArgument(
@@ -324,7 +333,7 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
       return liftUnary(value, (cell) => {
-        const count = getCountArg(cell, ctx);
+        const count = getStrictParityCountArg(cell, ctx);
         if (isError(count)) return count;
         return count % 2 === 0;
       });
@@ -342,7 +351,7 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
       return liftUnary(value, (cell) => {
-        const count = getCountArg(cell, ctx);
+        const count = getStrictParityCountArg(cell, ctx);
         if (isError(count)) return count;
         return Math.abs(count % 2) === 1;
       });

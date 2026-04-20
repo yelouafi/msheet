@@ -2475,6 +2475,14 @@ describe("evaluator", () => {
 
     it("POWER", () => {
       expect(evalFormula("POWER(2, 10)")).toBe(1024);
+
+      let result = evalFormula("POWER(-1, 0.5)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evalFormula("POWER(10, 400)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
     });
 
     it("ROUNDUP, ROUNDDOWN, TRUNC, QUOTIENT, EVEN, and ODD", () => {
@@ -2787,6 +2795,18 @@ describe("evaluator", () => {
       result = evalFormula('ISEVEN("hello")');
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula('ISEVEN("2")');
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula("ISEVEN(TRUE)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evalFormula('ISODD("3")');
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
     });
 
     it("returns spreadsheet errors for invalid scalar significance and combinatorics domains", () => {
@@ -2855,6 +2875,7 @@ describe("evaluator", () => {
     it("IFERROR", () => {
       expect(evalFormula('IFERROR(FIND("x", "abc"), 99)')).toBe(99);
       expect(evalFormula('IFERROR(10, 99)')).toBe(10);
+      expect(evalFormula("IFERROR(1/0,A1)", {})).toBe("");
     });
 
     it("NA returns #N/A and IFNA only catches that error type", () => {
@@ -2864,6 +2885,7 @@ describe("evaluator", () => {
 
       expect(evalFormula("IFNA(NA(), 99)")).toBe(99);
       expect(evalFormula("IFNA(10, FIND(\"x\", \"abc\"))")).toBe(10);
+      expect(evalFormula("IFNA(NA(), A1)", {})).toBe("");
 
       result = evalFormula('IFNA(FIND("x", "abc"), 99)');
       expect(result).toBeInstanceOf(SpreadsheetError);
@@ -2939,6 +2961,7 @@ describe("evaluator", () => {
 
       expect(evalFormula('ROWS(TEXTSPLIT("a,b;c,d",",",";"))')).toBe(2);
       expect(evalFormula('COLUMNS(TEXTSPLIT("a,b;c,d",",",";"))')).toBe(2);
+      expect(evalFormula('COLUMNS(TEXTSPLIT("A-b","a","|",0,1))')).toBe(2);
       expect(evalFormula('TEXTBEFORE("a-b","-",99,0,0,"NF")')).toBe("NF");
       expect(evalFormula('TEXTAFTER("a-b","-",99,0,0,"NF")')).toBe("NF");
     });
@@ -3040,6 +3063,10 @@ describe("evaluator", () => {
       expect(evalFormula("YEAR(DATE(2024, 1, 2))")).toBe(2024);
       expect(evalFormula("MONTH(DATE(2024, 1, 2))")).toBe(1);
       expect(evalFormula("DAY(DATE(2024, 1, 2))")).toBe(2);
+
+      const result = evalFormula("TIME(32768, 0, 0)");
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.NUM);
     });
 
     it("VALUE parses localized numeric and temporal text", () => {
@@ -3638,6 +3665,7 @@ describe("evaluator", () => {
       expect(evalFormula('XLOOKUP("carrots", A2:A4, B2:B4)', cells)).toBe(30);
       expect(evalFormula("XMATCH(6, A6:D6, 1)", cells)).toBe(4);
       expect(evalFormula("XLOOKUP(6, A6:D6, A9:D9, \"missing\", -1)", cells)).toBe(150);
+      expect(evalFormula('INDIRECT("R1C1",FALSE)', cells)).toBe("Key");
     });
 
     it("lifts scalar lookup selectors while keeping lookup data aggregate-only", () => {

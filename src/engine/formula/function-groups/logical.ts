@@ -27,6 +27,10 @@ function isDirectScalarArg(arg: ASTNode): boolean {
   return arg.type !== "cellRef" && arg.type !== "range";
 }
 
+function normalizeBlankFallbackCell(value: CellValue): CellValue {
+  return value === null ? "" : value;
+}
+
 /**
  * Determine whether a scalar cell value counts as a logical input for AND/OR/XOR.
  * Excel rules for range/array arguments:
@@ -269,7 +273,9 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       return liftBinary(
         value,
         fallback,
-        (valueCell, fallbackCell) => isError(valueCell) ? fallbackCell : valueCell,
+        (valueCell, fallbackCell) => (
+          isError(valueCell) ? normalizeBlankFallbackCell(fallbackCell) : valueCell
+        ),
         { propagateErrors: false },
       );
     },
@@ -290,7 +296,9 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
         value,
         fallback,
         (valueCell, fallbackCell) => (
-          isError(valueCell) && valueCell.type === ErrorType.NA ? fallbackCell : valueCell
+          isError(valueCell) && valueCell.type === ErrorType.NA
+            ? normalizeBlankFallbackCell(fallbackCell)
+            : valueCell
         ),
         { propagateErrors: false },
       );

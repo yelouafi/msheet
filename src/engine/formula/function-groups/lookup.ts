@@ -631,7 +631,12 @@ function createExpandedArrayValue(
 function resolveIndirectReference(
   text: string,
   ctx: EvalContext,
+  a1Style: boolean,
 ): FormulaReferenceValue | SpreadsheetError {
+  if (!a1Style) {
+    return resolveR1C1IndirectReference(text, ctx);
+  }
+
   let parsed: ASTNode;
   try {
     parsed = parse(tokenize(text.trim()));
@@ -642,6 +647,135 @@ function resolveIndirectReference(
   if (parsed.type !== "cellRef" && parsed.type !== "range") {
     return new SpreadsheetError(ErrorType.REF);
   }
+
+  const reference = resolveReferenceData(parsed, ctx);
+  return isError(reference)
+    ? new SpreadsheetError(ErrorType.REF)
+    : reference;
+}
+
+function splitIndirectSheetReference(
+  text: string,
+): { sheet: string | undefined; body: string } {
+  let bangIndex = -1;
+  let inQuote = false;
+
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    if (char === "'") {
+      if (inQuote && text[index + 1] === "'") {
+        index += 1;
+        continue;
+      }
+      inQuote = !inQuote;
+      continue;
+    }
+    if (char === "!" && !inQuote) {
+      bangIndex = index;
+    }
+  }
+
+  if (bangIndex < 0) {
+    return { sheet: undefined, body: text };
+  }
+
+  const rawSheet = text.slice(0, bangIndex).trim();
+  const body = text.slice(bangIndex + 1).trim();
+  const quotedSheet = rawSheet.match(/^'(.*)'$/)?.[1];
+  return {
+    sheet: quotedSheet ? quotedSheet.replace(/''/g, "'") : rawSheet,
+    body,
+  };
+}
+
+function parseR1C1Axis(
+  token: string,
+  axis: "R" | "C",
+  currentIndex: number,
+  maxIndex: number,
+): { index: number; abs: boolean } | SpreadsheetError | null {
+  const match = token.match(new RegExp(`^${axis}(?:\\[(-?\\d+)\\]|(\\d+))?$`, "i"));
+  if (!match) return null;
+
+  const [, relativeText, absoluteText] = match;
+  const index = relativeText !== undefined
+    ? currentIndex + Number(relativeText)
+    : absoluteText !== undefined
+      ? Number(absoluteText) - 1
+      : currentIndex;
+  const abs = absoluteText !== undefined;
+
+  if (!Number.isInteger(index) || index < 0 || index > maxIndex) {
+    return new SpreadsheetError(ErrorType.REF);
+  }
+
+  return { index, abs };
+}
+
+function parseR1C1CellNode(
+  token: string,
+  ctx: EvalContext,
+  sheet: string | undefined,
+): ASTNode | SpreadsheetError {
+  const match = token.match(/^(R(?:\[-?\d+\]|\d+)?)?(C(?:\[-?\d+\]|\d+)?)?$/i);
+  if (!match || !match[1] || !match[2]) {
+    return new SpreadsheetError(ErrorType.REF);
+  }
+
+  const currentCell = ctx.currentCell;
+  if (!currentCell) return new SpreadsheetError(ErrorType.REF);
+
+  const row = parseR1C1Axis(match[1], "R", currentCell.row, EXCEL_MAX_ROW_INDEX);
+  if (row === null || isError(row)) {
+    return row ?? new SpreadsheetError(ErrorType.REF);
+  }
+  const col = parseR1C1Axis(match[2], "C", currentCell.col, EXCEL_MAX_COL_INDEX);
+  if (col === null || isError(col)) {
+    return col ?? new SpreadsheetError(ErrorType.REF);
+  }
+
+  return {
+    type: "cellRef",
+    ref: {
+      row: row.index,
+      col: col.index,
+      absRow: row.abs,
+      absCol: col.abs,
+      sheet,
+    },
+    span: { start: 0, end: token.length },
+  };
+}
+
+function resolveR1C1IndirectReference(
+  text: string,
+  ctx: EvalContext,
+): FormulaReferenceValue | SpreadsheetError {
+  const { sheet, body } = splitIndirectSheetReference(text.trim());
+  if (body === "") return new SpreadsheetError(ErrorType.REF);
+
+  const rangeParts = body.split(":");
+  if (rangeParts.length < 1 || rangeParts.length > 2) {
+    return new SpreadsheetError(ErrorType.REF);
+  }
+
+  const start = parseR1C1CellNode(rangeParts[0], ctx, sheet);
+  if (isError(start)) return start;
+
+  const parsed = rangeParts.length === 2
+    ? (() => {
+        const end = parseR1C1CellNode(rangeParts[1], ctx, sheet);
+        if (isError(end)) return end;
+        return {
+          type: "range" as const,
+          start: start.ref,
+          end: end.ref,
+          span: { start: 0, end: body.length },
+        };
+      })()
+    : start;
+
+  if (isError(parsed)) return parsed;
 
   const reference = resolveReferenceData(parsed, ctx);
   return isError(reference)
@@ -1730,11 +1864,7 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
 
       const a1Style = getLogicalValueArg(args[1], ctx, evaluate, true);
       if (isError(a1Style)) return a1Style;
-      if (!a1Style) {
-        return new SpreadsheetError(ErrorType.VALUE);
-      }
-
-      return resolveIndirectReference(refText, ctx);
+      return resolveIndirectReference(refText, ctx, a1Style);
     },
   },
   {

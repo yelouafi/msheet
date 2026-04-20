@@ -305,6 +305,13 @@ describe("conformity audit: batch 4 text", () => {
           expected: matrix([["a", "b"], ["c", "d"]]),
         },
       ],
+      [
+        "honors case-insensitive delimiter matching when match_mode=1",
+        {
+          formula: '=COLUMNS(TEXTSPLIT("A-b","a","|",0,1))',
+          expected: 2,
+        },
+      ],
     ]);
   });
 

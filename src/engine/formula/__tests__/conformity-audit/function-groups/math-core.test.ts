@@ -188,6 +188,14 @@ describe("POWER - Microsoft Support", () => {
       "raises 4 to the power of 5/4",
       { formula: "=POWER(4,5/4)", expected: sourceApprox("5.656854249") },
     ],
+    [
+      "returns #NUM! for a negative base raised to a fractional exponent",
+      { formula: "=POWER(-1,0.5)", expected: err(ErrorType.NUM) },
+    ],
+    [
+      "returns #NUM! for numeric overflow",
+      { formula: "=POWER(10,400)", expected: err(ErrorType.NUM) },
+    ],
   ]);
 });
 

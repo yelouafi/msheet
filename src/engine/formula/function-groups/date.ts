@@ -685,6 +685,9 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
         if (isError(minutes)) return minutes;
         const seconds = getCountArg(secondsCell, ctx);
         if (isError(seconds)) return seconds;
+        if (hours > 32767 || minutes > 32767 || seconds > 32767) {
+          return new SpreadsheetError(ErrorType.NUM);
+        }
         if (hours < 0 || minutes < 0 || seconds < 0) {
           return new SpreadsheetError(ErrorType.VALUE);
         }
