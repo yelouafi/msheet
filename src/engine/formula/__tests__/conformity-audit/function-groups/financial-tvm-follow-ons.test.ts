@@ -82,6 +82,27 @@ describe("conformity audit: batch 20 financial TVM follow-ons (planned / TDD nor
       },
     ],
     [
+      "EFFECT rejects a logical nominal_rate argument with #VALUE!",
+      {
+        formula: "=EFFECT(TRUE,4)",
+        expected: err(ErrorType.VALUE),
+      },
+    ],
+    [
+      "NOMINAL rejects a logical effect_rate argument with #VALUE!",
+      {
+        formula: "=NOMINAL(TRUE,4)",
+        expected: err(ErrorType.VALUE),
+      },
+    ],
+    [
+      "PDURATION rejects a logical rate argument with #VALUE!",
+      {
+        formula: "=PDURATION(TRUE,100,121)",
+        expected: err(ErrorType.VALUE),
+      },
+    ],
+    [
       "NPV discounts equally spaced cash flows from period 1 forward",
       {
         formula: "=NPV(0.1,110,121)",

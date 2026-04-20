@@ -23,6 +23,54 @@ function getScalarApproxArg(
   return ctx.numeric.toApproxNumber(numeric);
 }
 
+// Strict numeric coercion for functions MS documents as rejecting nonnumeric
+// inputs (EFFECT, NOMINAL, PDURATION). Booleans and text → #VALUE!.
+function getStrictScalarApproxArg(
+  value: CellValue,
+  ctx: FinancialEvalContext,
+): number | SpreadsheetError {
+  if (isError(value)) return value;
+  if (typeof value === "boolean" || typeof value === "string") {
+    return new SpreadsheetError(ErrorType.VALUE);
+  }
+  const numeric = coerceScalarToNumeric(value, ctx.numeric);
+  if (isError(numeric)) return numeric;
+  return ctx.numeric.toApproxNumber(numeric);
+}
+
+function liftBinaryStrictApproxArgs(
+  first: FormulaResult,
+  second: FormulaResult,
+  ctx: FinancialEvalContext,
+  mapCell: (first: number, second: number) => CellValue,
+): FormulaResult {
+  return liftBinary(first, second, (firstCell, secondCell) => {
+    const firstApproxValue = getStrictScalarApproxArg(firstCell, ctx);
+    if (isError(firstApproxValue)) return firstApproxValue;
+    const secondApproxValue = getStrictScalarApproxArg(secondCell, ctx);
+    if (isError(secondApproxValue)) return secondApproxValue;
+    return mapCell(firstApproxValue, secondApproxValue);
+  });
+}
+
+function liftTernaryStrictApproxArgs(
+  first: FormulaResult,
+  second: FormulaResult,
+  third: FormulaResult,
+  ctx: FinancialEvalContext,
+  mapCell: (first: number, second: number, third: number) => CellValue,
+): FormulaResult {
+  return liftTernary(first, second, third, (firstCell, secondCell, thirdCell) => {
+    const firstApproxValue = getStrictScalarApproxArg(firstCell, ctx);
+    if (isError(firstApproxValue)) return firstApproxValue;
+    const secondApproxValue = getStrictScalarApproxArg(secondCell, ctx);
+    if (isError(secondApproxValue)) return secondApproxValue;
+    const thirdApproxValue = getStrictScalarApproxArg(thirdCell, ctx);
+    if (isError(thirdApproxValue)) return thirdApproxValue;
+    return mapCell(firstApproxValue, secondApproxValue, thirdApproxValue);
+  });
+}
+
 function toFiniteNumericResult(
   value: number,
   ctx: FinancialEvalContext,
@@ -402,7 +450,7 @@ export const FINANCIAL_TVM_FOLLOW_ONS_FUNCTIONS: FormulaFunctionDefinition[] = [
       const nominal = evaluate(args[0], ctx);
       const npery = evaluate(args[1], ctx);
 
-      return liftBinaryApproxArgs(nominal, npery, ctx, (nominalValue, nperyRaw) => {
+      return liftBinaryStrictApproxArgs(nominal, npery, ctx, (nominalValue, nperyRaw) => {
         const npery = Math.floor(nperyRaw);
         if (nominalValue <= 0 || npery < 1) {
           return new SpreadsheetError(ErrorType.NUM);
@@ -427,7 +475,7 @@ export const FINANCIAL_TVM_FOLLOW_ONS_FUNCTIONS: FormulaFunctionDefinition[] = [
       const effect = evaluate(args[0], ctx);
       const npery = evaluate(args[1], ctx);
 
-      return liftBinaryApproxArgs(effect, npery, ctx, (effectValue, nperyRaw) => {
+      return liftBinaryStrictApproxArgs(effect, npery, ctx, (effectValue, nperyRaw) => {
         const npery = Math.floor(nperyRaw);
         if (effectValue <= 0 || npery < 1) {
           return new SpreadsheetError(ErrorType.NUM);
@@ -453,7 +501,7 @@ export const FINANCIAL_TVM_FOLLOW_ONS_FUNCTIONS: FormulaFunctionDefinition[] = [
       const pv = evaluate(args[1], ctx);
       const fv = evaluate(args[2], ctx);
 
-      return liftTernaryApproxArgs(rate, pv, fv, ctx, (rateValue, pvValue, fvValue) => {
+      return liftTernaryStrictApproxArgs(rate, pv, fv, ctx, (rateValue, pvValue, fvValue) => {
         if (rateValue <= 0 || pvValue <= 0 || fvValue <= 0) {
           return new SpreadsheetError(ErrorType.NUM);
         }

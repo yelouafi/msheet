@@ -1,7 +1,7 @@
 import type { CellValue } from "../../core/types";
 import type { FormulaFunctionDefinition } from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
-import { coerceScalarToNumeric, coerceScalarToText } from "../coercion";
+import { coerceScalarToNumeric } from "../coercion";
 import { liftTernary } from "../array-lifting";
 
 type ConvertEvalContext = Parameters<FormulaFunctionDefinition["impl"]>[1];
@@ -76,6 +76,8 @@ const UNIT_TABLE: Record<string, UnitEntry> = {
   parsec: { category: "length", factor: 3.0856775814913673e16 },
   pc: { category: "length", factor: 3.0856775814913673e16 },
   Pica: { category: "length", factor: 0.00035277777777777776 },
+  Picapt: { category: "length", factor: 0.00035277777777777776 },
+  pica: { category: "length", factor: IN_M / 6, disallowPrefix: true },
   survey_mi: { category: "length", factor: 1609.347218694438 },
 
   // Time (s)
@@ -374,12 +376,16 @@ function convertScalar(
   if (isError(fromUnitCell)) return fromUnitCell;
   if (isError(toUnitCell)) return toUnitCell;
 
+  if (typeof fromUnitCell !== "string" || typeof toUnitCell !== "string") {
+    return new SpreadsheetError(ErrorType.VALUE);
+  }
+
   const numeric = coerceScalarToNumeric(numberCell, ctx.numeric);
   if (isError(numeric)) return numeric;
   const value = ctx.numeric.toApproxNumber(numeric);
 
-  const fromUnit = coerceScalarToText(fromUnitCell, ctx.numeric);
-  const toUnit = coerceScalarToText(toUnitCell, ctx.numeric);
+  const fromUnit = fromUnitCell;
+  const toUnit = toUnitCell;
 
   const fromResolved = resolveUnit(fromUnit);
   const toResolved = resolveUnit(toUnit);

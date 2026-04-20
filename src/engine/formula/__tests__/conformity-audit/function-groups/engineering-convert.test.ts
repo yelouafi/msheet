@@ -60,5 +60,26 @@ describe("conformity audit: batch 22 engineering convert (planned / TDD north st
         expected: err(ErrorType.NA),
       },
     ],
+    [
+      "CONVERT supports the documented Picapt (1/72 in.) alias",
+      {
+        formula: '=CONVERT(72,"Picapt","in")',
+        expected: approx(1, 9),
+      },
+    ],
+    [
+      "CONVERT supports the documented pica (1/6 in.) unit",
+      {
+        formula: '=CONVERT(6,"pica","in")',
+        expected: approx(1, 9),
+      },
+    ],
+    [
+      "CONVERT rejects a nontext unit argument with #VALUE!",
+      {
+        formula: '=CONVERT(1,1,"m")',
+        expected: err(ErrorType.VALUE),
+      },
+    ],
   ]);
 });

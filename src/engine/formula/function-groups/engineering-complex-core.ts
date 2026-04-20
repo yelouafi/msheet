@@ -230,6 +230,10 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
       const imagScalar = resolveScalar(imagVal);
       if (isError(imagScalar)) return imagScalar;
 
+      if (typeof realScalar === "boolean" || typeof imagScalar === "boolean") {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
       const realNumeric = coerceScalarToNumeric(realScalar, ctx.numeric);
       if (isError(realNumeric)) return realNumeric;
       const imagNumeric = coerceScalarToNumeric(imagScalar, ctx.numeric);

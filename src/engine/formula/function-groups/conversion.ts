@@ -50,7 +50,7 @@ function getBaseTextArg(
 ): string | SpreadsheetError {
   if (isError(value)) return value;
   const text = coerceToText(value, ctx.numeric).trim().toUpperCase();
-  if (text.length === 0 || text.length > MAX_BASE_TEXT_LENGTH) {
+  if (text.length > MAX_BASE_TEXT_LENGTH) {
     return new SpreadsheetError(ErrorType.VALUE);
   }
   return text;
@@ -467,6 +467,7 @@ export const CONVERSION_FUNCTIONS: FormulaFunctionDefinition[] = [
       return liftBinary(textValue, radixValue, (textCell, radixCell) => {
         const text = getBaseTextArg(textCell, ctx);
         if (isError(text)) return text;
+        if (text.length === 0) return new SpreadsheetError(ErrorType.VALUE);
         const radix = getRadixArg(radixCell, ctx);
         if (isError(radix)) return radix;
 

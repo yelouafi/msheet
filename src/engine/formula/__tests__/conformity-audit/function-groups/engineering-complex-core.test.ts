@@ -81,5 +81,19 @@ describe("conformity audit: batch 23 engineering complex core (planned / TDD nor
         expected: err(ErrorType.VALUE),
       },
     ],
+    [
+      "COMPLEX rejects a logical real_num argument with #VALUE!",
+      {
+        formula: "=COMPLEX(TRUE,4)",
+        expected: err(ErrorType.VALUE),
+      },
+    ],
+    [
+      "COMPLEX rejects a logical i_num argument with #VALUE!",
+      {
+        formula: "=COMPLEX(3,TRUE)",
+        expected: err(ErrorType.VALUE),
+      },
+    ],
   ]);
 });
