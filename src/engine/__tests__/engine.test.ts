@@ -3081,8 +3081,11 @@ describe("SpreadsheetEngine cell evaluation", () => {
     engine.setCellInput(sheetId, 0, 6, "=MATCH(A1:A3,D1:D5,B1:B3)");
     engine.setCellInput(sheetId, 4, 7, "=XMATCH(A5:A6,E5:E8,B5:B6,C5:C6)");
     engine.setCellInput(sheetId, 8, 7, "=VLOOKUP(A8:A10,E10:F14,B8:B10,C8:C10)");
+    engine.setCellInput(sheetId, 8, 8, "=VLOOKUP(A8:A10,E10:F14,B8:B10)");
     engine.setCellInput(sheetId, 11, 9, "=HLOOKUP(A12:A14,F7:J8,B12:B14,C12:C14)");
+    engine.setCellInput(sheetId, 11, 10, "=HLOOKUP(A12:A14,F7:J8,B12:B14)");
     engine.setCellInput(sheetId, 15, 6, "=ADDRESS(A16:A18,B16:B18,C16:C18,D16:D18,E16:E18)");
+    engine.setCellInput(sheetId, 15, 7, "=ADDRESS(A16:A18,B16:B18)");
 
     expect(cellValue(engine, sheetId, 0, 6)).toBe(1);
     expect(cellValue(engine, sheetId, 1, 6)).toBe(2);
@@ -3098,12 +3101,21 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 8, 7)).toBe(100);
     expect(cellValue(engine, sheetId, 9, 7)).toBe(300);
     expect(cellValue(engine, sheetId, 10, 7)).toBe(40);
+    expect(cellValue(engine, sheetId, 8, 8)).toBe(100);
+    expect(cellValue(engine, sheetId, 9, 8)).toBe(300);
+    expect(cellValue(engine, sheetId, 10, 8)).toBe(40);
     expect(cellValue(engine, sheetId, 11, 9)).toBe(100);
     expect(cellValue(engine, sheetId, 12, 9)).toBe(300);
     expect(cellValue(engine, sheetId, 13, 9)).toBe(40);
+    expect(cellValue(engine, sheetId, 11, 10)).toBe(100);
+    expect(cellValue(engine, sheetId, 12, 10)).toBe(300);
+    expect(cellValue(engine, sheetId, 13, 10)).toBe(40);
     expect(cellValue(engine, sheetId, 15, 6)).toBe("'Sheet One'!$A$1");
     expect(cellValue(engine, sheetId, 16, 6)).toBe("Sheet2!B2");
     expect(cellValue(engine, sheetId, 17, 6)).toBe("Main!R3C[3]");
+    expect(cellValue(engine, sheetId, 15, 7)).toBe("$A$1");
+    expect(cellValue(engine, sheetId, 16, 7)).toBe("$B$2");
+    expect(cellValue(engine, sheetId, 17, 7)).toBe("$C$3");
 
     engine.setCellInput(sheetId, 2, 0, "42");
     engine.setCellInput(sheetId, 4, 2, "-1");
@@ -3904,6 +3916,135 @@ describe("SpreadsheetEngine cell evaluation", () => {
       kind: "anchor",
       width: 2,
       height: 1,
+    });
+  });
+
+  it("spills column-axis FILTER, SORT, SORTBY, and UNIQUE results and recalculates projection edits", () => {
+    engine.setCellInput(sheetId, 0, 0, "10");
+    engine.setCellInput(sheetId, 0, 1, "20");
+    engine.setCellInput(sheetId, 0, 2, "30");
+    engine.setCellInput(sheetId, 0, 3, "40");
+    engine.setCellInput(sheetId, 1, 0, "a");
+    engine.setCellInput(sheetId, 1, 1, "b");
+    engine.setCellInput(sheetId, 1, 2, "c");
+    engine.setCellInput(sheetId, 1, 3, "d");
+    engine.setCellInput(sheetId, 2, 0, "TRUE");
+    engine.setCellInput(sheetId, 2, 1, "FALSE");
+    engine.setCellInput(sheetId, 2, 2, "TRUE");
+    engine.setCellInput(sheetId, 2, 3, "FALSE");
+
+    engine.setCellInput(sheetId, 4, 0, "3");
+    engine.setCellInput(sheetId, 4, 1, "1");
+    engine.setCellInput(sheetId, 4, 2, "2");
+    engine.setCellInput(sheetId, 4, 3, "4");
+    engine.setCellInput(sheetId, 5, 0, "c");
+    engine.setCellInput(sheetId, 5, 1, "a");
+    engine.setCellInput(sheetId, 5, 2, "b");
+    engine.setCellInput(sheetId, 5, 3, "d");
+
+    engine.setCellInput(sheetId, 7, 0, "9");
+    engine.setCellInput(sheetId, 7, 1, "7");
+    engine.setCellInput(sheetId, 7, 2, "8");
+    engine.setCellInput(sheetId, 7, 3, "6");
+    engine.setCellInput(sheetId, 8, 0, "w");
+    engine.setCellInput(sheetId, 8, 1, "x");
+    engine.setCellInput(sheetId, 8, 2, "y");
+    engine.setCellInput(sheetId, 8, 3, "z");
+    engine.setCellInput(sheetId, 10, 0, "2");
+    engine.setCellInput(sheetId, 10, 1, "4");
+    engine.setCellInput(sheetId, 10, 2, "1");
+    engine.setCellInput(sheetId, 10, 3, "3");
+
+    engine.setCellInput(sheetId, 12, 0, "x");
+    engine.setCellInput(sheetId, 12, 1, "x");
+    engine.setCellInput(sheetId, 12, 2, "y");
+    engine.setCellInput(sheetId, 12, 3, "z");
+    engine.setCellInput(sheetId, 13, 0, "1");
+    engine.setCellInput(sheetId, 13, 1, "1");
+    engine.setCellInput(sheetId, 13, 2, "2");
+    engine.setCellInput(sheetId, 13, 3, "3");
+
+    engine.setCellInput(sheetId, 0, 6, "=FILTER(A1:D2,A3:D3)");
+    engine.setCellInput(sheetId, 4, 6, "=SORT(A5:D6,2,1,TRUE)");
+    engine.setCellInput(sheetId, 7, 6, "=SORTBY(A8:D9,A11:D11,-1)");
+    engine.setCellInput(sheetId, 12, 6, "=UNIQUE(A13:D14,TRUE)");
+
+    expect(cellValue(engine, sheetId, 0, 6)).toBe(10);
+    expect(cellValue(engine, sheetId, 0, 7)).toBe(30);
+    expect(cellValue(engine, sheetId, 1, 6)).toBe("a");
+    expect(cellValue(engine, sheetId, 1, 7)).toBe("c");
+    expect(engine.getCellData(sheetId, 0, 6)?.spill).toEqual({
+      kind: "anchor",
+      width: 2,
+      height: 2,
+    });
+
+    expect(cellValue(engine, sheetId, 4, 6)).toBe(1);
+    expect(cellValue(engine, sheetId, 4, 9)).toBe(4);
+    expect(cellValue(engine, sheetId, 5, 6)).toBe("a");
+    expect(cellValue(engine, sheetId, 5, 9)).toBe("d");
+    expect(engine.getCellData(sheetId, 4, 6)?.spill).toEqual({
+      kind: "anchor",
+      width: 4,
+      height: 2,
+    });
+
+    expect(cellValue(engine, sheetId, 7, 6)).toBe(7);
+    expect(cellValue(engine, sheetId, 7, 9)).toBe(8);
+    expect(cellValue(engine, sheetId, 8, 6)).toBe("x");
+    expect(cellValue(engine, sheetId, 8, 9)).toBe("y");
+    expect(engine.getCellData(sheetId, 7, 6)?.spill).toEqual({
+      kind: "anchor",
+      width: 4,
+      height: 2,
+    });
+
+    expect(cellValue(engine, sheetId, 12, 6)).toBe("x");
+    expect(cellValue(engine, sheetId, 12, 8)).toBe("z");
+    expect(cellValue(engine, sheetId, 13, 6)).toBe(1);
+    expect(cellValue(engine, sheetId, 13, 8)).toBe(3);
+    expect(engine.getCellData(sheetId, 12, 6)?.spill).toEqual({
+      kind: "anchor",
+      width: 3,
+      height: 2,
+    });
+
+    engine.setCellInput(sheetId, 2, 1, "TRUE");
+    engine.setCellInput(sheetId, 10, 1, "0");
+    engine.setCellInput(sheetId, 12, 3, "y");
+    engine.setCellInput(sheetId, 13, 3, "2");
+
+    expect(cellValue(engine, sheetId, 0, 6)).toBe(10);
+    expect(cellValue(engine, sheetId, 0, 7)).toBe(20);
+    expect(cellValue(engine, sheetId, 0, 8)).toBe(30);
+    expect(cellValue(engine, sheetId, 1, 6)).toBe("a");
+    expect(cellValue(engine, sheetId, 1, 7)).toBe("b");
+    expect(cellValue(engine, sheetId, 1, 8)).toBe("c");
+    expect(engine.getCellData(sheetId, 0, 6)?.spill).toEqual({
+      kind: "anchor",
+      width: 3,
+      height: 2,
+    });
+
+    expect(cellValue(engine, sheetId, 7, 6)).toBe(6);
+    expect(cellValue(engine, sheetId, 7, 7)).toBe(9);
+    expect(cellValue(engine, sheetId, 7, 8)).toBe(8);
+    expect(cellValue(engine, sheetId, 7, 9)).toBe(7);
+    expect(cellValue(engine, sheetId, 8, 6)).toBe("z");
+    expect(cellValue(engine, sheetId, 8, 7)).toBe("w");
+    expect(cellValue(engine, sheetId, 8, 8)).toBe("y");
+    expect(cellValue(engine, sheetId, 8, 9)).toBe("x");
+
+    expect(cellValue(engine, sheetId, 12, 6)).toBe("x");
+    expect(cellValue(engine, sheetId, 12, 7)).toBe("y");
+    expect(cellValue(engine, sheetId, 13, 6)).toBe(1);
+    expect(cellValue(engine, sheetId, 13, 7)).toBe(2);
+    expect(engine.getCellData(sheetId, 12, 8)).toBeUndefined();
+    expect(engine.getCellData(sheetId, 13, 8)).toBeUndefined();
+    expect(engine.getCellData(sheetId, 12, 6)?.spill).toEqual({
+      kind: "anchor",
+      width: 2,
+      height: 2,
     });
   });
 

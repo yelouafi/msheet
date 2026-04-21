@@ -4,13 +4,12 @@ import type { FormulaFunctionDefinition } from "../function-definition";
 import type { EvalContext } from "../evaluator";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { isNumericValue, numberBackend, type NumericValue } from "../../numeric";
-import {
-  liftQuaternary,
-  liftQuinary,
-  liftTernary,
-} from "../array-lifting";
 import { coerceToNumeric, isTruthyCellValue, isTruthyValue } from "../coercion";
-import { liftFormulaResults } from "../function-runner";
+import {
+  defineCollectedVectorizedFormulaFunction,
+  defineVectorizedFormulaFunction,
+  liftFormulaResults,
+} from "../function-runner";
 import { parse } from "../parser";
 import { tokenize } from "../tokenizer";
 import { getCountArg } from "./shared";
@@ -34,6 +33,7 @@ type ReferenceData = FormulaReferenceValue;
 type ArrayLikeData = ReturnType<typeof toArrayLikeResult>;
 type ArrayLikeResultData = FormulaReferenceValue | ReturnType<typeof createArrayValue>;
 type ArrayLikeProjectionSource = ArrayLikeData | ArrayLikeResultData;
+type LookupTableState = { table: ArrayLikeData; vector: CellValue[] };
 
 type MatchMode = -1 | 0 | 1;
 type XMatchMode = -1 | 0 | 1 | 2;
@@ -572,13 +572,29 @@ function createSlicedArrayValue(
 
 function createProjectedArrayValue(
   source: ArrayLikeProjectionSource,
-  rowIndexes: number[],
-  colIndexes: number[],
+  rowIndexes: readonly number[],
+  colIndexes: readonly number[],
   options: {
     preserveReference?: boolean;
   } = {},
 ): FormulaResult {
   return projectArrayLikeValue(source, rowIndexes, colIndexes, options);
+}
+
+function createAxisProjectedArrayValue(
+  source: ArrayLikeProjectionSource,
+  axis: SortAxis,
+  indexes: readonly number[],
+  options: {
+    preserveReference?: boolean;
+  } = {},
+): FormulaResult {
+  return createProjectedArrayValue(
+    source,
+    axis === "row" ? indexes : createSequentialIndexes(source.height),
+    axis === "col" ? indexes : createSequentialIndexes(source.width),
+    options,
+  );
 }
 
 function createSequenceArrayValue(
@@ -2682,11 +2698,7 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
           : new SpreadsheetError(ErrorType.CALC);
       }
 
-      return createProjectedArrayValue(
-        source,
-        axis === "row" ? indexes : createSequentialIndexes(source.height),
-        axis === "col" ? indexes : createSequentialIndexes(source.width),
-      );
+      return createAxisProjectedArrayValue(source, axis, indexes);
     },
   },
   {
@@ -2724,11 +2736,7 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         ctx,
       );
 
-      return createProjectedArrayValue(
-        source,
-        byCol ? createSequentialIndexes(source.height) : orderedIndexes,
-        byCol ? orderedIndexes : createSequentialIndexes(source.width),
-      );
+      return createAxisProjectedArrayValue(source, byCol ? "col" : "row", orderedIndexes);
     },
   },
   {
@@ -2787,11 +2795,7 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         ctx,
       );
 
-      return createProjectedArrayValue(
-        source,
-        axis === "row" ? orderedIndexes : createSequentialIndexes(source.height),
-        axis === "col" ? orderedIndexes : createSequentialIndexes(source.width),
-      );
+      return createAxisProjectedArrayValue(source, axis, orderedIndexes);
     },
   },
   {
@@ -2820,11 +2824,7 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       );
       if (isError(uniqueIndexes)) return uniqueIndexes;
 
-      return createProjectedArrayValue(
-        source,
-        byCol ? createSequentialIndexes(source.height) : uniqueIndexes,
-        byCol ? uniqueIndexes : createSequentialIndexes(source.width),
-      );
+      return createAxisProjectedArrayValue(source, byCol ? "col" : "row", uniqueIndexes);
     },
   },
   {
@@ -2857,15 +2857,22 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       );
     },
   },
-  {
-    id: "vlookup",
-    canonicalName: "VLOOKUP",
-    category: "lookup",
-    localizedNames: {
-      en: ["VLOOKUP"],
-      fr: ["RECHERCHEV"],
+  defineCollectedVectorizedFormulaFunction<LookupTableState, EvalContext>(
+    {
+      id: "vlookup",
+      canonicalName: "VLOOKUP",
+      category: "lookup",
+      localizedNames: {
+        en: ["VLOOKUP"],
+        fr: ["RECHERCHEV"],
+      },
+      parameters: [
+        { kind: "scalar" },
+        { kind: "count" },
+        { kind: "scalar", optional: true, defaultValue: true },
+      ],
     },
-    impl: (args, ctx, evaluate) => {
+    (args, ctx, evaluate) => {
       if (args.length < 3 || args.length > 4) {
         return new SpreadsheetError(ErrorType.VALUE);
       }
@@ -2873,43 +2880,47 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       const table = resolveArrayLikeOperand(args[1], ctx, evaluate);
       if (isError(table)) return table;
 
-      const lookupValue = evaluate(args[0], ctx);
-      const colIndexValue = evaluate(args[2], ctx);
-      const approximateValue = isMissingArg(args[3]) ? true : evaluate(args[3], ctx);
-      const vector = table.values.map((row) => row[0] ?? null);
-      return liftTernary(
-        lookupValue,
-        colIndexValue,
-        approximateValue,
-        (lookupCell, colIndexCell, approximateCell) => {
-          const colIndex = getCountArg(colIndexCell, ctx);
-          if (isError(colIndex)) return colIndex;
-          if (colIndex < 1) return new SpreadsheetError(ErrorType.VALUE);
-          if (colIndex > table.width) return new SpreadsheetError(ErrorType.REF);
-
-          const approximate = isApproximateLookupValue(approximateCell, ctx);
-          const matchIndex = resolveLookupIndex(
-            lookupCell,
-            vector,
-            { kind: "match", mode: approximate ? 1 : 0 },
-            ctx,
-          );
-          if (isError(matchIndex)) return matchIndex;
-
-          return table.values[matchIndex]?.[colIndex - 1] ?? null;
+      return {
+        collected: {
+          table,
+          vector: table.values.map((row) => row[0] ?? null),
         },
+        liftedArgs: [args[0], args[2], ...(args[3] ? [args[3]] : [])],
+      };
+    },
+    ({ table, vector }, [lookupValue, colIndexValue, approximateValue], ctx) => {
+      const colIndex = colIndexValue as number;
+      if (colIndex < 1) return new SpreadsheetError(ErrorType.VALUE);
+      if (colIndex > table.width) return new SpreadsheetError(ErrorType.REF);
+
+      const approximate = isApproximateLookupValue(approximateValue as CellValue, ctx);
+      const matchIndex = resolveLookupIndex(
+        lookupValue as CellValue,
+        vector,
+        { kind: "match", mode: approximate ? 1 : 0 },
+        ctx,
       );
+      if (isError(matchIndex)) return matchIndex;
+
+      return table.values[matchIndex]?.[colIndex - 1] ?? null;
     },
-  },
-  {
-    id: "hlookup",
-    canonicalName: "HLOOKUP",
-    category: "lookup",
-    localizedNames: {
-      en: ["HLOOKUP"],
-      fr: ["RECHERCHEH"],
+  ),
+  defineCollectedVectorizedFormulaFunction<LookupTableState, EvalContext>(
+    {
+      id: "hlookup",
+      canonicalName: "HLOOKUP",
+      category: "lookup",
+      localizedNames: {
+        en: ["HLOOKUP"],
+        fr: ["RECHERCHEH"],
+      },
+      parameters: [
+        { kind: "scalar" },
+        { kind: "count" },
+        { kind: "scalar", optional: true, defaultValue: true },
+      ],
     },
-    impl: (args, ctx, evaluate) => {
+    (args, ctx, evaluate) => {
       if (args.length < 3 || args.length > 4) {
         return new SpreadsheetError(ErrorType.VALUE);
       }
@@ -2917,34 +2928,31 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       const table = resolveArrayLikeOperand(args[1], ctx, evaluate);
       if (isError(table)) return table;
 
-      const lookupValue = evaluate(args[0], ctx);
-      const rowIndexValue = evaluate(args[2], ctx);
-      const approximateValue = isMissingArg(args[3]) ? true : evaluate(args[3], ctx);
-      const vector = table.values[0] ?? [];
-      return liftTernary(
-        lookupValue,
-        rowIndexValue,
-        approximateValue,
-        (lookupCell, rowIndexCell, approximateCell) => {
-          const rowIndex = getCountArg(rowIndexCell, ctx);
-          if (isError(rowIndex)) return rowIndex;
-          if (rowIndex < 1) return new SpreadsheetError(ErrorType.VALUE);
-          if (rowIndex > table.height) return new SpreadsheetError(ErrorType.REF);
-
-          const approximate = isApproximateLookupValue(approximateCell, ctx);
-          const matchIndex = resolveLookupIndex(
-            lookupCell,
-            vector,
-            { kind: "match", mode: approximate ? 1 : 0 },
-            ctx,
-          );
-          if (isError(matchIndex)) return matchIndex;
-
-          return table.values[rowIndex - 1]?.[matchIndex] ?? null;
+      return {
+        collected: {
+          table,
+          vector: table.values[0] ?? [],
         },
-      );
+        liftedArgs: [args[0], args[2], ...(args[3] ? [args[3]] : [])],
+      };
     },
-  },
+    ({ table, vector }, [lookupValue, rowIndexValue, approximateValue], ctx) => {
+      const rowIndex = rowIndexValue as number;
+      if (rowIndex < 1) return new SpreadsheetError(ErrorType.VALUE);
+      if (rowIndex > table.height) return new SpreadsheetError(ErrorType.REF);
+
+      const approximate = isApproximateLookupValue(approximateValue as CellValue, ctx);
+      const matchIndex = resolveLookupIndex(
+        lookupValue as CellValue,
+        vector,
+        { kind: "match", mode: approximate ? 1 : 0 },
+        ctx,
+      );
+      if (isError(matchIndex)) return matchIndex;
+
+      return table.values[rowIndex - 1]?.[matchIndex] ?? null;
+    },
+  ),
   {
     id: "xmatch",
     canonicalName: "XMATCH",
@@ -2978,82 +2986,42 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       );
     },
   },
-  {
-    id: "address",
-    canonicalName: "ADDRESS",
-    category: "lookup",
-    localizedNames: {
-      en: ["ADDRESS"],
-      fr: ["ADRESSE"],
+  defineVectorizedFormulaFunction<EvalContext>(
+    {
+      id: "address",
+      canonicalName: "ADDRESS",
+      category: "lookup",
+      localizedNames: {
+        en: ["ADDRESS"],
+        fr: ["ADRESSE"],
+      },
+      parameters: [
+        { kind: "count" },
+        { kind: "count" },
+        { kind: "count", optional: true, defaultValue: 1 },
+        { kind: "scalar", optional: true, defaultValue: true },
+        { kind: "scalar", optional: true },
+      ],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 2 || args.length > 5) {
-        return new SpreadsheetError(ErrorType.VALUE);
-      }
+    ([rowNumValue, colNumValue, absNumValue, a1StyleValue, sheetValue], ctx) => {
+      const rowNum = rowNumValue as number;
+      if (rowNum <= 0) return new SpreadsheetError(ErrorType.VALUE);
 
-      const rowNumValue = evaluate(args[0], ctx);
-      const colNumValue = evaluate(args[1], ctx);
-      const absNumValue = isMissingArg(args[2]) ? ctx.numeric.fromNumber(1) : evaluate(args[2], ctx);
-      const a1StyleValue = isMissingArg(args[3]) ? true : evaluate(args[3], ctx);
-      const buildAddressCell = (
-        rowNumCell: CellValue,
-        colNumCell: CellValue,
-        absNumCell: CellValue,
-        a1StyleCell: CellValue,
-        sheetPrefix = "",
-      ) => {
-        const rowNum = getCountArg(rowNumCell, ctx);
-        if (isError(rowNum)) return rowNum;
-        if (rowNum <= 0) return new SpreadsheetError(ErrorType.VALUE);
+      const colNum = colNumValue as number;
+      if (colNum <= 0) return new SpreadsheetError(ErrorType.VALUE);
 
-        const colNum = getCountArg(colNumCell, ctx);
-        if (isError(colNum)) return colNum;
-        if (colNum <= 0) return new SpreadsheetError(ErrorType.VALUE);
+      const absNum = absNumValue as number;
+      if (absNum < 1 || absNum > 4) return new SpreadsheetError(ErrorType.VALUE);
 
-        const absNum = getCountArg(absNumCell, ctx);
-        if (isError(absNum)) return absNum;
-        if (absNum < 1 || absNum > 4) return new SpreadsheetError(ErrorType.VALUE);
-
-        return buildAddressResult(
-          rowNum,
-          colNum,
-          absNum,
-          isTruthyCellValue(a1StyleCell, ctx.numeric),
-          sheetPrefix,
-        );
-      };
-
-      if (isMissingArg(args[4])) {
-        return liftQuaternary(
-          rowNumValue,
-          colNumValue,
-          absNumValue,
-          a1StyleValue,
-          (rowNumCell, colNumCell, absNumCell, a1StyleCell) => (
-            buildAddressCell(rowNumCell, colNumCell, absNumCell, a1StyleCell)
-          ),
-        );
-      }
-
-      const sheetValue = evaluate(args[4], ctx);
-      return liftQuinary(
-        rowNumValue,
-        colNumValue,
-        absNumValue,
-        a1StyleValue,
-        sheetValue,
-        (rowNumCell, colNumCell, absNumCell, a1StyleCell, sheetCell) => (
-          buildAddressCell(
-            rowNumCell,
-            colNumCell,
-            absNumCell,
-            a1StyleCell,
-            getAddressSheetPrefix(sheetCell),
-          )
-        ),
+      return buildAddressResult(
+        rowNum,
+        colNum,
+        absNum,
+        isTruthyCellValue(a1StyleValue as CellValue, ctx.numeric),
+        sheetValue === null ? "" : getAddressSheetPrefix(sheetValue as CellValue),
       );
     },
-  },
+  ),
   {
     id: "munit",
     canonicalName: "MUNIT",

@@ -67,6 +67,42 @@ describe("shared function runner", () => {
     expect(unwrapMatrix(result.values)).toEqual([[11], [12]]);
   });
 
+  it("uses default values for explicit omitted arguments", () => {
+    const call = parseNode("UNIQUE(A1:A2,)");
+    if (call.type !== "functionCall") {
+      throw new Error("Expected a function call");
+    }
+
+    const arrayNode = call.args[0];
+    const omittedNode = call.args[1];
+    const arrayValue = createArrayValue({
+      height: 2,
+      width: 1,
+      values: [[numeric(1)], [numeric(2)]],
+    });
+    const impl = createVectorizedFunctionImplementation({
+      parameters: [
+        { kind: "approx-number" },
+        { kind: "approx-number", optional: true, defaultValue: 10 },
+      ],
+      implementation: ([value, extra], ctx) => (
+        ctx.numeric.fromNumber((value as number) + (extra as number))
+      ),
+    });
+
+    const result = impl(
+      [arrayNode, omittedNode],
+      makeContext(),
+      (node) => (node === arrayNode ? arrayValue : null),
+    );
+
+    expect(isArrayValue(result)).toBe(true);
+    if (!isArrayValue(result)) {
+      throw new Error("Expected an array result");
+    }
+    expect(unwrapMatrix(result.values)).toEqual([[11], [12]]);
+  });
+
   it("returns #VALUE! when lifted argument shapes do not match", () => {
     const leftNode = parseNode("A1:A2");
     const rightNode = parseNode("B1:C1");

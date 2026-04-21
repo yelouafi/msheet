@@ -4244,6 +4244,40 @@ describe("evaluator", () => {
         ["Sheet2!B2"],
         ["Main!R3C[3]"],
       ]);
+
+      const vLookupDefaultResult = evaluate(
+        parse(tokenize("VLOOKUP(A8:A10,E10:F14,B8:B10)")),
+        context,
+      );
+      expect(isArrayValue(vLookupDefaultResult)).toBe(true);
+      if (!isArrayValue(vLookupDefaultResult)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(vLookupDefaultResult.values)).toEqual([[100], [300], [40]]);
+
+      const hLookupDefaultResult = evaluate(
+        parse(tokenize("HLOOKUP(A12:A14,F7:J8,B12:B14)")),
+        context,
+      );
+      expect(isArrayValue(hLookupDefaultResult)).toBe(true);
+      if (!isArrayValue(hLookupDefaultResult)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(hLookupDefaultResult.values)).toEqual([[100], [300], [40]]);
+
+      const addressDefaultResult = evaluate(
+        parse(tokenize("ADDRESS(A16:A18,B16:B18)")),
+        context,
+      );
+      expect(isArrayValue(addressDefaultResult)).toBe(true);
+      if (!isArrayValue(addressDefaultResult)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(addressDefaultResult.values)).toEqual([
+        ["$A$1"],
+        ["$B$2"],
+        ["$C$3"],
+      ]);
     });
 
     it("lets downstream functions consume CHOOSE and INDEX reference results", () => {
@@ -4996,6 +5030,91 @@ describe("evaluator", () => {
         [1, 2],
       ]);
       expect(evalFormula("COLUMNS(UNIQUE(A6:C7,TRUE,TRUE))", cells)).toBe(1);
+    });
+
+    it("projects FILTER, SORT, SORTBY, and UNIQUE across selected columns", () => {
+      const cells = {
+        "0,0": 10,
+        "0,1": 20,
+        "0,2": 30,
+        "0,3": 40,
+        "1,0": "a",
+        "1,1": "b",
+        "1,2": "c",
+        "1,3": "d",
+        "2,0": true,
+        "2,1": false,
+        "2,2": true,
+        "2,3": false,
+        "4,0": 3,
+        "4,1": 1,
+        "4,2": 2,
+        "4,3": 4,
+        "5,0": "c",
+        "5,1": "a",
+        "5,2": "b",
+        "5,3": "d",
+        "7,0": 9,
+        "7,1": 7,
+        "7,2": 8,
+        "7,3": 6,
+        "8,0": "w",
+        "8,1": "x",
+        "8,2": "y",
+        "8,3": "z",
+        "10,0": 2,
+        "10,1": 4,
+        "10,2": 1,
+        "10,3": 3,
+        "12,0": "x",
+        "12,1": "x",
+        "12,2": "y",
+        "12,3": "z",
+        "13,0": 1,
+        "13,1": 1,
+        "13,2": 2,
+        "13,3": 3,
+      };
+
+      let result = evaluate(parse(tokenize("FILTER(A1:D2,A3:D3)")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(result.values)).toEqual([
+        [10, 30],
+        ["a", "c"],
+      ]);
+
+      result = evaluate(parse(tokenize("SORT(A5:D6,2,1,TRUE)")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(result.values)).toEqual([
+        [1, 2, 3, 4],
+        ["a", "b", "c", "d"],
+      ]);
+
+      result = evaluate(parse(tokenize("SORTBY(A8:D9,A11:D11,-1)")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(result.values)).toEqual([
+        [7, 6, 9, 8],
+        ["x", "z", "w", "y"],
+      ]);
+
+      result = evaluate(parse(tokenize("UNIQUE(A13:D14,TRUE)")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(result.values)).toEqual([
+        ["x", "y", "z"],
+        [1, 2, 3],
+      ]);
     });
 
     it("returns spreadsheet errors for invalid SORT, SORTBY, and UNIQUE inputs", () => {

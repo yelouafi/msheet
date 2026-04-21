@@ -268,6 +268,16 @@ function resolveVectorizedArguments(
 
   return parameters.map((parameter, index) => {
     if (index < args.length) {
+      if (args[index]?.type === "omitted") {
+        if (parameter.defaultValue !== undefined) {
+          return typeof parameter.defaultValue === "number"
+            ? ctx.numeric.fromNumber(parameter.defaultValue)
+            : parameter.defaultValue;
+        }
+        if (parameter.optional) {
+          return null;
+        }
+      }
       return evaluate(args[index], ctx);
     }
     if (parameter.defaultValue !== undefined) {
