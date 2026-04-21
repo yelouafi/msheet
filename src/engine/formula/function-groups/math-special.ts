@@ -1,8 +1,13 @@
-import type { FormulaFunctionDefinition } from "../function-definition";
-import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
-import { liftBinary, liftUnary } from "../array-lifting";
-import { coerceToNumeric } from "../coercion";
-import type { FormulaResult } from "../reference-value";
+import type { CellValue } from "../../core/types";
+import type {
+  FormulaFunctionDefinition,
+  FormulaFunctionParameter,
+} from "../function-definition";
+import { SpreadsheetError, ErrorType } from "../../core/errors";
+import {
+  createVectorizedFunctionImplementation,
+  type VectorizedFormulaFunctionArgument,
+} from "../function-runner";
 
 // ── Math helpers ──────────────────────────────────────────────────────────────
 
@@ -82,20 +87,53 @@ function gammaln(x: number): number {
   return 0.5 * Math.log(2 * Math.PI) + (x + 0.5) * Math.log(t) - t + Math.log(a);
 }
 
-// ── Shared arg helpers ────────────────────────────────────────────────────────
+type MathSpecialEvalContext = Parameters<FormulaFunctionDefinition["impl"]>[1];
+type MathSpecialFunctionBase = Omit<FormulaFunctionDefinition, "impl" | "parameters">;
 
-type ImplArgs = Parameters<FormulaFunctionDefinition["impl"]>;
-type EvalCtx = ImplArgs[1];
-
-function getApproxValue(
-  value: FormulaResult,
-  ctx: EvalCtx,
-): number | SpreadsheetError {
-  if (isError(value)) return value;
-  const numeric = coerceToNumeric(value, ctx.numeric);
-  if (isError(numeric)) return numeric;
-  return ctx.numeric.toApproxNumber(numeric);
+function defineVectorizedMathSpecialFunction(
+  definition: MathSpecialFunctionBase & {
+    parameters?: readonly FormulaFunctionParameter[];
+  },
+  implementation: (
+    args: readonly VectorizedFormulaFunctionArgument[],
+    ctx: MathSpecialEvalContext,
+  ) => CellValue,
+): FormulaFunctionDefinition {
+  const { parameters = [], ...baseDefinition } = definition;
+  return {
+    ...baseDefinition,
+    parameters,
+    impl: createVectorizedFunctionImplementation({
+      parameters,
+      implementation: (args, ctx) => implementation(args, ctx as MathSpecialEvalContext),
+    }),
+  };
 }
+
+function defineUnaryApproxMathSpecialFunction(
+  definition: MathSpecialFunctionBase,
+  implementation: (value: number, ctx: MathSpecialEvalContext) => CellValue,
+): FormulaFunctionDefinition {
+  return defineVectorizedMathSpecialFunction(
+    {
+      ...definition,
+      parameters: [{ kind: "approx-number" }],
+    },
+    ([value], ctx) => implementation(value as number, ctx),
+  );
+}
+
+const unaryErfImplementation = createVectorizedFunctionImplementation({
+  parameters: [{ kind: "approx-number" }],
+  implementation: ([value], ctx) => ctx.numeric.fromNumber(erf(value as number)),
+});
+
+const binaryErfImplementation = createVectorizedFunctionImplementation({
+  parameters: [{ kind: "approx-number" }, { kind: "approx-number" }],
+  implementation: ([lower, upper], ctx) => ctx.numeric.fromNumber(
+    erf(upper as number) - erf(lower as number),
+  ),
+});
 
 // ── Function definitions ──────────────────────────────────────────────────────
 
@@ -107,116 +145,72 @@ export const MATH_SPECIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     category: "math",
     localizedNames: { en: ["ERF"], fr: ["ERF"] },
     impl: (args, ctx, evaluate) => {
-      if (args.length < 1 || args.length > 2) {
-        return new SpreadsheetError(ErrorType.VALUE);
-      }
-      const lowerValue = evaluate(args[0], ctx);
-
-      if (args.length === 1) {
-        return liftUnary(lowerValue, (cell) => {
-          const lower = getApproxValue(cell, ctx);
-          if (isError(lower)) return lower;
-          return ctx.numeric.fromNumber(erf(lower));
-        });
-      }
-
-      const upperValue = evaluate(args[1], ctx);
-      return liftBinary(lowerValue, upperValue, (lowerCell, upperCell) => {
-        const lower = getApproxValue(lowerCell, ctx);
-        if (isError(lower)) return lower;
-        const upper = getApproxValue(upperCell, ctx);
-        if (isError(upper)) return upper;
-        return ctx.numeric.fromNumber(erf(upper) - erf(lower));
-      });
+      if (args.length === 1) return unaryErfImplementation(args, ctx, evaluate);
+      if (args.length === 2) return binaryErfImplementation(args, ctx, evaluate);
+      return new SpreadsheetError(ErrorType.VALUE);
     },
   },
 
   // ERF.PRECISE ---------------------------------------------------------------
-  {
-    id: "erf.precise",
-    canonicalName: "ERF.PRECISE",
-    category: "math",
-    localizedNames: { en: ["ERF.PRECISE"], fr: ["ERF.PRECISE"] },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnary(value, (cell) => {
-        const x = getApproxValue(cell, ctx);
-        if (isError(x)) return x;
-        return ctx.numeric.fromNumber(erf(x));
-      });
+  defineUnaryApproxMathSpecialFunction(
+    {
+      id: "erf.precise",
+      canonicalName: "ERF.PRECISE",
+      category: "math",
+      localizedNames: { en: ["ERF.PRECISE"], fr: ["ERF.PRECISE"] },
     },
-  },
+    (value, ctx) => ctx.numeric.fromNumber(erf(value)),
+  ),
 
   // ERFC ----------------------------------------------------------------------
-  {
-    id: "erfc",
-    canonicalName: "ERFC",
-    category: "math",
-    localizedNames: { en: ["ERFC"], fr: ["ERFC"] },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnary(value, (cell) => {
-        const x = getApproxValue(cell, ctx);
-        if (isError(x)) return x;
-        return ctx.numeric.fromNumber(erfc(x));
-      });
+  defineUnaryApproxMathSpecialFunction(
+    {
+      id: "erfc",
+      canonicalName: "ERFC",
+      category: "math",
+      localizedNames: { en: ["ERFC"], fr: ["ERFC"] },
     },
-  },
+    (value, ctx) => ctx.numeric.fromNumber(erfc(value)),
+  ),
 
   // ERFC.PRECISE --------------------------------------------------------------
-  {
-    id: "erfc.precise",
-    canonicalName: "ERFC.PRECISE",
-    category: "math",
-    localizedNames: { en: ["ERFC.PRECISE"], fr: ["ERFC.PRECISE"] },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnary(value, (cell) => {
-        const x = getApproxValue(cell, ctx);
-        if (isError(x)) return x;
-        return ctx.numeric.fromNumber(erfc(x));
-      });
+  defineUnaryApproxMathSpecialFunction(
+    {
+      id: "erfc.precise",
+      canonicalName: "ERFC.PRECISE",
+      category: "math",
+      localizedNames: { en: ["ERFC.PRECISE"], fr: ["ERFC.PRECISE"] },
     },
-  },
+    (value, ctx) => ctx.numeric.fromNumber(erfc(value)),
+  ),
 
   // GAMMALN -------------------------------------------------------------------
-  {
-    id: "gammaln",
-    canonicalName: "GAMMALN",
-    category: "math",
-    localizedNames: { en: ["GAMMALN"], fr: ["LOI.GAMMA.LN"] },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnary(value, (cell) => {
-        const x = getApproxValue(cell, ctx);
-        if (isError(x)) return x;
-        const result = gammaln(x);
-        if (!Number.isFinite(result)) return new SpreadsheetError(ErrorType.NUM);
-        return ctx.numeric.fromNumber(result);
-      });
+  defineUnaryApproxMathSpecialFunction(
+    {
+      id: "gammaln",
+      canonicalName: "GAMMALN",
+      category: "math",
+      localizedNames: { en: ["GAMMALN"], fr: ["LOI.GAMMA.LN"] },
     },
-  },
+    (value, ctx) => {
+      const result = gammaln(value);
+      if (!Number.isFinite(result)) return new SpreadsheetError(ErrorType.NUM);
+      return ctx.numeric.fromNumber(result);
+    },
+  ),
 
   // GAMMALN.PRECISE -----------------------------------------------------------
-  {
-    id: "gammaln.precise",
-    canonicalName: "GAMMALN.PRECISE",
-    category: "math",
-    localizedNames: { en: ["GAMMALN.PRECISE"], fr: ["GAMMALN.PRECISE"] },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnary(value, (cell) => {
-        const x = getApproxValue(cell, ctx);
-        if (isError(x)) return x;
-        const result = gammaln(x);
-        if (!Number.isFinite(result)) return new SpreadsheetError(ErrorType.NUM);
-        return ctx.numeric.fromNumber(result);
-      });
+  defineUnaryApproxMathSpecialFunction(
+    {
+      id: "gammaln.precise",
+      canonicalName: "GAMMALN.PRECISE",
+      category: "math",
+      localizedNames: { en: ["GAMMALN.PRECISE"], fr: ["GAMMALN.PRECISE"] },
     },
-  },
+    (value, ctx) => {
+      const result = gammaln(value);
+      if (!Number.isFinite(result)) return new SpreadsheetError(ErrorType.NUM);
+      return ctx.numeric.fromNumber(result);
+    },
+  ),
 ];

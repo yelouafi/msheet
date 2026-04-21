@@ -1777,7 +1777,30 @@ describe("evaluator", () => {
       expect(values[1][0]).toBeCloseTo(0.4456052686622643, 12);
       expect(values[2][0]).toBeCloseTo(0.15262147206923785, 12);
 
+      result = evaluate(parse(tokenize("ERFC.PRECISE(A1:A3)")), context);
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      values = unwrapMatrix(result.values);
+      expect(values[0][0]).toBeCloseTo(1, 12);
+      expect(values[1][0]).toBeCloseTo(0.4795001221869535, 12);
+      expect(values[2][0]).toBeCloseTo(0.1572992070502851, 12);
+
       result = evaluate(parse(tokenize("GAMMALN(C1:C4)")), context);
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      values = unwrapMatrix(result.values);
+      expect(values[0][0]).toBeCloseTo(0, 12);
+      expect(values[1][0]).toBeCloseTo(0, 12);
+      expect(values[2][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[2][0] as SpreadsheetError).type).toBe(ErrorType.NUM);
+      expect(values[3][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[3][0] as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evaluate(parse(tokenize("GAMMALN.PRECISE(C1:C4)")), context);
       expect(isArrayValue(result)).toBe(true);
       if (!isArrayValue(result)) {
         throw new Error("Expected a computed array result");
