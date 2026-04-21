@@ -6,6 +6,7 @@ import type { EvalContext } from "../evaluator";
 import { collectNumbers } from "./shared";
 import { isArrayLikeValue, type FormulaResult } from "../reference-value";
 import type { CellValue } from "../../core/types";
+import { defineVectorizedFormulaFunction } from "../function-runner";
 
 // ---------------------------------------------------------------------------
 // Helper: flatten a 2D CellValue array to a 1D number array, skipping blanks
@@ -405,4 +406,43 @@ export const STATISTICS_REGRESSION_FUNCTIONS: FormulaFunctionDefinition[] = [
       return ctx.numeric.fromNumber(Math.sqrt(sse / (n - 2)));
     },
   },
+
+  // -----------------------------------------------------------------------
+  // FISHER  (Fisher transformation)
+  // 0.5 * ln((1+x)/(1-x)); domain is open interval (-1, 1).
+  // -----------------------------------------------------------------------
+  defineVectorizedFormulaFunction(
+    {
+      id: "fisher",
+      canonicalName: "FISHER",
+      category: "statistics",
+      localizedNames: { en: ["FISHER"], fr: ["FISHER"] },
+      parameters: [{ kind: "strict-approx-number" }],
+    },
+    (args, ctx): CellValue => {
+      const x = args[0] as number;
+      if (!Number.isFinite(x)) return new SpreadsheetError(ErrorType.NUM);
+      if (x <= -1 || x >= 1) return new SpreadsheetError(ErrorType.NUM);
+      return ctx.numeric.fromNumber(0.5 * Math.log((1 + x) / (1 - x)));
+    },
+  ),
+
+  // -----------------------------------------------------------------------
+  // FISHERINV  (inverse Fisher)
+  // (exp(2y) - 1) / (exp(2y) + 1) = tanh(y). Defined on all finite y.
+  // -----------------------------------------------------------------------
+  defineVectorizedFormulaFunction(
+    {
+      id: "fisherinv",
+      canonicalName: "FISHERINV",
+      category: "statistics",
+      localizedNames: { en: ["FISHERINV"], fr: ["FISHERINV"] },
+      parameters: [{ kind: "strict-approx-number" }],
+    },
+    (args, ctx): CellValue => {
+      const y = args[0] as number;
+      if (!Number.isFinite(y)) return new SpreadsheetError(ErrorType.NUM);
+      return ctx.numeric.fromNumber(Math.tanh(y));
+    },
+  ),
 ];

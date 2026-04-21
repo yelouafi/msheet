@@ -116,7 +116,7 @@ function buildExcelDateSerial(year: number, month: number, day: number): number 
   return serial;
 }
 
-function getWholeDateSerialArg(
+export function getWholeDateSerialArg(
   value: FormulaResult,
   ctx: DateEvalContext,
 ): number | SpreadsheetError {
@@ -125,7 +125,7 @@ function getWholeDateSerialArg(
   return Math.trunc(serial);
 }
 
-function getUtcDateFromSerial(serial: number): Date {
+export function getUtcDateFromSerial(serial: number): Date {
   const { year, month, day } = getSerialDateParts(Math.trunc(serial));
   return new Date(Date.UTC(year, month - 1, day));
 }
@@ -176,7 +176,7 @@ function getEndOfMonthUtcDate(date: Date, monthsOffset: number): Date {
   ));
 }
 
-function differenceInUtcDays(start: Date, end: Date): number {
+export function differenceInUtcDays(start: Date, end: Date): number {
   return Math.round((end.getTime() - start.getTime()) / MILLISECONDS_PER_DAY);
 }
 
@@ -491,7 +491,7 @@ function getActualActualYearFraction(start: Date, end: Date): number {
   return dayCount / (spanDays / yearSpan);
 }
 
-function getUsThirty360DayCount(start: Date, end: Date): number {
+export function getUsThirty360DayCount(start: Date, end: Date): number {
   let startDay = start.getUTCDate();
   const startMonth = start.getUTCMonth() + 1;
   const startYear = start.getUTCFullYear();
@@ -544,7 +544,7 @@ function getEuropeanThirty360DayCount(start: Date, end: Date): number {
   );
 }
 
-function getYearFraction(start: Date, end: Date, basis: number): number {
+export function getYearFraction(start: Date, end: Date, basis: number): number {
   const dayCount = differenceInUtcDays(start, end);
   switch (basis) {
     case 0:

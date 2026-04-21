@@ -14,7 +14,11 @@ import {
 } from "../function-runner";
 import { coerceScalarToNumeric, coerceToNumeric } from "../coercion";
 import { collectNumbers } from "./shared";
-import { isArrayLikeValue, type FormulaResult } from "../reference-value";
+import {
+  createArrayValue,
+  isArrayLikeValue,
+  type FormulaResult,
+} from "../reference-value";
 import type { NumericValue } from "../../numeric";
 
 // ---------------------------------------------------------------------------
@@ -475,6 +479,52 @@ const trimmeanFn = defineCollectedDescriptiveFunction<number[]>(
 );
 
 // ---------------------------------------------------------------------------
+// MODE.MULT — array-native: vertical spill of every value tied for the
+// highest frequency, in first-seen order. #N/A when no duplicates exist.
+// ---------------------------------------------------------------------------
+const modeMultFn: FormulaFunctionDefinition = {
+  id: "mode.mult",
+  canonicalName: "MODE.MULT",
+  category: "statistics",
+  localizedNames: { en: ["MODE.MULT"], fr: ["MODE.MULTIPLE", "MODE.MULT"] },
+  impl(args, ctx, evaluate) {
+    if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
+    const nums = collectNumbers(args, ctx, evaluate);
+    if (isError(nums)) return nums;
+    if (nums.length === 0) return new SpreadsheetError(ErrorType.NA);
+
+    const xs = toFloats(nums, ctx);
+
+    // Preserve first-seen order for tie resolution.
+    const freq = new Map<number, number>();
+    const order: number[] = [];
+    for (const x of xs) {
+      if (!freq.has(x)) {
+        order.push(x);
+        freq.set(x, 0);
+      }
+      freq.set(x, (freq.get(x) as number) + 1);
+    }
+
+    let maxFreq = 0;
+    for (const v of order) {
+      const f = freq.get(v) as number;
+      if (f > maxFreq) maxFreq = f;
+    }
+
+    if (maxFreq < 2) return new SpreadsheetError(ErrorType.NA);
+
+    const modes = order.filter((v) => freq.get(v) === maxFreq);
+    const values: CellValue[][] = modes.map((m) => [ctx.numeric.fromNumber(m)]);
+    return createArrayValue({
+      height: modes.length,
+      width: 1,
+      values,
+    });
+  },
+};
+
+// ---------------------------------------------------------------------------
 // Export
 // ---------------------------------------------------------------------------
 export const STATISTICS_DESCRIPTIVE_FUNCTIONS: FormulaFunctionDefinition[] = [
@@ -491,4 +541,5 @@ export const STATISTICS_DESCRIPTIVE_FUNCTIONS: FormulaFunctionDefinition[] = [
   skewPFn,
   kurtFn,
   trimmeanFn,
+  modeMultFn,
 ];

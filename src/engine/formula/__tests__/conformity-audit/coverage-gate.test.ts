@@ -42,6 +42,14 @@ const batches: Array<{ doc: string; test: string }> = [
   { doc: "batch-29-database.md", test: "database.test.ts" },
   { doc: "batch-30-statistics-trend.md", test: "statistics-regression.test.ts" },
   { doc: "batch-31-statistics-distributions-core.md", test: "statistics-distributions-core.test.ts" },
+  { doc: "batch-32-financial-discount-treasury.md", test: "financial-discount-treasury.test.ts" },
+  { doc: "batch-33-statistics-easy.md", test: "statistics-easy.test.ts" },
+  { doc: "batch-34-financial-iterative-cashflow.md", test: "financial-iterative-cashflow.test.ts" },
+  { doc: "batch-35-statistics-beta-gamma.md", test: "statistics-beta-gamma.test.ts" },
+  { doc: "batch-36-financial-coupon-schedule-duration.md", test: "financial-coupon-schedule-duration.test.ts" },
+  { doc: "batch-37-statistics-chi-f.md", test: "statistics-chi-f.test.ts" },
+  { doc: "batch-38-statistics-t-lognorm-discrete.md", test: "statistics-t-lognorm-discrete.test.ts" },
+  { doc: "batch-39-financial-pricing-accrual-odd-coupon.md", test: "financial-pricing-accrual-odd-coupon.test.ts" },
 ];
 
 function stripBackticks(s: string): string {

@@ -4,12 +4,18 @@ import type {
   FormulaFunctionParameter,
 } from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
-import { isTruthyValue } from "../coercion";
+import { coerceScalarToNumeric, isTruthyValue } from "../coercion";
+import { isArrayLikeValue, type FormulaResult } from "../reference-value";
 import {
   createVectorizedFunctionImplementation,
   defineVectorizedFormulaFunction,
   type VectorizedFormulaFunctionArgument,
 } from "../function-runner";
+import {
+  getUtcDateFromSerial,
+  getWholeDateSerialArg,
+  getYearFraction,
+} from "./date";
 
 type FinancialEvalContext = Parameters<FormulaFunctionDefinition["impl"]>[1];
 type FinancialDepreciationFunctionBase = Omit<FormulaFunctionDefinition, "impl" | "parameters">;
@@ -35,6 +41,92 @@ function defineVectorizedFinancialDepreciationFunction(
   ) => CellValue,
 ): FormulaFunctionDefinition {
   return defineVectorizedFormulaFunction<FinancialEvalContext>(definition, implementation);
+}
+
+/**
+ * Scalar-only adapter for 7+-argument functions (AMORDEGRC, AMORLINC). The
+ * shared vectorized helpers top out at 6 params; these functions are rare
+ * enough that Excel's documented scalar-call convention (top-left of any
+ * accidental array argument) is sufficient.
+ */
+function defineScalarFinancialDepreciationFunction(
+  definition: FinancialDepreciationFunctionBase & {
+    parameters: readonly FormulaFunctionParameter[];
+  },
+  implementation: (
+    args: readonly VectorizedFormulaFunctionArgument[],
+    ctx: FinancialEvalContext,
+  ) => CellValue,
+): FormulaFunctionDefinition {
+  const { parameters, ...rest } = definition;
+  return {
+    ...rest,
+    parameters,
+    impl: (args, ctx, evaluate) => {
+      const requiredCount = parameters.filter(
+        (p) => !p.optional && p.defaultValue === undefined,
+      ).length;
+      if (args.length < requiredCount || args.length > parameters.length) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+      const resolved: VectorizedFormulaFunctionArgument[] = [];
+      for (let i = 0; i < parameters.length; i += 1) {
+        const p = parameters[i];
+        let raw: FormulaResult;
+        if (i < args.length) {
+          if (args[i]?.type === "omitted" && p.defaultValue !== undefined) {
+            raw = typeof p.defaultValue === "number"
+              ? ctx.numeric.fromNumber(p.defaultValue)
+              : p.defaultValue;
+          } else if (args[i]?.type === "omitted" && p.optional) {
+            raw = null;
+          } else {
+            raw = evaluate(args[i], ctx);
+          }
+        } else if (p.defaultValue !== undefined) {
+          raw = typeof p.defaultValue === "number"
+            ? ctx.numeric.fromNumber(p.defaultValue)
+            : p.defaultValue;
+        } else {
+          raw = null;
+        }
+        if (isError(raw)) return raw;
+        let scalar: CellValue;
+        if (isArrayLikeValue(raw)) {
+          scalar = raw.values[0]?.[0] ?? null;
+        } else {
+          scalar = raw as CellValue;
+        }
+        const kind = p.kind ?? "scalar";
+        if (kind === "scalar") {
+          resolved.push(scalar);
+          continue;
+        }
+        if (kind === "strict-approx-number") {
+          if (typeof scalar === "boolean" || typeof scalar === "string") {
+            return new SpreadsheetError(ErrorType.VALUE);
+          }
+          const numeric = coerceScalarToNumeric(scalar, ctx.numeric);
+          if (isError(numeric)) return numeric;
+          resolved.push(ctx.numeric.toApproxNumber(numeric));
+          continue;
+        }
+        const numeric = coerceScalarToNumeric(scalar, ctx.numeric);
+        if (isError(numeric)) return numeric;
+        switch (kind) {
+          case "approx-number":
+            resolved.push(ctx.numeric.toApproxNumber(numeric));
+            break;
+          case "count":
+            resolved.push(Math.trunc(ctx.numeric.toApproxNumber(numeric)));
+            break;
+          default:
+            resolved.push(scalar);
+        }
+      }
+      return implementation(resolved, ctx);
+    },
+  };
 }
 
 /**
@@ -391,4 +483,226 @@ export const FINANCIAL_DEPRECIATION_FUNCTIONS: FormulaFunctionDefinition[] = [
       return vectorizedVdbImplementation(args.slice(0, 6), ctx, evaluate);
     },
   },
+  defineScalarFinancialDepreciationFunction(
+    {
+      id: "amordegrc",
+      canonicalName: "AMORDEGRC",
+      category: "financial",
+      localizedNames: {
+        en: ["AMORDEGRC"],
+        fr: ["AMORDEGRC"],
+      },
+      parameters: [
+        { kind: "strict-approx-number" },
+        {},
+        {},
+        { kind: "strict-approx-number" },
+        { kind: "count" },
+        { kind: "strict-approx-number" },
+        { kind: "count", optional: true, defaultValue: 0 },
+      ],
+    },
+    ([cost, datePurchased, firstPeriod, salvage, period, rate, basis], ctx) => {
+      const result = computeAmorDegrc(
+        cost as number,
+        datePurchased as CellValue,
+        firstPeriod as CellValue,
+        salvage as number,
+        period as number,
+        rate as number,
+        basis as number,
+        ctx,
+      );
+      if (typeof result !== "number") return result;
+      return toFiniteNumericResult(result, ctx);
+    },
+  ),
+  defineScalarFinancialDepreciationFunction(
+    {
+      id: "amorlinc",
+      canonicalName: "AMORLINC",
+      category: "financial",
+      localizedNames: {
+        en: ["AMORLINC"],
+        fr: ["AMORLINC"],
+      },
+      parameters: [
+        { kind: "strict-approx-number" },
+        {},
+        {},
+        { kind: "strict-approx-number" },
+        { kind: "count" },
+        { kind: "strict-approx-number" },
+        { kind: "count", optional: true, defaultValue: 0 },
+      ],
+    },
+    ([cost, datePurchased, firstPeriod, salvage, period, rate, basis], ctx) => {
+      const result = computeAmorLinc(
+        cost as number,
+        datePurchased as CellValue,
+        firstPeriod as CellValue,
+        salvage as number,
+        period as number,
+        rate as number,
+        basis as number,
+        ctx,
+      );
+      if (typeof result !== "number") return result;
+      return toFiniteNumericResult(result, ctx);
+    },
+  ),
 ];
+
+/**
+ * French-fiscal accelerated depreciation. Life = 1/rate; MS defines
+ * coefficients only for life ∈ [3,5) → 1.5, [5,7) → 2, life > 6 → 2.5.
+ * Values in the gaps (0,3) or (4,5] return #NUM!. AMORDEGRC uses basis
+ * 0/1/3/4 (not 2) with the same day-count conventions as AMORLINC.
+ *
+ * Each period's depreciation is floored to an integer (Excel's
+ * documented behavior); final two periods accelerate to 50/50 of the
+ * remaining depreciable amount.
+ */
+function computeAmorDegrc(
+  cost: number,
+  datePurchasedValue: CellValue,
+  firstPeriodValue: CellValue,
+  salvage: number,
+  period: number,
+  rate: number,
+  basis: number,
+  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
+): number | SpreadsheetError {
+  if (cost <= 0 || salvage < 0 || rate <= 0 || period < 0) {
+    return new SpreadsheetError(ErrorType.NUM);
+  }
+  if (basis === 2 || !Number.isFinite(basis) || basis < 0 || basis > 4) {
+    return new SpreadsheetError(ErrorType.NUM);
+  }
+  const life = 1 / rate;
+  const coefficient = lifeCoefficient(life);
+  if (coefficient === null) return new SpreadsheetError(ErrorType.NUM);
+
+  const purchaseSerial = getWholeDateSerialArg(datePurchasedValue, ctx);
+  if (isError(purchaseSerial)) return purchaseSerial;
+  const firstSerial = getWholeDateSerialArg(firstPeriodValue, ctx);
+  if (isError(firstSerial)) return firstSerial;
+  if (purchaseSerial > firstSerial) return new SpreadsheetError(ErrorType.NUM);
+
+  const purchaseDate = getUtcDateFromSerial(purchaseSerial);
+  const firstPeriodDate = getUtcDateFromSerial(firstSerial);
+  const firstFraction = getYearFraction(purchaseDate, firstPeriodDate, basis);
+  const effectiveRate = rate * coefficient;
+
+  let remaining = cost;
+  const periodIndex = Math.floor(period);
+  let penultimateApplied = false;
+  // Period 0 = first prorated period; subsequent periods apply effectiveRate
+  // to the running book value. Excel rounds each result via floor (approxFloor).
+  // Excel's final-two-period acceleration: once applying the normal deprec
+  // would leave so little depreciable room that the next period's normal
+  // deprec would overshoot salvage, take 50% of the remaining depreciable
+  // amount this period (penultimate) and 100% of the residual next period.
+  for (let p = 0; ; p += 1) {
+    const remainingDepreciable = Math.max(0, remaining - salvage);
+    if (remainingDepreciable <= 0) return 0;
+
+    let dep: number;
+    if (penultimateApplied) {
+      dep = remainingDepreciable;
+    } else {
+      const normalDep = p === 0
+        ? Math.floor(cost * effectiveRate * firstFraction)
+        : Math.floor(remaining * effectiveRate);
+      const bookAfter = remaining - normalDep;
+      const nextDep = Math.floor(bookAfter * effectiveRate);
+      const overshoot = bookAfter - salvage < nextDep || nextDep <= 0;
+      if (overshoot && normalDep < remainingDepreciable) {
+        dep = Math.floor(remainingDepreciable / 2);
+        penultimateApplied = true;
+      } else if (normalDep > remainingDepreciable) {
+        dep = remainingDepreciable;
+      } else {
+        dep = normalDep;
+      }
+    }
+
+    if (p === periodIndex) return dep;
+    remaining -= dep;
+    if (dep <= 0) return 0;
+    if (p > 1000) return new SpreadsheetError(ErrorType.NUM);
+  }
+}
+
+/**
+ * French-fiscal linear depreciation. Annual amount = cost · rate (not
+ * (cost − salvage) · rate — MS docs pin this against the raw cost).
+ * First period is prorated by the year-fraction from date_purchased to
+ * first_period under the selected basis. Depreciation stops when the
+ * remaining book value hits salvage; the final period delivers exactly
+ * the residual.
+ */
+function computeAmorLinc(
+  cost: number,
+  datePurchasedValue: CellValue,
+  firstPeriodValue: CellValue,
+  salvage: number,
+  period: number,
+  rate: number,
+  basis: number,
+  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
+): number | SpreadsheetError {
+  if (cost <= 0 || salvage < 0 || rate <= 0 || period < 0) {
+    return new SpreadsheetError(ErrorType.NUM);
+  }
+  if (basis === 2 || !Number.isFinite(basis) || basis < 0 || basis > 4) {
+    return new SpreadsheetError(ErrorType.NUM);
+  }
+  const purchaseSerial = getWholeDateSerialArg(datePurchasedValue, ctx);
+  if (isError(purchaseSerial)) return purchaseSerial;
+  const firstSerial = getWholeDateSerialArg(firstPeriodValue, ctx);
+  if (isError(firstSerial)) return firstSerial;
+  if (purchaseSerial > firstSerial) return new SpreadsheetError(ErrorType.NUM);
+
+  const purchaseDate = getUtcDateFromSerial(purchaseSerial);
+  const firstPeriodDate = getUtcDateFromSerial(firstSerial);
+  const firstFraction = getYearFraction(purchaseDate, firstPeriodDate, basis);
+
+  const annual = cost * rate;
+  const firstAmount = annual * firstFraction;
+  const target = cost - salvage;
+  const periodIndex = Math.floor(period);
+
+  let cumulative = firstAmount;
+  if (periodIndex === 0) {
+    return Math.min(firstAmount, target);
+  }
+  for (let p = 1; ; p += 1) {
+    if (cumulative >= target) {
+      return 0;
+    }
+    const remaining = target - cumulative;
+    const amount = Math.min(annual, remaining);
+    if (p === periodIndex) return amount;
+    cumulative += amount;
+    if (p > 1000) return new SpreadsheetError(ErrorType.NUM);
+  }
+}
+
+/**
+ * AMORDEGRC life-coefficient table per MS docs. Gaps return #NUM!:
+ *   (0, 3] ∪ {4} ∪ (4, 5) → undefined.
+ * Documented buckets:
+ *   life ∈ (3, 4)  → 1.5
+ *   life ∈ [5, 6]  → 2
+ *   life > 6       → 2.5
+ * MS's "between 3 and 4" is strict (open interval) — life == 4 exactly falls
+ * into the undefined (4,5] gap that yields #NUM!.
+ */
+function lifeCoefficient(life: number): number | null {
+  if (!Number.isFinite(life) || life <= 0) return null;
+  if (life > 3 && life < 4) return 1.5;
+  if (life >= 5 && life <= 6) return 2;
+  if (life > 6) return 2.5;
+  return null;
+}
