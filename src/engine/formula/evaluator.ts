@@ -3,6 +3,7 @@ import type { CellRef } from "../core/types";
 import type { CellValue } from "../core/types";
 import { SpreadsheetError, ErrorType, isError } from "../core/errors";
 import { getFunctionDefinition } from "./functions";
+import { executeFormulaFunction } from "./function-runner";
 import { liftBinary } from "./array-lifting";
 import { extractLambdaDefinition, invokeLambda } from "./lambda";
 import {
@@ -173,7 +174,7 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
         if (!definition) {
           return new SpreadsheetError(ErrorType.NAME, `Unknown function: ${node.sourceName}`);
         }
-        return definition.impl(node.args, ctx, evaluate);
+        return executeFormulaFunction(definition, node.args, ctx, evaluate);
       }
 
       case "call": {

@@ -1,8 +1,12 @@
 import type { CellValue } from "../../core/types";
-import type { FormulaFunctionDefinition } from "../function-definition";
+import type {
+  FormulaFunctionDefinition,
+  FormulaFunctionParameter,
+} from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
-import { liftBinary, liftTernary, liftUnary } from "../array-lifting";
+import { liftTernary } from "../array-lifting";
 import { coerceScalarToNumeric, coerceToNumeric } from "../coercion";
+import { createVectorizedFunctionImplementation } from "../function-runner";
 import { isNumericValue, type NumericValue } from "../../numeric";
 import { collectNumbers } from "./shared";
 import { isArrayLikeValue, type FormulaResult } from "../reference-value";
@@ -61,88 +65,6 @@ function getScalarApproxNumberArg(
   return ctx.numeric.toApproxNumber(numeric);
 }
 
-function getScalarCountArg(
-  value: CellValue,
-  ctx: MathEvalContext,
-): number | SpreadsheetError {
-  const numeric = getScalarNumericArg(value, ctx);
-  if (isError(numeric)) return numeric;
-  return Math.trunc(ctx.numeric.toApproxNumber(numeric));
-}
-
-function getScalarTruncatedArg(
-  value: CellValue,
-  ctx: MathEvalContext,
-): number | SpreadsheetError {
-  const approxValue = getScalarApproxNumberArg(value, ctx);
-  if (isError(approxValue)) return approxValue;
-  return Math.trunc(approxValue);
-}
-
-function getScalarNonNegativeTruncatedArg(
-  value: CellValue,
-  ctx: MathEvalContext,
-): number | SpreadsheetError {
-  const approxValue = getScalarApproxNumberArg(value, ctx);
-  if (isError(approxValue)) return approxValue;
-  if (approxValue < 0) return new SpreadsheetError(ErrorType.NUM);
-  return Math.trunc(approxValue);
-}
-
-function liftUnaryNumeric(
-  value: FormulaResult,
-  ctx: MathEvalContext,
-  mapNumeric: (value: NumericValue) => CellValue,
-): FormulaResult {
-  return liftUnary(value, (cell) => {
-    const numeric = getScalarNumericArg(cell, ctx);
-    if (isError(numeric)) return numeric;
-    return mapNumeric(numeric);
-  });
-}
-
-function liftUnaryApproxNumber(
-  value: FormulaResult,
-  ctx: MathEvalContext,
-  mapApproxValue: (value: number) => CellValue,
-): FormulaResult {
-  return liftUnary(value, (cell) => {
-    const approxValue = getScalarApproxNumberArg(cell, ctx);
-    if (isError(approxValue)) return approxValue;
-    return mapApproxValue(approxValue);
-  });
-}
-
-function liftBinaryNumeric(
-  left: FormulaResult,
-  right: FormulaResult,
-  ctx: MathEvalContext,
-  mapCell: (left: NumericValue, right: NumericValue) => CellValue,
-): FormulaResult {
-  return liftBinary(left, right, (leftCell, rightCell) => {
-    const leftNumeric = getScalarNumericArg(leftCell, ctx);
-    if (isError(leftNumeric)) return leftNumeric;
-    const rightNumeric = getScalarNumericArg(rightCell, ctx);
-    if (isError(rightNumeric)) return rightNumeric;
-    return mapCell(leftNumeric, rightNumeric);
-  });
-}
-
-function liftBinaryApproxNumbers(
-  left: FormulaResult,
-  right: FormulaResult,
-  ctx: MathEvalContext,
-  mapCell: (left: number, right: number) => CellValue,
-): FormulaResult {
-  return liftBinary(left, right, (leftCell, rightCell) => {
-    const leftApproxValue = getScalarApproxNumberArg(leftCell, ctx);
-    if (isError(leftApproxValue)) return leftApproxValue;
-    const rightApproxValue = getScalarApproxNumberArg(rightCell, ctx);
-    if (isError(rightApproxValue)) return rightApproxValue;
-    return mapCell(leftApproxValue, rightApproxValue);
-  });
-}
-
 function liftTernaryApproxNumbers(
   first: FormulaResult,
   second: FormulaResult,
@@ -158,36 +80,6 @@ function liftTernaryApproxNumbers(
     const thirdApproxValue = getScalarApproxNumberArg(thirdCell, ctx);
     if (isError(thirdApproxValue)) return thirdApproxValue;
     return mapCell(firstApproxValue, secondApproxValue, thirdApproxValue);
-  });
-}
-
-function liftBinaryNumericAndDigits(
-  value: FormulaResult,
-  digits: FormulaResult,
-  ctx: MathEvalContext,
-  mapCell: (value: NumericValue, digits: number) => CellValue,
-): FormulaResult {
-  return liftBinary(value, digits, (valueCell, digitsCell) => {
-    const numeric = getScalarNumericArg(valueCell, ctx);
-    if (isError(numeric)) return numeric;
-    const digitCount = getScalarCountArg(digitsCell, ctx);
-    if (isError(digitCount)) return digitCount;
-    return mapCell(numeric, digitCount);
-  });
-}
-
-function liftBinaryApproxNumberAndDigits(
-  value: FormulaResult,
-  digits: FormulaResult,
-  ctx: MathEvalContext,
-  mapCell: (value: number, digits: number) => CellValue,
-): FormulaResult {
-  return liftBinary(value, digits, (valueCell, digitsCell) => {
-    const approxValue = getScalarApproxNumberArg(valueCell, ctx);
-    if (isError(approxValue)) return approxValue;
-    const digitCount = getScalarCountArg(digitsCell, ctx);
-    if (isError(digitCount)) return digitCount;
-    return mapCell(approxValue, digitCount);
   });
 }
 
@@ -488,637 +380,688 @@ function bitwiseShift(
   return ctx.numeric.fromNumber(Number(result));
 }
 
+type MathFunctionBase = Omit<FormulaFunctionDefinition, "impl" | "parameters">;
+
+function defineVectorizedMathFunction(
+  definition: MathFunctionBase & {
+    parameters?: readonly FormulaFunctionParameter[];
+  },
+  implementation: (
+    args: readonly (CellValue | NumericValue | number)[],
+    ctx: MathEvalContext,
+  ) => CellValue,
+): FormulaFunctionDefinition {
+  return {
+    ...definition,
+    impl: createVectorizedFunctionImplementation({
+      parameters: definition.parameters ?? [],
+      implementation: (args, ctx) => implementation(args, ctx as MathEvalContext),
+    }),
+  };
+}
+
+function defineUnaryNumericMathFunction(
+  definition: MathFunctionBase,
+  implementation: (value: NumericValue, ctx: MathEvalContext) => CellValue,
+): FormulaFunctionDefinition {
+  return defineVectorizedMathFunction(
+    {
+      ...definition,
+      parameters: [{ kind: "numeric" }],
+    },
+    ([value], ctx) => implementation(value as NumericValue, ctx),
+  );
+}
+
+function defineUnaryApproxMathFunction(
+  definition: MathFunctionBase,
+  implementation: (value: number, ctx: MathEvalContext) => CellValue,
+): FormulaFunctionDefinition {
+  return defineVectorizedMathFunction(
+    {
+      ...definition,
+      parameters: [{ kind: "approx-number" }],
+    },
+    ([value], ctx) => implementation(value as number, ctx),
+  );
+}
+
+function defineUnaryNonNegativeTruncatedMathFunction(
+  definition: MathFunctionBase,
+  implementation: (value: number, ctx: MathEvalContext) => CellValue,
+): FormulaFunctionDefinition {
+  return defineVectorizedMathFunction(
+    {
+      ...definition,
+      parameters: [{ kind: "non-negative-truncated" }],
+    },
+    ([value], ctx) => implementation(value as number, ctx),
+  );
+}
+
+function defineBinaryNumericMathFunction(
+  definition: MathFunctionBase,
+  implementation: (left: NumericValue, right: NumericValue, ctx: MathEvalContext) => CellValue,
+): FormulaFunctionDefinition {
+  return defineVectorizedMathFunction(
+    {
+      ...definition,
+      parameters: [{ kind: "numeric" }, { kind: "numeric" }],
+    },
+    ([left, right], ctx) => implementation(left as NumericValue, right as NumericValue, ctx),
+  );
+}
+
+function defineBinaryApproxMathFunction(
+  definition: MathFunctionBase & {
+    parameters?: readonly FormulaFunctionParameter[];
+  },
+  implementation: (left: number, right: number, ctx: MathEvalContext) => CellValue,
+): FormulaFunctionDefinition {
+  return defineVectorizedMathFunction(
+    {
+      ...definition,
+      parameters: definition.parameters ?? [
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+      ],
+    },
+    ([left, right], ctx) => implementation(left as number, right as number, ctx),
+  );
+}
+
+function defineTernaryApproxMathFunction(
+  definition: MathFunctionBase & {
+    parameters?: readonly FormulaFunctionParameter[];
+  },
+  implementation: (
+    first: number,
+    second: number,
+    third: number,
+    ctx: MathEvalContext,
+  ) => CellValue,
+): FormulaFunctionDefinition {
+  return defineVectorizedMathFunction(
+    {
+      ...definition,
+      parameters: definition.parameters ?? [
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+      ],
+    },
+    ([first, second, third], ctx) => implementation(
+      first as number,
+      second as number,
+      third as number,
+      ctx,
+    ),
+  );
+}
+
+function defineBinaryApproxDigitsMathFunction(
+  definition: MathFunctionBase & {
+    parameters?: readonly FormulaFunctionParameter[];
+  },
+  implementation: (value: number, digits: number, ctx: MathEvalContext) => CellValue,
+): FormulaFunctionDefinition {
+  return defineVectorizedMathFunction(
+    {
+      ...definition,
+      parameters: definition.parameters ?? [
+        { kind: "approx-number" },
+        { kind: "count" },
+      ],
+    },
+    ([value, digits], ctx) => implementation(value as number, digits as number, ctx),
+  );
+}
+
+function defineBinaryNumericDigitsMathFunction(
+  definition: MathFunctionBase & {
+    parameters?: readonly FormulaFunctionParameter[];
+  },
+  implementation: (value: NumericValue, digits: number, ctx: MathEvalContext) => CellValue,
+): FormulaFunctionDefinition {
+  return defineVectorizedMathFunction(
+    {
+      ...definition,
+      parameters: definition.parameters ?? [
+        { kind: "numeric" },
+        { kind: "count" },
+      ],
+    },
+    ([value, digits], ctx) => implementation(value as NumericValue, digits as number, ctx),
+  );
+}
+
 export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
-  {
-    id: "abs",
-    canonicalName: "ABS",
-    category: "math",
-    localizedNames: {
-      en: ["ABS"],
-      fr: ["ABS"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnaryNumeric(value, ctx, (numeric) => ctx.numeric.abs(numeric));
-    },
-  },
-  {
-    id: "acos",
-    canonicalName: "ACOS",
-    category: "math",
-    localizedNames: {
-      en: ["ACOS"],
-      fr: ["ACOS"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnaryApproxNumber(value, ctx, (approxValue) => {
-        if (approxValue < -1 || approxValue > 1) return new SpreadsheetError(ErrorType.NUM);
-        return toFiniteResult(Math.acos(approxValue), ctx);
-      });
-    },
-  },
-  {
-    id: "acosh",
-    canonicalName: "ACOSH",
-    category: "math",
-    localizedNames: {
-      en: ["ACOSH"],
-      fr: ["ACOSH"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnaryApproxNumber(value, ctx, (approxValue) => {
-        if (approxValue < 1) return new SpreadsheetError(ErrorType.NUM);
-        return toFiniteResult(Math.acosh(approxValue), ctx);
-      });
-    },
-  },
-  {
-    id: "acot",
-    canonicalName: "ACOT",
-    category: "math",
-    localizedNames: {
-      en: ["ACOT"],
-      fr: ["ACOT"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnaryApproxNumber(
-        value,
-        ctx,
-        (approxValue) => toFiniteResult(Math.atan2(1, approxValue), ctx),
-      );
-    },
-  },
-  {
-    id: "acoth",
-    canonicalName: "ACOTH",
-    category: "math",
-    localizedNames: {
-      en: ["ACOTH"],
-      fr: ["ACOTH"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnaryApproxNumber(value, ctx, (approxValue) => {
-        if (Math.abs(approxValue) <= 1) return new SpreadsheetError(ErrorType.NUM);
-        return toFiniteResult(0.5 * Math.log((approxValue + 1) / (approxValue - 1)), ctx);
-      });
-    },
-  },
-  {
-    id: "asin",
-    canonicalName: "ASIN",
-    category: "math",
-    localizedNames: {
-      en: ["ASIN"],
-      fr: ["ASIN"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnaryApproxNumber(value, ctx, (approxValue) => {
-        if (approxValue < -1 || approxValue > 1) return new SpreadsheetError(ErrorType.NUM);
-        return toFiniteResult(Math.asin(approxValue), ctx);
-      });
-    },
-  },
-  {
-    id: "asinh",
-    canonicalName: "ASINH",
-    category: "math",
-    localizedNames: {
-      en: ["ASINH"],
-      fr: ["ASINH"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnaryApproxNumber(
-        value,
-        ctx,
-        (approxValue) => toFiniteResult(Math.asinh(approxValue), ctx),
-      );
-    },
-  },
-  {
-    id: "atan",
-    canonicalName: "ATAN",
-    category: "math",
-    localizedNames: {
-      en: ["ATAN"],
-      fr: ["ATAN"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnaryApproxNumber(
-        value,
-        ctx,
-        (approxValue) => toFiniteResult(Math.atan(approxValue), ctx),
-      );
-    },
-  },
-  {
-    id: "atan2",
-    canonicalName: "ATAN2",
-    category: "math",
-    localizedNames: {
-      en: ["ATAN2"],
-      fr: ["ATAN2"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const x = evaluate(args[0], ctx);
-      const y = evaluate(args[1], ctx);
-      return liftBinaryApproxNumbers(x, y, ctx, (approxX, approxY) => {
-        if (approxX === 0 && approxY === 0) return new SpreadsheetError(ErrorType.DIV0);
-        return toFiniteResult(Math.atan2(approxY, approxX), ctx);
-      });
-    },
-  },
-  {
-    id: "atanh",
-    canonicalName: "ATANH",
-    category: "math",
-    localizedNames: {
-      en: ["ATANH"],
-      fr: ["ATANH"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnaryApproxNumber(value, ctx, (approxValue) => {
-        if (approxValue <= -1 || approxValue >= 1) return new SpreadsheetError(ErrorType.NUM);
-        return toFiniteResult(Math.atanh(approxValue), ctx);
-      });
-    },
-  },
-  {
-    id: "degrees",
-    canonicalName: "DEGREES",
-    category: "math",
-    localizedNames: {
-      en: ["DEGREES"],
-      fr: ["DEGRES"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const angle = evaluate(args[0], ctx);
-      return liftUnaryApproxNumber(
-        angle,
-        ctx,
-        (approxAngle) => toFiniteResult((approxAngle * 180) / Math.PI, ctx),
-      );
-    },
-  },
-  {
-    id: "cos",
-    canonicalName: "COS",
-    category: "math",
-    localizedNames: {
-      en: ["COS"],
-      fr: ["COS"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const angle = evaluate(args[0], ctx);
-      return liftUnaryApproxNumber(
-        angle,
-        ctx,
-        (approxAngle) => toFiniteResult(Math.cos(approxAngle), ctx),
-      );
-    },
-  },
-  {
-    id: "cosh",
-    canonicalName: "COSH",
-    category: "math",
-    localizedNames: {
-      en: ["COSH"],
-      fr: ["COSH"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnaryApproxNumber(
-        value,
-        ctx,
-        (approxValue) => toFiniteResult(Math.cosh(approxValue), ctx),
-      );
-    },
-  },
-  {
-    id: "cot",
-    canonicalName: "COT",
-    category: "math",
-    localizedNames: {
-      en: ["COT"],
-      fr: ["COT"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const angle = evaluate(args[0], ctx);
-      return liftUnaryApproxNumber(angle, ctx, (approxAngle) => {
-        if (Math.abs(approxAngle) >= RECIPROCAL_TRIG_MAX_ABS) return new SpreadsheetError(ErrorType.NUM);
-        if (isNearMultipleOfPi(approxAngle)) return new SpreadsheetError(ErrorType.DIV0);
-        return toFiniteResult(Math.cos(approxAngle) / Math.sin(approxAngle), ctx);
-      });
-    },
-  },
-  {
-    id: "coth",
-    canonicalName: "COTH",
-    category: "math",
-    localizedNames: {
-      en: ["COTH"],
-      fr: ["COTH"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnaryApproxNumber(value, ctx, (approxValue) => {
-        if (Math.abs(approxValue) >= RECIPROCAL_TRIG_MAX_ABS) return new SpreadsheetError(ErrorType.NUM);
-        if (approxValue === 0) return new SpreadsheetError(ErrorType.DIV0);
-        return toFiniteResult(1 / Math.tanh(approxValue), ctx);
-      });
-    },
-  },
-  {
-    id: "csc",
-    canonicalName: "CSC",
-    category: "math",
-    localizedNames: {
-      en: ["CSC"],
-      fr: ["CSC"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const angle = evaluate(args[0], ctx);
-      return liftUnaryApproxNumber(angle, ctx, (approxAngle) => {
-        if (Math.abs(approxAngle) >= RECIPROCAL_TRIG_MAX_ABS) return new SpreadsheetError(ErrorType.NUM);
-        if (isNearMultipleOfPi(approxAngle)) return new SpreadsheetError(ErrorType.DIV0);
-        return toFiniteResult(1 / Math.sin(approxAngle), ctx);
-      });
-    },
-  },
-  {
-    id: "csch",
-    canonicalName: "CSCH",
-    category: "math",
-    localizedNames: {
-      en: ["CSCH"],
-      fr: ["CSCH"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnaryApproxNumber(value, ctx, (approxValue) => {
-        if (Math.abs(approxValue) >= RECIPROCAL_TRIG_MAX_ABS) return new SpreadsheetError(ErrorType.NUM);
-        if (approxValue === 0) return new SpreadsheetError(ErrorType.DIV0);
-        return toFiniteResult(1 / Math.sinh(approxValue), ctx);
-      });
-    },
-  },
-  {
-    id: "exp",
-    canonicalName: "EXP",
-    category: "math",
-    localizedNames: {
-      en: ["EXP"],
-      fr: ["EXP"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const exponent = evaluate(args[0], ctx);
-      return liftUnaryApproxNumber(
-        exponent,
-        ctx,
-        (approxExponent) => toFiniteResult(Math.exp(approxExponent), ctx),
-      );
-    },
-  },
-  {
-    id: "even",
-    canonicalName: "EVEN",
-    category: "math",
-    localizedNames: {
-      en: ["EVEN"],
-      fr: ["PAIR"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnaryApproxNumber(value, ctx, (approxValue) => (
-        toFiniteResult(roundAwayToParity(approxValue, 0), ctx)
-      ));
-    },
-  },
-  {
-    id: "ceiling",
-    canonicalName: "CEILING",
-    category: "math",
-    localizedNames: {
-      en: ["CEILING"],
-      fr: ["PLAFOND"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      const significance = evaluate(args[1], ctx);
-      return liftBinaryApproxNumbers(value, significance, ctx, (approxValue, approxSignificance) => {
-        if (isZeroish(approxValue) || isZeroish(approxSignificance)) return ctx.numeric.fromNumber(0);
-        if (hasLegacyCeilingMixedSignError(approxValue, approxSignificance)) {
-          return new SpreadsheetError(ErrorType.NUM);
-        }
-        return toFiniteResult(roundToMultiple(approxValue, approxSignificance, Math.ceil), ctx);
-      });
-    },
-  },
-  {
-    id: "ceiling_math",
-    canonicalName: "CEILING.MATH",
-    category: "math",
-    aliases: ["CEILING.MATHS"],
-    localizedNames: {
-      en: ["CEILING.MATH"],
-      fr: ["PLAFOND.MATH"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 1 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      const significance = args.length >= 2
-        ? evaluate(args[1], ctx)
-        : ctx.numeric.fromNumber(1);
-      const mode = args.length === 3
-        ? evaluate(args[2], ctx)
-        : ctx.numeric.fromNumber(0);
-      return liftTernaryApproxNumbers(value, significance, mode, ctx, (approxValue, approxSignificance, approxMode) => (
-        toFiniteResult(ceilingMath(approxValue, approxSignificance, approxMode), ctx)
-      ));
-    },
-  },
-  {
-    id: "ceiling_precise",
-    canonicalName: "CEILING.PRECISE",
-    category: "math",
-    localizedNames: {
-      en: ["CEILING.PRECISE"],
-      fr: ["PLAFOND.PRECIS"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      const significance = args.length === 2
-        ? evaluate(args[1], ctx)
-        : ctx.numeric.fromNumber(1);
-      return liftBinaryApproxNumbers(value, significance, ctx, (approxValue, approxSignificance) => (
-        toFiniteResult(preciseCeiling(approxValue, approxSignificance), ctx)
-      ));
-    },
-  },
-  {
-    id: "iso_ceiling",
-    canonicalName: "ISO.CEILING",
-    category: "math",
-    localizedNames: {
-      en: ["ISO.CEILING"],
-      fr: ["ISO.PLAFOND"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      const significance = args.length === 2
-        ? evaluate(args[1], ctx)
-        : ctx.numeric.fromNumber(1);
-      return liftBinaryApproxNumbers(value, significance, ctx, (approxValue, approxSignificance) => (
-        toFiniteResult(preciseCeiling(approxValue, approxSignificance), ctx)
-      ));
-    },
-  },
-  {
-    id: "floor",
-    canonicalName: "FLOOR",
-    category: "math",
-    localizedNames: {
-      en: ["FLOOR"],
-      fr: ["PLANCHER"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      const significance = evaluate(args[1], ctx);
-      return liftBinaryApproxNumbers(value, significance, ctx, (approxValue, approxSignificance) => {
-        if (isZeroish(approxValue) || isZeroish(approxSignificance)) return ctx.numeric.fromNumber(0);
-        if (approxValue > 0 && approxSignificance < 0) return new SpreadsheetError(ErrorType.NUM);
-        return toFiniteResult(roundToMultiple(approxValue, approxSignificance, Math.floor), ctx);
-      });
-    },
-  },
-  {
-    id: "floor_math",
-    canonicalName: "FLOOR.MATH",
-    category: "math",
-    localizedNames: {
-      en: ["FLOOR.MATH"],
-      fr: ["PLANCHER.MATH"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 1 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      const significance = args.length >= 2
-        ? evaluate(args[1], ctx)
-        : ctx.numeric.fromNumber(1);
-      const mode = args.length === 3
-        ? evaluate(args[2], ctx)
-        : ctx.numeric.fromNumber(0);
-      return liftTernaryApproxNumbers(value, significance, mode, ctx, (approxValue, approxSignificance, approxMode) => (
-        toFiniteResult(floorMath(approxValue, approxSignificance, approxMode), ctx)
-      ));
-    },
-  },
-  {
-    id: "floor_precise",
-    canonicalName: "FLOOR.PRECISE",
-    category: "math",
-    localizedNames: {
-      en: ["FLOOR.PRECISE"],
-      fr: ["PLANCHER.PRECIS"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      const significance = args.length === 2
-        ? evaluate(args[1], ctx)
-        : ctx.numeric.fromNumber(1);
-      return liftBinaryApproxNumbers(value, significance, ctx, (approxValue, approxSignificance) => (
-        toFiniteResult(preciseFloor(approxValue, approxSignificance), ctx)
-      ));
-    },
-  },
-  {
-    id: "mround",
-    canonicalName: "MROUND",
-    category: "math",
-    localizedNames: {
-      en: ["MROUND"],
-      fr: ["ARRONDI.AU.MULTIPLE"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      const multiple = evaluate(args[1], ctx);
-      return liftBinaryApproxNumbers(value, multiple, ctx, (approxValue, approxMultiple) => {
-        // Zero multiple is a domain error in Excel (#NUM!), not a silent zero.
-        if (isZeroish(approxMultiple)) return new SpreadsheetError(ErrorType.NUM);
-        if (isZeroish(approxValue)) return ctx.numeric.fromNumber(0);
-        if (approxValue * approxMultiple < 0) return new SpreadsheetError(ErrorType.NUM);
-        const absMultiple = Math.abs(approxMultiple);
-        return toFiniteResult(roundHalfAwayFromZero(approxValue / absMultiple) * absMultiple, ctx);
-      });
-    },
-  },
-  {
-    id: "fact",
-    canonicalName: "FACT",
-    category: "math",
-    localizedNames: {
-      en: ["FACT"],
-      fr: ["FACT"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnary(value, (cell) => {
-        const truncated = getScalarNonNegativeTruncatedArg(cell, ctx);
-        if (isError(truncated)) return truncated;
-        return toFiniteResult(factorial(truncated), ctx);
-      });
-    },
-  },
-  {
-    id: "factdouble",
-    canonicalName: "FACTDOUBLE",
-    category: "math",
-    localizedNames: {
-      en: ["FACTDOUBLE"],
-      fr: ["FACTDOUBLE"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnary(value, (cell) => {
-        const truncated = getScalarNonNegativeTruncatedArg(cell, ctx);
-        if (isError(truncated)) return truncated;
-        return toFiniteResult(doubleFactorial(truncated), ctx);
-      });
-    },
-  },
-  {
-    id: "combin",
-    canonicalName: "COMBIN",
-    category: "math",
-    localizedNames: {
-      en: ["COMBIN"],
-      fr: ["COMBIN"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const number = evaluate(args[0], ctx);
-      const chosen = evaluate(args[1], ctx);
-      return liftBinary(number, chosen, (numberCell, chosenCell) => {
-        const truncatedNumber = getScalarNonNegativeTruncatedArg(numberCell, ctx);
-        if (isError(truncatedNumber)) return truncatedNumber;
-        const truncatedChosen = getScalarNonNegativeTruncatedArg(chosenCell, ctx);
-        if (isError(truncatedChosen)) return truncatedChosen;
-        if (truncatedNumber < truncatedChosen) {
-          return new SpreadsheetError(ErrorType.NUM);
-        }
-        return toFiniteResult(combinations(truncatedNumber, truncatedChosen), ctx);
-      });
-    },
-  },
-  {
-    id: "combina",
-    canonicalName: "COMBINA",
-    category: "math",
-    localizedNames: {
-      en: ["COMBINA"],
-      fr: ["COMBINA"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const number = evaluate(args[0], ctx);
-      const chosen = evaluate(args[1], ctx);
-      return liftBinary(number, chosen, (numberCell, chosenCell) => {
-        const truncatedNumber = getScalarTruncatedArg(numberCell, ctx);
-        if (isError(truncatedNumber)) return truncatedNumber;
-        const truncatedChosen = getScalarTruncatedArg(chosenCell, ctx);
-        if (isError(truncatedChosen)) return truncatedChosen;
-        if (truncatedNumber < 0 || truncatedChosen < 0 || truncatedNumber < truncatedChosen) {
-          return new SpreadsheetError(ErrorType.NUM);
-        }
-        if (truncatedNumber === 0 && truncatedChosen === 0) {
-          return ctx.numeric.fromNumber(1);
-        }
-        return toFiniteResult(combinations(truncatedNumber + truncatedChosen - 1, truncatedChosen), ctx);
-      });
-    },
-  },
-  {
-    id: "permut",
-    canonicalName: "PERMUT",
-    category: "math",
-    localizedNames: {
-      en: ["PERMUT"],
-      fr: ["PERMUT"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const number = evaluate(args[0], ctx);
-      const chosen = evaluate(args[1], ctx);
-      return liftBinary(number, chosen, (numberCell, chosenCell) => {
-        const truncatedNumber = getScalarTruncatedArg(numberCell, ctx);
-        if (isError(truncatedNumber)) return truncatedNumber;
-        const truncatedChosen = getScalarTruncatedArg(chosenCell, ctx);
-        if (isError(truncatedChosen)) return truncatedChosen;
-        if (truncatedNumber <= 0 || truncatedChosen < 0 || truncatedNumber < truncatedChosen) {
-          return new SpreadsheetError(ErrorType.NUM);
-        }
-        return toFiniteResult(permutations(truncatedNumber, truncatedChosen), ctx);
-      });
-    },
-  },
-  {
-    id: "permutationa",
-    canonicalName: "PERMUTATIONA",
-    category: "math",
-    localizedNames: {
-      en: ["PERMUTATIONA"],
-      fr: ["PERMUTATIONA"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const number = evaluate(args[0], ctx);
-      const chosen = evaluate(args[1], ctx);
-      return liftBinary(number, chosen, (numberCell, chosenCell) => {
-        const truncatedNumber = getScalarTruncatedArg(numberCell, ctx);
-        if (isError(truncatedNumber)) return truncatedNumber;
-        const truncatedChosen = getScalarTruncatedArg(chosenCell, ctx);
-        if (isError(truncatedChosen)) return truncatedChosen;
-        if (truncatedNumber < 0 || truncatedChosen < 0 || (truncatedNumber === 0 && truncatedChosen > 0)) {
-          return new SpreadsheetError(ErrorType.NUM);
-        }
-        return toFiniteResult(Math.pow(truncatedNumber, truncatedChosen), ctx);
-      });
-    },
-  },
+  defineUnaryNumericMathFunction(
+    {
+      id: "abs",
+      canonicalName: "ABS",
+      category: "math",
+      localizedNames: {
+        en: ["ABS"],
+        fr: ["ABS"],
+      },
+    },
+    (numeric, ctx) => ctx.numeric.abs(numeric),
+  ),
+  defineUnaryApproxMathFunction(
+    {
+      id: "acos",
+      canonicalName: "ACOS",
+      category: "math",
+      localizedNames: {
+        en: ["ACOS"],
+        fr: ["ACOS"],
+      },
+    },
+    (approxValue, ctx) => {
+      if (approxValue < -1 || approxValue > 1) return new SpreadsheetError(ErrorType.NUM);
+      return toFiniteResult(Math.acos(approxValue), ctx);
+    },
+  ),
+  defineUnaryApproxMathFunction(
+    {
+      id: "acosh",
+      canonicalName: "ACOSH",
+      category: "math",
+      localizedNames: {
+        en: ["ACOSH"],
+        fr: ["ACOSH"],
+      },
+    },
+    (approxValue, ctx) => {
+      if (approxValue < 1) return new SpreadsheetError(ErrorType.NUM);
+      return toFiniteResult(Math.acosh(approxValue), ctx);
+    },
+  ),
+  defineUnaryApproxMathFunction(
+    {
+      id: "acot",
+      canonicalName: "ACOT",
+      category: "math",
+      localizedNames: {
+        en: ["ACOT"],
+        fr: ["ACOT"],
+      },
+    },
+    (approxValue, ctx) => toFiniteResult(Math.atan2(1, approxValue), ctx),
+  ),
+  defineUnaryApproxMathFunction(
+    {
+      id: "acoth",
+      canonicalName: "ACOTH",
+      category: "math",
+      localizedNames: {
+        en: ["ACOTH"],
+        fr: ["ACOTH"],
+      },
+    },
+    (approxValue, ctx) => {
+      if (Math.abs(approxValue) <= 1) return new SpreadsheetError(ErrorType.NUM);
+      return toFiniteResult(0.5 * Math.log((approxValue + 1) / (approxValue - 1)), ctx);
+    },
+  ),
+  defineUnaryApproxMathFunction(
+    {
+      id: "asin",
+      canonicalName: "ASIN",
+      category: "math",
+      localizedNames: {
+        en: ["ASIN"],
+        fr: ["ASIN"],
+      },
+    },
+    (approxValue, ctx) => {
+      if (approxValue < -1 || approxValue > 1) return new SpreadsheetError(ErrorType.NUM);
+      return toFiniteResult(Math.asin(approxValue), ctx);
+    },
+  ),
+  defineUnaryApproxMathFunction(
+    {
+      id: "asinh",
+      canonicalName: "ASINH",
+      category: "math",
+      localizedNames: {
+        en: ["ASINH"],
+        fr: ["ASINH"],
+      },
+    },
+    (approxValue, ctx) => toFiniteResult(Math.asinh(approxValue), ctx),
+  ),
+  defineUnaryApproxMathFunction(
+    {
+      id: "atan",
+      canonicalName: "ATAN",
+      category: "math",
+      localizedNames: {
+        en: ["ATAN"],
+        fr: ["ATAN"],
+      },
+    },
+    (approxValue, ctx) => toFiniteResult(Math.atan(approxValue), ctx),
+  ),
+  defineBinaryApproxMathFunction(
+    {
+      id: "atan2",
+      canonicalName: "ATAN2",
+      category: "math",
+      localizedNames: {
+        en: ["ATAN2"],
+        fr: ["ATAN2"],
+      },
+    },
+    (approxX, approxY, ctx) => {
+      if (approxX === 0 && approxY === 0) return new SpreadsheetError(ErrorType.DIV0);
+      return toFiniteResult(Math.atan2(approxY, approxX), ctx);
+    },
+  ),
+  defineUnaryApproxMathFunction(
+    {
+      id: "atanh",
+      canonicalName: "ATANH",
+      category: "math",
+      localizedNames: {
+        en: ["ATANH"],
+        fr: ["ATANH"],
+      },
+    },
+    (approxValue, ctx) => {
+      if (approxValue <= -1 || approxValue >= 1) return new SpreadsheetError(ErrorType.NUM);
+      return toFiniteResult(Math.atanh(approxValue), ctx);
+    },
+  ),
+  defineUnaryApproxMathFunction(
+    {
+      id: "degrees",
+      canonicalName: "DEGREES",
+      category: "math",
+      localizedNames: {
+        en: ["DEGREES"],
+        fr: ["DEGRES"],
+      },
+    },
+    (approxAngle, ctx) => toFiniteResult((approxAngle * 180) / Math.PI, ctx),
+  ),
+  defineUnaryApproxMathFunction(
+    {
+      id: "cos",
+      canonicalName: "COS",
+      category: "math",
+      localizedNames: {
+        en: ["COS"],
+        fr: ["COS"],
+      },
+    },
+    (approxAngle, ctx) => toFiniteResult(Math.cos(approxAngle), ctx),
+  ),
+  defineUnaryApproxMathFunction(
+    {
+      id: "cosh",
+      canonicalName: "COSH",
+      category: "math",
+      localizedNames: {
+        en: ["COSH"],
+        fr: ["COSH"],
+      },
+    },
+    (approxValue, ctx) => toFiniteResult(Math.cosh(approxValue), ctx),
+  ),
+  defineUnaryApproxMathFunction(
+    {
+      id: "cot",
+      canonicalName: "COT",
+      category: "math",
+      localizedNames: {
+        en: ["COT"],
+        fr: ["COT"],
+      },
+    },
+    (approxAngle, ctx) => {
+      if (Math.abs(approxAngle) >= RECIPROCAL_TRIG_MAX_ABS) return new SpreadsheetError(ErrorType.NUM);
+      if (isNearMultipleOfPi(approxAngle)) return new SpreadsheetError(ErrorType.DIV0);
+      return toFiniteResult(Math.cos(approxAngle) / Math.sin(approxAngle), ctx);
+    },
+  ),
+  defineUnaryApproxMathFunction(
+    {
+      id: "coth",
+      canonicalName: "COTH",
+      category: "math",
+      localizedNames: {
+        en: ["COTH"],
+        fr: ["COTH"],
+      },
+    },
+    (approxValue, ctx) => {
+      if (Math.abs(approxValue) >= RECIPROCAL_TRIG_MAX_ABS) return new SpreadsheetError(ErrorType.NUM);
+      if (approxValue === 0) return new SpreadsheetError(ErrorType.DIV0);
+      return toFiniteResult(1 / Math.tanh(approxValue), ctx);
+    },
+  ),
+  defineUnaryApproxMathFunction(
+    {
+      id: "csc",
+      canonicalName: "CSC",
+      category: "math",
+      localizedNames: {
+        en: ["CSC"],
+        fr: ["CSC"],
+      },
+    },
+    (approxAngle, ctx) => {
+      if (Math.abs(approxAngle) >= RECIPROCAL_TRIG_MAX_ABS) return new SpreadsheetError(ErrorType.NUM);
+      if (isNearMultipleOfPi(approxAngle)) return new SpreadsheetError(ErrorType.DIV0);
+      return toFiniteResult(1 / Math.sin(approxAngle), ctx);
+    },
+  ),
+  defineUnaryApproxMathFunction(
+    {
+      id: "csch",
+      canonicalName: "CSCH",
+      category: "math",
+      localizedNames: {
+        en: ["CSCH"],
+        fr: ["CSCH"],
+      },
+    },
+    (approxValue, ctx) => {
+      if (Math.abs(approxValue) >= RECIPROCAL_TRIG_MAX_ABS) return new SpreadsheetError(ErrorType.NUM);
+      if (approxValue === 0) return new SpreadsheetError(ErrorType.DIV0);
+      return toFiniteResult(1 / Math.sinh(approxValue), ctx);
+    },
+  ),
+  defineUnaryApproxMathFunction(
+    {
+      id: "exp",
+      canonicalName: "EXP",
+      category: "math",
+      localizedNames: {
+        en: ["EXP"],
+        fr: ["EXP"],
+      },
+    },
+    (approxExponent, ctx) => toFiniteResult(Math.exp(approxExponent), ctx),
+  ),
+  defineUnaryApproxMathFunction(
+    {
+      id: "even",
+      canonicalName: "EVEN",
+      category: "math",
+      localizedNames: {
+        en: ["EVEN"],
+        fr: ["PAIR"],
+      },
+    },
+    (approxValue, ctx) => toFiniteResult(roundAwayToParity(approxValue, 0), ctx),
+  ),
+  defineBinaryApproxMathFunction(
+    {
+      id: "ceiling",
+      canonicalName: "CEILING",
+      category: "math",
+      localizedNames: {
+        en: ["CEILING"],
+        fr: ["PLAFOND"],
+      },
+    },
+    (approxValue, approxSignificance, ctx) => {
+      if (isZeroish(approxValue) || isZeroish(approxSignificance)) return ctx.numeric.fromNumber(0);
+      if (hasLegacyCeilingMixedSignError(approxValue, approxSignificance)) {
+        return new SpreadsheetError(ErrorType.NUM);
+      }
+      return toFiniteResult(roundToMultiple(approxValue, approxSignificance, Math.ceil), ctx);
+    },
+  ),
+  defineTernaryApproxMathFunction(
+    {
+      id: "ceiling_math",
+      canonicalName: "CEILING.MATH",
+      category: "math",
+      aliases: ["CEILING.MATHS"],
+      localizedNames: {
+        en: ["CEILING.MATH"],
+        fr: ["PLAFOND.MATH"],
+      },
+      parameters: [
+        { kind: "approx-number" },
+        { kind: "approx-number", optional: true, defaultValue: 1 },
+        { kind: "approx-number", optional: true, defaultValue: 0 },
+      ],
+    },
+    (approxValue, approxSignificance, approxMode, ctx) => (
+      toFiniteResult(ceilingMath(approxValue, approxSignificance, approxMode), ctx)
+    ),
+  ),
+  defineBinaryApproxMathFunction(
+    {
+      id: "ceiling_precise",
+      canonicalName: "CEILING.PRECISE",
+      category: "math",
+      localizedNames: {
+        en: ["CEILING.PRECISE"],
+        fr: ["PLAFOND.PRECIS"],
+      },
+      parameters: [
+        { kind: "approx-number" },
+        { kind: "approx-number", optional: true, defaultValue: 1 },
+      ],
+    },
+    (approxValue, approxSignificance, ctx) => (
+      toFiniteResult(preciseCeiling(approxValue, approxSignificance), ctx)
+    ),
+  ),
+  defineBinaryApproxMathFunction(
+    {
+      id: "iso_ceiling",
+      canonicalName: "ISO.CEILING",
+      category: "math",
+      localizedNames: {
+        en: ["ISO.CEILING"],
+        fr: ["ISO.PLAFOND"],
+      },
+      parameters: [
+        { kind: "approx-number" },
+        { kind: "approx-number", optional: true, defaultValue: 1 },
+      ],
+    },
+    (approxValue, approxSignificance, ctx) => (
+      toFiniteResult(preciseCeiling(approxValue, approxSignificance), ctx)
+    ),
+  ),
+  defineBinaryApproxMathFunction(
+    {
+      id: "floor",
+      canonicalName: "FLOOR",
+      category: "math",
+      localizedNames: {
+        en: ["FLOOR"],
+        fr: ["PLANCHER"],
+      },
+    },
+    (approxValue, approxSignificance, ctx) => {
+      if (isZeroish(approxValue) || isZeroish(approxSignificance)) return ctx.numeric.fromNumber(0);
+      if (approxValue > 0 && approxSignificance < 0) return new SpreadsheetError(ErrorType.NUM);
+      return toFiniteResult(roundToMultiple(approxValue, approxSignificance, Math.floor), ctx);
+    },
+  ),
+  defineTernaryApproxMathFunction(
+    {
+      id: "floor_math",
+      canonicalName: "FLOOR.MATH",
+      category: "math",
+      localizedNames: {
+        en: ["FLOOR.MATH"],
+        fr: ["PLANCHER.MATH"],
+      },
+      parameters: [
+        { kind: "approx-number" },
+        { kind: "approx-number", optional: true, defaultValue: 1 },
+        { kind: "approx-number", optional: true, defaultValue: 0 },
+      ],
+    },
+    (approxValue, approxSignificance, approxMode, ctx) => (
+      toFiniteResult(floorMath(approxValue, approxSignificance, approxMode), ctx)
+    ),
+  ),
+  defineBinaryApproxMathFunction(
+    {
+      id: "floor_precise",
+      canonicalName: "FLOOR.PRECISE",
+      category: "math",
+      localizedNames: {
+        en: ["FLOOR.PRECISE"],
+        fr: ["PLANCHER.PRECIS"],
+      },
+      parameters: [
+        { kind: "approx-number" },
+        { kind: "approx-number", optional: true, defaultValue: 1 },
+      ],
+    },
+    (approxValue, approxSignificance, ctx) => (
+      toFiniteResult(preciseFloor(approxValue, approxSignificance), ctx)
+    ),
+  ),
+  defineBinaryApproxMathFunction(
+    {
+      id: "mround",
+      canonicalName: "MROUND",
+      category: "math",
+      localizedNames: {
+        en: ["MROUND"],
+        fr: ["ARRONDI.AU.MULTIPLE"],
+      },
+    },
+    (approxValue, approxMultiple, ctx) => {
+      if (isZeroish(approxMultiple)) return new SpreadsheetError(ErrorType.NUM);
+      if (isZeroish(approxValue)) return ctx.numeric.fromNumber(0);
+      if (approxValue * approxMultiple < 0) return new SpreadsheetError(ErrorType.NUM);
+      const absMultiple = Math.abs(approxMultiple);
+      return toFiniteResult(roundHalfAwayFromZero(approxValue / absMultiple) * absMultiple, ctx);
+    },
+  ),
+  defineUnaryNonNegativeTruncatedMathFunction(
+    {
+      id: "fact",
+      canonicalName: "FACT",
+      category: "math",
+      localizedNames: {
+        en: ["FACT"],
+        fr: ["FACT"],
+      },
+    },
+    (truncated, ctx) => toFiniteResult(factorial(truncated), ctx),
+  ),
+  defineUnaryNonNegativeTruncatedMathFunction(
+    {
+      id: "factdouble",
+      canonicalName: "FACTDOUBLE",
+      category: "math",
+      localizedNames: {
+        en: ["FACTDOUBLE"],
+        fr: ["FACTDOUBLE"],
+      },
+    },
+    (truncated, ctx) => toFiniteResult(doubleFactorial(truncated), ctx),
+  ),
+  defineVectorizedMathFunction(
+    {
+      id: "combin",
+      canonicalName: "COMBIN",
+      category: "math",
+      localizedNames: {
+        en: ["COMBIN"],
+        fr: ["COMBIN"],
+      },
+      parameters: [
+        { kind: "non-negative-truncated" },
+        { kind: "non-negative-truncated" },
+      ],
+    },
+    ([number, chosen], ctx) => {
+      const truncatedNumber = number as number;
+      const truncatedChosen = chosen as number;
+      if (truncatedNumber < truncatedChosen) {
+        return new SpreadsheetError(ErrorType.NUM);
+      }
+      return toFiniteResult(combinations(truncatedNumber, truncatedChosen), ctx);
+    },
+  ),
+  defineVectorizedMathFunction(
+    {
+      id: "combina",
+      canonicalName: "COMBINA",
+      category: "math",
+      localizedNames: {
+        en: ["COMBINA"],
+        fr: ["COMBINA"],
+      },
+      parameters: [
+        { kind: "truncated" },
+        { kind: "truncated" },
+      ],
+    },
+    ([number, chosen], ctx) => {
+      const truncatedNumber = number as number;
+      const truncatedChosen = chosen as number;
+      if (truncatedNumber < 0 || truncatedChosen < 0 || truncatedNumber < truncatedChosen) {
+        return new SpreadsheetError(ErrorType.NUM);
+      }
+      if (truncatedNumber === 0 && truncatedChosen === 0) {
+        return ctx.numeric.fromNumber(1);
+      }
+      return toFiniteResult(combinations(truncatedNumber + truncatedChosen - 1, truncatedChosen), ctx);
+    },
+  ),
+  defineVectorizedMathFunction(
+    {
+      id: "permut",
+      canonicalName: "PERMUT",
+      category: "math",
+      localizedNames: {
+        en: ["PERMUT"],
+        fr: ["PERMUT"],
+      },
+      parameters: [
+        { kind: "truncated" },
+        { kind: "truncated" },
+      ],
+    },
+    ([number, chosen], ctx) => {
+      const truncatedNumber = number as number;
+      const truncatedChosen = chosen as number;
+      if (truncatedNumber <= 0 || truncatedChosen < 0 || truncatedNumber < truncatedChosen) {
+        return new SpreadsheetError(ErrorType.NUM);
+      }
+      return toFiniteResult(permutations(truncatedNumber, truncatedChosen), ctx);
+    },
+  ),
+  defineVectorizedMathFunction(
+    {
+      id: "permutationa",
+      canonicalName: "PERMUTATIONA",
+      category: "math",
+      localizedNames: {
+        en: ["PERMUTATIONA"],
+        fr: ["PERMUTATIONA"],
+      },
+      parameters: [
+        { kind: "truncated" },
+        { kind: "truncated" },
+      ],
+    },
+    ([number, chosen], ctx) => {
+      const truncatedNumber = number as number;
+      const truncatedChosen = chosen as number;
+      if (truncatedNumber < 0 || truncatedChosen < 0 || (truncatedNumber === 0 && truncatedChosen > 0)) {
+        return new SpreadsheetError(ErrorType.NUM);
+      }
+      return toFiniteResult(Math.pow(truncatedNumber, truncatedChosen), ctx);
+    },
+  ),
   {
     id: "gcd",
     canonicalName: "GCD",
@@ -1228,586 +1171,456 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       return toFiniteResult(result, ctx);
     },
   },
-  {
-    id: "round",
-    canonicalName: "ROUND",
-    category: "math",
-    localizedNames: {
-      en: ["ROUND"],
-      fr: ["ARRONDI"],
+  defineBinaryNumericDigitsMathFunction(
+    {
+      id: "round",
+      canonicalName: "ROUND",
+      category: "math",
+      localizedNames: {
+        en: ["ROUND"],
+        fr: ["ARRONDI"],
+      },
+      parameters: [
+        { kind: "numeric" },
+        { kind: "count", optional: true, defaultValue: 0 },
+      ],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      const digits = args.length === 2
-        ? evaluate(args[1], ctx)
-        : ctx.numeric.fromNumber(0);
-      return liftBinaryNumericAndDigits(
-        value,
-        digits,
-        ctx,
-        (numeric, digitCount) => ctx.numeric.round(numeric, digitCount),
-      );
+    (numeric, digitCount, ctx) => ctx.numeric.round(numeric, digitCount),
+  ),
+  defineBinaryApproxDigitsMathFunction(
+    {
+      id: "rounddown",
+      canonicalName: "ROUNDDOWN",
+      category: "math",
+      localizedNames: {
+        en: ["ROUNDDOWN"],
+        fr: ["ARRONDI.INF"],
+      },
     },
-  },
-  {
-    id: "rounddown",
-    canonicalName: "ROUNDDOWN",
-    category: "math",
-    localizedNames: {
-      en: ["ROUNDDOWN"],
-      fr: ["ARRONDI.INF"],
+    (approxValue, digitCount, ctx) => toFiniteResult(roundTowardZero(approxValue, digitCount), ctx),
+  ),
+  defineBinaryApproxDigitsMathFunction(
+    {
+      id: "roundup",
+      canonicalName: "ROUNDUP",
+      category: "math",
+      localizedNames: {
+        en: ["ROUNDUP"],
+        fr: ["ARRONDI.SUP"],
+      },
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      const digits = evaluate(args[1], ctx);
-      return liftBinaryApproxNumberAndDigits(
-        value,
-        digits,
-        ctx,
-        (approxValue, digitCount) => toFiniteResult(roundTowardZero(approxValue, digitCount), ctx),
-      );
+    (approxValue, digitCount, ctx) => toFiniteResult(roundAwayFromZero(approxValue, digitCount), ctx),
+  ),
+  defineUnaryApproxMathFunction(
+    {
+      id: "ln",
+      canonicalName: "LN",
+      category: "math",
+      localizedNames: {
+        en: ["LN"],
+        fr: ["LN"],
+      },
     },
-  },
-  {
-    id: "roundup",
-    canonicalName: "ROUNDUP",
-    category: "math",
-    localizedNames: {
-      en: ["ROUNDUP"],
-      fr: ["ARRONDI.SUP"],
+    (approxValue, ctx) => {
+      if (approxValue <= 0) return new SpreadsheetError(ErrorType.NUM);
+      return toFiniteResult(Math.log(approxValue), ctx);
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      const digits = evaluate(args[1], ctx);
-      return liftBinaryApproxNumberAndDigits(
-        value,
-        digits,
-        ctx,
-        (approxValue, digitCount) => toFiniteResult(roundAwayFromZero(approxValue, digitCount), ctx),
-      );
+  ),
+  defineBinaryApproxMathFunction(
+    {
+      id: "log",
+      canonicalName: "LOG",
+      category: "math",
+      localizedNames: {
+        en: ["LOG"],
+        fr: ["LOG"],
+      },
+      parameters: [
+        { kind: "approx-number" },
+        { kind: "approx-number", optional: true, defaultValue: 10 },
+      ],
     },
-  },
-  {
-    id: "ln",
-    canonicalName: "LN",
-    category: "math",
-    localizedNames: {
-      en: ["LN"],
-      fr: ["LN"],
+    (approxValue, approxBase, ctx) => {
+      if (approxValue <= 0 || approxBase <= 0) return new SpreadsheetError(ErrorType.NUM);
+      if (approxBase === 1) return new SpreadsheetError(ErrorType.DIV0);
+      return toFiniteResult(Math.log(approxValue) / Math.log(approxBase), ctx);
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnaryApproxNumber(value, ctx, (approxValue) => {
-        if (approxValue <= 0) return new SpreadsheetError(ErrorType.NUM);
-        return toFiniteResult(Math.log(approxValue), ctx);
-      });
+  ),
+  defineUnaryApproxMathFunction(
+    {
+      id: "log10",
+      canonicalName: "LOG10",
+      category: "math",
+      localizedNames: {
+        en: ["LOG10"],
+        fr: ["LOG10"],
+      },
     },
-  },
-  {
-    id: "log",
-    canonicalName: "LOG",
-    category: "math",
-    localizedNames: {
-      en: ["LOG"],
-      fr: ["LOG"],
+    (approxValue, ctx) => {
+      if (approxValue <= 0) return new SpreadsheetError(ErrorType.NUM);
+      return toFiniteResult(Math.log10(approxValue), ctx);
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      const base = args.length === 2
-        ? evaluate(args[1], ctx)
-        : ctx.numeric.fromNumber(10);
-      return liftBinaryApproxNumbers(value, base, ctx, (approxValue, approxBase) => {
-        if (approxValue <= 0 || approxBase <= 0) return new SpreadsheetError(ErrorType.NUM);
-        if (approxBase === 1) return new SpreadsheetError(ErrorType.DIV0);
-        return toFiniteResult(Math.log(approxValue) / Math.log(approxBase), ctx);
-      });
+  ),
+  defineUnaryNumericMathFunction(
+    {
+      id: "int",
+      canonicalName: "INT",
+      category: "math",
+      localizedNames: {
+        en: ["INT"],
+        fr: ["ENT"],
+      },
     },
-  },
-  {
-    id: "log10",
-    canonicalName: "LOG10",
-    category: "math",
-    localizedNames: {
-      en: ["LOG10"],
-      fr: ["LOG10"],
+    (numeric, ctx) => ctx.numeric.floor(numeric),
+  ),
+  defineBinaryNumericMathFunction(
+    {
+      id: "mod",
+      canonicalName: "MOD",
+      category: "math",
+      localizedNames: {
+        en: ["MOD"],
+        fr: ["MOD"],
+      },
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnaryApproxNumber(value, ctx, (approxValue) => {
-        if (approxValue <= 0) return new SpreadsheetError(ErrorType.NUM);
-        return toFiniteResult(Math.log10(approxValue), ctx);
-      });
+    (dividendValue, divisorValue, ctx) => {
+      if (ctx.numeric.isZero(divisorValue)) return new SpreadsheetError(ErrorType.DIV0);
+      return ctx.numeric.mod(dividendValue, divisorValue);
     },
-  },
-  {
-    id: "int",
-    canonicalName: "INT",
-    category: "math",
-    localizedNames: {
-      en: ["INT"],
-      fr: ["ENT"],
+  ),
+  defineVectorizedMathFunction(
+    {
+      id: "pi",
+      canonicalName: "PI",
+      category: "math",
+      localizedNames: {
+        en: ["PI"],
+        fr: ["PI"],
+      },
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnaryNumeric(value, ctx, (numeric) => ctx.numeric.floor(numeric));
+    (_args, ctx) => ctx.numeric.fromNumber(Math.PI),
+  ),
+  defineVectorizedMathFunction(
+    {
+      id: "rand",
+      canonicalName: "RAND",
+      category: "math",
+      volatile: true,
+      localizedNames: {
+        en: ["RAND"],
+        fr: ["ALEA"],
+      },
     },
-  },
-  {
-    id: "mod",
-    canonicalName: "MOD",
-    category: "math",
-    localizedNames: {
-      en: ["MOD"],
-      fr: ["MOD"],
+    (_args, ctx) => ctx.numeric.fromNumber(Math.random()),
+  ),
+  defineBinaryApproxMathFunction(
+    {
+      id: "randbetween",
+      canonicalName: "RANDBETWEEN",
+      category: "math",
+      volatile: true,
+      localizedNames: {
+        en: ["RANDBETWEEN"],
+        fr: ["ALEA.ENTRE.BORNES"],
+      },
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const dividend = evaluate(args[0], ctx);
-      const divisor = evaluate(args[1], ctx);
-      return liftBinaryNumeric(dividend, divisor, ctx, (dividendValue, divisorValue) => {
-        if (ctx.numeric.isZero(divisorValue)) return new SpreadsheetError(ErrorType.DIV0);
-        return ctx.numeric.mod(dividendValue, divisorValue);
-      });
-    },
-  },
-  {
-    id: "pi",
-    canonicalName: "PI",
-    category: "math",
-    localizedNames: {
-      en: ["PI"],
-      fr: ["PI"],
-    },
-    impl: (args, ctx) => {
-      if (args.length !== 0) return new SpreadsheetError(ErrorType.VALUE);
-      return ctx.numeric.fromNumber(Math.PI);
-    },
-  },
-  {
-    id: "rand",
-    canonicalName: "RAND",
-    category: "math",
-    volatile: true,
-    localizedNames: {
-      en: ["RAND"],
-      fr: ["ALEA"],
-    },
-    impl: (args, ctx) => {
-      if (args.length !== 0) return new SpreadsheetError(ErrorType.VALUE);
-      return ctx.numeric.fromNumber(Math.random());
-    },
-  },
-  {
-    id: "randbetween",
-    canonicalName: "RANDBETWEEN",
-    category: "math",
-    volatile: true,
-    localizedNames: {
-      en: ["RANDBETWEEN"],
-      fr: ["ALEA.ENTRE.BORNES"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const low = evaluate(args[0], ctx);
-      const high = evaluate(args[1], ctx);
-      return liftBinaryApproxNumbers(low, high, ctx, (approxLow, approxHigh) => {
-        const min = Math.ceil(normalizeNearInteger(approxLow));
-        const max = Math.floor(normalizeNearInteger(approxHigh));
-        if (!Number.isFinite(min) || !Number.isFinite(max)) {
-          return new SpreadsheetError(ErrorType.NUM);
-        }
-        if (Math.abs(min) > MAX_RANDOM_INTEGER || Math.abs(max) > MAX_RANDOM_INTEGER || min > max) {
-          return new SpreadsheetError(ErrorType.NUM);
-        }
+    (approxLow, approxHigh, ctx) => {
+      const min = Math.ceil(normalizeNearInteger(approxLow));
+      const max = Math.floor(normalizeNearInteger(approxHigh));
+      if (!Number.isFinite(min) || !Number.isFinite(max)) {
+        return new SpreadsheetError(ErrorType.NUM);
+      }
+      if (Math.abs(min) > MAX_RANDOM_INTEGER || Math.abs(max) > MAX_RANDOM_INTEGER || min > max) {
+        return new SpreadsheetError(ErrorType.NUM);
+      }
 
-        const span = max - min + 1;
-        return ctx.numeric.fromNumber(min + Math.floor(Math.random() * span));
-      });
+      const span = max - min + 1;
+      return ctx.numeric.fromNumber(min + Math.floor(Math.random() * span));
     },
-  },
-  {
-    id: "power",
-    canonicalName: "POWER",
-    category: "math",
-    localizedNames: {
-      en: ["POWER"],
-      fr: ["PUISSANCE"],
+  ),
+  defineBinaryApproxMathFunction(
+    {
+      id: "power",
+      canonicalName: "POWER",
+      category: "math",
+      localizedNames: {
+        en: ["POWER"],
+        fr: ["PUISSANCE"],
+      },
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const base = evaluate(args[0], ctx);
-      const exp = evaluate(args[1], ctx);
-      return liftBinaryApproxNumbers(base, exp, ctx, (baseValue, exponentValue) => (
-        toFiniteResult(Math.pow(baseValue, exponentValue), ctx)
-      ));
+    (baseValue, exponentValue, ctx) => toFiniteResult(Math.pow(baseValue, exponentValue), ctx),
+  ),
+  defineUnaryApproxMathFunction(
+    {
+      id: "radians",
+      canonicalName: "RADIANS",
+      category: "math",
+      localizedNames: {
+        en: ["RADIANS"],
+        fr: ["RADIANS"],
+      },
     },
-  },
-  {
-    id: "radians",
-    canonicalName: "RADIANS",
-    category: "math",
-    localizedNames: {
-      en: ["RADIANS"],
-      fr: ["RADIANS"],
+    (approxAngle, ctx) => toFiniteResult((approxAngle * Math.PI) / 180, ctx),
+  ),
+  defineUnaryApproxMathFunction(
+    {
+      id: "sec",
+      canonicalName: "SEC",
+      category: "math",
+      localizedNames: {
+        en: ["SEC"],
+        fr: ["SEC"],
+      },
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const angle = evaluate(args[0], ctx);
-      return liftUnaryApproxNumber(
-        angle,
-        ctx,
-        (approxAngle) => toFiniteResult((approxAngle * Math.PI) / 180, ctx),
-      );
+    (approxAngle, ctx) => {
+      if (Math.abs(approxAngle) >= RECIPROCAL_TRIG_MAX_ABS) return new SpreadsheetError(ErrorType.NUM);
+      if (isNearOddHalfMultipleOfPi(approxAngle)) return new SpreadsheetError(ErrorType.DIV0);
+      return toFiniteResult(1 / Math.cos(approxAngle), ctx);
     },
-  },
-  {
-    id: "sec",
-    canonicalName: "SEC",
-    category: "math",
-    localizedNames: {
-      en: ["SEC"],
-      fr: ["SEC"],
+  ),
+  defineUnaryApproxMathFunction(
+    {
+      id: "sech",
+      canonicalName: "SECH",
+      category: "math",
+      localizedNames: {
+        en: ["SECH"],
+        fr: ["SECH"],
+      },
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const angle = evaluate(args[0], ctx);
-      return liftUnaryApproxNumber(angle, ctx, (approxAngle) => {
-        if (Math.abs(approxAngle) >= RECIPROCAL_TRIG_MAX_ABS) return new SpreadsheetError(ErrorType.NUM);
-        if (isNearOddHalfMultipleOfPi(approxAngle)) return new SpreadsheetError(ErrorType.DIV0);
-        return toFiniteResult(1 / Math.cos(approxAngle), ctx);
-      });
+    (approxValue, ctx) => {
+      if (Math.abs(approxValue) >= RECIPROCAL_TRIG_MAX_ABS) return new SpreadsheetError(ErrorType.NUM);
+      return toFiniteResult(1 / Math.cosh(approxValue), ctx);
     },
-  },
-  {
-    id: "sech",
-    canonicalName: "SECH",
-    category: "math",
-    localizedNames: {
-      en: ["SECH"],
-      fr: ["SECH"],
+  ),
+  defineUnaryApproxMathFunction(
+    {
+      id: "sin",
+      canonicalName: "SIN",
+      category: "math",
+      localizedNames: {
+        en: ["SIN"],
+        fr: ["SIN"],
+      },
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnaryApproxNumber(
-        value,
-        ctx,
-        (approxValue) => {
-          if (Math.abs(approxValue) >= RECIPROCAL_TRIG_MAX_ABS) return new SpreadsheetError(ErrorType.NUM);
-          return toFiniteResult(1 / Math.cosh(approxValue), ctx);
-        },
-      );
+    (approxAngle, ctx) => toFiniteResult(Math.sin(approxAngle), ctx),
+  ),
+  defineUnaryApproxMathFunction(
+    {
+      id: "sinh",
+      canonicalName: "SINH",
+      category: "math",
+      localizedNames: {
+        en: ["SINH"],
+        fr: ["SINH"],
+      },
     },
-  },
-  {
-    id: "sin",
-    canonicalName: "SIN",
-    category: "math",
-    localizedNames: {
-      en: ["SIN"],
-      fr: ["SIN"],
+    (approxValue, ctx) => toFiniteResult(Math.sinh(approxValue), ctx),
+  ),
+  defineUnaryNumericMathFunction(
+    {
+      id: "sign",
+      canonicalName: "SIGN",
+      category: "math",
+      localizedNames: {
+        en: ["SIGN"],
+        fr: ["SIGNE"],
+      },
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const angle = evaluate(args[0], ctx);
-      return liftUnaryApproxNumber(
-        angle,
-        ctx,
-        (approxAngle) => toFiniteResult(Math.sin(approxAngle), ctx),
-      );
+    (numeric, ctx) => {
+      const comparison = ctx.numeric.compare(numeric, ctx.numeric.fromNumber(0));
+      return ctx.numeric.fromNumber(comparison);
     },
-  },
-  {
-    id: "sinh",
-    canonicalName: "SINH",
-    category: "math",
-    localizedNames: {
-      en: ["SINH"],
-      fr: ["SINH"],
+  ),
+  defineUnaryApproxMathFunction(
+    {
+      id: "sqrt",
+      canonicalName: "SQRT",
+      category: "math",
+      localizedNames: {
+        en: ["SQRT"],
+        fr: ["RACINE"],
+      },
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnaryApproxNumber(
-        value,
-        ctx,
-        (approxValue) => toFiniteResult(Math.sinh(approxValue), ctx),
-      );
+    (approxValue, ctx) => {
+      if (approxValue < 0) return new SpreadsheetError(ErrorType.NUM);
+      return toFiniteResult(Math.sqrt(approxValue), ctx);
     },
-  },
-  {
-    id: "sign",
-    canonicalName: "SIGN",
-    category: "math",
-    localizedNames: {
-      en: ["SIGN"],
-      fr: ["SIGNE"],
+  ),
+  defineUnaryApproxMathFunction(
+    {
+      id: "sqrtpi",
+      canonicalName: "SQRTPI",
+      category: "math",
+      localizedNames: {
+        en: ["SQRTPI"],
+        fr: ["SQRTPI"],
+      },
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnaryNumeric(value, ctx, (numeric) => {
-        const comparison = ctx.numeric.compare(numeric, ctx.numeric.fromNumber(0));
-        return ctx.numeric.fromNumber(comparison);
-      });
+    (approxValue, ctx) => {
+      if (approxValue < 0) return new SpreadsheetError(ErrorType.NUM);
+      return toFiniteResult(Math.sqrt(approxValue * Math.PI), ctx);
     },
-  },
-  {
-    id: "sqrt",
-    canonicalName: "SQRT",
-    category: "math",
-    localizedNames: {
-      en: ["SQRT"],
-      fr: ["RACINE"],
+  ),
+  defineUnaryApproxMathFunction(
+    {
+      id: "tan",
+      canonicalName: "TAN",
+      category: "math",
+      localizedNames: {
+        en: ["TAN"],
+        fr: ["TAN"],
+      },
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnaryApproxNumber(value, ctx, (approxValue) => {
-        if (approxValue < 0) return new SpreadsheetError(ErrorType.NUM);
-        return toFiniteResult(Math.sqrt(approxValue), ctx);
-      });
+    (approxAngle, ctx) => toFiniteResult(Math.tan(approxAngle), ctx),
+  ),
+  defineUnaryApproxMathFunction(
+    {
+      id: "tanh",
+      canonicalName: "TANH",
+      category: "math",
+      localizedNames: {
+        en: ["TANH"],
+        fr: ["TANH"],
+      },
     },
-  },
-  {
-    id: "sqrtpi",
-    canonicalName: "SQRTPI",
-    category: "math",
-    localizedNames: {
-      en: ["SQRTPI"],
-      fr: ["SQRTPI"],
+    (approxValue, ctx) => toFiniteResult(Math.tanh(approxValue), ctx),
+  ),
+  defineBinaryApproxDigitsMathFunction(
+    {
+      id: "trunc",
+      canonicalName: "TRUNC",
+      category: "math",
+      localizedNames: {
+        en: ["TRUNC"],
+        fr: ["TRONQUE"],
+      },
+      parameters: [
+        { kind: "approx-number" },
+        { kind: "count", optional: true, defaultValue: 0 },
+      ],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnaryApproxNumber(value, ctx, (approxValue) => {
-        if (approxValue < 0) return new SpreadsheetError(ErrorType.NUM);
-        return toFiniteResult(Math.sqrt(approxValue * Math.PI), ctx);
-      });
+    (approxValue, digitCount, ctx) => toFiniteResult(roundTowardZero(approxValue, digitCount), ctx),
+  ),
+  defineBinaryApproxMathFunction(
+    {
+      id: "quotient",
+      canonicalName: "QUOTIENT",
+      category: "math",
+      localizedNames: {
+        en: ["QUOTIENT"],
+        fr: ["QUOTIENT"],
+      },
     },
-  },
-  {
-    id: "tan",
-    canonicalName: "TAN",
-    category: "math",
-    localizedNames: {
-      en: ["TAN"],
-      fr: ["TAN"],
+    (approxNumerator, approxDenominator, ctx) => {
+      if (approxDenominator === 0) return new SpreadsheetError(ErrorType.DIV0);
+      return toFiniteResult(Math.trunc(normalizeNearInteger(approxNumerator / approxDenominator)), ctx);
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const angle = evaluate(args[0], ctx);
-      return liftUnaryApproxNumber(
-        angle,
-        ctx,
-        (approxAngle) => toFiniteResult(Math.tan(approxAngle), ctx),
-      );
+  ),
+  defineUnaryApproxMathFunction(
+    {
+      id: "odd",
+      canonicalName: "ODD",
+      category: "math",
+      localizedNames: {
+        en: ["ODD"],
+        fr: ["IMPAIR"],
+      },
     },
-  },
-  {
-    id: "tanh",
-    canonicalName: "TANH",
-    category: "math",
-    localizedNames: {
-      en: ["TANH"],
-      fr: ["TANH"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnaryApproxNumber(
-        value,
-        ctx,
-        (approxValue) => toFiniteResult(Math.tanh(approxValue), ctx),
-      );
-    },
-  },
-  {
-    id: "trunc",
-    canonicalName: "TRUNC",
-    category: "math",
-    localizedNames: {
-      en: ["TRUNC"],
-      fr: ["TRONQUE"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      const digits = args.length === 2
-        ? evaluate(args[1], ctx)
-        : ctx.numeric.fromNumber(0);
-      return liftBinaryApproxNumberAndDigits(
-        value,
-        digits,
-        ctx,
-        (approxValue, digitCount) => toFiniteResult(roundTowardZero(approxValue, digitCount), ctx),
-      );
-    },
-  },
-  {
-    id: "quotient",
-    canonicalName: "QUOTIENT",
-    category: "math",
-    localizedNames: {
-      en: ["QUOTIENT"],
-      fr: ["QUOTIENT"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const numerator = evaluate(args[0], ctx);
-      const denominator = evaluate(args[1], ctx);
-      return liftBinaryApproxNumbers(numerator, denominator, ctx, (approxNumerator, approxDenominator) => {
-        if (approxDenominator === 0) return new SpreadsheetError(ErrorType.DIV0);
-        return toFiniteResult(Math.trunc(normalizeNearInteger(approxNumerator / approxDenominator)), ctx);
-      });
-    },
-  },
-  {
-    id: "odd",
-    canonicalName: "ODD",
-    category: "math",
-    localizedNames: {
-      en: ["ODD"],
-      fr: ["IMPAIR"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnaryApproxNumber(value, ctx, (approxValue) => (
-        toFiniteResult(roundAwayToParity(approxValue, 1), ctx)
-      ));
-    },
-  },
+    (approxValue, ctx) => toFiniteResult(roundAwayToParity(approxValue, 1), ctx),
+  ),
   // ── Bitwise functions ──────────────────────────────────────────────────────
-  {
-    id: "bitand",
-    canonicalName: "BITAND",
-    category: "math",
-    localizedNames: {
-      en: ["BITAND"],
-      fr: ["BITAND"],
+  defineBinaryApproxMathFunction(
+    {
+      id: "bitand",
+      canonicalName: "BITAND",
+      category: "math",
+      localizedNames: {
+        en: ["BITAND"],
+        fr: ["BITAND"],
+      },
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const left = evaluate(args[0], ctx);
-      const right = evaluate(args[1], ctx);
-      return liftBinaryApproxNumbers(left, right, ctx, (leftValue, rightValue) => (
-        bitwiseOp(leftValue, rightValue, (a, b) => a & b, ctx)
-      ));
+    (leftValue, rightValue, ctx) => bitwiseOp(leftValue, rightValue, (a, b) => a & b, ctx),
+  ),
+  defineBinaryApproxMathFunction(
+    {
+      id: "bitor",
+      canonicalName: "BITOR",
+      category: "math",
+      localizedNames: {
+        en: ["BITOR"],
+        fr: ["BITOR"],
+      },
     },
-  },
-  {
-    id: "bitor",
-    canonicalName: "BITOR",
-    category: "math",
-    localizedNames: {
-      en: ["BITOR"],
-      fr: ["BITOR"],
+    (leftValue, rightValue, ctx) => bitwiseOp(leftValue, rightValue, (a, b) => a | b, ctx),
+  ),
+  defineBinaryApproxMathFunction(
+    {
+      id: "bitxor",
+      canonicalName: "BITXOR",
+      category: "math",
+      localizedNames: {
+        en: ["BITXOR"],
+        fr: ["BITXOR"],
+      },
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const left = evaluate(args[0], ctx);
-      const right = evaluate(args[1], ctx);
-      return liftBinaryApproxNumbers(left, right, ctx, (leftValue, rightValue) => (
-        bitwiseOp(leftValue, rightValue, (a, b) => a | b, ctx)
-      ));
+    (leftValue, rightValue, ctx) => bitwiseOp(leftValue, rightValue, (a, b) => a ^ b, ctx),
+  ),
+  defineBinaryApproxMathFunction(
+    {
+      id: "bitlshift",
+      canonicalName: "BITLSHIFT",
+      category: "math",
+      localizedNames: {
+        en: ["BITLSHIFT"],
+        fr: ["BITLSHIFT"],
+      },
     },
-  },
-  {
-    id: "bitxor",
-    canonicalName: "BITXOR",
-    category: "math",
-    localizedNames: {
-      en: ["BITXOR"],
-      fr: ["BITXOR"],
+    (numberValue, shiftAmountValue, ctx) => bitwiseShift(numberValue, shiftAmountValue, "left", ctx),
+  ),
+  defineBinaryApproxMathFunction(
+    {
+      id: "bitrshift",
+      canonicalName: "BITRSHIFT",
+      category: "math",
+      localizedNames: {
+        en: ["BITRSHIFT"],
+        fr: ["BITRSHIFT"],
+      },
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const left = evaluate(args[0], ctx);
-      const right = evaluate(args[1], ctx);
-      return liftBinaryApproxNumbers(left, right, ctx, (leftValue, rightValue) => (
-        bitwiseOp(leftValue, rightValue, (a, b) => a ^ b, ctx)
-      ));
-    },
-  },
-  {
-    id: "bitlshift",
-    canonicalName: "BITLSHIFT",
-    category: "math",
-    localizedNames: {
-      en: ["BITLSHIFT"],
-      fr: ["BITLSHIFT"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const number = evaluate(args[0], ctx);
-      const shiftAmount = evaluate(args[1], ctx);
-      return liftBinaryApproxNumbers(number, shiftAmount, ctx, (numberValue, shiftAmountValue) => (
-        bitwiseShift(numberValue, shiftAmountValue, "left", ctx)
-      ));
-    },
-  },
-  {
-    id: "bitrshift",
-    canonicalName: "BITRSHIFT",
-    category: "math",
-    localizedNames: {
-      en: ["BITRSHIFT"],
-      fr: ["BITRSHIFT"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const number = evaluate(args[0], ctx);
-      const shiftAmount = evaluate(args[1], ctx);
-      return liftBinaryApproxNumbers(number, shiftAmount, ctx, (numberValue, shiftAmountValue) => (
-        bitwiseShift(numberValue, shiftAmountValue, "right", ctx)
-      ));
-    },
-  },
+    (numberValue, shiftAmountValue, ctx) => bitwiseShift(numberValue, shiftAmountValue, "right", ctx),
+  ),
   // ── Step / comparison functions ────────────────────────────────────────────
-  {
-    id: "delta",
-    canonicalName: "DELTA",
-    category: "math",
-    localizedNames: {
-      en: ["DELTA"],
-      fr: ["DELTA"],
+  defineBinaryApproxMathFunction(
+    {
+      id: "delta",
+      canonicalName: "DELTA",
+      category: "math",
+      localizedNames: {
+        en: ["DELTA"],
+        fr: ["DELTA"],
+      },
+      parameters: [
+        { kind: "approx-number" },
+        { kind: "approx-number", optional: true, defaultValue: 0 },
+      ],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
-      const number1 = evaluate(args[0], ctx);
-      const number2 = args.length === 2
-        ? evaluate(args[1], ctx)
-        : ctx.numeric.fromNumber(0);
-      return liftBinaryApproxNumbers(number1, number2, ctx, (number1Value, number2Value) => (
-        ctx.numeric.fromNumber(number1Value === number2Value ? 1 : 0)
-      ));
+    (number1Value, number2Value, ctx) => ctx.numeric.fromNumber(number1Value === number2Value ? 1 : 0),
+  ),
+  defineBinaryApproxMathFunction(
+    {
+      id: "gestep",
+      canonicalName: "GESTEP",
+      category: "math",
+      localizedNames: {
+        en: ["GESTEP"],
+        fr: ["GESTEP"],
+      },
+      parameters: [
+        { kind: "approx-number" },
+        { kind: "approx-number", optional: true, defaultValue: 0 },
+      ],
     },
-  },
-  {
-    id: "gestep",
-    canonicalName: "GESTEP",
-    category: "math",
-    localizedNames: {
-      en: ["GESTEP"],
-      fr: ["GESTEP"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
-      const number = evaluate(args[0], ctx);
-      const step = args.length === 2
-        ? evaluate(args[1], ctx)
-        : ctx.numeric.fromNumber(0);
-      return liftBinaryApproxNumbers(number, step, ctx, (numberValue, stepValue) => (
-        ctx.numeric.fromNumber(numberValue >= stepValue ? 1 : 0)
-      ));
-    },
-  },
+    (numberValue, stepValue, ctx) => ctx.numeric.fromNumber(numberValue >= stepValue ? 1 : 0),
+  ),
 ];
