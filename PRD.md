@@ -1,338 +1,406 @@
 # Excel Function Expansion PRD
 
-Generated: 2026-04-21
-
 ## Purpose
 
-This document turns `FORMULA_GAP_REPORT.md` into a handoff-ready implementation plan for adding more Excel-compatible worksheet functions to the headless engine.
+This document turns [FORMULA_GAP_REPORT.md](./FORMULA_GAP_REPORT.md) into an execution-ready plan for the next wave of Excel-function support in `msheet`.
 
-The plan is intentionally optimized for another AI coding assistant:
+It is written as a handoff for another coding assistant. The goal is to keep the work:
 
-- keep the number of primary tasks low
-- keep each batch small enough for one agent context window
-- keep batches parallel-safe by minimizing shared write scopes
-- require deterministic, conformity-style tests before a batch is considered done
-- prefer easy wins and reusable foundations first
+- Excel-first
+- headless-test-driven
+- batchable into single-agent-sized chunks
+- safe to parallelize across a small set of subagents
 
-## Source Of Truth
+This PRD intentionally caps the first wave at **8 batches**. That is enough surface area to move the gap meaningfully without creating a vague "implement everything" backlog that is too large for one agent context window.
 
-Use the current codebase as the final truth source when it disagrees with older planning docs.
+## Sources Of Truth
 
-- Planning input: `FORMULA_GAP_REPORT.md`
-- Vendor-contract input: `docs/formula-function-unsupported/`
-- Current implementation input: `src/engine/formula/functions.ts` plus `src/engine/formula/function-groups/`
-- Current safety net: `src/engine/formula/__tests__/conformity-audit/` and `src/engine/__tests__/`
-
-Important reconciliation note:
-
-- The gap report is stale in a few places. Do not reschedule work that is already live in code.
-- Verified examples already implemented despite older docs/report rows: `LOOKUP`, `FORMULATEXT`, `ARRAY_CONSTRAIN`, `FLATTEN`, `FREQUENCY`, `SUMX2MY2`, `SUMX2PY2`, `SUMXMY2`, `CONVERT`, `MMULT`, `MDETERM`, `MINVERSE`, `COMPLEX`, `IMABS`, `IMAGINARY`, `IMARGUMENT`, `IMCONJUGATE`, `IMREAL`, `IMSUM`, `IMSUB`, `TEXT`, `DOLLAR`, `FIXED`, `NUMBERVALUE`, `TEXTJOIN`, `TEXTBEFORE`, `TEXTAFTER`, `TEXTSPLIT`, `UNICHAR`, `UNICODE`, `VALUETOTEXT`, `RANDARRAY`, `EXPAND`, `TRIMRANGE`, `PERCENTOF`, and `MUNIT`.
-- Before starting any batch, the implementing agent should confirm the target functions are still absent from `src/engine/formula/function-groups/`.
+- Planning scope: [FORMULA_GAP_REPORT.md](./FORMULA_GAP_REPORT.md)
+- Unsupported-function evidence: [docs/formula-function-unsupported/README.md](./docs/formula-function-unsupported/README.md)
+- Existing conformity harness: [src/engine/formula/__tests__/conformity-audit/harness.ts](./src/engine/formula/__tests__/conformity-audit/harness.ts)
+- Coverage gate: [src/engine/formula/__tests__/conformity-audit/coverage-gate.test.ts](./src/engine/formula/__tests__/conformity-audit/coverage-gate.test.ts)
+- Function registry: [src/engine/formula/functions.ts](./src/engine/formula/functions.ts)
 
 ## Goals
 
-- Add a meaningful wave of missing Excel functions without reopening spill-platform design.
-- Keep all work headless-engine first.
-- Make every shipped function auditable against vendor behavior, not just "works for one example".
-- Reuse existing lifting, spill, coercion, and conformity-harness infrastructure instead of inventing parallel systems.
+- Add the highest-value remaining **headless-feasible Excel functions** first.
+- Keep each batch small enough to fit one agent context window.
+- Make every batch independently reviewable and testable.
+- Reuse shared numerical, date, and coupon-schedule helpers instead of duplicating math.
+- Preserve the current Excel-style spill platform and lifting policy instead of reopening broad array semantics.
 
 ## Non-Goals
 
-- No UI-only or rendering-only formula semantics.
-- No host-coupled metadata/service functions in this wave.
-- No network/import functions in this wave.
-- No attempt to solve advanced nested-array broadcasting in this wave.
-- No attempt to make the stale gap report perfectly current before implementation begins; update it after each shipped batch.
+- Host-, UI-, or network-coupled functions in this wave: `RTD`, `STOCKHISTORY`, `GETPIVOTDATA`, `INFO`, `CELL`, `WEBSERVICE`, `TRANSLATE`, import/web functions, and similar live-service surfaces.
+- Google-only or Google-first surfaces for this Excel-first wave: `ARRAYFORMULA`, `SORTN`, `JOIN`, `SPLIT`, `ISDATE`, `ISEMAIL`, `AVERAGE.WEIGHTED`, `MARGINOFERROR`, `TO_*`.
+- Legacy byte-count / DBCS compatibility surface: `LEFTB`, `RIGHTB`, `MIDB`, `LENB`, `FINDB`, `SEARCHB`, `REPLACEB`, `ASC`, `DBCS`, `PHONETIC`.
+- `SUBTOTAL` / `AGGREGATE` row-visibility semantics.
+- Advanced non-scalar broadcasting or generic nested-array composition for selector/control arguments.
+- `IMLOG`, which the evidence set already flags as not being a real Excel function.
 
-## Global Requirements
+## Delivery Contract For Every Batch
 
-Every batch must satisfy all of the following:
+Every batch is only "done" when all of the following are true:
 
-- Engine-first: implementation lives in `src/engine/formula/` and must stay free of DOM/React/Zustand concerns.
-- Test-first: add or tighten conformity tests before treating implementation as done.
-- Excel-first semantics: when Excel and Google Sheets differ, prefer Excel for this wave unless the batch explicitly says otherwise.
-- Batch isolation: one batch should have one primary implementation owner and a clearly defined write scope.
-- Documentation parity: every new batch needs a matching conformity doc and a matching audit test file.
-- Gap-report hygiene: after a batch lands, update the relevant rows in `FORMULA_GAP_REPORT.md`.
+1. Deterministic conformity cases are added first in `src/engine/formula/__tests__/conformity-audit/`.
+2. A dedicated batch doc is added under `docs/formula-function-conformity-audit/`.
+3. The batch gets a dedicated test file under `src/engine/formula/__tests__/conformity-audit/function-groups/`.
+4. `coverage-gate.test.ts` is updated so doc/test drift fails fast.
+5. The engine implementation lands in the appropriate formula group and is registered in `functions.ts`.
+6. Narrow conformity tests pass for the new batch, plus directly related headless engine tests.
+7. The gap report is updated only if scope/priorities changed materially.
 
-Every batch should follow this sequence:
+## Cross-Cutting Acceptance Criteria
 
-1. Add the new conformity-audit batch doc.
-2. Add the matching audit-harness tests.
-3. Implement the engine changes.
-4. Add engine/runtime regression tests when spill, reference, or recalc semantics are involved.
-5. Update `coverage-gate.test.ts`.
-6. Update `FORMULA_GAP_REPORT.md`.
+### Conformity policy
 
-## Array And Spill Policy
+- Default target is Excel semantics.
+- Use Microsoft Support docs as primary sources; use Google docs only when a function is explicitly out of Excel scope or the Excel doc is missing.
+- Prefer wrapper/alias implementations for legacy names when a modern equivalent exists, but only after confirming parameter mapping and tail/flag semantics.
 
-New work must preserve the current array model instead of redefining it.
+### Spill and lifting policy
 
-- Scalar results stay in the anchor cell.
-- Multi-cell array/reference results spill from the anchor cell.
-- A blocked spill footprint must return `#SPILL!` at the anchor.
-- A 1x1 array-like result should still collapse to a scalar at the anchor.
-- Spill children must remain anchor-owned and must be cleared/reprojected on recalc.
-- Per-cell errors inside spilled arrays must be preserved; do not collapse an entire array to one anchor-level error unless Excel does.
-- Shared scalar lifting should keep the existing rule: scalar broadcast is allowed, same-shape non-scalars are allowed, mismatched non-scalar shapes return `#VALUE!`.
-- Advanced non-scalar broadcasting remains out of scope.
-- Already-array-returning or reference-returning helpers must not silently opt into generic lifting unless the batch explicitly defines the shape contract.
+- New scalar functions should follow the current lifting policy of their neighboring family.
+- If a function is a pure cell-wise scalar transform and the surrounding family already lifts, use the shared lifting helpers rather than inventing a custom broadcast path.
+- If docs are silent or the function has selector/control arguments that would require nested arrays, keep the function scalar for v1.
+- Array-native functions must spill from the anchor cell, preserve per-cell errors, return `#SPILL!` for blocked targets, and return `#CALC!` only where the documented contract calls for an empty dynamic-array result.
+- Do **not** broaden generic broadcasting for already-array-returning or reference-returning helpers as part of this plan.
 
-Every spill-aware batch must include:
+### Numerical stability
 
-- one happy-path spill shape assertion
-- one blocked-footprint `#SPILL!` assertion
-- one recalc or resize assertion proving stale spill children are replaced
-- one downstream-consumer test proving the spilled/reference result composes with the rest of the engine
+- Centralize reusable numerical helpers once, then reuse them across later batches.
+- If a batch needs incomplete beta/gamma functions, inverse CDF solvers, or shared Newton/bisection logic, put that math in a shared helper instead of per-function copies.
+- Iterative functions must use the iteration caps and tolerances already captured in the unsupported evidence set.
 
-## Conformity Testing Standard
+### Test depth
 
-For each function, aim for at least:
+Each function should have happy-path coverage plus edge/error coverage. At minimum, each batch should cover:
 
-- 1 happy-path case
-- 1 default-argument or coercion case
-- 1 documented error-contract case
-- 1 array/lifting/spill case when the function is expected to lift or spill
+- nominal example(s) from vendor docs
+- boundary-domain failures (`#NUM!`, `#VALUE!`, `#N/A`, `#DIV/0!`) where documented
+- omitted/default argument behavior
+- legacy-wrapper behavior where a legacy name delegates to a modern equivalent
+- spill behavior for any array-returning output
 
-For alias families, add at least one parity case that proves the alias behaves like the canonical function when vendor docs say they are drop-in equivalents.
+## Recommended Batch Order
 
-Use:
+This is the recommended first-wave order. It is deliberately front-loaded with easier wins and helper-building batches.
 
-- `src/engine/formula/__tests__/conformity-audit/function-groups/*.test.ts` for vendor-contract cases
-- `src/engine/__tests__/engine.test.ts` and `src/engine/formula/__tests__/runtime/*.test.ts` for spill/recalc/runtime behavior
-- `coverage-gate.test.ts` so docs and tests cannot drift
+| Order | Batch | Primary Scope | Approx Size | Depends On |
+| --- | --- | --- | --- | --- |
+| 1 | `batch-32-financial-discount-treasury` | simple securities / discount / T-bill formulas | small | none |
+| 2 | `batch-33-statistics-easy` | simple statistical follow-ons + one spill function | small | none |
+| 3 | `batch-34-financial-iterative-cashflow` | solver-based TVM / IRR family | medium | none |
+| 4 | `batch-35-statistics-beta-gamma` | beta/gamma distributions + legacy wrappers | medium | `batch-33` |
+| 5 | `batch-36-financial-coupon-schedule-duration` | coupon calendar primitives + duration | medium | `batch-32` |
+| 6 | `batch-37-statistics-chi-f` | chi-square / F families + wrappers | medium | `batch-35` |
+| 7 | `batch-38-statistics-t-lognorm-discrete` | T/lognormal/discrete families + wrappers | medium-large | `batch-35`, `batch-37` |
+| 8 | `batch-39-financial-pricing-accrual-odd-coupon` | pricing / yield / accrual / odd-coupon / French amortization | large | `batch-36` required |
 
-## Parallelization Rules
+## Parallelization Model
 
-- Do not split two agents into the same hot implementation file unless that is the explicit plan.
-- Prefer new function-group modules for new families instead of growing `math.ts`, `lookup.ts`, or `aggregates.ts` even further.
-- Treat `src/engine/formula/functions.ts` and `coverage-gate.test.ts` as shared integration files; either reserve them for a final integrator pass or rebase carefully.
+Use three lanes:
 
-## Primary Batches
+- Lane A, finance-core: batches 32 -> 36 -> 39
+- Lane B, finance-iterative: batch 34
+- Lane C, statistics: batches 33 -> 35 -> 37 -> 38
 
-These are the recommended primary batches for this wave. They are ordered by expected ROI and implementation risk, with easy wins first.
+Safe first-wave parallel start:
 
-### Batch 1: Engineering Complex Expansion
+- one agent on batch 32
+- one agent on batch 33
+- one agent on batch 34
 
-- Priority: P1
-- Why now: the parser/formatter/core complex helpers already exist, so this is the highest-leverage missing Excel family with the least new infrastructure.
+Do **not** start batches 35, 37, and 38 in parallel with each other until the shared numerical-helper surface is stable.
+
+Do **not** start batch 39 until the coupon schedule/date-basis helpers from batch 36 are settled.
+
+## Batch Specs
+
+### Batch 32: Financial Discount / Treasury
+
+- Proposed doc: `docs/formula-function-conformity-audit/batch-32-financial-discount-treasury.md`
+- Proposed test: `src/engine/formula/__tests__/conformity-audit/function-groups/financial-discount-treasury.test.ts`
+- Likely code paths:
+  - `src/engine/formula/function-groups/financial.ts`
+  - shared date/basis helpers in the same file or a new shared financial helper
 - Functions:
-  `IMCOS`, `IMCOSH`, `IMCOT`, `IMCOTH`, `IMCSC`, `IMCSCH`, `IMDIV`, `IMEXP`, `IMLN`, `IMLOG10`, `IMLOG2`, `IMPOWER`, `IMPRODUCT`, `IMSEC`, `IMSECH`, `IMSIN`, `IMSINH`, `IMSQRT`, `IMTAN`, `IMTANH`
-- Primary write scope:
-  - `src/engine/formula/function-groups/engineering-complex-core.ts`
-  - `src/engine/formula/functions.ts`
-  - `src/engine/formula/__tests__/conformity-audit/function-groups/engineering-complex-advanced.test.ts`
-  - `docs/formula-function-conformity-audit/batch-26-engineering-complex-advanced.md`
-  - `src/engine/formula/__tests__/conformity-audit/coverage-gate.test.ts`
+  - `DISC`
+  - `INTRATE`
+  - `RECEIVED`
+  - `PRICEDISC`
+  - `TBILLEQ`
+  - `TBILLPRICE`
+  - `TBILLYIELD`
+  - `YIELDDISC`
+- Primary evidence:
+  - `docs/formula-function-unsupported/fin-3-securities-bonds.md`
+- Why first:
+  - high user value
+  - deterministic
+  - mostly scalar formulas over dates + basis
+  - does not require coupon schedule generation
 - Success criteria:
-  - all functions register as first-class functions
-  - existing complex parse/format helpers are reused instead of duplicated
-  - unary, binary, and text-returning complex functions all match Excel-style contracts closely enough for deterministic audit coverage
-  - at least one unary and one binary complex function prove element-wise lifting over same-shape array inputs
-- Required edge cases:
-  - lowercase `i` / `j` suffix handling
-  - mixed suffix-family rejection
-  - invalid complex literals
-  - divide-by-zero and singular/pole behavior where applicable
-  - principal-value behavior for `IMLN`, `IMPOWER`, and `IMSQRT`
-  - branch-cut tolerance via approximate assertions
+  - shared `[basis]` validation matches Excel docs
+  - settlement/maturity ordering errors are correct
+  - Treasury bill day-count limits are respected
+  - exact vendor examples or documented approximations match within tight tolerance
+  - no spill-specific behavior beyond existing scalar-lifting policy
+- Key edge cases:
+  - invalid basis -> `#NUM!`
+  - settlement >= maturity -> `#NUM!`
+  - malformed dates / non-numeric args -> `#VALUE!`
 
-### Batch 2: Engineering Bessel Functions
+### Batch 33: Statistics Easy
 
-- Priority: P1
-- Why now: small pure-numeric family, good Excel coverage win, limited write scope.
-- Functions:
-  `BESSELI`, `BESSELJ`, `BESSELK`, `BESSELY`
-- Primary write scope:
-  - `src/engine/formula/function-groups/engineering-bessel.ts`
-  - `src/engine/formula/functions.ts`
-  - `src/engine/formula/__tests__/conformity-audit/function-groups/engineering-bessel.test.ts`
-  - `docs/formula-function-conformity-audit/batch-27-engineering-bessel.md`
-  - `src/engine/formula/__tests__/conformity-audit/coverage-gate.test.ts`
-- Success criteria:
-  - all four functions are present with deterministic approximation-based tests
-  - numeric-domain errors match Excel contracts as closely as practical
-  - functions use shared scalar/vectorized helpers so array inputs lift consistently with the rest of the engine
-- Required edge cases:
-  - order coercion/truncation rules
-  - invalid numeric domains, especially for `BESSELK` and `BESSELY`
-  - approximate-value assertions with explicit tolerances
-  - array-lift behavior over scalar plus range inputs
-
-### Batch 3: Modern Text Regex Surface
-
-- Priority: P2
-- Why now: high user-facing value, one main source file, still inside the headless engine.
-- Functions:
-  `REGEXEXTRACT`, `REGEXREPLACE`, `REGEXTEST`, `BAHTTEXT`
-- Optional compatibility extension after the Excel-first path is stable:
-  `REGEXMATCH`
-- Primary write scope:
-  - `src/engine/formula/function-groups/text.ts`
-  - `src/engine/formula/__tests__/conformity-audit/function-groups/text-regex.test.ts`
-  - `docs/formula-function-conformity-audit/batch-28-text-regex.md`
-  - `src/engine/formula/__tests__/conformity-audit/coverage-gate.test.ts`
-- Success criteria:
-  - Excel regex functions exist with a documented regex-engine choice
-  - unsupported flavor differences are documented explicitly instead of silently diverging
-  - text functions integrate cleanly with current scalar-lifting behavior
-- Required edge cases:
-  - no-match behavior
-  - capture-group behavior
-  - replacement backreferences
-  - invalid pattern handling
-  - Unicode/text coercion behavior
-  - `BAHTTEXT` numeric domain and textual formatting expectations
-- Important note:
-  - the batch owner must make the regex-engine decision explicit in the doc; do not leave flavor choice implicit
-
-### Batch 4: Database Criteria Functions
-
-- Priority: P2
-- Why now: a whole Excel family can land off one shared criteria evaluator.
-- Functions:
-  `DAVERAGE`, `DCOUNT`, `DCOUNTA`, `DGET`, `DMAX`, `DMIN`, `DPRODUCT`, `DSTDEV`, `DSTDEVP`, `DSUM`, `DVAR`, `DVARP`
-- Primary write scope:
-  - `src/engine/formula/function-groups/database.ts`
-  - `src/engine/formula/functions.ts`
-  - `src/engine/formula/__tests__/conformity-audit/function-groups/database.test.ts`
-  - `docs/formula-function-conformity-audit/batch-29-database.md`
-  - `src/engine/formula/__tests__/conformity-audit/coverage-gate.test.ts`
-- Success criteria:
-  - one shared criteria-range evaluator powers the full family
-  - field lookup works by label and by positional index when Excel allows it
-  - `DGET` correctly distinguishes zero-match vs multi-match cases
-  - the batch uses a shared deterministic sample database fixture
-- Required edge cases:
-  - AND across criteria columns, OR across criteria rows
-  - numeric vs text matching
-  - blank criteria and blank database cells
-  - invalid field specifiers
-  - no-match behavior and `DGET` ambiguity behavior
-
-### Batch 5: Regression And Forecast Arrays
-
-- Priority: P2
-- Why now: current matrix and spill foundations make this family much more tractable than it used to be.
-- Functions:
-  `FORECAST`, `FORECAST.LINEAR`, `LINEST`, `LOGEST`, `TREND`, `GROWTH`
-- Explicitly not in this batch:
-  `FORECAST.ETS`, `FORECAST.ETS.CONFINT`, `FORECAST.ETS.SEASONALITY`, `FORECAST.ETS.STAT`
-- Primary write scope:
-  - `src/engine/formula/function-groups/statistics-trend.ts`
-  - `src/engine/formula/functions.ts`
-  - `src/engine/formula/__tests__/conformity-audit/function-groups/statistics-trend.test.ts`
-  - `docs/formula-function-conformity-audit/batch-30-statistics-trend.md`
-  - `src/engine/formula/__tests__/conformity-audit/coverage-gate.test.ts`
-  - `src/engine/__tests__/engine.test.ts`
-- Success criteria:
-  - scalar forecast functions return correct values for canonical Excel examples
-  - `LINEST`, `LOGEST`, `TREND`, and `GROWTH` spill with correct output shapes
-  - `INDEX`/consumer formulas can read spilled regression results
-  - known-x/known-y validation matches Excel contracts closely
-- Required edge cases:
-  - omitted `known_x` defaults
-  - `const` and `stats` flags on `LINEST` / `LOGEST`
-  - shape mismatch between known arrays
-  - blocked spill footprints
-  - exact spill dimensions for multi-row diagnostics
-
-### Batch 6: Core Statistical Distributions
-
-- Priority: P3
-- Why now: this batch gives broad Excel parity gains while staying mostly within closed-form or well-bounded inverse computations.
-- Functions:
-  `BINOM.DIST`, `BINOM.DIST.RANGE`, `BINOM.INV`, `BINOMDIST`, `CRITBINOM`, `EXPON.DIST`, `EXPONDIST`, `GAUSS`, `NORM.DIST`, `NORM.INV`, `NORM.S.DIST`, `NORM.S.INV`, `NORMDIST`, `NORMINV`, `NORMSDIST`, `NORMSINV`, `PHI`, `POISSON`, `POISSON.DIST`
-- Primary write scope:
+- Proposed doc: `docs/formula-function-conformity-audit/batch-33-statistics-easy.md`
+- Proposed test: `src/engine/formula/__tests__/conformity-audit/function-groups/statistics-easy.test.ts`
+- Likely code paths:
+  - `src/engine/formula/function-groups/statistics-descriptive.ts`
+  - `src/engine/formula/function-groups/statistics-regression.ts`
   - `src/engine/formula/function-groups/statistics-distributions-core.ts`
-  - `src/engine/formula/functions.ts`
-  - `src/engine/formula/__tests__/conformity-audit/function-groups/statistics-distributions-core.test.ts`
-  - `docs/formula-function-conformity-audit/batch-31-statistics-distributions-core.md`
-  - `src/engine/formula/__tests__/conformity-audit/coverage-gate.test.ts`
+- Functions:
+  - `FISHER`
+  - `FISHERINV`
+  - `MODE.MULT`
+  - `CONFIDENCE`
+  - `CONFIDENCE.NORM`
+  - `Z.TEST`
+  - `ZTEST`
+- Primary evidence:
+  - `docs/formula-function-unsupported/stat-1-descriptives-rank.md`
+  - `docs/formula-function-unsupported/stat-2-distributions-a.md`
+  - `docs/formula-function-unsupported/stat-3-distributions-b.md`
+  - `docs/formula-function-unsupported/stat-4-regression-forecast-variance.md`
+- Why early:
+  - low infrastructure cost
+  - good confidence-building batch
+  - introduces one clean spill case (`MODE.MULT`)
 - Success criteria:
-  - canonical and legacy alias names are both supported where appropriate
-  - non-drop-in aliases remain distinct when vendor docs require different signatures
-  - inverse/distribution numerical methods are deterministic enough for stable audit tolerances
-  - scalar numeric functions use the shared vectorization path where appropriate
-- Required edge cases:
-  - probability-domain validation
-  - cumulative-flag semantics
-  - inverse-iteration failure behavior where documented
-  - alias equivalence cases
-  - array-lift behavior for at least one representative function from each family
+  - `MODE.MULT` spills vertically from the anchor and returns `#N/A` when no duplicates exist
+  - `CONFIDENCE` is implemented as Excel's legacy alias contract, not a guess
+  - `ZTEST` matches `Z.TEST` semantics and default tail/significance behavior
+  - scalar numeric-domain errors match Excel docs
+- Key edge cases:
+  - `FISHER` domain limits around `x <= -1` or `x >= 1`
+  - `FISHERINV(FISHER(x))` round-trip sanity checks
+  - `MODE.MULT` tie ordering and spill shape
 
-## Deferred Lanes
+### Batch 34: Financial Iterative Cashflow
 
-These should stay out of the primary wave unless the user explicitly reprioritizes them.
-
-### Deferred: Advanced Statistical Distributions And Statistical Tests
-
-- Families:
-  `BETA*`, `GAMMA*`, `LOGNORM*`, `WEIBULL*`, `HYPGEOM*`, `NEGBINOM*`, `CHISQ*`, `F.*`, `T.*`, `CONFIDENCE*`, `PROB`, `Z.TEST`, `ZTEST`, `F.TEST`, `FTEST`, `T.TEST`, `TTEST`
-- Why deferred:
-  - heavier numerical methods
-  - more iteration/tail-direction traps
-  - larger doc/test surface than a single clean first-wave batch
-
-### Deferred: Financial Cashflow, Rate Iteration, And Securities
-
-- Families:
-  `IRR`, `MIRR`, `XIRR`, `NPV`, `XNPV`, `RATE`, `CUMIPMT`, `CUMPRINC`, `TBILL*`, `PRICE`, `YIELD`, `DISC`, `INTRATE`, `RECEIVED`, `PRICEDISC`, `PRICEMAT`, `YIELDDISC`, `YIELDMAT`, `ACCRINT*`, `COUP*`, `DURATION`, `MDURATION`, `ODDF*`, `ODDL*`
-- Why deferred:
-  - shared basis/date-order constraints
-  - iterative solvers
-  - larger risk of subtle Excel-contract drift
-
-### Deferred: Lookup/Info/Metadata Functions That Need New Engine Capabilities
-
+- Proposed doc: `docs/formula-function-conformity-audit/batch-34-financial-iterative-cashflow.md`
+- Proposed test: `src/engine/formula/__tests__/conformity-audit/function-groups/financial-iterative-cashflow.test.ts`
+- Likely code paths:
+  - `src/engine/formula/function-groups/financial.ts`
+  - `src/engine/formula/function-groups/financial-tvm-follow-ons.ts`
+  - shared root-finding helper if one does not already exist
 - Functions:
-  `AREAS`, `CELL`, `INFO`, `SHEETS`, `GETPIVOTDATA`, `GROUPBY`, `PIVOTBY`, `RTD`, `STOCKHISTORY`, `ISOMITTED`, `INDIRECT(..., FALSE)` parity cleanup
-- Why deferred:
-  - union references, workbook metadata, host services, or omitted-argument plumbing are separate engine decisions
+  - `RATE`
+  - `IRR`
+  - `MIRR`
+  - `XNPV`
+  - `XIRR`
+  - `CUMIPMT`
+  - `CUMPRINC`
+- Primary evidence:
+  - `docs/formula-function-unsupported/fin-1-tvm-cashflow.md`
+- Success criteria:
+  - iteration caps and tolerances match the documented contracts
+  - `IRR` / `XIRR` reject all-positive or all-negative cashflow sets with the documented error
+  - `XNPV` / `XIRR` honor the Excel 365-day basis
+  - cumulative functions honor `type` and period ordering rules
+  - sign conventions align with the already-shipped TVM family
+- Key edge cases:
+  - non-convergence -> `#NUM!`
+  - first cashflow date ordering and duplicate dates
+  - `type` outside `{0,1}` -> `#NUM!`
 
-### Deferred: Web/Import/Network And Google-Only Utility Surface
+### Batch 35: Statistics Beta / Gamma
 
+- Proposed doc: `docs/formula-function-conformity-audit/batch-35-statistics-beta-gamma.md`
+- Proposed test: `src/engine/formula/__tests__/conformity-audit/function-groups/statistics-beta-gamma.test.ts`
+- Likely code paths:
+  - `src/engine/formula/function-groups/statistics-distributions-core.ts`
+  - a new shared numerical helper for beta/gamma special functions if needed
 - Functions:
-  `AI`, `DETECTLANGUAGE`, `ENCODEURL`, `FILTERXML`, `GOOGLEFINANCE`, `GOOGLETRANSLATE`, `HYPERLINK`, `IMAGE`, `IMPORT*`, `ISURL`, `QUERY`, `SPARKLINE`, `WEBSERVICE`, plus Google-only utility functions such as `ARRAYFORMULA`
-- Why deferred:
-  - host/network coupling or non-Excel scope
+  - `BETA.DIST`
+  - `BETA.INV`
+  - `BETADIST`
+  - `BETAINV`
+  - `GAMMA`
+  - `GAMMA.DIST`
+  - `GAMMA.INV`
+  - `GAMMADIST`
+  - `GAMMAINV`
+- Primary evidence:
+  - `docs/formula-function-unsupported/stat-2-distributions-a.md`
+- Success criteria:
+  - modern functions land first, legacy names wrap them with Excel-correct parameter mapping
+  - cumulative vs density mode is correct for every `*.DIST`
+  - inverse functions use stable solvers and documented failure contracts
+  - gamma special-function helpers are shared, not duplicated
+- Key edge cases:
+  - shape/scale arguments <= 0 -> `#NUM!`
+  - probability outside valid interval -> `#NUM!`
+  - legacy wrappers preserve Excel defaults instead of blindly mirroring modern signatures
 
-### Deferred: View-Metadata Aggregate Semantics
+### Batch 36: Financial Coupon Schedule / Duration
 
+- Proposed doc: `docs/formula-function-conformity-audit/batch-36-financial-coupon-schedule-duration.md`
+- Proposed test: `src/engine/formula/__tests__/conformity-audit/function-groups/financial-coupon-schedule-duration.test.ts`
+- Likely code paths:
+  - `src/engine/formula/function-groups/financial.ts`
+  - shared coupon schedule and day-count helpers
 - Functions:
-  `SUBTOTAL`, `AGGREGATE`
-- Why deferred:
-  - correct hidden-row, filtered-row, and nested-aggregate behavior needs worksheet-view metadata in the evaluation context
+  - `COUPDAYBS`
+  - `COUPDAYS`
+  - `COUPDAYSNC`
+  - `COUPNCD`
+  - `COUPNUM`
+  - `COUPPCD`
+  - `DURATION`
+  - `MDURATION`
+- Primary evidence:
+  - `docs/formula-function-unsupported/fin-3-securities-bonds.md`
+- Success criteria:
+  - one shared coupon-calendar helper drives all `COUP*` functions
+  - settlement/frequency/basis validation matches Excel
+  - `DURATION` / `MDURATION` reuse the same schedule primitives instead of reimplementing them
+  - this batch creates the reusable foundation required by batch 39
+- Key edge cases:
+  - invalid frequency or basis -> `#NUM!`
+  - settlement >= maturity -> `#NUM!`
+  - coupon roll behavior around month-end
 
-## Batch Acceptance Checklist
+### Batch 37: Statistics Chi / F
 
-A batch is not done until all of these are true:
+- Proposed doc: `docs/formula-function-conformity-audit/batch-37-statistics-chi-f.md`
+- Proposed test: `src/engine/formula/__tests__/conformity-audit/function-groups/statistics-chi-f.test.ts`
+- Likely code paths:
+  - `src/engine/formula/function-groups/statistics-distributions-core.ts`
+  - shared numerical helpers introduced in batch 35
+- Functions:
+  - `CHISQ.DIST`
+  - `CHISQ.DIST.RT`
+  - `CHISQ.INV`
+  - `CHISQ.INV.RT`
+  - `CHISQ.TEST`
+  - `CHIDIST`
+  - `CHIINV`
+  - `CHITEST`
+  - `F.DIST`
+  - `F.DIST.RT`
+  - `F.INV`
+  - `F.INV.RT`
+  - `F.TEST`
+  - `FDIST`
+  - `FINV`
+  - `FTEST`
+- Primary evidence:
+  - `docs/formula-function-unsupported/stat-2-distributions-a.md`
+- Success criteria:
+  - right-tail vs left-tail semantics are explicit and tested
+  - legacy wrappers (`CHIDIST`, `CHIINV`, `CHITEST`, `FDIST`, `FINV`, `FTEST`) delegate to the canonical implementations with verified argument mapping
+  - matrix/range input validation for `CHISQ.TEST` and `F.TEST` matches Excel
+- Key edge cases:
+  - invalid degrees of freedom -> `#NUM!`
+  - mismatched array dimensions in test functions -> `#N/A` or `#VALUE!` per docs
+  - inverse functions return documented errors on out-of-domain probabilities
 
-- all listed functions resolve through the registry
-- the conformity batch doc exists
-- the conformity test file exists and covers every function in the doc
-- `coverage-gate.test.ts` knows about the new doc/test pair
-- targeted headless tests are green
-- spill behavior is covered when relevant
-- `FORMULA_GAP_REPORT.md` is updated to reflect the shipped state
+### Batch 38: Statistics T / Lognormal / Discrete
 
-## Recommended Execution Order
+- Proposed doc: `docs/formula-function-conformity-audit/batch-38-statistics-t-lognorm-discrete.md`
+- Proposed test: `src/engine/formula/__tests__/conformity-audit/function-groups/statistics-t-lognorm-discrete.test.ts`
+- Likely code paths:
+  - `src/engine/formula/function-groups/statistics-distributions-core.ts`
+  - shared numerical helpers from batches 35 and 37
+- Functions:
+  - `T.DIST`
+  - `T.DIST.2T`
+  - `T.DIST.RT`
+  - `T.INV`
+  - `T.INV.2T`
+  - `T.TEST`
+  - `TDIST`
+  - `TINV`
+  - `TTEST`
+  - `LOGNORM.DIST`
+  - `LOGNORM.INV`
+  - `LOGINV`
+  - `LOGNORMDIST`
+  - `HYPGEOM.DIST`
+  - `HYPGEOMDIST`
+  - `NEGBINOM.DIST`
+  - `NEGBINOMDIST`
+  - `WEIBULL.DIST`
+  - `WEIBULL`
+  - `PROB`
+- Primary evidence:
+  - `docs/formula-function-unsupported/stat-3-distributions-b.md`
+  - `docs/formula-function-unsupported/stat-4-regression-forecast-variance.md`
+- Success criteria:
+  - modern T-family functions ship before legacy wrappers
+  - one-sided vs two-sided semantics are explicit and tested
+  - discrete functions respect integer-domain validation and cumulative flags
+  - `PROB` handles inclusive lower/upper bounds correctly
+- Key edge cases:
+  - non-integer count parameters
+  - invalid probability domain
+  - `T.TEST` tails/type validation
+  - `WEIBULL` legacy wrapper mode mapping
 
-If only one agent is working:
+### Batch 39: Financial Pricing / Accrual / Odd Coupon
 
-1. Batch 1
-2. Batch 2
-3. Batch 3
-4. Batch 4
-5. Batch 5
-6. Batch 6
+- Proposed doc: `docs/formula-function-conformity-audit/batch-39-financial-pricing-accrual-odd-coupon.md`
+- Proposed test: `src/engine/formula/__tests__/conformity-audit/function-groups/financial-pricing-accrual-odd-coupon.test.ts`
+- Likely code paths:
+  - `src/engine/formula/function-groups/financial.ts`
+  - `src/engine/formula/function-groups/financial-depreciation.ts`
+  - coupon helpers from batch 36
+- Functions:
+  - `ACCRINT`
+  - `ACCRINTM`
+  - `AMORDEGRC`
+  - `AMORLINC`
+  - `PRICE`
+  - `PRICEMAT`
+  - `YIELD`
+  - `YIELDMAT`
+  - `ODDFPRICE`
+  - `ODDFYIELD`
+  - `ODDLPRICE`
+  - `ODDLYIELD`
+- Primary evidence:
+  - `docs/formula-function-unsupported/fin-2-depreciation.md`
+  - `docs/formula-function-unsupported/fin-3-securities-bonds.md`
+- Success criteria:
+  - pricing/yield functions reuse the coupon schedule foundation from batch 36
+  - odd first/last coupon date-order constraints are explicit and tested
+  - accrual functions match Excel basis handling and issue/settlement ordering
+  - `AMORDEGRC` / `AMORLINC` use shared depreciation/date helpers rather than bespoke logic
+- Key edge cases:
+  - invalid issue/first_coupon/settlement/maturity ordering
+  - invalid basis / frequency
+  - near-zero yields and negative-price-invalid cases
+- Size note:
+  - if this batch proves too large after the first harness pass, split it into:
+    - `39a`: `ACCRINT`, `ACCRINTM`, `PRICE`, `PRICEMAT`, `YIELD`, `YIELDMAT`
+    - `39b`: `ODDFPRICE`, `ODDFYIELD`, `ODDLPRICE`, `ODDLYIELD`, `AMORDEGRC`, `AMORLINC`
 
-If multiple agents are working in parallel:
+## Explicitly Deferred After This Wave
 
-- Lane A: Batch 1
-- Lane B: Batch 2
-- Lane C: Batch 3
-- Lane D: Batch 4
-- Start Batch 5 only after the first four are stable enough to avoid shared integration churn
-- Batch 6 should start after Batch 5 establishes the preferred distribution-helper patterns
+Re-baseline after batch 39 before planning these:
 
+- lookup/reference functions that need new reference semantics or product decisions: `AREAS`, `GROUPBY`, `PIVOTBY`
+- info/workbook functions that need runtime metadata: `SHEETS`, `ISOMITTED`
+- host/live-service surfaces: `RTD`, `GETPIVOTDATA`, `CELL`, `INFO`, `STOCKHISTORY`
+- Google-first text/array functions: `JOIN`, `SPLIT`, `ARRAYFORMULA`, `SORTN`
+- remaining excluded web/import/display-only families
+
+## Handoff Notes For The Next Agent
+
+- Do not treat `docs/formula-function-unsupported/` as a second roadmap; it is source evidence.
+- Prefer dedicated new batch docs/tests over overloading the earlier broad test files.
+- Keep batch commits narrow. One batch per PR is ideal.
+- If numerical helpers become shared infrastructure, land them in the earliest dependent batch and have later batches consume them.
+- After each batch, update the normalized missing-count snapshot only if the batch is actually complete.

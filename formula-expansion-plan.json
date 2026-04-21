@@ -1,0 +1,517 @@
+{
+  "version": 1,
+  "generatedFrom": [
+    "FORMULA_GAP_REPORT.md",
+    "docs/formula-function-unsupported/README.md"
+  ],
+  "scope": {
+    "goal": "Plan the first 8 single-agent-sized batches for adding more Excel worksheet functions to msheet.",
+    "policy": "Excel-first, harness-first, headless deterministic, preserve current spill/lifting policy.",
+    "batchCap": 8
+  },
+  "nonGoals": [
+    "Host-, UI-, or network-coupled functions such as RTD, STOCKHISTORY, GETPIVOTDATA, INFO, CELL, TRANSLATE, and web/import functions",
+    "Google-first functions in this wave such as ARRAYFORMULA, SORTN, JOIN, SPLIT, ISDATE, ISEMAIL, AVERAGE.WEIGHTED, MARGINOFERROR, and TO_*",
+    "Legacy byte-count / DBCS compatibility functions",
+    "SUBTOTAL / AGGREGATE row-visibility semantics",
+    "Advanced non-scalar broadcasting and generic nested-array composition",
+    "IMLOG"
+  ],
+  "globalAcceptanceCriteria": [
+    "Each batch adds a dedicated conformity doc, dedicated conformity test file, and a coverage-gate entry.",
+    "Each batch starts with deterministic harness cases before engine implementation.",
+    "New scalar functions follow neighboring family lifting policy instead of inventing new broadcast behavior.",
+    "Array-native outputs spill from the anchor, preserve per-cell errors, use #SPILL! for blocked targets, and use #CALC! only when the documented contract requires it.",
+    "Legacy wrappers delegate to modern implementations only after parameter/default mapping is verified against vendor docs.",
+    "Shared numerical/date helpers are centralized rather than copied per function."
+  ],
+  "parallelLanes": [
+    {
+      "id": "finance-core",
+      "description": "Coupon, pricing, treasury, and basis/date helpers",
+      "sequence": [
+        "batch-32-financial-discount-treasury",
+        "batch-36-financial-coupon-schedule-duration",
+        "batch-39-financial-pricing-accrual-odd-coupon"
+      ]
+    },
+    {
+      "id": "finance-iterative",
+      "description": "Solver-based TVM and irregular cashflow functions",
+      "sequence": [
+        "batch-34-financial-iterative-cashflow"
+      ]
+    },
+    {
+      "id": "statistics",
+      "description": "Statistical distributions and wrappers",
+      "sequence": [
+        "batch-33-statistics-easy",
+        "batch-35-statistics-beta-gamma",
+        "batch-37-statistics-chi-f",
+        "batch-38-statistics-t-lognorm-discrete"
+      ]
+    }
+  ],
+  "batches": [
+    {
+      "id": "batch-32-financial-discount-treasury",
+      "priority": 1,
+      "lane": "finance-core",
+      "size": "small",
+      "dependsOn": [],
+      "docPath": "docs/formula-function-conformity-audit/batch-32-financial-discount-treasury.md",
+      "testPath": "src/engine/formula/__tests__/conformity-audit/function-groups/financial-discount-treasury.test.ts",
+      "likelyCodePaths": [
+        "src/engine/formula/function-groups/financial.ts",
+        "src/engine/formula/functions.ts"
+      ],
+      "sourceEvidence": [
+        "docs/formula-function-unsupported/fin-3-securities-bonds.md"
+      ],
+      "functions": [
+        "DISC",
+        "INTRATE",
+        "RECEIVED",
+        "PRICEDISC",
+        "TBILLEQ",
+        "TBILLPRICE",
+        "TBILLYIELD",
+        "YIELDDISC"
+      ],
+      "successCriteria": [
+        "Basis validation and settlement/maturity ordering match Excel docs.",
+        "Treasury bill day-count rules are explicitly tested.",
+        "All functions are deterministic scalars with correct Excel error contracts.",
+        "Vendor examples or documented approximations match within tight tolerance."
+      ],
+      "mustTest": [
+        "invalid basis -> #NUM!",
+        "settlement >= maturity -> #NUM!",
+        "non-numeric dates/args -> #VALUE!"
+      ],
+      "spillSemantics": [
+        "No new array-native outputs in this batch.",
+        "Only use existing scalar lifting if neighboring finance functions already opt into it."
+      ],
+      "parallelizableWith": [
+        "batch-33-statistics-easy",
+        "batch-34-financial-iterative-cashflow"
+      ]
+    },
+    {
+      "id": "batch-33-statistics-easy",
+      "priority": 2,
+      "lane": "statistics",
+      "size": "small",
+      "dependsOn": [],
+      "docPath": "docs/formula-function-conformity-audit/batch-33-statistics-easy.md",
+      "testPath": "src/engine/formula/__tests__/conformity-audit/function-groups/statistics-easy.test.ts",
+      "likelyCodePaths": [
+        "src/engine/formula/function-groups/statistics-descriptive.ts",
+        "src/engine/formula/function-groups/statistics-regression.ts",
+        "src/engine/formula/function-groups/statistics-distributions-core.ts",
+        "src/engine/formula/functions.ts"
+      ],
+      "sourceEvidence": [
+        "docs/formula-function-unsupported/stat-1-descriptives-rank.md",
+        "docs/formula-function-unsupported/stat-2-distributions-a.md",
+        "docs/formula-function-unsupported/stat-3-distributions-b.md",
+        "docs/formula-function-unsupported/stat-4-regression-forecast-variance.md"
+      ],
+      "functions": [
+        "FISHER",
+        "FISHERINV",
+        "MODE.MULT",
+        "CONFIDENCE",
+        "CONFIDENCE.NORM",
+        "Z.TEST",
+        "ZTEST"
+      ],
+      "successCriteria": [
+        "MODE.MULT spills vertically and returns #N/A when there is no mode.",
+        "Legacy aliases CONFIDENCE and ZTEST are implemented with Excel-correct semantics.",
+        "Scalar domain validation matches vendor docs."
+      ],
+      "mustTest": [
+        "FISHER domain boundaries",
+        "FISHERINV(FISHER(x)) round-trip sanity",
+        "MODE.MULT spill shape and tie ordering",
+        "default significance handling for Z.TEST / ZTEST"
+      ],
+      "spillSemantics": [
+        "MODE.MULT is array-native and must spill from the anchor.",
+        "Blocked spill targets must surface #SPILL!."
+      ],
+      "parallelizableWith": [
+        "batch-32-financial-discount-treasury",
+        "batch-34-financial-iterative-cashflow"
+      ]
+    },
+    {
+      "id": "batch-34-financial-iterative-cashflow",
+      "priority": 3,
+      "lane": "finance-iterative",
+      "size": "medium",
+      "dependsOn": [],
+      "docPath": "docs/formula-function-conformity-audit/batch-34-financial-iterative-cashflow.md",
+      "testPath": "src/engine/formula/__tests__/conformity-audit/function-groups/financial-iterative-cashflow.test.ts",
+      "likelyCodePaths": [
+        "src/engine/formula/function-groups/financial.ts",
+        "src/engine/formula/function-groups/financial-tvm-follow-ons.ts",
+        "src/engine/formula/functions.ts"
+      ],
+      "sourceEvidence": [
+        "docs/formula-function-unsupported/fin-1-tvm-cashflow.md"
+      ],
+      "functions": [
+        "RATE",
+        "IRR",
+        "MIRR",
+        "XNPV",
+        "XIRR",
+        "CUMIPMT",
+        "CUMPRINC"
+      ],
+      "successCriteria": [
+        "Iteration caps and tolerances match the documented contracts.",
+        "Cashflow-sign and date-order validation matches Excel.",
+        "Cumulative functions align with the already-shipped TVM sign conventions."
+      ],
+      "mustTest": [
+        "non-convergence -> #NUM!",
+        "all-positive or all-negative IRR/XIRR cashflows",
+        "XNPV/XIRR 365-day basis behavior",
+        "invalid type outside {0,1} -> #NUM!"
+      ],
+      "spillSemantics": [
+        "These are scalar functions; do not add bespoke array-native behavior.",
+        "If lifting is added, it must use existing shared scalar helpers only."
+      ],
+      "parallelizableWith": [
+        "batch-32-financial-discount-treasury",
+        "batch-33-statistics-easy"
+      ]
+    },
+    {
+      "id": "batch-35-statistics-beta-gamma",
+      "priority": 4,
+      "lane": "statistics",
+      "size": "medium",
+      "dependsOn": [
+        "batch-33-statistics-easy"
+      ],
+      "docPath": "docs/formula-function-conformity-audit/batch-35-statistics-beta-gamma.md",
+      "testPath": "src/engine/formula/__tests__/conformity-audit/function-groups/statistics-beta-gamma.test.ts",
+      "likelyCodePaths": [
+        "src/engine/formula/function-groups/statistics-distributions-core.ts",
+        "src/engine/formula/function-groups/shared.ts",
+        "src/engine/formula/functions.ts"
+      ],
+      "sourceEvidence": [
+        "docs/formula-function-unsupported/stat-2-distributions-a.md"
+      ],
+      "functions": [
+        "BETA.DIST",
+        "BETA.INV",
+        "BETADIST",
+        "BETAINV",
+        "GAMMA",
+        "GAMMA.DIST",
+        "GAMMA.INV",
+        "GAMMADIST",
+        "GAMMAINV"
+      ],
+      "successCriteria": [
+        "Modern functions ship first; legacy wrappers delegate with verified mapping.",
+        "Cumulative/density modes are correct for each DIST function.",
+        "Shared beta/gamma numerical helpers are centralized."
+      ],
+      "mustTest": [
+        "shape/scale <= 0 -> #NUM!",
+        "probability outside valid interval -> #NUM!",
+        "legacy wrapper defaults match Excel"
+      ],
+      "spillSemantics": [
+        "Scalar-only batch unless neighboring distribution family already lifts cleanly."
+      ],
+      "parallelizableWith": [
+        "batch-36-financial-coupon-schedule-duration"
+      ]
+    },
+    {
+      "id": "batch-36-financial-coupon-schedule-duration",
+      "priority": 5,
+      "lane": "finance-core",
+      "size": "medium",
+      "dependsOn": [
+        "batch-32-financial-discount-treasury"
+      ],
+      "docPath": "docs/formula-function-conformity-audit/batch-36-financial-coupon-schedule-duration.md",
+      "testPath": "src/engine/formula/__tests__/conformity-audit/function-groups/financial-coupon-schedule-duration.test.ts",
+      "likelyCodePaths": [
+        "src/engine/formula/function-groups/financial.ts",
+        "src/engine/formula/functions.ts"
+      ],
+      "sourceEvidence": [
+        "docs/formula-function-unsupported/fin-3-securities-bonds.md"
+      ],
+      "functions": [
+        "COUPDAYBS",
+        "COUPDAYS",
+        "COUPDAYSNC",
+        "COUPNCD",
+        "COUPNUM",
+        "COUPPCD",
+        "DURATION",
+        "MDURATION"
+      ],
+      "successCriteria": [
+        "A shared coupon-calendar helper powers all COUP* functions.",
+        "Frequency/basis/order validation matches Excel.",
+        "Duration functions reuse schedule primitives and do not fork logic."
+      ],
+      "mustTest": [
+        "invalid frequency/basis -> #NUM!",
+        "settlement >= maturity -> #NUM!",
+        "coupon roll behavior around month-end"
+      ],
+      "spillSemantics": [
+        "Scalar-only batch."
+      ],
+      "parallelizableWith": [
+        "batch-35-statistics-beta-gamma"
+      ]
+    },
+    {
+      "id": "batch-37-statistics-chi-f",
+      "priority": 6,
+      "lane": "statistics",
+      "size": "medium",
+      "dependsOn": [
+        "batch-35-statistics-beta-gamma"
+      ],
+      "docPath": "docs/formula-function-conformity-audit/batch-37-statistics-chi-f.md",
+      "testPath": "src/engine/formula/__tests__/conformity-audit/function-groups/statistics-chi-f.test.ts",
+      "likelyCodePaths": [
+        "src/engine/formula/function-groups/statistics-distributions-core.ts",
+        "src/engine/formula/function-groups/shared.ts",
+        "src/engine/formula/functions.ts"
+      ],
+      "sourceEvidence": [
+        "docs/formula-function-unsupported/stat-2-distributions-a.md"
+      ],
+      "functions": [
+        "CHISQ.DIST",
+        "CHISQ.DIST.RT",
+        "CHISQ.INV",
+        "CHISQ.INV.RT",
+        "CHISQ.TEST",
+        "CHIDIST",
+        "CHIINV",
+        "CHITEST",
+        "F.DIST",
+        "F.DIST.RT",
+        "F.INV",
+        "F.INV.RT",
+        "F.TEST",
+        "FDIST",
+        "FINV",
+        "FTEST"
+      ],
+      "successCriteria": [
+        "Tail semantics are explicit and tested.",
+        "Legacy wrappers delegate to canonical implementations with correct mapping.",
+        "Matrix/range validation for CHISQ.TEST and F.TEST matches Excel."
+      ],
+      "mustTest": [
+        "invalid degrees of freedom -> #NUM!",
+        "mismatched matrix dimensions in test functions",
+        "inverse-function out-of-domain probabilities"
+      ],
+      "spillSemantics": [
+        "Scalar batch; array inputs only where the documented function contract requires ranges/matrices."
+      ],
+      "parallelizableWith": [
+        "batch-36-financial-coupon-schedule-duration"
+      ]
+    },
+    {
+      "id": "batch-38-statistics-t-lognorm-discrete",
+      "priority": 7,
+      "lane": "statistics",
+      "size": "medium-large",
+      "dependsOn": [
+        "batch-35-statistics-beta-gamma",
+        "batch-37-statistics-chi-f"
+      ],
+      "docPath": "docs/formula-function-conformity-audit/batch-38-statistics-t-lognorm-discrete.md",
+      "testPath": "src/engine/formula/__tests__/conformity-audit/function-groups/statistics-t-lognorm-discrete.test.ts",
+      "likelyCodePaths": [
+        "src/engine/formula/function-groups/statistics-distributions-core.ts",
+        "src/engine/formula/function-groups/shared.ts",
+        "src/engine/formula/functions.ts"
+      ],
+      "sourceEvidence": [
+        "docs/formula-function-unsupported/stat-3-distributions-b.md",
+        "docs/formula-function-unsupported/stat-4-regression-forecast-variance.md"
+      ],
+      "functions": [
+        "T.DIST",
+        "T.DIST.2T",
+        "T.DIST.RT",
+        "T.INV",
+        "T.INV.2T",
+        "T.TEST",
+        "TDIST",
+        "TINV",
+        "TTEST",
+        "LOGNORM.DIST",
+        "LOGNORM.INV",
+        "LOGINV",
+        "LOGNORMDIST",
+        "HYPGEOM.DIST",
+        "HYPGEOMDIST",
+        "NEGBINOM.DIST",
+        "NEGBINOMDIST",
+        "WEIBULL.DIST",
+        "WEIBULL",
+        "PROB"
+      ],
+      "successCriteria": [
+        "Modern T-family functions land before legacy wrappers.",
+        "One-sided vs two-sided semantics are explicit and tested.",
+        "Discrete distribution validation respects integer-domain rules.",
+        "PROB handles inclusive lower/upper bounds correctly."
+      ],
+      "mustTest": [
+        "non-integer count/domain validation",
+        "invalid probability intervals",
+        "T.TEST tails/type validation",
+        "WEIBULL wrapper mode mapping"
+      ],
+      "spillSemantics": [
+        "Scalar batch."
+      ],
+      "parallelizableWith": [
+        "batch-39-financial-pricing-accrual-odd-coupon"
+      ]
+    },
+    {
+      "id": "batch-39-financial-pricing-accrual-odd-coupon",
+      "priority": 8,
+      "lane": "finance-core",
+      "size": "large",
+      "dependsOn": [
+        "batch-36-financial-coupon-schedule-duration"
+      ],
+      "docPath": "docs/formula-function-conformity-audit/batch-39-financial-pricing-accrual-odd-coupon.md",
+      "testPath": "src/engine/formula/__tests__/conformity-audit/function-groups/financial-pricing-accrual-odd-coupon.test.ts",
+      "likelyCodePaths": [
+        "src/engine/formula/function-groups/financial.ts",
+        "src/engine/formula/function-groups/financial-depreciation.ts",
+        "src/engine/formula/functions.ts"
+      ],
+      "sourceEvidence": [
+        "docs/formula-function-unsupported/fin-2-depreciation.md",
+        "docs/formula-function-unsupported/fin-3-securities-bonds.md"
+      ],
+      "functions": [
+        "ACCRINT",
+        "ACCRINTM",
+        "AMORDEGRC",
+        "AMORLINC",
+        "PRICE",
+        "PRICEMAT",
+        "YIELD",
+        "YIELDMAT",
+        "ODDFPRICE",
+        "ODDFYIELD",
+        "ODDLPRICE",
+        "ODDLYIELD"
+      ],
+      "successCriteria": [
+        "Pricing and yield functions reuse the coupon-schedule foundation from batch 36.",
+        "Odd first/last coupon ordering rules are explicit and tested.",
+        "Accrual and amortization functions reuse shared basis/date helpers."
+      ],
+      "mustTest": [
+        "invalid issue/first_coupon/settlement/maturity ordering",
+        "invalid basis/frequency",
+        "near-zero yield / invalid negative-price scenarios"
+      ],
+      "spillSemantics": [
+        "Scalar batch."
+      ],
+      "parallelizableWith": [],
+      "maySplitIfNeeded": [
+        {
+          "id": "batch-39a",
+          "functions": [
+            "ACCRINT",
+            "ACCRINTM",
+            "PRICE",
+            "PRICEMAT",
+            "YIELD",
+            "YIELDMAT"
+          ]
+        },
+        {
+          "id": "batch-39b",
+          "functions": [
+            "ODDFPRICE",
+            "ODDFYIELD",
+            "ODDLPRICE",
+            "ODDLYIELD",
+            "AMORDEGRC",
+            "AMORLINC"
+          ]
+        }
+      ]
+    }
+  ],
+  "deferred": [
+    {
+      "category": "lookup-and-reference",
+      "functions": [
+        "AREAS",
+        "GROUPBY",
+        "PIVOTBY"
+      ],
+      "reason": "Need new reference or nested-array policy beyond this wave."
+    },
+    {
+      "category": "workbook-runtime-metadata",
+      "functions": [
+        "SHEETS",
+        "ISOMITTED"
+      ],
+      "reason": "Need workbook or lambda-call-frame metadata."
+    },
+    {
+      "category": "host-or-service-coupled",
+      "functions": [
+        "RTD",
+        "GETPIVOTDATA",
+        "CELL",
+        "INFO",
+        "STOCKHISTORY"
+      ],
+      "reason": "Not suitable for deterministic headless parity work in the current engine."
+    },
+    {
+      "category": "google-first",
+      "functions": [
+        "JOIN",
+        "SPLIT",
+        "ARRAYFORMULA",
+        "SORTN",
+        "ISDATE",
+        "ISEMAIL",
+        "AVERAGE.WEIGHTED",
+        "MARGINOFERROR"
+      ],
+      "reason": "Out of scope for the Excel-first wave."
+    }
+  ]
+}
