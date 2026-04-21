@@ -2775,16 +2775,31 @@ describe("SpreadsheetEngine cell evaluation", () => {
     engine.setCellInput(sheetId, 1, 10, "2");
     engine.setCellInput(sheetId, 0, 11, "0");
     engine.setCellInput(sheetId, 1, 11, "1");
+    engine.setCellInput(sheetId, 0, 12, "0.2");
+    engine.setCellInput(sheetId, 1, 12, "oops");
+    engine.setCellInput(sheetId, 2, 12, "0.4");
     engine.setCellInput(sheetId, 0, 13, "=PERCENTILE.INC(A1:A5,B1:B3)");
+    engine.setCellInput(sheetId, 0, 18, "=PERCENTILE.EXC(A1:A5,B1:B3)");
     engine.setCellInput(sheetId, 0, 14, "=LARGE(A1:A5,C1:C3)");
     engine.setCellInput(sheetId, 0, 15, "=STANDARDIZE(D1:D3,E1:E3,F1:F3)");
     engine.setCellInput(sheetId, 0, 16, "=TRIMMEAN(A1:A5,I1:I3)");
     engine.setCellInput(sheetId, 0, 17, "=RANK.AVG(K1:K2,J1:J5,L1:L2)");
+    engine.setCellInput(sheetId, 0, 19, "=TRIMMEAN(A1:A5,M1:M3)");
+    engine.setCellInput(sheetId, 0, 20, "=RANK.EQ(K1:K2,J1:J5,L1:L2)");
 
     expect(cellValue(engine, sheetId, 0, 13)).toBe(2);
     expect(cellValue(engine, sheetId, 1, 13)).toBe(3);
     expect(cellValue(engine, sheetId, 2, 13)).toBe(4);
     expect(engine.getCellData(sheetId, 0, 13)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 3,
+    });
+
+    expect(cellValue(engine, sheetId, 0, 18)).toBe(1.5);
+    expect(cellValue(engine, sheetId, 1, 18)).toBe(3);
+    expect(cellValue(engine, sheetId, 2, 18)).toBe(4.5);
+    expect(engine.getCellData(sheetId, 0, 18)?.spill).toEqual({
       kind: "anchor",
       width: 1,
       height: 3,
@@ -2807,6 +2822,14 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 0, 17)).toBe(3.5);
     expect(cellValue(engine, sheetId, 1, 17)).toBe(2.5);
 
+    expect(cellValue(engine, sheetId, 0, 19)).toBe(3);
+    expect(engine.getCellData(sheetId, 1, 19)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 1, 19)?.value as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    expect(cellValue(engine, sheetId, 2, 19)).toBe(3);
+
+    expect(cellValue(engine, sheetId, 0, 20)).toBe(3);
+    expect(cellValue(engine, sheetId, 1, 20)).toBe(2);
+
     engine.setCellInput(sheetId, 4, 0, "9");
     engine.setCellInput(sheetId, 2, 1, "1");
     engine.setCellInput(sheetId, 2, 2, "4");
@@ -2815,10 +2838,20 @@ describe("SpreadsheetEngine cell evaluation", () => {
     engine.setCellInput(sheetId, 1, 10, "4");
 
     expect(cellValue(engine, sheetId, 2, 13)).toBe(9);
+    expect(cellValue(engine, sheetId, 0, 18)).toBe(1.5);
+    expect(cellValue(engine, sheetId, 1, 18)).toBe(3);
+    expect(engine.getCellData(sheetId, 2, 18)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 2, 18)?.value as SpreadsheetError).type).toBe(ErrorType.NUM);
     expect(cellValue(engine, sheetId, 2, 14)).toBe(2);
     expect(cellValue(engine, sheetId, 2, 15)).toBe(1);
     expect(cellValue(engine, sheetId, 2, 16)).toBe(3);
     expect(cellValue(engine, sheetId, 1, 17)).toBe(4);
+    expect(cellValue(engine, sheetId, 0, 19)).toBe(3.8);
+    expect(engine.getCellData(sheetId, 1, 19)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 1, 19)?.value as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    expect(cellValue(engine, sheetId, 2, 19)).toBe(3);
+    expect(cellValue(engine, sheetId, 0, 20)).toBe(3);
+    expect(cellValue(engine, sheetId, 1, 20)).toBe(4);
   });
 
   it("spills lifted VALUE results and preserves per-cell parse errors", () => {

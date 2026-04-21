@@ -1,8 +1,14 @@
 import type { ASTNode } from "../ast";
 import type { CellValue } from "../../core/types";
-import type { FormulaFunctionDefinition } from "../function-definition";
+import type {
+  FormulaFunctionDefinition,
+  FormulaFunctionParameter,
+} from "../function-definition";
 import { SpreadsheetError, ErrorType, isError, type ErrorType as SpreadsheetErrorType } from "../../core/errors";
-import { liftBinary, liftUnary } from "../array-lifting";
+import {
+  createVectorizedFunctionImplementation,
+  type VectorizedFormulaFunctionArgument,
+} from "../function-runner";
 import { getCountArg, sumNumbers } from "./shared";
 import {
   coerceScalarToNumeric,
@@ -27,6 +33,7 @@ type AggregateEvaluate = (
   node: ASTNode,
   ctx: AggregateEvalContext,
 ) => FormulaResult;
+type AggregateFunctionBase = Omit<FormulaFunctionDefinition, "impl" | "parameters">;
 
 type CriteriaOperator = "=" | "<>" | ">" | "<" | ">=" | "<=";
 
@@ -94,13 +101,45 @@ function countArgumentValue(
   return 0;
 }
 
-function getScalarApproxNumber(
-  value: CellValue,
-  ctx: AggregateEvalContext,
-): number | SpreadsheetError {
-  const numeric = coerceScalarToNumeric(value, ctx.numeric);
-  if (isError(numeric)) return numeric;
-  return ctx.numeric.toApproxNumber(numeric);
+function defineCollectedVectorizedAggregateFunction<TCollected>(
+  definition: AggregateFunctionBase & {
+    parameters: readonly FormulaFunctionParameter[];
+  },
+  collect: (
+    args: ASTNode[],
+    ctx: AggregateEvalContext,
+    evaluate: AggregateEvaluate,
+  ) => {
+    collected: TCollected;
+    liftedArgs: ASTNode[];
+  } | SpreadsheetError,
+  implementation: (
+    collected: TCollected,
+    args: readonly VectorizedFormulaFunctionArgument[],
+    ctx: AggregateEvalContext,
+  ) => CellValue,
+): FormulaFunctionDefinition {
+  const { parameters, ...baseDefinition } = definition;
+
+  return {
+    ...baseDefinition,
+    parameters,
+    impl(args, ctx, evaluate) {
+      const collectedState = collect(args, ctx, evaluate);
+      if (isError(collectedState)) return collectedState;
+
+      const vectorizedImpl = createVectorizedFunctionImplementation({
+        parameters,
+        implementation: (scalarArgs, innerCtx) => implementation(
+          collectedState.collected,
+          scalarArgs,
+          innerCtx as AggregateEvalContext,
+        ),
+      });
+
+      return vectorizedImpl(collectedState.liftedArgs, ctx, evaluate);
+    },
+  };
 }
 
 function isNestedAggregateFunctionCall(arg: ASTNode): boolean {
@@ -1314,26 +1353,6 @@ function minIfsAggregate(
 }
 
 /**
- * SMALL(array, k) – k-th smallest value (1-based). k truncated to integer.
- */
-function smallAggregate(
-  dataArgs: ASTNode[],
-  k: number,
-  ctx: AggregateEvalContext,
-  evaluate: AggregateEvaluate,
-  options: AggregateTraversalOptions = {},
-): CellValue {
-  if (k < 1) return new SpreadsheetError(ErrorType.NUM);
-  const nums = collectNumbersForAggregate(dataArgs, ctx, evaluate, options);
-  if (isError(nums)) return nums;
-  if (k > nums.length) return new SpreadsheetError(ErrorType.NUM);
-  const sorted = nums
-    .map((n) => ctx.numeric.toApproxNumber(n))
-    .sort((a, b) => a - b); // ascending
-  return ctx.numeric.fromNumber(sorted[k - 1]);
-}
-
-/**
  * MODE / MODE.SNGL – most frequently occurring value. Ties → first (lowest).
  * No duplicates → #N/A.
  */
@@ -1373,6 +1392,88 @@ function modeAggregate(
   return ctx.numeric.fromNumber(modeValue as number);
 }
 
+const rankEqVectorizedAggregate = defineCollectedVectorizedAggregateFunction(
+  {
+    id: "rank.eq.vectorized",
+    canonicalName: "RANK.EQ.VECTORIZED",
+    category: "statistical",
+    localizedNames: { en: [], fr: [] },
+    parameters: [
+      { kind: "approx-number" },
+      { kind: "approx-number", optional: true, defaultValue: 0 },
+    ],
+  },
+  (args, ctx, evaluate) => {
+    if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
+    const refNums = collectNumbersForAggregate([args[1]], ctx, evaluate);
+    if (isError(refNums)) return refNums;
+    return {
+      collected: refNums.map((n) => ctx.numeric.toApproxNumber(n)),
+      liftedArgs: args[2] && args[2].type !== "omitted"
+        ? [args[0], args[2]]
+        : [args[0]],
+    };
+  },
+  (approxNums, [target, order], ctx) => {
+    const targetValue = target as number;
+    const orderValue = order as number;
+    const descending = orderValue === 0;
+
+    const found = approxNums.some((value) => value === targetValue);
+    if (!found) return new SpreadsheetError(ErrorType.NA);
+
+    let rank = 1;
+    for (const value of approxNums) {
+      if (descending ? value > targetValue : value < targetValue) {
+        rank += 1;
+      }
+    }
+
+    return ctx.numeric.fromNumber(rank);
+  },
+);
+
+const rankAvgVectorizedAggregate = defineCollectedVectorizedAggregateFunction(
+  {
+    id: "rank.avg.vectorized",
+    canonicalName: "RANK.AVG.VECTORIZED",
+    category: "statistical",
+    localizedNames: { en: [], fr: [] },
+    parameters: [
+      { kind: "approx-number" },
+      { kind: "approx-number", optional: true, defaultValue: 0 },
+    ],
+  },
+  (args, ctx, evaluate) => {
+    if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
+    const refNums = collectNumbersForAggregate([args[1]], ctx, evaluate);
+    if (isError(refNums)) return refNums;
+    return {
+      collected: refNums.map((n) => ctx.numeric.toApproxNumber(n)),
+      liftedArgs: args[2] && args[2].type !== "omitted"
+        ? [args[0], args[2]]
+        : [args[0]],
+    };
+  },
+  (approxNums, [target, order], ctx) => {
+    const targetValue = target as number;
+    const orderValue = order as number;
+    const descending = orderValue === 0;
+
+    const found = approxNums.some((value) => value === targetValue);
+    if (!found) return new SpreadsheetError(ErrorType.NA);
+
+    let betterCount = 0;
+    let tieCount = 0;
+    for (const value of approxNums) {
+      if (descending ? value > targetValue : value < targetValue) betterCount += 1;
+      if (value === targetValue) tieCount += 1;
+    }
+
+    return ctx.numeric.fromNumber(betterCount + (tieCount + 1) / 2);
+  },
+);
+
 /**
  * RANK / RANK.EQ – rank of number in ref range (descending by default).
  * Ties get the same (lower) rank. Number not in range → #N/A.
@@ -1382,33 +1483,7 @@ function rankEqAggregate(
   ctx: AggregateEvalContext,
   evaluate: AggregateEvaluate,
 ): FormulaResult {
-  if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
-
-  const refNums = collectNumbersForAggregate([args[1]], ctx, evaluate);
-  if (isError(refNums)) return refNums;
-  const approxNums = refNums.map((n) => ctx.numeric.toApproxNumber(n));
-  const numberValue = evaluate(args[0], ctx);
-  const orderValue = args[2] && args[2].type !== "omitted"
-    ? evaluate(args[2], ctx)
-    : ctx.numeric.fromNumber(0);
-
-  return liftBinary(numberValue, orderValue, (targetCell, orderCell) => {
-    const target = getScalarApproxNumber(targetCell, ctx);
-    if (isError(target)) return target;
-    const order = getScalarApproxNumber(orderCell, ctx);
-    if (isError(order)) return order;
-    const descending = order === 0;
-
-    const found = approxNums.some((v) => v === target);
-    if (!found) return new SpreadsheetError(ErrorType.NA);
-
-    let rank = 1;
-    for (const v of approxNums) {
-      if (descending ? v > target : v < target) rank += 1;
-    }
-
-    return ctx.numeric.fromNumber(rank);
-  });
+  return rankEqVectorizedAggregate.impl(args, ctx, evaluate);
 }
 
 /**
@@ -1419,36 +1494,7 @@ function rankAvgAggregate(
   ctx: AggregateEvalContext,
   evaluate: AggregateEvaluate,
 ): FormulaResult {
-  if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
-
-  const refNums = collectNumbersForAggregate([args[1]], ctx, evaluate);
-  if (isError(refNums)) return refNums;
-  const approxNums = refNums.map((n) => ctx.numeric.toApproxNumber(n));
-  const numberValue = evaluate(args[0], ctx);
-  const orderValue = args[2] && args[2].type !== "omitted"
-    ? evaluate(args[2], ctx)
-    : ctx.numeric.fromNumber(0);
-
-  return liftBinary(numberValue, orderValue, (targetCell, orderCell) => {
-    const target = getScalarApproxNumber(targetCell, ctx);
-    if (isError(target)) return target;
-    const order = getScalarApproxNumber(orderCell, ctx);
-    if (isError(order)) return order;
-    const descending = order === 0;
-
-    const found = approxNums.some((v) => v === target);
-    if (!found) return new SpreadsheetError(ErrorType.NA);
-
-    let betterCount = 0;
-    let tieCount = 0;
-    for (const v of approxNums) {
-      if (descending ? v > target : v < target) betterCount += 1;
-      if (v === target) tieCount += 1;
-    }
-
-    const avgRank = betterCount + (tieCount + 1) / 2;
-    return ctx.numeric.fromNumber(avgRank);
-  });
+  return rankAvgVectorizedAggregate.impl(args, ctx, evaluate);
 }
 
 /**
@@ -1806,42 +1852,64 @@ export const AGGREGATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     impl: (args, ctx, evaluate) => medianAggregate(args, ctx, evaluate),
   },
-  {
-    id: "large",
-    canonicalName: "LARGE",
-    category: "statistical",
-    localizedNames: {
-      en: ["LARGE"],
-      fr: ["GRANDE.VALEUR"],
+  defineCollectedVectorizedAggregateFunction(
+    {
+      id: "large",
+      canonicalName: "LARGE",
+      category: "statistical",
+      localizedNames: {
+        en: ["LARGE"],
+        fr: ["GRANDE.VALEUR"],
+      },
+      parameters: [{ kind: "count" }],
     },
-    impl: (args, ctx, evaluate) => {
+    (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const kResult = evaluate(args[1], ctx);
-      return liftUnary(kResult, (kCell) => {
-        const k = getScalarApproxNumber(kCell, ctx);
-        if (isError(k)) return k;
-        return largeAggregate([args[0]], Math.trunc(k), ctx, evaluate);
-      });
+      const nums = collectNumbersForAggregate([args[0]], ctx, evaluate);
+      if (isError(nums)) return nums;
+      const sorted = nums
+        .map((n) => ctx.numeric.toApproxNumber(n))
+        .sort((a, b) => a - b);
+      return {
+        collected: sorted,
+        liftedArgs: [args[1]],
+      };
     },
-  },
-  {
-    id: "small",
-    canonicalName: "SMALL",
-    category: "statistical",
-    localizedNames: {
-      en: ["SMALL"],
-      fr: ["PETITE.VALEUR"],
+    (sorted, [k], ctx) => {
+      const count = k as number;
+      if (count < 1 || count > sorted.length) return new SpreadsheetError(ErrorType.NUM);
+      return ctx.numeric.fromNumber(sorted[sorted.length - count]!);
     },
-    impl: (args, ctx, evaluate) => {
+  ),
+  defineCollectedVectorizedAggregateFunction(
+    {
+      id: "small",
+      canonicalName: "SMALL",
+      category: "statistical",
+      localizedNames: {
+        en: ["SMALL"],
+        fr: ["PETITE.VALEUR"],
+      },
+      parameters: [{ kind: "count" }],
+    },
+    (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const kResult = evaluate(args[1], ctx);
-      return liftUnary(kResult, (kCell) => {
-        const k = getScalarApproxNumber(kCell, ctx);
-        if (isError(k)) return k;
-        return smallAggregate([args[0]], Math.trunc(k), ctx, evaluate);
-      });
+      const nums = collectNumbersForAggregate([args[0]], ctx, evaluate);
+      if (isError(nums)) return nums;
+      const sorted = nums
+        .map((n) => ctx.numeric.toApproxNumber(n))
+        .sort((a, b) => a - b);
+      return {
+        collected: sorted,
+        liftedArgs: [args[1]],
+      };
     },
-  },
+    (sorted, [k], ctx) => {
+      const count = k as number;
+      if (count < 1 || count > sorted.length) return new SpreadsheetError(ErrorType.NUM);
+      return ctx.numeric.fromNumber(sorted[count - 1]!);
+    },
+  ),
   {
     id: "mode",
     canonicalName: "MODE",

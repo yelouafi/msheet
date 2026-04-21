@@ -2147,6 +2147,9 @@ describe("evaluator", () => {
         "1,11": 2,
         "0,12": 0,
         "1,12": 1,
+        "0,13": 0.2,
+        "1,13": "oops",
+        "2,13": 0.4,
       };
       const context = makeContext(cells);
 
@@ -2160,6 +2163,7 @@ describe("evaluator", () => {
       };
 
       expect(getLiftedValues("PERCENTILE.INC(A1:A5,B1:B3)")).toEqual([[2], [3], [4]]);
+      expect(getLiftedValues("PERCENTILE.EXC(A1:A5,B1:B3)")).toEqual([[1.5], [3], [4.5]]);
       expect(getLiftedValues("PERCENTRANK.INC(A1:A5,C1:C3)")).toEqual([[0], [0.5], [1]]);
       expect(getLiftedValues("QUARTILE.INC(A1:A5,D1:D3)")).toEqual([[1], [3], [5]]);
       expect(getLiftedValues("LARGE(A1:A5,E1:E3)")).toEqual([[5], [3], [1]]);
@@ -2176,6 +2180,16 @@ describe("evaluator", () => {
       expect(values[1][0]).toBe(3);
       expect(values[2][0]).toBeInstanceOf(SpreadsheetError);
       expect((values[2][0] as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      values = getLiftedValues("TRIMMEAN(A1:A5,N1:N3)");
+      expect(values[0][0]).toBe(3);
+      expect(values[1][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[1][0] as SpreadsheetError).type).toBe(ErrorType.VALUE);
+      expect(values[2][0]).toBe(3);
+
+      values = getLiftedValues("RANK.EQ(L1:L2,K1:K5,M1:M2)");
+      expect(values[0][0]).toBe(3);
+      expect(values[1][0]).toBe(2);
 
       values = getLiftedValues("RANK.AVG(L1:L2,K1:K5,M1:M2)");
       expect(values[0][0]).toBe(3.5);

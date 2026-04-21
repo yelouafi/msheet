@@ -1,10 +1,17 @@
 import type { ASTNode } from "../ast";
 import type { CellValue } from "../../core/types";
-import type { FormulaFunctionDefinition } from "../function-definition";
+import type {
+  FormulaFunctionDefinition,
+  FormulaFunctionParameter,
+} from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
-import { liftTernary, liftUnary } from "../array-lifting";
-import { coerceScalarToNumeric, coerceToNumeric } from "../coercion";
 import type { EvalContext } from "../evaluator";
+import {
+  createVectorizedFunctionImplementation,
+  defineVectorizedFormulaFunction,
+  type VectorizedFormulaFunctionArgument,
+} from "../function-runner";
+import { coerceScalarToNumeric, coerceToNumeric } from "../coercion";
 import { collectNumbers } from "./shared";
 import { isArrayLikeValue, type FormulaResult } from "../reference-value";
 import type { NumericValue } from "../../numeric";
@@ -98,13 +105,23 @@ function toFloats(numbers: NumericValue[], ctx: EvalContext): number[] {
   return numbers.map((n) => ctx.numeric.toApproxNumber(n));
 }
 
-function getScalarApproxNumber(
-  value: CellValue,
-  ctx: EvalContext,
-): number | SpreadsheetError {
-  const numeric = coerceScalarToNumeric(value, ctx.numeric);
-  if (isError(numeric)) return numeric;
-  return ctx.numeric.toApproxNumber(numeric);
+type StatisticsDescriptiveEvalContext = Parameters<FormulaFunctionDefinition["impl"]>[1];
+type StatisticsDescriptiveFunctionBase = Omit<FormulaFunctionDefinition, "impl" | "parameters">;
+
+function defineVectorizedDescriptiveFunction(
+  definition: StatisticsDescriptiveFunctionBase & {
+    parameters?: readonly FormulaFunctionParameter[];
+    propagateErrors?: boolean;
+  },
+  implementation: (
+    args: readonly VectorizedFormulaFunctionArgument[],
+    ctx: StatisticsDescriptiveEvalContext,
+  ) => CellValue,
+): FormulaFunctionDefinition {
+  return defineVectorizedFormulaFunction<StatisticsDescriptiveEvalContext>(
+    definition,
+    implementation,
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -301,29 +318,23 @@ const harmeanFn: FormulaFunctionDefinition = {
 // ---------------------------------------------------------------------------
 // STANDARDIZE — z-score: (x - mean) / std_dev
 // ---------------------------------------------------------------------------
-const standardizeFn: FormulaFunctionDefinition = {
-  id: "standardize",
-  canonicalName: "STANDARDIZE",
-  category: "statistics",
-  localizedNames: { en: ["STANDARDIZE"], fr: ["STANDARDIZE"] },
-  impl(args, ctx, evaluate) {
-    if (args.length < 3) return new SpreadsheetError(ErrorType.VALUE);
-    const xRaw = evaluate(args[0], ctx);
-    const meanRaw = evaluate(args[1], ctx);
-    const sdRaw = evaluate(args[2], ctx);
-    return liftTernary(xRaw, meanRaw, sdRaw, (xCell, meanCell, sdCell) => {
-      const x = getScalarApproxNumber(xCell, ctx);
-      if (isError(x)) return x;
-      const mean = getScalarApproxNumber(meanCell, ctx);
-      if (isError(mean)) return mean;
-      const sd = getScalarApproxNumber(sdCell, ctx);
-      if (isError(sd)) return sd;
-
-      if (sd <= 0) return new SpreadsheetError(ErrorType.NUM);
-      return ctx.numeric.fromNumber((x - mean) / sd);
-    });
+const standardizeFn = defineVectorizedDescriptiveFunction(
+  {
+    id: "standardize",
+    canonicalName: "STANDARDIZE",
+    category: "statistics",
+    localizedNames: { en: ["STANDARDIZE"], fr: ["STANDARDIZE"] },
+    parameters: [
+      { kind: "approx-number" },
+      { kind: "approx-number" },
+      { kind: "approx-number" },
+    ],
   },
-};
+  ([x, mean, sd], ctx) => {
+    if ((sd as number) <= 0) return new SpreadsheetError(ErrorType.NUM);
+    return ctx.numeric.fromNumber(((x as number) - (mean as number)) / (sd as number));
+  },
+);
 
 // ---------------------------------------------------------------------------
 // SKEW — sample skewness
@@ -415,7 +426,6 @@ const trimmeanFn: FormulaFunctionDefinition = {
   impl(args, ctx, evaluate) {
     if (args.length < 2) return new SpreadsheetError(ErrorType.VALUE);
 
-    // Collect the data range (first arg)
     const nums = collectNumbers([args[0]], ctx, evaluate);
     if (isError(nums)) return nums;
     if (nums.length < 1) return new SpreadsheetError(ErrorType.NUM);
@@ -424,17 +434,22 @@ const trimmeanFn: FormulaFunctionDefinition = {
     xs.sort((a, b) => a - b);
     const n = xs.length;
 
-    const percentRaw = evaluate(args[1], ctx);
-    return liftUnary(percentRaw, (percentCell) => {
-      const percent = getScalarApproxNumber(percentCell, ctx);
-      if (isError(percent)) return percent;
-      if (percent < 0 || percent >= 1) return new SpreadsheetError(ErrorType.NUM);
+    const vectorizedPercentImpl = createVectorizedFunctionImplementation({
+      parameters: [{ kind: "approx-number" }],
+      implementation: ([percent], innerCtx) => {
+        const approxPercent = percent as number;
+        if (approxPercent < 0 || approxPercent >= 1) {
+          return new SpreadsheetError(ErrorType.NUM);
+        }
 
-      const trimCount = Math.floor(n * percent / 2);
-      const trimmed = xs.slice(trimCount, n - trimCount);
-      const mean = trimmed.reduce((a, b) => a + b, 0) / trimmed.length;
-      return ctx.numeric.fromNumber(mean);
+        const trimCount = Math.floor(n * approxPercent / 2);
+        const trimmed = xs.slice(trimCount, n - trimCount);
+        const mean = trimmed.reduce((a, b) => a + b, 0) / trimmed.length;
+        return innerCtx.numeric.fromNumber(mean);
+      },
     });
+
+    return vectorizedPercentImpl([args[1]], ctx, evaluate);
   },
 };
 
