@@ -4194,6 +4194,23 @@ describe("evaluator", () => {
       }
       expect(unwrapMatrix(xMatchResult.values)).toEqual([[2], [3]]);
 
+      const xMatchDefaultResult = evaluate(
+        parse(tokenize("XMATCH(A1:A2,D1:D4)")),
+        makeContext({
+          "0,0": "bananas",
+          "1,0": "carrots",
+          "0,3": "apples",
+          "1,3": "bananas",
+          "2,3": "bananas",
+          "3,3": "carrots",
+        }),
+      );
+      expect(isArrayValue(xMatchDefaultResult)).toBe(true);
+      if (!isArrayValue(xMatchDefaultResult)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(xMatchDefaultResult.values)).toEqual([[2], [4]]);
+
       const vLookupResult = evaluate(
         parse(tokenize("VLOOKUP(A8:A10,E10:F14,B8:B10,C8:C10)")),
         context,
@@ -4277,6 +4294,28 @@ describe("evaluator", () => {
       expect(result.height).toBe(3);
       expect(result.width).toBe(1);
       expect(result.values.map((row) => unwrapCellValue(row[0] ?? null))).toEqual([10, 20, 30]);
+    });
+
+    it("returns computed array results for whole-row or whole-column INDEX selections over computed arrays", () => {
+      const cells = {
+        "0,0": 1,
+        "0,1": 2,
+        "0,2": 3,
+        "1,0": 4,
+        "1,1": 5,
+        "1,2": 6,
+        "2,0": 7,
+        "2,1": 8,
+        "2,2": 9,
+      };
+
+      const result = evaluate(parse(tokenize("INDEX(TAKE(A1:C3,2),0,2)")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      expect(isReferenceValue(result)).toBe(false);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(result.values)).toEqual([[2], [5]]);
     });
 
     it("returns computed array results for TAKE and lets downstream consumers read their shape", () => {

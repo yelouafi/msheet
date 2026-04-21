@@ -3,9 +3,12 @@ import type { CellValue } from "../core/types";
 import { ErrorType, SpreadsheetError, isError } from "../core/errors";
 import type { NumericValue } from "../numeric";
 import {
+  createLiftedArrayValue,
+  getLiftedElement,
   liftBinary,
   liftQuaternary,
   liftQuinary,
+  resolveArrayLiftShape,
   liftSenary,
   liftTernary,
   liftUnary,
@@ -45,6 +48,10 @@ export type VectorizedFormulaFunctionDefinition = Omit<
 export interface CollectedVectorizedFormulaFunctionState<TCollected> {
   collected: TCollected;
   liftedArgs: readonly ASTNode[];
+}
+
+export interface LiftFormulaResultsOptions {
+  propagateErrors?: boolean;
 }
 
 export function executeFormulaFunction(
@@ -151,6 +158,37 @@ export function createVectorizedFunctionImplementation(
         return new SpreadsheetError(ErrorType.VALUE);
     }
   };
+}
+
+export function liftFormulaResults(
+  values: readonly FormulaResult[],
+  mapCell: (
+    values: readonly CellValue[],
+    position: ArrayLiftPosition,
+  ) => CellValue,
+  options: LiftFormulaResultsOptions = {},
+): FormulaResult {
+  const shape = resolveArrayLiftShape(values);
+  if (isError(shape)) return shape;
+
+  if (shape === null) {
+    if (options.propagateErrors !== false) {
+      const error = values.find((value): value is SpreadsheetError => isError(value));
+      if (error) return error;
+    }
+    return mapCell(values as readonly CellValue[], { rowIndex: 0, colIndex: 0 });
+  }
+
+  return createLiftedArrayValue(shape, (position) => {
+    const scalarValues = values.map((value) => (
+      getLiftedElement(value, position.rowIndex, position.colIndex)
+    ));
+    if (options.propagateErrors !== false) {
+      const error = scalarValues.find((value): value is SpreadsheetError => isError(value));
+      if (error) return error;
+    }
+    return mapCell(scalarValues, position);
+  });
 }
 
 export function defineVectorizedFormulaFunction<Context extends EvalContext = EvalContext>(

@@ -1,15 +1,8 @@
 import type { FormulaFunctionDefinition } from "../function-definition";
 import type { EvalContext } from "../evaluator";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
-import {
-  createLiftedArrayValue,
-  getLiftedElement,
-  liftBinary,
-  liftTernary,
-  liftUnary,
-  resolveArrayLiftShape,
-} from "../array-lifting";
 import { coerceToNumeric, coerceToText, isTruthyCellValue, isTruthyValue } from "../coercion";
+import { liftFormulaResults } from "../function-runner";
 import { isArrayLikeValue, type FormulaResult } from "../reference-value";
 import type { CellValue } from "../../core/types";
 import type { NumericBackend } from "../../numeric";
@@ -112,31 +105,29 @@ function valuesAreEqual(
 function liftIfsBranches(
   conditions: readonly FormulaResult[],
   values: readonly FormulaResult[],
-  ctx: EvalContext,
 ): FormulaResult {
-  const shape = resolveArrayLiftShape([...conditions, ...values]);
-  if (isError(shape)) return shape;
-  if (shape === null) return new SpreadsheetError(ErrorType.VALUE);
+  return liftFormulaResults(
+    [...conditions, ...values],
+    (cells) => {
+      const conditionCells = cells.slice(0, conditions.length);
+      const valueCells = cells.slice(conditions.length);
 
-  return createLiftedArrayValue(shape, (position) => {
-    for (let index = 0; index < conditions.length; index += 1) {
-      const conditionCell = getLiftedElement(
-        conditions[index],
-        position.rowIndex,
-        position.colIndex,
-      );
-      if (isError(conditionCell)) return conditionCell;
-      // Excel requires each per-cell logical_test to be exactly TRUE or FALSE
-      if (typeof conditionCell !== "boolean") {
-        return new SpreadsheetError(ErrorType.VALUE, "IFS logical_test must be TRUE or FALSE");
+      for (let index = 0; index < conditionCells.length; index += 1) {
+        const conditionCell = conditionCells[index];
+        if (isError(conditionCell)) return conditionCell;
+        // Excel requires each per-cell logical_test to be exactly TRUE or FALSE
+        if (typeof conditionCell !== "boolean") {
+          return new SpreadsheetError(ErrorType.VALUE, "IFS logical_test must be TRUE or FALSE");
+        }
+        if (conditionCell) {
+          return valueCells[index] ?? null;
+        }
       }
-      if (conditionCell) {
-        return getLiftedElement(values[index], position.rowIndex, position.colIndex);
-      }
-    }
 
-    return new SpreadsheetError(ErrorType.NA, "IFS did not find a matching condition");
-  });
+      return new SpreadsheetError(ErrorType.NA, "IFS did not find a matching condition");
+    },
+    { propagateErrors: false },
+  );
 }
 
 function liftSwitchCases(
@@ -149,36 +140,63 @@ function liftSwitchCases(
   const liftedInputs = defaultValue === null
     ? [expression, ...caseValues, ...resultValues]
     : [expression, ...caseValues, ...resultValues, defaultValue];
-  const shape = resolveArrayLiftShape(liftedInputs);
-  if (isError(shape)) return shape;
-  if (shape === null) return new SpreadsheetError(ErrorType.VALUE);
 
-  return createLiftedArrayValue(shape, (position) => {
-    const expressionCell = getLiftedElement(
-      expression,
-      position.rowIndex,
-      position.colIndex,
-    );
-    if (isError(expressionCell)) return expressionCell;
+  return liftFormulaResults(
+    liftedInputs,
+    (cells) => {
+      const expressionCell = cells[0] ?? null;
+      if (isError(expressionCell)) return expressionCell;
 
-    for (let index = 0; index < caseValues.length; index += 1) {
-      const caseCell = getLiftedElement(
-        caseValues[index],
-        position.rowIndex,
-        position.colIndex,
-      );
-      if (isError(caseCell)) return caseCell;
-      if (valuesAreEqual(expressionCell, caseCell, ctx)) {
-        return getLiftedElement(resultValues[index], position.rowIndex, position.colIndex);
+      const caseCells = cells.slice(1, 1 + caseValues.length);
+      const resultCells = cells.slice(1 + caseValues.length, 1 + caseValues.length + resultValues.length);
+      const defaultCell = defaultValue === null ? null : cells[cells.length - 1] ?? null;
+
+      for (let index = 0; index < caseCells.length; index += 1) {
+        const caseCell = caseCells[index];
+        if (isError(caseCell)) return caseCell;
+        if (valuesAreEqual(expressionCell, caseCell, ctx)) {
+          return resultCells[index] ?? null;
+        }
       }
-    }
 
-    if (defaultValue !== null) {
-      return getLiftedElement(defaultValue, position.rowIndex, position.colIndex);
-    }
+      if (defaultValue !== null) {
+        return defaultCell;
+      }
 
-    return new SpreadsheetError(ErrorType.NA, "SWITCH did not find a matching case");
-  });
+      return new SpreadsheetError(ErrorType.NA, "SWITCH did not find a matching case");
+    },
+    { propagateErrors: false },
+  );
+}
+
+function liftIfBranches(
+  condition: FormulaResult,
+  trueValue: FormulaResult,
+  falseValue: FormulaResult,
+  ctx: EvalContext,
+): FormulaResult {
+  return liftFormulaResults(
+    [condition, trueValue, falseValue],
+    ([conditionCell, trueCell, falseCell]) => {
+      if (isError(conditionCell)) return conditionCell;
+      return isTruthyCellValue(conditionCell, ctx.numeric) ? trueCell : falseCell;
+    },
+    { propagateErrors: false },
+  );
+}
+
+function liftFallbackBranches(
+  value: FormulaResult,
+  fallback: FormulaResult,
+  shouldUseFallback: (value: CellValue) => boolean,
+): FormulaResult {
+  return liftFormulaResults(
+    [value, fallback],
+    ([valueCell, fallbackCell]) => (
+      shouldUseFallback(valueCell) ? normalizeBlankFallbackCell(fallbackCell) : valueCell
+    ),
+    { propagateErrors: false },
+  );
 }
 
 export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
@@ -241,16 +259,7 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (isArrayLikeValue(condition)) {
         const trueValue = evaluate(args[1], ctx);
         const falseValue = args.length === 3 ? evaluate(args[2], ctx) : false;
-        return liftTernary(
-          condition,
-          trueValue,
-          falseValue,
-          (conditionCell, trueCell, falseCell) => {
-            if (isError(conditionCell)) return conditionCell;
-            return isTruthyCellValue(conditionCell, ctx.numeric) ? trueCell : falseCell;
-          },
-          { propagateErrors: false },
-        );
+        return liftIfBranches(condition, trueValue, falseValue, ctx);
       }
       if (isTruthyValue(condition, ctx.numeric)) {
         return evaluate(args[1], ctx);
@@ -270,13 +279,10 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
       const fallback = evaluate(args[1], ctx);
-      return liftBinary(
+      return liftFallbackBranches(
         value,
         fallback,
-        (valueCell, fallbackCell) => (
-          isError(valueCell) ? normalizeBlankFallbackCell(fallbackCell) : valueCell
-        ),
-        { propagateErrors: false },
+        (valueCell) => isError(valueCell),
       );
     },
   },
@@ -292,15 +298,10 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
       const fallback = evaluate(args[1], ctx);
-      return liftBinary(
+      return liftFallbackBranches(
         value,
         fallback,
-        (valueCell, fallbackCell) => (
-          isError(valueCell) && valueCell.type === ErrorType.NA
-            ? normalizeBlankFallbackCell(fallbackCell)
-            : valueCell
-        ),
-        { propagateErrors: false },
+        (valueCell) => isError(valueCell) && valueCell.type === ErrorType.NA,
       );
     },
   },
@@ -420,7 +421,7 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
         .filter((_arg, index) => index % 2 === 1)
         .map((arg) => evaluate(arg, ctx));
 
-      return liftIfsBranches(conditions, values, ctx);
+      return liftIfsBranches(conditions, values);
     },
   },
   {
@@ -488,7 +489,7 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
-      return liftUnary(value, (cell) => !isTruthyCellValue(cell, ctx.numeric));
+      return liftFormulaResults([value], ([cell]) => !isTruthyCellValue(cell, ctx.numeric));
     },
   },
 ];

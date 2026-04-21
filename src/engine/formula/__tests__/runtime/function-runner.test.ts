@@ -6,6 +6,7 @@ import type { EvalContext } from "../../evaluator";
 import {
   createVectorizedFunctionImplementation,
   defineCollectedVectorizedFormulaFunction,
+  liftFormulaResults,
 } from "../../function-runner";
 import { createArrayValue, isArrayValue, type FormulaResult } from "../../reference-value";
 import { SpreadsheetError, ErrorType, isError } from "../../../core/errors";
@@ -278,5 +279,37 @@ describe("shared function runner", () => {
       throw new Error("Expected an array result");
     }
     expect(unwrapMatrix(result.values)).toEqual([[60], [120]]);
+  });
+
+  it("supports branch-aware lifting over already-evaluated results", () => {
+    const condition = createArrayValue({
+      height: 2,
+      width: 1,
+      values: [[true], [false]],
+    });
+    const whenTrue = createArrayValue({
+      height: 2,
+      width: 1,
+      values: [[numeric(1)], [new SpreadsheetError(ErrorType.NA)]],
+    });
+    const whenFalse = createArrayValue({
+      height: 2,
+      width: 1,
+      values: [[new SpreadsheetError(ErrorType.DIV0)], [numeric(2)]],
+    });
+
+    const result = liftFormulaResults(
+      [condition, whenTrue, whenFalse],
+      ([conditionCell, trueCell, falseCell]) => (
+        conditionCell ? trueCell : falseCell
+      ),
+      { propagateErrors: false },
+    );
+
+    expect(isArrayValue(result)).toBe(true);
+    if (!isArrayValue(result)) {
+      throw new Error("Expected an array result");
+    }
+    expect(unwrapMatrix(result.values)).toEqual([[1], [2]]);
   });
 });

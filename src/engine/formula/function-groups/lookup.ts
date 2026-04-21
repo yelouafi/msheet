@@ -5,12 +5,12 @@ import type { EvalContext } from "../evaluator";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { isNumericValue, numberBackend, type NumericValue } from "../../numeric";
 import {
-  liftBinary,
   liftQuaternary,
   liftQuinary,
   liftTernary,
 } from "../array-lifting";
 import { coerceToNumeric, isTruthyCellValue, isTruthyValue } from "../coercion";
+import { liftFormulaResults } from "../function-runner";
 import { parse } from "../parser";
 import { tokenize } from "../tokenizer";
 import { getCountArg } from "./shared";
@@ -32,6 +32,8 @@ import {
 
 type ReferenceData = FormulaReferenceValue;
 type ArrayLikeData = ReturnType<typeof toArrayLikeResult>;
+type ArrayLikeResultData = FormulaReferenceValue | ReturnType<typeof createArrayValue>;
+type ArrayLikeProjectionSource = ArrayLikeData | ArrayLikeResultData;
 
 type MatchMode = -1 | 0 | 1;
 type XMatchMode = -1 | 0 | 1 | 2;
@@ -39,6 +41,9 @@ type SearchMode = -2 | -1 | 1 | 2;
 type SortOrder = -1 | 1;
 type SortAxis = "row" | "col";
 type FlattenIgnoreMode = 0 | 1 | 2 | 3;
+type LookupSearchSpec =
+  | { kind: "match"; mode: MatchMode }
+  | { kind: "xmatch"; matchMode: XMatchMode; searchMode: SearchMode };
 
 const EXCEL_MAX_COL_INDEX = 16383; // XFD
 const EXCEL_MAX_ROW_INDEX = 1048575; // 1,048,576 rows
@@ -234,7 +239,7 @@ function sliceReferenceData(
 }
 
 function sliceArrayLikeValue(
-  source: FormulaReferenceValue | ReturnType<typeof createArrayValue>,
+  source: ArrayLikeResultData,
   rowIndex: number,
   colIndex: number,
   height: number,
@@ -251,13 +256,12 @@ function sliceArrayLikeValue(
     return new SpreadsheetError(ErrorType.REF);
   }
 
-  return createArrayValue({
-    height,
-    width,
-    values: source.values
-      .slice(rowIndex - 1, rowIndex - 1 + height)
-      .map((row) => row.slice(colIndex - 1, colIndex - 1 + width)),
-  });
+  return projectArrayLikeValue(
+    source,
+    createSelectionIndexes(rowIndex - 1, height),
+    createSelectionIndexes(colIndex - 1, width),
+    { preserveReference: true },
+  );
 }
 
 function resolveXLookupReturnValue(
@@ -507,25 +511,43 @@ function normalizeChooseIndex(
   return index > 0 ? index - 1 : size + index;
 }
 
-function createSlicedArrayValue(
-  source: ArrayLikeData,
-  rowSlice: { start: number; count: number },
-  colSlice: { start: number; count: number },
-): FormulaResult {
-  return createArrayValue({
-    height: rowSlice.count,
-    width: colSlice.count,
-    values: source.values
-      .slice(rowSlice.start, rowSlice.start + rowSlice.count)
-      .map((row) => row.slice(colSlice.start, colSlice.start + colSlice.count)),
-  });
+function createSelectionIndexes(start: number, count: number): number[] {
+  return Array.from({ length: count }, (_, index) => start + index);
 }
 
-function createProjectedArrayValue(
-  source: ArrayLikeData,
-  rowIndexes: number[],
-  colIndexes: number[],
+function areSequentialIndexes(indexes: readonly number[]): boolean {
+  if (indexes.length <= 1) return true;
+  for (let index = 1; index < indexes.length; index += 1) {
+    if (indexes[index] !== (indexes[0] ?? 0) + index) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function projectArrayLikeValue(
+  source: ArrayLikeProjectionSource,
+  rowIndexes: readonly number[],
+  colIndexes: readonly number[],
+  options: {
+    preserveReference?: boolean;
+  } = {},
 ): FormulaResult {
+  if (
+    options.preserveReference
+    && isReferenceValue(source)
+    && areSequentialIndexes(rowIndexes)
+    && areSequentialIndexes(colIndexes)
+  ) {
+    return sliceReferenceData(
+      source,
+      (rowIndexes[0] ?? 0) + 1,
+      (colIndexes[0] ?? 0) + 1,
+      rowIndexes.length,
+      colIndexes.length,
+    );
+  }
+
   return createArrayValue({
     height: rowIndexes.length,
     width: colIndexes.length,
@@ -534,6 +556,29 @@ function createProjectedArrayValue(
       return colIndexes.map((colIndex) => row[colIndex] ?? null);
     }),
   });
+}
+
+function createSlicedArrayValue(
+  source: ArrayLikeProjectionSource,
+  rowSlice: { start: number; count: number },
+  colSlice: { start: number; count: number },
+): FormulaResult {
+  return projectArrayLikeValue(
+    source,
+    createSelectionIndexes(rowSlice.start, rowSlice.count),
+    createSelectionIndexes(colSlice.start, colSlice.count),
+  );
+}
+
+function createProjectedArrayValue(
+  source: ArrayLikeProjectionSource,
+  rowIndexes: number[],
+  colIndexes: number[],
+  options: {
+    preserveReference?: boolean;
+  } = {},
+): FormulaResult {
+  return projectArrayLikeValue(source, rowIndexes, colIndexes, options);
 }
 
 function createSequenceArrayValue(
@@ -760,12 +805,16 @@ function resolveR1C1IndirectReference(
   }
 
   const start = parseR1C1CellNode(rangeParts[0], ctx, sheet);
-  if (isError(start)) return start;
+  if (isError(start) || start.type !== "cellRef") {
+    return isError(start) ? start : new SpreadsheetError(ErrorType.REF);
+  }
 
   const parsed = rangeParts.length === 2
     ? (() => {
         const end = parseR1C1CellNode(rangeParts[1], ctx, sheet);
-        if (isError(end)) return end;
+        if (isError(end) || end.type !== "cellRef") {
+          return isError(end) ? end : new SpreadsheetError(ErrorType.REF);
+        }
         return {
           type: "range" as const,
           start: start.ref,
@@ -1378,6 +1427,43 @@ function findXMatchIndex(
   }
 
   return findNearestMatchIndex(lookupValue, vector, matchMode, ctx);
+}
+
+function resolveLookupIndex(
+  lookupValue: FormulaResult,
+  vector: readonly FormulaResult[],
+  search: LookupSearchSpec,
+  ctx: EvalContext,
+): number | SpreadsheetError {
+  if (search.kind === "match") {
+    return findMatchIndex(lookupValue, vector as FormulaResult[], search.mode, ctx);
+  }
+
+  return findXMatchIndex(
+    lookupValue,
+    vector as FormulaResult[],
+    search.matchMode,
+    search.searchMode,
+    ctx,
+  );
+}
+
+function liftLookupIndexResult(
+  values: readonly FormulaResult[],
+  vector: readonly FormulaResult[],
+  ctx: EvalContext,
+  resolveSearch: (
+    cells: readonly CellValue[],
+    ctx: EvalContext,
+  ) => LookupSearchSpec | SpreadsheetError,
+): FormulaResult {
+  return liftFormulaResults(values, (cells) => {
+    const search = resolveSearch(cells, ctx);
+    if (isError(search)) return search;
+
+    const matchIndex = resolveLookupIndex(cells[0] ?? null, vector, search, ctx);
+    return isError(matchIndex) ? matchIndex : ctx.numeric.fromNumber(matchIndex + 1);
+  });
 }
 
 function compareLookupValues(
@@ -2452,7 +2538,7 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         return new SpreadsheetError(ErrorType.VALUE);
       }
 
-      const source = resolveArrayLikeOperand(args[0], ctx, evaluate);
+      const source = resolveArrayLikeResultOperand(args[0], ctx, evaluate);
       if (isError(source)) return source;
 
       const rowCount = getCountValueArg(args[1], ctx, evaluate);
@@ -2480,7 +2566,7 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         return new SpreadsheetError(ErrorType.VALUE);
       }
 
-      const source = resolveArrayLikeOperand(args[0], ctx, evaluate);
+      const source = resolveArrayLikeResultOperand(args[0], ctx, evaluate);
       if (isError(source)) return source;
 
       const rowCount = getCountValueArg(args[1], ctx, evaluate);
@@ -2508,7 +2594,7 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         return new SpreadsheetError(ErrorType.VALUE);
       }
 
-      const source = resolveArrayLikeOperand(args[0], ctx, evaluate);
+      const source = resolveArrayLikeResultOperand(args[0], ctx, evaluate);
       if (isError(source)) return source;
 
       const colIndexes: number[] = [];
@@ -2533,7 +2619,7 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         return new SpreadsheetError(ErrorType.VALUE);
       }
 
-      const source = resolveArrayLikeOperand(args[0], ctx, evaluate);
+      const source = resolveArrayLikeResultOperand(args[0], ctx, evaluate);
       if (isError(source)) return source;
 
       const rowIndexes: number[] = [];
@@ -2759,12 +2845,16 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
 
       const lookupValue = evaluate(args[0], ctx);
       const modeValue = isMissingArg(args[2]) ? ctx.numeric.fromNumber(1) : evaluate(args[2], ctx);
-      return liftBinary(lookupValue, modeValue, (lookupCell, modeCell) => {
-        const mode = getScalarMatchMode(modeCell, ctx);
-        if (isError(mode)) return mode;
-        const index = findMatchIndex(lookupCell, vector, mode, ctx);
-        return isError(index) ? index : ctx.numeric.fromNumber(index + 1);
-      });
+      return liftLookupIndexResult(
+        [lookupValue, modeValue],
+        vector,
+        ctx,
+        (([, modeCell], innerCtx) => {
+          const mode = getScalarMatchMode(modeCell ?? null, innerCtx);
+          if (isError(mode)) return mode;
+          return { kind: "match", mode };
+        }),
+      );
     },
   },
   {
@@ -2798,7 +2888,12 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
           if (colIndex > table.width) return new SpreadsheetError(ErrorType.REF);
 
           const approximate = isApproximateLookupValue(approximateCell, ctx);
-          const matchIndex = findMatchIndex(lookupCell, vector, approximate ? 1 : 0, ctx);
+          const matchIndex = resolveLookupIndex(
+            lookupCell,
+            vector,
+            { kind: "match", mode: approximate ? 1 : 0 },
+            ctx,
+          );
           if (isError(matchIndex)) return matchIndex;
 
           return table.values[matchIndex]?.[colIndex - 1] ?? null;
@@ -2837,7 +2932,12 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
           if (rowIndex > table.height) return new SpreadsheetError(ErrorType.REF);
 
           const approximate = isApproximateLookupValue(approximateCell, ctx);
-          const matchIndex = findMatchIndex(lookupCell, vector, approximate ? 1 : 0, ctx);
+          const matchIndex = resolveLookupIndex(
+            lookupCell,
+            vector,
+            { kind: "match", mode: approximate ? 1 : 0 },
+            ctx,
+          );
           if (isError(matchIndex)) return matchIndex;
 
           return table.values[rowIndex - 1]?.[matchIndex] ?? null;
@@ -2864,18 +2964,17 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       const lookupValue = evaluate(args[0], ctx);
       const matchModeValue = isMissingArg(args[2]) ? ctx.numeric.fromNumber(0) : evaluate(args[2], ctx);
       const searchModeValue = isMissingArg(args[3]) ? ctx.numeric.fromNumber(1) : evaluate(args[3], ctx);
-      return liftTernary(
-        lookupValue,
-        matchModeValue,
-        searchModeValue,
-        (lookupCell, matchModeCell, searchModeCell) => {
-          const matchMode = getScalarXMatchMode(matchModeCell, ctx);
+      return liftLookupIndexResult(
+        [lookupValue, matchModeValue, searchModeValue],
+        vector,
+        ctx,
+        (([, matchModeCell, searchModeCell], innerCtx) => {
+          const matchMode = getScalarXMatchMode(matchModeCell ?? null, innerCtx);
           if (isError(matchMode)) return matchMode;
-          const searchMode = getScalarSearchMode(searchModeCell, ctx);
+          const searchMode = getScalarSearchMode(searchModeCell ?? null, innerCtx);
           if (isError(searchMode)) return searchMode;
-          const matchIndex = findXMatchIndex(lookupCell, vector, matchMode, searchMode, ctx);
-          return isError(matchIndex) ? matchIndex : ctx.numeric.fromNumber(matchIndex + 1);
-        },
+          return { kind: "xmatch", matchMode, searchMode };
+        }),
       );
     },
   },
@@ -3118,11 +3217,10 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       const lookupValue: FormulaResult = (args[0] && args[0].type === "omitted")
         ? null
         : evaluate(args[0], ctx);
-      const matchIndex = findXMatchIndex(
+      const matchIndex = resolveLookupIndex(
         lookupValue,
         lookupVector.values,
-        matchMode,
-        searchMode,
+        { kind: "xmatch", matchMode, searchMode },
         ctx,
       );
       if (isError(matchIndex)) {

@@ -1212,6 +1212,33 @@ describe("SpreadsheetEngine cell evaluation", () => {
     });
   });
 
+  it("spills INDEX projections over computed array sources from the formula anchor", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 0, 1, "2");
+    engine.setCellInput(sheetId, 0, 2, "3");
+    engine.setCellInput(sheetId, 1, 0, "4");
+    engine.setCellInput(sheetId, 1, 1, "5");
+    engine.setCellInput(sheetId, 1, 2, "6");
+    engine.setCellInput(sheetId, 2, 0, "7");
+    engine.setCellInput(sheetId, 2, 1, "8");
+    engine.setCellInput(sheetId, 2, 2, "9");
+
+    engine.setCellInput(sheetId, 0, 4, "=INDEX(TAKE(A1:C3,2),0,2)");
+
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(2);
+    expect(cellValue(engine, sheetId, 1, 4)).toBe(5);
+    expect(engine.getCellData(sheetId, 0, 4)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 2,
+    });
+
+    engine.setCellInput(sheetId, 1, 1, "50");
+
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(2);
+    expect(cellValue(engine, sheetId, 1, 4)).toBe(50);
+  });
+
   it("spills matched xlookup rows from the formula anchor", () => {
     engine.setCellInput(sheetId, 0, 0, "apples");
     engine.setCellInput(sheetId, 1, 0, "bananas");
@@ -2029,6 +2056,32 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 0, 3)).toBe(10);
     expect(cellValue(engine, sheetId, 1, 3)).toBe(20);
     expect(cellValue(engine, sheetId, 2, 3)).toBe(30);
+  });
+
+  it("spills lifted IFERROR results, ignores unselected fallback errors, and recalculates after edits", () => {
+    engine.setCellInput(sheetId, 0, 0, "1.5");
+    engine.setCellInput(sheetId, 1, 0, "oops");
+    engine.setCellInput(sheetId, 2, 0, "3");
+    engine.setCellInput(sheetId, 0, 1, "=NA()");
+    engine.setCellInput(sheetId, 1, 1, "200");
+    engine.setCellInput(sheetId, 2, 1, "=1/0");
+    engine.setCellInput(sheetId, 0, 3, "=IFERROR(VALUE(A1:A3),B1:B3)");
+
+    expect(cellValue(engine, sheetId, 0, 3)).toBe(1.5);
+    expect(cellValue(engine, sheetId, 1, 3)).toBe(200);
+    expect(cellValue(engine, sheetId, 2, 3)).toBe(3);
+    expect(engine.getCellData(sheetId, 0, 3)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 3,
+    });
+
+    engine.setCellInput(sheetId, 2, 0, "oops");
+
+    expect(cellValue(engine, sheetId, 0, 3)).toBe(1.5);
+    expect(cellValue(engine, sheetId, 1, 3)).toBe(200);
+    expect(engine.getCellData(sheetId, 2, 3)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 2, 3)?.value as SpreadsheetError).type).toBe(ErrorType.DIV0);
   });
 
   it("spills lifted IFS results, ignores unselected condition errors, and recalculates after edits", () => {
@@ -3063,6 +3116,29 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 10, 7)).toBe(400);
     expect(cellValue(engine, sheetId, 13, 9)).toBe(400);
     expect(cellValue(engine, sheetId, 17, 6)).toBe("Main!C$3");
+  });
+
+  it("spills XMATCH results with default search settings and recalculates after edits", () => {
+    engine.setCellInput(sheetId, 0, 0, "bananas");
+    engine.setCellInput(sheetId, 1, 0, "carrots");
+    engine.setCellInput(sheetId, 0, 3, "apples");
+    engine.setCellInput(sheetId, 1, 3, "bananas");
+    engine.setCellInput(sheetId, 2, 3, "bananas");
+    engine.setCellInput(sheetId, 3, 3, "carrots");
+    engine.setCellInput(sheetId, 0, 6, "=XMATCH(A1:A2,D1:D4)");
+
+    expect(cellValue(engine, sheetId, 0, 6)).toBe(2);
+    expect(cellValue(engine, sheetId, 1, 6)).toBe(4);
+    expect(engine.getCellData(sheetId, 0, 6)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 2,
+    });
+
+    engine.setCellInput(sheetId, 0, 3, "bananas");
+
+    expect(cellValue(engine, sheetId, 0, 6)).toBe(1);
+    expect(cellValue(engine, sheetId, 1, 6)).toBe(4);
   });
 
   it("recalculates formulas that reference a spill child before the spill exists", () => {
