@@ -55,7 +55,11 @@ export function createVectorizedFunctionImplementation(
       const coercedArgs = scalarArgs.map((value, index) => (
         coerceVectorizedArgument(value, options.parameters[index], ctx)
       ));
-      const coercionError = coercedArgs.find((value) => isError(value));
+      const coercionError = coercedArgs.find((value, index): value is SpreadsheetError => {
+        if (!isError(value)) return false;
+        const kind = options.parameters[index]?.kind ?? "scalar";
+        return !(options.propagateErrors === false && kind === "scalar");
+      });
       if (coercionError) return coercionError;
 
       return options.implementation(

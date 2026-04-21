@@ -2215,6 +2215,55 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 2, 11)).toBe("00011111");
   });
 
+  it("spills lifted information predicates and error types with per-cell results", () => {
+    engine.setCellInput(sheetId, 0, 0, "=TRUE");
+    engine.setCellInput(sheetId, 1, 0, "hello");
+    engine.setCellInput(sheetId, 2, 0, "=NA()");
+    engine.setCellInput(sheetId, 3, 0, "=1/0");
+    engine.setCellInput(sheetId, 0, 1, "=ISLOGICAL(A1:A4)");
+    engine.setCellInput(sheetId, 0, 2, "=ISNONTEXT(A1:A4)");
+    engine.setCellInput(sheetId, 0, 3, "=ERROR.TYPE(A1:A4)");
+
+    expect(cellValue(engine, sheetId, 0, 1)).toBe(true);
+    expect(cellValue(engine, sheetId, 1, 1)).toBe(false);
+    expect(cellValue(engine, sheetId, 2, 1)).toBe(false);
+    expect(cellValue(engine, sheetId, 3, 1)).toBe(false);
+    expect(engine.getCellData(sheetId, 0, 1)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 4,
+    });
+
+    expect(cellValue(engine, sheetId, 0, 2)).toBe(true);
+    expect(cellValue(engine, sheetId, 1, 2)).toBe(false);
+    expect(cellValue(engine, sheetId, 2, 2)).toBe(true);
+    expect(cellValue(engine, sheetId, 3, 2)).toBe(true);
+    expect(engine.getCellData(sheetId, 0, 2)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 4,
+    });
+
+    expect(engine.getCellData(sheetId, 0, 3)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 0, 3)?.value as SpreadsheetError).type).toBe(ErrorType.NA);
+    expect(engine.getCellData(sheetId, 1, 3)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 1, 3)?.value as SpreadsheetError).type).toBe(ErrorType.NA);
+    expect(cellValue(engine, sheetId, 2, 3)).toBe(7);
+    expect(cellValue(engine, sheetId, 3, 3)).toBe(2);
+    expect(engine.getCellData(sheetId, 0, 3)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 4,
+    });
+
+    engine.setCellInput(sheetId, 1, 0, "=TRUE");
+
+    expect(cellValue(engine, sheetId, 1, 1)).toBe(true);
+    expect(cellValue(engine, sheetId, 1, 2)).toBe(true);
+    expect(engine.getCellData(sheetId, 1, 3)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 1, 3)?.value as SpreadsheetError).type).toBe(ErrorType.NA);
+  });
+
   it("spills lifted discrete math helpers and recalculates after edits", () => {
     engine.setCellInput(sheetId, 0, 0, "3");
     engine.setCellInput(sheetId, 1, 0, "-1");
@@ -2493,6 +2542,27 @@ describe("SpreadsheetEngine cell evaluation", () => {
       width: 1,
       height: 3,
     });
+  });
+
+  it("spills lifted NUMBERVALUE defaults and recalculates after edits", () => {
+    engine.setCellInput(sheetId, 0, 0, "1.5");
+    engine.setCellInput(sheetId, 1, 0, "2,500.25");
+    engine.setCellInput(sheetId, 2, 0, "oops");
+    engine.setCellInput(sheetId, 0, 3, "=NUMBERVALUE(A1:A3)");
+
+    expect(cellValue(engine, sheetId, 0, 3)).toBe(1.5);
+    expect(cellValue(engine, sheetId, 1, 3)).toBe(2500.25);
+    expect(engine.getCellData(sheetId, 2, 3)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 2, 3)?.value as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    expect(engine.getCellData(sheetId, 0, 3)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 3,
+    });
+
+    engine.setCellInput(sheetId, 2, 0, "3,250.5");
+
+    expect(cellValue(engine, sheetId, 2, 3)).toBe(3250.5);
   });
 
   it("spills lifted SERIESSUM and NUMBERVALUE results and recalculates after edits", () => {

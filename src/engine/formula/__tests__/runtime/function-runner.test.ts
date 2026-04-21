@@ -5,7 +5,7 @@ import { tokenize } from "../../tokenizer";
 import type { EvalContext } from "../../evaluator";
 import { createVectorizedFunctionImplementation } from "../../function-runner";
 import { createArrayValue, isArrayValue, type FormulaResult } from "../../reference-value";
-import { SpreadsheetError, ErrorType } from "../../../core/errors";
+import { SpreadsheetError, ErrorType, isError } from "../../../core/errors";
 import type { CellValue } from "../../../core/types";
 import { numberBackend } from "../../../numeric";
 import { unwrapCellValue } from "../../../../test-utils/cell-values";
@@ -125,5 +125,31 @@ describe("shared function runner", () => {
     expect(unwrapCellValue(result.values[0]?.[0] ?? null)).toBe(2);
     expect(result.values[1]?.[0]).toBeInstanceOf(SpreadsheetError);
     expect((result.values[1]?.[0] as SpreadsheetError).type).toBe(ErrorType.NUM);
+  });
+
+  it("passes scalar error cells through when error propagation is disabled", () => {
+    const arrayNode = parseNode("A1:A2");
+    const arrayValue = createArrayValue({
+      height: 2,
+      width: 1,
+      values: [[new SpreadsheetError(ErrorType.DIV0)], [numeric(2)]],
+    });
+    const impl = createVectorizedFunctionImplementation({
+      parameters: [{}],
+      propagateErrors: false,
+      implementation: ([value]) => isError(value as CellValue),
+    });
+
+    const result = impl(
+      [arrayNode],
+      makeContext(),
+      (node) => (node === arrayNode ? arrayValue : null),
+    );
+
+    expect(isArrayValue(result)).toBe(true);
+    if (!isArrayValue(result)) {
+      throw new Error("Expected an array result");
+    }
+    expect(unwrapMatrix(result.values)).toEqual([[true], [false]]);
   });
 });

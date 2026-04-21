@@ -746,6 +746,41 @@ describe("evaluator", () => {
       expectLiftedArray("ISNA(A1:A5)", [[false], [false], [false], [true], [false]]);
     });
 
+    it("lifts ERROR.TYPE, ISLOGICAL, and ISNONTEXT over arrays", () => {
+      const cells = {
+        "0,0": true,
+        "1,0": "hello",
+        "2,0": new SpreadsheetError(ErrorType.DIV0),
+        "3,0": new SpreadsheetError(ErrorType.NA),
+      };
+      const context = makeContext(cells);
+
+      const expectLiftedArray = (formula: string, expected: Array<Array<CellValue | number>>) => {
+        const result = evaluate(parse(tokenize(formula)), context);
+        expect(isArrayValue(result)).toBe(true);
+        if (!isArrayValue(result)) {
+          throw new Error("Expected a computed array result");
+        }
+        expect(unwrapMatrix(result.values)).toEqual(expected);
+      };
+
+      expectLiftedArray("ISLOGICAL(A1:A4)", [[true], [false], [false], [false]]);
+      expectLiftedArray("ISNONTEXT(A1:A4)", [[true], [false], [true], [true]]);
+
+      const errorTypeResult = evaluate(parse(tokenize("ERROR.TYPE(A1:A4)")), context);
+      expect(isArrayValue(errorTypeResult)).toBe(true);
+      if (!isArrayValue(errorTypeResult)) {
+        throw new Error("Expected a computed array result");
+      }
+      const values = unwrapMatrix(errorTypeResult.values);
+      expect(values[0][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[0][0] as SpreadsheetError).type).toBe(ErrorType.NA);
+      expect(values[1][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[1][0] as SpreadsheetError).type).toBe(ErrorType.NA);
+      expect(values[2][0]).toBe(2);
+      expect(values[3][0]).toBe(7);
+    });
+
     it("lifts ISEVEN and ISODD over arrays with per-cell coercion", () => {
       const cells = {
         "0,0": 2.5,
@@ -1679,9 +1714,12 @@ describe("evaluator", () => {
         "0,2": ".",
         "1,2": ".",
         "2,2": "~",
+        "0,3": "1.5",
+        "1,3": "2,500.25",
+        "2,3": "bad",
       };
 
-      const result = evaluate(
+      let result = evaluate(
         parse(tokenize("NUMBERVALUE(A1:A3,B1:B3,C1:C3)")),
         makeContext(cells),
       );
@@ -1696,6 +1734,22 @@ describe("evaluator", () => {
       expect(values[1][0]).toBe(2500.25);
       expect(values[2][0]).toBeInstanceOf(SpreadsheetError);
       expect((values[2][0] as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evaluate(
+        parse(tokenize("NUMBERVALUE(D1:D3)")),
+        makeContext(cells),
+      );
+
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+
+      const defaultValues = unwrapMatrix(result.values);
+      expect(defaultValues[0][0]).toBe(1.5);
+      expect(defaultValues[1][0]).toBe(2500.25);
+      expect(defaultValues[2][0]).toBeInstanceOf(SpreadsheetError);
+      expect((defaultValues[2][0] as SpreadsheetError).type).toBe(ErrorType.VALUE);
     });
 
     it("lifts math-special helpers over arrays and preserves per-cell errors", () => {
@@ -1830,6 +1884,17 @@ describe("evaluator", () => {
         [2],
         [2],
         [2],
+      ]);
+
+      result = evaluate(parse(tokenize("WEEKNUM(E1:E3)")), context);
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      expect(unwrapMatrix(result.values)).toEqual([
+        [1],
+        [1],
+        [1],
       ]);
 
       result = evaluate(parse(tokenize("DAYS(G1:G3,H1:H3)")), context);

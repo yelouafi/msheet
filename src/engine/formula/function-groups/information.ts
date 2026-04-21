@@ -1,11 +1,17 @@
 import type { ASTNode } from "../ast";
 import type { CellRef } from "../../core/types";
 import type { CellValue } from "../../core/types";
-import type { FormulaFunctionDefinition } from "../function-definition";
+import type {
+  FormulaFunctionDefinition,
+  FormulaFunctionParameter,
+} from "../function-definition";
 import type { EvalContext } from "../evaluator";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { isNumericValue } from "../../numeric";
-import { liftUnary } from "../array-lifting";
+import {
+  createVectorizedFunctionImplementation,
+  type VectorizedFormulaFunctionArgument,
+} from "../function-runner";
 import {
   createArrayValue,
   createReferenceValue,
@@ -14,11 +20,46 @@ import {
   type FormulaReferenceValue,
   type FormulaResult,
 } from "../reference-value";
-function liftInformationPredicate(
-  value: FormulaResult,
+
+type InformationEvalContext = Parameters<FormulaFunctionDefinition["impl"]>[1];
+type InformationFunctionBase = Omit<FormulaFunctionDefinition, "impl" | "parameters">;
+
+function defineVectorizedInformationFunction(
+  definition: InformationFunctionBase & {
+    parameters?: readonly FormulaFunctionParameter[];
+  },
+  implementation: (
+    args: readonly VectorizedFormulaFunctionArgument[],
+    ctx: InformationEvalContext,
+  ) => CellValue,
+  options: {
+    propagateErrors?: boolean;
+  } = {},
+): FormulaFunctionDefinition {
+  const { parameters = [], ...baseDefinition } = definition;
+  return {
+    ...baseDefinition,
+    parameters,
+    impl: createVectorizedFunctionImplementation({
+      parameters,
+      implementation: (args, ctx) => implementation(args, ctx as InformationEvalContext),
+      propagateErrors: options.propagateErrors,
+    }),
+  };
+}
+
+function defineUnaryInformationPredicate(
+  definition: InformationFunctionBase,
   predicate: (value: CellValue) => boolean,
-): FormulaResult {
-  return liftUnary(value, predicate, { propagateErrors: false });
+): FormulaFunctionDefinition {
+  return defineVectorizedInformationFunction(
+    {
+      ...definition,
+      parameters: [{}],
+    },
+    ([value]) => predicate(value as CellValue),
+    { propagateErrors: false },
+  );
 }
 
 const EXCEL_MAX_COL_INDEX = 16383; // XFD
@@ -125,6 +166,16 @@ function referenceFormulaFlags(
   });
 }
 
+const ERROR_TYPE_CODES: Partial<Record<ErrorType, number>> = {
+  [ErrorType.NULL]: 1,
+  [ErrorType.DIV0]: 2,
+  [ErrorType.VALUE]: 3,
+  [ErrorType.REF]: 4,
+  [ErrorType.NAME]: 5,
+  [ErrorType.NUM]: 6,
+  [ErrorType.NA]: 7,
+};
+
 export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
     id: "n",
@@ -157,35 +208,27 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
       return new SpreadsheetError(ErrorType.NA);
     },
   },
-  {
-    id: "errortype",
-    canonicalName: "ERROR.TYPE",
-    category: "information",
-    localizedNames: {
-      en: ["ERROR.TYPE"],
-      fr: ["TYPE.ERREUR"],
+  defineVectorizedInformationFunction(
+    {
+      id: "errortype",
+      canonicalName: "ERROR.TYPE",
+      category: "information",
+      localizedNames: {
+        en: ["ERROR.TYPE"],
+        fr: ["TYPE.ERREUR"],
+      },
+      parameters: [{}],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      const errorCodes: Partial<Record<ErrorType, number>> = {
-        [ErrorType.NULL]: 1,
-        [ErrorType.DIV0]: 2,
-        [ErrorType.VALUE]: 3,
-        [ErrorType.REF]: 4,
-        [ErrorType.NAME]: 5,
-        [ErrorType.NUM]: 6,
-        [ErrorType.NA]: 7,
-      };
-      return liftUnary(value, (cell) => {
-        if (!isError(cell)) return new SpreadsheetError(ErrorType.NA);
-        const code = errorCodes[cell.type];
-        return code === undefined
-          ? new SpreadsheetError(ErrorType.NA)
-          : ctx.numeric.fromNumber(code);
-      }, { propagateErrors: false });
+    ([value], ctx) => {
+      const cellValue = value as CellValue;
+      if (!isError(cellValue)) return new SpreadsheetError(ErrorType.NA);
+      const code = ERROR_TYPE_CODES[cellValue.type];
+      return code === undefined
+        ? new SpreadsheetError(ErrorType.NA)
+        : ctx.numeric.fromNumber(code);
     },
-  },
+    { propagateErrors: false },
+  ),
   {
     id: "isref",
     canonicalName: "ISREF",
@@ -214,163 +257,136 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
       return referenceFormulaFlags(reference, ctx);
     },
   },
-  {
-    id: "isblank",
-    canonicalName: "ISBLANK",
-    category: "information",
-    localizedNames: {
-      en: ["ISBLANK"],
-      fr: ["ESTVIDE"],
+  defineUnaryInformationPredicate(
+    {
+      id: "isblank",
+      canonicalName: "ISBLANK",
+      category: "information",
+      localizedNames: {
+        en: ["ISBLANK"],
+        fr: ["ESTVIDE"],
+      },
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftInformationPredicate(value, (cell) => cell === null);
+    (cell) => cell === null,
+  ),
+  defineUnaryInformationPredicate(
+    {
+      id: "isnumber",
+      canonicalName: "ISNUMBER",
+      category: "information",
+      localizedNames: {
+        en: ["ISNUMBER"],
+        fr: ["ESTNUM"],
+      },
     },
-  },
-  {
-    id: "isnumber",
-    canonicalName: "ISNUMBER",
-    category: "information",
-    localizedNames: {
-      en: ["ISNUMBER"],
-      fr: ["ESTNUM"],
+    (cell) => typeof cell === "number" || isNumericValue(cell),
+  ),
+  defineUnaryInformationPredicate(
+    {
+      id: "istext",
+      canonicalName: "ISTEXT",
+      category: "information",
+      localizedNames: {
+        en: ["ISTEXT"],
+        fr: ["ESTTEXTE"],
+      },
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftInformationPredicate(
-        value,
-        (cell) => typeof cell === "number" || isNumericValue(cell),
-      );
+    (cell) => typeof cell === "string",
+  ),
+  defineUnaryInformationPredicate(
+    {
+      id: "iserror",
+      canonicalName: "ISERROR",
+      category: "information",
+      localizedNames: {
+        en: ["ISERROR"],
+        fr: ["ESTERREUR"],
+      },
     },
-  },
-  {
-    id: "istext",
-    canonicalName: "ISTEXT",
-    category: "information",
-    localizedNames: {
-      en: ["ISTEXT"],
-      fr: ["ESTTEXTE"],
+    (cell) => isError(cell),
+  ),
+  defineUnaryInformationPredicate(
+    {
+      id: "iserr",
+      canonicalName: "ISERR",
+      category: "information",
+      localizedNames: {
+        en: ["ISERR"],
+        fr: ["ESTERR"],
+      },
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftInformationPredicate(value, (cell) => typeof cell === "string");
+    (cell) => isError(cell) && cell.type !== ErrorType.NA,
+  ),
+  defineUnaryInformationPredicate(
+    {
+      id: "isna",
+      canonicalName: "ISNA",
+      category: "information",
+      localizedNames: {
+        en: ["ISNA"],
+        fr: ["ESTNA"],
+      },
     },
-  },
-  {
-    id: "iserror",
-    canonicalName: "ISERROR",
-    category: "information",
-    localizedNames: {
-      en: ["ISERROR"],
-      fr: ["ESTERREUR"],
+    (cell) => isError(cell) && cell.type === ErrorType.NA,
+  ),
+  defineUnaryInformationPredicate(
+    {
+      id: "islogical",
+      canonicalName: "ISLOGICAL",
+      category: "information",
+      localizedNames: {
+        en: ["ISLOGICAL"],
+        fr: ["ESTLOGIQUE"],
+      },
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftInformationPredicate(value, (cell) => isError(cell));
+    (cell) => typeof cell === "boolean",
+  ),
+  defineVectorizedInformationFunction(
+    {
+      id: "iseven",
+      canonicalName: "ISEVEN",
+      category: "information",
+      localizedNames: {
+        en: ["ISEVEN"],
+        fr: ["EST.PAIR"],
+      },
+      parameters: [{}],
     },
-  },
-  {
-    id: "iserr",
-    canonicalName: "ISERR",
-    category: "information",
-    localizedNames: {
-      en: ["ISERR"],
-      fr: ["ESTERR"],
+    ([value], ctx) => {
+      const count = getStrictParityCountArg(value as CellValue, ctx);
+      if (isError(count)) return count;
+      return count % 2 === 0;
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftInformationPredicate(
-        value,
-        (cell) => isError(cell) && cell.type !== ErrorType.NA,
-      );
+  ),
+  defineVectorizedInformationFunction(
+    {
+      id: "isodd",
+      canonicalName: "ISODD",
+      category: "information",
+      localizedNames: {
+        en: ["ISODD"],
+        fr: ["EST.IMPAIR"],
+      },
+      parameters: [{}],
     },
-  },
-  {
-    id: "isna",
-    canonicalName: "ISNA",
-    category: "information",
-    localizedNames: {
-      en: ["ISNA"],
-      fr: ["ESTNA"],
+    ([value], ctx) => {
+      const count = getStrictParityCountArg(value as CellValue, ctx);
+      if (isError(count)) return count;
+      return Math.abs(count % 2) === 1;
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftInformationPredicate(
-        value,
-        (cell) => isError(cell) && cell.type === ErrorType.NA,
-      );
+  ),
+  defineUnaryInformationPredicate(
+    {
+      id: "isnontext",
+      canonicalName: "ISNONTEXT",
+      category: "information",
+      localizedNames: {
+        en: ["ISNONTEXT"],
+        fr: ["ESTNONTEXTE"],
+      },
     },
-  },
-  {
-    id: "islogical",
-    canonicalName: "ISLOGICAL",
-    category: "information",
-    localizedNames: {
-      en: ["ISLOGICAL"],
-      fr: ["ESTLOGIQUE"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftInformationPredicate(value, (cell) => typeof cell === "boolean");
-    },
-  },
-  {
-    id: "iseven",
-    canonicalName: "ISEVEN",
-    category: "information",
-    localizedNames: {
-      en: ["ISEVEN"],
-      fr: ["EST.PAIR"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnary(value, (cell) => {
-        const count = getStrictParityCountArg(cell, ctx);
-        if (isError(count)) return count;
-        return count % 2 === 0;
-      });
-    },
-  },
-  {
-    id: "isodd",
-    canonicalName: "ISODD",
-    category: "information",
-    localizedNames: {
-      en: ["ISODD"],
-      fr: ["EST.IMPAIR"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnary(value, (cell) => {
-        const count = getStrictParityCountArg(cell, ctx);
-        if (isError(count)) return count;
-        return Math.abs(count % 2) === 1;
-      });
-    },
-  },
-  {
-    id: "isnontext",
-    canonicalName: "ISNONTEXT",
-    category: "information",
-    localizedNames: {
-      en: ["ISNONTEXT"],
-      fr: ["ESTNONTEXTE"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftInformationPredicate(value, (cell) => typeof cell !== "string");
-    },
-  },
+    (cell) => typeof cell !== "string",
+  ),
   {
     id: "type",
     canonicalName: "TYPE",

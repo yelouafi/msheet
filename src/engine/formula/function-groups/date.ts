@@ -1,9 +1,15 @@
 import type { ASTNode } from "../ast";
 import type { CellValue } from "../../core/types";
-import type { FormulaFunctionDefinition } from "../function-definition";
+import type {
+  FormulaFunctionDefinition,
+  FormulaFunctionParameter,
+} from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
-import { liftBinary, liftTernary, liftUnary } from "../array-lifting";
-import { coerceScalarToNumeric, coerceToNumeric, coerceToText } from "../coercion";
+import { coerceToNumeric, coerceToText } from "../coercion";
+import {
+  createVectorizedFunctionImplementation,
+  type VectorizedFormulaFunctionArgument,
+} from "../function-runner";
 import { getCountArg } from "./shared";
 import type { FormulaResult } from "../reference-value";
 import {
@@ -28,15 +34,6 @@ function getSerialNumberArg(
   ctx: DateEvalContext,
 ): number | SpreadsheetError {
   const numeric = coerceToNumeric(value, ctx.numeric);
-  if (isError(numeric)) return numeric;
-  return ctx.numeric.toApproxNumber(numeric);
-}
-
-function getScalarSerialNumberArg(
-  value: CellValue,
-  ctx: DateEvalContext,
-): number | SpreadsheetError {
-  const numeric = coerceScalarToNumeric(value, ctx.numeric);
   if (isError(numeric)) return numeric;
   return ctx.numeric.toApproxNumber(numeric);
 }
@@ -116,18 +113,6 @@ function buildExcelDateSerial(year: number, month: number, day: number): number 
     return serial - 1;
   }
   return serial;
-}
-
-function liftUnaryDatePart(
-  value: FormulaResult,
-  ctx: DateEvalContext,
-  mapCell: (serial: number) => CellValue,
-): FormulaResult {
-  return liftUnary(value, (cell) => {
-    const serial = getScalarSerialNumberArg(cell, ctx);
-    if (isError(serial)) return serial;
-    return mapCell(serial);
-  });
 }
 
 function getWholeDateSerialArg(
@@ -639,653 +624,570 @@ function getEvaluationNow(ctx: DateEvalContext): Date {
   return ctx.now ?? new Date();
 }
 
+type DateFunctionBase = Omit<FormulaFunctionDefinition, "impl" | "parameters">;
+
+function defineVectorizedDateFunction(
+  definition: DateFunctionBase & {
+    parameters?: readonly FormulaFunctionParameter[];
+  },
+  implementation: (
+    args: readonly VectorizedFormulaFunctionArgument[],
+    ctx: DateEvalContext,
+  ) => CellValue,
+): FormulaFunctionDefinition {
+  const { parameters = [], ...baseDefinition } = definition;
+  return {
+    ...baseDefinition,
+    parameters,
+    impl: createVectorizedFunctionImplementation({
+      parameters,
+      implementation: (args, ctx) => implementation(args, ctx as DateEvalContext),
+    }),
+  };
+}
+
+function getRequiredParameterCount(
+  parameters: readonly FormulaFunctionParameter[],
+): number {
+  return parameters.filter(
+    (parameter) => !parameter.optional && parameter.defaultValue === undefined,
+  ).length;
+}
+
+function defineHolidayAwareDateFunction(
+  definition: DateFunctionBase & {
+    parameters: readonly FormulaFunctionParameter[];
+    holidayArgIndex: number;
+  },
+  implementation: (
+    args: readonly VectorizedFormulaFunctionArgument[],
+    ctx: DateEvalContext,
+    holidaySerials: ReadonlySet<number>,
+  ) => CellValue,
+): FormulaFunctionDefinition {
+  const { holidayArgIndex, parameters, ...baseDefinition } = definition;
+  const requiredCount = getRequiredParameterCount(parameters);
+  const maxCount = holidayArgIndex + 1;
+
+  return {
+    ...baseDefinition,
+    parameters,
+    impl: (args, ctx, evaluate) => {
+      if (args.length < requiredCount || args.length > maxCount) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const holidaySerials = collectHolidaySerials(args[holidayArgIndex], ctx, evaluate);
+      if (isError(holidaySerials)) return holidaySerials;
+
+      const vectorizedImpl = createVectorizedFunctionImplementation({
+        parameters,
+        implementation: (vectorizedArgs, innerCtx) => implementation(
+          vectorizedArgs,
+          innerCtx as DateEvalContext,
+          holidaySerials,
+        ),
+      });
+
+      return vectorizedImpl(
+        args.slice(0, Math.min(args.length, holidayArgIndex)),
+        ctx,
+        evaluate,
+      );
+    },
+  };
+}
+
 export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
-  {
-    id: "date",
-    canonicalName: "DATE",
-    category: "date",
-    localizedNames: {
-      en: ["DATE"],
-      fr: ["DATE"],
+  defineVectorizedDateFunction(
+    {
+      id: "date",
+      canonicalName: "DATE",
+      category: "date",
+      localizedNames: {
+        en: ["DATE"],
+        fr: ["DATE"],
+      },
+      parameters: [{ kind: "count" }, { kind: "count" }, { kind: "count" }],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 3) return new SpreadsheetError(ErrorType.VALUE);
-      const yearValue = evaluate(args[0], ctx);
-      const monthValue = evaluate(args[1], ctx);
-      const dayValue = evaluate(args[2], ctx);
-      return liftTernary(yearValue, monthValue, dayValue, (yearCell, monthCell, dayCell) => {
-        const year = getCountArg(yearCell, ctx);
-        if (isError(year)) return year;
-        const month = getCountArg(monthCell, ctx);
-        if (isError(month)) return month;
-        const day = getCountArg(dayCell, ctx);
-        if (isError(day)) return day;
-        if (year < 0) return new SpreadsheetError(ErrorType.NUM);
-        return ctx.numeric.fromNumber(buildExcelDateSerial(year, month, day));
-      });
-    },
-  },
-  {
-    id: "time",
-    canonicalName: "TIME",
-    category: "date",
-    localizedNames: {
-      en: ["TIME"],
-      fr: ["TEMPS"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 3) return new SpreadsheetError(ErrorType.VALUE);
-      const hoursValue = evaluate(args[0], ctx);
-      const minutesValue = evaluate(args[1], ctx);
-      const secondsValue = evaluate(args[2], ctx);
-      return liftTernary(hoursValue, minutesValue, secondsValue, (hoursCell, minutesCell, secondsCell) => {
-        const hours = getCountArg(hoursCell, ctx);
-        if (isError(hours)) return hours;
-        const minutes = getCountArg(minutesCell, ctx);
-        if (isError(minutes)) return minutes;
-        const seconds = getCountArg(secondsCell, ctx);
-        if (isError(seconds)) return seconds;
-        if (hours > 32767 || minutes > 32767 || seconds > 32767) {
-          return new SpreadsheetError(ErrorType.NUM);
-        }
-        if (hours < 0 || minutes < 0 || seconds < 0) {
-          return new SpreadsheetError(ErrorType.VALUE);
-        }
-        const totalSeconds = (hours * 3600) + (minutes * 60) + seconds;
-        const normalizedSeconds = totalSeconds % SECONDS_PER_DAY;
-        const normalizedHours = Math.floor(normalizedSeconds / 3600);
-        const normalizedMinutes = Math.floor((normalizedSeconds % 3600) / 60);
-        const normalizedRemainderSeconds = normalizedSeconds % 60;
-        return ctx.numeric.fromNumber(
-          buildTimeSerial(normalizedHours, normalizedMinutes, normalizedRemainderSeconds),
-        );
-      });
-    },
-  },
-  {
-    id: "today",
-    canonicalName: "TODAY",
-    category: "date",
-    volatile: true,
-    localizedNames: {
-      en: ["TODAY"],
-      fr: ["AUJOURDHUI"],
-    },
-    impl: (args, ctx) => {
-      if (args.length !== 0) return new SpreadsheetError(ErrorType.VALUE);
-      return ctx.numeric.fromNumber(buildDateSerialFromDate(getEvaluationNow(ctx)));
-    },
-  },
-  {
-    id: "now",
-    canonicalName: "NOW",
-    category: "date",
-    volatile: true,
-    localizedNames: {
-      en: ["NOW"],
-      fr: ["MAINTENANT"],
-    },
-    impl: (args, ctx) => {
-      if (args.length !== 0) return new SpreadsheetError(ErrorType.VALUE);
-      return ctx.numeric.fromNumber(buildDateTimeSerialFromDate(getEvaluationNow(ctx)));
-    },
-  },
-  {
-    id: "year",
-    canonicalName: "YEAR",
-    category: "date",
-    localizedNames: {
-      en: ["YEAR"],
-      fr: ["ANNEE"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnaryDatePart(
-        value,
-        ctx,
-        (serial) => ctx.numeric.fromNumber(getSerialDateParts(serial).year),
+    ([year, month, day], ctx) => {
+      const dateYear = year as number;
+      if (dateYear < 0) return new SpreadsheetError(ErrorType.NUM);
+      return ctx.numeric.fromNumber(
+        buildExcelDateSerial(dateYear, month as number, day as number),
       );
     },
-  },
-  {
-    id: "month",
-    canonicalName: "MONTH",
-    category: "date",
-    localizedNames: {
-      en: ["MONTH"],
-      fr: ["MOIS"],
+  ),
+  defineVectorizedDateFunction(
+    {
+      id: "time",
+      canonicalName: "TIME",
+      category: "date",
+      localizedNames: {
+        en: ["TIME"],
+        fr: ["TEMPS"],
+      },
+      parameters: [{ kind: "count" }, { kind: "count" }, { kind: "count" }],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnaryDatePart(
-        value,
-        ctx,
-        (serial) => ctx.numeric.fromNumber(getSerialDateParts(serial).month),
+    ([hours, minutes, seconds], ctx) => {
+      const timeHours = hours as number;
+      const timeMinutes = minutes as number;
+      const timeSeconds = seconds as number;
+      if (timeHours > 32767 || timeMinutes > 32767 || timeSeconds > 32767) {
+        return new SpreadsheetError(ErrorType.NUM);
+      }
+      if (timeHours < 0 || timeMinutes < 0 || timeSeconds < 0) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+      const totalSeconds = (timeHours * 3600) + (timeMinutes * 60) + timeSeconds;
+      const normalizedSeconds = totalSeconds % SECONDS_PER_DAY;
+      const normalizedHours = Math.floor(normalizedSeconds / 3600);
+      const normalizedMinutes = Math.floor((normalizedSeconds % 3600) / 60);
+      const normalizedRemainderSeconds = normalizedSeconds % 60;
+      return ctx.numeric.fromNumber(
+        buildTimeSerial(normalizedHours, normalizedMinutes, normalizedRemainderSeconds),
       );
     },
-  },
-  {
-    id: "day",
-    canonicalName: "DAY",
-    category: "date",
-    localizedNames: {
-      en: ["DAY"],
-      fr: ["JOUR"],
+  ),
+  defineVectorizedDateFunction(
+    {
+      id: "today",
+      canonicalName: "TODAY",
+      category: "date",
+      volatile: true,
+      localizedNames: {
+        en: ["TODAY"],
+        fr: ["AUJOURDHUI"],
+      },
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnaryDatePart(
-        value,
-        ctx,
-        (serial) => ctx.numeric.fromNumber(getSerialDateParts(serial).day),
+    (_args, ctx) => ctx.numeric.fromNumber(buildDateSerialFromDate(getEvaluationNow(ctx))),
+  ),
+  defineVectorizedDateFunction(
+    {
+      id: "now",
+      canonicalName: "NOW",
+      category: "date",
+      volatile: true,
+      localizedNames: {
+        en: ["NOW"],
+        fr: ["MAINTENANT"],
+      },
+    },
+    (_args, ctx) => ctx.numeric.fromNumber(buildDateTimeSerialFromDate(getEvaluationNow(ctx))),
+  ),
+  defineVectorizedDateFunction(
+    {
+      id: "year",
+      canonicalName: "YEAR",
+      category: "date",
+      localizedNames: {
+        en: ["YEAR"],
+        fr: ["ANNEE"],
+      },
+      parameters: [{ kind: "approx-number" }],
+    },
+    ([serial], ctx) => ctx.numeric.fromNumber(getSerialDateParts(serial as number).year),
+  ),
+  defineVectorizedDateFunction(
+    {
+      id: "month",
+      canonicalName: "MONTH",
+      category: "date",
+      localizedNames: {
+        en: ["MONTH"],
+        fr: ["MOIS"],
+      },
+      parameters: [{ kind: "approx-number" }],
+    },
+    ([serial], ctx) => ctx.numeric.fromNumber(getSerialDateParts(serial as number).month),
+  ),
+  defineVectorizedDateFunction(
+    {
+      id: "day",
+      canonicalName: "DAY",
+      category: "date",
+      localizedNames: {
+        en: ["DAY"],
+        fr: ["JOUR"],
+      },
+      parameters: [{ kind: "approx-number" }],
+    },
+    ([serial], ctx) => ctx.numeric.fromNumber(getSerialDateParts(serial as number).day),
+  ),
+  defineVectorizedDateFunction(
+    {
+      id: "hour",
+      canonicalName: "HOUR",
+      category: "date",
+      localizedNames: {
+        en: ["HOUR"],
+        fr: ["HEURE"],
+      },
+      parameters: [{}],
+    },
+    ([value], ctx) => {
+      const serial = getSerialNumberArgWithTextFallback(value as CellValue, ctx);
+      if (isError(serial)) return serial;
+      return ctx.numeric.fromNumber(getSerialDateParts(serial).hours24);
+    },
+  ),
+  defineVectorizedDateFunction(
+    {
+      id: "minute",
+      canonicalName: "MINUTE",
+      category: "date",
+      localizedNames: {
+        en: ["MINUTE"],
+        fr: ["MINUTE"],
+      },
+      parameters: [{}],
+    },
+    ([value], ctx) => {
+      const serial = getSerialNumberArgWithTextFallback(value as CellValue, ctx);
+      if (isError(serial)) return serial;
+      return ctx.numeric.fromNumber(getSerialDateParts(serial).minutes);
+    },
+  ),
+  defineVectorizedDateFunction(
+    {
+      id: "second",
+      canonicalName: "SECOND",
+      category: "date",
+      localizedNames: {
+        en: ["SECOND"],
+        fr: ["SECONDE"],
+      },
+      parameters: [{}],
+    },
+    ([value], ctx) => {
+      const serial = getSerialNumberArgWithTextFallback(value as CellValue, ctx);
+      if (isError(serial)) return serial;
+      return ctx.numeric.fromNumber(getSerialDateParts(serial).seconds);
+    },
+  ),
+  defineVectorizedDateFunction(
+    {
+      id: "weekday",
+      canonicalName: "WEEKDAY",
+      category: "date",
+      localizedNames: {
+        en: ["WEEKDAY"],
+        fr: ["JOURSEM"],
+      },
+      parameters: [
+        { kind: "approx-number" },
+        { kind: "count", optional: true, defaultValue: 1 },
+      ],
+    },
+    ([serial, returnType], ctx) => {
+      const weekday = getWeekdayNumber(serial as number, returnType as number);
+      if (isError(weekday)) return weekday;
+      return ctx.numeric.fromNumber(weekday);
+    },
+  ),
+  defineVectorizedDateFunction(
+    {
+      id: "days",
+      canonicalName: "DAYS",
+      category: "date",
+      localizedNames: {
+        en: ["DAYS"],
+        fr: ["JOURS"],
+      },
+      parameters: [{}, {}],
+    },
+    ([endValue, startValue], ctx) => {
+      const endSerial = getWholeDateSerialArgWithTextFallback(endValue as CellValue, ctx);
+      if (isError(endSerial)) return endSerial;
+      const startSerial = getWholeDateSerialArgWithTextFallback(startValue as CellValue, ctx);
+      if (isError(startSerial)) return startSerial;
+      return ctx.numeric.fromNumber(endSerial - startSerial);
+    },
+  ),
+  defineVectorizedDateFunction(
+    {
+      id: "days360",
+      canonicalName: "DAYS360",
+      category: "date",
+      localizedNames: {
+        en: ["DAYS360"],
+        fr: ["JOURS360"],
+      },
+      parameters: [{}, {}, { kind: "count", optional: true, defaultValue: 0 }],
+    },
+    ([startValue, endValue, method], ctx) => {
+      const startDate = getWholeDateArg(startValue as CellValue, ctx);
+      if (isError(startDate)) return startDate;
+      const endDate = getWholeDateArg(endValue as CellValue, ctx);
+      if (isError(endDate)) return endDate;
+      return ctx.numeric.fromNumber(
+        (method as number) === 0
+          ? getUsThirty360DayCount(startDate, endDate)
+          : getEuropeanThirty360DayCount(startDate, endDate),
       );
     },
-  },
-  {
-    id: "hour",
-    canonicalName: "HOUR",
-    category: "date",
-    localizedNames: {
-      en: ["HOUR"],
-      fr: ["HEURE"],
+  ),
+  defineVectorizedDateFunction(
+    {
+      id: "datedif",
+      canonicalName: "DATEDIF",
+      category: "date",
+      localizedNames: {
+        en: ["DATEDIF"],
+        fr: ["DATEDIF"],
+      },
+      parameters: [{}, {}, {}],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnary(value, (cell) => {
-        const serial = getSerialNumberArgWithTextFallback(cell, ctx);
-        if (isError(serial)) return serial;
-        return ctx.numeric.fromNumber(getSerialDateParts(serial).hours24);
-      });
+    ([startValue, endValue, unitValue], ctx) => {
+      const startDate = getWholeDateArgWithTextFallback(startValue as CellValue, ctx);
+      if (isError(startDate)) return startDate;
+      const endDate = getWholeDateArgWithTextFallback(endValue as CellValue, ctx);
+      if (isError(endDate)) return endDate;
+      const unit = getDateUnitArg(unitValue as CellValue, ctx);
+      if (isError(unit)) return unit;
+      const diff = getDateDifference(startDate, endDate, unit);
+      if (isError(diff)) return diff;
+      return ctx.numeric.fromNumber(diff);
     },
-  },
-  {
-    id: "minute",
-    canonicalName: "MINUTE",
-    category: "date",
-    localizedNames: {
-      en: ["MINUTE"],
-      fr: ["MINUTE"],
+  ),
+  defineVectorizedDateFunction(
+    {
+      id: "edate",
+      canonicalName: "EDATE",
+      category: "date",
+      localizedNames: {
+        en: ["EDATE"],
+        fr: ["MOIS.DECALER"],
+      },
+      parameters: [{}, { kind: "count" }],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnary(value, (cell) => {
-        const serial = getSerialNumberArgWithTextFallback(cell, ctx);
-        if (isError(serial)) return serial;
-        return ctx.numeric.fromNumber(getSerialDateParts(serial).minutes);
-      });
+    ([startValue, months], ctx) => {
+      const startDate = getWholeDateArg(startValue as CellValue, ctx);
+      if (isError(startDate)) return startDate;
+      return ctx.numeric.fromNumber(
+        buildSerialFromUtcDate(addMonthsToUtcDate(startDate, months as number)),
+      );
     },
-  },
-  {
-    id: "second",
-    canonicalName: "SECOND",
-    category: "date",
-    localizedNames: {
-      en: ["SECOND"],
-      fr: ["SECONDE"],
+  ),
+  defineVectorizedDateFunction(
+    {
+      id: "eomonth",
+      canonicalName: "EOMONTH",
+      category: "date",
+      localizedNames: {
+        en: ["EOMONTH"],
+        fr: ["FIN.MOIS"],
+      },
+      parameters: [{}, { kind: "count" }],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnary(value, (cell) => {
-        const serial = getSerialNumberArgWithTextFallback(cell, ctx);
-        if (isError(serial)) return serial;
-        return ctx.numeric.fromNumber(getSerialDateParts(serial).seconds);
-      });
+    ([startValue, months], ctx) => {
+      const startDate = getWholeDateArg(startValue as CellValue, ctx);
+      if (isError(startDate)) return startDate;
+      return ctx.numeric.fromNumber(
+        buildSerialFromUtcDate(getEndOfMonthUtcDate(startDate, months as number)),
+      );
     },
-  },
-  {
-    id: "weekday",
-    canonicalName: "WEEKDAY",
-    category: "date",
-    localizedNames: {
-      en: ["WEEKDAY"],
-      fr: ["JOURSEM"],
+  ),
+  defineHolidayAwareDateFunction(
+    {
+      id: "workday",
+      canonicalName: "WORKDAY",
+      category: "date",
+      localizedNames: {
+        en: ["WORKDAY"],
+        fr: ["SERIE.JOUR.OUVRE"],
+      },
+      parameters: [{}, { kind: "count" }],
+      holidayArgIndex: 2,
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
-      const serialValue = evaluate(args[0], ctx);
-      if (args.length === 1) {
-        return liftUnary(serialValue, (serialCell) => {
-          const serial = getSerialNumberArg(serialCell, ctx);
-          if (isError(serial)) return serial;
-          const weekday = getWeekdayNumber(serial, 1);
-          if (isError(weekday)) return weekday;
-          return ctx.numeric.fromNumber(weekday);
-        });
+    ([startValue, days], ctx, holidaySerials) => {
+      const startDate = getWholeDateArg(startValue as CellValue, ctx);
+      if (isError(startDate)) return startDate;
+      const resultDate = shiftBusinessDays(startDate, days as number, holidaySerials);
+      if (isError(resultDate)) return resultDate;
+      return ctx.numeric.fromNumber(buildSerialFromUtcDate(resultDate));
+    },
+  ),
+  defineHolidayAwareDateFunction(
+    {
+      id: "workday_intl",
+      canonicalName: "WORKDAY.INTL",
+      category: "date",
+      localizedNames: {
+        en: ["WORKDAY.INTL"],
+        fr: ["SERIE.JOUR.OUVRE.INTL"],
+      },
+      parameters: [
+        {},
+        { kind: "count" },
+        { optional: true, defaultValue: 1 },
+      ],
+      holidayArgIndex: 3,
+    },
+    ([startValue, days, weekendValue], ctx, holidaySerials) => {
+      const startDate = getWholeDateArg(startValue as CellValue, ctx);
+      if (isError(startDate)) return startDate;
+      const weekendDays = getWeekendDaysArg(weekendValue as CellValue, ctx);
+      if (isError(weekendDays)) return weekendDays;
+      const resultDate = shiftBusinessDays(
+        startDate,
+        days as number,
+        holidaySerials,
+        weekendDays,
+      );
+      if (isError(resultDate)) return resultDate;
+      return ctx.numeric.fromNumber(buildSerialFromUtcDate(resultDate));
+    },
+  ),
+  defineHolidayAwareDateFunction(
+    {
+      id: "networkdays",
+      canonicalName: "NETWORKDAYS",
+      category: "date",
+      localizedNames: {
+        en: ["NETWORKDAYS"],
+        fr: ["NB.JOURS.OUVRES"],
+      },
+      parameters: [{}, {}],
+      holidayArgIndex: 2,
+    },
+    ([startValue, endValue], ctx, holidaySerials) => {
+      const startDate = getWholeDateArg(startValue as CellValue, ctx);
+      if (isError(startDate)) return startDate;
+      const endDate = getWholeDateArg(endValue as CellValue, ctx);
+      if (isError(endDate)) return endDate;
+
+      const startTime = startDate.getTime();
+      const endTime = endDate.getTime();
+      const sign = startTime <= endTime ? 1 : -1;
+      const rangeStart = sign === 1 ? startDate : endDate;
+      const rangeEnd = sign === 1 ? endDate : startDate;
+
+      return ctx.numeric.fromNumber(
+        sign * countBusinessDaysBetween(rangeStart, rangeEnd, holidaySerials),
+      );
+    },
+  ),
+  defineHolidayAwareDateFunction(
+    {
+      id: "networkdays_intl",
+      canonicalName: "NETWORKDAYS.INTL",
+      category: "date",
+      localizedNames: {
+        en: ["NETWORKDAYS.INTL"],
+        fr: ["NB.JOURS.OUVRES.INTL"],
+      },
+      parameters: [
+        {},
+        {},
+        { optional: true, defaultValue: 1 },
+      ],
+      holidayArgIndex: 3,
+    },
+    ([startValue, endValue, weekendValue], ctx, holidaySerials) => {
+      const startDate = getWholeDateArg(startValue as CellValue, ctx);
+      if (isError(startDate)) return startDate;
+      const endDate = getWholeDateArg(endValue as CellValue, ctx);
+      if (isError(endDate)) return endDate;
+      const weekendDays = getWeekendDaysArg(weekendValue as CellValue, ctx);
+      if (isError(weekendDays)) return weekendDays;
+
+      const startTime = startDate.getTime();
+      const endTime = endDate.getTime();
+      const sign = startTime <= endTime ? 1 : -1;
+      const rangeStart = sign === 1 ? startDate : endDate;
+      const rangeEnd = sign === 1 ? endDate : startDate;
+
+      return ctx.numeric.fromNumber(
+        sign * countBusinessDaysBetween(rangeStart, rangeEnd, holidaySerials, weekendDays),
+      );
+    },
+  ),
+  defineVectorizedDateFunction(
+    {
+      id: "epochtodate",
+      canonicalName: "EPOCHTODATE",
+      category: "date",
+      localizedNames: {
+        en: ["EPOCHTODATE"],
+        fr: ["EPOCHTODATE"],
+      },
+      parameters: [
+        { kind: "approx-number" },
+        { kind: "count", optional: true, defaultValue: 1 },
+      ],
+    },
+    ([timestamp, unit], ctx) => {
+      const serial = getEpochToDateSerial(timestamp as number, unit as number);
+      if (isError(serial)) return serial;
+      return ctx.numeric.fromNumber(serial);
+    },
+  ),
+  defineVectorizedDateFunction(
+    {
+      id: "yearfrac",
+      canonicalName: "YEARFRAC",
+      category: "date",
+      localizedNames: {
+        en: ["YEARFRAC"],
+        fr: ["FRACTION.ANNEE"],
+      },
+      parameters: [{}, {}, { kind: "count", optional: true, defaultValue: 0 }],
+    },
+    ([startValue, endValue, basis], ctx) => {
+      const startSerial = getWholeDateSerialArg(startValue as CellValue, ctx);
+      if (isError(startSerial)) return startSerial;
+      const endSerial = getWholeDateSerialArg(endValue as CellValue, ctx);
+      if (isError(endSerial)) return endSerial;
+      const yearBasis = basis as number;
+      if (yearBasis < 0 || yearBasis > 4) {
+        return new SpreadsheetError(ErrorType.NUM);
       }
 
-      const returnTypeValue = evaluate(args[1], ctx);
-      return liftBinary(serialValue, returnTypeValue, (serialCell, returnTypeCell) => {
-        const serial = getSerialNumberArg(serialCell, ctx);
-        if (isError(serial)) return serial;
-        const returnType = getCountArg(returnTypeCell, ctx);
-        if (isError(returnType)) return returnType;
-        const weekday = getWeekdayNumber(serial, returnType);
-        if (isError(weekday)) return weekday;
-        return ctx.numeric.fromNumber(weekday);
-      });
-    },
-  },
-  {
-    id: "days",
-    canonicalName: "DAYS",
-    category: "date",
-    localizedNames: {
-      en: ["DAYS"],
-      fr: ["JOURS"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const endValue = evaluate(args[0], ctx);
-      const startValue = evaluate(args[1], ctx);
-      return liftBinary(endValue, startValue, (endCell, startCell) => {
-        const endSerial = getWholeDateSerialArgWithTextFallback(endCell, ctx);
-        if (isError(endSerial)) return endSerial;
-        const startSerial = getWholeDateSerialArgWithTextFallback(startCell, ctx);
-        if (isError(startSerial)) return startSerial;
-        return ctx.numeric.fromNumber(endSerial - startSerial);
-      });
-    },
-  },
-  {
-    id: "days360",
-    canonicalName: "DAYS360",
-    category: "date",
-    localizedNames: {
-      en: ["DAYS360"],
-      fr: ["JOURS360"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
-      const startValue = evaluate(args[0], ctx);
-      const endValue = evaluate(args[1], ctx);
-      const mapDays360 = (
-        startCell: CellValue,
-        endCell: CellValue,
-        methodCell: CellValue | null,
-        hasMethod: boolean,
-      ): CellValue => {
-        const startDate = getWholeDateArg(startCell, ctx);
-        if (isError(startDate)) return startDate;
-        const endDate = getWholeDateArg(endCell, ctx);
-        if (isError(endDate)) return endDate;
-        const method = hasMethod
-          ? getCountArg(methodCell, ctx)
-          : 0;
-        if (isError(method)) return method;
-        return ctx.numeric.fromNumber(
-          method === 0
-            ? getUsThirty360DayCount(startDate, endDate)
-            : getEuropeanThirty360DayCount(startDate, endDate),
-        );
-      };
+      const sign = startSerial <= endSerial ? 1 : -1;
+      const normalizedStart = sign === 1
+        ? getUtcDateFromSerial(startSerial)
+        : getUtcDateFromSerial(endSerial);
+      const normalizedEnd = sign === 1
+        ? getUtcDateFromSerial(endSerial)
+        : getUtcDateFromSerial(startSerial);
 
-      if (args.length === 2) {
-        return liftBinary(startValue, endValue, (startCell, endCell) => (
-          mapDays360(startCell, endCell, null, false)
-        ));
-      }
-
-      const methodValue = evaluate(args[2], ctx);
-      return liftTernary(startValue, endValue, methodValue, (startCell, endCell, methodCell) => (
-        mapDays360(startCell, endCell, methodCell, true)
-      ));
+      return ctx.numeric.fromNumber(
+        sign * getYearFraction(normalizedStart, normalizedEnd, yearBasis),
+      );
     },
-  },
-  {
-    id: "datedif",
-    canonicalName: "DATEDIF",
-    category: "date",
-    localizedNames: {
-      en: ["DATEDIF"],
-      fr: ["DATEDIF"],
+  ),
+  defineVectorizedDateFunction(
+    {
+      id: "weeknum",
+      canonicalName: "WEEKNUM",
+      category: "date",
+      localizedNames: {
+        en: ["WEEKNUM"],
+        fr: ["NO.SEMAINE"],
+      },
+      parameters: [
+        { kind: "count" },
+        { kind: "count", optional: true, defaultValue: 1 },
+      ],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 3) return new SpreadsheetError(ErrorType.VALUE);
-      const startValue = evaluate(args[0], ctx);
-      const endValue = evaluate(args[1], ctx);
-      const unitValue = evaluate(args[2], ctx);
-      return liftTernary(startValue, endValue, unitValue, (startCell, endCell, unitCell) => {
-        const startDate = getWholeDateArgWithTextFallback(startCell, ctx);
-        if (isError(startDate)) return startDate;
-        const endDate = getWholeDateArgWithTextFallback(endCell, ctx);
-        if (isError(endDate)) return endDate;
-        const unit = getDateUnitArg(unitCell, ctx);
-        if (isError(unit)) return unit;
-        const diff = getDateDifference(startDate, endDate, unit);
-        if (isError(diff)) return diff;
-        return ctx.numeric.fromNumber(diff);
-      });
+    ([serial, returnType], ctx) => {
+      const weekNumber = getWeekNumber(serial as number, returnType as number);
+      if (isError(weekNumber)) return weekNumber;
+      return ctx.numeric.fromNumber(weekNumber);
     },
-  },
-  {
-    id: "edate",
-    canonicalName: "EDATE",
-    category: "date",
-    localizedNames: {
-      en: ["EDATE"],
-      fr: ["MOIS.DECALER"],
+  ),
+  defineVectorizedDateFunction(
+    {
+      id: "isoweeknum",
+      canonicalName: "ISOWEEKNUM",
+      category: "date",
+      localizedNames: {
+        en: ["ISOWEEKNUM"],
+        fr: ["NO.SEMAINE.ISO"],
+      },
+      parameters: [{ kind: "count" }],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const startValue = evaluate(args[0], ctx);
-      const monthsValue = evaluate(args[1], ctx);
-      return liftBinary(startValue, monthsValue, (startCell, monthsCell) => {
-        const startDate = getWholeDateArg(startCell, ctx);
-        if (isError(startDate)) return startDate;
-        const months = getCountArg(monthsCell, ctx);
-        if (isError(months)) return months;
-        return ctx.numeric.fromNumber(buildSerialFromUtcDate(addMonthsToUtcDate(startDate, months)));
-      });
-    },
-  },
-  {
-    id: "eomonth",
-    canonicalName: "EOMONTH",
-    category: "date",
-    localizedNames: {
-      en: ["EOMONTH"],
-      fr: ["FIN.MOIS"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const startValue = evaluate(args[0], ctx);
-      const monthsValue = evaluate(args[1], ctx);
-      return liftBinary(startValue, monthsValue, (startCell, monthsCell) => {
-        const startDate = getWholeDateArg(startCell, ctx);
-        if (isError(startDate)) return startDate;
-        const months = getCountArg(monthsCell, ctx);
-        if (isError(months)) return months;
-        return ctx.numeric.fromNumber(buildSerialFromUtcDate(getEndOfMonthUtcDate(startDate, months)));
-      });
-    },
-  },
-  {
-    id: "workday",
-    canonicalName: "WORKDAY",
-    category: "date",
-    localizedNames: {
-      en: ["WORKDAY"],
-      fr: ["SERIE.JOUR.OUVRE"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
-      const holidaySerials = collectHolidaySerials(args[2], ctx, evaluate);
-      if (isError(holidaySerials)) return holidaySerials;
-      const startValue = evaluate(args[0], ctx);
-      const daysValue = evaluate(args[1], ctx);
-      return liftBinary(startValue, daysValue, (startCell, daysCell) => {
-        const startDate = getWholeDateArg(startCell, ctx);
-        if (isError(startDate)) return startDate;
-        const days = getCountArg(daysCell, ctx);
-        if (isError(days)) return days;
-        const resultDate = shiftBusinessDays(startDate, days, holidaySerials);
-        if (isError(resultDate)) return resultDate;
-        return ctx.numeric.fromNumber(buildSerialFromUtcDate(resultDate));
-      });
-    },
-  },
-  {
-    id: "workday_intl",
-    canonicalName: "WORKDAY.INTL",
-    category: "date",
-    localizedNames: {
-      en: ["WORKDAY.INTL"],
-      fr: ["SERIE.JOUR.OUVRE.INTL"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 2 || args.length > 4) return new SpreadsheetError(ErrorType.VALUE);
-      const holidaySerials = collectHolidaySerials(args[3], ctx, evaluate);
-      if (isError(holidaySerials)) return holidaySerials;
-      const startValue = evaluate(args[0], ctx);
-      const daysValue = evaluate(args[1], ctx);
-      if (args.length < 3) {
-        return liftBinary(startValue, daysValue, (startCell, daysCell) => {
-          const startDate = getWholeDateArg(startCell, ctx);
-          if (isError(startDate)) return startDate;
-          const days = getCountArg(daysCell, ctx);
-          if (isError(days)) return days;
-          const resultDate = shiftBusinessDays(startDate, days, holidaySerials, DEFAULT_WEEKEND_DAYS);
-          if (isError(resultDate)) return resultDate;
-          return ctx.numeric.fromNumber(buildSerialFromUtcDate(resultDate));
-        });
-      }
-
-      const weekendValue = evaluate(args[2], ctx);
-      return liftTernary(startValue, daysValue, weekendValue, (startCell, daysCell, weekendCell) => {
-        const startDate = getWholeDateArg(startCell, ctx);
-        if (isError(startDate)) return startDate;
-        const days = getCountArg(daysCell, ctx);
-        if (isError(days)) return days;
-        const weekendDays = getWeekendDaysArg(weekendCell, ctx);
-        if (isError(weekendDays)) return weekendDays;
-        const resultDate = shiftBusinessDays(startDate, days, holidaySerials, weekendDays);
-        if (isError(resultDate)) return resultDate;
-        return ctx.numeric.fromNumber(buildSerialFromUtcDate(resultDate));
-      });
-    },
-  },
-  {
-    id: "networkdays",
-    canonicalName: "NETWORKDAYS",
-    category: "date",
-    localizedNames: {
-      en: ["NETWORKDAYS"],
-      fr: ["NB.JOURS.OUVRES"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
-      const holidaySerials = collectHolidaySerials(args[2], ctx, evaluate);
-      if (isError(holidaySerials)) return holidaySerials;
-      const startValue = evaluate(args[0], ctx);
-      const endValue = evaluate(args[1], ctx);
-      return liftBinary(startValue, endValue, (startCell, endCell) => {
-        const startDate = getWholeDateArg(startCell, ctx);
-        if (isError(startDate)) return startDate;
-        const endDate = getWholeDateArg(endCell, ctx);
-        if (isError(endDate)) return endDate;
-
-        const startTime = startDate.getTime();
-        const endTime = endDate.getTime();
-        const sign = startTime <= endTime ? 1 : -1;
-        const rangeStart = sign === 1 ? startDate : endDate;
-        const rangeEnd = sign === 1 ? endDate : startDate;
-
-        return ctx.numeric.fromNumber(
-          sign * countBusinessDaysBetween(rangeStart, rangeEnd, holidaySerials),
-        );
-      });
-    },
-  },
-  {
-    id: "networkdays_intl",
-    canonicalName: "NETWORKDAYS.INTL",
-    category: "date",
-    localizedNames: {
-      en: ["NETWORKDAYS.INTL"],
-      fr: ["NB.JOURS.OUVRES.INTL"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 2 || args.length > 4) return new SpreadsheetError(ErrorType.VALUE);
-      const holidaySerials = collectHolidaySerials(args[3], ctx, evaluate);
-      if (isError(holidaySerials)) return holidaySerials;
-      const startValue = evaluate(args[0], ctx);
-      const endValue = evaluate(args[1], ctx);
-      if (args.length < 3) {
-        return liftBinary(startValue, endValue, (startCell, endCell) => {
-          const startDate = getWholeDateArg(startCell, ctx);
-          if (isError(startDate)) return startDate;
-          const endDate = getWholeDateArg(endCell, ctx);
-          if (isError(endDate)) return endDate;
-
-          const startTime = startDate.getTime();
-          const endTime = endDate.getTime();
-          const sign = startTime <= endTime ? 1 : -1;
-          const rangeStart = sign === 1 ? startDate : endDate;
-          const rangeEnd = sign === 1 ? endDate : startDate;
-
-          return ctx.numeric.fromNumber(
-            sign * countBusinessDaysBetween(rangeStart, rangeEnd, holidaySerials, DEFAULT_WEEKEND_DAYS),
-          );
-        });
-      }
-
-      const weekendValue = evaluate(args[2], ctx);
-      return liftTernary(startValue, endValue, weekendValue, (startCell, endCell, weekendCell) => {
-        const startDate = getWholeDateArg(startCell, ctx);
-        if (isError(startDate)) return startDate;
-        const endDate = getWholeDateArg(endCell, ctx);
-        if (isError(endDate)) return endDate;
-        const weekendDays = getWeekendDaysArg(weekendCell, ctx);
-        if (isError(weekendDays)) return weekendDays;
-
-        const startTime = startDate.getTime();
-        const endTime = endDate.getTime();
-        const sign = startTime <= endTime ? 1 : -1;
-        const rangeStart = sign === 1 ? startDate : endDate;
-        const rangeEnd = sign === 1 ? endDate : startDate;
-
-        return ctx.numeric.fromNumber(
-          sign * countBusinessDaysBetween(rangeStart, rangeEnd, holidaySerials, weekendDays),
-        );
-      });
-    },
-  },
-  {
-    id: "epochtodate",
-    canonicalName: "EPOCHTODATE",
-    category: "date",
-    localizedNames: {
-      en: ["EPOCHTODATE"],
-      fr: ["EPOCHTODATE"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
-      const timestampValue = evaluate(args[0], ctx);
-      if (args.length === 1) {
-        return liftUnary(timestampValue, (timestampCell) => {
-          const timestamp = getSerialNumberArg(timestampCell, ctx);
-          if (isError(timestamp)) return timestamp;
-          const serial = getEpochToDateSerial(timestamp, 1);
-          if (isError(serial)) return serial;
-          return ctx.numeric.fromNumber(serial);
-        });
-      }
-
-      const unitValue = evaluate(args[1], ctx);
-      return liftBinary(timestampValue, unitValue, (timestampCell, unitCell) => {
-        const timestamp = getSerialNumberArg(timestampCell, ctx);
-        if (isError(timestamp)) return timestamp;
-        const unit = getCountArg(unitCell, ctx);
-        if (isError(unit)) return unit;
-        const serial = getEpochToDateSerial(timestamp, unit);
-        if (isError(serial)) return serial;
-        return ctx.numeric.fromNumber(serial);
-      });
-    },
-  },
-  {
-    id: "yearfrac",
-    canonicalName: "YEARFRAC",
-    category: "date",
-    localizedNames: {
-      en: ["YEARFRAC"],
-      fr: ["FRACTION.ANNEE"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
-      const startValue = evaluate(args[0], ctx);
-      const endValue = evaluate(args[1], ctx);
-      const mapYearFrac = (
-        startCell: CellValue,
-        endCell: CellValue,
-        basisCell: CellValue | null,
-        hasBasis: boolean,
-      ): CellValue => {
-        const startSerial = getWholeDateSerialArg(startCell, ctx);
-        if (isError(startSerial)) return startSerial;
-        const endSerial = getWholeDateSerialArg(endCell, ctx);
-        if (isError(endSerial)) return endSerial;
-        const basis = hasBasis
-          ? getCountArg(basisCell, ctx)
-          : 0;
-        if (isError(basis)) return basis;
-        if (basis < 0 || basis > 4) {
-          return new SpreadsheetError(ErrorType.NUM);
-        }
-
-        const sign = startSerial <= endSerial ? 1 : -1;
-        const normalizedStart = sign === 1 ? getUtcDateFromSerial(startSerial) : getUtcDateFromSerial(endSerial);
-        const normalizedEnd = sign === 1 ? getUtcDateFromSerial(endSerial) : getUtcDateFromSerial(startSerial);
-        return ctx.numeric.fromNumber(sign * getYearFraction(normalizedStart, normalizedEnd, basis));
-      };
-
-      if (args.length === 2) {
-        return liftBinary(startValue, endValue, (startCell, endCell) => (
-          mapYearFrac(startCell, endCell, null, false)
-        ));
-      }
-
-      const basisValue = evaluate(args[2], ctx);
-      return liftTernary(startValue, endValue, basisValue, (startCell, endCell, basisCell) => (
-        mapYearFrac(startCell, endCell, basisCell, true)
-      ));
-    },
-  },
-  {
-    id: "weeknum",
-    canonicalName: "WEEKNUM",
-    category: "date",
-    localizedNames: {
-      en: ["WEEKNUM"],
-      fr: ["NO.SEMAINE"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
-      const serialValue = evaluate(args[0], ctx);
-      if (args.length === 1) {
-        return liftUnary(serialValue, (serialCell) => {
-          const serial = getWholeDateSerialArg(serialCell, ctx);
-          if (isError(serial)) return serial;
-          const weekNumber = getWeekNumber(serial, 1);
-          if (isError(weekNumber)) return weekNumber;
-          return ctx.numeric.fromNumber(weekNumber);
-        });
-      }
-
-      const returnTypeValue = evaluate(args[1], ctx);
-      return liftBinary(serialValue, returnTypeValue, (serialCell, returnTypeCell) => {
-        const serial = getWholeDateSerialArg(serialCell, ctx);
-        if (isError(serial)) return serial;
-        const returnType = getCountArg(returnTypeCell, ctx);
-        if (isError(returnType)) return returnType;
-        const weekNumber = getWeekNumber(serial, returnType);
-        if (isError(weekNumber)) return weekNumber;
-        return ctx.numeric.fromNumber(weekNumber);
-      });
-    },
-  },
-  {
-    id: "isoweeknum",
-    canonicalName: "ISOWEEKNUM",
-    category: "date",
-    localizedNames: {
-      en: ["ISOWEEKNUM"],
-      fr: ["NO.SEMAINE.ISO"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnary(value, (cell) => {
-        const date = getWholeDateArg(cell, ctx);
-        if (isError(date)) return date;
-        return ctx.numeric.fromNumber(getIsoWeekNumber(date));
-      });
-    },
-  },
+    ([serial], ctx) => ctx.numeric.fromNumber(getIsoWeekNumber(getUtcDateFromSerial(serial as number))),
+  ),
 ];

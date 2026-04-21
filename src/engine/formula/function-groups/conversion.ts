@@ -1,20 +1,47 @@
 import type { CellValue } from "../../core/types";
 import type { TemporalInputKind } from "../../temporal";
-import type { FormulaFunctionDefinition } from "../function-definition";
+import type {
+  FormulaFunctionDefinition,
+  FormulaFunctionParameter,
+} from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
-import { liftBinary, liftTernary, liftUnary } from "../array-lifting";
 import { coerceScalarToText, coerceToNumeric, coerceToText } from "../coercion";
+import {
+  createVectorizedFunctionImplementation,
+  type VectorizedFormulaFunctionArgument,
+} from "../function-runner";
 import {
   isNumericValue,
   parseNumericInputWithSeparators,
 } from "../../numeric";
 import { parseTemporalInput } from "../../temporal";
-import { getCountArg } from "./shared";
 
 const MIN_RADIX = 2;
 const MAX_RADIX = 36;
 const MAX_BASE_VALUE = 2 ** 53;
 const MAX_BASE_TEXT_LENGTH = 255;
+type ConversionEvalContext = Parameters<FormulaFunctionDefinition["impl"]>[1];
+type ConversionFunctionBase = Omit<FormulaFunctionDefinition, "impl" | "parameters">;
+
+function defineVectorizedConversionFunction(
+  definition: ConversionFunctionBase & {
+    parameters?: readonly FormulaFunctionParameter[];
+  },
+  implementation: (
+    args: readonly VectorizedFormulaFunctionArgument[],
+    ctx: ConversionEvalContext,
+  ) => CellValue,
+): FormulaFunctionDefinition {
+  const { parameters = [], ...baseDefinition } = definition;
+  return {
+    ...baseDefinition,
+    parameters,
+    impl: createVectorizedFunctionImplementation({
+      parameters,
+      implementation: (args, ctx) => implementation(args, ctx as ConversionEvalContext),
+    }),
+  };
+}
 
 function getBaseDigitValue(char: string): number {
   const code = char.charCodeAt(0);
@@ -25,19 +52,16 @@ function getBaseDigitValue(char: string): number {
 
 function getTruncatedNumberArg(
   value: ReturnType<Parameters<FormulaFunctionDefinition["impl"]>[2]>,
-  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
+  ctx: ConversionEvalContext,
 ): number | SpreadsheetError {
   const numeric = coerceToNumeric(value, ctx.numeric);
   if (isError(numeric)) return numeric;
   return Math.trunc(ctx.numeric.toApproxNumber(numeric));
 }
 
-function getRadixArg(
-  value: ReturnType<Parameters<FormulaFunctionDefinition["impl"]>[2]>,
-  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
+function validateRadixValue(
+  radix: number,
 ): number | SpreadsheetError {
-  const radix = getCountArg(value, ctx);
-  if (isError(radix)) return radix;
   if (radix < MIN_RADIX || radix > MAX_RADIX) {
     return new SpreadsheetError(ErrorType.NUM);
   }
@@ -46,7 +70,7 @@ function getRadixArg(
 
 function getBaseTextArg(
   value: ReturnType<Parameters<FormulaFunctionDefinition["impl"]>[2]>,
-  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
+  ctx: ConversionEvalContext,
 ): string | SpreadsheetError {
   if (isError(value)) return value;
   const text = coerceToText(value, ctx.numeric).trim().toUpperCase();
@@ -58,7 +82,7 @@ function getBaseTextArg(
 
 function getTemporalValue(
   value: CellValue,
-  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
+  ctx: ConversionEvalContext,
 ): { serialNumber: number; kind: TemporalInputKind } | SpreadsheetError {
   if (typeof value === "number") {
     return { serialNumber: value, kind: "date-time" };
@@ -84,7 +108,7 @@ function getTemporalValue(
 
 function getTextOnlyTemporalValue(
   value: CellValue,
-  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
+  ctx: ConversionEvalContext,
 ): { serialNumber: number; kind: TemporalInputKind } | SpreadsheetError {
   // MS docs: DATEVALUE and TIMEVALUE require text input; numeric input returns #VALUE!
   if (typeof value === "number" || isNumericValue(value)) {
@@ -109,7 +133,7 @@ const CURRENCY_PREFIX_RE = /^[+\-]?[$€£¥]/;
 
 function parseScalarValue(
   value: CellValue,
-  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
+  ctx: ConversionEvalContext,
 ): CellValue {
   if (typeof value === "number" || isNumericValue(value)) return value;
 
@@ -204,7 +228,7 @@ function formatTwosComplement(
 /** Get the optional places argument (1..10). Returns null if not provided. */
 function getPlacesValue(
   value: CellValue,
-  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
+  ctx: ConversionEvalContext,
 ): number | SpreadsheetError {
   return getTruncatedNumberArg(value, ctx);
 }
@@ -213,7 +237,7 @@ function convertBaseValue(
   inputValue: CellValue,
   placesValue: CellValue | null,
   hasPlacesArg: boolean,
-  ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
+  ctx: ConversionEvalContext,
   fromBase: number,
   toBase: number,
   decimalRange: [number, number],
@@ -259,111 +283,80 @@ function makeBaseConverter(
   toBase: number,
   decimalRange: [number, number], // [min, max] in decimal for the from-base input
 ): FormulaFunctionDefinition {
-  return {
-    id,
-    canonicalName,
-    category: "conversion",
-    localizedNames: { en: [canonicalName] },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 1 || args.length > 2) {
-        return new SpreadsheetError(ErrorType.VALUE);
-      }
-      const inputValue = evaluate(args[0], ctx);
-      if (args.length === 1) {
-        return liftUnary(inputValue, (inputCell) => (
-          convertBaseValue(inputCell, null, false, ctx, fromBase, toBase, decimalRange)
-        ));
-      }
-
-      const placesValue = evaluate(args[1], ctx);
-      return liftBinary(inputValue, placesValue, (inputCell, placesCell) => (
-        convertBaseValue(inputCell, placesCell, true, ctx, fromBase, toBase, decimalRange)
-      ));
+  return defineVectorizedConversionFunction(
+    {
+      id,
+      canonicalName,
+      category: "conversion",
+      localizedNames: { en: [canonicalName] },
+      parameters: [
+        fromBase === 10 ? { kind: "truncated" } : {},
+        { optional: true },
+      ],
     },
-  };
+    ([inputValue, placesValue], ctx) => convertBaseValue(
+      inputValue as CellValue,
+      (placesValue ?? null) as CellValue | null,
+      placesValue !== null,
+      ctx,
+      fromBase,
+      toBase,
+      decimalRange,
+    ),
+  );
 }
 
 export const CONVERSION_FUNCTIONS: FormulaFunctionDefinition[] = [
   // -------------------------------------------------------------------------
   // NUMBERVALUE
   // -------------------------------------------------------------------------
-  {
-    id: "numbervalue",
-    canonicalName: "NUMBERVALUE",
-    category: "conversion",
-    localizedNames: { en: ["NUMBERVALUE"] },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 1 || args.length > 3) {
+  defineVectorizedConversionFunction(
+    {
+      id: "numbervalue",
+      canonicalName: "NUMBERVALUE",
+      category: "conversion",
+      localizedNames: { en: ["NUMBERVALUE"] },
+      parameters: [
+        {},
+        { optional: true, defaultValue: "." },
+        { optional: true, defaultValue: "," },
+      ],
+    },
+    ([cell, decimalSepCell, groupSepCell], ctx) => {
+      const text = coerceScalarToText(cell as CellValue, ctx.numeric);
+      const decimalSep = coerceScalarToText(decimalSepCell as CellValue, ctx.numeric);
+      if (decimalSep.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const groupSep = coerceScalarToText(groupSepCell as CellValue, ctx.numeric);
+      if (groupSep.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+
+      if (decimalSep === groupSep) {
         return new SpreadsheetError(ErrorType.VALUE);
       }
-      const textVal = evaluate(args[0], ctx);
-      const parseNumberValueCell = (
-        cell: CellValue,
-        decimalSepCell: CellValue = ".",
-        groupSepCell: CellValue = ",",
-      ) => {
-        if (isError(cell)) return cell;
-        const text = coerceScalarToText(cell, ctx.numeric);
-        const decimalSep = coerceScalarToText(decimalSepCell, ctx.numeric);
-        if (decimalSep.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-        const groupSep = coerceScalarToText(groupSepCell, ctx.numeric);
-        if (groupSep.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
 
-        if (decimalSep === groupSep) {
-          return new SpreadsheetError(ErrorType.VALUE);
-        }
+      if (text.length === 0) return new SpreadsheetError(ErrorType.VALUE);
 
-        if (text.length === 0) return new SpreadsheetError(ErrorType.VALUE);
-
-        // Count trailing percent signs
-        let percentCount = 0;
-        let trimmed = text;
-        while (trimmed.endsWith("%")) {
-          percentCount++;
-          trimmed = trimmed.slice(0, -1);
-        }
-
-        // Replace decimal separator with a placeholder, strip group separator, then
-        // restore the decimal separator as "." for Number() parsing.
-        const DECIMAL_PLACEHOLDER = "\x00";
-        const stripped = trimmed
-          .split(decimalSep).join(DECIMAL_PLACEHOLDER)
-          .split(groupSep).join("")
-          .split(DECIMAL_PLACEHOLDER).join(".");
-
-        if (stripped.length === 0) return new SpreadsheetError(ErrorType.VALUE);
-
-        const num = Number(stripped);
-        if (isNaN(num)) return new SpreadsheetError(ErrorType.VALUE);
-
-        const result = percentCount > 0 ? num / Math.pow(100, percentCount) : num;
-        return ctx.numeric.fromNumber(result);
-      };
-
-      if (args.length === 1) {
-        return liftUnary(textVal, (cell) => parseNumberValueCell(cell));
+      let percentCount = 0;
+      let trimmed = text;
+      while (trimmed.endsWith("%")) {
+        percentCount++;
+        trimmed = trimmed.slice(0, -1);
       }
 
-      const decimalSepVal = evaluate(args[1], ctx);
-      if (args.length === 2) {
-        return liftBinary(
-          textVal,
-          decimalSepVal,
-          (cell, decimalSepCell) => parseNumberValueCell(cell, decimalSepCell),
-        );
-      }
+      const DECIMAL_PLACEHOLDER = "\x00";
+      const stripped = trimmed
+        .split(decimalSep).join(DECIMAL_PLACEHOLDER)
+        .split(groupSep).join("")
+        .split(DECIMAL_PLACEHOLDER).join(".");
 
-      const groupSepVal = evaluate(args[2], ctx);
-      return liftTernary(
-        textVal,
-        decimalSepVal,
-        groupSepVal,
-        (cell, decimalSepCell, groupSepCell) => (
-          parseNumberValueCell(cell, decimalSepCell, groupSepCell)
-        ),
-      );
+      if (stripped.length === 0) return new SpreadsheetError(ErrorType.VALUE);
+
+      const number = Number(stripped);
+      if (isNaN(number)) return new SpreadsheetError(ErrorType.VALUE);
+
+      const result = percentCount > 0 ? number / Math.pow(100, percentCount) : number;
+      return ctx.numeric.fromNumber(result);
     },
-  },
+  ),
 
   // -------------------------------------------------------------------------
   // BIN2xxx
@@ -396,146 +389,122 @@ export const CONVERSION_FUNCTIONS: FormulaFunctionDefinition[] = [
   // -------------------------------------------------------------------------
   // Existing functions
   // -------------------------------------------------------------------------
-  {
-    id: "base",
-    canonicalName: "BASE",
-    category: "conversion",
-    localizedNames: {
-      en: ["BASE"],
-      fr: ["BASE"],
+  defineVectorizedConversionFunction(
+    {
+      id: "base",
+      canonicalName: "BASE",
+      category: "conversion",
+      localizedNames: {
+        en: ["BASE"],
+        fr: ["BASE"],
+      },
+      parameters: [
+        { kind: "truncated" },
+        { kind: "count" },
+        { kind: "count", optional: true, defaultValue: 0 },
+      ],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
+    ([number, radix, minLength]) => {
+      const baseRadix = validateRadixValue(radix as number);
+      if (isError(baseRadix)) return baseRadix;
 
-      const numberValue = evaluate(args[0], ctx);
-      const radixValue = evaluate(args[1], ctx);
-      const mapBaseCell = (
-        numberCell: CellValue,
-        radixCell: CellValue,
-        minLengthCell: CellValue | null,
-        hasMinLength: boolean,
-      ): CellValue => {
-        const number = getTruncatedNumberArg(numberCell, ctx);
-        if (isError(number)) return number;
-        const radix = getRadixArg(radixCell, ctx);
-        if (isError(radix)) return radix;
-        const minLength = hasMinLength
-          ? getCountArg(minLengthCell, ctx)
-          : 0;
-        if (isError(minLength)) return minLength;
-
-        if (
-          number < 0
-          || number >= MAX_BASE_VALUE
-          || minLength < 0
-          || minLength > MAX_BASE_TEXT_LENGTH
-        ) {
-          return new SpreadsheetError(ErrorType.NUM);
-        }
-
-        const encoded = number.toString(radix).toUpperCase();
-        return minLength > encoded.length
-          ? encoded.padStart(minLength, "0")
-          : encoded;
-      };
-
-      if (args.length === 2) {
-        return liftBinary(numberValue, radixValue, (numberCell, radixCell) => (
-          mapBaseCell(numberCell, radixCell, null, false)
-        ));
+      const baseNumber = number as number;
+      const baseMinLength = minLength as number;
+      if (
+        baseNumber < 0
+        || baseNumber >= MAX_BASE_VALUE
+        || baseMinLength < 0
+        || baseMinLength > MAX_BASE_TEXT_LENGTH
+      ) {
+        return new SpreadsheetError(ErrorType.NUM);
       }
 
-      const minLengthValue = evaluate(args[2], ctx);
-      return liftTernary(numberValue, radixValue, minLengthValue, (numberCell, radixCell, minLengthCell) => (
-        mapBaseCell(numberCell, radixCell, minLengthCell, true)
-      ));
+      const encoded = baseNumber.toString(baseRadix).toUpperCase();
+      return baseMinLength > encoded.length
+        ? encoded.padStart(baseMinLength, "0")
+        : encoded;
     },
-  },
-  {
-    id: "decimal",
-    canonicalName: "DECIMAL",
-    category: "conversion",
-    localizedNames: {
-      en: ["DECIMAL"],
-      fr: ["DECIMAL"],
+  ),
+  defineVectorizedConversionFunction(
+    {
+      id: "decimal",
+      canonicalName: "DECIMAL",
+      category: "conversion",
+      localizedNames: {
+        en: ["DECIMAL"],
+        fr: ["DECIMAL"],
+      },
+      parameters: [{}, { kind: "count" }],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
+    ([textValue, radix], ctx) => {
+      const text = getBaseTextArg(textValue as CellValue, ctx);
+      if (isError(text)) return text;
+      if (text.length === 0) return new SpreadsheetError(ErrorType.VALUE);
 
-      const textValue = evaluate(args[0], ctx);
-      const radixValue = evaluate(args[1], ctx);
-      return liftBinary(textValue, radixValue, (textCell, radixCell) => {
-        const text = getBaseTextArg(textCell, ctx);
-        if (isError(text)) return text;
-        if (text.length === 0) return new SpreadsheetError(ErrorType.VALUE);
-        const radix = getRadixArg(radixCell, ctx);
-        if (isError(radix)) return radix;
+      const baseRadix = validateRadixValue(radix as number);
+      if (isError(baseRadix)) return baseRadix;
 
-        let result = 0;
-        for (const char of text) {
-          const digit = getBaseDigitValue(char);
-          if (digit < 0 || digit >= radix) {
-            return new SpreadsheetError(ErrorType.NUM);
-          }
-          result = (result * radix) + digit;
-          if (!Number.isFinite(result) || result >= MAX_BASE_VALUE) {
-            return new SpreadsheetError(ErrorType.NUM);
-          }
+      let result = 0;
+      for (const char of text) {
+        const digit = getBaseDigitValue(char);
+        if (digit < 0 || digit >= baseRadix) {
+          return new SpreadsheetError(ErrorType.NUM);
         }
+        result = (result * baseRadix) + digit;
+        if (!Number.isFinite(result) || result >= MAX_BASE_VALUE) {
+          return new SpreadsheetError(ErrorType.NUM);
+        }
+      }
 
-        return ctx.numeric.fromNumber(result);
-      });
+      return ctx.numeric.fromNumber(result);
     },
-  },
-  {
-    id: "value",
-    canonicalName: "VALUE",
-    category: "conversion",
-    localizedNames: {
-      en: ["VALUE"],
-      fr: ["CNUM"],
+  ),
+  defineVectorizedConversionFunction(
+    {
+      id: "value",
+      canonicalName: "VALUE",
+      category: "conversion",
+      localizedNames: {
+        en: ["VALUE"],
+        fr: ["CNUM"],
+      },
+      parameters: [{}],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnary(value, (cell) => parseScalarValue(cell, ctx));
+    ([value], ctx) => parseScalarValue(value as CellValue, ctx),
+  ),
+  defineVectorizedConversionFunction(
+    {
+      id: "datevalue",
+      canonicalName: "DATEVALUE",
+      category: "conversion",
+      localizedNames: {
+        en: ["DATEVALUE"],
+        fr: ["DATEVAL"],
+      },
+      parameters: [{}],
     },
-  },
-  {
-    id: "datevalue",
-    canonicalName: "DATEVALUE",
-    category: "conversion",
-    localizedNames: {
-      en: ["DATEVALUE"],
-      fr: ["DATEVAL"],
+    ([value], ctx) => {
+      const temporal = getTextOnlyTemporalValue(value as CellValue, ctx);
+      if (isError(temporal)) return temporal;
+      if (temporal.kind === "time") return new SpreadsheetError(ErrorType.VALUE);
+      return ctx.numeric.fromNumber(Math.floor(temporal.serialNumber));
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnary(value, (cell) => {
-        const temporal = getTextOnlyTemporalValue(cell, ctx);
-        if (isError(temporal)) return temporal;
-        if (temporal.kind === "time") return new SpreadsheetError(ErrorType.VALUE);
-        return ctx.numeric.fromNumber(Math.floor(temporal.serialNumber));
-      });
+  ),
+  defineVectorizedConversionFunction(
+    {
+      id: "timevalue",
+      canonicalName: "TIMEVALUE",
+      category: "conversion",
+      localizedNames: {
+        en: ["TIMEVALUE"],
+        fr: ["TEMPSVAL"],
+      },
+      parameters: [{}],
     },
-  },
-  {
-    id: "timevalue",
-    canonicalName: "TIMEVALUE",
-    category: "conversion",
-    localizedNames: {
-      en: ["TIMEVALUE"],
-      fr: ["TEMPSVAL"],
+    ([value], ctx) => {
+      const temporal = getTextOnlyTemporalValue(value as CellValue, ctx);
+      if (isError(temporal)) return temporal;
+      return ctx.numeric.fromNumber(getTimeFraction(temporal.serialNumber));
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnary(value, (cell) => {
-        const temporal = getTextOnlyTemporalValue(cell, ctx);
-        if (isError(temporal)) return temporal;
-        return ctx.numeric.fromNumber(getTimeFraction(temporal.serialNumber));
-      });
-    },
-  },
+  ),
 ];
