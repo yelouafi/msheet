@@ -7,7 +7,7 @@ import type {
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import type { EvalContext } from "../evaluator";
 import {
-  createVectorizedFunctionImplementation,
+  defineCollectedVectorizedFormulaFunction,
   type VectorizedFormulaFunctionArgument,
 } from "../function-runner";
 import { collectNumbers } from "./shared";
@@ -78,28 +78,20 @@ function defineSortedStatisticVectorizedFunction(
 ): FormulaFunctionDefinition {
   const { parameter = { kind: "approx-number" }, ...baseDefinition } = definition;
 
-  return {
-    ...baseDefinition,
-    parameters: [parameter],
-    impl(args, ctx, evaluate) {
+  return defineCollectedVectorizedFormulaFunction<number[], StatisticsPercentilesEvalContext>(
+    {
+      ...baseDefinition,
+      parameters: [parameter],
+    },
+    (args, ctx, evaluate) => {
       if (args.length < 2) return new SpreadsheetError(ErrorType.VALUE);
-
       const sorted = collectSortedNumbers([args[0]], ctx, evaluate);
       if (isError(sorted)) return sorted;
       if (sorted.length === 0) return new SpreadsheetError(ErrorType.NUM);
-
-      const vectorizedImpl = createVectorizedFunctionImplementation({
-        parameters: [parameter],
-        implementation: ([value], innerCtx) => implementation(
-          sorted,
-          value,
-          innerCtx as StatisticsPercentilesEvalContext,
-        ),
-      });
-
-      return vectorizedImpl([args[1]], ctx, evaluate);
+      return { collected: sorted, liftedArgs: [args[1]] };
     },
-  };
+    (sorted, [value], ctx) => implementation(sorted, value, ctx),
+  );
 }
 
 // ---------------------------------------------------------------------------

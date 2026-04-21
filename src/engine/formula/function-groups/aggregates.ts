@@ -1,13 +1,12 @@
 import type { ASTNode } from "../ast";
 import type { CellValue } from "../../core/types";
-import type {
-  FormulaFunctionDefinition,
-  FormulaFunctionParameter,
-} from "../function-definition";
+import type { FormulaFunctionDefinition } from "../function-definition";
 import { SpreadsheetError, ErrorType, isError, type ErrorType as SpreadsheetErrorType } from "../../core/errors";
 import {
-  createVectorizedFunctionImplementation,
+  type CollectedVectorizedFormulaFunctionState,
+  defineCollectedVectorizedFormulaFunction,
   type VectorizedFormulaFunctionArgument,
+  type VectorizedFormulaFunctionDefinition,
 } from "../function-runner";
 import { getCountArg, sumNumbers } from "./shared";
 import {
@@ -33,8 +32,9 @@ type AggregateEvaluate = (
   node: ASTNode,
   ctx: AggregateEvalContext,
 ) => FormulaResult;
-type AggregateFunctionBase = Omit<FormulaFunctionDefinition, "impl" | "parameters">;
-
+type AggregateCollectedFunctionDefinition = VectorizedFormulaFunctionDefinition & {
+  parameters: NonNullable<VectorizedFormulaFunctionDefinition["parameters"]>;
+};
 type CriteriaOperator = "=" | "<>" | ">" | "<" | ">=" | "<=";
 
 interface RangeRef {
@@ -102,44 +102,23 @@ function countArgumentValue(
 }
 
 function defineCollectedVectorizedAggregateFunction<TCollected>(
-  definition: AggregateFunctionBase & {
-    parameters: readonly FormulaFunctionParameter[];
-  },
+  definition: AggregateCollectedFunctionDefinition,
   collect: (
     args: ASTNode[],
     ctx: AggregateEvalContext,
     evaluate: AggregateEvaluate,
-  ) => {
-    collected: TCollected;
-    liftedArgs: ASTNode[];
-  } | SpreadsheetError,
+  ) => CollectedVectorizedFormulaFunctionState<TCollected> | SpreadsheetError,
   implementation: (
     collected: TCollected,
     args: readonly VectorizedFormulaFunctionArgument[],
     ctx: AggregateEvalContext,
   ) => CellValue,
 ): FormulaFunctionDefinition {
-  const { parameters, ...baseDefinition } = definition;
-
-  return {
-    ...baseDefinition,
-    parameters,
-    impl(args, ctx, evaluate) {
-      const collectedState = collect(args, ctx, evaluate);
-      if (isError(collectedState)) return collectedState;
-
-      const vectorizedImpl = createVectorizedFunctionImplementation({
-        parameters,
-        implementation: (scalarArgs, innerCtx) => implementation(
-          collectedState.collected,
-          scalarArgs,
-          innerCtx as AggregateEvalContext,
-        ),
-      });
-
-      return vectorizedImpl(collectedState.liftedArgs, ctx, evaluate);
-    },
-  };
+  return defineCollectedVectorizedFormulaFunction<TCollected, AggregateEvalContext>(
+    definition,
+    collect,
+    implementation,
+  );
 }
 
 function isNestedAggregateFunctionCall(arg: ASTNode): boolean {

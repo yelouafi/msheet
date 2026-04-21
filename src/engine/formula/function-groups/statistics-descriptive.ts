@@ -7,7 +7,8 @@ import type {
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import type { EvalContext } from "../evaluator";
 import {
-  createVectorizedFunctionImplementation,
+  type CollectedVectorizedFormulaFunctionState,
+  defineCollectedVectorizedFormulaFunction,
   defineVectorizedFormulaFunction,
   type VectorizedFormulaFunctionArgument,
 } from "../function-runner";
@@ -120,6 +121,29 @@ function defineVectorizedDescriptiveFunction(
 ): FormulaFunctionDefinition {
   return defineVectorizedFormulaFunction<StatisticsDescriptiveEvalContext>(
     definition,
+    implementation,
+  );
+}
+
+function defineCollectedDescriptiveFunction<TCollected>(
+  definition: StatisticsDescriptiveFunctionBase & {
+    parameters: readonly FormulaFunctionParameter[];
+    propagateErrors?: boolean;
+  },
+  collect: (
+    args: ASTNode[],
+    ctx: StatisticsDescriptiveEvalContext,
+    evaluate: (node: ASTNode, ctx: StatisticsDescriptiveEvalContext) => FormulaResult,
+  ) => CollectedVectorizedFormulaFunctionState<TCollected> | SpreadsheetError,
+  implementation: (
+    collected: TCollected,
+    args: readonly VectorizedFormulaFunctionArgument[],
+    ctx: StatisticsDescriptiveEvalContext,
+  ) => CellValue,
+): FormulaFunctionDefinition {
+  return defineCollectedVectorizedFormulaFunction<TCollected, StatisticsDescriptiveEvalContext>(
+    definition,
+    collect,
     implementation,
   );
 }
@@ -418,12 +442,15 @@ const kurtFn: FormulaFunctionDefinition = {
 // TRIMMEAN — trimmed mean
 // Trim floor(n * percent / 2) values from each tail, then average remainder
 // ---------------------------------------------------------------------------
-const trimmeanFn: FormulaFunctionDefinition = {
-  id: "trimmean",
-  canonicalName: "TRIMMEAN",
-  category: "statistics",
-  localizedNames: { en: ["TRIMMEAN"], fr: ["TRIMMEAN"] },
-  impl(args, ctx, evaluate) {
+const trimmeanFn = defineCollectedDescriptiveFunction<number[]>(
+  {
+    id: "trimmean",
+    canonicalName: "TRIMMEAN",
+    category: "statistics",
+    localizedNames: { en: ["TRIMMEAN"], fr: ["TRIMMEAN"] },
+    parameters: [{ kind: "approx-number" }],
+  },
+  (args, ctx, evaluate) => {
     if (args.length < 2) return new SpreadsheetError(ErrorType.VALUE);
 
     const nums = collectNumbers([args[0]], ctx, evaluate);
@@ -432,26 +459,20 @@ const trimmeanFn: FormulaFunctionDefinition = {
 
     const xs = toFloats(nums, ctx);
     xs.sort((a, b) => a - b);
-    const n = xs.length;
-
-    const vectorizedPercentImpl = createVectorizedFunctionImplementation({
-      parameters: [{ kind: "approx-number" }],
-      implementation: ([percent], innerCtx) => {
-        const approxPercent = percent as number;
-        if (approxPercent < 0 || approxPercent >= 1) {
-          return new SpreadsheetError(ErrorType.NUM);
-        }
-
-        const trimCount = Math.floor(n * approxPercent / 2);
-        const trimmed = xs.slice(trimCount, n - trimCount);
-        const mean = trimmed.reduce((a, b) => a + b, 0) / trimmed.length;
-        return innerCtx.numeric.fromNumber(mean);
-      },
-    });
-
-    return vectorizedPercentImpl([args[1]], ctx, evaluate);
+    return { collected: xs, liftedArgs: [args[1]] };
   },
-};
+  (xs, [percent], ctx) => {
+    const approxPercent = percent as number;
+    if (approxPercent < 0 || approxPercent >= 1) {
+      return new SpreadsheetError(ErrorType.NUM);
+    }
+
+    const trimCount = Math.floor(xs.length * approxPercent / 2);
+    const trimmed = xs.slice(trimCount, xs.length - trimCount);
+    const mean = trimmed.reduce((a, b) => a + b, 0) / trimmed.length;
+    return ctx.numeric.fromNumber(mean);
+  },
+);
 
 // ---------------------------------------------------------------------------
 // Export

@@ -3,7 +3,10 @@ import type { ASTNode } from "../../ast";
 import { parse } from "../../parser";
 import { tokenize } from "../../tokenizer";
 import type { EvalContext } from "../../evaluator";
-import { createVectorizedFunctionImplementation } from "../../function-runner";
+import {
+  createVectorizedFunctionImplementation,
+  defineCollectedVectorizedFormulaFunction,
+} from "../../function-runner";
 import { createArrayValue, isArrayValue, type FormulaResult } from "../../reference-value";
 import { SpreadsheetError, ErrorType, isError } from "../../../core/errors";
 import type { CellValue } from "../../../core/types";
@@ -222,5 +225,58 @@ describe("shared function runner", () => {
       throw new Error("Expected an array result");
     }
     expect(unwrapMatrix(result.values)).toEqual([[111111], [222222]]);
+  });
+
+  it("supports collected state before vectorization", () => {
+    const valuesNode = parseNode("A1:A3");
+    const factorNode = parseNode("B1:B2");
+    const valuesArray = createArrayValue({
+      height: 3,
+      width: 1,
+      values: [[numeric(1)], [numeric(2)], [numeric(3)]],
+    });
+    const factorArray = createArrayValue({
+      height: 2,
+      width: 1,
+      values: [[numeric(10)], [numeric(20)]],
+    });
+    const definition = defineCollectedVectorizedFormulaFunction(
+      {
+        id: "collected.test",
+        canonicalName: "COLLECTED.TEST",
+        category: "test",
+        parameters: [{ kind: "approx-number" }],
+      },
+      (args, ctx, evaluate) => {
+        if (args.length < 2) return new SpreadsheetError(ErrorType.VALUE);
+
+        const collected = evaluate(args[0], ctx);
+        if (!isArrayValue(collected)) {
+          return new SpreadsheetError(ErrorType.VALUE);
+        }
+
+        const sum = collected.values.flat().reduce((total, value) => (
+          total + (unwrapCellValue(value) as number)
+        ), 0);
+        return { collected: sum, liftedArgs: [args[1]] };
+      },
+      (sum, [factor], ctx) => ctx.numeric.fromNumber(sum * (factor as number)),
+    );
+
+    const values = new Map<ASTNode, FormulaResult>([
+      [valuesNode, valuesArray],
+      [factorNode, factorArray],
+    ]);
+    const result = definition.impl(
+      [valuesNode, factorNode],
+      makeContext(),
+      (node) => values.get(node) ?? null,
+    );
+
+    expect(isArrayValue(result)).toBe(true);
+    if (!isArrayValue(result)) {
+      throw new Error("Expected an array result");
+    }
+    expect(unwrapMatrix(result.values)).toEqual([[60], [120]]);
   });
 });

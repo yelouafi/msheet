@@ -1,3 +1,4 @@
+import type { ASTNode } from "./ast";
 import type { CellValue } from "../core/types";
 import { ErrorType, SpreadsheetError, isError } from "../core/errors";
 import type { NumericValue } from "../numeric";
@@ -40,6 +41,11 @@ export type VectorizedFormulaFunctionDefinition = Omit<
   parameters?: readonly FormulaFunctionParameter[];
   propagateErrors?: boolean;
 };
+
+export interface CollectedVectorizedFormulaFunctionState<TCollected> {
+  collected: TCollected;
+  liftedArgs: readonly ASTNode[];
+}
 
 export function executeFormulaFunction(
   definition: FormulaFunctionDefinition,
@@ -163,6 +169,48 @@ export function defineVectorizedFormulaFunction<Context extends EvalContext = Ev
       propagateErrors,
       implementation: (args, ctx) => implementation(args, ctx as Context),
     }),
+  };
+}
+
+export function defineCollectedVectorizedFormulaFunction<
+  TCollected,
+  Context extends EvalContext = EvalContext,
+>(
+  definition: VectorizedFormulaFunctionDefinition & {
+    parameters: readonly FormulaFunctionParameter[];
+  },
+  collect: (
+    args: Parameters<FormulaFunctionImplementation>[0],
+    ctx: Context,
+    evaluate: EvaluateFn,
+  ) => CollectedVectorizedFormulaFunctionState<TCollected> | SpreadsheetError,
+  implementation: (
+    collected: TCollected,
+    args: readonly VectorizedFormulaFunctionArgument[],
+    ctx: Context,
+  ) => CellValue,
+): FormulaFunctionDefinition {
+  const { parameters, propagateErrors, ...baseDefinition } = definition;
+
+  return {
+    ...baseDefinition,
+    parameters,
+    impl(args, ctx, evaluate) {
+      const collectedState = collect(args, ctx as Context, evaluate);
+      if (isError(collectedState)) return collectedState;
+
+      const vectorizedImpl = createVectorizedFunctionImplementation({
+        parameters,
+        propagateErrors,
+        implementation: (scalarArgs, innerCtx) => implementation(
+          collectedState.collected,
+          scalarArgs,
+          innerCtx as Context,
+        ),
+      });
+
+      return vectorizedImpl([...collectedState.liftedArgs], ctx, evaluate);
+    },
   };
 }
 
