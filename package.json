@@ -15,6 +15,7 @@
     "bench:display-format": "vitest bench src/engine/__benchmarks__/display-format.bench.ts",
     "bench:formula": "vitest bench src/engine/__benchmarks__/formula-recalc.bench.ts",
     "bench:formula:large": "vitest bench src/engine/__benchmarks__/formula-recalc-large.bench.ts",
+    "bench:formula:hotspots": "vitest bench src/engine/__benchmarks__/function-hotspots.bench.ts",
     "test:webview": "bun test tests/webview/smoke.test.ts"
   },
   "dependencies": {
