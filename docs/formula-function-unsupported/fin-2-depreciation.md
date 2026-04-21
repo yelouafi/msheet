@@ -1,6 +1,6 @@
 # FIN-2 — Financial: Depreciation + Dollar Fraction (Unsupported)
 
-Historical note: most of this batch has since shipped. Current implementation evidence lives in [batch-18-financial-foundations.md](../formula-function-conformity-audit/batch-18-financial-foundations.md) for `SLN` / `SYD` / `DOLLARDE` / `DOLLARFR` and in [batch-25-financial-depreciation.md](../formula-function-conformity-audit/batch-25-financial-depreciation.md) for `DB` / `DDB` / `VDB`. The remaining open tail from this file is mainly the French-fiscal `AMORDEGRC` / `AMORLINC` pair.
+Historical note: this batch is now fully superseded. Current implementation evidence lives in [batch-18-financial-foundations.md](../formula-function-conformity-audit/batch-18-financial-foundations.md) for `SLN` / `SYD` / `DOLLARDE` / `DOLLARFR`, in [batch-25-financial-depreciation.md](../formula-function-conformity-audit/batch-25-financial-depreciation.md) for `DB` / `DDB` / `VDB`, and in [batch-39-financial-pricing-accrual-odd-coupon.md](../formula-function-conformity-audit/batch-39-financial-pricing-accrual-odd-coupon.md) for `AMORDEGRC` / `AMORLINC`. This file is preserved as archived vendor-contract research from the pre-implementation snapshot.
 
 This batch captures forward-looking vendor-baseline evidence for nine Excel
 financial functions from the pre-implementation research snapshot:

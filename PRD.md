@@ -1,5 +1,7 @@
 # Excel Function Expansion PRD
 
+Historical note: this PRD is now an archived delivery plan. The 8 planned batches (`32-39`) have shipped; current status and parity consequences live in [FORMULA_GAP_REPORT.md](./FORMULA_GAP_REPORT.md) and the corresponding batch docs under [docs/formula-function-conformity-audit/](./docs/formula-function-conformity-audit/).
+
 ## Purpose
 
 This document turns [FORMULA_GAP_REPORT.md](./FORMULA_GAP_REPORT.md) into an execution-ready plan for the next wave of Excel-function support in `msheet`.

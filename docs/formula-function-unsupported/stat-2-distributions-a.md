@@ -1,6 +1,6 @@
 # STAT-2 — Statistical Distributions A (Beta, Binom, Chi-square, Confidence, Exponential, F, Fisher, Gamma, Gauss) (Unsupported)
 
-Historical note: the `BINOM*`, `EXPON*`, and `GAUSS` subset covered here has since shipped in [batch-31-statistics-distributions-core.md](../formula-function-conformity-audit/batch-31-statistics-distributions-core.md). The remaining sections are still useful as source research for the not-yet-implemented tail.
+Historical note: almost all of this batch has now shipped. Current implementation evidence lives in [batch-31-statistics-distributions-core.md](../formula-function-conformity-audit/batch-31-statistics-distributions-core.md) for the `BINOM*`, `EXPON*`, and `GAUSS` subset, in [batch-33-statistics-easy.md](../formula-function-conformity-audit/batch-33-statistics-easy.md) for `FISHER` / `FISHERINV` / `CONFIDENCE` / `CONFIDENCE.NORM`, in [batch-35-statistics-beta-gamma.md](../formula-function-conformity-audit/batch-35-statistics-beta-gamma.md) for `BETA*` / `GAMMA*`, and in [batch-37-statistics-chi-f.md](../formula-function-conformity-audit/batch-37-statistics-chi-f.md) for the chi-square / F families. The main remaining open item from this research batch is `CONFIDENCE.T`.
 
 This batch captures forward-looking vendor-baseline evidence for 40 Excel
 statistical distribution helpers from the pre-implementation research set:

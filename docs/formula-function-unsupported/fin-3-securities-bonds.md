@@ -1,6 +1,6 @@
 # FIN-3 — Financial: Securities, Bonds, Coupon & Treasury (Unsupported)
 
-Forward-looking spec covering 26 Excel financial functions in the securities/bonds/coupon/treasury family. These functions are NOT implemented in the msheet engine today; this document captures authoritative Microsoft-documented behavior so that, when implementation lands, the conformity harness has unambiguous targets for happy-path and error-case coverage.
+Historical note: this batch is now fully superseded. Current implementation evidence lives in [batch-32-financial-discount-treasury.md](../formula-function-conformity-audit/batch-32-financial-discount-treasury.md), [batch-36-financial-coupon-schedule-duration.md](../formula-function-conformity-audit/batch-36-financial-coupon-schedule-duration.md), and [batch-39-financial-pricing-accrual-odd-coupon.md](../formula-function-conformity-audit/batch-39-financial-pricing-accrual-odd-coupon.md). All 26 functions from this research batch are now implemented; this file is preserved as archived vendor-contract research from the pre-implementation snapshot.
 
 The `[basis]` day-count parameter appears across almost every function in this batch. Unless noted otherwise, it is optional, defaults to `0`, and takes these values:
 

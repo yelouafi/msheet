@@ -1,5 +1,7 @@
 {
   "version": 1,
+  "status": "archived-completed-plan",
+  "note": "This plan described the batch-32..39 implementation wave. Those batches have shipped; consult FORMULA_GAP_REPORT.md and docs/formula-function-conformity-audit/ for current status.",
   "generatedFrom": [
     "FORMULA_GAP_REPORT.md",
     "docs/formula-function-unsupported/README.md"
