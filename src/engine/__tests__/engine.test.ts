@@ -1824,6 +1824,28 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 2, 3)).toBe("gam");
   });
 
+  it("spills lifted RIGHT results with omitted defaults and recalculates after edits", () => {
+    engine.setCellInput(sheetId, 0, 0, "alpha");
+    engine.setCellInput(sheetId, 1, 0, "bet");
+    engine.setCellInput(sheetId, 2, 0, "omic");
+    engine.setCellInput(sheetId, 0, 3, "=RIGHT(A1:A3)");
+
+    expect(cellValue(engine, sheetId, 0, 3)).toBe("a");
+    expect(cellValue(engine, sheetId, 1, 3)).toBe("t");
+    expect(cellValue(engine, sheetId, 2, 3)).toBe("c");
+    expect(engine.getCellData(sheetId, 0, 3)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 3,
+    });
+
+    engine.setCellInput(sheetId, 1, 0, "buzz");
+
+    expect(cellValue(engine, sheetId, 0, 3)).toBe("a");
+    expect(cellValue(engine, sheetId, 1, 3)).toBe("z");
+    expect(cellValue(engine, sheetId, 2, 3)).toBe("c");
+  });
+
   it("spills lifted CHAR, CODE, and T results with per-cell validation and recalculation", () => {
     engine.setCellInput(sheetId, 0, 0, "65");
     engine.setCellInput(sheetId, 1, 0, "66");

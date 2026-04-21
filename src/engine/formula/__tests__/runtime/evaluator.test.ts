@@ -529,6 +529,22 @@ describe("evaluator", () => {
       expect(values[2][0]).toBe("gam");
     });
 
+    it("applies omitted RIGHT defaults when lifting over arrays", () => {
+      const cells = {
+        "0,0": "alpha",
+        "1,0": "bet",
+        "2,0": "omic",
+      };
+
+      const result = evaluate(parse(tokenize("RIGHT(A1:A3)")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+
+      expect(unwrapMatrix(result.values)).toEqual([["a"], ["t"], ["c"]]);
+    });
+
     it("lifts CHAR, CODE, and T over arrays", () => {
       const cells = {
         "0,0": 65,

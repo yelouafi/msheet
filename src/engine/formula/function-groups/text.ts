@@ -1,18 +1,22 @@
 import type { CellValue } from "../../core/types";
-import type { FormulaFunctionDefinition } from "../function-definition";
+import type {
+  FormulaFunctionDefinition,
+  FormulaFunctionParameter,
+} from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import {
   createLiftedArrayValue,
   getLiftedElement,
-  liftBinary,
-  liftQuaternary,
-  liftTernary,
   liftUnary,
   resolveArrayLiftShape,
 } from "../array-lifting";
 import { coerceScalarToNumeric, coerceScalarToText, coerceToNumeric, coerceToText } from "../coercion";
 import type { EvalContext } from "../evaluator";
 import { isArrayLikeValue, type FormulaResult } from "../reference-value";
+import {
+  createVectorizedFunctionImplementation,
+  type VectorizedFormulaFunctionArgument,
+} from "../function-runner";
 
 const MAX_CONCAT_RESULT_LENGTH = 32767;
 const MAX_ROMAN_INPUT_LENGTH = 255;
@@ -337,6 +341,93 @@ function getLiftedCountArg(
   return Math.trunc(ctx.numeric.toApproxNumber(numeric));
 }
 
+type TextFunctionBase = Omit<FormulaFunctionDefinition, "impl" | "parameters">;
+
+function defineVectorizedTextFunction(
+  definition: TextFunctionBase & {
+    parameters?: readonly FormulaFunctionParameter[];
+    propagateErrors?: boolean;
+  },
+  implementation: (
+    args: readonly VectorizedFormulaFunctionArgument[],
+    ctx: EvalContext,
+  ) => CellValue,
+): FormulaFunctionDefinition {
+  const { parameters = [], propagateErrors, ...baseDefinition } = definition;
+  return {
+    ...baseDefinition,
+    parameters,
+    impl: createVectorizedFunctionImplementation({
+      parameters,
+      propagateErrors,
+      implementation: (args, ctx) => implementation(args, ctx as EvalContext),
+    }),
+  };
+}
+
+function defineUnaryTextFunction(
+  definition: TextFunctionBase,
+  implementation: (text: string, ctx: EvalContext) => CellValue,
+): FormulaFunctionDefinition {
+  return defineVectorizedTextFunction(
+    {
+      ...definition,
+      parameters: [{ kind: "scalar" }],
+    },
+    ([value], ctx) => implementation(coerceScalarToText(value as CellValue, ctx.numeric), ctx),
+  );
+}
+
+function defineTextWithCountFunction(
+  definition: TextFunctionBase,
+  implementation: (text: string, count: number, ctx: EvalContext) => CellValue,
+  defaultCount?: number,
+): FormulaFunctionDefinition {
+  return defineVectorizedTextFunction(
+    {
+      ...definition,
+      parameters: [
+        { kind: "scalar" },
+        defaultCount === undefined
+          ? { kind: "count" }
+          : { kind: "count", optional: true, defaultValue: defaultCount },
+      ],
+    },
+    ([text, count], ctx) => implementation(
+      coerceScalarToText(text as CellValue, ctx.numeric),
+      count as number,
+      ctx,
+    ),
+  );
+}
+
+function defineTextWithTwoCountsFunction(
+  definition: TextFunctionBase,
+  implementation: (
+    text: string,
+    firstCount: number,
+    secondCount: number,
+    ctx: EvalContext,
+  ) => CellValue,
+): FormulaFunctionDefinition {
+  return defineVectorizedTextFunction(
+    {
+      ...definition,
+      parameters: [
+        { kind: "scalar" },
+        { kind: "count" },
+        { kind: "count" },
+      ],
+    },
+    ([text, firstCount, secondCount], ctx) => implementation(
+      coerceScalarToText(text as CellValue, ctx.numeric),
+      firstCount as number,
+      secondCount as number,
+      ctx,
+    ),
+  );
+}
+
 function flattenTextResult(
   value: FormulaResult,
   ctx: EvalContext,
@@ -367,65 +458,6 @@ function flattenTextResult(
   const lengthError = pushText(coerceScalarToText(value, ctx.numeric));
   if (lengthError) return lengthError;
   return parts.join("");
-}
-
-function liftTextUnary(
-  value: FormulaResult,
-  ctx: EvalContext,
-  mapText: (text: string) => CellValue,
-): FormulaResult {
-  return liftUnary(value, (cell) => mapText(coerceScalarToText(cell, ctx.numeric)));
-}
-
-function liftFindLike(
-  needle: FormulaResult,
-  haystack: FormulaResult,
-  start: FormulaResult,
-  ctx: EvalContext,
-  caseSensitive: boolean,
-): FormulaResult {
-  return liftTernary(needle, haystack, start, (needleCell, haystackCell, startCell) => {
-    const startIndex = getLiftedCountArg(startCell, ctx);
-    if (isError(startIndex)) return startIndex;
-
-    const position = findTextPosition(
-      coerceScalarToText(needleCell, ctx.numeric),
-      coerceScalarToText(haystackCell, ctx.numeric),
-      startIndex,
-      caseSensitive,
-    );
-    if (isError(position)) return position;
-    return ctx.numeric.fromNumber(position);
-  });
-}
-
-function liftTextWithCount(
-  text: FormulaResult,
-  count: FormulaResult,
-  ctx: EvalContext,
-  mapText: (text: string, count: number) => CellValue,
-): FormulaResult {
-  return liftBinary(text, count, (textCell, countCell) => {
-    const countArg = getLiftedCountArg(countCell, ctx);
-    if (isError(countArg)) return countArg;
-    return mapText(coerceScalarToText(textCell, ctx.numeric), countArg);
-  });
-}
-
-function liftTextWithTwoCounts(
-  text: FormulaResult,
-  firstCount: FormulaResult,
-  secondCount: FormulaResult,
-  ctx: EvalContext,
-  mapText: (text: string, firstCount: number, secondCount: number) => CellValue,
-): FormulaResult {
-  return liftTernary(text, firstCount, secondCount, (textCell, firstCountCell, secondCountCell) => {
-    const startArg = getLiftedCountArg(firstCountCell, ctx);
-    if (isError(startArg)) return startArg;
-    const lengthArg = getLiftedCountArg(secondCountCell, ctx);
-    if (isError(lengthArg)) return lengthArg;
-    return mapText(coerceScalarToText(textCell, ctx.numeric), startArg, lengthArg);
-  });
 }
 
 function pushTextJoinPart(
@@ -613,7 +645,14 @@ function liftTextBoundary(
     if (isError(instance)) return instance;
     if (isError(matchMode)) return matchMode;
     if (isError(matchEnd)) return matchEnd;
-    return mapCell(text, delimiter, instance, matchMode, matchEnd, ifNotFound);
+    return mapCell(
+      text as CellValue,
+      delimiter as CellValue,
+      instance as CellValue,
+      matchMode as CellValue,
+      matchEnd as CellValue,
+      ifNotFound as CellValue,
+    );
   }
 
   return createLiftedArrayValue(shape, (position) => {
@@ -639,121 +678,146 @@ function liftTextBoundary(
   });
 }
 
-export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
-  {
-    id: "arabic",
-    canonicalName: "ARABIC",
-    category: "text",
-    localizedNames: {
-      en: ["ARABIC"],
-      fr: ["CHIFFRE.ARABE"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnary(value, (cell) => {
-        if (typeof cell !== "string") return new SpreadsheetError(ErrorType.VALUE);
-        const decoded = decodeRomanNumber(cell);
-        if (isError(decoded)) return decoded;
-        return ctx.numeric.fromNumber(decoded);
-      });
-    },
+const substituteAllImplementation = createVectorizedFunctionImplementation({
+  parameters: [{ kind: "scalar" }, { kind: "scalar" }, { kind: "scalar" }],
+  implementation: ([text, oldText, newText], ctx) => {
+    const sourceText = coerceScalarToText(text as CellValue, ctx.numeric);
+    const searchText = coerceScalarToText(oldText as CellValue, ctx.numeric);
+    const replacementText = coerceScalarToText(newText as CellValue, ctx.numeric);
+    if (searchText === "") return sourceText;
+    return sourceText.split(searchText).join(replacementText);
   },
-  {
-    id: "unichar",
-    canonicalName: "UNICHAR",
-    category: "text",
-    localizedNames: {
-      en: ["UNICHAR"],
-      fr: ["UNICHAR"],
+});
+
+const substituteOccurrenceImplementation = createVectorizedFunctionImplementation({
+  parameters: [
+    { kind: "scalar" },
+    { kind: "scalar" },
+    { kind: "scalar" },
+    { kind: "count" },
+  ],
+  implementation: ([text, oldText, newText, occurrence], ctx) => {
+    const sourceText = coerceScalarToText(text as CellValue, ctx.numeric);
+    const searchText = coerceScalarToText(oldText as CellValue, ctx.numeric);
+    const replacementText = coerceScalarToText(newText as CellValue, ctx.numeric);
+    if (searchText === "") return sourceText;
+    const occurrenceNumber = occurrence as number;
+    if (occurrenceNumber < 1) return new SpreadsheetError(ErrorType.VALUE);
+    return replaceNthOccurrence(sourceText, searchText, replacementText, occurrenceNumber);
+  },
+});
+
+export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
+  defineVectorizedTextFunction(
+    {
+      id: "arabic",
+      canonicalName: "ARABIC",
+      category: "text",
+      localizedNames: {
+        en: ["ARABIC"],
+        fr: ["CHIFFRE.ARABE"],
+      },
+      parameters: [{ kind: "scalar" }],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnary(value, (cell) => {
-        const numeric = coerceScalarToNumeric(cell, ctx.numeric);
-        if (isError(numeric)) return numeric.type === ErrorType.VALUE
+    ([value], ctx) => {
+      if (typeof value !== "string") return new SpreadsheetError(ErrorType.VALUE);
+      const decoded = decodeRomanNumber(value);
+      if (isError(decoded)) return decoded;
+      return ctx.numeric.fromNumber(decoded);
+    },
+  ),
+  defineVectorizedTextFunction(
+    {
+      id: "unichar",
+      canonicalName: "UNICHAR",
+      category: "text",
+      localizedNames: {
+        en: ["UNICHAR"],
+        fr: ["UNICHAR"],
+      },
+      parameters: [{ kind: "scalar" }],
+    },
+    ([value], ctx) => {
+      const numeric = coerceScalarToNumeric(value as CellValue, ctx.numeric);
+      if (isError(numeric)) {
+        return numeric.type === ErrorType.VALUE
           ? new SpreadsheetError(ErrorType.NA)
           : numeric;
-        const code = Math.trunc(ctx.numeric.toApproxNumber(numeric));
-        if (code === 0 || code < 0 || code > 0x10FFFF) {
+      }
+      const code = Math.trunc(ctx.numeric.toApproxNumber(numeric));
+      if (code === 0 || code < 0 || code > 0x10FFFF) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+      if (code >= 0xD800 && code <= 0xDFFF) {
+        return new SpreadsheetError(ErrorType.NA);
+      }
+      return String.fromCodePoint(code);
+    },
+  ),
+  defineVectorizedTextFunction(
+    {
+      id: "unicode",
+      canonicalName: "UNICODE",
+      category: "text",
+      localizedNames: {
+        en: ["UNICODE"],
+        fr: ["UNICODE"],
+      },
+      parameters: [{ kind: "scalar" }],
+    },
+    ([value], ctx) => {
+      const text = coerceScalarToText(value as CellValue, ctx.numeric);
+      if (text === "") return new SpreadsheetError(ErrorType.VALUE);
+      const firstCodeUnit = text.charCodeAt(0);
+      if (firstCodeUnit >= 0xDC00 && firstCodeUnit <= 0xDFFF) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+      if (firstCodeUnit >= 0xD800 && firstCodeUnit <= 0xDBFF) {
+        const secondCodeUnit = text.charCodeAt(1);
+        if (!(secondCodeUnit >= 0xDC00 && secondCodeUnit <= 0xDFFF)) {
           return new SpreadsheetError(ErrorType.VALUE);
         }
-        if (code >= 0xD800 && code <= 0xDFFF) {
-          return new SpreadsheetError(ErrorType.NA);
-        }
-        return String.fromCodePoint(code);
-      });
+      }
+      const codePoint = text.codePointAt(0);
+      return codePoint === undefined
+        ? new SpreadsheetError(ErrorType.VALUE)
+        : ctx.numeric.fromNumber(codePoint);
     },
-  },
-  {
-    id: "unicode",
-    canonicalName: "UNICODE",
-    category: "text",
-    localizedNames: {
-      en: ["UNICODE"],
-      fr: ["UNICODE"],
+  ),
+  defineVectorizedTextFunction(
+    {
+      id: "char",
+      canonicalName: "CHAR",
+      category: "text",
+      localizedNames: {
+        en: ["CHAR"],
+        fr: ["CHAR"],
+      },
+      parameters: [{ kind: "count" }],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnary(value, (cell) => {
-        const text = coerceScalarToText(cell, ctx.numeric);
-        if (text === "") return new SpreadsheetError(ErrorType.VALUE);
-        const firstCodeUnit = text.charCodeAt(0);
-        if (firstCodeUnit >= 0xDC00 && firstCodeUnit <= 0xDFFF) {
-          return new SpreadsheetError(ErrorType.VALUE);
-        }
-        if (firstCodeUnit >= 0xD800 && firstCodeUnit <= 0xDBFF) {
-          const secondCodeUnit = text.charCodeAt(1);
-          if (!(secondCodeUnit >= 0xDC00 && secondCodeUnit <= 0xDFFF)) {
-            return new SpreadsheetError(ErrorType.VALUE);
-          }
-        }
-        const codePoint = text.codePointAt(0);
-        return codePoint === undefined
-          ? new SpreadsheetError(ErrorType.VALUE)
-          : ctx.numeric.fromNumber(codePoint);
-      });
+    ([value]) => {
+      const code = value as number;
+      if (code < 1 || code > 255) return new SpreadsheetError(ErrorType.VALUE);
+      return String.fromCharCode(code);
     },
-  },
-  {
-    id: "char",
-    canonicalName: "CHAR",
-    category: "text",
-    localizedNames: {
-      en: ["CHAR"],
-      fr: ["CHAR"],
+  ),
+  defineVectorizedTextFunction(
+    {
+      id: "code",
+      canonicalName: "CODE",
+      category: "text",
+      localizedNames: {
+        en: ["CODE"],
+        fr: ["CODE"],
+      },
+      parameters: [{ kind: "scalar" }],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnary(value, (cell) => {
-        const code = getLiftedCountArg(cell, ctx);
-        if (isError(code)) return code;
-        if (code < 1 || code > 255) return new SpreadsheetError(ErrorType.VALUE);
-        return String.fromCharCode(code);
-      });
+    ([value], ctx) => {
+      const text = coerceScalarToText(value as CellValue, ctx.numeric);
+      if (text === "") return new SpreadsheetError(ErrorType.VALUE);
+      return ctx.numeric.fromNumber(text.charCodeAt(0));
     },
-  },
-  {
-    id: "code",
-    canonicalName: "CODE",
-    category: "text",
-    localizedNames: {
-      en: ["CODE"],
-      fr: ["CODE"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnary(value, (cell) => {
-        const text = coerceScalarToText(cell, ctx.numeric);
-        if (text === "") return new SpreadsheetError(ErrorType.VALUE);
-        return ctx.numeric.fromNumber(text.charCodeAt(0));
-      });
-    },
-  },
+  ),
   {
     id: "concatenate",
     canonicalName: "CONCATENATE",
@@ -863,145 +927,115 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       );
     },
   },
-  {
-    id: "left",
-    canonicalName: "LEFT",
-    category: "text",
-    localizedNames: {
-      en: ["LEFT"],
-      fr: ["GAUCHE"],
+  defineTextWithCountFunction(
+    {
+      id: "left",
+      canonicalName: "LEFT",
+      category: "text",
+      localizedNames: {
+        en: ["LEFT"],
+        fr: ["GAUCHE"],
+      },
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
-      const text = evaluate(args[0], ctx);
-      const len = args.length === 2 ? evaluate(args[1], ctx) : ctx.numeric.fromNumber(1);
-      return liftTextWithCount(text, len, ctx, (sourceText, count) => {
-        if (count < 0) return new SpreadsheetError(ErrorType.VALUE);
-        return sliceExcelText(sourceText, 0, count);
-      });
+    (sourceText, count) => {
+      if (count < 0) return new SpreadsheetError(ErrorType.VALUE);
+      return sliceExcelText(sourceText, 0, count);
     },
-  },
-  {
-    id: "right",
-    canonicalName: "RIGHT",
-    category: "text",
-    localizedNames: {
-      en: ["RIGHT"],
-      fr: ["DROITE"],
+    1,
+  ),
+  defineTextWithCountFunction(
+    {
+      id: "right",
+      canonicalName: "RIGHT",
+      category: "text",
+      localizedNames: {
+        en: ["RIGHT"],
+        fr: ["DROITE"],
+      },
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
-      const text = evaluate(args[0], ctx);
-      const len = args.length === 2 ? evaluate(args[1], ctx) : ctx.numeric.fromNumber(1);
-      return liftTextWithCount(text, len, ctx, (sourceText, count) => {
-        if (count < 0) return new SpreadsheetError(ErrorType.VALUE);
-        const sourceChars = splitExcelChars(sourceText);
-        return sourceChars.slice(Math.max(0, sourceChars.length - count)).join("");
-      });
+    (sourceText, count) => {
+      if (count < 0) return new SpreadsheetError(ErrorType.VALUE);
+      const sourceChars = splitExcelChars(sourceText);
+      return sourceChars.slice(Math.max(0, sourceChars.length - count)).join("");
     },
-  },
-  {
-    id: "mid",
-    canonicalName: "MID",
-    category: "text",
-    localizedNames: {
-      en: ["MID"],
-      fr: ["STXT"],
+    1,
+  ),
+  defineTextWithTwoCountsFunction(
+    {
+      id: "mid",
+      canonicalName: "MID",
+      category: "text",
+      localizedNames: {
+        en: ["MID"],
+        fr: ["STXT"],
+      },
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 3) return new SpreadsheetError(ErrorType.VALUE);
-      const text = evaluate(args[0], ctx);
-      const start = evaluate(args[1], ctx);
-      const len = evaluate(args[2], ctx);
-      return liftTextWithTwoCounts(text, start, len, ctx, (sourceText, startIndex, count) => {
-        if (startIndex < 1 || count < 0) return new SpreadsheetError(ErrorType.VALUE);
-        return sliceExcelText(sourceText, startIndex - 1, startIndex - 1 + count);
-      });
+    (sourceText, startIndex, count) => {
+      if (startIndex < 1 || count < 0) return new SpreadsheetError(ErrorType.VALUE);
+      return sliceExcelText(sourceText, startIndex - 1, startIndex - 1 + count);
     },
-  },
-  {
-    id: "len",
-    canonicalName: "LEN",
-    category: "text",
-    localizedNames: {
-      en: ["LEN"],
-      fr: ["NBCAR"],
+  ),
+  defineUnaryTextFunction(
+    {
+      id: "len",
+      canonicalName: "LEN",
+      category: "text",
+      localizedNames: {
+        en: ["LEN"],
+        fr: ["NBCAR"],
+      },
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftTextUnary(
-        value,
-        ctx,
-        (text) => ctx.numeric.fromNumber(splitExcelChars(text).length),
-      );
+    (text, ctx) => ctx.numeric.fromNumber(splitExcelChars(text).length),
+  ),
+  defineUnaryTextFunction(
+    {
+      id: "clean",
+      canonicalName: "CLEAN",
+      category: "text",
+      localizedNames: {
+        en: ["CLEAN"],
+        fr: ["CLEAN"],
+      },
     },
-  },
-  {
-    id: "clean",
-    canonicalName: "CLEAN",
-    category: "text",
-    localizedNames: {
-      en: ["CLEAN"],
-      fr: ["CLEAN"],
+    (text) => text.replace(/[\x00-\x1F]/g, ""),
+  ),
+  defineUnaryTextFunction(
+    {
+      id: "trim",
+      canonicalName: "TRIM",
+      category: "text",
+      localizedNames: {
+        en: ["TRIM"],
+        fr: ["SUPPRESPACE"],
+      },
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftTextUnary(
-        value,
-        ctx,
-        (text) => text.replace(/[\x00-\x1F]/g, ""),
-      );
+    // Excel TRIM only targets ASCII space (U+0020). It does not remove
+    // non-breaking spaces (U+00A0) or other Unicode whitespace characters.
+    (text) => text.replace(/^ +| +$/g, "").replace(/ +/g, " "),
+  ),
+  defineVectorizedTextFunction(
+    {
+      id: "exact",
+      canonicalName: "EXACT",
+      category: "text",
+      localizedNames: {
+        en: ["EXACT"],
+        fr: ["EXACT"],
+      },
+      parameters: [{ kind: "scalar" }, { kind: "scalar" }],
     },
-  },
-  {
-    id: "trim",
-    canonicalName: "TRIM",
-    category: "text",
-    localizedNames: {
-      en: ["TRIM"],
-      fr: ["SUPPRESPACE"],
+    ([left, right], ctx) => {
+      const leftCell = left as CellValue;
+      const rightCell = right as CellValue;
+      // Excel EXACT compares text strings literally. When one argument is a
+      // number and the other is a text string (even one that looks like that
+      // number), Excel returns FALSE — it does not coerce numbers to text.
+      const leftIsText = typeof leftCell === "string";
+      const rightIsText = typeof rightCell === "string";
+      if (leftIsText !== rightIsText) return false;
+      return coerceScalarToText(leftCell, ctx.numeric) === coerceScalarToText(rightCell, ctx.numeric);
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftTextUnary(
-        value,
-        ctx,
-        // Excel TRIM only targets ASCII space (U+0020). It does not remove
-        // non-breaking spaces (U+00A0) or other Unicode whitespace characters.
-        (text) => text.replace(/^ +| +$/g, "").replace(/ +/g, " "),
-      );
-    },
-  },
-  {
-    id: "exact",
-    canonicalName: "EXACT",
-    category: "text",
-    localizedNames: {
-      en: ["EXACT"],
-      fr: ["EXACT"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const left = evaluate(args[0], ctx);
-      const right = evaluate(args[1], ctx);
-      return liftBinary(
-        left,
-        right,
-        (leftCell, rightCell) => {
-          // Excel EXACT compares text strings literally. When one argument is a
-          // number and the other is a text string (even one that looks like that
-          // number), Excel returns FALSE — it does not coerce numbers to text.
-          const leftIsText = typeof leftCell === "string";
-          const rightIsText = typeof rightCell === "string";
-          if (leftIsText !== rightIsText) return false;
-          return coerceScalarToText(leftCell, ctx.numeric) === coerceScalarToText(rightCell, ctx.numeric);
-        },
-      );
-    },
-  },
+  ),
   {
     id: "substitute",
     canonicalName: "SUBSTITUTE",
@@ -1011,218 +1045,183 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       fr: ["SUBSTITUE"],
     },
     impl: (args, ctx, evaluate) => {
-      if (args.length < 3 || args.length > 4) return new SpreadsheetError(ErrorType.VALUE);
-      const text = evaluate(args[0], ctx);
-      const oldText = evaluate(args[1], ctx);
-      const newText = evaluate(args[2], ctx);
-      if (args.length === 3) {
-        return liftTernary(text, oldText, newText, (textCell, oldTextCell, newTextCell) => {
-          const sourceText = coerceScalarToText(textCell, ctx.numeric);
-          const searchText = coerceScalarToText(oldTextCell, ctx.numeric);
-          const replacementText = coerceScalarToText(newTextCell, ctx.numeric);
-          if (searchText === "") return sourceText;
-          return sourceText.split(searchText).join(replacementText);
-        });
-      }
-      const occurrence = evaluate(args[3], ctx);
-      return liftQuaternary(
-        text,
-        oldText,
-        newText,
-        occurrence,
-        (textCell, oldTextCell, newTextCell, occurrenceCell) => {
-          const sourceText = coerceScalarToText(textCell, ctx.numeric);
-          const searchText = coerceScalarToText(oldTextCell, ctx.numeric);
-          const replacementText = coerceScalarToText(newTextCell, ctx.numeric);
-          if (searchText === "") return sourceText;
-          const occurrenceNumber = getLiftedCountArg(occurrenceCell, ctx);
-          if (isError(occurrenceNumber)) return occurrenceNumber;
-          if (occurrenceNumber < 1) return new SpreadsheetError(ErrorType.VALUE);
-          return replaceNthOccurrence(sourceText, searchText, replacementText, occurrenceNumber);
-        },
-      );
+      if (args.length === 3) return substituteAllImplementation(args, ctx, evaluate);
+      if (args.length === 4) return substituteOccurrenceImplementation(args, ctx, evaluate);
+      return new SpreadsheetError(ErrorType.VALUE);
     },
   },
-  {
-    id: "replace",
-    canonicalName: "REPLACE",
-    category: "text",
-    localizedNames: {
-      en: ["REPLACE"],
-      fr: ["REMPLACE"],
+  defineVectorizedTextFunction(
+    {
+      id: "replace",
+      canonicalName: "REPLACE",
+      category: "text",
+      localizedNames: {
+        en: ["REPLACE"],
+        fr: ["REMPLACE"],
+      },
+      parameters: [
+        { kind: "scalar" },
+        { kind: "count" },
+        { kind: "count" },
+        { kind: "scalar" },
+      ],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 4) return new SpreadsheetError(ErrorType.VALUE);
-      const text = evaluate(args[0], ctx);
-      const start = evaluate(args[1], ctx);
-      const len = evaluate(args[2], ctx);
-      const newText = evaluate(args[3], ctx);
-      return liftQuaternary(text, start, len, newText, (textCell, startCell, lenCell, newTextCell) => {
-        const startIndex = getLiftedCountArg(startCell, ctx);
-        if (isError(startIndex)) return startIndex;
-        const length = getLiftedCountArg(lenCell, ctx);
-        if (isError(length)) return length;
-        if (startIndex < 1 || length < 0) return new SpreadsheetError(ErrorType.VALUE);
-        const sourceText = coerceScalarToText(textCell, ctx.numeric);
-        const replacementText = coerceScalarToText(newTextCell, ctx.numeric);
-        const sourceChars = splitExcelChars(sourceText);
-        const sourceStartIndex = Math.min(sourceChars.length, startIndex - 1);
-        return sourceChars.slice(0, sourceStartIndex).join("") +
-          replacementText +
-          sourceChars.slice(sourceStartIndex + length).join("");
-      });
+    ([text, start, len, newText], ctx) => {
+      const startIndex = start as number;
+      const length = len as number;
+      if (startIndex < 1 || length < 0) return new SpreadsheetError(ErrorType.VALUE);
+      const sourceText = coerceScalarToText(text as CellValue, ctx.numeric);
+      const replacementText = coerceScalarToText(newText as CellValue, ctx.numeric);
+      const sourceChars = splitExcelChars(sourceText);
+      const sourceStartIndex = Math.min(sourceChars.length, startIndex - 1);
+      return sourceChars.slice(0, sourceStartIndex).join("") +
+        replacementText +
+        sourceChars.slice(sourceStartIndex + length).join("");
     },
-  },
-  {
-    id: "find",
-    canonicalName: "FIND",
-    category: "text",
-    localizedNames: {
-      en: ["FIND"],
-      fr: ["TROUVE"],
+  ),
+  defineVectorizedTextFunction(
+    {
+      id: "find",
+      canonicalName: "FIND",
+      category: "text",
+      localizedNames: {
+        en: ["FIND"],
+        fr: ["TROUVE"],
+      },
+      parameters: [
+        { kind: "scalar" },
+        { kind: "scalar" },
+        { kind: "count", optional: true, defaultValue: 1 },
+      ],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
-      const needle = evaluate(args[0], ctx);
-      const haystack = evaluate(args[1], ctx);
-      if (args.length === 2) {
-        return liftFindLike(needle, haystack, ctx.numeric.fromNumber(1), ctx, true);
-      }
-      const startValue = evaluate(args[2], ctx);
-      return liftFindLike(
-        needle,
-        haystack,
-        startValue,
-        ctx,
+    ([needle, haystack, startIndex], ctx) => {
+      const position = findTextPosition(
+        coerceScalarToText(needle as CellValue, ctx.numeric),
+        coerceScalarToText(haystack as CellValue, ctx.numeric),
+        startIndex as number,
         true,
       );
+      if (isError(position)) return position;
+      return ctx.numeric.fromNumber(position);
     },
-  },
-  {
-    id: "search",
-    canonicalName: "SEARCH",
-    category: "text",
-    localizedNames: {
-      en: ["SEARCH"],
-      fr: ["CHERCHE"],
+  ),
+  defineVectorizedTextFunction(
+    {
+      id: "search",
+      canonicalName: "SEARCH",
+      category: "text",
+      localizedNames: {
+        en: ["SEARCH"],
+        fr: ["CHERCHE"],
+      },
+      parameters: [
+        { kind: "scalar" },
+        { kind: "scalar" },
+        { kind: "count", optional: true, defaultValue: 1 },
+      ],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
-      const needle = evaluate(args[0], ctx);
-      const haystack = evaluate(args[1], ctx);
-      const startArg = args.length === 3 ? evaluate(args[2], ctx) : ctx.numeric.fromNumber(1);
-      return liftTernary(needle, haystack, startArg, (needleCell, haystackCell, startCell) => {
-        const startIndex = getLiftedCountArg(startCell, ctx);
-        if (isError(startIndex)) return startIndex;
-        const position = findTextPositionSearch(
-          coerceScalarToText(needleCell, ctx.numeric),
-          coerceScalarToText(haystackCell, ctx.numeric),
-          startIndex,
-        );
-        if (isError(position)) return position;
-        return ctx.numeric.fromNumber(position);
-      });
+    ([needle, haystack, startIndex], ctx) => {
+      const position = findTextPositionSearch(
+        coerceScalarToText(needle as CellValue, ctx.numeric),
+        coerceScalarToText(haystack as CellValue, ctx.numeric),
+        startIndex as number,
+      );
+      if (isError(position)) return position;
+      return ctx.numeric.fromNumber(position);
     },
-  },
-  {
-    id: "proper",
-    canonicalName: "PROPER",
-    category: "text",
-    localizedNames: {
-      en: ["PROPER"],
-      fr: ["NOMPROPRE"],
+  ),
+  defineUnaryTextFunction(
+    {
+      id: "proper",
+      canonicalName: "PROPER",
+      category: "text",
+      localizedNames: {
+        en: ["PROPER"],
+        fr: ["NOMPROPRE"],
+      },
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftTextUnary(value, ctx, toProperCase);
+    (text) => toProperCase(text),
+  ),
+  defineVectorizedTextFunction(
+    {
+      id: "rept",
+      canonicalName: "REPT",
+      category: "text",
+      localizedNames: {
+        en: ["REPT"],
+        fr: ["REPT"],
+      },
+      parameters: [{ kind: "scalar" }, { kind: "count" }],
     },
-  },
-  {
-    id: "rept",
-    canonicalName: "REPT",
-    category: "text",
-    localizedNames: {
-      en: ["REPT"],
-      fr: ["REPT"],
+    ([value, repeatCount], ctx) => {
+      const text = coerceScalarToText(value as CellValue, ctx.numeric);
+      const count = repeatCount as number;
+      if (count < 0) return new SpreadsheetError(ErrorType.VALUE);
+      if (text.length * count > MAX_CONCAT_RESULT_LENGTH) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+      return text.repeat(count);
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      const repeatCount = evaluate(args[1], ctx);
-      return liftTextWithCount(value, repeatCount, ctx, (text, count) => {
-        if (count < 0) return new SpreadsheetError(ErrorType.VALUE);
-        if (text.length * count > 32767) {
-          return new SpreadsheetError(ErrorType.VALUE);
-        }
-        return text.repeat(count);
-      });
+  ),
+  defineUnaryTextFunction(
+    {
+      id: "upper",
+      canonicalName: "UPPER",
+      category: "text",
+      localizedNames: {
+        en: ["UPPER"],
+        fr: ["MAJUSCULE"],
+      },
     },
-  },
-  {
-    id: "upper",
-    canonicalName: "UPPER",
-    category: "text",
-    localizedNames: {
-      en: ["UPPER"],
-      fr: ["MAJUSCULE"],
+    (text) => text.toUpperCase(),
+  ),
+  defineUnaryTextFunction(
+    {
+      id: "lower",
+      canonicalName: "LOWER",
+      category: "text",
+      localizedNames: {
+        en: ["LOWER"],
+        fr: ["MINUSCULE"],
+      },
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftTextUnary(value, ctx, (text) => text.toUpperCase());
+    (text) => text.toLowerCase(),
+  ),
+  defineVectorizedTextFunction(
+    {
+      id: "roman",
+      canonicalName: "ROMAN",
+      category: "text",
+      localizedNames: {
+        en: ["ROMAN"],
+        fr: ["ROMAIN"],
+      },
+      parameters: [
+        { kind: "count" },
+        { kind: "scalar", optional: true, defaultValue: 0 },
+      ],
     },
-  },
-  {
-    id: "lower",
-    canonicalName: "LOWER",
-    category: "text",
-    localizedNames: {
-      en: ["LOWER"],
-      fr: ["MINUSCULE"],
+    ([number, form], ctx) => {
+      const numericValue = number as number;
+      const formValue = getLiftedRomanFormArg(form as CellValue, ctx);
+      if (isError(formValue)) return formValue;
+      if (numericValue < 0 || numericValue > 3999) return new SpreadsheetError(ErrorType.VALUE);
+      return encodeRomanNumber(numericValue, formValue);
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftTextUnary(value, ctx, (text) => text.toLowerCase());
+  ),
+  defineVectorizedTextFunction(
+    {
+      id: "t",
+      canonicalName: "T",
+      category: "text",
+      localizedNames: {
+        en: ["T"],
+        fr: ["T"],
+      },
+      parameters: [{ kind: "scalar" }],
     },
-  },
-  {
-    id: "roman",
-    canonicalName: "ROMAN",
-    category: "text",
-    localizedNames: {
-      en: ["ROMAN"],
-      fr: ["ROMAIN"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
-      const number = evaluate(args[0], ctx);
-      const form = args.length === 2 ? evaluate(args[1], ctx) : 0;
-      return liftBinary(number, form, (numberCell, formCell) => {
-        const numericValue = getLiftedCountArg(numberCell, ctx);
-        if (isError(numericValue)) return numericValue;
-        const formValue = getLiftedRomanFormArg(formCell, ctx);
-        if (isError(formValue)) return formValue;
-        if (numericValue < 0 || numericValue > 3999) return new SpreadsheetError(ErrorType.VALUE);
-        return encodeRomanNumber(numericValue, formValue);
-      });
-    },
-  },
-  {
-    id: "t",
-    canonicalName: "T",
-    category: "text",
-    localizedNames: {
-      en: ["T"],
-      fr: ["T"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const value = evaluate(args[0], ctx);
-      return liftUnary(value, (cell) => typeof cell === "string" ? cell : "");
-    },
-  },
+    ([value]) => typeof value === "string" ? value : "",
+  ),
   {
     id: "textsplit",
     canonicalName: "TEXTSPLIT",
