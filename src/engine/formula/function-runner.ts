@@ -158,6 +158,14 @@ function coerceVectorizedArgument(
 ): VectorizedFormulaFunctionArgument | SpreadsheetError {
   const kind = parameter.kind ?? "scalar";
   if (kind === "scalar") return value;
+  if (kind === "strict-approx-number") {
+    if (typeof value === "boolean" || typeof value === "string") {
+      return new SpreadsheetError(ErrorType.VALUE);
+    }
+    const numeric = coerceScalarToNumeric(value, ctx.numeric);
+    if (isError(numeric)) return numeric;
+    return ctx.numeric.toApproxNumber(numeric);
+  }
 
   const numeric = coerceScalarToNumeric(value, ctx.numeric);
   if (isError(numeric)) return numeric;

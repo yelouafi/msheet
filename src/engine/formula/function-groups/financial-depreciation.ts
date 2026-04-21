@@ -1,15 +1,22 @@
 import type { CellValue } from "../../core/types";
-import type { FormulaFunctionDefinition } from "../function-definition";
+import type {
+  FormulaFunctionDefinition,
+  FormulaFunctionParameter,
+} from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { coerceScalarToNumeric, isTruthyValue } from "../coercion";
 import {
   createLiftedArrayValue,
-  liftQuinary,
   resolveArrayLiftShape,
 } from "../array-lifting";
 import { isArrayLikeValue, type FormulaResult } from "../reference-value";
+import {
+  createVectorizedFunctionImplementation,
+  type VectorizedFormulaFunctionArgument,
+} from "../function-runner";
 
 type FinancialEvalContext = Parameters<FormulaFunctionDefinition["impl"]>[1];
+type FinancialDepreciationFunctionBase = Omit<FormulaFunctionDefinition, "impl" | "parameters">;
 
 function getScalarApproxArg(
   value: CellValue,
@@ -30,47 +37,26 @@ function toFiniteNumericResult(
   return ctx.numeric.fromNumber(value);
 }
 
-function liftQuinaryApproxArgs(
-  first: FormulaResult,
-  second: FormulaResult,
-  third: FormulaResult,
-  fourth: FormulaResult,
-  fifth: FormulaResult,
-  ctx: FinancialEvalContext,
-  mapCell: (
-    first: number,
-    second: number,
-    third: number,
-    fourth: number,
-    fifth: number,
+function defineVectorizedFinancialDepreciationFunction(
+  definition: FinancialDepreciationFunctionBase & {
+    parameters?: readonly FormulaFunctionParameter[];
+    propagateErrors?: boolean;
+  },
+  implementation: (
+    args: readonly VectorizedFormulaFunctionArgument[],
+    ctx: FinancialEvalContext,
   ) => CellValue,
-): FormulaResult {
-  return liftQuinary(
-    first,
-    second,
-    third,
-    fourth,
-    fifth,
-    (firstCell, secondCell, thirdCell, fourthCell, fifthCell) => {
-      const firstApproxValue = getScalarApproxArg(firstCell, ctx);
-      if (isError(firstApproxValue)) return firstApproxValue;
-      const secondApproxValue = getScalarApproxArg(secondCell, ctx);
-      if (isError(secondApproxValue)) return secondApproxValue;
-      const thirdApproxValue = getScalarApproxArg(thirdCell, ctx);
-      if (isError(thirdApproxValue)) return thirdApproxValue;
-      const fourthApproxValue = getScalarApproxArg(fourthCell, ctx);
-      if (isError(fourthApproxValue)) return fourthApproxValue;
-      const fifthApproxValue = getScalarApproxArg(fifthCell, ctx);
-      if (isError(fifthApproxValue)) return fifthApproxValue;
-      return mapCell(
-        firstApproxValue,
-        secondApproxValue,
-        thirdApproxValue,
-        fourthApproxValue,
-        fifthApproxValue,
-      );
-    },
-  );
+): FormulaFunctionDefinition {
+  const { parameters = [], propagateErrors, ...baseDefinition } = definition;
+  return {
+    ...baseDefinition,
+    parameters,
+    impl: createVectorizedFunctionImplementation({
+      parameters,
+      propagateErrors,
+      implementation: (args, ctx) => implementation(args, ctx as FinancialEvalContext),
+    }),
+  };
 }
 
 /**
@@ -320,84 +306,64 @@ function computeVdb(
 }
 
 export const FINANCIAL_DEPRECIATION_FUNCTIONS: FormulaFunctionDefinition[] = [
-  {
-    id: "db",
-    canonicalName: "DB",
-    category: "financial",
-    localizedNames: {
-      en: ["DB"],
-      fr: ["DB"],
+  defineVectorizedFinancialDepreciationFunction(
+    {
+      id: "db",
+      canonicalName: "DB",
+      category: "financial",
+      localizedNames: {
+        en: ["DB"],
+        fr: ["DB"],
+      },
+      parameters: [
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+        { kind: "approx-number", optional: true, defaultValue: 12 },
+      ],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 4 || args.length > 5) {
-        return new SpreadsheetError(ErrorType.VALUE);
-      }
-      const cost = evaluate(args[0], ctx);
-      const salvage = evaluate(args[1], ctx);
-      const life = evaluate(args[2], ctx);
-      const period = evaluate(args[3], ctx);
-      const month = args.length >= 5 ? evaluate(args[4], ctx) : ctx.numeric.fromNumber(12);
-
-      return liftQuinaryApproxArgs(
-        cost,
-        salvage,
-        life,
-        period,
-        month,
-        ctx,
-        (costValue, salvageValue, lifeValue, periodValue, monthValue) => {
-          const result = computeDb(
-            costValue,
-            salvageValue,
-            lifeValue,
-            periodValue,
-            monthValue,
-          );
-          if (typeof result !== "number") return result;
-          return toFiniteNumericResult(result, ctx);
-        },
+    ([cost, salvage, life, period, month], ctx) => {
+      const result = computeDb(
+        cost as number,
+        salvage as number,
+        life as number,
+        period as number,
+        month as number,
       );
+      if (typeof result !== "number") return result;
+      return toFiniteNumericResult(result, ctx);
     },
-  },
-  {
-    id: "ddb",
-    canonicalName: "DDB",
-    category: "financial",
-    localizedNames: {
-      en: ["DDB"],
-      fr: ["DDB"],
+  ),
+  defineVectorizedFinancialDepreciationFunction(
+    {
+      id: "ddb",
+      canonicalName: "DDB",
+      category: "financial",
+      localizedNames: {
+        en: ["DDB"],
+        fr: ["DDB"],
+      },
+      parameters: [
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+        { kind: "approx-number", optional: true, defaultValue: 2 },
+      ],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 4 || args.length > 5) {
-        return new SpreadsheetError(ErrorType.VALUE);
-      }
-      const cost = evaluate(args[0], ctx);
-      const salvage = evaluate(args[1], ctx);
-      const life = evaluate(args[2], ctx);
-      const period = evaluate(args[3], ctx);
-      const factor = args.length >= 5 ? evaluate(args[4], ctx) : ctx.numeric.fromNumber(2);
-
-      return liftQuinaryApproxArgs(
-        cost,
-        salvage,
-        life,
-        period,
-        factor,
-        ctx,
-        (costValue, salvageValue, lifeValue, periodValue, factorValue) => {
-          const result = computeDdb(
-            costValue,
-            salvageValue,
-            lifeValue,
-            periodValue,
-            factorValue,
-          );
-          if (typeof result !== "number") return result;
-          return toFiniteNumericResult(result, ctx);
-        },
+    ([cost, salvage, life, period, factor], ctx) => {
+      const result = computeDdb(
+        cost as number,
+        salvage as number,
+        life as number,
+        period as number,
+        factor as number,
       );
+      if (typeof result !== "number") return result;
+      return toFiniteNumericResult(result, ctx);
     },
-  },
+  ),
   {
     id: "vdb",
     canonicalName: "VDB",
@@ -515,4 +481,3 @@ function liftSenaryApproxArgs(
     invokeAt(rowIndex, colIndex),
   );
 }
-

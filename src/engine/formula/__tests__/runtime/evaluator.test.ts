@@ -2486,6 +2486,215 @@ describe("evaluator", () => {
       expect(values[2][0]).toBe(0);
     });
 
+    it("lifts financial depreciation helpers over arrays, including omitted DDB defaults", () => {
+      const cells = {
+        "0,0": 1000000,
+        "1,0": 1000,
+        "2,0": 0,
+        "0,1": 100000,
+        "1,1": 100,
+        "2,1": 0,
+        "0,2": 6,
+        "1,2": 5,
+        "2,2": 5,
+        "0,3": 1,
+        "1,3": 6,
+        "2,3": 1,
+        "0,4": 7,
+        "1,4": 12,
+        "2,4": 12,
+        "0,5": 2400,
+        "1,5": 2400,
+        "2,5": 2400,
+        "0,6": 300,
+        "1,6": 300,
+        "2,6": 300,
+        "0,7": 3650,
+        "1,7": 10,
+        "2,7": 10,
+        "0,8": 1,
+        "1,8": 10,
+        "2,8": 0,
+        "0,9": 0,
+        "1,9": 0,
+        "2,9": 6,
+        "0,10": 1,
+        "1,10": 0.875,
+        "2,10": 10,
+        "0,11": 2,
+        "1,11": 1.5,
+        "2,11": 2,
+        "0,12": true,
+      };
+      const context = makeContext(cells);
+
+      let result = evaluate(parse(tokenize("DB(A1:A3,B1:B3,C1:C3,D1:D3,E1:E3)")), context);
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      let values = unwrapMatrix(result.values);
+      expect(values[0][0]).toBeCloseTo(186083.33333333334, 12);
+      expect(values[1][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[1][0] as SpreadsheetError).type).toBe(ErrorType.NUM);
+      expect(values[2][0]).toBe(0);
+
+      result = evaluate(parse(tokenize("DDB(F1:F3,G1:G3,H1:H3,I1:I3)")), context);
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      values = unwrapMatrix(result.values);
+      expect(values[0][0]).toBeCloseTo(1.3150684931506849, 12);
+      expect(values[1][0]).toBeCloseTo(22.122547200000042, 12);
+      expect(values[2][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[2][0] as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+      result = evaluate(parse(tokenize("VDB(F1:F3,G1:G3,H1:H3,J1:J3,K1:K3,L1:L3,M1)")), context);
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      values = unwrapMatrix(result.values);
+      expect(values[0][0]).toBeCloseTo(1.3150684931506849, 12);
+      expect(values[1][0]).toBeCloseTo(315, 12);
+      expect(values[2][0]).toBeCloseTo(329.1456000000001, 12);
+    });
+
+    it("lifts financial TVM follow-ons over arrays and preserves strict validation", () => {
+      const cells = {
+        "0,0": 0.1 / 12,
+        "1,0": 0.05,
+        "2,0": 0,
+        "0,1": 1,
+        "1,1": 0,
+        "2,1": 1,
+        "0,2": 24,
+        "1,2": 12,
+        "2,2": 10,
+        "0,3": 2000,
+        "1,3": 1000,
+        "2,3": 1000,
+        "0,4": 0.05,
+        "1,4": 0.1 / 12,
+        "2,4": 0,
+        "0,5": 1,
+        "1,5": 1,
+        "2,5": 1,
+        "0,6": 10,
+        "1,6": 36,
+        "2,6": 10,
+        "0,7": 1000,
+        "1,7": 8000,
+        "2,7": 1000,
+        "0,8": 0,
+        "1,8": 0,
+        "2,8": 0,
+        "0,9": 1,
+        "1,9": 0,
+        "2,9": 0,
+        "0,10": 0.05,
+        "1,10": 0.05,
+        "2,10": 0.05,
+        "0,11": 1,
+        "1,11": 6,
+        "2,11": 1,
+        "0,12": 10,
+        "1,12": 6,
+        "2,12": 0,
+        "0,13": 1000,
+        "1,13": 200,
+        "2,13": 100,
+        "0,14": 0.0525,
+        "1,14": 0.1,
+        "2,14": true,
+        "0,15": 4,
+        "1,15": 12,
+        "2,15": 4,
+        "0,16": 0.05354266737075819,
+        "1,16": 0.10471306744129683,
+        "2,16": "oops",
+        "0,17": 4,
+        "1,17": 12,
+        "2,17": 4,
+        "0,18": 0.1,
+        "1,18": 0.05,
+        "2,18": true,
+        "0,19": 100,
+        "1,19": 100,
+        "2,19": 100,
+        "0,20": 121,
+        "1,20": 110.25,
+        "2,20": 121,
+      };
+      const context = makeContext(cells);
+
+      let result = evaluate(parse(tokenize("PPMT(A1:A3,B1:B3,C1:C3,D1:D3)")), context);
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      let values = unwrapMatrix(result.values);
+      expect(values[0][0]).toBeCloseTo(-75.62318600836664, 12);
+      expect(values[1][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[1][0] as SpreadsheetError).type).toBe(ErrorType.NUM);
+      expect(values[2][0]).toBe(-100);
+
+      result = evaluate(parse(tokenize("IPMT(E1:E3,F1:F3,G1:G3,H1:H3,I1:I3,J1:J3)")), context);
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      values = unwrapMatrix(result.values);
+      expect(values[0][0]).toBe(0);
+      expect(values[1][0]).toBeCloseTo(-66.66666666666667, 12);
+      expect(values[2][0]).toBe(0);
+
+      result = evaluate(parse(tokenize("ISPMT(K1:K3,L1:L3,M1:M3,N1:N3)")), context);
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      values = unwrapMatrix(result.values);
+      expect(values[0][0]).toBe(-45);
+      expect(values[1][0]).toBe(0);
+      expect(values[2][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[2][0] as SpreadsheetError).type).toBe(ErrorType.DIV0);
+
+      result = evaluate(parse(tokenize("EFFECT(O1:O3,P1:P3)")), context);
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      values = unwrapMatrix(result.values);
+      expect(values[0][0]).toBeCloseTo(0.05354266737075819, 12);
+      expect(values[1][0]).toBeCloseTo(0.10471306744129683, 12);
+      expect(values[2][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[2][0] as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evaluate(parse(tokenize("NOMINAL(Q1:Q3,R1:R3)")), context);
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      values = unwrapMatrix(result.values);
+      expect(values[0][0]).toBeCloseTo(0.0525, 12);
+      expect(values[1][0]).toBeCloseTo(0.1, 12);
+      expect(values[2][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[2][0] as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evaluate(parse(tokenize("PDURATION(S1:S3,T1:T3,U1:U3)")), context);
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+      values = unwrapMatrix(result.values);
+      expect(values[0][0]).toBeCloseTo(2, 12);
+      expect(values[1][0]).toBeCloseTo(2, 12);
+      expect(values[2][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[2][0] as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    });
+
     it("returns #VALUE! for mismatched lifted financial helper shapes", () => {
       const cells = {
         "0,0": 0,
@@ -2500,6 +2709,18 @@ describe("evaluator", () => {
       expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
 
       result = evaluate(parse(tokenize("SYD(30000,7500,A1:A2,B1:B3)")), makeContext(cells));
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evaluate(parse(tokenize("DDB(A1:A2,B1:B3,10,1)")), makeContext(cells));
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evaluate(parse(tokenize("EFFECT(A1:A2,B1:B3)")), makeContext(cells));
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+
+      result = evaluate(parse(tokenize("PPMT(A1:A2,B1:B3,24,2000)")), makeContext(cells));
       expect(result).toBeInstanceOf(SpreadsheetError);
       expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
     });

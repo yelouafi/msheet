@@ -7,6 +7,7 @@ export type FormulaFunctionParameterKind =
   | "scalar"
   | "numeric"
   | "approx-number"
+  | "strict-approx-number"
   | "count"
   | "truncated"
   | "non-negative-truncated";

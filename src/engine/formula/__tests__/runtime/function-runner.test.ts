@@ -152,4 +152,33 @@ describe("shared function runner", () => {
     }
     expect(unwrapMatrix(result.values)).toEqual([[true], [false]]);
   });
+
+  it("rejects booleans and text for strict approx-number parameters", () => {
+    const arrayNode = parseNode("A1:A3");
+    const arrayValue = createArrayValue({
+      height: 3,
+      width: 1,
+      values: [[numeric(2)], [true], ["3"]],
+    });
+    const impl = createVectorizedFunctionImplementation({
+      parameters: [{ kind: "strict-approx-number" }],
+      implementation: ([value], ctx) => ctx.numeric.fromNumber(value as number),
+    });
+
+    const result = impl(
+      [arrayNode],
+      makeContext(),
+      (node) => (node === arrayNode ? arrayValue : null),
+    );
+
+    expect(isArrayValue(result)).toBe(true);
+    if (!isArrayValue(result)) {
+      throw new Error("Expected an array result");
+    }
+    expect(unwrapCellValue(result.values[0]?.[0] ?? null)).toBe(2);
+    expect(result.values[1]?.[0]).toBeInstanceOf(SpreadsheetError);
+    expect((result.values[1]?.[0] as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    expect(result.values[2]?.[0]).toBeInstanceOf(SpreadsheetError);
+    expect((result.values[2]?.[0] as SpreadsheetError).type).toBe(ErrorType.VALUE);
+  });
 });
