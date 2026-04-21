@@ -61,6 +61,34 @@ describe("conformity audit: batch 39 financial pricing / accrual / odd-coupon", 
         expected: approx(33.3333333, 6),
       },
     ],
+    [
+      "ACCRINT basis 1 with calc_method TRUE includes both the odd first stub and later regular accrual",
+      {
+        formula: "=ACCRINT(DATE(2007,1,1),DATE(2007,4,1),DATE(2007,8,1),0.1,1000,2,1,TRUE)",
+        expected: approx(58.0586081, 6),
+      },
+    ],
+    [
+      "ACCRINT defaults calc_method to TRUE when settlement is after first_interest",
+      {
+        formula: "=ACCRINT(DATE(2007,1,1),DATE(2007,4,1),DATE(2007,8,1),0.1,1000,2,1)",
+        expected: approx(58.0586081, 6),
+      },
+    ],
+    [
+      "ACCRINT with settlement equal to first_interest still accrues from issue even when calc_method is FALSE",
+      {
+        formula: "=ACCRINT(DATE(2008,3,1),DATE(2008,8,31),DATE(2008,8,31),0.1,1000,2,0,FALSE)",
+        expected: approx(50, 6),
+      },
+    ],
+    [
+      "ACCRINT basis 1 with calc_method FALSE returns a full coupon when settlement reaches the next regular coupon date",
+      {
+        formula: "=ACCRINT(DATE(2007,1,1),DATE(2007,4,1),DATE(2007,10,1),0.1,1000,2,1,FALSE)",
+        expected: approx(50, 6),
+      },
+    ],
     // ACCRINTM
     [
       "ACCRINTM returns MS example accrued interest at maturity (basis 3)",
