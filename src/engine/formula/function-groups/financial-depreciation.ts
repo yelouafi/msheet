@@ -4,28 +4,15 @@ import type {
   FormulaFunctionParameter,
 } from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
-import { coerceScalarToNumeric, isTruthyValue } from "../coercion";
-import {
-  createLiftedArrayValue,
-  resolveArrayLiftShape,
-} from "../array-lifting";
-import { isArrayLikeValue, type FormulaResult } from "../reference-value";
+import { isTruthyValue } from "../coercion";
 import {
   createVectorizedFunctionImplementation,
+  defineVectorizedFormulaFunction,
   type VectorizedFormulaFunctionArgument,
 } from "../function-runner";
 
 type FinancialEvalContext = Parameters<FormulaFunctionDefinition["impl"]>[1];
 type FinancialDepreciationFunctionBase = Omit<FormulaFunctionDefinition, "impl" | "parameters">;
-
-function getScalarApproxArg(
-  value: CellValue,
-  ctx: FinancialEvalContext,
-): number | SpreadsheetError {
-  const numeric = coerceScalarToNumeric(value, ctx.numeric);
-  if (isError(numeric)) return numeric;
-  return ctx.numeric.toApproxNumber(numeric);
-}
 
 function toFiniteNumericResult(
   value: number,
@@ -47,16 +34,7 @@ function defineVectorizedFinancialDepreciationFunction(
     ctx: FinancialEvalContext,
   ) => CellValue,
 ): FormulaFunctionDefinition {
-  const { parameters = [], propagateErrors, ...baseDefinition } = definition;
-  return {
-    ...baseDefinition,
-    parameters,
-    impl: createVectorizedFunctionImplementation({
-      parameters,
-      propagateErrors,
-      implementation: (args, ctx) => implementation(args, ctx as FinancialEvalContext),
-    }),
-  };
+  return defineVectorizedFormulaFunction<FinancialEvalContext>(definition, implementation);
 }
 
 /**
@@ -376,13 +354,6 @@ export const FINANCIAL_DEPRECIATION_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (args.length < 5 || args.length > 7) {
         return new SpreadsheetError(ErrorType.VALUE);
       }
-      const cost = evaluate(args[0], ctx);
-      const salvage = evaluate(args[1], ctx);
-      const life = evaluate(args[2], ctx);
-      const startPeriod = evaluate(args[3], ctx);
-      const endPeriod = evaluate(args[4], ctx);
-      const factor = args.length >= 6 ? evaluate(args[5], ctx) : ctx.numeric.fromNumber(2);
-
       let noSwitchValue = false;
       if (args.length >= 7) {
         const noSwitchArg = evaluate(args[6], ctx);
@@ -393,91 +364,31 @@ export const FINANCIAL_DEPRECIATION_FUNCTIONS: FormulaFunctionDefinition[] = [
         noSwitchValue = isTruthyValue(noSwitchArg, ctx.numeric);
       }
 
-      const computeScalar = (
-        costValue: number,
-        salvageValue: number,
-        lifeValue: number,
-        startValue: number,
-        endValue: number,
-        factorValue: number,
-      ): CellValue => {
-        const result = computeVdb(
-          costValue,
-          salvageValue,
-          lifeValue,
-          startValue,
-          endValue,
-          factorValue,
-          noSwitchValue,
-        );
-        if (typeof result !== "number") return result;
-        return toFiniteNumericResult(result, ctx);
-      };
+      const vectorizedVdbImplementation = createVectorizedFunctionImplementation({
+        parameters: [
+          { kind: "approx-number" },
+          { kind: "approx-number" },
+          { kind: "approx-number" },
+          { kind: "approx-number" },
+          { kind: "approx-number" },
+          { kind: "approx-number", optional: true, defaultValue: 2 },
+        ],
+        implementation: ([cost, salvage, life, startPeriod, endPeriod, factor], innerCtx) => {
+          const result = computeVdb(
+            cost as number,
+            salvage as number,
+            life as number,
+            startPeriod as number,
+            endPeriod as number,
+            factor as number,
+            noSwitchValue,
+          );
+          if (typeof result !== "number") return result;
+          return toFiniteNumericResult(result, innerCtx);
+        },
+      });
 
-      // Lift over the six numeric arguments; `no_switch` has already been
-      // resolved to a scalar boolean.
-      return liftSenaryApproxArgs(
-        cost,
-        salvage,
-        life,
-        startPeriod,
-        endPeriod,
-        factor,
-        ctx,
-        computeScalar,
-      );
+      return vectorizedVdbImplementation(args.slice(0, 6), ctx, evaluate);
     },
   },
 ];
-
-/**
- * Lift a six-argument numeric computation over array-shaped arguments,
- * matching the pattern used by the financial TVM follow-ons module.
- */
-function liftSenaryApproxArgs(
-  first: FormulaResult,
-  second: FormulaResult,
-  third: FormulaResult,
-  fourth: FormulaResult,
-  fifth: FormulaResult,
-  sixth: FormulaResult,
-  ctx: FinancialEvalContext,
-  mapCell: (
-    first: number,
-    second: number,
-    third: number,
-    fourth: number,
-    fifth: number,
-    sixth: number,
-  ) => CellValue,
-): FormulaResult {
-  const args = [first, second, third, fourth, fifth, sixth];
-  const shape = resolveArrayLiftShape(args);
-  if (isError(shape)) return shape;
-
-  const invokeAt = (rowIndex: number, colIndex: number): CellValue => {
-    const cells = args.map((arg) =>
-      isArrayLikeValue(arg)
-        ? arg.values[rowIndex]?.[colIndex] ?? null
-        : (arg as CellValue),
-    );
-    for (const cell of cells) {
-      if (isError(cell)) return cell;
-    }
-    const nums: number[] = [];
-    for (const cell of cells) {
-      const approx = getScalarApproxArg(cell, ctx);
-      if (isError(approx)) return approx;
-      nums.push(approx);
-    }
-    return mapCell(nums[0], nums[1], nums[2], nums[3], nums[4], nums[5]);
-  };
-
-  if (shape === null) {
-    return invokeAt(0, 0);
-  }
-
-  return createLiftedArrayValue(shape, ({ rowIndex, colIndex }) =>
-    invokeAt(rowIndex, colIndex),
-  );
-}

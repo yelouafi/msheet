@@ -181,4 +181,46 @@ describe("shared function runner", () => {
     expect(result.values[2]?.[0]).toBeInstanceOf(SpreadsheetError);
     expect((result.values[2]?.[0] as SpreadsheetError).type).toBe(ErrorType.VALUE);
   });
+
+  it("supports six-argument vectorized functions", () => {
+    const firstNode = parseNode("A1:A2");
+    const secondNode = parseNode("B1:B2");
+    const thirdNode = parseNode("C1:C2");
+    const fourthNode = parseNode("D1:D2");
+    const fifthNode = parseNode("E1:E2");
+    const sixthNode = parseNode("F1:F2");
+    const values = new Map<ASTNode, FormulaResult>([
+      [firstNode, createArrayValue({ height: 2, width: 1, values: [[numeric(1)], [numeric(2)]] })],
+      [secondNode, createArrayValue({ height: 2, width: 1, values: [[numeric(10)], [numeric(20)]] })],
+      [thirdNode, createArrayValue({ height: 2, width: 1, values: [[numeric(100)], [numeric(200)]] })],
+      [fourthNode, createArrayValue({ height: 2, width: 1, values: [[numeric(1000)], [numeric(2000)]] })],
+      [fifthNode, createArrayValue({ height: 2, width: 1, values: [[numeric(10000)], [numeric(20000)]] })],
+      [sixthNode, createArrayValue({ height: 2, width: 1, values: [[numeric(100000)], [numeric(200000)]] })],
+    ]);
+    const impl = createVectorizedFunctionImplementation({
+      parameters: Array.from({ length: 6 }, () => ({ kind: "approx-number" })),
+      implementation: ([first, second, third, fourth, fifth, sixth], ctx) => (
+        ctx.numeric.fromNumber(
+          (first as number) +
+          (second as number) +
+          (third as number) +
+          (fourth as number) +
+          (fifth as number) +
+          (sixth as number),
+        )
+      ),
+    });
+
+    const result = impl(
+      [firstNode, secondNode, thirdNode, fourthNode, fifthNode, sixthNode],
+      makeContext(),
+      (node) => values.get(node) ?? null,
+    );
+
+    expect(isArrayValue(result)).toBe(true);
+    if (!isArrayValue(result)) {
+      throw new Error("Expected an array result");
+    }
+    expect(unwrapMatrix(result.values)).toEqual([[111111], [222222]]);
+  });
 });

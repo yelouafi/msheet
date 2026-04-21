@@ -8,6 +8,7 @@ import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { coerceToNumeric, coerceToText } from "../coercion";
 import {
   createVectorizedFunctionImplementation,
+  defineVectorizedFormulaFunction,
   type VectorizedFormulaFunctionArgument,
 } from "../function-runner";
 import { getCountArg } from "./shared";
@@ -635,15 +636,7 @@ function defineVectorizedDateFunction(
     ctx: DateEvalContext,
   ) => CellValue,
 ): FormulaFunctionDefinition {
-  const { parameters = [], ...baseDefinition } = definition;
-  return {
-    ...baseDefinition,
-    parameters,
-    impl: createVectorizedFunctionImplementation({
-      parameters,
-      implementation: (args, ctx) => implementation(args, ctx as DateEvalContext),
-    }),
-  };
+  return defineVectorizedFormulaFunction<DateEvalContext>(definition, implementation);
 }
 
 function getRequiredParameterCount(

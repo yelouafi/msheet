@@ -8,7 +8,7 @@ import { isTruthyCellValue } from "../coercion";
 import { formatCellScalarValue } from "../../display-format";
 import { numberBackend } from "../../numeric";
 import {
-  createVectorizedFunctionImplementation,
+  defineVectorizedFormulaFunction,
   type VectorizedFormulaFunctionArgument,
 } from "../function-runner";
 
@@ -58,16 +58,7 @@ function defineVectorizedFormattingFunction(
     ctx: FormattingEvalContext,
   ) => CellValue,
 ): FormulaFunctionDefinition {
-  const { parameters = [], propagateErrors, ...baseDefinition } = definition;
-  return {
-    ...baseDefinition,
-    parameters,
-    impl: createVectorizedFunctionImplementation({
-      parameters,
-      propagateErrors,
-      implementation: (args, ctx) => implementation(args, ctx as FormattingEvalContext),
-    }),
-  };
+  return defineVectorizedFormulaFunction<FormattingEvalContext>(definition, implementation);
 }
 
 export const FORMATTING_FUNCTIONS: FormulaFunctionDefinition[] = [

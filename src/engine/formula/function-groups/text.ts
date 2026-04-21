@@ -15,6 +15,7 @@ import type { EvalContext } from "../evaluator";
 import { isArrayLikeValue, type FormulaResult } from "../reference-value";
 import {
   createVectorizedFunctionImplementation,
+  defineVectorizedFormulaFunction,
   type VectorizedFormulaFunctionArgument,
 } from "../function-runner";
 
@@ -353,16 +354,7 @@ function defineVectorizedTextFunction(
     ctx: EvalContext,
   ) => CellValue,
 ): FormulaFunctionDefinition {
-  const { parameters = [], propagateErrors, ...baseDefinition } = definition;
-  return {
-    ...baseDefinition,
-    parameters,
-    impl: createVectorizedFunctionImplementation({
-      parameters,
-      propagateErrors,
-      implementation: (args, ctx) => implementation(args, ctx as EvalContext),
-    }),
-  };
+  return defineVectorizedFormulaFunction<EvalContext>(definition, implementation);
 }
 
 function defineUnaryTextFunction(

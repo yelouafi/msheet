@@ -5,28 +5,15 @@ import type {
 } from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { coerceToNumeric, coerceScalarToNumeric } from "../coercion";
-import {
-  createLiftedArrayValue,
-  resolveArrayLiftShape,
-} from "../array-lifting";
 import { isArrayLikeValue, type FormulaResult } from "../reference-value";
 import { isNumericValue } from "../../numeric";
 import {
-  createVectorizedFunctionImplementation,
+  defineVectorizedFormulaFunction,
   type VectorizedFormulaFunctionArgument,
 } from "../function-runner";
 
 type FinancialEvalContext = Parameters<FormulaFunctionDefinition["impl"]>[1];
 type FinancialTvmFollowOnFunctionBase = Omit<FormulaFunctionDefinition, "impl" | "parameters">;
-
-function getScalarApproxArg(
-  value: CellValue,
-  ctx: FinancialEvalContext,
-): number | SpreadsheetError {
-  const numeric = coerceScalarToNumeric(value, ctx.numeric);
-  if (isError(numeric)) return numeric;
-  return ctx.numeric.toApproxNumber(numeric);
-}
 
 function defineVectorizedFinancialTvmFollowOnFunction(
   definition: FinancialTvmFollowOnFunctionBase & {
@@ -38,16 +25,7 @@ function defineVectorizedFinancialTvmFollowOnFunction(
     ctx: FinancialEvalContext,
   ) => CellValue,
 ): FormulaFunctionDefinition {
-  const { parameters = [], propagateErrors, ...baseDefinition } = definition;
-  return {
-    ...baseDefinition,
-    parameters,
-    impl: createVectorizedFunctionImplementation({
-      parameters,
-      propagateErrors,
-      implementation: (args, ctx) => implementation(args, ctx as FinancialEvalContext),
-    }),
-  };
+  return defineVectorizedFormulaFunction<FinancialEvalContext>(definition, implementation);
 }
 
 function toFiniteNumericResult(
@@ -58,59 +36,6 @@ function toFiniteNumericResult(
     return new SpreadsheetError(ErrorType.NUM);
   }
   return ctx.numeric.fromNumber(value);
-}
-
-/**
- * Lift a senary (6-argument) computation over approx-number arguments.
- * `liftSenary` isn't provided by array-lifting; we implement it here by mirroring
- * the shape-resolution + broadcasting pattern used by the other lifts.
- */
-function liftSenaryApproxArgs(
-  first: FormulaResult,
-  second: FormulaResult,
-  third: FormulaResult,
-  fourth: FormulaResult,
-  fifth: FormulaResult,
-  sixth: FormulaResult,
-  ctx: FinancialEvalContext,
-  mapCell: (
-    first: number,
-    second: number,
-    third: number,
-    fourth: number,
-    fifth: number,
-    sixth: number,
-  ) => CellValue,
-): FormulaResult {
-  const args = [first, second, third, fourth, fifth, sixth];
-  const shape = resolveArrayLiftShape(args);
-  if (isError(shape)) return shape;
-
-  const invokeAt = (rowIndex: number, colIndex: number): CellValue => {
-    const cells = args.map((arg) =>
-      isArrayLikeValue(arg)
-        ? arg.values[rowIndex]?.[colIndex] ?? null
-        : (arg as CellValue),
-    );
-    for (const cell of cells) {
-      if (isError(cell)) return cell;
-    }
-    const nums: number[] = [];
-    for (const cell of cells) {
-      const approx = getScalarApproxArg(cell, ctx);
-      if (isError(approx)) return approx;
-      nums.push(approx);
-    }
-    return mapCell(nums[0], nums[1], nums[2], nums[3], nums[4], nums[5]);
-  };
-
-  if (shape === null) {
-    return invokeAt(0, 0);
-  }
-
-  return createLiftedArrayValue(shape, ({ rowIndex, colIndex }) =>
-    invokeAt(rowIndex, colIndex),
-  );
 }
 
 /**
@@ -224,95 +149,79 @@ function collectNpvValues(
 }
 
 export const FINANCIAL_TVM_FOLLOW_ONS_FUNCTIONS: FormulaFunctionDefinition[] = [
-  {
-    id: "ppmt",
-    canonicalName: "PPMT",
-    category: "financial",
-    localizedNames: {
-      en: ["PPMT"],
-      fr: ["PRINCPER"],
+  defineVectorizedFinancialTvmFollowOnFunction(
+    {
+      id: "ppmt",
+      canonicalName: "PPMT",
+      category: "financial",
+      localizedNames: {
+        en: ["PPMT"],
+        fr: ["PRINCPER"],
+      },
+      parameters: [
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+        { kind: "approx-number", optional: true, defaultValue: 0 },
+        { kind: "approx-number", optional: true, defaultValue: 0 },
+      ],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 4 || args.length > 6) {
-        return new SpreadsheetError(ErrorType.VALUE);
+    ([rate, per, nper, pv, fv, type], ctx) => {
+      if ((per as number) < 1 || (per as number) > (nper as number)) {
+        return new SpreadsheetError(ErrorType.NUM);
       }
-      const rate = evaluate(args[0], ctx);
-      const per = evaluate(args[1], ctx);
-      const nper = evaluate(args[2], ctx);
-      const pv = evaluate(args[3], ctx);
-      const fv = args.length >= 5 ? evaluate(args[4], ctx) : ctx.numeric.fromNumber(0);
-      const type = args.length >= 6 ? evaluate(args[5], ctx) : ctx.numeric.fromNumber(0);
-
-      return liftSenaryApproxArgs(
-        rate,
-        per,
-        nper,
-        pv,
-        fv,
-        type,
-        ctx,
-        (rateValue, perValue, nperValue, pvValue, fvValue, typeValue) => {
-          if (perValue < 1 || perValue > nperValue) {
-            return new SpreadsheetError(ErrorType.NUM);
-          }
-          const pmt = computePmt(rateValue, nperValue, pvValue, fvValue, typeValue);
-          if (typeof pmt !== "number") return pmt;
-          const ipmt = computeIpmt(
-            rateValue,
-            perValue,
-            nperValue,
-            pvValue,
-            fvValue,
-            typeValue,
-          );
-          if (typeof ipmt !== "number") return ipmt;
-          return toFiniteNumericResult(pmt - ipmt, ctx);
-        },
+      const pmt = computePmt(
+        rate as number,
+        nper as number,
+        pv as number,
+        fv as number,
+        type as number,
       );
-    },
-  },
-  {
-    id: "ipmt",
-    canonicalName: "IPMT",
-    category: "financial",
-    localizedNames: {
-      en: ["IPMT"],
-      fr: ["INTPER"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 4 || args.length > 6) {
-        return new SpreadsheetError(ErrorType.VALUE);
-      }
-      const rate = evaluate(args[0], ctx);
-      const per = evaluate(args[1], ctx);
-      const nper = evaluate(args[2], ctx);
-      const pv = evaluate(args[3], ctx);
-      const fv = args.length >= 5 ? evaluate(args[4], ctx) : ctx.numeric.fromNumber(0);
-      const type = args.length >= 6 ? evaluate(args[5], ctx) : ctx.numeric.fromNumber(0);
-
-      return liftSenaryApproxArgs(
-        rate,
-        per,
-        nper,
-        pv,
-        fv,
-        type,
-        ctx,
-        (rateValue, perValue, nperValue, pvValue, fvValue, typeValue) => {
-          const result = computeIpmt(
-            rateValue,
-            perValue,
-            nperValue,
-            pvValue,
-            fvValue,
-            typeValue,
-          );
-          if (typeof result !== "number") return result;
-          return toFiniteNumericResult(result, ctx);
-        },
+      if (typeof pmt !== "number") return pmt;
+      const ipmt = computeIpmt(
+        rate as number,
+        per as number,
+        nper as number,
+        pv as number,
+        fv as number,
+        type as number,
       );
+      if (typeof ipmt !== "number") return ipmt;
+      return toFiniteNumericResult(pmt - ipmt, ctx);
     },
-  },
+  ),
+  defineVectorizedFinancialTvmFollowOnFunction(
+    {
+      id: "ipmt",
+      canonicalName: "IPMT",
+      category: "financial",
+      localizedNames: {
+        en: ["IPMT"],
+        fr: ["INTPER"],
+      },
+      parameters: [
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+        { kind: "approx-number", optional: true, defaultValue: 0 },
+        { kind: "approx-number", optional: true, defaultValue: 0 },
+      ],
+    },
+    ([rate, per, nper, pv, fv, type], ctx) => {
+      const result = computeIpmt(
+        rate as number,
+        per as number,
+        nper as number,
+        pv as number,
+        fv as number,
+        type as number,
+      );
+      if (typeof result !== "number") return result;
+      return toFiniteNumericResult(result, ctx);
+    },
+  ),
   defineVectorizedFinancialTvmFollowOnFunction(
     {
       id: "ispmt",

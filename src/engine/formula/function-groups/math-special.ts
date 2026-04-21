@@ -6,6 +6,7 @@ import type {
 import { SpreadsheetError, ErrorType } from "../../core/errors";
 import {
   createVectorizedFunctionImplementation,
+  defineVectorizedFormulaFunction,
   type VectorizedFormulaFunctionArgument,
 } from "../function-runner";
 
@@ -99,15 +100,7 @@ function defineVectorizedMathSpecialFunction(
     ctx: MathSpecialEvalContext,
   ) => CellValue,
 ): FormulaFunctionDefinition {
-  const { parameters = [], ...baseDefinition } = definition;
-  return {
-    ...baseDefinition,
-    parameters,
-    impl: createVectorizedFunctionImplementation({
-      parameters,
-      implementation: (args, ctx) => implementation(args, ctx as MathSpecialEvalContext),
-    }),
-  };
+  return defineVectorizedFormulaFunction<MathSpecialEvalContext>(definition, implementation);
 }
 
 function defineUnaryApproxMathSpecialFunction(

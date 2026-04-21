@@ -9,7 +9,7 @@ import type { EvalContext } from "../evaluator";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { isNumericValue } from "../../numeric";
 import {
-  createVectorizedFunctionImplementation,
+  defineVectorizedFormulaFunction,
   type VectorizedFormulaFunctionArgument,
 } from "../function-runner";
 import {
@@ -36,16 +36,13 @@ function defineVectorizedInformationFunction(
     propagateErrors?: boolean;
   } = {},
 ): FormulaFunctionDefinition {
-  const { parameters = [], ...baseDefinition } = definition;
-  return {
-    ...baseDefinition,
-    parameters,
-    impl: createVectorizedFunctionImplementation({
-      parameters,
-      implementation: (args, ctx) => implementation(args, ctx as InformationEvalContext),
+  return defineVectorizedFormulaFunction<InformationEvalContext>(
+    {
+      ...definition,
       propagateErrors: options.propagateErrors,
-    }),
-  };
+    },
+    implementation,
+  );
 }
 
 function defineUnaryInformationPredicate(

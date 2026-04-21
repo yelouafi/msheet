@@ -7,7 +7,7 @@ import type {
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { coerceScalarToText, coerceToNumeric, coerceToText } from "../coercion";
 import {
-  createVectorizedFunctionImplementation,
+  defineVectorizedFormulaFunction,
   type VectorizedFormulaFunctionArgument,
 } from "../function-runner";
 import {
@@ -32,15 +32,7 @@ function defineVectorizedConversionFunction(
     ctx: ConversionEvalContext,
   ) => CellValue,
 ): FormulaFunctionDefinition {
-  const { parameters = [], ...baseDefinition } = definition;
-  return {
-    ...baseDefinition,
-    parameters,
-    impl: createVectorizedFunctionImplementation({
-      parameters,
-      implementation: (args, ctx) => implementation(args, ctx as ConversionEvalContext),
-    }),
-  };
+  return defineVectorizedFormulaFunction<ConversionEvalContext>(definition, implementation);
 }
 
 function getBaseDigitValue(char: string): number {

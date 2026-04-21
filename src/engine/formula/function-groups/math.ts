@@ -6,7 +6,7 @@ import type {
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { liftTernary } from "../array-lifting";
 import { coerceScalarToNumeric, coerceToNumeric } from "../coercion";
-import { createVectorizedFunctionImplementation } from "../function-runner";
+import { defineVectorizedFormulaFunction } from "../function-runner";
 import { isNumericValue, type NumericValue } from "../../numeric";
 import { collectNumbers } from "./shared";
 import { isArrayLikeValue, type FormulaResult } from "../reference-value";
@@ -391,13 +391,7 @@ function defineVectorizedMathFunction(
     ctx: MathEvalContext,
   ) => CellValue,
 ): FormulaFunctionDefinition {
-  return {
-    ...definition,
-    impl: createVectorizedFunctionImplementation({
-      parameters: definition.parameters ?? [],
-      implementation: (args, ctx) => implementation(args, ctx as MathEvalContext),
-    }),
-  };
+  return defineVectorizedFormulaFunction<MathEvalContext>(definition, implementation);
 }
 
 function defineUnaryNumericMathFunction(

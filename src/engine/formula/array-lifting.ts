@@ -275,3 +275,73 @@ export function liftQuinary(
     );
   });
 }
+
+export function liftSenary(
+  first: FormulaResult,
+  second: FormulaResult,
+  third: FormulaResult,
+  fourth: FormulaResult,
+  fifth: FormulaResult,
+  sixth: FormulaResult,
+  mapCell: (
+    first: CellValue,
+    second: CellValue,
+    third: CellValue,
+    fourth: CellValue,
+    fifth: CellValue,
+    sixth: CellValue,
+    position: ArrayLiftPosition,
+  ) => CellValue,
+  options: LiftOptions = {},
+): FormulaResult {
+  const shape = resolveArrayLiftShape([first, second, third, fourth, fifth, sixth]);
+  if (isError(shape)) return shape;
+
+  if (shape === null) {
+    if (
+      isArrayLikeValue(first) ||
+      isArrayLikeValue(second) ||
+      isArrayLikeValue(third) ||
+      isArrayLikeValue(fourth) ||
+      isArrayLikeValue(fifth) ||
+      isArrayLikeValue(sixth)
+    ) {
+      return new SpreadsheetError(ErrorType.VALUE);
+    }
+    if (options.propagateErrors !== false) {
+      if (isError(first)) return first;
+      if (isError(second)) return second;
+      if (isError(third)) return third;
+      if (isError(fourth)) return fourth;
+      if (isError(fifth)) return fifth;
+      if (isError(sixth)) return sixth;
+    }
+    return mapCell(first, second, third, fourth, fifth, sixth, { rowIndex: 0, colIndex: 0 });
+  }
+
+  return createLiftedArrayValue(shape, (position) => {
+    const firstCell = getLiftedElement(first, position.rowIndex, position.colIndex);
+    const secondCell = getLiftedElement(second, position.rowIndex, position.colIndex);
+    const thirdCell = getLiftedElement(third, position.rowIndex, position.colIndex);
+    const fourthCell = getLiftedElement(fourth, position.rowIndex, position.colIndex);
+    const fifthCell = getLiftedElement(fifth, position.rowIndex, position.colIndex);
+    const sixthCell = getLiftedElement(sixth, position.rowIndex, position.colIndex);
+    if (options.propagateErrors !== false) {
+      if (isError(firstCell)) return firstCell;
+      if (isError(secondCell)) return secondCell;
+      if (isError(thirdCell)) return thirdCell;
+      if (isError(fourthCell)) return fourthCell;
+      if (isError(fifthCell)) return fifthCell;
+      if (isError(sixthCell)) return sixthCell;
+    }
+    return mapCell(
+      firstCell,
+      secondCell,
+      thirdCell,
+      fourthCell,
+      fifthCell,
+      sixthCell,
+      position,
+    );
+  });
+}

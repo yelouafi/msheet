@@ -5,6 +5,7 @@ import {
   liftBinary,
   liftQuaternary,
   liftQuinary,
+  liftSenary,
   liftTernary,
   liftUnary,
   type ArrayLiftPosition,
@@ -31,6 +32,14 @@ export interface VectorizedFormulaFunctionOptions {
   ) => CellValue;
   propagateErrors?: boolean;
 }
+
+export type VectorizedFormulaFunctionDefinition = Omit<
+  FormulaFunctionDefinition,
+  "impl" | "parameters"
+> & {
+  parameters?: readonly FormulaFunctionParameter[];
+  propagateErrors?: boolean;
+};
 
 export function executeFormulaFunction(
   definition: FormulaFunctionDefinition,
@@ -118,9 +127,42 @@ export function createVectorizedFunctionImplementation(
           ),
           { propagateErrors: options.propagateErrors },
         );
+      case 6:
+        return liftSenary(
+          validatedArgs[0],
+          validatedArgs[1],
+          validatedArgs[2],
+          validatedArgs[3],
+          validatedArgs[4],
+          validatedArgs[5],
+          (first, second, third, fourth, fifth, sixth, position) => mapCells(
+            [first, second, third, fourth, fifth, sixth],
+            position,
+          ),
+          { propagateErrors: options.propagateErrors },
+        );
       default:
         return new SpreadsheetError(ErrorType.VALUE);
     }
+  };
+}
+
+export function defineVectorizedFormulaFunction<Context extends EvalContext = EvalContext>(
+  definition: VectorizedFormulaFunctionDefinition,
+  implementation: (
+    args: readonly VectorizedFormulaFunctionArgument[],
+    ctx: Context,
+  ) => CellValue,
+): FormulaFunctionDefinition {
+  const { parameters = [], propagateErrors, ...baseDefinition } = definition;
+  return {
+    ...baseDefinition,
+    parameters,
+    impl: createVectorizedFunctionImplementation({
+      parameters,
+      propagateErrors,
+      implementation: (args, ctx) => implementation(args, ctx as Context),
+    }),
   };
 }
 

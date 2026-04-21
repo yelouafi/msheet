@@ -5,7 +5,7 @@ import type {
 } from "../function-definition";
 import { SpreadsheetError, ErrorType } from "../../core/errors";
 import {
-  createVectorizedFunctionImplementation,
+  defineVectorizedFormulaFunction,
   type VectorizedFormulaFunctionArgument,
 } from "../function-runner";
 
@@ -22,16 +22,7 @@ function defineVectorizedConvertFunction(
     ctx: ConvertEvalContext,
   ) => CellValue,
 ): FormulaFunctionDefinition {
-  const { parameters = [], propagateErrors, ...baseDefinition } = definition;
-  return {
-    ...baseDefinition,
-    parameters,
-    impl: createVectorizedFunctionImplementation({
-      parameters,
-      propagateErrors,
-      implementation: (args, ctx) => implementation(args, ctx as ConvertEvalContext),
-    }),
-  };
+  return defineVectorizedFormulaFunction<ConvertEvalContext>(definition, implementation);
 }
 
 // ---------------------------------------------------------------------------
