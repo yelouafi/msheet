@@ -2169,6 +2169,36 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 2, 15)).toBeCloseTo(429);
   });
 
+  it("spills lifted PV results with omitted defaults and recalculates after edits", () => {
+    engine.setCellInput(sheetId, 0, 0, "0");
+    engine.setCellInput(sheetId, 1, 0, "0.05");
+    engine.setCellInput(sheetId, 2, 0, "0");
+    engine.setCellInput(sheetId, 0, 1, "10");
+    engine.setCellInput(sheetId, 1, 1, "5");
+    engine.setCellInput(sheetId, 2, 1, "0");
+    engine.setCellInput(sheetId, 0, 2, "-100");
+    engine.setCellInput(sheetId, 1, 2, "-100");
+    engine.setCellInput(sheetId, 2, 2, "-100");
+    engine.setCellInput(sheetId, 0, 12, "=PV(A1:A3,B1:B3,C1:C3)");
+
+    expect(cellValue(engine, sheetId, 0, 12)).toBe(1000);
+    expect(cellValue(engine, sheetId, 1, 12)).toBeCloseTo(
+      -(-100 * ((1 - Math.pow(1.05, -5)) / 0.05)),
+    );
+    expect(cellValue(engine, sheetId, 2, 12)).toBe(0);
+    expect(engine.getCellData(sheetId, 0, 12)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 3,
+    });
+
+    engine.setCellInput(sheetId, 1, 0, "0");
+    engine.setCellInput(sheetId, 2, 1, "4");
+
+    expect(cellValue(engine, sheetId, 1, 12)).toBe(500);
+    expect(cellValue(engine, sheetId, 2, 12)).toBe(400);
+  });
+
   it("spills lifted information, math-special, and conversion helpers and recalculates after edits", () => {
     engine.setCellInput(sheetId, 0, 0, "2.5");
     engine.setCellInput(sheetId, 1, 0, "-1");

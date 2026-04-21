@@ -2460,6 +2460,32 @@ describe("evaluator", () => {
       ]);
     });
 
+    it("fills omitted financial defaults when lifting PV over arrays", () => {
+      const cells = {
+        "0,0": 0,
+        "1,0": 0.05,
+        "2,0": 0,
+        "0,1": 10,
+        "1,1": 5,
+        "2,1": 0,
+        "0,2": -100,
+        "1,2": -100,
+        "2,2": -100,
+      };
+      const pvRow2 = -(-100 * ((1 - Math.pow(1.05, -5)) / 0.05));
+
+      const result = evaluate(parse(tokenize("PV(A1:A3,B1:B3,C1:C3)")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+
+      const values = unwrapMatrix(result.values);
+      expect(values[0][0]).toBe(1000);
+      expect(values[1][0]).toBeCloseTo(pvRow2);
+      expect(values[2][0]).toBe(0);
+    });
+
     it("returns #VALUE! for mismatched lifted financial helper shapes", () => {
       const cells = {
         "0,0": 0,

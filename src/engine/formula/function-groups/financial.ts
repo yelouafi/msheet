@@ -1,17 +1,21 @@
 import type { CellValue } from "../../core/types";
-import type { FormulaFunctionDefinition } from "../function-definition";
+import type {
+  FormulaFunctionDefinition,
+  FormulaFunctionParameter,
+} from "../function-definition";
 import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
 import { coerceToNumeric, coerceScalarToNumeric } from "../coercion";
 import {
-  liftBinary,
-  liftQuaternary,
-  liftQuinary,
-  liftTernary,
   liftUnary,
 } from "../array-lifting";
 import { isArrayLikeValue, type FormulaResult } from "../reference-value";
+import {
+  createVectorizedFunctionImplementation,
+  type VectorizedFormulaFunctionArgument,
+} from "../function-runner";
 
 type FinancialEvalContext = Parameters<FormulaFunctionDefinition["impl"]>[1];
+type FinancialFunctionBase = Omit<FormulaFunctionDefinition, "impl" | "parameters">;
 
 function getScalarApproxArg(
   value: CellValue,
@@ -32,6 +36,28 @@ function toFiniteNumericResult(
   return ctx.numeric.fromNumber(value);
 }
 
+function defineVectorizedFinancialFunction(
+  definition: FinancialFunctionBase & {
+    parameters?: readonly FormulaFunctionParameter[];
+    propagateErrors?: boolean;
+  },
+  implementation: (
+    args: readonly VectorizedFormulaFunctionArgument[],
+    ctx: FinancialEvalContext,
+  ) => CellValue,
+): FormulaFunctionDefinition {
+  const { parameters = [], propagateErrors, ...baseDefinition } = definition;
+  return {
+    ...baseDefinition,
+    parameters,
+    impl: createVectorizedFunctionImplementation({
+      parameters,
+      propagateErrors,
+      implementation: (args, ctx) => implementation(args, ctx as FinancialEvalContext),
+    }),
+  };
+}
+
 function liftUnaryApproxArg(
   value: FormulaResult,
   ctx: FinancialEvalContext,
@@ -44,293 +70,151 @@ function liftUnaryApproxArg(
   });
 }
 
-function liftBinaryApproxArgs(
-  first: FormulaResult,
-  second: FormulaResult,
-  ctx: FinancialEvalContext,
-  mapCell: (first: number, second: number) => CellValue,
-): FormulaResult {
-  return liftBinary(first, second, (firstCell, secondCell) => {
-    const firstApproxValue = getScalarApproxArg(firstCell, ctx);
-    if (isError(firstApproxValue)) return firstApproxValue;
-    const secondApproxValue = getScalarApproxArg(secondCell, ctx);
-    if (isError(secondApproxValue)) return secondApproxValue;
-    return mapCell(firstApproxValue, secondApproxValue);
-  });
-}
-
-function liftTernaryApproxArgs(
-  first: FormulaResult,
-  second: FormulaResult,
-  third: FormulaResult,
-  ctx: FinancialEvalContext,
-  mapCell: (first: number, second: number, third: number) => CellValue,
-): FormulaResult {
-  return liftTernary(first, second, third, (firstCell, secondCell, thirdCell) => {
-    const firstApproxValue = getScalarApproxArg(firstCell, ctx);
-    if (isError(firstApproxValue)) return firstApproxValue;
-    const secondApproxValue = getScalarApproxArg(secondCell, ctx);
-    if (isError(secondApproxValue)) return secondApproxValue;
-    const thirdApproxValue = getScalarApproxArg(thirdCell, ctx);
-    if (isError(thirdApproxValue)) return thirdApproxValue;
-    return mapCell(firstApproxValue, secondApproxValue, thirdApproxValue);
-  });
-}
-
-function liftQuaternaryApproxArgs(
-  first: FormulaResult,
-  second: FormulaResult,
-  third: FormulaResult,
-  fourth: FormulaResult,
-  ctx: FinancialEvalContext,
-  mapCell: (first: number, second: number, third: number, fourth: number) => CellValue,
-): FormulaResult {
-  return liftQuaternary(
-    first,
-    second,
-    third,
-    fourth,
-    (firstCell, secondCell, thirdCell, fourthCell) => {
-      const firstApproxValue = getScalarApproxArg(firstCell, ctx);
-      if (isError(firstApproxValue)) return firstApproxValue;
-      const secondApproxValue = getScalarApproxArg(secondCell, ctx);
-      if (isError(secondApproxValue)) return secondApproxValue;
-      const thirdApproxValue = getScalarApproxArg(thirdCell, ctx);
-      if (isError(thirdApproxValue)) return thirdApproxValue;
-      const fourthApproxValue = getScalarApproxArg(fourthCell, ctx);
-      if (isError(fourthApproxValue)) return fourthApproxValue;
-      return mapCell(
-        firstApproxValue,
-        secondApproxValue,
-        thirdApproxValue,
-        fourthApproxValue,
-      );
-    },
-  );
-}
-
-function liftQuinaryApproxArgs(
-  first: FormulaResult,
-  second: FormulaResult,
-  third: FormulaResult,
-  fourth: FormulaResult,
-  fifth: FormulaResult,
-  ctx: FinancialEvalContext,
-  mapCell: (
-    first: number,
-    second: number,
-    third: number,
-    fourth: number,
-    fifth: number,
-  ) => CellValue,
-): FormulaResult {
-  return liftQuinary(
-    first,
-    second,
-    third,
-    fourth,
-    fifth,
-    (firstCell, secondCell, thirdCell, fourthCell, fifthCell) => {
-      const firstApproxValue = getScalarApproxArg(firstCell, ctx);
-      if (isError(firstApproxValue)) return firstApproxValue;
-      const secondApproxValue = getScalarApproxArg(secondCell, ctx);
-      if (isError(secondApproxValue)) return secondApproxValue;
-      const thirdApproxValue = getScalarApproxArg(thirdCell, ctx);
-      if (isError(thirdApproxValue)) return thirdApproxValue;
-      const fourthApproxValue = getScalarApproxArg(fourthCell, ctx);
-      if (isError(fourthApproxValue)) return fourthApproxValue;
-      const fifthApproxValue = getScalarApproxArg(fifthCell, ctx);
-      if (isError(fifthApproxValue)) return fifthApproxValue;
-      return mapCell(
-        firstApproxValue,
-        secondApproxValue,
-        thirdApproxValue,
-        fourthApproxValue,
-        fifthApproxValue,
-      );
-    },
-  );
-}
-
 export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
-  {
-    id: "pv",
-    canonicalName: "PV",
-    category: "financial",
-    localizedNames: {
-      en: ["PV"],
-      fr: ["VA"],
+  defineVectorizedFinancialFunction(
+    {
+      id: "pv",
+      canonicalName: "PV",
+      category: "financial",
+      localizedNames: {
+        en: ["PV"],
+        fr: ["VA"],
+      },
+      parameters: [
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+        { kind: "approx-number", optional: true, defaultValue: 0 },
+        { kind: "approx-number", optional: true, defaultValue: 0 },
+      ],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 3 || args.length > 5) {
-        return new SpreadsheetError(ErrorType.VALUE);
+    ([rate, nper, pmt, fv, type], ctx) => {
+      const result = rate === 0
+        ? -(pmt as number) * (nper as number) - (fv as number)
+        : -((pmt as number)
+          * (1 + (rate as number) * (type as number))
+          * ((1 - Math.pow(1 + (rate as number), -(nper as number))) / (rate as number))
+          + (fv as number) * Math.pow(1 + (rate as number), -(nper as number)));
+      return toFiniteNumericResult(result, ctx);
+    },
+  ),
+  defineVectorizedFinancialFunction(
+    {
+      id: "fv",
+      canonicalName: "FV",
+      category: "financial",
+      localizedNames: {
+        en: ["FV"],
+        fr: ["VC"],
+      },
+      parameters: [
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+        { kind: "approx-number", optional: true, defaultValue: 0 },
+        { kind: "approx-number", optional: true, defaultValue: 0 },
+      ],
+    },
+    ([rate, nper, pmt, pv, type], ctx) => {
+      const result = rate === 0
+        ? -(pmt as number) * (nper as number) - (pv as number)
+        : -((pmt as number)
+          * (1 + (rate as number) * (type as number))
+          * ((Math.pow(1 + (rate as number), nper as number) - 1) / (rate as number))
+          + (pv as number) * Math.pow(1 + (rate as number), nper as number));
+      return toFiniteNumericResult(result, ctx);
+    },
+  ),
+  defineVectorizedFinancialFunction(
+    {
+      id: "pmt",
+      canonicalName: "PMT",
+      category: "financial",
+      localizedNames: {
+        en: ["PMT"],
+        fr: ["VPM"],
+      },
+      parameters: [
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+        { kind: "approx-number", optional: true, defaultValue: 0 },
+        { kind: "approx-number", optional: true, defaultValue: 0 },
+      ],
+    },
+    ([rate, nper, pv, fv, type], ctx) => {
+      if (rate === 0) {
+        if (nper === 0) return new SpreadsheetError(ErrorType.DIV0);
+        return toFiniteNumericResult(-((pv as number) + (fv as number)) / (nper as number), ctx);
       }
-      const rate = evaluate(args[0], ctx);
-      const nper = evaluate(args[1], ctx);
-      const pmt = evaluate(args[2], ctx);
-      const fv = args.length >= 4 ? evaluate(args[3], ctx) : ctx.numeric.fromNumber(0);
-      const type = args.length >= 5 ? evaluate(args[4], ctx) : ctx.numeric.fromNumber(0);
 
-      return liftQuinaryApproxArgs(rate, nper, pmt, fv, type, ctx, (
-        rateValue,
-        nperValue,
-        pmtValue,
-        fvValue,
-        typeValue,
-      ) => {
-        const result = rateValue === 0
-          ? -pmtValue * nperValue - fvValue
-          : -(pmtValue
-            * (1 + rateValue * typeValue)
-            * ((1 - Math.pow(1 + rateValue, -nperValue)) / rateValue)
-            + fvValue * Math.pow(1 + rateValue, -nperValue));
-        return toFiniteNumericResult(result, ctx);
-      });
+      const factor = Math.pow(1 + (rate as number), nper as number);
+      const denom = (1 + (rate as number) * (type as number)) * (factor - 1);
+      if (denom === 0) return new SpreadsheetError(ErrorType.DIV0);
+      const result = -(((pv as number) * factor + (fv as number)) * (rate as number)) / denom;
+      return toFiniteNumericResult(result, ctx);
     },
-  },
-  {
-    id: "fv",
-    canonicalName: "FV",
-    category: "financial",
-    localizedNames: {
-      en: ["FV"],
-      fr: ["VC"],
+  ),
+  defineVectorizedFinancialFunction(
+    {
+      id: "nper",
+      canonicalName: "NPER",
+      category: "financial",
+      localizedNames: {
+        en: ["NPER"],
+        fr: ["NPM"],
+      },
+      parameters: [
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+        { kind: "approx-number", optional: true, defaultValue: 0 },
+        { kind: "approx-number", optional: true, defaultValue: 0 },
+      ],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 3 || args.length > 5) {
-        return new SpreadsheetError(ErrorType.VALUE);
+    ([rate, pmt, pv, fv, type], ctx) => {
+      if (rate === 0) {
+        if (pmt === 0) return new SpreadsheetError(ErrorType.DIV0);
+        return toFiniteNumericResult(-((pv as number) + (fv as number)) / (pmt as number), ctx);
       }
-      const rate = evaluate(args[0], ctx);
-      const nper = evaluate(args[1], ctx);
-      const pmt = evaluate(args[2], ctx);
-      const pv = args.length >= 4 ? evaluate(args[3], ctx) : ctx.numeric.fromNumber(0);
-      const type = args.length >= 5 ? evaluate(args[4], ctx) : ctx.numeric.fromNumber(0);
 
-      return liftQuinaryApproxArgs(rate, nper, pmt, pv, type, ctx, (
-        rateValue,
-        nperValue,
-        pmtValue,
-        pvValue,
-        typeValue,
-      ) => {
-        const result = rateValue === 0
-          ? -pmtValue * nperValue - pvValue
-          : -(pmtValue
-            * (1 + rateValue * typeValue)
-            * ((Math.pow(1 + rateValue, nperValue) - 1) / rateValue)
-            + pvValue * Math.pow(1 + rateValue, nperValue));
-        return toFiniteNumericResult(result, ctx);
-      });
-    },
-  },
-  {
-    id: "pmt",
-    canonicalName: "PMT",
-    category: "financial",
-    localizedNames: {
-      en: ["PMT"],
-      fr: ["VPM"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 3 || args.length > 5) {
-        return new SpreadsheetError(ErrorType.VALUE);
+      const adjustedPmt = (pmt as number) * (1 + (rate as number) * (type as number)) / (rate as number);
+      const numerator = -(fv as number) + adjustedPmt;
+      const denominator = (pv as number) + adjustedPmt;
+      if (denominator === 0 || numerator / denominator <= 0) {
+        return new SpreadsheetError(ErrorType.NUM);
       }
-      const rate = evaluate(args[0], ctx);
-      const nper = evaluate(args[1], ctx);
-      const pv = evaluate(args[2], ctx);
-      const fv = args.length >= 4 ? evaluate(args[3], ctx) : ctx.numeric.fromNumber(0);
-      const type = args.length >= 5 ? evaluate(args[4], ctx) : ctx.numeric.fromNumber(0);
-
-      return liftQuinaryApproxArgs(rate, nper, pv, fv, type, ctx, (
-        rateValue,
-        nperValue,
-        pvValue,
-        fvValue,
-        typeValue,
-      ) => {
-        if (rateValue === 0) {
-          if (nperValue === 0) return new SpreadsheetError(ErrorType.DIV0);
-          return toFiniteNumericResult(-(pvValue + fvValue) / nperValue, ctx);
-        }
-
-        const factor = Math.pow(1 + rateValue, nperValue);
-        const denom = (1 + rateValue * typeValue) * (factor - 1);
-        if (denom === 0) return new SpreadsheetError(ErrorType.DIV0);
-        const result = -((pvValue * factor + fvValue) * rateValue) / denom;
-        return toFiniteNumericResult(result, ctx);
-      });
+      const result = Math.log(numerator / denominator) / Math.log(1 + (rate as number));
+      return toFiniteNumericResult(result, ctx);
     },
-  },
-  {
-    id: "nper",
-    canonicalName: "NPER",
-    category: "financial",
-    localizedNames: {
-      en: ["NPER"],
-      fr: ["NPM"],
+  ),
+  defineVectorizedFinancialFunction(
+    {
+      id: "rri",
+      canonicalName: "RRI",
+      category: "financial",
+      localizedNames: {
+        en: ["RRI"],
+        fr: ["RRI"],
+      },
+      parameters: [
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+      ],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 3 || args.length > 5) {
-        return new SpreadsheetError(ErrorType.VALUE);
+    ([nper, pv, fv], ctx) => {
+      if ((nper as number) <= 0 || (pv as number) === 0) {
+        return new SpreadsheetError(ErrorType.NUM);
       }
-      const rate = evaluate(args[0], ctx);
-      const pmt = evaluate(args[1], ctx);
-      const pv = evaluate(args[2], ctx);
-      const fv = args.length >= 4 ? evaluate(args[3], ctx) : ctx.numeric.fromNumber(0);
-      const type = args.length >= 5 ? evaluate(args[4], ctx) : ctx.numeric.fromNumber(0);
-
-      return liftQuinaryApproxArgs(rate, pmt, pv, fv, type, ctx, (
-        rateValue,
-        pmtValue,
-        pvValue,
-        fvValue,
-        typeValue,
-      ) => {
-        if (rateValue === 0) {
-          if (pmtValue === 0) return new SpreadsheetError(ErrorType.DIV0);
-          return toFiniteNumericResult(-(pvValue + fvValue) / pmtValue, ctx);
-        }
-
-        const adjustedPmt = pmtValue * (1 + rateValue * typeValue) / rateValue;
-        const numerator = -fvValue + adjustedPmt;
-        const denominator = pvValue + adjustedPmt;
-        if (denominator === 0 || numerator / denominator <= 0) {
-          return new SpreadsheetError(ErrorType.NUM);
-        }
-        const result = Math.log(numerator / denominator) / Math.log(1 + rateValue);
-        return toFiniteNumericResult(result, ctx);
-      });
-    },
-  },
-  {
-    id: "rri",
-    canonicalName: "RRI",
-    category: "financial",
-    localizedNames: {
-      en: ["RRI"],
-      fr: ["RRI"],
-    },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 3) {
-        return new SpreadsheetError(ErrorType.VALUE);
+      const ratio = (fv as number) / (pv as number);
+      if (ratio < 0) {
+        return new SpreadsheetError(ErrorType.NUM);
       }
-      const nper = evaluate(args[0], ctx);
-      const pv = evaluate(args[1], ctx);
-      const fv = evaluate(args[2], ctx);
 
-      return liftTernaryApproxArgs(nper, pv, fv, ctx, (nperValue, pvValue, fvValue) => {
-        if (nperValue <= 0 || pvValue === 0) {
-          return new SpreadsheetError(ErrorType.NUM);
-        }
-        const ratio = fvValue / pvValue;
-        if (ratio < 0) {
-          return new SpreadsheetError(ErrorType.NUM);
-        }
-
-        return toFiniteNumericResult(Math.pow(ratio, 1 / nperValue) - 1, ctx);
-      });
+      return toFiniteNumericResult(Math.pow(ratio, 1 / (nper as number)) - 1, ctx);
     },
-  },
+  ),
   {
     id: "fvschedule",
     canonicalName: "FVSCHEDULE",
@@ -346,7 +230,7 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
 
       const principalResult = evaluate(args[0], ctx);
 
-      // Collect the schedule values
+      // Collect the schedule values once; only the principal is vectorized.
       const scheduleArg = args[1];
       const scheduleResult = evaluate(scheduleArg, ctx);
       if (isError(scheduleResult)) return scheduleResult;
@@ -381,135 +265,113 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
         toFiniteNumericResult(principalValue * growthFactor, ctx));
     },
   },
-  {
-    id: "sln",
-    canonicalName: "SLN",
-    category: "financial",
-    localizedNames: {
-      en: ["SLN"],
-      fr: ["AMORLIN"],
+  defineVectorizedFinancialFunction(
+    {
+      id: "sln",
+      canonicalName: "SLN",
+      category: "financial",
+      localizedNames: {
+        en: ["SLN"],
+        fr: ["AMORLIN"],
+      },
+      parameters: [
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+      ],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 3) {
-        return new SpreadsheetError(ErrorType.VALUE);
+    ([cost, salvage, life], ctx) => {
+      if (life === 0) {
+        return new SpreadsheetError(ErrorType.DIV0);
       }
-      const cost = evaluate(args[0], ctx);
-      const salvage = evaluate(args[1], ctx);
-      const life = evaluate(args[2], ctx);
 
-      return liftTernaryApproxArgs(cost, salvage, life, ctx, (costValue, salvageValue, lifeValue) => {
-        if (lifeValue === 0) {
-          return new SpreadsheetError(ErrorType.DIV0);
-        }
-
-        return toFiniteNumericResult((costValue - salvageValue) / lifeValue, ctx);
-      });
+      return toFiniteNumericResult(((cost as number) - (salvage as number)) / (life as number), ctx);
     },
-  },
-  {
-    id: "syd",
-    canonicalName: "SYD",
-    category: "financial",
-    localizedNames: {
-      en: ["SYD"],
-      fr: ["SYD"],
+  ),
+  defineVectorizedFinancialFunction(
+    {
+      id: "syd",
+      canonicalName: "SYD",
+      category: "financial",
+      localizedNames: {
+        en: ["SYD"],
+        fr: ["SYD"],
+      },
+      parameters: [
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+      ],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 4) {
-        return new SpreadsheetError(ErrorType.VALUE);
+    ([cost, salvage, life, period], ctx) => {
+      if ((life as number) <= 0 || (period as number) < 1 || (period as number) > (life as number)) {
+        return new SpreadsheetError(ErrorType.NUM);
       }
-      const cost = evaluate(args[0], ctx);
-      const salvage = evaluate(args[1], ctx);
-      const life = evaluate(args[2], ctx);
-      const per = evaluate(args[3], ctx);
 
-      return liftQuaternaryApproxArgs(
-        cost,
-        salvage,
-        life,
-        per,
-        ctx,
-        (costValue, salvageValue, lifeValue, periodValue) => {
-          if (lifeValue <= 0 || periodValue < 1 || periodValue > lifeValue) {
-            return new SpreadsheetError(ErrorType.NUM);
-          }
-
-          const denom = (lifeValue * (lifeValue + 1)) / 2;
-          const result = ((costValue - salvageValue) * (lifeValue - periodValue + 1)) / denom;
-          return toFiniteNumericResult(result, ctx);
-        },
-      );
+      const denom = ((life as number) * ((life as number) + 1)) / 2;
+      const result = (((cost as number) - (salvage as number)) * ((life as number) - (period as number) + 1)) / denom;
+      return toFiniteNumericResult(result, ctx);
     },
-  },
-  {
-    id: "dollarde",
-    canonicalName: "DOLLARDE",
-    category: "financial",
-    localizedNames: {
-      en: ["DOLLARDE"],
-      fr: ["CTRAV"],
+  ),
+  defineVectorizedFinancialFunction(
+    {
+      id: "dollarde",
+      canonicalName: "DOLLARDE",
+      category: "financial",
+      localizedNames: {
+        en: ["DOLLARDE"],
+        fr: ["CTRAV"],
+      },
+      parameters: [
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+      ],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 2) {
-        return new SpreadsheetError(ErrorType.VALUE);
-      }
-      const fractionalDollar = evaluate(args[0], ctx);
-      const fractionRaw = evaluate(args[1], ctx);
+    ([fractionalDollar, fraction], ctx) => {
+      const n = Math.floor(fraction as number);
+      if (n < 0) return new SpreadsheetError(ErrorType.NUM);
+      if (n === 0) return new SpreadsheetError(ErrorType.DIV0);
 
-      return liftBinaryApproxArgs(
-        fractionalDollar,
-        fractionRaw,
-        ctx,
-        (fractionalDollarValue, fractionValue) => {
-          const n = Math.floor(fractionValue);
-          if (n < 0) return new SpreadsheetError(ErrorType.NUM);
-          if (n === 0) return new SpreadsheetError(ErrorType.DIV0);
+      const intPart = Math.trunc(fractionalDollar as number);
+      const fracPart = (fractionalDollar as number) - intPart;
 
-          const intPart = Math.trunc(fractionalDollarValue);
-          const fracPart = fractionalDollarValue - intPart;
+      const d = Math.floor(Math.log10(n)) + 1;
+      const scale = Math.pow(10, d);
+      const numerator = Math.round(fracPart * scale);
+      const result = intPart + numerator / n;
 
-          // Number of digits needed: floor(log10(n)) + 1
-          const d = Math.floor(Math.log10(n)) + 1;
-          const scale = Math.pow(10, d);
-          const numerator = Math.round(fracPart * scale);
-          const result = intPart + numerator / n;
-
-          return toFiniteNumericResult(result, ctx);
-        },
-      );
+      return toFiniteNumericResult(result, ctx);
     },
-  },
-  {
-    id: "dollarfr",
-    canonicalName: "DOLLARFR",
-    category: "financial",
-    localizedNames: {
-      en: ["DOLLARFR"],
-      fr: ["FRACLIGNE"],
+  ),
+  defineVectorizedFinancialFunction(
+    {
+      id: "dollarfr",
+      canonicalName: "DOLLARFR",
+      category: "financial",
+      localizedNames: {
+        en: ["DOLLARFR"],
+        fr: ["FRACLIGNE"],
+      },
+      parameters: [
+        { kind: "approx-number" },
+        { kind: "approx-number" },
+      ],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 2) {
-        return new SpreadsheetError(ErrorType.VALUE);
-      }
-      const decimalDollar = evaluate(args[0], ctx);
-      const fractionRaw = evaluate(args[1], ctx);
+    ([decimalDollar, fraction], ctx) => {
+      const n = Math.floor(fraction as number);
+      if (n < 0) return new SpreadsheetError(ErrorType.NUM);
+      if (n === 0) return new SpreadsheetError(ErrorType.DIV0);
 
-      return liftBinaryApproxArgs(decimalDollar, fractionRaw, ctx, (decimalDollarValue, fractionValue) => {
-        const n = Math.floor(fractionValue);
-        if (n < 0) return new SpreadsheetError(ErrorType.NUM);
-        if (n === 0) return new SpreadsheetError(ErrorType.DIV0);
+      const intPart = Math.trunc(decimalDollar as number);
+      const fracPart = (decimalDollar as number) - intPart;
 
-        const intPart = Math.trunc(decimalDollarValue);
-        const fracPart = decimalDollarValue - intPart;
+      const d = Math.floor(Math.log10(n)) + 1;
+      const scale = Math.pow(10, d);
+      const numerator = fracPart * n;
+      const result = intPart + numerator / scale;
 
-        // Number of digits needed: floor(log10(n)) + 1
-        const d = Math.floor(Math.log10(n)) + 1;
-        const scale = Math.pow(10, d);
-        const numerator = fracPart * n;
-        const result = intPart + numerator / scale;
-
-        return toFiniteNumericResult(result, ctx);
-      });
+      return toFiniteNumericResult(result, ctx);
     },
-  },
+  ),
 ];
