@@ -1,6 +1,8 @@
 # ENG-1 — Engineering: Base Conversion, Bit Ops, CONVERT, Bessel, Error, Delta/Gestep (Unsupported)
 
-This batch scopes 28 Excel engineering functions that `msheet` does not implement today. The audit is forward-looking: it captures the vendor baseline and the contract that a future conformity-harness round must enforce. Nothing below describes the current engine — every reference is to Microsoft Excel Support / Learn (with a few Google Sheets fallbacks where MS URLs were unreachable at time of writing). The base-conversion and bit-op sections lean heavily on two's-complement semantics, because that is the single highest-density source of subtle bugs when reimplementing the family from scratch.
+Historical note: the functions in this batch have since landed across [batch-10-engineering-base-conversion.md](../formula-function-conformity-audit/batch-10-engineering-base-conversion.md), [batch-11-engineering-bitwise-step.md](../formula-function-conformity-audit/batch-11-engineering-bitwise-step.md), [batch-17-math-special.md](../formula-function-conformity-audit/batch-17-math-special.md), [batch-22-engineering-convert.md](../formula-function-conformity-audit/batch-22-engineering-convert.md), and [batch-27-engineering-bessel.md](../formula-function-conformity-audit/batch-27-engineering-bessel.md). Keep this file as archived source research only.
+
+This batch scopes 28 Excel engineering functions as a forward-looking research set from before implementation. Nothing below describes the current engine — every reference is to Microsoft Excel Support / Learn (with a few Google Sheets fallbacks where MS URLs were unreachable at time of writing). The base-conversion and bit-op sections lean heavily on two's-complement semantics, because that is the single highest-density source of subtle bugs when reimplementing the family from scratch.
 
 ## Summary
 

@@ -1,15 +1,17 @@
 # FIN-2 — Financial: Depreciation + Dollar Fraction (Unsupported)
 
+Historical note: most of this batch has since shipped. Current implementation evidence lives in [batch-18-financial-foundations.md](../formula-function-conformity-audit/batch-18-financial-foundations.md) for `SLN` / `SYD` / `DOLLARDE` / `DOLLARFR` and in [batch-25-financial-depreciation.md](../formula-function-conformity-audit/batch-25-financial-depreciation.md) for `DB` / `DDB` / `VDB`. The remaining open tail from this file is mainly the French-fiscal `AMORDEGRC` / `AMORLINC` pair.
+
 This batch captures forward-looking vendor-baseline evidence for nine Excel
-financial functions that are **not** currently implemented in `msheet`:
+financial functions from the pre-implementation research snapshot:
 `SLN`, `DB`, `DDB`, `SYD`, `VDB`, `AMORDEGRC`, `AMORLINC`, `DOLLARDE`,
 and `DOLLARFR`. Seven are classical asset-depreciation helpers (including
 two French-fiscal-convention variants), and two handle fractional-dollar
 securities-pricing conversion. Nothing here describes engine behavior;
 every row is sourced from Microsoft's official function references (with
 Google Sheets used as secondary only where MS docs are visibly incomplete,
-and explicitly labeled otherwise). These specs will later seed concrete
-conformity-harness cases once the functions are implemented.
+and explicitly labeled otherwise). These specs are kept as vendor-contract
+research for the still-open tail and as archival context for the shipped subset.
 
 ## Summary
 
@@ -244,10 +246,9 @@ Not documented.
 - `VDB(2400, 300, 10, 0, 0.875, 1.5)` → `315` (MS example; fractional
   `end_period` and custom `factor`).
 - `VDB(2400, 300, 10, 6, 10, 2, TRUE)` → declining-balance-only result;
-  expect **larger** residual vs `no_switch = FALSE` case on same range
-  (MS example pair — the docs publish both side-by-side:
-  `VDB(2400, 300, 10, 6, 10)` = `315.00` and
-  `VDB(2400, 300, 10, 6, 10, 2, TRUE)` ≈ `392.64`).
+  expect the standard declining-balance accumulation on that interval
+  (`329.15`), not the older copied `392.64` note that was later identified
+  as stale documentation drift.
 
 ## AMORDEGRC
 

@@ -1,6 +1,8 @@
 # TEXT — Modern Text + Legacy Byte/DBCS (Unsupported)
 
-Forward-looking specification for 25 text-family functions that are **not yet implemented** in the `msheet` engine. The batch mixes three origins:
+Historical note: much of the "modern text" subset here has since shipped. Current implementation evidence lives in [batch-19-lookup-formula-text.md](../formula-function-conformity-audit/batch-19-lookup-formula-text.md) for earlier modern text follow-ons and [batch-28-text-regex.md](../formula-function-conformity-audit/batch-28-text-regex.md) for `REGEX*` and `BAHTTEXT`. This file now mainly acts as archived source research for the still-open `JOIN` / `SPLIT` / `TRANSLATE` lane and the roadmap-excluded legacy byte / DBCS surface.
+
+Forward-looking specification for 25 text-family functions from the pre-implementation research set. The batch mixes three origins:
 
 1. **Excel-native modern text** (Excel 365, 2022–2024 waves): `TEXTAFTER`, `TEXTBEFORE`, `TEXTJOIN`, `TEXTSPLIT`, `UNICHAR`, `UNICODE`, `VALUETOTEXT`, `BAHTTEXT`, `TRANSLATE`, `REGEXTEST`, `REGEXEXTRACT`, `REGEXREPLACE`.
 2. **Google-baseline** (Sheets-only or Sheets-first): `SPLIT`, `JOIN`, `REGEXMATCH` (Excel has no direct equivalent at time of writing; `REGEXEXTRACT`/`REGEXREPLACE` exist in both, `REGEXTEST` is Excel 2024+).

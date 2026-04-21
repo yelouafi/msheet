@@ -1,6 +1,8 @@
 # DB-1 — Database (D*) Aggregation over Criteria Range (Unsupported)
 
-This document is a forward-looking specification for Excel's Database family of functions (the "D*" functions) so they can later drive conformity-harness cases. **None of these functions are implemented in `msheet` today.** The entire batch shares a single calling contract — `D<Agg>(database, field, criteria)` — so the interesting design surface is the shared criteria-range machinery (wildcards, comparison operators, computed criteria) plus per-aggregate semantics. We therefore capture the shared contract once, then describe each aggregate's variation.
+Historical note: this batch has since shipped in the engine. Current implementation evidence lives in [batch-29-database.md](../formula-function-conformity-audit/batch-29-database.md); keep this file only as archived vendor-contract research.
+
+This document is a forward-looking specification for Excel's Database family of functions (the "D*" functions) that was originally assembled before implementation. The entire batch shares a single calling contract — `D<Agg>(database, field, criteria)` — so the interesting design surface is the shared criteria-range machinery (wildcards, comparison operators, computed criteria) plus per-aggregate semantics. We therefore capture the shared contract once, then describe each aggregate's variation.
 
 Vendor baseline for every function below is **Microsoft Excel**; Google Sheets follows the same contract and is noted only where it diverges.
 

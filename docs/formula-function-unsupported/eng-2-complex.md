@@ -1,6 +1,8 @@
 # ENG-2 — Engineering: Complex Number Operations (Unsupported)
 
-This batch documents Microsoft Excel's engineering-category complex-number functions as a **forward-looking specification** for future conformity-harness cases. None of these functions are implemented in the msheet engine today; this doc captures the intended vendor-parity behaviour (Excel primary, Google Sheets secondary) so harness fixtures can be authored before the implementation lands.
+Historical note: the main `COMPLEX` / `IM*` surface in this file has since shipped in [batch-23-engineering-complex-core.md](../formula-function-conformity-audit/batch-23-engineering-complex-core.md) and [batch-26-engineering-complex-advanced.md](../formula-function-conformity-audit/batch-26-engineering-complex-advanced.md). Keep this file for archived vendor notes such as the `IMLOG` non-function clarification and the Google-only `IMCOTH` / `IMTANH` provenance.
+
+This batch documents Microsoft Excel's engineering-category complex-number functions as a **forward-looking specification** that was originally assembled before the implementation landed. It captures the intended vendor-parity behaviour (Excel primary, Google Sheets secondary) so harness fixtures can be authored from vendor contracts rather than from the current engine.
 
 Across this batch, Excel represents complex numbers as **text strings** in the form `"x+yi"` or `"x+yj"` (e.g. `"3+4i"`, `"-2-1.5j"`). Real-only values may appear as `"3"` or `"3+0i"`. Every binary or variadic function requires **consistent suffix choice** across its complex-text inputs — mixing `i` and `j` in the same call is an error. Constructor `COMPLEX` accepts an optional `[suffix]` argument; IM* functions have no suffix parameter and return a string that uses whichever suffix appeared in the input (defaulting to `i` for `COMPLEX` when the argument is omitted). All input suffixes must be lowercase `i`/`j`; uppercase `I`/`J` is not accepted.
 

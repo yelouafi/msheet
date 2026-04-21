@@ -1,13 +1,13 @@
 # Unsupported-Function Evidence Set
 
-Forward-looking spec/evidence for Excel and Google Sheets worksheet functions that `msheet` does **not** implement yet.
+Forward-looking spec/evidence for Excel and Google Sheets worksheet functions that were **unsupported when these research notes were written**. Some entries have since shipped; consult [`FORMULA_GAP_REPORT.md`](../../FORMULA_GAP_REPORT.md) for current status.
 
 ## Purpose and Scope
 
-- Goal: produce precise, vendor-grounded specs for every currently-unimplemented function, so we can later add matching conformity-harness cases in [`src/engine/formula/__tests__/conformity-audit/`](../../src/engine/formula/__tests__/conformity-audit).
-- This set is **separate** from the implemented-function audit under [`docs/formula-function-conformity-audit/`](../formula-function-conformity-audit). The implemented-function docs describe current engine behavior; these docs describe vendor contracts only and do **not** reference the current engine, test coverage, or implementation status beyond "not implemented today."
+- Goal: produce precise, vendor-grounded specs for functions that were not yet implemented at the time of research, so we can later add matching conformity-harness cases in [`src/engine/formula/__tests__/conformity-audit/`](../../src/engine/formula/__tests__/conformity-audit).
+- This set is **separate** from the implemented-function audit under [`docs/formula-function-conformity-audit/`](../formula-function-conformity-audit). The implemented-function docs describe current engine behavior; these docs are source research and may be partly historical where later batches have already landed.
 - Top-level planning doc remains [`FORMULA_GAP_REPORT.md`](../../FORMULA_GAP_REPORT.md). This evidence set is supporting material, not a competing roadmap.
-- Inventory drawn from the "missing" cells of the `FORMULA_GAP_REPORT.md` category tables as of the audit snapshot date.
+- Inventory was originally drawn from the "missing" cells of the `FORMULA_GAP_REPORT.md` category tables as of the audit snapshot date. That means some per-function sections below are now superseded rather than still-open gaps.
 
 ## Source Policy
 
@@ -36,7 +36,7 @@ Each batch doc follows the same schema so later harness authors can treat these 
 
 ## Batch Index
 
-Target coverage across the batches is roughly 350+ worksheet functions spread across the categories where `msheet` currently has gaps.
+Target coverage across the batches is roughly 350+ worksheet functions spread across the categories where `msheet` had gaps when this evidence archive was assembled.
 
 | Batch | Scope | Count | Vendor Mix | Doc |
 | --- | --- | ---: | --- | --- |
@@ -55,6 +55,23 @@ Target coverage across the batches is roughly 350+ worksheet functions spread ac
 | TEXT | Modern text + legacy byte-count / DBCS (latter flagged roadmap-excluded) | 25 | Mixed Excel + Google | [text-modern-legacy.md](text-modern-legacy.md) |
 | CONV | Conversion / parsing / formatting | 10 | Excel + Google `TO_*` family | [conversion-parsing.md](conversion-parsing.md) |
 | WEB | Web / External / Google-specific (network and host-coupled) | 17 | Mixed Excel + Google | [web-external.md](web-external.md) |
+
+## Superseded Since Initial Research
+
+The following unsupported-research batches are now partly or fully superseded by implemented-function audit docs:
+
+- `fin-1-tvm-cashflow.md` -> [batch-18-financial-foundations.md](../formula-function-conformity-audit/batch-18-financial-foundations.md) and [batch-20-financial-tvm-follow-ons.md](../formula-function-conformity-audit/batch-20-financial-tvm-follow-ons.md) for the shipped `FV` / `PV` / `PMT` / `NPER` / `RRI` / `FVSCHEDULE` / `PPMT` / `IPMT` / `ISPMT` / `EFFECT` / `NOMINAL` / `PDURATION` / `NPV` subset
+- `fin-2-depreciation.md` -> [batch-18-financial-foundations.md](../formula-function-conformity-audit/batch-18-financial-foundations.md) and [batch-25-financial-depreciation.md](../formula-function-conformity-audit/batch-25-financial-depreciation.md) for the shipped `SLN` / `SYD` / `DOLLARDE` / `DOLLARFR` / `DB` / `DDB` / `VDB` subset
+- `db-1-database.md` -> [batch-29-database.md](../formula-function-conformity-audit/batch-29-database.md)
+- `ref-info-lambda.md` -> [batch-19-lookup-formula-text.md](../formula-function-conformity-audit/batch-19-lookup-formula-text.md) for `LOOKUP` and `FORMULATEXT`
+- `array-matrix-misc.md` -> [batch-5-lookup-arrays.md](../formula-function-conformity-audit/batch-5-lookup-arrays.md), [batch-12-statistics-core.md](../formula-function-conformity-audit/batch-12-statistics-core.md), [batch-21-array-reducers.md](../formula-function-conformity-audit/batch-21-array-reducers.md), [batch-24-matrix-algebra.md](../formula-function-conformity-audit/batch-24-matrix-algebra.md), and [batch-30-statistics-trend.md](../formula-function-conformity-audit/batch-30-statistics-trend.md) for the now-shipped array, matrix, regression-array, and reducer subset
+- `eng-1-base-bit-special.md` -> [batch-10-engineering-base-conversion.md](../formula-function-conformity-audit/batch-10-engineering-base-conversion.md), [batch-11-engineering-bitwise-step.md](../formula-function-conformity-audit/batch-11-engineering-bitwise-step.md), [batch-17-math-special.md](../formula-function-conformity-audit/batch-17-math-special.md), [batch-22-engineering-convert.md](../formula-function-conformity-audit/batch-22-engineering-convert.md), [batch-27-engineering-bessel.md](../formula-function-conformity-audit/batch-27-engineering-bessel.md)
+- `eng-2-complex.md` -> [batch-23-engineering-complex-core.md](../formula-function-conformity-audit/batch-23-engineering-complex-core.md), [batch-26-engineering-complex-advanced.md](../formula-function-conformity-audit/batch-26-engineering-complex-advanced.md)
+- `stat-2-distributions-a.md` and `stat-3-distributions-b.md` -> [batch-31-statistics-distributions-core.md](../formula-function-conformity-audit/batch-31-statistics-distributions-core.md) for the shipped `BINOM*`, `EXPON*`, `NORM*`, `GAUSS`, `PHI`, and `POISSON*` subset
+- `stat-4-regression-forecast-variance.md` -> [batch-14-statistics-regression.md](../formula-function-conformity-audit/batch-14-statistics-regression.md), [batch-15-statistics-descriptive.md](../formula-function-conformity-audit/batch-15-statistics-descriptive.md), [batch-20-financial-tvm-follow-ons.md](../formula-function-conformity-audit/batch-20-financial-tvm-follow-ons.md), [batch-21-array-reducers.md](../formula-function-conformity-audit/batch-21-array-reducers.md), and [batch-30-statistics-trend.md](../formula-function-conformity-audit/batch-30-statistics-trend.md) for the shipped subsets
+- `text-modern-legacy.md` -> [batch-19-lookup-formula-text.md](../formula-function-conformity-audit/batch-19-lookup-formula-text.md) for older modern text follow-ons, plus [batch-28-text-regex.md](../formula-function-conformity-audit/batch-28-text-regex.md) for `REGEX*` and `BAHTTEXT`
+
+Batch counts above should therefore be read as **historical research coverage**, not as a current list of missing functions.
 
 ## Cross-Cutting Findings
 
@@ -117,7 +134,7 @@ Several functions are effectively **not** harness-testable in the current headle
 - `STOCKHISTORY` — requires Microsoft 365 live market-data service.
 - `INFO` — OS/host-specific.
 - `GETPIVOTDATA` — requires materialized PivotTable.
-- `CELL`, `SHEETS`, `FORMULATEXT`, `ISFORMULA` — need workbook-model hooks beyond cell values.
+- `CELL`, `SHEETS`, `ISFORMULA` — need workbook-model hooks beyond cell values.
 - Most of batch WEB: `WEBSERVICE`, `GOOGLEFINANCE`, `GOOGLETRANSLATE`, `DETECTLANGUAGE`, `IMAGE`, `IMPORTDATA`, `IMPORTFEED`, `IMPORTHTML`, `IMPORTRANGE`, `IMPORTXML`, `QUERY`, `SPARKLINE`, `AI`.
 - Pure-syntactic exceptions in WEB that **are** harness-feasible today: `ENCODEURL`, `ISURL`, and (with an XPath engine) `FILTERXML`.
 
@@ -135,15 +152,15 @@ Cleanly-Google-only functions that will need a Google-compat profile when harnes
 
 - `AVERAGE.WEIGHTED`, `MARGINOFERROR` (STAT-1).
 - `ISDATE`, `ISEMAIL` (REF/INFO/LAMBDA).
-- `ARRAYFORMULA`, `ARRAY_CONSTRAIN`, `FLATTEN`, `SORTN` (ARRAY/MATRIX/MISC).
-- `SPLIT`, `JOIN`, `REGEXEXTRACT`, `REGEXMATCH`, `REGEXREPLACE` (TEXT).
+- `ARRAYFORMULA`, `SORTN` (ARRAY/MATRIX/MISC).
+- `SPLIT`, `JOIN` (TEXT).
 - `IMCOTH`, `IMTANH` (ENG-2).
 - `TO_DATE`, `TO_DOLLARS`, `TO_PERCENT`, `TO_PURE_NUMBER`, `TO_TEXT` (CONV).
 - `AI`, `DETECTLANGUAGE`, `GOOGLEFINANCE`, `GOOGLETRANSLATE`, `IMPORTDATA`, `IMPORTFEED`, `IMPORTHTML`, `IMPORTRANGE`, `IMPORTXML`, `ISURL`, `QUERY`, `SPARKLINE` (WEB).
 
 ### Regex flavor split
 
-Excel 365 `REGEXTEST` family uses PCRE2; Google `REGEX*` uses RE2. Picking one for `msheet` is a design decision that must precede harness authoring for the text regex surface.
+Excel 365 `REGEXTEST` family uses PCRE2, while Google `REGEX*` uses RE2. `msheet` now ships the current regex lane behind a JavaScript `RegExp` compatibility shim, so the open work is no longer "pick a flavor" but rather deciding whether to pursue fuller PCRE2 parity later. See [batch-28-text-regex.md](../formula-function-conformity-audit/batch-28-text-regex.md) for the current supported surface.
 
 ### Non-error `#N/A` as a return value
 

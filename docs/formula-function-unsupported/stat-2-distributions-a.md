@@ -1,13 +1,15 @@
 # STAT-2 — Statistical Distributions A (Beta, Binom, Chi-square, Confidence, Exponential, F, Fisher, Gamma, Gauss) (Unsupported)
 
+Historical note: the `BINOM*`, `EXPON*`, and `GAUSS` subset covered here has since shipped in [batch-31-statistics-distributions-core.md](../formula-function-conformity-audit/batch-31-statistics-distributions-core.md). The remaining sections are still useful as source research for the not-yet-implemented tail.
+
 This batch captures forward-looking vendor-baseline evidence for 40 Excel
-statistical distribution helpers that are **not** currently implemented
-in `msheet`: the Beta, Binomial, Chi-square, Confidence-interval,
+statistical distribution helpers from the pre-implementation research set:
+the Beta, Binomial, Chi-square, Confidence-interval,
 Exponential, F, Fisher, Gamma, and Gauss families. Nothing here describes
 engine behavior; every entry is sourced from Microsoft Excel's official
 function references (Google Sheets / other sources are used only where
 explicitly labeled). These specs will later seed concrete
-conformity-harness cases once the functions are implemented.
+conformity-harness cases for whatever portion of the family is still open.
 
 Many entries in this batch have both a legacy name (e.g. `BETADIST`,
 `CHIDIST`, `FDIST`, `GAMMADIST`, `CRITBINOM`, `CONFIDENCE`, `EXPONDIST`,

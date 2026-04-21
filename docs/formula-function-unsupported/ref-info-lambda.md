@@ -1,11 +1,13 @@
 # REF/INFO/LAMBDA — Lookup & Reference, Information, and LAMBDA (Unsupported)
 
+Historical note: parts of this batch have since shipped. Current implementation evidence for `LOOKUP` and `FORMULATEXT` lives in [batch-19-lookup-formula-text.md](../formula-function-conformity-audit/batch-19-lookup-formula-text.md). This file remains useful as archived vendor research for the still-open host-coupled and service-coupled tail.
+
 This document specifies the vendor-baseline behavior of 21 Excel / Google Sheets functions
 across three categories — **Lookup & Reference**, **Logical (LAMBDA family)**, and
-**Information** — that are **not implemented today** in the `msheet` engine. It is
-forward-looking: each entry captures signature, semantics, error contracts, array/spill
-behavior, and 1–3 candidate harness formulas so that future conformity-harness cases can
-be generated consistently.
+**Information** — from the pre-implementation research snapshot. It is
+forward-looking source material: each entry captures signature, semantics, error contracts,
+array/spill behavior, and 1–3 candidate harness formulas so that future conformity-harness
+cases can be generated consistently.
 
 Several of these functions are **host- or UI-coupled**: they depend on workbook state,
 rendering metadata, or external services beyond raw cell values. Those are flagged
@@ -16,7 +18,6 @@ without host integration:
 - `INFO` — depends on OS/environment and Excel build.
 - `SHEETS` — depends on workbook shape (sheet count, hidden sheets).
 - `GETPIVOTDATA` — depends on the presence of a materialized PivotTable.
-- `FORMULATEXT` — depends on access to a cell's raw formula source.
 - `STOCKHISTORY` — external market-data service; Microsoft-365-only.
 - `RTD` — requires a registered COM automation server; effectively **not harness-testable**
   in a headless engine at all.
@@ -576,7 +577,7 @@ without host integration:
   - On a multi-cell reference, behavior matches Excel's implicit-intersection /
     array rules depending on evaluation context.
 - **Host / UI coupling**: **Yes — mild.** Requires a "is this cell's source a formula"
-  hook, the same one `FORMULATEXT` needs.
+  hook, shared with the formula-source plumbing now used by `FORMULATEXT`.
 - **Array / spill behavior**: Scalar per element; lifts over arrays.
 - **Sources**:
   - https://support.microsoft.com/en-us/office/isformula-function-e4d1355f-7121-4ef2-801e-3839bfd6b1e5

@@ -1,6 +1,8 @@
 # ARRAY/MATRIX/MISC — Remaining Array & Spill, Matrix Helpers, MUNIT, PERCENTOF (Unsupported)
 
-This batch documents 22 array/matrix/spill/misc functions that are **not yet implemented** in `msheet`. The set is forward-looking — the specs below will later drive conformity-harness cases; nothing here describes current engine behavior. The batch is explicitly **mixed-vendor**: most entries are Excel 365 dynamic-array helpers (EXPAND, RANDARRAY, TRIMRANGE, ARRAYTOTEXT, PERCENTOF, MUNIT, MMULT/MDETERM/MINVERSE, LINEST/LOGEST/TREND/GROWTH, FREQUENCY, SUMPRODUCT/SUMX2MY2/SUMX2PY2/SUMXMY2), while ARRAYFORMULA, ARRAY_CONSTRAIN, FLATTEN, and SORTN are **Google-Sheets originated** and have no direct Microsoft analogue. Where a function exists in both vendors, the Microsoft baseline is treated as primary and any Google divergences are called out inline.
+Historical note: much of this batch has since shipped. Current implementation evidence is spread across [batch-5-lookup-arrays.md](../formula-function-conformity-audit/batch-5-lookup-arrays.md), [batch-12-statistics-core.md](../formula-function-conformity-audit/batch-12-statistics-core.md), [batch-21-array-reducers.md](../formula-function-conformity-audit/batch-21-array-reducers.md), [batch-24-matrix-algebra.md](../formula-function-conformity-audit/batch-24-matrix-algebra.md), and [batch-30-statistics-trend.md](../formula-function-conformity-audit/batch-30-statistics-trend.md). The main remaining open tail from this research file is now the Google-specific `ARRAYFORMULA` / `SORTN` lane.
+
+This batch documents 22 array/matrix/spill/misc functions from a pre-implementation research snapshot. The set is intentionally mixed-vendor: most entries are Excel 365 dynamic-array helpers (EXPAND, RANDARRAY, TRIMRANGE, ARRAYTOTEXT, PERCENTOF, MUNIT, MMULT/MDETERM/MINVERSE, LINEST/LOGEST/TREND/GROWTH, FREQUENCY, SUMPRODUCT/SUMX2MY2/SUMX2PY2/SUMXMY2), while ARRAYFORMULA, ARRAY_CONSTRAIN, FLATTEN, and SORTN are Google-Sheets originated and have no direct Microsoft analogue. Where a function exists in both vendors, the Microsoft baseline is treated as primary and any Google divergences are called out inline.
 
 ## Summary
 
@@ -775,7 +777,7 @@ Output shape is the trimmed sub-rectangle, preserving relative ordering. Never e
 
 ## Cross-function notes
 
-- **Mixed vendor surface.** Four functions (`ARRAYFORMULA`, `ARRAY_CONSTRAIN`, `FLATTEN`, `SORTN`) have no Microsoft documentation and must be specified against Google Sheets semantics; any conformity harness should gate these on a "Google-compat" test profile.
+- **Mixed vendor surface.** Four functions (`ARRAYFORMULA`, `ARRAY_CONSTRAIN`, `FLATTEN`, `SORTN`) have no Microsoft documentation and must be specified against Google Sheets semantics; `ARRAY_CONSTRAIN` and `FLATTEN` now ship, but all four still belong to a Google-compat profile rather than the pure Excel baseline.
 - **Shape-critical functions.** `FREQUENCY` (`len(bins)+1`), `LINEST` / `LOGEST` (`5 × (k+1)` with `stats=TRUE`), `MUNIT` (`n × n`), `EXPAND` / `RANDARRAY` (`rows × cols`) have deterministic output shapes independent of the data values — these make the strongest harness assertions.
 - **Volatility.** `RANDARRAY` is the only volatile function in the batch; any recalculation-based harness must check "shape + range membership", not literal equality.
 - **Error-code polymorphism.** Shape mismatches surface as `#VALUE!` for `MMULT` / `EXPAND` / `SUMPRODUCT`, but as `#N/A` for `SUMX2MY2` / `SUMX2PY2` / `SUMXMY2` and as `#REF!` for `TREND` / `GROWTH`. The harness must pin each exact error code, not just "is-error".
