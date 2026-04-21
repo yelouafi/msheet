@@ -412,7 +412,7 @@ function resolveBooleanFlag(
   evaluate: EvaluateFn,
   defaultValue: boolean,
 ): boolean | SpreadsheetError {
-  if (!node || node.type === "omittedArgument") return defaultValue;
+  if (!node || node.type === "omitted") return defaultValue;
   const v = evaluate(node, ctx);
   if (isError(v)) return v;
   if (v === null || v === "") return defaultValue;
@@ -442,7 +442,7 @@ function resolveKnownXs(
   evaluate: EvaluateFn,
   n: number,
 ): number[][] | SpreadsheetError {
-  if (!node || node.type === "omittedArgument") {
+  if (!node || node.type === "omitted") {
     const rows: number[][] = [];
     for (let i = 1; i <= n; i++) rows.push([i]);
     return rows;
@@ -660,7 +660,7 @@ function runTrendCore(
 
   // Resolve new_xs. If omitted, predict at the training points.
   let newXsMatrix: { height: number; width: number; rows: number[][] };
-  if (!args[2] || args[2].type === "omittedArgument") {
+  if (!args[2] || args[2].type === "omitted") {
     newXsMatrix = {
       height: design.rows.length,
       width: design.k === 1 ? 1 : design.k,

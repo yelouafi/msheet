@@ -291,6 +291,13 @@ describe("conformity audit: batch 14 statistics regression and dispersion (plann
         },
       ],
       [
+        "LINEST accepts an explicit omitted known_x argument when later flags are supplied",
+        {
+          formula: "=LINEST({2;4;6;8},,FALSE)",
+          expected: matrix([[2, 0]]),
+        },
+      ],
+      [
         "LINEST with const=FALSE forces intercept to zero",
         {
           formula: "=LINEST({2;4;6;8},{1;2;3;4},FALSE)",
@@ -321,6 +328,13 @@ describe("conformity audit: batch 14 statistics regression and dispersion (plann
         },
       ],
       [
+        "LOGEST accepts an explicit omitted known_x argument when later flags are supplied",
+        {
+          formula: "=LOGEST({2;4;8;16},,FALSE)",
+          expected: matrix([[2, 1]]),
+        },
+      ],
+      [
         "LOGEST stats=TRUE returns a 5-row diagnostics grid with r-squared in row 3",
         {
           formula: "=INDEX(LOGEST({2;4;8;16},{1;2;3;4},TRUE,TRUE),3,1)",
@@ -332,6 +346,13 @@ describe("conformity audit: batch 14 statistics regression and dispersion (plann
         {
           formula: "=TREND({2;4;6;8})",
           expected: matrix([[2], [4], [6], [8]]),
+        },
+      ],
+      [
+        "TREND accepts an explicit omitted known_x argument when new_x is supplied",
+        {
+          formula: "=TREND({2;4;6;8},,{5;6})",
+          expected: matrix([[10], [12]]),
         },
       ],
       [
@@ -354,6 +375,13 @@ describe("conformity audit: batch 14 statistics regression and dispersion (plann
         {
           formula: "=GROWTH({2;4;8;16})",
           expected: matrix([[2], [4], [8], [16]]),
+        },
+      ],
+      [
+        "GROWTH accepts an explicit omitted known_x argument when new_x is supplied",
+        {
+          formula: "=GROWTH({2;4;8;16},,{5;6})",
+          expected: matrix([[32], [64]]),
         },
       ],
       [

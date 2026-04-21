@@ -270,7 +270,7 @@ describe("parser", () => {
     }
   });
 
-  it("parses omitted arguments for TAKE, DROP, SEQUENCE, REDUCE, SCAN, TOCOL, and TOROW", () => {
+  it("parses omitted arguments for functions that support skipped optional args", () => {
     const takeAst = parseFormula("TAKE(A1:C3,,2)");
     expect(takeAst.type).toBe("functionCall");
     if (takeAst.type === "functionCall") {
@@ -346,6 +346,61 @@ describe("parser", () => {
         { type: "range" },
         { type: "omitted" },
         { type: "boolean", value: true },
+      ]);
+    }
+
+    const dcountAst = parseFormula("DCOUNT(A1:E8,,G1:G2)");
+    expect(dcountAst.type).toBe("functionCall");
+    if (dcountAst.type === "functionCall") {
+      expect(dcountAst.functionId).toBe("dcount");
+      expect(dcountAst.args).toMatchObject([
+        { type: "range" },
+        { type: "omitted" },
+        { type: "range" },
+      ]);
+    }
+
+    const lineStAst = parseFormula("LINEST({2;4;6;8},,FALSE)");
+    expect(lineStAst.type).toBe("functionCall");
+    if (lineStAst.type === "functionCall") {
+      expect(lineStAst.functionId).toBe("linest");
+      expect(lineStAst.args).toMatchObject([
+        { type: "arrayConstant" },
+        { type: "omitted" },
+        { type: "boolean", value: false },
+      ]);
+    }
+
+    const logestAst = parseFormula("LOGEST({2;4;8;16},,FALSE)");
+    expect(logestAst.type).toBe("functionCall");
+    if (logestAst.type === "functionCall") {
+      expect(logestAst.functionId).toBe("logest");
+      expect(logestAst.args).toMatchObject([
+        { type: "arrayConstant" },
+        { type: "omitted" },
+        { type: "boolean", value: false },
+      ]);
+    }
+
+    const trendAst = parseFormula("TREND({2;4;6;8},,{5;6})");
+    expect(trendAst.type).toBe("functionCall");
+    if (trendAst.type === "functionCall") {
+      expect(trendAst.functionId).toBe("trend");
+      expect(trendAst.args).toMatchObject([
+        { type: "arrayConstant" },
+        { type: "omitted" },
+        { type: "arrayConstant" },
+      ]);
+    }
+
+    const growthAst = parseFormula("GROWTH({2;4;8;16},,{5;6})");
+    expect(growthAst.type).toBe("functionCall");
+    if (growthAst.type === "functionCall") {
+      expect(growthAst.functionId).toBe("growth");
+      expect(growthAst.args).toMatchObject([
+        { type: "arrayConstant" },
+        { type: "omitted" },
+        { type: "arrayConstant" },
       ]);
     }
   });

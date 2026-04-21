@@ -382,6 +382,18 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 0, 4)).toBe(24);
   });
 
+  it("evaluates regression functions when optional middle arguments are explicitly omitted", () => {
+    engine.setCellInput(sheetId, 0, 0, '=INDEX(LINEST({2;4;6;8},,FALSE),1,1)');
+    engine.setCellInput(sheetId, 0, 1, '=INDEX(LOGEST({2;4;8;16},,FALSE),1,2)');
+    engine.setCellInput(sheetId, 0, 2, '=INDEX(TREND({2;4;6;8},,{5;6}),2,1)');
+    engine.setCellInput(sheetId, 0, 3, '=INDEX(GROWTH({2;4;8;16},,{5;6}),2,1)');
+
+    expect(cellValue(engine, sheetId, 0, 0)).toBe(2);
+    expect(cellValue(engine, sheetId, 0, 1)).toBe(1);
+    expect(cellValue(engine, sheetId, 0, 2)).toBe(12);
+    expect(cellValue(engine, sheetId, 0, 3)).toBe(64);
+  });
+
   it("evaluates AGGREGATE with ignore-errors behavior", () => {
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 1, 0, "=NA()");

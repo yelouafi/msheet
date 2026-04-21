@@ -30,6 +30,10 @@ export function parse(tokens: Token[]): ASTNode {
       || functionId === "xlookup"
       || functionId === "dcount"
       || functionId === "dcounta"
+      || functionId === "linest"
+      || functionId === "logest"
+      || functionId === "trend"
+      || functionId === "growth"
     );
   }
 
