@@ -16,6 +16,71 @@ function runCases(cases: NamedAuditCase[]) {
   });
 }
 
+const forecastEtsSampleValues = [
+  2644539,
+  2359800,
+  2925918,
+  3024973,
+  3177100,
+  3419595,
+  3649702,
+  3650668,
+  3191526,
+  3249428,
+  2971484,
+  3074209,
+  2785466,
+  2515361,
+  3105958,
+  3139059,
+  3380355,
+  3612886,
+  3765824,
+  3771842,
+  3356365,
+  3490100,
+  3163659,
+  3167124,
+  2883810,
+  2610667,
+  3129205,
+  3200527,
+  3547804,
+  3766323,
+  3935589,
+  3917884,
+  3564970,
+  3602455,
+  3326859,
+  3441693,
+  3211600,
+  2998119,
+  3472440,
+  3563007,
+  3820570,
+  4107195,
+  4284443,
+  4356216,
+  3819379,
+  3844987,
+  3478890,
+  3443039,
+  3204637,
+  2966477,
+  3593364,
+  3604104,
+  3933016,
+  4146797,
+  4176486,
+  4347059,
+  3781168,
+] as const;
+
+const forecastEtsSampleGrid = forecastEtsSampleValues.map((value, index) => [
+  index + 1,
+  value,
+]);
+
 describe("conformity audit: batch 14 statistics regression and dispersion (planned / TDD north star)", () => {
   describe("variance and standard deviation", () => {
     runCases([
@@ -396,6 +461,66 @@ describe("conformity audit: batch 14 statistics regression and dispersion (plann
         {
           formula: "=INDEX(TREND({2;4;6;8},{1;2;3;4},{5;6}),2,1)",
           expected: 12,
+        },
+      ],
+      [
+        "FORECAST.ETS extrapolates a perfect linear series when seasonality is disabled",
+        {
+          formula: "=FORECAST.ETS(6,{2;4;6;8;10},{1;2;3;4;5},0)",
+          expected: 12,
+        },
+      ],
+      [
+        "FORECAST.ETS rejects a non-constant timeline with #NUM!",
+        {
+          formula: "=FORECAST.ETS(10,{1;2;3;4},{1;2;4;8})",
+          expected: err(ErrorType.NUM),
+        },
+      ],
+      [
+        "FORECAST.ETS rejects mismatched timeline and value lengths with #N/A",
+        {
+          formula: "=FORECAST.ETS(10,{1;2;3},{1;2;3;4})",
+          expected: err(ErrorType.NA),
+        },
+      ],
+      [
+        "FORECAST.ETS.CONFINT collapses to zero on a perfect linear fit",
+        {
+          formula: "=FORECAST.ETS.CONFINT(6,{2;4;6;8;10},{1;2;3;4;5},0.95,0)",
+          expected: 0,
+        },
+      ],
+      [
+        "FORECAST.ETS.CONFINT rejects confidence levels outside (0,1)",
+        {
+          formula: "=FORECAST.ETS.CONFINT(58,B1:B57,A1:A57,0)",
+          grid: forecastEtsSampleGrid,
+          expected: err(ErrorType.NUM),
+        },
+      ],
+      [
+        "FORECAST.ETS.SEASONALITY detects a 12-step cycle in the Excel sample series",
+        {
+          formula: "=FORECAST.ETS.SEASONALITY(B1:B57,A1:A57)",
+          grid: forecastEtsSampleGrid,
+          expected: 12,
+        },
+      ],
+      [
+        "FORECAST.ETS.STAT returns the detected step size for the Excel sample series",
+        {
+          formula: "=FORECAST.ETS.STAT(B1:B57,A1:A57,8)",
+          grid: forecastEtsSampleGrid,
+          expected: 1,
+        },
+      ],
+      [
+        "FORECAST.ETS.STAT rejects statistic_type outside 1..8",
+        {
+          formula: "=FORECAST.ETS.STAT(B1:B57,A1:A57,9)",
+          grid: forecastEtsSampleGrid,
+          expected: err(ErrorType.NUM),
         },
       ],
     ]);

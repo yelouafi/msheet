@@ -30,6 +30,66 @@ function cellValue(
   return unwrapCellValue(engine.getCellData(sheetId, row, col)?.value ?? null);
 }
 
+const forecastEtsSampleValues = [
+  2644539,
+  2359800,
+  2925918,
+  3024973,
+  3177100,
+  3419595,
+  3649702,
+  3650668,
+  3191526,
+  3249428,
+  2971484,
+  3074209,
+  2785466,
+  2515361,
+  3105958,
+  3139059,
+  3380355,
+  3612886,
+  3765824,
+  3771842,
+  3356365,
+  3490100,
+  3163659,
+  3167124,
+  2883810,
+  2610667,
+  3129205,
+  3200527,
+  3547804,
+  3766323,
+  3935589,
+  3917884,
+  3564970,
+  3602455,
+  3326859,
+  3441693,
+  3211600,
+  2998119,
+  3472440,
+  3563007,
+  3820570,
+  4107195,
+  4284443,
+  4356216,
+  3819379,
+  3844987,
+  3478890,
+  3443039,
+  3204637,
+  2966477,
+  3593364,
+  3604104,
+  3933016,
+  4146797,
+  4176486,
+  4347059,
+  3781168,
+] as const;
+
 describe("SpreadsheetEngine cell evaluation", () => {
   let engine: SpreadsheetEngine;
   let sheetId: string;
@@ -1185,6 +1245,44 @@ describe("SpreadsheetEngine cell evaluation", () => {
       .toBe("=CONFIDENCE.T(0.05,1,50.9)");
     expect(cellValue(localizedEngine, localizedSheetId, 0, 0))
       .toBeCloseTo(0.284196855, 9);
+  });
+
+  it("evaluates the FORECAST.ETS family end to end on the Excel sample series", () => {
+    engine = createEngine({ rows: 100, cols: 12 });
+    sheetId = firstSheetId(engine);
+
+    for (const [index, value] of forecastEtsSampleValues.entries()) {
+      engine.setCellInput(sheetId, index, 0, String(index + 1));
+      engine.setCellInput(sheetId, index, 1, String(value));
+    }
+
+    engine.setCellInput(sheetId, 0, 3, "=FORECAST.ETS(6,{2;4;6;8;10},{1;2;3;4;5},0)");
+    engine.setCellInput(sheetId, 1, 3, "=FORECAST.ETS.CONFINT(6,{2;4;6;8;10},{1;2;3;4;5},0.95,0)");
+    engine.setCellInput(sheetId, 2, 3, "=FORECAST.ETS.SEASONALITY(B1:B57,A1:A57)");
+    engine.setCellInput(sheetId, 3, 3, "=FORECAST.ETS.STAT(B1:B57,A1:A57,8)");
+
+    expect(cellValue(engine, sheetId, 0, 3)).toBe(12);
+    expect(cellValue(engine, sheetId, 1, 3)).toBe(0);
+    expect(cellValue(engine, sheetId, 2, 3)).toBe(12);
+    expect(cellValue(engine, sheetId, 3, 3)).toBe(1);
+
+    const localizedEngine = createEngine({ rows: 100, cols: 12, locale: "fr-FR" });
+    const localizedSheetId = firstSheetId(localizedEngine);
+    for (const [index, value] of forecastEtsSampleValues.entries()) {
+      localizedEngine.setCellInput(localizedSheetId, index, 0, String(index + 1));
+      localizedEngine.setCellInput(localizedSheetId, index, 1, String(value));
+    }
+
+    localizedEngine.setCellInput(
+      localizedSheetId,
+      0,
+      4,
+      "=PREVISION.ETS.CARACTERESAISONNIER(B1:B57;A1:A57;1;0)",
+    );
+
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 4)?.input)
+      .toBe("=FORECAST.ETS.SEASONALITY(B1:B57,A1:A57,1,0)");
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 4)).toBe(12);
   });
 
   it("matches the promoted conformity edge cases end to end", () => {
