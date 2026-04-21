@@ -1960,6 +1960,27 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 2, 7)).toBe("45.68");
   });
 
+  it("spills lifted FIXED results with omitted defaults and recalculates after edits", () => {
+    engine.setCellInput(sheetId, 0, 0, "1234.567");
+    engine.setCellInput(sheetId, 1, 0, "-89.5");
+    engine.setCellInput(sheetId, 2, 0, "oops");
+    engine.setCellInput(sheetId, 0, 5, "=FIXED(A1:A3)");
+
+    expect(cellValue(engine, sheetId, 0, 5)).toBe("1,234.57");
+    expect(cellValue(engine, sheetId, 1, 5)).toBe("-89.50");
+    expect(engine.getCellData(sheetId, 2, 5)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 2, 5)?.value as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    expect(engine.getCellData(sheetId, 0, 5)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 3,
+    });
+
+    engine.setCellInput(sheetId, 2, 0, "45.678");
+
+    expect(cellValue(engine, sheetId, 2, 5)).toBe("45.68");
+  });
+
   it("spills lifted IF results, ignores unselected branch errors, and recalculates after condition edits", () => {
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 1, 0, "0");
@@ -2213,6 +2234,41 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 3, 9)).toBeCloseTo(0.9953222650189527, 12);
     expect(cellValue(engine, sheetId, 2, 10)).toBe("11111");
     expect(cellValue(engine, sheetId, 2, 11)).toBe("00011111");
+  });
+
+  it("spills lifted CONVERT results and recalculates after unit edits", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 1, 0, "68");
+    engine.setCellInput(sheetId, 2, 0, "1");
+    engine.setCellInput(sheetId, 3, 0, "1");
+    engine.setCellInput(sheetId, 0, 1, "km");
+    engine.setCellInput(sheetId, 1, 1, "F");
+    engine.setCellInput(sheetId, 2, 1, "bogus");
+    engine.setCellInput(sheetId, 3, 1, "1");
+    engine.setCellInput(sheetId, 0, 2, "m");
+    engine.setCellInput(sheetId, 1, 2, "C");
+    engine.setCellInput(sheetId, 2, 2, "m");
+    engine.setCellInput(sheetId, 3, 2, "m");
+    engine.setCellInput(sheetId, 0, 4, "=CONVERT(A1:A4,B1:B4,C1:C4)");
+
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(1000);
+    expect(cellValue(engine, sheetId, 1, 4)).toBeCloseTo(20, 12);
+    expect(engine.getCellData(sheetId, 2, 4)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 2, 4)?.value as SpreadsheetError).type).toBe(ErrorType.NA);
+    expect(engine.getCellData(sheetId, 3, 4)?.value).toBeInstanceOf(SpreadsheetError);
+    expect((engine.getCellData(sheetId, 3, 4)?.value as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    expect(engine.getCellData(sheetId, 0, 4)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 4,
+    });
+
+    engine.setCellInput(sheetId, 2, 1, "kg");
+    engine.setCellInput(sheetId, 2, 2, "g");
+    engine.setCellInput(sheetId, 3, 1, "mi");
+
+    expect(cellValue(engine, sheetId, 2, 4)).toBe(1000);
+    expect(cellValue(engine, sheetId, 3, 4)).toBeCloseTo(1609.344, 12);
   });
 
   it("spills lifted information predicates and error types with per-cell results", () => {

@@ -1703,6 +1703,54 @@ describe("evaluator", () => {
       expect(timeValueValues[2][0]).toBeCloseTo(buildTimeSerial(15, 4, 5));
     });
 
+    it("lifts CONVERT over arrays and preserves per-cell unit validation", () => {
+      const cells = {
+        "0,0": 1,
+        "1,0": 68,
+        "2,0": 1,
+        "3,0": 1,
+        "0,1": "km",
+        "1,1": "F",
+        "2,1": "bogus",
+        "3,1": 1,
+        "0,2": "m",
+        "1,2": "C",
+        "2,2": "m",
+        "3,2": "m",
+      };
+
+      const result = evaluate(parse(tokenize("CONVERT(A1:A4,B1:B4,C1:C4)")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+
+      const values = unwrapMatrix(result.values);
+      expect(values[0][0]).toBe(1000);
+      expect(values[1][0]).toBeCloseTo(20, 12);
+      expect(values[2][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[2][0] as SpreadsheetError).type).toBe(ErrorType.NA);
+      expect(values[3][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[3][0] as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    });
+
+    it("returns #VALUE! for mismatched lifted CONVERT shapes", () => {
+      const cells = {
+        "0,0": 1,
+        "1,0": 68,
+        "2,0": 1,
+        "0,1": "km",
+        "1,1": "F",
+        "0,2": "m",
+        "1,2": "C",
+        "2,2": "m",
+      };
+
+      const result = evaluate(parse(tokenize("CONVERT(A1:A3,B1:B2,C1:C3)")), makeContext(cells));
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    });
+
     it("lifts NUMBERVALUE separators over arrays and preserves per-cell validation", () => {
       const cells = {
         "0,0": "1,5",
@@ -2165,6 +2213,26 @@ describe("evaluator", () => {
       values = unwrapMatrix(result.values);
       expect(values[0][0]).toBe("1,234.6");
       expect(values[1][0]).toBe("-90");
+      expect(values[2][0]).toBeInstanceOf(SpreadsheetError);
+      expect((values[2][0] as SpreadsheetError).type).toBe(ErrorType.VALUE);
+    });
+
+    it("fills omitted formatting defaults when lifting FIXED over arrays", () => {
+      const cells = {
+        "0,0": 1234.567,
+        "1,0": -89.5,
+        "2,0": "oops",
+      };
+
+      const result = evaluate(parse(tokenize("FIXED(A1:A3)")), makeContext(cells));
+      expect(isArrayValue(result)).toBe(true);
+      if (!isArrayValue(result)) {
+        throw new Error("Expected a computed array result");
+      }
+
+      const values = unwrapMatrix(result.values);
+      expect(values[0][0]).toBe("1,234.57");
+      expect(values[1][0]).toBe("-89.50");
       expect(values[2][0]).toBeInstanceOf(SpreadsheetError);
       expect((values[2][0] as SpreadsheetError).type).toBe(ErrorType.VALUE);
     });

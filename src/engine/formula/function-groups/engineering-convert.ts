@@ -1,10 +1,38 @@
 import type { CellValue } from "../../core/types";
-import type { FormulaFunctionDefinition } from "../function-definition";
-import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
-import { coerceScalarToNumeric } from "../coercion";
-import { liftTernary } from "../array-lifting";
+import type {
+  FormulaFunctionDefinition,
+  FormulaFunctionParameter,
+} from "../function-definition";
+import { SpreadsheetError, ErrorType } from "../../core/errors";
+import {
+  createVectorizedFunctionImplementation,
+  type VectorizedFormulaFunctionArgument,
+} from "../function-runner";
 
 type ConvertEvalContext = Parameters<FormulaFunctionDefinition["impl"]>[1];
+type ConvertFunctionBase = Omit<FormulaFunctionDefinition, "impl" | "parameters">;
+
+function defineVectorizedConvertFunction(
+  definition: ConvertFunctionBase & {
+    parameters?: readonly FormulaFunctionParameter[];
+    propagateErrors?: boolean;
+  },
+  implementation: (
+    args: readonly VectorizedFormulaFunctionArgument[],
+    ctx: ConvertEvalContext,
+  ) => CellValue,
+): FormulaFunctionDefinition {
+  const { parameters = [], propagateErrors, ...baseDefinition } = definition;
+  return {
+    ...baseDefinition,
+    parameters,
+    impl: createVectorizedFunctionImplementation({
+      parameters,
+      propagateErrors,
+      implementation: (args, ctx) => implementation(args, ctx as ConvertEvalContext),
+    }),
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Unit catalog
@@ -367,22 +395,14 @@ function fromCelsius(code: string, celsius: number): number | null {
 // ---------------------------------------------------------------------------
 
 function convertScalar(
-  numberCell: CellValue,
+  value: number,
   fromUnitCell: CellValue,
   toUnitCell: CellValue,
   ctx: ConvertEvalContext,
 ): CellValue {
-  if (isError(numberCell)) return numberCell;
-  if (isError(fromUnitCell)) return fromUnitCell;
-  if (isError(toUnitCell)) return toUnitCell;
-
   if (typeof fromUnitCell !== "string" || typeof toUnitCell !== "string") {
     return new SpreadsheetError(ErrorType.VALUE);
   }
-
-  const numeric = coerceScalarToNumeric(numberCell, ctx.numeric);
-  if (isError(numeric)) return numeric;
-  const value = ctx.numeric.toApproxNumber(numeric);
 
   const fromUnit = fromUnitCell;
   const toUnit = toUnitCell;
@@ -420,28 +440,26 @@ function convertScalar(
 }
 
 export const ENGINEERING_CONVERT_FUNCTIONS: FormulaFunctionDefinition[] = [
-  {
-    id: "convert",
-    canonicalName: "CONVERT",
-    category: "engineering",
-    localizedNames: {
-      en: ["CONVERT"],
-      fr: ["CONVERT"],
+  defineVectorizedConvertFunction(
+    {
+      id: "convert",
+      canonicalName: "CONVERT",
+      category: "engineering",
+      localizedNames: {
+        en: ["CONVERT"],
+        fr: ["CONVERT"],
+      },
+      parameters: [
+        { kind: "approx-number" },
+        { kind: "scalar" },
+        { kind: "scalar" },
+      ],
     },
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 3) {
-        return new SpreadsheetError(ErrorType.VALUE);
-      }
-      const numberResult = evaluate(args[0], ctx);
-      const fromResult = evaluate(args[1], ctx);
-      const toResult = evaluate(args[2], ctx);
-
-      return liftTernary(
-        numberResult,
-        fromResult,
-        toResult,
-        (numberCell, fromCell, toCell) => convertScalar(numberCell, fromCell, toCell, ctx),
-      );
-    },
-  },
+    ([value, fromUnit, toUnit], ctx) => convertScalar(
+      value as number,
+      fromUnit as CellValue,
+      toUnit as CellValue,
+      ctx,
+    ),
+  ),
 ];
