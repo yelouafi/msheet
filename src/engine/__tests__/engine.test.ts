@@ -394,6 +394,25 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 0, 3)).toBe(64);
   });
 
+  it("pairs PROB x_range and prob_range entries by shared cell position", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 1, 0, "2");
+    engine.setCellInput(sheetId, 3, 0, "4");
+    engine.setCellInput(sheetId, 0, 1, "0.2");
+    engine.setCellInput(sheetId, 2, 1, "0.3");
+    engine.setCellInput(sheetId, 3, 1, "0.5");
+    engine.setCellInput(sheetId, 0, 3, "=PROB(A1:A4,B1:B4,2,4)");
+
+    let value = engine.getCellData(sheetId, 0, 3)?.value;
+    expect(value).toBeInstanceOf(SpreadsheetError);
+    expect((value as SpreadsheetError).type).toBe(ErrorType.NUM);
+
+    engine.setCellInput(sheetId, 1, 1, "0.3");
+
+    value = engine.getCellData(sheetId, 0, 3)?.value;
+    expect(unwrapCellValue(value ?? null)).toBeCloseTo(0.8);
+  });
+
   it("evaluates AGGREGATE with ignore-errors behavior", () => {
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 1, 0, "=NA()");

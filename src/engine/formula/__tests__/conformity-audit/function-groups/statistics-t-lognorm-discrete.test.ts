@@ -455,5 +455,18 @@ describe("conformity audit: batch 38 statistics t / lognorm / discrete", () => {
         expected: err(ErrorType.NA),
       },
     ],
+    [
+      "PROB pairs x_range and prob_range by cell position rather than by independently filtered numeric order",
+      {
+        formula: "=PROB(A1:A4,B1:B4,2,4)",
+        grid: [
+          [1, 0.2],
+          [2, null],
+          [null, 0.3],
+          [4, 0.5],
+        ],
+        expected: err(ErrorType.NUM),
+      },
+    ],
   ]);
 });

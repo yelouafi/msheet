@@ -1,5 +1,12 @@
 import { describe, it } from "vitest";
-import { approx, ErrorType, err, runAuditCase, type AuditFormulaCase } from "../harness";
+import {
+  approx,
+  dateSerial,
+  ErrorType,
+  err,
+  runAuditCase,
+  type AuditFormulaCase,
+} from "../harness";
 
 type NamedAuditCase = [description: string, spec: AuditFormulaCase];
 
@@ -87,6 +94,17 @@ describe("conformity audit: batch 39 financial pricing / accrual / odd-coupon", 
       {
         formula: "=ACCRINT(DATE(2007,1,1),DATE(2007,4,1),DATE(2007,10,1),0.1,1000,2,1,FALSE)",
         expected: approx(50, 6),
+      },
+    ],
+    [
+      "ACCRINT collapses range arguments to the top-left cell under scalar array semantics",
+      {
+        formula: "=ACCRINT(A1:B2,DATE(2008,8,31),DATE(2008,5,1),0.1,1000,2,0,TRUE)",
+        grid: [
+          [dateSerial(2008, 3, 1), dateSerial(1999, 1, 1)],
+          [dateSerial(2099, 1, 1), dateSerial(2099, 1, 1)],
+        ],
+        expected: approx(16.66667, 5),
       },
     ],
     // ACCRINTM

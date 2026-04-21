@@ -2294,12 +2294,39 @@ function probImpl(
   const pGrid = collectRangeGrid(args[1], ctx, evaluate);
   if (isError(pGrid)) return pGrid;
 
-  const xNums = gridToNumbers(xGrid.grid, ctx);
-  if (isError(xNums)) return xNums;
-  const pNums = gridToNumbers(pGrid.grid, ctx);
-  if (isError(pNums)) return pNums;
+  const xCellCount = xGrid.width * xGrid.height;
+  const pCellCount = pGrid.width * pGrid.height;
+  if (xCellCount !== pCellCount) {
+    return new SpreadsheetError(ErrorType.NA);
+  }
 
-  if (xNums.length !== pNums.length || xNums.length === 0) {
+  // Walk x/probability inputs in lock-step so associated probabilities stay
+  // attached to the original x values even when one side contains blanks/text.
+  const xNums: number[] = [];
+  const pNums: number[] = [];
+  for (let i = 0; i < xCellCount; i += 1) {
+    const xRow = Math.floor(i / xGrid.width);
+    const xCol = i % xGrid.width;
+    const pRow = Math.floor(i / pGrid.width);
+    const pCol = i % pGrid.width;
+    const xCell = xGrid.grid[xRow]?.[xCol] ?? null;
+    const pCell = pGrid.grid[pRow]?.[pCol] ?? null;
+    if (isError(xCell)) return xCell;
+    if (isError(pCell)) return pCell;
+
+    const xBlank = xCell === null || xCell === "" || typeof xCell === "string";
+    const pBlank = pCell === null || pCell === "" || typeof pCell === "string";
+    if (xBlank || pBlank) continue;
+
+    const xNumeric = coerceScalarToNumeric(xCell, ctx.numeric);
+    if (isError(xNumeric)) return xNumeric;
+    const pNumeric = coerceScalarToNumeric(pCell, ctx.numeric);
+    if (isError(pNumeric)) return pNumeric;
+    xNums.push(ctx.numeric.toApproxNumber(xNumeric));
+    pNums.push(ctx.numeric.toApproxNumber(pNumeric));
+  }
+
+  if (xNums.length === 0) {
     return new SpreadsheetError(ErrorType.NA);
   }
 
