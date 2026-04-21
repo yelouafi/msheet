@@ -28,6 +28,8 @@ export function parse(tokens: Token[]): ASTNode {
       || functionId === "torow"
       || functionId === "unique"
       || functionId === "xlookup"
+      || functionId === "dcount"
+      || functionId === "dcounta"
     );
   }
 

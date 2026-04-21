@@ -12,7 +12,11 @@ import {
 } from "../array-lifting";
 import { coerceScalarToNumeric, coerceScalarToText, coerceToNumeric, coerceToText } from "../coercion";
 import type { EvalContext } from "../evaluator";
-import { isArrayLikeValue, type FormulaResult } from "../reference-value";
+import {
+  getArrayLikeScalarValue,
+  isArrayLikeValue,
+  type FormulaResult,
+} from "../reference-value";
 import {
   createVectorizedFunctionImplementation,
   defineVectorizedFormulaFunction,
@@ -699,6 +703,162 @@ const substituteOccurrenceImplementation = createVectorizedFunctionImplementatio
   },
 });
 
+// ---------------------------------------------------------------------------
+// REGEX / BAHTTEXT helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * Resolves the optional `case_sensitivity` argument for the REGEX functions.
+ * Excel treats `0` (the default when the argument is omitted) as
+ * case-sensitive and any non-zero numeric/boolean value as case-insensitive.
+ * Returns `true` when the match should be case-sensitive.
+ */
+function resolveRegexCaseSensitivity(
+  value: FormulaResult,
+  ctx: EvalContext,
+): boolean | SpreadsheetError {
+  if (isArrayLikeValue(value)) {
+    const scalar = getArrayLikeScalarValue(value);
+    if (isError(scalar)) return scalar;
+    return resolveRegexCaseSensitivity(scalar, ctx);
+  }
+  if (isError(value)) return value;
+  if (value === null) return true;
+  const numeric = coerceScalarToNumeric(value, ctx.numeric);
+  if (isError(numeric)) return numeric;
+  // 0 → case-sensitive (true). Non-zero → case-insensitive (false).
+  return ctx.numeric.isZero(numeric);
+}
+
+function compileRegexPattern(
+  pattern: string,
+  caseSensitive: boolean,
+  global: boolean,
+): RegExp | SpreadsheetError {
+  try {
+    let normalizedPattern = pattern;
+    let normalizedCaseSensitive = caseSensitive;
+    const inlineFlags = normalizedPattern.match(/^(?:\(\?(-?i)\))+/);
+    if (inlineFlags) {
+      const directives = inlineFlags[0].match(/\(\?(-?i)\)/g) ?? [];
+      for (const directive of directives) {
+        normalizedCaseSensitive = directive === "(?-i)";
+      }
+      normalizedPattern = normalizedPattern.slice(inlineFlags[0].length);
+    }
+
+    const flags = `u${global ? "g" : ""}${normalizedCaseSensitive ? "" : "i"}`;
+    return new RegExp(normalizedPattern, flags);
+  } catch {
+    return new SpreadsheetError(ErrorType.VALUE);
+  }
+}
+
+const THAI_DIGITS = [
+  "ศูนย์",
+  "หนึ่ง",
+  "สอง",
+  "สาม",
+  "สี่",
+  "ห้า",
+  "หก",
+  "เจ็ด",
+  "แปด",
+  "เก้า",
+] as const;
+
+const THAI_PLACES = ["", "สิบ", "ร้อย", "พัน", "หมื่น", "แสน"] as const;
+
+/**
+ * Reads a non-negative integer less than 1,000,000 as Thai text.
+ * `isLargerChunk` signals that this chunk is the non-units portion of a
+ * larger number (i.e. there is a ล้าน chunk after this one); in that case a
+ * chunk value of `1` still reads as หนึ่ง (not suppressed). We keep the
+ * Thai special-case reads for tens (ยี่/สิบ) and the units-position เอ็ด.
+ */
+function readThaiSubMillion(value: number, isLargerChunk: boolean): string {
+  if (value === 0) return isLargerChunk ? "" : THAI_DIGITS[0];
+
+  const digits: number[] = [];
+  let remaining = value;
+  while (remaining > 0) {
+    digits.push(remaining % 10);
+    remaining = Math.floor(remaining / 10);
+  }
+
+  let result = "";
+  for (let positionIndex = digits.length - 1; positionIndex >= 0; positionIndex -= 1) {
+    const digit = digits[positionIndex];
+    if (digit === 0) continue;
+    const placeWord = THAI_PLACES[positionIndex];
+    if (positionIndex === 1) {
+      // Tens place: 2→ยี่, 1→(omit digit word), else normal digit word.
+      if (digit === 1) {
+        result += placeWord;
+      } else if (digit === 2) {
+        result += "ยี่" + placeWord;
+      } else {
+        result += THAI_DIGITS[digit] + placeWord;
+      }
+    } else if (positionIndex === 0) {
+      // Units place: if the tens digit is present (>=1), read 1 as เอ็ด.
+      if (digit === 1 && digits.length >= 2 && digits[1] !== 0) {
+        result += "เอ็ด";
+      } else {
+        result += THAI_DIGITS[digit];
+      }
+    } else {
+      result += THAI_DIGITS[digit] + placeWord;
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Reads a non-negative integer as Thai text using the standard ล้าน chunking
+ * (groups of six digits). Returns ศูนย์ for zero.
+ */
+function readThaiInteger(value: number): string {
+  if (value === 0) return THAI_DIGITS[0];
+  const chunks: number[] = [];
+  let remaining = value;
+  while (remaining > 0) {
+    chunks.push(remaining % 1_000_000);
+    remaining = Math.floor(remaining / 1_000_000);
+  }
+  let result = "";
+  for (let index = chunks.length - 1; index >= 0; index -= 1) {
+    const chunkValue = chunks[index];
+    // A chunk value of zero contributes nothing (it represents a skipped
+    // millions block such as in 1,000,000,000,000).
+    if (chunkValue === 0) continue;
+    result += readThaiSubMillion(chunkValue, index > 0);
+    if (index > 0) result += "ล้าน";
+  }
+  return result;
+}
+
+/**
+ * Formats a positive or negative number as Excel's BAHTTEXT Thai currency
+ * string. The fractional portion is rounded to two decimals; the sign is
+ * rendered as the ลบ prefix.
+ */
+function formatBahtText(value: number): string {
+  const sign = value < 0 ? "ลบ" : "";
+  const absolute = Math.abs(value);
+  // Round to two decimals in the satang domain to avoid binary-float drift.
+  const satangTotal = Math.round(absolute * 100);
+  const bahtUnits = Math.floor(satangTotal / 100);
+  const satangUnits = satangTotal - bahtUnits * 100;
+  const bahtText = readThaiInteger(bahtUnits);
+  if (satangUnits === 0) {
+    return `${sign}${bahtText}บาทถ้วน`;
+  }
+  const satangText = readThaiSubMillion(satangUnits, false);
+  return `${sign}${bahtText}บาท${satangText}สตางค์`;
+}
+
 export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
   defineVectorizedTextFunction(
     {
@@ -1353,4 +1513,284 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       return parts.join(", ");
     },
   },
+  {
+    id: "regexextract",
+    canonicalName: "REGEXEXTRACT",
+    category: "text",
+    localizedNames: {
+      en: ["REGEXEXTRACT"],
+      fr: ["REGEXEXTRACT"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 2 || args.length > 4) return new SpreadsheetError(ErrorType.VALUE);
+      const textValue = evaluate(args[0], ctx);
+      const patternValue = evaluate(args[1], ctx);
+      if (isError(patternValue)) return patternValue;
+      const returnModeRaw = args.length >= 3 ? evaluate(args[2], ctx) : ctx.numeric.fromNumber(0);
+      if (isError(returnModeRaw)) return returnModeRaw;
+      const caseArg = args.length >= 4
+        ? evaluate(args[3], ctx)
+        : ctx.numeric.fromNumber(0);
+      if (isError(caseArg)) return caseArg;
+
+      const patternScalar = isArrayLikeValue(patternValue)
+        ? getArrayLikeScalarValue(patternValue)
+        : patternValue;
+      if (isError(patternScalar)) return patternScalar;
+      const patternText = coerceScalarToText(patternScalar, ctx.numeric);
+
+      const returnModeScalar = isArrayLikeValue(returnModeRaw)
+        ? getArrayLikeScalarValue(returnModeRaw)
+        : returnModeRaw;
+      if (isError(returnModeScalar)) return returnModeScalar;
+      const returnMode = getLiftedCountArg(returnModeScalar, ctx);
+      if (isError(returnMode)) return returnMode;
+      if (returnMode !== 0 && returnMode !== 1 && returnMode !== 2) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const caseSensitive = resolveRegexCaseSensitivity(caseArg, ctx);
+      if (isError(caseSensitive)) return caseSensitive;
+
+      const extractFromCell = (cellText: string): FormulaResult => {
+        const regex = compileRegexPattern(
+          patternText,
+          caseSensitive,
+          returnMode === 1,
+        );
+        if (isError(regex)) return regex;
+
+        if (returnMode === 0) {
+          const match = regex.exec(cellText);
+          if (!match) return new SpreadsheetError(ErrorType.NA);
+          return match[0];
+        }
+
+        if (returnMode === 2) {
+          const match = regex.exec(cellText);
+          if (!match) return new SpreadsheetError(ErrorType.NA);
+          // Excel documents a 1-D horizontal spill of the capture groups.
+          // When the pattern has no capture groups we fall back to the
+          // whole match so that the result never collapses to nothing.
+          const groups = match.length > 1
+            ? match.slice(1).map((group) => (group ?? ""))
+            : [match[0]];
+          return {
+            kind: "array",
+            height: 1,
+            width: groups.length,
+            values: [groups],
+          };
+        }
+
+        // returnMode === 1: all matches as a vertical 1-D array.
+        const matches: string[] = [];
+        for (const match of cellText.matchAll(regex)) {
+          matches.push(match[0]);
+        }
+        if (matches.length === 0) return new SpreadsheetError(ErrorType.NA);
+        return {
+          kind: "array",
+          height: matches.length,
+          width: 1,
+          values: matches.map((entry) => [entry]),
+        };
+      };
+
+      // Array-lift over the text argument only when return_mode=0 produces a
+      // per-cell scalar. The array-returning modes require a scalar text
+      // input because nesting arrays inside arrays is undefined for spills.
+      if (returnMode === 0) {
+        return liftUnary(
+          textValue,
+          (cell) => {
+            const result = extractFromCell(coerceScalarToText(cell, ctx.numeric));
+            // For scalar lift path we can only place scalar cells back in
+            // the array; REGEXEXTRACT in mode 0 always returns a scalar.
+            return isArrayLikeValue(result)
+              ? new SpreadsheetError(ErrorType.VALUE)
+              : (result as CellValue);
+          },
+        );
+      }
+
+      if (isArrayLikeValue(textValue)) {
+        const scalar = getArrayLikeScalarValue(textValue);
+        if (isError(scalar)) return scalar;
+        return extractFromCell(coerceScalarToText(scalar, ctx.numeric));
+      }
+      if (isError(textValue)) return textValue;
+      return extractFromCell(coerceScalarToText(textValue as CellValue, ctx.numeric));
+    },
+  },
+  {
+    id: "regexreplace",
+    canonicalName: "REGEXREPLACE",
+    category: "text",
+    localizedNames: {
+      en: ["REGEXREPLACE"],
+      fr: ["REGEXREPLACE"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 3 || args.length > 5) return new SpreadsheetError(ErrorType.VALUE);
+      const textValue = evaluate(args[0], ctx);
+      const patternValue = evaluate(args[1], ctx);
+      if (isError(patternValue)) return patternValue;
+      const replacementValue = evaluate(args[2], ctx);
+      if (isError(replacementValue)) return replacementValue;
+      const occurrenceRaw = args.length >= 4 ? evaluate(args[3], ctx) : ctx.numeric.fromNumber(0);
+      if (isError(occurrenceRaw)) return occurrenceRaw;
+      const caseArg = args.length >= 5
+        ? evaluate(args[4], ctx)
+        : ctx.numeric.fromNumber(0);
+      if (isError(caseArg)) return caseArg;
+
+      const patternScalar = isArrayLikeValue(patternValue)
+        ? getArrayLikeScalarValue(patternValue)
+        : patternValue;
+      if (isError(patternScalar)) return patternScalar;
+      const patternText = coerceScalarToText(patternScalar, ctx.numeric);
+
+      const replacementScalar = isArrayLikeValue(replacementValue)
+        ? getArrayLikeScalarValue(replacementValue)
+        : replacementValue;
+      if (isError(replacementScalar)) return replacementScalar;
+      const replacementText = coerceScalarToText(replacementScalar, ctx.numeric);
+
+      const occurrenceScalar = isArrayLikeValue(occurrenceRaw)
+        ? getArrayLikeScalarValue(occurrenceRaw)
+        : occurrenceRaw;
+      if (isError(occurrenceScalar)) return occurrenceScalar;
+      const occurrence = getLiftedCountArg(occurrenceScalar, ctx);
+      if (isError(occurrence)) return occurrence;
+
+      const caseSensitive = resolveRegexCaseSensitivity(caseArg, ctx);
+      if (isError(caseSensitive)) return caseSensitive;
+
+      const replaceForCell = (cellText: string): CellValue => {
+        const regex = compileRegexPattern(patternText, caseSensitive, true);
+        if (isError(regex)) return regex;
+        if (occurrence === 0) {
+          return cellText.replace(regex, replacementText);
+        }
+        const matches = Array.from(cellText.matchAll(regex));
+        if (matches.length === 0) return cellText;
+
+        const targetIndex = occurrence > 0
+          ? occurrence - 1
+          : matches.length + occurrence;
+        if (targetIndex < 0 || targetIndex >= matches.length) {
+          return cellText;
+        }
+
+        const target = matches[targetIndex];
+        const matchText = target[0] ?? "";
+        const start = target.index ?? -1;
+        if (start < 0) return cellText;
+
+        const placeholderRegex = compileRegexPattern(
+          patternText,
+          caseSensitive,
+          false,
+        );
+        if (isError(placeholderRegex)) return matchText;
+        const expandedReplacement = matchText.replace(
+          placeholderRegex,
+          replacementText,
+        );
+
+        return cellText.slice(0, start)
+          + expandedReplacement
+          + cellText.slice(start + matchText.length);
+      };
+
+      return liftUnary(textValue, (cell) => (
+        replaceForCell(coerceScalarToText(cell, ctx.numeric))
+      ));
+    },
+  },
+  {
+    id: "regextest",
+    canonicalName: "REGEXTEST",
+    category: "text",
+    localizedNames: {
+      en: ["REGEXTEST"],
+      fr: ["REGEXTEST"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
+      const textValue = evaluate(args[0], ctx);
+      const patternValue = evaluate(args[1], ctx);
+      if (isError(patternValue)) return patternValue;
+      const caseArg = args.length >= 3
+        ? evaluate(args[2], ctx)
+        : ctx.numeric.fromNumber(0);
+      if (isError(caseArg)) return caseArg;
+
+      const patternScalar = isArrayLikeValue(patternValue)
+        ? getArrayLikeScalarValue(patternValue)
+        : patternValue;
+      if (isError(patternScalar)) return patternScalar;
+      const patternText = coerceScalarToText(patternScalar, ctx.numeric);
+
+      const caseSensitive = resolveRegexCaseSensitivity(caseArg, ctx);
+      if (isError(caseSensitive)) return caseSensitive;
+
+      const regex = compileRegexPattern(patternText, caseSensitive, false);
+      if (isError(regex)) return regex;
+
+      return liftUnary(textValue, (cell) => (
+        regex.test(coerceScalarToText(cell, ctx.numeric))
+      ));
+    },
+  },
+  {
+    id: "regexmatch",
+    canonicalName: "REGEXMATCH",
+    category: "text",
+    localizedNames: {
+      en: ["REGEXMATCH"],
+      fr: ["REGEXMATCH"],
+    },
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
+      const textValue = evaluate(args[0], ctx);
+      const patternValue = evaluate(args[1], ctx);
+      if (isError(patternValue)) return patternValue;
+
+      const patternScalar = isArrayLikeValue(patternValue)
+        ? getArrayLikeScalarValue(patternValue)
+        : patternValue;
+      if (isError(patternScalar)) return patternScalar;
+      const patternText = coerceScalarToText(patternScalar, ctx.numeric);
+
+      const regex = compileRegexPattern(patternText, true, false);
+      if (isError(regex)) return regex;
+
+      return liftUnary(textValue, (cell) => (
+        regex.test(coerceScalarToText(cell, ctx.numeric))
+      ));
+    },
+  },
+  defineVectorizedTextFunction(
+    {
+      id: "bahttext",
+      canonicalName: "BAHTTEXT",
+      category: "text",
+      localizedNames: {
+        en: ["BAHTTEXT"],
+        fr: ["BAHTTEXT"],
+      },
+      parameters: [{ kind: "scalar" }],
+    },
+    ([value], ctx) => {
+      // Excel BAHTTEXT rejects non-numeric text with #VALUE!; coerce only
+      // the values that the shared numeric coercion already accepts.
+      const numeric = coerceScalarToNumeric(value as CellValue, ctx.numeric);
+      if (isError(numeric)) return numeric;
+      const approx = ctx.numeric.toApproxNumber(numeric);
+      if (!Number.isFinite(approx)) return new SpreadsheetError(ErrorType.VALUE);
+      return formatBahtText(approx);
+    },
+  ),
 ];

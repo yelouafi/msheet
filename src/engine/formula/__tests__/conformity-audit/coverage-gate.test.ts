@@ -36,6 +36,12 @@ const batches: Array<{ doc: string; test: string }> = [
   { doc: "batch-23-engineering-complex-core.md", test: "engineering-complex-core.test.ts" },
   { doc: "batch-24-matrix-algebra.md", test: "matrix-algebra.test.ts" },
   { doc: "batch-25-financial-depreciation.md", test: "financial-depreciation.test.ts" },
+  { doc: "batch-26-engineering-complex-advanced.md", test: "engineering-complex-core.test.ts" },
+  { doc: "batch-27-engineering-bessel.md", test: "engineering-bessel.test.ts" },
+  { doc: "batch-28-text-regex.md", test: "text.test.ts" },
+  { doc: "batch-29-database.md", test: "database.test.ts" },
+  { doc: "batch-30-statistics-trend.md", test: "statistics-regression.test.ts" },
+  { doc: "batch-31-statistics-distributions-core.md", test: "statistics-distributions-core.test.ts" },
 ];
 
 function stripBackticks(s: string): string {

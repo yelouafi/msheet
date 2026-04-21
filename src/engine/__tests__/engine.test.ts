@@ -363,6 +363,25 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(localizedEngine, localizedSheetId, 4, 3)).toBe(60);
   });
 
+  it("evaluates database criteria formulas under a non-field criteria label", () => {
+    engine.setCellInput(sheetId, 0, 0, "Tree");
+    engine.setCellInput(sheetId, 0, 1, "Yield");
+    engine.setCellInput(sheetId, 1, 0, "Apple");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 2, 0, "Pear");
+    engine.setCellInput(sheetId, 2, 1, "20");
+    engine.setCellInput(sheetId, 3, 0, "Apple");
+    engine.setCellInput(sheetId, 3, 1, "14");
+    engine.setCellInput(sheetId, 4, 0, "Cherry");
+    engine.setCellInput(sheetId, 4, 1, "9");
+
+    engine.setCellInput(sheetId, 0, 3, "Match");
+    engine.setCellInput(sheetId, 1, 3, '=A2="Apple"');
+    engine.setCellInput(sheetId, 0, 4, '=DSUM(A1:B5,"Yield",D1:D2)');
+
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(24);
+  });
+
   it("evaluates AGGREGATE with ignore-errors behavior", () => {
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 1, 0, "=NA()");
@@ -4096,6 +4115,51 @@ describe("SpreadsheetEngine cell evaluation", () => {
       width: 2,
       height: 2,
     });
+  });
+
+  it("spills LINEST coefficients, blocks on a populated footprint, and re-spills after recalc", () => {
+    // Training data for y = 2x at x = 1..4.
+    engine.setCellInput(sheetId, 0, 0, "2");
+    engine.setCellInput(sheetId, 1, 0, "4");
+    engine.setCellInput(sheetId, 2, 0, "6");
+    engine.setCellInput(sheetId, 3, 0, "8");
+    engine.setCellInput(sheetId, 0, 1, "1");
+    engine.setCellInput(sheetId, 1, 1, "2");
+    engine.setCellInput(sheetId, 2, 1, "3");
+    engine.setCellInput(sheetId, 3, 1, "4");
+
+    // Block the spill footprint at (0,4) (LINEST spills 1x2 so (0,4) is the blocked child).
+    engine.setCellInput(sheetId, 0, 4, "blocker");
+    engine.setCellInput(sheetId, 0, 3, "=LINEST(A1:A4,B1:B4)");
+
+    const blocked = engine.getCellData(sheetId, 0, 3)?.value;
+    expect(blocked).toBeInstanceOf(SpreadsheetError);
+    expect((blocked as SpreadsheetError).type).toBe(ErrorType.SPILL);
+    expect(cellValue(engine, sheetId, 0, 4)).toBe("blocker");
+
+    // Clear the blocker — spill should now succeed with slope=2, intercept=0.
+    engine.clearCells(sheetId, [{ row: 0, col: 4 }]);
+
+    expect(cellValue(engine, sheetId, 0, 3)).toBe(2);
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(0);
+    expect(engine.getCellData(sheetId, 0, 3)?.spill).toEqual({
+      kind: "anchor",
+      width: 2,
+      height: 1,
+    });
+    expect(engine.getCellData(sheetId, 0, 4)?.spill).toEqual({
+      kind: "child",
+      anchor: { row: 0, col: 3 },
+    });
+
+    // Edit the underlying y-values to y = 3x + 1; spilled coefficients should recalc.
+    engine.setCellInput(sheetId, 0, 0, "4");
+    engine.setCellInput(sheetId, 1, 0, "7");
+    engine.setCellInput(sheetId, 2, 0, "10");
+    engine.setCellInput(sheetId, 3, 0, "13");
+
+    expect(cellValue(engine, sheetId, 0, 3)).toBe(3);
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(1);
   });
 
   it("detects circular references", () => {

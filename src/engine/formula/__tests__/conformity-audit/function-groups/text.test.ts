@@ -384,4 +384,292 @@ describe("conformity audit: batch 4 text", () => {
       ],
     ]);
   });
+
+  describe("REGEXEXTRACT - planned / TDD north star", () => {
+    runCases([
+      [
+        "returns the first regex match as text",
+        {
+          formula: '=REGEXEXTRACT("order-12345","[0-9]+")',
+          expected: "12345",
+        },
+      ],
+      [
+        "spills every match as a vertical 1-D array in return_mode 1",
+        {
+          formula: '=REGEXEXTRACT("a1 b22 c333","[0-9]+",1)',
+          expected: matrix([["1"], ["22"], ["333"]]),
+        },
+      ],
+      [
+        "returns #N/A when return_mode 1 finds no matches",
+        {
+          formula: '=REGEXEXTRACT("abc","[0-9]+",1)',
+          expected: err(ErrorType.NA),
+        },
+      ],
+      [
+        "returns capture groups from the first match as a row array in return_mode 2",
+        {
+          formula: '=REGEXEXTRACT("2026-04-18","(\\\\d{4})-(\\\\d{2})-(\\\\d{2})",2)',
+          expected: matrix([["2026", "04", "18"]]),
+        },
+      ],
+      [
+        "returns #N/A in return_mode 2 when the pattern does not match",
+        {
+          formula: '=REGEXEXTRACT("abc","(\\\\d+)",2)',
+          expected: err(ErrorType.NA),
+        },
+      ],
+      [
+        "honors the case_sensitivity flag when 1 is passed",
+        {
+          formula: '=REGEXEXTRACT("ABC","[a-z]+",0,1)',
+          expected: "ABC",
+        },
+      ],
+      [
+        "is case-sensitive by default so [a-z]+ does not match uppercase text",
+        {
+          formula: '=REGEXEXTRACT("ABC","[a-z]+")',
+          expected: err(ErrorType.NA),
+        },
+      ],
+      [
+        "extracts non-ASCII text under Unicode regex semantics",
+        {
+          formula: '=REGEXEXTRACT("name: élise","\\\\p{L}+",1)',
+          expected: matrix([["name"], ["élise"]]),
+        },
+      ],
+      [
+        "returns #VALUE! for an invalid regex pattern",
+        {
+          formula: '=REGEXEXTRACT("foo","[")',
+          expected: err(ErrorType.VALUE),
+        },
+      ],
+      [
+        "returns #N/A when no text matches the pattern",
+        {
+          formula: '=REGEXEXTRACT("foo","z")',
+          expected: err(ErrorType.NA),
+        },
+      ],
+      [
+        "array-lifts over a text range in return_mode 0",
+        {
+          formula: '=REGEXEXTRACT(A1:A2,"[0-9]+")',
+          cells: { "0,0": "order-12345", "1,0": "invoice-42" },
+          expected: matrix([["12345"], ["42"]]),
+        },
+      ],
+    ]);
+  });
+
+  describe("REGEXREPLACE - planned / TDD north star", () => {
+    runCases([
+      [
+        "replaces a matched pattern using capture-group backreferences",
+        {
+          formula: '=REGEXREPLACE("2026-04-18","(\\\\d{4})-(\\\\d{2})-(\\\\d{2})","$3/$2/$1")',
+          expected: "18/04/2026",
+        },
+      ],
+      [
+        "replaces only the requested occurrence when occurrence is supplied",
+        {
+          formula: '=REGEXREPLACE("a b a b a","a","X",2)',
+          expected: "a b X b a",
+        },
+      ],
+      [
+        "supports negative occurrence values to replace matches counted from the end",
+        {
+          formula: '=REGEXREPLACE("a b a b a","a","X",-1)',
+          expected: "a b a b X",
+        },
+      ],
+      [
+        "returns the original text when the pattern does not match",
+        {
+          formula: '=REGEXREPLACE("abc","z","X")',
+          expected: "abc",
+        },
+      ],
+      [
+        "honors case-insensitive matching when the case_sensitivity flag is 1",
+        {
+          formula: '=REGEXREPLACE("ABC","[a-z]","X",0,1)',
+          expected: "XXX",
+        },
+      ],
+      [
+        "is case-sensitive by default so lowercase patterns skip uppercase matches",
+        {
+          formula: '=REGEXREPLACE("ABC","[a-z]","X")',
+          expected: "ABC",
+        },
+      ],
+      [
+        "replaces non-ASCII text under Unicode regex semantics",
+        {
+          formula: '=REGEXREPLACE("élise","\\\\p{L}","_")',
+          expected: "_____",
+        },
+      ],
+      [
+        "returns #VALUE! for an invalid regex pattern",
+        {
+          formula: '=REGEXREPLACE("foo","[","x")',
+          expected: err(ErrorType.VALUE),
+        },
+      ],
+      [
+        "array-lifts over a text range with per-cell replacement",
+        {
+          formula: '=REGEXREPLACE(A1:A2,"[0-9]+","#")',
+          cells: { "0,0": "item-42", "1,0": "lot-7" },
+          expected: matrix([["item-#"], ["lot-#"]]),
+        },
+      ],
+    ]);
+  });
+
+  describe("REGEXTEST - planned / TDD north star", () => {
+    runCases([
+      [
+        "returns TRUE when the pattern matches",
+        {
+          formula: '=REGEXTEST("order-12345","\\\\d+")',
+          expected: true,
+        },
+      ],
+      [
+        "returns FALSE when the pattern has no match (non-anchored)",
+        {
+          formula: '=REGEXTEST("abc","\\\\d+")',
+          expected: false,
+        },
+      ],
+      [
+        "is case-sensitive by default",
+        {
+          formula: '=REGEXTEST("ABC","abc")',
+          expected: false,
+        },
+      ],
+      [
+        "supports case-insensitive matching when the flag is enabled",
+        {
+          formula: '=REGEXTEST("ABC","abc",1)',
+          expected: true,
+        },
+      ],
+      [
+        "supports PCRE2 inline modifiers used by Excel's regex flavor",
+        {
+          formula: '=REGEXTEST("ABC","(?i)abc")',
+          expected: true,
+        },
+      ],
+      [
+        "treats case_sensitivity=0 as case-sensitive just like the default",
+        {
+          formula: '=REGEXTEST("ABC","abc",0)',
+          expected: false,
+        },
+      ],
+      [
+        "matches non-ASCII text under Unicode regex semantics",
+        {
+          formula: '=REGEXTEST("élise","^\\\\p{L}+$")',
+          expected: true,
+        },
+      ],
+      [
+        "returns #VALUE! for an invalid regex pattern",
+        {
+          formula: '=REGEXTEST("x","[")',
+          expected: err(ErrorType.VALUE),
+        },
+      ],
+      [
+        "array-lifts over a text range and spills per-cell booleans",
+        {
+          formula: '=REGEXTEST(A1:A2,"\\\\d+")',
+          cells: { "0,0": "abc", "1,0": "abc42" },
+          expected: matrix([[false], [true]]),
+        },
+      ],
+    ]);
+  });
+
+  describe("REGEXMATCH (alias) - planned / TDD north star", () => {
+    runCases([
+      [
+        "REGEXMATCH returns a logical match result rather than extracted text",
+        {
+          formula: '=REGEXMATCH("order-12345","\\\\d+")',
+          expected: true,
+        },
+      ],
+    ]);
+  });
+
+  describe("BAHTTEXT - planned / TDD north star", () => {
+    runCases([
+      [
+        "formats zero baht as the documented Thai text",
+        {
+          formula: "=BAHTTEXT(0)",
+          expected: "ศูนย์บาทถ้วน",
+        },
+      ],
+      [
+        "formats baht and satang together",
+        {
+          formula: "=BAHTTEXT(1.25)",
+          expected: "หนึ่งบาทยี่สิบห้าสตางค์",
+        },
+      ],
+      [
+        "reads million-chunked integers with the standard ล้าน join",
+        {
+          formula: "=BAHTTEXT(1234567)",
+          expected: "หนึ่งล้านสองแสนสามหมื่นสี่พันห้าร้อยหกสิบเจ็ดบาทถ้วน",
+        },
+      ],
+      [
+        "prefixes negative values with ลบ",
+        {
+          formula: "=BAHTTEXT(-21)",
+          expected: "ลบยี่สิบเอ็ดบาทถ้วน",
+        },
+      ],
+      [
+        "rounds the satang portion to two decimals",
+        {
+          formula: "=BAHTTEXT(0.505)",
+          expected: "ศูนย์บาทห้าสิบเอ็ดสตางค์",
+        },
+      ],
+      [
+        "array-lifts over a numeric range, producing per-cell Thai text",
+        {
+          formula: "=BAHTTEXT(A1:A2)",
+          cells: { "0,0": 10, "1,0": 21 },
+          expected: matrix([["สิบบาทถ้วน"], ["ยี่สิบเอ็ดบาทถ้วน"]]),
+        },
+      ],
+      [
+        "returns #VALUE! for nonnumeric input",
+        {
+          formula: '=BAHTTEXT("abc")',
+          expected: err(ErrorType.VALUE),
+        },
+      ],
+    ]);
+  });
 });
