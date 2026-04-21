@@ -3600,6 +3600,56 @@ describe("SpreadsheetEngine cell evaluation", () => {
     });
   });
 
+  it("recalculates lambda-array helpers after source edits", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 0, 1, "2");
+    engine.setCellInput(sheetId, 0, 2, "3");
+    engine.setCellInput(sheetId, 1, 0, "4");
+    engine.setCellInput(sheetId, 1, 1, "5");
+    engine.setCellInput(sheetId, 1, 2, "6");
+
+    engine.setCellInput(sheetId, 4, 4, "=BYROW(A1:C2,LAMBDA(row,MAX(row)))");
+    engine.setCellInput(sheetId, 7, 4, "=BYCOL(A1:C2,LAMBDA(col,SUM(col)))");
+    engine.setCellInput(sheetId, 10, 4, "=MAP(A1:C2,LAMBDA(a,a*2))");
+    engine.setCellInput(sheetId, 13, 4, "=REDUCE(10,A1:C2,LAMBDA(a,b,a+b))");
+    engine.setCellInput(sheetId, 15, 4, "=SCAN(0,A1:C2,LAMBDA(a,b,a+b))");
+
+    expect(cellValue(engine, sheetId, 4, 4)).toBe(3);
+    expect(cellValue(engine, sheetId, 5, 4)).toBe(6);
+    expect(cellValue(engine, sheetId, 7, 4)).toBe(5);
+    expect(cellValue(engine, sheetId, 7, 5)).toBe(7);
+    expect(cellValue(engine, sheetId, 7, 6)).toBe(9);
+    expect(cellValue(engine, sheetId, 10, 4)).toBe(2);
+    expect(cellValue(engine, sheetId, 11, 5)).toBe(10);
+    expect(cellValue(engine, sheetId, 13, 4)).toBe(31);
+    expect(cellValue(engine, sheetId, 15, 4)).toBe(1);
+    expect(cellValue(engine, sheetId, 16, 5)).toBe(15);
+    expect(cellValue(engine, sheetId, 16, 6)).toBe(21);
+
+    engine.setCellInput(sheetId, 1, 1, "50");
+
+    expect(cellValue(engine, sheetId, 4, 4)).toBe(3);
+    expect(cellValue(engine, sheetId, 5, 4)).toBe(50);
+    expect(cellValue(engine, sheetId, 7, 4)).toBe(5);
+    expect(cellValue(engine, sheetId, 7, 5)).toBe(52);
+    expect(cellValue(engine, sheetId, 7, 6)).toBe(9);
+    expect(cellValue(engine, sheetId, 10, 4)).toBe(2);
+    expect(cellValue(engine, sheetId, 11, 5)).toBe(100);
+    expect(cellValue(engine, sheetId, 13, 4)).toBe(76);
+    expect(cellValue(engine, sheetId, 15, 4)).toBe(1);
+    expect(cellValue(engine, sheetId, 16, 5)).toBe(60);
+    expect(cellValue(engine, sheetId, 16, 6)).toBe(66);
+    expect(engine.getCellData(sheetId, 10, 4)?.spill).toEqual({
+      kind: "anchor",
+      width: 3,
+      height: 2,
+    });
+    expect(engine.getCellData(sheetId, 16, 6)?.spill).toEqual({
+      kind: "child",
+      anchor: { row: 15, col: 4 },
+    });
+  });
+
   it("spills TAKE results when the row-count argument is omitted", () => {
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 0, 1, "2");

@@ -1041,6 +1041,155 @@ function resolveSharedArrayShape(
   };
 }
 
+function sliceArrayLikeAxisItem(
+  source: ArrayLikeResultData,
+  axis: SortAxis,
+  index: number,
+): FormulaResult | SpreadsheetError {
+  return axis === "row"
+    ? sliceArrayLikeValue(source, index + 1, 1, 1, source.width)
+    : sliceArrayLikeValue(source, 1, index + 1, source.height, 1);
+}
+
+function createAxisLambdaArrayValue(
+  source: ArrayLikeResultData,
+  axis: SortAxis,
+  lambdaArg: ASTNode,
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
+): FormulaResult | SpreadsheetError {
+  const itemCount = axis === "row" ? source.height : source.width;
+  const scalarValues: CellValue[] = [];
+
+  for (let index = 0; index < itemCount; index += 1) {
+    const slice = sliceArrayLikeAxisItem(source, axis, index);
+    if (isError(slice)) return slice;
+
+    const value = evaluateLambdaScalarResult(
+      lambdaArg,
+      [slice],
+      1,
+      ErrorType.CALC,
+      ctx,
+      evaluate,
+    );
+    if (isError(value)) return value;
+    scalarValues.push(value);
+  }
+
+  return axis === "row"
+    ? createArrayValue({
+      height: itemCount,
+      width: 1,
+      values: scalarValues.map((value) => [value]),
+    })
+    : createArrayValue({
+      height: 1,
+      width: itemCount,
+      values: [scalarValues],
+    });
+}
+
+function createMappedLambdaArrayValue(
+  sources: ArrayLikeData[],
+  lambda: FormulaLambdaDefinition,
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
+): FormulaResult | SpreadsheetError {
+  const shape = resolveSharedArrayShape(sources);
+  if (isError(shape)) return shape;
+
+  const values: CellValue[][] = [];
+  for (let rowIndex = 0; rowIndex < shape.height; rowIndex += 1) {
+    const row: CellValue[] = [];
+    for (let colIndex = 0; colIndex < shape.width; colIndex += 1) {
+      const lambdaResult = invokeLambda(
+        lambda,
+        sources.map((source) => source.values[rowIndex]?.[colIndex] ?? null),
+        ctx,
+        evaluate,
+      );
+      const value = resolveLambdaScalarOutput(lambdaResult);
+      if (isError(value)) return value;
+      row.push(value);
+    }
+    values.push(row);
+  }
+
+  return createArrayValue({
+    height: shape.height,
+    width: shape.width,
+    values,
+  });
+}
+
+function resolveAccumulatorInitialState(
+  arg: ASTNode | undefined,
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
+): { accumulator: FormulaResult; hasAccumulator: boolean } | SpreadsheetError {
+  if (arg && arg.type !== "omitted") {
+    const accumulator = evaluate(arg, ctx);
+    if (isError(accumulator)) return accumulator;
+    return { accumulator, hasAccumulator: true };
+  }
+
+  return { accumulator: null, hasAccumulator: false };
+}
+
+function foldArrayWithLambda(
+  source: ArrayLikeData,
+  initialArg: ASTNode | undefined,
+  lambdaArg: ASTNode,
+  mode: "reduce" | "scan",
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
+): FormulaResult | SpreadsheetError {
+  const lambda = resolveLambdaDefinitionForInvocation(lambdaArg, 2, ErrorType.VALUE);
+  if (isError(lambda)) return lambda;
+
+  const initialState = resolveAccumulatorInitialState(initialArg, ctx, evaluate);
+  if (isError(initialState)) return initialState;
+
+  let { accumulator, hasAccumulator } = initialState;
+  const values: CellValue[][] = [];
+
+  for (let rowIndex = 0; rowIndex < source.height; rowIndex += 1) {
+    const row: CellValue[] = [];
+    for (let colIndex = 0; colIndex < source.width; colIndex += 1) {
+      const value = source.values[rowIndex]?.[colIndex] ?? null;
+
+      if (!hasAccumulator) {
+        accumulator = value;
+        hasAccumulator = true;
+      } else {
+        accumulator = invokeLambda(lambda, [accumulator, value], ctx, evaluate);
+        if (isError(accumulator)) return accumulator;
+      }
+
+      if (mode === "scan") {
+        const outputValue = resolveLambdaScalarOutput(accumulator);
+        if (isError(outputValue)) return outputValue;
+        row.push(outputValue);
+      }
+    }
+
+    if (mode === "scan") {
+      values.push(row);
+    }
+  }
+
+  if (mode === "scan") {
+    return createArrayValue({
+      height: source.height,
+      width: source.width,
+      values,
+    });
+  }
+
+  return accumulator;
+}
+
 function evaluateLambdaScalarResult(
   lambdaArg: ASTNode,
   lambdaArgs: FormulaResult[],
@@ -2299,28 +2448,7 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       const source = resolveArrayLikeResultOperand(args[0], ctx, evaluate);
       if (isError(source)) return source;
 
-      const values: CellValue[][] = [];
-      for (let rowIndex = 0; rowIndex < source.height; rowIndex += 1) {
-        const rowSlice = sliceArrayLikeValue(source, rowIndex + 1, 1, 1, source.width);
-        if (isError(rowSlice)) return rowSlice;
-
-        const value = evaluateLambdaScalarResult(
-          args[1],
-          [rowSlice],
-          1,
-          ErrorType.CALC,
-          ctx,
-          evaluate,
-        );
-        if (isError(value)) return value;
-        values.push([value]);
-      }
-
-      return createArrayValue({
-        height: source.height,
-        width: 1,
-        values,
-      });
+      return createAxisLambdaArrayValue(source, "row", args[1]!, ctx, evaluate);
     },
   },
   {
@@ -2335,28 +2463,7 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       const source = resolveArrayLikeResultOperand(args[0], ctx, evaluate);
       if (isError(source)) return source;
 
-      const row: CellValue[] = [];
-      for (let colIndex = 0; colIndex < source.width; colIndex += 1) {
-        const colSlice = sliceArrayLikeValue(source, 1, colIndex + 1, source.height, 1);
-        if (isError(colSlice)) return colSlice;
-
-        const value = evaluateLambdaScalarResult(
-          args[1],
-          [colSlice],
-          1,
-          ErrorType.CALC,
-          ctx,
-          evaluate,
-        );
-        if (isError(value)) return value;
-        row.push(value);
-      }
-
-      return createArrayValue({
-        height: 1,
-        width: source.width,
-        values: [row],
-      });
+      return createAxisLambdaArrayValue(source, "col", args[1]!, ctx, evaluate);
     },
   },
   {
@@ -2383,31 +2490,7 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         sources.push(source);
       }
 
-      const shape = resolveSharedArrayShape(sources);
-      if (isError(shape)) return shape;
-
-      const values: CellValue[][] = [];
-      for (let rowIndex = 0; rowIndex < shape.height; rowIndex += 1) {
-        const row: CellValue[] = [];
-        for (let colIndex = 0; colIndex < shape.width; colIndex += 1) {
-          const lambdaResult = invokeLambda(
-            lambda,
-            sources.map((source) => source.values[rowIndex]?.[colIndex] ?? null),
-            ctx,
-            evaluate,
-          );
-          const value = resolveLambdaScalarOutput(lambdaResult);
-          if (isError(value)) return value;
-          row.push(value);
-        }
-        values.push(row);
-      }
-
-      return createArrayValue({
-        height: shape.height,
-        width: shape.width,
-        values,
-      });
+      return createMappedLambdaArrayValue(sources, lambda, ctx, evaluate);
     },
   },
   {
@@ -2422,35 +2505,7 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       const source = resolveStackOperand(args[1], ctx, evaluate);
       if (isError(source)) return source;
 
-      const lambda = resolveLambdaDefinitionForInvocation(args[2]!, 2, ErrorType.VALUE);
-      if (isError(lambda)) return lambda;
-
-      let accumulator: FormulaResult;
-      let hasAccumulator = false;
-
-      if (args[0] && args[0].type !== "omitted") {
-        accumulator = evaluate(args[0], ctx);
-        if (isError(accumulator)) return accumulator;
-        hasAccumulator = true;
-      } else {
-        accumulator = null;
-      }
-
-      for (let rowIndex = 0; rowIndex < source.height; rowIndex += 1) {
-        for (let colIndex = 0; colIndex < source.width; colIndex += 1) {
-          const value = source.values[rowIndex]?.[colIndex] ?? null;
-          if (!hasAccumulator) {
-            accumulator = value;
-            hasAccumulator = true;
-            continue;
-          }
-
-          accumulator = invokeLambda(lambda, [accumulator, value], ctx, evaluate);
-          if (isError(accumulator)) return accumulator;
-        }
-      }
-
-      return accumulator;
+      return foldArrayWithLambda(source, args[0], args[2]!, "reduce", ctx, evaluate);
     },
   },
   {
@@ -2465,46 +2520,7 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       const source = resolveStackOperand(args[1], ctx, evaluate);
       if (isError(source)) return source;
 
-      const lambda = resolveLambdaDefinitionForInvocation(args[2]!, 2, ErrorType.VALUE);
-      if (isError(lambda)) return lambda;
-
-      const values: CellValue[][] = [];
-      let accumulator: FormulaResult;
-      let hasAccumulator = false;
-
-      if (args[0] && args[0].type !== "omitted") {
-        accumulator = evaluate(args[0], ctx);
-        if (isError(accumulator)) return accumulator;
-        hasAccumulator = true;
-      } else {
-        accumulator = null;
-      }
-
-      for (let rowIndex = 0; rowIndex < source.height; rowIndex += 1) {
-        const row: CellValue[] = [];
-        for (let colIndex = 0; colIndex < source.width; colIndex += 1) {
-          const value = source.values[rowIndex]?.[colIndex] ?? null;
-
-          if (!hasAccumulator) {
-            accumulator = value;
-            hasAccumulator = true;
-          } else {
-            accumulator = invokeLambda(lambda, [accumulator, value], ctx, evaluate);
-            if (isError(accumulator)) return accumulator;
-          }
-
-          const outputValue = resolveLambdaScalarOutput(accumulator);
-          if (isError(outputValue)) return outputValue;
-          row.push(outputValue);
-        }
-        values.push(row);
-      }
-
-      return createArrayValue({
-        height: source.height,
-        width: source.width,
-        values,
-      });
+      return foldArrayWithLambda(source, args[0], args[2]!, "scan", ctx, evaluate);
     },
   },
   {
@@ -2622,8 +2638,7 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         colIndexes.push(colIndex);
       }
 
-      const rowIndexes = Array.from({ length: source.height }, (_, index) => index);
-      return createProjectedArrayValue(source, rowIndexes, colIndexes);
+      return createAxisProjectedArrayValue(source, "col", colIndexes);
     },
   },
   {
@@ -2667,8 +2682,7 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         rowIndexes.push(rowIndex);
       }
 
-      const colIndexes = Array.from({ length: source.width }, (_, index) => index);
-      return createProjectedArrayValue(source, rowIndexes, colIndexes);
+      return createAxisProjectedArrayValue(source, "row", rowIndexes);
     },
   },
   {
