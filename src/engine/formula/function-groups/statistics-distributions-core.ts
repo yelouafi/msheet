@@ -596,6 +596,44 @@ const CONFIDENCE_NORM = defineVectorizedFormulaFunction(
   },
 );
 
+// ---- CONFIDENCE.T(alpha, standard_dev, size) ----
+// Student-t based confidence half-width: T.INV.2T(alpha, size - 1) * sd / √size.
+// Excel truncates size to an integer and returns #DIV/0! when the truncated
+// size is exactly 1 (because the implied degrees of freedom would be zero).
+const CONFIDENCE_T = defineVectorizedFormulaFunction(
+  {
+    id: "confidence.t",
+    canonicalName: "CONFIDENCE.T",
+    category: "statistics",
+    localizedNames: {
+      en: ["CONFIDENCE.T"],
+      fr: ["INTERVALLE.CONFIANCE.STUDENT", "CONFIDENCE.T"],
+    },
+    parameters: [
+      { kind: "strict-approx-number" },
+      { kind: "strict-approx-number" },
+      { kind: "strict-approx-number" },
+    ],
+  },
+  (args, ctx): CellValue => {
+    const alpha = args[0] as number;
+    const sd = args[1] as number;
+    const sizeRaw = args[2] as number;
+    const finiteErr = ensureFinite(alpha, sd, sizeRaw);
+    if (finiteErr) return finiteErr;
+    if (alpha <= 0 || alpha >= 1) return new SpreadsheetError(ErrorType.NUM);
+    if (sd <= 0) return new SpreadsheetError(ErrorType.NUM);
+
+    const size = Math.trunc(sizeRaw);
+    if (size < 1) return new SpreadsheetError(ErrorType.NUM);
+    if (size === 1) return new SpreadsheetError(ErrorType.DIV0);
+
+    const tCritical = tInv2TCompute(alpha, size - 1);
+    if (tCritical instanceof SpreadsheetError) return tCritical;
+    return ctx.numeric.fromNumber((tCritical * sd) / Math.sqrt(size));
+  },
+);
+
 // ---- Z.TEST(array, x, [sigma]) ----
 // One-tailed z-test probability: 1 - NORM.S.DIST((mean(array) - x) / (sigma/√n), TRUE).
 // Sigma defaults to sample stdev of array when omitted. Registered with the
@@ -2394,6 +2432,7 @@ export const STATISTICS_DISTRIBUTIONS_CORE_FUNCTIONS: FormulaFunctionDefinition[
   CHISQ_INV_RT,
   CHISQ_TEST,
   CONFIDENCE_NORM,
+  CONFIDENCE_T,
   EXPON_DIST,
   F_DIST,
   F_DIST_RT,

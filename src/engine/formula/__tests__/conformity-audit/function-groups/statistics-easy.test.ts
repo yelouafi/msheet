@@ -159,6 +159,55 @@ describe("conformity audit: batch 33 statistics easy", () => {
         expected: approx(0.692952, 6),
       },
     ],
+    [
+      "CONFIDENCE.T returns ≈ 0.284196855 for the MS example",
+      {
+        formula: "=CONFIDENCE.T(0.05, 1, 50)",
+        expected: approx(0.284196855, 9),
+      },
+    ],
+    [
+      "CONFIDENCE.T truncates a non-integer sample size before computing",
+      {
+        formula: "=CONFIDENCE.T(0.05, 1, 50.9)",
+        expected: approx(0.284196855, 9),
+      },
+    ],
+    [
+      "CONFIDENCE.T rejects alpha <= 0 with #NUM!",
+      {
+        formula: "=CONFIDENCE.T(0, 1, 50)",
+        expected: err(ErrorType.NUM),
+      },
+    ],
+    [
+      "CONFIDENCE.T rejects alpha >= 1 with #NUM!",
+      {
+        formula: "=CONFIDENCE.T(1, 1, 50)",
+        expected: err(ErrorType.NUM),
+      },
+    ],
+    [
+      "CONFIDENCE.T rejects standard_dev <= 0 with #NUM!",
+      {
+        formula: "=CONFIDENCE.T(0.05, 0, 50)",
+        expected: err(ErrorType.NUM),
+      },
+    ],
+    [
+      "CONFIDENCE.T rejects size < 1 with #NUM!",
+      {
+        formula: "=CONFIDENCE.T(0.05, 1, 0)",
+        expected: err(ErrorType.NUM),
+      },
+    ],
+    [
+      "CONFIDENCE.T returns #DIV/0! when the truncated sample size is 1",
+      {
+        formula: "=CONFIDENCE.T(0.05, 1, 1.9)",
+        expected: err(ErrorType.DIV0),
+      },
+    ],
 
     // -------------------------------------------------------------------
     // Z.TEST / ZTEST

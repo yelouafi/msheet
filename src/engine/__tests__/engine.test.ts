@@ -1161,6 +1161,32 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 1, 1)).toBe(3);
   });
 
+  it("evaluates CONFIDENCE.T end to end, including truncation and localized names", () => {
+    engine.setCellInput(sheetId, 0, 0, "=CONFIDENCE.T(0.05,1,50)");
+    engine.setCellInput(sheetId, 1, 0, "=CONFIDENCE.T(0.05,1,1.9)");
+
+    expect(cellValue(engine, sheetId, 0, 0)).toBeCloseTo(0.284196855, 9);
+
+    let value = engine.getCellData(sheetId, 1, 0)?.value;
+    expect(value).toBeInstanceOf(SpreadsheetError);
+    expect((value as SpreadsheetError).type).toBe(ErrorType.DIV0);
+
+    const localizedEngine = createEngine({ locale: "fr-FR" });
+    const localizedSheetId = firstSheetId(localizedEngine);
+
+    localizedEngine.setCellInput(
+      localizedSheetId,
+      0,
+      0,
+      "=INTERVALLE.CONFIANCE.STUDENT(0,05;1;50,9)",
+    );
+
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 0)?.input)
+      .toBe("=CONFIDENCE.T(0.05,1,50.9)");
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 0))
+      .toBeCloseTo(0.284196855, 9);
+  });
+
   it("matches the promoted conformity edge cases end to end", () => {
     engine.setCellInput(sheetId, 0, 0, "42");
     engine.setCellInput(sheetId, 0, 1, '=INDIRECT("R1C1",FALSE)');
