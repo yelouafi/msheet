@@ -350,6 +350,7 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
   const getFormulaAutocompleteResult = () => {
     const state = _get();
     if (state.formulaAutocompleteIndex < 0) return null;
+    if (state.formulaRefAnchor) return null;
     if (state.editorSelectionStart !== state.editorSelectionEnd) return null;
 
     return getFormulaAutocomplete(state.editValue, state.editorSelectionEnd, {

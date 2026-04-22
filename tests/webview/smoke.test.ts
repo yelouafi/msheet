@@ -797,3 +797,138 @@ test("shows localized function signature help and highlights the active argument
     );
   }
 }, 20_000);
+
+test("keeps arrow-based formula ref insertion moving after hitting a named cell", async () => {
+  await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="grid-surface"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const input = document.querySelector('[data-testid="active-cell-label"]');
+        return input instanceof HTMLInputElement ? input.value : '';
+      })()`,
+      "A1",
+    );
+
+    await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) {
+        throw new Error('Missing grid root');
+      }
+
+      grid.focus();
+    })()`);
+    await pressKey(view, "ArrowDown");
+    await pressKey(view, "ArrowRight");
+    await waitForExpression(
+      view,
+      `(() => {
+        const input = document.querySelector('[data-testid="active-cell-label"]');
+        return input instanceof HTMLInputElement ? input.value : '';
+      })()`,
+      "B2",
+    );
+
+    await view.click('input[aria-label="Name box"]');
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('aria-label') ?? ''`,
+      "Name box",
+    );
+    await view.evaluate(`(() => {
+      const input = document.querySelector('input[aria-label="Name box"]');
+      if (!(input instanceof HTMLInputElement)) {
+        throw new Error('Missing name box input');
+      }
+
+      input.focus();
+      input.value = '';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await view.type("Revenue");
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `(() => {
+        const input = document.querySelector('[data-testid="active-cell-label"]');
+        return input instanceof HTMLInputElement ? input.value : '';
+      })()`,
+      "Revenue",
+    );
+
+    await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) {
+        throw new Error('Missing grid root');
+      }
+
+      grid.focus();
+    })()`);
+    await pressKey(view, "ArrowDown");
+    await pressKey(view, "ArrowDown");
+    await waitForExpression(
+      view,
+      `(() => {
+        const input = document.querySelector('[data-testid="active-cell-label"]');
+        return input instanceof HTMLInputElement ? input.value : '';
+      })()`,
+      "B4",
+    );
+
+    await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) {
+        throw new Error('Missing grid root');
+      }
+
+      grid.focus();
+    })()`);
+
+    await pressKey(view, "=");
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('aria-label') ?? ''`,
+      "Cell editor",
+    );
+
+    await pressKey(view, "ArrowUp");
+    await waitForExpression(
+      view,
+      `document.querySelector('textarea[aria-label="Cell editor"]')?.value ?? ''`,
+      "=B3",
+    );
+
+    await pressKey(view, "ArrowUp");
+    await waitForExpression(
+      view,
+      `document.querySelector('textarea[aria-label="Cell editor"]')?.value ?? ''`,
+      "=Revenue",
+    );
+
+    await pressKey(view, "ArrowUp");
+    await waitForExpression(
+      view,
+      `document.querySelector('textarea[aria-label="Cell editor"]')?.value ?? ''`,
+      "=B1",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-named-ref-arrow-failure");
+    throw new Error(
+      `Bun WebView named-ref arrow test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);

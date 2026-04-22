@@ -570,6 +570,47 @@ describe("Spreadsheet DOM interactions", () => {
     expect(useSpreadsheetStore.getState().editValue).toBe("=A1+");
   });
 
+  it("keeps arrow-based formula ref insertion moving after hitting a named cell", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const grid = getGrid(container);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setActiveCell({ row: 3, col: 1 });
+      store.setSelection({ row: 1, col: 1 }, { row: 1, col: 1 });
+      expect(store.defineNamedRange("Revenue")).toBe(true);
+      store.setActiveCell({ row: 3, col: 1 });
+    });
+
+    grid.focus();
+    await user.keyboard("=");
+
+    let editor = within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement;
+    await waitFor(() => {
+      expect(editor.value).toBe("=");
+      expect(document.activeElement).toBe(editor);
+    });
+
+    await user.keyboard("{ArrowUp}");
+    await waitFor(() => {
+      editor = within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement;
+      expect(editor.value).toBe("=B3");
+    });
+
+    await user.keyboard("{ArrowUp}");
+    await waitFor(() => {
+      editor = within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement;
+      expect(editor.value).toBe("=Revenue");
+    });
+
+    await user.keyboard("{ArrowUp}");
+    await waitFor(() => {
+      editor = within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement;
+      expect(editor.value).toBe("=B1");
+    });
+  });
+
   it("assigns a workbook name from the name box for the current rectangular selection", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

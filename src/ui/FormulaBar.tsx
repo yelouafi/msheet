@@ -52,6 +52,7 @@ export function FormulaBar() {
     start: editorSelectionStart,
     end: editorSelectionEnd,
   });
+  const skipNextSelectionSync = useRef(false);
   const [isFormulaBarFocused, setIsFormulaBarFocused] = useState(false);
   const [autocompletePlacement, setAutocompletePlacement] = useState<FormulaAutocompleteMenuPlacement | null>(null);
   const [isNameBoxFocused, setIsNameBoxFocused] = useState(false);
@@ -151,6 +152,11 @@ export function FormulaBar() {
   };
 
   const handleCursorChange = () => {
+    if (skipNextSelectionSync.current) {
+      skipNextSelectionSync.current = false;
+      return;
+    }
+
     if (inputRef.current && editingCell) {
       const start = inputRef.current.selectionStart ?? editValue.length;
       const end = inputRef.current.selectionEnd ?? start;
@@ -254,6 +260,7 @@ export function FormulaBar() {
           onKeyDown={(e) => {
             const store = useSpreadsheetStore.getState();
             if (store.handleFormulaAutocompleteKey({ key: e.key })) {
+              skipNextSelectionSync.current = true;
               e.preventDefault();
               e.stopPropagation();
               return;
@@ -265,9 +272,13 @@ export function FormulaBar() {
               ctrl: e.ctrlKey,
               alt: e.altKey,
             }, "formulaBar")) {
+              skipNextSelectionSync.current = true;
               e.preventDefault();
               e.stopPropagation();
+              return;
             }
+
+            skipNextSelectionSync.current = false;
           }}
         />
       </div>

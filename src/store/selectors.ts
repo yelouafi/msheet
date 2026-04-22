@@ -261,6 +261,7 @@ export function useFormulaAutocomplete():
   { result: FormulaAutocompleteResult | null; activeIndex: number } {
   const editValue = useSpreadsheetStore((s) => s.editValue);
   const editingCell = useSpreadsheetStore((s) => s.editingCell);
+  const formulaRefAnchor = useSpreadsheetStore((s) => s.formulaRefAnchor);
   const editorSelectionStart = useSpreadsheetStore((s) => s.editorSelectionStart);
   const editorSelectionEnd = useSpreadsheetStore((s) => s.editorSelectionEnd);
   const locale = useSpreadsheetStore((s) => s.locale);
@@ -272,7 +273,7 @@ export function useFormulaAutocomplete():
     result: null,
   });
 
-  if (!editingCell || editorSelectionStart !== editorSelectionEnd) {
+  if (!editingCell || formulaRefAnchor || editorSelectionStart !== editorSelectionEnd) {
     if (prevRef.current.result !== null) {
       prevRef.current = { key: "", result: null };
     }

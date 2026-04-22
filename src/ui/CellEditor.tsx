@@ -88,6 +88,7 @@ export function CellEditor({ layout }: CellEditorProps) {
     start: editorSelectionStart,
     end: editorSelectionEnd,
   });
+  const skipNextSelectionSync = useRef(false);
   const isVisible = editingCell !== null && activeSheetId === editingSheetId;
   const sheet = isVisible ? sheets[activeSheetId] : null;
   const bounds = sheet && editingCell ? getMergeBounds(sheet, editingCell) : null;
@@ -192,6 +193,11 @@ export function CellEditor({ layout }: CellEditorProps) {
   if (!editingCell || activeSheetId !== editingSheetId || !sheet || !bounds || !rect) return null;
 
   const syncSelectionToStore = () => {
+    if (skipNextSelectionSync.current) {
+      skipNextSelectionSync.current = false;
+      return;
+    }
+
     if (inputRef.current) {
       const start = inputRef.current.selectionStart ?? editValue.length;
       const end = inputRef.current.selectionEnd ?? start;
@@ -290,6 +296,7 @@ export function CellEditor({ layout }: CellEditorProps) {
           onKeyDown={(e) => {
             const store = useSpreadsheetStore.getState();
             if (store.handleFormulaAutocompleteKey({ key: e.key })) {
+              skipNextSelectionSync.current = true;
               e.preventDefault();
               e.stopPropagation();
               return;
@@ -301,9 +308,13 @@ export function CellEditor({ layout }: CellEditorProps) {
               ctrl: e.ctrlKey,
               alt: e.altKey,
             }, "cell")) {
+              skipNextSelectionSync.current = true;
               e.preventDefault();
               e.stopPropagation();
+              return;
             }
+
+            skipNextSelectionSync.current = false;
           }}
           onBlur={() => {
             setIsEditorFocused(false);
