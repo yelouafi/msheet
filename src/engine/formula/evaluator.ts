@@ -36,6 +36,7 @@ export interface EvalContext {
   thousandsSeparator?: string;
   now?: Date;
   names?: Record<string, FormulaResult>;
+  resolveDefinedName?: (name: string) => FormulaResult | undefined;
 }
 
 function createReferenceFromCellRef(
@@ -103,8 +104,12 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
         return new SpreadsheetError(ErrorType.VALUE);
 
       case "name":
-        return ctx.names?.[node.name.trim().toUpperCase()]
+      {
+        const normalized = node.name.trim().toUpperCase();
+        return ctx.names?.[normalized]
+          ?? ctx.resolveDefinedName?.(normalized)
           ?? new SpreadsheetError(ErrorType.NAME, `Unknown name: ${node.name}`);
+      }
 
       case "cellRef": {
         const sheet = node.ref.sheet ?? ctx.currentSheet;

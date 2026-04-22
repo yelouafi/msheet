@@ -1,12 +1,14 @@
 import type { SpreadsheetDocumentState } from "./document-state";
-import type { Worksheet } from "./core/types";
+import type { NamedRange, Worksheet } from "./core/types";
 import { MAX_UNDO_STACK } from "./config";
 import { cloneCellFormat } from "./cell-format";
 import { cloneBorderEdges } from "./formatting";
+import { cloneNamedRanges } from "./named-ranges";
 
 export interface DocumentSnapshot {
   sheets: Record<string, Worksheet>;
   sheetOrder: string[];
+  namedRanges: Record<string, NamedRange>;
 }
 
 export interface HistoryEntry {
@@ -60,11 +62,12 @@ export function cloneSheets(sheets: Record<string, Worksheet>): Record<string, W
 }
 
 export function cloneDocument(
-  document: Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder">,
+  document: Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder" | "namedRanges">,
 ): DocumentSnapshot {
   return {
     sheets: cloneSheets(document.sheets),
     sheetOrder: [...document.sheetOrder],
+    namedRanges: cloneNamedRanges(document.namedRanges),
   };
 }
 
@@ -73,7 +76,7 @@ export function cloneDocument(
  * Takes a snapshot before, runs the action, takes a snapshot after.
  */
 export function withHistory(
-  getDocument: () => Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder">,
+  getDocument: () => Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder" | "namedRanges">,
   getHistory: () => HistoryState,
   setHistory: (state: Partial<HistoryState>) => void,
   action: () => void,

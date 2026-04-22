@@ -20,6 +20,13 @@ export interface CellRange {
   sheet?: string;
 }
 
+export interface NamedRange {
+  name: string;
+  sheetId: string;
+  start: CellCoord;
+  end: CellCoord;
+}
+
 export type CellValue = string | NumericValue | boolean | SpreadsheetError | null;
 
 export interface SpillAnchorState {

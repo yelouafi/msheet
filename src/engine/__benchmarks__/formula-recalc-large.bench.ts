@@ -35,6 +35,7 @@ function createBenchmarkEngine(
   engine.replaceDocument({
     sheets: { [sheet.id]: sheet },
     sheetOrder: [sheet.id],
+    namedRanges: {},
   });
 
   return { engine, sheetId: sheet.id };

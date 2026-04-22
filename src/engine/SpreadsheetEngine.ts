@@ -1,4 +1,4 @@
-import type { BorderStyle, CellCoord, CellData, CellFormat, Worksheet } from "./core/types";
+import type { BorderStyle, CellCoord, CellData, CellFormat, NamedRange, Worksheet } from "./core/types";
 import { cellKey } from "./core/cell-address";
 import { DEFAULT_COLS, DEFAULT_ROWS, MIN_ROW_HEIGHT } from "./config";
 import type { SpreadsheetDocumentState } from "./document-state";
@@ -27,6 +27,12 @@ import {
   createBorderStyle,
   migrateLegacyBorders,
 } from "./formatting";
+import {
+  createNamedRange,
+  isValidNamedRangeName,
+  normalizeNamedRangeKey,
+  type NamedRangeInput,
+} from "./named-ranges";
 import type { NumericBackend } from "./numeric";
 import { numberBackend } from "./numeric";
 import type { DateOrderPreference } from "./temporal";
@@ -60,6 +66,7 @@ export interface PersistenceAdapter {
 export interface PersistedState {
   sheets: Record<string, Worksheet>;
   sheetOrder: string[];
+  namedRanges?: Record<string, NamedRange>;
   dateOrderPreference?: DateOrderPreference;
   decimalSeparator?: string;
   thousandsSeparator?: string;
@@ -78,6 +85,8 @@ export interface EngineOptions {
   thousandsSeparator?: string;
   currencySymbol?: string;
 }
+
+export type { NamedRangeInput } from "./named-ranges";
 
 export type Listener = () => void;
 
@@ -177,6 +186,7 @@ export class SpreadsheetEngine {
       ...this.state,
       sheets: { ...this.state.sheets },
       sheetOrder: [...this.state.sheetOrder],
+      namedRanges: { ...this.state.namedRanges },
     };
     this.notify();
     this.persistState();
@@ -429,6 +439,51 @@ export class SpreadsheetEngine {
     return true;
   }
 
+  defineNamedRange(name: string, input: NamedRangeInput): boolean {
+    if (!isValidNamedRangeName(name)) return false;
+
+    const sheet = this.state.sheets[input.sheetId];
+    if (!sheet) return false;
+
+    const key = normalizeNamedRangeKey(name);
+    const start = this.resolveSheetCoord(sheet, input.start);
+    const end = this.resolveSheetCoord(sheet, input.end ?? input.start);
+    const normalized = createNamedRange(name, {
+      sheetId: input.sheetId,
+      start,
+      end,
+    });
+    const previous = this.state.namedRanges[key];
+    if (
+      previous
+      && previous.name === normalized.name
+      && previous.sheetId === normalized.sheetId
+      && previous.start.row === normalized.start.row
+      && previous.start.col === normalized.start.col
+      && previous.end.row === normalized.end.row
+      && previous.end.col === normalized.end.col
+    ) {
+      return false;
+    }
+
+    this.updateDocument((document) => {
+      document.namedRanges[key] = normalized;
+    }, { formulaPlan: "rebuild" });
+
+    return true;
+  }
+
+  removeNamedRange(name: string): boolean {
+    const key = normalizeNamedRangeKey(name);
+    if (!this.state.namedRanges[key]) return false;
+
+    this.updateDocument((document) => {
+      delete document.namedRanges[key];
+    }, { formulaPlan: "rebuild" });
+
+    return true;
+  }
+
   canMergeRange(
     sheetId: string,
     bounds: RectBounds,
@@ -543,6 +598,29 @@ export class SpreadsheetEngine {
     return this.state.sheets[sheetId]?.cells[cellKey(row, col)];
   }
 
+  getNamedRange(name: string): NamedRange | undefined {
+    const namedRange = this.state.namedRanges[normalizeNamedRangeKey(name)];
+    return namedRange
+      ? {
+          ...namedRange,
+          start: { ...namedRange.start },
+          end: { ...namedRange.end },
+        }
+      : undefined;
+  }
+
+  getNamedRanges(): Record<string, NamedRange> {
+    const result: Record<string, NamedRange> = {};
+    for (const [key, namedRange] of Object.entries(this.state.namedRanges)) {
+      result[key] = {
+        ...namedRange,
+        start: { ...namedRange.start },
+        end: { ...namedRange.end },
+      };
+    }
+    return result;
+  }
+
   private notify(): void {
     for (const fn of this.listeners) fn();
   }
@@ -559,7 +637,7 @@ export class SpreadsheetEngine {
     return { id, name, cells: {}, borderEdges: {}, merges: {}, columnWidths: {}, rowHeights: {} };
   }
 
-  private initState(): Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder"> {
+  private initState(): Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder" | "namedRanges"> {
     const persisted = this.persistence?.load() ?? null;
     if (persisted) {
       if (!this.hasConfiguredDateOrderPreference) {
@@ -595,6 +673,7 @@ export class SpreadsheetEngine {
       this.rebuildFormulaPlan({
         sheets: restoredSheets,
         sheetOrder: persisted.sheetOrder,
+        namedRanges: persisted.namedRanges ?? {},
       });
       this.formulaRecalcPlan = recalculate(
         restoredSheets,
@@ -605,6 +684,7 @@ export class SpreadsheetEngine {
           dateOrderPreference: this.dateOrderPreference,
           decimalSeparator: this.decimalSeparator,
           thousandsSeparator: this.thousandsSeparator,
+          namedRanges: persisted.namedRanges ?? {},
           formulaPlan: this.formulaRecalcPlan,
         },
       );
@@ -612,6 +692,7 @@ export class SpreadsheetEngine {
       return {
         sheets: persisted.sheets as Record<string, Worksheet>,
         sheetOrder: persisted.sheetOrder,
+        namedRanges: persisted.namedRanges ?? {},
       };
     }
 
@@ -621,15 +702,17 @@ export class SpreadsheetEngine {
     return {
       sheets: { [id]: this.createSheet(id, "Sheet1") },
       sheetOrder: [id],
+      namedRanges: {},
     };
   }
 
   private persistState(): void {
     if (!this.persistence) return;
-    const { sheets, sheetOrder } = this.state;
+    const { sheets, sheetOrder, namedRanges } = this.state;
     this.persistence.save({
       sheets,
       sheetOrder,
+      namedRanges,
       dateOrderPreference: this.dateOrderPreference,
       decimalSeparator: this.decimalSeparator,
       thousandsSeparator: this.thousandsSeparator,
@@ -644,6 +727,7 @@ export class SpreadsheetEngine {
       dateOrderPreference: this.dateOrderPreference,
       decimalSeparator: this.decimalSeparator,
       thousandsSeparator: this.thousandsSeparator,
+      namedRanges: this.state.namedRanges,
       formulaPlan: this.formulaRecalcPlan,
       dirtyRoots,
     });
@@ -737,16 +821,17 @@ export class SpreadsheetEngine {
   }
 
   private rebuildFormulaPlan(
-    document: Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder">,
+    document: Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder" | "namedRanges">,
   ): void {
     this.formulaRecalcPlan = rebuildFormulaRecalcPlan(
       document.sheets,
       document.sheetOrder,
+      document.namedRanges,
     );
   }
 
   private syncFormulaPlanCell(
-    document: Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder">,
+    document: Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder" | "namedRanges">,
     sheetId: string,
     coord: string,
   ): void {
@@ -754,6 +839,7 @@ export class SpreadsheetEngine {
       this.formulaRecalcPlan,
       document.sheets,
       document.sheetOrder,
+      document.namedRanges,
       sheetId,
       coord,
     );

@@ -3,9 +3,17 @@ import { extractDependencies, topologicalSort } from "../../dependency-graph";
 import { tokenize } from "../../tokenizer";
 import { parse } from "../../parser";
 
-function deps(formula: string, sheet = "Sheet1"): Set<string> {
+function deps(
+  formula: string,
+  sheet = "Sheet1",
+  namedDeps: Record<string, string[]> = {},
+): Set<string> {
   const ast = parse(tokenize(formula));
-  return extractDependencies(ast, sheet);
+  return extractDependencies(ast, sheet, {
+    resolveDefinedName(name) {
+      return namedDeps[name.trim().toUpperCase()] ?? [];
+    },
+  });
 }
 
 describe("extractDependencies", () => {
@@ -39,6 +47,20 @@ describe("extractDependencies", () => {
     expect(result).toContain("Sheet1!0,0");
     expect(result).toContain("Sheet1!0,1");
     expect(result).toContain("Sheet1!0,2");
+  });
+
+  it("expands workbook-scoped named ranges into their referenced cells", () => {
+    const result = deps("SUM(Sales)", "Sheet1", {
+      SALES: ["sheet_1!0,0", "sheet_1!1,0", "sheet_1!2,0"],
+    });
+    expect(result).toEqual(new Set(["sheet_1!0,0", "sheet_1!1,0", "sheet_1!2,0"]));
+  });
+
+  it("does not treat lambda parameters as workbook-scoped named ranges", () => {
+    const result = deps("MAP(A1:A2,LAMBDA(Sales,Sales*2))", "Sheet1", {
+      SALES: ["sheet_9!9,9"],
+    });
+    expect(result).toEqual(new Set(["Sheet1!0,0", "Sheet1!1,0"]));
   });
 });
 

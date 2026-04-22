@@ -17,10 +17,12 @@ export type {
   PersistenceAdapter,
   PersistedState,
   Listener,
+  NamedRangeInput,
   SpreadsheetPasteSpecialMode,
 } from "./SpreadsheetEngine";
 export type { SpreadsheetDocumentState } from "./document-state";
 export type { SpreadsheetRuntimeState } from "./runtime-state";
+export type { NamedRange } from "./core/types";
 export {
   numberBackend,
   formatNumericForDisplay,

@@ -1,17 +1,31 @@
 import type { ASTNode } from "./ast";
 import { cellKey, sheetCellKey } from "../core/cell-address";
 
+interface DependencyExtractionOptions {
+  resolveDefinedName?: (name: string) => Iterable<string> | null | undefined;
+}
+
 /**
  * Extract all cell dependencies from an AST node.
  * Returns a set of sheet-qualified cell keys: "sheetId!row,col"
  */
-export function extractDependencies(ast: ASTNode, currentSheet: string): Set<string> {
+export function extractDependencies(
+  ast: ASTNode,
+  currentSheet: string,
+  options: DependencyExtractionOptions = {},
+): Set<string> {
   const deps = new Set<string>();
-  walk(ast, currentSheet, deps);
+  walk(ast, currentSheet, deps, options, new Set());
   return deps;
 }
 
-function walk(node: ASTNode, currentSheet: string, deps: Set<string>): void {
+function walk(
+  node: ASTNode,
+  currentSheet: string,
+  deps: Set<string>,
+  options: DependencyExtractionOptions,
+  scopedNames: ReadonlySet<string>,
+): void {
   switch (node.type) {
     case "cellRef": {
       const sheet = node.ref.sheet ?? currentSheet;
@@ -34,28 +48,43 @@ function walk(node: ASTNode, currentSheet: string, deps: Set<string>): void {
     case "referenceRange": {
       const sheet = node.start.sheet ?? currentSheet;
       deps.add(sheetCellKey(sheet, node.start.row, node.start.col));
-      walk(node.end, currentSheet, deps);
+      walk(node.end, currentSheet, deps, options, scopedNames);
       break;
     }
     case "binaryOp":
-      walk(node.left, currentSheet, deps);
-      walk(node.right, currentSheet, deps);
+      walk(node.left, currentSheet, deps, options, scopedNames);
+      walk(node.right, currentSheet, deps, options, scopedNames);
       break;
     case "unaryOp":
-      walk(node.operand, currentSheet, deps);
+      walk(node.operand, currentSheet, deps, options, scopedNames);
       break;
     case "postfixOp":
-      walk(node.operand, currentSheet, deps);
+      walk(node.operand, currentSheet, deps, options, scopedNames);
       break;
     case "functionCall":
+      if (node.functionId === "lambda" && node.args.length > 0) {
+        const lambdaScope = new Set(scopedNames);
+        for (const param of node.args.slice(0, -1)) {
+          if (param.type !== "name") continue;
+          lambdaScope.add(param.name.trim().toUpperCase());
+        }
+        walk(node.args[node.args.length - 1]!, currentSheet, deps, options, lambdaScope);
+        break;
+      }
       for (const arg of node.args) {
-        walk(arg, currentSheet, deps);
+        walk(arg, currentSheet, deps, options, scopedNames);
       }
       break;
     case "call":
-      walk(node.callee, currentSheet, deps);
+      walk(node.callee, currentSheet, deps, options, scopedNames);
       for (const arg of node.args) {
-        walk(arg, currentSheet, deps);
+        walk(arg, currentSheet, deps, options, scopedNames);
+      }
+      break;
+    case "name":
+      if (scopedNames.has(node.name.trim().toUpperCase())) break;
+      for (const dep of options.resolveDefinedName?.(node.name) ?? []) {
+        deps.add(dep);
       }
       break;
     // Literals have no dependencies
@@ -63,8 +92,14 @@ function walk(node: ASTNode, currentSheet: string, deps: Set<string>): void {
     case "string":
     case "boolean":
     case "omitted":
-    case "name":
     case "error":
+      break;
+    case "arrayConstant":
+      for (const row of node.rows) {
+        for (const element of row) {
+          walk(element, currentSheet, deps, options, scopedNames);
+        }
+      }
       break;
   }
 }
