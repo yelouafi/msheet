@@ -2,7 +2,12 @@ import type { DateOrderPreference } from "./temporal";
 
 export const DEFAULT_CURRENCY_SYMBOL = "$";
 
+export function resolveDefaultSpreadsheetLocale(): string {
+  return new Intl.DateTimeFormat().resolvedOptions().locale;
+}
+
 export interface SpreadsheetSettings {
+  locale: string;
   dateOrderPreference: DateOrderPreference;
   decimalSeparator: string;
   thousandsSeparator: string;
@@ -10,6 +15,7 @@ export interface SpreadsheetSettings {
 }
 
 export const DEFAULT_SPREADSHEET_SETTINGS: SpreadsheetSettings = {
+  locale: resolveDefaultSpreadsheetLocale(),
   dateOrderPreference: "browser",
   decimalSeparator: "",
   thousandsSeparator: "",
@@ -26,10 +32,16 @@ export function normalizeCurrencySetting(value: string | undefined): string {
   return normalized === "" ? DEFAULT_CURRENCY_SYMBOL : normalized;
 }
 
+export function normalizeLocaleSetting(value: string | undefined): string {
+  const normalized = (value ?? resolveDefaultSpreadsheetLocale()).replace(/[\r\n]/g, "").trim();
+  return normalized || resolveDefaultSpreadsheetLocale();
+}
+
 export function normalizeSpreadsheetSettings(
   settings?: Partial<SpreadsheetSettings>,
 ): SpreadsheetSettings {
   return {
+    locale: normalizeLocaleSetting(settings?.locale),
     dateOrderPreference: settings?.dateOrderPreference ?? DEFAULT_SPREADSHEET_SETTINGS.dateOrderPreference,
     decimalSeparator: normalizeSeparatorSetting(settings?.decimalSeparator),
     thousandsSeparator: normalizeSeparatorSetting(settings?.thousandsSeparator),

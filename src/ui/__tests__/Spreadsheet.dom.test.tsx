@@ -13,6 +13,7 @@ import {
   ROW_HEADER_WIDTH,
 } from "../../engine/config";
 import { getCellBorderStyle } from "../../engine/formatting";
+import { buildDateSerial } from "../../engine/temporal";
 import { unwrapCellValue } from "../../test-utils/cell-values";
 import {
   CELL_EDITOR_BORDER_WIDTH,
@@ -836,7 +837,7 @@ describe("Spreadsheet DOM interactions", () => {
     const sommeOption = within(getFormulaAutocompleteMenu())
       .getByText("SOMME")
       .closest('[role="option"]');
-    expect(sommeOption?.textContent).toContain("Function");
+    expect(sommeOption?.textContent).toContain("Fonction");
     expect(sommeOption?.textContent).toContain("nombre1; [nombre2]; ...");
 
     await user.keyboard("{Enter}");
@@ -844,6 +845,31 @@ describe("Spreadsheet DOM interactions", () => {
       expect(formulaBarInput.value).toBe("=SOMME(");
       expect(getFormulaSignatureHelp().textContent).toContain("SOMME(nombre1; [nombre2]; ...)");
     });
+  });
+
+  it("shows localized name badges in autocomplete for French formulas", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, locale: "fr-FR", decimalSeparator: "," });
+    mockGridLayout();
+
+    const { container } = render(<Spreadsheet />);
+    const formulaBarInput = getFormulaBarInput(container);
+
+    act(() => {
+      expect(useSpreadsheetStore.getState().defineNamedRange("Budget")).toBe(true);
+    });
+
+    await user.click(formulaBarInput);
+    await user.keyboard("=bud");
+
+    await waitFor(() => {
+      expect(getFormulaAutocompleteMenu()).toBeInstanceOf(HTMLDivElement);
+    });
+
+    const budgetOption = within(getFormulaAutocompleteMenu())
+      .getByText("Budget")
+      .closest('[role="option"]');
+    expect(budgetOption?.textContent).toContain("Nom");
   });
 
   it("autocompletes workbook names while editing in-cell formulas", async () => {
@@ -866,7 +892,8 @@ describe("Spreadsheet DOM interactions", () => {
       expect(getFormulaAutocompleteMenu()).toBeInstanceOf(HTMLDivElement);
     });
     const autocompleteMenu = getFormulaAutocompleteMenu();
-    expect(within(autocompleteMenu).getByText("Budget")).toBeTruthy();
+    const budgetOption = within(autocompleteMenu).getByText("Budget").closest('[role="option"]');
+    expect(budgetOption?.textContent).toContain("Name");
 
     await user.keyboard("{Enter}");
 
@@ -2747,20 +2774,22 @@ describe("Spreadsheet DOM interactions", () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
     const canvas = getGridCanvas(container);
+    const formulaBarInput = getFormulaBarInput(container);
 
     act(() => {
       const store = useSpreadsheetStore.getState();
       store.setCellInput(0, 0, "2/1/2024");
       store.setCellInput(0, 1, "1.234,5");
+      store.setCellInput(0, 2, "=SUM(1,2)");
     });
 
     clickCell(container, 0, 0);
     await user.click(within(container).getByRole("button", { name: "Settings" }));
 
     const dialog = within(container).getByRole("dialog", { name: "Global settings" });
+    await user.selectOptions(within(dialog).getByLabelText("Locale"), "fr-FR");
     await user.clear(within(dialog).getByLabelText("Default currency"));
     await user.type(within(dialog).getByLabelText("Default currency"), "€");
-    await user.selectOptions(within(dialog).getByLabelText("Date order"), "dmy");
     await user.clear(within(dialog).getByLabelText("Decimal separator"));
     await user.type(within(dialog).getByLabelText("Decimal separator"), ",");
     await user.clear(within(dialog).getByLabelText("Thousands separator"));
@@ -2769,22 +2798,28 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       const store = useSpreadsheetStore.getState();
+      expect(store.locale).toBe("fr-FR");
       expect(store.currencySymbol).toBe("€");
-      expect(store.dateOrderPreference).toBe("dmy");
+      expect(store.dateOrderPreference).toBe("browser");
       expect(store.decimalSeparator).toBe(",");
       expect(store.thousandsSeparator).toBe(".");
       expect(
         unwrapCellValue(
           store.getActiveSheet().cells["0,0"]?.value ?? null,
         ),
-      ).toBe(45293);
+      ).toBe(buildDateSerial(2024, 2, 1));
       expect(
         unwrapCellValue(
           store.getActiveSheet().cells["0,1"]?.value ?? null,
         ),
-      ).toBe(1234.5);
-      expect(findLastCanvasTextOperation(canvas, "2/1/2024")).toBeDefined();
-      expect(findLastCanvasTextOperation(canvas, "1234,5")).toBeDefined();
+      ).toBe("1.234,5");
+      expect(findLastCanvasTextOperation(canvas, "01/02/2024")).toBeDefined();
+      expect(findLastCanvasTextOperation(canvas, "1.234,5")).toBeDefined();
+    });
+
+    clickCell(container, 0, 2);
+    await waitFor(() => {
+      expect(formulaBarInput.value).toBe("=SOMME(1;2)");
     });
 
     expect(within(container).queryByRole("dialog", { name: "Global settings" })).toBeNull();

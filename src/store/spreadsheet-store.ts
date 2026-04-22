@@ -181,12 +181,11 @@ interface RuntimeOptions {
 }
 
 function createRuntime(options: RuntimeOptions) {
-  const locale = options.locale ?? new Intl.DateTimeFormat().resolvedOptions().locale;
   const engine = new SpreadsheetEngine({
     persistence: options.persistence,
     rows: options.rows,
     cols: options.cols,
-    locale,
+    locale: options.locale,
     dateOrderPreference: options.dateOrderPreference,
     decimalSeparator: options.decimalSeparator,
     thousandsSeparator: options.thousandsSeparator,

@@ -8,6 +8,7 @@ export interface PersistedState {
   sheets: Record<string, Worksheet>;
   sheetOrder: string[];
   namedRanges?: Record<string, NamedRange>;
+  locale?: string;
   dateOrderPreference?: DateOrderPreference;
   decimalSeparator?: string;
   thousandsSeparator?: string;
@@ -33,6 +34,7 @@ export function loadState(): PersistedState | null {
       sheets: data.sheets,
       sheetOrder: data.sheetOrder,
       namedRanges: data.namedRanges ?? {},
+      locale: data.locale,
       dateOrderPreference: data.dateOrderPreference,
       decimalSeparator: data.decimalSeparator,
       thousandsSeparator: data.thousandsSeparator,

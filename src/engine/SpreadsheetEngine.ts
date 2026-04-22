@@ -10,6 +10,7 @@ import {
   rebuildFormulaRecalcPlan,
   syncFormulaRecalcPlanCell,
 } from "./recalc";
+import { refreshCommittedCellInput } from "./cell-source";
 import {
   type DocumentSnapshot,
   cloneDocument,
@@ -37,7 +38,7 @@ import type { NumericBackend } from "./numeric";
 import { numberBackend } from "./numeric";
 import type { DateOrderPreference } from "./temporal";
 import type { SpreadsheetSettings } from "./settings";
-import { normalizeCurrencySetting, normalizeSeparatorSetting } from "./settings";
+import { normalizeCurrencySetting, normalizeLocaleSetting, normalizeSeparatorSetting } from "./settings";
 import {
   canMergeBounds,
   boundsToRegion,
@@ -67,6 +68,7 @@ export interface PersistedState {
   sheets: Record<string, Worksheet>;
   sheetOrder: string[];
   namedRanges?: Record<string, NamedRange>;
+  locale?: string;
   dateOrderPreference?: DateOrderPreference;
   decimalSeparator?: string;
   thousandsSeparator?: string;
@@ -116,12 +118,13 @@ export class SpreadsheetEngine {
   private listeners: Set<Listener> = new Set();
   private sheetCounter = 0;
   private readonly numericBackend: NumericBackend;
-  private readonly locale: string | undefined;
+  private locale: string | undefined;
   private dateOrderPreference: DateOrderPreference;
   private decimalSeparator: string;
   private thousandsSeparator: string;
   private currencySymbol: string;
   private customColors: string[] = [];
+  private readonly hasConfiguredLocale: boolean;
   private readonly hasConfiguredDateOrderPreference: boolean;
   private readonly hasConfiguredDecimalSeparator: boolean;
   private readonly hasConfiguredThousandsSeparator: boolean;
@@ -135,6 +138,7 @@ export class SpreadsheetEngine {
     this.persistence = options.persistence ?? null;
     this.numericBackend = options.numericBackend ?? numberBackend;
     this.locale = options.locale;
+    this.hasConfiguredLocale = options.locale !== undefined;
     this.dateOrderPreference = options.dateOrderPreference ?? "browser";
     this.decimalSeparator = normalizeSeparatorSetting(options.decimalSeparator);
     this.thousandsSeparator = normalizeSeparatorSetting(options.thousandsSeparator);
@@ -264,6 +268,7 @@ export class SpreadsheetEngine {
           ...cell,
           input: "",
           value: null,
+          source: undefined,
         };
         this.syncFormulaPlanCell(document, sheetId, key);
       }
@@ -428,6 +433,7 @@ export class SpreadsheetEngine {
               this.dateOrderPreference,
               this.decimalSeparator,
               this.thousandsSeparator,
+              "canonical",
             );
           }
         }
@@ -640,6 +646,9 @@ export class SpreadsheetEngine {
   private initState(): Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder" | "namedRanges"> {
     const persisted = this.persistence?.load() ?? null;
     if (persisted) {
+      if (!this.hasConfiguredLocale) {
+        this.locale = persisted.locale ? normalizeLocaleSetting(persisted.locale) : undefined;
+      }
       if (!this.hasConfiguredDateOrderPreference) {
         this.dateOrderPreference = persisted.dateOrderPreference ?? "browser";
       }
@@ -659,13 +668,25 @@ export class SpreadsheetEngine {
         migrateLegacyBorders(sheet as Worksheet);
         normalizeSheetCellFormats(sheet as Worksheet);
         for (const cell of Object.values(sheet.cells)) {
+          const persistedCell = cell as CellData;
+          if (persistedCell.source && persistedCell.source.kind !== "formula") {
+            refreshCommittedCellInput(
+              persistedCell,
+              this.locale,
+              this.dateOrderPreference,
+              this.decimalSeparator,
+            );
+            continue;
+          }
+
           parseInput(
-            cell as CellData,
+            persistedCell,
             this.numericBackend,
             this.locale,
             this.dateOrderPreference,
             this.decimalSeparator,
             this.thousandsSeparator,
+            "canonical",
           );
         }
       }
@@ -713,6 +734,7 @@ export class SpreadsheetEngine {
       sheets,
       sheetOrder,
       namedRanges,
+      locale: this.locale,
       dateOrderPreference: this.dateOrderPreference,
       decimalSeparator: this.decimalSeparator,
       thousandsSeparator: this.thousandsSeparator,
@@ -747,6 +769,7 @@ export class SpreadsheetEngine {
 
   getSettings(): SpreadsheetSettings {
     return {
+      locale: this.locale ?? normalizeLocaleSetting(undefined),
       dateOrderPreference: this.dateOrderPreference,
       decimalSeparator: this.decimalSeparator,
       thousandsSeparator: this.thousandsSeparator,
@@ -773,6 +796,9 @@ export class SpreadsheetEngine {
   }
 
   setSettings(settings: Partial<SpreadsheetSettings>): void {
+    const nextLocale = settings.locale === undefined
+      ? this.locale
+      : normalizeLocaleSetting(settings.locale);
     const nextDateOrderPreference = settings.dateOrderPreference ?? this.dateOrderPreference;
     const nextDecimalSeparator = settings.decimalSeparator === undefined
       ? this.decimalSeparator
@@ -785,6 +811,7 @@ export class SpreadsheetEngine {
       : normalizeCurrencySetting(settings.currencySymbol);
 
     if (
+      this.locale === nextLocale &&
       this.dateOrderPreference === nextDateOrderPreference &&
       this.decimalSeparator === nextDecimalSeparator &&
       this.thousandsSeparator === nextThousandsSeparator &&
@@ -793,6 +820,7 @@ export class SpreadsheetEngine {
       return;
     }
 
+    this.locale = nextLocale;
     this.dateOrderPreference = nextDateOrderPreference;
     this.decimalSeparator = nextDecimalSeparator;
     this.thousandsSeparator = nextThousandsSeparator;
@@ -801,19 +829,19 @@ export class SpreadsheetEngine {
     this.updateDocument((document) => {
       for (const sheet of Object.values(document.sheets)) {
         for (const cell of Object.values(sheet.cells)) {
-          parseInput(
+          if (!cell.source || cell.source.kind === "text" || cell.source.kind === "formula") {
+            continue;
+          }
+
+          refreshCommittedCellInput(
             cell,
-            this.numericBackend,
-            this.locale,
+            nextLocale,
             this.dateOrderPreference,
             this.decimalSeparator,
-            this.thousandsSeparator,
           );
         }
       }
-
-      this.rebuildFormulaPlan(document);
-    });
+    }, { formulaPlan: "preserve" });
   }
 
   setDateOrderPreference(dateOrderPreference: DateOrderPreference): void {

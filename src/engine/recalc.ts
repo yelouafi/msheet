@@ -1,6 +1,7 @@
 import type { CellData, CellValue, NamedRange, Worksheet } from "./core/types";
 import { cellKey } from "./core/cell-address";
 import { SpreadsheetError, ErrorType } from "./core/errors";
+import { refreshCommittedCellInput } from "./cell-source";
 import type { ASTNode } from "./formula/ast";
 import {
   canonicalizeFormulaInput,
@@ -382,23 +383,28 @@ export function parseInput(
   dateOrderPreference: DateOrderPreference = "browser",
   decimalSeparator = "",
   thousandsSeparator = "",
+  formulaMode: "user" | "canonical" = "user",
 ): void {
   cell.input = normalizeFormulaInput(cell.input);
   const input = cell.input.trim();
 
   if (input === "") {
     cell.value = null;
+    cell.source = undefined;
     applyAutoDisplayFormat(cell);
     return;
   }
 
   const formulaExpression = getFormulaExpression(input);
   if (formulaExpression !== null) {
-    cell.input = canonicalizeFormulaInput(cell.input, {
-      locale,
-      decimalSeparator,
-    });
+    cell.input = formulaMode === "canonical"
+      ? canonicalizeFormulaInput(cell.input, { decimalSeparator: "." })
+      : canonicalizeFormulaInput(cell.input, {
+          locale,
+          decimalSeparator,
+        });
     cell.value = null;
+    cell.source = { kind: "formula" };
     applyAutoDisplayFormat(cell);
     return;
   }
@@ -411,6 +417,17 @@ export function parseInput(
   });
   if (numericInput !== null && input !== "") {
     cell.value = numericInput.value;
+    cell.source = {
+      kind: "number",
+      fractionDigits: numericInput.fractionDigits,
+      isPercent: numericInput.isPercent,
+    };
+    refreshCommittedCellInput(
+      cell,
+      locale,
+      dateOrderPreference,
+      decimalSeparator,
+    );
     applyAutoDisplayFormat(
       cell,
       numericInput.isPercent
@@ -423,6 +440,16 @@ export function parseInput(
   const temporal = parseTemporalInput(input, locale, dateOrderPreference);
   if (temporal !== null) {
     cell.value = numeric.fromNumber(temporal.serialNumber);
+    cell.source = {
+      kind: "temporal",
+      temporalKind: temporal.kind,
+    };
+    refreshCommittedCellInput(
+      cell,
+      locale,
+      dateOrderPreference,
+      decimalSeparator,
+    );
     applyAutoDisplayFormat(cell);
     return;
   }
@@ -431,12 +458,20 @@ export function parseInput(
   const booleanValue = resolveBooleanLiteral(input);
   if (booleanValue !== null) {
     cell.value = booleanValue;
+    cell.source = { kind: "boolean" };
+    refreshCommittedCellInput(
+      cell,
+      locale,
+      dateOrderPreference,
+      decimalSeparator,
+    );
     applyAutoDisplayFormat(cell);
     return;
   }
 
   // Otherwise it's a string
   cell.value = input;
+  cell.source = { kind: "text" };
   applyAutoDisplayFormat(cell);
 }
 

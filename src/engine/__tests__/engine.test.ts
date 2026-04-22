@@ -219,7 +219,7 @@ describe("SpreadsheetEngine cell evaluation", () => {
     });
   });
 
-  it("reparses existing numeric text when separator settings change", () => {
+  it("preserves committed text when separator settings change", () => {
     engine.setCellInput(sheetId, 0, 0, "1.234,5");
 
     expect(cellValue(engine, sheetId, 0, 0)).toBe("1.234,5");
@@ -229,7 +229,27 @@ describe("SpreadsheetEngine cell evaluation", () => {
       thousandsSeparator: ".",
     });
 
-    expect(cellValue(engine, sheetId, 0, 0)).toBe(1234.5);
+    expect(cellValue(engine, sheetId, 0, 0)).toBe("1.234,5");
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("1.234,5");
+  });
+
+  it("preserves committed date semantics when locale settings change", () => {
+    const localizedEngine = createEngine({ locale: "en-US" });
+    const localizedSheetId = firstSheetId(localizedEngine);
+
+    localizedEngine.setCellInput(localizedSheetId, 0, 0, "2/1/2024");
+    localizedEngine.setCellInput(localizedSheetId, 0, 1, "=SUM(1,2)");
+
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 0)).toBe(buildDateSerial(2024, 2, 1));
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 1)?.input).toBe("=SUM(1,2)");
+
+    localizedEngine.setSettings({ locale: "fr-FR" });
+
+    expect(localizedEngine.getLocale()).toBe("fr-FR");
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 0)).toBe(buildDateSerial(2024, 2, 1));
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 0)?.input).toBe("1/2/2024");
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 1)?.input).toBe("=SUM(1,2)");
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 1)).toBe(3);
   });
 
   it("preserves space thousands separators in settings", () => {
@@ -285,6 +305,73 @@ describe("SpreadsheetEngine cell evaluation", () => {
     });
 
     expect(restoredEngine.getCustomColors()).toEqual(["#123456", "#abcdef"]);
+  });
+
+  it("persists locale with the document settings", () => {
+    let persistedState: PersistedState | null = null;
+    const persistence = {
+      load: (): PersistedState | null => persistedState,
+      save: (state: PersistedState) => {
+        persistedState = JSON.parse(JSON.stringify(state)) as PersistedState;
+      },
+    };
+
+    const persistedEngine = new SpreadsheetEngine({
+      persistence,
+      rows: 20,
+      cols: 10,
+      locale: "en-US",
+    });
+
+    persistedEngine.setSettings({ locale: "fr-FR" });
+
+    const savedState = persistence.load();
+    if (!savedState) {
+      throw new Error("Expected persisted state to be saved");
+    }
+    expect(savedState.locale).toBe("fr-FR");
+
+    const restoredEngine = new SpreadsheetEngine({
+      persistence,
+      rows: 20,
+      cols: 10,
+    });
+
+    expect(restoredEngine.getLocale()).toBe("fr-FR");
+  });
+
+  it("rehydrates committed scalar semantics without reparsing old locale text", () => {
+    let persistedState: PersistedState | null = null;
+    const persistence = {
+      load: (): PersistedState | null => persistedState,
+      save: (state: PersistedState) => {
+        persistedState = JSON.parse(JSON.stringify(state)) as PersistedState;
+      },
+    };
+
+    const persistedEngine = new SpreadsheetEngine({
+      persistence,
+      rows: 20,
+      cols: 10,
+      locale: "en-US",
+    });
+    const persistedSheetId = firstSheetId(persistedEngine);
+
+    persistedEngine.setCellInput(persistedSheetId, 0, 0, "2/1/2024");
+    persistedEngine.setCellInput(persistedSheetId, 0, 1, "20%");
+
+    const restoredEngine = new SpreadsheetEngine({
+      persistence,
+      rows: 20,
+      cols: 10,
+      locale: "fr-FR",
+    });
+    const restoredSheetId = firstSheetId(restoredEngine);
+
+    expect(cellValue(restoredEngine, restoredSheetId, 0, 0)).toBe(buildDateSerial(2024, 2, 1));
+    expect(restoredEngine.getCellData(restoredSheetId, 0, 0)?.input).toBe("1/2/2024");
+    expect(cellValue(restoredEngine, restoredSheetId, 0, 1)).toBe(0.2);
+    expect(restoredEngine.getCellData(restoredSheetId, 0, 1)?.input).toBe("20%");
   });
 
   it("clears a cell when the input becomes empty", () => {

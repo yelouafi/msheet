@@ -1,5 +1,6 @@
 import type { SpreadsheetError } from "./errors";
 import type { NumericValue } from "../numeric";
+import type { TemporalInputKind } from "../temporal";
 
 export interface CellCoord {
   row: number;
@@ -68,9 +69,30 @@ export interface CellFormat {
   displayFormatSource?: "auto";
 }
 
+export type CellSource =
+  | {
+      kind: "text";
+    }
+  | {
+      kind: "number";
+      fractionDigits: number;
+      isPercent: boolean;
+    }
+  | {
+      kind: "boolean";
+    }
+  | {
+      kind: "temporal";
+      temporalKind: TemporalInputKind;
+    }
+  | {
+      kind: "formula";
+    };
+
 export interface CellData {
   input: string;
   value: CellValue;
+  source?: CellSource;
   format?: CellFormat;
   spill?: SpillState;
 }

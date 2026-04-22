@@ -10,6 +10,7 @@ import {
   type SpreadsheetPasteSpecialMode,
 } from "./clipboard";
 import { cloneCellFormat } from "./cell-format";
+import { getLocalizedCellEditorInput } from "./cell-source";
 import { coordToLabel, cellKey } from "./core/cell-address";
 import type {
   BorderLineStyle,
@@ -27,7 +28,7 @@ import {
   undo as undoHistory,
   redo as redoHistory,
 } from "./history";
-import { isFormulaInput, localizeFormulaInput } from "./formula/input";
+import { isFormulaInput } from "./formula/input";
 import {
   renameSheetRefsInFormula,
   serializeSheetName,
@@ -901,10 +902,12 @@ export class SpreadsheetSession {
     const { activeCell } = this.state.selection;
     const sheet = this.engine.getSheet(this.state.activeSheetId);
     const cell = sheet?.cells[cellKey(activeCell.row, activeCell.col)];
-    const value = initialValue ?? localizeFormulaInput(cell?.input ?? "", {
-      locale: this.engine.getLocale(),
-      decimalSeparator: this.engine.getSettings().decimalSeparator,
-    });
+    const value = initialValue ?? getLocalizedCellEditorInput(
+      cell,
+      this.engine.getLocale(),
+      this.engine.getDateOrderPreference(),
+      this.engine.getSettings().decimalSeparator,
+    );
 
     this.set({
       editingCell: activeCell,

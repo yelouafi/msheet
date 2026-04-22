@@ -13,13 +13,17 @@ import {
   numberBackend,
 } from "./numeric";
 import {
+  getLocalizedBooleanLiteral,
+} from "./formula/localization";
+import { resolveSupportedFormulaLocale } from "./formula/formula-locale";
+import {
   formatTemporalDisplay,
   getSerialDateParts,
   type DateOrderPreference,
-  parseTemporalInput,
 } from "./temporal";
 import {
   DEFAULT_CURRENCY_SYMBOL,
+  normalizeLocaleSetting,
   normalizeCurrencySetting,
 } from "./settings";
 
@@ -393,7 +397,14 @@ function formatCellScalarDisplay(
 ): FormattedCellDisplay {
   if (value === null || value === undefined) return createFormattedCellDisplay("");
   if (isError(value)) return createFormattedCellDisplay(value.toString());
-  if (typeof value === "boolean") return createFormattedCellDisplay(value ? "TRUE" : "FALSE");
+  if (typeof value === "boolean") {
+    return createFormattedCellDisplay(
+      getLocalizedBooleanLiteral(
+        value,
+        resolveSupportedFormulaLocale(normalizeLocaleSetting(locale)),
+      ),
+    );
+  }
 
   const displayFormat = getCellDisplayFormat(format);
   const compiledDisplayFormat = getCompiledDisplayFormat(displayFormat);
@@ -496,10 +507,14 @@ export function formatCellDisplay(
   }
 
   if (isNumericValue(cell.value)) {
-    const temporal = parseTemporalInput(cell.input, locale, dateOrderPreference);
-    if (temporal) {
+    if (cell.source?.kind === "temporal") {
       return createFormattedCellDisplay(
-        formatTemporalDisplay(cell.value.value, temporal.kind, locale, dateOrderPreference),
+        formatTemporalDisplay(
+          cell.value.value,
+          cell.source.temporalKind,
+          locale,
+          dateOrderPreference,
+        ),
       );
     }
   }

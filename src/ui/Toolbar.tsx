@@ -188,6 +188,7 @@ export function Toolbar() {
     };
   }, [activeCellInput, activeCellValue, fmt]);
   const settings: SpreadsheetSettings = {
+    locale,
     dateOrderPreference,
     decimalSeparator,
     thousandsSeparator,
@@ -1046,6 +1047,11 @@ const DATE_ORDER_OPTIONS: Array<{ value: SpreadsheetSettings["dateOrderPreferenc
   { value: "mdy", label: "MDY" },
 ];
 
+const LOCALE_OPTIONS: Array<{ value: SpreadsheetSettings["locale"]; label: string }> = [
+  { value: "en-US", label: "English (United States)" },
+  { value: "fr-FR", label: "French (France)" },
+];
+
 const BUILTIN_DISPLAY_FORMATS = new Set([
   DISPLAY_FORMAT_PLAIN_TEXT,
   DISPLAY_FORMAT_NUMBER,
@@ -1550,6 +1556,21 @@ function SettingsModal({
           </button>
         </div>
         <div className="mt-4 space-y-4">
+          <label className="block">
+            <span className="mb-1 block text-[13px] font-medium text-gray-700">Locale</span>
+            <select
+              className="h-[36px] w-full rounded-lg border border-gray-300 bg-white px-3 text-[14px] text-gray-800"
+              value={draft.locale}
+              onChange={(event) => setDraft((current) => ({
+                ...current,
+                locale: event.target.value,
+              }))}
+            >
+              {LOCALE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+          </label>
           <label className="block">
             <span className="mb-1 block text-[13px] font-medium text-gray-700">Default currency</span>
             <input

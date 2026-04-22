@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useFormulaAutocomplete, useFormulaSignatureHelp } from "../store/selectors";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { cellValueToClipboardText } from "../engine/clipboard";
+import { getLocalizedCellEditorInput } from "../engine/cell-source";
 import { coordToLabel, cellKey } from "../engine/core/cell-address";
 import { resolveFormulaDialect } from "../engine/formula/dialect";
-import { localizeFormulaInput } from "../engine/formula/input";
 import { findNamedRangeForBounds } from "../engine/named-ranges";
 import { getSelectionBounds } from "../engine/selection/selection-model";
 import { FormulaAutocompleteMenu } from "./FormulaAutocompleteMenu";
@@ -34,6 +34,7 @@ export function FormulaBar() {
   const editingSheetId = useSpreadsheetStore((s) => s.editingSheetId);
   const keyboardTarget = useSpreadsheetStore((s) => s.keyboardTarget);
   const locale = useSpreadsheetStore((s) => s.locale);
+  const dateOrderPreference = useSpreadsheetStore((s) => s.dateOrderPreference);
   const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
   const namedRanges = useSpreadsheetStore((s) => s.namedRanges);
   const defineNamedRange = useSpreadsheetStore((s) => s.defineNamedRange);
@@ -87,7 +88,7 @@ export function FormulaBar() {
   const displayValue = editingCell
     ? editValue
     : (cellData?.input !== ""
-      ? localizeFormulaInput(cellData?.input ?? "", { locale, decimalSeparator })
+      ? getLocalizedCellEditorInput(cellData, locale, dateOrderPreference, decimalSeparator)
       : cellValueToClipboardText(cellData?.value ?? null));
   const isFormulaBarActive = typeof document !== "undefined" && document.activeElement === inputRef.current;
   const showSignatureHelp = keyboardTarget === "editor"
@@ -309,6 +310,7 @@ export function FormulaBar() {
         result={formulaAutocomplete}
         activeIndex={activeFormulaAutocompleteIndex}
         visible={isFormulaBarFocused}
+        locale={locale}
         onHover={setFormulaAutocompleteIndex}
         onSelect={applyFormulaAutocomplete}
         onPlacementChange={setAutocompletePlacement}

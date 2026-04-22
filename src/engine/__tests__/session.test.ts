@@ -239,6 +239,25 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(localizedSession.getState().editValue).toBe("=SOMME(A1;B1)");
   });
 
+  it("localizes committed scalar input when editing after a locale change", () => {
+    const localizedEngine = new SpreadsheetEngine({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      locale: "en-US",
+    });
+    const localizedSession = new SpreadsheetSession(localizedEngine);
+    const sheetId = activeSheetId(localizedSession);
+
+    localizedEngine.setCellInput(sheetId, 1, 1, "2/1/2024");
+    localizedEngine.setSettings({ locale: "fr-FR" });
+
+    localizedSession.doubleClickCell({ row: 1, col: 1 });
+
+    expect(localizedSession.getState().editingCell).toEqual({ row: 1, col: 1 });
+    expect(localizedSession.getState().editValue).toBe("1/2/2024");
+  });
+
   it("navigates through spill children without snapping back to the anchor", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "1");
@@ -1087,7 +1106,7 @@ describe("SpreadsheetSession autofill", () => {
     expect(unwrapCellValue(gbEngine.getCellData(sheetId, 3, 0)?.value ?? null)).toBe(45295);
   });
 
-  it("reparses existing slash dates when the date-order preference changes", () => {
+  it("preserves existing slash date semantics when the date-order preference changes", () => {
     const { engine: overrideEngine } = createHarness("en-US");
     const sheetId = overrideEngine.getState().sheetOrder[0];
 
@@ -1096,7 +1115,8 @@ describe("SpreadsheetSession autofill", () => {
 
     overrideEngine.setDateOrderPreference("dmy");
 
-    expect(unwrapCellValue(overrideEngine.getCellData(sheetId, 0, 0)?.value ?? null)).toBe(45293);
+    expect(unwrapCellValue(overrideEngine.getCellData(sheetId, 0, 0)?.value ?? null)).toBe(45323);
+    expect(overrideEngine.getCellData(sheetId, 0, 0)?.input).toBe("1/2/2024");
   });
 
   it("can undo an autofill operation", () => {

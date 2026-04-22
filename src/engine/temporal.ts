@@ -473,12 +473,15 @@ export function formatTemporalInput(
   dateOrderPreference: DateOrderPreference = "browser",
 ): string {
   const localeInfo = resolveTemporalLocale(locale);
+  const resolvedDateOrderPreference = dateOrderPreference === "browser"
+    ? localeInfo.dateOrder
+    : dateOrderPreference;
   switch (kind) {
     case "date":
-      return formatCanonicalLocaleDate(serialNumber, localeInfo, dateOrderPreference);
+      return formatCanonicalLocaleDate(serialNumber, localeInfo, resolvedDateOrderPreference);
     case "time":
       return formatCanonicalLocaleTime(serialNumber, localeInfo);
     case "date-time":
-      return `${formatCanonicalLocaleDate(serialNumber, localeInfo, dateOrderPreference)} ${formatCanonicalLocaleTime(serialNumber, localeInfo)}`;
+      return `${formatCanonicalLocaleDate(serialNumber, localeInfo, resolvedDateOrderPreference)} ${formatCanonicalLocaleTime(serialNumber, localeInfo)}`;
   }
 }
