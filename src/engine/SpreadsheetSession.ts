@@ -32,6 +32,7 @@ import {
   renameSheetRefsInFormula,
   serializeSheetName,
 } from "./formula/sheet-names";
+import { findNamedRangeForBounds } from "./named-ranges";
 import {
   DEFAULT_BORDER_COLOR,
   DEFAULT_BORDER_LINE_STYLE,
@@ -442,6 +443,13 @@ export class SpreadsheetSession {
 
   private makeRefLabel(coord: CellCoord, refSheetId: string): string {
     const document = this.engine.getState();
+    const namedRange = findNamedRangeForBounds(
+      document.namedRanges,
+      refSheetId,
+      coord,
+    );
+    if (namedRange) return namedRange.name;
+
     const label = coordToLabel(coord);
     if (this.state.editingSheetId && refSheetId !== this.state.editingSheetId) {
       return `${serializeSheetName(document.sheets[refSheetId].name)}!${label}`;
@@ -451,6 +459,14 @@ export class SpreadsheetSession {
 
   private makeRangeLabel(anchor: CellCoord, end: CellCoord, refSheetId: string): string {
     const document = this.engine.getState();
+    const namedRange = findNamedRangeForBounds(
+      document.namedRanges,
+      refSheetId,
+      anchor,
+      end,
+    );
+    if (namedRange) return namedRange.name;
+
     const prefix =
       this.state.editingSheetId && refSheetId !== this.state.editingSheetId
         ? `${serializeSheetName(document.sheets[refSheetId].name)}!`

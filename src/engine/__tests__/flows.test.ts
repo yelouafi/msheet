@@ -52,6 +52,24 @@ describe("headless spreadsheet flows", () => {
     expect(session.getState().selection.activeCell).toEqual({ row: 1, col: 2 });
   });
 
+  it("inserts a workbook name when clicking an exactly named cell reference", () => {
+    const sheetId = session.getState().activeSheetId;
+    engine.setCellInput(sheetId, 0, 0, "10");
+    engine.defineNamedRange("Revenue", {
+      sheetId,
+      start: { row: 0, col: 0 },
+    });
+    session.setActiveCell({ row: 0, col: 1 });
+
+    expect(controller.handleGridKey({ key: "=" })).toBe(true);
+    controller.pointerDownOnCell({ row: 0, col: 0 });
+    controller.pointerUp();
+
+    expect(session.getState().editValue).toBe("=Revenue");
+    expect(controller.handleEditorKey({ key: "Enter" }, "cell")).toBe(true);
+    expect(cellValue(engine, session, 0, 1)).toBe(10);
+  });
+
   it("builds a range formula through arrow-based ref insertion", () => {
     const sheetId = session.getState().activeSheetId;
     engine.setCellInput(sheetId, 0, 0, "5");
@@ -71,6 +89,32 @@ describe("headless spreadsheet flows", () => {
     expect(controller.handleEditorKey({ key: "Enter" }, "cell")).toBe(true);
     expect(cellValue(engine, session, 3, 0)).toBe(25);
     expect(session.getState().selection.activeCell).toEqual({ row: 4, col: 0 });
+  });
+
+  it("inserts a workbook name when arrow navigation matches a named range exactly", () => {
+    const sheetId = session.getState().activeSheetId;
+    engine.setCellInput(sheetId, 1, 0, "10");
+    engine.setCellInput(sheetId, 2, 0, "15");
+    engine.defineNamedRange("Sales", {
+      sheetId,
+      start: { row: 1, col: 0 },
+      end: { row: 2, col: 0 },
+    });
+    session.setActiveCell({ row: 3, col: 0 });
+
+    expect(controller.handleGridKey({ key: "=" })).toBe(true);
+    session.insertText("SUM(");
+
+    expect(controller.handleEditorKey({ key: "ArrowUp" }, "cell")).toBe(true);
+    expect(session.getState().editValue).toBe("=SUM(A3");
+
+    expect(controller.handleEditorKey({ key: "ArrowUp", shift: true }, "cell")).toBe(true);
+    expect(session.getState().editValue).toBe("=SUM(Sales");
+
+    session.insertText(")");
+
+    expect(controller.handleEditorKey({ key: "Enter" }, "cell")).toBe(true);
+    expect(cellValue(engine, session, 3, 0)).toBe(25);
   });
 
   it("keeps editing on the original sheet while inserting a cross-sheet ref", () => {

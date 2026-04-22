@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { cellValueToClipboardText } from "../engine/clipboard";
 import { coordToLabel, cellKey } from "../engine/core/cell-address";
+import { findNamedRangeForBounds } from "../engine/named-ranges";
 import { getSelectionBounds } from "../engine/selection/selection-model";
 
 const FORMULA_BAR_HEIGHT = 28;
@@ -54,12 +55,11 @@ export function FormulaBar() {
     if (selection.ranges.length !== 1) return null;
 
     const bounds = getSelectionBounds(selection);
-    return Object.values(namedRanges).find((namedRange) =>
-      namedRange.sheetId === activeSheetId
-      && namedRange.start.row === bounds.topLeft.row
-      && namedRange.start.col === bounds.topLeft.col
-      && namedRange.end.row === bounds.bottomRight.row
-      && namedRange.end.col === bounds.bottomRight.col,
+    return findNamedRangeForBounds(
+      namedRanges,
+      activeSheetId,
+      bounds.topLeft,
+      bounds.bottomRight,
     ) ?? null;
   }, [activeSheetId, namedRanges, selection]);
   const nameBoxDisplay = matchedNamedRange?.name ?? selectionLabel;

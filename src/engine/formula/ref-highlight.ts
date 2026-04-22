@@ -26,6 +26,22 @@ export interface FormulaRef {
   sheet?: string; // sheet name if cross-sheet ref, undefined for same-sheet
 }
 
+interface ResolvedDefinedNameRef {
+  cells: CellCoord[];
+  sheet?: string;
+}
+
+export interface FormulaRefExtractionOptions extends FormulaDialectOptions {
+  resolveDefinedName?: (name: string) => ResolvedDefinedNameRef | null | undefined;
+}
+
+interface RawFormulaRef {
+  start: number;
+  end: number;
+  cells: CellCoord[];
+  sheet?: string;
+}
+
 function parseCellRefToken(value: string): CellCoord {
   const match = value.match(/^\$?([A-Z]+)\$?(\d+)$/i);
   if (!match) return { row: 0, col: 0 };
@@ -49,9 +65,35 @@ function cellsForRange(start: CellCoord, end: CellCoord): CellCoord[] {
   return cells;
 }
 
+function pushDefinedNameRef(
+  name: string,
+  start: number,
+  end: number,
+  out: RawFormulaRef[],
+  options: FormulaRefExtractionOptions,
+  scopedNames: ReadonlySet<string>,
+): void {
+  if (scopedNames.has(name.trim().toUpperCase())) return;
+
+  const resolved = options.resolveDefinedName?.(name);
+  if (!resolved || resolved.cells.length === 0) return;
+
+  out.push({
+    start,
+    end,
+    cells: resolved.cells.map((cell) => ({ ...cell })),
+    sheet: resolved.sheet,
+  });
+}
+
 // --- AST-based extraction (for complete formulas) ---
 
-function collectRefsFromAST(node: ASTNode, out: { start: number; end: number; cells: CellCoord[]; sheet?: string }[]): void {
+function collectRefsFromAST(
+  node: ASTNode,
+  out: RawFormulaRef[],
+  options: FormulaRefExtractionOptions,
+  scopedNames: ReadonlySet<string>,
+): void {
   switch (node.type) {
     case "cellRef":
       out.push({
@@ -79,30 +121,52 @@ function collectRefsFromAST(node: ASTNode, out: { start: number; end: number; ce
         cells: [{ row: node.start.row, col: node.start.col }],
         sheet: node.start.sheet,
       });
-      collectRefsFromAST(node.end, out);
+      collectRefsFromAST(node.end, out, options, scopedNames);
       break;
     case "binaryOp":
-      collectRefsFromAST(node.left, out);
-      collectRefsFromAST(node.right, out);
+      collectRefsFromAST(node.left, out, options, scopedNames);
+      collectRefsFromAST(node.right, out, options, scopedNames);
       break;
     case "unaryOp":
-      collectRefsFromAST(node.operand, out);
+      collectRefsFromAST(node.operand, out, options, scopedNames);
       break;
     case "postfixOp":
-      collectRefsFromAST(node.operand, out);
+      collectRefsFromAST(node.operand, out, options, scopedNames);
       break;
     case "functionCall":
-      for (const arg of node.args) collectRefsFromAST(arg, out);
+      if (node.functionId === "lambda" && node.args.length > 0) {
+        const lambdaScope = new Set(scopedNames);
+        for (const param of node.args.slice(0, -1)) {
+          if (param.type !== "name") continue;
+          lambdaScope.add(param.name.trim().toUpperCase());
+        }
+        collectRefsFromAST(node.args[node.args.length - 1]!, out, options, lambdaScope);
+        break;
+      }
+      for (const arg of node.args) {
+        collectRefsFromAST(arg, out, options, scopedNames);
+      }
       break;
     case "call":
-      collectRefsFromAST(node.callee, out);
-      for (const arg of node.args) collectRefsFromAST(arg, out);
+      collectRefsFromAST(node.callee, out, options, scopedNames);
+      for (const arg of node.args) {
+        collectRefsFromAST(arg, out, options, scopedNames);
+      }
+      break;
+    case "name":
+      pushDefinedNameRef(node.name, node.span.start, node.span.end, out, options, scopedNames);
+      break;
+    case "arrayConstant":
+      for (const row of node.rows) {
+        for (const element of row) {
+          collectRefsFromAST(element, out, options, scopedNames);
+        }
+      }
       break;
     case "number":
     case "string":
     case "boolean":
     case "omitted":
-    case "name":
     case "error":
       break;
   }
@@ -110,19 +174,31 @@ function collectRefsFromAST(node: ASTNode, out: { start: number; end: number; ce
 
 // --- Token-based extraction (fallback for incomplete formulas) ---
 
-function collectRefsFromTokens(tokens: Token[]): { start: number; end: number; cells: CellCoord[]; sheet?: string }[] {
-  const out: { start: number; end: number; cells: CellCoord[]; sheet?: string }[] = [];
+function collectRefsFromTokens(
+  tokens: Token[],
+  options: FormulaRefExtractionOptions,
+): RawFormulaRef[] {
+  const out: RawFormulaRef[] = [];
   let i = 0;
   while (i < tokens.length) {
     const tok = tokens[i];
 
     // Check for sheet-qualified ref: Identifier ! CellRef
-    if (tok.type === TokenType.Identifier && i + 2 < tokens.length && tokens[i + 1].type === TokenType.Exclamation && tokens[i + 2].type === TokenType.CellRef) {
+    if (
+      tok.type === TokenType.Identifier
+      && i + 2 < tokens.length
+      && tokens[i + 1].type === TokenType.Exclamation
+      && tokens[i + 2].type === TokenType.CellRef
+    ) {
       const sheetName = tok.value;
       const cellTok = tokens[i + 2];
       const startCoord = parseCellRefToken(cellTok.value);
       // Check for range: Sheet!CellRef : CellRef
-      if (i + 4 < tokens.length && tokens[i + 3].type === TokenType.Colon && tokens[i + 4].type === TokenType.CellRef) {
+      if (
+        i + 4 < tokens.length
+        && tokens[i + 3].type === TokenType.Colon
+        && tokens[i + 4].type === TokenType.CellRef
+      ) {
         const endTok = tokens[i + 4];
         const endCoord = parseCellRefToken(endTok.value);
         out.push({
@@ -144,7 +220,11 @@ function collectRefsFromTokens(tokens: Token[]): { start: number; end: number; c
     } else if (tok.type === TokenType.CellRef) {
       const startCoord = parseCellRefToken(tok.value);
       // Check for range: CellRef : CellRef
-      if (i + 2 < tokens.length && tokens[i + 1].type === TokenType.Colon && tokens[i + 2].type === TokenType.CellRef) {
+      if (
+        i + 2 < tokens.length
+        && tokens[i + 1].type === TokenType.Colon
+        && tokens[i + 2].type === TokenType.CellRef
+      ) {
         const endTok = tokens[i + 2];
         const endCoord = parseCellRefToken(endTok.value);
         out.push({
@@ -161,6 +241,20 @@ function collectRefsFromTokens(tokens: Token[]): { start: number; end: number; c
         });
         i++;
       }
+    } else if (
+      tok.type === TokenType.Identifier
+      && tokens[i + 1]?.type !== TokenType.LParen
+      && tokens[i + 1]?.type !== TokenType.Exclamation
+    ) {
+      pushDefinedNameRef(
+        tok.value,
+        tok.position,
+        tok.position + tok.value.length,
+        out,
+        options,
+        new Set(),
+      );
+      i++;
     } else {
       i++;
     }
@@ -175,14 +269,14 @@ function collectRefsFromTokens(tokens: Token[]): { start: number; end: number; c
  */
 export function extractFormulaRefs(
   formula: string,
-  dialectOptions: FormulaDialectOptions = {},
+  options: FormulaRefExtractionOptions = {},
 ): FormulaRef[] {
-  let raw: { start: number; end: number; cells: CellCoord[]; sheet?: string }[];
+  let raw: RawFormulaRef[];
   let tokens: Token[];
 
   try {
     try {
-      tokens = tokenize(formula, dialectOptions);
+      tokens = tokenize(formula, options);
     } catch {
       tokens = tokenize(formula);
     }
@@ -190,10 +284,10 @@ export function extractFormulaRefs(
     try {
       const ast = parse(tokens);
       raw = [];
-      collectRefsFromAST(ast, raw);
+      collectRefsFromAST(ast, raw, options, new Set());
     } catch {
       // Parse failed (incomplete formula) — use tokens directly
-      raw = collectRefsFromTokens(tokens);
+      raw = collectRefsFromTokens(tokens, options);
     }
   } catch {
     // Tokenizer failed — nothing to extract

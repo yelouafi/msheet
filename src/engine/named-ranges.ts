@@ -70,6 +70,22 @@ export function cloneNamedRanges(
   return result;
 }
 
+export function findNamedRangeForBounds(
+  namedRanges: Record<string, NamedRange>,
+  sheetId: string,
+  start: CellCoord,
+  end: CellCoord = start,
+): NamedRange | undefined {
+  const bounds = normalizeNamedRangeBounds(start, end);
+  return Object.values(namedRanges).find((namedRange) =>
+    namedRange.sheetId === sheetId
+    && namedRange.start.row === bounds.start.row
+    && namedRange.start.col === bounds.start.col
+    && namedRange.end.row === bounds.end.row
+    && namedRange.end.col === bounds.end.col,
+  );
+}
+
 export function getNamedRangeDependencyKeys(
   namedRange: NamedRange | undefined,
   sheets: Record<string, Worksheet>,

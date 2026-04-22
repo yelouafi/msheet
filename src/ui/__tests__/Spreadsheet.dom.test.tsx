@@ -1891,6 +1891,45 @@ describe("Spreadsheet DOM interactions", () => {
     expect(top?.style.height).toBe("2px");
   });
 
+  it("renders formula reference highlights for named refs inserted while editing", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const grid = getGrid(container);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      expect(store.defineNamedRange("Revenue")).toBe(true);
+      store.setActiveCell({ row: 0, col: 2 });
+    });
+
+    grid.focus();
+    await user.keyboard("=");
+    clickCell(container, 0, 0);
+
+    await waitFor(() => {
+      const outline = container.querySelector('[data-formula-ref-index="0"]');
+      expect(outline).toBeInstanceOf(HTMLDivElement);
+      expect(useSpreadsheetStore.getState().editValue).toBe("=Revenue");
+    });
+
+    const outline = container.querySelector('[data-formula-ref-index="0"]') as HTMLDivElement | null;
+    const left = outline?.querySelector('[data-formula-ref-side="left"]') as HTMLDivElement | null;
+    const top = outline?.querySelector('[data-formula-ref-side="top"]') as HTMLDivElement | null;
+
+    expect(outline?.style.left).toBe("0px");
+    expect(outline?.style.top).toBe("0px");
+    expect(outline?.style.width).toBe("100px");
+    expect(outline?.style.height).toBe("24px");
+    expect(left?.style.left).toBe("-1px");
+    expect(left?.style.top).toBe("0px");
+    expect(left?.style.width).toBe("2px");
+    expect(left?.style.height).toBe("25px");
+    expect(top?.style.left).toBe("0px");
+    expect(top?.style.top).toBe("-1px");
+    expect(top?.style.width).toBe("101px");
+    expect(top?.style.height).toBe("2px");
+  });
+
   it("virtualizes offscreen cells and mounts them after scrolling into view", async () => {
     resetSpreadsheetStore({ persistence: null, rows: 100, cols: 40 });
 

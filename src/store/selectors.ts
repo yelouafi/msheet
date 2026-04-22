@@ -5,6 +5,7 @@ import type { CellCoord, CellData, CellFormat } from "../engine/core/types";
 import { cloneCellFormat } from "../engine/cell-format";
 import { getFormulaExpression } from "../engine/formula/input";
 import { extractFormulaRefs, FormulaRef } from "../engine/formula/ref-highlight";
+import { normalizeNamedRangeKey } from "../engine/named-ranges";
 import { isNumericValue, numericEquals } from "../engine/numeric";
 import {
   getSelectionEdgeMask,
@@ -197,6 +198,9 @@ export function useFormulaRefs(): FormulaRef[] {
   const editingCell = useSpreadsheetStore((s) => s.editingCell);
   const locale = useSpreadsheetStore((s) => s.locale);
   const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
+  const namedRanges = useSpreadsheetStore((s) => s.namedRanges);
+  const sheets = useSpreadsheetStore((s) => s.sheets);
+  const sheetNames = useSheetNames();
   const prevRef = useRef<{ key: string; refs: FormulaRef[] }>({ key: "", refs: [] });
   const formula = getFormulaExpression(editValue);
 
@@ -207,9 +211,40 @@ export function useFormulaRefs(): FormulaRef[] {
     return prevRef.current.refs;
   }
 
-  const key = `${locale}\u0000${decimalSeparator}\u0000${formula}`;
+  const namedRangesKey = Object.entries(namedRanges)
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([key, namedRange]) =>
+      `${key}:${namedRange.sheetId}:${namedRange.start.row},${namedRange.start.col}:${namedRange.end.row},${namedRange.end.col}`,
+    )
+    .join("\u0001");
+  const sheetNamesKey = sheetNames
+    .map(({ id, name }) => `${id}:${name}`)
+    .join("\u0001");
+  const key = `${locale}\u0000${decimalSeparator}\u0000${sheetNamesKey}\u0000${namedRangesKey}\u0000${formula}`;
   if (key === prevRef.current.key) return prevRef.current.refs;
-  const refs = extractFormulaRefs(formula, { locale, decimalSeparator });
+  const refs = extractFormulaRefs(formula, {
+    locale,
+    decimalSeparator,
+    resolveDefinedName(name) {
+      const namedRange = namedRanges[normalizeNamedRangeKey(name)];
+      if (!namedRange) return undefined;
+
+      const sheet = sheets[namedRange.sheetId];
+      if (!sheet) return undefined;
+
+      const cells: CellCoord[] = [];
+      for (let row = namedRange.start.row; row <= namedRange.end.row; row += 1) {
+        for (let col = namedRange.start.col; col <= namedRange.end.col; col += 1) {
+          cells.push({ row, col });
+        }
+      }
+
+      return {
+        cells,
+        sheet: sheet.name,
+      };
+    },
+  });
   prevRef.current = { key, refs };
   return refs;
 }
