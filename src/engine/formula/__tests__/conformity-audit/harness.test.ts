@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { SpreadsheetError } from "../../../core/errors";
 import { dateSerial, err, matrix, runAuditCase, approx, ErrorType } from "./harness";
 
 describe("conformity audit harness", () => {

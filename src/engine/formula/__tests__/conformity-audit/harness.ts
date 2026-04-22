@@ -15,6 +15,7 @@ import {
 import { isArrayValue, isReferenceValue } from "../../reference-value";
 
 type InputScalar = CellValue | number;
+type AuditScalarExpectation = InputScalar | SpreadsheetError;
 
 export type AuditGrid = Array<Array<InputScalar>>;
 
@@ -48,7 +49,7 @@ export interface AuditFormulaCase {
 }
 
 export type AuditExpected =
-  | CellValue
+  | AuditScalarExpectation
   | AuditMatrixExpectation
   | AuditErrorExpectation
   | AuditApproxExpectation;
@@ -58,7 +59,7 @@ interface AuditMatrixExpectation {
   values: AuditMatrixValue[][];
 }
 
-type AuditMatrixValue = CellValue | AuditErrorExpectation;
+type AuditMatrixValue = AuditScalarExpectation | AuditErrorExpectation;
 
 interface AuditErrorExpectation {
   kind: "error";

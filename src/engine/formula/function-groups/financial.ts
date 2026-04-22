@@ -1961,7 +1961,7 @@ function computeOddFPrice(
   frequency: number,
   basis: number,
 ): number {
-  const { E, DFC, A, DSC, N, firstCouponDate, maturityDate, issueDate, settlementDate } = oddCtx;
+  const { E, DFC, A, DSC, N, firstCouponDate, issueDate, settlementDate } = oddCtx;
   const coupon = (100 * rate) / frequency;
   const periodYield = yld / frequency;
   const baseFactor = 1 + periodYield;

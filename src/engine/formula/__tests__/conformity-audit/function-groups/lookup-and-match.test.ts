@@ -79,8 +79,6 @@ const xmatchSortedGrid = [[10], [20], [30], [40], [50]];
 
 const xmatchWildcardGrid = [["cat"], ["dog"], ["bat"]];
 
-const matchWildcardGrid = [["?at"], ["bat"], ["cat"]];
-
 const lookupNumericGrid = [
   [10, "a"],
   [20, "b"],

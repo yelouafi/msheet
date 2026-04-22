@@ -115,7 +115,7 @@ export function parse(tokens: Token[]): ASTNode {
     let operand = parseUnary();
     while (true) {
       if (peek().type === TokenType.LParen) {
-        const lParen = advance();
+        advance();
         const args: ASTNode[] = [];
         if (peek().type !== TokenType.RParen) {
           while (peek().type !== TokenType.RParen) {

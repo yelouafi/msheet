@@ -22,6 +22,28 @@ interface ResolvedMatrix {
   values: CellValue[][];
 }
 
+type WrappedCellValue = CellValue | number;
+
+interface CollapsedTimelinePoint {
+  time: number;
+  value: number;
+}
+
+interface EtsCandidateEvaluation {
+  level: number;
+  trend: number;
+  seasonals: number[];
+  fitted: number[];
+  errors: number[];
+  sse: number;
+}
+
+interface EtsCandidateParams {
+  alpha: number;
+  beta: number;
+  gamma: number;
+}
+
 /**
  * Resolve an AST node into a 2D matrix of CellValue. Accepts ranges, cell
  * refs, array constants, scalars, and any expression producing an
@@ -468,7 +490,7 @@ function coefficientsRow(beta: number[]): number[] {
   return [...reversedSlopes, b];
 }
 
-function finalizeNumber(value: number): CellValue | SpreadsheetError {
+function finalizeNumber(value: number): WrappedCellValue | SpreadsheetError {
   if (!Number.isFinite(value)) {
     return new SpreadsheetError(ErrorType.NUM);
   }
@@ -476,7 +498,7 @@ function finalizeNumber(value: number): CellValue | SpreadsheetError {
 }
 
 function wrapArray(
-  values: CellValue[][],
+  values: WrappedCellValue[][],
   ctx: EvalContext,
 ): FormulaResult {
   const h = values.length;
@@ -563,7 +585,7 @@ function runLinestCore(
   const width = k + 1;
 
   if (!wantStats) {
-    const row: CellValue[] = [];
+    const row: WrappedCellValue[] = [];
     for (const v of displayRow) {
       const f = finalizeNumber(v);
       row.push(f);
@@ -579,31 +601,34 @@ function runLinestCore(
   // For LOGEST Excel reports SE of the linear (log-space) coefficients —
   // this is the Excel behavior; we follow suit.
   const seSlopesReversed = [...diag.seSlopes].reverse();
-  const seRow: CellValue[] = [];
+  const seRow: WrappedCellValue[] = [];
   for (const se of seSlopesReversed) {
     seRow.push(finalizeNumber(se));
   }
   seRow.push(finalizeNumber(diag.seIntercept));
 
   // Row 2: [r², seY, #N/A, ...]
-  const row2: CellValue[] = [finalizeNumber(diag.r2), finalizeNumber(diag.seY)];
+  const row2: WrappedCellValue[] = [
+    finalizeNumber(diag.r2),
+    finalizeNumber(diag.seY),
+  ];
   while (row2.length < width) row2.push(naCell);
 
   // Row 3: [F, df, #N/A, ...]
   const fCell = Number.isFinite(diag.F)
     ? finalizeNumber(diag.F)
     : new SpreadsheetError(ErrorType.NUM);
-  const row3: CellValue[] = [fCell, finalizeNumber(diag.df)];
+  const row3: WrappedCellValue[] = [fCell, finalizeNumber(diag.df)];
   while (row3.length < width) row3.push(naCell);
 
   // Row 4: [ssReg, ssRes, #N/A, ...]
-  const row4: CellValue[] = [
+  const row4: WrappedCellValue[] = [
     finalizeNumber(diag.ssReg),
     finalizeNumber(diag.ssRes),
   ];
   while (row4.length < width) row4.push(naCell);
 
-  const coefRow: CellValue[] = displayRow.map((v) => finalizeNumber(v));
+  const coefRow: WrappedCellValue[] = displayRow.map((v) => finalizeNumber(v));
 
   return wrapArray([coefRow, seRow, row2, row3, row4], ctx);
 }
@@ -717,10 +742,10 @@ function runTrendCore(
 
   const outH = newXsMatrix.height;
   const outW = newXsMatrix.width;
-  const values: CellValue[][] = [];
+  const values: WrappedCellValue[][] = [];
   let idx = 0;
   for (let r = 0; r < outH; r++) {
-    const row: CellValue[] = [];
+    const row: WrappedCellValue[] = [];
     for (let c = 0; c < outW; c++) {
       row.push(finalizeNumber(predictions[idx++]));
     }
@@ -962,7 +987,7 @@ function prepareEtsSeries(
     }
   }
 
-  const collapsed = [...grouped.entries()]
+  const collapsed: Array<CollapsedTimelinePoint | SpreadsheetError> = [...grouped.entries()]
     .sort((left, right) => left[0] - right[0])
     .map(([time, duplicateValues]) => {
       const aggregated = aggregateDuplicateTimelineValues(duplicateValues, aggregation);
@@ -970,29 +995,32 @@ function prepareEtsSeries(
         ? aggregated
         : { time, value: aggregated };
     });
-  const collapsedError = collapsed.find((entry): entry is SpreadsheetError => isError(entry));
+  const collapsedError = collapsed.find(
+    (entry): entry is SpreadsheetError => isError(entry),
+  );
   if (collapsedError) return collapsedError;
+  const timelinePoints = collapsed as CollapsedTimelinePoint[];
 
-  if (collapsed.length < 2) return new SpreadsheetError(ErrorType.NUM);
+  if (timelinePoints.length < 2) return new SpreadsheetError(ErrorType.NUM);
 
-  const step = collapsed[1].time - collapsed[0].time;
+  const step = timelinePoints[1].time - timelinePoints[0].time;
   const stepTolerance = Math.max(1e-9, Math.abs(step) * 1e-9);
   if (!(step > 0)) return new SpreadsheetError(ErrorType.NUM);
 
-  for (let index = 2; index < collapsed.length; index++) {
-    const diff = collapsed[index].time - collapsed[index - 1].time;
+  for (let index = 2; index < timelinePoints.length; index++) {
+    const diff = timelinePoints[index].time - timelinePoints[index - 1].time;
     if (Math.abs(diff - step) > stepTolerance) {
       return new SpreadsheetError(ErrorType.NUM);
     }
   }
 
-  const start = collapsed[0].time;
-  const end = collapsed[collapsed.length - 1].time;
+  const start = timelinePoints[0].time;
+  const end = timelinePoints[timelinePoints.length - 1].time;
   const slotCount = Math.round((end - start) / step) + 1;
-  if (slotCount < collapsed.length) return new SpreadsheetError(ErrorType.NUM);
+  if (slotCount < timelinePoints.length) return new SpreadsheetError(ErrorType.NUM);
 
   const valuesBySlot = new Array<number | null>(slotCount).fill(null);
-  for (const point of collapsed) {
+  for (const point of timelinePoints) {
     const slot = Math.round((point.time - start) / step);
     const reconstructed = start + (slot * step);
     if (Math.abs(reconstructed - point.time) > stepTolerance) {
@@ -1001,7 +1029,7 @@ function prepareEtsSeries(
     valuesBySlot[slot] = point.value;
   }
 
-  const missingCount = valuesBySlot.reduce(
+  const missingCount = valuesBySlot.reduce<number>(
     (count, value) => count + (value === null ? 1 : 0),
     0,
   );
@@ -1131,14 +1159,7 @@ function evaluateEtsCandidate(
   alpha: number,
   beta: number,
   gamma: number,
-): {
-  level: number;
-  trend: number;
-  seasonals: number[];
-  fitted: number[];
-  errors: number[];
-  sse: number;
-} | SpreadsheetError {
+): EtsCandidateEvaluation | SpreadsheetError {
   if (alpha < 0 || alpha > 1 || beta < 0 || beta > 1 || gamma < 0 || gamma > 1) {
     return new SpreadsheetError(ErrorType.NUM);
   }
@@ -1196,10 +1217,8 @@ function optimizeEtsModel(
     ? [0]
     : [0, 0.1, 0.2, 0.4, 0.6, 0.8, 1];
 
-  let bestParams: { alpha: number; beta: number; gamma: number } | null = null;
-  let bestEval:
-    | ReturnType<typeof evaluateEtsCandidate>
-    | null = null;
+  let bestParams: EtsCandidateParams | null = null;
+  let bestEval: EtsCandidateEvaluation | null = null;
 
   for (const alpha of alphaCandidates) {
     for (const beta of trendCandidates) {
@@ -1221,17 +1240,17 @@ function optimizeEtsModel(
     let improved = true;
     while (improved) {
       improved = false;
-      const alphaOptions = Array.from(new Set([
+      const alphaOptions: number[] = Array.from(new Set([
         Math.max(0, Math.min(1, bestParams.alpha - step)),
         bestParams.alpha,
         Math.max(0, Math.min(1, bestParams.alpha + step)),
       ]));
-      const betaOptions = Array.from(new Set([
+      const betaOptions: number[] = Array.from(new Set([
         Math.max(0, Math.min(1, bestParams.beta - step)),
         bestParams.beta,
         Math.max(0, Math.min(1, bestParams.beta + step)),
       ]));
-      const gammaOptions = period === 0
+      const gammaOptions: number[] = period === 0
         ? [0]
         : Array.from(new Set([
           Math.max(0, Math.min(1, bestParams.gamma - step)),
