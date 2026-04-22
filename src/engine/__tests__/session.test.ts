@@ -817,6 +817,70 @@ describe("SpreadsheetSession formula semantics", () => {
     expect(cellValue(engine, session, 0, 0)).toBe(57);
   });
 
+  it("inserts a localized mid-formula reference inside a nested call", () => {
+    const localizedEngine = new SpreadsheetEngine({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      locale: "fr-FR",
+      decimalSeparator: ",",
+    });
+    const localizedSession = new SpreadsheetSession(localizedEngine);
+    const sheetId = activeSheetId(localizedSession);
+
+    localizedEngine.setCellInput(sheetId, 0, 0, "5");
+    localizedEngine.setCellInput(sheetId, 1, 1, "42");
+    localizedSession.setActiveCell({ row: 0, col: 2 });
+
+    const initial = "=SI(A1>0;SOMME();0)";
+    const insertPos = initial.indexOf(")");
+    localizedSession.startEditing(initial);
+    localizedSession.setEditorSelection(insertPos, insertPos);
+    localizedSession.insertFormulaRef({ row: 1, col: 1 });
+
+    expect(localizedSession.getState().editValue).toBe("=SI(A1>0;SOMME(B2);0)");
+
+    localizedSession.finishFormulaRef();
+    localizedSession.commitEdit();
+    expect(localizedEngine.getCellData(sheetId, 0, 2)?.input).toBe("=IF(A1>0,SUM(B2),0)");
+    expect(unwrapCellValue(localizedEngine.getCellData(sheetId, 0, 2)?.value ?? null)).toBe(42);
+  });
+
+  it("uses an exact named range when extending a localized nested formula reference", () => {
+    const localizedEngine = new SpreadsheetEngine({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      locale: "fr-FR",
+      decimalSeparator: ",",
+    });
+    const localizedSession = new SpreadsheetSession(localizedEngine);
+    const sheetId = activeSheetId(localizedSession);
+
+    localizedEngine.setCellInput(sheetId, 0, 0, "10");
+    localizedEngine.setCellInput(sheetId, 1, 0, "15");
+    localizedSession.setActiveCell({ row: 0, col: 2 });
+    localizedEngine.defineNamedRange("Sales", {
+      sheetId,
+      start: { row: 0, col: 0 },
+      end: { row: 1, col: 0 },
+    });
+
+    const initial = "=SI(1;SOMME();0)";
+    const insertPos = initial.indexOf(")");
+    localizedSession.startEditing(initial);
+    localizedSession.setEditorSelection(insertPos, insertPos);
+    localizedSession.insertFormulaRef({ row: 0, col: 0 });
+    localizedSession.extendFormulaRef({ row: 1, col: 0 });
+
+    expect(localizedSession.getState().editValue).toBe("=SI(1;SOMME(Sales);0)");
+
+    localizedSession.finishFormulaRef();
+    localizedSession.commitEdit();
+    expect(localizedEngine.getCellData(sheetId, 0, 2)?.input).toBe("=IF(1,SUM(Sales),0)");
+    expect(unwrapCellValue(localizedEngine.getCellData(sheetId, 0, 2)?.value ?? null)).toBe(25);
+  });
+
   it("quotes sheet names with spaces when inserting refs across sheets", () => {
     const firstSheetId = activeSheetId(session);
     session.renameSheet(firstSheetId, "Input Data");
@@ -835,6 +899,42 @@ describe("SpreadsheetSession formula semantics", () => {
     session.setActiveSheet(secondSheetId);
     session.commitEdit();
     expect(unwrapCellValue(engine.getCellData(secondSheetId, 0, 0)?.value ?? null)).toBe(50);
+  });
+
+  it("keeps localized nested formulas intact when inserting a cross-sheet ref", () => {
+    const localizedEngine = new SpreadsheetEngine({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      locale: "fr-FR",
+      decimalSeparator: ",",
+    });
+    const localizedSession = new SpreadsheetSession(localizedEngine);
+    const firstSheetId = activeSheetId(localizedSession);
+
+    localizedSession.renameSheet(firstSheetId, "Input Data");
+    localizedEngine.setCellInput(firstSheetId, 0, 0, "50");
+
+    localizedSession.addSheet();
+    const secondSheetId = activeSheetId(localizedSession);
+    localizedSession.setActiveCell({ row: 0, col: 0 });
+
+    const initial = "=SI(1;SOMME();0)";
+    const insertPos = initial.indexOf(")");
+    localizedSession.startEditing(initial);
+    localizedSession.setEditorSelection(insertPos, insertPos);
+
+    localizedSession.setActiveSheet(firstSheetId);
+    localizedSession.insertFormulaRef({ row: 0, col: 0 });
+
+    expect(localizedSession.getState().editValue).toBe("=SI(1;SOMME('Input Data'!A1);0)");
+
+    localizedSession.finishFormulaRef();
+    localizedSession.setActiveSheet(secondSheetId);
+    localizedSession.commitEdit();
+    expect(localizedEngine.getCellData(secondSheetId, 0, 0)?.input)
+      .toBe("=IF(1,SUM('Input Data'!A1),0)");
+    expect(unwrapCellValue(localizedEngine.getCellData(secondSheetId, 0, 0)?.value ?? null)).toBe(50);
   });
 });
 

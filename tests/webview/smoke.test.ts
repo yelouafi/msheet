@@ -933,6 +933,7 @@ test("shows localized function signature help and highlights the active argument
   try {
     await view.navigate(origin);
     await waitForExpression(view, "document.title", "msheet");
+    await waitForActiveCellLabel(view, "A1");
 
     await view.click('textarea[aria-label="Formula bar"]');
     await waitForExpression(
@@ -942,6 +943,7 @@ test("shows localized function signature help and highlights the active argument
     );
 
     await view.type("=sum(");
+    await waitForFormulaBarValue(view, "=sum(");
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="formula-signature-help"]'))`,
@@ -961,6 +963,7 @@ test("shows localized function signature help and highlights the active argument
     );
 
     await view.type("1,");
+    await waitForFormulaBarValue(view, "=sum(1,");
     await waitForExpression(
       view,
       `(() => {
@@ -1027,6 +1030,7 @@ test("redisplays saved formulas and signature help with semicolon separators in 
 
     await view.navigate(origin);
     await waitForExpression(view, "document.title", "msheet");
+    await waitForActiveCellLabel(view, "A1");
     await waitForExpression(
       view,
       `(() => {
@@ -1042,6 +1046,7 @@ test("redisplays saved formulas and signature help with semicolon separators in 
       `document.activeElement?.getAttribute('aria-label') ?? ''`,
       "Formula bar",
     );
+    await waitForFormulaBarValue(view, "=SUM(B1;C1)");
     await waitForExpression(
       view,
       `(() => {
@@ -1180,6 +1185,7 @@ test("updates locale from settings and localizes formula display", async () => {
   try {
     await view.navigate(origin);
     await waitForExpression(view, "document.title", "msheet");
+    await waitForActiveCellLabel(view, "A1");
 
     await view.evaluate(`(() => {
       const raw = localStorage.getItem('msheet-data');
@@ -1281,6 +1287,7 @@ test("updates locale from settings and localizes formula display", async () => {
     );
 
     await clickCell(view, 0, 2);
+    await waitForActiveCellLabel(view, "C1");
     await waitForExpression(
       view,
       `(() => {
@@ -1295,9 +1302,14 @@ test("updates locale from settings and localizes formula display", async () => {
         const raw = localStorage.getItem('msheet-data');
         if (!raw) return '';
         const data = JSON.parse(raw);
-        return data.locale ?? '';
+        const sheetId = data.sheetOrder?.[0];
+        const formulaCell = data.sheets?.[sheetId]?.cells?.['0,2'];
+        return JSON.stringify({
+          locale: data.locale ?? '',
+          input: formulaCell?.input ?? '',
+        });
       })()`,
-      "fr-FR",
+      '{"locale":"fr-FR","input":"=SUM(1,2)"}',
       6_000,
     );
   } catch (error) {
