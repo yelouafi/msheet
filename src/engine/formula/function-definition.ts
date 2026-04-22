@@ -18,6 +18,16 @@ export interface FormulaFunctionParameter {
   defaultValue?: FormulaFunctionDefaultValue;
 }
 
+export interface FormulaFunctionSignatureParameter {
+  id: string;
+  optional?: boolean;
+}
+
+export interface FormulaFunctionSignature {
+  parameters: readonly FormulaFunctionSignatureParameter[];
+  repeatableParameterStart?: number;
+}
+
 export type FormulaFunctionImplementation = (
   args: ASTNode[],
   ctx: EvalContext,
@@ -30,5 +40,6 @@ export interface FormulaFunctionDefinition {
   category: string;
   volatile?: boolean;
   parameters?: readonly FormulaFunctionParameter[];
+  signature?: FormulaFunctionSignature;
   impl: FormulaFunctionImplementation;
 }

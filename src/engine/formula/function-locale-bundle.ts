@@ -5,10 +5,14 @@ export interface FormulaFunctionLocaleParameterMetadata {
   description?: string;
 }
 
+export type FormulaFunctionLocaleParameterEntry =
+  | string
+  | FormulaFunctionLocaleParameterMetadata;
+
 export interface FormulaFunctionLocaleEntry {
   displayName?: string;
   parseNames?: readonly string[];
-  parameters?: Readonly<Record<string, FormulaFunctionLocaleParameterMetadata>>;
+  parameters?: Readonly<Record<string, FormulaFunctionLocaleParameterEntry>>;
   description?: string;
 }
 

@@ -7,6 +7,7 @@ import {
   getFunctionParseNames,
   resolveFunctionId,
 } from "./function-locale-registry";
+import { getCoreFunctionSignature } from "./function-signature-registry";
 import { AGGREGATE_FUNCTIONS } from "./function-groups/aggregates";
 import { CONVERSION_FUNCTIONS } from "./function-groups/conversion";
 import { DATE_FUNCTIONS } from "./function-groups/date";
@@ -33,7 +34,7 @@ import { ENGINEERING_BESSEL_FUNCTIONS } from "./function-groups/engineering-bess
 import { MATRIX_ALGEBRA_FUNCTIONS } from "./function-groups/matrix-algebra";
 import { DATABASE_FUNCTIONS } from "./function-groups/database";
 
-export const FUNCTION_DEFINITIONS: FormulaFunctionDefinition[] = [
+const RAW_FUNCTION_DEFINITIONS: FormulaFunctionDefinition[] = [
   ...AGGREGATE_FUNCTIONS,
   ...CONVERSION_FUNCTIONS,
   ...DATE_FUNCTIONS,
@@ -60,6 +61,13 @@ export const FUNCTION_DEFINITIONS: FormulaFunctionDefinition[] = [
   ...MATRIX_ALGEBRA_FUNCTIONS,
   ...DATABASE_FUNCTIONS,
 ];
+
+export const FUNCTION_DEFINITIONS: FormulaFunctionDefinition[] = RAW_FUNCTION_DEFINITIONS.map((definition) => {
+  const signature = getCoreFunctionSignature(definition.id);
+  return signature
+    ? { ...definition, signature }
+    : definition;
+});
 
 const FUNCTIONS_BY_ID = new Map<string, FormulaFunctionDefinition>();
 const FUNCTIONS_BY_CANONICAL_NAME = new Map<string, FormulaFunctionDefinition>();

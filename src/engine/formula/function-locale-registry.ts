@@ -2,6 +2,8 @@ import { BUILTIN_FORMULA_FUNCTION_LOCALE_BUNDLES } from "./function-locales";
 import type {
   FormulaFunctionLocaleBundle,
   FormulaFunctionLocaleEntry,
+  FormulaFunctionLocaleParameterEntry,
+  FormulaFunctionLocaleParameterMetadata,
 } from "./function-locale-bundle";
 import type { SupportedFormulaLocale } from "./formula-locale";
 
@@ -17,6 +19,39 @@ const FUNCTION_LOCALE_ENTRIES = new Map<
 
 function normalizeFunctionName(name: string): string {
   return name.trim().toUpperCase();
+}
+
+function normalizeParameterMetadata(
+  parameter: FormulaFunctionLocaleParameterEntry,
+): FormulaFunctionLocaleParameterMetadata {
+  return typeof parameter === "string"
+    ? { label: parameter }
+    : parameter;
+}
+
+function mergeLocaleEntries(
+  baseEntry: FormulaFunctionLocaleEntry | null,
+  localizedEntry: FormulaFunctionLocaleEntry | null,
+): FormulaFunctionLocaleEntry | null {
+  if (!baseEntry && !localizedEntry) return null;
+
+  return {
+    displayName: localizedEntry?.displayName ?? baseEntry?.displayName,
+    parseNames: localizedEntry?.parseNames ?? baseEntry?.parseNames,
+    parameters: {
+      ...Object.fromEntries(
+        Object.entries(baseEntry?.parameters ?? {}).map(([parameterId, parameter]) => (
+          [parameterId, normalizeParameterMetadata(parameter)]
+        )),
+      ),
+      ...Object.fromEntries(
+        Object.entries(localizedEntry?.parameters ?? {}).map(([parameterId, parameter]) => (
+          [parameterId, normalizeParameterMetadata(parameter)]
+        )),
+      ),
+    },
+    description: localizedEntry?.description ?? baseEntry?.description,
+  };
 }
 
 function registerFunctionName(name: string | undefined, functionId: string): void {
@@ -63,7 +98,7 @@ export function getFunctionLocaleEntry(
 ): FormulaFunctionLocaleEntry | null {
   const localizedEntries = FUNCTION_LOCALE_ENTRIES.get(functionId);
   if (!localizedEntries) return null;
-  return localizedEntries[locale] ?? localizedEntries.en ?? null;
+  return mergeLocaleEntries(localizedEntries.en ?? null, localizedEntries[locale] ?? null);
 }
 
 export function getFunctionDisplayName(
