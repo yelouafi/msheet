@@ -24,6 +24,7 @@ import {
   type FormulaReferenceValue,
 } from "../reference-value";
 import {
+  createLambdaInvoker,
   extractLambdaDefinition,
   invokeLambda,
   type FormulaLambdaDefinition,
@@ -1070,20 +1071,22 @@ function createAxisLambdaArrayValue(
   evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
 ): FormulaResult | SpreadsheetError {
   const itemCount = axis === "row" ? source.height : source.width;
+  const lambda = resolveLambdaDefinitionForInvocation(
+    lambdaArg,
+    1,
+    ErrorType.CALC,
+  );
+  if (isError(lambda)) return lambda;
+  const invoke = createLambdaInvoker(lambda, ctx, evaluate);
+  const lambdaArgs: [FormulaResult] = [null];
   const scalarValues: CellValue[] = [];
 
   for (let index = 0; index < itemCount; index += 1) {
     const slice = sliceArrayLikeAxisItem(source, axis, index);
     if (isError(slice)) return slice;
 
-    const value = evaluateLambdaScalarResult(
-      lambdaArg,
-      [slice],
-      1,
-      ErrorType.CALC,
-      ctx,
-      evaluate,
-    );
+    lambdaArgs[0] = slice;
+    const value = resolveLambdaScalarOutput(invoke(lambdaArgs));
     if (isError(value)) return value;
     scalarValues.push(value);
   }
@@ -1109,17 +1112,17 @@ function createMappedLambdaArrayValue(
 ): FormulaResult | SpreadsheetError {
   const shape = resolveSharedArrayShape(sources);
   if (isError(shape)) return shape;
+  const invoke = createLambdaInvoker(lambda, ctx, evaluate);
+  const lambdaArgs = new Array<FormulaResult>(sources.length);
 
   const values: CellValue[][] = [];
   for (let rowIndex = 0; rowIndex < shape.height; rowIndex += 1) {
     const row: CellValue[] = [];
     for (let colIndex = 0; colIndex < shape.width; colIndex += 1) {
-      const lambdaResult = invokeLambda(
-        lambda,
-        sources.map((source) => source.values[rowIndex]?.[colIndex] ?? null),
-        ctx,
-        evaluate,
-      );
+      for (let sourceIndex = 0; sourceIndex < sources.length; sourceIndex += 1) {
+        lambdaArgs[sourceIndex] = sources[sourceIndex]!.values[rowIndex]?.[colIndex] ?? null;
+      }
+      const lambdaResult = invoke(lambdaArgs);
       const value = resolveLambdaScalarOutput(lambdaResult);
       if (isError(value)) return value;
       row.push(value);
@@ -1158,6 +1161,8 @@ function foldArrayWithLambda(
 ): FormulaResult | SpreadsheetError {
   const lambda = resolveLambdaDefinitionForInvocation(lambdaArg, 2, ErrorType.VALUE);
   if (isError(lambda)) return lambda;
+  const invoke = createLambdaInvoker(lambda, ctx, evaluate);
+  const lambdaArgs: [FormulaResult, FormulaResult] = [null, null];
 
   const initialState = resolveAccumulatorInitialState(initialArg, ctx, evaluate);
   if (isError(initialState)) return initialState;
@@ -1174,7 +1179,9 @@ function foldArrayWithLambda(
         accumulator = value;
         hasAccumulator = true;
       } else {
-        accumulator = invokeLambda(lambda, [accumulator, value], ctx, evaluate);
+        lambdaArgs[0] = accumulator;
+        lambdaArgs[1] = value;
+        accumulator = invoke(lambdaArgs);
         if (isError(accumulator)) return accumulator;
       }
 
@@ -1816,18 +1823,34 @@ function tryResolveSortByVector(
   return isError(vector) ? null : vector;
 }
 
-function getArraySliceValues(
+function buildArraySliceIdentityKey(
   source: ArrayLikeData,
   axis: SortAxis,
   index: number,
-): CellValue[] {
-  if (axis === "row") {
-    return source.values[index]?.slice(0, source.width) ?? [];
+  ctx: EvalContext,
+): string {
+  const itemLength = axis === "row" ? source.width : source.height;
+  if (itemLength === 0) return "";
+
+  if (itemLength === 1) {
+    return axis === "row"
+      ? serializeArrayIdentityValue(source.values[index]?.[0] ?? null, ctx)
+      : serializeArrayIdentityValue(source.values[0]?.[index] ?? null, ctx);
   }
 
-  return createSequentialIndexes(source.height).map((rowIndex) => {
-    return source.values[rowIndex]?.[index] ?? null;
-  });
+  let key = "";
+  for (let itemIndex = 0; itemIndex < itemLength; itemIndex += 1) {
+    if (itemIndex > 0) {
+      key += "\u001f";
+    }
+
+    const value = axis === "row"
+      ? source.values[index]?.[itemIndex] ?? null
+      : source.values[itemIndex]?.[index] ?? null;
+    key += serializeArrayIdentityValue(value, ctx);
+  }
+
+  return key;
 }
 
 function serializeNumericIdentity(
@@ -1864,23 +1887,43 @@ function getUniqueIndexes(
   ctx: EvalContext,
 ): number[] | SpreadsheetError {
   const itemCount = axis === "row" ? source.height : source.width;
-  const counts = new Map<string, number>();
-  const firstSeen = new Set<string>();
-  const ordered: Array<{ key: string; index: number }> = [];
+  const indexes: number[] = [];
+  if (!exactlyOnce) {
+    const seen = new Set<string>();
 
-  for (let index = 0; index < itemCount; index++) {
-    const key = getArraySliceValues(source, axis, index)
-      .map((value) => serializeArrayIdentityValue(value, ctx))
-      .join("\u001f");
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-    if (firstSeen.has(key)) continue;
-    firstSeen.add(key);
-    ordered.push({ key, index });
+    for (let index = 0; index < itemCount; index += 1) {
+      const key = buildArraySliceIdentityKey(source, axis, index, ctx);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      indexes.push(index);
+    }
+
+    return indexes.length > 0
+      ? indexes
+      : new SpreadsheetError(ErrorType.CALC);
   }
 
-  const indexes = ordered
-    .filter(({ key }) => exactlyOnce ? counts.get(key) === 1 : true)
-    .map(({ index }) => index);
+  const entries = new Map<string, { count: number; index: number }>();
+  const orderedKeys: string[] = [];
+
+  for (let index = 0; index < itemCount; index += 1) {
+    const key = buildArraySliceIdentityKey(source, axis, index, ctx);
+    const existing = entries.get(key);
+    if (existing) {
+      existing.count += 1;
+      continue;
+    }
+
+    entries.set(key, { count: 1, index });
+    orderedKeys.push(key);
+  }
+
+  for (const key of orderedKeys) {
+    const entry = entries.get(key);
+    if (entry?.count === 1) {
+      indexes.push(entry.index);
+    }
+  }
 
   return indexes.length > 0
     ? indexes

@@ -8,6 +8,8 @@ export interface FormulaLambdaDefinition {
   body: ASTNode;
 }
 
+export type FormulaLambdaInvoker = (args: readonly FormulaResult[]) => FormulaResult;
+
 function normalizeLambdaParamName(name: string): string {
   return name.trim().toUpperCase();
 }
@@ -52,17 +54,37 @@ export function invokeLambda(
   ctx: EvalContext,
   evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
 ): FormulaResult {
+  return createLambdaInvoker(definition, ctx, evaluate)(args);
+}
+
+function assignLambdaArgs(
+  definition: FormulaLambdaDefinition,
+  args: readonly FormulaResult[],
+  names: Record<string, FormulaResult>,
+): SpreadsheetError | null {
   if (definition.params.length !== args.length) {
     return new SpreadsheetError(ErrorType.VALUE, "Incorrect Parameters");
   }
 
-  const names = { ...(ctx.names ?? {}) };
   for (let index = 0; index < definition.params.length; index += 1) {
     names[definition.params[index]!] = args[index]!;
   }
 
-  return evaluate(definition.body, {
-    ...ctx,
-    names,
-  });
+  return null;
+}
+
+export function createLambdaInvoker(
+  definition: FormulaLambdaDefinition,
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
+): FormulaLambdaInvoker {
+  const lambdaCtx = Object.create(ctx) as EvalContext;
+  const names = Object.create(ctx.names ?? null) as Record<string, FormulaResult>;
+  lambdaCtx.names = names;
+
+  return (args) => {
+    const assignmentError = assignLambdaArgs(definition, args, names);
+    if (assignmentError) return assignmentError;
+    return evaluate(definition.body, lambdaCtx);
+  };
 }

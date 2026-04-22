@@ -3824,6 +3824,34 @@ describe("SpreadsheetEngine cell evaluation", () => {
     });
   });
 
+  it("keeps nested lambda bindings isolated across MAP evaluations", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 0, 1, "2");
+    engine.setCellInput(sheetId, 0, 2, "3");
+    engine.setCellInput(sheetId, 1, 0, "4");
+    engine.setCellInput(sheetId, 1, 1, "5");
+    engine.setCellInput(sheetId, 1, 2, "6");
+
+    engine.setCellInput(
+      sheetId,
+      4,
+      4,
+      "=MAP(A1:C2,LAMBDA(a,a+SUM(MAP({1,2},LAMBDA(a,a)))))",
+    );
+
+    expect(cellValue(engine, sheetId, 4, 4)).toBe(4);
+    expect(cellValue(engine, sheetId, 4, 5)).toBe(5);
+    expect(cellValue(engine, sheetId, 4, 6)).toBe(6);
+    expect(cellValue(engine, sheetId, 5, 4)).toBe(7);
+    expect(cellValue(engine, sheetId, 5, 5)).toBe(8);
+    expect(cellValue(engine, sheetId, 5, 6)).toBe(9);
+    expect(engine.getCellData(sheetId, 4, 4)?.spill).toEqual({
+      kind: "anchor",
+      width: 3,
+      height: 2,
+    });
+  });
+
   it("spills TAKE results when the row-count argument is omitted", () => {
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 0, 1, "2");
@@ -4059,6 +4087,26 @@ describe("SpreadsheetEngine cell evaluation", () => {
       kind: "anchor",
       width: 2,
       height: 3,
+    });
+  });
+
+  it("spills UNIQUE exactly-once results with case-insensitive text dedupe", () => {
+    engine.setCellInput(sheetId, 0, 0, "red");
+    engine.setCellInput(sheetId, 1, 0, "RED");
+    engine.setCellInput(sheetId, 2, 0, "blue");
+    engine.setCellInput(sheetId, 3, 0, "TRUE");
+    engine.setCellInput(sheetId, 4, 0, "FALSE");
+    engine.setCellInput(sheetId, 5, 0, "TRUE");
+
+    engine.setCellInput(sheetId, 0, 4, "=UNIQUE(A1:A6,,TRUE)");
+
+    expect(cellValue(engine, sheetId, 0, 4)).toBe("blue");
+    expect(cellValue(engine, sheetId, 1, 4)).toBe(false);
+    expect(engine.getCellData(sheetId, 2, 4)).toBeUndefined();
+    expect(engine.getCellData(sheetId, 0, 4)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 2,
     });
   });
 
