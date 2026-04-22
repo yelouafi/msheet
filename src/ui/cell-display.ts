@@ -126,6 +126,7 @@ function evictOldestDisplayCacheEntry(): void {
 
 function getCachedDisplayEntry(
   localeKey: string,
+  functionLanguageKey: string,
   dateOrderPreference: DateOrderPreference,
   decimalSeparator: string,
   thousandsSeparator: string,
@@ -134,6 +135,9 @@ function getCachedDisplayEntry(
   valueToken: string,
 ): DisplayCacheEntry | undefined {
   let node = getDisplayCacheNode(displayCacheRoot, localeKey);
+  if (!node) return undefined;
+
+  node = getDisplayCacheNode(node, functionLanguageKey);
   if (!node) return undefined;
 
   node = getDisplayCacheNode(node, dateOrderPreference);
@@ -157,6 +161,7 @@ function getCachedDisplayEntry(
 
 function cacheDisplayResult(
   localeKey: string,
+  functionLanguageKey: string,
   dateOrderPreference: DateOrderPreference,
   decimalSeparator: string,
   thousandsSeparator: string,
@@ -171,6 +176,7 @@ function cacheDisplayResult(
 
   const path: DisplayCachePathSegment[] = [];
   let node = getOrCreateDisplayCacheNode(displayCacheRoot, localeKey, path);
+  node = getOrCreateDisplayCacheNode(node, functionLanguageKey, path);
   node = getOrCreateDisplayCacheNode(node, dateOrderPreference, path);
   node = getOrCreateDisplayCacheNode(node, decimalSeparator, path);
   node = getOrCreateDisplayCacheNode(node, thousandsSeparator, path);
@@ -211,6 +217,7 @@ export function createCellDisplayResolver(
   dateOrderPreference: DateOrderPreference = "browser",
   decimalSeparator = "",
   thousandsSeparator = "",
+  functionLanguage?: string,
 ): CellDisplayResolver {
   const localCache = new WeakMap<CellData, FormattedCellDisplay>();
 
@@ -226,6 +233,7 @@ export function createCellDisplayResolver(
       dateOrderPreference,
       decimalSeparator,
       thousandsSeparator,
+      functionLanguage,
     );
     localCache.set(cell, display);
     return display;
@@ -238,16 +246,19 @@ export function formatCellDisplay(
   dateOrderPreference: DateOrderPreference = "browser",
   decimalSeparator = "",
   thousandsSeparator = "",
+  functionLanguage?: string,
 ): FormattedCellDisplay {
   if (!cell) {
     return EMPTY_CELL_DISPLAY;
   }
 
   const localeKey = locale ?? "";
+  const functionLanguageKey = functionLanguage ?? "";
   const displayFormat = cell.format?.displayFormat ?? "";
   const valueToken = getCellValueCacheToken(cell.value);
   const cached = getCachedDisplayEntry(
     localeKey,
+    functionLanguageKey,
     dateOrderPreference,
     decimalSeparator,
     thousandsSeparator,
@@ -262,6 +273,7 @@ export function formatCellDisplay(
 
   return cacheDisplayResult(
     localeKey,
+    functionLanguageKey,
     dateOrderPreference,
     decimalSeparator,
     thousandsSeparator,
@@ -274,6 +286,7 @@ export function formatCellDisplay(
       dateOrderPreference,
       decimalSeparator,
       thousandsSeparator,
+      functionLanguage,
     ),
   );
 }
@@ -284,6 +297,7 @@ export function formatCellValue(
   dateOrderPreference: DateOrderPreference = "browser",
   decimalSeparator = "",
   thousandsSeparator = "",
+  functionLanguage?: string,
 ): string {
   return formatCellDisplay(
     cell,
@@ -291,6 +305,7 @@ export function formatCellValue(
     dateOrderPreference,
     decimalSeparator,
     thousandsSeparator,
+    functionLanguage,
   ).text;
 }
 
@@ -300,6 +315,7 @@ export function getCellDisplayColor(
   dateOrderPreference: DateOrderPreference = "browser",
   decimalSeparator = "",
   thousandsSeparator = "",
+  functionLanguage?: string,
 ): string | undefined {
   return formatCellDisplay(
     cell,
@@ -307,5 +323,6 @@ export function getCellDisplayColor(
     dateOrderPreference,
     decimalSeparator,
     thousandsSeparator,
+    functionLanguage,
   ).color;
 }

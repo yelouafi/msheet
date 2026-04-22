@@ -54,6 +54,25 @@ describe("getFormulaSignatureHelp", () => {
     });
   });
 
+  it("can localize signatures independently from spreadsheet locale", () => {
+    expect(getFormulaSignatureHelp("=SUM(A1;", 8, {
+      locale: "fr-FR",
+      functionLanguage: "en",
+      decimalSeparator: ",",
+    })).toMatchObject({
+      functionId: "sum",
+      argumentIndex: 1,
+      activeParameterIndex: 1,
+      signature: {
+        displayName: "SUM",
+        parameters: [
+          { label: "number1" },
+          { label: "number2" },
+        ],
+      },
+    });
+  });
+
   it("maps repeatable argument pairs back onto the repeating signature block", () => {
     expect(getFormulaSignatureHelp('=SUMIFS(A1,B1,"x",C1,', 21)).toMatchObject({
       functionId: "sumifs",

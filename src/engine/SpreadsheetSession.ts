@@ -712,6 +712,7 @@ export class SpreadsheetSession {
             this.engine.getDateOrderPreference(),
             this.engine.getSettings().decimalSeparator,
             this.engine.getSettings().thousandsSeparator,
+            this.engine.getFunctionLanguage(),
           );
           sheet.cells[key] = nextCell;
         };
@@ -843,6 +844,7 @@ export class SpreadsheetSession {
               this.engine.getDateOrderPreference(),
               this.engine.getSettings().decimalSeparator,
               this.engine.getSettings().thousandsSeparator,
+              this.engine.getFunctionLanguage(),
             );
             sheet.cells[dstKey] = newCell;
           }
@@ -912,6 +914,7 @@ export class SpreadsheetSession {
       this.engine.getLocale(),
       this.engine.getDateOrderPreference(),
       this.engine.getSettings().decimalSeparator,
+      this.engine.getFunctionLanguage(),
     );
 
     this.set({
@@ -1627,6 +1630,7 @@ export class SpreadsheetSession {
               this.engine.getDateOrderPreference(),
               this.engine.getSettings().decimalSeparator,
               this.engine.getSettings().thousandsSeparator,
+              this.engine.getFunctionLanguage(),
             );
             sheet.cells[dstKey] = cell;
           }
@@ -1807,6 +1811,7 @@ export class SpreadsheetSession {
                 this.engine.getDateOrderPreference(),
                 this.engine.getSettings().decimalSeparator,
                 this.engine.getSettings().thousandsSeparator,
+                this.engine.getFunctionLanguage(),
               );
               sheet.cells[dstKey] = cell;
               continue;
@@ -1833,6 +1838,7 @@ export class SpreadsheetSession {
               this.engine.getDateOrderPreference(),
               this.engine.getSettings().decimalSeparator,
               this.engine.getSettings().thousandsSeparator,
+              this.engine.getFunctionLanguage(),
             );
             sheet.cells[dstKey] = cell;
           }

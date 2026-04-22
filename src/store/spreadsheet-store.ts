@@ -37,6 +37,7 @@ export interface SpreadsheetStore {
   activeSheetId: string;
   config: { rows: number; cols: number };
   locale: string;
+  functionLanguage: SpreadsheetSettings["functionLanguage"];
   dateOrderPreference: DateOrderPreference;
   decimalSeparator: string;
   thousandsSeparator: string;
@@ -174,6 +175,7 @@ interface RuntimeOptions {
   rows?: number;
   cols?: number;
   locale?: string;
+  functionLanguage?: SpreadsheetSettings["functionLanguage"];
   dateOrderPreference?: DateOrderPreference;
   decimalSeparator?: string;
   thousandsSeparator?: string;
@@ -186,6 +188,7 @@ function createRuntime(options: RuntimeOptions) {
     rows: options.rows,
     cols: options.cols,
     locale: options.locale,
+    functionLanguage: options.functionLanguage,
     dateOrderPreference: options.dateOrderPreference,
     decimalSeparator: options.decimalSeparator,
     thousandsSeparator: options.thousandsSeparator,
@@ -224,6 +227,7 @@ type StoreSnapshot = Pick<
   | "namedRanges"
   | "config"
   | "locale"
+  | "functionLanguage"
   | "dateOrderPreference"
   | "decimalSeparator"
   | "thousandsSeparator"
@@ -264,6 +268,7 @@ function composeStoreState(): StoreSnapshot {
     namedRanges: document.namedRanges,
     config: document.config,
     locale: engine.getLocale() ?? new Intl.DateTimeFormat().resolvedOptions().locale,
+    functionLanguage: settings.functionLanguage,
     dateOrderPreference: settings.dateOrderPreference,
     decimalSeparator: settings.decimalSeparator,
     thousandsSeparator: settings.thousandsSeparator,
@@ -314,6 +319,7 @@ export function resetSpreadsheetStore(options: Partial<RuntimeOptions> = {}): vo
     rows: options.rows,
     cols: options.cols,
     locale: options.locale,
+    functionLanguage: options.functionLanguage,
     dateOrderPreference: options.dateOrderPreference,
     decimalSeparator: options.decimalSeparator,
     thousandsSeparator: options.thousandsSeparator,
@@ -354,6 +360,7 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
 
     return getFormulaAutocomplete(state.editValue, state.editorSelectionEnd, {
       locale: state.locale,
+      functionLanguage: state.functionLanguage,
       decimalSeparator: state.decimalSeparator,
       namedRanges: state.namedRanges,
       sheetNames: Object.fromEntries(

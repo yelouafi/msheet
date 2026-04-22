@@ -32,6 +32,21 @@ describe("getFormulaAutocomplete", () => {
     }));
   });
 
+  it("can show English function labels while keeping semicolon separators", () => {
+    const result = getFormulaAutocomplete("=su", 3, {
+      locale: "fr-FR",
+      functionLanguage: "en",
+      decimalSeparator: ",",
+    });
+
+    expect(result?.suggestions).toContainEqual(expect.objectContaining({
+      key: "function:sum",
+      kind: "function",
+      label: "SUM",
+      detail: "number1; [number2]; ...",
+    }));
+  });
+
   it("prefers localized function matches over canonical fallback labels", () => {
     const result = getFormulaAutocomplete("=so", 3, { locale: "fr-FR" });
 

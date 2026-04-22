@@ -92,6 +92,7 @@ function buildCanvasCells(
   editingSheetId: string | null,
   editingCell: ReturnType<typeof useSpreadsheetStore.getState>["editingCell"],
   locale: string,
+  functionLanguage: string,
   dateOrderPreference: ReturnType<typeof useSpreadsheetStore.getState>["dateOrderPreference"],
   decimalSeparator: string,
   thousandsSeparator: string,
@@ -106,6 +107,7 @@ function buildCanvasCells(
     dateOrderPreference,
     decimalSeparator,
     thousandsSeparator,
+    functionLanguage,
   );
 
   for (let row = renderBounds.topLeft.row; row <= renderBounds.bottomRight.row; row++) {
@@ -451,6 +453,7 @@ export const SheetCanvas = memo(function SheetCanvas({
     editingCell,
     editingSheetId,
     locale,
+    functionLanguage,
     dateOrderPreference,
     decimalSeparator,
     thousandsSeparator,
@@ -468,6 +471,7 @@ export const SheetCanvas = memo(function SheetCanvas({
     editingSheetId,
     editingCell,
     locale,
+    functionLanguage,
     dateOrderPreference,
     decimalSeparator,
     thousandsSeparator,

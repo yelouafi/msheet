@@ -40,6 +40,7 @@ import {
   normalizeBounds,
   type MergeSelectionMode,
 } from "../engine/merge-model";
+import { normalizeFunctionLanguageSetting } from "../engine/formula/formula-locale";
 import {
   BORDER_STROKE_OPTIONS,
   BORDER_PRESET_OPTIONS,
@@ -162,6 +163,7 @@ export function Toolbar() {
   const thousandsSeparator = useSpreadsheetStore((s) => s.thousandsSeparator);
   const currencySymbol = useSpreadsheetStore((s) => s.currencySymbol);
   const locale = useSpreadsheetStore((s) => s.locale);
+  const functionLanguage = useSpreadsheetStore((s) => s.functionLanguage);
   const activeCell = useSpreadsheetStore((s) => s.selection.activeCell);
   const activeCellInput = useSpreadsheetStore((s) => {
     const sheet = s.sheets[s.activeSheetId];
@@ -189,6 +191,7 @@ export function Toolbar() {
   }, [activeCellInput, activeCellValue, fmt]);
   const settings: SpreadsheetSettings = {
     locale,
+    functionLanguage,
     dateOrderPreference,
     decimalSeparator,
     thousandsSeparator,
@@ -302,6 +305,7 @@ export function Toolbar() {
       <DisplayFormatControls
         currencySymbol={currencySymbol}
         locale={locale}
+        functionLanguage={functionLanguage}
         dateOrderPreference={dateOrderPreference}
         decimalSeparator={decimalSeparator}
         thousandsSeparator={thousandsSeparator}
@@ -1052,6 +1056,11 @@ const LOCALE_OPTIONS: Array<{ value: SpreadsheetSettings["locale"]; label: strin
   { value: "fr-FR", label: "French (France)" },
 ];
 
+const FUNCTION_LANGUAGE_OPTIONS: Array<{ value: SpreadsheetSettings["functionLanguage"]; label: string }> = [
+  { value: "en", label: "English" },
+  { value: "fr", label: "French" },
+];
+
 const BUILTIN_DISPLAY_FORMATS = new Set([
   DISPLAY_FORMAT_PLAIN_TEXT,
   DISPLAY_FORMAT_NUMBER,
@@ -1108,6 +1117,7 @@ function isCustomDisplayFormatValue(value: string | undefined, currencySymbol: s
 function DisplayFormatControls({
   currencySymbol,
   locale,
+  functionLanguage,
   dateOrderPreference,
   decimalSeparator,
   thousandsSeparator,
@@ -1118,6 +1128,7 @@ function DisplayFormatControls({
 }: {
   currencySymbol: string;
   locale?: string;
+  functionLanguage?: SpreadsheetSettings["functionLanguage"];
   dateOrderPreference: SpreadsheetSettings["dateOrderPreference"];
   decimalSeparator: string;
   thousandsSeparator: string;
@@ -1237,6 +1248,7 @@ function DisplayFormatControls({
         <CustomDisplayFormatModal
           initialValue={value ?? ""}
           locale={locale}
+          functionLanguage={functionLanguage}
           dateOrderPreference={dateOrderPreference}
           decimalSeparator={decimalSeparator}
           thousandsSeparator={thousandsSeparator}
@@ -1347,6 +1359,7 @@ function ClearFormattingIcon() {
 function CustomDisplayFormatModal({
   initialValue,
   locale,
+  functionLanguage,
   dateOrderPreference,
   decimalSeparator,
   thousandsSeparator,
@@ -1357,6 +1370,7 @@ function CustomDisplayFormatModal({
 }: {
   initialValue: string;
   locale?: string;
+  functionLanguage?: SpreadsheetSettings["functionLanguage"];
   dateOrderPreference: SpreadsheetSettings["dateOrderPreference"];
   decimalSeparator: string;
   thousandsSeparator: string;
@@ -1414,6 +1428,7 @@ function CustomDisplayFormatModal({
     dateOrderPreference,
     decimalSeparator,
     thousandsSeparator,
+    functionLanguage,
   );
 
   return (
@@ -1515,9 +1530,15 @@ function SettingsModal({
 }) {
   const dialogId = useId();
   const [draft, setDraft] = useState<SpreadsheetSettings>(initialSettings);
+  const [syncFunctionLanguageWithLocale, setSyncFunctionLanguageWithLocale] = useState(
+    () => initialSettings.functionLanguage === normalizeFunctionLanguageSetting(undefined, initialSettings.locale),
+  );
 
   useEffect(() => {
     setDraft(initialSettings);
+    setSyncFunctionLanguageWithLocale(
+      initialSettings.functionLanguage === normalizeFunctionLanguageSetting(undefined, initialSettings.locale),
+    );
   }, [initialSettings]);
 
   useEffect(() => {
@@ -1561,12 +1582,39 @@ function SettingsModal({
             <select
               className="h-[36px] w-full rounded-lg border border-gray-300 bg-white px-3 text-[14px] text-gray-800"
               value={draft.locale}
-              onChange={(event) => setDraft((current) => ({
-                ...current,
-                locale: event.target.value,
-              }))}
+              onChange={(event) => {
+                const nextLocale = event.target.value;
+                setDraft((current) => ({
+                  ...current,
+                  locale: nextLocale,
+                  functionLanguage: syncFunctionLanguageWithLocale
+                    ? normalizeFunctionLanguageSetting(undefined, nextLocale)
+                    : current.functionLanguage,
+                }));
+              }}
             >
               {LOCALE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-[13px] font-medium text-gray-700">Function language</span>
+            <select
+              className="h-[36px] w-full rounded-lg border border-gray-300 bg-white px-3 text-[14px] text-gray-800"
+              value={draft.functionLanguage}
+              onChange={(event) => {
+                const nextFunctionLanguage = event.target.value as SpreadsheetSettings["functionLanguage"];
+                setDraft((current) => ({
+                  ...current,
+                  functionLanguage: nextFunctionLanguage,
+                }));
+                setSyncFunctionLanguageWithLocale(
+                  nextFunctionLanguage === normalizeFunctionLanguageSetting(undefined, draft.locale),
+                );
+              }}
+            >
+              {FUNCTION_LANGUAGE_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>{option.label}</option>
               ))}
             </select>

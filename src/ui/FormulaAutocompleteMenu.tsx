@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { FormulaAutocompleteResult } from "../engine/formula/autocomplete";
-import { resolveSupportedFormulaLocale } from "../engine/formula/formula-locale";
+import { normalizeFunctionLanguageSetting } from "../engine/formula/formula-locale";
 
 const MENU_WIDTH = 360;
 const MENU_OFFSET = 4;
@@ -23,7 +23,7 @@ interface FormulaAutocompleteMenuProps {
   result: FormulaAutocompleteResult | null;
   activeIndex: number;
   visible: boolean;
-  locale?: string;
+  functionLanguage?: string;
   onHover: (index: number) => void;
   onSelect: (index: number) => void;
   onPlacementChange?: (placement: FormulaAutocompleteMenuPlacement | null) => void;
@@ -101,9 +101,9 @@ function computeMenuLayout(
 
 function getSuggestionKindLabel(
   kind: FormulaAutocompleteResult["suggestions"][number]["kind"],
-  locale?: string,
+  functionLanguage?: string,
 ): string {
-  const formulaLocale = resolveSupportedFormulaLocale(locale);
+  const formulaLocale = normalizeFunctionLanguageSetting(functionLanguage);
   if (formulaLocale === "fr") {
     return kind === "function" ? "Fonction" : "Nom";
   }
@@ -115,7 +115,7 @@ export function FormulaAutocompleteMenu({
   result,
   activeIndex,
   visible,
-  locale,
+  functionLanguage,
   onHover,
   onSelect,
   onPlacementChange,
@@ -217,7 +217,7 @@ export function FormulaAutocompleteMenu({
               <span className="flex items-center gap-2">
                 <span className="truncate font-medium">{suggestion.label}</span>
                 <span className="shrink-0 text-[11px] text-gray-400">
-                  {getSuggestionKindLabel(suggestion.kind, locale)}
+                  {getSuggestionKindLabel(suggestion.kind, functionLanguage)}
                 </span>
               </span>
               {suggestion.detail ? (

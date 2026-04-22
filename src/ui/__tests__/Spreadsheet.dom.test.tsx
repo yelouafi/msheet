@@ -2889,6 +2889,7 @@ describe("Spreadsheet DOM interactions", () => {
     await waitFor(() => {
       const store = useSpreadsheetStore.getState();
       expect(store.locale).toBe("fr-FR");
+      expect(store.functionLanguage).toBe("fr");
       expect(store.currencySymbol).toBe("€");
       expect(store.dateOrderPreference).toBe("browser");
       expect(store.decimalSeparator).toBe(",");
@@ -2913,6 +2914,50 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     expect(within(container).queryByRole("dialog", { name: "Global settings" })).toBeNull();
+  });
+
+  it("allows function language to stay English while spreadsheet locale switches to French", async () => {
+    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, locale: "en-US" });
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const canvas = getGridCanvas(container);
+    const formulaBarInput = getFormulaBarInput(container);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "2/1/2024");
+      store.setCellInput(0, 1, "TRUE");
+      store.setCellInput(0, 2, "=SUM(1,2)");
+    });
+
+    clickCell(container, 0, 0);
+    await user.click(within(container).getByRole("button", { name: "Settings" }));
+
+    const dialog = within(container).getByRole("dialog", { name: "Global settings" });
+    await user.selectOptions(within(dialog).getByLabelText("Locale"), "fr-FR");
+    await user.selectOptions(within(dialog).getByLabelText("Function language"), "en");
+    await user.clear(within(dialog).getByLabelText("Decimal separator"));
+    await user.type(within(dialog).getByLabelText("Decimal separator"), ",");
+    await user.clear(within(dialog).getByLabelText("Thousands separator"));
+    await user.type(within(dialog).getByLabelText("Thousands separator"), ".");
+    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+
+    await waitFor(() => {
+      const store = useSpreadsheetStore.getState();
+      expect(store.locale).toBe("fr-FR");
+      expect(store.functionLanguage).toBe("en");
+      expect(findLastCanvasTextOperation(canvas, "01/02/2024")).toBeDefined();
+    });
+
+    clickCell(container, 0, 1);
+    await waitFor(() => {
+      expect(formulaBarInput.value).toBe("TRUE");
+    });
+
+    clickCell(container, 0, 2);
+    await waitFor(() => {
+      expect(formulaBarInput.value).toBe("=SUM(1;2)");
+    });
   });
 
   it("uses the configured default currency for toolbar presets", async () => {

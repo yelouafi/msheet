@@ -23,4 +23,12 @@ describe("canonicalizeFormulaInput", () => {
       decimalSeparator: ",",
     })).toBe("=SI(VRAI;1,5;FAUX)");
   });
+
+  it("can keep English function language with French separators", () => {
+    expect(localizeFormulaInput("=SUM(TRUE,1.5,FALSE)", {
+      locale: "fr-FR",
+      functionLanguage: "en",
+      decimalSeparator: ",",
+    })).toBe("=SUM(TRUE;1,5;FALSE)");
+  });
 });

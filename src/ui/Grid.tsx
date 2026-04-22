@@ -100,6 +100,7 @@ export function Grid() {
   const [resizePreview, setResizePreview] = useState<ResizePreview | null>(null);
   const activeSheetId = useSpreadsheetStore((s) => s.activeSheetId);
   const locale = useSpreadsheetStore((s) => s.locale);
+  const functionLanguage = useSpreadsheetStore((s) => s.functionLanguage);
   const dateOrderPreference = useSpreadsheetStore((s) => s.dateOrderPreference);
   const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
   const thousandsSeparator = useSpreadsheetStore((s) => s.thousandsSeparator);
@@ -118,12 +119,14 @@ export function Grid() {
       dateOrderPreference,
       decimalSeparator,
       thousandsSeparator,
+      functionLanguage,
     ),
     [
       activeSheetCellsKey,
       activeSheetId,
       dateOrderPreference,
       decimalSeparator,
+      functionLanguage,
       locale,
       thousandsSeparator,
     ],

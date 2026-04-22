@@ -15,7 +15,7 @@ import {
 import {
   getLocalizedBooleanLiteral,
 } from "./formula/localization";
-import { resolveSupportedFormulaLocale } from "./formula/formula-locale";
+import { resolveFormulaLocale } from "./formula/formula-locale";
 import {
   formatTemporalDisplay,
   getSerialDateParts,
@@ -394,6 +394,7 @@ function formatCellScalarDisplay(
   locale?: string,
   decimalSeparator = "",
   thousandsSeparator = "",
+  functionLanguage?: string,
 ): FormattedCellDisplay {
   if (value === null || value === undefined) return createFormattedCellDisplay("");
   if (isError(value)) return createFormattedCellDisplay(value.toString());
@@ -401,7 +402,10 @@ function formatCellScalarDisplay(
     return createFormattedCellDisplay(
       getLocalizedBooleanLiteral(
         value,
-        resolveSupportedFormulaLocale(normalizeLocaleSetting(locale)),
+        resolveFormulaLocale({
+          locale: normalizeLocaleSetting(locale),
+          functionLanguage,
+        }),
       ),
     );
   }
@@ -493,6 +497,7 @@ export function formatCellDisplay(
   dateOrderPreference: DateOrderPreference = "browser",
   decimalSeparator = "",
   thousandsSeparator = "",
+  functionLanguage?: string,
 ): FormattedCellDisplay {
   if (!cell) return createFormattedCellDisplay("");
   const explicitDisplayFormat = getCellDisplayFormat(cell.format);
@@ -503,6 +508,7 @@ export function formatCellDisplay(
       locale,
       decimalSeparator,
       thousandsSeparator,
+      functionLanguage,
     );
   }
 
@@ -525,6 +531,7 @@ export function formatCellDisplay(
     locale,
     decimalSeparator,
     thousandsSeparator,
+    functionLanguage,
   );
 }
 
@@ -540,6 +547,7 @@ export function formatCellDisplayValue(
   dateOrderPreference: DateOrderPreference = "browser",
   decimalSeparator = "",
   thousandsSeparator = "",
+  functionLanguage?: string,
 ): string {
   return formatCellDisplay(
     cell,
@@ -547,5 +555,6 @@ export function formatCellDisplayValue(
     dateOrderPreference,
     decimalSeparator,
     thousandsSeparator,
+    functionLanguage,
   ).text;
 }

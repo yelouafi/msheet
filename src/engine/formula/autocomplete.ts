@@ -1,7 +1,7 @@
 import type { NamedRange } from "../core/types";
 import { coordToLabel } from "../core/cell-address";
 import { resolveFormulaDialect } from "./dialect";
-import { resolveSupportedFormulaLocale } from "./formula-locale";
+import { resolveFormulaLocale } from "./formula-locale";
 import {
   formatLocalizedFunctionSignatureParameterList,
   getLocalizedFunctionSignature,
@@ -35,6 +35,7 @@ export interface FormulaAutocompleteResult {
 
 export interface FormulaAutocompleteOptions {
   locale?: string;
+  functionLanguage?: string;
   decimalSeparator?: string;
   namedRanges?: Record<string, NamedRange>;
   sheetNames?: Record<string, string>;
@@ -73,9 +74,10 @@ function formatNamedRangeDetail(
 
 function buildFunctionCandidates(
   locale?: string,
+  functionLanguage?: string,
   decimalSeparator?: string,
 ): SuggestionCandidate[] {
-  const formulaLocale = resolveSupportedFormulaLocale(locale);
+  const formulaLocale = resolveFormulaLocale({ locale, functionLanguage });
   const argumentSeparator = resolveFormulaDialect({
     locale,
     decimalSeparator,
@@ -198,7 +200,7 @@ export function getFormulaAutocomplete(
 
   const limit = options.limit ?? DEFAULT_SUGGESTION_LIMIT;
   const candidates = [
-    ...buildFunctionCandidates(options.locale, options.decimalSeparator),
+    ...buildFunctionCandidates(options.locale, options.functionLanguage, options.decimalSeparator),
     ...buildNamedRangeCandidates(options.namedRanges ?? {}, options.sheetNames),
   ];
 

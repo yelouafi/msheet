@@ -2,6 +2,7 @@ import { resolveNumericSeparators } from "../numeric";
 
 export interface FormulaDialectOptions {
   locale?: string;
+  functionLanguage?: string;
   decimalSeparator?: string;
 }
 

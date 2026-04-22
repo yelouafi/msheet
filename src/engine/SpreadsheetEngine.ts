@@ -53,6 +53,8 @@ import {
   type MergeSelectionMode,
   type RectBounds,
 } from "./merge-model";
+import type { SupportedFormulaLocale } from "./formula/formula-locale";
+import { normalizeFunctionLanguageSetting } from "./formula/formula-locale";
 export type {
   SpreadsheetClipboard,
   SpreadsheetClipboardPayload,
@@ -69,6 +71,7 @@ export interface PersistedState {
   sheetOrder: string[];
   namedRanges?: Record<string, NamedRange>;
   locale?: string;
+  functionLanguage?: SupportedFormulaLocale;
   dateOrderPreference?: DateOrderPreference;
   decimalSeparator?: string;
   thousandsSeparator?: string;
@@ -82,6 +85,7 @@ export interface EngineOptions {
   cols?: number;
   numericBackend?: NumericBackend;
   locale?: string;
+  functionLanguage?: SupportedFormulaLocale;
   dateOrderPreference?: DateOrderPreference;
   decimalSeparator?: string;
   thousandsSeparator?: string;
@@ -119,12 +123,14 @@ export class SpreadsheetEngine {
   private sheetCounter = 0;
   private readonly numericBackend: NumericBackend;
   private locale: string | undefined;
+  private functionLanguage: SupportedFormulaLocale;
   private dateOrderPreference: DateOrderPreference;
   private decimalSeparator: string;
   private thousandsSeparator: string;
   private currencySymbol: string;
   private customColors: string[] = [];
   private readonly hasConfiguredLocale: boolean;
+  private readonly hasConfiguredFunctionLanguage: boolean;
   private readonly hasConfiguredDateOrderPreference: boolean;
   private readonly hasConfiguredDecimalSeparator: boolean;
   private readonly hasConfiguredThousandsSeparator: boolean;
@@ -138,7 +144,9 @@ export class SpreadsheetEngine {
     this.persistence = options.persistence ?? null;
     this.numericBackend = options.numericBackend ?? numberBackend;
     this.locale = options.locale;
+    this.functionLanguage = normalizeFunctionLanguageSetting(options.functionLanguage, options.locale);
     this.hasConfiguredLocale = options.locale !== undefined;
+    this.hasConfiguredFunctionLanguage = options.functionLanguage !== undefined;
     this.dateOrderPreference = options.dateOrderPreference ?? "browser";
     this.decimalSeparator = normalizeSeparatorSetting(options.decimalSeparator);
     this.thousandsSeparator = normalizeSeparatorSetting(options.thousandsSeparator);
@@ -240,6 +248,7 @@ export class SpreadsheetEngine {
         this.dateOrderPreference,
         this.decimalSeparator,
         this.thousandsSeparator,
+        this.functionLanguage,
       );
       sheet.cells[key] = cell;
       this.syncFormulaPlanCell(document, sheetId, key);
@@ -433,6 +442,7 @@ export class SpreadsheetEngine {
               this.dateOrderPreference,
               this.decimalSeparator,
               this.thousandsSeparator,
+              this.functionLanguage,
               "canonical",
             );
           }
@@ -649,6 +659,12 @@ export class SpreadsheetEngine {
       if (!this.hasConfiguredLocale) {
         this.locale = persisted.locale ? normalizeLocaleSetting(persisted.locale) : undefined;
       }
+      if (!this.hasConfiguredFunctionLanguage) {
+        this.functionLanguage = normalizeFunctionLanguageSetting(
+          persisted.functionLanguage,
+          persisted.locale ?? this.locale,
+        );
+      }
       if (!this.hasConfiguredDateOrderPreference) {
         this.dateOrderPreference = persisted.dateOrderPreference ?? "browser";
       }
@@ -675,6 +691,7 @@ export class SpreadsheetEngine {
               this.locale,
               this.dateOrderPreference,
               this.decimalSeparator,
+              this.functionLanguage,
             );
             continue;
           }
@@ -686,6 +703,7 @@ export class SpreadsheetEngine {
             this.dateOrderPreference,
             this.decimalSeparator,
             this.thousandsSeparator,
+            this.functionLanguage,
             "canonical",
           );
         }
@@ -735,6 +753,7 @@ export class SpreadsheetEngine {
       sheetOrder,
       namedRanges,
       locale: this.locale,
+      functionLanguage: this.functionLanguage,
       dateOrderPreference: this.dateOrderPreference,
       decimalSeparator: this.decimalSeparator,
       thousandsSeparator: this.thousandsSeparator,
@@ -763,6 +782,10 @@ export class SpreadsheetEngine {
     return this.locale;
   }
 
+  getFunctionLanguage(): SupportedFormulaLocale {
+    return this.functionLanguage;
+  }
+
   getDateOrderPreference(): DateOrderPreference {
     return this.dateOrderPreference;
   }
@@ -770,6 +793,7 @@ export class SpreadsheetEngine {
   getSettings(): SpreadsheetSettings {
     return {
       locale: this.locale ?? normalizeLocaleSetting(undefined),
+      functionLanguage: this.functionLanguage,
       dateOrderPreference: this.dateOrderPreference,
       decimalSeparator: this.decimalSeparator,
       thousandsSeparator: this.thousandsSeparator,
@@ -799,6 +823,9 @@ export class SpreadsheetEngine {
     const nextLocale = settings.locale === undefined
       ? this.locale
       : normalizeLocaleSetting(settings.locale);
+    const nextFunctionLanguage = settings.functionLanguage === undefined
+      ? this.functionLanguage
+      : normalizeFunctionLanguageSetting(settings.functionLanguage, nextLocale);
     const nextDateOrderPreference = settings.dateOrderPreference ?? this.dateOrderPreference;
     const nextDecimalSeparator = settings.decimalSeparator === undefined
       ? this.decimalSeparator
@@ -812,6 +839,7 @@ export class SpreadsheetEngine {
 
     if (
       this.locale === nextLocale &&
+      this.functionLanguage === nextFunctionLanguage &&
       this.dateOrderPreference === nextDateOrderPreference &&
       this.decimalSeparator === nextDecimalSeparator &&
       this.thousandsSeparator === nextThousandsSeparator &&
@@ -821,6 +849,7 @@ export class SpreadsheetEngine {
     }
 
     this.locale = nextLocale;
+    this.functionLanguage = nextFunctionLanguage;
     this.dateOrderPreference = nextDateOrderPreference;
     this.decimalSeparator = nextDecimalSeparator;
     this.thousandsSeparator = nextThousandsSeparator;
@@ -838,6 +867,7 @@ export class SpreadsheetEngine {
             nextLocale,
             this.dateOrderPreference,
             this.decimalSeparator,
+            this.functionLanguage,
           );
         }
       }

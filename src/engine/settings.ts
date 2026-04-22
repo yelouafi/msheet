@@ -1,3 +1,5 @@
+import type { SupportedFormulaLocale } from "./formula/formula-locale";
+import { normalizeFunctionLanguageSetting } from "./formula/formula-locale";
 import type { DateOrderPreference } from "./temporal";
 
 export const DEFAULT_CURRENCY_SYMBOL = "$";
@@ -8,6 +10,7 @@ export function resolveDefaultSpreadsheetLocale(): string {
 
 export interface SpreadsheetSettings {
   locale: string;
+  functionLanguage: SupportedFormulaLocale;
   dateOrderPreference: DateOrderPreference;
   decimalSeparator: string;
   thousandsSeparator: string;
@@ -16,6 +19,7 @@ export interface SpreadsheetSettings {
 
 export const DEFAULT_SPREADSHEET_SETTINGS: SpreadsheetSettings = {
   locale: resolveDefaultSpreadsheetLocale(),
+  functionLanguage: normalizeFunctionLanguageSetting(undefined, resolveDefaultSpreadsheetLocale()),
   dateOrderPreference: "browser",
   decimalSeparator: "",
   thousandsSeparator: "",
@@ -40,8 +44,10 @@ export function normalizeLocaleSetting(value: string | undefined): string {
 export function normalizeSpreadsheetSettings(
   settings?: Partial<SpreadsheetSettings>,
 ): SpreadsheetSettings {
+  const locale = normalizeLocaleSetting(settings?.locale);
   return {
-    locale: normalizeLocaleSetting(settings?.locale),
+    locale,
+    functionLanguage: normalizeFunctionLanguageSetting(settings?.functionLanguage, locale),
     dateOrderPreference: settings?.dateOrderPreference ?? DEFAULT_SPREADSHEET_SETTINGS.dateOrderPreference,
     decimalSeparator: normalizeSeparatorSetting(settings?.decimalSeparator),
     thousandsSeparator: normalizeSeparatorSetting(settings?.thousandsSeparator),

@@ -34,6 +34,7 @@ export function FormulaBar() {
   const editingSheetId = useSpreadsheetStore((s) => s.editingSheetId);
   const keyboardTarget = useSpreadsheetStore((s) => s.keyboardTarget);
   const locale = useSpreadsheetStore((s) => s.locale);
+  const functionLanguage = useSpreadsheetStore((s) => s.functionLanguage);
   const dateOrderPreference = useSpreadsheetStore((s) => s.dateOrderPreference);
   const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
   const namedRanges = useSpreadsheetStore((s) => s.namedRanges);
@@ -88,7 +89,13 @@ export function FormulaBar() {
   const displayValue = editingCell
     ? editValue
     : (cellData?.input !== ""
-      ? getLocalizedCellEditorInput(cellData, locale, dateOrderPreference, decimalSeparator)
+      ? getLocalizedCellEditorInput(
+        cellData,
+        locale,
+        dateOrderPreference,
+        decimalSeparator,
+        functionLanguage,
+      )
       : cellValueToClipboardText(cellData?.value ?? null));
   const isFormulaBarActive = typeof document !== "undefined" && document.activeElement === inputRef.current;
   const showSignatureHelp = keyboardTarget === "editor"
@@ -310,7 +317,7 @@ export function FormulaBar() {
         result={formulaAutocomplete}
         activeIndex={activeFormulaAutocompleteIndex}
         visible={isFormulaBarFocused}
-        locale={locale}
+        functionLanguage={functionLanguage}
         onHover={setFormulaAutocompleteIndex}
         onSelect={applyFormulaAutocomplete}
         onPlacementChange={setAutocompletePlacement}

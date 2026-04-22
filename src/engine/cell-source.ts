@@ -1,5 +1,5 @@
 import type { CellData, CellSource } from "./core/types";
-import { resolveSupportedFormulaLocale } from "./formula/formula-locale";
+import { resolveFormulaLocale } from "./formula/formula-locale";
 import { isFormulaInput, localizeFormulaInput } from "./formula/input";
 import { getLocalizedBooleanLiteral } from "./formula/localization";
 import {
@@ -47,6 +47,7 @@ export function buildCommittedCellInput(
   locale?: string,
   dateOrderPreference: DateOrderPreference = "browser",
   decimalSeparator = "",
+  functionLanguage?: string,
 ): string {
   const source = cell.source;
   if (!source) return cell.input;
@@ -59,7 +60,10 @@ export function buildCommittedCellInput(
       return typeof cell.value === "boolean"
         ? getLocalizedBooleanLiteral(
             cell.value,
-            resolveSupportedFormulaLocale(normalizeLocaleSetting(locale)),
+            resolveFormulaLocale({
+              locale: normalizeLocaleSetting(locale),
+              functionLanguage,
+            }),
           )
         : cell.input;
     case "number":
@@ -83,12 +87,14 @@ export function refreshCommittedCellInput(
   locale?: string,
   dateOrderPreference: DateOrderPreference = "browser",
   decimalSeparator = "",
+  functionLanguage?: string,
 ): void {
   cell.input = buildCommittedCellInput(
     cell,
     locale,
     dateOrderPreference,
     decimalSeparator,
+    functionLanguage,
   );
 }
 
@@ -97,10 +103,11 @@ export function getLocalizedCellEditorInput(
   locale?: string,
   dateOrderPreference: DateOrderPreference = "browser",
   decimalSeparator = "",
+  functionLanguage?: string,
 ): string {
   if (!cell) return "";
   if (cell.source?.kind === "formula" || isFormulaInput(cell.input)) {
-    return localizeFormulaInput(cell.input, { locale, decimalSeparator });
+    return localizeFormulaInput(cell.input, { locale, decimalSeparator, functionLanguage });
   }
-  return buildCommittedCellInput(cell, locale, dateOrderPreference, decimalSeparator);
+  return buildCommittedCellInput(cell, locale, dateOrderPreference, decimalSeparator, functionLanguage);
 }

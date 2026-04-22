@@ -29,11 +29,15 @@ export interface FormulaSignatureHelpResult {
 
 function buildSignatureHelpResult(
   frame: Extract<Frame, { kind: "function" }>,
-  locale: string | undefined,
+  options: Pick<FormulaDialectOptions, "locale" | "functionLanguage">,
 ): FormulaSignatureHelpResult | null {
   if (!frame.functionId) return null;
 
-  const signature = getLocalizedFunctionSignature(frame.functionId, locale);
+  const signature = getLocalizedFunctionSignature(
+    frame.functionId,
+    options.locale,
+    options.functionLanguage,
+  );
   if (!signature) return null;
 
   return {
@@ -124,10 +128,10 @@ export function getFormulaSignatureHelp(
     const frame = stack[index];
     if (frame?.kind !== "function" || !frame.functionId) continue;
 
-    return buildSignatureHelpResult(frame, options.locale);
+    return buildSignatureHelpResult(frame, options);
   }
 
   return justClosedFunction
-    ? buildSignatureHelpResult(justClosedFunction, options.locale)
+    ? buildSignatureHelpResult(justClosedFunction, options)
     : null;
 }

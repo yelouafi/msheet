@@ -50,6 +50,7 @@ function getAlignItems(
 export const CellRenderer = memo(function CellRenderer({ row, col }: CellRendererProps) {
   const cell = useCellData(row, col);
   const locale = useSpreadsheetStore((s) => s.locale);
+  const functionLanguage = useSpreadsheetStore((s) => s.functionLanguage);
   const dateOrderPreference = useSpreadsheetStore((s) => s.dateOrderPreference);
   const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
   const thousandsSeparator = useSpreadsheetStore((s) => s.thousandsSeparator);
@@ -61,7 +62,14 @@ export const CellRenderer = memo(function CellRenderer({ row, col }: CellRendere
 
   const display = isEditing
     ? EMPTY_CELL_DISPLAY
-    : formatCellDisplay(cell, locale, dateOrderPreference, decimalSeparator, thousandsSeparator);
+    : formatCellDisplay(
+      cell,
+      locale,
+      dateOrderPreference,
+      decimalSeparator,
+      thousandsSeparator,
+      functionLanguage,
+    );
   const align = getAlign(cell);
   const verticalAlign = getCellVerticalAlign(cell);
   const wrapStyle = getCellWrapStyle(cell);

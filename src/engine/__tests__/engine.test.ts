@@ -252,6 +252,23 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(localizedEngine, localizedSheetId, 0, 1)).toBe(3);
   });
 
+  it("keeps function language independent from spreadsheet locale settings", () => {
+    const localizedEngine = createEngine({ locale: "en-US" });
+    const localizedSheetId = firstSheetId(localizedEngine);
+
+    localizedEngine.setCellInput(localizedSheetId, 0, 0, "TRUE");
+    localizedEngine.setSettings({ locale: "fr-FR" });
+
+    expect(localizedEngine.getLocale()).toBe("fr-FR");
+    expect(localizedEngine.getSettings().functionLanguage).toBe("en");
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 0)?.input).toBe("TRUE");
+
+    localizedEngine.setSettings({ functionLanguage: "fr" });
+
+    expect(localizedEngine.getSettings().functionLanguage).toBe("fr");
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 0)?.input).toBe("VRAI");
+  });
+
   it("preserves space thousands separators in settings", () => {
     engine.setSettings({
       decimalSeparator: ",",
@@ -338,6 +355,39 @@ describe("SpreadsheetEngine cell evaluation", () => {
     });
 
     expect(restoredEngine.getLocale()).toBe("fr-FR");
+  });
+
+  it("persists function language with the document settings", () => {
+    let persistedState: PersistedState | null = null;
+    const persistence = {
+      load: (): PersistedState | null => persistedState,
+      save: (state: PersistedState) => {
+        persistedState = JSON.parse(JSON.stringify(state)) as PersistedState;
+      },
+    };
+
+    const persistedEngine = new SpreadsheetEngine({
+      persistence,
+      rows: 20,
+      cols: 10,
+      locale: "fr-FR",
+    });
+
+    persistedEngine.setSettings({ functionLanguage: "en" });
+
+    const savedState = persistence.load();
+    if (!savedState) {
+      throw new Error("Expected persisted state to be saved");
+    }
+    expect(savedState.functionLanguage).toBe("en");
+
+    const restoredEngine = new SpreadsheetEngine({
+      persistence,
+      rows: 20,
+      cols: 10,
+    });
+
+    expect(restoredEngine.getSettings().functionLanguage).toBe("en");
   });
 
   it("rehydrates committed scalar semantics without reparsing old locale text", () => {

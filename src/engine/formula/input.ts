@@ -1,7 +1,7 @@
 import type { FormulaDialectOptions } from "./dialect";
 import { resolveFormulaDialect } from "./dialect";
 import { getLocalizedFunctionName, resolveFunctionDefinition } from "./functions";
-import { resolveSupportedFormulaLocale } from "./formula-locale";
+import { resolveFormulaLocale } from "./formula-locale";
 import {
   getCanonicalBooleanLiteral,
   getLocalizedBooleanLiteral,
@@ -115,7 +115,7 @@ export function localizeFormulaInput(
 
   const prefix = normalized.slice(0, parts.prefixIndex + 1);
   const body = parts.expression;
-  const formulaLocale = resolveSupportedFormulaLocale(dialectOptions.locale);
+  const formulaLocale = resolveFormulaLocale(dialectOptions);
   const dialect = resolveFormulaDialect(dialectOptions);
   let cursor = 0;
   let changed = false;

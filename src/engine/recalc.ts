@@ -36,6 +36,7 @@ import {
 
 export interface RecalculationOptions {
   locale?: string;
+  functionLanguage?: string;
   dateOrderPreference?: DateOrderPreference;
   decimalSeparator?: string;
   thousandsSeparator?: string;
@@ -383,6 +384,7 @@ export function parseInput(
   dateOrderPreference: DateOrderPreference = "browser",
   decimalSeparator = "",
   thousandsSeparator = "",
+  functionLanguage?: string,
   formulaMode: "user" | "canonical" = "user",
 ): void {
   cell.input = normalizeFormulaInput(cell.input);
@@ -401,6 +403,7 @@ export function parseInput(
       ? canonicalizeFormulaInput(cell.input, { decimalSeparator: "." })
       : canonicalizeFormulaInput(cell.input, {
           locale,
+          functionLanguage,
           decimalSeparator,
         });
     cell.value = null;
@@ -427,6 +430,7 @@ export function parseInput(
       locale,
       dateOrderPreference,
       decimalSeparator,
+      functionLanguage,
     );
     applyAutoDisplayFormat(
       cell,
@@ -449,6 +453,7 @@ export function parseInput(
       locale,
       dateOrderPreference,
       decimalSeparator,
+      functionLanguage,
     );
     applyAutoDisplayFormat(cell);
     return;
@@ -464,6 +469,7 @@ export function parseInput(
       locale,
       dateOrderPreference,
       decimalSeparator,
+      functionLanguage,
     );
     applyAutoDisplayFormat(cell);
     return;
