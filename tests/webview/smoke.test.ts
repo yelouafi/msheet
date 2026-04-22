@@ -102,6 +102,38 @@ async function waitForExpression(
   expect(actual).toBe(expected);
 }
 
+async function waitForFormulaBarValue(
+  view: Bun.WebView,
+  expected: string,
+  timeoutMs: number = 5_000,
+): Promise<void> {
+  await waitForExpression(
+    view,
+    `(() => {
+      const input = document.querySelector('textarea[aria-label="Formula bar"]');
+      return input instanceof HTMLTextAreaElement ? input.value : '';
+    })()`,
+    expected,
+    timeoutMs,
+  );
+}
+
+async function waitForActiveCellLabel(
+  view: Bun.WebView,
+  expected: string,
+  timeoutMs: number = 5_000,
+): Promise<void> {
+  await waitForExpression(
+    view,
+    `(() => {
+      const input = document.querySelector('[data-testid="active-cell-label"]');
+      return input instanceof HTMLInputElement ? input.value : '';
+    })()`,
+    expected,
+    timeoutMs,
+  );
+}
+
 async function pressKey(view: Bun.WebView, key: string): Promise<void> {
   await view.evaluate(`(() => {
       const target = document.activeElement;
@@ -381,10 +413,19 @@ test("commits formula-bar edits using exponentiation and postfix percent in a re
   try {
     await view.navigate(origin);
     await waitForExpression(view, "document.title", "msheet");
+    await waitForActiveCellLabel(view, "A1");
 
     await view.click('textarea[aria-label="Formula bar"]');
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('aria-label') ?? ''`,
+      "Formula bar",
+    );
     await view.type("12");
+    await waitForFormulaBarValue(view, "12");
     await pressKey(view, "Enter");
+    await waitForActiveCellLabel(view, "A1");
+    await waitForFormulaBarValue(view, "12");
 
     await waitForExpression(
       view,
@@ -405,9 +446,18 @@ test("commits formula-bar edits using exponentiation and postfix percent in a re
     );
 
     await clickCell(view, 0, 1);
+    await waitForActiveCellLabel(view, "B1");
     await view.click('textarea[aria-label="Formula bar"]');
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('aria-label') ?? ''`,
+      "Formula bar",
+    );
     await view.type("=A1^2");
+    await waitForFormulaBarValue(view, "=A1^2");
     await pressKey(view, "Enter");
+    await waitForActiveCellLabel(view, "B1");
+    await waitForFormulaBarValue(view, "=A1^2");
 
     await waitForExpression(
       view,
@@ -428,9 +478,18 @@ test("commits formula-bar edits using exponentiation and postfix percent in a re
     );
 
     await clickCell(view, 0, 2);
+    await waitForActiveCellLabel(view, "C1");
     await view.click('textarea[aria-label="Formula bar"]');
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('aria-label') ?? ''`,
+      "Formula bar",
+    );
     await view.type("=(A1+5)%");
+    await waitForFormulaBarValue(view, "=(A1+5)%");
     await pressKey(view, "Enter");
+    await waitForActiveCellLabel(view, "C1");
+    await waitForFormulaBarValue(view, "=(A1+5)%");
 
     await waitForExpression(
       view,
@@ -995,6 +1054,116 @@ test("redisplays saved formulas and signature help with semicolon separators in 
     const screenshotPath = await captureFailure(view, "webview-localized-formula-surface-failure");
     throw new Error(
       `Bun WebView localized formula surface test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
+test("uses semicolons as formula ref-insert triggers in decimal-comma mode", async () => {
+  await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+
+    await view.evaluate(`(() => {
+      const raw = localStorage.getItem('msheet-data');
+      const data = raw
+        ? JSON.parse(raw)
+        : {
+            sheets: {
+              sheet_1: {
+                id: 'sheet_1',
+                name: 'Sheet1',
+                cells: {},
+                borderEdges: {},
+                merges: {},
+                columnWidths: {},
+                rowHeights: {},
+              },
+            },
+            sheetOrder: ['sheet_1'],
+          };
+      const sheetId = data.sheetOrder?.[0];
+      if (!sheetId || !data.sheets?.[sheetId]) {
+        throw new Error('Missing default sheet');
+      }
+
+      data.locale = 'fr-FR';
+      data.decimalSeparator = ',';
+      data.sheets[sheetId].cells['1,0'] = { input: '15', value: null };
+      data.sheets[sheetId].cells['0,1'] = { input: '20', value: null };
+      localStorage.setItem('msheet-data', JSON.stringify(data));
+    })()`);
+
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="grid-surface"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const input = document.querySelector('[data-testid="active-cell-label"]');
+        return input instanceof HTMLInputElement ? input.value : '';
+      })()`,
+      "A1",
+    );
+    await view.click('textarea[aria-label="Formula bar"]');
+    await view.type("=SOMME(");
+
+    await pressKey(view, "ArrowDown");
+    await waitForExpression(
+      view,
+      `(() => {
+        const input = document.querySelector('textarea[aria-label="Formula bar"]');
+        return input instanceof HTMLTextAreaElement ? input.value : '';
+      })()`,
+      "=SOMME(A2",
+    );
+
+    await view.type(";");
+    await pressKey(view, "ArrowRight");
+    await waitForExpression(
+      view,
+      `(() => {
+        const input = document.querySelector('textarea[aria-label="Formula bar"]');
+        return input instanceof HTMLTextAreaElement ? input.value : '';
+      })()`,
+      "=SOMME(A2;B1",
+    );
+
+    await view.type(")");
+    await pressKey(view, "Enter");
+
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+
+        const data = JSON.parse(raw);
+        const sheetId = data.sheetOrder?.[0];
+        const cell = data.sheets?.[sheetId]?.cells?.['0,0'];
+        if (!cell) return '';
+        return JSON.stringify({
+          input: cell.input,
+          value: cell.value?.value ?? cell.value ?? null,
+        });
+      })()`,
+      '{"input":"=SUM(A2,B1)","value":35}',
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-localized-ref-insert-failure");
+    throw new Error(
+      `Bun WebView localized ref insertion test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
     );
   }
 }, 20_000);

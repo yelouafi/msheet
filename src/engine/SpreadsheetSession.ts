@@ -28,6 +28,7 @@ import {
   undo as undoHistory,
   redo as redoHistory,
 } from "./history";
+import { resolveFormulaDialect } from "./formula/dialect";
 import { isFormulaInput } from "./formula/input";
 import {
   renameSheetRefsInFormula,
@@ -892,7 +893,11 @@ export class SpreadsheetSession {
     if (this.state.editCursorPos !== this.state.editValue.length) return false;
     if (this.state.editValue.length === 0) return false;
     const lastChar = this.state.editValue[this.state.editValue.length - 1];
-    return "=+-*/(&,><:".includes(lastChar);
+    const argumentSeparator = resolveFormulaDialect({
+      locale: this.engine.getLocale(),
+      decimalSeparator: this.engine.getSettings().decimalSeparator,
+    }).argumentSeparator;
+    return (`=+-*/(&><:${argumentSeparator}`).includes(lastChar);
   }
 
   /**

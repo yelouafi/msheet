@@ -771,6 +771,36 @@ describe("SpreadsheetSession formula semantics", () => {
     expect(cellValue(engine, session, 3, 0)).toBe(25);
   });
 
+  it("treats semicolons as localized ref-insert separators in decimal-comma formulas", () => {
+    const localizedEngine = new SpreadsheetEngine({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      locale: "fr-FR",
+      decimalSeparator: ",",
+    });
+    const localizedSession = new SpreadsheetSession(localizedEngine);
+    const sheetId = activeSheetId(localizedSession);
+
+    localizedEngine.setCellInput(sheetId, 2, 1, "15");
+    localizedEngine.setCellInput(sheetId, 3, 0, "20");
+    localizedSession.setActiveCell({ row: 3, col: 1 });
+    localizedSession.startEditing("=SOMME(");
+
+    localizedSession.navigate("up");
+    expect(localizedSession.getState().editValue).toBe("=SOMME(B3");
+
+    localizedSession.insertText(";");
+    localizedSession.navigate("left");
+    expect(localizedSession.getState().editValue).toBe("=SOMME(B3;A4");
+
+    localizedSession.finishFormulaRef();
+    localizedSession.setEditValue("=SOMME(B3;A4)");
+    localizedSession.commitEdit();
+    expect(localizedEngine.getCellData(sheetId, 3, 1)?.input).toBe("=SUM(B3,A4)");
+    expect(unwrapCellValue(localizedEngine.getCellData(sheetId, 3, 1)?.value ?? null)).toBe(35);
+  });
+
   it("supports building multi-reference formulas through successive session ref inserts", () => {
     session.startEditing("=");
 

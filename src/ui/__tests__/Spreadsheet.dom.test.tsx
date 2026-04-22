@@ -571,6 +571,96 @@ describe("Spreadsheet DOM interactions", () => {
     expect(useSpreadsheetStore.getState().editValue).toBe("=A1+");
   });
 
+  it("keeps localized semicolon formulas intact when clicking refs from the formula bar", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, locale: "fr-FR", decimalSeparator: "," });
+    mockGridLayout();
+
+    const { container } = render(<Spreadsheet />);
+    const formulaBarInput = getFormulaBarInput(container);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setActiveCell({ row: 0, col: 2 });
+      store.setCellInput(0, 0, "10");
+      store.setCellInput(0, 1, "20");
+    });
+
+    await user.click(formulaBarInput);
+    await user.keyboard("=SOMME(");
+
+    clickCell(container, 0, 0);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(formulaBarInput);
+      expect(formulaBarInput.value).toBe("=SOMME(A1");
+    });
+
+    await user.keyboard(";");
+    clickCell(container, 0, 1);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(formulaBarInput);
+      expect(formulaBarInput.value).toBe("=SOMME(A1;B1");
+    });
+
+    await user.keyboard(")");
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => {
+      const store = useSpreadsheetStore.getState();
+      expect(store.getCellData(store.activeSheetId, 0, 2)?.input).toBe("=SUM(A1,B1)");
+      expect(formulaBarInput.value).toBe("=SOMME(A1;B1)");
+    });
+  });
+
+  it("commits exponentiation and postfix percent formulas from the formula bar", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const formulaBarInput = getFormulaBarInput(container);
+
+    await user.click(formulaBarInput);
+    await user.keyboard("12{Enter}");
+
+    await waitFor(() => {
+      const store = useSpreadsheetStore.getState();
+      expect(store.selection.activeCell).toEqual({ row: 0, col: 0 });
+      expect(store.getCellData(store.activeSheetId, 0, 0)?.input).toBe("12");
+      expect(unwrapCellValue(store.getCellData(store.activeSheetId, 0, 0)?.value ?? null)).toBe(12);
+      expect(formulaBarInput.value).toBe("12");
+    });
+
+    clickCell(container, 0, 1);
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().selection.activeCell).toEqual({ row: 0, col: 1 });
+    });
+
+    await user.click(formulaBarInput);
+    await user.keyboard("=A1^2{Enter}");
+
+    await waitFor(() => {
+      const store = useSpreadsheetStore.getState();
+      expect(store.selection.activeCell).toEqual({ row: 0, col: 1 });
+      expect(store.getCellData(store.activeSheetId, 0, 1)?.input).toBe("=A1^2");
+      expect(unwrapCellValue(store.getCellData(store.activeSheetId, 0, 1)?.value ?? null)).toBe(144);
+      expect(formulaBarInput.value).toBe("=A1^2");
+    });
+
+    clickCell(container, 0, 2);
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().selection.activeCell).toEqual({ row: 0, col: 2 });
+    });
+
+    await user.click(formulaBarInput);
+    await user.keyboard("=(A1+5)%{Enter}");
+
+    await waitFor(() => {
+      const store = useSpreadsheetStore.getState();
+      expect(store.selection.activeCell).toEqual({ row: 0, col: 2 });
+      expect(store.getCellData(store.activeSheetId, 0, 2)?.input).toBe("=(A1+5)%");
+      expect(unwrapCellValue(store.getCellData(store.activeSheetId, 0, 2)?.value ?? null)).toBe(0.17);
+      expect(formulaBarInput.value).toBe("=(A1+5)%");
+    });
+  });
+
   it("keeps arrow-based formula ref insertion moving after hitting a named cell", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
