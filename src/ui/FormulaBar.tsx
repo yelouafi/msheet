@@ -30,6 +30,7 @@ export function FormulaBar() {
   const editValue = useSpreadsheetStore((s) => s.editValue);
   const activeSheetId = useSpreadsheetStore((s) => s.activeSheetId);
   const editingSheetId = useSpreadsheetStore((s) => s.editingSheetId);
+  const keyboardTarget = useSpreadsheetStore((s) => s.keyboardTarget);
   const namedRanges = useSpreadsheetStore((s) => s.namedRanges);
   const defineNamedRange = useSpreadsheetStore((s) => s.defineNamedRange);
   const selectNamedRange = useSpreadsheetStore((s) => s.selectNamedRange);
@@ -80,6 +81,9 @@ export function FormulaBar() {
     : (cellData?.input !== ""
       ? (cellData?.input ?? "")
       : cellValueToClipboardText(cellData?.value ?? null));
+  const isFormulaBarActive = typeof document !== "undefined" && document.activeElement === inputRef.current;
+  const showSignatureHelp = keyboardTarget === "editor"
+    && (isCrossSheet || isFormulaBarFocused || isFormulaBarActive);
 
   useEffect(() => {
     if (isNameBoxFocused) return;
@@ -304,7 +308,7 @@ export function FormulaBar() {
       <FormulaSignatureHelp
         anchorRef={inputRef}
         help={formulaSignatureHelp}
-        visible={isFormulaBarFocused}
+        visible={showSignatureHelp}
         preferredPlacement={
           autocompletePlacement === "above"
             ? "below"

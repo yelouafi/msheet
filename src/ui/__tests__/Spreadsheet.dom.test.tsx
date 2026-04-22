@@ -940,6 +940,42 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("shows signature help when clicking the formula bar on an existing formula without popping autocomplete on cursor moves", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      expect(store.defineNamedRange("HT")).toBe(true);
+      store.setCellInput(0, 1, '=IF(HT>100, "gt 100", "lt 100")');
+      store.setActiveCell({ row: 0, col: 1 });
+    });
+
+    const formulaBar = within(container).getByLabelText("Formula bar") as HTMLTextAreaElement;
+    await user.click(formulaBar);
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(formulaBar);
+      expect(formulaBar.value).toBe('=IF(HT>100, "gt 100", "lt 100")');
+      expect(getFormulaSignatureHelp().textContent).toContain(
+        "IF(logical_test, value_if_true, [value_if_false])",
+      );
+    });
+    expect(within(document.body).queryByRole("listbox", { name: "Formula suggestions" })).toBeNull();
+
+    for (let index = 0; index < 25; index += 1) {
+      await user.keyboard("{ArrowLeft}");
+    }
+
+    await waitFor(() => {
+      expect(getFormulaSignatureHelp().textContent).toContain(
+        "IF(logical_test, value_if_true, [value_if_false])",
+      );
+      expect(within(document.body).queryByRole("listbox", { name: "Formula suggestions" })).toBeNull();
+    });
+  });
+
   it("navigates autocomplete suggestions with arrow keys and dismisses them with escape", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

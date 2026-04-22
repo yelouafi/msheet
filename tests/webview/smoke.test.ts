@@ -892,6 +892,27 @@ test("shows signature help when double-click editing an existing formula and kee
       '=IF(HT>100, "gt 100", "lt 100")',
     );
 
+    await view.click('textarea[aria-label="Formula bar"]');
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('aria-label') ?? ''`,
+      "Formula bar",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const help = document.querySelector('[data-testid="formula-signature-help"]');
+        return help?.textContent ?? '';
+      })()`,
+      "IF(logical_test, value_if_true, [value_if_false])",
+    );
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="formula-autocomplete-menu"]'))`,
+      "false",
+    );
+    await pressKey(view, "Escape");
+
     await doubleClickCell(view, 0, 1);
     await waitForExpression(
       view,

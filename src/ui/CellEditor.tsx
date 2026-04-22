@@ -225,6 +225,7 @@ export function CellEditor({ layout }: CellEditorProps) {
   const showAutocompleteMenu = keyboardTarget === "editor"
     && !isFormulaBarActive
     && (isEditorFocused || Boolean(formulaAutocomplete));
+  const showSignatureHelp = keyboardTarget === "editor" && !isFormulaBarActive;
 
   return (
     <>
@@ -349,7 +350,7 @@ export function CellEditor({ layout }: CellEditorProps) {
       <FormulaSignatureHelp
         anchorRef={inputRef}
         help={formulaSignatureHelp}
-        visible={showAutocompleteMenu || isEditorFocused}
+        visible={showSignatureHelp}
         preferredPlacement={
           autocompletePlacement === "above"
             ? "below"
