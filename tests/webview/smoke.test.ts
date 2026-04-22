@@ -737,3 +737,63 @@ test("snaps the narrowed autocomplete results to the matching entry", async () =
     );
   }
 }, 20_000);
+
+test("shows localized function signature help and highlights the active argument", async () => {
+  await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+
+    await view.click('textarea[aria-label="Formula bar"]');
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('aria-label') ?? ''`,
+      "Formula bar",
+    );
+
+    await view.type("=sum(");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="formula-signature-help"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const help = document.querySelector('[data-testid="formula-signature-help"]');
+        const active = help?.querySelector('[aria-current="true"]');
+        return JSON.stringify({
+          text: help?.textContent ?? '',
+          active: active?.textContent ?? '',
+        });
+      })()`,
+      '{"text":"SUM(number1, [number2], ...)","active":"number1"}',
+    );
+
+    await view.type("1,");
+    await waitForExpression(
+      view,
+      `(() => {
+        const help = document.querySelector('[data-testid="formula-signature-help"]');
+        const active = help?.querySelector('[aria-current="true"]');
+        return JSON.stringify({
+          text: help?.textContent ?? '',
+          active: active?.textContent ?? '',
+        });
+      })()`,
+      '{"text":"SUM(number1, [number2], ...)","active":"number2"}',
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-signature-help-failure");
+    throw new Error(
+      `Bun WebView signature help test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);

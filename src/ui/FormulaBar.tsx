@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useFormulaAutocomplete } from "../store/selectors";
+import { useFormulaAutocomplete, useFormulaSignatureHelp } from "../store/selectors";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { cellValueToClipboardText } from "../engine/clipboard";
 import { coordToLabel, cellKey } from "../engine/core/cell-address";
 import { findNamedRangeForBounds } from "../engine/named-ranges";
 import { getSelectionBounds } from "../engine/selection/selection-model";
 import { FormulaAutocompleteMenu } from "./FormulaAutocompleteMenu";
+import { FormulaSignatureHelp } from "./FormulaSignatureHelp";
+import type { FormulaAutocompleteMenuPlacement } from "./FormulaAutocompleteMenu";
 
 const FORMULA_BAR_HEIGHT = 28;
 
@@ -39,6 +41,7 @@ export function FormulaBar() {
   const applyFormulaAutocomplete = useSpreadsheetStore((s) => s.applyFormulaAutocomplete);
   const startEditing = useSpreadsheetStore((s) => s.startEditing);
   const { result: formulaAutocomplete, activeIndex: activeFormulaAutocompleteIndex } = useFormulaAutocomplete();
+  const formulaSignatureHelp = useFormulaSignatureHelp();
   const cellData = useSpreadsheetStore((s) => {
     const sheet = s.sheets[s.activeSheetId];
     return sheet?.cells[cellKey(s.selection.activeCell.row, s.selection.activeCell.col)];
@@ -50,6 +53,7 @@ export function FormulaBar() {
     end: editorSelectionEnd,
   });
   const [isFormulaBarFocused, setIsFormulaBarFocused] = useState(false);
+  const [autocompletePlacement, setAutocompletePlacement] = useState<FormulaAutocompleteMenuPlacement | null>(null);
   const [isNameBoxFocused, setIsNameBoxFocused] = useState(false);
   const [isNameBoxInvalid, setIsNameBoxInvalid] = useState(false);
   const [nameBoxValue, setNameBoxValue] = useState(() =>
@@ -274,6 +278,19 @@ export function FormulaBar() {
         visible={isFormulaBarFocused}
         onHover={setFormulaAutocompleteIndex}
         onSelect={applyFormulaAutocomplete}
+        onPlacementChange={setAutocompletePlacement}
+      />
+      <FormulaSignatureHelp
+        anchorRef={inputRef}
+        help={formulaSignatureHelp}
+        visible={isFormulaBarFocused}
+        preferredPlacement={
+          autocompletePlacement === "above"
+            ? "below"
+            : autocompletePlacement === "below"
+              ? "above"
+              : null
+        }
       />
     </div>
   );

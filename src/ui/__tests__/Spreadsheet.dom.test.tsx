@@ -351,6 +351,10 @@ function getFormulaAutocompleteMenu() {
   return within(document.body).getByRole("listbox", { name: "Formula suggestions" }) as HTMLDivElement;
 }
 
+function getFormulaSignatureHelp() {
+  return within(document.body).getByRole("note", { name: "Function signature" }) as HTMLDivElement;
+}
+
 function getColumnResizeHandle(container: HTMLElement, col: number) {
   return within(container).getByTestId(`column-resize-handle-${col}`) as HTMLDivElement;
 }
@@ -802,6 +806,61 @@ describe("Spreadsheet DOM interactions", () => {
     expect((within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement).value).toBe("=Budget");
     expect(formulaBar.querySelector('[data-testid="formula-autocomplete-menu"]')).toBeNull();
     expect(getFormulaAutocompleteMenu().className).toContain("fixed");
+  });
+
+  it("shows function signature help in the formula bar and highlights the active argument", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const formulaBarInput = getFormulaBarInput(container);
+
+    await user.click(formulaBarInput);
+    await user.keyboard("=sum(");
+
+    await waitFor(() => {
+      expect(getFormulaSignatureHelp()).toBeInstanceOf(HTMLDivElement);
+    });
+
+    expect(getFormulaSignatureHelp().textContent).toContain("SUM(number1, [number2], ...)");
+    expect(
+      within(getFormulaSignatureHelp()).getByTestId("formula-signature-parameter-0").getAttribute("aria-current"),
+    ).toBe("true");
+
+    await user.keyboard("1,");
+
+    await waitFor(() => {
+      expect(getFormulaSignatureHelp().textContent).toContain("SUM(number1, [number2], ...)");
+      expect(
+        within(getFormulaSignatureHelp()).getByTestId("formula-signature-parameter-1").getAttribute("aria-current"),
+      ).toBe("true");
+    });
+  });
+
+  it("shows repeatable function signatures in the cell editor", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const grid = getGrid(container);
+
+    grid.focus();
+    await user.keyboard("=sumifs(");
+
+    await waitFor(() => {
+      expect(getFormulaSignatureHelp()).toBeInstanceOf(HTMLDivElement);
+    });
+
+    expect(getFormulaSignatureHelp().textContent).toContain(
+      "SUMIFS(sum_range, criteria_range1, criteria1, [criteria_range2, criteria2], ...)",
+    );
+    expect(
+      within(getFormulaSignatureHelp()).getByTestId("formula-signature-parameter-0").getAttribute("aria-current"),
+    ).toBe("true");
+
+    await user.keyboard('A1,B1,"x",C1,');
+
+    await waitFor(() => {
+      expect(
+        within(getFormulaSignatureHelp()).getByTestId("formula-signature-parameter-4").getAttribute("aria-current"),
+      ).toBe("true");
+    });
   });
 
   it("navigates autocomplete suggestions with arrow keys and dismisses them with escape", async () => {

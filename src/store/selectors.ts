@@ -8,6 +8,10 @@ import {
   type FormulaAutocompleteResult,
 } from "../engine/formula/autocomplete";
 import { getFormulaExpression } from "../engine/formula/input";
+import {
+  getFormulaSignatureHelp,
+  type FormulaSignatureHelpResult,
+} from "../engine/formula/signature-help";
 import { extractFormulaRefs, FormulaRef } from "../engine/formula/ref-highlight";
 import { normalizeNamedRangeKey } from "../engine/named-ranges";
 import { isNumericValue, numericEquals } from "../engine/numeric";
@@ -308,6 +312,39 @@ export function useFormulaAutocomplete():
     result,
     activeIndex: Math.min(formulaAutocompleteIndex, result.suggestions.length - 1),
   };
+}
+
+export function useFormulaSignatureHelp(): FormulaSignatureHelpResult | null {
+  const editValue = useSpreadsheetStore((s) => s.editValue);
+  const editingCell = useSpreadsheetStore((s) => s.editingCell);
+  const editorSelectionStart = useSpreadsheetStore((s) => s.editorSelectionStart);
+  const editorSelectionEnd = useSpreadsheetStore((s) => s.editorSelectionEnd);
+  const locale = useSpreadsheetStore((s) => s.locale);
+  const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
+  const prevRef = useRef<{ key: string; result: FormulaSignatureHelpResult | null }>({
+    key: "",
+    result: null,
+  });
+
+  if (!editingCell || editorSelectionStart !== editorSelectionEnd) {
+    if (prevRef.current.result !== null) {
+      prevRef.current = { key: "", result: null };
+    }
+    return null;
+  }
+
+  const key = `${locale}\u0000${decimalSeparator}\u0000${editorSelectionEnd}\u0000${editValue}`;
+  if (key !== prevRef.current.key) {
+    prevRef.current = {
+      key,
+      result: getFormulaSignatureHelp(editValue, editorSelectionEnd, {
+        locale,
+        decimalSeparator,
+      }),
+    };
+  }
+
+  return prevRef.current.result;
 }
 
 // Encodes edge info as a bitmask: top=1, bottom=2, left=4, right=8, in_range=16

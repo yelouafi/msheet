@@ -15,7 +15,7 @@ interface MenuLayout {
   maxHeight: number;
 }
 
-type MenuPlacement = "above" | "below";
+export type FormulaAutocompleteMenuPlacement = "above" | "below";
 
 interface FormulaAutocompleteMenuProps {
   anchorRef: RefObject<HTMLElement | null>;
@@ -24,6 +24,7 @@ interface FormulaAutocompleteMenuProps {
   visible: boolean;
   onHover: (index: number) => void;
   onSelect: (index: number) => void;
+  onPlacementChange?: (placement: FormulaAutocompleteMenuPlacement | null) => void;
 }
 
 function getMenuMetrics(anchor: HTMLElement, suggestionCount: number): {
@@ -51,7 +52,7 @@ function getMenuMetrics(anchor: HTMLElement, suggestionCount: number): {
   };
 }
 
-function getPreferredPlacement(anchor: HTMLElement, suggestionCount: number): MenuPlacement {
+function getPreferredPlacement(anchor: HTMLElement, suggestionCount: number): FormulaAutocompleteMenuPlacement {
   const { contentHeight, availableBelow, availableAbove } = getMenuMetrics(anchor, suggestionCount);
   return availableBelow < Math.min(contentHeight, 160) && availableAbove > availableBelow
     ? "above"
@@ -61,7 +62,7 @@ function getPreferredPlacement(anchor: HTMLElement, suggestionCount: number): Me
 function computeMenuLayout(
   anchor: HTMLElement,
   suggestionCount: number,
-  placement: MenuPlacement,
+  placement: FormulaAutocompleteMenuPlacement,
 ): MenuLayout {
   const {
     rect,
@@ -103,15 +104,17 @@ export function FormulaAutocompleteMenu({
   visible,
   onHover,
   onSelect,
+  onPlacementChange,
 }: FormulaAutocompleteMenuProps) {
   const [layout, setLayout] = useState<MenuLayout | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const placementRef = useRef<MenuPlacement | null>(null);
+  const placementRef = useRef<FormulaAutocompleteMenuPlacement | null>(null);
 
   useLayoutEffect(() => {
     if (!visible || !result || typeof window === "undefined") {
       placementRef.current = null;
       setLayout(null);
+      onPlacementChange?.(null);
       return;
     }
 
@@ -124,6 +127,7 @@ export function FormulaAutocompleteMenu({
       if (placementRef.current === null) {
         placementRef.current = getPreferredPlacement(anchor, result.suggestions.length);
       }
+      onPlacementChange?.(placementRef.current);
       setLayout(computeMenuLayout(anchor, result.suggestions.length, placementRef.current));
     };
 
@@ -142,7 +146,7 @@ export function FormulaAutocompleteMenu({
       window.removeEventListener("scroll", updateLayout, true);
       resizeObserver?.disconnect();
     };
-  }, [anchorRef, result, visible]);
+  }, [anchorRef, onPlacementChange, result, visible]);
 
   useEffect(() => {
     if (!visible || !result) return;

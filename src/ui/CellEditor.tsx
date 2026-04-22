@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { cellKey } from "../engine/core/cell-address";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import { useFormulaAutocomplete, useFormulaRefs } from "../store/selectors";
+import { useFormulaAutocomplete, useFormulaRefs, useFormulaSignatureHelp } from "../store/selectors";
 import { getFormulaInputParts } from "../engine/formula/input";
 import type { FormulaRef } from "../engine/formula/ref-highlight";
 import {
@@ -22,7 +22,11 @@ import {
   getEditorTextInsets,
   getEditorVerticalInsets,
 } from "./cell-text-layout";
-import { FormulaAutocompleteMenu } from "./FormulaAutocompleteMenu";
+import {
+  FormulaAutocompleteMenu,
+  type FormulaAutocompleteMenuPlacement,
+} from "./FormulaAutocompleteMenu";
+import { FormulaSignatureHelp } from "./FormulaSignatureHelp";
 import { rectToStyle } from "./layout/sheet-layout";
 
 function buildColoredSegments(editValue: string, refs: FormulaRef[]): { text: string; color?: string }[] {
@@ -74,10 +78,12 @@ export function CellEditor({ layout }: CellEditorProps) {
   const applyFormulaAutocomplete = useSpreadsheetStore((s) => s.applyFormulaAutocomplete);
   const formulaRefs = useFormulaRefs();
   const { result: formulaAutocomplete, activeIndex: activeFormulaAutocompleteIndex } = useFormulaAutocomplete();
+  const formulaSignatureHelp = useFormulaSignatureHelp();
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [measuredHeight, setMeasuredHeight] = useState<number | null>(null);
   const [measuredWidth, setMeasuredWidth] = useState<number | null>(null);
   const [isEditorFocused, setIsEditorFocused] = useState(false);
+  const [autocompletePlacement, setAutocompletePlacement] = useState<FormulaAutocompleteMenuPlacement | null>(null);
   const lastKnownSelection = useRef({
     start: editorSelectionStart,
     end: editorSelectionEnd,
@@ -317,6 +323,19 @@ export function CellEditor({ layout }: CellEditorProps) {
         visible={showAutocompleteMenu}
         onHover={setFormulaAutocompleteIndex}
         onSelect={applyFormulaAutocomplete}
+        onPlacementChange={setAutocompletePlacement}
+      />
+      <FormulaSignatureHelp
+        anchorRef={inputRef}
+        help={formulaSignatureHelp}
+        visible={showAutocompleteMenu || isEditorFocused}
+        preferredPlacement={
+          autocompletePlacement === "above"
+            ? "below"
+            : autocompletePlacement === "below"
+              ? "above"
+              : null
+        }
       />
     </>
   );
