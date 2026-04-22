@@ -53,6 +53,71 @@ export function clearSheetSpills(sheet: Worksheet | undefined): void {
   }
 }
 
+export function clearFormulaCellSpill(
+  sheet: Worksheet | undefined,
+  anchor: CellCoord,
+): void {
+  if (!sheet) return;
+
+  const anchorKey = cellKey(anchor.row, anchor.col);
+  const anchorCell = sheet.cells[anchorKey];
+  if (anchorCell?.spill?.kind === "anchor") {
+    const { width, height } = anchorCell.spill;
+    for (let rowOffset = 0; rowOffset < height; rowOffset += 1) {
+      for (let colOffset = 0; colOffset < width; colOffset += 1) {
+        const row = anchor.row + rowOffset;
+        const col = anchor.col + colOffset;
+        if (row === anchor.row && col === anchor.col) continue;
+
+        const key = cellKey(row, col);
+        const cell = sheet.cells[key];
+        if (
+          cell?.spill?.kind !== "child"
+          || cell.spill.anchor.row !== anchor.row
+          || cell.spill.anchor.col !== anchor.col
+        ) {
+          continue;
+        }
+
+        if (cell.format) {
+          sheet.cells[key] = {
+            input: "",
+            value: null,
+            format: cell.format,
+          };
+        } else {
+          delete sheet.cells[key];
+        }
+      }
+    }
+
+    const nextCell = { ...anchorCell };
+    delete nextCell.spill;
+    sheet.cells[anchorKey] = nextCell;
+    return;
+  }
+
+  for (const [key, cell] of Object.entries(sheet.cells)) {
+    if (
+      cell.spill?.kind !== "child"
+      || cell.spill.anchor.row !== anchor.row
+      || cell.spill.anchor.col !== anchor.col
+    ) {
+      continue;
+    }
+
+    if (cell.format) {
+      sheet.cells[key] = {
+        input: "",
+        value: null,
+        format: cell.format,
+      };
+    } else {
+      delete sheet.cells[key];
+    }
+  }
+}
+
 export function getSpillAliasSignature(
   sheets: Record<string, Worksheet>,
   sheetOrder: string[],

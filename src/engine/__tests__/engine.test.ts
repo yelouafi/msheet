@@ -4226,6 +4226,36 @@ describe("SpreadsheetEngine cell evaluation", () => {
     });
   });
 
+  it("recalculates formulas when a referenced cell becomes or stops being a spill child", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 1, 0, "2");
+    engine.setCellInput(sheetId, 2, 0, "3");
+    engine.setCellInput(sheetId, 0, 3, "=FILTER(A1:A3,A1:A3>10)");
+    engine.setCellInput(sheetId, 0, 4, "=D2");
+
+    expect(engine.getCellData(sheetId, 0, 3)?.value).toBeInstanceOf(SpreadsheetError);
+    expect(cellValue(engine, sheetId, 0, 4)).toBeNull();
+
+    engine.setCellInput(sheetId, 1, 0, "20");
+    engine.setCellInput(sheetId, 2, 0, "30");
+
+    expect(cellValue(engine, sheetId, 0, 3)).toBe(20);
+    expect(cellValue(engine, sheetId, 1, 3)).toBe(30);
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(30);
+    expect(engine.getCellData(sheetId, 0, 3)?.spill).toEqual({
+      kind: "anchor",
+      width: 1,
+      height: 2,
+    });
+
+    engine.setCellInput(sheetId, 2, 0, "3");
+
+    expect(cellValue(engine, sheetId, 0, 3)).toBe(20);
+    expect(engine.getCellData(sheetId, 1, 3)).toBeUndefined();
+    expect(cellValue(engine, sheetId, 0, 4)).toBeNull();
+    expect(engine.getCellData(sheetId, 0, 3)?.spill).toBeUndefined();
+  });
+
   it("spills column-axis FILTER, SORT, SORTBY, and UNIQUE results and recalculates projection edits", () => {
     engine.setCellInput(sheetId, 0, 0, "10");
     engine.setCellInput(sheetId, 0, 1, "20");
