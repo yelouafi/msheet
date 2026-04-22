@@ -3,6 +3,10 @@ import { useSpreadsheetStore } from "./spreadsheet-store";
 import { cellKey } from "../engine/core/cell-address";
 import type { CellCoord, CellData, CellFormat } from "../engine/core/types";
 import { cloneCellFormat } from "../engine/cell-format";
+import {
+  getFormulaAutocomplete,
+  type FormulaAutocompleteResult,
+} from "../engine/formula/autocomplete";
 import { getFormulaExpression } from "../engine/formula/input";
 import { extractFormulaRefs, FormulaRef } from "../engine/formula/ref-highlight";
 import { normalizeNamedRangeKey } from "../engine/named-ranges";
@@ -247,6 +251,63 @@ export function useFormulaRefs(): FormulaRef[] {
   });
   prevRef.current = { key, refs };
   return refs;
+}
+
+export function useFormulaAutocomplete():
+  { result: FormulaAutocompleteResult | null; activeIndex: number } {
+  const editValue = useSpreadsheetStore((s) => s.editValue);
+  const editingCell = useSpreadsheetStore((s) => s.editingCell);
+  const editorSelectionStart = useSpreadsheetStore((s) => s.editorSelectionStart);
+  const editorSelectionEnd = useSpreadsheetStore((s) => s.editorSelectionEnd);
+  const locale = useSpreadsheetStore((s) => s.locale);
+  const namedRanges = useSpreadsheetStore((s) => s.namedRanges);
+  const sheets = useSpreadsheetStore((s) => s.sheets);
+  const formulaAutocompleteIndex = useSpreadsheetStore((s) => s.formulaAutocompleteIndex);
+  const prevRef = useRef<{ key: string; result: FormulaAutocompleteResult | null }>({
+    key: "",
+    result: null,
+  });
+
+  if (!editingCell || editorSelectionStart !== editorSelectionEnd) {
+    if (prevRef.current.result !== null) {
+      prevRef.current = { key: "", result: null };
+    }
+    return { result: null, activeIndex: 0 };
+  }
+
+  const namedRangesKey = Object.entries(namedRanges)
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([key, namedRange]) =>
+      `${key}:${namedRange.sheetId}:${namedRange.start.row},${namedRange.start.col}:${namedRange.end.row},${namedRange.end.col}`,
+    )
+    .join("\u0001");
+  const sheetNamesKey = Object.entries(sheets)
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([sheetId, sheet]) => `${sheetId}:${sheet.name}`)
+    .join("\u0001");
+  const key = `${locale}\u0000${editorSelectionEnd}\u0000${sheetNamesKey}\u0000${namedRangesKey}\u0000${editValue}`;
+  if (key !== prevRef.current.key) {
+    prevRef.current = {
+      key,
+      result: getFormulaAutocomplete(editValue, editorSelectionEnd, {
+        locale,
+        namedRanges,
+        sheetNames: Object.fromEntries(
+          Object.entries(sheets).map(([sheetId, sheet]) => [sheetId, sheet.name]),
+        ),
+      }),
+    };
+  }
+
+  const result = prevRef.current.result;
+  if (!result || formulaAutocompleteIndex < 0) {
+    return { result: null, activeIndex: 0 };
+  }
+
+  return {
+    result,
+    activeIndex: Math.min(formulaAutocompleteIndex, result.suggestions.length - 1),
+  };
 }
 
 // Encodes edge info as a bitmask: top=1, bottom=2, left=4, right=8, in_range=16

@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import {
+  applyFormulaAutocompleteSuggestion,
+  getFormulaAutocomplete,
+} from "../../autocomplete";
+
+describe("getFormulaAutocomplete", () => {
+  it("returns function suggestions for identifier prefixes", () => {
+    const result = getFormulaAutocomplete("=su", 3);
+
+    expect(result?.query).toBe("su");
+    expect(result?.suggestions.some((suggestion) => suggestion.label === "SUM")).toBe(true);
+  });
+
+  it("returns workbook name suggestions", () => {
+    const result = getFormulaAutocomplete("=bud", 4, {
+      namedRanges: {
+        BUDGET: {
+          name: "Budget",
+          sheetId: "sheet_2",
+          start: { row: 1, col: 1 },
+          end: { row: 2, col: 2 },
+        },
+      },
+      sheetNames: { sheet_2: "Input" },
+    });
+
+    expect(result?.suggestions).toContainEqual({
+      key: "name:BUDGET",
+      kind: "name",
+      label: "Budget",
+      detail: "Input!B2:C3",
+    });
+  });
+
+  it("does not suggest completions for A1-style cell refs", () => {
+    expect(getFormulaAutocomplete("=A1", 3)).toBeNull();
+  });
+});
+
+describe("applyFormulaAutocompleteSuggestion", () => {
+  it("inserts function suggestions with an opening parenthesis", () => {
+    const result = getFormulaAutocomplete("=su", 3);
+    expect(result).not.toBeNull();
+    if (!result) {
+      throw new Error("Expected autocomplete suggestions");
+    }
+
+    const applied = applyFormulaAutocompleteSuggestion(
+      "=su",
+      result.suggestions.find((suggestion) => suggestion.label === "SUM")!,
+      result,
+    );
+
+    expect(applied).toEqual({
+      value: "=SUM(",
+      cursor: 5,
+    });
+  });
+
+  it("replaces the current token with the selected workbook name", () => {
+    const result = getFormulaAutocomplete("=bud+1", 4, {
+      namedRanges: {
+        BUDGET: {
+          name: "Budget",
+          sheetId: "sheet_1",
+          start: { row: 0, col: 0 },
+          end: { row: 0, col: 0 },
+        },
+      },
+    });
+    expect(result).not.toBeNull();
+    if (!result) {
+      throw new Error("Expected autocomplete suggestions");
+    }
+
+    const applied = applyFormulaAutocompleteSuggestion(
+      "=bud+1",
+      result.suggestions[0]!,
+      result,
+    );
+
+    expect(applied).toEqual({
+      value: "=Budget+1",
+      cursor: 7,
+    });
+  });
+});

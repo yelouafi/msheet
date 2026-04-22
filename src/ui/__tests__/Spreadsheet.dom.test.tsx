@@ -347,6 +347,10 @@ function getFormulaBar(container: HTMLElement) {
   return within(container).getByTestId("formula-bar") as HTMLDivElement;
 }
 
+function getFormulaAutocompleteMenu(container: HTMLElement) {
+  return within(document.body).getByRole("listbox", { name: "Formula suggestions" }) as HTMLDivElement;
+}
+
 function getColumnResizeHandle(container: HTMLElement, col: number) {
   return within(container).getByTestId(`column-resize-handle-${col}`) as HTMLDivElement;
 }
@@ -746,6 +750,95 @@ describe("Spreadsheet DOM interactions", () => {
     expect(store.editingCell).toBeNull();
     expect(store.selection.activeCell).toEqual({ row: 0, col: 0 });
     expect(store.getCellData(store.activeSheetId, 0, 0)?.input).toBe("hello\nworld");
+  });
+
+  it("autocompletes function names in the formula bar", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const formulaBarInput = getFormulaBarInput(container);
+
+    await user.click(formulaBarInput);
+    await user.keyboard("=su");
+
+    await waitFor(() => {
+      expect(getFormulaAutocompleteMenu(container)).toBeInstanceOf(HTMLDivElement);
+    });
+    expect(within(getFormulaAutocompleteMenu(container)).getByText("SUM")).toBeTruthy();
+
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => {
+      expect(formulaBarInput.value).toBe("=SUM(");
+    });
+    expect(within(document.body).queryByRole("listbox", { name: "Formula suggestions" })).toBeNull();
+  });
+
+  it("autocompletes workbook names while editing in-cell formulas", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const grid = getGrid(container);
+    const formulaBar = getFormulaBar(container);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      expect(store.defineNamedRange("Budget")).toBe(true);
+      store.setActiveCell({ row: 0, col: 1 });
+    });
+
+    grid.focus();
+    await user.keyboard("=");
+    await user.keyboard("bud");
+
+    await waitFor(() => {
+      expect(getFormulaAutocompleteMenu(container)).toBeInstanceOf(HTMLDivElement);
+    });
+    expect(within(getFormulaAutocompleteMenu(container)).getByText("Budget")).toBeTruthy();
+
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().editValue).toBe("=Budget");
+    });
+    expect((within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement).value).toBe("=Budget");
+    expect(formulaBar.querySelector('[data-testid="formula-autocomplete-menu"]')).toBeNull();
+    expect(getFormulaAutocompleteMenu(container).className).toContain("fixed");
+  });
+
+  it("navigates autocomplete suggestions with arrow keys and dismisses them with escape", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const grid = getGrid(container);
+
+    grid.focus();
+    await user.keyboard("=su");
+
+    await waitFor(() => {
+      expect(getFormulaAutocompleteMenu(container)).toBeInstanceOf(HTMLDivElement);
+    });
+
+    const getAutocompleteOption = (index: number) =>
+      within(getFormulaAutocompleteMenu(container)).getByTestId(`formula-autocomplete-option-${index}`);
+
+    expect(getAutocompleteOption(0).getAttribute("aria-selected")).toBe("true");
+
+    await user.keyboard("{ArrowDown}");
+    await waitFor(() => {
+      expect(getAutocompleteOption(1).getAttribute("aria-selected")).toBe("true");
+      expect(useSpreadsheetStore.getState().formulaAutocompleteIndex).toBe(1);
+    });
+
+    await user.keyboard("{ArrowDown}");
+    await waitFor(() => {
+      expect(getAutocompleteOption(2).getAttribute("aria-selected")).toBe("true");
+      expect(useSpreadsheetStore.getState().formulaAutocompleteIndex).toBe(2);
+    });
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(within(document.body).queryByRole("listbox", { name: "Formula suggestions" })).toBeNull();
+      expect(useSpreadsheetStore.getState().formulaAutocompleteIndex).toBe(-1);
+    });
+    expect(useSpreadsheetStore.getState().editValue).toBe("=su");
   });
 
   it("expands the row after committing a multiline edit", async () => {

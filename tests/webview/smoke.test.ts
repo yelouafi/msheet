@@ -437,3 +437,183 @@ test("commits formula-bar edits using exponentiation and postfix percent in a re
     );
   }
 }, 20_000);
+
+test("shows in-cell autocomplete near the edited cell instead of the formula bar", async () => {
+  await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="grid-surface"]'))`,
+      "true",
+    );
+
+    await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) {
+        throw new Error('Missing grid root');
+      }
+
+      grid.focus();
+    })()`);
+    for (let index = 0; index < 10; index += 1) {
+      await pressKey(view, "ArrowDown");
+    }
+    for (let index = 0; index < 5; index += 1) {
+      await pressKey(view, "ArrowRight");
+    }
+    await waitForExpression(
+      view,
+      `(() => {
+        const input = document.querySelector('[data-testid="active-cell-label"]');
+        return input instanceof HTMLInputElement ? input.value : '';
+      })()`,
+      "F11",
+    );
+
+    await pressKey(view, "=");
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('aria-label') ?? ''`,
+      "Cell editor",
+    );
+
+    await view.type("su");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="formula-autocomplete-menu"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const menu = document.querySelector('[data-testid="formula-autocomplete-menu"]');
+        return menu instanceof HTMLElement && menu.textContent?.includes('SUM') ? 'true' : 'false';
+      })()`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const menu = document.querySelector('[data-testid="formula-autocomplete-menu"]');
+        const editor = document.querySelector('textarea[aria-label="Cell editor"]');
+        const formulaBar = document.querySelector('textarea[aria-label="Formula bar"]');
+        if (
+          !(menu instanceof HTMLElement)
+          || !(editor instanceof HTMLTextAreaElement)
+          || !(formulaBar instanceof HTMLTextAreaElement)
+        ) {
+          return '';
+        }
+
+        const menuRect = menu.getBoundingClientRect();
+        const editorRect = editor.getBoundingClientRect();
+        const formulaBarRect = formulaBar.getBoundingClientRect();
+        return JSON.stringify({
+          nearEditor:
+            Math.abs(menuRect.left - editorRect.left) <= 24
+            && menuRect.top >= (editorRect.bottom - 2)
+            && menuRect.top <= (editorRect.bottom + 16),
+          awayFromFormulaBar: menuRect.top > (formulaBarRect.bottom + 120),
+        });
+      })()`,
+      '{"nearEditor":true,"awayFromFormulaBar":true}',
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-autocomplete-anchor-failure");
+    throw new Error(
+      `Bun WebView autocomplete positioning test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
+test("supports arrow navigation and escape dismissal in the autocomplete menu", async () => {
+  await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="grid-root"]'))`,
+      "true",
+    );
+
+    await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) {
+        throw new Error('Missing grid root');
+      }
+
+      grid.focus();
+    })()`);
+
+    await pressKey(view, "=");
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('aria-label') ?? ''`,
+      "Cell editor",
+    );
+
+    await view.type("su");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="formula-autocomplete-menu"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const option = document.querySelector('[data-testid="formula-autocomplete-option-0"]');
+        return option?.getAttribute('aria-selected') ?? '';
+      })()`,
+      "true",
+    );
+
+    await pressKey(view, "ArrowDown");
+    await waitForExpression(
+      view,
+      `(() => {
+        const option = document.querySelector('[data-testid="formula-autocomplete-option-1"]');
+        return option?.getAttribute('aria-selected') ?? '';
+      })()`,
+      "true",
+    );
+
+    await pressKey(view, "ArrowDown");
+    await waitForExpression(
+      view,
+      `(() => {
+        const option = document.querySelector('[data-testid="formula-autocomplete-option-2"]');
+        return option?.getAttribute('aria-selected') ?? '';
+      })()`,
+      "true",
+    );
+
+    await pressKey(view, "Escape");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="formula-autocomplete-menu"]'))`,
+      "false",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-autocomplete-keyboard-failure");
+    throw new Error(
+      `Bun WebView autocomplete keyboard test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);

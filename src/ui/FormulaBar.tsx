@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useFormulaAutocomplete } from "../store/selectors";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { cellValueToClipboardText } from "../engine/clipboard";
 import { coordToLabel, cellKey } from "../engine/core/cell-address";
 import { findNamedRangeForBounds } from "../engine/named-ranges";
 import { getSelectionBounds } from "../engine/selection/selection-model";
+import { FormulaAutocompleteMenu } from "./FormulaAutocompleteMenu";
 
 const FORMULA_BAR_HEIGHT = 28;
 
@@ -33,7 +35,10 @@ export function FormulaBar() {
   const editorSelectionStart = useSpreadsheetStore((s) => s.editorSelectionStart);
   const editorSelectionEnd = useSpreadsheetStore((s) => s.editorSelectionEnd);
   const setEditorSelection = useSpreadsheetStore((s) => s.setEditorSelection);
+  const setFormulaAutocompleteIndex = useSpreadsheetStore((s) => s.setFormulaAutocompleteIndex);
+  const applyFormulaAutocomplete = useSpreadsheetStore((s) => s.applyFormulaAutocomplete);
   const startEditing = useSpreadsheetStore((s) => s.startEditing);
+  const { result: formulaAutocomplete, activeIndex: activeFormulaAutocompleteIndex } = useFormulaAutocomplete();
   const cellData = useSpreadsheetStore((s) => {
     const sheet = s.sheets[s.activeSheetId];
     return sheet?.cells[cellKey(s.selection.activeCell.row, s.selection.activeCell.col)];
@@ -44,6 +49,7 @@ export function FormulaBar() {
     start: editorSelectionStart,
     end: editorSelectionEnd,
   });
+  const [isFormulaBarFocused, setIsFormulaBarFocused] = useState(false);
   const [isNameBoxFocused, setIsNameBoxFocused] = useState(false);
   const [isNameBoxInvalid, setIsNameBoxInvalid] = useState(false);
   const [nameBoxValue, setNameBoxValue] = useState(() =>
@@ -231,14 +237,23 @@ export function FormulaBar() {
           onKeyUp={handleCursorChange}
           onClick={handleCursorChange}
           onFocus={() => {
+            setIsFormulaBarFocused(true);
             if (!editingCell) {
               startEditing();
             } else {
               applySelectionFromStore();
             }
           }}
+          onBlur={() => {
+            setIsFormulaBarFocused(false);
+          }}
           onKeyDown={(e) => {
             const store = useSpreadsheetStore.getState();
+            if (store.handleFormulaAutocompleteKey({ key: e.key })) {
+              e.preventDefault();
+              e.stopPropagation();
+              return;
+            }
             if (store.handleEditorKey({
               key: e.key,
               shift: e.shiftKey,
@@ -252,6 +267,14 @@ export function FormulaBar() {
           }}
         />
       </div>
+      <FormulaAutocompleteMenu
+        anchorRef={inputRef}
+        result={formulaAutocomplete}
+        activeIndex={activeFormulaAutocompleteIndex}
+        visible={isFormulaBarFocused}
+        onHover={setFormulaAutocompleteIndex}
+        onSelect={applyFormulaAutocomplete}
+      />
     </div>
   );
 }

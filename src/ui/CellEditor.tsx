@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { cellKey } from "../engine/core/cell-address";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import { useFormulaRefs } from "../store/selectors";
+import { useFormulaAutocomplete, useFormulaRefs } from "../store/selectors";
 import { getFormulaInputParts } from "../engine/formula/input";
 import type { FormulaRef } from "../engine/formula/ref-highlight";
 import {
@@ -22,6 +22,7 @@ import {
   getEditorTextInsets,
   getEditorVerticalInsets,
 } from "./cell-text-layout";
+import { FormulaAutocompleteMenu } from "./FormulaAutocompleteMenu";
 import { rectToStyle } from "./layout/sheet-layout";
 
 function buildColoredSegments(editValue: string, refs: FormulaRef[]): { text: string; color?: string }[] {
@@ -67,11 +68,16 @@ export function CellEditor({ layout }: CellEditorProps) {
   const commitEdit = useSpreadsheetStore((s) => s.commitEdit);
   const activeSheetId = useSpreadsheetStore((s) => s.activeSheetId);
   const editingSheetId = useSpreadsheetStore((s) => s.editingSheetId);
+  const keyboardTarget = useSpreadsheetStore((s) => s.keyboardTarget);
   const sheets = useSpreadsheetStore((s) => s.sheets);
+  const setFormulaAutocompleteIndex = useSpreadsheetStore((s) => s.setFormulaAutocompleteIndex);
+  const applyFormulaAutocomplete = useSpreadsheetStore((s) => s.applyFormulaAutocomplete);
   const formulaRefs = useFormulaRefs();
+  const { result: formulaAutocomplete, activeIndex: activeFormulaAutocompleteIndex } = useFormulaAutocomplete();
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [measuredHeight, setMeasuredHeight] = useState<number | null>(null);
   const [measuredWidth, setMeasuredWidth] = useState<number | null>(null);
+  const [isEditorFocused, setIsEditorFocused] = useState(false);
   const lastKnownSelection = useRef({
     start: editorSelectionStart,
     end: editorSelectionEnd,
@@ -201,92 +207,117 @@ export function CellEditor({ layout }: CellEditorProps) {
 
   const hasColoredRefs = formulaRefs.length > 0;
   const segments = hasColoredRefs ? buildColoredSegments(editValue, formulaRefs) : [];
+  const isFormulaBarActive = typeof document !== "undefined"
+    && document.activeElement instanceof HTMLTextAreaElement
+    && document.activeElement.getAttribute("aria-label") === "Formula bar";
+  const showAutocompleteMenu = keyboardTarget === "editor"
+    && !isFormulaBarActive
+    && (isEditorFocused || Boolean(formulaAutocomplete));
 
   return (
-    <div
-      className="absolute z-10"
-      style={{
-        ...rectToStyle({
-          ...rect,
-          width: editorWidth,
-          height: editorHeight,
-        }),
-      }}
-    >
-      {/* Colored text overlay — visible but non-interactive */}
-      {hasColoredRefs && (
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 pointer-events-none overflow-hidden whitespace-pre"
+    <>
+      <div
+        className="absolute z-10"
+        style={{
+          ...rectToStyle({
+            ...rect,
+            width: editorWidth,
+            height: editorHeight,
+          }),
+        }}
+      >
+        {/* Colored text overlay — visible but non-interactive */}
+        {hasColoredRefs && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 pointer-events-none overflow-hidden whitespace-pre"
+            style={{
+              ...editorTextStyle,
+              boxSizing: "border-box",
+              border: `${CELL_EDITOR_BORDER_WIDTH}px solid #2563eb`,
+              color: cell?.format?.textColor ?? "#000",
+              backgroundColor: "white",
+            }}
+          >
+            {segments.map((seg, i) => (
+              <span key={i} style={{ color: seg.color ?? (cell?.format?.textColor ?? "#000") }}>
+                {seg.text}
+              </span>
+            ))}
+          </div>
+        )}
+        {/* Actual input — transparent text when overlay is active */}
+        <textarea
+          ref={inputRef}
+          aria-label="Cell editor"
+          wrap="off"
+          className="absolute left-0 top-0 resize-none overflow-hidden whitespace-pre outline-none"
+          rows={1}
+          spellCheck={false}
           style={{
             ...editorTextStyle,
-            boxSizing: "border-box",
             border: `${CELL_EDITOR_BORDER_WIDTH}px solid #2563eb`,
-            color: cell?.format?.textColor ?? "#000",
-            backgroundColor: "white",
+            boxSizing: "border-box",
+            minWidth: `${cellWidth}px`,
+            width: `${editorWidth}px`,
+            minHeight: `${cellHeight}px`,
+            height: `${editorHeight}px`,
+            color: hasColoredRefs ? "transparent" : (cell?.format?.textColor ?? "#000"),
+            caretColor: cell?.format?.textColor ?? "#000",
+            backgroundColor: hasColoredRefs ? "transparent" : "white",
           }}
-        >
-          {segments.map((seg, i) => (
-            <span key={i} style={{ color: seg.color ?? (cell?.format?.textColor ?? "#000") }}>
-              {seg.text}
-            </span>
-          ))}
-        </div>
-      )}
-      {/* Actual input — transparent text when overlay is active */}
-      <textarea
-        ref={inputRef}
-        aria-label="Cell editor"
-        wrap="off"
-        className="absolute left-0 top-0 resize-none overflow-hidden whitespace-pre outline-none"
-        rows={1}
-        spellCheck={false}
-        style={{
-          ...editorTextStyle,
-          border: `${CELL_EDITOR_BORDER_WIDTH}px solid #2563eb`,
-          boxSizing: "border-box",
-          minWidth: `${cellWidth}px`,
-          width: `${editorWidth}px`,
-          minHeight: `${cellHeight}px`,
-          height: `${editorHeight}px`,
-          color: hasColoredRefs ? "transparent" : (cell?.format?.textColor ?? "#000"),
-          caretColor: cell?.format?.textColor ?? "#000",
-          backgroundColor: hasColoredRefs ? "transparent" : "white",
-        }}
-        value={editValue}
-        onChange={(e) => {
-          setEditValue(e.target.value);
-          requestAnimationFrame(() => {
-            syncSelectionToStore();
-            resizeEditorToFitContent();
-          });
-        }}
-        onPointerDown={(e) => e.stopPropagation()}
-        onKeyUp={syncSelectionToStore}
-        onClick={syncSelectionToStore}
-        onFocus={applySelectionFromStore}
-        onKeyDown={(e) => {
-          const store = useSpreadsheetStore.getState();
-          if (store.handleEditorKey({
-            key: e.key,
-            shift: e.shiftKey,
-            meta: e.metaKey,
-            ctrl: e.ctrlKey,
-            alt: e.altKey,
-          }, "cell")) {
-            e.preventDefault();
-            e.stopPropagation();
-          }
-        }}
-        onBlur={() => {
-          setTimeout(() => {
-            const s = useSpreadsheetStore.getState();
-            if (!s.editingCell) return;
-            if (s.isFormulaMode()) return;
-            commitEdit();
-          }, 150);
-        }}
+          value={editValue}
+          onChange={(e) => {
+            setEditValue(e.target.value);
+            requestAnimationFrame(() => {
+              syncSelectionToStore();
+              resizeEditorToFitContent();
+            });
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onKeyUp={syncSelectionToStore}
+          onClick={syncSelectionToStore}
+          onFocus={() => {
+            setIsEditorFocused(true);
+            applySelectionFromStore();
+          }}
+          onKeyDown={(e) => {
+            const store = useSpreadsheetStore.getState();
+            if (store.handleFormulaAutocompleteKey({ key: e.key })) {
+              e.preventDefault();
+              e.stopPropagation();
+              return;
+            }
+            if (store.handleEditorKey({
+              key: e.key,
+              shift: e.shiftKey,
+              meta: e.metaKey,
+              ctrl: e.ctrlKey,
+              alt: e.altKey,
+            }, "cell")) {
+              e.preventDefault();
+              e.stopPropagation();
+            }
+          }}
+          onBlur={() => {
+            setIsEditorFocused(false);
+            setTimeout(() => {
+              const s = useSpreadsheetStore.getState();
+              if (!s.editingCell) return;
+              if (s.isFormulaMode()) return;
+              commitEdit();
+            }, 150);
+          }}
+        />
+      </div>
+      <FormulaAutocompleteMenu
+        anchorRef={inputRef}
+        result={formulaAutocomplete}
+        activeIndex={activeFormulaAutocompleteIndex}
+        visible={showAutocompleteMenu}
+        onHover={setFormulaAutocompleteIndex}
+        onSelect={applyFormulaAutocomplete}
       />
-    </div>
+    </>
   );
 }
