@@ -28,6 +28,7 @@ export function FormulaBar() {
   const editingSheetId = useSpreadsheetStore((s) => s.editingSheetId);
   const namedRanges = useSpreadsheetStore((s) => s.namedRanges);
   const defineNamedRange = useSpreadsheetStore((s) => s.defineNamedRange);
+  const selectNamedRange = useSpreadsheetStore((s) => s.selectNamedRange);
   const setEditValue = useSpreadsheetStore((s) => s.setEditValue);
   const editorSelectionStart = useSpreadsheetStore((s) => s.editorSelectionStart);
   const editorSelectionEnd = useSpreadsheetStore((s) => s.editorSelectionEnd);
@@ -115,6 +116,11 @@ export function FormulaBar() {
   ): boolean => {
     const nextName = nextValue.trim();
     if (nextName === "" || nextName === nameBoxDisplay) {
+      setIsNameBoxInvalid(false);
+      return true;
+    }
+
+    if (selectNamedRange(nextName)) {
       setIsNameBoxInvalid(false);
       return true;
     }

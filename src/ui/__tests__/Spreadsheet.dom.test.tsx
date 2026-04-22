@@ -600,7 +600,7 @@ describe("Spreadsheet DOM interactions", () => {
     expect(nameBox.value).toBe("Sales");
   });
 
-  it("does not override an existing workbook name from the name box", async () => {
+  it("selects an existing workbook name from the name box on the same sheet", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
     const nameBox = getNameBoxInput(container);
@@ -627,15 +627,60 @@ describe("Spreadsheet DOM interactions", () => {
     await user.clear(nameBox);
     await user.type(nameBox, "Sales{Enter}");
 
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().selection).toMatchObject({
+        activeCell: { row: 0, col: 0 },
+        ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      });
+    });
     expect(useSpreadsheetStore.getState().namedRanges.SALES).toMatchObject({
       name: "Sales",
       sheetId: useSpreadsheetStore.getState().activeSheetId,
       start: { row: 0, col: 0 },
       end: { row: 0, col: 0 },
     });
-    expect(document.activeElement).toBe(nameBox);
     expect(nameBox.value).toBe("Sales");
-    expect(nameBox.getAttribute("aria-invalid")).toBe("true");
+    expect(nameBox.getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it("selects an existing workbook name from the name box across sheets", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const nameBox = getNameBoxInput(container);
+
+    let targetSheetId = "";
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.addSheet();
+      targetSheetId = useSpreadsheetStore.getState().activeSheetId;
+    });
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.renameSheet(targetSheetId, "Input");
+      store.setActiveSheet(targetSheetId);
+      store.setSelection({ row: 1, col: 1 }, { row: 2, col: 2 });
+      expect(store.defineNamedRange("Budget")).toBe(true);
+      store.setActiveSheet(store.sheetOrder[0]!);
+      store.setActiveCell({ row: 4, col: 4 });
+    });
+
+    expect(useSpreadsheetStore.getState().activeSheetId).not.toBe(targetSheetId);
+    expect(nameBox.value).toBe("E5");
+
+    await user.click(nameBox);
+    await user.clear(nameBox);
+    await user.type(nameBox, "Budget{Enter}");
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().activeSheetId).toBe(targetSheetId);
+      expect(useSpreadsheetStore.getState().selection).toMatchObject({
+        activeCell: { row: 1, col: 1 },
+        ranges: [{ start: { row: 1, col: 1 }, end: { row: 2, col: 2 } }],
+      });
+    });
+    expect(nameBox.value).toBe("Budget");
+    expect(nameBox.getAttribute("aria-invalid")).toBeNull();
   });
 
   it("supports multiline in-cell edits with Alt+Enter", async () => {

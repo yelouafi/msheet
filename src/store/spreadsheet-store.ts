@@ -77,6 +77,7 @@ export interface SpreadsheetStore {
   setSettings: (settings: Partial<SpreadsheetSettings>) => void;
   rememberCustomColor: (color: string) => void;
   defineNamedRange: (name: string) => boolean;
+  selectNamedRange: (name: string) => boolean;
   clearSelectedCells: () => void;
   clearSelectedFormatting: () => void;
   formatSelectedCells: (format: Partial<CellFormat>) => void;
@@ -382,6 +383,18 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
         hideClipboardOverlay();
       }
       return defined;
+    },
+    selectNamedRange: (name) => {
+      const namedRange = engine.getNamedRange(name);
+      if (!namedRange || !engine.getSheet(namedRange.sheetId)) return false;
+
+      if (session.getState().activeSheetId !== namedRange.sheetId) {
+        session.setActiveSheet(namedRange.sheetId);
+      }
+      session.setSelection(namedRange.start, namedRange.end);
+      interaction.focusGrid();
+      hideClipboardOverlay();
+      return true;
     },
     clearSelectedCells: () => {
       session.clearSelection();

@@ -258,6 +258,41 @@ test("loads the spreadsheet and handles basic real-browser interactions", async 
       })()`,
       '{"name":"Sales","sheetId":"sheet_1","start":{"row":0,"col":0},"end":{"row":0,"col":0}}',
     );
+    await clickCell(view, 2, 2);
+    await waitForExpression(
+      view,
+      `(() => {
+        const input = document.querySelector('[data-testid="active-cell-label"]');
+        return input instanceof HTMLInputElement ? input.value : '';
+      })()`,
+      "C3",
+    );
+    await view.click('input[aria-label="Name box"]');
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('aria-label') ?? ''`,
+      "Name box",
+    );
+    await view.evaluate(`(() => {
+      const input = document.querySelector('input[aria-label="Name box"]');
+      if (!(input instanceof HTMLInputElement)) {
+        throw new Error('Missing name box input');
+      }
+
+      input.focus();
+      input.value = '';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await view.type("Sales");
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `(() => {
+        const input = document.querySelector('[data-testid="active-cell-label"]');
+        return input instanceof HTMLInputElement ? input.value : '';
+      })()`,
+      "Sales",
+    );
 
     await view.click('textarea[aria-label="Formula bar"]');
     await waitForExpression(
