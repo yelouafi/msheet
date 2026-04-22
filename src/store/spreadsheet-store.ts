@@ -362,6 +362,17 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
       if (selection.ranges.length !== 1) return false;
 
       const bounds = getSelectionBounds(selection);
+      const existing = engine.getNamedRange(name);
+      const matchesExistingTarget = existing
+        && existing.sheetId === activeSheetId
+        && existing.start.row === bounds.topLeft.row
+        && existing.start.col === bounds.topLeft.col
+        && existing.end.row === bounds.bottomRight.row
+        && existing.end.col === bounds.bottomRight.col;
+      if (existing && !matchesExistingTarget) {
+        return false;
+      }
+
       const defined = engine.defineNamedRange(name, {
         sheetId: activeSheetId,
         start: bounds.topLeft,

@@ -600,6 +600,44 @@ describe("Spreadsheet DOM interactions", () => {
     expect(nameBox.value).toBe("Sales");
   });
 
+  it("does not override an existing workbook name from the name box", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const nameBox = getNameBoxInput(container);
+
+    await user.click(nameBox);
+    await user.clear(nameBox);
+    await user.type(nameBox, "Sales{Enter}");
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().namedRanges.SALES).toMatchObject({
+        name: "Sales",
+        sheetId: useSpreadsheetStore.getState().activeSheetId,
+        start: { row: 0, col: 0 },
+        end: { row: 0, col: 0 },
+      });
+    });
+
+    act(() => {
+      useSpreadsheetStore.getState().setActiveCell({ row: 2, col: 2 });
+    });
+    expect(nameBox.value).toBe("C3");
+
+    await user.click(nameBox);
+    await user.clear(nameBox);
+    await user.type(nameBox, "Sales{Enter}");
+
+    expect(useSpreadsheetStore.getState().namedRanges.SALES).toMatchObject({
+      name: "Sales",
+      sheetId: useSpreadsheetStore.getState().activeSheetId,
+      start: { row: 0, col: 0 },
+      end: { row: 0, col: 0 },
+    });
+    expect(document.activeElement).toBe(nameBox);
+    expect(nameBox.value).toBe("Sales");
+    expect(nameBox.getAttribute("aria-invalid")).toBe("true");
+  });
+
   it("supports multiline in-cell edits with Alt+Enter", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
