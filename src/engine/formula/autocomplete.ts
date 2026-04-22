@@ -1,6 +1,12 @@
 import type { NamedRange } from "../core/types";
 import { coordToLabel } from "../core/cell-address";
+import { resolveFormulaDialect } from "./dialect";
 import { resolveSupportedFormulaLocale } from "./formula-locale";
+import {
+  formatLocalizedFunctionSignatureParameterList,
+  getLocalizedFunctionSignature,
+} from "./function-signatures";
+import { getFunctionLocaleEntry } from "./function-locale-registry";
 import {
   FUNCTION_DEFINITIONS,
   getFunctionSearchNames,
@@ -29,6 +35,7 @@ export interface FormulaAutocompleteResult {
 
 export interface FormulaAutocompleteOptions {
   locale?: string;
+  decimalSeparator?: string;
   namedRanges?: Record<string, NamedRange>;
   sheetNames?: Record<string, string>;
   limit?: number;
@@ -39,7 +46,9 @@ interface SuggestionCandidate {
   kind: "function" | "name";
   label: string;
   detail: string;
-  searchKeys: string[];
+  preferredSearchKeys: string[];
+  fallbackSearchKeys: string[];
+  labelSearchPriority: 0 | 1;
 }
 
 export interface AppliedFormulaAutocompleteSuggestion {
@@ -62,21 +71,54 @@ function formatNamedRangeDetail(
   return sheetName ? `${sheetName}!${label}` : label;
 }
 
-function buildFunctionCandidates(locale?: string): SuggestionCandidate[] {
+function buildFunctionCandidates(
+  locale?: string,
+  decimalSeparator?: string,
+): SuggestionCandidate[] {
   const formulaLocale = resolveSupportedFormulaLocale(locale);
+  const argumentSeparator = resolveFormulaDialect({
+    locale,
+    decimalSeparator,
+  }).argumentSeparator;
   return FUNCTION_DEFINITIONS.map((definition) => {
-    const label = getLocalizedFunctionName(definition.id, formulaLocale) ?? definition.canonicalName;
-    const searchKeys = Array.from(new Set([
-      label,
+    const localeEntry = getFunctionLocaleEntry(definition.id, formulaLocale);
+    const localizedLabel = getLocalizedFunctionName(definition.id, formulaLocale);
+    const label = localizedLabel ?? definition.canonicalName;
+    const signature = getLocalizedFunctionSignature(definition.id, formulaLocale);
+    const preferredSearchKeys = Array.from(new Set(
+      (formulaLocale === "en"
+        ? [
+            definition.canonicalName,
+            ...(localeEntry?.displayName ? [localeEntry.displayName] : []),
+            ...(localeEntry?.parseNames ?? []),
+          ]
+        : localeEntry
+          ? [
+              ...(localeEntry.displayName ? [localeEntry.displayName] : []),
+              ...(localeEntry.parseNames ?? []),
+            ]
+          : []
+      )
+        .map(normalizeSearchKey)
+        .filter(Boolean),
+    ));
+    const fallbackSearchKeys = Array.from(new Set([
+      definition.canonicalName,
       ...getFunctionSearchNames(definition.id),
-    ])).map(normalizeSearchKey);
+    ]))
+      .map(normalizeSearchKey)
+      .filter((key) => key && !preferredSearchKeys.includes(key));
 
     return {
       key: `function:${definition.id}`,
       kind: "function",
       label,
-      detail: "Function",
-      searchKeys,
+      detail: signature
+        ? formatLocalizedFunctionSignatureParameterList(signature, argumentSeparator)
+        : "",
+      preferredSearchKeys,
+      fallbackSearchKeys,
+      labelSearchPriority: preferredSearchKeys.includes(normalizeSearchKey(label)) ? 0 : 1,
     };
   });
 }
@@ -90,7 +132,9 @@ function buildNamedRangeCandidates(
     kind: "name",
     label: namedRange.name,
     detail: formatNamedRangeDetail(namedRange, sheetNames),
-    searchKeys: [normalizeSearchKey(namedRange.name)],
+    preferredSearchKeys: [normalizeSearchKey(namedRange.name)],
+    fallbackSearchKeys: [],
+    labelSearchPriority: 0,
   }));
 }
 
@@ -101,10 +145,16 @@ function getCandidateRank(
   const normalizedQuery = normalizeSearchKey(query);
   const normalizedLabel = normalizeSearchKey(candidate.label);
 
-  if (normalizedLabel === normalizedQuery) return 0;
-  if (candidate.searchKeys.includes(normalizedQuery)) return 1;
-  if (normalizedLabel.startsWith(normalizedQuery)) return 2;
-  if (candidate.searchKeys.some((key) => key.startsWith(normalizedQuery))) return 3;
+  if (normalizedLabel === normalizedQuery) {
+    return candidate.labelSearchPriority === 0 ? 0 : 1;
+  }
+  if (candidate.preferredSearchKeys.includes(normalizedQuery)) return 2;
+  if (candidate.fallbackSearchKeys.includes(normalizedQuery)) return 3;
+  if (normalizedLabel.startsWith(normalizedQuery)) {
+    return candidate.labelSearchPriority === 0 ? 4 : 5;
+  }
+  if (candidate.preferredSearchKeys.some((key) => key.startsWith(normalizedQuery))) return 6;
+  if (candidate.fallbackSearchKeys.some((key) => key.startsWith(normalizedQuery))) return 7;
   return null;
 }
 
@@ -148,7 +198,7 @@ export function getFormulaAutocomplete(
 
   const limit = options.limit ?? DEFAULT_SUGGESTION_LIMIT;
   const candidates = [
-    ...buildFunctionCandidates(options.locale),
+    ...buildFunctionCandidates(options.locale, options.decimalSeparator),
     ...buildNamedRangeCandidates(options.namedRanges ?? {}, options.sheetNames),
   ];
 

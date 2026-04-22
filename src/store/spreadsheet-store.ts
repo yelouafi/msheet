@@ -355,6 +355,7 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
 
     return getFormulaAutocomplete(state.editValue, state.editorSelectionEnd, {
       locale: state.locale,
+      decimalSeparator: state.decimalSeparator,
       namedRanges: state.namedRanges,
       sheetNames: Object.fromEntries(
         Object.entries(state.sheets).map(([sheetId, sheet]) => [sheetId, sheet.name]),

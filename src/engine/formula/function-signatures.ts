@@ -96,6 +96,17 @@ export function formatLocalizedFunctionSignature(
   signatureDefinition: LocalizedFormulaFunctionSignature,
   argumentSeparator = ",",
 ): string {
+  const parametersText = formatLocalizedFunctionSignatureParameterList(
+    signatureDefinition,
+    argumentSeparator,
+  );
+  return `${signatureDefinition.displayName}(${parametersText})`;
+}
+
+export function formatLocalizedFunctionSignatureParameterList(
+  signatureDefinition: LocalizedFormulaFunctionSignature,
+  argumentSeparator = ",",
+): string {
   const repeatableStart = signatureDefinition.repeatableParameterStart;
   const separator = `${argumentSeparator} `;
   if (
@@ -111,13 +122,12 @@ export function formatLocalizedFunctionSignature(
       ? `[${repeatableText}]`
       : repeatableText;
     const joined = [fixedText, renderedRepeatable].filter(Boolean).join(separator);
-    return `${signatureDefinition.displayName}(${joined}${joined ? `${separator}...` : "..."})`;
+    return `${joined}${joined ? `${separator}...` : "..."}`;
   }
 
-  const parametersText = signatureDefinition.parameters
+  return signatureDefinition.parameters
     .map((parameter) => (
       parameter.optional ? `[${parameter.label}]` : parameter.label
     ))
     .join(separator);
-  return `${signatureDefinition.displayName}(${parametersText})`;
 }

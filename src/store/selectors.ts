@@ -265,6 +265,7 @@ export function useFormulaAutocomplete():
   const editorSelectionStart = useSpreadsheetStore((s) => s.editorSelectionStart);
   const editorSelectionEnd = useSpreadsheetStore((s) => s.editorSelectionEnd);
   const locale = useSpreadsheetStore((s) => s.locale);
+  const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
   const namedRanges = useSpreadsheetStore((s) => s.namedRanges);
   const sheets = useSpreadsheetStore((s) => s.sheets);
   const formulaAutocompleteIndex = useSpreadsheetStore((s) => s.formulaAutocompleteIndex);
@@ -290,12 +291,13 @@ export function useFormulaAutocomplete():
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([sheetId, sheet]) => `${sheetId}:${sheet.name}`)
     .join("\u0001");
-  const key = `${locale}\u0000${editorSelectionEnd}\u0000${sheetNamesKey}\u0000${namedRangesKey}\u0000${editValue}`;
+  const key = `${locale}\u0000${decimalSeparator}\u0000${editorSelectionEnd}\u0000${sheetNamesKey}\u0000${namedRangesKey}\u0000${editValue}`;
   if (key !== prevRef.current.key) {
     prevRef.current = {
       key,
       result: getFormulaAutocomplete(editValue, editorSelectionEnd, {
         locale,
+        decimalSeparator,
         namedRanges,
         sheetNames: Object.fromEntries(
           Object.entries(sheets).map(([sheetId, sheet]) => [sheetId, sheet.name]),

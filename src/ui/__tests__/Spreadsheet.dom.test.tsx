@@ -818,6 +818,34 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(document.body).queryByRole("listbox", { name: "Formula suggestions" })).toBeNull();
   });
 
+  it("shows localized function parameter previews in autocomplete for decimal-comma formulas", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, locale: "fr-FR", decimalSeparator: "," });
+    mockGridLayout();
+
+    const { container } = render(<Spreadsheet />);
+    const formulaBarInput = getFormulaBarInput(container);
+
+    await user.click(formulaBarInput);
+    await user.keyboard("=so");
+
+    await waitFor(() => {
+      expect(getFormulaAutocompleteMenu()).toBeInstanceOf(HTMLDivElement);
+    });
+
+    const sommeOption = within(getFormulaAutocompleteMenu())
+      .getByText("SOMME")
+      .closest('[role="option"]');
+    expect(sommeOption?.textContent).toContain("Function");
+    expect(sommeOption?.textContent).toContain("nombre1; [nombre2]; ...");
+
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(formulaBarInput.value).toBe("=SOMME(");
+      expect(getFormulaSignatureHelp().textContent).toContain("SOMME(nombre1; [nombre2]; ...)");
+    });
+  });
+
   it("autocompletes workbook names while editing in-cell formulas", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

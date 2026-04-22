@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatLocalizedFunctionSignatureParameterList,
   formatLocalizedFunctionSignature,
   getLocalizedFunctionSignature,
   resolveLocalizedFunctionSignatureParameter,
@@ -43,6 +44,9 @@ describe("function signatures", () => {
     ]);
     expect(formatLocalizedFunctionSignature(signature, ";")).toBe(
       "SI(test_logique; valeur_si_vrai; [valeur_si_faux])",
+    );
+    expect(formatLocalizedFunctionSignatureParameterList(signature, ";")).toBe(
+      "test_logique; valeur_si_vrai; [valeur_si_faux]",
     );
   });
 

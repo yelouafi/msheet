@@ -638,6 +638,110 @@ test("supports arrow navigation and escape dismissal in the autocomplete menu", 
   }
 }, 20_000);
 
+test("shows semicolon autocomplete parameter previews in decimal-comma mode", async () => {
+  await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+
+    await view.evaluate(`(() => {
+      const raw = localStorage.getItem('msheet-data');
+      const data = raw
+        ? JSON.parse(raw)
+        : {
+            sheets: {
+              sheet_1: {
+                id: 'sheet_1',
+                name: 'Sheet1',
+                cells: {},
+                borderEdges: {},
+                merges: {},
+                columnWidths: {},
+                rowHeights: {},
+              },
+            },
+            sheetOrder: ['sheet_1'],
+          };
+
+      data.decimalSeparator = ',';
+      localStorage.setItem('msheet-data', JSON.stringify(data));
+    })()`);
+
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('textarea[aria-label="Formula bar"]'))`,
+      "true",
+    );
+    await view.evaluate(`(() => {
+      const input = document.querySelector('textarea[aria-label="Formula bar"]');
+      if (!(input instanceof HTMLTextAreaElement)) {
+        throw new Error('Missing formula bar');
+      }
+
+      input.focus();
+    })()`);
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('aria-label') ?? ''`,
+      "Formula bar",
+    );
+
+    await view.type("=su");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="formula-autocomplete-menu"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const options = Array.from(document.querySelectorAll('[role="option"]'));
+        const sum = options.find((option) => option.textContent?.includes('SUM'));
+        if (!(sum instanceof HTMLElement)) return 'false';
+        const text = sum.textContent ?? '';
+        return String(
+          text.includes('SUM')
+          && text.includes('Function')
+          && text.includes('number1; [number2]; ...'),
+        );
+      })()`,
+      "true",
+    );
+
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `(() => {
+        const input = document.querySelector('textarea[aria-label="Formula bar"]');
+        return input instanceof HTMLTextAreaElement ? input.value : '';
+      })()`,
+      "=SUM(",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const help = document.querySelector('[data-testid="formula-signature-help"]');
+        return help?.textContent ?? '';
+      })()`,
+      "SUM(number1; [number2]; ...)",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-localized-autocomplete-preview-failure");
+    throw new Error(
+      `Bun WebView decimal-comma autocomplete preview test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("snaps the narrowed autocomplete results to the matching entry", async () => {
   await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
 
@@ -724,7 +828,7 @@ test("snaps the narrowed autocomplete results to the matching entry", async () =
       `(() => {
         const options = Array.from(document.querySelectorAll('[data-testid^="formula-autocomplete-option-"]'));
         const selected = options.find((option) => option.getAttribute('aria-selected') === 'true');
-        const label = selected?.querySelector('span')?.textContent ?? '';
+        const label = selected?.querySelector('.font-medium')?.textContent ?? '';
         return JSON.stringify({
           count: options.length,
           label,

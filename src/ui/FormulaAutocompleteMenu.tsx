@@ -2,11 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "re
 import { createPortal } from "react-dom";
 import type { FormulaAutocompleteResult } from "../engine/formula/autocomplete";
 
-const MENU_WIDTH = 320;
+const MENU_WIDTH = 360;
 const MENU_OFFSET = 4;
 const MENU_MAX_HEIGHT = 256;
 const VIEWPORT_PADDING = 8;
-const OPTION_HEIGHT = 36;
+const OPTION_HEIGHT = 48;
 
 interface MenuLayout {
   left: number;
@@ -95,6 +95,10 @@ function computeMenuLayout(
     width,
     maxHeight,
   };
+}
+
+function getSuggestionKindLabel(kind: FormulaAutocompleteResult["suggestions"][number]["kind"]): string {
+  return kind === "function" ? "Function" : "Name";
 }
 
 export function FormulaAutocompleteMenu({
@@ -199,8 +203,17 @@ export function FormulaAutocompleteMenu({
               onSelect(index);
             }}
           >
-            <span className="font-medium">{suggestion.label}</span>
-            <span className="ml-3 shrink-0 text-[11px] text-gray-400">{suggestion.detail}</span>
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-2">
+                <span className="truncate font-medium">{suggestion.label}</span>
+                <span className="shrink-0 text-[11px] text-gray-400">
+                  {getSuggestionKindLabel(suggestion.kind)}
+                </span>
+              </span>
+              {suggestion.detail ? (
+                <span className="block truncate text-[11px] text-gray-400">{suggestion.detail}</span>
+              ) : null}
+            </span>
           </button>
         );
       })}

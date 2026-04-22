@@ -18,6 +18,29 @@ describe("getFormulaAutocomplete", () => {
     expect(result?.suggestions.some((suggestion) => suggestion.label === "SOMME")).toBe(true);
   });
 
+  it("returns localized function parameter previews with the active argument separator", () => {
+    const result = getFormulaAutocomplete("=so", 3, {
+      locale: "fr-FR",
+      decimalSeparator: ",",
+    });
+
+    expect(result?.suggestions).toContainEqual(expect.objectContaining({
+      key: "function:sum",
+      kind: "function",
+      label: "SOMME",
+      detail: "nombre1; [nombre2]; ...",
+    }));
+  });
+
+  it("prefers localized function matches over canonical fallback labels", () => {
+    const result = getFormulaAutocomplete("=so", 3, { locale: "fr-FR" });
+
+    expect(result?.suggestions[0]).toMatchObject({
+      key: "function:sum",
+      label: "SOMME",
+    });
+  });
+
   it("returns workbook name suggestions", () => {
     const result = getFormulaAutocomplete("=bud", 4, {
       namedRanges: {
