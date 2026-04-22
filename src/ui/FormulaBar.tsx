@@ -3,6 +3,8 @@ import { useFormulaAutocomplete, useFormulaSignatureHelp } from "../store/select
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { cellValueToClipboardText } from "../engine/clipboard";
 import { coordToLabel, cellKey } from "../engine/core/cell-address";
+import { resolveFormulaDialect } from "../engine/formula/dialect";
+import { localizeFormulaInput } from "../engine/formula/input";
 import { findNamedRangeForBounds } from "../engine/named-ranges";
 import { getSelectionBounds } from "../engine/selection/selection-model";
 import { FormulaAutocompleteMenu } from "./FormulaAutocompleteMenu";
@@ -31,6 +33,8 @@ export function FormulaBar() {
   const activeSheetId = useSpreadsheetStore((s) => s.activeSheetId);
   const editingSheetId = useSpreadsheetStore((s) => s.editingSheetId);
   const keyboardTarget = useSpreadsheetStore((s) => s.keyboardTarget);
+  const locale = useSpreadsheetStore((s) => s.locale);
+  const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
   const namedRanges = useSpreadsheetStore((s) => s.namedRanges);
   const defineNamedRange = useSpreadsheetStore((s) => s.defineNamedRange);
   const selectNamedRange = useSpreadsheetStore((s) => s.selectNamedRange);
@@ -76,10 +80,14 @@ export function FormulaBar() {
     ) ?? null;
   }, [activeSheetId, namedRanges, selection]);
   const nameBoxDisplay = matchedNamedRange?.name ?? selectionLabel;
+  const argumentSeparator = useMemo(
+    () => resolveFormulaDialect({ locale, decimalSeparator }).argumentSeparator,
+    [decimalSeparator, locale],
+  );
   const displayValue = editingCell
     ? editValue
     : (cellData?.input !== ""
-      ? (cellData?.input ?? "")
+      ? localizeFormulaInput(cellData?.input ?? "", { locale, decimalSeparator })
       : cellValueToClipboardText(cellData?.value ?? null));
   const isFormulaBarActive = typeof document !== "undefined" && document.activeElement === inputRef.current;
   const showSignatureHelp = keyboardTarget === "editor"
@@ -309,6 +317,7 @@ export function FormulaBar() {
         anchorRef={inputRef}
         help={formulaSignatureHelp}
         visible={showSignatureHelp}
+        argumentSeparator={argumentSeparator}
         preferredPlacement={
           autocompletePlacement === "above"
             ? "below"

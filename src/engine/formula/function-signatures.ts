@@ -94,8 +94,10 @@ export function resolveLocalizedFunctionSignatureParameterIndex(
 
 export function formatLocalizedFunctionSignature(
   signatureDefinition: LocalizedFormulaFunctionSignature,
+  argumentSeparator = ",",
 ): string {
   const repeatableStart = signatureDefinition.repeatableParameterStart;
+  const separator = `${argumentSeparator} `;
   if (
     repeatableStart !== null
     && repeatableStart >= 0
@@ -103,19 +105,19 @@ export function formatLocalizedFunctionSignature(
   ) {
     const fixedParameters = signatureDefinition.parameters.slice(0, repeatableStart);
     const repeatableParameters = signatureDefinition.parameters.slice(repeatableStart);
-    const fixedText = fixedParameters.map((parameter) => parameter.label).join(", ");
-    const repeatableText = repeatableParameters.map((parameter) => parameter.label).join(", ");
+    const fixedText = fixedParameters.map((parameter) => parameter.label).join(separator);
+    const repeatableText = repeatableParameters.map((parameter) => parameter.label).join(separator);
     const renderedRepeatable = repeatableParameters.every((parameter) => parameter.optional)
       ? `[${repeatableText}]`
       : repeatableText;
-    const joined = [fixedText, renderedRepeatable].filter(Boolean).join(", ");
-    return `${signatureDefinition.displayName}(${joined}${joined ? ", ..." : "..."})`;
+    const joined = [fixedText, renderedRepeatable].filter(Boolean).join(separator);
+    return `${signatureDefinition.displayName}(${joined}${joined ? `${separator}...` : "..."})`;
   }
 
   const parametersText = signatureDefinition.parameters
     .map((parameter) => (
       parameter.optional ? `[${parameter.label}]` : parameter.label
     ))
-    .join(", ");
+    .join(separator);
   return `${signatureDefinition.displayName}(${parametersText})`;
 }

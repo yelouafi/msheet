@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { cellKey } from "../engine/core/cell-address";
+import { resolveFormulaDialect } from "../engine/formula/dialect";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { useFormulaAutocomplete, useFormulaRefs, useFormulaSignatureHelp } from "../store/selectors";
 import { getFormulaInputParts } from "../engine/formula/input";
@@ -73,6 +74,8 @@ export function CellEditor({ layout }: CellEditorProps) {
   const activeSheetId = useSpreadsheetStore((s) => s.activeSheetId);
   const editingSheetId = useSpreadsheetStore((s) => s.editingSheetId);
   const keyboardTarget = useSpreadsheetStore((s) => s.keyboardTarget);
+  const locale = useSpreadsheetStore((s) => s.locale);
+  const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
   const sheets = useSpreadsheetStore((s) => s.sheets);
   const setFormulaAutocompleteIndex = useSpreadsheetStore((s) => s.setFormulaAutocompleteIndex);
   const applyFormulaAutocomplete = useSpreadsheetStore((s) => s.applyFormulaAutocomplete);
@@ -226,6 +229,7 @@ export function CellEditor({ layout }: CellEditorProps) {
     && !isFormulaBarActive
     && (isEditorFocused || Boolean(formulaAutocomplete));
   const showSignatureHelp = keyboardTarget === "editor" && !isFormulaBarActive;
+  const argumentSeparator = resolveFormulaDialect({ locale, decimalSeparator }).argumentSeparator;
 
   return (
     <>
@@ -351,6 +355,7 @@ export function CellEditor({ layout }: CellEditorProps) {
         anchorRef={inputRef}
         help={formulaSignatureHelp}
         visible={showSignatureHelp}
+        argumentSeparator={argumentSeparator}
         preferredPlacement={
           autocompletePlacement === "above"
             ? "below"

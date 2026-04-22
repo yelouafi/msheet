@@ -818,6 +818,83 @@ test("shows localized function signature help and highlights the active argument
   }
 }, 20_000);
 
+test("redisplays saved formulas and signature help with semicolon separators in decimal-comma mode", async () => {
+  await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+
+    await view.evaluate(`(() => {
+      const raw = localStorage.getItem('msheet-data');
+      const data = raw
+        ? JSON.parse(raw)
+        : {
+            sheets: {
+              sheet_1: {
+                id: 'sheet_1',
+                name: 'Sheet1',
+                cells: {},
+                borderEdges: {},
+                merges: {},
+                columnWidths: {},
+                rowHeights: {},
+              },
+            },
+            sheetOrder: ['sheet_1'],
+          };
+      const sheetId = data.sheetOrder?.[0];
+      if (!sheetId || !data.sheets?.[sheetId]) {
+        throw new Error('Missing default sheet');
+      }
+
+      data.decimalSeparator = ',';
+      data.sheets[sheetId].cells['0,0'] = {
+        input: '=SUM(B1,C1)',
+        value: null,
+      };
+      localStorage.setItem('msheet-data', JSON.stringify(data));
+    })()`);
+
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await waitForExpression(
+      view,
+      `(() => {
+        const input = document.querySelector('textarea[aria-label="Formula bar"]');
+        return input instanceof HTMLTextAreaElement ? input.value : '';
+      })()`,
+      "=SUM(B1;C1)",
+    );
+
+    await view.click('textarea[aria-label="Formula bar"]');
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('aria-label') ?? ''`,
+      "Formula bar",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const help = document.querySelector('[data-testid="formula-signature-help"]');
+        return help?.textContent ?? '';
+      })()`,
+      "SUM(number1; [number2]; ...)",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-localized-formula-surface-failure");
+    throw new Error(
+      `Bun WebView localized formula surface test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("shows signature help when double-click editing an existing formula and keeps autocomplete hidden on caret moves", async () => {
   await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
 

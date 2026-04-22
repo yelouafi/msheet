@@ -877,6 +877,29 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("redisplays formulas and signature help with semicolon separators in decimal-comma mode", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const formulaBarInput = getFormulaBarInput(container);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setSettings({ decimalSeparator: "," });
+      store.setCellInput(0, 0, "=SUM(A1;B1)");
+      store.setActiveCell({ row: 0, col: 0 });
+    });
+
+    await waitFor(() => {
+      expect(formulaBarInput.value).toBe("=SUM(A1;B1)");
+    });
+
+    await user.click(formulaBarInput);
+
+    await waitFor(() => {
+      expect(getFormulaSignatureHelp().textContent).toContain("SUM(number1; [number2]; ...)");
+    });
+  });
+
   it("shows repeatable function signatures in the cell editor", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

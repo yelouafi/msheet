@@ -41,8 +41,8 @@ describe("function signatures", () => {
       "valeur_si_vrai",
       "valeur_si_faux",
     ]);
-    expect(formatLocalizedFunctionSignature(signature)).toBe(
-      "SI(test_logique, valeur_si_vrai, [valeur_si_faux])",
+    expect(formatLocalizedFunctionSignature(signature, ";")).toBe(
+      "SI(test_logique; valeur_si_vrai; [valeur_si_faux])",
     );
   });
 

@@ -20,6 +20,7 @@ interface FormulaSignatureHelpProps {
   help: FormulaSignatureHelpResult | null;
   visible: boolean;
   preferredPlacement?: FormulaAutocompleteMenuPlacement | null;
+  argumentSeparator?: string;
 }
 
 function getPreferredPlacement(
@@ -80,13 +81,17 @@ function renderParameterLabel(
   );
 }
 
-function renderSignatureParameters(help: FormulaSignatureHelpResult): ReactNode[] {
+function renderSignatureParameters(
+  help: FormulaSignatureHelpResult,
+  argumentSeparator: string,
+): ReactNode[] {
   const nodes: ReactNode[] = [];
   const { parameters, repeatableParameterStart } = help.signature;
+  const separator = `${argumentSeparator} `;
 
   const appendParameterSequence = (start: number, end: number) => {
     for (let index = start; index < end; index += 1) {
-      if (nodes.length > 0) nodes.push(<span key={`separator-${index}`}>, </span>);
+      if (nodes.length > 0) nodes.push(<span key={`separator-${index}`}>{separator}</span>);
       const parameter = parameters[index]!;
       nodes.push(renderParameterLabel(
         parameter.label,
@@ -106,16 +111,18 @@ function renderSignatureParameters(help: FormulaSignatureHelpResult): ReactNode[
 
   const repeatingParameters = parameters.slice(repeatableParameterStart);
   if (repeatingParameters.length === 0) {
-    if (nodes.length > 0) nodes.push(<span key="ellipsis-separator">, </span>);
+    if (nodes.length > 0) nodes.push(<span key="ellipsis-separator">{separator}</span>);
     nodes.push(<span key="ellipsis">...</span>);
     return nodes;
   }
 
-  if (nodes.length > 0) nodes.push(<span key="repeatable-separator">, </span>);
+  if (nodes.length > 0) nodes.push(<span key="repeatable-separator">{separator}</span>);
   const allOptional = repeatingParameters.every((parameter) => parameter.optional);
   if (allOptional) nodes.push(<span key="repeatable-open">[</span>);
   repeatingParameters.forEach((parameter, offset) => {
-    if (offset > 0) nodes.push(<span key={`repeatable-inner-separator-${offset}`}>, </span>);
+    if (offset > 0) {
+      nodes.push(<span key={`repeatable-inner-separator-${offset}`}>{separator}</span>);
+    }
     const parameterIndex = repeatableParameterStart + offset;
     nodes.push(renderParameterLabel(
       parameter.label,
@@ -125,7 +132,7 @@ function renderSignatureParameters(help: FormulaSignatureHelpResult): ReactNode[
     ));
   });
   if (allOptional) nodes.push(<span key="repeatable-close">]</span>);
-  nodes.push(<span key="repeatable-ellipsis">, ...</span>);
+  nodes.push(<span key="repeatable-ellipsis">{`${separator}...`}</span>);
 
   return nodes;
 }
@@ -135,6 +142,7 @@ export function FormulaSignatureHelp({
   help,
   visible,
   preferredPlacement = null,
+  argumentSeparator = ",",
 }: FormulaSignatureHelpProps) {
   const [layout, setLayout] = useState<HelpLayout | null>(null);
 
@@ -190,7 +198,7 @@ export function FormulaSignatureHelp({
     >
       <span className="font-semibold text-blue-700">{help.signature.displayName}</span>
       <span>(</span>
-      {renderSignatureParameters(help)}
+      {renderSignatureParameters(help, argumentSeparator)}
       <span>)</span>
     </div>,
     document.body,

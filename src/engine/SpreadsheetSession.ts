@@ -27,7 +27,7 @@ import {
   undo as undoHistory,
   redo as redoHistory,
 } from "./history";
-import { isFormulaInput } from "./formula/input";
+import { isFormulaInput, localizeFormulaInput } from "./formula/input";
 import {
   renameSheetRefsInFormula,
   serializeSheetName,
@@ -901,7 +901,10 @@ export class SpreadsheetSession {
     const { activeCell } = this.state.selection;
     const sheet = this.engine.getSheet(this.state.activeSheetId);
     const cell = sheet?.cells[cellKey(activeCell.row, activeCell.col)];
-    const value = initialValue ?? cell?.input ?? "";
+    const value = initialValue ?? localizeFormulaInput(cell?.input ?? "", {
+      locale: this.engine.getLocale(),
+      decimalSeparator: this.engine.getSettings().decimalSeparator,
+    });
 
     this.set({
       editingCell: activeCell,

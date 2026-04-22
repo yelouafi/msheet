@@ -219,6 +219,26 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(session.getState().editValue).toBe("hello");
   });
 
+  it("localizes canonical formulas when editing an existing cell in decimal-comma mode", () => {
+    const localizedEngine = new SpreadsheetEngine({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      locale: "fr-FR",
+      decimalSeparator: ",",
+    });
+    const localizedSession = new SpreadsheetSession(localizedEngine);
+    const sheetId = activeSheetId(localizedSession);
+
+    localizedEngine.setCellInput(sheetId, 1, 1, "=SOMME(A1;B1)");
+    expect(localizedEngine.getCellData(sheetId, 1, 1)?.input).toBe("=SUM(A1,B1)");
+
+    localizedSession.doubleClickCell({ row: 1, col: 1 });
+
+    expect(localizedSession.getState().editingCell).toEqual({ row: 1, col: 1 });
+    expect(localizedSession.getState().editValue).toBe("=SOMME(A1;B1)");
+  });
+
   it("navigates through spill children without snapping back to the anchor", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "1");
