@@ -23,7 +23,6 @@ import type { DateOrderPreference } from "./temporal";
 import { parseTemporalInput } from "./temporal";
 import { resolveBooleanLiteral } from "./formula/localization";
 import {
-  clearFormulaCellSpill,
   clearSheetSpills,
   getSpillAliasSignature,
   projectFormulaResult,
@@ -302,15 +301,15 @@ export function syncFormulaRecalcPlanCell(
 
 function collectParseErrorKeys(
   parseErrors: Record<string, Record<string, string>>,
-  candidateKeys: Set<string> | null,
+  dirtyRoots: Set<string> | null,
 ): string[] {
-  if (candidateKeys === null) {
+  if (dirtyRoots === null) {
     return Object.entries(parseErrors).flatMap(([sheetId, sheetErrors]) =>
       Object.keys(sheetErrors).map((coord) => `${sheetId}!${coord}`));
   }
 
   const keys: string[] = [];
-  for (const key of candidateKeys) {
+  for (const key of dirtyRoots) {
     const [sheetId, coord] = key.split("!");
     if (parseErrors[sheetId]?.[coord] !== undefined) {
       keys.push(key);
@@ -340,136 +339,6 @@ function applyAutoDisplayFormat(
     cell.format = mergeCellFormats(cell.format, {
       displayFormat: undefined,
       displayFormatSource: undefined,
-    });
-  }
-}
-
-function collectAffectedFormulaKeys(
-  sheets: Record<string, Worksheet>,
-  formulaPlan: FormulaRecalcPlan,
-  dirtyRoots: Iterable<string> | undefined,
-): Set<string> | null {
-  if (!dirtyRoots) return null;
-
-  const seeds = new Set<string>(dirtyRoots);
-  const dirtyCoordsBySheet = new Map<string, Array<{ coord: string; row: number; col: number }>>();
-  for (const key of seeds) {
-    const [sheetId, coord] = key.split("!");
-    const [rowPart, colPart] = coord.split(",");
-    const coords = dirtyCoordsBySheet.get(sheetId) ?? [];
-    coords.push({
-      coord,
-      row: Number(rowPart),
-      col: Number(colPart),
-    });
-    dirtyCoordsBySheet.set(sheetId, coords);
-  }
-
-  for (const [sheetId, sheetFormulas] of Object.entries(formulaPlan.formulas)) {
-    const dirtyCoords = dirtyCoordsBySheet.get(sheetId);
-    if (!dirtyCoords) continue;
-    const sheet = sheets[sheetId];
-    if (!sheet) continue;
-
-    for (const coord of Object.keys(sheetFormulas)) {
-      const cell = sheet.cells[coord];
-      if (cell.spill?.kind !== "anchor") continue;
-
-      const [rowPart, colPart] = coord.split(",");
-      const anchorRow = Number(rowPart);
-      const anchorCol = Number(colPart);
-      const { width, height } = cell.spill;
-      for (const dirtyCoord of dirtyCoords) {
-        if (
-          dirtyCoord.row >= anchorRow
-          && dirtyCoord.row < anchorRow + height
-          && dirtyCoord.col >= anchorCol
-          && dirtyCoord.col < anchorCol + width
-        ) {
-          seeds.add(`${sheetId}!${coord}`);
-          break;
-        }
-      }
-    }
-  }
-
-  for (const key of formulaPlan.volatileKeys) {
-    seeds.add(key);
-  }
-  for (const [sheetId, sheetFormulas] of Object.entries(formulaPlan.formulas)) {
-    const sheet = sheets[sheetId];
-    if (!sheet) continue;
-    for (const coord of Object.keys(sheetFormulas)) {
-      const value = sheet.cells[coord]?.value;
-      if (value instanceof SpreadsheetError && value.type === ErrorType.SPILL) {
-        seeds.add(`${sheetId}!${coord}`);
-      }
-    }
-  }
-
-  const affected = new Set<string>();
-  const queue = [...seeds];
-  for (let index = 0; index < queue.length; index += 1) {
-    const key = queue[index]!;
-    if (affected.has(key)) continue;
-    affected.add(key);
-
-    const dependents = formulaPlan.dependents.get(key);
-    if (!dependents) continue;
-    for (const dependent of dependents) {
-      if (!affected.has(dependent)) {
-        queue.push(dependent);
-      }
-    }
-  }
-
-  return affected;
-}
-
-function buildEvaluationGraph(
-  graph: Map<string, Set<string>>,
-  affectedKeys: Set<string> | null,
-): Map<string, Set<string>> {
-  if (affectedKeys === null) {
-    return graph;
-  }
-
-  const evaluationGraph = new Map<string, Set<string>>();
-  for (const [key, deps] of graph.entries()) {
-    if (!affectedKeys.has(key)) continue;
-
-    const filteredDeps = new Set<string>();
-    for (const dep of deps) {
-      if (affectedKeys.has(dep) && graph.has(dep)) {
-        filteredDeps.add(dep);
-      }
-    }
-    evaluationGraph.set(key, filteredDeps);
-  }
-
-  return evaluationGraph;
-}
-
-function clearAffectedSpills(
-  sheets: Record<string, Worksheet>,
-  affectedKeys: Set<string> | null,
-): void {
-  if (affectedKeys === null) {
-    for (const sheet of Object.values(sheets)) {
-      clearSheetSpills(sheet);
-    }
-    return;
-  }
-
-  for (const key of affectedKeys) {
-    const [sheetId, coord] = key.split("!");
-    const sheet = sheets[sheetId];
-    if (!sheet) continue;
-
-    const [rowPart, colPart] = coord.split(",");
-    clearFormulaCellSpill(sheet, {
-      row: Number(rowPart),
-      col: Number(colPart),
     });
   }
 }
@@ -551,16 +420,17 @@ function recalculateOnce(
   sheets: Record<string, Worksheet>,
   sheetOrder: string[],
   numeric: NumericBackend = numberBackend,
-  options: RecalculationOptions,
+  options: Omit<RecalculationOptions, "formulaPlan" | "dirtyRoots">,
   formulaPlan: FormulaRecalcPlan,
 ): void {
   const { formulas, graph, parseErrors } = formulaPlan;
   const { sheetIdToName, sheetNameToId } = buildSheetNameMaps(sheets, sheetOrder);
-  const affectedKeys = collectAffectedFormulaKeys(sheets, formulaPlan, options.dirtyRoots);
-  const evaluationGraph = buildEvaluationGraph(graph, affectedKeys);
-  const parseErrorKeys = collectParseErrorKeys(parseErrors, affectedKeys);
+  const evaluationGraph = graph;
+  const parseErrorKeys = collectParseErrorKeys(parseErrors, null);
 
-  clearAffectedSpills(sheets, affectedKeys);
+  for (const sheet of Object.values(sheets)) {
+    clearSheetSpills(sheet);
+  }
 
   for (const key of evaluationGraph.keys()) {
     const [sheetId, coord] = key.split("!");
