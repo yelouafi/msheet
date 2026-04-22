@@ -339,6 +339,10 @@ function getFormulaBarInput(container: HTMLElement) {
   return within(container).getByLabelText("Formula bar") as HTMLTextAreaElement;
 }
 
+function getNameBoxInput(container: HTMLElement) {
+  return within(container).getByLabelText("Name box") as HTMLInputElement;
+}
+
 function getFormulaBar(container: HTMLElement) {
   return within(container).getByTestId("formula-bar") as HTMLDivElement;
 }
@@ -556,6 +560,44 @@ describe("Spreadsheet DOM interactions", () => {
     expect(document.activeElement).toBe(formulaBarInput);
     expect(formulaBarInput.value).toBe("=A1+");
     expect(useSpreadsheetStore.getState().editValue).toBe("=A1+");
+  });
+
+  it("assigns a workbook name from the name box for the current rectangular selection", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const nameBox = getNameBoxInput(container);
+
+    act(() => {
+      useSpreadsheetStore.getState().setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+    });
+
+    expect(nameBox.value).toBe("A1:B2");
+
+    await user.click(nameBox);
+    await user.clear(nameBox);
+    await user.type(nameBox, "Sales");
+    expect(nameBox.value).toBe("Sales");
+    await user.type(nameBox, "{Enter}");
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().namedRanges.SALES).toMatchObject({
+        name: "Sales",
+        sheetId: useSpreadsheetStore.getState().activeSheetId,
+        start: { row: 0, col: 0 },
+        end: { row: 1, col: 1 },
+      });
+    });
+    expect(nameBox.value).toBe("Sales");
+
+    act(() => {
+      useSpreadsheetStore.getState().setActiveCell({ row: 2, col: 2 });
+    });
+    expect(nameBox.value).toBe("C3");
+
+    act(() => {
+      useSpreadsheetStore.getState().setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+    });
+    expect(nameBox.value).toBe("Sales");
   });
 
   it("supports multiline in-cell edits with Alt+Enter", async () => {
@@ -1702,7 +1744,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     clickCell(container, 15, 3);
 
-    expect(within(container).getByTestId("active-cell-label").textContent).toBe("D16");
+    expect((within(container).getByTestId("active-cell-label") as HTMLInputElement).value).toBe("D16");
     expect(getFormulaBarInput(container).value).toBe("3");
     expect(useSpreadsheetStore.getState().selection.activeCell).toEqual({ row: 15, col: 3 });
     expect(
@@ -1737,7 +1779,7 @@ describe("Spreadsheet DOM interactions", () => {
     grid.focus();
     fireEvent.keyDown(grid, { key: "ArrowDown" });
 
-    expect(within(container).getByTestId("active-cell-label").textContent).toBe("D17");
+    expect((within(container).getByTestId("active-cell-label") as HTMLInputElement).value).toBe("D17");
     expect(useSpreadsheetStore.getState().selection.activeCell).toEqual({ row: 16, col: 3 });
     expect((within(container).getByTestId("selection-outline") as HTMLDivElement).style.top).toBe("384px");
     expect((within(container).getByTestId("spill-outline") as HTMLDivElement).style.top).toBe("312px");

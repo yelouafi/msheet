@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { BorderLineStyle, CellCoord, CellData, CellFormat, SelectionState, Worksheet } from "../engine/core/types";
+import type { BorderLineStyle, CellCoord, CellData, CellFormat, NamedRange, SelectionState, Worksheet } from "../engine/core/types";
 import type { HistoryEntry } from "../engine/history";
 import type { BorderPreset } from "../engine/formatting";
 import {
@@ -20,6 +20,7 @@ import {
 import { loadState, debouncedSave } from "./persistence";
 import type { DateOrderPreference } from "../engine/temporal";
 import type { SpreadsheetSettings } from "../engine/settings";
+import { getSelectionBounds } from "../engine/selection/selection-model";
 
 // ---------------------------------------------------------------------------
 // Store interface — kept identical so UI components don't change
@@ -28,6 +29,7 @@ export interface SpreadsheetStore {
   // Data
   sheets: Record<string, Worksheet>;
   sheetOrder: string[];
+  namedRanges: Record<string, NamedRange>;
   activeSheetId: string;
   config: { rows: number; cols: number };
   locale: string;
@@ -74,6 +76,7 @@ export interface SpreadsheetStore {
   setDateOrderPreference: (value: DateOrderPreference) => void;
   setSettings: (settings: Partial<SpreadsheetSettings>) => void;
   rememberCustomColor: (color: string) => void;
+  defineNamedRange: (name: string) => boolean;
   clearSelectedCells: () => void;
   clearSelectedFormatting: () => void;
   formatSelectedCells: (format: Partial<CellFormat>) => void;
@@ -209,6 +212,7 @@ type StoreSnapshot = Pick<
   SpreadsheetStore,
   | "sheets"
   | "sheetOrder"
+  | "namedRanges"
   | "config"
   | "locale"
   | "dateOrderPreference"
@@ -248,6 +252,7 @@ function composeStoreState(): StoreSnapshot {
   return {
     sheets: document.sheets,
     sheetOrder: document.sheetOrder,
+    namedRanges: document.namedRanges,
     config: document.config,
     locale: engine.getLocale() ?? new Intl.DateTimeFormat().resolvedOptions().locale,
     dateOrderPreference: settings.dateOrderPreference,
@@ -351,6 +356,21 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     rememberCustomColor: (color) => {
       engine.rememberCustomColor(color);
       hideClipboardOverlay();
+    },
+    defineNamedRange: (name) => {
+      const { selection, activeSheetId } = session.getState();
+      if (selection.ranges.length !== 1) return false;
+
+      const bounds = getSelectionBounds(selection);
+      const defined = engine.defineNamedRange(name, {
+        sheetId: activeSheetId,
+        start: bounds.topLeft,
+        end: bounds.bottomRight,
+      });
+      if (defined) {
+        hideClipboardOverlay();
+      }
+      return defined;
     },
     clearSelectedCells: () => {
       session.clearSelection();
