@@ -192,7 +192,7 @@ export function CellEditor({ layout }: CellEditorProps) {
   // Hide in-cell editor when viewing a different sheet during cross-sheet formula editing
   if (!editingCell || activeSheetId !== editingSheetId || !sheet || !bounds || !rect) return null;
 
-  const syncSelectionToStore = () => {
+  const syncSelectionToStore = (preserveFormulaAutocomplete: boolean = false) => {
     if (skipNextSelectionSync.current) {
       skipNextSelectionSync.current = false;
       return;
@@ -202,7 +202,7 @@ export function CellEditor({ layout }: CellEditorProps) {
       const start = inputRef.current.selectionStart ?? editValue.length;
       const end = inputRef.current.selectionEnd ?? start;
       lastKnownSelection.current = { start, end };
-      setEditorSelection(start, end);
+      setEditorSelection(start, end, preserveFormulaAutocomplete);
     }
   };
 
@@ -280,15 +280,25 @@ export function CellEditor({ layout }: CellEditorProps) {
           }}
           value={editValue}
           onChange={(e) => {
-            setEditValue(e.target.value);
+            const nextValue = e.target.value;
+            const nextStart = e.target.selectionStart ?? nextValue.length;
+            const nextEnd = e.target.selectionEnd ?? nextStart;
+
+            setEditValue(nextValue);
+            setEditorSelection(nextStart, nextEnd, true);
+            setFormulaAutocompleteIndex(0);
+            skipNextSelectionSync.current = true;
             requestAnimationFrame(() => {
-              syncSelectionToStore();
               resizeEditorToFitContent();
             });
           }}
           onPointerDown={(e) => e.stopPropagation()}
-          onKeyUp={syncSelectionToStore}
-          onClick={syncSelectionToStore}
+          onKeyUp={() => {
+            syncSelectionToStore();
+          }}
+          onClick={() => {
+            syncSelectionToStore();
+          }}
           onFocus={() => {
             setIsEditorFocused(true);
             applySelectionFromStore();

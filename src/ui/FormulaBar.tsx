@@ -151,7 +151,7 @@ export function FormulaBar() {
     return false;
   };
 
-  const handleCursorChange = () => {
+  const handleCursorChange = (preserveFormulaAutocomplete: boolean = false) => {
     if (skipNextSelectionSync.current) {
       skipNextSelectionSync.current = false;
       return;
@@ -161,7 +161,7 @@ export function FormulaBar() {
       const start = inputRef.current.selectionStart ?? editValue.length;
       const end = inputRef.current.selectionEnd ?? start;
       lastKnownSelection.current = { start, end };
-      setEditorSelection(start, end);
+      setEditorSelection(start, end, preserveFormulaAutocomplete);
     }
   };
 
@@ -237,15 +237,25 @@ export function FormulaBar() {
           style={{ height: `${FORMULA_BAR_HEIGHT}px` }}
           value={displayValue}
           onChange={(e) => {
+            const nextValue = e.target.value;
+            const nextStart = e.target.selectionStart ?? nextValue.length;
+            const nextEnd = e.target.selectionEnd ?? nextStart;
+
             if (!editingCell) {
-              startEditing(e.target.value);
+              startEditing(nextValue);
             } else {
-              setEditValue(e.target.value);
+              setEditValue(nextValue);
             }
-            requestAnimationFrame(() => handleCursorChange());
+            setEditorSelection(nextStart, nextEnd, true);
+            setFormulaAutocompleteIndex(0);
+            skipNextSelectionSync.current = true;
           }}
-          onKeyUp={handleCursorChange}
-          onClick={handleCursorChange}
+          onKeyUp={() => {
+            handleCursorChange();
+          }}
+          onClick={() => {
+            handleCursorChange();
+          }}
           onFocus={() => {
             setIsFormulaBarFocused(true);
             if (!editingCell) {

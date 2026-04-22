@@ -151,6 +151,26 @@ async function clickCell(view: Bun.WebView, row: number, col: number): Promise<v
     })()`);
 }
 
+async function doubleClickCell(view: Bun.WebView, row: number, col: number): Promise<void> {
+  await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-surface"]');
+      if (!(grid instanceof HTMLElement)) {
+        throw new Error("Missing grid surface");
+      }
+
+      const rect = grid.getBoundingClientRect();
+      const clientX = Math.round(rect.left + ${(col * DEFAULT_COL_WIDTH) + (DEFAULT_COL_WIDTH / 2)});
+      const clientY = Math.round(rect.top + ${(row * DEFAULT_ROW_HEIGHT) + (DEFAULT_ROW_HEIGHT / 2)});
+      grid.dispatchEvent(new MouseEvent("dblclick", {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY,
+        button: 0,
+      }));
+    })()`);
+}
+
 async function captureFailure(view: Bun.WebView, name: string): Promise<string> {
   const screenshot = await view.screenshot({ format: "png" });
   const path = resolve(ROOT_DIR, `.tmp/${name}.png`);
@@ -794,6 +814,137 @@ test("shows localized function signature help and highlights the active argument
     const screenshotPath = await captureFailure(view, "webview-signature-help-failure");
     throw new Error(
       `Bun WebView signature help test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
+test("shows signature help when double-click editing an existing formula and keeps autocomplete hidden on caret moves", async () => {
+  await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+
+    await view.click('input[aria-label="Name box"]');
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('aria-label') ?? ''`,
+      "Name box",
+    );
+    await view.evaluate(`(() => {
+      const input = document.querySelector('input[aria-label="Name box"]');
+      if (!(input instanceof HTMLInputElement)) {
+        throw new Error('Missing name box input');
+      }
+
+      input.focus();
+      input.value = '';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await view.type("HT");
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+
+        const data = JSON.parse(raw);
+        const namedRange = data.namedRanges?.HT;
+        return namedRange ? JSON.stringify(namedRange) : '';
+      })()`,
+      '{"name":"HT","sheetId":"sheet_1","start":{"row":0,"col":0},"end":{"row":0,"col":0}}',
+    );
+
+    await clickCell(view, 0, 1);
+    await waitForExpression(
+      view,
+      `(() => {
+        const input = document.querySelector('[data-testid="active-cell-label"]');
+        return input instanceof HTMLInputElement ? input.value : '';
+      })()`,
+      "B1",
+    );
+    await view.click('textarea[aria-label="Formula bar"]');
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('aria-label') ?? ''`,
+      "Formula bar",
+    );
+    await view.type('=IF(HT>100, "gt 100", "lt 100")');
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+
+        const data = JSON.parse(raw);
+        const sheetId = data.sheetOrder?.[0];
+        return data.sheets?.[sheetId]?.cells?.['0,1']?.input ?? '';
+      })()`,
+      '=IF(HT>100, "gt 100", "lt 100")',
+    );
+
+    await doubleClickCell(view, 0, 1);
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('aria-label') ?? ''`,
+      "Cell editor",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const help = document.querySelector('[data-testid="formula-signature-help"]');
+        return help?.textContent ?? '';
+      })()`,
+      "IF(logical_test, value_if_true, [value_if_false])",
+    );
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="formula-autocomplete-menu"]'))`,
+      "false",
+    );
+
+    await view.evaluate(`(() => {
+      const editor = document.querySelector('textarea[aria-label="Cell editor"]');
+      if (!(editor instanceof HTMLTextAreaElement)) {
+        throw new Error('Missing cell editor');
+      }
+
+      const target = editor.value.indexOf('HT') + 1;
+      editor.focus();
+      editor.setSelectionRange(target, target);
+      editor.dispatchEvent(new KeyboardEvent('keyup', {
+        key: 'ArrowLeft',
+        code: 'ArrowLeft',
+        bubbles: true,
+        cancelable: true,
+      }));
+    })()`);
+    await waitForExpression(
+      view,
+      `(() => {
+        const help = document.querySelector('[data-testid="formula-signature-help"]');
+        return help?.textContent ?? '';
+      })()`,
+      "IF(logical_test, value_if_true, [value_if_false])",
+    );
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="formula-autocomplete-menu"]'))`,
+      "false",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-existing-formula-editing-failure");
+    throw new Error(
+      `Bun WebView existing formula editing test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
     );
   }
 }, 20_000);

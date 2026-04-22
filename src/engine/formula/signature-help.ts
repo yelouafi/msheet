@@ -27,6 +27,27 @@ export interface FormulaSignatureHelpResult {
   signature: LocalizedFormulaFunctionSignature;
 }
 
+function buildSignatureHelpResult(
+  frame: Extract<Frame, { kind: "function" }>,
+  locale: string | undefined,
+): FormulaSignatureHelpResult | null {
+  if (!frame.functionId) return null;
+
+  const signature = getLocalizedFunctionSignature(frame.functionId, locale);
+  if (!signature) return null;
+
+  return {
+    functionId: frame.functionId,
+    sourceName: frame.sourceName,
+    argumentIndex: frame.argumentIndex,
+    activeParameterIndex: resolveLocalizedFunctionSignatureParameterIndex(
+      frame.functionId,
+      frame.argumentIndex,
+    ),
+    signature,
+  };
+}
+
 function createFrame(
   previousToken: Token | undefined,
 ): Frame {
@@ -61,6 +82,7 @@ export function getFormulaSignatureHelp(
   }
 
   const stack: Frame[] = [];
+  let justClosedFunction: Extract<Frame, { kind: "function" }> | null = null;
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index]!;
     if (token.type === TokenType.EOF || token.position >= expressionCursor) {
@@ -71,9 +93,14 @@ export function getFormulaSignatureHelp(
       case TokenType.LParen:
         stack.push(createFrame(tokens[index - 1]));
         break;
-      case TokenType.RParen:
-        stack.pop();
+      case TokenType.RParen: {
+        const closedFrame = stack.pop();
+        justClosedFunction =
+          closedFrame?.kind === "function" && token.position === expressionCursor - 1
+            ? closedFrame
+            : null;
         break;
+      }
       case TokenType.LBrace:
         stack.push({ kind: "array" });
         break;
@@ -97,20 +124,10 @@ export function getFormulaSignatureHelp(
     const frame = stack[index];
     if (frame?.kind !== "function" || !frame.functionId) continue;
 
-    const signature = getLocalizedFunctionSignature(frame.functionId, options.locale);
-    if (!signature) return null;
-
-    return {
-      functionId: frame.functionId,
-      sourceName: frame.sourceName,
-      argumentIndex: frame.argumentIndex,
-      activeParameterIndex: resolveLocalizedFunctionSignatureParameterIndex(
-        frame.functionId,
-        frame.argumentIndex,
-      ),
-      signature,
-    };
+    return buildSignatureHelpResult(frame, options.locale);
   }
 
-  return null;
+  return justClosedFunction
+    ? buildSignatureHelpResult(justClosedFunction, options.locale)
+    : null;
 }

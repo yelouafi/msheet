@@ -837,7 +837,8 @@ describe("Spreadsheet DOM interactions", () => {
     await waitFor(() => {
       expect(getFormulaAutocompleteMenu()).toBeInstanceOf(HTMLDivElement);
     });
-    expect(within(getFormulaAutocompleteMenu()).getByText("Budget")).toBeTruthy();
+    const autocompleteMenu = getFormulaAutocompleteMenu();
+    expect(within(autocompleteMenu).getByText("Budget")).toBeTruthy();
 
     await user.keyboard("{Enter}");
 
@@ -846,7 +847,7 @@ describe("Spreadsheet DOM interactions", () => {
     });
     expect((within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement).value).toBe("=Budget");
     expect(formulaBar.querySelector('[data-testid="formula-autocomplete-menu"]')).toBeNull();
-    expect(getFormulaAutocompleteMenu().className).toContain("fixed");
+    expect(autocompleteMenu.className).toContain("fixed");
   });
 
   it("shows function signature help in the formula bar and highlights the active argument", async () => {
@@ -901,6 +902,41 @@ describe("Spreadsheet DOM interactions", () => {
       expect(
         within(getFormulaSignatureHelp()).getByTestId("formula-signature-parameter-4").getAttribute("aria-current"),
       ).toBe("true");
+    });
+  });
+
+  it("shows signature help while editing an existing formula without popping autocomplete on cursor moves", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      expect(store.defineNamedRange("HT")).toBe(true);
+      store.setCellInput(0, 1, '=IF(HT>100, "gt 100", "lt 100")');
+      store.doubleClickCell({ row: 0, col: 1 });
+    });
+
+    const editor = within(getGrid(container)).getByLabelText("Cell editor") as HTMLTextAreaElement;
+    await user.click(editor);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(editor);
+      expect(editor.value).toBe('=IF(HT>100, "gt 100", "lt 100")');
+      expect(getFormulaSignatureHelp().textContent).toContain(
+        "IF(logical_test, value_if_true, [value_if_false])",
+      );
+    });
+    expect(within(document.body).queryByRole("listbox", { name: "Formula suggestions" })).toBeNull();
+
+    for (let index = 0; index < 25; index += 1) {
+      await user.keyboard("{ArrowLeft}");
+    }
+
+    await waitFor(() => {
+      expect(getFormulaSignatureHelp().textContent).toContain(
+        "IF(logical_test, value_if_true, [value_if_false])",
+      );
+      expect(within(document.body).queryByRole("listbox", { name: "Formula suggestions" })).toBeNull();
     });
   });
 

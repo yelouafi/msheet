@@ -68,7 +68,15 @@ describe("getFormulaSignatureHelp", () => {
     });
   });
 
-  it("returns null after the cursor leaves the function call", () => {
-    expect(getFormulaSignatureHelp("=SUM(A1)", 8)).toBeNull();
+  it("keeps showing the enclosing function when the cursor is at the end of the call", () => {
+    expect(getFormulaSignatureHelp("=SUM(A1)", 8)).toMatchObject({
+      functionId: "sum",
+      argumentIndex: 0,
+      activeParameterIndex: 0,
+    });
+  });
+
+  it("returns null after the cursor moves past the function call", () => {
+    expect(getFormulaSignatureHelp("=SUM(A1)+1", 10)).toBeNull();
   });
 });

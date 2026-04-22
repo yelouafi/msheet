@@ -106,7 +106,7 @@ export interface SpreadsheetStore {
   startEditing: (initialValue?: string) => void;
   setEditValue: (value: string) => void;
   setEditCursorPos: (pos: number) => void;
-  setEditorSelection: (start: number, end?: number) => void;
+  setEditorSelection: (start: number, end?: number, preserveFormulaAutocomplete?: boolean) => void;
   commitEdit: () => void;
   cancelEdit: () => void;
   focusGrid: () => void;
@@ -325,7 +325,7 @@ export function resetSpreadsheetStore(options: Partial<RuntimeOptions> = {}): vo
     attachRuntimeListeners(syncStoreState);
     useSpreadsheetStore.setState({
       ...composeStoreState(),
-      formulaAutocompleteIndex: 0,
+      formulaAutocompleteIndex: -1,
       showClipboardOverlay: false,
     });
   }
@@ -345,7 +345,7 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
 
   const hideClipboardOverlay = () => set({ showClipboardOverlay: false });
   const showClipboardOverlay = () => set({ showClipboardOverlay: true });
-  const resetFormulaAutocomplete = () => set({ formulaAutocompleteIndex: 0 });
+  const resetFormulaAutocomplete = () => set({ formulaAutocompleteIndex: -1 });
 
   const getFormulaAutocompleteResult = () => {
     const state = _get();
@@ -366,7 +366,7 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     // Compose current document, session, and interaction state explicitly.
     ...composeStoreState(),
     showClipboardOverlay: false,
-    formulaAutocompleteIndex: 0,
+    formulaAutocompleteIndex: -1,
 
     // Delegate every action to engine
     setCellInput: (row, col, input) => {
@@ -494,7 +494,6 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     },
     setEditValue: (value) => {
       session.setEditValue(value);
-      resetFormulaAutocomplete();
       hideClipboardOverlay();
     },
     setEditCursorPos: (pos) => {
@@ -506,14 +505,16 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
       resetFormulaAutocomplete();
       hideClipboardOverlay();
     },
-    setEditorSelection: (start, end) => {
+    setEditorSelection: (start, end, preserveFormulaAutocomplete = false) => {
       const nextEnd = end ?? start;
       const state = _get();
       if (state.editorSelectionStart === start && state.editorSelectionEnd === nextEnd) {
         return;
       }
       session.setEditorSelection(start, nextEnd);
-      resetFormulaAutocomplete();
+      if (!preserveFormulaAutocomplete) {
+        resetFormulaAutocomplete();
+      }
       hideClipboardOverlay();
     },
     commitEdit: () => {
