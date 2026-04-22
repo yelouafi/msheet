@@ -1,11 +1,10 @@
-import { useLayoutEffect, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { FormulaAutocompleteResult } from "../engine/formula/autocomplete";
 
 const MENU_WIDTH = 320;
 const MENU_OFFSET = 4;
 const MENU_MAX_HEIGHT = 256;
-const MENU_MIN_HEIGHT = 120;
 const VIEWPORT_PADDING = 8;
 const OPTION_HEIGHT = 36;
 
@@ -16,6 +15,8 @@ interface MenuLayout {
   maxHeight: number;
 }
 
+type MenuPlacement = "above" | "below";
+
 interface FormulaAutocompleteMenuProps {
   anchorRef: RefObject<HTMLElement | null>;
   result: FormulaAutocompleteResult | null;
@@ -25,24 +26,60 @@ interface FormulaAutocompleteMenuProps {
   onSelect: (index: number) => void;
 }
 
-function computeMenuLayout(anchor: HTMLElement, suggestionCount: number): MenuLayout {
+function getMenuMetrics(anchor: HTMLElement, suggestionCount: number): {
+  rect: DOMRect;
+  width: number;
+  contentHeight: number;
+  availableBelow: number;
+  availableAbove: number;
+} {
   const rect = anchor.getBoundingClientRect();
   const width = Math.min(MENU_WIDTH, Math.max(220, window.innerWidth - (VIEWPORT_PADDING * 2)));
-  const estimatedHeight = Math.min(
+  const contentHeight = Math.min(
     MENU_MAX_HEIGHT,
-    Math.max(MENU_MIN_HEIGHT, suggestionCount * OPTION_HEIGHT + 8),
+    Math.max(OPTION_HEIGHT + 8, suggestionCount * OPTION_HEIGHT + 8),
   );
   const availableBelow = Math.max(0, window.innerHeight - rect.bottom - VIEWPORT_PADDING);
   const availableAbove = Math.max(0, rect.top - VIEWPORT_PADDING);
-  const renderAbove = availableBelow < Math.min(estimatedHeight, 160) && availableAbove > availableBelow;
-  const maxHeight = Math.max(
-    Math.min(MENU_MIN_HEIGHT, estimatedHeight),
-    Math.min(
-      MENU_MAX_HEIGHT,
-      (renderAbove ? availableAbove : availableBelow) - MENU_OFFSET,
-    ),
+
+  return {
+    rect,
+    width,
+    contentHeight,
+    availableBelow,
+    availableAbove,
+  };
+}
+
+function getPreferredPlacement(anchor: HTMLElement, suggestionCount: number): MenuPlacement {
+  const { contentHeight, availableBelow, availableAbove } = getMenuMetrics(anchor, suggestionCount);
+  return availableBelow < Math.min(contentHeight, 160) && availableAbove > availableBelow
+    ? "above"
+    : "below";
+}
+
+function computeMenuLayout(
+  anchor: HTMLElement,
+  suggestionCount: number,
+  placement: MenuPlacement,
+): MenuLayout {
+  const {
+    rect,
+    width,
+    contentHeight,
+    availableBelow,
+    availableAbove,
+  } = getMenuMetrics(anchor, suggestionCount);
+  const renderAbove = placement === "above";
+  const availableInDirection = Math.max(
+    0,
+    (renderAbove ? availableAbove : availableBelow) - MENU_OFFSET,
   );
-  const menuHeight = Math.min(estimatedHeight, maxHeight);
+  const maxHeight = Math.max(
+    Math.min(contentHeight, OPTION_HEIGHT + 8),
+    Math.min(MENU_MAX_HEIGHT, availableInDirection),
+  );
+  const menuHeight = Math.min(contentHeight, maxHeight);
   const left = Math.min(
     window.innerWidth - width - VIEWPORT_PADDING,
     Math.max(VIEWPORT_PADDING, rect.left),
@@ -68,9 +105,12 @@ export function FormulaAutocompleteMenu({
   onSelect,
 }: FormulaAutocompleteMenuProps) {
   const [layout, setLayout] = useState<MenuLayout | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const placementRef = useRef<MenuPlacement | null>(null);
 
   useLayoutEffect(() => {
     if (!visible || !result || typeof window === "undefined") {
+      placementRef.current = null;
       setLayout(null);
       return;
     }
@@ -81,7 +121,10 @@ export function FormulaAutocompleteMenu({
         setLayout(null);
         return;
       }
-      setLayout(computeMenuLayout(anchor, result.suggestions.length));
+      if (placementRef.current === null) {
+        placementRef.current = getPreferredPlacement(anchor, result.suggestions.length);
+      }
+      setLayout(computeMenuLayout(anchor, result.suggestions.length, placementRef.current));
     };
 
     updateLayout();
@@ -101,12 +144,24 @@ export function FormulaAutocompleteMenu({
     };
   }, [anchorRef, result, visible]);
 
+  useEffect(() => {
+    if (!visible || !result) return;
+
+    requestAnimationFrame(() => {
+      const selected = menuRef.current?.querySelector<HTMLElement>('[role="option"][aria-selected="true"]');
+      if (selected && typeof selected.scrollIntoView === "function") {
+        selected.scrollIntoView({ block: "nearest" });
+      }
+    });
+  }, [activeIndex, result, visible]);
+
   if (!visible || !result || !layout || typeof document === "undefined") {
     return null;
   }
 
   return createPortal(
     <div
+      ref={menuRef}
       data-testid="formula-autocomplete-menu"
       role="listbox"
       aria-label="Formula suggestions"

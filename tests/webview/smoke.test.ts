@@ -617,3 +617,123 @@ test("supports arrow navigation and escape dismissal in the autocomplete menu", 
     );
   }
 }, 20_000);
+
+test("snaps the narrowed autocomplete results to the matching entry", async () => {
+  await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="grid-root"]'))`,
+      "true",
+    );
+
+    await view.click('input[aria-label="Name box"]');
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('aria-label') ?? ''`,
+      "Name box",
+    );
+    await view.evaluate(`(() => {
+      const input = document.querySelector('input[aria-label="Name box"]');
+      if (!(input instanceof HTMLInputElement)) {
+        throw new Error('Missing name box input');
+      }
+
+      input.focus();
+      input.value = '';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await view.type("Sales");
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `(() => {
+        const input = document.querySelector('[data-testid="active-cell-label"]');
+        return input instanceof HTMLInputElement ? input.value : '';
+      })()`,
+      "Sales",
+    );
+
+    await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) {
+        throw new Error('Missing grid root');
+      }
+
+      grid.focus();
+    })()`);
+    for (let index = 0; index < 28; index += 1) {
+      await pressKey(view, "ArrowDown");
+    }
+    await pressKey(view, "ArrowRight");
+    await waitForExpression(
+      view,
+      `(() => {
+        const input = document.querySelector('[data-testid="active-cell-label"]');
+        return input instanceof HTMLInputElement ? input.value : '';
+      })()`,
+      "B29",
+    );
+
+    await pressKey(view, "=");
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('aria-label') ?? ''`,
+      "Cell editor",
+    );
+
+    await view.type("sum(s");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="formula-autocomplete-menu"]'))`,
+      "true",
+    );
+
+    await view.type("a");
+    await waitForExpression(
+      view,
+      `(() => {
+        const options = Array.from(document.querySelectorAll('[data-testid^="formula-autocomplete-option-"]'));
+        const selected = options.find((option) => option.getAttribute('aria-selected') === 'true');
+        const label = selected?.querySelector('span')?.textContent ?? '';
+        return JSON.stringify({
+          count: options.length,
+          label,
+        });
+      })()`,
+      '{"count":1,"label":"Sales"}',
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const menu = document.querySelector('[data-testid="formula-autocomplete-menu"]');
+        const editor = document.querySelector('textarea[aria-label="Cell editor"]');
+        if (!(menu instanceof HTMLElement) || !(editor instanceof HTMLTextAreaElement)) {
+          return '';
+        }
+
+        const menuRect = menu.getBoundingClientRect();
+        const editorRect = editor.getBoundingClientRect();
+        return JSON.stringify({
+          aboveEditor: menuRect.bottom <= (editorRect.top + 8),
+          snappedToEditor: Math.abs(menuRect.bottom - editorRect.top) <= 8,
+        });
+      })()`,
+      '{"aboveEditor":true,"snappedToEditor":true}',
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-autocomplete-narrowing-failure");
+    throw new Error(
+      `Bun WebView autocomplete narrowing test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);

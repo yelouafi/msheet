@@ -841,6 +841,49 @@ describe("Spreadsheet DOM interactions", () => {
     expect(useSpreadsheetStore.getState().editValue).toBe("=su");
   });
 
+  it("snaps the active autocomplete entry into view when the query narrows", async () => {
+    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+      configurable: true,
+      writable: true,
+      value: scrollIntoView,
+    });
+
+    try {
+      const user = userEvent.setup();
+      const { container } = render(<Spreadsheet />);
+      const grid = getGrid(container);
+
+      act(() => {
+        expect(useSpreadsheetStore.getState().defineNamedRange("Sales")).toBe(true);
+      });
+
+      grid.focus();
+      await user.keyboard("=sum(s");
+
+      await waitFor(() => {
+        expect(getFormulaAutocompleteMenu(container)).toBeInstanceOf(HTMLDivElement);
+      });
+
+      scrollIntoView.mockClear();
+
+      await user.keyboard("a");
+
+      await waitFor(() => {
+        const salesOption = within(getFormulaAutocompleteMenu(container)).getByText("Sales").closest('[role="option"]');
+        expect(salesOption?.getAttribute("aria-selected")).toBe("true");
+        expect(scrollIntoView).toHaveBeenCalled();
+      });
+    } finally {
+      Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+        configurable: true,
+        writable: true,
+        value: originalScrollIntoView,
+      });
+    }
+  });
+
   it("expands the row after committing a multiline edit", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
