@@ -186,7 +186,6 @@ export const MATRIX_ALGEBRA_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "mmult",
     canonicalName: "MMULT",
     category: "array",
-    localizedNames: { en: ["MMULT"], fr: ["PRODUITMAT"] },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
 
@@ -227,7 +226,6 @@ export const MATRIX_ALGEBRA_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "mdeterm",
     canonicalName: "MDETERM",
     category: "math",
-    localizedNames: { en: ["MDETERM"], fr: ["DETERMAT"] },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
 
@@ -251,7 +249,6 @@ export const MATRIX_ALGEBRA_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "minverse",
     canonicalName: "MINVERSE",
     category: "array",
-    localizedNames: { en: ["MINVERSE"], fr: ["INVERSEMAT"] },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
 

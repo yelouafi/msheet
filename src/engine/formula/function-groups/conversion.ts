@@ -280,7 +280,6 @@ function makeBaseConverter(
       id,
       canonicalName,
       category: "conversion",
-      localizedNames: { en: [canonicalName] },
       parameters: [
         fromBase === 10 ? { kind: "truncated" } : {},
         { optional: true },
@@ -307,7 +306,6 @@ export const CONVERSION_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "numbervalue",
       canonicalName: "NUMBERVALUE",
       category: "conversion",
-      localizedNames: { en: ["NUMBERVALUE"] },
       parameters: [
         {},
         { optional: true, defaultValue: "." },
@@ -386,10 +384,6 @@ export const CONVERSION_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "base",
       canonicalName: "BASE",
       category: "conversion",
-      localizedNames: {
-        en: ["BASE"],
-        fr: ["BASE"],
-      },
       parameters: [
         { kind: "truncated" },
         { kind: "count" },
@@ -422,10 +416,6 @@ export const CONVERSION_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "decimal",
       canonicalName: "DECIMAL",
       category: "conversion",
-      localizedNames: {
-        en: ["DECIMAL"],
-        fr: ["DECIMAL"],
-      },
       parameters: [{}, { kind: "count" }],
     },
     ([textValue, radix], ctx) => {
@@ -456,10 +446,6 @@ export const CONVERSION_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "value",
       canonicalName: "VALUE",
       category: "conversion",
-      localizedNames: {
-        en: ["VALUE"],
-        fr: ["CNUM"],
-      },
       parameters: [{}],
     },
     ([value], ctx) => parseScalarValue(value as CellValue, ctx),
@@ -469,10 +455,6 @@ export const CONVERSION_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "datevalue",
       canonicalName: "DATEVALUE",
       category: "conversion",
-      localizedNames: {
-        en: ["DATEVALUE"],
-        fr: ["DATEVAL"],
-      },
       parameters: [{}],
     },
     ([value], ctx) => {
@@ -487,10 +469,6 @@ export const CONVERSION_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "timevalue",
       canonicalName: "TIMEVALUE",
       category: "conversion",
-      localizedNames: {
-        en: ["TIMEVALUE"],
-        fr: ["TEMPSVAL"],
-      },
       parameters: [{}],
     },
     ([value], ctx) => {

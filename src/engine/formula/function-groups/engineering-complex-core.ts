@@ -323,10 +323,6 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "complex",
     canonicalName: "COMPLEX",
     category: "engineering",
-    localizedNames: {
-      en: ["COMPLEX"],
-      fr: ["COMPLEXE"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 2 || args.length > 3) {
         return new SpreadsheetError(ErrorType.VALUE);
@@ -376,10 +372,6 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "imreal",
     canonicalName: "IMREAL",
     category: "engineering",
-    localizedNames: {
-      en: ["IMREAL"],
-      fr: ["COMPLEXE.REEL"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const parsed = parseComplexArg(evaluate(args[0], ctx), ctx);
@@ -392,10 +384,6 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "imaginary",
     canonicalName: "IMAGINARY",
     category: "engineering",
-    localizedNames: {
-      en: ["IMAGINARY"],
-      fr: ["COMPLEXE.IMAGINAIRE"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const parsed = parseComplexArg(evaluate(args[0], ctx), ctx);
@@ -408,10 +396,6 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "imabs",
     canonicalName: "IMABS",
     category: "engineering",
-    localizedNames: {
-      en: ["IMABS"],
-      fr: ["COMPLEXE.MODULE"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const parsed = parseComplexArg(evaluate(args[0], ctx), ctx);
@@ -428,10 +412,6 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "imargument",
     canonicalName: "IMARGUMENT",
     category: "engineering",
-    localizedNames: {
-      en: ["IMARGUMENT"],
-      fr: ["COMPLEXE.ARGUMENT"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const parsed = parseComplexArg(evaluate(args[0], ctx), ctx);
@@ -447,10 +427,6 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "imconjugate",
     canonicalName: "IMCONJUGATE",
     category: "engineering",
-    localizedNames: {
-      en: ["IMCONJUGATE"],
-      fr: ["COMPLEXE.CONJUGUE"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const parsed = parseComplexArg(evaluate(args[0], ctx), ctx);
@@ -463,10 +439,6 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "imsum",
     canonicalName: "IMSUM",
     category: "engineering",
-    localizedNames: {
-      en: ["IMSUM"],
-      fr: ["COMPLEXE.SOMME"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
       let sumRe = 0;
@@ -495,10 +467,6 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "imsub",
     canonicalName: "IMSUB",
     category: "engineering",
-    localizedNames: {
-      en: ["IMSUB"],
-      fr: ["COMPLEXE.DIFFERENCE"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
       const a = parseComplexArg(evaluate(args[0], ctx), ctx);
@@ -526,10 +494,6 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "imexp",
     canonicalName: "IMEXP",
     category: "engineering",
-    localizedNames: {
-      en: ["IMEXP"],
-      fr: ["COMPLEXE.EXP"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       return unaryComplexImpl(evaluate(args[0], ctx), ctx, complexExp);
@@ -540,10 +504,6 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "imln",
     canonicalName: "IMLN",
     category: "engineering",
-    localizedNames: {
-      en: ["IMLN"],
-      fr: ["COMPLEXE.LN"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       return unaryComplexImpl(evaluate(args[0], ctx), ctx, complexLn);
@@ -554,10 +514,6 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "imlog10",
     canonicalName: "IMLOG10",
     category: "engineering",
-    localizedNames: {
-      en: ["IMLOG10"],
-      fr: ["COMPLEXE.LOG10"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const ln10 = Math.LN10;
@@ -573,10 +529,6 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "imlog2",
     canonicalName: "IMLOG2",
     category: "engineering",
-    localizedNames: {
-      en: ["IMLOG2"],
-      fr: ["COMPLEXE.LOG2"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const ln2 = Math.LN2;
@@ -592,10 +544,6 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "imsqrt",
     canonicalName: "IMSQRT",
     category: "engineering",
-    localizedNames: {
-      en: ["IMSQRT"],
-      fr: ["COMPLEXE.RACINE"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       return unaryComplexImpl(evaluate(args[0], ctx), ctx, (z) => {
@@ -618,10 +566,6 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "impower",
     canonicalName: "IMPOWER",
     category: "engineering",
-    localizedNames: {
-      en: ["IMPOWER"],
-      fr: ["COMPLEXE.PUISSANCE"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
       const zArg = evaluate(args[0], ctx);
@@ -661,10 +605,6 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "imdiv",
     canonicalName: "IMDIV",
     category: "engineering",
-    localizedNames: {
-      en: ["IMDIV"],
-      fr: ["COMPLEXE.DIV"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
       return binaryComplexImpl(
@@ -680,10 +620,6 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "improduct",
     canonicalName: "IMPRODUCT",
     category: "engineering",
-    localizedNames: {
-      en: ["IMPRODUCT"],
-      fr: ["COMPLEXE.PRODUIT"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
       let re = 1;
@@ -717,10 +653,6 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "imsin",
     canonicalName: "IMSIN",
     category: "engineering",
-    localizedNames: {
-      en: ["IMSIN"],
-      fr: ["COMPLEXE.SIN"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       return unaryComplexImpl(evaluate(args[0], ctx), ctx, (z) => ({
@@ -735,10 +667,6 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "imcos",
     canonicalName: "IMCOS",
     category: "engineering",
-    localizedNames: {
-      en: ["IMCOS"],
-      fr: ["COMPLEXE.COS"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       return unaryComplexImpl(evaluate(args[0], ctx), ctx, (z) => ({
@@ -753,10 +681,6 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "imtan",
     canonicalName: "IMTAN",
     category: "engineering",
-    localizedNames: {
-      en: ["IMTAN"],
-      fr: ["COMPLEXE.TAN"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       return unaryComplexImpl(evaluate(args[0], ctx), ctx, (z) => {
@@ -783,10 +707,6 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "imcot",
     canonicalName: "IMCOT",
     category: "engineering",
-    localizedNames: {
-      en: ["IMCOT"],
-      fr: ["COMPLEXE.COT"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       return unaryComplexImpl(evaluate(args[0], ctx), ctx, (z) => {
@@ -813,10 +733,6 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "imcsc",
     canonicalName: "IMCSC",
     category: "engineering",
-    localizedNames: {
-      en: ["IMCSC"],
-      fr: ["COMPLEXE.CSC"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       return unaryComplexImpl(evaluate(args[0], ctx), ctx, (z) => {
@@ -836,10 +752,6 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "imsec",
     canonicalName: "IMSEC",
     category: "engineering",
-    localizedNames: {
-      en: ["IMSEC"],
-      fr: ["COMPLEXE.SEC"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       return unaryComplexImpl(evaluate(args[0], ctx), ctx, (z) => {
@@ -863,10 +775,6 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "imsinh",
     canonicalName: "IMSINH",
     category: "engineering",
-    localizedNames: {
-      en: ["IMSINH"],
-      fr: ["COMPLEXE.SINH"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       return unaryComplexImpl(evaluate(args[0], ctx), ctx, (z) => ({
@@ -881,10 +789,6 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "imcosh",
     canonicalName: "IMCOSH",
     category: "engineering",
-    localizedNames: {
-      en: ["IMCOSH"],
-      fr: ["COMPLEXE.COSH"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       return unaryComplexImpl(evaluate(args[0], ctx), ctx, (z) => ({
@@ -899,10 +803,6 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "imtanh",
     canonicalName: "IMTANH",
     category: "engineering",
-    localizedNames: {
-      en: ["IMTANH"],
-      fr: ["COMPLEXE.TANH"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       return unaryComplexImpl(evaluate(args[0], ctx), ctx, (z) => {
@@ -928,10 +828,6 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "imcoth",
     canonicalName: "IMCOTH",
     category: "engineering",
-    localizedNames: {
-      en: ["IMCOTH"],
-      fr: ["COMPLEXE.COTH"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       return unaryComplexImpl(evaluate(args[0], ctx), ctx, (z) => {
@@ -957,10 +853,6 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "imcsch",
     canonicalName: "IMCSCH",
     category: "engineering",
-    localizedNames: {
-      en: ["IMCSCH"],
-      fr: ["COMPLEXE.CSCH"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       return unaryComplexImpl(evaluate(args[0], ctx), ctx, (z) => {
@@ -979,10 +871,6 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "imsech",
     canonicalName: "IMSECH",
     category: "engineering",
-    localizedNames: {
-      en: ["IMSECH"],
-      fr: ["COMPLEXE.SECH"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       return unaryComplexImpl(evaluate(args[0], ctx), ctx, (z) => {

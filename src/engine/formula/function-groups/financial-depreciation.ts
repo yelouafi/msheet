@@ -381,10 +381,6 @@ export const FINANCIAL_DEPRECIATION_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "db",
       canonicalName: "DB",
       category: "financial",
-      localizedNames: {
-        en: ["DB"],
-        fr: ["DB"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "approx-number" },
@@ -410,10 +406,6 @@ export const FINANCIAL_DEPRECIATION_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "ddb",
       canonicalName: "DDB",
       category: "financial",
-      localizedNames: {
-        en: ["DDB"],
-        fr: ["DDB"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "approx-number" },
@@ -438,10 +430,6 @@ export const FINANCIAL_DEPRECIATION_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "vdb",
     canonicalName: "VDB",
     category: "financial",
-    localizedNames: {
-      en: ["VDB"],
-      fr: ["VDB"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 5 || args.length > 7) {
         return new SpreadsheetError(ErrorType.VALUE);
@@ -488,10 +476,6 @@ export const FINANCIAL_DEPRECIATION_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "amordegrc",
       canonicalName: "AMORDEGRC",
       category: "financial",
-      localizedNames: {
-        en: ["AMORDEGRC"],
-        fr: ["AMORDEGRC"],
-      },
       parameters: [
         { kind: "strict-approx-number" },
         {},
@@ -522,10 +506,6 @@ export const FINANCIAL_DEPRECIATION_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "amorlinc",
       canonicalName: "AMORLINC",
       category: "financial",
-      localizedNames: {
-        en: ["AMORLINC"],
-        fr: ["AMORLINC"],
-      },
       parameters: [
         { kind: "strict-approx-number" },
         {},

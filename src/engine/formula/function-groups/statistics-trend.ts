@@ -1593,12 +1593,7 @@ export const STATISTICS_TREND_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
     id: "forecast",
     canonicalName: "FORECAST",
-    aliases: ["FORECAST.LINEAR"],
     category: "statistics",
-    localizedNames: {
-      en: ["FORECAST", "FORECAST.LINEAR"],
-      fr: ["FORECAST", "FORECAST.LINEAR", "PREVISION", "PREVISION.LINEAIRE"],
-    },
     impl(args, ctx, evaluate) {
       return runForecast(args, ctx, evaluate);
     },
@@ -1609,10 +1604,6 @@ export const STATISTICS_TREND_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "forecast.ets",
     canonicalName: "FORECAST.ETS",
     category: "statistics",
-    localizedNames: {
-      en: ["FORECAST.ETS"],
-      fr: ["FORECAST.ETS", "PREVISION.ETS"],
-    },
     impl(args, ctx, evaluate) {
       return runForecastEts(args, ctx, evaluate);
     },
@@ -1623,10 +1614,6 @@ export const STATISTICS_TREND_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "forecast.ets.confint",
     canonicalName: "FORECAST.ETS.CONFINT",
     category: "statistics",
-    localizedNames: {
-      en: ["FORECAST.ETS.CONFINT"],
-      fr: ["FORECAST.ETS.CONFINT", "PREVISION.ETS.INTERVALLE.CONFIANCE"],
-    },
     impl(args, ctx, evaluate) {
       return runForecastEtsConfint(args, ctx, evaluate);
     },
@@ -1637,10 +1624,6 @@ export const STATISTICS_TREND_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "forecast.ets.seasonality",
     canonicalName: "FORECAST.ETS.SEASONALITY",
     category: "statistics",
-    localizedNames: {
-      en: ["FORECAST.ETS.SEASONALITY"],
-      fr: ["FORECAST.ETS.SEASONALITY", "PREVISION.ETS.CARACTERESAISONNIER"],
-    },
     impl(args, ctx, evaluate) {
       return runForecastEtsSeasonality(args, ctx, evaluate);
     },
@@ -1651,10 +1634,6 @@ export const STATISTICS_TREND_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "forecast.ets.stat",
     canonicalName: "FORECAST.ETS.STAT",
     category: "statistics",
-    localizedNames: {
-      en: ["FORECAST.ETS.STAT"],
-      fr: ["FORECAST.ETS.STAT", "PREVISION.ETS.STAT"],
-    },
     impl(args, ctx, evaluate) {
       return runForecastEtsStat(args, ctx, evaluate);
     },
@@ -1665,10 +1644,6 @@ export const STATISTICS_TREND_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "linest",
     canonicalName: "LINEST",
     category: "statistics",
-    localizedNames: {
-      en: ["LINEST"],
-      fr: ["LINEST", "DROITEREG"],
-    },
     impl(args, ctx, evaluate) {
       return runLinestCore(
         args,
@@ -1685,10 +1660,6 @@ export const STATISTICS_TREND_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "logest",
     canonicalName: "LOGEST",
     category: "statistics",
-    localizedNames: {
-      en: ["LOGEST"],
-      fr: ["LOGEST", "LOGREG"],
-    },
     impl(args, ctx, evaluate) {
       return runLinestCore(args, ctx, evaluate, logTransform, expInverse);
     },
@@ -1699,10 +1670,6 @@ export const STATISTICS_TREND_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "trend",
     canonicalName: "TREND",
     category: "statistics",
-    localizedNames: {
-      en: ["TREND"],
-      fr: ["TREND", "TENDANCE"],
-    },
     impl(args, ctx, evaluate) {
       return runTrendCore(
         args,
@@ -1719,10 +1686,6 @@ export const STATISTICS_TREND_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "growth",
     canonicalName: "GROWTH",
     category: "statistics",
-    localizedNames: {
-      en: ["GROWTH"],
-      fr: ["GROWTH", "CROISSANCE"],
-    },
     impl(args, ctx, evaluate) {
       return runTrendCore(args, ctx, evaluate, logTransform, expInverse);
     },

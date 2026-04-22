@@ -67,10 +67,6 @@ export const FORMATTING_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "TEXT",
       canonicalName: "TEXT",
       category: "text",
-      localizedNames: {
-        en: ["TEXT"],
-        fr: ["TEXTE"],
-      },
       parameters: [{ kind: "approx-number" }, { kind: "scalar" }],
       propagateErrors: false,
     },
@@ -87,10 +83,6 @@ export const FORMATTING_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "DOLLAR",
       canonicalName: "DOLLAR",
       category: "text",
-      localizedNames: {
-        en: ["DOLLAR"],
-        fr: ["FRANC"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "count", optional: true, defaultValue: 2 },
@@ -106,10 +98,6 @@ export const FORMATTING_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "FIXED",
       canonicalName: "FIXED",
       category: "text",
-      localizedNames: {
-        en: ["FIXED"],
-        fr: ["CTXT"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "count", optional: true, defaultValue: 2 },

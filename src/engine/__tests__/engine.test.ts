@@ -335,6 +335,15 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 0, 2)).toBe(30);
   });
 
+  it("canonicalizes English function aliases on storage", () => {
+    engine.setCellInput(sheetId, 0, 0, "10");
+    engine.setCellInput(sheetId, 0, 1, "20");
+    engine.setCellInput(sheetId, 0, 2, "=AVG(A1:B1)");
+
+    expect(engine.getCellData(sheetId, 0, 2)?.input).toBe("=AVERAGE(A1:B1)");
+    expect(cellValue(engine, sheetId, 0, 2)).toBe(15);
+  });
+
   it("canonicalizes localized French formulas on storage", () => {
     const localizedEngine = createEngine({ locale: "fr-FR" });
     const localizedSheetId = firstSheetId(localizedEngine);

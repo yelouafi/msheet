@@ -865,10 +865,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "arabic",
       canonicalName: "ARABIC",
       category: "text",
-      localizedNames: {
-        en: ["ARABIC"],
-        fr: ["CHIFFRE.ARABE"],
-      },
       parameters: [{ kind: "scalar" }],
     },
     ([value], ctx) => {
@@ -883,10 +879,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "unichar",
       canonicalName: "UNICHAR",
       category: "text",
-      localizedNames: {
-        en: ["UNICHAR"],
-        fr: ["UNICHAR"],
-      },
       parameters: [{ kind: "scalar" }],
     },
     ([value], ctx) => {
@@ -911,10 +903,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "unicode",
       canonicalName: "UNICODE",
       category: "text",
-      localizedNames: {
-        en: ["UNICODE"],
-        fr: ["UNICODE"],
-      },
       parameters: [{ kind: "scalar" }],
     },
     ([value], ctx) => {
@@ -941,10 +929,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "char",
       canonicalName: "CHAR",
       category: "text",
-      localizedNames: {
-        en: ["CHAR"],
-        fr: ["CHAR"],
-      },
       parameters: [{ kind: "count" }],
     },
     ([value]) => {
@@ -958,10 +942,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "code",
       canonicalName: "CODE",
       category: "text",
-      localizedNames: {
-        en: ["CODE"],
-        fr: ["CODE"],
-      },
       parameters: [{ kind: "scalar" }],
     },
     ([value], ctx) => {
@@ -974,11 +954,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "concatenate",
     canonicalName: "CONCATENATE",
     category: "text",
-    aliases: ["CONCAT"],
-    localizedNames: {
-      en: ["CONCATENATE"],
-      fr: ["CONCATENER"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
       const parts: string[] = [];
@@ -998,10 +973,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "textjoin",
     canonicalName: "TEXTJOIN",
     category: "text",
-    localizedNames: {
-      en: ["TEXTJOIN"],
-      fr: ["JOINDRE.TEXTE"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 3) return new SpreadsheetError(ErrorType.VALUE);
       const delimiter = evaluate(args[0], ctx);
@@ -1027,10 +998,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "textbefore",
     canonicalName: "TEXTBEFORE",
     category: "text",
-    localizedNames: {
-      en: ["TEXTBEFORE"],
-      fr: ["TEXTEAVANT"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 2 || args.length > 6) return new SpreadsheetError(ErrorType.VALUE);
       const text = evaluate(args[0], ctx);
@@ -1055,10 +1022,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "textafter",
     canonicalName: "TEXTAFTER",
     category: "text",
-    localizedNames: {
-      en: ["TEXTAFTER"],
-      fr: ["TEXTEAPRES"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 2 || args.length > 6) return new SpreadsheetError(ErrorType.VALUE);
       const text = evaluate(args[0], ctx);
@@ -1084,10 +1047,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "left",
       canonicalName: "LEFT",
       category: "text",
-      localizedNames: {
-        en: ["LEFT"],
-        fr: ["GAUCHE"],
-      },
     },
     (sourceText, count) => {
       if (count < 0) return new SpreadsheetError(ErrorType.VALUE);
@@ -1100,10 +1059,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "right",
       canonicalName: "RIGHT",
       category: "text",
-      localizedNames: {
-        en: ["RIGHT"],
-        fr: ["DROITE"],
-      },
     },
     (sourceText, count) => {
       if (count < 0) return new SpreadsheetError(ErrorType.VALUE);
@@ -1117,10 +1072,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "mid",
       canonicalName: "MID",
       category: "text",
-      localizedNames: {
-        en: ["MID"],
-        fr: ["STXT"],
-      },
     },
     (sourceText, startIndex, count) => {
       if (startIndex < 1 || count < 0) return new SpreadsheetError(ErrorType.VALUE);
@@ -1132,10 +1083,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "len",
       canonicalName: "LEN",
       category: "text",
-      localizedNames: {
-        en: ["LEN"],
-        fr: ["NBCAR"],
-      },
     },
     (text, ctx) => ctx.numeric.fromNumber(splitExcelChars(text).length),
   ),
@@ -1144,10 +1091,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "clean",
       canonicalName: "CLEAN",
       category: "text",
-      localizedNames: {
-        en: ["CLEAN"],
-        fr: ["CLEAN"],
-      },
     },
     (text) => text.replace(/[\x00-\x1F]/g, ""),
   ),
@@ -1156,10 +1099,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "trim",
       canonicalName: "TRIM",
       category: "text",
-      localizedNames: {
-        en: ["TRIM"],
-        fr: ["SUPPRESPACE"],
-      },
     },
     // Excel TRIM only targets ASCII space (U+0020). It does not remove
     // non-breaking spaces (U+00A0) or other Unicode whitespace characters.
@@ -1170,10 +1109,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "exact",
       canonicalName: "EXACT",
       category: "text",
-      localizedNames: {
-        en: ["EXACT"],
-        fr: ["EXACT"],
-      },
       parameters: [{ kind: "scalar" }, { kind: "scalar" }],
     },
     ([left, right], ctx) => {
@@ -1192,10 +1127,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "substitute",
     canonicalName: "SUBSTITUTE",
     category: "text",
-    localizedNames: {
-      en: ["SUBSTITUTE"],
-      fr: ["SUBSTITUE"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length === 3) return substituteAllImplementation(args, ctx, evaluate);
       if (args.length === 4) return substituteOccurrenceImplementation(args, ctx, evaluate);
@@ -1207,10 +1138,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "replace",
       canonicalName: "REPLACE",
       category: "text",
-      localizedNames: {
-        en: ["REPLACE"],
-        fr: ["REMPLACE"],
-      },
       parameters: [
         { kind: "scalar" },
         { kind: "count" },
@@ -1236,10 +1163,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "find",
       canonicalName: "FIND",
       category: "text",
-      localizedNames: {
-        en: ["FIND"],
-        fr: ["TROUVE"],
-      },
       parameters: [
         { kind: "scalar" },
         { kind: "scalar" },
@@ -1262,10 +1185,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "search",
       canonicalName: "SEARCH",
       category: "text",
-      localizedNames: {
-        en: ["SEARCH"],
-        fr: ["CHERCHE"],
-      },
       parameters: [
         { kind: "scalar" },
         { kind: "scalar" },
@@ -1287,10 +1206,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "proper",
       canonicalName: "PROPER",
       category: "text",
-      localizedNames: {
-        en: ["PROPER"],
-        fr: ["NOMPROPRE"],
-      },
     },
     (text) => toProperCase(text),
   ),
@@ -1299,10 +1214,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "rept",
       canonicalName: "REPT",
       category: "text",
-      localizedNames: {
-        en: ["REPT"],
-        fr: ["REPT"],
-      },
       parameters: [{ kind: "scalar" }, { kind: "count" }],
     },
     ([value, repeatCount], ctx) => {
@@ -1320,10 +1231,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "upper",
       canonicalName: "UPPER",
       category: "text",
-      localizedNames: {
-        en: ["UPPER"],
-        fr: ["MAJUSCULE"],
-      },
     },
     (text) => text.toUpperCase(),
   ),
@@ -1332,10 +1239,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "lower",
       canonicalName: "LOWER",
       category: "text",
-      localizedNames: {
-        en: ["LOWER"],
-        fr: ["MINUSCULE"],
-      },
     },
     (text) => text.toLowerCase(),
   ),
@@ -1344,10 +1247,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "roman",
       canonicalName: "ROMAN",
       category: "text",
-      localizedNames: {
-        en: ["ROMAN"],
-        fr: ["ROMAIN"],
-      },
       parameters: [
         { kind: "count" },
         { kind: "scalar", optional: true, defaultValue: 0 },
@@ -1366,10 +1265,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "t",
       canonicalName: "T",
       category: "text",
-      localizedNames: {
-        en: ["T"],
-        fr: ["T"],
-      },
       parameters: [{ kind: "scalar" }],
     },
     ([value]) => typeof value === "string" ? value : "",
@@ -1378,10 +1273,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "textsplit",
     canonicalName: "TEXTSPLIT",
     category: "text",
-    localizedNames: {
-      en: ["TEXTSPLIT"],
-      fr: ["TEXTSPLIT"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 2 || args.length > 6) return new SpreadsheetError(ErrorType.VALUE);
       const textValue = evaluate(args[0], ctx);
@@ -1437,10 +1328,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "valuetotext",
     canonicalName: "VALUETOTEXT",
     category: "text",
-    localizedNames: {
-      en: ["VALUETOTEXT"],
-      fr: ["VALUETOTEXT"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
@@ -1469,10 +1356,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "arraytotext",
     canonicalName: "ARRAYTOTEXT",
     category: "text",
-    localizedNames: {
-      en: ["ARRAYTOTEXT"],
-      fr: ["ARRAYTOTEXT"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 1 || args.length > 2) return new SpreadsheetError(ErrorType.VALUE);
       const arrayArg = evaluate(args[0], ctx);
@@ -1517,10 +1400,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "regexextract",
     canonicalName: "REGEXEXTRACT",
     category: "text",
-    localizedNames: {
-      en: ["REGEXEXTRACT"],
-      fr: ["REGEXEXTRACT"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 2 || args.length > 4) return new SpreadsheetError(ErrorType.VALUE);
       const textValue = evaluate(args[0], ctx);
@@ -1627,10 +1506,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "regexreplace",
     canonicalName: "REGEXREPLACE",
     category: "text",
-    localizedNames: {
-      en: ["REGEXREPLACE"],
-      fr: ["REGEXREPLACE"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 3 || args.length > 5) return new SpreadsheetError(ErrorType.VALUE);
       const textValue = evaluate(args[0], ctx);
@@ -1713,10 +1588,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "regextest",
     canonicalName: "REGEXTEST",
     category: "text",
-    localizedNames: {
-      en: ["REGEXTEST"],
-      fr: ["REGEXTEST"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 2 || args.length > 3) return new SpreadsheetError(ErrorType.VALUE);
       const textValue = evaluate(args[0], ctx);
@@ -1748,10 +1619,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "regexmatch",
     canonicalName: "REGEXMATCH",
     category: "text",
-    localizedNames: {
-      en: ["REGEXMATCH"],
-      fr: ["REGEXMATCH"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
       const textValue = evaluate(args[0], ctx);
@@ -1777,10 +1644,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "bahttext",
       canonicalName: "BAHTTEXT",
       category: "text",
-      localizedNames: {
-        en: ["BAHTTEXT"],
-        fr: ["BAHTTEXT"],
-      },
       parameters: [{ kind: "scalar" }],
     },
     ([value], ctx) => {

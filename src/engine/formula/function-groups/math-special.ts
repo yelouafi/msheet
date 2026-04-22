@@ -136,7 +136,6 @@ export const MATH_SPECIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "erf",
     canonicalName: "ERF",
     category: "math",
-    localizedNames: { en: ["ERF"], fr: ["ERF"] },
     impl: (args, ctx, evaluate) => {
       if (args.length === 1) return unaryErfImplementation(args, ctx, evaluate);
       if (args.length === 2) return binaryErfImplementation(args, ctx, evaluate);
@@ -150,7 +149,6 @@ export const MATH_SPECIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "erf.precise",
       canonicalName: "ERF.PRECISE",
       category: "math",
-      localizedNames: { en: ["ERF.PRECISE"], fr: ["ERF.PRECISE"] },
     },
     (value, ctx) => ctx.numeric.fromNumber(erf(value)),
   ),
@@ -161,7 +159,6 @@ export const MATH_SPECIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "erfc",
       canonicalName: "ERFC",
       category: "math",
-      localizedNames: { en: ["ERFC"], fr: ["ERFC"] },
     },
     (value, ctx) => ctx.numeric.fromNumber(erfc(value)),
   ),
@@ -172,7 +169,6 @@ export const MATH_SPECIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "erfc.precise",
       canonicalName: "ERFC.PRECISE",
       category: "math",
-      localizedNames: { en: ["ERFC.PRECISE"], fr: ["ERFC.PRECISE"] },
     },
     (value, ctx) => ctx.numeric.fromNumber(erfc(value)),
   ),
@@ -183,7 +179,6 @@ export const MATH_SPECIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "gammaln",
       canonicalName: "GAMMALN",
       category: "math",
-      localizedNames: { en: ["GAMMALN"], fr: ["LOI.GAMMA.LN"] },
     },
     (value, ctx) => {
       const result = gammaln(value);
@@ -198,7 +193,6 @@ export const MATH_SPECIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "gammaln.precise",
       canonicalName: "GAMMALN.PRECISE",
       category: "math",
-      localizedNames: { en: ["GAMMALN.PRECISE"], fr: ["GAMMALN.PRECISE"] },
     },
     (value, ctx) => {
       const result = gammaln(value);

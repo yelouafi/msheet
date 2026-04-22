@@ -2036,10 +2036,6 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "choose",
     canonicalName: "CHOOSE",
     category: "lookup",
-    localizedNames: {
-      en: ["CHOOSE"],
-      fr: ["CHOISIR"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 2) return new SpreadsheetError(ErrorType.VALUE);
       const index = getCountArg(evaluate(args[0], ctx), ctx);
@@ -2054,10 +2050,6 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "row",
     canonicalName: "ROW",
     category: "lookup",
-    localizedNames: {
-      en: ["ROW"],
-      fr: ["LIGNE"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length > 1) return new SpreadsheetError(ErrorType.VALUE);
       if (args.length === 0) {
@@ -2083,10 +2075,6 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "rows",
     canonicalName: "ROWS",
     category: "lookup",
-    localizedNames: {
-      en: ["ROWS"],
-      fr: ["LIGNES"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const ref = resolveArrayLikeOperand(args[0], ctx, evaluate);
@@ -2097,10 +2085,6 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "column",
     canonicalName: "COLUMN",
     category: "lookup",
-    localizedNames: {
-      en: ["COLUMN"],
-      fr: ["COLONNE"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length > 1) return new SpreadsheetError(ErrorType.VALUE);
       if (args.length === 0) {
@@ -2128,10 +2112,6 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "columns",
     canonicalName: "COLUMNS",
     category: "lookup",
-    localizedNames: {
-      en: ["COLUMNS"],
-      fr: ["COLONNES"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const ref = resolveArrayLikeOperand(args[0], ctx, evaluate);
@@ -2143,10 +2123,6 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
     canonicalName: "OFFSET",
     category: "lookup",
     volatile: true,
-    localizedNames: {
-      en: ["OFFSET"],
-      fr: ["DECALER"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 3 || args.length > 5) {
         return new SpreadsheetError(ErrorType.VALUE);
@@ -2196,10 +2172,6 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
     canonicalName: "INDIRECT",
     category: "lookup",
     volatile: true,
-    localizedNames: {
-      en: ["INDIRECT"],
-      fr: ["INDIRECT"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 1 || args.length > 2) {
         return new SpreadsheetError(ErrorType.VALUE);
@@ -2222,10 +2194,6 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "index",
     canonicalName: "INDEX",
     category: "lookup",
-    localizedNames: {
-      en: ["INDEX"],
-      fr: ["INDEX"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 2 || args.length > 3) {
         return new SpreadsheetError(ErrorType.VALUE);
@@ -2292,10 +2260,6 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
     canonicalName: "RANDARRAY",
     category: "array",
     volatile: true,
-    localizedNames: {
-      en: ["RANDARRAY"],
-      fr: ["RANDARRAY"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length > 5) {
         return new SpreadsheetError(ErrorType.VALUE);
@@ -2357,10 +2321,6 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "expand",
     canonicalName: "EXPAND",
     category: "array",
-    localizedNames: {
-      en: ["EXPAND"],
-      fr: ["EXPAND"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 2 || args.length > 4) {
         return new SpreadsheetError(ErrorType.VALUE);
@@ -2945,10 +2905,6 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "match",
     canonicalName: "MATCH",
     category: "lookup",
-    localizedNames: {
-      en: ["MATCH"],
-      fr: ["EQUIV"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 2 || args.length > 3) {
         return new SpreadsheetError(ErrorType.VALUE);
@@ -2976,10 +2932,6 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "vlookup",
       canonicalName: "VLOOKUP",
       category: "lookup",
-      localizedNames: {
-        en: ["VLOOKUP"],
-        fr: ["RECHERCHEV"],
-      },
       parameters: [
         { kind: "scalar" },
         { kind: "count" },
@@ -3024,10 +2976,6 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "hlookup",
       canonicalName: "HLOOKUP",
       category: "lookup",
-      localizedNames: {
-        en: ["HLOOKUP"],
-        fr: ["RECHERCHEH"],
-      },
       parameters: [
         { kind: "scalar" },
         { kind: "count" },
@@ -3071,10 +3019,6 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "xmatch",
     canonicalName: "XMATCH",
     category: "lookup",
-    localizedNames: {
-      en: ["XMATCH"],
-      fr: ["EQUIVX"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 2 || args.length > 4) {
         return new SpreadsheetError(ErrorType.VALUE);
@@ -3105,10 +3049,6 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "address",
       canonicalName: "ADDRESS",
       category: "lookup",
-      localizedNames: {
-        en: ["ADDRESS"],
-        fr: ["ADRESSE"],
-      },
       parameters: [
         { kind: "count" },
         { kind: "count" },
@@ -3140,10 +3080,6 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "munit",
     canonicalName: "MUNIT",
     category: "array",
-    localizedNames: {
-      en: ["MUNIT"],
-      fr: ["MUNIT"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) {
         return new SpreadsheetError(ErrorType.VALUE);
@@ -3173,10 +3109,6 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "trimrange",
     canonicalName: "TRIMRANGE",
     category: "array",
-    localizedNames: {
-      en: ["TRIMRANGE"],
-      fr: ["TRIMRANGE"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 1 || args.length > 3) {
         return new SpreadsheetError(ErrorType.VALUE);
@@ -3271,10 +3203,6 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "xlookup",
     canonicalName: "XLOOKUP",
     category: "lookup",
-    localizedNames: {
-      en: ["XLOOKUP"],
-      fr: ["RECHERCHEX"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 3 || args.length > 6) {
         return new SpreadsheetError(ErrorType.VALUE);

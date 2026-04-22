@@ -184,10 +184,6 @@ export const FINANCIAL_TVM_FOLLOW_ONS_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "ppmt",
       canonicalName: "PPMT",
       category: "financial",
-      localizedNames: {
-        en: ["PPMT"],
-        fr: ["PRINCPER"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "approx-number" },
@@ -226,10 +222,6 @@ export const FINANCIAL_TVM_FOLLOW_ONS_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "ipmt",
       canonicalName: "IPMT",
       category: "financial",
-      localizedNames: {
-        en: ["IPMT"],
-        fr: ["INTPER"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "approx-number" },
@@ -257,10 +249,6 @@ export const FINANCIAL_TVM_FOLLOW_ONS_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "ispmt",
       canonicalName: "ISPMT",
       category: "financial",
-      localizedNames: {
-        en: ["ISPMT"],
-        fr: ["ISPMT"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "approx-number" },
@@ -284,10 +272,6 @@ export const FINANCIAL_TVM_FOLLOW_ONS_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "effect",
       canonicalName: "EFFECT",
       category: "financial",
-      localizedNames: {
-        en: ["EFFECT"],
-        fr: ["TAUX.EFFECTIF"],
-      },
       parameters: [
         { kind: "strict-approx-number" },
         { kind: "strict-approx-number" },
@@ -307,10 +291,6 @@ export const FINANCIAL_TVM_FOLLOW_ONS_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "nominal",
       canonicalName: "NOMINAL",
       category: "financial",
-      localizedNames: {
-        en: ["NOMINAL"],
-        fr: ["TAUX.NOMINAL"],
-      },
       parameters: [
         { kind: "strict-approx-number" },
         { kind: "strict-approx-number" },
@@ -330,10 +310,6 @@ export const FINANCIAL_TVM_FOLLOW_ONS_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "pduration",
       canonicalName: "PDURATION",
       category: "financial",
-      localizedNames: {
-        en: ["PDURATION"],
-        fr: ["PDURATION"],
-      },
       parameters: [
         { kind: "strict-approx-number" },
         { kind: "strict-approx-number" },
@@ -352,10 +328,6 @@ export const FINANCIAL_TVM_FOLLOW_ONS_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "npv",
     canonicalName: "NPV",
     category: "financial",
-    localizedNames: {
-      en: ["NPV"],
-      fr: ["VAN"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 2) {
         return new SpreadsheetError(ErrorType.VALUE);
@@ -387,10 +359,6 @@ export const FINANCIAL_TVM_FOLLOW_ONS_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "rate",
       canonicalName: "RATE",
       category: "financial",
-      localizedNames: {
-        en: ["RATE"],
-        fr: ["TAUX"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "approx-number" },
@@ -451,10 +419,6 @@ export const FINANCIAL_TVM_FOLLOW_ONS_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "irr",
     canonicalName: "IRR",
     category: "financial",
-    localizedNames: {
-      en: ["IRR"],
-      fr: ["TRI"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 1 || args.length > 2) {
         return new SpreadsheetError(ErrorType.VALUE);
@@ -517,10 +481,6 @@ export const FINANCIAL_TVM_FOLLOW_ONS_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "mirr",
     canonicalName: "MIRR",
     category: "financial",
-    localizedNames: {
-      en: ["MIRR"],
-      fr: ["TRIM"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 3) return new SpreadsheetError(ErrorType.VALUE);
 
@@ -573,10 +533,6 @@ export const FINANCIAL_TVM_FOLLOW_ONS_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "xnpv",
     canonicalName: "XNPV",
     category: "financial",
-    localizedNames: {
-      en: ["XNPV"],
-      fr: ["VAN.PAIEMENTS"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 3) return new SpreadsheetError(ErrorType.VALUE);
 
@@ -607,10 +563,6 @@ export const FINANCIAL_TVM_FOLLOW_ONS_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "xirr",
     canonicalName: "XIRR",
     category: "financial",
-    localizedNames: {
-      en: ["XIRR"],
-      fr: ["TRI.PAIEMENTS"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 2 || args.length > 3) {
         return new SpreadsheetError(ErrorType.VALUE);
@@ -688,10 +640,6 @@ export const FINANCIAL_TVM_FOLLOW_ONS_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "cumipmt",
       canonicalName: "CUMIPMT",
       category: "financial",
-      localizedNames: {
-        en: ["CUMIPMT"],
-        fr: ["CUMUL.INTER"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "approx-number" },
@@ -720,10 +668,6 @@ export const FINANCIAL_TVM_FOLLOW_ONS_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "cumprinc",
       canonicalName: "CUMPRINC",
       category: "financial",
-      localizedNames: {
-        en: ["CUMPRINC"],
-        fr: ["CUMUL.PRINCPER"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "approx-number" },

@@ -236,11 +236,6 @@ const BINOM_DIST = defineVectorizedFormulaFunction(
     id: "binom.dist",
     canonicalName: "BINOM.DIST",
     category: "statistics",
-    aliases: ["BINOMDIST"],
-    localizedNames: {
-      en: ["BINOM.DIST", "BINOMDIST"],
-      fr: ["LOI.BINOMIALE.N", "LOI.BINOMIALE", "BINOM.DIST", "BINOMDIST"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
@@ -269,10 +264,6 @@ const BINOM_DIST_RANGE = defineVectorizedFormulaFunction(
     id: "binom.dist.range",
     canonicalName: "BINOM.DIST.RANGE",
     category: "statistics",
-    localizedNames: {
-      en: ["BINOM.DIST.RANGE"],
-      fr: ["LOI.BINOMIALE.N.PLAGE", "BINOM.DIST.RANGE"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
@@ -341,11 +332,6 @@ const BINOM_INV = defineVectorizedFormulaFunction(
     id: "binom.inv",
     canonicalName: "BINOM.INV",
     category: "statistics",
-    aliases: ["CRITBINOM"],
-    localizedNames: {
-      en: ["BINOM.INV", "CRITBINOM"],
-      fr: ["LOI.BINOMIALE.INVERSE", "BINOM.INV", "CRITBINOM"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
@@ -368,11 +354,6 @@ const EXPON_DIST = defineVectorizedFormulaFunction(
     id: "expon.dist",
     canonicalName: "EXPON.DIST",
     category: "statistics",
-    aliases: ["EXPONDIST"],
-    localizedNames: {
-      en: ["EXPON.DIST", "EXPONDIST"],
-      fr: ["LOI.EXPONENTIELLE.N", "LOI.EXPONENTIELLE", "EXPON.DIST", "EXPONDIST"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
@@ -400,10 +381,6 @@ const NORM_S_DIST = defineVectorizedFormulaFunction(
     id: "norm.s.dist",
     canonicalName: "NORM.S.DIST",
     category: "statistics",
-    localizedNames: {
-      en: ["NORM.S.DIST"],
-      fr: ["LOI.NORMALE.STANDARD.N", "NORM.S.DIST"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "approx-number" },
@@ -425,10 +402,6 @@ const NORMSDIST = defineVectorizedFormulaFunction(
     id: "normsdist",
     canonicalName: "NORMSDIST",
     category: "statistics",
-    localizedNames: {
-      en: ["NORMSDIST"],
-      fr: ["LOI.NORMALE.STANDARD", "NORMSDIST"],
-    },
     parameters: [{ kind: "strict-approx-number" }],
   },
   (args, ctx): CellValue => {
@@ -444,11 +417,6 @@ const NORM_S_INV = defineVectorizedFormulaFunction(
     id: "norm.s.inv",
     canonicalName: "NORM.S.INV",
     category: "statistics",
-    aliases: ["NORMSINV"],
-    localizedNames: {
-      en: ["NORM.S.INV", "NORMSINV"],
-      fr: ["LOI.NORMALE.STANDARD.INVERSE.N", "LOI.NORMALE.STANDARD.INVERSE", "NORM.S.INV", "NORMSINV"],
-    },
     parameters: [{ kind: "strict-approx-number" }],
   },
   (args, ctx): CellValue => {
@@ -466,11 +434,6 @@ const NORM_DIST = defineVectorizedFormulaFunction(
     id: "norm.dist",
     canonicalName: "NORM.DIST",
     category: "statistics",
-    aliases: ["NORMDIST"],
-    localizedNames: {
-      en: ["NORM.DIST", "NORMDIST"],
-      fr: ["LOI.NORMALE.N", "LOI.NORMALE", "NORM.DIST", "NORMDIST"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
@@ -498,11 +461,6 @@ const NORM_INV = defineVectorizedFormulaFunction(
     id: "norm.inv",
     canonicalName: "NORM.INV",
     category: "statistics",
-    aliases: ["NORMINV"],
-    localizedNames: {
-      en: ["NORM.INV", "NORMINV"],
-      fr: ["LOI.NORMALE.INVERSE.N", "LOI.NORMALE.INVERSE", "NORM.INV", "NORMINV"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
@@ -528,10 +486,6 @@ const GAUSS = defineVectorizedFormulaFunction(
     id: "gauss",
     canonicalName: "GAUSS",
     category: "statistics",
-    localizedNames: {
-      en: ["GAUSS"],
-      fr: ["GAUSS"],
-    },
     parameters: [{ kind: "strict-approx-number" }],
   },
   (args, ctx): CellValue => {
@@ -547,10 +501,6 @@ const PHI = defineVectorizedFormulaFunction(
     id: "phi",
     canonicalName: "PHI",
     category: "statistics",
-    localizedNames: {
-      en: ["PHI"],
-      fr: ["PHI"],
-    },
     parameters: [{ kind: "strict-approx-number" }],
   },
   (args, ctx): CellValue => {
@@ -569,11 +519,6 @@ const CONFIDENCE_NORM = defineVectorizedFormulaFunction(
     id: "confidence.norm",
     canonicalName: "CONFIDENCE.NORM",
     category: "statistics",
-    aliases: ["CONFIDENCE"],
-    localizedNames: {
-      en: ["CONFIDENCE.NORM", "CONFIDENCE"],
-      fr: ["INTERVALLE.CONFIANCE.NORMAL", "INTERVALLE.CONFIANCE", "CONFIDENCE.NORM", "CONFIDENCE"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
@@ -605,10 +550,6 @@ const CONFIDENCE_T = defineVectorizedFormulaFunction(
     id: "confidence.t",
     canonicalName: "CONFIDENCE.T",
     category: "statistics",
-    localizedNames: {
-      en: ["CONFIDENCE.T"],
-      fr: ["INTERVALLE.CONFIANCE.STUDENT", "CONFIDENCE.T"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
@@ -693,11 +634,6 @@ const Z_TEST: FormulaFunctionDefinition = {
   id: "z.test",
   canonicalName: "Z.TEST",
   category: "statistics",
-  aliases: ["ZTEST"],
-  localizedNames: {
-    en: ["Z.TEST", "ZTEST"],
-    fr: ["Z.TEST", "ZTEST"],
-  },
   impl: zTestImpl,
 };
 
@@ -707,11 +643,6 @@ const POISSON_DIST = defineVectorizedFormulaFunction(
     id: "poisson.dist",
     canonicalName: "POISSON.DIST",
     category: "statistics",
-    aliases: ["POISSON"],
-    localizedNames: {
-      en: ["POISSON.DIST", "POISSON"],
-      fr: ["LOI.POISSON.N", "LOI.POISSON", "POISSON.DIST", "POISSON"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
@@ -743,10 +674,6 @@ const GAMMA = defineVectorizedFormulaFunction(
     id: "gamma",
     canonicalName: "GAMMA",
     category: "statistics",
-    localizedNames: {
-      en: ["GAMMA"],
-      fr: ["GAMMA"],
-    },
     parameters: [{ kind: "strict-approx-number" }],
   },
   (args, ctx): CellValue => {
@@ -807,11 +734,6 @@ const GAMMA_DIST = defineVectorizedFormulaFunction(
     id: "gamma.dist",
     canonicalName: "GAMMA.DIST",
     category: "statistics",
-    aliases: ["GAMMADIST"],
-    localizedNames: {
-      en: ["GAMMA.DIST", "GAMMADIST"],
-      fr: ["LOI.GAMMA.N", "LOI.GAMMA", "GAMMA.DIST", "GAMMADIST"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
@@ -856,11 +778,6 @@ const GAMMA_INV = defineVectorizedFormulaFunction(
     id: "gamma.inv",
     canonicalName: "GAMMA.INV",
     category: "statistics",
-    aliases: ["GAMMAINV"],
-    localizedNames: {
-      en: ["GAMMA.INV", "GAMMAINV"],
-      fr: ["LOI.GAMMA.INVERSE.N", "LOI.GAMMA.INVERSE", "GAMMA.INV", "GAMMAINV"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
@@ -931,10 +848,6 @@ const BETA_DIST = defineVectorizedFormulaFunction(
     id: "beta.dist",
     canonicalName: "BETA.DIST",
     category: "statistics",
-    localizedNames: {
-      en: ["BETA.DIST"],
-      fr: ["LOI.BETA.N", "BETA.DIST"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
@@ -963,10 +876,6 @@ const BETADIST = defineVectorizedFormulaFunction(
     id: "betadist",
     canonicalName: "BETADIST",
     category: "statistics",
-    localizedNames: {
-      en: ["BETADIST"],
-      fr: ["LOI.BETA", "BETADIST"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
@@ -1020,11 +929,6 @@ const BETA_INV = defineVectorizedFormulaFunction(
     id: "beta.inv",
     canonicalName: "BETA.INV",
     category: "statistics",
-    aliases: ["BETAINV"],
-    localizedNames: {
-      en: ["BETA.INV", "BETAINV"],
-      fr: ["BETA.INVERSE.N", "BETA.INVERSE", "BETA.INV", "BETAINV"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
@@ -1089,10 +993,6 @@ const CHISQ_DIST = defineVectorizedFormulaFunction(
     id: "chisq.dist",
     canonicalName: "CHISQ.DIST",
     category: "statistics",
-    localizedNames: {
-      en: ["CHISQ.DIST"],
-      fr: ["LOI.KHIDEUX.N", "CHISQ.DIST"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "count" },
@@ -1116,11 +1016,6 @@ const CHISQ_DIST_RT = defineVectorizedFormulaFunction(
     id: "chisq.dist.rt",
     canonicalName: "CHISQ.DIST.RT",
     category: "statistics",
-    aliases: ["CHIDIST"],
-    localizedNames: {
-      en: ["CHISQ.DIST.RT", "CHIDIST"],
-      fr: ["LOI.KHIDEUX.DROITE", "CHISQ.DIST.RT", "LOI.KHIDEUX", "CHIDIST"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "count" },
@@ -1162,10 +1057,6 @@ const CHISQ_INV = defineVectorizedFormulaFunction(
     id: "chisq.inv",
     canonicalName: "CHISQ.INV",
     category: "statistics",
-    localizedNames: {
-      en: ["CHISQ.INV"],
-      fr: ["LOI.KHIDEUX.INVERSE.N", "CHISQ.INV"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "count" },
@@ -1187,11 +1078,6 @@ const CHISQ_INV_RT = defineVectorizedFormulaFunction(
     id: "chisq.inv.rt",
     canonicalName: "CHISQ.INV.RT",
     category: "statistics",
-    aliases: ["CHIINV"],
-    localizedNames: {
-      en: ["CHISQ.INV.RT", "CHIINV"],
-      fr: ["LOI.KHIDEUX.INVERSE.DROITE", "CHISQ.INV.RT", "LOI.KHIDEUX.INVERSE", "CHIINV"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "count" },
@@ -1330,11 +1216,6 @@ const CHISQ_TEST: FormulaFunctionDefinition = {
   id: "chisq.test",
   canonicalName: "CHISQ.TEST",
   category: "statistics",
-  aliases: ["CHITEST"],
-  localizedNames: {
-    en: ["CHISQ.TEST", "CHITEST"],
-    fr: ["CHISQ.TEST", "TEST.KHIDEUX", "CHITEST"],
-  },
   impl: chiSquareTestImpl,
 };
 
@@ -1388,10 +1269,6 @@ const F_DIST = defineVectorizedFormulaFunction(
     id: "f.dist",
     canonicalName: "F.DIST",
     category: "statistics",
-    localizedNames: {
-      en: ["F.DIST"],
-      fr: ["LOI.F.N", "F.DIST"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "count" },
@@ -1417,11 +1294,6 @@ const F_DIST_RT = defineVectorizedFormulaFunction(
     id: "f.dist.rt",
     canonicalName: "F.DIST.RT",
     category: "statistics",
-    aliases: ["FDIST"],
-    localizedNames: {
-      en: ["F.DIST.RT", "FDIST"],
-      fr: ["LOI.F.DROITE", "F.DIST.RT", "LOI.F", "FDIST"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "count" },
@@ -1470,10 +1342,6 @@ const F_INV = defineVectorizedFormulaFunction(
     id: "f.inv",
     canonicalName: "F.INV",
     category: "statistics",
-    localizedNames: {
-      en: ["F.INV"],
-      fr: ["INVERSE.LOI.F.N", "F.INV"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "count" },
@@ -1497,11 +1365,6 @@ const F_INV_RT = defineVectorizedFormulaFunction(
     id: "f.inv.rt",
     canonicalName: "F.INV.RT",
     category: "statistics",
-    aliases: ["FINV"],
-    localizedNames: {
-      en: ["F.INV.RT", "FINV"],
-      fr: ["INVERSE.LOI.F.DROITE", "F.INV.RT", "INVERSE.LOI.F", "FINV"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "count" },
@@ -1567,11 +1430,6 @@ const F_TEST: FormulaFunctionDefinition = {
   id: "f.test",
   canonicalName: "F.TEST",
   category: "statistics",
-  aliases: ["FTEST"],
-  localizedNames: {
-    en: ["F.TEST", "FTEST"],
-    fr: ["F.TEST", "TEST.F", "FTEST"],
-  },
   impl: fTestImpl,
 };
 
@@ -1651,10 +1509,6 @@ const T_DIST = defineVectorizedFormulaFunction(
     id: "t.dist",
     canonicalName: "T.DIST",
     category: "statistics",
-    localizedNames: {
-      en: ["T.DIST"],
-      fr: ["LOI.STUDENT.N", "T.DIST"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "count" },
@@ -1677,10 +1531,6 @@ const T_DIST_2T = defineVectorizedFormulaFunction(
     id: "t.dist.2t",
     canonicalName: "T.DIST.2T",
     category: "statistics",
-    localizedNames: {
-      en: ["T.DIST.2T"],
-      fr: ["LOI.STUDENT.BILATERALE", "T.DIST.2T"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "count" },
@@ -1704,10 +1554,6 @@ const T_DIST_RT = defineVectorizedFormulaFunction(
     id: "t.dist.rt",
     canonicalName: "T.DIST.RT",
     category: "statistics",
-    localizedNames: {
-      en: ["T.DIST.RT"],
-      fr: ["LOI.STUDENT.DROITE", "T.DIST.RT"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "count" },
@@ -1742,10 +1588,6 @@ const T_INV = defineVectorizedFormulaFunction(
     id: "t.inv",
     canonicalName: "T.INV",
     category: "statistics",
-    localizedNames: {
-      en: ["T.INV"],
-      fr: ["LOI.STUDENT.INVERSE.N", "T.INV"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "count" },
@@ -1780,11 +1622,6 @@ const T_INV_2T = defineVectorizedFormulaFunction(
     id: "t.inv.2t",
     canonicalName: "T.INV.2T",
     category: "statistics",
-    aliases: ["TINV"],
-    localizedNames: {
-      en: ["T.INV.2T", "TINV"],
-      fr: ["LOI.STUDENT.INVERSE.BILATERALE", "T.INV.2T", "LOI.STUDENT.INVERSE", "TINV"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "count" },
@@ -1806,10 +1643,6 @@ const TDIST = defineVectorizedFormulaFunction(
     id: "tdist",
     canonicalName: "TDIST",
     category: "statistics",
-    localizedNames: {
-      en: ["TDIST"],
-      fr: ["LOI.STUDENT", "TDIST"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "count" },
@@ -1944,11 +1777,6 @@ const T_TEST: FormulaFunctionDefinition = {
   id: "t.test",
   canonicalName: "T.TEST",
   category: "statistics",
-  aliases: ["TTEST"],
-  localizedNames: {
-    en: ["T.TEST", "TTEST"],
-    fr: ["T.TEST", "TEST.STUDENT", "TTEST"],
-  },
   impl: tTestImpl,
 };
 
@@ -1980,10 +1808,6 @@ const LOGNORM_DIST = defineVectorizedFormulaFunction(
     id: "lognorm.dist",
     canonicalName: "LOGNORM.DIST",
     category: "statistics",
-    localizedNames: {
-      en: ["LOGNORM.DIST"],
-      fr: ["LOI.LOGNORMALE.N", "LOGNORM.DIST"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
@@ -2008,10 +1832,6 @@ const LOGNORMDIST = defineVectorizedFormulaFunction(
     id: "lognormdist",
     canonicalName: "LOGNORMDIST",
     category: "statistics",
-    localizedNames: {
-      en: ["LOGNORMDIST"],
-      fr: ["LOI.LOGNORMALE", "LOGNORMDIST"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
@@ -2053,11 +1873,6 @@ const LOGNORM_INV = defineVectorizedFormulaFunction(
     id: "lognorm.inv",
     canonicalName: "LOGNORM.INV",
     category: "statistics",
-    aliases: ["LOGINV"],
-    localizedNames: {
-      en: ["LOGNORM.INV", "LOGINV"],
-      fr: ["LOI.LOGNORMALE.INVERSE.N", "LOGNORM.INV", "LOI.LOGNORMALE.INVERSE", "LOGINV"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
@@ -2131,10 +1946,6 @@ const HYPGEOM_DIST = defineVectorizedFormulaFunction(
     id: "hypgeom.dist",
     canonicalName: "HYPGEOM.DIST",
     category: "statistics",
-    localizedNames: {
-      en: ["HYPGEOM.DIST"],
-      fr: ["LOI.HYPERGEOMETRIQUE.N", "HYPGEOM.DIST"],
-    },
     parameters: [
       { kind: "count" },
       { kind: "count" },
@@ -2161,10 +1972,6 @@ const HYPGEOMDIST = defineVectorizedFormulaFunction(
     id: "hypgeomdist",
     canonicalName: "HYPGEOMDIST",
     category: "statistics",
-    localizedNames: {
-      en: ["HYPGEOMDIST"],
-      fr: ["LOI.HYPERGEOMETRIQUE", "HYPGEOMDIST"],
-    },
     parameters: [
       { kind: "count" },
       { kind: "count" },
@@ -2216,10 +2023,6 @@ const NEGBINOM_DIST = defineVectorizedFormulaFunction(
     id: "negbinom.dist",
     canonicalName: "NEGBINOM.DIST",
     category: "statistics",
-    localizedNames: {
-      en: ["NEGBINOM.DIST"],
-      fr: ["LOI.BINOMIALE.NEG.N", "NEGBINOM.DIST"],
-    },
     parameters: [
       { kind: "count" },
       { kind: "count" },
@@ -2244,10 +2047,6 @@ const NEGBINOMDIST = defineVectorizedFormulaFunction(
     id: "negbinomdist",
     canonicalName: "NEGBINOMDIST",
     category: "statistics",
-    localizedNames: {
-      en: ["NEGBINOMDIST"],
-      fr: ["LOI.BINOMIALE.NEG", "NEGBINOMDIST"],
-    },
     parameters: [
       { kind: "count" },
       { kind: "count" },
@@ -2292,11 +2091,6 @@ const WEIBULL_DIST = defineVectorizedFormulaFunction(
     id: "weibull.dist",
     canonicalName: "WEIBULL.DIST",
     category: "statistics",
-    aliases: ["WEIBULL"],
-    localizedNames: {
-      en: ["WEIBULL.DIST", "WEIBULL"],
-      fr: ["LOI.WEIBULL.N", "WEIBULL.DIST", "LOI.WEIBULL", "WEIBULL"],
-    },
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
@@ -2408,10 +2202,6 @@ const PROB: FormulaFunctionDefinition = {
   id: "prob",
   canonicalName: "PROB",
   category: "statistics",
-  localizedNames: {
-    en: ["PROB"],
-    fr: ["PROBABILITE", "PROB"],
-  },
   impl: probImpl,
 };
 

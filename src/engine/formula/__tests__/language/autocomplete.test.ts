@@ -12,6 +12,12 @@ describe("getFormulaAutocomplete", () => {
     expect(result?.suggestions.some((suggestion) => suggestion.label === "SUM")).toBe(true);
   });
 
+  it("returns localized function labels while matching canonical names", () => {
+    const result = getFormulaAutocomplete("=su", 3, { locale: "fr-FR" });
+
+    expect(result?.suggestions.some((suggestion) => suggestion.label === "SOMME")).toBe(true);
+  });
+
   it("returns workbook name suggestions", () => {
     const result = getFormulaAutocomplete("=bud", 4, {
       namedRanges: {

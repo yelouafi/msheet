@@ -181,7 +181,6 @@ const varaFn: FormulaFunctionDefinition = {
   id: "vara",
   canonicalName: "VARA",
   category: "statistics",
-  localizedNames: { en: ["VARA"], fr: ["VARA"] },
   impl(args, ctx, evaluate) {
     if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
     const nums = collectNumbersA(args, ctx, evaluate);
@@ -200,7 +199,6 @@ const varpaFn: FormulaFunctionDefinition = {
   id: "varpa",
   canonicalName: "VARPA",
   category: "statistics",
-  localizedNames: { en: ["VARPA"], fr: ["VARPA"] },
   impl(args, ctx, evaluate) {
     if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
     const nums = collectNumbersA(args, ctx, evaluate);
@@ -219,7 +217,6 @@ const stdevaFn: FormulaFunctionDefinition = {
   id: "stdeva",
   canonicalName: "STDEVA",
   category: "statistics",
-  localizedNames: { en: ["STDEVA"], fr: ["STDEVA"] },
   impl(args, ctx, evaluate) {
     if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
     const nums = collectNumbersA(args, ctx, evaluate);
@@ -238,7 +235,6 @@ const stdevpaFn: FormulaFunctionDefinition = {
   id: "stdevpa",
   canonicalName: "STDEVPA",
   category: "statistics",
-  localizedNames: { en: ["STDEVPA"], fr: ["STDEVPA"] },
   impl(args, ctx, evaluate) {
     if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
     const nums = collectNumbersA(args, ctx, evaluate);
@@ -257,7 +253,6 @@ const avedevFn: FormulaFunctionDefinition = {
   id: "avedev",
   canonicalName: "AVEDEV",
   category: "statistics",
-  localizedNames: { en: ["AVEDEV"], fr: ["AVEDEV"] },
   impl(args, ctx, evaluate) {
     if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
     const nums = collectNumbers(args, ctx, evaluate);
@@ -278,7 +273,6 @@ const devsqFn: FormulaFunctionDefinition = {
   id: "devsq",
   canonicalName: "DEVSQ",
   category: "statistics",
-  localizedNames: { en: ["DEVSQ"], fr: ["DEVSQ"] },
   impl(args, ctx, evaluate) {
     if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
     const nums = collectNumbers(args, ctx, evaluate);
@@ -299,7 +293,6 @@ const geomeanFn: FormulaFunctionDefinition = {
   id: "geomean",
   canonicalName: "GEOMEAN",
   category: "statistics",
-  localizedNames: { en: ["GEOMEAN"], fr: ["GEOMEAN"] },
   impl(args, ctx, evaluate) {
     if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
     const nums = collectNumbers(args, ctx, evaluate);
@@ -327,7 +320,6 @@ const harmeanFn: FormulaFunctionDefinition = {
   id: "harmean",
   canonicalName: "HARMEAN",
   category: "statistics",
-  localizedNames: { en: ["HARMEAN"], fr: ["HARMEAN"] },
   impl(args, ctx, evaluate) {
     if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
     const nums = collectNumbers(args, ctx, evaluate);
@@ -351,7 +343,6 @@ const standardizeFn = defineVectorizedDescriptiveFunction(
     id: "standardize",
     canonicalName: "STANDARDIZE",
     category: "statistics",
-    localizedNames: { en: ["STANDARDIZE"], fr: ["STANDARDIZE"] },
     parameters: [
       { kind: "approx-number" },
       { kind: "approx-number" },
@@ -372,7 +363,6 @@ const skewFn: FormulaFunctionDefinition = {
   id: "skew",
   canonicalName: "SKEW",
   category: "statistics",
-  localizedNames: { en: ["SKEW"], fr: ["SKEW"] },
   impl(args, ctx, evaluate) {
     if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
     const nums = collectNumbers(args, ctx, evaluate);
@@ -397,7 +387,6 @@ const skewPFn: FormulaFunctionDefinition = {
   id: "skew.p",
   canonicalName: "SKEW.P",
   category: "statistics",
-  localizedNames: { en: ["SKEW.P"], fr: ["SKEW.P"] },
   impl(args, ctx, evaluate) {
     if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
     const nums = collectNumbers(args, ctx, evaluate);
@@ -423,7 +412,6 @@ const kurtFn: FormulaFunctionDefinition = {
   id: "kurt",
   canonicalName: "KURT",
   category: "statistics",
-  localizedNames: { en: ["KURT"], fr: ["KURT"] },
   impl(args, ctx, evaluate) {
     if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
     const nums = collectNumbers(args, ctx, evaluate);
@@ -451,7 +439,6 @@ const trimmeanFn = defineCollectedDescriptiveFunction<number[]>(
     id: "trimmean",
     canonicalName: "TRIMMEAN",
     category: "statistics",
-    localizedNames: { en: ["TRIMMEAN"], fr: ["TRIMMEAN"] },
     parameters: [{ kind: "approx-number" }],
   },
   (args, ctx, evaluate) => {
@@ -486,7 +473,6 @@ const modeMultFn: FormulaFunctionDefinition = {
   id: "mode.mult",
   canonicalName: "MODE.MULT",
   category: "statistics",
-  localizedNames: { en: ["MODE.MULT"], fr: ["MODE.MULTIPLE", "MODE.MULT"] },
   impl(args, ctx, evaluate) {
     if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
     const nums = collectNumbers(args, ctx, evaluate);

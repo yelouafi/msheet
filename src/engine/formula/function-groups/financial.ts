@@ -285,10 +285,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "pv",
       canonicalName: "PV",
       category: "financial",
-      localizedNames: {
-        en: ["PV"],
-        fr: ["VA"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "approx-number" },
@@ -312,10 +308,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "fv",
       canonicalName: "FV",
       category: "financial",
-      localizedNames: {
-        en: ["FV"],
-        fr: ["VC"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "approx-number" },
@@ -339,10 +331,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "pmt",
       canonicalName: "PMT",
       category: "financial",
-      localizedNames: {
-        en: ["PMT"],
-        fr: ["VPM"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "approx-number" },
@@ -369,10 +357,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "nper",
       canonicalName: "NPER",
       category: "financial",
-      localizedNames: {
-        en: ["NPER"],
-        fr: ["NPM"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "approx-number" },
@@ -402,10 +386,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "rri",
       canonicalName: "RRI",
       category: "financial",
-      localizedNames: {
-        en: ["RRI"],
-        fr: ["RRI"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "approx-number" },
@@ -428,10 +408,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "fvschedule",
     canonicalName: "FVSCHEDULE",
     category: "financial",
-    localizedNames: {
-      en: ["FVSCHEDULE"],
-      fr: ["FVSCHEDULE"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) {
         return new SpreadsheetError(ErrorType.VALUE);
@@ -479,10 +455,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "sln",
       canonicalName: "SLN",
       category: "financial",
-      localizedNames: {
-        en: ["SLN"],
-        fr: ["AMORLIN"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "approx-number" },
@@ -502,10 +474,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "syd",
       canonicalName: "SYD",
       category: "financial",
-      localizedNames: {
-        en: ["SYD"],
-        fr: ["SYD"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "approx-number" },
@@ -528,10 +496,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "dollarde",
       canonicalName: "DOLLARDE",
       category: "financial",
-      localizedNames: {
-        en: ["DOLLARDE"],
-        fr: ["CTRAV"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "approx-number" },
@@ -558,10 +522,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "dollarfr",
       canonicalName: "DOLLARFR",
       category: "financial",
-      localizedNames: {
-        en: ["DOLLARFR"],
-        fr: ["FRACLIGNE"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "approx-number" },
@@ -588,10 +548,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "disc",
       canonicalName: "DISC",
       category: "financial",
-      localizedNames: {
-        en: ["DISC"],
-        fr: ["TAUX.ESCOMPTE"],
-      },
       parameters: [
         {},
         {},
@@ -623,10 +579,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "intrate",
       canonicalName: "INTRATE",
       category: "financial",
-      localizedNames: {
-        en: ["INTRATE"],
-        fr: ["TAUX.INTERET"],
-      },
       parameters: [
         {},
         {},
@@ -658,10 +610,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "received",
       canonicalName: "RECEIVED",
       category: "financial",
-      localizedNames: {
-        en: ["RECEIVED"],
-        fr: ["VALEUR.ENCAISSEMENT"],
-      },
       parameters: [
         {},
         {},
@@ -691,10 +639,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "pricedisc",
       canonicalName: "PRICEDISC",
       category: "financial",
-      localizedNames: {
-        en: ["PRICEDISC"],
-        fr: ["VALEUR.ENCAISSEMENT"],
-      },
       parameters: [
         {},
         {},
@@ -724,10 +668,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "yielddisc",
       canonicalName: "YIELDDISC",
       category: "financial",
-      localizedNames: {
-        en: ["YIELDDISC"],
-        fr: ["RENDEMENT.SIMPLE"],
-      },
       parameters: [
         {},
         {},
@@ -759,10 +699,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "tbilleq",
       canonicalName: "TBILLEQ",
       category: "financial",
-      localizedNames: {
-        en: ["TBILLEQ"],
-        fr: ["TAUX.ESCOMPTE.R"],
-      },
       parameters: [
         {},
         {},
@@ -786,10 +722,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "tbillprice",
       canonicalName: "TBILLPRICE",
       category: "financial",
-      localizedNames: {
-        en: ["TBILLPRICE"],
-        fr: ["PRIX.BON.TRESOR"],
-      },
       parameters: [
         {},
         {},
@@ -812,10 +744,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "tbillyield",
       canonicalName: "TBILLYIELD",
       category: "financial",
-      localizedNames: {
-        en: ["TBILLYIELD"],
-        fr: ["RENDEMENT.BON.TRESOR"],
-      },
       parameters: [
         {},
         {},
@@ -838,10 +766,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "coupdaybs",
       canonicalName: "COUPDAYBS",
       category: "financial",
-      localizedNames: {
-        en: ["COUPDAYBS"],
-        fr: ["NB.JOURS.COUPON.PREC"],
-      },
       parameters: [
         {},
         {},
@@ -877,10 +801,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "coupdays",
       canonicalName: "COUPDAYS",
       category: "financial",
-      localizedNames: {
-        en: ["COUPDAYS"],
-        fr: ["NB.JOURS.COUPONS"],
-      },
       parameters: [
         {},
         {},
@@ -921,10 +841,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "coupdaysnc",
       canonicalName: "COUPDAYSNC",
       category: "financial",
-      localizedNames: {
-        en: ["COUPDAYSNC"],
-        fr: ["NB.JOURS.COUPON.SUIV"],
-      },
       parameters: [
         {},
         {},
@@ -971,10 +887,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "coupncd",
       canonicalName: "COUPNCD",
       category: "financial",
-      localizedNames: {
-        en: ["COUPNCD"],
-        fr: ["DATE.COUPON.SUIV"],
-      },
       parameters: [
         {},
         {},
@@ -1004,10 +916,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "couppcd",
       canonicalName: "COUPPCD",
       category: "financial",
-      localizedNames: {
-        en: ["COUPPCD"],
-        fr: ["DATE.COUPON.PREC"],
-      },
       parameters: [
         {},
         {},
@@ -1037,10 +945,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "coupnum",
       canonicalName: "COUPNUM",
       category: "financial",
-      localizedNames: {
-        en: ["COUPNUM"],
-        fr: ["NB.COUPONS"],
-      },
       parameters: [
         {},
         {},
@@ -1070,10 +974,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "duration",
       canonicalName: "DURATION",
       category: "financial",
-      localizedNames: {
-        en: ["DURATION"],
-        fr: ["DUREE"],
-      },
       parameters: [
         {},
         {},
@@ -1111,10 +1011,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "mduration",
       canonicalName: "MDURATION",
       category: "financial",
-      localizedNames: {
-        en: ["MDURATION"],
-        fr: ["DUREE.MODIFIEE"],
-      },
       parameters: [
         {},
         {},
@@ -1153,10 +1049,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "accrint",
       canonicalName: "ACCRINT",
       category: "financial",
-      localizedNames: {
-        en: ["ACCRINT"],
-        fr: ["INTERET.ACC"],
-      },
       parameters: [
         {},
         {},
@@ -1243,10 +1135,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "accrintm",
       canonicalName: "ACCRINTM",
       category: "financial",
-      localizedNames: {
-        en: ["ACCRINTM"],
-        fr: ["INTERET.ACC.MAT"],
-      },
       parameters: [
         {},
         {},
@@ -1281,10 +1169,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "price",
       canonicalName: "PRICE",
       category: "financial",
-      localizedNames: {
-        en: ["PRICE"],
-        fr: ["PRIX.TITRE"],
-      },
       parameters: [
         {},
         {},
@@ -1324,10 +1208,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "yield",
       canonicalName: "YIELD",
       category: "financial",
-      localizedNames: {
-        en: ["YIELD"],
-        fr: ["RENDEMENT.TITRE"],
-      },
       parameters: [
         {},
         {},
@@ -1372,10 +1252,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "pricemat",
       canonicalName: "PRICEMAT",
       category: "financial",
-      localizedNames: {
-        en: ["PRICEMAT"],
-        fr: ["PRIX.TITRE.ECHEANCE"],
-      },
       parameters: [
         {},
         {},
@@ -1404,10 +1280,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "yieldmat",
       canonicalName: "YIELDMAT",
       category: "financial",
-      localizedNames: {
-        en: ["YIELDMAT"],
-        fr: ["RENDEMENT.TITRE.ECHEANCE"],
-      },
       parameters: [
         {},
         {},
@@ -1445,10 +1317,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "oddfprice",
       canonicalName: "ODDFPRICE",
       category: "financial",
-      localizedNames: {
-        en: ["ODDFPRICE"],
-        fr: ["PRIX.PCOUPON.IRREG"],
-      },
       parameters: [
         {},
         {},
@@ -1495,10 +1363,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "oddfyield",
       canonicalName: "ODDFYIELD",
       category: "financial",
-      localizedNames: {
-        en: ["ODDFYIELD"],
-        fr: ["REND.PCOUPON.IRREG"],
-      },
       parameters: [
         {},
         {},
@@ -1572,10 +1436,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "oddlprice",
       canonicalName: "ODDLPRICE",
       category: "financial",
-      localizedNames: {
-        en: ["ODDLPRICE"],
-        fr: ["PRIX.DCOUPON.IRREG"],
-      },
       parameters: [
         {},
         {},
@@ -1620,10 +1480,6 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "oddlyield",
       canonicalName: "ODDLYIELD",
       category: "financial",
-      localizedNames: {
-        en: ["ODDLYIELD"],
-        fr: ["REND.DCOUPON.IRREG"],
-      },
       parameters: [
         {},
         {},

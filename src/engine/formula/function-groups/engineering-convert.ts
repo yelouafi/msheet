@@ -436,10 +436,6 @@ export const ENGINEERING_CONVERT_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "convert",
       canonicalName: "CONVERT",
       category: "engineering",
-      localizedNames: {
-        en: ["CONVERT"],
-        fr: ["CONVERT"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "scalar" },

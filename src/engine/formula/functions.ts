@@ -1,7 +1,12 @@
 import type {
   FormulaFunctionDefinition,
-  SupportedFormulaLocale,
 } from "./function-definition";
+import type { SupportedFormulaLocale } from "./formula-locale";
+import {
+  getFunctionDisplayName,
+  getFunctionParseNames,
+  resolveFunctionId,
+} from "./function-locale-registry";
 import { AGGREGATE_FUNCTIONS } from "./function-groups/aggregates";
 import { CONVERSION_FUNCTIONS } from "./function-groups/conversion";
 import { DATE_FUNCTIONS } from "./function-groups/date";
@@ -57,19 +62,11 @@ export const FUNCTION_DEFINITIONS: FormulaFunctionDefinition[] = [
 ];
 
 const FUNCTIONS_BY_ID = new Map<string, FormulaFunctionDefinition>();
-const FUNCTIONS_BY_NAME = new Map<string, FormulaFunctionDefinition>();
+const FUNCTIONS_BY_CANONICAL_NAME = new Map<string, FormulaFunctionDefinition>();
 
 for (const definition of FUNCTION_DEFINITIONS) {
   FUNCTIONS_BY_ID.set(definition.id, definition);
   registerFunctionName(definition.canonicalName, definition);
-  for (const alias of definition.aliases ?? []) {
-    registerFunctionName(alias, definition);
-  }
-  for (const names of Object.values(definition.localizedNames ?? {})) {
-    for (const name of names ?? []) {
-      registerFunctionName(name, definition);
-    }
-  }
 }
 
 function registerFunctionName(
@@ -77,8 +74,8 @@ function registerFunctionName(
   definition: FormulaFunctionDefinition,
 ): void {
   const key = normalizeFunctionName(name);
-  if (!key || FUNCTIONS_BY_NAME.has(key)) return;
-  FUNCTIONS_BY_NAME.set(key, definition);
+  if (!key || FUNCTIONS_BY_CANONICAL_NAME.has(key)) return;
+  FUNCTIONS_BY_CANONICAL_NAME.set(key, definition);
 }
 
 function normalizeFunctionName(name: string): string {
@@ -88,7 +85,11 @@ function normalizeFunctionName(name: string): string {
 export function resolveFunctionDefinition(
   name: string,
 ): FormulaFunctionDefinition | undefined {
-  return FUNCTIONS_BY_NAME.get(normalizeFunctionName(name));
+  const canonicalDefinition = FUNCTIONS_BY_CANONICAL_NAME.get(normalizeFunctionName(name));
+  if (canonicalDefinition) return canonicalDefinition;
+
+  const functionId = resolveFunctionId(name);
+  return functionId ? FUNCTIONS_BY_ID.get(functionId) : undefined;
 }
 
 export function getFunctionDefinition(
@@ -104,5 +105,17 @@ export function getLocalizedFunctionName(
 ): string | null {
   const definition = getFunctionDefinition(functionId);
   if (!definition) return null;
-  return definition.localizedNames?.[locale]?.[0] ?? definition.canonicalName;
+  return getFunctionDisplayName(functionId, locale) ?? definition.canonicalName;
+}
+
+export function getFunctionSearchNames(
+  functionId: string,
+): string[] {
+  const definition = getFunctionDefinition(functionId);
+  if (!definition) return [];
+
+  return Array.from(new Set([
+    definition.canonicalName,
+    ...getFunctionParseNames(functionId),
+  ]));
 }

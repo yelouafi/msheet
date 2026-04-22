@@ -102,7 +102,6 @@ const PERCENTILE_INC = defineSortedStatisticVectorizedFunction(
     id: "PERCENTILE.INC",
     canonicalName: "PERCENTILE.INC",
     category: "statistical",
-    aliases: ["PERCENTILE"],
   },
   (sorted, k, ctx) => {
     const approxK = k as number;
@@ -136,7 +135,6 @@ const PERCENTRANK_INC = defineSortedStatisticVectorizedFunction(
     id: "PERCENTRANK.INC",
     canonicalName: "PERCENTRANK.INC",
     category: "statistical",
-    aliases: ["PERCENTRANK"],
   },
   (sorted, x, ctx) => {
     const value = x as number;
@@ -207,7 +205,6 @@ const QUARTILE_INC = defineSortedStatisticVectorizedFunction(
     id: "QUARTILE.INC",
     canonicalName: "QUARTILE.INC",
     category: "statistical",
-    aliases: ["QUARTILE"],
     parameter: { kind: "count" },
   },
   (sorted, quart, ctx) => {

@@ -697,10 +697,6 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "date",
       canonicalName: "DATE",
       category: "date",
-      localizedNames: {
-        en: ["DATE"],
-        fr: ["DATE"],
-      },
       parameters: [{ kind: "count" }, { kind: "count" }, { kind: "count" }],
     },
     ([year, month, day], ctx) => {
@@ -716,10 +712,6 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "time",
       canonicalName: "TIME",
       category: "date",
-      localizedNames: {
-        en: ["TIME"],
-        fr: ["TEMPS"],
-      },
       parameters: [{ kind: "count" }, { kind: "count" }, { kind: "count" }],
     },
     ([hours, minutes, seconds], ctx) => {
@@ -748,10 +740,6 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       canonicalName: "TODAY",
       category: "date",
       volatile: true,
-      localizedNames: {
-        en: ["TODAY"],
-        fr: ["AUJOURDHUI"],
-      },
     },
     (_args, ctx) => ctx.numeric.fromNumber(buildDateSerialFromDate(getEvaluationNow(ctx))),
   ),
@@ -761,10 +749,6 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       canonicalName: "NOW",
       category: "date",
       volatile: true,
-      localizedNames: {
-        en: ["NOW"],
-        fr: ["MAINTENANT"],
-      },
     },
     (_args, ctx) => ctx.numeric.fromNumber(buildDateTimeSerialFromDate(getEvaluationNow(ctx))),
   ),
@@ -773,10 +757,6 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "year",
       canonicalName: "YEAR",
       category: "date",
-      localizedNames: {
-        en: ["YEAR"],
-        fr: ["ANNEE"],
-      },
       parameters: [{ kind: "approx-number" }],
     },
     ([serial], ctx) => ctx.numeric.fromNumber(getSerialDateParts(serial as number).year),
@@ -786,10 +766,6 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "month",
       canonicalName: "MONTH",
       category: "date",
-      localizedNames: {
-        en: ["MONTH"],
-        fr: ["MOIS"],
-      },
       parameters: [{ kind: "approx-number" }],
     },
     ([serial], ctx) => ctx.numeric.fromNumber(getSerialDateParts(serial as number).month),
@@ -799,10 +775,6 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "day",
       canonicalName: "DAY",
       category: "date",
-      localizedNames: {
-        en: ["DAY"],
-        fr: ["JOUR"],
-      },
       parameters: [{ kind: "approx-number" }],
     },
     ([serial], ctx) => ctx.numeric.fromNumber(getSerialDateParts(serial as number).day),
@@ -812,10 +784,6 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "hour",
       canonicalName: "HOUR",
       category: "date",
-      localizedNames: {
-        en: ["HOUR"],
-        fr: ["HEURE"],
-      },
       parameters: [{}],
     },
     ([value], ctx) => {
@@ -829,10 +797,6 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "minute",
       canonicalName: "MINUTE",
       category: "date",
-      localizedNames: {
-        en: ["MINUTE"],
-        fr: ["MINUTE"],
-      },
       parameters: [{}],
     },
     ([value], ctx) => {
@@ -846,10 +810,6 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "second",
       canonicalName: "SECOND",
       category: "date",
-      localizedNames: {
-        en: ["SECOND"],
-        fr: ["SECONDE"],
-      },
       parameters: [{}],
     },
     ([value], ctx) => {
@@ -863,10 +823,6 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "weekday",
       canonicalName: "WEEKDAY",
       category: "date",
-      localizedNames: {
-        en: ["WEEKDAY"],
-        fr: ["JOURSEM"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "count", optional: true, defaultValue: 1 },
@@ -883,10 +839,6 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "days",
       canonicalName: "DAYS",
       category: "date",
-      localizedNames: {
-        en: ["DAYS"],
-        fr: ["JOURS"],
-      },
       parameters: [{}, {}],
     },
     ([endValue, startValue], ctx) => {
@@ -902,10 +854,6 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "days360",
       canonicalName: "DAYS360",
       category: "date",
-      localizedNames: {
-        en: ["DAYS360"],
-        fr: ["JOURS360"],
-      },
       parameters: [{}, {}, { kind: "count", optional: true, defaultValue: 0 }],
     },
     ([startValue, endValue, method], ctx) => {
@@ -925,10 +873,6 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "datedif",
       canonicalName: "DATEDIF",
       category: "date",
-      localizedNames: {
-        en: ["DATEDIF"],
-        fr: ["DATEDIF"],
-      },
       parameters: [{}, {}, {}],
     },
     ([startValue, endValue, unitValue], ctx) => {
@@ -948,10 +892,6 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "edate",
       canonicalName: "EDATE",
       category: "date",
-      localizedNames: {
-        en: ["EDATE"],
-        fr: ["MOIS.DECALER"],
-      },
       parameters: [{}, { kind: "count" }],
     },
     ([startValue, months], ctx) => {
@@ -967,10 +907,6 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "eomonth",
       canonicalName: "EOMONTH",
       category: "date",
-      localizedNames: {
-        en: ["EOMONTH"],
-        fr: ["FIN.MOIS"],
-      },
       parameters: [{}, { kind: "count" }],
     },
     ([startValue, months], ctx) => {
@@ -986,10 +922,6 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "workday",
       canonicalName: "WORKDAY",
       category: "date",
-      localizedNames: {
-        en: ["WORKDAY"],
-        fr: ["SERIE.JOUR.OUVRE"],
-      },
       parameters: [{}, { kind: "count" }],
       holidayArgIndex: 2,
     },
@@ -1006,10 +938,6 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "workday_intl",
       canonicalName: "WORKDAY.INTL",
       category: "date",
-      localizedNames: {
-        en: ["WORKDAY.INTL"],
-        fr: ["SERIE.JOUR.OUVRE.INTL"],
-      },
       parameters: [
         {},
         { kind: "count" },
@@ -1037,10 +965,6 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "networkdays",
       canonicalName: "NETWORKDAYS",
       category: "date",
-      localizedNames: {
-        en: ["NETWORKDAYS"],
-        fr: ["NB.JOURS.OUVRES"],
-      },
       parameters: [{}, {}],
       holidayArgIndex: 2,
     },
@@ -1066,10 +990,6 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "networkdays_intl",
       canonicalName: "NETWORKDAYS.INTL",
       category: "date",
-      localizedNames: {
-        en: ["NETWORKDAYS.INTL"],
-        fr: ["NB.JOURS.OUVRES.INTL"],
-      },
       parameters: [
         {},
         {},
@@ -1101,10 +1021,6 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "epochtodate",
       canonicalName: "EPOCHTODATE",
       category: "date",
-      localizedNames: {
-        en: ["EPOCHTODATE"],
-        fr: ["EPOCHTODATE"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "count", optional: true, defaultValue: 1 },
@@ -1121,10 +1037,6 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "yearfrac",
       canonicalName: "YEARFRAC",
       category: "date",
-      localizedNames: {
-        en: ["YEARFRAC"],
-        fr: ["FRACTION.ANNEE"],
-      },
       parameters: [{}, {}, { kind: "count", optional: true, defaultValue: 0 }],
     },
     ([startValue, endValue, basis], ctx) => {
@@ -1155,10 +1067,6 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "weeknum",
       canonicalName: "WEEKNUM",
       category: "date",
-      localizedNames: {
-        en: ["WEEKNUM"],
-        fr: ["NO.SEMAINE"],
-      },
       parameters: [
         { kind: "count" },
         { kind: "count", optional: true, defaultValue: 1 },
@@ -1175,10 +1083,6 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "isoweeknum",
       canonicalName: "ISOWEEKNUM",
       category: "date",
-      localizedNames: {
-        en: ["ISOWEEKNUM"],
-        fr: ["NO.SEMAINE.ISO"],
-      },
       parameters: [{ kind: "count" }],
     },
     ([serial], ctx) => ctx.numeric.fromNumber(getIsoWeekNumber(getUtcDateFromSerial(serial as number))),

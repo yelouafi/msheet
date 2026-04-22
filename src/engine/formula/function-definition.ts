@@ -2,7 +2,6 @@ import type { ASTNode } from "./ast";
 import type { EvalContext } from "./evaluator";
 import type { FormulaResult } from "./reference-value";
 
-export type SupportedFormulaLocale = "en" | "fr";
 export type FormulaFunctionParameterKind =
   | "scalar"
   | "numeric"
@@ -30,8 +29,6 @@ export interface FormulaFunctionDefinition {
   canonicalName: string;
   category: string;
   volatile?: boolean;
-  aliases?: readonly string[];
-  localizedNames?: Partial<Record<SupportedFormulaLocale, readonly string[]>>;
   parameters?: readonly FormulaFunctionParameter[];
   impl: FormulaFunctionImplementation;
 }

@@ -999,120 +999,72 @@ export const DATABASE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "daverage",
     canonicalName: "DAVERAGE",
     category: "database",
-    localizedNames: {
-      en: ["DAVERAGE"],
-      fr: ["BDMOYENNE"],
-    },
     impl: implDAVERAGE,
   },
   {
     id: "dcount",
     canonicalName: "DCOUNT",
     category: "database",
-    localizedNames: {
-      en: ["DCOUNT"],
-      fr: ["BDNB"],
-    },
     impl: implDCOUNT,
   },
   {
     id: "dcounta",
     canonicalName: "DCOUNTA",
     category: "database",
-    localizedNames: {
-      en: ["DCOUNTA"],
-      fr: ["BDNBVAL"],
-    },
     impl: implDCOUNTA,
   },
   {
     id: "dget",
     canonicalName: "DGET",
     category: "database",
-    localizedNames: {
-      en: ["DGET"],
-      fr: ["BDLIRE"],
-    },
     impl: implDGET,
   },
   {
     id: "dmax",
     canonicalName: "DMAX",
     category: "database",
-    localizedNames: {
-      en: ["DMAX"],
-      fr: ["BDMAX"],
-    },
     impl: implDMAX,
   },
   {
     id: "dmin",
     canonicalName: "DMIN",
     category: "database",
-    localizedNames: {
-      en: ["DMIN"],
-      fr: ["BDMIN"],
-    },
     impl: implDMIN,
   },
   {
     id: "dproduct",
     canonicalName: "DPRODUCT",
     category: "database",
-    localizedNames: {
-      en: ["DPRODUCT"],
-      fr: ["BDPRODUIT"],
-    },
     impl: implDPRODUCT,
   },
   {
     id: "dstdev",
     canonicalName: "DSTDEV",
     category: "database",
-    localizedNames: {
-      en: ["DSTDEV"],
-      fr: ["BDECARTYPE"],
-    },
     impl: implDSTDEV,
   },
   {
     id: "dstdevp",
     canonicalName: "DSTDEVP",
     category: "database",
-    localizedNames: {
-      en: ["DSTDEVP"],
-      fr: ["BDECARTYPEP"],
-    },
     impl: implDSTDEVP,
   },
   {
     id: "dsum",
     canonicalName: "DSUM",
     category: "database",
-    localizedNames: {
-      en: ["DSUM"],
-      fr: ["BDSOMME"],
-    },
     impl: implDSUM,
   },
   {
     id: "dvar",
     canonicalName: "DVAR",
     category: "database",
-    localizedNames: {
-      en: ["DVAR"],
-      fr: ["BDVAR"],
-    },
     impl: implDVAR,
   },
   {
     id: "dvarp",
     canonicalName: "DVARP",
     category: "database",
-    localizedNames: {
-      en: ["DVARP"],
-      fr: ["BDVARP"],
-    },
     impl: implDVARP,
   },
 ];

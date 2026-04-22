@@ -1,7 +1,11 @@
 import type { NamedRange } from "../core/types";
 import { coordToLabel } from "../core/cell-address";
-import type { SupportedFormulaLocale } from "./function-definition";
-import { FUNCTION_DEFINITIONS, getLocalizedFunctionName } from "./functions";
+import { resolveSupportedFormulaLocale } from "./formula-locale";
+import {
+  FUNCTION_DEFINITIONS,
+  getFunctionSearchNames,
+  getLocalizedFunctionName,
+} from "./functions";
 import { getFormulaInputParts } from "./input";
 
 const IDENTIFIER_RE = /^[\p{L}_][\p{L}\p{N}_.]*$/u;
@@ -47,10 +51,6 @@ function normalizeSearchKey(value: string): string {
   return value.trim().toUpperCase();
 }
 
-function resolveFormulaLocale(locale?: string): SupportedFormulaLocale {
-  return locale?.toLowerCase().startsWith("fr") ? "fr" : "en";
-}
-
 function formatNamedRangeDetail(
   namedRange: NamedRange,
   sheetNames: Record<string, string> = {},
@@ -63,14 +63,12 @@ function formatNamedRangeDetail(
 }
 
 function buildFunctionCandidates(locale?: string): SuggestionCandidate[] {
-  const formulaLocale = resolveFormulaLocale(locale);
+  const formulaLocale = resolveSupportedFormulaLocale(locale);
   return FUNCTION_DEFINITIONS.map((definition) => {
     const label = getLocalizedFunctionName(definition.id, formulaLocale) ?? definition.canonicalName;
     const searchKeys = Array.from(new Set([
       label,
-      definition.canonicalName,
-      ...(definition.aliases ?? []),
-      ...Object.values(definition.localizedNames ?? {}).flatMap((names) => [...(names ?? [])]),
+      ...getFunctionSearchNames(definition.id),
     ])).map(normalizeSearchKey);
 
     return {

@@ -178,10 +178,6 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "n",
     canonicalName: "N",
     category: "information",
-    localizedNames: {
-      en: ["N"],
-      fr: ["N"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
@@ -196,10 +192,6 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "na",
     canonicalName: "NA",
     category: "information",
-    localizedNames: {
-      en: ["NA"],
-      fr: ["NA"],
-    },
     impl: (args) => {
       if (args.length !== 0) return new SpreadsheetError(ErrorType.VALUE);
       return new SpreadsheetError(ErrorType.NA);
@@ -210,10 +202,6 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "errortype",
       canonicalName: "ERROR.TYPE",
       category: "information",
-      localizedNames: {
-        en: ["ERROR.TYPE"],
-        fr: ["TYPE.ERREUR"],
-      },
       parameters: [{}],
     },
     ([value], ctx) => {
@@ -230,10 +218,6 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "isref",
     canonicalName: "ISREF",
     category: "information",
-    localizedNames: {
-      en: ["ISREF"],
-      fr: ["ESTREF"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       return resolveReferenceArgument(args[0], ctx, evaluate) !== null;
@@ -243,10 +227,6 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "isformula",
     canonicalName: "ISFORMULA",
     category: "information",
-    localizedNames: {
-      en: ["ISFORMULA"],
-      fr: ["ESTFORMULE"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const reference = resolveReferenceArgument(args[0], ctx, evaluate);
@@ -259,10 +239,6 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "isblank",
       canonicalName: "ISBLANK",
       category: "information",
-      localizedNames: {
-        en: ["ISBLANK"],
-        fr: ["ESTVIDE"],
-      },
     },
     (cell) => cell === null,
   ),
@@ -271,10 +247,6 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "isnumber",
       canonicalName: "ISNUMBER",
       category: "information",
-      localizedNames: {
-        en: ["ISNUMBER"],
-        fr: ["ESTNUM"],
-      },
     },
     (cell) => typeof cell === "number" || isNumericValue(cell),
   ),
@@ -283,10 +255,6 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "istext",
       canonicalName: "ISTEXT",
       category: "information",
-      localizedNames: {
-        en: ["ISTEXT"],
-        fr: ["ESTTEXTE"],
-      },
     },
     (cell) => typeof cell === "string",
   ),
@@ -295,10 +263,6 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "iserror",
       canonicalName: "ISERROR",
       category: "information",
-      localizedNames: {
-        en: ["ISERROR"],
-        fr: ["ESTERREUR"],
-      },
     },
     (cell) => isError(cell),
   ),
@@ -307,10 +271,6 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "iserr",
       canonicalName: "ISERR",
       category: "information",
-      localizedNames: {
-        en: ["ISERR"],
-        fr: ["ESTERR"],
-      },
     },
     (cell) => isError(cell) && cell.type !== ErrorType.NA,
   ),
@@ -319,10 +279,6 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "isna",
       canonicalName: "ISNA",
       category: "information",
-      localizedNames: {
-        en: ["ISNA"],
-        fr: ["ESTNA"],
-      },
     },
     (cell) => isError(cell) && cell.type === ErrorType.NA,
   ),
@@ -331,10 +287,6 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "islogical",
       canonicalName: "ISLOGICAL",
       category: "information",
-      localizedNames: {
-        en: ["ISLOGICAL"],
-        fr: ["ESTLOGIQUE"],
-      },
     },
     (cell) => typeof cell === "boolean",
   ),
@@ -343,10 +295,6 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "iseven",
       canonicalName: "ISEVEN",
       category: "information",
-      localizedNames: {
-        en: ["ISEVEN"],
-        fr: ["EST.PAIR"],
-      },
       parameters: [{}],
     },
     ([value], ctx) => {
@@ -360,10 +308,6 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "isodd",
       canonicalName: "ISODD",
       category: "information",
-      localizedNames: {
-        en: ["ISODD"],
-        fr: ["EST.IMPAIR"],
-      },
       parameters: [{}],
     },
     ([value], ctx) => {
@@ -377,10 +321,6 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "isnontext",
       canonicalName: "ISNONTEXT",
       category: "information",
-      localizedNames: {
-        en: ["ISNONTEXT"],
-        fr: ["ESTNONTEXTE"],
-      },
     },
     (cell) => typeof cell !== "string",
   ),
@@ -388,10 +328,6 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "type",
     canonicalName: "TYPE",
     category: "information",
-    localizedNames: {
-      en: ["TYPE"],
-      fr: ["TYPE"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       if (args[0].type === "range") return ctx.numeric.fromNumber(64);

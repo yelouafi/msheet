@@ -1,5 +1,5 @@
 import type { FormulaDialectOptions } from "./dialect";
-import { resolveFunctionDefinition, getLocalizedFunctionName } from "./functions";
+import { resolveFunctionDefinition } from "./functions";
 import { getCanonicalBooleanLiteral, resolveBooleanLiteral } from "./localization";
 import { tokenize } from "./tokenizer";
 import { TokenType } from "./tokens";
@@ -76,11 +76,8 @@ export function canonicalizeFormulaInput(
       }
     } else if (token.type === TokenType.Identifier && tokens[i + 1]?.type === TokenType.LParen) {
       const definition = resolveFunctionDefinition(token.value);
-      const canonicalName = definition
-        ? getLocalizedFunctionName(definition.id, "en")
-        : null;
-      if (canonicalName) {
-        replacement = canonicalName;
+      if (definition) {
+        replacement = definition.canonicalName;
       }
     } else if (token.type === TokenType.Comma) {
       replacement = ",";

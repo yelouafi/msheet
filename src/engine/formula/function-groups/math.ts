@@ -535,10 +535,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "abs",
       canonicalName: "ABS",
       category: "math",
-      localizedNames: {
-        en: ["ABS"],
-        fr: ["ABS"],
-      },
     },
     (numeric, ctx) => ctx.numeric.abs(numeric),
   ),
@@ -547,10 +543,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "acos",
       canonicalName: "ACOS",
       category: "math",
-      localizedNames: {
-        en: ["ACOS"],
-        fr: ["ACOS"],
-      },
     },
     (approxValue, ctx) => {
       if (approxValue < -1 || approxValue > 1) return new SpreadsheetError(ErrorType.NUM);
@@ -562,10 +554,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "acosh",
       canonicalName: "ACOSH",
       category: "math",
-      localizedNames: {
-        en: ["ACOSH"],
-        fr: ["ACOSH"],
-      },
     },
     (approxValue, ctx) => {
       if (approxValue < 1) return new SpreadsheetError(ErrorType.NUM);
@@ -577,10 +565,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "acot",
       canonicalName: "ACOT",
       category: "math",
-      localizedNames: {
-        en: ["ACOT"],
-        fr: ["ACOT"],
-      },
     },
     (approxValue, ctx) => toFiniteResult(Math.atan2(1, approxValue), ctx),
   ),
@@ -589,10 +573,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "acoth",
       canonicalName: "ACOTH",
       category: "math",
-      localizedNames: {
-        en: ["ACOTH"],
-        fr: ["ACOTH"],
-      },
     },
     (approxValue, ctx) => {
       if (Math.abs(approxValue) <= 1) return new SpreadsheetError(ErrorType.NUM);
@@ -604,10 +584,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "asin",
       canonicalName: "ASIN",
       category: "math",
-      localizedNames: {
-        en: ["ASIN"],
-        fr: ["ASIN"],
-      },
     },
     (approxValue, ctx) => {
       if (approxValue < -1 || approxValue > 1) return new SpreadsheetError(ErrorType.NUM);
@@ -619,10 +595,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "asinh",
       canonicalName: "ASINH",
       category: "math",
-      localizedNames: {
-        en: ["ASINH"],
-        fr: ["ASINH"],
-      },
     },
     (approxValue, ctx) => toFiniteResult(Math.asinh(approxValue), ctx),
   ),
@@ -631,10 +603,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "atan",
       canonicalName: "ATAN",
       category: "math",
-      localizedNames: {
-        en: ["ATAN"],
-        fr: ["ATAN"],
-      },
     },
     (approxValue, ctx) => toFiniteResult(Math.atan(approxValue), ctx),
   ),
@@ -643,10 +611,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "atan2",
       canonicalName: "ATAN2",
       category: "math",
-      localizedNames: {
-        en: ["ATAN2"],
-        fr: ["ATAN2"],
-      },
     },
     (approxX, approxY, ctx) => {
       if (approxX === 0 && approxY === 0) return new SpreadsheetError(ErrorType.DIV0);
@@ -658,10 +622,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "atanh",
       canonicalName: "ATANH",
       category: "math",
-      localizedNames: {
-        en: ["ATANH"],
-        fr: ["ATANH"],
-      },
     },
     (approxValue, ctx) => {
       if (approxValue <= -1 || approxValue >= 1) return new SpreadsheetError(ErrorType.NUM);
@@ -673,10 +633,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "degrees",
       canonicalName: "DEGREES",
       category: "math",
-      localizedNames: {
-        en: ["DEGREES"],
-        fr: ["DEGRES"],
-      },
     },
     (approxAngle, ctx) => toFiniteResult((approxAngle * 180) / Math.PI, ctx),
   ),
@@ -685,10 +641,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "cos",
       canonicalName: "COS",
       category: "math",
-      localizedNames: {
-        en: ["COS"],
-        fr: ["COS"],
-      },
     },
     (approxAngle, ctx) => toFiniteResult(Math.cos(approxAngle), ctx),
   ),
@@ -697,10 +649,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "cosh",
       canonicalName: "COSH",
       category: "math",
-      localizedNames: {
-        en: ["COSH"],
-        fr: ["COSH"],
-      },
     },
     (approxValue, ctx) => toFiniteResult(Math.cosh(approxValue), ctx),
   ),
@@ -709,10 +657,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "cot",
       canonicalName: "COT",
       category: "math",
-      localizedNames: {
-        en: ["COT"],
-        fr: ["COT"],
-      },
     },
     (approxAngle, ctx) => {
       if (Math.abs(approxAngle) >= RECIPROCAL_TRIG_MAX_ABS) return new SpreadsheetError(ErrorType.NUM);
@@ -725,10 +669,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "coth",
       canonicalName: "COTH",
       category: "math",
-      localizedNames: {
-        en: ["COTH"],
-        fr: ["COTH"],
-      },
     },
     (approxValue, ctx) => {
       if (Math.abs(approxValue) >= RECIPROCAL_TRIG_MAX_ABS) return new SpreadsheetError(ErrorType.NUM);
@@ -741,10 +681,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "csc",
       canonicalName: "CSC",
       category: "math",
-      localizedNames: {
-        en: ["CSC"],
-        fr: ["CSC"],
-      },
     },
     (approxAngle, ctx) => {
       if (Math.abs(approxAngle) >= RECIPROCAL_TRIG_MAX_ABS) return new SpreadsheetError(ErrorType.NUM);
@@ -757,10 +693,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "csch",
       canonicalName: "CSCH",
       category: "math",
-      localizedNames: {
-        en: ["CSCH"],
-        fr: ["CSCH"],
-      },
     },
     (approxValue, ctx) => {
       if (Math.abs(approxValue) >= RECIPROCAL_TRIG_MAX_ABS) return new SpreadsheetError(ErrorType.NUM);
@@ -773,10 +705,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "exp",
       canonicalName: "EXP",
       category: "math",
-      localizedNames: {
-        en: ["EXP"],
-        fr: ["EXP"],
-      },
     },
     (approxExponent, ctx) => toFiniteResult(Math.exp(approxExponent), ctx),
   ),
@@ -785,10 +713,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "even",
       canonicalName: "EVEN",
       category: "math",
-      localizedNames: {
-        en: ["EVEN"],
-        fr: ["PAIR"],
-      },
     },
     (approxValue, ctx) => toFiniteResult(roundAwayToParity(approxValue, 0), ctx),
   ),
@@ -797,10 +721,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "ceiling",
       canonicalName: "CEILING",
       category: "math",
-      localizedNames: {
-        en: ["CEILING"],
-        fr: ["PLAFOND"],
-      },
     },
     (approxValue, approxSignificance, ctx) => {
       if (isZeroish(approxValue) || isZeroish(approxSignificance)) return ctx.numeric.fromNumber(0);
@@ -815,11 +735,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "ceiling_math",
       canonicalName: "CEILING.MATH",
       category: "math",
-      aliases: ["CEILING.MATHS"],
-      localizedNames: {
-        en: ["CEILING.MATH"],
-        fr: ["PLAFOND.MATH"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "approx-number", optional: true, defaultValue: 1 },
@@ -835,10 +750,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "ceiling_precise",
       canonicalName: "CEILING.PRECISE",
       category: "math",
-      localizedNames: {
-        en: ["CEILING.PRECISE"],
-        fr: ["PLAFOND.PRECIS"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "approx-number", optional: true, defaultValue: 1 },
@@ -853,10 +764,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "iso_ceiling",
       canonicalName: "ISO.CEILING",
       category: "math",
-      localizedNames: {
-        en: ["ISO.CEILING"],
-        fr: ["ISO.PLAFOND"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "approx-number", optional: true, defaultValue: 1 },
@@ -871,10 +778,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "floor",
       canonicalName: "FLOOR",
       category: "math",
-      localizedNames: {
-        en: ["FLOOR"],
-        fr: ["PLANCHER"],
-      },
     },
     (approxValue, approxSignificance, ctx) => {
       if (isZeroish(approxValue) || isZeroish(approxSignificance)) return ctx.numeric.fromNumber(0);
@@ -887,10 +790,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "floor_math",
       canonicalName: "FLOOR.MATH",
       category: "math",
-      localizedNames: {
-        en: ["FLOOR.MATH"],
-        fr: ["PLANCHER.MATH"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "approx-number", optional: true, defaultValue: 1 },
@@ -906,10 +805,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "floor_precise",
       canonicalName: "FLOOR.PRECISE",
       category: "math",
-      localizedNames: {
-        en: ["FLOOR.PRECISE"],
-        fr: ["PLANCHER.PRECIS"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "approx-number", optional: true, defaultValue: 1 },
@@ -924,10 +819,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "mround",
       canonicalName: "MROUND",
       category: "math",
-      localizedNames: {
-        en: ["MROUND"],
-        fr: ["ARRONDI.AU.MULTIPLE"],
-      },
     },
     (approxValue, approxMultiple, ctx) => {
       if (isZeroish(approxMultiple)) return new SpreadsheetError(ErrorType.NUM);
@@ -942,10 +833,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "fact",
       canonicalName: "FACT",
       category: "math",
-      localizedNames: {
-        en: ["FACT"],
-        fr: ["FACT"],
-      },
     },
     (truncated, ctx) => toFiniteResult(factorial(truncated), ctx),
   ),
@@ -954,10 +841,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "factdouble",
       canonicalName: "FACTDOUBLE",
       category: "math",
-      localizedNames: {
-        en: ["FACTDOUBLE"],
-        fr: ["FACTDOUBLE"],
-      },
     },
     (truncated, ctx) => toFiniteResult(doubleFactorial(truncated), ctx),
   ),
@@ -966,10 +849,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "combin",
       canonicalName: "COMBIN",
       category: "math",
-      localizedNames: {
-        en: ["COMBIN"],
-        fr: ["COMBIN"],
-      },
       parameters: [
         { kind: "non-negative-truncated" },
         { kind: "non-negative-truncated" },
@@ -989,10 +868,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "combina",
       canonicalName: "COMBINA",
       category: "math",
-      localizedNames: {
-        en: ["COMBINA"],
-        fr: ["COMBINA"],
-      },
       parameters: [
         { kind: "truncated" },
         { kind: "truncated" },
@@ -1015,10 +890,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "permut",
       canonicalName: "PERMUT",
       category: "math",
-      localizedNames: {
-        en: ["PERMUT"],
-        fr: ["PERMUT"],
-      },
       parameters: [
         { kind: "truncated" },
         { kind: "truncated" },
@@ -1038,10 +909,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "permutationa",
       canonicalName: "PERMUTATIONA",
       category: "math",
-      localizedNames: {
-        en: ["PERMUTATIONA"],
-        fr: ["PERMUTATIONA"],
-      },
       parameters: [
         { kind: "truncated" },
         { kind: "truncated" },
@@ -1060,10 +927,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "gcd",
     canonicalName: "GCD",
     category: "math",
-    localizedNames: {
-      en: ["GCD"],
-      fr: ["PGCD"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
       const values = collectIntegerArgs(args, ctx, evaluate);
@@ -1080,10 +943,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "lcm",
     canonicalName: "LCM",
     category: "math",
-    localizedNames: {
-      en: ["LCM"],
-      fr: ["PPCM"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
       const values = collectIntegerArgs(args, ctx, evaluate);
@@ -1104,10 +963,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "multinomial",
     canonicalName: "MULTINOMIAL",
     category: "math",
-    localizedNames: {
-      en: ["MULTINOMIAL"],
-      fr: ["MULTINOMIALE"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
       const values = collectIntegerArgs(args, ctx, evaluate);
@@ -1122,10 +977,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "seriessum",
     canonicalName: "SERIESSUM",
     category: "math",
-    localizedNames: {
-      en: ["SERIESSUM"],
-      fr: ["SOMME.SERIES"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 4) return new SpreadsheetError(ErrorType.VALUE);
       const x = evaluate(args[0], ctx);
@@ -1154,10 +1005,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "sumsq",
     canonicalName: "SUMSQ",
     category: "math",
-    localizedNames: {
-      en: ["SUMSQ"],
-      fr: ["SOMME.CARRES"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
       const result = sumSquaresFromArgs(args, ctx, evaluate);
@@ -1170,10 +1017,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "round",
       canonicalName: "ROUND",
       category: "math",
-      localizedNames: {
-        en: ["ROUND"],
-        fr: ["ARRONDI"],
-      },
       parameters: [
         { kind: "numeric" },
         { kind: "count", optional: true, defaultValue: 0 },
@@ -1186,10 +1029,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "rounddown",
       canonicalName: "ROUNDDOWN",
       category: "math",
-      localizedNames: {
-        en: ["ROUNDDOWN"],
-        fr: ["ARRONDI.INF"],
-      },
     },
     (approxValue, digitCount, ctx) => toFiniteResult(roundTowardZero(approxValue, digitCount), ctx),
   ),
@@ -1198,10 +1037,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "roundup",
       canonicalName: "ROUNDUP",
       category: "math",
-      localizedNames: {
-        en: ["ROUNDUP"],
-        fr: ["ARRONDI.SUP"],
-      },
     },
     (approxValue, digitCount, ctx) => toFiniteResult(roundAwayFromZero(approxValue, digitCount), ctx),
   ),
@@ -1210,10 +1045,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "ln",
       canonicalName: "LN",
       category: "math",
-      localizedNames: {
-        en: ["LN"],
-        fr: ["LN"],
-      },
     },
     (approxValue, ctx) => {
       if (approxValue <= 0) return new SpreadsheetError(ErrorType.NUM);
@@ -1225,10 +1056,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "log",
       canonicalName: "LOG",
       category: "math",
-      localizedNames: {
-        en: ["LOG"],
-        fr: ["LOG"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "approx-number", optional: true, defaultValue: 10 },
@@ -1245,10 +1072,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "log10",
       canonicalName: "LOG10",
       category: "math",
-      localizedNames: {
-        en: ["LOG10"],
-        fr: ["LOG10"],
-      },
     },
     (approxValue, ctx) => {
       if (approxValue <= 0) return new SpreadsheetError(ErrorType.NUM);
@@ -1260,10 +1083,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "int",
       canonicalName: "INT",
       category: "math",
-      localizedNames: {
-        en: ["INT"],
-        fr: ["ENT"],
-      },
     },
     (numeric, ctx) => ctx.numeric.floor(numeric),
   ),
@@ -1272,10 +1091,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "mod",
       canonicalName: "MOD",
       category: "math",
-      localizedNames: {
-        en: ["MOD"],
-        fr: ["MOD"],
-      },
     },
     (dividendValue, divisorValue, ctx) => {
       if (ctx.numeric.isZero(divisorValue)) return new SpreadsheetError(ErrorType.DIV0);
@@ -1287,10 +1102,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "pi",
       canonicalName: "PI",
       category: "math",
-      localizedNames: {
-        en: ["PI"],
-        fr: ["PI"],
-      },
     },
     (_args, ctx) => ctx.numeric.fromNumber(Math.PI),
   ),
@@ -1300,10 +1111,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       canonicalName: "RAND",
       category: "math",
       volatile: true,
-      localizedNames: {
-        en: ["RAND"],
-        fr: ["ALEA"],
-      },
     },
     (_args, ctx) => ctx.numeric.fromNumber(Math.random()),
   ),
@@ -1313,10 +1120,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       canonicalName: "RANDBETWEEN",
       category: "math",
       volatile: true,
-      localizedNames: {
-        en: ["RANDBETWEEN"],
-        fr: ["ALEA.ENTRE.BORNES"],
-      },
     },
     (approxLow, approxHigh, ctx) => {
       const min = Math.ceil(normalizeNearInteger(approxLow));
@@ -1337,10 +1140,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "power",
       canonicalName: "POWER",
       category: "math",
-      localizedNames: {
-        en: ["POWER"],
-        fr: ["PUISSANCE"],
-      },
     },
     (baseValue, exponentValue, ctx) => toFiniteResult(Math.pow(baseValue, exponentValue), ctx),
   ),
@@ -1349,10 +1148,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "radians",
       canonicalName: "RADIANS",
       category: "math",
-      localizedNames: {
-        en: ["RADIANS"],
-        fr: ["RADIANS"],
-      },
     },
     (approxAngle, ctx) => toFiniteResult((approxAngle * Math.PI) / 180, ctx),
   ),
@@ -1361,10 +1156,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "sec",
       canonicalName: "SEC",
       category: "math",
-      localizedNames: {
-        en: ["SEC"],
-        fr: ["SEC"],
-      },
     },
     (approxAngle, ctx) => {
       if (Math.abs(approxAngle) >= RECIPROCAL_TRIG_MAX_ABS) return new SpreadsheetError(ErrorType.NUM);
@@ -1377,10 +1168,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "sech",
       canonicalName: "SECH",
       category: "math",
-      localizedNames: {
-        en: ["SECH"],
-        fr: ["SECH"],
-      },
     },
     (approxValue, ctx) => {
       if (Math.abs(approxValue) >= RECIPROCAL_TRIG_MAX_ABS) return new SpreadsheetError(ErrorType.NUM);
@@ -1392,10 +1179,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "sin",
       canonicalName: "SIN",
       category: "math",
-      localizedNames: {
-        en: ["SIN"],
-        fr: ["SIN"],
-      },
     },
     (approxAngle, ctx) => toFiniteResult(Math.sin(approxAngle), ctx),
   ),
@@ -1404,10 +1187,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "sinh",
       canonicalName: "SINH",
       category: "math",
-      localizedNames: {
-        en: ["SINH"],
-        fr: ["SINH"],
-      },
     },
     (approxValue, ctx) => toFiniteResult(Math.sinh(approxValue), ctx),
   ),
@@ -1416,10 +1195,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "sign",
       canonicalName: "SIGN",
       category: "math",
-      localizedNames: {
-        en: ["SIGN"],
-        fr: ["SIGNE"],
-      },
     },
     (numeric, ctx) => {
       const comparison = ctx.numeric.compare(numeric, ctx.numeric.fromNumber(0));
@@ -1431,10 +1206,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "sqrt",
       canonicalName: "SQRT",
       category: "math",
-      localizedNames: {
-        en: ["SQRT"],
-        fr: ["RACINE"],
-      },
     },
     (approxValue, ctx) => {
       if (approxValue < 0) return new SpreadsheetError(ErrorType.NUM);
@@ -1446,10 +1217,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "sqrtpi",
       canonicalName: "SQRTPI",
       category: "math",
-      localizedNames: {
-        en: ["SQRTPI"],
-        fr: ["SQRTPI"],
-      },
     },
     (approxValue, ctx) => {
       if (approxValue < 0) return new SpreadsheetError(ErrorType.NUM);
@@ -1461,10 +1228,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "tan",
       canonicalName: "TAN",
       category: "math",
-      localizedNames: {
-        en: ["TAN"],
-        fr: ["TAN"],
-      },
     },
     (approxAngle, ctx) => toFiniteResult(Math.tan(approxAngle), ctx),
   ),
@@ -1473,10 +1236,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "tanh",
       canonicalName: "TANH",
       category: "math",
-      localizedNames: {
-        en: ["TANH"],
-        fr: ["TANH"],
-      },
     },
     (approxValue, ctx) => toFiniteResult(Math.tanh(approxValue), ctx),
   ),
@@ -1485,10 +1244,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "trunc",
       canonicalName: "TRUNC",
       category: "math",
-      localizedNames: {
-        en: ["TRUNC"],
-        fr: ["TRONQUE"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "count", optional: true, defaultValue: 0 },
@@ -1501,10 +1256,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "quotient",
       canonicalName: "QUOTIENT",
       category: "math",
-      localizedNames: {
-        en: ["QUOTIENT"],
-        fr: ["QUOTIENT"],
-      },
     },
     (approxNumerator, approxDenominator, ctx) => {
       if (approxDenominator === 0) return new SpreadsheetError(ErrorType.DIV0);
@@ -1516,10 +1267,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "odd",
       canonicalName: "ODD",
       category: "math",
-      localizedNames: {
-        en: ["ODD"],
-        fr: ["IMPAIR"],
-      },
     },
     (approxValue, ctx) => toFiniteResult(roundAwayToParity(approxValue, 1), ctx),
   ),
@@ -1529,10 +1276,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "bitand",
       canonicalName: "BITAND",
       category: "math",
-      localizedNames: {
-        en: ["BITAND"],
-        fr: ["BITAND"],
-      },
     },
     (leftValue, rightValue, ctx) => bitwiseOp(leftValue, rightValue, (a, b) => a & b, ctx),
   ),
@@ -1541,10 +1284,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "bitor",
       canonicalName: "BITOR",
       category: "math",
-      localizedNames: {
-        en: ["BITOR"],
-        fr: ["BITOR"],
-      },
     },
     (leftValue, rightValue, ctx) => bitwiseOp(leftValue, rightValue, (a, b) => a | b, ctx),
   ),
@@ -1553,10 +1292,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "bitxor",
       canonicalName: "BITXOR",
       category: "math",
-      localizedNames: {
-        en: ["BITXOR"],
-        fr: ["BITXOR"],
-      },
     },
     (leftValue, rightValue, ctx) => bitwiseOp(leftValue, rightValue, (a, b) => a ^ b, ctx),
   ),
@@ -1565,10 +1300,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "bitlshift",
       canonicalName: "BITLSHIFT",
       category: "math",
-      localizedNames: {
-        en: ["BITLSHIFT"],
-        fr: ["BITLSHIFT"],
-      },
     },
     (numberValue, shiftAmountValue, ctx) => bitwiseShift(numberValue, shiftAmountValue, "left", ctx),
   ),
@@ -1577,10 +1308,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "bitrshift",
       canonicalName: "BITRSHIFT",
       category: "math",
-      localizedNames: {
-        en: ["BITRSHIFT"],
-        fr: ["BITRSHIFT"],
-      },
     },
     (numberValue, shiftAmountValue, ctx) => bitwiseShift(numberValue, shiftAmountValue, "right", ctx),
   ),
@@ -1590,10 +1317,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "delta",
       canonicalName: "DELTA",
       category: "math",
-      localizedNames: {
-        en: ["DELTA"],
-        fr: ["DELTA"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "approx-number", optional: true, defaultValue: 0 },
@@ -1606,10 +1329,6 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "gestep",
       canonicalName: "GESTEP",
       category: "math",
-      localizedNames: {
-        en: ["GESTEP"],
-        fr: ["GESTEP"],
-      },
       parameters: [
         { kind: "approx-number" },
         { kind: "approx-number", optional: true, defaultValue: 0 },

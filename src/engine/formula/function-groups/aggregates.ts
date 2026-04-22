@@ -1376,7 +1376,6 @@ const rankEqVectorizedAggregate = defineCollectedVectorizedAggregateFunction(
     id: "rank.eq.vectorized",
     canonicalName: "RANK.EQ.VECTORIZED",
     category: "statistical",
-    localizedNames: { en: [], fr: [] },
     parameters: [
       { kind: "approx-number" },
       { kind: "approx-number", optional: true, defaultValue: 0 },
@@ -1417,7 +1416,6 @@ const rankAvgVectorizedAggregate = defineCollectedVectorizedAggregateFunction(
     id: "rank.avg.vectorized",
     canonicalName: "RANK.AVG.VECTORIZED",
     category: "statistical",
-    localizedNames: { en: [], fr: [] },
     parameters: [
       { kind: "approx-number" },
       { kind: "approx-number", optional: true, defaultValue: 0 },
@@ -1606,131 +1604,78 @@ export const AGGREGATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "sum",
     canonicalName: "SUM",
     category: "math",
-    localizedNames: {
-      en: ["SUM"],
-      fr: ["SOMME"],
-    },
     impl: (args, ctx, evaluate) => sumAggregate(args, ctx, evaluate),
   },
   {
     id: "sumif",
     canonicalName: "SUMIF",
     category: "math",
-    localizedNames: {
-      en: ["SUMIF"],
-      fr: ["SOMME.SI"],
-    },
     impl: sumIfAggregate,
   },
   {
     id: "sumifs",
     canonicalName: "SUMIFS",
     category: "math",
-    localizedNames: {
-      en: ["SUMIFS"],
-      fr: ["SOMME.SI.ENS"],
-    },
     impl: sumIfsAggregate,
   },
   {
     id: "average",
     canonicalName: "AVERAGE",
     category: "statistical",
-    aliases: ["AVG"],
-    localizedNames: {
-      en: ["AVERAGE"],
-      fr: ["MOYENNE"],
-    },
     impl: (args, ctx, evaluate) => averageAggregate(args, ctx, evaluate),
   },
   {
     id: "averageif",
     canonicalName: "AVERAGEIF",
     category: "statistical",
-    localizedNames: {
-      en: ["AVERAGEIF"],
-      fr: ["MOYENNE.SI"],
-    },
     impl: averageIfAggregate,
   },
   {
     id: "averageifs",
     canonicalName: "AVERAGEIFS",
     category: "statistical",
-    localizedNames: {
-      en: ["AVERAGEIFS"],
-      fr: ["MOYENNE.SI.ENS"],
-    },
     impl: averageIfsAggregate,
   },
   {
     id: "min",
     canonicalName: "MIN",
     category: "statistical",
-    localizedNames: {
-      en: ["MIN"],
-      fr: ["MIN"],
-    },
     impl: (args, ctx, evaluate) => minAggregate(args, ctx, evaluate),
   },
   {
     id: "max",
     canonicalName: "MAX",
     category: "statistical",
-    localizedNames: {
-      en: ["MAX"],
-      fr: ["MAX"],
-    },
     impl: (args, ctx, evaluate) => maxAggregate(args, ctx, evaluate),
   },
   {
     id: "count",
     canonicalName: "COUNT",
     category: "statistical",
-    localizedNames: {
-      en: ["COUNT"],
-      fr: ["NB"],
-    },
     impl: (args, ctx, evaluate) => countAggregate(args, ctx, evaluate),
   },
   {
     id: "countif",
     canonicalName: "COUNTIF",
     category: "statistical",
-    localizedNames: {
-      en: ["COUNTIF"],
-      fr: ["NB.SI"],
-    },
     impl: countIfAggregate,
   },
   {
     id: "countifs",
     canonicalName: "COUNTIFS",
     category: "statistical",
-    localizedNames: {
-      en: ["COUNTIFS"],
-      fr: ["NB.SI.ENS"],
-    },
     impl: countIfsAggregate,
   },
   {
     id: "counta",
     canonicalName: "COUNTA",
     category: "statistical",
-    localizedNames: {
-      en: ["COUNTA"],
-      fr: ["NBVAL"],
-    },
     impl: (args, ctx, evaluate) => countAAggregate(args, ctx, evaluate),
   },
   {
     id: "countblank",
     canonicalName: "COUNTBLANK",
     category: "statistical",
-    localizedNames: {
-      en: ["COUNTBLANK"],
-      fr: ["NB.VIDE"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       let count = 0;
@@ -1745,90 +1690,54 @@ export const AGGREGATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "subtotal",
     canonicalName: "SUBTOTAL",
     category: "math",
-    localizedNames: {
-      en: ["SUBTOTAL"],
-      fr: ["SOUS.TOTAL"],
-    },
     impl: subtotalAggregate,
   },
   {
     id: "aggregate",
     canonicalName: "AGGREGATE",
     category: "math",
-    localizedNames: {
-      en: ["AGGREGATE"],
-      fr: ["AGREGAT"],
-    },
     impl: aggregateAggregate,
   },
   {
     id: "product",
     canonicalName: "PRODUCT",
     category: "math",
-    localizedNames: {
-      en: ["PRODUCT"],
-      fr: ["PRODUIT"],
-    },
     impl: (args, ctx, evaluate) => productAggregate(args, ctx, evaluate),
   },
   {
     id: "averagea",
     canonicalName: "AVERAGEA",
     category: "statistical",
-    localizedNames: {
-      en: ["AVERAGEA"],
-      fr: ["AVERAGEA"],
-    },
     impl: averageAAggregate,
   },
   {
     id: "maxa",
     canonicalName: "MAXA",
     category: "statistical",
-    localizedNames: {
-      en: ["MAXA"],
-      fr: ["MAXA"],
-    },
     impl: maxAAggregate,
   },
   {
     id: "mina",
     canonicalName: "MINA",
     category: "statistical",
-    localizedNames: {
-      en: ["MINA"],
-      fr: ["MINA"],
-    },
     impl: minAAggregate,
   },
   {
     id: "maxifs",
     canonicalName: "MAXIFS",
     category: "statistical",
-    localizedNames: {
-      en: ["MAXIFS"],
-      fr: ["MAX.SI.ENS"],
-    },
     impl: maxIfsAggregate,
   },
   {
     id: "minifs",
     canonicalName: "MINIFS",
     category: "statistical",
-    localizedNames: {
-      en: ["MINIFS"],
-      fr: ["MIN.SI.ENS"],
-    },
     impl: minIfsAggregate,
   },
   {
     id: "median",
     canonicalName: "MEDIAN",
     category: "statistical",
-    localizedNames: {
-      en: ["MEDIAN"],
-      fr: ["MEDIANE"],
-    },
     impl: (args, ctx, evaluate) => medianAggregate(args, ctx, evaluate),
   },
   defineCollectedVectorizedAggregateFunction(
@@ -1836,10 +1745,6 @@ export const AGGREGATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "large",
       canonicalName: "LARGE",
       category: "statistical",
-      localizedNames: {
-        en: ["LARGE"],
-        fr: ["GRANDE.VALEUR"],
-      },
       parameters: [{ kind: "count" }],
     },
     (args, ctx, evaluate) => {
@@ -1865,10 +1770,6 @@ export const AGGREGATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "small",
       canonicalName: "SMALL",
       category: "statistical",
-      localizedNames: {
-        en: ["SMALL"],
-        fr: ["PETITE.VALEUR"],
-      },
       parameters: [{ kind: "count" }],
     },
     (args, ctx, evaluate) => {
@@ -1893,70 +1794,42 @@ export const AGGREGATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "mode",
     canonicalName: "MODE",
     category: "statistical",
-    localizedNames: {
-      en: ["MODE"],
-      fr: ["MODE"],
-    },
     impl: modeAggregate,
   },
   {
     id: "mode.sngl",
     canonicalName: "MODE.SNGL",
     category: "statistical",
-    localizedNames: {
-      en: ["MODE.SNGL"],
-      fr: ["MODE.SIMPLE"],
-    },
     impl: modeAggregate,
   },
   {
     id: "rank",
     canonicalName: "RANK",
     category: "statistical",
-    localizedNames: {
-      en: ["RANK"],
-      fr: ["RANG"],
-    },
     impl: rankEqAggregate,
   },
   {
     id: "rank.eq",
     canonicalName: "RANK.EQ",
     category: "statistical",
-    localizedNames: {
-      en: ["RANK.EQ"],
-      fr: ["RANG.EGAL"],
-    },
     impl: rankEqAggregate,
   },
   {
     id: "rank.avg",
     canonicalName: "RANK.AVG",
     category: "statistical",
-    localizedNames: {
-      en: ["RANK.AVG"],
-      fr: ["RANG.MOYEN"],
-    },
     impl: rankAvgAggregate,
   },
   {
     id: "sumproduct",
     canonicalName: "SUMPRODUCT",
     category: "math",
-    localizedNames: {
-      en: ["SUMPRODUCT"],
-      fr: ["SOMMEPROD"],
-    },
     impl: sumProductAggregate,
   },
   {
     id: "percentof",
     canonicalName: "PERCENTOF",
     category: "statistical",
-    localizedNames: {
-      en: ["PERCENTOF"],
-      fr: ["PERCENTOF"],
-    },
     impl: percentOfAggregate,
   },
 ];

@@ -412,10 +412,6 @@ export const ENGINEERING_BESSEL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "besseli",
       canonicalName: "BESSELI",
       category: "engineering",
-      localizedNames: {
-        en: ["BESSELI"],
-        fr: ["BESSELI"],
-      },
     },
     { requirePositiveX: false },
     (x, n) => besselI(x, n),
@@ -425,10 +421,6 @@ export const ENGINEERING_BESSEL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "besselj",
       canonicalName: "BESSELJ",
       category: "engineering",
-      localizedNames: {
-        en: ["BESSELJ"],
-        fr: ["BESSELJ"],
-      },
     },
     { requirePositiveX: false },
     (x, n) => besselJ(x, n),
@@ -438,10 +430,6 @@ export const ENGINEERING_BESSEL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "besselk",
       canonicalName: "BESSELK",
       category: "engineering",
-      localizedNames: {
-        en: ["BESSELK"],
-        fr: ["BESSELK"],
-      },
     },
     { requirePositiveX: true },
     (x, n) => besselK(x, n),
@@ -451,10 +439,6 @@ export const ENGINEERING_BESSEL_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "bessely",
       canonicalName: "BESSELY",
       category: "engineering",
-      localizedNames: {
-        en: ["BESSELY"],
-        fr: ["BESSELY"],
-      },
     },
     { requirePositiveX: true },
     (x, n) => besselY(x, n),

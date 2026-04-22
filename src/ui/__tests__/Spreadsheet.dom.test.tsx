@@ -347,7 +347,7 @@ function getFormulaBar(container: HTMLElement) {
   return within(container).getByTestId("formula-bar") as HTMLDivElement;
 }
 
-function getFormulaAutocompleteMenu(container: HTMLElement) {
+function getFormulaAutocompleteMenu() {
   return within(document.body).getByRole("listbox", { name: "Formula suggestions" }) as HTMLDivElement;
 }
 
@@ -761,9 +761,9 @@ describe("Spreadsheet DOM interactions", () => {
     await user.keyboard("=su");
 
     await waitFor(() => {
-      expect(getFormulaAutocompleteMenu(container)).toBeInstanceOf(HTMLDivElement);
+      expect(getFormulaAutocompleteMenu()).toBeInstanceOf(HTMLDivElement);
     });
-    expect(within(getFormulaAutocompleteMenu(container)).getByText("SUM")).toBeTruthy();
+    expect(within(getFormulaAutocompleteMenu()).getByText("SUM")).toBeTruthy();
 
     await user.keyboard("{Enter}");
 
@@ -790,9 +790,9 @@ describe("Spreadsheet DOM interactions", () => {
     await user.keyboard("bud");
 
     await waitFor(() => {
-      expect(getFormulaAutocompleteMenu(container)).toBeInstanceOf(HTMLDivElement);
+      expect(getFormulaAutocompleteMenu()).toBeInstanceOf(HTMLDivElement);
     });
-    expect(within(getFormulaAutocompleteMenu(container)).getByText("Budget")).toBeTruthy();
+    expect(within(getFormulaAutocompleteMenu()).getByText("Budget")).toBeTruthy();
 
     await user.keyboard("{Enter}");
 
@@ -801,7 +801,7 @@ describe("Spreadsheet DOM interactions", () => {
     });
     expect((within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement).value).toBe("=Budget");
     expect(formulaBar.querySelector('[data-testid="formula-autocomplete-menu"]')).toBeNull();
-    expect(getFormulaAutocompleteMenu(container).className).toContain("fixed");
+    expect(getFormulaAutocompleteMenu().className).toContain("fixed");
   });
 
   it("navigates autocomplete suggestions with arrow keys and dismisses them with escape", async () => {
@@ -813,11 +813,11 @@ describe("Spreadsheet DOM interactions", () => {
     await user.keyboard("=su");
 
     await waitFor(() => {
-      expect(getFormulaAutocompleteMenu(container)).toBeInstanceOf(HTMLDivElement);
+      expect(getFormulaAutocompleteMenu()).toBeInstanceOf(HTMLDivElement);
     });
 
     const getAutocompleteOption = (index: number) =>
-      within(getFormulaAutocompleteMenu(container)).getByTestId(`formula-autocomplete-option-${index}`);
+      within(getFormulaAutocompleteMenu()).getByTestId(`formula-autocomplete-option-${index}`);
 
     expect(getAutocompleteOption(0).getAttribute("aria-selected")).toBe("true");
 
@@ -863,7 +863,7 @@ describe("Spreadsheet DOM interactions", () => {
       await user.keyboard("=sum(s");
 
       await waitFor(() => {
-        expect(getFormulaAutocompleteMenu(container)).toBeInstanceOf(HTMLDivElement);
+        expect(getFormulaAutocompleteMenu()).toBeInstanceOf(HTMLDivElement);
       });
 
       scrollIntoView.mockClear();
@@ -871,7 +871,7 @@ describe("Spreadsheet DOM interactions", () => {
       await user.keyboard("a");
 
       await waitFor(() => {
-        const salesOption = within(getFormulaAutocompleteMenu(container)).getByText("Sales").closest('[role="option"]');
+        const salesOption = within(getFormulaAutocompleteMenu()).getByText("Sales").closest('[role="option"]');
         expect(salesOption?.getAttribute("aria-selected")).toBe("true");
         expect(scrollIntoView).toHaveBeenCalled();
       });

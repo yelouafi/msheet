@@ -204,10 +204,6 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "true",
     canonicalName: "TRUE",
     category: "logical",
-    localizedNames: {
-      en: ["TRUE"],
-      fr: ["VRAI"],
-    },
     impl: (args) => {
       if (args.length !== 0) return new SpreadsheetError(ErrorType.VALUE);
       return true;
@@ -217,10 +213,6 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "false",
     canonicalName: "FALSE",
     category: "logical",
-    localizedNames: {
-      en: ["FALSE"],
-      fr: ["FAUX"],
-    },
     impl: (args) => {
       if (args.length !== 0) return new SpreadsheetError(ErrorType.VALUE);
       return false;
@@ -246,10 +238,6 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "if",
     canonicalName: "IF",
     category: "logical",
-    localizedNames: {
-      en: ["IF"],
-      fr: ["SI"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 2 || args.length > 3) {
         return new SpreadsheetError(ErrorType.VALUE, "IF requires 2 or 3 arguments");
@@ -271,10 +259,6 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "iferror",
     canonicalName: "IFERROR",
     category: "logical",
-    localizedNames: {
-      en: ["IFERROR"],
-      fr: ["SIERREUR"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
@@ -290,10 +274,6 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "ifna",
     canonicalName: "IFNA",
     category: "logical",
-    localizedNames: {
-      en: ["IFNA"],
-      fr: ["SI.NON.DISP"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
@@ -309,10 +289,6 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "and",
     canonicalName: "AND",
     category: "logical",
-    localizedNames: {
-      en: ["AND"],
-      fr: ["ET"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length === 0) return new SpreadsheetError(ErrorType.VALUE, "AND requires at least one argument");
       let foundAny = false;
@@ -333,10 +309,6 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "xor",
     canonicalName: "XOR",
     category: "logical",
-    localizedNames: {
-      en: ["XOR"],
-      fr: ["XOR"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length === 0) return new SpreadsheetError(ErrorType.VALUE, "XOR requires at least one argument");
       let truthyCount = 0;
@@ -358,10 +330,6 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "or",
     canonicalName: "OR",
     category: "logical",
-    localizedNames: {
-      en: ["OR"],
-      fr: ["OU"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length === 0) return new SpreadsheetError(ErrorType.VALUE, "OR requires at least one argument");
       let foundAny = false;
@@ -382,10 +350,6 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "ifs",
     canonicalName: "IFS",
     category: "logical",
-    localizedNames: {
-      en: ["IFS"],
-      fr: ["IFS"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 2 || args.length % 2 !== 0) {
         return new SpreadsheetError(ErrorType.VALUE, "IFS requires condition/value pairs");
@@ -428,10 +392,6 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "switch",
     canonicalName: "SWITCH",
     category: "logical",
-    localizedNames: {
-      en: ["SWITCH"],
-      fr: ["SWITCH"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 3) {
         return new SpreadsheetError(ErrorType.VALUE, "SWITCH requires an expression and at least one case/value pair");
@@ -482,10 +442,6 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "not",
     canonicalName: "NOT",
     category: "logical",
-    localizedNames: {
-      en: ["NOT"],
-      fr: ["NON"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);

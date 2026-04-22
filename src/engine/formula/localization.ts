@@ -1,4 +1,4 @@
-import type { SupportedFormulaLocale } from "./function-definition";
+import type { SupportedFormulaLocale } from "./formula-locale";
 
 const TRUE_LITERALS = new Set(["TRUE", "VRAI"]);
 const FALSE_LITERALS = new Set(["FALSE", "FAUX"]);

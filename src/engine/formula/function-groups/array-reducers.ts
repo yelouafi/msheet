@@ -150,7 +150,6 @@ export const ARRAY_REDUCERS_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "array_constrain",
     canonicalName: "ARRAY_CONSTRAIN",
     category: "array",
-    localizedNames: { en: ["ARRAY_CONSTRAIN"] },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 3) return new SpreadsheetError(ErrorType.VALUE);
 
@@ -191,7 +190,6 @@ export const ARRAY_REDUCERS_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "flatten",
     canonicalName: "FLATTEN",
     category: "array",
-    localizedNames: { en: ["FLATTEN"] },
     impl: (args, ctx, evaluate) => {
       if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
 
@@ -218,7 +216,6 @@ export const ARRAY_REDUCERS_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "frequency",
     canonicalName: "FREQUENCY",
     category: "statistical",
-    localizedNames: { en: ["FREQUENCY"], fr: ["FREQUENCE"] },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 2) return new SpreadsheetError(ErrorType.VALUE);
 
@@ -294,7 +291,6 @@ export const ARRAY_REDUCERS_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "sumx2my2",
     canonicalName: "SUMX2MY2",
     category: "math",
-    localizedNames: { en: ["SUMX2MY2"], fr: ["SOMME.X2MY2"] },
     impl: (args, ctx, evaluate) =>
       sumXPairwise(args, ctx, evaluate, (x, y) => x * x - y * y),
   },
@@ -304,7 +300,6 @@ export const ARRAY_REDUCERS_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "sumx2py2",
     canonicalName: "SUMX2PY2",
     category: "math",
-    localizedNames: { en: ["SUMX2PY2"], fr: ["SOMME.X2PY2"] },
     impl: (args, ctx, evaluate) =>
       sumXPairwise(args, ctx, evaluate, (x, y) => x * x + y * y),
   },
@@ -314,7 +309,6 @@ export const ARRAY_REDUCERS_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "sumxmy2",
     canonicalName: "SUMXMY2",
     category: "math",
-    localizedNames: { en: ["SUMXMY2"], fr: ["SOMME.XMY2"] },
     impl: (args, ctx, evaluate) =>
       sumXPairwise(args, ctx, evaluate, (x, y) => (x - y) * (x - y)),
   },

@@ -138,10 +138,6 @@ export const LOOKUP_EXTRAS_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "lookup",
     canonicalName: "LOOKUP",
     category: "lookup",
-    localizedNames: {
-      en: ["LOOKUP"],
-      fr: ["RECHERCHE"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length < 2 || args.length > 3) {
         return new SpreadsheetError(ErrorType.VALUE);
@@ -219,10 +215,6 @@ export const LOOKUP_EXTRAS_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "formulatext",
     canonicalName: "FORMULATEXT",
     category: "lookup",
-    localizedNames: {
-      en: ["FORMULATEXT"],
-      fr: ["FORMULETEXTE"],
-    },
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
 

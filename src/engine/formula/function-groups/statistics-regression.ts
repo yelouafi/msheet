@@ -163,12 +163,7 @@ export const STATISTICS_REGRESSION_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
     id: "var_s",
     canonicalName: "VAR.S",
-    aliases: ["VAR"],
     category: "statistics",
-    localizedNames: {
-      en: ["VAR.S", "VAR"],
-      fr: ["VAR.S", "VAR"],
-    },
     impl(args, ctx, evaluate) {
       const nums = collectNumbers(args, ctx, evaluate);
       if (isError(nums)) return nums;
@@ -184,12 +179,7 @@ export const STATISTICS_REGRESSION_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
     id: "var_p",
     canonicalName: "VAR.P",
-    aliases: ["VARP"],
     category: "statistics",
-    localizedNames: {
-      en: ["VAR.P", "VARP"],
-      fr: ["VAR.P", "VARP"],
-    },
     impl(args, ctx, evaluate) {
       const nums = collectNumbers(args, ctx, evaluate);
       if (isError(nums)) return nums;
@@ -205,12 +195,7 @@ export const STATISTICS_REGRESSION_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
     id: "stdev_s",
     canonicalName: "STDEV.S",
-    aliases: ["STDEV"],
     category: "statistics",
-    localizedNames: {
-      en: ["STDEV.S", "STDEV"],
-      fr: ["STDEV.S", "STDEV"],
-    },
     impl(args, ctx, evaluate) {
       const nums = collectNumbers(args, ctx, evaluate);
       if (isError(nums)) return nums;
@@ -226,12 +211,7 @@ export const STATISTICS_REGRESSION_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
     id: "stdev_p",
     canonicalName: "STDEV.P",
-    aliases: ["STDEVP"],
     category: "statistics",
-    localizedNames: {
-      en: ["STDEV.P", "STDEVP"],
-      fr: ["STDEV.P", "STDEVP"],
-    },
     impl(args, ctx, evaluate) {
       const nums = collectNumbers(args, ctx, evaluate);
       if (isError(nums)) return nums;
@@ -247,12 +227,7 @@ export const STATISTICS_REGRESSION_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
     id: "covariance_p",
     canonicalName: "COVARIANCE.P",
-    aliases: ["COVAR"],
     category: "statistics",
-    localizedNames: {
-      en: ["COVARIANCE.P", "COVAR"],
-      fr: ["COVARIANCE.P", "COVAR"],
-    },
     impl(args, ctx, evaluate) {
       const paired = collectPairedNumbers(args[0], args[1], ctx, evaluate);
       if (isError(paired)) return paired;
@@ -269,10 +244,6 @@ export const STATISTICS_REGRESSION_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "covariance_s",
     canonicalName: "COVARIANCE.S",
     category: "statistics",
-    localizedNames: {
-      en: ["COVARIANCE.S"],
-      fr: ["COVARIANCE.S"],
-    },
     impl(args, ctx, evaluate) {
       const paired = collectPairedNumbers(args[0], args[1], ctx, evaluate);
       if (isError(paired)) return paired;
@@ -288,12 +259,7 @@ export const STATISTICS_REGRESSION_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
     id: "correl",
     canonicalName: "CORREL",
-    aliases: ["PEARSON"],
     category: "statistics",
-    localizedNames: {
-      en: ["CORREL", "PEARSON"],
-      fr: ["CORREL", "PEARSON"],
-    },
     impl(args, ctx, evaluate) {
       const paired = collectPairedNumbers(args[0], args[1], ctx, evaluate);
       if (isError(paired)) return paired;
@@ -312,10 +278,6 @@ export const STATISTICS_REGRESSION_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "rsq",
     canonicalName: "RSQ",
     category: "statistics",
-    localizedNames: {
-      en: ["RSQ"],
-      fr: ["RSQ"],
-    },
     impl(args, ctx, evaluate) {
       const paired = collectPairedNumbers(args[0], args[1], ctx, evaluate);
       if (isError(paired)) return paired;
@@ -334,10 +296,6 @@ export const STATISTICS_REGRESSION_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "slope",
     canonicalName: "SLOPE",
     category: "statistics",
-    localizedNames: {
-      en: ["SLOPE"],
-      fr: ["SLOPE"],
-    },
     impl(args, ctx, evaluate) {
       // args[0] = known_y's, args[1] = known_x's
       const paired = collectPairedNumbers(args[0], args[1], ctx, evaluate);
@@ -357,10 +315,6 @@ export const STATISTICS_REGRESSION_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "intercept",
     canonicalName: "INTERCEPT",
     category: "statistics",
-    localizedNames: {
-      en: ["INTERCEPT"],
-      fr: ["INTERCEPT"],
-    },
     impl(args, ctx, evaluate) {
       // args[0] = known_y's, args[1] = known_x's
       const paired = collectPairedNumbers(args[0], args[1], ctx, evaluate);
@@ -383,10 +337,6 @@ export const STATISTICS_REGRESSION_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "steyx",
     canonicalName: "STEYX",
     category: "statistics",
-    localizedNames: {
-      en: ["STEYX"],
-      fr: ["STEYX"],
-    },
     impl(args, ctx, evaluate) {
       // args[0] = known_y's, args[1] = known_x's
       const paired = collectPairedNumbers(args[0], args[1], ctx, evaluate);
@@ -416,7 +366,6 @@ export const STATISTICS_REGRESSION_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "fisher",
       canonicalName: "FISHER",
       category: "statistics",
-      localizedNames: { en: ["FISHER"], fr: ["FISHER"] },
       parameters: [{ kind: "strict-approx-number" }],
     },
     (args, ctx): CellValue => {
@@ -436,7 +385,6 @@ export const STATISTICS_REGRESSION_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "fisherinv",
       canonicalName: "FISHERINV",
       category: "statistics",
-      localizedNames: { en: ["FISHERINV"], fr: ["FISHERINV"] },
       parameters: [{ kind: "strict-approx-number" }],
     },
     (args, ctx): CellValue => {
