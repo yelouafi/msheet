@@ -4002,6 +4002,41 @@ describe("SpreadsheetEngine cell evaluation", () => {
     });
   });
 
+  it("preserves mixed-type SORTBY ordering across numbers, text, booleans, and errors", () => {
+    engine.setCellInput(sheetId, 0, 0, "num");
+    engine.setCellInput(sheetId, 0, 1, "2");
+    engine.setCellInput(sheetId, 1, 0, "text-b");
+    engine.setCellInput(sheetId, 1, 1, "b");
+    engine.setCellInput(sheetId, 2, 0, "text-a");
+    engine.setCellInput(sheetId, 2, 1, "A");
+    engine.setCellInput(sheetId, 3, 0, "bool-false");
+    engine.setCellInput(sheetId, 3, 1, "FALSE");
+    engine.setCellInput(sheetId, 4, 0, "bool-true");
+    engine.setCellInput(sheetId, 4, 1, "TRUE");
+    engine.setCellInput(sheetId, 5, 0, "div0");
+    engine.setCellInput(sheetId, 5, 1, "=1/0");
+    engine.setCellInput(sheetId, 6, 0, "na");
+    engine.setCellInput(sheetId, 6, 1, "=NA()");
+
+    engine.setCellInput(sheetId, 0, 4, "=SORTBY(A1:B7,B1:B7,1)");
+
+    expect(cellValue(engine, sheetId, 0, 4)).toBe("num");
+    expect(cellValue(engine, sheetId, 1, 4)).toBe("text-a");
+    expect(cellValue(engine, sheetId, 2, 4)).toBe("text-b");
+    expect(cellValue(engine, sheetId, 3, 4)).toBe("bool-false");
+    expect(cellValue(engine, sheetId, 4, 4)).toBe("bool-true");
+    expect(cellValue(engine, sheetId, 5, 4)).toBe("div0");
+    expect(cellValue(engine, sheetId, 6, 4)).toBe("na");
+
+    const div0Value = engine.getCellData(sheetId, 5, 5)?.value;
+    expect(div0Value).toBeInstanceOf(SpreadsheetError);
+    expect((div0Value as SpreadsheetError).type).toBe(ErrorType.DIV0);
+
+    const naValue = engine.getCellData(sheetId, 6, 5)?.value;
+    expect(naValue).toBeInstanceOf(SpreadsheetError);
+    expect((naValue as SpreadsheetError).type).toBe(ErrorType.NA);
+  });
+
   it("spills UNIQUE results from the formula anchor", () => {
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 0, 1, "red");

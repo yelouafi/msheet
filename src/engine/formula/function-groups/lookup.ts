@@ -40,6 +40,17 @@ type XMatchMode = -1 | 0 | 1 | 2;
 type SearchMode = -2 | -1 | 1 | 2;
 type SortOrder = -1 | 1;
 type SortAxis = "row" | "col";
+type PreparedSortValue = {
+  rank: number;
+  isBlank: boolean;
+  hasNumber: boolean;
+  numberValue: number;
+  isBoolean: boolean;
+  booleanValue: boolean;
+  isError: boolean;
+  errorType: ErrorType | null;
+  textValue: string;
+};
 type FlattenIgnoreMode = 0 | 1 | 2 | 3;
 type LookupSearchSpec =
   | { kind: "match"; mode: MatchMode }
@@ -1665,23 +1676,61 @@ function getSortValueRank(value: FormulaResult, ctx: EvalContext): number {
   return 1;
 }
 
-function compareSortValues(
-  left: FormulaResult,
-  right: FormulaResult,
+function prepareSortValue(
+  value: FormulaResult,
   ctx: EvalContext,
-): number {
-  const comparison = compareLookupValues(left, right, ctx);
-  if (comparison !== null) return comparison;
+): PreparedSortValue {
+  const isBlank = isBlankValue(value);
+  const isValueError = isError(value);
+  const numberValue = toLookupNumber(value, ctx);
+  const hasNumber = numberValue !== null;
+  const isBoolean = typeof value === "boolean";
 
-  const leftRank = getSortValueRank(left, ctx);
-  const rightRank = getSortValueRank(right, ctx);
-  if (leftRank !== rightRank) {
-    return leftRank < rightRank ? -1 : 1;
+  return {
+    rank: getSortValueRank(value, ctx),
+    isBlank,
+    hasNumber,
+    numberValue: numberValue ?? 0,
+    isBoolean,
+    booleanValue: isBoolean ? value : false,
+    isError: isValueError,
+    errorType: isValueError ? value.type : null,
+    textValue: String(value ?? "").toLocaleLowerCase(),
+  };
+}
+
+function comparePreparedSortValues(
+  left: PreparedSortValue,
+  right: PreparedSortValue,
+): number {
+  if (!left.isError && !right.isError) {
+    if (left.isBlank && right.isBlank) {
+      return 0;
+    }
+
+    if (left.hasNumber || right.hasNumber) {
+      if (left.hasNumber && right.hasNumber) {
+        if (left.numberValue === right.numberValue) return 0;
+        return left.numberValue < right.numberValue ? -1 : 1;
+      }
+    } else if (left.isBoolean || right.isBoolean) {
+      if (left.isBoolean && right.isBoolean) {
+        if (left.booleanValue === right.booleanValue) return 0;
+        return left.booleanValue ? 1 : -1;
+      }
+    } else {
+      if (left.textValue === right.textValue) return 0;
+      return left.textValue < right.textValue ? -1 : 1;
+    }
   }
 
-  if (isError(left) && isError(right)) {
-    if (left.type === right.type) return 0;
-    return left.type < right.type ? -1 : 1;
+  if (left.rank !== right.rank) {
+    return left.rank < right.rank ? -1 : 1;
+  }
+
+  if (left.isError && right.isError) {
+    if (left.errorType === right.errorType) return 0;
+    return left.errorType! < right.errorType! ? -1 : 1;
   }
 
   return 0;
@@ -1692,12 +1741,20 @@ function sortIndexes(
   criteria: Array<{ values: CellValue[]; order: SortOrder }>,
   ctx: EvalContext,
 ): number[] {
-  return createSequentialIndexes(length).sort((leftIndex, rightIndex) => {
-    for (const criterion of criteria) {
-      const comparison = compareSortValues(
-        criterion.values[leftIndex] ?? null,
-        criterion.values[rightIndex] ?? null,
-        ctx,
+  const preparedCriteria = criteria.map((criterion) => ({
+    order: criterion.order,
+    values: criterion.values.map((value) => prepareSortValue(value, ctx)),
+  }));
+  const indexes = new Array<number>(length);
+  for (let index = 0; index < length; index += 1) {
+    indexes[index] = index;
+  }
+
+  return indexes.sort((leftIndex, rightIndex) => {
+    for (const criterion of preparedCriteria) {
+      const comparison = comparePreparedSortValues(
+        criterion.values[leftIndex]!,
+        criterion.values[rightIndex]!,
       );
       if (comparison !== 0) return comparison * criterion.order;
     }
