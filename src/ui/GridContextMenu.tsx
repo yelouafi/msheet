@@ -16,15 +16,23 @@ interface GridContextMenuProps {
   kind: GridContextMenuKind;
   canPasteSpecial: boolean;
   canStructuralEdit: boolean;
+  canHideRows: boolean;
+  canShowHiddenRows: boolean;
+  canHideColumns: boolean;
+  canShowHiddenColumns: boolean;
   onClose: () => void;
   onClearContent: () => void;
   onCopy: () => void;
   onCut: () => void;
   onPaste: () => void;
   onPasteSpecial: (mode: SpreadsheetPasteSpecialMode) => void;
+  onHideRows: () => void;
+  onShowHiddenRows: () => void;
   onInsertRowsAbove: () => void;
   onInsertRowsBelow: () => void;
   onDeleteRows: () => void;
+  onHideColumns: () => void;
+  onShowHiddenColumns: () => void;
   onInsertColumnsLeft: () => void;
   onInsertColumnsRight: () => void;
   onDeleteColumns: () => void;
@@ -71,15 +79,23 @@ export function GridContextMenu({
   kind,
   canPasteSpecial,
   canStructuralEdit,
+  canHideRows,
+  canShowHiddenRows,
+  canHideColumns,
+  canShowHiddenColumns,
   onClose,
   onClearContent,
   onCopy,
   onCut,
   onPaste,
   onPasteSpecial,
+  onHideRows,
+  onShowHiddenRows,
   onInsertRowsAbove,
   onInsertRowsBelow,
   onDeleteRows,
+  onHideColumns,
+  onShowHiddenColumns,
   onInsertColumnsLeft,
   onInsertColumnsRight,
   onDeleteColumns,
@@ -96,6 +112,8 @@ export function GridContextMenu({
   const showRowActions = kind !== "column";
   const showColumnActions = kind !== "row";
   const showStructuralActions = showRowActions || showColumnActions;
+  const showRowVisibilityActions = kind === "row" && (canHideRows || canShowHiddenRows);
+  const showColumnVisibilityActions = kind === "column" && (canHideColumns || canShowHiddenColumns);
   const ariaLabel =
     kind === "row"
       ? t("contextMenu.rowActions")
@@ -314,8 +332,66 @@ export function GridContextMenu({
       >
         {t("contextMenu.clearContent")}
       </MenuButton>
-      {showStructuralActions ? (
+      {showRowVisibilityActions || showColumnVisibilityActions || showStructuralActions ? (
         <div className="my-1 h-px bg-gray-200" />
+      ) : null}
+      {showRowVisibilityActions ? (
+        <>
+          {canHideRows ? (
+            <MenuButton
+              testId="grid-context-menu-hide-rows"
+              onClick={() => {
+                onHideRows();
+                onClose();
+              }}
+            >
+              {t("contextMenu.hideRows")}
+            </MenuButton>
+          ) : null}
+          {canShowHiddenRows ? (
+            <MenuButton
+              testId="grid-context-menu-show-hidden-rows"
+              onClick={() => {
+                onShowHiddenRows();
+                onClose();
+              }}
+            >
+              {t("contextMenu.showHiddenRows")}
+            </MenuButton>
+          ) : null}
+          {showStructuralActions ? (
+            <div className="my-1 h-px bg-gray-200" />
+          ) : null}
+        </>
+      ) : null}
+      {showColumnVisibilityActions ? (
+        <>
+          {canHideColumns ? (
+            <MenuButton
+              testId="grid-context-menu-hide-columns"
+              onClick={() => {
+                onHideColumns();
+                onClose();
+              }}
+            >
+              {t("contextMenu.hideColumns")}
+            </MenuButton>
+          ) : null}
+          {canShowHiddenColumns ? (
+            <MenuButton
+              testId="grid-context-menu-show-hidden-columns"
+              onClick={() => {
+                onShowHiddenColumns();
+                onClose();
+              }}
+            >
+              {t("contextMenu.showHiddenColumns")}
+            </MenuButton>
+          ) : null}
+          {showStructuralActions ? (
+            <div className="my-1 h-px bg-gray-200" />
+          ) : null}
+        </>
       ) : null}
       {showRowActions ? (
         <>

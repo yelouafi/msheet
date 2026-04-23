@@ -449,7 +449,7 @@ export class SpreadsheetSession {
     coord: CellCoord,
     sheetId: string = this.state.activeSheetId,
   ): CellCoord {
-    const resolved = this.resolveCoord(coord, sheetId);
+    const resolved = this.resolveVisibleCoord(coord, sheetId);
     this.selectionFocus = resolved;
     return resolved;
   }
@@ -503,11 +503,30 @@ export class SpreadsheetSession {
     }
 
     if (!this.state.editingCell) {
+      const visibleActiveCell = this.resolveVisibleCoord(
+        this.state.selection.activeCell,
+        nextActiveSheetId,
+      );
+      const selectionChanged =
+        visibleActiveCell.row !== this.state.selection.activeCell.row
+        || visibleActiveCell.col !== this.state.selection.activeCell.col;
       if (
+        selectionChanged ||
         this.state.editorSelectionStart !== 0 ||
         this.state.editorSelectionEnd !== 0
       ) {
+        if (selectionChanged) {
+          this.setSelectionFocus(visibleActiveCell, nextActiveSheetId);
+        }
         this.set({
+          ...(selectionChanged
+            ? {
+                selection: {
+                  ...this.state.selection,
+                  activeCell: visibleActiveCell,
+                },
+              }
+            : {}),
           editorSelectionStart: 0,
           editorSelectionEnd: 0,
         });
@@ -651,7 +670,7 @@ export class SpreadsheetSession {
   } {
     if (this.isWholeAxisSelection(anchor, extent)) {
       return {
-        activeCell: { ...anchor },
+        activeCell: this.resolveVisibleCoord(anchor, sheetId),
         range: {
           start: { ...anchor },
           end: { ...extent },
@@ -659,8 +678,8 @@ export class SpreadsheetSession {
       };
     }
 
-    const resolvedAnchor = this.resolveCoord(anchor, sheetId);
-    const resolvedExtent = this.resolveCoord(extent, sheetId);
+    const resolvedAnchor = this.resolveVisibleCoord(anchor, sheetId);
+    const resolvedExtent = this.resolveVisibleCoord(extent, sheetId);
     const expanded = this.engine.getExpandedBounds(
       sheetId,
       normalizeBounds({ start: resolvedAnchor, end: resolvedExtent }),
@@ -712,6 +731,115 @@ export class SpreadsheetSession {
       : null;
   }
 
+  private getHiddenAxisMap(
+    axis: "row" | "column",
+    sheetId: string = this.state.activeSheetId,
+  ): Record<number, boolean> {
+    const sheet = this.engine.getSheet(sheetId);
+    return axis === "row"
+      ? (sheet?.hiddenRows ?? {})
+      : (sheet?.hiddenColumns ?? {});
+  }
+
+  private findNearestVisibleAxisIndex(
+    axis: "row" | "column",
+    index: number,
+    sheetId: string = this.state.activeSheetId,
+  ): number {
+    const { rows, cols } = this.engine.getState().config;
+    const limit = axis === "row" ? rows : cols;
+    const hiddenMap = this.getHiddenAxisMap(axis, sheetId);
+    const clamped = Math.max(0, Math.min(index, limit - 1));
+
+    if (!hiddenMap[clamped]) {
+      return clamped;
+    }
+
+    for (let forward = clamped + 1; forward < limit; forward += 1) {
+      if (!hiddenMap[forward]) {
+        return forward;
+      }
+    }
+
+    for (let backward = clamped - 1; backward >= 0; backward -= 1) {
+      if (!hiddenMap[backward]) {
+        return backward;
+      }
+    }
+
+    return clamped;
+  }
+
+  private findVisibleAxisIndexInDirection(
+    axis: "row" | "column",
+    startIndex: number,
+    direction: -1 | 1,
+    sheetId: string = this.state.activeSheetId,
+  ): number | null {
+    const { rows, cols } = this.engine.getState().config;
+    const limit = axis === "row" ? rows : cols;
+    const hiddenMap = this.getHiddenAxisMap(axis, sheetId);
+
+    for (
+      let index = startIndex;
+      index >= 0 && index < limit;
+      index += direction
+    ) {
+      if (!hiddenMap[index]) {
+        return index;
+      }
+    }
+
+    return null;
+  }
+
+  private resolveVisibleCoord(
+    coord: CellCoord,
+    sheetId: string = this.state.activeSheetId,
+  ): CellCoord {
+    const resolved = this.resolveCoord(coord, sheetId);
+    return this.resolveCoord({
+      row: this.findNearestVisibleAxisIndex("row", resolved.row, sheetId),
+      col: this.findNearestVisibleAxisIndex("column", resolved.col, sheetId),
+    }, sheetId);
+  }
+
+  private getAdjacentHiddenSegments(
+    axis: "row" | "column",
+    start: number,
+    end: number,
+    sheetId: string = this.state.activeSheetId,
+  ): Array<{ start: number; count: number }> {
+    const { rows, cols } = this.engine.getState().config;
+    const limit = axis === "row" ? rows : cols;
+    const hiddenMap = this.getHiddenAxisMap(axis, sheetId);
+    const segments: Array<{ start: number; count: number }> = [];
+
+    let beforeStart = start - 1;
+    if (beforeStart >= 0 && hiddenMap[beforeStart]) {
+      while (beforeStart >= 0 && hiddenMap[beforeStart]) {
+        beforeStart -= 1;
+      }
+      segments.push({
+        start: beforeStart + 1,
+        count: start - beforeStart - 1,
+      });
+    }
+
+    let afterEnd = end + 1;
+    if (afterEnd < limit && hiddenMap[afterEnd]) {
+      while (afterEnd < limit && hiddenMap[afterEnd]) {
+        afterEnd += 1;
+      }
+      segments.push({
+        start: end + 1,
+        count: afterEnd - end - 1,
+      });
+    }
+
+    return segments;
+  }
+
   private getContainingSelectionBounds(bounds: RectBounds): RectBounds {
     for (let index = this.state.selection.ranges.length - 1; index >= 0; index--) {
       const rangeBounds = normalizeBounds(this.state.selection.ranges[index]);
@@ -740,28 +868,48 @@ export class SpreadsheetSession {
 
     switch (direction) {
       case "up":
-        if (bounds.topLeft.row === 0) return this.resolveCoord(coord);
-        return this.resolveCoord({
-          row: bounds.topLeft.row - 1,
+        if (bounds.topLeft.row === 0) return this.resolveVisibleCoord(coord);
+        return this.resolveVisibleCoord({
+          row:
+            this.findVisibleAxisIndexInDirection(
+              "row",
+              bounds.topLeft.row - 1,
+              -1,
+            ) ?? bounds.topLeft.row,
           col: Math.min(bounds.topLeft.col, cols - 1),
         });
       case "down":
-        if (bounds.bottomRight.row >= rows - 1) return this.resolveCoord(coord);
-        return this.resolveCoord({
-          row: bounds.bottomRight.row + 1,
+        if (bounds.bottomRight.row >= rows - 1) return this.resolveVisibleCoord(coord);
+        return this.resolveVisibleCoord({
+          row:
+            this.findVisibleAxisIndexInDirection(
+              "row",
+              bounds.bottomRight.row + 1,
+              1,
+            ) ?? bounds.bottomRight.row,
           col: Math.min(bounds.topLeft.col, cols - 1),
         });
       case "left":
-        if (bounds.topLeft.col === 0) return this.resolveCoord(coord);
-        return this.resolveCoord({
+        if (bounds.topLeft.col === 0) return this.resolveVisibleCoord(coord);
+        return this.resolveVisibleCoord({
           row: Math.min(bounds.topLeft.row, rows - 1),
-          col: bounds.topLeft.col - 1,
+          col:
+            this.findVisibleAxisIndexInDirection(
+              "column",
+              bounds.topLeft.col - 1,
+              -1,
+            ) ?? bounds.topLeft.col,
         });
       case "right":
-        if (bounds.bottomRight.col >= cols - 1) return this.resolveCoord(coord);
-        return this.resolveCoord({
+        if (bounds.bottomRight.col >= cols - 1) return this.resolveVisibleCoord(coord);
+        return this.resolveVisibleCoord({
           row: Math.min(bounds.topLeft.row, rows - 1),
-          col: bounds.bottomRight.col + 1,
+          col:
+            this.findVisibleAxisIndexInDirection(
+              "column",
+              bounds.bottomRight.col + 1,
+              1,
+            ) ?? bounds.bottomRight.col,
         });
     }
   }
@@ -1199,8 +1347,8 @@ export class SpreadsheetSession {
    * Moves the active cell and collapses the selection to that coordinate.
    */
   setActiveCell(coord: CellCoord): void {
-    this.setSelectionFocus(coord);
-    const selection = this.buildSelectionState(coord, coord);
+    const nextActiveCell = this.setSelectionFocus(coord);
+    const selection = this.buildSelectionState(nextActiveCell, nextActiveCell);
     this.set({
       selection,
       editingCell: null,
@@ -1650,6 +1798,150 @@ export class SpreadsheetSession {
    */
   setRowHeight(row: number, height: number): void {
     this.engine.setRowHeight(this.state.activeSheetId, row, height);
+  }
+
+  hideRows(): boolean {
+    if (this.state.editingCell || this.isFormulaMode()) return false;
+
+    const { cols } = this.engine.getState().config;
+    const rowBounds = this.getWholeRowSelectionBounds();
+    const startRow = rowBounds?.topLeft.row ?? this.state.selection.activeCell.row;
+    const rowCount = rowBounds ? rowBounds.bottomRight.row - rowBounds.topLeft.row + 1 : 1;
+    let hidden = false;
+    this.withDocumentHistory(() => {
+      hidden = this.engine.hideRows(this.state.activeSheetId, startRow, rowCount);
+    });
+    if (!hidden) return false;
+
+    const nextRow = this.findNearestVisibleAxisIndex("row", startRow);
+    if (rowBounds) {
+      this.setSelectionFocus({ row: nextRow, col: 0 });
+      this.set({
+        selection: this.buildSelectionState(
+          { row: nextRow, col: 0 },
+          { row: nextRow, col: cols - 1 },
+        ),
+      });
+      return true;
+    }
+
+    const nextActiveCell = {
+      row: nextRow,
+      col: this.state.selection.activeCell.col,
+    };
+    this.setSelectionFocus(nextActiveCell);
+    this.set({
+      selection: this.buildSelectionState(nextActiveCell, nextActiveCell),
+    });
+    return true;
+  }
+
+  showHiddenRows(): boolean {
+    if (this.state.editingCell || this.isFormulaMode()) return false;
+
+    const { cols } = this.engine.getState().config;
+    const rowBounds = this.getWholeRowSelectionBounds();
+    if (!rowBounds) return false;
+
+    const segments = this.getAdjacentHiddenSegments(
+      "row",
+      rowBounds.topLeft.row,
+      rowBounds.bottomRight.row,
+    );
+    if (segments.length === 0) return false;
+
+    let shown = false;
+    this.withDocumentHistory(() => {
+      for (const segment of segments) {
+        shown = this.engine.showRows(
+          this.state.activeSheetId,
+          segment.start,
+          segment.count,
+        ) || shown;
+      }
+    });
+    if (!shown) return false;
+
+    this.setSelectionFocus({ row: rowBounds.topLeft.row, col: 0 });
+    this.set({
+      selection: this.buildSelectionState(
+        { row: rowBounds.topLeft.row, col: 0 },
+        { row: rowBounds.bottomRight.row, col: cols - 1 },
+      ),
+    });
+    return true;
+  }
+
+  hideColumns(): boolean {
+    if (this.state.editingCell || this.isFormulaMode()) return false;
+
+    const { rows } = this.engine.getState().config;
+    const columnBounds = this.getWholeColumnSelectionBounds();
+    const startCol = columnBounds?.topLeft.col ?? this.state.selection.activeCell.col;
+    const columnCount = columnBounds ? columnBounds.bottomRight.col - columnBounds.topLeft.col + 1 : 1;
+    let hidden = false;
+    this.withDocumentHistory(() => {
+      hidden = this.engine.hideColumns(this.state.activeSheetId, startCol, columnCount);
+    });
+    if (!hidden) return false;
+
+    const nextCol = this.findNearestVisibleAxisIndex("column", startCol);
+    if (columnBounds) {
+      this.setSelectionFocus({ row: 0, col: nextCol });
+      this.set({
+        selection: this.buildSelectionState(
+          { row: 0, col: nextCol },
+          { row: rows - 1, col: nextCol },
+        ),
+      });
+      return true;
+    }
+
+    const nextActiveCell = {
+      row: this.state.selection.activeCell.row,
+      col: nextCol,
+    };
+    this.setSelectionFocus(nextActiveCell);
+    this.set({
+      selection: this.buildSelectionState(nextActiveCell, nextActiveCell),
+    });
+    return true;
+  }
+
+  showHiddenColumns(): boolean {
+    if (this.state.editingCell || this.isFormulaMode()) return false;
+
+    const { rows } = this.engine.getState().config;
+    const columnBounds = this.getWholeColumnSelectionBounds();
+    if (!columnBounds) return false;
+
+    const segments = this.getAdjacentHiddenSegments(
+      "column",
+      columnBounds.topLeft.col,
+      columnBounds.bottomRight.col,
+    );
+    if (segments.length === 0) return false;
+
+    let shown = false;
+    this.withDocumentHistory(() => {
+      for (const segment of segments) {
+        shown = this.engine.showColumns(
+          this.state.activeSheetId,
+          segment.start,
+          segment.count,
+        ) || shown;
+      }
+    });
+    if (!shown) return false;
+
+    this.setSelectionFocus({ row: 0, col: columnBounds.topLeft.col });
+    this.set({
+      selection: this.buildSelectionState(
+        { row: 0, col: columnBounds.topLeft.col },
+        { row: rows - 1, col: columnBounds.bottomRight.col },
+      ),
+    });
+    return true;
   }
 
   insertRowsAbove(): boolean {

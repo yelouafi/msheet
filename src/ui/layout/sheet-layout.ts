@@ -15,7 +15,10 @@ import {
 } from "../../engine/layout";
 import { useSpreadsheetStore } from "../../store/spreadsheet-store";
 
-type SheetLayoutSource = Pick<Worksheet, "columnWidths" | "rowHeights"> | null | undefined;
+type SheetLayoutSource =
+  Pick<Worksheet, "columnWidths" | "rowHeights" | "hiddenColumns" | "hiddenRows">
+  | null
+  | undefined;
 
 interface ScrollViewport {
   getBoundingClientRect: () => DOMRect;
@@ -33,6 +36,8 @@ export function buildSheetLayoutMetrics(
     cols,
     columnWidths: sheet?.columnWidths,
     rowHeights: sheet?.rowHeights,
+    hiddenColumns: sheet?.hiddenColumns,
+    hiddenRows: sheet?.hiddenRows,
     defaultColumnWidth: DEFAULT_COL_WIDTH,
     defaultRowHeight: DEFAULT_ROW_HEIGHT,
   });
@@ -48,13 +53,21 @@ export function useActiveSheetLayoutMetrics(): GridLayoutMetrics {
   const rowHeightsKey = useSpreadsheetStore((s) =>
     JSON.stringify(s.sheets[s.activeSheetId]?.rowHeights ?? {}),
   );
+  const hiddenColumnsKey = useSpreadsheetStore((s) =>
+    JSON.stringify(s.sheets[s.activeSheetId]?.hiddenColumns ?? {}),
+  );
+  const hiddenRowsKey = useSpreadsheetStore((s) =>
+    JSON.stringify(s.sheets[s.activeSheetId]?.hiddenRows ?? {}),
+  );
 
   return useMemo(
     () => buildSheetLayoutMetrics(rows, cols, {
       columnWidths: JSON.parse(columnWidthsKey) as Record<number, number>,
       rowHeights: JSON.parse(rowHeightsKey) as Record<number, number>,
+      hiddenColumns: JSON.parse(hiddenColumnsKey) as Record<number, boolean>,
+      hiddenRows: JSON.parse(hiddenRowsKey) as Record<number, boolean>,
     }),
-    [activeSheetId, cols, columnWidthsKey, rowHeightsKey, rows],
+    [activeSheetId, cols, columnWidthsKey, hiddenColumnsKey, hiddenRowsKey, rowHeightsKey, rows],
   );
 }
 

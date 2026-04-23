@@ -143,11 +143,12 @@ function transformBounds(bounds: RectBounds, edit: StructuralEdit): RectBounds |
       };
 }
 
-function transformDimensionMap(
-  source: Record<number, number>,
+function transformIndexedMap<T>(
+  source: Record<number, T> | undefined,
   edit: StructuralEdit,
-): Record<number, number> {
-  const next: Record<number, number> = {};
+): Record<number, T> {
+  const next: Record<number, T> = {};
+  if (!source) return next;
   for (const [key, value] of Object.entries(source)) {
     const transformed = transformCellIndex(Number.parseInt(key, 10), edit);
     if (transformed === null) continue;
@@ -554,6 +555,8 @@ function cloneSheet(sheet: Worksheet): Worksheet {
     ),
     columnWidths: { ...sheet.columnWidths },
     rowHeights: { ...sheet.rowHeights },
+    hiddenColumns: { ...(sheet.hiddenColumns ?? {}) },
+    hiddenRows: { ...(sheet.hiddenRows ?? {}) },
   };
 }
 
@@ -570,12 +573,20 @@ export function applyStructuralEditToSheet(
     merges: transformSheetMerges(sheet, edit),
     columnWidths:
       edit.axis === "column"
-        ? transformDimensionMap(sheet.columnWidths, edit)
+        ? transformIndexedMap(sheet.columnWidths, edit)
         : { ...sheet.columnWidths },
     rowHeights:
       edit.axis === "row"
-        ? transformDimensionMap(sheet.rowHeights, edit)
+        ? transformIndexedMap(sheet.rowHeights, edit)
         : { ...sheet.rowHeights },
+    hiddenColumns:
+      edit.axis === "column"
+        ? transformIndexedMap(sheet.hiddenColumns, edit)
+        : { ...(sheet.hiddenColumns ?? {}) },
+    hiddenRows:
+      edit.axis === "row"
+        ? transformIndexedMap(sheet.hiddenRows, edit)
+        : { ...(sheet.hiddenRows ?? {}) },
   };
 }
 

@@ -24,7 +24,7 @@ import { SPREADSHEET_CLIPBOARD_MIME } from "../engine/clipboard";
 import { cellKey } from "../engine/core/cell-address";
 import type { CellData, SelectionState, Worksheet } from "../engine/core/types";
 import { getCellAtSheetPoint, type GridLayoutMetrics, type GridWindow } from "../engine/layout";
-import { getMergeInfo, normalizeBounds } from "../engine/merge-model";
+import { getMergeInfo, normalizeBounds, type RectBounds } from "../engine/merge-model";
 import { createCellDisplayResolver } from "./cell-display";
 import {
   CELL_PADDING_X,
@@ -119,6 +119,64 @@ function getCellContextMenuKind(
   return "cell";
 }
 
+function getWholeRowSelectionBounds(
+  selection: SelectionState,
+  cols: number,
+): RectBounds | null {
+  if (selection.ranges.length !== 1) return null;
+
+  const bounds = normalizeBounds(selection.ranges[0]);
+  return bounds.topLeft.col === 0 && bounds.bottomRight.col === cols - 1
+    ? bounds
+    : null;
+}
+
+function getWholeColumnSelectionBounds(
+  selection: SelectionState,
+  rows: number,
+): RectBounds | null {
+  if (selection.ranges.length !== 1) return null;
+
+  const bounds = normalizeBounds(selection.ranges[0]);
+  return bounds.topLeft.row === 0 && bounds.bottomRight.row === rows - 1
+    ? bounds
+    : null;
+}
+
+function countVisibleAxisEntries(
+  hiddenMap: Record<number, boolean>,
+  start: number,
+  end: number,
+): number {
+  let visible = 0;
+  for (let index = start; index <= end; index += 1) {
+    if (!hiddenMap[index]) {
+      visible += 1;
+    }
+  }
+  return visible;
+}
+
+function canHideAxisSelection(
+  hiddenMap: Record<number, boolean>,
+  start: number,
+  end: number,
+  total: number,
+): boolean {
+  const visibleInSelection = countVisibleAxisEntries(hiddenMap, start, end);
+  const visibleTotal = total - Object.keys(hiddenMap).length;
+  return visibleInSelection > 0 && visibleTotal - visibleInSelection > 0;
+}
+
+function hasAdjacentHiddenAxisEntries(
+  hiddenMap: Record<number, boolean>,
+  start: number,
+  end: number,
+  total: number,
+): boolean {
+  return (start > 0 && !!hiddenMap[start - 1]) || (end < total - 1 && !!hiddenMap[end + 1]);
+}
+
 function restoreEditorFocus(target: Element | null) {
   if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
     return;
@@ -167,8 +225,22 @@ export function Grid() {
   const activeSheetColumnWidthsKey = useSpreadsheetStore((s) =>
     JSON.stringify(s.sheets[s.activeSheetId]?.columnWidths ?? {}),
   );
+  const activeSheetHiddenColumnsKey = useSpreadsheetStore((s) =>
+    JSON.stringify(s.sheets[s.activeSheetId]?.hiddenColumns ?? {}),
+  );
+  const activeSheetHiddenRowsKey = useSpreadsheetStore((s) =>
+    JSON.stringify(s.sheets[s.activeSheetId]?.hiddenRows ?? {}),
+  );
   const activeSheetMergesKey = useSpreadsheetStore((s) =>
     JSON.stringify(s.sheets[s.activeSheetId]?.merges ?? {}),
+  );
+  const hiddenColumns = useMemo(
+    () => JSON.parse(activeSheetHiddenColumnsKey) as Record<number, boolean>,
+    [activeSheetHiddenColumnsKey],
+  );
+  const hiddenRows = useMemo(
+    () => JSON.parse(activeSheetHiddenRowsKey) as Record<number, boolean>,
+    [activeSheetHiddenRowsKey],
   );
   const resolveMeasuredDisplay = useMemo(
     () => createCellDisplayResolver(
@@ -192,6 +264,58 @@ export function Grid() {
   const rowKey = useCallback((sheetId: string, row: number) => `${sheetId}:${row}`, []);
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
   const canStructuralEdit = selection.ranges.length === 1;
+  const rowSelectionBounds = useMemo(
+    () => getWholeRowSelectionBounds(selection, cols),
+    [cols, selection],
+  );
+  const columnSelectionBounds = useMemo(
+    () => getWholeColumnSelectionBounds(selection, rows),
+    [rows, selection],
+  );
+  const canHideRows = useMemo(
+    () => rowSelectionBounds
+      ? canHideAxisSelection(
+          hiddenRows,
+          rowSelectionBounds.topLeft.row,
+          rowSelectionBounds.bottomRight.row,
+          rows,
+        )
+      : false,
+    [hiddenRows, rowSelectionBounds, rows],
+  );
+  const canShowHiddenRows = useMemo(
+    () => rowSelectionBounds
+      ? hasAdjacentHiddenAxisEntries(
+          hiddenRows,
+          rowSelectionBounds.topLeft.row,
+          rowSelectionBounds.bottomRight.row,
+          rows,
+        )
+      : false,
+    [hiddenRows, rowSelectionBounds, rows],
+  );
+  const canHideColumns = useMemo(
+    () => columnSelectionBounds
+      ? canHideAxisSelection(
+          hiddenColumns,
+          columnSelectionBounds.topLeft.col,
+          columnSelectionBounds.bottomRight.col,
+          cols,
+        )
+      : false,
+    [cols, columnSelectionBounds, hiddenColumns],
+  );
+  const canShowHiddenColumns = useMemo(
+    () => columnSelectionBounds
+      ? hasAdjacentHiddenAxisEntries(
+          hiddenColumns,
+          columnSelectionBounds.topLeft.col,
+          columnSelectionBounds.bottomRight.col,
+          cols,
+        )
+      : false,
+    [cols, columnSelectionBounds, hiddenColumns],
+  );
 
   const clampResizeSize = useCallback((axis: ResizeAxis, size: number) => {
     const minSize = axis === "column" ? MIN_COL_WIDTH : MIN_ROW_HEIGHT;
@@ -1108,6 +1232,8 @@ export function Grid() {
   }, [
     activeSheetCellsKey,
     activeSheetColumnWidthsKey,
+    activeSheetHiddenColumnsKey,
+    activeSheetHiddenRowsKey,
     activeSheetId,
     activeSheetMergesKey,
     fontVersion,
@@ -1243,15 +1369,23 @@ export function Grid() {
               kind={contextMenu.kind}
               canPasteSpecial={!!clipboard && !!clipboardMode}
               canStructuralEdit={canStructuralEdit}
+              canHideRows={canHideRows}
+              canShowHiddenRows={canShowHiddenRows}
+              canHideColumns={canHideColumns}
+              canShowHiddenColumns={canShowHiddenColumns}
               onClose={closeContextMenu}
               onClearContent={() => useSpreadsheetStore.getState().clearSelectedCells()}
               onCopy={() => executeCopyCommand(useSpreadsheetStore.getState())}
               onCut={() => executeCutCommand(useSpreadsheetStore.getState())}
               onPaste={() => executePasteCommand(useSpreadsheetStore.getState())}
               onPasteSpecial={(mode) => useSpreadsheetStore.getState().pasteSpecial(mode)}
+              onHideRows={() => useSpreadsheetStore.getState().hideRows()}
+              onShowHiddenRows={() => useSpreadsheetStore.getState().showHiddenRows()}
               onInsertRowsAbove={() => useSpreadsheetStore.getState().insertRowsAbove()}
               onInsertRowsBelow={() => useSpreadsheetStore.getState().insertRowsBelow()}
               onDeleteRows={() => useSpreadsheetStore.getState().deleteRows()}
+              onHideColumns={() => useSpreadsheetStore.getState().hideColumns()}
+              onShowHiddenColumns={() => useSpreadsheetStore.getState().showHiddenColumns()}
               onInsertColumnsLeft={() => useSpreadsheetStore.getState().insertColumnsLeft()}
               onInsertColumnsRight={() => useSpreadsheetStore.getState().insertColumnsRight()}
               onDeleteColumns={() => useSpreadsheetStore.getState().deleteColumns()}
@@ -1323,6 +1457,7 @@ const ColumnHeaderRow = memo(function ColumnHeaderRow({
       {columns.map((col) => {
         const left = layout.columnBoundaries[col] ?? 0;
         const right = layout.columnBoundaries[col + 1] ?? left;
+        if (right <= left) return null;
 
         return (
           <div
@@ -1382,6 +1517,7 @@ const RowHeaderColumn = memo(function RowHeaderColumn({
       {rows.map((row) => {
         const top = layout.rowBoundaries[row] ?? 0;
         const bottom = layout.rowBoundaries[row + 1] ?? top;
+        if (bottom <= top) return null;
 
         return (
           <div

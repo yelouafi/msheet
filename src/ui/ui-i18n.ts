@@ -49,9 +49,13 @@ export type UiMessageKey =
   | "contextMenu.rowActions"
   | "contextMenu.columnActions"
   | "contextMenu.clearContent"
+  | "contextMenu.hideRows"
+  | "contextMenu.showHiddenRows"
   | "contextMenu.insertRowsAbove"
   | "contextMenu.insertRowsBelow"
   | "contextMenu.deleteRows"
+  | "contextMenu.hideColumns"
+  | "contextMenu.showHiddenColumns"
   | "contextMenu.insertColumnsLeft"
   | "contextMenu.insertColumnsRight"
   | "contextMenu.deleteColumns"
@@ -106,9 +110,13 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "contextMenu.rowActions": "Row actions",
     "contextMenu.columnActions": "Column actions",
     "contextMenu.clearContent": "Clear content",
+    "contextMenu.hideRows": "Hide rows",
+    "contextMenu.showHiddenRows": "Show hidden rows",
     "contextMenu.insertRowsAbove": "Insert rows above",
     "contextMenu.insertRowsBelow": "Insert rows below",
     "contextMenu.deleteRows": "Delete rows",
+    "contextMenu.hideColumns": "Hide columns",
+    "contextMenu.showHiddenColumns": "Show hidden columns",
     "contextMenu.insertColumnsLeft": "Insert columns left",
     "contextMenu.insertColumnsRight": "Insert columns right",
     "contextMenu.deleteColumns": "Delete columns",
@@ -160,9 +168,13 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "contextMenu.rowActions": "Actions de ligne",
     "contextMenu.columnActions": "Actions de colonne",
     "contextMenu.clearContent": "Effacer le contenu",
+    "contextMenu.hideRows": "Masquer les lignes",
+    "contextMenu.showHiddenRows": "Afficher les lignes masquées",
     "contextMenu.insertRowsAbove": "Insérer des lignes au-dessus",
     "contextMenu.insertRowsBelow": "Insérer des lignes en dessous",
     "contextMenu.deleteRows": "Supprimer les lignes",
+    "contextMenu.hideColumns": "Masquer les colonnes",
+    "contextMenu.showHiddenColumns": "Afficher les colonnes masquées",
     "contextMenu.insertColumnsLeft": "Insérer des colonnes à gauche",
     "contextMenu.insertColumnsRight": "Insérer des colonnes à droite",
     "contextMenu.deleteColumns": "Supprimer les colonnes",

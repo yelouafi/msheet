@@ -110,6 +110,8 @@ export interface Worksheet {
   merges: Record<string, MergeRegion>;
   columnWidths: Record<number, number>;
   rowHeights: Record<number, number>;
+  hiddenColumns?: Record<number, boolean>;
+  hiddenRows?: Record<number, boolean>;
 }
 
 export interface SelectionRange {

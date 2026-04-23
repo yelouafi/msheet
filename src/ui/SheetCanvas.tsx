@@ -122,7 +122,7 @@ function buildCanvasCells(
             bottomRight: { row, col },
           };
       const rect = getBoundsLayoutRect(layout, bounds);
-      if (!rect) continue;
+      if (!rect || rect.width <= 0 || rect.height <= 0) continue;
 
       const anchor = merge?.anchor ?? { row, col };
       const cell = sheet.cells[cellKey(anchor.row, anchor.col)];

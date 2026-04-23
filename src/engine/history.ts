@@ -32,6 +32,8 @@ export function cloneSheets(sheets: Record<string, Worksheet>): Record<string, W
       merges: { ...sheet.merges },
       columnWidths: { ...sheet.columnWidths },
       rowHeights: { ...sheet.rowHeights },
+      hiddenColumns: { ...(sheet.hiddenColumns ?? {}) },
+      hiddenRows: { ...(sheet.hiddenRows ?? {}) },
     };
     for (const [key, cell] of Object.entries(result[id].cells)) {
       result[id].cells[key] = {

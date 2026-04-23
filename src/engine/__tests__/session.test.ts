@@ -186,6 +186,38 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 0 });
   });
 
+  it("skips hidden columns while navigating and keeps whole-row selections anchored to visible cells", () => {
+    session.setSelection({ row: 0, col: 0 }, { row: 19, col: 1 });
+    expect(session.hideColumns()).toBe(true);
+
+    session.setActiveCell({ row: 0, col: 0 });
+    expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 2 });
+    session.navigate("right");
+    expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 3 });
+
+    session.setSelection({ row: 4, col: 0 }, { row: 4, col: 9 });
+    expect(session.getState().selection.activeCell).toEqual({ row: 4, col: 2 });
+  });
+
+  it("hides selected rows, keeps a visible row selected, and can show adjacent hidden rows again", () => {
+    const sheetId = activeSheetId(session);
+    session.setSelection({ row: 2, col: 0 }, { row: 2, col: 9 });
+
+    expect(session.hideRows()).toBe(true);
+    expect(engine.getState().sheets[sheetId].hiddenRows?.[2]).toBe(true);
+    expect(session.getState().selection.ranges[0]).toEqual({
+      start: { row: 3, col: 0 },
+      end: { row: 3, col: 9 },
+    });
+
+    expect(session.showHiddenRows()).toBe(true);
+    expect(engine.getState().sheets[sheetId].hiddenRows?.[2]).toBeUndefined();
+    expect(session.getState().selection.ranges[0]).toEqual({
+      start: { row: 3, col: 0 },
+      end: { row: 3, col: 9 },
+    });
+  });
+
   it("starts editing from the grid on enter and commits with movement", () => {
     session.enterFromGrid();
     expect(session.getState().editingCell).toEqual({ row: 0, col: 0 });
@@ -274,6 +306,23 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getCellData(sheet2Id, 0, 0)?.input).toBe("=#REF!");
     expect(engine.getCellData(sheet2Id, 1, 0)?.input).toBe("=SUM(Sheet1!A1:A1)");
     expect(unwrapCellValue(engine.getCellData(sheet2Id, 1, 0)?.value ?? null)).toBe(10);
+  });
+
+  it("keeps hidden rows and columns aligned through structural edits", () => {
+    const sheetId = activeSheetId(session);
+
+    expect(engine.hideRows(sheetId, 3)).toBe(true);
+    expect(engine.hideColumns(sheetId, 4)).toBe(true);
+
+    expect(engine.insertRows(sheetId, 1)).toBe(true);
+    expect(engine.insertColumns(sheetId, 2)).toBe(true);
+    expect(engine.getState().sheets[sheetId].hiddenRows?.[4]).toBe(true);
+    expect(engine.getState().sheets[sheetId].hiddenColumns?.[5]).toBe(true);
+
+    expect(engine.deleteRows(sheetId, 0, 2)).toBe(true);
+    expect(engine.deleteColumns(sheetId, 1, 2)).toBe(true);
+    expect(engine.getState().sheets[sheetId].hiddenRows?.[2]).toBe(true);
+    expect(engine.getState().sheets[sheetId].hiddenColumns?.[3]).toBe(true);
   });
 
   it("inserts columns to the left of a whole-column selection and shifts merges", () => {

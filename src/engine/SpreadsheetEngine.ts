@@ -588,6 +588,30 @@ export class SpreadsheetEngine {
     }, { recalc: false });
   }
 
+  hideRows(sheetId: string, startRow: number, count: number = 1): boolean {
+    return this.setAxisHidden(sheetId, "row", startRow, count, true);
+  }
+
+  showRows(sheetId: string, startRow: number, count: number = 1): boolean {
+    return this.setAxisHidden(sheetId, "row", startRow, count, false);
+  }
+
+  hideColumns(sheetId: string, startCol: number, count: number = 1): boolean {
+    return this.setAxisHidden(sheetId, "column", startCol, count, true);
+  }
+
+  showColumns(sheetId: string, startCol: number, count: number = 1): boolean {
+    return this.setAxisHidden(sheetId, "column", startCol, count, false);
+  }
+
+  isRowHidden(sheetId: string, row: number): boolean {
+    return !!this.state.sheets[sheetId]?.hiddenRows?.[row];
+  }
+
+  isColumnHidden(sheetId: string, col: number): boolean {
+    return !!this.state.sheets[sheetId]?.hiddenColumns?.[col];
+  }
+
   insertRows(sheetId: string, startRow: number, count: number = 1): boolean {
     const sheet = this.state.sheets[sheetId];
     const rowCount = this.state.config.rows;
@@ -803,7 +827,17 @@ export class SpreadsheetEngine {
   }
 
   private createSheet(id: string, name: string): Worksheet {
-    return { id, name, cells: {}, borderEdges: {}, merges: {}, columnWidths: {}, rowHeights: {} };
+    return {
+      id,
+      name,
+      cells: {},
+      borderEdges: {},
+      merges: {},
+      columnWidths: {},
+      rowHeights: {},
+      hiddenColumns: {},
+      hiddenRows: {},
+    };
   }
 
   private initState(): Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder" | "namedRanges"> {
@@ -831,6 +865,8 @@ export class SpreadsheetEngine {
       for (const sheet of Object.values(persisted.sheets)) {
         sheet.borderEdges ??= {};
         sheet.merges ??= {};
+        sheet.hiddenColumns ??= {};
+        sheet.hiddenRows ??= {};
         migrateLegacyBorders(sheet as Worksheet);
         normalizeSheetCellFormats(sheet as Worksheet);
         for (const cell of Object.values(sheet.cells)) {
@@ -1058,5 +1094,68 @@ export class SpreadsheetEngine {
       sheetId,
       coord,
     );
+  }
+
+  private setAxisHidden(
+    sheetId: string,
+    axis: "row" | "column",
+    start: number,
+    count: number,
+    hidden: boolean,
+  ): boolean {
+    const sheet = this.state.sheets[sheetId];
+    const limit = axis === "row" ? this.state.config.rows : this.state.config.cols;
+    const normalizedCount = Math.max(1, Math.floor(count));
+    if (!sheet || start < 0 || start >= limit) return false;
+
+    const hiddenMap = axis === "row" ? (sheet.hiddenRows ?? {}) : (sheet.hiddenColumns ?? {});
+    const end = Math.min(limit, start + normalizedCount);
+
+    if (hidden) {
+      const visibleInRange = this.countVisibleAxisEntries(hiddenMap, start, end);
+      const visibleTotal = limit - Object.keys(hiddenMap).length;
+      if (visibleInRange === 0 || visibleTotal - visibleInRange <= 0) return false;
+    } else {
+      let hasHiddenInRange = false;
+      for (let index = start; index < end; index += 1) {
+        if (hiddenMap[index]) {
+          hasHiddenInRange = true;
+          break;
+        }
+      }
+      if (!hasHiddenInRange) return false;
+    }
+
+    this.updateDocument((document) => {
+      const targetSheet = document.sheets[sheetId];
+      if (!targetSheet) return;
+      const targetHiddenMap = axis === "row"
+        ? (targetSheet.hiddenRows ??= {})
+        : (targetSheet.hiddenColumns ??= {});
+
+      for (let index = start; index < end; index += 1) {
+        if (hidden) {
+          targetHiddenMap[index] = true;
+        } else {
+          delete targetHiddenMap[index];
+        }
+      }
+    }, { recalc: false });
+
+    return true;
+  }
+
+  private countVisibleAxisEntries(
+    hiddenMap: Record<number, boolean>,
+    start: number,
+    end: number,
+  ): number {
+    let visible = 0;
+    for (let index = start; index < end; index += 1) {
+      if (!hiddenMap[index]) {
+        visible += 1;
+      }
+    }
+    return visible;
   }
 }

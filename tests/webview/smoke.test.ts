@@ -228,6 +228,27 @@ async function rightClickCell(view: Bun.WebView, row: number, col: number): Prom
     })()`);
 }
 
+async function rightClickSelector(view: Bun.WebView, selector: string): Promise<void> {
+  await view.evaluate(`((selector) => {
+      const target = document.querySelector(selector);
+      if (!(target instanceof HTMLElement)) {
+        throw new Error(\`Missing target for selector: \${selector}\`);
+      }
+
+      const rect = target.getBoundingClientRect();
+      const clientX = Math.round(rect.left + (rect.width / 2));
+      const clientY = Math.round(rect.top + (rect.height / 2));
+      target.dispatchEvent(new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY,
+        button: 2,
+        buttons: 2,
+      }));
+    })(${JSON.stringify(selector)})`);
+}
+
 async function rightClickActiveSelection(view: Bun.WebView): Promise<void> {
   await view.evaluate(`(() => {
       const grid = document.querySelector('[data-testid="grid-surface"]');
@@ -651,6 +672,7 @@ test("shows row and column scoped menus when right-clicking inside selected axes
           && menu.textContent?.includes('Copy')
           && menu.textContent?.includes('Paste')
           && menu.textContent?.includes('Paste special')
+          && menu.textContent?.includes('Hide columns')
           && menu.textContent?.includes('Clear content')
           && menu.textContent?.includes('Insert columns left')
           && !menu.textContent?.includes('Insert rows above')
@@ -675,6 +697,7 @@ test("shows row and column scoped menus when right-clicking inside selected axes
           && menu.textContent?.includes('Copy')
           && menu.textContent?.includes('Paste')
           && menu.textContent?.includes('Paste special')
+          && menu.textContent?.includes('Hide rows')
           && menu.textContent?.includes('Clear content')
           && menu.textContent?.includes('Insert rows above')
           && !menu.textContent?.includes('Insert columns left')
@@ -697,6 +720,44 @@ test("shows row and column scoped menus when right-clicking inside selected axes
           && submenu.textContent?.includes('Formats')
           && submenu.textContent?.includes('Formulas')
           && !submenu.textContent?.includes('Column widths')
+        );
+      })()`,
+      "true",
+    );
+
+    await view.click('[data-testid="grid-context-menu-hide-rows"]');
+    await rightClickSelector(view, '[data-testid="row-header-cell-5"]');
+    await waitForExpression(
+      view,
+      `(() => {
+        const menu = document.querySelector('[data-testid="grid-context-menu"]');
+        if (!(menu instanceof HTMLElement)) {
+          return 'false';
+        }
+
+        return String(
+          menu.getAttribute('aria-label') === 'Row actions'
+          && menu.textContent?.includes('Show hidden rows')
+        );
+      })()`,
+      "true",
+    );
+
+    await view.click('[data-testid="grid-context-menu-show-hidden-rows"]');
+    await rightClickSelector(view, '[data-testid="column-header-cell-1"]');
+    await view.click('[data-testid="grid-context-menu-hide-columns"]');
+    await rightClickSelector(view, '[data-testid="column-header-cell-2"]');
+    await waitForExpression(
+      view,
+      `(() => {
+        const menu = document.querySelector('[data-testid="grid-context-menu"]');
+        if (!(menu instanceof HTMLElement)) {
+          return 'false';
+        }
+
+        return String(
+          menu.getAttribute('aria-label') === 'Column actions'
+          && menu.textContent?.includes('Show hidden columns')
         );
       })()`,
       "true",

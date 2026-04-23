@@ -665,6 +665,7 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(menu).getByRole("menuitem", { name: "Copy" })).toBeTruthy();
     expect(within(menu).getByRole("menuitem", { name: "Paste" })).toBeTruthy();
     expect(within(menu).getByRole("menuitem", { name: "Paste special" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Hide rows" })).toBeTruthy();
     expect(within(menu).queryByRole("menuitem", { name: "Insert columns left" })).toBeNull();
     expect(within(menu).getByRole("menuitem", { name: "Clear content" })).toBeTruthy();
 
@@ -695,6 +696,7 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(menu).getByRole("menuitem", { name: "Copy" })).toBeTruthy();
     expect(within(menu).getByRole("menuitem", { name: "Paste" })).toBeTruthy();
     expect(within(menu).getByRole("menuitem", { name: "Paste special" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Hide columns" })).toBeTruthy();
     expect(within(menu).queryByRole("menuitem", { name: "Insert rows above" })).toBeNull();
     expect(within(menu).getByRole("menuitem", { name: "Clear content" })).toBeTruthy();
 
@@ -925,6 +927,7 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(menu).getByRole("menuitem", { name: "Copy" })).toBeTruthy();
     expect(within(menu).getByRole("menuitem", { name: "Paste" })).toBeTruthy();
     expect(within(menu).getByRole("menuitem", { name: "Paste special" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Hide columns" })).toBeTruthy();
     expect(within(menu).queryByRole("menuitem", { name: "Insert rows above" })).toBeNull();
     expect(within(menu).getByRole("menuitem", { name: "Insert columns left" })).toBeTruthy();
     expect(within(menu).getByRole("menuitem", { name: "Clear content" })).toBeTruthy();
@@ -949,9 +952,74 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(menu).getByRole("menuitem", { name: "Copy" })).toBeTruthy();
     expect(within(menu).getByRole("menuitem", { name: "Paste" })).toBeTruthy();
     expect(within(menu).getByRole("menuitem", { name: "Paste special" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Hide rows" })).toBeTruthy();
     expect(within(menu).queryByRole("menuitem", { name: "Insert columns left" })).toBeNull();
     expect(within(menu).getByRole("menuitem", { name: "Insert rows above" })).toBeTruthy();
     expect(within(menu).getByRole("menuitem", { name: "Clear content" })).toBeTruthy();
+  });
+
+  it("hides rows from the row context menu and can show adjacent hidden rows", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    rightClickRowHeader(container, 2);
+    let menu = within(document.body).getByRole("menu", { name: "Row actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Hide rows" }));
+
+    await waitFor(() => {
+      const state = useSpreadsheetStore.getState();
+      expect(state.getActiveSheet().hiddenRows?.[2]).toBe(true);
+      expect(state.selection.ranges[0]).toEqual({
+        start: { row: 3, col: 0 },
+        end: { row: 3, col: 9 },
+      });
+    });
+
+    rightClickRowHeader(container, 3);
+    menu = within(document.body).getByRole("menu", { name: "Row actions" });
+    expect(within(menu).getByRole("menuitem", { name: "Show hidden rows" })).toBeTruthy();
+    await user.click(within(menu).getByRole("menuitem", { name: "Show hidden rows" }));
+
+    await waitFor(() => {
+      const state = useSpreadsheetStore.getState();
+      expect(state.getActiveSheet().hiddenRows?.[2]).toBeUndefined();
+      expect(state.selection.ranges[0]).toEqual({
+        start: { row: 3, col: 0 },
+        end: { row: 3, col: 9 },
+      });
+    });
+  });
+
+  it("hides columns from the column context menu and can show adjacent hidden columns", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    rightClickColumnHeader(container, 2);
+    let menu = within(document.body).getByRole("menu", { name: "Column actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Hide columns" }));
+
+    await waitFor(() => {
+      const state = useSpreadsheetStore.getState();
+      expect(state.getActiveSheet().hiddenColumns?.[2]).toBe(true);
+      expect(state.selection.ranges[0]).toEqual({
+        start: { row: 0, col: 3 },
+        end: { row: 19, col: 3 },
+      });
+    });
+
+    rightClickColumnHeader(container, 3);
+    menu = within(document.body).getByRole("menu", { name: "Column actions" });
+    expect(within(menu).getByRole("menuitem", { name: "Show hidden columns" })).toBeTruthy();
+    await user.click(within(menu).getByRole("menuitem", { name: "Show hidden columns" }));
+
+    await waitFor(() => {
+      const state = useSpreadsheetStore.getState();
+      expect(state.getActiveSheet().hiddenColumns?.[2]).toBeUndefined();
+      expect(state.selection.ranges[0]).toEqual({
+        start: { row: 0, col: 3 },
+        end: { row: 19, col: 3 },
+      });
+    });
   });
 
   it("keeps localized semicolon formulas intact when clicking refs from the formula bar", async () => {

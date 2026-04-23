@@ -177,7 +177,7 @@ export const ColumnHeaderCanvas = memo(function ColumnHeaderCanvas({
       const left = (layout.columnBoundaries[col] ?? 0) - viewport.scrollLeft;
       const right = (layout.columnBoundaries[col + 1] ?? left) - viewport.scrollLeft;
 
-      if (right < 0 || left > surfaceWidth) continue;
+      if (right <= left || right < 0 || left > surfaceWidth) continue;
       ctx.fillRect(left, 0, right - left, COL_HEADER_HEIGHT);
     }
 
@@ -186,6 +186,8 @@ export const ColumnHeaderCanvas = memo(function ColumnHeaderCanvas({
 
     for (let col = visibleWindow.colStart; col <= visibleWindow.colEnd; col++) {
       const boundary = (layout.columnBoundaries[col + 1] ?? 0) - viewport.scrollLeft;
+      const left = (layout.columnBoundaries[col] ?? 0) - viewport.scrollLeft;
+      if (boundary <= left) continue;
       drawVerticalStroke(ctx, boundary, 0, canvasHeight);
     }
 
@@ -198,7 +200,7 @@ export const ColumnHeaderCanvas = memo(function ColumnHeaderCanvas({
       const left = (layout.columnBoundaries[col] ?? 0) - viewport.scrollLeft;
       const right = (layout.columnBoundaries[col + 1] ?? left) - viewport.scrollLeft;
 
-      if (right < 0 || left > surfaceWidth) continue;
+      if (right <= left || right < 0 || left > surfaceWidth) continue;
       ctx.fillStyle = isIndexSelected(col, selectedColumns)
         ? HEADER_SELECTED_TEXT_COLOR
         : HEADER_TEXT_COLOR;
@@ -266,7 +268,7 @@ export const RowHeaderCanvas = memo(function RowHeaderCanvas({
       const top = (layout.rowBoundaries[row] ?? 0) - viewport.scrollTop;
       const bottom = (layout.rowBoundaries[row + 1] ?? top) - viewport.scrollTop;
 
-      if (bottom < 0 || top > surfaceHeight) continue;
+      if (bottom <= top || bottom < 0 || top > surfaceHeight) continue;
       ctx.fillRect(0, top, ROW_HEADER_WIDTH, bottom - top);
     }
 
@@ -275,6 +277,8 @@ export const RowHeaderCanvas = memo(function RowHeaderCanvas({
 
     for (let row = visibleWindow.rowStart; row <= visibleWindow.rowEnd; row++) {
       const boundary = (layout.rowBoundaries[row + 1] ?? 0) - viewport.scrollTop;
+      const top = (layout.rowBoundaries[row] ?? 0) - viewport.scrollTop;
+      if (boundary <= top) continue;
       drawHorizontalStroke(ctx, 0, boundary, canvasWidth);
     }
 
@@ -287,7 +291,7 @@ export const RowHeaderCanvas = memo(function RowHeaderCanvas({
       const top = (layout.rowBoundaries[row] ?? 0) - viewport.scrollTop;
       const bottom = (layout.rowBoundaries[row + 1] ?? top) - viewport.scrollTop;
 
-      if (bottom < 0 || top > surfaceHeight) continue;
+      if (bottom <= top || bottom < 0 || top > surfaceHeight) continue;
       ctx.fillStyle = isIndexSelected(row, selectedRows)
         ? HEADER_SELECTED_TEXT_COLOR
         : HEADER_TEXT_COLOR;

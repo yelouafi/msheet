@@ -57,6 +57,31 @@ describe("grid layout metrics", () => {
     expect(getCellAtSheetPoint(layout, 260, 80, true)).toEqual({ row: 1, col: 1 });
   });
 
+  it("collapses hidden rows and columns while keeping visible coordinates addressable", () => {
+    const layout = buildGridLayoutMetrics({
+      rows: 4,
+      cols: 4,
+      columnWidths: { 0: 80, 1: 120, 2: 90 },
+      rowHeights: { 0: 30, 1: 40, 2: 50 },
+      hiddenColumns: { 1: true },
+      hiddenRows: { 0: true, 2: true },
+      defaultColumnWidth: 100,
+      defaultRowHeight: 24,
+    });
+
+    expect(layout.columnBoundaries).toEqual([0, 80, 80, 170, 270]);
+    expect(layout.rowBoundaries).toEqual([0, 0, 40, 40, 64]);
+    expect(layout.width).toBe(270);
+    expect(layout.height).toBe(64);
+    expect(getCellLayoutRect(layout, { row: 1, col: 2 })).toEqual({
+      left: 80,
+      top: 0,
+      width: 90,
+      height: 40,
+    });
+    expect(getCellAtSheetPoint(layout, 81, 1)).toEqual({ row: 1, col: 2 });
+  });
+
   it("computes centered rects for border edge segments", () => {
     const layout = buildGridLayoutMetrics({
       rows: 2,
