@@ -6,6 +6,7 @@ import {
   IconArrowBackUp,
   IconArrowForwardUp,
   IconChevronDown,
+  IconChevronRight,
   IconClipboard,
   IconClearFormatting,
   IconCopy,
@@ -186,6 +187,10 @@ export function WrapStyleIcon({ value }: { value: CellWrapStyle }) {
   );
 }
 
-export function ChevronDownIcon() {
-  return <TablerToolbarIcon icon={IconChevronDown} size={CHEVRON_ICON_SIZE} stroke={CHEVRON_ICON_STROKE} />;
+export function ChevronDownIcon({ className = "" }: { className?: string } = {}) {
+  return <TablerToolbarIcon icon={IconChevronDown} size={CHEVRON_ICON_SIZE} stroke={CHEVRON_ICON_STROKE} className={className} />;
+}
+
+export function ChevronRightIcon({ className = "" }: { className?: string } = {}) {
+  return <TablerToolbarIcon icon={IconChevronRight} size={CHEVRON_ICON_SIZE} stroke={CHEVRON_ICON_STROKE} className={className} />;
 }

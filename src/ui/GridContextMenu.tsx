@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { SpreadsheetPasteSpecialMode } from "../engine/SpreadsheetEngine";
+import { ChevronRightIcon } from "./icons";
 import { useUiStrings } from "./ui-i18n";
 
 const MENU_WIDTH = 188;
@@ -212,7 +213,7 @@ export function GridContextMenu({
           }}
         >
           <span>{t("toolbar.pasteSpecial")}</span>
-          <span aria-hidden="true" className="text-[11px] text-gray-400">▸</span>
+          <ChevronRightIcon className="text-gray-400" />
         </button>
         {submenuOpen && canPasteSpecial ? (
           <div
