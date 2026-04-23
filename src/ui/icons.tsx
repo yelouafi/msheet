@@ -1,14 +1,10 @@
-import type { ComponentType } from "react";
+import type { CSSProperties, ComponentType, ReactNode } from "react";
 import {
   IconArrowBackUp,
   IconArrowForwardUp,
-  IconBold,
   IconChevronDown,
   IconClearFormatting,
-  IconItalic,
   IconSettings,
-  IconStrikethrough,
-  IconUnderline,
 } from "@tabler/icons-react";
 
 const TOOLBAR_ICON_SIZE = 15;
@@ -40,6 +36,26 @@ function TablerToolbarIcon({
   );
 }
 
+function FormatTextIcon({
+  children,
+  className = "",
+  style,
+}: {
+  children: ReactNode;
+  className?: string;
+  style?: CSSProperties;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`select-none text-[14px] leading-none ${className}`.trim()}
+      style={style}
+    >
+      {children}
+    </span>
+  );
+}
+
 export function UndoIcon() {
   return <TablerToolbarIcon icon={IconArrowBackUp} />;
 }
@@ -49,19 +65,33 @@ export function RedoIcon() {
 }
 
 export function BoldIcon() {
-  return <TablerToolbarIcon icon={IconBold} />;
+  return <FormatTextIcon className="font-semibold tracking-[-0.02em]">B</FormatTextIcon>;
 }
 
 export function ItalicIcon() {
-  return <TablerToolbarIcon icon={IconItalic} />;
+  return <FormatTextIcon className="font-medium italic">I</FormatTextIcon>;
 }
 
 export function UnderlineIcon() {
-  return <TablerToolbarIcon icon={IconUnderline} />;
+  return (
+    <FormatTextIcon
+      className="font-medium underline"
+      style={{ textUnderlineOffset: "1.5px", textDecorationThickness: "1.25px" }}
+    >
+      U
+    </FormatTextIcon>
+  );
 }
 
 export function StrikethroughIcon() {
-  return <TablerToolbarIcon icon={IconStrikethrough} />;
+  return (
+    <FormatTextIcon
+      className="font-medium line-through"
+      style={{ textDecorationThickness: "1.25px" }}
+    >
+      S
+    </FormatTextIcon>
+  );
 }
 
 export function GearIcon() {
