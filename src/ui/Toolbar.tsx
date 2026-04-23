@@ -57,15 +57,23 @@ import { executeCopyCommand, executeCutCommand, executePasteCommand } from "./cl
 import { formatCellDisplay } from "./cell-display";
 import { CELL_TEXT_SIZE } from "./cell-text-layout";
 import {
+  AlignIcon,
   BoldIcon,
   ChevronDownIcon,
   ClearFormattingIcon,
+  CopyIcon,
+  CutIcon,
+  FillColorIcon,
   GearIcon,
   ItalicIcon,
+  PasteIcon,
   RedoIcon,
   StrikethroughIcon,
+  TextColorIcon,
   UnderlineIcon,
   UndoIcon,
+  VerticalAlignIcon,
+  WrapStyleIcon,
 } from "./icons";
 import { getResolvedUiLanguageLabel, getResolvedUiLanguageName, getUiMessage, useUiStrings } from "./ui-i18n";
 
@@ -288,10 +296,10 @@ export function Toolbar() {
       <Separator />
 
       <ToolButton title={t("toolbar.copy")} onClick={handleCopyCommand} disabled={!!editingCell}>
-        {t("toolbar.copy")}
+        <CopyIcon />
       </ToolButton>
       <ToolButton title={t("toolbar.cut")} onClick={handleCutCommand} disabled={!!editingCell}>
-        {t("toolbar.cut")}
+        <CutIcon />
       </ToolButton>
       <PasteSpecialPicker
         disabled={!!editingCell}
@@ -526,7 +534,7 @@ function PasteSpecialPicker({
     <div ref={rootRef} className="relative flex rounded-md border border-gray-300 bg-white">
       <button
         type="button"
-        className={`px-3 py-1 text-[13px] min-w-[56px] h-[26px] flex items-center justify-center ${
+        className={`px-2 py-1 h-[26px] min-w-[32px] flex items-center justify-center ${
           disabled
             ? "text-gray-400 cursor-not-allowed"
             : "text-gray-700 hover:bg-gray-100 active:bg-gray-200"
@@ -536,7 +544,7 @@ function PasteSpecialPicker({
         aria-label={pasteTitle}
         disabled={disabled}
       >
-        {t("toolbar.paste")}
+        <PasteIcon />
       </button>
       <button
         type="button"
@@ -787,60 +795,6 @@ function ColorSwatchGrid({
   );
 }
 
-function TextColorIcon({ color }: { color: string | undefined }) {
-  return (
-    <span className="relative flex h-4 w-4 items-center justify-center">
-      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-        <path
-          d="m5 12.5 3-9 3 9M6 9.5h4"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-      <span
-        className="absolute bottom-[-1px] left-1/2 h-[2.5px] w-[13px] -translate-x-1/2 rounded-full"
-        style={{ backgroundColor: color ?? "#000000" }}
-      />
-    </span>
-  );
-}
-
-function FillColorIcon({ color }: { color: string | undefined }) {
-  return (
-    <span className="relative flex h-4 w-4 items-center justify-center">
-      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-        <path
-          d="m9.9 2 2.7 2.7-4.8 4.8-3.4-3.4 4.8-4.8a.95.95 0 0 1 1.3 0Z"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.25"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <path
-          d="m4.8 6.4 3.4 3.4"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.25"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M13 2.9c.13-.2.42-.2.55 0 .54.82 1.08 1.34 1.08 2a1.35 1.35 0 1 1-2.7 0c0-.66.54-1.18 1.07-2Z"
-          fill="currentColor"
-        />
-      </svg>
-      <span
-        className="absolute bottom-[-1px] left-1/2 h-[2.5px] w-[13px] -translate-x-1/2 rounded-full"
-        style={{ backgroundColor: color ?? "#9ca3af" }}
-      />
-    </span>
-  );
-}
-
 function ResetColorIcon() {
   return (
     <span className="relative flex h-5 w-5 items-center justify-center rounded border border-gray-300 bg-white">
@@ -857,38 +811,6 @@ function ResetColorIcon() {
         aria-hidden="true"
       />
     </span>
-  );
-}
-
-function AlignIcon({ type }: { type: "left" | "center" | "right" }) {
-  const lines = type === "left"
-    ? [12, 8, 10]
-    : type === "center"
-      ? [10, 12, 8]
-      : [8, 10, 12];
-  return (
-    <svg width="14" height="12" viewBox="0 0 14 12">
-      {lines.map((w, i) => (
-        <rect
-          key={i}
-          x={type === "right" ? 14 - w : type === "center" ? (14 - w) / 2 : 0}
-          y={i * 4 + 1}
-          width={w}
-          height={2}
-          fill="currentColor"
-        />
-      ))}
-    </svg>
-  );
-}
-
-function VerticalAlignIcon({ type }: { type: "top" | "middle" | "bottom" }) {
-  const y = type === "top" ? 1 : type === "middle" ? 5 : 9;
-  return (
-    <svg width="14" height="12" viewBox="0 0 14 12">
-      <rect x="1" y="0.5" width="12" height="11" rx="1" fill="none" stroke="currentColor" strokeOpacity="0.35" />
-      <rect x="2" y={y} width="10" height="2" fill="currentColor" />
-    </svg>
   );
 }
 
@@ -1971,35 +1893,6 @@ function WrapPicker({
         </div>
       ) : null}
     </div>
-  );
-}
-
-function WrapStyleIcon({ value }: { value: CellWrapStyle }) {
-  if (value === "wrap") {
-    return (
-      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" className="shrink-0">
-        <path d="M2 2.5v9" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-        <path d="M5 4h6" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-        <path d="M5 7h4a2 2 0 1 1 0 4H7.5" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
-        <path d="M7.5 9.6 5.7 11l1.8 1.4" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    );
-  }
-
-  if (value === "clip") {
-    return (
-      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" className="shrink-0">
-        <path d="M2 2.5v9M12 2.5v9" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-        <path d="M4.5 4h5M4.5 10h5" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-      </svg>
-    );
-  }
-
-  return (
-    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" className="shrink-0">
-      <path d="M2 2.5v9" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-      <path d="M5 4h7M5 7h7M5 10h5" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-    </svg>
   );
 }
 

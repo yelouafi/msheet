@@ -1,21 +1,37 @@
 import type { CSSProperties, ComponentType, ReactNode } from "react";
 import {
+  IconAlignCenter,
+  IconAlignLeft,
+  IconAlignRight,
   IconArrowBackUp,
   IconArrowForwardUp,
   IconChevronDown,
+  IconClipboard,
   IconClearFormatting,
+  IconCopy,
+  IconCut,
+  IconLayoutAlignBottom,
+  IconLayoutAlignMiddle,
+  IconLayoutAlignTop,
+  IconPaint,
   IconSettings,
+  IconTextWrap,
+  IconTextWrapDisabled,
 } from "@tabler/icons-react";
+import type { CellWrapStyle } from "../engine/core/types";
 
 const TOOLBAR_ICON_SIZE = 15;
 const TOOLBAR_ICON_STROKE = 1.8;
 const CHEVRON_ICON_SIZE = 12;
 const CHEVRON_ICON_STROKE = 2.2;
+const COMPACT_ICON_SIZE = 14;
+const COMPACT_ICON_STROKE = 2;
 
 function TablerToolbarIcon({
   icon: Icon,
   size = TOOLBAR_ICON_SIZE,
   stroke = TOOLBAR_ICON_STROKE,
+  className = "",
 }: {
   icon: ComponentType<{
     size?: number | string;
@@ -25,12 +41,13 @@ function TablerToolbarIcon({
   }>;
   size?: number;
   stroke?: number;
+  className?: string;
 }) {
   return (
     <Icon
       size={size}
       stroke={stroke}
-      className="shrink-0"
+      className={`shrink-0 ${className}`.trim()}
       aria-hidden
     />
   );
@@ -62,6 +79,18 @@ export function UndoIcon() {
 
 export function RedoIcon() {
   return <TablerToolbarIcon icon={IconArrowForwardUp} />;
+}
+
+export function CopyIcon() {
+  return <TablerToolbarIcon icon={IconCopy} />;
+}
+
+export function CutIcon() {
+  return <TablerToolbarIcon icon={IconCut} />;
+}
+
+export function PasteIcon() {
+  return <TablerToolbarIcon icon={IconClipboard} />;
 }
 
 export function BoldIcon() {
@@ -100,6 +129,61 @@ export function GearIcon() {
 
 export function ClearFormattingIcon() {
   return <TablerToolbarIcon icon={IconClearFormatting} />;
+}
+
+export function TextColorIcon({ color }: { color: string | undefined }) {
+  return (
+    <span className="relative flex h-4 w-4 items-center justify-center">
+      <FormatTextIcon className="font-semibold tracking-[-0.02em]">A</FormatTextIcon>
+      <span
+        className="absolute bottom-[-1px] left-1/2 h-[2.5px] w-[13px] -translate-x-1/2 rounded-full"
+        style={{ backgroundColor: color ?? "#000000" }}
+      />
+    </span>
+  );
+}
+
+export function FillColorIcon({ color }: { color: string | undefined }) {
+  return (
+    <span className="relative flex h-4 w-4 items-center justify-center">
+      <TablerToolbarIcon icon={IconPaint} size={TOOLBAR_ICON_SIZE} stroke={1.9} />
+      <span
+        className="absolute bottom-[-1px] left-1/2 h-[2.5px] w-[13px] -translate-x-1/2 rounded-full"
+        style={{ backgroundColor: color ?? "#9ca3af" }}
+      />
+    </span>
+  );
+}
+
+export function AlignIcon({ type }: { type: "left" | "center" | "right" }) {
+  const icon = type === "left" ? IconAlignLeft : type === "center" ? IconAlignCenter : IconAlignRight;
+  return <TablerToolbarIcon icon={icon} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} />;
+}
+
+export function VerticalAlignIcon({ type }: { type: "top" | "middle" | "bottom" }) {
+  const icon = type === "top"
+    ? IconLayoutAlignTop
+    : type === "middle"
+      ? IconLayoutAlignMiddle
+      : IconLayoutAlignBottom;
+  return <TablerToolbarIcon icon={icon} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} />;
+}
+
+export function WrapStyleIcon({ value }: { value: CellWrapStyle }) {
+  if (value === "wrap") {
+    return <TablerToolbarIcon icon={IconTextWrap} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} />;
+  }
+
+  if (value === "clip") {
+    return <TablerToolbarIcon icon={IconTextWrapDisabled} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} />;
+  }
+
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" className="shrink-0">
+      <path d="M2 2.5v9" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+      <path d="M5 4h7M5 7h7M5 10h5" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+    </svg>
+  );
 }
 
 export function ChevronDownIcon() {
