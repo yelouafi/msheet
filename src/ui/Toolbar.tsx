@@ -56,6 +56,17 @@ import { resolveDisplayLanguage } from "./display-language";
 import { executeCopyCommand, executeCutCommand, executePasteCommand } from "./clipboard-commands";
 import { formatCellDisplay } from "./cell-display";
 import { CELL_TEXT_SIZE } from "./cell-text-layout";
+import {
+  BoldIcon,
+  ChevronDownIcon,
+  ClearFormattingIcon,
+  GearIcon,
+  ItalicIcon,
+  RedoIcon,
+  StrikethroughIcon,
+  UnderlineIcon,
+  UndoIcon,
+} from "./icons";
 import { getResolvedUiLanguageLabel, getResolvedUiLanguageName, getUiMessage, useUiStrings } from "./ui-i18n";
 
 function useActiveCellFormat() {
@@ -268,8 +279,12 @@ export function Toolbar() {
 
   return (
     <div className="flex items-center h-[34px] border-b border-gray-300 bg-gray-50 px-2 gap-1">
-      <ToolButton title={`${t("toolbar.undo")} (Ctrl+Z)`} onClick={undo}>&#x21B6;</ToolButton>
-      <ToolButton title={`${t("toolbar.redo")} (Ctrl+Shift+Z)`} onClick={redo}>&#x21B7;</ToolButton>
+      <ToolButton title={`${t("toolbar.undo")} (Ctrl+Z)`} onClick={undo}>
+        <UndoIcon />
+      </ToolButton>
+      <ToolButton title={`${t("toolbar.redo")} (Ctrl+Shift+Z)`} onClick={redo}>
+        <RedoIcon />
+      </ToolButton>
       <Separator />
 
       <ToolButton title={t("toolbar.copy")} onClick={handleCopyCommand} disabled={!!editingCell}>
@@ -309,16 +324,16 @@ export function Toolbar() {
       <Separator />
 
       <ToolButton title="Bold (Ctrl+B)" active={!!fmt?.bold} onClick={() => formatSelectedCells({ bold: !fmt?.bold })}>
-        <b>B</b>
+        <BoldIcon />
       </ToolButton>
       <ToolButton title="Italic (Ctrl+I)" active={!!fmt?.italic} onClick={() => formatSelectedCells({ italic: !fmt?.italic })}>
-        <i>I</i>
+        <ItalicIcon />
       </ToolButton>
       <ToolButton title="Underline (Ctrl+U)" active={!!fmt?.underline} onClick={() => formatSelectedCells({ underline: !fmt?.underline })}>
-        <span style={{ textDecorationLine: "underline" }}>U</span>
+        <UnderlineIcon />
       </ToolButton>
       <ToolButton title="Strikethrough" active={!!fmt?.strikethrough} onClick={() => formatSelectedCells({ strikethrough: !fmt?.strikethrough })}>
-        <span style={{ textDecorationLine: "line-through" }}>S</span>
+        <StrikethroughIcon />
       </ToolButton>
       <Separator />
 
@@ -1289,64 +1304,6 @@ function FormatShortcutButton({
   );
 }
 
-function GearIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-      <path
-        d="M5.8 1.2h2.4l.3 1.4c.4.1.8.3 1.1.5l1.3-.7 1.7 1.7-.7 1.3c.2.3.4.7.5 1.1l1.4.3v2.4l-1.4.3c-.1.4-.3.8-.5 1.1l.7 1.3-1.7 1.7-1.3-.7c-.3.2-.7.4-1.1.5l-.3 1.4H5.8l-.3-1.4c-.4-.1-.8-.3-1.1-.5l-1.3.7-1.7-1.7.7-1.3c-.2-.3-.4-.7-.5-1.1L1 8.2V5.8l1.4-.3c.1-.4.3-.8.5-1.1l-.7-1.3 1.7-1.7 1.3.7c.3-.2.7-.4 1.1-.5z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.1"
-        strokeLinejoin="round"
-      />
-      <circle cx="7" cy="7" r="2.1" fill="none" stroke="currentColor" strokeWidth="1.1" />
-    </svg>
-  );
-}
-
-function ClearFormattingIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-      <path
-        d="M4.4 2.2h4.2"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.1"
-        strokeLinecap="round"
-      />
-      <path
-        d="M7 2.2v3.5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.1"
-        strokeLinecap="round"
-      />
-      <path
-        d="M5.1 5.7h3.8"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.1"
-        strokeLinecap="round"
-      />
-      <path
-        d="M2.2 11.2 11.8 2.8"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.35"
-        strokeLinecap="round"
-      />
-      <path
-        d="M8.1 8.4 10.7 11.2h1.1"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.1"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
 function CustomDisplayFormatModal({
   initialValue,
   locale,
@@ -2258,14 +2215,6 @@ function BorderThicknessIcon({
     <span className="flex h-4 w-4 items-center">
       <BorderStrokePreview color={color} width={width} lineStyle={lineStyle} className="w-4" />
     </span>
-  );
-}
-
-function ChevronDownIcon() {
-  return (
-    <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true">
-      <path d="M1.5 2.5 4 5.5l2.5-3" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
   );
 }
 
