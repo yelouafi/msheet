@@ -2889,7 +2889,7 @@ describe("Spreadsheet DOM interactions", () => {
     await waitFor(() => {
       const store = useSpreadsheetStore.getState();
       expect(store.locale).toBe("fr-FR");
-      expect(store.functionLanguage).toBe("fr");
+      expect(store.functionLanguage).toBe("");
       expect(store.currencySymbol).toBe("€");
       expect(store.dateOrderPreference).toBe("browser");
       expect(store.decimalSeparator).toBe(",");

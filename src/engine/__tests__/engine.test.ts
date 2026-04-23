@@ -252,7 +252,7 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(localizedEngine, localizedSheetId, 0, 1)).toBe(3);
   });
 
-  it("keeps function language independent from spreadsheet locale settings", () => {
+  it("keeps function language on auto until explicitly overridden", () => {
     const localizedEngine = createEngine({ locale: "en-US" });
     const localizedSheetId = firstSheetId(localizedEngine);
 
@@ -260,8 +260,9 @@ describe("SpreadsheetEngine cell evaluation", () => {
     localizedEngine.setSettings({ locale: "fr-FR" });
 
     expect(localizedEngine.getLocale()).toBe("fr-FR");
-    expect(localizedEngine.getSettings().functionLanguage).toBe("en");
-    expect(localizedEngine.getCellData(localizedSheetId, 0, 0)?.input).toBe("TRUE");
+    expect(localizedEngine.getSettings().functionLanguage).toBe("");
+    expect(localizedEngine.getResolvedFunctionLanguage()).toBe("fr");
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 0)?.input).toBe("VRAI");
 
     localizedEngine.setSettings({ functionLanguage: "fr" });
 

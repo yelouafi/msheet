@@ -53,8 +53,8 @@ import {
   type MergeSelectionMode,
   type RectBounds,
 } from "./merge-model";
-import type { SupportedFormulaLocale } from "./formula/formula-locale";
-import { normalizeFunctionLanguageSetting } from "./formula/formula-locale";
+import type { FormulaLanguageSetting } from "./formula/formula-locale";
+import { normalizeFunctionLanguageSetting, resolveFormulaLocale } from "./formula/formula-locale";
 export type {
   SpreadsheetClipboard,
   SpreadsheetClipboardPayload,
@@ -71,7 +71,7 @@ export interface PersistedState {
   sheetOrder: string[];
   namedRanges?: Record<string, NamedRange>;
   locale?: string;
-  functionLanguage?: SupportedFormulaLocale;
+  functionLanguage?: FormulaLanguageSetting;
   dateOrderPreference?: DateOrderPreference;
   decimalSeparator?: string;
   thousandsSeparator?: string;
@@ -85,7 +85,7 @@ export interface EngineOptions {
   cols?: number;
   numericBackend?: NumericBackend;
   locale?: string;
-  functionLanguage?: SupportedFormulaLocale;
+  functionLanguage?: FormulaLanguageSetting;
   dateOrderPreference?: DateOrderPreference;
   decimalSeparator?: string;
   thousandsSeparator?: string;
@@ -123,7 +123,7 @@ export class SpreadsheetEngine {
   private sheetCounter = 0;
   private readonly numericBackend: NumericBackend;
   private locale: string | undefined;
-  private functionLanguage: SupportedFormulaLocale;
+  private functionLanguage: FormulaLanguageSetting;
   private dateOrderPreference: DateOrderPreference;
   private decimalSeparator: string;
   private thousandsSeparator: string;
@@ -144,7 +144,7 @@ export class SpreadsheetEngine {
     this.persistence = options.persistence ?? null;
     this.numericBackend = options.numericBackend ?? numberBackend;
     this.locale = options.locale;
-    this.functionLanguage = normalizeFunctionLanguageSetting(options.functionLanguage, options.locale);
+    this.functionLanguage = normalizeFunctionLanguageSetting(options.functionLanguage);
     this.hasConfiguredLocale = options.locale !== undefined;
     this.hasConfiguredFunctionLanguage = options.functionLanguage !== undefined;
     this.dateOrderPreference = options.dateOrderPreference ?? "browser";
@@ -660,10 +660,7 @@ export class SpreadsheetEngine {
         this.locale = persisted.locale ? normalizeLocaleSetting(persisted.locale) : undefined;
       }
       if (!this.hasConfiguredFunctionLanguage) {
-        this.functionLanguage = normalizeFunctionLanguageSetting(
-          persisted.functionLanguage,
-          persisted.locale ?? this.locale,
-        );
+        this.functionLanguage = normalizeFunctionLanguageSetting(persisted.functionLanguage);
       }
       if (!this.hasConfiguredDateOrderPreference) {
         this.dateOrderPreference = persisted.dateOrderPreference ?? "browser";
@@ -782,8 +779,15 @@ export class SpreadsheetEngine {
     return this.locale;
   }
 
-  getFunctionLanguage(): SupportedFormulaLocale {
+  getFunctionLanguage(): FormulaLanguageSetting {
     return this.functionLanguage;
+  }
+
+  getResolvedFunctionLanguage() {
+    return resolveFormulaLocale({
+      locale: this.locale,
+      functionLanguage: this.functionLanguage,
+    });
   }
 
   getDateOrderPreference(): DateOrderPreference {
@@ -825,7 +829,7 @@ export class SpreadsheetEngine {
       : normalizeLocaleSetting(settings.locale);
     const nextFunctionLanguage = settings.functionLanguage === undefined
       ? this.functionLanguage
-      : normalizeFunctionLanguageSetting(settings.functionLanguage, nextLocale);
+      : normalizeFunctionLanguageSetting(settings.functionLanguage);
     const nextDateOrderPreference = settings.dateOrderPreference ?? this.dateOrderPreference;
     const nextDecimalSeparator = settings.decimalSeparator === undefined
       ? this.decimalSeparator

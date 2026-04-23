@@ -1310,7 +1310,7 @@ test("updates locale from settings and localizes formula display", async () => {
           input: formulaCell?.input ?? '',
         });
       })()`,
-      '{"locale":"fr-FR","functionLanguage":"fr","input":"=SUM(1,2)"}',
+      '{"locale":"fr-FR","functionLanguage":"","input":"=SUM(1,2)"}',
       6_000,
     );
   } catch (error) {

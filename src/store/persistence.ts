@@ -1,5 +1,5 @@
 import type { NamedRange, Worksheet } from "../engine/core/types";
-import type { SupportedFormulaLocale } from "../engine/formula/formula-locale";
+import type { FormulaLanguageSetting } from "../engine/formula/formula-locale";
 import type { DateOrderPreference } from "../engine/temporal";
 
 const STORAGE_KEY = "msheet-data";
@@ -10,7 +10,7 @@ export interface PersistedState {
   sheetOrder: string[];
   namedRanges?: Record<string, NamedRange>;
   locale?: string;
-  functionLanguage?: SupportedFormulaLocale;
+  functionLanguage?: FormulaLanguageSetting;
   dateOrderPreference?: DateOrderPreference;
   decimalSeparator?: string;
   thousandsSeparator?: string;

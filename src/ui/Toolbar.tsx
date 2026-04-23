@@ -30,7 +30,7 @@ import {
   getDisplayFormatLabel,
   stepDisplayFormatFractionDigits,
 } from "../engine/display-format";
-import { numberBackend } from "../engine/numeric";
+import { numberBackend, resolveNumericSeparators } from "../engine/numeric";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { cellKey, coordToLabel } from "../engine/core/cell-address";
 import { getSelectionBounds } from "../engine/selection/selection-model";
@@ -40,7 +40,8 @@ import {
   normalizeBounds,
   type MergeSelectionMode,
 } from "../engine/merge-model";
-import { normalizeFunctionLanguageSetting } from "../engine/formula/formula-locale";
+import { resolveFormulaLocale } from "../engine/formula/formula-locale";
+import { resolveTemporalLocale } from "../engine/temporal";
 import {
   BORDER_STROKE_OPTIONS,
   BORDER_PRESET_OPTIONS,
@@ -1046,7 +1047,6 @@ type DisplayFormatMenuOption = {
 };
 
 const DATE_ORDER_OPTIONS: Array<{ value: SpreadsheetSettings["dateOrderPreference"]; label: string }> = [
-  { value: "browser", label: "Auto" },
   { value: "dmy", label: "DMY" },
   { value: "mdy", label: "MDY" },
 ];
@@ -1057,6 +1057,7 @@ const LOCALE_OPTIONS: Array<{ value: SpreadsheetSettings["locale"]; label: strin
 ];
 
 const FUNCTION_LANGUAGE_OPTIONS: Array<{ value: SpreadsheetSettings["functionLanguage"]; label: string }> = [
+  { value: "", label: "Auto" },
   { value: "en", label: "English" },
   { value: "fr", label: "French" },
 ];
@@ -1530,15 +1531,9 @@ function SettingsModal({
 }) {
   const dialogId = useId();
   const [draft, setDraft] = useState<SpreadsheetSettings>(initialSettings);
-  const [syncFunctionLanguageWithLocale, setSyncFunctionLanguageWithLocale] = useState(
-    () => initialSettings.functionLanguage === normalizeFunctionLanguageSetting(undefined, initialSettings.locale),
-  );
 
   useEffect(() => {
     setDraft(initialSettings);
-    setSyncFunctionLanguageWithLocale(
-      initialSettings.functionLanguage === normalizeFunctionLanguageSetting(undefined, initialSettings.locale),
-    );
   }, [initialSettings]);
 
   useEffect(() => {
@@ -1550,6 +1545,24 @@ function SettingsModal({
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [onCancel]);
+
+  const resolvedFormulaLanguage = resolveFormulaLocale({
+    locale: draft.locale,
+    functionLanguage: draft.functionLanguage,
+  });
+  const resolvedDateOrder = draft.dateOrderPreference === "browser"
+    ? resolveTemporalLocale(draft.locale).dateOrder.toUpperCase()
+    : draft.dateOrderPreference.toUpperCase();
+  const resolvedSeparators = resolveNumericSeparators({
+    locale: draft.locale,
+    decimalSeparator: draft.decimalSeparator,
+    thousandsSeparator: draft.thousandsSeparator,
+  });
+  const formatSeparatorLabel = (value: string) => {
+    if (value === "") return "none";
+    if (value === " ") return "space";
+    return `"${value}"`;
+  };
 
   return (
     <div
@@ -1582,16 +1595,10 @@ function SettingsModal({
             <select
               className="h-[36px] w-full rounded-lg border border-gray-300 bg-white px-3 text-[14px] text-gray-800"
               value={draft.locale}
-              onChange={(event) => {
-                const nextLocale = event.target.value;
-                setDraft((current) => ({
-                  ...current,
-                  locale: nextLocale,
-                  functionLanguage: syncFunctionLanguageWithLocale
-                    ? normalizeFunctionLanguageSetting(undefined, nextLocale)
-                    : current.functionLanguage,
-                }));
-              }}
+              onChange={(event) => setDraft((current) => ({
+                ...current,
+                locale: event.target.value,
+              }))}
             >
               {LOCALE_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>{option.label}</option>
@@ -1603,19 +1610,17 @@ function SettingsModal({
             <select
               className="h-[36px] w-full rounded-lg border border-gray-300 bg-white px-3 text-[14px] text-gray-800"
               value={draft.functionLanguage}
-              onChange={(event) => {
-                const nextFunctionLanguage = event.target.value as SpreadsheetSettings["functionLanguage"];
-                setDraft((current) => ({
-                  ...current,
-                  functionLanguage: nextFunctionLanguage,
-                }));
-                setSyncFunctionLanguageWithLocale(
-                  nextFunctionLanguage === normalizeFunctionLanguageSetting(undefined, draft.locale),
-                );
-              }}
+              onChange={(event) => setDraft((current) => ({
+                ...current,
+                functionLanguage: event.target.value as SpreadsheetSettings["functionLanguage"],
+              }))}
             >
               {FUNCTION_LANGUAGE_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
+                <option key={option.value || "auto"} value={option.value}>
+                  {option.value === ""
+                    ? `Auto (currently ${resolvedFormulaLanguage === "fr" ? "French" : "English"})`
+                    : option.label}
+                </option>
               ))}
             </select>
           </label>
@@ -1642,6 +1647,7 @@ function SettingsModal({
                 dateOrderPreference: event.target.value as SpreadsheetSettings["dateOrderPreference"],
               }))}
             >
+              <option value="browser">{`Auto (currently ${resolvedDateOrder})`}</option>
               {DATE_ORDER_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>{option.label}</option>
               ))}
@@ -1653,7 +1659,7 @@ function SettingsModal({
               type="text"
               className="h-[36px] w-full rounded-lg border border-gray-300 px-3 text-[14px] text-gray-800"
               value={draft.decimalSeparator}
-              placeholder="Auto / browser"
+              placeholder={`Auto (currently ${formatSeparatorLabel(resolvedSeparators.decimalSeparator)})`}
               onChange={(event) => setDraft((current) => ({
                 ...current,
                 decimalSeparator: event.target.value,
@@ -1666,7 +1672,7 @@ function SettingsModal({
               type="text"
               className="h-[36px] w-full rounded-lg border border-gray-300 px-3 text-[14px] text-gray-800"
               value={draft.thousandsSeparator}
-              placeholder="Auto / browser"
+              placeholder={`Auto (currently ${formatSeparatorLabel(resolvedSeparators.thousandsSeparator)})`}
               onChange={(event) => setDraft((current) => ({
                 ...current,
                 thousandsSeparator: event.target.value,
@@ -1674,7 +1680,7 @@ function SettingsModal({
             />
           </label>
           <p className="text-[12px] text-gray-500">
-            Leave separator fields empty to follow the browser defaults.
+            Leave separator fields empty to follow the locale defaults.
           </p>
         </div>
         <div className="mt-5 flex justify-end gap-2">

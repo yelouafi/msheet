@@ -317,6 +317,7 @@ export function FormulaBar() {
         result={formulaAutocomplete}
         activeIndex={activeFormulaAutocompleteIndex}
         visible={isFormulaBarFocused}
+        locale={locale}
         functionLanguage={functionLanguage}
         onHover={setFormulaAutocompleteIndex}
         onSelect={applyFormulaAutocomplete}

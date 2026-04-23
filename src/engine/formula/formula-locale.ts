@@ -1,4 +1,5 @@
 export type SupportedFormulaLocale = "en" | "fr";
+export type FormulaLanguageSetting = SupportedFormulaLocale | "";
 
 export function resolveSupportedFormulaLocale(
   locale?: string,
@@ -8,12 +9,11 @@ export function resolveSupportedFormulaLocale(
 
 export function normalizeFunctionLanguageSetting(
   value?: string,
-  spreadsheetLocale?: string,
-): SupportedFormulaLocale {
-  if (value !== undefined) {
-    return resolveSupportedFormulaLocale(value);
-  }
-  return resolveSupportedFormulaLocale(spreadsheetLocale);
+): FormulaLanguageSetting {
+  if (value === undefined || value === null) return "";
+  const normalized = value.replace(/[\r\n]/g, "").trim().toLowerCase();
+  if (normalized === "") return "";
+  return normalized.startsWith("fr") ? "fr" : "en";
 }
 
 export function resolveFormulaLocale(
@@ -22,5 +22,6 @@ export function resolveFormulaLocale(
     functionLanguage?: string;
   } = {},
 ): SupportedFormulaLocale {
-  return normalizeFunctionLanguageSetting(options.functionLanguage, options.locale);
+  const functionLanguage = normalizeFunctionLanguageSetting(options.functionLanguage);
+  return functionLanguage || resolveSupportedFormulaLocale(options.locale);
 }

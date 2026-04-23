@@ -348,6 +348,7 @@ export function CellEditor({ layout }: CellEditorProps) {
         result={formulaAutocomplete}
         activeIndex={activeFormulaAutocompleteIndex}
         visible={showAutocompleteMenu}
+        locale={locale}
         functionLanguage={functionLanguage}
         onHover={setFormulaAutocompleteIndex}
         onSelect={applyFormulaAutocomplete}
