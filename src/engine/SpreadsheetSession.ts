@@ -692,6 +692,26 @@ export class SpreadsheetSession {
     );
   }
 
+  private getWholeRowSelectionBounds(): RectBounds | null {
+    if (this.state.selection.ranges.length !== 1) return null;
+
+    const bounds = normalizeBounds(this.state.selection.ranges[0]);
+    const { cols } = this.engine.getState().config;
+    return bounds.topLeft.col === 0 && bounds.bottomRight.col === cols - 1
+      ? bounds
+      : null;
+  }
+
+  private getWholeColumnSelectionBounds(): RectBounds | null {
+    if (this.state.selection.ranges.length !== 1) return null;
+
+    const bounds = normalizeBounds(this.state.selection.ranges[0]);
+    const { rows } = this.engine.getState().config;
+    return bounds.topLeft.row === 0 && bounds.bottomRight.row === rows - 1
+      ? bounds
+      : null;
+  }
+
   private getContainingSelectionBounds(bounds: RectBounds): RectBounds {
     for (let index = this.state.selection.ranges.length - 1; index >= 0; index--) {
       const rangeBounds = normalizeBounds(this.state.selection.ranges[index]);
@@ -1630,6 +1650,212 @@ export class SpreadsheetSession {
    */
   setRowHeight(row: number, height: number): void {
     this.engine.setRowHeight(this.state.activeSheetId, row, height);
+  }
+
+  insertRowsAbove(): boolean {
+    if (this.state.editingCell || this.isFormulaMode()) return false;
+
+    const { cols } = this.engine.getState().config;
+    const rowBounds = this.getWholeRowSelectionBounds();
+    const startRow = rowBounds?.topLeft.row ?? this.state.selection.activeCell.row;
+    const rowCount = rowBounds ? rowBounds.bottomRight.row - rowBounds.topLeft.row + 1 : 1;
+    let inserted = false;
+    this.withDocumentHistory(() => {
+      inserted = this.engine.insertRows(this.state.activeSheetId, startRow, rowCount);
+    });
+    if (!inserted) return false;
+
+    if (rowBounds) {
+      this.setSelectionFocus({ row: startRow, col: 0 });
+      this.set({
+        selection: this.buildSelectionState(
+          { row: startRow, col: 0 },
+          { row: Math.min(startRow + rowCount - 1, this.engine.getState().config.rows - 1), col: cols - 1 },
+        ),
+      });
+      return true;
+    }
+
+    const nextActiveCell = { row: startRow, col: this.state.selection.activeCell.col };
+    this.setSelectionFocus(nextActiveCell);
+    this.set({
+      selection: this.buildSelectionState(nextActiveCell, nextActiveCell),
+    });
+    return true;
+  }
+
+  insertRowsBelow(): boolean {
+    if (this.state.editingCell || this.isFormulaMode()) return false;
+
+    const { rows, cols } = this.engine.getState().config;
+    const rowBounds = this.getWholeRowSelectionBounds();
+    const anchorRow = rowBounds?.bottomRight.row ?? this.state.selection.activeCell.row;
+    const rowCount = rowBounds ? rowBounds.bottomRight.row - rowBounds.topLeft.row + 1 : 1;
+    const startRow = Math.min(anchorRow + 1, rows - 1);
+    let inserted = false;
+    this.withDocumentHistory(() => {
+      inserted = this.engine.insertRows(this.state.activeSheetId, startRow, rowCount);
+    });
+    if (!inserted) return false;
+
+    if (rowBounds) {
+      this.setSelectionFocus({ row: startRow, col: 0 });
+      this.set({
+        selection: this.buildSelectionState(
+          { row: startRow, col: 0 },
+          { row: Math.min(startRow + rowCount - 1, rows - 1), col: cols - 1 },
+        ),
+      });
+      return true;
+    }
+
+    const nextActiveCell = { row: startRow, col: this.state.selection.activeCell.col };
+    this.setSelectionFocus(nextActiveCell);
+    this.set({
+      selection: this.buildSelectionState(nextActiveCell, nextActiveCell),
+    });
+    return true;
+  }
+
+  deleteRows(): boolean {
+    if (this.state.editingCell || this.isFormulaMode()) return false;
+
+    const { rows, cols } = this.engine.getState().config;
+    const rowBounds = this.getWholeRowSelectionBounds();
+    const startRow = rowBounds?.topLeft.row ?? this.state.selection.activeCell.row;
+    const rowCount = rowBounds ? rowBounds.bottomRight.row - rowBounds.topLeft.row + 1 : 1;
+    let deleted = false;
+    this.withDocumentHistory(() => {
+      deleted = this.engine.deleteRows(this.state.activeSheetId, startRow, rowCount);
+    });
+    if (!deleted) return false;
+
+    if (rowBounds) {
+      this.setSelectionFocus({ row: startRow, col: 0 });
+      this.set({
+        selection: this.buildSelectionState(
+          { row: Math.min(startRow, rows - 1), col: 0 },
+          {
+            row: Math.min(startRow + rowCount - 1, rows - 1),
+            col: cols - 1,
+          },
+        ),
+      });
+      return true;
+    }
+
+    const nextActiveCell = {
+      row: Math.min(startRow, rows - 1),
+      col: this.state.selection.activeCell.col,
+    };
+    this.setSelectionFocus(nextActiveCell);
+    this.set({
+      selection: this.buildSelectionState(nextActiveCell, nextActiveCell),
+    });
+    return true;
+  }
+
+  insertColumnsLeft(): boolean {
+    if (this.state.editingCell || this.isFormulaMode()) return false;
+
+    const { rows } = this.engine.getState().config;
+    const columnBounds = this.getWholeColumnSelectionBounds();
+    const startCol = columnBounds?.topLeft.col ?? this.state.selection.activeCell.col;
+    const columnCount = columnBounds ? columnBounds.bottomRight.col - columnBounds.topLeft.col + 1 : 1;
+    let inserted = false;
+    this.withDocumentHistory(() => {
+      inserted = this.engine.insertColumns(this.state.activeSheetId, startCol, columnCount);
+    });
+    if (!inserted) return false;
+
+    if (columnBounds) {
+      this.setSelectionFocus({ row: 0, col: startCol });
+      this.set({
+        selection: this.buildSelectionState(
+          { row: 0, col: startCol },
+          { row: rows - 1, col: Math.min(startCol + columnCount - 1, this.engine.getState().config.cols - 1) },
+        ),
+      });
+      return true;
+    }
+
+    const nextActiveCell = { row: this.state.selection.activeCell.row, col: startCol };
+    this.setSelectionFocus(nextActiveCell);
+    this.set({
+      selection: this.buildSelectionState(nextActiveCell, nextActiveCell),
+    });
+    return true;
+  }
+
+  insertColumnsRight(): boolean {
+    if (this.state.editingCell || this.isFormulaMode()) return false;
+
+    const { rows, cols } = this.engine.getState().config;
+    const columnBounds = this.getWholeColumnSelectionBounds();
+    const anchorCol = columnBounds?.bottomRight.col ?? this.state.selection.activeCell.col;
+    const columnCount = columnBounds ? columnBounds.bottomRight.col - columnBounds.topLeft.col + 1 : 1;
+    const startCol = Math.min(anchorCol + 1, cols - 1);
+    let inserted = false;
+    this.withDocumentHistory(() => {
+      inserted = this.engine.insertColumns(this.state.activeSheetId, startCol, columnCount);
+    });
+    if (!inserted) return false;
+
+    if (columnBounds) {
+      this.setSelectionFocus({ row: 0, col: startCol });
+      this.set({
+        selection: this.buildSelectionState(
+          { row: 0, col: startCol },
+          { row: rows - 1, col: Math.min(startCol + columnCount - 1, cols - 1) },
+        ),
+      });
+      return true;
+    }
+
+    const nextActiveCell = { row: this.state.selection.activeCell.row, col: startCol };
+    this.setSelectionFocus(nextActiveCell);
+    this.set({
+      selection: this.buildSelectionState(nextActiveCell, nextActiveCell),
+    });
+    return true;
+  }
+
+  deleteColumns(): boolean {
+    if (this.state.editingCell || this.isFormulaMode()) return false;
+
+    const { rows, cols } = this.engine.getState().config;
+    const columnBounds = this.getWholeColumnSelectionBounds();
+    const startCol = columnBounds?.topLeft.col ?? this.state.selection.activeCell.col;
+    const columnCount = columnBounds ? columnBounds.bottomRight.col - columnBounds.topLeft.col + 1 : 1;
+    let deleted = false;
+    this.withDocumentHistory(() => {
+      deleted = this.engine.deleteColumns(this.state.activeSheetId, startCol, columnCount);
+    });
+    if (!deleted) return false;
+
+    if (columnBounds) {
+      this.setSelectionFocus({ row: 0, col: startCol });
+      this.set({
+        selection: this.buildSelectionState(
+          { row: 0, col: Math.min(startCol, cols - 1) },
+          {
+            row: rows - 1,
+            col: Math.min(startCol + columnCount - 1, cols - 1),
+          },
+        ),
+      });
+      return true;
+    }
+
+    const nextActiveCell = {
+      row: this.state.selection.activeCell.row,
+      col: Math.min(startCol, cols - 1),
+    };
+    this.setSelectionFocus(nextActiveCell);
+    this.set({
+      selection: this.buildSelectionState(nextActiveCell, nextActiveCell),
+    });
+    return true;
   }
 
   /**

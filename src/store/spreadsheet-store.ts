@@ -146,6 +146,12 @@ export interface SpreadsheetStore {
   // Resize actions
   setColumnWidth: (col: number, width: number) => void;
   setRowHeight: (row: number, height: number) => void;
+  insertRowsAbove: () => void;
+  insertRowsBelow: () => void;
+  deleteRows: () => void;
+  insertColumnsLeft: () => void;
+  insertColumnsRight: () => void;
+  deleteColumns: () => void;
 
   // Clipboard actions
   copy: () => void;
@@ -691,6 +697,30 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     },
     setRowHeight: (row, height) => {
       session.setRowHeight(row, height);
+      hideClipboardOverlay();
+    },
+    insertRowsAbove: () => {
+      session.insertRowsAbove();
+      hideClipboardOverlay();
+    },
+    insertRowsBelow: () => {
+      session.insertRowsBelow();
+      hideClipboardOverlay();
+    },
+    deleteRows: () => {
+      session.deleteRows();
+      hideClipboardOverlay();
+    },
+    insertColumnsLeft: () => {
+      session.insertColumnsLeft();
+      hideClipboardOverlay();
+    },
+    insertColumnsRight: () => {
+      session.insertColumnsRight();
+      hideClipboardOverlay();
+    },
+    deleteColumns: () => {
+      session.deleteColumns();
       hideClipboardOverlay();
     },
 

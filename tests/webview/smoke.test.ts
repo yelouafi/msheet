@@ -494,7 +494,7 @@ test("loads the spreadsheet and handles basic real-browser interactions", async 
   }
 }, 20_000);
 
-test("shows a grid context menu with clipboard actions", async () => {
+test("shows a grid context menu with clipboard and structural actions", async () => {
   await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
 
   await using view = new Bun.WebView({
@@ -570,6 +570,9 @@ test("shows a grid context menu with clipboard actions", async () => {
           && menu.textContent?.includes('Copy')
           && menu.textContent?.includes('Paste')
           && menu.textContent?.includes('Paste special')
+          && menu.textContent?.includes('Clear content')
+          && menu.textContent?.includes('Insert rows above')
+          && menu.textContent?.includes('Insert columns left')
           && !pasteSpecial.disabled
         );
       })()`,
@@ -607,6 +610,101 @@ test("shows a grid context menu with clipboard actions", async () => {
     const screenshotPath = await captureFailure(view, "webview-grid-context-menu-failure");
     throw new Error(
       `Bun WebView grid context menu test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
+test("shows row and column scoped menus when right-clicking inside selected axes", async () => {
+  await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="grid-surface"]'))`,
+      "true",
+    );
+
+    await selectCellFromNameBox(view, "A1");
+    await view.click('button[aria-label="Copy"]');
+
+    await view.click('[data-testid="column-header-cell-1"]');
+    await rightClickCell(view, 5, 1);
+    await waitForExpression(
+      view,
+      `(() => {
+        const menu = document.querySelector('[data-testid="grid-context-menu"]');
+        if (!(menu instanceof HTMLElement)) {
+          return 'false';
+        }
+
+        return String(
+          menu.getAttribute('aria-label') === 'Column actions'
+          && menu.textContent?.includes('Cut')
+          && menu.textContent?.includes('Copy')
+          && menu.textContent?.includes('Paste')
+          && menu.textContent?.includes('Paste special')
+          && menu.textContent?.includes('Clear content')
+          && menu.textContent?.includes('Insert columns left')
+          && !menu.textContent?.includes('Insert rows above')
+        );
+      })()`,
+      "true",
+    );
+
+    await view.click('[data-testid="row-header-cell-4"]');
+    await rightClickCell(view, 4, 3);
+    await waitForExpression(
+      view,
+      `(() => {
+        const menu = document.querySelector('[data-testid="grid-context-menu"]');
+        if (!(menu instanceof HTMLElement)) {
+          return 'false';
+        }
+
+        return String(
+          menu.getAttribute('aria-label') === 'Row actions'
+          && menu.textContent?.includes('Cut')
+          && menu.textContent?.includes('Copy')
+          && menu.textContent?.includes('Paste')
+          && menu.textContent?.includes('Paste special')
+          && menu.textContent?.includes('Clear content')
+          && menu.textContent?.includes('Insert rows above')
+          && !menu.textContent?.includes('Insert columns left')
+        );
+      })()`,
+      "true",
+    );
+
+    await hoverElement(view, '[data-testid="grid-context-menu-paste-special-trigger"]');
+    await waitForExpression(
+      view,
+      `(() => {
+        const submenu = document.querySelector('[data-testid="grid-context-menu-paste-special"]');
+        if (!(submenu instanceof HTMLElement)) {
+          return 'false';
+        }
+
+        return String(
+          submenu.textContent?.includes('Values')
+          && submenu.textContent?.includes('Formats')
+          && submenu.textContent?.includes('Formulas')
+          && !submenu.textContent?.includes('Column widths')
+        );
+      })()`,
+      "true",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-grid-axis-context-menu-failure");
+    throw new Error(
+      `Bun WebView grid axis context menu test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
     );
   }
 }, 20_000);
@@ -1836,8 +1934,7 @@ test("updates display language from settings and localizes toolbar chrome", asyn
     await waitForExpression(
       view,
       `(() => {
-        return String(Array.from(document.querySelectorAll('button'))
-          .some((entry) => entry.textContent?.trim() === 'Copier'));
+        return String(!!document.querySelector('button[aria-label="Copier"]'));
       })()`,
       "true",
     );

@@ -4,6 +4,7 @@ import { SpreadsheetSession } from "../SpreadsheetSession";
 import { ErrorType, SpreadsheetError } from "../core/errors";
 import { cellKey } from "../core/cell-address";
 import { getCellBorderStyle } from "../formatting";
+import { normalizeBounds } from "../merge-model";
 import { unwrapCellValue } from "../../test-utils/cell-values";
 
 function createHarness(
@@ -217,6 +218,111 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(session.getState().selection.activeCell).toEqual({ row: 1, col: 1 });
     expect(session.getState().editingCell).toEqual({ row: 1, col: 1 });
     expect(session.getState().editValue).toBe("hello");
+  });
+
+  it("inserts rows above a whole-row selection and expands same-sheet ranges", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "10");
+    engine.setCellInput(sheetId, 1, 0, "20");
+    engine.setCellInput(sheetId, 2, 0, "=SUM(A1:A2)");
+    engine.defineNamedRange("Input", {
+      sheetId,
+      start: { row: 0, col: 0 },
+      end: { row: 1, col: 0 },
+    });
+
+    session.setSelection({ row: 1, col: 0 }, { row: 1, col: 9 });
+
+    expect(session.insertRowsAbove()).toBe(true);
+
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("10");
+    expect(engine.getCellData(sheetId, 1, 0)).toBeUndefined();
+    expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("20");
+    expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("=SUM(A1:A3)");
+    expect(engine.getNamedRange("Input")).toMatchObject({
+      sheetId,
+      start: { row: 0, col: 0 },
+      end: { row: 2, col: 0 },
+    });
+    expect(session.getState().selection.ranges[0]).toEqual({
+      start: { row: 1, col: 0 },
+      end: { row: 1, col: 9 },
+    });
+
+    session.undo();
+    expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("=SUM(A1:A2)");
+    expect(engine.getNamedRange("Input")).toMatchObject({
+      end: { row: 1, col: 0 },
+    });
+  });
+
+  it("deletes rows and rewrites cross-sheet references", () => {
+    const sheet1Id = activeSheetId(session);
+    engine.setCellInput(sheet1Id, 0, 0, "10");
+    engine.setCellInput(sheet1Id, 1, 0, "20");
+
+    session.addSheet();
+    const sheet2Id = activeSheetId(session);
+    engine.setCellInput(sheet2Id, 0, 0, "=Sheet1!A2");
+    engine.setCellInput(sheet2Id, 1, 0, "=SUM(Sheet1!A1:A2)");
+
+    session.setActiveSheet(sheet1Id);
+    session.setActiveCell({ row: 1, col: 0 });
+
+    expect(session.deleteRows()).toBe(true);
+
+    expect(engine.getCellData(sheet2Id, 0, 0)?.input).toBe("=#REF!");
+    expect(engine.getCellData(sheet2Id, 1, 0)?.input).toBe("=SUM(Sheet1!A1:A1)");
+    expect(unwrapCellValue(engine.getCellData(sheet2Id, 1, 0)?.value ?? null)).toBe(10);
+  });
+
+  it("inserts columns to the left of a whole-column selection and shifts merges", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 1, "4");
+    engine.setCellInput(sheetId, 0, 2, "5");
+    engine.setCellInput(sheetId, 1, 2, "=SUM(B1:C1)");
+    engine.setColumnWidth(sheetId, 1, 160);
+    engine.mergeRange(
+      sheetId,
+      normalizeBounds({
+        start: { row: 0, col: 1 },
+        end: { row: 0, col: 2 },
+      }),
+    );
+
+    session.setSelection({ row: 0, col: 1 }, { row: 19, col: 1 });
+
+    expect(session.insertColumnsLeft()).toBe(true);
+
+    const sheet = engine.getSheet(sheetId)!;
+    expect(sheet.columnWidths[1]).toBeUndefined();
+    expect(sheet.columnWidths[2]).toBe(160);
+    expect(sheet.merges["0,2"]).toEqual({
+      start: { row: 0, col: 2 },
+      end: { row: 0, col: 3 },
+    });
+    expect(engine.getCellData(sheetId, 1, 3)?.input).toBe("=SUM(C1:D1)");
+    expect(session.getState().selection.ranges[0]).toEqual({
+      start: { row: 0, col: 1 },
+      end: { row: 19, col: 1 },
+    });
+  });
+
+  it("deletes columns from the active cell and shrinks same-sheet ranges", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 0, 1, "2");
+    engine.setCellInput(sheetId, 0, 2, "3");
+    engine.setCellInput(sheetId, 0, 3, "=SUM(B1:C1)");
+
+    session.setActiveCell({ row: 0, col: 1 });
+
+    expect(session.deleteColumns()).toBe(true);
+
+    expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("3");
+    expect(engine.getCellData(sheetId, 0, 2)?.input).toBe("=SUM(B1:B1)");
+    expect(unwrapCellValue(engine.getCellData(sheetId, 0, 2)?.value ?? null)).toBe(3);
+    expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 1 });
   });
 
   it("localizes canonical formulas when editing an existing cell in decimal-comma mode", () => {

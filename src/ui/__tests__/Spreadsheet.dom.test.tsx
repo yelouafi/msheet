@@ -472,6 +472,24 @@ function rightClickCell(container: HTMLElement, row: number, col: number) {
   });
 }
 
+function rightClickRowHeader(container: HTMLElement, row: number) {
+  fireEvent.contextMenu(getRowHeaderCell(container, row), {
+    clientX: 12,
+    clientY: COL_HEADER_HEIGHT + (row * DEFAULT_ROW_HEIGHT) + 6,
+    button: 2,
+    buttons: 2,
+  });
+}
+
+function rightClickColumnHeader(container: HTMLElement, col: number) {
+  fireEvent.contextMenu(getColumnHeaderCell(container, col), {
+    clientX: ROW_HEADER_WIDTH + (col * DEFAULT_COL_WIDTH) + 10,
+    clientY: 12,
+    button: 2,
+    buttons: 2,
+  });
+}
+
 async function chooseBorderStroke(
   container: HTMLElement,
   user: ReturnType<typeof userEvent.setup>,
@@ -583,7 +601,7 @@ describe("Spreadsheet DOM interactions", () => {
     expect(useSpreadsheetStore.getState().editValue).toBe("=A1+");
   });
 
-  it("shows a cell context menu with cut copy paste and paste special actions", async () => {
+  it("shows a cell context menu with clear content and structural actions", async () => {
     const user = userEvent.setup();
     resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "en" });
     mockGridLayout();
@@ -596,6 +614,9 @@ describe("Spreadsheet DOM interactions", () => {
 
     rightClickCell(container, 0, 0);
     let menu = within(document.body).getByRole("menu", { name: "Cell actions" });
+    expect(within(menu).getByRole("menuitem", { name: "Clear content" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Insert rows above" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Insert columns left" })).toBeTruthy();
     await user.click(within(menu).getByRole("menuitem", { name: "Copy" }));
     await waitFor(() => {
       expect(useSpreadsheetStore.getState().clipboardMode).toBe("copy");
@@ -617,7 +638,320 @@ describe("Spreadsheet DOM interactions", () => {
       expect(sheet.cells["0,1"]?.input).toBe("2");
     });
 
+    rightClickCell(container, 0, 1);
+    menu = within(document.body).getByRole("menu", { name: "Cell actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Clear content" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.cells["0,1"]?.input).toBe("");
+      expect(sheet.cells["0,1"]?.value).toBeNull();
+    });
+
     expect(within(document.body).queryByTestId("grid-context-menu")).toBeNull();
+  });
+
+  it("opens a row header context menu with row insertion commands", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      useSpreadsheetStore.getState().setCellInput(1, 0, "20");
+    });
+
+    rightClickRowHeader(container, 1);
+    const menu = within(document.body).getByRole("menu", { name: "Row actions" });
+    expect(within(menu).getByRole("menuitem", { name: "Cut" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Copy" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Paste" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Paste special" })).toBeTruthy();
+    expect(within(menu).queryByRole("menuitem", { name: "Insert columns left" })).toBeNull();
+    expect(within(menu).getByRole("menuitem", { name: "Clear content" })).toBeTruthy();
+
+    await user.click(within(menu).getByRole("menuitem", { name: "Insert rows above" }));
+
+    await waitFor(() => {
+      const state = useSpreadsheetStore.getState();
+      expect(state.getCellData(state.activeSheetId, 2, 0)?.input).toBe("20");
+      expect(state.getCellData(state.activeSheetId, 1, 0)).toBeUndefined();
+      expect(state.selection.ranges[0]).toEqual({
+        start: { row: 1, col: 0 },
+        end: { row: 1, col: 9 },
+      });
+    });
+  });
+
+  it("opens a column header context menu with column insertion commands", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      useSpreadsheetStore.getState().setCellInput(0, 1, "20");
+    });
+
+    rightClickColumnHeader(container, 1);
+    const menu = within(document.body).getByRole("menu", { name: "Column actions" });
+    expect(within(menu).getByRole("menuitem", { name: "Cut" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Copy" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Paste" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Paste special" })).toBeTruthy();
+    expect(within(menu).queryByRole("menuitem", { name: "Insert rows above" })).toBeNull();
+    expect(within(menu).getByRole("menuitem", { name: "Clear content" })).toBeTruthy();
+
+    await user.click(within(menu).getByRole("menuitem", { name: "Insert columns left" }));
+
+    await waitFor(() => {
+      const state = useSpreadsheetStore.getState();
+      expect(state.getCellData(state.activeSheetId, 0, 2)?.input).toBe("20");
+      expect(state.getCellData(state.activeSheetId, 0, 1)).toBeUndefined();
+      expect(state.selection.ranges[0]).toEqual({
+        start: { row: 0, col: 1 },
+        end: { row: 19, col: 1 },
+      });
+    });
+  });
+
+  it("copies a selected row from the row context menu", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const state = useSpreadsheetStore.getState();
+      state.setCellInput(1, 0, "20");
+      state.setCellInput(1, 1, "30");
+    });
+
+    rightClickRowHeader(container, 1);
+    const menu = within(document.body).getByRole("menu", { name: "Row actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Copy" }));
+
+    await waitFor(() => {
+      const state = useSpreadsheetStore.getState();
+      const payload = state.getClipboardPayload();
+      expect(state.clipboardMode).toBe("copy");
+      expect(payload?.clipboardMode).toBe("copy");
+      expect(payload?.clipboard.bounds).toEqual({
+        topLeft: { row: 1, col: 0 },
+        bottomRight: { row: 1, col: 9 },
+      });
+      expect(payload?.clipboard.cells["0,0"]?.input).toBe("20");
+      expect(payload?.clipboard.cells["0,1"]?.input).toBe("30");
+    });
+  });
+
+  it("cuts a selected column from the column context menu", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const state = useSpreadsheetStore.getState();
+      state.setCellInput(0, 1, "20");
+      state.setCellInput(1, 1, "30");
+    });
+
+    rightClickColumnHeader(container, 1);
+    const menu = within(document.body).getByRole("menu", { name: "Column actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Cut" }));
+
+    await waitFor(() => {
+      const state = useSpreadsheetStore.getState();
+      const payload = state.getClipboardPayload();
+      expect(state.clipboardMode).toBe("cut");
+      expect(payload?.clipboardMode).toBe("cut");
+      expect(payload?.clipboard.bounds).toEqual({
+        topLeft: { row: 0, col: 1 },
+        bottomRight: { row: 19, col: 1 },
+      });
+      expect(payload?.clipboard.cells["0,0"]?.input).toBe("20");
+      expect(payload?.clipboard.cells["1,0"]?.input).toBe("30");
+    });
+  });
+
+  it("pastes into a selected row from the row context menu using the row anchor", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const state = useSpreadsheetStore.getState();
+      state.setCellInput(0, 0, "20");
+      state.setCellInput(0, 1, "30");
+      state.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
+    });
+
+    rightClickCell(container, 0, 0);
+    await user.click(within(document.body).getByRole("menuitem", { name: "Copy" }));
+
+    rightClickRowHeader(container, 2);
+    const menu = within(document.body).getByRole("menu", { name: "Row actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Paste" }));
+
+    await waitFor(() => {
+      const state = useSpreadsheetStore.getState();
+      expect(state.getCellData(state.activeSheetId, 2, 0)?.input).toBe("20");
+      expect(state.getCellData(state.activeSheetId, 2, 1)?.input).toBe("30");
+      expect(state.selection.ranges[0]).toEqual({
+        start: { row: 2, col: 0 },
+        end: { row: 2, col: 1 },
+      });
+    });
+  });
+
+  it("shows row paste special options without column widths", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const state = useSpreadsheetStore.getState();
+      state.setCellInput(0, 0, "20");
+      state.setCellInput(0, 1, "30");
+      state.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
+    });
+
+    rightClickCell(container, 0, 0);
+    await user.click(within(document.body).getByRole("menuitem", { name: "Copy" }));
+
+    rightClickRowHeader(container, 2);
+    const menu = within(document.body).getByRole("menu", { name: "Row actions" });
+    await user.hover(within(menu).getByRole("menuitem", { name: "Paste special" }));
+    const pasteSpecialMenu = await within(document.body).findByTestId("grid-context-menu-paste-special");
+
+    expect(within(pasteSpecialMenu).getByRole("menuitem", { name: "Values" })).toBeTruthy();
+    expect(within(pasteSpecialMenu).getByRole("menuitem", { name: "Formats" })).toBeTruthy();
+    expect(within(pasteSpecialMenu).getByRole("menuitem", { name: "Formulas" })).toBeTruthy();
+    expect(within(pasteSpecialMenu).queryByRole("menuitem", { name: "Column widths" })).toBeNull();
+  });
+
+  it("pastes values from the row context menu using the row anchor", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const state = useSpreadsheetStore.getState();
+      state.setCellInput(0, 0, "=1+1");
+      state.setCellInput(0, 1, "=2+2");
+      state.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
+    });
+
+    rightClickCell(container, 0, 0);
+    await user.click(within(document.body).getByRole("menuitem", { name: "Copy" }));
+
+    rightClickRowHeader(container, 2);
+    const menu = within(document.body).getByRole("menu", { name: "Row actions" });
+    await user.hover(within(menu).getByRole("menuitem", { name: "Paste special" }));
+    const pasteSpecialMenu = await within(document.body).findByTestId("grid-context-menu-paste-special");
+    fireEvent.click(within(pasteSpecialMenu).getByRole("menuitem", { name: "Values" }));
+
+    await waitFor(() => {
+      const state = useSpreadsheetStore.getState();
+      expect(state.getCellData(state.activeSheetId, 2, 0)?.input).toBe("2");
+      expect(state.getCellData(state.activeSheetId, 2, 1)?.input).toBe("4");
+      expect(state.selection.ranges[0]).toEqual({
+        start: { row: 2, col: 0 },
+        end: { row: 2, col: 1 },
+      });
+    });
+  });
+
+  it("pastes into a selected column from the column context menu using the column anchor", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const state = useSpreadsheetStore.getState();
+      state.setCellInput(0, 0, "20");
+      state.setCellInput(1, 0, "30");
+      state.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    });
+
+    rightClickCell(container, 0, 0);
+    await user.click(within(document.body).getByRole("menuitem", { name: "Copy" }));
+
+    rightClickColumnHeader(container, 2);
+    const menu = within(document.body).getByRole("menu", { name: "Column actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Paste" }));
+
+    await waitFor(() => {
+      const state = useSpreadsheetStore.getState();
+      expect(state.getCellData(state.activeSheetId, 0, 2)?.input).toBe("20");
+      expect(state.getCellData(state.activeSheetId, 1, 2)?.input).toBe("30");
+      expect(state.selection.ranges[0]).toEqual({
+        start: { row: 0, col: 2 },
+        end: { row: 1, col: 2 },
+      });
+    });
+  });
+
+  it("shows column paste special options including column widths", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const state = useSpreadsheetStore.getState();
+      state.setCellInput(0, 0, "20");
+      state.setCellInput(1, 0, "30");
+      state.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    });
+
+    rightClickCell(container, 0, 0);
+    await user.click(within(document.body).getByRole("menuitem", { name: "Copy" }));
+
+    rightClickColumnHeader(container, 2);
+    const menu = within(document.body).getByRole("menu", { name: "Column actions" });
+    await user.hover(within(menu).getByRole("menuitem", { name: "Paste special" }));
+    const pasteSpecialMenu = await within(document.body).findByTestId("grid-context-menu-paste-special");
+
+    expect(within(pasteSpecialMenu).getByRole("menuitem", { name: "Values" })).toBeTruthy();
+    expect(within(pasteSpecialMenu).getByRole("menuitem", { name: "Formats" })).toBeTruthy();
+    expect(within(pasteSpecialMenu).getByRole("menuitem", { name: "Formulas" })).toBeTruthy();
+    expect(within(pasteSpecialMenu).getByRole("menuitem", { name: "Column widths" })).toBeTruthy();
+  });
+
+  it("shows a column-scoped menu when right-clicking inside a selected whole column", () => {
+    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "en" });
+    mockGridLayout();
+
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      useSpreadsheetStore.getState().setSelection(
+        { row: 0, col: 1 },
+        { row: 19, col: 1 },
+      );
+    });
+
+    rightClickCell(container, 5, 1);
+    const menu = within(document.body).getByRole("menu", { name: "Column actions" });
+    expect(within(menu).getByRole("menuitem", { name: "Cut" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Copy" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Paste" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Paste special" })).toBeTruthy();
+    expect(within(menu).queryByRole("menuitem", { name: "Insert rows above" })).toBeNull();
+    expect(within(menu).getByRole("menuitem", { name: "Insert columns left" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Clear content" })).toBeTruthy();
+  });
+
+  it("shows a row-scoped menu when right-clicking inside a selected whole row", () => {
+    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "en" });
+    mockGridLayout();
+
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      useSpreadsheetStore.getState().setSelection(
+        { row: 4, col: 0 },
+        { row: 4, col: 9 },
+      );
+    });
+
+    rightClickCell(container, 4, 3);
+    const menu = within(document.body).getByRole("menu", { name: "Row actions" });
+    expect(within(menu).getByRole("menuitem", { name: "Cut" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Copy" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Paste" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Paste special" })).toBeTruthy();
+    expect(within(menu).queryByRole("menuitem", { name: "Insert columns left" })).toBeNull();
+    expect(within(menu).getByRole("menuitem", { name: "Insert rows above" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Clear content" })).toBeTruthy();
   });
 
   it("keeps localized semicolon formulas intact when clicking refs from the formula bar", async () => {

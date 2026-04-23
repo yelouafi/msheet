@@ -1,37 +1,88 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { SpreadsheetPasteSpecialMode } from "../engine/SpreadsheetEngine";
 import { ChevronRightIcon } from "./icons";
 import { useUiStrings } from "./ui-i18n";
 
-const MENU_WIDTH = 188;
+const MENU_WIDTH = 256;
 const SUBMENU_WIDTH = 172;
 const VIEWPORT_PADDING = 8;
+
+export type GridContextMenuKind = "cell" | "row" | "column";
 
 interface GridContextMenuProps {
   x: number;
   y: number;
+  kind: GridContextMenuKind;
   canPasteSpecial: boolean;
+  canStructuralEdit: boolean;
   onClose: () => void;
+  onClearContent: () => void;
   onCopy: () => void;
   onCut: () => void;
   onPaste: () => void;
   onPasteSpecial: (mode: SpreadsheetPasteSpecialMode) => void;
+  onInsertRowsAbove: () => void;
+  onInsertRowsBelow: () => void;
+  onDeleteRows: () => void;
+  onInsertColumnsLeft: () => void;
+  onInsertColumnsRight: () => void;
+  onDeleteColumns: () => void;
 }
 
-function getPasteSpecialModes(): readonly SpreadsheetPasteSpecialMode[] {
-  return ["values", "formats", "formula", "column-width"];
+function getPasteSpecialModes(kind: GridContextMenuKind): readonly SpreadsheetPasteSpecialMode[] {
+  return kind === "row"
+    ? ["values", "formats", "formula"]
+    : ["values", "formats", "formula", "column-width"];
+}
+
+function MenuButton({
+  children,
+  testId,
+  disabled = false,
+  onClick,
+}: {
+  children: ReactNode;
+  testId: string;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      role="menuitem"
+      disabled={disabled}
+      className={`flex w-full items-center whitespace-nowrap rounded px-2 py-1.5 text-left text-[13px] ${
+        disabled
+          ? "cursor-not-allowed text-gray-400"
+          : "text-gray-700 hover:bg-gray-100"
+      }`}
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  );
 }
 
 export function GridContextMenu({
   x,
   y,
+  kind,
   canPasteSpecial,
+  canStructuralEdit,
   onClose,
+  onClearContent,
   onCopy,
   onCut,
   onPaste,
   onPasteSpecial,
+  onInsertRowsAbove,
+  onInsertRowsBelow,
+  onDeleteRows,
+  onInsertColumnsLeft,
+  onInsertColumnsRight,
+  onDeleteColumns,
 }: GridContextMenuProps) {
   const { t } = useUiStrings();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -40,6 +91,17 @@ export function GridContextMenu({
   const [submenuOpen, setSubmenuOpen] = useState(false);
   const [position, setPosition] = useState({ left: x, top: y });
   const [submenuPosition, setSubmenuPosition] = useState({ left: MENU_WIDTH - 6, top: 0 });
+
+  const showPasteSpecialActions = true;
+  const showRowActions = kind !== "column";
+  const showColumnActions = kind !== "row";
+  const showStructuralActions = showRowActions || showColumnActions;
+  const ariaLabel =
+    kind === "row"
+      ? t("contextMenu.rowActions")
+      : kind === "column"
+        ? t("contextMenu.columnActions")
+        : t("contextMenu.cellActions");
 
   const getPasteSpecialLabel = (mode: SpreadsheetPasteSpecialMode) => {
     switch (mode) {
@@ -56,7 +118,7 @@ export function GridContextMenu({
 
   useLayoutEffect(() => {
     if (typeof window === "undefined") return;
-    const menuHeight = rootRef.current?.offsetHeight ?? 220;
+    const menuHeight = rootRef.current?.offsetHeight ?? 240;
     const left = Math.min(
       window.innerWidth - MENU_WIDTH - VIEWPORT_PADDING,
       Math.max(VIEWPORT_PADDING, x),
@@ -122,130 +184,210 @@ export function GridContextMenu({
       ref={rootRef}
       data-testid="grid-context-menu"
       role="menu"
-      aria-label={t("contextMenu.cellActions")}
+      aria-label={ariaLabel}
       onPointerDown={(event) => event.stopPropagation()}
       onMouseDown={(event) => event.stopPropagation()}
-      className="fixed z-[70] min-w-[188px] rounded-md border border-gray-300 bg-white p-1 shadow-[0_10px_32px_rgba(15,23,42,0.18)]"
+      className="fixed z-[70] min-w-[256px] rounded-md border border-gray-300 bg-white p-1 shadow-[0_10px_32px_rgba(15,23,42,0.18)]"
       style={{
         left: `${position.left}px`,
         top: `${position.top}px`,
         width: `${MENU_WIDTH}px`,
       }}
     >
-      <button
-        type="button"
-        data-testid="grid-context-menu-cut"
-        role="menuitem"
-        className="flex w-full items-center rounded px-2 py-1.5 text-left text-[13px] text-gray-700 hover:bg-gray-100"
-        onClick={() => {
-          onCut();
-          onClose();
-        }}
-      >
-        {t("toolbar.cut")}
-      </button>
-      <button
-        type="button"
-        data-testid="grid-context-menu-copy"
-        role="menuitem"
-        className="flex w-full items-center rounded px-2 py-1.5 text-left text-[13px] text-gray-700 hover:bg-gray-100"
-        onClick={() => {
-          onCopy();
-          onClose();
-        }}
-      >
-        {t("toolbar.copy")}
-      </button>
-      <button
-        type="button"
-        data-testid="grid-context-menu-paste"
-        role="menuitem"
-        className="flex w-full items-center rounded px-2 py-1.5 text-left text-[13px] text-gray-700 hover:bg-gray-100"
-        onClick={() => {
-          onPaste();
-          onClose();
-        }}
-      >
-        {t("toolbar.paste")}
-      </button>
-      <div className="my-1 h-px bg-gray-200" />
-      <div
-        ref={pasteSpecialRef}
-        className="relative"
-        onMouseEnter={() => {
-          if (!canPasteSpecial) return;
-          setSubmenuOpen(true);
-        }}
-        onMouseLeave={() => setSubmenuOpen(false)}
-        onFocusCapture={() => {
-          if (!canPasteSpecial) return;
-          setSubmenuOpen(true);
-        }}
-        onBlurCapture={(event) => {
-          if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
-          setSubmenuOpen(false);
-        }}
-      >
-        <button
-          type="button"
-          data-testid="grid-context-menu-paste-special-trigger"
-          role="menuitem"
-          aria-haspopup="true"
-          aria-expanded={submenuOpen}
-          disabled={!canPasteSpecial}
-          className={`flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-[13px] ${
-            canPasteSpecial
-              ? submenuOpen
-                ? "bg-gray-100 text-gray-700"
-                : "text-gray-700 hover:bg-gray-100"
-              : "cursor-not-allowed text-gray-400"
-          }`}
-          onKeyDown={(event) => {
-            if (!canPasteSpecial) return;
-            if (event.key === "ArrowRight" || event.key === "Enter" || event.key === " ") {
-              event.preventDefault();
-              setSubmenuOpen(true);
-            }
-            if (event.key === "ArrowLeft") {
-              event.preventDefault();
-              setSubmenuOpen(false);
-            }
+      <>
+        <MenuButton
+          testId="grid-context-menu-cut"
+          onClick={() => {
+            onCut();
+            onClose();
           }}
         >
-          <span>{t("toolbar.pasteSpecial")}</span>
-          <ChevronRightIcon className="text-gray-400" />
-        </button>
-        {submenuOpen && canPasteSpecial ? (
+          {t("toolbar.cut")}
+        </MenuButton>
+        <MenuButton
+          testId="grid-context-menu-copy"
+          onClick={() => {
+            onCopy();
+            onClose();
+          }}
+        >
+          {t("toolbar.copy")}
+        </MenuButton>
+      </>
+      <>
+        <MenuButton
+          testId="grid-context-menu-paste"
+          onClick={() => {
+            onPaste();
+            onClose();
+          }}
+        >
+          {t("toolbar.paste")}
+        </MenuButton>
+      </>
+      {showPasteSpecialActions ? (
+        <>
+          <div className="my-1 h-px bg-gray-200" />
           <div
-            ref={submenuRef}
-            data-testid="grid-context-menu-paste-special"
-            role="menu"
-            aria-label={t("toolbar.pasteSpecialOptions")}
-            className="absolute z-[71] rounded-md border border-gray-300 bg-white p-1 shadow-[0_10px_32px_rgba(15,23,42,0.18)]"
-            style={{
-              left: `${submenuPosition.left}px`,
-              top: `${submenuPosition.top}px`,
-              width: `${SUBMENU_WIDTH}px`,
+            ref={pasteSpecialRef}
+            className="relative"
+            onMouseEnter={() => {
+              if (!canPasteSpecial) return;
+              setSubmenuOpen(true);
+            }}
+            onMouseLeave={() => setSubmenuOpen(false)}
+            onFocusCapture={() => {
+              if (!canPasteSpecial) return;
+              setSubmenuOpen(true);
+            }}
+            onBlurCapture={(event) => {
+              if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+              setSubmenuOpen(false);
             }}
           >
-            {getPasteSpecialModes().map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                data-testid={`grid-context-menu-paste-special-${mode}`}
-                role="menuitem"
-                className="flex w-full items-center rounded px-3 py-1.5 text-left text-[12px] text-gray-700 hover:bg-gray-100"
-                onClick={() => {
-                  onPasteSpecial(mode);
-                  onClose();
+            <button
+              type="button"
+              data-testid="grid-context-menu-paste-special-trigger"
+              role="menuitem"
+              aria-haspopup="true"
+              aria-expanded={submenuOpen}
+              disabled={!canPasteSpecial}
+              className={`flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-[13px] ${
+                canPasteSpecial
+                  ? submenuOpen
+                    ? "bg-gray-100 text-gray-700"
+                    : "text-gray-700 hover:bg-gray-100"
+                  : "cursor-not-allowed text-gray-400"
+              }`}
+              onKeyDown={(event) => {
+                if (!canPasteSpecial) return;
+                if (event.key === "ArrowRight" || event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  setSubmenuOpen(true);
+                }
+                if (event.key === "ArrowLeft") {
+                  event.preventDefault();
+                  setSubmenuOpen(false);
+                }
+              }}
+            >
+              <span>{t("toolbar.pasteSpecial")}</span>
+              <ChevronRightIcon className="text-gray-400" />
+            </button>
+            {submenuOpen && canPasteSpecial ? (
+              <div
+                ref={submenuRef}
+                data-testid="grid-context-menu-paste-special"
+                role="menu"
+                aria-label={t("toolbar.pasteSpecialOptions")}
+                className="absolute z-[71] rounded-md border border-gray-300 bg-white p-1 shadow-[0_10px_32px_rgba(15,23,42,0.18)]"
+                style={{
+                  left: `${submenuPosition.left}px`,
+                  top: `${submenuPosition.top}px`,
+                  width: `${SUBMENU_WIDTH}px`,
                 }}
               >
-                {getPasteSpecialLabel(mode)}
-              </button>
-            ))}
+                {getPasteSpecialModes(kind).map((mode) => (
+                  <MenuButton
+                    key={mode}
+                    testId={`grid-context-menu-paste-special-${mode}`}
+                    onClick={() => {
+                      onPasteSpecial(mode);
+                      onClose();
+                    }}
+                  >
+                    {getPasteSpecialLabel(mode)}
+                  </MenuButton>
+                ))}
+              </div>
+            ) : null}
           </div>
-        ) : null}
-      </div>
+        </>
+      ) : null}
+      <div className="my-1 h-px bg-gray-200" />
+      <MenuButton
+        testId="grid-context-menu-clear-content"
+        onClick={() => {
+          onClearContent();
+          onClose();
+        }}
+      >
+        {t("contextMenu.clearContent")}
+      </MenuButton>
+      {showStructuralActions ? (
+        <div className="my-1 h-px bg-gray-200" />
+      ) : null}
+      {showRowActions ? (
+        <>
+          <MenuButton
+            testId="grid-context-menu-insert-rows-above"
+            disabled={!canStructuralEdit}
+            onClick={() => {
+              onInsertRowsAbove();
+              onClose();
+            }}
+          >
+            {t("contextMenu.insertRowsAbove")}
+          </MenuButton>
+          <MenuButton
+            testId="grid-context-menu-insert-rows-below"
+            disabled={!canStructuralEdit}
+            onClick={() => {
+              onInsertRowsBelow();
+              onClose();
+            }}
+          >
+            {t("contextMenu.insertRowsBelow")}
+          </MenuButton>
+          <MenuButton
+            testId="grid-context-menu-delete-rows"
+            disabled={!canStructuralEdit}
+            onClick={() => {
+              onDeleteRows();
+              onClose();
+            }}
+          >
+            {t("contextMenu.deleteRows")}
+          </MenuButton>
+        </>
+      ) : null}
+      {showRowActions && showColumnActions ? (
+        <div className="my-1 h-px bg-gray-200" />
+      ) : null}
+      {showColumnActions ? (
+        <>
+          <MenuButton
+            testId="grid-context-menu-insert-columns-left"
+            disabled={!canStructuralEdit}
+            onClick={() => {
+              onInsertColumnsLeft();
+              onClose();
+            }}
+          >
+            {t("contextMenu.insertColumnsLeft")}
+          </MenuButton>
+          <MenuButton
+            testId="grid-context-menu-insert-columns-right"
+            disabled={!canStructuralEdit}
+            onClick={() => {
+              onInsertColumnsRight();
+              onClose();
+            }}
+          >
+            {t("contextMenu.insertColumnsRight")}
+          </MenuButton>
+          <MenuButton
+            testId="grid-context-menu-delete-columns"
+            disabled={!canStructuralEdit}
+            onClick={() => {
+              onDeleteColumns();
+              onClose();
+            }}
+          >
+            {t("contextMenu.deleteColumns")}
+          </MenuButton>
+        </>
+      ) : null}
     </div>,
     document.body,
   );

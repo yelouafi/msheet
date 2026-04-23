@@ -1,0 +1,640 @@
+import { cloneCellFormat } from "./cell-format";
+import { cellKey, colToLetter, letterToCol, parseKey } from "./core/cell-address";
+import { ErrorType } from "./core/errors";
+import type { BorderStyle, CellCoord, CellData, CellRef, NamedRange, Worksheet } from "./core/types";
+import { getFormulaInputParts } from "./formula/input";
+import { tokenize } from "./formula/tokenizer";
+import { TokenType } from "./formula/tokens";
+import {
+  createBorderEdgeKey,
+  getCellBorderEdgeRef,
+  parseBorderEdgeKey,
+  type BorderSide,
+} from "./formatting";
+import { normalizeBounds, type RectBounds } from "./merge-model";
+import { parseInput } from "./recalc";
+
+export type StructuralEditAxis = "row" | "column";
+export type StructuralEditKind = "insert" | "delete";
+
+export interface StructuralEdit {
+  axis: StructuralEditAxis;
+  kind: StructuralEditKind;
+  start: number;
+  count: number;
+  limit: number;
+  targetSheetId: string;
+  targetSheetName: string;
+}
+
+interface ParsedCellRefToken extends CellRef {}
+
+interface StructuralFormulaOptions {
+  hostSheetName: string;
+  targetSheetName: string;
+  axis: StructuralEditAxis;
+  kind: StructuralEditKind;
+  start: number;
+  count: number;
+  limit: number;
+  locale?: string;
+  decimalSeparator?: string;
+}
+
+function cloneSpill(spill: CellData["spill"]): CellData["spill"] {
+  if (!spill) return undefined;
+  if (spill.kind === "child") {
+    return {
+      kind: "child",
+      anchor: { ...spill.anchor },
+    };
+  }
+  return {
+    kind: "anchor",
+    width: spill.width,
+    height: spill.height,
+  };
+}
+
+function cloneCell(cell: CellData): CellData {
+  return {
+    ...cell,
+    format: cloneCellFormat(cell.format),
+    spill: cloneSpill(cell.spill),
+  };
+}
+
+function getCoordAxisValue(coord: CellCoord, axis: StructuralEditAxis): number {
+  return axis === "row" ? coord.row : coord.col;
+}
+
+function setCoordAxisValue(
+  coord: CellCoord,
+  axis: StructuralEditAxis,
+  value: number,
+): CellCoord {
+  return axis === "row"
+    ? { row: value, col: coord.col }
+    : { row: coord.row, col: value };
+}
+
+function transformCellIndex(index: number, edit: StructuralEdit): number | null {
+  if (edit.kind === "insert") {
+    if (index < edit.start) return index;
+    const nextIndex = index + edit.count;
+    return nextIndex < edit.limit ? nextIndex : null;
+  }
+
+  const end = edit.start + edit.count - 1;
+  if (index < edit.start) return index;
+  if (index <= end) return null;
+  return index - edit.count;
+}
+
+function transformCoord(coord: CellCoord, edit: StructuralEdit): CellCoord | null {
+  const nextIndex = transformCellIndex(getCoordAxisValue(coord, edit.axis), edit);
+  if (nextIndex === null) return null;
+  return setCoordAxisValue(coord, edit.axis, nextIndex);
+}
+
+function projectRangeIndices(
+  start: number,
+  end: number,
+  edit: StructuralEdit,
+): { start: number; end: number } | null {
+  const min = Math.min(start, end);
+  const max = Math.max(start, end);
+  const survivors: number[] = [];
+
+  for (let index = min; index <= max; index += 1) {
+    const transformed = transformCellIndex(index, edit);
+    if (transformed !== null) {
+      survivors.push(transformed);
+    }
+  }
+
+  if (survivors.length === 0) return null;
+
+  return start <= end
+    ? {
+        start: survivors[0]!,
+        end: survivors[survivors.length - 1]!,
+      }
+    : {
+        start: survivors[survivors.length - 1]!,
+        end: survivors[0]!,
+      };
+}
+
+function transformBounds(bounds: RectBounds, edit: StructuralEdit): RectBounds | null {
+  const startIndex = getCoordAxisValue(bounds.topLeft, edit.axis);
+  const endIndex = getCoordAxisValue(bounds.bottomRight, edit.axis);
+  const nextIndices = projectRangeIndices(startIndex, endIndex, edit);
+  if (!nextIndices) return null;
+
+  return edit.axis === "row"
+    ? {
+        topLeft: { row: nextIndices.start, col: bounds.topLeft.col },
+        bottomRight: { row: nextIndices.end, col: bounds.bottomRight.col },
+      }
+    : {
+        topLeft: { row: bounds.topLeft.row, col: nextIndices.start },
+        bottomRight: { row: bounds.bottomRight.row, col: nextIndices.end },
+      };
+}
+
+function transformDimensionMap(
+  source: Record<number, number>,
+  edit: StructuralEdit,
+): Record<number, number> {
+  const next: Record<number, number> = {};
+  for (const [key, value] of Object.entries(source)) {
+    const transformed = transformCellIndex(Number.parseInt(key, 10), edit);
+    if (transformed === null) continue;
+    next[transformed] = value;
+  }
+  return next;
+}
+
+function parseCellRefToken(token: string): ParsedCellRefToken | null {
+  const match = token.match(/^(\$?)([A-Z]+)(\$?)(\d+)$/i);
+  if (!match) return null;
+
+  return {
+    absCol: match[1] === "$",
+    col: letterToCol(match[2].toUpperCase()),
+    absRow: match[3] === "$",
+    row: Number.parseInt(match[4], 10) - 1,
+  };
+}
+
+function formatCellRefToken(ref: ParsedCellRefToken): string {
+  return `${ref.absCol ? "$" : ""}${colToLetter(ref.col)}${ref.absRow ? "$" : ""}${ref.row + 1}`;
+}
+
+function transformRef(ref: ParsedCellRefToken, edit: StructuralEdit): ParsedCellRefToken | null {
+  const next = transformCellIndex(edit.axis === "row" ? ref.row : ref.col, edit);
+  if (next === null) return null;
+
+  return edit.axis === "row"
+    ? { ...ref, row: next }
+    : { ...ref, col: next };
+}
+
+function transformRangeRefs(
+  startRef: ParsedCellRefToken,
+  endRef: ParsedCellRefToken,
+  edit: StructuralEdit,
+): { start: ParsedCellRefToken; end: ParsedCellRefToken } | null {
+  const nextIndices = projectRangeIndices(
+    edit.axis === "row" ? startRef.row : startRef.col,
+    edit.axis === "row" ? endRef.row : endRef.col,
+    edit,
+  );
+  if (!nextIndices) return null;
+
+  return edit.axis === "row"
+    ? {
+        start: { ...startRef, row: nextIndices.start },
+        end: { ...endRef, row: nextIndices.end },
+      }
+    : {
+        start: { ...startRef, col: nextIndices.start },
+        end: { ...endRef, col: nextIndices.end },
+      };
+}
+
+function rewriteFormulaForStructuralEdit(
+  input: string,
+  options: StructuralFormulaOptions,
+): string {
+  const formula = getFormulaInputParts(input);
+  if (!formula) return input;
+
+  let tokens;
+  try {
+    tokens = tokenize(formula.expression, {
+      locale: options.locale,
+      decimalSeparator: options.decimalSeparator,
+    });
+  } catch {
+    return input;
+  }
+
+  const edit: StructuralEdit = {
+    axis: options.axis,
+    kind: options.kind,
+    start: options.start,
+    count: options.count,
+    limit: options.limit,
+    targetSheetId: "",
+    targetSheetName: options.targetSheetName,
+  };
+  const body = formula.expression;
+  const prefix = input.slice(0, formula.prefixIndex + 1);
+  let cursor = 0;
+  let changed = false;
+  let result = "";
+
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index];
+    if (token.type === TokenType.EOF) break;
+
+    if (
+      token.type === TokenType.Identifier
+      && tokens[index + 1]?.type === TokenType.Exclamation
+      && tokens[index + 2]?.type === TokenType.CellRef
+    ) {
+      const firstRefToken = tokens[index + 2]!;
+      const isRange =
+        tokens[index + 3]?.type === TokenType.Colon
+        && tokens[index + 4]?.type === TokenType.CellRef;
+
+      const applies = token.value === options.targetSheetName;
+      if (!applies) {
+        index += isRange ? 4 : 2;
+        continue;
+      }
+
+      const firstRef = parseCellRefToken(firstRefToken.value);
+      if (!firstRef) {
+        index += isRange ? 4 : 2;
+        continue;
+      }
+
+      if (isRange) {
+        const secondRefToken = tokens[index + 4]!;
+        const secondRef = parseCellRefToken(secondRefToken.value);
+        if (!secondRef) {
+          index += 4;
+          continue;
+        }
+
+        const nextRange = transformRangeRefs(firstRef, secondRef, edit);
+        if (!nextRange) {
+          result += body.slice(cursor, token.position);
+          result += ErrorType.REF;
+          cursor = secondRefToken.position + secondRefToken.value.length;
+          changed = true;
+        } else {
+          const nextStart = formatCellRefToken(nextRange.start);
+          const nextEnd = formatCellRefToken(nextRange.end);
+          result += body.slice(cursor, firstRefToken.position);
+          result += nextStart;
+          cursor = firstRefToken.position + firstRefToken.value.length;
+          result += body.slice(cursor, secondRefToken.position);
+          result += nextEnd;
+          cursor = secondRefToken.position + secondRefToken.value.length;
+          changed ||= nextStart !== firstRefToken.value || nextEnd !== secondRefToken.value;
+        }
+        index += 4;
+        continue;
+      }
+
+      const nextRef = transformRef(firstRef, edit);
+      result += body.slice(cursor, nextRef ? firstRefToken.position : token.position);
+      result += nextRef ? formatCellRefToken(nextRef) : ErrorType.REF;
+      cursor = firstRefToken.position + firstRefToken.value.length;
+      changed ||= !nextRef || formatCellRefToken(nextRef) !== firstRefToken.value;
+      index += 2;
+      continue;
+    }
+
+    if (token.type !== TokenType.CellRef) continue;
+    if (tokens[index - 1]?.type === TokenType.Exclamation) continue;
+
+    const applies = options.hostSheetName === options.targetSheetName;
+    const isRange =
+      tokens[index + 1]?.type === TokenType.Colon
+      && tokens[index + 2]?.type === TokenType.CellRef;
+    if (!applies) {
+      if (isRange) {
+        index += 2;
+      }
+      continue;
+    }
+
+    const firstRef = parseCellRefToken(token.value);
+    if (!firstRef) {
+      if (isRange) {
+        index += 2;
+      }
+      continue;
+    }
+
+    if (isRange) {
+      const secondRefToken = tokens[index + 2]!;
+      const secondRef = parseCellRefToken(secondRefToken.value);
+      if (!secondRef) {
+        index += 2;
+        continue;
+      }
+
+      const nextRange = transformRangeRefs(firstRef, secondRef, edit);
+      if (!nextRange) {
+        result += body.slice(cursor, token.position);
+        result += ErrorType.REF;
+        cursor = secondRefToken.position + secondRefToken.value.length;
+        changed = true;
+      } else {
+        const nextStart = formatCellRefToken(nextRange.start);
+        const nextEnd = formatCellRefToken(nextRange.end);
+        result += body.slice(cursor, token.position);
+        result += nextStart;
+        cursor = token.position + token.value.length;
+        result += body.slice(cursor, secondRefToken.position);
+        result += nextEnd;
+        cursor = secondRefToken.position + secondRefToken.value.length;
+        changed ||= nextStart !== token.value || nextEnd !== secondRefToken.value;
+      }
+      index += 2;
+      continue;
+    }
+
+    const nextRef = transformRef(firstRef, edit);
+    result += body.slice(cursor, token.position);
+    result += nextRef ? formatCellRefToken(nextRef) : ErrorType.REF;
+    cursor = token.position + token.value.length;
+    changed ||= !nextRef || formatCellRefToken(nextRef) !== token.value;
+  }
+
+  if (!changed) return input;
+
+  result += body.slice(cursor);
+  return `${prefix}${result}`;
+}
+
+function transformSheetCells(
+  sheet: Worksheet,
+  edit: StructuralEdit,
+): Record<string, CellData> {
+  const next: Record<string, CellData> = {};
+
+  for (const [key, cell] of Object.entries(sheet.cells)) {
+    const transformed = transformCoord(parseKey(key), edit);
+    if (!transformed) continue;
+    next[cellKey(transformed.row, transformed.col)] = cloneCell(cell);
+  }
+
+  return next;
+}
+
+function transformNamedRange(
+  namedRange: NamedRange,
+  edit: StructuralEdit,
+): NamedRange | null {
+  if (namedRange.sheetId !== edit.targetSheetId) {
+    return {
+      ...namedRange,
+      start: { ...namedRange.start },
+      end: { ...namedRange.end },
+    };
+  }
+
+  const nextBounds = transformBounds(normalizeBounds(namedRange), edit);
+  if (!nextBounds) return null;
+
+  return {
+    ...namedRange,
+    start: { ...nextBounds.topLeft },
+    end: { ...nextBounds.bottomRight },
+  };
+}
+
+function getAdjacentBorderCells(
+  key: string,
+  rows: number,
+  cols: number,
+): Array<{ coord: CellCoord; side: BorderSide }> {
+  const edge = parseBorderEdgeKey(key);
+  if (!edge) return [];
+
+  if (edge.axis === "horizontal") {
+    const result: Array<{ coord: CellCoord; side: BorderSide }> = [];
+    if (edge.line > 0 && edge.line <= rows && edge.offset >= 0 && edge.offset < cols) {
+      result.push({
+        coord: { row: edge.line - 1, col: edge.offset },
+        side: "bottom",
+      });
+    }
+    if (edge.line >= 0 && edge.line < rows && edge.offset >= 0 && edge.offset < cols) {
+      result.push({
+        coord: { row: edge.line, col: edge.offset },
+        side: "top",
+      });
+    }
+    return result;
+  }
+
+  const result: Array<{ coord: CellCoord; side: BorderSide }> = [];
+  if (edge.line > 0 && edge.line <= cols && edge.offset >= 0 && edge.offset < rows) {
+    result.push({
+      coord: { row: edge.offset, col: edge.line - 1 },
+      side: "right",
+    });
+  }
+  if (edge.line >= 0 && edge.line < cols && edge.offset >= 0 && edge.offset < rows) {
+    result.push({
+      coord: { row: edge.offset, col: edge.line },
+      side: "left",
+    });
+  }
+  return result;
+}
+
+function isEdgeWithinGrid(
+  key: string,
+  rows: number,
+  cols: number,
+): boolean {
+  const edge = parseBorderEdgeKey(key);
+  if (!edge) return false;
+
+  if (edge.axis === "horizontal") {
+    return (
+      edge.line >= 0
+      && edge.line <= rows
+      && edge.offset >= 0
+      && edge.offset < cols
+    );
+  }
+
+  return (
+    edge.line >= 0
+    && edge.line <= cols
+    && edge.offset >= 0
+    && edge.offset < rows
+  );
+}
+
+function transformBorderEdges(
+  sheet: Worksheet,
+  edit: StructuralEdit,
+  rows: number,
+  cols: number,
+): Record<string, BorderStyle> {
+  const next = new Map<string, BorderStyle>();
+
+  for (const [key, style] of Object.entries(sheet.borderEdges)) {
+    const adjacentCells = getAdjacentBorderCells(key, rows, cols);
+    for (const { coord, side } of adjacentCells) {
+      const transformed = transformCoord(coord, edit);
+      if (!transformed) continue;
+      const nextEdge = getCellBorderEdgeRef(transformed.row, transformed.col, side);
+      const nextKey = createBorderEdgeKey(nextEdge.axis, nextEdge.line, nextEdge.offset);
+      if (!isEdgeWithinGrid(nextKey, rows, cols)) continue;
+      next.set(nextKey, { ...style });
+    }
+  }
+
+  return Object.fromEntries(next);
+}
+
+function transformSheetMerges(
+  sheet: Worksheet,
+  edit: StructuralEdit,
+): Record<string, Worksheet["merges"][string]> {
+  const next: Worksheet["merges"] = {};
+
+  for (const region of Object.values(sheet.merges)) {
+    const nextBounds = transformBounds(normalizeBounds(region), edit);
+    if (!nextBounds) continue;
+    next[cellKey(nextBounds.topLeft.row, nextBounds.topLeft.col)] = {
+      start: { ...nextBounds.topLeft },
+      end: { ...nextBounds.bottomRight },
+    };
+  }
+
+  return next;
+}
+
+function rewriteSheetFormulas(
+  sheet: Worksheet,
+  options: StructuralFormulaOptions,
+  numeric: Parameters<typeof parseInput>[1],
+  dateOrderPreference: Parameters<typeof parseInput>[3],
+  decimalSeparator: string,
+  thousandsSeparator: string,
+  functionLanguage: string | undefined,
+): void {
+  for (const cell of Object.values(sheet.cells)) {
+    const nextInput = rewriteFormulaForStructuralEdit(cell.input, options);
+    if (nextInput === cell.input) continue;
+    cell.input = nextInput;
+    parseInput(
+      cell,
+      numeric,
+      options.locale,
+      dateOrderPreference,
+      decimalSeparator,
+      thousandsSeparator,
+      functionLanguage,
+      "canonical",
+    );
+  }
+}
+
+function cloneSheet(sheet: Worksheet): Worksheet {
+  return {
+    ...sheet,
+    cells: Object.fromEntries(
+      Object.entries(sheet.cells).map(([key, cell]) => [key, cloneCell(cell)]),
+    ),
+    borderEdges: Object.fromEntries(
+      Object.entries(sheet.borderEdges).map(([key, style]) => [key, { ...style }]),
+    ),
+    merges: Object.fromEntries(
+      Object.entries(sheet.merges).map(([key, region]) => [
+        key,
+        {
+          start: { ...region.start },
+          end: { ...region.end },
+        },
+      ]),
+    ),
+    columnWidths: { ...sheet.columnWidths },
+    rowHeights: { ...sheet.rowHeights },
+  };
+}
+
+export function applyStructuralEditToSheet(
+  sheet: Worksheet,
+  edit: StructuralEdit,
+  rows: number,
+  cols: number,
+): Worksheet {
+  return {
+    ...sheet,
+    cells: transformSheetCells(sheet, edit),
+    borderEdges: transformBorderEdges(sheet, edit, rows, cols),
+    merges: transformSheetMerges(sheet, edit),
+    columnWidths:
+      edit.axis === "column"
+        ? transformDimensionMap(sheet.columnWidths, edit)
+        : { ...sheet.columnWidths },
+    rowHeights:
+      edit.axis === "row"
+        ? transformDimensionMap(sheet.rowHeights, edit)
+        : { ...sheet.rowHeights },
+  };
+}
+
+export function applyStructuralEditToWorkbook(
+  sheets: Record<string, Worksheet>,
+  namedRanges: Record<string, NamedRange>,
+  edit: StructuralEdit,
+  options: {
+    rows: number;
+    cols: number;
+    locale?: string;
+    numeric: Parameters<typeof parseInput>[1];
+    dateOrderPreference: Parameters<typeof parseInput>[3];
+    decimalSeparator: string;
+    thousandsSeparator: string;
+    functionLanguage?: string;
+  },
+): {
+  sheets: Record<string, Worksheet>;
+  namedRanges: Record<string, NamedRange>;
+} {
+  const nextSheets: Record<string, Worksheet> = {};
+  for (const [sheetId, sheet] of Object.entries(sheets)) {
+    nextSheets[sheetId] = sheetId === edit.targetSheetId
+      ? applyStructuralEditToSheet(sheet, edit, options.rows, options.cols)
+      : cloneSheet(sheet);
+  }
+
+  const nextNamedRanges: Record<string, NamedRange> = {};
+  for (const [key, namedRange] of Object.entries(namedRanges)) {
+    const transformed = transformNamedRange(namedRange, edit);
+    if (!transformed) continue;
+    nextNamedRanges[key] = transformed;
+  }
+
+  for (const sheet of Object.values(nextSheets)) {
+    rewriteSheetFormulas(
+      sheet,
+      {
+        hostSheetName: sheet.name,
+        targetSheetName: edit.targetSheetName,
+        axis: edit.axis,
+        kind: edit.kind,
+        start: edit.start,
+        count: edit.count,
+        limit: edit.limit,
+        locale: options.locale,
+        decimalSeparator: options.decimalSeparator,
+      },
+      options.numeric,
+      options.dateOrderPreference,
+      options.decimalSeparator,
+      options.thousandsSeparator,
+      options.functionLanguage,
+    );
+  }
+
+  return {
+    sheets: nextSheets,
+    namedRanges: nextNamedRanges,
+  };
+}

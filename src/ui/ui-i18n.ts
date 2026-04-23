@@ -46,6 +46,15 @@ export type UiMessageKey =
   | "autocomplete.name"
   | "autocomplete.suggestions"
   | "contextMenu.cellActions"
+  | "contextMenu.rowActions"
+  | "contextMenu.columnActions"
+  | "contextMenu.clearContent"
+  | "contextMenu.insertRowsAbove"
+  | "contextMenu.insertRowsBelow"
+  | "contextMenu.deleteRows"
+  | "contextMenu.insertColumnsLeft"
+  | "contextMenu.insertColumnsRight"
+  | "contextMenu.deleteColumns"
   | "common.autoCurrent"
   | "common.none"
   | "common.space";
@@ -94,6 +103,15 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "autocomplete.name": "Name",
     "autocomplete.suggestions": "Formula suggestions",
     "contextMenu.cellActions": "Cell actions",
+    "contextMenu.rowActions": "Row actions",
+    "contextMenu.columnActions": "Column actions",
+    "contextMenu.clearContent": "Clear content",
+    "contextMenu.insertRowsAbove": "Insert rows above",
+    "contextMenu.insertRowsBelow": "Insert rows below",
+    "contextMenu.deleteRows": "Delete rows",
+    "contextMenu.insertColumnsLeft": "Insert columns left",
+    "contextMenu.insertColumnsRight": "Insert columns right",
+    "contextMenu.deleteColumns": "Delete columns",
     "common.autoCurrent": "Auto (currently {{value}})",
     "common.none": "none",
     "common.space": "space",
@@ -139,6 +157,15 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "autocomplete.name": "Nom",
     "autocomplete.suggestions": "Suggestions de formules",
     "contextMenu.cellActions": "Actions de cellule",
+    "contextMenu.rowActions": "Actions de ligne",
+    "contextMenu.columnActions": "Actions de colonne",
+    "contextMenu.clearContent": "Effacer le contenu",
+    "contextMenu.insertRowsAbove": "Insérer des lignes au-dessus",
+    "contextMenu.insertRowsBelow": "Insérer des lignes en dessous",
+    "contextMenu.deleteRows": "Supprimer les lignes",
+    "contextMenu.insertColumnsLeft": "Insérer des colonnes à gauche",
+    "contextMenu.insertColumnsRight": "Insérer des colonnes à droite",
+    "contextMenu.deleteColumns": "Supprimer les colonnes",
     "common.autoCurrent": "Auto (actuellement {{value}})",
     "common.none": "aucun",
     "common.space": "espace",

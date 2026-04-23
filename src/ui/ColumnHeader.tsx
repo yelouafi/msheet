@@ -8,6 +8,7 @@ interface ColumnHeaderProps {
   onResizeStart: (col: number, startClientX: number, startWidth: number) => void;
   onResizeAutoFit: (col: number) => void;
   onSelect?: (col: number, shift: boolean, additive: boolean) => void;
+  onContextMenu?: (col: number, event: React.MouseEvent<HTMLDivElement>) => void;
   canvasOnly?: boolean;
 }
 
@@ -17,6 +18,7 @@ export const ColumnHeaderCell = memo(function ColumnHeaderCell({
   onResizeStart,
   onResizeAutoFit,
   onSelect,
+  onContextMenu,
   canvasOnly = false,
 }: ColumnHeaderProps) {
   const onHeaderMouseDown = useCallback(
@@ -56,6 +58,7 @@ export const ColumnHeaderCell = memo(function ColumnHeaderCell({
       style={{ width: `${width}px`, height: `${COL_HEADER_HEIGHT}px` }}
       data-testid={`column-header-cell-${col}`}
       onMouseDown={onHeaderMouseDown}
+      onContextMenu={(event) => onContextMenu?.(col, event)}
     >
       {colToLetter(col)}
       <div
@@ -74,12 +77,14 @@ export function ColumnHeaders({
   onResizeStart,
   onResizeAutoFit,
   onSelect,
+  onContextMenu,
 }: {
   cols: number;
   getWidth: (col: number) => number;
   onResizeStart: (col: number, startClientX: number, startWidth: number) => void;
   onResizeAutoFit: (col: number) => void;
   onSelect?: (col: number, shift: boolean, additive: boolean) => void;
+  onContextMenu?: (col: number, event: React.MouseEvent<HTMLDivElement>) => void;
 }) {
   return (
     <div className="flex">
@@ -91,6 +96,7 @@ export function ColumnHeaders({
           onResizeStart={onResizeStart}
           onResizeAutoFit={onResizeAutoFit}
           onSelect={onSelect}
+          onContextMenu={onContextMenu}
         />
       ))}
     </div>

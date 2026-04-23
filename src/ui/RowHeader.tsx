@@ -7,6 +7,7 @@ interface RowHeaderProps {
   onResizeStart: (row: number, startClientY: number, startHeight: number) => void;
   onResizeAutoFit: (row: number) => void;
   onSelect?: (row: number, shift: boolean, additive: boolean) => void;
+  onContextMenu?: (row: number, event: React.MouseEvent<HTMLDivElement>) => void;
   canvasOnly?: boolean;
 }
 
@@ -16,6 +17,7 @@ export const RowHeaderCell = memo(function RowHeaderCell({
   onResizeStart,
   onResizeAutoFit,
   onSelect,
+  onContextMenu,
   canvasOnly = false,
 }: RowHeaderProps) {
   const onHeaderMouseDown = useCallback(
@@ -55,6 +57,7 @@ export const RowHeaderCell = memo(function RowHeaderCell({
       style={{ width: `${ROW_HEADER_WIDTH}px`, height: `${height}px` }}
       data-testid={`row-header-cell-${row}`}
       onMouseDown={onHeaderMouseDown}
+      onContextMenu={(event) => onContextMenu?.(row, event)}
     >
       {row + 1}
       <div

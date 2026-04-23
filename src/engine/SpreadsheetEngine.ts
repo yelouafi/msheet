@@ -34,6 +34,7 @@ import {
   normalizeNamedRangeKey,
   type NamedRangeInput,
 } from "./named-ranges";
+import { applyStructuralEditToWorkbook } from "./structural";
 import type { NumericBackend } from "./numeric";
 import { numberBackend } from "./numeric";
 import type { DateOrderPreference } from "./temporal";
@@ -585,6 +586,158 @@ export class SpreadsheetEngine {
       if (!sheet) return;
       sheet.rowHeights[row] = Math.max(MIN_ROW_HEIGHT, height);
     }, { recalc: false });
+  }
+
+  insertRows(sheetId: string, startRow: number, count: number = 1): boolean {
+    const sheet = this.state.sheets[sheetId];
+    const rowCount = this.state.config.rows;
+    const normalizedCount = Math.max(1, Math.floor(count));
+    if (!sheet || startRow < 0 || startRow >= rowCount) return false;
+
+    this.updateDocument((document) => {
+      const transformed = applyStructuralEditToWorkbook(
+        document.sheets,
+        document.namedRanges,
+        {
+          axis: "row",
+          kind: "insert",
+          start: startRow,
+          count: normalizedCount,
+          limit: rowCount,
+          targetSheetId: sheetId,
+          targetSheetName: sheet.name,
+        },
+        {
+          rows: document.config.rows,
+          cols: document.config.cols,
+          locale: this.locale,
+          numeric: this.numericBackend,
+          dateOrderPreference: this.dateOrderPreference,
+          decimalSeparator: this.decimalSeparator,
+          thousandsSeparator: this.thousandsSeparator,
+          functionLanguage: this.functionLanguage,
+        },
+      );
+      document.sheets = transformed.sheets;
+      document.namedRanges = transformed.namedRanges;
+      this.rebuildFormulaPlan(document);
+    }, { formulaPlan: "preserve" });
+
+    return true;
+  }
+
+  deleteRows(sheetId: string, startRow: number, count: number = 1): boolean {
+    const sheet = this.state.sheets[sheetId];
+    const rowCount = this.state.config.rows;
+    const normalizedCount = Math.max(1, Math.floor(count));
+    if (!sheet || startRow < 0 || startRow >= rowCount) return false;
+
+    this.updateDocument((document) => {
+      const transformed = applyStructuralEditToWorkbook(
+        document.sheets,
+        document.namedRanges,
+        {
+          axis: "row",
+          kind: "delete",
+          start: startRow,
+          count: normalizedCount,
+          limit: rowCount,
+          targetSheetId: sheetId,
+          targetSheetName: sheet.name,
+        },
+        {
+          rows: document.config.rows,
+          cols: document.config.cols,
+          locale: this.locale,
+          numeric: this.numericBackend,
+          dateOrderPreference: this.dateOrderPreference,
+          decimalSeparator: this.decimalSeparator,
+          thousandsSeparator: this.thousandsSeparator,
+          functionLanguage: this.functionLanguage,
+        },
+      );
+      document.sheets = transformed.sheets;
+      document.namedRanges = transformed.namedRanges;
+      this.rebuildFormulaPlan(document);
+    }, { formulaPlan: "preserve" });
+
+    return true;
+  }
+
+  insertColumns(sheetId: string, startCol: number, count: number = 1): boolean {
+    const sheet = this.state.sheets[sheetId];
+    const colCount = this.state.config.cols;
+    const normalizedCount = Math.max(1, Math.floor(count));
+    if (!sheet || startCol < 0 || startCol >= colCount) return false;
+
+    this.updateDocument((document) => {
+      const transformed = applyStructuralEditToWorkbook(
+        document.sheets,
+        document.namedRanges,
+        {
+          axis: "column",
+          kind: "insert",
+          start: startCol,
+          count: normalizedCount,
+          limit: colCount,
+          targetSheetId: sheetId,
+          targetSheetName: sheet.name,
+        },
+        {
+          rows: document.config.rows,
+          cols: document.config.cols,
+          locale: this.locale,
+          numeric: this.numericBackend,
+          dateOrderPreference: this.dateOrderPreference,
+          decimalSeparator: this.decimalSeparator,
+          thousandsSeparator: this.thousandsSeparator,
+          functionLanguage: this.functionLanguage,
+        },
+      );
+      document.sheets = transformed.sheets;
+      document.namedRanges = transformed.namedRanges;
+      this.rebuildFormulaPlan(document);
+    }, { formulaPlan: "preserve" });
+
+    return true;
+  }
+
+  deleteColumns(sheetId: string, startCol: number, count: number = 1): boolean {
+    const sheet = this.state.sheets[sheetId];
+    const colCount = this.state.config.cols;
+    const normalizedCount = Math.max(1, Math.floor(count));
+    if (!sheet || startCol < 0 || startCol >= colCount) return false;
+
+    this.updateDocument((document) => {
+      const transformed = applyStructuralEditToWorkbook(
+        document.sheets,
+        document.namedRanges,
+        {
+          axis: "column",
+          kind: "delete",
+          start: startCol,
+          count: normalizedCount,
+          limit: colCount,
+          targetSheetId: sheetId,
+          targetSheetName: sheet.name,
+        },
+        {
+          rows: document.config.rows,
+          cols: document.config.cols,
+          locale: this.locale,
+          numeric: this.numericBackend,
+          dateOrderPreference: this.dateOrderPreference,
+          decimalSeparator: this.decimalSeparator,
+          thousandsSeparator: this.thousandsSeparator,
+          functionLanguage: this.functionLanguage,
+        },
+      );
+      document.sheets = transformed.sheets;
+      document.namedRanges = transformed.namedRanges;
+      this.rebuildFormulaPlan(document);
+    }, { formulaPlan: "preserve" });
+
+    return true;
   }
 
   /**

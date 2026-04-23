@@ -6,7 +6,7 @@ import { CellEditor } from "./CellEditor";
 import { ClipboardOverlay } from "./ClipboardOverlay";
 import { FillHandleOverlay } from "./FillHandleOverlay";
 import { RefHighlightOverlay } from "./RefHighlightOverlay";
-import { GridContextMenu } from "./GridContextMenu";
+import { GridContextMenu, type GridContextMenuKind } from "./GridContextMenu";
 import { ColumnHeaderCanvas, CornerHeaderCanvas, RowHeaderCanvas } from "./HeaderCanvas";
 import { SheetCanvas } from "./SheetCanvas";
 import { ColumnHeaderCell } from "./ColumnHeader";
@@ -22,7 +22,7 @@ import {
 } from "../engine/config";
 import { SPREADSHEET_CLIPBOARD_MIME } from "../engine/clipboard";
 import { cellKey } from "../engine/core/cell-address";
-import type { CellData, Worksheet } from "../engine/core/types";
+import type { CellData, SelectionState, Worksheet } from "../engine/core/types";
 import { getCellAtSheetPoint, type GridLayoutMetrics, type GridWindow } from "../engine/layout";
 import { getMergeInfo, normalizeBounds } from "../engine/merge-model";
 import { createCellDisplayResolver } from "./cell-display";
@@ -72,6 +72,51 @@ interface MeasuredSize {
 interface GridContextMenuState {
   x: number;
   y: number;
+  kind: GridContextMenuKind;
+}
+
+function isWholeRowSelected(selection: SelectionState, row: number, cols: number): boolean {
+  return selection.ranges.some((range) => {
+    const bounds = normalizeBounds(range);
+    return (
+      bounds.topLeft.col === 0
+      && bounds.bottomRight.col === cols - 1
+      && row >= bounds.topLeft.row
+      && row <= bounds.bottomRight.row
+    );
+  });
+}
+
+function isWholeColumnSelected(selection: SelectionState, col: number, rows: number): boolean {
+  return selection.ranges.some((range) => {
+    const bounds = normalizeBounds(range);
+    return (
+      bounds.topLeft.row === 0
+      && bounds.bottomRight.row === rows - 1
+      && col >= bounds.topLeft.col
+      && col <= bounds.bottomRight.col
+    );
+  });
+}
+
+function getCellContextMenuKind(
+  selection: SelectionState,
+  coord: { row: number; col: number },
+  rows: number,
+  cols: number,
+): GridContextMenuKind {
+  const wholeRowSelected = isWholeRowSelected(selection, coord.row, cols);
+  const wholeColumnSelected = isWholeColumnSelected(selection, coord.col, rows);
+
+  if (wholeRowSelected && !wholeColumnSelected) {
+    return "row";
+  }
+
+  if (wholeColumnSelected && !wholeRowSelected) {
+    return "column";
+  }
+
+  return "cell";
 }
 
 function restoreEditorFocus(target: Element | null) {
@@ -115,6 +160,7 @@ export function Grid() {
   const thousandsSeparator = useSpreadsheetStore((s) => s.thousandsSeparator);
   const clipboard = useSpreadsheetStore((s) => s.clipboard);
   const clipboardMode = useSpreadsheetStore((s) => s.clipboardMode);
+  const selection = useSpreadsheetStore((s) => s.selection);
   const activeSheetCellsKey = useSpreadsheetStore((s) =>
     JSON.stringify(s.sheets[s.activeSheetId]?.cells ?? {}),
   );
@@ -145,6 +191,7 @@ export function Grid() {
 
   const rowKey = useCallback((sheetId: string, row: number) => `${sheetId}:${row}`, []);
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
+  const canStructuralEdit = selection.ranges.length === 1;
 
   const clampResizeSize = useCallback((axis: ResizeAxis, size: number) => {
     const minSize = axis === "column" ? MIN_COL_WIDTH : MIN_ROW_HEIGHT;
@@ -596,6 +643,42 @@ export function Grid() {
     headerDragAxis.current = "row";
   }, [selectRowHeader]);
 
+  const handleColumnHeaderContextMenu = useCallback((col: number, event: React.MouseEvent<HTMLDivElement>) => {
+    event.preventDefault();
+
+    const state = useSpreadsheetStore.getState();
+    if (state.editingCell || state.isFormulaMode()) {
+      return;
+    }
+
+    if (!isWholeColumnSelected(state.selection, col, rows)) {
+      if (!selectColumnHeader(col, false, false)) return;
+    } else {
+      state.focusGrid();
+      gridRef.current?.focus();
+    }
+
+    setContextMenu({ x: event.clientX, y: event.clientY, kind: "column" });
+  }, [rows, selectColumnHeader]);
+
+  const handleRowHeaderContextMenu = useCallback((row: number, event: React.MouseEvent<HTMLDivElement>) => {
+    event.preventDefault();
+
+    const state = useSpreadsheetStore.getState();
+    if (state.editingCell || state.isFormulaMode()) {
+      return;
+    }
+
+    if (!isWholeRowSelected(state.selection, row, cols)) {
+      if (!selectRowHeader(row, false, false)) return;
+    } else {
+      state.focusGrid();
+      gridRef.current?.focus();
+    }
+
+    setContextMenu({ x: event.clientX, y: event.clientY, kind: "row" });
+  }, [cols, selectRowHeader]);
+
   const handleCornerHeaderMouseDown = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
 
@@ -914,6 +997,7 @@ export function Grid() {
     if (!coord) return;
 
     e.preventDefault();
+    const kind = getCellContextMenuKind(state.selection, coord, rows, cols);
 
     if (!isCellSelected(state.selection, coord.row, coord.col)) {
       state.setActiveCell(coord);
@@ -921,8 +1005,8 @@ export function Grid() {
 
     state.focusGrid();
     gridRef.current?.focus();
-    setContextMenu({ x: e.clientX, y: e.clientY });
-  }, [getCellFromPoint]);
+    setContextMenu({ x: e.clientX, y: e.clientY, kind });
+  }, [cols, getCellFromPoint, rows]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -1102,6 +1186,7 @@ export function Grid() {
           onResizeStart={handleColumnResizeStart}
           onResizeAutoFit={handleColumnResizeAutoFit}
           onSelect={handleColumnHeaderSelect}
+          onContextMenu={handleColumnHeaderContextMenu}
         />
       </div>
 
@@ -1121,6 +1206,7 @@ export function Grid() {
             onResizeStart={handleRowResizeStart}
             onResizeAutoFit={handleRowResizeAutoFit}
             onSelect={handleRowHeaderSelect}
+            onContextMenu={handleRowHeaderContextMenu}
           />
         </div>
         <div
@@ -1154,12 +1240,21 @@ export function Grid() {
             <GridContextMenu
               x={contextMenu.x}
               y={contextMenu.y}
+              kind={contextMenu.kind}
               canPasteSpecial={!!clipboard && !!clipboardMode}
+              canStructuralEdit={canStructuralEdit}
               onClose={closeContextMenu}
+              onClearContent={() => useSpreadsheetStore.getState().clearSelectedCells()}
               onCopy={() => executeCopyCommand(useSpreadsheetStore.getState())}
               onCut={() => executeCutCommand(useSpreadsheetStore.getState())}
               onPaste={() => executePasteCommand(useSpreadsheetStore.getState())}
               onPasteSpecial={(mode) => useSpreadsheetStore.getState().pasteSpecial(mode)}
+              onInsertRowsAbove={() => useSpreadsheetStore.getState().insertRowsAbove()}
+              onInsertRowsBelow={() => useSpreadsheetStore.getState().insertRowsBelow()}
+              onDeleteRows={() => useSpreadsheetStore.getState().deleteRows()}
+              onInsertColumnsLeft={() => useSpreadsheetStore.getState().insertColumnsLeft()}
+              onInsertColumnsRight={() => useSpreadsheetStore.getState().insertColumnsRight()}
+              onDeleteColumns={() => useSpreadsheetStore.getState().deleteColumns()}
             />
           ) : null}
         </div>
@@ -1199,6 +1294,7 @@ const ColumnHeaderRow = memo(function ColumnHeaderRow({
   onResizeStart,
   onResizeAutoFit,
   onSelect,
+  onContextMenu,
 }: {
   layout: GridLayoutMetrics;
   viewport: {
@@ -1211,6 +1307,7 @@ const ColumnHeaderRow = memo(function ColumnHeaderRow({
   onResizeStart: (col: number, startClientX: number, startWidth: number) => void;
   onResizeAutoFit: (col: number) => void;
   onSelect: (col: number, shift: boolean, additive: boolean) => void;
+  onContextMenu: (col: number, event: React.MouseEvent<HTMLDivElement>) => void;
 }) {
   const columns = useMemo(
     () => Array.from(
@@ -1239,6 +1336,7 @@ const ColumnHeaderRow = memo(function ColumnHeaderRow({
               onResizeStart={onResizeStart}
               onResizeAutoFit={onResizeAutoFit}
               onSelect={onSelect}
+              onContextMenu={onContextMenu}
               canvasOnly
             />
           </div>
@@ -1255,6 +1353,7 @@ const RowHeaderColumn = memo(function RowHeaderColumn({
   onResizeStart,
   onResizeAutoFit,
   onSelect,
+  onContextMenu,
 }: {
   layout: GridLayoutMetrics;
   viewport: {
@@ -1267,6 +1366,7 @@ const RowHeaderColumn = memo(function RowHeaderColumn({
   onResizeStart: (row: number, startClientY: number, startHeight: number) => void;
   onResizeAutoFit: (row: number) => void;
   onSelect: (row: number, shift: boolean, additive: boolean) => void;
+  onContextMenu: (row: number, event: React.MouseEvent<HTMLDivElement>) => void;
 }) {
   const rows = useMemo(
     () => Array.from(
@@ -1295,6 +1395,7 @@ const RowHeaderColumn = memo(function RowHeaderColumn({
               onResizeStart={onResizeStart}
               onResizeAutoFit={onResizeAutoFit}
               onSelect={onSelect}
+              onContextMenu={onContextMenu}
               canvasOnly
             />
           </div>
