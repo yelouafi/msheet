@@ -1,7 +1,26 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { SpreadsheetPasteSpecialMode } from "../engine/SpreadsheetEngine";
-import { ChevronRightIcon } from "./icons";
+import {
+  ChevronRightIcon,
+  ClearContentIcon,
+  ColumnDeleteIcon,
+  ColumnInsertLeftIcon,
+  ColumnInsertRightIcon,
+  CopyIcon,
+  CutIcon,
+  HideIcon,
+  PasteColumnWidthsIcon,
+  PasteFormatsIcon,
+  PasteFormulasIcon,
+  PasteIcon,
+  PasteSpecialIcon,
+  PasteValuesIcon,
+  RowDeleteIcon,
+  RowInsertAboveIcon,
+  RowInsertBelowIcon,
+  ShowIcon,
+} from "./icons";
 import { useUiStrings } from "./ui-i18n";
 
 const MENU_WIDTH = 256;
@@ -44,13 +63,33 @@ function getPasteSpecialModes(kind: GridContextMenuKind): readonly SpreadsheetPa
     : ["values", "formats", "formula", "column-width"];
 }
 
+function MenuIcon({
+  children,
+  disabled = false,
+}: {
+  children: ReactNode;
+  disabled?: boolean;
+}) {
+  return (
+    <span
+      className={`flex h-5 w-5 shrink-0 items-center justify-center ${
+        disabled ? "text-gray-400" : "text-gray-500"
+      }`}
+    >
+      {children}
+    </span>
+  );
+}
+
 function MenuButton({
   children,
+  icon,
   testId,
   disabled = false,
   onClick,
 }: {
   children: ReactNode;
+  icon: ReactNode;
   testId: string;
   disabled?: boolean;
   onClick: () => void;
@@ -61,16 +100,30 @@ function MenuButton({
       data-testid={testId}
       role="menuitem"
       disabled={disabled}
-      className={`flex w-full items-center whitespace-nowrap rounded px-2 py-1.5 text-left text-[13px] ${
+      className={`flex w-full items-center gap-2 whitespace-nowrap rounded px-2 py-1.5 text-left text-[13px] ${
         disabled
           ? "cursor-not-allowed text-gray-400"
           : "text-gray-700 hover:bg-gray-100"
       }`}
       onClick={onClick}
     >
-      {children}
+      <MenuIcon disabled={disabled}>{icon}</MenuIcon>
+      <span className="min-w-0 flex-1">{children}</span>
     </button>
   );
+}
+
+function getPasteSpecialIcon(mode: SpreadsheetPasteSpecialMode): ReactNode {
+  switch (mode) {
+    case "values":
+      return <PasteValuesIcon />;
+    case "formats":
+      return <PasteFormatsIcon />;
+    case "formula":
+      return <PasteFormulasIcon />;
+    case "column-width":
+      return <PasteColumnWidthsIcon />;
+  }
 }
 
 export function GridContextMenu({
@@ -214,6 +267,7 @@ export function GridContextMenu({
     >
       <>
         <MenuButton
+          icon={<CutIcon />}
           testId="grid-context-menu-cut"
           onClick={() => {
             onCut();
@@ -223,6 +277,7 @@ export function GridContextMenu({
           {t("toolbar.cut")}
         </MenuButton>
         <MenuButton
+          icon={<CopyIcon />}
           testId="grid-context-menu-copy"
           onClick={() => {
             onCopy();
@@ -234,6 +289,7 @@ export function GridContextMenu({
       </>
       <>
         <MenuButton
+          icon={<PasteIcon />}
           testId="grid-context-menu-paste"
           onClick={() => {
             onPaste();
@@ -289,7 +345,12 @@ export function GridContextMenu({
                 }
               }}
             >
-              <span>{t("toolbar.pasteSpecial")}</span>
+              <span className="flex min-w-0 flex-1 items-center gap-2">
+                <MenuIcon disabled={!canPasteSpecial}>
+                  <PasteSpecialIcon />
+                </MenuIcon>
+                <span className="min-w-0 flex-1">{t("toolbar.pasteSpecial")}</span>
+              </span>
               <ChevronRightIcon className="text-gray-400" />
             </button>
             {submenuOpen && canPasteSpecial ? (
@@ -308,6 +369,7 @@ export function GridContextMenu({
                 {getPasteSpecialModes(kind).map((mode) => (
                   <MenuButton
                     key={mode}
+                    icon={getPasteSpecialIcon(mode)}
                     testId={`grid-context-menu-paste-special-${mode}`}
                     onClick={() => {
                       onPasteSpecial(mode);
@@ -324,6 +386,7 @@ export function GridContextMenu({
       ) : null}
       <div className="my-1 h-px bg-gray-200" />
       <MenuButton
+        icon={<ClearContentIcon />}
         testId="grid-context-menu-clear-content"
         onClick={() => {
           onClearContent();
@@ -339,6 +402,7 @@ export function GridContextMenu({
         <>
           {canHideRows ? (
             <MenuButton
+              icon={<HideIcon />}
               testId="grid-context-menu-hide-rows"
               onClick={() => {
                 onHideRows();
@@ -350,6 +414,7 @@ export function GridContextMenu({
           ) : null}
           {canShowHiddenRows ? (
             <MenuButton
+              icon={<ShowIcon />}
               testId="grid-context-menu-show-hidden-rows"
               onClick={() => {
                 onShowHiddenRows();
@@ -368,6 +433,7 @@ export function GridContextMenu({
         <>
           {canHideColumns ? (
             <MenuButton
+              icon={<HideIcon />}
               testId="grid-context-menu-hide-columns"
               onClick={() => {
                 onHideColumns();
@@ -379,6 +445,7 @@ export function GridContextMenu({
           ) : null}
           {canShowHiddenColumns ? (
             <MenuButton
+              icon={<ShowIcon />}
               testId="grid-context-menu-show-hidden-columns"
               onClick={() => {
                 onShowHiddenColumns();
@@ -396,6 +463,7 @@ export function GridContextMenu({
       {showRowActions ? (
         <>
           <MenuButton
+            icon={<RowInsertAboveIcon />}
             testId="grid-context-menu-insert-rows-above"
             disabled={!canStructuralEdit}
             onClick={() => {
@@ -406,6 +474,7 @@ export function GridContextMenu({
             {t("contextMenu.insertRowsAbove")}
           </MenuButton>
           <MenuButton
+            icon={<RowInsertBelowIcon />}
             testId="grid-context-menu-insert-rows-below"
             disabled={!canStructuralEdit}
             onClick={() => {
@@ -416,6 +485,7 @@ export function GridContextMenu({
             {t("contextMenu.insertRowsBelow")}
           </MenuButton>
           <MenuButton
+            icon={<RowDeleteIcon />}
             testId="grid-context-menu-delete-rows"
             disabled={!canStructuralEdit}
             onClick={() => {
@@ -433,6 +503,7 @@ export function GridContextMenu({
       {showColumnActions ? (
         <>
           <MenuButton
+            icon={<ColumnInsertLeftIcon />}
             testId="grid-context-menu-insert-columns-left"
             disabled={!canStructuralEdit}
             onClick={() => {
@@ -443,6 +514,7 @@ export function GridContextMenu({
             {t("contextMenu.insertColumnsLeft")}
           </MenuButton>
           <MenuButton
+            icon={<ColumnInsertRightIcon />}
             testId="grid-context-menu-insert-columns-right"
             disabled={!canStructuralEdit}
             onClick={() => {
@@ -453,6 +525,7 @@ export function GridContextMenu({
             {t("contextMenu.insertColumnsRight")}
           </MenuButton>
           <MenuButton
+            icon={<ColumnDeleteIcon />}
             testId="grid-context-menu-delete-columns"
             disabled={!canStructuralEdit}
             onClick={() => {

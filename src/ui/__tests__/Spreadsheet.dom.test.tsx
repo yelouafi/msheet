@@ -617,6 +617,8 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(menu).getByRole("menuitem", { name: "Clear content" })).toBeTruthy();
     expect(within(menu).getByRole("menuitem", { name: "Insert rows above" })).toBeTruthy();
     expect(within(menu).getByRole("menuitem", { name: "Insert columns left" })).toBeTruthy();
+    expect(within(menu).getByTestId("grid-context-menu-copy").querySelector("svg[aria-hidden='true']")).toBeTruthy();
+    expect(within(menu).getByTestId("grid-context-menu-clear-content").querySelector("svg[aria-hidden='true']")).toBeTruthy();
     await user.click(within(menu).getByRole("menuitem", { name: "Copy" }));
     await waitFor(() => {
       expect(useSpreadsheetStore.getState().clipboardMode).toBe("copy");
@@ -630,6 +632,9 @@ describe("Spreadsheet DOM interactions", () => {
     menu = within(document.body).getByRole("menu", { name: "Cell actions" });
     await user.hover(within(menu).getByRole("menuitem", { name: "Paste special" }));
     const pasteSpecialMenu = await within(document.body).findByTestId("grid-context-menu-paste-special");
+    expect(
+      within(pasteSpecialMenu).getByTestId("grid-context-menu-paste-special-values").querySelector("svg[aria-hidden='true']"),
+    ).toBeTruthy();
     fireEvent.click(within(pasteSpecialMenu).getByRole("menuitem", { name: "Values" }));
 
     await waitFor(() => {

@@ -8,13 +8,26 @@ import {
   IconChevronDown,
   IconChevronRight,
   IconClipboard,
+  IconClipboardText,
+  IconClipboardTypography,
   IconClearFormatting,
+  IconColumnInsertLeft,
+  IconColumnInsertRight,
+  IconColumnRemove,
+  IconColumns,
   IconCopy,
   IconCut,
+  IconEraser,
+  IconEye,
+  IconEyeOff,
+  IconFunction,
   IconLayoutAlignBottom,
   IconLayoutAlignMiddle,
   IconLayoutAlignTop,
   IconPaint,
+  IconRowInsertBottom,
+  IconRowInsertTop,
+  IconRowRemove,
   IconSettings,
   IconTextWrap,
   IconTextWrapDisabled,
@@ -92,6 +105,62 @@ export function CutIcon() {
 
 export function PasteIcon() {
   return <TablerToolbarIcon icon={IconClipboard} />;
+}
+
+export function PasteSpecialIcon() {
+  return <TablerToolbarIcon icon={IconClipboardText} />;
+}
+
+export function PasteValuesIcon() {
+  return <TablerToolbarIcon icon={IconClipboardText} />;
+}
+
+export function PasteFormatsIcon() {
+  return <TablerToolbarIcon icon={IconClipboardTypography} />;
+}
+
+export function PasteFormulasIcon() {
+  return <TablerToolbarIcon icon={IconFunction} />;
+}
+
+export function PasteColumnWidthsIcon() {
+  return <TablerToolbarIcon icon={IconColumns} />;
+}
+
+export function ClearContentIcon() {
+  return <TablerToolbarIcon icon={IconEraser} />;
+}
+
+export function HideIcon() {
+  return <TablerToolbarIcon icon={IconEyeOff} />;
+}
+
+export function ShowIcon() {
+  return <TablerToolbarIcon icon={IconEye} />;
+}
+
+export function RowInsertAboveIcon() {
+  return <TablerToolbarIcon icon={IconRowInsertTop} />;
+}
+
+export function RowInsertBelowIcon() {
+  return <TablerToolbarIcon icon={IconRowInsertBottom} />;
+}
+
+export function RowDeleteIcon() {
+  return <TablerToolbarIcon icon={IconRowRemove} />;
+}
+
+export function ColumnInsertLeftIcon() {
+  return <TablerToolbarIcon icon={IconColumnInsertLeft} />;
+}
+
+export function ColumnInsertRightIcon() {
+  return <TablerToolbarIcon icon={IconColumnInsertRight} />;
+}
+
+export function ColumnDeleteIcon() {
+  return <TablerToolbarIcon icon={IconColumnRemove} />;
 }
 
 export function BoldIcon() {
