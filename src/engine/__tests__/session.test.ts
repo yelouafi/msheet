@@ -629,7 +629,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(borderStyle(engine, session, 0, 0, "bottom")).toMatchObject({ color: "#111827", width: 1 });
   });
 
-  it("treats a shared edge as a single border where the latest write wins", () => {
+  it("keeps shared seam contributions separate for each side", () => {
     session.setActiveCell({ row: 0, col: 0 });
     session.applyBorderPreset("right");
 
@@ -638,7 +638,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     session.setActiveCell({ row: 0, col: 1 });
     session.applyBorderPreset("left");
 
-    expect(borderStyle(engine, session, 0, 0, "right")).toMatchObject({ color: "#ff0000", width: 3 });
+    expect(borderStyle(engine, session, 0, 0, "right")).toMatchObject({ color: "#111827", width: 1 });
     expect(borderStyle(engine, session, 0, 1, "left")).toMatchObject({ color: "#ff0000", width: 3 });
   });
 
@@ -1286,6 +1286,33 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     expect(borderStyle(engine, session, 3, 4, "right")).toMatchObject({
       color: "#111827",
       width: 1,
+    });
+  });
+
+  it("copies and pastes owner-specific seam borders without flattening them", () => {
+    session.setActiveCell({ row: 0, col: 0 });
+    session.applyBorderPreset("right");
+
+    session.setNextBorderColor("#ff0000");
+    session.setNextBorderWidth(3);
+    session.setActiveCell({ row: 0, col: 1 });
+    session.applyBorderPreset("left");
+
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
+    session.copy();
+
+    session.setActiveCell({ row: 2, col: 2 });
+    session.paste();
+
+    expect(borderStyle(engine, session, 2, 2, "right")).toMatchObject({
+      color: "#111827",
+      width: 1,
+      lineStyle: "solid",
+    });
+    expect(borderStyle(engine, session, 2, 3, "left")).toMatchObject({
+      color: "#ff0000",
+      width: 3,
+      lineStyle: "solid",
     });
   });
 

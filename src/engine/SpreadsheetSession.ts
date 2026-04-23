@@ -20,6 +20,7 @@ import type {
   CellFormat,
   CellSource,
   SelectionRange,
+  Worksheet,
 } from "./core/types";
 import { SpreadsheetEngine } from "./SpreadsheetEngine";
 import { getAutofillPlan, isAutofillVertical } from "./autofill";
@@ -44,13 +45,19 @@ import {
   createBorderEdgeKey,
   createBorderStyle,
   getBorderEdgeRefsForSide,
+  getBorderEdgeOwnerForSide,
   getBorderSidesForPreset,
+  getOwnerCellForBorderEdge,
   isBorderEdgeKeyInBounds,
   normalizeBorderColor,
+  normalizeBorderEdge,
   normalizeBorderLineStyle,
   normalizeBorderWidth,
+  parseBorderEdgeKey,
   translateBorderEdgeKey,
+  withBorderEdgeContribution,
   type BorderPreset,
+  type BorderEdgeOwner,
   type BorderSide,
 } from "./formatting";
 import { parseInput } from "./recalc";
@@ -856,6 +863,73 @@ export class SpreadsheetSession {
     return normalizeBounds(getSelectionBounds(this.state.selection));
   }
 
+  private isCoordWithinBounds(coord: CellCoord, bounds: RectBounds): boolean {
+    return (
+      coord.row >= bounds.topLeft.row
+      && coord.row <= bounds.bottomRight.row
+      && coord.col >= bounds.topLeft.col
+      && coord.col <= bounds.bottomRight.col
+    );
+  }
+
+  private getBorderClearPatchesForBounds(
+    sheet: Worksheet | undefined,
+    bounds: RectBounds,
+  ): Array<{ key: string; owner: BorderEdgeOwner; style: null }> {
+    if (!sheet) return [];
+
+    const patches: Array<{ key: string; owner: BorderEdgeOwner; style: null }> = [];
+    for (const [key, edgeState] of Object.entries(sheet.borderEdges)) {
+      if (!isBorderEdgeKeyInBounds(key, bounds)) continue;
+      const edge = parseBorderEdgeKey(key);
+      if (!edge) continue;
+      const normalized = normalizeBorderEdge(edgeState);
+
+      for (const owner of ["start", "end"] as const) {
+        const contribution = owner === "start" ? normalized.start : normalized.end;
+        if (!contribution) continue;
+        const ownerCell = getOwnerCellForBorderEdge(edge, owner);
+        if (!ownerCell || !this.isCoordWithinBounds(ownerCell, bounds)) continue;
+        patches.push({ key, owner, style: null });
+      }
+    }
+
+    return patches;
+  }
+
+  private getClipboardBorderPatches(
+    borderEdges: NonNullable<SpreadsheetClipboard["borderEdges"]> | undefined,
+    rowOffset: number,
+    colOffset: number,
+  ): Array<{ key: string; owner: BorderEdgeOwner; style: BorderStyle }> {
+    if (!borderEdges) return [];
+
+    const patches: Array<{ key: string; owner: BorderEdgeOwner; style: BorderStyle }> = [];
+    for (const [key, edgeState] of Object.entries(borderEdges)) {
+      const translated = translateBorderEdgeKey(key, rowOffset, colOffset);
+      if (!translated) continue;
+      const normalized = normalizeBorderEdge(edgeState);
+
+      if (normalized.start) {
+        patches.push({
+          key: translated,
+          owner: "start",
+          style: { ...normalized.start.style },
+        });
+      }
+
+      if (normalized.end) {
+        patches.push({
+          key: translated,
+          owner: "end",
+          style: { ...normalized.end.style },
+        });
+      }
+    }
+
+    return patches;
+  }
+
   private getNavigatedCoord(coord: CellCoord, direction: Direction): CellCoord {
     const { rows, cols } = this.engine.getState().config;
     const info = this.engine.getMergeInfo(this.state.activeSheetId, coord);
@@ -950,6 +1024,32 @@ export class SpreadsheetSession {
         col: activeCell.col + cols - 1,
       },
     });
+    const sourceBounds = normalizeBounds({
+      start: topLeft,
+      end: bottomRight,
+    });
+    const sourceBorderClearPatches =
+      mode === "all" && clipboardMode === "cut"
+        ? this.getBorderClearPatchesForBounds(
+            this.engine.getSheet(clipboard.sourceSheetId),
+            sourceBounds,
+          )
+        : [];
+    const targetBorderClearPatches =
+      mode === "all" || mode === "formats"
+        ? this.getBorderClearPatchesForBounds(
+            this.engine.getSheet(this.state.activeSheetId),
+            targetBounds,
+          )
+        : [];
+    const pastedBorderPatches =
+      mode === "all" || mode === "formats"
+        ? this.getClipboardBorderPatches(
+            clipboard.borderEdges,
+            activeCell.row,
+            activeCell.col,
+          )
+        : [];
 
     if (mode !== "column-width" && this.engine.hasMergeInRange(this.state.activeSheetId, targetBounds)) return;
 
@@ -960,17 +1060,6 @@ export class SpreadsheetSession {
 
         const rowOffset = activeCell.row - topLeft.row;
         const colOffset = activeCell.col - topLeft.col;
-
-        const clearBordersInBounds = (
-          borderEdges: Record<string, BorderStyle>,
-          bounds: RectBounds,
-        ) => {
-          for (const key of Object.keys(borderEdges)) {
-            if (isBorderEdgeKeyInBounds(key, bounds)) {
-              delete borderEdges[key];
-            }
-          }
-        };
 
         const clearCellInput = (key: string) => {
           const existing = sheet.cells[key];
@@ -1062,11 +1151,6 @@ export class SpreadsheetSession {
                 cellKey(topLeft.row + relRow, topLeft.col + relCol)
               ];
             }
-
-            clearBordersInBounds(sourceSheet.borderEdges, normalizeBounds({
-              start: topLeft,
-              end: bottomRight,
-            }));
           }
         }
 
@@ -1082,10 +1166,6 @@ export class SpreadsheetSession {
             }
           }
           return;
-        }
-
-        if (mode === "all" || mode === "formats") {
-          clearBordersInBounds(sheet.borderEdges, targetBounds);
         }
 
         for (let r = 0; r < rows; r++) {
@@ -1157,21 +1237,26 @@ export class SpreadsheetSession {
             sheet.cells[dstKey] = newCell;
           }
         }
-
-        if (mode === "all" || mode === "formats") {
-          for (const [edgeKey, style] of Object.entries(clipboard.borderEdges ?? {})) {
-            const translated = translateBorderEdgeKey(
-              edgeKey,
-              activeCell.row,
-              activeCell.col,
-            );
-            if (!translated) continue;
-            sheet.borderEdges[translated] = { ...style };
-          }
-        }
       }, {
         formulaPlan: mode === "formats" || mode === "column-width" ? "preserve" : "rebuild",
       });
+
+      if (sourceBorderClearPatches.length > 0) {
+        this.engine.patchBorderEdges(
+          clipboard.sourceSheetId,
+          sourceBorderClearPatches,
+        );
+      }
+
+      if (targetBorderClearPatches.length > 0 || pastedBorderPatches.length > 0) {
+        this.engine.patchBorderEdges(
+          this.state.activeSheetId,
+          [
+            ...targetBorderClearPatches,
+            ...pastedBorderPatches,
+          ],
+        );
+      }
     });
 
     this.setSelectionFocus(targetBounds.topLeft);
@@ -1496,9 +1581,15 @@ export class SpreadsheetSession {
         ? [{ coord: anchor, format: CLEAR_CELL_FORMAT }]
         : [];
     });
-    const borderPatches = Object.keys(sheet.borderEdges)
-      .filter((key) => selectedUnits.some(({ bounds }) => isBorderEdgeKeyInBounds(key, bounds)))
-      .map((key) => ({ key, style: null }));
+    const borderPatches = selectedUnits.flatMap(({ bounds }) =>
+      ALL_BORDER_SIDES.flatMap((side) =>
+        getBorderEdgeRefsForSide(side, bounds).map((edge) => ({
+          key: createBorderEdgeKey(edge.axis, edge.line, edge.offset),
+          owner: getBorderEdgeOwnerForSide(side),
+          style: null,
+        })),
+      ),
+    );
 
     if (formatPatches.length === 0 && borderPatches.length === 0) return;
 
@@ -1540,7 +1631,7 @@ export class SpreadsheetSession {
     const units = this.getSelectedCellUnits();
     if (units.length === 0) return;
 
-    const edgePatches = new Map<string, BorderStyle | null>();
+    const edgePatches = new Map<string, { key: string; owner: ReturnType<typeof getBorderEdgeOwnerForSide>; style: BorderStyle | null }>();
     const nextStyle = createBorderStyle({
       color: this.state.nextBorderColor,
       width: this.state.nextBorderWidth,
@@ -1553,10 +1644,13 @@ export class SpreadsheetSession {
     ) => {
       for (const side of sides) {
         for (const edge of getBorderEdgeRefsForSide(side, bounds)) {
-          edgePatches.set(
-            createBorderEdgeKey(edge.axis, edge.line, edge.offset),
-            style ? { ...style } : null,
-          );
+          const owner = getBorderEdgeOwnerForSide(side);
+          const key = createBorderEdgeKey(edge.axis, edge.line, edge.offset);
+          edgePatches.set(`${key}:${owner}`, {
+            key,
+            owner,
+            style: style ? { ...style } : null,
+          });
         }
       }
     };
@@ -1584,7 +1678,7 @@ export class SpreadsheetSession {
     this.withDocumentHistory(() => {
       this.engine.patchBorderEdges(
         this.state.activeSheetId,
-        [...edgePatches].map(([key, style]) => ({ key, style })),
+        [...edgePatches.values()],
       );
     });
   }
@@ -2182,15 +2276,40 @@ export class SpreadsheetSession {
       columnWidths[col - bounds.topLeft.col] = sheet.columnWidths[col] ?? null;
     }
 
-    for (const [key, style] of Object.entries(sheet.borderEdges)) {
+    for (const [key, edgeState] of Object.entries(sheet.borderEdges)) {
       if (!isBorderEdgeKeyInBounds(key, bounds)) continue;
+      const edge = parseBorderEdgeKey(key);
+      if (!edge) continue;
       const relativeKey = translateBorderEdgeKey(
         key,
         -bounds.topLeft.row,
         -bounds.topLeft.col,
       );
       if (!relativeKey) continue;
-      borderEdges[relativeKey] = { ...style };
+
+      const normalized = normalizeBorderEdge(edgeState);
+      let relativeEdge = borderEdges[relativeKey];
+
+      for (const owner of ["start", "end"] as const) {
+        const contribution = owner === "start"
+          ? normalized.start
+          : normalized.end;
+        if (!contribution) continue;
+
+        const ownerCell = getOwnerCellForBorderEdge(edge, owner);
+        if (!ownerCell || !this.isCoordWithinBounds(ownerCell, bounds)) continue;
+
+        relativeEdge = withBorderEdgeContribution(
+          relativeEdge,
+          owner,
+          contribution.style,
+          contribution.order,
+        ) ?? {};
+      }
+
+      if (relativeEdge.start || relativeEdge.end) {
+        borderEdges[relativeKey] = relativeEdge;
+      }
     }
 
     this.set({

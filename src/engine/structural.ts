@@ -1,14 +1,18 @@
 import { cloneCellFormat } from "./cell-format";
 import { cellKey, colToLetter, letterToCol, parseKey } from "./core/cell-address";
 import { ErrorType } from "./core/errors";
-import type { BorderStyle, CellCoord, CellData, CellRef, NamedRange, Worksheet } from "./core/types";
+import type { BorderEdge, CellCoord, CellData, CellRef, NamedRange, Worksheet } from "./core/types";
 import { getFormulaInputParts } from "./formula/input";
 import { tokenize } from "./formula/tokenizer";
 import { TokenType } from "./formula/tokens";
 import {
+  cloneBorderEdges,
   createBorderEdgeKey,
+  getBorderContributionForOwner,
+  getBorderEdgeOwnerForSide,
   getCellBorderEdgeRef,
   parseBorderEdgeKey,
+  withBorderEdgeContribution,
   type BorderSide,
 } from "./formatting";
 import { normalizeBounds, type RectBounds } from "./merge-model";
@@ -473,18 +477,29 @@ function transformBorderEdges(
   edit: StructuralEdit,
   rows: number,
   cols: number,
-): Record<string, BorderStyle> {
-  const next = new Map<string, BorderStyle>();
+): Record<string, BorderEdge> {
+  const next = new Map<string, BorderEdge>();
 
-  for (const [key, style] of Object.entries(sheet.borderEdges)) {
+  for (const [key, edgeState] of Object.entries(sheet.borderEdges)) {
     const adjacentCells = getAdjacentBorderCells(key, rows, cols);
     for (const { coord, side } of adjacentCells) {
+      const owner = getBorderEdgeOwnerForSide(side);
+      const contribution = getBorderContributionForOwner(edgeState, owner);
+      if (!contribution) continue;
       const transformed = transformCoord(coord, edit);
       if (!transformed) continue;
       const nextEdge = getCellBorderEdgeRef(transformed.row, transformed.col, side);
       const nextKey = createBorderEdgeKey(nextEdge.axis, nextEdge.line, nextEdge.offset);
       if (!isEdgeWithinGrid(nextKey, rows, cols)) continue;
-      next.set(nextKey, { ...style });
+      next.set(
+        nextKey,
+        withBorderEdgeContribution(
+          next.get(nextKey),
+          owner,
+          contribution.style,
+          contribution.order,
+        ) ?? {},
+      );
     }
   }
 
@@ -541,9 +556,7 @@ function cloneSheet(sheet: Worksheet): Worksheet {
     cells: Object.fromEntries(
       Object.entries(sheet.cells).map(([key, cell]) => [key, cloneCell(cell)]),
     ),
-    borderEdges: Object.fromEntries(
-      Object.entries(sheet.borderEdges).map(([key, style]) => [key, { ...style }]),
-    ),
+    borderEdges: cloneBorderEdges(sheet.borderEdges),
     merges: Object.fromEntries(
       Object.entries(sheet.merges).map(([key, region]) => [
         key,

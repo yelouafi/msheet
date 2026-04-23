@@ -51,6 +51,16 @@ export interface BorderStyle {
   lineStyle: BorderLineStyle;
 }
 
+export interface BorderContribution {
+  style: BorderStyle;
+  order: number;
+}
+
+export interface BorderEdge {
+  start?: BorderContribution;
+  end?: BorderContribution;
+}
+
 export type CellWrapStyle = "overflow" | "wrap" | "clip";
 
 export interface CellFormat {
@@ -106,7 +116,7 @@ export interface Worksheet {
   id: string;
   name: string;
   cells: Record<string, CellData>;
-  borderEdges: Record<string, BorderStyle>;
+  borderEdges: Record<string, BorderEdge>;
   merges: Record<string, MergeRegion>;
   columnWidths: Record<number, number>;
   rowHeights: Record<number, number>;

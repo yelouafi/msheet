@@ -4925,6 +4925,35 @@ describe("SpreadsheetEngine document commands", () => {
     });
   });
 
+  it("keeps shared seam patches separate for each owner", () => {
+    const seamKey = createBorderEdgeKey("vertical", 1, 0);
+
+    engine.patchBorderEdges(sheetId, [
+      {
+        key: seamKey,
+        owner: "start",
+        style: { color: "#111827", width: 1, lineStyle: "solid" },
+      },
+      {
+        key: seamKey,
+        owner: "end",
+        style: { color: "#ff0000", width: 3, lineStyle: "dashed" },
+      },
+    ]);
+
+    const borderEdges = engine.getState().sheets[sheetId].borderEdges;
+    expect(getCellBorderStyle(borderEdges, 0, 0, "right")).toMatchObject({
+      color: "#111827",
+      width: 1,
+      lineStyle: "solid",
+    });
+    expect(getCellBorderStyle(borderEdges, 0, 1, "left")).toMatchObject({
+      color: "#ff0000",
+      width: 3,
+      lineStyle: "dashed",
+    });
+  });
+
   it("updates row heights and column widths", () => {
     engine.setColumnWidth(sheetId, 1, 120);
     engine.setRowHeight(sheetId, 2, 44);

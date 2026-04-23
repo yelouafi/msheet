@@ -2755,6 +2755,86 @@ describe("Spreadsheet DOM interactions", () => {
     expect(container.querySelector('[data-border-edge-key="v:0:0"]')).toBeInstanceOf(HTMLDivElement);
   });
 
+  it("drops a collapsed column seam when the hidden column owns the border", async () => {
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setActiveCell({ row: 1, col: 2 });
+      store.applyBorderPreset("right");
+    });
+
+    expect(container.querySelector('[data-border-edge-key="v:3:1"]')).toBeInstanceOf(HTMLDivElement);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setSelection({ row: 0, col: 2 }, { row: 19, col: 2 });
+      store.hideColumns();
+    });
+
+    await waitFor(() => {
+      expect(container.querySelector('[data-border-edge-key="v:3:1"]')).toBeNull();
+    });
+  });
+
+  it("keeps a collapsed column seam when the visible column owns the border", async () => {
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setActiveCell({ row: 1, col: 3 });
+      store.applyBorderPreset("left");
+      store.setSelection({ row: 0, col: 2 }, { row: 19, col: 2 });
+      store.hideColumns();
+    });
+
+    await waitFor(() => {
+      const edge = container.querySelector('[data-border-edge-key="v:3:1"]') as HTMLDivElement | null;
+      expect(edge).toBeInstanceOf(HTMLDivElement);
+      expect(edge?.style.backgroundColor).toBe("rgb(17, 24, 39)");
+    });
+  });
+
+  it("drops a collapsed row seam when the hidden row owns the border", async () => {
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setActiveCell({ row: 2, col: 1 });
+      store.applyBorderPreset("bottom");
+    });
+
+    expect(container.querySelector('[data-border-edge-key="h:3:1"]')).toBeInstanceOf(HTMLDivElement);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setSelection({ row: 2, col: 0 }, { row: 2, col: 9 });
+      store.hideRows();
+    });
+
+    await waitFor(() => {
+      expect(container.querySelector('[data-border-edge-key="h:3:1"]')).toBeNull();
+    });
+  });
+
+  it("keeps a collapsed row seam when the visible row owns the border", async () => {
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setActiveCell({ row: 3, col: 1 });
+      store.applyBorderPreset("top");
+      store.setSelection({ row: 2, col: 0 }, { row: 2, col: 9 });
+      store.hideRows();
+    });
+
+    await waitFor(() => {
+      const edge = container.querySelector('[data-border-edge-key="h:3:1"]') as HTMLDivElement | null;
+      expect(edge).toBeInstanceOf(HTMLDivElement);
+      expect(edge?.style.backgroundColor).toBe("rgb(17, 24, 39)");
+    });
+  });
+
   it("renders the active selection outline as a centered overlay", () => {
     const { container } = render(<Spreadsheet />);
 

@@ -1,7 +1,7 @@
 import { colToLetter, letterToCol } from "./core/cell-address";
 import { ErrorType } from "./core/errors";
 import { SpreadsheetError } from "./core/errors";
-import type { BorderStyle, CellCoord, CellFormat, CellValue } from "./core/types";
+import type { BorderEdge, CellCoord, CellFormat, CellValue } from "./core/types";
 import { cloneCellFormat } from "./cell-format";
 import { cloneBorderEdges } from "./formatting";
 import { getFormulaInputParts } from "./formula/input";
@@ -24,7 +24,7 @@ export interface SpreadsheetClipboardCell {
 
 export interface SpreadsheetClipboard {
   cells: Record<string, SpreadsheetClipboardCell | null>;
-  borderEdges?: Record<string, BorderStyle>;
+  borderEdges?: Record<string, BorderEdge>;
   columnWidths?: Record<number, number | null>;
   bounds: { topLeft: CellCoord; bottomRight: CellCoord };
   sourceSheetId: string;

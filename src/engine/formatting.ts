@@ -1,9 +1,18 @@
 import { parseKey } from "./core/cell-address";
-import type { BorderLineStyle, BorderStyle, MergeRegion, Worksheet } from "./core/types";
+import type {
+  BorderContribution,
+  BorderEdge,
+  BorderLineStyle,
+  BorderStyle,
+  CellCoord,
+  MergeRegion,
+  Worksheet,
+} from "./core/types";
 import { getMergeBounds, normalizeBounds, type RectBounds } from "./merge-model";
 
 export type BorderSide = "top" | "right" | "bottom" | "left";
 export type BorderAxis = "horizontal" | "vertical";
+export type BorderEdgeOwner = "start" | "end";
 export interface BorderEdgeRef {
   axis: BorderAxis;
   line: number;
@@ -84,13 +93,35 @@ export function createBorderStyle(
 }
 
 export function cloneBorderEdges(
-  borderEdges: Record<string, BorderStyle> | undefined,
-): Record<string, BorderStyle> {
-  const cloned: Record<string, BorderStyle> = {};
-  for (const [key, style] of Object.entries(borderEdges ?? {})) {
-    cloned[key] = { ...style };
+  borderEdges: Record<string, BorderEdge | BorderStyle> | undefined,
+): Record<string, BorderEdge> {
+  const cloned: Record<string, BorderEdge> = {};
+  for (const [key, edge] of Object.entries(borderEdges ?? {})) {
+    const normalized = normalizeBorderEdge(edge);
+    if (!normalized.start && !normalized.end) continue;
+    cloned[key] = normalized;
   }
   return cloned;
+}
+
+export function cloneBorderContribution(
+  contribution: BorderContribution | undefined,
+): BorderContribution | undefined {
+  if (!contribution) return undefined;
+  return {
+    style: createBorderStyle(contribution.style),
+    order: Number.isFinite(contribution.order) ? contribution.order : 0,
+  };
+}
+
+export function cloneBorderEdge(
+  edge: BorderEdge | BorderStyle | undefined,
+): BorderEdge {
+  const normalized = normalizeBorderEdge(edge);
+  return {
+    start: cloneBorderContribution(normalized.start),
+    end: cloneBorderContribution(normalized.end),
+  };
 }
 
 export function createBorderEdgeKey(
@@ -118,6 +149,100 @@ export function parseBorderEdgeKey(key: string): BorderEdgeRef | null {
   };
 }
 
+function isLegacyBorderStyle(edge: BorderEdge | BorderStyle | undefined): edge is BorderStyle {
+  return !!edge && "color" in edge;
+}
+
+export function normalizeBorderContribution(
+  contribution: BorderContribution | BorderStyle | undefined,
+  fallbackOrder: number = 0,
+): BorderContribution | undefined {
+  if (!contribution) return undefined;
+
+  if ("style" in contribution) {
+    return {
+      style: createBorderStyle(contribution.style),
+      order: Number.isFinite(contribution.order) ? contribution.order : fallbackOrder,
+    };
+  }
+
+  return {
+    style: createBorderStyle(contribution),
+    order: fallbackOrder,
+  };
+}
+
+export function normalizeBorderEdge(
+  edge: BorderEdge | BorderStyle | undefined,
+): BorderEdge {
+  if (!edge) return {};
+
+  if (isLegacyBorderStyle(edge)) {
+    const shared = {
+      style: createBorderStyle(edge),
+      order: 0,
+    };
+    return {
+      start: { ...shared },
+      end: { ...shared },
+    };
+  }
+
+  return {
+    start: normalizeBorderContribution(edge.start),
+    end: normalizeBorderContribution(edge.end),
+  };
+}
+
+export function getBorderEdgeOwnerForSide(side: BorderSide): BorderEdgeOwner {
+  return side === "right" || side === "bottom" ? "start" : "end";
+}
+
+export function getBorderContributionForOwner(
+  edge: BorderEdge | BorderStyle | undefined,
+  owner: BorderEdgeOwner,
+): BorderContribution | undefined {
+  const normalized = normalizeBorderEdge(edge);
+  return owner === "start" ? normalized.start : normalized.end;
+}
+
+export function getOwnerCellForBorderEdge(
+  edge: BorderEdgeRef,
+  owner: BorderEdgeOwner,
+): CellCoord | null {
+  if (edge.axis === "horizontal") {
+    if (owner === "start") {
+      return edge.line <= 0 ? null : { row: edge.line - 1, col: edge.offset };
+    }
+    return { row: edge.line, col: edge.offset };
+  }
+
+  if (owner === "start") {
+    return edge.line <= 0 ? null : { row: edge.offset, col: edge.line - 1 };
+  }
+  return { row: edge.offset, col: edge.line };
+}
+
+export function withBorderEdgeContribution(
+  edge: BorderEdge | BorderStyle | undefined,
+  owner: BorderEdgeOwner,
+  style: BorderStyle | null,
+  order: number,
+): BorderEdge | null {
+  const next = cloneBorderEdge(edge);
+
+  if (style) {
+    next[owner] = {
+      style: createBorderStyle(style),
+      order,
+    };
+  } else {
+    delete next[owner];
+  }
+
+  return next.start || next.end ? next : null;
+}
+
 export function getCellBorderEdgeRef(
   row: number,
   col: number,
@@ -136,13 +261,16 @@ export function getCellBorderEdgeRef(
 }
 
 export function getCellBorderStyle(
-  borderEdges: Record<string, BorderStyle> | undefined,
+  borderEdges: Record<string, BorderEdge | BorderStyle> | undefined,
   row: number,
   col: number,
   side: BorderSide,
 ): BorderStyle | undefined {
   const edge = getCellBorderEdgeRef(row, col, side);
-  return borderEdges?.[createBorderEdgeKey(edge.axis, edge.line, edge.offset)];
+  return getBorderContributionForOwner(
+    borderEdges?.[createBorderEdgeKey(edge.axis, edge.line, edge.offset)],
+    getBorderEdgeOwnerForSide(side),
+  )?.style;
 }
 
 export function isBorderEdgeInsideMergedRegion(
@@ -241,10 +369,14 @@ export function isBorderEdgeKeyInBounds(
 }
 
 export function hasBorderEdgesInBounds(
-  borderEdges: Record<string, BorderStyle> | undefined,
+  borderEdges: Record<string, BorderEdge | BorderStyle> | undefined,
   bounds: RectBounds,
 ): boolean {
-  return Object.keys(borderEdges ?? {}).some((key) => isBorderEdgeKeyInBounds(key, bounds));
+  return Object.entries(borderEdges ?? {}).some(([key, edge]) => {
+    if (!isBorderEdgeKeyInBounds(key, bounds)) return false;
+    const normalized = normalizeBorderEdge(edge);
+    return !!(normalized.start || normalized.end);
+  });
 }
 
 type LegacyBorderFormat = {
@@ -306,9 +438,6 @@ function deleteLegacyBorderFields(format: LegacyBorderFormat): void {
 
 export function migrateLegacyBorders(sheet: Worksheet): void {
   const normalizedEdges = cloneBorderEdges(sheet.borderEdges);
-  for (const [key, style] of Object.entries(normalizedEdges)) {
-    normalizedEdges[key] = createBorderStyle(style);
-  }
 
   for (const [cellAddress, cell] of Object.entries(sheet.cells)) {
     const format = cell.format as LegacyBorderFormat | undefined;
@@ -324,7 +453,14 @@ export function migrateLegacyBorders(sheet: Worksheet): void {
     for (const side of sides) {
       for (const edge of getBorderEdgeRefsForSide(side, bounds)) {
         const edgeKey = createBorderEdgeKey(edge.axis, edge.line, edge.offset);
-        normalizedEdges[edgeKey] ??= getLegacyBorderStyle(format, side);
+        const owner = getBorderEdgeOwnerForSide(side);
+        if (getBorderContributionForOwner(normalizedEdges[edgeKey], owner)) continue;
+        normalizedEdges[edgeKey] = withBorderEdgeContribution(
+          normalizedEdges[edgeKey],
+          owner,
+          getLegacyBorderStyle(format, side),
+          0,
+        ) ?? {};
       }
     }
 

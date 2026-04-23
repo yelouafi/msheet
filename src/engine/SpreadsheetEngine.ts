@@ -27,6 +27,9 @@ import { renameSheetRefsInFormula } from "./formula/sheet-names";
 import {
   createBorderStyle,
   migrateLegacyBorders,
+  normalizeBorderEdge,
+  withBorderEdgeContribution,
+  type BorderEdgeOwner,
 } from "./formatting";
 import {
   createNamedRange,
@@ -111,6 +114,8 @@ export interface CellFormatPatch {
 export interface BorderEdgePatch {
   key: string;
   style: BorderStyle | null;
+  owner?: BorderEdgeOwner;
+  order?: number;
 }
 
 /**
@@ -137,6 +142,7 @@ export class SpreadsheetEngine {
   private readonly hasConfiguredThousandsSeparator: boolean;
   private readonly hasConfiguredCurrencySymbol: boolean;
   private formulaRecalcPlan: FormulaRecalcPlan = createEmptyFormulaRecalcPlan();
+  private nextBorderWriteOrder = 1;
 
   /**
    * Creates a new engine with optional persistence and grid sizing settings.
@@ -164,6 +170,7 @@ export class SpreadsheetEngine {
       ...initial,
       config: { rows, cols },
     };
+    this.syncNextBorderWriteOrder();
   }
 
   /**
@@ -213,6 +220,7 @@ export class SpreadsheetEngine {
       ...this.state,
       ...cloneDocument(snapshot),
     };
+    this.syncNextBorderWriteOrder();
     this.rebuildFormulaPlan(this.state);
     this.doRecalc();
     this.notify();
@@ -352,19 +360,34 @@ export class SpreadsheetEngine {
       const sheet = document.sheets[sheetId];
       if (!sheet) return;
 
-      const mergedPatches = new Map<string, BorderStyle | null>();
+      const mergedPatches = new Map<string, BorderEdgePatch>();
       for (const patch of patches) {
-        mergedPatches.set(
-          patch.key,
-          patch.style ? createBorderStyle(patch.style) : null,
-        );
+        mergedPatches.set(`${patch.key}:${patch.owner ?? "both"}`, {
+          ...patch,
+          style: patch.style ? createBorderStyle(patch.style) : null,
+        });
       }
 
-      for (const [key, style] of mergedPatches) {
-        if (style) {
-          sheet.borderEdges[key] = style;
+      for (const patch of mergedPatches.values()) {
+        const owners: BorderEdgeOwner[] = patch.owner ? [patch.owner] : ["start", "end"];
+        let nextEdge = normalizeBorderEdge(sheet.borderEdges[patch.key]);
+
+        for (const owner of owners) {
+          const order = patch.style
+            ? (patch.order ?? this.nextBorderWriteOrder++)
+            : 0;
+          nextEdge = withBorderEdgeContribution(
+            nextEdge,
+            owner,
+            patch.style,
+            order,
+          ) ?? {};
+        }
+
+        if (nextEdge.start || nextEdge.end) {
+          sheet.borderEdges[patch.key] = nextEdge;
         } else {
-          delete sheet.borderEdges[key];
+          delete sheet.borderEdges[patch.key];
         }
       }
     }, { recalc: false });
@@ -1157,5 +1180,20 @@ export class SpreadsheetEngine {
       }
     }
     return visible;
+  }
+
+  private syncNextBorderWriteOrder(): void {
+    let maxOrder = 0;
+    for (const sheet of Object.values(this.state.sheets)) {
+      for (const edge of Object.values(sheet.borderEdges)) {
+        const normalized = normalizeBorderEdge(edge);
+        maxOrder = Math.max(
+          maxOrder,
+          normalized.start?.order ?? 0,
+          normalized.end?.order ?? 0,
+        );
+      }
+    }
+    this.nextBorderWriteOrder = maxOrder + 1;
   }
 }
