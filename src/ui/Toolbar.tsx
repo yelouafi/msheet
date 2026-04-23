@@ -395,9 +395,13 @@ export function Toolbar() {
       <Separator />
 
       <ColorPickerButton
-        title="Text color"
-        menuLabel="Text color options"
-        swatchLabel="text color"
+        title={t("toolbar.textColor")}
+        menuLabel={t("toolbar.textColorOptions")}
+        getSwatchAriaLabel={(color) => t("toolbar.useTextColor", { color })}
+        moreColorsInputLabel={t("toolbar.textColorMoreColors")}
+        moreColorsLabel={t("toolbar.moreColors")}
+        customColorsLabel={t("toolbar.customColors")}
+        resetLabel={t("toolbar.reset")}
         moreColorsInputTestId="text-color-more-input"
         color={fmt?.textColor}
         defaultColor="#000000"
@@ -407,9 +411,13 @@ export function Toolbar() {
         onRememberCustomColor={rememberCustomColor}
       />
       <ColorPickerButton
-        title="Background color"
-        menuLabel="Background color options"
-        swatchLabel="background color"
+        title={t("toolbar.backgroundColor")}
+        menuLabel={t("toolbar.backgroundColorOptions")}
+        getSwatchAriaLabel={(color) => t("toolbar.useBackgroundColor", { color })}
+        moreColorsInputLabel={t("toolbar.backgroundColorMoreColors")}
+        moreColorsLabel={t("toolbar.moreColors")}
+        customColorsLabel={t("toolbar.customColors")}
+        resetLabel={t("toolbar.reset")}
         moreColorsInputTestId="background-color-more-input"
         color={fmt?.bgColor}
         defaultColor="#ffffff"
@@ -597,7 +605,11 @@ function PasteSpecialPicker({
 function ColorPickerButton({
   title,
   menuLabel,
-  swatchLabel,
+  getSwatchAriaLabel,
+  moreColorsInputLabel,
+  moreColorsLabel,
+  customColorsLabel,
+  resetLabel,
   moreColorsInputTestId,
   color,
   defaultColor,
@@ -608,7 +620,11 @@ function ColorPickerButton({
 }: {
   title: string;
   menuLabel: string;
-  swatchLabel: string;
+  getSwatchAriaLabel: (color: string) => string;
+  moreColorsInputLabel: string;
+  moreColorsLabel: string;
+  customColorsLabel: string;
+  resetLabel: string;
   moreColorsInputTestId: string;
   color: string | undefined;
   defaultColor: string;
@@ -695,7 +711,7 @@ function ColorPickerButton({
           <ColorSwatchGrid
             colors={COLOR_PRESETS}
             selectedColor={normalizedColor}
-            swatchLabel={swatchLabel}
+            getSwatchAriaLabel={getSwatchAriaLabel}
             onSelect={(nextColor) => {
               onChange(nextColor);
               setOpen(false);
@@ -703,12 +719,12 @@ function ColorPickerButton({
           />
           {customColors.length > 0 ? (
             <>
-              <div className="mt-2.5 text-[12px] font-medium text-gray-700">Custom colors</div>
+              <div className="mt-2.5 text-[12px] font-medium text-gray-700">{customColorsLabel}</div>
               <div className="mt-1.5">
                 <ColorSwatchGrid
                   colors={customColors}
                   selectedColor={normalizedColor}
-                  swatchLabel={swatchLabel}
+                  getSwatchAriaLabel={getSwatchAriaLabel}
                   onSelect={(nextColor) => {
                     onChange(nextColor);
                     setOpen(false);
@@ -722,11 +738,11 @@ function ColorPickerButton({
             className="mt-3 text-left text-[13px] font-medium text-gray-800 hover:text-gray-950"
             onClick={openMoreColors}
           >
-            More colors
+            {moreColorsLabel}
           </button>
           <input
             ref={moreColorsInputRef}
-            aria-label={`${title} more colors`}
+            aria-label={moreColorsInputLabel}
             data-testid={moreColorsInputTestId}
             type="color"
             tabIndex={-1}
@@ -751,7 +767,7 @@ function ColorPickerButton({
             }}
           >
             <ResetColorIcon />
-            <span>Reset</span>
+            <span>{resetLabel}</span>
           </button>
         </div>
       ) : null}
@@ -762,12 +778,12 @@ function ColorPickerButton({
 function ColorSwatchGrid({
   colors,
   selectedColor,
-  swatchLabel,
+  getSwatchAriaLabel,
   onSelect,
 }: {
   colors: string[];
   selectedColor: string | undefined;
-  swatchLabel: string;
+  getSwatchAriaLabel: (color: string) => string;
   onSelect: (color: string) => void;
 }) {
   return (
@@ -782,7 +798,7 @@ function ColorSwatchGrid({
             type="button"
             role="menuitemradio"
             aria-checked={selected}
-            aria-label={`Use ${swatchLabel} ${color}`}
+            aria-label={getSwatchAriaLabel(color)}
             className={`h-[26px] w-[26px] rounded-full transition-transform hover:scale-[1.04] ${
               selected ? "ring-2 ring-blue-300 ring-offset-2" : ""
             } ${color === "#ffffff" ? "border border-gray-200" : ""}`}

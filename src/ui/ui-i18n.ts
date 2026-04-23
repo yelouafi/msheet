@@ -38,6 +38,17 @@ export type UiMessageKey =
   | "toolbar.pasteSpecial.formats"
   | "toolbar.pasteSpecial.formulas"
   | "toolbar.pasteSpecial.columnWidths"
+  | "toolbar.textColor"
+  | "toolbar.textColorOptions"
+  | "toolbar.useTextColor"
+  | "toolbar.textColorMoreColors"
+  | "toolbar.backgroundColor"
+  | "toolbar.backgroundColorOptions"
+  | "toolbar.useBackgroundColor"
+  | "toolbar.backgroundColorMoreColors"
+  | "toolbar.customColors"
+  | "toolbar.moreColors"
+  | "toolbar.reset"
   | "toolbar.clearFormatting"
   | "toolbar.settings"
   | "sheet.add"
@@ -99,6 +110,17 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.pasteSpecial.formats": "Formats",
     "toolbar.pasteSpecial.formulas": "Formulas",
     "toolbar.pasteSpecial.columnWidths": "Column widths",
+    "toolbar.textColor": "Text color",
+    "toolbar.textColorOptions": "Text color options",
+    "toolbar.useTextColor": "Use text color {{color}}",
+    "toolbar.textColorMoreColors": "Text color more colors",
+    "toolbar.backgroundColor": "Background color",
+    "toolbar.backgroundColorOptions": "Background color options",
+    "toolbar.useBackgroundColor": "Use background color {{color}}",
+    "toolbar.backgroundColorMoreColors": "Background color more colors",
+    "toolbar.customColors": "Custom colors",
+    "toolbar.moreColors": "More colors",
+    "toolbar.reset": "Reset",
     "toolbar.clearFormatting": "Clear formatting",
     "toolbar.settings": "Settings",
     "sheet.add": "Add sheet",
@@ -157,6 +179,17 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.pasteSpecial.formats": "Formats",
     "toolbar.pasteSpecial.formulas": "Formules",
     "toolbar.pasteSpecial.columnWidths": "Largeurs de colonnes",
+    "toolbar.textColor": "Couleur du texte",
+    "toolbar.textColorOptions": "Options de couleur du texte",
+    "toolbar.useTextColor": "Utiliser la couleur du texte {{color}}",
+    "toolbar.textColorMoreColors": "Autres couleurs du texte",
+    "toolbar.backgroundColor": "Couleur d'arrière-plan",
+    "toolbar.backgroundColorOptions": "Options de couleur d'arrière-plan",
+    "toolbar.useBackgroundColor": "Utiliser la couleur d'arrière-plan {{color}}",
+    "toolbar.backgroundColorMoreColors": "Autres couleurs d'arrière-plan",
+    "toolbar.customColors": "Couleurs personnalisées",
+    "toolbar.moreColors": "Autres couleurs",
+    "toolbar.reset": "Réinitialiser",
     "toolbar.clearFormatting": "Effacer la mise en forme",
     "toolbar.settings": "Paramètres",
     "sheet.add": "Ajouter une feuille",

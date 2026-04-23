@@ -3760,6 +3760,39 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("localizes color picker content with the display language", async () => {
+    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "fr" });
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      useSpreadsheetStore.getState().setCellInput(0, 0, "Bonjour");
+    });
+
+    clickCell(container, 0, 0);
+
+    await user.click(within(container).getByRole("button", { name: "Couleur du texte" }));
+    expect(within(container).getByRole("menu", { name: "Options de couleur du texte" })).toBeTruthy();
+    expect(within(container).getByRole("menuitemradio", { name: "Utiliser la couleur du texte #34a853" })).toBeTruthy();
+    expect(within(container).getByRole("button", { name: "Autres couleurs" })).toBeTruthy();
+    expect(within(container).getByRole("button", { name: "Réinitialiser" })).toBeTruthy();
+
+    fireEvent.change(within(container).getByTestId("text-color-more-input"), {
+      target: { value: "#123456" },
+    });
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().customColors).toEqual(["#123456"]);
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Couleur d'arrière-plan" }));
+    expect(within(container).getByRole("menu", { name: "Options de couleur d'arrière-plan" })).toBeTruthy();
+    expect(within(container).getByText("Couleurs personnalisées")).toBeTruthy();
+    expect(
+      within(container).getByRole("menuitemradio", { name: "Utiliser la couleur d'arrière-plan #123456" }),
+    ).toBeTruthy();
+  });
+
   it("clears selected formatting from the toolbar", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
