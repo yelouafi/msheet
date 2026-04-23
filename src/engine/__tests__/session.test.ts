@@ -1073,6 +1073,31 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     });
   });
 
+  it("pastes copied formula values as localized frozen numbers in decimal-comma mode", () => {
+    const localizedEngine = new SpreadsheetEngine({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      locale: "fr-FR",
+      decimalSeparator: ",",
+    });
+    const localizedSession = new SpreadsheetSession(localizedEngine);
+    const sheetId = activeSheetId(localizedSession);
+
+    localizedEngine.setCellInput(sheetId, 0, 0, "120000");
+    localizedEngine.setCellInput(sheetId, 1, 0, "=A1/1,3");
+    localizedSession.setSelection({ row: 1, col: 0 }, { row: 1, col: 0 });
+    localizedSession.formatSelectedCells({ displayFormat: "#,##0.00" });
+    localizedSession.copy();
+
+    localizedSession.setActiveCell({ row: 3, col: 0 });
+    localizedSession.pasteSpecial("values");
+
+    const pasted = localizedEngine.getCellData(sheetId, 3, 0);
+    expect(pasted?.input).toBe("92307,69");
+    expect(unwrapCellValue(pasted?.value ?? null)).toBe(92307.69);
+  });
+
   it("pastes formats and border configuration without replacing content", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "Source");

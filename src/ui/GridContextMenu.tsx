@@ -4,6 +4,7 @@ import type { SpreadsheetPasteSpecialMode } from "../engine/SpreadsheetEngine";
 import { useUiStrings } from "./ui-i18n";
 
 const MENU_WIDTH = 188;
+const SUBMENU_WIDTH = 172;
 const VIEWPORT_PADDING = 8;
 
 interface GridContextMenuProps {
@@ -33,8 +34,11 @@ export function GridContextMenu({
 }: GridContextMenuProps) {
   const { t } = useUiStrings();
   const rootRef = useRef<HTMLDivElement>(null);
+  const pasteSpecialRef = useRef<HTMLDivElement>(null);
+  const submenuRef = useRef<HTMLDivElement>(null);
   const [submenuOpen, setSubmenuOpen] = useState(false);
   const [position, setPosition] = useState({ left: x, top: y });
+  const [submenuPosition, setSubmenuPosition] = useState({ left: MENU_WIDTH - 6, top: 0 });
 
   const getPasteSpecialLabel = (mode: SpreadsheetPasteSpecialMode) => {
     switch (mode) {
@@ -61,7 +65,27 @@ export function GridContextMenu({
       Math.max(VIEWPORT_PADDING, y),
     );
     setPosition({ left, top });
-  }, [submenuOpen, x, y]);
+  }, [x, y]);
+
+  useLayoutEffect(() => {
+    if (!submenuOpen || typeof window === "undefined") return;
+    const trigger = pasteSpecialRef.current;
+    if (!trigger) return;
+
+    const triggerRect = trigger.getBoundingClientRect();
+    const submenuHeight = submenuRef.current?.offsetHeight ?? 160;
+    const openRight =
+      triggerRect.right + SUBMENU_WIDTH <= window.innerWidth - VIEWPORT_PADDING;
+    const viewportTop = Math.min(
+      window.innerHeight - submenuHeight - VIEWPORT_PADDING,
+      Math.max(VIEWPORT_PADDING, triggerRect.top - 4),
+    );
+
+    setSubmenuPosition({
+      left: openRight ? triggerRect.width - 6 : -SUBMENU_WIDTH + 6,
+      top: viewportTop - triggerRect.top,
+    });
+  }, [submenuOpen, position.left, position.top]);
 
   useEffect(() => {
     const handlePointerDown = (event: PointerEvent) => {
@@ -144,50 +168,83 @@ export function GridContextMenu({
         {t("toolbar.paste")}
       </button>
       <div className="my-1 h-px bg-gray-200" />
-      <button
-        type="button"
-        data-testid="grid-context-menu-paste-special-trigger"
-        role="menuitem"
-        aria-haspopup="true"
-        aria-expanded={submenuOpen}
-        disabled={!canPasteSpecial}
-        className={`flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-[13px] ${
-          canPasteSpecial
-            ? "text-gray-700 hover:bg-gray-100"
-            : "cursor-not-allowed text-gray-400"
-        }`}
-        onClick={() => {
+      <div
+        ref={pasteSpecialRef}
+        className="relative"
+        onMouseEnter={() => {
           if (!canPasteSpecial) return;
-          setSubmenuOpen((value) => !value);
+          setSubmenuOpen(true);
+        }}
+        onMouseLeave={() => setSubmenuOpen(false)}
+        onFocusCapture={() => {
+          if (!canPasteSpecial) return;
+          setSubmenuOpen(true);
+        }}
+        onBlurCapture={(event) => {
+          if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+          setSubmenuOpen(false);
         }}
       >
-        <span>{t("toolbar.pasteSpecial")}</span>
-        <span aria-hidden="true" className="text-[11px] text-gray-400">▸</span>
-      </button>
-      {submenuOpen && canPasteSpecial ? (
-        <div
-          data-testid="grid-context-menu-paste-special"
-          role="group"
-          aria-label={t("toolbar.pasteSpecialOptions")}
-          className="mt-1 border-t border-gray-200 pt-1"
+        <button
+          type="button"
+          data-testid="grid-context-menu-paste-special-trigger"
+          role="menuitem"
+          aria-haspopup="true"
+          aria-expanded={submenuOpen}
+          disabled={!canPasteSpecial}
+          className={`flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-[13px] ${
+            canPasteSpecial
+              ? submenuOpen
+                ? "bg-gray-100 text-gray-700"
+                : "text-gray-700 hover:bg-gray-100"
+              : "cursor-not-allowed text-gray-400"
+          }`}
+          onKeyDown={(event) => {
+            if (!canPasteSpecial) return;
+            if (event.key === "ArrowRight" || event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              setSubmenuOpen(true);
+            }
+            if (event.key === "ArrowLeft") {
+              event.preventDefault();
+              setSubmenuOpen(false);
+            }
+          }}
         >
-          {getPasteSpecialModes().map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              data-testid={`grid-context-menu-paste-special-${mode}`}
-              role="menuitem"
-              className="flex w-full items-center rounded px-4 py-1.5 text-left text-[12px] text-gray-700 hover:bg-gray-100"
-              onClick={() => {
-                onPasteSpecial(mode);
-                onClose();
-              }}
-            >
-              {getPasteSpecialLabel(mode)}
-            </button>
-          ))}
-        </div>
-      ) : null}
+          <span>{t("toolbar.pasteSpecial")}</span>
+          <span aria-hidden="true" className="text-[11px] text-gray-400">▸</span>
+        </button>
+        {submenuOpen && canPasteSpecial ? (
+          <div
+            ref={submenuRef}
+            data-testid="grid-context-menu-paste-special"
+            role="menu"
+            aria-label={t("toolbar.pasteSpecialOptions")}
+            className="absolute z-[71] rounded-md border border-gray-300 bg-white p-1 shadow-[0_10px_32px_rgba(15,23,42,0.18)]"
+            style={{
+              left: `${submenuPosition.left}px`,
+              top: `${submenuPosition.top}px`,
+              width: `${SUBMENU_WIDTH}px`,
+            }}
+          >
+            {getPasteSpecialModes().map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                data-testid={`grid-context-menu-paste-special-${mode}`}
+                role="menuitem"
+                className="flex w-full items-center rounded px-3 py-1.5 text-left text-[12px] text-gray-700 hover:bg-gray-100"
+                onClick={() => {
+                  onPasteSpecial(mode);
+                  onClose();
+                }}
+              >
+                {getPasteSpecialLabel(mode)}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
     </div>,
     document.body,
   );

@@ -10,7 +10,7 @@ import {
   type SpreadsheetPasteSpecialMode,
 } from "./clipboard";
 import { cloneCellFormat } from "./cell-format";
-import { getLocalizedCellEditorInput } from "./cell-source";
+import { buildCommittedCellInput, getLocalizedCellEditorInput } from "./cell-source";
 import { coordToLabel, cellKey } from "./core/cell-address";
 import type {
   BorderLineStyle,
@@ -18,6 +18,7 @@ import type {
   CellCoord,
   CellData,
   CellFormat,
+  CellSource,
   SelectionRange,
 } from "./core/types";
 import { SpreadsheetEngine } from "./SpreadsheetEngine";
@@ -30,6 +31,7 @@ import {
 } from "./history";
 import { resolveFormulaDialect } from "./formula/dialect";
 import { isFormulaInput } from "./formula/input";
+import { resolveBooleanLiteral } from "./formula/localization";
 import {
   renameSheetRefsInFormula,
   serializeSheetName,
@@ -59,6 +61,7 @@ import type { NumericBackend, NumericValue } from "./numeric";
 import {
   formatNumericForDisplay,
   numericToApproxNumber,
+  parseNumericInputDetailsWithSeparators,
   parseNumericInputWithSeparators,
 } from "./numeric";
 import {
@@ -73,6 +76,7 @@ import {
   type MergeSelectionMode,
   type RectBounds,
 } from "./merge-model";
+import { formatCellDisplayValue } from "./display-format";
 
 export type Direction = "up" | "down" | "left" | "right";
 
@@ -119,6 +123,11 @@ interface ParsedSeriesInput {
   value: NumericValue;
 }
 
+interface FormulaValuePasteFallback {
+  value: CellData["value"];
+  source: Exclude<CellSource, { kind: "formula" }>;
+}
+
 function mod(value: number, size: number): number {
   return ((value % size) + size) % size;
 }
@@ -156,6 +165,129 @@ function parseSeriesInput(
   }
 
   return null;
+}
+
+function buildFormulaClipboardValueDisplay(
+  srcCell: SpreadsheetClipboard["cells"][string],
+  locale: string | undefined,
+  dateOrderPreference: DateOrderPreference,
+  decimalSeparator: string,
+  thousandsSeparator: string,
+  functionLanguage: string | undefined,
+): { displayText: string; fallback: FormulaValuePasteFallback | null } {
+  if (!srcCell) {
+    return { displayText: "", fallback: null };
+  }
+
+  const rawValueText = srcCell.valueText ?? "";
+  if (rawValueText === "") {
+    return { displayText: "", fallback: null };
+  }
+
+  const numericDetails = parseNumericInputDetailsWithSeparators(rawValueText, {
+    decimalSeparator: ".",
+    thousandsSeparator: "",
+  });
+  if (numericDetails) {
+    return {
+      displayText: formatCellDisplayValue(
+        {
+          input: srcCell.input,
+          value: numericDetails.value,
+          format: cloneCellFormat(srcCell.format),
+        },
+        locale,
+        dateOrderPreference,
+        decimalSeparator,
+        thousandsSeparator,
+        functionLanguage,
+      ),
+      fallback: {
+        value: numericDetails.value,
+        source: {
+          kind: "number",
+          fractionDigits: numericDetails.fractionDigits,
+          isPercent: numericDetails.isPercent,
+        },
+      },
+    };
+  }
+
+  const booleanValue = resolveBooleanLiteral(rawValueText);
+  if (booleanValue !== null) {
+    return {
+      displayText: formatCellDisplayValue(
+        {
+          input: srcCell.input,
+          value: booleanValue,
+          format: cloneCellFormat(srcCell.format),
+        },
+        locale,
+        dateOrderPreference,
+        decimalSeparator,
+        thousandsSeparator,
+        functionLanguage,
+      ),
+      fallback: {
+        value: booleanValue,
+        source: { kind: "boolean" },
+      },
+    };
+  }
+
+  return { displayText: rawValueText, fallback: null };
+}
+
+function getFormulaValuePasteInput(
+  srcCell: SpreadsheetClipboard["cells"][string],
+  numeric: NumericBackend,
+  locale: string | undefined,
+  dateOrderPreference: DateOrderPreference,
+  decimalSeparator: string,
+  thousandsSeparator: string,
+  functionLanguage: string | undefined,
+): string {
+  const { displayText, fallback } = buildFormulaClipboardValueDisplay(
+    srcCell,
+    locale,
+    dateOrderPreference,
+    decimalSeparator,
+    thousandsSeparator,
+    functionLanguage,
+  );
+
+  const probe: CellData = {
+    input: displayText,
+    value: null,
+  };
+  parseInput(
+    probe,
+    numeric,
+    locale,
+    dateOrderPreference,
+    decimalSeparator,
+    thousandsSeparator,
+    functionLanguage,
+  );
+  if (probe.source && probe.source.kind !== "text") {
+    return probe.input;
+  }
+
+  if (fallback) {
+    return buildCommittedCellInput(
+      {
+        input: displayText,
+        value: fallback.value,
+        source: fallback.source,
+      },
+      locale,
+      dateOrderPreference,
+      decimalSeparator,
+      functionLanguage,
+    );
+  }
+
+  return displayText;
 }
 
 function isArithmeticSeries(
@@ -808,7 +940,15 @@ export class SpreadsheetSession {
               }
 
               const input = isFormulaInput(srcCell.input)
-                ? (srcCell.valueText ?? "")
+                ? getFormulaValuePasteInput(
+                    srcCell,
+                    this.engine.getNumericBackend(),
+                    this.engine.getLocale(),
+                    this.engine.getDateOrderPreference(),
+                    this.engine.getSettings().decimalSeparator,
+                    this.engine.getSettings().thousandsSeparator,
+                    this.engine.getFunctionLanguage(),
+                  )
                 : srcCell.input;
               setCellInputWithFormat(dstKey, input, sheet.cells[dstKey]?.format);
               continue;

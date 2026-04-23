@@ -607,8 +607,9 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     menu = within(document.body).getByRole("menu", { name: "Cell actions" });
-    await user.click(within(menu).getByRole("menuitem", { name: "Paste special" }));
-    await user.click(within(menu).getByRole("menuitem", { name: "Values" }));
+    await user.hover(within(menu).getByRole("menuitem", { name: "Paste special" }));
+    const pasteSpecialMenu = await within(document.body).findByTestId("grid-context-menu-paste-special");
+    fireEvent.click(within(pasteSpecialMenu).getByRole("menuitem", { name: "Values" }));
 
     await waitFor(() => {
       const sheet = useSpreadsheetStore.getState().getActiveSheet();
@@ -2712,6 +2713,35 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       expect(useSpreadsheetStore.getState().getActiveSheet().cells["2,2"]?.input).toBe("20");
+    });
+  });
+
+  it("runs paste special values from formulas using localized frozen numbers", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, locale: "fr-FR", decimalSeparator: "," });
+    mockGridLayout();
+
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "120000");
+      store.setCellInput(1, 0, "=A1/1,3");
+      store.setSelection({ row: 1, col: 0 }, { row: 1, col: 0 });
+      store.formatSelectedCells({ displayFormat: "#,##0.00" });
+    });
+
+    clickCell(container, 1, 0);
+    await user.click(within(container).getByTitle("Copy"));
+
+    clickCell(container, 3, 0);
+    await user.click(within(container).getByTitle("Paste special"));
+    await user.click(within(container).getByRole("menuitem", { name: "Values" }));
+
+    await waitFor(() => {
+      const pasted = useSpreadsheetStore.getState().getActiveSheet().cells["3,0"];
+      expect(pasted?.input).toBe("92307,69");
+      expect(unwrapCellValue(pasted?.value ?? null)).toBe(92307.69);
     });
   });
 

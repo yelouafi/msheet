@@ -253,6 +253,29 @@ async function rightClickActiveSelection(view: Bun.WebView): Promise<void> {
     })()`);
 }
 
+async function hoverElement(view: Bun.WebView, selector: string): Promise<void> {
+  await view.evaluate(`(() => {
+      const element = document.querySelector(${JSON.stringify(selector)});
+      if (!(element instanceof HTMLElement)) {
+        throw new Error("Missing element for hover");
+      }
+
+      const rect = element.getBoundingClientRect();
+      const clientX = Math.round(rect.left + (rect.width / 2));
+      const clientY = Math.round(rect.top + (rect.height / 2));
+      const init = {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY,
+      };
+
+      element.dispatchEvent(new MouseEvent("mouseenter", init));
+      element.dispatchEvent(new MouseEvent("mouseover", init));
+      element.dispatchEvent(new MouseEvent("mousemove", init));
+    })()`);
+}
+
 async function doubleClickCell(view: Bun.WebView, row: number, col: number): Promise<void> {
   await view.evaluate(`(() => {
       const grid = document.querySelector('[data-testid="grid-surface"]');
@@ -548,6 +571,34 @@ test("shows a grid context menu with clipboard actions", async () => {
           && menu.textContent?.includes('Paste')
           && menu.textContent?.includes('Paste special')
           && !pasteSpecial.disabled
+        );
+      })()`,
+      "true",
+    );
+    await hoverElement(view, '[data-testid="grid-context-menu-paste-special-trigger"]');
+    await waitForExpression(
+      view,
+      `(() => {
+        const menu = document.querySelector('[data-testid="grid-context-menu"]');
+        const trigger = document.querySelector('[data-testid="grid-context-menu-paste-special-trigger"]');
+        const submenu = document.querySelector('[data-testid="grid-context-menu-paste-special"]');
+        if (
+          !(menu instanceof HTMLElement)
+          || !(trigger instanceof HTMLElement)
+          || !(submenu instanceof HTMLElement)
+        ) {
+          return 'false';
+        }
+
+        const menuRect = menu.getBoundingClientRect();
+        const triggerRect = trigger.getBoundingClientRect();
+        const submenuRect = submenu.getBoundingClientRect();
+        return String(
+          submenu.textContent?.includes('Values')
+          && submenu.textContent?.includes('Formats')
+          && submenuRect.left >= menuRect.right - 12
+          && submenuRect.left <= menuRect.right + 4
+          && Math.abs(submenuRect.top - (triggerRect.top - 4)) <= 8
         );
       })()`,
       "true",
@@ -1328,6 +1379,105 @@ test("uses semicolons as formula ref-insert triggers in decimal-comma mode", asy
     const screenshotPath = await captureFailure(view, "webview-localized-ref-insert-failure");
     throw new Error(
       `Bun WebView localized ref insertion test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
+test("pastes formula results as localized frozen values in decimal-comma mode", async () => {
+  await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+
+    await view.evaluate(`(() => {
+      localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
+
+      const raw = localStorage.getItem('msheet-data');
+      const data = raw
+        ? JSON.parse(raw)
+        : {
+            sheets: {
+              sheet_1: {
+                id: 'sheet_1',
+                name: 'Sheet1',
+                cells: {},
+                borderEdges: {},
+                merges: {},
+                columnWidths: {},
+                rowHeights: {},
+              },
+            },
+            sheetOrder: ['sheet_1'],
+          };
+      const sheetId = data.sheetOrder?.[0];
+      if (!sheetId || !data.sheets?.[sheetId]) {
+        throw new Error('Missing default sheet');
+      }
+
+      data.locale = 'fr-FR';
+      data.decimalSeparator = ',';
+      data.sheets[sheetId].cells['0,0'] = { input: '120000', value: null };
+      data.sheets[sheetId].cells['1,0'] = {
+        input: '=A1/1.3',
+        value: null,
+        format: { displayFormat: '#,##0.00' },
+      };
+      localStorage.setItem('msheet-data', JSON.stringify(data));
+    })()`);
+
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await waitForActiveCellLabel(view, "A1");
+    await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) {
+        throw new Error('Missing grid root');
+      }
+      grid.focus();
+    })()`);
+    await pressKey(view, "ArrowDown");
+    await waitForActiveCellLabel(view, "A2");
+    await view.click('button[aria-label="Copy"]');
+
+    await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) {
+        throw new Error('Missing grid root');
+      }
+      grid.focus();
+    })()`);
+    await pressKey(view, "ArrowDown");
+    await pressKey(view, "ArrowDown");
+    await waitForActiveCellLabel(view, "A4");
+    await view.click('button[title="Paste special"]');
+    await view.click('button[aria-label="Values"]');
+
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+        const data = JSON.parse(raw);
+        const sheetId = data.sheetOrder?.[0];
+        const cell = sheetId ? data.sheets?.[sheetId]?.cells?.['3,0'] : null;
+        return JSON.stringify({
+          input: cell?.input ?? null,
+          value: cell?.value?.value ?? null,
+        });
+      })()`,
+      '{"input":"92307,69","value":92307.69}',
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-localized-paste-values-failure");
+    throw new Error(
+      `Bun WebView localized paste-values test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
     );
   }
 }, 20_000);
