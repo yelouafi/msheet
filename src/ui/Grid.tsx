@@ -5,6 +5,7 @@ import { BorderOverlay } from "./BorderOverlay";
 import { CellEditor } from "./CellEditor";
 import { ClipboardOverlay } from "./ClipboardOverlay";
 import { FillHandleOverlay } from "./FillHandleOverlay";
+import { FilterHeaderOverlay } from "./FilterHeaderOverlay";
 import { RefHighlightOverlay } from "./RefHighlightOverlay";
 import { GridContextMenu, type GridContextMenuKind } from "./GridContextMenu";
 import { ColumnHeaderCanvas, CornerHeaderCanvas, RowHeaderCanvas } from "./HeaderCanvas";
@@ -219,6 +220,9 @@ export function Grid() {
   const clipboard = useSpreadsheetStore((s) => s.clipboard);
   const clipboardMode = useSpreadsheetStore((s) => s.clipboardMode);
   const selection = useSpreadsheetStore((s) => s.selection);
+  const canCreateFilter = useSpreadsheetStore((s) => s.canCreateRangeFilter());
+  const canFilterByCellValue = useSpreadsheetStore((s) => s.canFilterBySelectedCellValue());
+  const canClearFilter = useSpreadsheetStore((s) => s.canClearRangeFilters());
   const activeSheetCellsKey = useSpreadsheetStore((s) =>
     JSON.stringify(s.sheets[s.activeSheetId]?.cells ?? {}),
   );
@@ -1353,6 +1357,11 @@ export function Grid() {
             visibleWindow={visibleWindow}
             fontVersion={fontVersion}
           />
+          <FilterHeaderOverlay
+            layout={layout}
+            visibleWindow={visibleWindow}
+            resolveDisplayText={(cell) => resolveMeasuredDisplay(cell).text}
+          />
           <BorderOverlay layout={layout} />
           <FillHandleOverlay
             layout={layout}
@@ -1373,8 +1382,14 @@ export function Grid() {
               canShowHiddenRows={canShowHiddenRows}
               canHideColumns={canHideColumns}
               canShowHiddenColumns={canShowHiddenColumns}
+              canCreateFilter={canCreateFilter}
+              canFilterByCellValue={canFilterByCellValue}
+              canClearFilter={canClearFilter}
               onClose={closeContextMenu}
               onClearContent={() => useSpreadsheetStore.getState().clearSelectedCells()}
+              onCreateFilter={() => useSpreadsheetStore.getState().createRangeFilterFromSelection()}
+              onFilterByCellValue={() => useSpreadsheetStore.getState().filterBySelectedCellValue()}
+              onClearFilter={() => useSpreadsheetStore.getState().clearRangeFilters()}
               onCopy={() => executeCopyCommand(useSpreadsheetStore.getState())}
               onCut={() => executeCutCommand(useSpreadsheetStore.getState())}
               onPaste={() => executePasteCommand(useSpreadsheetStore.getState())}

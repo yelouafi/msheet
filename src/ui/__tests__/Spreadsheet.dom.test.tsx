@@ -814,7 +814,7 @@ describe("Spreadsheet DOM interactions", () => {
       state.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
     });
 
-    rightClickCell(container, 0, 0);
+    rightClickCell(container, 2, 0);
     await user.click(within(document.body).getByRole("menuitem", { name: "Copy" }));
 
     rightClickRowHeader(container, 2);
@@ -961,6 +961,142 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(menu).queryByRole("menuitem", { name: "Insert columns left" })).toBeNull();
     expect(within(menu).getByRole("menuitem", { name: "Insert rows above" })).toBeTruthy();
     expect(within(menu).getByRole("menuitem", { name: "Clear content" })).toBeTruthy();
+  });
+
+  it("filters by the selected cell value from the cell context menu and clears the filter", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "en" });
+    mockGridLayout();
+
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Status");
+      store.setCellInput(1, 0, "Open");
+      store.setCellInput(2, 0, "Closed");
+      store.setCellInput(3, 0, "Open");
+      store.setActiveCell({ row: 2, col: 0 });
+    });
+
+    rightClickCell(container, 2, 0);
+    let menu = within(document.body).getByRole("menu", { name: "Cell actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Filter by cell value" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.filters?.criteria[0]).toEqual({ type: "equals", value: "Closed" });
+      expect(sheet.filteredRows).toEqual({ 1: true, 3: true });
+    });
+
+    rightClickCell(container, 0, 0);
+    menu = within(document.body).getByRole("menu", { name: "Cell actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Clear filter" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.filters).toBeUndefined();
+      expect(sheet.filteredRows).toEqual({});
+    });
+  });
+
+  it("filters the local current region instead of the whole used range from a single cell", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({ persistence: null, rows: 40, cols: 10, displayLanguage: "en" });
+    mockGridLayout();
+
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Scenario");
+      store.setCellInput(1, 0, "Keep me");
+      store.setCellInput(2, 0, "Also keep me");
+
+      store.setCellInput(21, 5, "P1");
+      store.setCellInput(21, 6, "12");
+      store.setCellInput(22, 5, "P3");
+      store.setCellInput(22, 6, "44");
+      store.setCellInput(23, 5, "P1");
+      store.setCellInput(23, 6, "55");
+      store.setCellInput(24, 5, "P2");
+      store.setCellInput(24, 6, "66");
+      store.setCellInput(25, 5, "P3");
+      store.setCellInput(25, 6, "77");
+      store.setCellInput(26, 5, "P1");
+      store.setCellInput(26, 6, "9");
+      store.setActiveCell({ row: 23, col: 5 });
+    });
+
+    rightClickCell(container, 23, 5);
+    const menu = within(document.body).getByRole("menu", { name: "Cell actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Filter by cell value" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.filters?.range).toEqual({
+        start: { row: 21, col: 5 },
+        end: { row: 26, col: 6 },
+      });
+      expect(sheet.filters?.criteria[5]).toEqual({ type: "equals", value: "P1" });
+      expect(sheet.filteredRows).toEqual({ 22: true, 24: true, 25: true });
+    });
+  });
+
+  it("creates a filter from the selected range and filters from the header button menu", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "en" });
+    mockGridLayout();
+
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Status");
+      store.setCellInput(0, 1, "Amount");
+      store.setCellInput(1, 0, "Open");
+      store.setCellInput(1, 1, "10");
+      store.setCellInput(2, 0, "Closed");
+      store.setCellInput(2, 1, "20");
+      store.setCellInput(3, 0, "Open");
+      store.setCellInput(3, 1, "30");
+      store.setSelection({ row: 0, col: 0 }, { row: 3, col: 1 });
+    });
+
+    rightClickCell(container, 2, 0);
+    let menu = within(document.body).getByRole("menu", { name: "Cell actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.filters?.range).toEqual({
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 1 },
+      });
+      expect(sheet.filters?.criteria).toEqual({});
+      expect(within(container).getByTestId("filter-header-button-0")).toBeTruthy();
+      expect(within(container).getByTestId("filter-header-button-1")).toBeTruthy();
+    });
+
+    await user.click(within(container).getByTestId("filter-header-button-0"));
+    menu = within(document.body).getByRole("menu", { name: "Filter options" });
+    await user.click(within(menu).getByRole("menuitemradio", { name: "Closed" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.filters?.criteria[0]).toEqual({ type: "equals", value: "Closed" });
+      expect(sheet.filteredRows).toEqual({ 1: true, 3: true });
+    });
+
+    await user.click(within(container).getByTestId("filter-header-button-0"));
+    menu = within(document.body).getByRole("menu", { name: "Filter options" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Clear filter" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.filters?.criteria).toEqual({});
+      expect(sheet.filteredRows).toEqual({});
+    });
   });
 
   it("hides rows from the row context menu and can show adjacent hidden rows", async () => {

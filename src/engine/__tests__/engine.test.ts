@@ -364,6 +364,56 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(restoredEngine.isRowHidden(restoredSheetId, 4)).toBe(true);
   });
 
+  it("persists range filters and reapplies them after restoring the document", () => {
+    let persistedState: PersistedState | null = null;
+    const persistence = {
+      load: (): PersistedState | null => persistedState,
+      save: (state: PersistedState) => {
+        persistedState = JSON.parse(JSON.stringify(state)) as PersistedState;
+      },
+    };
+
+    const persistedEngine = new SpreadsheetEngine({
+      persistence,
+      rows: 20,
+      cols: 10,
+    });
+    const persistedSheetId = firstSheetId(persistedEngine);
+    persistedEngine.setCellInput(persistedSheetId, 0, 0, "Name");
+    persistedEngine.setCellInput(persistedSheetId, 1, 0, "Alpha");
+    persistedEngine.setCellInput(persistedSheetId, 2, 0, "Beta");
+
+    expect(persistedEngine.applyRangeFilter(
+      persistedSheetId,
+      {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 2, col: 0 },
+      },
+      { 0: { type: "contains", value: "alp" } },
+    )).toBe(true);
+
+    const savedState = persistence.load();
+    if (!savedState) {
+      throw new Error("Expected persisted state to be saved");
+    }
+    expect(savedState.sheets[persistedSheetId].filters?.criteria[0]).toEqual({
+      type: "contains",
+      value: "alp",
+    });
+
+    const restoredEngine = new SpreadsheetEngine({
+      persistence,
+      rows: 20,
+      cols: 10,
+    });
+    const restoredSheetId = firstSheetId(restoredEngine);
+    expect(restoredEngine.getState().sheets[restoredSheetId].filters?.range).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 2, col: 0 },
+    });
+    expect(restoredEngine.getState().sheets[restoredSheetId].filteredRows).toEqual({ 2: true });
+  });
+
   it("persists locale with the document settings", () => {
     let persistedState: PersistedState | null = null;
     const persistence = {
@@ -5015,6 +5065,50 @@ describe("SpreadsheetEngine document commands", () => {
 
     expect(engine.hideRows(sheetId, 3)).toBe(false);
     expect(engine.getState().sheets[sheetId].hiddenRows?.[3]).toBeUndefined();
+  });
+
+  it("evaluates text, blank, and numeric range filter criteria", () => {
+    engine.setCellInput(sheetId, 0, 0, "Name");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Alpha");
+    engine.setCellInput(sheetId, 1, 1, "12");
+    engine.setCellInput(sheetId, 2, 0, "Beta");
+    engine.setCellInput(sheetId, 2, 1, "8");
+    engine.setCellInput(sheetId, 3, 0, "");
+    engine.setCellInput(sheetId, 3, 1, "15");
+
+    expect(engine.applyRangeFilter(
+      sheetId,
+      {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 3, col: 1 },
+      },
+      { 0: { type: "contains", value: "alp" } },
+    )).toBe(true);
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true, 3: true });
+
+    expect(engine.applyRangeFilter(
+      sheetId,
+      {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 3, col: 1 },
+      },
+      { 0: { type: "blank" } },
+    )).toBe(true);
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 1: true, 2: true });
+
+    expect(engine.applyRangeFilter(
+      sheetId,
+      {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 3, col: 1 },
+      },
+      {
+        0: { type: "nonBlank" },
+        1: { type: "greaterThan", value: 10 },
+      },
+    )).toBe(true);
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true, 3: true });
   });
 
   it("adds, removes, and renames sheets", () => {

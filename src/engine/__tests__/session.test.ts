@@ -253,6 +253,83 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.isRowHidden(sheetId, 2)).toBe(false);
   });
 
+  it("applies a range filter while keeping the header row visible", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Status");
+    engine.setCellInput(sheetId, 1, 0, "Open");
+    engine.setCellInput(sheetId, 2, 0, "Closed");
+    engine.setCellInput(sheetId, 3, 0, "open");
+
+    expect(session.applyRangeFilter(
+      normalizeBounds({
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 0 },
+      }),
+      { 0: { type: "equals", value: "open" } },
+    )).toBe(true);
+
+    const sheet = engine.getState().sheets[sheetId];
+    expect(sheet.filters?.range).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 3, col: 0 },
+    });
+    expect(sheet.filteredRows).toEqual({ 2: true });
+    expect(engine.isRowHidden(sheetId, 0)).toBe(false);
+    expect(engine.isRowHidden(sheetId, 2)).toBe(true);
+
+    session.undo();
+    expect(engine.getState().sheets[sheetId].filters).toBeUndefined();
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({});
+
+    session.redo();
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true });
+  });
+
+  it("clears range filters without unhiding manually hidden rows", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Status");
+    engine.setCellInput(sheetId, 1, 0, "Open");
+    engine.setCellInput(sheetId, 2, 0, "Closed");
+    expect(engine.hideRows(sheetId, 3)).toBe(true);
+
+    expect(session.applyRangeFilter(
+      normalizeBounds({
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 0 },
+      }),
+      { 0: { type: "equals", value: "Closed" } },
+    )).toBe(true);
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 1: true, 3: true });
+
+    expect(session.clearRangeFilters()).toBe(true);
+    expect(engine.getState().sheets[sheetId].filters).toBeUndefined();
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({});
+    expect(engine.getState().sheets[sheetId].hiddenRows?.[3]).toBe(true);
+    expect(engine.isRowHidden(sheetId, 3)).toBe(true);
+  });
+
+  it("reapplies active filters after data edits", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "12");
+    engine.setCellInput(sheetId, 2, 0, "8");
+
+    expect(session.applyRangeFilter(
+      normalizeBounds({
+        start: { row: 0, col: 0 },
+        end: { row: 2, col: 0 },
+      }),
+      { 0: { type: "greaterThanOrEqual", value: 10 } },
+    )).toBe(true);
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true });
+
+    engine.setCellInput(sheetId, 2, 0, "10");
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({});
+
+    engine.setCellInput(sheetId, 1, 0, "5");
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 1: true });
+  });
+
   it("starts editing from the grid on enter and commits with movement", () => {
     session.enterFromGrid();
     expect(session.getState().editingCell).toEqual({ row: 0, col: 0 });
@@ -361,6 +438,62 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getState().sheets[sheetId].hiddenRows?.[2]).toBe(true);
     expect(engine.getState().sheets[sheetId].filteredRows?.[4]).toBe(true);
     expect(engine.getState().sheets[sheetId].hiddenColumns?.[3]).toBe(true);
+  });
+
+  it("keeps range filters aligned through row structural edits", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Status");
+    engine.setCellInput(sheetId, 1, 0, "Open");
+    engine.setCellInput(sheetId, 2, 0, "Closed");
+    engine.setCellInput(sheetId, 3, 0, "Open");
+
+    expect(engine.applyRangeFilter(
+      sheetId,
+      normalizeBounds({
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 0 },
+      }),
+      { 0: { type: "equals", value: "Open" } },
+    )).toBe(true);
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true });
+
+    expect(engine.insertRows(sheetId, 1)).toBe(true);
+    expect(engine.getState().sheets[sheetId].filters?.range).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 4, col: 0 },
+    });
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({
+      1: true,
+      3: true,
+    });
+
+    expect(engine.deleteRows(sheetId, 1)).toBe(true);
+    expect(engine.getState().sheets[sheetId].filters?.range).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 3, col: 0 },
+    });
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true });
+  });
+
+  it("clears range filters when structural edits delete the filtered columns", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Status");
+    engine.setCellInput(sheetId, 1, 0, "Open");
+    engine.setCellInput(sheetId, 2, 0, "Closed");
+
+    expect(engine.applyRangeFilter(
+      sheetId,
+      normalizeBounds({
+        start: { row: 0, col: 0 },
+        end: { row: 2, col: 0 },
+      }),
+      { 0: { type: "equals", value: "Open" } },
+    )).toBe(true);
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true });
+
+    expect(engine.deleteColumns(sheetId, 0)).toBe(true);
+    expect(engine.getState().sheets[sheetId].filters).toBeUndefined();
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({});
   });
 
   it("inserts columns to the left of a whole-column selection and shifts merges", () => {

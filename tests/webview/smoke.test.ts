@@ -770,6 +770,106 @@ test("shows row and column scoped menus when right-clicking inside selected axes
   }
 }, 20_000);
 
+test("shows filter header buttons for explicit filter ranges and applies a column value", async () => {
+  await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+
+    await view.evaluate(`(() => {
+      localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
+
+      const raw = localStorage.getItem('msheet-data');
+      const data = raw
+        ? JSON.parse(raw)
+        : {
+            sheets: {
+              sheet_1: {
+                id: 'sheet_1',
+                name: 'Sheet1',
+                cells: {},
+                borderEdges: {},
+                merges: {},
+                columnWidths: {},
+                rowHeights: {},
+              },
+            },
+            sheetOrder: ['sheet_1'],
+          };
+      const sheetId = data.sheetOrder?.[0];
+      if (!sheetId || !data.sheets?.[sheetId]) {
+        throw new Error('Missing default sheet');
+      }
+
+      data.sheets[sheetId].cells['0,0'] = { input: 'Status', value: 'Status' };
+      data.sheets[sheetId].cells['0,1'] = { input: 'Amount', value: 'Amount' };
+      data.sheets[sheetId].cells['1,0'] = { input: 'Open', value: 'Open' };
+      data.sheets[sheetId].cells['1,1'] = { input: '10', value: 10 };
+      data.sheets[sheetId].cells['2,0'] = { input: 'Closed', value: 'Closed' };
+      data.sheets[sheetId].cells['2,1'] = { input: '20', value: 20 };
+      data.sheets[sheetId].cells['3,0'] = { input: 'Open', value: 'Open' };
+      data.sheets[sheetId].cells['3,1'] = { input: '30', value: 30 };
+      data.sheets[sheetId].filters = {
+        range: {
+          start: { row: 0, col: 0 },
+          end: { row: 3, col: 1 },
+        },
+        criteria: {},
+      };
+      data.sheets[sheetId].filteredRows = {};
+      localStorage.setItem('msheet-data', JSON.stringify(data));
+    })()`);
+
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="filter-header-button-0"]'))`,
+      "true",
+    );
+
+    await view.click('[data-testid="filter-header-button-0"]');
+    await waitForExpression(
+      view,
+      `(() => {
+        const menu = document.querySelector('[data-testid="filter-header-menu"]');
+        return String(menu instanceof HTMLElement && menu.textContent?.includes('Closed'));
+      })()`,
+      "true",
+    );
+
+    await view.evaluate(`(() => {
+      const item = Array.from(document.querySelectorAll('[role="menuitemradio"]'))
+        .find((node) => node instanceof HTMLElement && node.textContent?.includes('Closed'));
+      if (!(item instanceof HTMLElement)) {
+        throw new Error('Missing Closed filter option');
+      }
+      item.click();
+    })()`);
+
+    await waitForExpression(
+      view,
+      `(() => {
+        const button = document.querySelector('[data-testid="filter-header-button-0"]');
+        return String(button instanceof HTMLButtonElement && button.className.includes('bg-blue-50'));
+      })()`,
+      "true",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-filter-header-button-failure");
+    throw new Error(
+      `Bun WebView filter header button test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("resolves collapsed hidden-column borders from the visible owner in a real browser", async () => {
   await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
 

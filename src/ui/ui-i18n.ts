@@ -60,6 +60,9 @@ export type UiMessageKey =
   | "contextMenu.rowActions"
   | "contextMenu.columnActions"
   | "contextMenu.clearContent"
+  | "contextMenu.createFilter"
+  | "contextMenu.filterByCellValue"
+  | "contextMenu.clearFilter"
   | "contextMenu.hideRows"
   | "contextMenu.showHiddenRows"
   | "contextMenu.insertRowsAbove"
@@ -70,6 +73,10 @@ export type UiMessageKey =
   | "contextMenu.insertColumnsLeft"
   | "contextMenu.insertColumnsRight"
   | "contextMenu.deleteColumns"
+  | "filterMenu.options"
+  | "filterMenu.columnButton"
+  | "filterMenu.blanks"
+  | "filterMenu.noValues"
   | "common.autoCurrent"
   | "common.none"
   | "common.space";
@@ -132,6 +139,9 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "contextMenu.rowActions": "Row actions",
     "contextMenu.columnActions": "Column actions",
     "contextMenu.clearContent": "Clear content",
+    "contextMenu.createFilter": "Create filter",
+    "contextMenu.filterByCellValue": "Filter by cell value",
+    "contextMenu.clearFilter": "Clear filter",
     "contextMenu.hideRows": "Hide rows",
     "contextMenu.showHiddenRows": "Show hidden rows",
     "contextMenu.insertRowsAbove": "Insert rows above",
@@ -142,6 +152,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "contextMenu.insertColumnsLeft": "Insert columns left",
     "contextMenu.insertColumnsRight": "Insert columns right",
     "contextMenu.deleteColumns": "Delete columns",
+    "filterMenu.options": "Filter options",
+    "filterMenu.columnButton": "Filter {{label}}",
+    "filterMenu.blanks": "(Blanks)",
+    "filterMenu.noValues": "No values",
     "common.autoCurrent": "Auto (currently {{value}})",
     "common.none": "none",
     "common.space": "space",
@@ -201,6 +215,9 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "contextMenu.rowActions": "Actions de ligne",
     "contextMenu.columnActions": "Actions de colonne",
     "contextMenu.clearContent": "Effacer le contenu",
+    "contextMenu.createFilter": "Créer un filtre",
+    "contextMenu.filterByCellValue": "Filtrer par la valeur de la cellule",
+    "contextMenu.clearFilter": "Effacer le filtre",
     "contextMenu.hideRows": "Masquer les lignes",
     "contextMenu.showHiddenRows": "Afficher les lignes masquées",
     "contextMenu.insertRowsAbove": "Insérer des lignes au-dessus",
@@ -211,6 +228,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "contextMenu.insertColumnsLeft": "Insérer des colonnes à gauche",
     "contextMenu.insertColumnsRight": "Insérer des colonnes à droite",
     "contextMenu.deleteColumns": "Supprimer les colonnes",
+    "filterMenu.options": "Options de filtre",
+    "filterMenu.columnButton": "Filtrer {{label}}",
+    "filterMenu.blanks": "(Vides)",
+    "filterMenu.noValues": "Aucune valeur",
     "common.autoCurrent": "Auto (actuellement {{value}})",
     "common.none": "aucun",
     "common.space": "espace",

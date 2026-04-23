@@ -22,7 +22,11 @@ export type {
 } from "./SpreadsheetEngine";
 export type { SpreadsheetDocumentState } from "./document-state";
 export type { SpreadsheetRuntimeState } from "./runtime-state";
-export type { NamedRange } from "./core/types";
+export type {
+  NamedRange,
+  WorksheetFilter,
+  WorksheetFilterCriterion,
+} from "./core/types";
 export {
   numberBackend,
   formatNumericForDisplay,

@@ -9,6 +9,8 @@ import {
   ColumnInsertRightIcon,
   CopyIcon,
   CutIcon,
+  ClearFilterIcon,
+  FilterIcon,
   HideIcon,
   PasteColumnWidthsIcon,
   PasteFormatsIcon,
@@ -39,8 +41,14 @@ interface GridContextMenuProps {
   canShowHiddenRows: boolean;
   canHideColumns: boolean;
   canShowHiddenColumns: boolean;
+  canCreateFilter: boolean;
+  canFilterByCellValue: boolean;
+  canClearFilter: boolean;
   onClose: () => void;
   onClearContent: () => void;
+  onCreateFilter: () => void;
+  onFilterByCellValue: () => void;
+  onClearFilter: () => void;
   onCopy: () => void;
   onCut: () => void;
   onPaste: () => void;
@@ -136,8 +144,14 @@ export function GridContextMenu({
   canShowHiddenRows,
   canHideColumns,
   canShowHiddenColumns,
+  canCreateFilter,
+  canFilterByCellValue,
+  canClearFilter,
   onClose,
   onClearContent,
+  onCreateFilter,
+  onFilterByCellValue,
+  onClearFilter,
   onCopy,
   onCut,
   onPaste,
@@ -167,6 +181,7 @@ export function GridContextMenu({
   const showStructuralActions = showRowActions || showColumnActions;
   const showRowVisibilityActions = kind === "row" && (canHideRows || canShowHiddenRows);
   const showColumnVisibilityActions = kind === "column" && (canHideColumns || canShowHiddenColumns);
+  const showFilterActions = kind === "cell" && (canCreateFilter || canFilterByCellValue || canClearFilter);
   const ariaLabel =
     kind === "row"
       ? t("contextMenu.rowActions")
@@ -395,6 +410,47 @@ export function GridContextMenu({
       >
         {t("contextMenu.clearContent")}
       </MenuButton>
+      {showFilterActions ? (
+        <>
+          <div className="my-1 h-px bg-gray-200" />
+          {canCreateFilter ? (
+            <MenuButton
+              icon={<FilterIcon />}
+              testId="grid-context-menu-create-filter"
+              onClick={() => {
+                onCreateFilter();
+                onClose();
+              }}
+            >
+              {t("contextMenu.createFilter")}
+            </MenuButton>
+          ) : null}
+          {canFilterByCellValue ? (
+            <MenuButton
+              icon={<FilterIcon />}
+              testId="grid-context-menu-filter-by-cell-value"
+              onClick={() => {
+                onFilterByCellValue();
+                onClose();
+              }}
+            >
+              {t("contextMenu.filterByCellValue")}
+            </MenuButton>
+          ) : null}
+          {canClearFilter ? (
+            <MenuButton
+              icon={<ClearFilterIcon />}
+              testId="grid-context-menu-clear-filter"
+              onClick={() => {
+                onClearFilter();
+                onClose();
+              }}
+            >
+              {t("contextMenu.clearFilter")}
+            </MenuButton>
+          ) : null}
+        </>
+      ) : null}
       {showRowVisibilityActions || showColumnVisibilityActions || showStructuralActions ? (
         <div className="my-1 h-px bg-gray-200" />
       ) : null}

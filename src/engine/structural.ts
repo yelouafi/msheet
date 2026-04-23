@@ -1,7 +1,17 @@
 import { cloneCellFormat } from "./cell-format";
 import { cellKey, colToLetter, letterToCol, parseKey } from "./core/cell-address";
 import { ErrorType } from "./core/errors";
-import type { BorderEdge, CellCoord, CellData, CellRef, NamedRange, Worksheet } from "./core/types";
+import type {
+  BorderEdge,
+  CellCoord,
+  CellData,
+  CellRef,
+  NamedRange,
+  Worksheet,
+  WorksheetFilter,
+  WorksheetFilterCriterion,
+} from "./core/types";
+import { cloneWorksheetFilter } from "./filters";
 import { getFormulaInputParts } from "./formula/input";
 import { tokenize } from "./formula/tokenizer";
 import { TokenType } from "./formula/tokens";
@@ -571,6 +581,35 @@ function cloneSheet(sheet: Worksheet): Worksheet {
     hiddenColumns: { ...(sheet.hiddenColumns ?? {}) },
     hiddenRows: { ...(sheet.hiddenRows ?? {}) },
     filteredRows: { ...(sheet.filteredRows ?? {}) },
+    filters: cloneWorksheetFilter(sheet.filters),
+  };
+}
+
+function transformWorksheetFilter(
+  filter: WorksheetFilter | undefined,
+  edit: StructuralEdit,
+): WorksheetFilter | undefined {
+  if (!filter) return undefined;
+
+  const nextBounds = transformBounds(normalizeBounds(filter.range), edit);
+  if (!nextBounds) return undefined;
+
+  const nextCriteria: Record<number, WorksheetFilterCriterion> = {};
+  for (const [key, criterion] of Object.entries(filter.criteria)) {
+    const col = Number.parseInt(key, 10);
+    const nextCol = edit.axis === "column"
+      ? transformCellIndex(col, edit)
+      : col;
+    if (nextCol === null) continue;
+    nextCriteria[nextCol] = { ...criterion };
+  }
+
+  return {
+    range: {
+      start: { ...nextBounds.topLeft },
+      end: { ...nextBounds.bottomRight },
+    },
+    criteria: nextCriteria,
   };
 }
 
@@ -580,6 +619,13 @@ export function applyStructuralEditToSheet(
   rows: number,
   cols: number,
 ): Worksheet {
+  const filters = transformWorksheetFilter(sheet.filters, edit);
+  const filteredRows = sheet.filters && !filters
+    ? {}
+    : edit.axis === "row"
+      ? transformIndexedMap(sheet.filteredRows, edit)
+      : { ...(sheet.filteredRows ?? {}) };
+
   return {
     ...sheet,
     cells: transformSheetCells(sheet, edit),
@@ -601,10 +647,8 @@ export function applyStructuralEditToSheet(
       edit.axis === "row"
         ? transformIndexedMap(sheet.hiddenRows, edit)
         : { ...(sheet.hiddenRows ?? {}) },
-    filteredRows:
-      edit.axis === "row"
-        ? transformIndexedMap(sheet.filteredRows, edit)
-        : { ...(sheet.filteredRows ?? {}) },
+    filteredRows,
+    filters,
   };
 }
 

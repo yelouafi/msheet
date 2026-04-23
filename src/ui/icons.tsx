@@ -20,6 +20,8 @@ import {
   IconEraser,
   IconEye,
   IconEyeOff,
+  IconFilter,
+  IconFilterOff,
   IconFunction,
   IconLayoutAlignBottom,
   IconLayoutAlignMiddle,
@@ -137,6 +139,14 @@ export function HideIcon() {
 
 export function ShowIcon() {
   return <TablerToolbarIcon icon={IconEye} />;
+}
+
+export function FilterIcon() {
+  return <TablerToolbarIcon icon={IconFilter} />;
+}
+
+export function ClearFilterIcon() {
+  return <TablerToolbarIcon icon={IconFilterOff} />;
 }
 
 export function RowInsertAboveIcon() {

@@ -21,6 +21,7 @@ import type {
   CellSource,
   SelectionRange,
   Worksheet,
+  WorksheetFilterCriterion,
 } from "./core/types";
 import { SpreadsheetEngine } from "./SpreadsheetEngine";
 import { getAutofillPlan, isAutofillVertical } from "./autofill";
@@ -1972,6 +1973,40 @@ export class SpreadsheetSession {
       ),
     });
     return true;
+  }
+
+  applyRangeFilter(
+    bounds: RectBounds,
+    criteria: Record<number, WorksheetFilterCriterion>,
+  ): boolean {
+    if (this.state.editingCell || this.isFormulaMode()) return false;
+
+    let applied = false;
+    this.withDocumentHistory(() => {
+      applied = this.engine.applyRangeFilter(
+        this.state.activeSheetId,
+        bounds,
+        criteria,
+      );
+    });
+
+    return applied;
+  }
+
+  clearRangeFilters(): boolean {
+    if (this.state.editingCell || this.isFormulaMode()) return false;
+
+    let cleared = false;
+    this.withDocumentHistory(() => {
+      cleared = this.engine.clearRangeFilters(this.state.activeSheetId);
+    });
+
+    return cleared;
+  }
+
+  reapplyRangeFilters(): boolean {
+    if (this.state.editingCell || this.isFormulaMode()) return false;
+    return this.engine.reapplyRangeFilters(this.state.activeSheetId);
   }
 
   hideColumns(): boolean {

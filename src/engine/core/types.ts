@@ -28,6 +28,24 @@ export interface NamedRange {
   end: CellCoord;
 }
 
+export type WorksheetFilterCriterion =
+  | {
+      type: "equals" | "notEquals" | "contains" | "notContains";
+      value: string | number | boolean;
+    }
+  | {
+      type: "blank" | "nonBlank";
+    }
+  | {
+      type: "greaterThan" | "greaterThanOrEqual" | "lessThan" | "lessThanOrEqual";
+      value: number;
+    };
+
+export interface WorksheetFilter {
+  range: CellRange;
+  criteria: Record<number, WorksheetFilterCriterion>;
+}
+
 export type CellValue = string | NumericValue | boolean | SpreadsheetError | null;
 
 export interface SpillAnchorState {
@@ -127,6 +145,7 @@ export interface Worksheet {
   hiddenColumns?: Record<number, boolean>;
   hiddenRows?: Record<number, boolean>;
   filteredRows?: Record<number, boolean>;
+  filters?: WorksheetFilter;
 }
 
 export interface SelectionRange {

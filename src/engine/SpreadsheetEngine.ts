@@ -16,6 +16,10 @@ import {
   cloneDocument,
 } from "./history";
 import {
+  cloneWorksheetFilter,
+  evaluateWorksheetFilter,
+} from "./filters";
+import {
   mergeCellFormats,
   normalizeSheetCellFormats,
 } from "./cell-format";
@@ -59,6 +63,7 @@ import {
 } from "./merge-model";
 import type { FormulaLanguageSetting } from "./formula/formula-locale";
 import { normalizeFunctionLanguageSetting, resolveFormulaLocale } from "./formula/formula-locale";
+import type { WorksheetFilterCriterion } from "./core/types";
 export type {
   SpreadsheetClipboard,
   SpreadsheetClipboardPayload,
@@ -104,6 +109,7 @@ export interface DocumentMutationOptions {
   recalc?: boolean;
   formulaPlan?: "preserve" | "rebuild";
   dirtyFormulaRoots?: Iterable<string>;
+  reapplyFilters?: boolean;
 }
 
 export interface CellFormatPatch {
@@ -202,6 +208,9 @@ export class SpreadsheetEngine {
     if (options.recalc ?? true) {
       this.doRecalc(options.dirtyFormulaRoots);
     }
+    if (options.reapplyFilters ?? true) {
+      this.reapplyFiltersForDocument(this.state);
+    }
     this.state = {
       ...this.state,
       sheets: { ...this.state.sheets },
@@ -223,6 +232,7 @@ export class SpreadsheetEngine {
     this.syncNextBorderWriteOrder();
     this.rebuildFormulaPlan(this.state);
     this.doRecalc();
+    this.reapplyFiltersForDocument(this.state);
     this.notify();
     this.persistState();
   }
@@ -664,7 +674,7 @@ export class SpreadsheetEngine {
       const targetSheet = document.sheets[sheetId];
       if (!targetSheet) return;
       targetSheet.filteredRows = nextFilteredRows;
-    }, { recalc: false });
+    }, { recalc: false, reapplyFilters: false });
 
     return true;
   }
@@ -679,7 +689,77 @@ export class SpreadsheetEngine {
       const targetSheet = document.sheets[sheetId];
       if (!targetSheet) return;
       targetSheet.filteredRows = {};
+    }, { recalc: false, reapplyFilters: false });
+
+    return true;
+  }
+
+  applyRangeFilter(
+    sheetId: string,
+    bounds: RectBounds,
+    criteria: Record<number, WorksheetFilterCriterion>,
+  ): boolean {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return false;
+
+    const normalized = normalizeBounds(bounds);
+    const { rows, cols } = this.state.config;
+    if (
+      normalized.topLeft.row < 0
+      || normalized.topLeft.col < 0
+      || normalized.bottomRight.row >= rows
+      || normalized.bottomRight.col >= cols
+    ) {
+      return false;
+    }
+
+    const nextFilter = {
+      range: boundsToRegion(normalized),
+      criteria: this.normalizeFilterCriteria(criteria, normalized),
+    };
+    if (this.filtersEqual(sheet.filters, nextFilter)) {
+      return false;
+    }
+
+    this.updateDocument((document) => {
+      const targetSheet = document.sheets[sheetId];
+      if (!targetSheet) return;
+      targetSheet.filters = cloneWorksheetFilter(nextFilter);
     }, { recalc: false });
+
+    return true;
+  }
+
+  clearRangeFilters(sheetId: string): boolean {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet || (!sheet.filters && Object.keys(sheet.filteredRows ?? {}).length === 0)) {
+      return false;
+    }
+
+    this.updateDocument((document) => {
+      const targetSheet = document.sheets[sheetId];
+      if (!targetSheet) return;
+      delete targetSheet.filters;
+      targetSheet.filteredRows = {};
+    }, { recalc: false, reapplyFilters: false });
+
+    return true;
+  }
+
+  reapplyRangeFilters(sheetId: string): boolean {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet?.filters) return false;
+
+    const nextFilteredRows = evaluateWorksheetFilter(sheet, sheet.filters);
+    if (this.axisMapsEqual(sheet.filteredRows, nextFilteredRows)) {
+      return false;
+    }
+
+    this.updateDocument((document) => {
+      const targetSheet = document.sheets[sheetId];
+      if (!targetSheet) return;
+      targetSheet.filteredRows = nextFilteredRows;
+    }, { recalc: false, reapplyFilters: false });
 
     return true;
   }
@@ -991,6 +1071,7 @@ export class SpreadsheetEngine {
           formulaPlan: this.formulaRecalcPlan,
         },
       );
+      this.reapplyFiltersForDocument({ sheets: restoredSheets });
       this.sheetCounter = persisted.sheetOrder.length;
       return {
         sheets: persisted.sheets as Record<string, Worksheet>,
@@ -1250,6 +1331,96 @@ export class SpreadsheetEngine {
     }
 
     return result;
+  }
+
+  private normalizeFilterCriteria(
+    criteria: Record<number, WorksheetFilterCriterion>,
+    bounds: RectBounds,
+  ): Record<number, WorksheetFilterCriterion> {
+    const result: Record<number, WorksheetFilterCriterion> = {};
+
+    for (const [key, criterion] of Object.entries(criteria)) {
+      const col = Number(key);
+      if (!Number.isInteger(col) || col < bounds.topLeft.col || col > bounds.bottomRight.col) {
+        continue;
+      }
+
+      const normalized = this.normalizeFilterCriterion(criterion);
+      if (normalized) {
+        result[col] = normalized;
+      }
+    }
+
+    return result;
+  }
+
+  private normalizeFilterCriterion(
+    criterion: WorksheetFilterCriterion,
+  ): WorksheetFilterCriterion | null {
+    switch (criterion.type) {
+      case "blank":
+      case "nonBlank":
+        return { type: criterion.type };
+      case "equals":
+      case "notEquals":
+      case "contains":
+      case "notContains":
+        if (typeof criterion.value === "number" && !Number.isFinite(criterion.value)) {
+          return null;
+        }
+        return { type: criterion.type, value: criterion.value };
+      case "greaterThan":
+      case "greaterThanOrEqual":
+      case "lessThan":
+      case "lessThanOrEqual":
+        return Number.isFinite(criterion.value)
+          ? { type: criterion.type, value: criterion.value }
+          : null;
+    }
+  }
+
+  private filtersEqual(
+    left: Worksheet["filters"] | undefined,
+    right: Worksheet["filters"] | undefined,
+  ): boolean {
+    if (!left || !right) return left === right;
+    const leftBounds = normalizeBounds(left.range);
+    const rightBounds = normalizeBounds(right.range);
+    if (
+      leftBounds.topLeft.row !== rightBounds.topLeft.row
+      || leftBounds.topLeft.col !== rightBounds.topLeft.col
+      || leftBounds.bottomRight.row !== rightBounds.bottomRight.row
+      || leftBounds.bottomRight.col !== rightBounds.bottomRight.col
+    ) {
+      return false;
+    }
+
+    const leftKeys = Object.keys(left.criteria).sort((a, b) => Number(a) - Number(b));
+    const rightKeys = Object.keys(right.criteria).sort((a, b) => Number(a) - Number(b));
+    if (leftKeys.length !== rightKeys.length) return false;
+
+    return leftKeys.every((key, index) => {
+      if (key !== rightKeys[index]) return false;
+      return this.filterCriteriaEqual(left.criteria[Number(key)], right.criteria[Number(key)]);
+    });
+  }
+
+  private filterCriteriaEqual(
+    left: WorksheetFilterCriterion | undefined,
+    right: WorksheetFilterCriterion | undefined,
+  ): boolean {
+    if (!left || !right) return left === right;
+    if (left.type !== right.type) return false;
+    return "value" in left || "value" in right
+      ? "value" in left && "value" in right && left.value === right.value
+      : true;
+  }
+
+  private reapplyFiltersForDocument(document: Pick<SpreadsheetDocumentState, "sheets">): void {
+    for (const sheet of Object.values(document.sheets)) {
+      if (!sheet.filters) continue;
+      sheet.filteredRows = evaluateWorksheetFilter(sheet, sheet.filters);
+    }
   }
 
   private axisMapsEqual(
