@@ -9,3 +9,13 @@ Any change to engine logic (formulas, recalc, selection, editing, undo/redo, com
 ### Visual feedback
 
 For local UI screenshots, visual feedback, or real-browser validation in this repo, prefer the repo-local `msheet-bun-webview` skill under `.codex/skills/msheet-bun-webview/` instead of MCP browser tooling. Use `Bun.WebView`, `tests/webview/smoke.test.ts`, and the bundled capture helper for repo-local browser checks.
+
+### Localization
+
+Keep the three localization layers separate:
+
+- `locale`: spreadsheet semantics and formatting (dates, numbers, separators)
+- `functionLanguage`: formula vocabulary (`SUM` vs `SOMME`)
+- `displayLanguage`: app chrome/UI strings
+
+`displayLanguage` is a UI-level preference and should not be pushed down into the headless engine or workbook persistence.
