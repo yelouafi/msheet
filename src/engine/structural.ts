@@ -11,7 +11,7 @@ import type {
   WorksheetFilter,
   WorksheetFilterCriterion,
 } from "./core/types";
-import { cloneWorksheetFilter } from "./filters";
+import { cloneFilterCriterion, cloneWorksheetFilter } from "./filters";
 import { getFormulaInputParts } from "./formula/input";
 import { tokenize } from "./formula/tokenizer";
 import { TokenType } from "./formula/tokens";
@@ -601,7 +601,7 @@ function transformWorksheetFilter(
       ? transformCellIndex(col, edit)
       : col;
     if (nextCol === null) continue;
-    nextCriteria[nextCol] = { ...criterion };
+    nextCriteria[nextCol] = cloneFilterCriterion(criterion);
   }
 
   return {

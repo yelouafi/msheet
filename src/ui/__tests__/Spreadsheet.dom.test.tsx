@@ -1058,9 +1058,11 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(1, 1, "10");
       store.setCellInput(2, 0, "Closed");
       store.setCellInput(2, 1, "20");
-      store.setCellInput(3, 0, "Open");
+      store.setCellInput(3, 0, "Pending");
       store.setCellInput(3, 1, "30");
-      store.setSelection({ row: 0, col: 0 }, { row: 3, col: 1 });
+      store.setCellInput(4, 0, "Open");
+      store.setCellInput(4, 1, "40");
+      store.setSelection({ row: 0, col: 0 }, { row: 4, col: 1 });
     });
 
     rightClickCell(container, 2, 0);
@@ -1071,7 +1073,7 @@ describe("Spreadsheet DOM interactions", () => {
       const sheet = useSpreadsheetStore.getState().getActiveSheet();
       expect(sheet.filters?.range).toEqual({
         start: { row: 0, col: 0 },
-        end: { row: 3, col: 1 },
+        end: { row: 4, col: 1 },
       });
       expect(sheet.filters?.criteria).toEqual({});
       expect(within(container).getByTestId("filter-header-button-0")).toBeTruthy();
@@ -1079,18 +1081,30 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     await user.click(within(container).getByTestId("filter-header-button-0"));
-    menu = within(document.body).getByRole("menu", { name: "Filter options" });
-    await user.click(within(menu).getByRole("menuitemradio", { name: "Closed" }));
+    let filterDialog = within(document.body).getByRole("dialog", { name: "Filter Status" });
+    const search = within(filterDialog).getByRole("textbox", { name: "Search values for Status" });
+    await user.type(search, "pend");
+    expect(within(filterDialog).getByRole("checkbox", { name: /Pending/ })).toBeTruthy();
+    expect(within(filterDialog).queryByRole("checkbox", { name: /Closed/ })).toBeNull();
+
+    await user.clear(search);
+    await user.click(within(filterDialog).getByRole("button", { name: "Clear" }));
+    expect(within(filterDialog).getByRole("button", { name: "Apply" })).toHaveProperty("disabled", true);
+
+    await user.click(within(filterDialog).getByRole("button", { name: "Select all" }));
+    await user.click(within(filterDialog).getByRole("checkbox", { name: /Open/ }));
+    await user.click(within(filterDialog).getByRole("checkbox", { name: /Pending/ }));
+    await user.click(within(filterDialog).getByRole("button", { name: "Apply" }));
 
     await waitFor(() => {
       const sheet = useSpreadsheetStore.getState().getActiveSheet();
       expect(sheet.filters?.criteria[0]).toEqual({ type: "equals", value: "Closed" });
-      expect(sheet.filteredRows).toEqual({ 1: true, 3: true });
+      expect(sheet.filteredRows).toEqual({ 1: true, 3: true, 4: true });
     });
 
     await user.click(within(container).getByTestId("filter-header-button-0"));
-    menu = within(document.body).getByRole("menu", { name: "Filter options" });
-    await user.click(within(menu).getByRole("menuitem", { name: "Clear filter" }));
+    filterDialog = within(document.body).getByRole("dialog", { name: "Filter Status" });
+    await user.click(within(filterDialog).getByRole("button", { name: "Clear filter" }));
 
     await waitFor(() => {
       const sheet = useSpreadsheetStore.getState().getActiveSheet();

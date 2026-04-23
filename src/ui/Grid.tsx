@@ -1138,6 +1138,10 @@ export function Grid() {
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
+      if (gridRef.current && e.target instanceof Node && !gridRef.current.contains(e.target)) {
+        return;
+      }
+
       closeContextMenu();
       const state = useSpreadsheetStore.getState();
       if (state.handleGridKey({

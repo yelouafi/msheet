@@ -1,8 +1,39 @@
 import { cellKey } from "./core/cell-address";
 import { isError } from "./core/errors";
-import type { CellValue, Worksheet, WorksheetFilter, WorksheetFilterCriterion } from "./core/types";
+import type {
+  CellData,
+  CellValue,
+  Worksheet,
+  WorksheetFilter,
+  WorksheetFilterCriterion,
+  WorksheetFilterValue,
+} from "./core/types";
 import { isNumericValue, numericToApproxNumber } from "./numeric";
 import { normalizeBounds } from "./merge-model";
+
+export function criterionForCell(cell: CellData | undefined): WorksheetFilterCriterion {
+  if (!cell || (cell.input.trim() === "" && (cell.value === null || cell.value === ""))) {
+    return { type: "blank" };
+  }
+
+  if (cell.value === null || cell.value === "") {
+    return { type: "blank" };
+  }
+
+  if (typeof cell.value === "string" || typeof cell.value === "boolean") {
+    return { type: "equals", value: cell.value };
+  }
+
+  if (isNumericValue(cell.value)) {
+    return { type: "equals", value: numericToApproxNumber(cell.value) };
+  }
+
+  if (isError(cell.value)) {
+    return { type: "equals", value: cell.value.toString() };
+  }
+
+  return { type: "blank" };
+}
 
 export function cloneWorksheetFilter(filter: WorksheetFilter | undefined): WorksheetFilter | undefined {
   if (!filter) return undefined;
@@ -13,9 +44,53 @@ export function cloneWorksheetFilter(filter: WorksheetFilter | undefined): Works
       sheet: filter.range.sheet,
     },
     criteria: Object.fromEntries(
-      Object.entries(filter.criteria).map(([col, criterion]) => [col, { ...criterion }]),
+      Object.entries(filter.criteria).map(([col, criterion]) => [col, cloneFilterCriterion(criterion)]),
     ) as Record<number, WorksheetFilterCriterion>,
   };
+}
+
+export function cloneFilterCriterion(criterion: WorksheetFilterCriterion): WorksheetFilterCriterion {
+  return criterion.type === "oneOf"
+    ? {
+        type: "oneOf",
+        values: [...criterion.values],
+        includeBlank: criterion.includeBlank,
+      }
+    : { ...criterion };
+}
+
+export function getWorksheetFilterValueKey(value: WorksheetFilterValue): string {
+  return typeof value === "string"
+    ? `string:${value.toLowerCase()}`
+    : `${typeof value}:${String(value)}`;
+}
+
+export function getWorksheetFilterCriterionKey(criterion: WorksheetFilterCriterion): string {
+  switch (criterion.type) {
+    case "blank":
+    case "nonBlank":
+      return criterion.type;
+    case "equals":
+    case "notEquals":
+    case "contains":
+    case "notContains":
+      return `${criterion.type}:${getWorksheetFilterValueKey(criterion.value)}`;
+    case "greaterThan":
+    case "greaterThanOrEqual":
+    case "lessThan":
+    case "lessThanOrEqual":
+      return `${criterion.type}:${criterion.value}`;
+    case "oneOf":
+      return `oneOf:${criterion.values.map(getWorksheetFilterValueKey).join("|")}:blank=${criterion.includeBlank ? "1" : "0"}`;
+  }
+}
+
+export function worksheetFilterCriteriaEqual(
+  left: WorksheetFilterCriterion | undefined,
+  right: WorksheetFilterCriterion | undefined,
+): boolean {
+  if (!left || !right) return left === right;
+  return getWorksheetFilterCriterionKey(left) === getWorksheetFilterCriterionKey(right);
 }
 
 export function evaluateWorksheetFilter(sheet: Worksheet, filter: WorksheetFilter): Record<number, boolean> {
@@ -50,6 +125,11 @@ function matchesCriterion(value: CellValue, criterion: WorksheetFilterCriterion)
       return equalsCriterionValue(value, criterion.value);
     case "notEquals":
       return !equalsCriterionValue(value, criterion.value);
+    case "oneOf":
+      return (
+        (criterion.includeBlank && isBlankValue(value))
+        || criterion.values.some((candidate) => equalsCriterionValue(value, candidate))
+      );
     case "contains":
       return valueToText(value).includes(String(criterion.value).toLowerCase());
     case "notContains":
@@ -69,7 +149,7 @@ function isBlankValue(value: CellValue): boolean {
   return value === null || value === "";
 }
 
-function equalsCriterionValue(value: CellValue, criterionValue: string | number | boolean): boolean {
+function equalsCriterionValue(value: CellValue, criterionValue: WorksheetFilterValue): boolean {
   if (typeof criterionValue === "number") {
     const numeric = valueToNumber(value);
     return numeric !== null && numeric === criterionValue;

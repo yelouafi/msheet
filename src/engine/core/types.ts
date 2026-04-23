@@ -28,10 +28,12 @@ export interface NamedRange {
   end: CellCoord;
 }
 
+export type WorksheetFilterValue = string | number | boolean;
+
 export type WorksheetFilterCriterion =
   | {
       type: "equals" | "notEquals" | "contains" | "notContains";
-      value: string | number | boolean;
+      value: WorksheetFilterValue;
     }
   | {
       type: "blank" | "nonBlank";
@@ -39,6 +41,11 @@ export type WorksheetFilterCriterion =
   | {
       type: "greaterThan" | "greaterThanOrEqual" | "lessThan" | "lessThanOrEqual";
       value: number;
+    }
+  | {
+      type: "oneOf";
+      values: WorksheetFilterValue[];
+      includeBlank?: boolean;
     };
 
 export interface WorksheetFilter {

@@ -74,9 +74,20 @@ export type UiMessageKey =
   | "contextMenu.insertColumnsRight"
   | "contextMenu.deleteColumns"
   | "filterMenu.options"
+  | "filterMenu.optionsForColumn"
   | "filterMenu.columnButton"
   | "filterMenu.blanks"
   | "filterMenu.noValues"
+  | "filterMenu.searchLabel"
+  | "filterMenu.searchPlaceholder"
+  | "filterMenu.selectAll"
+  | "filterMenu.clearSelection"
+  | "filterMenu.cancel"
+  | "filterMenu.apply"
+  | "filterMenu.selectionSummary"
+  | "filterMenu.allValuesShown"
+  | "filterMenu.filteredSelectionReady"
+  | "filterMenu.noMatches"
   | "common.autoCurrent"
   | "common.none"
   | "common.space";
@@ -153,9 +164,20 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "contextMenu.insertColumnsRight": "Insert columns right",
     "contextMenu.deleteColumns": "Delete columns",
     "filterMenu.options": "Filter options",
+    "filterMenu.optionsForColumn": "Filter {{label}}",
     "filterMenu.columnButton": "Filter {{label}}",
     "filterMenu.blanks": "(Blanks)",
     "filterMenu.noValues": "No values",
+    "filterMenu.searchLabel": "Search values for {{label}}",
+    "filterMenu.searchPlaceholder": "Search values",
+    "filterMenu.selectAll": "Select all",
+    "filterMenu.clearSelection": "Clear",
+    "filterMenu.cancel": "Cancel",
+    "filterMenu.apply": "Apply",
+    "filterMenu.selectionSummary": "{{selected}} of {{total}} selected",
+    "filterMenu.allValuesShown": "All values will remain visible.",
+    "filterMenu.filteredSelectionReady": "Apply to update the visible rows.",
+    "filterMenu.noMatches": "No matching values",
     "common.autoCurrent": "Auto (currently {{value}})",
     "common.none": "none",
     "common.space": "space",
@@ -229,9 +251,20 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "contextMenu.insertColumnsRight": "Insérer des colonnes à droite",
     "contextMenu.deleteColumns": "Supprimer les colonnes",
     "filterMenu.options": "Options de filtre",
+    "filterMenu.optionsForColumn": "Filtrer {{label}}",
     "filterMenu.columnButton": "Filtrer {{label}}",
     "filterMenu.blanks": "(Vides)",
     "filterMenu.noValues": "Aucune valeur",
+    "filterMenu.searchLabel": "Rechercher des valeurs pour {{label}}",
+    "filterMenu.searchPlaceholder": "Rechercher des valeurs",
+    "filterMenu.selectAll": "Tout sélectionner",
+    "filterMenu.clearSelection": "Effacer",
+    "filterMenu.cancel": "Annuler",
+    "filterMenu.apply": "Appliquer",
+    "filterMenu.selectionSummary": "{{selected}} sur {{total}} sélectionné(s)",
+    "filterMenu.allValuesShown": "Toutes les valeurs resteront visibles.",
+    "filterMenu.filteredSelectionReady": "Appliquez pour mettre à jour les lignes visibles.",
+    "filterMenu.noMatches": "Aucune valeur correspondante",
     "common.autoCurrent": "Auto (actuellement {{value}})",
     "common.none": "aucun",
     "common.space": "espace",

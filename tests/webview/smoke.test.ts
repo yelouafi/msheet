@@ -839,21 +839,101 @@ test("shows filter header buttons for explicit filter ranges and applies a colum
     await waitForExpression(
       view,
       `(() => {
-        const menu = document.querySelector('[data-testid="filter-header-menu"]');
-        return String(menu instanceof HTMLElement && menu.textContent?.includes('Closed'));
+        const dialog = document.querySelector('[data-testid="filter-header-menu"]');
+        const search = document.querySelector('[data-testid="filter-header-menu-search"]');
+        return String(
+          dialog instanceof HTMLElement
+          && search instanceof HTMLInputElement
+          && dialog.getAttribute('role') === 'dialog'
+          && dialog.textContent?.includes('Closed')
+        );
       })()`,
       "true",
     );
 
     await view.evaluate(`(() => {
-      const item = Array.from(document.querySelectorAll('[role="menuitemradio"]'))
-        .find((node) => node instanceof HTMLElement && node.textContent?.includes('Closed'));
-      if (!(item instanceof HTMLElement)) {
-        throw new Error('Missing Closed filter option');
+      const input = document.querySelector('[data-testid="filter-header-menu-search"]');
+      if (!(input instanceof HTMLInputElement)) {
+        throw new Error('Missing filter search input');
       }
-      item.click();
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+      descriptor?.set?.call(input, 'clo');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
     })()`);
 
+    await waitForExpression(
+      view,
+      `(() => {
+        const dialog = document.querySelector('[data-testid="filter-header-menu"]');
+        return String(
+          dialog instanceof HTMLElement
+          && dialog.textContent?.includes('Closed')
+          && !dialog.textContent?.includes('Pending')
+        );
+      })()`,
+      "true",
+    );
+
+    await view.evaluate(`(() => {
+      const input = document.querySelector('[data-testid="filter-header-menu-search"]');
+      if (!(input instanceof HTMLInputElement)) {
+        throw new Error('Missing filter search input');
+      }
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+      descriptor?.set?.call(input, '');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+
+    await waitForExpression(
+      view,
+      `(() => {
+        const dialog = document.querySelector('[data-testid="filter-header-menu"]');
+        return String(
+          dialog instanceof HTMLElement
+          && dialog.textContent?.includes('Closed')
+          && dialog.textContent?.includes('Open')
+        );
+      })()`,
+      "true",
+    );
+
+    await view.evaluate(`(() => {
+      for (const node of document.querySelectorAll('[data-testid^="filter-header-menu-option-"]')) {
+        if (!(node instanceof HTMLElement)) continue;
+        const text = node.textContent ?? '';
+        const checkbox = node.querySelector('input[type="checkbox"]');
+        if (!(checkbox instanceof HTMLInputElement)) continue;
+        if (text.includes('Open') && checkbox.checked) {
+          checkbox.click();
+        }
+      }
+    })()`);
+
+    await waitForExpression(
+      view,
+      `(() => {
+        const options = [...document.querySelectorAll('[data-testid^="filter-header-menu-option-"]')];
+        const checked = options.filter((node) => {
+          if (!(node instanceof HTMLElement)) return false;
+          const checkbox = node.querySelector('input[type="checkbox"]');
+          return (
+            node.textContent?.includes('Closed')
+            && checkbox instanceof HTMLInputElement
+            && checkbox.checked
+          );
+        }).length;
+        const totalChecked = options.filter((node) => {
+          if (!(node instanceof HTMLElement)) return false;
+          const checkbox = node.querySelector('input[type="checkbox"]');
+          return checkbox instanceof HTMLInputElement && checkbox.checked;
+        }).length;
+
+        return String(checked === 1 && totalChecked === 1);
+      })()`,
+      "true",
+    );
+
+    await view.click('[data-testid="filter-header-menu-apply"]');
     await waitForExpression(
       view,
       `(() => {

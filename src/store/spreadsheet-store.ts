@@ -35,11 +35,11 @@ import {
   applyFormulaAutocompleteSuggestion,
   getFormulaAutocomplete,
 } from "../engine/formula/autocomplete";
+import { criterionForCell } from "../engine/filters";
 import { getSelectionBounds } from "../engine/selection/selection-model";
 import { areBoundsEqual, normalizeBounds, type RectBounds } from "../engine/merge-model";
 import type { DisplayLanguageSetting } from "../ui/display-language";
 import { normalizeDisplayLanguageSetting } from "../ui/display-language";
-import { criterionForCell } from "../filter-criteria";
 
 interface SelectedCellFilterRequest {
   bounds: RectBounds;

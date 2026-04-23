@@ -1,9 +1,12 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { cellKey, colToLetter } from "../engine/core/cell-address";
-import type { CellData, WorksheetFilterCriterion } from "../engine/core/types";
+import type { CellData } from "../engine/core/types";
+import {
+  criterionForCell,
+  getWorksheetFilterCriterionKey,
+} from "../engine/filters";
 import { getCellLayoutRect, type GridLayoutMetrics, type GridWindow } from "../engine/layout";
 import { normalizeBounds } from "../engine/merge-model";
-import { criterionForCell, getWorksheetFilterCriterionKey } from "../filter-criteria";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { ChevronDownIcon, FilterIcon } from "./icons";
 import { FilterHeaderMenu, type FilterHeaderOption } from "./FilterHeaderMenu";
@@ -19,6 +22,24 @@ interface FilterHeaderMenuState {
   col: number;
   x: number;
   y: number;
+  columnLabel: string;
+}
+
+function sortFilterOptions(options: FilterHeaderOption[]): FilterHeaderOption[] {
+  const collator = new Intl.Collator(undefined, {
+    numeric: true,
+    sensitivity: "base",
+  });
+
+  return [...options].sort((left, right) => {
+    const leftBlank = left.criterion.type === "blank";
+    const rightBlank = right.criterion.type === "blank";
+    if (leftBlank !== rightBlank) {
+      return leftBlank ? 1 : -1;
+    }
+
+    return collator.compare(left.label, right.label);
+  });
 }
 
 export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
@@ -78,44 +99,48 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
     }
 
     return entries;
-  }, [filterBounds, layout, resolveDisplayText, sheet?.cells, sheet?.filters?.criteria, visibleWindow.colEnd, visibleWindow.colStart]);
+  }, [
+    filterBounds,
+    layout,
+    resolveDisplayText,
+    sheet?.cells,
+    sheet?.filters?.criteria,
+    visibleWindow.colEnd,
+    visibleWindow.colStart,
+  ]);
 
   const menuOptions = useMemo(() => {
     if (!sheet?.filters || !filterBounds || !menu) return [];
 
-    const seen = new Set<string>();
-    const options: FilterHeaderOption[] = [];
+    const optionsByKey = new Map<string, FilterHeaderOption>();
     for (let row = filterBounds.topLeft.row + 1; row <= filterBounds.bottomRight.row; row += 1) {
       const cell = sheet.cells[cellKey(row, menu.col)];
       const criterion = criterionForCell(cell);
       const key = getWorksheetFilterCriterionKey(criterion);
-      if (seen.has(key)) continue;
-      seen.add(key);
+      const existing = optionsByKey.get(key);
+      if (existing) {
+        existing.count += 1;
+        continue;
+      }
 
-      const label = criterion.type === "blank"
-        ? t("filterMenu.blanks")
-        : resolveDisplayText(cell) || (
-          "value" in criterion
-            ? String(criterion.value)
-            : t("filterMenu.blanks")
-        );
-
-      options.push({
+      optionsByKey.set(key, {
         key,
-        label,
+        label: criterion.type === "blank"
+          ? t("filterMenu.blanks")
+          : resolveDisplayText(cell) || ("value" in criterion ? String(criterion.value) : t("filterMenu.blanks")),
+        count: 1,
         criterion,
       });
     }
 
-    return options;
+    return sortFilterOptions([...optionsByKey.values()]);
   }, [filterBounds, menu, resolveDisplayText, sheet?.cells, sheet?.filters, t]);
 
   if (!filterBounds || !sheet?.filters) {
     return null;
   }
 
-  const activeCriterion: WorksheetFilterCriterion | undefined =
-    menu ? sheet.filters.criteria[menu.col] : undefined;
+  const activeCriterion = menu ? sheet.filters.criteria[menu.col] : undefined;
 
   return (
     <>
@@ -156,6 +181,7 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
                       col: entry.col,
                       x: rect.left,
                       y: rect.bottom + 4,
+                      columnLabel: entry.headerLabel,
                     });
               }}
             >
@@ -171,13 +197,18 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
       </div>
       {menu ? (
         <FilterHeaderMenu
+          key={menu.col}
           x={menu.x}
           y={menu.y}
+          columnLabel={menu.columnLabel}
           options={menuOptions}
           activeCriterion={activeCriterion}
-          canClearFilter={!!activeCriterion}
-          onSelectCriterion={(criterion) => {
-            useSpreadsheetStore.getState().setFilterColumnCriterion(menu.col, criterion);
+          onApplyCriterion={(criterion) => {
+            if (criterion) {
+              useSpreadsheetStore.getState().setFilterColumnCriterion(menu.col, criterion);
+            } else {
+              useSpreadsheetStore.getState().clearFilterColumn(menu.col);
+            }
           }}
           onClearFilter={() => {
             useSpreadsheetStore.getState().clearFilterColumn(menu.col);

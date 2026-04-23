@@ -414,6 +414,53 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(restoredEngine.getState().sheets[restoredSheetId].filteredRows).toEqual({ 2: true });
   });
 
+  it("persists multi-select value-list filters", () => {
+    let persistedState: PersistedState | null = null;
+    const persistence = {
+      load: (): PersistedState | null => persistedState,
+      save: (state: PersistedState) => {
+        persistedState = JSON.parse(JSON.stringify(state)) as PersistedState;
+      },
+    };
+
+    const persistedEngine = new SpreadsheetEngine({
+      persistence,
+      rows: 20,
+      cols: 10,
+    });
+    const persistedSheetId = firstSheetId(persistedEngine);
+    persistedEngine.setCellInput(persistedSheetId, 0, 0, "Status");
+    persistedEngine.setCellInput(persistedSheetId, 1, 0, "Open");
+    persistedEngine.setCellInput(persistedSheetId, 2, 0, "Closed");
+    persistedEngine.setCellInput(persistedSheetId, 3, 0, "Pending");
+
+    expect(persistedEngine.applyRangeFilter(
+      persistedSheetId,
+      {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 3, col: 0 },
+      },
+      { 0: { type: "oneOf", values: ["Closed", "Open"] } },
+    )).toBe(true);
+
+    const savedState = persistence.load();
+    if (!savedState) {
+      throw new Error("Expected persisted state to be saved");
+    }
+    expect(savedState.sheets[persistedSheetId].filters?.criteria[0]).toEqual({
+      type: "oneOf",
+      values: ["Closed", "Open"],
+    });
+
+    const restoredEngine = new SpreadsheetEngine({
+      persistence,
+      rows: 20,
+      cols: 10,
+    });
+    const restoredSheetId = firstSheetId(restoredEngine);
+    expect(restoredEngine.getState().sheets[restoredSheetId].filteredRows).toEqual({ 3: true });
+  });
+
   it("persists locale with the document settings", () => {
     let persistedState: PersistedState | null = null;
     const persistence = {
@@ -5109,6 +5156,18 @@ describe("SpreadsheetEngine document commands", () => {
       },
     )).toBe(true);
     expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true, 3: true });
+
+    expect(engine.applyRangeFilter(
+      sheetId,
+      {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 3, col: 1 },
+      },
+      {
+        0: { type: "oneOf", values: ["Beta"], includeBlank: true },
+      },
+    )).toBe(true);
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 1: true });
   });
 
   it("adds, removes, and renames sheets", () => {

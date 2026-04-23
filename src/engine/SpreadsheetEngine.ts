@@ -18,6 +18,8 @@ import {
 import {
   cloneWorksheetFilter,
   evaluateWorksheetFilter,
+  getWorksheetFilterValueKey,
+  worksheetFilterCriteriaEqual,
 } from "./filters";
 import {
   mergeCellFormats,
@@ -1376,6 +1378,24 @@ export class SpreadsheetEngine {
         return Number.isFinite(criterion.value)
           ? { type: criterion.type, value: criterion.value }
           : null;
+      case "oneOf": {
+        const normalizedValues = criterion.values
+          .filter((value) => typeof value !== "number" || Number.isFinite(value))
+          .sort((left, right) => getWorksheetFilterValueKey(left).localeCompare(getWorksheetFilterValueKey(right)));
+
+        const dedupedValues = normalizedValues.filter((value, index) =>
+          index === 0 || getWorksheetFilterValueKey(value) !== getWorksheetFilterValueKey(normalizedValues[index - 1]),
+        );
+        if (dedupedValues.length === 0 && !criterion.includeBlank) {
+          return null;
+        }
+
+        return {
+          type: "oneOf",
+          values: dedupedValues,
+          includeBlank: criterion.includeBlank ? true : undefined,
+        };
+      }
     }
   }
 
@@ -1409,11 +1429,7 @@ export class SpreadsheetEngine {
     left: WorksheetFilterCriterion | undefined,
     right: WorksheetFilterCriterion | undefined,
   ): boolean {
-    if (!left || !right) return left === right;
-    if (left.type !== right.type) return false;
-    return "value" in left || "value" in right
-      ? "value" in left && "value" in right && left.value === right.value
-      : true;
+    return worksheetFilterCriteriaEqual(left, right);
   }
 
   private reapplyFiltersForDocument(document: Pick<SpreadsheetDocumentState, "sheets">): void {

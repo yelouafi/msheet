@@ -285,6 +285,38 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true });
   });
 
+  it("applies multi-select value-list filters through the engine model", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Status");
+    engine.setCellInput(sheetId, 1, 0, "Open");
+    engine.setCellInput(sheetId, 2, 0, "Closed");
+    engine.setCellInput(sheetId, 3, 0, "Pending");
+    engine.setCellInput(sheetId, 4, 0, "");
+
+    expect(session.applyRangeFilter(
+      normalizeBounds({
+        start: { row: 0, col: 0 },
+        end: { row: 4, col: 0 },
+      }),
+      { 0: { type: "oneOf", values: ["Open", "Closed"], includeBlank: true } },
+    )).toBe(true);
+
+    const sheet = engine.getState().sheets[sheetId];
+    expect(sheet.filters?.criteria[0]).toEqual({
+      type: "oneOf",
+      values: ["Closed", "Open"],
+      includeBlank: true,
+    });
+    expect(sheet.filteredRows).toEqual({ 3: true });
+
+    session.undo();
+    expect(engine.getState().sheets[sheetId].filters).toBeUndefined();
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({});
+
+    session.redo();
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 3: true });
+  });
+
   it("clears range filters without unhiding manually hidden rows", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "Status");
