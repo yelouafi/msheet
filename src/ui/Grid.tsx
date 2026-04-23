@@ -6,6 +6,7 @@ import { CellEditor } from "./CellEditor";
 import { ClipboardOverlay } from "./ClipboardOverlay";
 import { FillHandleOverlay } from "./FillHandleOverlay";
 import { RefHighlightOverlay } from "./RefHighlightOverlay";
+import { GridContextMenu } from "./GridContextMenu";
 import { ColumnHeaderCanvas, CornerHeaderCanvas, RowHeaderCanvas } from "./HeaderCanvas";
 import { SheetCanvas } from "./SheetCanvas";
 import { ColumnHeaderCell } from "./ColumnHeader";
@@ -41,6 +42,8 @@ import {
   getCellWrapStyle,
 } from "./cell-text-layout";
 import { useDocumentFontVersion } from "./use-document-font-version";
+import { executeCopyCommand, executeCutCommand, executePasteCommand } from "./clipboard-commands";
+import { isCellSelected } from "../engine/selection/selection-model";
 
 const MIN_COL_WIDTH = 30;
 
@@ -64,6 +67,11 @@ interface ResizePreview {
 interface MeasuredSize {
   width: number;
   height: number;
+}
+
+interface GridContextMenuState {
+  x: number;
+  y: number;
 }
 
 function restoreEditorFocus(target: Element | null) {
@@ -98,12 +106,15 @@ export function Grid() {
   const [fillPreview, setFillPreview] = useState<AutofillPlan | null>(null);
   const [isFillDragging, setIsFillDragging] = useState(false);
   const [resizePreview, setResizePreview] = useState<ResizePreview | null>(null);
+  const [contextMenu, setContextMenu] = useState<GridContextMenuState | null>(null);
   const activeSheetId = useSpreadsheetStore((s) => s.activeSheetId);
   const locale = useSpreadsheetStore((s) => s.locale);
   const functionLanguage = useSpreadsheetStore((s) => s.functionLanguage);
   const dateOrderPreference = useSpreadsheetStore((s) => s.dateOrderPreference);
   const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
   const thousandsSeparator = useSpreadsheetStore((s) => s.thousandsSeparator);
+  const clipboard = useSpreadsheetStore((s) => s.clipboard);
+  const clipboardMode = useSpreadsheetStore((s) => s.clipboardMode);
   const activeSheetCellsKey = useSpreadsheetStore((s) =>
     JSON.stringify(s.sheets[s.activeSheetId]?.cells ?? {}),
   );
@@ -133,6 +144,7 @@ export function Grid() {
   );
 
   const rowKey = useCallback((sheetId: string, row: number) => `${sheetId}:${row}`, []);
+  const closeContextMenu = useCallback(() => setContextMenu(null), []);
 
   const clampResizeSize = useCallback((axis: ResizeAxis, size: number) => {
     const minSize = axis === "column" ? MIN_COL_WIDTH : MIN_ROW_HEIGHT;
@@ -630,6 +642,7 @@ export function Grid() {
     (e: React.PointerEvent<HTMLDivElement>) => {
       if (!e.isPrimary) return;
       if (e.pointerType === "mouse" && e.button !== 0) return;
+      closeContextMenu();
 
       const coord = getCellFromPoint(e.clientX, e.clientY);
       if (!coord) return;
@@ -655,7 +668,7 @@ export function Grid() {
 
       isDragging.current = true;
     },
-    [getCellFromPoint],
+    [closeContextMenu, getCellFromPoint],
   );
 
   const releasePointerCapture = useCallback((target: HTMLDivElement, pointerId: number) => {
@@ -883,15 +896,37 @@ export function Grid() {
 
   const handleDoubleClick = useCallback(
     (e: React.MouseEvent) => {
+      closeContextMenu();
       const coord = getCellFromPoint(e.clientX, e.clientY);
       if (!coord) return;
       useSpreadsheetStore.getState().doubleClickCell(coord);
     },
-    [getCellFromPoint],
+    [closeContextMenu, getCellFromPoint],
   );
+
+  const handleContextMenu = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    const state = useSpreadsheetStore.getState();
+    if (state.editingCell || state.isFormulaMode()) {
+      return;
+    }
+
+    const coord = getCellFromPoint(e.clientX, e.clientY);
+    if (!coord) return;
+
+    e.preventDefault();
+
+    if (!isCellSelected(state.selection, coord.row, coord.col)) {
+      state.setActiveCell(coord);
+    }
+
+    state.focusGrid();
+    gridRef.current?.focus();
+    setContextMenu({ x: e.clientX, y: e.clientY });
+  }, [getCellFromPoint]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
+      closeContextMenu();
       const state = useSpreadsheetStore.getState();
       if (state.handleGridKey({
         key: e.key,
@@ -903,10 +938,11 @@ export function Grid() {
         e.preventDefault();
       }
     },
-    [],
+    [closeContextMenu],
   );
 
   const handleCopy = useCallback((e: React.ClipboardEvent<HTMLDivElement>) => {
+    closeContextMenu();
     const state = useSpreadsheetStore.getState();
     if (state.editingCell) return;
 
@@ -924,9 +960,10 @@ export function Grid() {
     }
 
     e.preventDefault();
-  }, []);
+  }, [closeContextMenu]);
 
   const handleCut = useCallback((e: React.ClipboardEvent<HTMLDivElement>) => {
+    closeContextMenu();
     const state = useSpreadsheetStore.getState();
     if (state.editingCell) return;
 
@@ -944,9 +981,10 @@ export function Grid() {
     }
 
     e.preventDefault();
-  }, []);
+  }, [closeContextMenu]);
 
   const handlePaste = useCallback((e: React.ClipboardEvent<HTMLDivElement>) => {
+    closeContextMenu();
     const state = useSpreadsheetStore.getState();
     if (state.editingCell) return;
 
@@ -970,7 +1008,7 @@ export function Grid() {
 
     state.paste();
     e.preventDefault();
-  }, []);
+  }, [closeContextMenu]);
 
   // Refocus grid when editing ends
   const editingCell = useSpreadsheetStore((s) => s.editingCell);
@@ -1090,6 +1128,7 @@ export function Grid() {
           className="relative select-none"
           onPointerDown={handlePointerDown}
           onDoubleClick={handleDoubleClick}
+          onContextMenu={handleContextMenu}
           style={{
             touchAction: "none",
             width: `${layout.width}px`,
@@ -1111,6 +1150,18 @@ export function Grid() {
           <ClipboardOverlay layout={layout} />
           <RefHighlightOverlay layout={layout} />
           <CellEditor layout={layout} />
+          {contextMenu ? (
+            <GridContextMenu
+              x={contextMenu.x}
+              y={contextMenu.y}
+              canPasteSpecial={!!clipboard && !!clipboardMode}
+              onClose={closeContextMenu}
+              onCopy={() => executeCopyCommand(useSpreadsheetStore.getState())}
+              onCut={() => executeCutCommand(useSpreadsheetStore.getState())}
+              onPaste={() => executePasteCommand(useSpreadsheetStore.getState())}
+              onPasteSpecial={(mode) => useSpreadsheetStore.getState().pasteSpecial(mode)}
+            />
+          ) : null}
         </div>
       </div>
       {resizePreview && gridRect ? (

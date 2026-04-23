@@ -45,6 +45,7 @@ export type UiMessageKey =
   | "autocomplete.function"
   | "autocomplete.name"
   | "autocomplete.suggestions"
+  | "contextMenu.cellActions"
   | "common.autoCurrent"
   | "common.none"
   | "common.space";
@@ -92,6 +93,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "autocomplete.function": "Function",
     "autocomplete.name": "Name",
     "autocomplete.suggestions": "Formula suggestions",
+    "contextMenu.cellActions": "Cell actions",
     "common.autoCurrent": "Auto (currently {{value}})",
     "common.none": "none",
     "common.space": "space",
@@ -136,6 +138,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "autocomplete.function": "Fonction",
     "autocomplete.name": "Nom",
     "autocomplete.suggestions": "Suggestions de formules",
+    "contextMenu.cellActions": "Actions de cellule",
     "common.autoCurrent": "Auto (actuellement {{value}})",
     "common.none": "aucun",
     "common.space": "espace",

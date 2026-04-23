@@ -460,6 +460,18 @@ function clickCell(container: HTMLElement, row: number, col: number) {
   });
 }
 
+function rightClickCell(container: HTMLElement, row: number, col: number) {
+  const surface = getGridSurface(container);
+  const clientX = ROW_HEADER_WIDTH + (col * DEFAULT_COL_WIDTH) + 10;
+  const clientY = COL_HEADER_HEIGHT + (row * DEFAULT_ROW_HEIGHT) + 6;
+  fireEvent.contextMenu(surface, {
+    clientX,
+    clientY,
+    button: 2,
+    buttons: 2,
+  });
+}
+
 async function chooseBorderStroke(
   container: HTMLElement,
   user: ReturnType<typeof userEvent.setup>,
@@ -569,6 +581,42 @@ describe("Spreadsheet DOM interactions", () => {
     expect(document.activeElement).toBe(formulaBarInput);
     expect(formulaBarInput.value).toBe("=A1+");
     expect(useSpreadsheetStore.getState().editValue).toBe("=A1+");
+  });
+
+  it("shows a cell context menu with cut copy paste and paste special actions", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "en" });
+    mockGridLayout();
+
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      useSpreadsheetStore.getState().setCellInput(0, 0, "=1+1");
+    });
+
+    rightClickCell(container, 0, 0);
+    let menu = within(document.body).getByRole("menu", { name: "Cell actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Copy" }));
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().clipboardMode).toBe("copy");
+    });
+
+    rightClickCell(container, 0, 1);
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().selection.activeCell).toEqual({ row: 0, col: 1 });
+    });
+
+    menu = within(document.body).getByRole("menu", { name: "Cell actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Paste special" }));
+    await user.click(within(menu).getByRole("menuitem", { name: "Values" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.cells["0,0"]?.input).toBe("=1+1");
+      expect(sheet.cells["0,1"]?.input).toBe("2");
+    });
+
+    expect(within(document.body).queryByTestId("grid-context-menu")).toBeNull();
   });
 
   it("keeps localized semicolon formulas intact when clicking refs from the formula bar", async () => {

@@ -53,6 +53,7 @@ import {
 import type { SpreadsheetSettings } from "../engine/settings";
 import type { DisplayLanguageSetting } from "./display-language";
 import { resolveDisplayLanguage } from "./display-language";
+import { executeCopyCommand, executeCutCommand, executePasteCommand } from "./clipboard-commands";
 import { formatCellDisplay } from "./cell-display";
 import { CELL_TEXT_SIZE } from "./cell-text-layout";
 import { getResolvedUiLanguageLabel, getResolvedUiLanguageName, getUiMessage, useUiStrings } from "./ui-i18n";
@@ -141,12 +142,7 @@ export function Toolbar() {
   const editingCell = useSpreadsheetStore((s) => s.editingCell);
   const clipboard = useSpreadsheetStore((s) => s.clipboard);
   const clipboardMode = useSpreadsheetStore((s) => s.clipboardMode);
-  const copy = useSpreadsheetStore((s) => s.copy);
-  const cut = useSpreadsheetStore((s) => s.cut);
-  const paste = useSpreadsheetStore((s) => s.paste);
-  const pasteText = useSpreadsheetStore((s) => s.pasteText);
   const pasteSpecial = useSpreadsheetStore((s) => s.pasteSpecial);
-  const copySelectionAsTSV = useSpreadsheetStore((s) => s.copySelectionAsTSV);
   const clearSelectedFormatting = useSpreadsheetStore((s) => s.clearSelectedFormatting);
   const formatSelectedCells = useSpreadsheetStore((s) => s.formatSelectedCells);
   const nextBorderColor = useSpreadsheetStore((s) => s.nextBorderColor);
@@ -258,35 +254,16 @@ export function Toolbar() {
   });
   const hasClipboard = !!clipboard && !!clipboardMode;
 
-  const writeSelectionToClipboard = () => {
-    const text = copySelectionAsTSV();
-    if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) return;
-    void navigator.clipboard.writeText(text).catch(() => {});
-  };
-
   const handleCopyCommand = () => {
-    copy();
-    writeSelectionToClipboard();
+    executeCopyCommand(useSpreadsheetStore.getState());
   };
 
   const handleCutCommand = () => {
-    cut();
-    writeSelectionToClipboard();
+    executeCutCommand(useSpreadsheetStore.getState());
   };
 
   const handlePasteCommand = () => {
-    if (hasClipboard) {
-      paste();
-      return;
-    }
-    if (typeof navigator === "undefined" || !navigator.clipboard?.readText) return;
-    void navigator.clipboard.readText()
-      .then((text) => {
-        if (text !== "") {
-          pasteText(text);
-        }
-      })
-      .catch(() => {});
+    executePasteCommand(useSpreadsheetStore.getState());
   };
 
   return (

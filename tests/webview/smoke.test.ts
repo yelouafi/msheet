@@ -134,6 +134,30 @@ async function waitForActiveCellLabel(
   );
 }
 
+async function selectCellFromNameBox(view: Bun.WebView, label: string): Promise<void> {
+  await view.evaluate(`(() => {
+      const input = document.querySelector('input[data-testid="active-cell-label"]');
+      if (!(input instanceof HTMLInputElement)) {
+        throw new Error("Missing name box");
+      }
+
+      input.focus();
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+      descriptor?.set?.call(input, ${JSON.stringify(label)});
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+
+      const init = {
+        key: 'Enter',
+        code: 'Enter',
+        bubbles: true,
+        cancelable: true,
+      };
+      input.dispatchEvent(new KeyboardEvent('keydown', init));
+      input.dispatchEvent(new KeyboardEvent('keyup', init));
+    })()`);
+  await waitForActiveCellLabel(view, label);
+}
+
 async function pressKey(view: Bun.WebView, key: string): Promise<void> {
   await view.evaluate(`(() => {
       const target = document.activeElement;
@@ -179,6 +203,52 @@ async function clickCell(view: Bun.WebView, row: number, col: number): Promise<v
       document.dispatchEvent(new PointerEvent("pointerup", {
         ...pointerInit,
         buttons: 0,
+      }));
+    })()`);
+}
+
+async function rightClickCell(view: Bun.WebView, row: number, col: number): Promise<void> {
+  await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-surface"]');
+      if (!(grid instanceof HTMLElement)) {
+        throw new Error("Missing grid surface");
+      }
+
+      const rect = grid.getBoundingClientRect();
+      const clientX = Math.round(rect.left + ${(col * DEFAULT_COL_WIDTH) + (DEFAULT_COL_WIDTH / 2)});
+      const clientY = Math.round(rect.top + ${(row * DEFAULT_ROW_HEIGHT) + (DEFAULT_ROW_HEIGHT / 2)});
+      grid.dispatchEvent(new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY,
+        button: 2,
+        buttons: 2,
+      }));
+    })()`);
+}
+
+async function rightClickActiveSelection(view: Bun.WebView): Promise<void> {
+  await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-surface"]');
+      const outline = document.querySelector('[data-testid="selection-outline"]');
+      if (!(grid instanceof HTMLElement)) {
+        throw new Error("Missing grid surface");
+      }
+      if (!(outline instanceof HTMLElement)) {
+        throw new Error("Missing selection outline");
+      }
+
+      const rect = outline.getBoundingClientRect();
+      const clientX = Math.round(rect.left + (rect.width / 2));
+      const clientY = Math.round(rect.top + (rect.height / 2));
+      grid.dispatchEvent(new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY,
+        button: 2,
+        buttons: 2,
       }));
     })()`);
 }
@@ -397,6 +467,95 @@ test("loads the spreadsheet and handles basic real-browser interactions", async 
     const screenshotPath = await captureFailure(view, "webview-smoke-failure");
     throw new Error(
       `Bun WebView smoke test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
+test("shows a grid context menu with clipboard actions", async () => {
+  await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+
+    await view.evaluate(`(() => {
+      localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
+
+      const raw = localStorage.getItem('msheet-data');
+      const data = raw
+        ? JSON.parse(raw)
+        : {
+            sheets: {
+              sheet_1: {
+                id: 'sheet_1',
+                name: 'Sheet1',
+                cells: {},
+                borderEdges: {},
+                merges: {},
+                columnWidths: {},
+                rowHeights: {},
+              },
+            },
+            sheetOrder: ['sheet_1'],
+          };
+      const sheetId = data.sheetOrder?.[0];
+      if (!sheetId || !data.sheets?.[sheetId]) {
+        throw new Error('Missing default sheet');
+      }
+
+      data.sheets[sheetId].cells['0,0'] = {
+        input: '=1+1',
+        value: null,
+      };
+      localStorage.setItem('msheet-data', JSON.stringify(data));
+    })()`);
+
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="grid-surface"]'))`,
+      "true",
+    );
+
+    await selectCellFromNameBox(view, "A1");
+    await view.click('button[aria-label="Copy"]');
+
+    await selectCellFromNameBox(view, "B1");
+    await rightClickActiveSelection(view);
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="grid-context-menu"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const menu = document.querySelector('[data-testid="grid-context-menu"]');
+        const pasteSpecial = document.querySelector('[data-testid="grid-context-menu-paste-special-trigger"]');
+        if (!(menu instanceof HTMLElement) || !(pasteSpecial instanceof HTMLButtonElement)) {
+          return 'false';
+        }
+        return String(
+          menu.textContent?.includes('Cut')
+          && menu.textContent?.includes('Copy')
+          && menu.textContent?.includes('Paste')
+          && menu.textContent?.includes('Paste special')
+          && !pasteSpecial.disabled
+        );
+      })()`,
+      "true",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-grid-context-menu-failure");
+    throw new Error(
+      `Bun WebView grid context menu test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
     );
   }
 }, 20_000);
