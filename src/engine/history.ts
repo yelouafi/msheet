@@ -34,6 +34,7 @@ export function cloneSheets(sheets: Record<string, Worksheet>): Record<string, W
       rowHeights: { ...sheet.rowHeights },
       hiddenColumns: { ...(sheet.hiddenColumns ?? {}) },
       hiddenRows: { ...(sheet.hiddenRows ?? {}) },
+      filteredRows: { ...(sheet.filteredRows ?? {}) },
     };
     for (const [key, cell] of Object.entries(result[id].cells)) {
       result[id].cells[key] = {

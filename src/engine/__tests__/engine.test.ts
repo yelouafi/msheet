@@ -325,6 +325,45 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(restoredEngine.getCustomColors()).toEqual(["#123456", "#abcdef"]);
   });
 
+  it("persists manual and filter-hidden row visibility with the document", () => {
+    let persistedState: PersistedState | null = null;
+    const persistence = {
+      load: (): PersistedState | null => persistedState,
+      save: (state: PersistedState) => {
+        persistedState = JSON.parse(JSON.stringify(state)) as PersistedState;
+      },
+    };
+
+    const persistedEngine = new SpreadsheetEngine({
+      persistence,
+      rows: 20,
+      cols: 10,
+    });
+    const persistedSheetId = firstSheetId(persistedEngine);
+
+    expect(persistedEngine.hideRows(persistedSheetId, 2)).toBe(true);
+    expect(persistedEngine.setFilteredRows(persistedSheetId, [4, 6])).toBe(true);
+
+    const savedState = persistence.load();
+    expect(savedState).not.toBeNull();
+    if (!savedState) {
+      throw new Error("Expected persisted state to be saved");
+    }
+    expect(savedState.sheets[persistedSheetId].hiddenRows?.[2]).toBe(true);
+    expect(savedState.sheets[persistedSheetId].filteredRows?.[4]).toBe(true);
+
+    const restoredEngine = new SpreadsheetEngine({
+      persistence,
+      rows: 20,
+      cols: 10,
+    });
+    const restoredSheetId = firstSheetId(restoredEngine);
+
+    expect(restoredEngine.isRowManuallyHidden(restoredSheetId, 2)).toBe(true);
+    expect(restoredEngine.isRowFiltered(restoredSheetId, 4)).toBe(true);
+    expect(restoredEngine.isRowHidden(restoredSheetId, 4)).toBe(true);
+  });
+
   it("persists locale with the document settings", () => {
     let persistedState: PersistedState | null = null;
     const persistence = {
@@ -4966,6 +5005,16 @@ describe("SpreadsheetEngine document commands", () => {
     engine.setRowHeight(sheetId, 2, MIN_ROW_HEIGHT - 5);
 
     expect(engine.getSheet(sheetId)?.rowHeights[2]).toBe(MIN_ROW_HEIGHT);
+  });
+
+  it("does not manually hide the last effectively visible row", () => {
+    const filteredRows = Array.from({ length: 20 }, (_, row) => row)
+      .filter((row) => row !== 3);
+
+    expect(engine.setFilteredRows(sheetId, filteredRows)).toBe(true);
+
+    expect(engine.hideRows(sheetId, 3)).toBe(false);
+    expect(engine.getState().sheets[sheetId].hiddenRows?.[3]).toBeUndefined();
   });
 
   it("adds, removes, and renames sheets", () => {

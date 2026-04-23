@@ -16,7 +16,10 @@ import {
 import { useSpreadsheetStore } from "../../store/spreadsheet-store";
 
 type SheetLayoutSource =
-  Pick<Worksheet, "columnWidths" | "rowHeights" | "hiddenColumns" | "hiddenRows">
+  Pick<
+    Worksheet,
+    "columnWidths" | "rowHeights" | "hiddenColumns" | "hiddenRows" | "filteredRows"
+  >
   | null
   | undefined;
 
@@ -31,13 +34,18 @@ export function buildSheetLayoutMetrics(
   cols: number,
   sheet: SheetLayoutSource,
 ): GridLayoutMetrics {
+  const effectiveHiddenRows = {
+    ...(sheet?.hiddenRows ?? {}),
+    ...(sheet?.filteredRows ?? {}),
+  };
+
   return buildGridLayoutMetrics({
     rows,
     cols,
     columnWidths: sheet?.columnWidths,
     rowHeights: sheet?.rowHeights,
     hiddenColumns: sheet?.hiddenColumns,
-    hiddenRows: sheet?.hiddenRows,
+    hiddenRows: effectiveHiddenRows,
     defaultColumnWidth: DEFAULT_COL_WIDTH,
     defaultRowHeight: DEFAULT_ROW_HEIGHT,
   });
@@ -59,6 +67,9 @@ export function useActiveSheetLayoutMetrics(): GridLayoutMetrics {
   const hiddenRowsKey = useSpreadsheetStore((s) =>
     JSON.stringify(s.sheets[s.activeSheetId]?.hiddenRows ?? {}),
   );
+  const filteredRowsKey = useSpreadsheetStore((s) =>
+    JSON.stringify(s.sheets[s.activeSheetId]?.filteredRows ?? {}),
+  );
 
   return useMemo(
     () => buildSheetLayoutMetrics(rows, cols, {
@@ -66,8 +77,9 @@ export function useActiveSheetLayoutMetrics(): GridLayoutMetrics {
       rowHeights: JSON.parse(rowHeightsKey) as Record<number, number>,
       hiddenColumns: JSON.parse(hiddenColumnsKey) as Record<number, boolean>,
       hiddenRows: JSON.parse(hiddenRowsKey) as Record<number, boolean>,
+      filteredRows: JSON.parse(filteredRowsKey) as Record<number, boolean>,
     }),
-    [activeSheetId, cols, columnWidthsKey, hiddenColumnsKey, hiddenRowsKey, rowHeightsKey, rows],
+    [activeSheetId, cols, columnWidthsKey, filteredRowsKey, hiddenColumnsKey, hiddenRowsKey, rowHeightsKey, rows],
   );
 }
 

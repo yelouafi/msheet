@@ -741,8 +741,13 @@ export class SpreadsheetSession {
   private getHiddenAxisMap(
     axis: "row" | "column",
     sheetId: string = this.state.activeSheetId,
+    mode: "effective" | "manual" = "effective",
   ): Record<number, boolean> {
     const sheet = this.engine.getSheet(sheetId);
+    if (axis === "row" && mode === "effective") {
+      return this.engine.getEffectiveHiddenRows(sheetId);
+    }
+
     return axis === "row"
       ? (sheet?.hiddenRows ?? {})
       : (sheet?.hiddenColumns ?? {});
@@ -816,10 +821,11 @@ export class SpreadsheetSession {
     start: number,
     end: number,
     sheetId: string = this.state.activeSheetId,
+    mode: "effective" | "manual" = "effective",
   ): Array<{ start: number; count: number }> {
     const { rows, cols } = this.engine.getState().config;
     const limit = axis === "row" ? rows : cols;
-    const hiddenMap = this.getHiddenAxisMap(axis, sheetId);
+    const hiddenMap = this.getHiddenAxisMap(axis, sheetId, mode);
     const segments: Array<{ start: number; count: number }> = [];
 
     let beforeStart = start - 1;
@@ -1941,6 +1947,8 @@ export class SpreadsheetSession {
       "row",
       rowBounds.topLeft.row,
       rowBounds.bottomRight.row,
+      this.state.activeSheetId,
+      "manual",
     );
     if (segments.length === 0) return false;
 

@@ -218,6 +218,41 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
   });
 
+  it("restores manual row visibility through undo and redo", () => {
+    const sheetId = activeSheetId(session);
+    session.setSelection({ row: 2, col: 0 }, { row: 2, col: 9 });
+
+    expect(session.hideRows()).toBe(true);
+    expect(engine.getState().sheets[sheetId].hiddenRows?.[2]).toBe(true);
+
+    session.undo();
+    expect(engine.getState().sheets[sheetId].hiddenRows?.[2]).toBeUndefined();
+
+    session.redo();
+    expect(engine.getState().sheets[sheetId].hiddenRows?.[2]).toBe(true);
+  });
+
+  it("keeps filter-hidden rows separate from manual hidden rows during navigation", () => {
+    const sheetId = activeSheetId(session);
+
+    expect(engine.setFilteredRows(sheetId, [2, 4])).toBe(true);
+    expect(engine.getState().sheets[sheetId].hiddenRows?.[2]).toBeUndefined();
+    expect(engine.getState().sheets[sheetId].filteredRows?.[2]).toBe(true);
+    expect(engine.isRowHidden(sheetId, 2)).toBe(true);
+    expect(engine.isRowManuallyHidden(sheetId, 2)).toBe(false);
+    expect(engine.isRowFiltered(sheetId, 2)).toBe(true);
+
+    session.setActiveCell({ row: 2, col: 0 });
+    expect(session.getState().selection.activeCell).toEqual({ row: 3, col: 0 });
+
+    session.setSelection({ row: 3, col: 0 }, { row: 3, col: 9 });
+    expect(session.showHiddenRows()).toBe(false);
+    expect(engine.isRowHidden(sheetId, 2)).toBe(true);
+
+    expect(engine.clearFilteredRows(sheetId)).toBe(true);
+    expect(engine.isRowHidden(sheetId, 2)).toBe(false);
+  });
+
   it("starts editing from the grid on enter and commits with movement", () => {
     session.enterFromGrid();
     expect(session.getState().editingCell).toEqual({ row: 0, col: 0 });
@@ -313,15 +348,18 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
 
     expect(engine.hideRows(sheetId, 3)).toBe(true);
     expect(engine.hideColumns(sheetId, 4)).toBe(true);
+    expect(engine.setFilteredRows(sheetId, [5])).toBe(true);
 
     expect(engine.insertRows(sheetId, 1)).toBe(true);
     expect(engine.insertColumns(sheetId, 2)).toBe(true);
     expect(engine.getState().sheets[sheetId].hiddenRows?.[4]).toBe(true);
+    expect(engine.getState().sheets[sheetId].filteredRows?.[6]).toBe(true);
     expect(engine.getState().sheets[sheetId].hiddenColumns?.[5]).toBe(true);
 
     expect(engine.deleteRows(sheetId, 0, 2)).toBe(true);
     expect(engine.deleteColumns(sheetId, 1, 2)).toBe(true);
     expect(engine.getState().sheets[sheetId].hiddenRows?.[2]).toBe(true);
+    expect(engine.getState().sheets[sheetId].filteredRows?.[4]).toBe(true);
     expect(engine.getState().sheets[sheetId].hiddenColumns?.[3]).toBe(true);
   });
 

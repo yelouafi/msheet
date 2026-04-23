@@ -628,7 +628,60 @@ export class SpreadsheetEngine {
   }
 
   isRowHidden(sheetId: string, row: number): boolean {
+    const sheet = this.state.sheets[sheetId];
+    return !!sheet?.hiddenRows?.[row] || !!sheet?.filteredRows?.[row];
+  }
+
+  isRowManuallyHidden(sheetId: string, row: number): boolean {
     return !!this.state.sheets[sheetId]?.hiddenRows?.[row];
+  }
+
+  isRowFiltered(sheetId: string, row: number): boolean {
+    return !!this.state.sheets[sheetId]?.filteredRows?.[row];
+  }
+
+  getEffectiveHiddenRows(sheetId: string): Record<number, boolean> {
+    const sheet = this.state.sheets[sheetId];
+    return {
+      ...(sheet?.hiddenRows ?? {}),
+      ...(sheet?.filteredRows ?? {}),
+    };
+  }
+
+  setFilteredRows(
+    sheetId: string,
+    rows: Iterable<number> | Record<number, boolean>,
+  ): boolean {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return false;
+
+    const nextFilteredRows = this.normalizeFilteredRows(rows);
+    if (this.axisMapsEqual(sheet.filteredRows, nextFilteredRows)) {
+      return false;
+    }
+
+    this.updateDocument((document) => {
+      const targetSheet = document.sheets[sheetId];
+      if (!targetSheet) return;
+      targetSheet.filteredRows = nextFilteredRows;
+    }, { recalc: false });
+
+    return true;
+  }
+
+  clearFilteredRows(sheetId: string): boolean {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet || Object.keys(sheet.filteredRows ?? {}).length === 0) {
+      return false;
+    }
+
+    this.updateDocument((document) => {
+      const targetSheet = document.sheets[sheetId];
+      if (!targetSheet) return;
+      targetSheet.filteredRows = {};
+    }, { recalc: false });
+
+    return true;
   }
 
   isColumnHidden(sheetId: string, col: number): boolean {
@@ -860,6 +913,7 @@ export class SpreadsheetEngine {
       rowHeights: {},
       hiddenColumns: {},
       hiddenRows: {},
+      filteredRows: {},
     };
   }
 
@@ -890,6 +944,7 @@ export class SpreadsheetEngine {
         sheet.merges ??= {};
         sheet.hiddenColumns ??= {};
         sheet.hiddenRows ??= {};
+        sheet.filteredRows ??= {};
         migrateLegacyBorders(sheet as Worksheet);
         normalizeSheetCellFormats(sheet as Worksheet);
         for (const cell of Object.values(sheet.cells)) {
@@ -1135,8 +1190,11 @@ export class SpreadsheetEngine {
     const end = Math.min(limit, start + normalizedCount);
 
     if (hidden) {
-      const visibleInRange = this.countVisibleAxisEntries(hiddenMap, start, end);
-      const visibleTotal = limit - Object.keys(hiddenMap).length;
+      const effectiveHiddenMap = axis === "row"
+        ? { ...hiddenMap, ...(sheet.filteredRows ?? {}) }
+        : hiddenMap;
+      const visibleInRange = this.countVisibleAxisEntries(effectiveHiddenMap, start, end);
+      const visibleTotal = this.countVisibleAxisEntries(effectiveHiddenMap, 0, limit);
       if (visibleInRange === 0 || visibleTotal - visibleInRange <= 0) return false;
     } else {
       let hasHiddenInRange = false;
@@ -1166,6 +1224,49 @@ export class SpreadsheetEngine {
     }, { recalc: false });
 
     return true;
+  }
+
+  private normalizeFilteredRows(
+    rows: Iterable<number> | Record<number, boolean>,
+  ): Record<number, boolean> {
+    const result: Record<number, boolean> = {};
+    const limit = this.state.config.rows;
+    const iterable = rows as Iterable<number>;
+
+    if (typeof iterable[Symbol.iterator] === "function") {
+      for (const row of iterable) {
+        if (Number.isInteger(row) && row >= 0 && row < limit) {
+          result[row] = true;
+        }
+      }
+      return result;
+    }
+
+    for (const [key, hidden] of Object.entries(rows)) {
+      const row = Number(key);
+      if (hidden && Number.isInteger(row) && row >= 0 && row < limit) {
+        result[row] = true;
+      }
+    }
+
+    return result;
+  }
+
+  private axisMapsEqual(
+    left: Record<number, boolean> | undefined,
+    right: Record<number, boolean> | undefined,
+  ): boolean {
+    const leftKeys = this.trueAxisKeys(left);
+    const rightKeys = this.trueAxisKeys(right);
+    if (leftKeys.length !== rightKeys.length) return false;
+    return leftKeys.every((key, index) => key === rightKeys[index]);
+  }
+
+  private trueAxisKeys(map: Record<number, boolean> | undefined): string[] {
+    return Object.entries(map ?? {})
+      .filter(([, hidden]) => hidden)
+      .map(([key]) => String(Number(key)))
+      .sort((a, b) => Number(a) - Number(b));
   }
 
   private countVisibleAxisEntries(

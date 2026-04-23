@@ -120,8 +120,13 @@ export interface Worksheet {
   merges: Record<string, MergeRegion>;
   columnWidths: Record<number, number>;
   rowHeights: Record<number, number>;
+  /**
+   * Manual row/column hide state. Filter-hidden rows live in `filteredRows`
+   * so filters can be cleared without un-hiding manually hidden rows.
+   */
   hiddenColumns?: Record<number, boolean>;
   hiddenRows?: Record<number, boolean>;
+  filteredRows?: Record<number, boolean>;
 }
 
 export interface SelectionRange {

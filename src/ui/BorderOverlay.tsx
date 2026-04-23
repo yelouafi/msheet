@@ -203,6 +203,9 @@ export const BorderOverlay = memo(function BorderOverlay({ layout }: BorderOverl
   const hiddenRowsKey = useSpreadsheetStore((s) =>
     JSON.stringify(s.sheets[s.activeSheetId]?.hiddenRows ?? {}),
   );
+  const filteredRowsKey = useSpreadsheetStore((s) =>
+    JSON.stringify(s.sheets[s.activeSheetId]?.filteredRows ?? {}),
+  );
 
   const borderEdges = useMemo(
     () => JSON.parse(borderEdgesKey) as Record<string, BorderEdge>,
@@ -217,8 +220,11 @@ export const BorderOverlay = memo(function BorderOverlay({ layout }: BorderOverl
     [hiddenColumnsKey],
   );
   const hiddenRows = useMemo(
-    () => JSON.parse(hiddenRowsKey) as Record<number, boolean>,
-    [hiddenRowsKey],
+    () => ({
+      ...(JSON.parse(hiddenRowsKey) as Record<number, boolean>),
+      ...(JSON.parse(filteredRowsKey) as Record<number, boolean>),
+    }),
+    [filteredRowsKey, hiddenRowsKey],
   );
   const visibleBorderEdges = useMemo(() => {
     const result: Record<string, ResolvedVisibleBorderEdge> = {};

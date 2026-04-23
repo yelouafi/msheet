@@ -570,6 +570,7 @@ function cloneSheet(sheet: Worksheet): Worksheet {
     rowHeights: { ...sheet.rowHeights },
     hiddenColumns: { ...(sheet.hiddenColumns ?? {}) },
     hiddenRows: { ...(sheet.hiddenRows ?? {}) },
+    filteredRows: { ...(sheet.filteredRows ?? {}) },
   };
 }
 
@@ -600,6 +601,10 @@ export function applyStructuralEditToSheet(
       edit.axis === "row"
         ? transformIndexedMap(sheet.hiddenRows, edit)
         : { ...(sheet.hiddenRows ?? {}) },
+    filteredRows:
+      edit.axis === "row"
+        ? transformIndexedMap(sheet.filteredRows, edit)
+        : { ...(sheet.filteredRows ?? {}) },
   };
 }
 
