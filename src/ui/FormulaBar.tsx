@@ -35,6 +35,7 @@ export function FormulaBar() {
   const keyboardTarget = useSpreadsheetStore((s) => s.keyboardTarget);
   const locale = useSpreadsheetStore((s) => s.locale);
   const functionLanguage = useSpreadsheetStore((s) => s.functionLanguage);
+  const displayLanguage = useSpreadsheetStore((s) => s.displayLanguage);
   const dateOrderPreference = useSpreadsheetStore((s) => s.dateOrderPreference);
   const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
   const namedRanges = useSpreadsheetStore((s) => s.namedRanges);
@@ -317,8 +318,7 @@ export function FormulaBar() {
         result={formulaAutocomplete}
         activeIndex={activeFormulaAutocompleteIndex}
         visible={isFormulaBarFocused}
-        locale={locale}
-        functionLanguage={functionLanguage}
+        displayLanguage={displayLanguage}
         onHover={setFormulaAutocompleteIndex}
         onSelect={applyFormulaAutocomplete}
         onPlacementChange={setAutocompletePlacement}

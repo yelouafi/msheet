@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { FormulaAutocompleteResult } from "../engine/formula/autocomplete";
-import { resolveFormulaLocale } from "../engine/formula/formula-locale";
+import type { DisplayLanguageSetting } from "./display-language";
+import { resolveDisplayLanguage } from "./display-language";
+import { getUiMessage } from "./ui-i18n";
 
 const MENU_WIDTH = 360;
 const MENU_OFFSET = 4;
@@ -23,8 +25,7 @@ interface FormulaAutocompleteMenuProps {
   result: FormulaAutocompleteResult | null;
   activeIndex: number;
   visible: boolean;
-  locale?: string;
-  functionLanguage?: string;
+  displayLanguage?: DisplayLanguageSetting;
   onHover: (index: number) => void;
   onSelect: (index: number) => void;
   onPlacementChange?: (placement: FormulaAutocompleteMenuPlacement | null) => void;
@@ -102,14 +103,10 @@ function computeMenuLayout(
 
 function getSuggestionKindLabel(
   kind: FormulaAutocompleteResult["suggestions"][number]["kind"],
-  locale?: string,
-  functionLanguage?: string,
+  displayLanguage?: DisplayLanguageSetting,
 ): string {
-  const formulaLocale = resolveFormulaLocale({ locale, functionLanguage });
-  if (formulaLocale === "fr") {
-    return kind === "function" ? "Fonction" : "Nom";
-  }
-  return kind === "function" ? "Function" : "Name";
+  const uiLanguage = resolveDisplayLanguage({ displayLanguage });
+  return getUiMessage(uiLanguage, kind === "function" ? "autocomplete.function" : "autocomplete.name");
 }
 
 export function FormulaAutocompleteMenu({
@@ -117,8 +114,7 @@ export function FormulaAutocompleteMenu({
   result,
   activeIndex,
   visible,
-  locale,
-  functionLanguage,
+  displayLanguage,
   onHover,
   onSelect,
   onPlacementChange,
@@ -185,7 +181,7 @@ export function FormulaAutocompleteMenu({
       ref={menuRef}
       data-testid="formula-autocomplete-menu"
       role="listbox"
-      aria-label="Formula suggestions"
+      aria-label={getUiMessage(resolveDisplayLanguage({ displayLanguage }), "autocomplete.suggestions")}
       className="fixed z-[60] overflow-y-auto rounded-md border border-gray-300 bg-white py-1 shadow-lg"
       style={{
         left: `${layout.left}px`,
@@ -220,7 +216,7 @@ export function FormulaAutocompleteMenu({
               <span className="flex items-center gap-2">
                 <span className="truncate font-medium">{suggestion.label}</span>
                 <span className="shrink-0 text-[11px] text-gray-400">
-                  {getSuggestionKindLabel(suggestion.kind, locale, functionLanguage)}
+                  {getSuggestionKindLabel(suggestion.kind, displayLanguage)}
                 </span>
               </span>
               {suggestion.detail ? (

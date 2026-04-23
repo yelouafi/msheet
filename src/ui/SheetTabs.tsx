@@ -1,6 +1,7 @@
 import { useState, useRef } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { useSheetNames, useActiveSheetId } from "../store/selectors";
+import { useUiStrings } from "./ui-i18n";
 
 export function SheetTabs() {
   const sheetNames = useSheetNames();
@@ -9,6 +10,7 @@ export function SheetTabs() {
   const addSheet = useSpreadsheetStore((s) => s.addSheet);
   const removeSheet = useSpreadsheetStore((s) => s.removeSheet);
   const renameSheet = useSpreadsheetStore((s) => s.renameSheet);
+  const { t } = useUiStrings();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -29,7 +31,7 @@ export function SheetTabs() {
           }}
           onContextMenu={(e) => {
             e.preventDefault();
-            if (sheetNames.length > 1 && confirm(`Delete "${name}"?`)) {
+            if (sheetNames.length > 1 && confirm(t("sheet.deleteConfirm", { name }))) {
               removeSheet(id);
             }
           }}
@@ -63,7 +65,7 @@ export function SheetTabs() {
         data-testid="add-sheet-button"
         className="px-2 py-1 text-[14px] text-gray-500 hover:text-gray-800 hover:bg-gray-200 rounded"
         onClick={addSheet}
-        title="Add sheet"
+        title={t("sheet.add")}
       >
         +
       </button>

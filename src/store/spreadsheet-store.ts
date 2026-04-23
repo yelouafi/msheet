@@ -18,6 +18,7 @@ import {
   type PersistenceAdapter,
 } from "../engine/SpreadsheetEngine";
 import { loadState, debouncedSave } from "./persistence";
+import { loadPersistedDisplayLanguage, savePersistedDisplayLanguage } from "./display-language-persistence";
 import type { DateOrderPreference } from "../engine/temporal";
 import type { SpreadsheetSettings } from "../engine/settings";
 import {
@@ -25,6 +26,8 @@ import {
   getFormulaAutocomplete,
 } from "../engine/formula/autocomplete";
 import { getSelectionBounds } from "../engine/selection/selection-model";
+import type { DisplayLanguageSetting } from "../ui/display-language";
+import { normalizeDisplayLanguageSetting } from "../ui/display-language";
 
 // ---------------------------------------------------------------------------
 // Store interface — kept identical so UI components don't change
@@ -38,6 +41,7 @@ export interface SpreadsheetStore {
   config: { rows: number; cols: number };
   locale: string;
   functionLanguage: SpreadsheetSettings["functionLanguage"];
+  displayLanguage: DisplayLanguageSetting;
   dateOrderPreference: DateOrderPreference;
   decimalSeparator: string;
   thousandsSeparator: string;
@@ -81,6 +85,7 @@ export interface SpreadsheetStore {
   setCellInput: (row: number, col: number, input: string) => void;
   setDateOrderPreference: (value: DateOrderPreference) => void;
   setSettings: (settings: Partial<SpreadsheetSettings>) => void;
+  setDisplayLanguage: (value: DisplayLanguageSetting) => void;
   rememberCustomColor: (color: string) => void;
   defineNamedRange: (name: string) => boolean;
   selectNamedRange: (name: string) => boolean;
@@ -176,6 +181,7 @@ interface RuntimeOptions {
   cols?: number;
   locale?: string;
   functionLanguage?: SpreadsheetSettings["functionLanguage"];
+  displayLanguage?: DisplayLanguageSetting;
   dateOrderPreference?: DateOrderPreference;
   decimalSeparator?: string;
   thousandsSeparator?: string;
@@ -216,6 +222,7 @@ function shouldPreserveClipboardOverlayForGridKey(input: KeyInput): boolean {
 let { engine, session, interaction } = createRuntime({
   persistence: localStorageAdapter,
 });
+let displayLanguageSetting = loadPersistedDisplayLanguage();
 
 let syncStoreState: ((partial: Partial<SpreadsheetStore>) => void) | null = null;
 let detachRuntimeListeners = () => {};
@@ -228,6 +235,7 @@ type StoreSnapshot = Pick<
   | "config"
   | "locale"
   | "functionLanguage"
+  | "displayLanguage"
   | "dateOrderPreference"
   | "decimalSeparator"
   | "thousandsSeparator"
@@ -269,6 +277,7 @@ function composeStoreState(): StoreSnapshot {
     config: document.config,
     locale: engine.getLocale() ?? new Intl.DateTimeFormat().resolvedOptions().locale,
     functionLanguage: settings.functionLanguage,
+    displayLanguage: displayLanguageSetting,
     dateOrderPreference: settings.dateOrderPreference,
     decimalSeparator: settings.decimalSeparator,
     thousandsSeparator: settings.thousandsSeparator,
@@ -314,6 +323,9 @@ function attachRuntimeListeners(set: (partial: Partial<SpreadsheetStore>) => voi
 
 export function resetSpreadsheetStore(options: Partial<RuntimeOptions> = {}): void {
   detachRuntimeListeners();
+  displayLanguageSetting = options.displayLanguage === undefined
+    ? loadPersistedDisplayLanguage()
+    : normalizeDisplayLanguageSetting(options.displayLanguage);
   ({ engine, session, interaction } = createRuntime({
     persistence: options.persistence ?? null,
     rows: options.rows,
@@ -386,6 +398,12 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     },
     setSettings: (settings) => {
       engine.setSettings(settings);
+      hideClipboardOverlay();
+    },
+    setDisplayLanguage: (value) => {
+      displayLanguageSetting = normalizeDisplayLanguageSetting(value);
+      savePersistedDisplayLanguage(displayLanguageSetting);
+      set({ displayLanguage: displayLanguageSetting });
       hideClipboardOverlay();
     },
     rememberCustomColor: (color) => {

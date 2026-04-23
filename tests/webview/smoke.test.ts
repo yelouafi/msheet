@@ -1475,6 +1475,82 @@ test("allows splitting function language from spreadsheet locale in settings", a
   }
 }, 20_000);
 
+test("updates display language from settings and localizes toolbar chrome", async () => {
+  await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+
+    await view.click('button[aria-label="Settings"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[role="dialog"][aria-label="Global settings"]'))`,
+      "true",
+    );
+
+    await view.evaluate(`(() => {
+      const dialog = document.querySelector('[role="dialog"]');
+      if (!(dialog instanceof HTMLElement)) {
+        throw new Error('Missing settings dialog');
+      }
+
+      const label = Array.from(dialog.querySelectorAll('label'))
+        .find((entry) => entry.textContent?.includes('Display language'));
+      const select = label?.querySelector('select');
+      if (!(select instanceof HTMLSelectElement)) {
+        throw new Error('Missing display language select');
+      }
+
+      select.value = 'fr';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+
+      const submit = Array.from(dialog.querySelectorAll('button'))
+        .find((entry) => ['Apply', 'Appliquer'].includes(entry.textContent?.trim() ?? ''));
+      if (!(submit instanceof HTMLButtonElement)) {
+        throw new Error('Missing settings submit button');
+      }
+      submit.click();
+    })()`);
+
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('button[aria-label="Paramètres"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        return String(Array.from(document.querySelectorAll('button'))
+          .some((entry) => entry.textContent?.trim() === 'Copier'));
+      })()`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-ui-settings');
+        if (!raw) return '';
+        const data = JSON.parse(raw);
+        return JSON.stringify({ displayLanguage: data.displayLanguage ?? '' });
+      })()`,
+      '{"displayLanguage":"fr"}',
+      6_000,
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-display-language-settings-failure");
+    throw new Error(
+      `Bun WebView display language settings test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("shows signature help when double-click editing an existing formula and keeps autocomplete hidden on caret moves", async () => {
   await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
 

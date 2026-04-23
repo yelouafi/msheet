@@ -349,7 +349,7 @@ function getFormulaBar(container: HTMLElement) {
 }
 
 function getFormulaAutocompleteMenu() {
-  return within(document.body).getByRole("listbox", { name: "Formula suggestions" }) as HTMLDivElement;
+  return within(document.body).getByTestId("formula-autocomplete-menu") as HTMLDivElement;
 }
 
 function getFormulaSignatureHelp() {
@@ -906,12 +906,19 @@ describe("Spreadsheet DOM interactions", () => {
     await waitFor(() => {
       expect(formulaBarInput.value).toBe("=SUM(");
     });
-    expect(within(document.body).queryByRole("listbox", { name: "Formula suggestions" })).toBeNull();
+    expect(within(document.body).queryByTestId("formula-autocomplete-menu")).toBeNull();
   });
 
   it("shows localized function parameter previews in autocomplete for decimal-comma formulas", async () => {
     const user = userEvent.setup();
-    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, locale: "fr-FR", decimalSeparator: "," });
+    resetSpreadsheetStore({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      locale: "fr-FR",
+      decimalSeparator: ",",
+      displayLanguage: "fr",
+    });
     mockGridLayout();
 
     const { container } = render(<Spreadsheet />);
@@ -939,7 +946,14 @@ describe("Spreadsheet DOM interactions", () => {
 
   it("shows localized name badges in autocomplete for French formulas", async () => {
     const user = userEvent.setup();
-    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, locale: "fr-FR", decimalSeparator: "," });
+    resetSpreadsheetStore({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      locale: "fr-FR",
+      decimalSeparator: ",",
+      displayLanguage: "fr",
+    });
     mockGridLayout();
 
     const { container } = render(<Spreadsheet />);
@@ -960,6 +974,35 @@ describe("Spreadsheet DOM interactions", () => {
       .getByText("Budget")
       .closest('[role="option"]');
     expect(budgetOption?.textContent).toContain("Nom");
+  });
+
+  it("uses display language for autocomplete badges independently from formula language", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      locale: "fr-FR",
+      decimalSeparator: ",",
+      displayLanguage: "en",
+    });
+    mockGridLayout();
+
+    const { container } = render(<Spreadsheet />);
+    const formulaBarInput = getFormulaBarInput(container);
+
+    await user.click(formulaBarInput);
+    await user.keyboard("=so");
+
+    await waitFor(() => {
+      expect(getFormulaAutocompleteMenu()).toBeInstanceOf(HTMLDivElement);
+    });
+
+    const sommeOption = within(getFormulaAutocompleteMenu())
+      .getByText("SOMME")
+      .closest('[role="option"]');
+    expect(sommeOption?.textContent).toContain("Function");
+    expect(sommeOption?.textContent).not.toContain("Fonction");
   });
 
   it("autocompletes workbook names while editing in-cell formulas", async () => {
@@ -1094,7 +1137,7 @@ describe("Spreadsheet DOM interactions", () => {
         "IF(logical_test, value_if_true, [value_if_false])",
       );
     });
-    expect(within(document.body).queryByRole("listbox", { name: "Formula suggestions" })).toBeNull();
+    expect(within(document.body).queryByTestId("formula-autocomplete-menu")).toBeNull();
 
     for (let index = 0; index < 25; index += 1) {
       await user.keyboard("{ArrowLeft}");
@@ -1104,7 +1147,7 @@ describe("Spreadsheet DOM interactions", () => {
       expect(getFormulaSignatureHelp().textContent).toContain(
         "IF(logical_test, value_if_true, [value_if_false])",
       );
-      expect(within(document.body).queryByRole("listbox", { name: "Formula suggestions" })).toBeNull();
+      expect(within(document.body).queryByTestId("formula-autocomplete-menu")).toBeNull();
     });
   });
 
@@ -1130,7 +1173,7 @@ describe("Spreadsheet DOM interactions", () => {
         "IF(logical_test, value_if_true, [value_if_false])",
       );
     });
-    expect(within(document.body).queryByRole("listbox", { name: "Formula suggestions" })).toBeNull();
+    expect(within(document.body).queryByTestId("formula-autocomplete-menu")).toBeNull();
 
     for (let index = 0; index < 25; index += 1) {
       await user.keyboard("{ArrowLeft}");
@@ -1140,7 +1183,7 @@ describe("Spreadsheet DOM interactions", () => {
       expect(getFormulaSignatureHelp().textContent).toContain(
         "IF(logical_test, value_if_true, [value_if_false])",
       );
-      expect(within(document.body).queryByRole("listbox", { name: "Formula suggestions" })).toBeNull();
+      expect(within(document.body).queryByTestId("formula-autocomplete-menu")).toBeNull();
     });
   });
 
@@ -1175,7 +1218,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     await user.keyboard("{Escape}");
     await waitFor(() => {
-      expect(within(document.body).queryByRole("listbox", { name: "Formula suggestions" })).toBeNull();
+      expect(within(document.body).queryByTestId("formula-autocomplete-menu")).toBeNull();
       expect(useSpreadsheetStore.getState().formulaAutocompleteIndex).toBe(-1);
     });
     expect(useSpreadsheetStore.getState().editValue).toBe("=su");
@@ -2958,6 +3001,43 @@ describe("Spreadsheet DOM interactions", () => {
     await waitFor(() => {
       expect(formulaBarInput.value).toBe("=SUM(1;2)");
     });
+  });
+
+  it("updates display language from settings and localizes toolbar chrome", async () => {
+    resetSpreadsheetStore({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      locale: "en-US",
+      displayLanguage: "en",
+    });
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    expect(within(container).getByRole("button", { name: "Settings" })).toBeTruthy();
+    expect(within(container).getByRole("button", { name: "Copy" })).toBeTruthy();
+
+    await user.click(within(container).getByRole("button", { name: "Settings" }));
+
+    let dialog = within(container).getByRole("dialog", { name: "Global settings" });
+    await user.selectOptions(within(dialog).getByLabelText("Display language"), "fr");
+    await waitFor(() => {
+      expect(within(container).getByRole("dialog", { name: "Paramètres globaux" })).toBeTruthy();
+    });
+
+    dialog = within(container).getByRole("dialog", { name: "Paramètres globaux" });
+    await user.click(within(dialog).getByRole("button", { name: "Appliquer" }));
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().displayLanguage).toBe("fr");
+      expect(within(container).getByRole("button", { name: "Paramètres" })).toBeTruthy();
+      expect(within(container).getByRole("button", { name: "Copier" })).toBeTruthy();
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Paramètres" }));
+    dialog = within(container).getByRole("dialog", { name: "Paramètres globaux" });
+    expect(within(dialog).getByLabelText("Langue d'affichage")).toBeTruthy();
+    expect(within(dialog).getByLabelText("Langue des fonctions")).toBeTruthy();
   });
 
   it("uses the configured default currency for toolbar presets", async () => {

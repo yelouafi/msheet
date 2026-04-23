@@ -75,7 +75,7 @@ export function CellEditor({ layout }: CellEditorProps) {
   const editingSheetId = useSpreadsheetStore((s) => s.editingSheetId);
   const keyboardTarget = useSpreadsheetStore((s) => s.keyboardTarget);
   const locale = useSpreadsheetStore((s) => s.locale);
-  const functionLanguage = useSpreadsheetStore((s) => s.functionLanguage);
+  const displayLanguage = useSpreadsheetStore((s) => s.displayLanguage);
   const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
   const sheets = useSpreadsheetStore((s) => s.sheets);
   const setFormulaAutocompleteIndex = useSpreadsheetStore((s) => s.setFormulaAutocompleteIndex);
@@ -348,8 +348,7 @@ export function CellEditor({ layout }: CellEditorProps) {
         result={formulaAutocomplete}
         activeIndex={activeFormulaAutocompleteIndex}
         visible={showAutocompleteMenu}
-        locale={locale}
-        functionLanguage={functionLanguage}
+        displayLanguage={displayLanguage}
         onHover={setFormulaAutocompleteIndex}
         onSelect={applyFormulaAutocomplete}
         onPlacementChange={setAutocompletePlacement}

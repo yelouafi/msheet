@@ -51,8 +51,11 @@ import {
   type BorderPreset,
 } from "../engine/formatting";
 import type { SpreadsheetSettings } from "../engine/settings";
+import type { DisplayLanguageSetting } from "./display-language";
+import { resolveDisplayLanguage } from "./display-language";
 import { formatCellDisplay } from "./cell-display";
 import { CELL_TEXT_SIZE } from "./cell-text-layout";
+import { getResolvedUiLanguageLabel, getResolvedUiLanguageName, getUiMessage, useUiStrings } from "./ui-i18n";
 
 function useActiveCellFormat() {
   return useSpreadsheetStore((s) => {
@@ -165,6 +168,7 @@ export function Toolbar() {
   const currencySymbol = useSpreadsheetStore((s) => s.currencySymbol);
   const locale = useSpreadsheetStore((s) => s.locale);
   const functionLanguage = useSpreadsheetStore((s) => s.functionLanguage);
+  const displayLanguage = useSpreadsheetStore((s) => s.displayLanguage);
   const activeCell = useSpreadsheetStore((s) => s.selection.activeCell);
   const activeCellInput = useSpreadsheetStore((s) => {
     const sheet = s.sheets[s.activeSheetId];
@@ -175,8 +179,10 @@ export function Toolbar() {
     return sheet?.cells[cellKey(s.selection.activeCell.row, s.selection.activeCell.col)]?.value ?? null;
   });
   const setSettings = useSpreadsheetStore((s) => s.setSettings);
+  const setDisplayLanguage = useSpreadsheetStore((s) => s.setDisplayLanguage);
   const customColors = useSpreadsheetStore((s) => s.customColors);
   const rememberCustomColor = useSpreadsheetStore((s) => s.rememberCustomColor);
+  const { t } = useUiStrings();
   const fmt = useActiveCellFormat();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const activeCellData = useMemo<CellData | undefined>(() => {
@@ -285,15 +291,15 @@ export function Toolbar() {
 
   return (
     <div className="flex items-center h-[34px] border-b border-gray-300 bg-gray-50 px-2 gap-1">
-      <ToolButton title="Undo (Ctrl+Z)" onClick={undo}>&#x21B6;</ToolButton>
-      <ToolButton title="Redo (Ctrl+Shift+Z)" onClick={redo}>&#x21B7;</ToolButton>
+      <ToolButton title={`${t("toolbar.undo")} (Ctrl+Z)`} onClick={undo}>&#x21B6;</ToolButton>
+      <ToolButton title={`${t("toolbar.redo")} (Ctrl+Shift+Z)`} onClick={redo}>&#x21B7;</ToolButton>
       <Separator />
 
-      <ToolButton title="Copy" onClick={handleCopyCommand} disabled={!!editingCell}>
-        Copy
+      <ToolButton title={t("toolbar.copy")} onClick={handleCopyCommand} disabled={!!editingCell}>
+        {t("toolbar.copy")}
       </ToolButton>
-      <ToolButton title="Cut" onClick={handleCutCommand} disabled={!!editingCell}>
-        Cut
+      <ToolButton title={t("toolbar.cut")} onClick={handleCutCommand} disabled={!!editingCell}>
+        {t("toolbar.cut")}
       </ToolButton>
       <PasteSpecialPicker
         disabled={!!editingCell}
@@ -412,19 +418,21 @@ export function Toolbar() {
         onChange={(bgColor) => formatSelectedCells({ bgColor })}
         onRememberCustomColor={rememberCustomColor}
       />
-      <ToolButton title="Clear formatting" onClick={clearSelectedFormatting}>
+      <ToolButton title={t("toolbar.clearFormatting")} onClick={clearSelectedFormatting}>
         <ClearFormattingIcon />
       </ToolButton>
       <Separator />
-      <ToolButton title="Settings" onClick={() => setSettingsOpen(true)}>
+      <ToolButton title={t("toolbar.settings")} onClick={() => setSettingsOpen(true)}>
         <GearIcon />
       </ToolButton>
       {settingsOpen ? (
         <SettingsModal
           initialSettings={settings}
+          initialDisplayLanguage={displayLanguage}
           onCancel={() => setSettingsOpen(false)}
-          onSave={(nextSettings) => {
+          onSave={(nextSettings, nextDisplayLanguage) => {
             setSettings(nextSettings);
+            setDisplayLanguage(nextDisplayLanguage);
             setSettingsOpen(false);
           }}
         />
@@ -472,12 +480,11 @@ function Separator() {
 
 const PASTE_SPECIAL_OPTIONS: Array<{
   value: SpreadsheetPasteSpecialMode;
-  label: string;
 }> = [
-  { value: "values", label: "Values" },
-  { value: "formats", label: "Formats" },
-  { value: "formula", label: "Formulas" },
-  { value: "column-width", label: "Column widths" },
+  { value: "values" },
+  { value: "formats" },
+  { value: "formula" },
+  { value: "column-width" },
 ];
 
 function PasteSpecialPicker({
@@ -491,17 +498,30 @@ function PasteSpecialPicker({
   onPaste: () => void;
   onPasteSpecial: (mode: SpreadsheetPasteSpecialMode) => void;
 }) {
+  const { t } = useUiStrings();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
+  const getPasteSpecialLabel = (mode: SpreadsheetPasteSpecialMode) => {
+    switch (mode) {
+      case "values":
+        return t("toolbar.pasteSpecial.values");
+      case "formats":
+        return t("toolbar.pasteSpecial.formats");
+      case "formula":
+        return t("toolbar.pasteSpecial.formulas");
+      case "column-width":
+        return t("toolbar.pasteSpecial.columnWidths");
+    }
+  };
   const pasteTitle = disabled
-    ? "Paste is unavailable while editing"
-    : "Paste";
+    ? t("toolbar.pasteUnavailableWhileEditing")
+    : t("toolbar.paste");
   const specialTitle = disabled
-    ? "Paste special is unavailable while editing"
+    ? t("toolbar.pasteSpecialUnavailableWhileEditing")
     : canPasteSpecial
-      ? "Paste special"
-      : "Paste special requires a copied selection";
+      ? t("toolbar.pasteSpecial")
+      : t("toolbar.pasteSpecialRequiresCopiedSelection");
   useDismissibleMenu(open, rootRef, setOpen);
 
   useEffect(() => {
@@ -524,7 +544,7 @@ function PasteSpecialPicker({
         aria-label={pasteTitle}
         disabled={disabled}
       >
-        Paste
+        {t("toolbar.paste")}
       </button>
       <button
         type="button"
@@ -550,7 +570,7 @@ function PasteSpecialPicker({
         <div
           id={menuId}
           role="menu"
-          aria-label="Paste special options"
+          aria-label={t("toolbar.pasteSpecialOptions")}
           className="absolute left-0 top-full z-40 mt-1 w-[164px] rounded-md border border-gray-300 bg-white p-1 shadow-lg"
         >
           {PASTE_SPECIAL_OPTIONS.map((option) => (
@@ -558,14 +578,14 @@ function PasteSpecialPicker({
               key={option.value}
               type="button"
               role="menuitem"
-              aria-label={option.label}
+              aria-label={getPasteSpecialLabel(option.value)}
               className="flex w-full items-center rounded px-2 py-1.5 text-left text-[12px] text-gray-700 hover:bg-gray-100"
               onClick={() => {
                 onPasteSpecial(option.value);
                 setOpen(false);
               }}
             >
-              {option.label}
+              {getPasteSpecialLabel(option.value)}
             </button>
           ))}
         </div>
@@ -1051,16 +1071,9 @@ const DATE_ORDER_OPTIONS: Array<{ value: SpreadsheetSettings["dateOrderPreferenc
   { value: "mdy", label: "MDY" },
 ];
 
-const LOCALE_OPTIONS: Array<{ value: SpreadsheetSettings["locale"]; label: string }> = [
-  { value: "en-US", label: "English (United States)" },
-  { value: "fr-FR", label: "French (France)" },
-];
-
-const FUNCTION_LANGUAGE_OPTIONS: Array<{ value: SpreadsheetSettings["functionLanguage"]; label: string }> = [
-  { value: "", label: "Auto" },
-  { value: "en", label: "English" },
-  { value: "fr", label: "French" },
-];
+const LOCALE_OPTIONS: readonly SpreadsheetSettings["locale"][] = ["en-US", "fr-FR"];
+const FUNCTION_LANGUAGE_OPTIONS: readonly SpreadsheetSettings["functionLanguage"][] = ["", "en", "fr"];
+const DISPLAY_LANGUAGE_OPTIONS: readonly DisplayLanguageSetting[] = ["", "en", "fr"];
 
 const BUILTIN_DISPLAY_FORMATS = new Set([
   DISPLAY_FORMAT_PLAIN_TEXT,
@@ -1522,19 +1535,26 @@ function CustomDisplayFormatModal({
 
 function SettingsModal({
   initialSettings,
+  initialDisplayLanguage,
   onCancel,
   onSave,
 }: {
   initialSettings: SpreadsheetSettings;
+  initialDisplayLanguage: DisplayLanguageSetting;
   onCancel: () => void;
-  onSave: (settings: SpreadsheetSettings) => void;
+  onSave: (settings: SpreadsheetSettings, displayLanguage: DisplayLanguageSetting) => void;
 }) {
   const dialogId = useId();
   const [draft, setDraft] = useState<SpreadsheetSettings>(initialSettings);
+  const [draftDisplayLanguage, setDraftDisplayLanguage] = useState<DisplayLanguageSetting>(initialDisplayLanguage);
 
   useEffect(() => {
     setDraft(initialSettings);
   }, [initialSettings]);
+
+  useEffect(() => {
+    setDraftDisplayLanguage(initialDisplayLanguage);
+  }, [initialDisplayLanguage]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -1546,6 +1566,7 @@ function SettingsModal({
     };
   }, [onCancel]);
 
+  const uiLanguage = resolveDisplayLanguage({ displayLanguage: draftDisplayLanguage });
   const resolvedFormulaLanguage = resolveFormulaLocale({
     locale: draft.locale,
     functionLanguage: draft.functionLanguage,
@@ -1558,11 +1579,32 @@ function SettingsModal({
     decimalSeparator: draft.decimalSeparator,
     thousandsSeparator: draft.thousandsSeparator,
   });
+  const localeOptions = LOCALE_OPTIONS.map((value) => ({
+    value,
+    label: getUiMessage(
+      uiLanguage,
+      value === "fr-FR" ? "language.frenchFrance" : "language.englishUnitedStates",
+    ),
+  }));
+  const functionLanguageOptions = FUNCTION_LANGUAGE_OPTIONS.map((value) => ({
+    value,
+    label: value === ""
+      ? getUiMessage(uiLanguage, "common.autoCurrent", {
+        value: getResolvedUiLanguageName(uiLanguage, resolvedFormulaLanguage),
+      })
+      : getResolvedUiLanguageName(uiLanguage, value),
+  }));
+  const displayLanguageOptions = DISPLAY_LANGUAGE_OPTIONS.map((value) => ({
+    value,
+    label: getResolvedUiLanguageLabel(uiLanguage, value),
+  }));
   const formatSeparatorLabel = (value: string) => {
-    if (value === "") return "none";
-    if (value === " ") return "space";
+    if (value === "") return getUiMessage(uiLanguage, "common.none");
+    if (value === " ") return getUiMessage(uiLanguage, "common.space");
     return `"${value}"`;
   };
+  const t = (key: Parameters<typeof getUiMessage>[1], values?: Record<string, string | number>) =>
+    getUiMessage(uiLanguage, key, values);
 
   return (
     <div
@@ -1575,23 +1617,23 @@ function SettingsModal({
         id={dialogId}
         role="dialog"
         aria-modal="true"
-        aria-label="Global settings"
+        aria-label={t("settings.dialogLabel")}
         className="w-full max-w-[420px] rounded-2xl border border-gray-200 bg-white p-5 shadow-[0_24px_64px_rgba(15,23,42,0.24)]"
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-[18px] font-semibold text-gray-900">Settings</h2>
+          <h2 className="text-[18px] font-semibold text-gray-900">{t("settings.title")}</h2>
           <button
             type="button"
             className="rounded-md px-2 py-1 text-[13px] text-gray-500 hover:bg-gray-100"
             onClick={onCancel}
-            aria-label="Close settings"
+            aria-label={t("settings.close")}
           >
-            Close
+            {t("settings.close")}
           </button>
         </div>
         <div className="mt-4 space-y-4">
           <label className="block">
-            <span className="mb-1 block text-[13px] font-medium text-gray-700">Locale</span>
+            <span className="mb-1 block text-[13px] font-medium text-gray-700">{t("settings.locale")}</span>
             <select
               className="h-[36px] w-full rounded-lg border border-gray-300 bg-white px-3 text-[14px] text-gray-800"
               value={draft.locale}
@@ -1600,13 +1642,27 @@ function SettingsModal({
                 locale: event.target.value,
               }))}
             >
-              {LOCALE_OPTIONS.map((option) => (
+              {localeOptions.map((option) => (
                 <option key={option.value} value={option.value}>{option.label}</option>
               ))}
             </select>
           </label>
           <label className="block">
-            <span className="mb-1 block text-[13px] font-medium text-gray-700">Function language</span>
+            <span className="mb-1 block text-[13px] font-medium text-gray-700">
+              {t("settings.displayLanguage")}
+            </span>
+            <select
+              className="h-[36px] w-full rounded-lg border border-gray-300 bg-white px-3 text-[14px] text-gray-800"
+              value={draftDisplayLanguage}
+              onChange={(event) => setDraftDisplayLanguage(event.target.value as DisplayLanguageSetting)}
+            >
+              {displayLanguageOptions.map((option) => (
+                <option key={option.value || "auto"} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-[13px] font-medium text-gray-700">{t("settings.functionLanguage")}</span>
             <select
               className="h-[36px] w-full rounded-lg border border-gray-300 bg-white px-3 text-[14px] text-gray-800"
               value={draft.functionLanguage}
@@ -1615,17 +1671,15 @@ function SettingsModal({
                 functionLanguage: event.target.value as SpreadsheetSettings["functionLanguage"],
               }))}
             >
-              {FUNCTION_LANGUAGE_OPTIONS.map((option) => (
+              {functionLanguageOptions.map((option) => (
                 <option key={option.value || "auto"} value={option.value}>
-                  {option.value === ""
-                    ? `Auto (currently ${resolvedFormulaLanguage === "fr" ? "French" : "English"})`
-                    : option.label}
+                  {option.label}
                 </option>
               ))}
             </select>
           </label>
           <label className="block">
-            <span className="mb-1 block text-[13px] font-medium text-gray-700">Default currency</span>
+            <span className="mb-1 block text-[13px] font-medium text-gray-700">{t("settings.defaultCurrency")}</span>
             <input
               type="text"
               className="h-[36px] w-full rounded-lg border border-gray-300 px-3 text-[14px] text-gray-800"
@@ -1638,7 +1692,7 @@ function SettingsModal({
             />
           </label>
           <label className="block">
-            <span className="mb-1 block text-[13px] font-medium text-gray-700">Date order</span>
+            <span className="mb-1 block text-[13px] font-medium text-gray-700">{t("settings.dateOrder")}</span>
             <select
               className="h-[36px] w-full rounded-lg border border-gray-300 bg-white px-3 text-[14px] text-gray-800"
               value={draft.dateOrderPreference}
@@ -1647,19 +1701,23 @@ function SettingsModal({
                 dateOrderPreference: event.target.value as SpreadsheetSettings["dateOrderPreference"],
               }))}
             >
-              <option value="browser">{`Auto (currently ${resolvedDateOrder})`}</option>
+              <option value="browser">{t("common.autoCurrent", { value: resolvedDateOrder })}</option>
               {DATE_ORDER_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>{option.label}</option>
               ))}
             </select>
           </label>
           <label className="block">
-            <span className="mb-1 block text-[13px] font-medium text-gray-700">Decimal separator</span>
+            <span className="mb-1 block text-[13px] font-medium text-gray-700">
+              {t("settings.decimalSeparator")}
+            </span>
             <input
               type="text"
               className="h-[36px] w-full rounded-lg border border-gray-300 px-3 text-[14px] text-gray-800"
               value={draft.decimalSeparator}
-              placeholder={`Auto (currently ${formatSeparatorLabel(resolvedSeparators.decimalSeparator)})`}
+              placeholder={t("common.autoCurrent", {
+                value: formatSeparatorLabel(resolvedSeparators.decimalSeparator),
+              })}
               onChange={(event) => setDraft((current) => ({
                 ...current,
                 decimalSeparator: event.target.value,
@@ -1667,12 +1725,16 @@ function SettingsModal({
             />
           </label>
           <label className="block">
-            <span className="mb-1 block text-[13px] font-medium text-gray-700">Thousands separator</span>
+            <span className="mb-1 block text-[13px] font-medium text-gray-700">
+              {t("settings.thousandsSeparator")}
+            </span>
             <input
               type="text"
               className="h-[36px] w-full rounded-lg border border-gray-300 px-3 text-[14px] text-gray-800"
               value={draft.thousandsSeparator}
-              placeholder={`Auto (currently ${formatSeparatorLabel(resolvedSeparators.thousandsSeparator)})`}
+              placeholder={t("common.autoCurrent", {
+                value: formatSeparatorLabel(resolvedSeparators.thousandsSeparator),
+              })}
               onChange={(event) => setDraft((current) => ({
                 ...current,
                 thousandsSeparator: event.target.value,
@@ -1680,7 +1742,7 @@ function SettingsModal({
             />
           </label>
           <p className="text-[12px] text-gray-500">
-            Leave separator fields empty to follow the locale defaults.
+            {t("settings.separatorDefaultsHint")}
           </p>
         </div>
         <div className="mt-5 flex justify-end gap-2">
@@ -1689,14 +1751,14 @@ function SettingsModal({
             className="rounded-lg border border-gray-300 px-3 py-2 text-[13px] text-gray-700 hover:bg-gray-50"
             onClick={onCancel}
           >
-            Cancel
+            {t("settings.cancel")}
           </button>
           <button
             type="button"
             className="rounded-lg bg-blue-600 px-3 py-2 text-[13px] font-medium text-white hover:bg-blue-700"
-            onClick={() => onSave(draft)}
+            onClick={() => onSave(draft, draftDisplayLanguage)}
           >
-            Apply
+            {t("settings.apply")}
           </button>
         </div>
       </div>
