@@ -1078,6 +1078,8 @@ describe("Spreadsheet DOM interactions", () => {
       expect(sheet.filters?.criteria).toEqual({});
       expect(within(container).getByTestId("filter-header-button-0")).toBeTruthy();
       expect(within(container).getByTestId("filter-header-button-1")).toBeTruthy();
+      expect(within(container).getByTestId("filter-header-button-0").querySelectorAll("svg")).toHaveLength(1);
+      expect(within(container).getByTestId("filter-header-button-1").querySelectorAll("svg")).toHaveLength(1);
     });
 
     await user.click(within(container).getByTestId("filter-header-button-0"));

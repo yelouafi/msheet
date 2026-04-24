@@ -8,7 +8,7 @@ import {
 import { getCellLayoutRect, type GridLayoutMetrics, type GridWindow } from "../engine/layout";
 import { normalizeBounds } from "../engine/merge-model";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import { ChevronDownIcon, FilterIcon } from "./icons";
+import { FilterIcon } from "./icons";
 import { FilterHeaderMenu, type FilterHeaderOption } from "./FilterHeaderMenu";
 import { useUiStrings } from "./ui-i18n";
 
@@ -185,12 +185,7 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
                     });
               }}
             >
-              <span className="relative flex items-center justify-center">
-                <FilterIcon />
-                <span className="absolute -right-[6px] bottom-[-5px] rounded bg-white/85">
-                  <ChevronDownIcon className={entry.filtered ? "text-blue-600" : "text-gray-400"} />
-                </span>
-              </span>
+              <FilterIcon />
             </button>
           );
         })}
