@@ -31,6 +31,8 @@ import {
   IconRowInsertTop,
   IconRowRemove,
   IconSettings,
+  IconSortAZ,
+  IconSortZA,
   IconTextWrap,
   IconTextWrapDisabled,
 } from "@tabler/icons-react";
@@ -147,6 +149,14 @@ export function FilterIcon() {
 
 export function ClearFilterIcon() {
   return <TablerToolbarIcon icon={IconFilterOff} />;
+}
+
+export function SortAscendingIcon() {
+  return <TablerToolbarIcon icon={IconSortAZ} />;
+}
+
+export function SortDescendingIcon() {
+  return <TablerToolbarIcon icon={IconSortZA} />;
 }
 
 export function RowInsertAboveIcon() {

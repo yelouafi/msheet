@@ -2,7 +2,7 @@ import { createPortal } from "react-dom";
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorksheetFilterCriterion } from "../engine/core/types";
 import { getWorksheetFilterCriterionKey } from "../engine/filters";
-import { ClearFilterIcon } from "./icons";
+import { ClearFilterIcon, SortAscendingIcon, SortDescendingIcon } from "./icons";
 import { useUiStrings } from "./ui-i18n";
 
 const MENU_WIDTH = 288;
@@ -21,6 +21,8 @@ interface FilterHeaderMenuProps {
   columnLabel: string;
   options: FilterHeaderOption[];
   activeCriterion?: WorksheetFilterCriterion;
+  onSortAscending: () => boolean;
+  onSortDescending: () => boolean;
   onApplyCriterion: (criterion: WorksheetFilterCriterion | null) => void;
   onClearFilter: () => void;
   onClose: () => void;
@@ -116,6 +118,8 @@ export function FilterHeaderMenu({
   columnLabel,
   options,
   activeCriterion,
+  onSortAscending,
+  onSortDescending,
   onApplyCriterion,
   onClearFilter,
   onClose,
@@ -237,6 +241,35 @@ export function FilterHeaderMenu({
             <span>{t("contextMenu.clearFilter")}</span>
           </button>
         ) : null}
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 px-1 pb-2">
+        <button
+          type="button"
+          data-testid="filter-header-menu-sort-ascending"
+          className="inline-flex items-center justify-center gap-1.5 rounded border border-gray-300 px-2 py-1.5 text-[12px] font-medium text-gray-700 hover:bg-gray-50"
+          onClick={() => {
+            if (onSortAscending()) {
+              onClose();
+            }
+          }}
+        >
+          <SortAscendingIcon />
+          <span>{t("filterMenu.sortAscending")}</span>
+        </button>
+        <button
+          type="button"
+          data-testid="filter-header-menu-sort-descending"
+          className="inline-flex items-center justify-center gap-1.5 rounded border border-gray-300 px-2 py-1.5 text-[12px] font-medium text-gray-700 hover:bg-gray-50"
+          onClick={() => {
+            if (onSortDescending()) {
+              onClose();
+            }
+          }}
+        >
+          <SortDescendingIcon />
+          <span>{t("filterMenu.sortDescending")}</span>
+        </button>
       </div>
 
       <div className="px-1 pb-2">

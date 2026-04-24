@@ -382,6 +382,7 @@ export interface SpreadsheetStore {
   createRangeFilterFromSelection: () => boolean;
   canFilterBySelectedCellValue: () => boolean;
   filterBySelectedCellValue: () => boolean;
+  sortFilterRangeByColumn: (col: number, order: "asc" | "desc") => boolean;
   setFilterColumnCriterion: (col: number, criterion: WorksheetFilterCriterion) => boolean;
   clearFilterColumn: (col: number) => boolean;
   canClearRangeFilters: () => boolean;
@@ -991,6 +992,22 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
         hideClipboardOverlay();
       }
       return filtered;
+    },
+    sortFilterRangeByColumn: (col, order) => {
+      const { activeSheetId } = session.getState();
+      const sheet = engine.getSheet(activeSheetId);
+      if (!sheet?.filters) return false;
+
+      const bounds = normalizeBounds(sheet.filters.range);
+      if (col < bounds.topLeft.col || col > bounds.bottomRight.col) {
+        return false;
+      }
+
+      const sorted = session.sortRangeByColumn(bounds, col, order);
+      if (sorted) {
+        hideClipboardOverlay();
+      }
+      return sorted;
     },
     setFilterColumnCriterion: (col, criterion) => {
       const { activeSheetId } = session.getState();

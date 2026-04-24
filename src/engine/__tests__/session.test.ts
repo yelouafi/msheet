@@ -317,6 +317,48 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 3: true });
   });
 
+  it("sorts filtered ranges with undo/redo history", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Status");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Pending");
+    engine.setCellInput(sheetId, 1, 1, "30");
+    engine.setCellInput(sheetId, 2, 0, "Open");
+    engine.setCellInput(sheetId, 2, 1, "10");
+    engine.setCellInput(sheetId, 3, 0, "Closed");
+    engine.setCellInput(sheetId, 3, 1, "20");
+
+    expect(session.applyRangeFilter(
+      normalizeBounds({
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 1 },
+      }),
+      {},
+    )).toBe(true);
+    expect(session.sortRangeByColumn(
+      normalizeBounds({
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 1 },
+      }),
+      0,
+      "asc",
+    )).toBe(true);
+
+    expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("Closed");
+    expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("Open");
+    expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("Pending");
+
+    session.undo();
+    expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("Pending");
+    expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("Open");
+    expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("Closed");
+
+    session.redo();
+    expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("Closed");
+    expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("Open");
+    expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("Pending");
+  });
+
   it("clears range filters without unhiding manually hidden rows", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "Status");

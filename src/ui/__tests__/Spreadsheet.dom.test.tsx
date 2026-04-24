@@ -1113,6 +1113,46 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("sorts an explicit filter range from the header button menu", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "en" });
+    mockGridLayout();
+
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Status");
+      store.setCellInput(0, 1, "Amount");
+      store.setCellInput(1, 0, "Pending");
+      store.setCellInput(1, 1, "30");
+      store.setCellInput(2, 0, "Open");
+      store.setCellInput(2, 1, "10");
+      store.setCellInput(3, 0, "Closed");
+      store.setCellInput(3, 1, "20");
+      store.setSelection({ row: 0, col: 0 }, { row: 3, col: 1 });
+    });
+
+    rightClickCell(container, 2, 0);
+    const menu = within(document.body).getByRole("menu", { name: "Cell actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+
+    await waitFor(() => {
+      expect(within(container).getByTestId("filter-header-button-0")).toBeTruthy();
+    });
+
+    await user.click(within(container).getByTestId("filter-header-button-0"));
+    const filterDialog = within(document.body).getByRole("dialog", { name: "Filter Status" });
+    await user.click(within(filterDialog).getByRole("button", { name: "Sort A-Z" }));
+
+    await waitFor(() => {
+      const store = useSpreadsheetStore.getState();
+      expect(store.getCellData(store.activeSheetId, 1, 0)?.input).toBe("Closed");
+      expect(store.getCellData(store.activeSheetId, 2, 0)?.input).toBe("Open");
+      expect(store.getCellData(store.activeSheetId, 3, 0)?.input).toBe("Pending");
+    });
+  });
+
   it("hides rows from the row context menu and can show adjacent hidden rows", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

@@ -461,6 +461,39 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(restoredEngine.getState().sheets[restoredSheetId].filteredRows).toEqual({ 3: true });
   });
 
+  it("sorts filter-style ranges while translating localized formulas", () => {
+    const localizedEngine = new SpreadsheetEngine({
+      rows: 20,
+      cols: 10,
+      locale: "fr-FR",
+      functionLanguage: "fr",
+    });
+    const localizedSheetId = firstSheetId(localizedEngine);
+    localizedEngine.setCellInput(localizedSheetId, 0, 0, "Valeur");
+    localizedEngine.setCellInput(localizedSheetId, 0, 1, "Formule");
+    localizedEngine.setCellInput(localizedSheetId, 1, 0, "2");
+    localizedEngine.setCellInput(localizedSheetId, 1, 1, "=SOMME(A2;1)");
+    localizedEngine.setCellInput(localizedSheetId, 2, 0, "1");
+    localizedEngine.setCellInput(localizedSheetId, 2, 1, "=SOMME(A3;1)");
+
+    expect(localizedEngine.sortRangeByColumn(
+      localizedSheetId,
+      {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 2, col: 1 },
+      },
+      0,
+      "asc",
+    )).toBe(true);
+
+    expect(localizedEngine.getCellData(localizedSheetId, 1, 0)?.input).toBe("1");
+    expect(localizedEngine.getCellData(localizedSheetId, 1, 1)?.input).toBe("=SUM(A2,1)");
+    expect(cellValue(localizedEngine, localizedSheetId, 1, 1)).toBe(2);
+    expect(localizedEngine.getCellData(localizedSheetId, 2, 0)?.input).toBe("2");
+    expect(localizedEngine.getCellData(localizedSheetId, 2, 1)?.input).toBe("=SUM(A3,1)");
+    expect(cellValue(localizedEngine, localizedSheetId, 2, 1)).toBe(3);
+  });
+
   it("persists locale with the document settings", () => {
     let persistedState: PersistedState | null = null;
     const persistence = {

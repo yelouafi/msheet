@@ -80,6 +80,8 @@ export type UiMessageKey =
   | "filterMenu.noValues"
   | "filterMenu.searchLabel"
   | "filterMenu.searchPlaceholder"
+  | "filterMenu.sortAscending"
+  | "filterMenu.sortDescending"
   | "filterMenu.selectAll"
   | "filterMenu.clearSelection"
   | "filterMenu.cancel"
@@ -170,6 +172,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "filterMenu.noValues": "No values",
     "filterMenu.searchLabel": "Search values for {{label}}",
     "filterMenu.searchPlaceholder": "Search values",
+    "filterMenu.sortAscending": "Sort A-Z",
+    "filterMenu.sortDescending": "Sort Z-A",
     "filterMenu.selectAll": "Select all",
     "filterMenu.clearSelection": "Clear",
     "filterMenu.cancel": "Cancel",
@@ -257,6 +261,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "filterMenu.noValues": "Aucune valeur",
     "filterMenu.searchLabel": "Rechercher des valeurs pour {{label}}",
     "filterMenu.searchPlaceholder": "Rechercher des valeurs",
+    "filterMenu.sortAscending": "Trier de A a Z",
+    "filterMenu.sortDescending": "Trier de Z a A",
     "filterMenu.selectAll": "Tout sélectionner",
     "filterMenu.clearSelection": "Effacer",
     "filterMenu.cancel": "Annuler",

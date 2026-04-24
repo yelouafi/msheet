@@ -1,5 +1,6 @@
-import type { BorderStyle, CellCoord, CellData, CellFormat, NamedRange, Worksheet } from "./core/types";
+import type { BorderStyle, CellCoord, CellData, CellFormat, CellValue, NamedRange, Worksheet } from "./core/types";
 import { cellKey } from "./core/cell-address";
+import { isError } from "./core/errors";
 import { DEFAULT_COLS, DEFAULT_ROWS, MIN_ROW_HEIGHT } from "./config";
 import type { SpreadsheetDocumentState } from "./document-state";
 import {
@@ -22,6 +23,7 @@ import {
   worksheetFilterCriteriaEqual,
 } from "./filters";
 import {
+  cloneCellFormat,
   mergeCellFormats,
   normalizeSheetCellFormats,
 } from "./cell-format";
@@ -30,6 +32,9 @@ import {
   rememberDocumentCustomColor,
 } from "./document-colors";
 import { renameSheetRefsInFormula } from "./formula/sheet-names";
+import {
+  isFormulaInput,
+} from "./formula/input";
 import {
   createBorderStyle,
   migrateLegacyBorders,
@@ -45,7 +50,7 @@ import {
 } from "./named-ranges";
 import { applyStructuralEditToWorkbook } from "./structural";
 import type { NumericBackend } from "./numeric";
-import { numberBackend } from "./numeric";
+import { isNumericValue, numberBackend, numericToApproxNumber } from "./numeric";
 import type { DateOrderPreference } from "./temporal";
 import type { SpreadsheetSettings } from "./settings";
 import { normalizeCurrencySetting, normalizeLocaleSetting, normalizeSeparatorSetting } from "./settings";
@@ -71,6 +76,7 @@ export type {
   SpreadsheetClipboardPayload,
   SpreadsheetPasteSpecialMode,
 } from "./clipboard";
+import { translateFormulaReferences } from "./clipboard";
 
 export interface PersistenceAdapter {
   load(): PersistedState | null;
@@ -748,6 +754,96 @@ export class SpreadsheetEngine {
     return true;
   }
 
+  sortRangeByColumn(
+    sheetId: string,
+    bounds: RectBounds,
+    sortCol: number,
+    order: "asc" | "desc" = "asc",
+  ): boolean {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return false;
+
+    const normalized = normalizeBounds(bounds);
+    const { rows, cols } = this.state.config;
+    if (
+      normalized.topLeft.row < 0
+      || normalized.topLeft.col < 0
+      || normalized.bottomRight.row >= rows
+      || normalized.bottomRight.col >= cols
+      || sortCol < normalized.topLeft.col
+      || sortCol > normalized.bottomRight.col
+      || normalized.topLeft.row + 1 > normalized.bottomRight.row
+      || this.hasMergeInRange(sheetId, normalized)
+      || this.hasSpillInRange(sheet, normalized)
+    ) {
+      return false;
+    }
+
+    const dataStartRow = normalized.topLeft.row + 1;
+    const rowIndexes = Array.from(
+      { length: normalized.bottomRight.row - dataStartRow + 1 },
+      (_, index) => dataStartRow + index,
+    );
+    const collator = new Intl.Collator(this.locale, {
+      numeric: true,
+      sensitivity: "base",
+    });
+    const sortedRows = [...rowIndexes].sort((left, right) => {
+      const comparison = this.compareCellsForSort(
+        sheet.cells[cellKey(left, sortCol)]?.value ?? null,
+        sheet.cells[cellKey(right, sortCol)]?.value ?? null,
+        order,
+        collator,
+      );
+      return comparison !== 0 ? comparison : left - right;
+    });
+
+    if (rowIndexes.every((row, index) => row === sortedRows[index])) {
+      return false;
+    }
+
+    this.updateDocument((document) => {
+      const targetSheet = document.sheets[sheetId];
+      if (!targetSheet) return;
+
+      const rowSnapshots = new Map<number, Map<number, CellData | undefined>>();
+      for (const sourceRow of rowIndexes) {
+        const snapshot = new Map<number, CellData | undefined>();
+        for (let col = normalized.topLeft.col; col <= normalized.bottomRight.col; col += 1) {
+          const cell = targetSheet.cells[cellKey(sourceRow, col)];
+          snapshot.set(col, cell ? this.cloneSortedCell(cell) : undefined);
+        }
+        rowSnapshots.set(sourceRow, snapshot);
+      }
+
+      for (let offset = 0; offset < sortedRows.length; offset += 1) {
+        const sourceRow = sortedRows[offset]!;
+        const destinationRow = dataStartRow + offset;
+        const snapshot = rowSnapshots.get(sourceRow);
+        if (!snapshot) continue;
+
+        for (let col = normalized.topLeft.col; col <= normalized.bottomRight.col; col += 1) {
+          const key = cellKey(destinationRow, col);
+          const sourceCell = snapshot.get(col);
+          if (!sourceCell) {
+            delete targetSheet.cells[key];
+            continue;
+          }
+
+          targetSheet.cells[key] = this.prepareSortedCell(
+            sourceCell,
+            sourceRow,
+            destinationRow,
+          );
+        }
+      }
+
+      this.rebuildFormulaPlan(document);
+    });
+
+    return true;
+  }
+
   reapplyRangeFilters(sheetId: string): boolean {
     const sheet = this.state.sheets[sheetId];
     if (!sheet?.filters) return false;
@@ -1333,6 +1429,109 @@ export class SpreadsheetEngine {
     }
 
     return result;
+  }
+
+  private hasSpillInRange(sheet: Worksheet, bounds: RectBounds): boolean {
+    for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {
+      for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
+        if (sheet.cells[cellKey(row, col)]?.spill) {
+          return true;
+        }
+      }
+    }
+
+    return false;
+  }
+
+  private cloneSortedCell(cell: CellData): CellData {
+    return {
+      ...cell,
+      format: cloneCellFormat(cell.format),
+      source: cell.source ? { ...cell.source } : undefined,
+      spill: undefined,
+    };
+  }
+
+  private prepareSortedCell(
+    cell: CellData,
+    sourceRow: number,
+    destinationRow: number,
+  ): CellData {
+    const nextCell = this.cloneSortedCell(cell);
+    if (!isFormulaInput(nextCell.input) || sourceRow === destinationRow) {
+      return nextCell;
+    }
+
+    nextCell.input = translateFormulaReferences(
+      nextCell.input,
+      destinationRow - sourceRow,
+      0,
+    );
+    parseInput(
+      nextCell,
+      this.numericBackend,
+      this.locale,
+      this.dateOrderPreference,
+      this.decimalSeparator,
+      this.thousandsSeparator,
+      this.functionLanguage,
+      "canonical",
+    );
+
+    return nextCell;
+  }
+
+  private compareCellsForSort(
+    left: CellValue,
+    right: CellValue,
+    order: "asc" | "desc",
+    collator: Intl.Collator,
+  ): number {
+    const leftBlank = left === null || left === "";
+    const rightBlank = right === null || right === "";
+    if (leftBlank || rightBlank) {
+      if (leftBlank && rightBlank) return 0;
+      return leftBlank ? 1 : -1;
+    }
+
+    const leftRank = this.getSortValueRank(left);
+    const rightRank = this.getSortValueRank(right);
+    if (leftRank !== rightRank) {
+      return leftRank - rightRank;
+    }
+
+    let comparison = 0;
+    if (typeof left === "boolean" && typeof right === "boolean") {
+      comparison = Number(left) - Number(right);
+    } else if ((typeof left === "number" || isNumericValue(left)) && (typeof right === "number" || isNumericValue(right))) {
+      comparison = this.toSortableNumber(left) - this.toSortableNumber(right);
+    } else if (isError(left) && isError(right)) {
+      comparison = collator.compare(left.toString(), right.toString());
+    } else {
+      comparison = collator.compare(this.toSortableText(left), this.toSortableText(right));
+    }
+
+    return order === "asc" ? comparison : -comparison;
+  }
+
+  private getSortValueRank(value: CellValue): number {
+    if (typeof value === "number" || isNumericValue(value)) return 0;
+    if (typeof value === "string") return 1;
+    if (typeof value === "boolean") return 2;
+    if (isError(value)) return 3;
+    return 4;
+  }
+
+  private toSortableNumber(value: CellValue): number {
+    if (typeof value === "number") return value;
+    if (isNumericValue(value)) return numericToApproxNumber(value);
+    return Number.NaN;
+  }
+
+  private toSortableText(value: CellValue): string {
+    if (typeof value === "string") return value;
+    if (isError(value)) return value.toString();
+    return String(value ?? "");
   }
 
   private normalizeFilterCriteria(

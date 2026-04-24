@@ -1993,6 +1993,26 @@ export class SpreadsheetSession {
     return applied;
   }
 
+  sortRangeByColumn(
+    bounds: RectBounds,
+    sortCol: number,
+    order: "asc" | "desc" = "asc",
+  ): boolean {
+    if (this.state.editingCell || this.isFormulaMode()) return false;
+
+    let sorted = false;
+    this.withDocumentHistory(() => {
+      sorted = this.engine.sortRangeByColumn(
+        this.state.activeSheetId,
+        bounds,
+        sortCol,
+        order,
+      );
+    });
+
+    return sorted;
+  }
+
   clearRangeFilters(): boolean {
     if (this.state.editingCell || this.isFormulaMode()) return false;
 

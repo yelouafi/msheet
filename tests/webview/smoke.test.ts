@@ -851,6 +851,26 @@ test("shows filter header buttons for explicit filter ranges and applies a colum
       "true",
     );
 
+    await view.click('[data-testid="filter-header-menu-sort-ascending"]');
+    await clickCell(view, 1, 0);
+    await waitForFormulaBarValue(view, "Closed");
+
+    await view.click('[data-testid="filter-header-button-0"]');
+    await waitForExpression(
+      view,
+      `(() => {
+        const dialog = document.querySelector('[data-testid="filter-header-menu"]');
+        const search = document.querySelector('[data-testid="filter-header-menu-search"]');
+        return String(
+          dialog instanceof HTMLElement
+          && search instanceof HTMLInputElement
+          && dialog.getAttribute('role') === 'dialog'
+          && dialog.textContent?.includes('Closed')
+        );
+      })()`,
+      "true",
+    );
+
     await view.evaluate(`(() => {
       const input = document.querySelector('[data-testid="filter-header-menu-search"]');
       if (!(input instanceof HTMLInputElement)) {

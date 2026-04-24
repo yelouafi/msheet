@@ -203,6 +203,8 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
           columnLabel={menu.columnLabel}
           options={menuOptions}
           activeCriterion={activeCriterion}
+          onSortAscending={() => useSpreadsheetStore.getState().sortFilterRangeByColumn(menu.col, "asc")}
+          onSortDescending={() => useSpreadsheetStore.getState().sortFilterRangeByColumn(menu.col, "desc")}
           onApplyCriterion={(criterion) => {
             if (criterion) {
               useSpreadsheetStore.getState().setFilterColumnCriterion(menu.col, criterion);
