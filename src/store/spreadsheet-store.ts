@@ -199,6 +199,26 @@ function getSelectedRangeFilterBounds(selection: SelectionState): RectBounds | n
   return bounds.topLeft.row < bounds.bottomRight.row ? bounds : null;
 }
 
+function getCreatableRangeFilterBounds(
+  sheet: Worksheet,
+  selection: SelectionState,
+  config: { rows: number; cols: number },
+): RectBounds | null {
+  const selectedBounds = getSelectedRangeFilterBounds(selection);
+  if (selectedBounds) {
+    return selectedBounds;
+  }
+
+  if (selection.ranges.length !== 1) return null;
+
+  const currentRegionBounds = getCurrentRegionBounds(sheet, selection.activeCell, config);
+  if (!currentRegionBounds) return null;
+
+  return currentRegionBounds.topLeft.row < currentRegionBounds.bottomRight.row
+    ? currentRegionBounds
+    : null;
+}
+
 function getSelectedCellFilterRequest(
   sheet: Worksheet,
   selection: SelectionState,
@@ -247,9 +267,13 @@ function getSelectedCellFilterRequest(
   };
 }
 
-function canCreateRangeFilterFromSelection(sheet: Worksheet | undefined, selection: SelectionState): boolean {
+function canCreateRangeFilterFromSelection(
+  sheet: Worksheet | undefined,
+  selection: SelectionState,
+  config: { rows: number; cols: number },
+): boolean {
   if (!sheet) return false;
-  const bounds = getSelectedRangeFilterBounds(selection);
+  const bounds = getCreatableRangeFilterBounds(sheet, selection, config);
   if (!bounds) return false;
 
   const existingBounds = sheet.filters ? normalizeBounds(sheet.filters.range) : null;
@@ -960,12 +984,16 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     },
     canCreateRangeFilter: () => {
       const { activeSheetId, selection } = session.getState();
-      return canCreateRangeFilterFromSelection(engine.getSheet(activeSheetId), selection);
+      return canCreateRangeFilterFromSelection(
+        engine.getSheet(activeSheetId),
+        selection,
+        engine.getState().config,
+      );
     },
     createRangeFilterFromSelection: () => {
       const { activeSheetId, selection } = session.getState();
       const sheet = engine.getSheet(activeSheetId);
-      const bounds = getSelectedRangeFilterBounds(selection);
+      const bounds = sheet ? getCreatableRangeFilterBounds(sheet, selection, engine.getState().config) : null;
       if (!sheet || !bounds) return false;
 
       const created = session.applyRangeFilter(bounds, {});

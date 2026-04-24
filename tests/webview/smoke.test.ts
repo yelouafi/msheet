@@ -207,6 +207,16 @@ async function clickCell(view: Bun.WebView, row: number, col: number): Promise<v
     })()`);
 }
 
+async function setSelection(view: Bun.WebView, startRow: number, startCol: number, endRow: number, endCol: number): Promise<void> {
+  await view.evaluate(`(async () => {
+      const { useSpreadsheetStore } = await import("/src/store/spreadsheet-store.ts");
+      useSpreadsheetStore.getState().setSelection(
+        { row: ${startRow}, col: ${startCol} },
+        { row: ${endRow}, col: ${endCol} },
+      );
+    })()`);
+}
+
 async function rightClickCell(view: Bun.WebView, row: number, col: number): Promise<void> {
   await view.evaluate(`(() => {
       const grid = document.querySelector('[data-testid="grid-surface"]');
@@ -972,6 +982,106 @@ test("shows filter header buttons for explicit filter ranges and applies a colum
     const screenshotPath = await captureFailure(view, "webview-filter-header-button-failure");
     throw new Error(
       `Bun WebView filter header button test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
+test("creates and clears a filter from the toolbar toggle using the current region in a real browser", async () => {
+  await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+
+    await view.evaluate(`(() => {
+      localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
+
+      const raw = localStorage.getItem('msheet-data');
+      const data = raw
+        ? JSON.parse(raw)
+        : {
+            sheets: {
+              sheet_1: {
+                id: 'sheet_1',
+                name: 'Sheet1',
+                cells: {},
+                borderEdges: {},
+                merges: {},
+                columnWidths: {},
+                rowHeights: {},
+              },
+            },
+            sheetOrder: ['sheet_1'],
+          };
+      const sheetId = data.sheetOrder?.[0];
+      if (!sheetId || !data.sheets?.[sheetId]) {
+        throw new Error('Missing default sheet');
+      }
+
+      data.sheets[sheetId].cells['0,0'] = { input: 'Status', value: 'Status' };
+      data.sheets[sheetId].cells['0,1'] = { input: 'Amount', value: 'Amount' };
+      data.sheets[sheetId].cells['1,0'] = { input: 'Open', value: 'Open' };
+      data.sheets[sheetId].cells['1,1'] = { input: '10', value: 10 };
+      data.sheets[sheetId].cells['2,0'] = { input: 'Closed', value: 'Closed' };
+      data.sheets[sheetId].cells['2,1'] = { input: '20', value: 20 };
+      data.sheets[sheetId].cells['3,0'] = { input: 'Pending', value: 'Pending' };
+      data.sheets[sheetId].cells['3,1'] = { input: '30', value: 30 };
+      delete data.sheets[sheetId].filters;
+      data.sheets[sheetId].filteredRows = {};
+      localStorage.setItem('msheet-data', JSON.stringify(data));
+    })()`);
+
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="toolbar-filter-toggle"]'))`,
+      "true",
+    );
+
+    await setSelection(view, 2, 1, 2, 1);
+    await waitForActiveCellLabel(view, "B3");
+    await waitForExpression(view, `document.querySelector('[data-testid="toolbar-filter-toggle"]')?.getAttribute('aria-label') ?? ''`, "Create filter");
+    await view.click('[data-testid="toolbar-filter-toggle"]');
+
+    await waitForExpression(
+      view,
+      `String(
+        !!document.querySelector('[data-testid="filter-header-button-0"]')
+        && !!document.querySelector('[data-testid="filter-header-button-1"]')
+      )`,
+      "true",
+    );
+    await waitForExpression(view, `document.querySelector('[data-testid="toolbar-filter-toggle"]')?.getAttribute('aria-label') ?? ''`, "Clear filter");
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+        const data = JSON.parse(raw);
+        const sheetId = data.sheetOrder?.[0];
+        const range = data.sheets?.[sheetId]?.filters?.range;
+        return range ? JSON.stringify(range) : '';
+      })()`,
+      '{"start":{"row":0,"col":0},"end":{"row":3,"col":1}}',
+    );
+
+    await view.click('[data-testid="toolbar-filter-toggle"]');
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="toolbar-filter-toggle"]')?.getAttribute('aria-label') ?? ''`,
+      "Create filter",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-toolbar-filter-toggle-failure");
+    throw new Error(
+      `Bun WebView toolbar filter toggle test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
     );
   }
 }, 20_000);

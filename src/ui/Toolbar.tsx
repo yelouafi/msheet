@@ -59,11 +59,13 @@ import { CELL_TEXT_SIZE } from "./cell-text-layout";
 import {
   AlignIcon,
   BoldIcon,
+  ClearFilterIcon,
   ChevronDownIcon,
   ClearFormattingIcon,
   CopyIcon,
   CutIcon,
   FillColorIcon,
+  FilterIcon,
   GearIcon,
   ItalicIcon,
   PasteIcon,
@@ -197,6 +199,10 @@ export function Toolbar() {
   const setDisplayLanguage = useSpreadsheetStore((s) => s.setDisplayLanguage);
   const customColors = useSpreadsheetStore((s) => s.customColors);
   const rememberCustomColor = useSpreadsheetStore((s) => s.rememberCustomColor);
+  const canCreateFilter = useSpreadsheetStore((s) => s.canCreateRangeFilter());
+  const createFilterFromSelection = useSpreadsheetStore((s) => s.createRangeFilterFromSelection);
+  const canClearFilters = useSpreadsheetStore((s) => s.canClearRangeFilters());
+  const clearRangeFilters = useSpreadsheetStore((s) => s.clearRangeFilters);
   const { t } = useUiStrings();
   const fmt = useActiveCellFormat();
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -391,6 +397,14 @@ export function Toolbar() {
         onMergeHorizontally={mergeSelectedCellsHorizontally}
         onMergeVertically={mergeSelectedCellsVertically}
         onSplit={splitSelectedCells}
+      />
+      <FilterToolbarButton
+        disabled={!!editingCell}
+        active={canClearFilters}
+        canCreateFilter={canCreateFilter}
+        canClearFilters={canClearFilters}
+        onCreateFilter={createFilterFromSelection}
+        onClearFilters={clearRangeFilters}
       />
       <Separator />
 
@@ -986,6 +1000,53 @@ function MergePicker({
         </div>
       ) : null}
     </div>
+  );
+}
+
+function FilterToolbarButton({
+  disabled,
+  active,
+  canCreateFilter,
+  canClearFilters,
+  onCreateFilter,
+  onClearFilters,
+}: {
+  disabled: boolean;
+  active: boolean;
+  canCreateFilter: boolean;
+  canClearFilters: boolean;
+  onCreateFilter: () => boolean;
+  onClearFilters: () => boolean;
+}) {
+  const { t } = useUiStrings();
+  const canToggle = !disabled && (canClearFilters || canCreateFilter);
+  const title = canClearFilters ? t("contextMenu.clearFilter") : t("contextMenu.createFilter");
+
+  return (
+    <button
+      type="button"
+      data-testid="toolbar-filter-toggle"
+      className={`flex h-[28px] min-w-[30px] items-center justify-center rounded-md px-2 text-[13px] transition-colors ${
+        canToggle
+          ? active
+            ? "bg-blue-100 text-blue-900 hover:bg-blue-200 active:bg-blue-300"
+            : "text-gray-700 hover:bg-gray-200 active:bg-gray-300"
+          : "cursor-not-allowed text-gray-400"
+      }`}
+      onClick={() => {
+        if (!canToggle) return;
+        if (canClearFilters) {
+          onClearFilters();
+          return;
+        }
+        onCreateFilter();
+      }}
+      title={title}
+      aria-label={title}
+      disabled={!canToggle}
+    >
+      {canClearFilters ? <ClearFilterIcon /> : <FilterIcon />}
+    </button>
   );
 }
 

@@ -1309,7 +1309,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     await user.click(within(container).getByTestId("filter-header-button-0"));
     const filterDialog = within(document.body).getByRole("dialog", { name: "Filter Status" });
-    await user.click(within(filterDialog).getByRole("button", { name: "Sort A-Z" }));
+    await user.click(within(filterDialog).getByRole("button", { name: "Ascending" }));
 
     await waitFor(() => {
       const store = useSpreadsheetStore.getState();
@@ -3669,6 +3669,50 @@ describe("Spreadsheet DOM interactions", () => {
     clickCell(container, 0, 0);
 
     expect(within(container).queryByRole("menu", { name: "Number format options" })).toBeNull();
+  });
+
+  it("creates and clears filters from the toolbar toggle using the current region", async () => {
+    const user = userEvent.setup();
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Status");
+      store.setCellInput(0, 1, "Amount");
+      store.setCellInput(1, 0, "Open");
+      store.setCellInput(1, 1, "10");
+      store.setCellInput(2, 0, "Closed");
+      store.setCellInput(2, 1, "20");
+      store.setCellInput(3, 0, "Pending");
+      store.setCellInput(3, 1, "30");
+      store.setSelection({ row: 2, col: 1 }, { row: 2, col: 1 });
+    });
+
+    const createButton = within(container).getByTestId("toolbar-filter-toggle");
+    expect(createButton.getAttribute("aria-label")).toBe("Create filter");
+    await user.click(createButton);
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.filters?.range).toEqual({
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 1 },
+      });
+      expect(within(container).getByTestId("filter-header-button-0")).toBeTruthy();
+      expect(within(container).getByTestId("filter-header-button-1")).toBeTruthy();
+    });
+
+    const clearButton = within(container).getByTestId("toolbar-filter-toggle");
+    expect(clearButton.getAttribute("aria-label")).toBe("Clear filter");
+    expect(clearButton.className).toContain("bg-blue-100");
+    await user.click(clearButton);
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.filters).toBeUndefined();
+      expect(sheet.filteredRows).toEqual({});
+    });
   });
 
   it("applies horizontal alignment from the toolbar", async () => {
