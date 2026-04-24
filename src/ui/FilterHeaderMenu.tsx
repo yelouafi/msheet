@@ -12,25 +12,31 @@ import {
   type SelectHTMLAttributes,
 } from "react";
 import type {
+  WorksheetColorTarget,
   WorksheetFilterCriterion,
   WorksheetFilterLeafCriterion,
+  WorksheetFilterSort,
 } from "../engine/core/types";
 import {
   getWorksheetFilterCriterionKey,
   worksheetFilterCriteriaEqual,
 } from "../engine/filters";
 import {
+  CheckIcon,
   ChevronDownIcon,
+  ChevronRightIcon,
   SearchIcon,
   SortAscendingIcon,
   SortDescendingIcon,
 } from "./icons";
+import { MenuSubmenu } from "./MenuSubmenu";
 import { useUiStrings } from "./ui-i18n";
 
-const MENU_WIDTH = 352;
+const MENU_WIDTH = 320;
 const VIEWPORT_PADDING = 8;
+const MENU_OWNER_ID = "filter-header-menu";
 
-type DraftMode = "values" | "conditions";
+type DraftMode = "values" | "conditions" | "color";
 type ConditionRelation = "and" | "or";
 type ConditionOperatorKey =
   | "chooseOne"
@@ -54,6 +60,7 @@ interface FilterDraftState {
   firstCondition: ConditionDraft;
   secondCondition: ConditionDraft;
   selectedKeys: Set<string>;
+  selectedFilterColorKey: string;
 }
 
 export interface FilterHeaderOption {
@@ -63,14 +70,24 @@ export interface FilterHeaderOption {
   criterion: WorksheetFilterCriterion;
 }
 
+export interface FilterHeaderColorOption {
+  key: string;
+  target: WorksheetColorTarget;
+  color: string;
+}
+
 interface FilterHeaderMenuProps {
   x: number;
   y: number;
   columnLabel: string;
   options: FilterHeaderOption[];
+  sortColorOptions: FilterHeaderColorOption[];
+  filterColorOptions: FilterHeaderColorOption[];
   activeCriterion?: WorksheetFilterCriterion;
+  activeSort?: WorksheetFilterSort;
   onSortAscending: () => boolean;
   onSortDescending: () => boolean;
+  onSortByColor: (target: WorksheetColorTarget, color?: string) => boolean;
   onApplyCriterion: (criterion: WorksheetFilterCriterion | null) => void;
   onClearFilter: () => void;
   onClose: () => void;
@@ -172,6 +189,38 @@ function buildCriterionFromSelection(
   };
 }
 
+function getInitialSelectedFilterColorKey(
+  options: FilterHeaderColorOption[],
+  activeCriterion?: WorksheetFilterCriterion,
+): string {
+  if (activeCriterion?.type !== "color") {
+    return "";
+  }
+
+  const activeKey = getWorksheetFilterCriterionKey(activeCriterion);
+  return options.find((option) => getWorksheetFilterCriterionKey({
+    type: "color",
+    target: option.target,
+    color: option.color,
+  }) === activeKey)?.key ?? "";
+}
+
+function buildCriterionFromSelectedColor(
+  options: FilterHeaderColorOption[],
+  selectedKey: string,
+): WorksheetFilterCriterion | null {
+  if (!selectedKey) return null;
+
+  const option = options.find((item) => item.key === selectedKey);
+  if (!option) return null;
+
+  return {
+    type: "color",
+    target: option.target,
+    color: option.color,
+  };
+}
+
 function isSupportedConditionCriterion(
   criterion: WorksheetFilterCriterion,
 ): criterion is Extract<
@@ -194,9 +243,22 @@ function draftFromCriterion(criterion: WorksheetFilterCriterion | undefined): Co
 
 function getInitialDraftState(
   options: FilterHeaderOption[],
+  filterColorOptions: FilterHeaderColorOption[],
   activeCriterion?: WorksheetFilterCriterion,
 ): FilterDraftState {
   const selectedKeys = getInitialSelection(options, activeCriterion);
+  const selectedFilterColorKey = getInitialSelectedFilterColorKey(filterColorOptions, activeCriterion);
+
+  if (selectedFilterColorKey) {
+    return {
+      mode: "color",
+      relation: "and",
+      firstCondition: { ...EMPTY_CONDITION },
+      secondCondition: { ...EMPTY_CONDITION },
+      selectedKeys,
+      selectedFilterColorKey,
+    };
+  }
 
   if (activeCriterion?.type === "compound") {
     const firstCondition = draftFromCriterion(activeCriterion.criteria[0]);
@@ -208,6 +270,7 @@ function getInitialDraftState(
         firstCondition,
         secondCondition,
         selectedKeys,
+        selectedFilterColorKey: "",
       };
     }
   }
@@ -219,6 +282,7 @@ function getInitialDraftState(
       firstCondition: draftFromCriterion(activeCriterion),
       secondCondition: { ...EMPTY_CONDITION },
       selectedKeys,
+      selectedFilterColorKey: "",
     };
   }
 
@@ -228,6 +292,7 @@ function getInitialDraftState(
     firstCondition: { ...EMPTY_CONDITION },
     secondCondition: { ...EMPTY_CONDITION },
     selectedKeys,
+    selectedFilterColorKey: "",
   };
 }
 
@@ -325,6 +390,56 @@ function SectionLabel({ children }: { children: ReactNode }) {
   return <div className="text-[9px] font-semibold uppercase tracking-[0.08em] text-gray-500">{children}</div>;
 }
 
+function sanitizeTestIdPart(value: string): string {
+  return value.replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
+function groupColorOptions(
+  options: FilterHeaderColorOption[],
+): Record<WorksheetColorTarget, FilterHeaderColorOption[]> {
+  return {
+    bgColor: options.filter((option) => option.target === "bgColor"),
+    textColor: options.filter((option) => option.target === "textColor"),
+  };
+}
+
+function getColorTargetLabel(
+  t: ReturnType<typeof useUiStrings>["t"],
+  target: WorksheetColorTarget,
+): string {
+  return target === "bgColor" ? t("filterMenu.cellColor") : t("filterMenu.textColor");
+}
+
+function ColorChoiceSwatch({
+  target,
+  color,
+}: {
+  target: WorksheetColorTarget;
+  color: string;
+}) {
+  if (target === "bgColor") {
+    return (
+      <span
+        aria-hidden="true"
+        className="h-4 min-w-[88px] flex-1 rounded-sm border border-gray-300"
+        style={{ backgroundColor: color }}
+      />
+    );
+  }
+
+  return (
+    <span className="flex min-w-[88px] flex-1 items-center justify-center rounded-sm border border-gray-300 bg-white px-2">
+      <span
+        aria-hidden="true"
+        className="text-[14px] font-semibold leading-none"
+        style={{ color }}
+      >
+        A
+      </span>
+    </span>
+  );
+}
+
 function SortButton({
   testId,
   icon,
@@ -340,7 +455,7 @@ function SortButton({
     <button
       type="button"
       data-testid={testId}
-      className="inline-flex h-8 items-center justify-center gap-1 rounded-md border border-gray-300 bg-white px-2 text-[12px] font-medium text-gray-800 shadow-sm transition hover:bg-gray-50"
+      className="inline-flex h-8 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-gray-300 bg-white px-2 text-[12px] font-medium text-gray-800 shadow-sm transition hover:bg-gray-50"
       onClick={onClick}
     >
       {icon}
@@ -349,14 +464,59 @@ function SortButton({
   );
 }
 
+function ColorFieldTrigger({
+  valueLabel,
+  disabled,
+}: {
+  valueLabel: string;
+  disabled?: boolean;
+}) {
+  return (
+    <span
+      className={`${fieldBaseClasses(disabled)} flex items-center justify-between gap-2 px-2 ${
+        disabled ? "" : "cursor-pointer"
+      }`.trim()}
+    >
+      <span className="min-w-0 flex-1 truncate whitespace-nowrap">{valueLabel}</span>
+      <ChevronDownIcon />
+    </span>
+  );
+}
+
+function ColorTargetRow({
+  label,
+  selected = false,
+  disabled = false,
+}: {
+  label: string;
+  selected?: boolean;
+  disabled?: boolean;
+}) {
+  return (
+    <span className="flex w-full items-center gap-1.5 whitespace-nowrap">
+      {selected ? (
+        <span className="flex h-4 w-4 items-center justify-center text-emerald-600">
+          <CheckIcon />
+        </span>
+      ) : null}
+      <span className="min-w-0 flex-1 overflow-hidden text-ellipsis">{label}</span>
+      <ChevronRightIcon className={disabled ? "text-gray-300" : "text-gray-400"} />
+    </span>
+  );
+}
+
 export function FilterHeaderMenu({
   x,
   y,
   columnLabel,
   options,
+  sortColorOptions,
+  filterColorOptions,
   activeCriterion,
+  activeSort,
   onSortAscending,
   onSortDescending,
+  onSortByColor,
   onApplyCriterion,
   onClearFilter,
   onClose,
@@ -367,8 +527,8 @@ export function FilterHeaderMenu({
   const selectAllRef = useRef<HTMLInputElement>(null);
   const valueListId = useId();
   const initialDraftState = useMemo(
-    () => getInitialDraftState(options, activeCriterion),
-    [activeCriterion, options],
+    () => getInitialDraftState(options, filterColorOptions, activeCriterion),
+    [activeCriterion, filterColorOptions, options],
   );
   const [position, setPosition] = useState({ left: x, top: y });
   const [search, setSearch] = useState("");
@@ -378,6 +538,8 @@ export function FilterHeaderMenu({
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set(initialDraftState.selectedKeys));
   const [firstCondition, setFirstCondition] = useState<ConditionDraft>(initialDraftState.firstCondition);
   const [secondCondition, setSecondCondition] = useState<ConditionDraft>(initialDraftState.secondCondition);
+  const [selectedFilterColorKey, setSelectedFilterColorKey] = useState(initialDraftState.selectedFilterColorKey);
+  const [menuDismissTick, setMenuDismissTick] = useState(0);
   const deferredSearch = useDeferredValue(search.trim().toLowerCase());
   const firstConditionReady = isConditionReady(firstCondition);
 
@@ -387,8 +549,10 @@ export function FilterHeaderMenu({
     setSelectedKeys(new Set(initialDraftState.selectedKeys));
     setFirstCondition(initialDraftState.firstCondition);
     setSecondCondition(initialDraftState.secondCondition);
+    setSelectedFilterColorKey(initialDraftState.selectedFilterColorKey);
     setAutoApply(true);
     setSearch("");
+    setMenuDismissTick(0);
   }, [initialDraftState]);
 
   useEffect(() => {
@@ -423,7 +587,7 @@ export function FilterHeaderMenu({
 
   useEffect(() => {
     const handlePointerDown = (event: PointerEvent) => {
-      if (rootRef.current?.contains(event.target as Node)) return;
+      if ((event.target as HTMLElement | null)?.closest(`[data-menu-owned-by="${MENU_OWNER_ID}"]`)) return;
       onClose();
     };
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -454,8 +618,19 @@ export function FilterHeaderMenu({
   const draftCriterion = useMemo(() => (
     mode === "values"
       ? buildCriterionFromSelection(options, selectedKeys)
-      : buildCriterionFromConditions(firstCondition, secondCondition, relation)
-  ), [firstCondition, mode, options, relation, secondCondition, selectedKeys]);
+      : mode === "conditions"
+        ? buildCriterionFromConditions(firstCondition, secondCondition, relation)
+        : buildCriterionFromSelectedColor(filterColorOptions, selectedFilterColorKey)
+  ), [
+    filterColorOptions,
+    firstCondition,
+    mode,
+    options,
+    relation,
+    secondCondition,
+    selectedFilterColorKey,
+    selectedKeys,
+  ]);
 
   useEffect(() => {
     if (!autoApply || draftCriterion === undefined || criteriaEqualish(draftCriterion, activeCriterion)) {
@@ -476,6 +651,36 @@ export function FilterHeaderMenu({
     () => [...new Set(options.map((option) => option.label).filter((label) => label.trim() !== ""))],
     [options],
   );
+  const sortColorGroups = useMemo(() => groupColorOptions(sortColorOptions), [sortColorOptions]);
+  const filterColorGroups = useMemo(() => groupColorOptions(filterColorOptions), [filterColorOptions]);
+  const selectedFilterColorOption = useMemo(
+    () => filterColorOptions.find((option) => option.key === selectedFilterColorKey),
+    [filterColorOptions, selectedFilterColorKey],
+  );
+  const selectedSortColorOption = useMemo(
+    () => activeSort?.kind === "color"
+      ? sortColorOptions.find((option) =>
+          option.target === activeSort.target
+          && option.color.toLowerCase() === (activeSort.color ?? "").toLowerCase())
+      : undefined,
+    [activeSort, sortColorOptions],
+  );
+  const appliedFilterColorTarget = activeCriterion?.type === "color"
+    ? activeCriterion.target
+    : undefined;
+  const appliedSortColorTarget = activeSort?.kind === "color"
+    ? activeSort.target
+    : undefined;
+  const displayFilterColorTarget = selectedFilterColorOption?.target ?? appliedFilterColorTarget;
+  const displaySortColorTarget = selectedSortColorOption?.target ?? appliedSortColorTarget;
+  const filterColorTriggerLabel = displayFilterColorTarget
+    ? getColorTargetLabel(t, displayFilterColorTarget)
+    : t("common.none");
+  const sortColorTriggerLabel = displaySortColorTarget
+    ? getColorTargetLabel(t, displaySortColorTarget)
+    : t("common.none");
+  const sortColorTriggerDisabled = sortColorOptions.length === 0;
+  const filterColorTriggerDisabled = filterColorOptions.length === 0 && !displayFilterColorTarget;
 
   const isUiDirty = (
     mode !== initialDraftState.mode
@@ -485,6 +690,7 @@ export function FilterHeaderMenu({
     || firstCondition.value !== initialDraftState.firstCondition.value
     || secondCondition.operator !== initialDraftState.secondCondition.operator
     || secondCondition.value !== initialDraftState.secondCondition.value
+    || selectedFilterColorKey !== initialDraftState.selectedFilterColorKey
   );
 
   const canApply = !autoApply && draftCriterion !== undefined && !criteriaEqualish(draftCriterion, activeCriterion);
@@ -503,11 +709,20 @@ export function FilterHeaderMenu({
   function switchToValuesMode() {
     setMode("values");
     resetConditionDrafts();
+    setSelectedFilterColorKey("");
   }
 
   function switchToConditionsMode() {
     setMode("conditions");
     setSelectedKeys(buildDefaultSelection(options));
+    setSelectedFilterColorKey("");
+  }
+
+  function switchToColorMode(nextSelectedFilterColorKey: string) {
+    setMode("color");
+    resetConditionDrafts();
+    setSelectedKeys(buildDefaultSelection(options));
+    setSelectedFilterColorKey(nextSelectedFilterColorKey);
   }
 
   function updateCondition(index: 0 | 1, nextDraft: ConditionDraft) {
@@ -527,8 +742,15 @@ export function FilterHeaderMenu({
     <div
       ref={rootRef}
       data-testid="filter-header-menu"
+      data-menu-owned-by={MENU_OWNER_ID}
       role="dialog"
       aria-label={t("filterMenu.optionsForColumn", { label: columnLabel })}
+      onPointerDownCapture={(event) => {
+        if ((event.target as HTMLElement | null)?.closest(`[data-menu-portal-owned-by="${MENU_OWNER_ID}"]`)) {
+          return;
+        }
+        setMenuDismissTick((current) => current + 1);
+      }}
       onPointerDown={(event) => event.stopPropagation()}
       onMouseDown={(event) => event.stopPropagation()}
       className="fixed z-[72] overflow-hidden rounded-[18px] border border-gray-300 bg-white shadow-[0_18px_48px_rgba(15,23,42,0.22)]"
@@ -569,9 +791,93 @@ export function FilterHeaderMenu({
           </div>
           <div className="grid grid-cols-[78px_minmax(0,1fr)] items-center gap-2">
             <label className="text-[11px] font-medium text-gray-700">{t("filterMenu.byColor")}</label>
-            <MenuSelect disabled defaultValue="none" className="capitalize">
-              <option value="none">{t("common.none")}</option>
-            </MenuSelect>
+            <MenuSubmenu
+              ownerId={MENU_OWNER_ID}
+              triggerTestId="filter-header-menu-sort-color"
+              menuTestId="filter-header-menu-sort-color-menu"
+              menuLabel={t("filterMenu.sortColorChoices")}
+              disabled={sortColorTriggerDisabled}
+              placement="bottom"
+              width={168}
+              closeSignal={menuDismissTick}
+              triggerClassName="w-full text-left"
+              menuClassName="fixed z-[73] rounded-md border border-gray-300 bg-white p-1 shadow-[0_10px_32px_rgba(15,23,42,0.18)]"
+              triggerContent={(
+                <ColorFieldTrigger
+                  valueLabel={sortColorTriggerLabel}
+                  disabled={sortColorTriggerDisabled}
+                />
+              )}
+            >
+              <>
+                {(["bgColor", "textColor"] as const).map((target) => (
+                  <MenuSubmenu
+                    key={target}
+                    ownerId={MENU_OWNER_ID}
+                    triggerTestId={`filter-header-menu-sort-color-target-${target}`}
+                    menuTestId={`filter-header-menu-sort-color-target-${target}-menu`}
+                    menuLabel={target === "bgColor" ? t("filterMenu.cellColorChoices") : t("filterMenu.textColorChoices")}
+                    disabled={sortColorGroups[target].length === 0}
+                    width={136}
+                    triggerRole="menuitem"
+                    closeSignal={`${selectedSortColorOption?.key ?? ""}:${menuDismissTick}`}
+                    triggerClassName={`flex w-full items-center rounded px-2 py-1.5 text-left text-[13px] ${
+                      sortColorGroups[target].length === 0
+                        ? "cursor-not-allowed text-gray-400"
+                        : "text-gray-700 hover:bg-gray-100"
+                    } whitespace-nowrap`}
+                    menuClassName="fixed z-[74] rounded-md border border-gray-300 bg-white p-1 shadow-[0_10px_32px_rgba(15,23,42,0.18)]"
+                    triggerContent={(
+                      <ColorTargetRow
+                        label={getColorTargetLabel(t, target)}
+                        selected={displaySortColorTarget === target}
+                        disabled={sortColorGroups[target].length === 0}
+                      />
+                    )}
+                  >
+                    {({ close }) => (
+                      <>
+                        {sortColorGroups[target].map((option) => {
+                          const colorId = sanitizeTestIdPart(option.color);
+                          return (
+                            <button
+                              key={option.key}
+                              type="button"
+                              data-testid={`filter-header-menu-sort-color-option-${target}-${colorId}`}
+                              role="menuitemradio"
+                              aria-checked={selectedSortColorOption?.key === option.key}
+                              className={`flex w-full items-center whitespace-nowrap rounded px-2 py-1.5 text-left text-[13px] ${
+                                selectedSortColorOption?.key === option.key
+                                  ? "bg-gray-100 text-gray-800"
+                                  : "text-gray-700 hover:bg-gray-100"
+                              }`}
+                              aria-label={t("filterMenu.sortByColorOption", {
+                                kind: getColorTargetLabel(t, target).toLowerCase(),
+                                color: option.color.toUpperCase(),
+                              })}
+                              onClick={() => {
+                                if (onSortByColor(target, option.color)) {
+                                  close();
+                                  onClose();
+                                }
+                              }}
+                            >
+                              {selectedSortColorOption?.key === option.key ? (
+                                <span className="mr-1.5 flex h-4 w-4 items-center justify-center text-emerald-600">
+                                  <CheckIcon />
+                                </span>
+                              ) : null}
+                              <ColorChoiceSwatch target={target} color={option.color} />
+                              <span className="sr-only">{option.color.toUpperCase()}</span>
+                            </button>
+                          );
+                        })}
+                      </>
+                    )}
+                  </MenuSubmenu>
+                ))}
+              </>
+            </MenuSubmenu>
           </div>
         </section>
 
@@ -582,9 +888,94 @@ export function FilterHeaderMenu({
 
           <div className="grid grid-cols-[78px_minmax(0,1fr)] items-center gap-2">
             <label className="text-[11px] font-medium text-gray-700">{t("filterMenu.byColor")}</label>
-            <MenuSelect disabled defaultValue="none" className="capitalize">
-              <option value="none">{t("common.none")}</option>
-            </MenuSelect>
+            <MenuSubmenu
+              ownerId={MENU_OWNER_ID}
+              triggerTestId="filter-header-menu-filter-color"
+              menuTestId="filter-header-menu-filter-color-menu"
+              menuLabel={t("filterMenu.filterColorChoices")}
+              disabled={filterColorTriggerDisabled}
+              placement="bottom"
+              width={168}
+              closeSignal={`${selectedFilterColorKey}:${menuDismissTick}`}
+              triggerClassName="w-full text-left"
+              menuClassName="fixed z-[73] rounded-md border border-gray-300 bg-white p-1 shadow-[0_10px_32px_rgba(15,23,42,0.18)]"
+              triggerContent={(
+                <ColorFieldTrigger
+                  valueLabel={filterColorTriggerLabel}
+                  disabled={filterColorTriggerDisabled}
+                />
+              )}
+            >
+              <>
+                {(["bgColor", "textColor"] as const).map((target) => (
+                  <MenuSubmenu
+                    key={target}
+                    ownerId={MENU_OWNER_ID}
+                    triggerTestId={`filter-header-menu-filter-color-target-${target}`}
+                    menuTestId={`filter-header-menu-filter-color-target-${target}-menu`}
+                    menuLabel={target === "bgColor" ? t("filterMenu.cellColorChoices") : t("filterMenu.textColorChoices")}
+                    disabled={filterColorGroups[target].length === 0}
+                    width={136}
+                    triggerRole="menuitem"
+                    closeSignal={`${selectedFilterColorKey}:${menuDismissTick}`}
+                    triggerClassName={`flex w-full items-center rounded px-2 py-1.5 text-left text-[13px] ${
+                      filterColorGroups[target].length === 0
+                        ? "cursor-not-allowed text-gray-400"
+                        : displayFilterColorTarget === target
+                          ? "bg-gray-100 text-gray-800"
+                          : "text-gray-700 hover:bg-gray-100"
+                    } whitespace-nowrap`}
+                    menuClassName="fixed z-[74] rounded-md border border-gray-300 bg-white p-1 shadow-[0_10px_32px_rgba(15,23,42,0.18)]"
+                    triggerContent={(
+                      <ColorTargetRow
+                        label={getColorTargetLabel(t, target)}
+                        selected={displayFilterColorTarget === target}
+                        disabled={filterColorGroups[target].length === 0}
+                      />
+                    )}
+                  >
+                    {({ close }) => (
+                      <>
+                        {filterColorGroups[target].map((option) => {
+                          const colorId = sanitizeTestIdPart(option.color);
+                          const selected = selectedFilterColorKey === option.key;
+                          return (
+                            <button
+                              key={option.key}
+                              type="button"
+                              data-testid={`filter-header-menu-filter-color-option-${target}-${colorId}`}
+                              role="menuitemradio"
+                              aria-checked={selected}
+                              className={`flex w-full items-center whitespace-nowrap rounded px-2 py-1.5 text-left text-[13px] ${
+                                selected
+                                  ? "bg-gray-100 text-gray-800"
+                                  : "text-gray-700 hover:bg-gray-100"
+                              }`}
+                              aria-label={t("filterMenu.filterByColorOption", {
+                                kind: getColorTargetLabel(t, target).toLowerCase(),
+                                color: option.color.toUpperCase(),
+                              })}
+                              onClick={() => {
+                                switchToColorMode(option.key);
+                                close();
+                              }}
+                            >
+                              {selected ? (
+                                <span className="mr-1.5 flex h-4 w-4 items-center justify-center text-emerald-600">
+                                  <CheckIcon />
+                                </span>
+                              ) : null}
+                              <ColorChoiceSwatch target={target} color={option.color} />
+                              <span className="sr-only">{option.color.toUpperCase()}</span>
+                            </button>
+                          );
+                        })}
+                      </>
+                    )}
+                  </MenuSubmenu>
+                ))}
+              </>
+            </MenuSubmenu>
           </div>
 
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
@@ -834,6 +1225,7 @@ export function FilterHeaderMenu({
                 setSelectedKeys(buildDefaultSelection(options));
                 setFirstCondition({ ...EMPTY_CONDITION });
                 setSecondCondition({ ...EMPTY_CONDITION });
+                setSelectedFilterColorKey("");
                 if (activeCriterion) {
                   onClearFilter();
                 }

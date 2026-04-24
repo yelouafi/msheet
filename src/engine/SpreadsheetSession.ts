@@ -21,6 +21,7 @@ import type {
   CellSource,
   SelectionRange,
   Worksheet,
+  WorksheetColorTarget,
   WorksheetFilterCriterion,
 } from "./core/types";
 import { SpreadsheetEngine } from "./SpreadsheetEngine";
@@ -2007,6 +2008,28 @@ export class SpreadsheetSession {
         bounds,
         sortCol,
         order,
+      );
+    });
+
+    return sorted;
+  }
+
+  sortRangeByColor(
+    bounds: RectBounds,
+    sortCol: number,
+    target: WorksheetColorTarget,
+    color?: string,
+  ): boolean {
+    if (this.state.editingCell || this.isFormulaMode()) return false;
+
+    let sorted = false;
+    this.withDocumentHistory(() => {
+      sorted = this.engine.sortRangeByColor(
+        this.state.activeSheetId,
+        bounds,
+        sortCol,
+        target,
+        color,
       );
     });
 

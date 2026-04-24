@@ -1,4 +1,13 @@
-import type { BorderStyle, CellCoord, CellData, CellFormat, CellValue, NamedRange, Worksheet } from "./core/types";
+import type {
+  BorderStyle,
+  CellCoord,
+  CellData,
+  CellFormat,
+  CellValue,
+  NamedRange,
+  Worksheet,
+  WorksheetColorTarget,
+} from "./core/types";
 import { cellKey } from "./core/cell-address";
 import { isError } from "./core/errors";
 import { DEFAULT_COLS, DEFAULT_ROWS, MIN_ROW_HEIGHT } from "./config";
@@ -19,7 +28,9 @@ import {
 import {
   cloneWorksheetFilter,
   evaluateWorksheetFilter,
+  getCellColorValue,
   getWorksheetFilterValueKey,
+  normalizeWorksheetColor,
   worksheetFilterCriteriaEqual,
 } from "./filters";
 import {
@@ -70,7 +81,7 @@ import {
 } from "./merge-model";
 import type { FormulaLanguageSetting } from "./formula/formula-locale";
 import { normalizeFunctionLanguageSetting, resolveFormulaLocale } from "./formula/formula-locale";
-import type { WorksheetFilterCriterion } from "./core/types";
+import type { WorksheetFilter, WorksheetFilterCriterion, WorksheetFilterSort } from "./core/types";
 export type {
   SpreadsheetClipboard,
   SpreadsheetClipboardPayload,
@@ -724,6 +735,7 @@ export class SpreadsheetEngine {
     const nextFilter = {
       range: boundsToRegion(normalized),
       criteria: this.normalizeFilterCriteria(criteria, normalized),
+      sort: this.getPreservedFilterSort(sheet.filters, normalized),
     };
     if (this.filtersEqual(sheet.filters, nextFilter)) {
       return false;
@@ -764,26 +776,20 @@ export class SpreadsheetEngine {
     if (!sheet) return false;
 
     const normalized = normalizeBounds(bounds);
-    const { rows, cols } = this.state.config;
-    if (
-      normalized.topLeft.row < 0
-      || normalized.topLeft.col < 0
-      || normalized.bottomRight.row >= rows
-      || normalized.bottomRight.col >= cols
-      || sortCol < normalized.topLeft.col
-      || sortCol > normalized.bottomRight.col
-      || normalized.topLeft.row + 1 > normalized.bottomRight.row
-      || this.hasMergeInRange(sheetId, normalized)
-      || this.hasSpillInRange(sheet, normalized)
-    ) {
+    if (!this.canSortRange(sheetId, sheet, normalized, sortCol)) {
       return false;
     }
 
-    const dataStartRow = normalized.topLeft.row + 1;
-    const rowIndexes = Array.from(
-      { length: normalized.bottomRight.row - dataStartRow + 1 },
-      (_, index) => dataStartRow + index,
+    const nextSort = this.normalizeFilterSort(
+      { kind: "value", col: sortCol, order },
+      normalized,
     );
+    const sortStateChanged = this.filterMatchesBounds(sheet.filters, normalized) && !this.filterSortsEqual(
+      this.getFilterSortForBounds(sheet.filters, normalized),
+      nextSort,
+    );
+
+    const rowIndexes = this.getSortableRowIndexes(normalized);
     const collator = new Intl.Collator(this.locale, {
       numeric: true,
       sensitivity: "base",
@@ -799,47 +805,63 @@ export class SpreadsheetEngine {
     });
 
     if (rowIndexes.every((row, index) => row === sortedRows[index])) {
+      if (!sortStateChanged) {
+        return false;
+      }
+      this.updateFilterSort(sheetId, normalized, nextSort);
+      return true;
+    }
+
+    this.reorderRangeRows(sheetId, normalized, rowIndexes, sortedRows);
+    this.updateFilterSort(sheetId, normalized, nextSort);
+
+    return true;
+  }
+
+  sortRangeByColor(
+    sheetId: string,
+    bounds: RectBounds,
+    sortCol: number,
+    target: WorksheetColorTarget,
+    color?: string,
+  ): boolean {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return false;
+
+    const normalized = normalizeBounds(bounds);
+    if (!this.canSortRange(sheetId, sheet, normalized, sortCol)) {
       return false;
     }
 
-    this.updateDocument((document) => {
-      const targetSheet = document.sheets[sheetId];
-      if (!targetSheet) return;
-
-      const rowSnapshots = new Map<number, Map<number, CellData | undefined>>();
-      for (const sourceRow of rowIndexes) {
-        const snapshot = new Map<number, CellData | undefined>();
-        for (let col = normalized.topLeft.col; col <= normalized.bottomRight.col; col += 1) {
-          const cell = targetSheet.cells[cellKey(sourceRow, col)];
-          snapshot.set(col, cell ? this.cloneSortedCell(cell) : undefined);
-        }
-        rowSnapshots.set(sourceRow, snapshot);
+    const nextSort = this.normalizeFilterSort(
+      { kind: "color", col: sortCol, target, ...(color ? { color } : {}) },
+      normalized,
+    );
+    const normalizedColor = nextSort?.kind === "color" ? normalizeWorksheetColor(nextSort.color) : normalizeWorksheetColor(color);
+    const sortStateChanged = this.filterMatchesBounds(sheet.filters, normalized) && !this.filterSortsEqual(
+      this.getFilterSortForBounds(sheet.filters, normalized),
+      nextSort,
+    );
+    const rowIndexes = this.getSortableRowIndexes(normalized);
+    const sortedRows = [...rowIndexes].sort((left, right) => {
+      const leftMatches = getCellColorValue(sheet.cells[cellKey(left, sortCol)], target) === normalizedColor;
+      const rightMatches = getCellColorValue(sheet.cells[cellKey(right, sortCol)], target) === normalizedColor;
+      if (leftMatches === rightMatches) {
+        return left - right;
       }
-
-      for (let offset = 0; offset < sortedRows.length; offset += 1) {
-        const sourceRow = sortedRows[offset]!;
-        const destinationRow = dataStartRow + offset;
-        const snapshot = rowSnapshots.get(sourceRow);
-        if (!snapshot) continue;
-
-        for (let col = normalized.topLeft.col; col <= normalized.bottomRight.col; col += 1) {
-          const key = cellKey(destinationRow, col);
-          const sourceCell = snapshot.get(col);
-          if (!sourceCell) {
-            delete targetSheet.cells[key];
-            continue;
-          }
-
-          targetSheet.cells[key] = this.prepareSortedCell(
-            sourceCell,
-            sourceRow,
-            destinationRow,
-          );
-        }
-      }
-
-      this.rebuildFormulaPlan(document);
+      return leftMatches ? -1 : 1;
     });
+
+    if (rowIndexes.every((row, index) => row === sortedRows[index])) {
+      if (!sortStateChanged) {
+        return false;
+      }
+      this.updateFilterSort(sheetId, normalized, nextSort);
+      return true;
+    }
+
+    this.reorderRangeRows(sheetId, normalized, rowIndexes, sortedRows);
+    this.updateFilterSort(sheetId, normalized, nextSort);
 
     return true;
   }
@@ -1443,6 +1465,81 @@ export class SpreadsheetEngine {
     return false;
   }
 
+  private canSortRange(
+    sheetId: string,
+    sheet: Worksheet,
+    bounds: RectBounds,
+    sortCol: number,
+  ): boolean {
+    const { rows, cols } = this.state.config;
+    return !(
+      bounds.topLeft.row < 0
+      || bounds.topLeft.col < 0
+      || bounds.bottomRight.row >= rows
+      || bounds.bottomRight.col >= cols
+      || sortCol < bounds.topLeft.col
+      || sortCol > bounds.bottomRight.col
+      || bounds.topLeft.row + 1 > bounds.bottomRight.row
+      || this.hasMergeInRange(sheetId, bounds)
+      || this.hasSpillInRange(sheet, bounds)
+    );
+  }
+
+  private getSortableRowIndexes(bounds: RectBounds): number[] {
+    const dataStartRow = bounds.topLeft.row + 1;
+    return Array.from(
+      { length: bounds.bottomRight.row - dataStartRow + 1 },
+      (_, index) => dataStartRow + index,
+    );
+  }
+
+  private reorderRangeRows(
+    sheetId: string,
+    bounds: RectBounds,
+    sourceRows: number[],
+    orderedRows: number[],
+  ): void {
+    const dataStartRow = bounds.topLeft.row + 1;
+    this.updateDocument((document) => {
+      const targetSheet = document.sheets[sheetId];
+      if (!targetSheet) return;
+
+      const rowSnapshots = new Map<number, Map<number, CellData | undefined>>();
+      for (const sourceRow of sourceRows) {
+        const snapshot = new Map<number, CellData | undefined>();
+        for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
+          const cell = targetSheet.cells[cellKey(sourceRow, col)];
+          snapshot.set(col, cell ? this.cloneSortedCell(cell) : undefined);
+        }
+        rowSnapshots.set(sourceRow, snapshot);
+      }
+
+      for (let offset = 0; offset < orderedRows.length; offset += 1) {
+        const sourceRow = orderedRows[offset]!;
+        const destinationRow = dataStartRow + offset;
+        const snapshot = rowSnapshots.get(sourceRow);
+        if (!snapshot) continue;
+
+        for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
+          const key = cellKey(destinationRow, col);
+          const sourceCell = snapshot.get(col);
+          if (!sourceCell) {
+            delete targetSheet.cells[key];
+            continue;
+          }
+
+          targetSheet.cells[key] = this.prepareSortedCell(
+            sourceCell,
+            sourceRow,
+            destinationRow,
+          );
+        }
+      }
+
+      this.rebuildFormulaPlan(document);
+    });
+  }
+
   private cloneSortedCell(cell: CellData): CellData {
     return {
       ...cell,
@@ -1555,6 +1652,98 @@ export class SpreadsheetEngine {
     return result;
   }
 
+  private getPreservedFilterSort(
+    filter: WorksheetFilter | undefined,
+    bounds: RectBounds,
+  ): WorksheetFilterSort | undefined {
+    if (!filter || !this.filterMatchesBounds(filter, bounds)) {
+      return undefined;
+    }
+
+    return this.normalizeFilterSort(filter.sort, bounds);
+  }
+
+  private getFilterSortForBounds(
+    filter: WorksheetFilter | undefined,
+    bounds: RectBounds,
+  ): WorksheetFilterSort | undefined {
+    return this.getPreservedFilterSort(filter, bounds);
+  }
+
+  private updateFilterSort(
+    sheetId: string,
+    bounds: RectBounds,
+    sort: WorksheetFilterSort | undefined,
+  ): void {
+    if (!sort) return;
+
+    this.updateDocument((document) => {
+      const targetSheet = document.sheets[sheetId];
+      if (!targetSheet?.filters) return;
+
+      if (!this.filterMatchesBounds(targetSheet.filters, bounds)) {
+        return;
+      }
+
+      targetSheet.filters = {
+        ...targetSheet.filters,
+        sort: this.cloneFilterSort(sort),
+      };
+    }, { recalc: false, reapplyFilters: false });
+  }
+
+  private cloneFilterSort(sort: WorksheetFilterSort): WorksheetFilterSort {
+    return sort.kind === "value"
+      ? { ...sort }
+      : { ...sort, ...(sort.color ? { color: sort.color } : {}) };
+  }
+
+  private normalizeFilterSort(
+    sort: WorksheetFilterSort | undefined,
+    bounds: RectBounds,
+  ): WorksheetFilterSort | undefined {
+    if (!sort) return undefined;
+    if (
+      !Number.isInteger(sort.col)
+      || sort.col < bounds.topLeft.col
+      || sort.col > bounds.bottomRight.col
+    ) {
+      return undefined;
+    }
+
+    if (sort.kind === "value") {
+      return {
+        kind: "value",
+        col: sort.col,
+        order: sort.order,
+      };
+    }
+
+    if (sort.target !== "bgColor" && sort.target !== "textColor") {
+      return undefined;
+    }
+
+    const normalizedColor = normalizeWorksheetColor(sort.color);
+    return {
+      kind: "color",
+      col: sort.col,
+      target: sort.target,
+      ...(normalizedColor ? { color: normalizedColor } : {}),
+    };
+  }
+
+  private filterMatchesBounds(
+    filter: WorksheetFilter | undefined,
+    bounds: RectBounds,
+  ): boolean {
+    if (!filter) return false;
+    const filterBounds = normalizeBounds(filter.range);
+    return filterBounds.topLeft.row === bounds.topLeft.row
+      && filterBounds.topLeft.col === bounds.topLeft.col
+      && filterBounds.bottomRight.row === bounds.bottomRight.row
+      && filterBounds.bottomRight.col === bounds.bottomRight.col;
+  }
+
   private normalizeFilterCriterion(
     criterion: WorksheetFilterCriterion,
   ): WorksheetFilterCriterion | null {
@@ -1581,6 +1770,18 @@ export class SpreadsheetEngine {
         return Number.isFinite(criterion.value)
           ? { type: criterion.type, value: criterion.value }
           : null;
+      case "color": {
+        if (criterion.target !== "bgColor" && criterion.target !== "textColor") {
+          return null;
+        }
+
+        const normalizedColor = normalizeWorksheetColor(criterion.color);
+        return {
+          type: "color",
+          target: criterion.target,
+          ...(normalizedColor ? { color: normalizedColor } : {}),
+        };
+      }
       case "oneOf": {
         const normalizedValues = criterion.values
           .filter((value) => typeof value !== "number" || Number.isFinite(value))
@@ -1631,6 +1832,10 @@ export class SpreadsheetEngine {
       return false;
     }
 
+    if (!this.filterSortsEqual(left.sort, right.sort)) {
+      return false;
+    }
+
     const leftKeys = Object.keys(left.criteria).sort((a, b) => Number(a) - Number(b));
     const rightKeys = Object.keys(right.criteria).sort((a, b) => Number(a) - Number(b));
     if (leftKeys.length !== rightKeys.length) return false;
@@ -1646,6 +1851,22 @@ export class SpreadsheetEngine {
     right: WorksheetFilterCriterion | undefined,
   ): boolean {
     return worksheetFilterCriteriaEqual(left, right);
+  }
+
+  private filterSortsEqual(
+    left: WorksheetFilterSort | undefined,
+    right: WorksheetFilterSort | undefined,
+  ): boolean {
+    if (!left || !right) return left === right;
+    if (left.kind !== right.kind || left.col !== right.col) return false;
+    if (left.kind === "value" && right.kind === "value") {
+      return left.order === right.order;
+    }
+    if (left.kind === "color" && right.kind === "color") {
+      return left.target === right.target
+        && normalizeWorksheetColor(left.color) === normalizeWorksheetColor(right.color);
+    }
+    return false;
   }
 
   private reapplyFiltersForDocument(document: Pick<SpreadsheetDocumentState, "sheets">): void {

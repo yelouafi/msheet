@@ -1181,6 +1181,104 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("filters an explicit filter range by fill color from the header button menu", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "en" });
+    mockGridLayout();
+
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Status");
+      store.setCellInput(1, 0, "P1");
+      store.setCellInput(2, 0, "P2");
+      store.setCellInput(3, 0, "P3");
+
+      store.setSelection({ row: 1, col: 0 }, { row: 1, col: 0 });
+      store.formatSelectedCells({ bgColor: "#34A853" });
+      store.setSelection({ row: 3, col: 0 }, { row: 3, col: 0 });
+      store.formatSelectedCells({ bgColor: "#34A853" });
+      store.setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
+    });
+
+    rightClickCell(container, 1, 0);
+    const menu = within(document.body).getByRole("menu", { name: "Cell actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+
+    await waitFor(() => {
+      expect(within(container).getByTestId("filter-header-button-0")).toBeTruthy();
+    });
+
+    await user.click(within(container).getByTestId("filter-header-button-0"));
+    const filterDialog = within(document.body).getByRole("dialog", { name: "Filter Status" });
+    await user.click(within(filterDialog).getByTestId("filter-header-menu-filter-color"));
+    expect(within(document.body).getByTestId("filter-header-menu-filter-color-menu")).toBeTruthy();
+    await user.click(within(filterDialog).getByTestId("filter-header-menu-search"));
+    await waitFor(() => {
+      expect(within(document.body).queryByTestId("filter-header-menu-filter-color-menu")).toBeNull();
+    });
+    await user.click(within(filterDialog).getByTestId("filter-header-menu-filter-color"));
+    expect((within(document.body).getByTestId("filter-header-menu-filter-color-target-textColor") as HTMLButtonElement).disabled).toBe(true);
+    await user.click(within(document.body).getByTestId("filter-header-menu-filter-color-target-bgColor"));
+    await user.click(within(document.body).getByTestId("filter-header-menu-filter-color-option-bgColor-34a853"));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.filters?.criteria[0]).toEqual({
+        type: "color",
+        target: "bgColor",
+        color: "#34a853",
+      });
+      expect(sheet.filteredRows).toEqual({ 2: true });
+    });
+  });
+
+  it("sorts an explicit filter range by fill color from the header button menu", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "en" });
+    mockGridLayout();
+
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Status");
+      store.setCellInput(1, 0, "Pending");
+      store.setCellInput(2, 0, "Open");
+      store.setCellInput(3, 0, "Closed");
+
+      store.setSelection({ row: 2, col: 0 }, { row: 2, col: 0 });
+      store.formatSelectedCells({ bgColor: "#34A853" });
+      store.setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
+    });
+
+    rightClickCell(container, 1, 0);
+    const menu = within(document.body).getByRole("menu", { name: "Cell actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+
+    await waitFor(() => {
+      expect(within(container).getByTestId("filter-header-button-0")).toBeTruthy();
+    });
+
+    await user.click(within(container).getByTestId("filter-header-button-0"));
+    const filterDialog = within(document.body).getByRole("dialog", { name: "Filter Status" });
+    await user.click(within(filterDialog).getByTestId("filter-header-menu-sort-color"));
+    expect((within(document.body).getByTestId("filter-header-menu-sort-color-target-textColor") as HTMLButtonElement).disabled).toBe(true);
+    await user.click(within(document.body).getByTestId("filter-header-menu-sort-color-target-bgColor"));
+    await user.click(within(document.body).getByTestId("filter-header-menu-sort-color-option-bgColor-34a853"));
+
+    await waitFor(() => {
+      const store = useSpreadsheetStore.getState();
+      expect(store.getCellData(store.activeSheetId, 1, 0)?.input).toBe("Open");
+      expect(store.getCellData(store.activeSheetId, 1, 0)?.format?.bgColor).toBe("#34A853");
+    });
+
+    await user.click(within(container).getByTestId("filter-header-button-0"));
+    const reopenedDialog = within(document.body).getByRole("dialog", { name: "Filter Status" });
+    expect(within(within(reopenedDialog).getByTestId("filter-header-menu-sort-color")).getByText("Cell Color")).toBeTruthy();
+  });
+
   it("sorts an explicit filter range from the header button menu", async () => {
     const user = userEvent.setup();
     resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "en" });

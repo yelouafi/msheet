@@ -7,6 +7,7 @@ import {
   IconArrowForwardUp,
   IconChevronDown,
   IconChevronRight,
+  IconCheck,
   IconClipboard,
   IconClipboardText,
   IconClipboardTypography,
@@ -287,4 +288,8 @@ export function ChevronDownIcon({ className = "" }: { className?: string } = {})
 
 export function ChevronRightIcon({ className = "" }: { className?: string } = {}) {
   return <TablerToolbarIcon icon={IconChevronRight} size={CHEVRON_ICON_SIZE} stroke={CHEVRON_ICON_STROKE} className={className} />;
+}
+
+export function CheckIcon({ className = "" }: { className?: string } = {}) {
+  return <TablerToolbarIcon icon={IconCheck} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} className={className} />;
 }

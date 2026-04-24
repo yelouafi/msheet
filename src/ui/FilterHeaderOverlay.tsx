@@ -3,13 +3,14 @@ import { cellKey, colToLetter } from "../engine/core/cell-address";
 import type { CellData } from "../engine/core/types";
 import {
   criterionForCell,
+  getCellColorValue,
   getWorksheetFilterCriterionKey,
 } from "../engine/filters";
 import { getCellLayoutRect, type GridLayoutMetrics, type GridWindow } from "../engine/layout";
 import { normalizeBounds } from "../engine/merge-model";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { FilterIcon } from "./icons";
-import { FilterHeaderMenu, type FilterHeaderOption } from "./FilterHeaderMenu";
+import { FilterHeaderMenu, type FilterHeaderColorOption, type FilterHeaderOption } from "./FilterHeaderMenu";
 import { useUiStrings } from "./ui-i18n";
 
 interface FilterHeaderOverlayProps {
@@ -39,6 +40,15 @@ function sortFilterOptions(options: FilterHeaderOption[]): FilterHeaderOption[] 
     }
 
     return collator.compare(left.label, right.label);
+  });
+}
+
+function sortColorOptions(options: FilterHeaderColorOption[]): FilterHeaderColorOption[] {
+  return [...options].sort((left, right) => {
+    if (left.target !== right.target) {
+      return left.target === "bgColor" ? -1 : 1;
+    }
+    return (left.color ?? "").localeCompare(right.color ?? "");
   });
 }
 
@@ -136,11 +146,55 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
     return sortFilterOptions([...optionsByKey.values()]);
   }, [filterBounds, menu, resolveDisplayText, sheet?.cells, sheet?.filters, t]);
 
+  const activeCriterion = menu ? sheet?.filters?.criteria[menu.col] : undefined;
+  const activeSort = menu && sheet?.filters?.sort?.col === menu.col
+    ? sheet.filters.sort
+    : undefined;
+
+  const menuColorOptions = useMemo(() => {
+    if (!sheet?.filters || !filterBounds || !menu) {
+      return [];
+    }
+
+    const optionsByKey = new Map<string, FilterHeaderColorOption>();
+
+    for (let row = filterBounds.topLeft.row + 1; row <= filterBounds.bottomRight.row; row += 1) {
+      const cell = sheet.cells[cellKey(row, menu.col)];
+      (["bgColor", "textColor"] as const).forEach((target) => {
+        const color = getCellColorValue(cell, target);
+        if (!color) return;
+        const key = `${target}:${color}`;
+        if (!optionsByKey.has(key)) {
+          optionsByKey.set(key, {
+            key,
+            target,
+            color,
+          });
+        }
+      });
+    }
+
+    if (activeCriterion?.type === "color") {
+      const color = activeCriterion.color?.toLowerCase();
+      if (!color) {
+        return sortColorOptions([...optionsByKey.values()]);
+      }
+      const key = `${activeCriterion.target}:${color}`;
+      if (!optionsByKey.has(key)) {
+        optionsByKey.set(key, {
+          key,
+          target: activeCriterion.target,
+          color,
+        });
+      }
+    }
+
+    return sortColorOptions([...optionsByKey.values()]);
+  }, [activeCriterion, filterBounds, menu, sheet?.cells, sheet?.filters]);
+
   if (!filterBounds || !sheet?.filters) {
     return null;
   }
-
-  const activeCriterion = menu ? sheet.filters.criteria[menu.col] : undefined;
 
   return (
     <>
@@ -158,11 +212,12 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
               key={entry.col}
               type="button"
               data-testid={`filter-header-button-${entry.col}`}
+              data-filtered={entry.filtered ? "true" : "false"}
               aria-label={t("filterMenu.columnButton", { label: entry.headerLabel })}
-              className={`pointer-events-auto absolute flex items-center justify-center rounded-sm border shadow-sm ${
+              className={`pointer-events-auto absolute flex items-center justify-center rounded-sm transition ${
                 entry.filtered
-                  ? "border-blue-300 bg-blue-50 text-blue-700"
-                  : "border-gray-300 bg-white/95 text-gray-500 hover:bg-gray-50"
+                  ? "text-blue-700"
+                  : "text-gray-500 hover:text-gray-700"
               }`}
               style={{
                 left: `${left}px`,
@@ -197,9 +252,13 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
           y={menu.y}
           columnLabel={menu.columnLabel}
           options={menuOptions}
+          sortColorOptions={menuColorOptions}
+          filterColorOptions={menuColorOptions}
           activeCriterion={activeCriterion}
+          activeSort={activeSort}
           onSortAscending={() => useSpreadsheetStore.getState().sortFilterRangeByColumn(menu.col, "asc")}
           onSortDescending={() => useSpreadsheetStore.getState().sortFilterRangeByColumn(menu.col, "desc")}
+          onSortByColor={(target, color) => useSpreadsheetStore.getState().sortFilterRangeByColor(menu.col, target, color)}
           onApplyCriterion={(criterion) => {
             if (criterion) {
               useSpreadsheetStore.getState().setFilterColumnCriterion(menu.col, criterion);

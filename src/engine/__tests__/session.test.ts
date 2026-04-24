@@ -361,6 +361,63 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 4: true });
   });
 
+  it("sorts filtered ranges by fill color with undo/redo history", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Status");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Pending");
+    engine.setCellInput(sheetId, 1, 1, "30");
+    engine.setCellInput(sheetId, 2, 0, "Open");
+    engine.setCellInput(sheetId, 2, 1, "10");
+    engine.setCellInput(sheetId, 3, 0, "Closed");
+    engine.setCellInput(sheetId, 3, 1, "20");
+    engine.formatCells(sheetId, [{ row: 2, col: 0 }], { bgColor: "#34A853" });
+
+    expect(session.applyRangeFilter(
+      normalizeBounds({
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 1 },
+      }),
+      {},
+    )).toBe(true);
+    expect(session.sortRangeByColor(
+      normalizeBounds({
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 1 },
+      }),
+      0,
+      "bgColor",
+      "#34A853",
+    )).toBe(true);
+
+    expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("Open");
+    expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("Pending");
+    expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("Closed");
+    expect(engine.getCellData(sheetId, 1, 0)?.format?.bgColor).toBe("#34A853");
+    expect(engine.getState().sheets[sheetId].filters?.sort).toEqual({
+      kind: "color",
+      col: 0,
+      target: "bgColor",
+      color: "#34a853",
+    });
+
+    session.undo();
+    expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("Pending");
+    expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("Open");
+    expect(engine.getCellData(sheetId, 2, 0)?.format?.bgColor).toBe("#34A853");
+    expect(engine.getState().sheets[sheetId].filters?.sort).toBeUndefined();
+
+    session.redo();
+    expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("Open");
+    expect(engine.getCellData(sheetId, 1, 0)?.format?.bgColor).toBe("#34A853");
+    expect(engine.getState().sheets[sheetId].filters?.sort).toEqual({
+      kind: "color",
+      col: 0,
+      target: "bgColor",
+      color: "#34a853",
+    });
+  });
+
   it("sorts filtered ranges with undo/redo history", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "Status");

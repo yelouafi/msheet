@@ -85,6 +85,14 @@ export type UiMessageKey =
   | "filterMenu.sortSection"
   | "filterMenu.filterSection"
   | "filterMenu.byColor"
+  | "filterMenu.cellColor"
+  | "filterMenu.textColor"
+  | "filterMenu.sortColorChoices"
+  | "filterMenu.filterColorChoices"
+  | "filterMenu.cellColorChoices"
+  | "filterMenu.textColorChoices"
+  | "filterMenu.sortByColorOption"
+  | "filterMenu.filterByColorOption"
   | "filterMenu.chooseOne"
   | "filterMenu.valuePlaceholder"
   | "filterMenu.and"
@@ -199,6 +207,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "filterMenu.sortSection": "Sort",
     "filterMenu.filterSection": "Filter",
     "filterMenu.byColor": "By color:",
+    "filterMenu.cellColor": "Cell Color",
+    "filterMenu.textColor": "Text Color",
+    "filterMenu.sortColorChoices": "Sort by color",
+    "filterMenu.filterColorChoices": "Filter by color",
+    "filterMenu.cellColorChoices": "Cell color choices",
+    "filterMenu.textColorChoices": "Text color choices",
+    "filterMenu.sortByColorOption": "Sort by {{kind}} {{color}}",
+    "filterMenu.filterByColorOption": "Use {{kind}} {{color}}",
     "filterMenu.chooseOne": "Choose One",
     "filterMenu.valuePlaceholder": "Value",
     "filterMenu.and": "And",
@@ -310,6 +326,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "filterMenu.sortSection": "Trier",
     "filterMenu.filterSection": "Filtrer",
     "filterMenu.byColor": "Par couleur :",
+    "filterMenu.cellColor": "Couleur de cellule",
+    "filterMenu.textColor": "Couleur du texte",
+    "filterMenu.sortColorChoices": "Trier par couleur",
+    "filterMenu.filterColorChoices": "Filtrer par couleur",
+    "filterMenu.cellColorChoices": "Choix de couleur de cellule",
+    "filterMenu.textColorChoices": "Choix de couleur du texte",
+    "filterMenu.sortByColorOption": "Trier par {{kind}} {{color}}",
+    "filterMenu.filterByColorOption": "Utiliser {{kind}} {{color}}",
     "filterMenu.chooseOne": "Choisir",
     "filterMenu.valuePlaceholder": "Valeur",
     "filterMenu.and": "Et",

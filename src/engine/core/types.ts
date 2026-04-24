@@ -29,6 +29,7 @@ export interface NamedRange {
 }
 
 export type WorksheetFilterValue = string | number | boolean;
+export type WorksheetColorTarget = "bgColor" | "textColor";
 
 export type WorksheetFilterLeafCriterion =
   | {
@@ -49,6 +50,11 @@ export type WorksheetFilterLeafCriterion =
   | {
       type: "greaterThan" | "greaterThanOrEqual" | "lessThan" | "lessThanOrEqual";
       value: number;
+    }
+  | {
+      type: "color";
+      target: WorksheetColorTarget;
+      color?: string;
     };
 
 export type WorksheetFilterCriterion =
@@ -64,9 +70,23 @@ export type WorksheetFilterCriterion =
       includeBlank?: boolean;
     };
 
+export type WorksheetFilterSort =
+  | {
+      kind: "value";
+      col: number;
+      order: "asc" | "desc";
+    }
+  | {
+      kind: "color";
+      col: number;
+      target: WorksheetColorTarget;
+      color?: string;
+    };
+
 export interface WorksheetFilter {
   range: CellRange;
   criteria: Record<number, WorksheetFilterCriterion>;
+  sort?: WorksheetFilterSort;
 }
 
 export type CellValue = string | NumericValue | boolean | SpreadsheetError | null;

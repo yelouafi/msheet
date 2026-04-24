@@ -964,7 +964,7 @@ test("shows filter header buttons for explicit filter ranges and applies a colum
       view,
       `(() => {
         const button = document.querySelector('[data-testid="filter-header-button-0"]');
-        return String(button instanceof HTMLButtonElement && button.className.includes('bg-blue-50'));
+        return String(button instanceof HTMLButtonElement && button.dataset.filtered === 'true');
       })()`,
       "true",
     );
@@ -972,6 +972,204 @@ test("shows filter header buttons for explicit filter ranges and applies a colum
     const screenshotPath = await captureFailure(view, "webview-filter-header-button-failure");
     throw new Error(
       `Bun WebView filter header button test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
+test("shows color filter options and sorts or filters by fill color in a real browser", async () => {
+  await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+
+    await view.evaluate(`(() => {
+      localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
+
+      const raw = localStorage.getItem('msheet-data');
+      const data = raw
+        ? JSON.parse(raw)
+        : {
+            sheets: {
+              sheet_1: {
+                id: 'sheet_1',
+                name: 'Sheet1',
+                cells: {},
+                borderEdges: {},
+                merges: {},
+                columnWidths: {},
+                rowHeights: {},
+              },
+            },
+            sheetOrder: ['sheet_1'],
+          };
+      const sheetId = data.sheetOrder?.[0];
+      if (!sheetId || !data.sheets?.[sheetId]) {
+        throw new Error('Missing default sheet');
+      }
+
+      data.sheets[sheetId].cells['0,0'] = { input: 'Status', value: 'Status' };
+      data.sheets[sheetId].cells['1,0'] = { input: 'Pending', value: 'Pending' };
+      data.sheets[sheetId].cells['2,0'] = { input: 'Open', value: 'Open', format: { bgColor: '#34A853' } };
+      data.sheets[sheetId].cells['3,0'] = { input: 'Closed', value: 'Closed' };
+      data.sheets[sheetId].filters = {
+        range: {
+          start: { row: 0, col: 0 },
+          end: { row: 3, col: 0 },
+        },
+        criteria: {},
+      };
+      data.sheets[sheetId].filteredRows = {};
+      localStorage.setItem('msheet-data', JSON.stringify(data));
+    })()`);
+
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="filter-header-button-0"]'))`,
+      "true",
+    );
+
+    await view.click('[data-testid="filter-header-button-0"]');
+    await waitForExpression(
+      view,
+      `(() => {
+        const dialog = document.querySelector('[data-testid="filter-header-menu"]');
+        const sortColor = document.querySelector('[data-testid="filter-header-menu-sort-color"]');
+        const filterColor = document.querySelector('[data-testid="filter-header-menu-filter-color"]');
+        return String(
+          dialog instanceof HTMLElement
+          && sortColor instanceof HTMLButtonElement
+          && filterColor instanceof HTMLButtonElement
+        );
+      })()`,
+      "true",
+    );
+
+    await view.click('[data-testid="filter-header-menu-filter-color"]');
+    await waitForExpression(
+      view,
+      `(() => {
+        const trigger = document.querySelector('[data-testid="filter-header-menu-filter-color"]');
+        const menu = document.querySelector('[data-testid="filter-header-menu-filter-color-menu"]');
+        const bgTarget = document.querySelector('[data-testid="filter-header-menu-filter-color-target-bgColor"]');
+        const textTarget = document.querySelector('[data-testid="filter-header-menu-filter-color-target-textColor"]');
+        if (!(trigger instanceof HTMLButtonElement) || !(menu instanceof HTMLElement)) {
+          return "false";
+        }
+        const triggerRect = trigger.getBoundingClientRect();
+        const menuRect = menu.getBoundingClientRect();
+        return String(
+          bgTarget instanceof HTMLButtonElement
+          && textTarget instanceof HTMLButtonElement
+          && textTarget.disabled
+          && Math.abs(menuRect.left - triggerRect.left) <= 12
+          && menuRect.top >= triggerRect.bottom - 2
+        );
+      })()`,
+      "true",
+    );
+    await view.evaluate(`(() => {
+      const input = document.querySelector('[data-testid="filter-header-menu-search"]');
+      if (!(input instanceof HTMLInputElement)) {
+        throw new Error('Missing filter search input');
+      }
+      input.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      input.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      input.focus();
+      input.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+      input.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    })()`);
+    await waitForExpression(
+      view,
+      `String(!document.querySelector('[data-testid="filter-header-menu-filter-color-menu"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="filter-header-menu-filter-color"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="filter-header-menu-filter-color-target-bgColor"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="filter-header-menu-filter-color-target-bgColor"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="filter-header-menu-filter-color-option-bgColor-34a853"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="filter-header-menu-filter-color-option-bgColor-34a853"]');
+
+    await waitForExpression(
+      view,
+      `(() => {
+        const button = document.querySelector('[data-testid="filter-header-button-0"]');
+        const trigger = document.querySelector('[data-testid="filter-header-menu-filter-color"]');
+        return String(
+          button instanceof HTMLButtonElement
+          && button.dataset.filtered === 'true'
+          && trigger instanceof HTMLButtonElement
+          && trigger.textContent?.includes('Cell Color')
+        );
+      })()`,
+      "true",
+    );
+
+    await view.click('[data-testid="filter-header-menu-clear-filter"]');
+
+    await waitForExpression(
+      view,
+      `(() => {
+        const button = document.querySelector('[data-testid="filter-header-button-0"]');
+        return String(button instanceof HTMLButtonElement && button.dataset.filtered !== 'true');
+      })()`,
+      "true",
+    );
+
+    await view.click('[data-testid="filter-header-menu-sort-color"]');
+    await waitForExpression(
+      view,
+      `(() => {
+        const bgTarget = document.querySelector('[data-testid="filter-header-menu-sort-color-target-bgColor"]');
+        const textTarget = document.querySelector('[data-testid="filter-header-menu-sort-color-target-textColor"]');
+        return String(
+          bgTarget instanceof HTMLButtonElement
+          && textTarget instanceof HTMLButtonElement
+          && textTarget.disabled
+        );
+      })()`,
+      "true",
+    );
+    await view.click('[data-testid="filter-header-menu-sort-color-target-bgColor"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="filter-header-menu-sort-color-option-bgColor-34a853"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="filter-header-menu-sort-color-option-bgColor-34a853"]');
+
+    await clickCell(view, 1, 0);
+    await waitForFormulaBarValue(view, "Open");
+
+    await view.click('[data-testid="filter-header-button-0"]');
+    await waitForExpression(
+      view,
+      `(() => {
+        const trigger = document.querySelector('[data-testid="filter-header-menu-sort-color"]');
+        return String(trigger instanceof HTMLButtonElement && trigger.textContent?.includes('Cell Color'));
+      })()`,
+      "true",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-filter-color-failure");
+    throw new Error(
+      `Bun WebView filter color test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
     );
   }
 }, 20_000);

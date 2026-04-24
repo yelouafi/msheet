@@ -7,6 +7,7 @@ import type {
   NamedRange,
   SelectionState,
   Worksheet,
+  WorksheetColorTarget,
   WorksheetFilterCriterion,
 } from "../engine/core/types";
 import { cellKey, parseKey } from "../engine/core/cell-address";
@@ -383,6 +384,7 @@ export interface SpreadsheetStore {
   canFilterBySelectedCellValue: () => boolean;
   filterBySelectedCellValue: () => boolean;
   sortFilterRangeByColumn: (col: number, order: "asc" | "desc") => boolean;
+  sortFilterRangeByColor: (col: number, target: WorksheetColorTarget, color?: string) => boolean;
   setFilterColumnCriterion: (col: number, criterion: WorksheetFilterCriterion) => boolean;
   clearFilterColumn: (col: number) => boolean;
   canClearRangeFilters: () => boolean;
@@ -1004,6 +1006,22 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
       }
 
       const sorted = session.sortRangeByColumn(bounds, col, order);
+      if (sorted) {
+        hideClipboardOverlay();
+      }
+      return sorted;
+    },
+    sortFilterRangeByColor: (col, target, color) => {
+      const { activeSheetId } = session.getState();
+      const sheet = engine.getSheet(activeSheetId);
+      if (!sheet?.filters) return false;
+
+      const bounds = normalizeBounds(sheet.filters.range);
+      if (col < bounds.topLeft.col || col > bounds.bottomRight.col) {
+        return false;
+      }
+
+      const sorted = session.sortRangeByColor(bounds, col, target, color);
       if (sorted) {
         hideClipboardOverlay();
       }

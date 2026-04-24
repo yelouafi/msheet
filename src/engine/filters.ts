@@ -4,9 +4,11 @@ import type {
   CellData,
   CellValue,
   Worksheet,
+  WorksheetColorTarget,
   WorksheetFilter,
   WorksheetFilterCriterion,
   WorksheetFilterLeafCriterion,
+  WorksheetFilterSort,
   WorksheetFilterValue,
 } from "./core/types";
 import { isNumericValue, numericToApproxNumber } from "./numeric";
@@ -47,7 +49,20 @@ export function cloneWorksheetFilter(filter: WorksheetFilter | undefined): Works
     criteria: Object.fromEntries(
       Object.entries(filter.criteria).map(([col, criterion]) => [col, cloneFilterCriterion(criterion)]),
     ) as Record<number, WorksheetFilterCriterion>,
+    sort: cloneWorksheetFilterSort(filter.sort),
   };
+}
+
+export function cloneWorksheetFilterSort(
+  sort: WorksheetFilterSort | undefined,
+): WorksheetFilterSort | undefined {
+  if (!sort) return undefined;
+  return sort.kind === "value"
+    ? { ...sort }
+    : {
+        ...sort,
+        ...(sort.color ? { color: sort.color } : {}),
+      };
 }
 
 export function cloneFilterCriterion(criterion: WorksheetFilterCriterion): WorksheetFilterCriterion {
@@ -78,6 +93,18 @@ export function getWorksheetFilterValueKey(value: WorksheetFilterValue): string 
     : `${typeof value}:${String(value)}`;
 }
 
+export function normalizeWorksheetColor(color: string | null | undefined): string | null {
+  const trimmed = color?.trim().toLowerCase();
+  return trimmed ? trimmed : null;
+}
+
+export function getCellColorValue(
+  cell: CellData | undefined,
+  target: WorksheetColorTarget,
+): string | null {
+  return normalizeWorksheetColor(target === "bgColor" ? cell?.format?.bgColor : cell?.format?.textColor);
+}
+
 export function getWorksheetFilterCriterionKey(criterion: WorksheetFilterCriterion): string {
   switch (criterion.type) {
     case "blank":
@@ -97,6 +124,8 @@ export function getWorksheetFilterCriterionKey(criterion: WorksheetFilterCriteri
     case "lessThan":
     case "lessThanOrEqual":
       return `${criterion.type}:${criterion.value}`;
+    case "color":
+      return `color:${criterion.target}:${criterion.color ? normalizeWorksheetColor(criterion.color) : "default"}`;
     case "compound":
       return `compound:${criterion.operator}:${criterion.criteria.map(getWorksheetFilterCriterionKey).join("::")}`;
     case "oneOf":
@@ -123,8 +152,8 @@ export function evaluateWorksheetFilter(sheet: Worksheet, filter: WorksheetFilte
 
   for (let row = bounds.topLeft.row + 1; row <= bounds.bottomRight.row; row += 1) {
     const visible = criteria.every(([col, criterion]) => {
-      const value = sheet.cells[cellKey(row, col)]?.value ?? null;
-      return matchesCriterion(value, criterion);
+      const cell = sheet.cells[cellKey(row, col)];
+      return matchesCriterion(cell, criterion);
     });
     if (!visible) {
       filteredRows[row] = true;
@@ -134,23 +163,24 @@ export function evaluateWorksheetFilter(sheet: Worksheet, filter: WorksheetFilte
   return filteredRows;
 }
 
-function matchesCriterion(value: CellValue, criterion: WorksheetFilterCriterion): boolean {
+function matchesCriterion(cell: CellData | undefined, criterion: WorksheetFilterCriterion): boolean {
   switch (criterion.type) {
     case "compound":
       return criterion.operator === "and"
-        ? criterion.criteria.every((item) => matchesLeafCriterion(value, item))
-        : criterion.criteria.some((item) => matchesLeafCriterion(value, item));
+        ? criterion.criteria.every((item) => matchesLeafCriterion(cell, item))
+        : criterion.criteria.some((item) => matchesLeafCriterion(cell, item));
     case "oneOf":
       return (
-        (criterion.includeBlank && isBlankValue(value))
-        || criterion.values.some((candidate) => equalsCriterionValue(value, candidate))
+        (criterion.includeBlank && isBlankValue(cell?.value ?? null))
+        || criterion.values.some((candidate) => equalsCriterionValue(cell?.value ?? null, candidate))
       );
     default:
-      return matchesLeafCriterion(value, criterion);
+      return matchesLeafCriterion(cell, criterion);
   }
 }
 
-function matchesLeafCriterion(value: CellValue, criterion: WorksheetFilterLeafCriterion): boolean {
+function matchesLeafCriterion(cell: CellData | undefined, criterion: WorksheetFilterLeafCriterion): boolean {
+  const value = cell?.value ?? null;
   switch (criterion.type) {
     case "blank":
       return isBlankValue(value);
@@ -180,6 +210,8 @@ function matchesLeafCriterion(value: CellValue, criterion: WorksheetFilterLeafCr
       return compareNumberCriterion(value, criterion.value, (left, right) => left < right);
     case "lessThanOrEqual":
       return compareNumberCriterion(value, criterion.value, (left, right) => left <= right);
+    case "color":
+      return getCellColorValue(cell, criterion.target) === normalizeWorksheetColor(criterion.color);
   }
 }
 

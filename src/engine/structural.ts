@@ -10,6 +10,7 @@ import type {
   Worksheet,
   WorksheetFilter,
   WorksheetFilterCriterion,
+  WorksheetFilterSort,
 } from "./core/types";
 import { cloneFilterCriterion, cloneWorksheetFilter } from "./filters";
 import { getFormulaInputParts } from "./formula/input";
@@ -604,13 +605,31 @@ function transformWorksheetFilter(
     nextCriteria[nextCol] = cloneFilterCriterion(criterion);
   }
 
+  const nextSort = transformWorksheetFilterSort(filter.sort, edit);
+
   return {
     range: {
       start: { ...nextBounds.topLeft },
       end: { ...nextBounds.bottomRight },
     },
     criteria: nextCriteria,
+    ...(nextSort ? { sort: nextSort } : {}),
   };
+}
+
+function transformWorksheetFilterSort(
+  sort: WorksheetFilterSort | undefined,
+  edit: StructuralEdit,
+): WorksheetFilterSort | undefined {
+  if (!sort) return undefined;
+  if (edit.axis !== "column") {
+    return { ...sort };
+  }
+
+  const nextCol = transformCellIndex(sort.col, edit);
+  if (nextCol === null) return undefined;
+
+  return { ...sort, col: nextCol };
 }
 
 export function applyStructuralEditToSheet(
