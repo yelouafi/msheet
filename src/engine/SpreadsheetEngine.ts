@@ -1566,6 +1566,10 @@ export class SpreadsheetEngine {
       case "notEquals":
       case "contains":
       case "notContains":
+      case "beginsWith":
+      case "notBeginsWith":
+      case "endsWith":
+      case "notEndsWith":
         if (typeof criterion.value === "number" && !Number.isFinite(criterion.value)) {
           return null;
         }
@@ -1593,6 +1597,19 @@ export class SpreadsheetEngine {
           type: "oneOf",
           values: dedupedValues,
           includeBlank: criterion.includeBlank ? true : undefined,
+        };
+      }
+      case "compound": {
+        const left = this.normalizeFilterCriterion(criterion.criteria[0]);
+        const right = this.normalizeFilterCriterion(criterion.criteria[1]);
+        if (!left || !right || left.type === "oneOf" || right.type === "oneOf" || left.type === "compound" || right.type === "compound") {
+          return null;
+        }
+
+        return {
+          type: "compound",
+          operator: criterion.operator,
+          criteria: [left, right],
         };
       }
     }

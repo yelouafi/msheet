@@ -30,6 +30,7 @@ import {
   IconRowInsertBottom,
   IconRowInsertTop,
   IconRowRemove,
+  IconSearch,
   IconSettings,
   IconSortAZ,
   IconSortZA,
@@ -149,6 +150,10 @@ export function FilterIcon() {
 
 export function ClearFilterIcon() {
   return <TablerToolbarIcon icon={IconFilterOff} />;
+}
+
+export function SearchIcon() {
+  return <TablerToolbarIcon icon={IconSearch} size={15} stroke={1.9} className="text-gray-400" />;
 }
 
 export function SortAscendingIcon() {

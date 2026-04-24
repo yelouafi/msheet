@@ -1090,13 +1090,11 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(filterDialog).queryByRole("checkbox", { name: /Closed/ })).toBeNull();
 
     await user.clear(search);
-    await user.click(within(filterDialog).getByRole("button", { name: "Clear" }));
-    expect(within(filterDialog).getByRole("button", { name: "Apply" })).toHaveProperty("disabled", true);
+    await user.click(within(filterDialog).getByTestId("filter-header-menu-auto-apply"));
 
-    await user.click(within(filterDialog).getByRole("button", { name: "Select all" }));
     await user.click(within(filterDialog).getByRole("checkbox", { name: /Open/ }));
     await user.click(within(filterDialog).getByRole("checkbox", { name: /Pending/ }));
-    await user.click(within(filterDialog).getByRole("button", { name: "Apply" }));
+    await user.click(within(filterDialog).getByRole("button", { name: "Apply Filter" }));
 
     await waitFor(() => {
       const sheet = useSpreadsheetStore.getState().getActiveSheet();
@@ -1104,14 +1102,82 @@ describe("Spreadsheet DOM interactions", () => {
       expect(sheet.filteredRows).toEqual({ 1: true, 3: true, 4: true });
     });
 
-    await user.click(within(container).getByTestId("filter-header-button-0"));
     filterDialog = within(document.body).getByRole("dialog", { name: "Filter Status" });
-    await user.click(within(filterDialog).getByRole("button", { name: "Clear filter" }));
+    await user.click(within(filterDialog).getByRole("button", { name: "Clear Filter" }));
 
     await waitFor(() => {
       const sheet = useSpreadsheetStore.getState().getActiveSheet();
       expect(sheet.filters?.criteria).toEqual({});
       expect(sheet.filteredRows).toEqual({});
+    });
+  });
+
+  it("auto-applies compound text filters from the header button menu", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "en" });
+    mockGridLayout();
+
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Status");
+      store.setCellInput(1, 0, "P1");
+      store.setCellInput(2, 0, "Q1");
+      store.setCellInput(3, 0, "P2");
+      store.setCellInput(4, 0, "R3");
+      store.setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+    });
+
+    rightClickCell(container, 1, 0);
+    const menu = within(document.body).getByRole("menu", { name: "Cell actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+
+    await waitFor(() => {
+      expect(within(container).getByTestId("filter-header-button-0")).toBeTruthy();
+    });
+
+    await user.click(within(container).getByTestId("filter-header-button-0"));
+    const filterDialog = within(document.body).getByRole("dialog", { name: "Filter Status" });
+    expect(within(filterDialog).queryByTestId("filter-header-menu-condition-1-operator")).toBeNull();
+    expect(within(filterDialog).queryByTestId("filter-header-menu-condition-relation-or")).toBeNull();
+
+    await user.selectOptions(
+      within(filterDialog).getByTestId("filter-header-menu-condition-0-operator"),
+      "beginsWith",
+    );
+    expect(within(filterDialog).queryByTestId("filter-header-menu-condition-1-operator")).toBeNull();
+    await user.type(within(filterDialog).getByTestId("filter-header-menu-condition-0-value"), "P");
+
+    await waitFor(() => {
+      expect(within(filterDialog).getByTestId("filter-header-menu-condition-1-operator")).toBeTruthy();
+      expect(within(filterDialog).getByTestId("filter-header-menu-condition-relation-or")).toBeTruthy();
+    });
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.filters?.criteria[0]).toEqual({ type: "beginsWith", value: "P" });
+      expect(sheet.filteredRows).toEqual({ 2: true, 4: true });
+    });
+
+    await user.click(within(filterDialog).getByTestId("filter-header-menu-condition-relation-or"));
+    await user.selectOptions(
+      within(filterDialog).getByTestId("filter-header-menu-condition-1-operator"),
+      "endsWith",
+    );
+    await user.type(within(filterDialog).getByTestId("filter-header-menu-condition-1-value"), "3");
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.filters?.criteria[0]).toEqual({
+        type: "compound",
+        operator: "or",
+        criteria: [
+          { type: "beginsWith", value: "P" },
+          { type: "endsWith", value: "3" },
+        ],
+      });
+      expect(sheet.filteredRows).toEqual({ 2: true });
     });
   });
 

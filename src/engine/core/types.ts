@@ -30,9 +30,17 @@ export interface NamedRange {
 
 export type WorksheetFilterValue = string | number | boolean;
 
-export type WorksheetFilterCriterion =
+export type WorksheetFilterLeafCriterion =
   | {
-      type: "equals" | "notEquals" | "contains" | "notContains";
+      type:
+        | "equals"
+        | "notEquals"
+        | "contains"
+        | "notContains"
+        | "beginsWith"
+        | "notBeginsWith"
+        | "endsWith"
+        | "notEndsWith";
       value: WorksheetFilterValue;
     }
   | {
@@ -41,6 +49,14 @@ export type WorksheetFilterCriterion =
   | {
       type: "greaterThan" | "greaterThanOrEqual" | "lessThan" | "lessThanOrEqual";
       value: number;
+    };
+
+export type WorksheetFilterCriterion =
+  | WorksheetFilterLeafCriterion
+  | {
+      type: "compound";
+      operator: "and" | "or";
+      criteria: [WorksheetFilterLeafCriterion, WorksheetFilterLeafCriterion];
     }
   | {
       type: "oneOf";

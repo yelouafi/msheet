@@ -82,6 +82,28 @@ export type UiMessageKey =
   | "filterMenu.searchPlaceholder"
   | "filterMenu.sortAscending"
   | "filterMenu.sortDescending"
+  | "filterMenu.sortSection"
+  | "filterMenu.filterSection"
+  | "filterMenu.byColor"
+  | "filterMenu.chooseOne"
+  | "filterMenu.valuePlaceholder"
+  | "filterMenu.and"
+  | "filterMenu.or"
+  | "filterMenu.autoApply"
+  | "filterMenu.applyFilter"
+  | "filterMenu.clearFilter"
+  | "filterMenu.selectAllCheckbox"
+  | "filterMenu.equals"
+  | "filterMenu.doesNotEqual"
+  | "filterMenu.beginsWith"
+  | "filterMenu.doesNotBeginWith"
+  | "filterMenu.endsWith"
+  | "filterMenu.doesNotEndWith"
+  | "filterMenu.contains"
+  | "filterMenu.doesNotContain"
+  | "filterMenu.operatorLabel"
+  | "filterMenu.valueLabel"
+  | "filterMenu.autoApplyLabel"
   | "filterMenu.selectAll"
   | "filterMenu.clearSelection"
   | "filterMenu.cancel"
@@ -174,6 +196,28 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "filterMenu.searchPlaceholder": "Search values",
     "filterMenu.sortAscending": "Sort A-Z",
     "filterMenu.sortDescending": "Sort Z-A",
+    "filterMenu.sortSection": "Sort",
+    "filterMenu.filterSection": "Filter",
+    "filterMenu.byColor": "By color:",
+    "filterMenu.chooseOne": "Choose One",
+    "filterMenu.valuePlaceholder": "Value",
+    "filterMenu.and": "And",
+    "filterMenu.or": "Or",
+    "filterMenu.autoApply": "Auto Apply",
+    "filterMenu.applyFilter": "Apply Filter",
+    "filterMenu.clearFilter": "Clear Filter",
+    "filterMenu.selectAllCheckbox": "(Select All)",
+    "filterMenu.equals": "Equals",
+    "filterMenu.doesNotEqual": "Does Not Equal",
+    "filterMenu.beginsWith": "Begins With",
+    "filterMenu.doesNotBeginWith": "Does Not Begin With",
+    "filterMenu.endsWith": "Ends With",
+    "filterMenu.doesNotEndWith": "Does Not End With",
+    "filterMenu.contains": "Contains",
+    "filterMenu.doesNotContain": "Does Not Contain",
+    "filterMenu.operatorLabel": "Filter operator for {{label}}",
+    "filterMenu.valueLabel": "Filter value for {{label}}",
+    "filterMenu.autoApplyLabel": "Auto apply filter changes for {{label}}",
     "filterMenu.selectAll": "Select all",
     "filterMenu.clearSelection": "Clear",
     "filterMenu.cancel": "Cancel",
@@ -263,6 +307,28 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "filterMenu.searchPlaceholder": "Rechercher des valeurs",
     "filterMenu.sortAscending": "Trier de A a Z",
     "filterMenu.sortDescending": "Trier de Z a A",
+    "filterMenu.sortSection": "Trier",
+    "filterMenu.filterSection": "Filtrer",
+    "filterMenu.byColor": "Par couleur :",
+    "filterMenu.chooseOne": "Choisir",
+    "filterMenu.valuePlaceholder": "Valeur",
+    "filterMenu.and": "Et",
+    "filterMenu.or": "Ou",
+    "filterMenu.autoApply": "Application auto",
+    "filterMenu.applyFilter": "Appliquer le filtre",
+    "filterMenu.clearFilter": "Effacer le filtre",
+    "filterMenu.selectAllCheckbox": "(Tout sélectionner)",
+    "filterMenu.equals": "Égale",
+    "filterMenu.doesNotEqual": "Différente de",
+    "filterMenu.beginsWith": "Commence par",
+    "filterMenu.doesNotBeginWith": "Ne commence pas par",
+    "filterMenu.endsWith": "Se termine par",
+    "filterMenu.doesNotEndWith": "Ne se termine pas par",
+    "filterMenu.contains": "Contient",
+    "filterMenu.doesNotContain": "Ne contient pas",
+    "filterMenu.operatorLabel": "Opérateur de filtre pour {{label}}",
+    "filterMenu.valueLabel": "Valeur de filtre pour {{label}}",
+    "filterMenu.autoApplyLabel": "Appliquer automatiquement les changements de filtre pour {{label}}",
     "filterMenu.selectAll": "Tout sélectionner",
     "filterMenu.clearSelection": "Effacer",
     "filterMenu.cancel": "Annuler",

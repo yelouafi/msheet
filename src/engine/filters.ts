@@ -6,6 +6,7 @@ import type {
   Worksheet,
   WorksheetFilter,
   WorksheetFilterCriterion,
+  WorksheetFilterLeafCriterion,
   WorksheetFilterValue,
 } from "./core/types";
 import { isNumericValue, numericToApproxNumber } from "./numeric";
@@ -50,13 +51,25 @@ export function cloneWorksheetFilter(filter: WorksheetFilter | undefined): Works
 }
 
 export function cloneFilterCriterion(criterion: WorksheetFilterCriterion): WorksheetFilterCriterion {
-  return criterion.type === "oneOf"
-    ? {
+  switch (criterion.type) {
+    case "oneOf":
+      return {
         type: "oneOf",
         values: [...criterion.values],
         includeBlank: criterion.includeBlank,
-      }
-    : { ...criterion };
+      };
+    case "compound":
+      return {
+        type: "compound",
+        operator: criterion.operator,
+        criteria: [
+          cloneLeafFilterCriterion(criterion.criteria[0]),
+          cloneLeafFilterCriterion(criterion.criteria[1]),
+        ],
+      };
+    default:
+      return { ...criterion };
+  }
 }
 
 export function getWorksheetFilterValueKey(value: WorksheetFilterValue): string {
@@ -74,12 +87,18 @@ export function getWorksheetFilterCriterionKey(criterion: WorksheetFilterCriteri
     case "notEquals":
     case "contains":
     case "notContains":
+    case "beginsWith":
+    case "notBeginsWith":
+    case "endsWith":
+    case "notEndsWith":
       return `${criterion.type}:${getWorksheetFilterValueKey(criterion.value)}`;
     case "greaterThan":
     case "greaterThanOrEqual":
     case "lessThan":
     case "lessThanOrEqual":
       return `${criterion.type}:${criterion.value}`;
+    case "compound":
+      return `compound:${criterion.operator}:${criterion.criteria.map(getWorksheetFilterCriterionKey).join("::")}`;
     case "oneOf":
       return `oneOf:${criterion.values.map(getWorksheetFilterValueKey).join("|")}:blank=${criterion.includeBlank ? "1" : "0"}`;
   }
@@ -117,6 +136,22 @@ export function evaluateWorksheetFilter(sheet: Worksheet, filter: WorksheetFilte
 
 function matchesCriterion(value: CellValue, criterion: WorksheetFilterCriterion): boolean {
   switch (criterion.type) {
+    case "compound":
+      return criterion.operator === "and"
+        ? criterion.criteria.every((item) => matchesLeafCriterion(value, item))
+        : criterion.criteria.some((item) => matchesLeafCriterion(value, item));
+    case "oneOf":
+      return (
+        (criterion.includeBlank && isBlankValue(value))
+        || criterion.values.some((candidate) => equalsCriterionValue(value, candidate))
+      );
+    default:
+      return matchesLeafCriterion(value, criterion);
+  }
+}
+
+function matchesLeafCriterion(value: CellValue, criterion: WorksheetFilterLeafCriterion): boolean {
+  switch (criterion.type) {
     case "blank":
       return isBlankValue(value);
     case "nonBlank":
@@ -125,15 +160,18 @@ function matchesCriterion(value: CellValue, criterion: WorksheetFilterCriterion)
       return equalsCriterionValue(value, criterion.value);
     case "notEquals":
       return !equalsCriterionValue(value, criterion.value);
-    case "oneOf":
-      return (
-        (criterion.includeBlank && isBlankValue(value))
-        || criterion.values.some((candidate) => equalsCriterionValue(value, candidate))
-      );
     case "contains":
       return valueToText(value).includes(String(criterion.value).toLowerCase());
     case "notContains":
       return !valueToText(value).includes(String(criterion.value).toLowerCase());
+    case "beginsWith":
+      return valueToText(value).startsWith(String(criterion.value).toLowerCase());
+    case "notBeginsWith":
+      return !valueToText(value).startsWith(String(criterion.value).toLowerCase());
+    case "endsWith":
+      return valueToText(value).endsWith(String(criterion.value).toLowerCase());
+    case "notEndsWith":
+      return !valueToText(value).endsWith(String(criterion.value).toLowerCase());
     case "greaterThan":
       return compareNumberCriterion(value, criterion.value, (left, right) => left > right);
     case "greaterThanOrEqual":
@@ -185,4 +223,8 @@ function valueToText(value: CellValue): string {
   if (isNumericValue(value)) return String(numericToApproxNumber(value)).toLowerCase();
   if (isError(value)) return value.toString().toLowerCase();
   return "";
+}
+
+function cloneLeafFilterCriterion(criterion: WorksheetFilterLeafCriterion): WorksheetFilterLeafCriterion {
+  return { ...criterion };
 }

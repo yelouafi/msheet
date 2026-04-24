@@ -5201,6 +5201,56 @@ describe("SpreadsheetEngine document commands", () => {
       },
     )).toBe(true);
     expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 1: true });
+
+    expect(engine.applyRangeFilter(
+      sheetId,
+      {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 3, col: 1 },
+      },
+      {
+        0: { type: "beginsWith", value: "al" },
+      },
+    )).toBe(true);
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true, 3: true });
+
+    expect(engine.applyRangeFilter(
+      sheetId,
+      {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 3, col: 1 },
+      },
+      {
+        0: {
+          type: "compound",
+          operator: "or",
+          criteria: [
+            { type: "beginsWith", value: "al" },
+            { type: "endsWith", value: "ta" },
+          ],
+        },
+      },
+    )).toBe(true);
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 3: true });
+
+    expect(engine.applyRangeFilter(
+      sheetId,
+      {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 3, col: 1 },
+      },
+      {
+        0: {
+          type: "compound",
+          operator: "and",
+          criteria: [
+            { type: "contains", value: "a" },
+            { type: "notEndsWith", value: "a" },
+          ],
+        },
+      },
+    )).toBe(true);
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 1: true, 2: true, 3: true });
   });
 
   it("adds, removes, and renames sheets", () => {

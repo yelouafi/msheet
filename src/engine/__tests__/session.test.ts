@@ -317,6 +317,50 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 3: true });
   });
 
+  it("applies compound text filters through session history", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Status");
+    engine.setCellInput(sheetId, 1, 0, "P1");
+    engine.setCellInput(sheetId, 2, 0, "P2");
+    engine.setCellInput(sheetId, 3, 0, "Q1");
+    engine.setCellInput(sheetId, 4, 0, "R3");
+
+    expect(session.applyRangeFilter(
+      normalizeBounds({
+        start: { row: 0, col: 0 },
+        end: { row: 4, col: 0 },
+      }),
+      {
+        0: {
+          type: "compound",
+          operator: "or",
+          criteria: [
+            { type: "beginsWith", value: "p" },
+            { type: "endsWith", value: "1" },
+          ],
+        },
+      },
+    )).toBe(true);
+
+    const sheet = engine.getState().sheets[sheetId];
+    expect(sheet.filters?.criteria[0]).toEqual({
+      type: "compound",
+      operator: "or",
+      criteria: [
+        { type: "beginsWith", value: "p" },
+        { type: "endsWith", value: "1" },
+      ],
+    });
+    expect(sheet.filteredRows).toEqual({ 4: true });
+
+    session.undo();
+    expect(engine.getState().sheets[sheetId].filters).toBeUndefined();
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({});
+
+    session.redo();
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 4: true });
+  });
+
   it("sorts filtered ranges with undo/redo history", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "Status");

@@ -841,9 +841,11 @@ test("shows filter header buttons for explicit filter ranges and applies a colum
       `(() => {
         const dialog = document.querySelector('[data-testid="filter-header-menu"]');
         const search = document.querySelector('[data-testid="filter-header-menu-search"]');
+        const operator = document.querySelector('[data-testid="filter-header-menu-condition-0-operator"]');
         return String(
           dialog instanceof HTMLElement
           && search instanceof HTMLInputElement
+          && operator instanceof HTMLSelectElement
           && dialog.getAttribute('role') === 'dialog'
           && dialog.textContent?.includes('Closed')
         );
@@ -861,15 +863,19 @@ test("shows filter header buttons for explicit filter ranges and applies a colum
       `(() => {
         const dialog = document.querySelector('[data-testid="filter-header-menu"]');
         const search = document.querySelector('[data-testid="filter-header-menu-search"]');
+        const operator = document.querySelector('[data-testid="filter-header-menu-condition-0-operator"]');
         return String(
           dialog instanceof HTMLElement
           && search instanceof HTMLInputElement
+          && operator instanceof HTMLSelectElement
           && dialog.getAttribute('role') === 'dialog'
           && dialog.textContent?.includes('Closed')
         );
       })()`,
       "true",
     );
+
+    await view.click('[data-testid="filter-header-menu-auto-apply"]');
 
     await view.evaluate(`(() => {
       const input = document.querySelector('[data-testid="filter-header-menu-search"]');
