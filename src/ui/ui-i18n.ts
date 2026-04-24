@@ -38,6 +38,93 @@ export type UiMessageKey =
   | "toolbar.pasteSpecial.formats"
   | "toolbar.pasteSpecial.formulas"
   | "toolbar.pasteSpecial.columnWidths"
+  | "toolbar.currencyFormat"
+  | "toolbar.percentFormat"
+  | "toolbar.decreaseDecimalPlaces"
+  | "toolbar.increaseDecimalPlaces"
+  | "toolbar.numberFormat"
+  | "toolbar.numberFormatCurrent"
+  | "toolbar.numberFormatOptions"
+  | "toolbar.displayFormat.automatic"
+  | "toolbar.displayFormat.plainText"
+  | "toolbar.displayFormat.number"
+  | "toolbar.displayFormat.percent"
+  | "toolbar.displayFormat.scientific"
+  | "toolbar.displayFormat.currency"
+  | "toolbar.displayFormat.currencyRounded"
+  | "toolbar.displayFormat.date"
+  | "toolbar.displayFormat.time"
+  | "toolbar.displayFormat.dateTime"
+  | "toolbar.displayFormat.duration"
+  | "toolbar.displayFormat.custom"
+  | "toolbar.displayFormat.customFormat"
+  | "toolbar.displayFormat.typePattern"
+  | "toolbar.customFormat.dialogLabel"
+  | "toolbar.customFormat.title"
+  | "toolbar.customFormat.close"
+  | "toolbar.customFormat.description"
+  | "toolbar.customFormat.formatPattern"
+  | "toolbar.customFormat.examples"
+  | "toolbar.customFormat.preview"
+  | "toolbar.customFormat.usingSample"
+  | "toolbar.customFormat.usingCell"
+  | "toolbar.customFormat.cancel"
+  | "toolbar.customFormat.apply"
+  | "toolbar.fontFamily.label"
+  | "toolbar.fontFamily.current"
+  | "toolbar.fontFamily.options"
+  | "toolbar.fontFamily.option"
+  | "toolbar.fontFamily.default"
+  | "toolbar.fontFamily.custom"
+  | "toolbar.fontSize.label"
+  | "toolbar.fontSize.decrease"
+  | "toolbar.fontSize.increase"
+  | "toolbar.bold"
+  | "toolbar.italic"
+  | "toolbar.underline"
+  | "toolbar.strikethrough"
+  | "toolbar.alignLeft"
+  | "toolbar.alignCenter"
+  | "toolbar.alignRight"
+  | "toolbar.alignTop"
+  | "toolbar.alignMiddle"
+  | "toolbar.alignBottom"
+  | "toolbar.textWrapping.label"
+  | "toolbar.textWrapping.options"
+  | "toolbar.textWrapping.overflow"
+  | "toolbar.textWrapping.wrap"
+  | "toolbar.textWrapping.clip"
+  | "toolbar.borders.label"
+  | "toolbar.borders.options"
+  | "toolbar.borders.color"
+  | "toolbar.borders.thickness"
+  | "toolbar.borders.thicknessOptions"
+  | "toolbar.border.all"
+  | "toolbar.border.inner"
+  | "toolbar.border.horizontal"
+  | "toolbar.border.vertical"
+  | "toolbar.border.outer"
+  | "toolbar.border.left"
+  | "toolbar.border.top"
+  | "toolbar.border.bottom"
+  | "toolbar.border.right"
+  | "toolbar.border.none"
+  | "toolbar.borderStroke.thin"
+  | "toolbar.borderStroke.medium"
+  | "toolbar.borderStroke.thick"
+  | "toolbar.borderStroke.dotted"
+  | "toolbar.borderStroke.dashed"
+  | "toolbar.borderStroke.double"
+  | "toolbar.merge.all"
+  | "toolbar.merge.horizontal"
+  | "toolbar.merge.vertical"
+  | "toolbar.merge.splitSelection"
+  | "toolbar.merge.singleRangeUnavailable"
+  | "toolbar.merge.selectedCells"
+  | "toolbar.merge.allUnavailable"
+  | "toolbar.merge.optionsSingleRangeUnavailable"
+  | "toolbar.merge.options"
+  | "toolbar.merge.noOptions"
   | "toolbar.textColor"
   | "toolbar.textColorOptions"
   | "toolbar.useTextColor"
@@ -166,6 +253,93 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.pasteSpecial.formats": "Formats",
     "toolbar.pasteSpecial.formulas": "Formulas",
     "toolbar.pasteSpecial.columnWidths": "Column widths",
+    "toolbar.currencyFormat": "Currency format",
+    "toolbar.percentFormat": "Percent format",
+    "toolbar.decreaseDecimalPlaces": "Decrease decimal places",
+    "toolbar.increaseDecimalPlaces": "Increase decimal places",
+    "toolbar.numberFormat": "Number format",
+    "toolbar.numberFormatCurrent": "Number format: {{label}}",
+    "toolbar.numberFormatOptions": "Number format options",
+    "toolbar.displayFormat.automatic": "Automatic",
+    "toolbar.displayFormat.plainText": "Plain text",
+    "toolbar.displayFormat.number": "Number",
+    "toolbar.displayFormat.percent": "Percent",
+    "toolbar.displayFormat.scientific": "Scientific",
+    "toolbar.displayFormat.currency": "Currency",
+    "toolbar.displayFormat.currencyRounded": "Currency rounded",
+    "toolbar.displayFormat.date": "Date",
+    "toolbar.displayFormat.time": "Time",
+    "toolbar.displayFormat.dateTime": "Date time",
+    "toolbar.displayFormat.duration": "Duration",
+    "toolbar.displayFormat.custom": "Custom",
+    "toolbar.displayFormat.customFormat": "Custom format ...",
+    "toolbar.displayFormat.typePattern": "Type a pattern",
+    "toolbar.customFormat.dialogLabel": "Custom number format",
+    "toolbar.customFormat.title": "Custom format",
+    "toolbar.customFormat.close": "Close",
+    "toolbar.customFormat.description": "Type a spreadsheet display pattern to control how the selected cells render.",
+    "toolbar.customFormat.formatPattern": "Format pattern",
+    "toolbar.customFormat.examples": "Examples:",
+    "toolbar.customFormat.preview": "Preview",
+    "toolbar.customFormat.usingSample": "Using sample value 1234.56",
+    "toolbar.customFormat.usingCell": "Using {{label}}: {{input}}",
+    "toolbar.customFormat.cancel": "Cancel",
+    "toolbar.customFormat.apply": "Apply",
+    "toolbar.fontFamily.label": "Font family",
+    "toolbar.fontFamily.current": "Font family: {{label}}",
+    "toolbar.fontFamily.options": "Font family options",
+    "toolbar.fontFamily.option": "Font family option: {{label}}",
+    "toolbar.fontFamily.default": "Default",
+    "toolbar.fontFamily.custom": "Custom",
+    "toolbar.fontSize.label": "Font size",
+    "toolbar.fontSize.decrease": "Decrease font size",
+    "toolbar.fontSize.increase": "Increase font size",
+    "toolbar.bold": "Bold (Ctrl+B)",
+    "toolbar.italic": "Italic (Ctrl+I)",
+    "toolbar.underline": "Underline (Ctrl+U)",
+    "toolbar.strikethrough": "Strikethrough",
+    "toolbar.alignLeft": "Align Left",
+    "toolbar.alignCenter": "Align Center",
+    "toolbar.alignRight": "Align Right",
+    "toolbar.alignTop": "Align Top",
+    "toolbar.alignMiddle": "Align Middle",
+    "toolbar.alignBottom": "Align Bottom",
+    "toolbar.textWrapping.label": "Text wrapping",
+    "toolbar.textWrapping.options": "Text wrapping options",
+    "toolbar.textWrapping.overflow": "Overflow",
+    "toolbar.textWrapping.wrap": "Wrap",
+    "toolbar.textWrapping.clip": "Clip",
+    "toolbar.borders.label": "Borders",
+    "toolbar.borders.options": "Border options",
+    "toolbar.borders.color": "Border Color",
+    "toolbar.borders.thickness": "Border Thickness",
+    "toolbar.borders.thicknessOptions": "Border thickness options",
+    "toolbar.border.all": "All Borders",
+    "toolbar.border.inner": "Inside Borders",
+    "toolbar.border.horizontal": "Inner Horizontal Borders",
+    "toolbar.border.vertical": "Inner Vertical Borders",
+    "toolbar.border.outer": "Outside Borders",
+    "toolbar.border.left": "Left Border",
+    "toolbar.border.top": "Top Border",
+    "toolbar.border.bottom": "Bottom Border",
+    "toolbar.border.right": "Right Border",
+    "toolbar.border.none": "No Borders",
+    "toolbar.borderStroke.thin": "Thin",
+    "toolbar.borderStroke.medium": "Medium",
+    "toolbar.borderStroke.thick": "Thick",
+    "toolbar.borderStroke.dotted": "Dotted",
+    "toolbar.borderStroke.dashed": "Dashed",
+    "toolbar.borderStroke.double": "Double",
+    "toolbar.merge.all": "Merge all",
+    "toolbar.merge.horizontal": "Merge horizontally",
+    "toolbar.merge.vertical": "Merge vertically",
+    "toolbar.merge.splitSelection": "Split merged cells in selection",
+    "toolbar.merge.singleRangeUnavailable": "Merge and split are only available for a single range",
+    "toolbar.merge.selectedCells": "Merge selected cells",
+    "toolbar.merge.allUnavailable": "Merge selected cells (all) is unavailable for this selection",
+    "toolbar.merge.optionsSingleRangeUnavailable": "Merge options are only available for a single range",
+    "toolbar.merge.options": "Merge options",
+    "toolbar.merge.noOptions": "No merge options are available for this selection",
     "toolbar.textColor": "Text color",
     "toolbar.textColorOptions": "Text color options",
     "toolbar.useTextColor": "Use text color {{color}}",
@@ -291,6 +465,93 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.pasteSpecial.formats": "Formats",
     "toolbar.pasteSpecial.formulas": "Formules",
     "toolbar.pasteSpecial.columnWidths": "Largeurs de colonnes",
+    "toolbar.currencyFormat": "Format monétaire",
+    "toolbar.percentFormat": "Format pourcentage",
+    "toolbar.decreaseDecimalPlaces": "Réduire les décimales",
+    "toolbar.increaseDecimalPlaces": "Augmenter les décimales",
+    "toolbar.numberFormat": "Format numérique",
+    "toolbar.numberFormatCurrent": "Format numérique : {{label}}",
+    "toolbar.numberFormatOptions": "Options de format numérique",
+    "toolbar.displayFormat.automatic": "Automatique",
+    "toolbar.displayFormat.plainText": "Texte brut",
+    "toolbar.displayFormat.number": "Nombre",
+    "toolbar.displayFormat.percent": "Pourcentage",
+    "toolbar.displayFormat.scientific": "Scientifique",
+    "toolbar.displayFormat.currency": "Devise",
+    "toolbar.displayFormat.currencyRounded": "Devise arrondie",
+    "toolbar.displayFormat.date": "Date",
+    "toolbar.displayFormat.time": "Heure",
+    "toolbar.displayFormat.dateTime": "Date et heure",
+    "toolbar.displayFormat.duration": "Durée",
+    "toolbar.displayFormat.custom": "Personnalisé",
+    "toolbar.displayFormat.customFormat": "Format personnalisé ...",
+    "toolbar.displayFormat.typePattern": "Saisir un motif",
+    "toolbar.customFormat.dialogLabel": "Format numérique personnalisé",
+    "toolbar.customFormat.title": "Format personnalisé",
+    "toolbar.customFormat.close": "Fermer",
+    "toolbar.customFormat.description": "Saisissez un motif d'affichage de feuille de calcul pour contrôler le rendu des cellules sélectionnées.",
+    "toolbar.customFormat.formatPattern": "Motif de format",
+    "toolbar.customFormat.examples": "Exemples :",
+    "toolbar.customFormat.preview": "Aperçu",
+    "toolbar.customFormat.usingSample": "Utilisation de la valeur exemple 1234.56",
+    "toolbar.customFormat.usingCell": "Utilisation de {{label}} : {{input}}",
+    "toolbar.customFormat.cancel": "Annuler",
+    "toolbar.customFormat.apply": "Appliquer",
+    "toolbar.fontFamily.label": "Police",
+    "toolbar.fontFamily.current": "Police : {{label}}",
+    "toolbar.fontFamily.options": "Options de police",
+    "toolbar.fontFamily.option": "Option de police : {{label}}",
+    "toolbar.fontFamily.default": "Par défaut",
+    "toolbar.fontFamily.custom": "Personnalisé",
+    "toolbar.fontSize.label": "Taille de police",
+    "toolbar.fontSize.decrease": "Réduire la taille de police",
+    "toolbar.fontSize.increase": "Augmenter la taille de police",
+    "toolbar.bold": "Gras (Ctrl+B)",
+    "toolbar.italic": "Italique (Ctrl+I)",
+    "toolbar.underline": "Souligner (Ctrl+U)",
+    "toolbar.strikethrough": "Barré",
+    "toolbar.alignLeft": "Aligner à gauche",
+    "toolbar.alignCenter": "Aligner au centre",
+    "toolbar.alignRight": "Aligner à droite",
+    "toolbar.alignTop": "Aligner en haut",
+    "toolbar.alignMiddle": "Aligner au milieu",
+    "toolbar.alignBottom": "Aligner en bas",
+    "toolbar.textWrapping.label": "Habillage du texte",
+    "toolbar.textWrapping.options": "Options d'habillage du texte",
+    "toolbar.textWrapping.overflow": "Débordement",
+    "toolbar.textWrapping.wrap": "Renvoyer à la ligne",
+    "toolbar.textWrapping.clip": "Tronquer",
+    "toolbar.borders.label": "Bordures",
+    "toolbar.borders.options": "Options de bordure",
+    "toolbar.borders.color": "Couleur de bordure",
+    "toolbar.borders.thickness": "Épaisseur de bordure",
+    "toolbar.borders.thicknessOptions": "Options d'épaisseur de bordure",
+    "toolbar.border.all": "Toutes les bordures",
+    "toolbar.border.inner": "Bordures intérieures",
+    "toolbar.border.horizontal": "Bordures horizontales intérieures",
+    "toolbar.border.vertical": "Bordures verticales intérieures",
+    "toolbar.border.outer": "Bordures extérieures",
+    "toolbar.border.left": "Bordure gauche",
+    "toolbar.border.top": "Bordure supérieure",
+    "toolbar.border.bottom": "Bordure inférieure",
+    "toolbar.border.right": "Bordure droite",
+    "toolbar.border.none": "Aucune bordure",
+    "toolbar.borderStroke.thin": "Fin",
+    "toolbar.borderStroke.medium": "Moyen",
+    "toolbar.borderStroke.thick": "Épais",
+    "toolbar.borderStroke.dotted": "Pointillé",
+    "toolbar.borderStroke.dashed": "Tirets",
+    "toolbar.borderStroke.double": "Double",
+    "toolbar.merge.all": "Fusionner tout",
+    "toolbar.merge.horizontal": "Fusionner horizontalement",
+    "toolbar.merge.vertical": "Fusionner verticalement",
+    "toolbar.merge.splitSelection": "Scinder les cellules fusionnées de la sélection",
+    "toolbar.merge.singleRangeUnavailable": "La fusion et la scission ne sont disponibles que pour une seule plage",
+    "toolbar.merge.selectedCells": "Fusionner les cellules sélectionnées",
+    "toolbar.merge.allUnavailable": "Fusionner les cellules sélectionnées (tout) est indisponible pour cette sélection",
+    "toolbar.merge.optionsSingleRangeUnavailable": "Les options de fusion ne sont disponibles que pour une seule plage",
+    "toolbar.merge.options": "Options de fusion",
+    "toolbar.merge.noOptions": "Aucune option de fusion n'est disponible pour cette sélection",
     "toolbar.textColor": "Couleur du texte",
     "toolbar.textColorOptions": "Options de couleur du texte",
     "toolbar.useTextColor": "Utiliser la couleur du texte {{color}}",

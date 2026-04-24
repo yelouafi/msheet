@@ -3864,6 +3864,73 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("renders display format menu previews with workbook formatting settings", async () => {
+    resetSpreadsheetStore({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      locale: "en-US",
+      dateOrderPreference: "dmy",
+      decimalSeparator: ",",
+      thousandsSeparator: ".",
+      currencySymbol: "€",
+    });
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    await user.click(within(container).getByRole("button", { name: "Number format: Automatic" }));
+
+    const menuItems = within(container).getAllByRole("menuitemradio");
+    const getMenuItemText = (label: string) => {
+      const item = menuItems.find((button) => button.textContent?.replace("✓", "").trim().startsWith(label));
+      expect(item).toBeDefined();
+      return item?.textContent ?? "";
+    };
+
+    expect(getMenuItemText("Number")).toContain("1.000,12");
+    expect(getMenuItemText("Percent")).toContain("10,12%");
+    expect(getMenuItemText("Currency")).toContain("€1.000,12");
+    expect(getMenuItemText("Date")).toContain("26/9/2008");
+  });
+
+  it("uses locale defaults for empty currency and whitespace grouping settings", async () => {
+    resetSpreadsheetStore({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      locale: "fr-FR",
+      displayLanguage: "en",
+      currencySymbol: "",
+      decimalSeparator: "",
+      thousandsSeparator: "",
+    });
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    await user.click(within(container).getByRole("button", { name: "Settings" }));
+    const dialog = within(container).getByRole("dialog", { name: "Global settings" });
+    const currencyInput = within(dialog).getByLabelText("Default currency") as HTMLInputElement;
+    const thousandsInput = within(dialog).getByLabelText("Thousands separator") as HTMLInputElement;
+
+    expect(currencyInput.value).toBe("");
+    expect(currencyInput.placeholder).toBe("€");
+    expect(thousandsInput.value).toBe("");
+    expect(thousandsInput.placeholder).toBe("Auto (currently space)");
+
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+    await user.click(within(container).getByRole("button", { name: "Number format: Automatic" }));
+
+    const menuItems = within(container).getAllByRole("menuitemradio");
+    const getMenuItemText = (label: string) => {
+      const item = menuItems.find((button) => button.textContent?.replace("✓", "").trim().startsWith(label));
+      expect(item).toBeDefined();
+      return item?.textContent ?? "";
+    };
+
+    expect(getMenuItemText("Number")).toContain("1\u00a0000,12");
+    expect(getMenuItemText("Currency")).toContain("€1\u00a0000,12");
+  });
+
   it("applies quick percent format buttons from the toolbar", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
@@ -3901,8 +3968,8 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByRole("menuitemradio", { name: /Date time/ }));
 
     await waitFor(() => {
-      expect(findLastCanvasTextOperation(canvas, "9/26/2008 15:59:00")).toBeDefined();
-      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.displayFormat).toBe("m/d/yyyy hh:mm:ss");
+      expect(findLastCanvasTextOperation(canvas, "9/26/2008 3:59:00 PM")).toBeDefined();
+      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.displayFormat).toBe("m/d/yyyy h:mm:ss AM/PM");
     });
   });
 
@@ -4068,7 +4135,24 @@ describe("Spreadsheet DOM interactions", () => {
       expect(useSpreadsheetStore.getState().displayLanguage).toBe("fr");
       expect(within(container).getByRole("button", { name: "Paramètres" })).toBeTruthy();
       expect(within(container).getByRole("button", { name: "Copier" })).toBeTruthy();
+      expect(within(container).getByRole("button", { name: "Police : Par défaut" })).toBeTruthy();
+      expect(within(container).getByRole("button", { name: "Format numérique : Automatique" })).toBeTruthy();
+      expect(within(container).getByRole("button", { name: "Bordures" })).toBeTruthy();
     });
+
+    await user.click(within(container).getByRole("button", { name: "Police : Par défaut" }));
+    expect(within(container).getByRole("menuitemradio", { name: "Option de police : Par défaut" })).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    act(() => {
+      useSpreadsheetStore.getState().setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+    });
+
+    expect(within(container).getByRole("button", { name: "Fusionner les cellules sélectionnées" })).toBeTruthy();
+    await user.click(within(container).getByRole("button", { name: "Options de fusion" }));
+    expect(within(container).getByRole("menuitem", { name: "Fusionner horizontalement" })).toBeTruthy();
+    expect(within(container).getByRole("menuitem", { name: "Fusionner verticalement" })).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
 
     await user.click(within(container).getByRole("button", { name: "Paramètres" }));
     dialog = within(container).getByRole("dialog", { name: "Paramètres globaux" });
@@ -4162,6 +4246,17 @@ describe("Spreadsheet DOM interactions", () => {
       expect(decorations).toHaveLength(2);
       expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.strikethrough).toBe(true);
     });
+  });
+
+  it("keeps color and border controls next to font styling", () => {
+    const { container } = render(<Spreadsheet />);
+    const buttons = within(container).getAllByRole("button");
+    const labels = buttons.map((button) => button.getAttribute("aria-label") ?? "");
+
+    expect(labels.indexOf("Text color")).toBe(labels.indexOf("Strikethrough") + 1);
+    expect(labels.indexOf("Background color")).toBe(labels.indexOf("Text color") + 1);
+    expect(labels.indexOf("Borders")).toBe(labels.indexOf("Background color") + 1);
+    expect(labels.indexOf("Align Left")).toBe(labels.indexOf("Borders") + 1);
   });
 
   it("applies preset text and background colors from the toolbar and can reset them", async () => {

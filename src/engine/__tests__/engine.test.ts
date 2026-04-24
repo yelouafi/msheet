@@ -7,6 +7,7 @@ import { createBorderEdgeKey, getCellBorderStyle } from "../formatting";
 import { unwrapCellValue } from "../../test-utils/cell-values";
 import type { EngineOptions } from "../SpreadsheetEngine";
 import { buildDateSerial, buildTimeSerial } from "../temporal";
+import { resolveCurrencySymbol } from "../settings";
 
 function createEngine(options: Partial<EngineOptions> = {}) {
   return new SpreadsheetEngine({
@@ -287,6 +288,16 @@ describe("SpreadsheetEngine cell evaluation", () => {
     });
 
     expect(engine.getSettings().currencySymbol).toBe("€");
+  });
+
+  it("preserves an empty currency symbol as an auto-locale setting", () => {
+    engine.setSettings({
+      locale: "fr-FR",
+      currencySymbol: "",
+    });
+
+    expect(engine.getSettings().currencySymbol).toBe("");
+    expect(resolveCurrencySymbol(engine.getLocale(), engine.getSettings().currencySymbol)).toBe("€");
   });
 
   it("persists custom colors with the document", () => {

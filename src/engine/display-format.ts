@@ -74,7 +74,7 @@ export function buildCurrencyDisplayFormat(
   currencySymbol = DEFAULT_CURRENCY_SYMBOL,
   rounded = false,
 ): string {
-  const normalizedCurrencySymbol = normalizeCurrencySetting(currencySymbol);
+  const normalizedCurrencySymbol = normalizeCurrencySetting(currencySymbol) || DEFAULT_CURRENCY_SYMBOL;
   if (normalizedCurrencySymbol === DEFAULT_CURRENCY_SYMBOL) {
     return rounded ? DISPLAY_FORMAT_CURRENCY_ROUNDED : DISPLAY_FORMAT_CURRENCY;
   }
@@ -87,7 +87,7 @@ export function getCurrencyDisplayPreview(
   currencySymbol = DEFAULT_CURRENCY_SYMBOL,
   rounded = false,
 ): string {
-  const normalizedCurrencySymbol = normalizeCurrencySetting(currencySymbol);
+  const normalizedCurrencySymbol = normalizeCurrencySetting(currencySymbol) || DEFAULT_CURRENCY_SYMBOL;
   return `${normalizedCurrencySymbol}${rounded ? "1,000" : "1,000.12"}`;
 }
 

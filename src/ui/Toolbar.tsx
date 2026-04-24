@@ -26,11 +26,10 @@ import {
   DISPLAY_FORMAT_PLAIN_TEXT,
   DISPLAY_FORMAT_SCIENTIFIC,
   DISPLAY_FORMAT_TIME,
-  getCurrencyDisplayPreview,
-  getDisplayFormatLabel,
   stepDisplayFormatFractionDigits,
 } from "../engine/display-format";
 import { numberBackend, resolveNumericSeparators } from "../engine/numeric";
+import { resolveCurrencySymbol, resolveDefaultCurrencySymbol } from "../engine/settings";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { cellKey, coordToLabel } from "../engine/core/cell-address";
 import { getSelectionBounds } from "../engine/selection/selection-model";
@@ -41,7 +40,7 @@ import {
   type MergeSelectionMode,
 } from "../engine/merge-model";
 import { resolveFormulaLocale } from "../engine/formula/formula-locale";
-import { resolveTemporalLocale } from "../engine/temporal";
+import { buildDateSerial, buildTimeSerial, resolveTemporalLocale } from "../engine/temporal";
 import {
   BORDER_STROKE_OPTIONS,
   BORDER_PRESET_OPTIONS,
@@ -77,7 +76,15 @@ import {
   VerticalAlignIcon,
   WrapStyleIcon,
 } from "./icons";
-import { getResolvedUiLanguageLabel, getResolvedUiLanguageName, getUiMessage, useUiStrings } from "./ui-i18n";
+import {
+  getResolvedUiLanguageLabel,
+  getResolvedUiLanguageName,
+  getUiMessage,
+  useUiStrings,
+  type UiMessageKey,
+} from "./ui-i18n";
+
+type UiTranslator = ReturnType<typeof useUiStrings>["t"];
 
 function useActiveCellFormat() {
   return useSpreadsheetStore((s) => {
@@ -278,6 +285,7 @@ export function Toolbar() {
     );
   });
   const hasClipboard = !!clipboard && !!clipboardMode;
+  const effectiveCurrencySymbol = resolveCurrencySymbol(locale, currencySymbol);
 
   const handleCopyCommand = () => {
     executeCopyCommand(useSpreadsheetStore.getState());
@@ -316,7 +324,7 @@ export function Toolbar() {
       <Separator />
 
       <DisplayFormatControls
-        currencySymbol={currencySymbol}
+        currencySymbol={effectiveCurrencySymbol}
         locale={locale}
         functionLanguage={functionLanguage}
         dateOrderPreference={dateOrderPreference}
@@ -337,77 +345,18 @@ export function Toolbar() {
       />
       <Separator />
 
-      <ToolButton title="Bold (Ctrl+B)" active={!!fmt?.bold} onClick={() => formatSelectedCells({ bold: !fmt?.bold })}>
+      <ToolButton title={t("toolbar.bold")} active={!!fmt?.bold} onClick={() => formatSelectedCells({ bold: !fmt?.bold })}>
         <BoldIcon />
       </ToolButton>
-      <ToolButton title="Italic (Ctrl+I)" active={!!fmt?.italic} onClick={() => formatSelectedCells({ italic: !fmt?.italic })}>
+      <ToolButton title={t("toolbar.italic")} active={!!fmt?.italic} onClick={() => formatSelectedCells({ italic: !fmt?.italic })}>
         <ItalicIcon />
       </ToolButton>
-      <ToolButton title="Underline (Ctrl+U)" active={!!fmt?.underline} onClick={() => formatSelectedCells({ underline: !fmt?.underline })}>
+      <ToolButton title={t("toolbar.underline")} active={!!fmt?.underline} onClick={() => formatSelectedCells({ underline: !fmt?.underline })}>
         <UnderlineIcon />
       </ToolButton>
-      <ToolButton title="Strikethrough" active={!!fmt?.strikethrough} onClick={() => formatSelectedCells({ strikethrough: !fmt?.strikethrough })}>
+      <ToolButton title={t("toolbar.strikethrough")} active={!!fmt?.strikethrough} onClick={() => formatSelectedCells({ strikethrough: !fmt?.strikethrough })}>
         <StrikethroughIcon />
       </ToolButton>
-      <Separator />
-
-      <ToolButton title="Align Left" active={fmt?.align === "left"} onClick={() => formatSelectedCells({ align: "left" })}>
-        <AlignIcon type="left" />
-      </ToolButton>
-      <ToolButton title="Align Center" active={fmt?.align === "center"} onClick={() => formatSelectedCells({ align: "center" })}>
-        <AlignIcon type="center" />
-      </ToolButton>
-      <ToolButton title="Align Right" active={fmt?.align === "right"} onClick={() => formatSelectedCells({ align: "right" })}>
-        <AlignIcon type="right" />
-      </ToolButton>
-      <Separator />
-      <ToolButton title="Align Top" active={fmt?.verticalAlign === "top"} onClick={() => formatSelectedCells({ verticalAlign: "top" })}>
-        <VerticalAlignIcon type="top" />
-      </ToolButton>
-      <ToolButton title="Align Middle" active={fmt?.verticalAlign === "middle"} onClick={() => formatSelectedCells({ verticalAlign: "middle" })}>
-        <VerticalAlignIcon type="middle" />
-      </ToolButton>
-      <ToolButton title="Align Bottom" active={fmt?.verticalAlign === "bottom"} onClick={() => formatSelectedCells({ verticalAlign: "bottom" })}>
-        <VerticalAlignIcon type="bottom" />
-      </ToolButton>
-      <Separator />
-      <WrapPicker
-        value={currentWrapStyle}
-        onChange={(wrapStyle) => formatSelectedCells({ wrapStyle })}
-      />
-      <BorderPicker
-        active={hasSelectionBorders}
-        color={nextBorderColor}
-        width={nextBorderWidth}
-        lineStyle={nextBorderLineStyle}
-        onColorChange={setNextBorderColor}
-        onWidthChange={setNextBorderWidth}
-        onLineStyleChange={setNextBorderLineStyle}
-        onApply={applyBorderPreset}
-      />
-      <Separator />
-
-      <MergePicker
-        hasMerge={hasMerge}
-        hasSingleSelectionRange={hasSingleSelectionRange}
-        canMergeAll={canMergeAll}
-        canMergeHorizontally={canMergeHorizontally}
-        canMergeVertically={canMergeVertically}
-        onMergeAll={mergeSelectedCells}
-        onMergeHorizontally={mergeSelectedCellsHorizontally}
-        onMergeVertically={mergeSelectedCellsVertically}
-        onSplit={splitSelectedCells}
-      />
-      <FilterToolbarButton
-        disabled={!!editingCell}
-        active={canClearFilters}
-        canCreateFilter={canCreateFilter}
-        canClearFilters={canClearFilters}
-        onCreateFilter={createFilterFromSelection}
-        onClearFilters={clearRangeFilters}
-      />
-      <Separator />
-
       <ColorPickerButton
         title={t("toolbar.textColor")}
         menuLabel={t("toolbar.textColorOptions")}
@@ -440,6 +389,65 @@ export function Toolbar() {
         onChange={(bgColor) => formatSelectedCells({ bgColor })}
         onRememberCustomColor={rememberCustomColor}
       />
+      <BorderPicker
+        active={hasSelectionBorders}
+        color={nextBorderColor}
+        width={nextBorderWidth}
+        lineStyle={nextBorderLineStyle}
+        onColorChange={setNextBorderColor}
+        onWidthChange={setNextBorderWidth}
+        onLineStyleChange={setNextBorderLineStyle}
+        onApply={applyBorderPreset}
+      />
+      <Separator />
+
+      <ToolButton title={t("toolbar.alignLeft")} active={fmt?.align === "left"} onClick={() => formatSelectedCells({ align: "left" })}>
+        <AlignIcon type="left" />
+      </ToolButton>
+      <ToolButton title={t("toolbar.alignCenter")} active={fmt?.align === "center"} onClick={() => formatSelectedCells({ align: "center" })}>
+        <AlignIcon type="center" />
+      </ToolButton>
+      <ToolButton title={t("toolbar.alignRight")} active={fmt?.align === "right"} onClick={() => formatSelectedCells({ align: "right" })}>
+        <AlignIcon type="right" />
+      </ToolButton>
+      <Separator />
+      <ToolButton title={t("toolbar.alignTop")} active={fmt?.verticalAlign === "top"} onClick={() => formatSelectedCells({ verticalAlign: "top" })}>
+        <VerticalAlignIcon type="top" />
+      </ToolButton>
+      <ToolButton title={t("toolbar.alignMiddle")} active={fmt?.verticalAlign === "middle"} onClick={() => formatSelectedCells({ verticalAlign: "middle" })}>
+        <VerticalAlignIcon type="middle" />
+      </ToolButton>
+      <ToolButton title={t("toolbar.alignBottom")} active={fmt?.verticalAlign === "bottom"} onClick={() => formatSelectedCells({ verticalAlign: "bottom" })}>
+        <VerticalAlignIcon type="bottom" />
+      </ToolButton>
+      <Separator />
+      <WrapPicker
+        value={currentWrapStyle}
+        onChange={(wrapStyle) => formatSelectedCells({ wrapStyle })}
+      />
+      <Separator />
+
+      <MergePicker
+        hasMerge={hasMerge}
+        hasSingleSelectionRange={hasSingleSelectionRange}
+        canMergeAll={canMergeAll}
+        canMergeHorizontally={canMergeHorizontally}
+        canMergeVertically={canMergeVertically}
+        onMergeAll={mergeSelectedCells}
+        onMergeHorizontally={mergeSelectedCellsHorizontally}
+        onMergeVertically={mergeSelectedCellsVertically}
+        onSplit={splitSelectedCells}
+      />
+      <FilterToolbarButton
+        disabled={!!editingCell}
+        active={canClearFilters}
+        canCreateFilter={canCreateFilter}
+        canClearFilters={canClearFilters}
+        onCreateFilter={createFilterFromSelection}
+        onClearFilters={clearRangeFilters}
+      />
+      <Separator />
+
       <ToolButton title={t("toolbar.clearFormatting")} onClick={clearSelectedFormatting}>
         <ClearFormattingIcon />
       </ToolButton>
@@ -867,10 +875,10 @@ function MergeSplitIcon() {
   );
 }
 
-const MERGE_OPTION_LABELS: Record<MergeSelectionMode, string> = {
-  all: "Merge all",
-  horizontal: "Merge horizontally",
-  vertical: "Merge vertically",
+const MERGE_OPTION_LABEL_KEYS: Record<MergeSelectionMode, UiMessageKey> = {
+  all: "toolbar.merge.all",
+  horizontal: "toolbar.merge.horizontal",
+  vertical: "toolbar.merge.vertical",
 };
 
 function MergePicker({
@@ -894,6 +902,7 @@ function MergePicker({
   onMergeVertically: () => void;
   onSplit: () => void;
 }) {
+  const { t } = useUiStrings();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
@@ -902,17 +911,17 @@ function MergePicker({
     (canMergeAll || canMergeHorizontally || canMergeVertically);
   const primaryDisabled = hasMerge ? false : !canMergeAll;
   const primaryTitle = hasMerge
-    ? "Split merged cells in selection"
+    ? t("toolbar.merge.splitSelection")
     : !hasSingleSelectionRange
-      ? "Merge and split are only available for a single range"
+      ? t("toolbar.merge.singleRangeUnavailable")
       : canMergeAll
-        ? "Merge selected cells"
-        : "Merge selected cells (all) is unavailable for this selection";
+        ? t("toolbar.merge.selectedCells")
+        : t("toolbar.merge.allUnavailable");
   const menuTitle = !hasSingleSelectionRange
-    ? "Merge options are only available for a single range"
+    ? t("toolbar.merge.optionsSingleRangeUnavailable")
     : canOpenMenu
-      ? "Merge options"
-      : "No merge options are available for this selection";
+      ? t("toolbar.merge.options")
+      : t("toolbar.merge.noOptions");
   const options: Array<{
     mode: MergeSelectionMode;
     enabled: boolean;
@@ -973,30 +982,33 @@ function MergePicker({
         <div
           id={menuId}
           role="menu"
-          aria-label="Merge options"
+          aria-label={t("toolbar.merge.options")}
           className="absolute left-0 top-full z-40 mt-1 w-[188px] rounded-md border border-gray-300 bg-white p-1 shadow-lg"
         >
-          {options.map((option) => (
-            <button
-              key={option.mode}
-              type="button"
-              role="menuitem"
-              aria-label={MERGE_OPTION_LABELS[option.mode]}
-              className={`flex w-full items-center rounded px-2 py-1.5 text-left text-[12px] ${
-                option.enabled
-                  ? "text-gray-700 hover:bg-gray-100"
-                  : "text-gray-400 cursor-not-allowed"
-              }`}
-              onClick={() => {
-                if (!option.enabled) return;
-                option.onSelect();
-                setOpen(false);
-              }}
-              disabled={!option.enabled}
-            >
-              {MERGE_OPTION_LABELS[option.mode]}
-            </button>
-          ))}
+          {options.map((option) => {
+            const label = t(MERGE_OPTION_LABEL_KEYS[option.mode]);
+            return (
+              <button
+                key={option.mode}
+                type="button"
+                role="menuitem"
+                aria-label={label}
+                className={`flex w-full items-center rounded px-2 py-1.5 text-left text-[12px] ${
+                  option.enabled
+                    ? "text-gray-700 hover:bg-gray-100"
+                    : "text-gray-400 cursor-not-allowed"
+                }`}
+                onClick={() => {
+                  if (!option.enabled) return;
+                  option.onSelect();
+                  setOpen(false);
+                }}
+                disabled={!option.enabled}
+              >
+                {label}
+              </button>
+            );
+          })}
         </div>
       ) : null}
     </div>
@@ -1051,9 +1063,10 @@ function FilterToolbarButton({
 }
 
 type DisplayFormatMenuOption = {
-  label: string;
+  id: string;
+  labelKey: UiMessageKey;
   displayFormat?: string;
-  preview?: string;
+  previewKind?: "number" | "percent" | "date" | "time" | "date-time" | "duration";
   kind?: "preset" | "custom";
 };
 
@@ -1066,57 +1079,263 @@ const LOCALE_OPTIONS: readonly SpreadsheetSettings["locale"][] = ["en-US", "fr-F
 const FUNCTION_LANGUAGE_OPTIONS: readonly SpreadsheetSettings["functionLanguage"][] = ["", "en", "fr"];
 const DISPLAY_LANGUAGE_OPTIONS: readonly DisplayLanguageSetting[] = ["", "en", "fr"];
 
-const BUILTIN_DISPLAY_FORMATS = new Set([
-  DISPLAY_FORMAT_PLAIN_TEXT,
-  DISPLAY_FORMAT_NUMBER,
-  DISPLAY_FORMAT_PERCENT,
-  DISPLAY_FORMAT_SCIENTIFIC,
-  DISPLAY_FORMAT_DATE,
-  DISPLAY_FORMAT_TIME,
-  DISPLAY_FORMAT_DATE_TIME,
-  DISPLAY_FORMAT_DURATION,
-]);
+const DISPLAY_FORMAT_NUMBER_PREVIEW_CELL: CellData = {
+  input: "1000.12",
+  value: numberBackend.fromNumber(1000.12),
+};
 
-function getDisplayFormatMenuSections(currencySymbol: string): DisplayFormatMenuOption[][] {
+const DISPLAY_FORMAT_PERCENT_PREVIEW_CELL: CellData = {
+  input: "0.1012",
+  value: numberBackend.fromNumber(0.1012),
+};
+
+const DISPLAY_FORMAT_DATE_PREVIEW_CELL: CellData = {
+  input: "2008-09-26",
+  value: numberBackend.fromNumber(buildDateSerial(2008, 9, 26)),
+};
+
+const DISPLAY_FORMAT_TIME_PREVIEW_CELL: CellData = {
+  input: "15:59:00",
+  value: numberBackend.fromNumber(buildTimeSerial(15, 59, 0)),
+};
+
+const DISPLAY_FORMAT_DATE_TIME_PREVIEW_CELL: CellData = {
+  input: "2008-09-26 15:59:00",
+  value: numberBackend.fromNumber(buildDateSerial(2008, 9, 26) + buildTimeSerial(15, 59, 0)),
+};
+
+const DISPLAY_FORMAT_DURATION_PREVIEW_CELL: CellData = {
+  input: "24:01:00",
+  value: numberBackend.fromNumber(1 + buildTimeSerial(0, 1, 0)),
+};
+
+function getDateDisplayFormat(
+  locale: string | undefined,
+  dateOrderPreference: SpreadsheetSettings["dateOrderPreference"],
+): string {
+  const localeInfo = resolveTemporalLocale(locale);
+  const separator = localeInfo.dateSeparator || "/";
+  const dateOrder = dateOrderPreference === "browser"
+    ? localeInfo.dateOrder
+    : dateOrderPreference;
+
+  switch (dateOrder) {
+    case "dmy":
+      return `d${separator}m${separator}yyyy`;
+    case "ymd":
+      return `yyyy${separator}mm${separator}dd`;
+    case "mdy":
+    default:
+      return `m${separator}d${separator}yyyy`;
+  }
+}
+
+function getTimeDisplayFormat(locale: string | undefined): string {
+  return resolveTemporalLocale(locale).hour12 ? DISPLAY_FORMAT_TIME : "hh:mm:ss";
+}
+
+function getDateTimeDisplayFormat(
+  locale: string | undefined,
+  dateOrderPreference: SpreadsheetSettings["dateOrderPreference"],
+): string {
+  return `${getDateDisplayFormat(locale, dateOrderPreference)} ${getTimeDisplayFormat(locale)}`;
+}
+
+function getBuiltinDisplayFormatValues(
+  currencySymbol: string,
+  locale: string | undefined,
+  dateOrderPreference: SpreadsheetSettings["dateOrderPreference"],
+): Set<string> {
+  return new Set([
+    DISPLAY_FORMAT_PLAIN_TEXT,
+    DISPLAY_FORMAT_NUMBER,
+    DISPLAY_FORMAT_PERCENT,
+    DISPLAY_FORMAT_SCIENTIFIC,
+    buildCurrencyDisplayFormat(currencySymbol),
+    buildCurrencyDisplayFormat(currencySymbol, true),
+    DISPLAY_FORMAT_DATE,
+    DISPLAY_FORMAT_TIME,
+    DISPLAY_FORMAT_DATE_TIME,
+    getDateDisplayFormat(locale, dateOrderPreference),
+    getTimeDisplayFormat(locale),
+    getDateTimeDisplayFormat(locale, dateOrderPreference),
+    DISPLAY_FORMAT_DURATION,
+  ]);
+}
+
+function getDisplayFormatMenuSections({
+  currencySymbol,
+  locale,
+  dateOrderPreference,
+}: {
+  currencySymbol: string;
+  locale: string | undefined;
+  dateOrderPreference: SpreadsheetSettings["dateOrderPreference"];
+}): DisplayFormatMenuOption[][] {
   return [
     [
-      { label: "Automatic" },
-      { label: "Plain text", displayFormat: DISPLAY_FORMAT_PLAIN_TEXT },
+      { id: "automatic", labelKey: "toolbar.displayFormat.automatic" },
+      { id: "plain-text", labelKey: "toolbar.displayFormat.plainText", displayFormat: DISPLAY_FORMAT_PLAIN_TEXT },
     ],
     [
-      { label: "Number", displayFormat: DISPLAY_FORMAT_NUMBER, preview: "1,000.12" },
-      { label: "Percent", displayFormat: DISPLAY_FORMAT_PERCENT, preview: "10.12%" },
-      { label: "Scientific", displayFormat: DISPLAY_FORMAT_SCIENTIFIC, preview: "1.00E+03" },
+      { id: "number", labelKey: "toolbar.displayFormat.number", displayFormat: DISPLAY_FORMAT_NUMBER, previewKind: "number" },
+      { id: "percent", labelKey: "toolbar.displayFormat.percent", displayFormat: DISPLAY_FORMAT_PERCENT, previewKind: "percent" },
+      { id: "scientific", labelKey: "toolbar.displayFormat.scientific", displayFormat: DISPLAY_FORMAT_SCIENTIFIC, previewKind: "number" },
     ],
     [
       {
-        label: "Currency",
+        id: "currency",
+        labelKey: "toolbar.displayFormat.currency",
         displayFormat: buildCurrencyDisplayFormat(currencySymbol),
-        preview: getCurrencyDisplayPreview(currencySymbol),
+        previewKind: "number",
       },
       {
-        label: "Currency rounded",
+        id: "currency-rounded",
+        labelKey: "toolbar.displayFormat.currencyRounded",
         displayFormat: buildCurrencyDisplayFormat(currencySymbol, true),
-        preview: getCurrencyDisplayPreview(currencySymbol, true),
+        previewKind: "number",
       },
     ],
     [
-      { label: "Date", displayFormat: DISPLAY_FORMAT_DATE, preview: "9/26/2008" },
-      { label: "Time", displayFormat: DISPLAY_FORMAT_TIME, preview: "3:59:00 PM" },
-      { label: "Date time", displayFormat: DISPLAY_FORMAT_DATE_TIME, preview: "9/26/2008 15:59:00" },
-      { label: "Duration", displayFormat: DISPLAY_FORMAT_DURATION, preview: "24:01:00" },
+      {
+        id: "date",
+        labelKey: "toolbar.displayFormat.date",
+        displayFormat: getDateDisplayFormat(locale, dateOrderPreference),
+        previewKind: "date",
+      },
+      {
+        id: "time",
+        labelKey: "toolbar.displayFormat.time",
+        displayFormat: getTimeDisplayFormat(locale),
+        previewKind: "time",
+      },
+      {
+        id: "date-time",
+        labelKey: "toolbar.displayFormat.dateTime",
+        displayFormat: getDateTimeDisplayFormat(locale, dateOrderPreference),
+        previewKind: "date-time",
+      },
+      {
+        id: "duration",
+        labelKey: "toolbar.displayFormat.duration",
+        displayFormat: DISPLAY_FORMAT_DURATION,
+        previewKind: "duration",
+      },
     ],
     [
-      { label: "Custom format ...", kind: "custom" },
+      { id: "custom-format", labelKey: "toolbar.displayFormat.customFormat", kind: "custom" },
     ],
   ];
 }
 
-function isCustomDisplayFormatValue(value: string | undefined, currencySymbol: string): value is string {
+function getDisplayFormatPreviewCell(kind: DisplayFormatMenuOption["previewKind"]): CellData | undefined {
+  switch (kind) {
+    case "number":
+      return DISPLAY_FORMAT_NUMBER_PREVIEW_CELL;
+    case "percent":
+      return DISPLAY_FORMAT_PERCENT_PREVIEW_CELL;
+    case "date":
+      return DISPLAY_FORMAT_DATE_PREVIEW_CELL;
+    case "time":
+      return DISPLAY_FORMAT_TIME_PREVIEW_CELL;
+    case "date-time":
+      return DISPLAY_FORMAT_DATE_TIME_PREVIEW_CELL;
+    case "duration":
+      return DISPLAY_FORMAT_DURATION_PREVIEW_CELL;
+    default:
+      return undefined;
+  }
+}
+
+function getDisplayFormatPreview(
+  option: DisplayFormatMenuOption,
+  locale: string | undefined,
+  dateOrderPreference: SpreadsheetSettings["dateOrderPreference"],
+  decimalSeparator: string,
+  thousandsSeparator: string,
+  functionLanguage: SpreadsheetSettings["functionLanguage"] | undefined,
+): string {
+  const previewCell = getDisplayFormatPreviewCell(option.previewKind);
+  if (!previewCell || !option.displayFormat) return "";
+
+  const display = formatCellDisplay(
+    {
+      ...previewCell,
+      format: {
+        ...previewCell.format,
+        displayFormat: option.displayFormat,
+      },
+    },
+    locale,
+    dateOrderPreference,
+    decimalSeparator,
+    thousandsSeparator,
+    functionLanguage,
+  ).text;
+  const resolvedSeparators = resolveNumericSeparators({
+    locale,
+    decimalSeparator,
+    thousandsSeparator,
+  });
+  if (/^\s+$/.test(resolvedSeparators.thousandsSeparator)) {
+    return display.split(resolvedSeparators.thousandsSeparator).join("\u00a0");
+  }
+  return display;
+}
+
+function isSimplePercentDisplayFormatValue(displayFormat: string | undefined): boolean {
+  const trimmed = displayFormat?.trim();
+  return trimmed === "0%" || /^0\.[#0?]+%$/.test(trimmed ?? "");
+}
+
+function getDisplayFormatUiLabel(
+  displayFormat: string | undefined,
+  currencySymbol: string,
+  locale: string | undefined,
+  dateOrderPreference: SpreadsheetSettings["dateOrderPreference"],
+  t: UiTranslator,
+): string {
+  if (isSimplePercentDisplayFormatValue(displayFormat)) {
+    return t("toolbar.displayFormat.percent");
+  }
+
+  switch (displayFormat) {
+    case undefined:
+      return t("toolbar.displayFormat.automatic");
+    case DISPLAY_FORMAT_PLAIN_TEXT:
+      return t("toolbar.displayFormat.plainText");
+    case DISPLAY_FORMAT_NUMBER:
+      return t("toolbar.displayFormat.number");
+    case DISPLAY_FORMAT_SCIENTIFIC:
+      return t("toolbar.displayFormat.scientific");
+    case buildCurrencyDisplayFormat(currencySymbol):
+      return t("toolbar.displayFormat.currency");
+    case buildCurrencyDisplayFormat(currencySymbol, true):
+      return t("toolbar.displayFormat.currencyRounded");
+    case DISPLAY_FORMAT_DATE:
+    case getDateDisplayFormat(locale, dateOrderPreference):
+      return t("toolbar.displayFormat.date");
+    case DISPLAY_FORMAT_TIME:
+    case getTimeDisplayFormat(locale):
+      return t("toolbar.displayFormat.time");
+    case DISPLAY_FORMAT_DATE_TIME:
+    case getDateTimeDisplayFormat(locale, dateOrderPreference):
+      return t("toolbar.displayFormat.dateTime");
+    case DISPLAY_FORMAT_DURATION:
+      return t("toolbar.displayFormat.duration");
+    default:
+      return t("toolbar.displayFormat.custom");
+  }
+}
+
+function isCustomDisplayFormatValue(
+  value: string | undefined,
+  currencySymbol: string,
+  locale: string | undefined,
+  dateOrderPreference: SpreadsheetSettings["dateOrderPreference"],
+): value is string {
   return !!value
-    && !BUILTIN_DISPLAY_FORMATS.has(value)
-    && value !== buildCurrencyDisplayFormat(currencySymbol)
-    && value !== buildCurrencyDisplayFormat(currencySymbol, true);
+    && !getBuiltinDisplayFormatValues(currencySymbol, locale, dateOrderPreference).has(value);
 }
 
 function DisplayFormatControls({
@@ -1142,41 +1361,48 @@ function DisplayFormatControls({
   value: string | undefined;
   onChange: (value: string | undefined) => void;
 }) {
+  const { t } = useUiStrings();
   const [open, setOpen] = useState(false);
   const [customFormatOpen, setCustomFormatOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
-  const currentLabel = getDisplayFormatLabel(value, currencySymbol);
-  const customPreview = isCustomDisplayFormatValue(value, currencySymbol) ? value : "Type a pattern";
+  const currentLabel = getDisplayFormatUiLabel(value, currencySymbol, locale, dateOrderPreference, t);
+  const customPreview = isCustomDisplayFormatValue(value, currencySymbol, locale, dateOrderPreference)
+    ? value
+    : t("toolbar.displayFormat.typePattern");
   const currencyDisplayFormat = buildCurrencyDisplayFormat(currencySymbol);
   const currencyRoundedDisplayFormat = buildCurrencyDisplayFormat(currencySymbol, true);
-  const displayFormatMenuSections = getDisplayFormatMenuSections(currencySymbol);
+  const displayFormatMenuSections = getDisplayFormatMenuSections({
+    currencySymbol,
+    locale,
+    dateOrderPreference,
+  });
   useDismissibleMenu(open, rootRef, setOpen);
 
   return (
     <div ref={rootRef} className="relative flex items-center gap-1">
       <FormatShortcutButton
-        title="Currency format"
+        title={t("toolbar.currencyFormat")}
         active={value === currencyDisplayFormat || value === currencyRoundedDisplayFormat}
         onClick={() => onChange(currencyDisplayFormat)}
       >
         {currencySymbol}
       </FormatShortcutButton>
       <FormatShortcutButton
-        title="Percent format"
+        title={t("toolbar.percentFormat")}
         active={value === DISPLAY_FORMAT_PERCENT}
         onClick={() => onChange(DISPLAY_FORMAT_PERCENT)}
       >
         %
       </FormatShortcutButton>
       <FormatShortcutButton
-        title="Decrease decimal places"
+        title={t("toolbar.decreaseDecimalPlaces")}
         onClick={() => onChange(stepDisplayFormatFractionDigits(value, -1))}
       >
         <DecimalStepIcon direction="down" />
       </FormatShortcutButton>
       <FormatShortcutButton
-        title="Increase decimal places"
+        title={t("toolbar.increaseDecimalPlaces")}
         onClick={() => onChange(stepDisplayFormatFractionDigits(value, 1))}
       >
         <DecimalStepIcon direction="up" />
@@ -1190,8 +1416,8 @@ function DisplayFormatControls({
             : "hover:bg-gray-200 active:bg-gray-300"
         }`}
         onClick={() => setOpen((next) => !next)}
-        title="Number format"
-        aria-label={`Number format: ${currentLabel}`}
+        title={t("toolbar.numberFormat")}
+        aria-label={t("toolbar.numberFormatCurrent", { label: currentLabel })}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={menuId}
@@ -1205,7 +1431,7 @@ function DisplayFormatControls({
         <div
           id={menuId}
           role="menu"
-          aria-label="Number format options"
+          aria-label={t("toolbar.numberFormatOptions")}
           className="absolute left-0 top-full z-40 mt-1.5 w-[320px] rounded-xl border border-gray-200 bg-white p-1.5 shadow-[0_16px_40px_rgba(15,23,42,0.16)]"
         >
           {displayFormatMenuSections.map((section, sectionIndex) => (
@@ -1215,18 +1441,26 @@ function DisplayFormatControls({
             >
               {section.map((option) => {
                 const selected = option.kind === "custom"
-                  ? isCustomDisplayFormatValue(value, currencySymbol)
+                  ? isCustomDisplayFormatValue(value, currencySymbol, locale, dateOrderPreference)
                   : option.displayFormat === value || (!option.displayFormat && !value);
                 const preview = option.kind === "custom"
                   ? customPreview
-                  : (option.preview ?? "");
+                  : getDisplayFormatPreview(
+                    option,
+                    locale,
+                    dateOrderPreference,
+                    decimalSeparator,
+                    thousandsSeparator,
+                    functionLanguage,
+                  );
+                const label = t(option.labelKey);
                 return (
                   <button
-                    key={`${option.label}-${option.displayFormat ?? "automatic"}`}
+                    key={`${option.id}-${option.displayFormat ?? "automatic"}`}
                     type="button"
                     role={option.kind === "custom" ? "menuitem" : "menuitemradio"}
                     aria-checked={option.kind === "custom" ? undefined : selected}
-                    className="grid w-full grid-cols-[18px_minmax(0,1fr)_auto] items-center gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-gray-100"
+                    className="relative grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 rounded-lg py-2 pl-5 pr-2.5 text-left hover:bg-gray-100"
                     onClick={() => {
                       if (option.kind === "custom") {
                         setOpen(false);
@@ -1237,10 +1471,12 @@ function DisplayFormatControls({
                       setOpen(false);
                     }}
                   >
-                    <span className="text-[14px] text-gray-700" aria-hidden="true">
-                      {selected ? "\u2713" : ""}
-                    </span>
-                    <span className="truncate text-[14px] text-gray-800">{option.label}</span>
+                    {selected ? (
+                      <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[14px] text-blue-600" aria-hidden="true">
+                        {"\u2713"}
+                      </span>
+                    ) : null}
+                    <span className="truncate text-[14px] text-gray-800">{label}</span>
                     <span className="truncate text-[13px] text-gray-500">{preview}</span>
                   </button>
                 );
@@ -1326,6 +1562,7 @@ function CustomDisplayFormatModal({
   onCancel: () => void;
   onSave: (value: string | undefined) => void;
 }) {
+  const { t } = useUiStrings();
   const dialogId = useId();
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -1358,9 +1595,7 @@ function CustomDisplayFormatModal({
   const previewBaseCell = previewCell && previewCell.input.trim() !== ""
     ? previewCell
     : DEFAULT_CUSTOM_FORMAT_PREVIEW_CELL;
-  const previewSourceLabel = previewBaseCell === previewCell
-    ? previewCellLabel
-    : "sample";
+  const previewSourceLabel = previewBaseCell === previewCell ? previewCellLabel : undefined;
   const previewDisplay = formatCellDisplay(
     {
       ...previewBaseCell,
@@ -1389,7 +1624,7 @@ function CustomDisplayFormatModal({
         id={dialogId}
         role="dialog"
         aria-modal="true"
-        aria-label="Custom number format"
+        aria-label={t("toolbar.customFormat.dialogLabel")}
         className="w-full max-w-[480px] rounded-2xl border border-gray-200 bg-white p-5 shadow-[0_24px_64px_rgba(15,23,42,0.24)]"
         onSubmit={(event) => {
           event.preventDefault();
@@ -1397,22 +1632,24 @@ function CustomDisplayFormatModal({
         }}
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-[18px] font-semibold text-gray-900">Custom format</h2>
+          <h2 className="text-[18px] font-semibold text-gray-900">{t("toolbar.customFormat.title")}</h2>
           <button
             type="button"
             className="rounded-md px-2 py-1 text-[13px] text-gray-500 hover:bg-gray-100"
             onClick={onCancel}
-            aria-label="Close custom number format"
+            aria-label={t("toolbar.customFormat.close")}
           >
-            Close
+            {t("toolbar.customFormat.close")}
           </button>
         </div>
         <div className="mt-4 space-y-3">
           <p className="text-[13px] leading-5 text-gray-600">
-            Type a spreadsheet display pattern to control how the selected cells render.
+            {t("toolbar.customFormat.description")}
           </p>
           <label className="block" htmlFor={inputId}>
-            <span className="mb-1 block text-[13px] font-medium text-gray-700">Format pattern</span>
+            <span className="mb-1 block text-[13px] font-medium text-gray-700">
+              {t("toolbar.customFormat.formatPattern")}
+            </span>
             <input
               id={inputId}
               ref={inputRef}
@@ -1424,17 +1661,20 @@ function CustomDisplayFormatModal({
             />
           </label>
           <p className="text-[12px] text-gray-500">
-            Examples: <code>#,##0.00</code>, <code>0.00%</code>, <code>yyyy-mm-dd</code>, <code>[h]:mm:ss</code>
+            {t("toolbar.customFormat.examples")} <code>#,##0.00</code>, <code>0.00%</code>, <code>yyyy-mm-dd</code>, <code>[h]:mm:ss</code>
           </p>
           <div className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5">
             <div className="flex items-center justify-between gap-3">
               <span className="text-[12px] font-medium uppercase tracking-[0.08em] text-gray-500">
-                Preview
+                {t("toolbar.customFormat.preview")}
               </span>
               <span className="text-[12px] text-gray-500">
-                {previewSourceLabel === "sample"
-                  ? "Using sample value 1234.56"
-                  : `Using ${previewSourceLabel}: ${previewBaseCell.input}`}
+                {previewSourceLabel === undefined
+                  ? t("toolbar.customFormat.usingSample")
+                  : t("toolbar.customFormat.usingCell", {
+                    label: previewSourceLabel,
+                    input: previewBaseCell.input,
+                  })}
               </span>
             </div>
             <div
@@ -1452,13 +1692,13 @@ function CustomDisplayFormatModal({
             className="rounded-lg border border-gray-300 px-3 py-2 text-[13px] text-gray-700 hover:bg-gray-50"
             onClick={onCancel}
           >
-            Cancel
+            {t("toolbar.customFormat.cancel")}
           </button>
           <button
             type="submit"
             className="rounded-lg bg-blue-600 px-3 py-2 text-[13px] font-medium text-white hover:bg-blue-700"
           >
-            Apply
+            {t("toolbar.customFormat.apply")}
           </button>
         </div>
       </form>
@@ -1533,7 +1773,7 @@ function SettingsModal({
   }));
   const formatSeparatorLabel = (value: string) => {
     if (value === "") return getUiMessage(uiLanguage, "common.none");
-    if (value === " ") return getUiMessage(uiLanguage, "common.space");
+    if (/^\s+$/.test(value)) return getUiMessage(uiLanguage, "common.space");
     return `"${value}"`;
   };
   const t = (key: Parameters<typeof getUiMessage>[1], values?: Record<string, string | number>) =>
@@ -1617,7 +1857,7 @@ function SettingsModal({
               type="text"
               className="h-[36px] w-full rounded-lg border border-gray-300 px-3 text-[14px] text-gray-800"
               value={draft.currencySymbol}
-              placeholder="$"
+              placeholder={resolveDefaultCurrencySymbol(draft.locale)}
               onChange={(event) => setDraft((current) => ({
                 ...current,
                 currencySymbol: event.target.value,
@@ -1710,9 +1950,9 @@ function DecimalStepIcon({ direction }: { direction: "down" | "up" }) {
   );
 }
 
-function getFontFamilyLabel(value: string | undefined): string {
-  if (!value) return "Default";
-  return FONT_FAMILY_OPTIONS.find((option) => option.value === value)?.label ?? "Custom";
+function getFontFamilyLabel(value: string | undefined, t: UiTranslator): string {
+  if (!value) return t("toolbar.fontFamily.default");
+  return FONT_FAMILY_OPTIONS.find((option) => option.value === value)?.label ?? t("toolbar.fontFamily.custom");
 }
 
 function toFormatFontSizeValue(fontSize: number | undefined): number | undefined {
@@ -1728,14 +1968,15 @@ function FontFamilyPicker({
   value: string | undefined;
   onChange: (value: string | undefined) => void;
 }) {
+  const { t } = useUiStrings();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const options = value && !FONT_FAMILY_OPTIONS.some((option) => option.value === value)
-    ? [{ label: "Custom", value }, ...FONT_FAMILY_OPTIONS]
+    ? [{ label: t("toolbar.fontFamily.custom"), value }, ...FONT_FAMILY_OPTIONS]
     : FONT_FAMILY_OPTIONS;
-  const currentLabel = getFontFamilyLabel(value);
+  const currentLabel = getFontFamilyLabel(value, t);
   useDismissibleMenu(open, rootRef, setOpen);
 
   useEffect(() => {
@@ -1756,14 +1997,14 @@ function FontFamilyPicker({
       <button
         type="button"
         data-testid="font-family-button"
-        title="Font family"
+        title={t("toolbar.fontFamily.label")}
         className={`flex h-[28px] min-w-[132px] max-w-[168px] items-center justify-between gap-2 rounded-md border border-gray-300 bg-white px-3 text-[13px] text-gray-700 transition-colors ${
           open
             ? "bg-gray-100"
             : "hover:bg-gray-50 active:bg-gray-100"
         }`}
         onClick={() => setOpen((next) => !next)}
-        aria-label={`Font family: ${currentLabel}`}
+        aria-label={t("toolbar.fontFamily.current", { label: currentLabel })}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={menuId}
@@ -1781,24 +2022,26 @@ function FontFamilyPicker({
           ref={menuRef}
           id={menuId}
           role="menu"
-          aria-label="Font family options"
+          aria-label={t("toolbar.fontFamily.options")}
           className="absolute left-0 top-full z-40 mt-1.5 max-h-[min(70vh,560px)] w-[260px] overflow-y-auto overscroll-contain rounded-xl border border-gray-200 bg-white p-1.5 shadow-[0_16px_40px_rgba(15,23,42,0.16)]"
         >
           <button
             type="button"
             role="menuitemradio"
-            aria-label="Font family option: Default"
+            aria-label={t("toolbar.fontFamily.option", { label: t("toolbar.fontFamily.default") })}
             aria-checked={!value}
-            className="grid w-full grid-cols-[18px_minmax(0,1fr)] items-center gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-gray-100"
+            className="relative grid w-full grid-cols-[minmax(0,1fr)] items-center rounded-lg py-2 pl-5 pr-2.5 text-left hover:bg-gray-100"
             onClick={() => {
               onChange(undefined);
               setOpen(false);
             }}
           >
-            <span className="text-[14px] text-gray-700" aria-hidden="true">
-              {!value ? "\u2713" : ""}
-            </span>
-            <span className="truncate text-[14px] text-gray-800">Default</span>
+            {!value ? (
+              <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[14px] text-blue-600" aria-hidden="true">
+                {"\u2713"}
+              </span>
+            ) : null}
+            <span className="truncate text-[14px] text-gray-800">{t("toolbar.fontFamily.default")}</span>
           </button>
           <div className="mt-1.5 border-t border-gray-200 pt-1.5">
             {options.map((option) => {
@@ -1808,17 +2051,19 @@ function FontFamilyPicker({
                   key={option.value}
                   type="button"
                   role="menuitemradio"
-                  aria-label={`Font family option: ${option.label}`}
+                  aria-label={t("toolbar.fontFamily.option", { label: option.label })}
                   aria-checked={selected}
-                  className="grid w-full grid-cols-[18px_minmax(0,1fr)] items-center gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-gray-100"
+                  className="relative grid w-full grid-cols-[minmax(0,1fr)] items-center rounded-lg py-2 pl-5 pr-2.5 text-left hover:bg-gray-100"
                   onClick={() => {
                     onChange(option.value);
                     setOpen(false);
                   }}
                 >
-                  <span className="text-[14px] text-gray-700" aria-hidden="true">
-                    {selected ? "\u2713" : ""}
-                  </span>
+                  {selected ? (
+                    <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[14px] text-blue-600" aria-hidden="true">
+                      {"\u2713"}
+                    </span>
+                  ) : null}
                   <span
                     className="truncate text-[14px] text-gray-800"
                     style={{ fontFamily: option.value }}
@@ -1842,6 +2087,7 @@ function FontSizeControls({
   value: number;
   onChange: (value: number | undefined) => void;
 }) {
+  const { t } = useUiStrings();
   const [draft, setDraft] = useState(String(value));
 
   useEffect(() => {
@@ -1868,15 +2114,15 @@ function FontSizeControls({
   return (
     <div className="flex items-center gap-1">
       <FormatShortcutButton
-        title="Decrease font size"
+        title={t("toolbar.fontSize.decrease")}
         onClick={decrement}
         disabled={value <= MIN_CELL_FONT_SIZE}
       >
         <span className="text-[20px] leading-none">-</span>
       </FormatShortcutButton>
       <input
-        aria-label="Font size"
-        title="Font size"
+        aria-label={t("toolbar.fontSize.label")}
+        title={t("toolbar.fontSize.label")}
         inputMode="numeric"
         className="h-[28px] w-[44px] rounded-md border border-gray-300 bg-white px-1 text-center text-[13px] text-gray-700 outline-none transition-colors focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
         value={draft}
@@ -1896,7 +2142,7 @@ function FontSizeControls({
         }}
       />
       <FormatShortcutButton
-        title="Increase font size"
+        title={t("toolbar.fontSize.increase")}
         onClick={increment}
         disabled={value >= MAX_CELL_FONT_SIZE}
       >
@@ -1913,13 +2159,14 @@ function WrapPicker({
   value: CellWrapStyle;
   onChange: (value: CellWrapStyle) => void;
 }) {
+  const { t } = useUiStrings();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const options: Array<{ value: CellWrapStyle; label: string }> = [
-    { value: "overflow", label: "Overflow" },
-    { value: "wrap", label: "Wrap" },
-    { value: "clip", label: "Clip" },
+    { value: "overflow", label: t("toolbar.textWrapping.overflow") },
+    { value: "wrap", label: t("toolbar.textWrapping.wrap") },
+    { value: "clip", label: t("toolbar.textWrapping.clip") },
   ];
   useDismissibleMenu(open, rootRef, setOpen);
 
@@ -1930,8 +2177,8 @@ function WrapPicker({
           value !== "overflow" ? "bg-gray-200" : ""
         }`}
         onClick={() => setOpen((next) => !next)}
-        title="Text wrapping"
-        aria-label="Text wrapping"
+        title={t("toolbar.textWrapping.label")}
+        aria-label={t("toolbar.textWrapping.label")}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={menuId}
@@ -1943,27 +2190,32 @@ function WrapPicker({
         <div
           id={menuId}
           role="menu"
-          aria-label="Text wrapping options"
-          className="absolute left-0 top-full z-40 mt-1 w-[136px] rounded-md border border-gray-300 bg-white p-1 shadow-lg"
+          aria-label={t("toolbar.textWrapping.options")}
+          className="absolute left-0 top-full z-40 mt-1.5 w-[220px] rounded-lg border border-gray-300 bg-white p-2 shadow-lg"
         >
           {options.map((option) => {
             const selected = option.value === value;
             return (
               <button
                 key={option.value}
+                type="button"
                 role="menuitemradio"
                 aria-checked={selected}
-                className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[12px] hover:bg-gray-100"
+                className="relative flex w-full items-center gap-3 rounded-md py-2 pl-5 pr-3 text-left text-[13px] hover:bg-gray-100"
                 onClick={() => {
                   onChange(option.value);
                   setOpen(false);
                 }}
               >
-                <span className="w-3 shrink-0 text-[12px] text-blue-600" aria-hidden="true">
-                  {selected ? "\u2713" : ""}
+                {selected ? (
+                  <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[13px] text-blue-600" aria-hidden="true">
+                    {"\u2713"}
+                  </span>
+                ) : null}
+                <span className="shrink-0">
+                  <WrapStyleIcon value={option.value} />
                 </span>
-                <WrapStyleIcon value={option.value} />
-                <span>{option.label}</span>
+                <span className="whitespace-nowrap">{option.label}</span>
               </button>
             );
           })}
@@ -1972,6 +2224,28 @@ function WrapPicker({
     </div>
   );
 }
+
+const BORDER_PRESET_LABEL_KEYS: Record<BorderPreset, UiMessageKey> = {
+  all: "toolbar.border.all",
+  inner: "toolbar.border.inner",
+  horizontal: "toolbar.border.horizontal",
+  vertical: "toolbar.border.vertical",
+  outer: "toolbar.border.outer",
+  left: "toolbar.border.left",
+  top: "toolbar.border.top",
+  bottom: "toolbar.border.bottom",
+  right: "toolbar.border.right",
+  none: "toolbar.border.none",
+};
+
+const BORDER_STROKE_LABEL_KEYS: Record<string, UiMessageKey> = {
+  thin: "toolbar.borderStroke.thin",
+  medium: "toolbar.borderStroke.medium",
+  thick: "toolbar.borderStroke.thick",
+  dotted: "toolbar.borderStroke.dotted",
+  dashed: "toolbar.borderStroke.dashed",
+  double: "toolbar.borderStroke.double",
+};
 
 function BorderPicker({
   active,
@@ -1992,6 +2266,7 @@ function BorderPicker({
   onLineStyleChange: (lineStyle: BorderLineStyle) => void;
   onApply: (preset: BorderPreset) => void;
 }) {
+  const { t } = useUiStrings();
   const [open, setOpen] = useState(false);
   const [strokeMenuOpen, setStrokeMenuOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -2009,8 +2284,8 @@ function BorderPicker({
           active ? "bg-gray-200" : ""
         }`}
         onClick={() => setOpen((value) => !value)}
-        title="Borders"
-        aria-label="Borders"
+        title={t("toolbar.borders.label")}
+        aria-label={t("toolbar.borders.label")}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={menuId}
@@ -2022,37 +2297,40 @@ function BorderPicker({
         <div
           id={menuId}
           role="menu"
-          aria-label="Border options"
+          aria-label={t("toolbar.borders.options")}
           className="absolute left-0 top-full z-40 mt-1 flex min-w-[228px] gap-2 rounded-lg border border-gray-300 bg-white p-2 shadow-lg"
         >
           <div className="grid grid-cols-5 gap-1">
-            {BORDER_PRESET_OPTIONS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                role="menuitem"
-                aria-label={option.label}
-                title={option.label}
-                className="flex h-8 w-8 items-center justify-center rounded-md text-gray-700 hover:bg-gray-100"
-                onClick={() => {
-                  onApply(option.value);
-                  setStrokeMenuOpen(false);
-                  setOpen(false);
-                }}
-              >
-                <BorderPresetIcon preset={option.value} color={color} width={width} />
-              </button>
-            ))}
+            {BORDER_PRESET_OPTIONS.map((option) => {
+              const label = t(BORDER_PRESET_LABEL_KEYS[option.value]);
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="menuitem"
+                  aria-label={label}
+                  title={label}
+                  className="flex h-8 w-8 items-center justify-center rounded-md text-gray-700 hover:bg-gray-100"
+                  onClick={() => {
+                    onApply(option.value);
+                    setStrokeMenuOpen(false);
+                    setOpen(false);
+                  }}
+                >
+                  <BorderPresetIcon preset={option.value} color={color} width={width} />
+                </button>
+              );
+            })}
           </div>
           <div className="w-px self-stretch bg-gray-200" />
           <div className="flex flex-col gap-1">
             <label
               className="relative flex h-8 w-10 cursor-pointer items-center justify-center rounded-md text-gray-700 hover:bg-gray-100"
-              title="Border Color"
+              title={t("toolbar.borders.color")}
             >
               <BorderColorControlIcon color={color} />
               <input
-                aria-label="Border Color"
+                aria-label={t("toolbar.borders.color")}
                 type="color"
                 className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                 value={color}
@@ -2063,8 +2341,8 @@ function BorderPicker({
               <button
                 type="button"
                 className="flex h-8 w-10 items-center justify-center rounded-md text-gray-700 hover:bg-gray-100"
-                title="Border Thickness"
-                aria-label="Border Thickness"
+                title={t("toolbar.borders.thickness")}
+                aria-label={t("toolbar.borders.thickness")}
                 aria-haspopup="menu"
                 aria-expanded={strokeMenuOpen}
                 onClick={() => setStrokeMenuOpen((value) => !value)}
@@ -2077,7 +2355,7 @@ function BorderPicker({
               {strokeMenuOpen ? (
                 <div
                   role="menu"
-                  aria-label="Border thickness options"
+                  aria-label={t("toolbar.borders.thicknessOptions")}
                   className="absolute right-0 top-full z-10 mt-1 w-[118px] rounded-md border border-gray-300 bg-white py-1 shadow-lg"
                 >
                   {BORDER_STROKE_OPTIONS.map((option) => {
@@ -2088,17 +2366,19 @@ function BorderPicker({
                         type="button"
                         role="menuitemradio"
                         aria-checked={selected}
-                        aria-label={option.label}
-                        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12px] text-gray-700 hover:bg-gray-100"
+                        aria-label={t(BORDER_STROKE_LABEL_KEYS[option.value])}
+                        className="relative flex w-full items-center py-1.5 pl-5 pr-3 text-left text-[12px] text-gray-700 hover:bg-gray-100"
                         onClick={() => {
                           onWidthChange(option.width);
                           onLineStyleChange(option.lineStyle);
                           setStrokeMenuOpen(false);
                         }}
                       >
-                        <span className="w-3 shrink-0 text-[12px] text-gray-600" aria-hidden="true">
-                          {selected ? "\u2713" : ""}
-                        </span>
+                        {selected ? (
+                          <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[12px] text-blue-600" aria-hidden="true">
+                            {"\u2713"}
+                          </span>
+                        ) : null}
                         <BorderStrokePreview
                           color="#111827"
                           width={option.width}

@@ -54,6 +54,7 @@ describe("formatCellValue", () => {
     expect(formatCellValue({
       input: "2024-01-02",
       value: numberBackend.fromNumber(45293),
+      source: { kind: "temporal", temporalKind: "date" },
     })).toBe("1/2/2024");
   });
 
@@ -61,6 +62,7 @@ describe("formatCellValue", () => {
     expect(formatCellValue({
       input: "2/1/2024",
       value: numberBackend.fromNumber(45293),
+      source: { kind: "temporal", temporalKind: "date" },
     }, "en-GB")).toBe("02/01/2024");
   });
 
@@ -68,6 +70,7 @@ describe("formatCellValue", () => {
     expect(formatCellValue({
       input: "2/1/2024",
       value: numberBackend.fromNumber(45293),
+      source: { kind: "temporal", temporalKind: "date" },
     }, "en-US", "dmy")).toBe("2/1/2024");
   });
 
