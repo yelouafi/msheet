@@ -1174,6 +1174,127 @@ test("shows color filter options and sorts or filters by fill color in a real br
   }
 }, 20_000);
 
+test("adapts filter condition operators to a numeric column in a real browser", async () => {
+  await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+
+    await view.evaluate(`(() => {
+      localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
+
+      const raw = localStorage.getItem('msheet-data');
+      const data = raw
+        ? JSON.parse(raw)
+        : {
+            sheets: {
+              sheet_1: {
+                id: 'sheet_1',
+                name: 'Sheet1',
+                cells: {},
+                borderEdges: {},
+                merges: {},
+                columnWidths: {},
+                rowHeights: {},
+              },
+            },
+            sheetOrder: ['sheet_1'],
+          };
+      const sheetId = data.sheetOrder?.[0];
+      if (!sheetId || !data.sheets?.[sheetId]) {
+        throw new Error('Missing default sheet');
+      }
+
+      data.locale = 'fr-FR';
+      data.decimalSeparator = ',';
+      data.thousandsSeparator = '.';
+      data.sheets[sheetId].cells['0,0'] = { input: 'Product', value: 'Product' };
+      data.sheets[sheetId].cells['0,1'] = { input: 'Amount', value: 'Amount' };
+      data.sheets[sheetId].cells['1,0'] = { input: 'P1', value: 'P1' };
+      data.sheets[sheetId].cells['1,1'] = { input: '1,5', value: 1.5 };
+      data.sheets[sheetId].cells['2,0'] = { input: 'P2', value: 3 };
+      data.sheets[sheetId].cells['2,1'] = { input: '3', value: 3 };
+      data.sheets[sheetId].cells['3,0'] = { input: 'P3', value: 'P3' };
+      data.sheets[sheetId].cells['3,1'] = { input: '12,5', value: 12.5 };
+      data.sheets[sheetId].filters = {
+        range: {
+          start: { row: 0, col: 0 },
+          end: { row: 3, col: 1 },
+        },
+        criteria: {},
+      };
+      data.sheets[sheetId].filteredRows = {};
+      localStorage.setItem('msheet-data', JSON.stringify(data));
+    })()`);
+
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="filter-header-button-1"]'))`,
+      "true",
+    );
+
+    await view.click('[data-testid="filter-header-button-1"]');
+    await waitForExpression(
+      view,
+      `(() => {
+        const operator = document.querySelector('[data-testid="filter-header-menu-condition-0-operator"]');
+        if (!(operator instanceof HTMLSelectElement)) {
+          return 'false';
+        }
+        const values = [...operator.options].map((option) => option.value);
+        return String(
+          values.includes('greaterThan')
+          && values.includes('blank')
+          && !values.includes('beginsWith')
+        );
+      })()`,
+      "true",
+    );
+
+    await view.evaluate(`(() => {
+      const operator = document.querySelector('[data-testid="filter-header-menu-condition-0-operator"]');
+      if (!(operator instanceof HTMLSelectElement)) {
+        throw new Error('Missing numeric operator select');
+      }
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+      descriptor?.set?.call(operator, 'greaterThan');
+      operator.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await view.evaluate(`(() => {
+      const input = document.querySelector('[data-testid="filter-header-menu-condition-0-value"]');
+      if (!(input instanceof HTMLInputElement)) {
+        throw new Error('Missing numeric condition input');
+      }
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+      descriptor?.set?.call(input, '2,5');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+
+    await waitForExpression(
+      view,
+      `(() => {
+        const button = document.querySelector('[data-testid="filter-header-button-1"]');
+        return String(button instanceof HTMLButtonElement && button.dataset.filtered === 'true');
+      })()`,
+      "true",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-filter-numeric-column-failure");
+    throw new Error(
+      `Bun WebView numeric filter menu test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("resolves collapsed hidden-column borders from the visible owner in a real browser", async () => {
   await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
 

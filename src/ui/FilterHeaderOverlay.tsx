@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { cellKey, colToLetter } from "../engine/core/cell-address";
-import type { CellData } from "../engine/core/types";
+import type { CellData, WorksheetFilterCriterion } from "../engine/core/types";
 import {
   criterionForCell,
   getCellColorValue,
@@ -10,7 +10,12 @@ import { getCellLayoutRect, type GridLayoutMetrics, type GridWindow } from "../e
 import { normalizeBounds } from "../engine/merge-model";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { FilterIcon } from "./icons";
-import { FilterHeaderMenu, type FilterHeaderColorOption, type FilterHeaderOption } from "./FilterHeaderMenu";
+import {
+  FilterHeaderMenu,
+  type FilterColumnValueType,
+  type FilterHeaderColorOption,
+  type FilterHeaderOption,
+} from "./FilterHeaderMenu";
 import { useUiStrings } from "./ui-i18n";
 
 interface FilterHeaderOverlayProps {
@@ -50,6 +55,86 @@ function sortColorOptions(options: FilterHeaderColorOption[]): FilterHeaderColor
     }
     return (left.color ?? "").localeCompare(right.color ?? "");
   });
+}
+
+function inferTypeFromCriterion(criterion: WorksheetFilterCriterion | undefined): FilterColumnValueType | null {
+  if (!criterion) return null;
+
+  switch (criterion.type) {
+    case "greaterThan":
+    case "greaterThanOrEqual":
+    case "lessThan":
+    case "lessThanOrEqual":
+      return "number";
+    case "equals":
+    case "notEquals":
+      if (typeof criterion.value === "number") return "number";
+      if (typeof criterion.value === "boolean") return "boolean";
+      return "text";
+    case "oneOf": {
+      if (criterion.values.length === 0) return null;
+      const valueKinds = new Set(criterion.values.map((value) => typeof value));
+      if (valueKinds.size !== 1) return "text";
+      if (valueKinds.has("number")) return "number";
+      if (valueKinds.has("boolean")) return "boolean";
+      return "text";
+    }
+    case "compound": {
+      const childTypes = criterion.criteria
+        .map((child) => inferTypeFromCriterion(child))
+        .filter((value): value is FilterColumnValueType => value !== null);
+      if (childTypes.length === 0) return null;
+      return childTypes.every((type) => type === "number")
+        ? "number"
+        : childTypes.every((type) => type === "boolean")
+          ? "boolean"
+          : "text";
+    }
+    case "blank":
+    case "nonBlank":
+    case "color":
+      return null;
+    case "beginsWith":
+    case "notBeginsWith":
+    case "endsWith":
+    case "notEndsWith":
+    case "contains":
+    case "notContains":
+      return "text";
+  }
+}
+
+function inferColumnValueType(
+  options: FilterHeaderOption[],
+  activeCriterion: WorksheetFilterCriterion | undefined,
+): FilterColumnValueType {
+  const criterionType = inferTypeFromCriterion(activeCriterion);
+  if (criterionType) {
+    return criterionType;
+  }
+
+  let numberCount = 0;
+  let booleanCount = 0;
+  let textCount = 0;
+
+  for (const option of options) {
+    if (option.criterion.type !== "equals") continue;
+    if (typeof option.criterion.value === "number") {
+      numberCount += option.count;
+    } else if (typeof option.criterion.value === "boolean") {
+      booleanCount += option.count;
+    } else {
+      textCount += option.count;
+    }
+  }
+
+  if (numberCount > 0 && textCount === 0 && booleanCount === 0) {
+    return "number";
+  }
+  if (booleanCount > 0 && textCount === 0 && numberCount === 0) {
+    return "boolean";
+  }
+  return "text";
 }
 
 export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
@@ -150,6 +235,10 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
   const activeSort = menu && sheet?.filters?.sort?.col === menu.col
     ? sheet.filters.sort
     : undefined;
+  const columnValueType = useMemo(
+    () => inferColumnValueType(menuOptions, activeCriterion),
+    [activeCriterion, menuOptions],
+  );
 
   const menuColorOptions = useMemo(() => {
     if (!sheet?.filters || !filterBounds || !menu) {
@@ -254,6 +343,7 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
           options={menuOptions}
           sortColorOptions={menuColorOptions}
           filterColorOptions={menuColorOptions}
+          columnValueType={columnValueType}
           activeCriterion={activeCriterion}
           activeSort={activeSort}
           onSortAscending={() => useSpreadsheetStore.getState().sortFilterRangeByColumn(menu.col, "asc")}

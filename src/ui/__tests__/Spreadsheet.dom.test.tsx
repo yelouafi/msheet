@@ -1319,6 +1319,77 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("adapts filter condition operators to the column value type", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      locale: "fr-FR",
+      decimalSeparator: ",",
+      thousandsSeparator: ".",
+      displayLanguage: "en",
+    });
+    mockGridLayout();
+
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Product");
+      store.setCellInput(0, 1, "Amount");
+      store.setCellInput(1, 0, "P1");
+      store.setCellInput(1, 1, "1,5");
+      store.setCellInput(2, 0, "P2");
+      store.setCellInput(2, 1, "3");
+      store.setCellInput(3, 0, "P3");
+      store.setCellInput(3, 1, "12,5");
+      store.setSelection({ row: 0, col: 0 }, { row: 3, col: 1 });
+    });
+
+    rightClickCell(container, 1, 0);
+    const menu = within(document.body).getByRole("menu", { name: "Cell actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+
+    await waitFor(() => {
+      expect(within(container).getByTestId("filter-header-button-0")).toBeTruthy();
+      expect(within(container).getByTestId("filter-header-button-1")).toBeTruthy();
+    });
+
+    await user.click(within(container).getByTestId("filter-header-button-0"));
+    const productDialog = within(document.body).getByRole("dialog", { name: "Filter Product" });
+    const productOperator = within(productDialog).getByTestId(
+      "filter-header-menu-condition-0-operator",
+    ) as HTMLSelectElement;
+    const productOperatorLabels = [...productOperator.options].map((option) => option.textContent);
+    expect(productOperatorLabels).toContain("Begins With");
+    expect(productOperatorLabels).not.toContain("Greater Than");
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => {
+      expect(within(document.body).queryByRole("dialog", { name: "Filter Product" })).toBeNull();
+    });
+
+    await user.click(within(container).getByTestId("filter-header-button-1"));
+    const amountDialog = within(document.body).getByRole("dialog", { name: "Filter Amount" });
+    const amountOperator = within(amountDialog).getByTestId(
+      "filter-header-menu-condition-0-operator",
+    ) as HTMLSelectElement;
+    const amountOperatorLabels = [...amountOperator.options].map((option) => option.textContent);
+    expect(amountOperatorLabels).toContain("Greater Than");
+    expect(amountOperatorLabels).toContain("Blanks");
+    expect(amountOperatorLabels).not.toContain("Begins With");
+
+    await user.selectOptions(amountOperator, "greaterThan");
+    await user.type(within(amountDialog).getByTestId("filter-header-menu-condition-0-value"), "2,5");
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.filters?.criteria[1]).toEqual({ type: "greaterThan", value: 2.5 });
+      expect(sheet.filteredRows).toEqual({ 1: true });
+    });
+  });
+
   it("hides rows from the row context menu and can show adjacent hidden rows", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

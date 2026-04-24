@@ -103,6 +103,12 @@ export type UiMessageKey =
   | "filterMenu.selectAllCheckbox"
   | "filterMenu.equals"
   | "filterMenu.doesNotEqual"
+  | "filterMenu.greaterThan"
+  | "filterMenu.greaterThanOrEqual"
+  | "filterMenu.lessThan"
+  | "filterMenu.lessThanOrEqual"
+  | "filterMenu.blank"
+  | "filterMenu.nonBlank"
   | "filterMenu.beginsWith"
   | "filterMenu.doesNotBeginWith"
   | "filterMenu.endsWith"
@@ -225,6 +231,12 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "filterMenu.selectAllCheckbox": "(Select All)",
     "filterMenu.equals": "Equals",
     "filterMenu.doesNotEqual": "Does Not Equal",
+    "filterMenu.greaterThan": "Greater Than",
+    "filterMenu.greaterThanOrEqual": "Greater Than Or Equal",
+    "filterMenu.lessThan": "Less Than",
+    "filterMenu.lessThanOrEqual": "Less Than Or Equal",
+    "filterMenu.blank": "Blanks",
+    "filterMenu.nonBlank": "Non Blanks",
     "filterMenu.beginsWith": "Begins With",
     "filterMenu.doesNotBeginWith": "Does Not Begin With",
     "filterMenu.endsWith": "Ends With",
@@ -344,6 +356,12 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "filterMenu.selectAllCheckbox": "(Tout sélectionner)",
     "filterMenu.equals": "Égale",
     "filterMenu.doesNotEqual": "Différente de",
+    "filterMenu.greaterThan": "Supérieure à",
+    "filterMenu.greaterThanOrEqual": "Supérieure ou égale à",
+    "filterMenu.lessThan": "Inférieure à",
+    "filterMenu.lessThanOrEqual": "Inférieure ou égale à",
+    "filterMenu.blank": "Vides",
+    "filterMenu.nonBlank": "Non vides",
     "filterMenu.beginsWith": "Commence par",
     "filterMenu.doesNotBeginWith": "Ne commence pas par",
     "filterMenu.endsWith": "Se termine par",

@@ -16,11 +16,14 @@ import type {
   WorksheetFilterCriterion,
   WorksheetFilterLeafCriterion,
   WorksheetFilterSort,
+  WorksheetFilterValue,
 } from "../engine/core/types";
 import {
   getWorksheetFilterCriterionKey,
   worksheetFilterCriteriaEqual,
 } from "../engine/filters";
+import { resolveBooleanLiteral } from "../engine/formula/localization";
+import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -38,6 +41,7 @@ const MENU_OWNER_ID = "filter-header-menu";
 
 type DraftMode = "values" | "conditions" | "color";
 type ConditionRelation = "and" | "or";
+export type FilterColumnValueType = "text" | "number" | "boolean";
 type ConditionOperatorKey =
   | "chooseOne"
   | "equals"
@@ -47,7 +51,20 @@ type ConditionOperatorKey =
   | "endsWith"
   | "notEndsWith"
   | "contains"
-  | "notContains";
+  | "notContains"
+  | "blank"
+  | "nonBlank"
+  | "greaterThan"
+  | "greaterThanOrEqual"
+  | "lessThan"
+  | "lessThanOrEqual";
+type SupportedConditionOperator = Exclude<ConditionOperatorKey, "chooseOne">;
+type EmptyConditionOperator = Extract<ConditionOperatorKey, "blank" | "nonBlank">;
+type NumericConditionOperator = Extract<
+  ConditionOperatorKey,
+  "greaterThan" | "greaterThanOrEqual" | "lessThan" | "lessThanOrEqual"
+>;
+type TextualConditionOperator = Exclude<SupportedConditionOperator, EmptyConditionOperator | NumericConditionOperator>;
 
 interface ConditionDraft {
   operator: ConditionOperatorKey;
@@ -83,6 +100,7 @@ interface FilterHeaderMenuProps {
   options: FilterHeaderOption[];
   sortColorOptions: FilterHeaderColorOption[];
   filterColorOptions: FilterHeaderColorOption[];
+  columnValueType: FilterColumnValueType;
   activeCriterion?: WorksheetFilterCriterion;
   activeSort?: WorksheetFilterSort;
   onSortAscending: () => boolean;
@@ -94,6 +112,41 @@ interface FilterHeaderMenuProps {
 }
 
 const EMPTY_CONDITION: ConditionDraft = { operator: "chooseOne", value: "" };
+const TEXT_CONDITION_OPERATORS: SupportedConditionOperator[] = [
+  "equals",
+  "notEquals",
+  "beginsWith",
+  "notBeginsWith",
+  "endsWith",
+  "notEndsWith",
+  "contains",
+  "notContains",
+  "blank",
+  "nonBlank",
+];
+const NUMBER_CONDITION_OPERATORS: SupportedConditionOperator[] = [
+  "equals",
+  "notEquals",
+  "greaterThan",
+  "greaterThanOrEqual",
+  "lessThan",
+  "lessThanOrEqual",
+  "blank",
+  "nonBlank",
+];
+const BOOLEAN_CONDITION_OPERATORS: SupportedConditionOperator[] = [
+  "equals",
+  "notEquals",
+  "blank",
+  "nonBlank",
+];
+const VALUELESS_CONDITION_OPERATORS = new Set<ConditionOperatorKey>(["blank", "nonBlank"]);
+const NUMERIC_CONDITION_OPERATORS = new Set<ConditionOperatorKey>([
+  "greaterThan",
+  "greaterThanOrEqual",
+  "lessThan",
+  "lessThanOrEqual",
+]);
 const SUPPORTED_CONDITION_TYPES = new Set<ConditionOperatorKey>([
   "equals",
   "notEquals",
@@ -103,7 +156,64 @@ const SUPPORTED_CONDITION_TYPES = new Set<ConditionOperatorKey>([
   "notEndsWith",
   "contains",
   "notContains",
+  "blank",
+  "nonBlank",
+  "greaterThan",
+  "greaterThanOrEqual",
+  "lessThan",
+  "lessThanOrEqual",
 ]);
+
+function getConditionOperators(columnValueType: FilterColumnValueType): SupportedConditionOperator[] {
+  switch (columnValueType) {
+    case "number":
+      return NUMBER_CONDITION_OPERATORS;
+    case "boolean":
+      return BOOLEAN_CONDITION_OPERATORS;
+    default:
+      return TEXT_CONDITION_OPERATORS;
+  }
+}
+
+function conditionOperatorNeedsValue(operator: ConditionOperatorKey): boolean {
+  return operator !== "chooseOne" && !VALUELESS_CONDITION_OPERATORS.has(operator);
+}
+
+function getConditionOperatorLabel(
+  t: ReturnType<typeof useUiStrings>["t"],
+  operator: SupportedConditionOperator,
+): string {
+  switch (operator) {
+    case "equals":
+      return t("filterMenu.equals");
+    case "notEquals":
+      return t("filterMenu.doesNotEqual");
+    case "beginsWith":
+      return t("filterMenu.beginsWith");
+    case "notBeginsWith":
+      return t("filterMenu.doesNotBeginWith");
+    case "endsWith":
+      return t("filterMenu.endsWith");
+    case "notEndsWith":
+      return t("filterMenu.doesNotEndWith");
+    case "contains":
+      return t("filterMenu.contains");
+    case "notContains":
+      return t("filterMenu.doesNotContain");
+    case "blank":
+      return t("filterMenu.blank");
+    case "nonBlank":
+      return t("filterMenu.nonBlank");
+    case "greaterThan":
+      return t("filterMenu.greaterThan");
+    case "greaterThanOrEqual":
+      return t("filterMenu.greaterThanOrEqual");
+    case "lessThan":
+      return t("filterMenu.lessThan");
+    case "lessThanOrEqual":
+      return t("filterMenu.lessThanOrEqual");
+  }
+}
 
 function buildDefaultSelection(options: FilterHeaderOption[]): Set<string> {
   return new Set(options.map((option) => option.key));
@@ -237,7 +347,7 @@ function draftFromCriterion(criterion: WorksheetFilterCriterion | undefined): Co
 
   return {
     operator: criterion.type,
-    value: String(criterion.value),
+    value: "value" in criterion ? String(criterion.value) : "",
   };
 }
 
@@ -298,29 +408,69 @@ function getInitialDraftState(
 
 function buildLeafCriterionFromCondition(
   draft: ConditionDraft,
+  options: FilterHeaderOption[],
+  columnValueType: FilterColumnValueType,
+  decimalSeparator: string,
+  thousandsSeparator: string,
 ): WorksheetFilterLeafCriterion | null | undefined {
   if (draft.operator === "chooseOne") return null;
 
-  const value = draft.value.trim();
-  if (value === "") return undefined;
+  if (!conditionOperatorNeedsValue(draft.operator)) {
+    return { type: draft.operator as EmptyConditionOperator };
+  }
+
+  const value = resolveConditionCriterionValue(
+    draft,
+    options,
+    columnValueType,
+    decimalSeparator,
+    thousandsSeparator,
+  );
+  if (value === undefined) return undefined;
+
+  if (NUMERIC_CONDITION_OPERATORS.has(draft.operator)) {
+    if (typeof value !== "number") {
+      return undefined;
+    }
+    return {
+      type: draft.operator as NumericConditionOperator,
+      value,
+    };
+  }
 
   return {
-    type: draft.operator,
+    type: draft.operator as TextualConditionOperator,
     value,
   };
 }
 
 function isConditionReady(draft: ConditionDraft): boolean {
-  return draft.operator !== "chooseOne" && draft.value.trim() !== "";
+  return draft.operator !== "chooseOne" && (!conditionOperatorNeedsValue(draft.operator) || draft.value.trim() !== "");
 }
 
 function buildCriterionFromConditions(
   firstCondition: ConditionDraft,
   secondCondition: ConditionDraft,
   relation: ConditionRelation,
+  options: FilterHeaderOption[],
+  columnValueType: FilterColumnValueType,
+  decimalSeparator: string,
+  thousandsSeparator: string,
 ): WorksheetFilterCriterion | null | undefined {
-  const first = buildLeafCriterionFromCondition(firstCondition);
-  const second = buildLeafCriterionFromCondition(secondCondition);
+  const first = buildLeafCriterionFromCondition(
+    firstCondition,
+    options,
+    columnValueType,
+    decimalSeparator,
+    thousandsSeparator,
+  );
+  const second = buildLeafCriterionFromCondition(
+    secondCondition,
+    options,
+    columnValueType,
+    decimalSeparator,
+    thousandsSeparator,
+  );
 
   if (first === undefined) {
     return undefined;
@@ -342,6 +492,100 @@ function buildCriterionFromConditions(
   };
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function parseLocalizedNumber(
+  rawValue: string,
+  decimalSeparator: string,
+  thousandsSeparator: string,
+): number | null {
+  let normalized = rawValue.trim().replace(/\u2212/g, "-");
+  if (!normalized) return null;
+
+  if (thousandsSeparator) {
+    const thousandsPattern = /\s/.test(thousandsSeparator)
+      ? /\s+/g
+      : new RegExp(escapeRegExp(thousandsSeparator), "g");
+    normalized = normalized.replace(thousandsPattern, "");
+  } else {
+    normalized = normalized.replace(/[\u00a0\u202f]/g, "");
+  }
+
+  if (decimalSeparator && decimalSeparator !== ".") {
+    const decimalParts = normalized.split(decimalSeparator);
+    if (decimalParts.length > 2) {
+      return null;
+    }
+    normalized = decimalParts.join(".");
+  }
+
+  if (!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(normalized)) {
+    return null;
+  }
+
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function getExactMatchCriterionValue(
+  options: FilterHeaderOption[],
+  rawValue: string,
+): WorksheetFilterValue | undefined {
+  const trimmed = rawValue.trim();
+  if (!trimmed) return undefined;
+
+  const exactMatches = options.filter((option) =>
+    option.criterion.type === "equals" && option.label.trim() === trimmed);
+  if (exactMatches.length === 1 && exactMatches[0]?.criterion.type === "equals") {
+    return exactMatches[0].criterion.value;
+  }
+
+  const caseInsensitiveMatches = options.filter((option) =>
+    option.criterion.type === "equals" && option.label.trim().toLowerCase() === trimmed.toLowerCase());
+  if (caseInsensitiveMatches.length === 1 && caseInsensitiveMatches[0]?.criterion.type === "equals") {
+    return caseInsensitiveMatches[0].criterion.value;
+  }
+
+  return undefined;
+}
+
+function resolveConditionCriterionValue(
+  draft: ConditionDraft,
+  options: FilterHeaderOption[],
+  columnValueType: FilterColumnValueType,
+  decimalSeparator: string,
+  thousandsSeparator: string,
+): WorksheetFilterValue | undefined {
+  const rawValue = draft.value.trim();
+  if (rawValue === "") {
+    return undefined;
+  }
+
+  const exactMatchValue = getExactMatchCriterionValue(options, rawValue);
+  if (NUMERIC_CONDITION_OPERATORS.has(draft.operator)) {
+    if (typeof exactMatchValue === "number") {
+      return exactMatchValue;
+    }
+    return parseLocalizedNumber(rawValue, decimalSeparator, thousandsSeparator) ?? undefined;
+  }
+
+  if (draft.operator === "equals" || draft.operator === "notEquals") {
+    if (exactMatchValue !== undefined) {
+      return exactMatchValue;
+    }
+    if (columnValueType === "number") {
+      return parseLocalizedNumber(rawValue, decimalSeparator, thousandsSeparator) ?? undefined;
+    }
+    if (columnValueType === "boolean") {
+      return resolveBooleanLiteral(rawValue) ?? undefined;
+    }
+  }
+
+  return rawValue;
+}
+
 function criteriaEqualish(
   left: WorksheetFilterCriterion | null | undefined,
   right: WorksheetFilterCriterion | null | undefined,
@@ -353,7 +597,7 @@ function fieldBaseClasses(disabled?: boolean): string {
   return `h-[30px] w-full rounded-md border px-2 text-[12px] outline-none transition ${
     disabled
       ? "border-gray-200 bg-gray-100 text-gray-400"
-      : "border-gray-300 bg-white text-gray-800 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+      : "border-gray-300 bg-white text-gray-800 focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
   }`;
 }
 
@@ -495,7 +739,7 @@ function ColorTargetRow({
   return (
     <span className="flex w-full items-center gap-1.5 whitespace-nowrap">
       {selected ? (
-        <span className="flex h-4 w-4 items-center justify-center text-emerald-600">
+        <span className="flex h-4 w-4 items-center justify-center text-blue-600">
           <CheckIcon />
         </span>
       ) : null}
@@ -512,6 +756,7 @@ export function FilterHeaderMenu({
   options,
   sortColorOptions,
   filterColorOptions,
+  columnValueType,
   activeCriterion,
   activeSort,
   onSortAscending,
@@ -522,6 +767,8 @@ export function FilterHeaderMenu({
   onClose,
 }: FilterHeaderMenuProps) {
   const { t } = useUiStrings();
+  const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
+  const thousandsSeparator = useSpreadsheetStore((s) => s.thousandsSeparator);
   const rootRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const selectAllRef = useRef<HTMLInputElement>(null);
@@ -541,7 +788,10 @@ export function FilterHeaderMenu({
   const [selectedFilterColorKey, setSelectedFilterColorKey] = useState(initialDraftState.selectedFilterColorKey);
   const [menuDismissTick, setMenuDismissTick] = useState(0);
   const deferredSearch = useDeferredValue(search.trim().toLowerCase());
+  const conditionOperators = useMemo(() => getConditionOperators(columnValueType), [columnValueType]);
   const firstConditionReady = isConditionReady(firstCondition);
+  const firstConditionNeedsValue = conditionOperatorNeedsValue(firstCondition.operator);
+  const secondConditionNeedsValue = conditionOperatorNeedsValue(secondCondition.operator);
 
   useEffect(() => {
     setMode(initialDraftState.mode);
@@ -619,9 +869,19 @@ export function FilterHeaderMenu({
     mode === "values"
       ? buildCriterionFromSelection(options, selectedKeys)
       : mode === "conditions"
-        ? buildCriterionFromConditions(firstCondition, secondCondition, relation)
+        ? buildCriterionFromConditions(
+            firstCondition,
+            secondCondition,
+            relation,
+            options,
+            columnValueType,
+            decimalSeparator,
+            thousandsSeparator,
+          )
         : buildCriterionFromSelectedColor(filterColorOptions, selectedFilterColorKey)
   ), [
+    columnValueType,
+    decimalSeparator,
     filterColorOptions,
     firstCondition,
     mode,
@@ -630,6 +890,7 @@ export function FilterHeaderMenu({
     secondCondition,
     selectedFilterColorKey,
     selectedKeys,
+    thousandsSeparator,
   ]);
 
   useEffect(() => {
@@ -863,7 +1124,7 @@ export function FilterHeaderMenu({
                               }}
                             >
                               {selectedSortColorOption?.key === option.key ? (
-                                <span className="mr-1.5 flex h-4 w-4 items-center justify-center text-emerald-600">
+                                <span className="mr-1.5 flex h-4 w-4 items-center justify-center text-blue-600">
                                   <CheckIcon />
                                 </span>
                               ) : null}
@@ -961,7 +1222,7 @@ export function FilterHeaderMenu({
                               }}
                             >
                               {selected ? (
-                                <span className="mr-1.5 flex h-4 w-4 items-center justify-center text-emerald-600">
+                                <span className="mr-1.5 flex h-4 w-4 items-center justify-center text-blue-600">
                                   <CheckIcon />
                                 </span>
                               ) : null}
@@ -984,27 +1245,26 @@ export function FilterHeaderMenu({
               aria-label={t("filterMenu.operatorLabel", { label: columnLabel })}
               value={firstCondition.operator}
               onChange={(event) => {
+                const nextOperator = event.target.value as ConditionOperatorKey;
                 updateCondition(0, {
-                  operator: event.target.value as ConditionOperatorKey,
-                  value: event.target.value === "chooseOne" ? "" : firstCondition.value,
+                  operator: nextOperator,
+                  value: conditionOperatorNeedsValue(nextOperator) ? firstCondition.value : "",
                 });
               }}
             >
               <option value="chooseOne">{t("filterMenu.chooseOne")}</option>
-              <option value="equals">{t("filterMenu.equals")}</option>
-              <option value="notEquals">{t("filterMenu.doesNotEqual")}</option>
-              <option value="beginsWith">{t("filterMenu.beginsWith")}</option>
-              <option value="notBeginsWith">{t("filterMenu.doesNotBeginWith")}</option>
-              <option value="endsWith">{t("filterMenu.endsWith")}</option>
-              <option value="notEndsWith">{t("filterMenu.doesNotEndWith")}</option>
-              <option value="contains">{t("filterMenu.contains")}</option>
-              <option value="notContains">{t("filterMenu.doesNotContain")}</option>
+              {conditionOperators.map((operator) => (
+                <option key={operator} value={operator}>
+                  {getConditionOperatorLabel(t, operator)}
+                </option>
+              ))}
             </MenuSelect>
             <MenuTextInput
               data-testid="filter-header-menu-condition-0-value"
               aria-label={t("filterMenu.valueLabel", { label: columnLabel })}
               list={valueListId}
-              placeholder={t("filterMenu.valuePlaceholder")}
+              placeholder={firstConditionNeedsValue ? t("filterMenu.valuePlaceholder") : ""}
+              disabled={!firstConditionNeedsValue}
               value={firstCondition.value}
               onChange={(event) => {
                 updateCondition(0, {
@@ -1028,7 +1288,7 @@ export function FilterHeaderMenu({
                       switchToConditionsMode();
                       setRelation("and");
                     }}
-                    className="h-3.5 w-3.5 accent-emerald-600"
+                    className="h-3.5 w-3.5 accent-blue-600"
                   />
                   <span>{t("filterMenu.and")}</span>
                 </label>
@@ -1042,7 +1302,7 @@ export function FilterHeaderMenu({
                       switchToConditionsMode();
                       setRelation("or");
                     }}
-                    className="h-3.5 w-3.5 accent-emerald-600"
+                    className="h-3.5 w-3.5 accent-blue-600"
                   />
                   <span>{t("filterMenu.or")}</span>
                 </label>
@@ -1054,27 +1314,26 @@ export function FilterHeaderMenu({
                   aria-label={t("filterMenu.operatorLabel", { label: columnLabel })}
                   value={secondCondition.operator}
                   onChange={(event) => {
+                    const nextOperator = event.target.value as ConditionOperatorKey;
                     updateCondition(1, {
-                      operator: event.target.value as ConditionOperatorKey,
-                      value: event.target.value === "chooseOne" ? "" : secondCondition.value,
+                      operator: nextOperator,
+                      value: conditionOperatorNeedsValue(nextOperator) ? secondCondition.value : "",
                     });
                   }}
                 >
                   <option value="chooseOne">{t("filterMenu.chooseOne")}</option>
-                  <option value="equals">{t("filterMenu.equals")}</option>
-                  <option value="notEquals">{t("filterMenu.doesNotEqual")}</option>
-                  <option value="beginsWith">{t("filterMenu.beginsWith")}</option>
-                  <option value="notBeginsWith">{t("filterMenu.doesNotBeginWith")}</option>
-                  <option value="endsWith">{t("filterMenu.endsWith")}</option>
-                  <option value="notEndsWith">{t("filterMenu.doesNotEndWith")}</option>
-                  <option value="contains">{t("filterMenu.contains")}</option>
-                  <option value="notContains">{t("filterMenu.doesNotContain")}</option>
+                  {conditionOperators.map((operator) => (
+                    <option key={operator} value={operator}>
+                      {getConditionOperatorLabel(t, operator)}
+                    </option>
+                  ))}
                 </MenuSelect>
                 <MenuTextInput
                   data-testid="filter-header-menu-condition-1-value"
                   aria-label={t("filterMenu.valueLabel", { label: columnLabel })}
                   list={valueListId}
-                  placeholder={t("filterMenu.valuePlaceholder")}
+                  placeholder={secondConditionNeedsValue ? t("filterMenu.valuePlaceholder") : ""}
+                  disabled={!secondConditionNeedsValue}
                   value={secondCondition.value}
                   onChange={(event) => {
                     updateCondition(1, {
@@ -1127,11 +1386,11 @@ export function FilterHeaderMenu({
                         } else {
                           next.delete(option.key);
                         }
-                      }
+                        }
                       return next;
                     });
                   }}
-                  className="h-3.5 w-3.5 rounded border-gray-300 accent-emerald-600"
+                  className="h-3.5 w-3.5 rounded border-gray-300 accent-blue-600"
                 />
                 <span>{t("filterMenu.selectAllCheckbox")}</span>
               </label>
@@ -1162,7 +1421,7 @@ export function FilterHeaderMenu({
                             return next;
                           });
                         }}
-                        className="h-3.5 w-3.5 rounded border-gray-300 accent-emerald-600"
+                        className="h-3.5 w-3.5 rounded border-gray-300 accent-blue-600"
                       />
                       <label htmlFor={inputId} className="min-w-0 flex-1 cursor-pointer truncate text-[12px] text-gray-800">
                         {option.label}
@@ -1185,7 +1444,7 @@ export function FilterHeaderMenu({
                 aria-label={t("filterMenu.autoApplyLabel", { label: columnLabel })}
                 checked={autoApply}
                 onChange={(event) => setAutoApply(event.target.checked)}
-                className="h-3.5 w-3.5 rounded border-gray-300 accent-emerald-600"
+                className="h-3.5 w-3.5 rounded border-gray-300 accent-blue-600"
               />
               <span>{t("filterMenu.autoApply")}</span>
             </label>
@@ -1199,7 +1458,7 @@ export function FilterHeaderMenu({
               disabled={!canApply}
               className={`h-[30px] rounded-md px-2 text-[12px] font-medium transition ${
                 canApply
-                  ? "bg-emerald-600 text-white hover:bg-emerald-700"
+                  ? "bg-blue-600 text-white hover:bg-blue-700"
                   : "cursor-not-allowed bg-gray-100 text-gray-400"
               }`}
               onClick={() => {
