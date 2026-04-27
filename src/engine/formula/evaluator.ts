@@ -24,6 +24,8 @@ export interface EvalContext {
   getCellValue(sheet: string, row: number, col: number): CellValue;
   getRangeValues(sheet: string, startRow: number, startCol: number, endRow: number, endCol: number): CellValue[][];
   getCellInput?(sheet: string, row: number, col: number): string | null;
+  isRowFiltered?(sheet: string, row: number): boolean;
+  isRowManuallyHidden?(sheet: string, row: number): boolean;
   currentSheet: string;
   currentCell?: {
     row: number;

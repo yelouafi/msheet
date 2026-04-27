@@ -52,6 +52,8 @@ interface RangeData {
 
 type AggregateTraversalOptions = {
   ignoreErrors?: boolean;
+  ignoreFilteredRows?: boolean;
+  ignoreHiddenRows?: boolean;
   ignoreNestedAggregates?: boolean;
 };
 
@@ -138,6 +140,18 @@ function isNestedAggregateCell(
     && /^\s*=\s*(SUBTOTAL|AGGREGATE)\s*\(/i.test(input);
 }
 
+function shouldSkipReferencedCell(
+  sheet: string,
+  row: number,
+  ctx: AggregateEvalContext,
+  options: AggregateTraversalOptions,
+): boolean {
+  return !!(
+    (options.ignoreFilteredRows && ctx.isRowFiltered?.(sheet, row))
+    || (options.ignoreHiddenRows && ctx.isRowManuallyHidden?.(sheet, row))
+  );
+}
+
 function resolveReferenceValue(
   arg: ASTNode,
   ctx: AggregateEvalContext,
@@ -205,6 +219,16 @@ function visitArgumentValues(
     if (reference) {
       for (let rowIndex = 0; rowIndex < reference.height; rowIndex += 1) {
         for (let colIndex = 0; colIndex < reference.width; colIndex += 1) {
+          if (
+            shouldSkipReferencedCell(
+              reference.sheet,
+              reference.startRow + rowIndex,
+              ctx,
+              options,
+            )
+          ) {
+            continue;
+          }
           if (
             options.ignoreNestedAggregates
             && isNestedAggregateCell(
@@ -856,6 +880,21 @@ function applyAggregateByCode(
 // Function numbers that require an additional k argument (e.g. LARGE, SMALL).
 const K_ARG_FUNCTION_NUMS = new Set([14, 15]);
 
+function resolveSubtotalFunctionNum(functionNum: number): {
+  normalizedFunctionNum: number;
+  ignoreHiddenRows: boolean;
+} | SpreadsheetError {
+  const ignoreHiddenRows = functionNum >= 100;
+  const normalizedFunctionNum = ignoreHiddenRows ? functionNum - 100 : functionNum;
+  if (
+    (functionNum >= 1 && functionNum <= 11)
+    || (functionNum >= 101 && functionNum <= 111)
+  ) {
+    return { normalizedFunctionNum, ignoreHiddenRows };
+  }
+  return new SpreadsheetError(ErrorType.VALUE);
+}
+
 function subtotalAggregate(
   args: ASTNode[],
   ctx: AggregateEvalContext,
@@ -864,8 +903,11 @@ function subtotalAggregate(
   if (args.length < 2) return new SpreadsheetError(ErrorType.VALUE);
   const functionNum = getCountArg(evaluate(args[0], ctx), ctx);
   if (isError(functionNum)) return functionNum;
-  const normalizedFunctionNum = functionNum >= 100 ? functionNum - 100 : functionNum;
-  return applyAggregateByCode(normalizedFunctionNum, args.slice(1), null, ctx, evaluate, {
+  const subtotalFunction = resolveSubtotalFunctionNum(functionNum);
+  if (isError(subtotalFunction)) return subtotalFunction;
+  return applyAggregateByCode(subtotalFunction.normalizedFunctionNum, args.slice(1), null, ctx, evaluate, {
+    ignoreFilteredRows: true,
+    ignoreHiddenRows: subtotalFunction.ignoreHiddenRows,
     ignoreNestedAggregates: true,
   });
 }
@@ -883,8 +925,11 @@ function aggregateAggregate(
   if (isError(option)) return option;
   if (option < 0 || option > 7) return new SpreadsheetError(ErrorType.VALUE);
 
+  const ignoreHiddenRows = option === 1 || option === 3 || option === 5 || option === 7;
   const traversalOptions: AggregateTraversalOptions = {
     ignoreErrors: option === 2 || option === 3 || option === 6 || option === 7,
+    ignoreFilteredRows: ignoreHiddenRows,
+    ignoreHiddenRows,
     ignoreNestedAggregates: option >= 0 && option <= 3,
   };
 

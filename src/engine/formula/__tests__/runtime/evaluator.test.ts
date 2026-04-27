@@ -22,6 +22,8 @@ interface ContextOptions {
   thousandsSeparator?: string;
   now?: Date;
   cellInputs?: Record<string, string>;
+  filteredRows?: Iterable<number>;
+  hiddenRows?: Iterable<number>;
   currentCell?: {
     row: number;
     col: number;
@@ -32,6 +34,8 @@ function makeContext(
   cells: Record<string, CellValue | number> = {},
   options: ContextOptions = {},
 ): EvalContext {
+  const filteredRows = new Set(options.filteredRows ?? []);
+  const hiddenRows = new Set(options.hiddenRows ?? []);
   return {
     currentSheet: "Sheet1",
     currentCell: options.currentCell ?? { row: 0, col: 0 },
@@ -48,6 +52,12 @@ function makeContext(
     getCellInput(_sheet: string, row: number, col: number): string | null {
       const key = `${row},${col}`;
       return options.cellInputs?.[key] ?? null;
+    },
+    isRowFiltered(_sheet: string, row: number): boolean {
+      return filteredRows.has(row);
+    },
+    isRowManuallyHidden(_sheet: string, row: number): boolean {
+      return hiddenRows.has(row);
     },
     getRangeValues(_sheet: string, startRow: number, startCol: number, endRow: number, endCol: number): CellValue[][] {
       const result: CellValue[][] = [];
@@ -3952,6 +3962,35 @@ describe("evaluator", () => {
       expect(evalFormula("SUBTOTAL(9, A1:A4)", cells, {}, { cellInputs })).toBe(6);
       expect(evalFormula("AGGREGATE(9, 0, A1:A4)", cells, {}, { cellInputs })).toBe(6);
       expect(evalFormula("AGGREGATE(9, 4, A1:A4)", cells, {}, { cellInputs })).toBe(12);
+    });
+
+    it("SUBTOTAL and AGGREGATE honor filtered and hidden rows for reference arguments", () => {
+      const cells = {
+        "0,0": 1,
+        "1,0": 2,
+        "2,0": 3,
+        "3,0": 4,
+      };
+      const visibility = {
+        filteredRows: [2],
+        hiddenRows: [1],
+      };
+
+      expect(evalFormula("SUBTOTAL(9, A1:A4)", cells, {}, visibility)).toBe(7);
+      expect(evalFormula("SUBTOTAL(109, A1:A4)", cells, {}, visibility)).toBe(5);
+      expect(evalFormula("AGGREGATE(9, 5, A1:A4)", cells, {}, visibility)).toBe(5);
+      expect(evalFormula("AGGREGATE(9, 4, A1:A4)", cells, {}, visibility)).toBe(10);
+    });
+
+    it("SUBTOTAL rejects invalid 100-series function numbers", () => {
+      const result = evalFormula("SUBTOTAL(112, A1:A3)", {
+        "0,0": 1,
+        "1,0": 2,
+        "2,0": 3,
+      });
+
+      expect(result).toBeInstanceOf(SpreadsheetError);
+      expect((result as SpreadsheetError).type).toBe(ErrorType.VALUE);
     });
 
     it("localized French criteria and subtotal function names resolve", () => {

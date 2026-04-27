@@ -574,6 +574,14 @@ function recalculateOnce(
       const cell = sheet.cells[cellKey(row, col)];
       return cell?.input ?? null;
     },
+    isRowFiltered(sheetName: string, row: number): boolean {
+      const sheetId = sheetNameToId[sheetName] ?? sheetName;
+      return !!sheets[sheetId]?.filteredRows?.[row];
+    },
+    isRowManuallyHidden(sheetName: string, row: number): boolean {
+      const sheetId = sheetNameToId[sheetName] ?? sheetName;
+      return !!sheets[sheetId]?.hiddenRows?.[row];
+    },
     getRangeValues(sheetName: string, startRow: number, startCol: number, endRow: number, endCol: number): CellValue[][] {
       const sheetId = sheetNameToId[sheetName] ?? sheetName;
       const sheet = sheets[sheetId];

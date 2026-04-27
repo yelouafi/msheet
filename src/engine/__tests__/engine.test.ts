@@ -930,6 +930,76 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect((engine.getCellData(sheetId, 1, 1)?.value as SpreadsheetError).type).toBe(ErrorType.NA);
   });
 
+  it("recalculates SUBTOTAL and AGGREGATE when rows are hidden or filtered", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 1, 0, "2");
+    engine.setCellInput(sheetId, 2, 0, "3");
+    engine.setCellInput(sheetId, 3, 0, "4");
+    engine.setCellInput(sheetId, 0, 1, "=SUBTOTAL(9,A1:A4)");
+    engine.setCellInput(sheetId, 1, 1, "=SUBTOTAL(109,A1:A4)");
+    engine.setCellInput(sheetId, 2, 1, "=AGGREGATE(9,5,A1:A4)");
+    engine.setCellInput(sheetId, 3, 1, "=AGGREGATE(9,4,A1:A4)");
+
+    expect(cellValue(engine, sheetId, 0, 1)).toBe(10);
+    expect(cellValue(engine, sheetId, 1, 1)).toBe(10);
+    expect(cellValue(engine, sheetId, 2, 1)).toBe(10);
+    expect(cellValue(engine, sheetId, 3, 1)).toBe(10);
+
+    expect(engine.hideRows(sheetId, 1)).toBe(true);
+    expect(cellValue(engine, sheetId, 0, 1)).toBe(10);
+    expect(cellValue(engine, sheetId, 1, 1)).toBe(8);
+    expect(cellValue(engine, sheetId, 2, 1)).toBe(8);
+    expect(cellValue(engine, sheetId, 3, 1)).toBe(10);
+
+    expect(engine.setFilteredRows(sheetId, [2])).toBe(true);
+    expect(cellValue(engine, sheetId, 0, 1)).toBe(7);
+    expect(cellValue(engine, sheetId, 1, 1)).toBe(5);
+    expect(cellValue(engine, sheetId, 2, 1)).toBe(5);
+    expect(cellValue(engine, sheetId, 3, 1)).toBe(10);
+  });
+
+  it("recalculates SUBTOTAL when range filters and color filters update visibility", () => {
+    engine.setCellInput(sheetId, 0, 0, "Status");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Keep");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 2, 0, "Drop");
+    engine.setCellInput(sheetId, 2, 1, "20");
+    engine.setCellInput(sheetId, 3, 0, "Keep");
+    engine.setCellInput(sheetId, 3, 1, "30");
+    engine.setCellInput(sheetId, 0, 3, "=SUBTOTAL(9,B2:B4)");
+
+    expect(cellValue(engine, sheetId, 0, 3)).toBe(60);
+
+    expect(engine.applyRangeFilter(
+      sheetId,
+      {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 3, col: 1 },
+      },
+      { 0: { type: "equals", value: "Keep" } },
+    )).toBe(true);
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true });
+    expect(cellValue(engine, sheetId, 0, 3)).toBe(40);
+
+    expect(engine.applyRangeFilter(
+      sheetId,
+      {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 3, col: 1 },
+      },
+      { 0: { type: "color", target: "bgColor", color: "#34A853" } },
+    )).toBe(true);
+    expect(cellValue(engine, sheetId, 0, 3)).toBe(0);
+
+    engine.formatCells(sheetId, [{ row: 1, col: 0 }], { bgColor: "#34A853" });
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true, 3: true });
+    expect(cellValue(engine, sheetId, 0, 3)).toBe(10);
+
+    expect(engine.clearRangeFilters(sheetId)).toBe(true);
+    expect(cellValue(engine, sheetId, 0, 3)).toBe(60);
+  });
+
   it("evaluates TODAY and NOW from the current clock and canonicalizes French aliases", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2024-01-02T15:04:05Z"));

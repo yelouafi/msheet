@@ -224,11 +224,16 @@ export class SpreadsheetEngine {
     if (options.formulaPlan === "rebuild") {
       this.rebuildFormulaPlan(this.state);
     }
-    if (options.recalc ?? true) {
+    const shouldRecalc = options.recalc ?? true;
+    if (shouldRecalc) {
       this.doRecalc(options.dirtyFormulaRoots);
     }
+    let filtersChanged = false;
     if (options.reapplyFilters ?? true) {
-      this.reapplyFiltersForDocument(this.state);
+      filtersChanged = this.reapplyFiltersForDocument(this.state);
+    }
+    if (filtersChanged) {
+      this.doRecalc();
     }
     this.state = {
       ...this.state,
@@ -693,7 +698,7 @@ export class SpreadsheetEngine {
       const targetSheet = document.sheets[sheetId];
       if (!targetSheet) return;
       targetSheet.filteredRows = nextFilteredRows;
-    }, { recalc: false, reapplyFilters: false });
+    }, { reapplyFilters: false });
 
     return true;
   }
@@ -708,7 +713,7 @@ export class SpreadsheetEngine {
       const targetSheet = document.sheets[sheetId];
       if (!targetSheet) return;
       targetSheet.filteredRows = {};
-    }, { recalc: false, reapplyFilters: false });
+    }, { reapplyFilters: false });
 
     return true;
   }
@@ -744,8 +749,11 @@ export class SpreadsheetEngine {
     this.updateDocument((document) => {
       const targetSheet = document.sheets[sheetId];
       if (!targetSheet) return;
-      targetSheet.filters = cloneWorksheetFilter(nextFilter);
-    }, { recalc: false });
+      const clonedFilter = cloneWorksheetFilter(nextFilter);
+      if (!clonedFilter) return;
+      targetSheet.filters = clonedFilter;
+      targetSheet.filteredRows = evaluateWorksheetFilter(targetSheet, clonedFilter);
+    }, { reapplyFilters: false });
 
     return true;
   }
@@ -761,7 +769,7 @@ export class SpreadsheetEngine {
       if (!targetSheet) return;
       delete targetSheet.filters;
       targetSheet.filteredRows = {};
-    }, { recalc: false, reapplyFilters: false });
+    }, { reapplyFilters: false });
 
     return true;
   }
@@ -879,7 +887,7 @@ export class SpreadsheetEngine {
       const targetSheet = document.sheets[sheetId];
       if (!targetSheet) return;
       targetSheet.filteredRows = nextFilteredRows;
-    }, { recalc: false, reapplyFilters: false });
+    }, { reapplyFilters: false });
 
     return true;
   }
@@ -1422,7 +1430,7 @@ export class SpreadsheetEngine {
           delete targetHiddenMap[index];
         }
       }
-    }, { recalc: false });
+    }, { recalc: axis === "row" });
 
     return true;
   }
@@ -1869,11 +1877,16 @@ export class SpreadsheetEngine {
     return false;
   }
 
-  private reapplyFiltersForDocument(document: Pick<SpreadsheetDocumentState, "sheets">): void {
+  private reapplyFiltersForDocument(document: Pick<SpreadsheetDocumentState, "sheets">): boolean {
+    let changed = false;
     for (const sheet of Object.values(document.sheets)) {
       if (!sheet.filters) continue;
-      sheet.filteredRows = evaluateWorksheetFilter(sheet, sheet.filters);
+      const nextFilteredRows = evaluateWorksheetFilter(sheet, sheet.filters);
+      if (this.axisMapsEqual(sheet.filteredRows, nextFilteredRows)) continue;
+      sheet.filteredRows = nextFilteredRows;
+      changed = true;
     }
+    return changed;
   }
 
   private axisMapsEqual(
