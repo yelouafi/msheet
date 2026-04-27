@@ -36,6 +36,11 @@ import {
   applyFormulaAutocompleteSuggestion,
   getFormulaAutocomplete,
 } from "../engine/formula/autocomplete";
+import {
+  applyFormulaSignatureOption,
+  getFormulaSignatureHelp,
+  resolveFormulaSignatureOptionIndex,
+} from "../engine/formula/signature-help";
 import { criterionForCell } from "../engine/filters";
 import { getSelectionBounds } from "../engine/selection/selection-model";
 import { areBoundsEqual, normalizeBounds, type RectBounds } from "../engine/merge-model";
@@ -333,6 +338,7 @@ export interface SpreadsheetStore {
   editorSelectionStart: number;
   editorSelectionEnd: number;
   formulaAutocompleteIndex: number;
+  formulaSignatureOptionIndex: number;
 
   // Cell actions
   setCellInput: (row: number, col: number, input: string) => void;
@@ -372,7 +378,9 @@ export interface SpreadsheetStore {
   focusEditor: (start?: number, end?: number) => void;
   insertText: (text: string) => void;
   setFormulaAutocompleteIndex: (index: number) => void;
+  setFormulaSignatureOptionIndex: (index: number) => void;
   applyFormulaAutocomplete: (index?: number) => boolean;
+  applyFormulaSignatureOption: (value: string) => boolean;
   dismissFormulaAutocomplete: () => void;
   handleFormulaAutocompleteKey: (input: Pick<KeyInput, "key">) => boolean;
   handleGridKey: (input: KeyInput) => boolean;
@@ -616,6 +624,7 @@ export function resetSpreadsheetStore(options: Partial<RuntimeOptions> = {}): vo
     useSpreadsheetStore.setState({
       ...composeStoreState(),
       formulaAutocompleteIndex: -1,
+      formulaSignatureOptionIndex: -1,
       showClipboardOverlay: false,
     });
   }
@@ -636,6 +645,11 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
   const hideClipboardOverlay = () => set({ showClipboardOverlay: false });
   const showClipboardOverlay = () => set({ showClipboardOverlay: true });
   const resetFormulaAutocomplete = () => set({ formulaAutocompleteIndex: -1 });
+  const resetFormulaSignatureOptions = () => set({ formulaSignatureOptionIndex: -1 });
+  const resetFormulaAssist = () => set({
+    formulaAutocompleteIndex: -1,
+    formulaSignatureOptionIndex: -1,
+  });
 
   const getFormulaAutocompleteResult = () => {
     const state = _get();
@@ -654,11 +668,46 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     });
   };
 
+  const getFormulaSignatureHelpResult = () => {
+    const state = _get();
+    return getFormulaSignatureHelp(state.editValue, state.editorSelectionEnd, {
+      locale: state.locale,
+      functionLanguage: state.functionLanguage,
+      decimalSeparator: state.decimalSeparator,
+    });
+  };
+
+  const getFormulaSignatureOptionState = () => {
+    const state = _get();
+    if (state.formulaRefAnchor) return null;
+    if (state.editorSelectionStart !== state.editorSelectionEnd) return null;
+
+    const help = getFormulaSignatureHelpResult();
+    if (!help) return null;
+
+    const activeIndex = resolveFormulaSignatureOptionIndex(
+      state.editValue,
+      help,
+      state.formulaSignatureOptionIndex,
+    );
+    if (activeIndex === null || help.activeParameterIndex === null) return null;
+
+    const options = help.signature.parameters[help.activeParameterIndex]?.options ?? [];
+    if (options.length === 0) return null;
+
+    return {
+      help,
+      options,
+      activeIndex,
+    };
+  };
+
   return {
     // Compose current document, session, and interaction state explicitly.
     ...composeStoreState(),
     showClipboardOverlay: false,
     formulaAutocompleteIndex: -1,
+    formulaSignatureOptionIndex: -1,
 
     // Delegate every action to engine
     setCellInput: (row, col, input) => {
@@ -787,7 +836,7 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     startEditing: (initialValue?) => {
       session.startEditing(initialValue);
       interaction.focusEditor();
-      resetFormulaAutocomplete();
+      resetFormulaAssist();
       hideClipboardOverlay();
     },
     setEditValue: (value) => {
@@ -800,7 +849,7 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
         return;
       }
       session.setEditorSelection(pos, pos);
-      resetFormulaAutocomplete();
+      resetFormulaAssist();
       hideClipboardOverlay();
     },
     setEditorSelection: (start, end, preserveFormulaAutocomplete = false) => {
@@ -811,33 +860,44 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
       }
       session.setEditorSelection(start, nextEnd);
       if (!preserveFormulaAutocomplete) {
-        resetFormulaAutocomplete();
+        resetFormulaAssist();
+      } else {
+        resetFormulaSignatureOptions();
       }
       hideClipboardOverlay();
     },
     commitEdit: () => {
       session.commitEdit();
-      resetFormulaAutocomplete();
+      resetFormulaAssist();
       hideClipboardOverlay();
     },
     cancelEdit: () => {
       session.cancelEdit();
-      resetFormulaAutocomplete();
+      resetFormulaAssist();
       hideClipboardOverlay();
     },
     focusGrid: () => interaction.focusGrid(),
     focusEditor: (start, end) => {
       interaction.focusEditor(start, end);
-      resetFormulaAutocomplete();
+      resetFormulaAssist();
       hideClipboardOverlay();
     },
     insertText: (text) => {
       session.insertText(text);
-      resetFormulaAutocomplete();
+      resetFormulaAssist();
       hideClipboardOverlay();
     },
     setFormulaAutocompleteIndex: (index) => {
-      set({ formulaAutocompleteIndex: Math.max(0, index) });
+      set({
+        formulaAutocompleteIndex: Math.max(0, index),
+        formulaSignatureOptionIndex: -1,
+      });
+    },
+    setFormulaSignatureOptionIndex: (index) => {
+      set({
+        formulaSignatureOptionIndex: Math.max(0, index),
+        formulaAutocompleteIndex: -1,
+      });
     },
     applyFormulaAutocomplete: (index) => {
       const result = getFormulaAutocompleteResult();
@@ -856,35 +916,74 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
       const applied = applyFormulaAutocompleteSuggestion(_get().editValue, suggestion, result);
       session.setEditValue(applied.value);
       session.setEditorSelection(applied.cursor, applied.cursor);
-      resetFormulaAutocomplete();
+      resetFormulaAssist();
+      hideClipboardOverlay();
+      return true;
+    },
+    applyFormulaSignatureOption: (value) => {
+      const help = getFormulaSignatureHelpResult();
+      if (!help || help.activeParameterIndex === null) return false;
+
+      const activeParameter = help.signature.parameters[help.activeParameterIndex];
+      if (!activeParameter?.options?.some((option) => option.value === value)) {
+        return false;
+      }
+
+      const applied = applyFormulaSignatureOption(_get().editValue, help, value);
+      session.setEditValue(applied.value);
+      session.setEditorSelection(applied.cursor, applied.cursor);
+      resetFormulaAssist();
       hideClipboardOverlay();
       return true;
     },
     dismissFormulaAutocomplete: () => {
-      set({ formulaAutocompleteIndex: -1 });
+      resetFormulaAutocomplete();
     },
     handleFormulaAutocompleteKey: (input) => {
       const result = getFormulaAutocompleteResult();
-      if (!result || result.suggestions.length === 0) return false;
+      if (result && result.suggestions.length > 0) {
+        switch (input.key) {
+          case "ArrowDown":
+            set((state) => ({
+              formulaAutocompleteIndex: (state.formulaAutocompleteIndex + 1) % result.suggestions.length,
+            }));
+            return true;
+          case "ArrowUp":
+            set((state) => ({
+              formulaAutocompleteIndex:
+                (state.formulaAutocompleteIndex + result.suggestions.length - 1) % result.suggestions.length,
+            }));
+            return true;
+          case "Enter":
+          case "Tab":
+            return _get().applyFormulaAutocomplete();
+          case "Escape":
+            _get().dismissFormulaAutocomplete();
+            return true;
+          default:
+            return false;
+        }
+      }
+
+      const optionState = getFormulaSignatureOptionState();
+      if (!optionState) return false;
 
       switch (input.key) {
         case "ArrowDown":
-          set((state) => ({
-            formulaAutocompleteIndex: (state.formulaAutocompleteIndex + 1) % result.suggestions.length,
-          }));
+          _get().setFormulaSignatureOptionIndex(
+            (optionState.activeIndex + 1) % optionState.options.length,
+          );
           return true;
         case "ArrowUp":
-          set((state) => ({
-            formulaAutocompleteIndex:
-              (state.formulaAutocompleteIndex + result.suggestions.length - 1) % result.suggestions.length,
-          }));
+          _get().setFormulaSignatureOptionIndex(
+            (optionState.activeIndex + optionState.options.length - 1) % optionState.options.length,
+          );
           return true;
         case "Enter":
         case "Tab":
-          return _get().applyFormulaAutocomplete();
-        case "Escape":
-          _get().dismissFormulaAutocomplete();
-          return true;
+          return _get().applyFormulaSignatureOption(
+            optionState.options[optionState.activeIndex]?.value ?? "",
+          );
         default:
           return false;
       }
@@ -892,7 +991,7 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     handleGridKey: (input) => {
       const handled = interaction.handleGridKey(input);
       if (handled) {
-        resetFormulaAutocomplete();
+        resetFormulaAssist();
         if (!shouldPreserveClipboardOverlayForGridKey(input)) {
           hideClipboardOverlay();
         }
@@ -902,7 +1001,7 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     handleEditorKey: (input, surface) => {
       const handled = interaction.handleEditorKey(input, surface);
       if (handled) {
-        resetFormulaAutocomplete();
+        resetFormulaAssist();
         hideClipboardOverlay();
       }
       return handled;
@@ -915,7 +1014,7 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     doubleClickCell: (coord) => {
       session.doubleClickCell(coord);
       interaction.focusEditor();
-      resetFormulaAutocomplete();
+      resetFormulaAssist();
       hideClipboardOverlay();
     },
 
@@ -923,22 +1022,22 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     isAtRefInsertPoint: () => session.isAtRefInsertPoint(),
     insertFormulaRef: (coord) => {
       session.insertFormulaRef(coord);
-      resetFormulaAutocomplete();
+      resetFormulaAssist();
       hideClipboardOverlay();
     },
     extendFormulaRef: (coord) => {
       session.extendFormulaRef(coord);
-      resetFormulaAutocomplete();
+      resetFormulaAssist();
       hideClipboardOverlay();
     },
     moveFormulaRef: (dRow, dCol, extend) => {
       session.moveFormulaRef(dRow, dCol, extend);
-      resetFormulaAutocomplete();
+      resetFormulaAssist();
       hideClipboardOverlay();
     },
     finishFormulaRef: () => {
       session.finishFormulaRef();
-      resetFormulaAutocomplete();
+      resetFormulaAssist();
       hideClipboardOverlay();
     },
 

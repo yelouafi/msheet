@@ -19,9 +19,20 @@ export interface FormulaFunctionParameter {
   signatureId?: string;
 }
 
+export type FormulaFunctionSignatureOptionAnnotation =
+  | "ignore_hidden_rows";
+
+export interface FormulaFunctionSignatureParameterOption {
+  value: string;
+  label?: string;
+  functionId?: string;
+  annotation?: FormulaFunctionSignatureOptionAnnotation;
+}
+
 export interface FormulaFunctionSignatureParameter {
   id: string;
   optional?: boolean;
+  options?: readonly FormulaFunctionSignatureParameterOption[];
 }
 
 export interface FormulaFunctionSignature {

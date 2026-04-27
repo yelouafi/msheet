@@ -1,5 +1,6 @@
 import type {
   FormulaFunctionSignature,
+  FormulaFunctionSignatureParameterOption,
   FormulaFunctionSignatureParameter,
 } from "./function-definition";
 
@@ -20,6 +21,68 @@ function signature(
     : { parameters, repeatableParameterStart };
 }
 
+function option(
+  value: string,
+  config: Omit<FormulaFunctionSignatureParameterOption, "value"> = {},
+): FormulaFunctionSignatureParameterOption {
+  return { value, ...config };
+}
+
+function functionOption(
+  value: string,
+  functionId: string,
+  annotation?: FormulaFunctionSignatureParameterOption["annotation"],
+): FormulaFunctionSignatureParameterOption {
+  return option(value, { functionId, annotation });
+}
+
+const SUBTOTAL_FUNCTION_OPTIONS: readonly FormulaFunctionSignatureParameterOption[] = [
+  functionOption("1", "average"),
+  functionOption("2", "count"),
+  functionOption("3", "counta"),
+  functionOption("4", "max"),
+  functionOption("5", "min"),
+  functionOption("6", "product"),
+  functionOption("7", "stdev_s"),
+  functionOption("8", "stdev_p"),
+  functionOption("9", "sum"),
+  functionOption("10", "var_s"),
+  functionOption("11", "var_p"),
+  functionOption("101", "average", "ignore_hidden_rows"),
+  functionOption("102", "count", "ignore_hidden_rows"),
+  functionOption("103", "counta", "ignore_hidden_rows"),
+  functionOption("104", "max", "ignore_hidden_rows"),
+  functionOption("105", "min", "ignore_hidden_rows"),
+  functionOption("106", "product", "ignore_hidden_rows"),
+  functionOption("107", "stdev_s", "ignore_hidden_rows"),
+  functionOption("108", "stdev_p", "ignore_hidden_rows"),
+  functionOption("109", "sum", "ignore_hidden_rows"),
+  functionOption("110", "var_s", "ignore_hidden_rows"),
+  functionOption("111", "var_p", "ignore_hidden_rows"),
+];
+
+const AGGREGATE_FUNCTION_OPTIONS: readonly FormulaFunctionSignatureParameterOption[] = [
+  functionOption("1", "average"),
+  functionOption("2", "count"),
+  functionOption("3", "counta"),
+  functionOption("4", "max"),
+  functionOption("5", "min"),
+  functionOption("6", "product"),
+  functionOption("7", "stdev_s"),
+  functionOption("8", "stdev_p"),
+  functionOption("9", "sum"),
+  functionOption("10", "var_s"),
+  functionOption("11", "var_p"),
+  functionOption("12", "median"),
+  functionOption("13", "mode.sngl"),
+  functionOption("14", "large"),
+  functionOption("15", "small"),
+  functionOption("16", "PERCENTILE.INC"),
+  functionOption("17", "QUARTILE.INC"),
+  option("18", { label: "PERCENTILE.EXC" }),
+  option("19", { label: "QUARTILE.EXC" }),
+];
+
 const FUNCTION_SIGNATURES_BY_ID: Readonly<Record<string, FormulaFunctionSignature>> = {
   address: signature([
     required("row_num"),
@@ -29,7 +92,7 @@ const FUNCTION_SIGNATURES_BY_ID: Readonly<Record<string, FormulaFunctionSignatur
     optional("sheet_text"),
   ]),
   aggregate: signature([
-    required("function_num"),
+    { id: "function_num", options: AGGREGATE_FUNCTION_OPTIONS },
     required("options"),
     required("ref1"),
     optional("ref2"),
@@ -154,7 +217,11 @@ const FUNCTION_SIGNATURES_BY_ID: Readonly<Record<string, FormulaFunctionSignatur
   search: signature([required("find_text"), required("within_text"), optional("start_num")]),
   second: signature([required("serial_number")]),
   small: signature([required("array"), required("k")]),
-  subtotal: signature([required("function_num"), required("ref1"), optional("ref2")], 2),
+  subtotal: signature([
+    { id: "function_num", options: SUBTOTAL_FUNCTION_OPTIONS },
+    required("ref1"),
+    optional("ref2"),
+  ], 2),
   sum: signature([required("number1"), optional("number2")], 1),
   sumif: signature([required("range"), required("criteria"), optional("sum_range")]),
   sumifs: signature(

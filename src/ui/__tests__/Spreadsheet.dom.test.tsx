@@ -356,6 +356,10 @@ function getFormulaSignatureHelp() {
   return within(document.body).getByRole("note", { name: "Function signature" }) as HTMLDivElement;
 }
 
+function getFormulaSignatureOptions() {
+  return within(getFormulaSignatureHelp()).getByTestId("formula-signature-options") as HTMLDivElement;
+}
+
 function getColumnResizeHandle(container: HTMLElement, col: number) {
   return within(container).getByTestId(`column-resize-handle-${col}`) as HTMLDivElement;
 }
@@ -2078,6 +2082,86 @@ describe("Spreadsheet DOM interactions", () => {
         within(getFormulaSignatureHelp()).getByTestId("formula-signature-parameter-1").getAttribute("aria-current"),
       ).toBe("true");
     });
+  });
+
+  it("shows enum-style signature options and inserts the selected value in the formula bar", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const formulaBarInput = getFormulaBarInput(container);
+
+    await user.click(formulaBarInput);
+    await user.keyboard("=subtotal(");
+
+    await waitFor(() => {
+      expect(getFormulaSignatureOptions()).toBeInstanceOf(HTMLDivElement);
+    });
+
+    const sumOption = within(getFormulaSignatureOptions()).getByTestId("formula-signature-option-9");
+    expect(sumOption.textContent).toContain("SUM");
+
+    await user.click(sumOption);
+
+    await waitFor(() => {
+      expect(formulaBarInput.value).toBe("=subtotal(9");
+    });
+  });
+
+  it("navigates enum-style signature options with the keyboard in the formula bar", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const formulaBarInput = getFormulaBarInput(container);
+
+    await user.click(formulaBarInput);
+    await user.keyboard("=subtotal(");
+
+    await waitFor(() => {
+      expect(getFormulaSignatureOptions()).toBeInstanceOf(HTMLDivElement);
+    });
+
+    const getOption = (value: string) =>
+      within(getFormulaSignatureOptions()).getByTestId(`formula-signature-option-${value}`);
+
+    expect(getOption("1").getAttribute("aria-selected")).toBe("true");
+
+    await user.keyboard("{ArrowDown}");
+    await waitFor(() => {
+      expect(getOption("2").getAttribute("aria-selected")).toBe("true");
+      expect(useSpreadsheetStore.getState().formulaSignatureOptionIndex).toBe(1);
+    });
+
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(formulaBarInput.value).toBe("=subtotal(2");
+    });
+    expect(document.activeElement).toBe(formulaBarInput);
+  });
+
+  it("uses tab to apply enum-style signature options while editing in-cell", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const grid = getGrid(container);
+
+    grid.focus();
+    await user.keyboard("=subtotal(");
+
+    await waitFor(() => {
+      expect(getFormulaSignatureOptions()).toBeInstanceOf(HTMLDivElement);
+    });
+
+    const editor = within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement;
+
+    await user.keyboard("{ArrowDown}");
+    await waitFor(() => {
+      expect(
+        within(getFormulaSignatureOptions()).getByTestId("formula-signature-option-2").getAttribute("aria-selected"),
+      ).toBe("true");
+    });
+
+    await user.keyboard("{Tab}");
+    await waitFor(() => {
+      expect(editor.value).toBe("=subtotal(2");
+    });
+    expect(document.activeElement).toBe(editor);
   });
 
   it("redisplays formulas and signature help with semicolon separators in decimal-comma mode", async () => {

@@ -885,6 +885,87 @@ function largeAggregate(
   return ctx.numeric.fromNumber(sorted[k - 1]);
 }
 
+function smallAggregate(
+  dataArgs: ASTNode[],
+  k: number,
+  ctx: AggregateEvalContext,
+  evaluate: AggregateEvaluate,
+  options: AggregateTraversalOptions = {},
+): CellValue {
+  if (k < 1) return new SpreadsheetError(ErrorType.NUM);
+  const nums = collectNumbersForAggregate(dataArgs, ctx, evaluate, options);
+  if (isError(nums)) return nums;
+  if (k > nums.length) return new SpreadsheetError(ErrorType.NUM);
+  const sorted = nums
+    .map((n) => ctx.numeric.toApproxNumber(n))
+    .sort((a, b) => a - b);
+  return ctx.numeric.fromNumber(sorted[k - 1]);
+}
+
+function collectSortedNumbersForAggregate(
+  dataArgs: ASTNode[],
+  ctx: AggregateEvalContext,
+  evaluate: AggregateEvaluate,
+  options: AggregateTraversalOptions = {},
+): number[] | SpreadsheetError {
+  const nums = collectNumbersForAggregate(dataArgs, ctx, evaluate, options);
+  if (isError(nums)) return nums;
+  if (nums.length === 0) return new SpreadsheetError(ErrorType.NUM);
+  return nums
+    .map((n) => ctx.numeric.toApproxNumber(n))
+    .sort((a, b) => a - b);
+}
+
+function percentileInc(sorted: readonly number[], k: number): number {
+  const index = k * (sorted.length - 1);
+  const lo = Math.floor(index);
+  const hi = Math.ceil(index);
+  if (lo === hi) return sorted[lo]!;
+  return sorted[lo]! + ((index - lo) * (sorted[hi]! - sorted[lo]!));
+}
+
+function percentileExc(sorted: readonly number[], k: number): number | SpreadsheetError {
+  if (k <= 0 || k >= 1) return new SpreadsheetError(ErrorType.NUM);
+  if (k <= 1 / (sorted.length + 1) || k >= sorted.length / (sorted.length + 1)) {
+    return new SpreadsheetError(ErrorType.NUM);
+  }
+  const index = (k * (sorted.length + 1)) - 1;
+  const lo = Math.floor(index);
+  const hi = Math.ceil(index);
+  if (lo === hi) return sorted[lo]!;
+  return sorted[lo]! + ((index - lo) * (sorted[hi]! - sorted[lo]!));
+}
+
+function percentileAggregate(
+  dataArgs: ASTNode[],
+  k: number,
+  ctx: AggregateEvalContext,
+  evaluate: AggregateEvaluate,
+  exclusive: boolean,
+  options: AggregateTraversalOptions = {},
+): CellValue {
+  const sorted = collectSortedNumbersForAggregate(dataArgs, ctx, evaluate, options);
+  if (isError(sorted)) return sorted;
+  if (!exclusive && (k < 0 || k > 1)) return new SpreadsheetError(ErrorType.NUM);
+  const percentile = exclusive ? percentileExc(sorted, k) : percentileInc(sorted, k);
+  if (isError(percentile)) return percentile;
+  return ctx.numeric.fromNumber(percentile);
+}
+
+function quartileAggregate(
+  dataArgs: ASTNode[],
+  quart: number,
+  ctx: AggregateEvalContext,
+  evaluate: AggregateEvaluate,
+  exclusive: boolean,
+  options: AggregateTraversalOptions = {},
+): CellValue {
+  if (exclusive ? quart < 1 || quart > 3 : quart < 0 || quart > 4) {
+    return new SpreadsheetError(ErrorType.NUM);
+  }
+  return percentileAggregate(dataArgs, quart / 4, ctx, evaluate, exclusive, options);
+}
+
 function applyAggregateByCode(
   functionNum: number,
   dataArgs: ASTNode[],
@@ -918,17 +999,54 @@ function applyAggregateByCode(
       return varianceAggregate(dataArgs, ctx, evaluate, false, options);
     case 12:
       return medianAggregate(dataArgs, ctx, evaluate, options);
+    case 13:
+      return modeAggregate(dataArgs, ctx, evaluate, options);
     case 14: {
       if (k === null) return new SpreadsheetError(ErrorType.VALUE);
       return largeAggregate(dataArgs, k, ctx, evaluate, options);
+    }
+    case 15: {
+      if (k === null) return new SpreadsheetError(ErrorType.VALUE);
+      return smallAggregate(dataArgs, k, ctx, evaluate, options);
+    }
+    case 16: {
+      if (k === null) return new SpreadsheetError(ErrorType.VALUE);
+      return percentileAggregate(dataArgs, k, ctx, evaluate, false, options);
+    }
+    case 17: {
+      if (k === null) return new SpreadsheetError(ErrorType.VALUE);
+      return quartileAggregate(dataArgs, k, ctx, evaluate, false, options);
+    }
+    case 18: {
+      if (k === null) return new SpreadsheetError(ErrorType.VALUE);
+      return percentileAggregate(dataArgs, k, ctx, evaluate, true, options);
+    }
+    case 19: {
+      if (k === null) return new SpreadsheetError(ErrorType.VALUE);
+      return quartileAggregate(dataArgs, k, ctx, evaluate, true, options);
     }
     default:
       return new SpreadsheetError(ErrorType.VALUE);
   }
 }
 
-// Function numbers that require an additional k argument (e.g. LARGE, SMALL).
-const K_ARG_FUNCTION_NUMS = new Set([14, 15]);
+// Function numbers that require an additional k/quart argument.
+const EXTRA_ARG_FUNCTION_NUMS = new Set([14, 15, 16, 17, 18, 19]);
+
+function getAggregateExtraArg(
+  functionNum: number,
+  arg: ASTNode,
+  ctx: AggregateEvalContext,
+  evaluate: AggregateEvaluate,
+): number | SpreadsheetError {
+  const value = evaluate(arg, ctx);
+  if (functionNum === 16 || functionNum === 18) {
+    const numeric = coerceToNumeric(value, ctx.numeric);
+    if (isError(numeric)) return numeric;
+    return ctx.numeric.toApproxNumber(numeric);
+  }
+  return getCountArg(value, ctx);
+}
 
 function resolveSubtotalFunctionNum(functionNum: number): {
   normalizedFunctionNum: number;
@@ -984,10 +1102,10 @@ function aggregateAggregate(
   };
 
   // k-arg functions: the last argument after the data range(s) is the rank k.
-  if (K_ARG_FUNCTION_NUMS.has(functionNum)) {
-    // Expect at least 4 args: function_num, option, ref, k
+  if (EXTRA_ARG_FUNCTION_NUMS.has(functionNum)) {
+    // Expect at least 4 args: function_num, option, ref, k/quart
     if (args.length < 4) return new SpreadsheetError(ErrorType.VALUE);
-    const kValue = getCountArg(evaluate(args[args.length - 1], ctx), ctx);
+    const kValue = getAggregateExtraArg(functionNum, args[args.length - 1], ctx, evaluate);
     if (isError(kValue)) return kValue;
     const dataArgs = args.slice(2, args.length - 1);
     return applyAggregateByCode(functionNum, dataArgs, kValue, ctx, evaluate, traversalOptions);
@@ -1434,8 +1552,9 @@ function modeAggregate(
   args: ASTNode[],
   ctx: AggregateEvalContext,
   evaluate: AggregateEvaluate,
+  options: AggregateTraversalOptions = {},
 ): CellValue {
-  const nums = collectNumbersForAggregate(args, ctx, evaluate);
+  const nums = collectNumbersForAggregate(args, ctx, evaluate, options);
   if (isError(nums)) return nums;
 
   if (nums.length === 0) return new SpreadsheetError(ErrorType.NA);

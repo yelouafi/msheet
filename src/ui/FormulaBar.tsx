@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useFormulaAutocomplete, useFormulaSignatureHelp } from "../store/selectors";
+import {
+  useFormulaAutocomplete,
+  useFormulaSignatureHelp,
+  useFormulaSignatureOptionIndex,
+} from "../store/selectors";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { cellValueToClipboardText } from "../engine/clipboard";
 import { getLocalizedCellEditorInput } from "../engine/cell-source";
@@ -47,9 +51,12 @@ export function FormulaBar() {
   const setEditorSelection = useSpreadsheetStore((s) => s.setEditorSelection);
   const setFormulaAutocompleteIndex = useSpreadsheetStore((s) => s.setFormulaAutocompleteIndex);
   const applyFormulaAutocomplete = useSpreadsheetStore((s) => s.applyFormulaAutocomplete);
+  const applyFormulaSignatureOption = useSpreadsheetStore((s) => s.applyFormulaSignatureOption);
+  const setFormulaSignatureOptionIndex = useSpreadsheetStore((s) => s.setFormulaSignatureOptionIndex);
   const startEditing = useSpreadsheetStore((s) => s.startEditing);
   const { result: formulaAutocomplete, activeIndex: activeFormulaAutocompleteIndex } = useFormulaAutocomplete();
   const formulaSignatureHelp = useFormulaSignatureHelp();
+  const activeFormulaSignatureOptionIndex = useFormulaSignatureOptionIndex(formulaSignatureHelp);
   const cellData = useSpreadsheetStore((s) => {
     const sheet = s.sheets[s.activeSheetId];
     return sheet?.cells[cellKey(s.selection.activeCell.row, s.selection.activeCell.col)];
@@ -327,7 +334,11 @@ export function FormulaBar() {
         anchorRef={inputRef}
         help={formulaSignatureHelp}
         visible={showSignatureHelp}
+        displayLanguage={displayLanguage}
         argumentSeparator={argumentSeparator}
+        activeOptionIndex={activeFormulaSignatureOptionIndex}
+        onHoverOption={setFormulaSignatureOptionIndex}
+        onSelectOption={applyFormulaSignatureOption}
         preferredPlacement={
           autocompletePlacement === "above"
             ? "below"

@@ -379,7 +379,11 @@ describe("conformity audit: batch 1 aggregates", () => {
     runCases([
       ["returns the max while ignoring errors", { formula: "=AGGREGATE(4,6,A1:A11)", grid: aggregateGrid, expected: 96 }],
       ["returns the third-largest value while ignoring errors", { formula: "=AGGREGATE(14,6,A1:A11,3)", grid: aggregateGrid, expected: 72 }],
-      ["rejects unsupported function_num (SMALL not implemented)", { formula: "=AGGREGATE(15,6,A1:A11)", grid: aggregateGrid, expected: err(ErrorType.VALUE) }],
+      ["returns the third-smallest value while ignoring errors", { formula: "=AGGREGATE(15,6,A1:A11,3)", grid: aggregateGrid, expected: 32 }],
+      ["returns the inclusive percentile while ignoring errors", { formula: "=AGGREGATE(16,6,A1:A11,0.75)", grid: aggregateGrid, expected: 72 }],
+      ["returns the inclusive quartile while ignoring errors", { formula: "=AGGREGATE(17,6,A1:A11,3)", grid: aggregateGrid, expected: 72 }],
+      ["returns the exclusive percentile while ignoring errors", { formula: "=AGGREGATE(18,6,A1:A11,0.75)", grid: aggregateGrid, expected: 76.5 }],
+      ["returns the exclusive quartile while ignoring errors", { formula: "=AGGREGATE(19,6,A1:A11,3)", grid: aggregateGrid, expected: 76.5 }],
       ["rejects out-of-range option argument", { formula: "=AGGREGATE(4,99,A1:A11)", grid: aggregateGrid, expected: err(ErrorType.VALUE) }],
       ["rejects call with missing reference argument", { formula: "=AGGREGATE(4,6)", grid: aggregateGrid, expected: err(ErrorType.VALUE) }],
       ["returns the median across both reference arguments while ignoring errors", { formula: "=AGGREGATE(12,6,A1:A11,B1:B11)", grid: aggregateGrid, expected: 68 }],

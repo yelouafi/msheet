@@ -1,6 +1,8 @@
 import type {
   FormulaFunctionDefinition,
   FormulaFunctionParameter,
+  FormulaFunctionSignatureOptionAnnotation,
+  FormulaFunctionSignatureParameterOption,
   FormulaFunctionSignature,
   FormulaFunctionSignatureParameter,
 } from "./function-definition";
@@ -23,6 +25,7 @@ export interface LocalizedFormulaFunctionSignatureParameter {
   id: string;
   label: string;
   optional: boolean;
+  options?: readonly LocalizedFormulaFunctionSignatureParameterOption[];
 }
 
 export interface LocalizedFormulaFunctionSignature {
@@ -30,6 +33,12 @@ export interface LocalizedFormulaFunctionSignature {
   displayName: string;
   parameters: readonly LocalizedFormulaFunctionSignatureParameter[];
   repeatableParameterStart: number | null;
+}
+
+export interface LocalizedFormulaFunctionSignatureParameterOption {
+  value: string;
+  label: string;
+  annotation?: FormulaFunctionSignatureOptionAnnotation;
 }
 
 const GENERIC_PARAMETER_LABELS: Readonly<
@@ -170,6 +179,24 @@ function synthesizeFunctionSignature(
   };
 }
 
+function localizeParameterOption(
+  option: FormulaFunctionSignatureParameterOption,
+  locale: SupportedFormulaLocale,
+): LocalizedFormulaFunctionSignatureParameterOption {
+  const localizedFunctionLabel = option.functionId
+    ? (
+      getLocalizedFunctionName(option.functionId, locale)
+      ?? getFunctionDefinition(option.functionId)?.canonicalName
+    )
+    : null;
+
+  return {
+    value: option.value,
+    label: option.label ?? localizedFunctionLabel ?? option.value,
+    annotation: option.annotation,
+  };
+}
+
 function localizeParameter(
   parameter: FormulaFunctionSignatureParameter,
   functionId: string,
@@ -187,6 +214,7 @@ function localizeParameter(
     id: parameter.id,
     label: label ?? parameter.id,
     optional: parameter.optional ?? false,
+    options: parameter.options?.map((option) => localizeParameterOption(option, formulaLocale)),
   };
 }
 

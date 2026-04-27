@@ -2,7 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { cellKey } from "../engine/core/cell-address";
 import { resolveFormulaDialect } from "../engine/formula/dialect";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import { useFormulaAutocomplete, useFormulaRefs, useFormulaSignatureHelp } from "../store/selectors";
+import {
+  useFormulaAutocomplete,
+  useFormulaRefs,
+  useFormulaSignatureHelp,
+  useFormulaSignatureOptionIndex,
+} from "../store/selectors";
 import { getFormulaInputParts } from "../engine/formula/input";
 import type { FormulaRef } from "../engine/formula/ref-highlight";
 import {
@@ -80,9 +85,12 @@ export function CellEditor({ layout }: CellEditorProps) {
   const sheets = useSpreadsheetStore((s) => s.sheets);
   const setFormulaAutocompleteIndex = useSpreadsheetStore((s) => s.setFormulaAutocompleteIndex);
   const applyFormulaAutocomplete = useSpreadsheetStore((s) => s.applyFormulaAutocomplete);
+  const applyFormulaSignatureOption = useSpreadsheetStore((s) => s.applyFormulaSignatureOption);
+  const setFormulaSignatureOptionIndex = useSpreadsheetStore((s) => s.setFormulaSignatureOptionIndex);
   const formulaRefs = useFormulaRefs();
   const { result: formulaAutocomplete, activeIndex: activeFormulaAutocompleteIndex } = useFormulaAutocomplete();
   const formulaSignatureHelp = useFormulaSignatureHelp();
+  const activeFormulaSignatureOptionIndex = useFormulaSignatureOptionIndex(formulaSignatureHelp);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [measuredHeight, setMeasuredHeight] = useState<number | null>(null);
   const [measuredWidth, setMeasuredWidth] = useState<number | null>(null);
@@ -357,7 +365,11 @@ export function CellEditor({ layout }: CellEditorProps) {
         anchorRef={inputRef}
         help={formulaSignatureHelp}
         visible={showSignatureHelp}
+        displayLanguage={displayLanguage}
         argumentSeparator={argumentSeparator}
+        activeOptionIndex={activeFormulaSignatureOptionIndex}
+        onHoverOption={setFormulaSignatureOptionIndex}
+        onSelectOption={applyFormulaSignatureOption}
         preferredPlacement={
           autocompletePlacement === "above"
             ? "below"

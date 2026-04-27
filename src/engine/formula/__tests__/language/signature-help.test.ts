@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { getFormulaSignatureHelp } from "../../signature-help";
+import {
+  applyFormulaSignatureOption,
+  getFormulaSignatureHelp,
+  resolveFormulaSignatureOptionIndex,
+} from "../../signature-help";
 
 describe("getFormulaSignatureHelp", () => {
   it("returns the active function after an opening parenthesis", () => {
@@ -100,6 +104,50 @@ describe("getFormulaSignatureHelp", () => {
         ],
       },
     });
+  });
+
+  it("returns argument bounds and enum options for the active parameter", () => {
+    expect(getFormulaSignatureHelp("=SUBTOTAL(10,A1:A3)", 12)).toMatchObject({
+      functionId: "subtotal",
+      argumentIndex: 0,
+      argumentStart: 10,
+      argumentEnd: 12,
+      signature: {
+        parameters: expect.arrayContaining([
+          expect.objectContaining({
+            id: "function_num",
+            options: expect.arrayContaining([
+              expect.objectContaining({ value: "9", label: "SUM" }),
+              expect.objectContaining({ value: "109", label: "SUM", annotation: "ignore_hidden_rows" }),
+            ]),
+          }),
+        ]),
+      },
+    });
+  });
+
+  it("replaces the active argument when a signature option is applied", () => {
+    const help = getFormulaSignatureHelp("=SUBTOTAL(10,A1:A3)", 12);
+    expect(help).not.toBeNull();
+    if (!help) {
+      throw new Error("Expected SUBTOTAL signature help");
+    }
+
+    expect(applyFormulaSignatureOption("=SUBTOTAL(10,A1:A3)", help, "109")).toEqual({
+      value: "=SUBTOTAL(109,A1:A3)",
+      cursor: 13,
+    });
+  });
+
+  it("matches the active option to the current argument value when possible", () => {
+    const help = getFormulaSignatureHelp("=SUBTOTAL(109,A1:A3)", 13);
+    expect(help).not.toBeNull();
+    if (!help) {
+      throw new Error("Expected SUBTOTAL signature help");
+    }
+
+    expect(resolveFormulaSignatureOptionIndex("=SUBTOTAL(109,A1:A3)", help)).toBe(19);
+    expect(resolveFormulaSignatureOptionIndex("=SUBTOTAL(109,A1:A3)", help, 3)).toBe(3);
   });
 
   it("keeps showing the enclosing function when the cursor is at the end of the call", () => {

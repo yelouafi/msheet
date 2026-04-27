@@ -930,6 +930,49 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect((engine.getCellData(sheetId, 1, 1)?.value as SpreadsheetError).type).toBe(ErrorType.NA);
   });
 
+  it("evaluates every AGGREGATE function code", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 1, 0, "2");
+    engine.setCellInput(sheetId, 2, 0, "2");
+    engine.setCellInput(sheetId, 3, 0, "4");
+    engine.setCellInput(sheetId, 4, 0, "5");
+    engine.setCellInput(sheetId, 5, 0, "");
+    engine.setCellInput(sheetId, 6, 0, "hello");
+
+    const expectations = [
+      [1, 2.8],
+      [2, 5],
+      [3, 6],
+      [4, 5],
+      [5, 1],
+      [6, 80],
+      [7, Math.sqrt(2.7)],
+      [8, Math.sqrt(2.16)],
+      [9, 14],
+      [10, 2.7],
+      [11, 2.16],
+      [12, 2],
+      [13, 2],
+      [14, 4, 2],
+      [15, 2, 2],
+      [16, 4, 0.75],
+      [17, 4, 3],
+      [18, 4.5, 0.75],
+      [19, 4.5, 3],
+    ] as const;
+
+    for (const [index, [functionNum, , extraArg]] of expectations.entries()) {
+      const formula = extraArg === undefined
+        ? `=AGGREGATE(${functionNum},6,A1:A7)`
+        : `=AGGREGATE(${functionNum},6,A1:A7,${extraArg})`;
+      engine.setCellInput(sheetId, index, 1, formula);
+    }
+
+    for (const [index, [, expected]] of expectations.entries()) {
+      expect(cellValue(engine, sheetId, index, 1)).toBeCloseTo(expected);
+    }
+  });
+
   it("evaluates every SUBTOTAL function code and 100-series variant", () => {
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 1, 0, "2");
@@ -996,6 +1039,9 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 3, 1)).toBe(10);
     expect(cellValue(engine, sheetId, 0, 2)).toBeCloseTo(7 / 3);
     expect(cellValue(engine, sheetId, 1, 2)).toBeCloseTo(4.5);
+
+    engine.setCellInput(sheetId, 2, 2, "=AGGREGATE(15,5,A1:A4,2)");
+    expect(cellValue(engine, sheetId, 2, 2)).toBe(4);
   });
 
   it("recalculates SUBTOTAL when range filters and color filters update visibility", () => {

@@ -10,6 +10,7 @@ import {
 import { getFormulaExpression } from "../engine/formula/input";
 import {
   getFormulaSignatureHelp,
+  resolveFormulaSignatureOptionIndex,
   type FormulaSignatureHelpResult,
 } from "../engine/formula/signature-help";
 import { extractFormulaRefs, FormulaRef } from "../engine/formula/ref-highlight";
@@ -352,6 +353,16 @@ export function useFormulaSignatureHelp(): FormulaSignatureHelpResult | null {
   }
 
   return prevRef.current.result;
+}
+
+export function useFormulaSignatureOptionIndex(
+  help: FormulaSignatureHelpResult | null,
+): number {
+  const editValue = useSpreadsheetStore((s) => s.editValue);
+  const rawIndex = useSpreadsheetStore((s) => s.formulaSignatureOptionIndex);
+
+  if (!help) return -1;
+  return resolveFormulaSignatureOptionIndex(editValue, help, rawIndex) ?? -1;
 }
 
 // Encodes edge info as a bitmask: top=1, bottom=2, left=4, right=8, in_range=16

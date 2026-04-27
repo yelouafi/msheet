@@ -112,6 +112,25 @@ describe("function signatures", () => {
     expect(formatLocalizedFunctionSignature(signature)).toBe("LARGE(array, k)");
   });
 
+  it("exposes localized enum-style parameter options for aggregate codes", () => {
+    const signature = getLocalizedFunctionSignature("subtotal", "fr-FR");
+    expect(signature).not.toBeNull();
+    if (!signature) {
+      throw new Error("Expected SUBTOTAL signature metadata");
+    }
+
+    expect(signature.parameters[0]?.options?.slice(0, 3)).toEqual([
+      { value: "1", label: "MOYENNE", annotation: undefined },
+      { value: "2", label: "NB", annotation: undefined },
+      { value: "3", label: "NBVAL", annotation: undefined },
+    ]);
+    expect(signature.parameters[0]?.options?.find((option) => option.value === "109")).toEqual({
+      value: "109",
+      label: "SOMME",
+      annotation: "ignore_hidden_rows",
+    });
+  });
+
   it("does not synthesize signatures for internal helper-only functions", () => {
     expect(getLocalizedFunctionSignature("rank.eq.vectorized", "en-US")).toBeNull();
   });

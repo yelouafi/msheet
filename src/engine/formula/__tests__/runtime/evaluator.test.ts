@@ -3961,6 +3961,46 @@ describe("evaluator", () => {
       expect((result as SpreadsheetError).type).toBe(ErrorType.NA);
     });
 
+    it("AGGREGATE dispatches to every supported function code", () => {
+      const cells = {
+        "0,0": 1,
+        "1,0": 2,
+        "2,0": 2,
+        "3,0": 4,
+        "4,0": 5,
+        "5,0": null,
+        "6,0": "hello",
+      };
+      const expectations = [
+        [1, 2.8],
+        [2, 5],
+        [3, 6],
+        [4, 5],
+        [5, 1],
+        [6, 80],
+        [7, Math.sqrt(2.7)],
+        [8, Math.sqrt(2.16)],
+        [9, 14],
+        [10, 2.7],
+        [11, 2.16],
+        [12, 2],
+        [13, 2],
+        [14, 4, 2],
+        [15, 2, 2],
+        [16, 4, 0.75],
+        [17, 4, 3],
+        [18, 4.5, 0.75],
+        [19, 4.5, 3],
+      ] as const;
+
+      for (const [functionNum, expected, extraArg] of expectations) {
+        const formula = extraArg === undefined
+          ? `AGGREGATE(${functionNum}, 6, A1:A7)`
+          : `AGGREGATE(${functionNum}, 6, A1:A7, ${extraArg})`;
+        expect(evalFormula(formula, cells)).toBeCloseTo(expected);
+      }
+    });
+
     it("SUBTOTAL and AGGREGATE can ignore nested aggregate formulas inside references", () => {
       const cells = {
         "0,0": 1,
@@ -3996,6 +4036,7 @@ describe("evaluator", () => {
       expect(evalFormula("SUBTOTAL(10, A1:A4)", cells, {}, visibility)).toBeCloseTo(7 / 3);
       expect(evalFormula("SUBTOTAL(110, A1:A4)", cells, {}, visibility)).toBeCloseTo(4.5);
       expect(evalFormula("AGGREGATE(9, 5, A1:A4)", cells, {}, visibility)).toBe(5);
+      expect(evalFormula("AGGREGATE(15, 5, A1:A4, 2)", cells, {}, visibility)).toBe(4);
       expect(evalFormula("AGGREGATE(9, 4, A1:A4)", cells, {}, visibility)).toBe(10);
     });
 

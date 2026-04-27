@@ -143,6 +143,8 @@ export type UiMessageKey =
   | "autocomplete.function"
   | "autocomplete.name"
   | "autocomplete.suggestions"
+  | "signature.options"
+  | "signature.option.ignoreHiddenRows"
   | "contextMenu.cellActions"
   | "contextMenu.rowActions"
   | "contextMenu.columnActions"
@@ -365,6 +367,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "autocomplete.function": "Function",
     "autocomplete.name": "Name",
     "autocomplete.suggestions": "Formula suggestions",
+    "signature.options": "Argument options",
+    "signature.option.ignoreHiddenRows": "ignore hidden rows",
     "contextMenu.cellActions": "Cell actions",
     "contextMenu.rowActions": "Row actions",
     "contextMenu.columnActions": "Column actions",
@@ -584,6 +588,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "autocomplete.function": "Fonction",
     "autocomplete.name": "Nom",
     "autocomplete.suggestions": "Suggestions de formules",
+    "signature.options": "Options d'argument",
+    "signature.option.ignoreHiddenRows": "ignorer les lignes masquees",
     "contextMenu.cellActions": "Actions de cellule",
     "contextMenu.rowActions": "Actions de ligne",
     "contextMenu.columnActions": "Actions de colonne",
