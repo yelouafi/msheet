@@ -52,6 +52,16 @@ export type WorksheetFilterLeafCriterion =
       value: number;
     }
   | {
+      type:
+        | "dateEquals"
+        | "dateNotEquals"
+        | "dateBefore"
+        | "dateOnOrBefore"
+        | "dateAfter"
+        | "dateOnOrAfter";
+      value: number;
+    }
+  | {
       type: "color";
       target: WorksheetColorTarget;
       color?: string;

@@ -1,13 +1,14 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { cellKey, colToLetter } from "../engine/core/cell-address";
-import type { CellData, WorksheetFilterCriterion } from "../engine/core/types";
+import type { CellData, Worksheet, WorksheetFilterCriterion } from "../engine/core/types";
 import {
   criterionForCell,
   getCellColorValue,
   getWorksheetFilterCriterionKey,
 } from "../engine/filters";
 import { getCellLayoutRect, type GridLayoutMetrics, type GridWindow } from "../engine/layout";
-import { normalizeBounds } from "../engine/merge-model";
+import { normalizeBounds, type RectBounds } from "../engine/merge-model";
+import { isNumericValue } from "../engine/numeric";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { FilterIcon } from "./icons";
 import {
@@ -61,6 +62,13 @@ function inferTypeFromCriterion(criterion: WorksheetFilterCriterion | undefined)
   if (!criterion) return null;
 
   switch (criterion.type) {
+    case "dateEquals":
+    case "dateNotEquals":
+    case "dateBefore":
+    case "dateOnOrBefore":
+    case "dateAfter":
+    case "dateOnOrAfter":
+      return "date";
     case "greaterThan":
     case "greaterThanOrEqual":
     case "lessThan":
@@ -84,11 +92,10 @@ function inferTypeFromCriterion(criterion: WorksheetFilterCriterion | undefined)
         .map((child) => inferTypeFromCriterion(child))
         .filter((value): value is FilterColumnValueType => value !== null);
       if (childTypes.length === 0) return null;
-      return childTypes.every((type) => type === "number")
-        ? "number"
-        : childTypes.every((type) => type === "boolean")
-          ? "boolean"
-          : "text";
+      if (childTypes.every((type) => type === "date")) return "date";
+      if (childTypes.every((type) => type === "number")) return "number";
+      if (childTypes.every((type) => type === "boolean")) return "boolean";
+      return "text";
     }
     case "blank":
     case "nonBlank":
@@ -104,10 +111,71 @@ function inferTypeFromCriterion(criterion: WorksheetFilterCriterion | undefined)
   }
 }
 
+function isNumericCellValue(cell: CellData | undefined): boolean {
+  const value = cell?.value ?? null;
+  return typeof value === "number" || isNumericValue(value);
+}
+
+function isDateCell(cell: CellData | undefined): boolean {
+  return (
+    cell?.source?.kind === "temporal"
+    && cell.source.temporalKind !== "time"
+    && isNumericCellValue(cell)
+  );
+}
+
+function inferColumnValueTypeFromCells(
+  sheet: Worksheet | undefined,
+  bounds: RectBounds | null,
+  col: number | undefined,
+): FilterColumnValueType | null {
+  if (!sheet || !bounds || col === undefined) return null;
+
+  let dateCount = 0;
+  let numberCount = 0;
+  let booleanCount = 0;
+  let textCount = 0;
+
+  for (let row = bounds.topLeft.row + 1; row <= bounds.bottomRight.row; row += 1) {
+    const cell = sheet.cells[cellKey(row, col)];
+    const value = cell?.value ?? null;
+    if (value === null || value === "") continue;
+
+    if (isDateCell(cell)) {
+      dateCount += 1;
+    } else if (typeof value === "boolean") {
+      booleanCount += 1;
+    } else if (isNumericCellValue(cell)) {
+      numberCount += 1;
+    } else {
+      textCount += 1;
+    }
+  }
+
+  if (dateCount > 0 && numberCount === 0 && booleanCount === 0 && textCount === 0) {
+    return "date";
+  }
+  if (numberCount > 0 && dateCount === 0 && booleanCount === 0 && textCount === 0) {
+    return "number";
+  }
+  if (booleanCount > 0 && dateCount === 0 && numberCount === 0 && textCount === 0) {
+    return "boolean";
+  }
+  return null;
+}
+
 function inferColumnValueType(
+  sheet: Worksheet | undefined,
+  bounds: RectBounds | null,
+  col: number | undefined,
   options: FilterHeaderOption[],
   activeCriterion: WorksheetFilterCriterion | undefined,
 ): FilterColumnValueType {
+  const cellType = inferColumnValueTypeFromCells(sheet, bounds, col);
+  if (cellType) {
+    return cellType;
+  }
+
   const criterionType = inferTypeFromCriterion(activeCriterion);
   if (criterionType) {
     return criterionType;
@@ -236,8 +304,8 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
     ? sheet.filters.sort
     : undefined;
   const columnValueType = useMemo(
-    () => inferColumnValueType(menuOptions, activeCriterion),
-    [activeCriterion, menuOptions],
+    () => inferColumnValueType(sheet, filterBounds, menu?.col, menuOptions, activeCriterion),
+    [activeCriterion, filterBounds, menu?.col, menuOptions, sheet],
   );
 
   const menuColorOptions = useMemo(() => {

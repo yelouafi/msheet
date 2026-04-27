@@ -1405,6 +1405,142 @@ test("adapts filter condition operators to a numeric column in a real browser", 
   }
 }, 20_000);
 
+test("adapts filter condition operators to a date column in a real browser", async () => {
+  await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+
+    await view.evaluate(`(() => {
+      localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
+
+      const raw = localStorage.getItem('msheet-data');
+      const data = raw
+        ? JSON.parse(raw)
+        : {
+            sheets: {
+              sheet_1: {
+                id: 'sheet_1',
+                name: 'Sheet1',
+                cells: {},
+                borderEdges: {},
+                merges: {},
+                columnWidths: {},
+                rowHeights: {},
+              },
+            },
+            sheetOrder: ['sheet_1'],
+          };
+      const sheetId = data.sheetOrder?.[0];
+      if (!sheetId || !data.sheets?.[sheetId]) {
+        throw new Error('Missing default sheet');
+      }
+
+      const dateSerial = (year, month, day) =>
+        (Date.UTC(year, month - 1, day) - Date.UTC(1899, 11, 30)) / 86400000;
+
+      data.locale = 'en-US';
+      data.dateOrderPreference = 'mdy';
+      data.sheets[sheetId].cells['0,0'] = { input: 'Due', value: 'Due' };
+      data.sheets[sheetId].cells['1,0'] = {
+        input: '1/1/2024',
+        value: dateSerial(2024, 1, 1),
+        source: { kind: 'temporal', temporalKind: 'date' },
+      };
+      data.sheets[sheetId].cells['2,0'] = {
+        input: '1/2/2024',
+        value: dateSerial(2024, 1, 2),
+        source: { kind: 'temporal', temporalKind: 'date' },
+      };
+      data.sheets[sheetId].cells['3,0'] = {
+        input: '1/3/2024',
+        value: dateSerial(2024, 1, 3),
+        source: { kind: 'temporal', temporalKind: 'date' },
+      };
+      data.sheets[sheetId].filters = {
+        range: {
+          start: { row: 0, col: 0 },
+          end: { row: 3, col: 0 },
+        },
+        criteria: {},
+      };
+      data.sheets[sheetId].filteredRows = {};
+      localStorage.setItem('msheet-data', JSON.stringify(data));
+    })()`);
+
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="filter-header-button-0"]'))`,
+      "true",
+    );
+
+    await view.click('[data-testid="filter-header-button-0"]');
+    await waitForExpression(
+      view,
+      `(() => {
+        const operator = document.querySelector('[data-testid="filter-header-menu-condition-0-operator"]');
+        if (!(operator instanceof HTMLSelectElement)) {
+          return 'false';
+        }
+        const values = [...operator.options].map((option) => option.value);
+        const labels = [...operator.options].map((option) => option.textContent?.trim() ?? '');
+        return String(
+          values.includes('dateAfter')
+          && values.includes('dateBefore')
+          && values.includes('dateEquals')
+          && labels.includes('After')
+          && labels.includes('On Date')
+          && !values.includes('greaterThan')
+          && !values.includes('beginsWith')
+        );
+      })()`,
+      "true",
+    );
+
+    await view.evaluate(`(() => {
+      const operator = document.querySelector('[data-testid="filter-header-menu-condition-0-operator"]');
+      if (!(operator instanceof HTMLSelectElement)) {
+        throw new Error('Missing date operator select');
+      }
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+      descriptor?.set?.call(operator, 'dateAfter');
+      operator.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await view.evaluate(`(() => {
+      const input = document.querySelector('[data-testid="filter-header-menu-condition-0-value"]');
+      if (!(input instanceof HTMLInputElement)) {
+        throw new Error('Missing date condition input');
+      }
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+      descriptor?.set?.call(input, '1/2/2024');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+
+    await waitForExpression(
+      view,
+      `(() => {
+        const button = document.querySelector('[data-testid="filter-header-button-0"]');
+        return String(button instanceof HTMLButtonElement && button.dataset.filtered === 'true');
+      })()`,
+      "true",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-filter-date-column-failure");
+    throw new Error(
+      `Bun WebView date filter menu test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("resolves collapsed hidden-column borders from the visible owner in a real browser", async () => {
   await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
 

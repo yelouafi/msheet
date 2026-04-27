@@ -182,6 +182,7 @@ export type UiMessageKey =
   | "filterMenu.filterByColorOption"
   | "filterMenu.chooseOne"
   | "filterMenu.valuePlaceholder"
+  | "filterMenu.datePlaceholder"
   | "filterMenu.and"
   | "filterMenu.or"
   | "filterMenu.autoApply"
@@ -190,6 +191,12 @@ export type UiMessageKey =
   | "filterMenu.selectAllCheckbox"
   | "filterMenu.equals"
   | "filterMenu.doesNotEqual"
+  | "filterMenu.onDate"
+  | "filterMenu.notOnDate"
+  | "filterMenu.beforeDate"
+  | "filterMenu.onOrBeforeDate"
+  | "filterMenu.afterDate"
+  | "filterMenu.onOrAfterDate"
   | "filterMenu.greaterThan"
   | "filterMenu.greaterThanOrEqual"
   | "filterMenu.lessThan"
@@ -397,6 +404,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "filterMenu.filterByColorOption": "Use {{kind}} {{color}}",
     "filterMenu.chooseOne": "Choose One",
     "filterMenu.valuePlaceholder": "Value",
+    "filterMenu.datePlaceholder": "Date",
     "filterMenu.and": "And",
     "filterMenu.or": "Or",
     "filterMenu.autoApply": "Auto Apply",
@@ -405,6 +413,12 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "filterMenu.selectAllCheckbox": "(Select All)",
     "filterMenu.equals": "Equals",
     "filterMenu.doesNotEqual": "Does Not Equal",
+    "filterMenu.onDate": "On Date",
+    "filterMenu.notOnDate": "Not On Date",
+    "filterMenu.beforeDate": "Before",
+    "filterMenu.onOrBeforeDate": "On Or Before",
+    "filterMenu.afterDate": "After",
+    "filterMenu.onOrAfterDate": "On Or After",
     "filterMenu.greaterThan": "Greater Than",
     "filterMenu.greaterThanOrEqual": "Greater Than Or Equal",
     "filterMenu.lessThan": "Less Than",
@@ -609,6 +623,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "filterMenu.filterByColorOption": "Utiliser {{kind}} {{color}}",
     "filterMenu.chooseOne": "Choisir",
     "filterMenu.valuePlaceholder": "Valeur",
+    "filterMenu.datePlaceholder": "Date",
     "filterMenu.and": "Et",
     "filterMenu.or": "Ou",
     "filterMenu.autoApply": "Application auto",
@@ -617,6 +632,12 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "filterMenu.selectAllCheckbox": "(Tout sélectionner)",
     "filterMenu.equals": "Égale",
     "filterMenu.doesNotEqual": "Différente de",
+    "filterMenu.onDate": "À cette date",
+    "filterMenu.notOnDate": "Pas à cette date",
+    "filterMenu.beforeDate": "Avant",
+    "filterMenu.onOrBeforeDate": "Le ou avant",
+    "filterMenu.afterDate": "Après",
+    "filterMenu.onOrAfterDate": "Le ou après",
     "filterMenu.greaterThan": "Supérieure à",
     "filterMenu.greaterThanOrEqual": "Supérieure ou égale à",
     "filterMenu.lessThan": "Inférieure à",

@@ -5479,6 +5479,60 @@ describe("SpreadsheetEngine document commands", () => {
     expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 1: true, 3: true });
   });
 
+  it("evaluates date-specific range filter criteria by calendar day", () => {
+    const jan1 = buildDateSerial(2024, 1, 1);
+    const jan2 = buildDateSerial(2024, 1, 2);
+    const jan3 = buildDateSerial(2024, 1, 3);
+
+    engine.setCellInput(sheetId, 0, 0, "Due");
+    engine.setCellInput(sheetId, 1, 0, "2024-01-01");
+    engine.setCellInput(sheetId, 2, 0, "2024-01-02");
+    engine.setCellInput(sheetId, 3, 0, "2024-01-02 15:00");
+    engine.setCellInput(sheetId, 4, 0, "2024-01-03");
+    engine.setCellInput(sheetId, 5, 0, "pending");
+
+    expect(cellValue(engine, sheetId, 1, 0)).toBe(jan1);
+    expect(cellValue(engine, sheetId, 2, 0)).toBe(jan2);
+    expect(cellValue(engine, sheetId, 4, 0)).toBe(jan3);
+
+    const bounds = {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 5, col: 0 },
+    };
+
+    expect(engine.applyRangeFilter(
+      sheetId,
+      bounds,
+      { 0: { type: "dateEquals", value: jan2 } },
+    )).toBe(true);
+    expect(engine.getState().sheets[sheetId].filters?.criteria[0]).toEqual({
+      type: "dateEquals",
+      value: jan2,
+    });
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 1: true, 4: true, 5: true });
+
+    expect(engine.applyRangeFilter(
+      sheetId,
+      bounds,
+      { 0: { type: "dateBefore", value: jan2 } },
+    )).toBe(true);
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true, 3: true, 4: true, 5: true });
+
+    expect(engine.applyRangeFilter(
+      sheetId,
+      bounds,
+      { 0: { type: "dateAfter", value: jan2 } },
+    )).toBe(true);
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 1: true, 2: true, 3: true, 5: true });
+
+    expect(engine.applyRangeFilter(
+      sheetId,
+      bounds,
+      { 0: { type: "dateNotEquals", value: jan2 } },
+    )).toBe(true);
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true, 3: true });
+  });
+
   it("adds, removes, and renames sheets", () => {
     const secondSheetId = engine.addSheet();
     expect(engine.getState().sheetOrder).toHaveLength(2);

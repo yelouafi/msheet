@@ -1775,6 +1775,12 @@ export class SpreadsheetEngine {
       case "greaterThanOrEqual":
       case "lessThan":
       case "lessThanOrEqual":
+      case "dateEquals":
+      case "dateNotEquals":
+      case "dateBefore":
+      case "dateOnOrBefore":
+      case "dateAfter":
+      case "dateOnOrAfter":
         return Number.isFinite(criterion.value)
           ? { type: criterion.type, value: criterion.value }
           : null;

@@ -19,10 +19,16 @@ import type {
   WorksheetFilterValue,
 } from "../engine/core/types";
 import {
+  getWorksheetFilterValueKey,
   getWorksheetFilterCriterionKey,
   worksheetFilterCriteriaEqual,
 } from "../engine/filters";
 import { resolveBooleanLiteral } from "../engine/formula/localization";
+import {
+  formatTemporalInput,
+  parseTemporalInput,
+  type DateOrderPreference,
+} from "../engine/temporal";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   CheckIcon,
@@ -41,11 +47,17 @@ const MENU_OWNER_ID = "filter-header-menu";
 
 type DraftMode = "values" | "conditions" | "color";
 type ConditionRelation = "and" | "or";
-export type FilterColumnValueType = "text" | "number" | "boolean";
+export type FilterColumnValueType = "text" | "number" | "date" | "boolean";
 type ConditionOperatorKey =
   | "chooseOne"
   | "equals"
   | "notEquals"
+  | "dateEquals"
+  | "dateNotEquals"
+  | "dateBefore"
+  | "dateOnOrBefore"
+  | "dateAfter"
+  | "dateOnOrAfter"
   | "beginsWith"
   | "notBeginsWith"
   | "endsWith"
@@ -64,7 +76,14 @@ type NumericConditionOperator = Extract<
   ConditionOperatorKey,
   "greaterThan" | "greaterThanOrEqual" | "lessThan" | "lessThanOrEqual"
 >;
-type TextualConditionOperator = Exclude<SupportedConditionOperator, EmptyConditionOperator | NumericConditionOperator>;
+type DateConditionOperator = Extract<
+  ConditionOperatorKey,
+  "dateEquals" | "dateNotEquals" | "dateBefore" | "dateOnOrBefore" | "dateAfter" | "dateOnOrAfter"
+>;
+type TextualConditionOperator = Exclude<
+  SupportedConditionOperator,
+  EmptyConditionOperator | NumericConditionOperator | DateConditionOperator
+>;
 
 interface ConditionDraft {
   operator: ConditionOperatorKey;
@@ -134,6 +153,16 @@ const NUMBER_CONDITION_OPERATORS: SupportedConditionOperator[] = [
   "blank",
   "nonBlank",
 ];
+const DATE_CONDITION_OPERATORS: SupportedConditionOperator[] = [
+  "dateEquals",
+  "dateNotEquals",
+  "dateAfter",
+  "dateOnOrAfter",
+  "dateBefore",
+  "dateOnOrBefore",
+  "blank",
+  "nonBlank",
+];
 const BOOLEAN_CONDITION_OPERATORS: SupportedConditionOperator[] = [
   "equals",
   "notEquals",
@@ -147,9 +176,23 @@ const NUMERIC_CONDITION_OPERATORS = new Set<ConditionOperatorKey>([
   "lessThan",
   "lessThanOrEqual",
 ]);
+const DATE_CONDITION_OPERATOR_TYPES = new Set<ConditionOperatorKey>([
+  "dateEquals",
+  "dateNotEquals",
+  "dateBefore",
+  "dateOnOrBefore",
+  "dateAfter",
+  "dateOnOrAfter",
+]);
 const SUPPORTED_CONDITION_TYPES = new Set<ConditionOperatorKey>([
   "equals",
   "notEquals",
+  "dateEquals",
+  "dateNotEquals",
+  "dateBefore",
+  "dateOnOrBefore",
+  "dateAfter",
+  "dateOnOrAfter",
   "beginsWith",
   "notBeginsWith",
   "endsWith",
@@ -168,6 +211,8 @@ function getConditionOperators(columnValueType: FilterColumnValueType): Supporte
   switch (columnValueType) {
     case "number":
       return NUMBER_CONDITION_OPERATORS;
+    case "date":
+      return DATE_CONDITION_OPERATORS;
     case "boolean":
       return BOOLEAN_CONDITION_OPERATORS;
     default:
@@ -179,6 +224,10 @@ function conditionOperatorNeedsValue(operator: ConditionOperatorKey): boolean {
   return operator !== "chooseOne" && !VALUELESS_CONDITION_OPERATORS.has(operator);
 }
 
+function getDefaultConditionValueOperator(columnValueType: FilterColumnValueType): SupportedConditionOperator {
+  return columnValueType === "date" ? "dateEquals" : "equals";
+}
+
 function getConditionOperatorLabel(
   t: ReturnType<typeof useUiStrings>["t"],
   operator: SupportedConditionOperator,
@@ -188,6 +237,18 @@ function getConditionOperatorLabel(
       return t("filterMenu.equals");
     case "notEquals":
       return t("filterMenu.doesNotEqual");
+    case "dateEquals":
+      return t("filterMenu.onDate");
+    case "dateNotEquals":
+      return t("filterMenu.notOnDate");
+    case "dateBefore":
+      return t("filterMenu.beforeDate");
+    case "dateOnOrBefore":
+      return t("filterMenu.onOrBeforeDate");
+    case "dateAfter":
+      return t("filterMenu.afterDate");
+    case "dateOnOrAfter":
+      return t("filterMenu.onOrAfterDate");
     case "beginsWith":
       return t("filterMenu.beginsWith");
     case "notBeginsWith":
@@ -340,20 +401,86 @@ function isSupportedConditionCriterion(
   return SUPPORTED_CONDITION_TYPES.has(criterion.type as ConditionOperatorKey);
 }
 
-function draftFromCriterion(criterion: WorksheetFilterCriterion | undefined): ConditionDraft {
+function dateOperatorFromNumericCriterion(
+  criterion: WorksheetFilterLeafCriterion,
+): DateConditionOperator | null {
+  switch (criterion.type) {
+    case "equals":
+      return typeof criterion.value === "number" ? "dateEquals" : null;
+    case "notEquals":
+      return typeof criterion.value === "number" ? "dateNotEquals" : null;
+    case "lessThan":
+      return "dateBefore";
+    case "lessThanOrEqual":
+      return "dateOnOrBefore";
+    case "greaterThan":
+      return "dateAfter";
+    case "greaterThanOrEqual":
+      return "dateOnOrAfter";
+    default:
+      return null;
+  }
+}
+
+function optionLabelForCriterionValue(
+  options: FilterHeaderOption[],
+  value: WorksheetFilterValue,
+): string | null {
+  const valueKey = getWorksheetFilterValueKey(value);
+  const option = options.find((item) =>
+    item.criterion.type === "equals"
+    && getWorksheetFilterValueKey(item.criterion.value) === valueKey);
+  return option?.label ?? null;
+}
+
+function formatConditionDraftValue(
+  criterion: WorksheetFilterLeafCriterion,
+  options: FilterHeaderOption[],
+  columnValueType: FilterColumnValueType,
+  locale: string,
+  dateOrderPreference: DateOrderPreference,
+): string {
+  if (!("value" in criterion)) return "";
+  if (columnValueType === "date" && typeof criterion.value === "number") {
+    return optionLabelForCriterionValue(options, criterion.value)
+      ?? formatTemporalInput(criterion.value, "date", locale, dateOrderPreference);
+  }
+  return String(criterion.value);
+}
+
+function draftFromCriterion(
+  criterion: WorksheetFilterCriterion | undefined,
+  options: FilterHeaderOption[],
+  columnValueType: FilterColumnValueType,
+  locale: string,
+  dateOrderPreference: DateOrderPreference,
+): ConditionDraft {
   if (!criterion || !isSupportedConditionCriterion(criterion)) {
     return { ...EMPTY_CONDITION };
   }
 
+  const dateOperator = columnValueType === "date"
+    ? dateOperatorFromNumericCriterion(criterion)
+    : null;
+
   return {
-    operator: criterion.type,
-    value: "value" in criterion ? String(criterion.value) : "",
+    operator: dateOperator ?? criterion.type,
+    value: formatConditionDraftValue(
+      criterion,
+      options,
+      columnValueType,
+      locale,
+      dateOrderPreference,
+    ),
   };
 }
 
 function getInitialDraftState(
   options: FilterHeaderOption[],
   filterColorOptions: FilterHeaderColorOption[],
+  columnValueType: FilterColumnValueType,
+  locale: string,
+  dateOrderPreference: DateOrderPreference,
   activeCriterion?: WorksheetFilterCriterion,
 ): FilterDraftState {
   const selectedKeys = getInitialSelection(options, activeCriterion);
@@ -371,8 +498,20 @@ function getInitialDraftState(
   }
 
   if (activeCriterion?.type === "compound") {
-    const firstCondition = draftFromCriterion(activeCriterion.criteria[0]);
-    const secondCondition = draftFromCriterion(activeCriterion.criteria[1]);
+    const firstCondition = draftFromCriterion(
+      activeCriterion.criteria[0],
+      options,
+      columnValueType,
+      locale,
+      dateOrderPreference,
+    );
+    const secondCondition = draftFromCriterion(
+      activeCriterion.criteria[1],
+      options,
+      columnValueType,
+      locale,
+      dateOrderPreference,
+    );
     if (firstCondition.operator !== "chooseOne" && secondCondition.operator !== "chooseOne") {
       return {
         mode: "conditions",
@@ -385,11 +524,21 @@ function getInitialDraftState(
     }
   }
 
-  if (activeCriterion && isSupportedConditionCriterion(activeCriterion) && activeCriterion.type !== "equals") {
+  if (
+    activeCriterion
+    && isSupportedConditionCriterion(activeCriterion)
+    && (activeCriterion.type !== "equals" || columnValueType === "date")
+  ) {
     return {
       mode: "conditions",
       relation: "and",
-      firstCondition: draftFromCriterion(activeCriterion),
+      firstCondition: draftFromCriterion(
+        activeCriterion,
+        options,
+        columnValueType,
+        locale,
+        dateOrderPreference,
+      ),
       secondCondition: { ...EMPTY_CONDITION },
       selectedKeys,
       selectedFilterColorKey: "",
@@ -410,6 +559,8 @@ function buildLeafCriterionFromCondition(
   draft: ConditionDraft,
   options: FilterHeaderOption[],
   columnValueType: FilterColumnValueType,
+  locale: string,
+  dateOrderPreference: DateOrderPreference,
   decimalSeparator: string,
   thousandsSeparator: string,
 ): WorksheetFilterLeafCriterion | null | undefined {
@@ -423,10 +574,22 @@ function buildLeafCriterionFromCondition(
     draft,
     options,
     columnValueType,
+    locale,
+    dateOrderPreference,
     decimalSeparator,
     thousandsSeparator,
   );
   if (value === undefined) return undefined;
+
+  if (DATE_CONDITION_OPERATOR_TYPES.has(draft.operator)) {
+    if (typeof value !== "number") {
+      return undefined;
+    }
+    return {
+      type: draft.operator as DateConditionOperator,
+      value,
+    };
+  }
 
   if (NUMERIC_CONDITION_OPERATORS.has(draft.operator)) {
     if (typeof value !== "number") {
@@ -454,6 +617,8 @@ function buildCriterionFromConditions(
   relation: ConditionRelation,
   options: FilterHeaderOption[],
   columnValueType: FilterColumnValueType,
+  locale: string,
+  dateOrderPreference: DateOrderPreference,
   decimalSeparator: string,
   thousandsSeparator: string,
 ): WorksheetFilterCriterion | null | undefined {
@@ -461,6 +626,8 @@ function buildCriterionFromConditions(
     firstCondition,
     options,
     columnValueType,
+    locale,
+    dateOrderPreference,
     decimalSeparator,
     thousandsSeparator,
   );
@@ -468,6 +635,8 @@ function buildCriterionFromConditions(
     secondCondition,
     options,
     columnValueType,
+    locale,
+    dateOrderPreference,
     decimalSeparator,
     thousandsSeparator,
   );
@@ -555,6 +724,8 @@ function resolveConditionCriterionValue(
   draft: ConditionDraft,
   options: FilterHeaderOption[],
   columnValueType: FilterColumnValueType,
+  locale: string,
+  dateOrderPreference: DateOrderPreference,
   decimalSeparator: string,
   thousandsSeparator: string,
 ): WorksheetFilterValue | undefined {
@@ -564,6 +735,16 @@ function resolveConditionCriterionValue(
   }
 
   const exactMatchValue = getExactMatchCriterionValue(options, rawValue);
+  if (DATE_CONDITION_OPERATOR_TYPES.has(draft.operator)) {
+    if (typeof exactMatchValue === "number") {
+      return exactMatchValue;
+    }
+    const temporal = parseTemporalInput(rawValue, locale, dateOrderPreference);
+    return temporal && temporal.kind !== "time"
+      ? temporal.serialNumber
+      : undefined;
+  }
+
   if (NUMERIC_CONDITION_OPERATORS.has(draft.operator)) {
     if (typeof exactMatchValue === "number") {
       return exactMatchValue;
@@ -767,6 +948,8 @@ export function FilterHeaderMenu({
   onClose,
 }: FilterHeaderMenuProps) {
   const { t } = useUiStrings();
+  const locale = useSpreadsheetStore((s) => s.locale);
+  const dateOrderPreference = useSpreadsheetStore((s) => s.dateOrderPreference);
   const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
   const thousandsSeparator = useSpreadsheetStore((s) => s.thousandsSeparator);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -774,8 +957,15 @@ export function FilterHeaderMenu({
   const selectAllRef = useRef<HTMLInputElement>(null);
   const valueListId = useId();
   const initialDraftState = useMemo(
-    () => getInitialDraftState(options, filterColorOptions, activeCriterion),
-    [activeCriterion, filterColorOptions, options],
+    () => getInitialDraftState(
+      options,
+      filterColorOptions,
+      columnValueType,
+      locale,
+      dateOrderPreference,
+      activeCriterion,
+    ),
+    [activeCriterion, columnValueType, dateOrderPreference, filterColorOptions, locale, options],
   );
   const [position, setPosition] = useState({ left: x, top: y });
   const [search, setSearch] = useState("");
@@ -875,15 +1065,19 @@ export function FilterHeaderMenu({
             relation,
             options,
             columnValueType,
+            locale,
+            dateOrderPreference,
             decimalSeparator,
             thousandsSeparator,
           )
         : buildCriterionFromSelectedColor(filterColorOptions, selectedFilterColorKey)
   ), [
     columnValueType,
+    dateOrderPreference,
     decimalSeparator,
     filterColorOptions,
     firstCondition,
+    locale,
     mode,
     options,
     relation,
@@ -1263,12 +1457,18 @@ export function FilterHeaderMenu({
               data-testid="filter-header-menu-condition-0-value"
               aria-label={t("filterMenu.valueLabel", { label: columnLabel })}
               list={valueListId}
-              placeholder={firstConditionNeedsValue ? t("filterMenu.valuePlaceholder") : ""}
+              placeholder={firstConditionNeedsValue
+                ? columnValueType === "date"
+                  ? t("filterMenu.datePlaceholder")
+                  : t("filterMenu.valuePlaceholder")
+                : ""}
               disabled={!firstConditionNeedsValue}
               value={firstCondition.value}
               onChange={(event) => {
                 updateCondition(0, {
-                  operator: firstCondition.operator === "chooseOne" ? "equals" : firstCondition.operator,
+                  operator: firstCondition.operator === "chooseOne"
+                    ? getDefaultConditionValueOperator(columnValueType)
+                    : firstCondition.operator,
                   value: event.target.value,
                 });
               }}
@@ -1332,12 +1532,18 @@ export function FilterHeaderMenu({
                   data-testid="filter-header-menu-condition-1-value"
                   aria-label={t("filterMenu.valueLabel", { label: columnLabel })}
                   list={valueListId}
-                  placeholder={secondConditionNeedsValue ? t("filterMenu.valuePlaceholder") : ""}
+                  placeholder={secondConditionNeedsValue
+                    ? columnValueType === "date"
+                      ? t("filterMenu.datePlaceholder")
+                      : t("filterMenu.valuePlaceholder")
+                    : ""}
                   disabled={!secondConditionNeedsValue}
                   value={secondCondition.value}
                   onChange={(event) => {
                     updateCondition(1, {
-                      operator: secondCondition.operator === "chooseOne" ? "equals" : secondCondition.operator,
+                      operator: secondCondition.operator === "chooseOne"
+                        ? getDefaultConditionValueOperator(columnValueType)
+                        : secondCondition.operator,
                       value: event.target.value,
                     });
                   }}

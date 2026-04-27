@@ -123,6 +123,12 @@ export function getWorksheetFilterCriterionKey(criterion: WorksheetFilterCriteri
     case "greaterThanOrEqual":
     case "lessThan":
     case "lessThanOrEqual":
+    case "dateEquals":
+    case "dateNotEquals":
+    case "dateBefore":
+    case "dateOnOrBefore":
+    case "dateAfter":
+    case "dateOnOrAfter":
       return `${criterion.type}:${criterion.value}`;
     case "color":
       return `color:${criterion.target}:${criterion.color ? normalizeWorksheetColor(criterion.color) : "default"}`;
@@ -210,6 +216,18 @@ function matchesLeafCriterion(cell: CellData | undefined, criterion: WorksheetFi
       return compareNumberCriterion(value, criterion.value, (left, right) => left < right);
     case "lessThanOrEqual":
       return compareNumberCriterion(value, criterion.value, (left, right) => left <= right);
+    case "dateEquals":
+      return dateEqualsCriterionValue(value, criterion.value);
+    case "dateNotEquals":
+      return !dateEqualsCriterionValue(value, criterion.value);
+    case "dateBefore":
+      return compareDateCriterion(value, criterion.value, (left, right) => left < right);
+    case "dateOnOrBefore":
+      return compareDateCriterion(value, criterion.value, (left, right) => left <= right);
+    case "dateAfter":
+      return compareDateCriterion(value, criterion.value, (left, right) => left > right);
+    case "dateOnOrAfter":
+      return compareDateCriterion(value, criterion.value, (left, right) => left >= right);
     case "color":
       return getCellColorValue(cell, criterion.target) === normalizeWorksheetColor(criterion.color);
   }
@@ -239,6 +257,33 @@ function compareNumberCriterion(
 ): boolean {
   const numeric = valueToNumber(value);
   return numeric !== null && compare(numeric, criterionValue);
+}
+
+function valueToDateDay(value: CellValue): number | null {
+  const numeric = valueToNumber(value);
+  if (numeric === null || !Number.isFinite(numeric)) return null;
+  return Math.floor(numeric);
+}
+
+function criterionDateDay(criterionValue: number): number | null {
+  if (!Number.isFinite(criterionValue)) return null;
+  return Math.floor(criterionValue);
+}
+
+function dateEqualsCriterionValue(value: CellValue, criterionValue: number): boolean {
+  const day = valueToDateDay(value);
+  const criterionDay = criterionDateDay(criterionValue);
+  return day !== null && criterionDay !== null && day === criterionDay;
+}
+
+function compareDateCriterion(
+  value: CellValue,
+  criterionValue: number,
+  compare: (left: number, right: number) => boolean,
+): boolean {
+  const day = valueToDateDay(value);
+  const criterionDay = criterionDateDay(criterionValue);
+  return day !== null && criterionDay !== null && compare(day, criterionDay);
 }
 
 function valueToNumber(value: CellValue): number | null {
