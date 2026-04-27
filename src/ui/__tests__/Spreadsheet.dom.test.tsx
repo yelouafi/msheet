@@ -1112,6 +1112,80 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("supports keyboard navigation inside the filter header menu", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "en" });
+    mockGridLayout();
+
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Status");
+      store.setCellInput(1, 0, "Open");
+      store.setCellInput(2, 0, "Closed");
+      store.setCellInput(3, 0, "Pending");
+      store.setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
+    });
+
+    rightClickCell(container, 1, 0);
+    const menu = within(document.body).getByRole("menu", { name: "Cell actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+
+    await waitFor(() => {
+      expect(within(container).getByTestId("filter-header-button-0")).toBeTruthy();
+    });
+
+    const trigger = within(container).getByTestId("filter-header-button-0");
+    await user.click(trigger);
+    const filterDialog = within(document.body).getByRole("dialog", { name: "Filter Status" });
+    const search = within(filterDialog).getByRole("textbox", { name: "Search values for Status" });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(search);
+    });
+
+    await user.keyboard("{ArrowDown}");
+    const selectAll = within(filterDialog).getByTestId("filter-header-menu-select-all-checkbox");
+    expect(document.activeElement).toBe(selectAll);
+
+    await user.keyboard("{ArrowDown}");
+    const closed = within(filterDialog).getByRole("checkbox", { name: "Closed" }) as HTMLInputElement;
+    expect(document.activeElement).toBe(closed);
+
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(closed.checked).toBe(false);
+      expect(useSpreadsheetStore.getState().getActiveSheet().filters?.criteria[0]).toEqual({
+        type: "oneOf",
+        values: ["Open", "Pending"],
+        includeBlank: undefined,
+      });
+    });
+
+    await user.keyboard("{ArrowUp}");
+    expect(document.activeElement).toBe(selectAll);
+
+    await user.keyboard("{Home}");
+    const ascending = within(filterDialog).getByRole("button", { name: "Ascending" });
+    expect(document.activeElement).toBe(ascending);
+
+    await user.keyboard("{End}");
+    const clearFilter = within(filterDialog).getByRole("button", { name: "Clear Filter" });
+    expect(document.activeElement).toBe(clearFilter);
+
+    fireEvent.keyDown(clearFilter, { key: "Tab" });
+    expect(document.activeElement).toBe(ascending);
+
+    fireEvent.keyDown(ascending, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(clearFilter);
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(within(document.body).queryByRole("dialog", { name: "Filter Status" })).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+    });
+  });
+
   it("auto-applies compound text filters from the header button menu", async () => {
     const user = userEvent.setup();
     resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "en" });
@@ -1231,6 +1305,64 @@ describe("Spreadsheet DOM interactions", () => {
         color: "#34a853",
       });
       expect(sheet.filteredRows).toEqual({ 2: true });
+    });
+  });
+
+  it("opens nested filter color menus with the keyboard", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "en" });
+    mockGridLayout();
+
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Status");
+      store.setCellInput(1, 0, "P1");
+      store.setCellInput(2, 0, "P2");
+      store.setCellInput(3, 0, "P3");
+
+      store.setSelection({ row: 1, col: 0 }, { row: 1, col: 0 });
+      store.formatSelectedCells({ bgColor: "#34A853" });
+      store.setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
+    });
+
+    rightClickCell(container, 1, 0);
+    const menu = within(document.body).getByRole("menu", { name: "Cell actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+
+    await waitFor(() => {
+      expect(within(container).getByTestId("filter-header-button-0")).toBeTruthy();
+    });
+
+    await user.click(within(container).getByTestId("filter-header-button-0"));
+    const filterDialog = within(document.body).getByRole("dialog", { name: "Filter Status" });
+    const filterColorTrigger = within(filterDialog).getByTestId("filter-header-menu-filter-color");
+    filterColorTrigger.focus();
+
+    fireEvent.keyDown(filterColorTrigger, { key: "Enter" });
+    const bgTarget = within(document.body).getByTestId("filter-header-menu-filter-color-target-bgColor");
+    await waitFor(() => {
+      expect(within(document.body).getByTestId("filter-header-menu-filter-color-menu")).toBeTruthy();
+      expect(document.activeElement).toBe(bgTarget);
+    });
+
+    await user.keyboard("{ArrowRight}");
+    const colorOption = within(document.body).getByTestId("filter-header-menu-filter-color-option-bgColor-34a853");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(colorOption);
+    });
+
+    await user.keyboard("{ArrowLeft}");
+    await waitFor(() => {
+      expect(within(document.body).queryByTestId("filter-header-menu-filter-color-target-bgColor-menu")).toBeNull();
+      expect(document.activeElement).toBe(bgTarget);
+    });
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(within(document.body).queryByTestId("filter-header-menu-filter-color-menu")).toBeNull();
+      expect(document.activeElement).toBe(filterColorTrigger);
     });
   });
 

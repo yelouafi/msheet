@@ -930,6 +930,38 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect((engine.getCellData(sheetId, 1, 1)?.value as SpreadsheetError).type).toBe(ErrorType.NA);
   });
 
+  it("evaluates every SUBTOTAL function code and 100-series variant", () => {
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 1, 0, "2");
+    engine.setCellInput(sheetId, 2, 0, "3");
+    engine.setCellInput(sheetId, 3, 0, "");
+    engine.setCellInput(sheetId, 4, 0, "hello");
+
+    const expectations = [
+      [1, 2],
+      [2, 3],
+      [3, 4],
+      [4, 3],
+      [5, 1],
+      [6, 6],
+      [7, 1],
+      [8, Math.sqrt(2 / 3)],
+      [9, 6],
+      [10, 1],
+      [11, 2 / 3],
+    ] as const;
+
+    for (const [index, [functionNum]] of expectations.entries()) {
+      engine.setCellInput(sheetId, index, 1, `=SUBTOTAL(${functionNum},A1:A5)`);
+      engine.setCellInput(sheetId, index, 2, `=SUBTOTAL(${functionNum + 100},A1:A5)`);
+    }
+
+    for (const [index, [, expected]] of expectations.entries()) {
+      expect(cellValue(engine, sheetId, index, 1)).toBeCloseTo(expected);
+      expect(cellValue(engine, sheetId, index, 2)).toBeCloseTo(expected);
+    }
+  });
+
   it("recalculates SUBTOTAL and AGGREGATE when rows are hidden or filtered", () => {
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 1, 0, "2");
@@ -939,23 +971,31 @@ describe("SpreadsheetEngine cell evaluation", () => {
     engine.setCellInput(sheetId, 1, 1, "=SUBTOTAL(109,A1:A4)");
     engine.setCellInput(sheetId, 2, 1, "=AGGREGATE(9,5,A1:A4)");
     engine.setCellInput(sheetId, 3, 1, "=AGGREGATE(9,4,A1:A4)");
+    engine.setCellInput(sheetId, 0, 2, "=SUBTOTAL(10,A1:A4)");
+    engine.setCellInput(sheetId, 1, 2, "=SUBTOTAL(110,A1:A4)");
 
     expect(cellValue(engine, sheetId, 0, 1)).toBe(10);
     expect(cellValue(engine, sheetId, 1, 1)).toBe(10);
     expect(cellValue(engine, sheetId, 2, 1)).toBe(10);
     expect(cellValue(engine, sheetId, 3, 1)).toBe(10);
+    expect(cellValue(engine, sheetId, 0, 2)).toBeCloseTo(5 / 3);
+    expect(cellValue(engine, sheetId, 1, 2)).toBeCloseTo(5 / 3);
 
     expect(engine.hideRows(sheetId, 1)).toBe(true);
     expect(cellValue(engine, sheetId, 0, 1)).toBe(10);
     expect(cellValue(engine, sheetId, 1, 1)).toBe(8);
     expect(cellValue(engine, sheetId, 2, 1)).toBe(8);
     expect(cellValue(engine, sheetId, 3, 1)).toBe(10);
+    expect(cellValue(engine, sheetId, 0, 2)).toBeCloseTo(5 / 3);
+    expect(cellValue(engine, sheetId, 1, 2)).toBeCloseTo(7 / 3);
 
     expect(engine.setFilteredRows(sheetId, [2])).toBe(true);
     expect(cellValue(engine, sheetId, 0, 1)).toBe(7);
     expect(cellValue(engine, sheetId, 1, 1)).toBe(5);
     expect(cellValue(engine, sheetId, 2, 1)).toBe(5);
     expect(cellValue(engine, sheetId, 3, 1)).toBe(10);
+    expect(cellValue(engine, sheetId, 0, 2)).toBeCloseTo(7 / 3);
+    expect(cellValue(engine, sheetId, 1, 2)).toBeCloseTo(4.5);
   });
 
   it("recalculates SUBTOTAL when range filters and color filters update visibility", () => {

@@ -3929,11 +3929,24 @@ describe("evaluator", () => {
         "3,0": null,
         "4,0": "hello",
       };
-      expect(evalFormula("SUBTOTAL(9, A1:A5)", cells)).toBe(6);
-      expect(evalFormula("SUBTOTAL(1, A1:A3)", cells)).toBe(2);
-      expect(evalFormula("SUBTOTAL(2, A1:A5)", cells)).toBe(3);
-      expect(evalFormula("SUBTOTAL(3, A1:A5)", cells)).toBe(4);
-      expect(evalFormula("SUBTOTAL(109, A1:A5)", cells)).toBe(6);
+      const expectations = [
+        [1, 2],
+        [2, 3],
+        [3, 4],
+        [4, 3],
+        [5, 1],
+        [6, 6],
+        [7, 1],
+        [8, Math.sqrt(2 / 3)],
+        [9, 6],
+        [10, 1],
+        [11, 2 / 3],
+      ] as const;
+
+      for (const [functionNum, expected] of expectations) {
+        expect(evalFormula(`SUBTOTAL(${functionNum}, A1:A5)`, cells)).toBeCloseTo(expected);
+        expect(evalFormula(`SUBTOTAL(${functionNum + 100}, A1:A5)`, cells)).toBeCloseTo(expected);
+      }
     });
 
     it("AGGREGATE can ignore errors for supported functions", () => {
@@ -3978,6 +3991,10 @@ describe("evaluator", () => {
 
       expect(evalFormula("SUBTOTAL(9, A1:A4)", cells, {}, visibility)).toBe(7);
       expect(evalFormula("SUBTOTAL(109, A1:A4)", cells, {}, visibility)).toBe(5);
+      expect(evalFormula("SUBTOTAL(7, A1:A4)", cells, {}, visibility)).toBeCloseTo(Math.sqrt(7 / 3));
+      expect(evalFormula("SUBTOTAL(107, A1:A4)", cells, {}, visibility)).toBeCloseTo(Math.sqrt(4.5));
+      expect(evalFormula("SUBTOTAL(10, A1:A4)", cells, {}, visibility)).toBeCloseTo(7 / 3);
+      expect(evalFormula("SUBTOTAL(110, A1:A4)", cells, {}, visibility)).toBeCloseTo(4.5);
       expect(evalFormula("AGGREGATE(9, 5, A1:A4)", cells, {}, visibility)).toBe(5);
       expect(evalFormula("AGGREGATE(9, 4, A1:A4)", cells, {}, visibility)).toBe(10);
     });

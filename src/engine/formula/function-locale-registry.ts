@@ -126,6 +126,19 @@ export function getFunctionParseNames(
   ));
 }
 
+export function getFunctionLocaleParameterIds(
+  functionId: string,
+): string[] {
+  const localizedEntries = FUNCTION_LOCALE_ENTRIES.get(functionId);
+  if (!localizedEntries) return [];
+
+  return Array.from(new Set(
+    Object.values(localizedEntries).flatMap((entry) => (
+      entry?.parameters ? Object.keys(entry.parameters) : []
+    )),
+  ));
+}
+
 for (const bundle of BUILTIN_FORMULA_FUNCTION_LOCALE_BUNDLES) {
   registerFunctionLocaleBundle(bundle);
 }

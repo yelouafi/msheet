@@ -87,6 +87,21 @@ describe("getFormulaSignatureHelp", () => {
     });
   });
 
+  it("surfaces synthesized signatures for fixed-arity functions", () => {
+    expect(getFormulaSignatureHelp("=ROUND(1,", 9)).toMatchObject({
+      functionId: "round",
+      argumentIndex: 1,
+      activeParameterIndex: 1,
+      signature: {
+        displayName: "ROUND",
+        parameters: [
+          { label: "number" },
+          { label: "num_digits" },
+        ],
+      },
+    });
+  });
+
   it("keeps showing the enclosing function when the cursor is at the end of the call", () => {
     expect(getFormulaSignatureHelp("=SUM(A1)", 8)).toMatchObject({
       functionId: "sum",

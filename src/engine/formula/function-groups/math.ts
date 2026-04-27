@@ -394,6 +394,16 @@ function defineVectorizedMathFunction(
   return defineVectorizedFormulaFunction<MathEvalContext>(definition, implementation);
 }
 
+function mergeSignatureIds(
+  parameters: readonly FormulaFunctionParameter[],
+  signatureIds: readonly string[],
+): FormulaFunctionParameter[] {
+  return parameters.map((parameter, index) => ({
+    ...parameter,
+    signatureId: parameter.signatureId ?? signatureIds[index],
+  }));
+}
+
 function defineUnaryNumericMathFunction(
   definition: MathFunctionBase,
   implementation: (value: NumericValue, ctx: MathEvalContext) => CellValue,
@@ -401,7 +411,7 @@ function defineUnaryNumericMathFunction(
   return defineVectorizedMathFunction(
     {
       ...definition,
-      parameters: [{ kind: "numeric" }],
+      parameters: [{ kind: "numeric", signatureId: "number" }],
     },
     ([value], ctx) => implementation(value as NumericValue, ctx),
   );
@@ -414,7 +424,7 @@ function defineUnaryApproxMathFunction(
   return defineVectorizedMathFunction(
     {
       ...definition,
-      parameters: [{ kind: "approx-number" }],
+      parameters: [{ kind: "approx-number", signatureId: "number" }],
     },
     ([value], ctx) => implementation(value as number, ctx),
   );
@@ -427,7 +437,7 @@ function defineUnaryNonNegativeTruncatedMathFunction(
   return defineVectorizedMathFunction(
     {
       ...definition,
-      parameters: [{ kind: "non-negative-truncated" }],
+      parameters: [{ kind: "non-negative-truncated", signatureId: "number" }],
     },
     ([value], ctx) => implementation(value as number, ctx),
   );
@@ -502,10 +512,12 @@ function defineBinaryApproxDigitsMathFunction(
   return defineVectorizedMathFunction(
     {
       ...definition,
-      parameters: definition.parameters ?? [
-        { kind: "approx-number" },
-        { kind: "count" },
-      ],
+      parameters: definition.parameters
+        ? mergeSignatureIds(definition.parameters, ["number", "num_digits"])
+        : [
+            { kind: "approx-number", signatureId: "number" },
+            { kind: "count", signatureId: "num_digits" },
+          ],
     },
     ([value, digits], ctx) => implementation(value as number, digits as number, ctx),
   );
@@ -520,10 +532,12 @@ function defineBinaryNumericDigitsMathFunction(
   return defineVectorizedMathFunction(
     {
       ...definition,
-      parameters: definition.parameters ?? [
-        { kind: "numeric" },
-        { kind: "count" },
-      ],
+      parameters: definition.parameters
+        ? mergeSignatureIds(definition.parameters, ["number", "num_digits"])
+        : [
+            { kind: "numeric", signatureId: "number" },
+            { kind: "count", signatureId: "num_digits" },
+          ],
     },
     ([value, digits], ctx) => implementation(value as NumericValue, digits as number, ctx),
   );

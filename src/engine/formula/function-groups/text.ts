@@ -368,7 +368,7 @@ function defineUnaryTextFunction(
   return defineVectorizedTextFunction(
     {
       ...definition,
-      parameters: [{ kind: "scalar" }],
+      parameters: [{ kind: "scalar", signatureId: "text" }],
     },
     ([value], ctx) => implementation(coerceScalarToText(value as CellValue, ctx.numeric), ctx),
   );
@@ -383,10 +383,15 @@ function defineTextWithCountFunction(
     {
       ...definition,
       parameters: [
-        { kind: "scalar" },
+        { kind: "scalar", signatureId: "text" },
         defaultCount === undefined
-          ? { kind: "count" }
-          : { kind: "count", optional: true, defaultValue: defaultCount },
+          ? { kind: "count", signatureId: "num_chars" }
+          : {
+              kind: "count",
+              optional: true,
+              defaultValue: defaultCount,
+              signatureId: "num_chars",
+            },
       ],
     },
     ([text, count], ctx) => implementation(
@@ -410,9 +415,9 @@ function defineTextWithTwoCountsFunction(
     {
       ...definition,
       parameters: [
-        { kind: "scalar" },
-        { kind: "count" },
-        { kind: "count" },
+        { kind: "scalar", signatureId: "text" },
+        { kind: "count", signatureId: "start_num" },
+        { kind: "count", signatureId: "num_chars" },
       ],
     },
     ([text, firstCount, secondCount], ctx) => implementation(

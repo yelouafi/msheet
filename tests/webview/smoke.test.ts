@@ -986,6 +986,122 @@ test("shows filter header buttons for explicit filter ranges and applies a colum
   }
 }, 20_000);
 
+test("supports keyboard navigation inside the filter header menu in a real browser", async () => {
+  await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+
+    await view.evaluate(`(() => {
+      localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
+
+      const raw = localStorage.getItem('msheet-data');
+      const data = raw
+        ? JSON.parse(raw)
+        : {
+            sheets: {
+              sheet_1: {
+                id: 'sheet_1',
+                name: 'Sheet1',
+                cells: {},
+                borderEdges: {},
+                merges: {},
+                columnWidths: {},
+                rowHeights: {},
+              },
+            },
+            sheetOrder: ['sheet_1'],
+          };
+      const sheetId = data.sheetOrder?.[0];
+      if (!sheetId || !data.sheets?.[sheetId]) {
+        throw new Error('Missing default sheet');
+      }
+
+      data.sheets[sheetId].cells['0,0'] = { input: 'Status', value: 'Status' };
+      data.sheets[sheetId].cells['1,0'] = { input: 'Open', value: 'Open' };
+      data.sheets[sheetId].cells['2,0'] = { input: 'Closed', value: 'Closed' };
+      data.sheets[sheetId].cells['3,0'] = { input: 'Pending', value: 'Pending' };
+      data.sheets[sheetId].filters = {
+        range: {
+          start: { row: 0, col: 0 },
+          end: { row: 3, col: 0 },
+        },
+        criteria: {},
+      };
+      data.sheets[sheetId].filteredRows = {};
+      localStorage.setItem('msheet-data', JSON.stringify(data));
+    })()`);
+
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="filter-header-button-0"]'))`,
+      "true",
+    );
+
+    await view.click('[data-testid="filter-header-button-0"]');
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('data-testid') ?? ''`,
+      "filter-header-menu-search",
+    );
+
+    await pressKey(view, "ArrowDown");
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('data-testid') ?? ''`,
+      "filter-header-menu-select-all-checkbox",
+    );
+
+    await pressKey(view, "ArrowDown");
+    await waitForExpression(
+      view,
+      `(() => {
+        const active = document.activeElement;
+        const row = active instanceof HTMLElement
+          ? active.closest('[data-testid^="filter-header-menu-option-"]')
+          : null;
+        return row?.textContent?.includes('Closed') ? 'Closed' : '';
+      })()`,
+      "Closed",
+    );
+
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `(() => {
+        const active = document.activeElement;
+        return String(active instanceof HTMLInputElement && active.checked === false);
+      })()`,
+      "true",
+    );
+
+    await pressKey(view, "Escape");
+    await waitForExpression(
+      view,
+      `(() => {
+        const dialog = document.querySelector('[data-testid="filter-header-menu"]');
+        const active = document.activeElement;
+        return String(!dialog && active?.getAttribute('data-testid') === 'filter-header-button-0');
+      })()`,
+      "true",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-filter-keyboard-navigation-failure");
+    throw new Error(
+      `Bun WebView filter keyboard navigation test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("creates and clears a filter from the toolbar toggle using the current region in a real browser", async () => {
   await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
 

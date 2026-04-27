@@ -16,6 +16,7 @@ export interface FormulaFunctionParameter {
   kind?: FormulaFunctionParameterKind;
   optional?: boolean;
   defaultValue?: FormulaFunctionDefaultValue;
+  signatureId?: string;
 }
 
 export interface FormulaFunctionSignatureParameter {

@@ -1,5 +1,6 @@
 import { createPortal } from "react-dom";
 import {
+  useCallback,
   useDeferredValue,
   useEffect,
   useId,
@@ -8,6 +9,7 @@ import {
   useRef,
   useState,
   type InputHTMLAttributes,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type SelectHTMLAttributes,
 } from "react";
@@ -39,6 +41,11 @@ import {
   SortDescendingIcon,
 } from "./icons";
 import { MenuSubmenu } from "./MenuSubmenu";
+import {
+  focusMenuElement,
+  focusRelativeMenuElement,
+  getOwnedMenuFocusableElements,
+} from "./menu-keyboard";
 import { useUiStrings } from "./ui-i18n";
 
 const MENU_WIDTH = 320;
@@ -128,6 +135,7 @@ interface FilterHeaderMenuProps {
   onApplyCriterion: (criterion: WorksheetFilterCriterion | null) => void;
   onClearFilter: () => void;
   onClose: () => void;
+  onReturnFocus?: () => void;
 }
 
 const EMPTY_CONDITION: ConditionDraft = { operator: "chooseOne", value: "" };
@@ -782,6 +790,56 @@ function fieldBaseClasses(disabled?: boolean): string {
   }`;
 }
 
+function isOwnedMenuTarget(target: EventTarget | null): target is HTMLElement {
+  return (
+    target instanceof HTMLElement
+    && Boolean(target.closest(`[data-menu-owned-by="${MENU_OWNER_ID}"]`))
+  );
+}
+
+function isTextEditingControl(element: HTMLElement): boolean {
+  if (element instanceof HTMLTextAreaElement) return true;
+  if (!(element instanceof HTMLInputElement)) return element.isContentEditable;
+
+  return [
+    "date",
+    "datetime-local",
+    "email",
+    "month",
+    "number",
+    "password",
+    "search",
+    "tel",
+    "text",
+    "time",
+    "url",
+    "week",
+  ].includes(element.type);
+}
+
+function shouldKeepNativeControlKeyHandling(element: HTMLElement | null, key: string): boolean {
+  if (!element) return false;
+  if (element instanceof HTMLSelectElement) {
+    return key === "ArrowDown" || key === "ArrowUp" || key === "Home" || key === "End";
+  }
+  if (isTextEditingControl(element)) {
+    return key !== "ArrowDown" && key !== "ArrowUp";
+  }
+  return false;
+}
+
+function clickFocusedToggleControl(element: HTMLElement | null): boolean {
+  if (
+    element instanceof HTMLInputElement
+    && (element.type === "checkbox" || element.type === "radio")
+  ) {
+    element.click();
+    return true;
+  }
+
+  return false;
+}
+
 function MenuSelect({
   children,
   className = "",
@@ -946,6 +1004,7 @@ export function FilterHeaderMenu({
   onApplyCriterion,
   onClearFilter,
   onClose,
+  onReturnFocus,
 }: FilterHeaderMenuProps) {
   const { t } = useUiStrings();
   const locale = useSpreadsheetStore((s) => s.locale);
@@ -982,6 +1041,15 @@ export function FilterHeaderMenu({
   const firstConditionReady = isConditionReady(firstCondition);
   const firstConditionNeedsValue = conditionOperatorNeedsValue(firstCondition.operator);
   const secondConditionNeedsValue = conditionOperatorNeedsValue(secondCondition.operator);
+
+  const closeAndRestoreFocus = useCallback(() => {
+    onClose();
+    if (!onReturnFocus || typeof window === "undefined") return;
+
+    const schedule = window.requestAnimationFrame
+      ?? ((callback: FrameRequestCallback) => window.setTimeout(() => callback(0), 0));
+    schedule(() => onReturnFocus());
+  }, [onClose, onReturnFocus]);
 
   useEffect(() => {
     setMode(initialDraftState.mode);
@@ -1031,7 +1099,32 @@ export function FilterHeaderMenu({
       onClose();
     };
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") {
+        const target = event.target instanceof HTMLElement ? event.target : null;
+        if (target?.closest(`[data-menu-portal-owned-by="${MENU_OWNER_ID}"]`)) {
+          return;
+        }
+        event.preventDefault();
+        closeAndRestoreFocus();
+        return;
+      }
+
+      if (event.key !== "Tab") return;
+      if (!isOwnedMenuTarget(event.target)) return;
+
+      const focusable = getOwnedMenuFocusableElements(MENU_OWNER_ID);
+      if (focusable.length === 0) return;
+
+      const activeElement = document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+      const activeIndex = activeElement ? focusable.indexOf(activeElement) : -1;
+      const shouldWrapBackward = event.shiftKey && activeIndex <= 0;
+      const shouldWrapForward = !event.shiftKey && activeIndex === focusable.length - 1;
+      if (!shouldWrapBackward && !shouldWrapForward && activeIndex !== -1) return;
+
+      event.preventDefault();
+      focusMenuElement(event.shiftKey ? focusable[focusable.length - 1] : focusable[0]);
     };
     const handleWindowChange = () => onClose();
 
@@ -1048,7 +1141,7 @@ export function FilterHeaderMenu({
       window.removeEventListener("resize", handleWindowChange);
       window.removeEventListener("scroll", handleWindowChange, true);
     };
-  }, [onClose]);
+  }, [closeAndRestoreFocus, onClose]);
 
   const filteredOptions = useMemo(() => {
     if (!deferredSearch) return options;
@@ -1189,6 +1282,46 @@ export function FilterHeaderMenu({
     setSecondCondition(nextDraft);
   }
 
+  function handleDialogKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.defaultPrevented) return;
+
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    if (event.key === "Enter" && clickFocusedToggleControl(target)) {
+      event.preventDefault();
+      return;
+    }
+
+    if (
+      event.key !== "ArrowDown"
+      && event.key !== "ArrowUp"
+      && event.key !== "Home"
+      && event.key !== "End"
+    ) {
+      return;
+    }
+
+    if (shouldKeepNativeControlKeyHandling(target, event.key)) return;
+
+    const focusable = getOwnedMenuFocusableElements(MENU_OWNER_ID);
+    if (focusable.length === 0) return;
+
+    event.preventDefault();
+    if (event.key === "Home") {
+      focusMenuElement(focusable[0]);
+      return;
+    }
+    if (event.key === "End") {
+      focusMenuElement(focusable[focusable.length - 1]);
+      return;
+    }
+
+    focusRelativeMenuElement(
+      focusable,
+      document.activeElement instanceof HTMLElement ? document.activeElement : target,
+      event.key === "ArrowDown" ? 1 : -1,
+    );
+  }
+
   if (typeof document === "undefined") {
     return null;
   }
@@ -1198,7 +1331,9 @@ export function FilterHeaderMenu({
       ref={rootRef}
       data-testid="filter-header-menu"
       data-menu-owned-by={MENU_OWNER_ID}
+      id={MENU_OWNER_ID}
       role="dialog"
+      aria-modal="true"
       aria-label={t("filterMenu.optionsForColumn", { label: columnLabel })}
       onPointerDownCapture={(event) => {
         if ((event.target as HTMLElement | null)?.closest(`[data-menu-portal-owned-by="${MENU_OWNER_ID}"]`)) {
@@ -1208,6 +1343,7 @@ export function FilterHeaderMenu({
       }}
       onPointerDown={(event) => event.stopPropagation()}
       onMouseDown={(event) => event.stopPropagation()}
+      onKeyDown={handleDialogKeyDown}
       className="fixed z-[72] overflow-hidden rounded-[18px] border border-gray-300 bg-white shadow-[0_18px_48px_rgba(15,23,42,0.22)]"
       style={{
         left: `${position.left}px`,
@@ -1229,7 +1365,7 @@ export function FilterHeaderMenu({
               label={t("filterMenu.sortAscending")}
               onClick={() => {
                 if (onSortAscending()) {
-                  onClose();
+                  closeAndRestoreFocus();
                 }
               }}
             />
@@ -1239,7 +1375,7 @@ export function FilterHeaderMenu({
               label={t("filterMenu.sortDescending")}
               onClick={() => {
                 if (onSortDescending()) {
-                  onClose();
+                  closeAndRestoreFocus();
                 }
               }}
             />
@@ -1313,7 +1449,7 @@ export function FilterHeaderMenu({
                               onClick={() => {
                                 if (onSortByColor(target, option.color)) {
                                   close();
-                                  onClose();
+                                  closeAndRestoreFocus();
                                 }
                               }}
                             >

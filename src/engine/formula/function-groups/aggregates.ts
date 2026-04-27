@@ -15,7 +15,7 @@ import {
   coerceToNumeric,
   coerceToText,
 } from "../coercion";
-import { isNumericValue, parseNumericInputWithSeparators } from "../../numeric";
+import { isNumericValue, parseNumericInputWithSeparators, type NumericValue } from "../../numeric";
 import { parseTemporalInput } from "../../temporal";
 import { resolveBooleanLiteral } from "../localization";
 import {
@@ -806,6 +806,48 @@ function productAggregate(
   return product;
 }
 
+function varianceFromNumbers(
+  nums: NumericValue[],
+  ctx: AggregateEvalContext,
+  sample: boolean,
+): NumericValue | SpreadsheetError {
+  const requiredCount = sample ? 2 : 1;
+  if (nums.length < requiredCount) return new SpreadsheetError(ErrorType.DIV0);
+
+  const values = nums.map((n) => ctx.numeric.toApproxNumber(n));
+  const mean = values.reduce((total, value) => total + value, 0) / values.length;
+  const squaredDeviations = values.reduce(
+    (total, value) => total + ((value - mean) ** 2),
+    0,
+  );
+  const denominator = sample ? values.length - 1 : values.length;
+  return ctx.numeric.fromNumber(squaredDeviations / denominator);
+}
+
+function varianceAggregate(
+  args: ASTNode[],
+  ctx: AggregateEvalContext,
+  evaluate: AggregateEvaluate,
+  sample: boolean,
+  options: AggregateTraversalOptions = {},
+): NumericValue | SpreadsheetError {
+  const nums = collectNumbersForAggregate(args, ctx, evaluate, options);
+  if (isError(nums)) return nums;
+  return varianceFromNumbers(nums, ctx, sample);
+}
+
+function stdevAggregate(
+  args: ASTNode[],
+  ctx: AggregateEvalContext,
+  evaluate: AggregateEvaluate,
+  sample: boolean,
+  options: AggregateTraversalOptions = {},
+): CellValue {
+  const variance = varianceAggregate(args, ctx, evaluate, sample, options);
+  if (isError(variance)) return variance;
+  return ctx.numeric.fromNumber(Math.sqrt(ctx.numeric.toApproxNumber(variance)));
+}
+
 function medianAggregate(
   args: ASTNode[],
   ctx: AggregateEvalContext,
@@ -864,8 +906,16 @@ function applyAggregateByCode(
       return minAggregate(dataArgs, ctx, evaluate, options);
     case 6:
       return productAggregate(dataArgs, ctx, evaluate, options);
+    case 7:
+      return stdevAggregate(dataArgs, ctx, evaluate, true, options);
+    case 8:
+      return stdevAggregate(dataArgs, ctx, evaluate, false, options);
     case 9:
       return sumAggregate(dataArgs, ctx, evaluate, options);
+    case 10:
+      return varianceAggregate(dataArgs, ctx, evaluate, true, options);
+    case 11:
+      return varianceAggregate(dataArgs, ctx, evaluate, false, options);
     case 12:
       return medianAggregate(dataArgs, ctx, evaluate, options);
     case 14: {

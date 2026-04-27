@@ -47,6 +47,17 @@ describe("getFormulaAutocomplete", () => {
     }));
   });
 
+  it("shows synthesized fixed-arity parameter previews", () => {
+    const result = getFormulaAutocomplete("=ro", 3);
+
+    expect(result?.suggestions).toContainEqual(expect.objectContaining({
+      key: "function:round",
+      kind: "function",
+      label: "ROUND",
+      detail: "number, [num_digits]",
+    }));
+  });
+
   it("prefers localized function matches over canonical fallback labels", () => {
     const result = getFormulaAutocomplete("=so", 3, { locale: "fr-FR" });
 

@@ -64,7 +64,76 @@ describe("function signatures", () => {
     });
   });
 
-  it("returns null when a function has no curated signature metadata yet", () => {
-    expect(getLocalizedFunctionSignature("round", "en-US")).toBeNull();
+  it("synthesizes fixed-arity signatures from function metadata", () => {
+    const signature = getLocalizedFunctionSignature("round", "en-US");
+    expect(signature).not.toBeNull();
+    if (!signature) {
+      throw new Error("Expected synthesized ROUND signature metadata");
+    }
+
+    expect(signature.displayName).toBe("ROUND");
+    expect(signature.parameters.map((parameter) => parameter.label)).toEqual([
+      "number",
+      "num_digits",
+    ]);
+    expect(formatLocalizedFunctionSignature(signature)).toBe(
+      "ROUND(number, [num_digits])",
+    );
+  });
+
+  it("localizes synthesized generic parameter labels", () => {
+    const signature = getLocalizedFunctionSignature("round", "fr-FR");
+    expect(signature).not.toBeNull();
+    if (!signature) {
+      throw new Error("Expected localized ROUND signature metadata");
+    }
+
+    expect(signature.displayName).toBe("ARRONDI");
+    expect(signature.parameters.map((parameter) => parameter.label)).toEqual([
+      "nombre",
+      "no_chiffres",
+    ]);
+    expect(formatLocalizedFunctionSignature(signature, ";")).toBe(
+      "ARRONDI(nombre; [no_chiffres])",
+    );
+  });
+
+  it("keeps curated signatures for collected aggregate functions", () => {
+    const signature = getLocalizedFunctionSignature("large", "en-US");
+    expect(signature).not.toBeNull();
+    if (!signature) {
+      throw new Error("Expected LARGE signature metadata");
+    }
+
+    expect(signature.parameters.map((parameter) => parameter.label)).toEqual([
+      "array",
+      "k",
+    ]);
+    expect(formatLocalizedFunctionSignature(signature)).toBe("LARGE(array, k)");
+  });
+
+  it("does not synthesize signatures for internal helper-only functions", () => {
+    expect(getLocalizedFunctionSignature("rank.eq.vectorized", "en-US")).toBeNull();
+  });
+
+  it("uses curated semantic signatures for common date helpers", () => {
+    const signature = getLocalizedFunctionSignature("days360", "en-US");
+    expect(signature).not.toBeNull();
+    if (!signature) {
+      throw new Error("Expected DAYS360 signature metadata");
+    }
+
+    expect(signature.parameters.map((parameter) => parameter.label)).toEqual([
+      "start_date",
+      "end_date",
+      "method",
+    ]);
+    expect(formatLocalizedFunctionSignature(signature)).toBe(
+      "DAYS360(start_date, end_date, [method])",
+    );
+  });
+
+  it("still returns null when a function has no signature metadata to infer from", () => {
+    expect(getLocalizedFunctionSignature("switch", "en-US")).toBeNull();
   });
 });

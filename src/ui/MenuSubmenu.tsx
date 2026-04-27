@@ -1,14 +1,27 @@
 import { createPortal } from "react-dom";
 import {
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
   type AriaRole,
   type ReactNode,
 } from "react";
+import {
+  focusMenuElement,
+  focusRelativeMenuElement,
+  getFocusableMenuElements,
+} from "./menu-keyboard";
 
 const VIEWPORT_PADDING = 8;
+
+function scheduleMenuFocus(callback: FrameRequestCallback) {
+  if (typeof window === "undefined") return;
+  const schedule = window.requestAnimationFrame
+    ?? ((handler: FrameRequestCallback) => window.setTimeout(() => handler(0), 0));
+  schedule(callback);
+}
 
 interface MenuSubmenuRenderProps {
   close: () => void;
@@ -45,8 +58,11 @@ export function MenuSubmenu({
   triggerRole,
   closeSignal,
 }: MenuSubmenuProps) {
+  const menuId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const submenuRef = useRef<HTMLDivElement>(null);
+  const pendingFocusRef = useRef<"first" | "last" | null>(null);
+  const suppressNextClickRef = useRef(false);
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState({ left: 0, top: 0 });
 
@@ -59,6 +75,19 @@ export function MenuSubmenu({
   useEffect(() => {
     setOpen(false);
   }, [closeSignal]);
+
+  useEffect(() => {
+    if (!open || !pendingFocusRef.current) return;
+
+    scheduleMenuFocus(() => {
+      const focusTarget = pendingFocusRef.current;
+      pendingFocusRef.current = null;
+      const items = submenuRef.current
+        ? getFocusableMenuElements(submenuRef.current)
+        : [];
+      focusMenuElement(focusTarget === "last" ? items[items.length - 1] : items[0]);
+    });
+  }, [open]);
 
   useLayoutEffect(() => {
     if (!open || typeof window === "undefined") return;
@@ -104,6 +133,37 @@ export function MenuSubmenu({
     setOpen(false);
   }
 
+  function openAndFocus(focusTarget: "first" | "last" = "first") {
+    pendingFocusRef.current = focusTarget;
+    setOpen(true);
+    if (open) {
+      scheduleMenuFocus(() => {
+        const items = submenuRef.current
+          ? getFocusableMenuElements(submenuRef.current)
+          : [];
+        focusMenuElement(focusTarget === "last" ? items[items.length - 1] : items[0]);
+      });
+    }
+  }
+
+  function suppressNextKeyboardClick() {
+    suppressNextClickRef.current = true;
+    window.setTimeout(() => {
+      suppressNextClickRef.current = false;
+    }, 250);
+  }
+
+  function focusRelativeItem(direction: -1 | 1) {
+    const items = submenuRef.current
+      ? getFocusableMenuElements(submenuRef.current)
+      : [];
+    focusRelativeMenuElement(
+      items,
+      document.activeElement instanceof HTMLElement ? document.activeElement : null,
+      direction,
+    );
+  }
+
   const content = typeof children === "function" ? children({ close }) : children;
 
   return (
@@ -115,9 +175,15 @@ export function MenuSubmenu({
         role={triggerRole}
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
         disabled={disabled}
         className={triggerClassName}
-        onClick={() => {
+        onClick={(event) => {
+          if (event.detail === 0 || suppressNextClickRef.current) {
+            suppressNextClickRef.current = false;
+            return;
+          }
+          suppressNextClickRef.current = false;
           if (disabled) return;
           setOpen((current) => !current);
         }}
@@ -125,7 +191,18 @@ export function MenuSubmenu({
           if (disabled) return;
           if (event.key === "ArrowRight" || event.key === "Enter" || event.key === " ") {
             event.preventDefault();
-            setOpen(true);
+            if (event.key === "Enter" || event.key === " ") {
+              suppressNextKeyboardClick();
+            }
+            openAndFocus("first");
+          }
+          if (event.key === "ArrowDown") {
+            event.preventDefault();
+            openAndFocus("first");
+          }
+          if (event.key === "ArrowUp") {
+            event.preventDefault();
+            openAndFocus("last");
           }
           if (event.key === "ArrowLeft") {
             event.preventDefault();
@@ -138,6 +215,7 @@ export function MenuSubmenu({
       {open && typeof document !== "undefined"
         ? createPortal(
             <div
+              id={menuId}
               ref={submenuRef}
               data-menu-owned-by={ownerId}
               data-menu-portal-owned-by={ownerId}
@@ -155,8 +233,34 @@ export function MenuSubmenu({
               onKeyDown={(event) => {
                 if (event.key === "ArrowLeft" || event.key === "Escape") {
                   event.preventDefault();
+                  event.stopPropagation();
                   close();
                   triggerRef.current?.focus();
+                  return;
+                }
+                if (event.key === "ArrowDown") {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  focusRelativeItem(1);
+                  return;
+                }
+                if (event.key === "ArrowUp") {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  focusRelativeItem(-1);
+                  return;
+                }
+                if (event.key === "Home") {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  focusMenuElement(getFocusableMenuElements(event.currentTarget)[0]);
+                  return;
+                }
+                if (event.key === "End") {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  const items = getFocusableMenuElements(event.currentTarget);
+                  focusMenuElement(items[items.length - 1]);
                 }
               }}
             >

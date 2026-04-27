@@ -30,6 +30,7 @@ interface FilterHeaderMenuState {
   x: number;
   y: number;
   columnLabel: string;
+  trigger: HTMLButtonElement | null;
 }
 
 function sortFilterOptions(options: FilterHeaderOption[]): FilterHeaderOption[] {
@@ -371,6 +372,9 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
               data-testid={`filter-header-button-${entry.col}`}
               data-filtered={entry.filtered ? "true" : "false"}
               aria-label={t("filterMenu.columnButton", { label: entry.headerLabel })}
+              aria-haspopup="dialog"
+              aria-expanded={menu?.col === entry.col}
+              aria-controls={menu?.col === entry.col ? "filter-header-menu" : undefined}
               className={`pointer-events-auto absolute flex items-center justify-center rounded-sm transition ${
                 entry.filtered
                   ? "text-blue-700"
@@ -394,6 +398,7 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
                       x: rect.left,
                       y: rect.bottom + 4,
                       columnLabel: entry.headerLabel,
+                      trigger: event.currentTarget,
                     });
               }}
             >
@@ -428,6 +433,7 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
             useSpreadsheetStore.getState().clearFilterColumn(menu.col);
           }}
           onClose={() => setMenu(null)}
+          onReturnFocus={() => menu.trigger?.focus()}
         />
       ) : null}
     </>
