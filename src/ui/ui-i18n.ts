@@ -206,6 +206,14 @@ export type UiMessageKey =
   | "conditionalFormat.minColor"
   | "conditionalFormat.midColor"
   | "conditionalFormat.maxColor"
+  | "conditionalFormat.minValue"
+  | "conditionalFormat.maxValue"
+  | "conditionalFormat.minValueType"
+  | "conditionalFormat.maxValueType"
+  | "conditionalFormat.stopAutomaticMin"
+  | "conditionalFormat.stopAutomaticMax"
+  | "conditionalFormat.stopNumber"
+  | "conditionalFormat.stopFormula"
   | "conditionalFormat.colorScaleStops"
   | "conditionalFormat.twoColorScale"
   | "conditionalFormat.threeColorScale"
@@ -552,6 +560,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.minColor": "Min color",
     "conditionalFormat.midColor": "Mid color",
     "conditionalFormat.maxColor": "Max color",
+    "conditionalFormat.minValue": "Min value",
+    "conditionalFormat.maxValue": "Max value",
+    "conditionalFormat.minValueType": "Min value type",
+    "conditionalFormat.maxValueType": "Max value type",
+    "conditionalFormat.stopAutomaticMin": "Lowest value",
+    "conditionalFormat.stopAutomaticMax": "Highest value",
+    "conditionalFormat.stopNumber": "Number",
+    "conditionalFormat.stopFormula": "Formula",
     "conditionalFormat.colorScaleStops": "Color scale stops",
     "conditionalFormat.twoColorScale": "2-color",
     "conditionalFormat.threeColorScale": "3-color",
@@ -895,6 +911,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.minColor": "Couleur min.",
     "conditionalFormat.midColor": "Couleur milieu",
     "conditionalFormat.maxColor": "Couleur max.",
+    "conditionalFormat.minValue": "Valeur min.",
+    "conditionalFormat.maxValue": "Valeur max.",
+    "conditionalFormat.minValueType": "Type de valeur min.",
+    "conditionalFormat.maxValueType": "Type de valeur max.",
+    "conditionalFormat.stopAutomaticMin": "Valeur la plus basse",
+    "conditionalFormat.stopAutomaticMax": "Valeur la plus haute",
+    "conditionalFormat.stopNumber": "Nombre",
+    "conditionalFormat.stopFormula": "Formule",
     "conditionalFormat.colorScaleStops": "Paliers de l'échelle",
     "conditionalFormat.twoColorScale": "2 couleurs",
     "conditionalFormat.threeColorScale": "3 couleurs",

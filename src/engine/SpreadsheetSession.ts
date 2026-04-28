@@ -20,6 +20,7 @@ import type {
   CellCoord,
   CellData,
   CellFormat,
+  ConditionalFormatColorScaleStop,
   ConditionalFormatCondition,
   ConditionalFormatFormulaOperand,
   ConditionalFormatNumberOperand,
@@ -47,8 +48,10 @@ import {
 import {
   buildFormulaRangeReferenceLabel,
   buildFormulaReferenceLabel,
-  insertFormulaReference,
-  replaceFormulaReference,
+  createInactiveFormulaReferenceEditState,
+  replaceFormulaReferenceEdit,
+  startFormulaReferenceEdit,
+  type FormulaReferenceEditState,
 } from "./formula/reference-editing";
 import {
   DEFAULT_BORDER_COLOR,
@@ -591,12 +594,33 @@ export class SpreadsheetSession {
     | "formulaRefInsertPos"
     | "formulaRefLength"
   > {
+    return this.toRuntimeFormulaRefState(createInactiveFormulaReferenceEditState());
+  }
+
+  private getFormulaReferenceEditState(): FormulaReferenceEditState {
     return {
-      formulaRefAnchor: null,
-      formulaRefCurrent: null,
-      formulaRefSheetId: null,
-      formulaRefInsertPos: 0,
-      formulaRefLength: 0,
+      anchor: this.state.formulaRefAnchor ? { ...this.state.formulaRefAnchor } : null,
+      current: this.state.formulaRefCurrent ? { ...this.state.formulaRefCurrent } : null,
+      sheetId: this.state.formulaRefSheetId,
+      refStart: this.state.formulaRefInsertPos,
+      refLength: this.state.formulaRefLength,
+    };
+  }
+
+  private toRuntimeFormulaRefState(state: FormulaReferenceEditState): Pick<
+    SessionState,
+    | "formulaRefAnchor"
+    | "formulaRefCurrent"
+    | "formulaRefSheetId"
+    | "formulaRefInsertPos"
+    | "formulaRefLength"
+  > {
+    return {
+      formulaRefAnchor: state.anchor ? { ...state.anchor } : null,
+      formulaRefCurrent: state.current ? { ...state.current } : null,
+      formulaRefSheetId: state.sheetId,
+      formulaRefInsertPos: state.refStart,
+      formulaRefLength: state.refLength,
     };
   }
 
@@ -1799,6 +1823,21 @@ export class SpreadsheetSession {
     );
   }
 
+  private isValidConditionalFormatColorScaleStop(
+    stop: ConditionalFormatColorScaleStop | undefined,
+  ): boolean {
+    if (!stop) return true;
+    switch (stop.type) {
+      case "min":
+      case "max":
+        return true;
+      case "number":
+        return Number.isFinite(stop.value);
+      case "formula":
+        return this.isValidConditionalFormatFormulaOperand(stop.value);
+    }
+  }
+
   private normalizeConditionalFormatRuleFormat(
     condition: ConditionalFormatCondition,
     format: Partial<CellFormat>,
@@ -1827,7 +1866,9 @@ export class SpreadsheetSession {
         return condition.operator === "duplicate" || condition.operator === "unique";
       case "colorScale":
         return !!normalizeDocumentColor(condition.minColor)
+          && this.isValidConditionalFormatColorScaleStop(condition.min)
           && (condition.midColor === undefined || !!normalizeDocumentColor(condition.midColor))
+          && this.isValidConditionalFormatColorScaleStop(condition.max)
           && !!normalizeDocumentColor(condition.maxColor);
       case "rankedValues":
         if (condition.direction !== "top" && condition.direction !== "bottom") return false;
@@ -3006,20 +3047,19 @@ export class SpreadsheetSession {
   insertFormulaRef(coord: CellCoord): void {
     const target = this.resolveCoord(coord, this.state.activeSheetId);
     const label = this.makeRefLabel(target, this.state.activeSheetId);
-    const edit = insertFormulaReference({
+    const edit = startFormulaReferenceEdit({
       value: this.state.editValue,
       label,
       selectionStart: this.state.editCursorPos,
+      target,
+      sheetId: this.state.activeSheetId,
+      activeState: this.getFormulaReferenceEditState(),
     });
 
     this.set({
       editValue: edit.value,
       editCursorPos: edit.cursor,
-      formulaRefAnchor: target,
-      formulaRefCurrent: target,
-      formulaRefSheetId: this.state.activeSheetId,
-      formulaRefInsertPos: edit.refStart,
-      formulaRefLength: edit.refLength,
+      ...this.toRuntimeFormulaRefState(edit.referenceState),
       editorSelectionStart: edit.cursor,
       editorSelectionEnd: edit.cursor,
     });
@@ -3038,20 +3078,18 @@ export class SpreadsheetSession {
       anchor.row === target.row && anchor.col === target.col
         ? this.makeRefLabel(anchor, refSheet)
         : this.makeRangeLabel(anchor, target, refSheet);
-    const edit = replaceFormulaReference(
-      this.state.editValue,
-      refText,
-      {
-        start: this.state.formulaRefInsertPos,
-        end: this.state.formulaRefInsertPos + this.state.formulaRefLength,
-      },
-    );
+    const edit = replaceFormulaReferenceEdit({
+      value: this.state.editValue,
+      label: refText,
+      state: this.getFormulaReferenceEditState(),
+      current: target,
+    });
+    if (!edit) return;
 
     this.set({
       editValue: edit.value,
       editCursorPos: edit.cursor,
-      formulaRefCurrent: target,
-      formulaRefLength: edit.refLength,
+      ...this.toRuntimeFormulaRefState(edit.referenceState),
       editorSelectionStart: edit.cursor,
       editorSelectionEnd: edit.cursor,
     });
@@ -3082,21 +3120,19 @@ export class SpreadsheetSession {
 
     const refSheet = this.state.formulaRefSheetId ?? this.state.activeSheetId;
     const label = this.makeRefLabel(target, refSheet);
-    const edit = replaceFormulaReference(
-      this.state.editValue,
+    const edit = startFormulaReferenceEdit({
+      value: this.state.editValue,
       label,
-      {
-        start: this.state.formulaRefInsertPos,
-        end: this.state.formulaRefInsertPos + this.state.formulaRefLength,
-      },
-    );
+      selectionStart: this.state.editCursorPos,
+      target,
+      sheetId: refSheet,
+      activeState: this.getFormulaReferenceEditState(),
+    });
 
     this.set({
       editValue: edit.value,
       editCursorPos: edit.cursor,
-      formulaRefAnchor: target,
-      formulaRefCurrent: target,
-      formulaRefLength: edit.refLength,
+      ...this.toRuntimeFormulaRefState(edit.referenceState),
       editorSelectionStart: edit.cursor,
       editorSelectionEnd: edit.cursor,
     });

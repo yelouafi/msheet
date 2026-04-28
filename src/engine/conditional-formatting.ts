@@ -7,6 +7,7 @@ import type {
   ConditionalFormatAverageValueOperator,
   ConditionalFormatBlankOperator,
   ConditionalFormatCellValueOperator,
+  ConditionalFormatColorScaleStop,
   ConditionalFormatCondition,
   ConditionalFormatDateOperator,
   ConditionalFormatDuplicateValueOperator,
@@ -46,7 +47,12 @@ import {
 import { evaluate, type EvalContext } from "./formula/evaluator";
 import { getFormulaExpression, normalizeFormulaInput } from "./formula/input";
 import { parse } from "./formula/parser";
-import { materializeFormulaResult, type FormulaResult } from "./formula/reference-value";
+import {
+  getArrayLikeTopLeftValue,
+  isArrayLikeValue,
+  materializeFormulaResult,
+  type FormulaResult,
+} from "./formula/reference-value";
 import { tokenize } from "./formula/tokenizer";
 import {
   normalizeNamedRangeKey,
@@ -84,6 +90,8 @@ export interface ConditionalFormatEvaluationCache {
 }
 
 interface ConditionalFormatColorScaleStats {
+  dataMin: number;
+  dataMax: number;
   min: number;
   max: number;
 }
@@ -222,6 +230,21 @@ function normalizeFormulaOperand(
   return formula ? { kind: "formula", formula } : null;
 }
 
+function cloneColorScaleStop(
+  stop: ConditionalFormatColorScaleStop | undefined,
+): ConditionalFormatColorScaleStop | undefined {
+  if (!stop) return undefined;
+  switch (stop.type) {
+    case "min":
+    case "max":
+      return { type: stop.type };
+    case "number":
+      return { type: "number", value: stop.value };
+    case "formula":
+      return { type: "formula", value: { ...stop.value } };
+  }
+}
+
 function normalizeNumberOperand(
   operand: ConditionalFormatNumberOperand,
 ): ConditionalFormatNumberOperand | null {
@@ -257,6 +280,27 @@ function normalizeTextOperand(
   }
 
   return null;
+}
+
+function normalizeColorScaleStop(
+  stop: ConditionalFormatColorScaleStop | undefined,
+  fallbackType: Extract<ConditionalFormatColorScaleStop["type"], "min" | "max">,
+): ConditionalFormatColorScaleStop | null {
+  if (!stop) return { type: fallbackType };
+
+  switch (stop.type) {
+    case "min":
+    case "max":
+      return { type: stop.type };
+    case "number":
+      return Number.isFinite(stop.value)
+        ? { type: "number", value: stop.value }
+        : null;
+    case "formula": {
+      const value = normalizeFormulaOperand(stop.value);
+      return value ? { type: "formula", value } : null;
+    }
+  }
 }
 
 function cloneCondition(condition: ConditionalFormatCondition): ConditionalFormatCondition {
@@ -299,8 +343,10 @@ function cloneCondition(condition: ConditionalFormatCondition): ConditionalForma
       return {
         type: "colorScale",
         minColor: condition.minColor,
+        ...(condition.min ? { min: cloneColorScaleStop(condition.min) } : {}),
         ...(condition.midColor ? { midColor: condition.midColor } : {}),
         maxColor: condition.maxColor,
+        ...(condition.max ? { max: cloneColorScaleStop(condition.max) } : {}),
       };
     case "rankedValues":
       return {
@@ -402,13 +448,17 @@ function normalizeCondition(
       const minColor = normalizeDocumentColor(condition.minColor);
       const midColor = normalizeDocumentColor(condition.midColor);
       const maxColor = normalizeDocumentColor(condition.maxColor);
+      const min = normalizeColorScaleStop(condition.min, "min");
+      const max = normalizeColorScaleStop(condition.max, "max");
       if (condition.midColor !== undefined && !midColor) return null;
-      if (!minColor || !maxColor) return null;
+      if (!minColor || !maxColor || !min || !max) return null;
       return {
         type: "colorScale",
         minColor,
+        ...(min.type === "min" ? {} : { min }),
         ...(midColor ? { midColor } : {}),
         maxColor,
+        ...(max.type === "max" ? {} : { max }),
       };
     }
     case "rankedValues": {
@@ -717,11 +767,40 @@ function evaluateDuplicateValueCondition(
   return condition.operator === "duplicate" ? count > 1 : count === 1;
 }
 
+function evaluateColorScaleStopValue(
+  stop: ConditionalFormatColorScaleStop | undefined,
+  fallbackType: Extract<ConditionalFormatColorScaleStop["type"], "min" | "max">,
+  dataMin: number,
+  dataMax: number,
+  rule: ConditionalFormatRule,
+  sheet: Worksheet,
+  options: ConditionalFormatEvaluationOptions,
+): number | null {
+  const normalizedStop = stop ?? { type: fallbackType };
+  switch (normalizedStop.type) {
+    case "min":
+      return dataMin;
+    case "max":
+      return dataMax;
+    case "number":
+      return Number.isFinite(normalizedStop.value) ? normalizedStop.value : null;
+    case "formula":
+      return evaluateNumberOperand(
+        normalizedStop.value,
+        rule,
+        sheet,
+        getFormulaRuleAnchor(rule),
+        options,
+      );
+  }
+}
+
 function getColorScaleStats(
   rule: ConditionalFormatRule,
   sheet: Worksheet,
   options: ConditionalFormatEvaluationOptions,
 ): ConditionalFormatColorScaleStats | null {
+  if (rule.condition.type !== "colorScale") return null;
   if (options.cache?.colorScaleStats.has(rule)) {
     return options.cache.colorScaleStats.get(rule) ?? null;
   }
@@ -747,7 +826,37 @@ function getColorScaleStats(
     }
   }
 
-  const stats = Number.isFinite(min) && Number.isFinite(max) ? { min, max } : null;
+  let stats: ConditionalFormatColorScaleStats | null = null;
+  if (Number.isFinite(min) && Number.isFinite(max)) {
+    const scaleMin = evaluateColorScaleStopValue(
+      rule.condition.min,
+      "min",
+      min,
+      max,
+      rule,
+      sheet,
+      options,
+    );
+    const scaleMax = evaluateColorScaleStopValue(
+      rule.condition.max,
+      "max",
+      min,
+      max,
+      rule,
+      sheet,
+      options,
+    );
+
+    if (scaleMin !== null && scaleMax !== null) {
+      stats = {
+        dataMin: min,
+        dataMax: max,
+        min: scaleMin,
+        max: scaleMax,
+      };
+    }
+  }
+
   options.cache?.colorScaleStats.set(rule, stats);
   return stats;
 }
@@ -1206,7 +1315,9 @@ function evaluateFormulaOperandScalar(
 ): CellData["value"] | undefined {
   const result = evaluateConditionalFormula(operand.formula, rule, sheet, coord, options);
   if (result === null) return undefined;
-  const scalar = materializeFormulaResult(result);
+  const scalar = isArrayLikeValue(result)
+    ? getArrayLikeTopLeftValue(result)
+    : materializeFormulaResult(result);
   return isError(scalar) ? undefined : scalar;
 }
 

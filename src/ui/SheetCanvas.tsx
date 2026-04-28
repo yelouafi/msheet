@@ -21,6 +21,7 @@ import {
   type RectBounds,
 } from "../engine/merge-model";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import { buildConditionalFormatEvaluationOptions } from "../store/conditional-format-evaluation";
 import {
   createCellDisplayResolver,
   EMPTY_CELL_DISPLAY,
@@ -99,6 +100,9 @@ function buildCanvasCells(
   dateOrderPreference: ReturnType<typeof useSpreadsheetStore.getState>["dateOrderPreference"],
   decimalSeparator: string,
   thousandsSeparator: string,
+  sheets: ReturnType<typeof useSpreadsheetStore.getState>["sheets"],
+  sheetOrder: ReturnType<typeof useSpreadsheetStore.getState>["sheetOrder"],
+  namedRanges: ReturnType<typeof useSpreadsheetStore.getState>["namedRanges"],
 ): CanvasCell[] {
   if (!sheet) return [];
 
@@ -106,6 +110,15 @@ function buildCanvasCells(
   const renderBounds = expandBoundsToMergedRegions(sheet, visibleBounds);
   const cells: CanvasCell[] = [];
   const conditionalFormatCache = createConditionalFormatEvaluationCache();
+  const conditionalFormatOptions = buildConditionalFormatEvaluationOptions({
+    sheets,
+    sheetOrder,
+    namedRanges,
+    locale,
+    dateOrderPreference,
+    decimalSeparator,
+    thousandsSeparator,
+  }, conditionalFormatCache);
   const resolveDisplay = createCellDisplayResolver(
     locale,
     dateOrderPreference,
@@ -129,9 +142,7 @@ function buildCanvasCells(
       if (!rect || rect.width <= 0 || rect.height <= 0) continue;
 
       const anchor = merge?.anchor ?? { row, col };
-      const cell = getEffectiveCellData(sheet, anchor, {
-        cache: conditionalFormatCache,
-      });
+      const cell = getEffectiveCellData(sheet, anchor, conditionalFormatOptions);
       const isActive =
         selection.activeCell.row === anchor.row &&
         selection.activeCell.col === anchor.col;
@@ -172,6 +183,7 @@ function buildCanvasCells(
           selection,
           wrapStyle,
           resolveDisplay,
+          conditionalFormatOptions,
         ),
         font: getCanvasCellFont(cell),
         fontSize: getCellTextSize(cell),
@@ -454,6 +466,8 @@ export const SheetCanvas = memo(function SheetCanvas({
   const lastFontVersionRef = useRef<number | null>(null);
   const {
     sheets,
+    sheetOrder,
+    namedRanges,
     activeSheetId,
     selection,
     editingCell,
@@ -481,6 +495,9 @@ export const SheetCanvas = memo(function SheetCanvas({
     dateOrderPreference,
     decimalSeparator,
     thousandsSeparator,
+    sheets,
+    sheetOrder,
+    namedRanges,
   );
 
   useLayoutEffect(() => {

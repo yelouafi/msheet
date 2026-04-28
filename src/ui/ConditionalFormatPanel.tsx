@@ -8,15 +8,16 @@ import {
 } from "react";
 import { coordToLabel, labelToCoord } from "../engine/core/cell-address";
 import { normalizeConditionalFormatFormulaInput } from "../engine/conditional-formatting";
-import {
-  canonicalizeFormulaInput,
-  getFormulaExpression,
-  getFormulaInputParts,
-} from "../engine/formula/input";
+import { canonicalizeFormulaInput, getFormulaExpression } from "../engine/formula/input";
 import type { FormulaDialectOptions } from "../engine/formula/dialect";
 import {
-  insertFormulaReference,
+  buildFormulaRangeReferenceLabel,
+  buildFormulaReferenceLabel,
   isFormulaReferenceInput,
+  normalizeFormulaReferenceSelection,
+  startFormulaReferenceEdit,
+  type FormulaReferenceEditState,
+  type FormulaReferenceLabelContext,
 } from "../engine/formula/reference-editing";
 import {
   extractFormulaRefs,
@@ -28,6 +29,7 @@ import type {
   CellFormat,
   CellRange,
   ConditionalFormatCellValueOperator,
+  ConditionalFormatColorScaleStop,
   ConditionalFormatCondition,
   ConditionalFormatDateOperator,
   ConditionalFormatFormulaOperand,
@@ -86,7 +88,11 @@ type ConditionalFormatReferenceTarget =
   | "threshold2"
   | "textValue"
   | "dateValue"
-  | "formulaValue";
+  | "formulaValue"
+  | "minStopValue"
+  | "maxStopValue";
+
+type ColorScaleStopType = ConditionalFormatColorScaleStop["type"];
 
 const DEFAULT_FILL_COLOR = "#fce8e6";
 const DEFAULT_TEXT_COLOR = "#a50e0e";
@@ -122,6 +128,8 @@ const DUPLICATE_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
 const COLOR_SCALE_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
   "colorScale",
 ];
+const MIN_COLOR_SCALE_STOP_OPTIONS: ColorScaleStopType[] = ["min", "number", "formula"];
+const MAX_COLOR_SCALE_STOP_OPTIONS: ColorScaleStopType[] = ["max", "number", "formula"];
 const RANKED_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
   "topRankedValues",
   "bottomRankedValues",
@@ -229,6 +237,18 @@ function formatRange(range: Pick<CellRange, "start" | "end">): string {
 
 function formatRanges(ranges: Array<Pick<CellRange, "start" | "end">>): string {
   return ranges.map(formatRange).join(", ");
+}
+
+function formatFormulaReferenceRanges(
+  ranges: Array<Pick<CellRange, "start" | "end">>,
+  refSheetId: string,
+  context: FormulaReferenceLabelContext,
+): string {
+  return ranges.map((range) => (
+    range.start.row === range.end.row && range.start.col === range.end.col
+      ? buildFormulaReferenceLabel(range.start, refSheetId, context)
+      : buildFormulaRangeReferenceLabel(range.start, range.end, refSheetId, context)
+  )).join(", ");
 }
 
 function formatRuleRanges(rule: ConditionalFormatRule): string {
@@ -407,20 +427,6 @@ function shouldShowOperandError(value: string, invalid: boolean): boolean {
   return invalid && trimmed.length > 0 && trimmed !== "=" && trimmed !== "+";
 }
 
-function normalizeFormulaReferenceSelection(
-  value: string,
-  selection: { start: number; end: number },
-) {
-  const parts = getFormulaInputParts(value);
-  if (!parts) return selection;
-
-  const expressionStart = parts.prefixIndex + 1;
-  return {
-    start: Math.max(selection.start, expressionStart),
-    end: Math.max(selection.end, expressionStart),
-  };
-}
-
 function formatNumberOperandForInput(operand: ConditionalFormatNumberOperand): string {
   return isFormulaOperand(operand) ? operand.formula : String(operand);
 }
@@ -431,6 +437,47 @@ function formatTextOperandForInput(operand: ConditionalFormatTextOperand): strin
 
 function formatDateOperandForInput(operand: ConditionalFormatNumberOperand): string {
   return isFormulaOperand(operand) ? operand.formula : dateInputValueFromSerial(operand);
+}
+
+function getColorScaleStopType(
+  stop: ConditionalFormatColorScaleStop | undefined,
+  fallback: Extract<ColorScaleStopType, "min" | "max">,
+): ColorScaleStopType {
+  return stop?.type ?? fallback;
+}
+
+function formatColorScaleStopValue(stop: ConditionalFormatColorScaleStop | undefined): string {
+  if (!stop) return "";
+  switch (stop.type) {
+    case "min":
+    case "max":
+      return "";
+    case "number":
+      return String(stop.value);
+    case "formula":
+      return stop.value.formula;
+  }
+}
+
+function colorScaleStopNeedsValue(stopType: ColorScaleStopType): boolean {
+  return stopType === "number" || stopType === "formula";
+}
+
+function isValidColorScaleStopInput(
+  stopType: ColorScaleStopType,
+  value: string,
+  dialectOptions: FormulaDialectOptions,
+): boolean {
+  const trimmed = value.trim();
+  switch (stopType) {
+    case "min":
+    case "max":
+      return true;
+    case "number":
+      return trimmed.length > 0 && Number.isFinite(Number(trimmed));
+    case "formula":
+      return isValidFormulaOperandInput(trimmed, dialectOptions);
+  }
 }
 
 export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps) {
@@ -466,6 +513,10 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const [midColor, setMidColor] = useState(DEFAULT_COLOR_SCALE_MID_COLOR);
   const [maxColor, setMaxColor] = useState(DEFAULT_COLOR_SCALE_MAX_COLOR);
   const [colorScaleStops, setColorScaleStops] = useState<"2" | "3">("2");
+  const [minStopType, setMinStopType] = useState<ColorScaleStopType>("min");
+  const [minStopValue, setMinStopValue] = useState("");
+  const [maxStopType, setMaxStopType] = useState<ColorScaleStopType>("max");
+  const [maxStopValue, setMaxStopValue] = useState("");
   const [rankedValue, setRankedValue] = useState("10");
   const [rankedMode, setRankedMode] = useState<"count" | "percent">("count");
   const [rangeText, setRangeText] = useState(getCurrentSelectionRangeText);
@@ -488,10 +539,9 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     { start: number; end: number }
   >>>({});
   const selectionCaptureBaselineRef = useRef<SelectionRange[] | null>(null);
-  const insertedReferenceRef = useRef<{
+  const formulaReferenceEditRef = useRef<{
     target: ConditionalFormatReferenceTarget;
-    start: number;
-    end: number;
+    state: FormulaReferenceEditState;
   } | null>(null);
   const editingRule = formMode === "edit" && editingRuleId
     ? rules.find((rule) => rule.id === editingRuleId)
@@ -523,6 +573,10 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const dateValueInvalid = needsDateValue
     && !isValidDateOperandInput(dateValue, formulaDialectOptions);
   const rankedValueInvalid = needsRankedValue && !isValidRankedValueInput(rankedValue, rankedMode);
+  const minStopInvalid = needsColorScale
+    && !isValidColorScaleStopInput(minStopType, minStopValue, formulaDialectOptions);
+  const maxStopInvalid = needsColorScale
+    && !isValidColorScaleStopInput(maxStopType, maxStopValue, formulaDialectOptions);
   const thresholdErrorVisible = shouldShowOperandError(threshold, thresholdInvalid);
   const threshold2ErrorVisible = shouldShowOperandError(threshold2, threshold2Invalid);
   const textValueErrorVisible = shouldShowOperandError(textValue, textValueInvalid);
@@ -534,6 +588,8 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     && !formulaValueInvalid
     && !dateValueInvalid
     && !rankedValueInvalid
+    && !minStopInvalid
+    && !maxStopInvalid
     && !rangeInvalid;
   const formTitle = formMode === "edit"
     ? t("conditionalFormat.editRule")
@@ -554,7 +610,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     event: FocusEvent<HTMLInputElement>,
   ) => {
     if (activeReferenceTarget !== target) {
-      insertedReferenceRef.current = null;
+      formulaReferenceEditRef.current = null;
     }
     setActiveReferenceTarget(target);
     selectionCaptureBaselineRef.current = getCurrentSelectionRanges();
@@ -579,7 +635,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     target: ConditionalFormatReferenceTarget,
     setter: (value: string) => void,
   ) => (event: { currentTarget: HTMLInputElement }) => {
-    insertedReferenceRef.current = null;
+    formulaReferenceEditRef.current = null;
     setter(event.currentTarget.value);
     rememberInputSelection(target, event.currentTarget);
   };
@@ -598,6 +654,10 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         return dateValue;
       case "formulaValue":
         return formulaValue;
+      case "minStopValue":
+        return minStopValue;
+      case "maxStopValue":
+        return maxStopValue;
     }
   };
 
@@ -623,6 +683,18 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         return;
       case "formulaValue":
         setFormulaValue(value);
+        return;
+      case "minStopValue":
+        if (isFormulaOperandInput(value.trim())) {
+          setMinStopType("formula");
+        }
+        setMinStopValue(value);
+        return;
+      case "maxStopValue":
+        if (isFormulaOperandInput(value.trim())) {
+          setMaxStopType("formula");
+        }
+        setMaxStopValue(value);
     }
   };
 
@@ -642,13 +714,13 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const insertReferenceIntoFormulaTarget = (
     target: ConditionalFormatReferenceTarget,
     label: string,
+    referenceAnchor: CellCoord,
+    referenceCurrent: CellCoord,
+    referenceSheetId: string,
   ) => {
     const currentValue = getReferenceTargetValue(target);
-    const activeInsertion = insertedReferenceRef.current?.target === target
-      ? {
-          start: insertedReferenceRef.current.start,
-          end: insertedReferenceRef.current.end,
-        }
+    const activeState = formulaReferenceEditRef.current?.target === target
+      ? formulaReferenceEditRef.current.state
       : null;
     const storedSelection = inputSelectionRef.current[target] ?? {
       start: currentValue.length,
@@ -657,20 +729,22 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     const selection = target === "applyRange"
       ? storedSelection
       : normalizeFormulaReferenceSelection(currentValue, storedSelection);
-    const edit = insertFormulaReference({
+    const edit = startFormulaReferenceEdit({
       value: currentValue,
       label,
       selectionStart: selection.start,
       selectionEnd: selection.end,
-      activeReference: activeInsertion,
+      target: referenceAnchor,
+      current: referenceCurrent,
+      sheetId: referenceSheetId,
+      activeState,
       ensureFormulaPrefix: true,
       replaceNonFormulaValue: target !== "formulaValue" && !isFormulaOperandInput(currentValue),
     });
 
-    insertedReferenceRef.current = {
+    formulaReferenceEditRef.current = {
       target,
-      start: edit.refStart,
-      end: edit.refStart + edit.refLength,
+      state: edit.referenceState,
     };
     setReferenceTargetValue(target, edit.value);
     restoreReferenceInputFocus(target, edit.cursor);
@@ -700,7 +774,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const clearReferenceTarget = () => {
     setActiveReferenceTarget(null);
     selectionCaptureBaselineRef.current = null;
-    insertedReferenceRef.current = null;
+    formulaReferenceEditRef.current = null;
   };
 
   const buildFormulaHighlightRefs = (input: string): FormulaRef[] => {
@@ -741,6 +815,8 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     formMode,
     formulaValue,
     locale,
+    maxStopValue,
+    minStopValue,
     namedRanges,
     parsedRanges,
     rangeText,
@@ -775,7 +851,24 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         return;
       }
 
-      insertReferenceIntoFormulaTarget(activeReferenceTarget, nextRangeText);
+      const referenceRange = nextRanges[0];
+      if (!referenceRange) return;
+      const nextFormulaReferenceText = formatFormulaReferenceRanges(
+        nextRanges,
+        state.activeSheetId,
+        {
+          sheets: state.sheets,
+          namedRanges: state.namedRanges,
+          editingSheetId: activeSheetId,
+        },
+      );
+      insertReferenceIntoFormulaTarget(
+        activeReferenceTarget,
+        nextFormulaReferenceText,
+        referenceRange.start,
+        referenceRange.end,
+        state.activeSheetId,
+      );
     });
   });
 
@@ -854,13 +947,17 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     setRangeText(getCurrentSelectionRangeText());
     setActiveReferenceTarget(null);
     selectionCaptureBaselineRef.current = null;
-    insertedReferenceRef.current = null;
+    formulaReferenceEditRef.current = null;
     setFillColor(DEFAULT_FILL_COLOR);
     setTextColor(DEFAULT_TEXT_COLOR);
     setMinColor(DEFAULT_COLOR_SCALE_MIN_COLOR);
     setMidColor(DEFAULT_COLOR_SCALE_MID_COLOR);
     setMaxColor(DEFAULT_COLOR_SCALE_MAX_COLOR);
     setColorScaleStops("2");
+    setMinStopType("min");
+    setMinStopValue("");
+    setMaxStopType("max");
+    setMaxStopValue("");
     setRankedValue("10");
     setRankedMode("count");
     setRulePickerOpen(false);
@@ -878,13 +975,45 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   };
 
   const selectRuleOperator = (nextOperator: ConditionalFormatConditionOption) => {
-    insertedReferenceRef.current = null;
+    formulaReferenceEditRef.current = null;
     clearReferenceTarget();
     setOperator(nextOperator);
     setRulePickerOpen(false);
     window.requestAnimationFrame(() => {
       rulePickerButtonRef.current?.focus();
     });
+  };
+
+  const selectColorScaleStopType = (
+    target: "min" | "max",
+    stopType: ColorScaleStopType,
+  ) => {
+    clearReferenceTarget();
+    const setType = target === "min" ? setMinStopType : setMaxStopType;
+    const setValue = target === "min" ? setMinStopValue : setMaxStopValue;
+    setType(stopType);
+    if (stopType === "formula") {
+      setValue((value) => isFormulaOperandInput(value.trim()) ? value : "=");
+      return;
+    }
+    if (stopType === "number") {
+      setValue((value) => Number.isFinite(Number(value.trim())) ? value : "0");
+      return;
+    }
+    setValue("");
+  };
+
+  const getColorScaleStopOptionLabel = (stopType: ColorScaleStopType) => {
+    switch (stopType) {
+      case "min":
+        return t("conditionalFormat.stopAutomaticMin");
+      case "max":
+        return t("conditionalFormat.stopAutomaticMax");
+      case "number":
+        return t("conditionalFormat.stopNumber");
+      case "formula":
+        return t("conditionalFormat.stopFormula");
+    }
   };
 
   const getOperatorLabel = (value: ConditionalFormatConditionOption) => {
@@ -1039,6 +1168,25 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
       return buildFormulaOperand(trimmed);
     }
     return parseDateInputValue(trimmed);
+  };
+
+  const buildColorScaleStop = (
+    stopType: ColorScaleStopType,
+    value: string,
+  ): ConditionalFormatColorScaleStop | null => {
+    switch (stopType) {
+      case "min":
+      case "max":
+        return { type: stopType };
+      case "number": {
+        const numericValue = Number(value.trim());
+        return Number.isFinite(numericValue) ? { type: "number", value: numericValue } : null;
+      }
+      case "formula": {
+        const formula = buildFormulaOperand(value);
+        return formula ? { type: "formula", value: formula } : null;
+      }
+    }
   };
 
   const getRuleSummary = (rule: ConditionalFormatRule) => {
@@ -1223,12 +1371,19 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
           operator: "unique",
         };
       case "colorScale":
+      {
+        const min = buildColorScaleStop(minStopType, minStopValue);
+        const max = buildColorScaleStop(maxStopType, maxStopValue);
+        if (!min || !max) return null;
         return {
           type: "colorScale",
           minColor,
+          ...(min.type === "min" ? {} : { min }),
           ...(colorScaleStops === "3" ? { midColor } : {}),
           maxColor,
+          ...(max.type === "max" ? {} : { max }),
         };
+      }
       case "topRankedValues":
       case "bottomRankedValues":
         return {
@@ -1285,11 +1440,15 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     setRangeText(formatRuleRanges(rule));
     setActiveReferenceTarget(null);
     selectionCaptureBaselineRef.current = null;
-    insertedReferenceRef.current = null;
+    formulaReferenceEditRef.current = null;
     setMinColor(DEFAULT_COLOR_SCALE_MIN_COLOR);
     setMidColor(DEFAULT_COLOR_SCALE_MID_COLOR);
     setMaxColor(DEFAULT_COLOR_SCALE_MAX_COLOR);
     setColorScaleStops("2");
+    setMinStopType("min");
+    setMinStopValue("");
+    setMaxStopType("max");
+    setMaxStopValue("");
     setRankedValue("10");
     setRankedMode("count");
     switch (rule.condition.type) {
@@ -1344,6 +1503,10 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         setMidColor(rule.condition.midColor ?? DEFAULT_COLOR_SCALE_MID_COLOR);
         setMaxColor(rule.condition.maxColor);
         setColorScaleStops(rule.condition.midColor ? "3" : "2");
+        setMinStopType(getColorScaleStopType(rule.condition.min, "min"));
+        setMinStopValue(formatColorScaleStopValue(rule.condition.min));
+        setMaxStopType(getColorScaleStopType(rule.condition.max, "max"));
+        setMaxStopValue(formatColorScaleStopValue(rule.condition.max));
         break;
       case "rankedValues":
         setOperator(rule.condition.direction === "top" ? "topRankedValues" : "bottomRankedValues");
@@ -1900,6 +2063,102 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                         : t("conditionalFormat.threeColorScale")}
                     </button>
                   ))}
+                </div>
+                <div className={colorScaleStops === "3" ? "grid grid-cols-3 gap-2" : "grid grid-cols-2 gap-3"}>
+                  <div className="block">
+                    <span className="mb-1 block text-[13px] font-medium text-gray-700">
+                      {t("conditionalFormat.minValue")}
+                    </span>
+                    <select
+                      className="h-[32px] w-full rounded-md border border-gray-300 bg-white px-2 text-[13px] text-gray-800"
+                      value={minStopType}
+                      onFocus={clearReferenceTarget}
+                      onChange={(event) => selectColorScaleStopType("min", event.target.value as ColorScaleStopType)}
+                      aria-label={t("conditionalFormat.minValueType")}
+                    >
+                      {MIN_COLOR_SCALE_STOP_OPTIONS.map((stopType) => (
+                        <option key={stopType} value={stopType}>
+                          {getColorScaleStopOptionLabel(stopType)}
+                        </option>
+                      ))}
+                    </select>
+                    {colorScaleStopNeedsValue(minStopType) ? (
+                      <>
+                        <input
+                          type="text"
+                          ref={registerReferenceInput("minStopValue")}
+                          className={referenceInputClass(
+                            "minStopValue",
+                            "mt-1 h-[32px] w-full rounded-md border px-2 text-[13px] text-gray-800",
+                            { invalid: minStopInvalid },
+                          )}
+                          value={minStopValue}
+                          onFocus={(event) => focusReferenceTarget("minStopValue", event)}
+                          onSelect={handleReferenceInputActivity("minStopValue")}
+                          onKeyUp={handleReferenceInputActivity("minStopValue")}
+                          onMouseUp={handleReferenceInputActivity("minStopValue")}
+                          onChange={handleReferenceInputChange("minStopValue", setMinStopValue)}
+                          aria-label={t("conditionalFormat.minValue")}
+                          aria-invalid={minStopInvalid}
+                          aria-describedby={minStopInvalid ? "conditional-format-min-stop-error" : undefined}
+                        />
+                        {renderValidationError(
+                          "conditional-format-min-stop-error",
+                          minStopType === "formula"
+                            ? t("conditionalFormat.invalidFormula")
+                            : t("conditionalFormat.invalidNumberOperand"),
+                          minStopInvalid,
+                        )}
+                      </>
+                    ) : null}
+                  </div>
+                  <div className="block">
+                    <span className="mb-1 block text-[13px] font-medium text-gray-700">
+                      {t("conditionalFormat.maxValue")}
+                    </span>
+                    <select
+                      className="h-[32px] w-full rounded-md border border-gray-300 bg-white px-2 text-[13px] text-gray-800"
+                      value={maxStopType}
+                      onFocus={clearReferenceTarget}
+                      onChange={(event) => selectColorScaleStopType("max", event.target.value as ColorScaleStopType)}
+                      aria-label={t("conditionalFormat.maxValueType")}
+                    >
+                      {MAX_COLOR_SCALE_STOP_OPTIONS.map((stopType) => (
+                        <option key={stopType} value={stopType}>
+                          {getColorScaleStopOptionLabel(stopType)}
+                        </option>
+                      ))}
+                    </select>
+                    {colorScaleStopNeedsValue(maxStopType) ? (
+                      <>
+                        <input
+                          type="text"
+                          ref={registerReferenceInput("maxStopValue")}
+                          className={referenceInputClass(
+                            "maxStopValue",
+                            "mt-1 h-[32px] w-full rounded-md border px-2 text-[13px] text-gray-800",
+                            { invalid: maxStopInvalid },
+                          )}
+                          value={maxStopValue}
+                          onFocus={(event) => focusReferenceTarget("maxStopValue", event)}
+                          onSelect={handleReferenceInputActivity("maxStopValue")}
+                          onKeyUp={handleReferenceInputActivity("maxStopValue")}
+                          onMouseUp={handleReferenceInputActivity("maxStopValue")}
+                          onChange={handleReferenceInputChange("maxStopValue", setMaxStopValue)}
+                          aria-label={t("conditionalFormat.maxValue")}
+                          aria-invalid={maxStopInvalid}
+                          aria-describedby={maxStopInvalid ? "conditional-format-max-stop-error" : undefined}
+                        />
+                        {renderValidationError(
+                          "conditional-format-max-stop-error",
+                          maxStopType === "formula"
+                            ? t("conditionalFormat.invalidFormula")
+                            : t("conditionalFormat.invalidNumberOperand"),
+                          maxStopInvalid,
+                        )}
+                      </>
+                    ) : null}
+                  </div>
                 </div>
                 <div className={colorScaleStops === "3" ? "grid grid-cols-3 gap-2" : "grid grid-cols-2 gap-3"}>
                   <label className="block">

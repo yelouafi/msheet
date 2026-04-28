@@ -4796,6 +4796,90 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("uses named ranges when grid-picking conditional format operands", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const canvas = getGridCanvas(container);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Project Alpha");
+      store.setCellInput(0, 1, "Alpha");
+      store.setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
+      expect(store.defineNamedRange("Needle")).toBe(true);
+      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Text contains");
+
+    const applyRange = within(panel).getByRole("textbox", { name: "Apply to range" }) as HTMLInputElement;
+    const textValue = within(panel).getByRole("textbox", { name: "Text" }) as HTMLInputElement;
+    await user.click(textValue);
+    clickCell(container, 0, 1);
+
+    await waitFor(() => {
+      expect(textValue.value).toBe("=Needle");
+      expect(container.querySelector('[data-formula-ref-index="0"]')).toBeInstanceOf(HTMLDivElement);
+    });
+    expect(applyRange.value).toBe("A1");
+
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "text",
+        operator: "contains",
+        value: { kind: "formula", formula: "=Needle" },
+      });
+      expect(findLastCanvasFillRectIndex(canvas, "#fce8e6")).toBeGreaterThanOrEqual(0);
+    });
+  });
+
+  it("creates a between conditional format with formula operands", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "5");
+      store.setCellInput(1, 0, "9");
+      store.setCellInput(0, 1, "4");
+      store.setCellInput(1, 1, "6");
+      store.setCellInput(0, 2, "10");
+      store.setCellInput(1, 2, "8");
+      store.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Between");
+
+    const threshold = within(panel).getByRole("textbox", { name: "Threshold" }) as HTMLInputElement;
+    const threshold2 = within(panel).getByRole("textbox", { name: "Second threshold" }) as HTMLInputElement;
+    fireEvent.change(threshold, {
+      target: { value: "=B1" },
+    });
+    fireEvent.change(threshold2, {
+      target: { value: "=C1" },
+    });
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "cellValue",
+        operator: "between",
+        value: { kind: "formula", formula: "=B1" },
+        value2: { kind: "formula", formula: "=C1" },
+      });
+    });
+  });
+
   it("creates duplicate and unique value conditional formats from the side panel", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
@@ -4890,6 +4974,59 @@ describe("Spreadsheet DOM interactions", () => {
       expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBe("#808080");
       expect(getEffectiveCellFormat(sheet, { row: 2, col: 0 }, sheet.cells["2,0"]?.format)?.bgColor).toBe("#ffffff");
       expect(getEffectiveCellFormat(sheet, { row: 3, col: 0 }, sheet.cells["3,0"]?.format)?.bgColor).toBeUndefined();
+    });
+  });
+
+  it("creates a two-color scale conditional format with formula stop values from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "0");
+      store.setCellInput(1, 0, "50");
+      store.setCellInput(2, 0, "100");
+      store.setCellInput(0, 1, "25");
+      store.setCellInput(0, 2, "75");
+      store.setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Color scale");
+    fireEvent.change(within(panel).getByLabelText("Min value type"), {
+      target: { value: "formula" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Max value type"), {
+      target: { value: "formula" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Min value"), {
+      target: { value: "=B1" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Max value"), {
+      target: { value: "=C1" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Min color"), {
+      target: { value: "#000000" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Max color"), {
+      target: { value: "#ffffff" },
+    });
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "colorScale",
+        minColor: "#000000",
+        min: { type: "formula", value: { kind: "formula", formula: "=B1" } },
+        maxColor: "#ffffff",
+        max: { type: "formula", value: { kind: "formula", formula: "=C1" } },
+      });
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#000000");
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBe("#808080");
+      expect(getEffectiveCellFormat(sheet, { row: 2, col: 0 }, sheet.cells["2,0"]?.format)?.bgColor).toBe("#ffffff");
     });
   });
 

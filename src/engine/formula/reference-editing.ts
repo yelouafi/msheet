@@ -9,11 +9,28 @@ export interface FormulaReferenceSpan {
   end: number;
 }
 
+export interface FormulaReferenceSelection {
+  start: number;
+  end: number;
+}
+
+export interface FormulaReferenceEditState {
+  anchor: CellCoord | null;
+  current: CellCoord | null;
+  sheetId: string | null;
+  refStart: number;
+  refLength: number;
+}
+
 export interface FormulaReferenceEditResult {
   value: string;
   cursor: number;
   refStart: number;
   refLength: number;
+}
+
+export interface FormulaReferenceStateEditResult extends FormulaReferenceEditResult {
+  referenceState: FormulaReferenceEditState;
 }
 
 export interface FormulaReferenceLabelContext {
@@ -32,9 +49,57 @@ interface InsertFormulaReferenceOptions {
   replaceNonFormulaValue?: boolean;
 }
 
+interface StartFormulaReferenceEditOptions extends Omit<InsertFormulaReferenceOptions, "activeReference"> {
+  target: CellCoord;
+  current?: CellCoord;
+  sheetId: string;
+  activeState?: FormulaReferenceEditState | null;
+}
+
+interface ReplaceFormulaReferenceEditOptions {
+  value: string;
+  label: string;
+  state: FormulaReferenceEditState;
+  current?: CellCoord;
+}
+
 export function isFormulaReferenceInput(value: string): boolean {
   const trimmed = value.trim();
   return trimmed.startsWith("=") || trimmed.startsWith("+");
+}
+
+export function createInactiveFormulaReferenceEditState(): FormulaReferenceEditState {
+  return {
+    anchor: null,
+    current: null,
+    sheetId: null,
+    refStart: 0,
+    refLength: 0,
+  };
+}
+
+export function getFormulaReferenceEditSpan(
+  state: FormulaReferenceEditState | null | undefined,
+): FormulaReferenceSpan | null {
+  if (!state?.anchor) return null;
+  return {
+    start: state.refStart,
+    end: state.refStart + state.refLength,
+  };
+}
+
+export function normalizeFormulaReferenceSelection(
+  value: string,
+  selection: FormulaReferenceSelection,
+): FormulaReferenceSelection {
+  const parts = getFormulaInputParts(value);
+  if (!parts) return selection;
+
+  const expressionStart = parts.prefixIndex + 1;
+  return {
+    start: Math.max(selection.start, expressionStart),
+    end: Math.max(selection.end, expressionStart),
+  };
 }
 
 export function buildFormulaReferenceLabel(
@@ -148,4 +213,47 @@ export function replaceFormulaReference(
   activeReference: FormulaReferenceSpan,
 ): FormulaReferenceEditResult {
   return replaceReferenceAtSpan(value, label, activeReference.start, activeReference.end);
+}
+
+export function startFormulaReferenceEdit(
+  options: StartFormulaReferenceEditOptions,
+): FormulaReferenceStateEditResult {
+  const edit = insertFormulaReference({
+    value: options.value,
+    label: options.label,
+    selectionStart: options.selectionStart,
+    selectionEnd: options.selectionEnd,
+    activeReference: getFormulaReferenceEditSpan(options.activeState),
+    ensureFormulaPrefix: options.ensureFormulaPrefix,
+    replaceNonFormulaValue: options.replaceNonFormulaValue,
+  });
+
+  return {
+    ...edit,
+    referenceState: {
+      anchor: { ...options.target },
+      current: options.current ? { ...options.current } : { ...options.target },
+      sheetId: options.sheetId,
+      refStart: edit.refStart,
+      refLength: edit.refLength,
+    },
+  };
+}
+
+export function replaceFormulaReferenceEdit(
+  options: ReplaceFormulaReferenceEditOptions,
+): FormulaReferenceStateEditResult | null {
+  const span = getFormulaReferenceEditSpan(options.state);
+  if (!span) return null;
+
+  const edit = replaceFormulaReference(options.value, options.label, span);
+  return {
+    ...edit,
+    referenceState: {
+      ...options.state,
+      current: options.current ? { ...options.current } : options.state.current,
+      refStart: edit.refStart,
+      refLength: edit.refLength,
+    },
+  };
 }

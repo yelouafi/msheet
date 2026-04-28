@@ -35,12 +35,23 @@ function effectiveFormat(
   col: number,
   options: ConditionalFormatEvaluationOptions = {},
 ) {
-  const sheet = engine.getState().sheets[activeSheetId(session)];
+  const document = engine.getState();
+  const sheet = document.sheets[activeSheetId(session)];
+  const settings = engine.getSettings();
   return getEffectiveCellFormat(
     sheet,
     { row, col },
     engine.getCellData(activeSheetId(session), row, col)?.format,
-    options,
+    {
+      sheets: document.sheets,
+      sheetOrder: document.sheetOrder,
+      namedRanges: document.namedRanges,
+      locale: engine.getLocale(),
+      dateOrderPreference: engine.getDateOrderPreference(),
+      decimalSeparator: settings.decimalSeparator,
+      thousandsSeparator: settings.thousandsSeparator,
+      ...options,
+    },
   );
 }
 
@@ -244,6 +255,107 @@ describe("conditional formatting", () => {
     expect(effectiveFormat(engine, session, 1, 0)?.bgColor).toBe("#fce8e6");
   });
 
+  it("evaluates both between operands as relative formulas", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "5");
+    engine.setCellInput(sheetId, 1, 0, "9");
+    engine.setCellInput(sheetId, 0, 1, "4");
+    engine.setCellInput(sheetId, 1, 1, "6");
+    engine.setCellInput(sheetId, 0, 2, "10");
+    engine.setCellInput(sheetId, 1, 2, "8");
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+
+    expect(session.addCellValueConditionalFormatRule(
+      {
+        type: "cellValue",
+        operator: "between",
+        value: { kind: "formula", formula: "=B1" },
+        value2: { kind: "formula", formula: "=C1" },
+      },
+      { bgColor: "#fce8e6" },
+    )).toBe(true);
+
+    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#fce8e6");
+    expect(effectiveFormat(engine, session, 1, 0)?.bgColor).toBeUndefined();
+  });
+
+  it("evaluates named range and absolute cross-sheet formula operands", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+    const inputSheetId = engine.addSheet();
+    engine.renameSheet(inputSheetId, "Input Data");
+
+    engine.setCellInput(sheetId, 0, 0, "7");
+    engine.setCellInput(sheetId, 1, 0, "12");
+    engine.setCellInput(sheetId, 0, 1, "10");
+    engine.setCellInput(inputSheetId, 0, 0, "8");
+    expect(engine.defineNamedRange("Limit", {
+      sheetId,
+      start: { row: 0, col: 1 },
+    })).toBe(true);
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+
+    expect(session.addCellValueConditionalFormatRule(
+      {
+        type: "cellValue",
+        operator: "greaterThan",
+        value: { kind: "formula", formula: "=Limit" },
+      },
+      { bgColor: "#fce8e6" },
+    )).toBe(true);
+    expect(session.addCellValueConditionalFormatRule(
+      {
+        type: "cellValue",
+        operator: "greaterThan",
+        value: { kind: "formula", formula: "='Input Data'!$A$1" },
+      },
+      { textColor: "#0b8043" },
+    )).toBe(true);
+
+    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBeUndefined();
+    expect(effectiveFormat(engine, session, 0, 0)?.textColor).toBeUndefined();
+    expect(effectiveFormat(engine, session, 1, 0)).toMatchObject({
+      bgColor: "#fce8e6",
+      textColor: "#0b8043",
+    });
+  });
+
+  it("scalarizes range formula operands and ignores operand errors", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "6");
+    engine.setCellInput(sheetId, 1, 0, "9");
+    engine.setCellInput(sheetId, 0, 1, "5");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+
+    expect(session.addCellValueConditionalFormatRule(
+      {
+        type: "cellValue",
+        operator: "greaterThan",
+        value: { kind: "formula", formula: "=B1:B2" },
+      },
+      { bgColor: "#fce8e6" },
+    )).toBe(true);
+    expect(session.addCellValueConditionalFormatRule(
+      {
+        type: "cellValue",
+        operator: "greaterThan",
+        value: { kind: "formula", formula: "=1/0" },
+      },
+      { textColor: "#0b8043" },
+    )).toBe(true);
+
+    expect(effectiveFormat(engine, session, 0, 0)).toMatchObject({
+      bgColor: "#fce8e6",
+    });
+    expect(effectiveFormat(engine, session, 0, 0)?.textColor).toBeUndefined();
+    expect(effectiveFormat(engine, session, 1, 0)?.bgColor).toBeUndefined();
+  });
+
   it("rejects malformed conditional format formulas", () => {
     const { engine, session } = createHarness();
     const sheetId = activeSheetId(session);
@@ -439,6 +551,89 @@ describe("conditional formatting", () => {
 
     expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#445566");
     expect(effectiveFormat(engine, session, 1, 0)?.bgColor).toBe("#445566");
+  });
+
+  it("evaluates two-color scale rules with numeric stop values", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "0");
+    engine.setCellInput(sheetId, 1, 0, "25");
+    engine.setCellInput(sheetId, 2, 0, "50");
+    engine.setCellInput(sheetId, 3, 0, "75");
+    engine.setCellInput(sheetId, 4, 0, "100");
+    session.setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+
+    expect(session.addConditionalFormatRule(
+      {
+        type: "colorScale",
+        minColor: "#000",
+        min: { type: "number", value: 25 },
+        maxColor: "#fff",
+        max: { type: "number", value: 75 },
+      },
+      {},
+    )).toBe(true);
+
+    const rule = engine.getState().sheets[sheetId].conditionalFormats?.[0];
+    expect(rule?.condition).toEqual({
+      type: "colorScale",
+      minColor: "#000000",
+      min: { type: "number", value: 25 },
+      maxColor: "#ffffff",
+      max: { type: "number", value: 75 },
+    });
+    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#000000");
+    expect(effectiveFormat(engine, session, 1, 0)?.bgColor).toBe("#000000");
+    expect(effectiveFormat(engine, session, 2, 0)?.bgColor).toBe("#808080");
+    expect(effectiveFormat(engine, session, 3, 0)?.bgColor).toBe("#ffffff");
+    expect(effectiveFormat(engine, session, 4, 0)?.bgColor).toBe("#ffffff");
+  });
+
+  it("evaluates two-color scale rules with formula stop values", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "0");
+    engine.setCellInput(sheetId, 1, 0, "50");
+    engine.setCellInput(sheetId, 2, 0, "100");
+    engine.setCellInput(sheetId, 0, 1, "25");
+    engine.setCellInput(sheetId, 0, 2, "75");
+    session.setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
+
+    expect(session.addConditionalFormatRule(
+      {
+        type: "colorScale",
+        minColor: "#000",
+        min: { type: "formula", value: { kind: "formula", formula: "=B1" } },
+        maxColor: "#fff",
+        max: { type: "formula", value: { kind: "formula", formula: "=C1" } },
+      },
+      {},
+    )).toBe(true);
+
+    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#000000");
+    expect(effectiveFormat(engine, session, 1, 0)?.bgColor).toBe("#808080");
+    expect(effectiveFormat(engine, session, 2, 0)?.bgColor).toBe("#ffffff");
+  });
+
+  it("rejects invalid color-scale formula stops", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "0");
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+
+    expect(session.addConditionalFormatRule(
+      {
+        type: "colorScale",
+        minColor: "#000",
+        min: { type: "formula", value: { kind: "formula", formula: "=B1+" } },
+        maxColor: "#fff",
+      },
+      {},
+    )).toBe(false);
+    expect(engine.getState().sheets[sheetId].conditionalFormats ?? []).toEqual([]);
   });
 
   it("evaluates three-color scale conditional format rules", () => {

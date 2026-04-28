@@ -4,7 +4,10 @@ import {
   buildFormulaReferenceLabel,
   insertFormulaReference,
   isFormulaReferenceInput,
+  normalizeFormulaReferenceSelection,
   replaceFormulaReference,
+  replaceFormulaReferenceEdit,
+  startFormulaReferenceEdit,
 } from "../reference-editing";
 import type { NamedRange } from "../../core/types";
 
@@ -97,6 +100,59 @@ describe("formula reference editing", () => {
       cursor: 6,
       refStart: 1,
       refLength: 5,
+    });
+  });
+
+  it("tracks active formula reference state across shared edits", () => {
+    const first = startFormulaReferenceEdit({
+      value: "=",
+      label: "B1",
+      selectionStart: 1,
+      target: { row: 0, col: 1 },
+      sheetId: "sheet-1",
+    });
+    expect(first).toEqual({
+      value: "=B1",
+      cursor: 3,
+      refStart: 1,
+      refLength: 2,
+      referenceState: {
+        anchor: { row: 0, col: 1 },
+        current: { row: 0, col: 1 },
+        sheetId: "sheet-1",
+        refStart: 1,
+        refLength: 2,
+      },
+    });
+
+    expect(replaceFormulaReferenceEdit({
+      value: first.value,
+      label: "B1:C2",
+      state: first.referenceState,
+      current: { row: 1, col: 2 },
+    })).toEqual({
+      value: "=B1:C2",
+      cursor: 6,
+      refStart: 1,
+      refLength: 5,
+      referenceState: {
+        anchor: { row: 0, col: 1 },
+        current: { row: 1, col: 2 },
+        sheetId: "sheet-1",
+        refStart: 1,
+        refLength: 5,
+      },
+    });
+  });
+
+  it("keeps picked references after an existing formula prefix", () => {
+    expect(normalizeFormulaReferenceSelection("=", { start: 0, end: 0 })).toEqual({
+      start: 1,
+      end: 1,
+    });
+    expect(normalizeFormulaReferenceSelection("=SUM()", { start: 5, end: 5 })).toEqual({
+      start: 5,
+      end: 5,
     });
   });
 

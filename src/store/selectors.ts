@@ -3,6 +3,7 @@ import { useSpreadsheetStore } from "./spreadsheet-store";
 import type { CellCoord, CellData, CellFormat } from "../engine/core/types";
 import { cloneCellFormat } from "../engine/cell-format";
 import { getEffectiveCellData } from "../engine/conditional-formatting";
+import { buildConditionalFormatEvaluationOptions } from "./conditional-format-evaluation";
 import {
   getFormulaAutocomplete,
   type FormulaAutocompleteResult,
@@ -84,7 +85,7 @@ export function useCellData(row: number, col: number): CellData | undefined {
   return useSpreadsheetStore((s) => {
     const sheet = s.sheets[s.activeSheetId];
     const anchor = getMergeInfo(sheet, { row, col })?.anchor ?? { row, col };
-    const cell = getEffectiveCellData(sheet, anchor);
+    const cell = getEffectiveCellData(sheet, anchor, buildConditionalFormatEvaluationOptions(s));
     const prev = prevRef.current;
 
     if (

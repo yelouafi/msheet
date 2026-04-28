@@ -1,4 +1,7 @@
-import { getEffectiveCellData } from "../engine/conditional-formatting";
+import {
+  getEffectiveCellData,
+  type ConditionalFormatEvaluationOptions,
+} from "../engine/conditional-formatting";
 import type { CellData, CellWrapStyle, SelectionState, Worksheet } from "../engine/core/types";
 import type { FormattedCellDisplay } from "../engine/display-format";
 import { isBoundsInSelection, type GridLayoutMetrics } from "../engine/layout";
@@ -37,6 +40,7 @@ export function getOverflowTextClipRect(
   selection: SelectionState,
   wrapStyle: CellWrapStyle,
   resolveDisplay: CellDisplayResolver,
+  conditionalFormatOptions?: ConditionalFormatEvaluationOptions,
 ): {
   left: number;
   width: number;
@@ -59,7 +63,11 @@ export function getOverflowTextClipRect(
     const merge = getMergeInfo(sheet, { row: bounds.topLeft.row, col });
     if (merge) return true;
 
-    const neighbor = getEffectiveCellData(sheet, { row: bounds.topLeft.row, col });
+    const neighbor = getEffectiveCellData(
+      sheet,
+      { row: bounds.topLeft.row, col },
+      conditionalFormatOptions,
+    );
     const isActive =
       selection.activeCell.row === bounds.topLeft.row &&
       selection.activeCell.col === col;

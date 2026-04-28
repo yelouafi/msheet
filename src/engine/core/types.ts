@@ -197,6 +197,11 @@ export interface ConditionalFormatFormulaOperand {
 
 export type ConditionalFormatNumberOperand = number | ConditionalFormatFormulaOperand;
 export type ConditionalFormatTextOperand = string | ConditionalFormatFormulaOperand;
+export type ConditionalFormatColorScaleStop =
+  | { type: "min" }
+  | { type: "max" }
+  | { type: "number"; value: number }
+  | { type: "formula"; value: ConditionalFormatFormulaOperand };
 
 export type ConditionalFormatCondition =
   | {
@@ -226,8 +231,10 @@ export type ConditionalFormatCondition =
   | {
       type: "colorScale";
       minColor: string;
+      min?: ConditionalFormatColorScaleStop;
       midColor?: string;
       maxColor: string;
+      max?: ConditionalFormatColorScaleStop;
     }
   | {
       type: "rankedValues";

@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import { buildConditionalFormatEvaluationOptions } from "../store/conditional-format-evaluation";
 import { getAutofillPlan, type AutofillPlan } from "../engine/autofill";
 import { BorderOverlay } from "./BorderOverlay";
 import { CellEditor } from "./CellEditor";
@@ -556,6 +557,7 @@ export function Grid() {
       return axis === "column" ? DEFAULT_COL_WIDTH : DEFAULT_ROW_HEIGHT;
     }
 
+    const conditionalFormatOptions = buildConditionalFormatEvaluationOptions(state);
     const fallback = axis === "column" ? DEFAULT_COL_WIDTH : DEFAULT_ROW_HEIGHT;
     const limit = axis === "column" ? rows : cols;
     let maxSize = axis === "column" ? MIN_COL_WIDTH : fallback;
@@ -576,7 +578,7 @@ export function Grid() {
       }
 
       const anchor = merge?.anchor ?? { row, col };
-      const cell = getEffectiveCellData(sheet, anchor);
+      const cell = getEffectiveCellData(sheet, anchor, conditionalFormatOptions);
       const text = resolveMeasuredDisplay(cell).text;
       if (text === "") continue;
 
@@ -618,6 +620,8 @@ export function Grid() {
     const sheet = state.sheets[sheetId];
     if (!sheet) return;
 
+    const conditionalFormatOptions = buildConditionalFormatEvaluationOptions(state);
+
     for (let row = 0; row < rows; row++) {
       const key = rowKey(sheetId, row);
       const baseHeight =
@@ -636,7 +640,7 @@ export function Grid() {
         }
 
         const anchor = merge?.anchor ?? { row, col };
-        const cell = getEffectiveCellData(sheet, anchor);
+        const cell = getEffectiveCellData(sheet, anchor, conditionalFormatOptions);
         const text = resolveMeasuredDisplay(cell).text;
         if (text === "") continue;
 
