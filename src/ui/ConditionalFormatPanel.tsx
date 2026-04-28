@@ -65,6 +65,10 @@ type ConditionalFormatConditionOption =
   | "colorScale"
   | "topRankedValues"
   | "bottomRankedValues"
+  | "aboveAverage"
+  | "belowAverage"
+  | "atOrAboveAverage"
+  | "atOrBelowAverage"
   | "customFormula";
 
 type ConditionalFormatReferenceTarget =
@@ -112,6 +116,12 @@ const COLOR_SCALE_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
 const RANKED_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
   "topRankedValues",
   "bottomRankedValues",
+];
+const AVERAGE_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
+  "aboveAverage",
+  "belowAverage",
+  "atOrAboveAverage",
+  "atOrBelowAverage",
 ];
 const FORMULA_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
   "customFormula",
@@ -752,6 +762,14 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         return t("conditionalFormat.topRankedValues");
       case "bottomRankedValues":
         return t("conditionalFormat.bottomRankedValues");
+      case "aboveAverage":
+        return t("conditionalFormat.aboveAverage");
+      case "belowAverage":
+        return t("conditionalFormat.belowAverage");
+      case "atOrAboveAverage":
+        return t("conditionalFormat.atOrAboveAverage");
+      case "atOrBelowAverage":
+        return t("conditionalFormat.atOrBelowAverage");
       case "customFormula":
         return t("conditionalFormat.customFormula");
       case "dateIs":
@@ -911,6 +929,17 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         return rule.condition.mode === "count"
           ? t("conditionalFormat.ruleSummary.bottomRankedCount", { value: rule.condition.value })
           : t("conditionalFormat.ruleSummary.bottomRankedPercent", { value: rule.condition.value });
+      case "averageValues":
+        switch (rule.condition.operator) {
+          case "aboveAverage":
+            return t("conditionalFormat.ruleSummary.aboveAverage");
+          case "belowAverage":
+            return t("conditionalFormat.ruleSummary.belowAverage");
+          case "atOrAboveAverage":
+            return t("conditionalFormat.ruleSummary.atOrAboveAverage");
+          case "atOrBelowAverage":
+            return t("conditionalFormat.ruleSummary.atOrBelowAverage");
+        }
       case "formula":
         return t("conditionalFormat.ruleSummary.customFormula", { formula: rule.condition.formula });
       case "date":
@@ -1010,6 +1039,14 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
           value: rankedMode === "count"
             ? Math.floor(Number(rankedValue.trim()))
             : Number(rankedValue.trim()),
+        };
+      case "aboveAverage":
+      case "belowAverage":
+      case "atOrAboveAverage":
+      case "atOrBelowAverage":
+        return {
+          type: "averageValues",
+          operator,
         };
       case "customFormula":
       {
@@ -1124,6 +1161,14 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         setDateValue(dateInputValueFromDate(new Date()));
         setRankedValue(String(rule.condition.value));
         setRankedMode(rule.condition.mode);
+        break;
+      case "averageValues":
+        setOperator(rule.condition.operator);
+        setThreshold("0");
+        setThreshold2("0");
+        setTextValue("");
+        setFormulaValue("=");
+        setDateValue(dateInputValueFromDate(new Date()));
         break;
       case "formula":
         setOperator("customFormula");
@@ -1424,6 +1469,13 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                   </optgroup>
                   <optgroup label={t("conditionalFormat.rankedRules")}>
                     {RANKED_OPERATOR_OPTIONS.map((option) => (
+                      <option key={option} value={option}>
+                        {getOperatorLabel(option)}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label={t("conditionalFormat.averageRules")}>
+                    {AVERAGE_OPERATOR_OPTIONS.map((option) => (
                       <option key={option} value={option}>
                         {getOperatorLabel(option)}
                       </option>

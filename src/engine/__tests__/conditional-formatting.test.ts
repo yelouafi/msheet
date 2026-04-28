@@ -513,6 +513,65 @@ describe("conditional formatting", () => {
     )).toBe(false);
   });
 
+  it("evaluates average value conditional format rules", () => {
+    const cases: Array<{
+      operator: "aboveAverage" | "belowAverage" | "atOrAboveAverage" | "atOrBelowAverage";
+      expectedRows: number[];
+      name: string;
+    }> = [
+      { name: "above average", operator: "aboveAverage", expectedRows: [2, 3] },
+      { name: "below average", operator: "belowAverage", expectedRows: [0, 1] },
+      { name: "at or above average", operator: "atOrAboveAverage", expectedRows: [1, 2] },
+      { name: "at or below average", operator: "atOrBelowAverage", expectedRows: [0, 1] },
+    ];
+
+    for (const { operator, expectedRows, name } of cases) {
+      const { engine, session } = createHarness();
+      const sheetId = activeSheetId(session);
+
+      if (operator === "aboveAverage" || operator === "belowAverage") {
+        engine.setCellInput(sheetId, 0, 0, "1");
+        engine.setCellInput(sheetId, 1, 0, "2");
+        engine.setCellInput(sheetId, 2, 0, "3");
+        engine.setCellInput(sheetId, 3, 0, "4");
+        engine.setCellInput(sheetId, 4, 0, "Text");
+        session.setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+      } else {
+        engine.setCellInput(sheetId, 0, 0, "1");
+        engine.setCellInput(sheetId, 1, 0, "2");
+        engine.setCellInput(sheetId, 2, 0, "3");
+        engine.setCellInput(sheetId, 3, 0, "Text");
+        session.setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
+      }
+
+      expect(session.addConditionalFormatRule(
+        { type: "averageValues", operator },
+        { bgColor: "#fce8e6" },
+      )).toBe(true);
+
+      for (let row = 0; row <= 4; row += 1) {
+        expect(effectiveFormat(engine, session, row, 0)?.bgColor, `${name} row ${row}`).toBe(
+          expectedRows.includes(row) ? "#fce8e6" : undefined,
+        );
+      }
+    }
+  });
+
+  it("does not apply average value rules when there are no numeric cells", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "Text");
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+
+    expect(session.addConditionalFormatRule(
+      { type: "averageValues", operator: "aboveAverage" },
+      { bgColor: "#fce8e6" },
+    )).toBe(true);
+    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBeUndefined();
+    expect(effectiveFormat(engine, session, 1, 0)?.bgColor).toBeUndefined();
+  });
+
   it("evaluates custom formula conditional format rules relative to the apply range", () => {
     const { engine, session } = createHarness();
     const sheetId = activeSheetId(session);

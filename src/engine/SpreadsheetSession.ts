@@ -1837,6 +1837,11 @@ export class SpreadsheetSession {
           return Number.isFinite(condition.value) && condition.value > 0 && condition.value <= 100;
         }
         return false;
+      case "averageValues":
+        return condition.operator === "aboveAverage"
+          || condition.operator === "belowAverage"
+          || condition.operator === "atOrAboveAverage"
+          || condition.operator === "atOrBelowAverage";
       case "formula":
         return condition.formula.trim().length > 0;
       case "date":

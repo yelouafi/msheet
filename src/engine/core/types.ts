@@ -174,6 +174,12 @@ export type ConditionalFormatDuplicateValueOperator = "duplicate" | "unique";
 export type ConditionalFormatRankedValueDirection = "top" | "bottom";
 export type ConditionalFormatRankedValueMode = "count" | "percent";
 
+export type ConditionalFormatAverageValueOperator =
+  | "aboveAverage"
+  | "belowAverage"
+  | "atOrAboveAverage"
+  | "atOrBelowAverage";
+
 export type ConditionalFormatDateOperator =
   | "dateIs"
   | "dateBefore"
@@ -228,6 +234,10 @@ export type ConditionalFormatCondition =
       direction: ConditionalFormatRankedValueDirection;
       mode: ConditionalFormatRankedValueMode;
       value: number;
+    }
+  | {
+      type: "averageValues";
+      operator: ConditionalFormatAverageValueOperator;
     }
   | {
       type: "formula";

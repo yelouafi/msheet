@@ -166,6 +166,10 @@ export type UiMessageKey =
   | "conditionalFormat.colorScale"
   | "conditionalFormat.topRankedValues"
   | "conditionalFormat.bottomRankedValues"
+  | "conditionalFormat.aboveAverage"
+  | "conditionalFormat.belowAverage"
+  | "conditionalFormat.atOrAboveAverage"
+  | "conditionalFormat.atOrBelowAverage"
   | "conditionalFormat.customFormula"
   | "conditionalFormat.dateIs"
   | "conditionalFormat.dateBefore"
@@ -181,6 +185,7 @@ export type UiMessageKey =
   | "conditionalFormat.blankRules"
   | "conditionalFormat.duplicateRules"
   | "conditionalFormat.rankedRules"
+  | "conditionalFormat.averageRules"
   | "conditionalFormat.colorScaleRules"
   | "conditionalFormat.formulaRules"
   | "conditionalFormat.threshold"
@@ -233,6 +238,10 @@ export type UiMessageKey =
   | "conditionalFormat.ruleSummary.bottomRankedCount"
   | "conditionalFormat.ruleSummary.topRankedPercent"
   | "conditionalFormat.ruleSummary.bottomRankedPercent"
+  | "conditionalFormat.ruleSummary.aboveAverage"
+  | "conditionalFormat.ruleSummary.belowAverage"
+  | "conditionalFormat.ruleSummary.atOrAboveAverage"
+  | "conditionalFormat.ruleSummary.atOrBelowAverage"
   | "conditionalFormat.ruleSummary.customFormula"
   | "conditionalFormat.ruleSummary.dateIs"
   | "conditionalFormat.ruleSummary.dateBefore"
@@ -499,6 +508,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.colorScale": "Color scale",
     "conditionalFormat.topRankedValues": "Top values",
     "conditionalFormat.bottomRankedValues": "Bottom values",
+    "conditionalFormat.aboveAverage": "Above average",
+    "conditionalFormat.belowAverage": "Below average",
+    "conditionalFormat.atOrAboveAverage": "At or above average",
+    "conditionalFormat.atOrBelowAverage": "At or below average",
     "conditionalFormat.customFormula": "Custom formula is",
     "conditionalFormat.dateIs": "Date is",
     "conditionalFormat.dateBefore": "Date is before",
@@ -514,6 +527,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.blankRules": "Empty cells",
     "conditionalFormat.duplicateRules": "Duplicates",
     "conditionalFormat.rankedRules": "Top / bottom",
+    "conditionalFormat.averageRules": "Average",
     "conditionalFormat.colorScaleRules": "Color scales",
     "conditionalFormat.formulaRules": "Formula",
     "conditionalFormat.threshold": "Threshold",
@@ -566,6 +580,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.ruleSummary.bottomRankedCount": "Bottom {{value}} items",
     "conditionalFormat.ruleSummary.topRankedPercent": "Top {{value}}%",
     "conditionalFormat.ruleSummary.bottomRankedPercent": "Bottom {{value}}%",
+    "conditionalFormat.ruleSummary.aboveAverage": "Above average",
+    "conditionalFormat.ruleSummary.belowAverage": "Below average",
+    "conditionalFormat.ruleSummary.atOrAboveAverage": "At or above average",
+    "conditionalFormat.ruleSummary.atOrBelowAverage": "At or below average",
     "conditionalFormat.ruleSummary.customFormula": "Formula {{formula}}",
     "conditionalFormat.ruleSummary.dateIs": "Date is {{value}}",
     "conditionalFormat.ruleSummary.dateBefore": "Date before {{value}}",
@@ -829,6 +847,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.colorScale": "Échelle de couleurs",
     "conditionalFormat.topRankedValues": "Valeurs les plus élevées",
     "conditionalFormat.bottomRankedValues": "Valeurs les plus basses",
+    "conditionalFormat.aboveAverage": "Au-dessus de la moyenne",
+    "conditionalFormat.belowAverage": "En dessous de la moyenne",
+    "conditionalFormat.atOrAboveAverage": "À la moyenne ou au-dessus",
+    "conditionalFormat.atOrBelowAverage": "À la moyenne ou en dessous",
     "conditionalFormat.customFormula": "La formule personnalisée est",
     "conditionalFormat.dateIs": "La date est",
     "conditionalFormat.dateBefore": "La date est avant",
@@ -844,6 +866,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.blankRules": "Cellules vides",
     "conditionalFormat.duplicateRules": "Doublons",
     "conditionalFormat.rankedRules": "Haut / bas",
+    "conditionalFormat.averageRules": "Moyenne",
     "conditionalFormat.colorScaleRules": "Échelles de couleurs",
     "conditionalFormat.formulaRules": "Formule",
     "conditionalFormat.threshold": "Seuil",
@@ -896,6 +919,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.ruleSummary.bottomRankedCount": "{{value}} éléments les plus bas",
     "conditionalFormat.ruleSummary.topRankedPercent": "{{value}} % les plus élevés",
     "conditionalFormat.ruleSummary.bottomRankedPercent": "{{value}} % les plus bas",
+    "conditionalFormat.ruleSummary.aboveAverage": "Au-dessus de la moyenne",
+    "conditionalFormat.ruleSummary.belowAverage": "En dessous de la moyenne",
+    "conditionalFormat.ruleSummary.atOrAboveAverage": "À la moyenne ou au-dessus",
+    "conditionalFormat.ruleSummary.atOrBelowAverage": "À la moyenne ou en dessous",
     "conditionalFormat.ruleSummary.customFormula": "Formule {{formula}}",
     "conditionalFormat.ruleSummary.dateIs": "La date est {{value}}",
     "conditionalFormat.ruleSummary.dateBefore": "Date avant {{value}}",

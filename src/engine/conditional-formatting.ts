@@ -4,6 +4,7 @@ import type {
   CellData,
   CellFormat,
   CellRef,
+  ConditionalFormatAverageValueOperator,
   ConditionalFormatBlankOperator,
   ConditionalFormatCellValueOperator,
   ConditionalFormatCondition,
@@ -79,6 +80,7 @@ export interface ConditionalFormatEvaluationCache {
   duplicateValueCounts: WeakMap<ConditionalFormatRule, Map<string, number>>;
   colorScaleStats: WeakMap<ConditionalFormatRule, ConditionalFormatColorScaleStats | null>;
   rankedValueCutoffs: WeakMap<ConditionalFormatRule, number | null>;
+  averageValues: WeakMap<ConditionalFormatRule, number | null>;
 }
 
 interface ConditionalFormatColorScaleStats {
@@ -135,6 +137,12 @@ const RANKED_VALUE_MODES = new Set<ConditionalFormatRankedValueMode>([
   "count",
   "percent",
 ]);
+const AVERAGE_VALUE_OPERATORS = new Set<ConditionalFormatAverageValueOperator>([
+  "aboveAverage",
+  "belowAverage",
+  "atOrAboveAverage",
+  "atOrBelowAverage",
+]);
 const DATE_OPERATORS = new Set<ConditionalFormatDateOperator>([
   "dateIs",
   "dateBefore",
@@ -159,6 +167,7 @@ export function createConditionalFormatEvaluationCache(): ConditionalFormatEvalu
     duplicateValueCounts: new WeakMap(),
     colorScaleStats: new WeakMap(),
     rankedValueCutoffs: new WeakMap(),
+    averageValues: new WeakMap(),
   };
 }
 
@@ -300,6 +309,11 @@ function cloneCondition(condition: ConditionalFormatCondition): ConditionalForma
         mode: condition.mode,
         value: condition.value,
       };
+    case "averageValues":
+      return {
+        type: "averageValues",
+        operator: condition.operator,
+      };
     case "formula":
       return {
         type: "formula",
@@ -421,6 +435,12 @@ function normalizeCondition(
         value: condition.value,
       };
     }
+    case "averageValues":
+      if (!AVERAGE_VALUE_OPERATORS.has(condition.operator)) return null;
+      return {
+        type: "averageValues",
+        operator: condition.operator,
+      };
     case "formula": {
       const formula = normalizeFormulaRuleInput(condition.formula);
       if (!formula) return null;
@@ -840,6 +860,66 @@ function evaluateRankedValueCondition(
     : numeric - NUMBER_COMPARISON_EPSILON <= cutoff;
 }
 
+function getAverageValue(
+  rule: ConditionalFormatRule,
+  sheet: Worksheet,
+  options: ConditionalFormatEvaluationOptions,
+): number | null {
+  if (options.cache?.averageValues.has(rule)) {
+    return options.cache.averageValues.get(rule) ?? null;
+  }
+
+  const visited = new Set<string>();
+  let sum = 0;
+  let count = 0;
+
+  for (const range of rule.ranges) {
+    const bounds = normalizeBounds(range);
+    for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {
+      for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
+        const key = cellKey(row, col);
+        if (visited.has(key)) continue;
+        visited.add(key);
+
+        const numeric = cellValueToComparableNumber(sheet.cells[key]);
+        if (numeric === null) continue;
+
+        sum += numeric;
+        count += 1;
+      }
+    }
+  }
+
+  const average = count > 0 ? sum / count : null;
+  options.cache?.averageValues.set(rule, average);
+  return average;
+}
+
+function evaluateAverageValueCondition(
+  condition: Extract<ConditionalFormatCondition, { type: "averageValues" }>,
+  rule: ConditionalFormatRule,
+  sheet: Worksheet,
+  coord: CellCoord,
+  options: ConditionalFormatEvaluationOptions,
+): boolean {
+  const numeric = cellValueToComparableNumber(sheet.cells[cellKey(coord.row, coord.col)]);
+  if (numeric === null) return false;
+
+  const average = getAverageValue(rule, sheet, options);
+  if (average === null) return false;
+
+  switch (condition.operator) {
+    case "aboveAverage":
+      return numeric - average > NUMBER_COMPARISON_EPSILON;
+    case "belowAverage":
+      return average - numeric > NUMBER_COMPARISON_EPSILON;
+    case "atOrAboveAverage":
+      return numeric + NUMBER_COMPARISON_EPSILON >= average;
+    case "atOrBelowAverage":
+      return numeric - NUMBER_COMPARISON_EPSILON <= average;
+  }
+}
+
 function cellValueToComparableDateSerial(cell: CellData | undefined): number | null {
   const numeric = cellValueToComparableNumber(cell);
   return numeric === null ? null : Math.floor(numeric);
@@ -1232,6 +1312,8 @@ export function evaluateConditionalFormatRule(
       return getColorScalePatch(rule, sheet, coord, options) !== undefined;
     case "rankedValues":
       return evaluateRankedValueCondition(rule, sheet, coord, options);
+    case "averageValues":
+      return evaluateAverageValueCondition(rule.condition, rule, sheet, coord, options);
     case "formula":
       return evaluateFormulaCondition(rule, sheet, coord, options);
     case "date":

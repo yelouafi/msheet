@@ -4854,6 +4854,45 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("creates average value conditional formats from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "1");
+      store.setCellInput(1, 0, "2");
+      store.setCellInput(2, 0, "3");
+      store.setCellInput(3, 0, "4");
+      store.setCellInput(4, 0, "Text");
+      store.setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await user.selectOptions(within(panel).getByRole("combobox", { name: "Condition" }), "aboveAverage");
+    expect(within(panel).queryByRole("spinbutton", { name: "Value" })).toBeNull();
+    fireEvent.change(within(panel).getByLabelText("Fill color"), {
+      target: { value: "#fff4cc" },
+    });
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "averageValues",
+        operator: "aboveAverage",
+      });
+      expect(within(panel).getByText("Above average")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBeUndefined();
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBeUndefined();
+      expect(getEffectiveCellFormat(sheet, { row: 2, col: 0 }, sheet.cells["2,0"]?.format)?.bgColor).toBe("#fff4cc");
+      expect(getEffectiveCellFormat(sheet, { row: 3, col: 0 }, sheet.cells["3,0"]?.format)?.bgColor).toBe("#fff4cc");
+      expect(getEffectiveCellFormat(sheet, { row: 4, col: 0 }, sheet.cells["4,0"]?.format)?.bgColor).toBeUndefined();
+    });
+  });
+
   it("creates a custom formula conditional format from the side panel", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
