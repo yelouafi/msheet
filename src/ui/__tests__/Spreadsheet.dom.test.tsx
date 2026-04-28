@@ -4576,6 +4576,52 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("creates text and blank conditional formats from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Project Alpha");
+      store.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await user.selectOptions(within(panel).getByRole("combobox", { name: "Condition" }), "textContains");
+    const textValue = within(panel).getByRole("textbox", { name: "Text" }) as HTMLInputElement;
+    await user.type(textValue, "alpha");
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "text",
+        operator: "contains",
+        value: "alpha",
+      });
+      expect(within(panel).getByText("Text contains alpha")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#fce8e6");
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBeUndefined();
+    });
+
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await user.selectOptions(within(panel).getByRole("combobox", { name: "Condition" }), "blank");
+    expect(within(panel).queryByRole("textbox", { name: "Text" })).toBeNull();
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "blank",
+        operator: "blank",
+      });
+      expect(within(panel).getByText("Is empty")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBe("#fce8e6");
+    });
+  });
+
   it("edits the apply range for a conditional format rule", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
@@ -4657,7 +4703,9 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       const sheet = useSpreadsheetStore.getState().getActiveSheet();
-      expect(sheet.conditionalFormats?.map((rule) => rule.condition.value)).toEqual([5, 3]);
+      expect(sheet.conditionalFormats?.map((rule) => (
+        rule.condition.type === "cellValue" ? rule.condition.value : null
+      ))).toEqual([5, 3]);
       expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#fce8e6");
       expect(findLastCanvasFillRectIndex(canvas, "#fce8e6")).toBeGreaterThanOrEqual(0);
     });
@@ -4673,7 +4721,9 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       const sheet = useSpreadsheetStore.getState().getActiveSheet();
-      expect(sheet.conditionalFormats?.map((rule) => rule.condition.value)).toEqual([10, 3]);
+      expect(sheet.conditionalFormats?.map((rule) => (
+        rule.condition.type === "cellValue" ? rule.condition.value : null
+      ))).toEqual([10, 3]);
       expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#d7f4df");
     });
 
@@ -4681,7 +4731,9 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       const sheet = useSpreadsheetStore.getState().getActiveSheet();
-      expect(sheet.conditionalFormats?.map((rule) => rule.condition.value)).toEqual([10]);
+      expect(sheet.conditionalFormats?.map((rule) => (
+        rule.condition.type === "cellValue" ? rule.condition.value : null
+      ))).toEqual([10]);
       expect(within(panel).queryByText("Greater than 3")).toBeNull();
       expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBeUndefined();
     });

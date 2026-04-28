@@ -184,6 +184,82 @@ describe("conditional formatting", () => {
     expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#fce8e6");
   });
 
+  it("evaluates text and blank conditional format rules", () => {
+    const cases: Array<{
+      input?: string;
+      condition: ConditionalFormatCondition;
+      expected: boolean;
+      name: string;
+    }> = [
+      {
+        name: "text contains",
+        input: "Project Alpha",
+        condition: { type: "text", operator: "contains", value: "alpha" },
+        expected: true,
+      },
+      {
+        name: "text does not contain",
+        input: "Project Alpha",
+        condition: { type: "text", operator: "notContains", value: "beta" },
+        expected: true,
+      },
+      {
+        name: "text begins with",
+        input: "Project Alpha",
+        condition: { type: "text", operator: "beginsWith", value: "project" },
+        expected: true,
+      },
+      {
+        name: "text ends with",
+        input: "Project Alpha",
+        condition: { type: "text", operator: "endsWith", value: "ALPHA" },
+        expected: true,
+      },
+      {
+        name: "text is exactly",
+        input: "Project Alpha",
+        condition: { type: "text", operator: "equalTo", value: "project alpha" },
+        expected: true,
+      },
+      {
+        name: "text contains false",
+        input: "Project Alpha",
+        condition: { type: "text", operator: "contains", value: "done" },
+        expected: false,
+      },
+      {
+        name: "blank",
+        condition: { type: "blank", operator: "blank" },
+        expected: true,
+      },
+      {
+        name: "non blank",
+        input: "Project Alpha",
+        condition: { type: "blank", operator: "nonBlank" },
+        expected: true,
+      },
+      {
+        name: "non blank false",
+        condition: { type: "blank", operator: "nonBlank" },
+        expected: false,
+      },
+    ];
+
+    for (const { condition, expected, input, name } of cases) {
+      const { engine, session } = createHarness();
+      const sheetId = activeSheetId(session);
+
+      if (input !== undefined) {
+        engine.setCellInput(sheetId, 0, 0, input);
+      }
+      session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      expect(session.addConditionalFormatRule(condition, { bgColor: "#fce8e6" })).toBe(true);
+      expect(effectiveFormat(engine, session, 0, 0)?.bgColor, name).toBe(
+        expected ? "#fce8e6" : undefined,
+      );
+    }
+  });
+
   it("updates, deletes, and reorders rules with history", () => {
     const { engine, session } = createHarness();
     const sheetId = activeSheetId(session);

@@ -353,6 +353,11 @@ export interface SpreadsheetStore {
   clearSelectedCells: () => void;
   clearSelectedFormatting: () => void;
   formatSelectedCells: (format: Partial<CellFormat>) => void;
+  addConditionalFormatRule: (
+    condition: ConditionalFormatCondition,
+    format: Partial<CellFormat>,
+    ranges?: SelectionRange[],
+  ) => boolean;
   addCellValueConditionalFormatRule: (
     condition: ConditionalFormatCondition,
     format: Partial<CellFormat>,
@@ -360,6 +365,12 @@ export interface SpreadsheetStore {
   ) => boolean;
   addGreaterThanConditionalFormatRule: (
     value: number,
+    format: Partial<CellFormat>,
+    ranges?: SelectionRange[],
+  ) => boolean;
+  updateConditionalFormatRule: (
+    ruleId: string,
+    condition: ConditionalFormatCondition,
     format: Partial<CellFormat>,
     ranges?: SelectionRange[],
   ) => boolean;
@@ -808,6 +819,13 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
       session.formatSelectedCells(format);
       hideClipboardOverlay();
     },
+    addConditionalFormatRule: (condition, format, ranges) => {
+      const added = session.addConditionalFormatRule(condition, format, ranges);
+      if (added) {
+        hideClipboardOverlay();
+      }
+      return added;
+    },
     addCellValueConditionalFormatRule: (condition, format, ranges) => {
       const added = session.addCellValueConditionalFormatRule(condition, format, ranges);
       if (added) {
@@ -821,6 +839,13 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
         hideClipboardOverlay();
       }
       return added;
+    },
+    updateConditionalFormatRule: (ruleId, condition, format, ranges) => {
+      const updated = session.updateConditionalFormatRule(ruleId, condition, format, ranges);
+      if (updated) {
+        hideClipboardOverlay();
+      }
+      return updated;
     },
     updateCellValueConditionalFormatRule: (ruleId, condition, format, ranges) => {
       const updated = session.updateCellValueConditionalFormatRule(ruleId, condition, format, ranges);

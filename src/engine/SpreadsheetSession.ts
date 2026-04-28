@@ -1576,9 +1576,9 @@ export class SpreadsheetSession {
   }
 
   /**
-   * Adds a conditional format rule that applies a format when a cell-value condition matches.
+   * Adds a conditional format rule that applies a format when its condition matches.
    */
-  addCellValueConditionalFormatRule(
+  addConditionalFormatRule(
     condition: ConditionalFormatCondition,
     format: Partial<CellFormat>,
     ranges: SelectionRange[] = this.state.selection.ranges,
@@ -1603,6 +1603,18 @@ export class SpreadsheetSession {
   }
 
   /**
+   * Adds a conditional format rule that applies a format when a cell-value condition matches.
+   */
+  addCellValueConditionalFormatRule(
+    condition: ConditionalFormatCondition,
+    format: Partial<CellFormat>,
+    ranges: SelectionRange[] = this.state.selection.ranges,
+  ): boolean {
+    if (condition.type !== "cellValue") return false;
+    return this.addConditionalFormatRule(condition, format, ranges);
+  }
+
+  /**
    * Adds a conditional format rule that applies a format when cell values are greater than a threshold.
    */
   addGreaterThanConditionalFormatRule(
@@ -1622,9 +1634,9 @@ export class SpreadsheetSession {
   }
 
   /**
-   * Updates a cell-value conditional format rule on the active sheet.
+   * Updates a conditional format rule on the active sheet.
    */
-  updateCellValueConditionalFormatRule(
+  updateConditionalFormatRule(
     ruleId: string,
     condition: ConditionalFormatCondition,
     format: Partial<CellFormat>,
@@ -1638,7 +1650,6 @@ export class SpreadsheetSession {
     const sheet = this.engine.getSheet(this.state.activeSheetId);
     const existingRule = sheet?.conditionalFormats?.find((rule) => rule.id === ruleId);
     if (!existingRule) return false;
-    if (existingRule.condition.type !== "cellValue") return false;
 
     const normalizedRanges = this.normalizeConditionalFormatRanges(
       ranges ?? existingRule.ranges.map((range) => ({
@@ -1658,6 +1669,24 @@ export class SpreadsheetSession {
       });
     });
     return updated;
+  }
+
+  /**
+   * Updates a cell-value conditional format rule on the active sheet.
+   */
+  updateCellValueConditionalFormatRule(
+    ruleId: string,
+    condition: ConditionalFormatCondition,
+    format: Partial<CellFormat>,
+    ranges?: SelectionRange[],
+  ): boolean {
+    if (condition.type !== "cellValue") return false;
+
+    const sheet = this.engine.getSheet(this.state.activeSheetId);
+    const existingRule = sheet?.conditionalFormats?.find((rule) => rule.id === ruleId);
+    if (!existingRule || existingRule.condition.type !== "cellValue") return false;
+
+    return this.updateConditionalFormatRule(ruleId, condition, format, ranges);
   }
 
   /**
@@ -1755,6 +1784,10 @@ export class SpreadsheetSession {
           return Number.isFinite(condition.value2);
         }
         return true;
+      case "text":
+        return condition.value.trim().length > 0;
+      case "blank":
+        return condition.operator === "blank" || condition.operator === "nonBlank";
     }
   }
 

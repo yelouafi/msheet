@@ -3,10 +3,14 @@ import type {
   CellCoord,
   CellData,
   CellFormat,
+  ConditionalFormatBlankOperator,
+  ConditionalFormatCellValueOperator,
   ConditionalFormatCondition,
   ConditionalFormatRule,
+  ConditionalFormatTextOperator,
   Worksheet,
 } from "./core/types";
+import { isError } from "./core/errors";
 import {
   cloneCellFormat,
   mergeCellFormats,
@@ -40,7 +44,7 @@ const CONDITIONAL_FORMAT_KEYS: Array<keyof CellFormat> = [
   "displayFormatSource",
 ];
 
-const CELL_VALUE_OPERATORS = new Set<ConditionalFormatCondition["operator"]>([
+const CELL_VALUE_OPERATORS = new Set<ConditionalFormatCellValueOperator>([
   "greaterThan",
   "greaterThanOrEqual",
   "lessThan",
@@ -49,6 +53,17 @@ const CELL_VALUE_OPERATORS = new Set<ConditionalFormatCondition["operator"]>([
   "notEqualTo",
   "between",
   "notBetween",
+]);
+const TEXT_OPERATORS = new Set<ConditionalFormatTextOperator>([
+  "contains",
+  "notContains",
+  "beginsWith",
+  "endsWith",
+  "equalTo",
+]);
+const BLANK_OPERATORS = new Set<ConditionalFormatBlankOperator>([
+  "blank",
+  "nonBlank",
 ]);
 const NUMBER_COMPARISON_EPSILON = 1e-9;
 
@@ -72,6 +87,17 @@ function cloneCondition(condition: ConditionalFormatCondition): ConditionalForma
           };
       }
     }
+    case "text":
+      return {
+        type: "text",
+        operator: condition.operator,
+        value: condition.value,
+      };
+    case "blank":
+      return {
+        type: "blank",
+        operator: condition.operator,
+      };
   }
 }
 
@@ -103,6 +129,22 @@ function normalizeCondition(
           };
       }
     }
+    case "text": {
+      if (!TEXT_OPERATORS.has(condition.operator)) return null;
+      const value = condition.value.trim();
+      if (value.length === 0) return null;
+      return {
+        type: "text",
+        operator: condition.operator,
+        value,
+      };
+    }
+    case "blank":
+      if (!BLANK_OPERATORS.has(condition.operator)) return null;
+      return {
+        type: "blank",
+        operator: condition.operator,
+      };
   }
 }
 
@@ -209,6 +251,21 @@ function cellValueToComparableNumber(cell: CellData | undefined): number | null 
   return null;
 }
 
+function cellValueToComparableText(cell: CellData | undefined): string {
+  const value = cell?.value ?? null;
+  if (value === null) return "";
+  if (typeof value === "string") return value;
+  if (typeof value === "number") return Number.isFinite(value) ? String(value) : "";
+  if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
+  if (isNumericValue(value)) return String(numericToApproxNumber(value));
+  if (isError(value)) return value.toString();
+  return "";
+}
+
+function cellHasComparableContent(cell: CellData | undefined): boolean {
+  return cellValueToComparableText(cell).length > 0;
+}
+
 export function evaluateConditionalFormatRule(
   rule: ConditionalFormatRule,
   sheet: Worksheet,
@@ -240,6 +297,29 @@ export function evaluateConditionalFormatRule(
           return numeric < rule.condition.value || numeric > rule.condition.value2;
       }
     }
+    case "text": {
+      const text = cellValueToComparableText(cell).toLowerCase();
+      const value = rule.condition.value.toLowerCase();
+      switch (rule.condition.operator) {
+        case "contains":
+          return text.includes(value);
+        case "notContains":
+          return !text.includes(value);
+        case "beginsWith":
+          return text.startsWith(value);
+        case "endsWith":
+          return text.endsWith(value);
+        case "equalTo":
+          return text === value;
+      }
+    }
+    case "blank":
+      switch (rule.condition.operator) {
+        case "blank":
+          return !cellHasComparableContent(cell);
+        case "nonBlank":
+          return cellHasComparableContent(cell);
+      }
   }
 }
 

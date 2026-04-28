@@ -154,8 +154,19 @@ export type UiMessageKey =
   | "conditionalFormat.notEqualTo"
   | "conditionalFormat.between"
   | "conditionalFormat.notBetween"
+  | "conditionalFormat.textContains"
+  | "conditionalFormat.textDoesNotContain"
+  | "conditionalFormat.textBeginsWith"
+  | "conditionalFormat.textEndsWith"
+  | "conditionalFormat.textEqualTo"
+  | "conditionalFormat.blank"
+  | "conditionalFormat.nonBlank"
+  | "conditionalFormat.numberRules"
+  | "conditionalFormat.textRules"
+  | "conditionalFormat.blankRules"
   | "conditionalFormat.threshold"
   | "conditionalFormat.threshold2"
+  | "conditionalFormat.textValue"
   | "conditionalFormat.fillColor"
   | "conditionalFormat.textColor"
   | "conditionalFormat.preview"
@@ -177,6 +188,13 @@ export type UiMessageKey =
   | "conditionalFormat.ruleSummary.notEqualTo"
   | "conditionalFormat.ruleSummary.between"
   | "conditionalFormat.ruleSummary.notBetween"
+  | "conditionalFormat.ruleSummary.textContains"
+  | "conditionalFormat.ruleSummary.textDoesNotContain"
+  | "conditionalFormat.ruleSummary.textBeginsWith"
+  | "conditionalFormat.ruleSummary.textEndsWith"
+  | "conditionalFormat.ruleSummary.textEqualTo"
+  | "conditionalFormat.ruleSummary.blank"
+  | "conditionalFormat.ruleSummary.nonBlank"
   | "conditionalFormat.rangeLabel"
   | "conditionalFormat.editRuleAction"
   | "conditionalFormat.deleteRuleAction"
@@ -422,8 +440,19 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.notEqualTo": "Not equal to",
     "conditionalFormat.between": "Between",
     "conditionalFormat.notBetween": "Not between",
+    "conditionalFormat.textContains": "Text contains",
+    "conditionalFormat.textDoesNotContain": "Text does not contain",
+    "conditionalFormat.textBeginsWith": "Text starts with",
+    "conditionalFormat.textEndsWith": "Text ends with",
+    "conditionalFormat.textEqualTo": "Text is exactly",
+    "conditionalFormat.blank": "Is empty",
+    "conditionalFormat.nonBlank": "Is not empty",
+    "conditionalFormat.numberRules": "Numbers",
+    "conditionalFormat.textRules": "Text",
+    "conditionalFormat.blankRules": "Empty cells",
     "conditionalFormat.threshold": "Threshold",
     "conditionalFormat.threshold2": "Second threshold",
+    "conditionalFormat.textValue": "Text",
     "conditionalFormat.fillColor": "Fill color",
     "conditionalFormat.textColor": "Text color",
     "conditionalFormat.preview": "Preview",
@@ -445,6 +474,13 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.ruleSummary.notEqualTo": "Not equal to {{value}}",
     "conditionalFormat.ruleSummary.between": "Between {{value}} and {{value2}}",
     "conditionalFormat.ruleSummary.notBetween": "Not between {{value}} and {{value2}}",
+    "conditionalFormat.ruleSummary.textContains": "Text contains {{value}}",
+    "conditionalFormat.ruleSummary.textDoesNotContain": "Text does not contain {{value}}",
+    "conditionalFormat.ruleSummary.textBeginsWith": "Text starts with {{value}}",
+    "conditionalFormat.ruleSummary.textEndsWith": "Text ends with {{value}}",
+    "conditionalFormat.ruleSummary.textEqualTo": "Text is exactly {{value}}",
+    "conditionalFormat.ruleSummary.blank": "Is empty",
+    "conditionalFormat.ruleSummary.nonBlank": "Is not empty",
     "conditionalFormat.rangeLabel": "Range {{range}}",
     "conditionalFormat.editRuleAction": "Edit rule {{summary}}",
     "conditionalFormat.deleteRuleAction": "Delete rule {{summary}}",
@@ -687,8 +723,19 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.notEqualTo": "Différent de",
     "conditionalFormat.between": "Entre",
     "conditionalFormat.notBetween": "Pas entre",
+    "conditionalFormat.textContains": "Le texte contient",
+    "conditionalFormat.textDoesNotContain": "Le texte ne contient pas",
+    "conditionalFormat.textBeginsWith": "Le texte commence par",
+    "conditionalFormat.textEndsWith": "Le texte se termine par",
+    "conditionalFormat.textEqualTo": "Le texte est exactement",
+    "conditionalFormat.blank": "Est vide",
+    "conditionalFormat.nonBlank": "N'est pas vide",
+    "conditionalFormat.numberRules": "Nombres",
+    "conditionalFormat.textRules": "Texte",
+    "conditionalFormat.blankRules": "Cellules vides",
     "conditionalFormat.threshold": "Seuil",
     "conditionalFormat.threshold2": "Second seuil",
+    "conditionalFormat.textValue": "Texte",
     "conditionalFormat.fillColor": "Couleur de remplissage",
     "conditionalFormat.textColor": "Couleur du texte",
     "conditionalFormat.preview": "Aperçu",
@@ -710,6 +757,13 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.ruleSummary.notEqualTo": "Différent de {{value}}",
     "conditionalFormat.ruleSummary.between": "Entre {{value}} et {{value2}}",
     "conditionalFormat.ruleSummary.notBetween": "Pas entre {{value}} et {{value2}}",
+    "conditionalFormat.ruleSummary.textContains": "Le texte contient {{value}}",
+    "conditionalFormat.ruleSummary.textDoesNotContain": "Le texte ne contient pas {{value}}",
+    "conditionalFormat.ruleSummary.textBeginsWith": "Le texte commence par {{value}}",
+    "conditionalFormat.ruleSummary.textEndsWith": "Le texte se termine par {{value}}",
+    "conditionalFormat.ruleSummary.textEqualTo": "Le texte est exactement {{value}}",
+    "conditionalFormat.ruleSummary.blank": "Est vide",
+    "conditionalFormat.ruleSummary.nonBlank": "N'est pas vide",
     "conditionalFormat.rangeLabel": "Plage {{range}}",
     "conditionalFormat.editRuleAction": "Modifier la règle {{summary}}",
     "conditionalFormat.deleteRuleAction": "Supprimer la règle {{summary}}",

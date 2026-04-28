@@ -160,6 +160,15 @@ export type ConditionalFormatCellValueOperator =
   | "between"
   | "notBetween";
 
+export type ConditionalFormatTextOperator =
+  | "contains"
+  | "notContains"
+  | "beginsWith"
+  | "endsWith"
+  | "equalTo";
+
+export type ConditionalFormatBlankOperator = "blank" | "nonBlank";
+
 export type ConditionalFormatCondition =
   | {
       type: "cellValue";
@@ -171,6 +180,15 @@ export type ConditionalFormatCondition =
       operator: Extract<ConditionalFormatCellValueOperator, "between" | "notBetween">;
       value: number;
       value2: number;
+    }
+  | {
+      type: "text";
+      operator: ConditionalFormatTextOperator;
+      value: string;
+    }
+  | {
+      type: "blank";
+      operator: ConditionalFormatBlankOperator;
     };
 
 export interface ConditionalFormatRule {
