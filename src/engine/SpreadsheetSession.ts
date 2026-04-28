@@ -11,6 +11,7 @@ import {
 } from "./clipboard";
 import { cloneCellFormat, normalizeCellFormat } from "./cell-format";
 import { buildCommittedCellInput, getLocalizedCellEditorInput } from "./cell-source";
+import { normalizeConditionalFormatFormulaInput } from "./conditional-formatting";
 import { cellKey } from "./core/cell-address";
 import { normalizeDocumentColor } from "./document-colors";
 import type {
@@ -1779,7 +1780,7 @@ export class SpreadsheetSession {
   }
 
   private isValidConditionalFormatFormulaOperand(operand: ConditionalFormatFormulaOperand): boolean {
-    return !["", "=", "+"].includes(operand.formula.trim());
+    return normalizeConditionalFormatFormulaInput(operand.formula) !== null;
   }
 
   private isValidConditionalFormatNumberOperand(operand: ConditionalFormatNumberOperand): boolean {
@@ -1843,7 +1844,7 @@ export class SpreadsheetSession {
           || condition.operator === "atOrAboveAverage"
           || condition.operator === "atOrBelowAverage";
       case "formula":
-        return condition.formula.trim().length > 0;
+        return normalizeConditionalFormatFormulaInput(condition.formula) !== null;
       case "date":
         switch (condition.operator) {
           case "today":

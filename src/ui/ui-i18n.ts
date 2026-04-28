@@ -145,6 +145,10 @@ export type UiMessageKey =
   | "conditionalFormat.rule"
   | "conditionalFormat.applyToRange"
   | "conditionalFormat.invalidRange"
+  | "conditionalFormat.invalidNumberOperand"
+  | "conditionalFormat.invalidTextOperand"
+  | "conditionalFormat.invalidDateOperand"
+  | "conditionalFormat.invalidFormula"
   | "conditionalFormat.operator"
   | "conditionalFormat.greaterThan"
   | "conditionalFormat.greaterThanOrEqual"
@@ -487,6 +491,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.rule": "Format cells if",
     "conditionalFormat.applyToRange": "Apply to range",
     "conditionalFormat.invalidRange": "Enter a valid range",
+    "conditionalFormat.invalidNumberOperand": "Enter a number or valid formula",
+    "conditionalFormat.invalidTextOperand": "Enter text or a valid formula",
+    "conditionalFormat.invalidDateOperand": "Enter a date or valid formula",
+    "conditionalFormat.invalidFormula": "Enter a valid formula",
     "conditionalFormat.operator": "Condition",
     "conditionalFormat.greaterThan": "Greater than",
     "conditionalFormat.greaterThanOrEqual": "Greater than or equal to",
@@ -826,6 +834,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.rule": "Mettre en forme les cellules si",
     "conditionalFormat.applyToRange": "Appliquer à la plage",
     "conditionalFormat.invalidRange": "Saisissez une plage valide",
+    "conditionalFormat.invalidNumberOperand": "Saisissez un nombre ou une formule valide",
+    "conditionalFormat.invalidTextOperand": "Saisissez du texte ou une formule valide",
+    "conditionalFormat.invalidDateOperand": "Saisissez une date ou une formule valide",
+    "conditionalFormat.invalidFormula": "Saisissez une formule valide",
     "conditionalFormat.operator": "Condition",
     "conditionalFormat.greaterThan": "Supérieur à",
     "conditionalFormat.greaterThanOrEqual": "Supérieur ou égal à",

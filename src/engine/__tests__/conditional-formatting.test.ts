@@ -244,6 +244,28 @@ describe("conditional formatting", () => {
     expect(effectiveFormat(engine, session, 1, 0)?.bgColor).toBe("#fce8e6");
   });
 
+  it("rejects malformed conditional format formulas", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "7");
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+
+    expect(session.addConditionalFormatRule(
+      { type: "formula", formula: "=A1>" },
+      { bgColor: "#fce8e6" },
+    )).toBe(false);
+    expect(session.addCellValueConditionalFormatRule(
+      {
+        type: "cellValue",
+        operator: "greaterThan",
+        value: { kind: "formula", formula: "=B1+" },
+      },
+      { bgColor: "#fce8e6" },
+    )).toBe(false);
+    expect(engine.getState().sheets[sheetId].conditionalFormats ?? []).toEqual([]);
+  });
+
   it("evaluates text formula operands", () => {
     const { engine, session } = createHarness();
     const sheetId = activeSheetId(session);

@@ -171,7 +171,7 @@ export function createConditionalFormatEvaluationCache(): ConditionalFormatEvalu
   };
 }
 
-function normalizeFormulaRuleInput(formula: string): string | null {
+export function normalizeConditionalFormatFormulaInput(formula: string): string | null {
   const trimmed = formula.trim();
   if (trimmed.length === 0) return null;
 
@@ -218,7 +218,7 @@ function cloneTextOperand(
 function normalizeFormulaOperand(
   operand: ConditionalFormatFormulaOperand,
 ): ConditionalFormatFormulaOperand | null {
-  const formula = normalizeFormulaRuleInput(operand.formula);
+  const formula = normalizeConditionalFormatFormulaInput(operand.formula);
   return formula ? { kind: "formula", formula } : null;
 }
 
@@ -442,7 +442,7 @@ function normalizeCondition(
         operator: condition.operator,
       };
     case "formula": {
-      const formula = normalizeFormulaRuleInput(condition.formula);
+      const formula = normalizeConditionalFormatFormulaInput(condition.formula);
       if (!formula) return null;
       return {
         type: "formula",

@@ -4568,6 +4568,52 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("validates formula operands before adding a conditional format rule", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "7");
+      store.setCellInput(0, 1, "5");
+      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+
+    const threshold = within(panel).getByRole("textbox", { name: "Threshold" }) as HTMLInputElement;
+    const addButton = within(panel).getByRole("button", { name: "Add rule" }) as HTMLButtonElement;
+
+    fireEvent.change(threshold, {
+      target: { value: "=B1+" },
+    });
+    expect(addButton.disabled).toBe(true);
+    expect(threshold.getAttribute("aria-invalid")).toBe("true");
+    expect(within(panel).getByText("Enter a number or valid formula")).toBeTruthy();
+
+    fireEvent.change(threshold, {
+      target: { value: "=B1" },
+    });
+    await waitFor(() => {
+      expect(addButton.disabled).toBe(false);
+      expect(within(panel).queryByText("Enter a number or valid formula")).toBeNull();
+    });
+    await user.click(addButton);
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "cellValue",
+        operator: "greaterThan",
+        value: { kind: "formula", formula: "=B1" },
+      });
+      expect(within(panel).getByText("Greater than =B1")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#fce8e6");
+    });
+  });
+
   it("creates and edits a between conditional format from the side panel", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
@@ -4918,9 +4964,17 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "New rule" }));
     await chooseConditionalFormatRule(user, panel, "Custom formula is");
     const formula = within(panel).getByRole("textbox", { name: "Formula" }) as HTMLInputElement;
+    const addButton = within(panel).getByRole("button", { name: "Add rule" }) as HTMLButtonElement;
+    fireEvent.change(formula, {
+      target: { value: "=A1>" },
+    });
+    expect(addButton.disabled).toBe(true);
+    expect(formula.getAttribute("aria-invalid")).toBe("true");
+    expect(within(panel).getByText("Enter a valid formula")).toBeTruthy();
+
     await user.clear(formula);
     await user.type(formula, "=A1>5");
-    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+    await user.click(addButton);
 
     await waitFor(() => {
       const sheet = useSpreadsheetStore.getState().getActiveSheet();

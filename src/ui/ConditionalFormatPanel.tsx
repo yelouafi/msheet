@@ -7,7 +7,9 @@ import {
   type FocusEvent,
 } from "react";
 import { coordToLabel, labelToCoord } from "../engine/core/cell-address";
+import { normalizeConditionalFormatFormulaInput } from "../engine/conditional-formatting";
 import { canonicalizeFormulaInput, getFormulaExpression } from "../engine/formula/input";
+import type { FormulaDialectOptions } from "../engine/formula/dialect";
 import {
   insertFormulaReference,
   isFormulaReferenceInput,
@@ -339,25 +341,52 @@ function isFormulaOperandInput(value: string): boolean {
   return isFormulaReferenceInput(value);
 }
 
-function isUsableFormulaOperandInput(value: string): boolean {
-  return isFormulaOperandInput(value) && !["", "=", "+"].includes(value.trim());
+function normalizeConditionalFormulaInputForUi(
+  value: string,
+  dialectOptions: FormulaDialectOptions,
+): string | null {
+  const formula = value.trim();
+  if (["", "=", "+"].includes(formula)) return null;
+
+  const canonical = canonicalizeFormulaInput(
+    formula.startsWith("=") || formula.startsWith("+") ? formula : `=${formula}`,
+    dialectOptions,
+  );
+  return normalizeConditionalFormatFormulaInput(canonical);
 }
 
-function isValidNumberOperandInput(value: string): boolean {
+function isValidFormulaOperandInput(
+  value: string,
+  dialectOptions: FormulaDialectOptions,
+): boolean {
+  return isFormulaOperandInput(value)
+    && normalizeConditionalFormulaInputForUi(value, dialectOptions) !== null;
+}
+
+function isValidNumberOperandInput(
+  value: string,
+  dialectOptions: FormulaDialectOptions,
+): boolean {
   const trimmed = value.trim();
-  if (isFormulaOperandInput(trimmed)) return isUsableFormulaOperandInput(trimmed);
+  if (isFormulaOperandInput(trimmed)) return isValidFormulaOperandInput(trimmed, dialectOptions);
   return trimmed.length > 0 && Number.isFinite(Number(trimmed));
 }
 
-function isValidTextOperandInput(value: string): boolean {
+function isValidTextOperandInput(
+  value: string,
+  dialectOptions: FormulaDialectOptions,
+): boolean {
   const trimmed = value.trim();
-  if (isFormulaOperandInput(trimmed)) return isUsableFormulaOperandInput(trimmed);
+  if (isFormulaOperandInput(trimmed)) return isValidFormulaOperandInput(trimmed, dialectOptions);
   return trimmed.length > 0;
 }
 
-function isValidDateOperandInput(value: string): boolean {
+function isValidDateOperandInput(
+  value: string,
+  dialectOptions: FormulaDialectOptions,
+): boolean {
   const trimmed = value.trim();
-  if (isFormulaOperandInput(trimmed)) return isUsableFormulaOperandInput(trimmed);
+  if (isFormulaOperandInput(trimmed)) return isValidFormulaOperandInput(trimmed, dialectOptions);
   return parseDateInputValue(trimmed) !== null;
 }
 
@@ -367,6 +396,11 @@ function isValidRankedValueInput(value: string, mode: "count" | "percent"): bool
   return mode === "count"
     ? Number.isInteger(numericValue) && numericValue >= 1
     : numericValue > 0 && numericValue <= 100;
+}
+
+function shouldShowOperandError(value: string, invalid: boolean): boolean {
+  const trimmed = value.trim();
+  return invalid && trimmed.length > 0 && trimmed !== "=" && trimmed !== "+";
 }
 
 function formatNumberOperandForInput(operand: ConditionalFormatNumberOperand): string {
@@ -455,13 +489,33 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const needsDateValue = isDateOperator(operator) && !isRelativeDateOperator(operator);
   const needsColorScale = operator === "colorScale";
   const needsRankedValue = isRankedValueOperator(operator);
+  const formulaDialectOptions = useMemo(
+    () => ({ locale, functionLanguage, decimalSeparator }),
+    [decimalSeparator, functionLanguage, locale],
+  );
   const rangeInvalid = parsedRanges === null;
-  const canApply = (!needsNumericValue || isValidNumberOperandInput(threshold))
-    && (!needsSecondThreshold || isValidNumberOperandInput(threshold2))
-    && (!needsTextValue || isValidTextOperandInput(textValue))
-    && (!needsFormulaValue || !["", "=", "+"].includes(formulaValue.trim()))
-    && (!needsDateValue || isValidDateOperandInput(dateValue))
-    && (!needsRankedValue || isValidRankedValueInput(rankedValue, rankedMode))
+  const thresholdInvalid = needsNumericValue
+    && !isValidNumberOperandInput(threshold, formulaDialectOptions);
+  const threshold2Invalid = needsSecondThreshold
+    && !isValidNumberOperandInput(threshold2, formulaDialectOptions);
+  const textValueInvalid = needsTextValue
+    && !isValidTextOperandInput(textValue, formulaDialectOptions);
+  const formulaValueInvalid = needsFormulaValue
+    && normalizeConditionalFormulaInputForUi(formulaValue, formulaDialectOptions) === null;
+  const dateValueInvalid = needsDateValue
+    && !isValidDateOperandInput(dateValue, formulaDialectOptions);
+  const rankedValueInvalid = needsRankedValue && !isValidRankedValueInput(rankedValue, rankedMode);
+  const thresholdErrorVisible = shouldShowOperandError(threshold, thresholdInvalid);
+  const threshold2ErrorVisible = shouldShowOperandError(threshold2, threshold2Invalid);
+  const textValueErrorVisible = shouldShowOperandError(textValue, textValueInvalid);
+  const formulaValueErrorVisible = shouldShowOperandError(formulaValue, formulaValueInvalid);
+  const dateValueErrorVisible = shouldShowOperandError(dateValue, dateValueInvalid);
+  const canApply = !thresholdInvalid
+    && !threshold2Invalid
+    && !textValueInvalid
+    && !formulaValueInvalid
+    && !dateValueInvalid
+    && !rankedValueInvalid
     && !rangeInvalid;
   const formTitle = formMode === "edit"
     ? t("conditionalFormat.editRule")
@@ -613,6 +667,14 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         : "border-gray-300";
     return `${baseClassName} ${borderClass}`;
   };
+
+  const renderValidationError = (id: string, message: string, invalid: boolean) => (
+    invalid ? (
+      <span id={id} className="mt-1 block text-[12px] text-red-600">
+        {message}
+      </span>
+    ) : null
+  );
 
   const clearReferenceTarget = () => {
     setActiveReferenceTarget(null);
@@ -928,25 +990,15 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
       ? operand.formula
       : formatTemporalInput(operand, "date", locale, dateOrderPreference));
 
-  const buildFormulaOperand = (value: string): ConditionalFormatFormulaOperand => {
-    const formula = value.trim();
-    return {
-      kind: "formula",
-      formula: canonicalizeFormulaInput(
-        formula.startsWith("=") || formula.startsWith("+") ? formula : `=${formula}`,
-        {
-          locale,
-          functionLanguage,
-          decimalSeparator,
-        },
-      ),
-    };
+  const buildFormulaOperand = (value: string): ConditionalFormatFormulaOperand | null => {
+    const formula = normalizeConditionalFormulaInputForUi(value, formulaDialectOptions);
+    return formula ? { kind: "formula", formula } : null;
   };
 
   const buildNumberOperand = (value: string): ConditionalFormatNumberOperand | null => {
     const trimmed = value.trim();
     if (isFormulaOperandInput(trimmed)) {
-      return isUsableFormulaOperandInput(trimmed) ? buildFormulaOperand(trimmed) : null;
+      return buildFormulaOperand(trimmed);
     }
     const numericValue = Number(trimmed);
     return trimmed.length > 0 && Number.isFinite(numericValue) ? numericValue : null;
@@ -955,7 +1007,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const buildTextOperand = (value: string): ConditionalFormatTextOperand | null => {
     const trimmed = value.trim();
     if (isFormulaOperandInput(trimmed)) {
-      return isUsableFormulaOperandInput(trimmed) ? buildFormulaOperand(trimmed) : null;
+      return buildFormulaOperand(trimmed);
     }
     return trimmed.length > 0 ? trimmed : null;
   };
@@ -963,7 +1015,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const buildDateOperand = (value: string): ConditionalFormatNumberOperand | null => {
     const trimmed = value.trim();
     if (isFormulaOperandInput(trimmed)) {
-      return isUsableFormulaOperandInput(trimmed) ? buildFormulaOperand(trimmed) : null;
+      return buildFormulaOperand(trimmed);
     }
     return parseDateInputValue(trimmed);
   };
@@ -1176,17 +1228,11 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         };
       case "customFormula":
       {
-        const formula = formulaValue.trim();
+        const formula = normalizeConditionalFormulaInputForUi(formulaValue, formulaDialectOptions);
+        if (!formula) return null;
         return {
           type: "formula",
-          formula: canonicalizeFormulaInput(
-            formula.startsWith("=") || formula.startsWith("+") ? formula : `=${formula}`,
-            {
-              locale,
-              functionLanguage,
-              decimalSeparator,
-            },
-          ),
+          formula,
         };
       }
       default:
@@ -1616,92 +1662,142 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                 </div>
                 {needsNumericValue ? (
                   <div className={needsSecondThreshold ? "grid grid-cols-2 gap-2" : ""}>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      ref={registerReferenceInput("threshold")}
-                      className={referenceInputClass(
-                        "threshold",
-                        "h-[32px] min-w-0 rounded-md border px-2 text-[13px] text-gray-800",
-                      )}
-                      value={threshold}
-                      onFocus={(event) => focusReferenceTarget("threshold", event)}
-                      onSelect={handleReferenceInputActivity("threshold")}
-                      onKeyUp={handleReferenceInputActivity("threshold")}
-                      onMouseUp={handleReferenceInputActivity("threshold")}
-                      onChange={handleReferenceInputChange("threshold", setThreshold)}
-                      aria-label={t("conditionalFormat.threshold")}
-                    />
-                    {needsSecondThreshold ? (
+                    <div className="min-w-0">
                       <input
                         type="text"
                         inputMode="decimal"
-                        ref={registerReferenceInput("threshold2")}
+                        ref={registerReferenceInput("threshold")}
                         className={referenceInputClass(
-                          "threshold2",
-                          "h-[32px] min-w-0 rounded-md border px-2 text-[13px] text-gray-800",
+                          "threshold",
+                          "h-[32px] w-full min-w-0 rounded-md border px-2 text-[13px] text-gray-800",
+                          { invalid: thresholdErrorVisible },
                         )}
-                        value={threshold2}
-                        onFocus={(event) => focusReferenceTarget("threshold2", event)}
-                        onSelect={handleReferenceInputActivity("threshold2")}
-                        onKeyUp={handleReferenceInputActivity("threshold2")}
-                        onMouseUp={handleReferenceInputActivity("threshold2")}
-                        onChange={handleReferenceInputChange("threshold2", setThreshold2)}
-                        aria-label={t("conditionalFormat.threshold2")}
+                        value={threshold}
+                        onFocus={(event) => focusReferenceTarget("threshold", event)}
+                        onSelect={handleReferenceInputActivity("threshold")}
+                        onKeyUp={handleReferenceInputActivity("threshold")}
+                        onMouseUp={handleReferenceInputActivity("threshold")}
+                        onChange={handleReferenceInputChange("threshold", setThreshold)}
+                        aria-label={t("conditionalFormat.threshold")}
+                        aria-invalid={thresholdErrorVisible}
+                        aria-describedby={thresholdErrorVisible ? "conditional-format-threshold-error" : undefined}
                       />
+                      {renderValidationError(
+                        "conditional-format-threshold-error",
+                        t("conditionalFormat.invalidNumberOperand"),
+                        thresholdErrorVisible,
+                      )}
+                    </div>
+                    {needsSecondThreshold ? (
+                      <div className="min-w-0">
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          ref={registerReferenceInput("threshold2")}
+                          className={referenceInputClass(
+                            "threshold2",
+                            "h-[32px] w-full min-w-0 rounded-md border px-2 text-[13px] text-gray-800",
+                            { invalid: threshold2ErrorVisible },
+                          )}
+                          value={threshold2}
+                          onFocus={(event) => focusReferenceTarget("threshold2", event)}
+                          onSelect={handleReferenceInputActivity("threshold2")}
+                          onKeyUp={handleReferenceInputActivity("threshold2")}
+                          onMouseUp={handleReferenceInputActivity("threshold2")}
+                          onChange={handleReferenceInputChange("threshold2", setThreshold2)}
+                          aria-label={t("conditionalFormat.threshold2")}
+                          aria-invalid={threshold2ErrorVisible}
+                          aria-describedby={threshold2ErrorVisible ? "conditional-format-threshold2-error" : undefined}
+                        />
+                        {renderValidationError(
+                          "conditional-format-threshold2-error",
+                          t("conditionalFormat.invalidNumberOperand"),
+                          threshold2ErrorVisible,
+                        )}
+                      </div>
                     ) : null}
                   </div>
                 ) : null}
                 {needsTextValue ? (
-                  <input
-                    type="text"
-                    ref={registerReferenceInput("textValue")}
-                    className={referenceInputClass(
-                      "textValue",
-                      "h-[32px] w-full min-w-0 rounded-md border px-2 text-[13px] text-gray-800",
+                  <div>
+                    <input
+                      type="text"
+                      ref={registerReferenceInput("textValue")}
+                      className={referenceInputClass(
+                        "textValue",
+                        "h-[32px] w-full min-w-0 rounded-md border px-2 text-[13px] text-gray-800",
+                        { invalid: textValueErrorVisible },
+                      )}
+                      value={textValue}
+                      onFocus={(event) => focusReferenceTarget("textValue", event)}
+                      onSelect={handleReferenceInputActivity("textValue")}
+                      onKeyUp={handleReferenceInputActivity("textValue")}
+                      onMouseUp={handleReferenceInputActivity("textValue")}
+                      onChange={handleReferenceInputChange("textValue", setTextValue)}
+                      aria-label={t("conditionalFormat.textValue")}
+                      aria-invalid={textValueErrorVisible}
+                      aria-describedby={textValueErrorVisible ? "conditional-format-text-error" : undefined}
+                    />
+                    {renderValidationError(
+                      "conditional-format-text-error",
+                      t("conditionalFormat.invalidTextOperand"),
+                      textValueErrorVisible,
                     )}
-                    value={textValue}
-                    onFocus={(event) => focusReferenceTarget("textValue", event)}
-                    onSelect={handleReferenceInputActivity("textValue")}
-                    onKeyUp={handleReferenceInputActivity("textValue")}
-                    onMouseUp={handleReferenceInputActivity("textValue")}
-                    onChange={handleReferenceInputChange("textValue", setTextValue)}
-                    aria-label={t("conditionalFormat.textValue")}
-                  />
+                  </div>
                 ) : null}
                 {needsDateValue ? (
-                  <input
-                    type="text"
-                    ref={registerReferenceInput("dateValue")}
-                    className={referenceInputClass(
-                      "dateValue",
-                      "h-[32px] w-full min-w-0 rounded-md border px-2 text-[13px] text-gray-800",
+                  <div>
+                    <input
+                      type="text"
+                      ref={registerReferenceInput("dateValue")}
+                      className={referenceInputClass(
+                        "dateValue",
+                        "h-[32px] w-full min-w-0 rounded-md border px-2 text-[13px] text-gray-800",
+                        { invalid: dateValueErrorVisible },
+                      )}
+                      value={dateValue}
+                      onFocus={(event) => focusReferenceTarget("dateValue", event)}
+                      onSelect={handleReferenceInputActivity("dateValue")}
+                      onKeyUp={handleReferenceInputActivity("dateValue")}
+                      onMouseUp={handleReferenceInputActivity("dateValue")}
+                      onChange={handleReferenceInputChange("dateValue", setDateValue)}
+                      aria-label={t("conditionalFormat.dateValue")}
+                      aria-invalid={dateValueErrorVisible}
+                      aria-describedby={dateValueErrorVisible ? "conditional-format-date-error" : undefined}
+                    />
+                    {renderValidationError(
+                      "conditional-format-date-error",
+                      t("conditionalFormat.invalidDateOperand"),
+                      dateValueErrorVisible,
                     )}
-                    value={dateValue}
-                    onFocus={(event) => focusReferenceTarget("dateValue", event)}
-                    onSelect={handleReferenceInputActivity("dateValue")}
-                    onKeyUp={handleReferenceInputActivity("dateValue")}
-                    onMouseUp={handleReferenceInputActivity("dateValue")}
-                    onChange={handleReferenceInputChange("dateValue", setDateValue)}
-                    aria-label={t("conditionalFormat.dateValue")}
-                  />
+                  </div>
                 ) : null}
                 {needsFormulaValue ? (
-                  <input
-                    type="text"
-                    ref={registerReferenceInput("formulaValue")}
-                    className={referenceInputClass(
-                      "formulaValue",
-                      "h-[32px] w-full min-w-0 rounded-md border px-2 font-mono text-[13px] text-gray-800",
+                  <div>
+                    <input
+                      type="text"
+                      ref={registerReferenceInput("formulaValue")}
+                      className={referenceInputClass(
+                        "formulaValue",
+                        "h-[32px] w-full min-w-0 rounded-md border px-2 font-mono text-[13px] text-gray-800",
+                        { invalid: formulaValueErrorVisible },
+                      )}
+                      value={formulaValue}
+                      onFocus={(event) => focusReferenceTarget("formulaValue", event)}
+                      onSelect={handleReferenceInputActivity("formulaValue")}
+                      onKeyUp={handleReferenceInputActivity("formulaValue")}
+                      onMouseUp={handleReferenceInputActivity("formulaValue")}
+                      onChange={handleReferenceInputChange("formulaValue", setFormulaValue)}
+                      aria-label={t("conditionalFormat.formulaValue")}
+                      aria-invalid={formulaValueErrorVisible}
+                      aria-describedby={formulaValueErrorVisible ? "conditional-format-formula-error" : undefined}
+                    />
+                    {renderValidationError(
+                      "conditional-format-formula-error",
+                      t("conditionalFormat.invalidFormula"),
+                      formulaValueErrorVisible,
                     )}
-                    value={formulaValue}
-                    onFocus={(event) => focusReferenceTarget("formulaValue", event)}
-                    onSelect={handleReferenceInputActivity("formulaValue")}
-                    onKeyUp={handleReferenceInputActivity("formulaValue")}
-                    onMouseUp={handleReferenceInputActivity("formulaValue")}
-                    onChange={handleReferenceInputChange("formulaValue", setFormulaValue)}
-                    aria-label={t("conditionalFormat.formulaValue")}
-                  />
+                  </div>
                 ) : null}
                 {needsRankedValue ? (
                   <div className="grid grid-cols-2 gap-2">
