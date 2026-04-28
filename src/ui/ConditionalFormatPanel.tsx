@@ -8,7 +8,11 @@ import {
 } from "react";
 import { coordToLabel, labelToCoord } from "../engine/core/cell-address";
 import { normalizeConditionalFormatFormulaInput } from "../engine/conditional-formatting";
-import { canonicalizeFormulaInput, getFormulaExpression } from "../engine/formula/input";
+import {
+  canonicalizeFormulaInput,
+  getFormulaExpression,
+  getFormulaInputParts,
+} from "../engine/formula/input";
 import type { FormulaDialectOptions } from "../engine/formula/dialect";
 import {
   insertFormulaReference,
@@ -403,6 +407,20 @@ function shouldShowOperandError(value: string, invalid: boolean): boolean {
   return invalid && trimmed.length > 0 && trimmed !== "=" && trimmed !== "+";
 }
 
+function normalizeFormulaReferenceSelection(
+  value: string,
+  selection: { start: number; end: number },
+) {
+  const parts = getFormulaInputParts(value);
+  if (!parts) return selection;
+
+  const expressionStart = parts.prefixIndex + 1;
+  return {
+    start: Math.max(selection.start, expressionStart),
+    end: Math.max(selection.end, expressionStart),
+  };
+}
+
 function formatNumberOperandForInput(operand: ConditionalFormatNumberOperand): string {
   return isFormulaOperand(operand) ? operand.formula : String(operand);
 }
@@ -632,10 +650,13 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
           end: insertedReferenceRef.current.end,
         }
       : null;
-    const selection = inputSelectionRef.current[target] ?? {
+    const storedSelection = inputSelectionRef.current[target] ?? {
       start: currentValue.length,
       end: currentValue.length,
     };
+    const selection = target === "applyRange"
+      ? storedSelection
+      : normalizeFormulaReferenceSelection(currentValue, storedSelection);
     const edit = insertFormulaReference({
       value: currentValue,
       label,

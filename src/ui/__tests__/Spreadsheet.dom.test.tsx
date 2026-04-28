@@ -453,10 +453,16 @@ function findCanvasFillRect(
   );
 }
 
+function getCellClientPoint(row: number, col: number) {
+  return {
+    clientX: ROW_HEADER_WIDTH + (col * DEFAULT_COL_WIDTH) + 10,
+    clientY: COL_HEADER_HEIGHT + (row * DEFAULT_ROW_HEIGHT) + 6,
+  };
+}
+
 function clickCell(container: HTMLElement, row: number, col: number) {
   const surface = getGridSurface(container);
-  const clientX = ROW_HEADER_WIDTH + (col * DEFAULT_COL_WIDTH) + 10;
-  const clientY = COL_HEADER_HEIGHT + (row * DEFAULT_ROW_HEIGHT) + 6;
+  const { clientX, clientY } = getCellClientPoint(row, col);
   fireEvent.pointerDown(surface, {
     clientX,
     clientY,
@@ -469,6 +475,41 @@ function clickCell(container: HTMLElement, row: number, col: number) {
   fireEvent.pointerUp(surface, {
     clientX,
     clientY,
+    button: 0,
+    isPrimary: true,
+    pointerId: 1,
+    pointerType: "mouse",
+  });
+}
+
+function dragCells(
+  container: HTMLElement,
+  startRow: number,
+  startCol: number,
+  endRow: number,
+  endCol: number,
+) {
+  const surface = getGridSurface(container);
+  const start = getCellClientPoint(startRow, startCol);
+  const end = getCellClientPoint(endRow, endCol);
+  fireEvent.pointerDown(surface, {
+    ...start,
+    button: 0,
+    buttons: 1,
+    isPrimary: true,
+    pointerId: 1,
+    pointerType: "mouse",
+  });
+  fireEvent.pointerMove(surface, {
+    ...end,
+    button: 0,
+    buttons: 1,
+    isPrimary: true,
+    pointerId: 1,
+    pointerType: "mouse",
+  });
+  fireEvent.pointerUp(surface, {
+    ...end,
     button: 0,
     isPrimary: true,
     pointerId: 1,
@@ -4714,6 +4755,47 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("uses grid-picked references for text conditional format operands", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Project Alpha");
+      store.setCellInput(0, 1, "Alpha");
+      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Text contains");
+
+    const applyRange = within(panel).getByRole("textbox", { name: "Apply to range" }) as HTMLInputElement;
+    const textValue = within(panel).getByRole("textbox", { name: "Text" }) as HTMLInputElement;
+    await user.click(textValue);
+    clickCell(container, 0, 1);
+
+    await waitFor(() => {
+      expect(textValue.value).toBe("=B1");
+      expect(container.querySelector('[data-formula-ref-index="0"]')).toBeInstanceOf(HTMLDivElement);
+    });
+    expect(applyRange.value).toBe("A1");
+
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "text",
+        operator: "contains",
+        value: { kind: "formula", formula: "=B1" },
+      });
+      expect(within(panel).getByText("Text contains =B1")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#fce8e6");
+    });
+  });
+
   it("creates duplicate and unique value conditional formats from the side panel", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
@@ -4988,6 +5070,40 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("replaces the active custom formula reference while grid-picking ranges", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Custom formula is");
+
+    const applyRange = within(panel).getByRole("textbox", { name: "Apply to range" }) as HTMLInputElement;
+    const formula = within(panel).getByRole("textbox", { name: "Formula" }) as HTMLInputElement;
+    await user.click(formula);
+    formula.setSelectionRange(0, 0);
+    fireEvent.select(formula);
+
+    dragCells(container, 0, 1, 1, 2);
+    await waitFor(() => {
+      expect(formula.value).toBe("=B1:C2");
+      expect(container.querySelector('[data-formula-ref-index="0"]')).toBeInstanceOf(HTMLDivElement);
+    });
+    expect(applyRange.value).toBe("A1");
+
+    dragCells(container, 0, 0, 1, 0);
+    await waitFor(() => {
+      expect(formula.value).toBe("=A1:A2");
+    });
+    expect(applyRange.value).toBe("A1");
+  });
+
   it("creates a date conditional format from the side panel", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
@@ -5018,6 +5134,47 @@ describe("Spreadsheet DOM interactions", () => {
       expect(within(panel).getByText(/Date is/)).toBeTruthy();
       expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#fce8e6");
       expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBeUndefined();
+    });
+  });
+
+  it("uses grid-picked references for date conditional format operands", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "2026-04-28");
+      store.setCellInput(0, 1, "2026-04-28");
+      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Date is");
+
+    const applyRange = within(panel).getByRole("textbox", { name: "Apply to range" }) as HTMLInputElement;
+    const dateValue = within(panel).getByRole("textbox", { name: "Date" }) as HTMLInputElement;
+    await user.click(dateValue);
+    clickCell(container, 0, 1);
+
+    await waitFor(() => {
+      expect(dateValue.value).toBe("=B1");
+      expect(container.querySelector('[data-formula-ref-index="0"]')).toBeInstanceOf(HTMLDivElement);
+    });
+    expect(applyRange.value).toBe("A1");
+
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "date",
+        operator: "dateIs",
+        value: { kind: "formula", formula: "=B1" },
+      });
+      expect(within(panel).getByText("Date is =B1")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#fce8e6");
     });
   });
 
