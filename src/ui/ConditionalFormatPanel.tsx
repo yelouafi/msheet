@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -39,6 +40,8 @@ import { normalizeNamedRangeKey } from "../engine/named-ranges";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   AddIcon,
+  CheckIcon,
+  ChevronDownIcon,
   DeleteIcon,
   MoveDownIcon,
   MoveUpIcon,
@@ -136,6 +139,9 @@ const DATE_OPERATOR_OPTIONS: ConditionalFormatDateOperator[] = [
   "yesterday",
   "tomorrow",
 ];
+const RULE_PICKER_LIST_ID = "conditional-format-rule-picker-list";
+const RULE_PICKER_GAP = 4;
+const RULE_PICKER_MAX_HEIGHT = 280;
 
 function isTwoValueOperator(
   operator: ConditionalFormatCellValueOperator,
@@ -413,9 +419,18 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const [rangeText, setRangeText] = useState(getCurrentSelectionRangeText);
   const [formMode, setFormMode] = useState<ConditionalFormatFormMode>(null);
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
+  const [rulePickerOpen, setRulePickerOpen] = useState(false);
+  const [rulePickerPosition, setRulePickerPosition] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+  } | null>(null);
   const [activeReferenceTarget, setActiveReferenceTarget] =
     useState<ConditionalFormatReferenceTarget | null>(null);
   const inputRefs = useRef<Partial<Record<ConditionalFormatReferenceTarget, HTMLInputElement>>>({});
+  const rulePickerRef = useRef<HTMLDivElement | null>(null);
+  const rulePickerButtonRef = useRef<HTMLButtonElement | null>(null);
   const inputSelectionRef = useRef<Partial<Record<
     ConditionalFormatReferenceTarget,
     { start: number; end: number }
@@ -688,6 +703,63 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     }
   }, [editingRule, editingRuleId, formMode]);
 
+  const updateRulePickerPosition = () => {
+    const button = rulePickerButtonRef.current;
+    if (!button) return;
+
+    const rect = button.getBoundingClientRect();
+    const viewportPadding = 8;
+    const spaceBelow = window.innerHeight - rect.bottom - RULE_PICKER_GAP - viewportPadding;
+    const spaceAbove = rect.top - RULE_PICKER_GAP - viewportPadding;
+    const openAbove = spaceAbove > spaceBelow;
+    const availableHeight = Math.max(140, openAbove ? spaceAbove : spaceBelow);
+    setRulePickerPosition({
+      top: openAbove
+        ? Math.max(viewportPadding, rect.top - RULE_PICKER_GAP - Math.min(RULE_PICKER_MAX_HEIGHT, availableHeight))
+        : rect.bottom + RULE_PICKER_GAP,
+      left: rect.left,
+      width: rect.width,
+      maxHeight: Math.min(RULE_PICKER_MAX_HEIGHT, availableHeight),
+    });
+  };
+
+  useLayoutEffect(() => {
+    if (!rulePickerOpen) {
+      setRulePickerPosition(null);
+      return undefined;
+    }
+
+    updateRulePickerPosition();
+    window.addEventListener("resize", updateRulePickerPosition);
+    window.addEventListener("scroll", updateRulePickerPosition, true);
+    return () => {
+      window.removeEventListener("resize", updateRulePickerPosition);
+      window.removeEventListener("scroll", updateRulePickerPosition, true);
+    };
+  }, [rulePickerOpen]);
+
+  useEffect(() => {
+    if (!rulePickerOpen) return undefined;
+
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target;
+      if (target instanceof Node && rulePickerRef.current?.contains(target)) return;
+      setRulePickerOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setRulePickerOpen(false);
+      rulePickerButtonRef.current?.focus();
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [rulePickerOpen]);
+
   const resetFormFields = () => {
     setEditingRuleId(null);
     setOperator("greaterThan");
@@ -708,6 +780,8 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     setColorScaleStops("2");
     setRankedValue("10");
     setRankedMode("count");
+    setRulePickerOpen(false);
+    setRulePickerPosition(null);
   };
 
   const openNewForm = () => {
@@ -718,6 +792,16 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const closeForm = () => {
     setFormMode(null);
     resetFormFields();
+  };
+
+  const selectRuleOperator = (nextOperator: ConditionalFormatConditionOption) => {
+    insertedReferenceRef.current = null;
+    clearReferenceTarget();
+    setOperator(nextOperator);
+    setRulePickerOpen(false);
+    window.requestAnimationFrame(() => {
+      rulePickerButtonRef.current?.focus();
+    });
   };
 
   const getOperatorLabel = (value: ConditionalFormatConditionOption) => {
@@ -790,6 +874,48 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         return t("conditionalFormat.tomorrow");
     }
   };
+
+  const rulePickerGroups: Array<{
+    label: string;
+    options: ConditionalFormatConditionOption[];
+  }> = [
+    {
+      label: t("conditionalFormat.numberRules"),
+      options: CELL_VALUE_OPERATOR_OPTIONS,
+    },
+    {
+      label: t("conditionalFormat.textRules"),
+      options: TEXT_OPERATOR_OPTIONS,
+    },
+    {
+      label: t("conditionalFormat.dateRules"),
+      options: DATE_OPERATOR_OPTIONS,
+    },
+    {
+      label: t("conditionalFormat.blankRules"),
+      options: BLANK_OPERATOR_OPTIONS,
+    },
+    {
+      label: t("conditionalFormat.duplicateRules"),
+      options: DUPLICATE_OPERATOR_OPTIONS,
+    },
+    {
+      label: t("conditionalFormat.rankedRules"),
+      options: RANKED_OPERATOR_OPTIONS,
+    },
+    {
+      label: t("conditionalFormat.averageRules"),
+      options: AVERAGE_OPERATOR_OPTIONS,
+    },
+    {
+      label: t("conditionalFormat.colorScaleRules"),
+      options: COLOR_SCALE_OPERATOR_OPTIONS,
+    },
+    {
+      label: t("conditionalFormat.formulaRules"),
+      options: FORMULA_OPERATOR_OPTIONS,
+    },
+  ];
 
   const formatNumberOperandForSummary = (operand: ConditionalFormatNumberOperand) =>
     (isFormulaOperand(operand) ? operand.formula : String(operand));
@@ -1417,85 +1543,77 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                 </span>
               ) : null}
             </label>
-            <label className="block">
+            <div className="block">
               <span className="mb-1 block text-[13px] font-medium text-gray-700">
                 {t("conditionalFormat.rule")}
               </span>
               <div className="space-y-2">
-                <select
-                  className="h-[32px] w-full min-w-0 rounded-md border border-gray-300 bg-white px-2 text-[13px] text-gray-800"
-                  value={operator}
-                  onFocus={clearReferenceTarget}
-                  onChange={(event) => {
-                    insertedReferenceRef.current = null;
-                    setOperator(event.target.value as ConditionalFormatConditionOption);
-                  }}
-                  aria-label={t("conditionalFormat.operator")}
-                >
-                  <optgroup label={t("conditionalFormat.numberRules")}>
-                    {CELL_VALUE_OPERATOR_OPTIONS.map((option) => (
-                      <option key={option} value={option}>
-                        {getOperatorLabel(option)}
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label={t("conditionalFormat.textRules")}>
-                    {TEXT_OPERATOR_OPTIONS.map((option) => (
-                      <option key={option} value={option}>
-                        {getOperatorLabel(option)}
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label={t("conditionalFormat.dateRules")}>
-                    {DATE_OPERATOR_OPTIONS.map((option) => (
-                      <option key={option} value={option}>
-                        {getOperatorLabel(option)}
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label={t("conditionalFormat.blankRules")}>
-                    {BLANK_OPERATOR_OPTIONS.map((option) => (
-                      <option key={option} value={option}>
-                        {getOperatorLabel(option)}
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label={t("conditionalFormat.duplicateRules")}>
-                    {DUPLICATE_OPERATOR_OPTIONS.map((option) => (
-                      <option key={option} value={option}>
-                        {getOperatorLabel(option)}
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label={t("conditionalFormat.rankedRules")}>
-                    {RANKED_OPERATOR_OPTIONS.map((option) => (
-                      <option key={option} value={option}>
-                        {getOperatorLabel(option)}
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label={t("conditionalFormat.averageRules")}>
-                    {AVERAGE_OPERATOR_OPTIONS.map((option) => (
-                      <option key={option} value={option}>
-                        {getOperatorLabel(option)}
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label={t("conditionalFormat.colorScaleRules")}>
-                    {COLOR_SCALE_OPERATOR_OPTIONS.map((option) => (
-                      <option key={option} value={option}>
-                        {getOperatorLabel(option)}
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label={t("conditionalFormat.formulaRules")}>
-                    {FORMULA_OPERATOR_OPTIONS.map((option) => (
-                      <option key={option} value={option}>
-                        {getOperatorLabel(option)}
-                      </option>
-                    ))}
-                  </optgroup>
-                </select>
+                <div ref={rulePickerRef} className="relative">
+                  <button
+                    type="button"
+                    ref={rulePickerButtonRef}
+                    role="combobox"
+                    aria-label={t("conditionalFormat.operator")}
+                    aria-haspopup="listbox"
+                    aria-expanded={rulePickerOpen}
+                    aria-controls={RULE_PICKER_LIST_ID}
+                    className="flex h-[32px] w-full min-w-0 items-center justify-between rounded-md border border-gray-300 bg-white px-2 text-left text-[13px] text-gray-800 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    onClick={() => {
+                      clearReferenceTarget();
+                      setRulePickerOpen((open) => !open);
+                    }}
+                  >
+                    <span className="truncate">{getOperatorLabel(operator)}</span>
+                    <ChevronDownIcon className={`shrink-0 text-gray-500 ${rulePickerOpen ? "rotate-180" : ""}`} />
+                  </button>
+                  {rulePickerOpen ? (
+                    <div
+                      id={RULE_PICKER_LIST_ID}
+                      role="listbox"
+                      aria-label={t("conditionalFormat.operator")}
+                      className="fixed z-50 overflow-y-auto rounded-md border border-gray-300 bg-white py-1 shadow-lg"
+                      style={{
+                        top: rulePickerPosition?.top ?? 0,
+                        left: rulePickerPosition?.left ?? 0,
+                        width: rulePickerPosition?.width ?? "auto",
+                        maxHeight: rulePickerPosition?.maxHeight ?? RULE_PICKER_MAX_HEIGHT,
+                        visibility: rulePickerPosition ? "visible" : "hidden",
+                      }}
+                    >
+                      {rulePickerGroups.map((group) => (
+                        <div key={group.label} className="py-1">
+                          <div className="px-2 pb-1 pt-1.5 text-[11px] font-semibold uppercase text-gray-500">
+                            {group.label}
+                          </div>
+                          {group.options.map((option) => {
+                            const selected = option === operator;
+                            return (
+                              <button
+                                key={option}
+                                type="button"
+                                role="option"
+                                aria-selected={selected}
+                                className={`flex min-h-[30px] w-full items-center gap-2 px-2 py-1 text-left text-[13px] ${
+                                  selected
+                                    ? "bg-blue-50 text-blue-700"
+                                    : "text-gray-800 hover:bg-gray-50"
+                                }`}
+                                onClick={() => selectRuleOperator(option)}
+                              >
+                                <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+                                  {selected ? <CheckIcon /> : null}
+                                </span>
+                                <span className="min-w-0 flex-1 truncate">
+                                  {getOperatorLabel(option)}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
                 {needsNumericValue ? (
                   <div className={needsSecondThreshold ? "grid grid-cols-2 gap-2" : ""}>
                     <input
@@ -1637,7 +1755,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                   </div>
                 ) : null}
               </div>
-            </label>
+            </div>
             {needsColorScale ? (
               <>
                 <div

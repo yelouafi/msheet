@@ -347,6 +347,15 @@ function getNameBoxInput(container: HTMLElement) {
   return within(container).getByLabelText("Name box") as HTMLInputElement;
 }
 
+async function chooseConditionalFormatRule(
+  user: ReturnType<typeof userEvent.setup>,
+  panel: HTMLElement,
+  label: string,
+) {
+  await user.click(within(panel).getByRole("combobox", { name: "Condition" }));
+  await user.click(within(panel).getByRole("option", { name: label }));
+}
+
 function getFormulaBar(container: HTMLElement) {
   return within(container).getByTestId("formula-bar") as HTMLDivElement;
 }
@@ -4572,7 +4581,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
     const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
     await user.click(within(panel).getByRole("button", { name: "New rule" }));
-    await user.selectOptions(within(panel).getByRole("combobox", { name: "Condition" }), "between");
+    await chooseConditionalFormatRule(user, panel, "Between");
     const threshold = within(panel).getByRole("textbox", { name: "Threshold" }) as HTMLInputElement;
     const threshold2 = within(panel).getByRole("textbox", { name: "Second threshold" }) as HTMLInputElement;
     await user.clear(threshold);
@@ -4594,7 +4603,7 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     await user.click(within(panel).getByRole("button", { name: "Edit rule Between 5 and 10" }));
-    await user.selectOptions(within(panel).getByRole("combobox", { name: "Condition" }), "lessThanOrEqual");
+    await chooseConditionalFormatRule(user, panel, "Less than or equal to");
     expect(within(panel).queryByRole("textbox", { name: "Second threshold" })).toBeNull();
     const editThreshold = within(panel).getByRole("textbox", { name: "Threshold" }) as HTMLInputElement;
     await user.clear(editThreshold);
@@ -4626,7 +4635,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
     const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
     await user.click(within(panel).getByRole("button", { name: "New rule" }));
-    await user.selectOptions(within(panel).getByRole("combobox", { name: "Condition" }), "textContains");
+    await chooseConditionalFormatRule(user, panel, "Text contains");
     const textValue = within(panel).getByRole("textbox", { name: "Text" }) as HTMLInputElement;
     await user.type(textValue, "alpha");
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
@@ -4644,7 +4653,7 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     await user.click(within(panel).getByRole("button", { name: "New rule" }));
-    await user.selectOptions(within(panel).getByRole("combobox", { name: "Condition" }), "blank");
+    await chooseConditionalFormatRule(user, panel, "Is empty");
     expect(within(panel).queryByRole("textbox", { name: "Text" })).toBeNull();
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
@@ -4674,7 +4683,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
     const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
     await user.click(within(panel).getByRole("button", { name: "New rule" }));
-    await user.selectOptions(within(panel).getByRole("combobox", { name: "Condition" }), "duplicateValues");
+    await chooseConditionalFormatRule(user, panel, "Duplicate values");
     expect(within(panel).queryByRole("textbox", { name: "Threshold" })).toBeNull();
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
@@ -4692,7 +4701,7 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     await user.click(within(panel).getByRole("button", { name: "New rule" }));
-    await user.selectOptions(within(panel).getByRole("combobox", { name: "Condition" }), "uniqueValues");
+    await chooseConditionalFormatRule(user, panel, "Unique values");
     fireEvent.change(within(panel).getByLabelText("Fill color"), {
       target: { value: "#d7f4df" },
     });
@@ -4731,7 +4740,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
     const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
     await user.click(within(panel).getByRole("button", { name: "New rule" }));
-    await user.selectOptions(within(panel).getByRole("combobox", { name: "Condition" }), "colorScale");
+    await chooseConditionalFormatRule(user, panel, "Color scale");
     expect(within(panel).queryByLabelText("Fill color")).toBeNull();
     fireEvent.change(within(panel).getByLabelText("Min color"), {
       target: { value: "#000000" },
@@ -4773,7 +4782,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
     const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
     await user.click(within(panel).getByRole("button", { name: "New rule" }));
-    await user.selectOptions(within(panel).getByRole("combobox", { name: "Condition" }), "colorScale");
+    await chooseConditionalFormatRule(user, panel, "Color scale");
     await user.click(within(panel).getByRole("button", { name: "3-color" }));
     fireEvent.change(within(panel).getByLabelText("Min color"), {
       target: { value: "#000000" },
@@ -4824,7 +4833,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
     const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
     await user.click(within(panel).getByRole("button", { name: "New rule" }));
-    await user.selectOptions(within(panel).getByRole("combobox", { name: "Condition" }), "bottomRankedValues");
+    await chooseConditionalFormatRule(user, panel, "Bottom values");
     await user.click(within(panel).getByRole("button", { name: "%" }));
     const valueInput = within(panel).getByRole("spinbutton", { name: "Value" });
     await user.clear(valueInput);
@@ -4871,7 +4880,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
     const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
     await user.click(within(panel).getByRole("button", { name: "New rule" }));
-    await user.selectOptions(within(panel).getByRole("combobox", { name: "Condition" }), "aboveAverage");
+    await chooseConditionalFormatRule(user, panel, "Above average");
     expect(within(panel).queryByRole("spinbutton", { name: "Value" })).toBeNull();
     fireEvent.change(within(panel).getByLabelText("Fill color"), {
       target: { value: "#fff4cc" },
@@ -4907,7 +4916,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
     const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
     await user.click(within(panel).getByRole("button", { name: "New rule" }));
-    await user.selectOptions(within(panel).getByRole("combobox", { name: "Condition" }), "customFormula");
+    await chooseConditionalFormatRule(user, panel, "Custom formula is");
     const formula = within(panel).getByRole("textbox", { name: "Formula" }) as HTMLInputElement;
     await user.clear(formula);
     await user.type(formula, "=A1>5");
@@ -4939,7 +4948,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
     const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
     await user.click(within(panel).getByRole("button", { name: "New rule" }));
-    await user.selectOptions(within(panel).getByRole("combobox", { name: "Condition" }), "dateIs");
+    await chooseConditionalFormatRule(user, panel, "Date is");
     fireEvent.change(within(panel).getByLabelText("Date"), {
       target: { value: "2026-04-28" },
     });
