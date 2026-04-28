@@ -1,4 +1,9 @@
 import { cloneCellFormat } from "./cell-format";
+import {
+  cloneConditionalFormatRule,
+  cloneConditionalFormatRules,
+  normalizeConditionalFormatRules,
+} from "./conditional-formatting";
 import { cellKey, colToLetter, letterToCol, parseKey } from "./core/cell-address";
 import { ErrorType } from "./core/errors";
 import type {
@@ -8,6 +13,7 @@ import type {
   CellRef,
   NamedRange,
   Worksheet,
+  ConditionalFormatRule,
   WorksheetFilter,
   WorksheetFilterCriterion,
   WorksheetFilterSort,
@@ -535,6 +541,31 @@ function transformSheetMerges(
   return next;
 }
 
+function transformConditionalFormatRules(
+  rules: ConditionalFormatRule[] | undefined,
+  edit: StructuralEdit,
+): ConditionalFormatRule[] {
+  const nextRules: ConditionalFormatRule[] = [];
+
+  for (const rule of normalizeConditionalFormatRules(rules)) {
+    const nextRanges = rule.ranges
+      .map((range) => transformBounds(normalizeBounds(range), edit))
+      .filter((bounds): bounds is RectBounds => bounds !== null)
+      .map((bounds) => ({
+        start: { ...bounds.topLeft },
+        end: { ...bounds.bottomRight },
+      }));
+
+    if (nextRanges.length === 0) continue;
+    nextRules.push({
+      ...cloneConditionalFormatRule(rule),
+      ranges: nextRanges,
+    });
+  }
+
+  return normalizeConditionalFormatRules(nextRules);
+}
+
 function rewriteSheetFormulas(
   sheet: Worksheet,
   options: StructuralFormulaOptions,
@@ -583,6 +614,7 @@ function cloneSheet(sheet: Worksheet): Worksheet {
     hiddenRows: { ...(sheet.hiddenRows ?? {}) },
     filteredRows: { ...(sheet.filteredRows ?? {}) },
     filters: cloneWorksheetFilter(sheet.filters),
+    conditionalFormats: cloneConditionalFormatRules(sheet.conditionalFormats),
   };
 }
 
@@ -668,6 +700,7 @@ export function applyStructuralEditToSheet(
         : { ...(sheet.hiddenRows ?? {}) },
     filteredRows,
     filters,
+    conditionalFormats: transformConditionalFormatRules(sheet.conditionalFormats, edit),
   };
 }
 

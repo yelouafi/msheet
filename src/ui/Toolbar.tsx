@@ -61,6 +61,7 @@ import {
   ClearFilterIcon,
   ChevronDownIcon,
   ClearFormattingIcon,
+  ConditionalFormatIcon,
   CopyIcon,
   CutIcon,
   FillColorIcon,
@@ -166,7 +167,15 @@ function useDismissibleMenu<T extends HTMLElement>(
   }, [open, rootRef, setOpen]);
 }
 
-export function Toolbar() {
+interface ToolbarProps {
+  conditionalFormatPanelOpen: boolean;
+  onToggleConditionalFormatPanel: () => void;
+}
+
+export function Toolbar({
+  conditionalFormatPanelOpen,
+  onToggleConditionalFormatPanel,
+}: ToolbarProps) {
   const editingCell = useSpreadsheetStore((s) => s.editingCell);
   const clipboard = useSpreadsheetStore((s) => s.clipboard);
   const clipboardMode = useSpreadsheetStore((s) => s.clipboardMode);
@@ -389,6 +398,14 @@ export function Toolbar() {
         onChange={(bgColor) => formatSelectedCells({ bgColor })}
         onRememberCustomColor={rememberCustomColor}
       />
+      <ToolButton
+        title={t("toolbar.conditionalFormatting")}
+        onClick={onToggleConditionalFormatPanel}
+        active={conditionalFormatPanelOpen}
+        disabled={!!editingCell}
+      >
+        <ConditionalFormatIcon />
+      </ToolButton>
       <BorderPicker
         active={hasSelectionBorders}
         color={nextBorderColor}

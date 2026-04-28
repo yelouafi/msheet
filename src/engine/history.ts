@@ -2,6 +2,7 @@ import type { SpreadsheetDocumentState } from "./document-state";
 import type { NamedRange, Worksheet } from "./core/types";
 import { MAX_UNDO_STACK } from "./config";
 import { cloneCellFormat } from "./cell-format";
+import { cloneConditionalFormatRules } from "./conditional-formatting";
 import { cloneWorksheetFilter } from "./filters";
 import { cloneBorderEdges } from "./formatting";
 import { cloneNamedRanges } from "./named-ranges";
@@ -37,6 +38,7 @@ export function cloneSheets(sheets: Record<string, Worksheet>): Record<string, W
       hiddenRows: { ...(sheet.hiddenRows ?? {}) },
       filteredRows: { ...(sheet.filteredRows ?? {}) },
       filters: cloneWorksheetFilter(sheet.filters),
+      conditionalFormats: cloneConditionalFormatRules(sheet.conditionalFormats),
     };
     for (const [key, cell] of Object.entries(result[id].cells)) {
       result[id].cells[key] = {

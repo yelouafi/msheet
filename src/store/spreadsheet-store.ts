@@ -5,6 +5,7 @@ import type {
   CellData,
   CellFormat,
   NamedRange,
+  SelectionRange,
   SelectionState,
   Worksheet,
   WorksheetColorTarget,
@@ -351,6 +352,19 @@ export interface SpreadsheetStore {
   clearSelectedCells: () => void;
   clearSelectedFormatting: () => void;
   formatSelectedCells: (format: Partial<CellFormat>) => void;
+  addGreaterThanConditionalFormatRule: (
+    value: number,
+    format: Partial<CellFormat>,
+    ranges?: SelectionRange[],
+  ) => boolean;
+  updateGreaterThanConditionalFormatRule: (
+    ruleId: string,
+    value: number,
+    format: Partial<CellFormat>,
+    ranges?: SelectionRange[],
+  ) => boolean;
+  deleteConditionalFormatRule: (ruleId: string) => boolean;
+  moveConditionalFormatRule: (ruleId: string, direction: "up" | "down") => boolean;
   setNextBorderColor: (color: string) => void;
   setNextBorderWidth: (width: number) => void;
   setNextBorderLineStyle: (lineStyle: BorderLineStyle) => void;
@@ -781,6 +795,34 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     formatSelectedCells: (format) => {
       session.formatSelectedCells(format);
       hideClipboardOverlay();
+    },
+    addGreaterThanConditionalFormatRule: (value, format, ranges) => {
+      const added = session.addGreaterThanConditionalFormatRule(value, format, ranges);
+      if (added) {
+        hideClipboardOverlay();
+      }
+      return added;
+    },
+    updateGreaterThanConditionalFormatRule: (ruleId, value, format, ranges) => {
+      const updated = session.updateGreaterThanConditionalFormatRule(ruleId, value, format, ranges);
+      if (updated) {
+        hideClipboardOverlay();
+      }
+      return updated;
+    },
+    deleteConditionalFormatRule: (ruleId) => {
+      const deleted = session.deleteConditionalFormatRule(ruleId);
+      if (deleted) {
+        hideClipboardOverlay();
+      }
+      return deleted;
+    },
+    moveConditionalFormatRule: (ruleId, direction) => {
+      const moved = session.moveConditionalFormatRule(ruleId, direction);
+      if (moved) {
+        hideClipboardOverlay();
+      }
+      return moved;
     },
     setNextBorderColor: (color) => {
       session.setNextBorderColor(color);

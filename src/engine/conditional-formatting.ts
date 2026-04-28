@@ -1,0 +1,244 @@
+import { cellKey } from "./core/cell-address";
+import type {
+  CellCoord,
+  CellData,
+  CellFormat,
+  ConditionalFormatCondition,
+  ConditionalFormatRule,
+  Worksheet,
+} from "./core/types";
+import {
+  cloneCellFormat,
+  mergeCellFormats,
+  normalizeCellFormat,
+} from "./cell-format";
+import { normalizeBounds } from "./merge-model";
+import { isNumericValue, numericToApproxNumber } from "./numeric";
+
+export interface ConditionalFormatRuleInput {
+  id?: string;
+  ranges: ConditionalFormatRule["ranges"];
+  priority?: number;
+  stopIfTrue?: boolean;
+  condition: ConditionalFormatCondition;
+  format: Partial<CellFormat>;
+}
+
+const CONDITIONAL_FORMAT_KEYS: Array<keyof CellFormat> = [
+  "bold",
+  "italic",
+  "underline",
+  "strikethrough",
+  "fontFamily",
+  "fontSize",
+  "textColor",
+  "bgColor",
+  "align",
+  "verticalAlign",
+  "wrapStyle",
+  "displayFormat",
+  "displayFormatSource",
+];
+
+function cloneCondition(condition: ConditionalFormatCondition): ConditionalFormatCondition {
+  switch (condition.type) {
+    case "cellValue":
+      return {
+        type: "cellValue",
+        operator: condition.operator,
+        value: condition.value,
+      };
+  }
+}
+
+function normalizeCondition(
+  condition: ConditionalFormatCondition,
+): ConditionalFormatCondition | null {
+  switch (condition.type) {
+    case "cellValue":
+      if (condition.operator !== "greaterThan") return null;
+      if (!Number.isFinite(condition.value)) return null;
+      return {
+        type: "cellValue",
+        operator: "greaterThan",
+        value: condition.value,
+      };
+  }
+}
+
+export function cloneConditionalFormatRule(
+  rule: ConditionalFormatRule,
+): ConditionalFormatRule {
+  return {
+    id: rule.id,
+    ranges: rule.ranges.map((range) => ({
+      start: { ...range.start },
+      end: { ...range.end },
+      ...(range.sheet ? { sheet: range.sheet } : {}),
+    })),
+    priority: Number.isFinite(rule.priority) ? rule.priority : 0,
+    ...(rule.stopIfTrue ? { stopIfTrue: true } : {}),
+    condition: cloneCondition(rule.condition),
+    format: cloneCellFormat(rule.format) ?? {},
+  };
+}
+
+export function cloneConditionalFormatRules(
+  rules: ConditionalFormatRule[] | undefined,
+): ConditionalFormatRule[] {
+  return normalizeConditionalFormatRules(rules);
+}
+
+export function normalizeConditionalFormatRule(
+  input: ConditionalFormatRuleInput,
+  fallbackPriority = 0,
+): ConditionalFormatRule | null {
+  const id = input.id?.trim();
+  if (!id) return null;
+
+  const ranges = input.ranges
+    .map((range) => {
+      const bounds = normalizeBounds(range);
+      return {
+        start: { ...bounds.topLeft },
+        end: { ...bounds.bottomRight },
+        ...(range.sheet ? { sheet: range.sheet } : {}),
+      };
+    });
+  if (ranges.length === 0) return null;
+
+  const condition = normalizeCondition(input.condition);
+  if (!condition) return null;
+
+  const format = normalizeCellFormat(input.format);
+  if (!format) return null;
+
+  return {
+    id,
+    ranges,
+    priority: Number.isFinite(input.priority) ? input.priority! : fallbackPriority,
+    ...(input.stopIfTrue ? { stopIfTrue: true } : {}),
+    condition,
+    format,
+  };
+}
+
+export function normalizeConditionalFormatRules(
+  rules: ConditionalFormatRule[] | undefined,
+): ConditionalFormatRule[] {
+  if (!rules) return [];
+
+  return rules
+    .map((rule, index) => normalizeConditionalFormatRule(rule, index))
+    .filter((rule): rule is ConditionalFormatRule => rule !== null)
+    .sort((left, right) => left.priority - right.priority)
+    .map((rule, index) => ({
+      ...rule,
+      priority: index,
+    }));
+}
+
+export function normalizeSheetConditionalFormats(sheet: Worksheet): void {
+  const rules = normalizeConditionalFormatRules(sheet.conditionalFormats);
+  if (rules.length > 0) {
+    sheet.conditionalFormats = rules;
+  } else {
+    delete sheet.conditionalFormats;
+  }
+}
+
+export function isCoordInConditionalFormatRule(
+  rule: ConditionalFormatRule,
+  coord: CellCoord,
+): boolean {
+  return rule.ranges.some((range) => {
+    const bounds = normalizeBounds(range);
+    return (
+      coord.row >= bounds.topLeft.row
+      && coord.row <= bounds.bottomRight.row
+      && coord.col >= bounds.topLeft.col
+      && coord.col <= bounds.bottomRight.col
+    );
+  });
+}
+
+function cellValueToComparableNumber(cell: CellData | undefined): number | null {
+  const value = cell?.value ?? null;
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (isNumericValue(value)) return numericToApproxNumber(value);
+  return null;
+}
+
+export function evaluateConditionalFormatRule(
+  rule: ConditionalFormatRule,
+  sheet: Worksheet,
+  coord: CellCoord,
+): boolean {
+  if (!isCoordInConditionalFormatRule(rule, coord)) return false;
+
+  const cell = sheet.cells[cellKey(coord.row, coord.col)];
+  switch (rule.condition.type) {
+    case "cellValue": {
+      const numeric = cellValueToComparableNumber(cell);
+      if (numeric === null) return false;
+      switch (rule.condition.operator) {
+        case "greaterThan":
+          return numeric > rule.condition.value;
+      }
+    }
+  }
+}
+
+export function getConditionalFormatPatch(
+  sheet: Worksheet | undefined,
+  coord: CellCoord,
+): CellFormat | undefined {
+  if (!sheet?.conditionalFormats?.length) return undefined;
+
+  const patch: Partial<CellFormat> = {};
+  const assignedKeys = new Set<keyof CellFormat>();
+
+  for (const rule of normalizeConditionalFormatRules(sheet.conditionalFormats)) {
+    if (!evaluateConditionalFormatRule(rule, sheet, coord)) continue;
+
+    for (const key of CONDITIONAL_FORMAT_KEYS) {
+      if (assignedKeys.has(key)) continue;
+      const value = rule.format[key];
+      if (value === undefined) continue;
+      (patch as Record<keyof CellFormat, CellFormat[keyof CellFormat] | undefined>)[key] = value;
+      assignedKeys.add(key);
+    }
+
+    if (rule.stopIfTrue) break;
+  }
+
+  return normalizeCellFormat(patch);
+}
+
+export function getEffectiveCellFormat(
+  sheet: Worksheet | undefined,
+  coord: CellCoord,
+  baseFormat?: CellFormat,
+): CellFormat | undefined {
+  return mergeCellFormats(
+    baseFormat,
+    getConditionalFormatPatch(sheet, coord),
+  );
+}
+
+export function getEffectiveCellData(
+  sheet: Worksheet | undefined,
+  coord: CellCoord,
+): CellData | undefined {
+  const cell = sheet?.cells[cellKey(coord.row, coord.col)];
+  const format = getEffectiveCellFormat(sheet, coord, cell?.format);
+
+  if (!cell) {
+    return format ? { input: "", value: null, format } : undefined;
+  }
+
+  return {
+    ...cell,
+    format,
+  };
+}

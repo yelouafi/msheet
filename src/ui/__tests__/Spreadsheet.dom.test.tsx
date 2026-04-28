@@ -12,6 +12,7 @@ import {
   MIN_ROW_HEIGHT,
   ROW_HEADER_WIDTH,
 } from "../../engine/config";
+import { getEffectiveCellFormat } from "../../engine/conditional-formatting";
 import { getCellBorderStyle } from "../../engine/formatting";
 import { buildDateSerial } from "../../engine/temporal";
 import { unwrapCellValue } from "../../test-utils/cell-values";
@@ -4471,8 +4472,162 @@ describe("Spreadsheet DOM interactions", () => {
 
     expect(labels.indexOf("Text color")).toBe(labels.indexOf("Strikethrough") + 1);
     expect(labels.indexOf("Background color")).toBe(labels.indexOf("Text color") + 1);
-    expect(labels.indexOf("Borders")).toBe(labels.indexOf("Background color") + 1);
+    expect(labels.indexOf("Conditional formatting")).toBe(labels.indexOf("Background color") + 1);
+    expect(labels.indexOf("Borders")).toBe(labels.indexOf("Conditional formatting") + 1);
     expect(labels.indexOf("Align Left")).toBe(labels.indexOf("Borders") + 1);
+  });
+
+  it("creates a greater-than conditional format from the toolbar", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const canvas = getGridCanvas(container);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "4");
+      store.setCellInput(1, 0, "8");
+      store.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    const applyRange = within(panel).getByRole("textbox", { name: "Apply to range" }) as HTMLInputElement;
+    expect(applyRange.value).toBe("A1:A2");
+    const threshold = within(panel).getByRole("spinbutton", { name: "Threshold" }) as HTMLInputElement;
+    await user.clear(threshold);
+    await user.type(threshold, "5");
+    fireEvent.change(within(panel).getByLabelText("Fill color"), {
+      target: { value: "#d7f4df" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Text color"), {
+      target: { value: "#0b8043" },
+    });
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.conditionalFormats).toHaveLength(1);
+      expect(within(panel).getByText("Greater than 5")).toBeTruthy();
+      expect(sheet.cells["1,0"]?.format).toBeUndefined();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBeUndefined();
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)).toMatchObject({
+        bgColor: "#d7f4df",
+        textColor: "#0b8043",
+      });
+      expect(findLastCanvasFillRectIndex(canvas, "#d7f4df")).toBeGreaterThanOrEqual(0);
+      expect(findLastCanvasTextOperation(canvas, "8")?.fillStyle).toBe("#0b8043");
+    });
+  });
+
+  it("edits the apply range for a conditional format rule", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "9");
+      store.setCellInput(0, 1, "9");
+      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      store.addGreaterThanConditionalFormatRule(5, {
+        bgColor: "#fce8e6",
+        textColor: "#a50e0e",
+      });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "Edit rule Greater than 5" }));
+
+    const applyRange = within(panel).getByRole("textbox", { name: "Apply to range" }) as HTMLInputElement;
+    expect(applyRange.value).toBe("A1");
+    clickCell(container, 0, 1);
+    await waitFor(() => {
+      expect(applyRange.value).toBe("B1");
+    });
+    clickCell(container, 0, 0);
+    await waitFor(() => {
+      expect(applyRange.value).toBe("A1");
+    });
+    await user.clear(applyRange);
+    await user.type(applyRange, "A0");
+    const saveButton = within(panel).getByRole("button", { name: "Save rule" }) as HTMLButtonElement;
+    expect(saveButton.disabled).toBe(true);
+    expect(within(panel).getByText("Enter a valid range")).toBeTruthy();
+
+    await user.clear(applyRange);
+    await user.type(applyRange, "B1");
+    expect(saveButton.disabled).toBe(false);
+    await user.click(saveButton);
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.ranges).toEqual([
+        { start: { row: 0, col: 1 }, end: { row: 0, col: 1 } },
+      ]);
+      expect(within(panel).getByText("Range B1")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBeUndefined();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 1 }, sheet.cells["0,1"]?.format)?.bgColor).toBe("#fce8e6");
+    });
+  });
+
+  it("edits, deletes, and reorders conditional format rules from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const canvas = getGridCanvas(container);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "9");
+      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      store.addGreaterThanConditionalFormatRule(5, {
+        bgColor: "#fce8e6",
+        textColor: "#a50e0e",
+      });
+      store.addGreaterThanConditionalFormatRule(3, {
+        bgColor: "#d7f4df",
+        textColor: "#0b8043",
+      });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+
+    expect(within(panel).getByText("Greater than 3")).toBeTruthy();
+    expect(within(panel).getByText("Greater than 5")).toBeTruthy();
+    expect(findLastCanvasFillRectIndex(canvas, "#d7f4df")).toBeGreaterThanOrEqual(0);
+
+    await user.click(within(panel).getByRole("button", { name: "Move rule down Greater than 3" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.conditionalFormats?.map((rule) => rule.condition.value)).toEqual([5, 3]);
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#fce8e6");
+      expect(findLastCanvasFillRectIndex(canvas, "#fce8e6")).toBeGreaterThanOrEqual(0);
+    });
+
+    await user.click(within(panel).getByRole("button", { name: "Edit rule Greater than 5" }));
+    const threshold = within(panel).getByRole("spinbutton", { name: "Threshold" }) as HTMLInputElement;
+    await user.clear(threshold);
+    await user.type(threshold, "10");
+    fireEvent.change(within(panel).getByLabelText("Fill color"), {
+      target: { value: "#fff4cc" },
+    });
+    await user.click(within(panel).getByRole("button", { name: "Save rule" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.conditionalFormats?.map((rule) => rule.condition.value)).toEqual([10, 3]);
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#d7f4df");
+    });
+
+    await user.click(within(panel).getByRole("button", { name: "Delete rule Greater than 3" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.conditionalFormats?.map((rule) => rule.condition.value)).toEqual([10]);
+      expect(within(panel).queryByText("Greater than 3")).toBeNull();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBeUndefined();
+    });
   });
 
   it("applies preset text and background colors from the toolbar and can reset them", async () => {

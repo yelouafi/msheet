@@ -150,6 +150,22 @@ export interface CellFormat {
   displayFormatSource?: "auto";
 }
 
+export type ConditionalFormatCondition =
+  | {
+      type: "cellValue";
+      operator: "greaterThan";
+      value: number;
+    };
+
+export interface ConditionalFormatRule {
+  id: string;
+  ranges: CellRange[];
+  priority: number;
+  stopIfTrue?: boolean;
+  condition: ConditionalFormatCondition;
+  format: CellFormat;
+}
+
 export type CellSource =
   | {
       kind: "text";
@@ -199,6 +215,7 @@ export interface Worksheet {
   hiddenRows?: Record<number, boolean>;
   filteredRows?: Record<number, boolean>;
   filters?: WorksheetFilter;
+  conditionalFormats?: ConditionalFormatRule[];
 }
 
 export interface SelectionRange {

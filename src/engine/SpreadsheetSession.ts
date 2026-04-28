@@ -9,7 +9,7 @@ import {
   type SpreadsheetClipboardPayload,
   type SpreadsheetPasteSpecialMode,
 } from "./clipboard";
-import { cloneCellFormat } from "./cell-format";
+import { cloneCellFormat, normalizeCellFormat } from "./cell-format";
 import { buildCommittedCellInput, getLocalizedCellEditorInput } from "./cell-source";
 import { coordToLabel, cellKey } from "./core/cell-address";
 import type {
@@ -1572,6 +1572,150 @@ export class SpreadsheetSession {
         format,
       );
     });
+  }
+
+  /**
+   * Adds a conditional format rule that applies a format when cell values are greater than a threshold.
+   */
+  addGreaterThanConditionalFormatRule(
+    value: number,
+    format: Partial<CellFormat>,
+    ranges: SelectionRange[] = this.state.selection.ranges,
+  ): boolean {
+    if (this.state.editingCell) return false;
+    if (!Number.isFinite(value)) return false;
+    const normalizedFormat = normalizeCellFormat(format);
+    if (!normalizedFormat) return false;
+
+    const normalizedRanges = this.normalizeConditionalFormatRanges(ranges);
+    if (normalizedRanges.length === 0) return false;
+
+    let added = false;
+    this.withDocumentHistory(() => {
+      added = this.engine.addConditionalFormatRule(this.state.activeSheetId, {
+        ranges: normalizedRanges,
+        condition: {
+          type: "cellValue",
+          operator: "greaterThan",
+          value,
+        },
+        format: normalizedFormat,
+      }) !== null;
+    });
+    return added;
+  }
+
+  /**
+   * Updates a greater-than conditional format rule on the active sheet.
+   */
+  updateGreaterThanConditionalFormatRule(
+    ruleId: string,
+    value: number,
+    format: Partial<CellFormat>,
+    ranges?: SelectionRange[],
+  ): boolean {
+    if (this.state.editingCell) return false;
+    if (!Number.isFinite(value)) return false;
+    const normalizedFormat = normalizeCellFormat(format);
+    if (!normalizedFormat) return false;
+
+    const sheet = this.engine.getSheet(this.state.activeSheetId);
+    const existingRule = sheet?.conditionalFormats?.find((rule) => rule.id === ruleId);
+    if (!existingRule) return false;
+    if (
+      existingRule.condition.type !== "cellValue"
+      || existingRule.condition.operator !== "greaterThan"
+    ) {
+      return false;
+    }
+    const normalizedRanges = this.normalizeConditionalFormatRanges(
+      ranges ?? existingRule.ranges.map((range) => ({
+        start: { ...range.start },
+        end: { ...range.end },
+      })),
+    );
+    if (normalizedRanges.length === 0) return false;
+
+    let updated = false;
+    this.withDocumentHistory(() => {
+      updated = this.engine.updateConditionalFormatRule(this.state.activeSheetId, ruleId, {
+        ranges: normalizedRanges,
+        ...(existingRule.stopIfTrue ? { stopIfTrue: true } : {}),
+        condition: {
+          type: "cellValue",
+          operator: "greaterThan",
+          value,
+        },
+        format: normalizedFormat,
+      });
+    });
+    return updated;
+  }
+
+  /**
+   * Deletes a conditional format rule from the active sheet.
+   */
+  deleteConditionalFormatRule(ruleId: string): boolean {
+    if (this.state.editingCell) return false;
+
+    const sheet = this.engine.getSheet(this.state.activeSheetId);
+    if (!sheet?.conditionalFormats?.some((rule) => rule.id === ruleId)) return false;
+
+    let deleted = false;
+    this.withDocumentHistory(() => {
+      deleted = this.engine.deleteConditionalFormatRule(this.state.activeSheetId, ruleId);
+    });
+    return deleted;
+  }
+
+  /**
+   * Moves a conditional format rule up or down in active-sheet priority order.
+   */
+  moveConditionalFormatRule(ruleId: string, direction: "up" | "down"): boolean {
+    if (this.state.editingCell) return false;
+
+    const sheet = this.engine.getSheet(this.state.activeSheetId);
+    const rules = sheet?.conditionalFormats ?? [];
+    const index = rules.findIndex((rule) => rule.id === ruleId);
+    if (index < 0) return false;
+    if (direction === "up" && index === 0) return false;
+    if (direction === "down" && index === rules.length - 1) return false;
+
+    let moved = false;
+    this.withDocumentHistory(() => {
+      moved = this.engine.moveConditionalFormatRule(this.state.activeSheetId, ruleId, direction);
+    });
+    return moved;
+  }
+
+  private normalizeConditionalFormatRanges(ranges: SelectionRange[]): SelectionRange[] {
+    const { rows, cols } = this.engine.getState().config;
+    const normalizedRanges: SelectionRange[] = [];
+
+    for (const range of ranges) {
+      if (!this.isCoordInGrid(range.start, rows, cols) || !this.isCoordInGrid(range.end, rows, cols)) {
+        return [];
+      }
+
+      const bounds = normalizeBounds(range);
+      normalizedRanges.push({
+        start: { ...bounds.topLeft },
+        end: { ...bounds.bottomRight },
+      });
+    }
+
+    return normalizedRanges;
+  }
+
+  private isCoordInGrid(coord: CellCoord, rows: number, cols: number): boolean {
+    return (
+      Number.isInteger(coord.row)
+      && Number.isInteger(coord.col)
+      && coord.row >= 0
+      && coord.col >= 0
+      && coord.row < rows
+      && coord.col < cols
+    );
   }
 
   /**

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { cellKey } from "../engine/core/cell-address";
+import { getEffectiveCellData } from "../engine/conditional-formatting";
 import { resolveFormulaDialect } from "../engine/formula/dialect";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
@@ -104,7 +104,7 @@ export function CellEditor({ layout }: CellEditorProps) {
   const isVisible = editingCell !== null && activeSheetId === editingSheetId;
   const sheet = isVisible ? sheets[activeSheetId] : null;
   const bounds = sheet && editingCell ? getMergeBounds(sheet, editingCell) : null;
-  const cell = sheet && editingCell ? sheet.cells[cellKey(editingCell.row, editingCell.col)] : undefined;
+  const cell = sheet && editingCell ? getEffectiveCellData(sheet, editingCell) : undefined;
   const rect = bounds ? getBoundsLayoutRect(layout, bounds) : null;
   const cellWidth = rect?.width ?? 0;
   const cellHeight = rect?.height ?? 0;

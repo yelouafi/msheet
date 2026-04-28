@@ -39,6 +39,12 @@ import {
   normalizeSheetCellFormats,
 } from "./cell-format";
 import {
+  normalizeConditionalFormatRule,
+  normalizeConditionalFormatRules,
+  normalizeSheetConditionalFormats,
+  type ConditionalFormatRuleInput,
+} from "./conditional-formatting";
+import {
   normalizeDocumentCustomColors,
   rememberDocumentCustomColor,
 } from "./document-colors";
@@ -168,6 +174,7 @@ export class SpreadsheetEngine {
   private readonly hasConfiguredCurrencySymbol: boolean;
   private formulaRecalcPlan: FormulaRecalcPlan = createEmptyFormulaRecalcPlan();
   private nextBorderWriteOrder = 1;
+  private conditionalFormatCounter = 0;
 
   /**
    * Creates a new engine with optional persistence and grid sizing settings.
@@ -196,6 +203,7 @@ export class SpreadsheetEngine {
       config: { rows, cols },
     };
     this.syncNextBorderWriteOrder();
+    this.syncConditionalFormatCounter();
   }
 
   /**
@@ -254,6 +262,7 @@ export class SpreadsheetEngine {
       ...cloneDocument(snapshot),
     };
     this.syncNextBorderWriteOrder();
+    this.syncConditionalFormatCounter();
     this.rebuildFormulaPlan(this.state);
     this.doRecalc();
     this.reapplyFiltersForDocument(this.state);
@@ -381,6 +390,141 @@ export class SpreadsheetEngine {
         sheet.cells[key].format = mergeCellFormats(sheet.cells[key].format, format);
       }
     }, { recalc: false });
+  }
+
+  /**
+   * Adds a worksheet-level conditional format rule without recalculating formulas.
+   */
+  addConditionalFormatRule(
+    sheetId: string,
+    input: Omit<ConditionalFormatRuleInput, "id"> & { id?: string },
+  ): string | null {
+    if (!this.state.sheets[sheetId]) return null;
+
+    const id = input.id?.trim() || this.nextConditionalFormatRuleId();
+    const rule = normalizeConditionalFormatRule({
+      ...input,
+      id,
+      priority: 0,
+    });
+    if (!rule) return null;
+
+    this.updateDocument((document) => {
+      const sheet = document.sheets[sheetId];
+      if (!sheet) return;
+
+      const existingRules = normalizeConditionalFormatRules(sheet.conditionalFormats)
+        .map((existing) => ({
+          ...existing,
+          priority: existing.priority + 1,
+        }));
+      sheet.conditionalFormats = normalizeConditionalFormatRules([
+        rule,
+        ...existingRules,
+      ]);
+    }, { recalc: false });
+
+    return id;
+  }
+
+  /**
+   * Replaces a worksheet-level conditional format rule while preserving its priority.
+   */
+  updateConditionalFormatRule(
+    sheetId: string,
+    ruleId: string,
+    input: Omit<ConditionalFormatRuleInput, "id" | "priority">,
+  ): boolean {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return false;
+
+    const existingRules = normalizeConditionalFormatRules(sheet.conditionalFormats);
+    const existingRule = existingRules.find((rule) => rule.id === ruleId);
+    if (!existingRule) return false;
+
+    const nextRule = normalizeConditionalFormatRule({
+      ...input,
+      id: ruleId,
+      priority: existingRule.priority,
+    });
+    if (!nextRule) return false;
+
+    this.updateDocument((document) => {
+      const targetSheet = document.sheets[sheetId];
+      if (!targetSheet) return;
+
+      const rules = normalizeConditionalFormatRules(targetSheet.conditionalFormats);
+      const index = rules.findIndex((rule) => rule.id === ruleId);
+      if (index < 0) return;
+
+      rules[index] = nextRule;
+      targetSheet.conditionalFormats = normalizeConditionalFormatRules(rules);
+    }, { recalc: false });
+
+    return true;
+  }
+
+  /**
+   * Deletes a worksheet-level conditional format rule.
+   */
+  deleteConditionalFormatRule(sheetId: string, ruleId: string): boolean {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return false;
+
+    const existingRules = normalizeConditionalFormatRules(sheet.conditionalFormats);
+    if (!existingRules.some((rule) => rule.id === ruleId)) return false;
+
+    this.updateDocument((document) => {
+      const targetSheet = document.sheets[sheetId];
+      if (!targetSheet) return;
+
+      const rules = normalizeConditionalFormatRules(targetSheet.conditionalFormats)
+        .filter((rule) => rule.id !== ruleId);
+      if (rules.length > 0) {
+        targetSheet.conditionalFormats = normalizeConditionalFormatRules(rules);
+      } else {
+        delete targetSheet.conditionalFormats;
+      }
+    }, { recalc: false });
+
+    return true;
+  }
+
+  /**
+   * Moves a worksheet-level conditional format rule in priority order.
+   */
+  moveConditionalFormatRule(
+    sheetId: string,
+    ruleId: string,
+    direction: "up" | "down",
+  ): boolean {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return false;
+
+    const existingRules = normalizeConditionalFormatRules(sheet.conditionalFormats);
+    const currentIndex = existingRules.findIndex((rule) => rule.id === ruleId);
+    if (currentIndex < 0) return false;
+
+    const nextIndex = direction === "up" ? currentIndex - 1 : currentIndex + 1;
+    if (nextIndex < 0 || nextIndex >= existingRules.length) return false;
+
+    this.updateDocument((document) => {
+      const targetSheet = document.sheets[sheetId];
+      if (!targetSheet) return;
+
+      const rules = normalizeConditionalFormatRules(targetSheet.conditionalFormats);
+      const index = rules.findIndex((rule) => rule.id === ruleId);
+      const swapIndex = direction === "up" ? index - 1 : index + 1;
+      if (index < 0 || swapIndex < 0 || swapIndex >= rules.length) return;
+
+      const [rule] = rules.splice(index, 1);
+      rules.splice(swapIndex, 0, rule);
+      targetSheet.conditionalFormats = normalizeConditionalFormatRules(
+        rules.map((existing, priority) => ({ ...existing, priority })),
+      );
+    }, { recalc: false });
+
+    return true;
   }
 
   /**
@@ -1155,6 +1299,7 @@ export class SpreadsheetEngine {
         sheet.filteredRows ??= {};
         migrateLegacyBorders(sheet as Worksheet);
         normalizeSheetCellFormats(sheet as Worksheet);
+        normalizeSheetConditionalFormats(sheet as Worksheet);
         for (const cell of Object.values(sheet.cells)) {
           const persistedCell = cell as CellData;
           if (persistedCell.source && persistedCell.source.kind !== "formula") {
@@ -1939,5 +2084,22 @@ export class SpreadsheetEngine {
       }
     }
     this.nextBorderWriteOrder = maxOrder + 1;
+  }
+
+  private nextConditionalFormatRuleId(): string {
+    this.conditionalFormatCounter += 1;
+    return `cf-${this.conditionalFormatCounter}`;
+  }
+
+  private syncConditionalFormatCounter(): void {
+    let maxId = 0;
+    for (const sheet of Object.values(this.state.sheets)) {
+      for (const rule of sheet.conditionalFormats ?? []) {
+        const match = rule.id.match(/^cf-(\d+)$/);
+        if (!match) continue;
+        maxId = Math.max(maxId, Number.parseInt(match[1], 10));
+      }
+    }
+    this.conditionalFormatCounter = Math.max(this.conditionalFormatCounter, maxId);
   }
 }

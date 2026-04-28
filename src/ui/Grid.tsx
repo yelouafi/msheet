@@ -22,7 +22,7 @@ import {
   ROW_HEADER_WIDTH,
 } from "../engine/config";
 import { SPREADSHEET_CLIPBOARD_MIME } from "../engine/clipboard";
-import { cellKey } from "../engine/core/cell-address";
+import { getEffectiveCellData } from "../engine/conditional-formatting";
 import type { CellData, SelectionState, Worksheet } from "../engine/core/types";
 import { getCellAtSheetPoint, type GridLayoutMetrics, type GridWindow } from "../engine/layout";
 import { getMergeInfo, normalizeBounds, type RectBounds } from "../engine/merge-model";
@@ -576,7 +576,7 @@ export function Grid() {
       }
 
       const anchor = merge?.anchor ?? { row, col };
-      const cell = sheet.cells[cellKey(anchor.row, anchor.col)];
+      const cell = getEffectiveCellData(sheet, anchor);
       const text = resolveMeasuredDisplay(cell).text;
       if (text === "") continue;
 
@@ -636,7 +636,7 @@ export function Grid() {
         }
 
         const anchor = merge?.anchor ?? { row, col };
-        const cell = sheet.cells[cellKey(anchor.row, anchor.col)];
+        const cell = getEffectiveCellData(sheet, anchor);
         const text = resolveMeasuredDisplay(cell).text;
         if (text === "") continue;
 

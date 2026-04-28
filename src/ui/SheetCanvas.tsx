@@ -1,7 +1,7 @@
 import { memo, useLayoutEffect, useRef } from "react";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "../engine/config";
-import { cellKey } from "../engine/core/cell-address";
 import { isError } from "../engine/core/errors";
+import { getEffectiveCellData } from "../engine/conditional-formatting";
 import type { CellWrapStyle, Worksheet } from "../engine/core/types";
 import {
   getBoundsLayoutRect,
@@ -125,7 +125,7 @@ function buildCanvasCells(
       if (!rect || rect.width <= 0 || rect.height <= 0) continue;
 
       const anchor = merge?.anchor ?? { row, col };
-      const cell = sheet.cells[cellKey(anchor.row, anchor.col)];
+      const cell = getEffectiveCellData(sheet, anchor);
       const isActive =
         selection.activeCell.row === anchor.row &&
         selection.activeCell.col === anchor.col;

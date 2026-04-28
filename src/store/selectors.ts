@@ -1,8 +1,8 @@
 import { useRef } from "react";
 import { useSpreadsheetStore } from "./spreadsheet-store";
-import { cellKey } from "../engine/core/cell-address";
 import type { CellCoord, CellData, CellFormat } from "../engine/core/types";
 import { cloneCellFormat } from "../engine/cell-format";
+import { getEffectiveCellData } from "../engine/conditional-formatting";
 import {
   getFormulaAutocomplete,
   type FormulaAutocompleteResult,
@@ -84,7 +84,7 @@ export function useCellData(row: number, col: number): CellData | undefined {
   return useSpreadsheetStore((s) => {
     const sheet = s.sheets[s.activeSheetId];
     const anchor = getMergeInfo(sheet, { row, col })?.anchor ?? { row, col };
-    const cell = sheet?.cells[cellKey(anchor.row, anchor.col)];
+    const cell = getEffectiveCellData(sheet, anchor);
     const prev = prevRef.current;
 
     if (

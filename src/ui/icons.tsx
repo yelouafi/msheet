@@ -3,8 +3,10 @@ import {
   IconAlignCenter,
   IconAlignLeft,
   IconAlignRight,
+  IconArrowDown,
   IconArrowBackUp,
   IconArrowForwardUp,
+  IconArrowUp,
   IconChevronDown,
   IconChevronRight,
   IconCheck,
@@ -12,6 +14,7 @@ import {
   IconClipboardText,
   IconClipboardTypography,
   IconClearFormatting,
+  IconColorFilter,
   IconColumnInsertLeft,
   IconColumnInsertRight,
   IconColumnRemove,
@@ -28,6 +31,8 @@ import {
   IconLayoutAlignMiddle,
   IconLayoutAlignTop,
   IconPaint,
+  IconPencil,
+  IconPlus,
   IconRowInsertBottom,
   IconRowInsertTop,
   IconRowRemove,
@@ -37,6 +42,7 @@ import {
   IconSortZA,
   IconTextWrap,
   IconTextWrapDisabled,
+  IconTrash,
 } from "@tabler/icons-react";
 import type { CellWrapStyle } from "../engine/core/types";
 
@@ -225,6 +231,30 @@ export function GearIcon() {
 
 export function ClearFormattingIcon() {
   return <TablerToolbarIcon icon={IconClearFormatting} />;
+}
+
+export function ConditionalFormatIcon() {
+  return <TablerToolbarIcon icon={IconColorFilter} />;
+}
+
+export function AddIcon({ className = "" }: { className?: string } = {}) {
+  return <TablerToolbarIcon icon={IconPlus} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} className={className} />;
+}
+
+export function EditIcon({ className = "" }: { className?: string } = {}) {
+  return <TablerToolbarIcon icon={IconPencil} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} className={className} />;
+}
+
+export function DeleteIcon({ className = "" }: { className?: string } = {}) {
+  return <TablerToolbarIcon icon={IconTrash} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} className={className} />;
+}
+
+export function MoveUpIcon({ className = "" }: { className?: string } = {}) {
+  return <TablerToolbarIcon icon={IconArrowUp} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} className={className} />;
+}
+
+export function MoveDownIcon({ className = "" }: { className?: string } = {}) {
+  return <TablerToolbarIcon icon={IconArrowDown} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} className={className} />;
 }
 
 export function TextColorIcon({ color }: { color: string | undefined }) {

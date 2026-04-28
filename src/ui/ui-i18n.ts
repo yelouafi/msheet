@@ -133,11 +133,38 @@ export type UiMessageKey =
   | "toolbar.backgroundColorOptions"
   | "toolbar.useBackgroundColor"
   | "toolbar.backgroundColorMoreColors"
+  | "toolbar.conditionalFormatting"
   | "toolbar.customColors"
   | "toolbar.moreColors"
   | "toolbar.reset"
   | "toolbar.clearFormatting"
   | "toolbar.settings"
+  | "conditionalFormat.dialogLabel"
+  | "conditionalFormat.title"
+  | "conditionalFormat.close"
+  | "conditionalFormat.rule"
+  | "conditionalFormat.applyToRange"
+  | "conditionalFormat.invalidRange"
+  | "conditionalFormat.greaterThan"
+  | "conditionalFormat.threshold"
+  | "conditionalFormat.fillColor"
+  | "conditionalFormat.textColor"
+  | "conditionalFormat.preview"
+  | "conditionalFormat.cancel"
+  | "conditionalFormat.apply"
+  | "conditionalFormat.rules"
+  | "conditionalFormat.newRule"
+  | "conditionalFormat.editRule"
+  | "conditionalFormat.noRules"
+  | "conditionalFormat.addRule"
+  | "conditionalFormat.saveRule"
+  | "conditionalFormat.cancelEdit"
+  | "conditionalFormat.ruleSummary"
+  | "conditionalFormat.rangeLabel"
+  | "conditionalFormat.editRuleAction"
+  | "conditionalFormat.deleteRuleAction"
+  | "conditionalFormat.moveRuleUpAction"
+  | "conditionalFormat.moveRuleDownAction"
   | "sheet.add"
   | "sheet.deleteConfirm"
   | "autocomplete.function"
@@ -357,11 +384,38 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.backgroundColorOptions": "Background color options",
     "toolbar.useBackgroundColor": "Use background color {{color}}",
     "toolbar.backgroundColorMoreColors": "Background color more colors",
+    "toolbar.conditionalFormatting": "Conditional formatting",
     "toolbar.customColors": "Custom colors",
     "toolbar.moreColors": "More colors",
     "toolbar.reset": "Reset",
     "toolbar.clearFormatting": "Clear formatting",
     "toolbar.settings": "Settings",
+    "conditionalFormat.dialogLabel": "Conditional formatting rule",
+    "conditionalFormat.title": "Conditional formatting",
+    "conditionalFormat.close": "Close",
+    "conditionalFormat.rule": "Format cells if",
+    "conditionalFormat.applyToRange": "Apply to range",
+    "conditionalFormat.invalidRange": "Enter a valid range",
+    "conditionalFormat.greaterThan": "Greater than",
+    "conditionalFormat.threshold": "Threshold",
+    "conditionalFormat.fillColor": "Fill color",
+    "conditionalFormat.textColor": "Text color",
+    "conditionalFormat.preview": "Preview",
+    "conditionalFormat.cancel": "Cancel",
+    "conditionalFormat.apply": "Apply",
+    "conditionalFormat.rules": "Rules",
+    "conditionalFormat.newRule": "New rule",
+    "conditionalFormat.editRule": "Edit rule",
+    "conditionalFormat.noRules": "No conditional format rules",
+    "conditionalFormat.addRule": "Add rule",
+    "conditionalFormat.saveRule": "Save rule",
+    "conditionalFormat.cancelEdit": "Cancel edit",
+    "conditionalFormat.ruleSummary": "Greater than {{value}}",
+    "conditionalFormat.rangeLabel": "Range {{range}}",
+    "conditionalFormat.editRuleAction": "Edit rule {{summary}}",
+    "conditionalFormat.deleteRuleAction": "Delete rule {{summary}}",
+    "conditionalFormat.moveRuleUpAction": "Move rule up {{summary}}",
+    "conditionalFormat.moveRuleDownAction": "Move rule down {{summary}}",
     "sheet.add": "Add sheet",
     "sheet.deleteConfirm": "Delete \"{{name}}\"?",
     "autocomplete.function": "Function",
@@ -578,11 +632,38 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.backgroundColorOptions": "Options de couleur d'arrière-plan",
     "toolbar.useBackgroundColor": "Utiliser la couleur d'arrière-plan {{color}}",
     "toolbar.backgroundColorMoreColors": "Autres couleurs d'arrière-plan",
+    "toolbar.conditionalFormatting": "Mise en forme conditionnelle",
     "toolbar.customColors": "Couleurs personnalisées",
     "toolbar.moreColors": "Autres couleurs",
     "toolbar.reset": "Réinitialiser",
     "toolbar.clearFormatting": "Effacer la mise en forme",
     "toolbar.settings": "Paramètres",
+    "conditionalFormat.dialogLabel": "Règle de mise en forme conditionnelle",
+    "conditionalFormat.title": "Mise en forme conditionnelle",
+    "conditionalFormat.close": "Fermer",
+    "conditionalFormat.rule": "Mettre en forme les cellules si",
+    "conditionalFormat.applyToRange": "Appliquer à la plage",
+    "conditionalFormat.invalidRange": "Saisissez une plage valide",
+    "conditionalFormat.greaterThan": "Supérieur à",
+    "conditionalFormat.threshold": "Seuil",
+    "conditionalFormat.fillColor": "Couleur de remplissage",
+    "conditionalFormat.textColor": "Couleur du texte",
+    "conditionalFormat.preview": "Aperçu",
+    "conditionalFormat.cancel": "Annuler",
+    "conditionalFormat.apply": "Appliquer",
+    "conditionalFormat.rules": "Règles",
+    "conditionalFormat.newRule": "Nouvelle règle",
+    "conditionalFormat.editRule": "Modifier la règle",
+    "conditionalFormat.noRules": "Aucune règle de mise en forme conditionnelle",
+    "conditionalFormat.addRule": "Ajouter une règle",
+    "conditionalFormat.saveRule": "Enregistrer la règle",
+    "conditionalFormat.cancelEdit": "Annuler la modification",
+    "conditionalFormat.ruleSummary": "Supérieur à {{value}}",
+    "conditionalFormat.rangeLabel": "Plage {{range}}",
+    "conditionalFormat.editRuleAction": "Modifier la règle {{summary}}",
+    "conditionalFormat.deleteRuleAction": "Supprimer la règle {{summary}}",
+    "conditionalFormat.moveRuleUpAction": "Monter la règle {{summary}}",
+    "conditionalFormat.moveRuleDownAction": "Descendre la règle {{summary}}",
     "sheet.add": "Ajouter une feuille",
     "sheet.deleteConfirm": "Supprimer \"{{name}}\" ?",
     "autocomplete.function": "Fonction",
