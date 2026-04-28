@@ -49,6 +49,7 @@ import {
   normalizeNamedRangeKey,
   resolveNamedRangeFormulaResult,
 } from "./named-ranges";
+import { normalizeDocumentColor } from "./document-colors";
 
 export interface ConditionalFormatRuleInput {
   id?: string;
@@ -74,6 +75,12 @@ export interface ConditionalFormatEvaluationOptions {
 
 export interface ConditionalFormatEvaluationCache {
   duplicateValueCounts: WeakMap<ConditionalFormatRule, Map<string, number>>;
+  colorScaleStats: WeakMap<ConditionalFormatRule, ConditionalFormatColorScaleStats | null>;
+}
+
+interface ConditionalFormatColorScaleStats {
+  min: number;
+  max: number;
 }
 
 const CONDITIONAL_FORMAT_KEYS: Array<keyof CellFormat> = [
@@ -139,6 +146,7 @@ const CONDITIONAL_FORMULA_AST_CACHE_LIMIT = 1_000;
 export function createConditionalFormatEvaluationCache(): ConditionalFormatEvaluationCache {
   return {
     duplicateValueCounts: new WeakMap(),
+    colorScaleStats: new WeakMap(),
   };
 }
 
@@ -266,6 +274,12 @@ function cloneCondition(condition: ConditionalFormatCondition): ConditionalForma
         type: "duplicateValues",
         operator: condition.operator,
       };
+    case "colorScale":
+      return {
+        type: "colorScale",
+        minColor: condition.minColor,
+        maxColor: condition.maxColor,
+      };
     case "formula":
       return {
         type: "formula",
@@ -350,6 +364,16 @@ function normalizeCondition(
         type: "duplicateValues",
         operator: condition.operator,
       };
+    case "colorScale": {
+      const minColor = normalizeDocumentColor(condition.minColor);
+      const maxColor = normalizeDocumentColor(condition.maxColor);
+      if (!minColor || !maxColor) return null;
+      return {
+        type: "colorScale",
+        minColor,
+        maxColor,
+      };
+    }
     case "formula": {
       const formula = normalizeFormulaRuleInput(condition.formula);
       if (!formula) return null;
@@ -431,7 +455,10 @@ export function normalizeConditionalFormatRule(
   const condition = normalizeCondition(input.condition);
   if (!condition) return null;
 
-  const format = normalizeCellFormat(input.format);
+  const format = normalizeCellFormat(input.format)
+    ?? (condition.type === "colorScale"
+      ? normalizeCellFormat({ bgColor: condition.minColor })
+      : undefined);
   if (!format) return null;
 
   return {
@@ -499,8 +526,40 @@ export function isCoordInConditionalFormatRule(
 function cellValueToComparableNumber(cell: CellData | undefined): number | null {
   const value = cell?.value ?? null;
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
-  if (isNumericValue(value)) return numericToApproxNumber(value);
+  if (isNumericValue(value)) {
+    const numeric = numericToApproxNumber(value);
+    return Number.isFinite(numeric) ? numeric : null;
+  }
   return null;
+}
+
+function clampRatio(value: number): number {
+  return Math.max(0, Math.min(1, value));
+}
+
+function hexColorChannel(color: string, offset: number): number {
+  return Number.parseInt(color.slice(offset, offset + 2), 16);
+}
+
+function toHexColorChannel(value: number): string {
+  return Math.round(value).toString(16).padStart(2, "0");
+}
+
+function interpolateHexColor(minColor: string, maxColor: string, ratio: number): string {
+  const minR = hexColorChannel(minColor, 1);
+  const minG = hexColorChannel(minColor, 3);
+  const minB = hexColorChannel(minColor, 5);
+  const maxR = hexColorChannel(maxColor, 1);
+  const maxG = hexColorChannel(maxColor, 3);
+  const maxB = hexColorChannel(maxColor, 5);
+
+  return `#${
+    toHexColorChannel(minR + ((maxR - minR) * ratio))
+  }${
+    toHexColorChannel(minG + ((maxG - minG) * ratio))
+  }${
+    toHexColorChannel(minB + ((maxB - minB) * ratio))
+  }`;
 }
 
 function cellValueToComparableText(cell: CellData | undefined): string {
@@ -589,6 +648,64 @@ function evaluateDuplicateValueCondition(
 
   const count = getDuplicateValueCounts(rule, sheet, options).get(valueKey) ?? 0;
   return condition.operator === "duplicate" ? count > 1 : count === 1;
+}
+
+function getColorScaleStats(
+  rule: ConditionalFormatRule,
+  sheet: Worksheet,
+  options: ConditionalFormatEvaluationOptions,
+): ConditionalFormatColorScaleStats | null {
+  if (options.cache?.colorScaleStats.has(rule)) {
+    return options.cache.colorScaleStats.get(rule) ?? null;
+  }
+
+  const visited = new Set<string>();
+  let min = Infinity;
+  let max = -Infinity;
+
+  for (const range of rule.ranges) {
+    const bounds = normalizeBounds(range);
+    for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {
+      for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
+        const key = cellKey(row, col);
+        if (visited.has(key)) continue;
+        visited.add(key);
+
+        const numeric = cellValueToComparableNumber(sheet.cells[key]);
+        if (numeric === null) continue;
+
+        min = Math.min(min, numeric);
+        max = Math.max(max, numeric);
+      }
+    }
+  }
+
+  const stats = Number.isFinite(min) && Number.isFinite(max) ? { min, max } : null;
+  options.cache?.colorScaleStats.set(rule, stats);
+  return stats;
+}
+
+function getColorScalePatch(
+  rule: ConditionalFormatRule,
+  sheet: Worksheet,
+  coord: CellCoord,
+  options: ConditionalFormatEvaluationOptions,
+): CellFormat | undefined {
+  if (rule.condition.type !== "colorScale") return undefined;
+  if (!isCoordInConditionalFormatRule(rule, coord)) return undefined;
+
+  const numeric = cellValueToComparableNumber(sheet.cells[cellKey(coord.row, coord.col)]);
+  if (numeric === null) return undefined;
+
+  const stats = getColorScaleStats(rule, sheet, options);
+  if (!stats) return undefined;
+
+  const ratio = stats.max === stats.min
+    ? 1
+    : clampRatio((numeric - stats.min) / (stats.max - stats.min));
+  return {
+    bgColor: interpolateHexColor(rule.condition.minColor, rule.condition.maxColor, ratio),
+  };
 }
 
 function cellValueToComparableDateSerial(cell: CellData | undefined): number | null {
@@ -979,6 +1096,8 @@ export function evaluateConditionalFormatRule(
       }
     case "duplicateValues":
       return evaluateDuplicateValueCondition(rule.condition, rule, sheet, coord, options);
+    case "colorScale":
+      return getColorScalePatch(rule, sheet, coord, options) !== undefined;
     case "formula":
       return evaluateFormulaCondition(rule, sheet, coord, options);
     case "date":
@@ -997,11 +1116,16 @@ export function getConditionalFormatPatch(
   const assignedKeys = new Set<keyof CellFormat>();
 
   for (const rule of getNormalizedConditionalFormatRules(sheet.conditionalFormats)) {
-    if (!evaluateConditionalFormatRule(rule, sheet, coord, options)) continue;
+    const rulePatch = rule.condition.type === "colorScale"
+      ? getColorScalePatch(rule, sheet, coord, options)
+      : evaluateConditionalFormatRule(rule, sheet, coord, options)
+        ? rule.format
+        : undefined;
+    if (!rulePatch) continue;
 
     for (const key of CONDITIONAL_FORMAT_KEYS) {
       if (assignedKeys.has(key)) continue;
-      const value = rule.format[key];
+      const value = rulePatch[key];
       if (value === undefined) continue;
       (patch as Record<keyof CellFormat, CellFormat[keyof CellFormat] | undefined>)[key] = value;
       assignedKeys.add(key);

@@ -12,6 +12,7 @@ import {
 import { cloneCellFormat, normalizeCellFormat } from "./cell-format";
 import { buildCommittedCellInput, getLocalizedCellEditorInput } from "./cell-source";
 import { cellKey } from "./core/cell-address";
+import { normalizeDocumentColor } from "./document-colors";
 import type {
   BorderLineStyle,
   BorderStyle,
@@ -1577,7 +1578,7 @@ export class SpreadsheetSession {
   ): boolean {
     if (this.state.editingCell) return false;
     if (!this.isValidConditionalFormatCondition(condition)) return false;
-    const normalizedFormat = normalizeCellFormat(format);
+    const normalizedFormat = this.normalizeConditionalFormatRuleFormat(condition, format);
     if (!normalizedFormat) return false;
 
     const normalizedRanges = this.normalizeConditionalFormatRanges(ranges);
@@ -1636,7 +1637,7 @@ export class SpreadsheetSession {
   ): boolean {
     if (this.state.editingCell) return false;
     if (!this.isValidConditionalFormatCondition(condition)) return false;
-    const normalizedFormat = normalizeCellFormat(format);
+    const normalizedFormat = this.normalizeConditionalFormatRuleFormat(condition, format);
     if (!normalizedFormat) return false;
 
     const sheet = this.engine.getSheet(this.state.activeSheetId);
@@ -1797,6 +1798,18 @@ export class SpreadsheetSession {
     );
   }
 
+  private normalizeConditionalFormatRuleFormat(
+    condition: ConditionalFormatCondition,
+    format: Partial<CellFormat>,
+  ): CellFormat | undefined {
+    const normalizedFormat = normalizeCellFormat(format);
+    if (normalizedFormat) return normalizedFormat;
+    if (condition.type !== "colorScale") return undefined;
+
+    const minColor = normalizeDocumentColor(condition.minColor);
+    return minColor ? { bgColor: minColor } : undefined;
+  }
+
   private isValidConditionalFormatCondition(condition: ConditionalFormatCondition): boolean {
     switch (condition.type) {
       case "cellValue":
@@ -1811,6 +1824,9 @@ export class SpreadsheetSession {
         return condition.operator === "blank" || condition.operator === "nonBlank";
       case "duplicateValues":
         return condition.operator === "duplicate" || condition.operator === "unique";
+      case "colorScale":
+        return !!normalizeDocumentColor(condition.minColor)
+          && !!normalizeDocumentColor(condition.maxColor);
       case "formula":
         return condition.formula.trim().length > 0;
       case "date":

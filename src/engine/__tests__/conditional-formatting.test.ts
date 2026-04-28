@@ -373,6 +373,52 @@ describe("conditional formatting", () => {
     expect(effectiveFormat(engine, session, 5, 0)?.textColor).toBeUndefined();
   });
 
+  it("evaluates two-color scale conditional format rules over numeric apply ranges", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "0");
+    engine.setCellInput(sheetId, 1, 0, "50");
+    engine.setCellInput(sheetId, 2, 0, "100");
+    engine.setCellInput(sheetId, 3, 0, "Text");
+    session.setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+
+    expect(session.addConditionalFormatRule(
+      { type: "colorScale", minColor: "#000", maxColor: "#fff" },
+      {},
+    )).toBe(true);
+
+    const rule = engine.getState().sheets[sheetId].conditionalFormats?.[0];
+    expect(rule?.condition).toEqual({
+      type: "colorScale",
+      minColor: "#000000",
+      maxColor: "#ffffff",
+    });
+    expect(rule?.format).toEqual({ bgColor: "#000000" });
+    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#000000");
+    expect(effectiveFormat(engine, session, 1, 0)?.bgColor).toBe("#808080");
+    expect(effectiveFormat(engine, session, 2, 0)?.bgColor).toBe("#ffffff");
+    expect(effectiveFormat(engine, session, 3, 0)?.bgColor).toBeUndefined();
+    expect(effectiveFormat(engine, session, 4, 0)?.bgColor).toBeUndefined();
+  });
+
+  it("uses the max color when every color-scale value is equal", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "5");
+    engine.setCellInput(sheetId, 1, 0, "5");
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+
+    expect(session.addConditionalFormatRule(
+      { type: "colorScale", minColor: "#112233", maxColor: "#445566" },
+      {},
+    )).toBe(true);
+
+    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#445566");
+    expect(effectiveFormat(engine, session, 1, 0)?.bgColor).toBe("#445566");
+  });
+
   it("evaluates custom formula conditional format rules relative to the apply range", () => {
     const { engine, session } = createHarness();
     const sheetId = activeSheetId(session);

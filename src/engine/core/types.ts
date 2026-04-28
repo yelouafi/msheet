@@ -215,6 +215,11 @@ export type ConditionalFormatCondition =
       operator: ConditionalFormatDuplicateValueOperator;
     }
   | {
+      type: "colorScale";
+      minColor: string;
+      maxColor: string;
+    }
+  | {
       type: "formula";
       formula: string;
     }

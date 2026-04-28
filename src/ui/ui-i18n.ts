@@ -163,6 +163,7 @@ export type UiMessageKey =
   | "conditionalFormat.nonBlank"
   | "conditionalFormat.duplicateValues"
   | "conditionalFormat.uniqueValues"
+  | "conditionalFormat.colorScale"
   | "conditionalFormat.customFormula"
   | "conditionalFormat.dateIs"
   | "conditionalFormat.dateBefore"
@@ -177,6 +178,7 @@ export type UiMessageKey =
   | "conditionalFormat.dateRules"
   | "conditionalFormat.blankRules"
   | "conditionalFormat.duplicateRules"
+  | "conditionalFormat.colorScaleRules"
   | "conditionalFormat.formulaRules"
   | "conditionalFormat.threshold"
   | "conditionalFormat.threshold2"
@@ -185,6 +187,8 @@ export type UiMessageKey =
   | "conditionalFormat.formulaValue"
   | "conditionalFormat.fillColor"
   | "conditionalFormat.textColor"
+  | "conditionalFormat.minColor"
+  | "conditionalFormat.maxColor"
   | "conditionalFormat.preview"
   | "conditionalFormat.cancel"
   | "conditionalFormat.apply"
@@ -213,6 +217,7 @@ export type UiMessageKey =
   | "conditionalFormat.ruleSummary.nonBlank"
   | "conditionalFormat.ruleSummary.duplicateValues"
   | "conditionalFormat.ruleSummary.uniqueValues"
+  | "conditionalFormat.ruleSummary.colorScale"
   | "conditionalFormat.ruleSummary.customFormula"
   | "conditionalFormat.ruleSummary.dateIs"
   | "conditionalFormat.ruleSummary.dateBefore"
@@ -476,6 +481,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.nonBlank": "Is not empty",
     "conditionalFormat.duplicateValues": "Duplicate values",
     "conditionalFormat.uniqueValues": "Unique values",
+    "conditionalFormat.colorScale": "Color scale",
     "conditionalFormat.customFormula": "Custom formula is",
     "conditionalFormat.dateIs": "Date is",
     "conditionalFormat.dateBefore": "Date is before",
@@ -490,6 +496,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.dateRules": "Dates",
     "conditionalFormat.blankRules": "Empty cells",
     "conditionalFormat.duplicateRules": "Duplicates",
+    "conditionalFormat.colorScaleRules": "Color scales",
     "conditionalFormat.formulaRules": "Formula",
     "conditionalFormat.threshold": "Threshold",
     "conditionalFormat.threshold2": "Second threshold",
@@ -498,6 +505,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.formulaValue": "Formula",
     "conditionalFormat.fillColor": "Fill color",
     "conditionalFormat.textColor": "Text color",
+    "conditionalFormat.minColor": "Min color",
+    "conditionalFormat.maxColor": "Max color",
     "conditionalFormat.preview": "Preview",
     "conditionalFormat.cancel": "Cancel",
     "conditionalFormat.apply": "Apply",
@@ -526,6 +535,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.ruleSummary.nonBlank": "Is not empty",
     "conditionalFormat.ruleSummary.duplicateValues": "Duplicate values",
     "conditionalFormat.ruleSummary.uniqueValues": "Unique values",
+    "conditionalFormat.ruleSummary.colorScale": "Color scale",
     "conditionalFormat.ruleSummary.customFormula": "Formula {{formula}}",
     "conditionalFormat.ruleSummary.dateIs": "Date is {{value}}",
     "conditionalFormat.ruleSummary.dateBefore": "Date before {{value}}",
@@ -786,6 +796,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.nonBlank": "N'est pas vide",
     "conditionalFormat.duplicateValues": "Valeurs en double",
     "conditionalFormat.uniqueValues": "Valeurs uniques",
+    "conditionalFormat.colorScale": "Échelle de couleurs",
     "conditionalFormat.customFormula": "La formule personnalisée est",
     "conditionalFormat.dateIs": "La date est",
     "conditionalFormat.dateBefore": "La date est avant",
@@ -800,6 +811,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.dateRules": "Dates",
     "conditionalFormat.blankRules": "Cellules vides",
     "conditionalFormat.duplicateRules": "Doublons",
+    "conditionalFormat.colorScaleRules": "Échelles de couleurs",
     "conditionalFormat.formulaRules": "Formule",
     "conditionalFormat.threshold": "Seuil",
     "conditionalFormat.threshold2": "Second seuil",
@@ -808,6 +820,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.formulaValue": "Formule",
     "conditionalFormat.fillColor": "Couleur de remplissage",
     "conditionalFormat.textColor": "Couleur du texte",
+    "conditionalFormat.minColor": "Couleur min.",
+    "conditionalFormat.maxColor": "Couleur max.",
     "conditionalFormat.preview": "Aperçu",
     "conditionalFormat.cancel": "Annuler",
     "conditionalFormat.apply": "Appliquer",
@@ -836,6 +850,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.ruleSummary.nonBlank": "N'est pas vide",
     "conditionalFormat.ruleSummary.duplicateValues": "Valeurs en double",
     "conditionalFormat.ruleSummary.uniqueValues": "Valeurs uniques",
+    "conditionalFormat.ruleSummary.colorScale": "Échelle de couleurs",
     "conditionalFormat.ruleSummary.customFormula": "Formule {{formula}}",
     "conditionalFormat.ruleSummary.dateIs": "La date est {{value}}",
     "conditionalFormat.ruleSummary.dateBefore": "Date avant {{value}}",
