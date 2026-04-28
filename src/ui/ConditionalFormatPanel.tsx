@@ -1,15 +1,25 @@
 import { useEffect, useMemo, useState } from "react";
 import { coordToLabel, labelToCoord } from "../engine/core/cell-address";
+import { canonicalizeFormulaInput } from "../engine/formula/input";
 import type {
   CellCoord,
   CellFormat,
   CellRange,
   ConditionalFormatCellValueOperator,
   ConditionalFormatCondition,
+  ConditionalFormatDateOperator,
+  ConditionalFormatFormulaOperand,
+  ConditionalFormatNumberOperand,
   ConditionalFormatRule,
   ConditionalFormatTextOperator,
+  ConditionalFormatTextOperand,
   SelectionRange,
 } from "../engine/core/types";
+import {
+  buildDateSerial,
+  formatTemporalInput,
+  getSerialDateParts,
+} from "../engine/temporal";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   AddIcon,
@@ -26,13 +36,15 @@ interface ConditionalFormatPanelProps {
 type ConditionalFormatFormMode = "new" | "edit" | null;
 type ConditionalFormatConditionOption =
   | ConditionalFormatCellValueOperator
+  | ConditionalFormatDateOperator
   | "textContains"
   | "textDoesNotContain"
   | "textBeginsWith"
   | "textEndsWith"
   | "textEqualTo"
   | "blank"
-  | "nonBlank";
+  | "nonBlank"
+  | "customFormula";
 
 const DEFAULT_FILL_COLOR = "#fce8e6";
 const DEFAULT_TEXT_COLOR = "#a50e0e";
@@ -58,6 +70,19 @@ const BLANK_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
   "blank",
   "nonBlank",
 ];
+const FORMULA_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
+  "customFormula",
+];
+const DATE_OPERATOR_OPTIONS: ConditionalFormatDateOperator[] = [
+  "dateIs",
+  "dateBefore",
+  "dateOnOrBefore",
+  "dateAfter",
+  "dateOnOrAfter",
+  "today",
+  "yesterday",
+  "tomorrow",
+];
 
 function isTwoValueOperator(
   operator: ConditionalFormatCellValueOperator,
@@ -73,6 +98,22 @@ function isCellValueOperator(
 
 function isTextOperator(operator: ConditionalFormatConditionOption): boolean {
   return TEXT_OPERATOR_OPTIONS.includes(operator);
+}
+
+function isFormulaOperator(operator: ConditionalFormatConditionOption): boolean {
+  return FORMULA_OPERATOR_OPTIONS.includes(operator);
+}
+
+function isDateOperator(
+  operator: ConditionalFormatConditionOption,
+): operator is ConditionalFormatDateOperator {
+  return DATE_OPERATOR_OPTIONS.includes(operator as ConditionalFormatDateOperator);
+}
+
+function isRelativeDateOperator(
+  operator: ConditionalFormatDateOperator,
+): operator is "today" | "yesterday" | "tomorrow" {
+  return operator === "today" || operator === "yesterday" || operator === "tomorrow";
 }
 
 function mapTextConditionOption(
@@ -165,9 +206,88 @@ function parseRangeText(text: string, config: { rows: number; cols: number }): S
   return ranges;
 }
 
+function padDatePart(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+function dateInputValueFromDate(date: Date): string {
+  return `${date.getFullYear()}-${padDatePart(date.getMonth() + 1)}-${padDatePart(date.getDate())}`;
+}
+
+function dateInputValueFromSerial(serial: number): string {
+  const { year, month, day } = getSerialDateParts(serial);
+  return `${year}-${padDatePart(month)}-${padDatePart(day)}`;
+}
+
+function parseDateInputValue(value: string): number | null {
+  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return null;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const serial = buildDateSerial(year, month, day);
+  const parts = getSerialDateParts(serial);
+  return parts.year === year && parts.month === month && parts.day === day
+    ? serial
+    : null;
+}
+
+function isFormulaOperand(operand: unknown): operand is ConditionalFormatFormulaOperand {
+  return (
+    typeof operand === "object"
+    && operand !== null
+    && (operand as { kind?: unknown }).kind === "formula"
+    && typeof (operand as { formula?: unknown }).formula === "string"
+  );
+}
+
+function isFormulaOperandInput(value: string): boolean {
+  const trimmed = value.trim();
+  return trimmed.startsWith("=") || trimmed.startsWith("+");
+}
+
+function isUsableFormulaOperandInput(value: string): boolean {
+  return isFormulaOperandInput(value) && !["", "=", "+"].includes(value.trim());
+}
+
+function isValidNumberOperandInput(value: string): boolean {
+  const trimmed = value.trim();
+  if (isFormulaOperandInput(trimmed)) return isUsableFormulaOperandInput(trimmed);
+  return trimmed.length > 0 && Number.isFinite(Number(trimmed));
+}
+
+function isValidTextOperandInput(value: string): boolean {
+  const trimmed = value.trim();
+  if (isFormulaOperandInput(trimmed)) return isUsableFormulaOperandInput(trimmed);
+  return trimmed.length > 0;
+}
+
+function isValidDateOperandInput(value: string): boolean {
+  const trimmed = value.trim();
+  if (isFormulaOperandInput(trimmed)) return isUsableFormulaOperandInput(trimmed);
+  return parseDateInputValue(trimmed) !== null;
+}
+
+function formatNumberOperandForInput(operand: ConditionalFormatNumberOperand): string {
+  return isFormulaOperand(operand) ? operand.formula : String(operand);
+}
+
+function formatTextOperandForInput(operand: ConditionalFormatTextOperand): string {
+  return isFormulaOperand(operand) ? operand.formula : operand;
+}
+
+function formatDateOperandForInput(operand: ConditionalFormatNumberOperand): string {
+  return isFormulaOperand(operand) ? operand.formula : dateInputValueFromSerial(operand);
+}
+
 export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps) {
   const { t } = useUiStrings();
   const config = useSpreadsheetStore((s) => s.config);
+  const locale = useSpreadsheetStore((s) => s.locale);
+  const functionLanguage = useSpreadsheetStore((s) => s.functionLanguage);
+  const dateOrderPreference = useSpreadsheetStore((s) => s.dateOrderPreference);
+  const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
   const selectionRanges = useSpreadsheetStore((s) => s.selection.ranges);
   const rules = useSpreadsheetStore(
     (s) => s.sheets[s.activeSheetId]?.conditionalFormats ?? EMPTY_RULES,
@@ -180,6 +300,8 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const [threshold, setThreshold] = useState("0");
   const [threshold2, setThreshold2] = useState("0");
   const [textValue, setTextValue] = useState("");
+  const [formulaValue, setFormulaValue] = useState("=");
+  const [dateValue, setDateValue] = useState(() => dateInputValueFromDate(new Date()));
   const [fillColor, setFillColor] = useState(DEFAULT_FILL_COLOR);
   const [textColor, setTextColor] = useState(DEFAULT_TEXT_COLOR);
   const [rangeText, setRangeText] = useState(() => formatRanges(selectionRanges));
@@ -196,15 +318,17 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     () => parseRangeText(rangeText, config),
     [config, rangeText],
   );
-  const thresholdNumber = Number(threshold);
-  const thresholdNumber2 = Number(threshold2);
   const needsNumericValue = isCellValueOperator(operator);
   const needsSecondThreshold = isCellValueOperator(operator) && isTwoValueOperator(operator);
   const needsTextValue = isTextOperator(operator);
+  const needsFormulaValue = isFormulaOperator(operator);
+  const needsDateValue = isDateOperator(operator) && !isRelativeDateOperator(operator);
   const rangeInvalid = parsedRanges === null;
-  const canApply = (!needsNumericValue || Number.isFinite(thresholdNumber))
-    && (!needsSecondThreshold || Number.isFinite(thresholdNumber2))
-    && (!needsTextValue || textValue.trim().length > 0)
+  const canApply = (!needsNumericValue || isValidNumberOperandInput(threshold))
+    && (!needsSecondThreshold || isValidNumberOperandInput(threshold2))
+    && (!needsTextValue || isValidTextOperandInput(textValue))
+    && (!needsFormulaValue || !["", "=", "+"].includes(formulaValue.trim()))
+    && (!needsDateValue || isValidDateOperandInput(dateValue))
     && !rangeInvalid;
   const formTitle = formMode === "edit"
     ? t("conditionalFormat.editRule")
@@ -245,6 +369,8 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     setThreshold("0");
     setThreshold2("0");
     setTextValue("");
+    setFormulaValue("=");
+    setDateValue(dateInputValueFromDate(new Date()));
     setRangeText(selectionRangeText);
     setRangeTouched(false);
     setSelectionBaselineText(selectionRangeText);
@@ -295,7 +421,76 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         return t("conditionalFormat.blank");
       case "nonBlank":
         return t("conditionalFormat.nonBlank");
+      case "customFormula":
+        return t("conditionalFormat.customFormula");
+      case "dateIs":
+        return t("conditionalFormat.dateIs");
+      case "dateBefore":
+        return t("conditionalFormat.dateBefore");
+      case "dateOnOrBefore":
+        return t("conditionalFormat.dateOnOrBefore");
+      case "dateAfter":
+        return t("conditionalFormat.dateAfter");
+      case "dateOnOrAfter":
+        return t("conditionalFormat.dateOnOrAfter");
+      case "today":
+        return t("conditionalFormat.today");
+      case "yesterday":
+        return t("conditionalFormat.yesterday");
+      case "tomorrow":
+        return t("conditionalFormat.tomorrow");
     }
+  };
+
+  const formatNumberOperandForSummary = (operand: ConditionalFormatNumberOperand) =>
+    (isFormulaOperand(operand) ? operand.formula : String(operand));
+
+  const formatTextOperandForSummary = (operand: ConditionalFormatTextOperand) =>
+    (isFormulaOperand(operand) ? operand.formula : operand);
+
+  const formatDateOperandForSummary = (operand: ConditionalFormatNumberOperand) =>
+    (isFormulaOperand(operand)
+      ? operand.formula
+      : formatTemporalInput(operand, "date", locale, dateOrderPreference));
+
+  const buildFormulaOperand = (value: string): ConditionalFormatFormulaOperand => {
+    const formula = value.trim();
+    return {
+      kind: "formula",
+      formula: canonicalizeFormulaInput(
+        formula.startsWith("=") || formula.startsWith("+") ? formula : `=${formula}`,
+        {
+          locale,
+          functionLanguage,
+          decimalSeparator,
+        },
+      ),
+    };
+  };
+
+  const buildNumberOperand = (value: string): ConditionalFormatNumberOperand | null => {
+    const trimmed = value.trim();
+    if (isFormulaOperandInput(trimmed)) {
+      return isUsableFormulaOperandInput(trimmed) ? buildFormulaOperand(trimmed) : null;
+    }
+    const numericValue = Number(trimmed);
+    return trimmed.length > 0 && Number.isFinite(numericValue) ? numericValue : null;
+  };
+
+  const buildTextOperand = (value: string): ConditionalFormatTextOperand | null => {
+    const trimmed = value.trim();
+    if (isFormulaOperandInput(trimmed)) {
+      return isUsableFormulaOperandInput(trimmed) ? buildFormulaOperand(trimmed) : null;
+    }
+    return trimmed.length > 0 ? trimmed : null;
+  };
+
+  const buildDateOperand = (value: string): ConditionalFormatNumberOperand | null => {
+    const trimmed = value.trim();
+    if (isFormulaOperandInput(trimmed)) {
+      return isUsableFormulaOperandInput(trimmed) ? buildFormulaOperand(trimmed) : null;
+    }
+    return parseDateInputValue(trimmed);
   };
 
   const getRuleSummary = (rule: ConditionalFormatRule) => {
@@ -303,40 +498,62 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
       case "cellValue":
         switch (rule.condition.operator) {
           case "greaterThan":
-            return t("conditionalFormat.ruleSummary.greaterThan", { value: String(rule.condition.value) });
+            return t("conditionalFormat.ruleSummary.greaterThan", {
+              value: formatNumberOperandForSummary(rule.condition.value),
+            });
           case "greaterThanOrEqual":
-            return t("conditionalFormat.ruleSummary.greaterThanOrEqual", { value: String(rule.condition.value) });
+            return t("conditionalFormat.ruleSummary.greaterThanOrEqual", {
+              value: formatNumberOperandForSummary(rule.condition.value),
+            });
           case "lessThan":
-            return t("conditionalFormat.ruleSummary.lessThan", { value: String(rule.condition.value) });
+            return t("conditionalFormat.ruleSummary.lessThan", {
+              value: formatNumberOperandForSummary(rule.condition.value),
+            });
           case "lessThanOrEqual":
-            return t("conditionalFormat.ruleSummary.lessThanOrEqual", { value: String(rule.condition.value) });
+            return t("conditionalFormat.ruleSummary.lessThanOrEqual", {
+              value: formatNumberOperandForSummary(rule.condition.value),
+            });
           case "equalTo":
-            return t("conditionalFormat.ruleSummary.equalTo", { value: String(rule.condition.value) });
+            return t("conditionalFormat.ruleSummary.equalTo", {
+              value: formatNumberOperandForSummary(rule.condition.value),
+            });
           case "notEqualTo":
-            return t("conditionalFormat.ruleSummary.notEqualTo", { value: String(rule.condition.value) });
+            return t("conditionalFormat.ruleSummary.notEqualTo", {
+              value: formatNumberOperandForSummary(rule.condition.value),
+            });
           case "between":
             return t("conditionalFormat.ruleSummary.between", {
-              value: String(rule.condition.value),
-              value2: String(rule.condition.value2),
+              value: formatNumberOperandForSummary(rule.condition.value),
+              value2: formatNumberOperandForSummary(rule.condition.value2),
             });
           case "notBetween":
             return t("conditionalFormat.ruleSummary.notBetween", {
-              value: String(rule.condition.value),
-              value2: String(rule.condition.value2),
+              value: formatNumberOperandForSummary(rule.condition.value),
+              value2: formatNumberOperandForSummary(rule.condition.value2),
             });
         }
       case "text":
         switch (rule.condition.operator) {
           case "contains":
-            return t("conditionalFormat.ruleSummary.textContains", { value: rule.condition.value });
+            return t("conditionalFormat.ruleSummary.textContains", {
+              value: formatTextOperandForSummary(rule.condition.value),
+            });
           case "notContains":
-            return t("conditionalFormat.ruleSummary.textDoesNotContain", { value: rule.condition.value });
+            return t("conditionalFormat.ruleSummary.textDoesNotContain", {
+              value: formatTextOperandForSummary(rule.condition.value),
+            });
           case "beginsWith":
-            return t("conditionalFormat.ruleSummary.textBeginsWith", { value: rule.condition.value });
+            return t("conditionalFormat.ruleSummary.textBeginsWith", {
+              value: formatTextOperandForSummary(rule.condition.value),
+            });
           case "endsWith":
-            return t("conditionalFormat.ruleSummary.textEndsWith", { value: rule.condition.value });
+            return t("conditionalFormat.ruleSummary.textEndsWith", {
+              value: formatTextOperandForSummary(rule.condition.value),
+            });
           case "equalTo":
-            return t("conditionalFormat.ruleSummary.textEqualTo", { value: rule.condition.value });
+            return t("conditionalFormat.ruleSummary.textEqualTo", {
+              value: formatTextOperandForSummary(rule.condition.value),
+            });
         }
       case "blank":
         switch (rule.condition.operator) {
@@ -345,33 +562,61 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
           case "nonBlank":
             return t("conditionalFormat.ruleSummary.nonBlank");
         }
+      case "formula":
+        return t("conditionalFormat.ruleSummary.customFormula", { formula: rule.condition.formula });
+      case "date":
+      {
+        const value = "value" in rule.condition
+          ? formatDateOperandForSummary(rule.condition.value)
+          : "";
+        switch (rule.condition.operator) {
+          case "dateIs":
+            return t("conditionalFormat.ruleSummary.dateIs", { value });
+          case "dateBefore":
+            return t("conditionalFormat.ruleSummary.dateBefore", { value });
+          case "dateOnOrBefore":
+            return t("conditionalFormat.ruleSummary.dateOnOrBefore", { value });
+          case "dateAfter":
+            return t("conditionalFormat.ruleSummary.dateAfter", { value });
+          case "dateOnOrAfter":
+            return t("conditionalFormat.ruleSummary.dateOnOrAfter", { value });
+          case "today":
+            return t("conditionalFormat.ruleSummary.today");
+          case "yesterday":
+            return t("conditionalFormat.ruleSummary.yesterday");
+          case "tomorrow":
+            return t("conditionalFormat.ruleSummary.tomorrow");
+        }
+      }
     }
   };
 
   const buildCondition = (): ConditionalFormatCondition | null => {
     if (isCellValueOperator(operator)) {
-      if (!Number.isFinite(thresholdNumber)) return null;
+      const value = buildNumberOperand(threshold);
+      if (value === null) return null;
       if (isTwoValueOperator(operator)) {
-        if (!Number.isFinite(thresholdNumber2)) return null;
+        const value2 = buildNumberOperand(threshold2);
+        if (value2 === null) return null;
         return {
           type: "cellValue",
           operator,
-          value: thresholdNumber,
-          value2: thresholdNumber2,
+          value,
+          value2,
         };
       }
 
       return {
         type: "cellValue",
         operator,
-        value: thresholdNumber,
+        value,
       };
     }
 
     const textOperator = mapTextConditionOption(operator);
     if (textOperator) {
-      const value = textValue.trim();
-      if (value.length === 0) return null;
+      const value = buildTextOperand(textValue);
+      if (value === null) return null;
       return {
         type: "text",
         operator: textOperator,
@@ -390,6 +635,39 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
           type: "blank",
           operator: "nonBlank",
         };
+      case "customFormula":
+      {
+        const formula = formulaValue.trim();
+        return {
+          type: "formula",
+          formula: canonicalizeFormulaInput(
+            formula.startsWith("=") || formula.startsWith("+") ? formula : `=${formula}`,
+            {
+              locale,
+              functionLanguage,
+              decimalSeparator,
+            },
+          ),
+        };
+      }
+      default:
+        break;
+    }
+
+    if (isDateOperator(operator)) {
+      if (isRelativeDateOperator(operator)) {
+        return {
+          type: "date",
+          operator,
+        };
+      }
+      const value = buildDateOperand(dateValue);
+      if (value === null) return null;
+      return {
+        type: "date",
+        operator,
+        value,
+      };
     }
 
     return null;
@@ -405,12 +683,14 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     switch (rule.condition.type) {
       case "cellValue":
         setOperator(rule.condition.operator);
-        setThreshold(String(rule.condition.value));
+        setThreshold(formatNumberOperandForInput(rule.condition.value));
         setTextValue("");
+        setFormulaValue("=");
+        setDateValue(dateInputValueFromDate(new Date()));
         switch (rule.condition.operator) {
           case "between":
           case "notBetween":
-            setThreshold2(String(rule.condition.value2));
+            setThreshold2(formatNumberOperandForInput(rule.condition.value2));
             break;
           default:
             setThreshold2("0");
@@ -421,13 +701,35 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         setOperator(mapTextOperatorToConditionOption(rule.condition.operator));
         setThreshold("0");
         setThreshold2("0");
-        setTextValue(rule.condition.value);
+        setTextValue(formatTextOperandForInput(rule.condition.value));
+        setFormulaValue("=");
+        setDateValue(dateInputValueFromDate(new Date()));
         break;
       case "blank":
         setOperator(rule.condition.operator);
         setThreshold("0");
         setThreshold2("0");
         setTextValue("");
+        setFormulaValue("=");
+        setDateValue(dateInputValueFromDate(new Date()));
+        break;
+      case "formula":
+        setOperator("customFormula");
+        setThreshold("0");
+        setThreshold2("0");
+        setTextValue("");
+        setFormulaValue(rule.condition.formula);
+        setDateValue(dateInputValueFromDate(new Date()));
+        break;
+      case "date":
+        setOperator(rule.condition.operator);
+        setThreshold("0");
+        setThreshold2("0");
+        setTextValue("");
+        setFormulaValue("=");
+        setDateValue("value" in rule.condition
+          ? formatDateOperandForInput(rule.condition.value)
+          : dateInputValueFromDate(new Date()));
         break;
     }
     setFillColor(rule.format.bgColor ?? DEFAULT_FILL_COLOR);
@@ -666,8 +968,22 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                       </option>
                     ))}
                   </optgroup>
+                  <optgroup label={t("conditionalFormat.dateRules")}>
+                    {DATE_OPERATOR_OPTIONS.map((option) => (
+                      <option key={option} value={option}>
+                        {getOperatorLabel(option)}
+                      </option>
+                    ))}
+                  </optgroup>
                   <optgroup label={t("conditionalFormat.blankRules")}>
                     {BLANK_OPERATOR_OPTIONS.map((option) => (
+                      <option key={option} value={option}>
+                        {getOperatorLabel(option)}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label={t("conditionalFormat.formulaRules")}>
+                    {FORMULA_OPERATOR_OPTIONS.map((option) => (
                       <option key={option} value={option}>
                         {getOperatorLabel(option)}
                       </option>
@@ -677,7 +993,8 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                 {needsNumericValue ? (
                   <div className={needsSecondThreshold ? "grid grid-cols-2 gap-2" : ""}>
                     <input
-                      type="number"
+                      type="text"
+                      inputMode="decimal"
                       className="h-[32px] min-w-0 rounded-md border border-gray-300 px-2 text-[13px] text-gray-800"
                       value={threshold}
                       onChange={(event) => setThreshold(event.target.value)}
@@ -685,7 +1002,8 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                     />
                     {needsSecondThreshold ? (
                       <input
-                        type="number"
+                        type="text"
+                        inputMode="decimal"
                         className="h-[32px] min-w-0 rounded-md border border-gray-300 px-2 text-[13px] text-gray-800"
                         value={threshold2}
                         onChange={(event) => setThreshold2(event.target.value)}
@@ -701,6 +1019,24 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                     value={textValue}
                     onChange={(event) => setTextValue(event.target.value)}
                     aria-label={t("conditionalFormat.textValue")}
+                  />
+                ) : null}
+                {needsDateValue ? (
+                  <input
+                    type="text"
+                    className="h-[32px] w-full min-w-0 rounded-md border border-gray-300 px-2 text-[13px] text-gray-800"
+                    value={dateValue}
+                    onChange={(event) => setDateValue(event.target.value)}
+                    aria-label={t("conditionalFormat.dateValue")}
+                  />
+                ) : null}
+                {needsFormulaValue ? (
+                  <input
+                    type="text"
+                    className="h-[32px] w-full min-w-0 rounded-md border border-gray-300 px-2 font-mono text-[13px] text-gray-800"
+                    value={formulaValue}
+                    onChange={(event) => setFormulaValue(event.target.value)}
+                    aria-label={t("conditionalFormat.formulaValue")}
                   />
                 ) : null}
               </div>

@@ -5,8 +5,12 @@ import {
   type PersistenceAdapter,
 } from "../SpreadsheetEngine";
 import { SpreadsheetSession } from "../SpreadsheetSession";
-import { getEffectiveCellFormat } from "../conditional-formatting";
+import {
+  type ConditionalFormatEvaluationOptions,
+  getEffectiveCellFormat,
+} from "../conditional-formatting";
 import type { ConditionalFormatCondition } from "../core/types";
+import { buildDateSerial } from "../temporal";
 
 function createHarness(options: ConstructorParameters<typeof SpreadsheetEngine>[0] = {}) {
   const engine = new SpreadsheetEngine({
@@ -28,12 +32,14 @@ function effectiveFormat(
   session: SpreadsheetSession,
   row: number,
   col: number,
+  options: ConditionalFormatEvaluationOptions = {},
 ) {
   const sheet = engine.getState().sheets[activeSheetId(session)];
   return getEffectiveCellFormat(
     sheet,
     { row, col },
     engine.getCellData(activeSheetId(session), row, col)?.format,
+    options,
   );
 }
 
@@ -184,6 +190,54 @@ describe("conditional formatting", () => {
     expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#fce8e6");
   });
 
+  it("evaluates cell-value formula operands relative to the apply range", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "3");
+    engine.setCellInput(sheetId, 1, 0, "7");
+    engine.setCellInput(sheetId, 0, 1, "4");
+    engine.setCellInput(sheetId, 1, 1, "6");
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+
+    expect(session.addCellValueConditionalFormatRule(
+      {
+        type: "cellValue",
+        operator: "greaterThan",
+        value: { kind: "formula", formula: "=$B1" },
+      },
+      { bgColor: "#fce8e6" },
+    )).toBe(true);
+
+    expect(engine.getState().sheets[sheetId].conditionalFormats?.[0]?.condition).toEqual({
+      type: "cellValue",
+      operator: "greaterThan",
+      value: { kind: "formula", formula: "=$B1" },
+    });
+    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBeUndefined();
+    expect(effectiveFormat(engine, session, 1, 0)?.bgColor).toBe("#fce8e6");
+  });
+
+  it("evaluates text formula operands", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "Project Alpha");
+    engine.setCellInput(sheetId, 0, 1, "alpha");
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+
+    expect(session.addConditionalFormatRule(
+      {
+        type: "text",
+        operator: "contains",
+        value: { kind: "formula", formula: "=B1" },
+      },
+      { bgColor: "#fce8e6" },
+    )).toBe(true);
+
+    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#fce8e6");
+  });
+
   it("evaluates text and blank conditional format rules", () => {
     const cases: Array<{
       input?: string;
@@ -258,6 +312,151 @@ describe("conditional formatting", () => {
         expected ? "#fce8e6" : undefined,
       );
     }
+  });
+
+  it("evaluates custom formula conditional format rules relative to the apply range", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "4");
+    engine.setCellInput(sheetId, 1, 0, "8");
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+
+    expect(session.addConditionalFormatRule(
+      { type: "formula", formula: "=A1>5" },
+      { bgColor: "#fce8e6" },
+    )).toBe(true);
+
+    expect(engine.getState().sheets[sheetId].conditionalFormats?.[0]?.condition).toEqual({
+      type: "formula",
+      formula: "=A1>5",
+    });
+    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBeUndefined();
+    expect(effectiveFormat(engine, session, 1, 0)?.bgColor).toBe("#fce8e6");
+  });
+
+  it("honors mixed absolute references in custom formula conditional formats", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "Done");
+    engine.setCellInput(sheetId, 1, 0, "Todo");
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 2 });
+
+    expect(session.addConditionalFormatRule(
+      { type: "formula", formula: '=$A1="Done"' },
+      { bgColor: "#fce8e6" },
+    )).toBe(true);
+
+    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#fce8e6");
+    expect(effectiveFormat(engine, session, 0, 1)?.bgColor).toBe("#fce8e6");
+    expect(effectiveFormat(engine, session, 1, 0)?.bgColor).toBeUndefined();
+    expect(effectiveFormat(engine, session, 1, 1)?.bgColor).toBeUndefined();
+  });
+
+  it("treats custom formula errors as non-matches", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "8");
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+
+    expect(session.addConditionalFormatRule(
+      { type: "formula", formula: "=1/0" },
+      { bgColor: "#fce8e6" },
+    )).toBe(true);
+
+    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBeUndefined();
+  });
+
+  it("evaluates explicit date conditional format rules by date portion", () => {
+    const cases: Array<{
+      condition: ConditionalFormatCondition;
+      expected: boolean;
+      name: string;
+    }> = [
+      {
+        name: "date is",
+        condition: { type: "date", operator: "dateIs", value: buildDateSerial(2026, 4, 28) },
+        expected: true,
+      },
+      {
+        name: "date before",
+        condition: { type: "date", operator: "dateBefore", value: buildDateSerial(2026, 4, 29) },
+        expected: true,
+      },
+      {
+        name: "date on or before",
+        condition: { type: "date", operator: "dateOnOrBefore", value: buildDateSerial(2026, 4, 28) },
+        expected: true,
+      },
+      {
+        name: "date after",
+        condition: { type: "date", operator: "dateAfter", value: buildDateSerial(2026, 4, 27) },
+        expected: true,
+      },
+      {
+        name: "date on or after",
+        condition: { type: "date", operator: "dateOnOrAfter", value: buildDateSerial(2026, 4, 28) },
+        expected: true,
+      },
+      {
+        name: "date after false",
+        condition: { type: "date", operator: "dateAfter", value: buildDateSerial(2026, 4, 28) },
+        expected: false,
+      },
+    ];
+
+    for (const { condition, expected, name } of cases) {
+      const { engine, session } = createHarness();
+      const sheetId = activeSheetId(session);
+
+      engine.setCellInput(sheetId, 0, 0, "2026-04-28 13:30");
+      session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      expect(session.addConditionalFormatRule(condition, { bgColor: "#fce8e6" })).toBe(true);
+      expect(effectiveFormat(engine, session, 0, 0)?.bgColor, name).toBe(
+        expected ? "#fce8e6" : undefined,
+      );
+    }
+  });
+
+  it("evaluates date formula operands", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "2026-04-28");
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+
+    expect(session.addConditionalFormatRule(
+      {
+        type: "date",
+        operator: "dateAfter",
+        value: { kind: "formula", formula: "=DATE(2026,4,27)" },
+      },
+      { bgColor: "#fce8e6" },
+    )).toBe(true);
+
+    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#fce8e6");
+  });
+
+  it("evaluates relative date conditional format rules against the supplied clock", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+    const now = new Date(2026, 3, 28, 12, 0, 0);
+
+    engine.setCellInput(sheetId, 0, 0, "2026-04-27");
+    engine.setCellInput(sheetId, 1, 0, "2026-04-28");
+    engine.setCellInput(sheetId, 2, 0, "2026-04-29");
+    session.setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
+
+    expect(session.addConditionalFormatRule(
+      { type: "date", operator: "today" },
+      { bgColor: "#fce8e6" },
+    )).toBe(true);
+
+    expect(effectiveFormat(engine, session, 0, 0, { now })?.bgColor).toBeUndefined();
+    expect(effectiveFormat(engine, session, 1, 0, { now })?.bgColor).toBe("#fce8e6");
+    expect(effectiveFormat(engine, session, 2, 0, { now })?.bgColor).toBeUndefined();
   });
 
   it("updates, deletes, and reorders rules with history", () => {

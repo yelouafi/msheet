@@ -169,26 +169,57 @@ export type ConditionalFormatTextOperator =
 
 export type ConditionalFormatBlankOperator = "blank" | "nonBlank";
 
+export type ConditionalFormatDateOperator =
+  | "dateIs"
+  | "dateBefore"
+  | "dateOnOrBefore"
+  | "dateAfter"
+  | "dateOnOrAfter"
+  | "today"
+  | "yesterday"
+  | "tomorrow";
+
+export interface ConditionalFormatFormulaOperand {
+  kind: "formula";
+  formula: string;
+}
+
+export type ConditionalFormatNumberOperand = number | ConditionalFormatFormulaOperand;
+export type ConditionalFormatTextOperand = string | ConditionalFormatFormulaOperand;
+
 export type ConditionalFormatCondition =
   | {
       type: "cellValue";
       operator: Exclude<ConditionalFormatCellValueOperator, "between" | "notBetween">;
-      value: number;
+      value: ConditionalFormatNumberOperand;
     }
   | {
       type: "cellValue";
       operator: Extract<ConditionalFormatCellValueOperator, "between" | "notBetween">;
-      value: number;
-      value2: number;
+      value: ConditionalFormatNumberOperand;
+      value2: ConditionalFormatNumberOperand;
     }
   | {
       type: "text";
       operator: ConditionalFormatTextOperator;
-      value: string;
+      value: ConditionalFormatTextOperand;
     }
   | {
       type: "blank";
       operator: ConditionalFormatBlankOperator;
+    }
+  | {
+      type: "formula";
+      formula: string;
+    }
+  | {
+      type: "date";
+      operator: Exclude<ConditionalFormatDateOperator, "today" | "yesterday" | "tomorrow">;
+      value: ConditionalFormatNumberOperand;
+    }
+  | {
+      type: "date";
+      operator: Extract<ConditionalFormatDateOperator, "today" | "yesterday" | "tomorrow">;
     };
 
 export interface ConditionalFormatRule {

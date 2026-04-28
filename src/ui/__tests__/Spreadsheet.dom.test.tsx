@@ -4495,7 +4495,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "New rule" }));
     const applyRange = within(panel).getByRole("textbox", { name: "Apply to range" }) as HTMLInputElement;
     expect(applyRange.value).toBe("A1:A2");
-    const threshold = within(panel).getByRole("spinbutton", { name: "Threshold" }) as HTMLInputElement;
+    const threshold = within(panel).getByRole("textbox", { name: "Threshold" }) as HTMLInputElement;
     await user.clear(threshold);
     await user.type(threshold, "5");
     fireEvent.change(within(panel).getByLabelText("Fill color"), {
@@ -4522,6 +4522,41 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("creates a comparison conditional format with a formula operand", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "3");
+      store.setCellInput(1, 0, "7");
+      store.setCellInput(0, 1, "4");
+      store.setCellInput(1, 1, "6");
+      store.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    const threshold = within(panel).getByRole("textbox", { name: "Threshold" }) as HTMLInputElement;
+    fireEvent.change(threshold, {
+      target: { value: "=$B1" },
+    });
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "cellValue",
+        operator: "greaterThan",
+        value: { kind: "formula", formula: "=$B1" },
+      });
+      expect(within(panel).getByText("Greater than =$B1")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBeUndefined();
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBe("#fce8e6");
+    });
+  });
+
   it("creates and edits a between conditional format from the side panel", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
@@ -4536,8 +4571,8 @@ describe("Spreadsheet DOM interactions", () => {
     const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
     await user.click(within(panel).getByRole("button", { name: "New rule" }));
     await user.selectOptions(within(panel).getByRole("combobox", { name: "Condition" }), "between");
-    const threshold = within(panel).getByRole("spinbutton", { name: "Threshold" }) as HTMLInputElement;
-    const threshold2 = within(panel).getByRole("spinbutton", { name: "Second threshold" }) as HTMLInputElement;
+    const threshold = within(panel).getByRole("textbox", { name: "Threshold" }) as HTMLInputElement;
+    const threshold2 = within(panel).getByRole("textbox", { name: "Second threshold" }) as HTMLInputElement;
     await user.clear(threshold);
     await user.type(threshold, "5");
     await user.clear(threshold2);
@@ -4558,8 +4593,8 @@ describe("Spreadsheet DOM interactions", () => {
 
     await user.click(within(panel).getByRole("button", { name: "Edit rule Between 5 and 10" }));
     await user.selectOptions(within(panel).getByRole("combobox", { name: "Condition" }), "lessThanOrEqual");
-    expect(within(panel).queryByRole("spinbutton", { name: "Second threshold" })).toBeNull();
-    const editThreshold = within(panel).getByRole("spinbutton", { name: "Threshold" }) as HTMLInputElement;
+    expect(within(panel).queryByRole("textbox", { name: "Second threshold" })).toBeNull();
+    const editThreshold = within(panel).getByRole("textbox", { name: "Threshold" }) as HTMLInputElement;
     await user.clear(editThreshold);
     await user.type(editThreshold, "6");
     await user.click(within(panel).getByRole("button", { name: "Save rule" }));
@@ -4619,6 +4654,71 @@ describe("Spreadsheet DOM interactions", () => {
       });
       expect(within(panel).getByText("Is empty")).toBeTruthy();
       expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBe("#fce8e6");
+    });
+  });
+
+  it("creates a custom formula conditional format from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "4");
+      store.setCellInput(1, 0, "8");
+      store.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await user.selectOptions(within(panel).getByRole("combobox", { name: "Condition" }), "customFormula");
+    const formula = within(panel).getByRole("textbox", { name: "Formula" }) as HTMLInputElement;
+    await user.clear(formula);
+    await user.type(formula, "=A1>5");
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "formula",
+        formula: "=A1>5",
+      });
+      expect(within(panel).getByText("Formula =A1>5")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBeUndefined();
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBe("#fce8e6");
+    });
+  });
+
+  it("creates a date conditional format from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "2026-04-28");
+      store.setCellInput(1, 0, "2026-04-29");
+      store.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await user.selectOptions(within(panel).getByRole("combobox", { name: "Condition" }), "dateIs");
+    fireEvent.change(within(panel).getByLabelText("Date"), {
+      target: { value: "2026-04-28" },
+    });
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "date",
+        operator: "dateIs",
+        value: buildDateSerial(2026, 4, 28),
+      });
+      expect(within(panel).getByText(/Date is/)).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#fce8e6");
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBeUndefined();
     });
   });
 
@@ -4711,7 +4811,7 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     await user.click(within(panel).getByRole("button", { name: "Edit rule Greater than 5" }));
-    const threshold = within(panel).getByRole("spinbutton", { name: "Threshold" }) as HTMLInputElement;
+    const threshold = within(panel).getByRole("textbox", { name: "Threshold" }) as HTMLInputElement;
     await user.clear(threshold);
     await user.type(threshold, "10");
     fireEvent.change(within(panel).getByLabelText("Fill color"), {

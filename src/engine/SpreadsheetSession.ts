@@ -19,6 +19,9 @@ import type {
   CellData,
   CellFormat,
   ConditionalFormatCondition,
+  ConditionalFormatFormulaOperand,
+  ConditionalFormatNumberOperand,
+  ConditionalFormatTextOperand,
   CellSource,
   SelectionRange,
   Worksheet,
@@ -1776,18 +1779,58 @@ export class SpreadsheetSession {
     );
   }
 
+  private isConditionalFormatFormulaOperand(operand: unknown): operand is ConditionalFormatFormulaOperand {
+    return (
+      typeof operand === "object"
+      && operand !== null
+      && (operand as { kind?: unknown }).kind === "formula"
+      && typeof (operand as { formula?: unknown }).formula === "string"
+    );
+  }
+
+  private isValidConditionalFormatFormulaOperand(operand: ConditionalFormatFormulaOperand): boolean {
+    return !["", "=", "+"].includes(operand.formula.trim());
+  }
+
+  private isValidConditionalFormatNumberOperand(operand: ConditionalFormatNumberOperand): boolean {
+    if (typeof operand === "number") return Number.isFinite(operand);
+    return (
+      this.isConditionalFormatFormulaOperand(operand)
+      && this.isValidConditionalFormatFormulaOperand(operand)
+    );
+  }
+
+  private isValidConditionalFormatTextOperand(operand: ConditionalFormatTextOperand): boolean {
+    if (typeof operand === "string") return operand.trim().length > 0;
+    return (
+      this.isConditionalFormatFormulaOperand(operand)
+      && this.isValidConditionalFormatFormulaOperand(operand)
+    );
+  }
+
   private isValidConditionalFormatCondition(condition: ConditionalFormatCondition): boolean {
     switch (condition.type) {
       case "cellValue":
-        if (!Number.isFinite(condition.value)) return false;
+        if (!this.isValidConditionalFormatNumberOperand(condition.value)) return false;
         if (condition.operator === "between" || condition.operator === "notBetween") {
-          return Number.isFinite(condition.value2);
+          return this.isValidConditionalFormatNumberOperand(condition.value2);
         }
         return true;
       case "text":
-        return condition.value.trim().length > 0;
+        return this.isValidConditionalFormatTextOperand(condition.value);
       case "blank":
         return condition.operator === "blank" || condition.operator === "nonBlank";
+      case "formula":
+        return condition.formula.trim().length > 0;
+      case "date":
+        switch (condition.operator) {
+          case "today":
+          case "yesterday":
+          case "tomorrow":
+            return true;
+          default:
+            return this.isValidConditionalFormatNumberOperand(condition.value);
+        }
     }
   }
 

@@ -3,21 +3,51 @@ import type {
   CellCoord,
   CellData,
   CellFormat,
+  CellRef,
   ConditionalFormatBlankOperator,
   ConditionalFormatCellValueOperator,
   ConditionalFormatCondition,
+  ConditionalFormatDateOperator,
+  ConditionalFormatFormulaOperand,
+  ConditionalFormatNumberOperand,
   ConditionalFormatRule,
   ConditionalFormatTextOperator,
+  ConditionalFormatTextOperand,
+  NamedRange,
   Worksheet,
 } from "./core/types";
-import { isError } from "./core/errors";
+import { SpreadsheetError, ErrorType, isError } from "./core/errors";
 import {
   cloneCellFormat,
   mergeCellFormats,
   normalizeCellFormat,
 } from "./cell-format";
 import { normalizeBounds } from "./merge-model";
-import { isNumericValue, numericToApproxNumber } from "./numeric";
+import {
+  isNumericValue,
+  numberBackend,
+  numericToApproxNumber,
+  type NumericBackend,
+} from "./numeric";
+import {
+  buildDateSerialFromDate,
+  type DateOrderPreference,
+} from "./temporal";
+import type { ASTNode } from "./formula/ast";
+import {
+  coerceScalarToNumeric,
+  coerceScalarToText,
+  isTruthyValue,
+} from "./formula/coercion";
+import { evaluate, type EvalContext } from "./formula/evaluator";
+import { getFormulaExpression, normalizeFormulaInput } from "./formula/input";
+import { parse } from "./formula/parser";
+import { materializeFormulaResult, type FormulaResult } from "./formula/reference-value";
+import { tokenize } from "./formula/tokenizer";
+import {
+  normalizeNamedRangeKey,
+  resolveNamedRangeFormulaResult,
+} from "./named-ranges";
 
 export interface ConditionalFormatRuleInput {
   id?: string;
@@ -26,6 +56,18 @@ export interface ConditionalFormatRuleInput {
   stopIfTrue?: boolean;
   condition: ConditionalFormatCondition;
   format: Partial<CellFormat>;
+}
+
+export interface ConditionalFormatEvaluationOptions {
+  sheets?: Record<string, Worksheet>;
+  sheetOrder?: string[];
+  namedRanges?: Record<string, NamedRange>;
+  numeric?: NumericBackend;
+  locale?: string;
+  dateOrderPreference?: DateOrderPreference;
+  decimalSeparator?: string;
+  thousandsSeparator?: string;
+  now?: Date;
 }
 
 const CONDITIONAL_FORMAT_KEYS: Array<keyof CellFormat> = [
@@ -65,7 +107,105 @@ const BLANK_OPERATORS = new Set<ConditionalFormatBlankOperator>([
   "blank",
   "nonBlank",
 ]);
+const DATE_OPERATORS = new Set<ConditionalFormatDateOperator>([
+  "dateIs",
+  "dateBefore",
+  "dateOnOrBefore",
+  "dateAfter",
+  "dateOnOrAfter",
+  "today",
+  "yesterday",
+  "tomorrow",
+]);
 const NUMBER_COMPARISON_EPSILON = 1e-9;
+
+function normalizeFormulaRuleInput(formula: string): string | null {
+  const trimmed = formula.trim();
+  if (trimmed.length === 0) return null;
+
+  const normalized = normalizeFormulaInput(
+    trimmed.startsWith("=") || trimmed.startsWith("+") ? trimmed : `=${trimmed}`,
+  );
+  const expression = getFormulaExpression(normalized);
+  if (!expression?.trim()) return null;
+
+  try {
+    parse(tokenize(expression));
+  } catch {
+    return null;
+  }
+
+  return normalized;
+}
+
+function isFormulaOperand(operand: unknown): operand is ConditionalFormatFormulaOperand {
+  return (
+    typeof operand === "object"
+    && operand !== null
+    && (operand as { kind?: unknown }).kind === "formula"
+    && typeof (operand as { formula?: unknown }).formula === "string"
+  );
+}
+
+function cloneNumberOperand(
+  operand: ConditionalFormatNumberOperand,
+): ConditionalFormatNumberOperand {
+  return isFormulaOperand(operand)
+    ? { kind: "formula", formula: operand.formula }
+    : operand;
+}
+
+function cloneTextOperand(
+  operand: ConditionalFormatTextOperand,
+): ConditionalFormatTextOperand {
+  return isFormulaOperand(operand)
+    ? { kind: "formula", formula: operand.formula }
+    : operand;
+}
+
+function normalizeFormulaOperand(
+  operand: ConditionalFormatFormulaOperand,
+): ConditionalFormatFormulaOperand | null {
+  const formula = normalizeFormulaRuleInput(operand.formula);
+  return formula ? { kind: "formula", formula } : null;
+}
+
+function normalizeNumberOperand(
+  operand: ConditionalFormatNumberOperand,
+): ConditionalFormatNumberOperand | null {
+  if (typeof operand === "number") {
+    return Number.isFinite(operand) ? operand : null;
+  }
+
+  if (isFormulaOperand(operand)) {
+    return normalizeFormulaOperand(operand);
+  }
+
+  return null;
+}
+
+function normalizeDateOperand(
+  operand: ConditionalFormatNumberOperand,
+): ConditionalFormatNumberOperand | null {
+  const normalized = normalizeNumberOperand(operand);
+  if (normalized === null) return null;
+  return typeof normalized === "number" ? Math.floor(normalized) : normalized;
+}
+
+function normalizeTextOperand(
+  operand: ConditionalFormatTextOperand,
+): ConditionalFormatTextOperand | null {
+  if (typeof operand === "string") {
+    const value = operand.trim();
+    return value.length > 0 ? value : null;
+  }
+
+  if (isFormulaOperand(operand)) {
+    return normalizeFormulaOperand(operand);
+  }
+
+  return null;
+}
 
 function cloneCondition(condition: ConditionalFormatCondition): ConditionalFormatCondition {
   switch (condition.type) {
@@ -76,14 +216,14 @@ function cloneCondition(condition: ConditionalFormatCondition): ConditionalForma
           return {
             type: "cellValue",
             operator: condition.operator,
-            value: condition.value,
-            value2: condition.value2,
+            value: cloneNumberOperand(condition.value),
+            value2: cloneNumberOperand(condition.value2),
           };
         default:
           return {
             type: "cellValue",
             operator: condition.operator,
-            value: condition.value,
+            value: cloneNumberOperand(condition.value),
           };
       }
     }
@@ -91,13 +231,34 @@ function cloneCondition(condition: ConditionalFormatCondition): ConditionalForma
       return {
         type: "text",
         operator: condition.operator,
-        value: condition.value,
+        value: cloneTextOperand(condition.value),
       };
     case "blank":
       return {
         type: "blank",
         operator: condition.operator,
       };
+    case "formula":
+      return {
+        type: "formula",
+        formula: condition.formula,
+      };
+    case "date":
+      switch (condition.operator) {
+        case "today":
+        case "yesterday":
+        case "tomorrow":
+          return {
+            type: "date",
+            operator: condition.operator,
+          };
+        default:
+          return {
+            type: "date",
+            operator: condition.operator,
+            value: cloneNumberOperand(condition.value),
+          };
+      }
   }
 }
 
@@ -107,32 +268,42 @@ function normalizeCondition(
   switch (condition.type) {
     case "cellValue": {
       if (!CELL_VALUE_OPERATORS.has(condition.operator)) return null;
-      if (!Number.isFinite(condition.value)) return null;
+      const value = normalizeNumberOperand(condition.value);
+      if (value === null) return null;
       switch (condition.operator) {
         case "between":
         case "notBetween": {
-          if (!Number.isFinite(condition.value2)) return null;
-          const low = Math.min(condition.value, condition.value2);
-          const high = Math.max(condition.value, condition.value2);
+          const value2 = normalizeNumberOperand(condition.value2);
+          if (value2 === null) return null;
+          if (typeof value === "number" && typeof value2 === "number") {
+            const low = Math.min(value, value2);
+            const high = Math.max(value, value2);
+            return {
+              type: "cellValue",
+              operator: condition.operator,
+              value: low,
+              value2: high,
+            };
+          }
           return {
             type: "cellValue",
             operator: condition.operator,
-            value: low,
-            value2: high,
+            value,
+            value2,
           };
         }
         default:
           return {
             type: "cellValue",
             operator: condition.operator,
-            value: condition.value,
+            value,
           };
       }
     }
     case "text": {
       if (!TEXT_OPERATORS.has(condition.operator)) return null;
-      const value = condition.value.trim();
-      if (value.length === 0) return null;
+      const value = normalizeTextOperand(condition.value);
+      if (value === null) return null;
       return {
         type: "text",
         operator: condition.operator,
@@ -145,6 +316,40 @@ function normalizeCondition(
         type: "blank",
         operator: condition.operator,
       };
+    case "formula": {
+      const formula = normalizeFormulaRuleInput(condition.formula);
+      if (!formula) return null;
+      return {
+        type: "formula",
+        formula,
+      };
+    }
+    case "date": {
+      if (!DATE_OPERATORS.has(condition.operator)) return null;
+      switch (condition.operator) {
+        case "today":
+        case "yesterday":
+        case "tomorrow":
+          return {
+            type: "date",
+            operator: condition.operator,
+          };
+        case "dateIs":
+        case "dateBefore":
+        case "dateOnOrBefore":
+        case "dateAfter":
+        case "dateOnOrAfter":
+        {
+          const value = normalizeDateOperand(condition.value);
+          if (value === null) return null;
+          return {
+            type: "date",
+            operator: condition.operator,
+            value,
+          };
+        }
+      }
+    }
   }
 }
 
@@ -266,10 +471,319 @@ function cellHasComparableContent(cell: CellData | undefined): boolean {
   return cellValueToComparableText(cell).length > 0;
 }
 
+function cellValueToComparableDateSerial(cell: CellData | undefined): number | null {
+  const numeric = cellValueToComparableNumber(cell);
+  return numeric === null ? null : Math.floor(numeric);
+}
+
+function getRelativeDateSerial(
+  operator: Extract<ConditionalFormatDateOperator, "today" | "yesterday" | "tomorrow">,
+  now: Date,
+): number {
+  const today = buildDateSerialFromDate(now);
+  switch (operator) {
+    case "yesterday":
+      return today - 1;
+    case "tomorrow":
+      return today + 1;
+    case "today":
+      return today;
+  }
+}
+
+function evaluateDateCondition(
+  condition: Extract<ConditionalFormatCondition, { type: "date" }>,
+  cell: CellData | undefined,
+  rule: ConditionalFormatRule,
+  sheet: Worksheet,
+  coord: CellCoord,
+  options: ConditionalFormatEvaluationOptions,
+): boolean {
+  const cellDate = cellValueToComparableDateSerial(cell);
+  if (cellDate === null) return false;
+
+  switch (condition.operator) {
+    case "dateIs":
+    case "dateBefore":
+    case "dateOnOrBefore":
+    case "dateAfter":
+    case "dateOnOrAfter":
+    {
+      const operand = evaluateNumberOperand(condition.value, rule, sheet, coord, options);
+      if (operand === null) return false;
+      const targetDate = Math.floor(operand);
+      switch (condition.operator) {
+        case "dateIs":
+          return cellDate === targetDate;
+        case "dateBefore":
+          return cellDate < targetDate;
+        case "dateOnOrBefore":
+          return cellDate <= targetDate;
+        case "dateAfter":
+          return cellDate > targetDate;
+        case "dateOnOrAfter":
+          return cellDate >= targetDate;
+      }
+    }
+    case "today":
+    case "yesterday":
+    case "tomorrow":
+      return cellDate === getRelativeDateSerial(condition.operator, options.now ?? new Date());
+  }
+
+  return false;
+}
+
+function shiftFormulaRef(ref: CellRef, rowOffset: number, colOffset: number): CellRef {
+  return {
+    ...ref,
+    row: ref.absRow ? ref.row : ref.row + rowOffset,
+    col: ref.absCol ? ref.col : ref.col + colOffset,
+  };
+}
+
+function shiftFormulaAst(node: ASTNode, rowOffset: number, colOffset: number): ASTNode {
+  switch (node.type) {
+    case "cellRef":
+      return {
+        ...node,
+        ref: shiftFormulaRef(node.ref, rowOffset, colOffset),
+      };
+    case "range":
+      return {
+        ...node,
+        start: shiftFormulaRef(node.start, rowOffset, colOffset),
+        end: shiftFormulaRef(node.end, rowOffset, colOffset),
+      };
+    case "referenceRange":
+      return {
+        ...node,
+        start: shiftFormulaRef(node.start, rowOffset, colOffset),
+        end: shiftFormulaAst(node.end, rowOffset, colOffset),
+      };
+    case "binaryOp":
+      return {
+        ...node,
+        left: shiftFormulaAst(node.left, rowOffset, colOffset),
+        right: shiftFormulaAst(node.right, rowOffset, colOffset),
+      };
+    case "unaryOp":
+    case "postfixOp":
+      return {
+        ...node,
+        operand: shiftFormulaAst(node.operand, rowOffset, colOffset),
+      };
+    case "functionCall":
+      return {
+        ...node,
+        args: node.args.map((arg) => shiftFormulaAst(arg, rowOffset, colOffset)),
+      };
+    case "call":
+      return {
+        ...node,
+        callee: shiftFormulaAst(node.callee, rowOffset, colOffset),
+        args: node.args.map((arg) => shiftFormulaAst(arg, rowOffset, colOffset)),
+      };
+    case "arrayConstant":
+      return {
+        ...node,
+        rows: node.rows.map((row) =>
+          row.map((element) => shiftFormulaAst(element, rowOffset, colOffset))),
+      };
+    case "number":
+    case "string":
+    case "boolean":
+    case "error":
+    case "omitted":
+    case "name":
+      return node;
+  }
+}
+
+function getFormulaRuleAnchor(rule: ConditionalFormatRule): CellCoord {
+  const firstRange = rule.ranges[0];
+  if (!firstRange) return { row: 0, col: 0 };
+  return normalizeBounds(firstRange).topLeft;
+}
+
+function buildFormulaSheetMaps(
+  sheet: Worksheet,
+  options: ConditionalFormatEvaluationOptions,
+): {
+  sheets: Record<string, Worksheet>;
+  sheetIdToName: Record<string, string>;
+  sheetNameToId: Record<string, string>;
+} {
+  const sheets = options.sheets ?? { [sheet.id]: sheet };
+  const sheetOrder = options.sheetOrder ?? [sheet.id];
+  const sheetIdToName: Record<string, string> = {};
+  const sheetNameToId: Record<string, string> = {};
+
+  for (const sheetId of sheetOrder) {
+    const targetSheet = sheets[sheetId];
+    if (!targetSheet) continue;
+    sheetIdToName[sheetId] = targetSheet.name;
+    sheetNameToId[targetSheet.name] = sheetId;
+    sheetNameToId[sheetId] = sheetId;
+  }
+
+  return { sheets, sheetIdToName, sheetNameToId };
+}
+
+function buildConditionalFormulaEvalContext(
+  sheet: Worksheet,
+  coord: CellCoord,
+  options: ConditionalFormatEvaluationOptions,
+): EvalContext {
+  const { sheets, sheetIdToName, sheetNameToId } = buildFormulaSheetMaps(sheet, options);
+  const namedRanges = options.namedRanges ?? {};
+  const numeric = options.numeric ?? numberBackend;
+  const currentSheetName = sheetIdToName[sheet.id] ?? sheet.name;
+  const evaluationNow = options.now ?? new Date();
+
+  const ctx: EvalContext = {
+    currentSheet: currentSheetName,
+    currentCell: coord,
+    numeric,
+    locale: options.locale,
+    dateOrderPreference: options.dateOrderPreference ?? "browser",
+    decimalSeparator: options.decimalSeparator,
+    thousandsSeparator: options.thousandsSeparator,
+    now: evaluationNow,
+    resolveDefinedName(name: string) {
+      return resolveNamedRangeFormulaResult(
+        namedRanges[normalizeNamedRangeKey(name)],
+        sheets,
+        (sheetName, startRow, startCol, endRow, endCol) =>
+          ctx.getRangeValues(sheetName, startRow, startCol, endRow, endCol),
+      );
+    },
+    getCellValue(sheetName: string, row: number, col: number) {
+      const sheetId = sheetNameToId[sheetName] ?? sheetName;
+      const targetSheet = sheets[sheetId];
+      if (!targetSheet || row < 0 || col < 0) return new SpreadsheetError(ErrorType.REF);
+      const cell = targetSheet.cells[cellKey(row, col)];
+      return cell?.value ?? null;
+    },
+    getCellInput(sheetName: string, row: number, col: number) {
+      const sheetId = sheetNameToId[sheetName] ?? sheetName;
+      const targetSheet = sheets[sheetId];
+      if (!targetSheet || row < 0 || col < 0) return null;
+      const cell = targetSheet.cells[cellKey(row, col)];
+      return cell?.input ?? null;
+    },
+    isRowFiltered(sheetName: string, row: number) {
+      const sheetId = sheetNameToId[sheetName] ?? sheetName;
+      return !!sheets[sheetId]?.filteredRows?.[row];
+    },
+    isRowManuallyHidden(sheetName: string, row: number) {
+      const sheetId = sheetNameToId[sheetName] ?? sheetName;
+      return !!sheets[sheetId]?.hiddenRows?.[row];
+    },
+    getRangeValues(sheetName: string, startRow: number, startCol: number, endRow: number, endCol: number) {
+      const sheetId = sheetNameToId[sheetName] ?? sheetName;
+      const targetSheet = sheets[sheetId];
+      if (!targetSheet || startRow < 0 || startCol < 0 || endRow < 0 || endCol < 0) return [];
+      const result: CellData["value"][][] = [];
+      for (let row = startRow; row <= endRow; row++) {
+        const values: CellData["value"][] = [];
+        for (let col = startCol; col <= endCol; col++) {
+          const cell = targetSheet.cells[cellKey(row, col)];
+          values.push(cell?.value ?? null);
+        }
+        result.push(values);
+      }
+      return result;
+    },
+  };
+
+  return ctx;
+}
+
+function evaluateConditionalFormula(
+  formula: string,
+  rule: ConditionalFormatRule,
+  sheet: Worksheet,
+  coord: CellCoord,
+  options: ConditionalFormatEvaluationOptions,
+): FormulaResult | null {
+  const expression = getFormulaExpression(formula);
+  if (!expression) return null;
+
+  let ast: ASTNode;
+  try {
+    ast = parse(tokenize(expression));
+  } catch {
+    return null;
+  }
+
+  const anchor = getFormulaRuleAnchor(rule);
+  const shiftedAst = shiftFormulaAst(ast, coord.row - anchor.row, coord.col - anchor.col);
+  return evaluate(shiftedAst, buildConditionalFormulaEvalContext(sheet, coord, options));
+}
+
+function evaluateFormulaCondition(
+  rule: ConditionalFormatRule,
+  sheet: Worksheet,
+  coord: CellCoord,
+  options: ConditionalFormatEvaluationOptions,
+): boolean {
+  const result = evaluateConditionalFormula(
+    rule.condition.type === "formula" ? rule.condition.formula : "",
+    rule,
+    sheet,
+    coord,
+    options,
+  );
+  if (result === null || isError(result)) return false;
+  return isTruthyValue(result, options.numeric ?? numberBackend);
+}
+
+function evaluateFormulaOperandScalar(
+  operand: ConditionalFormatFormulaOperand,
+  rule: ConditionalFormatRule,
+  sheet: Worksheet,
+  coord: CellCoord,
+  options: ConditionalFormatEvaluationOptions,
+): CellData["value"] | undefined {
+  const result = evaluateConditionalFormula(operand.formula, rule, sheet, coord, options);
+  if (result === null) return undefined;
+  const scalar = materializeFormulaResult(result);
+  return isError(scalar) ? undefined : scalar;
+}
+
+function evaluateNumberOperand(
+  operand: ConditionalFormatNumberOperand,
+  rule: ConditionalFormatRule,
+  sheet: Worksheet,
+  coord: CellCoord,
+  options: ConditionalFormatEvaluationOptions,
+): number | null {
+  if (typeof operand === "number") return Number.isFinite(operand) ? operand : null;
+  const scalar = evaluateFormulaOperandScalar(operand, rule, sheet, coord, options);
+  if (scalar === undefined) return null;
+  const numeric = coerceScalarToNumeric(scalar, options.numeric ?? numberBackend);
+  return isError(numeric) ? null : numericToApproxNumber(numeric);
+}
+
+function evaluateTextOperand(
+  operand: ConditionalFormatTextOperand,
+  rule: ConditionalFormatRule,
+  sheet: Worksheet,
+  coord: CellCoord,
+  options: ConditionalFormatEvaluationOptions,
+): string | null {
+  if (typeof operand === "string") return operand;
+  const scalar = evaluateFormulaOperandScalar(operand, rule, sheet, coord, options);
+  if (scalar === undefined) return null;
+  return coerceScalarToText(scalar, options.numeric ?? numberBackend);
+}
+
 export function evaluateConditionalFormatRule(
   rule: ConditionalFormatRule,
   sheet: Worksheet,
   coord: CellCoord,
+  options: ConditionalFormatEvaluationOptions = {},
 ): boolean {
   if (!isCoordInConditionalFormatRule(rule, coord)) return false;
 
@@ -278,28 +792,42 @@ export function evaluateConditionalFormatRule(
     case "cellValue": {
       const numeric = cellValueToComparableNumber(cell);
       if (numeric === null) return false;
+      const value = evaluateNumberOperand(rule.condition.value, rule, sheet, coord, options);
+      if (value === null) return false;
       switch (rule.condition.operator) {
         case "greaterThan":
-          return numeric > rule.condition.value;
+          return numeric > value;
         case "greaterThanOrEqual":
-          return numeric >= rule.condition.value;
+          return numeric >= value;
         case "lessThan":
-          return numeric < rule.condition.value;
+          return numeric < value;
         case "lessThanOrEqual":
-          return numeric <= rule.condition.value;
+          return numeric <= value;
         case "equalTo":
-          return Math.abs(numeric - rule.condition.value) <= NUMBER_COMPARISON_EPSILON;
+          return Math.abs(numeric - value) <= NUMBER_COMPARISON_EPSILON;
         case "notEqualTo":
-          return Math.abs(numeric - rule.condition.value) > NUMBER_COMPARISON_EPSILON;
-        case "between":
-          return numeric >= rule.condition.value && numeric <= rule.condition.value2;
-        case "notBetween":
-          return numeric < rule.condition.value || numeric > rule.condition.value2;
+          return Math.abs(numeric - value) > NUMBER_COMPARISON_EPSILON;
+        case "between": {
+          const value2 = evaluateNumberOperand(rule.condition.value2, rule, sheet, coord, options);
+          if (value2 === null) return false;
+          const low = Math.min(value, value2);
+          const high = Math.max(value, value2);
+          return numeric >= low && numeric <= high;
+        }
+        case "notBetween": {
+          const value2 = evaluateNumberOperand(rule.condition.value2, rule, sheet, coord, options);
+          if (value2 === null) return false;
+          const low = Math.min(value, value2);
+          const high = Math.max(value, value2);
+          return numeric < low || numeric > high;
+        }
       }
     }
     case "text": {
       const text = cellValueToComparableText(cell).toLowerCase();
-      const value = rule.condition.value.toLowerCase();
+      const operand = evaluateTextOperand(rule.condition.value, rule, sheet, coord, options);
+      if (operand === null) return false;
+      const value = operand.toLowerCase();
       switch (rule.condition.operator) {
         case "contains":
           return text.includes(value);
@@ -320,12 +848,17 @@ export function evaluateConditionalFormatRule(
         case "nonBlank":
           return cellHasComparableContent(cell);
       }
+    case "formula":
+      return evaluateFormulaCondition(rule, sheet, coord, options);
+    case "date":
+      return evaluateDateCondition(rule.condition, cell, rule, sheet, coord, options);
   }
 }
 
 export function getConditionalFormatPatch(
   sheet: Worksheet | undefined,
   coord: CellCoord,
+  options: ConditionalFormatEvaluationOptions = {},
 ): CellFormat | undefined {
   if (!sheet?.conditionalFormats?.length) return undefined;
 
@@ -333,7 +866,7 @@ export function getConditionalFormatPatch(
   const assignedKeys = new Set<keyof CellFormat>();
 
   for (const rule of normalizeConditionalFormatRules(sheet.conditionalFormats)) {
-    if (!evaluateConditionalFormatRule(rule, sheet, coord)) continue;
+    if (!evaluateConditionalFormatRule(rule, sheet, coord, options)) continue;
 
     for (const key of CONDITIONAL_FORMAT_KEYS) {
       if (assignedKeys.has(key)) continue;
@@ -353,19 +886,21 @@ export function getEffectiveCellFormat(
   sheet: Worksheet | undefined,
   coord: CellCoord,
   baseFormat?: CellFormat,
+  options: ConditionalFormatEvaluationOptions = {},
 ): CellFormat | undefined {
   return mergeCellFormats(
     baseFormat,
-    getConditionalFormatPatch(sheet, coord),
+    getConditionalFormatPatch(sheet, coord, options),
   );
 }
 
 export function getEffectiveCellData(
   sheet: Worksheet | undefined,
   coord: CellCoord,
+  options: ConditionalFormatEvaluationOptions = {},
 ): CellData | undefined {
   const cell = sheet?.cells[cellKey(coord.row, coord.col)];
-  const format = getEffectiveCellFormat(sheet, coord, cell?.format);
+  const format = getEffectiveCellFormat(sheet, coord, cell?.format, options);
 
   if (!cell) {
     return format ? { input: "", value: null, format } : undefined;

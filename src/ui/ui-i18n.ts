@@ -161,12 +161,25 @@ export type UiMessageKey =
   | "conditionalFormat.textEqualTo"
   | "conditionalFormat.blank"
   | "conditionalFormat.nonBlank"
+  | "conditionalFormat.customFormula"
+  | "conditionalFormat.dateIs"
+  | "conditionalFormat.dateBefore"
+  | "conditionalFormat.dateOnOrBefore"
+  | "conditionalFormat.dateAfter"
+  | "conditionalFormat.dateOnOrAfter"
+  | "conditionalFormat.today"
+  | "conditionalFormat.yesterday"
+  | "conditionalFormat.tomorrow"
   | "conditionalFormat.numberRules"
   | "conditionalFormat.textRules"
+  | "conditionalFormat.dateRules"
   | "conditionalFormat.blankRules"
+  | "conditionalFormat.formulaRules"
   | "conditionalFormat.threshold"
   | "conditionalFormat.threshold2"
   | "conditionalFormat.textValue"
+  | "conditionalFormat.dateValue"
+  | "conditionalFormat.formulaValue"
   | "conditionalFormat.fillColor"
   | "conditionalFormat.textColor"
   | "conditionalFormat.preview"
@@ -195,6 +208,15 @@ export type UiMessageKey =
   | "conditionalFormat.ruleSummary.textEqualTo"
   | "conditionalFormat.ruleSummary.blank"
   | "conditionalFormat.ruleSummary.nonBlank"
+  | "conditionalFormat.ruleSummary.customFormula"
+  | "conditionalFormat.ruleSummary.dateIs"
+  | "conditionalFormat.ruleSummary.dateBefore"
+  | "conditionalFormat.ruleSummary.dateOnOrBefore"
+  | "conditionalFormat.ruleSummary.dateAfter"
+  | "conditionalFormat.ruleSummary.dateOnOrAfter"
+  | "conditionalFormat.ruleSummary.today"
+  | "conditionalFormat.ruleSummary.yesterday"
+  | "conditionalFormat.ruleSummary.tomorrow"
   | "conditionalFormat.rangeLabel"
   | "conditionalFormat.editRuleAction"
   | "conditionalFormat.deleteRuleAction"
@@ -447,12 +469,25 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.textEqualTo": "Text is exactly",
     "conditionalFormat.blank": "Is empty",
     "conditionalFormat.nonBlank": "Is not empty",
+    "conditionalFormat.customFormula": "Custom formula is",
+    "conditionalFormat.dateIs": "Date is",
+    "conditionalFormat.dateBefore": "Date is before",
+    "conditionalFormat.dateOnOrBefore": "Date is on or before",
+    "conditionalFormat.dateAfter": "Date is after",
+    "conditionalFormat.dateOnOrAfter": "Date is on or after",
+    "conditionalFormat.today": "Date is today",
+    "conditionalFormat.yesterday": "Date is yesterday",
+    "conditionalFormat.tomorrow": "Date is tomorrow",
     "conditionalFormat.numberRules": "Numbers",
     "conditionalFormat.textRules": "Text",
+    "conditionalFormat.dateRules": "Dates",
     "conditionalFormat.blankRules": "Empty cells",
+    "conditionalFormat.formulaRules": "Formula",
     "conditionalFormat.threshold": "Threshold",
     "conditionalFormat.threshold2": "Second threshold",
     "conditionalFormat.textValue": "Text",
+    "conditionalFormat.dateValue": "Date",
+    "conditionalFormat.formulaValue": "Formula",
     "conditionalFormat.fillColor": "Fill color",
     "conditionalFormat.textColor": "Text color",
     "conditionalFormat.preview": "Preview",
@@ -481,6 +516,15 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.ruleSummary.textEqualTo": "Text is exactly {{value}}",
     "conditionalFormat.ruleSummary.blank": "Is empty",
     "conditionalFormat.ruleSummary.nonBlank": "Is not empty",
+    "conditionalFormat.ruleSummary.customFormula": "Formula {{formula}}",
+    "conditionalFormat.ruleSummary.dateIs": "Date is {{value}}",
+    "conditionalFormat.ruleSummary.dateBefore": "Date before {{value}}",
+    "conditionalFormat.ruleSummary.dateOnOrBefore": "Date on or before {{value}}",
+    "conditionalFormat.ruleSummary.dateAfter": "Date after {{value}}",
+    "conditionalFormat.ruleSummary.dateOnOrAfter": "Date on or after {{value}}",
+    "conditionalFormat.ruleSummary.today": "Date is today",
+    "conditionalFormat.ruleSummary.yesterday": "Date is yesterday",
+    "conditionalFormat.ruleSummary.tomorrow": "Date is tomorrow",
     "conditionalFormat.rangeLabel": "Range {{range}}",
     "conditionalFormat.editRuleAction": "Edit rule {{summary}}",
     "conditionalFormat.deleteRuleAction": "Delete rule {{summary}}",
@@ -730,12 +774,25 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.textEqualTo": "Le texte est exactement",
     "conditionalFormat.blank": "Est vide",
     "conditionalFormat.nonBlank": "N'est pas vide",
+    "conditionalFormat.customFormula": "La formule personnalisée est",
+    "conditionalFormat.dateIs": "La date est",
+    "conditionalFormat.dateBefore": "La date est avant",
+    "conditionalFormat.dateOnOrBefore": "La date est le ou avant",
+    "conditionalFormat.dateAfter": "La date est après",
+    "conditionalFormat.dateOnOrAfter": "La date est le ou après",
+    "conditionalFormat.today": "La date est aujourd'hui",
+    "conditionalFormat.yesterday": "La date est hier",
+    "conditionalFormat.tomorrow": "La date est demain",
     "conditionalFormat.numberRules": "Nombres",
     "conditionalFormat.textRules": "Texte",
+    "conditionalFormat.dateRules": "Dates",
     "conditionalFormat.blankRules": "Cellules vides",
+    "conditionalFormat.formulaRules": "Formule",
     "conditionalFormat.threshold": "Seuil",
     "conditionalFormat.threshold2": "Second seuil",
     "conditionalFormat.textValue": "Texte",
+    "conditionalFormat.dateValue": "Date",
+    "conditionalFormat.formulaValue": "Formule",
     "conditionalFormat.fillColor": "Couleur de remplissage",
     "conditionalFormat.textColor": "Couleur du texte",
     "conditionalFormat.preview": "Aperçu",
@@ -764,6 +821,15 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.ruleSummary.textEqualTo": "Le texte est exactement {{value}}",
     "conditionalFormat.ruleSummary.blank": "Est vide",
     "conditionalFormat.ruleSummary.nonBlank": "N'est pas vide",
+    "conditionalFormat.ruleSummary.customFormula": "Formule {{formula}}",
+    "conditionalFormat.ruleSummary.dateIs": "La date est {{value}}",
+    "conditionalFormat.ruleSummary.dateBefore": "Date avant {{value}}",
+    "conditionalFormat.ruleSummary.dateOnOrBefore": "Date le ou avant {{value}}",
+    "conditionalFormat.ruleSummary.dateAfter": "Date après {{value}}",
+    "conditionalFormat.ruleSummary.dateOnOrAfter": "Date le ou après {{value}}",
+    "conditionalFormat.ruleSummary.today": "La date est aujourd'hui",
+    "conditionalFormat.ruleSummary.yesterday": "La date est hier",
+    "conditionalFormat.ruleSummary.tomorrow": "La date est demain",
     "conditionalFormat.rangeLabel": "Plage {{range}}",
     "conditionalFormat.editRuleAction": "Modifier la règle {{summary}}",
     "conditionalFormat.deleteRuleAction": "Supprimer la règle {{summary}}",
