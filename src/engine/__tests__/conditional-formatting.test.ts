@@ -6,6 +6,7 @@ import {
 } from "../SpreadsheetEngine";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 import { getEffectiveCellFormat } from "../conditional-formatting";
+import type { ConditionalFormatCondition } from "../core/types";
 
 function createHarness(options: ConstructorParameters<typeof SpreadsheetEngine>[0] = {}) {
   const engine = new SpreadsheetEngine({
@@ -74,6 +75,112 @@ describe("conditional formatting", () => {
     expect(engine.getState().sheets[sheetId].conditionalFormats ?? []).toEqual([]);
     expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBeUndefined();
     session.redo();
+    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#fce8e6");
+  });
+
+  it("evaluates cell-value comparison operators", () => {
+    const cases: Array<{
+      condition: ConditionalFormatCondition;
+      expected: boolean;
+      name: string;
+    }> = [
+      {
+        name: "greater than",
+        condition: { type: "cellValue", operator: "greaterThan", value: 4 },
+        expected: true,
+      },
+      {
+        name: "greater than false",
+        condition: { type: "cellValue", operator: "greaterThan", value: 5 },
+        expected: false,
+      },
+      {
+        name: "greater than or equal",
+        condition: { type: "cellValue", operator: "greaterThanOrEqual", value: 5 },
+        expected: true,
+      },
+      {
+        name: "less than",
+        condition: { type: "cellValue", operator: "lessThan", value: 6 },
+        expected: true,
+      },
+      {
+        name: "less than false",
+        condition: { type: "cellValue", operator: "lessThan", value: 5 },
+        expected: false,
+      },
+      {
+        name: "less than or equal",
+        condition: { type: "cellValue", operator: "lessThanOrEqual", value: 5 },
+        expected: true,
+      },
+      {
+        name: "equal to",
+        condition: { type: "cellValue", operator: "equalTo", value: 5 },
+        expected: true,
+      },
+      {
+        name: "not equal to",
+        condition: { type: "cellValue", operator: "notEqualTo", value: 4 },
+        expected: true,
+      },
+      {
+        name: "not equal to false",
+        condition: { type: "cellValue", operator: "notEqualTo", value: 5 },
+        expected: false,
+      },
+      {
+        name: "between",
+        condition: { type: "cellValue", operator: "between", value: 4, value2: 6 },
+        expected: true,
+      },
+      {
+        name: "between false",
+        condition: { type: "cellValue", operator: "between", value: 6, value2: 8 },
+        expected: false,
+      },
+      {
+        name: "not between",
+        condition: { type: "cellValue", operator: "notBetween", value: 6, value2: 8 },
+        expected: true,
+      },
+      {
+        name: "not between false",
+        condition: { type: "cellValue", operator: "notBetween", value: 4, value2: 6 },
+        expected: false,
+      },
+    ];
+
+    for (const { condition, expected, name } of cases) {
+      const { engine, session } = createHarness();
+      const sheetId = activeSheetId(session);
+
+      engine.setCellInput(sheetId, 0, 0, "5");
+      session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      expect(session.addCellValueConditionalFormatRule(condition, { bgColor: "#fce8e6" })).toBe(true);
+      expect(effectiveFormat(engine, session, 0, 0)?.bgColor, name).toBe(
+        expected ? "#fce8e6" : undefined,
+      );
+    }
+  });
+
+  it("normalizes between bounds in conditional format rules", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "7");
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    expect(session.addCellValueConditionalFormatRule(
+      { type: "cellValue", operator: "between", value: 10, value2: 5 },
+      { bgColor: "#fce8e6" },
+    )).toBe(true);
+
+    expect(engine.getState().sheets[sheetId].conditionalFormats?.[0]?.condition).toEqual({
+      type: "cellValue",
+      operator: "between",
+      value: 5,
+      value2: 10,
+    });
     expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#fce8e6");
   });
 

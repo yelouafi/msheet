@@ -145,8 +145,17 @@ export type UiMessageKey =
   | "conditionalFormat.rule"
   | "conditionalFormat.applyToRange"
   | "conditionalFormat.invalidRange"
+  | "conditionalFormat.operator"
   | "conditionalFormat.greaterThan"
+  | "conditionalFormat.greaterThanOrEqual"
+  | "conditionalFormat.lessThan"
+  | "conditionalFormat.lessThanOrEqual"
+  | "conditionalFormat.equalTo"
+  | "conditionalFormat.notEqualTo"
+  | "conditionalFormat.between"
+  | "conditionalFormat.notBetween"
   | "conditionalFormat.threshold"
+  | "conditionalFormat.threshold2"
   | "conditionalFormat.fillColor"
   | "conditionalFormat.textColor"
   | "conditionalFormat.preview"
@@ -160,6 +169,14 @@ export type UiMessageKey =
   | "conditionalFormat.saveRule"
   | "conditionalFormat.cancelEdit"
   | "conditionalFormat.ruleSummary"
+  | "conditionalFormat.ruleSummary.greaterThan"
+  | "conditionalFormat.ruleSummary.greaterThanOrEqual"
+  | "conditionalFormat.ruleSummary.lessThan"
+  | "conditionalFormat.ruleSummary.lessThanOrEqual"
+  | "conditionalFormat.ruleSummary.equalTo"
+  | "conditionalFormat.ruleSummary.notEqualTo"
+  | "conditionalFormat.ruleSummary.between"
+  | "conditionalFormat.ruleSummary.notBetween"
   | "conditionalFormat.rangeLabel"
   | "conditionalFormat.editRuleAction"
   | "conditionalFormat.deleteRuleAction"
@@ -396,8 +413,17 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.rule": "Format cells if",
     "conditionalFormat.applyToRange": "Apply to range",
     "conditionalFormat.invalidRange": "Enter a valid range",
+    "conditionalFormat.operator": "Condition",
     "conditionalFormat.greaterThan": "Greater than",
+    "conditionalFormat.greaterThanOrEqual": "Greater than or equal to",
+    "conditionalFormat.lessThan": "Less than",
+    "conditionalFormat.lessThanOrEqual": "Less than or equal to",
+    "conditionalFormat.equalTo": "Equal to",
+    "conditionalFormat.notEqualTo": "Not equal to",
+    "conditionalFormat.between": "Between",
+    "conditionalFormat.notBetween": "Not between",
     "conditionalFormat.threshold": "Threshold",
+    "conditionalFormat.threshold2": "Second threshold",
     "conditionalFormat.fillColor": "Fill color",
     "conditionalFormat.textColor": "Text color",
     "conditionalFormat.preview": "Preview",
@@ -411,6 +437,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.saveRule": "Save rule",
     "conditionalFormat.cancelEdit": "Cancel edit",
     "conditionalFormat.ruleSummary": "Greater than {{value}}",
+    "conditionalFormat.ruleSummary.greaterThan": "Greater than {{value}}",
+    "conditionalFormat.ruleSummary.greaterThanOrEqual": "Greater than or equal to {{value}}",
+    "conditionalFormat.ruleSummary.lessThan": "Less than {{value}}",
+    "conditionalFormat.ruleSummary.lessThanOrEqual": "Less than or equal to {{value}}",
+    "conditionalFormat.ruleSummary.equalTo": "Equal to {{value}}",
+    "conditionalFormat.ruleSummary.notEqualTo": "Not equal to {{value}}",
+    "conditionalFormat.ruleSummary.between": "Between {{value}} and {{value2}}",
+    "conditionalFormat.ruleSummary.notBetween": "Not between {{value}} and {{value2}}",
     "conditionalFormat.rangeLabel": "Range {{range}}",
     "conditionalFormat.editRuleAction": "Edit rule {{summary}}",
     "conditionalFormat.deleteRuleAction": "Delete rule {{summary}}",
@@ -644,8 +678,17 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.rule": "Mettre en forme les cellules si",
     "conditionalFormat.applyToRange": "Appliquer à la plage",
     "conditionalFormat.invalidRange": "Saisissez une plage valide",
+    "conditionalFormat.operator": "Condition",
     "conditionalFormat.greaterThan": "Supérieur à",
+    "conditionalFormat.greaterThanOrEqual": "Supérieur ou égal à",
+    "conditionalFormat.lessThan": "Inférieur à",
+    "conditionalFormat.lessThanOrEqual": "Inférieur ou égal à",
+    "conditionalFormat.equalTo": "Égal à",
+    "conditionalFormat.notEqualTo": "Différent de",
+    "conditionalFormat.between": "Entre",
+    "conditionalFormat.notBetween": "Pas entre",
     "conditionalFormat.threshold": "Seuil",
+    "conditionalFormat.threshold2": "Second seuil",
     "conditionalFormat.fillColor": "Couleur de remplissage",
     "conditionalFormat.textColor": "Couleur du texte",
     "conditionalFormat.preview": "Aperçu",
@@ -659,6 +702,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.saveRule": "Enregistrer la règle",
     "conditionalFormat.cancelEdit": "Annuler la modification",
     "conditionalFormat.ruleSummary": "Supérieur à {{value}}",
+    "conditionalFormat.ruleSummary.greaterThan": "Supérieur à {{value}}",
+    "conditionalFormat.ruleSummary.greaterThanOrEqual": "Supérieur ou égal à {{value}}",
+    "conditionalFormat.ruleSummary.lessThan": "Inférieur à {{value}}",
+    "conditionalFormat.ruleSummary.lessThanOrEqual": "Inférieur ou égal à {{value}}",
+    "conditionalFormat.ruleSummary.equalTo": "Égal à {{value}}",
+    "conditionalFormat.ruleSummary.notEqualTo": "Différent de {{value}}",
+    "conditionalFormat.ruleSummary.between": "Entre {{value}} et {{value2}}",
+    "conditionalFormat.ruleSummary.notBetween": "Pas entre {{value}} et {{value2}}",
     "conditionalFormat.rangeLabel": "Plage {{range}}",
     "conditionalFormat.editRuleAction": "Modifier la règle {{summary}}",
     "conditionalFormat.deleteRuleAction": "Supprimer la règle {{summary}}",

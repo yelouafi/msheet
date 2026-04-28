@@ -4,6 +4,7 @@ import type {
   CellCoord,
   CellData,
   CellFormat,
+  ConditionalFormatCondition,
   NamedRange,
   SelectionRange,
   SelectionState,
@@ -352,8 +353,19 @@ export interface SpreadsheetStore {
   clearSelectedCells: () => void;
   clearSelectedFormatting: () => void;
   formatSelectedCells: (format: Partial<CellFormat>) => void;
+  addCellValueConditionalFormatRule: (
+    condition: ConditionalFormatCondition,
+    format: Partial<CellFormat>,
+    ranges?: SelectionRange[],
+  ) => boolean;
   addGreaterThanConditionalFormatRule: (
     value: number,
+    format: Partial<CellFormat>,
+    ranges?: SelectionRange[],
+  ) => boolean;
+  updateCellValueConditionalFormatRule: (
+    ruleId: string,
+    condition: ConditionalFormatCondition,
     format: Partial<CellFormat>,
     ranges?: SelectionRange[],
   ) => boolean;
@@ -796,12 +808,26 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
       session.formatSelectedCells(format);
       hideClipboardOverlay();
     },
+    addCellValueConditionalFormatRule: (condition, format, ranges) => {
+      const added = session.addCellValueConditionalFormatRule(condition, format, ranges);
+      if (added) {
+        hideClipboardOverlay();
+      }
+      return added;
+    },
     addGreaterThanConditionalFormatRule: (value, format, ranges) => {
       const added = session.addGreaterThanConditionalFormatRule(value, format, ranges);
       if (added) {
         hideClipboardOverlay();
       }
       return added;
+    },
+    updateCellValueConditionalFormatRule: (ruleId, condition, format, ranges) => {
+      const updated = session.updateCellValueConditionalFormatRule(ruleId, condition, format, ranges);
+      if (updated) {
+        hideClipboardOverlay();
+      }
+      return updated;
     },
     updateGreaterThanConditionalFormatRule: (ruleId, value, format, ranges) => {
       const updated = session.updateGreaterThanConditionalFormatRule(ruleId, value, format, ranges);

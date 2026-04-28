@@ -150,11 +150,27 @@ export interface CellFormat {
   displayFormatSource?: "auto";
 }
 
+export type ConditionalFormatCellValueOperator =
+  | "greaterThan"
+  | "greaterThanOrEqual"
+  | "lessThan"
+  | "lessThanOrEqual"
+  | "equalTo"
+  | "notEqualTo"
+  | "between"
+  | "notBetween";
+
 export type ConditionalFormatCondition =
   | {
       type: "cellValue";
-      operator: "greaterThan";
+      operator: Exclude<ConditionalFormatCellValueOperator, "between" | "notBetween">;
       value: number;
+    }
+  | {
+      type: "cellValue";
+      operator: Extract<ConditionalFormatCellValueOperator, "between" | "notBetween">;
+      value: number;
+      value2: number;
     };
 
 export interface ConditionalFormatRule {

@@ -4,6 +4,8 @@ import type {
   CellCoord,
   CellFormat,
   CellRange,
+  ConditionalFormatCellValueOperator,
+  ConditionalFormatCondition,
   ConditionalFormatRule,
   SelectionRange,
 } from "../engine/core/types";
@@ -11,7 +13,6 @@ import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   AddIcon,
   DeleteIcon,
-  EditIcon,
   MoveDownIcon,
   MoveUpIcon,
 } from "./icons";
@@ -21,9 +22,27 @@ interface ConditionalFormatPanelProps {
   onClose: () => void;
 }
 
+type ConditionalFormatFormMode = "new" | "edit" | null;
+
 const DEFAULT_FILL_COLOR = "#fce8e6";
 const DEFAULT_TEXT_COLOR = "#a50e0e";
 const EMPTY_RULES: ConditionalFormatRule[] = [];
+const CELL_VALUE_OPERATOR_OPTIONS: ConditionalFormatCellValueOperator[] = [
+  "greaterThan",
+  "greaterThanOrEqual",
+  "lessThan",
+  "lessThanOrEqual",
+  "equalTo",
+  "notEqualTo",
+  "between",
+  "notBetween",
+];
+
+function isTwoValueOperator(
+  operator: ConditionalFormatCellValueOperator,
+): operator is "between" | "notBetween" {
+  return operator === "between" || operator === "notBetween";
+}
 
 function formatRange(range: Pick<CellRange, "start" | "end">): string {
   const start = coordToLabel(range.start);
@@ -86,19 +105,22 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const rules = useSpreadsheetStore(
     (s) => s.sheets[s.activeSheetId]?.conditionalFormats ?? EMPTY_RULES,
   );
-  const addGreaterThanConditionalFormatRule = useSpreadsheetStore((s) => s.addGreaterThanConditionalFormatRule);
-  const updateGreaterThanConditionalFormatRule = useSpreadsheetStore((s) => s.updateGreaterThanConditionalFormatRule);
+  const addCellValueConditionalFormatRule = useSpreadsheetStore((s) => s.addCellValueConditionalFormatRule);
+  const updateCellValueConditionalFormatRule = useSpreadsheetStore((s) => s.updateCellValueConditionalFormatRule);
   const deleteConditionalFormatRule = useSpreadsheetStore((s) => s.deleteConditionalFormatRule);
   const moveConditionalFormatRule = useSpreadsheetStore((s) => s.moveConditionalFormatRule);
+  const [operator, setOperator] = useState<ConditionalFormatCellValueOperator>("greaterThan");
   const [threshold, setThreshold] = useState("0");
+  const [threshold2, setThreshold2] = useState("0");
   const [fillColor, setFillColor] = useState(DEFAULT_FILL_COLOR);
   const [textColor, setTextColor] = useState(DEFAULT_TEXT_COLOR);
   const [rangeText, setRangeText] = useState(() => formatRanges(selectionRanges));
   const [rangeTouched, setRangeTouched] = useState(false);
   const [selectionBaselineText, setSelectionBaselineText] = useState(() => formatRanges(selectionRanges));
   const [selectionTrackingStarted, setSelectionTrackingStarted] = useState(false);
+  const [formMode, setFormMode] = useState<ConditionalFormatFormMode>(null);
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
-  const editingRule = editingRuleId
+  const editingRule = formMode === "edit" && editingRuleId
     ? rules.find((rule) => rule.id === editingRuleId)
     : null;
   const selectionRangeText = formatRanges(selectionRanges);
@@ -107,16 +129,20 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     [config, rangeText],
   );
   const thresholdNumber = Number(threshold);
+  const thresholdNumber2 = Number(threshold2);
+  const needsSecondThreshold = isTwoValueOperator(operator);
   const rangeInvalid = parsedRanges === null;
-  const canApply = Number.isFinite(thresholdNumber) && !rangeInvalid;
-  const formTitle = editingRuleId
+  const canApply = Number.isFinite(thresholdNumber)
+    && (!needsSecondThreshold || Number.isFinite(thresholdNumber2))
+    && !rangeInvalid;
+  const formTitle = formMode === "edit"
     ? t("conditionalFormat.editRule")
     : t("conditionalFormat.newRule");
 
   useEffect(() => {
     if (rangeTouched) return;
 
-    if (!editingRuleId) {
+    if (formMode !== "edit") {
       setSelectionBaselineText(selectionRangeText);
       setSelectionTrackingStarted(false);
       setRangeText(selectionRangeText);
@@ -128,7 +154,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
       setRangeText(selectionRangeText);
     }
   }, [
-    editingRuleId,
+    formMode,
     rangeTouched,
     selectionBaselineText,
     selectionRangeText,
@@ -136,14 +162,17 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   ]);
 
   useEffect(() => {
-    if (editingRuleId && !editingRule) {
+    if (formMode === "edit" && editingRuleId && !editingRule) {
+      setFormMode(null);
       setEditingRuleId(null);
     }
-  }, [editingRule, editingRuleId]);
+  }, [editingRule, editingRuleId, formMode]);
 
-  const resetForm = () => {
+  const resetFormFields = () => {
     setEditingRuleId(null);
+    setOperator("greaterThan");
     setThreshold("0");
+    setThreshold2("0");
     setRangeText(selectionRangeText);
     setRangeTouched(false);
     setSelectionBaselineText(selectionRangeText);
@@ -152,16 +181,88 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     setTextColor(DEFAULT_TEXT_COLOR);
   };
 
-  const getRuleSummary = (rule: ConditionalFormatRule) => {
-    switch (rule.condition.type) {
-      case "cellValue":
-        return t("conditionalFormat.ruleSummary", {
-          value: String(rule.condition.value),
-        });
+  const openNewForm = () => {
+    resetFormFields();
+    setFormMode("new");
+  };
+
+  const closeForm = () => {
+    setFormMode(null);
+    resetFormFields();
+  };
+
+  const getOperatorLabel = (value: ConditionalFormatCellValueOperator) => {
+    switch (value) {
+      case "greaterThan":
+        return t("conditionalFormat.greaterThan");
+      case "greaterThanOrEqual":
+        return t("conditionalFormat.greaterThanOrEqual");
+      case "lessThan":
+        return t("conditionalFormat.lessThan");
+      case "lessThanOrEqual":
+        return t("conditionalFormat.lessThanOrEqual");
+      case "equalTo":
+        return t("conditionalFormat.equalTo");
+      case "notEqualTo":
+        return t("conditionalFormat.notEqualTo");
+      case "between":
+        return t("conditionalFormat.between");
+      case "notBetween":
+        return t("conditionalFormat.notBetween");
     }
   };
 
+  const getRuleSummary = (rule: ConditionalFormatRule) => {
+    switch (rule.condition.type) {
+      case "cellValue":
+        switch (rule.condition.operator) {
+          case "greaterThan":
+            return t("conditionalFormat.ruleSummary.greaterThan", { value: String(rule.condition.value) });
+          case "greaterThanOrEqual":
+            return t("conditionalFormat.ruleSummary.greaterThanOrEqual", { value: String(rule.condition.value) });
+          case "lessThan":
+            return t("conditionalFormat.ruleSummary.lessThan", { value: String(rule.condition.value) });
+          case "lessThanOrEqual":
+            return t("conditionalFormat.ruleSummary.lessThanOrEqual", { value: String(rule.condition.value) });
+          case "equalTo":
+            return t("conditionalFormat.ruleSummary.equalTo", { value: String(rule.condition.value) });
+          case "notEqualTo":
+            return t("conditionalFormat.ruleSummary.notEqualTo", { value: String(rule.condition.value) });
+          case "between":
+            return t("conditionalFormat.ruleSummary.between", {
+              value: String(rule.condition.value),
+              value2: String(rule.condition.value2),
+            });
+          case "notBetween":
+            return t("conditionalFormat.ruleSummary.notBetween", {
+              value: String(rule.condition.value),
+              value2: String(rule.condition.value2),
+            });
+        }
+    }
+  };
+
+  const buildCondition = (): ConditionalFormatCondition | null => {
+    if (!Number.isFinite(thresholdNumber)) return null;
+    if (isTwoValueOperator(operator)) {
+      if (!Number.isFinite(thresholdNumber2)) return null;
+      return {
+        type: "cellValue",
+        operator,
+        value: thresholdNumber,
+        value2: thresholdNumber2,
+      };
+    }
+
+    return {
+      type: "cellValue",
+      operator,
+      value: thresholdNumber,
+    };
+  };
+
   const beginEdit = (rule: ConditionalFormatRule) => {
+    setFormMode("edit");
     setEditingRuleId(rule.id);
     setRangeText(formatRuleRanges(rule));
     setRangeTouched(false);
@@ -169,7 +270,17 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     setSelectionTrackingStarted(false);
     switch (rule.condition.type) {
       case "cellValue":
+        setOperator(rule.condition.operator);
         setThreshold(String(rule.condition.value));
+        switch (rule.condition.operator) {
+          case "between":
+          case "notBetween":
+            setThreshold2(String(rule.condition.value2));
+            break;
+          default:
+            setThreshold2("0");
+            break;
+        }
         break;
     }
     setFillColor(rule.format.bgColor ?? DEFAULT_FILL_COLOR);
@@ -178,20 +289,26 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
 
   const submitRule = (format: Partial<CellFormat>) => {
     if (!canApply || !parsedRanges) return;
-    if (editingRuleId) {
-      const updated = updateGreaterThanConditionalFormatRule(
+    const condition = buildCondition();
+    if (!condition) return;
+
+    if (formMode === "edit" && editingRuleId) {
+      const updated = updateCellValueConditionalFormatRule(
         editingRuleId,
-        thresholdNumber,
+        condition,
         format,
         parsedRanges,
       );
       if (updated) {
-        setEditingRuleId(null);
+        closeForm();
       }
       return;
     }
 
-    addGreaterThanConditionalFormatRule(thresholdNumber, format, parsedRanges);
+    const added = addCellValueConditionalFormatRule(condition, format, parsedRanges);
+    if (added) {
+      closeForm();
+    }
   };
 
   return (
@@ -222,7 +339,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
             <button
               type="button"
               className="flex h-7 w-7 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100"
-              onClick={resetForm}
+              onClick={openNewForm}
               aria-label={t("conditionalFormat.newRule")}
               title={t("conditionalFormat.newRule")}
             >
@@ -234,53 +351,62 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
               {t("conditionalFormat.noRules")}
             </div>
           ) : (
-            <ol className="space-y-2">
+            <ol className="space-y-1.5">
               {rules.map((rule, index) => {
                 const summary = getRuleSummary(rule);
                 const rangeLabel = t("conditionalFormat.rangeLabel", {
                   range: formatRuleRanges(rule),
                 });
-                const selected = editingRuleId === rule.id;
+                const selected = formMode === "edit" && editingRuleId === rule.id;
 
                 return (
                   <li
                     key={rule.id}
-                    className={`rounded-md border px-3 py-2 ${
+                    className={`rounded-md border ${
                       selected ? "border-blue-300 bg-blue-50" : "border-gray-200 bg-white"
                     }`}
                   >
-                    <div className="flex items-start gap-3">
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-[13px] font-medium text-gray-900">
-                          {summary}
-                        </div>
-                        <div className="truncate text-[12px] text-gray-500">
-                          {rangeLabel}
-                        </div>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-1 pt-0.5">
-                        {rule.format.bgColor ? (
-                          <span
-                            className="h-4 w-4 rounded border border-gray-300"
-                            style={{ backgroundColor: rule.format.bgColor }}
-                            aria-hidden="true"
-                          />
-                        ) : null}
-                        {rule.format.textColor ? (
-                          <span
-                            className="text-[13px] font-semibold leading-none"
-                            style={{ color: rule.format.textColor }}
-                            aria-hidden="true"
-                          >
-                            A
-                          </span>
-                        ) : null}
-                      </div>
-                    </div>
-                    <div className="mt-2 flex justify-end gap-1">
+                    <div className="flex items-center gap-1.5 p-1.5">
                       <button
                         type="button"
-                        className="flex h-7 w-7 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100 disabled:cursor-not-allowed disabled:text-gray-300"
+                        className="min-w-0 flex-1 rounded px-1.5 py-1 text-left hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        onClick={() => beginEdit(rule)}
+                        aria-label={t("conditionalFormat.editRuleAction", { summary })}
+                        title={t("conditionalFormat.editRuleAction", { summary })}
+                      >
+                        <div className="flex items-center gap-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-[13px] font-medium leading-4 text-gray-900">
+                              {summary}
+                            </div>
+                            <div className="truncate text-[11px] leading-4 text-gray-500">
+                              {rangeLabel}
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1">
+                            {rule.format.bgColor ? (
+                              <span
+                                className="h-3.5 w-3.5 rounded border border-gray-300"
+                                style={{ backgroundColor: rule.format.bgColor }}
+                                aria-hidden="true"
+                              />
+                            ) : null}
+                            {rule.format.textColor ? (
+                              <span
+                                className="text-[12px] font-semibold leading-none"
+                                style={{ color: rule.format.textColor }}
+                                aria-hidden="true"
+                              >
+                                A
+                              </span>
+                            ) : null}
+                          </div>
+                        </div>
+                      </button>
+                      <div className="flex shrink-0 items-center gap-0.5">
+                      <button
+                        type="button"
+                        className="flex h-6 w-6 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100 disabled:cursor-not-allowed disabled:text-gray-300"
                         onClick={() => moveConditionalFormatRule(rule.id, "up")}
                         disabled={index === 0}
                         aria-label={t("conditionalFormat.moveRuleUpAction", { summary })}
@@ -290,7 +416,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                       </button>
                       <button
                         type="button"
-                        className="flex h-7 w-7 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100 disabled:cursor-not-allowed disabled:text-gray-300"
+                        className="flex h-6 w-6 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100 disabled:cursor-not-allowed disabled:text-gray-300"
                         onClick={() => moveConditionalFormatRule(rule.id, "down")}
                         disabled={index === rules.length - 1}
                         aria-label={t("conditionalFormat.moveRuleDownAction", { summary })}
@@ -300,22 +426,14 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                       </button>
                       <button
                         type="button"
-                        className="flex h-7 w-7 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100"
-                        onClick={() => beginEdit(rule)}
-                        aria-label={t("conditionalFormat.editRuleAction", { summary })}
-                        title={t("conditionalFormat.editRuleAction", { summary })}
-                      >
-                        <EditIcon />
-                      </button>
-                      <button
-                        type="button"
-                        className="flex h-7 w-7 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100"
+                        className="flex h-6 w-6 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100"
                         onClick={() => deleteConditionalFormatRule(rule.id)}
                         aria-label={t("conditionalFormat.deleteRuleAction", { summary })}
                         title={t("conditionalFormat.deleteRuleAction", { summary })}
                       >
                         <DeleteIcon />
                       </button>
+                      </div>
                     </div>
                   </li>
                 );
@@ -323,25 +441,26 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
             </ol>
           )}
         </section>
-        <form
-          className="mt-auto border-t border-gray-200 px-4 py-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            submitRule({
-              bgColor: fillColor,
-              textColor,
-            });
-          }}
-        >
+        {formMode ? (
+          <form
+            className="mt-auto border-t border-gray-200 px-4 py-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              submitRule({
+                bgColor: fillColor,
+                textColor,
+              });
+            }}
+          >
           <div className="mb-3 flex items-center justify-between">
             <h3 className="text-[13px] font-semibold text-gray-800">
               {formTitle}
             </h3>
-            {editingRuleId ? (
+            {formMode === "edit" ? (
               <button
                 type="button"
                 className="rounded-md px-2 py-1 text-[12px] text-gray-600 hover:bg-gray-100"
-                onClick={resetForm}
+                onClick={closeForm}
               >
                 {t("conditionalFormat.cancelEdit")}
               </button>
@@ -379,17 +498,35 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
               <span className="mb-1 block text-[13px] font-medium text-gray-700">
                 {t("conditionalFormat.rule")}
               </span>
-              <div className="flex items-center gap-2">
-                <span className="rounded-md border border-gray-200 bg-gray-50 px-2 py-1.5 text-[13px] text-gray-700">
-                  {t("conditionalFormat.greaterThan")}
-                </span>
+              <div className="grid grid-cols-[minmax(0,1fr)_96px] items-center gap-2">
+                <select
+                  className="h-[32px] min-w-0 rounded-md border border-gray-300 bg-white px-2 text-[13px] text-gray-800"
+                  value={operator}
+                  onChange={(event) => setOperator(event.target.value as ConditionalFormatCellValueOperator)}
+                  aria-label={t("conditionalFormat.operator")}
+                >
+                  {CELL_VALUE_OPERATOR_OPTIONS.map((option) => (
+                    <option key={option} value={option}>
+                      {getOperatorLabel(option)}
+                    </option>
+                  ))}
+                </select>
                 <input
                   type="number"
-                  className="h-[32px] min-w-0 flex-1 rounded-md border border-gray-300 px-2 text-[13px] text-gray-800"
+                  className="h-[32px] min-w-0 rounded-md border border-gray-300 px-2 text-[13px] text-gray-800"
                   value={threshold}
                   onChange={(event) => setThreshold(event.target.value)}
                   aria-label={t("conditionalFormat.threshold")}
                 />
+                {needsSecondThreshold ? (
+                  <input
+                    type="number"
+                    className="col-start-2 h-[32px] min-w-0 rounded-md border border-gray-300 px-2 text-[13px] text-gray-800"
+                    value={threshold2}
+                    onChange={(event) => setThreshold2(event.target.value)}
+                    aria-label={t("conditionalFormat.threshold2")}
+                  />
+                ) : null}
               </div>
             </label>
             <div className="grid grid-cols-2 gap-3">
@@ -429,19 +566,20 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
             <button
               type="button"
               className="rounded-md px-3 py-1.5 text-[13px] text-gray-600 hover:bg-gray-100"
-              onClick={onClose}
+              onClick={closeForm}
             >
-              {t("conditionalFormat.close")}
+              {t("conditionalFormat.cancel")}
             </button>
             <button
               type="submit"
               className="rounded-md bg-blue-600 px-3 py-1.5 text-[13px] font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-300"
               disabled={!canApply}
             >
-              {editingRuleId ? t("conditionalFormat.saveRule") : t("conditionalFormat.addRule")}
+              {formMode === "edit" ? t("conditionalFormat.saveRule") : t("conditionalFormat.addRule")}
             </button>
           </div>
-        </form>
+          </form>
+        ) : null}
       </div>
     </aside>
   );

@@ -40,14 +40,38 @@ const CONDITIONAL_FORMAT_KEYS: Array<keyof CellFormat> = [
   "displayFormatSource",
 ];
 
+const CELL_VALUE_OPERATORS = new Set<ConditionalFormatCondition["operator"]>([
+  "greaterThan",
+  "greaterThanOrEqual",
+  "lessThan",
+  "lessThanOrEqual",
+  "equalTo",
+  "notEqualTo",
+  "between",
+  "notBetween",
+]);
+const NUMBER_COMPARISON_EPSILON = 1e-9;
+
 function cloneCondition(condition: ConditionalFormatCondition): ConditionalFormatCondition {
   switch (condition.type) {
-    case "cellValue":
-      return {
-        type: "cellValue",
-        operator: condition.operator,
-        value: condition.value,
-      };
+    case "cellValue": {
+      switch (condition.operator) {
+        case "between":
+        case "notBetween":
+          return {
+            type: "cellValue",
+            operator: condition.operator,
+            value: condition.value,
+            value2: condition.value2,
+          };
+        default:
+          return {
+            type: "cellValue",
+            operator: condition.operator,
+            value: condition.value,
+          };
+      }
+    }
   }
 }
 
@@ -55,14 +79,30 @@ function normalizeCondition(
   condition: ConditionalFormatCondition,
 ): ConditionalFormatCondition | null {
   switch (condition.type) {
-    case "cellValue":
-      if (condition.operator !== "greaterThan") return null;
+    case "cellValue": {
+      if (!CELL_VALUE_OPERATORS.has(condition.operator)) return null;
       if (!Number.isFinite(condition.value)) return null;
-      return {
-        type: "cellValue",
-        operator: "greaterThan",
-        value: condition.value,
-      };
+      switch (condition.operator) {
+        case "between":
+        case "notBetween": {
+          if (!Number.isFinite(condition.value2)) return null;
+          const low = Math.min(condition.value, condition.value2);
+          const high = Math.max(condition.value, condition.value2);
+          return {
+            type: "cellValue",
+            operator: condition.operator,
+            value: low,
+            value2: high,
+          };
+        }
+        default:
+          return {
+            type: "cellValue",
+            operator: condition.operator,
+            value: condition.value,
+          };
+      }
+    }
   }
 }
 
@@ -184,6 +224,20 @@ export function evaluateConditionalFormatRule(
       switch (rule.condition.operator) {
         case "greaterThan":
           return numeric > rule.condition.value;
+        case "greaterThanOrEqual":
+          return numeric >= rule.condition.value;
+        case "lessThan":
+          return numeric < rule.condition.value;
+        case "lessThanOrEqual":
+          return numeric <= rule.condition.value;
+        case "equalTo":
+          return Math.abs(numeric - rule.condition.value) <= NUMBER_COMPARISON_EPSILON;
+        case "notEqualTo":
+          return Math.abs(numeric - rule.condition.value) > NUMBER_COMPARISON_EPSILON;
+        case "between":
+          return numeric >= rule.condition.value && numeric <= rule.condition.value2;
+        case "notBetween":
+          return numeric < rule.condition.value || numeric > rule.condition.value2;
       }
     }
   }

@@ -18,6 +18,7 @@ import type {
   CellCoord,
   CellData,
   CellFormat,
+  ConditionalFormatCondition,
   CellSource,
   SelectionRange,
   Worksheet,
@@ -1575,15 +1576,15 @@ export class SpreadsheetSession {
   }
 
   /**
-   * Adds a conditional format rule that applies a format when cell values are greater than a threshold.
+   * Adds a conditional format rule that applies a format when a cell-value condition matches.
    */
-  addGreaterThanConditionalFormatRule(
-    value: number,
+  addCellValueConditionalFormatRule(
+    condition: ConditionalFormatCondition,
     format: Partial<CellFormat>,
     ranges: SelectionRange[] = this.state.selection.ranges,
   ): boolean {
     if (this.state.editingCell) return false;
-    if (!Number.isFinite(value)) return false;
+    if (!this.isValidConditionalFormatCondition(condition)) return false;
     const normalizedFormat = normalizeCellFormat(format);
     if (!normalizedFormat) return false;
 
@@ -1594,11 +1595,7 @@ export class SpreadsheetSession {
     this.withDocumentHistory(() => {
       added = this.engine.addConditionalFormatRule(this.state.activeSheetId, {
         ranges: normalizedRanges,
-        condition: {
-          type: "cellValue",
-          operator: "greaterThan",
-          value,
-        },
+        condition,
         format: normalizedFormat,
       }) !== null;
     });
@@ -1606,28 +1603,43 @@ export class SpreadsheetSession {
   }
 
   /**
-   * Updates a greater-than conditional format rule on the active sheet.
+   * Adds a conditional format rule that applies a format when cell values are greater than a threshold.
    */
-  updateGreaterThanConditionalFormatRule(
-    ruleId: string,
+  addGreaterThanConditionalFormatRule(
     value: number,
+    format: Partial<CellFormat>,
+    ranges: SelectionRange[] = this.state.selection.ranges,
+  ): boolean {
+    return this.addCellValueConditionalFormatRule(
+      {
+        type: "cellValue",
+        operator: "greaterThan",
+        value,
+      },
+      format,
+      ranges,
+    );
+  }
+
+  /**
+   * Updates a cell-value conditional format rule on the active sheet.
+   */
+  updateCellValueConditionalFormatRule(
+    ruleId: string,
+    condition: ConditionalFormatCondition,
     format: Partial<CellFormat>,
     ranges?: SelectionRange[],
   ): boolean {
     if (this.state.editingCell) return false;
-    if (!Number.isFinite(value)) return false;
+    if (!this.isValidConditionalFormatCondition(condition)) return false;
     const normalizedFormat = normalizeCellFormat(format);
     if (!normalizedFormat) return false;
 
     const sheet = this.engine.getSheet(this.state.activeSheetId);
     const existingRule = sheet?.conditionalFormats?.find((rule) => rule.id === ruleId);
     if (!existingRule) return false;
-    if (
-      existingRule.condition.type !== "cellValue"
-      || existingRule.condition.operator !== "greaterThan"
-    ) {
-      return false;
-    }
+    if (existingRule.condition.type !== "cellValue") return false;
+
     const normalizedRanges = this.normalizeConditionalFormatRanges(
       ranges ?? existingRule.ranges.map((range) => ({
         start: { ...range.start },
@@ -1641,15 +1653,32 @@ export class SpreadsheetSession {
       updated = this.engine.updateConditionalFormatRule(this.state.activeSheetId, ruleId, {
         ranges: normalizedRanges,
         ...(existingRule.stopIfTrue ? { stopIfTrue: true } : {}),
-        condition: {
-          type: "cellValue",
-          operator: "greaterThan",
-          value,
-        },
+        condition,
         format: normalizedFormat,
       });
     });
     return updated;
+  }
+
+  /**
+   * Updates a greater-than conditional format rule on the active sheet.
+   */
+  updateGreaterThanConditionalFormatRule(
+    ruleId: string,
+    value: number,
+    format: Partial<CellFormat>,
+    ranges?: SelectionRange[],
+  ): boolean {
+    return this.updateCellValueConditionalFormatRule(
+      ruleId,
+      {
+        type: "cellValue",
+        operator: "greaterThan",
+        value,
+      },
+      format,
+      ranges,
+    );
   }
 
   /**
@@ -1716,6 +1745,17 @@ export class SpreadsheetSession {
       && coord.row < rows
       && coord.col < cols
     );
+  }
+
+  private isValidConditionalFormatCondition(condition: ConditionalFormatCondition): boolean {
+    switch (condition.type) {
+      case "cellValue":
+        if (!Number.isFinite(condition.value)) return false;
+        if (condition.operator === "between" || condition.operator === "notBetween") {
+          return Number.isFinite(condition.value2);
+        }
+        return true;
+    }
   }
 
   /**

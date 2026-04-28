@@ -4491,6 +4491,8 @@ describe("Spreadsheet DOM interactions", () => {
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
     const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    expect(within(panel).queryByRole("textbox", { name: "Apply to range" })).toBeNull();
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
     const applyRange = within(panel).getByRole("textbox", { name: "Apply to range" }) as HTMLInputElement;
     expect(applyRange.value).toBe("A1:A2");
     const threshold = within(panel).getByRole("spinbutton", { name: "Threshold" }) as HTMLInputElement;
@@ -4516,6 +4518,61 @@ describe("Spreadsheet DOM interactions", () => {
       });
       expect(findLastCanvasFillRectIndex(canvas, "#d7f4df")).toBeGreaterThanOrEqual(0);
       expect(findLastCanvasTextOperation(canvas, "8")?.fillStyle).toBe("#0b8043");
+      expect(within(panel).queryByRole("textbox", { name: "Apply to range" })).toBeNull();
+    });
+  });
+
+  it("creates and edits a between conditional format from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "7");
+      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await user.selectOptions(within(panel).getByRole("combobox", { name: "Condition" }), "between");
+    const threshold = within(panel).getByRole("spinbutton", { name: "Threshold" }) as HTMLInputElement;
+    const threshold2 = within(panel).getByRole("spinbutton", { name: "Second threshold" }) as HTMLInputElement;
+    await user.clear(threshold);
+    await user.type(threshold, "5");
+    await user.clear(threshold2);
+    await user.type(threshold2, "10");
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "cellValue",
+        operator: "between",
+        value: 5,
+        value2: 10,
+      });
+      expect(within(panel).getByText("Between 5 and 10")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#fce8e6");
+    });
+
+    await user.click(within(panel).getByRole("button", { name: "Edit rule Between 5 and 10" }));
+    await user.selectOptions(within(panel).getByRole("combobox", { name: "Condition" }), "lessThanOrEqual");
+    expect(within(panel).queryByRole("spinbutton", { name: "Second threshold" })).toBeNull();
+    const editThreshold = within(panel).getByRole("spinbutton", { name: "Threshold" }) as HTMLInputElement;
+    await user.clear(editThreshold);
+    await user.type(editThreshold, "6");
+    await user.click(within(panel).getByRole("button", { name: "Save rule" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "cellValue",
+        operator: "lessThanOrEqual",
+        value: 6,
+      });
+      expect(within(panel).getByText("Less than or equal to 6")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBeUndefined();
     });
   });
 
