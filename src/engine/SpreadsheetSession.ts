@@ -11,7 +11,7 @@ import {
 } from "./clipboard";
 import { cloneCellFormat, normalizeCellFormat } from "./cell-format";
 import { buildCommittedCellInput, getLocalizedCellEditorInput } from "./cell-source";
-import { coordToLabel, cellKey } from "./core/cell-address";
+import { cellKey } from "./core/cell-address";
 import type {
   BorderLineStyle,
   BorderStyle,
@@ -41,9 +41,13 @@ import { isFormulaInput } from "./formula/input";
 import { resolveBooleanLiteral } from "./formula/localization";
 import {
   renameSheetRefsInFormula,
-  serializeSheetName,
 } from "./formula/sheet-names";
-import { findNamedRangeForBounds } from "./named-ranges";
+import {
+  buildFormulaRangeReferenceLabel,
+  buildFormulaReferenceLabel,
+  insertFormulaReference,
+  replaceFormulaReference,
+} from "./formula/reference-editing";
 import {
   DEFAULT_BORDER_COLOR,
   DEFAULT_BORDER_LINE_STYLE,
@@ -609,35 +613,20 @@ export class SpreadsheetSession {
 
   private makeRefLabel(coord: CellCoord, refSheetId: string): string {
     const document = this.engine.getState();
-    const namedRange = findNamedRangeForBounds(
-      document.namedRanges,
-      refSheetId,
-      coord,
-    );
-    if (namedRange) return namedRange.name;
-
-    const label = coordToLabel(coord);
-    if (this.state.editingSheetId && refSheetId !== this.state.editingSheetId) {
-      return `${serializeSheetName(document.sheets[refSheetId].name)}!${label}`;
-    }
-    return label;
+    return buildFormulaReferenceLabel(coord, refSheetId, {
+      sheets: document.sheets,
+      namedRanges: document.namedRanges,
+      editingSheetId: this.state.editingSheetId,
+    });
   }
 
   private makeRangeLabel(anchor: CellCoord, end: CellCoord, refSheetId: string): string {
     const document = this.engine.getState();
-    const namedRange = findNamedRangeForBounds(
-      document.namedRanges,
-      refSheetId,
-      anchor,
-      end,
-    );
-    if (namedRange) return namedRange.name;
-
-    const prefix =
-      this.state.editingSheetId && refSheetId !== this.state.editingSheetId
-        ? `${serializeSheetName(document.sheets[refSheetId].name)}!`
-        : "";
-    return `${prefix}${coordToLabel(anchor)}:${coordToLabel(end)}`;
+    return buildFormulaRangeReferenceLabel(anchor, end, refSheetId, {
+      sheets: document.sheets,
+      namedRanges: document.namedRanges,
+      editingSheetId: this.state.editingSheetId,
+    });
   }
 
   private moveActiveCellTo(coord: CellCoord): void {
@@ -2983,26 +2972,22 @@ export class SpreadsheetSession {
   insertFormulaRef(coord: CellCoord): void {
     const target = this.resolveCoord(coord, this.state.activeSheetId);
     const label = this.makeRefLabel(target, this.state.activeSheetId);
-    const pos = this.state.editCursorPos;
-    const before = this.state.editValue.slice(0, pos);
-    const after = this.state.editValue.slice(pos);
-
-    const partialMatch = before.match(/[\w$]*$/);
-    const partialLen = partialMatch ? partialMatch[0].length : 0;
-    const newBefore = before.slice(0, before.length - partialLen);
-    const newValue = newBefore + label + after;
-    const newCursorPos = newBefore.length + label.length;
+    const edit = insertFormulaReference({
+      value: this.state.editValue,
+      label,
+      selectionStart: this.state.editCursorPos,
+    });
 
     this.set({
-      editValue: newValue,
-      editCursorPos: newCursorPos,
+      editValue: edit.value,
+      editCursorPos: edit.cursor,
       formulaRefAnchor: target,
       formulaRefCurrent: target,
       formulaRefSheetId: this.state.activeSheetId,
-      formulaRefInsertPos: newBefore.length,
-      formulaRefLength: label.length,
-      editorSelectionStart: newCursorPos,
-      editorSelectionEnd: newCursorPos,
+      formulaRefInsertPos: edit.refStart,
+      formulaRefLength: edit.refLength,
+      editorSelectionStart: edit.cursor,
+      editorSelectionEnd: edit.cursor,
     });
   }
 
@@ -3019,21 +3004,22 @@ export class SpreadsheetSession {
       anchor.row === target.row && anchor.col === target.col
         ? this.makeRefLabel(anchor, refSheet)
         : this.makeRangeLabel(anchor, target, refSheet);
-
-    const before = this.state.editValue.slice(0, this.state.formulaRefInsertPos);
-    const after = this.state.editValue.slice(
-      this.state.formulaRefInsertPos + this.state.formulaRefLength,
+    const edit = replaceFormulaReference(
+      this.state.editValue,
+      refText,
+      {
+        start: this.state.formulaRefInsertPos,
+        end: this.state.formulaRefInsertPos + this.state.formulaRefLength,
+      },
     );
-    const newValue = before + refText + after;
-    const newCursorPos = this.state.formulaRefInsertPos + refText.length;
 
     this.set({
-      editValue: newValue,
-      editCursorPos: newCursorPos,
+      editValue: edit.value,
+      editCursorPos: edit.cursor,
       formulaRefCurrent: target,
-      formulaRefLength: refText.length,
-      editorSelectionStart: newCursorPos,
-      editorSelectionEnd: newCursorPos,
+      formulaRefLength: edit.refLength,
+      editorSelectionStart: edit.cursor,
+      editorSelectionEnd: edit.cursor,
     });
   }
 
@@ -3062,21 +3048,23 @@ export class SpreadsheetSession {
 
     const refSheet = this.state.formulaRefSheetId ?? this.state.activeSheetId;
     const label = this.makeRefLabel(target, refSheet);
-    const before = this.state.editValue.slice(0, this.state.formulaRefInsertPos);
-    const after = this.state.editValue.slice(
-      this.state.formulaRefInsertPos + this.state.formulaRefLength,
+    const edit = replaceFormulaReference(
+      this.state.editValue,
+      label,
+      {
+        start: this.state.formulaRefInsertPos,
+        end: this.state.formulaRefInsertPos + this.state.formulaRefLength,
+      },
     );
-    const newValue = before + label + after;
-    const newCursorPos = this.state.formulaRefInsertPos + label.length;
 
     this.set({
-      editValue: newValue,
-      editCursorPos: newCursorPos,
+      editValue: edit.value,
+      editCursorPos: edit.cursor,
       formulaRefAnchor: target,
       formulaRefCurrent: target,
-      formulaRefLength: label.length,
-      editorSelectionStart: newCursorPos,
-      editorSelectionEnd: newCursorPos,
+      formulaRefLength: edit.refLength,
+      editorSelectionStart: edit.cursor,
+      editorSelectionEnd: edit.cursor,
     });
   }
 

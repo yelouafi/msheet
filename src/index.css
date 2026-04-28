@@ -18,3 +18,21 @@ body {
 .msheet-clipboard-ants {
   animation: msheet-clipboard-ants 0.9s linear infinite;
 }
+
+@keyframes msheet-ref-ants-x {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 10px 0;
+  }
+}
+
+@keyframes msheet-ref-ants-y {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 0 10px;
+  }
+}

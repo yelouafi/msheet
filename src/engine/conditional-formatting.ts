@@ -118,6 +118,13 @@ const DATE_OPERATORS = new Set<ConditionalFormatDateOperator>([
   "tomorrow",
 ]);
 const NUMBER_COMPARISON_EPSILON = 1e-9;
+const EMPTY_CONDITIONAL_FORMAT_RULES: ConditionalFormatRule[] = [];
+const normalizedConditionalFormatRulesCache = new WeakMap<
+  ConditionalFormatRule[],
+  ConditionalFormatRule[]
+>();
+const conditionalFormulaAstCache = new Map<string, ASTNode | null>();
+const CONDITIONAL_FORMULA_AST_CACHE_LIMIT = 1_000;
 
 function normalizeFormulaRuleInput(formula: string): string | null {
   const trimmed = formula.trim();
@@ -425,6 +432,19 @@ export function normalizeConditionalFormatRules(
     }));
 }
 
+function getNormalizedConditionalFormatRules(
+  rules: ConditionalFormatRule[] | undefined,
+): ConditionalFormatRule[] {
+  if (!rules?.length) return EMPTY_CONDITIONAL_FORMAT_RULES;
+
+  const cached = normalizedConditionalFormatRulesCache.get(rules);
+  if (cached) return cached;
+
+  const normalized = normalizeConditionalFormatRules(rules);
+  normalizedConditionalFormatRulesCache.set(rules, normalized);
+  return normalized;
+}
+
 export function normalizeSheetConditionalFormats(sheet: Worksheet): void {
   const rules = normalizeConditionalFormatRules(sheet.conditionalFormats);
   if (rules.length > 0) {
@@ -710,10 +730,19 @@ function evaluateConditionalFormula(
   const expression = getFormulaExpression(formula);
   if (!expression) return null;
 
-  let ast: ASTNode;
-  try {
-    ast = parse(tokenize(expression));
-  } catch {
+  if (!conditionalFormulaAstCache.has(expression)) {
+    if (conditionalFormulaAstCache.size > CONDITIONAL_FORMULA_AST_CACHE_LIMIT) {
+      conditionalFormulaAstCache.clear();
+    }
+    try {
+      conditionalFormulaAstCache.set(expression, parse(tokenize(expression)));
+    } catch {
+      conditionalFormulaAstCache.set(expression, null);
+    }
+  }
+
+  const ast = conditionalFormulaAstCache.get(expression);
+  if (!ast) {
     return null;
   }
 
@@ -865,7 +894,7 @@ export function getConditionalFormatPatch(
   const patch: Partial<CellFormat> = {};
   const assignedKeys = new Set<keyof CellFormat>();
 
-  for (const rule of normalizeConditionalFormatRules(sheet.conditionalFormats)) {
+  for (const rule of getNormalizedConditionalFormatRules(sheet.conditionalFormats)) {
     if (!evaluateConditionalFormatRule(rule, sheet, coord, options)) continue;
 
     for (const key of CONDITIONAL_FORMAT_KEYS) {
@@ -888,10 +917,8 @@ export function getEffectiveCellFormat(
   baseFormat?: CellFormat,
   options: ConditionalFormatEvaluationOptions = {},
 ): CellFormat | undefined {
-  return mergeCellFormats(
-    baseFormat,
-    getConditionalFormatPatch(sheet, coord, options),
-  );
+  const patch = getConditionalFormatPatch(sheet, coord, options);
+  return patch ? mergeCellFormats(baseFormat, patch) : baseFormat;
 }
 
 export function getEffectiveCellData(
@@ -900,14 +927,16 @@ export function getEffectiveCellData(
   options: ConditionalFormatEvaluationOptions = {},
 ): CellData | undefined {
   const cell = sheet?.cells[cellKey(coord.row, coord.col)];
-  const format = getEffectiveCellFormat(sheet, coord, cell?.format, options);
+  const patch = getConditionalFormatPatch(sheet, coord, options);
 
   if (!cell) {
-    return format ? { input: "", value: null, format } : undefined;
+    return patch ? { input: "", value: null, format: patch } : undefined;
   }
+
+  if (!patch) return cell;
 
   return {
     ...cell,
-    format,
+    format: mergeCellFormats(cell.format, patch),
   };
 }

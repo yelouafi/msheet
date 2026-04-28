@@ -7,6 +7,7 @@ import {
 import { SpreadsheetSession } from "../SpreadsheetSession";
 import {
   type ConditionalFormatEvaluationOptions,
+  getEffectiveCellData,
   getEffectiveCellFormat,
 } from "../conditional-formatting";
 import type { ConditionalFormatCondition } from "../core/types";
@@ -44,6 +45,31 @@ function effectiveFormat(
 }
 
 describe("conditional formatting", () => {
+  it("preserves cell and format identity when no conditional format applies", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "4");
+    engine.formatCells(sheetId, [{ row: 0, col: 0 }], { bold: true });
+    let sheet = engine.getState().sheets[sheetId];
+    let storedCell = sheet.cells["0,0"];
+
+    expect(getEffectiveCellData(sheet, { row: 0, col: 0 })).toBe(storedCell);
+    expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, storedCell?.format)).toBe(
+      storedCell?.format,
+    );
+
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    expect(session.addGreaterThanConditionalFormatRule(5, { bgColor: "#fce8e6" })).toBe(true);
+
+    sheet = engine.getState().sheets[sheetId];
+    storedCell = sheet.cells["0,0"];
+    expect(getEffectiveCellData(sheet, { row: 0, col: 0 })).toBe(storedCell);
+    expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, storedCell?.format)).toBe(
+      storedCell?.format,
+    );
+  });
+
   it("applies greater-than formatting without changing stored cell formatting", () => {
     const { engine, session } = createHarness();
     const sheetId = activeSheetId(session);

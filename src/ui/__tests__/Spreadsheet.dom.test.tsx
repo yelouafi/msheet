@@ -3,7 +3,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Profiler } from "react";
 import { Spreadsheet } from "../Spreadsheet";
+import { ConditionalFormatPanel } from "../ConditionalFormatPanel";
 import { resetSpreadsheetStore, useSpreadsheetStore } from "../../store/spreadsheet-store";
 import {
   COL_HEADER_HEIGHT,
@@ -4722,6 +4724,74 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("keeps the conditional format panel passive during unrelated selection changes", () => {
+    let renderCount = 0;
+    render(
+      <Profiler
+        id="conditional-format-panel"
+        onRender={() => {
+          renderCount += 1;
+        }}
+      >
+        <ConditionalFormatPanel onClose={() => {}} />
+      </Profiler>,
+    );
+
+    const renderCountAfterMount = renderCount;
+    act(() => {
+      useSpreadsheetStore.getState().setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
+    });
+
+    expect(renderCount).toBe(renderCountAfterMount);
+  });
+
+  it("routes grid selection to the focused conditional format field", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "9");
+      store.setCellInput(0, 1, "4");
+      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      store.addGreaterThanConditionalFormatRule(5, {
+        bgColor: "#fce8e6",
+        textColor: "#a50e0e",
+      });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "Edit rule Greater than 5" }));
+
+    const applyRange = within(panel).getByRole("textbox", { name: "Apply to range" }) as HTMLInputElement;
+    const threshold = within(panel).getByRole("textbox", { name: "Threshold" }) as HTMLInputElement;
+    expect(applyRange.value).toBe("A1");
+    expect(threshold.value).toBe("5");
+
+    clickCell(container, 0, 1);
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().selection.activeCell).toEqual({ row: 0, col: 1 });
+    });
+    expect(applyRange.value).toBe("A1");
+    expect(threshold.value).toBe("5");
+
+    await user.click(threshold);
+    clickCell(container, 0, 0);
+
+    await waitFor(() => {
+      expect(threshold.value).toBe("=A1");
+      expect(container.querySelector('[data-formula-ref-index="0"]')).toBeInstanceOf(HTMLDivElement);
+    });
+    expect(applyRange.value).toBe("A1");
+
+    clickCell(container, 0, 1);
+    await waitFor(() => {
+      expect(threshold.value).toBe("=B1");
+    });
+    expect(applyRange.value).toBe("A1");
+  });
+
   it("edits the apply range for a conditional format rule", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
@@ -4743,6 +4813,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     const applyRange = within(panel).getByRole("textbox", { name: "Apply to range" }) as HTMLInputElement;
     expect(applyRange.value).toBe("A1");
+    await user.click(applyRange);
     clickCell(container, 0, 1);
     await waitFor(() => {
       expect(applyRange.value).toBe("B1");

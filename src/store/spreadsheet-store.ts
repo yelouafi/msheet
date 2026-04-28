@@ -38,6 +38,7 @@ import {
   applyFormulaAutocompleteSuggestion,
   getFormulaAutocomplete,
 } from "../engine/formula/autocomplete";
+import type { FormulaRef } from "../engine/formula/ref-highlight";
 import {
   applyFormulaSignatureOption,
   getFormulaSignatureHelp,
@@ -341,6 +342,7 @@ export interface SpreadsheetStore {
   editorSelectionEnd: number;
   formulaAutocompleteIndex: number;
   formulaSignatureOptionIndex: number;
+  conditionalFormatInputRefs: FormulaRef[];
 
   // Cell actions
   setCellInput: (row: number, col: number, input: string) => void;
@@ -434,6 +436,7 @@ export interface SpreadsheetStore {
   extendFormulaRef: (coord: CellCoord) => void;
   moveFormulaRef: (dRow: number, dCol: number, extend: boolean) => void;
   finishFormulaRef: () => void;
+  setConditionalFormatInputRefs: (refs: FormulaRef[]) => void;
 
   // Sheet actions
   addSheet: () => void;
@@ -663,6 +666,7 @@ export function resetSpreadsheetStore(options: Partial<RuntimeOptions> = {}): vo
       formulaAutocompleteIndex: -1,
       formulaSignatureOptionIndex: -1,
       showClipboardOverlay: false,
+      conditionalFormatInputRefs: [],
     });
   }
 }
@@ -745,6 +749,7 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     showClipboardOverlay: false,
     formulaAutocompleteIndex: -1,
     formulaSignatureOptionIndex: -1,
+    conditionalFormatInputRefs: [],
 
     // Delegate every action to engine
     setCellInput: (row, col, input) => {
@@ -1132,6 +1137,14 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
       session.finishFormulaRef();
       resetFormulaAssist();
       hideClipboardOverlay();
+    },
+    setConditionalFormatInputRefs: (refs) => {
+      set({
+        conditionalFormatInputRefs: refs.map((ref) => ({
+          ...ref,
+          cells: ref.cells.map((cell) => ({ ...cell })),
+        })),
+      });
     },
 
     addSheet: () => {

@@ -56,6 +56,7 @@ function getDashedStrokeStyle(
       ? `repeating-linear-gradient(90deg, ${color} 0 6px, transparent 6px 10px)`
       : `repeating-linear-gradient(180deg, ${color} 0 6px, transparent 6px 10px)`,
     backgroundRepeat: "repeat",
+    animation: `${axis === "horizontal" ? "msheet-ref-ants-x" : "msheet-ref-ants-y"} 0.9s linear infinite`,
   };
 }
 
@@ -63,10 +64,14 @@ function getDashedStrokeStyle(
  * Renders colored dashed borders on cells referenced by the formula being edited.
  */
 export function RefHighlightOverlay({ layout }: RefHighlightOverlayProps) {
-  const formulaRefs = useFormulaRefs();
+  const cellFormulaRefs = useFormulaRefs();
+  const conditionalFormatInputRefs = useSpreadsheetStore((s) => s.conditionalFormatInputRefs);
   const activeSheetId = useSpreadsheetStore((s) => s.activeSheetId);
   const editingSheetId = useSpreadsheetStore((s) => s.editingSheetId);
   const sheets = useSpreadsheetStore((s) => s.sheets);
+  const formulaRefs = cellFormulaRefs.length > 0
+    ? cellFormulaRefs
+    : conditionalFormatInputRefs;
 
   if (formulaRefs.length === 0) return null;
 

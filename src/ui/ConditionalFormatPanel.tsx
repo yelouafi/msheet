@@ -1,6 +1,21 @@
-import { useEffect, useMemo, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FocusEvent,
+} from "react";
 import { coordToLabel, labelToCoord } from "../engine/core/cell-address";
-import { canonicalizeFormulaInput } from "../engine/formula/input";
+import { canonicalizeFormulaInput, getFormulaExpression } from "../engine/formula/input";
+import {
+  insertFormulaReference,
+  isFormulaReferenceInput,
+} from "../engine/formula/reference-editing";
+import {
+  extractFormulaRefs,
+  REF_COLORS,
+  type FormulaRef,
+} from "../engine/formula/ref-highlight";
 import type {
   CellCoord,
   CellFormat,
@@ -20,6 +35,7 @@ import {
   formatTemporalInput,
   getSerialDateParts,
 } from "../engine/temporal";
+import { normalizeNamedRangeKey } from "../engine/named-ranges";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   AddIcon,
@@ -45,6 +61,14 @@ type ConditionalFormatConditionOption =
   | "blank"
   | "nonBlank"
   | "customFormula";
+
+type ConditionalFormatReferenceTarget =
+  | "applyRange"
+  | "threshold"
+  | "threshold2"
+  | "textValue"
+  | "dateValue"
+  | "formulaValue";
 
 const DEFAULT_FILL_COLOR = "#fce8e6";
 const DEFAULT_TEXT_COLOR = "#a50e0e";
@@ -206,6 +230,36 @@ function parseRangeText(text: string, config: { rows: number; cols: number }): S
   return ranges;
 }
 
+function cellsForRange(range: Pick<CellRange, "start" | "end">): CellCoord[] {
+  const cells: CellCoord[] = [];
+  const startRow = Math.min(range.start.row, range.end.row);
+  const endRow = Math.max(range.start.row, range.end.row);
+  const startCol = Math.min(range.start.col, range.end.col);
+  const endCol = Math.max(range.start.col, range.end.col);
+
+  for (let row = startRow; row <= endRow; row += 1) {
+    for (let col = startCol; col <= endCol; col += 1) {
+      cells.push({ row, col });
+    }
+  }
+
+  return cells;
+}
+
+function buildRangeHighlightRefs(
+  ranges: SelectionRange[] | null,
+): FormulaRef[] {
+  if (!ranges) return [];
+
+  return ranges.map((range, index) => ({
+    start: 0,
+    end: 0,
+    label: formatRange(range),
+    color: REF_COLORS[index % REF_COLORS.length],
+    cells: cellsForRange(range),
+  }));
+}
+
 function padDatePart(value: number): string {
   return String(value).padStart(2, "0");
 }
@@ -243,8 +297,7 @@ function isFormulaOperand(operand: unknown): operand is ConditionalFormatFormula
 }
 
 function isFormulaOperandInput(value: string): boolean {
-  const trimmed = value.trim();
-  return trimmed.startsWith("=") || trimmed.startsWith("+");
+  return isFormulaReferenceInput(value);
 }
 
 function isUsableFormulaOperandInput(value: string): boolean {
@@ -288,7 +341,10 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const functionLanguage = useSpreadsheetStore((s) => s.functionLanguage);
   const dateOrderPreference = useSpreadsheetStore((s) => s.dateOrderPreference);
   const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
-  const selectionRanges = useSpreadsheetStore((s) => s.selection.ranges);
+  const activeSheetId = useSpreadsheetStore((s) => s.activeSheetId);
+  const sheetOrder = useSpreadsheetStore((s) => s.sheetOrder);
+  const sheets = useSpreadsheetStore((s) => s.sheets);
+  const namedRanges = useSpreadsheetStore((s) => s.namedRanges);
   const rules = useSpreadsheetStore(
     (s) => s.sheets[s.activeSheetId]?.conditionalFormats ?? EMPTY_RULES,
   );
@@ -296,6 +352,9 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const updateConditionalFormatRule = useSpreadsheetStore((s) => s.updateConditionalFormatRule);
   const deleteConditionalFormatRule = useSpreadsheetStore((s) => s.deleteConditionalFormatRule);
   const moveConditionalFormatRule = useSpreadsheetStore((s) => s.moveConditionalFormatRule);
+  const setConditionalFormatInputRefs = useSpreadsheetStore((s) => s.setConditionalFormatInputRefs);
+  const getCurrentSelectionRanges = () => useSpreadsheetStore.getState().selection.ranges;
+  const getCurrentSelectionRangeText = () => formatRanges(getCurrentSelectionRanges());
   const [operator, setOperator] = useState<ConditionalFormatConditionOption>("greaterThan");
   const [threshold, setThreshold] = useState("0");
   const [threshold2, setThreshold2] = useState("0");
@@ -304,16 +363,25 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const [dateValue, setDateValue] = useState(() => dateInputValueFromDate(new Date()));
   const [fillColor, setFillColor] = useState(DEFAULT_FILL_COLOR);
   const [textColor, setTextColor] = useState(DEFAULT_TEXT_COLOR);
-  const [rangeText, setRangeText] = useState(() => formatRanges(selectionRanges));
-  const [rangeTouched, setRangeTouched] = useState(false);
-  const [selectionBaselineText, setSelectionBaselineText] = useState(() => formatRanges(selectionRanges));
-  const [selectionTrackingStarted, setSelectionTrackingStarted] = useState(false);
+  const [rangeText, setRangeText] = useState(getCurrentSelectionRangeText);
   const [formMode, setFormMode] = useState<ConditionalFormatFormMode>(null);
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
+  const [activeReferenceTarget, setActiveReferenceTarget] =
+    useState<ConditionalFormatReferenceTarget | null>(null);
+  const inputRefs = useRef<Partial<Record<ConditionalFormatReferenceTarget, HTMLInputElement>>>({});
+  const inputSelectionRef = useRef<Partial<Record<
+    ConditionalFormatReferenceTarget,
+    { start: number; end: number }
+  >>>({});
+  const selectionCaptureBaselineRef = useRef<SelectionRange[] | null>(null);
+  const insertedReferenceRef = useRef<{
+    target: ConditionalFormatReferenceTarget;
+    start: number;
+    end: number;
+  } | null>(null);
   const editingRule = formMode === "edit" && editingRuleId
     ? rules.find((rule) => rule.id === editingRuleId)
     : null;
-  const selectionRangeText = formatRanges(selectionRanges);
   const parsedRanges = useMemo(
     () => parseRangeText(rangeText, config),
     [config, rangeText],
@@ -334,27 +402,234 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     ? t("conditionalFormat.editRule")
     : t("conditionalFormat.newRule");
 
-  useEffect(() => {
-    if (rangeTouched) return;
+  const rememberInputSelection = (
+    target: ConditionalFormatReferenceTarget,
+    input: HTMLInputElement,
+  ) => {
+    inputSelectionRef.current[target] = {
+      start: input.selectionStart ?? input.value.length,
+      end: input.selectionEnd ?? input.value.length,
+    };
+  };
 
-    if (formMode !== "edit") {
-      setSelectionBaselineText(selectionRangeText);
-      setSelectionTrackingStarted(false);
-      setRangeText(selectionRangeText);
-      return;
+  const focusReferenceTarget = (
+    target: ConditionalFormatReferenceTarget,
+    event: FocusEvent<HTMLInputElement>,
+  ) => {
+    if (activeReferenceTarget !== target) {
+      insertedReferenceRef.current = null;
+    }
+    setActiveReferenceTarget(target);
+    selectionCaptureBaselineRef.current = getCurrentSelectionRanges();
+    rememberInputSelection(target, event.currentTarget);
+  };
+
+  const registerReferenceInput = (target: ConditionalFormatReferenceTarget) =>
+    (node: HTMLInputElement | null) => {
+      if (node) {
+        inputRefs.current[target] = node;
+      } else {
+        delete inputRefs.current[target];
+      }
+    };
+
+  const handleReferenceInputActivity = (target: ConditionalFormatReferenceTarget) =>
+    (event: { currentTarget: HTMLInputElement }) => {
+      rememberInputSelection(target, event.currentTarget);
+    };
+
+  const handleReferenceInputChange = (
+    target: ConditionalFormatReferenceTarget,
+    setter: (value: string) => void,
+  ) => (event: { currentTarget: HTMLInputElement }) => {
+    insertedReferenceRef.current = null;
+    setter(event.currentTarget.value);
+    rememberInputSelection(target, event.currentTarget);
+  };
+
+  const getReferenceTargetValue = (target: ConditionalFormatReferenceTarget): string => {
+    switch (target) {
+      case "applyRange":
+        return rangeText;
+      case "threshold":
+        return threshold;
+      case "threshold2":
+        return threshold2;
+      case "textValue":
+        return textValue;
+      case "dateValue":
+        return dateValue;
+      case "formulaValue":
+        return formulaValue;
+    }
+  };
+
+  const setReferenceTargetValue = (
+    target: ConditionalFormatReferenceTarget,
+    value: string,
+  ) => {
+    switch (target) {
+      case "applyRange":
+        setRangeText(value);
+        return;
+      case "threshold":
+        setThreshold(value);
+        return;
+      case "threshold2":
+        setThreshold2(value);
+        return;
+      case "textValue":
+        setTextValue(value);
+        return;
+      case "dateValue":
+        setDateValue(value);
+        return;
+      case "formulaValue":
+        setFormulaValue(value);
+    }
+  };
+
+  const restoreReferenceInputFocus = (
+    target: ConditionalFormatReferenceTarget,
+    cursor: number,
+  ) => {
+    window.requestAnimationFrame(() => {
+      const input = inputRefs.current[target];
+      if (!input) return;
+      input.focus();
+      input.setSelectionRange(cursor, cursor);
+      rememberInputSelection(target, input);
+    });
+  };
+
+  const insertReferenceIntoFormulaTarget = (
+    target: ConditionalFormatReferenceTarget,
+    label: string,
+  ) => {
+    const currentValue = getReferenceTargetValue(target);
+    const activeInsertion = insertedReferenceRef.current?.target === target
+      ? {
+          start: insertedReferenceRef.current.start,
+          end: insertedReferenceRef.current.end,
+        }
+      : null;
+    const selection = inputSelectionRef.current[target] ?? {
+      start: currentValue.length,
+      end: currentValue.length,
+    };
+    const edit = insertFormulaReference({
+      value: currentValue,
+      label,
+      selectionStart: selection.start,
+      selectionEnd: selection.end,
+      activeReference: activeInsertion,
+      ensureFormulaPrefix: true,
+      replaceNonFormulaValue: target !== "formulaValue" && !isFormulaOperandInput(currentValue),
+    });
+
+    insertedReferenceRef.current = {
+      target,
+      start: edit.refStart,
+      end: edit.refStart + edit.refLength,
+    };
+    setReferenceTargetValue(target, edit.value);
+    restoreReferenceInputFocus(target, edit.cursor);
+  };
+
+  const referenceInputClass = (
+    target: ConditionalFormatReferenceTarget,
+    baseClassName: string,
+    options: { invalid?: boolean } = {},
+  ) => {
+    const borderClass = options.invalid
+      ? "border-red-400"
+      : activeReferenceTarget === target
+        ? "border-blue-500 ring-2 ring-blue-100"
+        : "border-gray-300";
+    return `${baseClassName} ${borderClass}`;
+  };
+
+  const clearReferenceTarget = () => {
+    setActiveReferenceTarget(null);
+    selectionCaptureBaselineRef.current = null;
+    insertedReferenceRef.current = null;
+  };
+
+  const buildFormulaHighlightRefs = (input: string): FormulaRef[] => {
+    const expression = getFormulaExpression(input);
+    if (expression === null) return [];
+
+    return extractFormulaRefs(expression, {
+      locale,
+      decimalSeparator,
+      resolveDefinedName(name) {
+        const namedRange = namedRanges[normalizeNamedRangeKey(name)];
+        if (!namedRange) return undefined;
+
+        const sheet = sheets[namedRange.sheetId];
+        if (!sheet) return undefined;
+
+        return {
+          cells: cellsForRange(namedRange),
+          sheet: sheet.name,
+        };
+      },
+    });
+  };
+
+  const activeInputRefs = useMemo(() => {
+    if (!formMode || !activeReferenceTarget) return [];
+
+    if (activeReferenceTarget === "applyRange") {
+      return buildRangeHighlightRefs(parsedRanges);
     }
 
-    if (selectionTrackingStarted || selectionRangeText !== selectionBaselineText) {
-      setSelectionTrackingStarted(true);
-      setRangeText(selectionRangeText);
-    }
+    return buildFormulaHighlightRefs(getReferenceTargetValue(activeReferenceTarget));
   }, [
+    activeReferenceTarget,
+    activeSheetId,
+    dateValue,
+    decimalSeparator,
     formMode,
-    rangeTouched,
-    selectionBaselineText,
-    selectionRangeText,
-    selectionTrackingStarted,
+    formulaValue,
+    locale,
+    namedRanges,
+    parsedRanges,
+    rangeText,
+    sheetOrder,
+    sheets,
+    textValue,
+    threshold,
+    threshold2,
   ]);
+
+  useEffect(() => {
+    setConditionalFormatInputRefs(activeInputRefs);
+  }, [activeInputRefs, setConditionalFormatInputRefs]);
+
+  useEffect(() => () => {
+    setConditionalFormatInputRefs([]);
+  }, [setConditionalFormatInputRefs]);
+
+  useEffect(() => {
+    if (!formMode || !activeReferenceTarget) return undefined;
+
+    return useSpreadsheetStore.subscribe((state, previousState) => {
+      const nextRanges = state.selection.ranges;
+      if (nextRanges === previousState.selection.ranges) return;
+      if (selectionCaptureBaselineRef.current === nextRanges) return;
+
+      selectionCaptureBaselineRef.current = nextRanges;
+      const nextRangeText = formatRanges(nextRanges);
+
+      if (activeReferenceTarget === "applyRange") {
+        setRangeText(nextRangeText);
+        return;
+      }
+
+      insertReferenceIntoFormulaTarget(activeReferenceTarget, nextRangeText);
+    });
+  });
 
   useEffect(() => {
     if (formMode === "edit" && editingRuleId && !editingRule) {
@@ -371,10 +646,10 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     setTextValue("");
     setFormulaValue("=");
     setDateValue(dateInputValueFromDate(new Date()));
-    setRangeText(selectionRangeText);
-    setRangeTouched(false);
-    setSelectionBaselineText(selectionRangeText);
-    setSelectionTrackingStarted(false);
+    setRangeText(getCurrentSelectionRangeText());
+    setActiveReferenceTarget(null);
+    selectionCaptureBaselineRef.current = null;
+    insertedReferenceRef.current = null;
     setFillColor(DEFAULT_FILL_COLOR);
     setTextColor(DEFAULT_TEXT_COLOR);
   };
@@ -677,9 +952,9 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     setFormMode("edit");
     setEditingRuleId(rule.id);
     setRangeText(formatRuleRanges(rule));
-    setRangeTouched(false);
-    setSelectionBaselineText(selectionRangeText);
-    setSelectionTrackingStarted(false);
+    setActiveReferenceTarget(null);
+    selectionCaptureBaselineRef.current = null;
+    insertedReferenceRef.current = null;
     switch (rule.condition.type) {
       case "cellValue":
         setOperator(rule.condition.operator);
@@ -922,14 +1197,18 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
               </span>
               <input
                 type="text"
-                className={`h-[32px] w-full rounded-md border px-2 text-[13px] text-gray-800 ${
-                  rangeInvalid ? "border-red-400" : "border-gray-300"
-                }`}
+                ref={registerReferenceInput("applyRange")}
+                className={referenceInputClass(
+                  "applyRange",
+                  "h-[32px] w-full rounded-md border px-2 text-[13px] text-gray-800",
+                  { invalid: rangeInvalid },
+                )}
                 value={rangeText}
-                onChange={(event) => {
-                  setRangeTouched(true);
-                  setRangeText(event.target.value);
-                }}
+                onFocus={(event) => focusReferenceTarget("applyRange", event)}
+                onSelect={handleReferenceInputActivity("applyRange")}
+                onKeyUp={handleReferenceInputActivity("applyRange")}
+                onMouseUp={handleReferenceInputActivity("applyRange")}
+                onChange={handleReferenceInputChange("applyRange", setRangeText)}
                 aria-label={t("conditionalFormat.applyToRange")}
                 aria-invalid={rangeInvalid}
                 aria-describedby={rangeInvalid ? "conditional-format-range-error" : undefined}
@@ -951,7 +1230,11 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                 <select
                   className="h-[32px] w-full min-w-0 rounded-md border border-gray-300 bg-white px-2 text-[13px] text-gray-800"
                   value={operator}
-                  onChange={(event) => setOperator(event.target.value as ConditionalFormatConditionOption)}
+                  onFocus={clearReferenceTarget}
+                  onChange={(event) => {
+                    insertedReferenceRef.current = null;
+                    setOperator(event.target.value as ConditionalFormatConditionOption);
+                  }}
                   aria-label={t("conditionalFormat.operator")}
                 >
                   <optgroup label={t("conditionalFormat.numberRules")}>
@@ -995,18 +1278,34 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                     <input
                       type="text"
                       inputMode="decimal"
-                      className="h-[32px] min-w-0 rounded-md border border-gray-300 px-2 text-[13px] text-gray-800"
+                      ref={registerReferenceInput("threshold")}
+                      className={referenceInputClass(
+                        "threshold",
+                        "h-[32px] min-w-0 rounded-md border px-2 text-[13px] text-gray-800",
+                      )}
                       value={threshold}
-                      onChange={(event) => setThreshold(event.target.value)}
+                      onFocus={(event) => focusReferenceTarget("threshold", event)}
+                      onSelect={handleReferenceInputActivity("threshold")}
+                      onKeyUp={handleReferenceInputActivity("threshold")}
+                      onMouseUp={handleReferenceInputActivity("threshold")}
+                      onChange={handleReferenceInputChange("threshold", setThreshold)}
                       aria-label={t("conditionalFormat.threshold")}
                     />
                     {needsSecondThreshold ? (
                       <input
                         type="text"
                         inputMode="decimal"
-                        className="h-[32px] min-w-0 rounded-md border border-gray-300 px-2 text-[13px] text-gray-800"
+                        ref={registerReferenceInput("threshold2")}
+                        className={referenceInputClass(
+                          "threshold2",
+                          "h-[32px] min-w-0 rounded-md border px-2 text-[13px] text-gray-800",
+                        )}
                         value={threshold2}
-                        onChange={(event) => setThreshold2(event.target.value)}
+                        onFocus={(event) => focusReferenceTarget("threshold2", event)}
+                        onSelect={handleReferenceInputActivity("threshold2")}
+                        onKeyUp={handleReferenceInputActivity("threshold2")}
+                        onMouseUp={handleReferenceInputActivity("threshold2")}
+                        onChange={handleReferenceInputChange("threshold2", setThreshold2)}
                         aria-label={t("conditionalFormat.threshold2")}
                       />
                     ) : null}
@@ -1015,27 +1314,51 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                 {needsTextValue ? (
                   <input
                     type="text"
-                    className="h-[32px] w-full min-w-0 rounded-md border border-gray-300 px-2 text-[13px] text-gray-800"
+                    ref={registerReferenceInput("textValue")}
+                    className={referenceInputClass(
+                      "textValue",
+                      "h-[32px] w-full min-w-0 rounded-md border px-2 text-[13px] text-gray-800",
+                    )}
                     value={textValue}
-                    onChange={(event) => setTextValue(event.target.value)}
+                    onFocus={(event) => focusReferenceTarget("textValue", event)}
+                    onSelect={handleReferenceInputActivity("textValue")}
+                    onKeyUp={handleReferenceInputActivity("textValue")}
+                    onMouseUp={handleReferenceInputActivity("textValue")}
+                    onChange={handleReferenceInputChange("textValue", setTextValue)}
                     aria-label={t("conditionalFormat.textValue")}
                   />
                 ) : null}
                 {needsDateValue ? (
                   <input
                     type="text"
-                    className="h-[32px] w-full min-w-0 rounded-md border border-gray-300 px-2 text-[13px] text-gray-800"
+                    ref={registerReferenceInput("dateValue")}
+                    className={referenceInputClass(
+                      "dateValue",
+                      "h-[32px] w-full min-w-0 rounded-md border px-2 text-[13px] text-gray-800",
+                    )}
                     value={dateValue}
-                    onChange={(event) => setDateValue(event.target.value)}
+                    onFocus={(event) => focusReferenceTarget("dateValue", event)}
+                    onSelect={handleReferenceInputActivity("dateValue")}
+                    onKeyUp={handleReferenceInputActivity("dateValue")}
+                    onMouseUp={handleReferenceInputActivity("dateValue")}
+                    onChange={handleReferenceInputChange("dateValue", setDateValue)}
                     aria-label={t("conditionalFormat.dateValue")}
                   />
                 ) : null}
                 {needsFormulaValue ? (
                   <input
                     type="text"
-                    className="h-[32px] w-full min-w-0 rounded-md border border-gray-300 px-2 font-mono text-[13px] text-gray-800"
+                    ref={registerReferenceInput("formulaValue")}
+                    className={referenceInputClass(
+                      "formulaValue",
+                      "h-[32px] w-full min-w-0 rounded-md border px-2 font-mono text-[13px] text-gray-800",
+                    )}
                     value={formulaValue}
-                    onChange={(event) => setFormulaValue(event.target.value)}
+                    onFocus={(event) => focusReferenceTarget("formulaValue", event)}
+                    onSelect={handleReferenceInputActivity("formulaValue")}
+                    onKeyUp={handleReferenceInputActivity("formulaValue")}
+                    onMouseUp={handleReferenceInputActivity("formulaValue")}
+                    onChange={handleReferenceInputChange("formulaValue", setFormulaValue)}
                     aria-label={t("conditionalFormat.formulaValue")}
                   />
                 ) : null}
@@ -1050,6 +1373,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                   type="color"
                   className="h-[32px] w-full rounded-md border border-gray-300 bg-white px-1 py-1"
                   value={fillColor}
+                  onFocus={clearReferenceTarget}
                   onChange={(event) => setFillColor(event.target.value)}
                   aria-label={t("conditionalFormat.fillColor")}
                 />
@@ -1062,6 +1386,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                   type="color"
                   className="h-[32px] w-full rounded-md border border-gray-300 bg-white px-1 py-1"
                   value={textColor}
+                  onFocus={clearReferenceTarget}
                   onChange={(event) => setTextColor(event.target.value)}
                   aria-label={t("conditionalFormat.textColor")}
                 />
