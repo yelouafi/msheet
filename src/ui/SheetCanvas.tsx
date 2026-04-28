@@ -1,7 +1,10 @@
 import { memo, useLayoutEffect, useRef } from "react";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "../engine/config";
 import { isError } from "../engine/core/errors";
-import { getEffectiveCellData } from "../engine/conditional-formatting";
+import {
+  createConditionalFormatEvaluationCache,
+  getEffectiveCellData,
+} from "../engine/conditional-formatting";
 import type { CellWrapStyle, Worksheet } from "../engine/core/types";
 import {
   getBoundsLayoutRect,
@@ -102,6 +105,7 @@ function buildCanvasCells(
   const visibleBounds = gridWindowToBounds(window);
   const renderBounds = expandBoundsToMergedRegions(sheet, visibleBounds);
   const cells: CanvasCell[] = [];
+  const conditionalFormatCache = createConditionalFormatEvaluationCache();
   const resolveDisplay = createCellDisplayResolver(
     locale,
     dateOrderPreference,
@@ -125,7 +129,9 @@ function buildCanvasCells(
       if (!rect || rect.width <= 0 || rect.height <= 0) continue;
 
       const anchor = merge?.anchor ?? { row, col };
-      const cell = getEffectiveCellData(sheet, anchor);
+      const cell = getEffectiveCellData(sheet, anchor, {
+        cache: conditionalFormatCache,
+      });
       const isActive =
         selection.activeCell.row === anchor.row &&
         selection.activeCell.col === anchor.col;

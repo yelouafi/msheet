@@ -340,6 +340,39 @@ describe("conditional formatting", () => {
     }
   });
 
+  it("evaluates duplicate and unique value conditional format rules across apply ranges", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "Alpha");
+    engine.setCellInput(sheetId, 1, 0, "alpha");
+    engine.setCellInput(sheetId, 2, 0, "Beta");
+    engine.setCellInput(sheetId, 3, 0, "5");
+    engine.setCellInput(sheetId, 4, 0, "5");
+    session.setSelection({ row: 0, col: 0 }, { row: 5, col: 0 });
+
+    expect(session.addConditionalFormatRule(
+      { type: "duplicateValues", operator: "duplicate" },
+      { bgColor: "#fce8e6" },
+    )).toBe(true);
+
+    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#fce8e6");
+    expect(effectiveFormat(engine, session, 1, 0)?.bgColor).toBe("#fce8e6");
+    expect(effectiveFormat(engine, session, 2, 0)?.bgColor).toBeUndefined();
+    expect(effectiveFormat(engine, session, 3, 0)?.bgColor).toBe("#fce8e6");
+    expect(effectiveFormat(engine, session, 4, 0)?.bgColor).toBe("#fce8e6");
+    expect(effectiveFormat(engine, session, 5, 0)?.bgColor).toBeUndefined();
+
+    expect(session.addConditionalFormatRule(
+      { type: "duplicateValues", operator: "unique" },
+      { textColor: "#0b8043" },
+    )).toBe(true);
+
+    expect(effectiveFormat(engine, session, 0, 0)?.textColor).toBeUndefined();
+    expect(effectiveFormat(engine, session, 2, 0)?.textColor).toBe("#0b8043");
+    expect(effectiveFormat(engine, session, 5, 0)?.textColor).toBeUndefined();
+  });
+
   it("evaluates custom formula conditional format rules relative to the apply range", () => {
     const { engine, session } = createHarness();
     const sheetId = activeSheetId(session);

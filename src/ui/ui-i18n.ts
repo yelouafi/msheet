@@ -161,6 +161,8 @@ export type UiMessageKey =
   | "conditionalFormat.textEqualTo"
   | "conditionalFormat.blank"
   | "conditionalFormat.nonBlank"
+  | "conditionalFormat.duplicateValues"
+  | "conditionalFormat.uniqueValues"
   | "conditionalFormat.customFormula"
   | "conditionalFormat.dateIs"
   | "conditionalFormat.dateBefore"
@@ -174,6 +176,7 @@ export type UiMessageKey =
   | "conditionalFormat.textRules"
   | "conditionalFormat.dateRules"
   | "conditionalFormat.blankRules"
+  | "conditionalFormat.duplicateRules"
   | "conditionalFormat.formulaRules"
   | "conditionalFormat.threshold"
   | "conditionalFormat.threshold2"
@@ -208,6 +211,8 @@ export type UiMessageKey =
   | "conditionalFormat.ruleSummary.textEqualTo"
   | "conditionalFormat.ruleSummary.blank"
   | "conditionalFormat.ruleSummary.nonBlank"
+  | "conditionalFormat.ruleSummary.duplicateValues"
+  | "conditionalFormat.ruleSummary.uniqueValues"
   | "conditionalFormat.ruleSummary.customFormula"
   | "conditionalFormat.ruleSummary.dateIs"
   | "conditionalFormat.ruleSummary.dateBefore"
@@ -469,6 +474,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.textEqualTo": "Text is exactly",
     "conditionalFormat.blank": "Is empty",
     "conditionalFormat.nonBlank": "Is not empty",
+    "conditionalFormat.duplicateValues": "Duplicate values",
+    "conditionalFormat.uniqueValues": "Unique values",
     "conditionalFormat.customFormula": "Custom formula is",
     "conditionalFormat.dateIs": "Date is",
     "conditionalFormat.dateBefore": "Date is before",
@@ -482,6 +489,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.textRules": "Text",
     "conditionalFormat.dateRules": "Dates",
     "conditionalFormat.blankRules": "Empty cells",
+    "conditionalFormat.duplicateRules": "Duplicates",
     "conditionalFormat.formulaRules": "Formula",
     "conditionalFormat.threshold": "Threshold",
     "conditionalFormat.threshold2": "Second threshold",
@@ -516,6 +524,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.ruleSummary.textEqualTo": "Text is exactly {{value}}",
     "conditionalFormat.ruleSummary.blank": "Is empty",
     "conditionalFormat.ruleSummary.nonBlank": "Is not empty",
+    "conditionalFormat.ruleSummary.duplicateValues": "Duplicate values",
+    "conditionalFormat.ruleSummary.uniqueValues": "Unique values",
     "conditionalFormat.ruleSummary.customFormula": "Formula {{formula}}",
     "conditionalFormat.ruleSummary.dateIs": "Date is {{value}}",
     "conditionalFormat.ruleSummary.dateBefore": "Date before {{value}}",
@@ -774,6 +784,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.textEqualTo": "Le texte est exactement",
     "conditionalFormat.blank": "Est vide",
     "conditionalFormat.nonBlank": "N'est pas vide",
+    "conditionalFormat.duplicateValues": "Valeurs en double",
+    "conditionalFormat.uniqueValues": "Valeurs uniques",
     "conditionalFormat.customFormula": "La formule personnalisée est",
     "conditionalFormat.dateIs": "La date est",
     "conditionalFormat.dateBefore": "La date est avant",
@@ -787,6 +799,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.textRules": "Texte",
     "conditionalFormat.dateRules": "Dates",
     "conditionalFormat.blankRules": "Cellules vides",
+    "conditionalFormat.duplicateRules": "Doublons",
     "conditionalFormat.formulaRules": "Formule",
     "conditionalFormat.threshold": "Seuil",
     "conditionalFormat.threshold2": "Second seuil",
@@ -821,6 +834,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.ruleSummary.textEqualTo": "Le texte est exactement {{value}}",
     "conditionalFormat.ruleSummary.blank": "Est vide",
     "conditionalFormat.ruleSummary.nonBlank": "N'est pas vide",
+    "conditionalFormat.ruleSummary.duplicateValues": "Valeurs en double",
+    "conditionalFormat.ruleSummary.uniqueValues": "Valeurs uniques",
     "conditionalFormat.ruleSummary.customFormula": "Formule {{formula}}",
     "conditionalFormat.ruleSummary.dateIs": "La date est {{value}}",
     "conditionalFormat.ruleSummary.dateBefore": "Date avant {{value}}",

@@ -60,6 +60,8 @@ type ConditionalFormatConditionOption =
   | "textEqualTo"
   | "blank"
   | "nonBlank"
+  | "duplicateValues"
+  | "uniqueValues"
   | "customFormula";
 
 type ConditionalFormatReferenceTarget =
@@ -93,6 +95,10 @@ const TEXT_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
 const BLANK_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
   "blank",
   "nonBlank",
+];
+const DUPLICATE_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
+  "duplicateValues",
+  "uniqueValues",
 ];
 const FORMULA_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
   "customFormula",
@@ -696,6 +702,10 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         return t("conditionalFormat.blank");
       case "nonBlank":
         return t("conditionalFormat.nonBlank");
+      case "duplicateValues":
+        return t("conditionalFormat.duplicateValues");
+      case "uniqueValues":
+        return t("conditionalFormat.uniqueValues");
       case "customFormula":
         return t("conditionalFormat.customFormula");
       case "dateIs":
@@ -837,6 +847,13 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
           case "nonBlank":
             return t("conditionalFormat.ruleSummary.nonBlank");
         }
+      case "duplicateValues":
+        switch (rule.condition.operator) {
+          case "duplicate":
+            return t("conditionalFormat.ruleSummary.duplicateValues");
+          case "unique":
+            return t("conditionalFormat.ruleSummary.uniqueValues");
+        }
       case "formula":
         return t("conditionalFormat.ruleSummary.customFormula", { formula: rule.condition.formula });
       case "date":
@@ -910,6 +927,16 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
           type: "blank",
           operator: "nonBlank",
         };
+      case "duplicateValues":
+        return {
+          type: "duplicateValues",
+          operator: "duplicate",
+        };
+      case "uniqueValues":
+        return {
+          type: "duplicateValues",
+          operator: "unique",
+        };
       case "customFormula":
       {
         const formula = formulaValue.trim();
@@ -982,6 +1009,14 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         break;
       case "blank":
         setOperator(rule.condition.operator);
+        setThreshold("0");
+        setThreshold2("0");
+        setTextValue("");
+        setFormulaValue("=");
+        setDateValue(dateInputValueFromDate(new Date()));
+        break;
+      case "duplicateValues":
+        setOperator(rule.condition.operator === "duplicate" ? "duplicateValues" : "uniqueValues");
         setThreshold("0");
         setThreshold2("0");
         setTextValue("");
@@ -1260,6 +1295,13 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                   </optgroup>
                   <optgroup label={t("conditionalFormat.blankRules")}>
                     {BLANK_OPERATOR_OPTIONS.map((option) => (
+                      <option key={option} value={option}>
+                        {getOperatorLabel(option)}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label={t("conditionalFormat.duplicateRules")}>
+                    {DUPLICATE_OPERATOR_OPTIONS.map((option) => (
                       <option key={option} value={option}>
                         {getOperatorLabel(option)}
                       </option>

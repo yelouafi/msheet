@@ -4659,6 +4659,62 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("creates duplicate and unique value conditional formats from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Alpha");
+      store.setCellInput(1, 0, "alpha");
+      store.setCellInput(2, 0, "Beta");
+      store.setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await user.selectOptions(within(panel).getByRole("combobox", { name: "Condition" }), "duplicateValues");
+    expect(within(panel).queryByRole("textbox", { name: "Threshold" })).toBeNull();
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "duplicateValues",
+        operator: "duplicate",
+      });
+      expect(within(panel).getByText("Duplicate values")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#fce8e6");
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBe("#fce8e6");
+      expect(getEffectiveCellFormat(sheet, { row: 2, col: 0 }, sheet.cells["2,0"]?.format)?.bgColor).toBeUndefined();
+      expect(getEffectiveCellFormat(sheet, { row: 3, col: 0 }, sheet.cells["3,0"]?.format)?.bgColor).toBeUndefined();
+    });
+
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await user.selectOptions(within(panel).getByRole("combobox", { name: "Condition" }), "uniqueValues");
+    fireEvent.change(within(panel).getByLabelText("Fill color"), {
+      target: { value: "#d7f4df" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Text color"), {
+      target: { value: "#0b8043" },
+    });
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "duplicateValues",
+        operator: "unique",
+      });
+      expect(within(panel).getByText("Unique values")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#fce8e6");
+      expect(getEffectiveCellFormat(sheet, { row: 2, col: 0 }, sheet.cells["2,0"]?.format)?.textColor).toBe("#0b8043");
+      expect(getEffectiveCellFormat(sheet, { row: 2, col: 0 }, sheet.cells["2,0"]?.format)?.bgColor).toBe("#d7f4df");
+      expect(getEffectiveCellFormat(sheet, { row: 3, col: 0 }, sheet.cells["3,0"]?.format)?.textColor).toBeUndefined();
+    });
+  });
+
   it("creates a custom formula conditional format from the side panel", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

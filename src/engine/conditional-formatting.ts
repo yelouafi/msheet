@@ -8,6 +8,7 @@ import type {
   ConditionalFormatCellValueOperator,
   ConditionalFormatCondition,
   ConditionalFormatDateOperator,
+  ConditionalFormatDuplicateValueOperator,
   ConditionalFormatFormulaOperand,
   ConditionalFormatNumberOperand,
   ConditionalFormatRule,
@@ -62,12 +63,17 @@ export interface ConditionalFormatEvaluationOptions {
   sheets?: Record<string, Worksheet>;
   sheetOrder?: string[];
   namedRanges?: Record<string, NamedRange>;
+  cache?: ConditionalFormatEvaluationCache;
   numeric?: NumericBackend;
   locale?: string;
   dateOrderPreference?: DateOrderPreference;
   decimalSeparator?: string;
   thousandsSeparator?: string;
   now?: Date;
+}
+
+export interface ConditionalFormatEvaluationCache {
+  duplicateValueCounts: WeakMap<ConditionalFormatRule, Map<string, number>>;
 }
 
 const CONDITIONAL_FORMAT_KEYS: Array<keyof CellFormat> = [
@@ -107,6 +113,10 @@ const BLANK_OPERATORS = new Set<ConditionalFormatBlankOperator>([
   "blank",
   "nonBlank",
 ]);
+const DUPLICATE_VALUE_OPERATORS = new Set<ConditionalFormatDuplicateValueOperator>([
+  "duplicate",
+  "unique",
+]);
 const DATE_OPERATORS = new Set<ConditionalFormatDateOperator>([
   "dateIs",
   "dateBefore",
@@ -125,6 +135,12 @@ const normalizedConditionalFormatRulesCache = new WeakMap<
 >();
 const conditionalFormulaAstCache = new Map<string, ASTNode | null>();
 const CONDITIONAL_FORMULA_AST_CACHE_LIMIT = 1_000;
+
+export function createConditionalFormatEvaluationCache(): ConditionalFormatEvaluationCache {
+  return {
+    duplicateValueCounts: new WeakMap(),
+  };
+}
 
 function normalizeFormulaRuleInput(formula: string): string | null {
   const trimmed = formula.trim();
@@ -245,6 +261,11 @@ function cloneCondition(condition: ConditionalFormatCondition): ConditionalForma
         type: "blank",
         operator: condition.operator,
       };
+    case "duplicateValues":
+      return {
+        type: "duplicateValues",
+        operator: condition.operator,
+      };
     case "formula":
       return {
         type: "formula",
@@ -321,6 +342,12 @@ function normalizeCondition(
       if (!BLANK_OPERATORS.has(condition.operator)) return null;
       return {
         type: "blank",
+        operator: condition.operator,
+      };
+    case "duplicateValues":
+      if (!DUPLICATE_VALUE_OPERATORS.has(condition.operator)) return null;
+      return {
+        type: "duplicateValues",
         operator: condition.operator,
       };
     case "formula": {
@@ -489,6 +516,79 @@ function cellValueToComparableText(cell: CellData | undefined): string {
 
 function cellHasComparableContent(cell: CellData | undefined): boolean {
   return cellValueToComparableText(cell).length > 0;
+}
+
+function conditionalDuplicateValueKey(cell: CellData | undefined): string | null {
+  const value = cell?.value ?? null;
+  if (value === null) return null;
+
+  if (typeof value === "string") {
+    if (value.length === 0) return null;
+    return `text:${value.toLowerCase()}`;
+  }
+
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) return null;
+    return `number:${Object.is(value, -0) ? 0 : value}`;
+  }
+
+  if (typeof value === "boolean") {
+    return `boolean:${value}`;
+  }
+
+  if (isNumericValue(value)) {
+    return `number:${numericToApproxNumber(value)}`;
+  }
+
+  if (isError(value)) {
+    return `error:${value.toString()}`;
+  }
+
+  return null;
+}
+
+function getDuplicateValueCounts(
+  rule: ConditionalFormatRule,
+  sheet: Worksheet,
+  options: ConditionalFormatEvaluationOptions,
+): Map<string, number> {
+  const cached = options.cache?.duplicateValueCounts.get(rule);
+  if (cached) return cached;
+
+  const counts = new Map<string, number>();
+  const visited = new Set<string>();
+
+  for (const range of rule.ranges) {
+    const bounds = normalizeBounds(range);
+    for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {
+      for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
+        const key = cellKey(row, col);
+        if (visited.has(key)) continue;
+        visited.add(key);
+
+        const valueKey = conditionalDuplicateValueKey(sheet.cells[key]);
+        if (valueKey === null) continue;
+        counts.set(valueKey, (counts.get(valueKey) ?? 0) + 1);
+      }
+    }
+  }
+
+  options.cache?.duplicateValueCounts.set(rule, counts);
+  return counts;
+}
+
+function evaluateDuplicateValueCondition(
+  condition: Extract<ConditionalFormatCondition, { type: "duplicateValues" }>,
+  rule: ConditionalFormatRule,
+  sheet: Worksheet,
+  coord: CellCoord,
+  options: ConditionalFormatEvaluationOptions,
+): boolean {
+  const valueKey = conditionalDuplicateValueKey(sheet.cells[cellKey(coord.row, coord.col)]);
+  if (valueKey === null) return false;
+
+  const count = getDuplicateValueCounts(rule, sheet, options).get(valueKey) ?? 0;
+  return condition.operator === "duplicate" ? count > 1 : count === 1;
 }
 
 function cellValueToComparableDateSerial(cell: CellData | undefined): number | null {
@@ -877,6 +977,8 @@ export function evaluateConditionalFormatRule(
         case "nonBlank":
           return cellHasComparableContent(cell);
       }
+    case "duplicateValues":
+      return evaluateDuplicateValueCondition(rule.condition, rule, sheet, coord, options);
     case "formula":
       return evaluateFormulaCondition(rule, sheet, coord, options);
     case "date":

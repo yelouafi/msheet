@@ -169,6 +169,8 @@ export type ConditionalFormatTextOperator =
 
 export type ConditionalFormatBlankOperator = "blank" | "nonBlank";
 
+export type ConditionalFormatDuplicateValueOperator = "duplicate" | "unique";
+
 export type ConditionalFormatDateOperator =
   | "dateIs"
   | "dateBefore"
@@ -207,6 +209,10 @@ export type ConditionalFormatCondition =
   | {
       type: "blank";
       operator: ConditionalFormatBlankOperator;
+    }
+  | {
+      type: "duplicateValues";
+      operator: ConditionalFormatDuplicateValueOperator;
     }
   | {
       type: "formula";
