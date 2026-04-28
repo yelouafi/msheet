@@ -171,6 +171,9 @@ export type ConditionalFormatBlankOperator = "blank" | "nonBlank";
 
 export type ConditionalFormatDuplicateValueOperator = "duplicate" | "unique";
 
+export type ConditionalFormatRankedValueDirection = "top" | "bottom";
+export type ConditionalFormatRankedValueMode = "count" | "percent";
+
 export type ConditionalFormatDateOperator =
   | "dateIs"
   | "dateBefore"
@@ -219,6 +222,12 @@ export type ConditionalFormatCondition =
       minColor: string;
       midColor?: string;
       maxColor: string;
+    }
+  | {
+      type: "rankedValues";
+      direction: ConditionalFormatRankedValueDirection;
+      mode: ConditionalFormatRankedValueMode;
+      value: number;
     }
   | {
       type: "formula";

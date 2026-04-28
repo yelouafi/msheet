@@ -4806,6 +4806,54 @@ describe("Spreadsheet DOM interactions", () => {
     expect((within(panel).getByLabelText("Mid color") as HTMLInputElement).value).toBe("#ff0000");
   });
 
+  it("creates ranked value conditional formats from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "1");
+      store.setCellInput(1, 0, "2");
+      store.setCellInput(2, 0, "2");
+      store.setCellInput(3, 0, "3");
+      store.setCellInput(4, 0, "4");
+      store.setCellInput(5, 0, "Text");
+      store.setSelection({ row: 0, col: 0 }, { row: 5, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await user.selectOptions(within(panel).getByRole("combobox", { name: "Condition" }), "bottomRankedValues");
+    await user.click(within(panel).getByRole("button", { name: "%" }));
+    const valueInput = within(panel).getByRole("spinbutton", { name: "Value" });
+    await user.clear(valueInput);
+    await user.type(valueInput, "40");
+    fireEvent.change(within(panel).getByLabelText("Fill color"), {
+      target: { value: "#d7f4df" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Text color"), {
+      target: { value: "#0b8043" },
+    });
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "rankedValues",
+        direction: "bottom",
+        mode: "percent",
+        value: 40,
+      });
+      expect(within(panel).getByText("Bottom 40%")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#d7f4df");
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBe("#d7f4df");
+      expect(getEffectiveCellFormat(sheet, { row: 2, col: 0 }, sheet.cells["2,0"]?.format)?.textColor).toBe("#0b8043");
+      expect(getEffectiveCellFormat(sheet, { row: 3, col: 0 }, sheet.cells["3,0"]?.format)?.bgColor).toBeUndefined();
+      expect(getEffectiveCellFormat(sheet, { row: 5, col: 0 }, sheet.cells["5,0"]?.format)?.bgColor).toBeUndefined();
+    });
+  });
+
   it("creates a custom formula conditional format from the side panel", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

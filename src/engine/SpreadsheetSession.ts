@@ -1828,6 +1828,15 @@ export class SpreadsheetSession {
         return !!normalizeDocumentColor(condition.minColor)
           && (condition.midColor === undefined || !!normalizeDocumentColor(condition.midColor))
           && !!normalizeDocumentColor(condition.maxColor);
+      case "rankedValues":
+        if (condition.direction !== "top" && condition.direction !== "bottom") return false;
+        if (condition.mode === "count") {
+          return Number.isInteger(condition.value) && condition.value >= 1;
+        }
+        if (condition.mode === "percent") {
+          return Number.isFinite(condition.value) && condition.value > 0 && condition.value <= 100;
+        }
+        return false;
       case "formula":
         return condition.formula.trim().length > 0;
       case "date":

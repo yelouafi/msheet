@@ -11,6 +11,8 @@ import type {
   ConditionalFormatDuplicateValueOperator,
   ConditionalFormatFormulaOperand,
   ConditionalFormatNumberOperand,
+  ConditionalFormatRankedValueDirection,
+  ConditionalFormatRankedValueMode,
   ConditionalFormatRule,
   ConditionalFormatTextOperator,
   ConditionalFormatTextOperand,
@@ -76,6 +78,7 @@ export interface ConditionalFormatEvaluationOptions {
 export interface ConditionalFormatEvaluationCache {
   duplicateValueCounts: WeakMap<ConditionalFormatRule, Map<string, number>>;
   colorScaleStats: WeakMap<ConditionalFormatRule, ConditionalFormatColorScaleStats | null>;
+  rankedValueCutoffs: WeakMap<ConditionalFormatRule, number | null>;
 }
 
 interface ConditionalFormatColorScaleStats {
@@ -124,6 +127,14 @@ const DUPLICATE_VALUE_OPERATORS = new Set<ConditionalFormatDuplicateValueOperato
   "duplicate",
   "unique",
 ]);
+const RANKED_VALUE_DIRECTIONS = new Set<ConditionalFormatRankedValueDirection>([
+  "top",
+  "bottom",
+]);
+const RANKED_VALUE_MODES = new Set<ConditionalFormatRankedValueMode>([
+  "count",
+  "percent",
+]);
 const DATE_OPERATORS = new Set<ConditionalFormatDateOperator>([
   "dateIs",
   "dateBefore",
@@ -147,6 +158,7 @@ export function createConditionalFormatEvaluationCache(): ConditionalFormatEvalu
   return {
     duplicateValueCounts: new WeakMap(),
     colorScaleStats: new WeakMap(),
+    rankedValueCutoffs: new WeakMap(),
   };
 }
 
@@ -281,6 +293,13 @@ function cloneCondition(condition: ConditionalFormatCondition): ConditionalForma
         ...(condition.midColor ? { midColor: condition.midColor } : {}),
         maxColor: condition.maxColor,
       };
+    case "rankedValues":
+      return {
+        type: "rankedValues",
+        direction: condition.direction,
+        mode: condition.mode,
+        value: condition.value,
+      };
     case "formula":
       return {
         type: "formula",
@@ -376,6 +395,30 @@ function normalizeCondition(
         minColor,
         ...(midColor ? { midColor } : {}),
         maxColor,
+      };
+    }
+    case "rankedValues": {
+      if (!RANKED_VALUE_DIRECTIONS.has(condition.direction)) return null;
+      if (!RANKED_VALUE_MODES.has(condition.mode)) return null;
+      if (!Number.isFinite(condition.value)) return null;
+
+      if (condition.mode === "count") {
+        const count = Math.floor(condition.value);
+        if (count < 1) return null;
+        return {
+          type: "rankedValues",
+          direction: condition.direction,
+          mode: "count",
+          value: count,
+        };
+      }
+
+      if (condition.value <= 0 || condition.value > 100) return null;
+      return {
+        type: "rankedValues",
+        direction: condition.direction,
+        mode: "percent",
+        value: condition.value,
       };
     }
     case "formula": {
@@ -731,6 +774,70 @@ function getColorScalePatch(
   return {
     bgColor: interpolateHexColor(rule.condition.minColor, rule.condition.maxColor, ratio),
   };
+}
+
+function getRankedValueCutoff(
+  rule: ConditionalFormatRule,
+  sheet: Worksheet,
+  options: ConditionalFormatEvaluationOptions,
+): number | null {
+  if (rule.condition.type !== "rankedValues") return null;
+  if (options.cache?.rankedValueCutoffs.has(rule)) {
+    return options.cache.rankedValueCutoffs.get(rule) ?? null;
+  }
+
+  const values: number[] = [];
+  const visited = new Set<string>();
+
+  for (const range of rule.ranges) {
+    const bounds = normalizeBounds(range);
+    for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {
+      for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
+        const key = cellKey(row, col);
+        if (visited.has(key)) continue;
+        visited.add(key);
+
+        const numeric = cellValueToComparableNumber(sheet.cells[key]);
+        if (numeric !== null) values.push(numeric);
+      }
+    }
+  }
+
+  if (values.length === 0) {
+    options.cache?.rankedValueCutoffs.set(rule, null);
+    return null;
+  }
+
+  const targetCount = rule.condition.mode === "count"
+    ? Math.floor(rule.condition.value)
+    : Math.ceil(values.length * (rule.condition.value / 100));
+  const cutoffIndex = Math.min(values.length, Math.max(1, targetCount)) - 1;
+  values.sort(rule.condition.direction === "top"
+    ? (left, right) => right - left
+    : (left, right) => left - right);
+
+  const cutoff = values[cutoffIndex] ?? null;
+  options.cache?.rankedValueCutoffs.set(rule, cutoff);
+  return cutoff;
+}
+
+function evaluateRankedValueCondition(
+  rule: ConditionalFormatRule,
+  sheet: Worksheet,
+  coord: CellCoord,
+  options: ConditionalFormatEvaluationOptions,
+): boolean {
+  if (rule.condition.type !== "rankedValues") return false;
+
+  const numeric = cellValueToComparableNumber(sheet.cells[cellKey(coord.row, coord.col)]);
+  if (numeric === null) return false;
+
+  const cutoff = getRankedValueCutoff(rule, sheet, options);
+  if (cutoff === null) return false;
+
+  return rule.condition.direction === "top"
+    ? numeric + NUMBER_COMPARISON_EPSILON >= cutoff
+    : numeric - NUMBER_COMPARISON_EPSILON <= cutoff;
 }
 
 function cellValueToComparableDateSerial(cell: CellData | undefined): number | null {
@@ -1123,6 +1230,8 @@ export function evaluateConditionalFormatRule(
       return evaluateDuplicateValueCondition(rule.condition, rule, sheet, coord, options);
     case "colorScale":
       return getColorScalePatch(rule, sheet, coord, options) !== undefined;
+    case "rankedValues":
+      return evaluateRankedValueCondition(rule, sheet, coord, options);
     case "formula":
       return evaluateFormulaCondition(rule, sheet, coord, options);
     case "date":

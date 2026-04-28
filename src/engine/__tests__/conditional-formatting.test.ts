@@ -454,6 +454,65 @@ describe("conditional formatting", () => {
     expect(effectiveFormat(engine, session, 4, 0)?.bgColor).toBe("#ffffff");
   });
 
+  it("evaluates top ranked value conditional format rules with ties", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "100");
+    engine.setCellInput(sheetId, 1, 0, "90");
+    engine.setCellInput(sheetId, 2, 0, "90");
+    engine.setCellInput(sheetId, 3, 0, "80");
+    engine.setCellInput(sheetId, 4, 0, "Text");
+    session.setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+
+    expect(session.addConditionalFormatRule(
+      { type: "rankedValues", direction: "top", mode: "count", value: 2 },
+      { bgColor: "#fce8e6" },
+    )).toBe(true);
+
+    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#fce8e6");
+    expect(effectiveFormat(engine, session, 1, 0)?.bgColor).toBe("#fce8e6");
+    expect(effectiveFormat(engine, session, 2, 0)?.bgColor).toBe("#fce8e6");
+    expect(effectiveFormat(engine, session, 3, 0)?.bgColor).toBeUndefined();
+    expect(effectiveFormat(engine, session, 4, 0)?.bgColor).toBeUndefined();
+  });
+
+  it("evaluates bottom ranked value percentage rules with ties", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 1, 0, "2");
+    engine.setCellInput(sheetId, 2, 0, "2");
+    engine.setCellInput(sheetId, 3, 0, "3");
+    engine.setCellInput(sheetId, 4, 0, "4");
+    session.setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+
+    expect(session.addConditionalFormatRule(
+      { type: "rankedValues", direction: "bottom", mode: "percent", value: 40 },
+      { textColor: "#0b8043" },
+    )).toBe(true);
+
+    expect(effectiveFormat(engine, session, 0, 0)?.textColor).toBe("#0b8043");
+    expect(effectiveFormat(engine, session, 1, 0)?.textColor).toBe("#0b8043");
+    expect(effectiveFormat(engine, session, 2, 0)?.textColor).toBe("#0b8043");
+    expect(effectiveFormat(engine, session, 3, 0)?.textColor).toBeUndefined();
+    expect(effectiveFormat(engine, session, 4, 0)?.textColor).toBeUndefined();
+  });
+
+  it("rejects invalid ranked value conditional format rules", () => {
+    const { session } = createHarness();
+
+    expect(session.addConditionalFormatRule(
+      { type: "rankedValues", direction: "top", mode: "count", value: 0 },
+      { bgColor: "#fce8e6" },
+    )).toBe(false);
+    expect(session.addConditionalFormatRule(
+      { type: "rankedValues", direction: "bottom", mode: "percent", value: 101 },
+      { bgColor: "#fce8e6" },
+    )).toBe(false);
+  });
+
   it("evaluates custom formula conditional format rules relative to the apply range", () => {
     const { engine, session } = createHarness();
     const sheetId = activeSheetId(session);

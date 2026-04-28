@@ -63,6 +63,8 @@ type ConditionalFormatConditionOption =
   | "duplicateValues"
   | "uniqueValues"
   | "colorScale"
+  | "topRankedValues"
+  | "bottomRankedValues"
   | "customFormula";
 
 type ConditionalFormatReferenceTarget =
@@ -107,6 +109,10 @@ const DUPLICATE_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
 const COLOR_SCALE_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
   "colorScale",
 ];
+const RANKED_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
+  "topRankedValues",
+  "bottomRankedValues",
+];
 const FORMULA_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
   "customFormula",
 ];
@@ -139,6 +145,10 @@ function isTextOperator(operator: ConditionalFormatConditionOption): boolean {
 
 function isFormulaOperator(operator: ConditionalFormatConditionOption): boolean {
   return FORMULA_OPERATOR_OPTIONS.includes(operator);
+}
+
+function isRankedValueOperator(operator: ConditionalFormatConditionOption): boolean {
+  return RANKED_OPERATOR_OPTIONS.includes(operator);
 }
 
 function isDateOperator(
@@ -335,6 +345,14 @@ function isValidDateOperandInput(value: string): boolean {
   return parseDateInputValue(trimmed) !== null;
 }
 
+function isValidRankedValueInput(value: string, mode: "count" | "percent"): boolean {
+  const numericValue = Number(value.trim());
+  if (!Number.isFinite(numericValue)) return false;
+  return mode === "count"
+    ? Number.isInteger(numericValue) && numericValue >= 1
+    : numericValue > 0 && numericValue <= 100;
+}
+
 function formatNumberOperandForInput(operand: ConditionalFormatNumberOperand): string {
   return isFormulaOperand(operand) ? operand.formula : String(operand);
 }
@@ -380,6 +398,8 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const [midColor, setMidColor] = useState(DEFAULT_COLOR_SCALE_MID_COLOR);
   const [maxColor, setMaxColor] = useState(DEFAULT_COLOR_SCALE_MAX_COLOR);
   const [colorScaleStops, setColorScaleStops] = useState<"2" | "3">("2");
+  const [rankedValue, setRankedValue] = useState("10");
+  const [rankedMode, setRankedMode] = useState<"count" | "percent">("count");
   const [rangeText, setRangeText] = useState(getCurrentSelectionRangeText);
   const [formMode, setFormMode] = useState<ConditionalFormatFormMode>(null);
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
@@ -409,12 +429,14 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const needsFormulaValue = isFormulaOperator(operator);
   const needsDateValue = isDateOperator(operator) && !isRelativeDateOperator(operator);
   const needsColorScale = operator === "colorScale";
+  const needsRankedValue = isRankedValueOperator(operator);
   const rangeInvalid = parsedRanges === null;
   const canApply = (!needsNumericValue || isValidNumberOperandInput(threshold))
     && (!needsSecondThreshold || isValidNumberOperandInput(threshold2))
     && (!needsTextValue || isValidTextOperandInput(textValue))
     && (!needsFormulaValue || !["", "=", "+"].includes(formulaValue.trim()))
     && (!needsDateValue || isValidDateOperandInput(dateValue))
+    && (!needsRankedValue || isValidRankedValueInput(rankedValue, rankedMode))
     && !rangeInvalid;
   const formTitle = formMode === "edit"
     ? t("conditionalFormat.editRule")
@@ -674,6 +696,8 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     setMidColor(DEFAULT_COLOR_SCALE_MID_COLOR);
     setMaxColor(DEFAULT_COLOR_SCALE_MAX_COLOR);
     setColorScaleStops("2");
+    setRankedValue("10");
+    setRankedMode("count");
   };
 
   const openNewForm = () => {
@@ -724,6 +748,10 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         return t("conditionalFormat.uniqueValues");
       case "colorScale":
         return t("conditionalFormat.colorScale");
+      case "topRankedValues":
+        return t("conditionalFormat.topRankedValues");
+      case "bottomRankedValues":
+        return t("conditionalFormat.bottomRankedValues");
       case "customFormula":
         return t("conditionalFormat.customFormula");
       case "dateIs":
@@ -874,6 +902,15 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         }
       case "colorScale":
         return t("conditionalFormat.ruleSummary.colorScale");
+      case "rankedValues":
+        if (rule.condition.direction === "top") {
+          return rule.condition.mode === "count"
+            ? t("conditionalFormat.ruleSummary.topRankedCount", { value: rule.condition.value })
+            : t("conditionalFormat.ruleSummary.topRankedPercent", { value: rule.condition.value });
+        }
+        return rule.condition.mode === "count"
+          ? t("conditionalFormat.ruleSummary.bottomRankedCount", { value: rule.condition.value })
+          : t("conditionalFormat.ruleSummary.bottomRankedPercent", { value: rule.condition.value });
       case "formula":
         return t("conditionalFormat.ruleSummary.customFormula", { formula: rule.condition.formula });
       case "date":
@@ -964,6 +1001,16 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
           ...(colorScaleStops === "3" ? { midColor } : {}),
           maxColor,
         };
+      case "topRankedValues":
+      case "bottomRankedValues":
+        return {
+          type: "rankedValues",
+          direction: operator === "topRankedValues" ? "top" : "bottom",
+          mode: rankedMode,
+          value: rankedMode === "count"
+            ? Math.floor(Number(rankedValue.trim()))
+            : Number(rankedValue.trim()),
+        };
       case "customFormula":
       {
         const formula = formulaValue.trim();
@@ -1013,6 +1060,8 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     setMidColor(DEFAULT_COLOR_SCALE_MID_COLOR);
     setMaxColor(DEFAULT_COLOR_SCALE_MAX_COLOR);
     setColorScaleStops("2");
+    setRankedValue("10");
+    setRankedMode("count");
     switch (rule.condition.type) {
       case "cellValue":
         setOperator(rule.condition.operator);
@@ -1065,6 +1114,16 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         setMidColor(rule.condition.midColor ?? DEFAULT_COLOR_SCALE_MID_COLOR);
         setMaxColor(rule.condition.maxColor);
         setColorScaleStops(rule.condition.midColor ? "3" : "2");
+        break;
+      case "rankedValues":
+        setOperator(rule.condition.direction === "top" ? "topRankedValues" : "bottomRankedValues");
+        setThreshold("0");
+        setThreshold2("0");
+        setTextValue("");
+        setFormulaValue("=");
+        setDateValue(dateInputValueFromDate(new Date()));
+        setRankedValue(String(rule.condition.value));
+        setRankedMode(rule.condition.mode);
         break;
       case "formula":
         setOperator("customFormula");
@@ -1363,6 +1422,13 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                       </option>
                     ))}
                   </optgroup>
+                  <optgroup label={t("conditionalFormat.rankedRules")}>
+                    {RANKED_OPERATOR_OPTIONS.map((option) => (
+                      <option key={option} value={option}>
+                        {getOperatorLabel(option)}
+                      </option>
+                    ))}
+                  </optgroup>
                   <optgroup label={t("conditionalFormat.colorScaleRules")}>
                     {COLOR_SCALE_OPERATOR_OPTIONS.map((option) => (
                       <option key={option} value={option}>
@@ -1466,6 +1532,57 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                     onChange={handleReferenceInputChange("formulaValue", setFormulaValue)}
                     aria-label={t("conditionalFormat.formulaValue")}
                   />
+                ) : null}
+                {needsRankedValue ? (
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="block">
+                      <span className="mb-1 block text-[13px] font-medium text-gray-700">
+                        {t("conditionalFormat.rankedValue")}
+                      </span>
+                      <input
+                        type="number"
+                        min={rankedMode === "count" ? 1 : 0.01}
+                        max={rankedMode === "percent" ? 100 : undefined}
+                        step={rankedMode === "count" ? 1 : 0.01}
+                        className="h-[32px] w-full min-w-0 rounded-md border border-gray-300 px-2 text-[13px] text-gray-800"
+                        value={rankedValue}
+                        onFocus={clearReferenceTarget}
+                        onChange={(event) => setRankedValue(event.target.value)}
+                        aria-label={t("conditionalFormat.rankedValue")}
+                      />
+                    </label>
+                    <div>
+                      <span className="mb-1 block text-[13px] font-medium text-gray-700">
+                        {t("conditionalFormat.rankMode")}
+                      </span>
+                      <div
+                        className="grid h-[32px] grid-cols-2 rounded-md border border-gray-300 bg-gray-50 p-0.5"
+                        role="group"
+                        aria-label={t("conditionalFormat.rankMode")}
+                      >
+                        {(["count", "percent"] as const).map((mode) => (
+                          <button
+                            key={mode}
+                            type="button"
+                            className={`rounded px-2 text-[12px] font-medium ${
+                              rankedMode === mode
+                                ? "bg-white text-blue-700 shadow-sm"
+                                : "text-gray-600 hover:bg-white/70"
+                            }`}
+                            onClick={() => {
+                              clearReferenceTarget();
+                              setRankedMode(mode);
+                            }}
+                            aria-pressed={rankedMode === mode}
+                          >
+                            {mode === "count"
+                              ? t("conditionalFormat.rankModeItems")
+                              : t("conditionalFormat.rankModePercent")}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
                 ) : null}
               </div>
             </label>

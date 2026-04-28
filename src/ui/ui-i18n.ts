@@ -164,6 +164,8 @@ export type UiMessageKey =
   | "conditionalFormat.duplicateValues"
   | "conditionalFormat.uniqueValues"
   | "conditionalFormat.colorScale"
+  | "conditionalFormat.topRankedValues"
+  | "conditionalFormat.bottomRankedValues"
   | "conditionalFormat.customFormula"
   | "conditionalFormat.dateIs"
   | "conditionalFormat.dateBefore"
@@ -178,6 +180,7 @@ export type UiMessageKey =
   | "conditionalFormat.dateRules"
   | "conditionalFormat.blankRules"
   | "conditionalFormat.duplicateRules"
+  | "conditionalFormat.rankedRules"
   | "conditionalFormat.colorScaleRules"
   | "conditionalFormat.formulaRules"
   | "conditionalFormat.threshold"
@@ -185,6 +188,10 @@ export type UiMessageKey =
   | "conditionalFormat.textValue"
   | "conditionalFormat.dateValue"
   | "conditionalFormat.formulaValue"
+  | "conditionalFormat.rankedValue"
+  | "conditionalFormat.rankMode"
+  | "conditionalFormat.rankModeItems"
+  | "conditionalFormat.rankModePercent"
   | "conditionalFormat.fillColor"
   | "conditionalFormat.textColor"
   | "conditionalFormat.minColor"
@@ -222,6 +229,10 @@ export type UiMessageKey =
   | "conditionalFormat.ruleSummary.duplicateValues"
   | "conditionalFormat.ruleSummary.uniqueValues"
   | "conditionalFormat.ruleSummary.colorScale"
+  | "conditionalFormat.ruleSummary.topRankedCount"
+  | "conditionalFormat.ruleSummary.bottomRankedCount"
+  | "conditionalFormat.ruleSummary.topRankedPercent"
+  | "conditionalFormat.ruleSummary.bottomRankedPercent"
   | "conditionalFormat.ruleSummary.customFormula"
   | "conditionalFormat.ruleSummary.dateIs"
   | "conditionalFormat.ruleSummary.dateBefore"
@@ -486,6 +497,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.duplicateValues": "Duplicate values",
     "conditionalFormat.uniqueValues": "Unique values",
     "conditionalFormat.colorScale": "Color scale",
+    "conditionalFormat.topRankedValues": "Top values",
+    "conditionalFormat.bottomRankedValues": "Bottom values",
     "conditionalFormat.customFormula": "Custom formula is",
     "conditionalFormat.dateIs": "Date is",
     "conditionalFormat.dateBefore": "Date is before",
@@ -500,6 +513,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.dateRules": "Dates",
     "conditionalFormat.blankRules": "Empty cells",
     "conditionalFormat.duplicateRules": "Duplicates",
+    "conditionalFormat.rankedRules": "Top / bottom",
     "conditionalFormat.colorScaleRules": "Color scales",
     "conditionalFormat.formulaRules": "Formula",
     "conditionalFormat.threshold": "Threshold",
@@ -507,6 +521,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.textValue": "Text",
     "conditionalFormat.dateValue": "Date",
     "conditionalFormat.formulaValue": "Formula",
+    "conditionalFormat.rankedValue": "Value",
+    "conditionalFormat.rankMode": "Mode",
+    "conditionalFormat.rankModeItems": "Items",
+    "conditionalFormat.rankModePercent": "%",
     "conditionalFormat.fillColor": "Fill color",
     "conditionalFormat.textColor": "Text color",
     "conditionalFormat.minColor": "Min color",
@@ -544,6 +562,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.ruleSummary.duplicateValues": "Duplicate values",
     "conditionalFormat.ruleSummary.uniqueValues": "Unique values",
     "conditionalFormat.ruleSummary.colorScale": "Color scale",
+    "conditionalFormat.ruleSummary.topRankedCount": "Top {{value}} items",
+    "conditionalFormat.ruleSummary.bottomRankedCount": "Bottom {{value}} items",
+    "conditionalFormat.ruleSummary.topRankedPercent": "Top {{value}}%",
+    "conditionalFormat.ruleSummary.bottomRankedPercent": "Bottom {{value}}%",
     "conditionalFormat.ruleSummary.customFormula": "Formula {{formula}}",
     "conditionalFormat.ruleSummary.dateIs": "Date is {{value}}",
     "conditionalFormat.ruleSummary.dateBefore": "Date before {{value}}",
@@ -805,6 +827,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.duplicateValues": "Valeurs en double",
     "conditionalFormat.uniqueValues": "Valeurs uniques",
     "conditionalFormat.colorScale": "Échelle de couleurs",
+    "conditionalFormat.topRankedValues": "Valeurs les plus élevées",
+    "conditionalFormat.bottomRankedValues": "Valeurs les plus basses",
     "conditionalFormat.customFormula": "La formule personnalisée est",
     "conditionalFormat.dateIs": "La date est",
     "conditionalFormat.dateBefore": "La date est avant",
@@ -819,6 +843,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.dateRules": "Dates",
     "conditionalFormat.blankRules": "Cellules vides",
     "conditionalFormat.duplicateRules": "Doublons",
+    "conditionalFormat.rankedRules": "Haut / bas",
     "conditionalFormat.colorScaleRules": "Échelles de couleurs",
     "conditionalFormat.formulaRules": "Formule",
     "conditionalFormat.threshold": "Seuil",
@@ -826,6 +851,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.textValue": "Texte",
     "conditionalFormat.dateValue": "Date",
     "conditionalFormat.formulaValue": "Formule",
+    "conditionalFormat.rankedValue": "Valeur",
+    "conditionalFormat.rankMode": "Mode",
+    "conditionalFormat.rankModeItems": "Éléments",
+    "conditionalFormat.rankModePercent": "%",
     "conditionalFormat.fillColor": "Couleur de remplissage",
     "conditionalFormat.textColor": "Couleur du texte",
     "conditionalFormat.minColor": "Couleur min.",
@@ -863,6 +892,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.ruleSummary.duplicateValues": "Valeurs en double",
     "conditionalFormat.ruleSummary.uniqueValues": "Valeurs uniques",
     "conditionalFormat.ruleSummary.colorScale": "Échelle de couleurs",
+    "conditionalFormat.ruleSummary.topRankedCount": "{{value}} éléments les plus élevés",
+    "conditionalFormat.ruleSummary.bottomRankedCount": "{{value}} éléments les plus bas",
+    "conditionalFormat.ruleSummary.topRankedPercent": "{{value}} % les plus élevés",
+    "conditionalFormat.ruleSummary.bottomRankedPercent": "{{value}} % les plus bas",
     "conditionalFormat.ruleSummary.customFormula": "Formule {{formula}}",
     "conditionalFormat.ruleSummary.dateIs": "La date est {{value}}",
     "conditionalFormat.ruleSummary.dateBefore": "Date avant {{value}}",
