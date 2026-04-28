@@ -76,6 +76,7 @@ type ConditionalFormatReferenceTarget =
 const DEFAULT_FILL_COLOR = "#fce8e6";
 const DEFAULT_TEXT_COLOR = "#a50e0e";
 const DEFAULT_COLOR_SCALE_MIN_COLOR = "#f8696b";
+const DEFAULT_COLOR_SCALE_MID_COLOR = "#ffeb84";
 const DEFAULT_COLOR_SCALE_MAX_COLOR = "#63be7b";
 const EMPTY_RULES: ConditionalFormatRule[] = [];
 const CELL_VALUE_OPERATOR_OPTIONS: ConditionalFormatCellValueOperator[] = [
@@ -376,7 +377,9 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const [fillColor, setFillColor] = useState(DEFAULT_FILL_COLOR);
   const [textColor, setTextColor] = useState(DEFAULT_TEXT_COLOR);
   const [minColor, setMinColor] = useState(DEFAULT_COLOR_SCALE_MIN_COLOR);
+  const [midColor, setMidColor] = useState(DEFAULT_COLOR_SCALE_MID_COLOR);
   const [maxColor, setMaxColor] = useState(DEFAULT_COLOR_SCALE_MAX_COLOR);
+  const [colorScaleStops, setColorScaleStops] = useState<"2" | "3">("2");
   const [rangeText, setRangeText] = useState(getCurrentSelectionRangeText);
   const [formMode, setFormMode] = useState<ConditionalFormatFormMode>(null);
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
@@ -668,7 +671,9 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     setFillColor(DEFAULT_FILL_COLOR);
     setTextColor(DEFAULT_TEXT_COLOR);
     setMinColor(DEFAULT_COLOR_SCALE_MIN_COLOR);
+    setMidColor(DEFAULT_COLOR_SCALE_MID_COLOR);
     setMaxColor(DEFAULT_COLOR_SCALE_MAX_COLOR);
+    setColorScaleStops("2");
   };
 
   const openNewForm = () => {
@@ -956,6 +961,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         return {
           type: "colorScale",
           minColor,
+          ...(colorScaleStops === "3" ? { midColor } : {}),
           maxColor,
         };
       case "customFormula":
@@ -1004,7 +1010,9 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     selectionCaptureBaselineRef.current = null;
     insertedReferenceRef.current = null;
     setMinColor(DEFAULT_COLOR_SCALE_MIN_COLOR);
+    setMidColor(DEFAULT_COLOR_SCALE_MID_COLOR);
     setMaxColor(DEFAULT_COLOR_SCALE_MAX_COLOR);
+    setColorScaleStops("2");
     switch (rule.condition.type) {
       case "cellValue":
         setOperator(rule.condition.operator);
@@ -1054,7 +1062,9 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         setFormulaValue("=");
         setDateValue(dateInputValueFromDate(new Date()));
         setMinColor(rule.condition.minColor);
+        setMidColor(rule.condition.midColor ?? DEFAULT_COLOR_SCALE_MID_COLOR);
         setMaxColor(rule.condition.maxColor);
+        setColorScaleStops(rule.condition.midColor ? "3" : "2");
         break;
       case "formula":
         setOperator("customFormula");
@@ -1186,7 +1196,9 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                               <span
                                 className="h-3.5 w-8 rounded border border-gray-300"
                                 style={{
-                                  background: `linear-gradient(90deg, ${rule.condition.minColor}, ${rule.condition.maxColor})`,
+                                  background: rule.condition.midColor
+                                    ? `linear-gradient(90deg, ${rule.condition.minColor}, ${rule.condition.midColor}, ${rule.condition.maxColor})`
+                                    : `linear-gradient(90deg, ${rule.condition.minColor}, ${rule.condition.maxColor})`,
                                 }}
                                 aria-hidden="true"
                               />
@@ -1459,7 +1471,33 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
             </label>
             {needsColorScale ? (
               <>
-                <div className="grid grid-cols-2 gap-3">
+                <div
+                  className="grid grid-cols-2 rounded-md border border-gray-300 bg-gray-50 p-0.5"
+                  role="group"
+                  aria-label={t("conditionalFormat.colorScaleStops")}
+                >
+                  {(["2", "3"] as const).map((stopCount) => (
+                    <button
+                      key={stopCount}
+                      type="button"
+                      className={`h-[28px] rounded px-2 text-[12px] font-medium ${
+                        colorScaleStops === stopCount
+                          ? "bg-white text-blue-700 shadow-sm"
+                          : "text-gray-600 hover:bg-white/70"
+                      }`}
+                      onClick={() => {
+                        clearReferenceTarget();
+                        setColorScaleStops(stopCount);
+                      }}
+                      aria-pressed={colorScaleStops === stopCount}
+                    >
+                      {stopCount === "2"
+                        ? t("conditionalFormat.twoColorScale")
+                        : t("conditionalFormat.threeColorScale")}
+                    </button>
+                  ))}
+                </div>
+                <div className={colorScaleStops === "3" ? "grid grid-cols-3 gap-2" : "grid grid-cols-2 gap-3"}>
                   <label className="block">
                     <span className="mb-1 block text-[13px] font-medium text-gray-700">
                       {t("conditionalFormat.minColor")}
@@ -1473,6 +1511,21 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                       aria-label={t("conditionalFormat.minColor")}
                     />
                   </label>
+                  {colorScaleStops === "3" ? (
+                    <label className="block">
+                      <span className="mb-1 block text-[13px] font-medium text-gray-700">
+                        {t("conditionalFormat.midColor")}
+                      </span>
+                      <input
+                        type="color"
+                        className="h-[32px] w-full rounded-md border border-gray-300 bg-white px-1 py-1"
+                        value={midColor}
+                        onFocus={clearReferenceTarget}
+                        onChange={(event) => setMidColor(event.target.value)}
+                        aria-label={t("conditionalFormat.midColor")}
+                      />
+                    </label>
+                  ) : null}
                   <label className="block">
                     <span className="mb-1 block text-[13px] font-medium text-gray-700">
                       {t("conditionalFormat.maxColor")}
@@ -1489,7 +1542,11 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                 </div>
                 <div
                   className="rounded-md border border-gray-200 px-3 py-2 text-[13px] font-medium text-gray-900"
-                  style={{ background: `linear-gradient(90deg, ${minColor}, ${maxColor})` }}
+                  style={{
+                    background: colorScaleStops === "3"
+                      ? `linear-gradient(90deg, ${minColor}, ${midColor}, ${maxColor})`
+                      : `linear-gradient(90deg, ${minColor}, ${maxColor})`,
+                  }}
                 >
                   {t("conditionalFormat.preview")}
                 </div>

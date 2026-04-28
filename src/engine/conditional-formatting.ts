@@ -278,6 +278,7 @@ function cloneCondition(condition: ConditionalFormatCondition): ConditionalForma
       return {
         type: "colorScale",
         minColor: condition.minColor,
+        ...(condition.midColor ? { midColor: condition.midColor } : {}),
         maxColor: condition.maxColor,
       };
     case "formula":
@@ -366,11 +367,14 @@ function normalizeCondition(
       };
     case "colorScale": {
       const minColor = normalizeDocumentColor(condition.minColor);
+      const midColor = normalizeDocumentColor(condition.midColor);
       const maxColor = normalizeDocumentColor(condition.maxColor);
+      if (condition.midColor !== undefined && !midColor) return null;
       if (!minColor || !maxColor) return null;
       return {
         type: "colorScale",
         minColor,
+        ...(midColor ? { midColor } : {}),
         maxColor,
       };
     }
@@ -703,6 +707,27 @@ function getColorScalePatch(
   const ratio = stats.max === stats.min
     ? 1
     : clampRatio((numeric - stats.min) / (stats.max - stats.min));
+  if (rule.condition.midColor && stats.max !== stats.min) {
+    const midpoint = stats.min + ((stats.max - stats.min) / 2);
+    if (numeric <= midpoint) {
+      return {
+        bgColor: interpolateHexColor(
+          rule.condition.minColor,
+          rule.condition.midColor,
+          clampRatio((numeric - stats.min) / (midpoint - stats.min)),
+        ),
+      };
+    }
+
+    return {
+      bgColor: interpolateHexColor(
+        rule.condition.midColor,
+        rule.condition.maxColor,
+        clampRatio((numeric - midpoint) / (stats.max - midpoint)),
+      ),
+    };
+  }
+
   return {
     bgColor: interpolateHexColor(rule.condition.minColor, rule.condition.maxColor, ratio),
   };

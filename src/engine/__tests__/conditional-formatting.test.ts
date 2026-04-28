@@ -419,6 +419,41 @@ describe("conditional formatting", () => {
     expect(effectiveFormat(engine, session, 1, 0)?.bgColor).toBe("#445566");
   });
 
+  it("evaluates three-color scale conditional format rules", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "0");
+    engine.setCellInput(sheetId, 1, 0, "25");
+    engine.setCellInput(sheetId, 2, 0, "50");
+    engine.setCellInput(sheetId, 3, 0, "75");
+    engine.setCellInput(sheetId, 4, 0, "100");
+    session.setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+
+    expect(session.addConditionalFormatRule(
+      {
+        type: "colorScale",
+        minColor: "#000",
+        midColor: "#f00",
+        maxColor: "#fff",
+      },
+      {},
+    )).toBe(true);
+
+    const rule = engine.getState().sheets[sheetId].conditionalFormats?.[0];
+    expect(rule?.condition).toEqual({
+      type: "colorScale",
+      minColor: "#000000",
+      midColor: "#ff0000",
+      maxColor: "#ffffff",
+    });
+    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#000000");
+    expect(effectiveFormat(engine, session, 1, 0)?.bgColor).toBe("#800000");
+    expect(effectiveFormat(engine, session, 2, 0)?.bgColor).toBe("#ff0000");
+    expect(effectiveFormat(engine, session, 3, 0)?.bgColor).toBe("#ff8080");
+    expect(effectiveFormat(engine, session, 4, 0)?.bgColor).toBe("#ffffff");
+  });
+
   it("evaluates custom formula conditional format rules relative to the apply range", () => {
     const { engine, session } = createHarness();
     const sheetId = activeSheetId(session);

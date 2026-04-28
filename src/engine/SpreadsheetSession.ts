@@ -1826,6 +1826,7 @@ export class SpreadsheetSession {
         return condition.operator === "duplicate" || condition.operator === "unique";
       case "colorScale":
         return !!normalizeDocumentColor(condition.minColor)
+          && (condition.midColor === undefined || !!normalizeDocumentColor(condition.midColor))
           && !!normalizeDocumentColor(condition.maxColor);
       case "formula":
         return condition.formula.trim().length > 0;

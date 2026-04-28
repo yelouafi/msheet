@@ -188,7 +188,11 @@ export type UiMessageKey =
   | "conditionalFormat.fillColor"
   | "conditionalFormat.textColor"
   | "conditionalFormat.minColor"
+  | "conditionalFormat.midColor"
   | "conditionalFormat.maxColor"
+  | "conditionalFormat.colorScaleStops"
+  | "conditionalFormat.twoColorScale"
+  | "conditionalFormat.threeColorScale"
   | "conditionalFormat.preview"
   | "conditionalFormat.cancel"
   | "conditionalFormat.apply"
@@ -506,7 +510,11 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.fillColor": "Fill color",
     "conditionalFormat.textColor": "Text color",
     "conditionalFormat.minColor": "Min color",
+    "conditionalFormat.midColor": "Mid color",
     "conditionalFormat.maxColor": "Max color",
+    "conditionalFormat.colorScaleStops": "Color scale stops",
+    "conditionalFormat.twoColorScale": "2-color",
+    "conditionalFormat.threeColorScale": "3-color",
     "conditionalFormat.preview": "Preview",
     "conditionalFormat.cancel": "Cancel",
     "conditionalFormat.apply": "Apply",
@@ -821,7 +829,11 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.fillColor": "Couleur de remplissage",
     "conditionalFormat.textColor": "Couleur du texte",
     "conditionalFormat.minColor": "Couleur min.",
+    "conditionalFormat.midColor": "Couleur milieu",
     "conditionalFormat.maxColor": "Couleur max.",
+    "conditionalFormat.colorScaleStops": "Paliers de l'échelle",
+    "conditionalFormat.twoColorScale": "2 couleurs",
+    "conditionalFormat.threeColorScale": "3 couleurs",
     "conditionalFormat.preview": "Aperçu",
     "conditionalFormat.cancel": "Annuler",
     "conditionalFormat.apply": "Appliquer",

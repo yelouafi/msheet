@@ -217,6 +217,7 @@ export type ConditionalFormatCondition =
   | {
       type: "colorScale";
       minColor: string;
+      midColor?: string;
       maxColor: string;
     }
   | {

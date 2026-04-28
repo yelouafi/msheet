@@ -4756,6 +4756,56 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("creates a three-color scale conditional format from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "0");
+      store.setCellInput(1, 0, "25");
+      store.setCellInput(2, 0, "50");
+      store.setCellInput(3, 0, "75");
+      store.setCellInput(4, 0, "100");
+      store.setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await user.selectOptions(within(panel).getByRole("combobox", { name: "Condition" }), "colorScale");
+    await user.click(within(panel).getByRole("button", { name: "3-color" }));
+    fireEvent.change(within(panel).getByLabelText("Min color"), {
+      target: { value: "#000000" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Mid color"), {
+      target: { value: "#ff0000" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Max color"), {
+      target: { value: "#ffffff" },
+    });
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "colorScale",
+        minColor: "#000000",
+        midColor: "#ff0000",
+        maxColor: "#ffffff",
+      });
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#000000");
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBe("#800000");
+      expect(getEffectiveCellFormat(sheet, { row: 2, col: 0 }, sheet.cells["2,0"]?.format)?.bgColor).toBe("#ff0000");
+      expect(getEffectiveCellFormat(sheet, { row: 3, col: 0 }, sheet.cells["3,0"]?.format)?.bgColor).toBe("#ff8080");
+      expect(getEffectiveCellFormat(sheet, { row: 4, col: 0 }, sheet.cells["4,0"]?.format)?.bgColor).toBe("#ffffff");
+    });
+
+    await user.click(within(panel).getByRole("button", { name: "Edit rule Color scale" }));
+    expect(within(panel).getByRole("button", { name: "3-color" }).getAttribute("aria-pressed")).toBe("true");
+    expect((within(panel).getByLabelText("Mid color") as HTMLInputElement).value).toBe("#ff0000");
+  });
+
   it("creates a custom formula conditional format from the side panel", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
