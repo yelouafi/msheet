@@ -354,13 +354,32 @@ async function chooseConditionalFormatRule(
   label: string,
 ) {
   const chooser = within(panel).getByTestId("conditional-format-rule-chooser");
-  let option = within(chooser).queryByRole("button", { name: label });
+  const familyButton = within(chooser).getByTestId("conditional-format-rule-family-select");
+  const optionButton = within(chooser).getByTestId("conditional-format-rule-option-select");
+
+  await user.click(optionButton);
+  let option = within(document.body).queryByRole("menuitemradio", { name: label });
   if (!option) {
-    const familyList = within(chooser).getByTestId("conditional-format-rule-family-list");
-    for (const familyButton of within(familyList).getAllByRole("button")) {
-      await user.click(familyButton);
-      option = within(chooser).queryByRole("button", { name: label });
-      if (option) break;
+    await user.click(familyButton);
+    let familyMenu = await within(document.body).findByTestId("conditional-format-rule-family-menu");
+    const familyLabels = within(familyMenu)
+      .getAllByRole("menuitemradio")
+      .map((familyOption) => familyOption.textContent ?? "")
+      .filter((familyLabel) => familyLabel.length > 0);
+
+    for (const [index, familyLabel] of familyLabels.entries()) {
+      if (index > 0) {
+        await user.click(familyButton);
+        familyMenu = await within(document.body).findByTestId("conditional-format-rule-family-menu");
+      }
+      await user.click(
+        within(familyMenu).getByRole("menuitemradio", { name: familyLabel }),
+      );
+      await user.click(optionButton);
+      option = within(document.body).queryByRole("menuitemradio", { name: label });
+      if (option) {
+        break;
+      }
     }
   }
   expect(option).toBeTruthy();
@@ -4974,9 +4993,13 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "New rule" }));
 
     const chooser = within(panel).getByTestId("conditional-format-rule-chooser");
-    const familyList = within(chooser).getByTestId("conditional-format-rule-family-list");
+    const familyButton = within(chooser).getByTestId("conditional-format-rule-family-select");
+    const optionButton = within(chooser).getByTestId("conditional-format-rule-option-select");
+
+    await user.click(familyButton);
+    const familyMenu = await within(document.body).findByTestId("conditional-format-rule-family-menu");
     expect(
-      Array.from(familyList.children).map((element) => element.getAttribute("aria-label")),
+      within(familyMenu).getAllByRole("menuitemradio").map((option) => option.textContent),
     ).toEqual([
       "Cell state",
       "Visual",
@@ -4986,21 +5009,33 @@ describe("Spreadsheet DOM interactions", () => {
       "Dates",
       "Formula",
     ]);
-    expect(within(chooser).getByRole("button", { name: "Greater than" })).toBeTruthy();
-    expect(within(chooser).queryByRole("button", { name: "Date is" })).toBeNull();
+    await user.click(within(familyMenu).getByRole("menuitemradio", { name: "Numbers" }));
 
-    await user.click(within(familyList).getByRole("button", { name: "Dates" }));
-    expect(within(chooser).getByRole("button", { name: "Date is" })).toBeTruthy();
-    expect(within(chooser).queryByRole("button", { name: "Greater than" })).toBeNull();
+    await user.click(optionButton);
+    let optionMenu = await within(document.body).findByTestId("conditional-format-rule-option-menu");
+    expect(within(optionMenu).getAllByRole("menuitemradio").map((option) => option.textContent)).toContain("Greater than");
+    expect(within(optionMenu).queryByRole("menuitemradio", { name: "Date is" })).toBeNull();
 
-    await user.click(within(familyList).getByRole("button", { name: "Top / bottom & average" }));
-    expect(within(chooser).getByRole("button", { name: "Above average" })).toBeTruthy();
-    expect(within(chooser).getByRole("button", { name: "Top values" })).toBeTruthy();
-    expect(within(chooser).queryByRole("button", { name: "Date is" })).toBeNull();
+    await user.click(familyButton);
+    await user.click(within(await within(document.body).findByTestId("conditional-format-rule-family-menu")).getByRole("menuitemradio", { name: "Dates" }));
+    await user.click(optionButton);
+    optionMenu = await within(document.body).findByTestId("conditional-format-rule-option-menu");
+    expect(within(optionMenu).getAllByRole("menuitemradio").map((option) => option.textContent)).toContain("Date is");
+    expect(within(optionMenu).queryByRole("menuitemradio", { name: "Greater than" })).toBeNull();
 
-    await user.click(within(familyList).getByRole("button", { name: "Formula" }));
-    expect(within(chooser).getByRole("button", { name: "Custom formula is" })).toBeTruthy();
-    expect(within(chooser).queryByRole("button", { name: "Above average" })).toBeNull();
+    await user.click(familyButton);
+    await user.click(within(await within(document.body).findByTestId("conditional-format-rule-family-menu")).getByRole("menuitemradio", { name: "Top / bottom & average" }));
+    await user.click(optionButton);
+    optionMenu = await within(document.body).findByTestId("conditional-format-rule-option-menu");
+    expect(within(optionMenu).getAllByRole("menuitemradio").map((option) => option.textContent)).toContain("Above average");
+    expect(within(optionMenu).getAllByRole("menuitemradio").map((option) => option.textContent)).toContain("Top values");
+    expect(within(optionMenu).queryByRole("menuitemradio", { name: "Date is" })).toBeNull();
+
+    await user.click(familyButton);
+    await user.click(within(await within(document.body).findByTestId("conditional-format-rule-family-menu")).getByRole("menuitemradio", { name: "Formula" }));
+    await user.click(optionButton);
+    optionMenu = await within(document.body).findByTestId("conditional-format-rule-option-menu");
+    expect(within(optionMenu).getAllByRole("menuitemradio").map((option) => option.textContent)).toEqual(["Custom formula is"]);
   });
 
   it("creates text and blank conditional formats from the side panel", async () => {

@@ -264,6 +264,7 @@ const DISPLAY_FORMAT_PICKER_MAX_HEIGHT = 300;
 const DISPLAY_FORMAT_PICKER_WIDTH = 284;
 const FONT_FAMILY_PICKER_WIDTH = 260;
 const FONT_FAMILY_PICKER_MAX_HEIGHT = 320;
+const CONDITIONAL_DROPDOWN_MAX_HEIGHT = 280;
 const WRAP_PICKER_WIDTH = 180;
 const WRAP_PICKER_MAX_HEIGHT = 220;
 const REGULAR_RULE_UI_STYLE_KEYS = new Set<string>([
@@ -999,6 +1000,164 @@ function ConditionalWrapPicker({
               );
             })}
           </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function ConditionalDropdown<T extends string>({
+  value,
+  options,
+  ariaLabel,
+  onChange,
+  buttonTestId,
+  menuTestId,
+}: {
+  value: T;
+  options: Array<{ value: T; label: string }>;
+  ariaLabel: string;
+  onChange: (value: T) => void;
+  buttonTestId?: string;
+  menuTestId?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+  } | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const menuId = useId();
+  const currentOption = options.find((option) => option.value === value) ?? options[0];
+
+  const updatePosition = () => {
+    const button = buttonRef.current;
+    if (!button) return;
+
+    const rect = button.getBoundingClientRect();
+    const viewportPadding = 8;
+    const spaceBelow = window.innerHeight - rect.bottom - DISPLAY_FORMAT_PICKER_GAP - viewportPadding;
+    const spaceAbove = rect.top - DISPLAY_FORMAT_PICKER_GAP - viewportPadding;
+    const minimumComfortableHeight = 140;
+    const openAbove = spaceBelow < minimumComfortableHeight && spaceAbove > spaceBelow;
+    const availableHeight = openAbove ? spaceAbove : spaceBelow;
+    const width = rect.width;
+    const left = Math.min(
+      window.innerWidth - width - viewportPadding,
+      Math.max(viewportPadding, rect.left),
+    );
+    const maxHeight = Math.min(
+      CONDITIONAL_DROPDOWN_MAX_HEIGHT,
+      Math.max(96, availableHeight),
+    );
+
+    setPosition({
+      top: openAbove
+        ? Math.max(viewportPadding, rect.top - DISPLAY_FORMAT_PICKER_GAP - maxHeight)
+        : rect.bottom + DISPLAY_FORMAT_PICKER_GAP,
+      left,
+      width,
+      maxHeight,
+    });
+  };
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setPosition(null);
+      return undefined;
+    }
+
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [open, options.length]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target;
+      if (target instanceof Node && rootRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      buttonRef.current?.focus();
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        type="button"
+        ref={buttonRef}
+        data-testid={buttonTestId}
+        className="flex h-[32px] w-full min-w-0 items-center justify-between rounded-md border border-gray-300 bg-white px-2 text-left text-[13px] text-gray-800 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+        aria-label={ariaLabel}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={menuId}
+        onClick={() => setOpen((current) => !current)}
+      >
+        <span className="min-w-0 truncate">{currentOption?.label ?? ""}</span>
+        <ChevronDownIcon className={`shrink-0 text-gray-500 ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open ? (
+        <div
+          id={menuId}
+          data-testid={menuTestId}
+          role="menu"
+          aria-label={ariaLabel}
+          className="fixed z-50 overflow-y-auto rounded-md border border-gray-300 bg-white py-1 shadow-lg"
+          style={{
+            top: position?.top ?? 0,
+            left: position?.left ?? 0,
+            width: position?.width ?? 0,
+            maxHeight: position?.maxHeight ?? CONDITIONAL_DROPDOWN_MAX_HEIGHT,
+            visibility: position ? "visible" : "hidden",
+          }}
+        >
+          {options.map((option) => {
+            const selected = option.value === value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="menuitemradio"
+                aria-checked={selected}
+                className={`relative flex min-h-[30px] w-full items-center px-8 py-1 text-left text-[13px] ${
+                  selected
+                    ? "bg-blue-50 text-blue-700"
+                    : "text-gray-800 hover:bg-gray-50"
+                }`}
+                onClick={() => {
+                  onChange(option.value);
+                  setOpen(false);
+                  window.requestAnimationFrame(() => buttonRef.current?.focus());
+                }}
+              >
+                <span className="absolute left-2 flex h-4 w-4 items-center justify-center">
+                  {selected ? <CheckIcon /> : null}
+                </span>
+                <span className="min-w-0 truncate">{option.label}</span>
+              </button>
+            );
+          })}
         </div>
       ) : null}
     </div>
@@ -2324,6 +2483,14 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const selectedRulePickerGroup = rulePickerGroups.find(
     (group) => group.id === getRulePickerGroupIdForOperator(operator),
   ) ?? rulePickerGroups[0];
+  const ruleFamilyOptions = rulePickerGroups.map((group) => ({
+    value: group.id,
+    label: group.label,
+  }));
+  const ruleOptionChoices = selectedRulePickerGroup.options.map((option) => ({
+    value: option,
+    label: getOperatorLabel(option),
+  }));
 
   const formatNumberOperandForSummary = (operand: ConditionalFormatNumberOperand) =>
     (isFormulaOperand(operand)
@@ -3289,62 +3456,22 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                 data-testid="conditional-format-rule-chooser"
                 className="space-y-2 rounded-md border border-gray-200 bg-white p-2"
               >
-                <div
-                  data-testid="conditional-format-rule-family-list"
-                  className="grid grid-cols-2 gap-1.5"
-                >
-                  {rulePickerGroups.map((group) => {
-                    const selected = group.id === selectedRulePickerGroup.id;
-                    return (
-                      <button
-                        key={group.id}
-                        type="button"
-                        aria-label={group.label}
-                        aria-pressed={selected}
-                        className={`min-h-[40px] rounded-md border px-2 py-2 text-left text-[12px] leading-4 ${
-                          selected
-                            ? "border-blue-500 bg-blue-50 text-blue-700"
-                            : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
-                        } ${group.id === "formula" ? "col-span-2" : ""}`}
-                        onClick={() => selectRuleFamily(group.id)}
-                      >
-                        <span className="block font-medium">
-                          {group.label}
-                        </span>
-                        {selected ? (
-                          <span className="mt-0.5 block text-[11px] text-blue-600">
-                            {getOperatorLabel(operator)}
-                          </span>
-                        ) : null}
-                      </button>
-                    );
-                  })}
-                </div>
-                {selectedRulePickerGroup.options.length > 0 ? (
-                  <div
-                    data-testid="conditional-format-rule-option-list"
-                    className="grid grid-cols-2 gap-1.5"
-                  >
-                    {selectedRulePickerGroup.options.map((option) => {
-                      const selected = option === operator;
-                      return (
-                        <button
-                          key={option}
-                          type="button"
-                          aria-pressed={selected}
-                          className={`min-h-[38px] rounded-md border px-2 py-1.5 text-left text-[12px] leading-4 ${
-                            selected
-                              ? "border-blue-500 bg-blue-50 text-blue-700"
-                              : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
-                          }`}
-                          onClick={() => selectRuleOperator(option)}
-                        >
-                          {getOperatorLabel(option)}
-                        </button>
-                      );
-                    })}
-                  </div>
-                ) : null}
+                <ConditionalDropdown
+                  value={selectedRulePickerGroup.id}
+                  options={ruleFamilyOptions}
+                  ariaLabel={t("conditionalFormat.ruleFamily")}
+                  onChange={(nextValue) => selectRuleFamily(nextValue)}
+                  buttonTestId="conditional-format-rule-family-select"
+                  menuTestId="conditional-format-rule-family-menu"
+                />
+                <ConditionalDropdown
+                  value={operator}
+                  options={ruleOptionChoices}
+                  ariaLabel={t("conditionalFormat.operator")}
+                  onChange={(nextValue) => selectRuleOperator(nextValue)}
+                  buttonTestId="conditional-format-rule-option-select"
+                  menuTestId="conditional-format-rule-option-menu"
+                />
                 {needsNumericValue ? (
                   <div className={needsSecondThreshold ? "grid grid-cols-2 gap-2" : ""}>
                     <div className="min-w-0">

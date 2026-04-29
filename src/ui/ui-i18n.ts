@@ -146,6 +146,7 @@ export type UiMessageKey =
   | "conditionalFormat.title"
   | "conditionalFormat.close"
   | "conditionalFormat.rule"
+  | "conditionalFormat.ruleFamily"
   | "conditionalFormat.applyToRange"
   | "conditionalFormat.invalidRange"
   | "conditionalFormat.invalidNumberOperand"
@@ -556,6 +557,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.title": "Conditional formatting",
     "conditionalFormat.close": "Close",
     "conditionalFormat.rule": "Format cells if",
+    "conditionalFormat.ruleFamily": "Rule family",
     "conditionalFormat.applyToRange": "Apply to range",
     "conditionalFormat.invalidRange": "Enter a valid range",
     "conditionalFormat.invalidNumberOperand": "Enter a number or valid formula",
@@ -963,6 +965,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.title": "Mise en forme conditionnelle",
     "conditionalFormat.close": "Fermer",
     "conditionalFormat.rule": "Mettre en forme les cellules si",
+    "conditionalFormat.ruleFamily": "Famille de regles",
     "conditionalFormat.applyToRange": "Appliquer à la plage",
     "conditionalFormat.invalidRange": "Saisissez une plage valide",
     "conditionalFormat.invalidNumberOperand": "Saisissez un nombre ou une formule valide",
