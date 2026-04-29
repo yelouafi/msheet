@@ -388,6 +388,24 @@ async function chooseConditionalFormatDisplayFormat(
   await user.click(within(panel).getByRole("menuitemradio", { name: new RegExp(label) }));
 }
 
+async function chooseConditionalFormatFontFamily(
+  user: ReturnType<typeof userEvent.setup>,
+  panel: HTMLElement,
+  label: string,
+) {
+  await user.click(within(panel).getByRole("button", { name: /^Font family:/ }));
+  await user.click(within(panel).getByRole("menuitemradio", { name: `Font family option: ${label}` }));
+}
+
+async function chooseConditionalFormatTextWrapping(
+  user: ReturnType<typeof userEvent.setup>,
+  panel: HTMLElement,
+  label: string,
+) {
+  await user.click(within(panel).getByRole("button", { name: "Text wrapping" }));
+  await user.click(within(panel).getByRole("menuitemradio", { name: label }));
+}
+
 function getFormulaBar(container: HTMLElement) {
   return within(container).getByTestId("formula-bar") as HTMLDivElement;
 }
@@ -4709,6 +4727,51 @@ describe("Spreadsheet DOM interactions", () => {
         displayFormat: DISPLAY_FORMAT_PERCENT,
         align: "right",
         verticalAlign: "bottom",
+      });
+    });
+  });
+
+  it("creates conditional format font and wrapping output from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "4");
+      store.setCellInput(1, 0, "8");
+      store.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    const threshold = within(panel).getByRole("textbox", { name: "Threshold" }) as HTMLInputElement;
+    await user.clear(threshold);
+    await user.type(threshold, "5");
+
+    await resetConditionalFormatColor(user, panel, "Fill color");
+    await resetConditionalFormatColor(user, panel, "Text color");
+    expect((within(panel).getByRole("button", { name: "Add rule" }) as HTMLButtonElement).disabled).toBe(true);
+
+    await chooseConditionalFormatFontFamily(user, panel, "Georgia");
+    const fontSize = within(panel).getByLabelText("Font size") as HTMLInputElement;
+    await user.clear(fontSize);
+    await user.type(fontSize, "18{enter}");
+    await chooseConditionalFormatTextWrapping(user, panel, "Wrap");
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.format).toEqual({
+        fontFamily: "Georgia, serif",
+        fontSize: 18,
+        wrapStyle: "wrap",
+      });
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.fontFamily).toBeUndefined();
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)).toMatchObject({
+        fontFamily: "Georgia, serif",
+        fontSize: 18,
+        wrapStyle: "wrap",
       });
     });
   });

@@ -30,6 +30,7 @@ import type {
   CellCoord,
   CellFormat,
   CellRange,
+  CellWrapStyle,
   ConditionalFormatCellValueOperator,
   ConditionalFormatColorScaleStop,
   ConditionalFormatCondition,
@@ -42,6 +43,11 @@ import type {
   ConditionalFormatTextOperand,
   SelectionRange,
 } from "../engine/core/types";
+import {
+  MAX_CELL_FONT_SIZE,
+  MIN_CELL_FONT_SIZE,
+  normalizeCellFontSize,
+} from "../engine/cell-format";
 import {
   buildDateSerial,
   formatTemporalInput,
@@ -67,8 +73,10 @@ import {
   TextColorIcon,
   UnderlineIcon,
   VerticalAlignIcon,
+  WrapStyleIcon,
 } from "./icons";
 import { ColorPickerButton } from "./ColorPickerButton";
+import { CELL_TEXT_SIZE } from "./cell-text-layout";
 import { useUiStrings } from "./ui-i18n";
 import {
   formatDisplayFormatPreview,
@@ -77,6 +85,7 @@ import {
   getDisplayFormatUiLabel,
   getPreviewCellForDisplayFormat,
 } from "./display-format-menu";
+import { FONT_FAMILY_OPTIONS } from "./font-family-options";
 
 interface ConditionalFormatPanelProps {
   onClose: () => void;
@@ -209,6 +218,10 @@ const RULE_PICKER_MAX_HEIGHT = 280;
 const DISPLAY_FORMAT_PICKER_GAP = 4;
 const DISPLAY_FORMAT_PICKER_MAX_HEIGHT = 300;
 const DISPLAY_FORMAT_PICKER_WIDTH = 284;
+const FONT_FAMILY_PICKER_WIDTH = 260;
+const FONT_FAMILY_PICKER_MAX_HEIGHT = 320;
+const WRAP_PICKER_WIDTH = 180;
+const WRAP_PICKER_MAX_HEIGHT = 220;
 const REGULAR_RULE_UI_STYLE_KEYS = new Set<string>([
   "bgColor",
   "textColor",
@@ -216,8 +229,11 @@ const REGULAR_RULE_UI_STYLE_KEYS = new Set<string>([
   "italic",
   "underline",
   "strikethrough",
+  "fontFamily",
+  "fontSize",
   "align",
   "verticalAlign",
+  "wrapStyle",
   "displayFormat",
   "displayFormatSource",
 ]);
@@ -233,6 +249,21 @@ function hasExplicitFalseTextStyle(format: Partial<CellFormat> | undefined): boo
     || format?.italic === false
     || format?.underline === false
     || format?.strikethrough === false;
+}
+
+function getFontFamilyLabel(
+  value: string | undefined,
+  t: ReturnType<typeof useUiStrings>["t"],
+): string {
+  if (!value) return t("toolbar.fontFamily.default");
+  return FONT_FAMILY_OPTIONS.find((option) => option.value === value)?.label
+    ?? t("toolbar.fontFamily.custom");
+}
+
+function toConditionalFontSizeValue(fontSize: number | undefined): number | undefined {
+  const normalized = normalizeCellFontSize(fontSize);
+  if (normalized === undefined) return undefined;
+  return normalized === CELL_TEXT_SIZE ? undefined : normalized;
 }
 
 function FormatToolbarButton({
@@ -374,7 +405,7 @@ function ConditionalDisplayFormatPicker({
         type="button"
         ref={buttonRef}
         data-testid="conditional-format-display-format-button"
-        className={`flex h-[30px] max-w-[138px] items-center justify-center gap-1 rounded-md border px-2 text-[13px] ${
+        className={`flex h-[30px] w-[108px] items-center justify-center gap-1 rounded-md border px-1.5 text-[13px] ${
           value
             ? "border-blue-500 bg-blue-50 text-blue-700"
             : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
@@ -450,6 +481,480 @@ function ConditionalDisplayFormatPicker({
               })}
             </div>
           ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function ConditionalFontFamilyPicker({
+  value,
+  onChange,
+}: {
+  value: string | undefined;
+  onChange: (value: string | undefined) => void;
+}) {
+  const { t } = useUiStrings();
+  const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+  } | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const menuId = useId();
+  const currentLabel = getFontFamilyLabel(value, t);
+  const options = value && !FONT_FAMILY_OPTIONS.some((option) => option.value === value)
+    ? [{ label: t("toolbar.fontFamily.custom"), value }, ...FONT_FAMILY_OPTIONS]
+    : FONT_FAMILY_OPTIONS;
+
+  const updatePosition = () => {
+    const button = buttonRef.current;
+    if (!button) return;
+
+    const rect = button.getBoundingClientRect();
+    const viewportPadding = 8;
+    const spaceBelow = window.innerHeight - rect.bottom - DISPLAY_FORMAT_PICKER_GAP - viewportPadding;
+    const spaceAbove = rect.top - DISPLAY_FORMAT_PICKER_GAP - viewportPadding;
+    const openAbove = spaceAbove > spaceBelow;
+    const availableHeight = Math.max(160, openAbove ? spaceAbove : spaceBelow);
+    const maxHeight = Math.min(FONT_FAMILY_PICKER_MAX_HEIGHT, availableHeight);
+    const left = Math.min(
+      window.innerWidth - FONT_FAMILY_PICKER_WIDTH - viewportPadding,
+      Math.max(viewportPadding, rect.left),
+    );
+
+    setPosition({
+      top: openAbove
+        ? Math.max(viewportPadding, rect.top - DISPLAY_FORMAT_PICKER_GAP - maxHeight)
+        : rect.bottom + DISPLAY_FORMAT_PICKER_GAP,
+      left,
+      width: FONT_FAMILY_PICKER_WIDTH,
+      maxHeight,
+    });
+  };
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setPosition(null);
+      return undefined;
+    }
+
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+
+    window.requestAnimationFrame(() => {
+      const selected = menuRef.current?.querySelector<HTMLElement>(
+        '[role="menuitemradio"][aria-checked="true"]',
+      );
+      if (selected && typeof selected.scrollIntoView === "function") {
+        selected.scrollIntoView({ block: "nearest" });
+      }
+    });
+
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target;
+      if (target instanceof Node && rootRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      buttonRef.current?.focus();
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        type="button"
+        ref={buttonRef}
+        data-testid="conditional-format-font-family-button"
+        className={`flex h-[30px] w-[100px] items-center justify-center gap-1 rounded-md border px-1.5 text-[13px] ${
+          value
+            ? "border-blue-500 bg-blue-50 text-blue-700"
+            : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+        }`}
+        onClick={() => setOpen((next) => !next)}
+        title={t("toolbar.fontFamily.label")}
+        aria-label={t("toolbar.fontFamily.current", { label: currentLabel })}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={menuId}
+      >
+        <span
+          className="min-w-0 truncate"
+          style={value ? { fontFamily: value } : undefined}
+        >
+          {currentLabel}
+        </span>
+        <ChevronDownIcon className={`shrink-0 text-gray-500 ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open ? (
+        <div
+          ref={menuRef}
+          id={menuId}
+          role="menu"
+          aria-label={t("toolbar.fontFamily.options")}
+          className="fixed z-50 overflow-y-auto rounded-md border border-gray-300 bg-white py-1 shadow-lg"
+          style={{
+            top: position?.top ?? 0,
+            left: position?.left ?? 0,
+            width: position?.width ?? FONT_FAMILY_PICKER_WIDTH,
+            maxHeight: position?.maxHeight ?? FONT_FAMILY_PICKER_MAX_HEIGHT,
+            visibility: position ? "visible" : "hidden",
+          }}
+        >
+          <button
+            type="button"
+            role="menuitemradio"
+            aria-label={t("toolbar.fontFamily.option", { label: t("toolbar.fontFamily.default") })}
+            aria-checked={!value}
+            className={`relative flex min-h-[30px] w-full items-center px-8 py-1 text-left text-[13px] ${
+              !value
+                ? "bg-blue-50 text-blue-700"
+                : "text-gray-800 hover:bg-gray-50"
+            }`}
+            onClick={() => {
+              onChange(undefined);
+              setOpen(false);
+              window.requestAnimationFrame(() => buttonRef.current?.focus());
+            }}
+          >
+            <span className="absolute left-2 flex h-4 w-4 items-center justify-center">
+              {!value ? <CheckIcon /> : null}
+            </span>
+            <span className="min-w-0 truncate">{t("toolbar.fontFamily.default")}</span>
+          </button>
+          <div className="border-t border-gray-200 py-1">
+            {options.map((option) => {
+              const selected = option.value === value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="menuitemradio"
+                  aria-label={t("toolbar.fontFamily.option", { label: option.label })}
+                  aria-checked={selected}
+                  className={`relative flex min-h-[30px] w-full items-center px-8 py-1 text-left text-[13px] ${
+                    selected
+                      ? "bg-blue-50 text-blue-700"
+                      : "text-gray-800 hover:bg-gray-50"
+                  }`}
+                  onClick={() => {
+                    onChange(option.value);
+                    setOpen(false);
+                    window.requestAnimationFrame(() => buttonRef.current?.focus());
+                  }}
+                >
+                  <span className="absolute left-2 flex h-4 w-4 items-center justify-center">
+                    {selected ? <CheckIcon /> : null}
+                  </span>
+                  <span
+                    className="min-w-0 truncate"
+                    style={{ fontFamily: option.value }}
+                  >
+                    {option.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function FormatStepButton({
+  title,
+  disabled,
+  onClick,
+  children,
+}: {
+  title: string;
+  disabled?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      className={`flex h-full w-[22px] items-center justify-center text-gray-700 ${
+        disabled
+          ? "cursor-not-allowed text-gray-300"
+          : "hover:bg-gray-50"
+      }`}
+      disabled={disabled}
+      onClick={onClick}
+      aria-label={title}
+      title={title}
+    >
+      {children}
+    </button>
+  );
+}
+
+function ConditionalFontSizeControls({
+  value,
+  onChange,
+}: {
+  value: number | undefined;
+  onChange: (value: number | undefined) => void;
+}) {
+  const { t } = useUiStrings();
+  const displayValue = value ?? CELL_TEXT_SIZE;
+  const [draft, setDraft] = useState(String(displayValue));
+
+  useEffect(() => {
+    setDraft(String(displayValue));
+  }, [displayValue]);
+
+  const commitDraft = () => {
+    const normalized = normalizeCellFontSize(Number.parseInt(draft, 10));
+    if (normalized === undefined) {
+      setDraft(String(displayValue));
+      return;
+    }
+    onChange(toConditionalFontSizeValue(normalized));
+  };
+
+  return (
+    <div
+      className={`flex h-[30px] w-[76px] items-center overflow-hidden rounded-md border bg-white ${
+        value
+          ? "border-blue-500 text-blue-700"
+          : "border-gray-300 text-gray-700"
+      }`}
+    >
+      <FormatStepButton
+        title={t("toolbar.fontSize.decrease")}
+        disabled={displayValue <= MIN_CELL_FONT_SIZE}
+        onClick={() => onChange(toConditionalFontSizeValue(displayValue - 1))}
+      >
+        <span className="text-[18px] leading-none">-</span>
+      </FormatStepButton>
+      <input
+        aria-label={t("toolbar.fontSize.label")}
+        title={t("toolbar.fontSize.label")}
+        inputMode="numeric"
+        className="h-full w-[30px] border-x border-gray-200 bg-transparent px-0 text-center text-[13px] outline-none transition-colors focus:bg-white focus:ring-1 focus:ring-inset focus:ring-blue-500"
+        value={draft}
+        onChange={(event) => setDraft(event.target.value.replace(/[^\d]/g, ""))}
+        onBlur={commitDraft}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            commitDraft();
+            event.currentTarget.blur();
+          } else if (event.key === "Escape") {
+            setDraft(String(displayValue));
+            event.currentTarget.blur();
+          }
+        }}
+      />
+      <FormatStepButton
+        title={t("toolbar.fontSize.increase")}
+        disabled={displayValue >= MAX_CELL_FONT_SIZE}
+        onClick={() => onChange(toConditionalFontSizeValue(displayValue + 1))}
+      >
+        <span className="text-[18px] leading-none">+</span>
+      </FormatStepButton>
+    </div>
+  );
+}
+
+function ConditionalWrapPicker({
+  value,
+  onChange,
+}: {
+  value: CellWrapStyle | undefined;
+  onChange: (value: CellWrapStyle | undefined) => void;
+}) {
+  const { t } = useUiStrings();
+  const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+  } | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const menuId = useId();
+  const iconValue = value ?? "overflow";
+  const options: Array<{ value: CellWrapStyle; label: string }> = [
+    { value: "overflow", label: t("toolbar.textWrapping.overflow") },
+    { value: "wrap", label: t("toolbar.textWrapping.wrap") },
+    { value: "clip", label: t("toolbar.textWrapping.clip") },
+  ];
+
+  const updatePosition = () => {
+    const button = buttonRef.current;
+    if (!button) return;
+
+    const rect = button.getBoundingClientRect();
+    const viewportPadding = 8;
+    const spaceBelow = window.innerHeight - rect.bottom - DISPLAY_FORMAT_PICKER_GAP - viewportPadding;
+    const spaceAbove = rect.top - DISPLAY_FORMAT_PICKER_GAP - viewportPadding;
+    const openAbove = spaceAbove > spaceBelow;
+    const availableHeight = Math.max(120, openAbove ? spaceAbove : spaceBelow);
+    const maxHeight = Math.min(WRAP_PICKER_MAX_HEIGHT, availableHeight);
+    const left = Math.min(
+      window.innerWidth - WRAP_PICKER_WIDTH - viewportPadding,
+      Math.max(viewportPadding, rect.left),
+    );
+
+    setPosition({
+      top: openAbove
+        ? Math.max(viewportPadding, rect.top - DISPLAY_FORMAT_PICKER_GAP - maxHeight)
+        : rect.bottom + DISPLAY_FORMAT_PICKER_GAP,
+      left,
+      width: WRAP_PICKER_WIDTH,
+      maxHeight,
+    });
+  };
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setPosition(null);
+      return undefined;
+    }
+
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target;
+      if (target instanceof Node && rootRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      buttonRef.current?.focus();
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        type="button"
+        ref={buttonRef}
+        className={`flex h-[30px] min-w-[34px] items-center justify-center gap-1 rounded-md border px-2 text-[13px] ${
+          value
+            ? "border-blue-500 bg-blue-50 text-blue-700"
+            : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+        }`}
+        onClick={() => setOpen((next) => !next)}
+        title={t("toolbar.textWrapping.label")}
+        aria-label={t("toolbar.textWrapping.label")}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={menuId}
+      >
+        <WrapStyleIcon value={iconValue} />
+        <ChevronDownIcon className={`shrink-0 text-gray-500 ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open ? (
+        <div
+          id={menuId}
+          role="menu"
+          aria-label={t("toolbar.textWrapping.options")}
+          className="fixed z-50 overflow-y-auto rounded-md border border-gray-300 bg-white py-1 shadow-lg"
+          style={{
+            top: position?.top ?? 0,
+            left: position?.left ?? 0,
+            width: position?.width ?? WRAP_PICKER_WIDTH,
+            maxHeight: position?.maxHeight ?? WRAP_PICKER_MAX_HEIGHT,
+            visibility: position ? "visible" : "hidden",
+          }}
+        >
+          <button
+            type="button"
+            role="menuitemradio"
+            aria-checked={!value}
+            className={`relative flex min-h-[30px] w-full items-center gap-2 px-8 py-1 text-left text-[13px] ${
+              !value
+                ? "bg-blue-50 text-blue-700"
+                : "text-gray-800 hover:bg-gray-50"
+            }`}
+            onClick={() => {
+              onChange(undefined);
+              setOpen(false);
+              window.requestAnimationFrame(() => buttonRef.current?.focus());
+            }}
+          >
+            <span className="absolute left-2 flex h-4 w-4 items-center justify-center">
+              {!value ? <CheckIcon /> : null}
+            </span>
+            <span className="min-w-0 truncate">{t("toolbar.displayFormat.automatic")}</span>
+          </button>
+          <div className="border-t border-gray-200 py-1">
+            {options.map((option) => {
+              const selected = option.value === value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={selected}
+                  className={`relative flex min-h-[30px] w-full items-center gap-2 px-8 py-1 text-left text-[13px] ${
+                    selected
+                      ? "bg-blue-50 text-blue-700"
+                      : "text-gray-800 hover:bg-gray-50"
+                  }`}
+                  onClick={() => {
+                    onChange(option.value);
+                    setOpen(false);
+                    window.requestAnimationFrame(() => buttonRef.current?.focus());
+                  }}
+                >
+                  <span className="absolute left-2 flex h-4 w-4 items-center justify-center">
+                    {selected ? <CheckIcon /> : null}
+                  </span>
+                  <span className="shrink-0">
+                    <WrapStyleIcon value={option.value} />
+                  </span>
+                  <span className="min-w-0 truncate">{option.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       ) : null}
     </div>
@@ -850,6 +1355,9 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const [styleItalic, setStyleItalic] = useState(false);
   const [styleUnderline, setStyleUnderline] = useState(false);
   const [styleStrikethrough, setStyleStrikethrough] = useState(false);
+  const [fontFamily, setFontFamily] = useState<string | undefined>(undefined);
+  const [fontSize, setFontSize] = useState<number | undefined>(undefined);
+  const [wrapStyle, setWrapStyle] = useState<CellWrapStyle | undefined>(undefined);
   const [displayFormat, setDisplayFormat] = useState<string | undefined>(undefined);
   const [horizontalAlign, setHorizontalAlign] = useState<CellFormat["align"] | undefined>(undefined);
   const [verticalAlign, setVerticalAlign] = useState<CellFormat["verticalAlign"] | undefined>(undefined);
@@ -941,6 +1449,9 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     && !styleItalic
     && !styleUnderline
     && !styleStrikethrough
+    && !fontFamily
+    && fontSize === undefined
+    && !wrapStyle
     && !displayFormat
     && !horizontalAlign
     && !verticalAlign
@@ -1418,6 +1929,9 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     setStyleItalic(false);
     setStyleUnderline(false);
     setStyleStrikethrough(false);
+    setFontFamily(undefined);
+    setFontSize(undefined);
+    setWrapStyle(undefined);
     setDisplayFormat(undefined);
     setHorizontalAlign(undefined);
     setVerticalAlign(undefined);
@@ -2240,10 +2754,16 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     setStyleUnderline(rule.format.underline === true);
     setStyleStrikethrough(rule.format.strikethrough === true);
     if (rule.condition.type !== "colorScale" && rule.condition.type !== "dataBar") {
+      setFontFamily(rule.format.fontFamily);
+      setFontSize(rule.format.fontSize);
+      setWrapStyle(rule.format.wrapStyle);
       setDisplayFormat(rule.format.displayFormat);
       setHorizontalAlign(rule.format.align);
       setVerticalAlign(rule.format.verticalAlign);
     } else {
+      setFontFamily(undefined);
+      setFontSize(undefined);
+      setWrapStyle(undefined);
       setDisplayFormat(undefined);
       setHorizontalAlign(undefined);
       setVerticalAlign(undefined);
@@ -2284,6 +2804,24 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     if (styleStrikethrough) format.strikethrough = true;
     else if (existingFormat?.strikethrough === false) format.strikethrough = false;
     else delete format.strikethrough;
+
+    if (fontFamily) {
+      format.fontFamily = fontFamily;
+    } else {
+      delete format.fontFamily;
+    }
+
+    if (fontSize !== undefined) {
+      format.fontSize = fontSize;
+    } else {
+      delete format.fontSize;
+    }
+
+    if (wrapStyle) {
+      format.wrapStyle = wrapStyle;
+    } else {
+      delete format.wrapStyle;
+    }
 
     if (displayFormat) {
       format.displayFormat = displayFormat;
@@ -3120,133 +3658,150 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
             ) : (
               <>
                 <div
-                  className="flex flex-wrap items-center gap-1"
+                  className="space-y-2"
                   role="toolbar"
                   aria-label={t("conditionalFormat.formatToolbar")}
                   onFocus={clearReferenceTarget}
                 >
-                  <ConditionalDisplayFormatPicker
-                    value={displayFormat}
-                    currencySymbol={currencySymbol}
-                    locale={locale}
-                    functionLanguage={functionLanguage}
-                    dateOrderPreference={dateOrderPreference}
-                    decimalSeparator={decimalSeparator}
-                    thousandsSeparator={thousandsSeparator}
-                    onChange={setDisplayFormat}
-                  />
-                  <div className="mx-1 h-6 w-px bg-gray-200" aria-hidden="true" />
-                  <FormatToolbarButton
-                    title={t("toolbar.alignLeft")}
-                    active={horizontalAlign === "left"}
-                    onClick={() => toggleHorizontalAlign("left")}
-                  >
-                    <AlignIcon type="left" />
-                  </FormatToolbarButton>
-                  <FormatToolbarButton
-                    title={t("toolbar.alignCenter")}
-                    active={horizontalAlign === "center"}
-                    onClick={() => toggleHorizontalAlign("center")}
-                  >
-                    <AlignIcon type="center" />
-                  </FormatToolbarButton>
-                  <FormatToolbarButton
-                    title={t("toolbar.alignRight")}
-                    active={horizontalAlign === "right"}
-                    onClick={() => toggleHorizontalAlign("right")}
-                  >
-                    <AlignIcon type="right" />
-                  </FormatToolbarButton>
-                  <div className="mx-1 h-6 w-px bg-gray-200" aria-hidden="true" />
-                  <FormatToolbarButton
-                    title={t("toolbar.alignTop")}
-                    active={verticalAlign === "top"}
-                    onClick={() => toggleVerticalAlign("top")}
-                  >
-                    <VerticalAlignIcon type="top" />
-                  </FormatToolbarButton>
-                  <FormatToolbarButton
-                    title={t("toolbar.alignMiddle")}
-                    active={verticalAlign === "middle"}
-                    onClick={() => toggleVerticalAlign("middle")}
-                  >
-                    <VerticalAlignIcon type="middle" />
-                  </FormatToolbarButton>
-                  <FormatToolbarButton
-                    title={t("toolbar.alignBottom")}
-                    active={verticalAlign === "bottom"}
-                    onClick={() => toggleVerticalAlign("bottom")}
-                  >
-                    <VerticalAlignIcon type="bottom" />
-                  </FormatToolbarButton>
-                  <div className="mx-1 h-6 w-px bg-gray-200" aria-hidden="true" />
-                  <div onFocus={clearReferenceTarget}>
-                    <ColorPickerButton
-                      title={t("conditionalFormat.fillColor")}
-                      menuLabel={t("toolbar.backgroundColorOptions")}
-                      getSwatchAriaLabel={(color) => t("toolbar.useBackgroundColor", { color })}
-                      moreColorsInputLabel={t("toolbar.backgroundColorMoreColors")}
-                      moreColorsLabel={t("toolbar.moreColors")}
-                      customColorsLabel={t("toolbar.customColors")}
-                      resetLabel={t("toolbar.reset")}
-                      moreColorsInputTestId="conditional-format-fill-color-more-input"
-                      color={fillColor}
-                      defaultColor={DEFAULT_FILL_COLOR}
-                      customColors={customColors}
-                      icon={<FillColorIcon color={fillColor} />}
-                      placement="top"
-                      onChange={setFillColor}
-                      onRememberCustomColor={rememberCustomColor}
+                  <div className="flex min-w-0 items-center gap-1">
+                    <ConditionalDisplayFormatPicker
+                      value={displayFormat}
+                      currencySymbol={currencySymbol}
+                      locale={locale}
+                      functionLanguage={functionLanguage}
+                      dateOrderPreference={dateOrderPreference}
+                      decimalSeparator={decimalSeparator}
+                      thousandsSeparator={thousandsSeparator}
+                      onChange={setDisplayFormat}
+                    />
+                    <ConditionalFontFamilyPicker
+                      value={fontFamily}
+                      onChange={setFontFamily}
+                    />
+                    <ConditionalFontSizeControls
+                      value={fontSize}
+                      onChange={setFontSize}
                     />
                   </div>
-                  <div onFocus={clearReferenceTarget}>
-                    <ColorPickerButton
-                      title={t("conditionalFormat.textColor")}
-                      menuLabel={t("toolbar.textColorOptions")}
-                      getSwatchAriaLabel={(color) => t("toolbar.useTextColor", { color })}
-                      moreColorsInputLabel={t("toolbar.textColorMoreColors")}
-                      moreColorsLabel={t("toolbar.moreColors")}
-                      customColorsLabel={t("toolbar.customColors")}
-                      resetLabel={t("toolbar.reset")}
-                      moreColorsInputTestId="conditional-format-text-color-more-input"
-                      color={textColor}
-                      defaultColor={DEFAULT_TEXT_COLOR}
-                      customColors={customColors}
-                      icon={<TextColorIcon color={textColor} />}
-                      placement="top"
-                      onChange={setTextColor}
-                      onRememberCustomColor={rememberCustomColor}
+                  <div className="flex min-w-0 items-center gap-1">
+                    <FormatToolbarButton
+                      title={t("conditionalFormat.bold")}
+                      active={styleBold}
+                      onClick={() => setStyleBold((value) => !value)}
+                    >
+                      <BoldIcon />
+                    </FormatToolbarButton>
+                    <FormatToolbarButton
+                      title={t("conditionalFormat.italic")}
+                      active={styleItalic}
+                      onClick={() => setStyleItalic((value) => !value)}
+                    >
+                      <ItalicIcon />
+                    </FormatToolbarButton>
+                    <FormatToolbarButton
+                      title={t("conditionalFormat.underline")}
+                      active={styleUnderline}
+                      onClick={() => setStyleUnderline((value) => !value)}
+                    >
+                      <UnderlineIcon />
+                    </FormatToolbarButton>
+                    <FormatToolbarButton
+                      title={t("conditionalFormat.strikethrough")}
+                      active={styleStrikethrough}
+                      onClick={() => setStyleStrikethrough((value) => !value)}
+                    >
+                      <StrikethroughIcon />
+                    </FormatToolbarButton>
+                    <div className="mx-1 h-6 w-px bg-gray-200" aria-hidden="true" />
+                    <div onFocus={clearReferenceTarget}>
+                      <ColorPickerButton
+                        title={t("conditionalFormat.fillColor")}
+                        menuLabel={t("toolbar.backgroundColorOptions")}
+                        getSwatchAriaLabel={(color) => t("toolbar.useBackgroundColor", { color })}
+                        moreColorsInputLabel={t("toolbar.backgroundColorMoreColors")}
+                        moreColorsLabel={t("toolbar.moreColors")}
+                        customColorsLabel={t("toolbar.customColors")}
+                        resetLabel={t("toolbar.reset")}
+                        moreColorsInputTestId="conditional-format-fill-color-more-input"
+                        color={fillColor}
+                        defaultColor={DEFAULT_FILL_COLOR}
+                        customColors={customColors}
+                        icon={<FillColorIcon color={fillColor} />}
+                        placement="top"
+                        onChange={setFillColor}
+                        onRememberCustomColor={rememberCustomColor}
+                      />
+                    </div>
+                    <div onFocus={clearReferenceTarget}>
+                      <ColorPickerButton
+                        title={t("conditionalFormat.textColor")}
+                        menuLabel={t("toolbar.textColorOptions")}
+                        getSwatchAriaLabel={(color) => t("toolbar.useTextColor", { color })}
+                        moreColorsInputLabel={t("toolbar.textColorMoreColors")}
+                        moreColorsLabel={t("toolbar.moreColors")}
+                        customColorsLabel={t("toolbar.customColors")}
+                        resetLabel={t("toolbar.reset")}
+                        moreColorsInputTestId="conditional-format-text-color-more-input"
+                        color={textColor}
+                        defaultColor={DEFAULT_TEXT_COLOR}
+                        customColors={customColors}
+                        icon={<TextColorIcon color={textColor} />}
+                        placement="top"
+                        onChange={setTextColor}
+                        onRememberCustomColor={rememberCustomColor}
+                      />
+                    </div>
+                  </div>
+                  <div className="flex min-w-0 items-center gap-1">
+                    <FormatToolbarButton
+                      title={t("toolbar.alignLeft")}
+                      active={horizontalAlign === "left"}
+                      onClick={() => toggleHorizontalAlign("left")}
+                    >
+                      <AlignIcon type="left" />
+                    </FormatToolbarButton>
+                    <FormatToolbarButton
+                      title={t("toolbar.alignCenter")}
+                      active={horizontalAlign === "center"}
+                      onClick={() => toggleHorizontalAlign("center")}
+                    >
+                      <AlignIcon type="center" />
+                    </FormatToolbarButton>
+                    <FormatToolbarButton
+                      title={t("toolbar.alignRight")}
+                      active={horizontalAlign === "right"}
+                      onClick={() => toggleHorizontalAlign("right")}
+                    >
+                      <AlignIcon type="right" />
+                    </FormatToolbarButton>
+                    <div className="mx-1 h-6 w-px bg-gray-200" aria-hidden="true" />
+                    <FormatToolbarButton
+                      title={t("toolbar.alignTop")}
+                      active={verticalAlign === "top"}
+                      onClick={() => toggleVerticalAlign("top")}
+                    >
+                      <VerticalAlignIcon type="top" />
+                    </FormatToolbarButton>
+                    <FormatToolbarButton
+                      title={t("toolbar.alignMiddle")}
+                      active={verticalAlign === "middle"}
+                      onClick={() => toggleVerticalAlign("middle")}
+                    >
+                      <VerticalAlignIcon type="middle" />
+                    </FormatToolbarButton>
+                    <FormatToolbarButton
+                      title={t("toolbar.alignBottom")}
+                      active={verticalAlign === "bottom"}
+                      onClick={() => toggleVerticalAlign("bottom")}
+                    >
+                      <VerticalAlignIcon type="bottom" />
+                    </FormatToolbarButton>
+                    <div className="mx-1 h-6 w-px bg-gray-200" aria-hidden="true" />
+                    <ConditionalWrapPicker
+                      value={wrapStyle}
+                      onChange={setWrapStyle}
                     />
                   </div>
-                  <div className="mx-1 h-6 w-px bg-gray-200" aria-hidden="true" />
-                  <FormatToolbarButton
-                    title={t("conditionalFormat.bold")}
-                    active={styleBold}
-                    onClick={() => setStyleBold((value) => !value)}
-                  >
-                    <BoldIcon />
-                  </FormatToolbarButton>
-                  <FormatToolbarButton
-                    title={t("conditionalFormat.italic")}
-                    active={styleItalic}
-                    onClick={() => setStyleItalic((value) => !value)}
-                  >
-                    <ItalicIcon />
-                  </FormatToolbarButton>
-                  <FormatToolbarButton
-                    title={t("conditionalFormat.underline")}
-                    active={styleUnderline}
-                    onClick={() => setStyleUnderline((value) => !value)}
-                  >
-                    <UnderlineIcon />
-                  </FormatToolbarButton>
-                  <FormatToolbarButton
-                    title={t("conditionalFormat.strikethrough")}
-                    active={styleStrikethrough}
-                    onClick={() => setStyleStrikethrough((value) => !value)}
-                  >
-                    <StrikethroughIcon />
-                  </FormatToolbarButton>
                 </div>
                 <div
                   className="flex min-h-[42px] rounded-md border border-gray-200 px-3 py-2 text-[13px] font-medium"
@@ -3258,6 +3813,8 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                         : "center",
                     backgroundColor: fillColor ?? "#ffffff",
                     color: textColor ?? regularPreviewDisplay.color ?? "#111827",
+                    fontFamily: fontFamily ?? undefined,
+                    fontSize: fontSize ? `${fontSize}px` : undefined,
                     fontWeight: styleBold ? 700 : 500,
                     fontStyle: styleItalic ? "italic" : undefined,
                     justifyContent: horizontalAlign === "center"
@@ -3270,6 +3827,9 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                       styleUnderline ? "underline" : "",
                       styleStrikethrough ? "line-through" : "",
                     ].filter(Boolean).join(" ") || undefined,
+                    overflow: wrapStyle === "clip" ? "hidden" : undefined,
+                    textOverflow: wrapStyle === "clip" ? "clip" : undefined,
+                    whiteSpace: wrapStyle === "wrap" ? "normal" : "nowrap",
                   }}
                 >
                   {regularPreviewDisplay.text}
