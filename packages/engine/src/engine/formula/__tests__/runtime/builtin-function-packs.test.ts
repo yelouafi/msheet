@@ -1,0 +1,57 @@
+import { describe, expect, it } from "vitest";
+import {
+  BUILTIN_FORMULA_FUNCTION_DEFINITIONS,
+  BUILTIN_FORMULA_FUNCTION_PACK,
+  BUILTIN_FORMULA_FUNCTION_PACKS,
+} from "../../builtin-function-pack";
+import { createFormulaFunctionRegistry } from "../../function-registry";
+
+function getBuiltinPack(name: string) {
+  const pack = BUILTIN_FORMULA_FUNCTION_PACKS.find((entry) => entry.name === name);
+  if (!pack) {
+    throw new Error(`Missing builtin pack "${name}"`);
+  }
+  return pack;
+}
+
+describe("builtin function packs", () => {
+  it("cover every builtin definition exactly once across family packs", () => {
+    const familyFunctionIds = BUILTIN_FORMULA_FUNCTION_PACKS.flatMap((pack) => (
+      (pack.functions ?? []).map((definition) => definition.id)
+    ));
+
+    expect(new Set(familyFunctionIds).size).toBe(familyFunctionIds.length);
+    expect([...familyFunctionIds].sort()).toEqual(
+      BUILTIN_FORMULA_FUNCTION_DEFINITIONS.map((definition) => definition.id).sort(),
+    );
+    expect(BUILTIN_FORMULA_FUNCTION_PACK.functions?.length).toBe(
+      BUILTIN_FORMULA_FUNCTION_DEFINITIONS.length,
+    );
+  });
+
+  it("keeps aggregate pack locale and signature metadata self-contained", () => {
+    const registry = createFormulaFunctionRegistry(
+      [getBuiltinPack("builtin-aggregates")],
+      { includeBuiltin: false },
+    );
+
+    expect(registry.resolveFunctionDefinition("SUM")?.id).toBe("sum");
+    expect(registry.resolveFunctionDefinition("SOMME")?.id).toBe("sum");
+    expect(registry.getLocalizedFunctionName("sum", "fr")).toBe("SOMME");
+    expect(registry.getFunctionDefinition("sum")?.signature?.parameters).toEqual([
+      { id: "number1" },
+      { id: "number2", optional: true },
+    ]);
+  });
+
+  it("keeps lookup pack locale aliases self-contained", () => {
+    const registry = createFormulaFunctionRegistry(
+      [getBuiltinPack("builtin-lookup")],
+      { includeBuiltin: false },
+    );
+
+    expect(registry.resolveFunctionDefinition("HLOOKUP")?.id).toBe("hlookup");
+    expect(registry.resolveFunctionDefinition("RECHERCHEH")?.id).toBe("hlookup");
+    expect(registry.getLocalizedFunctionName("hlookup", "fr")).toBe("RECHERCHEH");
+  });
+});

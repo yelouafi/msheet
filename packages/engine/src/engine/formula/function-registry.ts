@@ -1,4 +1,4 @@
-import { BUILTIN_FORMULA_FUNCTION_PACK } from "./builtin-function-pack";
+import { BUILTIN_FORMULA_FUNCTION_PACKS } from "./builtin-function-pack";
 import type {
   FormulaFunctionDefinition,
   FormulaFunctionSignature,
@@ -98,7 +98,7 @@ export class FormulaFunctionRegistry {
   ) {
     const allPacks = options.includeBuiltin === false
       ? [...packs]
-      : [BUILTIN_FORMULA_FUNCTION_PACK, ...packs];
+      : [...BUILTIN_FORMULA_FUNCTION_PACKS, ...packs];
     const nextDefinitions: FormulaFunctionDefinition[] = [];
 
     for (const pack of allPacks) {
@@ -252,10 +252,15 @@ export function createFormulaFunctionRegistry(
   return new FormulaFunctionRegistry(packs, options);
 }
 
-export let DEFAULT_FORMULA_FUNCTION_REGISTRY = createFormulaFunctionRegistry();
+export let DEFAULT_FORMULA_FUNCTION_REGISTRY: FormulaFunctionRegistry | null = null;
+
+export function getDefaultFormulaFunctionRegistry(): FormulaFunctionRegistry {
+  DEFAULT_FORMULA_FUNCTION_REGISTRY ??= createFormulaFunctionRegistry();
+  return DEFAULT_FORMULA_FUNCTION_REGISTRY;
+}
 
 export function resolveFormulaFunctionRegistry(
   options: FormulaFunctionResolutionOptions = {},
 ): FormulaFunctionRegistry {
-  return options.functionRegistry ?? DEFAULT_FORMULA_FUNCTION_REGISTRY;
+  return options.functionRegistry ?? getDefaultFormulaFunctionRegistry();
 }
