@@ -1,9 +1,9 @@
 import type {
   ConditionalFormatEvaluationCache,
   ConditionalFormatEvaluationOptions,
-} from "../engine/conditional-formatting";
-import type { NamedRange, Worksheet } from "../engine/core/types";
-import type { DateOrderPreference } from "../engine/temporal";
+} from "@msheet/engine/conditional-formatting";
+import type { NamedRange, Worksheet } from "@msheet/engine/core/types";
+import type { DateOrderPreference } from "@msheet/engine/temporal";
 
 export interface ConditionalFormatEvaluationState {
   sheets: Record<string, Worksheet>;

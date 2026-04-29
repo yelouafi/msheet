@@ -5,8 +5,8 @@ import {
   useIsActiveCell,
   useIsSelected,
 } from "../store/selectors";
-import type { CellData } from "../engine/core/types";
-import { isError } from "../engine/core/errors";
+import type { CellData } from "@msheet/engine/core/types";
+import { isError } from "@msheet/engine/core/errors";
 import { EMPTY_CELL_DISPLAY, formatCellDisplay } from "./cell-display";
 import {
   getCellOverflowWrap,

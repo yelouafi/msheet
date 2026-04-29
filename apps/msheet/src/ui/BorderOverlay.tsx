@@ -1,6 +1,6 @@
 import { memo, useMemo, type CSSProperties } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import type { BorderEdge, BorderStyle, CellCoord, MergeRegion } from "../engine/core/types";
+import type { BorderEdge, BorderStyle, CellCoord, MergeRegion } from "@msheet/engine/core/types";
 import {
   createBorderEdgeKey,
   getOwnerCellForBorderEdge,
@@ -9,12 +9,12 @@ import {
   parseBorderEdgeKey,
   type BorderEdgeOwner,
   type BorderEdgeRef,
-} from "../engine/formatting";
+} from "@msheet/engine/formatting";
 import {
   getBorderEdgeLayoutRect,
   type GridLayoutMetrics,
   type LayoutRect,
-} from "../engine/layout";
+} from "@msheet/engine/layout";
 import { coverGridSeamStrokeRect, rectToStyle, snapThinStrokeRect } from "./layout/sheet-layout";
 
 interface BorderOverlayProps {

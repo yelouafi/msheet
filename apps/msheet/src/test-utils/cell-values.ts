@@ -1,6 +1,6 @@
-import type { CellValue } from "../engine/core/types";
-import { isNumericValue, numericToApproxNumber } from "../engine/numeric";
-import { materializeFormulaResult, type FormulaResult } from "../engine/formula/reference-value";
+import type { CellValue } from "@msheet/engine/core/types";
+import { isNumericValue, numericToApproxNumber } from "@msheet/engine/numeric";
+import { materializeFormulaResult, type FormulaResult } from "@msheet/engine/formula/reference-value";
 
 export function unwrapCellValue(value: CellValue | FormulaResult): string | number | boolean | null | object {
   value = materializeFormulaResult(value);

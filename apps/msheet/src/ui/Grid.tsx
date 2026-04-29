@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { buildConditionalFormatEvaluationOptions } from "../store/conditional-format-evaluation";
-import { getAutofillPlan, type AutofillPlan } from "../engine/autofill";
+import { getAutofillPlan, type AutofillPlan } from "@msheet/engine/autofill";
 import { BorderOverlay } from "./BorderOverlay";
 import { CellEditor } from "./CellEditor";
 import { ClipboardOverlay } from "./ClipboardOverlay";
@@ -21,12 +21,12 @@ import {
   DEFAULT_ROW_HEIGHT,
   MIN_ROW_HEIGHT,
   ROW_HEADER_WIDTH,
-} from "../engine/config";
-import { SPREADSHEET_CLIPBOARD_MIME } from "../engine/clipboard";
-import { getEffectiveCellData } from "../engine/conditional-formatting";
-import type { CellData, SelectionState, Worksheet } from "../engine/core/types";
-import { getCellAtSheetPoint, type GridLayoutMetrics, type GridWindow } from "../engine/layout";
-import { getMergeInfo, normalizeBounds, type RectBounds } from "../engine/merge-model";
+} from "@msheet/engine/config";
+import { SPREADSHEET_CLIPBOARD_MIME } from "@msheet/engine/clipboard";
+import { getEffectiveCellData } from "@msheet/engine/conditional-formatting";
+import type { CellData, SelectionState, Worksheet } from "@msheet/engine/core/types";
+import { getCellAtSheetPoint, type GridLayoutMetrics, type GridWindow } from "@msheet/engine/layout";
+import { getMergeInfo, normalizeBounds, type RectBounds } from "@msheet/engine/merge-model";
 import { createCellDisplayResolver } from "./cell-display";
 import {
   CELL_PADDING_X,
@@ -45,7 +45,7 @@ import {
 } from "./cell-text-layout";
 import { useDocumentFontVersion } from "./use-document-font-version";
 import { executeCopyCommand, executeCutCommand, executePasteCommand } from "./clipboard-commands";
-import { isCellSelected } from "../engine/selection/selection-model";
+import { isCellSelected } from "@msheet/engine/selection/selection-model";
 
 const MIN_COL_WIDTH = 30;
 

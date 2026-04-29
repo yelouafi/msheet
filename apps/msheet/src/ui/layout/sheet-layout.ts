@@ -4,15 +4,15 @@ import {
   DEFAULT_COL_WIDTH,
   DEFAULT_ROW_HEIGHT,
   ROW_HEADER_WIDTH,
-} from "../../engine/config";
-import type { CellCoord, Worksheet } from "../../engine/core/types";
+} from "@msheet/engine/config";
+import type { CellCoord, Worksheet } from "@msheet/engine/core/types";
 import {
   buildGridLayoutMetrics,
   expandLayoutRect,
   getCellAtSheetPoint,
   type GridLayoutMetrics,
   type LayoutRect,
-} from "../../engine/layout";
+} from "@msheet/engine/layout";
 import { useSpreadsheetStore } from "../../store/spreadsheet-store";
 
 type SheetLayoutSource =

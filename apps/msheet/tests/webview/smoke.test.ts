@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdir } from "node:fs/promises";
 import { createServer } from "node:net";
 import { resolve } from "node:path";
-import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "../../src/engine/config";
+import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "@msheet/engine/config";
 
 const ROOT_DIR = resolve(import.meta.dir, "../..");
 const HOST = "127.0.0.1";

@@ -1,10 +1,10 @@
-import type { CellData, CellWrapStyle } from "../engine/core/types";
+import type { CellData, CellWrapStyle } from "@msheet/engine/core/types";
 import {
   DEFAULT_CELL_FONT_SIZE,
   normalizeCellFontSize,
-} from "../engine/cell-format";
-import { isNumericValue } from "../engine/numeric";
-import { DISPLAY_FORMAT_PLAIN_TEXT } from "../engine/display-format";
+} from "@msheet/engine/cell-format";
+import { isNumericValue } from "@msheet/engine/numeric";
+import { DISPLAY_FORMAT_PLAIN_TEXT } from "@msheet/engine/display-format";
 
 export const CELL_TEXT_SIZE = DEFAULT_CELL_FONT_SIZE;
 export const CELL_LINE_HEIGHT = 20;

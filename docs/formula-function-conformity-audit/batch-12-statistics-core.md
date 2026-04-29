@@ -19,7 +19,7 @@
 ## Batch summary
 
 - Batch result: **72/72 tests pass**.
-- All 15 functions implemented in `src/engine/formula/function-groups/aggregates.ts`.
+- All 15 functions implemented in `packages/engine/src/engine/formula/function-groups/aggregates.ts`.
 - `AVERAGEA`, `MAXA`, `MINA`: implement the "A" variant coercion policy (text → 0, booleans → 1/0 in referenced ranges; direct args coerced normally).
 - `MAXIFS`, `MINIFS`: reuse existing criteria engine and `loadRangeData`/`haveSameShape` helpers, matching `SUMIFS` pattern.
 - `MEDIAN`: already existed as `medianAggregate` helper (used by AGGREGATE); now exposed as a top-level registered function.

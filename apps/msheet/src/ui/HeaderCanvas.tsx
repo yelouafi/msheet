@@ -1,8 +1,8 @@
 import { memo, useLayoutEffect, useMemo, useRef } from "react";
-import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "../engine/config";
-import { colToLetter } from "../engine/core/cell-address";
-import type { SelectionState } from "../engine/core/types";
-import type { GridLayoutMetrics, GridWindow } from "../engine/layout";
+import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "@msheet/engine/config";
+import { colToLetter } from "@msheet/engine/core/cell-address";
+import type { SelectionState } from "@msheet/engine/core/types";
+import type { GridLayoutMetrics, GridWindow } from "@msheet/engine/layout";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { CELL_FONT_FAMILY } from "./cell-text-layout";
 import type { GridViewportState } from "./layout/use-grid-window";

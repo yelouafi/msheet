@@ -1,11 +1,11 @@
-import { isError } from "../engine/core/errors";
-import type { CellData, CellValue } from "../engine/core/types";
+import { isError } from "@msheet/engine/core/errors";
+import type { CellData, CellValue } from "@msheet/engine/core/types";
 import {
   formatCellDisplay as resolveCellDisplay,
   type FormattedCellDisplay,
-} from "../engine/display-format";
-import { isNumericValue } from "../engine/numeric";
-import type { DateOrderPreference } from "../engine/temporal";
+} from "@msheet/engine/display-format";
+import { isNumericValue } from "@msheet/engine/numeric";
+import type { DateOrderPreference } from "@msheet/engine/temporal";
 
 const DISPLAY_CACHE_LIMIT = 4096;
 

@@ -4,7 +4,7 @@ Forward-looking spec/evidence for Excel and Google Sheets worksheet functions th
 
 ## Purpose and Scope
 
-- Goal: produce precise, vendor-grounded specs for functions that were not yet implemented at the time of research, so we can later add matching conformity-harness cases in [`src/engine/formula/__tests__/conformity-audit/`](../../src/engine/formula/__tests__/conformity-audit).
+- Goal: produce precise, vendor-grounded specs for functions that were not yet implemented at the time of research, so we can later add matching conformity-harness cases in [`packages/engine/src/engine/formula/__tests__/conformity-audit/`](../../packages/engine/src/engine/formula/__tests__/conformity-audit).
 - This set is **separate** from the implemented-function audit under [`docs/formula-function-conformity-audit/`](../formula-function-conformity-audit). The implemented-function docs describe current engine behavior; these docs are source research and may be partly historical where later batches have already landed.
 - Top-level planning doc remains [`FORMULA_GAP_REPORT.md`](../../FORMULA_GAP_REPORT.md). This evidence set is supporting material, not a competing roadmap.
 - Inventory was originally drawn from the "missing" cells of the `FORMULA_GAP_REPORT.md` category tables as of the audit snapshot date. That means some per-function sections below are now superseded rather than still-open gaps.
@@ -196,5 +196,5 @@ When opening a conformity-harness track for a given unsupported function:
 1. Open the relevant batch doc from the index above and find the function section.
 2. Use the **Signature** and **Semantics** to implement the evaluator path.
 3. Use the **Edge cases & errors** to implement the error contract.
-4. Port the **Candidate harness cases** into a new harness file under `src/engine/formula/__tests__/conformity-audit/`, following the established batch-audit harness conventions.
+4. Port the **Candidate harness cases** into a new harness file under `packages/engine/src/engine/formula/__tests__/conformity-audit/`, following the established batch-audit harness conventions.
 5. After the function is implemented and covered, move its audit status tracking out of this forward-looking set and into the implemented-function evidence docs under `docs/formula-function-conformity-audit/`.

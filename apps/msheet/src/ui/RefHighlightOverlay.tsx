@@ -1,13 +1,13 @@
 import type { CSSProperties } from "react";
 import { useFormulaRefs } from "../store/selectors";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import type { CellCoord } from "../engine/core/types";
+import type { CellCoord } from "@msheet/engine/core/types";
 import {
   getBoundsLayoutRect,
   getBoundsSideLayoutRect,
   type GridLayoutMetrics,
   type LayoutRect,
-} from "../engine/layout";
+} from "@msheet/engine/layout";
 import { coverGridSeamStrokeRect, rectToStyle } from "./layout/sheet-layout";
 
 interface RefHighlightOverlayProps {

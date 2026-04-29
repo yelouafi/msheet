@@ -1,8 +1,8 @@
 import { bench, describe } from "vitest";
-import { SpreadsheetEngine } from "../SpreadsheetEngine";
-import type { Worksheet } from "../core/types";
-import { cellKey } from "../core/cell-address";
-import { numberBackend } from "../numeric";
+import { SpreadsheetEngine } from "@msheet/engine/SpreadsheetEngine";
+import type { Worksheet } from "@msheet/engine/core/types";
+import { cellKey } from "@msheet/engine/core/cell-address";
+import { numberBackend } from "@msheet/engine/numeric";
 import { unwrapCellValue } from "../../test-utils/cell-values";
 
 const MAP_SWEEP_SIZES = [

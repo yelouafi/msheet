@@ -3,9 +3,9 @@ import {
   getBoundsSideLayoutRect,
   type GridLayoutMetrics,
   type GridWindow,
-} from "../engine/layout";
-import type { BorderSide } from "../engine/formatting";
-import type { RectBounds } from "../engine/merge-model";
+} from "@msheet/engine/layout";
+import type { BorderSide } from "@msheet/engine/formatting";
+import type { RectBounds } from "@msheet/engine/merge-model";
 import { useCellMergeState } from "../store/selectors";
 import { coverGridSeamStrokeRect, rectToStyle, snapThinStrokeRect } from "./layout/sheet-layout";
 

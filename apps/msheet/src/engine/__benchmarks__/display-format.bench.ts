@@ -1,10 +1,10 @@
 import { bench, describe } from "vitest";
-import type { CellData, SelectionState, Worksheet } from "../core/types";
-import { cellKey } from "../core/cell-address";
-import { compileDisplayFormat } from "../display-format-compiler";
-import { numberBackend } from "../numeric";
-import { buildGridLayoutMetrics, getBoundsLayoutRect } from "../layout";
-import { cellBounds } from "../merge-model";
+import type { CellData, SelectionState, Worksheet } from "@msheet/engine/core/types";
+import { cellKey } from "@msheet/engine/core/cell-address";
+import { compileDisplayFormat } from "@msheet/engine/display-format-compiler";
+import { numberBackend } from "@msheet/engine/numeric";
+import { buildGridLayoutMetrics, getBoundsLayoutRect } from "@msheet/engine/layout";
+import { cellBounds } from "@msheet/engine/merge-model";
 import {
   createCellDisplayResolver,
   formatCellDisplay,

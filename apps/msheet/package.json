@@ -8,11 +8,7 @@
     "build": "tsc -b && vite build",
     "build:report": "tsc -b && vite build --mode analyze",
     "preview": "vite preview",
-    "test": "vitest run --exclude src/engine/formula/__tests__/parity/parity-debt.test.ts",
-    "test:formula": "vitest run src/engine/formula/__tests__ --exclude src/engine/formula/__tests__/parity/parity-debt.test.ts",
-    "test:formula:conformity": "vitest run src/engine/formula/__tests__/conformity-audit",
-    "test:formula:known-failures": "vitest run src/engine/formula/__tests__/parity/known-failures.test.ts",
-    "test:formula:parity-debt": "vitest run src/engine/formula/__tests__/parity/parity-debt.test.ts",
+    "test": "vitest run",
     "bench:display-format": "vitest bench src/engine/__benchmarks__/display-format.bench.ts",
     "bench:formula": "vitest bench src/engine/__benchmarks__/formula-recalc.bench.ts",
     "bench:formula:large": "vitest bench src/engine/__benchmarks__/formula-recalc-large.bench.ts",
@@ -21,6 +17,7 @@
     "test:webview": "bun test tests/webview/smoke.test.ts"
   },
   "dependencies": {
+    "@msheet/engine": "1.0.0",
     "@tabler/icons-react": "^3.41.1",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",

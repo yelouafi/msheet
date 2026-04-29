@@ -8,17 +8,17 @@ import {
   type FocusEvent,
   type ReactNode,
 } from "react";
-import { coordToLabel, labelToCoord } from "../engine/core/cell-address";
-import { normalizeConditionalFormatFormulaInput } from "../engine/conditional-formatting";
+import { coordToLabel, labelToCoord } from "@msheet/engine/core/cell-address";
+import { normalizeConditionalFormatFormulaInput } from "@msheet/engine/conditional-formatting";
 import {
   canonicalizeFormulaInput,
   getFormulaExpression,
   localizeFormulaInput,
-} from "../engine/formula/input";
+} from "@msheet/engine/formula/input";
 import {
   resolveFormulaDialect,
   type FormulaDialectOptions,
-} from "../engine/formula/dialect";
+} from "@msheet/engine/formula/dialect";
 import {
   buildFormulaRangeReferenceLabel,
   buildFormulaReferenceLabel,
@@ -27,12 +27,12 @@ import {
   startFormulaReferenceEdit,
   type FormulaReferenceEditState,
   type FormulaReferenceLabelContext,
-} from "../engine/formula/reference-editing";
+} from "@msheet/engine/formula/reference-editing";
 import {
   extractFormulaRefs,
   REF_COLORS,
   type FormulaRef,
-} from "../engine/formula/ref-highlight";
+} from "@msheet/engine/formula/ref-highlight";
 import type {
   CellCoord,
   CellFormat,
@@ -49,20 +49,20 @@ import type {
   ConditionalFormatTextOperator,
   ConditionalFormatTextOperand,
   SelectionRange,
-} from "../engine/core/types";
+} from "@msheet/engine/core/types";
 import {
   MAX_CELL_FONT_SIZE,
   MIN_CELL_FONT_SIZE,
   normalizeCellFontSize,
-} from "../engine/cell-format";
+} from "@msheet/engine/cell-format";
 import {
   buildDateSerial,
   formatTemporalInput,
   getSerialDateParts,
-} from "../engine/temporal";
-import type { SpreadsheetSettings } from "../engine/settings";
-import { doBoundsIntersect, normalizeBounds } from "../engine/merge-model";
-import { normalizeNamedRangeKey } from "../engine/named-ranges";
+} from "@msheet/engine/temporal";
+import type { SpreadsheetSettings } from "@msheet/engine/settings";
+import { doBoundsIntersect, normalizeBounds } from "@msheet/engine/merge-model";
+import { normalizeNamedRangeKey } from "@msheet/engine/named-ranges";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   AddIcon,

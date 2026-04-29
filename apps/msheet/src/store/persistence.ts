@@ -1,6 +1,6 @@
-import type { NamedRange, Worksheet } from "../engine/core/types";
-import type { FormulaLanguageSetting } from "../engine/formula/formula-locale";
-import type { DateOrderPreference } from "../engine/temporal";
+import type { NamedRange, Worksheet } from "@msheet/engine/core/types";
+import type { FormulaLanguageSetting } from "@msheet/engine/formula/formula-locale";
+import type { DateOrderPreference } from "@msheet/engine/temporal";
 
 const STORAGE_KEY = "msheet-data";
 const SAVE_DEBOUNCE_MS = 500;

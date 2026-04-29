@@ -8,31 +8,31 @@ import {
   type RefObject,
   type SetStateAction,
 } from "react";
-import type { BorderLineStyle, CellData, CellWrapStyle } from "../engine/core/types";
-import type { SpreadsheetPasteSpecialMode } from "../engine/SpreadsheetEngine";
+import type { BorderLineStyle, CellData, CellWrapStyle } from "@msheet/engine/core/types";
+import type { SpreadsheetPasteSpecialMode } from "@msheet/engine/SpreadsheetEngine";
 import {
   MAX_CELL_FONT_SIZE,
   MIN_CELL_FONT_SIZE,
   normalizeCellFontSize,
-} from "../engine/cell-format";
+} from "@msheet/engine/cell-format";
 import {
   buildCurrencyDisplayFormat,
   DISPLAY_FORMAT_PERCENT,
   stepDisplayFormatFractionDigits,
-} from "../engine/display-format";
-import { numberBackend, resolveNumericSeparators } from "../engine/numeric";
-import { resolveCurrencySymbol, resolveDefaultCurrencySymbol } from "../engine/settings";
+} from "@msheet/engine/display-format";
+import { numberBackend, resolveNumericSeparators } from "@msheet/engine/numeric";
+import { resolveCurrencySymbol, resolveDefaultCurrencySymbol } from "@msheet/engine/settings";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import { cellKey, coordToLabel } from "../engine/core/cell-address";
-import { getSelectionBounds } from "../engine/selection/selection-model";
+import { cellKey, coordToLabel } from "@msheet/engine/core/cell-address";
+import { getSelectionBounds } from "@msheet/engine/selection/selection-model";
 import {
   canMergeBounds,
   doBoundsIntersect,
   normalizeBounds,
   type MergeSelectionMode,
-} from "../engine/merge-model";
-import { resolveFormulaLocale } from "../engine/formula/formula-locale";
-import { resolveTemporalLocale } from "../engine/temporal";
+} from "@msheet/engine/merge-model";
+import { resolveFormulaLocale } from "@msheet/engine/formula/formula-locale";
+import { resolveTemporalLocale } from "@msheet/engine/temporal";
 import {
   BORDER_STROKE_OPTIONS,
   BORDER_PRESET_OPTIONS,
@@ -40,8 +40,8 @@ import {
   DEFAULT_BORDER_WIDTH,
   hasBorderEdgesInBounds,
   type BorderPreset,
-} from "../engine/formatting";
-import type { SpreadsheetSettings } from "../engine/settings";
+} from "@msheet/engine/formatting";
+import type { SpreadsheetSettings } from "@msheet/engine/settings";
 import type { DisplayLanguageSetting } from "./display-language";
 import { resolveDisplayLanguage } from "./display-language";
 import { executeCopyCommand, executeCutCommand, executePasteCommand } from "./clipboard-commands";

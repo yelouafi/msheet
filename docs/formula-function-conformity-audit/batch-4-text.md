@@ -1,6 +1,6 @@
 # Batch 4 Text Audit
 
-Microsoft Support sources only. Code inspected in `src/engine/formula/function-groups/text.ts`; current coverage checked in `src/engine/formula/__tests__/evaluator.test.ts` and `src/engine/__tests__/engine.test.ts`.
+Microsoft Support sources only. Code inspected in `packages/engine/src/engine/formula/function-groups/text.ts`; current coverage checked in `packages/engine/src/engine/formula/__tests__/evaluator.test.ts` and `packages/engine/src/engine/__tests__/engine.test.ts`.
 
 | Function | Impl | Excel Source | Array Semantics | Core Semantics | Edge Cases / Gaps | Current Tests | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |

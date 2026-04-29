@@ -11,42 +11,42 @@ import type {
   Worksheet,
   WorksheetColorTarget,
   WorksheetFilterCriterion,
-} from "../engine/core/types";
-import { cellKey, parseKey } from "../engine/core/cell-address";
-import type { HistoryEntry } from "../engine/history";
-import type { BorderPreset } from "../engine/formatting";
+} from "@msheet/engine/core/types";
+import { cellKey, parseKey } from "@msheet/engine/core/cell-address";
+import type { HistoryEntry } from "@msheet/engine/history";
+import type { BorderPreset } from "@msheet/engine/formatting";
 import {
   SpreadsheetInteractionController,
   type EditorSurface,
   type KeyboardTarget,
   type KeyInput,
   type PointerMode,
-} from "../engine/InteractionController";
-import { SpreadsheetSession } from "../engine/SpreadsheetSession";
+} from "@msheet/engine/InteractionController";
+import { SpreadsheetSession } from "@msheet/engine/SpreadsheetSession";
 import {
   SpreadsheetEngine,
   type SpreadsheetClipboard,
   type SpreadsheetClipboardPayload,
   type SpreadsheetPasteSpecialMode,
   type PersistenceAdapter,
-} from "../engine/SpreadsheetEngine";
+} from "@msheet/engine/SpreadsheetEngine";
 import { loadState, debouncedSave } from "./persistence";
 import { loadPersistedDisplayLanguage, savePersistedDisplayLanguage } from "./display-language-persistence";
-import type { DateOrderPreference } from "../engine/temporal";
-import type { SpreadsheetSettings } from "../engine/settings";
+import type { DateOrderPreference } from "@msheet/engine/temporal";
+import type { SpreadsheetSettings } from "@msheet/engine/settings";
 import {
   applyFormulaAutocompleteSuggestion,
   getFormulaAutocomplete,
-} from "../engine/formula/autocomplete";
-import type { FormulaRef } from "../engine/formula/ref-highlight";
+} from "@msheet/engine/formula/autocomplete";
+import type { FormulaRef } from "@msheet/engine/formula/ref-highlight";
 import {
   applyFormulaSignatureOption,
   getFormulaSignatureHelp,
   resolveFormulaSignatureOptionIndex,
-} from "../engine/formula/signature-help";
-import { criterionForCell } from "../engine/filters";
-import { getSelectionBounds } from "../engine/selection/selection-model";
-import { areBoundsEqual, normalizeBounds, type RectBounds } from "../engine/merge-model";
+} from "@msheet/engine/formula/signature-help";
+import { criterionForCell } from "@msheet/engine/filters";
+import { getSelectionBounds } from "@msheet/engine/selection/selection-model";
+import { areBoundsEqual, normalizeBounds, type RectBounds } from "@msheet/engine/merge-model";
 import type { DisplayLanguageSetting } from "../ui/display-language";
 import { normalizeDisplayLanguageSetting } from "../ui/display-language";
 

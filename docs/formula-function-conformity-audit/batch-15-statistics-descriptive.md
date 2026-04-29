@@ -19,7 +19,7 @@
 ## Batch summary
 
 - Batch result: **13/13 tests pass**.
-- All 13 functions implemented in `src/engine/formula/function-groups/statistics-descriptive.ts`.
+- All 13 functions implemented in `packages/engine/src/engine/formula/function-groups/statistics-descriptive.ts`.
 - `VARA`, `VARPA`, `STDEVA`, `STDEVPA`: use a dedicated `collectNumbersA` helper that applies A-coercion (text in ranges → 0, booleans → 1/0, empty cells skipped); inline scalar text args error as #VALUE!.
 - `AVEDEV`, `DEVSQ`, `GEOMEAN`, `HARMEAN`, `SKEW`, `SKEW.P`, `KURT`, `TRIMMEAN`: use standard `collectNumbers` (text/bool in ranges silently ignored).
 - `STANDARDIZE`: pure scalar 3-argument function, no range collection needed.

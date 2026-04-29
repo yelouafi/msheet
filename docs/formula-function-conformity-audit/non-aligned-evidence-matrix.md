@@ -6,9 +6,9 @@ Generated: 2026-04-19
 
 - This matrix turns every non-`Aligned` implemented-function audit row into a concrete harness action.
 - Expected behavior is still Excel (or the explicitly documented alternate baseline), never current engine behavior.
-- `xfail(n)` means the row already has `n` Excel-expected repro(s) in [`known-failures.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/known-failures.test.ts:1).
+- `xfail(n)` means the row already has `n` Excel-expected repro(s) in [`known-failures.test.ts`](/Users/yelouafi/cod/demos/msheet/packages/engine/src/engine/formula/__tests__/known-failures.test.ts:1).
 - `add strict case` means the gap is documented, but the batch harness still needs a dedicated deterministic Excel-contract test for it.
-- `debt test added` means a dedicated Excel-contract case now exists in [`parity-debt.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/parity-debt.test.ts:1) and currently fails against the engine.
+- `debt test added` means a dedicated Excel-contract case now exists in [`parity-debt.test.ts`](/Users/yelouafi/cod/demos/msheet/packages/engine/src/engine/formula/__tests__/parity-debt.test.ts:1) and currently fails against the engine.
 - `needs oracle` means we should verify exact Excel truth first, then add the strict case.
 - `needs metadata` means full parity depends on worksheet/view metadata that the current headless harness cannot express yet.
 
