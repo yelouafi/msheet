@@ -10,8 +10,15 @@ import {
 } from "react";
 import { coordToLabel, labelToCoord } from "../engine/core/cell-address";
 import { normalizeConditionalFormatFormulaInput } from "../engine/conditional-formatting";
-import { canonicalizeFormulaInput, getFormulaExpression } from "../engine/formula/input";
-import type { FormulaDialectOptions } from "../engine/formula/dialect";
+import {
+  canonicalizeFormulaInput,
+  getFormulaExpression,
+  localizeFormulaInput,
+} from "../engine/formula/input";
+import {
+  resolveFormulaDialect,
+  type FormulaDialectOptions,
+} from "../engine/formula/dialect";
 import {
   buildFormulaRangeReferenceLabel,
   buildFormulaReferenceLabel,
@@ -1054,24 +1061,31 @@ function formatRange(range: Pick<CellRange, "start" | "end">): string {
   return start === end ? start : `${start}:${end}`;
 }
 
-function formatRanges(ranges: Array<Pick<CellRange, "start" | "end">>): string {
-  return ranges.map(formatRange).join(", ");
+function formatRanges(
+  ranges: Array<Pick<CellRange, "start" | "end">>,
+  separator: "," | ";",
+): string {
+  return ranges.map(formatRange).join(`${separator} `);
 }
 
 function formatFormulaReferenceRanges(
   ranges: Array<Pick<CellRange, "start" | "end">>,
   refSheetId: string,
   context: FormulaReferenceLabelContext,
+  separator: "," | ";",
 ): string {
   return ranges.map((range) => (
     range.start.row === range.end.row && range.start.col === range.end.col
       ? buildFormulaReferenceLabel(range.start, refSheetId, context)
       : buildFormulaRangeReferenceLabel(range.start, range.end, refSheetId, context)
-  )).join(", ");
+  )).join(`${separator} `);
 }
 
-function formatRuleRanges(rule: ConditionalFormatRule): string {
-  return formatRanges(rule.ranges);
+function formatRuleRanges(
+  rule: ConditionalFormatRule,
+  separator: "," | ";",
+): string {
+  return formatRanges(rule.ranges, separator);
 }
 
 function normalizeCellRef(ref: string): string {
@@ -1101,8 +1115,12 @@ function parseRangePart(part: string, config: { rows: number; cols: number }): S
   return { start, end };
 }
 
-function parseRangeText(text: string, config: { rows: number; cols: number }): SelectionRange[] | null {
-  const parts = text.split(",").map((part) => part.trim());
+function parseRangeText(
+  text: string,
+  config: { rows: number; cols: number },
+  separator: "," | ";",
+): SelectionRange[] | null {
+  const parts = text.split(separator).map((part) => part.trim());
   if (parts.length === 0 || parts.some((part) => part.length === 0)) return null;
 
   const ranges: SelectionRange[] = [];
@@ -1246,16 +1264,38 @@ function shouldShowOperandError(value: string, invalid: boolean): boolean {
   return invalid && trimmed.length > 0 && trimmed !== "=" && trimmed !== "+";
 }
 
-function formatNumberOperandForInput(operand: ConditionalFormatNumberOperand): string {
-  return isFormulaOperand(operand) ? operand.formula : String(operand);
+function localizeConditionalFormulaForUi(
+  formula: string,
+  dialectOptions: FormulaDialectOptions,
+): string {
+  return localizeFormulaInput(formula, dialectOptions);
 }
 
-function formatTextOperandForInput(operand: ConditionalFormatTextOperand): string {
-  return isFormulaOperand(operand) ? operand.formula : operand;
+function formatNumberOperandForInput(
+  operand: ConditionalFormatNumberOperand,
+  dialectOptions: FormulaDialectOptions,
+): string {
+  return isFormulaOperand(operand)
+    ? localizeConditionalFormulaForUi(operand.formula, dialectOptions)
+    : String(operand);
 }
 
-function formatDateOperandForInput(operand: ConditionalFormatNumberOperand): string {
-  return isFormulaOperand(operand) ? operand.formula : dateInputValueFromSerial(operand);
+function formatTextOperandForInput(
+  operand: ConditionalFormatTextOperand,
+  dialectOptions: FormulaDialectOptions,
+): string {
+  return isFormulaOperand(operand)
+    ? localizeConditionalFormulaForUi(operand.formula, dialectOptions)
+    : operand;
+}
+
+function formatDateOperandForInput(
+  operand: ConditionalFormatNumberOperand,
+  dialectOptions: FormulaDialectOptions,
+): string {
+  return isFormulaOperand(operand)
+    ? localizeConditionalFormulaForUi(operand.formula, dialectOptions)
+    : dateInputValueFromSerial(operand);
 }
 
 function getColorScaleStopType(
@@ -1265,7 +1305,10 @@ function getColorScaleStopType(
   return stop?.type ?? fallback;
 }
 
-function formatColorScaleStopValue(stop: ConditionalFormatColorScaleStop | undefined): string {
+function formatColorScaleStopValue(
+  stop: ConditionalFormatColorScaleStop | undefined,
+  dialectOptions: FormulaDialectOptions,
+): string {
   if (!stop) return "";
   switch (stop.type) {
     case "min":
@@ -1277,7 +1320,7 @@ function formatColorScaleStopValue(stop: ConditionalFormatColorScaleStop | undef
     case "percentile":
       return String(stop.value);
     case "formula":
-      return stop.value.formula;
+      return localizeConditionalFormulaForUi(stop.value.formula, dialectOptions);
   }
 }
 
@@ -1342,7 +1385,11 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const customColorsKey = useSpreadsheetStore((s) => s.customColors.join("\0"));
   const rememberCustomColor = useSpreadsheetStore((s) => s.rememberCustomColor);
   const getCurrentSelectionRanges = () => useSpreadsheetStore.getState().selection.ranges;
-  const getCurrentSelectionRangeText = () => formatRanges(getCurrentSelectionRanges());
+  const rangeSeparator = useMemo(
+    () => resolveFormulaDialect({ locale, functionLanguage, decimalSeparator }).argumentSeparator,
+    [decimalSeparator, functionLanguage, locale],
+  );
+  const getCurrentSelectionRangeText = () => formatRanges(getCurrentSelectionRanges(), rangeSeparator);
   const [operator, setOperator] = useState<ConditionalFormatConditionOption>("greaterThan");
   const [threshold, setThreshold] = useState("0");
   const [threshold2, setThreshold2] = useState("0");
@@ -1424,8 +1471,8 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     ? allRules.find((rule) => rule.id === editingRuleId)
     : null;
   const parsedRanges = useMemo(
-    () => parseRangeText(rangeText, config),
-    [config, rangeText],
+    () => parseRangeText(rangeText, config, rangeSeparator),
+    [config, rangeSeparator, rangeText],
   );
   const needsNumericValue = isCellValueOperator(operator);
   const needsSecondThreshold = isCellValueOperator(operator) && isTwoValueOperator(operator);
@@ -1799,7 +1846,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
       if (selectionCaptureBaselineRef.current === nextRanges) return;
 
       selectionCaptureBaselineRef.current = nextRanges;
-      const nextRangeText = formatRanges(nextRanges);
+      const nextRangeText = formatRanges(nextRanges, rangeSeparator);
 
       if (activeReferenceTarget === "applyRange") {
         setRangeText(nextRangeText);
@@ -1816,6 +1863,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
           namedRanges: state.namedRanges,
           editingSheetId: activeSheetId,
         },
+        rangeSeparator,
       );
       insertReferenceIntoFormulaTarget(
         activeReferenceTarget,
@@ -2267,14 +2315,18 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   ];
 
   const formatNumberOperandForSummary = (operand: ConditionalFormatNumberOperand) =>
-    (isFormulaOperand(operand) ? operand.formula : String(operand));
+    (isFormulaOperand(operand)
+      ? localizeConditionalFormulaForUi(operand.formula, formulaDialectOptions)
+      : String(operand));
 
   const formatTextOperandForSummary = (operand: ConditionalFormatTextOperand) =>
-    (isFormulaOperand(operand) ? operand.formula : operand);
+    (isFormulaOperand(operand)
+      ? localizeConditionalFormulaForUi(operand.formula, formulaDialectOptions)
+      : operand);
 
   const formatDateOperandForSummary = (operand: ConditionalFormatNumberOperand) =>
     (isFormulaOperand(operand)
-      ? operand.formula
+      ? localizeConditionalFormulaForUi(operand.formula, formulaDialectOptions)
       : formatTemporalInput(operand, "date", locale, dateOrderPreference));
 
   const buildFormulaOperand = (value: string): ConditionalFormatFormulaOperand | null => {
@@ -2445,7 +2497,9 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
             return t("conditionalFormat.ruleSummary.atOrBelowAverage");
         }
       case "formula":
-        return t("conditionalFormat.ruleSummary.customFormula", { formula: rule.condition.formula });
+        return t("conditionalFormat.ruleSummary.customFormula", {
+          formula: localizeConditionalFormulaForUi(rule.condition.formula, formulaDialectOptions),
+        });
       case "date":
       {
         const value = "value" in rule.condition
@@ -2615,7 +2669,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const beginEdit = (rule: ConditionalFormatRule) => {
     setFormMode("edit");
     setEditingRuleId(rule.id);
-    setRangeText(formatRuleRanges(rule));
+    setRangeText(formatRuleRanges(rule, rangeSeparator));
     setActiveReferenceTarget(null);
     selectionCaptureBaselineRef.current = null;
     formulaReferenceEditRef.current = null;
@@ -2638,14 +2692,14 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     switch (rule.condition.type) {
       case "cellValue":
         setOperator(rule.condition.operator);
-        setThreshold(formatNumberOperandForInput(rule.condition.value));
+        setThreshold(formatNumberOperandForInput(rule.condition.value, formulaDialectOptions));
         setTextValue("");
         setFormulaValue("=");
         setDateValue(dateInputValueFromDate(new Date()));
         switch (rule.condition.operator) {
           case "between":
           case "notBetween":
-            setThreshold2(formatNumberOperandForInput(rule.condition.value2));
+            setThreshold2(formatNumberOperandForInput(rule.condition.value2, formulaDialectOptions));
             break;
           default:
             setThreshold2("0");
@@ -2656,7 +2710,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         setOperator(mapTextOperatorToConditionOption(rule.condition.operator));
         setThreshold("0");
         setThreshold2("0");
-        setTextValue(formatTextOperandForInput(rule.condition.value));
+        setTextValue(formatTextOperandForInput(rule.condition.value, formulaDialectOptions));
         setFormulaValue("=");
         setDateValue(dateInputValueFromDate(new Date()));
         break;
@@ -2688,11 +2742,11 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         setMaxColor(rule.condition.maxColor);
         setColorScaleStops(rule.condition.midColor ? "3" : "2");
         setMinStopType(getColorScaleStopType(rule.condition.min, "min"));
-        setMinStopValue(formatColorScaleStopValue(rule.condition.min));
+        setMinStopValue(formatColorScaleStopValue(rule.condition.min, formulaDialectOptions));
         setMidStopType(getColorScaleStopType(rule.condition.mid, "mid"));
-        setMidStopValue(formatColorScaleStopValue(rule.condition.mid));
+        setMidStopValue(formatColorScaleStopValue(rule.condition.mid, formulaDialectOptions));
         setMaxStopType(getColorScaleStopType(rule.condition.max, "max"));
-        setMaxStopValue(formatColorScaleStopValue(rule.condition.max));
+        setMaxStopValue(formatColorScaleStopValue(rule.condition.max, formulaDialectOptions));
         break;
       case "dataBar":
         setOperator("dataBar");
@@ -2706,9 +2760,9 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         setDataBarAxisColor(rule.condition.axisColor ?? DEFAULT_DATA_BAR_AXIS_COLOR);
         setDataBarShowValue(rule.condition.showValue !== false);
         setMinStopType(getColorScaleStopType(rule.condition.min, "min"));
-        setMinStopValue(formatColorScaleStopValue(rule.condition.min));
+        setMinStopValue(formatColorScaleStopValue(rule.condition.min, formulaDialectOptions));
         setMaxStopType(getColorScaleStopType(rule.condition.max, "max"));
-        setMaxStopValue(formatColorScaleStopValue(rule.condition.max));
+        setMaxStopValue(formatColorScaleStopValue(rule.condition.max, formulaDialectOptions));
         break;
       case "rankedValues":
         setOperator(rule.condition.direction === "top" ? "topRankedValues" : "bottomRankedValues");
@@ -2733,7 +2787,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         setThreshold("0");
         setThreshold2("0");
         setTextValue("");
-        setFormulaValue(rule.condition.formula);
+        setFormulaValue(localizeConditionalFormulaForUi(rule.condition.formula, formulaDialectOptions));
         setDateValue(dateInputValueFromDate(new Date()));
         break;
       case "date":
@@ -2743,7 +2797,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         setTextValue("");
         setFormulaValue("=");
         setDateValue("value" in rule.condition
-          ? formatDateOperandForInput(rule.condition.value)
+          ? formatDateOperandForInput(rule.condition.value, formulaDialectOptions)
           : dateInputValueFromDate(new Date()));
         break;
     }
@@ -2980,7 +3034,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
 	              {visibleRules.map((rule) => {
 	                const summary = getRuleSummary(rule);
 	                const rangeLabel = t("conditionalFormat.rangeLabel", {
-	                  range: formatRuleRanges(rule),
+	                  range: formatRuleRanges(rule, rangeSeparator),
 	                });
 	                const ruleIndex = allRules.findIndex((candidate) => candidate.id === rule.id);
 	                const selected = formMode === "edit" && editingRuleId === rule.id;

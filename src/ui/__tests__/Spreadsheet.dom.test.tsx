@@ -4648,6 +4648,46 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("uses the active argument separator for conditional format multi-ranges", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setSettings({ locale: "fr-FR", decimalSeparator: "," });
+      useSpreadsheetStore.setState({
+        selection: {
+          activeCell: { row: 0, col: 2 },
+          ranges: [
+            { start: { row: 0, col: 0 }, end: { row: 0, col: 0 } },
+            { start: { row: 0, col: 2 }, end: { row: 0, col: 2 } },
+          ],
+        },
+      });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+
+    const applyRange = within(panel).getByRole("textbox", { name: "Apply to range" }) as HTMLInputElement;
+    expect(applyRange.value).toBe("A1; C1");
+
+    const threshold = within(panel).getByRole("textbox", { name: "Threshold" }) as HTMLInputElement;
+    await user.clear(threshold);
+    await user.type(threshold, "5");
+    await user.click(within(panel).getByRole("button", { name: "Bold" }));
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().getActiveSheet().conditionalFormats?.[0]?.ranges).toEqual([
+        { start: { row: 0, col: 0 }, end: { row: 0, col: 0 } },
+        { start: { row: 0, col: 2 }, end: { row: 0, col: 2 } },
+      ]);
+      expect(within(panel).getByText("Range A1; C1")).toBeTruthy();
+    });
+  });
+
   it("creates a bold-only conditional format from the side panel", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
@@ -5656,6 +5696,78 @@ describe("Spreadsheet DOM interactions", () => {
       expect(within(panel).getByText("Formula =A1>5")).toBeTruthy();
       expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBeUndefined();
       expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBe("#fce8e6");
+    });
+  });
+
+  it("localizes stored conditional format formula operands in the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setSettings({ locale: "fr-FR", functionLanguage: "en", decimalSeparator: "," });
+      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      store.addConditionalFormatRule(
+        {
+          type: "cellValue",
+          operator: "greaterThan",
+          value: { kind: "formula", formula: "=SUM(B1,C1)" },
+        },
+        { bgColor: "#fce8e6" },
+      );
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    expect(within(panel).getByText("Greater than =SUM(B1;C1)")).toBeTruthy();
+
+    await user.click(within(panel).getByRole("button", { name: "Edit rule Greater than =SUM(B1;C1)" }));
+    const threshold = within(panel).getByRole("textbox", { name: "Threshold" }) as HTMLInputElement;
+    expect(threshold.value).toBe("=SUM(B1;C1)");
+
+    await user.click(within(panel).getByRole("button", { name: "Save rule" }));
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().getActiveSheet().conditionalFormats?.[0]?.condition).toEqual({
+        type: "cellValue",
+        operator: "greaterThan",
+        value: { kind: "formula", formula: "=SUM(B1,C1)" },
+      });
+    });
+  });
+
+  it("localizes stored custom conditional formulas in the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setSettings({ locale: "fr-FR", functionLanguage: "en", decimalSeparator: "," });
+      store.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+      store.addConditionalFormatRule(
+        {
+          type: "formula",
+          formula: "=SUM(A1,B1)>1.5",
+        },
+        { bgColor: "#fce8e6" },
+      );
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    expect(within(panel).getByText("Formula =SUM(A1;B1)>1,5")).toBeTruthy();
+
+    await user.click(within(panel).getByRole("button", { name: "Edit rule Formula =SUM(A1;B1)>1,5" }));
+    const formula = within(panel).getByRole("textbox", { name: "Formula" }) as HTMLInputElement;
+    expect(formula.value).toBe("=SUM(A1;B1)>1,5");
+
+    await user.click(within(panel).getByRole("button", { name: "Save rule" }));
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().getActiveSheet().conditionalFormats?.[0]?.condition).toEqual({
+        type: "formula",
+        formula: "=SUM(A1,B1)>1.5",
+      });
     });
   });
 
