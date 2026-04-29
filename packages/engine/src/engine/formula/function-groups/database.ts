@@ -554,7 +554,7 @@ function buildFormulaCriteriaEvaluator(
 ): FormulaCriteriaEvaluator | SpreadsheetError {
   try {
     const source = input.startsWith("=") ? input.slice(1) : input;
-    const ast = parse(tokenize(source));
+    const ast = parse(tokenize(source), { functionRegistry: ctx.functionRegistry });
     return (rowOffset) => {
       const shiftedAst = shiftCellRefsByRowOffset(ast, rowOffset);
       const result = evaluate(shiftedAst, {

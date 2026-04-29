@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { TEST_DOUBLEUP_FUNCTION_REGISTRY } from "../helpers/custom-function-pack";
 import {
   applyFormulaAutocompleteSuggestion,
   getFormulaAutocomplete,
@@ -90,6 +91,17 @@ describe("getFormulaAutocomplete", () => {
 
   it("does not suggest completions for A1-style cell refs", () => {
     expect(getFormulaAutocomplete("=A1", 3)).toBeNull();
+  });
+
+  it("includes custom functions from an injected registry", () => {
+    const result = getFormulaAutocomplete("=dou", 4, {
+      functionRegistry: TEST_DOUBLEUP_FUNCTION_REGISTRY,
+    });
+
+    expect(result?.suggestions).toContainEqual(expect.objectContaining({
+      key: "function:doubleup",
+      label: "DOUBLEUP",
+    }));
   });
 });
 

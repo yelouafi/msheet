@@ -55,6 +55,10 @@ import {
   isFormulaInput,
 } from "./formula/input";
 import {
+  FormulaFunctionRegistry,
+} from "./formula/function-registry";
+import type { FormulaFunctionPack } from "./formula/function-pack";
+import {
   createBorderStyle,
   migrateLegacyBorders,
   normalizeBorderEdge,
@@ -126,6 +130,7 @@ export interface EngineOptions {
   decimalSeparator?: string;
   thousandsSeparator?: string;
   currencySymbol?: string;
+  formulaFunctionPacks?: readonly FormulaFunctionPack[];
 }
 
 export type { NamedRangeInput } from "./named-ranges";
@@ -244,6 +249,7 @@ export class SpreadsheetEngine {
   private readonly hasConfiguredDecimalSeparator: boolean;
   private readonly hasConfiguredThousandsSeparator: boolean;
   private readonly hasConfiguredCurrencySymbol: boolean;
+  private readonly formulaFunctionRegistry: FormulaFunctionRegistry;
   private formulaRecalcPlan: FormulaRecalcPlan = createEmptyFormulaRecalcPlan();
   private nextBorderWriteOrder = 1;
   private conditionalFormatCounter = 0;
@@ -262,6 +268,7 @@ export class SpreadsheetEngine {
     this.decimalSeparator = normalizeSeparatorSetting(options.decimalSeparator);
     this.thousandsSeparator = normalizeSeparatorSetting(options.thousandsSeparator);
     this.currencySymbol = normalizeCurrencySetting(options.currencySymbol);
+    this.formulaFunctionRegistry = new FormulaFunctionRegistry(options.formulaFunctionPacks ?? []);
     this.hasConfiguredDateOrderPreference = options.dateOrderPreference !== undefined;
     this.hasConfiguredDecimalSeparator = options.decimalSeparator !== undefined;
     this.hasConfiguredThousandsSeparator = options.thousandsSeparator !== undefined;
@@ -373,6 +380,8 @@ export class SpreadsheetEngine {
         this.decimalSeparator,
         this.thousandsSeparator,
         this.functionLanguage,
+        undefined,
+        this.formulaFunctionRegistry,
       );
       sheet.cells[key] = cell;
       this.syncFormulaPlanCell(document, sheetId, key);
@@ -478,22 +487,25 @@ export class SpreadsheetEngine {
       ...input,
       id,
       priority: 0,
-    });
+    }, 0, { functionRegistry: this.formulaFunctionRegistry });
     if (!rule) return null;
 
     this.updateDocument((document) => {
       const sheet = document.sheets[sheetId];
       if (!sheet) return;
 
-      const existingRules = normalizeConditionalFormatRules(sheet.conditionalFormats)
+      const existingRules = normalizeConditionalFormatRules(
+        sheet.conditionalFormats,
+        { functionRegistry: this.formulaFunctionRegistry },
+      )
         .map((existing) => ({
           ...existing,
           priority: existing.priority + 1,
         }));
-      sheet.conditionalFormats = normalizeConditionalFormatRules([
-        rule,
-        ...existingRules,
-      ]);
+      sheet.conditionalFormats = normalizeConditionalFormatRules(
+        [rule, ...existingRules],
+        { functionRegistry: this.formulaFunctionRegistry },
+      );
     }, { recalc: false });
 
     return id;
@@ -510,7 +522,10 @@ export class SpreadsheetEngine {
     const sheet = this.state.sheets[sheetId];
     if (!sheet) return false;
 
-    const existingRules = normalizeConditionalFormatRules(sheet.conditionalFormats);
+    const existingRules = normalizeConditionalFormatRules(
+      sheet.conditionalFormats,
+      { functionRegistry: this.formulaFunctionRegistry },
+    );
     const existingRule = existingRules.find((rule) => rule.id === ruleId);
     if (!existingRule) return false;
 
@@ -518,19 +533,25 @@ export class SpreadsheetEngine {
       ...input,
       id: ruleId,
       priority: existingRule.priority,
-    });
+    }, existingRule.priority, { functionRegistry: this.formulaFunctionRegistry });
     if (!nextRule) return false;
 
     this.updateDocument((document) => {
       const targetSheet = document.sheets[sheetId];
       if (!targetSheet) return;
 
-      const rules = normalizeConditionalFormatRules(targetSheet.conditionalFormats);
+      const rules = normalizeConditionalFormatRules(
+        targetSheet.conditionalFormats,
+        { functionRegistry: this.formulaFunctionRegistry },
+      );
       const index = rules.findIndex((rule) => rule.id === ruleId);
       if (index < 0) return;
 
       rules[index] = nextRule;
-      targetSheet.conditionalFormats = normalizeConditionalFormatRules(rules);
+      targetSheet.conditionalFormats = normalizeConditionalFormatRules(
+        rules,
+        { functionRegistry: this.formulaFunctionRegistry },
+      );
     }, { recalc: false });
 
     return true;
@@ -543,17 +564,26 @@ export class SpreadsheetEngine {
     const sheet = this.state.sheets[sheetId];
     if (!sheet) return false;
 
-    const existingRules = normalizeConditionalFormatRules(sheet.conditionalFormats);
+    const existingRules = normalizeConditionalFormatRules(
+      sheet.conditionalFormats,
+      { functionRegistry: this.formulaFunctionRegistry },
+    );
     if (!existingRules.some((rule) => rule.id === ruleId)) return false;
 
     this.updateDocument((document) => {
       const targetSheet = document.sheets[sheetId];
       if (!targetSheet) return;
 
-      const rules = normalizeConditionalFormatRules(targetSheet.conditionalFormats)
+      const rules = normalizeConditionalFormatRules(
+        targetSheet.conditionalFormats,
+        { functionRegistry: this.formulaFunctionRegistry },
+      )
         .filter((rule) => rule.id !== ruleId);
       if (rules.length > 0) {
-        targetSheet.conditionalFormats = normalizeConditionalFormatRules(rules);
+        targetSheet.conditionalFormats = normalizeConditionalFormatRules(
+          rules,
+          { functionRegistry: this.formulaFunctionRegistry },
+        );
       } else {
         delete targetSheet.conditionalFormats;
       }
@@ -569,7 +599,10 @@ export class SpreadsheetEngine {
     const sheet = this.state.sheets[sheetId];
     if (!sheet) return false;
 
-    const existingRules = normalizeConditionalFormatRules(sheet.conditionalFormats);
+    const existingRules = normalizeConditionalFormatRules(
+      sheet.conditionalFormats,
+      { functionRegistry: this.formulaFunctionRegistry },
+    );
     if (existingRules.length === 0) return false;
 
     this.updateDocument((document) => {
@@ -594,7 +627,10 @@ export class SpreadsheetEngine {
     const sheet = this.state.sheets[sheetId];
     if (!sheet || ranges.length === 0) return false;
 
-    const existingRules = normalizeConditionalFormatRules(sheet.conditionalFormats);
+    const existingRules = normalizeConditionalFormatRules(
+      sheet.conditionalFormats,
+      { functionRegistry: this.formulaFunctionRegistry },
+    );
     if (existingRules.length === 0) return false;
 
     const clearBounds = ranges.map((range) => normalizeBounds(range));
@@ -609,7 +645,10 @@ export class SpreadsheetEngine {
       const targetSheet = document.sheets[sheetId];
       if (!targetSheet) return;
 
-      const nextRules = normalizeConditionalFormatRules(targetSheet.conditionalFormats)
+      const nextRules = normalizeConditionalFormatRules(
+        targetSheet.conditionalFormats,
+        { functionRegistry: this.formulaFunctionRegistry },
+      )
         .map((rule) => ({
           ...rule,
           ranges: rule.ranges.flatMap((range) => subtractConditionalFormatRange(range, clearBounds)),
@@ -617,7 +656,10 @@ export class SpreadsheetEngine {
         .filter((rule) => rule.ranges.length > 0);
 
       if (nextRules.length > 0) {
-        targetSheet.conditionalFormats = normalizeConditionalFormatRules(nextRules);
+        targetSheet.conditionalFormats = normalizeConditionalFormatRules(
+          nextRules,
+          { functionRegistry: this.formulaFunctionRegistry },
+        );
       } else {
         delete targetSheet.conditionalFormats;
       }
@@ -637,7 +679,10 @@ export class SpreadsheetEngine {
     const sheet = this.state.sheets[sheetId];
     if (!sheet) return false;
 
-    const existingRules = normalizeConditionalFormatRules(sheet.conditionalFormats);
+    const existingRules = normalizeConditionalFormatRules(
+      sheet.conditionalFormats,
+      { functionRegistry: this.formulaFunctionRegistry },
+    );
     const currentIndex = existingRules.findIndex((rule) => rule.id === ruleId);
     if (currentIndex < 0) return false;
 
@@ -648,7 +693,10 @@ export class SpreadsheetEngine {
       const targetSheet = document.sheets[sheetId];
       if (!targetSheet) return;
 
-      const rules = normalizeConditionalFormatRules(targetSheet.conditionalFormats);
+      const rules = normalizeConditionalFormatRules(
+        targetSheet.conditionalFormats,
+        { functionRegistry: this.formulaFunctionRegistry },
+      );
       const index = rules.findIndex((rule) => rule.id === ruleId);
       const swapIndex = direction === "up" ? index - 1 : index + 1;
       if (index < 0 || swapIndex < 0 || swapIndex >= rules.length) return;
@@ -657,6 +705,7 @@ export class SpreadsheetEngine {
       rules.splice(swapIndex, 0, rule);
       targetSheet.conditionalFormats = normalizeConditionalFormatRules(
         rules.map((existing, priority) => ({ ...existing, priority })),
+        { functionRegistry: this.formulaFunctionRegistry },
       );
     }, { recalc: false });
 
@@ -670,7 +719,10 @@ export class SpreadsheetEngine {
     const sheet = this.state.sheets[sheetId];
     if (!sheet) return null;
 
-    const existingRules = normalizeConditionalFormatRules(sheet.conditionalFormats);
+    const existingRules = normalizeConditionalFormatRules(
+      sheet.conditionalFormats,
+      { functionRegistry: this.formulaFunctionRegistry },
+    );
     const existingIndex = existingRules.findIndex((rule) => rule.id === ruleId);
     if (existingIndex < 0) return null;
 
@@ -680,7 +732,10 @@ export class SpreadsheetEngine {
       const targetSheet = document.sheets[sheetId];
       if (!targetSheet) return;
 
-      const rules = normalizeConditionalFormatRules(targetSheet.conditionalFormats);
+      const rules = normalizeConditionalFormatRules(
+        targetSheet.conditionalFormats,
+        { functionRegistry: this.formulaFunctionRegistry },
+      );
       const index = rules.findIndex((rule) => rule.id === ruleId);
       if (index < 0) return;
 
@@ -689,12 +744,13 @@ export class SpreadsheetEngine {
         ...sourceRule,
         id,
         priority: index + 1,
-      });
+      }, index + 1, { functionRegistry: this.formulaFunctionRegistry });
       if (!duplicateRule) return;
 
       rules.splice(index + 1, 0, duplicateRule);
       targetSheet.conditionalFormats = normalizeConditionalFormatRules(
         rules.map((rule, priority) => ({ ...rule, priority })),
+        { functionRegistry: this.formulaFunctionRegistry },
       );
       duplicated = true;
     }, { recalc: false });
@@ -821,6 +877,7 @@ export class SpreadsheetEngine {
               this.thousandsSeparator,
               this.functionLanguage,
               "canonical",
+              this.formulaFunctionRegistry,
             );
           }
         }
@@ -1243,6 +1300,7 @@ export class SpreadsheetEngine {
           decimalSeparator: this.decimalSeparator,
           thousandsSeparator: this.thousandsSeparator,
           functionLanguage: this.functionLanguage,
+          functionRegistry: this.formulaFunctionRegistry,
         },
       );
       document.sheets = transformed.sheets;
@@ -1281,6 +1339,7 @@ export class SpreadsheetEngine {
           decimalSeparator: this.decimalSeparator,
           thousandsSeparator: this.thousandsSeparator,
           functionLanguage: this.functionLanguage,
+          functionRegistry: this.formulaFunctionRegistry,
         },
       );
       document.sheets = transformed.sheets;
@@ -1319,6 +1378,7 @@ export class SpreadsheetEngine {
           decimalSeparator: this.decimalSeparator,
           thousandsSeparator: this.thousandsSeparator,
           functionLanguage: this.functionLanguage,
+          functionRegistry: this.formulaFunctionRegistry,
         },
       );
       document.sheets = transformed.sheets;
@@ -1357,6 +1417,7 @@ export class SpreadsheetEngine {
           decimalSeparator: this.decimalSeparator,
           thousandsSeparator: this.thousandsSeparator,
           functionLanguage: this.functionLanguage,
+          functionRegistry: this.formulaFunctionRegistry,
         },
       );
       document.sheets = transformed.sheets;
@@ -1474,7 +1535,9 @@ export class SpreadsheetEngine {
         sheet.filteredRows ??= {};
         migrateLegacyBorders(sheet as Worksheet);
         normalizeSheetCellFormats(sheet as Worksheet);
-        normalizeSheetConditionalFormats(sheet as Worksheet);
+        normalizeSheetConditionalFormats(sheet as Worksheet, {
+          functionRegistry: this.formulaFunctionRegistry,
+        });
         for (const cell of Object.values(sheet.cells)) {
           const persistedCell = cell as CellData;
           if (persistedCell.source && persistedCell.source.kind !== "formula") {
@@ -1484,6 +1547,7 @@ export class SpreadsheetEngine {
               this.dateOrderPreference,
               this.decimalSeparator,
               this.functionLanguage,
+              this.formulaFunctionRegistry,
             );
             continue;
           }
@@ -1497,6 +1561,7 @@ export class SpreadsheetEngine {
             this.thousandsSeparator,
             this.functionLanguage,
             "canonical",
+            this.formulaFunctionRegistry,
           );
         }
       }
@@ -1517,6 +1582,7 @@ export class SpreadsheetEngine {
           thousandsSeparator: this.thousandsSeparator,
           namedRanges: persisted.namedRanges ?? {},
           formulaPlan: this.formulaRecalcPlan,
+          functionRegistry: this.formulaFunctionRegistry,
         },
       );
       this.reapplyFiltersForDocument({ sheets: restoredSheets });
@@ -1564,6 +1630,7 @@ export class SpreadsheetEngine {
       namedRanges: this.state.namedRanges,
       formulaPlan: this.formulaRecalcPlan,
       dirtyRoots,
+      functionRegistry: this.formulaFunctionRegistry,
     });
   }
 
@@ -1603,6 +1670,10 @@ export class SpreadsheetEngine {
 
   getCustomColors(): string[] {
     return [...this.customColors];
+  }
+
+  getFormulaFunctionRegistry(): FormulaFunctionRegistry {
+    return this.formulaFunctionRegistry;
   }
 
   rememberCustomColor(color: string): void {
@@ -1668,6 +1739,7 @@ export class SpreadsheetEngine {
             this.dateOrderPreference,
             this.decimalSeparator,
             this.functionLanguage,
+            this.formulaFunctionRegistry,
           );
         }
       }
@@ -1685,6 +1757,7 @@ export class SpreadsheetEngine {
       document.sheets,
       document.sheetOrder,
       document.namedRanges,
+      this.formulaFunctionRegistry,
     );
   }
 
@@ -1700,6 +1773,7 @@ export class SpreadsheetEngine {
       document.namedRanges,
       sheetId,
       coord,
+      this.formulaFunctionRegistry,
     );
   }
 
@@ -1901,6 +1975,7 @@ export class SpreadsheetEngine {
       this.thousandsSeparator,
       this.functionLanguage,
       "canonical",
+      this.formulaFunctionRegistry,
     );
 
     return nextCell;

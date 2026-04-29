@@ -83,7 +83,7 @@ const AGGREGATE_FUNCTION_OPTIONS: readonly FormulaFunctionSignatureParameterOpti
   option("19", { label: "QUARTILE.EXC" }),
 ];
 
-const FUNCTION_SIGNATURES_BY_ID: Readonly<Record<string, FormulaFunctionSignature>> = {
+export const CORE_FUNCTION_SIGNATURES_BY_ID: Readonly<Record<string, FormulaFunctionSignature>> = {
   address: signature([
     required("row_num"),
     required("col_num"),
@@ -278,7 +278,7 @@ const FUNCTION_SIGNATURES_BY_ID: Readonly<Record<string, FormulaFunctionSignatur
 export function getCoreFunctionSignature(
   functionId: string,
 ): FormulaFunctionSignature | null {
-  return FUNCTION_SIGNATURES_BY_ID[functionId] ?? null;
+  return CORE_FUNCTION_SIGNATURES_BY_ID[functionId] ?? null;
 }
 
 export function resolveFunctionSignatureParameterIndex(

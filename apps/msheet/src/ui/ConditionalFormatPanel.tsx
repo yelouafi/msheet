@@ -63,7 +63,7 @@ import {
 import type { SpreadsheetSettings } from "@msheet/engine/settings";
 import { doBoundsIntersect, normalizeBounds } from "@msheet/engine/merge-model";
 import { normalizeNamedRangeKey } from "@msheet/engine/named-ranges";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import { engine, useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   AddIcon,
   AlignIcon,
@@ -1426,9 +1426,14 @@ function normalizeConditionalFormulaInputForUi(
 
   const canonical = canonicalizeFormulaInput(
     formula.startsWith("=") || formula.startsWith("+") ? formula : `=${formula}`,
-    dialectOptions,
+    {
+      ...dialectOptions,
+      functionRegistry: engine.getFormulaFunctionRegistry(),
+    },
   );
-  return normalizeConditionalFormatFormulaInput(canonical);
+  return normalizeConditionalFormatFormulaInput(canonical, {
+    functionRegistry: engine.getFormulaFunctionRegistry(),
+  });
 }
 
 function isValidFormulaOperandInput(
@@ -1483,7 +1488,10 @@ function localizeConditionalFormulaForUi(
   formula: string,
   dialectOptions: FormulaDialectOptions,
 ): string {
-  return localizeFormulaInput(formula, dialectOptions);
+  return localizeFormulaInput(formula, {
+    ...dialectOptions,
+    functionRegistry: engine.getFormulaFunctionRegistry(),
+  });
 }
 
 function formatNumberOperandForInput(

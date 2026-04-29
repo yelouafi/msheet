@@ -39,6 +39,7 @@ import {
   type BorderSide,
 } from "./formatting";
 import { normalizeBounds, type RectBounds } from "./merge-model";
+import type { FormulaFunctionRegistry } from "./formula/function-registry";
 import { parseInput } from "./recalc";
 
 export type StructuralEditAxis = "row" | "column";
@@ -550,10 +551,11 @@ function transformSheetMerges(
 function transformConditionalFormatRules(
   rules: ConditionalFormatRule[] | undefined,
   edit: StructuralEdit,
+  functionRegistry?: FormulaFunctionRegistry,
 ): ConditionalFormatRule[] {
   const nextRules: ConditionalFormatRule[] = [];
 
-  for (const rule of normalizeConditionalFormatRules(rules)) {
+  for (const rule of normalizeConditionalFormatRules(rules, { functionRegistry })) {
     const nextRanges = rule.ranges
       .map((range) => transformBounds(normalizeBounds(range), edit))
       .filter((bounds): bounds is RectBounds => bounds !== null)
@@ -569,7 +571,7 @@ function transformConditionalFormatRules(
     });
   }
 
-  return normalizeConditionalFormatRules(nextRules);
+  return normalizeConditionalFormatRules(nextRules, { functionRegistry });
 }
 
 function rewriteConditionalFormatFormulaOperand(
@@ -754,6 +756,7 @@ function rewriteSheetFormulas(
   decimalSeparator: string,
   thousandsSeparator: string,
   functionLanguage: string | undefined,
+  functionRegistry?: FormulaFunctionRegistry,
 ): void {
   for (const cell of Object.values(sheet.cells)) {
     const nextInput = rewriteFormulaForStructuralEdit(cell.input, options);
@@ -768,6 +771,7 @@ function rewriteSheetFormulas(
       thousandsSeparator,
       functionLanguage,
       "canonical",
+      functionRegistry,
     );
   }
 }
@@ -849,6 +853,7 @@ export function applyStructuralEditToSheet(
   edit: StructuralEdit,
   rows: number,
   cols: number,
+  functionRegistry?: FormulaFunctionRegistry,
 ): Worksheet {
   const filters = transformWorksheetFilter(sheet.filters, edit);
   const filteredRows = sheet.filters && !filters
@@ -880,7 +885,11 @@ export function applyStructuralEditToSheet(
         : { ...(sheet.hiddenRows ?? {}) },
     filteredRows,
     filters,
-    conditionalFormats: transformConditionalFormatRules(sheet.conditionalFormats, edit),
+    conditionalFormats: transformConditionalFormatRules(
+      sheet.conditionalFormats,
+      edit,
+      functionRegistry,
+    ),
   };
 }
 
@@ -897,6 +906,7 @@ export function applyStructuralEditToWorkbook(
     decimalSeparator: string;
     thousandsSeparator: string;
     functionLanguage?: string;
+    functionRegistry?: FormulaFunctionRegistry;
   },
 ): {
   sheets: Record<string, Worksheet>;
@@ -905,7 +915,13 @@ export function applyStructuralEditToWorkbook(
   const nextSheets: Record<string, Worksheet> = {};
   for (const [sheetId, sheet] of Object.entries(sheets)) {
     nextSheets[sheetId] = sheetId === edit.targetSheetId
-      ? applyStructuralEditToSheet(sheet, edit, options.rows, options.cols)
+      ? applyStructuralEditToSheet(
+          sheet,
+          edit,
+          options.rows,
+          options.cols,
+          options.functionRegistry,
+        )
       : cloneSheet(sheet);
   }
 
@@ -937,6 +953,7 @@ export function applyStructuralEditToWorkbook(
       options.decimalSeparator,
       options.thousandsSeparator,
       options.functionLanguage,
+      options.functionRegistry,
     );
     rewriteSheetConditionalFormatFormulas(sheet, structuralFormulaOptions);
   }

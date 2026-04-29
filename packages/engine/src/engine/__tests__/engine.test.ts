@@ -8,6 +8,7 @@ import { unwrapCellValue } from "../../test-utils/cell-values";
 import type { EngineOptions } from "../SpreadsheetEngine";
 import { buildDateSerial, buildTimeSerial } from "../temporal";
 import { resolveCurrencySymbol } from "../settings";
+import { TEST_DOUBLEUP_FUNCTION_PACK } from "../formula/__tests__/helpers/custom-function-pack";
 
 function createEngine(options: Partial<EngineOptions> = {}) {
   return new SpreadsheetEngine({
@@ -112,6 +113,21 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(engine, sheetId, 0, 0)).toBe(42);
     expect(cellValue(engine, sheetId, 0, 1)).toBe("hello");
     expect(cellValue(engine, sheetId, 0, 2)).toBe(true);
+  });
+
+  it("evaluates custom function packs without leaking them into other engine instances", () => {
+    const customEngine = createEngine({
+      formulaFunctionPacks: [TEST_DOUBLEUP_FUNCTION_PACK],
+    });
+    const customSheetId = firstSheetId(customEngine);
+
+    customEngine.setCellInput(customSheetId, 0, 0, "=DOUBLEUP(21)");
+    expect(cellValue(customEngine, customSheetId, 0, 0)).toBe(42);
+
+    engine.setCellInput(sheetId, 0, 0, "=DOUBLEUP(21)");
+    const defaultValue = engine.getCellData(sheetId, 0, 0)?.value;
+    expect(defaultValue).toBeInstanceOf(SpreadsheetError);
+    expect((defaultValue as SpreadsheetError).type).toBe(ErrorType.NAME);
   });
 
   it("accepts localized French booleans as scalar cell values", () => {

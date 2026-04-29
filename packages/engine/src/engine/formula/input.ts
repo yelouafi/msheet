@@ -1,5 +1,6 @@
 import type { FormulaDialectOptions } from "./dialect";
 import { resolveFormulaDialect } from "./dialect";
+import type { FormulaFunctionResolutionOptions } from "./function-registry";
 import { getLocalizedFunctionName, resolveFunctionDefinition } from "./functions";
 import { resolveFormulaLocale } from "./formula-locale";
 import {
@@ -47,7 +48,7 @@ export function normalizeFormulaInput(input: string): string {
 
 export function canonicalizeFormulaInput(
   input: string,
-  dialectOptions: FormulaDialectOptions = {},
+  dialectOptions: FormulaDialectOptions & FormulaFunctionResolutionOptions = {},
 ): string {
   const normalized = normalizeFormulaInput(input);
   const parts = getFormulaInputParts(normalized);
@@ -81,7 +82,7 @@ export function canonicalizeFormulaInput(
         replacement = getCanonicalBooleanLiteral(value);
       }
     } else if (token.type === TokenType.Identifier && tokens[i + 1]?.type === TokenType.LParen) {
-      const definition = resolveFunctionDefinition(token.value);
+      const definition = resolveFunctionDefinition(token.value, dialectOptions);
       if (definition) {
         replacement = definition.canonicalName;
       }
@@ -100,7 +101,7 @@ export function canonicalizeFormulaInput(
 
 export function localizeFormulaInput(
   input: string,
-  dialectOptions: FormulaDialectOptions = {},
+  dialectOptions: FormulaDialectOptions & FormulaFunctionResolutionOptions = {},
 ): string {
   const normalized = normalizeFormulaInput(input);
   const parts = getFormulaInputParts(normalized);
@@ -138,9 +139,13 @@ export function localizeFormulaInput(
         replacement = getLocalizedBooleanLiteral(value, formulaLocale);
       }
     } else if (token.type === TokenType.Identifier && tokens[i + 1]?.type === TokenType.LParen) {
-      const definition = resolveFunctionDefinition(token.value);
+      const definition = resolveFunctionDefinition(token.value, dialectOptions);
       if (definition) {
-        replacement = getLocalizedFunctionName(definition.id, formulaLocale) ?? definition.canonicalName;
+        replacement = getLocalizedFunctionName(
+          definition.id,
+          formulaLocale,
+          dialectOptions,
+        ) ?? definition.canonicalName;
       }
     } else if (token.type === TokenType.Comma) {
       replacement = dialect.argumentSeparator;

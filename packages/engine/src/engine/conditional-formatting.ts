@@ -49,6 +49,7 @@ import {
   isTruthyValue,
 } from "./formula/coercion";
 import { evaluate, type EvalContext } from "./formula/evaluator";
+import type { FormulaFunctionRegistry } from "./formula/function-registry";
 import { getFormulaExpression, normalizeFormulaInput } from "./formula/input";
 import { parse } from "./formula/parser";
 import {
@@ -84,6 +85,7 @@ export interface ConditionalFormatEvaluationOptions {
   decimalSeparator?: string;
   thousandsSeparator?: string;
   now?: Date;
+  functionRegistry?: FormulaFunctionRegistry;
 }
 
 export interface ConditionalFormatEvaluationCache {
@@ -92,6 +94,10 @@ export interface ConditionalFormatEvaluationCache {
   dataBarStats: WeakMap<ConditionalFormatRule, ConditionalFormatDataBarStats | null>;
   rankedValueCutoffs: WeakMap<ConditionalFormatRule, number | null>;
   averageValues: WeakMap<ConditionalFormatRule, number | null>;
+}
+
+interface ConditionalFormatNormalizationOptions {
+  functionRegistry?: FormulaFunctionRegistry;
 }
 
 interface ConditionalFormatColorScaleStats {
@@ -193,6 +199,10 @@ const normalizedConditionalFormatRulesCache = new WeakMap<
   ConditionalFormatRule[]
 >();
 const conditionalFormulaAstCache = new Map<string, ASTNode | null>();
+const conditionalFormulaAstCachesByRegistry = new WeakMap<
+  FormulaFunctionRegistry,
+  Map<string, ASTNode | null>
+>();
 const CONDITIONAL_FORMULA_AST_CACHE_LIMIT = 1_000;
 
 export function createConditionalFormatEvaluationCache(): ConditionalFormatEvaluationCache {
@@ -205,7 +215,23 @@ export function createConditionalFormatEvaluationCache(): ConditionalFormatEvalu
   };
 }
 
-export function normalizeConditionalFormatFormulaInput(formula: string): string | null {
+function getConditionalFormulaAstCache(
+  functionRegistry?: FormulaFunctionRegistry,
+): Map<string, ASTNode | null> {
+  if (!functionRegistry) return conditionalFormulaAstCache;
+
+  const existingCache = conditionalFormulaAstCachesByRegistry.get(functionRegistry);
+  if (existingCache) return existingCache;
+
+  const createdCache = new Map<string, ASTNode | null>();
+  conditionalFormulaAstCachesByRegistry.set(functionRegistry, createdCache);
+  return createdCache;
+}
+
+export function normalizeConditionalFormatFormulaInput(
+  formula: string,
+  options: Pick<ConditionalFormatEvaluationOptions, "functionRegistry"> = {},
+): string | null {
   const trimmed = formula.trim();
   if (trimmed.length === 0) return null;
 
@@ -216,7 +242,9 @@ export function normalizeConditionalFormatFormulaInput(formula: string): string 
   if (!expression?.trim()) return null;
 
   try {
-    parse(tokenize(expression));
+    parse(tokenize(expression), {
+      functionRegistry: options.functionRegistry,
+    });
   } catch {
     return null;
   }
@@ -251,8 +279,9 @@ function cloneTextOperand(
 
 function normalizeFormulaOperand(
   operand: ConditionalFormatFormulaOperand,
+  options: ConditionalFormatNormalizationOptions = {},
 ): ConditionalFormatFormulaOperand | null {
-  const formula = normalizeConditionalFormatFormulaInput(operand.formula);
+  const formula = normalizeConditionalFormatFormulaInput(operand.formula, options);
   return formula ? { kind: "formula", formula } : null;
 }
 
@@ -284,13 +313,14 @@ function cloneDataBarStop(
 
 function normalizeNumberOperand(
   operand: ConditionalFormatNumberOperand,
+  options: ConditionalFormatNormalizationOptions = {},
 ): ConditionalFormatNumberOperand | null {
   if (typeof operand === "number") {
     return Number.isFinite(operand) ? operand : null;
   }
 
   if (isFormulaOperand(operand)) {
-    return normalizeFormulaOperand(operand);
+    return normalizeFormulaOperand(operand, options);
   }
 
   return null;
@@ -298,14 +328,16 @@ function normalizeNumberOperand(
 
 function normalizeDateOperand(
   operand: ConditionalFormatNumberOperand,
+  options: ConditionalFormatNormalizationOptions = {},
 ): ConditionalFormatNumberOperand | null {
-  const normalized = normalizeNumberOperand(operand);
+  const normalized = normalizeNumberOperand(operand, options);
   if (normalized === null) return null;
   return typeof normalized === "number" ? Math.floor(normalized) : normalized;
 }
 
 function normalizeTextOperand(
   operand: ConditionalFormatTextOperand,
+  options: ConditionalFormatNormalizationOptions = {},
 ): ConditionalFormatTextOperand | null {
   if (typeof operand === "string") {
     const value = operand.trim();
@@ -313,7 +345,7 @@ function normalizeTextOperand(
   }
 
   if (isFormulaOperand(operand)) {
-    return normalizeFormulaOperand(operand);
+    return normalizeFormulaOperand(operand, options);
   }
 
   return null;
@@ -323,6 +355,7 @@ function normalizeColorScaleStop(
   stop: ConditionalFormatColorScaleStop | undefined,
   fallbackType: Extract<ConditionalFormatColorScaleStop["type"], "min" | "mid" | "max">,
   allowedAutoTypes: ReadonlySet<Extract<ConditionalFormatColorScaleStop["type"], "min" | "mid" | "max">>,
+  options: ConditionalFormatNormalizationOptions = {},
 ): ConditionalFormatColorScaleStop | null {
   if (!stop) return { type: fallbackType };
 
@@ -341,7 +374,7 @@ function normalizeColorScaleStop(
         ? { type: stop.type, value: stop.value }
         : null;
     case "formula": {
-      const value = normalizeFormulaOperand(stop.value);
+      const value = normalizeFormulaOperand(stop.value, options);
       return value ? { type: "formula", value } : null;
     }
   }
@@ -350,8 +383,14 @@ function normalizeColorScaleStop(
 function normalizeDataBarStop(
   stop: ConditionalFormatDataBarStop | undefined,
   fallbackType: Extract<ConditionalFormatDataBarStop["type"], "min" | "max">,
+  options: ConditionalFormatNormalizationOptions = {},
 ): ConditionalFormatDataBarStop | null {
-  const normalized = normalizeColorScaleStop(stop, fallbackType, new Set([fallbackType]));
+  const normalized = normalizeColorScaleStop(
+    stop,
+    fallbackType,
+    new Set([fallbackType]),
+    options,
+  );
   return normalized && normalized.type !== "mid"
     ? normalized as ConditionalFormatDataBarStop
     : null;
@@ -463,16 +502,17 @@ function cloneCondition(condition: ConditionalFormatCondition): ConditionalForma
 
 function normalizeCondition(
   condition: ConditionalFormatCondition,
+  options: ConditionalFormatNormalizationOptions = {},
 ): ConditionalFormatCondition | null {
   switch (condition.type) {
     case "cellValue": {
       if (!CELL_VALUE_OPERATORS.has(condition.operator)) return null;
-      const value = normalizeNumberOperand(condition.value);
+      const value = normalizeNumberOperand(condition.value, options);
       if (value === null) return null;
       switch (condition.operator) {
         case "between":
         case "notBetween": {
-          const value2 = normalizeNumberOperand(condition.value2);
+          const value2 = normalizeNumberOperand(condition.value2, options);
           if (value2 === null) return null;
           if (typeof value === "number" && typeof value2 === "number") {
             const low = Math.min(value, value2);
@@ -501,7 +541,7 @@ function normalizeCondition(
     }
     case "text": {
       if (!TEXT_OPERATORS.has(condition.operator)) return null;
-      const value = normalizeTextOperand(condition.value);
+      const value = normalizeTextOperand(condition.value, options);
       if (value === null) return null;
       return {
         type: "text",
@@ -531,11 +571,11 @@ function normalizeCondition(
       const minColor = normalizeDocumentColor(condition.minColor);
       const midColor = normalizeDocumentColor(condition.midColor);
       const maxColor = normalizeDocumentColor(condition.maxColor);
-      const min = normalizeColorScaleStop(condition.min, "min", new Set(["min"]));
+      const min = normalizeColorScaleStop(condition.min, "min", new Set(["min"]), options);
       const mid = condition.midColor !== undefined || condition.mid !== undefined
-        ? normalizeColorScaleStop(condition.mid, "mid", new Set(["mid"]))
+        ? normalizeColorScaleStop(condition.mid, "mid", new Set(["mid"]), options)
         : undefined;
-      const max = normalizeColorScaleStop(condition.max, "max", new Set(["max"]));
+      const max = normalizeColorScaleStop(condition.max, "max", new Set(["max"]), options);
       if (condition.midColor !== undefined && !midColor) return null;
       if (condition.mid !== undefined && condition.midColor === undefined) return null;
       if (!minColor || !maxColor || !min || !max || mid === null) return null;
@@ -553,8 +593,8 @@ function normalizeCondition(
       const color = normalizeDocumentColor(condition.color);
       const negativeColor = normalizeDocumentColor(condition.negativeColor);
       const axisColor = normalizeDocumentColor(condition.axisColor);
-      const min = normalizeDataBarStop(condition.min, "min");
-      const max = normalizeDataBarStop(condition.max, "max");
+      const min = normalizeDataBarStop(condition.min, "min", options);
+      const max = normalizeDataBarStop(condition.max, "max", options);
       if (condition.negativeColor !== undefined && !negativeColor) return null;
       if (condition.axisColor !== undefined && !axisColor) return null;
       if (!color || !min || !max) return null;
@@ -599,7 +639,7 @@ function normalizeCondition(
         operator: condition.operator,
       };
     case "formula": {
-      const formula = normalizeConditionalFormatFormulaInput(condition.formula);
+      const formula = normalizeConditionalFormatFormulaInput(condition.formula, options);
       if (!formula) return null;
       return {
         type: "formula",
@@ -629,7 +669,7 @@ function normalizeCondition(
         case "dateAfter":
         case "dateOnOrAfter":
         {
-          const value = normalizeDateOperand(condition.value);
+          const value = normalizeDateOperand(condition.value, options);
           if (value === null) return null;
           return {
             type: "date",
@@ -662,12 +702,13 @@ export function cloneConditionalFormatRule(
 export function cloneConditionalFormatRules(
   rules: ConditionalFormatRule[] | undefined,
 ): ConditionalFormatRule[] {
-  return normalizeConditionalFormatRules(rules);
+  return (rules ?? []).map((rule) => cloneConditionalFormatRule(rule));
 }
 
 export function normalizeConditionalFormatRule(
   input: ConditionalFormatRuleInput,
   fallbackPriority = 0,
+  options: ConditionalFormatNormalizationOptions = {},
 ): ConditionalFormatRule | null {
   const id = input.id?.trim();
   if (!id) return null;
@@ -683,7 +724,7 @@ export function normalizeConditionalFormatRule(
     });
   if (ranges.length === 0) return null;
 
-  const condition = normalizeCondition(input.condition);
+  const condition = normalizeCondition(input.condition, options);
   if (!condition) return null;
 
   const format = normalizeCellFormat(input.format)
@@ -706,11 +747,12 @@ export function normalizeConditionalFormatRule(
 
 export function normalizeConditionalFormatRules(
   rules: ConditionalFormatRule[] | undefined,
+  options: ConditionalFormatNormalizationOptions = {},
 ): ConditionalFormatRule[] {
   if (!rules) return [];
 
   return rules
-    .map((rule, index) => normalizeConditionalFormatRule(rule, index))
+    .map((rule, index) => normalizeConditionalFormatRule(rule, index, options))
     .filter((rule): rule is ConditionalFormatRule => rule !== null)
     .sort((left, right) => left.priority - right.priority)
     .map((rule, index) => ({
@@ -732,8 +774,11 @@ function getNormalizedConditionalFormatRules(
   return normalized;
 }
 
-export function normalizeSheetConditionalFormats(sheet: Worksheet): void {
-  const rules = normalizeConditionalFormatRules(sheet.conditionalFormats);
+export function normalizeSheetConditionalFormats(
+  sheet: Worksheet,
+  options: ConditionalFormatNormalizationOptions = {},
+): void {
+  const rules = normalizeConditionalFormatRules(sheet.conditionalFormats, options);
   if (rules.length > 0) {
     sheet.conditionalFormats = rules;
   } else {
@@ -1600,6 +1645,7 @@ function buildConditionalFormulaEvalContext(
     decimalSeparator: options.decimalSeparator,
     thousandsSeparator: options.thousandsSeparator,
     now: evaluationNow,
+    functionRegistry: options.functionRegistry,
     resolveDefinedName(name: string) {
       return resolveNamedRangeFormulaResult(
         namedRanges[normalizeNamedRangeKey(name)],
@@ -1659,19 +1705,22 @@ function evaluateConditionalFormula(
 ): FormulaResult | null {
   const expression = getFormulaExpression(formula);
   if (!expression) return null;
+  const astCache = getConditionalFormulaAstCache(options.functionRegistry);
 
-  if (!conditionalFormulaAstCache.has(expression)) {
-    if (conditionalFormulaAstCache.size > CONDITIONAL_FORMULA_AST_CACHE_LIMIT) {
-      conditionalFormulaAstCache.clear();
+  if (!astCache.has(expression)) {
+    if (astCache.size > CONDITIONAL_FORMULA_AST_CACHE_LIMIT) {
+      astCache.clear();
     }
     try {
-      conditionalFormulaAstCache.set(expression, parse(tokenize(expression)));
+      astCache.set(expression, parse(tokenize(expression), {
+        functionRegistry: options.functionRegistry,
+      }));
     } catch {
-      conditionalFormulaAstCache.set(expression, null);
+      astCache.set(expression, null);
     }
   }
 
-  const ast = conditionalFormulaAstCache.get(expression);
+  const ast = astCache.get(expression);
   if (!ast) {
     return null;
   }

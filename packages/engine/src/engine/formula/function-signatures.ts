@@ -15,10 +15,10 @@ import {
   type SupportedFormulaLocale,
 } from "./formula-locale";
 import {
-  getCoreFunctionSignature,
   resolveFunctionSignatureParameter,
   resolveFunctionSignatureParameterIndex,
 } from "./function-signature-registry";
+import type { FormulaFunctionResolutionOptions } from "./function-registry";
 import { getFunctionDefinition, getLocalizedFunctionName } from "./functions";
 
 export interface LocalizedFormulaFunctionSignatureParameter {
@@ -159,11 +159,12 @@ function synthesizeParameterIds(
 
 function synthesizeFunctionSignature(
   definition: FormulaFunctionDefinition | undefined,
+  options: FormulaFunctionResolutionOptions = {},
 ): FormulaFunctionSignature | null {
   if (!definition || !definition.parameters) return null;
   if (definition.id.endsWith(".vectorized")) return null;
 
-  const localeParameterIds = getFunctionLocaleParameterIds(definition.id);
+  const localeParameterIds = getFunctionLocaleParameterIds(definition.id, options);
   const synthesizedParameterIds = synthesizeParameterIds(definition.parameters);
   const signatureParameterIds = localeParameterIds.length === definition.parameters.length
     ? localeParameterIds
@@ -182,11 +183,12 @@ function synthesizeFunctionSignature(
 function localizeParameterOption(
   option: FormulaFunctionSignatureParameterOption,
   locale: SupportedFormulaLocale,
+  options: FormulaFunctionResolutionOptions = {},
 ): LocalizedFormulaFunctionSignatureParameterOption {
   const localizedFunctionLabel = option.functionId
     ? (
-      getLocalizedFunctionName(option.functionId, locale)
-      ?? getFunctionDefinition(option.functionId)?.canonicalName
+      getLocalizedFunctionName(option.functionId, locale, options)
+      ?? getFunctionDefinition(option.functionId, options)?.canonicalName
     )
     : null;
 
@@ -202,9 +204,10 @@ function localizeParameter(
   functionId: string,
   locale?: string,
   functionLanguage?: string,
+  options: FormulaFunctionResolutionOptions = {},
 ): LocalizedFormulaFunctionSignatureParameter {
   const formulaLocale = resolveFormulaLocale({ locale, functionLanguage });
-  const localeEntry = getFunctionLocaleEntry(functionId, formulaLocale);
+  const localeEntry = getFunctionLocaleEntry(functionId, formulaLocale, options);
   const localizedParameter = localeEntry?.parameters?.[parameter.id];
   const label = typeof localizedParameter === "string"
     ? localizedParameter
@@ -214,25 +217,26 @@ function localizeParameter(
     id: parameter.id,
     label: label ?? parameter.id,
     optional: parameter.optional ?? false,
-    options: parameter.options?.map((option) => localizeParameterOption(option, formulaLocale)),
+    options: parameter.options?.map((option) => localizeParameterOption(option, formulaLocale, options)),
   };
 }
 
 export function getFunctionSignature(
   functionId: string,
+  options: FormulaFunctionResolutionOptions = {},
 ): FormulaFunctionSignature | null {
-  const definition = getFunctionDefinition(functionId);
+  const definition = getFunctionDefinition(functionId, options);
   return definition?.signature
-    ?? getCoreFunctionSignature(functionId)
-    ?? synthesizeFunctionSignature(definition);
+    ?? synthesizeFunctionSignature(definition, options);
 }
 
 export function getLocalizedFunctionSignature(
   functionId: string,
   locale?: string,
   functionLanguage?: string,
+  options: FormulaFunctionResolutionOptions = {},
 ): LocalizedFormulaFunctionSignature | null {
-  const signatureDefinition = getFunctionSignature(functionId);
+  const signatureDefinition = getFunctionSignature(functionId, options);
   if (!signatureDefinition) return null;
 
   return {
@@ -240,9 +244,10 @@ export function getLocalizedFunctionSignature(
     displayName: getLocalizedFunctionName(
       functionId,
       resolveFormulaLocale({ locale, functionLanguage }),
-    ) ?? getFunctionDefinition(functionId)?.canonicalName ?? functionId,
+      options,
+    ) ?? getFunctionDefinition(functionId, options)?.canonicalName ?? functionId,
     parameters: signatureDefinition.parameters.map((parameter) => (
-      localizeParameter(parameter, functionId, locale, functionLanguage)
+      localizeParameter(parameter, functionId, locale, functionLanguage, options)
     )),
     repeatableParameterStart: signatureDefinition.repeatableParameterStart ?? null,
   };
@@ -253,19 +258,21 @@ export function resolveLocalizedFunctionSignatureParameter(
   argumentIndex: number,
   locale?: string,
   functionLanguage?: string,
+  options: FormulaFunctionResolutionOptions = {},
 ): LocalizedFormulaFunctionSignatureParameter | null {
-  const signatureDefinition = getFunctionSignature(functionId);
+  const signatureDefinition = getFunctionSignature(functionId, options);
   if (!signatureDefinition) return null;
 
   const parameter = resolveFunctionSignatureParameter(signatureDefinition, argumentIndex);
-  return parameter ? localizeParameter(parameter, functionId, locale, functionLanguage) : null;
+  return parameter ? localizeParameter(parameter, functionId, locale, functionLanguage, options) : null;
 }
 
 export function resolveLocalizedFunctionSignatureParameterIndex(
   functionId: string,
   argumentIndex: number,
+  options: FormulaFunctionResolutionOptions = {},
 ): number | null {
-  const signatureDefinition = getFunctionSignature(functionId);
+  const signatureDefinition = getFunctionSignature(functionId, options);
   return signatureDefinition
     ? resolveFunctionSignatureParameterIndex(signatureDefinition, argumentIndex)
     : null;

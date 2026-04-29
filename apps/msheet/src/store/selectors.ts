@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { useSpreadsheetStore } from "./spreadsheet-store";
+import { engine, useSpreadsheetStore } from "./spreadsheet-store";
 import type { CellCoord, CellData, CellFormat } from "@msheet/engine/core/types";
 import { cloneCellFormat } from "@msheet/engine/cell-format";
 import { getEffectiveCellData } from "@msheet/engine/conditional-formatting";
@@ -309,6 +309,7 @@ export function useFormulaAutocomplete():
         functionLanguage,
         decimalSeparator,
         namedRanges,
+        functionRegistry: engine.getFormulaFunctionRegistry(),
         sheetNames: Object.fromEntries(
           Object.entries(sheets).map(([sheetId, sheet]) => [sheetId, sheet.name]),
         ),
@@ -355,6 +356,7 @@ export function useFormulaSignatureHelp(): FormulaSignatureHelpResult | null {
         locale,
         functionLanguage,
         decimalSeparator,
+        functionRegistry: engine.getFormulaFunctionRegistry(),
       }),
     };
   }

@@ -4,6 +4,7 @@ import {
   resolveLocalizedFunctionSignatureParameterIndex,
   type LocalizedFormulaFunctionSignature,
 } from "./function-signatures";
+import type { FormulaFunctionResolutionOptions } from "./function-registry";
 import { resolveFunctionDefinition } from "./functions";
 import { getFormulaInputParts } from "./input";
 import { tokenize } from "./tokenizer";
@@ -35,7 +36,7 @@ function buildSignatureHelpResult(
   frame: Extract<Frame, { kind: "function" }>,
   parts: ReturnType<typeof getFormulaInputParts>,
   tokens: Token[],
-  options: Pick<FormulaDialectOptions, "locale" | "functionLanguage">,
+  options: Pick<FormulaDialectOptions, "locale" | "functionLanguage"> & FormulaFunctionResolutionOptions,
 ): FormulaSignatureHelpResult | null {
   if (!frame.functionId) return null;
   if (!parts) return null;
@@ -44,6 +45,7 @@ function buildSignatureHelpResult(
     frame.functionId,
     options.locale,
     options.functionLanguage,
+    options,
   );
   if (!signature) return null;
 
@@ -64,6 +66,7 @@ function buildSignatureHelpResult(
     activeParameterIndex: resolveLocalizedFunctionSignatureParameterIndex(
       frame.functionId,
       frame.argumentIndex,
+      options,
     ),
     signature,
   };
@@ -73,11 +76,12 @@ function createFrame(
   previousToken: Token | undefined,
   openTokenIndex: number,
   argumentStart: number,
+  options: FormulaFunctionResolutionOptions = {},
 ): Frame {
   if (previousToken?.type === TokenType.Identifier) {
     return {
       kind: "function",
-      functionId: resolveFunctionDefinition(previousToken.value)?.id ?? null,
+      functionId: resolveFunctionDefinition(previousToken.value, options)?.id ?? null,
       sourceName: previousToken.value,
       argumentIndex: 0,
       argumentStart,
@@ -201,7 +205,7 @@ export function applyFormulaSignatureOption(
 export function getFormulaSignatureHelp(
   input: string,
   cursor: number,
-  options: FormulaDialectOptions = {},
+  options: FormulaDialectOptions & FormulaFunctionResolutionOptions = {},
 ): FormulaSignatureHelpResult | null {
   const parts = getFormulaInputParts(input);
   if (!parts) return null;
@@ -226,7 +230,7 @@ export function getFormulaSignatureHelp(
 
     switch (token.type) {
       case TokenType.LParen:
-        stack.push(createFrame(tokens[index - 1], index, token.position + 1));
+        stack.push(createFrame(tokens[index - 1], index, token.position + 1, options));
         break;
       case TokenType.RParen: {
         const closedFrame = stack.pop();

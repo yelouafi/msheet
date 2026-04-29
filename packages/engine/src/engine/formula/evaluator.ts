@@ -2,6 +2,7 @@ import type { ASTNode } from "./ast";
 import type { CellRef } from "../core/types";
 import type { CellValue } from "../core/types";
 import { SpreadsheetError, ErrorType, isError } from "../core/errors";
+import type { FormulaFunctionRegistry } from "./function-registry";
 import { getFunctionDefinition } from "./functions";
 import { executeFormulaFunction } from "./function-runner";
 import { liftBinary } from "./array-lifting";
@@ -39,6 +40,7 @@ export interface EvalContext {
   now?: Date;
   names?: Record<string, FormulaResult>;
   resolveDefinedName?: (name: string) => FormulaResult | undefined;
+  functionRegistry?: FormulaFunctionRegistry;
 }
 
 function createReferenceFromCellRef(
@@ -177,7 +179,9 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
         return evaluateBinaryOp(node.op, node.left, node.right, ctx);
 
       case "functionCall": {
-        const definition = getFunctionDefinition(node.functionId);
+        const definition = getFunctionDefinition(node.functionId, {
+          functionRegistry: ctx.functionRegistry,
+        });
         if (!definition) {
           return new SpreadsheetError(ErrorType.NAME, `Unknown function: ${node.sourceName}`);
         }

@@ -7,8 +7,9 @@ import {
   getLocalizedFunctionSignature,
 } from "./function-signatures";
 import { getFunctionLocaleEntry } from "./function-locale-registry";
+import type { FormulaFunctionResolutionOptions } from "./function-registry";
 import {
-  FUNCTION_DEFINITIONS,
+  getFunctionDefinitions,
   getFunctionSearchNames,
   getLocalizedFunctionName,
 } from "./functions";
@@ -76,17 +77,25 @@ function buildFunctionCandidates(
   locale?: string,
   functionLanguage?: string,
   decimalSeparator?: string,
+  functionRegistry?: FormulaFunctionResolutionOptions["functionRegistry"],
 ): SuggestionCandidate[] {
   const formulaLocale = resolveFormulaLocale({ locale, functionLanguage });
   const argumentSeparator = resolveFormulaDialect({
     locale,
     decimalSeparator,
   }).argumentSeparator;
-  return FUNCTION_DEFINITIONS.map((definition) => {
-    const localeEntry = getFunctionLocaleEntry(definition.id, formulaLocale);
-    const localizedLabel = getLocalizedFunctionName(definition.id, formulaLocale);
+  const resolutionOptions = { functionRegistry };
+
+  return getFunctionDefinitions(resolutionOptions).map((definition) => {
+    const localeEntry = getFunctionLocaleEntry(definition.id, formulaLocale, resolutionOptions);
+    const localizedLabel = getLocalizedFunctionName(definition.id, formulaLocale, resolutionOptions);
     const label = localizedLabel ?? definition.canonicalName;
-    const signature = getLocalizedFunctionSignature(definition.id, formulaLocale);
+    const signature = getLocalizedFunctionSignature(
+      definition.id,
+      formulaLocale,
+      undefined,
+      resolutionOptions,
+    );
     const preferredSearchKeys = Array.from(new Set(
       (formulaLocale === "en"
         ? [
@@ -106,7 +115,7 @@ function buildFunctionCandidates(
     ));
     const fallbackSearchKeys = Array.from(new Set([
       definition.canonicalName,
-      ...getFunctionSearchNames(definition.id),
+      ...getFunctionSearchNames(definition.id, resolutionOptions),
     ]))
       .map(normalizeSearchKey)
       .filter((key) => key && !preferredSearchKeys.includes(key));
@@ -180,7 +189,7 @@ function getTokenBounds(
 export function getFormulaAutocomplete(
   input: string,
   cursor: number,
-  options: FormulaAutocompleteOptions = {},
+  options: FormulaAutocompleteOptions & FormulaFunctionResolutionOptions = {},
 ): FormulaAutocompleteResult | null {
   const parts = getFormulaInputParts(input);
   if (!parts) return null;
@@ -200,7 +209,12 @@ export function getFormulaAutocomplete(
 
   const limit = options.limit ?? DEFAULT_SUGGESTION_LIMIT;
   const candidates = [
-    ...buildFunctionCandidates(options.locale, options.functionLanguage, options.decimalSeparator),
+    ...buildFunctionCandidates(
+      options.locale,
+      options.functionLanguage,
+      options.decimalSeparator,
+      options.functionRegistry,
+    ),
     ...buildNamedRangeCandidates(options.namedRanges ?? {}, options.sheetNames),
   ];
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { TEST_DOUBLEUP_FUNCTION_REGISTRY } from "../helpers/custom-function-pack";
 import { canonicalizeFormulaInput, localizeFormulaInput } from "../../input";
 
 describe("canonicalizeFormulaInput", () => {
@@ -30,5 +31,19 @@ describe("canonicalizeFormulaInput", () => {
       functionLanguage: "en",
       decimalSeparator: ",",
     })).toBe("=SUM(TRUE;1,5;FALSE)");
+  });
+
+  it("canonicalizes custom localized function names through an injected registry", () => {
+    expect(canonicalizeFormulaInput("=DOUBLEPLUS(A1)", {
+      locale: "fr-FR",
+      functionRegistry: TEST_DOUBLEUP_FUNCTION_REGISTRY,
+    })).toBe("=DOUBLEUP(A1)");
+  });
+
+  it("localizes custom canonical function names through an injected registry", () => {
+    expect(localizeFormulaInput("=DOUBLEUP(A1)", {
+      locale: "fr-FR",
+      functionRegistry: TEST_DOUBLEUP_FUNCTION_REGISTRY,
+    })).toBe("=DOUBLEPLUS(A1)");
   });
 });

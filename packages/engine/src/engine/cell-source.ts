@@ -1,4 +1,5 @@
 import type { CellData, CellSource } from "./core/types";
+import type { FormulaFunctionRegistry } from "./formula/function-registry";
 import { resolveFormulaLocale } from "./formula/formula-locale";
 import { isFormulaInput, localizeFormulaInput } from "./formula/input";
 import { getLocalizedBooleanLiteral } from "./formula/localization";
@@ -48,6 +49,7 @@ export function buildCommittedCellInput(
   dateOrderPreference: DateOrderPreference = "browser",
   decimalSeparator = "",
   functionLanguage?: string,
+  _functionRegistry?: FormulaFunctionRegistry,
 ): string {
   const source = cell.source;
   if (!source) return cell.input;
@@ -88,6 +90,7 @@ export function refreshCommittedCellInput(
   dateOrderPreference: DateOrderPreference = "browser",
   decimalSeparator = "",
   functionLanguage?: string,
+  functionRegistry?: FormulaFunctionRegistry,
 ): void {
   cell.input = buildCommittedCellInput(
     cell,
@@ -95,6 +98,7 @@ export function refreshCommittedCellInput(
     dateOrderPreference,
     decimalSeparator,
     functionLanguage,
+    functionRegistry,
   );
 }
 
@@ -104,10 +108,23 @@ export function getLocalizedCellEditorInput(
   dateOrderPreference: DateOrderPreference = "browser",
   decimalSeparator = "",
   functionLanguage?: string,
+  functionRegistry?: FormulaFunctionRegistry,
 ): string {
   if (!cell) return "";
   if (cell.source?.kind === "formula" || isFormulaInput(cell.input)) {
-    return localizeFormulaInput(cell.input, { locale, decimalSeparator, functionLanguage });
+    return localizeFormulaInput(cell.input, {
+      locale,
+      decimalSeparator,
+      functionLanguage,
+      functionRegistry,
+    });
   }
-  return buildCommittedCellInput(cell, locale, dateOrderPreference, decimalSeparator, functionLanguage);
+  return buildCommittedCellInput(
+    cell,
+    locale,
+    dateOrderPreference,
+    decimalSeparator,
+    functionLanguage,
+    functionRegistry,
+  );
 }

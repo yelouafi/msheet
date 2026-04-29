@@ -275,6 +275,7 @@ function getFormulaValuePasteInput(
   decimalSeparator: string,
   thousandsSeparator: string,
   functionLanguage: string | undefined,
+  functionRegistry: Parameters<typeof buildCommittedCellInput>[5],
 ): string {
   const { displayText, fallback } = buildFormulaClipboardValueDisplay(
     srcCell,
@@ -297,6 +298,8 @@ function getFormulaValuePasteInput(
     decimalSeparator,
     thousandsSeparator,
     functionLanguage,
+    undefined,
+    functionRegistry,
   );
   if (probe.source && probe.source.kind !== "text") {
     return probe.input;
@@ -313,6 +316,7 @@ function getFormulaValuePasteInput(
       dateOrderPreference,
       decimalSeparator,
       functionLanguage,
+      functionRegistry,
     );
   }
 
@@ -1175,6 +1179,8 @@ export class SpreadsheetSession {
             this.engine.getSettings().decimalSeparator,
             this.engine.getSettings().thousandsSeparator,
             this.engine.getFunctionLanguage(),
+            undefined,
+            this.engine.getFormulaFunctionRegistry(),
           );
           sheet.cells[key] = nextCell;
         };
@@ -1269,6 +1275,7 @@ export class SpreadsheetSession {
                     this.engine.getSettings().decimalSeparator,
                     this.engine.getSettings().thousandsSeparator,
                     this.engine.getFunctionLanguage(),
+                    this.engine.getFormulaFunctionRegistry(),
                   )
                 : srcCell.input;
               setCellInputWithFormat(dstKey, input, sheet.cells[dstKey]?.format);
@@ -1306,6 +1313,8 @@ export class SpreadsheetSession {
               this.engine.getSettings().decimalSeparator,
               this.engine.getSettings().thousandsSeparator,
               this.engine.getFunctionLanguage(),
+              undefined,
+              this.engine.getFormulaFunctionRegistry(),
             );
             sheet.cells[dstKey] = newCell;
           }
@@ -1385,6 +1394,7 @@ export class SpreadsheetSession {
       this.engine.getDateOrderPreference(),
       this.engine.getSettings().decimalSeparator,
       this.engine.getFunctionLanguage(),
+      this.engine.getFormulaFunctionRegistry(),
     );
 
     this.set({
@@ -1960,7 +1970,10 @@ export class SpreadsheetSession {
     if (selectionBounds.length === 0) return [];
 
     const clipboardBounds = getSelectionBounds(selection);
-    return normalizeConditionalFormatRules(sheet.conditionalFormats)
+    return normalizeConditionalFormatRules(
+      sheet.conditionalFormats,
+      { functionRegistry: this.engine.getFormulaFunctionRegistry() },
+    )
       .map((rule) => {
         const ranges: SelectionRange[] = [];
         for (const ruleRange of rule.ranges) {
@@ -2177,7 +2190,9 @@ export class SpreadsheetSession {
   }
 
   private isValidConditionalFormatFormulaOperand(operand: ConditionalFormatFormulaOperand): boolean {
-    return normalizeConditionalFormatFormulaInput(operand.formula) !== null;
+    return normalizeConditionalFormatFormulaInput(operand.formula, {
+      functionRegistry: this.engine.getFormulaFunctionRegistry(),
+    }) !== null;
   }
 
   private isValidConditionalFormatNumberOperand(operand: ConditionalFormatNumberOperand): boolean {
@@ -2296,7 +2311,9 @@ export class SpreadsheetSession {
           || condition.operator === "atOrAboveAverage"
           || condition.operator === "atOrBelowAverage";
       case "formula":
-        return normalizeConditionalFormatFormulaInput(condition.formula) !== null;
+        return normalizeConditionalFormatFormulaInput(condition.formula, {
+          functionRegistry: this.engine.getFormulaFunctionRegistry(),
+        }) !== null;
       case "date":
         switch (condition.operator) {
           case "today":
@@ -3273,6 +3290,8 @@ export class SpreadsheetSession {
               this.engine.getSettings().decimalSeparator,
               this.engine.getSettings().thousandsSeparator,
               this.engine.getFunctionLanguage(),
+              undefined,
+              this.engine.getFormulaFunctionRegistry(),
             );
             sheet.cells[dstKey] = cell;
           }
@@ -3454,6 +3473,8 @@ export class SpreadsheetSession {
                 this.engine.getSettings().decimalSeparator,
                 this.engine.getSettings().thousandsSeparator,
                 this.engine.getFunctionLanguage(),
+                undefined,
+                this.engine.getFormulaFunctionRegistry(),
               );
               sheet.cells[dstKey] = cell;
               continue;
@@ -3481,6 +3502,8 @@ export class SpreadsheetSession {
               this.engine.getSettings().decimalSeparator,
               this.engine.getSettings().thousandsSeparator,
               this.engine.getFunctionLanguage(),
+              undefined,
+              this.engine.getFormulaFunctionRegistry(),
             );
             sheet.cells[dstKey] = cell;
           }

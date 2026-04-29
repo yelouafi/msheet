@@ -3,11 +3,15 @@ import type { CellRef } from "../core/types";
 import { ErrorType } from "../core/errors";
 import { Token, TokenType } from "./tokens";
 import { letterToCol } from "../core/cell-address";
+import type { FormulaFunctionResolutionOptions } from "./function-registry";
 import { resolveFunctionDefinition } from "./functions";
 import { resolveBooleanLiteral } from "./localization";
 import type { ArrayConstantNode } from "./ast";
 
-export function parse(tokens: Token[]): ASTNode {
+export function parse(
+  tokens: Token[],
+  options: FormulaFunctionResolutionOptions = {},
+): ASTNode {
   let pos = 0;
 
   function createOmittedArg(position: number): ASTNode {
@@ -397,7 +401,7 @@ export function parse(tokens: Token[]): ASTNode {
       if (peek().type === TokenType.LParen) {
         advance();
         const args: ASTNode[] = [];
-        const functionId = resolveFunctionDefinition(token.value)?.id ?? null;
+        const functionId = resolveFunctionDefinition(token.value, options)?.id ?? null;
         const allowOmittedArgs = allowsOmittedFunctionArgs(functionId);
         if (peek().type !== TokenType.RParen) {
           while (peek().type !== TokenType.RParen) {

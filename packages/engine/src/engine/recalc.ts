@@ -8,6 +8,7 @@ import {
   getFormulaExpression,
   normalizeFormulaInput,
 } from "./formula/input";
+import type { FormulaFunctionRegistry } from "./formula/function-registry";
 import { getFunctionDefinition } from "./formula/functions";
 import { tokenize } from "./formula/tokenizer";
 import { parse } from "./formula/parser";
@@ -44,6 +45,7 @@ export interface RecalculationOptions {
   namedRanges?: Record<string, NamedRange>;
   formulaPlan?: FormulaRecalcPlan;
   dirtyRoots?: Iterable<string>;
+  functionRegistry?: FormulaFunctionRegistry;
 }
 
 export interface FormulaRecalcPlan {
@@ -86,12 +88,15 @@ function buildSheetNameMaps(
   return { sheetIdToName, sheetNameToId };
 }
 
-function parseFormulaCell(cell: CellData): { ast: ASTNode } | { error: string } | null {
+function parseFormulaCell(
+  cell: CellData,
+  functionRegistry?: FormulaFunctionRegistry,
+): { ast: ASTNode } | { error: string } | null {
   const expression = getFormulaExpression(cell.input.trim());
   if (expression === null) return null;
 
   try {
-    return { ast: parse(tokenize(expression)) };
+    return { ast: parse(tokenize(expression), { functionRegistry }) };
   } catch (error) {
     return {
       error: error instanceof Error ? error.message : "Parse error",
@@ -150,24 +155,35 @@ function buildQualifiedDependencies(
   return deps;
 }
 
-function astContainsVolatileFunction(node: ASTNode): boolean {
+function astContainsVolatileFunction(
+  node: ASTNode,
+  functionRegistry?: FormulaFunctionRegistry,
+): boolean {
   switch (node.type) {
     case "functionCall":
-      if (getFunctionDefinition(node.functionId)?.volatile) {
+      if (getFunctionDefinition(node.functionId, { functionRegistry })?.volatile) {
         return true;
       }
-      return node.args.some((arg) => astContainsVolatileFunction(arg));
+      return node.args.some((arg) => astContainsVolatileFunction(arg, functionRegistry));
     case "binaryOp":
-      return astContainsVolatileFunction(node.left) || astContainsVolatileFunction(node.right);
+      return (
+        astContainsVolatileFunction(node.left, functionRegistry)
+        || astContainsVolatileFunction(node.right, functionRegistry)
+      );
     case "referenceRange":
-      return astContainsVolatileFunction(node.end);
+      return astContainsVolatileFunction(node.end, functionRegistry);
     case "unaryOp":
     case "postfixOp":
-      return astContainsVolatileFunction(node.operand);
+      return astContainsVolatileFunction(node.operand, functionRegistry);
     case "call":
-      return astContainsVolatileFunction(node.callee) || node.args.some((arg) => astContainsVolatileFunction(arg));
+      return (
+        astContainsVolatileFunction(node.callee, functionRegistry)
+        || node.args.some((arg) => astContainsVolatileFunction(arg, functionRegistry))
+      );
     case "arrayConstant":
-      return node.rows.some((row) => row.some((element) => astContainsVolatileFunction(element)));
+      return node.rows.some((row) => (
+        row.some((element) => astContainsVolatileFunction(element, functionRegistry))
+      ));
     case "number":
     case "string":
     case "boolean":
@@ -211,6 +227,7 @@ function updateGraphEntry(
   sheetNameToId: Record<string, string>,
   sheets: Record<string, Worksheet>,
   namedRanges: Record<string, NamedRange>,
+  functionRegistry?: FormulaFunctionRegistry,
 ): void {
   const previousDeps = plan.graph.get(qualifiedKey);
   if (previousDeps) {
@@ -231,7 +248,7 @@ function updateGraphEntry(
     addDependentEdge(plan.dependents, dep, qualifiedKey);
   }
 
-  if (astContainsVolatileFunction(ast)) {
+  if (astContainsVolatileFunction(ast, functionRegistry)) {
     plan.volatileKeys.add(qualifiedKey);
   } else {
     plan.volatileKeys.delete(qualifiedKey);
@@ -257,6 +274,7 @@ export function rebuildFormulaRecalcPlan(
   sheets: Record<string, Worksheet>,
   sheetOrder: string[],
   namedRanges: Record<string, NamedRange> = {},
+  functionRegistry?: FormulaFunctionRegistry,
 ): FormulaRecalcPlan {
   const plan = createEmptyFormulaRecalcPlan();
   const { sheetIdToName, sheetNameToId } = buildSheetNameMaps(sheets, sheetOrder);
@@ -267,7 +285,7 @@ export function rebuildFormulaRecalcPlan(
 
     const currentSheetName = sheetIdToName[sheetId] ?? sheetId;
     for (const [coord, cell] of Object.entries(sheet.cells)) {
-      const parsed = parseFormulaCell(cell);
+      const parsed = parseFormulaCell(cell, functionRegistry);
       if (parsed === null) continue;
 
       if ("error" in parsed) {
@@ -284,6 +302,7 @@ export function rebuildFormulaRecalcPlan(
         sheetNameToId,
         sheets,
         namedRanges,
+        functionRegistry,
       );
     }
   }
@@ -298,6 +317,7 @@ export function syncFormulaRecalcPlanCell(
   namedRanges: Record<string, NamedRange>,
   sheetId: string,
   coord: string,
+  functionRegistry?: FormulaFunctionRegistry,
 ): void {
   deleteFormulaPlanValue(plan.formulas, sheetId, coord);
   deleteFormulaPlanValue(plan.parseErrors, sheetId, coord);
@@ -307,7 +327,7 @@ export function syncFormulaRecalcPlanCell(
   const cell = sheet?.cells[coord];
   if (!sheet || !cell) return;
 
-  const parsed = parseFormulaCell(cell);
+  const parsed = parseFormulaCell(cell, functionRegistry);
   if (parsed === null) return;
 
   if ("error" in parsed) {
@@ -326,6 +346,7 @@ export function syncFormulaRecalcPlanCell(
     sheetNameToId,
     sheets,
     namedRanges,
+    functionRegistry,
   );
 }
 
@@ -386,6 +407,7 @@ export function parseInput(
   thousandsSeparator = "",
   functionLanguage?: string,
   formulaMode: "user" | "canonical" = "user",
+  functionRegistry?: FormulaFunctionRegistry,
 ): void {
   cell.input = normalizeFormulaInput(cell.input);
   const input = cell.input.trim();
@@ -400,11 +422,15 @@ export function parseInput(
   const formulaExpression = getFormulaExpression(input);
   if (formulaExpression !== null) {
     cell.input = formulaMode === "canonical"
-      ? canonicalizeFormulaInput(cell.input, { decimalSeparator: "." })
+      ? canonicalizeFormulaInput(cell.input, {
+          decimalSeparator: ".",
+          functionRegistry,
+        })
       : canonicalizeFormulaInput(cell.input, {
           locale,
           functionLanguage,
           decimalSeparator,
+          functionRegistry,
         });
     cell.value = null;
     cell.source = { kind: "formula" };
@@ -552,6 +578,7 @@ function recalculateOnce(
     decimalSeparator: options.decimalSeparator,
     thousandsSeparator: options.thousandsSeparator,
     now: evaluationNow,
+    functionRegistry: options.functionRegistry,
     resolveDefinedName(name: string) {
       return resolveNamedRangeFormulaResult(
         namedRanges[normalizeNamedRangeKey(name)],
@@ -630,7 +657,8 @@ export function recalculate(
   options: RecalculationOptions = {},
 ): FormulaRecalcPlan {
   const namedRanges = options.namedRanges ?? {};
-  let formulaPlan = options.formulaPlan ?? rebuildFormulaRecalcPlan(sheets, sheetOrder, namedRanges);
+  let formulaPlan = options.formulaPlan
+    ?? rebuildFormulaRecalcPlan(sheets, sheetOrder, namedRanges, options.functionRegistry);
   let previousAliasSignature = getSpillAliasSignature(sheets, sheetOrder);
 
   for (let pass = 0; pass < 3; pass++) {
@@ -642,7 +670,12 @@ export function recalculate(
     }
 
     previousAliasSignature = nextAliasSignature;
-    formulaPlan = rebuildFormulaRecalcPlan(sheets, sheetOrder, namedRanges);
+    formulaPlan = rebuildFormulaRecalcPlan(
+      sheets,
+      sheetOrder,
+      namedRanges,
+      options.functionRegistry,
+    );
   }
 
   return formulaPlan;

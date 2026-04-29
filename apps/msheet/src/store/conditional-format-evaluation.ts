@@ -4,6 +4,7 @@ import type {
 } from "@msheet/engine/conditional-formatting";
 import type { NamedRange, Worksheet } from "@msheet/engine/core/types";
 import type { DateOrderPreference } from "@msheet/engine/temporal";
+import { engine } from "./spreadsheet-store";
 
 export interface ConditionalFormatEvaluationState {
   sheets: Record<string, Worksheet>;
@@ -27,6 +28,7 @@ export function buildConditionalFormatEvaluationOptions(
     dateOrderPreference: state.dateOrderPreference,
     decimalSeparator: state.decimalSeparator,
     thousandsSeparator: state.thousandsSeparator,
+    functionRegistry: engine.getFormulaFunctionRegistry(),
     ...(cache ? { cache } : {}),
   };
 }

@@ -713,6 +713,7 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
       functionLanguage: state.functionLanguage,
       decimalSeparator: state.decimalSeparator,
       namedRanges: state.namedRanges,
+      functionRegistry: engine.getFormulaFunctionRegistry(),
       sheetNames: Object.fromEntries(
         Object.entries(state.sheets).map(([sheetId, sheet]) => [sheetId, sheet.name]),
       ),
@@ -725,6 +726,7 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
       locale: state.locale,
       functionLanguage: state.functionLanguage,
       decimalSeparator: state.decimalSeparator,
+      functionRegistry: engine.getFormulaFunctionRegistry(),
     });
   };
 

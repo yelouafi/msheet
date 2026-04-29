@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { TEST_DOUBLEUP_FUNCTION_REGISTRY } from "../helpers/custom-function-pack";
 import {
   applyFormulaSignatureOption,
   getFormulaSignatureHelp,
@@ -160,5 +161,22 @@ describe("getFormulaSignatureHelp", () => {
 
   it("returns null after the cursor moves past the function call", () => {
     expect(getFormulaSignatureHelp("=SUM(A1)+1", 10)).toBeNull();
+  });
+
+  it("supports localized custom function signatures from an injected registry", () => {
+    expect(getFormulaSignatureHelp("=DOUBLEPLUS(", 12, {
+      locale: "fr-FR",
+      functionRegistry: TEST_DOUBLEUP_FUNCTION_REGISTRY,
+    })).toMatchObject({
+      functionId: "doubleup",
+      argumentIndex: 0,
+      activeParameterIndex: 0,
+      signature: {
+        displayName: "DOUBLEPLUS",
+        parameters: [
+          { label: "valeur" },
+        ],
+      },
+    });
   });
 });
