@@ -31,6 +31,7 @@ import type {
   ConditionalFormatCellValueOperator,
   ConditionalFormatColorScaleStop,
   ConditionalFormatCondition,
+  ConditionalFormatDataBarStop,
   ConditionalFormatDateOperator,
   ConditionalFormatFormulaOperand,
   ConditionalFormatNumberOperand,
@@ -74,6 +75,7 @@ type ConditionalFormatConditionOption =
   | "duplicateValues"
   | "uniqueValues"
   | "colorScale"
+  | "dataBar"
   | "topRankedValues"
   | "bottomRankedValues"
   | "aboveAverage"
@@ -100,6 +102,7 @@ const DEFAULT_TEXT_COLOR = "#a50e0e";
 const DEFAULT_COLOR_SCALE_MIN_COLOR = "#f8696b";
 const DEFAULT_COLOR_SCALE_MID_COLOR = "#ffeb84";
 const DEFAULT_COLOR_SCALE_MAX_COLOR = "#63be7b";
+const DEFAULT_DATA_BAR_COLOR = "#4f86f7";
 const EMPTY_RULES: ConditionalFormatRule[] = [];
 const CELL_VALUE_OPERATOR_OPTIONS: ConditionalFormatCellValueOperator[] = [
   "greaterThan",
@@ -128,6 +131,9 @@ const DUPLICATE_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
 ];
 const COLOR_SCALE_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
   "colorScale",
+];
+const DATA_BAR_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
+  "dataBar",
 ];
 const MIN_COLOR_SCALE_STOP_OPTIONS: ColorScaleStopType[] = [
   "min",
@@ -548,6 +554,8 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const [minColor, setMinColor] = useState(DEFAULT_COLOR_SCALE_MIN_COLOR);
   const [midColor, setMidColor] = useState(DEFAULT_COLOR_SCALE_MID_COLOR);
   const [maxColor, setMaxColor] = useState(DEFAULT_COLOR_SCALE_MAX_COLOR);
+  const [dataBarColor, setDataBarColor] = useState(DEFAULT_DATA_BAR_COLOR);
+  const [dataBarShowValue, setDataBarShowValue] = useState(true);
   const [colorScaleStops, setColorScaleStops] = useState<"2" | "3">("2");
   const [minStopType, setMinStopType] = useState<ColorScaleStopType>("min");
   const [minStopValue, setMinStopValue] = useState("");
@@ -594,6 +602,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const needsFormulaValue = isFormulaOperator(operator);
   const needsDateValue = isDateOperator(operator) && !isRelativeDateOperator(operator);
   const needsColorScale = operator === "colorScale";
+  const needsDataBar = operator === "dataBar";
   const needsRankedValue = isRankedValueOperator(operator);
   const formulaDialectOptions = useMemo(
     () => ({ locale, functionLanguage, decimalSeparator }),
@@ -611,12 +620,12 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const dateValueInvalid = needsDateValue
     && !isValidDateOperandInput(dateValue, formulaDialectOptions);
   const rankedValueInvalid = needsRankedValue && !isValidRankedValueInput(rankedValue, rankedMode);
-  const minStopInvalid = needsColorScale
+  const minStopInvalid = (needsColorScale || needsDataBar)
     && !isValidColorScaleStopInput(minStopType, minStopValue, formulaDialectOptions);
   const midStopInvalid = needsColorScale
     && colorScaleStops === "3"
     && !isValidColorScaleStopInput(midStopType, midStopValue, formulaDialectOptions);
-  const maxStopInvalid = needsColorScale
+  const maxStopInvalid = (needsColorScale || needsDataBar)
     && !isValidColorScaleStopInput(maxStopType, maxStopValue, formulaDialectOptions);
   const thresholdErrorVisible = shouldShowOperandError(threshold, thresholdInvalid);
   const threshold2ErrorVisible = shouldShowOperandError(threshold2, threshold2Invalid);
@@ -1005,6 +1014,8 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     setMinColor(DEFAULT_COLOR_SCALE_MIN_COLOR);
     setMidColor(DEFAULT_COLOR_SCALE_MID_COLOR);
     setMaxColor(DEFAULT_COLOR_SCALE_MAX_COLOR);
+    setDataBarColor(DEFAULT_DATA_BAR_COLOR);
+    setDataBarShowValue(true);
     setColorScaleStops("2");
     setMinStopType("min");
     setMinStopValue("");
@@ -1203,6 +1214,8 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         return t("conditionalFormat.uniqueValues");
       case "colorScale":
         return t("conditionalFormat.colorScale");
+      case "dataBar":
+        return t("conditionalFormat.dataBar");
       case "topRankedValues":
         return t("conditionalFormat.topRankedValues");
       case "bottomRankedValues":
@@ -1271,6 +1284,10 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     {
       label: t("conditionalFormat.colorScaleRules"),
       options: COLOR_SCALE_OPERATOR_OPTIONS,
+    },
+    {
+      label: t("conditionalFormat.dataBarRules"),
+      options: DATA_BAR_OPERATOR_OPTIONS,
     },
     {
       label: t("conditionalFormat.formulaRules"),
@@ -1345,6 +1362,15 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         return formula ? { type: "formula", value: formula } : null;
       }
     }
+  };
+
+  const buildDataBarStop = (
+    stopType: ColorScaleStopType,
+    value: string,
+  ): ConditionalFormatDataBarStop | null => {
+    if (stopType === "mid") return null;
+    const stop = buildColorScaleStop(stopType, value);
+    return stop && stop.type !== "mid" ? stop : null;
   };
 
   const getRuleSummary = (rule: ConditionalFormatRule) => {
@@ -1425,6 +1451,8 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         }
       case "colorScale":
         return t("conditionalFormat.ruleSummary.colorScale");
+      case "dataBar":
+        return t("conditionalFormat.ruleSummary.dataBar");
       case "rankedValues":
         if (rule.condition.direction === "top") {
           return rule.condition.mode === "count"
@@ -1544,6 +1572,19 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
           ...(max.type === "max" ? {} : { max }),
         };
       }
+      case "dataBar":
+      {
+        const min = buildDataBarStop(minStopType, minStopValue);
+        const max = buildDataBarStop(maxStopType, maxStopValue);
+        if (!min || !max) return null;
+        return {
+          type: "dataBar",
+          color: dataBarColor,
+          ...(min.type === "min" ? {} : { min }),
+          ...(max.type === "max" ? {} : { max }),
+          ...(dataBarShowValue ? {} : { showValue: false }),
+        };
+      }
       case "topRankedValues":
       case "bottomRankedValues":
         return {
@@ -1604,6 +1645,8 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     setMinColor(DEFAULT_COLOR_SCALE_MIN_COLOR);
     setMidColor(DEFAULT_COLOR_SCALE_MID_COLOR);
     setMaxColor(DEFAULT_COLOR_SCALE_MAX_COLOR);
+    setDataBarColor(DEFAULT_DATA_BAR_COLOR);
+    setDataBarShowValue(true);
     setColorScaleStops("2");
     setMinStopType("min");
     setMinStopValue("");
@@ -1672,6 +1715,20 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         setMaxStopType(getColorScaleStopType(rule.condition.max, "max"));
         setMaxStopValue(formatColorScaleStopValue(rule.condition.max));
         break;
+      case "dataBar":
+        setOperator("dataBar");
+        setThreshold("0");
+        setThreshold2("0");
+        setTextValue("");
+        setFormulaValue("=");
+        setDateValue(dateInputValueFromDate(new Date()));
+        setDataBarColor(rule.condition.color);
+        setDataBarShowValue(rule.condition.showValue !== false);
+        setMinStopType(getColorScaleStopType(rule.condition.min, "min"));
+        setMinStopValue(formatColorScaleStopValue(rule.condition.min));
+        setMaxStopType(getColorScaleStopType(rule.condition.max, "max"));
+        setMaxStopValue(formatColorScaleStopValue(rule.condition.max));
+        break;
       case "rankedValues":
         setOperator(rule.condition.direction === "top" ? "topRankedValues" : "bottomRankedValues");
         setThreshold("0");
@@ -1719,10 +1776,12 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     if (!condition) return;
     const format: Partial<CellFormat> = condition.type === "colorScale"
       ? { bgColor: minColor }
-      : {
-          bgColor: fillColor,
-          textColor,
-        };
+      : condition.type === "dataBar"
+        ? {}
+        : {
+            bgColor: fillColor,
+            textColor,
+          };
 
     if (formMode === "edit" && editingRuleId) {
       const updated = updateConditionalFormatRule(
@@ -1826,6 +1885,16 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                                 }}
                                 aria-hidden="true"
                               />
+                            ) : rule.condition.type === "dataBar" ? (
+                              <span
+                                className="flex h-3.5 w-8 items-center rounded border border-gray-300 bg-white px-0.5"
+                                aria-hidden="true"
+                              >
+                                <span
+                                  className="block h-2 w-5 rounded-sm"
+                                  style={{ backgroundColor: rule.condition.color }}
+                                />
+                              </span>
                             ) : rule.format.bgColor ? (
                               <span
                                 className="h-3.5 w-3.5 rounded border border-gray-300"
@@ -2314,6 +2383,69 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                   }}
                 >
                   {t("conditionalFormat.preview")}
+                </div>
+              </>
+            ) : needsDataBar ? (
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  {renderColorScaleStopControl(
+                    "min",
+                    t("conditionalFormat.minValue"),
+                    t("conditionalFormat.minValueType"),
+                    minStopType,
+                    minStopValue,
+                    minStopInvalid,
+                    MIN_COLOR_SCALE_STOP_OPTIONS,
+                    setMinStopValue,
+                  )}
+                  {renderColorScaleStopControl(
+                    "max",
+                    t("conditionalFormat.maxValue"),
+                    t("conditionalFormat.maxValueType"),
+                    maxStopType,
+                    maxStopValue,
+                    maxStopInvalid,
+                    MAX_COLOR_SCALE_STOP_OPTIONS,
+                    setMaxStopValue,
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="block">
+                    <span className="mb-1 block text-[13px] font-medium text-gray-700">
+                      {t("conditionalFormat.barColor")}
+                    </span>
+                    <input
+                      type="color"
+                      className="h-[32px] w-full rounded-md border border-gray-300 bg-white px-1 py-1"
+                      value={dataBarColor}
+                      onFocus={clearReferenceTarget}
+                      onChange={(event) => setDataBarColor(event.target.value)}
+                      aria-label={t("conditionalFormat.barColor")}
+                    />
+                  </label>
+                  <label className="flex items-end gap-2 pb-1 text-[13px] font-medium text-gray-700">
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 rounded border-gray-300 text-blue-600"
+                      checked={dataBarShowValue}
+                      onFocus={clearReferenceTarget}
+                      onChange={(event) => setDataBarShowValue(event.target.checked)}
+                    />
+                    <span>{t("conditionalFormat.showValue")}</span>
+                  </label>
+                </div>
+                <div className="rounded-md border border-gray-200 bg-white px-2 py-2">
+                  <div className="relative h-6 overflow-hidden rounded-sm border border-gray-200 bg-white">
+                    <div
+                      className="absolute left-0 top-0 h-full"
+                      style={{ width: "62%", backgroundColor: dataBarColor }}
+                    />
+                    {dataBarShowValue ? (
+                      <div className="relative z-[1] flex h-full items-center px-2 text-[13px] font-medium text-gray-900">
+                        {t("conditionalFormat.preview")}
+                      </div>
+                    ) : null}
+                  </div>
                 </div>
               </>
             ) : (

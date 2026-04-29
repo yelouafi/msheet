@@ -9,6 +9,7 @@ import type {
   ConditionalFormatCellValueOperator,
   ConditionalFormatColorScaleStop,
   ConditionalFormatCondition,
+  ConditionalFormatDataBarStop,
   ConditionalFormatDateOperator,
   ConditionalFormatDuplicateValueOperator,
   ConditionalFormatFormulaOperand,
@@ -85,6 +86,7 @@ export interface ConditionalFormatEvaluationOptions {
 export interface ConditionalFormatEvaluationCache {
   duplicateValueCounts: WeakMap<ConditionalFormatRule, Map<string, number>>;
   colorScaleStats: WeakMap<ConditionalFormatRule, ConditionalFormatColorScaleStats | null>;
+  dataBarStats: WeakMap<ConditionalFormatRule, ConditionalFormatDataBarStats | null>;
   rankedValueCutoffs: WeakMap<ConditionalFormatRule, number | null>;
   averageValues: WeakMap<ConditionalFormatRule, number | null>;
 }
@@ -92,6 +94,11 @@ export interface ConditionalFormatEvaluationCache {
 interface ConditionalFormatColorScaleStats {
   min: number;
   mid: number;
+  max: number;
+}
+
+interface ConditionalFormatDataBarStats {
+  min: number;
   max: number;
 }
 
@@ -109,6 +116,7 @@ const CONDITIONAL_FORMAT_KEYS: Array<keyof CellFormat> = [
   "wrapStyle",
   "displayFormat",
   "displayFormatSource",
+  "dataBar",
 ];
 
 const CELL_VALUE_OPERATORS = new Set<ConditionalFormatCellValueOperator>([
@@ -173,6 +181,7 @@ export function createConditionalFormatEvaluationCache(): ConditionalFormatEvalu
   return {
     duplicateValueCounts: new WeakMap(),
     colorScaleStats: new WeakMap(),
+    dataBarStats: new WeakMap(),
     rankedValueCutoffs: new WeakMap(),
     averageValues: new WeakMap(),
   };
@@ -249,6 +258,12 @@ function cloneColorScaleStop(
   }
 }
 
+function cloneDataBarStop(
+  stop: ConditionalFormatDataBarStop | undefined,
+): ConditionalFormatDataBarStop | undefined {
+  return cloneColorScaleStop(stop) as ConditionalFormatDataBarStop | undefined;
+}
+
 function normalizeNumberOperand(
   operand: ConditionalFormatNumberOperand,
 ): ConditionalFormatNumberOperand | null {
@@ -314,6 +329,16 @@ function normalizeColorScaleStop(
   }
 }
 
+function normalizeDataBarStop(
+  stop: ConditionalFormatDataBarStop | undefined,
+  fallbackType: Extract<ConditionalFormatDataBarStop["type"], "min" | "max">,
+): ConditionalFormatDataBarStop | null {
+  const normalized = normalizeColorScaleStop(stop, fallbackType, new Set([fallbackType]));
+  return normalized && normalized.type !== "mid"
+    ? normalized as ConditionalFormatDataBarStop
+    : null;
+}
+
 function cloneCondition(condition: ConditionalFormatCondition): ConditionalFormatCondition {
   switch (condition.type) {
     case "cellValue": {
@@ -359,6 +384,14 @@ function cloneCondition(condition: ConditionalFormatCondition): ConditionalForma
         ...(condition.mid ? { mid: cloneColorScaleStop(condition.mid) } : {}),
         maxColor: condition.maxColor,
         ...(condition.max ? { max: cloneColorScaleStop(condition.max) } : {}),
+      };
+    case "dataBar":
+      return {
+        type: "dataBar",
+        color: condition.color,
+        ...(condition.min ? { min: cloneDataBarStop(condition.min) } : {}),
+        ...(condition.max ? { max: cloneDataBarStop(condition.max) } : {}),
+        ...(condition.showValue === false ? { showValue: false } : {}),
       };
     case "rankedValues":
       return {
@@ -478,6 +511,19 @@ function normalizeCondition(
         ...(max.type === "max" ? {} : { max }),
       };
     }
+    case "dataBar": {
+      const color = normalizeDocumentColor(condition.color);
+      const min = normalizeDataBarStop(condition.min, "min");
+      const max = normalizeDataBarStop(condition.max, "max");
+      if (!color || !min || !max) return null;
+      return {
+        type: "dataBar",
+        color,
+        ...(min.type === "min" ? {} : { min }),
+        ...(max.type === "max" ? {} : { max }),
+        ...(condition.showValue === false ? { showValue: false } : {}),
+      };
+    }
     case "rankedValues": {
       if (!RANKED_VALUE_DIRECTIONS.has(condition.direction)) return null;
       if (!RANKED_VALUE_MODES.has(condition.mode)) return null;
@@ -592,7 +638,9 @@ export function normalizeConditionalFormatRule(
   const format = normalizeCellFormat(input.format)
     ?? (condition.type === "colorScale"
       ? normalizeCellFormat({ bgColor: condition.minColor })
-      : undefined);
+      : condition.type === "dataBar"
+        ? {}
+        : undefined);
   if (!format) return null;
 
   return {
@@ -998,6 +1046,98 @@ function getColorScalePatch(
 
   return {
     bgColor: interpolateHexColor(rule.condition.minColor, rule.condition.maxColor, ratio),
+  };
+}
+
+function getDataBarStats(
+  rule: ConditionalFormatRule,
+  sheet: Worksheet,
+  options: ConditionalFormatEvaluationOptions,
+): ConditionalFormatDataBarStats | null {
+  if (rule.condition.type !== "dataBar") return null;
+  if (options.cache?.dataBarStats.has(rule)) {
+    return options.cache.dataBarStats.get(rule) ?? null;
+  }
+
+  const visited = new Set<string>();
+  const values: number[] = [];
+
+  for (const range of rule.ranges) {
+    const bounds = normalizeBounds(range);
+    for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {
+      for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
+        const key = cellKey(row, col);
+        if (visited.has(key)) continue;
+        visited.add(key);
+
+        const numeric = cellValueToComparableNumber(sheet.cells[key]);
+        if (numeric === null || numeric <= 0) continue;
+
+        values.push(numeric);
+      }
+    }
+  }
+
+  let stats: ConditionalFormatDataBarStats | null = null;
+  values.sort((left, right) => left - right);
+  const min = values[0];
+  const max = values[values.length - 1];
+  if (min !== undefined && max !== undefined) {
+    const autoMin = Math.min(0, min);
+    const scaleMin = evaluateColorScaleStopValue(
+      rule.condition.min,
+      "min",
+      autoMin,
+      max,
+      values,
+      rule,
+      sheet,
+      options,
+    );
+    const scaleMax = evaluateColorScaleStopValue(
+      rule.condition.max,
+      "max",
+      autoMin,
+      max,
+      values,
+      rule,
+      sheet,
+      options,
+    );
+
+    if (scaleMin !== null && scaleMax !== null) {
+      stats = {
+        min: scaleMin,
+        max: scaleMax,
+      };
+    }
+  }
+
+  options.cache?.dataBarStats.set(rule, stats);
+  return stats;
+}
+
+function getDataBarPatch(
+  rule: ConditionalFormatRule,
+  sheet: Worksheet,
+  coord: CellCoord,
+  options: ConditionalFormatEvaluationOptions,
+): CellFormat | undefined {
+  if (rule.condition.type !== "dataBar") return undefined;
+  if (!isCoordInConditionalFormatRule(rule, coord)) return undefined;
+
+  const numeric = cellValueToComparableNumber(sheet.cells[cellKey(coord.row, coord.col)]);
+  if (numeric === null || numeric <= 0) return undefined;
+
+  const stats = getDataBarStats(rule, sheet, options);
+  if (!stats) return undefined;
+
+  return {
+    dataBar: {
+      color: rule.condition.color,
+      ratio: ratioBetween(numeric, stats.min, stats.max),
+      showValue: rule.condition.showValue !== false,
+    },
   };
 }
 
@@ -1517,6 +1657,8 @@ export function evaluateConditionalFormatRule(
       return evaluateDuplicateValueCondition(rule.condition, rule, sheet, coord, options);
     case "colorScale":
       return getColorScalePatch(rule, sheet, coord, options) !== undefined;
+    case "dataBar":
+      return getDataBarPatch(rule, sheet, coord, options) !== undefined;
     case "rankedValues":
       return evaluateRankedValueCondition(rule, sheet, coord, options);
     case "averageValues":
@@ -1541,9 +1683,11 @@ export function getConditionalFormatPatch(
   for (const rule of getNormalizedConditionalFormatRules(sheet.conditionalFormats)) {
     const rulePatch = rule.condition.type === "colorScale"
       ? getColorScalePatch(rule, sheet, coord, options)
-      : evaluateConditionalFormatRule(rule, sheet, coord, options)
-        ? rule.format
-        : undefined;
+      : rule.condition.type === "dataBar"
+        ? getDataBarPatch(rule, sheet, coord, options)
+        : evaluateConditionalFormatRule(rule, sheet, coord, options)
+          ? rule.format
+          : undefined;
     if (!rulePatch) continue;
 
     for (const key of CONDITIONAL_FORMAT_KEYS) {

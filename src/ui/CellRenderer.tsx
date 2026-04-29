@@ -76,6 +76,8 @@ export const CellRenderer = memo(function CellRenderer({ row, col }: CellRendere
   const fontSize = getCellTextSize(cell);
   const lineHeight = getCellLineHeight(cell);
   const hasError = cell?.value && isError(cell.value);
+  const dataBar = cell?.format?.dataBar;
+  const displayText = dataBar?.showValue === false ? "" : display.text;
 
   return (
     <div
@@ -94,7 +96,20 @@ export const CellRenderer = memo(function CellRenderer({ row, col }: CellRendere
         paddingBottom: `${CELL_PADDING_Y}px`,
       }}
     >
+      {dataBar && dataBar.ratio > 0 ? (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-[3px] z-0 h-[calc(100%-6px)]"
+          style={{
+            left: "2px",
+            width: `${dataBar.ratio * 100}%`,
+            maxWidth: "calc(100% - 4px)",
+            backgroundColor: dataBar.color,
+          }}
+        />
+      ) : null}
       <div
+        className="relative z-[1]"
         style={{
           width: wrapStyle === "wrap" ? "100%" : "max-content",
           lineHeight: `${lineHeight}px`,
@@ -103,7 +118,7 @@ export const CellRenderer = memo(function CellRenderer({ row, col }: CellRendere
           overflowWrap: getCellOverflowWrap(wrapStyle),
         }}
       >
-        {display.text}
+        {displayText}
       </div>
     </div>
   );

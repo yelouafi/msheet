@@ -1,4 +1,4 @@
-import type { CellFormat, Worksheet } from "./core/types";
+import type { CellFormat, CellFormatDataBar, Worksheet } from "./core/types";
 
 export const DEFAULT_CELL_FONT_SIZE = 13;
 export const MIN_CELL_FONT_SIZE = 6;
@@ -30,6 +30,21 @@ function normalizeFontFamily(format: Partial<CellFormat>): string | undefined {
   return trimmed ? trimmed : undefined;
 }
 
+function normalizeDataBarFormat(dataBar: Partial<CellFormatDataBar> | undefined): CellFormatDataBar | undefined {
+  if (!dataBar) return undefined;
+
+  const color = dataBar.color?.trim();
+  const ratio = dataBar.ratio;
+  if (!color) return undefined;
+  if (typeof ratio !== "number" || !Number.isFinite(ratio)) return undefined;
+
+  return {
+    color,
+    ratio: Math.max(0, Math.min(1, ratio)),
+    showValue: dataBar.showValue !== false,
+  };
+}
+
 export function normalizeCellFontSize(fontSize: number | undefined): number | undefined {
   if (fontSize === undefined || !Number.isFinite(fontSize)) return undefined;
   return Math.min(MAX_CELL_FONT_SIZE, Math.max(MIN_CELL_FONT_SIZE, Math.round(fontSize)));
@@ -54,6 +69,7 @@ export function normalizeCellFormat(
   setFormatValue(normalized, "verticalAlign", format.verticalAlign);
   setFormatValue(normalized, "wrapStyle", format.wrapStyle);
   setFormatValue(normalized, "displayFormat", displayFormat);
+  setFormatValue(normalized, "dataBar", normalizeDataBarFormat(format.dataBar));
   if (displayFormat) {
     setFormatValue(normalized, "displayFormatSource", normalizeDisplayFormatSource(format));
   }

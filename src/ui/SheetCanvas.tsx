@@ -5,7 +5,7 @@ import {
   createConditionalFormatEvaluationCache,
   getEffectiveCellData,
 } from "../engine/conditional-formatting";
-import type { CellWrapStyle, Worksheet } from "../engine/core/types";
+import type { CellFormatDataBar, CellWrapStyle, Worksheet } from "../engine/core/types";
 import {
   getBoundsLayoutRect,
   getBoundsSideLayoutRect,
@@ -66,6 +66,7 @@ interface CanvasCell {
   };
   backgroundColor: string | null;
   backgroundPaintLayer: "under-grid" | "over-grid";
+  dataBar?: CellFormatDataBar;
   displayValue: string;
   textColor: string;
   textAlign: "left" | "center" | "right";
@@ -166,7 +167,8 @@ function buildCanvasCells(
         backgroundPaintLayer: isActive || !!cell?.format?.bgColor
           ? "over-grid"
           : "under-grid",
-        displayValue: display.text,
+        ...(cell?.format?.dataBar ? { dataBar: cell.format.dataBar } : {}),
+        displayValue: cell?.format?.dataBar?.showValue === false ? "" : display.text,
         textColor:
           cell?.value && isError(cell.value)
             ? "#cc0000"
@@ -312,6 +314,30 @@ function drawCellBackground(
     cell.rect.top - scrollTop,
     cell.rect.width,
     cell.rect.height,
+  );
+}
+
+function drawCellDataBar(
+  ctx: CanvasRenderingContext2D,
+  cell: CanvasCell,
+  scrollLeft: number,
+  scrollTop: number,
+) {
+  const dataBar = cell.dataBar;
+  if (!dataBar || dataBar.ratio <= 0) return;
+
+  const horizontalInset = 2;
+  const verticalInset = 3;
+  const availableWidth = Math.max(0, cell.rect.width - (horizontalInset * 2));
+  const availableHeight = Math.max(0, cell.rect.height - (verticalInset * 2));
+  if (availableWidth <= 0 || availableHeight <= 0) return;
+
+  ctx.fillStyle = dataBar.color;
+  ctx.fillRect(
+    cell.rect.left - scrollLeft + horizontalInset,
+    cell.rect.top - scrollTop + verticalInset,
+    Math.max(1, availableWidth * dataBar.ratio),
+    availableHeight,
   );
 }
 
@@ -540,6 +566,10 @@ export const SheetCanvas = memo(function SheetCanvas({
     for (const cell of cells) {
       if (cell.backgroundPaintLayer !== "over-grid") continue;
       drawCellBackground(ctx, cell, viewport.scrollLeft, viewport.scrollTop);
+    }
+
+    for (const cell of cells) {
+      drawCellDataBar(ctx, cell, viewport.scrollLeft, viewport.scrollTop);
     }
 
     for (const cell of cells) {

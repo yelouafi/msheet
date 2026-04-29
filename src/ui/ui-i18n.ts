@@ -168,6 +168,7 @@ export type UiMessageKey =
   | "conditionalFormat.duplicateValues"
   | "conditionalFormat.uniqueValues"
   | "conditionalFormat.colorScale"
+  | "conditionalFormat.dataBar"
   | "conditionalFormat.topRankedValues"
   | "conditionalFormat.bottomRankedValues"
   | "conditionalFormat.aboveAverage"
@@ -191,6 +192,7 @@ export type UiMessageKey =
   | "conditionalFormat.rankedRules"
   | "conditionalFormat.averageRules"
   | "conditionalFormat.colorScaleRules"
+  | "conditionalFormat.dataBarRules"
   | "conditionalFormat.formulaRules"
   | "conditionalFormat.threshold"
   | "conditionalFormat.threshold2"
@@ -206,6 +208,8 @@ export type UiMessageKey =
   | "conditionalFormat.minColor"
   | "conditionalFormat.midColor"
   | "conditionalFormat.maxColor"
+  | "conditionalFormat.barColor"
+  | "conditionalFormat.showValue"
   | "conditionalFormat.minValue"
   | "conditionalFormat.midValue"
   | "conditionalFormat.maxValue"
@@ -251,6 +255,7 @@ export type UiMessageKey =
   | "conditionalFormat.ruleSummary.duplicateValues"
   | "conditionalFormat.ruleSummary.uniqueValues"
   | "conditionalFormat.ruleSummary.colorScale"
+  | "conditionalFormat.ruleSummary.dataBar"
   | "conditionalFormat.ruleSummary.topRankedCount"
   | "conditionalFormat.ruleSummary.bottomRankedCount"
   | "conditionalFormat.ruleSummary.topRankedPercent"
@@ -527,6 +532,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.duplicateValues": "Duplicate values",
     "conditionalFormat.uniqueValues": "Unique values",
     "conditionalFormat.colorScale": "Color scale",
+    "conditionalFormat.dataBar": "Data bar",
     "conditionalFormat.topRankedValues": "Top values",
     "conditionalFormat.bottomRankedValues": "Bottom values",
     "conditionalFormat.aboveAverage": "Above average",
@@ -550,6 +556,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.rankedRules": "Top / bottom",
     "conditionalFormat.averageRules": "Average",
     "conditionalFormat.colorScaleRules": "Color scales",
+    "conditionalFormat.dataBarRules": "Data bars",
     "conditionalFormat.formulaRules": "Formula",
     "conditionalFormat.threshold": "Threshold",
     "conditionalFormat.threshold2": "Second threshold",
@@ -565,6 +572,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.minColor": "Min color",
     "conditionalFormat.midColor": "Mid color",
     "conditionalFormat.maxColor": "Max color",
+    "conditionalFormat.barColor": "Bar color",
+    "conditionalFormat.showValue": "Show value",
     "conditionalFormat.minValue": "Min value",
     "conditionalFormat.midValue": "Midpoint value",
     "conditionalFormat.maxValue": "Max value",
@@ -610,6 +619,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.ruleSummary.duplicateValues": "Duplicate values",
     "conditionalFormat.ruleSummary.uniqueValues": "Unique values",
     "conditionalFormat.ruleSummary.colorScale": "Color scale",
+    "conditionalFormat.ruleSummary.dataBar": "Data bar",
     "conditionalFormat.ruleSummary.topRankedCount": "Top {{value}} items",
     "conditionalFormat.ruleSummary.bottomRankedCount": "Bottom {{value}} items",
     "conditionalFormat.ruleSummary.topRankedPercent": "Top {{value}}%",
@@ -883,6 +893,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.duplicateValues": "Valeurs en double",
     "conditionalFormat.uniqueValues": "Valeurs uniques",
     "conditionalFormat.colorScale": "Échelle de couleurs",
+    "conditionalFormat.dataBar": "Barre de données",
     "conditionalFormat.topRankedValues": "Valeurs les plus élevées",
     "conditionalFormat.bottomRankedValues": "Valeurs les plus basses",
     "conditionalFormat.aboveAverage": "Au-dessus de la moyenne",
@@ -906,6 +917,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.rankedRules": "Haut / bas",
     "conditionalFormat.averageRules": "Moyenne",
     "conditionalFormat.colorScaleRules": "Échelles de couleurs",
+    "conditionalFormat.dataBarRules": "Barres de données",
     "conditionalFormat.formulaRules": "Formule",
     "conditionalFormat.threshold": "Seuil",
     "conditionalFormat.threshold2": "Second seuil",
@@ -921,6 +933,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.minColor": "Couleur min.",
     "conditionalFormat.midColor": "Couleur milieu",
     "conditionalFormat.maxColor": "Couleur max.",
+    "conditionalFormat.barColor": "Couleur de la barre",
+    "conditionalFormat.showValue": "Afficher la valeur",
     "conditionalFormat.minValue": "Valeur min.",
     "conditionalFormat.midValue": "Valeur milieu",
     "conditionalFormat.maxValue": "Valeur max.",
@@ -966,6 +980,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.ruleSummary.duplicateValues": "Valeurs en double",
     "conditionalFormat.ruleSummary.uniqueValues": "Valeurs uniques",
     "conditionalFormat.ruleSummary.colorScale": "Échelle de couleurs",
+    "conditionalFormat.ruleSummary.dataBar": "Barre de données",
     "conditionalFormat.ruleSummary.topRankedCount": "{{value}} éléments les plus élevés",
     "conditionalFormat.ruleSummary.bottomRankedCount": "{{value}} éléments les plus bas",
     "conditionalFormat.ruleSummary.topRankedPercent": "{{value}} % les plus élevés",

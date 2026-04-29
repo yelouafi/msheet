@@ -148,6 +148,13 @@ export interface CellFormat {
   wrapStyle?: CellWrapStyle;
   displayFormat?: string;
   displayFormatSource?: "auto";
+  dataBar?: CellFormatDataBar;
+}
+
+export interface CellFormatDataBar {
+  color: string;
+  ratio: number;
+  showValue: boolean;
 }
 
 export type ConditionalFormatCellValueOperator =
@@ -205,6 +212,10 @@ export type ConditionalFormatColorScaleStop =
   | { type: "percent"; value: number }
   | { type: "percentile"; value: number }
   | { type: "formula"; value: ConditionalFormatFormulaOperand };
+export type ConditionalFormatDataBarStop = Exclude<
+  ConditionalFormatColorScaleStop,
+  { type: "mid" }
+>;
 
 export type ConditionalFormatCondition =
   | {
@@ -239,6 +250,13 @@ export type ConditionalFormatCondition =
       mid?: ConditionalFormatColorScaleStop;
       maxColor: string;
       max?: ConditionalFormatColorScaleStop;
+    }
+  | {
+      type: "dataBar";
+      color: string;
+      min?: ConditionalFormatDataBarStop;
+      max?: ConditionalFormatDataBarStop;
+      showValue?: boolean;
     }
   | {
       type: "rankedValues";

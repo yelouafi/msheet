@@ -765,6 +765,119 @@ describe("conditional formatting", () => {
     expect(effectiveFormat(engine, session, 4, 0)?.bgColor).toBe("#ffffff");
   });
 
+  it("evaluates data bar conditional format rules for positive numeric values", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "0");
+    engine.setCellInput(sheetId, 1, 0, "25");
+    engine.setCellInput(sheetId, 2, 0, "50");
+    engine.setCellInput(sheetId, 3, 0, "100");
+    engine.setCellInput(sheetId, 4, 0, "-20");
+    engine.setCellInput(sheetId, 5, 0, "Text");
+    session.setSelection({ row: 0, col: 0 }, { row: 5, col: 0 });
+
+    expect(session.addConditionalFormatRule(
+      { type: "dataBar", color: "#4f86f7" },
+      {},
+    )).toBe(true);
+
+    const rule = engine.getState().sheets[sheetId].conditionalFormats?.[0];
+    expect(rule?.condition).toEqual({
+      type: "dataBar",
+      color: "#4f86f7",
+    });
+    expect(rule?.format).toEqual({});
+    expect(effectiveFormat(engine, session, 0, 0)?.dataBar).toBeUndefined();
+    expect(effectiveFormat(engine, session, 1, 0)?.dataBar).toEqual({
+      color: "#4f86f7",
+      ratio: 0.25,
+      showValue: true,
+    });
+    expect(effectiveFormat(engine, session, 2, 0)?.dataBar).toEqual({
+      color: "#4f86f7",
+      ratio: 0.5,
+      showValue: true,
+    });
+    expect(effectiveFormat(engine, session, 3, 0)?.dataBar).toEqual({
+      color: "#4f86f7",
+      ratio: 1,
+      showValue: true,
+    });
+    expect(effectiveFormat(engine, session, 4, 0)?.dataBar).toBeUndefined();
+    expect(effectiveFormat(engine, session, 5, 0)?.dataBar).toBeUndefined();
+  });
+
+  it("evaluates data bar rules with explicit stops and hidden values", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "0");
+    engine.setCellInput(sheetId, 1, 0, "25");
+    engine.setCellInput(sheetId, 2, 0, "50");
+    engine.setCellInput(sheetId, 3, 0, "100");
+    engine.setCellInput(sheetId, 0, 1, "25");
+    engine.setCellInput(sheetId, 0, 2, "75");
+    session.setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
+
+    expect(session.addConditionalFormatRule(
+      {
+        type: "dataBar",
+        color: "#34a853",
+        min: { type: "formula", value: { kind: "formula", formula: "=B1" } },
+        max: { type: "formula", value: { kind: "formula", formula: "=C1" } },
+        showValue: false,
+      },
+      {},
+    )).toBe(true);
+
+    expect(effectiveFormat(engine, session, 1, 0)?.dataBar).toEqual({
+      color: "#34a853",
+      ratio: 0,
+      showValue: false,
+    });
+    expect(effectiveFormat(engine, session, 2, 0)?.dataBar).toEqual({
+      color: "#34a853",
+      ratio: 0.5,
+      showValue: false,
+    });
+    expect(effectiveFormat(engine, session, 3, 0)?.dataBar).toEqual({
+      color: "#34a853",
+      ratio: 1,
+      showValue: false,
+    });
+  });
+
+  it("rejects invalid data bar stop values", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "1");
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+
+    expect(session.addConditionalFormatRule(
+      {
+        type: "dataBar",
+        color: "#4f86f7",
+        min: { type: "percent", value: -1 },
+      },
+      {},
+    )).toBe(false);
+    expect(session.addConditionalFormatRule(
+      {
+        type: "dataBar",
+        color: "#4f86f7",
+        max: { type: "percentile", value: 101 },
+      },
+      {},
+    )).toBe(false);
+    expect(session.addConditionalFormatRule(
+      { type: "dataBar", color: "not-a-color" },
+      {},
+    )).toBe(false);
+    expect(engine.getState().sheets[sheetId].conditionalFormats ?? []).toEqual([]);
+  });
+
   it("evaluates top ranked value conditional format rules with ties", () => {
     const { engine, session } = createHarness();
     const sheetId = activeSheetId(session);

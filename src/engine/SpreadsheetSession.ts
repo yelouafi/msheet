@@ -22,6 +22,7 @@ import type {
   CellFormat,
   ConditionalFormatColorScaleStop,
   ConditionalFormatCondition,
+  ConditionalFormatDataBarStop,
   ConditionalFormatFormulaOperand,
   ConditionalFormatNumberOperand,
   ConditionalFormatTextOperand,
@@ -1845,12 +1846,32 @@ export class SpreadsheetSession {
     }
   }
 
+  private isValidConditionalFormatDataBarStop(
+    stop: ConditionalFormatDataBarStop | undefined,
+    allowedAutoTypes: ReadonlySet<Extract<ConditionalFormatDataBarStop["type"], "min" | "max">>,
+  ): boolean {
+    if (!stop) return true;
+    switch (stop.type) {
+      case "min":
+      case "max":
+        return allowedAutoTypes.has(stop.type);
+      case "number":
+        return Number.isFinite(stop.value);
+      case "percent":
+      case "percentile":
+        return Number.isFinite(stop.value) && stop.value >= 0 && stop.value <= 100;
+      case "formula":
+        return this.isValidConditionalFormatFormulaOperand(stop.value);
+    }
+  }
+
   private normalizeConditionalFormatRuleFormat(
     condition: ConditionalFormatCondition,
     format: Partial<CellFormat>,
   ): CellFormat | undefined {
     const normalizedFormat = normalizeCellFormat(format);
     if (normalizedFormat) return normalizedFormat;
+    if (condition.type === "dataBar") return {};
     if (condition.type !== "colorScale") return undefined;
 
     const minColor = normalizeDocumentColor(condition.minColor);
@@ -1880,6 +1901,10 @@ export class SpreadsheetSession {
             : this.isValidConditionalFormatColorScaleStop(condition.mid, new Set(["mid"])))
           && this.isValidConditionalFormatColorScaleStop(condition.max, new Set(["max"]))
           && !!normalizeDocumentColor(condition.maxColor);
+      case "dataBar":
+        return !!normalizeDocumentColor(condition.color)
+          && this.isValidConditionalFormatDataBarStop(condition.min, new Set(["min"]))
+          && this.isValidConditionalFormatDataBarStop(condition.max, new Set(["max"]));
       case "rankedValues":
         if (condition.direction !== "top" && condition.direction !== "bottom") return false;
         if (condition.mode === "count") {

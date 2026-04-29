@@ -78,6 +78,9 @@ export function getOverflowTextClipRect(
     if (getCellBackgroundColor(neighbor, isActive, isSelected) !== null) {
       return true;
     }
+    if (neighbor?.format?.dataBar) {
+      return true;
+    }
     if (isCellDefinitelyBlankForDisplay(neighbor)) {
       return false;
     }

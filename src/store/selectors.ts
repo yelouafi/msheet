@@ -50,7 +50,10 @@ function areFormatsEqual(a?: CellFormat, b?: CellFormat): boolean {
     a?.verticalAlign === b?.verticalAlign &&
     a?.wrapStyle === b?.wrapStyle &&
     a?.displayFormat === b?.displayFormat &&
-    a?.displayFormatSource === b?.displayFormatSource
+    a?.displayFormatSource === b?.displayFormatSource &&
+    a?.dataBar?.color === b?.dataBar?.color &&
+    a?.dataBar?.ratio === b?.dataBar?.ratio &&
+    a?.dataBar?.showValue === b?.dataBar?.showValue
   );
 }
 

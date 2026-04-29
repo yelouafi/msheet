@@ -5185,6 +5185,65 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("creates a data bar conditional format from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "0");
+      store.setCellInput(1, 0, "50");
+      store.setCellInput(2, 0, "100");
+      store.setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Data bar");
+    fireEvent.change(within(panel).getByLabelText("Min value type"), {
+      target: { value: "number" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Max value type"), {
+      target: { value: "number" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Min value"), {
+      target: { value: "0" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Max value"), {
+      target: { value: "100" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Bar color"), {
+      target: { value: "#4f86f7" },
+    });
+    await user.click(within(panel).getByLabelText("Show value"));
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const canvas = getGridCanvas(container);
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "dataBar",
+        color: "#4f86f7",
+        min: { type: "number", value: 0 },
+        max: { type: "number", value: 100 },
+        showValue: false,
+      });
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.dataBar).toEqual({
+        color: "#4f86f7",
+        ratio: 0.5,
+        showValue: false,
+      });
+      expect(getEffectiveCellFormat(sheet, { row: 2, col: 0 }, sheet.cells["2,0"]?.format)?.dataBar).toEqual({
+        color: "#4f86f7",
+        ratio: 1,
+        showValue: false,
+      });
+      expect(findLastCanvasFillRectIndex(canvas, "#4f86f7")).toBeGreaterThanOrEqual(0);
+      expect(findLastCanvasTextOperation(canvas, "50")).toBeUndefined();
+    });
+  });
+
   it("creates ranked value conditional formats from the side panel", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
