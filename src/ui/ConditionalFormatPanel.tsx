@@ -2607,7 +2607,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
             ) : null}
           </div>
           <div className="space-y-3">
-            <div className="space-y-3 rounded-md border border-gray-200 bg-gray-50/60 px-3 py-3">
+            <div className="space-y-3 rounded-md border border-slate-200 bg-slate-50/70 px-3 py-3 shadow-[inset_3px_0_0_rgba(100,116,139,0.28)]">
               <label className="block">
               <span className="mb-1 block text-[13px] font-medium text-gray-700">
                 {t("conditionalFormat.applyToRange")}
