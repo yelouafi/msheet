@@ -1,8 +1,16 @@
 import { colToLetter, letterToCol } from "./core/cell-address";
 import { ErrorType } from "./core/errors";
 import { SpreadsheetError } from "./core/errors";
-import type { BorderEdge, CellCoord, CellFormat, CellValue } from "./core/types";
+import type {
+  BorderEdge,
+  CellCoord,
+  CellFormat,
+  CellValue,
+  ConditionalFormatRule,
+  SelectionRange,
+} from "./core/types";
 import { cloneCellFormat } from "./cell-format";
+import { cloneConditionalFormatRules } from "./conditional-formatting";
 import { cloneBorderEdges } from "./formatting";
 import { getFormulaInputParts } from "./formula/input";
 import { tokenize } from "./formula/tokenizer";
@@ -25,7 +33,9 @@ export interface SpreadsheetClipboardCell {
 export interface SpreadsheetClipboard {
   cells: Record<string, SpreadsheetClipboardCell | null>;
   borderEdges?: Record<string, BorderEdge>;
+  conditionalFormats?: ConditionalFormatRule[];
   columnWidths?: Record<number, number | null>;
+  ranges?: SelectionRange[];
   bounds: { topLeft: CellCoord; bottomRight: CellCoord };
   sourceSheetId: string;
 }
@@ -58,7 +68,12 @@ export function cloneClipboard(
   return {
     cells,
     borderEdges: cloneBorderEdges(clipboard.borderEdges),
+    conditionalFormats: cloneConditionalFormatRules(clipboard.conditionalFormats),
     columnWidths: clipboard.columnWidths ? { ...clipboard.columnWidths } : undefined,
+    ranges: clipboard.ranges?.map((range) => ({
+      start: { ...range.start },
+      end: { ...range.end },
+    })),
     bounds: {
       topLeft: { ...clipboard.bounds.topLeft },
       bottomRight: { ...clipboard.bounds.bottomRight },

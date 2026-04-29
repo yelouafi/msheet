@@ -6204,6 +6204,7 @@ describe("Spreadsheet DOM interactions", () => {
         displayFormat: "0.00E+00",
       });
       store.applyBorderPreset("all");
+      store.addGreaterThanConditionalFormatRule(500, { textColor: "#0b8043" });
     });
 
     clickCell(container, 0, 0);
@@ -6213,6 +6214,9 @@ describe("Spreadsheet DOM interactions", () => {
       const sheet = useSpreadsheetStore.getState().getActiveSheet();
       expect(sheet.cells["0,0"]?.input).toBe("1000.12");
       expect(sheet.cells["0,0"]?.format).toBeUndefined();
+      expect(sheet.conditionalFormats ?? []).toEqual([]);
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.textColor)
+        .toBeUndefined();
       expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "top")).toBeUndefined();
       expect(findLastCanvasTextOperation(canvas, "1000.12")).toBeDefined();
     });

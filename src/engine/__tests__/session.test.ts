@@ -3,6 +3,7 @@ import { SpreadsheetEngine } from "../SpreadsheetEngine";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 import { ErrorType, SpreadsheetError } from "../core/errors";
 import { cellKey } from "../core/cell-address";
+import { getEffectiveCellData } from "../conditional-formatting";
 import { getCellBorderStyle } from "../formatting";
 import { normalizeBounds } from "../merge-model";
 import { unwrapCellValue } from "../../test-utils/cell-values";
@@ -49,6 +50,18 @@ function borderStyle(
     row,
     col,
     side,
+  );
+}
+
+function effectiveCell(
+  engine: SpreadsheetEngine,
+  session: SpreadsheetSession,
+  row: number,
+  col: number,
+) {
+  return getEffectiveCellData(
+    engine.getState().sheets[activeSheetId(session)],
+    { row, col },
   );
 }
 
@@ -847,6 +860,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       displayFormat: "0.00E+00",
     });
     session.applyBorderPreset("all");
+    expect(session.addGreaterThanConditionalFormatRule(500, { textColor: "#0b8043" })).toBe(true);
 
     session.clearSelectedFormatting();
 
@@ -856,6 +870,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getCellData(sheetId, 0, 1)?.format).toBeUndefined();
     expect(borderStyle(engine, session, 0, 0, "top")).toBeUndefined();
     expect(borderStyle(engine, session, 0, 0, "right")).toBeUndefined();
+    expect(engine.getState().sheets[sheetId].conditionalFormats ?? []).toEqual([]);
 
     session.undo();
 
@@ -871,6 +886,8 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
     expect(borderStyle(engine, session, 0, 0, "top")).toMatchObject({ color: "#111827", width: 1 });
     expect(borderStyle(engine, session, 0, 0, "right")).toMatchObject({ color: "#111827", width: 1 });
+    expect(engine.getState().sheets[sheetId].conditionalFormats).toHaveLength(1);
+    expect(effectiveCell(engine, session, 0, 0)?.format?.textColor).toBe("#0b8043");
   });
 
   it("applies border presets across the current selection", () => {
@@ -1633,6 +1650,93 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
       color: "#111827",
       width: 1,
     });
+  });
+
+  it("pastes conditional format rules with formats and remaps relative formulas", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 1, 0, "2");
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    expect(session.addConditionalFormatRule(
+      { type: "formula", formula: "=A1>1" },
+      { bgColor: "#fce8e6" },
+    )).toBe(true);
+    expect(session.addConditionalFormatRule(
+      {
+        type: "cellValue",
+        operator: "greaterThan",
+        value: { kind: "formula", formula: "=A1-1" },
+      },
+      { textColor: "#123456" },
+    )).toBe(true);
+    session.copy();
+    expect(session.getClipboardPayload()?.clipboard.conditionalFormats).toHaveLength(2);
+
+    engine.setCellInput(sheetId, 4, 3, "2");
+    engine.setCellInput(sheetId, 5, 3, "0");
+    expect(session.addGreaterThanConditionalFormatRule(
+      0,
+      { textColor: "#0b8043" },
+      [{ start: { row: 4, col: 3 }, end: { row: 5, col: 3 } }],
+    )).toBe(true);
+
+    session.setActiveCell({ row: 4, col: 3 });
+    session.pasteSpecial("formats");
+
+    const rules = engine.getState().sheets[sheetId].conditionalFormats ?? [];
+    const sourceFormulaRule = rules.find((rule) => (
+      rule.condition.type === "formula"
+      && rule.ranges.some((range) => range.start.row === 0 && range.start.col === 0)
+    ));
+    const pastedFormulaRule = rules.find((rule) => (
+      rule.condition.type === "formula"
+      && rule.ranges.some((range) => range.start.row === 4 && range.start.col === 3)
+    ));
+    const pastedOperandRule = rules.find((rule) => (
+      rule.condition.type === "cellValue"
+      && rule.ranges.some((range) => range.start.row === 4 && range.start.col === 3)
+    ));
+
+    expect(sourceFormulaRule?.condition).toEqual({ type: "formula", formula: "=A1>1" });
+    expect(pastedFormulaRule?.condition).toEqual({ type: "formula", formula: "=D5>1" });
+    expect(pastedFormulaRule?.ranges).toEqual([
+      { start: { row: 4, col: 3 }, end: { row: 5, col: 3 } },
+    ]);
+    expect(pastedOperandRule?.condition).toEqual({
+      type: "cellValue",
+      operator: "greaterThan",
+      value: { kind: "formula", formula: "=D5-1" },
+    });
+    expect(effectiveCell(engine, session, 4, 3)?.format?.bgColor).toBe("#fce8e6");
+    expect(effectiveCell(engine, session, 4, 3)?.format?.textColor).toBe("#123456");
+    expect(effectiveCell(engine, session, 5, 3)?.format?.bgColor).toBeUndefined();
+
+    session.undo();
+    expect(engine.getState().sheets[sheetId].conditionalFormats).toHaveLength(3);
+    expect(effectiveCell(engine, session, 4, 3)?.format?.textColor).toBe("#0b8043");
+  });
+
+  it("moves conditional format coverage on cut and paste", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "9");
+    engine.setCellInput(sheetId, 0, 1, "9");
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
+    expect(session.addGreaterThanConditionalFormatRule(5, { bgColor: "#fce8e6" })).toBe(true);
+
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    session.cut();
+    session.setActiveCell({ row: 0, col: 2 });
+    session.paste();
+
+    const ranges = (engine.getState().sheets[sheetId].conditionalFormats ?? [])
+      .flatMap((rule) => rule.ranges);
+    expect(ranges).toEqual([
+      { start: { row: 0, col: 2 }, end: { row: 0, col: 2 } },
+      { start: { row: 0, col: 1 }, end: { row: 0, col: 1 } },
+    ]);
+    expect(effectiveCell(engine, session, 0, 0)?.format?.bgColor).toBeUndefined();
+    expect(effectiveCell(engine, session, 0, 1)?.format?.bgColor).toBe("#fce8e6");
+    expect(effectiveCell(engine, session, 0, 2)?.format?.bgColor).toBe("#fce8e6");
   });
 
   it("copies and pastes owner-specific seam borders without flattening them", () => {

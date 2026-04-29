@@ -11,7 +11,11 @@ import {
 } from "./clipboard";
 import { cloneCellFormat, normalizeCellFormat } from "./cell-format";
 import { buildCommittedCellInput, getLocalizedCellEditorInput } from "./cell-source";
-import { normalizeConditionalFormatFormulaInput } from "./conditional-formatting";
+import {
+  cloneConditionalFormatRule,
+  normalizeConditionalFormatFormulaInput,
+  normalizeConditionalFormatRules,
+} from "./conditional-formatting";
 import { cellKey } from "./core/cell-address";
 import { normalizeDocumentColor } from "./document-colors";
 import type {
@@ -25,6 +29,7 @@ import type {
   ConditionalFormatDataBarStop,
   ConditionalFormatFormulaOperand,
   ConditionalFormatNumberOperand,
+  ConditionalFormatRule,
   ConditionalFormatTextOperand,
   CellSource,
   SelectionRange,
@@ -354,6 +359,45 @@ function formatSeriesValue(
     decimalSeparator,
     thousandsSeparator,
   });
+}
+
+function intersectRectBounds(left: RectBounds, right: RectBounds): RectBounds | null {
+  const top = Math.max(left.topLeft.row, right.topLeft.row);
+  const bottom = Math.min(left.bottomRight.row, right.bottomRight.row);
+  const leftCol = Math.max(left.topLeft.col, right.topLeft.col);
+  const rightCol = Math.min(left.bottomRight.col, right.bottomRight.col);
+
+  if (top > bottom || leftCol > rightCol) return null;
+  return {
+    topLeft: { row: top, col: leftCol },
+    bottomRight: { row: bottom, col: rightCol },
+  };
+}
+
+function offsetRange(range: SelectionRange, rowOffset: number, colOffset: number): SelectionRange {
+  return {
+    start: {
+      row: range.start.row + rowOffset,
+      col: range.start.col + colOffset,
+    },
+    end: {
+      row: range.end.row + rowOffset,
+      col: range.end.col + colOffset,
+    },
+  };
+}
+
+function boundsToSelectionRange(bounds: RectBounds, rowOffset = 0, colOffset = 0): SelectionRange {
+  return {
+    start: {
+      row: bounds.topLeft.row + rowOffset,
+      col: bounds.topLeft.col + colOffset,
+    },
+    end: {
+      row: bounds.bottomRight.row + rowOffset,
+      col: bounds.bottomRight.col + colOffset,
+    },
+  };
 }
 
 /**
@@ -1286,6 +1330,10 @@ export class SpreadsheetSession {
           ],
         );
       }
+
+      if (mode === "all" || mode === "formats") {
+        this.pasteConditionalFormatRules(clipboard, clipboardMode, activeCell);
+      }
     });
 
     this.setSelectionFocus(targetBounds.topLeft);
@@ -1860,6 +1908,233 @@ export class SpreadsheetSession {
     ));
   }
 
+  private getRelativeClipboardRanges(selection: SessionState["selection"]): SelectionRange[] {
+    const bounds = getSelectionBounds(selection);
+    return selection.ranges.map((range) => {
+      const normalized = normalizeBounds(range);
+      return boundsToSelectionRange(
+        normalized,
+        -bounds.topLeft.row,
+        -bounds.topLeft.col,
+      );
+    });
+  }
+
+  private getAbsoluteClipboardRanges(
+    clipboard: SpreadsheetClipboard,
+    anchor: CellCoord,
+  ): SelectionRange[] {
+    if (clipboard.ranges?.length) {
+      return clipboard.ranges.map((range) => offsetRange(range, anchor.row, anchor.col));
+    }
+
+    const rows = clipboard.bounds.bottomRight.row - clipboard.bounds.topLeft.row;
+    const cols = clipboard.bounds.bottomRight.col - clipboard.bounds.topLeft.col;
+    return [{
+      start: { ...anchor },
+      end: {
+        row: anchor.row + rows,
+        col: anchor.col + cols,
+      },
+    }];
+  }
+
+  private getClipboardConditionalFormatRules(
+    sheet: Worksheet,
+    selection: SessionState["selection"],
+  ): ConditionalFormatRule[] {
+    const selectionBounds = selection.ranges.map((range) => normalizeBounds(range));
+    if (selectionBounds.length === 0) return [];
+
+    const clipboardBounds = getSelectionBounds(selection);
+    return normalizeConditionalFormatRules(sheet.conditionalFormats)
+      .map((rule) => {
+        const ranges: SelectionRange[] = [];
+        for (const ruleRange of rule.ranges) {
+          const ruleBounds = normalizeBounds(ruleRange);
+          for (const selectedBounds of selectionBounds) {
+            const intersection = intersectRectBounds(ruleBounds, selectedBounds);
+            if (!intersection) continue;
+            ranges.push(boundsToSelectionRange(
+              intersection,
+              -clipboardBounds.topLeft.row,
+              -clipboardBounds.topLeft.col,
+            ));
+          }
+        }
+
+        if (ranges.length === 0) return null;
+        return {
+          ...cloneConditionalFormatRule(rule),
+          ranges,
+        };
+      })
+      .filter((rule): rule is ConditionalFormatRule => rule !== null)
+      .map((rule, priority) => ({ ...rule, priority }));
+  }
+
+  private translateConditionalFormatFormulaOperand(
+    operand: ConditionalFormatFormulaOperand,
+    rowOffset: number,
+    colOffset: number,
+  ): ConditionalFormatFormulaOperand {
+    return {
+      kind: "formula",
+      formula: translateFormulaReferences(operand.formula, rowOffset, colOffset),
+    };
+  }
+
+  private translateConditionalFormatNumberOperand(
+    operand: ConditionalFormatNumberOperand,
+    rowOffset: number,
+    colOffset: number,
+  ): ConditionalFormatNumberOperand {
+    return this.isConditionalFormatFormulaOperand(operand)
+      ? this.translateConditionalFormatFormulaOperand(operand, rowOffset, colOffset)
+      : operand;
+  }
+
+  private translateConditionalFormatTextOperand(
+    operand: ConditionalFormatTextOperand,
+    rowOffset: number,
+    colOffset: number,
+  ): ConditionalFormatTextOperand {
+    return this.isConditionalFormatFormulaOperand(operand)
+      ? this.translateConditionalFormatFormulaOperand(operand, rowOffset, colOffset)
+      : operand;
+  }
+
+  private translateConditionalFormatColorScaleStop<T extends ConditionalFormatColorScaleStop | ConditionalFormatDataBarStop>(
+    stop: T | undefined,
+    rowOffset: number,
+    colOffset: number,
+  ): T | undefined {
+    if (!stop || stop.type !== "formula") return stop;
+    return {
+      type: "formula",
+      value: this.translateConditionalFormatFormulaOperand(stop.value, rowOffset, colOffset),
+    } as T;
+  }
+
+  private translateConditionalFormatCondition(
+    condition: ConditionalFormatCondition,
+    rowOffset: number,
+    colOffset: number,
+  ): ConditionalFormatCondition {
+    switch (condition.type) {
+      case "cellValue":
+        if (condition.operator === "between" || condition.operator === "notBetween") {
+          return {
+            type: "cellValue",
+            operator: condition.operator,
+            value: this.translateConditionalFormatNumberOperand(condition.value, rowOffset, colOffset),
+            value2: this.translateConditionalFormatNumberOperand(condition.value2, rowOffset, colOffset),
+          };
+        }
+        return {
+          type: "cellValue",
+          operator: condition.operator,
+          value: this.translateConditionalFormatNumberOperand(condition.value, rowOffset, colOffset),
+        };
+      case "text":
+        return {
+          type: "text",
+          operator: condition.operator,
+          value: this.translateConditionalFormatTextOperand(condition.value, rowOffset, colOffset),
+        };
+      case "blank":
+      case "duplicateValues":
+      case "rankedValues":
+      case "averageValues":
+        return condition;
+      case "colorScale":
+        return {
+          type: "colorScale",
+          minColor: condition.minColor,
+          ...(condition.min
+            ? { min: this.translateConditionalFormatColorScaleStop(condition.min, rowOffset, colOffset) }
+            : {}),
+          ...(condition.midColor ? { midColor: condition.midColor } : {}),
+          ...(condition.mid
+            ? { mid: this.translateConditionalFormatColorScaleStop(condition.mid, rowOffset, colOffset) }
+            : {}),
+          maxColor: condition.maxColor,
+          ...(condition.max
+            ? { max: this.translateConditionalFormatColorScaleStop(condition.max, rowOffset, colOffset) }
+            : {}),
+        };
+      case "dataBar":
+        return {
+          type: "dataBar",
+          color: condition.color,
+          ...(condition.negativeColor ? { negativeColor: condition.negativeColor } : {}),
+          ...(condition.axisColor ? { axisColor: condition.axisColor } : {}),
+          ...(condition.min
+            ? { min: this.translateConditionalFormatColorScaleStop(condition.min, rowOffset, colOffset) }
+            : {}),
+          ...(condition.max
+            ? { max: this.translateConditionalFormatColorScaleStop(condition.max, rowOffset, colOffset) }
+            : {}),
+          ...(condition.showValue === false ? { showValue: false } : {}),
+        };
+      case "formula":
+        return {
+          type: "formula",
+          formula: translateFormulaReferences(condition.formula, rowOffset, colOffset),
+        };
+      case "date":
+        switch (condition.operator) {
+          case "today":
+          case "yesterday":
+          case "tomorrow":
+            return condition;
+          default:
+            return {
+              type: "date",
+              operator: condition.operator,
+              value: this.translateConditionalFormatNumberOperand(condition.value, rowOffset, colOffset),
+            };
+        }
+    }
+  }
+
+  private pasteConditionalFormatRules(
+    clipboard: SpreadsheetClipboard,
+    clipboardMode: "copy" | "cut",
+    targetAnchor: CellCoord,
+  ): void {
+    const sourceRanges = clipboardMode === "cut"
+      ? this.getAbsoluteClipboardRanges(clipboard, clipboard.bounds.topLeft)
+      : [];
+    const targetRanges = this.getAbsoluteClipboardRanges(clipboard, targetAnchor);
+    const formulaRowOffset = clipboardMode === "copy"
+      ? targetAnchor.row - clipboard.bounds.topLeft.row
+      : 0;
+    const formulaColOffset = clipboardMode === "copy"
+      ? targetAnchor.col - clipboard.bounds.topLeft.col
+      : 0;
+
+    if (sourceRanges.length > 0) {
+      this.engine.clearConditionalFormatRulesInRanges(clipboard.sourceSheetId, sourceRanges);
+    }
+    if (targetRanges.length > 0) {
+      this.engine.clearConditionalFormatRulesInRanges(this.state.activeSheetId, targetRanges);
+    }
+
+    const rules = clipboard.conditionalFormats ?? [];
+    for (const rule of [...rules].reverse()) {
+      const condition = clipboardMode === "copy"
+        ? this.translateConditionalFormatCondition(rule.condition, formulaRowOffset, formulaColOffset)
+        : cloneConditionalFormatRule(rule).condition;
+      this.engine.addConditionalFormatRule(this.state.activeSheetId, {
+        ranges: rule.ranges.map((range) => offsetRange(range, targetAnchor.row, targetAnchor.col)),
+        ...(rule.stopIfTrue ? { stopIfTrue: true } : {}),
+        condition,
+        format: cloneCellFormat(rule.format) ?? {},
+      });
+    }
+  }
+
   private isCoordInGrid(coord: CellCoord, rows: number, cols: number): boolean {
     return (
       Number.isInteger(coord.row)
@@ -2035,8 +2310,11 @@ export class SpreadsheetSession {
         })),
       ),
     );
+    const conditionalFormatRanges = this.normalizeConditionalFormatRanges(this.state.selection.ranges);
+    const shouldClearConditionalFormats = conditionalFormatRanges.length > 0
+      && this.conditionalFormatRulesIntersectRanges(conditionalFormatRanges);
 
-    if (formatPatches.length === 0 && borderPatches.length === 0) return;
+    if (formatPatches.length === 0 && borderPatches.length === 0 && !shouldClearConditionalFormats) return;
 
     this.withDocumentHistory(() => {
       if (formatPatches.length > 0) {
@@ -2044,6 +2322,9 @@ export class SpreadsheetSession {
       }
       if (borderPatches.length > 0) {
         this.engine.patchBorderEdges(activeSheetId, borderPatches);
+      }
+      if (shouldClearConditionalFormats) {
+        this.engine.clearConditionalFormatRulesInRanges(activeSheetId, conditionalFormatRanges);
       }
     });
   }
@@ -2779,6 +3060,8 @@ export class SpreadsheetSession {
     const cells: SpreadsheetClipboard["cells"] = {};
     const borderEdges: SpreadsheetClipboard["borderEdges"] = {};
     const columnWidths: SpreadsheetClipboard["columnWidths"] = {};
+    const conditionalFormats = this.getClipboardConditionalFormatRules(sheet, selection);
+    const ranges = this.getRelativeClipboardRanges(selection);
     for (const coord of iterateSelection(selection)) {
       const key = cellKey(coord.row, coord.col);
       const cell = sheet.cells[key];
@@ -2839,7 +3122,9 @@ export class SpreadsheetSession {
       clipboard: {
         cells,
         borderEdges,
+        conditionalFormats,
         columnWidths,
+        ranges,
         bounds,
         sourceSheetId: activeSheetId,
       },
