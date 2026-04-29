@@ -224,6 +224,13 @@ const DATE_OPERATOR_OPTIONS: ConditionalFormatDateOperator[] = [
   "today",
   "yesterday",
   "tomorrow",
+  "last7Days",
+  "lastWeek",
+  "thisWeek",
+  "nextWeek",
+  "lastMonth",
+  "thisMonth",
+  "nextMonth",
 ];
 const RULE_PICKER_LIST_ID = "conditional-format-rule-picker-list";
 const RULE_PICKER_GAP = 4;
@@ -1021,8 +1028,27 @@ function isDateOperator(
 
 function isRelativeDateOperator(
   operator: ConditionalFormatDateOperator,
-): operator is "today" | "yesterday" | "tomorrow" {
-  return operator === "today" || operator === "yesterday" || operator === "tomorrow";
+): operator is
+  | "today"
+  | "yesterday"
+  | "tomorrow"
+  | "last7Days"
+  | "lastWeek"
+  | "thisWeek"
+  | "nextWeek"
+  | "lastMonth"
+  | "thisMonth"
+  | "nextMonth" {
+  return operator === "today"
+    || operator === "yesterday"
+    || operator === "tomorrow"
+    || operator === "last7Days"
+    || operator === "lastWeek"
+    || operator === "thisWeek"
+    || operator === "nextWeek"
+    || operator === "lastMonth"
+    || operator === "thisMonth"
+    || operator === "nextMonth";
 }
 
 function mapTextConditionOption(
@@ -2275,6 +2301,20 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         return t("conditionalFormat.yesterday");
       case "tomorrow":
         return t("conditionalFormat.tomorrow");
+      case "last7Days":
+        return t("conditionalFormat.last7Days");
+      case "lastWeek":
+        return t("conditionalFormat.lastWeek");
+      case "thisWeek":
+        return t("conditionalFormat.thisWeek");
+      case "nextWeek":
+        return t("conditionalFormat.nextWeek");
+      case "lastMonth":
+        return t("conditionalFormat.lastMonth");
+      case "thisMonth":
+        return t("conditionalFormat.thisMonth");
+      case "nextMonth":
+        return t("conditionalFormat.nextMonth");
     }
   };
 
@@ -2543,6 +2583,20 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
             return t("conditionalFormat.ruleSummary.yesterday");
           case "tomorrow":
             return t("conditionalFormat.ruleSummary.tomorrow");
+          case "last7Days":
+            return t("conditionalFormat.ruleSummary.last7Days");
+          case "lastWeek":
+            return t("conditionalFormat.ruleSummary.lastWeek");
+          case "thisWeek":
+            return t("conditionalFormat.ruleSummary.thisWeek");
+          case "nextWeek":
+            return t("conditionalFormat.ruleSummary.nextWeek");
+          case "lastMonth":
+            return t("conditionalFormat.ruleSummary.lastMonth");
+          case "thisMonth":
+            return t("conditionalFormat.ruleSummary.thisMonth");
+          case "nextMonth":
+            return t("conditionalFormat.ruleSummary.nextMonth");
         }
       }
     }

@@ -24,7 +24,7 @@ Generated: 2026-04-29
 ## Snapshot
 
 - `msheet` already has strong coverage of the high-value rule families: value comparisons, text, blanks, errors, duplicate/unique, ranked values, averages, formulas, color scales, and data bars.
-- The biggest remaining Excel-parity gaps are `borders`, `standard deviation` average rules, richer date-occurring presets, and `icon sets`.
+- The biggest remaining Excel-parity gaps are `borders`, `standard deviation` average rules, and `icon sets`.
 - The biggest semantics divergence today is `Stop If True`: the engine supports it, but Excel's docs say the checkbox is unavailable for `data bar`, `color scale`, and `icon set` rules.
 - The biggest product extension relative to Excel is that regular conditional-format rules can currently set `alignment`, `vertical alignment`, and `wrapping`, which Excel's documented CF formatting surface does not emphasize.
 - A previously important fidelity gap is now closed: structural edits rewrite conditional-format formulas, formula operands, and formula-based color-scale/data-bar stops alongside `Applies to` ranges.
@@ -37,7 +37,7 @@ Generated: 2026-04-29
 | Text comparisons (`contains`, `not contains`, `begins with`, `ends with`, `equal to`) | ✅ | Implemented as `text` rules; operand can also be formula-driven. |
 | Blank / non-blank | ✅ | Implemented as `blank` / `nonBlank`. |
 | Explicit date comparisons (`is`, `before`, `on or before`, `after`, `on or after`) | ✅ | Implemented as `date` rules with explicit date operands. |
-| Relative date presets | 🟡 | Only `today`, `yesterday`, and `tomorrow` exist right now. Excel's documented "Dates Occurring" surface includes richer presets such as `Next week`. |
+| Relative date presets | ✅ | Supports `today`, `yesterday`, `tomorrow`, `last 7 days`, `last/this/next week`, and `last/this/next month`. |
 | Errors / no errors | ✅ | Implemented as dedicated error-state rules in the engine and side panel. |
 | Top / bottom items and percent | ✅ | Implemented as `rankedValues` with `top|bottom` and `count|percent`. |
 | Above / below average | ✅ | Mean-based variants are implemented: above, below, at-or-above, at-or-below average. |
@@ -104,13 +104,10 @@ Excel's main documentation describes conditional-format output categories as `nu
    - Highest regular-format parity value.
    - Requires engine-model support plus overlay rendering.
 
-2. Richer date-occurring presets
-   - Start with the obvious Excel presets like `next week`, `last week`, `this month`, `next month`, and `last 7 days`.
-
-3. Standard-deviation average rules
+2. Standard-deviation average rules
    - Extend the existing average lane instead of inventing a separate mechanism.
 
-4. Icon sets
+3. Icon sets
    - The last big visual family after borders and the smaller rule gaps.
 
 ## Bottom Line
@@ -119,7 +116,7 @@ Excel's main documentation describes conditional-format output categories as `nu
 
 The remaining gap is now pretty clear:
 
-- missing rule families: richer date presets, standard-deviation averages, `icon sets`
+- missing rule families: standard-deviation averages, `icon sets`
 - missing format output: `borders`
 - smaller semantics cleanup: Excel-style `Stop If True` restrictions for visual rules
 

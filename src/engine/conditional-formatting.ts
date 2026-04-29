@@ -15,6 +15,7 @@ import type {
   ConditionalFormatErrorOperator,
   ConditionalFormatFormulaOperand,
   ConditionalFormatNumberOperand,
+  ConditionalFormatRelativeDateOperator,
   ConditionalFormatRankedValueDirection,
   ConditionalFormatRankedValueMode,
   ConditionalFormatRule,
@@ -38,6 +39,7 @@ import {
 } from "./numeric";
 import {
   buildDateSerialFromDate,
+  getSerialDateParts,
   type DateOrderPreference,
 } from "./temporal";
 import type { ASTNode } from "./formula/ast";
@@ -176,6 +178,13 @@ const DATE_OPERATORS = new Set<ConditionalFormatDateOperator>([
   "today",
   "yesterday",
   "tomorrow",
+  "last7Days",
+  "lastWeek",
+  "thisWeek",
+  "nextWeek",
+  "lastMonth",
+  "thisMonth",
+  "nextMonth",
 ]);
 const NUMBER_COMPARISON_EPSILON = 1e-9;
 const EMPTY_CONDITIONAL_FORMAT_RULES: ConditionalFormatRule[] = [];
@@ -431,6 +440,13 @@ function cloneCondition(condition: ConditionalFormatCondition): ConditionalForma
         case "today":
         case "yesterday":
         case "tomorrow":
+        case "last7Days":
+        case "lastWeek":
+        case "thisWeek":
+        case "nextWeek":
+        case "lastMonth":
+        case "thisMonth":
+        case "nextMonth":
           return {
             type: "date",
             operator: condition.operator,
@@ -596,6 +612,13 @@ function normalizeCondition(
         case "today":
         case "yesterday":
         case "tomorrow":
+        case "last7Days":
+        case "lastWeek":
+        case "thisWeek":
+        case "nextWeek":
+        case "lastMonth":
+        case "thisMonth":
+        case "nextMonth":
           return {
             type: "date",
             operator: condition.operator,
@@ -1324,18 +1347,83 @@ function cellValueToComparableDateSerial(cell: CellData | undefined): number | n
   return numeric === null ? null : Math.floor(numeric);
 }
 
-function getRelativeDateSerial(
-  operator: Extract<ConditionalFormatDateOperator, "today" | "yesterday" | "tomorrow">,
+function getLocaleFirstDayOfWeek(locale: string | undefined): number {
+  try {
+    const LocaleCtor = (Intl as typeof Intl & {
+      Locale?: new(locale: string) => Intl.Locale;
+    }).Locale;
+    if (!LocaleCtor || !locale) return 0;
+    const firstDay = (new LocaleCtor(locale) as Intl.Locale & {
+      weekInfo?: { firstDay?: number };
+    }).weekInfo?.firstDay;
+    if (typeof firstDay !== "number") return 0;
+    return firstDay === 7 ? 0 : Math.max(0, Math.min(6, firstDay));
+  } catch {
+    return 0;
+  }
+}
+
+function buildLocalStartOfDay(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+function addLocalDays(date: Date, days: number): Date {
+  const next = new Date(date);
+  next.setDate(next.getDate() + days);
+  return next;
+}
+
+function getRelativeDateRange(
+  operator: ConditionalFormatRelativeDateOperator,
   now: Date,
-): number {
-  const today = buildDateSerialFromDate(now);
+  locale: string | undefined,
+): { start: number; end: number } {
+  const today = buildLocalStartOfDay(now);
   switch (operator) {
-    case "yesterday":
-      return today - 1;
-    case "tomorrow":
-      return today + 1;
-    case "today":
-      return today;
+    case "yesterday": {
+      const target = addLocalDays(today, -1);
+      const serial = buildDateSerialFromDate(target);
+      return { start: serial, end: serial };
+    }
+    case "tomorrow": {
+      const target = addLocalDays(today, 1);
+      const serial = buildDateSerialFromDate(target);
+      return { start: serial, end: serial };
+    }
+    case "today": {
+      const serial = buildDateSerialFromDate(today);
+      return { start: serial, end: serial };
+    }
+    case "last7Days": {
+      const end = buildDateSerialFromDate(today);
+      return { start: end - 6, end };
+    }
+    case "lastWeek":
+    case "thisWeek":
+    case "nextWeek": {
+      const firstDay = getLocaleFirstDayOfWeek(locale);
+      const weekday = today.getDay();
+      const currentWeekStart = addLocalDays(today, -((weekday - firstDay + 7) % 7));
+      const weekOffset = operator === "lastWeek" ? -7 : operator === "nextWeek" ? 7 : 0;
+      const start = addLocalDays(currentWeekStart, weekOffset);
+      const end = addLocalDays(start, 6);
+      return {
+        start: buildDateSerialFromDate(start),
+        end: buildDateSerialFromDate(end),
+      };
+    }
+    case "lastMonth":
+    case "thisMonth":
+    case "nextMonth": {
+      const { year, month } = getSerialDateParts(buildDateSerialFromDate(today));
+      const monthOffset = operator === "lastMonth" ? -1 : operator === "nextMonth" ? 1 : 0;
+      const start = new Date(year, month - 1 + monthOffset, 1);
+      const end = new Date(year, month - 1 + monthOffset + 1, 0);
+      return {
+        start: buildDateSerialFromDate(start),
+        end: buildDateSerialFromDate(end),
+      };
+    }
   }
 }
 
@@ -1376,7 +1464,21 @@ function evaluateDateCondition(
     case "today":
     case "yesterday":
     case "tomorrow":
-      return cellDate === getRelativeDateSerial(condition.operator, options.now ?? new Date());
+    case "last7Days":
+    case "lastWeek":
+    case "thisWeek":
+    case "nextWeek":
+    case "lastMonth":
+    case "thisMonth":
+    case "nextMonth":
+    {
+      const { start, end } = getRelativeDateRange(
+        condition.operator,
+        options.now ?? new Date(),
+        options.locale,
+      );
+      return cellDate >= start && cellDate <= end;
+    }
   }
 
   return false;

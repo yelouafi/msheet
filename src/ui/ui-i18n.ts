@@ -189,6 +189,13 @@ export type UiMessageKey =
   | "conditionalFormat.today"
   | "conditionalFormat.yesterday"
   | "conditionalFormat.tomorrow"
+  | "conditionalFormat.last7Days"
+  | "conditionalFormat.lastWeek"
+  | "conditionalFormat.thisWeek"
+  | "conditionalFormat.nextWeek"
+  | "conditionalFormat.lastMonth"
+  | "conditionalFormat.thisMonth"
+  | "conditionalFormat.nextMonth"
   | "conditionalFormat.numberRules"
   | "conditionalFormat.textRules"
   | "conditionalFormat.dateRules"
@@ -295,6 +302,13 @@ export type UiMessageKey =
   | "conditionalFormat.ruleSummary.today"
   | "conditionalFormat.ruleSummary.yesterday"
   | "conditionalFormat.ruleSummary.tomorrow"
+  | "conditionalFormat.ruleSummary.last7Days"
+  | "conditionalFormat.ruleSummary.lastWeek"
+  | "conditionalFormat.ruleSummary.thisWeek"
+  | "conditionalFormat.ruleSummary.nextWeek"
+  | "conditionalFormat.ruleSummary.lastMonth"
+  | "conditionalFormat.ruleSummary.thisMonth"
+  | "conditionalFormat.ruleSummary.nextMonth"
   | "conditionalFormat.rangeLabel"
   | "conditionalFormat.editRuleAction"
   | "conditionalFormat.duplicateRuleAction"
@@ -582,6 +596,13 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.today": "Date is today",
     "conditionalFormat.yesterday": "Date is yesterday",
     "conditionalFormat.tomorrow": "Date is tomorrow",
+    "conditionalFormat.last7Days": "In the last 7 days",
+    "conditionalFormat.lastWeek": "Last week",
+    "conditionalFormat.thisWeek": "This week",
+    "conditionalFormat.nextWeek": "Next week",
+    "conditionalFormat.lastMonth": "Last month",
+    "conditionalFormat.thisMonth": "This month",
+    "conditionalFormat.nextMonth": "Next month",
     "conditionalFormat.numberRules": "Numbers",
     "conditionalFormat.textRules": "Text",
     "conditionalFormat.dateRules": "Dates",
@@ -688,6 +709,13 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.ruleSummary.today": "Date is today",
     "conditionalFormat.ruleSummary.yesterday": "Date is yesterday",
     "conditionalFormat.ruleSummary.tomorrow": "Date is tomorrow",
+    "conditionalFormat.ruleSummary.last7Days": "In the last 7 days",
+    "conditionalFormat.ruleSummary.lastWeek": "Last week",
+    "conditionalFormat.ruleSummary.thisWeek": "This week",
+    "conditionalFormat.ruleSummary.nextWeek": "Next week",
+    "conditionalFormat.ruleSummary.lastMonth": "Last month",
+    "conditionalFormat.ruleSummary.thisMonth": "This month",
+    "conditionalFormat.ruleSummary.nextMonth": "Next month",
     "conditionalFormat.rangeLabel": "Range {{range}}",
     "conditionalFormat.editRuleAction": "Edit rule {{summary}}",
     "conditionalFormat.duplicateRuleAction": "Duplicate rule {{summary}}",
@@ -972,6 +1000,13 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.today": "La date est aujourd'hui",
     "conditionalFormat.yesterday": "La date est hier",
     "conditionalFormat.tomorrow": "La date est demain",
+    "conditionalFormat.last7Days": "Au cours des 7 derniers jours",
+    "conditionalFormat.lastWeek": "La semaine dernière",
+    "conditionalFormat.thisWeek": "Cette semaine",
+    "conditionalFormat.nextWeek": "La semaine prochaine",
+    "conditionalFormat.lastMonth": "Le mois dernier",
+    "conditionalFormat.thisMonth": "Ce mois-ci",
+    "conditionalFormat.nextMonth": "Le mois prochain",
     "conditionalFormat.numberRules": "Nombres",
     "conditionalFormat.textRules": "Texte",
     "conditionalFormat.dateRules": "Dates",
@@ -1078,6 +1113,13 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.ruleSummary.today": "La date est aujourd'hui",
     "conditionalFormat.ruleSummary.yesterday": "La date est hier",
     "conditionalFormat.ruleSummary.tomorrow": "La date est demain",
+    "conditionalFormat.ruleSummary.last7Days": "Au cours des 7 derniers jours",
+    "conditionalFormat.ruleSummary.lastWeek": "La semaine dernière",
+    "conditionalFormat.ruleSummary.thisWeek": "Cette semaine",
+    "conditionalFormat.ruleSummary.nextWeek": "La semaine prochaine",
+    "conditionalFormat.ruleSummary.lastMonth": "Le mois dernier",
+    "conditionalFormat.ruleSummary.thisMonth": "Ce mois-ci",
+    "conditionalFormat.ruleSummary.nextMonth": "Le mois prochain",
     "conditionalFormat.rangeLabel": "Plage {{range}}",
     "conditionalFormat.editRuleAction": "Modifier la règle {{summary}}",
     "conditionalFormat.duplicateRuleAction": "Dupliquer la règle {{summary}}",

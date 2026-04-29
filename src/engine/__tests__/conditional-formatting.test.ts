@@ -10,7 +10,10 @@ import {
   getEffectiveCellData,
   getEffectiveCellFormat,
 } from "../conditional-formatting";
-import type { ConditionalFormatCondition } from "../core/types";
+import type {
+  ConditionalFormatCondition,
+  ConditionalFormatRelativeDateOperator,
+} from "../core/types";
 import { buildDateSerial } from "../temporal";
 
 function createHarness(options: ConstructorParameters<typeof SpreadsheetEngine>[0] = {}) {
@@ -1310,23 +1313,72 @@ describe("conditional formatting", () => {
   });
 
   it("evaluates relative date conditional format rules against the supplied clock", () => {
-    const { engine, session } = createHarness();
+    const now = new Date(2026, 3, 28, 12, 0, 0);
+    const inputs = [
+      "2026-03-31",
+      "2026-04-21",
+      "2026-04-22",
+      "2026-04-26",
+      "2026-04-27",
+      "2026-04-28",
+      "2026-04-29",
+      "2026-05-01",
+      "2026-05-03",
+    ];
+    const cases: Array<{
+      operator: ConditionalFormatRelativeDateOperator;
+      matchingRows: number[];
+      name: string;
+    }> = [
+      { name: "yesterday", operator: "yesterday", matchingRows: [4] },
+      { name: "today", operator: "today", matchingRows: [5] },
+      { name: "tomorrow", operator: "tomorrow", matchingRows: [6] },
+      { name: "last 7 days", operator: "last7Days", matchingRows: [2, 3, 4, 5] },
+      { name: "last week", operator: "lastWeek", matchingRows: [1, 2] },
+      { name: "this week", operator: "thisWeek", matchingRows: [3, 4, 5, 6, 7] },
+      { name: "next week", operator: "nextWeek", matchingRows: [8] },
+      { name: "last month", operator: "lastMonth", matchingRows: [0] },
+      { name: "this month", operator: "thisMonth", matchingRows: [1, 2, 3, 4, 5, 6] },
+      { name: "next month", operator: "nextMonth", matchingRows: [7, 8] },
+    ];
+
+    for (const { operator, matchingRows, name } of cases) {
+      const { engine, session } = createHarness({ locale: "en-US" });
+      const sheetId = activeSheetId(session);
+
+      for (const [row, input] of inputs.entries()) {
+        engine.setCellInput(sheetId, row, 0, input);
+      }
+      session.setSelection({ row: 0, col: 0 }, { row: inputs.length - 1, col: 0 });
+
+      expect(session.addConditionalFormatRule(
+        { type: "date", operator },
+        { bgColor: "#fce8e6" },
+      )).toBe(true);
+
+      for (const [row] of inputs.entries()) {
+        expect(effectiveFormat(engine, session, row, 0, { now, locale: "en-US" })?.bgColor, `${name} row ${row}`)
+          .toBe(matchingRows.includes(row) ? "#fce8e6" : undefined);
+      }
+    }
+  });
+
+  it("evaluates week-based relative date rules using the locale first day of week", () => {
+    const { engine, session } = createHarness({ locale: "fr-FR" });
     const sheetId = activeSheetId(session);
     const now = new Date(2026, 3, 28, 12, 0, 0);
 
-    engine.setCellInput(sheetId, 0, 0, "2026-04-27");
-    engine.setCellInput(sheetId, 1, 0, "2026-04-28");
-    engine.setCellInput(sheetId, 2, 0, "2026-04-29");
-    session.setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
+    engine.setCellInput(sheetId, 0, 0, "2026-04-26");
+    engine.setCellInput(sheetId, 1, 0, "2026-04-27");
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
 
     expect(session.addConditionalFormatRule(
-      { type: "date", operator: "today" },
+      { type: "date", operator: "thisWeek" },
       { bgColor: "#fce8e6" },
     )).toBe(true);
 
-    expect(effectiveFormat(engine, session, 0, 0, { now })?.bgColor).toBeUndefined();
-    expect(effectiveFormat(engine, session, 1, 0, { now })?.bgColor).toBe("#fce8e6");
-    expect(effectiveFormat(engine, session, 2, 0, { now })?.bgColor).toBeUndefined();
+    expect(effectiveFormat(engine, session, 0, 0, { now, locale: "fr-FR" })?.bgColor).toBeUndefined();
+    expect(effectiveFormat(engine, session, 1, 0, { now, locale: "fr-FR" })?.bgColor).toBe("#fce8e6");
   });
 
   it("updates, deletes, and reorders rules with history", () => {

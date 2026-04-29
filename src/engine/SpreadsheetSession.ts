@@ -2101,6 +2101,13 @@ export class SpreadsheetSession {
           case "today":
           case "yesterday":
           case "tomorrow":
+          case "last7Days":
+          case "lastWeek":
+          case "thisWeek":
+          case "nextWeek":
+          case "lastMonth":
+          case "thisMonth":
+          case "nextMonth":
             return condition;
           default:
             return {
@@ -2295,6 +2302,13 @@ export class SpreadsheetSession {
           case "today":
           case "yesterday":
           case "tomorrow":
+          case "last7Days":
+          case "lastWeek":
+          case "thisWeek":
+          case "nextWeek":
+          case "lastMonth":
+          case "thisMonth":
+          case "nextMonth":
             return true;
           default:
             return this.isValidConditionalFormatNumberOperand(condition.value);

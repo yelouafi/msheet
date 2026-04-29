@@ -17,7 +17,7 @@ import {
 import { getEffectiveCellFormat } from "../../engine/conditional-formatting";
 import { DISPLAY_FORMAT_PERCENT } from "../../engine/display-format";
 import { getCellBorderStyle } from "../../engine/formatting";
-import { buildDateSerial } from "../../engine/temporal";
+import { buildDateSerial, buildDateSerialFromDate } from "../../engine/temporal";
 import { unwrapCellValue } from "../../test-utils/cell-values";
 import {
   CELL_EDITOR_BORDER_WIDTH,
@@ -5899,6 +5899,41 @@ describe("Spreadsheet DOM interactions", () => {
       expect(within(panel).getByText(/Date is/)).toBeTruthy();
       expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#fce8e6");
       expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBeUndefined();
+    });
+  });
+
+  it("creates a relative date preset conditional format from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const today = new Date();
+    const eightDaysAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 8);
+    const sixDaysAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, String(buildDateSerialFromDate(eightDaysAgo)));
+      store.setCellInput(1, 0, String(buildDateSerialFromDate(sixDaysAgo)));
+      store.setCellInput(2, 0, String(buildDateSerialFromDate(today)));
+      store.setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "In the last 7 days");
+    expect(within(panel).queryByRole("textbox", { name: "Date" })).toBeNull();
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "date",
+        operator: "last7Days",
+      });
+      expect(within(panel).getByText("In the last 7 days")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBeUndefined();
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBe("#fce8e6");
+      expect(getEffectiveCellFormat(sheet, { row: 2, col: 0 }, sheet.cells["2,0"]?.format)?.bgColor).toBe("#fce8e6");
     });
   });
 

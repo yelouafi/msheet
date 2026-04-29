@@ -192,15 +192,25 @@ export type ConditionalFormatAverageValueOperator =
   | "atOrAboveAverage"
   | "atOrBelowAverage";
 
+export type ConditionalFormatRelativeDateOperator =
+  | "today"
+  | "yesterday"
+  | "tomorrow"
+  | "last7Days"
+  | "lastWeek"
+  | "thisWeek"
+  | "nextWeek"
+  | "lastMonth"
+  | "thisMonth"
+  | "nextMonth";
+
 export type ConditionalFormatDateOperator =
   | "dateIs"
   | "dateBefore"
   | "dateOnOrBefore"
   | "dateAfter"
   | "dateOnOrAfter"
-  | "today"
-  | "yesterday"
-  | "tomorrow";
+  | ConditionalFormatRelativeDateOperator;
 
 export interface ConditionalFormatFormulaOperand {
   kind: "formula";
@@ -285,12 +295,12 @@ export type ConditionalFormatCondition =
     }
   | {
       type: "date";
-      operator: Exclude<ConditionalFormatDateOperator, "today" | "yesterday" | "tomorrow">;
+      operator: Exclude<ConditionalFormatDateOperator, ConditionalFormatRelativeDateOperator>;
       value: ConditionalFormatNumberOperand;
     }
   | {
       type: "date";
-      operator: Extract<ConditionalFormatDateOperator, "today" | "yesterday" | "tomorrow">;
+      operator: ConditionalFormatRelativeDateOperator;
     };
 
 export interface ConditionalFormatRule {

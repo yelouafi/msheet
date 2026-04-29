@@ -706,6 +706,13 @@ function rewriteConditionalFormatCondition(
         case "today":
         case "yesterday":
         case "tomorrow":
+        case "last7Days":
+        case "lastWeek":
+        case "thisWeek":
+        case "nextWeek":
+        case "lastMonth":
+        case "thisMonth":
+        case "nextMonth":
           return condition;
         default: {
           const value = rewriteConditionalFormatNumberOperand(condition.value, options);
