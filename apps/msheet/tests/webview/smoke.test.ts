@@ -362,6 +362,23 @@ async function doubleClickCell(view: Bun.WebView, row: number, col: number): Pro
     })()`);
 }
 
+async function clickSettingsButton(view: Bun.WebView): Promise<void> {
+  await waitForExpression(
+    view,
+    `String(!!document.querySelector('button[aria-label="Settings"]'))`,
+    "true",
+  );
+
+  await view.evaluate(`(() => {
+      const button = document.querySelector('button[aria-label="Settings"]');
+      if (!(button instanceof HTMLButtonElement)) {
+        throw new Error("Missing settings button");
+      }
+
+      button.click();
+    })()`);
+}
+
 async function captureFailure(view: Bun.WebView, name: string): Promise<string> {
   const screenshot = await view.screenshot({ format: "png" });
   const path = resolve(ROOT_DIR, `.tmp/${name}.png`);
@@ -2777,7 +2794,7 @@ test("updates locale from settings and localizes formula display", async () => {
     await view.navigate(origin);
     await waitForExpression(view, "document.title", "msheet");
 
-    await view.click('button[aria-label="Settings"]');
+    await clickSettingsButton(view);
     await waitForExpression(
       view,
       `String(!!document.querySelector('[role="dialog"][aria-label="Global settings"]'))`,
@@ -2915,7 +2932,7 @@ test("allows splitting function language from spreadsheet locale in settings", a
     await view.navigate(origin);
     await waitForExpression(view, "document.title", "msheet");
 
-    await view.click('button[aria-label="Settings"]');
+    await clickSettingsButton(view);
     await waitForExpression(
       view,
       `String(!!document.querySelector('[role="dialog"][aria-label="Global settings"]'))`,
@@ -3037,7 +3054,7 @@ test("updates display language from settings and localizes toolbar chrome", asyn
     await view.navigate(origin);
     await waitForExpression(view, "document.title", "msheet");
 
-    await view.click('button[aria-label="Settings"]');
+    await clickSettingsButton(view);
     await waitForExpression(
       view,
       `String(!!document.querySelector('[role="dialog"][aria-label="Global settings"]'))`,

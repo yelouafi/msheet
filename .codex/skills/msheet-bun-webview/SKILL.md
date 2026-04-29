@@ -12,8 +12,8 @@ Use Bun.WebView for repo-local UI inspection and quick screenshots. Keep headles
 ## Workflow
 
 1. Validate behavior with the existing automated tests first.
-   Engine changes still require coverage in `src/engine/__tests__/`.
-   UI regressions should keep `src/ui/__tests__/Spreadsheet.dom.test.tsx` and `tests/webview/smoke.test.ts` healthy.
+   Engine changes still require coverage in `apps/msheet/src/engine/__tests__/`.
+   UI regressions should keep `apps/msheet/src/ui/__tests__/Spreadsheet.dom.test.tsx` and `apps/msheet/tests/webview/smoke.test.ts` healthy.
 2. For ad-hoc visual feedback, run the bundled capture script instead of opening MCP browser tools:
 
 ```bash
@@ -33,7 +33,7 @@ bun ./.codex/skills/msheet-bun-webview/scripts/capture.ts --url http://127.0.0.1
    - `textarea[aria-label="Formula bar"]`
    - `[data-testid="sheet-tab"]`
    - `[data-testid="add-sheet-button"]`
-5. For repeatable browser assertions, extend `tests/webview/smoke.test.ts` instead of building one-off MCP flows.
+5. For repeatable browser assertions, extend `apps/msheet/tests/webview/smoke.test.ts` instead of building one-off MCP flows.
 
 ## Rules
 

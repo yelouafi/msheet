@@ -7,7 +7,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const docsDir = join(__dirname, "../../../../../docs/formula-function-conformity-audit");
+const docsDir = join(__dirname, "../../../../../../../docs/formula-function-conformity-audit");
 const functionGroupTestsDir = join(__dirname, "function-groups");
 
 const batches: Array<{ doc: string; test: string }> = [

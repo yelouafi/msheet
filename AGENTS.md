@@ -1,14 +1,14 @@
 # msheet
 
-### Headless engine (`src/engine/`)
+### Headless engine (`apps/msheet/src/engine/`)
 
-Self-contained module — every import resolves inside `src/engine/`. No DOM, no React, no Zustand. Can run in Node, workers, or be extracted to a separate package.
+Self-contained module — every import resolves inside `apps/msheet/src/engine/`. No DOM, no React, no Zustand. Can run in Node, workers, or be extracted to a separate package.
 
-Any change to engine logic (formulas, recalc, selection, editing, undo/redo, commands) must be validated with headless tests in `src/engine/__tests__/`. These tests are the primary safety net — they run cover the full interaction surface: cell editing, formula ref insertion (click, drag, arrow keys), cross-sheet refs, clipboard, history, and formatting. If you add or modify an engine behavior, add a corresponding test case before considering it done.
+Any change to engine logic (formulas, recalc, selection, editing, undo/redo, commands) must be validated with headless tests in `apps/msheet/src/engine/__tests__/`. These tests are the primary safety net — they run cover the full interaction surface: cell editing, formula ref insertion (click, drag, arrow keys), cross-sheet refs, clipboard, history, and formatting. If you add or modify an engine behavior, add a corresponding test case before considering it done.
 
 ### Visual feedback
 
-For local UI screenshots, visual feedback, or real-browser validation in this repo, prefer the repo-local `msheet-bun-webview` skill under `.codex/skills/msheet-bun-webview/` instead of MCP browser tooling. Use `Bun.WebView`, `tests/webview/smoke.test.ts`, and the bundled capture helper for repo-local browser checks.
+For local UI screenshots, visual feedback, or real-browser validation in this repo, prefer the repo-local `msheet-bun-webview` skill under `.codex/skills/msheet-bun-webview/` instead of MCP browser tooling. Use `Bun.WebView`, `apps/msheet/tests/webview/smoke.test.ts`, and the bundled capture helper for repo-local browser checks.
 
 ### Localization
 

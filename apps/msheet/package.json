@@ -1,0 +1,43 @@
+{
+  "name": "@msheet/app",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "build:report": "tsc -b && vite build --mode analyze",
+    "preview": "vite preview",
+    "test": "vitest run --exclude src/engine/formula/__tests__/parity/parity-debt.test.ts",
+    "test:formula": "vitest run src/engine/formula/__tests__ --exclude src/engine/formula/__tests__/parity/parity-debt.test.ts",
+    "test:formula:conformity": "vitest run src/engine/formula/__tests__/conformity-audit",
+    "test:formula:known-failures": "vitest run src/engine/formula/__tests__/parity/known-failures.test.ts",
+    "test:formula:parity-debt": "vitest run src/engine/formula/__tests__/parity/parity-debt.test.ts",
+    "bench:display-format": "vitest bench src/engine/__benchmarks__/display-format.bench.ts",
+    "bench:formula": "vitest bench src/engine/__benchmarks__/formula-recalc.bench.ts",
+    "bench:formula:large": "vitest bench src/engine/__benchmarks__/formula-recalc-large.bench.ts",
+    "bench:formula:hotspots": "vitest bench src/engine/__benchmarks__/function-hotspots.bench.ts",
+    "bench:formula:sweeps": "vitest bench src/engine/__benchmarks__/function-hotspots-sweep.bench.ts",
+    "test:webview": "bun test tests/webview/smoke.test.ts"
+  },
+  "dependencies": {
+    "@tabler/icons-react": "^3.41.1",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
+    "zustand": "^5.0.12"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.2.2",
+    "@testing-library/react": "^16.3.2",
+    "@testing-library/user-event": "^14.6.1",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.0.1",
+    "jsdom": "^29.0.2",
+    "rollup-plugin-visualizer": "^7.0.1",
+    "tailwindcss": "^4.2.2",
+    "typescript": "^6.0.2",
+    "vite": "^8.0.7",
+    "vitest": "^4.1.3"
+  }
+}

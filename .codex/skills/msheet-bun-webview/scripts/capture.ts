@@ -3,9 +3,10 @@
 import { mkdir } from "node:fs/promises";
 import { createServer } from "node:net";
 import { dirname, resolve } from "node:path";
-import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "../../../../src/engine/config";
+import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "../../../../apps/msheet/src/engine/config";
 
 const ROOT_DIR = resolve(import.meta.dir, "../../../../");
+const APP_DIR = resolve(ROOT_DIR, "apps/msheet");
 const HOST = "127.0.0.1";
 
 interface Options {
@@ -250,7 +251,7 @@ async function main(): Promise<void> {
       const port = new URL(url).port;
       devServer = Bun.spawn({
         cmd: ["bun", "x", "vite", "--host", HOST, "--port", port, "--strictPort"],
-        cwd: ROOT_DIR,
+        cwd: APP_DIR,
         stdout: "pipe",
         stderr: "pipe",
         env: {
