@@ -199,11 +199,14 @@ export type UiMessageKey =
   | "conditionalFormat.numberRules"
   | "conditionalFormat.textRules"
   | "conditionalFormat.dateRules"
+  | "conditionalFormat.specialRules"
+  | "conditionalFormat.visualRules"
   | "conditionalFormat.blankRules"
   | "conditionalFormat.errorRules"
   | "conditionalFormat.duplicateRules"
   | "conditionalFormat.rankedRules"
   | "conditionalFormat.averageRules"
+  | "conditionalFormat.rankedAverageRules"
   | "conditionalFormat.colorScaleRules"
   | "conditionalFormat.dataBarRules"
   | "conditionalFormat.formulaRules"
@@ -606,11 +609,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.numberRules": "Numbers",
     "conditionalFormat.textRules": "Text",
     "conditionalFormat.dateRules": "Dates",
+    "conditionalFormat.specialRules": "Cell state",
+    "conditionalFormat.visualRules": "Visual",
     "conditionalFormat.blankRules": "Empty cells",
     "conditionalFormat.errorRules": "Errors",
     "conditionalFormat.duplicateRules": "Duplicates",
     "conditionalFormat.rankedRules": "Top / bottom",
     "conditionalFormat.averageRules": "Average",
+    "conditionalFormat.rankedAverageRules": "Top / bottom & average",
     "conditionalFormat.colorScaleRules": "Color scales",
     "conditionalFormat.dataBarRules": "Data bars",
     "conditionalFormat.formulaRules": "Formula",
@@ -1010,11 +1016,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.numberRules": "Nombres",
     "conditionalFormat.textRules": "Texte",
     "conditionalFormat.dateRules": "Dates",
+    "conditionalFormat.specialRules": "Etat des cellules",
+    "conditionalFormat.visualRules": "Visuel",
     "conditionalFormat.blankRules": "Cellules vides",
     "conditionalFormat.errorRules": "Erreurs",
     "conditionalFormat.duplicateRules": "Doublons",
     "conditionalFormat.rankedRules": "Haut / bas",
     "conditionalFormat.averageRules": "Moyenne",
+    "conditionalFormat.rankedAverageRules": "Haut / bas et moyenne",
     "conditionalFormat.colorScaleRules": "Échelles de couleurs",
     "conditionalFormat.dataBarRules": "Barres de données",
     "conditionalFormat.formulaRules": "Formule",

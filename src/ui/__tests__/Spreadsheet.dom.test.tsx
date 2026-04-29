@@ -353,8 +353,18 @@ async function chooseConditionalFormatRule(
   panel: HTMLElement,
   label: string,
 ) {
-  await user.click(within(panel).getByRole("combobox", { name: "Condition" }));
-  await user.click(within(panel).getByRole("option", { name: label }));
+  const chooser = within(panel).getByTestId("conditional-format-rule-chooser");
+  let option = within(chooser).queryByRole("button", { name: label });
+  if (!option) {
+    const familyList = within(chooser).getByTestId("conditional-format-rule-family-list");
+    for (const familyButton of within(familyList).getAllByRole("button")) {
+      await user.click(familyButton);
+      option = within(chooser).queryByRole("button", { name: label });
+      if (option) break;
+    }
+  }
+  expect(option).toBeTruthy();
+  await user.click(option!);
 }
 
 async function setConditionalFormatColor(
@@ -4949,6 +4959,48 @@ describe("Spreadsheet DOM interactions", () => {
       expect(within(panel).getByText("Less than or equal to 6")).toBeTruthy();
       expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBeUndefined();
     });
+  });
+
+  it("shows conditional format rule families inline and scopes visible variants to the selected family", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      useSpreadsheetStore.getState().setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+
+    const chooser = within(panel).getByTestId("conditional-format-rule-chooser");
+    const familyList = within(chooser).getByTestId("conditional-format-rule-family-list");
+    expect(
+      Array.from(familyList.children).map((element) => element.getAttribute("aria-label")),
+    ).toEqual([
+      "Cell state",
+      "Visual",
+      "Top / bottom & average",
+      "Numbers",
+      "Text",
+      "Dates",
+      "Formula",
+    ]);
+    expect(within(chooser).getByRole("button", { name: "Greater than" })).toBeTruthy();
+    expect(within(chooser).queryByRole("button", { name: "Date is" })).toBeNull();
+
+    await user.click(within(familyList).getByRole("button", { name: "Dates" }));
+    expect(within(chooser).getByRole("button", { name: "Date is" })).toBeTruthy();
+    expect(within(chooser).queryByRole("button", { name: "Greater than" })).toBeNull();
+
+    await user.click(within(familyList).getByRole("button", { name: "Top / bottom & average" }));
+    expect(within(chooser).getByRole("button", { name: "Above average" })).toBeTruthy();
+    expect(within(chooser).getByRole("button", { name: "Top values" })).toBeTruthy();
+    expect(within(chooser).queryByRole("button", { name: "Date is" })).toBeNull();
+
+    await user.click(within(familyList).getByRole("button", { name: "Formula" }));
+    expect(within(chooser).getByRole("button", { name: "Custom formula is" })).toBeTruthy();
+    expect(within(chooser).queryByRole("button", { name: "Above average" })).toBeNull();
   });
 
   it("creates text and blank conditional formats from the side panel", async () => {
