@@ -207,6 +207,41 @@ async function clickCell(view: Bun.WebView, row: number, col: number): Promise<v
     })()`);
 }
 
+async function clickCellThroughHitTarget(view: Bun.WebView, row: number, col: number): Promise<void> {
+  await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-surface"]');
+      if (!(grid instanceof HTMLElement)) {
+        throw new Error("Missing grid surface");
+      }
+
+      const rect = grid.getBoundingClientRect();
+      const clientX = Math.round(rect.left + ${(col * DEFAULT_COL_WIDTH) + (DEFAULT_COL_WIDTH / 2)});
+      const clientY = Math.round(rect.top + ${(row * DEFAULT_ROW_HEIGHT) + (DEFAULT_ROW_HEIGHT / 2)});
+      const target = document.elementFromPoint(clientX, clientY);
+      if (!(target instanceof Element)) {
+        throw new Error(\`Missing hit target at \${clientX},\${clientY}\`);
+      }
+
+      const pointerInit = {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY,
+        button: 0,
+        buttons: 1,
+        pointerId: 1,
+        pointerType: "mouse",
+        isPrimary: true,
+      };
+
+      target.dispatchEvent(new PointerEvent("pointerdown", pointerInit));
+      document.dispatchEvent(new PointerEvent("pointerup", {
+        ...pointerInit,
+        buttons: 0,
+      }));
+    })()`);
+}
+
 async function setSelection(view: Bun.WebView, startRow: number, startCol: number, endRow: number, endCol: number): Promise<void> {
   await view.evaluate(`(async () => {
       const { useSpreadsheetStore } = await import("/src/store/spreadsheet-store.ts");
@@ -521,6 +556,58 @@ test("loads the spreadsheet and handles basic real-browser interactions", async 
     const screenshotPath = await captureFailure(view, "webview-smoke-failure");
     throw new Error(
       `Bun WebView smoke test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
+test("selects horizontally scrolled cells while the conditional format panel is open", async () => {
+  await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
+
+  await using view = new Bun.WebView({
+    width: 1287,
+    height: 945,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="grid-surface"]'))`,
+      "true",
+    );
+
+    await view.click('button[aria-label="Conditional formatting"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[role="complementary"][aria-label="Conditional formatting"]'))`,
+      "true",
+    );
+    await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) {
+        throw new Error('Missing grid root');
+      }
+
+      grid.scrollLeft = ${8 * DEFAULT_COL_WIDTH};
+      grid.dispatchEvent(new Event('scroll', { bubbles: true }));
+    })()`);
+    await waitForExpression(
+      view,
+      `(() => {
+        const grid = document.querySelector('[data-testid="grid-root"]');
+        return grid instanceof HTMLElement ? String(grid.scrollLeft) : '';
+      })()`,
+      String(8 * DEFAULT_COL_WIDTH),
+    );
+
+    await clickCellThroughHitTarget(view, 0, 13);
+    await waitForActiveCellLabel(view, "N1");
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-conditional-format-panel-hit-test-failure");
+    throw new Error(
+      `Bun WebView conditional format panel hit-test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
     );
   }
 }, 20_000);

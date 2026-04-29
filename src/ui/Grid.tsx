@@ -1287,7 +1287,7 @@ export function Grid() {
     <div
       ref={gridRef}
       data-testid="grid-root"
-      className="flex-1 overflow-auto outline-none relative select-none"
+      className="min-w-0 flex-1 overflow-auto outline-none relative select-none"
       tabIndex={0}
       onKeyDown={handleKeyDown}
       onCopy={handleCopy}
@@ -1349,7 +1349,7 @@ export function Grid() {
         </div>
         <div
           data-testid="grid-surface"
-          className="relative select-none"
+          className="relative shrink-0 select-none"
           onPointerDown={handlePointerDown}
           onDoubleClick={handleDoubleClick}
           onContextMenu={handleContextMenu}
