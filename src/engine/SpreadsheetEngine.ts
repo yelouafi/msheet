@@ -528,6 +528,45 @@ export class SpreadsheetEngine {
   }
 
   /**
+   * Duplicates a worksheet-level conditional format rule directly below the source rule.
+   */
+  duplicateConditionalFormatRule(sheetId: string, ruleId: string): string | null {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return null;
+
+    const existingRules = normalizeConditionalFormatRules(sheet.conditionalFormats);
+    const existingIndex = existingRules.findIndex((rule) => rule.id === ruleId);
+    if (existingIndex < 0) return null;
+
+    const id = this.nextConditionalFormatRuleId();
+    let duplicated = false;
+    this.updateDocument((document) => {
+      const targetSheet = document.sheets[sheetId];
+      if (!targetSheet) return;
+
+      const rules = normalizeConditionalFormatRules(targetSheet.conditionalFormats);
+      const index = rules.findIndex((rule) => rule.id === ruleId);
+      if (index < 0) return;
+
+      const sourceRule = rules[index];
+      const duplicateRule = normalizeConditionalFormatRule({
+        ...sourceRule,
+        id,
+        priority: index + 1,
+      });
+      if (!duplicateRule) return;
+
+      rules.splice(index + 1, 0, duplicateRule);
+      targetSheet.conditionalFormats = normalizeConditionalFormatRules(
+        rules.map((rule, priority) => ({ ...rule, priority })),
+      );
+      duplicated = true;
+    }, { recalc: false });
+
+    return duplicated ? id : null;
+  }
+
+  /**
    * Applies border edge patches without recalculating formulas.
    */
   patchBorderEdges(

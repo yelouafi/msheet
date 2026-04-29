@@ -105,6 +105,45 @@ describe("conditional formatting", () => {
     });
   });
 
+  it("applies text style fields from conditional format rules", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "8");
+    engine.setCellInput(sheetId, 1, 0, "4");
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+
+    expect(session.addGreaterThanConditionalFormatRule(5, {
+      bold: true,
+      italic: true,
+      underline: true,
+      strikethrough: true,
+      fontFamily: "Georgia, serif",
+      fontSize: 18,
+    })).toBe(true);
+
+    expect(effectiveFormat(engine, session, 0, 0)).toMatchObject({
+      bold: true,
+      italic: true,
+      underline: true,
+      strikethrough: true,
+      fontFamily: "Georgia, serif",
+      fontSize: 18,
+    });
+    expect(effectiveFormat(engine, session, 1, 0)?.bold).toBeUndefined();
+  });
+
+  it("rejects regular conditional format rules without output formatting", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "8");
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+
+    expect(session.addGreaterThanConditionalFormatRule(5, {})).toBe(false);
+    expect(engine.getState().sheets[sheetId].conditionalFormats ?? []).toEqual([]);
+  });
+
   it("keeps conditional formatting history-aware", () => {
     const { engine, session } = createHarness();
     const sheetId = activeSheetId(session);
@@ -119,6 +158,39 @@ describe("conditional formatting", () => {
     expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBeUndefined();
     session.redo();
     expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#fce8e6");
+  });
+
+  it("stops evaluating later matching rules when stop-if-true is set", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+    const range = [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }];
+
+    engine.setCellInput(sheetId, 0, 0, "9");
+
+    expect(session.addGreaterThanConditionalFormatRule(5, {
+      textColor: "#0b8043",
+    }, range)).toBe(true);
+    expect(session.addGreaterThanConditionalFormatRule(5, {
+      bgColor: "#fce8e6",
+    }, range, true)).toBe(true);
+
+    const topRuleId = engine.getState().sheets[sheetId].conditionalFormats?.[0]?.id;
+    if (!topRuleId) throw new Error("Expected rule id");
+
+    expect(engine.getState().sheets[sheetId].conditionalFormats?.[0]?.stopIfTrue).toBe(true);
+    expect(effectiveFormat(engine, session, 0, 0)).toMatchObject({
+      bgColor: "#fce8e6",
+    });
+    expect(effectiveFormat(engine, session, 0, 0)?.textColor).toBeUndefined();
+
+    expect(session.updateGreaterThanConditionalFormatRule(topRuleId, 5, {
+      bgColor: "#fce8e6",
+    }, range, false)).toBe(true);
+    expect(engine.getState().sheets[sheetId].conditionalFormats?.[0]?.stopIfTrue).toBeUndefined();
+    expect(effectiveFormat(engine, session, 0, 0)).toMatchObject({
+      bgColor: "#fce8e6",
+      textColor: "#0b8043",
+    });
   });
 
   it("evaluates cell-value comparison operators", () => {
@@ -1282,6 +1354,36 @@ describe("conditional formatting", () => {
       secondRuleId,
     ]);
     expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#d7f4df");
+  });
+
+  it("duplicates rules below the source rule with history", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "9");
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    expect(session.addGreaterThanConditionalFormatRule(5, {
+      bgColor: "#fce8e6",
+      italic: true,
+    }, undefined, true)).toBe(true);
+
+    const sourceRule = engine.getState().sheets[sheetId].conditionalFormats?.[0];
+    if (!sourceRule) throw new Error("Expected source rule");
+
+    expect(session.duplicateConditionalFormatRule(sourceRule.id)).toBe(true);
+    const rules = engine.getState().sheets[sheetId].conditionalFormats ?? [];
+    expect(rules).toHaveLength(2);
+    expect(rules[0].id).toBe(sourceRule.id);
+    expect(rules[1].id).not.toBe(sourceRule.id);
+    expect(rules[1].condition).toEqual(sourceRule.condition);
+    expect(rules[1].format).toEqual(sourceRule.format);
+    expect(rules[1].ranges).toEqual(sourceRule.ranges);
+    expect(rules[1].stopIfTrue).toBe(true);
+
+    session.undo();
+    expect(engine.getState().sheets[sheetId].conditionalFormats).toHaveLength(1);
+    session.redo();
+    expect(engine.getState().sheets[sheetId].conditionalFormats).toHaveLength(2);
   });
 
   it("adds and updates rules with explicit apply ranges", () => {

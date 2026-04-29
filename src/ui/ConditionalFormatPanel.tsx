@@ -49,12 +49,20 @@ import { normalizeNamedRangeKey } from "../engine/named-ranges";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   AddIcon,
+  BoldIcon,
   CheckIcon,
   ChevronDownIcon,
+  CopyIcon,
   DeleteIcon,
+  FillColorIcon,
+  ItalicIcon,
   MoveDownIcon,
   MoveUpIcon,
+  StrikethroughIcon,
+  TextColorIcon,
+  UnderlineIcon,
 } from "./icons";
+import { ColorPickerButton } from "./ColorPickerButton";
 import { useUiStrings } from "./ui-i18n";
 
 interface ConditionalFormatPanelProps {
@@ -184,6 +192,27 @@ const DATE_OPERATOR_OPTIONS: ConditionalFormatDateOperator[] = [
 const RULE_PICKER_LIST_ID = "conditional-format-rule-picker-list";
 const RULE_PICKER_GAP = 4;
 const RULE_PICKER_MAX_HEIGHT = 280;
+const REGULAR_RULE_UI_STYLE_KEYS = new Set<string>([
+  "bgColor",
+  "textColor",
+  "bold",
+  "italic",
+  "underline",
+  "strikethrough",
+]);
+
+function hasPreservedRegularStyleOutput(format: Partial<CellFormat> | undefined): boolean {
+  return Object.entries(format ?? {}).some(([key, value]) => (
+    value !== undefined && !REGULAR_RULE_UI_STYLE_KEYS.has(key)
+  ));
+}
+
+function hasExplicitFalseTextStyle(format: Partial<CellFormat> | undefined): boolean {
+  return format?.bold === false
+    || format?.italic === false
+    || format?.underline === false
+    || format?.strikethrough === false;
+}
 
 function isTwoValueOperator(
   operator: ConditionalFormatCellValueOperator,
@@ -540,9 +569,12 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   );
   const addConditionalFormatRule = useSpreadsheetStore((s) => s.addConditionalFormatRule);
   const updateConditionalFormatRule = useSpreadsheetStore((s) => s.updateConditionalFormatRule);
+  const duplicateConditionalFormatRule = useSpreadsheetStore((s) => s.duplicateConditionalFormatRule);
   const deleteConditionalFormatRule = useSpreadsheetStore((s) => s.deleteConditionalFormatRule);
   const moveConditionalFormatRule = useSpreadsheetStore((s) => s.moveConditionalFormatRule);
   const setConditionalFormatInputRefs = useSpreadsheetStore((s) => s.setConditionalFormatInputRefs);
+  const customColorsKey = useSpreadsheetStore((s) => s.customColors.join("\0"));
+  const rememberCustomColor = useSpreadsheetStore((s) => s.rememberCustomColor);
   const getCurrentSelectionRanges = () => useSpreadsheetStore.getState().selection.ranges;
   const getCurrentSelectionRangeText = () => formatRanges(getCurrentSelectionRanges());
   const [operator, setOperator] = useState<ConditionalFormatConditionOption>("greaterThan");
@@ -551,8 +583,13 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const [textValue, setTextValue] = useState("");
   const [formulaValue, setFormulaValue] = useState("=");
   const [dateValue, setDateValue] = useState(() => dateInputValueFromDate(new Date()));
-  const [fillColor, setFillColor] = useState(DEFAULT_FILL_COLOR);
-  const [textColor, setTextColor] = useState(DEFAULT_TEXT_COLOR);
+  const [fillColor, setFillColor] = useState<string | undefined>(DEFAULT_FILL_COLOR);
+  const [textColor, setTextColor] = useState<string | undefined>(DEFAULT_TEXT_COLOR);
+  const [styleBold, setStyleBold] = useState(false);
+  const [styleItalic, setStyleItalic] = useState(false);
+  const [styleUnderline, setStyleUnderline] = useState(false);
+  const [styleStrikethrough, setStyleStrikethrough] = useState(false);
+  const [stopIfTrue, setStopIfTrue] = useState(false);
   const [minColor, setMinColor] = useState(DEFAULT_COLOR_SCALE_MIN_COLOR);
   const [midColor, setMidColor] = useState(DEFAULT_COLOR_SCALE_MID_COLOR);
   const [maxColor, setMaxColor] = useState(DEFAULT_COLOR_SCALE_MAX_COLOR);
@@ -593,6 +630,10 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     target: ConditionalFormatReferenceTarget;
     state: FormulaReferenceEditState;
   } | null>(null);
+  const customColors = useMemo(
+    () => (customColorsKey === "" ? [] : customColorsKey.split("\0")),
+    [customColorsKey],
+  );
   const editingRule = formMode === "edit" && editingRuleId
     ? rules.find((rule) => rule.id === editingRuleId)
     : null;
@@ -608,6 +649,22 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const needsColorScale = operator === "colorScale";
   const needsDataBar = operator === "dataBar";
   const needsRankedValue = isRankedValueOperator(operator);
+  const editingRegularFormat = formMode === "edit"
+    && editingRule
+    && editingRule.condition.type !== "colorScale"
+    && editingRule.condition.type !== "dataBar"
+    ? editingRule.format
+    : undefined;
+  const regularStyleOutputInvalid = !needsColorScale
+    && !needsDataBar
+    && !fillColor
+    && !textColor
+    && !styleBold
+    && !styleItalic
+    && !styleUnderline
+    && !styleStrikethrough
+    && !hasExplicitFalseTextStyle(editingRegularFormat)
+    && !hasPreservedRegularStyleOutput(editingRegularFormat);
   const formulaDialectOptions = useMemo(
     () => ({ locale, functionLanguage, decimalSeparator }),
     [decimalSeparator, functionLanguage, locale],
@@ -645,6 +702,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     && !minStopInvalid
     && !midStopInvalid
     && !maxStopInvalid
+    && !regularStyleOutputInvalid
     && !rangeInvalid;
   const formTitle = formMode === "edit"
     ? t("conditionalFormat.editRule")
@@ -1015,6 +1073,11 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     formulaReferenceEditRef.current = null;
     setFillColor(DEFAULT_FILL_COLOR);
     setTextColor(DEFAULT_TEXT_COLOR);
+    setStyleBold(false);
+    setStyleItalic(false);
+    setStyleUnderline(false);
+    setStyleStrikethrough(false);
+    setStopIfTrue(false);
     setMinColor(DEFAULT_COLOR_SCALE_MIN_COLOR);
     setMidColor(DEFAULT_COLOR_SCALE_MID_COLOR);
     setMaxColor(DEFAULT_COLOR_SCALE_MAX_COLOR);
@@ -1782,8 +1845,50 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
           : dateInputValueFromDate(new Date()));
         break;
     }
-    setFillColor(rule.format.bgColor ?? DEFAULT_FILL_COLOR);
-    setTextColor(rule.format.textColor ?? DEFAULT_TEXT_COLOR);
+    setFillColor(rule.format.bgColor);
+    setTextColor(rule.format.textColor);
+    setStyleBold(rule.format.bold === true);
+    setStyleItalic(rule.format.italic === true);
+    setStyleUnderline(rule.format.underline === true);
+    setStyleStrikethrough(rule.format.strikethrough === true);
+    setStopIfTrue(rule.stopIfTrue === true);
+  };
+
+  const buildRegularRuleFormat = (): Partial<CellFormat> => {
+    const existingFormat = editingRegularFormat;
+    const format: Partial<CellFormat> = {
+      ...(existingFormat ?? {}),
+    };
+
+    if (fillColor) {
+      format.bgColor = fillColor;
+    } else {
+      delete format.bgColor;
+    }
+
+    if (textColor) {
+      format.textColor = textColor;
+    } else {
+      delete format.textColor;
+    }
+
+    if (styleBold) format.bold = true;
+    else if (existingFormat?.bold === false) format.bold = false;
+    else delete format.bold;
+
+    if (styleItalic) format.italic = true;
+    else if (existingFormat?.italic === false) format.italic = false;
+    else delete format.italic;
+
+    if (styleUnderline) format.underline = true;
+    else if (existingFormat?.underline === false) format.underline = false;
+    else delete format.underline;
+
+    if (styleStrikethrough) format.strikethrough = true;
+    else if (existingFormat?.strikethrough === false) format.strikethrough = false;
+    else delete format.strikethrough;
+
+    return format;
   };
 
   const submitRule = () => {
@@ -1794,10 +1899,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
       ? { bgColor: minColor }
       : condition.type === "dataBar"
         ? {}
-        : {
-            bgColor: fillColor,
-            textColor,
-          };
+        : buildRegularRuleFormat();
 
     if (formMode === "edit" && editingRuleId) {
       const updated = updateConditionalFormatRule(
@@ -1805,6 +1907,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         condition,
         format,
         parsedRanges,
+        stopIfTrue,
       );
       if (updated) {
         closeForm();
@@ -1812,7 +1915,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
       return;
     }
 
-    const added = addConditionalFormatRule(condition, format, parsedRanges);
+    const added = addConditionalFormatRule(condition, format, parsedRanges, stopIfTrue);
     if (added) {
       closeForm();
     }
@@ -1865,6 +1968,15 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                   range: formatRuleRanges(rule),
                 });
                 const selected = formMode === "edit" && editingRuleId === rule.id;
+                const textPreviewDecoration = [
+                  rule.format.underline ? "underline" : "",
+                  rule.format.strikethrough ? "line-through" : "",
+                ].filter(Boolean).join(" ") || undefined;
+                const hasTextPreview = rule.format.textColor
+                  || rule.format.bold
+                  || rule.format.italic
+                  || rule.format.underline
+                  || rule.format.strikethrough;
 
                 return (
                   <li
@@ -1930,10 +2042,15 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                                 aria-hidden="true"
                               />
                             ) : null}
-                            {rule.format.textColor ? (
+                            {hasTextPreview ? (
                               <span
-                                className="text-[12px] font-semibold leading-none"
-                                style={{ color: rule.format.textColor }}
+                                className="text-[12px] leading-none"
+                                style={{
+                                  color: rule.format.textColor ?? "#374151",
+                                  fontWeight: rule.format.bold ? 700 : 500,
+                                  fontStyle: rule.format.italic ? "italic" : undefined,
+                                  textDecorationLine: textPreviewDecoration,
+                                }}
                                 aria-hidden="true"
                               >
                                 A
@@ -1962,6 +2079,15 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                           title={t("conditionalFormat.moveRuleDownAction", { summary })}
                         >
                           <MoveDownIcon />
+                        </button>
+                        <button
+                          type="button"
+                          className="flex h-6 w-6 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100"
+                          onClick={() => duplicateConditionalFormatRule(rule.id)}
+                          aria-label={t("conditionalFormat.duplicateRuleAction", { summary })}
+                          title={t("conditionalFormat.duplicateRuleAction", { summary })}
+                        >
+                          <CopyIcon />
                         </button>
                         <button
                           type="button"
@@ -2512,42 +2638,144 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
               </>
             ) : (
               <>
-                <div className="grid grid-cols-2 gap-3">
-                  <label className="block">
-                    <span className="mb-1 block text-[13px] font-medium text-gray-700">
-                      {t("conditionalFormat.fillColor")}
-                    </span>
-                    <input
-                      type="color"
-                      className="h-[32px] w-full rounded-md border border-gray-300 bg-white px-1 py-1"
-                      value={fillColor}
-                      onFocus={clearReferenceTarget}
-                      onChange={(event) => setFillColor(event.target.value)}
-                      aria-label={t("conditionalFormat.fillColor")}
+                <div
+                  className="flex items-center gap-1"
+                  role="toolbar"
+                  aria-label={t("conditionalFormat.formatToolbar")}
+                >
+                  <div onFocus={clearReferenceTarget}>
+                    <ColorPickerButton
+                      title={t("conditionalFormat.fillColor")}
+                      menuLabel={t("toolbar.backgroundColorOptions")}
+                      getSwatchAriaLabel={(color) => t("toolbar.useBackgroundColor", { color })}
+                      moreColorsInputLabel={t("toolbar.backgroundColorMoreColors")}
+                      moreColorsLabel={t("toolbar.moreColors")}
+                      customColorsLabel={t("toolbar.customColors")}
+                      resetLabel={t("toolbar.reset")}
+                      moreColorsInputTestId="conditional-format-fill-color-more-input"
+                      color={fillColor}
+                      defaultColor={DEFAULT_FILL_COLOR}
+                      customColors={customColors}
+                      icon={<FillColorIcon color={fillColor} />}
+                      placement="top"
+                      onChange={setFillColor}
+                      onRememberCustomColor={rememberCustomColor}
                     />
-                  </label>
-                  <label className="block">
-                    <span className="mb-1 block text-[13px] font-medium text-gray-700">
-                      {t("conditionalFormat.textColor")}
-                    </span>
-                    <input
-                      type="color"
-                      className="h-[32px] w-full rounded-md border border-gray-300 bg-white px-1 py-1"
-                      value={textColor}
-                      onFocus={clearReferenceTarget}
-                      onChange={(event) => setTextColor(event.target.value)}
-                      aria-label={t("conditionalFormat.textColor")}
+                  </div>
+                  <div onFocus={clearReferenceTarget}>
+                    <ColorPickerButton
+                      title={t("conditionalFormat.textColor")}
+                      menuLabel={t("toolbar.textColorOptions")}
+                      getSwatchAriaLabel={(color) => t("toolbar.useTextColor", { color })}
+                      moreColorsInputLabel={t("toolbar.textColorMoreColors")}
+                      moreColorsLabel={t("toolbar.moreColors")}
+                      customColorsLabel={t("toolbar.customColors")}
+                      resetLabel={t("toolbar.reset")}
+                      moreColorsInputTestId="conditional-format-text-color-more-input"
+                      color={textColor}
+                      defaultColor={DEFAULT_TEXT_COLOR}
+                      customColors={customColors}
+                      icon={<TextColorIcon color={textColor} />}
+                      placement="top"
+                      onChange={setTextColor}
+                      onRememberCustomColor={rememberCustomColor}
                     />
-                  </label>
+                  </div>
+                  <div className="mx-1 h-6 w-px bg-gray-200" aria-hidden="true" />
+                  <button
+                    type="button"
+                    className={`flex h-[30px] w-[30px] items-center justify-center rounded-md border ${
+                      styleBold
+                        ? "border-blue-500 bg-blue-50 text-blue-700"
+                        : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+                    }`}
+                    onFocus={clearReferenceTarget}
+                    onClick={() => setStyleBold((value) => !value)}
+                    aria-label={t("conditionalFormat.bold")}
+                    aria-pressed={styleBold}
+                    title={t("conditionalFormat.bold")}
+                  >
+                    <BoldIcon />
+                  </button>
+                  <button
+                    type="button"
+                    className={`flex h-[30px] w-[30px] items-center justify-center rounded-md border ${
+                      styleItalic
+                        ? "border-blue-500 bg-blue-50 text-blue-700"
+                        : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+                    }`}
+                    onFocus={clearReferenceTarget}
+                    onClick={() => setStyleItalic((value) => !value)}
+                    aria-label={t("conditionalFormat.italic")}
+                    aria-pressed={styleItalic}
+                    title={t("conditionalFormat.italic")}
+                  >
+                    <ItalicIcon />
+                  </button>
+                  <button
+                    type="button"
+                    className={`flex h-[30px] w-[30px] items-center justify-center rounded-md border ${
+                      styleUnderline
+                        ? "border-blue-500 bg-blue-50 text-blue-700"
+                        : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+                    }`}
+                    onFocus={clearReferenceTarget}
+                    onClick={() => setStyleUnderline((value) => !value)}
+                    aria-label={t("conditionalFormat.underline")}
+                    aria-pressed={styleUnderline}
+                    title={t("conditionalFormat.underline")}
+                  >
+                    <UnderlineIcon />
+                  </button>
+                  <button
+                    type="button"
+                    className={`flex h-[30px] w-[30px] items-center justify-center rounded-md border ${
+                      styleStrikethrough
+                        ? "border-blue-500 bg-blue-50 text-blue-700"
+                        : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+                    }`}
+                    onFocus={clearReferenceTarget}
+                    onClick={() => setStyleStrikethrough((value) => !value)}
+                    aria-label={t("conditionalFormat.strikethrough")}
+                    aria-pressed={styleStrikethrough}
+                    title={t("conditionalFormat.strikethrough")}
+                  >
+                    <StrikethroughIcon />
+                  </button>
                 </div>
                 <div
                   className="rounded-md border border-gray-200 px-3 py-2 text-[13px] font-medium"
-                  style={{ backgroundColor: fillColor, color: textColor }}
+                  style={{
+                    backgroundColor: fillColor ?? "#ffffff",
+                    color: textColor ?? "#111827",
+                    fontWeight: styleBold ? 700 : 500,
+                    fontStyle: styleItalic ? "italic" : undefined,
+                    textDecorationLine: [
+                      styleUnderline ? "underline" : "",
+                      styleStrikethrough ? "line-through" : "",
+                    ].filter(Boolean).join(" ") || undefined,
+                  }}
                 >
                   {t("conditionalFormat.preview")}
                 </div>
+                {renderValidationError(
+                  "conditional-format-style-error",
+                  t("conditionalFormat.styleRequired"),
+                  regularStyleOutputInvalid,
+                )}
               </>
             )}
+            <label className="flex items-center gap-2 text-[13px] font-medium text-gray-700">
+              <input
+                type="checkbox"
+                className="h-4 w-4 rounded border-gray-300 text-blue-600"
+                checked={stopIfTrue}
+                onFocus={clearReferenceTarget}
+                onChange={(event) => setStopIfTrue(event.target.checked)}
+                aria-label={t("conditionalFormat.stopIfTrue")}
+              />
+              <span>{t("conditionalFormat.stopIfTrue")}</span>
+            </label>
           </div>
           <div className="flex justify-end gap-2 pt-5">
             <button

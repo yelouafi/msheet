@@ -359,35 +359,42 @@ export interface SpreadsheetStore {
     condition: ConditionalFormatCondition,
     format: Partial<CellFormat>,
     ranges?: SelectionRange[],
+    stopIfTrue?: boolean,
   ) => boolean;
   addCellValueConditionalFormatRule: (
     condition: ConditionalFormatCondition,
     format: Partial<CellFormat>,
     ranges?: SelectionRange[],
+    stopIfTrue?: boolean,
   ) => boolean;
   addGreaterThanConditionalFormatRule: (
     value: number,
     format: Partial<CellFormat>,
     ranges?: SelectionRange[],
+    stopIfTrue?: boolean,
   ) => boolean;
   updateConditionalFormatRule: (
     ruleId: string,
     condition: ConditionalFormatCondition,
     format: Partial<CellFormat>,
     ranges?: SelectionRange[],
+    stopIfTrue?: boolean,
   ) => boolean;
   updateCellValueConditionalFormatRule: (
     ruleId: string,
     condition: ConditionalFormatCondition,
     format: Partial<CellFormat>,
     ranges?: SelectionRange[],
+    stopIfTrue?: boolean,
   ) => boolean;
   updateGreaterThanConditionalFormatRule: (
     ruleId: string,
     value: number,
     format: Partial<CellFormat>,
     ranges?: SelectionRange[],
+    stopIfTrue?: boolean,
   ) => boolean;
+  duplicateConditionalFormatRule: (ruleId: string) => boolean;
   deleteConditionalFormatRule: (ruleId: string) => boolean;
   moveConditionalFormatRule: (ruleId: string, direction: "up" | "down") => boolean;
   setNextBorderColor: (color: string) => void;
@@ -824,47 +831,54 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
       session.formatSelectedCells(format);
       hideClipboardOverlay();
     },
-    addConditionalFormatRule: (condition, format, ranges) => {
-      const added = session.addConditionalFormatRule(condition, format, ranges);
+    addConditionalFormatRule: (condition, format, ranges, stopIfTrue) => {
+      const added = session.addConditionalFormatRule(condition, format, ranges, stopIfTrue);
       if (added) {
         hideClipboardOverlay();
       }
       return added;
     },
-    addCellValueConditionalFormatRule: (condition, format, ranges) => {
-      const added = session.addCellValueConditionalFormatRule(condition, format, ranges);
+    addCellValueConditionalFormatRule: (condition, format, ranges, stopIfTrue) => {
+      const added = session.addCellValueConditionalFormatRule(condition, format, ranges, stopIfTrue);
       if (added) {
         hideClipboardOverlay();
       }
       return added;
     },
-    addGreaterThanConditionalFormatRule: (value, format, ranges) => {
-      const added = session.addGreaterThanConditionalFormatRule(value, format, ranges);
+    addGreaterThanConditionalFormatRule: (value, format, ranges, stopIfTrue) => {
+      const added = session.addGreaterThanConditionalFormatRule(value, format, ranges, stopIfTrue);
       if (added) {
         hideClipboardOverlay();
       }
       return added;
     },
-    updateConditionalFormatRule: (ruleId, condition, format, ranges) => {
-      const updated = session.updateConditionalFormatRule(ruleId, condition, format, ranges);
+    updateConditionalFormatRule: (ruleId, condition, format, ranges, stopIfTrue) => {
+      const updated = session.updateConditionalFormatRule(ruleId, condition, format, ranges, stopIfTrue);
       if (updated) {
         hideClipboardOverlay();
       }
       return updated;
     },
-    updateCellValueConditionalFormatRule: (ruleId, condition, format, ranges) => {
-      const updated = session.updateCellValueConditionalFormatRule(ruleId, condition, format, ranges);
+    updateCellValueConditionalFormatRule: (ruleId, condition, format, ranges, stopIfTrue) => {
+      const updated = session.updateCellValueConditionalFormatRule(ruleId, condition, format, ranges, stopIfTrue);
       if (updated) {
         hideClipboardOverlay();
       }
       return updated;
     },
-    updateGreaterThanConditionalFormatRule: (ruleId, value, format, ranges) => {
-      const updated = session.updateGreaterThanConditionalFormatRule(ruleId, value, format, ranges);
+    updateGreaterThanConditionalFormatRule: (ruleId, value, format, ranges, stopIfTrue) => {
+      const updated = session.updateGreaterThanConditionalFormatRule(ruleId, value, format, ranges, stopIfTrue);
       if (updated) {
         hideClipboardOverlay();
       }
       return updated;
+    },
+    duplicateConditionalFormatRule: (ruleId) => {
+      const duplicated = session.duplicateConditionalFormatRule(ruleId);
+      if (duplicated) {
+        hideClipboardOverlay();
+      }
+      return duplicated;
     },
     deleteConditionalFormatRule: (ruleId) => {
       const deleted = session.deleteConditionalFormatRule(ruleId);

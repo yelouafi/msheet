@@ -205,6 +205,14 @@ export type UiMessageKey =
   | "conditionalFormat.rankModePercent"
   | "conditionalFormat.fillColor"
   | "conditionalFormat.textColor"
+  | "conditionalFormat.formatToolbar"
+  | "conditionalFormat.textStyle"
+  | "conditionalFormat.bold"
+  | "conditionalFormat.italic"
+  | "conditionalFormat.underline"
+  | "conditionalFormat.strikethrough"
+  | "conditionalFormat.styleRequired"
+  | "conditionalFormat.stopIfTrue"
   | "conditionalFormat.minColor"
   | "conditionalFormat.midColor"
   | "conditionalFormat.maxColor"
@@ -277,6 +285,7 @@ export type UiMessageKey =
   | "conditionalFormat.ruleSummary.tomorrow"
   | "conditionalFormat.rangeLabel"
   | "conditionalFormat.editRuleAction"
+  | "conditionalFormat.duplicateRuleAction"
   | "conditionalFormat.deleteRuleAction"
   | "conditionalFormat.moveRuleUpAction"
   | "conditionalFormat.moveRuleDownAction"
@@ -571,6 +580,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.rankModePercent": "%",
     "conditionalFormat.fillColor": "Fill color",
     "conditionalFormat.textColor": "Text color",
+    "conditionalFormat.formatToolbar": "Formatting",
+    "conditionalFormat.textStyle": "Text style",
+    "conditionalFormat.bold": "Bold",
+    "conditionalFormat.italic": "Italic",
+    "conditionalFormat.underline": "Underline",
+    "conditionalFormat.strikethrough": "Strikethrough",
+    "conditionalFormat.styleRequired": "Choose at least one style.",
+    "conditionalFormat.stopIfTrue": "Stop if true",
     "conditionalFormat.minColor": "Min color",
     "conditionalFormat.midColor": "Mid color",
     "conditionalFormat.maxColor": "Max color",
@@ -643,6 +660,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.ruleSummary.tomorrow": "Date is tomorrow",
     "conditionalFormat.rangeLabel": "Range {{range}}",
     "conditionalFormat.editRuleAction": "Edit rule {{summary}}",
+    "conditionalFormat.duplicateRuleAction": "Duplicate rule {{summary}}",
     "conditionalFormat.deleteRuleAction": "Delete rule {{summary}}",
     "conditionalFormat.moveRuleUpAction": "Move rule up {{summary}}",
     "conditionalFormat.moveRuleDownAction": "Move rule down {{summary}}",
@@ -934,6 +952,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.rankModePercent": "%",
     "conditionalFormat.fillColor": "Couleur de remplissage",
     "conditionalFormat.textColor": "Couleur du texte",
+    "conditionalFormat.formatToolbar": "Mise en forme",
+    "conditionalFormat.textStyle": "Style du texte",
+    "conditionalFormat.bold": "Gras",
+    "conditionalFormat.italic": "Italique",
+    "conditionalFormat.underline": "Souligner",
+    "conditionalFormat.strikethrough": "Barré",
+    "conditionalFormat.styleRequired": "Choisissez au moins un style.",
+    "conditionalFormat.stopIfTrue": "Arrêter si vrai",
     "conditionalFormat.minColor": "Couleur min.",
     "conditionalFormat.midColor": "Couleur milieu",
     "conditionalFormat.maxColor": "Couleur max.",
@@ -1006,6 +1032,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.ruleSummary.tomorrow": "La date est demain",
     "conditionalFormat.rangeLabel": "Plage {{range}}",
     "conditionalFormat.editRuleAction": "Modifier la règle {{summary}}",
+    "conditionalFormat.duplicateRuleAction": "Dupliquer la règle {{summary}}",
     "conditionalFormat.deleteRuleAction": "Supprimer la règle {{summary}}",
     "conditionalFormat.moveRuleUpAction": "Monter la règle {{summary}}",
     "conditionalFormat.moveRuleDownAction": "Descendre la règle {{summary}}",

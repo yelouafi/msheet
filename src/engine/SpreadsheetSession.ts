@@ -1601,6 +1601,7 @@ export class SpreadsheetSession {
     condition: ConditionalFormatCondition,
     format: Partial<CellFormat>,
     ranges: SelectionRange[] = this.state.selection.ranges,
+    stopIfTrue = false,
   ): boolean {
     if (this.state.editingCell) return false;
     if (!this.isValidConditionalFormatCondition(condition)) return false;
@@ -1614,6 +1615,7 @@ export class SpreadsheetSession {
     this.withDocumentHistory(() => {
       added = this.engine.addConditionalFormatRule(this.state.activeSheetId, {
         ranges: normalizedRanges,
+        ...(stopIfTrue ? { stopIfTrue: true } : {}),
         condition,
         format: normalizedFormat,
       }) !== null;
@@ -1628,9 +1630,10 @@ export class SpreadsheetSession {
     condition: ConditionalFormatCondition,
     format: Partial<CellFormat>,
     ranges: SelectionRange[] = this.state.selection.ranges,
+    stopIfTrue = false,
   ): boolean {
     if (condition.type !== "cellValue") return false;
-    return this.addConditionalFormatRule(condition, format, ranges);
+    return this.addConditionalFormatRule(condition, format, ranges, stopIfTrue);
   }
 
   /**
@@ -1640,6 +1643,7 @@ export class SpreadsheetSession {
     value: number,
     format: Partial<CellFormat>,
     ranges: SelectionRange[] = this.state.selection.ranges,
+    stopIfTrue = false,
   ): boolean {
     return this.addCellValueConditionalFormatRule(
       {
@@ -1649,6 +1653,7 @@ export class SpreadsheetSession {
       },
       format,
       ranges,
+      stopIfTrue,
     );
   }
 
@@ -1660,6 +1665,7 @@ export class SpreadsheetSession {
     condition: ConditionalFormatCondition,
     format: Partial<CellFormat>,
     ranges?: SelectionRange[],
+    stopIfTrue?: boolean,
   ): boolean {
     if (this.state.editingCell) return false;
     if (!this.isValidConditionalFormatCondition(condition)) return false;
@@ -1678,11 +1684,12 @@ export class SpreadsheetSession {
     );
     if (normalizedRanges.length === 0) return false;
 
+    const nextStopIfTrue = stopIfTrue ?? (existingRule.stopIfTrue === true);
     let updated = false;
     this.withDocumentHistory(() => {
       updated = this.engine.updateConditionalFormatRule(this.state.activeSheetId, ruleId, {
         ranges: normalizedRanges,
-        ...(existingRule.stopIfTrue ? { stopIfTrue: true } : {}),
+        ...(nextStopIfTrue ? { stopIfTrue: true } : {}),
         condition,
         format: normalizedFormat,
       });
@@ -1698,6 +1705,7 @@ export class SpreadsheetSession {
     condition: ConditionalFormatCondition,
     format: Partial<CellFormat>,
     ranges?: SelectionRange[],
+    stopIfTrue?: boolean,
   ): boolean {
     if (condition.type !== "cellValue") return false;
 
@@ -1705,7 +1713,7 @@ export class SpreadsheetSession {
     const existingRule = sheet?.conditionalFormats?.find((rule) => rule.id === ruleId);
     if (!existingRule || existingRule.condition.type !== "cellValue") return false;
 
-    return this.updateConditionalFormatRule(ruleId, condition, format, ranges);
+    return this.updateConditionalFormatRule(ruleId, condition, format, ranges, stopIfTrue);
   }
 
   /**
@@ -1716,6 +1724,7 @@ export class SpreadsheetSession {
     value: number,
     format: Partial<CellFormat>,
     ranges?: SelectionRange[],
+    stopIfTrue?: boolean,
   ): boolean {
     return this.updateCellValueConditionalFormatRule(
       ruleId,
@@ -1726,7 +1735,24 @@ export class SpreadsheetSession {
       },
       format,
       ranges,
+      stopIfTrue,
     );
+  }
+
+  /**
+   * Duplicates a conditional format rule on the active sheet.
+   */
+  duplicateConditionalFormatRule(ruleId: string): boolean {
+    if (this.state.editingCell) return false;
+
+    const sheet = this.engine.getSheet(this.state.activeSheetId);
+    if (!sheet?.conditionalFormats?.some((rule) => rule.id === ruleId)) return false;
+
+    let duplicated = false;
+    this.withDocumentHistory(() => {
+      duplicated = this.engine.duplicateConditionalFormatRule(this.state.activeSheetId, ruleId) !== null;
+    });
+    return duplicated;
   }
 
   /**
