@@ -209,6 +209,8 @@ export type UiMessageKey =
   | "conditionalFormat.midColor"
   | "conditionalFormat.maxColor"
   | "conditionalFormat.barColor"
+  | "conditionalFormat.negativeBarColor"
+  | "conditionalFormat.axisColor"
   | "conditionalFormat.showValue"
   | "conditionalFormat.minValue"
   | "conditionalFormat.midValue"
@@ -573,6 +575,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.midColor": "Mid color",
     "conditionalFormat.maxColor": "Max color",
     "conditionalFormat.barColor": "Bar color",
+    "conditionalFormat.negativeBarColor": "Negative color",
+    "conditionalFormat.axisColor": "Axis color",
     "conditionalFormat.showValue": "Show value",
     "conditionalFormat.minValue": "Min value",
     "conditionalFormat.midValue": "Midpoint value",
@@ -934,6 +938,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.midColor": "Couleur milieu",
     "conditionalFormat.maxColor": "Couleur max.",
     "conditionalFormat.barColor": "Couleur de la barre",
+    "conditionalFormat.negativeBarColor": "Couleur négative",
+    "conditionalFormat.axisColor": "Couleur de l'axe",
     "conditionalFormat.showValue": "Afficher la valeur",
     "conditionalFormat.minValue": "Valeur min.",
     "conditionalFormat.midValue": "Valeur milieu",

@@ -78,6 +78,17 @@ export const CellRenderer = memo(function CellRenderer({ row, col }: CellRendere
   const hasError = cell?.value && isError(cell.value);
   const dataBar = cell?.format?.dataBar;
   const displayText = dataBar?.showValue === false ? "" : display.text;
+  const dataBarSideRatio = dataBar
+    ? dataBar.direction === "negative"
+      ? dataBar.axisRatio
+      : 1 - dataBar.axisRatio
+    : 0;
+  const dataBarWidthRatio = dataBar ? dataBarSideRatio * dataBar.ratio : 0;
+  const dataBarLeftRatio = dataBar
+    ? dataBar.direction === "negative"
+      ? dataBar.axisRatio - dataBarWidthRatio
+      : dataBar.axisRatio
+    : 0;
 
   return (
     <div
@@ -96,17 +107,28 @@ export const CellRenderer = memo(function CellRenderer({ row, col }: CellRendere
         paddingBottom: `${CELL_PADDING_Y}px`,
       }}
     >
-      {dataBar && dataBar.ratio > 0 ? (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute top-[3px] z-0 h-[calc(100%-6px)]"
-          style={{
-            left: "2px",
-            width: `${dataBar.ratio * 100}%`,
-            maxWidth: "calc(100% - 4px)",
-            backgroundColor: dataBar.color,
-          }}
-        />
+      {dataBar ? (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-[2px] top-[3px] z-0 h-[calc(100%-6px)]">
+          {dataBarWidthRatio > 0 ? (
+            <div
+              className="absolute top-0 h-full"
+              style={{
+                left: `${dataBarLeftRatio * 100}%`,
+                width: `${dataBarWidthRatio * 100}%`,
+                backgroundColor: dataBar.color,
+              }}
+            />
+          ) : null}
+          {dataBar.axisRatio > 0 && dataBar.axisRatio < 1 ? (
+            <div
+              className="absolute top-0 h-full w-px"
+              style={{
+                left: `${dataBar.axisRatio * 100}%`,
+                backgroundColor: dataBar.axisColor,
+              }}
+            />
+          ) : null}
+        </div>
       ) : null}
       <div
         className="relative z-[1]"

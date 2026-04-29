@@ -324,7 +324,7 @@ function drawCellDataBar(
   scrollTop: number,
 ) {
   const dataBar = cell.dataBar;
-  if (!dataBar || dataBar.ratio <= 0) return;
+  if (!dataBar) return;
 
   const horizontalInset = 2;
   const verticalInset = 3;
@@ -332,13 +332,31 @@ function drawCellDataBar(
   const availableHeight = Math.max(0, cell.rect.height - (verticalInset * 2));
   if (availableWidth <= 0 || availableHeight <= 0) return;
 
-  ctx.fillStyle = dataBar.color;
-  ctx.fillRect(
-    cell.rect.left - scrollLeft + horizontalInset,
-    cell.rect.top - scrollTop + verticalInset,
-    Math.max(1, availableWidth * dataBar.ratio),
-    availableHeight,
-  );
+  const left = cell.rect.left - scrollLeft + horizontalInset;
+  const top = cell.rect.top - scrollTop + verticalInset;
+  const axisX = left + (availableWidth * dataBar.axisRatio);
+  if (dataBar.ratio > 0) {
+    const sideWidth = dataBar.direction === "negative"
+      ? availableWidth * dataBar.axisRatio
+      : availableWidth * (1 - dataBar.axisRatio);
+    const barWidth = Math.max(1, sideWidth * dataBar.ratio);
+    const barLeft = dataBar.direction === "negative"
+      ? axisX - barWidth
+      : axisX;
+
+    ctx.fillStyle = dataBar.color;
+    ctx.fillRect(
+      barLeft,
+      top,
+      barWidth,
+      availableHeight,
+    );
+  }
+
+  if (dataBar.axisRatio > 0 && dataBar.axisRatio < 1) {
+    ctx.fillStyle = dataBar.axisColor;
+    ctx.fillRect(axisX, top, 1, availableHeight);
+  }
 }
 
 function drawCellGrid(

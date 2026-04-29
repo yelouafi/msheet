@@ -103,6 +103,8 @@ const DEFAULT_COLOR_SCALE_MIN_COLOR = "#f8696b";
 const DEFAULT_COLOR_SCALE_MID_COLOR = "#ffeb84";
 const DEFAULT_COLOR_SCALE_MAX_COLOR = "#63be7b";
 const DEFAULT_DATA_BAR_COLOR = "#4f86f7";
+const DEFAULT_DATA_BAR_NEGATIVE_COLOR = "#ea4335";
+const DEFAULT_DATA_BAR_AXIS_COLOR = "#6b7280";
 const EMPTY_RULES: ConditionalFormatRule[] = [];
 const CELL_VALUE_OPERATOR_OPTIONS: ConditionalFormatCellValueOperator[] = [
   "greaterThan",
@@ -555,6 +557,8 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const [midColor, setMidColor] = useState(DEFAULT_COLOR_SCALE_MID_COLOR);
   const [maxColor, setMaxColor] = useState(DEFAULT_COLOR_SCALE_MAX_COLOR);
   const [dataBarColor, setDataBarColor] = useState(DEFAULT_DATA_BAR_COLOR);
+  const [dataBarNegativeColor, setDataBarNegativeColor] = useState(DEFAULT_DATA_BAR_NEGATIVE_COLOR);
+  const [dataBarAxisColor, setDataBarAxisColor] = useState(DEFAULT_DATA_BAR_AXIS_COLOR);
   const [dataBarShowValue, setDataBarShowValue] = useState(true);
   const [colorScaleStops, setColorScaleStops] = useState<"2" | "3">("2");
   const [minStopType, setMinStopType] = useState<ColorScaleStopType>("min");
@@ -1015,6 +1019,8 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     setMidColor(DEFAULT_COLOR_SCALE_MID_COLOR);
     setMaxColor(DEFAULT_COLOR_SCALE_MAX_COLOR);
     setDataBarColor(DEFAULT_DATA_BAR_COLOR);
+    setDataBarNegativeColor(DEFAULT_DATA_BAR_NEGATIVE_COLOR);
+    setDataBarAxisColor(DEFAULT_DATA_BAR_AXIS_COLOR);
     setDataBarShowValue(true);
     setColorScaleStops("2");
     setMinStopType("min");
@@ -1580,6 +1586,12 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         return {
           type: "dataBar",
           color: dataBarColor,
+          ...(dataBarNegativeColor === DEFAULT_DATA_BAR_NEGATIVE_COLOR
+            ? {}
+            : { negativeColor: dataBarNegativeColor }),
+          ...(dataBarAxisColor === DEFAULT_DATA_BAR_AXIS_COLOR
+            ? {}
+            : { axisColor: dataBarAxisColor }),
           ...(min.type === "min" ? {} : { min }),
           ...(max.type === "max" ? {} : { max }),
           ...(dataBarShowValue ? {} : { showValue: false }),
@@ -1646,6 +1658,8 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     setMidColor(DEFAULT_COLOR_SCALE_MID_COLOR);
     setMaxColor(DEFAULT_COLOR_SCALE_MAX_COLOR);
     setDataBarColor(DEFAULT_DATA_BAR_COLOR);
+    setDataBarNegativeColor(DEFAULT_DATA_BAR_NEGATIVE_COLOR);
+    setDataBarAxisColor(DEFAULT_DATA_BAR_AXIS_COLOR);
     setDataBarShowValue(true);
     setColorScaleStops("2");
     setMinStopType("min");
@@ -1723,6 +1737,8 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         setFormulaValue("=");
         setDateValue(dateInputValueFromDate(new Date()));
         setDataBarColor(rule.condition.color);
+        setDataBarNegativeColor(rule.condition.negativeColor ?? DEFAULT_DATA_BAR_NEGATIVE_COLOR);
+        setDataBarAxisColor(rule.condition.axisColor ?? DEFAULT_DATA_BAR_AXIS_COLOR);
         setDataBarShowValue(rule.condition.showValue !== false);
         setMinStopType(getColorScaleStopType(rule.condition.min, "min"));
         setMinStopValue(formatColorScaleStopValue(rule.condition.min));
@@ -1887,11 +1903,23 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                               />
                             ) : rule.condition.type === "dataBar" ? (
                               <span
-                                className="flex h-3.5 w-8 items-center rounded border border-gray-300 bg-white px-0.5"
+                                className="relative h-3.5 w-8 overflow-hidden rounded border border-gray-300 bg-white"
                                 aria-hidden="true"
                               >
                                 <span
-                                  className="block h-2 w-5 rounded-sm"
+                                  className="absolute left-0 top-0 h-full w-2.5"
+                                  style={{
+                                    backgroundColor: rule.condition.negativeColor ?? DEFAULT_DATA_BAR_NEGATIVE_COLOR,
+                                  }}
+                                />
+                                <span
+                                  className="absolute left-1/2 top-0 h-full w-px"
+                                  style={{
+                                    backgroundColor: rule.condition.axisColor ?? DEFAULT_DATA_BAR_AXIS_COLOR,
+                                  }}
+                                />
+                                <span
+                                  className="absolute left-1/2 top-0 h-full w-3.5"
                                   style={{ backgroundColor: rule.condition.color }}
                                 />
                               </span>
@@ -2409,7 +2437,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                     setMaxStopValue,
                   )}
                 </div>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-3 gap-2">
                   <label className="block">
                     <span className="mb-1 block text-[13px] font-medium text-gray-700">
                       {t("conditionalFormat.barColor")}
@@ -2423,22 +2451,56 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                       aria-label={t("conditionalFormat.barColor")}
                     />
                   </label>
-                  <label className="flex items-end gap-2 pb-1 text-[13px] font-medium text-gray-700">
+                  <label className="block">
+                    <span className="mb-1 block text-[13px] font-medium text-gray-700">
+                      {t("conditionalFormat.negativeBarColor")}
+                    </span>
                     <input
-                      type="checkbox"
-                      className="h-4 w-4 rounded border-gray-300 text-blue-600"
-                      checked={dataBarShowValue}
+                      type="color"
+                      className="h-[32px] w-full rounded-md border border-gray-300 bg-white px-1 py-1"
+                      value={dataBarNegativeColor}
                       onFocus={clearReferenceTarget}
-                      onChange={(event) => setDataBarShowValue(event.target.checked)}
+                      onChange={(event) => setDataBarNegativeColor(event.target.value)}
+                      aria-label={t("conditionalFormat.negativeBarColor")}
                     />
-                    <span>{t("conditionalFormat.showValue")}</span>
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-[13px] font-medium text-gray-700">
+                      {t("conditionalFormat.axisColor")}
+                    </span>
+                    <input
+                      type="color"
+                      className="h-[32px] w-full rounded-md border border-gray-300 bg-white px-1 py-1"
+                      value={dataBarAxisColor}
+                      onFocus={clearReferenceTarget}
+                      onChange={(event) => setDataBarAxisColor(event.target.value)}
+                      aria-label={t("conditionalFormat.axisColor")}
+                    />
                   </label>
                 </div>
+                <label className="flex items-center gap-2 text-[13px] font-medium text-gray-700">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 rounded border-gray-300 text-blue-600"
+                    checked={dataBarShowValue}
+                    onFocus={clearReferenceTarget}
+                    onChange={(event) => setDataBarShowValue(event.target.checked)}
+                  />
+                  <span>{t("conditionalFormat.showValue")}</span>
+                </label>
                 <div className="rounded-md border border-gray-200 bg-white px-2 py-2">
                   <div className="relative h-6 overflow-hidden rounded-sm border border-gray-200 bg-white">
                     <div
                       className="absolute left-0 top-0 h-full"
-                      style={{ width: "62%", backgroundColor: dataBarColor }}
+                      style={{ width: "36%", backgroundColor: dataBarNegativeColor }}
+                    />
+                    <div
+                      className="absolute left-1/2 top-0 h-full w-px"
+                      style={{ backgroundColor: dataBarAxisColor }}
+                    />
+                    <div
+                      className="absolute left-1/2 top-0 h-full"
+                      style={{ width: "42%", backgroundColor: dataBarColor }}
                     />
                     {dataBarShowValue ? (
                       <div className="relative z-[1] flex h-full items-center px-2 text-[13px] font-medium text-gray-900">

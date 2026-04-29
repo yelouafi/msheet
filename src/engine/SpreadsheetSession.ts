@@ -1903,6 +1903,8 @@ export class SpreadsheetSession {
           && !!normalizeDocumentColor(condition.maxColor);
       case "dataBar":
         return !!normalizeDocumentColor(condition.color)
+          && (condition.negativeColor === undefined || !!normalizeDocumentColor(condition.negativeColor))
+          && (condition.axisColor === undefined || !!normalizeDocumentColor(condition.axisColor))
           && this.isValidConditionalFormatDataBarStop(condition.min, new Set(["min"]))
           && this.isValidConditionalFormatDataBarStop(condition.max, new Set(["max"]));
       case "rankedValues":

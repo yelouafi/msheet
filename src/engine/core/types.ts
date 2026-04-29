@@ -154,6 +154,9 @@ export interface CellFormat {
 export interface CellFormatDataBar {
   color: string;
   ratio: number;
+  axisRatio: number;
+  axisColor: string;
+  direction: "positive" | "negative";
   showValue: boolean;
 }
 
@@ -254,6 +257,8 @@ export type ConditionalFormatCondition =
   | {
       type: "dataBar";
       color: string;
+      negativeColor?: string;
+      axisColor?: string;
       min?: ConditionalFormatDataBarStop;
       max?: ConditionalFormatDataBarStop;
       showValue?: boolean;

@@ -53,6 +53,9 @@ function areFormatsEqual(a?: CellFormat, b?: CellFormat): boolean {
     a?.displayFormatSource === b?.displayFormatSource &&
     a?.dataBar?.color === b?.dataBar?.color &&
     a?.dataBar?.ratio === b?.dataBar?.ratio &&
+    a?.dataBar?.axisRatio === b?.dataBar?.axisRatio &&
+    a?.dataBar?.axisColor === b?.dataBar?.axisColor &&
+    a?.dataBar?.direction === b?.dataBar?.direction &&
     a?.dataBar?.showValue === b?.dataBar?.showValue
   );
 }

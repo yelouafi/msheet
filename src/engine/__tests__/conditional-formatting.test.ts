@@ -765,7 +765,7 @@ describe("conditional formatting", () => {
     expect(effectiveFormat(engine, session, 4, 0)?.bgColor).toBe("#ffffff");
   });
 
-  it("evaluates data bar conditional format rules for positive numeric values", () => {
+  it("evaluates data bar conditional format rules with automatic stops", () => {
     const { engine, session } = createHarness();
     const sheetId = activeSheetId(session);
 
@@ -788,23 +788,46 @@ describe("conditional formatting", () => {
       color: "#4f86f7",
     });
     expect(rule?.format).toEqual({});
-    expect(effectiveFormat(engine, session, 0, 0)?.dataBar).toBeUndefined();
+    expect(effectiveFormat(engine, session, 0, 0)?.dataBar).toEqual({
+      color: "#4f86f7",
+      ratio: 0,
+      axisRatio: 1 / 6,
+      axisColor: "#6b7280",
+      direction: "positive",
+      showValue: true,
+    });
     expect(effectiveFormat(engine, session, 1, 0)?.dataBar).toEqual({
       color: "#4f86f7",
       ratio: 0.25,
+      axisRatio: 1 / 6,
+      axisColor: "#6b7280",
+      direction: "positive",
       showValue: true,
     });
     expect(effectiveFormat(engine, session, 2, 0)?.dataBar).toEqual({
       color: "#4f86f7",
       ratio: 0.5,
+      axisRatio: 1 / 6,
+      axisColor: "#6b7280",
+      direction: "positive",
       showValue: true,
     });
     expect(effectiveFormat(engine, session, 3, 0)?.dataBar).toEqual({
       color: "#4f86f7",
       ratio: 1,
+      axisRatio: 1 / 6,
+      axisColor: "#6b7280",
+      direction: "positive",
       showValue: true,
     });
-    expect(effectiveFormat(engine, session, 4, 0)?.dataBar).toBeUndefined();
+    expect(effectiveFormat(engine, session, 4, 0)?.dataBar).toEqual({
+      color: "#ea4335",
+      ratio: 1,
+      axisRatio: 1 / 6,
+      axisColor: "#6b7280",
+      direction: "negative",
+      showValue: true,
+    });
     expect(effectiveFormat(engine, session, 5, 0)?.dataBar).toBeUndefined();
   });
 
@@ -834,17 +857,88 @@ describe("conditional formatting", () => {
     expect(effectiveFormat(engine, session, 1, 0)?.dataBar).toEqual({
       color: "#34a853",
       ratio: 0,
+      axisRatio: 0,
+      axisColor: "#6b7280",
+      direction: "positive",
       showValue: false,
     });
     expect(effectiveFormat(engine, session, 2, 0)?.dataBar).toEqual({
       color: "#34a853",
       ratio: 0.5,
+      axisRatio: 0,
+      axisColor: "#6b7280",
+      direction: "positive",
       showValue: false,
     });
     expect(effectiveFormat(engine, session, 3, 0)?.dataBar).toEqual({
       color: "#34a853",
       ratio: 1,
+      axisRatio: 0,
+      axisColor: "#6b7280",
+      direction: "positive",
       showValue: false,
+    });
+  });
+
+  it("evaluates data bar rules with automatic zero axis and negative colors", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "-100");
+    engine.setCellInput(sheetId, 1, 0, "-50");
+    engine.setCellInput(sheetId, 2, 0, "0");
+    engine.setCellInput(sheetId, 3, 0, "50");
+    engine.setCellInput(sheetId, 4, 0, "100");
+    session.setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+
+    expect(session.addConditionalFormatRule(
+      {
+        type: "dataBar",
+        color: "#4f86f7",
+        negativeColor: "#fbbc04",
+        axisColor: "#111827",
+      },
+      {},
+    )).toBe(true);
+
+    const rule = engine.getState().sheets[sheetId].conditionalFormats?.[0];
+    expect(rule?.condition).toEqual({
+      type: "dataBar",
+      color: "#4f86f7",
+      negativeColor: "#fbbc04",
+      axisColor: "#111827",
+    });
+    expect(effectiveFormat(engine, session, 0, 0)?.dataBar).toEqual({
+      color: "#fbbc04",
+      ratio: 1,
+      axisRatio: 0.5,
+      axisColor: "#111827",
+      direction: "negative",
+      showValue: true,
+    });
+    expect(effectiveFormat(engine, session, 1, 0)?.dataBar).toEqual({
+      color: "#fbbc04",
+      ratio: 0.5,
+      axisRatio: 0.5,
+      axisColor: "#111827",
+      direction: "negative",
+      showValue: true,
+    });
+    expect(effectiveFormat(engine, session, 2, 0)?.dataBar).toEqual({
+      color: "#4f86f7",
+      ratio: 0,
+      axisRatio: 0.5,
+      axisColor: "#111827",
+      direction: "positive",
+      showValue: true,
+    });
+    expect(effectiveFormat(engine, session, 3, 0)?.dataBar).toEqual({
+      color: "#4f86f7",
+      ratio: 0.5,
+      axisRatio: 0.5,
+      axisColor: "#111827",
+      direction: "positive",
+      showValue: true,
     });
   });
 
@@ -873,6 +967,10 @@ describe("conditional formatting", () => {
     )).toBe(false);
     expect(session.addConditionalFormatRule(
       { type: "dataBar", color: "not-a-color" },
+      {},
+    )).toBe(false);
+    expect(session.addConditionalFormatRule(
+      { type: "dataBar", color: "#4f86f7", negativeColor: "not-a-color" },
       {},
     )).toBe(false);
     expect(engine.getState().sheets[sheetId].conditionalFormats ?? []).toEqual([]);

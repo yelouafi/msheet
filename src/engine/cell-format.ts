@@ -34,13 +34,20 @@ function normalizeDataBarFormat(dataBar: Partial<CellFormatDataBar> | undefined)
   if (!dataBar) return undefined;
 
   const color = dataBar.color?.trim();
+  const axisColor = dataBar.axisColor?.trim();
   const ratio = dataBar.ratio;
+  const axisRatio = dataBar.axisRatio;
   if (!color) return undefined;
+  if (!axisColor) return undefined;
   if (typeof ratio !== "number" || !Number.isFinite(ratio)) return undefined;
+  if (typeof axisRatio !== "number" || !Number.isFinite(axisRatio)) return undefined;
 
   return {
     color,
     ratio: Math.max(0, Math.min(1, ratio)),
+    axisRatio: Math.max(0, Math.min(1, axisRatio)),
+    axisColor,
+    direction: dataBar.direction === "negative" ? "negative" : "positive",
     showValue: dataBar.showValue !== false,
   };
 }

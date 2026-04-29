@@ -100,7 +100,11 @@ interface ConditionalFormatColorScaleStats {
 interface ConditionalFormatDataBarStats {
   min: number;
   max: number;
+  axisRatio: number;
 }
+
+const DEFAULT_DATA_BAR_NEGATIVE_COLOR = "#ea4335";
+const DEFAULT_DATA_BAR_AXIS_COLOR = "#6b7280";
 
 const CONDITIONAL_FORMAT_KEYS: Array<keyof CellFormat> = [
   "bold",
@@ -389,6 +393,8 @@ function cloneCondition(condition: ConditionalFormatCondition): ConditionalForma
       return {
         type: "dataBar",
         color: condition.color,
+        ...(condition.negativeColor ? { negativeColor: condition.negativeColor } : {}),
+        ...(condition.axisColor ? { axisColor: condition.axisColor } : {}),
         ...(condition.min ? { min: cloneDataBarStop(condition.min) } : {}),
         ...(condition.max ? { max: cloneDataBarStop(condition.max) } : {}),
         ...(condition.showValue === false ? { showValue: false } : {}),
@@ -513,12 +519,18 @@ function normalizeCondition(
     }
     case "dataBar": {
       const color = normalizeDocumentColor(condition.color);
+      const negativeColor = normalizeDocumentColor(condition.negativeColor);
+      const axisColor = normalizeDocumentColor(condition.axisColor);
       const min = normalizeDataBarStop(condition.min, "min");
       const max = normalizeDataBarStop(condition.max, "max");
+      if (condition.negativeColor !== undefined && !negativeColor) return null;
+      if (condition.axisColor !== undefined && !axisColor) return null;
       if (!color || !min || !max) return null;
       return {
         type: "dataBar",
         color,
+        ...(negativeColor && negativeColor !== DEFAULT_DATA_BAR_NEGATIVE_COLOR ? { negativeColor } : {}),
+        ...(axisColor && axisColor !== DEFAULT_DATA_BAR_AXIS_COLOR ? { axisColor } : {}),
         ...(min.type === "min" ? {} : { min }),
         ...(max.type === "max" ? {} : { max }),
         ...(condition.showValue === false ? { showValue: false } : {}),
@@ -739,6 +751,22 @@ function valueAtPercentile(sortedValues: number[], percentile: number): number |
   const upper = sortedValues[upperIndex];
   if (lower === undefined || upper === undefined) return null;
   return lower + ((upper - lower) * (rank - lowerIndex));
+}
+
+function getDataBarAxisRatio(min: number, max: number): number {
+  if (min >= 0) return 0;
+  if (max <= 0) return 1;
+  return ratioBetween(0, min, max);
+}
+
+function getDataBarRatio(value: number, min: number, max: number): number {
+  if (value < 0) {
+    if (min >= 0) return 0;
+    return ratioBetween(value, Math.min(0, max), min);
+  }
+
+  if (max <= 0) return 0;
+  return ratioBetween(value, Math.max(0, min), max);
 }
 
 function hexColorChannel(color: string, offset: number): number {
@@ -1071,7 +1099,7 @@ function getDataBarStats(
         visited.add(key);
 
         const numeric = cellValueToComparableNumber(sheet.cells[key]);
-        if (numeric === null || numeric <= 0) continue;
+        if (numeric === null) continue;
 
         values.push(numeric);
       }
@@ -1084,31 +1112,35 @@ function getDataBarStats(
   const max = values[values.length - 1];
   if (min !== undefined && max !== undefined) {
     const autoMin = Math.min(0, min);
-    const scaleMin = evaluateColorScaleStopValue(
+    const autoMax = Math.max(0, max);
+    const resolvedMin = evaluateColorScaleStopValue(
       rule.condition.min,
       "min",
       autoMin,
-      max,
+      autoMax,
       values,
       rule,
       sheet,
       options,
     );
-    const scaleMax = evaluateColorScaleStopValue(
+    const resolvedMax = evaluateColorScaleStopValue(
       rule.condition.max,
       "max",
       autoMin,
-      max,
+      autoMax,
       values,
       rule,
       sheet,
       options,
     );
 
-    if (scaleMin !== null && scaleMax !== null) {
+    if (resolvedMin !== null && resolvedMax !== null) {
+      const scaleMin = Math.min(resolvedMin, resolvedMax);
+      const scaleMax = Math.max(resolvedMin, resolvedMax);
       stats = {
         min: scaleMin,
         max: scaleMax,
+        axisRatio: getDataBarAxisRatio(scaleMin, scaleMax),
       };
     }
   }
@@ -1127,15 +1159,21 @@ function getDataBarPatch(
   if (!isCoordInConditionalFormatRule(rule, coord)) return undefined;
 
   const numeric = cellValueToComparableNumber(sheet.cells[cellKey(coord.row, coord.col)]);
-  if (numeric === null || numeric <= 0) return undefined;
+  if (numeric === null) return undefined;
 
   const stats = getDataBarStats(rule, sheet, options);
   if (!stats) return undefined;
 
+  const direction = numeric < 0 ? "negative" : "positive";
   return {
     dataBar: {
-      color: rule.condition.color,
-      ratio: ratioBetween(numeric, stats.min, stats.max),
+      color: direction === "negative"
+        ? (rule.condition.negativeColor ?? DEFAULT_DATA_BAR_NEGATIVE_COLOR)
+        : rule.condition.color,
+      ratio: getDataBarRatio(numeric, stats.min, stats.max),
+      axisRatio: stats.axisRatio,
+      axisColor: rule.condition.axisColor ?? DEFAULT_DATA_BAR_AXIS_COLOR,
+      direction,
       showValue: rule.condition.showValue !== false,
     },
   };
