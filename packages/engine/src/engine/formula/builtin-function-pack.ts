@@ -1,5 +1,6 @@
 import type { FormulaFunctionPack } from "./function-pack";
 import { BUILTIN_AGGREGATES_FUNCTION_PACK } from "./builtin-packs/aggregates";
+import { BUILTIN_ARRAY_FUNCTION_PACK } from "./builtin-packs/array";
 import { BUILTIN_ARRAY_REDUCERS_FUNCTION_PACK } from "./builtin-packs/array-reducers";
 import { BUILTIN_CONVERSION_FUNCTION_PACK } from "./builtin-packs/conversion";
 import { BUILTIN_DATABASE_FUNCTION_PACK } from "./builtin-packs/database";
@@ -22,6 +23,7 @@ export const BUILTIN_FORMULA_FUNCTION_PACKS: readonly FormulaFunctionPack[] = [
   BUILTIN_DATE_FUNCTION_PACK,
   BUILTIN_FORMATTING_FUNCTION_PACK,
   BUILTIN_INFORMATION_FUNCTION_PACK,
+  BUILTIN_ARRAY_FUNCTION_PACK,
   BUILTIN_LOOKUP_FUNCTION_PACK,
   BUILTIN_LOGICAL_FUNCTION_PACK,
   BUILTIN_TEXT_FUNCTION_PACK,

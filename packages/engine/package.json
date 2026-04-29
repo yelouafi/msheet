@@ -20,6 +20,8 @@
   "dependencies": {
     "@msheet/core": "1.0.0",
     "@msheet/formula": "1.0.0",
+    "@msheet/formula-pack-array": "1.0.0",
+    "@msheet/formula-pack-lookup": "1.0.0",
     "@msheet/formula-pack-math": "1.0.0"
   },
   "devDependencies": {

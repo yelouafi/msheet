@@ -76,14 +76,6 @@ export const EN_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleBundle = {
     "forecast": { parseNames: ["FORECAST.LINEAR"] },
     "gamma.dist": { parseNames: ["GAMMADIST"] },
     "gamma.inv": { parseNames: ["GAMMAINV"] },
-    "hlookup": {
-      parameters: {
-        lookup_value: "lookup_value",
-        table_array: "table_array",
-        row_index_num: "row_index_num",
-        range_lookup: "range_lookup",
-      },
-    },
     "if": {
       parameters: {
         logical_test: "logical_test",
@@ -103,21 +95,7 @@ export const EN_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleBundle = {
         value_if_na: "value_if_na",
       },
     },
-    "index": {
-      parameters: {
-        array: "array",
-        row_num: "row_num",
-        column_num: "column_num",
-      },
-    },
     "lognorm.inv": { parseNames: ["LOGINV"] },
-    "match": {
-      parameters: {
-        lookup_value: "lookup_value",
-        lookup_array: "lookup_array",
-        match_type: "match_type",
-      },
-    },
     "not": {
       parameters: {
         logical: "logical",
@@ -166,33 +144,7 @@ export const EN_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleBundle = {
     "today": { parameters: {} },
     "var_p": { parseNames: ["VARP"] },
     "var_s": { parseNames: ["VAR"] },
-    "vlookup": {
-      parameters: {
-        lookup_value: "lookup_value",
-        table_array: "table_array",
-        col_index_num: "col_index_num",
-        range_lookup: "range_lookup",
-      },
-    },
     "weibull.dist": { parseNames: ["WEIBULL"] },
-    "xlookup": {
-      parameters: {
-        lookup_value: "lookup_value",
-        lookup_array: "lookup_array",
-        return_array: "return_array",
-        if_not_found: "if_not_found",
-        match_mode: "match_mode",
-        search_mode: "search_mode",
-      },
-    },
-    "xmatch": {
-      parameters: {
-        lookup_value: "lookup_value",
-        lookup_array: "lookup_array",
-        match_mode: "match_mode",
-        search_mode: "search_mode",
-      },
-    },
     "z.test": { parseNames: ["ZTEST"] },
   },
 };

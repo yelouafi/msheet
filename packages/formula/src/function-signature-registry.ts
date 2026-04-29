@@ -84,13 +84,6 @@ const AGGREGATE_FUNCTION_OPTIONS: readonly FormulaFunctionSignatureParameterOpti
 ];
 
 export const CORE_FUNCTION_SIGNATURES_BY_ID: Readonly<Record<string, FormulaFunctionSignature>> = {
-  address: signature([
-    required("row_num"),
-    required("col_num"),
-    optional("abs_num"),
-    optional("a1"),
-    optional("sheet_text"),
-  ]),
   aggregate: signature([
     { id: "function_num", options: AGGREGATE_FUNCTION_OPTIONS },
     required("options"),
@@ -136,12 +129,6 @@ export const CORE_FUNCTION_SIGNATURES_BY_ID: Readonly<Record<string, FormulaFunc
   exact: signature([required("text1"), required("text2")]),
   false: signature([]),
   find: signature([required("find_text"), required("within_text"), optional("start_num")]),
-  hlookup: signature([
-    required("lookup_value"),
-    required("table_array"),
-    required("row_index_num"),
-    optional("range_lookup"),
-  ]),
   hour: signature([required("serial_number")]),
   if: signature([required("logical_test"), required("value_if_true"), optional("value_if_false")]),
   ifs: signature(
@@ -155,10 +142,8 @@ export const CORE_FUNCTION_SIGNATURES_BY_ID: Readonly<Record<string, FormulaFunc
   ),
   iferror: signature([required("value"), required("value_if_error")]),
   ifna: signature([required("value"), required("value_if_na")]),
-  index: signature([required("array"), required("row_num"), optional("column_num")]),
   large: signature([required("array"), required("k")]),
   minute: signature([required("serial_number")]),
-  match: signature([required("lookup_value"), required("lookup_array"), optional("match_type")]),
   max: signature([required("number1"), optional("number2")], 1),
   maxa: signature([required("value1"), optional("value2")], 1),
   maxifs: signature(
@@ -240,12 +225,6 @@ export const CORE_FUNCTION_SIGNATURES_BY_ID: Readonly<Record<string, FormulaFunc
   today: signature([]),
   true: signature([]),
   value: signature([required("text")]),
-  vlookup: signature([
-    required("lookup_value"),
-    required("table_array"),
-    required("col_index_num"),
-    optional("range_lookup"),
-  ]),
   weekday: signature([required("serial_number"), optional("return_type")]),
   weeknum: signature([required("serial_number"), optional("return_type")]),
   workday: signature([required("start_date"), required("days"), optional("holidays")]),
@@ -254,20 +233,6 @@ export const CORE_FUNCTION_SIGNATURES_BY_ID: Readonly<Record<string, FormulaFunc
     required("days"),
     optional("weekend"),
     optional("holidays"),
-  ]),
-  xlookup: signature([
-    required("lookup_value"),
-    required("lookup_array"),
-    required("return_array"),
-    optional("if_not_found"),
-    optional("match_mode"),
-    optional("search_mode"),
-  ]),
-  xmatch: signature([
-    required("lookup_value"),
-    required("lookup_array"),
-    optional("match_mode"),
-    optional("search_mode"),
   ]),
   xor: signature([required("logical1"), optional("logical2")], 1),
   year: signature([required("serial_number")]),

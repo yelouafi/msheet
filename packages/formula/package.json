@@ -9,6 +9,7 @@
     "./ast": "./src/ast.ts",
     "./builtin-packs/shared": "./src/builtin-packs/shared.ts",
     "./coercion": "./src/coercion.ts",
+    "./dialect": "./src/dialect.ts",
     "./eval-context": "./src/eval-context.ts",
     "./formula-locale": "./src/formula-locale.ts",
     "./function-definition": "./src/function-definition.ts",
@@ -20,9 +21,14 @@
     "./function-pack": "./src/function-pack.ts",
     "./function-registry": "./src/function-registry.ts",
     "./function-runner": "./src/function-runner.ts",
+    "./lambda": "./src/lambda.ts",
+    "./localization": "./src/localization.ts",
+    "./parser": "./src/parser.ts",
     "./function-signature-synthesis": "./src/function-signature-synthesis.ts",
     "./function-signature-registry": "./src/function-signature-registry.ts",
     "./reference-value": "./src/reference-value.ts",
+    "./tokenizer": "./src/tokenizer.ts",
+    "./tokens": "./src/tokens.ts",
     "./package.json": "./package.json"
   },
   "scripts": {

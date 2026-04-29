@@ -44,7 +44,7 @@ describe("builtin function packs", () => {
     ]);
   });
 
-  it("keeps lookup pack locale aliases self-contained", () => {
+  it("keeps lookup pack locale aliases and signatures self-contained", () => {
     const registry = createFormulaFunctionRegistry(
       [getBuiltinPack("builtin-lookup")],
       { includeBuiltin: false },
@@ -53,6 +53,33 @@ describe("builtin function packs", () => {
     expect(registry.resolveFunctionDefinition("HLOOKUP")?.id).toBe("hlookup");
     expect(registry.resolveFunctionDefinition("RECHERCHEH")?.id).toBe("hlookup");
     expect(registry.getLocalizedFunctionName("hlookup", "fr")).toBe("RECHERCHEH");
+    expect(registry.getFunctionDefinition("hlookup")?.signature?.parameters).toEqual([
+      { id: "lookup_value" },
+      { id: "table_array" },
+      { id: "row_index_num" },
+      { id: "range_lookup", optional: true },
+    ]);
+  });
+
+  it("keeps array pack signatures self-contained", () => {
+    const registry = createFormulaFunctionRegistry(
+      [getBuiltinPack("builtin-array")],
+      { includeBuiltin: false },
+    );
+
+    expect(registry.getFunctionDefinition("sort")?.signature?.parameters).toEqual([
+      { id: "array" },
+      { id: "sort_index", optional: true },
+      { id: "sort_order", optional: true },
+      { id: "by_col", optional: true },
+    ]);
+    expect(registry.getFunctionDefinition("hstack")?.signature).toEqual({
+      parameters: [
+        { id: "array1" },
+        { id: "array2", optional: true },
+      ],
+      repeatableParameterStart: 1,
+    });
   });
 
   it("keeps math pack locale aliases self-contained", () => {
