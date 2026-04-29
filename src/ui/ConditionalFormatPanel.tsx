@@ -2287,7 +2287,8 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
             ) : null}
           </div>
           <div className="space-y-3">
-            <label className="block">
+            <div className="space-y-3 rounded-md border border-gray-200 bg-gray-50/60 px-3 py-3">
+              <label className="block">
               <span className="mb-1 block text-[13px] font-medium text-gray-700">
                 {t("conditionalFormat.applyToRange")}
               </span>
@@ -2581,6 +2582,8 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                 ) : null}
               </div>
             </div>
+            </div>
+            <div className="space-y-3 rounded-md border border-blue-100 bg-blue-50/45 px-3 py-3 shadow-[inset_3px_0_0_rgba(59,130,246,0.28)]">
             {needsColorScale ? (
               <>
                 <div
@@ -2923,6 +2926,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                 )}
               </>
             )}
+            </div>
             <label className="flex items-center gap-2 text-[13px] font-medium text-gray-700">
               <input
                 type="checkbox"
