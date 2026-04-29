@@ -1,0 +1,36 @@
+{
+  "name": "@msheet/formula",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./array-lifting": "./src/array-lifting.ts",
+    "./ast": "./src/ast.ts",
+    "./builtin-packs/shared": "./src/builtin-packs/shared.ts",
+    "./coercion": "./src/coercion.ts",
+    "./eval-context": "./src/eval-context.ts",
+    "./formula-locale": "./src/formula-locale.ts",
+    "./function-definition": "./src/function-definition.ts",
+    "./function-groups/shared": "./src/function-groups/shared.ts",
+    "./function-locale-bundle": "./src/function-locale-bundle.ts",
+    "./function-locales": "./src/function-locales/index.ts",
+    "./function-locales/en": "./src/function-locales/en.ts",
+    "./function-locales/fr": "./src/function-locales/fr.ts",
+    "./function-pack": "./src/function-pack.ts",
+    "./function-registry": "./src/function-registry.ts",
+    "./function-runner": "./src/function-runner.ts",
+    "./function-signature-registry": "./src/function-signature-registry.ts",
+    "./reference-value": "./src/reference-value.ts",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@msheet/core": "1.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.2"
+  }
+}

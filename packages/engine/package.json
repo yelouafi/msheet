@@ -18,7 +18,9 @@
     "test:formula:parity-debt": "vitest run src/engine/formula/__tests__/parity/parity-debt.test.ts"
   },
   "dependencies": {
-    "@msheet/core": "1.0.0"
+    "@msheet/core": "1.0.0",
+    "@msheet/formula": "1.0.0",
+    "@msheet/formula-pack-math": "1.0.0"
   },
   "devDependencies": {
     "typescript": "^6.0.2",

@@ -2,7 +2,7 @@ import type { ASTNode } from "./ast";
 import type { CellRef } from "@msheet/core/types";
 import type { CellValue } from "@msheet/core/types";
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
-import type { FormulaFunctionRegistry } from "./function-registry";
+import type { EvalContext } from "@msheet/formula/eval-context";
 import { getFunctionDefinition } from "./functions";
 import { executeFormulaFunction } from "./function-runner";
 import { liftBinary } from "./array-lifting";
@@ -12,36 +12,13 @@ import {
   coerceScalarToText,
   coerceToNumeric,
 } from "./coercion";
-import type { NumericBackend } from "@msheet/core/numeric";
-import type { DateOrderPreference } from "@msheet/core/temporal";
 import {
   createArrayValue,
   createReferenceValue,
   isReferenceValue,
   type FormulaResult,
 } from "./reference-value";
-
-export interface EvalContext {
-  getCellValue(sheet: string, row: number, col: number): CellValue;
-  getRangeValues(sheet: string, startRow: number, startCol: number, endRow: number, endCol: number): CellValue[][];
-  getCellInput?(sheet: string, row: number, col: number): string | null;
-  isRowFiltered?(sheet: string, row: number): boolean;
-  isRowManuallyHidden?(sheet: string, row: number): boolean;
-  currentSheet: string;
-  currentCell?: {
-    row: number;
-    col: number;
-  };
-  numeric: NumericBackend;
-  locale?: string;
-  dateOrderPreference?: DateOrderPreference;
-  decimalSeparator?: string;
-  thousandsSeparator?: string;
-  now?: Date;
-  names?: Record<string, FormulaResult>;
-  resolveDefinedName?: (name: string) => FormulaResult | undefined;
-  functionRegistry?: FormulaFunctionRegistry;
-}
+export type { EvalContext } from "@msheet/formula/eval-context";
 
 function createReferenceFromCellRef(
   ref: CellRef,

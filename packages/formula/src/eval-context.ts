@@ -1,0 +1,33 @@
+import type { CellValue } from "@msheet/core/types";
+import type { NumericBackend } from "@msheet/core/numeric";
+import type { DateOrderPreference } from "@msheet/core/temporal";
+import type { FormulaFunctionRegistry } from "./function-registry";
+import type { FormulaResult } from "./reference-value";
+
+export interface EvalContext {
+  getCellValue(sheet: string, row: number, col: number): CellValue;
+  getRangeValues(
+    sheet: string,
+    startRow: number,
+    startCol: number,
+    endRow: number,
+    endCol: number,
+  ): CellValue[][];
+  getCellInput?(sheet: string, row: number, col: number): string | null;
+  isRowFiltered?(sheet: string, row: number): boolean;
+  isRowManuallyHidden?(sheet: string, row: number): boolean;
+  currentSheet: string;
+  currentCell?: {
+    row: number;
+    col: number;
+  };
+  numeric: NumericBackend;
+  locale?: string;
+  dateOrderPreference?: DateOrderPreference;
+  decimalSeparator?: string;
+  thousandsSeparator?: string;
+  now?: Date;
+  names?: Record<string, FormulaResult>;
+  resolveDefinedName?: (name: string) => FormulaResult | undefined;
+  functionRegistry?: FormulaFunctionRegistry;
+}

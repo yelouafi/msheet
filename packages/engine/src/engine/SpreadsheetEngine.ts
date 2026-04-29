@@ -55,6 +55,7 @@ import {
   isFormulaInput,
 } from "./formula/input";
 import {
+  createFormulaFunctionRegistry,
   FormulaFunctionRegistry,
 } from "./formula/function-registry";
 import type { FormulaFunctionPack } from "./formula/function-pack";
@@ -269,7 +270,7 @@ export class SpreadsheetEngine {
     this.decimalSeparator = normalizeSeparatorSetting(options.decimalSeparator);
     this.thousandsSeparator = normalizeSeparatorSetting(options.thousandsSeparator);
     this.currencySymbol = normalizeCurrencySetting(options.currencySymbol);
-    this.formulaFunctionRegistry = new FormulaFunctionRegistry(
+    this.formulaFunctionRegistry = createFormulaFunctionRegistry(
       options.formulaFunctionPacks ?? [],
       {
         includeBuiltin: options.includeBuiltinFormulaFunctionPacks !== false,
