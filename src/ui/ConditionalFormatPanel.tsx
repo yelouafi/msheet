@@ -45,6 +45,7 @@ import {
   formatTemporalInput,
   getSerialDateParts,
 } from "../engine/temporal";
+import { doBoundsIntersect, normalizeBounds } from "../engine/merge-model";
 import { normalizeNamedRangeKey } from "../engine/named-ranges";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
@@ -70,6 +71,7 @@ interface ConditionalFormatPanelProps {
 }
 
 type ConditionalFormatFormMode = "new" | "edit" | null;
+type ConditionalFormatRuleScope = "worksheet" | "selection";
 type ConditionalFormatConditionOption =
   | ConditionalFormatCellValueOperator
   | ConditionalFormatDateOperator
@@ -212,6 +214,21 @@ function hasExplicitFalseTextStyle(format: Partial<CellFormat> | undefined): boo
     || format?.italic === false
     || format?.underline === false
     || format?.strikethrough === false;
+}
+
+function conditionalFormatRulesIntersectRanges(
+  rules: ConditionalFormatRule[],
+  ranges: SelectionRange[],
+): boolean {
+  if (rules.length === 0 || ranges.length === 0) return false;
+
+  const bounds = ranges.map((range) => normalizeBounds(range));
+  return rules.some((rule) => (
+    rule.ranges.some((range) => {
+      const ruleBounds = normalizeBounds(range);
+      return bounds.some((selectionBounds) => doBoundsIntersect(ruleBounds, selectionBounds));
+    })
+  ));
 }
 
 function isTwoValueOperator(
@@ -564,13 +581,15 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const sheetOrder = useSpreadsheetStore((s) => s.sheetOrder);
   const sheets = useSpreadsheetStore((s) => s.sheets);
   const namedRanges = useSpreadsheetStore((s) => s.namedRanges);
-  const rules = useSpreadsheetStore(
+  const allRules = useSpreadsheetStore(
     (s) => s.sheets[s.activeSheetId]?.conditionalFormats ?? EMPTY_RULES,
   );
   const addConditionalFormatRule = useSpreadsheetStore((s) => s.addConditionalFormatRule);
   const updateConditionalFormatRule = useSpreadsheetStore((s) => s.updateConditionalFormatRule);
   const duplicateConditionalFormatRule = useSpreadsheetStore((s) => s.duplicateConditionalFormatRule);
   const deleteConditionalFormatRule = useSpreadsheetStore((s) => s.deleteConditionalFormatRule);
+  const clearSelectedConditionalFormatRules = useSpreadsheetStore((s) => s.clearSelectedConditionalFormatRules);
+  const clearAllConditionalFormatRules = useSpreadsheetStore((s) => s.clearAllConditionalFormatRules);
   const moveConditionalFormatRule = useSpreadsheetStore((s) => s.moveConditionalFormatRule);
   const setConditionalFormatInputRefs = useSpreadsheetStore((s) => s.setConditionalFormatInputRefs);
   const customColorsKey = useSpreadsheetStore((s) => s.customColors.join("\0"));
@@ -609,6 +628,13 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const [rangeText, setRangeText] = useState(getCurrentSelectionRangeText);
   const [formMode, setFormMode] = useState<ConditionalFormatFormMode>(null);
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
+  const [ruleScope, setRuleScope] = useState<ConditionalFormatRuleScope>("worksheet");
+  const [ruleScopeSelectionRanges, setRuleScopeSelectionRanges] = useState<SelectionRange[]>(getCurrentSelectionRanges);
+  const [rulesMenuOpen, setRulesMenuOpen] = useState(false);
+  const [rulesMenuAvailability, setRulesMenuAvailability] = useState({
+    clearSelected: false,
+    clearAll: false,
+  });
   const [rulePickerOpen, setRulePickerOpen] = useState(false);
   const [rulePickerPosition, setRulePickerPosition] = useState<{
     top: number;
@@ -619,6 +645,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const [activeReferenceTarget, setActiveReferenceTarget] =
     useState<ConditionalFormatReferenceTarget | null>(null);
   const inputRefs = useRef<Partial<Record<ConditionalFormatReferenceTarget, HTMLInputElement>>>({});
+  const rulesMenuRef = useRef<HTMLDivElement | null>(null);
   const rulePickerRef = useRef<HTMLDivElement | null>(null);
   const rulePickerButtonRef = useRef<HTMLButtonElement | null>(null);
   const inputSelectionRef = useRef<Partial<Record<
@@ -634,8 +661,14 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     () => (customColorsKey === "" ? [] : customColorsKey.split("\0")),
     [customColorsKey],
   );
+  const visibleRules = useMemo(
+    () => (ruleScope === "worksheet"
+      ? allRules
+      : allRules.filter((rule) => conditionalFormatRulesIntersectRanges([rule], ruleScopeSelectionRanges))),
+    [allRules, ruleScope, ruleScopeSelectionRanges],
+  );
   const editingRule = formMode === "edit" && editingRuleId
-    ? rules.find((rule) => rule.id === editingRuleId)
+    ? allRules.find((rule) => rule.id === editingRuleId)
     : null;
   const parsedRanges = useMemo(
     () => parseRangeText(rangeText, config),
@@ -959,6 +992,16 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   }, [setConditionalFormatInputRefs]);
 
   useEffect(() => {
+    if (ruleScope !== "selection") return undefined;
+
+    setRuleScopeSelectionRanges(getCurrentSelectionRanges());
+    return useSpreadsheetStore.subscribe((state, previousState) => {
+      if (state.selection.ranges === previousState.selection.ranges) return;
+      setRuleScopeSelectionRanges(state.selection.ranges);
+    });
+  }, [ruleScope]);
+
+  useEffect(() => {
     if (!formMode || !activeReferenceTarget) return undefined;
 
     return useSpreadsheetStore.subscribe((state, previousState) => {
@@ -1059,6 +1102,26 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     };
   }, [rulePickerOpen]);
 
+  useEffect(() => {
+    if (!rulesMenuOpen) return undefined;
+
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target;
+      if (target instanceof Node && rulesMenuRef.current?.contains(target)) return;
+      setRulesMenuOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setRulesMenuOpen(false);
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [rulesMenuOpen]);
+
   const resetFormFields = () => {
     setEditingRuleId(null);
     setOperator("greaterThan");
@@ -1096,6 +1159,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     setRankedMode("count");
     setRulePickerOpen(false);
     setRulePickerPosition(null);
+    setRulesMenuOpen(false);
   };
 
   const openNewForm = () => {
@@ -1106,6 +1170,39 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const closeForm = () => {
     setFormMode(null);
     resetFormFields();
+  };
+
+  const refreshRulesMenuAvailability = () => {
+    const state = useSpreadsheetStore.getState();
+    const currentRules = state.sheets[state.activeSheetId]?.conditionalFormats ?? [];
+    setRulesMenuAvailability({
+      clearSelected: conditionalFormatRulesIntersectRanges(currentRules, state.selection.ranges),
+      clearAll: currentRules.length > 0,
+    });
+  };
+
+  const toggleRulesMenu = () => {
+    if (rulesMenuOpen) {
+      setRulesMenuOpen(false);
+      return;
+    }
+
+    refreshRulesMenuAvailability();
+    setRulesMenuOpen(true);
+  };
+
+  const handleClearSelectedRules = () => {
+    if (!rulesMenuAvailability.clearSelected) return;
+    clearSelectedConditionalFormatRules();
+    setRulesMenuOpen(false);
+  };
+
+  const handleClearAllRules = () => {
+    if (!rulesMenuAvailability.clearAll) return;
+    setRulesMenuOpen(false);
+    if (!window.confirm(t("conditionalFormat.clearAllRulesConfirm"))) return;
+    const cleared = clearAllConditionalFormatRules();
+    if (cleared) closeForm();
   };
 
   const selectRuleOperator = (nextOperator: ConditionalFormatConditionOption) => {
@@ -1942,32 +2039,93 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
       </div>
       <div className="flex flex-1 flex-col overflow-y-auto">
         <section className="px-4 py-4">
-          <div className="mb-2 flex items-center justify-between">
-            <h3 className="text-[13px] font-semibold text-gray-800">
-              {t("conditionalFormat.rules")}
-            </h3>
-            <button
-              type="button"
-              className="flex h-7 w-7 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100"
-              onClick={openNewForm}
-              aria-label={t("conditionalFormat.newRule")}
-              title={t("conditionalFormat.newRule")}
-            >
-              <AddIcon />
-            </button>
-          </div>
-          {rules.length === 0 ? (
-            <div className="rounded-md border border-dashed border-gray-300 px-3 py-5 text-center text-[13px] text-gray-500">
-              {t("conditionalFormat.noRules")}
-            </div>
-          ) : (
-            <ol className="space-y-1.5">
-              {rules.map((rule, index) => {
-                const summary = getRuleSummary(rule);
-                const rangeLabel = t("conditionalFormat.rangeLabel", {
-                  range: formatRuleRanges(rule),
-                });
-                const selected = formMode === "edit" && editingRuleId === rule.id;
+	          <div className="mb-2 flex items-center justify-between">
+	            <h3 className="text-[13px] font-semibold text-gray-800">
+	              {t("conditionalFormat.rules")}
+	            </h3>
+	            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                className="flex h-7 w-7 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100"
+                onClick={openNewForm}
+                aria-label={t("conditionalFormat.newRule")}
+                title={t("conditionalFormat.newRule")}
+              >
+                <AddIcon />
+              </button>
+              <div ref={rulesMenuRef} className="relative">
+                <button
+	                  type="button"
+	                  className="flex h-7 w-7 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100 disabled:cursor-not-allowed disabled:text-gray-300"
+	                  onClick={toggleRulesMenu}
+	                  disabled={allRules.length === 0}
+	                  aria-label={t("conditionalFormat.ruleActions")}
+	                  title={t("conditionalFormat.ruleActions")}
+                  aria-haspopup="menu"
+                  aria-expanded={rulesMenuOpen}
+                >
+                  <ChevronDownIcon className={rulesMenuOpen ? "rotate-180" : ""} />
+                </button>
+                {rulesMenuOpen ? (
+                  <div
+                    role="menu"
+                    aria-label={t("conditionalFormat.ruleActions")}
+                    className="absolute right-0 top-full z-40 mt-1 w-[220px] rounded-md border border-gray-200 bg-white p-1 shadow-lg"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="flex w-full items-center rounded px-2 py-1.5 text-left text-[12px] text-gray-700 hover:bg-gray-100 disabled:cursor-not-allowed disabled:text-gray-300 disabled:hover:bg-transparent"
+                      disabled={!rulesMenuAvailability.clearSelected}
+                      onClick={handleClearSelectedRules}
+                    >
+                      {t("conditionalFormat.clearSelectedRules")}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="flex w-full items-center rounded px-2 py-1.5 text-left text-[12px] text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:text-gray-300 disabled:hover:bg-transparent"
+                      disabled={!rulesMenuAvailability.clearAll}
+                      onClick={handleClearAllRules}
+                    >
+                      {t("conditionalFormat.clearAllRules")}
+                    </button>
+                  </div>
+                ) : null}
+	              </div>
+	            </div>
+	          </div>
+	          <select
+	            className="mb-3 h-8 w-full rounded-md border border-gray-300 bg-white px-2 text-[13px] text-gray-800"
+	            value={ruleScope}
+	            onChange={(event) => {
+	              const nextScope = event.target.value === "selection" ? "selection" : "worksheet";
+	              if (nextScope === "selection") {
+	                setRuleScopeSelectionRanges(getCurrentSelectionRanges());
+	              }
+	              setRuleScope(nextScope);
+	              setRulesMenuOpen(false);
+	            }}
+	            aria-label={t("conditionalFormat.ruleScope")}
+	          >
+	            <option value="selection">{t("conditionalFormat.ruleScopeSelection")}</option>
+	            <option value="worksheet">{t("conditionalFormat.ruleScopeWorksheet")}</option>
+	          </select>
+	          {visibleRules.length === 0 ? (
+	            <div className="rounded-md border border-dashed border-gray-300 px-3 py-5 text-center text-[13px] text-gray-500">
+	              {allRules.length === 0
+	                ? t("conditionalFormat.noRules")
+	                : t("conditionalFormat.noRulesForSelection")}
+	            </div>
+	          ) : (
+	            <ol className="space-y-1.5">
+	              {visibleRules.map((rule) => {
+	                const summary = getRuleSummary(rule);
+	                const rangeLabel = t("conditionalFormat.rangeLabel", {
+	                  range: formatRuleRanges(rule),
+	                });
+	                const ruleIndex = allRules.findIndex((candidate) => candidate.id === rule.id);
+	                const selected = formMode === "edit" && editingRuleId === rule.id;
                 const textPreviewDecoration = [
                   rule.format.underline ? "underline" : "",
                   rule.format.strikethrough ? "line-through" : "",
@@ -2061,20 +2219,20 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                       </button>
                       <div className="flex shrink-0 items-center gap-0.5">
                         <button
-                          type="button"
-                          className="flex h-6 w-6 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100 disabled:cursor-not-allowed disabled:text-gray-300"
-                          onClick={() => moveConditionalFormatRule(rule.id, "up")}
-                          disabled={index === 0}
+	                          type="button"
+	                          className="flex h-6 w-6 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100 disabled:cursor-not-allowed disabled:text-gray-300"
+	                          onClick={() => moveConditionalFormatRule(rule.id, "up")}
+	                          disabled={ruleIndex <= 0}
                           aria-label={t("conditionalFormat.moveRuleUpAction", { summary })}
                           title={t("conditionalFormat.moveRuleUpAction", { summary })}
                         >
                           <MoveUpIcon />
                         </button>
                         <button
-                          type="button"
-                          className="flex h-6 w-6 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100 disabled:cursor-not-allowed disabled:text-gray-300"
-                          onClick={() => moveConditionalFormatRule(rule.id, "down")}
-                          disabled={index === rules.length - 1}
+	                          type="button"
+	                          className="flex h-6 w-6 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100 disabled:cursor-not-allowed disabled:text-gray-300"
+	                          onClick={() => moveConditionalFormatRule(rule.id, "down")}
+	                          disabled={ruleIndex < 0 || ruleIndex === allRules.length - 1}
                           aria-label={t("conditionalFormat.moveRuleDownAction", { summary })}
                           title={t("conditionalFormat.moveRuleDownAction", { summary })}
                         >

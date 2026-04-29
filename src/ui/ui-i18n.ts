@@ -240,9 +240,13 @@ export type UiMessageKey =
   | "conditionalFormat.cancel"
   | "conditionalFormat.apply"
   | "conditionalFormat.rules"
+  | "conditionalFormat.ruleScope"
+  | "conditionalFormat.ruleScopeSelection"
+  | "conditionalFormat.ruleScopeWorksheet"
   | "conditionalFormat.newRule"
   | "conditionalFormat.editRule"
   | "conditionalFormat.noRules"
+  | "conditionalFormat.noRulesForSelection"
   | "conditionalFormat.addRule"
   | "conditionalFormat.saveRule"
   | "conditionalFormat.cancelEdit"
@@ -289,6 +293,10 @@ export type UiMessageKey =
   | "conditionalFormat.deleteRuleAction"
   | "conditionalFormat.moveRuleUpAction"
   | "conditionalFormat.moveRuleDownAction"
+  | "conditionalFormat.ruleActions"
+  | "conditionalFormat.clearSelectedRules"
+  | "conditionalFormat.clearAllRules"
+  | "conditionalFormat.clearAllRulesConfirm"
   | "sheet.add"
   | "sheet.deleteConfirm"
   | "autocomplete.function"
@@ -615,9 +623,13 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.cancel": "Cancel",
     "conditionalFormat.apply": "Apply",
     "conditionalFormat.rules": "Rules",
+    "conditionalFormat.ruleScope": "Show formatting rules for",
+    "conditionalFormat.ruleScopeSelection": "Current selection",
+    "conditionalFormat.ruleScopeWorksheet": "This worksheet",
     "conditionalFormat.newRule": "New rule",
     "conditionalFormat.editRule": "Edit rule",
     "conditionalFormat.noRules": "No conditional format rules",
+    "conditionalFormat.noRulesForSelection": "No conditional format rules for the current selection",
     "conditionalFormat.addRule": "Add rule",
     "conditionalFormat.saveRule": "Save rule",
     "conditionalFormat.cancelEdit": "Cancel edit",
@@ -664,6 +676,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.deleteRuleAction": "Delete rule {{summary}}",
     "conditionalFormat.moveRuleUpAction": "Move rule up {{summary}}",
     "conditionalFormat.moveRuleDownAction": "Move rule down {{summary}}",
+    "conditionalFormat.ruleActions": "Rule actions",
+    "conditionalFormat.clearSelectedRules": "Clear rules from selected range",
+    "conditionalFormat.clearAllRules": "Clear all rules on this sheet",
+    "conditionalFormat.clearAllRulesConfirm": "Clear all conditional format rules on this sheet?",
     "sheet.add": "Add sheet",
     "sheet.deleteConfirm": "Delete \"{{name}}\"?",
     "autocomplete.function": "Function",
@@ -987,9 +1003,13 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.cancel": "Annuler",
     "conditionalFormat.apply": "Appliquer",
     "conditionalFormat.rules": "Règles",
+    "conditionalFormat.ruleScope": "Afficher les règles de mise en forme pour",
+    "conditionalFormat.ruleScopeSelection": "Sélection actuelle",
+    "conditionalFormat.ruleScopeWorksheet": "Cette feuille",
     "conditionalFormat.newRule": "Nouvelle règle",
     "conditionalFormat.editRule": "Modifier la règle",
     "conditionalFormat.noRules": "Aucune règle de mise en forme conditionnelle",
+    "conditionalFormat.noRulesForSelection": "Aucune règle de mise en forme conditionnelle pour la sélection actuelle",
     "conditionalFormat.addRule": "Ajouter une règle",
     "conditionalFormat.saveRule": "Enregistrer la règle",
     "conditionalFormat.cancelEdit": "Annuler la modification",
@@ -1036,6 +1056,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.deleteRuleAction": "Supprimer la règle {{summary}}",
     "conditionalFormat.moveRuleUpAction": "Monter la règle {{summary}}",
     "conditionalFormat.moveRuleDownAction": "Descendre la règle {{summary}}",
+    "conditionalFormat.ruleActions": "Actions sur les règles",
+    "conditionalFormat.clearSelectedRules": "Effacer les règles de la plage sélectionnée",
+    "conditionalFormat.clearAllRules": "Effacer toutes les règles de cette feuille",
+    "conditionalFormat.clearAllRulesConfirm": "Effacer toutes les règles de mise en forme conditionnelle de cette feuille ?",
     "sheet.add": "Ajouter une feuille",
     "sheet.deleteConfirm": "Supprimer \"{{name}}\" ?",
     "autocomplete.function": "Fonction",

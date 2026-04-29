@@ -1434,6 +1434,100 @@ describe("conditional formatting", () => {
     expect(engine.getState().sheets[sheetId].conditionalFormats ?? []).toEqual([]);
   });
 
+  it("clears selected conditional format rules with history", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "9");
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    expect(session.addGreaterThanConditionalFormatRule(5, { bgColor: "#fce8e6" })).toBe(true);
+    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#fce8e6");
+
+    expect(session.clearSelectedConditionalFormatRules()).toBe(true);
+    expect(engine.getState().sheets[sheetId].conditionalFormats ?? []).toEqual([]);
+    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBeUndefined();
+
+    session.undo();
+    expect(engine.getState().sheets[sheetId].conditionalFormats).toHaveLength(1);
+    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#fce8e6");
+  });
+
+  it("trims conditional format ranges around a partially cleared selection", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    for (let row = 0; row < 3; row += 1) {
+      for (let col = 0; col < 3; col += 1) {
+        engine.setCellInput(sheetId, row, col, "9");
+      }
+    }
+
+    expect(session.addGreaterThanConditionalFormatRule(
+      5,
+      { bgColor: "#fce8e6" },
+      [{ start: { row: 0, col: 0 }, end: { row: 2, col: 2 } }],
+    )).toBe(true);
+
+    session.setSelection({ row: 1, col: 1 }, { row: 1, col: 1 });
+    expect(session.clearSelectedConditionalFormatRules()).toBe(true);
+
+    expect(engine.getState().sheets[sheetId].conditionalFormats?.[0]?.ranges).toEqual([
+      { start: { row: 0, col: 0 }, end: { row: 0, col: 2 } },
+      { start: { row: 2, col: 0 }, end: { row: 2, col: 2 } },
+      { start: { row: 1, col: 0 }, end: { row: 1, col: 0 } },
+      { start: { row: 1, col: 2 }, end: { row: 1, col: 2 } },
+    ]);
+    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#fce8e6");
+    expect(effectiveFormat(engine, session, 1, 1)?.bgColor).toBeUndefined();
+    expect(effectiveFormat(engine, session, 2, 2)?.bgColor).toBe("#fce8e6");
+  });
+
+  it("clears only overlapping ranges from a multi-range conditional format rule", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "9");
+    engine.setCellInput(sheetId, 1, 0, "9");
+    engine.setCellInput(sheetId, 0, 2, "9");
+    engine.setCellInput(sheetId, 1, 2, "9");
+
+    expect(session.addGreaterThanConditionalFormatRule(
+      5,
+      { bgColor: "#fce8e6" },
+      [
+        { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } },
+        { start: { row: 0, col: 2 }, end: { row: 1, col: 2 } },
+      ],
+    )).toBe(true);
+
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    expect(session.clearSelectedConditionalFormatRules()).toBe(true);
+
+    expect(engine.getState().sheets[sheetId].conditionalFormats?.[0]?.ranges).toEqual([
+      { start: { row: 0, col: 2 }, end: { row: 1, col: 2 } },
+    ]);
+    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBeUndefined();
+    expect(effectiveFormat(engine, session, 0, 2)?.bgColor).toBe("#fce8e6");
+  });
+
+  it("clears all conditional format rules on the active sheet", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "9");
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    expect(session.addGreaterThanConditionalFormatRule(5, { bgColor: "#fce8e6" })).toBe(true);
+    expect(session.addGreaterThanConditionalFormatRule(3, { textColor: "#0b8043" })).toBe(true);
+
+    expect(session.clearAllConditionalFormatRules()).toBe(true);
+    expect(engine.getState().sheets[sheetId].conditionalFormats ?? []).toEqual([]);
+    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBeUndefined();
+    expect(effectiveFormat(engine, session, 0, 0)?.textColor).toBeUndefined();
+
+    session.undo();
+    expect(engine.getState().sheets[sheetId].conditionalFormats).toHaveLength(2);
+  });
+
   it("persists and restores conditional formatting rules", () => {
     let saved: PersistedState | undefined;
     const persistence: PersistenceAdapter = {

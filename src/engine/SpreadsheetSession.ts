@@ -94,6 +94,7 @@ import {
   type TemporalInputKind,
 } from "./temporal";
 import {
+  doBoundsIntersect,
   getMergeBounds,
   normalizeBounds,
   type MergeSelectionMode,
@@ -1772,6 +1773,42 @@ export class SpreadsheetSession {
   }
 
   /**
+   * Clears conditional format rule coverage from the current selection.
+   */
+  clearSelectedConditionalFormatRules(): boolean {
+    if (this.state.editingCell) return false;
+
+    const normalizedRanges = this.normalizeConditionalFormatRanges(this.state.selection.ranges);
+    if (normalizedRanges.length === 0) return false;
+    if (!this.conditionalFormatRulesIntersectRanges(normalizedRanges)) return false;
+
+    let cleared = false;
+    this.withDocumentHistory(() => {
+      cleared = this.engine.clearConditionalFormatRulesInRanges(
+        this.state.activeSheetId,
+        normalizedRanges,
+      );
+    });
+    return cleared;
+  }
+
+  /**
+   * Clears every conditional format rule on the active sheet.
+   */
+  clearAllConditionalFormatRules(): boolean {
+    if (this.state.editingCell) return false;
+
+    const sheet = this.engine.getSheet(this.state.activeSheetId);
+    if (!sheet?.conditionalFormats?.length) return false;
+
+    let cleared = false;
+    this.withDocumentHistory(() => {
+      cleared = this.engine.clearConditionalFormatRules(this.state.activeSheetId);
+    });
+    return cleared;
+  }
+
+  /**
    * Moves a conditional format rule up or down in active-sheet priority order.
    */
   moveConditionalFormatRule(ruleId: string, direction: "up" | "down"): boolean {
@@ -1808,6 +1845,19 @@ export class SpreadsheetSession {
     }
 
     return normalizedRanges;
+  }
+
+  private conditionalFormatRulesIntersectRanges(ranges: SelectionRange[]): boolean {
+    const sheet = this.engine.getSheet(this.state.activeSheetId);
+    if (!sheet?.conditionalFormats?.length) return false;
+
+    const clearBounds = ranges.map((range) => normalizeBounds(range));
+    return sheet.conditionalFormats.some((rule) => (
+      rule.ranges.some((range) => {
+        const bounds = normalizeBounds(range);
+        return clearBounds.some((clearRange) => doBoundsIntersect(bounds, clearRange));
+      })
+    ));
   }
 
   private isCoordInGrid(coord: CellCoord, rows: number, cols: number): boolean {

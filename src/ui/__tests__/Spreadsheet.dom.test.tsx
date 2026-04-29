@@ -5668,6 +5668,52 @@ describe("Spreadsheet DOM interactions", () => {
     expect(renderCount).toBe(renderCountAfterMount);
   });
 
+  it("filters conditional format rules by current selection or worksheet", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "9");
+      store.setCellInput(0, 1, "9");
+      store.addGreaterThanConditionalFormatRule(
+        5,
+        { bgColor: "#fce8e6" },
+        [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      );
+      store.addGreaterThanConditionalFormatRule(
+        7,
+        { bgColor: "#d7f4df" },
+        [{ start: { row: 0, col: 1 }, end: { row: 0, col: 1 } }],
+      );
+      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    const scope = within(panel).getByRole("combobox", { name: "Show formatting rules for" });
+
+    expect(within(panel).getByText("Greater than 5")).toBeTruthy();
+    expect(within(panel).getByText("Greater than 7")).toBeTruthy();
+
+    await user.selectOptions(scope, "selection");
+    expect(within(panel).getByText("Greater than 5")).toBeTruthy();
+    expect(within(panel).queryByText("Greater than 7")).toBeNull();
+
+    act(() => {
+      useSpreadsheetStore.getState().setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
+    });
+
+    await waitFor(() => {
+      expect(within(panel).queryByText("Greater than 5")).toBeNull();
+      expect(within(panel).getByText("Greater than 7")).toBeTruthy();
+    });
+
+    await user.selectOptions(scope, "worksheet");
+    expect(within(panel).getByText("Greater than 5")).toBeTruthy();
+    expect(within(panel).getByText("Greater than 7")).toBeTruthy();
+  });
+
   it("routes grid selection to the focused conditional format field", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
@@ -5848,6 +5894,83 @@ describe("Spreadsheet DOM interactions", () => {
       ))).toEqual([10]);
       expect(within(panel).queryByText("Greater than 3")).toBeNull();
       expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBeUndefined();
+    });
+  });
+
+  it("clears conditional format rules from the selected range in the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "9");
+      store.setCellInput(0, 1, "9");
+      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      store.addGreaterThanConditionalFormatRule(5, {
+        bgColor: "#fce8e6",
+      });
+      store.setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    expect(within(panel).getByText("Greater than 5")).toBeTruthy();
+
+    await user.click(within(panel).getByRole("button", { name: "Rule actions" }));
+    expect((within(panel).getByRole("menuitem", {
+      name: "Clear rules from selected range",
+    }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    act(() => {
+      useSpreadsheetStore.getState().setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    });
+    await user.click(within(panel).getByRole("button", { name: "Rule actions" }));
+    await user.click(within(panel).getByRole("menuitem", { name: "Clear rules from selected range" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.conditionalFormats ?? []).toEqual([]);
+      expect(within(panel).getByText("No conditional format rules")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBeUndefined();
+    });
+  });
+
+  it("confirms before clearing all conditional format rules from the side panel", async () => {
+    const user = userEvent.setup();
+    const confirm = vi.spyOn(window, "confirm")
+      .mockReturnValueOnce(false)
+      .mockReturnValueOnce(true);
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "9");
+      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      store.addGreaterThanConditionalFormatRule(5, {
+        bgColor: "#fce8e6",
+      });
+      store.addGreaterThanConditionalFormatRule(3, {
+        textColor: "#0b8043",
+      });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    expect(within(panel).getByText("Greater than 5")).toBeTruthy();
+    expect(within(panel).getByText("Greater than 3")).toBeTruthy();
+
+    await user.click(within(panel).getByRole("button", { name: "Rule actions" }));
+    await user.click(within(panel).getByRole("menuitem", { name: "Clear all rules on this sheet" }));
+    expect(confirm).toHaveBeenCalledWith("Clear all conditional format rules on this sheet?");
+    expect(useSpreadsheetStore.getState().getActiveSheet().conditionalFormats).toHaveLength(2);
+
+    await user.click(within(panel).getByRole("button", { name: "Rule actions" }));
+    await user.click(within(panel).getByRole("menuitem", { name: "Clear all rules on this sheet" }));
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().getActiveSheet().conditionalFormats ?? []).toEqual([]);
+      expect(within(panel).getByText("No conditional format rules")).toBeTruthy();
     });
   });
 

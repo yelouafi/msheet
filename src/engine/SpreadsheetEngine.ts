@@ -3,8 +3,10 @@ import type {
   CellCoord,
   CellData,
   CellFormat,
+  CellRange,
   CellValue,
   NamedRange,
+  SelectionRange,
   Worksheet,
   WorksheetColorTarget,
 } from "./core/types";
@@ -135,6 +137,76 @@ export interface DocumentMutationOptions {
   formulaPlan?: "preserve" | "rebuild";
   dirtyFormulaRoots?: Iterable<string>;
   reapplyFilters?: boolean;
+}
+
+function boundsToCellRange(bounds: RectBounds, sheet?: string): CellRange {
+  return {
+    start: { ...bounds.topLeft },
+    end: { ...bounds.bottomRight },
+    ...(sheet ? { sheet } : {}),
+  };
+}
+
+function intersectBounds(a: RectBounds, b: RectBounds): RectBounds | null {
+  const top = Math.max(a.topLeft.row, b.topLeft.row);
+  const left = Math.max(a.topLeft.col, b.topLeft.col);
+  const bottom = Math.min(a.bottomRight.row, b.bottomRight.row);
+  const right = Math.min(a.bottomRight.col, b.bottomRight.col);
+
+  if (top > bottom || left > right) return null;
+  return {
+    topLeft: { row: top, col: left },
+    bottomRight: { row: bottom, col: right },
+  };
+}
+
+function subtractBounds(source: RectBounds, cut: RectBounds): RectBounds[] {
+  const intersection = intersectBounds(source, cut);
+  if (!intersection) return [source];
+
+  const pieces: RectBounds[] = [];
+  if (source.topLeft.row < intersection.topLeft.row) {
+    pieces.push({
+      topLeft: { ...source.topLeft },
+      bottomRight: { row: intersection.topLeft.row - 1, col: source.bottomRight.col },
+    });
+  }
+
+  if (intersection.bottomRight.row < source.bottomRight.row) {
+    pieces.push({
+      topLeft: { row: intersection.bottomRight.row + 1, col: source.topLeft.col },
+      bottomRight: { ...source.bottomRight },
+    });
+  }
+
+  if (source.topLeft.col < intersection.topLeft.col) {
+    pieces.push({
+      topLeft: { row: intersection.topLeft.row, col: source.topLeft.col },
+      bottomRight: { row: intersection.bottomRight.row, col: intersection.topLeft.col - 1 },
+    });
+  }
+
+  if (intersection.bottomRight.col < source.bottomRight.col) {
+    pieces.push({
+      topLeft: { row: intersection.topLeft.row, col: intersection.bottomRight.col + 1 },
+      bottomRight: { row: intersection.bottomRight.row, col: source.bottomRight.col },
+    });
+  }
+
+  return pieces;
+}
+
+function subtractConditionalFormatRange(
+  range: CellRange,
+  clearBounds: RectBounds[],
+): CellRange[] {
+  let pieces = [normalizeBounds(range)];
+  for (const bounds of clearBounds) {
+    pieces = pieces.flatMap((piece) => subtractBounds(piece, bounds));
+    if (pieces.length === 0) break;
+  }
+
+  return pieces.map((piece) => boundsToCellRange(piece, range.sheet));
 }
 
 export interface CellFormatPatch {
@@ -482,6 +554,70 @@ export class SpreadsheetEngine {
         .filter((rule) => rule.id !== ruleId);
       if (rules.length > 0) {
         targetSheet.conditionalFormats = normalizeConditionalFormatRules(rules);
+      } else {
+        delete targetSheet.conditionalFormats;
+      }
+    }, { recalc: false });
+
+    return true;
+  }
+
+  /**
+   * Deletes every conditional format rule on a worksheet.
+   */
+  clearConditionalFormatRules(sheetId: string): boolean {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return false;
+
+    const existingRules = normalizeConditionalFormatRules(sheet.conditionalFormats);
+    if (existingRules.length === 0) return false;
+
+    this.updateDocument((document) => {
+      const targetSheet = document.sheets[sheetId];
+      if (!targetSheet) return;
+      delete targetSheet.conditionalFormats;
+    }, { recalc: false });
+
+    return true;
+  }
+
+  /**
+   * Clears conditional format coverage from the supplied ranges.
+   *
+   * Rules that lose every apply range are removed. Rules with partial overlap
+   * keep the remaining rectangular fragments in priority order.
+   */
+  clearConditionalFormatRulesInRanges(
+    sheetId: string,
+    ranges: SelectionRange[],
+  ): boolean {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet || ranges.length === 0) return false;
+
+    const existingRules = normalizeConditionalFormatRules(sheet.conditionalFormats);
+    if (existingRules.length === 0) return false;
+
+    const clearBounds = ranges.map((range) => normalizeBounds(range));
+    const hasOverlap = existingRules.some((rule) => (
+      rule.ranges.some((range) => (
+        clearBounds.some((bounds) => intersectBounds(normalizeBounds(range), bounds) !== null)
+      ))
+    ));
+    if (!hasOverlap) return false;
+
+    this.updateDocument((document) => {
+      const targetSheet = document.sheets[sheetId];
+      if (!targetSheet) return;
+
+      const nextRules = normalizeConditionalFormatRules(targetSheet.conditionalFormats)
+        .map((rule) => ({
+          ...rule,
+          ranges: rule.ranges.flatMap((range) => subtractConditionalFormatRange(range, clearBounds)),
+        }))
+        .filter((rule) => rule.ranges.length > 0);
+
+      if (nextRules.length > 0) {
+        targetSheet.conditionalFormats = normalizeConditionalFormatRules(nextRules);
       } else {
         delete targetSheet.conditionalFormats;
       }

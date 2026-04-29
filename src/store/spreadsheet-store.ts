@@ -396,6 +396,8 @@ export interface SpreadsheetStore {
   ) => boolean;
   duplicateConditionalFormatRule: (ruleId: string) => boolean;
   deleteConditionalFormatRule: (ruleId: string) => boolean;
+  clearSelectedConditionalFormatRules: () => boolean;
+  clearAllConditionalFormatRules: () => boolean;
   moveConditionalFormatRule: (ruleId: string, direction: "up" | "down") => boolean;
   setNextBorderColor: (color: string) => void;
   setNextBorderWidth: (width: number) => void;
@@ -886,6 +888,20 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
         hideClipboardOverlay();
       }
       return deleted;
+    },
+    clearSelectedConditionalFormatRules: () => {
+      const cleared = session.clearSelectedConditionalFormatRules();
+      if (cleared) {
+        hideClipboardOverlay();
+      }
+      return cleared;
+    },
+    clearAllConditionalFormatRules: () => {
+      const cleared = session.clearAllConditionalFormatRules();
+      if (cleared) {
+        hideClipboardOverlay();
+      }
+      return cleared;
     },
     moveConditionalFormatRule: (ruleId, direction) => {
       const moved = session.moveConditionalFormatRule(ruleId, direction);
