@@ -130,6 +130,7 @@ export interface EngineOptions {
   decimalSeparator?: string;
   thousandsSeparator?: string;
   currencySymbol?: string;
+  includeBuiltinFormulaFunctionPacks?: boolean;
   formulaFunctionPacks?: readonly FormulaFunctionPack[];
 }
 
@@ -268,7 +269,12 @@ export class SpreadsheetEngine {
     this.decimalSeparator = normalizeSeparatorSetting(options.decimalSeparator);
     this.thousandsSeparator = normalizeSeparatorSetting(options.thousandsSeparator);
     this.currencySymbol = normalizeCurrencySetting(options.currencySymbol);
-    this.formulaFunctionRegistry = new FormulaFunctionRegistry(options.formulaFunctionPacks ?? []);
+    this.formulaFunctionRegistry = new FormulaFunctionRegistry(
+      options.formulaFunctionPacks ?? [],
+      {
+        includeBuiltin: options.includeBuiltinFormulaFunctionPacks !== false,
+      },
+    );
     this.hasConfiguredDateOrderPreference = options.dateOrderPreference !== undefined;
     this.hasConfiguredDecimalSeparator = options.decimalSeparator !== undefined;
     this.hasConfiguredThousandsSeparator = options.thousandsSeparator !== undefined;

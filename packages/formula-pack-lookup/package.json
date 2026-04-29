@@ -1,0 +1,13 @@
+{
+  "name": "@msheet/formula-pack-lookup",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@msheet/engine": "1.0.0"
+  }
+}

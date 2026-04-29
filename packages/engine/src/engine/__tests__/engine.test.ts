@@ -8,6 +8,7 @@ import { unwrapCellValue } from "../../test-utils/cell-values";
 import type { EngineOptions } from "../SpreadsheetEngine";
 import { buildDateSerial, buildTimeSerial } from "../temporal";
 import { resolveCurrencySymbol } from "../settings";
+import { BUILTIN_FORMULA_FUNCTION_PACKS } from "../formula/builtin-function-pack";
 import { TEST_DOUBLEUP_FUNCTION_PACK } from "../formula/__tests__/helpers/custom-function-pack";
 
 function createEngine(options: Partial<EngineOptions> = {}) {
@@ -128,6 +129,27 @@ describe("SpreadsheetEngine cell evaluation", () => {
     const defaultValue = engine.getCellData(sheetId, 0, 0)?.value;
     expect(defaultValue).toBeInstanceOf(SpreadsheetError);
     expect((defaultValue as SpreadsheetError).type).toBe(ErrorType.NAME);
+  });
+
+  it("can opt out of builtin packs and compose them explicitly", () => {
+    const noBuiltinEngine = createEngine({
+      includeBuiltinFormulaFunctionPacks: false,
+    });
+    const noBuiltinSheetId = firstSheetId(noBuiltinEngine);
+
+    noBuiltinEngine.setCellInput(noBuiltinSheetId, 0, 0, "=SUM(1,2)");
+    const missingBuiltinValue = noBuiltinEngine.getCellData(noBuiltinSheetId, 0, 0)?.value;
+    expect(missingBuiltinValue).toBeInstanceOf(SpreadsheetError);
+    expect((missingBuiltinValue as SpreadsheetError).type).toBe(ErrorType.NAME);
+
+    const recomposedEngine = createEngine({
+      includeBuiltinFormulaFunctionPacks: false,
+      formulaFunctionPacks: BUILTIN_FORMULA_FUNCTION_PACKS,
+    });
+    const recomposedSheetId = firstSheetId(recomposedEngine);
+
+    recomposedEngine.setCellInput(recomposedSheetId, 0, 0, "=SUM(1,2)");
+    expect(cellValue(recomposedEngine, recomposedSheetId, 0, 0)).toBe(3);
   });
 
   it("accepts localized French booleans as scalar cell values", () => {

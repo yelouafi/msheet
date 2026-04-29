@@ -30,6 +30,8 @@ import {
   type SpreadsheetPasteSpecialMode,
   type PersistenceAdapter,
 } from "@msheet/engine/SpreadsheetEngine";
+import { BUILTIN_FORMULA_FUNCTION_PACKS } from "@msheet/engine/formula/builtin-function-pack";
+import { LOOKUP_FORMULA_FUNCTION_PACK } from "@msheet/formula-pack-lookup";
 import { loadState, debouncedSave } from "./persistence";
 import { loadPersistedDisplayLanguage, savePersistedDisplayLanguage } from "./display-language-persistence";
 import type { DateOrderPreference } from "@msheet/engine/temporal";
@@ -519,6 +521,12 @@ interface RuntimeOptions {
   currencySymbol?: string;
 }
 
+const APP_FORMULA_FUNCTION_PACKS = BUILTIN_FORMULA_FUNCTION_PACKS.map((pack) => (
+  pack.name === LOOKUP_FORMULA_FUNCTION_PACK.name
+    ? LOOKUP_FORMULA_FUNCTION_PACK
+    : pack
+));
+
 function createRuntime(options: RuntimeOptions) {
   const engine = new SpreadsheetEngine({
     persistence: options.persistence,
@@ -530,6 +538,8 @@ function createRuntime(options: RuntimeOptions) {
     decimalSeparator: options.decimalSeparator,
     thousandsSeparator: options.thousandsSeparator,
     currencySymbol: options.currencySymbol,
+    includeBuiltinFormulaFunctionPacks: false,
+    formulaFunctionPacks: APP_FORMULA_FUNCTION_PACKS,
   });
   const session = new SpreadsheetSession(engine);
   const interaction = new SpreadsheetInteractionController(session);
