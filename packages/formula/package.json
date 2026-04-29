@@ -20,6 +20,7 @@
     "./function-pack": "./src/function-pack.ts",
     "./function-registry": "./src/function-registry.ts",
     "./function-runner": "./src/function-runner.ts",
+    "./function-signature-synthesis": "./src/function-signature-synthesis.ts",
     "./function-signature-registry": "./src/function-signature-registry.ts",
     "./reference-value": "./src/reference-value.ts",
     "./package.json": "./package.json"

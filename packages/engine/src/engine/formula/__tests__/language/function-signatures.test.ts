@@ -64,11 +64,11 @@ describe("function signatures", () => {
     });
   });
 
-  it("synthesizes fixed-arity signatures from function metadata", () => {
+  it("uses pack-owned fixed-arity signatures for math functions", () => {
     const signature = getLocalizedFunctionSignature("round", "en-US");
     expect(signature).not.toBeNull();
     if (!signature) {
-      throw new Error("Expected synthesized ROUND signature metadata");
+      throw new Error("Expected ROUND signature metadata");
     }
 
     expect(signature.displayName).toBe("ROUND");
@@ -81,7 +81,7 @@ describe("function signatures", () => {
     );
   });
 
-  it("localizes synthesized generic parameter labels", () => {
+  it("localizes pack-owned generic parameter labels", () => {
     const signature = getLocalizedFunctionSignature("round", "fr-FR");
     expect(signature).not.toBeNull();
     if (!signature) {
@@ -133,6 +133,29 @@ describe("function signatures", () => {
 
   it("does not synthesize signatures for internal helper-only functions", () => {
     expect(getLocalizedFunctionSignature("rank.eq.vectorized", "en-US")).toBeNull();
+  });
+
+  it("maps repeatable math signatures through overflowing argument indexes", () => {
+    const signature = getLocalizedFunctionSignature("gcd", "en-US");
+    expect(signature).not.toBeNull();
+    if (!signature) {
+      throw new Error("Expected GCD signature metadata");
+    }
+
+    expect(signature.repeatableParameterStart).toBe(1);
+    expect(signature.parameters.map((parameter) => parameter.label)).toEqual([
+      "number1",
+      "number2",
+    ]);
+    expect(formatLocalizedFunctionSignature(signature)).toBe(
+      "GCD(number1, [number2], ...)",
+    );
+    expect(resolveLocalizedFunctionSignatureParameterIndex("gcd", 2)).toBe(1);
+    expect(resolveLocalizedFunctionSignatureParameter("gcd", 4, "fr-FR")).toMatchObject({
+      id: "number2",
+      label: "nombre2",
+      optional: true,
+    });
   });
 
   it("uses curated semantic signatures for common date helpers", () => {

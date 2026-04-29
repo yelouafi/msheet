@@ -10,5 +10,6 @@ export * from "./function-locale-bundle";
 export * from "./function-pack";
 export * from "./function-registry";
 export * from "./function-runner";
+export * from "./function-signature-synthesis";
 export * from "./function-signature-registry";
 export * from "./reference-value";

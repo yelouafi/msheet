@@ -35,7 +35,6 @@ export const EN_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleBundle = {
     "beta.inv": { parseNames: ["BETAINV"] },
     "binom.dist": { parseNames: ["BINOMDIST"] },
     "binom.inv": { parseNames: ["CRITBINOM"] },
-    "ceiling_math": { parseNames: ["CEILING.MATHS"] },
     "chisq.dist.rt": { parseNames: ["CHIDIST"] },
     "chisq.inv.rt": { parseNames: ["CHIINV"] },
     "chisq.test": { parseNames: ["CHITEST"] },

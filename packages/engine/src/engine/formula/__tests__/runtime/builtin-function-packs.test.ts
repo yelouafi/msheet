@@ -54,4 +54,15 @@ describe("builtin function packs", () => {
     expect(registry.resolveFunctionDefinition("RECHERCHEH")?.id).toBe("hlookup");
     expect(registry.getLocalizedFunctionName("hlookup", "fr")).toBe("RECHERCHEH");
   });
+
+  it("keeps math pack locale aliases self-contained", () => {
+    const registry = createFormulaFunctionRegistry(
+      [getBuiltinPack("builtin-math")],
+      { includeBuiltin: false },
+    );
+
+    expect(registry.resolveFunctionDefinition("CEILING.MATHS")?.id).toBe("ceiling_math");
+    expect(registry.resolveFunctionDefinition("PLAFOND.MATH")?.id).toBe("ceiling_math");
+    expect(registry.getLocalizedFunctionName("ceiling_math", "fr")).toBe("PLAFOND.MATH");
+  });
 });

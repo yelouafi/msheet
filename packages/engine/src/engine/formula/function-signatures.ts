@@ -1,11 +1,11 @@
 import type {
   FormulaFunctionDefinition,
-  FormulaFunctionParameter,
   FormulaFunctionSignatureOptionAnnotation,
   FormulaFunctionSignatureParameterOption,
   FormulaFunctionSignature,
   FormulaFunctionSignatureParameter,
 } from "./function-definition";
+import { buildFormulaFunctionSignatureFromParameters } from "@msheet/formula/function-signature-synthesis";
 import {
   getFunctionLocaleEntry,
   getFunctionLocaleParameterIds,
@@ -121,42 +121,6 @@ function localizeGenericParameterId(
   return localizedBase ? `${localizedBase}${suffix}` : null;
 }
 
-function getSynthesizedParameterBaseLabel(
-  parameter: FormulaFunctionParameter,
-): string {
-  switch (parameter.kind) {
-    case "numeric":
-    case "approx-number":
-    case "strict-approx-number":
-    case "count":
-    case "truncated":
-    case "non-negative-truncated":
-      return "number";
-    default:
-      return "value";
-  }
-}
-
-function synthesizeParameterIds(
-  parameters: readonly FormulaFunctionParameter[],
-): string[] {
-  const baseLabels = parameters.map(getSynthesizedParameterBaseLabel);
-  const counts = new Map<string, number>();
-  for (const baseLabel of baseLabels) {
-    counts.set(baseLabel, (counts.get(baseLabel) ?? 0) + 1);
-  }
-
-  const seen = new Map<string, number>();
-  return baseLabels.map((baseLabel) => {
-    const count = counts.get(baseLabel) ?? 0;
-    if (count <= 1) return baseLabel;
-
-    const nextCount = (seen.get(baseLabel) ?? 0) + 1;
-    seen.set(baseLabel, nextCount);
-    return `${baseLabel}${nextCount}`;
-  });
-}
-
 function synthesizeFunctionSignature(
   definition: FormulaFunctionDefinition | undefined,
   options: FormulaFunctionResolutionOptions = {},
@@ -165,19 +129,11 @@ function synthesizeFunctionSignature(
   if (definition.id.endsWith(".vectorized")) return null;
 
   const localeParameterIds = getFunctionLocaleParameterIds(definition.id, options);
-  const synthesizedParameterIds = synthesizeParameterIds(definition.parameters);
   const signatureParameterIds = localeParameterIds.length === definition.parameters.length
     ? localeParameterIds
-    : definition.parameters.map((parameter, index) => (
-      parameter.signatureId ?? synthesizedParameterIds[index] ?? `value${index + 1}`
-    ));
+    : undefined;
 
-  return {
-    parameters: definition.parameters.map((parameter, index) => ({
-      id: signatureParameterIds[index] ?? `value${index + 1}`,
-      optional: parameter.optional === true || parameter.defaultValue !== undefined,
-    })),
-  };
+  return buildFormulaFunctionSignatureFromParameters(definition.parameters, signatureParameterIds);
 }
 
 function localizeParameterOption(

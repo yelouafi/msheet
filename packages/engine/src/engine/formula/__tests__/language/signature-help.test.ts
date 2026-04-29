@@ -92,7 +92,7 @@ describe("getFormulaSignatureHelp", () => {
     });
   });
 
-  it("surfaces synthesized signatures for fixed-arity functions", () => {
+  it("surfaces pack-owned signatures for fixed-arity functions", () => {
     expect(getFormulaSignatureHelp("=ROUND(1,", 9)).toMatchObject({
       functionId: "round",
       argumentIndex: 1,
@@ -102,6 +102,22 @@ describe("getFormulaSignatureHelp", () => {
         parameters: [
           { label: "number" },
           { label: "num_digits" },
+        ],
+      },
+    });
+  });
+
+  it("maps repeatable math arguments onto the pack-owned repeating signature block", () => {
+    expect(getFormulaSignatureHelp("=GCD(1,2,", 9)).toMatchObject({
+      functionId: "gcd",
+      argumentIndex: 2,
+      activeParameterIndex: 1,
+      signature: {
+        displayName: "GCD",
+        repeatableParameterStart: 1,
+        parameters: [
+          { label: "number1" },
+          { label: "number2" },
         ],
       },
     });
