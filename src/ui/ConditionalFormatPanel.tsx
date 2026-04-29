@@ -110,6 +110,8 @@ type ConditionalFormatConditionOption =
   | "textEqualTo"
   | "blank"
   | "nonBlank"
+  | "error"
+  | "nonError"
   | "duplicateValues"
   | "uniqueValues"
   | "colorScale"
@@ -164,6 +166,10 @@ const TEXT_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
 const BLANK_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
   "blank",
   "nonBlank",
+];
+const ERROR_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
+  "error",
+  "nonError",
 ];
 const DUPLICATE_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
   "duplicateValues",
@@ -2227,6 +2233,10 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         return t("conditionalFormat.blank");
       case "nonBlank":
         return t("conditionalFormat.nonBlank");
+      case "error":
+        return t("conditionalFormat.error");
+      case "nonError":
+        return t("conditionalFormat.nonError");
       case "duplicateValues":
         return t("conditionalFormat.duplicateValues");
       case "uniqueValues":
@@ -2287,6 +2297,10 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     {
       label: t("conditionalFormat.blankRules"),
       options: BLANK_OPERATOR_OPTIONS,
+    },
+    {
+      label: t("conditionalFormat.errorRules"),
+      options: ERROR_OPERATOR_OPTIONS,
     },
     {
       label: t("conditionalFormat.duplicateRules"),
@@ -2465,6 +2479,13 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
           case "nonBlank":
             return t("conditionalFormat.ruleSummary.nonBlank");
         }
+      case "error":
+        switch (rule.condition.operator) {
+          case "error":
+            return t("conditionalFormat.ruleSummary.error");
+          case "nonError":
+            return t("conditionalFormat.ruleSummary.nonError");
+        }
       case "duplicateValues":
         switch (rule.condition.operator) {
           case "duplicate":
@@ -2570,6 +2591,16 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         return {
           type: "blank",
           operator: "nonBlank",
+        };
+      case "error":
+        return {
+          type: "error",
+          operator: "error",
+        };
+      case "nonError":
+        return {
+          type: "error",
+          operator: "nonError",
         };
       case "duplicateValues":
         return {
@@ -2715,6 +2746,14 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         setDateValue(dateInputValueFromDate(new Date()));
         break;
       case "blank":
+        setOperator(rule.condition.operator);
+        setThreshold("0");
+        setThreshold2("0");
+        setTextValue("");
+        setFormulaValue("=");
+        setDateValue(dateInputValueFromDate(new Date()));
+        break;
+      case "error":
         setOperator(rule.condition.operator);
         setThreshold("0");
         setThreshold2("0");

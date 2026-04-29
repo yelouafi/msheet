@@ -12,6 +12,7 @@ import type {
   ConditionalFormatDataBarStop,
   ConditionalFormatDateOperator,
   ConditionalFormatDuplicateValueOperator,
+  ConditionalFormatErrorOperator,
   ConditionalFormatFormulaOperand,
   ConditionalFormatNumberOperand,
   ConditionalFormatRankedValueDirection,
@@ -143,6 +144,10 @@ const TEXT_OPERATORS = new Set<ConditionalFormatTextOperator>([
 const BLANK_OPERATORS = new Set<ConditionalFormatBlankOperator>([
   "blank",
   "nonBlank",
+]);
+const ERROR_OPERATORS = new Set<ConditionalFormatErrorOperator>([
+  "error",
+  "nonError",
 ]);
 const DUPLICATE_VALUE_OPERATORS = new Set<ConditionalFormatDuplicateValueOperator>([
   "duplicate",
@@ -374,6 +379,11 @@ function cloneCondition(condition: ConditionalFormatCondition): ConditionalForma
         type: "blank",
         operator: condition.operator,
       };
+    case "error":
+      return {
+        type: "error",
+        operator: condition.operator,
+      };
     case "duplicateValues":
       return {
         type: "duplicateValues",
@@ -487,6 +497,12 @@ function normalizeCondition(
       if (!BLANK_OPERATORS.has(condition.operator)) return null;
       return {
         type: "blank",
+        operator: condition.operator,
+      };
+    case "error":
+      if (!ERROR_OPERATORS.has(condition.operator)) return null;
+      return {
+        type: "error",
         operator: condition.operator,
       };
     case "duplicateValues":
@@ -1690,6 +1706,13 @@ export function evaluateConditionalFormatRule(
           return !cellHasComparableContent(cell);
         case "nonBlank":
           return cellHasComparableContent(cell);
+      }
+    case "error":
+      switch (rule.condition.operator) {
+        case "error":
+          return isError(cell?.value);
+        case "nonError":
+          return !isError(cell?.value);
       }
     case "duplicateValues":
       return evaluateDuplicateValueCondition(rule.condition, rule, sheet, coord, options);

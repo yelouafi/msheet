@@ -168,6 +168,8 @@ export type UiMessageKey =
   | "conditionalFormat.textEqualTo"
   | "conditionalFormat.blank"
   | "conditionalFormat.nonBlank"
+  | "conditionalFormat.error"
+  | "conditionalFormat.nonError"
   | "conditionalFormat.duplicateValues"
   | "conditionalFormat.uniqueValues"
   | "conditionalFormat.colorScale"
@@ -191,6 +193,7 @@ export type UiMessageKey =
   | "conditionalFormat.textRules"
   | "conditionalFormat.dateRules"
   | "conditionalFormat.blankRules"
+  | "conditionalFormat.errorRules"
   | "conditionalFormat.duplicateRules"
   | "conditionalFormat.rankedRules"
   | "conditionalFormat.averageRules"
@@ -269,6 +272,8 @@ export type UiMessageKey =
   | "conditionalFormat.ruleSummary.textEqualTo"
   | "conditionalFormat.ruleSummary.blank"
   | "conditionalFormat.ruleSummary.nonBlank"
+  | "conditionalFormat.ruleSummary.error"
+  | "conditionalFormat.ruleSummary.nonError"
   | "conditionalFormat.ruleSummary.duplicateValues"
   | "conditionalFormat.ruleSummary.uniqueValues"
   | "conditionalFormat.ruleSummary.colorScale"
@@ -556,6 +561,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.textEqualTo": "Text is exactly",
     "conditionalFormat.blank": "Is empty",
     "conditionalFormat.nonBlank": "Is not empty",
+    "conditionalFormat.error": "Errors",
+    "conditionalFormat.nonError": "No errors",
     "conditionalFormat.duplicateValues": "Duplicate values",
     "conditionalFormat.uniqueValues": "Unique values",
     "conditionalFormat.colorScale": "Color scale",
@@ -579,6 +586,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.textRules": "Text",
     "conditionalFormat.dateRules": "Dates",
     "conditionalFormat.blankRules": "Empty cells",
+    "conditionalFormat.errorRules": "Errors",
     "conditionalFormat.duplicateRules": "Duplicates",
     "conditionalFormat.rankedRules": "Top / bottom",
     "conditionalFormat.averageRules": "Average",
@@ -657,6 +665,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.ruleSummary.textEqualTo": "Text is exactly {{value}}",
     "conditionalFormat.ruleSummary.blank": "Is empty",
     "conditionalFormat.ruleSummary.nonBlank": "Is not empty",
+    "conditionalFormat.ruleSummary.error": "Errors",
+    "conditionalFormat.ruleSummary.nonError": "No errors",
     "conditionalFormat.ruleSummary.duplicateValues": "Duplicate values",
     "conditionalFormat.ruleSummary.uniqueValues": "Unique values",
     "conditionalFormat.ruleSummary.colorScale": "Color scale",
@@ -941,6 +951,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.textEqualTo": "Le texte est exactement",
     "conditionalFormat.blank": "Est vide",
     "conditionalFormat.nonBlank": "N'est pas vide",
+    "conditionalFormat.error": "Erreurs",
+    "conditionalFormat.nonError": "Aucune erreur",
     "conditionalFormat.duplicateValues": "Valeurs en double",
     "conditionalFormat.uniqueValues": "Valeurs uniques",
     "conditionalFormat.colorScale": "Échelle de couleurs",
@@ -964,6 +976,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.textRules": "Texte",
     "conditionalFormat.dateRules": "Dates",
     "conditionalFormat.blankRules": "Cellules vides",
+    "conditionalFormat.errorRules": "Erreurs",
     "conditionalFormat.duplicateRules": "Doublons",
     "conditionalFormat.rankedRules": "Haut / bas",
     "conditionalFormat.averageRules": "Moyenne",
@@ -1042,6 +1055,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.ruleSummary.textEqualTo": "Le texte est exactement {{value}}",
     "conditionalFormat.ruleSummary.blank": "Est vide",
     "conditionalFormat.ruleSummary.nonBlank": "N'est pas vide",
+    "conditionalFormat.ruleSummary.error": "Erreurs",
+    "conditionalFormat.ruleSummary.nonError": "Aucune erreur",
     "conditionalFormat.ruleSummary.duplicateValues": "Valeurs en double",
     "conditionalFormat.ruleSummary.uniqueValues": "Valeurs uniques",
     "conditionalFormat.ruleSummary.colorScale": "Échelle de couleurs",

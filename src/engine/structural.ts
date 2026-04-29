@@ -656,6 +656,7 @@ function rewriteConditionalFormatCondition(
           };
     }
     case "blank":
+    case "error":
     case "duplicateValues":
     case "rankedValues":
     case "averageValues":

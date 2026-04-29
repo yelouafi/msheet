@@ -529,6 +529,24 @@ describe("conditional formatting", () => {
         condition: { type: "blank", operator: "nonBlank" },
         expected: false,
       },
+      {
+        name: "error",
+        input: "=1/0",
+        condition: { type: "error", operator: "error" },
+        expected: true,
+      },
+      {
+        name: "no error",
+        input: "Project Alpha",
+        condition: { type: "error", operator: "nonError" },
+        expected: true,
+      },
+      {
+        name: "no error false",
+        input: "=1/0",
+        condition: { type: "error", operator: "nonError" },
+        expected: false,
+      },
     ];
 
     for (const { condition, expected, input, name } of cases) {

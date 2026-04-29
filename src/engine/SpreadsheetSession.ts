@@ -2056,6 +2056,7 @@ export class SpreadsheetSession {
           value: this.translateConditionalFormatTextOperand(condition.value, rowOffset, colOffset),
         };
       case "blank":
+      case "error":
       case "duplicateValues":
       case "rankedValues":
       case "averageValues":
@@ -2254,6 +2255,8 @@ export class SpreadsheetSession {
         return this.isValidConditionalFormatTextOperand(condition.value);
       case "blank":
         return condition.operator === "blank" || condition.operator === "nonBlank";
+      case "error":
+        return condition.operator === "error" || condition.operator === "nonError";
       case "duplicateValues":
         return condition.operator === "duplicate" || condition.operator === "unique";
       case "colorScale":

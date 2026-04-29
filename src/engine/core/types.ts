@@ -179,6 +179,8 @@ export type ConditionalFormatTextOperator =
 
 export type ConditionalFormatBlankOperator = "blank" | "nonBlank";
 
+export type ConditionalFormatErrorOperator = "error" | "nonError";
+
 export type ConditionalFormatDuplicateValueOperator = "duplicate" | "unique";
 
 export type ConditionalFormatRankedValueDirection = "top" | "bottom";
@@ -240,6 +242,10 @@ export type ConditionalFormatCondition =
   | {
       type: "blank";
       operator: ConditionalFormatBlankOperator;
+    }
+  | {
+      type: "error";
+      operator: ConditionalFormatErrorOperator;
     }
   | {
       type: "duplicateValues";
