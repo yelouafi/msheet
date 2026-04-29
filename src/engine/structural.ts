@@ -11,9 +11,15 @@ import type {
   CellCoord,
   CellData,
   CellRef,
+  ConditionalFormatColorScaleStop,
+  ConditionalFormatCondition,
+  ConditionalFormatDataBarStop,
+  ConditionalFormatFormulaOperand,
+  ConditionalFormatNumberOperand,
   NamedRange,
-  Worksheet,
   ConditionalFormatRule,
+  ConditionalFormatTextOperand,
+  Worksheet,
   WorksheetFilter,
   WorksheetFilterCriterion,
   WorksheetFilterSort,
@@ -566,6 +572,172 @@ function transformConditionalFormatRules(
   return normalizeConditionalFormatRules(nextRules);
 }
 
+function rewriteConditionalFormatFormulaOperand(
+  operand: ConditionalFormatFormulaOperand,
+  options: StructuralFormulaOptions,
+): ConditionalFormatFormulaOperand {
+  const formula = rewriteFormulaForStructuralEdit(operand.formula, options);
+  return formula === operand.formula
+    ? operand
+    : { kind: "formula", formula };
+}
+
+function rewriteConditionalFormatNumberOperand(
+  operand: ConditionalFormatNumberOperand,
+  options: StructuralFormulaOptions,
+): ConditionalFormatNumberOperand {
+  return typeof operand === "number"
+    ? operand
+    : rewriteConditionalFormatFormulaOperand(operand, options);
+}
+
+function rewriteConditionalFormatTextOperand(
+  operand: ConditionalFormatTextOperand,
+  options: StructuralFormulaOptions,
+): ConditionalFormatTextOperand {
+  return typeof operand === "string"
+    ? operand
+    : rewriteConditionalFormatFormulaOperand(operand, options);
+}
+
+function rewriteConditionalFormatColorScaleStop<T extends ConditionalFormatColorScaleStop | ConditionalFormatDataBarStop>(
+  stop: T | undefined,
+  options: StructuralFormulaOptions,
+): T | undefined {
+  if (!stop || stop.type !== "formula") return stop;
+  const value = rewriteConditionalFormatFormulaOperand(stop.value, options);
+  return value === stop.value
+    ? stop
+    : {
+        type: "formula",
+        value,
+      } as T;
+}
+
+function rewriteConditionalFormatCondition(
+  condition: ConditionalFormatCondition,
+  options: StructuralFormulaOptions,
+): ConditionalFormatCondition {
+  switch (condition.type) {
+    case "cellValue":
+      switch (condition.operator) {
+        case "between":
+        case "notBetween": {
+          const value = rewriteConditionalFormatNumberOperand(condition.value, options);
+          const value2 = rewriteConditionalFormatNumberOperand(condition.value2, options);
+          return value === condition.value && value2 === condition.value2
+            ? condition
+            : {
+                type: "cellValue",
+                operator: condition.operator,
+                value,
+                value2,
+              };
+        }
+        default: {
+          const value = rewriteConditionalFormatNumberOperand(condition.value, options);
+          return value === condition.value
+            ? condition
+            : {
+                type: "cellValue",
+                operator: condition.operator,
+                value,
+              };
+        }
+      }
+    case "text": {
+      const value = rewriteConditionalFormatTextOperand(condition.value, options);
+      return value === condition.value
+        ? condition
+        : {
+            type: "text",
+            operator: condition.operator,
+            value,
+          };
+    }
+    case "blank":
+    case "duplicateValues":
+    case "rankedValues":
+    case "averageValues":
+      return condition;
+    case "colorScale": {
+      const min = rewriteConditionalFormatColorScaleStop(condition.min, options);
+      const mid = rewriteConditionalFormatColorScaleStop(condition.mid, options);
+      const max = rewriteConditionalFormatColorScaleStop(condition.max, options);
+      return min === condition.min && mid === condition.mid && max === condition.max
+        ? condition
+        : {
+            type: "colorScale",
+            minColor: condition.minColor,
+            ...(min ? { min } : {}),
+            ...(condition.midColor ? { midColor: condition.midColor } : {}),
+            ...(mid ? { mid } : {}),
+            maxColor: condition.maxColor,
+            ...(max ? { max } : {}),
+          };
+    }
+    case "dataBar": {
+      const min = rewriteConditionalFormatColorScaleStop(condition.min, options);
+      const max = rewriteConditionalFormatColorScaleStop(condition.max, options);
+      return min === condition.min && max === condition.max
+        ? condition
+        : {
+            type: "dataBar",
+            color: condition.color,
+            ...(condition.negativeColor ? { negativeColor: condition.negativeColor } : {}),
+            ...(condition.axisColor ? { axisColor: condition.axisColor } : {}),
+            ...(min ? { min } : {}),
+            ...(max ? { max } : {}),
+            ...(condition.showValue === false ? { showValue: false } : {}),
+          };
+    }
+    case "formula": {
+      const formula = rewriteFormulaForStructuralEdit(condition.formula, options);
+      return formula === condition.formula
+        ? condition
+        : {
+            type: "formula",
+            formula,
+          };
+    }
+    case "date":
+      switch (condition.operator) {
+        case "today":
+        case "yesterday":
+        case "tomorrow":
+          return condition;
+        default: {
+          const value = rewriteConditionalFormatNumberOperand(condition.value, options);
+          return value === condition.value
+            ? condition
+            : {
+                type: "date",
+                operator: condition.operator,
+                value,
+              };
+        }
+      }
+  }
+}
+
+function rewriteSheetConditionalFormatFormulas(
+  sheet: Worksheet,
+  options: StructuralFormulaOptions,
+): void {
+  const rules = sheet.conditionalFormats;
+  if (!rules?.length) return;
+
+  sheet.conditionalFormats = rules.map((rule) => {
+    const condition = rewriteConditionalFormatCondition(rule.condition, options);
+    return condition === rule.condition
+      ? rule
+      : {
+          ...rule,
+          condition,
+        };
+  });
+}
+
 function rewriteSheetFormulas(
   sheet: Worksheet,
   options: StructuralFormulaOptions,
@@ -737,25 +909,28 @@ export function applyStructuralEditToWorkbook(
   }
 
   for (const sheet of Object.values(nextSheets)) {
+    const structuralFormulaOptions: StructuralFormulaOptions = {
+      hostSheetName: sheet.name,
+      targetSheetName: edit.targetSheetName,
+      axis: edit.axis,
+      kind: edit.kind,
+      start: edit.start,
+      count: edit.count,
+      limit: edit.limit,
+      locale: options.locale,
+      decimalSeparator: options.decimalSeparator,
+    };
+
     rewriteSheetFormulas(
       sheet,
-      {
-        hostSheetName: sheet.name,
-        targetSheetName: edit.targetSheetName,
-        axis: edit.axis,
-        kind: edit.kind,
-        start: edit.start,
-        count: edit.count,
-        limit: edit.limit,
-        locale: options.locale,
-        decimalSeparator: options.decimalSeparator,
-      },
+      structuralFormulaOptions,
       options.numeric,
       options.dateOrderPreference,
       options.decimalSeparator,
       options.thousandsSeparator,
       options.functionLanguage,
     );
+    rewriteSheetConditionalFormatFormulas(sheet, structuralFormulaOptions);
   }
 
   return {

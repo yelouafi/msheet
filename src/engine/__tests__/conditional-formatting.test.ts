@@ -1528,6 +1528,153 @@ describe("conditional formatting", () => {
     expect(engine.getState().sheets[sheetId].conditionalFormats).toHaveLength(2);
   });
 
+  it("rewrites custom conditional formulas during structural row inserts", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 1, 1, "Done");
+    engine.setCellInput(sheetId, 2, 1, "Todo");
+    session.setSelection({ row: 1, col: 0 }, { row: 2, col: 0 });
+
+    expect(session.addConditionalFormatRule(
+      { type: "formula", formula: '=$B2="Done"' },
+      { bgColor: "#fce8e6" },
+    )).toBe(true);
+
+    expect(effectiveFormat(engine, session, 1, 0)?.bgColor).toBe("#fce8e6");
+    expect(effectiveFormat(engine, session, 2, 0)?.bgColor).toBeUndefined();
+
+    expect(engine.insertRows(sheetId, 0)).toBe(true);
+
+    const rule = engine.getState().sheets[sheetId].conditionalFormats?.[0];
+    expect(rule?.ranges).toEqual([
+      { start: { row: 2, col: 0 }, end: { row: 3, col: 0 } },
+    ]);
+    expect(rule?.condition).toEqual({
+      type: "formula",
+      formula: '=$B3="Done"',
+    });
+    expect(effectiveFormat(engine, session, 2, 0)?.bgColor).toBe("#fce8e6");
+    expect(effectiveFormat(engine, session, 3, 0)?.bgColor).toBeUndefined();
+  });
+
+  it("rewrites formula operands in conditional format rules during structural row inserts", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "2");
+    engine.setCellInput(sheetId, 1, 0, "2");
+    engine.setCellInput(sheetId, 0, 1, "1");
+    engine.setCellInput(sheetId, 1, 1, "3");
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+
+    expect(session.addConditionalFormatRule(
+      {
+        type: "cellValue",
+        operator: "greaterThan",
+        value: { kind: "formula", formula: "=B1-1" },
+      },
+      { textColor: "#123456" },
+    )).toBe(true);
+
+    expect(effectiveFormat(engine, session, 0, 0)?.textColor).toBe("#123456");
+    expect(effectiveFormat(engine, session, 1, 0)?.textColor).toBeUndefined();
+
+    expect(engine.insertRows(sheetId, 0)).toBe(true);
+
+    const rule = engine.getState().sheets[sheetId].conditionalFormats?.[0];
+    expect(rule?.ranges).toEqual([
+      { start: { row: 1, col: 0 }, end: { row: 2, col: 0 } },
+    ]);
+    expect(rule?.condition).toEqual({
+      type: "cellValue",
+      operator: "greaterThan",
+      value: { kind: "formula", formula: "=B2-1" },
+    });
+    expect(effectiveFormat(engine, session, 1, 0)?.textColor).toBe("#123456");
+    expect(effectiveFormat(engine, session, 2, 0)?.textColor).toBeUndefined();
+  });
+
+  it("rewrites formula stops in color scales and data bars during structural column inserts", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+
+    expect(session.addConditionalFormatRule(
+      {
+        type: "colorScale",
+        minColor: "#f8696b",
+        min: { type: "formula", value: { kind: "formula", formula: "=A1" } },
+        maxColor: "#63be7b",
+        max: { type: "formula", value: { kind: "formula", formula: "=B1" } },
+      },
+      {},
+    )).toBe(true);
+    expect(session.addConditionalFormatRule(
+      {
+        type: "dataBar",
+        color: "#4f86f7",
+        min: { type: "formula", value: { kind: "formula", formula: "=A1-1" } },
+        max: { type: "formula", value: { kind: "formula", formula: "=B1+1" } },
+      },
+      {},
+    )).toBe(true);
+
+    expect(engine.insertColumns(sheetId, 0)).toBe(true);
+
+    const rules = engine.getState().sheets[sheetId].conditionalFormats ?? [];
+    const colorScaleRule = rules.find((rule) => rule.condition.type === "colorScale");
+    const dataBarRule = rules.find((rule) => rule.condition.type === "dataBar");
+
+    expect(colorScaleRule?.ranges).toEqual([
+      { start: { row: 0, col: 1 }, end: { row: 1, col: 1 } },
+    ]);
+    expect(colorScaleRule?.condition).toEqual({
+      type: "colorScale",
+      minColor: "#f8696b",
+      min: { type: "formula", value: { kind: "formula", formula: "=B1" } },
+      maxColor: "#63be7b",
+      max: { type: "formula", value: { kind: "formula", formula: "=C1" } },
+    });
+    expect(dataBarRule?.ranges).toEqual([
+      { start: { row: 0, col: 1 }, end: { row: 1, col: 1 } },
+    ]);
+    expect(dataBarRule?.condition).toEqual({
+      type: "dataBar",
+      color: "#4f86f7",
+      min: { type: "formula", value: { kind: "formula", formula: "=B1-1" } },
+      max: { type: "formula", value: { kind: "formula", formula: "=C1+1" } },
+    });
+  });
+
+  it("rewrites cross-sheet conditional formulas and preserves rules when refs become #REF!", () => {
+    const { engine, session } = createHarness();
+    const sheet1Id = activeSheetId(session);
+
+    engine.setCellInput(sheet1Id, 0, 0, "1");
+    session.addSheet();
+    const sheet2Id = activeSheetId(session);
+
+    engine.setCellInput(sheet2Id, 0, 0, "x");
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    expect(session.addConditionalFormatRule(
+      { type: "formula", formula: "=Sheet1!A1>0" },
+      { bgColor: "#fce8e6" },
+    )).toBe(true);
+
+    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#fce8e6");
+    expect(engine.deleteRows(sheet1Id, 0)).toBe(true);
+
+    const rule = engine.getState().sheets[sheet2Id].conditionalFormats?.[0];
+    expect(rule?.condition).toEqual({
+      type: "formula",
+      formula: "=#REF!>0",
+    });
+    expect(engine.getState().sheets[sheet2Id].conditionalFormats).toHaveLength(1);
+    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBeUndefined();
+  });
+
   it("persists and restores conditional formatting rules", () => {
     let saved: PersistedState | undefined;
     const persistence: PersistenceAdapter = {
