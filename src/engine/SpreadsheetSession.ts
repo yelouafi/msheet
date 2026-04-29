@@ -1631,6 +1631,19 @@ export class SpreadsheetSession {
   }
 
   /**
+   * Clears cell contents and all formatting from the current selection.
+   */
+  clearSelectedAll(): void {
+    if (this.state.editingCell) return;
+    const { activeSheetId } = this.state;
+
+    this.withDocumentHistory(() => {
+      this.engine.clearCells(activeSheetId, iterateSelection(this.state.selection));
+      this.clearSelectedFormattingWithoutHistory(activeSheetId);
+    });
+  }
+
+  /**
    * Applies partial formatting to the current selection.
    */
   formatSelectedCells(format: Partial<CellFormat>): void {
@@ -2291,6 +2304,37 @@ export class SpreadsheetSession {
    */
   clearSelectedFormatting(): void {
     const { activeSheetId } = this.state;
+    if (!this.hasSelectedFormattingToClear(activeSheetId)) return;
+
+    this.withDocumentHistory(() => {
+      this.clearSelectedFormattingWithoutHistory(activeSheetId);
+    });
+  }
+
+  private hasSelectedFormattingToClear(activeSheetId: string): boolean {
+    const sheet = this.engine.getSheet(activeSheetId);
+    if (!sheet) return false;
+
+    const selectedUnits = this.getSelectedCellUnits();
+    const hasCellFormatting = selectedUnits.some(({ anchor }) => {
+      const cell = this.engine.getCellData(activeSheetId, anchor.row, anchor.col);
+      return !!cell?.format;
+    });
+    const hasBorderFormatting = selectedUnits.some(({ bounds }) =>
+      ALL_BORDER_SIDES.some((side) =>
+        getBorderEdgeRefsForSide(side, bounds).some((edge) => (
+          !!sheet.borderEdges[createBorderEdgeKey(edge.axis, edge.line, edge.offset)]
+        )),
+      ),
+    );
+    const conditionalFormatRanges = this.normalizeConditionalFormatRanges(this.state.selection.ranges);
+    const hasConditionalFormatting = conditionalFormatRanges.length > 0
+      && this.conditionalFormatRulesIntersectRanges(conditionalFormatRanges);
+
+    return hasCellFormatting || hasBorderFormatting || hasConditionalFormatting;
+  }
+
+  private clearSelectedFormattingWithoutHistory(activeSheetId: string): void {
     const sheet = this.engine.getSheet(activeSheetId);
     if (!sheet) return;
 
@@ -2314,19 +2358,15 @@ export class SpreadsheetSession {
     const shouldClearConditionalFormats = conditionalFormatRanges.length > 0
       && this.conditionalFormatRulesIntersectRanges(conditionalFormatRanges);
 
-    if (formatPatches.length === 0 && borderPatches.length === 0 && !shouldClearConditionalFormats) return;
-
-    this.withDocumentHistory(() => {
-      if (formatPatches.length > 0) {
-        this.engine.formatCellPatches(activeSheetId, formatPatches);
-      }
-      if (borderPatches.length > 0) {
-        this.engine.patchBorderEdges(activeSheetId, borderPatches);
-      }
-      if (shouldClearConditionalFormats) {
-        this.engine.clearConditionalFormatRulesInRanges(activeSheetId, conditionalFormatRanges);
-      }
-    });
+    if (formatPatches.length > 0) {
+      this.engine.formatCellPatches(activeSheetId, formatPatches);
+    }
+    if (borderPatches.length > 0) {
+      this.engine.patchBorderEdges(activeSheetId, borderPatches);
+    }
+    if (shouldClearConditionalFormats) {
+      this.engine.clearConditionalFormatRulesInRanges(activeSheetId, conditionalFormatRanges);
+    }
   }
 
   /**

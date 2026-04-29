@@ -3,7 +3,9 @@ import { createPortal } from "react-dom";
 import type { SpreadsheetPasteSpecialMode } from "../engine/SpreadsheetEngine";
 import {
   ChevronRightIcon,
+  ClearAllIcon,
   ClearContentIcon,
+  ClearFormattingIcon,
   ColumnDeleteIcon,
   ColumnInsertLeftIcon,
   ColumnInsertRightIcon,
@@ -46,6 +48,8 @@ interface GridContextMenuProps {
   canClearFilter: boolean;
   onClose: () => void;
   onClearContent: () => void;
+  onClearFormatting: () => void;
+  onClearAll: () => void;
   onCreateFilter: () => void;
   onFilterByCellValue: () => void;
   onClearFilter: () => void;
@@ -154,6 +158,8 @@ export function GridContextMenu({
   onClearFilter,
   onCopy,
   onCut,
+  onClearFormatting,
+  onClearAll,
   onPaste,
   onPasteSpecial,
   onHideRows,
@@ -409,6 +415,26 @@ export function GridContextMenu({
         }}
       >
         {t("contextMenu.clearContent")}
+      </MenuButton>
+      <MenuButton
+        icon={<ClearFormattingIcon />}
+        testId="grid-context-menu-clear-formatting"
+        onClick={() => {
+          onClearFormatting();
+          onClose();
+        }}
+      >
+        {t("contextMenu.clearFormatting")}
+      </MenuButton>
+      <MenuButton
+        icon={<ClearAllIcon />}
+        testId="grid-context-menu-clear-all"
+        onClick={() => {
+          onClearAll();
+          onClose();
+        }}
+      >
+        {t("contextMenu.clearAll")}
       </MenuButton>
       {showFilterActions ? (
         <>

@@ -354,6 +354,7 @@ export interface SpreadsheetStore {
   selectNamedRange: (name: string) => boolean;
   clearSelectedCells: () => void;
   clearSelectedFormatting: () => void;
+  clearSelectedAll: () => void;
   formatSelectedCells: (format: Partial<CellFormat>) => void;
   addConditionalFormatRule: (
     condition: ConditionalFormatCondition,
@@ -827,6 +828,10 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     },
     clearSelectedFormatting: () => {
       session.clearSelectedFormatting();
+      hideClipboardOverlay();
+    },
+    clearSelectedAll: () => {
+      session.clearSelectedAll();
       hideClipboardOverlay();
     },
     formatSelectedCells: (format) => {

@@ -680,7 +680,7 @@ describe("Spreadsheet DOM interactions", () => {
     expect(useSpreadsheetStore.getState().editValue).toBe("=A1+");
   });
 
-  it("shows a cell context menu with clear content and structural actions", async () => {
+  it("shows a cell context menu with clear actions and structural actions", async () => {
     const user = userEvent.setup();
     resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "en" });
     mockGridLayout();
@@ -694,10 +694,14 @@ describe("Spreadsheet DOM interactions", () => {
     rightClickCell(container, 0, 0);
     let menu = within(document.body).getByRole("menu", { name: "Cell actions" });
     expect(within(menu).getByRole("menuitem", { name: "Clear content" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Clear formatting" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Clear all" })).toBeTruthy();
     expect(within(menu).getByRole("menuitem", { name: "Insert rows above" })).toBeTruthy();
     expect(within(menu).getByRole("menuitem", { name: "Insert columns left" })).toBeTruthy();
     expect(within(menu).getByTestId("grid-context-menu-copy").querySelector("svg[aria-hidden='true']")).toBeTruthy();
     expect(within(menu).getByTestId("grid-context-menu-clear-content").querySelector("svg[aria-hidden='true']")).toBeTruthy();
+    expect(within(menu).getByTestId("grid-context-menu-clear-formatting").querySelector("svg[aria-hidden='true']")).toBeTruthy();
+    expect(within(menu).getByTestId("grid-context-menu-clear-all").querySelector("svg[aria-hidden='true']")).toBeTruthy();
     await user.click(within(menu).getByRole("menuitem", { name: "Copy" }));
     await waitFor(() => {
       expect(useSpreadsheetStore.getState().clipboardMode).toBe("copy");
@@ -6208,7 +6212,13 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     clickCell(container, 0, 0);
-    await user.click(within(container).getByTitle("Clear formatting"));
+    await user.click(within(container).getByTestId("toolbar-clear-options"));
+    const clearOptions = within(container).getByRole("menu", { name: "Clear options" });
+    expect(within(clearOptions).getByRole("menuitem", { name: "Clear content" })).toBeTruthy();
+    expect(within(clearOptions).getByRole("menuitem", { name: "Clear formatting" })).toBeTruthy();
+    expect(within(clearOptions).getByRole("menuitem", { name: "Clear all" })).toBeTruthy();
+    await user.keyboard("{Escape}");
+    await user.click(within(container).getByTestId("toolbar-clear-formatting"));
 
     await waitFor(() => {
       const sheet = useSpreadsheetStore.getState().getActiveSheet();
@@ -6219,6 +6229,34 @@ describe("Spreadsheet DOM interactions", () => {
         .toBeUndefined();
       expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "top")).toBeUndefined();
       expect(findLastCanvasTextOperation(canvas, "1000.12")).toBeDefined();
+    });
+  });
+
+  it("clears selected content and formatting from the toolbar menu", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "1000.12");
+      store.formatSelectedCells({
+        bold: true,
+        bgColor: "#ff00ff",
+      });
+      store.applyBorderPreset("all");
+      store.addGreaterThanConditionalFormatRule(500, { textColor: "#0b8043" });
+    });
+
+    clickCell(container, 0, 0);
+    await user.click(within(container).getByTestId("toolbar-clear-options"));
+    await user.click(within(container).getByTestId("toolbar-clear-all"));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.cells["0,0"]?.input).toBe("");
+      expect(sheet.cells["0,0"]?.format).toBeUndefined();
+      expect(sheet.conditionalFormats ?? []).toEqual([]);
+      expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "top")).toBeUndefined();
     });
   });
 

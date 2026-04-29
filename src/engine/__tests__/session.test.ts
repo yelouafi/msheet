@@ -890,6 +890,34 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(effectiveCell(engine, session, 0, 0)?.format?.textColor).toBe("#0b8043");
   });
 
+  it("clears content and formatting together through one history entry", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "1000.12");
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+
+    session.formatSelectedCells({ bold: true, bgColor: "#ff00ff" });
+    session.applyBorderPreset("all");
+    expect(session.addGreaterThanConditionalFormatRule(500, { textColor: "#0b8043" })).toBe(true);
+
+    session.clearSelectedAll();
+
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("");
+    expect(engine.getCellData(sheetId, 0, 0)?.format).toBeUndefined();
+    expect(borderStyle(engine, session, 0, 0, "top")).toBeUndefined();
+    expect(engine.getState().sheets[sheetId].conditionalFormats ?? []).toEqual([]);
+
+    session.undo();
+
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("1000.12");
+    expect(engine.getCellData(sheetId, 0, 0)?.format).toMatchObject({
+      bold: true,
+      bgColor: "#ff00ff",
+    });
+    expect(borderStyle(engine, session, 0, 0, "top")).toMatchObject({ color: "#111827", width: 1 });
+    expect(engine.getState().sheets[sheetId].conditionalFormats).toHaveLength(1);
+    expect(effectiveCell(engine, session, 0, 0)?.format?.textColor).toBe("#0b8043");
+  });
+
   it("applies border presets across the current selection", () => {
     session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
 

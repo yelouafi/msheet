@@ -1395,6 +1395,8 @@ export function Grid() {
               canClearFilter={canClearFilter}
               onClose={closeContextMenu}
               onClearContent={() => useSpreadsheetStore.getState().clearSelectedCells()}
+              onClearFormatting={() => useSpreadsheetStore.getState().clearSelectedFormatting()}
+              onClearAll={() => useSpreadsheetStore.getState().clearSelectedAll()}
               onCreateFilter={() => useSpreadsheetStore.getState().createRangeFilterFromSelection()}
               onFilterByCellValue={() => useSpreadsheetStore.getState().filterBySelectedCellValue()}
               onClearFilter={() => useSpreadsheetStore.getState().clearRangeFilters()}

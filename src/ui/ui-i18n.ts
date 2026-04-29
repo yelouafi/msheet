@@ -137,7 +137,10 @@ export type UiMessageKey =
   | "toolbar.customColors"
   | "toolbar.moreColors"
   | "toolbar.reset"
+  | "toolbar.clearContent"
   | "toolbar.clearFormatting"
+  | "toolbar.clearAll"
+  | "toolbar.clearOptions"
   | "toolbar.settings"
   | "conditionalFormat.dialogLabel"
   | "conditionalFormat.title"
@@ -308,6 +311,8 @@ export type UiMessageKey =
   | "contextMenu.rowActions"
   | "contextMenu.columnActions"
   | "contextMenu.clearContent"
+  | "contextMenu.clearFormatting"
+  | "contextMenu.clearAll"
   | "contextMenu.createFilter"
   | "contextMenu.filterByCellValue"
   | "contextMenu.clearFilter"
@@ -520,7 +525,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.customColors": "Custom colors",
     "toolbar.moreColors": "More colors",
     "toolbar.reset": "Reset",
+    "toolbar.clearContent": "Clear content",
     "toolbar.clearFormatting": "Clear formatting",
+    "toolbar.clearAll": "Clear all",
+    "toolbar.clearOptions": "Clear options",
     "toolbar.settings": "Settings",
     "conditionalFormat.dialogLabel": "Conditional formatting rule",
     "conditionalFormat.title": "Conditional formatting",
@@ -691,6 +699,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "contextMenu.rowActions": "Row actions",
     "contextMenu.columnActions": "Column actions",
     "contextMenu.clearContent": "Clear content",
+    "contextMenu.clearFormatting": "Clear formatting",
+    "contextMenu.clearAll": "Clear all",
     "contextMenu.createFilter": "Create filter",
     "contextMenu.filterByCellValue": "Filter by cell value",
     "contextMenu.clearFilter": "Clear filter",
@@ -900,7 +910,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.customColors": "Couleurs personnalisées",
     "toolbar.moreColors": "Autres couleurs",
     "toolbar.reset": "Réinitialiser",
+    "toolbar.clearContent": "Effacer le contenu",
     "toolbar.clearFormatting": "Effacer la mise en forme",
+    "toolbar.clearAll": "Tout effacer",
+    "toolbar.clearOptions": "Options d'effacement",
     "toolbar.settings": "Paramètres",
     "conditionalFormat.dialogLabel": "Règle de mise en forme conditionnelle",
     "conditionalFormat.title": "Mise en forme conditionnelle",
@@ -1071,6 +1084,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "contextMenu.rowActions": "Actions de ligne",
     "contextMenu.columnActions": "Actions de colonne",
     "contextMenu.clearContent": "Effacer le contenu",
+    "contextMenu.clearFormatting": "Effacer la mise en forme",
+    "contextMenu.clearAll": "Tout effacer",
     "contextMenu.createFilter": "Créer un filtre",
     "contextMenu.filterByCellValue": "Filtrer par la valeur de la cellule",
     "contextMenu.clearFilter": "Effacer le filtre",

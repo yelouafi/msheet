@@ -10,6 +10,7 @@ import {
   IconChevronDown,
   IconChevronRight,
   IconCheck,
+  IconClearAll,
   IconClipboard,
   IconClipboardText,
   IconClipboardTypography,
@@ -231,6 +232,10 @@ export function GearIcon() {
 
 export function ClearFormattingIcon() {
   return <TablerToolbarIcon icon={IconClearFormatting} />;
+}
+
+export function ClearAllIcon() {
+  return <TablerToolbarIcon icon={IconClearAll} />;
 }
 
 export function ConditionalFormatIcon() {
