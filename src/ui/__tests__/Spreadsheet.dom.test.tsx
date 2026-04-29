@@ -15,6 +15,7 @@ import {
   ROW_HEADER_WIDTH,
 } from "../../engine/config";
 import { getEffectiveCellFormat } from "../../engine/conditional-formatting";
+import { DISPLAY_FORMAT_PERCENT } from "../../engine/display-format";
 import { getCellBorderStyle } from "../../engine/formatting";
 import { buildDateSerial } from "../../engine/temporal";
 import { unwrapCellValue } from "../../test-utils/cell-values";
@@ -376,6 +377,15 @@ async function resetConditionalFormatColor(
 ) {
   await user.click(within(panel).getByRole("button", { name: buttonName }));
   await user.click(within(panel).getByRole("button", { name: "Reset" }));
+}
+
+async function chooseConditionalFormatDisplayFormat(
+  user: ReturnType<typeof userEvent.setup>,
+  panel: HTMLElement,
+  label: string,
+) {
+  await user.click(within(panel).getByRole("button", { name: /^Number format:/ }));
+  await user.click(within(panel).getByRole("menuitemradio", { name: new RegExp(label) }));
 }
 
 function getFormulaBar(container: HTMLElement) {
@@ -4660,6 +4670,49 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("creates conditional format number format and alignment output from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "4");
+      store.setCellInput(1, 0, "8");
+      store.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    const threshold = within(panel).getByRole("textbox", { name: "Threshold" }) as HTMLInputElement;
+    await user.clear(threshold);
+    await user.type(threshold, "5");
+
+    await resetConditionalFormatColor(user, panel, "Fill color");
+    await resetConditionalFormatColor(user, panel, "Text color");
+    expect((within(panel).getByRole("button", { name: "Add rule" }) as HTMLButtonElement).disabled).toBe(true);
+
+    await chooseConditionalFormatDisplayFormat(user, panel, "Percent");
+    await user.click(within(panel).getByRole("button", { name: "Align Right" }));
+    await user.click(within(panel).getByRole("button", { name: "Align Bottom" }));
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.format).toEqual({
+        displayFormat: DISPLAY_FORMAT_PERCENT,
+        align: "right",
+        verticalAlign: "bottom",
+      });
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.displayFormat).toBeUndefined();
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)).toMatchObject({
+        displayFormat: DISPLAY_FORMAT_PERCENT,
+        align: "right",
+        verticalAlign: "bottom",
+      });
+    });
+  });
+
   it("creates a comparison conditional format with a formula operand", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
@@ -5990,6 +6043,10 @@ describe("Spreadsheet DOM interactions", () => {
         bold: true,
         fontFamily: "Georgia, serif",
         fontSize: 18,
+        wrapStyle: "wrap",
+        displayFormat: DISPLAY_FORMAT_PERCENT,
+        align: "right",
+        verticalAlign: "bottom",
       });
     });
 
@@ -6005,11 +6062,19 @@ describe("Spreadsheet DOM interactions", () => {
         bold: true,
         fontFamily: "Georgia, serif",
         fontSize: 18,
+        wrapStyle: "wrap",
+        displayFormat: DISPLAY_FORMAT_PERCENT,
+        align: "right",
+        verticalAlign: "bottom",
       });
       expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)).toMatchObject({
         bold: true,
         fontFamily: "Georgia, serif",
         fontSize: 18,
+        wrapStyle: "wrap",
+        displayFormat: DISPLAY_FORMAT_PERCENT,
+        align: "right",
+        verticalAlign: "bottom",
       });
       expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBeUndefined();
       expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.textColor).toBeUndefined();

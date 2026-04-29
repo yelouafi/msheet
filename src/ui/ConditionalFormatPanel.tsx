@@ -1,10 +1,12 @@
 import {
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type FocusEvent,
+  type ReactNode,
 } from "react";
 import { coordToLabel, labelToCoord } from "../engine/core/cell-address";
 import { normalizeConditionalFormatFormulaInput } from "../engine/conditional-formatting";
@@ -45,11 +47,13 @@ import {
   formatTemporalInput,
   getSerialDateParts,
 } from "../engine/temporal";
+import type { SpreadsheetSettings } from "../engine/settings";
 import { doBoundsIntersect, normalizeBounds } from "../engine/merge-model";
 import { normalizeNamedRangeKey } from "../engine/named-ranges";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   AddIcon,
+  AlignIcon,
   BoldIcon,
   CheckIcon,
   ChevronDownIcon,
@@ -62,9 +66,17 @@ import {
   StrikethroughIcon,
   TextColorIcon,
   UnderlineIcon,
+  VerticalAlignIcon,
 } from "./icons";
 import { ColorPickerButton } from "./ColorPickerButton";
 import { useUiStrings } from "./ui-i18n";
+import {
+  formatDisplayFormatPreview,
+  getDisplayFormatMenuSections,
+  getDisplayFormatPreview,
+  getDisplayFormatUiLabel,
+  getPreviewCellForDisplayFormat,
+} from "./display-format-menu";
 
 interface ConditionalFormatPanelProps {
   onClose: () => void;
@@ -194,6 +206,9 @@ const DATE_OPERATOR_OPTIONS: ConditionalFormatDateOperator[] = [
 const RULE_PICKER_LIST_ID = "conditional-format-rule-picker-list";
 const RULE_PICKER_GAP = 4;
 const RULE_PICKER_MAX_HEIGHT = 280;
+const DISPLAY_FORMAT_PICKER_GAP = 4;
+const DISPLAY_FORMAT_PICKER_MAX_HEIGHT = 300;
+const DISPLAY_FORMAT_PICKER_WIDTH = 284;
 const REGULAR_RULE_UI_STYLE_KEYS = new Set<string>([
   "bgColor",
   "textColor",
@@ -201,6 +216,10 @@ const REGULAR_RULE_UI_STYLE_KEYS = new Set<string>([
   "italic",
   "underline",
   "strikethrough",
+  "align",
+  "verticalAlign",
+  "displayFormat",
+  "displayFormatSource",
 ]);
 
 function hasPreservedRegularStyleOutput(format: Partial<CellFormat> | undefined): boolean {
@@ -214,6 +233,227 @@ function hasExplicitFalseTextStyle(format: Partial<CellFormat> | undefined): boo
     || format?.italic === false
     || format?.underline === false
     || format?.strikethrough === false;
+}
+
+function FormatToolbarButton({
+  title,
+  active,
+  onClick,
+  children,
+}: {
+  title: string;
+  active?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      className={`flex h-[30px] w-[30px] items-center justify-center rounded-md border ${
+        active
+          ? "border-blue-500 bg-blue-50 text-blue-700"
+          : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+      }`}
+      onClick={onClick}
+      aria-label={title}
+      aria-pressed={!!active}
+      title={title}
+    >
+      {children}
+    </button>
+  );
+}
+
+function ConditionalDisplayFormatPicker({
+  value,
+  currencySymbol,
+  locale,
+  functionLanguage,
+  dateOrderPreference,
+  decimalSeparator,
+  thousandsSeparator,
+  onChange,
+}: {
+  value: string | undefined;
+  currencySymbol: string;
+  locale: string | undefined;
+  functionLanguage: SpreadsheetSettings["functionLanguage"] | undefined;
+  dateOrderPreference: SpreadsheetSettings["dateOrderPreference"];
+  decimalSeparator: string;
+  thousandsSeparator: string;
+  onChange: (value: string | undefined) => void;
+}) {
+  const { t } = useUiStrings();
+  const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+  } | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const menuId = useId();
+  const currentLabel = getDisplayFormatUiLabel(value, currencySymbol, locale, dateOrderPreference, t);
+  const menuSections = useMemo(
+    () => getDisplayFormatMenuSections({
+      currencySymbol,
+      locale,
+      dateOrderPreference,
+      includeCustom: false,
+    }),
+    [currencySymbol, dateOrderPreference, locale],
+  );
+
+  const updatePosition = () => {
+    const button = buttonRef.current;
+    if (!button) return;
+
+    const rect = button.getBoundingClientRect();
+    const viewportPadding = 8;
+    const spaceBelow = window.innerHeight - rect.bottom - DISPLAY_FORMAT_PICKER_GAP - viewportPadding;
+    const spaceAbove = rect.top - DISPLAY_FORMAT_PICKER_GAP - viewportPadding;
+    const openAbove = spaceAbove > spaceBelow;
+    const availableHeight = Math.max(160, openAbove ? spaceAbove : spaceBelow);
+    const maxHeight = Math.min(DISPLAY_FORMAT_PICKER_MAX_HEIGHT, availableHeight);
+    const left = Math.min(
+      window.innerWidth - DISPLAY_FORMAT_PICKER_WIDTH - viewportPadding,
+      Math.max(viewportPadding, rect.left),
+    );
+
+    setPosition({
+      top: openAbove
+        ? Math.max(viewportPadding, rect.top - DISPLAY_FORMAT_PICKER_GAP - maxHeight)
+        : rect.bottom + DISPLAY_FORMAT_PICKER_GAP,
+      left,
+      width: DISPLAY_FORMAT_PICKER_WIDTH,
+      maxHeight,
+    });
+  };
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setPosition(null);
+      return undefined;
+    }
+
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target;
+      if (target instanceof Node && rootRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      buttonRef.current?.focus();
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        type="button"
+        ref={buttonRef}
+        data-testid="conditional-format-display-format-button"
+        className={`flex h-[30px] max-w-[138px] items-center justify-center gap-1 rounded-md border px-2 text-[13px] ${
+          value
+            ? "border-blue-500 bg-blue-50 text-blue-700"
+            : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+        }`}
+        onClick={() => setOpen((next) => !next)}
+        title={t("toolbar.numberFormat")}
+        aria-label={t("toolbar.numberFormatCurrent", { label: currentLabel })}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={menuId}
+      >
+        <span className="shrink-0 text-[15px] font-medium leading-none">123</span>
+        <span className="min-w-0 truncate">{currentLabel}</span>
+        <ChevronDownIcon className={`shrink-0 text-gray-500 ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open ? (
+        <div
+          id={menuId}
+          role="menu"
+          aria-label={t("toolbar.numberFormatOptions")}
+          className="fixed z-50 overflow-y-auto rounded-md border border-gray-300 bg-white py-1 shadow-lg"
+          style={{
+            top: position?.top ?? 0,
+            left: position?.left ?? 0,
+            width: position?.width ?? DISPLAY_FORMAT_PICKER_WIDTH,
+            maxHeight: position?.maxHeight ?? DISPLAY_FORMAT_PICKER_MAX_HEIGHT,
+            visibility: position ? "visible" : "hidden",
+          }}
+        >
+          {menuSections.map((section, sectionIndex) => (
+            <div
+              key={sectionIndex}
+              className={sectionIndex > 0 ? "border-t border-gray-200 py-1" : "py-1"}
+            >
+              {section.map((option) => {
+                const selected = option.displayFormat === value || (!option.displayFormat && !value);
+                const preview = getDisplayFormatPreview(
+                  option,
+                  locale,
+                  dateOrderPreference,
+                  decimalSeparator,
+                  thousandsSeparator,
+                  functionLanguage,
+                );
+                return (
+                  <button
+                    key={`${option.id}-${option.displayFormat ?? "automatic"}`}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={selected}
+                    className={`relative grid min-h-[30px] w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-8 py-1 text-left text-[13px] ${
+                      selected
+                        ? "bg-blue-50 text-blue-700"
+                        : "text-gray-800 hover:bg-gray-50"
+                    }`}
+                    onClick={() => {
+                      onChange(option.displayFormat);
+                      setOpen(false);
+                      window.requestAnimationFrame(() => buttonRef.current?.focus());
+                    }}
+                  >
+                    <span className="absolute left-2 flex h-4 w-4 items-center justify-center">
+                      {selected ? <CheckIcon /> : null}
+                    </span>
+                    <span className="min-w-0 truncate">{t(option.labelKey)}</span>
+                    {preview ? (
+                      <span className="max-w-[120px] truncate text-[12px] text-gray-500">
+                        {preview}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 function conditionalFormatRulesIntersectRanges(
@@ -577,6 +817,8 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const functionLanguage = useSpreadsheetStore((s) => s.functionLanguage);
   const dateOrderPreference = useSpreadsheetStore((s) => s.dateOrderPreference);
   const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
+  const thousandsSeparator = useSpreadsheetStore((s) => s.thousandsSeparator);
+  const currencySymbol = useSpreadsheetStore((s) => s.currencySymbol);
   const activeSheetId = useSpreadsheetStore((s) => s.activeSheetId);
   const sheetOrder = useSpreadsheetStore((s) => s.sheetOrder);
   const sheets = useSpreadsheetStore((s) => s.sheets);
@@ -608,6 +850,9 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const [styleItalic, setStyleItalic] = useState(false);
   const [styleUnderline, setStyleUnderline] = useState(false);
   const [styleStrikethrough, setStyleStrikethrough] = useState(false);
+  const [displayFormat, setDisplayFormat] = useState<string | undefined>(undefined);
+  const [horizontalAlign, setHorizontalAlign] = useState<CellFormat["align"] | undefined>(undefined);
+  const [verticalAlign, setVerticalAlign] = useState<CellFormat["verticalAlign"] | undefined>(undefined);
   const [stopIfTrue, setStopIfTrue] = useState(false);
   const [minColor, setMinColor] = useState(DEFAULT_COLOR_SCALE_MIN_COLOR);
   const [midColor, setMidColor] = useState(DEFAULT_COLOR_SCALE_MID_COLOR);
@@ -696,8 +941,41 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     && !styleItalic
     && !styleUnderline
     && !styleStrikethrough
+    && !displayFormat
+    && !horizontalAlign
+    && !verticalAlign
     && !hasExplicitFalseTextStyle(editingRegularFormat)
     && !hasPreservedRegularStyleOutput(editingRegularFormat);
+  const regularPreviewDisplay = useMemo(() => {
+    if (!displayFormat) {
+      return { text: t("conditionalFormat.preview") };
+    }
+
+    const previewCell = getPreviewCellForDisplayFormat(
+      displayFormat,
+      currencySymbol,
+      locale,
+      dateOrderPreference,
+    );
+    return formatDisplayFormatPreview(
+      previewCell,
+      displayFormat,
+      locale,
+      dateOrderPreference,
+      decimalSeparator,
+      thousandsSeparator,
+      functionLanguage,
+    );
+  }, [
+    currencySymbol,
+    dateOrderPreference,
+    decimalSeparator,
+    displayFormat,
+    functionLanguage,
+    locale,
+    t,
+    thousandsSeparator,
+  ]);
   const formulaDialectOptions = useMemo(
     () => ({ locale, functionLanguage, decimalSeparator }),
     [decimalSeparator, functionLanguage, locale],
@@ -1140,6 +1418,9 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     setStyleItalic(false);
     setStyleUnderline(false);
     setStyleStrikethrough(false);
+    setDisplayFormat(undefined);
+    setHorizontalAlign(undefined);
+    setVerticalAlign(undefined);
     setStopIfTrue(false);
     setMinColor(DEFAULT_COLOR_SCALE_MIN_COLOR);
     setMidColor(DEFAULT_COLOR_SCALE_MID_COLOR);
@@ -1213,6 +1494,16 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     window.requestAnimationFrame(() => {
       rulePickerButtonRef.current?.focus();
     });
+  };
+
+  const toggleHorizontalAlign = (nextAlign: NonNullable<CellFormat["align"]>) => {
+    clearReferenceTarget();
+    setHorizontalAlign((current) => (current === nextAlign ? undefined : nextAlign));
+  };
+
+  const toggleVerticalAlign = (nextAlign: NonNullable<CellFormat["verticalAlign"]>) => {
+    clearReferenceTarget();
+    setVerticalAlign((current) => (current === nextAlign ? undefined : nextAlign));
   };
 
   const selectColorScaleStopType = (
@@ -1948,6 +2239,15 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     setStyleItalic(rule.format.italic === true);
     setStyleUnderline(rule.format.underline === true);
     setStyleStrikethrough(rule.format.strikethrough === true);
+    if (rule.condition.type !== "colorScale" && rule.condition.type !== "dataBar") {
+      setDisplayFormat(rule.format.displayFormat);
+      setHorizontalAlign(rule.format.align);
+      setVerticalAlign(rule.format.verticalAlign);
+    } else {
+      setDisplayFormat(undefined);
+      setHorizontalAlign(undefined);
+      setVerticalAlign(undefined);
+    }
     setStopIfTrue(rule.stopIfTrue === true);
   };
 
@@ -1984,6 +2284,26 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     if (styleStrikethrough) format.strikethrough = true;
     else if (existingFormat?.strikethrough === false) format.strikethrough = false;
     else delete format.strikethrough;
+
+    if (displayFormat) {
+      format.displayFormat = displayFormat;
+      delete format.displayFormatSource;
+    } else {
+      delete format.displayFormat;
+      delete format.displayFormatSource;
+    }
+
+    if (horizontalAlign) {
+      format.align = horizontalAlign;
+    } else {
+      delete format.align;
+    }
+
+    if (verticalAlign) {
+      format.verticalAlign = verticalAlign;
+    } else {
+      delete format.verticalAlign;
+    }
 
     return format;
   };
@@ -2800,10 +3120,66 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
             ) : (
               <>
                 <div
-                  className="flex items-center gap-1"
+                  className="flex flex-wrap items-center gap-1"
                   role="toolbar"
                   aria-label={t("conditionalFormat.formatToolbar")}
+                  onFocus={clearReferenceTarget}
                 >
+                  <ConditionalDisplayFormatPicker
+                    value={displayFormat}
+                    currencySymbol={currencySymbol}
+                    locale={locale}
+                    functionLanguage={functionLanguage}
+                    dateOrderPreference={dateOrderPreference}
+                    decimalSeparator={decimalSeparator}
+                    thousandsSeparator={thousandsSeparator}
+                    onChange={setDisplayFormat}
+                  />
+                  <div className="mx-1 h-6 w-px bg-gray-200" aria-hidden="true" />
+                  <FormatToolbarButton
+                    title={t("toolbar.alignLeft")}
+                    active={horizontalAlign === "left"}
+                    onClick={() => toggleHorizontalAlign("left")}
+                  >
+                    <AlignIcon type="left" />
+                  </FormatToolbarButton>
+                  <FormatToolbarButton
+                    title={t("toolbar.alignCenter")}
+                    active={horizontalAlign === "center"}
+                    onClick={() => toggleHorizontalAlign("center")}
+                  >
+                    <AlignIcon type="center" />
+                  </FormatToolbarButton>
+                  <FormatToolbarButton
+                    title={t("toolbar.alignRight")}
+                    active={horizontalAlign === "right"}
+                    onClick={() => toggleHorizontalAlign("right")}
+                  >
+                    <AlignIcon type="right" />
+                  </FormatToolbarButton>
+                  <div className="mx-1 h-6 w-px bg-gray-200" aria-hidden="true" />
+                  <FormatToolbarButton
+                    title={t("toolbar.alignTop")}
+                    active={verticalAlign === "top"}
+                    onClick={() => toggleVerticalAlign("top")}
+                  >
+                    <VerticalAlignIcon type="top" />
+                  </FormatToolbarButton>
+                  <FormatToolbarButton
+                    title={t("toolbar.alignMiddle")}
+                    active={verticalAlign === "middle"}
+                    onClick={() => toggleVerticalAlign("middle")}
+                  >
+                    <VerticalAlignIcon type="middle" />
+                  </FormatToolbarButton>
+                  <FormatToolbarButton
+                    title={t("toolbar.alignBottom")}
+                    active={verticalAlign === "bottom"}
+                    onClick={() => toggleVerticalAlign("bottom")}
+                  >
+                    <VerticalAlignIcon type="bottom" />
+                  </FormatToolbarButton>
+                  <div className="mx-1 h-6 w-px bg-gray-200" aria-hidden="true" />
                   <div onFocus={clearReferenceTarget}>
                     <ColorPickerButton
                       title={t("conditionalFormat.fillColor")}
@@ -2843,81 +3219,60 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
                     />
                   </div>
                   <div className="mx-1 h-6 w-px bg-gray-200" aria-hidden="true" />
-                  <button
-                    type="button"
-                    className={`flex h-[30px] w-[30px] items-center justify-center rounded-md border ${
-                      styleBold
-                        ? "border-blue-500 bg-blue-50 text-blue-700"
-                        : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
-                    }`}
-                    onFocus={clearReferenceTarget}
-                    onClick={() => setStyleBold((value) => !value)}
-                    aria-label={t("conditionalFormat.bold")}
-                    aria-pressed={styleBold}
+                  <FormatToolbarButton
                     title={t("conditionalFormat.bold")}
+                    active={styleBold}
+                    onClick={() => setStyleBold((value) => !value)}
                   >
                     <BoldIcon />
-                  </button>
-                  <button
-                    type="button"
-                    className={`flex h-[30px] w-[30px] items-center justify-center rounded-md border ${
-                      styleItalic
-                        ? "border-blue-500 bg-blue-50 text-blue-700"
-                        : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
-                    }`}
-                    onFocus={clearReferenceTarget}
-                    onClick={() => setStyleItalic((value) => !value)}
-                    aria-label={t("conditionalFormat.italic")}
-                    aria-pressed={styleItalic}
+                  </FormatToolbarButton>
+                  <FormatToolbarButton
                     title={t("conditionalFormat.italic")}
+                    active={styleItalic}
+                    onClick={() => setStyleItalic((value) => !value)}
                   >
                     <ItalicIcon />
-                  </button>
-                  <button
-                    type="button"
-                    className={`flex h-[30px] w-[30px] items-center justify-center rounded-md border ${
-                      styleUnderline
-                        ? "border-blue-500 bg-blue-50 text-blue-700"
-                        : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
-                    }`}
-                    onFocus={clearReferenceTarget}
-                    onClick={() => setStyleUnderline((value) => !value)}
-                    aria-label={t("conditionalFormat.underline")}
-                    aria-pressed={styleUnderline}
+                  </FormatToolbarButton>
+                  <FormatToolbarButton
                     title={t("conditionalFormat.underline")}
+                    active={styleUnderline}
+                    onClick={() => setStyleUnderline((value) => !value)}
                   >
                     <UnderlineIcon />
-                  </button>
-                  <button
-                    type="button"
-                    className={`flex h-[30px] w-[30px] items-center justify-center rounded-md border ${
-                      styleStrikethrough
-                        ? "border-blue-500 bg-blue-50 text-blue-700"
-                        : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
-                    }`}
-                    onFocus={clearReferenceTarget}
-                    onClick={() => setStyleStrikethrough((value) => !value)}
-                    aria-label={t("conditionalFormat.strikethrough")}
-                    aria-pressed={styleStrikethrough}
+                  </FormatToolbarButton>
+                  <FormatToolbarButton
                     title={t("conditionalFormat.strikethrough")}
+                    active={styleStrikethrough}
+                    onClick={() => setStyleStrikethrough((value) => !value)}
                   >
                     <StrikethroughIcon />
-                  </button>
+                  </FormatToolbarButton>
                 </div>
                 <div
-                  className="rounded-md border border-gray-200 px-3 py-2 text-[13px] font-medium"
+                  className="flex min-h-[42px] rounded-md border border-gray-200 px-3 py-2 text-[13px] font-medium"
                   style={{
+                    alignItems: verticalAlign === "top"
+                      ? "flex-start"
+                      : verticalAlign === "bottom"
+                        ? "flex-end"
+                        : "center",
                     backgroundColor: fillColor ?? "#ffffff",
-                    color: textColor ?? "#111827",
+                    color: textColor ?? regularPreviewDisplay.color ?? "#111827",
                     fontWeight: styleBold ? 700 : 500,
                     fontStyle: styleItalic ? "italic" : undefined,
+                    justifyContent: horizontalAlign === "center"
+                      ? "center"
+                      : horizontalAlign === "right"
+                        ? "flex-end"
+                        : "flex-start",
+                    textAlign: horizontalAlign ?? "left",
                     textDecorationLine: [
                       styleUnderline ? "underline" : "",
                       styleStrikethrough ? "line-through" : "",
                     ].filter(Boolean).join(" ") || undefined,
                   }}
                 >
-                  {t("conditionalFormat.preview")}
+                  {regularPreviewDisplay.text}
                 </div>
                 {renderValidationError(
                   "conditional-format-style-error",
