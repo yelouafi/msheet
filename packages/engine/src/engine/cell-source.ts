@@ -1,4 +1,4 @@
-import type { CellData, CellSource } from "./core/types";
+import type { CellData, CellSource } from "@msheet/core/types";
 import type { FormulaFunctionRegistry } from "./formula/function-registry";
 import { resolveFormulaLocale } from "./formula/formula-locale";
 import { isFormulaInput, localizeFormulaInput } from "./formula/input";
@@ -9,9 +9,9 @@ import {
   numberBackend,
   numericToApproxNumber,
   type NumericValue,
-} from "./numeric";
+} from "@msheet/core/numeric";
 import { normalizeLocaleSetting } from "./settings";
-import { formatTemporalInput, type DateOrderPreference } from "./temporal";
+import { formatTemporalInput, type DateOrderPreference } from "@msheet/core/temporal";
 
 function buildNumericPattern(fractionDigits: number): string | undefined {
   if (fractionDigits <= 0) return undefined;

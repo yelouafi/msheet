@@ -26,7 +26,7 @@ export type {
   NamedRange,
   WorksheetFilter,
   WorksheetFilterCriterion,
-} from "./core/types";
+} from "@msheet/core/types";
 export {
   numberBackend,
   formatNumericForDisplay,
@@ -34,11 +34,11 @@ export {
   numericEquals,
   numericToApproxNumber,
   numericToCanonicalString,
-} from "./numeric";
+} from "@msheet/core/numeric";
 export type {
   NumericBackend,
   NumericValue,
-} from "./numeric";
+} from "@msheet/core/numeric";
 export {
   cloneCellFormat,
   mergeCellFormats,

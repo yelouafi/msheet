@@ -1,7 +1,7 @@
 import type { ASTNode } from "./ast";
-import type { CellRef } from "../core/types";
-import type { CellValue } from "../core/types";
-import { SpreadsheetError, ErrorType, isError } from "../core/errors";
+import type { CellRef } from "@msheet/core/types";
+import type { CellValue } from "@msheet/core/types";
+import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
 import type { FormulaFunctionRegistry } from "./function-registry";
 import { getFunctionDefinition } from "./functions";
 import { executeFormulaFunction } from "./function-runner";
@@ -12,8 +12,8 @@ import {
   coerceScalarToText,
   coerceToNumeric,
 } from "./coercion";
-import type { NumericBackend } from "../numeric";
-import type { DateOrderPreference } from "../temporal";
+import type { NumericBackend } from "@msheet/core/numeric";
+import type { DateOrderPreference } from "@msheet/core/temporal";
 import {
   createArrayValue,
   createReferenceValue,

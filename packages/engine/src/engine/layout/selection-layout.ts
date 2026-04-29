@@ -1,4 +1,4 @@
-import type { SelectionRange, SelectionState } from "../core/types";
+import type { SelectionRange, SelectionState } from "@msheet/core/types";
 import type { BorderSide } from "../formatting";
 import { normalizeBounds, type RectBounds } from "../merge-model";
 import {

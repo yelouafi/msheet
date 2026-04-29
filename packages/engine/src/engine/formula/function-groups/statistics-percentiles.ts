@@ -1,10 +1,10 @@
 import type { ASTNode } from "../ast";
-import type { CellValue } from "../../core/types";
+import type { CellValue } from "@msheet/core/types";
 import type {
   FormulaFunctionDefinition,
   FormulaFunctionParameter,
 } from "../function-definition";
-import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
+import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
 import type { EvalContext } from "../evaluator";
 import {
   defineCollectedVectorizedFormulaFunction,

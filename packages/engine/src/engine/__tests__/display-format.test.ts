@@ -15,7 +15,7 @@ import {
   getDisplayFormatLabel,
   stepDisplayFormatFractionDigits,
 } from "../display-format";
-import { numberBackend } from "../numeric";
+import { numberBackend } from "@msheet/core/numeric";
 
 describe("display format helpers", () => {
   it("formats percent values", () => {

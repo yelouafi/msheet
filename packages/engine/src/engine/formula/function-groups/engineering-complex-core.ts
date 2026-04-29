@@ -1,8 +1,8 @@
 import type { FormulaFunctionDefinition } from "../function-definition";
-import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
+import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
 import { coerceScalarToNumeric, coerceScalarToText } from "../coercion";
-import type { CellValue } from "../../core/types";
-import { isNumericValue } from "../../numeric";
+import type { CellValue } from "@msheet/core/types";
+import { isNumericValue } from "@msheet/core/numeric";
 import type { EvalContext } from "../evaluator";
 import {
   isArrayLikeValue,

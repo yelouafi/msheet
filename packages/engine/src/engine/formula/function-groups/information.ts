@@ -1,13 +1,13 @@
 import type { ASTNode } from "../ast";
-import type { CellRef } from "../../core/types";
-import type { CellValue } from "../../core/types";
+import type { CellRef } from "@msheet/core/types";
+import type { CellValue } from "@msheet/core/types";
 import type {
   FormulaFunctionDefinition,
   FormulaFunctionParameter,
 } from "../function-definition";
 import type { EvalContext } from "../evaluator";
-import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
-import { isNumericValue } from "../../numeric";
+import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
+import { isNumericValue } from "@msheet/core/numeric";
 import {
   defineVectorizedFormulaFunction,
   type VectorizedFormulaFunctionArgument,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ErrorType, SpreadsheetError } from "../../../core/errors";
-import { numberBackend } from "../../../numeric";
+import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
+import { numberBackend } from "@msheet/core/numeric";
 import {
   coerceScalarToNumeric,
   coerceScalarToText,

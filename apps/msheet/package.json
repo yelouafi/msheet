@@ -17,8 +17,10 @@
     "test:webview": "bun test tests/webview/smoke.test.ts"
   },
   "dependencies": {
+    "@msheet/core": "1.0.0",
     "@msheet/engine": "1.0.0",
     "@msheet/formula-pack-lookup": "1.0.0",
+    "@msheet/formula-pack-math": "1.0.0",
     "@tabler/icons-react": "^3.41.1",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",

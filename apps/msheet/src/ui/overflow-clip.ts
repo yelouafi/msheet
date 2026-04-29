@@ -2,7 +2,7 @@ import {
   getEffectiveCellData,
   type ConditionalFormatEvaluationOptions,
 } from "@msheet/engine/conditional-formatting";
-import type { CellData, CellWrapStyle, SelectionState, Worksheet } from "@msheet/engine/core/types";
+import type { CellData, CellWrapStyle, SelectionState, Worksheet } from "@msheet/core/types";
 import type { FormattedCellDisplay } from "@msheet/engine/display-format";
 import { isBoundsInSelection, type GridLayoutMetrics } from "@msheet/engine/layout";
 import { getMergeInfo, type RectBounds } from "@msheet/engine/merge-model";

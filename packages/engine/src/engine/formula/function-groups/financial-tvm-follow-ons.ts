@@ -1,12 +1,12 @@
-import type { CellValue } from "../../core/types";
+import type { CellValue } from "@msheet/core/types";
 import type {
   FormulaFunctionDefinition,
   FormulaFunctionParameter,
 } from "../function-definition";
-import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
+import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
 import { coerceToNumeric, coerceScalarToNumeric } from "../coercion";
 import { isArrayLikeValue, type FormulaResult } from "../reference-value";
-import { isNumericValue } from "../../numeric";
+import { isNumericValue } from "@msheet/core/numeric";
 import {
   defineVectorizedFormulaFunction,
   type VectorizedFormulaFunctionArgument,

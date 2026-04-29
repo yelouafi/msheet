@@ -1,4 +1,4 @@
-import type { CellCoord, SelectionRange, SelectionState } from "../core/types";
+import type { CellCoord, SelectionRange, SelectionState } from "@msheet/core/types";
 
 export function normalizeRange(range: SelectionRange): { topLeft: CellCoord; bottomRight: CellCoord } {
   return {

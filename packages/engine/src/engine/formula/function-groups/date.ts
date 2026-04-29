@@ -1,10 +1,10 @@
 import type { ASTNode } from "../ast";
-import type { CellValue } from "../../core/types";
+import type { CellValue } from "@msheet/core/types";
 import type {
   FormulaFunctionDefinition,
   FormulaFunctionParameter,
 } from "../function-definition";
-import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
+import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
 import { coerceToNumeric, coerceToText } from "../coercion";
 import {
   createVectorizedFunctionImplementation,
@@ -20,7 +20,7 @@ import {
   buildTimeSerial,
   getSerialDateParts,
   parseTemporalInput,
-} from "../../temporal";
+} from "@msheet/core/temporal";
 
 const SECONDS_PER_DAY = 24 * 60 * 60;
 const MILLISECONDS_PER_DAY = SECONDS_PER_DAY * 1000;

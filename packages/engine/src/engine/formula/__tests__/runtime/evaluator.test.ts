@@ -4,11 +4,11 @@ import type { FormulaDialectOptions } from "../../dialect";
 import { tokenize } from "../../tokenizer";
 import { parse } from "../../parser";
 import { evaluate, EvalContext } from "../../evaluator";
-import type { CellValue } from "../../../core/types";
-import { SpreadsheetError, ErrorType } from "../../../core/errors";
-import { numberBackend } from "../../../numeric";
+import type { CellValue } from "@msheet/core/types";
+import { SpreadsheetError, ErrorType } from "@msheet/core/errors";
+import { numberBackend } from "@msheet/core/numeric";
 import { unwrapCellValue } from "../../../../test-utils/cell-values";
-import { buildDateSerial, buildTimeSerial, type DateOrderPreference } from "../../../temporal";
+import { buildDateSerial, buildTimeSerial, type DateOrderPreference } from "@msheet/core/temporal";
 import { isArrayValue, isReferenceValue } from "../../reference-value";
 
 function toCellValue(value: CellValue | number): CellValue {

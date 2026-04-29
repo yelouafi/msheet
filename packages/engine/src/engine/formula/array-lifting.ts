@@ -1,5 +1,5 @@
-import type { CellValue } from "../core/types";
-import { ErrorType, SpreadsheetError, isError } from "../core/errors";
+import type { CellValue } from "@msheet/core/types";
+import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
 import {
   createArrayValue,
   isArrayLikeValue,

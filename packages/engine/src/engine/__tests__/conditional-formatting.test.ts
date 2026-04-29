@@ -13,8 +13,8 @@ import {
 import type {
   ConditionalFormatCondition,
   ConditionalFormatRelativeDateOperator,
-} from "../core/types";
-import { buildDateSerial } from "../temporal";
+} from "@msheet/core/types";
+import { buildDateSerial } from "@msheet/core/temporal";
 
 function createHarness(options: ConstructorParameters<typeof SpreadsheetEngine>[0] = {}) {
   const engine = new SpreadsheetEngine({

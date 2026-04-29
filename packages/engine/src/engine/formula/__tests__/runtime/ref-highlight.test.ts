@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CellCoord } from "../../../core/types";
+import type { CellCoord } from "@msheet/core/types";
 import { extractFormulaRefs } from "../../ref-highlight";
 
 function cellsForRange(start: CellCoord, end: CellCoord = start): CellCoord[] {

@@ -1,4 +1,4 @@
-import type { CellCoord, SelectionState } from "./core/types";
+import type { CellCoord, SelectionState } from "@msheet/core/types";
 import { getSelectionBounds } from "./selection/selection-model";
 
 export interface CellBounds {

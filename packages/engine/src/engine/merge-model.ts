@@ -1,10 +1,10 @@
-import { cellKey } from "./core/cell-address";
+import { cellKey } from "@msheet/core/cell-address";
 import type {
   CellCoord,
   MergeRegion,
   SelectionRange,
   Worksheet,
-} from "./core/types";
+} from "@msheet/core/types";
 
 export interface RectBounds {
   topLeft: CellCoord;

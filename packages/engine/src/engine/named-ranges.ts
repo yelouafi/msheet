@@ -1,6 +1,6 @@
-import type { CellCoord, NamedRange, Worksheet } from "./core/types";
-import { sheetCellKey } from "./core/cell-address";
-import { ErrorType, SpreadsheetError } from "./core/errors";
+import type { CellCoord, NamedRange, Worksheet } from "@msheet/core/types";
+import { sheetCellKey } from "@msheet/core/cell-address";
+import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
 import { createReferenceValue, type FormulaResult } from "./formula/reference-value";
 
 const IDENTIFIER_RE = /^[\p{L}_][\p{L}\p{N}_.]*$/u;

@@ -1,6 +1,6 @@
 import type { FormulaLanguageSetting } from "./formula/formula-locale";
 import { normalizeFunctionLanguageSetting } from "./formula/formula-locale";
-import type { DateOrderPreference } from "./temporal";
+import type { DateOrderPreference } from "@msheet/core/temporal";
 
 export const DEFAULT_CURRENCY_SYMBOL = "$";
 const DEFAULT_CURRENCY_BY_REGION: Record<string, string> = {

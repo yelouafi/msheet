@@ -1,4 +1,4 @@
-import { cellKey } from "./core/cell-address";
+import { cellKey } from "@msheet/core/cell-address";
 import type {
   CellCoord,
   CellData,
@@ -23,8 +23,8 @@ import type {
   ConditionalFormatTextOperand,
   NamedRange,
   Worksheet,
-} from "./core/types";
-import { SpreadsheetError, ErrorType, isError } from "./core/errors";
+} from "@msheet/core/types";
+import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
 import {
   cloneCellFormat,
   mergeCellFormats,
@@ -36,12 +36,12 @@ import {
   numberBackend,
   numericToApproxNumber,
   type NumericBackend,
-} from "./numeric";
+} from "@msheet/core/numeric";
 import {
   buildDateSerialFromDate,
   getSerialDateParts,
   type DateOrderPreference,
-} from "./temporal";
+} from "@msheet/core/temporal";
 import type { ASTNode } from "./formula/ast";
 import {
   coerceScalarToNumeric,

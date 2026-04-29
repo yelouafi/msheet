@@ -1,5 +1,5 @@
 import type { ASTNode } from "./ast";
-import { cellKey, sheetCellKey } from "../core/cell-address";
+import { cellKey, sheetCellKey } from "@msheet/core/cell-address";
 
 interface DependencyExtractionOptions {
   resolveDefinedName?: (name: string) => Iterable<string> | null | undefined;

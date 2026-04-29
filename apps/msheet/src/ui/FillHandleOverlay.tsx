@@ -1,5 +1,5 @@
 import { type AutofillPlan } from "@msheet/engine/autofill";
-import { cellKey } from "@msheet/engine/core/cell-address";
+import { cellKey } from "@msheet/core/cell-address";
 import {
   getBoundsLayoutRect,
   getBoundsSideLayoutRect,

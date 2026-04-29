@@ -2,8 +2,8 @@ import { describe, it, expect } from "vitest";
 import { tokenize } from "../../tokenizer";
 import { parse } from "../../parser";
 import { evaluate, EvalContext } from "../../evaluator";
-import type { CellValue } from "../../../core/types";
-import { numberBackend } from "../../../numeric";
+import type { CellValue } from "@msheet/core/types";
+import { numberBackend } from "@msheet/core/numeric";
 import { unwrapCellValue } from "../../../../test-utils/cell-values";
 
 /** Create a context from a grid of values (row-major, starting at A1) */

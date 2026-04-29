@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { engine, useSpreadsheetStore } from "./spreadsheet-store";
-import type { CellCoord, CellData, CellFormat } from "@msheet/engine/core/types";
+import type { CellCoord, CellData, CellFormat } from "@msheet/core/types";
 import { cloneCellFormat } from "@msheet/engine/cell-format";
 import { getEffectiveCellData } from "@msheet/engine/conditional-formatting";
 import { buildConditionalFormatEvaluationOptions } from "./conditional-format-evaluation";
@@ -16,7 +16,7 @@ import {
 } from "@msheet/engine/formula/signature-help";
 import { extractFormulaRefs, FormulaRef } from "@msheet/engine/formula/ref-highlight";
 import { normalizeNamedRangeKey } from "@msheet/engine/named-ranges";
-import { isNumericValue, numericEquals } from "@msheet/engine/numeric";
+import { isNumericValue, numericEquals } from "@msheet/core/numeric";
 import {
   getSelectionEdgeMask,
   isBoundsInSelection,

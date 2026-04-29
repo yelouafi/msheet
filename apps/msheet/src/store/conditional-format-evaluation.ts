@@ -2,8 +2,8 @@ import type {
   ConditionalFormatEvaluationCache,
   ConditionalFormatEvaluationOptions,
 } from "@msheet/engine/conditional-formatting";
-import type { NamedRange, Worksheet } from "@msheet/engine/core/types";
-import type { DateOrderPreference } from "@msheet/engine/temporal";
+import type { NamedRange, Worksheet } from "@msheet/core/types";
+import type { DateOrderPreference } from "@msheet/core/temporal";
 import { engine } from "./spreadsheet-store";
 
 export interface ConditionalFormatEvaluationState {

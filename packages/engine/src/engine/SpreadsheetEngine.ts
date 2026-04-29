@@ -9,9 +9,9 @@ import type {
   SelectionRange,
   Worksheet,
   WorksheetColorTarget,
-} from "./core/types";
-import { cellKey } from "./core/cell-address";
-import { isError } from "./core/errors";
+} from "@msheet/core/types";
+import { cellKey } from "@msheet/core/cell-address";
+import { isError } from "@msheet/core/errors";
 import { DEFAULT_COLS, DEFAULT_ROWS, MIN_ROW_HEIGHT } from "./config";
 import type { SpreadsheetDocumentState } from "./document-state";
 import {
@@ -72,9 +72,9 @@ import {
   type NamedRangeInput,
 } from "./named-ranges";
 import { applyStructuralEditToWorkbook } from "./structural";
-import type { NumericBackend } from "./numeric";
-import { isNumericValue, numberBackend, numericToApproxNumber } from "./numeric";
-import type { DateOrderPreference } from "./temporal";
+import type { NumericBackend } from "@msheet/core/numeric";
+import { isNumericValue, numberBackend, numericToApproxNumber } from "@msheet/core/numeric";
+import type { DateOrderPreference } from "@msheet/core/temporal";
 import type { SpreadsheetSettings } from "./settings";
 import { normalizeCurrencySetting, normalizeLocaleSetting, normalizeSeparatorSetting } from "./settings";
 import {
@@ -93,7 +93,7 @@ import {
 } from "./merge-model";
 import type { FormulaLanguageSetting } from "./formula/formula-locale";
 import { normalizeFunctionLanguageSetting, resolveFormulaLocale } from "./formula/formula-locale";
-import type { WorksheetFilter, WorksheetFilterCriterion, WorksheetFilterSort } from "./core/types";
+import type { WorksheetFilter, WorksheetFilterCriterion, WorksheetFilterSort } from "@msheet/core/types";
 export type {
   SpreadsheetClipboard,
   SpreadsheetClipboardPayload,

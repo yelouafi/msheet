@@ -1,5 +1,5 @@
-import { cellKey } from "./core/cell-address";
-import { isError } from "./core/errors";
+import { cellKey } from "@msheet/core/cell-address";
+import { isError } from "@msheet/core/errors";
 import type {
   CellData,
   CellValue,
@@ -10,8 +10,8 @@ import type {
   WorksheetFilterLeafCriterion,
   WorksheetFilterSort,
   WorksheetFilterValue,
-} from "./core/types";
-import { isNumericValue, numericToApproxNumber } from "./numeric";
+} from "@msheet/core/types";
+import { isNumericValue, numericToApproxNumber } from "@msheet/core/numeric";
 import { normalizeBounds } from "./merge-model";
 
 export function criterionForCell(cell: CellData | undefined): WorksheetFilterCriterion {

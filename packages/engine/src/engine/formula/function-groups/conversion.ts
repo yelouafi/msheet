@@ -1,10 +1,10 @@
-import type { CellValue } from "../../core/types";
-import type { TemporalInputKind } from "../../temporal";
+import type { CellValue } from "@msheet/core/types";
+import type { TemporalInputKind } from "@msheet/core/temporal";
 import type {
   FormulaFunctionDefinition,
   FormulaFunctionParameter,
 } from "../function-definition";
-import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
+import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
 import { coerceScalarToText, coerceToNumeric, coerceToText } from "../coercion";
 import {
   defineVectorizedFormulaFunction,
@@ -13,8 +13,8 @@ import {
 import {
   isNumericValue,
   parseNumericInputWithSeparators,
-} from "../../numeric";
-import { parseTemporalInput } from "../../temporal";
+} from "@msheet/core/numeric";
+import { parseTemporalInput } from "@msheet/core/temporal";
 
 const MIN_RADIX = 2;
 const MAX_RADIX = 36;

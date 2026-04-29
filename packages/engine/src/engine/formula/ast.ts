@@ -1,5 +1,5 @@
-import type { CellRef } from "../core/types";
-import type { ErrorType } from "../core/errors";
+import type { CellRef } from "@msheet/core/types";
+import type { ErrorType } from "@msheet/core/errors";
 
 /** Source location in the formula string */
 export interface Span {

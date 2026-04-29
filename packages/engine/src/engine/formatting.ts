@@ -1,4 +1,4 @@
-import { parseKey } from "./core/cell-address";
+import { parseKey } from "@msheet/core/cell-address";
 import type {
   BorderContribution,
   BorderEdge,
@@ -7,7 +7,7 @@ import type {
   CellCoord,
   MergeRegion,
   Worksheet,
-} from "./core/types";
+} from "@msheet/core/types";
 import { getMergeBounds, normalizeBounds, type RectBounds } from "./merge-model";
 
 export type BorderSide = "top" | "right" | "bottom" | "left";

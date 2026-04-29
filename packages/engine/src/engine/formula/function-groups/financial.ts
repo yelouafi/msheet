@@ -1,9 +1,9 @@
-import type { CellValue } from "../../core/types";
+import type { CellValue } from "@msheet/core/types";
 import type {
   FormulaFunctionDefinition,
   FormulaFunctionParameter,
 } from "../function-definition";
-import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
+import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
 import { coerceToNumeric, coerceScalarToNumeric } from "../coercion";
 import {
   liftUnary,
@@ -28,7 +28,7 @@ import {
   rollMonthBackward,
 } from "./finance-coupon-schedule";
 import { newtonSolve } from "./financial-tvm-follow-ons";
-import { buildDateSerial } from "../../temporal";
+import { buildDateSerial } from "@msheet/core/temporal";
 
 type FinancialEvalContext = Parameters<FormulaFunctionDefinition["impl"]>[1];
 type FinancialFunctionBase = Omit<FormulaFunctionDefinition, "impl" | "parameters">;

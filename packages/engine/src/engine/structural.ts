@@ -4,8 +4,8 @@ import {
   cloneConditionalFormatRules,
   normalizeConditionalFormatRules,
 } from "./conditional-formatting";
-import { cellKey, colToLetter, letterToCol, parseKey } from "./core/cell-address";
-import { ErrorType } from "./core/errors";
+import { cellKey, colToLetter, letterToCol, parseKey } from "@msheet/core/cell-address";
+import { ErrorType } from "@msheet/core/errors";
 import type {
   BorderEdge,
   CellCoord,
@@ -23,7 +23,7 @@ import type {
   WorksheetFilter,
   WorksheetFilterCriterion,
   WorksheetFilterSort,
-} from "./core/types";
+} from "@msheet/core/types";
 import { cloneFilterCriterion, cloneWorksheetFilter } from "./filters";
 import { getFormulaInputParts } from "./formula/input";
 import { tokenize } from "./formula/tokenizer";

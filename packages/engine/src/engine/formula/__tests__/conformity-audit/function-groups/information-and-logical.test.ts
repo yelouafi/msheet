@@ -1,5 +1,5 @@
 import { describe, it } from "vitest";
-import { SpreadsheetError } from "../../../../core/errors";
+import { SpreadsheetError } from "@msheet/core/errors";
 import {
   ErrorType,
   dateSerial,

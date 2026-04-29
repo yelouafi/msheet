@@ -1,4 +1,4 @@
-import type { CellValue } from "../../core/types";
+import type { CellValue } from "@msheet/core/types";
 import type {
   FormulaFunctionDefinition,
   FormulaFunctionParameter,
@@ -6,7 +6,7 @@ import type {
 import { coerceScalarToText } from "../coercion";
 import { isTruthyCellValue } from "../coercion";
 import { formatCellScalarValue } from "../../display-format";
-import { numberBackend } from "../../numeric";
+import { numberBackend } from "@msheet/core/numeric";
 import {
   defineVectorizedFormulaFunction,
   type VectorizedFormulaFunctionArgument,

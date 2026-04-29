@@ -1,5 +1,5 @@
-import type { NamedRange } from "../core/types";
-import { coordToLabel } from "../core/cell-address";
+import type { NamedRange } from "@msheet/core/types";
+import { coordToLabel } from "@msheet/core/cell-address";
 import { resolveFormulaDialect } from "./dialect";
 import { resolveFormulaLocale } from "./formula-locale";
 import {

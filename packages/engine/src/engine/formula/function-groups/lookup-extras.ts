@@ -1,8 +1,8 @@
 import type { ASTNode } from "../ast";
-import type { CellValue } from "../../core/types";
+import type { CellValue } from "@msheet/core/types";
 import type { EvalContext } from "../evaluator";
 import type { FormulaFunctionDefinition } from "../function-definition";
-import { ErrorType, SpreadsheetError, isError } from "../../core/errors";
+import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
 import { coerceScalarToNumeric } from "../coercion";
 import {
   isArrayLikeValue,

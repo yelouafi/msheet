@@ -1,11 +1,11 @@
 import { memo, useLayoutEffect, useRef } from "react";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "@msheet/engine/config";
-import { isError } from "@msheet/engine/core/errors";
+import { isError } from "@msheet/core/errors";
 import {
   createConditionalFormatEvaluationCache,
   getEffectiveCellData,
 } from "@msheet/engine/conditional-formatting";
-import type { CellFormatDataBar, CellWrapStyle, Worksheet } from "@msheet/engine/core/types";
+import type { CellFormatDataBar, CellWrapStyle, Worksheet } from "@msheet/core/types";
 import {
   getBoundsLayoutRect,
   getBoundsSideLayoutRect,

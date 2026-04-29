@@ -7,7 +7,7 @@ import {
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { cellValueToClipboardText } from "@msheet/engine/clipboard";
 import { getLocalizedCellEditorInput } from "@msheet/engine/cell-source";
-import { coordToLabel, cellKey } from "@msheet/engine/core/cell-address";
+import { coordToLabel, cellKey } from "@msheet/core/cell-address";
 import { resolveFormulaDialect } from "@msheet/engine/formula/dialect";
 import { findNamedRangeForBounds } from "@msheet/engine/named-ranges";
 import { getSelectionBounds } from "@msheet/engine/selection/selection-model";

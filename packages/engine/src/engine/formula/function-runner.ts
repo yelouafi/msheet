@@ -1,7 +1,7 @@
 import type { ASTNode } from "./ast";
-import type { CellValue } from "../core/types";
-import { ErrorType, SpreadsheetError, isError } from "../core/errors";
-import type { NumericValue } from "../numeric";
+import type { CellValue } from "@msheet/core/types";
+import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
+import type { NumericValue } from "@msheet/core/numeric";
 import {
   createLiftedArrayValue,
   getLiftedElement,

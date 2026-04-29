@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cellKey } from "../core/cell-address";
-import type { SelectionState, Worksheet } from "../core/types";
+import { cellKey } from "@msheet/core/cell-address";
+import type { SelectionState, Worksheet } from "@msheet/core/types";
 import {
   buildGridLayoutMetrics,
   getRangeEdgeMask,

@@ -1,4 +1,4 @@
-import { resolveNumericSeparators } from "../numeric";
+import { resolveNumericSeparators } from "@msheet/core/numeric";
 
 export interface FormulaDialectOptions {
   locale?: string;

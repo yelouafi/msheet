@@ -1,6 +1,6 @@
 import { memo, useCallback } from "react";
 import { COL_HEADER_HEIGHT } from "@msheet/engine/config";
-import { colToLetter } from "@msheet/engine/core/cell-address";
+import { colToLetter } from "@msheet/core/cell-address";
 
 interface ColumnHeaderProps {
   col: number;

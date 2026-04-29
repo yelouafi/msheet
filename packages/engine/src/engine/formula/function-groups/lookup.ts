@@ -1,9 +1,9 @@
 import type { ASTNode } from "../ast";
-import type { CellValue } from "../../core/types";
+import type { CellValue } from "@msheet/core/types";
 import type { FormulaFunctionDefinition } from "../function-definition";
 import type { EvalContext } from "../evaluator";
-import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
-import { isNumericValue, numberBackend, type NumericValue } from "../../numeric";
+import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
+import { isNumericValue, numberBackend, type NumericValue } from "@msheet/core/numeric";
 import { coerceToNumeric, isTruthyCellValue, isTruthyValue } from "../coercion";
 import {
   defineCollectedVectorizedFormulaFunction,

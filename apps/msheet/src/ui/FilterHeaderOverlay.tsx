@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useState } from "react";
-import { cellKey, colToLetter } from "@msheet/engine/core/cell-address";
-import type { CellData, Worksheet, WorksheetFilterCriterion } from "@msheet/engine/core/types";
+import { cellKey, colToLetter } from "@msheet/core/cell-address";
+import type { CellData, Worksheet, WorksheetFilterCriterion } from "@msheet/core/types";
 import {
   criterionForCell,
   getCellColorValue,
@@ -8,7 +8,7 @@ import {
 } from "@msheet/engine/filters";
 import { getCellLayoutRect, type GridLayoutMetrics, type GridWindow } from "@msheet/engine/layout";
 import { normalizeBounds, type RectBounds } from "@msheet/engine/merge-model";
-import { isNumericValue } from "@msheet/engine/numeric";
+import { isNumericValue } from "@msheet/core/numeric";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { FilterIcon } from "./icons";
 import {

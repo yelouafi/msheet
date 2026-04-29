@@ -9,7 +9,7 @@ import {
   replaceFormulaReferenceEdit,
   startFormulaReferenceEdit,
 } from "../reference-editing";
-import type { NamedRange } from "../../core/types";
+import type { NamedRange } from "@msheet/core/types";
 
 describe("formula reference editing", () => {
   it("inserts a reference at the cursor and replaces partial refs", () => {

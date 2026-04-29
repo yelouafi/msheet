@@ -1,4 +1,4 @@
-import type { CellCoord } from "./core/types";
+import type { CellCoord } from "@msheet/core/types";
 import type { Direction } from "./SpreadsheetSession";
 import { SpreadsheetSession } from "./SpreadsheetSession";
 

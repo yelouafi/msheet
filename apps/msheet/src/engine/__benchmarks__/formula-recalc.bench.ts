@@ -1,8 +1,8 @@
 import { bench, describe } from "vitest";
 import { SpreadsheetEngine } from "@msheet/engine/SpreadsheetEngine";
-import type { Worksheet } from "@msheet/engine/core/types";
-import { cellKey } from "@msheet/engine/core/cell-address";
-import { numberBackend } from "@msheet/engine/numeric";
+import type { Worksheet } from "@msheet/core/types";
+import { cellKey } from "@msheet/core/cell-address";
+import { numberBackend } from "@msheet/core/numeric";
 import { unwrapCellValue } from "../../test-utils/cell-values";
 
 const FANOUT_FORMULA_COUNT = 512;

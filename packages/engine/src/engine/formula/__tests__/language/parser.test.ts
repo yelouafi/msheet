@@ -3,7 +3,7 @@ import type { FormulaDialectOptions } from "../../dialect";
 import { tokenize } from "../../tokenizer";
 import { parse } from "../../parser";
 import type { ASTNode } from "../../ast";
-import { ErrorType } from "../../../core/errors";
+import { ErrorType } from "@msheet/core/errors";
 
 function parseFormula(input: string, options: FormulaDialectOptions = {}): ASTNode {
   return parse(tokenize(input, options));

@@ -11,8 +11,8 @@ import type {
   Worksheet,
   WorksheetColorTarget,
   WorksheetFilterCriterion,
-} from "@msheet/engine/core/types";
-import { cellKey, parseKey } from "@msheet/engine/core/cell-address";
+} from "@msheet/core/types";
+import { cellKey, parseKey } from "@msheet/core/cell-address";
 import type { HistoryEntry } from "@msheet/engine/history";
 import type { BorderPreset } from "@msheet/engine/formatting";
 import {
@@ -32,9 +32,10 @@ import {
 } from "@msheet/engine/SpreadsheetEngine";
 import { BUILTIN_FORMULA_FUNCTION_PACKS } from "@msheet/engine/formula/builtin-function-pack";
 import { LOOKUP_FORMULA_FUNCTION_PACK } from "@msheet/formula-pack-lookup";
+import { MATH_FORMULA_FUNCTION_PACK } from "@msheet/formula-pack-math";
 import { loadState, debouncedSave } from "./persistence";
 import { loadPersistedDisplayLanguage, savePersistedDisplayLanguage } from "./display-language-persistence";
-import type { DateOrderPreference } from "@msheet/engine/temporal";
+import type { DateOrderPreference } from "@msheet/core/temporal";
 import type { SpreadsheetSettings } from "@msheet/engine/settings";
 import {
   applyFormulaAutocompleteSuggestion,
@@ -521,10 +522,15 @@ interface RuntimeOptions {
   currencySymbol?: string;
 }
 
+const APP_FORMULA_FUNCTION_PACK_OVERRIDES = new Map(
+  [
+    LOOKUP_FORMULA_FUNCTION_PACK,
+    MATH_FORMULA_FUNCTION_PACK,
+  ].map((pack) => [pack.name, pack]),
+);
+
 const APP_FORMULA_FUNCTION_PACKS = BUILTIN_FORMULA_FUNCTION_PACKS.map((pack) => (
-  pack.name === LOOKUP_FORMULA_FUNCTION_PACK.name
-    ? LOOKUP_FORMULA_FUNCTION_PACK
-    : pack
+  APP_FORMULA_FUNCTION_PACK_OVERRIDES.get(pack.name) ?? pack
 ));
 
 function createRuntime(options: RuntimeOptions) {

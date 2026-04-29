@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { SpreadsheetEngine } from "../SpreadsheetEngine";
 import { SpreadsheetSession } from "../SpreadsheetSession";
-import { ErrorType, SpreadsheetError } from "../core/errors";
-import { cellKey } from "../core/cell-address";
+import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
+import { cellKey } from "@msheet/core/cell-address";
 import { getEffectiveCellData } from "../conditional-formatting";
 import { getCellBorderStyle } from "../formatting";
 import { normalizeBounds } from "../merge-model";

@@ -17,7 +17,7 @@ import {
 import { getEffectiveCellFormat } from "@msheet/engine/conditional-formatting";
 import { DISPLAY_FORMAT_PERCENT } from "@msheet/engine/display-format";
 import { getCellBorderStyle } from "@msheet/engine/formatting";
-import { buildDateSerial, buildDateSerialFromDate } from "@msheet/engine/temporal";
+import { buildDateSerial, buildDateSerialFromDate } from "@msheet/core/temporal";
 import { unwrapCellValue } from "../../test-utils/cell-values";
 import {
   CELL_EDITOR_BORDER_WIDTH,

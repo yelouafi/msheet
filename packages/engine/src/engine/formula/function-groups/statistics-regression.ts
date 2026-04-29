@@ -1,11 +1,11 @@
 import type { ASTNode } from "../ast";
 import type { FormulaFunctionDefinition } from "../function-definition";
-import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
+import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
 import { coerceScalarToNumeric } from "../coercion";
 import type { EvalContext } from "../evaluator";
 import { collectNumbers } from "./shared";
 import { isArrayLikeValue, type FormulaResult } from "../reference-value";
-import type { CellValue } from "../../core/types";
+import type { CellValue } from "@msheet/core/types";
 import { defineVectorizedFormulaFunction } from "../function-runner";
 
 // ---------------------------------------------------------------------------

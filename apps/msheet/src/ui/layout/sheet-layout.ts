@@ -5,7 +5,7 @@ import {
   DEFAULT_ROW_HEIGHT,
   ROW_HEADER_WIDTH,
 } from "@msheet/engine/config";
-import type { CellCoord, Worksheet } from "@msheet/engine/core/types";
+import type { CellCoord, Worksheet } from "@msheet/core/types";
 import {
   buildGridLayoutMetrics,
   expandLayoutRect,

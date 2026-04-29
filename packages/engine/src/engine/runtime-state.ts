@@ -1,6 +1,6 @@
-import type { BorderLineStyle } from "./core/types";
+import type { BorderLineStyle } from "@msheet/core/types";
 import type { SpreadsheetClipboard } from "./clipboard";
-import type { CellCoord, SelectionState } from "./core/types";
+import type { CellCoord, SelectionState } from "@msheet/core/types";
 import type { HistoryEntry } from "./history";
 
 export interface SpreadsheetRuntimeState {

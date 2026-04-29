@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import { useFormulaRefs } from "../store/selectors";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import type { CellCoord } from "@msheet/engine/core/types";
+import type { CellCoord } from "@msheet/core/types";
 import {
   getBoundsLayoutRect,
   getBoundsSideLayoutRect,

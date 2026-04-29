@@ -5,7 +5,7 @@ import {
   formatCellValue,
   getCellDisplayColor,
 } from "../cell-display";
-import { numberBackend } from "@msheet/engine/numeric";
+import { numberBackend } from "@msheet/core/numeric";
 
 describe("formatCellValue", () => {
   beforeEach(() => {

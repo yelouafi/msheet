@@ -1,8 +1,8 @@
 import type { ASTNode } from "../ast";
-import { SpreadsheetError, isError } from "../../core/errors";
+import { SpreadsheetError, isError } from "@msheet/core/errors";
 import type { EvalContext } from "../evaluator";
 import { coerceScalarToNumeric, coerceToNumeric } from "../coercion";
-import type { NumericValue } from "../../numeric";
+import type { NumericValue } from "@msheet/core/numeric";
 import { isArrayLikeValue, type FormulaResult } from "../reference-value";
 
 export function collectNumbers(

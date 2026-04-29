@@ -8,7 +8,7 @@ import {
   type RefObject,
   type SetStateAction,
 } from "react";
-import type { BorderLineStyle, CellData, CellWrapStyle } from "@msheet/engine/core/types";
+import type { BorderLineStyle, CellData, CellWrapStyle } from "@msheet/core/types";
 import type { SpreadsheetPasteSpecialMode } from "@msheet/engine/SpreadsheetEngine";
 import {
   MAX_CELL_FONT_SIZE,
@@ -20,10 +20,10 @@ import {
   DISPLAY_FORMAT_PERCENT,
   stepDisplayFormatFractionDigits,
 } from "@msheet/engine/display-format";
-import { numberBackend, resolveNumericSeparators } from "@msheet/engine/numeric";
+import { numberBackend, resolveNumericSeparators } from "@msheet/core/numeric";
 import { resolveCurrencySymbol, resolveDefaultCurrencySymbol } from "@msheet/engine/settings";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import { cellKey, coordToLabel } from "@msheet/engine/core/cell-address";
+import { cellKey, coordToLabel } from "@msheet/core/cell-address";
 import { getSelectionBounds } from "@msheet/engine/selection/selection-model";
 import {
   canMergeBounds,
@@ -32,7 +32,7 @@ import {
   type MergeSelectionMode,
 } from "@msheet/engine/merge-model";
 import { resolveFormulaLocale } from "@msheet/engine/formula/formula-locale";
-import { resolveTemporalLocale } from "@msheet/engine/temporal";
+import { resolveTemporalLocale } from "@msheet/core/temporal";
 import {
   BORDER_STROKE_OPTIONS,
   BORDER_PRESET_OPTIONS,

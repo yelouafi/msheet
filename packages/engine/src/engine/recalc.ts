@@ -1,6 +1,6 @@
-import type { CellData, CellValue, NamedRange, Worksheet } from "./core/types";
-import { cellKey } from "./core/cell-address";
-import { SpreadsheetError, ErrorType } from "./core/errors";
+import type { CellData, CellValue, NamedRange, Worksheet } from "@msheet/core/types";
+import { cellKey } from "@msheet/core/cell-address";
+import { SpreadsheetError, ErrorType } from "@msheet/core/errors";
 import { refreshCommittedCellInput } from "./cell-source";
 import type { ASTNode } from "./formula/ast";
 import {
@@ -16,13 +16,13 @@ import { evaluate, EvalContext } from "./formula/evaluator";
 import { extractDependencies, topologicalSort } from "./formula/dependency-graph";
 import { mergeCellFormats } from "./cell-format";
 import { buildInferredPercentDisplayFormat } from "./display-format";
-import type { NumericBackend } from "./numeric";
+import type { NumericBackend } from "@msheet/core/numeric";
 import {
   numberBackend,
   parseNumericInputDetailsWithSeparators,
-} from "./numeric";
-import type { DateOrderPreference } from "./temporal";
-import { parseTemporalInput } from "./temporal";
+} from "@msheet/core/numeric";
+import type { DateOrderPreference } from "@msheet/core/temporal";
+import { parseTemporalInput } from "@msheet/core/temporal";
 import { resolveBooleanLiteral } from "./formula/localization";
 import {
   clearSheetSpills,

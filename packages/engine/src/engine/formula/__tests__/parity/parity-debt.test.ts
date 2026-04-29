@@ -1,5 +1,5 @@
 import { describe, it } from "vitest";
-import { ErrorType } from "../../../core/errors";
+import { ErrorType } from "@msheet/core/errors";
 import {
   err,
   runAuditCase,

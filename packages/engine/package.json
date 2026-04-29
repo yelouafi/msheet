@@ -17,6 +17,9 @@
     "test:formula:known-failures": "vitest run src/engine/formula/__tests__/parity/known-failures.test.ts",
     "test:formula:parity-debt": "vitest run src/engine/formula/__tests__/parity/parity-debt.test.ts"
   },
+  "dependencies": {
+    "@msheet/core": "1.0.0"
+  },
   "devDependencies": {
     "typescript": "^6.0.2",
     "vitest": "^4.1.3"

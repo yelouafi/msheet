@@ -1,12 +1,12 @@
 import type { FormulaFunctionDefinition } from "../function-definition";
 import type { EvalContext } from "../evaluator";
-import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
+import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
 import { coerceToNumeric, coerceToText, isTruthyCellValue, isTruthyValue } from "../coercion";
 import { liftFormulaResults } from "../function-runner";
 import { isArrayLikeValue, type FormulaResult } from "../reference-value";
-import type { CellValue } from "../../core/types";
-import type { NumericBackend } from "../../numeric";
-import { isNumericValue } from "../../numeric";
+import type { CellValue } from "@msheet/core/types";
+import type { NumericBackend } from "@msheet/core/numeric";
+import { isNumericValue } from "@msheet/core/numeric";
 import { extractLambdaDefinition } from "../lambda";
 import type { ASTNode } from "../ast";
 

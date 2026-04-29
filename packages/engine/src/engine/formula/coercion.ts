@@ -1,7 +1,7 @@
-import type { CellValue } from "../core/types";
-import { ErrorType, SpreadsheetError, isError } from "../core/errors";
-import type { NumericBackend, NumericValue } from "../numeric";
-import { isNumericValue } from "../numeric";
+import type { CellValue } from "@msheet/core/types";
+import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
+import type { NumericBackend, NumericValue } from "@msheet/core/numeric";
+import { isNumericValue } from "@msheet/core/numeric";
 import {
   getArrayLikeScalarValue,
   getArrayLikeTopLeftValue,

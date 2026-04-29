@@ -1,5 +1,5 @@
 import type { SpreadsheetDocumentState } from "./document-state";
-import type { NamedRange, Worksheet } from "./core/types";
+import type { NamedRange, Worksheet } from "@msheet/core/types";
 import { MAX_UNDO_STACK } from "./config";
 import { cloneCellFormat } from "./cell-format";
 import { cloneConditionalFormatRules } from "./conditional-formatting";

@@ -1,10 +1,10 @@
 import type { ASTNode } from "../ast";
-import type { CellValue } from "../../core/types";
+import type { CellValue } from "@msheet/core/types";
 import type {
   FormulaFunctionDefinition,
   FormulaFunctionParameter,
 } from "../function-definition";
-import { SpreadsheetError, ErrorType, isError } from "../../core/errors";
+import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
 import type { EvalContext } from "../evaluator";
 import {
   type CollectedVectorizedFormulaFunctionState,
@@ -19,7 +19,7 @@ import {
   isArrayLikeValue,
   type FormulaResult,
 } from "../reference-value";
-import type { NumericValue } from "../../numeric";
+import type { NumericValue } from "@msheet/core/numeric";
 
 // ---------------------------------------------------------------------------
 // A-variant coercion helper

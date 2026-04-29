@@ -1,6 +1,6 @@
-import { colToLetter, letterToCol } from "./core/cell-address";
-import { ErrorType } from "./core/errors";
-import { SpreadsheetError } from "./core/errors";
+import { colToLetter, letterToCol } from "@msheet/core/cell-address";
+import { ErrorType } from "@msheet/core/errors";
+import { SpreadsheetError } from "@msheet/core/errors";
 import type {
   BorderEdge,
   CellCoord,
@@ -8,14 +8,14 @@ import type {
   CellValue,
   ConditionalFormatRule,
   SelectionRange,
-} from "./core/types";
+} from "@msheet/core/types";
 import { cloneCellFormat } from "./cell-format";
 import { cloneConditionalFormatRules } from "./conditional-formatting";
 import { cloneBorderEdges } from "./formatting";
 import { getFormulaInputParts } from "./formula/input";
 import { tokenize } from "./formula/tokenizer";
 import { TokenType } from "./formula/tokens";
-import { isNumericValue, numericToCanonicalString } from "./numeric";
+import { isNumericValue, numericToCanonicalString } from "@msheet/core/numeric";
 
 export const SPREADSHEET_CLIPBOARD_MIME = "application/x-msheet";
 export type SpreadsheetPasteSpecialMode =

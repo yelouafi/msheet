@@ -1,4 +1,4 @@
-import type { CellData } from "@msheet/engine/core/types";
+import type { CellData } from "@msheet/core/types";
 import {
   buildCurrencyDisplayFormat,
   DISPLAY_FORMAT_DATE,
@@ -10,13 +10,13 @@ import {
   DISPLAY_FORMAT_SCIENTIFIC,
   DISPLAY_FORMAT_TIME,
 } from "@msheet/engine/display-format";
-import { numberBackend, resolveNumericSeparators } from "@msheet/engine/numeric";
+import { numberBackend, resolveNumericSeparators } from "@msheet/core/numeric";
 import type { SpreadsheetSettings } from "@msheet/engine/settings";
 import {
   buildDateSerial,
   buildTimeSerial,
   resolveTemporalLocale,
-} from "@msheet/engine/temporal";
+} from "@msheet/core/temporal";
 import { formatCellDisplay } from "./cell-display";
 import type { UiMessageKey } from "./ui-i18n";
 

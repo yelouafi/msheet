@@ -1,6 +1,6 @@
-import { cellKey } from "./core/cell-address";
-import type { CellCoord, CellData, CellValue, Worksheet } from "./core/types";
-import { ErrorType, SpreadsheetError } from "./core/errors";
+import { cellKey } from "@msheet/core/cell-address";
+import type { CellCoord, CellData, CellValue, Worksheet } from "@msheet/core/types";
+import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
 import { findIntersectingMerges } from "./merge-model";
 import {
   isArrayLikeValue,

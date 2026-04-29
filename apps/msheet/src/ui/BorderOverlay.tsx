@@ -1,6 +1,6 @@
 import { memo, useMemo, type CSSProperties } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import type { BorderEdge, BorderStyle, CellCoord, MergeRegion } from "@msheet/engine/core/types";
+import type { BorderEdge, BorderStyle, CellCoord, MergeRegion } from "@msheet/core/types";
 import {
   createBorderEdgeKey,
   getOwnerCellForBorderEdge,

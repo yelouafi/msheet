@@ -1,4 +1,4 @@
-import type { CellCoord } from "../core/types";
+import type { CellCoord } from "@msheet/core/types";
 import type { BorderEdgeRef, BorderSide } from "../formatting";
 import { cellBounds, normalizeBounds, type RectBounds } from "../merge-model";
 

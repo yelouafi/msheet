@@ -1,4 +1,4 @@
-import type { CellFormat, CellFormatDataBar, Worksheet } from "./core/types";
+import type { CellFormat, CellFormatDataBar, Worksheet } from "@msheet/core/types";
 
 export const DEFAULT_CELL_FONT_SIZE = 13;
 export const MIN_CELL_FONT_SIZE = 6;

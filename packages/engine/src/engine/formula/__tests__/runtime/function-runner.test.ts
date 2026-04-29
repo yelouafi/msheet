@@ -9,9 +9,9 @@ import {
   liftFormulaResults,
 } from "../../function-runner";
 import { createArrayValue, isArrayValue, type FormulaResult } from "../../reference-value";
-import { SpreadsheetError, ErrorType, isError } from "../../../core/errors";
-import type { CellValue } from "../../../core/types";
-import { numberBackend } from "../../../numeric";
+import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
+import type { CellValue } from "@msheet/core/types";
+import { numberBackend } from "@msheet/core/numeric";
 import { unwrapCellValue } from "../../../../test-utils/cell-values";
 
 function makeContext(): EvalContext {

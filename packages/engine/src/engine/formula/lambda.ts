@@ -1,5 +1,5 @@
 import type { ASTNode } from "./ast";
-import { ErrorType, SpreadsheetError } from "../core/errors";
+import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
 import type { EvalContext } from "./evaluator";
 import type { FormulaResult } from "./reference-value";
 

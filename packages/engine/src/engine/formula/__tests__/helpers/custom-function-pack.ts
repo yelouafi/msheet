@@ -1,4 +1,4 @@
-import { isError } from "../../../core/errors";
+import { isError } from "@msheet/core/errors";
 import { coerceToNumeric } from "../../coercion";
 import type { FormulaFunctionDefinition } from "../../function-definition";
 import type { FormulaFunctionPack } from "../../function-pack";

@@ -8,7 +8,7 @@ import {
   type FocusEvent,
   type ReactNode,
 } from "react";
-import { coordToLabel, labelToCoord } from "@msheet/engine/core/cell-address";
+import { coordToLabel, labelToCoord } from "@msheet/core/cell-address";
 import { normalizeConditionalFormatFormulaInput } from "@msheet/engine/conditional-formatting";
 import {
   canonicalizeFormulaInput,
@@ -49,7 +49,7 @@ import type {
   ConditionalFormatTextOperator,
   ConditionalFormatTextOperand,
   SelectionRange,
-} from "@msheet/engine/core/types";
+} from "@msheet/core/types";
 import {
   MAX_CELL_FONT_SIZE,
   MIN_CELL_FONT_SIZE,
@@ -59,7 +59,7 @@ import {
   buildDateSerial,
   formatTemporalInput,
   getSerialDateParts,
-} from "@msheet/engine/temporal";
+} from "@msheet/core/temporal";
 import type { SpreadsheetSettings } from "@msheet/engine/settings";
 import { doBoundsIntersect, normalizeBounds } from "@msheet/engine/merge-model";
 import { normalizeNamedRangeKey } from "@msheet/engine/named-ranges";

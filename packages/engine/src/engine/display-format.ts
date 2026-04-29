@@ -1,5 +1,5 @@
-import { isError } from "./core/errors";
-import type { CellData, CellFormat, CellValue } from "./core/types";
+import { isError } from "@msheet/core/errors";
+import type { CellData, CellFormat, CellValue } from "@msheet/core/types";
 import {
   compileDisplayFormat,
   selectDisplayFormatSection,
@@ -11,7 +11,7 @@ import {
   formatNumericForDisplay,
   isNumericValue,
   numberBackend,
-} from "./numeric";
+} from "@msheet/core/numeric";
 import {
   getLocalizedBooleanLiteral,
 } from "./formula/localization";
@@ -20,7 +20,7 @@ import {
   formatTemporalDisplay,
   getSerialDateParts,
   type DateOrderPreference,
-} from "./temporal";
+} from "@msheet/core/temporal";
 import {
   DEFAULT_CURRENCY_SYMBOL,
   normalizeLocaleSetting,

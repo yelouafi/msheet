@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SpreadsheetEngine, type PersistedState } from "../SpreadsheetEngine";
-import { ErrorType, SpreadsheetError } from "../core/errors";
-import { cellKey } from "../core/cell-address";
+import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
+import { cellKey } from "@msheet/core/cell-address";
 import { MIN_ROW_HEIGHT } from "../config";
 import { createBorderEdgeKey, getCellBorderStyle } from "../formatting";
 import { unwrapCellValue } from "../../test-utils/cell-values";
 import type { EngineOptions } from "../SpreadsheetEngine";
-import { buildDateSerial, buildTimeSerial } from "../temporal";
+import { buildDateSerial, buildTimeSerial } from "@msheet/core/temporal";
 import { resolveCurrencySymbol } from "../settings";
 import { BUILTIN_FORMULA_FUNCTION_PACKS } from "../formula/builtin-function-pack";
 import { TEST_DOUBLEUP_FUNCTION_PACK } from "../formula/__tests__/helpers/custom-function-pack";

@@ -1,10 +1,10 @@
-import type { CellCoord } from "../core/types";
+import type { CellCoord } from "@msheet/core/types";
 import type { ASTNode } from "./ast";
 import type { FormulaDialectOptions } from "./dialect";
 import { tokenize } from "./tokenizer";
 import { parse } from "./parser";
 import { TokenType, Token } from "./tokens";
-import { letterToCol } from "../core/cell-address";
+import { letterToCol } from "@msheet/core/cell-address";
 
 export const REF_COLORS = [
   "#4285f4", // blue

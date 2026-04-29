@@ -1,5 +1,5 @@
-import type { CellValue } from "../core/types";
-import { ErrorType, SpreadsheetError } from "../core/errors";
+import type { CellValue } from "@msheet/core/types";
+import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
 
 export interface FormulaReferenceValue {
   kind: "reference";

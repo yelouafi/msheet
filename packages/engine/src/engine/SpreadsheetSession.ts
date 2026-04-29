@@ -16,7 +16,7 @@ import {
   normalizeConditionalFormatFormulaInput,
   normalizeConditionalFormatRules,
 } from "./conditional-formatting";
-import { cellKey } from "./core/cell-address";
+import { cellKey } from "@msheet/core/cell-address";
 import { normalizeDocumentColor } from "./document-colors";
 import type {
   BorderLineStyle,
@@ -36,7 +36,7 @@ import type {
   Worksheet,
   WorksheetColorTarget,
   WorksheetFilterCriterion,
-} from "./core/types";
+} from "@msheet/core/types";
 import { SpreadsheetEngine } from "./SpreadsheetEngine";
 import { getAutofillPlan, isAutofillVertical } from "./autofill";
 import {
@@ -85,19 +85,19 @@ import { parseInput } from "./recalc";
 import { createSelection, getSelectionBounds, iterateSelection } from "./selection/selection-model";
 import type { SpreadsheetDocumentState } from "./document-state";
 import type { SpreadsheetRuntimeState } from "./runtime-state";
-import type { NumericBackend, NumericValue } from "./numeric";
+import type { NumericBackend, NumericValue } from "@msheet/core/numeric";
 import {
   formatNumericForDisplay,
   numericToApproxNumber,
   parseNumericInputDetailsWithSeparators,
   parseNumericInputWithSeparators,
-} from "./numeric";
+} from "@msheet/core/numeric";
 import {
   type DateOrderPreference,
   formatTemporalInput,
   parseTemporalInput,
   type TemporalInputKind,
-} from "./temporal";
+} from "@msheet/core/temporal";
 import {
   doBoundsIntersect,
   getMergeBounds,

@@ -1,9 +1,9 @@
-import type { CellValue } from "../../core/types";
+import type { CellValue } from "@msheet/core/types";
 import type {
   FormulaFunctionDefinition,
   FormulaFunctionParameter,
 } from "../function-definition";
-import { SpreadsheetError, ErrorType } from "../../core/errors";
+import { SpreadsheetError, ErrorType } from "@msheet/core/errors";
 import {
   createVectorizedFunctionImplementation,
   defineVectorizedFormulaFunction,

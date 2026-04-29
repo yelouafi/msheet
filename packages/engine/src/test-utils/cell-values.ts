@@ -1,5 +1,5 @@
-import type { CellValue } from "../engine/core/types";
-import { isNumericValue, numericToApproxNumber } from "../engine/numeric";
+import type { CellValue } from "@msheet/core/types";
+import { isNumericValue, numericToApproxNumber } from "@msheet/core/numeric";
 import { materializeFormulaResult, type FormulaResult } from "../engine/formula/reference-value";
 
 export function unwrapCellValue(value: CellValue | FormulaResult): string | number | boolean | null | object {

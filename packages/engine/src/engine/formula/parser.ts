@@ -1,8 +1,8 @@
 import type { ASTNode } from "./ast";
-import type { CellRef } from "../core/types";
-import { ErrorType } from "../core/errors";
+import type { CellRef } from "@msheet/core/types";
+import { ErrorType } from "@msheet/core/errors";
 import { Token, TokenType } from "./tokens";
-import { letterToCol } from "../core/cell-address";
+import { letterToCol } from "@msheet/core/cell-address";
 import type { FormulaFunctionResolutionOptions } from "./function-registry";
 import { resolveFunctionDefinition } from "./functions";
 import { resolveBooleanLiteral } from "./localization";

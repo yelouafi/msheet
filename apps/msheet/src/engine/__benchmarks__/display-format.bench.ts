@@ -1,8 +1,8 @@
 import { bench, describe } from "vitest";
-import type { CellData, SelectionState, Worksheet } from "@msheet/engine/core/types";
-import { cellKey } from "@msheet/engine/core/cell-address";
+import type { CellData, SelectionState, Worksheet } from "@msheet/core/types";
+import { cellKey } from "@msheet/core/cell-address";
 import { compileDisplayFormat } from "@msheet/engine/display-format-compiler";
-import { numberBackend } from "@msheet/engine/numeric";
+import { numberBackend } from "@msheet/core/numeric";
 import { buildGridLayoutMetrics, getBoundsLayoutRect } from "@msheet/engine/layout";
 import { cellBounds } from "@msheet/engine/merge-model";
 import {

@@ -1,7 +1,7 @@
 import type { ASTNode } from "../ast";
-import type { CellValue } from "../../core/types";
+import type { CellValue } from "@msheet/core/types";
 import type { FormulaFunctionDefinition } from "../function-definition";
-import { SpreadsheetError, ErrorType, isError, type ErrorType as SpreadsheetErrorType } from "../../core/errors";
+import { SpreadsheetError, ErrorType, isError, type ErrorType as SpreadsheetErrorType } from "@msheet/core/errors";
 import {
   type CollectedVectorizedFormulaFunctionState,
   defineCollectedVectorizedFormulaFunction,
@@ -15,8 +15,8 @@ import {
   coerceToNumeric,
   coerceToText,
 } from "../coercion";
-import { isNumericValue, parseNumericInputWithSeparators, type NumericValue } from "../../numeric";
-import { parseTemporalInput } from "../../temporal";
+import { isNumericValue, parseNumericInputWithSeparators, type NumericValue } from "@msheet/core/numeric";
+import { parseTemporalInput } from "@msheet/core/temporal";
 import { resolveBooleanLiteral } from "../localization";
 import {
   createReferenceValue,
