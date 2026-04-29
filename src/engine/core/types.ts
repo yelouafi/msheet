@@ -199,8 +199,11 @@ export type ConditionalFormatNumberOperand = number | ConditionalFormatFormulaOp
 export type ConditionalFormatTextOperand = string | ConditionalFormatFormulaOperand;
 export type ConditionalFormatColorScaleStop =
   | { type: "min" }
+  | { type: "mid" }
   | { type: "max" }
   | { type: "number"; value: number }
+  | { type: "percent"; value: number }
+  | { type: "percentile"; value: number }
   | { type: "formula"; value: ConditionalFormatFormulaOperand };
 
 export type ConditionalFormatCondition =
@@ -233,6 +236,7 @@ export type ConditionalFormatCondition =
       minColor: string;
       min?: ConditionalFormatColorScaleStop;
       midColor?: string;
+      mid?: ConditionalFormatColorScaleStop;
       maxColor: string;
       max?: ConditionalFormatColorScaleStop;
     }

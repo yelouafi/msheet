@@ -1825,14 +1825,21 @@ export class SpreadsheetSession {
 
   private isValidConditionalFormatColorScaleStop(
     stop: ConditionalFormatColorScaleStop | undefined,
+    allowedAutoTypes: ReadonlySet<
+      Extract<ConditionalFormatColorScaleStop["type"], "min" | "mid" | "max">
+    >,
   ): boolean {
     if (!stop) return true;
     switch (stop.type) {
       case "min":
+      case "mid":
       case "max":
-        return true;
+        return allowedAutoTypes.has(stop.type);
       case "number":
         return Number.isFinite(stop.value);
+      case "percent":
+      case "percentile":
+        return Number.isFinite(stop.value) && stop.value >= 0 && stop.value <= 100;
       case "formula":
         return this.isValidConditionalFormatFormulaOperand(stop.value);
     }
@@ -1866,9 +1873,12 @@ export class SpreadsheetSession {
         return condition.operator === "duplicate" || condition.operator === "unique";
       case "colorScale":
         return !!normalizeDocumentColor(condition.minColor)
-          && this.isValidConditionalFormatColorScaleStop(condition.min)
+          && this.isValidConditionalFormatColorScaleStop(condition.min, new Set(["min"]))
           && (condition.midColor === undefined || !!normalizeDocumentColor(condition.midColor))
-          && this.isValidConditionalFormatColorScaleStop(condition.max)
+          && (condition.midColor === undefined
+            ? condition.mid === undefined
+            : this.isValidConditionalFormatColorScaleStop(condition.mid, new Set(["mid"])))
+          && this.isValidConditionalFormatColorScaleStop(condition.max, new Set(["max"]))
           && !!normalizeDocumentColor(condition.maxColor);
       case "rankedValues":
         if (condition.direction !== "top" && condition.direction !== "bottom") return false;

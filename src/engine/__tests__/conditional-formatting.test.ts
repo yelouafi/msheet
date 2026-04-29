@@ -590,6 +590,43 @@ describe("conditional formatting", () => {
     expect(effectiveFormat(engine, session, 4, 0)?.bgColor).toBe("#ffffff");
   });
 
+  it("evaluates two-color scale rules with percent and percentile stop values", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "0");
+    engine.setCellInput(sheetId, 1, 0, "25");
+    engine.setCellInput(sheetId, 2, 0, "50");
+    engine.setCellInput(sheetId, 3, 0, "75");
+    engine.setCellInput(sheetId, 4, 0, "100");
+    session.setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+
+    expect(session.addConditionalFormatRule(
+      {
+        type: "colorScale",
+        minColor: "#000",
+        min: { type: "percent", value: 25 },
+        maxColor: "#fff",
+        max: { type: "percentile", value: 75 },
+      },
+      {},
+    )).toBe(true);
+
+    const rule = engine.getState().sheets[sheetId].conditionalFormats?.[0];
+    expect(rule?.condition).toEqual({
+      type: "colorScale",
+      minColor: "#000000",
+      min: { type: "percent", value: 25 },
+      maxColor: "#ffffff",
+      max: { type: "percentile", value: 75 },
+    });
+    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#000000");
+    expect(effectiveFormat(engine, session, 1, 0)?.bgColor).toBe("#000000");
+    expect(effectiveFormat(engine, session, 2, 0)?.bgColor).toBe("#808080");
+    expect(effectiveFormat(engine, session, 3, 0)?.bgColor).toBe("#ffffff");
+    expect(effectiveFormat(engine, session, 4, 0)?.bgColor).toBe("#ffffff");
+  });
+
   it("evaluates two-color scale rules with formula stop values", () => {
     const { engine, session } = createHarness();
     const sheetId = activeSheetId(session);
@@ -634,6 +671,26 @@ describe("conditional formatting", () => {
       {},
     )).toBe(false);
     expect(engine.getState().sheets[sheetId].conditionalFormats ?? []).toEqual([]);
+
+    expect(session.addConditionalFormatRule(
+      {
+        type: "colorScale",
+        minColor: "#000",
+        min: { type: "percent", value: -1 },
+        maxColor: "#fff",
+      },
+      {},
+    )).toBe(false);
+    expect(session.addConditionalFormatRule(
+      {
+        type: "colorScale",
+        minColor: "#000",
+        mid: { type: "percentile", value: 50 },
+        maxColor: "#fff",
+      },
+      {},
+    )).toBe(false);
+    expect(engine.getState().sheets[sheetId].conditionalFormats ?? []).toEqual([]);
   });
 
   it("evaluates three-color scale conditional format rules", () => {
@@ -668,6 +725,43 @@ describe("conditional formatting", () => {
     expect(effectiveFormat(engine, session, 1, 0)?.bgColor).toBe("#800000");
     expect(effectiveFormat(engine, session, 2, 0)?.bgColor).toBe("#ff0000");
     expect(effectiveFormat(engine, session, 3, 0)?.bgColor).toBe("#ff8080");
+    expect(effectiveFormat(engine, session, 4, 0)?.bgColor).toBe("#ffffff");
+  });
+
+  it("evaluates three-color scale rules with explicit midpoint stops", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "0");
+    engine.setCellInput(sheetId, 1, 0, "25");
+    engine.setCellInput(sheetId, 2, 0, "50");
+    engine.setCellInput(sheetId, 3, 0, "75");
+    engine.setCellInput(sheetId, 4, 0, "100");
+    engine.setCellInput(sheetId, 0, 1, "25");
+    session.setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+
+    expect(session.addConditionalFormatRule(
+      {
+        type: "colorScale",
+        minColor: "#000",
+        midColor: "#f00",
+        mid: { type: "formula", value: { kind: "formula", formula: "=B1" } },
+        maxColor: "#fff",
+      },
+      {},
+    )).toBe(true);
+
+    const rule = engine.getState().sheets[sheetId].conditionalFormats?.[0];
+    expect(rule?.condition).toEqual({
+      type: "colorScale",
+      minColor: "#000000",
+      midColor: "#ff0000",
+      mid: { type: "formula", value: { kind: "formula", formula: "=B1" } },
+      maxColor: "#ffffff",
+    });
+    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#000000");
+    expect(effectiveFormat(engine, session, 1, 0)?.bgColor).toBe("#ff0000");
+    expect(effectiveFormat(engine, session, 2, 0)?.bgColor).toBe("#ff5555");
     expect(effectiveFormat(engine, session, 4, 0)?.bgColor).toBe("#ffffff");
   });
 

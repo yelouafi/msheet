@@ -207,12 +207,17 @@ export type UiMessageKey =
   | "conditionalFormat.midColor"
   | "conditionalFormat.maxColor"
   | "conditionalFormat.minValue"
+  | "conditionalFormat.midValue"
   | "conditionalFormat.maxValue"
   | "conditionalFormat.minValueType"
+  | "conditionalFormat.midValueType"
   | "conditionalFormat.maxValueType"
   | "conditionalFormat.stopAutomaticMin"
+  | "conditionalFormat.stopAutomaticMid"
   | "conditionalFormat.stopAutomaticMax"
   | "conditionalFormat.stopNumber"
+  | "conditionalFormat.stopPercent"
+  | "conditionalFormat.stopPercentile"
   | "conditionalFormat.stopFormula"
   | "conditionalFormat.colorScaleStops"
   | "conditionalFormat.twoColorScale"
@@ -561,12 +566,17 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.midColor": "Mid color",
     "conditionalFormat.maxColor": "Max color",
     "conditionalFormat.minValue": "Min value",
+    "conditionalFormat.midValue": "Midpoint value",
     "conditionalFormat.maxValue": "Max value",
     "conditionalFormat.minValueType": "Min value type",
+    "conditionalFormat.midValueType": "Midpoint value type",
     "conditionalFormat.maxValueType": "Max value type",
     "conditionalFormat.stopAutomaticMin": "Lowest value",
+    "conditionalFormat.stopAutomaticMid": "Midpoint",
     "conditionalFormat.stopAutomaticMax": "Highest value",
     "conditionalFormat.stopNumber": "Number",
+    "conditionalFormat.stopPercent": "Percent",
+    "conditionalFormat.stopPercentile": "Percentile",
     "conditionalFormat.stopFormula": "Formula",
     "conditionalFormat.colorScaleStops": "Color scale stops",
     "conditionalFormat.twoColorScale": "2-color",
@@ -912,12 +922,17 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.midColor": "Couleur milieu",
     "conditionalFormat.maxColor": "Couleur max.",
     "conditionalFormat.minValue": "Valeur min.",
+    "conditionalFormat.midValue": "Valeur milieu",
     "conditionalFormat.maxValue": "Valeur max.",
     "conditionalFormat.minValueType": "Type de valeur min.",
+    "conditionalFormat.midValueType": "Type de valeur milieu",
     "conditionalFormat.maxValueType": "Type de valeur max.",
     "conditionalFormat.stopAutomaticMin": "Valeur la plus basse",
+    "conditionalFormat.stopAutomaticMid": "Milieu automatique",
     "conditionalFormat.stopAutomaticMax": "Valeur la plus haute",
     "conditionalFormat.stopNumber": "Nombre",
+    "conditionalFormat.stopPercent": "Pourcentage",
+    "conditionalFormat.stopPercentile": "Centile",
     "conditionalFormat.stopFormula": "Formule",
     "conditionalFormat.colorScaleStops": "Paliers de l'échelle",
     "conditionalFormat.twoColorScale": "2 couleurs",

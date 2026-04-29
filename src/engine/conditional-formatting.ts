@@ -90,9 +90,8 @@ export interface ConditionalFormatEvaluationCache {
 }
 
 interface ConditionalFormatColorScaleStats {
-  dataMin: number;
-  dataMax: number;
   min: number;
+  mid: number;
   max: number;
 }
 
@@ -236,10 +235,15 @@ function cloneColorScaleStop(
   if (!stop) return undefined;
   switch (stop.type) {
     case "min":
+    case "mid":
     case "max":
       return { type: stop.type };
     case "number":
       return { type: "number", value: stop.value };
+    case "percent":
+      return { type: "percent", value: stop.value };
+    case "percentile":
+      return { type: "percentile", value: stop.value };
     case "formula":
       return { type: "formula", value: { ...stop.value } };
   }
@@ -284,17 +288,24 @@ function normalizeTextOperand(
 
 function normalizeColorScaleStop(
   stop: ConditionalFormatColorScaleStop | undefined,
-  fallbackType: Extract<ConditionalFormatColorScaleStop["type"], "min" | "max">,
+  fallbackType: Extract<ConditionalFormatColorScaleStop["type"], "min" | "mid" | "max">,
+  allowedAutoTypes: ReadonlySet<Extract<ConditionalFormatColorScaleStop["type"], "min" | "mid" | "max">>,
 ): ConditionalFormatColorScaleStop | null {
   if (!stop) return { type: fallbackType };
 
   switch (stop.type) {
     case "min":
+    case "mid":
     case "max":
-      return { type: stop.type };
+      return allowedAutoTypes.has(stop.type) ? { type: stop.type } : null;
     case "number":
       return Number.isFinite(stop.value)
         ? { type: "number", value: stop.value }
+        : null;
+    case "percent":
+    case "percentile":
+      return Number.isFinite(stop.value) && stop.value >= 0 && stop.value <= 100
+        ? { type: stop.type, value: stop.value }
         : null;
     case "formula": {
       const value = normalizeFormulaOperand(stop.value);
@@ -345,6 +356,7 @@ function cloneCondition(condition: ConditionalFormatCondition): ConditionalForma
         minColor: condition.minColor,
         ...(condition.min ? { min: cloneColorScaleStop(condition.min) } : {}),
         ...(condition.midColor ? { midColor: condition.midColor } : {}),
+        ...(condition.mid ? { mid: cloneColorScaleStop(condition.mid) } : {}),
         maxColor: condition.maxColor,
         ...(condition.max ? { max: cloneColorScaleStop(condition.max) } : {}),
       };
@@ -448,15 +460,20 @@ function normalizeCondition(
       const minColor = normalizeDocumentColor(condition.minColor);
       const midColor = normalizeDocumentColor(condition.midColor);
       const maxColor = normalizeDocumentColor(condition.maxColor);
-      const min = normalizeColorScaleStop(condition.min, "min");
-      const max = normalizeColorScaleStop(condition.max, "max");
+      const min = normalizeColorScaleStop(condition.min, "min", new Set(["min"]));
+      const mid = condition.midColor !== undefined || condition.mid !== undefined
+        ? normalizeColorScaleStop(condition.mid, "mid", new Set(["mid"]))
+        : undefined;
+      const max = normalizeColorScaleStop(condition.max, "max", new Set(["max"]));
       if (condition.midColor !== undefined && !midColor) return null;
-      if (!minColor || !maxColor || !min || !max) return null;
+      if (condition.mid !== undefined && condition.midColor === undefined) return null;
+      if (!minColor || !maxColor || !min || !max || mid === null) return null;
       return {
         type: "colorScale",
         minColor,
         ...(min.type === "min" ? {} : { min }),
         ...(midColor ? { midColor } : {}),
+        ...(mid && mid.type !== "mid" ? { mid } : {}),
         maxColor,
         ...(max.type === "max" ? {} : { max }),
       };
@@ -654,6 +671,28 @@ function clampRatio(value: number): number {
   return Math.max(0, Math.min(1, value));
 }
 
+function ratioBetween(value: number, start: number, end: number): number {
+  if (end === start) return 1;
+  return clampRatio((value - start) / (end - start));
+}
+
+function valueAtPercent(dataMin: number, dataMax: number, percent: number): number {
+  return dataMin + ((dataMax - dataMin) * (percent / 100));
+}
+
+function valueAtPercentile(sortedValues: number[], percentile: number): number | null {
+  if (sortedValues.length === 0) return null;
+  if (sortedValues.length === 1) return sortedValues[0] ?? null;
+
+  const rank = ((sortedValues.length - 1) * percentile) / 100;
+  const lowerIndex = Math.floor(rank);
+  const upperIndex = Math.ceil(rank);
+  const lower = sortedValues[lowerIndex];
+  const upper = sortedValues[upperIndex];
+  if (lower === undefined || upper === undefined) return null;
+  return lower + ((upper - lower) * (rank - lowerIndex));
+}
+
 function hexColorChannel(color: string, offset: number): number {
   return Number.parseInt(color.slice(offset, offset + 2), 16);
 }
@@ -772,6 +811,7 @@ function evaluateColorScaleStopValue(
   fallbackType: Extract<ConditionalFormatColorScaleStop["type"], "min" | "max">,
   dataMin: number,
   dataMax: number,
+  sortedValues: number[],
   rule: ConditionalFormatRule,
   sheet: Worksheet,
   options: ConditionalFormatEvaluationOptions,
@@ -784,6 +824,10 @@ function evaluateColorScaleStopValue(
       return dataMax;
     case "number":
       return Number.isFinite(normalizedStop.value) ? normalizedStop.value : null;
+    case "percent":
+      return valueAtPercent(dataMin, dataMax, normalizedStop.value);
+    case "percentile":
+      return valueAtPercentile(sortedValues, normalizedStop.value);
     case "formula":
       return evaluateNumberOperand(
         normalizedStop.value,
@@ -792,6 +836,43 @@ function evaluateColorScaleStopValue(
         getFormulaRuleAnchor(rule),
         options,
       );
+    case "mid":
+      return null;
+  }
+}
+
+function evaluateColorScaleMidpointValue(
+  stop: ConditionalFormatColorScaleStop | undefined,
+  scaleMin: number,
+  scaleMax: number,
+  dataMin: number,
+  dataMax: number,
+  sortedValues: number[],
+  rule: ConditionalFormatRule,
+  sheet: Worksheet,
+  options: ConditionalFormatEvaluationOptions,
+): number | null {
+  const normalizedStop = stop ?? { type: "mid" };
+  switch (normalizedStop.type) {
+    case "mid":
+      return scaleMin + ((scaleMax - scaleMin) / 2);
+    case "number":
+      return Number.isFinite(normalizedStop.value) ? normalizedStop.value : null;
+    case "percent":
+      return valueAtPercent(dataMin, dataMax, normalizedStop.value);
+    case "percentile":
+      return valueAtPercentile(sortedValues, normalizedStop.value);
+    case "formula":
+      return evaluateNumberOperand(
+        normalizedStop.value,
+        rule,
+        sheet,
+        getFormulaRuleAnchor(rule),
+        options,
+      );
+    case "min":
+    case "max":
+      return null;
   }
 }
 
@@ -806,8 +887,7 @@ function getColorScaleStats(
   }
 
   const visited = new Set<string>();
-  let min = Infinity;
-  let max = -Infinity;
+  const values: number[] = [];
 
   for (const range of rule.ranges) {
     const bounds = normalizeBounds(range);
@@ -820,19 +900,22 @@ function getColorScaleStats(
         const numeric = cellValueToComparableNumber(sheet.cells[key]);
         if (numeric === null) continue;
 
-        min = Math.min(min, numeric);
-        max = Math.max(max, numeric);
+        values.push(numeric);
       }
     }
   }
 
   let stats: ConditionalFormatColorScaleStats | null = null;
-  if (Number.isFinite(min) && Number.isFinite(max)) {
+  values.sort((left, right) => left - right);
+  const min = values[0];
+  const max = values[values.length - 1];
+  if (min !== undefined && max !== undefined) {
     const scaleMin = evaluateColorScaleStopValue(
       rule.condition.min,
       "min",
       min,
       max,
+      values,
       rule,
       sheet,
       options,
@@ -842,18 +925,33 @@ function getColorScaleStats(
       "max",
       min,
       max,
+      values,
       rule,
       sheet,
       options,
     );
 
     if (scaleMin !== null && scaleMax !== null) {
-      stats = {
-        dataMin: min,
-        dataMax: max,
-        min: scaleMin,
-        max: scaleMax,
-      };
+      const scaleMid = rule.condition.midColor
+        ? evaluateColorScaleMidpointValue(
+            rule.condition.mid,
+            scaleMin,
+            scaleMax,
+            min,
+            max,
+            values,
+            rule,
+            sheet,
+            options,
+          )
+        : scaleMin + ((scaleMax - scaleMin) / 2);
+      if (scaleMid !== null) {
+        stats = {
+          min: scaleMin,
+          mid: scaleMid,
+          max: scaleMax,
+        };
+      }
     }
   }
 
@@ -876,17 +974,15 @@ function getColorScalePatch(
   const stats = getColorScaleStats(rule, sheet, options);
   if (!stats) return undefined;
 
-  const ratio = stats.max === stats.min
-    ? 1
-    : clampRatio((numeric - stats.min) / (stats.max - stats.min));
+  const ratio = ratioBetween(numeric, stats.min, stats.max);
   if (rule.condition.midColor && stats.max !== stats.min) {
-    const midpoint = stats.min + ((stats.max - stats.min) / 2);
+    const midpoint = stats.mid;
     if (numeric <= midpoint) {
       return {
         bgColor: interpolateHexColor(
           rule.condition.minColor,
           rule.condition.midColor,
-          clampRatio((numeric - stats.min) / (midpoint - stats.min)),
+          ratioBetween(numeric, stats.min, midpoint),
         ),
       };
     }
@@ -895,7 +991,7 @@ function getColorScalePatch(
       bgColor: interpolateHexColor(
         rule.condition.midColor,
         rule.condition.maxColor,
-        clampRatio((numeric - midpoint) / (stats.max - midpoint)),
+        ratioBetween(numeric, midpoint, stats.max),
       ),
     };
   }
