@@ -24,6 +24,7 @@ Generated: 2026-04-29
 ## Snapshot
 
 - `msheet` already has strong coverage of the high-value rule families: value comparisons, text, blanks, errors, duplicate/unique, ranked values, averages, formulas, color scales, and data bars.
+- The rule-creation UX is now also in a better place: instead of one long rule list, the side panel uses a family-first custom dropdown flow (`Cell state`, `Visual`, `Top / bottom & average`, `Numbers`, `Text`, `Dates`, `Formula`) and then a second dropdown for the exact rule inside that family.
 - The biggest remaining Excel-parity gaps are `borders`, `standard deviation` average rules, and `icon sets`.
 - The biggest semantics divergence today is `Stop If True`: the engine supports it, but Excel's docs say the checkbox is unavailable for `data bar`, `color scale`, and `icon set` rules.
 - The biggest product extension relative to Excel is that regular conditional-format rules can currently set `alignment`, `vertical alignment`, and `wrapping`, which Excel's documented CF formatting surface does not emphasize.
@@ -66,6 +67,7 @@ Excel's main documentation describes conditional-format output categories as `nu
 | Area | Status | Notes |
 | --- | --- | --- |
 | Side-panel rule manager | ✅ | Not the old desktop Excel modal; closer to the Excel web task-pane model. |
+| Family-first rule picker | ✅ | Rule creation now uses two custom dropdowns: first choose the rule family, then choose the exact rule. This avoids the earlier giant flat picker while keeping the taxonomy visible. |
 | View rules for `selection` vs `worksheet` | ✅ | Implemented in the panel and aligns with Excel's scoped rule-management concept. |
 | Add / edit / delete / duplicate / reorder | ✅ | Implemented end to end. |
 | Edit `Applies to` with grid selection | ✅ | Works for new and existing rules. Multi-range text is localized for the active formula dialect and stored canonically as ranges. |
@@ -112,7 +114,7 @@ Excel's main documentation describes conditional-format output categories as `nu
 
 ## Bottom Line
 
-`msheet` is already past the "toy conditional formatting" stage. The engine and panel cover most of the everyday Excel rule families and already have solid priority, overlap, localization, and copy/paste behavior.
+`msheet` is already past the "toy conditional formatting" stage. The engine and panel cover most of the everyday Excel rule families and already have solid priority, overlap, localization, copy/paste behavior, and a much more scalable rule-creation UI than the earlier flat picker.
 
 The remaining gap is now pretty clear:
 
