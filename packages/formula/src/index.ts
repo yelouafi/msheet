@@ -7,6 +7,7 @@ export * from "./dialect";
 export * from "./display-format";
 export * from "./display-format-compiler";
 export * from "./display-format-parser";
+export * from "./evaluator";
 export * from "./formula-locale";
 export * from "./grid-runtime";
 export * from "./lookup-runtime";

@@ -13,6 +13,7 @@
     "./display-format": "./src/display-format.ts",
     "./display-format-compiler": "./src/display-format-compiler.ts",
     "./display-format-parser": "./src/display-format-parser.ts",
+    "./evaluator": "./src/evaluator.ts",
     "./eval-context": "./src/eval-context.ts",
     "./formula-locale": "./src/formula-locale.ts",
     "./grid-runtime": "./src/grid-runtime.ts",
@@ -33,6 +34,8 @@
     "./function-signature-registry": "./src/function-signature-registry.ts",
     "./reference-value": "./src/reference-value.ts",
     "./tokenizer": "./src/tokenizer.ts",
+    "./test-utils": "./src/test-utils/index.ts",
+    "./test-utils/conformity": "./src/test-utils/conformity.ts",
     "./tokens": "./src/tokens.ts",
     "./value-ordering": "./src/value-ordering.ts",
     "./package.json": "./package.json"
@@ -44,6 +47,7 @@
     "@msheet/core": "1.0.0"
   },
   "devDependencies": {
-    "typescript": "^6.0.2"
+    "typescript": "^6.0.2",
+    "vitest": "^4.1.3"
   }
 }
