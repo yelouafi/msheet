@@ -12,6 +12,7 @@
     "./dialect": "./src/dialect.ts",
     "./eval-context": "./src/eval-context.ts",
     "./formula-locale": "./src/formula-locale.ts",
+    "./grid-runtime": "./src/grid-runtime.ts",
     "./function-definition": "./src/function-definition.ts",
     "./function-groups/shared": "./src/function-groups/shared.ts",
     "./function-locale-bundle": "./src/function-locale-bundle.ts",

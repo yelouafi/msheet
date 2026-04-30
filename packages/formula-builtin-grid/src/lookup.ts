@@ -2,17 +2,27 @@ import type { ASTNode } from "@msheet/formula/ast";
 import type { CellValue } from "@msheet/core/types";
 import type { FormulaFunctionDefinition } from "@msheet/formula/function-definition";
 import type { EvalContext } from "@msheet/formula/eval-context";
+import { REFERENCE_FUNCTIONS as OWNED_REFERENCE_FUNCTIONS } from "@msheet/formula-pack-reference/reference";
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
 import { isNumericValue, numberBackend, type NumericValue } from "@msheet/core/numeric";
-import { coerceToNumeric, isTruthyCellValue, isTruthyValue } from "@msheet/formula/coercion";
+import { coerceToNumeric } from "@msheet/formula/coercion";
 import {
   defineCollectedVectorizedFormulaFunction,
-  defineVectorizedFormulaFunction,
   liftFormulaResults,
 } from "@msheet/formula/function-runner";
-import { parse } from "@msheet/formula/parser";
-import { tokenize } from "@msheet/formula/tokenizer";
 import { getCountArg } from "@msheet/formula/function-groups/shared";
+import {
+  type ArrayLikeData,
+  type ArrayLikeResultData,
+  type ReferenceData,
+  getCountValueArg,
+  getLogicalValueArg,
+  getPositiveCountValueArg,
+  resolveArrayLikeOperand,
+  resolveArrayLikeResultOperand,
+  resolveReferenceData,
+  sliceArrayLikeValue,
+} from "@msheet/formula/grid-runtime";
 import {
   createArrayValue,
   createReferenceValue,
@@ -30,9 +40,6 @@ import {
   type FormulaLambdaDefinition,
 } from "@msheet/formula/lambda";
 
-type ReferenceData = FormulaReferenceValue;
-type ArrayLikeData = ReturnType<typeof toArrayLikeResult>;
-type ArrayLikeResultData = FormulaReferenceValue | ReturnType<typeof createArrayValue>;
 type ArrayLikeProjectionSource = ArrayLikeData | ArrayLikeResultData;
 type LookupTableState = { table: ArrayLikeData; vector: CellValue[] };
 
@@ -56,77 +63,6 @@ type FlattenIgnoreMode = 0 | 1 | 2 | 3;
 type LookupSearchSpec =
   | { kind: "match"; mode: MatchMode }
   | { kind: "xmatch"; matchMode: XMatchMode; searchMode: SearchMode };
-
-const EXCEL_MAX_COL_INDEX = 16383; // XFD
-const EXCEL_MAX_ROW_INDEX = 1048575; // 1,048,576 rows
-
-function resolveReferenceData(
-  arg: ASTNode,
-  ctx: EvalContext,
-): ReferenceData | SpreadsheetError {
-  if (arg.type === "cellRef") {
-    const sheet = arg.ref.sheet ?? ctx.currentSheet;
-    return createReferenceValue({
-      sheet,
-      startRow: arg.ref.row,
-      startCol: arg.ref.col,
-      height: 1,
-      width: 1,
-      values: ctx.getRangeValues(
-        sheet,
-        arg.ref.row,
-        arg.ref.col,
-        arg.ref.row,
-        arg.ref.col,
-      ),
-    });
-  }
-
-  if (arg.type === "range") {
-    const sheet = arg.start.sheet ?? ctx.currentSheet;
-    const startRow = Math.min(arg.start.row, arg.end.row);
-    const endRow = Math.max(arg.start.row, arg.end.row);
-    const startCol = Math.min(arg.start.col, arg.end.col);
-    const endCol = Math.max(arg.start.col, arg.end.col);
-    return createReferenceValue({
-      sheet,
-      startRow,
-      startCol,
-      height: (endRow - startRow) + 1,
-      width: (endCol - startCol) + 1,
-      values: ctx.getRangeValues(sheet, startRow, startCol, endRow, endCol),
-    });
-  }
-
-  return new SpreadsheetError(ErrorType.VALUE);
-}
-
-function resolveReferenceOperand(
-  arg: ASTNode,
-  ctx: EvalContext,
-  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
-): ReferenceData | SpreadsheetError {
-  const ref = resolveReferenceData(arg, ctx);
-  if (!isError(ref)) return ref;
-
-  const value = evaluate(arg, ctx);
-  return isReferenceValue(value) ? value : new SpreadsheetError(ErrorType.VALUE);
-}
-
-function resolveArrayLikeOperand(
-  arg: ASTNode,
-  ctx: EvalContext,
-  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
-): ArrayLikeData | SpreadsheetError {
-  const ref = resolveReferenceData(arg, ctx);
-  if (!isError(ref)) return toArrayLikeResult(ref);
-
-  const value = evaluate(arg, ctx);
-  return isArrayLikeValue(value)
-    ? toArrayLikeResult(value)
-    : new SpreadsheetError(ErrorType.VALUE);
-}
-
 function resolveStackOperand(
   arg: ASTNode,
   ctx: EvalContext,
@@ -146,20 +82,6 @@ function resolveStackOperand(
   };
 }
 
-function resolveArrayLikeResultOperand(
-  arg: ASTNode,
-  ctx: EvalContext,
-  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
-): FormulaReferenceValue | ReturnType<typeof createArrayValue> | SpreadsheetError {
-  const ref = resolveReferenceData(arg, ctx);
-  if (!isError(ref)) return ref;
-
-  const value = evaluate(arg, ctx);
-  return isArrayLikeValue(value)
-    ? value
-    : new SpreadsheetError(ErrorType.VALUE);
-}
-
 function resolveFilterIncludeOperand(
   arg: ASTNode,
   ctx: EvalContext,
@@ -177,15 +99,6 @@ function resolveFilterIncludeOperand(
     width: 1,
     values: [[value]],
   };
-}
-
-function getCurrentCellIndex(
-  ctx: EvalContext,
-  axis: "row" | "col",
-): number | SpreadsheetError {
-  const currentCell = ctx.currentCell;
-  if (!currentCell) return new SpreadsheetError(ErrorType.VALUE);
-  return axis === "row" ? currentCell.row : currentCell.col;
 }
 
 function getLookupVector(
@@ -250,32 +163,6 @@ function sliceReferenceData(
   });
 }
 
-function sliceArrayLikeValue(
-  source: ArrayLikeResultData,
-  rowIndex: number,
-  colIndex: number,
-  height: number,
-  width: number,
-): FormulaResult | SpreadsheetError {
-  if (isReferenceValue(source)) {
-    return sliceReferenceData(source, rowIndex, colIndex, height, width);
-  }
-
-  if (rowIndex < 1 || colIndex < 1) {
-    return new SpreadsheetError(ErrorType.VALUE);
-  }
-  if ((rowIndex + height - 1) > source.height || (colIndex + width - 1) > source.width) {
-    return new SpreadsheetError(ErrorType.REF);
-  }
-
-  return projectArrayLikeValue(
-    source,
-    createSelectionIndexes(rowIndex - 1, height),
-    createSelectionIndexes(colIndex - 1, width),
-    { preserveReference: true },
-  );
-}
-
 function resolveXLookupReturnValue(
   returnArray: FormulaReferenceValue | ReturnType<typeof createArrayValue>,
   lookupAxis: "row" | "col",
@@ -293,39 +180,6 @@ function resolveXLookupReturnValue(
     return new SpreadsheetError(ErrorType.VALUE);
   }
   return sliceArrayLikeValue(returnArray, 1, matchIndex + 1, returnArray.height, 1);
-}
-
-function getPositiveIndexArg(
-  arg: ASTNode | undefined,
-  ctx: EvalContext,
-  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
-): number | SpreadsheetError | null {
-  if (!arg || arg.type === "omitted") return null;
-  const index = getCountArg(evaluate(arg, ctx), ctx);
-  if (isError(index)) return index;
-  if (index < 0) return new SpreadsheetError(ErrorType.REF);
-  return index;
-}
-
-function getCountValueArg(
-  arg: ASTNode | undefined,
-  ctx: EvalContext,
-  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
-): number | SpreadsheetError | null {
-  if (!arg || arg.type === "omitted") return null;
-  return getCountArg(evaluate(arg, ctx), ctx);
-}
-
-function getPositiveCountValueArg(
-  arg: ASTNode | undefined,
-  ctx: EvalContext,
-  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
-): number | SpreadsheetError | null {
-  if (!arg || arg.type === "omitted") return null;
-  const count = getCountArg(evaluate(arg, ctx), ctx);
-  if (isError(count)) return count;
-  if (count < 1) return new SpreadsheetError(ErrorType.VALUE);
-  return count;
 }
 
 function getNumericValueArg(
@@ -418,18 +272,6 @@ function getSortOrderArg(
   if (isError(order)) return order;
   if (order === -1 || order === 1) return order;
   return new SpreadsheetError(ErrorType.VALUE);
-}
-
-function getLogicalValueArg(
-  arg: ASTNode | undefined,
-  ctx: EvalContext,
-  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
-  fallback: boolean,
-): boolean | SpreadsheetError {
-  if (!arg || arg.type === "omitted") return fallback;
-  const value = evaluate(arg, ctx);
-  if (isError(value)) return value;
-  return isTruthyValue(value, ctx.numeric);
 }
 
 function getFlattenIgnoreArg(
@@ -699,165 +541,6 @@ function createExpandedArrayValue(
       ))
     )),
   });
-}
-
-function resolveIndirectReference(
-  text: string,
-  ctx: EvalContext,
-  a1Style: boolean,
-): FormulaReferenceValue | SpreadsheetError {
-  if (!a1Style) {
-    return resolveR1C1IndirectReference(text, ctx);
-  }
-
-  let parsed: ASTNode;
-  try {
-    parsed = parse(tokenize(text.trim()));
-  } catch {
-    return new SpreadsheetError(ErrorType.REF);
-  }
-
-  if (parsed.type !== "cellRef" && parsed.type !== "range") {
-    return new SpreadsheetError(ErrorType.REF);
-  }
-
-  const reference = resolveReferenceData(parsed, ctx);
-  return isError(reference)
-    ? new SpreadsheetError(ErrorType.REF)
-    : reference;
-}
-
-function splitIndirectSheetReference(
-  text: string,
-): { sheet: string | undefined; body: string } {
-  let bangIndex = -1;
-  let inQuote = false;
-
-  for (let index = 0; index < text.length; index += 1) {
-    const char = text[index];
-    if (char === "'") {
-      if (inQuote && text[index + 1] === "'") {
-        index += 1;
-        continue;
-      }
-      inQuote = !inQuote;
-      continue;
-    }
-    if (char === "!" && !inQuote) {
-      bangIndex = index;
-    }
-  }
-
-  if (bangIndex < 0) {
-    return { sheet: undefined, body: text };
-  }
-
-  const rawSheet = text.slice(0, bangIndex).trim();
-  const body = text.slice(bangIndex + 1).trim();
-  const quotedSheet = rawSheet.match(/^'(.*)'$/)?.[1];
-  return {
-    sheet: quotedSheet ? quotedSheet.replace(/''/g, "'") : rawSheet,
-    body,
-  };
-}
-
-function parseR1C1Axis(
-  token: string,
-  axis: "R" | "C",
-  currentIndex: number,
-  maxIndex: number,
-): { index: number; abs: boolean } | SpreadsheetError | null {
-  const match = token.match(new RegExp(`^${axis}(?:\\[(-?\\d+)\\]|(\\d+))?$`, "i"));
-  if (!match) return null;
-
-  const [, relativeText, absoluteText] = match;
-  const index = relativeText !== undefined
-    ? currentIndex + Number(relativeText)
-    : absoluteText !== undefined
-      ? Number(absoluteText) - 1
-      : currentIndex;
-  const abs = absoluteText !== undefined;
-
-  if (!Number.isInteger(index) || index < 0 || index > maxIndex) {
-    return new SpreadsheetError(ErrorType.REF);
-  }
-
-  return { index, abs };
-}
-
-function parseR1C1CellNode(
-  token: string,
-  ctx: EvalContext,
-  sheet: string | undefined,
-): ASTNode | SpreadsheetError {
-  const match = token.match(/^(R(?:\[-?\d+\]|\d+)?)?(C(?:\[-?\d+\]|\d+)?)?$/i);
-  if (!match || !match[1] || !match[2]) {
-    return new SpreadsheetError(ErrorType.REF);
-  }
-
-  const currentCell = ctx.currentCell;
-  if (!currentCell) return new SpreadsheetError(ErrorType.REF);
-
-  const row = parseR1C1Axis(match[1], "R", currentCell.row, EXCEL_MAX_ROW_INDEX);
-  if (row === null || isError(row)) {
-    return row ?? new SpreadsheetError(ErrorType.REF);
-  }
-  const col = parseR1C1Axis(match[2], "C", currentCell.col, EXCEL_MAX_COL_INDEX);
-  if (col === null || isError(col)) {
-    return col ?? new SpreadsheetError(ErrorType.REF);
-  }
-
-  return {
-    type: "cellRef",
-    ref: {
-      row: row.index,
-      col: col.index,
-      absRow: row.abs,
-      absCol: col.abs,
-      sheet,
-    },
-    span: { start: 0, end: token.length },
-  };
-}
-
-function resolveR1C1IndirectReference(
-  text: string,
-  ctx: EvalContext,
-): FormulaReferenceValue | SpreadsheetError {
-  const { sheet, body } = splitIndirectSheetReference(text.trim());
-  if (body === "") return new SpreadsheetError(ErrorType.REF);
-
-  const rangeParts = body.split(":");
-  if (rangeParts.length < 1 || rangeParts.length > 2) {
-    return new SpreadsheetError(ErrorType.REF);
-  }
-
-  const start = parseR1C1CellNode(rangeParts[0], ctx, sheet);
-  if (isError(start) || start.type !== "cellRef") {
-    return isError(start) ? start : new SpreadsheetError(ErrorType.REF);
-  }
-
-  const parsed = rangeParts.length === 2
-    ? (() => {
-        const end = parseR1C1CellNode(rangeParts[1], ctx, sheet);
-        if (isError(end) || end.type !== "cellRef") {
-          return isError(end) ? end : new SpreadsheetError(ErrorType.REF);
-        }
-        return {
-          type: "range" as const,
-          start: start.ref,
-          end: end.ref,
-          span: { start: 0, end: body.length },
-        };
-      })()
-    : start;
-
-  if (isError(parsed)) return parsed;
-
-  const reference = resolveReferenceData(parsed, ctx);
-  return isError(reference)
-    ? new SpreadsheetError(ErrorType.REF)
-    : reference;
 }
 
 function createTransposedArrayValue(source: ArrayLikeData): FormulaResult {
@@ -1971,47 +1654,6 @@ function findMatchIndex(
   return bestIndex >= 0 ? bestIndex : new SpreadsheetError(ErrorType.NA);
 }
 
-function columnNumberToLetter(colNum: number): string {
-  let result = "";
-  let n = colNum;
-  while (n > 0) {
-    const rem = (n - 1) % 26;
-    result = String.fromCharCode(65 + rem) + result;
-    n = Math.floor((n - 1) / 26);
-  }
-  return result;
-}
-
-function buildAddressResult(
-  rowNum: number,
-  colNum: number,
-  absNum: number,
-  a1Style: boolean,
-  sheetPrefix: string,
-): string {
-  if (a1Style) {
-    const colLetter = columnNumberToLetter(colNum);
-    const rowAbsolute = absNum === 1 || absNum === 2;
-    const colAbsolute = absNum === 1 || absNum === 3;
-    const colPart = colAbsolute ? `$${colLetter}` : colLetter;
-    const rowPart = rowAbsolute ? `$${rowNum}` : String(rowNum);
-    return `${sheetPrefix}${colPart}${rowPart}`;
-  }
-
-  const rowAbsolute = absNum === 1 || absNum === 2;
-  const colAbsolute = absNum === 1 || absNum === 3;
-  const rowPart = rowAbsolute ? `R${rowNum}` : `R[${rowNum}]`;
-  const colPart = colAbsolute ? `C${colNum}` : `C[${colNum}]`;
-  return `${sheetPrefix}${rowPart}${colPart}`;
-}
-
-function getAddressSheetPrefix(sheetValue: CellValue): string {
-  const sheetName = String(sheetValue ?? "");
-  return sheetName.includes(" ")
-    ? `'${sheetName}'!`
-    : `${sheetName}!`;
-}
-
 function isApproximateLookupValue(
   value: CellValue,
   ctx: EvalContext,
@@ -2031,230 +1673,7 @@ function isApproximateLookupValue(
   return true;
 }
 
-const GRID_LOOKUP_ARRAY_FUNCTIONS: FormulaFunctionDefinition[] = [
-  {
-    id: "choose",
-    canonicalName: "CHOOSE",
-    category: "lookup",
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 2) return new SpreadsheetError(ErrorType.VALUE);
-      const index = getCountArg(evaluate(args[0], ctx), ctx);
-      if (isError(index)) return index;
-      if (index < 1 || index >= args.length) return new SpreadsheetError(ErrorType.VALUE);
-      const ref = resolveReferenceData(args[index], ctx);
-      if (!isError(ref)) return ref as unknown as CellValue;
-      return evaluate(args[index], ctx);
-    },
-  },
-  {
-    id: "row",
-    canonicalName: "ROW",
-    category: "lookup",
-    impl: (args, ctx, evaluate) => {
-      if (args.length > 1) return new SpreadsheetError(ErrorType.VALUE);
-      if (args.length === 0) {
-        const row = getCurrentCellIndex(ctx, "row");
-        return isError(row) ? row : ctx.numeric.fromNumber(row + 1);
-      }
-      // For a multi-row reference, Excel spills a vertical array of row numbers.
-      const ref = resolveReferenceOperand(args[0], ctx, evaluate);
-      if (isError(ref)) return ref;
-      if (ref.height > 1) {
-        return createArrayValue({
-          height: ref.height,
-          width: 1,
-          values: Array.from({ length: ref.height }, (_, i) => [
-            ctx.numeric.fromNumber(ref.startRow + i + 1),
-          ]),
-        });
-      }
-      return ctx.numeric.fromNumber(ref.startRow + 1);
-    },
-  },
-  {
-    id: "rows",
-    canonicalName: "ROWS",
-    category: "lookup",
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const ref = resolveArrayLikeOperand(args[0], ctx, evaluate);
-      return isError(ref) ? ref : ctx.numeric.fromNumber(ref.height);
-    },
-  },
-  {
-    id: "column",
-    canonicalName: "COLUMN",
-    category: "lookup",
-    impl: (args, ctx, evaluate) => {
-      if (args.length > 1) return new SpreadsheetError(ErrorType.VALUE);
-      if (args.length === 0) {
-        const col = getCurrentCellIndex(ctx, "col");
-        return isError(col) ? col : ctx.numeric.fromNumber(col + 1);
-      }
-      // For a multi-column reference, Excel spills a horizontal array of column numbers.
-      const ref = resolveReferenceOperand(args[0], ctx, evaluate);
-      if (isError(ref)) return ref;
-      if (ref.width > 1) {
-        return createArrayValue({
-          height: 1,
-          width: ref.width,
-          values: [
-            Array.from({ length: ref.width }, (_, i) =>
-              ctx.numeric.fromNumber(ref.startCol + i + 1),
-            ),
-          ],
-        });
-      }
-      return ctx.numeric.fromNumber(ref.startCol + 1);
-    },
-  },
-  {
-    id: "columns",
-    canonicalName: "COLUMNS",
-    category: "lookup",
-    impl: (args, ctx, evaluate) => {
-      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const ref = resolveArrayLikeOperand(args[0], ctx, evaluate);
-      return isError(ref) ? ref : ctx.numeric.fromNumber(ref.width);
-    },
-  },
-  {
-    id: "offset",
-    canonicalName: "OFFSET",
-    category: "lookup",
-    volatile: true,
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 3 || args.length > 5) {
-        return new SpreadsheetError(ErrorType.VALUE);
-      }
-
-      const base = resolveReferenceOperand(args[0], ctx, evaluate);
-      if (isError(base)) return base;
-
-      const rowOffset = getCountArg(evaluate(args[1], ctx), ctx);
-      if (isError(rowOffset)) return rowOffset;
-      const colOffset = getCountArg(evaluate(args[2], ctx), ctx);
-      if (isError(colOffset)) return colOffset;
-
-      const height = getPositiveCountValueArg(args[3], ctx, evaluate);
-      if (isError(height)) return height;
-      const width = getPositiveCountValueArg(args[4], ctx, evaluate);
-      if (isError(width)) return width;
-
-      const startRow = base.startRow + rowOffset;
-      const startCol = base.startCol + colOffset;
-      const nextHeight = height ?? base.height;
-      const nextWidth = width ?? base.width;
-      const endRow = startRow + nextHeight - 1;
-      const endCol = startCol + nextWidth - 1;
-
-      if (
-        startRow < 0
-        || startCol < 0
-        || endRow > EXCEL_MAX_ROW_INDEX
-        || endCol > EXCEL_MAX_COL_INDEX
-      ) {
-        return new SpreadsheetError(ErrorType.REF);
-      }
-
-      return createReferenceValue({
-        sheet: base.sheet,
-        startRow,
-        startCol,
-        height: nextHeight,
-        width: nextWidth,
-        values: ctx.getRangeValues(base.sheet, startRow, startCol, endRow, endCol),
-      });
-    },
-  },
-  {
-    id: "indirect",
-    canonicalName: "INDIRECT",
-    category: "lookup",
-    volatile: true,
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 1 || args.length > 2) {
-        return new SpreadsheetError(ErrorType.VALUE);
-      }
-
-      const refTextValue = evaluate(args[0], ctx);
-      if (isError(refTextValue)) return refTextValue;
-      const refTextScalar = isArrayLikeValue(refTextValue)
-        ? getArrayLikeScalarValue(refTextValue)
-        : refTextValue;
-      if (isError(refTextScalar)) return refTextScalar;
-      const refText = String(refTextScalar ?? "").trim();
-
-      const a1Style = getLogicalValueArg(args[1], ctx, evaluate, true);
-      if (isError(a1Style)) return a1Style;
-      return resolveIndirectReference(refText, ctx, a1Style);
-    },
-  },
-  {
-    id: "index",
-    canonicalName: "INDEX",
-    category: "lookup",
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 2 || args.length > 3) {
-        return new SpreadsheetError(ErrorType.VALUE);
-      }
-
-      // Try to resolve as a reference first (enables whole-row/whole-col ref
-      // return semantics and downstream ref-return flows).  Fall back to any
-      // array-like value so that computed arrays (e.g. SEQUENCE output) work too.
-      const sourceRef = resolveReferenceData(args[0], ctx);
-      const source: FormulaReferenceValue | ReturnType<typeof createArrayValue> | SpreadsheetError = !isError(sourceRef)
-        ? sourceRef
-        : resolveArrayLikeResultOperand(args[0], ctx, evaluate);
-      if (isError(source)) return source;
-
-      let rowIndex = getPositiveIndexArg(args[1], ctx, evaluate);
-      if (isError(rowIndex)) return rowIndex;
-      let colIndex = getPositiveIndexArg(args[2], ctx, evaluate);
-      if (isError(colIndex)) return colIndex;
-
-      const hasColumnArg = args.length >= 3;
-      if (!hasColumnArg) {
-        if (source.height === 1) {
-          colIndex = rowIndex ?? 1;
-          rowIndex = 1;
-        } else if (source.width === 1) {
-          rowIndex ??= 1;
-          colIndex = 1;
-        } else {
-          rowIndex ??= 1;
-          colIndex = 0;
-        }
-      } else {
-        rowIndex ??= 1;
-        colIndex ??= 1;
-      }
-
-      if (rowIndex === 0 && colIndex === 0) {
-        return source as unknown as CellValue;
-      }
-      if (rowIndex === 0) {
-        const slice = sliceArrayLikeValue(source, 1, colIndex, source.height, 1);
-        return isError(slice) ? slice : slice as unknown as CellValue;
-      }
-      if (colIndex === 0) {
-        const slice = sliceArrayLikeValue(source, rowIndex, 1, 1, source.width);
-        return isError(slice) ? slice : slice as unknown as CellValue;
-      }
-
-      const cellSlice = sliceArrayLikeValue(source, rowIndex, colIndex, 1, 1);
-      if (isError(cellSlice)) return cellSlice;
-      // For a 1x1 reference, unwrap to the scalar cell value
-      if (isReferenceValue(cellSlice)) {
-        return cellSlice as unknown as CellValue;
-      }
-      // For a 1x1 computed array, return the scalar value directly
-      if (isArrayLikeValue(cellSlice)) {
-        return cellSlice.values[0]?.[0] ?? null;
-      }
-      return cellSlice;
-    },
-  },
+const LOOKUP_ARRAY_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
     id: "randarray",
     canonicalName: "RANDARRAY",
@@ -3044,38 +2463,6 @@ const GRID_LOOKUP_ARRAY_FUNCTIONS: FormulaFunctionDefinition[] = [
       );
     },
   },
-  defineVectorizedFormulaFunction<EvalContext>(
-    {
-      id: "address",
-      canonicalName: "ADDRESS",
-      category: "lookup",
-      parameters: [
-        { kind: "count" },
-        { kind: "count" },
-        { kind: "count", optional: true, defaultValue: 1 },
-        { kind: "scalar", optional: true, defaultValue: true },
-        { kind: "scalar", optional: true },
-      ],
-    },
-    ([rowNumValue, colNumValue, absNumValue, a1StyleValue, sheetValue], ctx) => {
-      const rowNum = rowNumValue as number;
-      if (rowNum <= 0) return new SpreadsheetError(ErrorType.VALUE);
-
-      const colNum = colNumValue as number;
-      if (colNum <= 0) return new SpreadsheetError(ErrorType.VALUE);
-
-      const absNum = absNumValue as number;
-      if (absNum < 1 || absNum > 4) return new SpreadsheetError(ErrorType.VALUE);
-
-      return buildAddressResult(
-        rowNum,
-        colNum,
-        absNum,
-        isTruthyCellValue(a1StyleValue as CellValue, ctx.numeric),
-        sheetValue === null ? "" : getAddressSheetPrefix(sheetValue as CellValue),
-      );
-    },
-  ),
   {
     id: "munit",
     canonicalName: "MUNIT",
@@ -3250,18 +2637,6 @@ const GRID_LOOKUP_ARRAY_FUNCTIONS: FormulaFunctionDefinition[] = [
   },
 ];
 
-const REFERENCE_FUNCTION_IDS = new Set([
-  "choose",
-  "row",
-  "rows",
-  "column",
-  "columns",
-  "offset",
-  "indirect",
-  "index",
-  "address",
-]);
-
 const LOOKUP_FUNCTION_IDS = new Set([
   "match",
   "vlookup",
@@ -3299,16 +2674,17 @@ const ARRAY_FUNCTION_IDS = new Set([
   "trimrange",
 ]);
 
-export const GRID_FUNCTIONS = GRID_LOOKUP_ARRAY_FUNCTIONS;
+export const GRID_FUNCTIONS = [
+  ...OWNED_REFERENCE_FUNCTIONS,
+  ...LOOKUP_ARRAY_FUNCTIONS,
+];
 
-export const ARRAY_FUNCTIONS = GRID_LOOKUP_ARRAY_FUNCTIONS.filter((definition) => (
+export const ARRAY_FUNCTIONS = LOOKUP_ARRAY_FUNCTIONS.filter((definition) => (
   ARRAY_FUNCTION_IDS.has(definition.id)
 ));
 
-export const REFERENCE_FUNCTIONS = GRID_LOOKUP_ARRAY_FUNCTIONS.filter((definition) => (
-  REFERENCE_FUNCTION_IDS.has(definition.id)
-));
+export const REFERENCE_FUNCTIONS = OWNED_REFERENCE_FUNCTIONS;
 
-export const LOOKUP_FUNCTIONS = GRID_LOOKUP_ARRAY_FUNCTIONS.filter((definition) => (
+export const LOOKUP_FUNCTIONS = LOOKUP_ARRAY_FUNCTIONS.filter((definition) => (
   LOOKUP_FUNCTION_IDS.has(definition.id)
 ));
