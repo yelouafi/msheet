@@ -3,13 +3,14 @@ import {
   SpreadsheetEngine,
   type PersistedState,
   type PersistenceAdapter,
-} from "../SpreadsheetEngine";
+} from "@msheet/workbook/SpreadsheetEngine";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 import {
   type ConditionalFormatEvaluationOptions,
+  STANDARD_CONDITIONAL_FORMAT_SERVICE,
   getEffectiveCellData,
   getEffectiveCellFormat,
-} from "../conditional-formatting";
+} from "@msheet/conditional-formatting";
 import type {
   ConditionalFormatCondition,
   ConditionalFormatRelativeDateOperator,
@@ -21,6 +22,7 @@ function createHarness(options: ConstructorParameters<typeof SpreadsheetEngine>[
     persistence: null,
     rows: 20,
     cols: 10,
+    conditionalFormatService: STANDARD_CONDITIONAL_FORMAT_SERVICE,
     ...options,
   });
   const session = new SpreadsheetSession(engine);
@@ -53,6 +55,7 @@ function effectiveFormat(
       dateOrderPreference: engine.getDateOrderPreference(),
       decimalSeparator: settings.decimalSeparator,
       thousandsSeparator: settings.thousandsSeparator,
+      functionRegistry: engine.getFormulaFunctionRegistry(),
       ...options,
     },
   );
