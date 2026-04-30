@@ -1,0 +1,22 @@
+{
+  "name": "@msheet/interaction",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./InteractionController": "./src/InteractionController.ts",
+    "./*": "./src/*.ts",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@msheet/core": "1.0.0",
+    "@msheet/session": "1.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.2"
+  }
+}

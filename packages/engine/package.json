@@ -19,7 +19,10 @@
   },
   "dependencies": {
     "@msheet/core": "1.0.0",
-    "@msheet/formula": "1.0.0"
+    "@msheet/formula": "1.0.0",
+    "@msheet/workbook": "1.0.0",
+    "@msheet/session": "1.0.0",
+    "@msheet/interaction": "1.0.0"
   },
   "devDependencies": {
     "@msheet/formula-packs-full-preset": "1.0.0",
