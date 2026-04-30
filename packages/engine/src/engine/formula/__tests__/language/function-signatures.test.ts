@@ -158,6 +158,47 @@ describe("function signatures", () => {
     });
   });
 
+  it("localizes pack-owned array signatures", () => {
+    const signature = getLocalizedFunctionSignature("tocol", "fr-FR");
+    expect(signature).not.toBeNull();
+    if (!signature) {
+      throw new Error("Expected localized TOCOL signature metadata");
+    }
+
+    expect(signature.displayName).toBe("DANSCOL");
+    expect(signature.parameters.map((parameter) => parameter.label)).toEqual([
+      "matrice",
+      "ignorer",
+      "analyser_par_colonne",
+    ]);
+    expect(formatLocalizedFunctionSignature(signature, ";")).toBe(
+      "DANSCOL(matrice; [ignorer]; [analyser_par_colonne])",
+    );
+  });
+
+  it("maps repeatable array signatures through overflowing argument indexes", () => {
+    const signature = getLocalizedFunctionSignature("hstack", "fr-FR");
+    expect(signature).not.toBeNull();
+    if (!signature) {
+      throw new Error("Expected localized HSTACK signature metadata");
+    }
+
+    expect(signature.displayName).toBe("ASSEMB.H");
+    expect(signature.repeatableParameterStart).toBe(1);
+    expect(signature.parameters.map((parameter) => parameter.label)).toEqual([
+      "matrice1",
+      "matrice2",
+    ]);
+    expect(formatLocalizedFunctionSignature(signature, ";")).toBe(
+      "ASSEMB.H(matrice1; [matrice2]; ...)",
+    );
+    expect(resolveLocalizedFunctionSignatureParameter("hstack", 3, "fr-FR")).toMatchObject({
+      id: "array2",
+      label: "matrice2",
+      optional: true,
+    });
+  });
+
   it("uses curated semantic signatures for common date helpers", () => {
     const signature = getLocalizedFunctionSignature("days360", "en-US");
     expect(signature).not.toBeNull();

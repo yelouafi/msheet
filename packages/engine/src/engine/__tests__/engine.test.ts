@@ -850,6 +850,26 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(localizedEngine, localizedSheetId, 0, 0)).toBe(3.5);
   });
 
+  it("evaluates localized array formulas and canonicalizes French aliases", () => {
+    const localizedEngine = createEngine({ locale: "fr-FR" });
+    const localizedSheetId = firstSheetId(localizedEngine);
+
+    localizedEngine.setCellInput(localizedSheetId, 0, 0, "1");
+    localizedEngine.setCellInput(localizedSheetId, 0, 1, "4");
+    localizedEngine.setCellInput(localizedSheetId, 1, 0, "2");
+    localizedEngine.setCellInput(localizedSheetId, 1, 1, "3");
+    localizedEngine.setCellInput(localizedSheetId, 0, 3, "=SOMME(DANSCOL(A1:B2))");
+    localizedEngine.setCellInput(localizedSheetId, 1, 3, "=SOMME(ASSEMB.H(A1:A2;B1:B2))");
+    localizedEngine.setCellInput(localizedSheetId, 2, 3, "=SOMME(PRENDRE(TRIER(A1:B2;2;-1);1;2))");
+
+    expect(localizedEngine.getCellData(localizedSheetId, 0, 3)?.input).toBe("=SUM(TOCOL(A1:B2))");
+    expect(localizedEngine.getCellData(localizedSheetId, 1, 3)?.input).toBe("=SUM(HSTACK(A1:A2,B1:B2))");
+    expect(localizedEngine.getCellData(localizedSheetId, 2, 3)?.input).toBe("=SUM(TAKE(SORT(A1:B2,2,-1),1,2))");
+    expect(cellValue(localizedEngine, localizedSheetId, 0, 3)).toBe(10);
+    expect(cellValue(localizedEngine, localizedSheetId, 1, 3)).toBe(10);
+    expect(cellValue(localizedEngine, localizedSheetId, 2, 3)).toBe(5);
+  });
+
   it("evaluates locale-aware conversion functions and canonicalizes French aliases", () => {
     const localizedEngine = createEngine({
       locale: "fr-FR",

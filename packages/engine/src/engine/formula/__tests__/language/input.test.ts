@@ -33,6 +33,17 @@ describe("canonicalizeFormulaInput", () => {
     })).toBe("=SUM(TRUE;1,5;FALSE)");
   });
 
+  it("canonicalizes and localizes array-pack function names", () => {
+    expect(canonicalizeFormulaInput("=TRIER(PRENDRE(A1:B3;2);2;-1)", {
+      decimalSeparator: ",",
+    })).toBe("=SORT(TAKE(A1:B3,2),2,-1)");
+
+    expect(localizeFormulaInput("=HSTACK(TOCOL(A1:B2),VSTACK(C1,C2))", {
+      locale: "fr-FR",
+      decimalSeparator: ",",
+    })).toBe("=ASSEMB.H(DANSCOL(A1:B2);ASSEMB.V(C1;C2))");
+  });
+
   it("canonicalizes custom localized function names through an injected registry", () => {
     expect(canonicalizeFormulaInput("=DOUBLEPLUS(A1)", {
       locale: "fr-FR",

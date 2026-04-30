@@ -61,12 +61,16 @@ describe("builtin function packs", () => {
     ]);
   });
 
-  it("keeps array pack signatures self-contained", () => {
+  it("keeps array pack locale aliases and signatures self-contained", () => {
     const registry = createFormulaFunctionRegistry(
       [getBuiltinPack("builtin-array")],
       { includeBuiltin: false },
     );
 
+    expect(registry.resolveFunctionDefinition("DANSCOL")?.id).toBe("tocol");
+    expect(registry.resolveFunctionDefinition("ASSEMB.H")?.id).toBe("hstack");
+    expect(registry.resolveFunctionDefinition("TABLEAU.ALEAT")?.id).toBe("randarray");
+    expect(registry.getLocalizedFunctionName("randarray", "fr")).toBe("TABLEAU.ALEA");
     expect(registry.getFunctionDefinition("sort")?.signature?.parameters).toEqual([
       { id: "array" },
       { id: "sort_index", optional: true },
@@ -77,6 +81,13 @@ describe("builtin function packs", () => {
       parameters: [
         { id: "array1" },
         { id: "array2", optional: true },
+      ],
+      repeatableParameterStart: 1,
+    });
+    expect(registry.getFunctionDefinition("map")?.signature).toEqual({
+      parameters: [
+        { id: "array1" },
+        { id: "lambda_or_array2" },
       ],
       repeatableParameterStart: 1,
     });

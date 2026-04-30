@@ -35,6 +35,7 @@ const EXPLICIT_ARRAY_FORMULA_FUNCTION_SIGNATURES: Readonly<Record<string, Formul
   makearray: sig([req("rows"), req("columns"), req("lambda")]),
   byrow: sig([req("array"), req("lambda")]),
   bycol: sig([req("array"), req("lambda")]),
+  map: sig([req("array1"), req("lambda_or_array2")], 1),
   reduce: sig([req("initial_value"), req("array"), req("lambda")]),
   scan: sig([req("initial_value"), req("array"), req("lambda")]),
   hstack: sig([req("array1"), opt("array2")], 1),
