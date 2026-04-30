@@ -75,7 +75,10 @@ interface AuditMatrixExpectation {
   values: AuditMatrixValue[][];
 }
 
-type AuditMatrixValue = AuditScalarExpectation | AuditErrorExpectation;
+type AuditMatrixValue =
+  | AuditScalarExpectation
+  | AuditErrorExpectation
+  | AuditApproxExpectation;
 
 interface AuditErrorExpectation {
   kind: "error";
@@ -252,6 +255,23 @@ function expectMatrix(
           (actualCell as SpreadsheetError).type,
           `${caseLabel}: cell [${row + 1}, ${col + 1}] error type`,
         ).toBe(expectedCell.error);
+      } else if (isApproxExpectation(expectedCell)) {
+        if (typeof actualCell !== "number") {
+          throw new Error(
+            `${caseLabel}: cell [${row + 1}, ${col + 1}] should be numeric, got ${describeScalarValue(actualCell as CellValue)}`,
+          );
+        }
+        const digits = expectedCell.digits ?? 9;
+        const expected = expectedCell.value;
+        const roundingUncertainty = 0.5 * Math.pow(10, -digits);
+        const relFloor = 1e-9;
+        const absTol = roundingUncertainty + relFloor * Math.abs(expected);
+        const actualDiff = Math.abs(actualCell - expected);
+        if (actualDiff > absTol) {
+          throw new Error(
+            `${caseLabel}: cell [${row + 1}, ${col + 1}] approximate value - expected ${expected} +/- (rounding ${roundingUncertainty} + relative 1e-9), got ${actualCell} (diff ${actualDiff})`,
+          );
+        }
       } else {
         expect(
           actualCell,
