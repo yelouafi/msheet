@@ -11,11 +11,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run src/engine/__tests__ src/engine/formula/__tests__ --exclude src/engine/formula/__tests__/parity/parity-debt.test.ts",
-    "test:formula": "vitest run src/engine/formula/__tests__ --exclude src/engine/formula/__tests__/parity/parity-debt.test.ts",
-    "test:formula:conformity": "vitest run src/engine/formula/__tests__/conformity-audit",
-    "test:formula:known-failures": "vitest run src/engine/formula/__tests__/parity/known-failures.test.ts",
-    "test:formula:parity-debt": "vitest run src/engine/formula/__tests__/parity/parity-debt.test.ts"
+    "test": "vitest run src/engine/__tests__"
   },
   "dependencies": {
     "@msheet/conditional-formatting": "1.0.0",

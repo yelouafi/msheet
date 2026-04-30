@@ -1,5 +1,5 @@
 import { describe, it } from "vitest";
-import { runAuditCase, type AuditFormulaCase } from "../conformity-audit/harness";
+import { runAuditCase, type AuditFormulaCase } from "../harness";
 
 type NamedKnownFailureCase = [description: string, spec: AuditFormulaCase];
 
@@ -11,7 +11,7 @@ function runKnownFailures(cases: NamedKnownFailureCase[]) {
   });
 }
 
-describe("known Excel parity failures", () => {
+describe("known Excel parity failures: reference pack", () => {
   describe("CHOOSE array selector", () => {
     runKnownFailures([
       [

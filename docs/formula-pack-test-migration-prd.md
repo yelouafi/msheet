@@ -8,8 +8,8 @@ Move function-pack behavior tests out of `@msheet/engine` and into the packages 
 
 Completed on 2026-04-30. Pack behavior tests now live under
 `packages/formula-pack-*/src/__tests__`, full-preset tests cover composition
-only, and engine no longer contains per-pack conformity files under
-`packages/engine/src/engine/formula/__tests__/conformity-audit/function-groups`.
+only, and engine no longer contains formula conformity/runtime/parity tests under
+`packages/engine/src/engine/formula/__tests__`.
 
 ## Latest Status
 
@@ -19,8 +19,8 @@ Last updated: 2026-04-30.
 - Shared formula-pack harness: complete in `@msheet/formula/test-utils`.
 - Package-local tests: complete for all 17 `packages/formula-pack-*` packages.
 - Full preset tests: composition-only coverage is in place.
-- Engine cleanup: complete; only the thin conformity harness wrapper remains, and production engine has no `@msheet/formula-pack-*` imports.
-- Root wiring: `npm run test`, `npm run test:formula`, and `npm run test:formula:conformity` now execute package-local pack suites.
+- Engine cleanup: complete; formula runtime, conformity harness, and parity tracking tests were moved out of engine, and production engine has no `@msheet/formula-pack-*` imports.
+- Root wiring: `npm run test`, `npm run test:formula`, and `npm run test:formula:conformity` now execute package-local pack and preset suites. Formula parity scripts point to the owning packages.
 - Docs: inventory and ownership docs were added in `docs/formula-pack-test-migration-inventory.md` and `docs/formula-function-conformity-audit/test-ownership.md`.
 
 Validation completed successfully on 2026-04-30:
@@ -28,7 +28,7 @@ Validation completed successfully on 2026-04-30:
 - `npm --workspace @msheet/formula run build`
 - all package-local `npm --workspace @msheet/formula-pack-* run test` suites
 - `npm --workspace @msheet/formula-packs-full-preset run test`
-- `npm --workspace @msheet/engine run test:formula`
+- `npm --workspace @msheet/engine run test`
 - `npm run build`
 - `npm run test`
 
@@ -46,7 +46,7 @@ Validation completed successfully on 2026-04-30:
 | T07 engineering pack | Complete | Engineering tests moved, with base-conversion owned by conversion and bitwise/step owned by math. |
 | T08 financial pack | Complete | Financial suites moved to `@msheet/formula-pack-financial`. |
 | T09 preset composition cleanup | Complete | Full preset tests now verify composition, duplicates, metadata, ordering, and representative localization. |
-| T10 engine test cleanup | Complete | Engine pack-specific conformity tests and coverage gate removed. |
+| T10 engine test cleanup | Complete | Engine formula conformity/runtime/parity tests and coverage gate removed. |
 | T11 final validation and docs | Complete | Docs updated and final validation passed. |
 
 ## Why
@@ -58,8 +58,8 @@ Function packs now live outside the engine. Their tests should follow the same o
 - Every `packages/formula-pack-*` package with function implementations has a package-local `test` script.
 - Function behavior, locale, signature, and edge-case tests live with the relevant pack.
 - `packages/formula-packs-full-preset` tests only preset composition: included packs, duplicate coverage, locale/signature completeness across the full preset, and pack ordering.
-- `packages/engine` no longer contains pack-specific conformity audit files under `src/engine/formula/__tests__/conformity-audit/function-groups`.
-- Engine tests still cover formula workflows through an injected full preset.
+- `packages/engine` no longer contains formula conformity, runtime, or parity tests under `src/engine/formula/__tests__`.
+- Engine tests still cover workbook and interaction workflows through the headless engine suites.
 - Root `npm run test` builds and tests all affected packages.
 
 ## Non-Goals
@@ -408,11 +408,10 @@ Function packs now live outside the engine. Their tests should follow the same o
       ],
       "deliverables": [
         "Engine no longer owns per-pack function conformity files.",
-        "Small engine tests remain for parser/evaluator/recalc behavior with an injected registry.",
+        "Formula runtime and parity tests move to formula, pack, or preset ownership.",
         "Coverage gates are updated or removed if they only applied to old engine-owned pack tests."
       ],
       "validation": [
-        "npm --workspace @msheet/engine run test:formula",
         "npm --workspace @msheet/engine run test"
       ]
     },

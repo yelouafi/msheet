@@ -1,10 +1,5 @@
 import { describe, it } from "vitest";
-import { ErrorType } from "@msheet/core/errors";
-import {
-  err,
-  runAuditCase,
-  type AuditFormulaCase,
-} from "../conformity-audit/harness";
+import { ErrorType, err, runAuditCase, type AuditFormulaCase } from "../harness";
 
 type NamedDebtCase = [description: string, spec: AuditFormulaCase];
 
@@ -16,11 +11,11 @@ function runDebtCases(cases: NamedDebtCase[]) {
   });
 }
 
-describe("formula parity debt", () => {
-  describe("batch 4 text gaps", () => {
+describe("formula parity debt: text pack", () => {
+  describe("ARABIC", () => {
     runDebtCases([
       [
-        "ARABIC should reject invalid subtractive numerals",
+        "should reject invalid subtractive numerals",
         {
           formula: '=ARABIC("IM")',
           expected: err(ErrorType.VALUE),

@@ -13,7 +13,8 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run src/__tests__"
+    "test": "vitest run src/__tests__",
+    "test:known-failures": "vitest run src/__tests__/parity/known-failures.test.ts"
   },
   "devDependencies": {
     "@msheet/formula-pack-aggregates": "1.0.0",
