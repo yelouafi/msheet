@@ -1,7 +1,1 @@
-import { ARRAY_REDUCERS_FUNCTIONS } from "../function-groups/array-reducers";
-import { createBuiltinFormulaFunctionPack } from "./shared";
-
-export const BUILTIN_ARRAY_REDUCERS_FUNCTION_PACK = createBuiltinFormulaFunctionPack(
-  "builtin-array-reducers",
-  ARRAY_REDUCERS_FUNCTIONS,
-);
+export { FORMULA_FUNCTION_PACK as BUILTIN_ARRAY_REDUCERS_FUNCTION_PACK } from "@msheet/formula-pack-array-reducers";

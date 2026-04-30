@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as arrayPackModule from "@msheet/formula-pack-array";
+import * as arrayReducersPackModule from "@msheet/formula-pack-array-reducers";
 import * as conversionPackModule from "@msheet/formula-pack-conversion";
 import * as datePackModule from "@msheet/formula-pack-date";
 import * as informationPackModule from "@msheet/formula-pack-information";
@@ -25,6 +26,7 @@ function getBuiltinPack(name: string) {
 describe("builtin function packs", () => {
   it("keeps extracted pack public exports minimal", () => {
     expect(Object.keys(arrayPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
+    expect(Object.keys(arrayReducersPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(conversionPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(datePackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(informationPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
@@ -110,6 +112,32 @@ describe("builtin function packs", () => {
       ],
       repeatableParameterStart: 1,
     });
+  });
+
+  it("keeps array reducer pack locale aliases and signatures self-contained", () => {
+    const registry = createFormulaFunctionRegistry(
+      [getBuiltinPack("builtin-array-reducers")],
+      { includeBuiltin: false },
+    );
+
+    expect(registry.resolveFunctionDefinition("FREQUENCE")?.id).toBe("frequency");
+    expect(registry.getLocalizedFunctionName("frequency", "fr")).toBe("FREQUENCE");
+    expect(registry.getFunctionDefinition("array_constrain")?.signature?.parameters).toEqual([
+      { id: "input_range" },
+      { id: "num_rows" },
+      { id: "num_cols" },
+    ]);
+    expect(registry.getFunctionDefinition("flatten")?.signature).toEqual({
+      parameters: [
+        { id: "range1" },
+        { id: "range2", optional: true },
+      ],
+      repeatableParameterStart: 1,
+    });
+    expect(registry.getFunctionDefinition("sumxmy2")?.signature?.parameters).toEqual([
+      { id: "array_x" },
+      { id: "array_y" },
+    ]);
   });
 
   it("keeps reference pack locale aliases and signatures self-contained", () => {
