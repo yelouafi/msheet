@@ -1,0 +1,214 @@
+import { describe, expect, it } from "vitest";
+import type { CellValue } from "@msheet/core/types";
+import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
+import { isNumericValue, numericToApproxNumber } from "@msheet/core/numeric";
+import {
+  SpreadsheetEngine,
+  type EngineOptions,
+  type PersistenceAdapter,
+  type PersistedState,
+} from "../SpreadsheetEngine";
+import { coerceToNumeric } from "../formula/coercion";
+import type { FormulaFunctionDefinition } from "../formula/function-definition";
+import type { FormulaFunctionPack } from "../formula/function-pack";
+import {
+  materializeFormulaResult,
+  type FormulaResult,
+} from "../formula/reference-value";
+
+const TEST_DOUBLEUP_FUNCTION: FormulaFunctionDefinition = {
+  id: "doubleup",
+  canonicalName: "DOUBLEUP",
+  category: "test",
+  parameters: [{ kind: "numeric" }],
+  signature: {
+    parameters: [{ id: "value" }],
+  },
+  impl(args, ctx, evaluate) {
+    const valueNode = args[0];
+    if (!valueNode) return ctx.numeric.fromNumber(0);
+
+    const value = evaluate(valueNode, ctx);
+    if (isError(value)) return value;
+
+    const numericValue = coerceToNumeric(value, ctx.numeric);
+    if (isError(numericValue)) return numericValue;
+
+    return ctx.numeric.mul(numericValue, ctx.numeric.fromNumber(2));
+  },
+};
+
+const TEST_DOUBLEUP_FUNCTION_PACK: FormulaFunctionPack = {
+  name: "test-doubleup",
+  functions: [TEST_DOUBLEUP_FUNCTION],
+};
+
+function createWorkbook(options: Partial<EngineOptions> = {}): SpreadsheetEngine {
+  return new SpreadsheetEngine({
+    persistence: null,
+    rows: 20,
+    cols: 10,
+    ...options,
+  });
+}
+
+function createPersistedWorkbookHarness() {
+  let persistedState: PersistedState | null = null;
+  const persistence: PersistenceAdapter = {
+    load: () => persistedState,
+    save: (state) => {
+      persistedState = JSON.parse(JSON.stringify(state)) as PersistedState;
+    },
+  };
+  return {
+    persistence,
+    get persistedState() {
+      return persistedState;
+    },
+  };
+}
+
+function firstSheetId(engine: SpreadsheetEngine): string {
+  return engine.getState().sheetOrder[0];
+}
+
+function unwrapCellValue(value: CellValue | FormulaResult): string | number | boolean | null | object {
+  value = materializeFormulaResult(value);
+  return isNumericValue(value) ? numericToApproxNumber(value) : value;
+}
+
+function cellValue(
+  engine: SpreadsheetEngine,
+  sheetId: string,
+  row: number,
+  col: number,
+) {
+  return unwrapCellValue(engine.getCellData(sheetId, row, col)?.value ?? null);
+}
+
+describe("SpreadsheetEngine workbook package", () => {
+  it("recalculates dependent formulas when source cells change", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "10");
+    engine.setCellInput(sheetId, 0, 1, "20");
+    engine.setCellInput(sheetId, 0, 2, "=A1+B1");
+
+    expect(cellValue(engine, sheetId, 0, 2)).toBe(30);
+
+    engine.setCellInput(sheetId, 0, 0, "5");
+
+    expect(cellValue(engine, sheetId, 0, 2)).toBe(25);
+  });
+
+  it("composes custom function packs into a workbook instance", () => {
+    const engine = createWorkbook({
+      includeDefaultFormulaFunctionPacks: false,
+      formulaFunctionPacks: [TEST_DOUBLEUP_FUNCTION_PACK],
+    });
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "=DOUBLEUP(21)");
+
+    expect(cellValue(engine, sheetId, 0, 0)).toBe(42);
+  });
+
+  it("keeps unregistered custom functions isolated from other workbook instances", () => {
+    const engine = createWorkbook({
+      includeDefaultFormulaFunctionPacks: false,
+    });
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "=DOUBLEUP(21)");
+
+    const value = engine.getCellData(sheetId, 0, 0)?.value;
+    expect(value).toBeInstanceOf(SpreadsheetError);
+    expect((value as SpreadsheetError).type).toBe(ErrorType.NAME);
+  });
+
+  it("persists and restores workbook state through the persistence adapter", () => {
+    const harness = createPersistedWorkbookHarness();
+    const engine = createWorkbook({ persistence: harness.persistence });
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "7");
+    engine.setCellInput(sheetId, 0, 1, "=A1+1");
+    engine.formatCells(sheetId, [{ row: 0, col: 0 }], { bold: true });
+    engine.addConditionalFormatRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 1 } }],
+      condition: {
+        type: "cellValue",
+        operator: "greaterThan",
+        value: 5,
+      },
+      format: { bgColor: "#fce8e6" },
+    });
+
+    expect(harness.persistedState).not.toBeNull();
+
+    const restoredEngine = createWorkbook({ persistence: harness.persistence });
+    const restoredSheetId = firstSheetId(restoredEngine);
+
+    expect(restoredEngine.getCellData(restoredSheetId, 0, 0)?.input).toBe("7");
+    expect(restoredEngine.getCellData(restoredSheetId, 0, 0)?.format).toEqual({ bold: true });
+    expect(cellValue(restoredEngine, restoredSheetId, 0, 1)).toBe(8);
+    expect(restoredEngine.getState().sheets[restoredSheetId].conditionalFormats).toHaveLength(1);
+  });
+
+  it("rewrites same-sheet formulas during row inserts", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "10");
+    engine.setCellInput(sheetId, 1, 0, "=A1+5");
+
+    expect(engine.insertRows(sheetId, 0)).toBe(true);
+
+    expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("10");
+    expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("=A2+5");
+    expect(cellValue(engine, sheetId, 2, 0)).toBe(15);
+  });
+
+  it("rewrites sheet-qualified formulas when a referenced sheet is renamed", () => {
+    const engine = createWorkbook();
+    const sourceSheetId = firstSheetId(engine);
+    const formulaSheetId = engine.addSheet();
+
+    engine.setCellInput(sourceSheetId, 0, 0, "100");
+    engine.setCellInput(formulaSheetId, 0, 0, "=Sheet1!A1");
+
+    expect(engine.renameSheet(sourceSheetId, "Input Data")).toBe(true);
+
+    const cell = engine.getCellData(formulaSheetId, 0, 0);
+    expect(cell?.input).toBe("='Input Data'!A1");
+    expect(unwrapCellValue(cell?.value ?? null)).toBe(100);
+  });
+
+  it("rewrites conditional format ranges and formulas during row inserts", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 1, 1, "Done");
+    engine.setCellInput(sheetId, 2, 1, "Todo");
+    engine.addConditionalFormatRule(sheetId, {
+      ranges: [{ start: { row: 1, col: 0 }, end: { row: 2, col: 0 } }],
+      condition: {
+        type: "formula",
+        formula: '=$B2="Done"',
+      },
+      format: { bgColor: "#fce8e6" },
+    });
+
+    expect(engine.insertRows(sheetId, 0)).toBe(true);
+
+    expect(engine.getState().sheets[sheetId].conditionalFormats?.[0]).toMatchObject({
+      ranges: [{ start: { row: 2, col: 0 }, end: { row: 3, col: 0 } }],
+      condition: {
+        type: "formula",
+        formula: '=$B3="Done"',
+      },
+      format: { bgColor: "#fce8e6" },
+    });
+  });
+});
