@@ -30,7 +30,7 @@ import {
   type SpreadsheetPasteSpecialMode,
   type PersistenceAdapter,
 } from "@msheet/engine/SpreadsheetEngine";
-import { BUILTIN_FORMULA_FUNCTION_PACKS } from "@msheet/engine/formula/builtin-function-pack";
+import { FORMULA_FUNCTION_PACKS as FULL_PRESET_FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
 import { loadState, debouncedSave } from "./persistence";
 import { loadPersistedDisplayLanguage, savePersistedDisplayLanguage } from "./display-language-persistence";
 import type { DateOrderPreference } from "@msheet/core/temporal";
@@ -532,7 +532,7 @@ function createRuntime(options: RuntimeOptions) {
     thousandsSeparator: options.thousandsSeparator,
     currencySymbol: options.currencySymbol,
     includeBuiltinFormulaFunctionPacks: false,
-    formulaFunctionPacks: BUILTIN_FORMULA_FUNCTION_PACKS,
+    formulaFunctionPacks: FULL_PRESET_FORMULA_FUNCTION_PACKS,
   });
   const session = new SpreadsheetSession(engine);
   const interaction = new SpreadsheetInteractionController(session);
