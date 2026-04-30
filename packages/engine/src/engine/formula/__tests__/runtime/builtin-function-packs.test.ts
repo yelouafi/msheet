@@ -18,6 +18,21 @@ import {
 } from "../../builtin-function-pack";
 import { createFormulaFunctionRegistry } from "../../function-registry";
 
+const EXTRACTED_BUILTIN_PACK_NAMES = [
+  "builtin-aggregates",
+  "builtin-array",
+  "builtin-array-reducers",
+  "builtin-conversion",
+  "builtin-date",
+  "builtin-information",
+  "builtin-logical",
+  "builtin-lookup",
+  "builtin-math",
+  "builtin-matrix-algebra",
+  "builtin-reference",
+  "builtin-text",
+] as const;
+
 function getBuiltinPack(name: string) {
   const pack = BUILTIN_FORMULA_FUNCTION_PACKS.find((entry) => entry.name === name);
   if (!pack) {
@@ -76,6 +91,13 @@ describe("builtin function packs", () => {
     );
   });
 
+  it.each(EXTRACTED_BUILTIN_PACK_NAMES)(
+    "provides signatures and locale metadata for every function in %s",
+    (packName) => {
+      expectPackLocaleAndSignatureCoverage(packName);
+    },
+  );
+
   it("keeps aggregate pack locale and signature metadata self-contained", () => {
     expectPackLocaleAndSignatureCoverage("builtin-aggregates");
 
@@ -112,6 +134,8 @@ describe("builtin function packs", () => {
   });
 
   it("keeps array pack locale aliases and signatures self-contained", () => {
+    expectPackLocaleAndSignatureCoverage("builtin-array");
+
     const registry = createFormulaFunctionRegistry(
       [getBuiltinPack("builtin-array")],
       { includeBuiltin: false },

@@ -73,6 +73,9 @@ export const EN_INFORMATION_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocal
         value: "value",
       },
     },
+    na: {
+      parameters: {},
+    },
     type: {
       parameters: {
         value: "value",

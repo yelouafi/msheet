@@ -22,8 +22,16 @@ const EXPLICIT_LOGICAL_FORMULA_FUNCTION_SIGNATURES: Readonly<Record<string, Form
   ),
   iferror: sig([req("value"), req("value_if_error")]),
   ifna: sig([req("value"), req("value_if_na")]),
+  lambda: sig([opt("parameter1"), req("calculation")]),
   not: sig([req("logical")]),
   or: sig([req("logical1"), opt("logical2")], 1),
+  switch: sig([
+    req("expression"),
+    req("value1"),
+    req("result1"),
+    opt("default_or_value2"),
+    opt("result2"),
+  ], 3),
   true: sig([]),
   xor: sig([req("logical1"), opt("logical2")], 1),
 };

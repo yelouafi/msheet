@@ -216,7 +216,28 @@ describe("function signatures", () => {
     );
   });
 
-  it("still returns null when a function has no signature metadata to infer from", () => {
-    expect(getLocalizedFunctionSignature("switch", "en-US")).toBeNull();
+  it("uses semantic signatures for logical switch branches", () => {
+    const signature = getLocalizedFunctionSignature("switch", "en-US");
+    expect(signature).not.toBeNull();
+    if (!signature) {
+      throw new Error("Expected SWITCH signature metadata");
+    }
+
+    expect(signature.repeatableParameterStart).toBe(3);
+    expect(signature.parameters.map((parameter) => parameter.label)).toEqual([
+      "expression",
+      "value1",
+      "result1",
+      "default_or_value2",
+      "result2",
+    ]);
+    expect(formatLocalizedFunctionSignature(signature)).toBe(
+      "SWITCH(expression, value1, result1, [default_or_value2, result2], ...)",
+    );
+    expect(resolveLocalizedFunctionSignatureParameter("switch", 5, "en-US")).toMatchObject({
+      id: "default_or_value2",
+      label: "default_or_value2",
+      optional: true,
+    });
   });
 });

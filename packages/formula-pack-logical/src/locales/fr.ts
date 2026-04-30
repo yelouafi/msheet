@@ -33,6 +33,22 @@ export const FR_LOGICAL_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleBun
         value_if_na: "valeur_si_na",
       },
     },
+    "ifs": {
+      displayName: "SI.CONDITIONS",
+      parameters: {
+        logical_test1: "test_logique1",
+        value_if_true1: "valeur_si_vrai1",
+        logical_test2: "test_logique2",
+        value_if_true2: "valeur_si_vrai2",
+      },
+    },
+    "lambda": {
+      displayName: "LAMBDA",
+      parameters: {
+        parameter1: "parametre1",
+        calculation: "calcul",
+      },
+    },
     "not": {
       displayName: "NON",
       parameters: {
@@ -46,6 +62,23 @@ export const FR_LOGICAL_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleBun
         logical2: "logique2",
       },
     },
+    "switch": {
+      displayName: "SI.MULTIPLE",
+      parameters: {
+        expression: "expression",
+        value1: "valeur1",
+        result1: "resultat1",
+        default_or_value2: "defaut_ou_valeur2",
+        result2: "resultat2",
+      },
+    },
     "true": { displayName: "VRAI" },
+    "xor": {
+      displayName: "OU.EXCLUSIF",
+      parameters: {
+        logical1: "logique1",
+        logical2: "logique2",
+      },
+    },
   },
 };
