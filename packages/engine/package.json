@@ -20,6 +20,7 @@
   "dependencies": {
     "@msheet/core": "1.0.0",
     "@msheet/formula": "1.0.0",
+    "@msheet/formula-pack-aggregates": "1.0.0",
     "@msheet/formula-pack-array": "1.0.0",
     "@msheet/formula-pack-array-reducers": "1.0.0",
     "@msheet/formula-pack-conversion": "1.0.0",

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import * as aggregatesPackModule from "@msheet/formula-pack-aggregates";
 import * as arrayPackModule from "@msheet/formula-pack-array";
 import * as arrayReducersPackModule from "@msheet/formula-pack-array-reducers";
 import * as conversionPackModule from "@msheet/formula-pack-conversion";
@@ -27,6 +28,7 @@ function getBuiltinPack(name: string) {
 
 describe("builtin function packs", () => {
   it("keeps extracted pack public exports minimal", () => {
+    expect(Object.keys(aggregatesPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(arrayPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(arrayReducersPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(conversionPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
