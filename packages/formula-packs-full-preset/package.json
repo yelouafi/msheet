@@ -8,7 +8,6 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
-    "@msheet/engine": "1.0.0",
     "@msheet/formula": "1.0.0",
     "@msheet/formula-pack-aggregates": "1.0.0",
     "@msheet/formula-pack-array": "1.0.0",
@@ -25,6 +24,7 @@
     "@msheet/formula-pack-math": "1.0.0",
     "@msheet/formula-pack-matrix-algebra": "1.0.0",
     "@msheet/formula-pack-reference": "1.0.0",
+    "@msheet/formula-pack-statistics": "1.0.0",
     "@msheet/formula-pack-text": "1.0.0"
   },
   "scripts": {

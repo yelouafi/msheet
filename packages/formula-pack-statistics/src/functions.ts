@@ -1,0 +1,13 @@
+import { STATISTICS_DESCRIPTIVE_FUNCTIONS } from "./statistics-descriptive";
+import { STATISTICS_DISTRIBUTIONS_CORE_FUNCTIONS } from "./statistics-distributions-core";
+import { STATISTICS_PERCENTILES_FUNCTIONS } from "./statistics-percentiles";
+import { STATISTICS_REGRESSION_FUNCTIONS } from "./statistics-regression";
+import { STATISTICS_TREND_FUNCTIONS } from "./statistics-trend";
+
+export const STATISTICS_FUNCTIONS = [
+  ...STATISTICS_REGRESSION_FUNCTIONS,
+  ...STATISTICS_DESCRIPTIVE_FUNCTIONS,
+  ...STATISTICS_PERCENTILES_FUNCTIONS,
+  ...STATISTICS_TREND_FUNCTIONS,
+  ...STATISTICS_DISTRIBUTIONS_CORE_FUNCTIONS,
+];

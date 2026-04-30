@@ -13,6 +13,7 @@ import * as lookupPackModule from "@msheet/formula-pack-lookup";
 import * as mathPackModule from "@msheet/formula-pack-math";
 import * as matrixAlgebraPackModule from "@msheet/formula-pack-matrix-algebra";
 import * as referencePackModule from "@msheet/formula-pack-reference";
+import * as statisticsPackModule from "@msheet/formula-pack-statistics";
 import * as textPackModule from "@msheet/formula-pack-text";
 import {
   BUILTIN_FORMULA_FUNCTION_DEFINITIONS,
@@ -36,6 +37,7 @@ const EXTRACTED_BUILTIN_PACK_NAMES = [
   "builtin-math",
   "builtin-matrix-algebra",
   "builtin-reference",
+  "builtin-statistics",
   "builtin-text",
 ] as const;
 
@@ -83,6 +85,7 @@ describe("builtin function packs", () => {
     expect(Object.keys(mathPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(matrixAlgebraPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(referencePackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
+    expect(Object.keys(statisticsPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(textPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
   });
 
@@ -407,6 +410,51 @@ describe("builtin function packs", () => {
       { id: "array" },
     ]);
     expect(registry.getFunctionDefinition("minverse")?.category).toBe("array");
+  });
+
+  it("keeps statistics pack locale aliases and signatures self-contained", () => {
+    const registry = createFormulaFunctionRegistry(
+      [getBuiltinPack("builtin-statistics")],
+      { includeBuiltin: false },
+    );
+
+    expect(registry.resolveFunctionDefinition("FORECAST.LINEAR")?.id).toBe("forecast");
+    expect(registry.resolveFunctionDefinition("PREVISION.ETS")?.id).toBe("forecast.ets");
+    expect(registry.resolveFunctionDefinition("COVAR")?.id).toBe("covariance_p");
+    expect(registry.getLocalizedFunctionName("PERCENTILE.INC", "fr")).toBe("CENTILE.INCLURE");
+    expect(registry.getLocalizedFunctionName("forecast.ets.confint", "fr")).toBe(
+      "PREVISION.ETS.INTERVALLE.CONFIANCE",
+    );
+    expect(registry.getFunctionDefinition("forecast.ets")?.signature?.parameters).toEqual([
+      { id: "target_date" },
+      { id: "values" },
+      { id: "timeline" },
+      { id: "seasonality", optional: true },
+      { id: "data_completion", optional: true },
+      { id: "aggregation", optional: true },
+    ]);
+    expect(registry.getFunctionLocaleEntry("forecast.ets", "fr")?.parameters).toEqual({
+      target_date: { label: "date_cible" },
+      values: { label: "valeurs" },
+      timeline: { label: "chronologie" },
+      seasonality: { label: "caractère_saisonnier" },
+      data_completion: { label: "saisie_semiautomatique_données" },
+      aggregation: { label: "agrégation" },
+    });
+    expect(registry.getFunctionDefinition("var_s")?.signature).toEqual({
+      parameters: [
+        { id: "number1" },
+        { id: "number2", optional: true },
+      ],
+      repeatableParameterStart: 1,
+    });
+
+    const frenchBundle = getBuiltinPack("builtin-statistics").localeBundles?.find(
+      (bundle) => bundle.locale === "fr",
+    );
+    for (const definition of getBuiltinPack("builtin-statistics").functions ?? []) {
+      expect(frenchBundle?.functions[definition.id]?.displayName).toBeTruthy();
+    }
   });
 
   it("keeps text pack locale aliases and signatures self-contained", () => {
