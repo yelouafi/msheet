@@ -15,12 +15,12 @@ import * as matrixAlgebraPackModule from "@msheet/formula-pack-matrix-algebra";
 import * as referencePackModule from "@msheet/formula-pack-reference";
 import * as statisticsPackModule from "@msheet/formula-pack-statistics";
 import * as textPackModule from "@msheet/formula-pack-text";
+import { createFormulaFunctionRegistry } from "@msheet/formula/function-registry";
 import {
-  BUILTIN_FORMULA_FUNCTION_DEFINITIONS,
-  BUILTIN_FORMULA_FUNCTION_PACK,
-  BUILTIN_FORMULA_FUNCTION_PACKS,
-} from "../../builtin-function-pack";
-import { createFormulaFunctionRegistry } from "../../function-registry";
+  FORMULA_FUNCTION_DEFINITIONS,
+  FORMULA_FUNCTION_PACK,
+  FORMULA_FUNCTION_PACKS,
+} from "../index";
 
 const EXTRACTED_BUILTIN_PACK_NAMES = [
   "builtin-aggregates",
@@ -42,7 +42,7 @@ const EXTRACTED_BUILTIN_PACK_NAMES = [
 ] as const;
 
 function getBuiltinPack(name: string) {
-  const pack = BUILTIN_FORMULA_FUNCTION_PACKS.find((entry) => entry.name === name);
+  const pack = FORMULA_FUNCTION_PACKS.find((entry) => entry.name === name);
   if (!pack) {
     throw new Error(`Missing builtin pack "${name}"`);
   }
@@ -90,16 +90,16 @@ describe("builtin function packs", () => {
   });
 
   it("cover every builtin definition exactly once across family packs", () => {
-    const familyFunctionIds = BUILTIN_FORMULA_FUNCTION_PACKS.flatMap((pack) => (
+    const familyFunctionIds = FORMULA_FUNCTION_PACKS.flatMap((pack) => (
       (pack.functions ?? []).map((definition) => definition.id)
     ));
 
     expect(new Set(familyFunctionIds).size).toBe(familyFunctionIds.length);
     expect([...familyFunctionIds].sort()).toEqual(
-      BUILTIN_FORMULA_FUNCTION_DEFINITIONS.map((definition) => definition.id).sort(),
+      FORMULA_FUNCTION_DEFINITIONS.map((definition) => definition.id).sort(),
     );
-    expect(BUILTIN_FORMULA_FUNCTION_PACK.functions?.length).toBe(
-      BUILTIN_FORMULA_FUNCTION_DEFINITIONS.length,
+    expect(FORMULA_FUNCTION_PACK.functions?.length).toBe(
+      FORMULA_FUNCTION_DEFINITIONS.length,
     );
   });
 
@@ -125,7 +125,6 @@ describe("builtin function packs", () => {
 
     const registry = createFormulaFunctionRegistry(
       [getBuiltinPack("builtin-aggregates")],
-      { includeBuiltin: false },
     );
 
     expect(registry.resolveFunctionDefinition("SUM")?.id).toBe("sum");
@@ -141,7 +140,6 @@ describe("builtin function packs", () => {
   it("keeps lookup pack locale aliases and signatures self-contained", () => {
     const registry = createFormulaFunctionRegistry(
       [getBuiltinPack("builtin-lookup")],
-      { includeBuiltin: false },
     );
 
     expect(registry.resolveFunctionDefinition("HLOOKUP")?.id).toBe("hlookup");
@@ -160,7 +158,6 @@ describe("builtin function packs", () => {
 
     const registry = createFormulaFunctionRegistry(
       [getBuiltinPack("builtin-array")],
-      { includeBuiltin: false },
     );
 
     expect(registry.resolveFunctionDefinition("DANSCOL")?.id).toBe("tocol");
@@ -192,7 +189,6 @@ describe("builtin function packs", () => {
   it("keeps array reducer pack locale aliases and signatures self-contained", () => {
     const registry = createFormulaFunctionRegistry(
       [getBuiltinPack("builtin-array-reducers")],
-      { includeBuiltin: false },
     );
 
     expect(registry.resolveFunctionDefinition("FREQUENCE")?.id).toBe("frequency");
@@ -218,7 +214,6 @@ describe("builtin function packs", () => {
   it("keeps reference pack locale aliases and signatures self-contained", () => {
     const registry = createFormulaFunctionRegistry(
       [getBuiltinPack("builtin-reference")],
-      { includeBuiltin: false },
     );
 
     expect(registry.resolveFunctionDefinition("DECALER")?.id).toBe("offset");
@@ -238,7 +233,6 @@ describe("builtin function packs", () => {
   it("keeps logical pack locale aliases and signatures self-contained", () => {
     const registry = createFormulaFunctionRegistry(
       [getBuiltinPack("builtin-logical")],
-      { includeBuiltin: false },
     );
 
     expect(registry.resolveFunctionDefinition("SI")?.id).toBe("if");
@@ -262,7 +256,6 @@ describe("builtin function packs", () => {
   it("keeps information pack locale aliases and signatures self-contained", () => {
     const registry = createFormulaFunctionRegistry(
       [getBuiltinPack("builtin-information")],
-      { includeBuiltin: false },
     );
 
     expect(registry.resolveFunctionDefinition("TYPE.ERREUR")?.id).toBe("errortype");
@@ -283,7 +276,6 @@ describe("builtin function packs", () => {
   it("keeps conversion pack locale aliases and signatures self-contained", () => {
     const registry = createFormulaFunctionRegistry(
       [getBuiltinPack("builtin-conversion")],
-      { includeBuiltin: false },
     );
 
     expect(registry.resolveFunctionDefinition("DATEVAL")?.id).toBe("datevalue");
@@ -303,7 +295,6 @@ describe("builtin function packs", () => {
   it("keeps date pack locale aliases and signatures self-contained", () => {
     const registry = createFormulaFunctionRegistry(
       [getBuiltinPack("builtin-date")],
-      { includeBuiltin: false },
     );
 
     expect(registry.resolveFunctionDefinition("AUJOURDHUI")?.id).toBe("today");
@@ -324,7 +315,6 @@ describe("builtin function packs", () => {
   it("keeps database pack locale aliases and signatures self-contained", () => {
     const registry = createFormulaFunctionRegistry(
       [getBuiltinPack("builtin-database")],
-      { includeBuiltin: false },
     );
 
     expect(registry.resolveFunctionDefinition("DSUM")?.id).toBe("dsum");
@@ -346,7 +336,6 @@ describe("builtin function packs", () => {
   it("keeps engineering pack locale aliases and signatures self-contained", () => {
     const registry = createFormulaFunctionRegistry(
       [getBuiltinPack("builtin-engineering")],
-      { includeBuiltin: false },
     );
 
     expect(registry.resolveFunctionDefinition("CONVERT")?.id).toBe("convert");
@@ -383,7 +372,6 @@ describe("builtin function packs", () => {
   it("keeps math pack locale aliases self-contained", () => {
     const registry = createFormulaFunctionRegistry(
       [getBuiltinPack("builtin-math")],
-      { includeBuiltin: false },
     );
 
     expect(registry.resolveFunctionDefinition("CEILING.MATHS")?.id).toBe("ceiling_math");
@@ -394,7 +382,6 @@ describe("builtin function packs", () => {
   it("keeps matrix algebra pack locale aliases and signatures self-contained", () => {
     const registry = createFormulaFunctionRegistry(
       [getBuiltinPack("builtin-matrix-algebra")],
-      { includeBuiltin: false },
     );
 
     expect(registry.resolveFunctionDefinition("MMULT")?.id).toBe("mmult");
@@ -415,7 +402,6 @@ describe("builtin function packs", () => {
   it("keeps statistics pack locale aliases and signatures self-contained", () => {
     const registry = createFormulaFunctionRegistry(
       [getBuiltinPack("builtin-statistics")],
-      { includeBuiltin: false },
     );
 
     expect(registry.resolveFunctionDefinition("FORECAST.LINEAR")?.id).toBe("forecast");
@@ -460,7 +446,6 @@ describe("builtin function packs", () => {
   it("keeps text pack locale aliases and signatures self-contained", () => {
     const registry = createFormulaFunctionRegistry(
       [getBuiltinPack("builtin-text")],
-      { includeBuiltin: false },
     );
 
     expect(registry.resolveFunctionDefinition("CONCAT")?.id).toBe("concatenate");

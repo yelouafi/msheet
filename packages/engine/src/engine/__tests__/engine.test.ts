@@ -8,7 +8,7 @@ import { unwrapCellValue } from "../../test-utils/cell-values";
 import type { EngineOptions } from "../SpreadsheetEngine";
 import { buildDateSerial, buildTimeSerial } from "@msheet/core/temporal";
 import { resolveCurrencySymbol } from "../settings";
-import { BUILTIN_FORMULA_FUNCTION_PACKS } from "../formula/builtin-function-pack";
+import { FORMULA_FUNCTION_PACKS as FULL_PRESET_FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
 import { TEST_DOUBLEUP_FUNCTION_PACK } from "../formula/__tests__/helpers/custom-function-pack";
 
 function createEngine(options: Partial<EngineOptions> = {}) {
@@ -131,9 +131,9 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect((defaultValue as SpreadsheetError).type).toBe(ErrorType.NAME);
   });
 
-  it("can opt out of builtin packs and compose them explicitly", () => {
+  it("can opt out of default packs and compose them explicitly", () => {
     const noBuiltinEngine = createEngine({
-      includeBuiltinFormulaFunctionPacks: false,
+      includeDefaultFormulaFunctionPacks: false,
     });
     const noBuiltinSheetId = firstSheetId(noBuiltinEngine);
 
@@ -143,8 +143,8 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect((missingBuiltinValue as SpreadsheetError).type).toBe(ErrorType.NAME);
 
     const recomposedEngine = createEngine({
-      includeBuiltinFormulaFunctionPacks: false,
-      formulaFunctionPacks: BUILTIN_FORMULA_FUNCTION_PACKS,
+      includeDefaultFormulaFunctionPacks: false,
+      formulaFunctionPacks: FULL_PRESET_FORMULA_FUNCTION_PACKS,
     });
     const recomposedSheetId = firstSheetId(recomposedEngine);
 

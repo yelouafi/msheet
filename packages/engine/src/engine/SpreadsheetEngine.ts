@@ -131,6 +131,10 @@ export interface EngineOptions {
   decimalSeparator?: string;
   thousandsSeparator?: string;
   currencySymbol?: string;
+  includeDefaultFormulaFunctionPacks?: boolean;
+  /**
+   * @deprecated Use includeDefaultFormulaFunctionPacks.
+   */
   includeBuiltinFormulaFunctionPacks?: boolean;
   formulaFunctionPacks?: readonly FormulaFunctionPack[];
 }
@@ -273,7 +277,10 @@ export class SpreadsheetEngine {
     this.formulaFunctionRegistry = createFormulaFunctionRegistry(
       options.formulaFunctionPacks ?? [],
       {
-        includeBuiltin: options.includeBuiltinFormulaFunctionPacks !== false,
+        includeDefaultPacks:
+          options.includeDefaultFormulaFunctionPacks
+          ?? options.includeBuiltinFormulaFunctionPacks
+          ?? true,
       },
     );
     this.hasConfiguredDateOrderPreference = options.dateOrderPreference !== undefined;

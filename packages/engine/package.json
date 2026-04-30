@@ -19,26 +19,10 @@
   },
   "dependencies": {
     "@msheet/core": "1.0.0",
-    "@msheet/formula": "1.0.0",
-    "@msheet/formula-pack-aggregates": "1.0.0",
-    "@msheet/formula-pack-array": "1.0.0",
-    "@msheet/formula-pack-array-reducers": "1.0.0",
-    "@msheet/formula-pack-conversion": "1.0.0",
-    "@msheet/formula-pack-database": "1.0.0",
-    "@msheet/formula-pack-date": "1.0.0",
-    "@msheet/formula-pack-engineering": "1.0.0",
-    "@msheet/formula-pack-financial": "1.0.0",
-    "@msheet/formula-pack-formatting": "1.0.0",
-    "@msheet/formula-pack-information": "1.0.0",
-    "@msheet/formula-pack-lookup": "1.0.0",
-    "@msheet/formula-pack-logical": "1.0.0",
-    "@msheet/formula-pack-math": "1.0.0",
-    "@msheet/formula-pack-matrix-algebra": "1.0.0",
-    "@msheet/formula-pack-reference": "1.0.0",
-    "@msheet/formula-pack-statistics": "1.0.0",
-    "@msheet/formula-pack-text": "1.0.0"
+    "@msheet/formula": "1.0.0"
   },
   "devDependencies": {
+    "@msheet/formula-packs-full-preset": "1.0.0",
     "typescript": "^6.0.2",
     "vitest": "^4.1.3"
   }

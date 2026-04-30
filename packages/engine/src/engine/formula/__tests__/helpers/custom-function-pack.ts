@@ -49,4 +49,4 @@ export const TEST_DOUBLEUP_FUNCTION_PACK: FormulaFunctionPack = {
 
 export const TEST_DOUBLEUP_FUNCTION_REGISTRY = createFormulaFunctionRegistry([
   TEST_DOUBLEUP_FUNCTION_PACK,
-]);
+], { includeDefaultPacks: false });

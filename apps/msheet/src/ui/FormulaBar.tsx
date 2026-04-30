@@ -4,7 +4,7 @@ import {
   useFormulaSignatureHelp,
   useFormulaSignatureOptionIndex,
 } from "../store/selectors";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import { engine, useSpreadsheetStore } from "../store/spreadsheet-store";
 import { cellValueToClipboardText } from "@msheet/engine/clipboard";
 import { getLocalizedCellEditorInput } from "@msheet/engine/cell-source";
 import { coordToLabel, cellKey } from "@msheet/core/cell-address";
@@ -103,6 +103,7 @@ export function FormulaBar() {
         dateOrderPreference,
         decimalSeparator,
         functionLanguage,
+        engine.getFormulaFunctionRegistry(),
       )
       : cellValueToClipboardText(cellData?.value ?? null));
   const isFormulaBarActive = typeof document !== "undefined" && document.activeElement === inputRef.current;

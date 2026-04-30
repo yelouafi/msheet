@@ -531,7 +531,7 @@ function createRuntime(options: RuntimeOptions) {
     decimalSeparator: options.decimalSeparator,
     thousandsSeparator: options.thousandsSeparator,
     currencySymbol: options.currencySymbol,
-    includeBuiltinFormulaFunctionPacks: false,
+    includeDefaultFormulaFunctionPacks: false,
     formulaFunctionPacks: FULL_PRESET_FORMULA_FUNCTION_PACKS,
   });
   const session = new SpreadsheetSession(engine);

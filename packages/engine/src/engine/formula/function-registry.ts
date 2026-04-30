@@ -2,12 +2,16 @@ import {
   FormulaFunctionRegistry,
   createFormulaFunctionRegistry as createBaseFormulaFunctionRegistry,
 } from "@msheet/formula/function-registry";
-import { BUILTIN_FORMULA_FUNCTION_PACKS } from "./builtin-function-pack";
 import type { FormulaFunctionPack } from "./function-pack";
 
 export { FormulaFunctionRegistry } from "@msheet/formula/function-registry";
 
 export interface FormulaFunctionRegistryOptions {
+  includeDefaultPacks?: boolean;
+  /**
+   * @deprecated The engine no longer bundles built-in packs. This now controls
+   * whether configured default packs are included.
+   */
   includeBuiltin?: boolean;
 }
 
@@ -19,13 +23,22 @@ export function createFormulaFunctionRegistry(
   packs: readonly FormulaFunctionPack[] = [],
   options: FormulaFunctionRegistryOptions = {},
 ): FormulaFunctionRegistry {
-  const allPacks = options.includeBuiltin === false
-    ? [...packs]
-    : [...BUILTIN_FORMULA_FUNCTION_PACKS, ...packs];
+  const includeDefaultPacks = options.includeDefaultPacks ?? options.includeBuiltin ?? true;
+  const allPacks = includeDefaultPacks
+    ? [...DEFAULT_FORMULA_FUNCTION_PACKS, ...packs]
+    : [...packs];
   return createBaseFormulaFunctionRegistry(allPacks);
 }
 
+let DEFAULT_FORMULA_FUNCTION_PACKS: readonly FormulaFunctionPack[] = [];
 export let DEFAULT_FORMULA_FUNCTION_REGISTRY: FormulaFunctionRegistry | null = null;
+
+export function setDefaultFormulaFunctionPacks(
+  packs: readonly FormulaFunctionPack[],
+): void {
+  DEFAULT_FORMULA_FUNCTION_PACKS = [...packs];
+  DEFAULT_FORMULA_FUNCTION_REGISTRY = null;
+}
 
 export function getDefaultFormulaFunctionRegistry(): FormulaFunctionRegistry {
   DEFAULT_FORMULA_FUNCTION_REGISTRY ??= createFormulaFunctionRegistry();
