@@ -74,6 +74,8 @@ const orXorRangeCells = {
 const noLogicalRangeCells = {
   "1,0": "north",
 };
+const frenchDialect = { decimalSeparator: "," };
+const frenchContext = { decimalSeparator: "," };
 
 describe("conformity audit: batch 3 information (logical)", () => {
   describe("TRUE - Microsoft Support", () => {
@@ -180,4 +182,194 @@ describe("conformity audit: batch 3 information (logical)", () => {
         ["returns A3 when either negated OR input is true", { formula: '=IF(OR(NOT(A3<0),NOT(A3>50)),A3,"The value is out of range")', cells: rangeCheckCells, expected: 100 }],
       ]);
     });
+
+  describe("runtime regression coverage", () => {
+    runCases([
+      ["evaluates IF true and false branches", { formula: "=IF(TRUE, 1, 2)+IF(FALSE, 1, 2)", expected: 3 }],
+      ["resolves localized French IF names", {
+        formula: "=SI(VRAI; 1; 2)",
+        dialect: frenchDialect,
+        context: frenchContext,
+        expected: 1,
+      }],
+      ["evaluates IF condition expressions", {
+        formula: "=IF(A1 > 5, A1, 0)",
+        cells: { "0,0": 10 },
+        expected: 10,
+      }],
+      ["keeps IF branches lazy for scalar formulas", { formula: "=IF(TRUE, 1, 1/0)+IF(FALSE, 1/0, 2)", expected: 3 }],
+      ["returns localized TRUE and FALSE functions", {
+        formula: "=TRUE()=VRAI()",
+        dialect: frenchDialect,
+        context: frenchContext,
+        expected: true,
+      }],
+      ["returns localized FALSE functions", {
+        formula: "=FALSE()=FAUX()",
+        dialect: frenchDialect,
+        context: frenchContext,
+        expected: true,
+      }],
+      ["IFERROR catches errors and preserves non-error values", { formula: "=IFERROR(1/0, 99)+IFERROR(10, 99)+IFERROR(1/0,A1)", expected: 109 }],
+      ["IFNA only catches #N/A errors", { formula: "=IFNA(NA(), 99)+IFNA(10, 1/0)+IFNA(NA(), A1)", expected: 109 }],
+      ["IFNA propagates non-#N/A errors", { formula: "=IFNA(1/0, 99)", expected: err(ErrorType.DIV0) }],
+      ["XOR returns true for an odd number of truthy arguments", { formula: "=XOR(TRUE, FALSE, TRUE)", expected: false }],
+      ["XOR coerces numeric arguments", { formula: "=XOR(TRUE, 0, 2)", expected: false }],
+      ["XOR returns true when exactly one argument is truthy", { formula: "=XOR(TRUE, FALSE, FALSE)", expected: true }],
+      ["AND and OR scan ranges without spilling", {
+        formula: "=AND(A1:A3)=FALSE",
+        cells: { "0,0": 1, "1,0": 0, "2,0": 2 },
+        expected: true,
+      }],
+      ["OR scans ranges without spilling", {
+        formula: "=OR(A1:A3)",
+        cells: { "0,0": 1, "1,0": 0, "2,0": 2 },
+        expected: true,
+      }],
+      ["IFS returns first matching branch lazily", { formula: "=IFS(FALSE, 1, 2 < 3, 4, TRUE, 1/0)", expected: 4 }],
+      ["IFS returns #N/A when no condition matches", { formula: "=IFS(FALSE, 1, FALSE, 2)", expected: err(ErrorType.NA) }],
+      ["SWITCH matches cases, falls back to defaults, and stays lazy", { formula: '=SWITCH(2, 1, "one", 2, "two", 1/0)', expected: "two" }],
+      ["SWITCH compares text case-insensitively", { formula: '=SWITCH("Hi", "hi", 1, 0)', expected: 1 }],
+      ["SWITCH returns explicit defaults", { formula: '=SWITCH("x", "a", 1, "other")', expected: "other" }],
+      ["SWITCH returns #N/A when no case matches and no default is provided", { formula: "=SWITCH(3, 1, 10, 2, 20)", expected: err(ErrorType.NA) }],
+    ]);
+
+    runCases([
+      ["lifts IF over array conditions and preserves per-cell branch choice", {
+        formula: "=IF(A1:A3>0,B1:B3,C1:C3)",
+        cells: {
+          "0,0": 1,
+          "1,0": 0,
+          "2,0": 2,
+          "0,1": 10,
+          "1,1": new SpreadsheetError(ErrorType.VALUE),
+          "2,1": 30,
+          "0,2": new SpreadsheetError(ErrorType.NA),
+          "1,2": 200,
+          "2,2": new SpreadsheetError(ErrorType.DIV0),
+        },
+        expected: matrix([[10], [200], [30]]),
+      }],
+      ["lifts IF with default false branches", {
+        formula: "=IF(A1:A3>0,B1:B3)",
+        cells: {
+          "0,0": 1,
+          "1,0": 0,
+          "2,0": 2,
+          "0,1": 10,
+          "1,1": new SpreadsheetError(ErrorType.VALUE),
+          "2,1": 30,
+        },
+        expected: matrix([[10], [false], [30]]),
+      }],
+      ["lifts IFERROR over arrays with per-cell error handling", {
+        formula: "=IFERROR(A1:A3/B1:B3,C1:C3)",
+        cells: {
+          "0,0": 6,
+          "1,0": 6,
+          "2,0": 6,
+          "0,1": 2,
+          "1,1": 0,
+          "2,1": 3,
+          "0,2": 100,
+          "1,2": 200,
+          "2,2": 300,
+        },
+        expected: matrix([[3], [200], [2]]),
+      }],
+      ["lifts IFNA over arrays with per-cell #N/A handling", {
+        formula: "=IFNA(A1:A3,B1:B3)",
+        cells: {
+          "0,0": new SpreadsheetError(ErrorType.NA),
+          "1,0": new SpreadsheetError(ErrorType.VALUE),
+          "2,0": 7,
+          "0,1": 100,
+          "1,1": 200,
+          "2,1": new SpreadsheetError(ErrorType.DIV0),
+        },
+        expected: matrix([[100], [err(ErrorType.VALUE)], [7]]),
+      }],
+      ["lifts NOT over arrays and preserves per-cell errors", {
+        formula: "=NOT(A1:A4)",
+        cells: {
+          "0,0": 0,
+          "1,0": 1,
+          "2,0": null,
+          "3,0": new SpreadsheetError(ErrorType.NA),
+        },
+        expected: matrix([[true], [false], [true], [err(ErrorType.NA)]]),
+      }],
+      ["lifts IFS over array conditions with per-cell matching", {
+        formula: "=IFS(A1:A3>0,B1:B3,C1:C3>0,D1:D3,TRUE,E1:E3)",
+        cells: {
+          "0,0": 1,
+          "1,0": 0,
+          "2,0": 0,
+          "0,1": 10,
+          "1,1": 20,
+          "2,1": 30,
+          "0,2": new SpreadsheetError(ErrorType.NA),
+          "1,2": 1,
+          "2,2": 0,
+          "0,3": 100,
+          "1,3": new SpreadsheetError(ErrorType.DIV0),
+          "2,3": 300,
+          "0,4": 1000,
+          "1,4": 2000,
+          "2,4": 3000,
+        },
+        expected: matrix([[10], [err(ErrorType.DIV0)], [3000]]),
+      }],
+      ["lifts SWITCH over array expressions and cases with per-cell matching", {
+        formula: "=SWITCH(A1:A4,B1:B4,C1:C4,D1:D4,E1:E4,F1:F4)",
+        cells: {
+          "0,0": "a",
+          "1,0": "b",
+          "2,0": "c",
+          "3,0": "d",
+          "0,1": "a",
+          "1,1": "x",
+          "2,1": "z",
+          "3,1": "w",
+          "0,2": 10,
+          "1,2": 20,
+          "2,2": 30,
+          "3,2": 40,
+          "0,3": new SpreadsheetError(ErrorType.NA),
+          "1,3": "b",
+          "2,3": "c",
+          "3,3": "q",
+          "0,4": 100,
+          "1,4": new SpreadsheetError(ErrorType.DIV0),
+          "2,4": 300,
+          "3,4": 400,
+          "0,5": 1000,
+          "1,5": 2000,
+          "2,5": 3000,
+          "3,5": 4000,
+        },
+        expected: matrix([[10], [err(ErrorType.DIV0)], [300], [4000]]),
+      }],
+      ["returns #VALUE! for mismatched lifted IF shapes", {
+        formula: "=IF(A1:A3>0,B1:B2,0)",
+        cells: { "0,0": 1, "1,0": 0, "2,0": 2, "0,1": 10, "1,1": 20 },
+        expected: err(ErrorType.VALUE),
+      }],
+      ["returns #VALUE! for mismatched lifted IFERROR shapes", {
+        formula: "=IFERROR(A1:A3,B1:B2)",
+        cells: { "0,0": 1, "1,0": 0, "2,0": 2, "0,1": 10, "1,1": 20 },
+        expected: err(ErrorType.VALUE),
+      }],
+      ["returns #VALUE! for mismatched lifted IFS shapes", {
+        formula: "=IFS(A1:A3>0,B1:B2,TRUE,0)",
+        cells: { "0,0": 1, "1,0": 0, "2,0": 2, "0,1": 10, "1,1": 20 },
+        expected: err(ErrorType.VALUE),
+      }],
+      ["returns #VALUE! for mismatched lifted SWITCH shapes", {
+        formula: "=SWITCH(A1:A3,B1:B2,1,0)",
+        cells: { "0,0": 1, "1,0": 0, "2,0": 2, "0,1": 10, "1,1": 20 },
+        expected: err(ErrorType.VALUE),
+      }],
+    ]);
+  });
 });
