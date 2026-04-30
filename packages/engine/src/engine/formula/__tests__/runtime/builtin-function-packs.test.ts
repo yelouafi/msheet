@@ -113,6 +113,30 @@ describe("builtin function packs", () => {
     expect(registry.getFunctionDefinition("lookup")?.category).toBe("lookup");
   });
 
+  it("keeps logical pack locale aliases and signatures self-contained", () => {
+    const registry = createFormulaFunctionRegistry(
+      [getBuiltinPack("builtin-logical")],
+      { includeBuiltin: false },
+    );
+
+    expect(registry.resolveFunctionDefinition("SI")?.id).toBe("if");
+    expect(registry.resolveFunctionDefinition("ET")?.id).toBe("and");
+    expect(registry.resolveFunctionDefinition("FAUX")?.id).toBe("false");
+    expect(registry.getLocalizedFunctionName("if", "fr")).toBe("SI");
+    expect(registry.getFunctionDefinition("if")?.signature?.parameters).toEqual([
+      { id: "logical_test" },
+      { id: "value_if_true" },
+      { id: "value_if_false", optional: true },
+    ]);
+    expect(registry.getFunctionDefinition("xor")?.signature).toEqual({
+      parameters: [
+        { id: "logical1" },
+        { id: "logical2", optional: true },
+      ],
+      repeatableParameterStart: 1,
+    });
+  });
+
   it("keeps math pack locale aliases self-contained", () => {
     const registry = createFormulaFunctionRegistry(
       [getBuiltinPack("builtin-math")],

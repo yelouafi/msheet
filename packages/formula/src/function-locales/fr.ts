@@ -6,13 +6,6 @@ export const FR_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleBundle = {
     "accrint": { displayName: "INTERET.ACC" },
     "accrintm": { displayName: "INTERET.ACC.MAT" },
     "aggregate": { displayName: "AGREGAT" },
-    "and": {
-      displayName: "ET",
-      parameters: {
-        logical1: "logique1",
-        logical2: "logique2",
-      },
-    },
     "arabic": { displayName: "CHIFFRE.ARABE" },
     "average": {
       displayName: "MOYENNE",
@@ -127,7 +120,6 @@ export const FR_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleBundle = {
     "f.inv": { displayName: "INVERSE.LOI.F.N", parseNames: ["F.INV"] },
     "f.inv.rt": { displayName: "INVERSE.LOI.F.DROITE", parseNames: ["F.INV.RT", "INVERSE.LOI.F", "FINV"] },
     "f.test": { displayName: "F.TEST", parseNames: ["TEST.F", "FTEST"] },
-    "false": { displayName: "FAUX" },
     "find": { displayName: "TROUVE" },
     "FIXED": { displayName: "CTXT" },
     "forecast": { displayName: "FORECAST", parseNames: ["FORECAST.LINEAR", "PREVISION", "PREVISION.LINEAIRE"] },
@@ -143,28 +135,6 @@ export const FR_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleBundle = {
     "hour": { displayName: "HEURE" },
     "hypgeom.dist": { displayName: "LOI.HYPERGEOMETRIQUE.N", parseNames: ["HYPGEOM.DIST"] },
     "hypgeomdist": { displayName: "LOI.HYPERGEOMETRIQUE", parseNames: ["HYPGEOMDIST"] },
-    "if": {
-      displayName: "SI",
-      parameters: {
-        logical_test: "test_logique",
-        value_if_true: "valeur_si_vrai",
-        value_if_false: "valeur_si_faux",
-      },
-    },
-    "iferror": {
-      displayName: "SIERREUR",
-      parameters: {
-        value: "valeur",
-        value_if_error: "valeur_si_erreur",
-      },
-    },
-    "ifna": {
-      displayName: "SI.NON.DISP",
-      parameters: {
-        value: "valeur",
-        value_if_na: "valeur_si_na",
-      },
-    },
     "imabs": { displayName: "COMPLEXE.MODULE" },
     "imaginary": { displayName: "COMPLEXE.IMAGINAIRE" },
     "imargument": { displayName: "COMPLEXE.ARGUMENT" },
@@ -239,12 +209,6 @@ export const FR_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleBundle = {
     "norm.s.dist": { displayName: "LOI.NORMALE.STANDARD.N", parseNames: ["NORM.S.DIST"] },
     "norm.s.inv": { displayName: "LOI.NORMALE.STANDARD.INVERSE.N", parseNames: ["LOI.NORMALE.STANDARD.INVERSE", "NORM.S.INV", "NORMSINV"] },
     "normsdist": { displayName: "LOI.NORMALE.STANDARD", parseNames: ["NORMSDIST"] },
-    "not": {
-      displayName: "NON",
-      parameters: {
-        logical: "logique",
-      },
-    },
     "now": {
       displayName: "MAINTENANT",
       parameters: {},
@@ -255,13 +219,6 @@ export const FR_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleBundle = {
     "oddfyield": { displayName: "REND.PCOUPON.IRREG" },
     "oddlprice": { displayName: "PRIX.DCOUPON.IRREG" },
     "oddlyield": { displayName: "REND.DCOUPON.IRREG" },
-    "or": {
-      displayName: "OU",
-      parameters: {
-        logical1: "logique1",
-        logical2: "logique2",
-      },
-    },
     "pmt": { displayName: "VPM" },
     "poisson.dist": { displayName: "LOI.POISSON.N", parseNames: ["LOI.POISSON", "POISSON.DIST", "POISSON"] },
     "ppmt": { displayName: "PRINCPER" },
@@ -339,7 +296,6 @@ export const FR_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleBundle = {
     },
     "trend": { displayName: "TREND", parseNames: ["TENDANCE"] },
     "trim": { displayName: "SUPPRESPACE" },
-    "true": { displayName: "VRAI" },
     "upper": { displayName: "MAJUSCULE" },
     "value": { displayName: "CNUM" },
     "var_p": { displayName: "VAR.P", parseNames: ["VARP"] },

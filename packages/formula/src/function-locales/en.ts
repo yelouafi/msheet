@@ -3,12 +3,6 @@ import type { FormulaFunctionLocaleBundle } from "../function-locale-bundle";
 export const EN_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleBundle = {
   locale: "en",
   functions: {
-    "and": {
-      parameters: {
-        logical1: "logical1",
-        logical2: "logical2",
-      },
-    },
     "average": {
       parseNames: ["AVG"],
       parameters: {
@@ -76,41 +70,11 @@ export const EN_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleBundle = {
     "forecast": { parseNames: ["FORECAST.LINEAR"] },
     "gamma.dist": { parseNames: ["GAMMADIST"] },
     "gamma.inv": { parseNames: ["GAMMAINV"] },
-    "if": {
-      parameters: {
-        logical_test: "logical_test",
-        value_if_true: "value_if_true",
-        value_if_false: "value_if_false",
-      },
-    },
-    "iferror": {
-      parameters: {
-        value: "value",
-        value_if_error: "value_if_error",
-      },
-    },
-    "ifna": {
-      parameters: {
-        value: "value",
-        value_if_na: "value_if_na",
-      },
-    },
     "lognorm.inv": { parseNames: ["LOGINV"] },
-    "not": {
-      parameters: {
-        logical: "logical",
-      },
-    },
     "norm.dist": { parseNames: ["NORMDIST"] },
     "norm.inv": { parseNames: ["NORMINV"] },
     "norm.s.inv": { parseNames: ["NORMSINV"] },
     "now": { parameters: {} },
-    "or": {
-      parameters: {
-        logical1: "logical1",
-        logical2: "logical2",
-      },
-    },
     "PERCENTILE.INC": { parseNames: ["PERCENTILE"] },
     "PERCENTRANK.INC": { parseNames: ["PERCENTRANK"] },
     "poisson.dist": { parseNames: ["POISSON"] },

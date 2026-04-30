@@ -1,7 +1,1 @@
-import { LOGICAL_FUNCTIONS } from "../function-groups/logical";
-import { createBuiltinFormulaFunctionPack } from "./shared";
-
-export const BUILTIN_LOGICAL_FUNCTION_PACK = createBuiltinFormulaFunctionPack(
-  "builtin-logical",
-  LOGICAL_FUNCTIONS,
-);
+export { LOGICAL_FORMULA_FUNCTION_PACK as BUILTIN_LOGICAL_FUNCTION_PACK } from "@msheet/formula-pack-logical";
