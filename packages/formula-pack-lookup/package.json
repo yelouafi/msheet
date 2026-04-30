@@ -5,7 +5,6 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./lookup": "./src/lookup.ts",
     "./package.json": "./package.json"
   },
   "dependencies": {

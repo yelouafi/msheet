@@ -1,4 +1,10 @@
 import { describe, expect, it } from "vitest";
+import * as arrayPackModule from "@msheet/formula-pack-array";
+import * as informationPackModule from "@msheet/formula-pack-information";
+import * as logicalPackModule from "@msheet/formula-pack-logical";
+import * as lookupPackModule from "@msheet/formula-pack-lookup";
+import * as mathPackModule from "@msheet/formula-pack-math";
+import * as referencePackModule from "@msheet/formula-pack-reference";
 import {
   BUILTIN_FORMULA_FUNCTION_DEFINITIONS,
   BUILTIN_FORMULA_FUNCTION_PACK,
@@ -15,6 +21,15 @@ function getBuiltinPack(name: string) {
 }
 
 describe("builtin function packs", () => {
+  it("keeps extracted pack public exports minimal", () => {
+    expect(Object.keys(arrayPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
+    expect(Object.keys(informationPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
+    expect(Object.keys(logicalPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
+    expect(Object.keys(lookupPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
+    expect(Object.keys(mathPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
+    expect(Object.keys(referencePackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
+  });
+
   it("cover every builtin definition exactly once across family packs", () => {
     const familyFunctionIds = BUILTIN_FORMULA_FUNCTION_PACKS.flatMap((pack) => (
       (pack.functions ?? []).map((definition) => definition.id)
@@ -135,6 +150,27 @@ describe("builtin function packs", () => {
       ],
       repeatableParameterStart: 1,
     });
+  });
+
+  it("keeps information pack locale aliases and signatures self-contained", () => {
+    const registry = createFormulaFunctionRegistry(
+      [getBuiltinPack("builtin-information")],
+      { includeBuiltin: false },
+    );
+
+    expect(registry.resolveFunctionDefinition("TYPE.ERREUR")?.id).toBe("errortype");
+    expect(registry.resolveFunctionDefinition("ESTNUM")?.id).toBe("isnumber");
+    expect(registry.resolveFunctionDefinition("ESTFORMULE")?.id).toBe("isformula");
+    expect(registry.getLocalizedFunctionName("isnumber", "fr")).toBe("ESTNUM");
+    expect(registry.getFunctionDefinition("errortype")?.signature?.parameters).toEqual([
+      { id: "error_val" },
+    ]);
+    expect(registry.getFunctionDefinition("isformula")?.signature?.parameters).toEqual([
+      { id: "reference" },
+    ]);
+    expect(registry.getFunctionDefinition("iseven")?.signature?.parameters).toEqual([
+      { id: "number" },
+    ]);
   });
 
   it("keeps math pack locale aliases self-contained", () => {

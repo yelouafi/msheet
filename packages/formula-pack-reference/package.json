@@ -5,8 +5,6 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./reference": "./src/reference.ts",
-    "./reference-extras": "./src/reference-extras.ts",
     "./package.json": "./package.json"
   },
   "dependencies": {

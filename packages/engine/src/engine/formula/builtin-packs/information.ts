@@ -1,7 +1,3 @@
-import { INFORMATION_FUNCTIONS } from "../function-groups/information";
-import { createBuiltinFormulaFunctionPack } from "./shared";
-
-export const BUILTIN_INFORMATION_FUNCTION_PACK = createBuiltinFormulaFunctionPack(
-  "builtin-information",
-  INFORMATION_FUNCTIONS,
-);
+export {
+  FORMULA_FUNCTION_PACK as BUILTIN_INFORMATION_FUNCTION_PACK,
+} from "@msheet/formula-pack-information";

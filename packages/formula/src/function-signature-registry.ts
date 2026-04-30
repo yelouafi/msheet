@@ -141,8 +141,6 @@ export const CORE_FUNCTION_SIGNATURES_BY_ID: Readonly<Record<string, FormulaFunc
   ),
   mode: sig([req("number1"), opt("number2")], 1),
   "mode.sngl": sig([req("number1"), opt("number2")], 1),
-  n: sig([req("value")]),
-  na: sig([]),
   networkdays: sig([req("start_date"), req("end_date"), opt("holidays")]),
   "networkdays_intl": sig([
     req("start_date"),

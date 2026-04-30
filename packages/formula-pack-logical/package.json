@@ -5,7 +5,6 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./logical": "./src/logical.ts",
     "./package.json": "./package.json"
   },
   "dependencies": {
