@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as arrayPackModule from "@msheet/formula-pack-array";
 import * as conversionPackModule from "@msheet/formula-pack-conversion";
+import * as datePackModule from "@msheet/formula-pack-date";
 import * as informationPackModule from "@msheet/formula-pack-information";
 import * as logicalPackModule from "@msheet/formula-pack-logical";
 import * as lookupPackModule from "@msheet/formula-pack-lookup";
@@ -25,6 +26,7 @@ describe("builtin function packs", () => {
   it("keeps extracted pack public exports minimal", () => {
     expect(Object.keys(arrayPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(conversionPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
+    expect(Object.keys(datePackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(informationPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(logicalPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(lookupPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
@@ -192,6 +194,27 @@ describe("builtin function packs", () => {
     expect(registry.getFunctionDefinition("bin2hex")?.signature?.parameters).toEqual([
       { id: "number" },
       { id: "places", optional: true },
+    ]);
+  });
+
+  it("keeps date pack locale aliases and signatures self-contained", () => {
+    const registry = createFormulaFunctionRegistry(
+      [getBuiltinPack("builtin-date")],
+      { includeBuiltin: false },
+    );
+
+    expect(registry.resolveFunctionDefinition("AUJOURDHUI")?.id).toBe("today");
+    expect(registry.resolveFunctionDefinition("SERIE.JOUR.OUVRE.INTL")?.id).toBe("workday_intl");
+    expect(registry.getLocalizedFunctionName("networkdays", "fr")).toBe("NB.JOURS.OUVRES");
+    expect(registry.getFunctionDefinition("networkdays_intl")?.signature?.parameters).toEqual([
+      { id: "start_date" },
+      { id: "end_date" },
+      { id: "weekend", optional: true },
+      { id: "holidays", optional: true },
+    ]);
+    expect(registry.getFunctionDefinition("epochtodate")?.signature?.parameters).toEqual([
+      { id: "timestamp" },
+      { id: "unit", optional: true },
     ]);
   });
 
