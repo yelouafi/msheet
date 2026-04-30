@@ -82,6 +82,23 @@ describe("builtin function packs", () => {
     });
   });
 
+  it("keeps reference pack locale aliases and signatures self-contained", () => {
+    const registry = createFormulaFunctionRegistry(
+      [getBuiltinPack("builtin-reference")],
+      { includeBuiltin: false },
+    );
+
+    expect(registry.resolveFunctionDefinition("DECALER")?.id).toBe("offset");
+    expect(registry.getLocalizedFunctionName("offset", "fr")).toBe("DECALER");
+    expect(registry.getFunctionDefinition("offset")?.signature?.parameters).toEqual([
+      { id: "reference" },
+      { id: "rows" },
+      { id: "cols" },
+      { id: "height", optional: true },
+      { id: "width", optional: true },
+    ]);
+  });
+
   it("keeps math pack locale aliases self-contained", () => {
     const registry = createFormulaFunctionRegistry(
       [getBuiltinPack("builtin-math")],

@@ -2,7 +2,25 @@ import type {
   FormulaFunctionDefinition,
   FormulaFunctionParameter,
   FormulaFunctionSignature,
+  FormulaFunctionSignatureParameter,
 } from "./function-definition";
+
+export function req(id: string): FormulaFunctionSignatureParameter {
+  return { id };
+}
+
+export function opt(id: string): FormulaFunctionSignatureParameter {
+  return { id, optional: true };
+}
+
+export function sig(
+  parameters: readonly FormulaFunctionSignatureParameter[],
+  repeatableParameterStart?: number,
+): FormulaFunctionSignature {
+  return repeatableParameterStart === undefined
+    ? { parameters }
+    : { parameters, repeatableParameterStart };
+}
 
 function getSynthesizedParameterBaseId(
   parameter: FormulaFunctionParameter,
@@ -61,7 +79,17 @@ export function buildFormulaFunctionSignaturesFromDefinitions(
     definitions.flatMap((definition) => (
       definition.parameters
         ? [[definition.id, buildFormulaFunctionSignatureFromParameters(definition.parameters)]]
-        : []
+      : []
     )),
   );
+}
+
+export function buildFunctionSignatures(
+  definitions: readonly FormulaFunctionDefinition[],
+  explicit: Readonly<Record<string, FormulaFunctionSignature>> = {},
+): Readonly<Record<string, FormulaFunctionSignature>> {
+  return {
+    ...buildFormulaFunctionSignaturesFromDefinitions(definitions),
+    ...explicit,
+  };
 }

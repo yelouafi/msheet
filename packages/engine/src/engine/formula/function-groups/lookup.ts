@@ -1,1 +1,1 @@
-export { LOOKUP_FUNCTIONS } from "@msheet/formula-pack-lookup";
+export { GRID_FUNCTIONS as LOOKUP_FUNCTIONS } from "@msheet/formula-builtin-grid";

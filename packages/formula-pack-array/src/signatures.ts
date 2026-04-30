@@ -1,74 +1,63 @@
-import type { FormulaFunctionSignature, FormulaFunctionSignatureParameter } from "@msheet/formula/function-definition";
-import { buildFormulaFunctionSignaturesFromDefinitions } from "@msheet/formula/function-signature-synthesis";
+import type { FormulaFunctionSignature } from "@msheet/formula/function-definition";
+import {
+  buildFunctionSignatures,
+  opt,
+  req,
+  sig,
+} from "@msheet/formula/function-signature-synthesis";
 import { ARRAY_FUNCTIONS } from "./array";
 
-function required(id: string): FormulaFunctionSignatureParameter {
-  return { id };
-}
-
-function optional(id: string): FormulaFunctionSignatureParameter {
-  return { id, optional: true };
-}
-
-function signature(
-  parameters: readonly FormulaFunctionSignatureParameter[],
-  repeatableParameterStart?: number,
-): FormulaFunctionSignature {
-  return repeatableParameterStart === undefined
-    ? { parameters }
-    : { parameters, repeatableParameterStart };
-}
-
-export const ARRAY_FORMULA_FUNCTION_SIGNATURES: Readonly<Record<string, FormulaFunctionSignature>> = {
-  randarray: signature([
-    optional("rows"),
-    optional("columns"),
-    optional("min"),
-    optional("max"),
-    optional("whole_number"),
+const EXPLICIT_ARRAY_FORMULA_FUNCTION_SIGNATURES: Readonly<Record<string, FormulaFunctionSignature>> = {
+  randarray: sig([
+    opt("rows"),
+    opt("columns"),
+    opt("min"),
+    opt("max"),
+    opt("whole_number"),
   ]),
-  sequence: signature([
-    required("rows"),
-    optional("columns"),
-    optional("start"),
-    optional("step"),
+  sequence: sig([
+    req("rows"),
+    opt("columns"),
+    opt("start"),
+    opt("step"),
   ]),
-  expand: signature([
-    required("array"),
-    required("rows"),
-    optional("columns"),
-    optional("pad_with"),
+  expand: sig([
+    req("array"),
+    req("rows"),
+    opt("columns"),
+    opt("pad_with"),
   ]),
-  transpose: signature([required("array")]),
-  tocol: signature([required("array"), optional("ignore"), optional("scan_by_column")]),
-  torow: signature([required("array"), optional("ignore"), optional("scan_by_column")]),
-  wraprows: signature([required("vector"), required("wrap_count"), optional("pad_with")]),
-  wrapcols: signature([required("vector"), required("wrap_count"), optional("pad_with")]),
-  makearray: signature([required("rows"), required("columns"), required("lambda")]),
-  byrow: signature([required("array"), required("lambda")]),
-  bycol: signature([required("array"), required("lambda")]),
-  reduce: signature([required("initial_value"), required("array"), required("lambda")]),
-  scan: signature([required("initial_value"), required("array"), required("lambda")]),
-  hstack: signature([required("array1"), optional("array2")], 1),
-  vstack: signature([required("array1"), optional("array2")], 1),
-  take: signature([required("array"), required("rows"), optional("columns")]),
-  drop: signature([required("array"), required("rows"), optional("columns")]),
-  choosecols: signature([required("array"), required("col_num1"), optional("col_num2")], 2),
-  chooserows: signature([required("array"), required("row_num1"), optional("row_num2")], 2),
-  filter: signature([required("array"), required("include"), optional("if_empty")]),
-  sort: signature([required("array"), optional("sort_index"), optional("sort_order"), optional("by_col")]),
-  sortby: signature([
-    required("array"),
-    required("by_array1"),
-    optional("sort_order1"),
-    optional("by_array2"),
-    optional("sort_order2"),
+  transpose: sig([req("array")]),
+  tocol: sig([req("array"), opt("ignore"), opt("scan_by_column")]),
+  torow: sig([req("array"), opt("ignore"), opt("scan_by_column")]),
+  wraprows: sig([req("vector"), req("wrap_count"), opt("pad_with")]),
+  wrapcols: sig([req("vector"), req("wrap_count"), opt("pad_with")]),
+  makearray: sig([req("rows"), req("columns"), req("lambda")]),
+  byrow: sig([req("array"), req("lambda")]),
+  bycol: sig([req("array"), req("lambda")]),
+  reduce: sig([req("initial_value"), req("array"), req("lambda")]),
+  scan: sig([req("initial_value"), req("array"), req("lambda")]),
+  hstack: sig([req("array1"), opt("array2")], 1),
+  vstack: sig([req("array1"), opt("array2")], 1),
+  take: sig([req("array"), req("rows"), opt("columns")]),
+  drop: sig([req("array"), req("rows"), opt("columns")]),
+  choosecols: sig([req("array"), req("col_num1"), opt("col_num2")], 2),
+  chooserows: sig([req("array"), req("row_num1"), opt("row_num2")], 2),
+  filter: sig([req("array"), req("include"), opt("if_empty")]),
+  sort: sig([req("array"), opt("sort_index"), opt("sort_order"), opt("by_col")]),
+  sortby: sig([
+    req("array"),
+    req("by_array1"),
+    opt("sort_order1"),
+    opt("by_array2"),
+    opt("sort_order2"),
   ], 3),
-  unique: signature([required("array"), optional("by_col"), optional("exactly_once")]),
-  munit: signature([required("dimension")]),
-  trimrange: signature([required("array"), optional("trim_rows"), optional("trim_cols")]),
+  unique: sig([req("array"), opt("by_col"), opt("exactly_once")]),
+  munit: sig([req("dimension")]),
+  trimrange: sig([req("array"), opt("trim_rows"), opt("trim_cols")]),
 };
 
-export const GENERATED_ARRAY_FORMULA_FUNCTION_SIGNATURES = buildFormulaFunctionSignaturesFromDefinitions(
+export const ARRAY_FORMULA_FUNCTION_SIGNATURES = buildFunctionSignatures(
   ARRAY_FUNCTIONS,
+  EXPLICIT_ARRAY_FORMULA_FUNCTION_SIGNATURES,
 );

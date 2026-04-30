@@ -1,2 +1,11 @@
-export { ARRAY_FUNCTIONS, LOOKUP_FUNCTIONS } from "./lookup";
-export { LOOKUP_EXTRAS_FUNCTIONS } from "./lookup-extras";
+export {
+  ARRAY_FUNCTIONS,
+  GRID_FUNCTIONS,
+  LOOKUP_FUNCTIONS,
+  REFERENCE_FUNCTIONS,
+} from "./lookup";
+export {
+  GRID_EXTRAS_FUNCTIONS,
+  LOOKUP_EXTRAS_FUNCTIONS,
+  REFERENCE_EXTRAS_FUNCTIONS,
+} from "./lookup-extras";

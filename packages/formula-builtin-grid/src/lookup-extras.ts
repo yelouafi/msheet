@@ -133,7 +133,7 @@ function findLookupIndex(
   return matchedIndex;
 }
 
-export const LOOKUP_EXTRAS_FUNCTIONS: FormulaFunctionDefinition[] = [
+const GRID_EXTRAS: FormulaFunctionDefinition[] = [
   {
     id: "lookup",
     canonicalName: "LOOKUP",
@@ -262,3 +262,7 @@ export const LOOKUP_EXTRAS_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
   },
 ];
+
+export const GRID_EXTRAS_FUNCTIONS = GRID_EXTRAS;
+export const REFERENCE_EXTRAS_FUNCTIONS = GRID_EXTRAS;
+export const LOOKUP_EXTRAS_FUNCTIONS = GRID_EXTRAS;

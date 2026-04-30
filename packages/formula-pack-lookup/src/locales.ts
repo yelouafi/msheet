@@ -11,13 +11,6 @@ export const EN_LOOKUP_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleBund
         range_lookup: "range_lookup",
       },
     },
-    index: {
-      parameters: {
-        array: "array",
-        row_num: "row_num",
-        column_num: "column_num",
-      },
-    },
     match: {
       parameters: {
         lookup_value: "lookup_value",
@@ -57,11 +50,6 @@ export const EN_LOOKUP_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleBund
 export const FR_LOOKUP_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleBundle = {
   locale: "fr",
   functions: {
-    address: { displayName: "ADRESSE" },
-    choose: { displayName: "CHOISIR" },
-    column: { displayName: "COLONNE" },
-    columns: { displayName: "COLONNES" },
-    formulatext: { displayName: "FORMULETEXTE" },
     hlookup: {
       displayName: "RECHERCHEH",
       parameters: {
@@ -71,14 +59,6 @@ export const FR_LOOKUP_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleBund
         range_lookup: "valeur_proche",
       },
     },
-    index: {
-      parameters: {
-        array: "matrice",
-        row_num: "no_lig",
-        column_num: "no_col",
-      },
-    },
-    lookup: { displayName: "RECHERCHE" },
     match: {
       displayName: "EQUIV",
       parameters: {
@@ -87,9 +67,6 @@ export const FR_LOOKUP_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleBund
         match_type: "type",
       },
     },
-    offset: { displayName: "DECALER" },
-    row: { displayName: "LIGNE" },
-    rows: { displayName: "LIGNES" },
     vlookup: {
       displayName: "RECHERCHEV",
       parameters: {

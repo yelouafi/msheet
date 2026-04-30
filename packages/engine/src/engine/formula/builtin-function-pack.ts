@@ -13,6 +13,7 @@ import { BUILTIN_LOGICAL_FUNCTION_PACK } from "./builtin-packs/logical";
 import { BUILTIN_LOOKUP_FUNCTION_PACK } from "./builtin-packs/lookup";
 import { BUILTIN_MATH_FUNCTION_PACK } from "./builtin-packs/math";
 import { BUILTIN_MATRIX_ALGEBRA_FUNCTION_PACK } from "./builtin-packs/matrix-algebra";
+import { BUILTIN_REFERENCE_FUNCTION_PACK } from "./builtin-packs/reference";
 import { BUILTIN_STATISTICS_FUNCTION_PACK } from "./builtin-packs/statistics";
 import { BUILTIN_TEXT_FUNCTION_PACK } from "./builtin-packs/text";
 import { mergeFormulaFunctionPacks } from "./builtin-packs/shared";
@@ -24,6 +25,7 @@ export const BUILTIN_FORMULA_FUNCTION_PACKS: readonly FormulaFunctionPack[] = [
   BUILTIN_FORMATTING_FUNCTION_PACK,
   BUILTIN_INFORMATION_FUNCTION_PACK,
   BUILTIN_ARRAY_FUNCTION_PACK,
+  BUILTIN_REFERENCE_FUNCTION_PACK,
   BUILTIN_LOOKUP_FUNCTION_PACK,
   BUILTIN_LOGICAL_FUNCTION_PACK,
   BUILTIN_TEXT_FUNCTION_PACK,

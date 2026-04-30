@@ -8,7 +8,6 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
-    "@msheet/core": "1.0.0",
     "@msheet/formula-builtin-grid": "1.0.0",
     "@msheet/formula": "1.0.0"
   },

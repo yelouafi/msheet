@@ -3250,6 +3250,26 @@ const GRID_LOOKUP_ARRAY_FUNCTIONS: FormulaFunctionDefinition[] = [
   },
 ];
 
+const REFERENCE_FUNCTION_IDS = new Set([
+  "choose",
+  "row",
+  "rows",
+  "column",
+  "columns",
+  "offset",
+  "indirect",
+  "index",
+  "address",
+]);
+
+const LOOKUP_FUNCTION_IDS = new Set([
+  "match",
+  "vlookup",
+  "hlookup",
+  "xmatch",
+  "xlookup",
+]);
+
 const ARRAY_FUNCTION_IDS = new Set([
   "randarray",
   "sequence",
@@ -3279,10 +3299,16 @@ const ARRAY_FUNCTION_IDS = new Set([
   "trimrange",
 ]);
 
+export const GRID_FUNCTIONS = GRID_LOOKUP_ARRAY_FUNCTIONS;
+
 export const ARRAY_FUNCTIONS = GRID_LOOKUP_ARRAY_FUNCTIONS.filter((definition) => (
   ARRAY_FUNCTION_IDS.has(definition.id)
 ));
 
+export const REFERENCE_FUNCTIONS = GRID_LOOKUP_ARRAY_FUNCTIONS.filter((definition) => (
+  REFERENCE_FUNCTION_IDS.has(definition.id)
+));
+
 export const LOOKUP_FUNCTIONS = GRID_LOOKUP_ARRAY_FUNCTIONS.filter((definition) => (
-  !ARRAY_FUNCTION_IDS.has(definition.id)
+  LOOKUP_FUNCTION_IDS.has(definition.id)
 ));
