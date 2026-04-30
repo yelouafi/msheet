@@ -13,41 +13,42 @@ import type {
   WorksheetFilterCriterion,
 } from "@msheet/core/types";
 import { cellKey, parseKey } from "@msheet/core/cell-address";
-import type { HistoryEntry } from "@msheet/engine/history";
-import type { BorderPreset } from "@msheet/engine/formatting";
+import type { HistoryEntry } from "@msheet/workbook/history";
+import type { BorderPreset } from "@msheet/workbook/formatting";
 import {
   SpreadsheetInteractionController,
   type EditorSurface,
   type KeyboardTarget,
   type KeyInput,
   type PointerMode,
-} from "@msheet/engine/InteractionController";
-import { SpreadsheetSession } from "@msheet/engine/SpreadsheetSession";
+} from "@msheet/interaction/InteractionController";
+import { SpreadsheetSession } from "@msheet/session/SpreadsheetSession";
 import {
   SpreadsheetEngine,
   type SpreadsheetClipboard,
   type SpreadsheetClipboardPayload,
   type SpreadsheetPasteSpecialMode,
   type PersistenceAdapter,
-} from "@msheet/engine/SpreadsheetEngine";
+} from "@msheet/workbook/SpreadsheetEngine";
+import { STANDARD_CONDITIONAL_FORMAT_SERVICE } from "@msheet/conditional-formatting";
 import { FORMULA_FUNCTION_PACKS as FULL_PRESET_FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
 import { loadState, debouncedSave } from "./persistence";
 import { loadPersistedDisplayLanguage, savePersistedDisplayLanguage } from "./display-language-persistence";
 import type { DateOrderPreference } from "@msheet/core/temporal";
-import type { SpreadsheetSettings } from "@msheet/engine/settings";
+import type { SpreadsheetSettings } from "@msheet/workbook/settings";
 import {
   applyFormulaAutocompleteSuggestion,
   getFormulaAutocomplete,
-} from "@msheet/engine/formula/autocomplete";
-import type { FormulaRef } from "@msheet/engine/formula/ref-highlight";
+} from "@msheet/workbook/formula/autocomplete";
+import type { FormulaRef } from "@msheet/workbook/formula/ref-highlight";
 import {
   applyFormulaSignatureOption,
   getFormulaSignatureHelp,
   resolveFormulaSignatureOptionIndex,
-} from "@msheet/engine/formula/signature-help";
-import { criterionForCell } from "@msheet/engine/filters";
-import { getSelectionBounds } from "@msheet/engine/selection/selection-model";
-import { areBoundsEqual, normalizeBounds, type RectBounds } from "@msheet/engine/merge-model";
+} from "@msheet/workbook/formula/signature-help";
+import { criterionForCell } from "@msheet/workbook/filters";
+import { getSelectionBounds } from "@msheet/workbook/selection/selection-model";
+import { areBoundsEqual, normalizeBounds, type RectBounds } from "@msheet/workbook/merge-model";
 import type { DisplayLanguageSetting } from "../ui/display-language";
 import { normalizeDisplayLanguageSetting } from "../ui/display-language";
 
@@ -533,6 +534,7 @@ function createRuntime(options: RuntimeOptions) {
     currencySymbol: options.currencySymbol,
     includeDefaultFormulaFunctionPacks: false,
     formulaFunctionPacks: FULL_PRESET_FORMULA_FUNCTION_PACKS,
+    conditionalFormatService: STANDARD_CONDITIONAL_FORMAT_SERVICE,
   });
   const session = new SpreadsheetSession(engine);
   const interaction = new SpreadsheetInteractionController(session);

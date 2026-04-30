@@ -5,12 +5,12 @@ import {
   useFormulaSignatureOptionIndex,
 } from "../store/selectors";
 import { engine, useSpreadsheetStore } from "../store/spreadsheet-store";
-import { cellValueToClipboardText } from "@msheet/engine/clipboard";
-import { getLocalizedCellEditorInput } from "@msheet/engine/cell-source";
+import { cellValueToClipboardText } from "@msheet/workbook/clipboard";
+import { getLocalizedCellEditorInput } from "@msheet/workbook/cell-source";
 import { coordToLabel, cellKey } from "@msheet/core/cell-address";
-import { resolveFormulaDialect } from "@msheet/engine/formula/dialect";
-import { findNamedRangeForBounds } from "@msheet/engine/named-ranges";
-import { getSelectionBounds } from "@msheet/engine/selection/selection-model";
+import { resolveFormulaDialect } from "@msheet/workbook/formula/dialect";
+import { findNamedRangeForBounds } from "@msheet/workbook/named-ranges";
+import { getSelectionBounds } from "@msheet/workbook/selection/selection-model";
 import { FormulaAutocompleteMenu } from "./FormulaAutocompleteMenu";
 import { FormulaSignatureHelp } from "./FormulaSignatureHelp";
 import type { FormulaAutocompleteMenuPlacement } from "./FormulaAutocompleteMenu";

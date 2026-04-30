@@ -3,7 +3,7 @@ import type { CellData, CellValue } from "@msheet/core/types";
 import {
   formatCellDisplay as resolveCellDisplay,
   type FormattedCellDisplay,
-} from "@msheet/engine/display-format";
+} from "@msheet/workbook/display-format";
 import { isNumericValue } from "@msheet/core/numeric";
 import type { DateOrderPreference } from "@msheet/core/temporal";
 

@@ -9,29 +9,29 @@ import {
   type SetStateAction,
 } from "react";
 import type { BorderLineStyle, CellData, CellWrapStyle } from "@msheet/core/types";
-import type { SpreadsheetPasteSpecialMode } from "@msheet/engine/SpreadsheetEngine";
+import type { SpreadsheetPasteSpecialMode } from "@msheet/workbook/SpreadsheetEngine";
 import {
   MAX_CELL_FONT_SIZE,
   MIN_CELL_FONT_SIZE,
   normalizeCellFontSize,
-} from "@msheet/engine/cell-format";
+} from "@msheet/workbook/cell-format";
 import {
   buildCurrencyDisplayFormat,
   DISPLAY_FORMAT_PERCENT,
   stepDisplayFormatFractionDigits,
-} from "@msheet/engine/display-format";
+} from "@msheet/workbook/display-format";
 import { numberBackend, resolveNumericSeparators } from "@msheet/core/numeric";
-import { resolveCurrencySymbol, resolveDefaultCurrencySymbol } from "@msheet/engine/settings";
+import { resolveCurrencySymbol, resolveDefaultCurrencySymbol } from "@msheet/workbook/settings";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { cellKey, coordToLabel } from "@msheet/core/cell-address";
-import { getSelectionBounds } from "@msheet/engine/selection/selection-model";
+import { getSelectionBounds } from "@msheet/workbook/selection/selection-model";
 import {
   canMergeBounds,
   doBoundsIntersect,
   normalizeBounds,
   type MergeSelectionMode,
-} from "@msheet/engine/merge-model";
-import { resolveFormulaLocale } from "@msheet/engine/formula/formula-locale";
+} from "@msheet/workbook/merge-model";
+import { resolveFormulaLocale } from "@msheet/workbook/formula/formula-locale";
 import { resolveTemporalLocale } from "@msheet/core/temporal";
 import {
   BORDER_STROKE_OPTIONS,
@@ -40,8 +40,8 @@ import {
   DEFAULT_BORDER_WIDTH,
   hasBorderEdgesInBounds,
   type BorderPreset,
-} from "@msheet/engine/formatting";
-import type { SpreadsheetSettings } from "@msheet/engine/settings";
+} from "@msheet/workbook/formatting";
+import type { SpreadsheetSettings } from "@msheet/workbook/settings";
 import type { DisplayLanguageSetting } from "./display-language";
 import { resolveDisplayLanguage } from "./display-language";
 import { executeCopyCommand, executeCutCommand, executePasteCommand } from "./clipboard-commands";

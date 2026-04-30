@@ -13,10 +13,10 @@ import {
   DEFAULT_ROW_HEIGHT,
   MIN_ROW_HEIGHT,
   ROW_HEADER_WIDTH,
-} from "@msheet/engine/config";
-import { getEffectiveCellFormat } from "@msheet/engine/conditional-formatting";
-import { DISPLAY_FORMAT_PERCENT } from "@msheet/engine/display-format";
-import { getCellBorderStyle } from "@msheet/engine/formatting";
+} from "@msheet/workbook/config";
+import { getEffectiveCellFormat } from "@msheet/conditional-formatting";
+import { DISPLAY_FORMAT_PERCENT } from "@msheet/workbook/display-format";
+import { getCellBorderStyle } from "@msheet/workbook/formatting";
 import { buildDateSerial, buildDateSerialFromDate } from "@msheet/core/temporal";
 import { unwrapCellValue } from "../../test-utils/cell-values";
 import {

@@ -1,11 +1,11 @@
 import { useCallback, useLayoutEffect, useMemo, useState, type RefObject } from "react";
-import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "@msheet/engine/config";
+import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "@msheet/workbook/config";
 import {
   getVisibleGridWindow,
   type GridLayoutMetrics,
   type GridWindow,
   type LayoutOverscan,
-} from "@msheet/engine/layout";
+} from "@msheet/workbook/layout";
 
 export interface GridViewportState {
   scrollLeft: number;

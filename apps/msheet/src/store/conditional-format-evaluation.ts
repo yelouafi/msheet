@@ -1,7 +1,7 @@
 import type {
   ConditionalFormatEvaluationCache,
   ConditionalFormatEvaluationOptions,
-} from "@msheet/engine/conditional-formatting";
+} from "@msheet/conditional-formatting";
 import type { NamedRange, Worksheet } from "@msheet/core/types";
 import type { DateOrderPreference } from "@msheet/core/temporal";
 import { engine } from "./spreadsheet-store";

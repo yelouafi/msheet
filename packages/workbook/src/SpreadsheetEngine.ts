@@ -5,6 +5,7 @@ import type {
   CellFormat,
   CellRange,
   CellValue,
+  ConditionalFormatRule,
   NamedRange,
   SelectionRange,
   Worksheet,
@@ -41,10 +42,12 @@ import {
   normalizeSheetCellFormats,
 } from "./cell-format";
 import {
-  normalizeConditionalFormatRule,
-  normalizeConditionalFormatRules,
-  normalizeSheetConditionalFormats,
+  normalizeConditionalFormatRule as normalizeWorkbookConditionalFormatRule,
+  normalizeConditionalFormatRules as normalizeWorkbookConditionalFormatRules,
+  normalizeSheetConditionalFormats as normalizeWorkbookSheetConditionalFormats,
+  type ConditionalFormatNormalizationOptions,
   type ConditionalFormatRuleInput,
+  type ConditionalFormatStorageService,
 } from "./conditional-formatting";
 import {
   normalizeDocumentCustomColors,
@@ -137,6 +140,7 @@ export interface EngineOptions {
    */
   includeBuiltinFormulaFunctionPacks?: boolean;
   formulaFunctionPacks?: readonly FormulaFunctionPack[];
+  conditionalFormatService?: ConditionalFormatStorageService | null;
 }
 
 export type { NamedRangeInput } from "./named-ranges";
@@ -256,6 +260,7 @@ export class SpreadsheetEngine {
   private readonly hasConfiguredThousandsSeparator: boolean;
   private readonly hasConfiguredCurrencySymbol: boolean;
   private readonly formulaFunctionRegistry: FormulaFunctionRegistry;
+  private readonly conditionalFormatService: ConditionalFormatStorageService | null;
   private formulaRecalcPlan: FormulaRecalcPlan = createEmptyFormulaRecalcPlan();
   private nextBorderWriteOrder = 1;
   private conditionalFormatCounter = 0;
@@ -283,6 +288,7 @@ export class SpreadsheetEngine {
           ?? true,
       },
     );
+    this.conditionalFormatService = options.conditionalFormatService ?? null;
     this.hasConfiguredDateOrderPreference = options.dateOrderPreference !== undefined;
     this.hasConfiguredDecimalSeparator = options.decimalSeparator !== undefined;
     this.hasConfiguredThousandsSeparator = options.thousandsSeparator !== undefined;
@@ -497,7 +503,7 @@ export class SpreadsheetEngine {
     if (!this.state.sheets[sheetId]) return null;
 
     const id = input.id?.trim() || this.nextConditionalFormatRuleId();
-    const rule = normalizeConditionalFormatRule({
+    const rule = this.normalizeConditionalFormatRule({
       ...input,
       id,
       priority: 0,
@@ -508,7 +514,7 @@ export class SpreadsheetEngine {
       const sheet = document.sheets[sheetId];
       if (!sheet) return;
 
-      const existingRules = normalizeConditionalFormatRules(
+      const existingRules = this.normalizeConditionalFormatRules(
         sheet.conditionalFormats,
         { functionRegistry: this.formulaFunctionRegistry },
       )
@@ -516,7 +522,7 @@ export class SpreadsheetEngine {
           ...existing,
           priority: existing.priority + 1,
         }));
-      sheet.conditionalFormats = normalizeConditionalFormatRules(
+      sheet.conditionalFormats = this.normalizeConditionalFormatRules(
         [rule, ...existingRules],
         { functionRegistry: this.formulaFunctionRegistry },
       );
@@ -536,14 +542,14 @@ export class SpreadsheetEngine {
     const sheet = this.state.sheets[sheetId];
     if (!sheet) return false;
 
-    const existingRules = normalizeConditionalFormatRules(
+    const existingRules = this.normalizeConditionalFormatRules(
       sheet.conditionalFormats,
       { functionRegistry: this.formulaFunctionRegistry },
     );
     const existingRule = existingRules.find((rule) => rule.id === ruleId);
     if (!existingRule) return false;
 
-    const nextRule = normalizeConditionalFormatRule({
+    const nextRule = this.normalizeConditionalFormatRule({
       ...input,
       id: ruleId,
       priority: existingRule.priority,
@@ -554,7 +560,7 @@ export class SpreadsheetEngine {
       const targetSheet = document.sheets[sheetId];
       if (!targetSheet) return;
 
-      const rules = normalizeConditionalFormatRules(
+      const rules = this.normalizeConditionalFormatRules(
         targetSheet.conditionalFormats,
         { functionRegistry: this.formulaFunctionRegistry },
       );
@@ -562,7 +568,7 @@ export class SpreadsheetEngine {
       if (index < 0) return;
 
       rules[index] = nextRule;
-      targetSheet.conditionalFormats = normalizeConditionalFormatRules(
+      targetSheet.conditionalFormats = this.normalizeConditionalFormatRules(
         rules,
         { functionRegistry: this.formulaFunctionRegistry },
       );
@@ -578,7 +584,7 @@ export class SpreadsheetEngine {
     const sheet = this.state.sheets[sheetId];
     if (!sheet) return false;
 
-    const existingRules = normalizeConditionalFormatRules(
+    const existingRules = this.normalizeConditionalFormatRules(
       sheet.conditionalFormats,
       { functionRegistry: this.formulaFunctionRegistry },
     );
@@ -588,13 +594,13 @@ export class SpreadsheetEngine {
       const targetSheet = document.sheets[sheetId];
       if (!targetSheet) return;
 
-      const rules = normalizeConditionalFormatRules(
+      const rules = this.normalizeConditionalFormatRules(
         targetSheet.conditionalFormats,
         { functionRegistry: this.formulaFunctionRegistry },
       )
         .filter((rule) => rule.id !== ruleId);
       if (rules.length > 0) {
-        targetSheet.conditionalFormats = normalizeConditionalFormatRules(
+        targetSheet.conditionalFormats = this.normalizeConditionalFormatRules(
           rules,
           { functionRegistry: this.formulaFunctionRegistry },
         );
@@ -613,7 +619,7 @@ export class SpreadsheetEngine {
     const sheet = this.state.sheets[sheetId];
     if (!sheet) return false;
 
-    const existingRules = normalizeConditionalFormatRules(
+    const existingRules = this.normalizeConditionalFormatRules(
       sheet.conditionalFormats,
       { functionRegistry: this.formulaFunctionRegistry },
     );
@@ -641,7 +647,7 @@ export class SpreadsheetEngine {
     const sheet = this.state.sheets[sheetId];
     if (!sheet || ranges.length === 0) return false;
 
-    const existingRules = normalizeConditionalFormatRules(
+    const existingRules = this.normalizeConditionalFormatRules(
       sheet.conditionalFormats,
       { functionRegistry: this.formulaFunctionRegistry },
     );
@@ -659,7 +665,7 @@ export class SpreadsheetEngine {
       const targetSheet = document.sheets[sheetId];
       if (!targetSheet) return;
 
-      const nextRules = normalizeConditionalFormatRules(
+      const nextRules = this.normalizeConditionalFormatRules(
         targetSheet.conditionalFormats,
         { functionRegistry: this.formulaFunctionRegistry },
       )
@@ -670,7 +676,7 @@ export class SpreadsheetEngine {
         .filter((rule) => rule.ranges.length > 0);
 
       if (nextRules.length > 0) {
-        targetSheet.conditionalFormats = normalizeConditionalFormatRules(
+        targetSheet.conditionalFormats = this.normalizeConditionalFormatRules(
           nextRules,
           { functionRegistry: this.formulaFunctionRegistry },
         );
@@ -693,7 +699,7 @@ export class SpreadsheetEngine {
     const sheet = this.state.sheets[sheetId];
     if (!sheet) return false;
 
-    const existingRules = normalizeConditionalFormatRules(
+    const existingRules = this.normalizeConditionalFormatRules(
       sheet.conditionalFormats,
       { functionRegistry: this.formulaFunctionRegistry },
     );
@@ -707,7 +713,7 @@ export class SpreadsheetEngine {
       const targetSheet = document.sheets[sheetId];
       if (!targetSheet) return;
 
-      const rules = normalizeConditionalFormatRules(
+      const rules = this.normalizeConditionalFormatRules(
         targetSheet.conditionalFormats,
         { functionRegistry: this.formulaFunctionRegistry },
       );
@@ -717,7 +723,7 @@ export class SpreadsheetEngine {
 
       const [rule] = rules.splice(index, 1);
       rules.splice(swapIndex, 0, rule);
-      targetSheet.conditionalFormats = normalizeConditionalFormatRules(
+      targetSheet.conditionalFormats = this.normalizeConditionalFormatRules(
         rules.map((existing, priority) => ({ ...existing, priority })),
         { functionRegistry: this.formulaFunctionRegistry },
       );
@@ -733,7 +739,7 @@ export class SpreadsheetEngine {
     const sheet = this.state.sheets[sheetId];
     if (!sheet) return null;
 
-    const existingRules = normalizeConditionalFormatRules(
+    const existingRules = this.normalizeConditionalFormatRules(
       sheet.conditionalFormats,
       { functionRegistry: this.formulaFunctionRegistry },
     );
@@ -746,7 +752,7 @@ export class SpreadsheetEngine {
       const targetSheet = document.sheets[sheetId];
       if (!targetSheet) return;
 
-      const rules = normalizeConditionalFormatRules(
+      const rules = this.normalizeConditionalFormatRules(
         targetSheet.conditionalFormats,
         { functionRegistry: this.formulaFunctionRegistry },
       );
@@ -754,7 +760,7 @@ export class SpreadsheetEngine {
       if (index < 0) return;
 
       const sourceRule = rules[index];
-      const duplicateRule = normalizeConditionalFormatRule({
+      const duplicateRule = this.normalizeConditionalFormatRule({
         ...sourceRule,
         id,
         priority: index + 1,
@@ -762,7 +768,7 @@ export class SpreadsheetEngine {
       if (!duplicateRule) return;
 
       rules.splice(index + 1, 0, duplicateRule);
-      targetSheet.conditionalFormats = normalizeConditionalFormatRules(
+      targetSheet.conditionalFormats = this.normalizeConditionalFormatRules(
         rules.map((rule, priority) => ({ ...rule, priority })),
         { functionRegistry: this.formulaFunctionRegistry },
       );
@@ -1549,7 +1555,7 @@ export class SpreadsheetEngine {
         sheet.filteredRows ??= {};
         migrateLegacyBorders(sheet as Worksheet);
         normalizeSheetCellFormats(sheet as Worksheet);
-        normalizeSheetConditionalFormats(sheet as Worksheet, {
+        this.normalizeSheetConditionalFormats(sheet as Worksheet, {
           functionRegistry: this.formulaFunctionRegistry,
         });
         for (const cell of Object.values(sheet.cells)) {
@@ -2333,6 +2339,42 @@ export class SpreadsheetEngine {
       }
     }
     return visible;
+  }
+
+  private normalizeConditionalFormatRule(
+    input: ConditionalFormatRuleInput,
+    fallbackPriority = 0,
+    options: ConditionalFormatNormalizationOptions = {
+      functionRegistry: this.formulaFunctionRegistry,
+    },
+  ): ConditionalFormatRule | null {
+    return this.conditionalFormatService
+      ? this.conditionalFormatService.normalizeRule(input, fallbackPriority, options)
+      : normalizeWorkbookConditionalFormatRule(input, fallbackPriority, options);
+  }
+
+  private normalizeConditionalFormatRules(
+    rules: ConditionalFormatRule[] | undefined,
+    options: ConditionalFormatNormalizationOptions = {
+      functionRegistry: this.formulaFunctionRegistry,
+    },
+  ): ConditionalFormatRule[] {
+    return this.conditionalFormatService
+      ? this.conditionalFormatService.normalizeRules(rules, options)
+      : normalizeWorkbookConditionalFormatRules(rules, options);
+  }
+
+  private normalizeSheetConditionalFormats(
+    sheet: Worksheet,
+    options: ConditionalFormatNormalizationOptions = {
+      functionRegistry: this.formulaFunctionRegistry,
+    },
+  ): void {
+    if (this.conditionalFormatService) {
+      this.conditionalFormatService.normalizeSheet(sheet, options);
+      return;
+    }
+    normalizeWorkbookSheetConditionalFormats(sheet, options);
   }
 
   private syncNextBorderWriteOrder(): void {

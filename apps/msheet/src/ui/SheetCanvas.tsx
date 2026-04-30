@@ -1,10 +1,10 @@
 import { memo, useLayoutEffect, useRef } from "react";
-import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "@msheet/engine/config";
+import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "@msheet/workbook/config";
 import { isError } from "@msheet/core/errors";
 import {
   createConditionalFormatEvaluationCache,
   getEffectiveCellData,
-} from "@msheet/engine/conditional-formatting";
+} from "@msheet/conditional-formatting";
 import type { CellFormatDataBar, CellWrapStyle, Worksheet } from "@msheet/core/types";
 import {
   getBoundsLayoutRect,
@@ -13,13 +13,13 @@ import {
   isBoundsInSelection,
   type GridLayoutMetrics,
   type GridWindow,
-} from "@msheet/engine/layout";
+} from "@msheet/workbook/layout";
 import {
   expandBoundsToMergedRegions,
   getMergeInfo,
   normalizeBounds,
   type RectBounds,
-} from "@msheet/engine/merge-model";
+} from "@msheet/workbook/merge-model";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { buildConditionalFormatEvaluationOptions } from "../store/conditional-format-evaluation";
 import {

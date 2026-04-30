@@ -1,21 +1,21 @@
 import { useRef } from "react";
 import { engine, useSpreadsheetStore } from "./spreadsheet-store";
 import type { CellCoord, CellData, CellFormat } from "@msheet/core/types";
-import { cloneCellFormat } from "@msheet/engine/cell-format";
-import { getEffectiveCellData } from "@msheet/engine/conditional-formatting";
+import { cloneCellFormat } from "@msheet/workbook/cell-format";
+import { getEffectiveCellData } from "@msheet/conditional-formatting";
 import { buildConditionalFormatEvaluationOptions } from "./conditional-format-evaluation";
 import {
   getFormulaAutocomplete,
   type FormulaAutocompleteResult,
-} from "@msheet/engine/formula/autocomplete";
-import { getFormulaExpression } from "@msheet/engine/formula/input";
+} from "@msheet/workbook/formula/autocomplete";
+import { getFormulaExpression } from "@msheet/workbook/formula/input";
 import {
   getFormulaSignatureHelp,
   resolveFormulaSignatureOptionIndex,
   type FormulaSignatureHelpResult,
-} from "@msheet/engine/formula/signature-help";
-import { extractFormulaRefs, FormulaRef } from "@msheet/engine/formula/ref-highlight";
-import { normalizeNamedRangeKey } from "@msheet/engine/named-ranges";
+} from "@msheet/workbook/formula/signature-help";
+import { extractFormulaRefs, FormulaRef } from "@msheet/workbook/formula/ref-highlight";
+import { normalizeNamedRangeKey } from "@msheet/workbook/named-ranges";
 import { isNumericValue, numericEquals } from "@msheet/core/numeric";
 import {
   getSelectionEdgeMask,
@@ -25,8 +25,8 @@ import {
   SELECTION_EDGE_RIGHT,
   SELECTION_EDGE_TOP,
   SELECTION_IN_RANGE,
-} from "@msheet/engine/layout";
-import { getMergeBounds, getMergeInfo, normalizeBounds } from "@msheet/engine/merge-model";
+} from "@msheet/workbook/layout";
+import { getMergeBounds, getMergeInfo, normalizeBounds } from "@msheet/workbook/merge-model";
 
 export interface CellMergeState {
   anchor: CellCoord;

@@ -9,16 +9,16 @@ import {
   type ReactNode,
 } from "react";
 import { coordToLabel, labelToCoord } from "@msheet/core/cell-address";
-import { normalizeConditionalFormatFormulaInput } from "@msheet/engine/conditional-formatting";
+import { normalizeConditionalFormatFormulaInput } from "@msheet/conditional-formatting";
 import {
   canonicalizeFormulaInput,
   getFormulaExpression,
   localizeFormulaInput,
-} from "@msheet/engine/formula/input";
+} from "@msheet/workbook/formula/input";
 import {
   resolveFormulaDialect,
   type FormulaDialectOptions,
-} from "@msheet/engine/formula/dialect";
+} from "@msheet/workbook/formula/dialect";
 import {
   buildFormulaRangeReferenceLabel,
   buildFormulaReferenceLabel,
@@ -27,12 +27,12 @@ import {
   startFormulaReferenceEdit,
   type FormulaReferenceEditState,
   type FormulaReferenceLabelContext,
-} from "@msheet/engine/formula/reference-editing";
+} from "@msheet/workbook/formula/reference-editing";
 import {
   extractFormulaRefs,
   REF_COLORS,
   type FormulaRef,
-} from "@msheet/engine/formula/ref-highlight";
+} from "@msheet/workbook/formula/ref-highlight";
 import type {
   CellCoord,
   CellFormat,
@@ -54,15 +54,15 @@ import {
   MAX_CELL_FONT_SIZE,
   MIN_CELL_FONT_SIZE,
   normalizeCellFontSize,
-} from "@msheet/engine/cell-format";
+} from "@msheet/workbook/cell-format";
 import {
   buildDateSerial,
   formatTemporalInput,
   getSerialDateParts,
 } from "@msheet/core/temporal";
-import type { SpreadsheetSettings } from "@msheet/engine/settings";
-import { doBoundsIntersect, normalizeBounds } from "@msheet/engine/merge-model";
-import { normalizeNamedRangeKey } from "@msheet/engine/named-ranges";
+import type { SpreadsheetSettings } from "@msheet/workbook/settings";
+import { doBoundsIntersect, normalizeBounds } from "@msheet/workbook/merge-model";
+import { normalizeNamedRangeKey } from "@msheet/workbook/named-ranges";
 import { engine, useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   AddIcon,

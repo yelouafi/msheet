@@ -1,11 +1,11 @@
 import {
   getEffectiveCellData,
   type ConditionalFormatEvaluationOptions,
-} from "@msheet/engine/conditional-formatting";
+} from "@msheet/conditional-formatting";
 import type { CellData, CellWrapStyle, SelectionState, Worksheet } from "@msheet/core/types";
-import type { FormattedCellDisplay } from "@msheet/engine/display-format";
-import { isBoundsInSelection, type GridLayoutMetrics } from "@msheet/engine/layout";
-import { getMergeInfo, type RectBounds } from "@msheet/engine/merge-model";
+import type { FormattedCellDisplay } from "@msheet/workbook/display-format";
+import { isBoundsInSelection, type GridLayoutMetrics } from "@msheet/workbook/layout";
+import { getMergeInfo, type RectBounds } from "@msheet/workbook/merge-model";
 import { getCellTextAlign } from "./cell-text-layout";
 
 type CellDisplayResolver = (cell: CellData | undefined) => FormattedCellDisplay;

@@ -17,9 +17,12 @@
     "test:webview": "bun test tests/webview/smoke.test.ts"
   },
   "dependencies": {
+    "@msheet/conditional-formatting": "1.0.0",
     "@msheet/core": "1.0.0",
-    "@msheet/engine": "1.0.0",
     "@msheet/formula-packs-full-preset": "1.0.0",
+    "@msheet/interaction": "1.0.0",
+    "@msheet/session": "1.0.0",
+    "@msheet/workbook": "1.0.0",
     "@tabler/icons-react": "^3.41.1",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
