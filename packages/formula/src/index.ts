@@ -6,6 +6,7 @@ export * from "./coercion";
 export * from "./dialect";
 export * from "./formula-locale";
 export * from "./grid-runtime";
+export * from "./lookup-runtime";
 export * from "./function-definition";
 export * from "./function-groups/shared";
 export * from "./function-locale-bundle";

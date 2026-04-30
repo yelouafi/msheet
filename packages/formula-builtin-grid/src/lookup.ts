@@ -2,14 +2,11 @@ import type { ASTNode } from "@msheet/formula/ast";
 import type { CellValue } from "@msheet/core/types";
 import type { FormulaFunctionDefinition } from "@msheet/formula/function-definition";
 import type { EvalContext } from "@msheet/formula/eval-context";
+import { LOOKUP_FUNCTIONS as OWNED_LOOKUP_FUNCTIONS } from "@msheet/formula-pack-lookup/lookup";
 import { REFERENCE_FUNCTIONS as OWNED_REFERENCE_FUNCTIONS } from "@msheet/formula-pack-reference/reference";
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
 import { isNumericValue, numberBackend, type NumericValue } from "@msheet/core/numeric";
 import { coerceToNumeric } from "@msheet/formula/coercion";
-import {
-  defineCollectedVectorizedFormulaFunction,
-  liftFormulaResults,
-} from "@msheet/formula/function-runner";
 import { getCountArg } from "@msheet/formula/function-groups/shared";
 import {
   type ArrayLikeData,
@@ -31,7 +28,6 @@ import {
   isReferenceValue,
   toArrayLikeResult,
   type FormulaResult,
-  type FormulaReferenceValue,
 } from "@msheet/formula/reference-value";
 import {
   createLambdaInvoker,
@@ -39,13 +35,12 @@ import {
   invokeLambda,
   type FormulaLambdaDefinition,
 } from "@msheet/formula/lambda";
+import {
+  isBlankValue,
+  toLookupNumber,
+} from "@msheet/formula/lookup-runtime";
 
 type ArrayLikeProjectionSource = ArrayLikeData | ArrayLikeResultData;
-type LookupTableState = { table: ArrayLikeData; vector: CellValue[] };
-
-type MatchMode = -1 | 0 | 1;
-type XMatchMode = -1 | 0 | 1 | 2;
-type SearchMode = -2 | -1 | 1 | 2;
 type SortOrder = -1 | 1;
 type SortAxis = "row" | "col";
 type PreparedSortValue = {
@@ -60,9 +55,6 @@ type PreparedSortValue = {
   textValue: string;
 };
 type FlattenIgnoreMode = 0 | 1 | 2 | 3;
-type LookupSearchSpec =
-  | { kind: "match"; mode: MatchMode }
-  | { kind: "xmatch"; matchMode: XMatchMode; searchMode: SearchMode };
 function resolveStackOperand(
   arg: ASTNode,
   ctx: EvalContext,
@@ -101,42 +93,6 @@ function resolveFilterIncludeOperand(
   };
 }
 
-function getLookupVector(
-  ref: ArrayLikeData,
-): CellValue[] | SpreadsheetError {
-  if (ref.height === 1) return ref.values[0] ?? [];
-  if (ref.width === 1) return ref.values.map((row) => row[0] ?? null);
-  return new SpreadsheetError(ErrorType.VALUE);
-}
-
-function getLookupVectorInfo(
-  ref: ArrayLikeData,
-): { values: CellValue[]; lookupAxis: "row" | "col" } | SpreadsheetError {
-  if (ref.height === 1) {
-    return {
-      values: ref.values[0] ?? [],
-      lookupAxis: "col",
-    };
-  }
-  if (ref.width === 1) {
-    return {
-      values: ref.values.map((row) => row[0] ?? null),
-      lookupAxis: "row",
-    };
-  }
-  return new SpreadsheetError(ErrorType.VALUE);
-}
-
-function getLookupVectorOperand(
-  arg: ASTNode,
-  ctx: EvalContext,
-  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
-): CellValue[] | SpreadsheetError {
-  const ref = resolveArrayLikeOperand(arg, ctx, evaluate);
-  if (isError(ref)) return ref;
-  return getLookupVector(ref);
-}
-
 function sliceReferenceData(
   ref: ReferenceData,
   rowIndex: number,
@@ -163,25 +119,6 @@ function sliceReferenceData(
   });
 }
 
-function resolveXLookupReturnValue(
-  returnArray: FormulaReferenceValue | ReturnType<typeof createArrayValue>,
-  lookupAxis: "row" | "col",
-  lookupLength: number,
-  matchIndex: number,
-): FormulaResult | SpreadsheetError {
-  if (lookupAxis === "row") {
-    if (returnArray.height !== lookupLength) {
-      return new SpreadsheetError(ErrorType.VALUE);
-    }
-    return sliceArrayLikeValue(returnArray, matchIndex + 1, 1, 1, returnArray.width);
-  }
-
-  if (returnArray.width !== lookupLength) {
-    return new SpreadsheetError(ErrorType.VALUE);
-  }
-  return sliceArrayLikeValue(returnArray, 1, matchIndex + 1, returnArray.height, 1);
-}
-
 function getNumericValueArg(
   arg: ASTNode | undefined,
   ctx: EvalContext,
@@ -193,60 +130,6 @@ function getNumericValueArg(
 
 function isMissingArg(arg: ASTNode | undefined): boolean {
   return !arg || arg.type === "omitted";
-}
-
-function getScalarMatchMode(
-  value: CellValue,
-  ctx: EvalContext,
-): MatchMode | SpreadsheetError {
-  const raw = getCountArg(value, ctx);
-  if (isError(raw)) return raw;
-  if (raw === -1 || raw === 0 || raw === 1) return raw;
-  return new SpreadsheetError(ErrorType.VALUE);
-}
-
-function getXMatchMode(
-  arg: ASTNode | undefined,
-  ctx: EvalContext,
-  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
-): XMatchMode | SpreadsheetError {
-  if (isMissingArg(arg)) return 0;
-  const raw = getCountArg(evaluate(arg!, ctx), ctx);
-  if (isError(raw)) return raw;
-  if (raw === -1 || raw === 0 || raw === 1 || raw === 2) return raw;
-  return new SpreadsheetError(ErrorType.VALUE);
-}
-
-function getScalarXMatchMode(
-  value: CellValue,
-  ctx: EvalContext,
-): XMatchMode | SpreadsheetError {
-  const raw = getCountArg(value, ctx);
-  if (isError(raw)) return raw;
-  if (raw === -1 || raw === 0 || raw === 1 || raw === 2) return raw;
-  return new SpreadsheetError(ErrorType.VALUE);
-}
-
-function getSearchMode(
-  arg: ASTNode | undefined,
-  ctx: EvalContext,
-  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
-): SearchMode | SpreadsheetError {
-  if (isMissingArg(arg)) return 1;
-  const raw = getCountArg(evaluate(arg!, ctx), ctx);
-  if (isError(raw)) return raw;
-  if (raw === -2 || raw === -1 || raw === 1 || raw === 2) return raw;
-  return new SpreadsheetError(ErrorType.VALUE);
-}
-
-function getScalarSearchMode(
-  value: CellValue,
-  ctx: EvalContext,
-): SearchMode | SpreadsheetError {
-  const raw = getCountArg(value, ctx);
-  if (isError(raw)) return raw;
-  if (raw === -2 || raw === -1 || raw === 1 || raw === 2) return raw;
-  return new SpreadsheetError(ErrorType.VALUE);
 }
 
 function getSortIndexArg(
@@ -1021,343 +904,6 @@ function getFilterIndexes(
   return indexes;
 }
 
-function isBlankValue(value: FormulaResult): boolean {
-  return value === null || value === "";
-}
-
-function toLookupNumber(value: FormulaResult, ctx: EvalContext): number | null {
-  if (typeof value === "number") return value;
-  if (isNumericValue(value)) return ctx.numeric.toApproxNumber(value);
-  return null;
-}
-
-function compileWildcardPattern(pattern: string): RegExp {
-  let source = "^";
-  for (let index = 0; index < pattern.length; index++) {
-    const char = pattern[index];
-    if (char === "~") {
-      const next = pattern[index + 1];
-      if (next === "*" || next === "?" || next === "~") {
-        source += escapeRegExp(next);
-        index += 1;
-        continue;
-      }
-      source += escapeRegExp(char);
-      continue;
-    }
-    if (char === "*") {
-      source += ".*";
-      continue;
-    }
-    if (char === "?") {
-      source += ".";
-      continue;
-    }
-    source += escapeRegExp(char);
-  }
-  source += "$";
-  return new RegExp(source, "i");
-}
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function textHasWildcard(text: string): boolean {
-  for (let index = 0; index < text.length; index++) {
-    const char = text[index];
-    if (char === "~") {
-      index += 1;
-      continue;
-    }
-    if (char === "*" || char === "?") return true;
-  }
-  return false;
-}
-
-function valuesEqualExact(
-  lookupValue: FormulaResult,
-  candidate: FormulaResult,
-  ctx: EvalContext,
-  options: {
-    allowWildcards?: boolean;
-  } = {},
-): boolean {
-  const allowWildcards = options.allowWildcards ?? true;
-  if (isError(candidate)) return false;
-  if (isBlankValue(lookupValue)) return isBlankValue(candidate);
-
-  const lookupNumber = toLookupNumber(lookupValue, ctx);
-  const candidateNumber = toLookupNumber(candidate, ctx);
-  if (lookupNumber !== null || candidateNumber !== null) {
-    return lookupNumber !== null
-      && candidateNumber !== null
-      && lookupNumber === candidateNumber;
-  }
-
-  if (typeof lookupValue === "boolean" || typeof candidate === "boolean") {
-    return typeof lookupValue === "boolean"
-      && typeof candidate === "boolean"
-      && lookupValue === candidate;
-  }
-
-  const lookupText = String(lookupValue ?? "");
-  const candidateText = String(candidate ?? "");
-  if (allowWildcards && textHasWildcard(lookupText)) {
-    return compileWildcardPattern(lookupText).test(candidateText);
-  }
-  return lookupText.localeCompare(candidateText, undefined, { sensitivity: "accent" }) === 0;
-}
-
-function getSearchDirection(searchMode: SearchMode): -1 | 1 {
-  return searchMode < 0 ? -1 : 1;
-}
-
-function findExactMatchIndex(
-  lookupValue: FormulaResult,
-  vector: FormulaResult[],
-  ctx: EvalContext,
-  direction: -1 | 1,
-  allowWildcards: boolean,
-): number | SpreadsheetError {
-  if (isError(lookupValue)) return lookupValue;
-
-  if (direction === 1) {
-    for (let index = 0; index < vector.length; index++) {
-      if (valuesEqualExact(lookupValue, vector[index], ctx, { allowWildcards })) {
-        return index;
-      }
-    }
-  } else {
-    for (let index = vector.length - 1; index >= 0; index--) {
-      if (valuesEqualExact(lookupValue, vector[index], ctx, { allowWildcards })) {
-        return index;
-      }
-    }
-  }
-
-  return new SpreadsheetError(ErrorType.NA);
-}
-
-function findNearestMatchIndex(
-  lookupValue: FormulaResult,
-  vector: FormulaResult[],
-  mode: -1 | 1,
-  ctx: EvalContext,
-): number | SpreadsheetError {
-  if (isError(lookupValue)) return lookupValue;
-
-  let bestIndex = -1;
-  for (let index = 0; index < vector.length; index++) {
-    const candidate = vector[index];
-    const comparison = compareLookupValues(candidate, lookupValue, ctx);
-    if (comparison === null || comparison === 0) continue;
-
-    if (mode === -1 && comparison < 0) {
-      if (bestIndex < 0) {
-        bestIndex = index;
-        continue;
-      }
-      const bestComparison = compareLookupValues(candidate, vector[bestIndex], ctx);
-      if (bestComparison !== null && bestComparison > 0) {
-        bestIndex = index;
-      }
-      continue;
-    }
-
-    if (mode === 1 && comparison > 0) {
-      if (bestIndex < 0) {
-        bestIndex = index;
-        continue;
-      }
-      const bestComparison = compareLookupValues(candidate, vector[bestIndex], ctx);
-      if (bestComparison !== null && bestComparison < 0) {
-        bestIndex = index;
-      }
-    }
-  }
-
-  return bestIndex >= 0 ? bestIndex : new SpreadsheetError(ErrorType.NA);
-}
-
-/**
- * Binary search for the nearest-below (`mode=-1`) or nearest-above (`mode=1`)
- * match on a sorted vector.
- *
- * Assumes the vector is sorted ascending when `ascending=true`, descending
- * otherwise.  Returns the 0-based index of the best match, or `#N/A` if
- * no qualifying element exists.
- *
- * This is intentionally different from `findNearestMatchIndex` (linear scan).
- * Tests that pass `search_mode=2/-2` rely on this function so they would fail
- * if the linear fallback were used for approximate results.
- */
-function findNearestMatchBinary(
-  lookupValue: FormulaResult,
-  vector: FormulaResult[],
-  mode: -1 | 1,
-  ascending: boolean,
-  ctx: EvalContext,
-): number | SpreadsheetError {
-  if (isError(lookupValue)) return lookupValue;
-
-  // For ascending sort + mode=-1: find the rightmost element <= lookup.
-  // For ascending sort + mode=1:  find the leftmost  element >= lookup.
-  // For descending sort: mirror the above (swap mode vs data direction).
-
-  let lo = 0;
-  let hi = vector.length - 1;
-  let best = -1;
-
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    const candidate = vector[mid];
-    const cmp = compareLookupValues(candidate, lookupValue, ctx);
-    if (cmp === null) {
-      // type mismatch — cannot binary-search across type boundary; fall through
-      // by treating as "less than" so we continue the scan
-      if (ascending) hi = mid - 1; else lo = mid + 1;
-      continue;
-    }
-
-    if (cmp === 0) {
-      // exact hit; keep it and search the appropriate side for boundary
-      best = mid;
-      if (ascending) {
-        if (mode === -1) lo = mid + 1; // find rightmost equal-or-below
-        else hi = mid - 1;             // find leftmost equal-or-above
-      } else {
-        if (mode === -1) hi = mid - 1; // descending: rightmost <= means going left
-        else lo = mid + 1;
-      }
-      continue;
-    }
-
-    // cmp > 0: candidate > lookup  |  cmp < 0: candidate < lookup
-    if (ascending) {
-      if (cmp < 0) {
-        // candidate < lookup
-        if (mode === -1) best = mid; // qualifies as "below"
-        lo = mid + 1;
-      } else {
-        // candidate > lookup
-        if (mode === 1) best = mid;  // qualifies as "above"
-        hi = mid - 1;
-      }
-    } else {
-      // descending: cmp > 0 means candidate is larger, appears earlier
-      if (cmp > 0) {
-        // candidate > lookup (appears early in descending list)
-        if (mode === 1) best = mid;  // qualifies as "above"
-        lo = mid + 1;
-      } else {
-        // candidate < lookup
-        if (mode === -1) best = mid; // qualifies as "below"
-        hi = mid - 1;
-      }
-    }
-  }
-
-  return best >= 0 ? best : new SpreadsheetError(ErrorType.NA);
-}
-
-function findXMatchIndex(
-  lookupValue: FormulaResult,
-  vector: FormulaResult[],
-  matchMode: XMatchMode,
-  searchMode: SearchMode,
-  ctx: EvalContext,
-): number | SpreadsheetError {
-  const exact = findExactMatchIndex(
-    lookupValue,
-    vector,
-    ctx,
-    getSearchDirection(searchMode),
-    matchMode === 2,
-  );
-  if (!isError(exact)) return exact;
-
-  if (matchMode === 0 || matchMode === 2) {
-    return exact;
-  }
-
-  // Use binary search when search_mode specifies sorted data.
-  if (searchMode === 2 || searchMode === -2) {
-    return findNearestMatchBinary(
-      lookupValue,
-      vector,
-      matchMode,
-      searchMode === 2,
-      ctx,
-    );
-  }
-
-  return findNearestMatchIndex(lookupValue, vector, matchMode, ctx);
-}
-
-function resolveLookupIndex(
-  lookupValue: FormulaResult,
-  vector: readonly FormulaResult[],
-  search: LookupSearchSpec,
-  ctx: EvalContext,
-): number | SpreadsheetError {
-  if (search.kind === "match") {
-    return findMatchIndex(lookupValue, vector as FormulaResult[], search.mode, ctx);
-  }
-
-  return findXMatchIndex(
-    lookupValue,
-    vector as FormulaResult[],
-    search.matchMode,
-    search.searchMode,
-    ctx,
-  );
-}
-
-function liftLookupIndexResult(
-  values: readonly FormulaResult[],
-  vector: readonly FormulaResult[],
-  ctx: EvalContext,
-  resolveSearch: (
-    cells: readonly CellValue[],
-    ctx: EvalContext,
-  ) => LookupSearchSpec | SpreadsheetError,
-): FormulaResult {
-  return liftFormulaResults(values, (cells) => {
-    const search = resolveSearch(cells, ctx);
-    if (isError(search)) return search;
-
-    const matchIndex = resolveLookupIndex(cells[0] ?? null, vector, search, ctx);
-    return isError(matchIndex) ? matchIndex : ctx.numeric.fromNumber(matchIndex + 1);
-  });
-}
-
-function compareLookupValues(
-  left: FormulaResult,
-  right: FormulaResult,
-  ctx: EvalContext,
-): number | null {
-  if (isError(left) || isError(right)) return null;
-  if (isBlankValue(left) && isBlankValue(right)) return 0;
-
-  const leftNumber = toLookupNumber(left, ctx);
-  const rightNumber = toLookupNumber(right, ctx);
-  if (leftNumber !== null || rightNumber !== null) {
-    if (leftNumber === null || rightNumber === null) return null;
-    return leftNumber === rightNumber ? 0 : (leftNumber < rightNumber ? -1 : 1);
-  }
-
-  if (typeof left === "boolean" || typeof right === "boolean") {
-    if (typeof left !== "boolean" || typeof right !== "boolean") return null;
-    if (left === right) return 0;
-    return left ? 1 : -1;
-  }
-
-  const leftText = String(left ?? "").toLocaleLowerCase();
-  const rightText = String(right ?? "").toLocaleLowerCase();
-  return leftText === rightText ? 0 : (leftText < rightText ? -1 : 1);
-}
-
 function getSortValueRank(value: FormulaResult, ctx: EvalContext): number {
   if (isBlankValue(value)) return 4;
   if (isError(value)) return 3;
@@ -1611,66 +1157,6 @@ function getUniqueIndexes(
   return indexes.length > 0
     ? indexes
     : new SpreadsheetError(ErrorType.CALC);
-}
-
-function findMatchIndex(
-  lookupValue: FormulaResult,
-  vector: FormulaResult[],
-  mode: MatchMode,
-  ctx: EvalContext,
-): number | SpreadsheetError {
-  if (isError(lookupValue)) return lookupValue;
-
-  if (mode === 0) {
-    for (let index = 0; index < vector.length; index++) {
-      if (valuesEqualExact(lookupValue, vector[index], ctx)) {
-        return index;
-      }
-    }
-    return new SpreadsheetError(ErrorType.NA);
-  }
-
-  let bestIndex = -1;
-  for (let index = 0; index < vector.length; index++) {
-    const candidate = vector[index];
-    const comparison = compareLookupValues(candidate, lookupValue, ctx);
-    if (comparison === null) continue;
-
-    if (mode === 1) {
-      if (comparison <= 0) {
-        bestIndex = index;
-        continue;
-      }
-      break;
-    }
-
-    if (comparison >= 0) {
-      bestIndex = index;
-      continue;
-    }
-    break;
-  }
-
-  return bestIndex >= 0 ? bestIndex : new SpreadsheetError(ErrorType.NA);
-}
-
-function isApproximateLookupValue(
-  value: CellValue,
-  ctx: EvalContext,
-): boolean {
-  if (value === null || value === "") return false;
-  if (typeof value === "boolean") return value;
-
-  const numeric = toLookupNumber(value, ctx);
-  if (numeric !== null) return numeric !== 0;
-
-  if (typeof value === "string") {
-    const normalized = value.trim().toLowerCase();
-    if (normalized === "false" || normalized === "0") return false;
-    return true;
-  }
-
-  return true;
 }
 
 const LOOKUP_ARRAY_FUNCTIONS: FormulaFunctionDefinition[] = [
@@ -2321,149 +1807,6 @@ const LOOKUP_ARRAY_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
   },
   {
-    id: "match",
-    canonicalName: "MATCH",
-    category: "lookup",
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 2 || args.length > 3) {
-        return new SpreadsheetError(ErrorType.VALUE);
-      }
-
-      const vector = getLookupVectorOperand(args[1], ctx, evaluate);
-      if (isError(vector)) return vector;
-
-      const lookupValue = evaluate(args[0], ctx);
-      const modeValue = isMissingArg(args[2]) ? ctx.numeric.fromNumber(1) : evaluate(args[2], ctx);
-      return liftLookupIndexResult(
-        [lookupValue, modeValue],
-        vector,
-        ctx,
-        (([, modeCell], innerCtx) => {
-          const mode = getScalarMatchMode(modeCell ?? null, innerCtx);
-          if (isError(mode)) return mode;
-          return { kind: "match", mode };
-        }),
-      );
-    },
-  },
-  defineCollectedVectorizedFormulaFunction<LookupTableState, EvalContext>(
-    {
-      id: "vlookup",
-      canonicalName: "VLOOKUP",
-      category: "lookup",
-      parameters: [
-        { kind: "scalar" },
-        { kind: "count" },
-        { kind: "scalar", optional: true, defaultValue: true },
-      ],
-    },
-    (args, ctx, evaluate) => {
-      if (args.length < 3 || args.length > 4) {
-        return new SpreadsheetError(ErrorType.VALUE);
-      }
-
-      const table = resolveArrayLikeOperand(args[1], ctx, evaluate);
-      if (isError(table)) return table;
-
-      return {
-        collected: {
-          table,
-          vector: table.values.map((row) => row[0] ?? null),
-        },
-        liftedArgs: [args[0], args[2], ...(args[3] ? [args[3]] : [])],
-      };
-    },
-    ({ table, vector }, [lookupValue, colIndexValue, approximateValue], ctx) => {
-      const colIndex = colIndexValue as number;
-      if (colIndex < 1) return new SpreadsheetError(ErrorType.VALUE);
-      if (colIndex > table.width) return new SpreadsheetError(ErrorType.REF);
-
-      const approximate = isApproximateLookupValue(approximateValue as CellValue, ctx);
-      const matchIndex = resolveLookupIndex(
-        lookupValue as CellValue,
-        vector,
-        { kind: "match", mode: approximate ? 1 : 0 },
-        ctx,
-      );
-      if (isError(matchIndex)) return matchIndex;
-
-      return table.values[matchIndex]?.[colIndex - 1] ?? null;
-    },
-  ),
-  defineCollectedVectorizedFormulaFunction<LookupTableState, EvalContext>(
-    {
-      id: "hlookup",
-      canonicalName: "HLOOKUP",
-      category: "lookup",
-      parameters: [
-        { kind: "scalar" },
-        { kind: "count" },
-        { kind: "scalar", optional: true, defaultValue: true },
-      ],
-    },
-    (args, ctx, evaluate) => {
-      if (args.length < 3 || args.length > 4) {
-        return new SpreadsheetError(ErrorType.VALUE);
-      }
-
-      const table = resolveArrayLikeOperand(args[1], ctx, evaluate);
-      if (isError(table)) return table;
-
-      return {
-        collected: {
-          table,
-          vector: table.values[0] ?? [],
-        },
-        liftedArgs: [args[0], args[2], ...(args[3] ? [args[3]] : [])],
-      };
-    },
-    ({ table, vector }, [lookupValue, rowIndexValue, approximateValue], ctx) => {
-      const rowIndex = rowIndexValue as number;
-      if (rowIndex < 1) return new SpreadsheetError(ErrorType.VALUE);
-      if (rowIndex > table.height) return new SpreadsheetError(ErrorType.REF);
-
-      const approximate = isApproximateLookupValue(approximateValue as CellValue, ctx);
-      const matchIndex = resolveLookupIndex(
-        lookupValue as CellValue,
-        vector,
-        { kind: "match", mode: approximate ? 1 : 0 },
-        ctx,
-      );
-      if (isError(matchIndex)) return matchIndex;
-
-      return table.values[rowIndex - 1]?.[matchIndex] ?? null;
-    },
-  ),
-  {
-    id: "xmatch",
-    canonicalName: "XMATCH",
-    category: "lookup",
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 2 || args.length > 4) {
-        return new SpreadsheetError(ErrorType.VALUE);
-      }
-
-      const vector = getLookupVectorOperand(args[1], ctx, evaluate);
-      if (isError(vector)) return vector;
-
-      const lookupValue = evaluate(args[0], ctx);
-      const matchModeValue = isMissingArg(args[2]) ? ctx.numeric.fromNumber(0) : evaluate(args[2], ctx);
-      const searchModeValue = isMissingArg(args[3]) ? ctx.numeric.fromNumber(1) : evaluate(args[3], ctx);
-      return liftLookupIndexResult(
-        [lookupValue, matchModeValue, searchModeValue],
-        vector,
-        ctx,
-        (([, matchModeCell, searchModeCell], innerCtx) => {
-          const matchMode = getScalarXMatchMode(matchModeCell ?? null, innerCtx);
-          if (isError(matchMode)) return matchMode;
-          const searchMode = getScalarSearchMode(searchModeCell ?? null, innerCtx);
-          if (isError(searchMode)) return searchMode;
-          return { kind: "xmatch", matchMode, searchMode };
-        }),
-      );
-    },
-  },
-  {
     id: "munit",
     canonicalName: "MUNIT",
     category: "array",
@@ -2586,64 +1929,7 @@ const LOOKUP_ARRAY_FUNCTIONS: FormulaFunctionDefinition[] = [
       });
     },
   },
-  {
-    id: "xlookup",
-    canonicalName: "XLOOKUP",
-    category: "lookup",
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 3 || args.length > 6) {
-        return new SpreadsheetError(ErrorType.VALUE);
-      }
-
-      const lookupArray = resolveArrayLikeOperand(args[1], ctx, evaluate);
-      if (isError(lookupArray)) return lookupArray;
-      const lookupVector = getLookupVectorInfo(lookupArray);
-      if (isError(lookupVector)) return lookupVector;
-
-      const returnArray = resolveArrayLikeResultOperand(args[2], ctx, evaluate);
-      if (isError(returnArray)) return returnArray;
-
-      const matchMode = getXMatchMode(args[4], ctx, evaluate);
-      if (isError(matchMode)) return matchMode;
-
-      const searchMode = getSearchMode(args[5], ctx, evaluate);
-      if (isError(searchMode)) return searchMode;
-
-      // An omitted first argument (e.g. =XLOOKUP(,A1:A3,B1:B3)) is documented
-      // by MS as a blank-cell lookup: it matches cells that are themselves blank.
-      const lookupValue: FormulaResult = (args[0] && args[0].type === "omitted")
-        ? null
-        : evaluate(args[0], ctx);
-      const matchIndex = resolveLookupIndex(
-        lookupValue,
-        lookupVector.values,
-        { kind: "xmatch", matchMode, searchMode },
-        ctx,
-      );
-      if (isError(matchIndex)) {
-        if (matchIndex.type === ErrorType.NA && args[3]) {
-          return evaluate(args[3], ctx);
-        }
-        return matchIndex;
-      }
-
-      return resolveXLookupReturnValue(
-        returnArray,
-        lookupVector.lookupAxis,
-        lookupVector.values.length,
-        matchIndex,
-      );
-    },
-  },
 ];
-
-const LOOKUP_FUNCTION_IDS = new Set([
-  "match",
-  "vlookup",
-  "hlookup",
-  "xmatch",
-  "xlookup",
-]);
 
 const ARRAY_FUNCTION_IDS = new Set([
   "randarray",
@@ -2677,6 +1963,7 @@ const ARRAY_FUNCTION_IDS = new Set([
 export const GRID_FUNCTIONS = [
   ...OWNED_REFERENCE_FUNCTIONS,
   ...LOOKUP_ARRAY_FUNCTIONS,
+  ...OWNED_LOOKUP_FUNCTIONS,
 ];
 
 export const ARRAY_FUNCTIONS = LOOKUP_ARRAY_FUNCTIONS.filter((definition) => (
@@ -2685,6 +1972,4 @@ export const ARRAY_FUNCTIONS = LOOKUP_ARRAY_FUNCTIONS.filter((definition) => (
 
 export const REFERENCE_FUNCTIONS = OWNED_REFERENCE_FUNCTIONS;
 
-export const LOOKUP_FUNCTIONS = LOOKUP_ARRAY_FUNCTIONS.filter((definition) => (
-  LOOKUP_FUNCTION_IDS.has(definition.id)
-));
+export const LOOKUP_FUNCTIONS = OWNED_LOOKUP_FUNCTIONS;
