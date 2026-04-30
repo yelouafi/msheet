@@ -146,4 +146,106 @@ describe("conformity audit: batch 3 information (information)", () => {
         ["returns array type for a function-produced dynamic array", { formula: "=TYPE(SEQUENCE(2,2))", expected: 64 }],
       ]);
     });
+
+  describe("runtime regression coverage", () => {
+    runCases([
+      ["N converts TRUE to one", { formula: "=N(TRUE)", expected: 1 }],
+      ["N converts FALSE to zero", { formula: "=N(FALSE)", expected: 0 }],
+      ["N converts quoted numeric text to zero", { formula: '=N("42")', expected: 0 }],
+      ["N converts blank cells to zero", { formula: "=N(A1)", expected: 0 }],
+      ["ISNUMBER recognizes numeric expressions", { formula: "=ISNUMBER(1+2)", expected: true }],
+      ["ISTEXT recognizes text literals", { formula: '=ISTEXT("hello")', expected: true }],
+      ["ISBLANK recognizes blank cells", { formula: "=ISBLANK(A1)", expected: true }],
+      ["ISNUMBER rejects text literals", { formula: '=ISNUMBER("hello")', expected: false }],
+      ["ISERROR recognizes calculation errors", { formula: "=ISERROR(1/0)", expected: true }],
+      ["ISERR recognizes non-#N/A errors", { formula: "=ISERR(1/0)", expected: true }],
+      ["ISNA recognizes #N/A", { formula: "=ISNA(NA())", expected: true }],
+      ["ISERR does not recognize #N/A", { formula: "=ISERR(NA())", expected: false }],
+      ["ISLOGICAL recognizes booleans", { formula: "=ISLOGICAL(TRUE)", expected: true }],
+      ["ISNONTEXT recognizes blank cells", { formula: "=ISNONTEXT(A1)", expected: true }],
+      ["TYPE returns text code", { formula: '=TYPE("hello")', expected: 2 }],
+      ["TYPE returns logical code", { formula: "=TYPE(TRUE)", expected: 4 }],
+      ["TYPE returns error code for calculation errors", { formula: "=TYPE(1/0)", expected: 16 }],
+      ["TYPE returns error code for #N/A", { formula: "=TYPE(NA())", expected: 16 }],
+      ["TYPE returns array code for ranges", {
+        formula: "=TYPE(A1:B2)",
+        cells: { "0,0": 1, "0,1": 2, "1,0": 3, "1,1": 4 },
+        expected: 64,
+      }],
+      ["ISEVEN truncates decimals before checking parity", { formula: "=ISEVEN(2.5)", expected: true }],
+      ["ISODD truncates decimals before checking parity", { formula: "=ISODD(2.5)", expected: false }],
+      ["ISODD recognizes negative odd numbers", { formula: "=ISODD(-1)", expected: true }],
+      ["ISEVEN recognizes zero", { formula: "=ISEVEN(0)", expected: true }],
+      ["resolves localized French parity predicates", {
+        formula: "=EST.PAIR(2,5)",
+        dialect: { decimalSeparator: "," },
+        context: { decimalSeparator: "," },
+        expected: true,
+      }],
+      ["resolves localized French odd predicates", {
+        formula: "=EST.IMPAIR(-1)",
+        dialect: { decimalSeparator: "," },
+        context: { decimalSeparator: "," },
+        expected: true,
+      }],
+    ]);
+
+    runCases([
+      ["lifts ISNUMBER over arrays without propagating cell errors", {
+        formula: "=ISNUMBER(A1:A5)",
+        cells: { "0,0": 7, "1,0": "hello", "2,0": null, "3,0": new SpreadsheetError(ErrorType.NA), "4,0": new SpreadsheetError(ErrorType.VALUE) },
+        expected: matrix([[true], [false], [false], [false], [false]]),
+      }],
+      ["lifts ISTEXT over arrays without propagating cell errors", {
+        formula: "=ISTEXT(A1:A5)",
+        cells: { "0,0": 7, "1,0": "hello", "2,0": null, "3,0": new SpreadsheetError(ErrorType.NA), "4,0": new SpreadsheetError(ErrorType.VALUE) },
+        expected: matrix([[false], [true], [false], [false], [false]]),
+      }],
+      ["lifts ISBLANK over arrays without propagating cell errors", {
+        formula: "=ISBLANK(A1:A5)",
+        cells: { "0,0": 7, "1,0": "hello", "2,0": null, "3,0": new SpreadsheetError(ErrorType.NA), "4,0": new SpreadsheetError(ErrorType.VALUE) },
+        expected: matrix([[false], [false], [true], [false], [false]]),
+      }],
+      ["lifts ISERROR over arrays without propagating cell errors", {
+        formula: "=ISERROR(A1:A5)",
+        cells: { "0,0": 7, "1,0": "hello", "2,0": null, "3,0": new SpreadsheetError(ErrorType.NA), "4,0": new SpreadsheetError(ErrorType.VALUE) },
+        expected: matrix([[false], [false], [false], [true], [true]]),
+      }],
+      ["lifts ISERR over arrays without propagating cell errors", {
+        formula: "=ISERR(A1:A5)",
+        cells: { "0,0": 7, "1,0": "hello", "2,0": null, "3,0": new SpreadsheetError(ErrorType.NA), "4,0": new SpreadsheetError(ErrorType.VALUE) },
+        expected: matrix([[false], [false], [false], [false], [true]]),
+      }],
+      ["lifts ISNA over arrays without propagating cell errors", {
+        formula: "=ISNA(A1:A5)",
+        cells: { "0,0": 7, "1,0": "hello", "2,0": null, "3,0": new SpreadsheetError(ErrorType.NA), "4,0": new SpreadsheetError(ErrorType.VALUE) },
+        expected: matrix([[false], [false], [false], [true], [false]]),
+      }],
+      ["lifts ISLOGICAL over arrays", {
+        formula: "=ISLOGICAL(A1:A4)",
+        cells: { "0,0": true, "1,0": "hello", "2,0": new SpreadsheetError(ErrorType.DIV0), "3,0": new SpreadsheetError(ErrorType.NA) },
+        expected: matrix([[true], [false], [false], [false]]),
+      }],
+      ["lifts ISNONTEXT over arrays", {
+        formula: "=ISNONTEXT(A1:A4)",
+        cells: { "0,0": true, "1,0": "hello", "2,0": new SpreadsheetError(ErrorType.DIV0), "3,0": new SpreadsheetError(ErrorType.NA) },
+        expected: matrix([[true], [false], [true], [true]]),
+      }],
+      ["lifts ERROR.TYPE over arrays with per-cell error handling", {
+        formula: "=ERROR.TYPE(A1:A4)",
+        cells: { "0,0": true, "1,0": "hello", "2,0": new SpreadsheetError(ErrorType.DIV0), "3,0": new SpreadsheetError(ErrorType.NA) },
+        expected: matrix([[err(ErrorType.NA)], [err(ErrorType.NA)], [2], [7]]),
+      }],
+      ["lifts ISEVEN over arrays with per-cell coercion", {
+        formula: "=ISEVEN(A1:A5)",
+        cells: { "0,0": 2.5, "1,0": -1, "2,0": 0, "3,0": "hello", "4,0": new SpreadsheetError(ErrorType.NA) },
+        expected: matrix([[true], [false], [true], [err(ErrorType.VALUE)], [err(ErrorType.NA)]]),
+      }],
+      ["lifts ISODD over arrays with per-cell coercion", {
+        formula: "=ISODD(A1:A5)",
+        cells: { "0,0": 2.5, "1,0": -1, "2,0": 0, "3,0": "hello", "4,0": new SpreadsheetError(ErrorType.NA) },
+        expected: matrix([[false], [true], [false], [err(ErrorType.VALUE)], [err(ErrorType.NA)]]),
+      }],
+    ]);
+  });
 });

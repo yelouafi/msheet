@@ -1,4 +1,5 @@
 import { describe, it } from "vitest";
+import { SpreadsheetError } from "@msheet/core/errors";
 import { ErrorType, err, matrix, runAuditCase, type AuditFormulaCase } from "../harness";
 
 type NamedAuditCase = [description: string, spec: AuditFormulaCase];
@@ -382,6 +383,197 @@ describe("conformity audit: batch 4 text", () => {
           expected: err(ErrorType.VALUE),
         },
       ],
+    ]);
+  });
+
+  describe("runtime regression coverage", () => {
+    runCases([
+      ["joins text with CONCATENATE", { formula: '=CONCATENATE("a","b","c")', expected: "abc" }],
+      ["joins text with the CONCAT alias", { formula: '=CONCAT("a","b","c")', expected: "abc" }],
+      ["counts scalar text length", { formula: '=LEN("hello")', expected: 5 }],
+      ["uppercases scalar text", { formula: '=UPPER("hello")', expected: "HELLO" }],
+      ["lowercases scalar text", { formula: '=LOWER("HELLO")', expected: "hello" }],
+      ["collapses repeated ASCII spaces with TRIM", { formula: '=TRIM("  hello   world  ")', expected: "hello world" }],
+      ["EXACT returns true for identical text", { formula: '=EXACT("Hello","Hello")', expected: true }],
+      ["EXACT returns false for differently cased text", { formula: '=EXACT("Hello","hello")', expected: false }],
+      ["SUBSTITUTE replaces all matches by default", { formula: '=SUBSTITUTE("banana","a","o")', expected: "bonono" }],
+      ["SUBSTITUTE can replace a specific occurrence", { formula: '=SUBSTITUTE("banana","a","o",2)', expected: "banona" }],
+      ["REPLACE swaps a text span", { formula: '=REPLACE("abcdef",2,3,"Z")', expected: "aZef" }],
+      ["FIND is case-sensitive when a match exists", { formula: '=FIND("lo","Hello")', expected: 4 }],
+      ["FIND returns #VALUE! for case-sensitive misses", { formula: '=FIND("LO","Hello")', expected: err(ErrorType.VALUE) }],
+      ["SEARCH is case-insensitive", { formula: '=SEARCH("LO","Hello")', expected: 4 }],
+      ["LEFT counts surrogate pairs as one character", { formula: '=LEFT("😀x",1)', expected: "😀" }],
+      ["RIGHT counts surrogate pairs as one character", { formula: '=RIGHT("x😀",1)', expected: "😀" }],
+      ["MID counts surrogate pairs as one character", { formula: '=MID("x😀y",2,1)', expected: "😀" }],
+      ["LEN counts surrogate pairs as one character", { formula: '=LEN("😀")', expected: 1 }],
+      ["REPLACE counts surrogate pairs as one character", { formula: '=REPLACE("😀x",1,1,"Z")', expected: "Zx" }],
+      ["FIND reports Excel character positions around surrogate pairs", { formula: '=FIND("y","x😀y")', expected: 3 }],
+      ["SEARCH reports Excel character positions around surrogate pairs", { formula: '=SEARCH("y","x😀y")', expected: 3 }],
+      ["CHAR and CODE convert between text and character codes", { formula: '=CHAR(65)&CODE("A")&CHAR(66.9)', expected: "A65B" }],
+      ["TEXTSPLIT respects row delimiters", { formula: '=TEXTSPLIT("a,b;c,d",",",";")', expected: matrix([["a", "b"], ["c", "d"]]) }],
+      ["ROWS observes TEXTSPLIT row spills", { formula: '=ROWS(TEXTSPLIT("a,b;c,d",",",";"))', expected: 2 }],
+      ["COLUMNS observes TEXTSPLIT column spills", { formula: '=COLUMNS(TEXTSPLIT("a,b;c,d",",",";"))', expected: 2 }],
+      ["TEXTSPLIT honors case-insensitive delimiter matching", { formula: '=COLUMNS(TEXTSPLIT("A-b","a","|",0,1))', expected: 2 }],
+      ["TEXTBEFORE uses if_not_found for missing large instances", { formula: '=TEXTBEFORE("a-b","-",99,0,0,"NF")', expected: "NF" }],
+      ["TEXTAFTER uses if_not_found for missing large instances", { formula: '=TEXTAFTER("a-b","-",99,0,0,"NF")', expected: "NF" }],
+      ["CLEAN strips ASCII control characters", { formula: '=CLEAN("a\u0000b\u0007c")', expected: "abc" }],
+      ["PROPER capitalizes letters after non-letter separators", { formula: '=PROPER("2-way STREET")', expected: "2-Way Street" }],
+      ["REPT truncates repeat counts", { formula: '=REPT("ab",3.8)', expected: "ababab" }],
+      ["REPT returns empty text for zero repeats", { formula: '=REPT("ab",0)', expected: "" }],
+      ["LEFT rejects negative counts", { formula: '=LEFT("abc",-1)', expected: err(ErrorType.VALUE) }],
+      ["RIGHT rejects negative counts", { formula: '=RIGHT("abc",-1)', expected: err(ErrorType.VALUE) }],
+      ["MID rejects positions before one", { formula: '=MID("abc",0,1)', expected: err(ErrorType.VALUE) }],
+      ["T returns text unchanged", { formula: '=T("hello")', expected: "hello" }],
+      ["T returns empty text for non-text values", { formula: "=T(42)", expected: "" }],
+      ["ROMAN supports all documented form variants", { formula: '=ROMAN(499,0)&"|"&ROMAN(499,1)&"|"&ROMAN(499,2)&"|"&ROMAN(499,3)&"|"&ROMAN(499,4)', expected: "CDXCIX|LDVLIV|XDIX|VDIV|ID" }],
+      ["ROMAN coerces logical forms", { formula: '=ROMAN(499,TRUE)&"|"&ROMAN(499,FALSE)', expected: "CDXCIX|ID" }],
+      ["ARABIC decodes standard, simplified, negative, and blank numerals", { formula: '=ARABIC("mxmvii")+ARABIC("ID")+ARABIC("-MMXI")+ARABIC("")', expected: 485 }],
+      ["resolves localized French Roman helpers", {
+        formula: '=ROMAIN(499;4)&"|"&CHIFFRE.ARABE("ID")',
+        dialect: { decimalSeparator: "," },
+        context: { decimalSeparator: "," },
+        expected: "ID|499",
+      }],
+      ["ROMAN returns #VALUE! for out-of-range numbers", { formula: "=ROMAN(4000)", expected: err(ErrorType.VALUE) }],
+      ["ARABIC returns #VALUE! for non-text input", { formula: "=ARABIC(42)", expected: err(ErrorType.VALUE) }],
+    ]);
+
+    runCases([
+      ["lifts LEN over arrays", {
+        formula: "=LEN(A1:A3)",
+        cells: { "0,0": "hello", "1,0": 42, "2,0": null },
+        expected: matrix([[5], [2], [0]]),
+      }],
+      ["lifts UPPER over arrays", {
+        formula: "=UPPER(A1:A3)",
+        cells: { "0,0": "hello", "1,0": "MiXeD", "2,0": true },
+        expected: matrix([["HELLO"], ["MIXED"], ["TRUE"]]),
+      }],
+      ["lifts LOWER over arrays", {
+        formula: "=LOWER(A1:A3)",
+        cells: { "0,0": "hello", "1,0": "MiXeD", "2,0": true },
+        expected: matrix([["hello"], ["mixed"], ["true"]]),
+      }],
+      ["lifts TRIM over arrays", {
+        formula: "=TRIM(A1:A3)",
+        cells: { "0,0": "  hello   world  ", "1,0": "one space", "2,0": null },
+        expected: matrix([["hello world"], ["one space"], [""]]),
+      }],
+      ["lifts CLEAN over arrays", {
+        formula: "=CLEAN(A1:A3)",
+        cells: { "0,0": "a" + "\u0000" + "b" + "\u0007" + "c", "1,0": "clean", "2,0": null },
+        expected: matrix([["abc"], ["clean"], [""]]),
+      }],
+      ["lifts LEFT over arrays", {
+        formula: "=LEFT(A1:A3,B1:B3)",
+        cells: { "0,0": "alpha", "1,0": "beta", "2,0": "gamma", "0,1": 1, "1,1": 2, "2,1": 3 },
+        expected: matrix([["a"], ["be"], ["gam"]]),
+      }],
+      ["lifts RIGHT over arrays", {
+        formula: "=RIGHT(A1:A3,B1:B3)",
+        cells: { "0,0": "alpha", "1,0": "beta", "2,0": "gamma", "0,1": 1, "1,1": 2, "2,1": 3 },
+        expected: matrix([["a"], ["ta"], ["mma"]]),
+      }],
+      ["lifts MID over arrays", {
+        formula: "=MID(A1:A3,G1:G3,B1:B3)",
+        cells: { "0,0": "alpha", "1,0": "beta", "2,0": "gamma", "0,1": 1, "1,1": 2, "2,1": 3, "0,6": 2, "1,6": 1, "2,6": 3 },
+        expected: matrix([["l"], ["be"], ["mma"]]),
+      }],
+      ["lifts SUBSTITUTE over arrays", {
+        formula: "=SUBSTITUTE(A1:A3,D1:D3,E1:E3)",
+        cells: { "0,0": "alpha", "1,0": "beta", "2,0": "gamma", "0,3": "a", "1,3": "t", "2,3": "m", "0,4": "o", "1,4": "z", "2,4": "n" },
+        expected: matrix([["olpho"], ["beza"], ["ganna"]]),
+      }],
+      ["lifts SUBSTITUTE instance numbers over arrays", {
+        formula: "=SUBSTITUTE(A1:A3,D1:D3,E1:E3,F1:F3)",
+        cells: { "0,0": "alpha", "1,0": "beta", "2,0": "gamma", "0,3": "a", "1,3": "t", "2,3": "m", "0,4": "o", "1,4": "z", "2,4": "n", "0,5": 2, "1,5": 1, "2,5": 1 },
+        expected: matrix([["alpho"], ["beza"], ["ganma"]]),
+      }],
+      ["lifts REPLACE over arrays", {
+        formula: "=REPLACE(A1:A3,B1:B3,1,E1:E3)",
+        cells: { "0,0": "alpha", "1,0": "beta", "2,0": "gamma", "0,1": 1, "1,1": 2, "2,1": 3, "0,4": "o", "1,4": "z", "2,4": "n" },
+        expected: matrix([["olpha"], ["bzta"], ["ganma"]]),
+      }],
+      ["lifts PROPER over arrays", {
+        formula: "=PROPER(A1:A3)",
+        cells: { "0,0": "two words", "1,0": "MIXED-case", "2,0": "3rd STREET" },
+        expected: matrix([["Two Words"], ["Mixed-Case"], ["3Rd Street"]]),
+      }],
+      ["lifts REPT over arrays", {
+        formula: "=REPT(A1:A3,B1:B3)",
+        cells: { "0,0": "ha", "1,0": "xo", "2,0": "!", "0,1": 1, "1,1": 2, "2,1": 3 },
+        expected: matrix([["ha"], ["xoxo"], ["!!!"]]),
+      }],
+      ["preserves per-cell validation errors for lifted text helpers", {
+        formula: "=LEFT(A1:A3,B1:B3)",
+        cells: { "0,0": "alpha", "1,0": "beta", "2,0": "gamma", "0,1": 1, "1,1": -1, "2,1": 3 },
+        expected: matrix([["a"], [err(ErrorType.VALUE)], ["gam"]]),
+      }],
+      ["applies omitted RIGHT defaults when lifting over arrays", {
+        formula: "=RIGHT(A1:A3)",
+        cells: { "0,0": "alpha", "1,0": "bet", "2,0": "omic" },
+        expected: matrix([["a"], ["t"], ["c"]]),
+      }],
+      ["lifts CHAR over arrays with per-cell errors", {
+        formula: "=CHAR(A1:A4)",
+        cells: { "0,0": 65, "1,0": 66, "2,0": 0, "3,0": new SpreadsheetError(ErrorType.NA) },
+        expected: matrix([["A"], ["B"], [err(ErrorType.VALUE)], [err(ErrorType.NA)]]),
+      }],
+      ["lifts CODE over arrays with per-cell errors", {
+        formula: "=CODE(A1:A4)",
+        cells: { "0,0": "Alpha", "1,0": "", "2,0": new SpreadsheetError(ErrorType.DIV0), "3,0": "beta" },
+        expected: matrix([[65], [err(ErrorType.VALUE)], [err(ErrorType.DIV0)], [98]]),
+      }],
+      ["lifts T over arrays with per-cell errors", {
+        formula: "=T(A1:A4)",
+        cells: { "0,0": "hello", "1,0": 42, "2,0": true, "3,0": new SpreadsheetError(ErrorType.VALUE) },
+        expected: matrix([["hello"], [""], [""], [err(ErrorType.VALUE)]]),
+      }],
+      ["lifts ROMAN over arrays with per-cell validation", {
+        formula: "=ROMAN(A1:A4,B1:B4)",
+        cells: { "0,0": 499, "1,0": 499, "2,0": 499, "3,0": 9, "0,1": 0, "1,1": 4, "2,1": 5, "3,1": true },
+        expected: matrix([["CDXCIX"], ["ID"], [err(ErrorType.VALUE)], ["IX"]]),
+      }],
+      ["lifts ARABIC over arrays with per-cell validation", {
+        formula: "=ARABIC(A1:A4)",
+        cells: { "0,0": "mxmvii", "1,0": "ID", "2,0": "oops", "3,0": "-MMXI" },
+        expected: matrix([[1997], [499], [err(ErrorType.VALUE)], [-2011]]),
+      }],
+      ["keeps CONCAT scalar while flattening array inputs in row-major order", {
+        formula: '=CONCAT(A1:B2,"!")',
+        cells: { "0,0": "a1", "0,1": "b1", "1,0": "a2", "1,1": "b2" },
+        expected: "a1b1a2b2!",
+      }],
+      ["lifts FIND over arrays", {
+        formula: "=FIND(E1,A1:A3)",
+        cells: { "0,0": "apple", "1,0": "Apple", "2,0": "pear", "0,4": "Ap" },
+        expected: matrix([[err(ErrorType.VALUE)], [1], [err(ErrorType.VALUE)]]),
+      }],
+      ["lifts SEARCH over arrays with array start positions", {
+        formula: "=SEARCH(E2,C1:C3,D1:D3)",
+        cells: { "0,2": "cocoa", "1,2": "cocoa", "2,2": "cocoa", "0,3": 1, "1,3": 3, "2,3": 5, "1,4": "co" },
+        expected: matrix([[1], [3], [err(ErrorType.VALUE)]]),
+      }],
+      ["lifts EXACT over arrays", {
+        formula: "=EXACT(A1:A3,B1:B3)",
+        cells: { "0,0": "apple", "1,0": "Apple", "2,0": "pear", "0,1": "apple", "1,1": "APPLE", "2,1": "pear" },
+        expected: matrix([[true], [false], [true]]),
+      }],
+      ["returns #VALUE! for mismatched lifted SEARCH shapes", {
+        formula: "=SEARCH(A1:A2,B1:B3)",
+        cells: { "0,0": "ap", "1,0": "be", "0,1": "apple", "1,1": "berry", "2,1": "citrus" },
+        expected: err(ErrorType.VALUE),
+      }],
+      ["returns #VALUE! for mismatched lifted LEFT shapes", {
+        formula: "=LEFT(B1:B3,A1:A2)",
+        cells: { "0,0": "ap", "1,0": "be", "0,1": "apple", "1,1": "berry", "2,1": "citrus" },
+        expected: err(ErrorType.VALUE),
+      }],
+      ["returns #VALUE! for mismatched lifted ROMAN shapes", {
+        formula: "=ROMAN(A1:A2,B1:B3)",
+        cells: { "0,0": "ap", "1,0": "be", "0,1": "apple", "1,1": "berry", "2,1": "citrus" },
+        expected: err(ErrorType.VALUE),
+      }],
     ]);
   });
 
