@@ -11,6 +11,44 @@ Completed on 2026-04-30. Pack behavior tests now live under
 only, and engine no longer contains per-pack conformity files under
 `packages/engine/src/engine/formula/__tests__/conformity-audit/function-groups`.
 
+## Latest Status
+
+Last updated: 2026-04-30.
+
+- Overall status: complete.
+- Shared formula-pack harness: complete in `@msheet/formula/test-utils`.
+- Package-local tests: complete for all 17 `packages/formula-pack-*` packages.
+- Full preset tests: composition-only coverage is in place.
+- Engine cleanup: complete; only the thin conformity harness wrapper remains, and production engine has no `@msheet/formula-pack-*` imports.
+- Root wiring: `npm run test`, `npm run test:formula`, and `npm run test:formula:conformity` now execute package-local pack suites.
+- Docs: inventory and ownership docs were added in `docs/formula-pack-test-migration-inventory.md` and `docs/formula-function-conformity-audit/test-ownership.md`.
+
+Validation completed successfully on 2026-04-30:
+
+- `npm --workspace @msheet/formula run build`
+- all package-local `npm --workspace @msheet/formula-pack-* run test` suites
+- `npm --workspace @msheet/formula-packs-full-preset run test`
+- `npm --workspace @msheet/engine run test:formula`
+- `npm run build`
+- `npm run test`
+
+## Task Status
+
+| Task | Status | Result |
+| --- | --- | --- |
+| T00 inventory and map | Complete | Migration inventory added and ownership mismatches documented. |
+| T01 shared pack test harness | Complete | Shared registry-based formula audit utilities live in `@msheet/formula/test-utils`. |
+| T02 root and package test scripts | Complete | Every formula-pack package has a local `test` script; root scripts run pack suites. |
+| T03 core and aggregate packs | Complete | Aggregate, array, array-reducer, logical, information, formatting, conversion, and date tests moved or split. |
+| T04 math and matrix packs | Complete | Math and matrix algebra tests moved to owning packages. |
+| T05 lookup/reference/text/database packs | Complete | Mixed lookup/reference files split; text and database suites moved. |
+| T06 statistics pack | Complete | Statistics tests moved, with `statistics-core` correctly owned by aggregates. |
+| T07 engineering pack | Complete | Engineering tests moved, with base-conversion owned by conversion and bitwise/step owned by math. |
+| T08 financial pack | Complete | Financial suites moved to `@msheet/formula-pack-financial`. |
+| T09 preset composition cleanup | Complete | Full preset tests now verify composition, duplicates, metadata, ordering, and representative localization. |
+| T10 engine test cleanup | Complete | Engine pack-specific conformity tests and coverage gate removed. |
+| T11 final validation and docs | Complete | Docs updated and final validation passed. |
+
 ## Why
 
 Function packs now live outside the engine. Their tests should follow the same ownership boundary so each pack can evolve, validate, and publish independently. The full preset should own composition guarantees, while the engine should only prove that supplied packs participate correctly in spreadsheet workflows.
@@ -40,6 +78,8 @@ Function packs now live outside the engine. Their tests should follow the same o
     "title": "Move function-pack tests to owning packages",
     "repo": "/Users/yelouafi/cod/demos/msheet",
     "status": "completed",
+    "completed_at": "2026-04-30",
+    "last_updated": "2026-04-30",
     "primary_validation": "npm run test"
   },
   "agent_guidance": {
