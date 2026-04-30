@@ -29,6 +29,7 @@ describe("conformity audit: batch 4 text", () => {
   describe("ARABIC - Microsoft Support", () => {
     runCases([
       ["converts the visible Roman numeral example", { formula: "=ARABIC(A1)", grid: arabicGrid, expected: 1912 }],
+      ["accepts simplified ROMAN form output", { formula: '=ARABIC("IM")', expected: 999 }],
     ]);
   });
 
@@ -436,6 +437,7 @@ describe("conformity audit: batch 4 text", () => {
       }],
       ["ROMAN returns #VALUE! for out-of-range numbers", { formula: "=ROMAN(4000)", expected: err(ErrorType.VALUE) }],
       ["ARABIC returns #VALUE! for non-text input", { formula: "=ARABIC(42)", expected: err(ErrorType.VALUE) }],
+      ["ARABIC returns #VALUE! for non-Roman text", { formula: '=ARABIC("ABC")', expected: err(ErrorType.VALUE) }],
     ]);
 
     runCases([

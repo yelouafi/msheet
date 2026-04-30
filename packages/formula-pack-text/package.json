@@ -13,8 +13,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run src/__tests__ --exclude src/__tests__/parity/parity-debt.test.ts",
-    "test:parity-debt": "vitest run src/__tests__/parity/parity-debt.test.ts"
+    "test": "vitest run src/__tests__"
   },
   "devDependencies": {
     "@msheet/formula-pack-reference": "1.0.0",

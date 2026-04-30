@@ -20,7 +20,7 @@ Last updated: 2026-04-30.
 - Package-local tests: complete for all 17 `packages/formula-pack-*` packages.
 - Full preset tests: composition-only coverage is in place.
 - Engine cleanup: complete; formula runtime, conformity harness, and parity tracking tests were moved out of engine, and production engine has no `@msheet/formula-pack-*` imports.
-- Root wiring: `npm run test`, `npm run test:formula`, and `npm run test:formula:conformity` now execute package-local pack and preset suites. Formula parity scripts point to the owning packages.
+- Root wiring: `npm run test`, `npm run test:formula`, and `npm run test:formula:conformity` now execute package-local pack and preset suites. Formula known-failure tracking points to the owning package.
 - Docs: inventory and ownership docs were added in `docs/formula-pack-test-migration-inventory.md` and `docs/formula-function-conformity-audit/test-ownership.md`.
 
 Validation completed successfully on 2026-04-30:

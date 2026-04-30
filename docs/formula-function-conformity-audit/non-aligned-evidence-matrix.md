@@ -8,15 +8,15 @@ Generated: 2026-04-19
 - Expected behavior is still Excel (or the explicitly documented alternate baseline), never current engine behavior.
 - `xfail(n)` means the row already has `n` Excel-expected repro(s) in the owning pack, for example [`known-failures.test.ts`](/Users/yelouafi/cod/demos/msheet/packages/formula-pack-reference/src/__tests__/parity/known-failures.test.ts:1).
 - `add strict case` means the gap is documented, but the batch harness still needs a dedicated deterministic Excel-contract test for it.
-- `debt test added` means a dedicated Excel-contract case now exists in the owning pack, for example [`parity-debt.test.ts`](/Users/yelouafi/cod/demos/msheet/packages/formula-pack-text/src/__tests__/parity/parity-debt.test.ts:1), and currently fails against the implementation.
+- `debt test added` means a dedicated Excel-contract repro was added during audit work. As gaps are fixed or reclassified, those cases may move into the normal owning-pack suite.
 - `needs oracle` means we should verify exact Excel truth first, then add the strict case.
 - `needs metadata` means full parity depends on worksheet/view metadata that the current headless harness cannot express yet.
 
 ## Summary
 
-- Non-aligned rows: **138**
-- Status totals: **121 Mostly aligned**, **8 Partially aligned**, **5 Diverges**, **4 Needs deeper verification**
-- Harness action totals: **111 add strict case**, **12 debt test added**, **9 quarantined xfail rows** covering **11 tests**, **4 need oracle**, **2 need metadata**
+- Non-aligned rows: **137**
+- Status totals: **121 Mostly aligned**, **7 Partially aligned**, **5 Diverges**, **4 Needs deeper verification**
+- Harness action totals: **111 add strict case**, **11 debt test added**, **9 quarantined xfail rows** covering **11 tests**, **4 need oracle**, **2 need metadata**
 
 ## Matrix
 
@@ -79,7 +79,6 @@ Generated: 2026-04-19
 | batch-3 | `SWITCH` | Mostly aligned | add strict case | Array mode eagerly evaluates all result/default branches; equality/coercion rules are inherited from the generic comparator and need deeper Excel verification. | [batch-3-information-logical.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-3-information-logical.md:1) |
 | batch-3 | `NOT` | Needs deeper verification | needs oracle | Non-boolean coercion is truthiness-based, not clearly doc-backed; Microsoft page is silent on dynamic-array behavior. | [batch-3-information-logical.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-3-information-logical.md:1) |
 | batch-3 | `ISFORMULA` | Mostly aligned | add strict case | Depends on raw cell-input metadata (`getCellInput`) or the audit harness fallback of literal `"=..."` cell contents; broader workbook/formula-text metadata surfaces remain lightly tested. | [batch-3-information-logical.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-3-information-logical.md:1) |
-| batch-4 | `ARABIC` | Partially aligned | debt test added | Validation is very loose: many non-canonical/invalid Roman strings will likely parse instead of `#VALUE!`. | [batch-4-text.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-4-text.md:1) |
 | batch-4 | `CHAR` | Mostly aligned | add strict case | Impl uses JS code units within `1..255`, which maps to Latin-1; for `128..159` Windows-1252 chars MS returns specific glyphs; current engine returns Unicode equivalents which differ for that subrange. | [batch-4-text.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-4-text.md:1) |
 | batch-4 | `CODE` | Diverges | add strict case | Excel docs describe machine charset code; impl returns JS UTF-16 code unit, so non-ASCII / `>255` can differ. | [batch-4-text.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-4-text.md:1) |
 | batch-4 | `CONCATENATE` | Mostly aligned | add strict case | Zero-arg now correctly returns `#VALUE!`. | [batch-4-text.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-4-text.md:1) |

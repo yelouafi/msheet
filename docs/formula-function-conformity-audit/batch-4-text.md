@@ -1,10 +1,10 @@
 # Batch 4 Text Audit
 
-Microsoft Support sources only. Code inspected in `packages/formula-pack-text/src/text.ts`; current coverage checked in `packages/formula-pack-text/src/__tests__`.
+Microsoft Support sources plus local Excel oracle checks where noted. Code inspected in `packages/formula-pack-text/src/text.ts`; current coverage checked in `packages/formula-pack-text/src/__tests__`.
 
 | Function | Impl | Excel Source | Array Semantics | Core Semantics | Edge Cases / Gaps | Current Tests | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| ARABIC | Unary lift; strings only; trims and decodes via permissive subtractive scan | [MS](https://support.microsoft.com/en-us/office/arabic-function-9a8da418-c17b-4ef9-a657-9370a30a674f) | Lifted unary; per-cell errors preserved | Matches docs on case-insensitive text, leading/trailing spaces, `"" -> 0`, negative numerals | Validation is very loose: many non-canonical/invalid Roman strings will likely parse instead of `#VALUE!` | Scalar/localized/invalid + lifted + engine spill/recalc | Partially aligned |
+| ARABIC | Unary lift; strings only; trims and decodes via permissive subtractive scan | [MS](https://support.microsoft.com/en-us/office/arabic-function-9a8da418-c17b-4ef9-a657-9370a30a674f) | Lifted unary; per-cell errors preserved | Matches docs on case-insensitive text, leading/trailing spaces, `"" -> 0`, negative numerals, and inverse behavior for simplified `ROMAN` output such as `IM` | Rejects non-Roman text; no known gap in the audited surface | Scalar/localized/invalid/simplified + lifted + engine spill/recalc | Aligned |
 | CHAR | Unary lift; numeric arg truncated; `String.fromCharCode(code)` | [MS](https://support.microsoft.com/en-gb/office/char-function-bbd249c8-b36e-4a91-8017-1c133f9b837a) | Lifted unary | `1..255` range now enforced; outside range returns `#VALUE!`; uses JS `fromCharCode` for the permitted range | Impl uses JS code units within `1..255`, which maps to Latin-1; for `128..159` Windows-1252 chars MS returns specific glyphs; current engine returns Unicode equivalents which differ for that subrange | Scalar + lifted + engine recalc; 1–255 boundary tests | Mostly aligned |
 | CODE | Unary lift; scalar-to-text coercion; `charCodeAt(0)`; `""` errors | [MS](https://support.microsoft.com/en-gb/office/code-function-c32b692b-2ed0-4a04-bdd9-75640144b928) | Lifted unary | Returns first-character code after coercion | Excel docs describe machine charset code; impl returns JS UTF-16 code unit, so non-ASCII / `>255` can differ | Scalar + lifted + engine recalc | Diverges |
 | CONCATENATE | Shared impl with alias `CONCAT`; flattens arrays row-major; 32,767-char guard; 0-arg now returns `#VALUE!` | [MS](https://support.microsoft.com/en-gb/office/concatenate-function-8f8ae884-2ca8-4f7a-b093-75d702bea31d) | Stays scalar; array/range args flattened; no spill | Joins coerced text and propagates errors; 0-arg guard added | 0-arg now correctly returns `#VALUE!` per MS requirement. Behaves identically to `CONCAT` — true legacy CONCATENATE semantics (no array expansion, ≤255 args, 8,192 char) are not fully preserved. | Scalar + alias + array flatten + 0-arg guard + engine | Mostly aligned |
@@ -37,7 +37,7 @@ Microsoft Support sources only. Code inspected in `packages/formula-pack-text/sr
 
 ## Batch summary
 
-- Batch result after VALUETOTEXT/ARRAYTOTEXT additions: **65/65 tests pass**.
+- Batch result after VALUETOTEXT/ARRAYTOTEXT additions and ARABIC reclassification: package-local text suite is green.
 - `VALUETOTEXT` and `ARRAYTOTEXT` are now implemented and covered by the conformity batch.
 - `TEXTJOIN`, `TEXTBEFORE`, `TEXTAFTER`, `TEXTSPLIT`, `UNICHAR`, and `UNICODE` are now implemented and covered by the conformity batch.
 - `TEXTBEFORE` / `TEXTAFTER` now honor `if_not_found` for missing large `instance_num` requests, and `TEXTSPLIT` now supports multi-row output via `row_delimiter`.
@@ -45,5 +45,4 @@ Microsoft Support sources only. Code inspected in `packages/formula-pack-text/sr
 - Residual caveats remain even though the batch is green:
   - `CODE` still uses JS UTF-16 code units rather than Excel's legacy machine-charset behavior.
   - `LEFT`, `RIGHT`, `MID`, `LEN`, `REPLACE`, `FIND`, and `SEARCH` still count UTF-16 code units rather than Excel CV2 characters.
-  - `ARABIC` validation remains permissive for non-canonical Roman numeral strings.
   - `TEXTSPLIT` still ignores the optional `match_mode` argument, so case-insensitive delimiter matching is not yet covered.
