@@ -40,6 +40,8 @@ export interface AuditContextOptions {
   thousandsSeparator?: string;
   now?: Date;
   cellInputs?: Record<string, string>;
+  filteredRows?: Iterable<number>;
+  hiddenRows?: Iterable<number>;
   currentCell?: {
     row: number;
     col: number;
@@ -126,6 +128,8 @@ function makeContext(
   cells: Record<string, InputScalar> = {},
   options: AuditContextOptions = {},
 ): EvalContext {
+  const filteredRows = new Set(options.filteredRows ?? []);
+  const hiddenRows = new Set(options.hiddenRows ?? []);
   return {
     currentSheet: "Sheet1",
     currentCell: options.currentCell ?? { row: 0, col: 0 },
@@ -146,6 +150,12 @@ function makeContext(
     getCellInput(_sheet: string, row: number, col: number): string | null {
       const key = `${row},${col}`;
       return options.cellInputs?.[key] ?? null;
+    },
+    isRowFiltered(_sheet: string, row: number): boolean {
+      return filteredRows.has(row);
+    },
+    isRowManuallyHidden(_sheet: string, row: number): boolean {
+      return hiddenRows.has(row);
     },
     getRangeValues(
       _sheet: string,

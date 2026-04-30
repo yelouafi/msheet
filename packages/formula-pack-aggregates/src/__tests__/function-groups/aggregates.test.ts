@@ -2,6 +2,7 @@ import { describe, it } from "vitest";
 import { SpreadsheetError } from "@msheet/core/errors";
 import {
   ErrorType,
+  approx,
   dateSerial,
   err,
   runAuditCase,
@@ -164,6 +165,13 @@ const subtotalGrid = [
   [150],
   [23],
 ];
+const subtotalDispatchCells = {
+  "0,0": 1,
+  "1,0": 2,
+  "2,0": 3,
+  "3,0": null,
+  "4,0": "hello",
+};
 
 const aggregateGrid = [
   [new SpreadsheetError(ErrorType.DIV0), 82],
@@ -234,6 +242,8 @@ const usDateContext = {
   locale: "en-US",
   dateOrderPreference: "mdy" as const,
 };
+const frenchDialect = { decimalSeparator: "," };
+const frenchContext = { decimalSeparator: "," };
 
 describe("conformity audit: batch 1 aggregates", () => {
   describe("SUM - Microsoft Support", () => {
@@ -396,5 +406,273 @@ describe("conformity audit: batch 1 aggregates", () => {
       ["multiplies the range and a direct scalar", { formula: "=PRODUCT(A2:A4,2)", grid: productGrid, expected: 4500 }],
       ["ignores referenced text numerals and logicals", { formula: "=PRODUCT(A1:A4)", grid: aggregateCoercionGrid, expected: 20 }],
     ]);
+  });
+
+  describe("runtime regression coverage", () => {
+    runCases([
+      ["sums a simple vertical range", {
+        formula: "=SUM(A1:A3)",
+        cells: { "0,0": 1, "1,0": 2, "2,0": 3 },
+        expected: 6,
+      }],
+      ["resolves localized French SUM with semicolon separators", {
+        formula: "=SOMME(A1;B1;C1)",
+        cells: { "0,0": 1, "0,1": 2, "0,2": 3 },
+        dialect: frenchDialect,
+        context: frenchContext,
+        expected: 6,
+      }],
+      ["accepts decimal commas in localized French SUM calls", {
+        formula: "=SOMME(1,5;2)",
+        dialect: frenchDialect,
+        context: frenchContext,
+        expected: 3.5,
+      }],
+      ["supports the AVG alias over ranges", {
+        formula: "=AVG(A1:A3)",
+        cells: { "0,0": 10, "1,0": 20, "2,0": 30 },
+        expected: 20,
+      }],
+      ["returns min and max over simple ranges", {
+        formula: "=MIN(A1:A3)+MAX(A1:A3)",
+        cells: { "0,0": 5, "1,0": 2, "2,0": 8 },
+        expected: 10,
+      }],
+      ["counts only numeric cells in simple references", {
+        formula: "=COUNT(A1:A3)",
+        cells: { "0,0": 1, "1,0": "hello", "2,0": 3 },
+        expected: 2,
+      }],
+      ["counts any non-empty value, including empty text and errors", {
+        formula: "=COUNTA(A1:A5)",
+        cells: {
+          "0,0": 1,
+          "1,0": null,
+          "2,0": "",
+          "3,0": new SpreadsheetError(ErrorType.REF),
+          "4,0": false,
+        },
+        expected: 4,
+      }],
+      ["counts blank cells and empty text", {
+        formula: "=COUNTBLANK(A1:A4)",
+        cells: {
+          "0,0": null,
+          "1,0": "",
+          "2,0": 0,
+          "3,0": false,
+        },
+        expected: 2,
+      }],
+      ["resolves localized French COUNTBLANK dotted names", {
+        formula: "=NB.VIDE(A1:A3)",
+        cells: { "1,0": "" },
+        dialect: frenchDialect,
+        context: frenchContext,
+        expected: 3,
+      }],
+      ["multiplies numeric values and ignores non-numeric references", {
+        formula: "=PRODUCT(A1:A3, 2)",
+        cells: { "0,0": 3, "1,0": "hello", "2,0": null },
+        expected: 6,
+      }],
+      ["applies single-criteria aggregate functions", {
+        formula: '=SUMIF(A1:A4, ">3", B1:B4)+COUNTIF(A1:A4, ">=3")+AVERAGEIF(B1:B4, ">15")',
+        cells: {
+          "0,0": 1,
+          "1,0": 3,
+          "2,0": 5,
+          "3,0": 7,
+          "0,1": 10,
+          "1,1": 20,
+          "2,1": 30,
+          "3,1": 40,
+        },
+        expected: 103,
+      }],
+      ["criteria functions support wildcards, blanks, and criteria references", {
+        formula: '=COUNTIF(A1:A4, "ap*")+COUNTIF(A1:A4, "")+COUNTIF(A1:A4, C1)+SUMIF(A1:A4, "ap*", B1:B4)',
+        cells: {
+          "0,0": "apples",
+          "1,0": "apricots",
+          "2,0": "bananas",
+          "3,0": null,
+          "0,1": 1,
+          "1,1": 2,
+          "2,1": 3,
+          "3,1": 4,
+          "0,2": "ap*",
+        },
+        expected: 8,
+      }],
+      ["applies multi-criteria aggregate functions", {
+        formula: '=SUMIFS(C1:C4, A1:A4, "A*", B1:B4, "Tom")+COUNTIFS(A1:A4, "A*", B1:B4, "Tom")+AVERAGEIFS(C1:C4, B1:B4, "Tom", C1:C4, ">6")',
+        cells: {
+          "0,0": "Apples",
+          "1,0": "Apples",
+          "2,0": "Bananas",
+          "3,0": "Carrots",
+          "0,1": "Tom",
+          "1,1": "Sarah",
+          "2,1": "Tom",
+          "3,1": "Tom",
+          "0,2": 5,
+          "1,2": 4,
+          "2,2": 22,
+          "3,2": 10,
+        },
+        expected: 22,
+      }],
+      ["aligns optional SUMIF and AVERAGEIF result ranges from their top-left cell", {
+        formula: '=SUMIF(A1:A3, ">1", B1)+AVERAGEIF(A1:A3, ">1", B1)',
+        cells: {
+          "0,0": 1,
+          "1,0": 2,
+          "2,0": 3,
+          "0,1": 10,
+          "1,1": 20,
+          "2,1": 30,
+        },
+        expected: 75,
+      }],
+      ["rejects invalid 100-series SUBTOTAL function numbers", {
+        formula: "=SUBTOTAL(112, A1:A3)",
+        cells: { "0,0": 1, "1,0": 2, "2,0": 3 },
+        expected: err(ErrorType.VALUE),
+      }],
+      ["resolves localized French criteria and aggregate names", {
+        formula: '=SOMME.SI(A1:A3;"po*";B1:B3)+NB.SI(A1:A3;"po*")+MOYENNE.SI(B1:B3;">15")+SOUS.TOTAL(9;B1:B3)+AGREGAT(9;6;B1:B3)',
+        cells: {
+          "0,0": "pommes",
+          "1,0": "poires",
+          "2,0": "pomelos",
+          "0,1": 10,
+          "1,1": 20,
+          "2,1": 30,
+        },
+        dialect: frenchDialect,
+        context: frenchContext,
+        expected: 208,
+      }],
+      ["COUNT counts direct scalar expressions but ignores text and error references", {
+        formula: '=COUNT(TRUE, "1"&"2", 34, A1, A2, A3)',
+        cells: {
+          "0,0": "7",
+          "1,0": 4,
+          "2,0": new SpreadsheetError(ErrorType.NA),
+        },
+        expected: 4,
+      }],
+      ["COUNT ignores direct errors and error values inside references", {
+        formula: "=COUNT(1/0, A1:A3)",
+        cells: {
+          "0,0": new SpreadsheetError(ErrorType.NA),
+          "1,0": 9,
+          "2,0": "4",
+        },
+        expected: 1,
+      }],
+      ["COUNT recognizes direct numeric and temporal text expressions but not referenced text", {
+        formula: '=COUNT("1234.5", "02/01/2024", A1:A2)',
+        cells: {
+          "0,0": "1234.5",
+          "1,0": "02/01/2024",
+        },
+        context: { locale: "en-GB", dateOrderPreference: "browser" },
+        expected: 2,
+      }],
+    ]);
+
+    describe("SUBTOTAL dispatch", () => {
+      runCases([
+        ["dispatches AVERAGE", { formula: "=SUBTOTAL(1, A1:A5)", cells: subtotalDispatchCells, expected: 2 }],
+        ["dispatches COUNT", { formula: "=SUBTOTAL(2, A1:A5)", cells: subtotalDispatchCells, expected: 3 }],
+        ["dispatches COUNTA", { formula: "=SUBTOTAL(3, A1:A5)", cells: subtotalDispatchCells, expected: 4 }],
+        ["dispatches MAX", { formula: "=SUBTOTAL(4, A1:A5)", cells: subtotalDispatchCells, expected: 3 }],
+        ["dispatches MIN", { formula: "=SUBTOTAL(5, A1:A5)", cells: subtotalDispatchCells, expected: 1 }],
+        ["dispatches PRODUCT", { formula: "=SUBTOTAL(6, A1:A5)", cells: subtotalDispatchCells, expected: 6 }],
+        ["dispatches STDEV.S", { formula: "=SUBTOTAL(7, A1:A5)", cells: subtotalDispatchCells, expected: 1 }],
+        ["dispatches STDEV.P", { formula: "=SUBTOTAL(8, A1:A5)", cells: subtotalDispatchCells, expected: approx(Math.sqrt(2 / 3)) }],
+        ["dispatches SUM", { formula: "=SUBTOTAL(9, A1:A5)", cells: subtotalDispatchCells, expected: 6 }],
+        ["dispatches VAR.S", { formula: "=SUBTOTAL(10, A1:A5)", cells: subtotalDispatchCells, expected: 1 }],
+        ["dispatches VAR.P", { formula: "=SUBTOTAL(11, A1:A5)", cells: subtotalDispatchCells, expected: approx(2 / 3) }],
+        ["dispatches 100-series AVERAGE", { formula: "=SUBTOTAL(101, A1:A5)", cells: subtotalDispatchCells, expected: 2 }],
+        ["dispatches 100-series COUNT", { formula: "=SUBTOTAL(102, A1:A5)", cells: subtotalDispatchCells, expected: 3 }],
+        ["dispatches 100-series COUNTA", { formula: "=SUBTOTAL(103, A1:A5)", cells: subtotalDispatchCells, expected: 4 }],
+        ["dispatches 100-series MAX", { formula: "=SUBTOTAL(104, A1:A5)", cells: subtotalDispatchCells, expected: 3 }],
+        ["dispatches 100-series MIN", { formula: "=SUBTOTAL(105, A1:A5)", cells: subtotalDispatchCells, expected: 1 }],
+        ["dispatches 100-series PRODUCT", { formula: "=SUBTOTAL(106, A1:A5)", cells: subtotalDispatchCells, expected: 6 }],
+        ["dispatches 100-series STDEV.S", { formula: "=SUBTOTAL(107, A1:A5)", cells: subtotalDispatchCells, expected: 1 }],
+        ["dispatches 100-series STDEV.P", { formula: "=SUBTOTAL(108, A1:A5)", cells: subtotalDispatchCells, expected: approx(Math.sqrt(2 / 3)) }],
+        ["dispatches 100-series SUM", { formula: "=SUBTOTAL(109, A1:A5)", cells: subtotalDispatchCells, expected: 6 }],
+        ["dispatches 100-series VAR.S", { formula: "=SUBTOTAL(110, A1:A5)", cells: subtotalDispatchCells, expected: 1 }],
+        ["dispatches 100-series VAR.P", { formula: "=SUBTOTAL(111, A1:A5)", cells: subtotalDispatchCells, expected: approx(2 / 3) }],
+      ]);
+    });
+
+    describe("AGGREGATE runtime behavior", () => {
+      runCases([
+        ["can ignore errors for SUM", {
+          formula: "=AGGREGATE(9, 6, A1:A3)",
+          cells: { "0,0": 1, "1,0": new SpreadsheetError(ErrorType.NA), "2,0": 3 },
+          expected: 4,
+        }],
+        ["propagates errors when options do not ignore them", {
+          formula: "=AGGREGATE(9, 4, A1:A3)",
+          cells: { "0,0": 1, "1,0": new SpreadsheetError(ErrorType.NA), "2,0": 3 },
+          expected: err(ErrorType.NA),
+        }],
+        ["ignores nested aggregate formulas when requested", {
+          formula: "=SUBTOTAL(9, A1:A4)+AGGREGATE(9, 0, A1:A4)",
+          cells: { "0,0": 1, "1,0": 2, "2,0": 3, "3,0": 6 },
+          context: { cellInputs: { "3,0": "=SUBTOTAL(9,A1:A3)" } },
+          expected: 12,
+        }],
+        ["includes nested aggregate formulas when options allow them", {
+          formula: "=AGGREGATE(9, 4, A1:A4)",
+          cells: { "0,0": 1, "1,0": 2, "2,0": 3, "3,0": 6 },
+          context: { cellInputs: { "3,0": "=SUBTOTAL(9,A1:A3)" } },
+          expected: 12,
+        }],
+        ["honors filtered and hidden rows for SUBTOTAL and AGGREGATE reference arguments", {
+          formula: "=SUBTOTAL(9, A1:A4)+SUBTOTAL(109, A1:A4)+AGGREGATE(9, 5, A1:A4)+AGGREGATE(15, 5, A1:A4, 2)+AGGREGATE(9, 4, A1:A4)",
+          cells: { "0,0": 1, "1,0": 2, "2,0": 3, "3,0": 4 },
+          context: { filteredRows: [2], hiddenRows: [1] },
+          expected: 31,
+        }],
+      ]);
+
+      const aggregateDispatchCells = {
+        "0,0": 1,
+        "1,0": 2,
+        "2,0": 2,
+        "3,0": 4,
+        "4,0": 5,
+        "5,0": null,
+        "6,0": "hello",
+      };
+
+      runCases([
+        ["dispatches AVERAGE", { formula: "=AGGREGATE(1, 6, A1:A7)", cells: aggregateDispatchCells, expected: 2.8 }],
+        ["dispatches COUNT", { formula: "=AGGREGATE(2, 6, A1:A7)", cells: aggregateDispatchCells, expected: 5 }],
+        ["dispatches COUNTA", { formula: "=AGGREGATE(3, 6, A1:A7)", cells: aggregateDispatchCells, expected: 6 }],
+        ["dispatches MAX", { formula: "=AGGREGATE(4, 6, A1:A7)", cells: aggregateDispatchCells, expected: 5 }],
+        ["dispatches MIN", { formula: "=AGGREGATE(5, 6, A1:A7)", cells: aggregateDispatchCells, expected: 1 }],
+        ["dispatches PRODUCT", { formula: "=AGGREGATE(6, 6, A1:A7)", cells: aggregateDispatchCells, expected: 80 }],
+        ["dispatches STDEV.S", { formula: "=AGGREGATE(7, 6, A1:A7)", cells: aggregateDispatchCells, expected: approx(Math.sqrt(2.7)) }],
+        ["dispatches STDEV.P", { formula: "=AGGREGATE(8, 6, A1:A7)", cells: aggregateDispatchCells, expected: approx(Math.sqrt(2.16)) }],
+        ["dispatches SUM", { formula: "=AGGREGATE(9, 6, A1:A7)", cells: aggregateDispatchCells, expected: 14 }],
+        ["dispatches VAR.S", { formula: "=AGGREGATE(10, 6, A1:A7)", cells: aggregateDispatchCells, expected: 2.7 }],
+        ["dispatches VAR.P", { formula: "=AGGREGATE(11, 6, A1:A7)", cells: aggregateDispatchCells, expected: 2.16 }],
+        ["dispatches MEDIAN", { formula: "=AGGREGATE(12, 6, A1:A7)", cells: aggregateDispatchCells, expected: 2 }],
+        ["dispatches MODE.SNGL", { formula: "=AGGREGATE(13, 6, A1:A7)", cells: aggregateDispatchCells, expected: 2 }],
+        ["dispatches LARGE", { formula: "=AGGREGATE(14, 6, A1:A7, 2)", cells: aggregateDispatchCells, expected: 4 }],
+        ["dispatches SMALL", { formula: "=AGGREGATE(15, 6, A1:A7, 2)", cells: aggregateDispatchCells, expected: 2 }],
+        ["dispatches PERCENTILE.INC", { formula: "=AGGREGATE(16, 6, A1:A7, 0.75)", cells: aggregateDispatchCells, expected: 4 }],
+        ["dispatches QUARTILE.INC", { formula: "=AGGREGATE(17, 6, A1:A7, 3)", cells: aggregateDispatchCells, expected: 4 }],
+        ["dispatches PERCENTILE.EXC", { formula: "=AGGREGATE(18, 6, A1:A7, 0.75)", cells: aggregateDispatchCells, expected: 4.5 }],
+        ["dispatches QUARTILE.EXC", { formula: "=AGGREGATE(19, 6, A1:A7, 3)", cells: aggregateDispatchCells, expected: 4.5 }],
+      ]);
+    });
   });
 });
