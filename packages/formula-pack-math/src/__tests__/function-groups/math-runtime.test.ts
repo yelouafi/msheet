@@ -101,6 +101,7 @@ describe("math runtime regression coverage", () => {
       ["returns #VALUE! for invalid rounding arity", { formula: "=ROUNDUP(1)", expected: err(ErrorType.VALUE) }],
       ["returns #NUM! for invalid combinatorics domains", { formula: "=COMBIN(2,3)", expected: err(ErrorType.NUM) }],
       ["returns #VALUE! for invalid series inputs", { formula: '=SERIESSUM(1,0,2,"oops")', expected: err(ErrorType.VALUE) }],
+      ["returns #NUM! for non-integer RANDBETWEEN bounds", { formula: "=RANDBETWEEN(4.2,4.8)", expected: err(ErrorType.NUM) }],
     ]);
 
     it("produces deterministic random scalar results when randomness is mocked", () => {
