@@ -1,5 +1,5 @@
 {
-  "name": "@msheet/formula-builtin-grid",
+  "name": "@msheet/formula-compat-grid",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -13,8 +13,7 @@
     "build": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@msheet/core": "1.0.0",
-    "@msheet/formula": "1.0.0",
+    "@msheet/formula-pack-array": "1.0.0",
     "@msheet/formula-pack-lookup": "1.0.0",
     "@msheet/formula-pack-reference": "1.0.0"
   },

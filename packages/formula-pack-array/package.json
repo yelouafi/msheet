@@ -5,10 +5,11 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./array": "./src/array.ts",
     "./package.json": "./package.json"
   },
   "dependencies": {
-    "@msheet/formula-builtin-grid": "1.0.0",
+    "@msheet/core": "1.0.0",
     "@msheet/formula": "1.0.0"
   },
   "scripts": {
