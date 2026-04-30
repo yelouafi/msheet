@@ -1,6 +1,5 @@
 import type { CellValue } from "@msheet/core/types";
 import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
-import { isNumericValue } from "@msheet/core/numeric";
 import type { ASTNode } from "./ast";
 import type { EvalContext } from "./eval-context";
 import { getCountArg } from "./function-groups/shared";
@@ -15,6 +14,10 @@ import type {
   FormulaReferenceValue,
   FormulaResult,
 } from "./reference-value";
+import {
+  isBlankValue,
+  toLookupNumber,
+} from "./value-ordering";
 
 export type MatchMode = -1 | 0 | 1;
 export type XMatchMode = -1 | 0 | 1 | 2;
@@ -134,16 +137,6 @@ export function getScalarSearchMode(
   if (isError(raw)) return raw;
   if (raw === -2 || raw === -1 || raw === 1 || raw === 2) return raw;
   return new SpreadsheetError(ErrorType.VALUE);
-}
-
-export function isBlankValue(value: FormulaResult): boolean {
-  return value === null || value === "";
-}
-
-export function toLookupNumber(value: FormulaResult, ctx: EvalContext): number | null {
-  if (typeof value === "number") return value;
-  if (isNumericValue(value)) return ctx.numeric.toApproxNumber(value);
-  return null;
 }
 
 function compileWildcardPattern(pattern: string): RegExp {

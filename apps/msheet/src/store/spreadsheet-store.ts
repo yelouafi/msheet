@@ -31,8 +31,6 @@ import {
   type PersistenceAdapter,
 } from "@msheet/engine/SpreadsheetEngine";
 import { BUILTIN_FORMULA_FUNCTION_PACKS } from "@msheet/engine/formula/builtin-function-pack";
-import { LOOKUP_FORMULA_FUNCTION_PACK } from "@msheet/formula-pack-lookup";
-import { MATH_FORMULA_FUNCTION_PACK } from "@msheet/formula-pack-math";
 import { loadState, debouncedSave } from "./persistence";
 import { loadPersistedDisplayLanguage, savePersistedDisplayLanguage } from "./display-language-persistence";
 import type { DateOrderPreference } from "@msheet/core/temporal";
@@ -522,17 +520,6 @@ interface RuntimeOptions {
   currencySymbol?: string;
 }
 
-const APP_FORMULA_FUNCTION_PACK_OVERRIDES = new Map(
-  [
-    LOOKUP_FORMULA_FUNCTION_PACK,
-    MATH_FORMULA_FUNCTION_PACK,
-  ].map((pack) => [pack.name, pack]),
-);
-
-const APP_FORMULA_FUNCTION_PACKS = BUILTIN_FORMULA_FUNCTION_PACKS.map((pack) => (
-  APP_FORMULA_FUNCTION_PACK_OVERRIDES.get(pack.name) ?? pack
-));
-
 function createRuntime(options: RuntimeOptions) {
   const engine = new SpreadsheetEngine({
     persistence: options.persistence,
@@ -545,7 +532,7 @@ function createRuntime(options: RuntimeOptions) {
     thousandsSeparator: options.thousandsSeparator,
     currencySymbol: options.currencySymbol,
     includeBuiltinFormulaFunctionPacks: false,
-    formulaFunctionPacks: APP_FORMULA_FUNCTION_PACKS,
+    formulaFunctionPacks: BUILTIN_FORMULA_FUNCTION_PACKS,
   });
   const session = new SpreadsheetSession(engine);
   const interaction = new SpreadsheetInteractionController(session);

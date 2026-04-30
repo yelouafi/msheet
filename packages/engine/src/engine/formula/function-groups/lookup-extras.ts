@@ -1,1 +1,1 @@
-export { GRID_EXTRAS_FUNCTIONS as LOOKUP_EXTRAS_FUNCTIONS } from "@msheet/formula-compat-grid";
+export { REFERENCE_EXTRAS_FUNCTIONS as LOOKUP_EXTRAS_FUNCTIONS } from "@msheet/formula-pack-reference";

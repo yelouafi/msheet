@@ -36,7 +36,7 @@ import {
 import {
   isBlankValue,
   toLookupNumber,
-} from "@msheet/formula/lookup-runtime";
+} from "@msheet/formula/value-ordering";
 
 type ArrayLikeProjectionSource = ArrayLikeData | ArrayLikeResultData;
 type SortOrder = -1 | 1;

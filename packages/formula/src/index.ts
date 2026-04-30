@@ -21,3 +21,4 @@ export * from "./function-signature-registry";
 export * from "./reference-value";
 export * from "./tokenizer";
 export * from "./tokens";
+export * from "./value-ordering";
