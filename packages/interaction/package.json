@@ -18,6 +18,7 @@
     "@msheet/session": "1.0.0"
   },
   "devDependencies": {
+    "@msheet/formula-packs-full-preset": "1.0.0",
     "@msheet/workbook": "1.0.0",
     "typescript": "^6.0.2",
     "vitest": "^4.1.3"

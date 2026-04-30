@@ -1,11 +1,29 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { SpreadsheetEngine } from "../SpreadsheetEngine";
-import { SpreadsheetSession } from "../SpreadsheetSession";
+import type { CellValue } from "@msheet/core/types";
+import { isNumericValue, numericToApproxNumber } from "@msheet/core/numeric";
+import { FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
+import { SpreadsheetSession } from "@msheet/session/SpreadsheetSession";
+import { SpreadsheetEngine } from "@msheet/workbook/SpreadsheetEngine";
+import {
+  materializeFormulaResult,
+  type FormulaResult,
+} from "@msheet/workbook/formula/reference-value";
 import { SpreadsheetInteractionController } from "../InteractionController";
-import { unwrapCellValue } from "../../test-utils/cell-values";
+
+function unwrapCellValue(value: CellValue | FormulaResult): string | number | boolean | null | object {
+  const materialized = materializeFormulaResult(value);
+  return isNumericValue(materialized)
+    ? numericToApproxNumber(materialized)
+    : materialized;
+}
 
 function createHarness() {
-  const engine = new SpreadsheetEngine({ persistence: null, rows: 20, cols: 10 });
+  const engine = new SpreadsheetEngine({
+    persistence: null,
+    rows: 20,
+    cols: 10,
+    formulaFunctionPacks: FORMULA_FUNCTION_PACKS,
+  });
   const session = new SpreadsheetSession(engine);
   const controller = new SpreadsheetInteractionController(session);
   return { engine, session, controller };
