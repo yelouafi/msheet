@@ -2,15 +2,15 @@ import type { CellValue } from "@msheet/core/types";
 import type {
   FormulaFunctionDefinition,
   FormulaFunctionParameter,
-} from "../function-definition";
+} from "@msheet/formula/function-definition";
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
-import { coerceToNumeric, coerceScalarToNumeric } from "../coercion";
-import { isArrayLikeValue, type FormulaResult } from "../reference-value";
+import { coerceToNumeric, coerceScalarToNumeric } from "@msheet/formula/coercion";
+import { isArrayLikeValue, type FormulaResult } from "@msheet/formula/reference-value";
 import { isNumericValue } from "@msheet/core/numeric";
 import {
   defineVectorizedFormulaFunction,
   type VectorizedFormulaFunctionArgument,
-} from "../function-runner";
+} from "@msheet/formula/function-runner";
 
 /**
  * Simple Newton-Raphson solver shared by RATE / IRR / XIRR (batch 34) and

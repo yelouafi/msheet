@@ -1,0 +1,25 @@
+{
+  "name": "@msheet/formula-pack-financial",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./financial": "./src/financial.ts",
+    "./financial-depreciation": "./src/financial-depreciation.ts",
+    "./financial-tvm-follow-ons": "./src/financial-tvm-follow-ons.ts",
+    "./finance-coupon-schedule": "./src/finance-coupon-schedule.ts",
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@msheet/core": "1.0.0",
+    "@msheet/formula": "1.0.0",
+    "@msheet/formula-pack-date": "1.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.2"
+  }
+}

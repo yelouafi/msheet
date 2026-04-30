@@ -6,6 +6,7 @@ import * as conversionPackModule from "@msheet/formula-pack-conversion";
 import * as databasePackModule from "@msheet/formula-pack-database";
 import * as datePackModule from "@msheet/formula-pack-date";
 import * as engineeringPackModule from "@msheet/formula-pack-engineering";
+import * as financialPackModule from "@msheet/formula-pack-financial";
 import * as informationPackModule from "@msheet/formula-pack-information";
 import * as logicalPackModule from "@msheet/formula-pack-logical";
 import * as lookupPackModule from "@msheet/formula-pack-lookup";
@@ -28,6 +29,7 @@ const EXTRACTED_BUILTIN_PACK_NAMES = [
   "builtin-database",
   "builtin-date",
   "builtin-engineering",
+  "builtin-financial",
   "builtin-information",
   "builtin-logical",
   "builtin-lookup",
@@ -74,6 +76,7 @@ describe("builtin function packs", () => {
     expect(Object.keys(databasePackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(datePackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(engineeringPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
+    expect(Object.keys(financialPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(informationPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(logicalPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(lookupPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
@@ -103,6 +106,16 @@ describe("builtin function packs", () => {
       expectPackLocaleAndSignatureCoverage(packName);
     },
   );
+
+  it("provides French display names for every financial function", () => {
+    const pack = getBuiltinPack("builtin-financial");
+    const bundle = pack.localeBundles?.find((entry) => entry.locale === "fr");
+    expect(bundle).toBeDefined();
+
+    for (const definition of pack.functions ?? []) {
+      expect(bundle?.functions[definition.id]?.displayName).toBeTruthy();
+    }
+  });
 
   it("keeps aggregate pack locale and signature metadata self-contained", () => {
     expectPackLocaleAndSignatureCoverage("builtin-aggregates");

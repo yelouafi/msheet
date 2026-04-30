@@ -17,6 +17,7 @@
     "@msheet/formula-pack-database": "1.0.0",
     "@msheet/formula-pack-date": "1.0.0",
     "@msheet/formula-pack-engineering": "1.0.0",
+    "@msheet/formula-pack-financial": "1.0.0",
     "@msheet/formula-pack-formatting": "1.0.0",
     "@msheet/formula-pack-information": "1.0.0",
     "@msheet/formula-pack-lookup": "1.0.0",
