@@ -32,6 +32,19 @@ const uiImports = [
 
 const sourceRules = [
   {
+    name: "@msheet/formula",
+    root: "packages/formula/src",
+    forbiddenImports: [
+      "@msheet/workbook",
+      "@msheet/session",
+      "@msheet/interaction",
+      "@msheet/conditional-formatting",
+      "@msheet/engine",
+      ...uiImports,
+    ],
+    forbiddenText: browserGlobalPatterns,
+  },
+  {
     name: "@msheet/workbook",
     root: "packages/workbook/src",
     forbiddenImports: [
@@ -76,6 +89,18 @@ const sourceRules = [
 ];
 
 const manifestRules = [
+  {
+    name: "@msheet/formula",
+    manifest: "packages/formula/package.json",
+    forbiddenDependencies: [
+      "@msheet/workbook",
+      "@msheet/session",
+      "@msheet/interaction",
+      "@msheet/conditional-formatting",
+      "@msheet/engine",
+      ...uiImports,
+    ],
+  },
   {
     name: "@msheet/workbook",
     manifest: "packages/workbook/package.json",

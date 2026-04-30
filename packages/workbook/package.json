@@ -11,13 +11,14 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run src/__tests__"
+    "test": "vitest run src/__tests__ src/formula/__tests__"
   },
   "dependencies": {
     "@msheet/core": "1.0.0",
     "@msheet/formula": "1.0.0"
   },
   "devDependencies": {
+    "@msheet/formula-packs-full-preset": "1.0.0",
     "typescript": "^6.0.2",
     "vitest": "^4.1.3"
   }

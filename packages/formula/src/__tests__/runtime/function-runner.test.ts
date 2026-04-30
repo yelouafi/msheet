@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ASTNode } from "../../ast";
 import { parse } from "../../parser";
 import { tokenize } from "../../tokenizer";
-import type { EvalContext } from "../../evaluator";
+import type { EvalContext } from "../../eval-context";
 import {
   createVectorizedFunctionImplementation,
   defineCollectedVectorizedFormulaFunction,
@@ -12,7 +12,8 @@ import { createArrayValue, isArrayValue, type FormulaResult } from "../../refere
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
 import type { CellValue } from "@msheet/core/types";
 import { numberBackend } from "@msheet/core/numeric";
-import { unwrapCellValue } from "../../../../test-utils/cell-values";
+import { unwrapCellValue } from "../helpers/cell-values";
+import { TEST_FORMULA_FUNCTION_REGISTRY } from "../helpers/function-registry";
 
 function makeContext(): EvalContext {
   return {
@@ -25,7 +26,9 @@ function makeContext(): EvalContext {
 }
 
 function parseNode(source: string): ASTNode {
-  return parse(tokenize(source));
+  return parse(tokenize(source), {
+    functionRegistry: TEST_FORMULA_FUNCTION_REGISTRY,
+  });
 }
 
 function numeric(value: number): CellValue {

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
 import { numberBackend } from "@msheet/core/numeric";
-import { unwrapCellValue } from "../../../../test-utils/cell-values";
+import { unwrapCellValue } from "../helpers/cell-values";
 import {
   createLiftedArrayValue,
   getLiftedElement,

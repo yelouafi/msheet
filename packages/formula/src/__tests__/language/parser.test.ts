@@ -4,9 +4,12 @@ import { tokenize } from "../../tokenizer";
 import { parse } from "../../parser";
 import type { ASTNode } from "../../ast";
 import { ErrorType } from "@msheet/core/errors";
+import { TEST_FORMULA_FUNCTION_REGISTRY } from "../helpers/function-registry";
 
 function parseFormula(input: string, options: FormulaDialectOptions = {}): ASTNode {
-  return parse(tokenize(input, options));
+  return parse(tokenize(input, options), {
+    functionRegistry: TEST_FORMULA_FUNCTION_REGISTRY,
+  });
 }
 
 describe("parser", () => {
