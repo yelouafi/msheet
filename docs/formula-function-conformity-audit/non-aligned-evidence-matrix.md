@@ -6,7 +6,7 @@ Generated: 2026-04-19
 
 - This matrix turns every non-`Aligned` implemented-function audit row into a concrete harness action.
 - Expected behavior is still Excel (or the explicitly documented alternate baseline), never current engine behavior.
-- `xfail(n)` means the row already has `n` Excel-expected repro(s) in the owning pack, for example [`known-failures.test.ts`](/Users/yelouafi/cod/demos/msheet/packages/formula-pack-reference/src/__tests__/parity/known-failures.test.ts:1).
+- `xfail(n)` means the row has Excel-expected repros tracked as quarantined failures. As gaps are fixed, those repros move into the normal owning-pack suite.
 - `add strict case` means the gap is documented, but the batch harness still needs a dedicated deterministic Excel-contract test for it.
 - `debt test added` means a dedicated Excel-contract repro was added during audit work. As gaps are fixed or reclassified, those cases may move into the normal owning-pack suite.
 - `needs oracle` means we should verify exact Excel truth first, then add the strict case.
@@ -14,9 +14,9 @@ Generated: 2026-04-19
 
 ## Summary
 
-- Non-aligned rows: **137**
-- Status totals: **121 Mostly aligned**, **7 Partially aligned**, **5 Diverges**, **4 Needs deeper verification**
-- Harness action totals: **111 add strict case**, **11 debt test added**, **9 quarantined xfail rows** covering **11 tests**, **4 need oracle**, **2 need metadata**
+- Non-aligned rows: **136**
+- Status totals: **121 Mostly aligned**, **6 Partially aligned**, **5 Diverges**, **4 Needs deeper verification**
+- Harness action totals: **111 add strict case**, **11 debt test added**, **8 quarantined xfail rows** covering **10 tests**, **4 need oracle**, **2 need metadata**
 
 ## Matrix
 
@@ -98,7 +98,6 @@ Generated: 2026-04-19
 | batch-4 | `TEXTSPLIT` | Mostly aligned | xfail(1) | `match_mode` is still not implemented, and the current audit only exercises a narrow slice of the full delimiter/options surface. | [batch-4-text.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-4-text.md:1) |
 | batch-4 | `UNICHAR` | Mostly aligned | add strict case | Error-code behavior around invalid surrogate code points is implemented but still only lightly tested. | [batch-4-text.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-4-text.md:1) |
 | batch-4 | `UNICODE` | Mostly aligned | add strict case | Lone-surrogate and malformed-sequence handling is implemented but still only lightly tested in the audit suite. | [batch-4-text.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-4-text.md:1) |
-| batch-5 | `CHOOSE` | Partially aligned | xfail(1) | MS documents `index_num` as an array (broadcasts across multiple indices); impl still only accepts a scalar `index_num`, so the array-selector form is unsupported. | [batch-5-lookup-arrays.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-5-lookup-arrays.md:1) |
 | batch-5 | `ROW` | Mostly aligned | add strict case | Single-cell case still scalarizes to top-left row as before; multi-cell spill now works. | [batch-5-lookup-arrays.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-5-lookup-arrays.md:1) |
 | batch-5 | `COLUMN` | Mostly aligned | add strict case | Single-cell case still scalarizes to leftmost column as before; multi-cell spill now works. | [batch-5-lookup-arrays.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-5-lookup-arrays.md:1) |
 | batch-5 | `INDEX` | Mostly aligned | add strict case | No array-form over array constants; no fourth `area_num`. | [batch-5-lookup-arrays.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-5-lookup-arrays.md:1) |

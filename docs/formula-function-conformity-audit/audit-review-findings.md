@@ -4,7 +4,7 @@ Reviewed: 2026-04-18. Ten parallel sub-audits cross-checked every batch doc, its
 
 This is a review of the review. It does not redo the function-level audits; it corrects and extends them.
 
-Status note: this file is now a historical review ledger, not the source of truth for current remediation status. Several findings recorded below have since been resolved in code and tests, including `ISREF`, `ISFORMULA`, `ERROR.TYPE`, `TEXTJOIN`, `TEXTBEFORE`, `TEXTAFTER`, `TEXTSPLIT`, `UNICHAR`, `UNICODE`, `VALUETOTEXT`, `ARRAYTOTEXT`, `OFFSET`, `INDIRECT`, `RANDARRAY`, `EXPAND`, `ADDRESS`, `MUNIT`, `TRIMRANGE`, `NUMBERVALUE`, the engineering base-conversion family, the engineering bitwise/step family, the statistics-core batch (`AVERAGEA`, `MAXA`, `MINA`, `MAXIFS`, `MINIFS`, `MEDIAN`, `LARGE`, `SMALL`, `MODE`, `MODE.SNGL`, `RANK`, `RANK.EQ`, `RANK.AVG`, `SUMPRODUCT`, `PERCENTOF`), the later easy-win batches 13-18 (`TEXT`, `DOLLAR`, `FIXED`, the regression/descriptive/percentile statistics families, `ERF*`, `ERFC*`, `GAMMALN*`, and the financial foundations batch), the newer statistical follow-ons `FORECAST.ETS*` and `CONFIDENCE.T`, the BITLSHIFT/BITRSHIFT shift-boundary review finding, strict-mode `VALUETOTEXT` error propagation, TRIMRANGE optional trim flags plus all-blank `#REF!`, `RANK` / `RANK.AVG` optional-order error propagation, direct-call `LAMBDA(...)(...)`, `CHOOSE` range-endpoint parsing, `PERMUT`, `PERMUTATIONA`, and the `CEILING(-5,2)` audit-contract case. Use the per-batch docs plus [FORMULA_GAP_REPORT.md](/Users/yelouafi/cod/demos/msheet/FORMULA_GAP_REPORT.md) for the current branch state.
+Status note: this file is now a historical review ledger, not the source of truth for current remediation status. Several findings recorded below have since been resolved in code and tests, including `ISREF`, `ISFORMULA`, `ERROR.TYPE`, `TEXTJOIN`, `TEXTBEFORE`, `TEXTAFTER`, `TEXTSPLIT`, `UNICHAR`, `UNICODE`, `VALUETOTEXT`, `ARRAYTOTEXT`, `OFFSET`, `INDIRECT`, `RANDARRAY`, `EXPAND`, `ADDRESS`, `MUNIT`, `TRIMRANGE`, `NUMBERVALUE`, the engineering base-conversion family, the engineering bitwise/step family, the statistics-core batch (`AVERAGEA`, `MAXA`, `MINA`, `MAXIFS`, `MINIFS`, `MEDIAN`, `LARGE`, `SMALL`, `MODE`, `MODE.SNGL`, `RANK`, `RANK.EQ`, `RANK.AVG`, `SUMPRODUCT`, `PERCENTOF`), the later easy-win batches 13-18 (`TEXT`, `DOLLAR`, `FIXED`, the regression/descriptive/percentile statistics families, `ERF*`, `ERFC*`, `GAMMALN*`, and the financial foundations batch), the newer statistical follow-ons `FORECAST.ETS*` and `CONFIDENCE.T`, the BITLSHIFT/BITRSHIFT shift-boundary review finding, strict-mode `VALUETOTEXT` error propagation, TRIMRANGE optional trim flags plus all-blank `#REF!`, `RANK` / `RANK.AVG` optional-order error propagation, direct-call `LAMBDA(...)(...)`, `CHOOSE` range-endpoint parsing and array-selector support, `PERMUT`, `PERMUTATIONA`, and the `CEILING(-5,2)` audit-contract case. Use the per-batch docs plus [FORMULA_GAP_REPORT.md](/Users/yelouafi/cod/demos/msheet/FORMULA_GAP_REPORT.md) for the current branch state.
 
 ## Cross-cutting harness / infrastructure issues
 
@@ -66,7 +66,7 @@ These affect the conformity suite as a whole and mask or invalidate findings acr
 
 ### Batch 5 — Lookup / Dynamic Arrays
 - **`OFFSET`, `INDIRECT`, `RANDARRAY`, `EXPAND` are not implemented.** Doc omits them; add `Not implemented` rows. These are core Lookup / Dynamic Array functions in the batch's scope.
-- **`CHOOSE`: `Mostly aligned` → `Partially aligned`.** MS documents `index_num` as an array (broadcast), which the impl does not support.
+- **`CHOOSE`: `Mostly aligned` → `Partially aligned`.** Historical finding; array-valued `index_num` broadcast is now implemented in the reference pack.
 - **Tokenizer rejects `{1,3}` array-literal** — CHOOSEROWS test throws rather than returning `#VALUE!`. Same root cause as the Batch 2 array-constant gap.
 - Missing tests: `SORTBY` multi-key, `UNIQUE exactly_once`, `FILTER if_empty`, `CHOOSECOLS` negative selector, `WRAPROWS` default-pad `#N/A`, `SEQUENCE` explicit-start-and-step.
 
@@ -110,7 +110,7 @@ Ordered by leverage:
 3. **Fix `CONCATENATE` 8192 test** (it asserts the wrong behavior).
 4. **Fix `ODD(0)` bug** — one-line fix in `roundAwayToParity`.
 5. **Add `Not implemented` rows** for `TEXTJOIN` / `TEXTBEFORE` / `TEXTAFTER` / `TEXTSPLIT` / `UNICHAR` / `UNICODE` (Batch 4), `OFFSET` / `INDIRECT` / `RANDARRAY` / `EXPAND` (Batch 5), `ISREF` / `ISFORMULA` / `ERROR.TYPE` (Batch 3), `PERMUT` / `PERMUTATIONA` (Batch 8), `INT` / `TRUNC` / `LN` into their batch tables.
-6. **Correct status downgrades:** `ISLOGICAL`/`ISNONTEXT` → `Diverges`; `CHOOSE` → `Partially aligned`; `WEEKDAY` → `Partially aligned`; `EPOCHTODATE` relabel away from `Diverges`.
+6. **Correct status downgrades:** `ISLOGICAL`/`ISNONTEXT` → `Diverges`; historical `CHOOSE` downgrade is now resolved; `WEEKDAY` → `Partially aligned`; `EPOCHTODATE` relabel away from `Diverges`.
 7. **Add coverage-gate test** that every documented function has at least one `it` in its batch test file (would have caught the MOD / QUOTIENT / ATAN2 `#DIV/0!` and the `#NUM!` trig claims).
 8. **Change `approx` to relative-error** and `dateOrderPreference` default to `"mdy"`.
 9. **Minimal CI workflow** running `test:formula:conformity` on PRs.

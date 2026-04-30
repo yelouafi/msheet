@@ -1,6 +1,6 @@
 | Function | Impl | Excel Source | Array Semantics | Core Semantics | Edge Cases / Gaps | Current Tests | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| CHOOSE | `lookup.ts:1275-1290` plus parser/evaluator reference-range support | [MS](https://support.microsoft.com/en-us/office/choose-function-fc5c184f-cb62-4ec7-a46e-38653b98f5bc) | Scalar `index_num`; selected range/ref can flow downstream as reference. | Truncates fractional index; `#VALUE!` for out-of-range; direct range refs and range-endpoint forms now work with `SUM`/`ROW`. | MS documents `index_num` as an array (broadcasts across multiple indices); impl still only accepts a scalar `index_num`, so the array-selector form is unsupported. | Evaluator basic + downstream ref use; engine end-to-end ref-return flow; conformity `A2:CHOOSE(...)` case | Partially aligned |
+| CHOOSE | `packages/formula-pack-reference/src/reference.ts` plus parser/evaluator reference-range support | [MS](https://support.microsoft.com/en-us/office/choose-function-fc5c184f-cb62-4ec7-a46e-38653b98f5bc) | Scalar `index_num` preserves selected refs; array-valued `index_num` materializes a composed array from selected scalar/range choices. | Truncates fractional index; `#VALUE!` for out-of-range; direct range refs and range-endpoint forms work with `SUM`/`ROW`; `{1,2}` selectors work for scalar and range choices. | No known gap in the audited surface. | Evaluator basic + downstream ref use + array selector + range-choice composition; engine end-to-end ref-return flow; conformity `A2:CHOOSE(...)` case | Aligned |
 | ROW | `lookup.ts:1293-1308` | [MS](https://support.microsoft.com/en-us/office/row-function-3a63b74a-c4d0-4093-b49a-e76eb49a6d8d) | Multi-cell refs now spill row numbers as a vertical array. | Omitted arg uses current cell; refs and reference-returning formulas work; array-spill for multi-cell refs now implemented. | Single-cell case still scalarizes to top-left row as before; multi-cell spill now works. | Evaluator basics incl. `ROW()` and ref-return `CHOOSE`; array-spill tests. | Mostly aligned |
 | ROWS | `lookup.ts:1311-1322` | [MS](https://support.microsoft.com/en-gb/office/rows-function-b592593e-3fc2-47f2-bec1-bda493811597) | Counts height of refs and computed arrays. | Works with ranges and downstream array shapers. | No explicit test for array constants; otherwise matches doc surface. | Evaluator basic + downstream shape checks via `TAKE`/`CHOOSEROWS`; indirect engine coverage. | Aligned |
 | COLUMN | `lookup.ts:1325-1340` | [MS](https://support.microsoft.com/en-us/office/column-function-44e8c754-711c-4df3-9da4-47a55042554b) | Multi-cell refs now spill column numbers as a horizontal array. | Omitted arg uses current cell; refs/reference-returning formulas work; array-spill for multi-cell refs now implemented. | Single-cell case still scalarizes to leftmost column as before; multi-cell spill now works. | Evaluator basics only; array-spill tests. | Mostly aligned |
@@ -39,12 +39,11 @@
 
 ## Batch summary
 
-- Batch result after the lookup/array remediation pass: **45/45 tests pass**.
+- Batch result after the lookup/array remediation pass and CHOOSE array-selector fix: reference-pack suite is green.
 - `OFFSET`, `INDIRECT`, `RANDARRAY`, and `EXPAND` are now implemented and covered in the conformity batch.
-- `CHOOSE` range-endpoint forms such as `A2:CHOOSE(...)` are now supported; the remaining `CHOOSE` gap is the Excel array-selector form for `index_num`.
+- `CHOOSE` range-endpoint forms such as `A2:CHOOSE(...)` and array-valued `index_num` selectors such as `{1,2}` are now supported.
 - `INDEX`, `FILTER`, `CHOOSEROWS`, `ROW`/`COLUMN`, `TOCOL`/`TOROW`, `HSTACK`, and `UNIQUE` all retain their earlier remediation upgrades and stay green.
 - Residual caveats remain even though the batch is green:
   - `INDIRECT` still only supports A1-style references; `FALSE`/R1C1 mode is not implemented.
   - `RANDARRAY` and `EXPAND` still have relatively light coverage around extreme-dimension/error-contract cases.
-  - `CHOOSE` still does not support Excel's array-valued `index_num` broadcast form.
 - Engine-wide tokenizer support for `{a,b;c,d}` array constants remains in place, and the related `CHOOSEROWS` selector form continues to evaluate correctly.

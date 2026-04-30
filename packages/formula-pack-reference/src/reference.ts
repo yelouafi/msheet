@@ -1,4 +1,5 @@
 import type { CellValue } from "@msheet/core/types";
+import type { ASTNode } from "@msheet/formula/ast";
 import type { EvalContext } from "@msheet/formula/eval-context";
 import type { FormulaFunctionDefinition } from "@msheet/formula/function-definition";
 import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
@@ -28,7 +29,130 @@ import {
   getArrayLikeScalarValue,
   isArrayLikeValue,
   isReferenceValue,
+  type FormulaArrayValue,
+  type FormulaReferenceValue,
+  type FormulaResult,
 } from "@msheet/formula/reference-value";
+
+type EvaluateFn = (node: ASTNode, ctx: EvalContext) => FormulaResult;
+type ChooseIndexValue = FormulaArrayValue | FormulaReferenceValue;
+
+interface ChooseResultBlock {
+  height: number;
+  width: number;
+  values: CellValue[][];
+}
+
+function getChooseIndex(
+  value: FormulaResult,
+  choiceCount: number,
+  ctx: EvalContext,
+): number | SpreadsheetError {
+  const index = getCountArg(value, ctx);
+  if (isError(index)) return index;
+  if (index < 1 || index > choiceCount) return new SpreadsheetError(ErrorType.VALUE);
+  return index;
+}
+
+function evaluateChooseChoice(
+  arg: ASTNode,
+  ctx: EvalContext,
+  evaluate: EvaluateFn,
+): FormulaResult {
+  const ref = resolveReferenceData(arg, ctx);
+  return isError(ref) ? evaluate(arg, ctx) : ref;
+}
+
+function toChooseResultBlock(result: FormulaResult): ChooseResultBlock {
+  if (isArrayLikeValue(result)) {
+    return {
+      height: result.height,
+      width: result.width,
+      values: result.values,
+    };
+  }
+  return {
+    height: 1,
+    width: 1,
+    values: [[result]],
+  };
+}
+
+function createErrorBlock(
+  height: number,
+  width: number,
+  error: SpreadsheetError,
+): ChooseResultBlock {
+  return {
+    height,
+    width,
+    values: Array.from({ length: height }, () =>
+      Array.from({ length: width }, () => error),
+    ),
+  };
+}
+
+function chooseWithArrayIndex(
+  indexValue: ChooseIndexValue,
+  args: ASTNode[],
+  ctx: EvalContext,
+  evaluate: EvaluateFn,
+): FormulaResult {
+  const choiceCount = args.length - 1;
+  const selected = new Map<number, FormulaResult>();
+  const blocks: Array<Array<ChooseResultBlock | SpreadsheetError>> = [];
+  let blockHeight = 1;
+  let blockWidth = 1;
+  let hasBlockShape = false;
+
+  for (let row = 0; row < indexValue.height; row += 1) {
+    const outputRow: Array<ChooseResultBlock | SpreadsheetError> = [];
+    for (let col = 0; col < indexValue.width; col += 1) {
+      const index = getChooseIndex(indexValue.values[row]?.[col] ?? null, choiceCount, ctx);
+      if (isError(index)) {
+        outputRow.push(index);
+        continue;
+      }
+
+      let result = selected.get(index);
+      if (result === undefined) {
+        result = evaluateChooseChoice(args[index], ctx, evaluate);
+        selected.set(index, result);
+      }
+
+      if (isError(result)) {
+        outputRow.push(result);
+        continue;
+      }
+
+      const block = toChooseResultBlock(result);
+      if (!hasBlockShape) {
+        blockHeight = block.height;
+        blockWidth = block.width;
+        hasBlockShape = true;
+      } else if (block.height !== blockHeight || block.width !== blockWidth) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+      outputRow.push(block);
+    }
+    blocks.push(outputRow);
+  }
+
+  return createArrayValue({
+    height: indexValue.height * blockHeight,
+    width: indexValue.width * blockWidth,
+    values: blocks.flatMap((rowBlocks) =>
+      Array.from({ length: blockHeight }, (_, blockRow) =>
+        rowBlocks.flatMap((blockOrError) => {
+          const block = isError(blockOrError)
+            ? createErrorBlock(blockHeight, blockWidth, blockOrError)
+            : blockOrError;
+          return block.values[blockRow] ?? [];
+        }),
+      ),
+    ),
+  });
+}
 
 export const REFERENCE_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
@@ -37,12 +161,15 @@ export const REFERENCE_FUNCTIONS: FormulaFunctionDefinition[] = [
     category: "reference",
     impl: (args, ctx, evaluate) => {
       if (args.length < 2) return new SpreadsheetError(ErrorType.VALUE);
-      const index = getCountArg(evaluate(args[0], ctx), ctx);
+      const indexValue = evaluate(args[0], ctx);
+      if (isError(indexValue)) return indexValue;
+      if (isArrayLikeValue(indexValue)) {
+        return chooseWithArrayIndex(indexValue, args, ctx, evaluate);
+      }
+
+      const index = getChooseIndex(indexValue, args.length - 1, ctx);
       if (isError(index)) return index;
-      if (index < 1 || index >= args.length) return new SpreadsheetError(ErrorType.VALUE);
-      const ref = resolveReferenceData(args[index], ctx);
-      if (!isError(ref)) return ref as unknown as CellValue;
-      return evaluate(args[index], ctx);
+      return evaluateChooseChoice(args[index], ctx, evaluate);
     },
   },
   {

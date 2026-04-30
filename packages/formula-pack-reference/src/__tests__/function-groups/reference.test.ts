@@ -125,6 +125,22 @@ describe("conformity audit: batch 5 lookup and arrays (reference)", () => {
           "returns a reference that can be consumed by SUM",
           { formula: "=SUM(A2:CHOOSE(2,A3,A4,A5))", grid: chooseGrid, expected: 80 },
         ],
+        [
+          "broadcasts an array-valued index_num over scalar choices",
+          { formula: '=CHOOSE({1,2},"a","b")', expected: matrix([["a", "b"]]) },
+        ],
+        [
+          "returns the width of an array-valued index_num result",
+          { formula: '=COLUMNS(CHOOSE({1,2},"a","b"))', expected: 2 },
+        ],
+        [
+          "combines range choices selected by a horizontal index array",
+          {
+            formula: "=CHOOSE({1,2},A1:A2,B1:B2)",
+            cells: { "0,0": 1, "1,0": 2, "0,1": 10, "1,1": 20 },
+            expected: matrix([[1, 10], [2, 20]]),
+          },
+        ],
       ]);
     });
 
