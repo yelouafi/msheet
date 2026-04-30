@@ -1,0 +1,240 @@
+import fs from "node:fs";
+import path from "node:path";
+
+const repoRoot = process.cwd();
+
+const IMPORT_RE = /\b(?:import|export)\s+(?:type\s+)?(?:[^'"]*?\s+from\s*)?["']([^"']+)["']|import\s*\(\s*["']([^"']+)["']\s*\)|require\s*\(\s*["']([^"']+)["']\s*\)/g;
+const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts"]);
+const IGNORED_DIRS = new Set(["__tests__", "node_modules", "dist"]);
+
+const browserGlobalPatterns = [
+  {
+    name: "browser global",
+    pattern: /\b(?:navigator|localStorage|sessionStorage)\s*\.|\bwindow\s*\.\s*(?:addEventListener|removeEventListener|document|location|navigator|innerWidth|innerHeight|requestAnimationFrame|cancelAnimationFrame|localStorage|sessionStorage)/,
+  },
+  {
+    name: "document DOM API",
+    pattern: /\bdocument\s*\.\s*(?:addEventListener|body|createElement|querySelector|getElementById)/,
+  },
+  {
+    name: "DOM event/type",
+    pattern: /\b(?:HTMLElement|MouseEvent|KeyboardEvent|PointerEvent|ClipboardEvent)\b/,
+  },
+];
+
+const uiImports = [
+  "react",
+  "react-dom",
+  "zustand",
+  "@msheet/app",
+  "@tabler/icons-react",
+];
+
+const sourceRules = [
+  {
+    name: "@msheet/workbook",
+    root: "packages/workbook/src",
+    forbiddenImports: [
+      "@msheet/session",
+      "@msheet/interaction",
+      "@msheet/conditional-formatting",
+      "@msheet/engine",
+      ...uiImports,
+    ],
+    forbiddenText: browserGlobalPatterns,
+  },
+  {
+    name: "@msheet/session",
+    root: "packages/session/src",
+    forbiddenImports: [
+      "@msheet/interaction",
+      "@msheet/conditional-formatting",
+      "@msheet/engine",
+      ...uiImports,
+    ],
+  },
+  {
+    name: "@msheet/interaction",
+    root: "packages/interaction/src",
+    forbiddenImports: [
+      "@msheet/conditional-formatting",
+      "@msheet/engine",
+      ...uiImports,
+    ],
+  },
+  {
+    name: "@msheet/conditional-formatting",
+    root: "packages/conditional-formatting/src",
+    forbiddenImports: [
+      "@msheet/workbook",
+      "@msheet/session",
+      "@msheet/interaction",
+      "@msheet/engine",
+      ...uiImports,
+    ],
+  },
+];
+
+const manifestRules = [
+  {
+    name: "@msheet/workbook",
+    manifest: "packages/workbook/package.json",
+    forbiddenDependencies: [
+      "@msheet/session",
+      "@msheet/interaction",
+      "@msheet/conditional-formatting",
+      "@msheet/engine",
+      ...uiImports,
+    ],
+  },
+  {
+    name: "@msheet/session",
+    manifest: "packages/session/package.json",
+    forbiddenDependencies: [
+      "@msheet/interaction",
+      "@msheet/conditional-formatting",
+      "@msheet/engine",
+      ...uiImports,
+    ],
+  },
+  {
+    name: "@msheet/interaction",
+    manifest: "packages/interaction/package.json",
+    forbiddenDependencies: [
+      "@msheet/conditional-formatting",
+      "@msheet/engine",
+      ...uiImports,
+    ],
+  },
+  {
+    name: "@msheet/conditional-formatting",
+    manifest: "packages/conditional-formatting/package.json",
+    forbiddenDependencies: [
+      "@msheet/workbook",
+      "@msheet/session",
+      "@msheet/interaction",
+      "@msheet/engine",
+      ...uiImports,
+    ],
+  },
+];
+
+function repoPath(...parts) {
+  return path.join(repoRoot, ...parts);
+}
+
+function relativeRepoPath(filePath) {
+  return path.relative(repoRoot, filePath).split(path.sep).join("/");
+}
+
+function isInside(child, parent) {
+  const relative = path.relative(parent, child);
+  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+}
+
+function collectSourceFiles(root) {
+  const files = [];
+
+  function walk(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        if (!IGNORED_DIRS.has(entry.name)) {
+          walk(path.join(dir, entry.name));
+        }
+        continue;
+      }
+
+      if (entry.isFile() && SOURCE_EXTENSIONS.has(path.extname(entry.name))) {
+        files.push(path.join(dir, entry.name));
+      }
+    }
+  }
+
+  walk(root);
+  return files;
+}
+
+function matchesSpecifier(specifier, forbidden) {
+  return specifier === forbidden || specifier.startsWith(`${forbidden}/`);
+}
+
+function extractImports(source) {
+  const specifiers = [];
+  IMPORT_RE.lastIndex = 0;
+
+  let match;
+  while ((match = IMPORT_RE.exec(source)) !== null) {
+    const specifier = match[1] ?? match[2] ?? match[3];
+    if (specifier) specifiers.push(specifier);
+  }
+
+  return specifiers;
+}
+
+function checkSourceRule(rule, issues) {
+  const root = repoPath(rule.root);
+  for (const file of collectSourceFiles(root)) {
+    const source = fs.readFileSync(file, "utf8");
+    for (const specifier of extractImports(source)) {
+      for (const forbidden of rule.forbiddenImports) {
+        if (matchesSpecifier(specifier, forbidden)) {
+          issues.push(
+            `${relativeRepoPath(file)} imports "${specifier}", but ${rule.name} must not depend on "${forbidden}".`,
+          );
+        }
+      }
+
+      if (specifier.startsWith(".")) {
+        const resolved = path.resolve(path.dirname(file), specifier);
+        if (!isInside(resolved, root)) {
+          issues.push(
+            `${relativeRepoPath(file)} imports "${specifier}", which escapes ${rule.root}.`,
+          );
+        }
+      }
+    }
+
+    for (const textRule of rule.forbiddenText ?? []) {
+      if (textRule.pattern.test(source)) {
+        issues.push(
+          `${relativeRepoPath(file)} references ${textRule.name}, which is outside ${rule.name}'s headless boundary.`,
+        );
+      }
+    }
+  }
+}
+
+function checkManifestRule(rule, issues) {
+  const manifestPath = repoPath(rule.manifest);
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  const sections = ["dependencies", "peerDependencies", "optionalDependencies"];
+
+  for (const section of sections) {
+    const dependencies = manifest[section] ?? {};
+    for (const forbidden of rule.forbiddenDependencies) {
+      if (Object.prototype.hasOwnProperty.call(dependencies, forbidden)) {
+        issues.push(
+          `${rule.manifest} lists "${forbidden}" in ${section}, but ${rule.name} must not depend on it.`,
+        );
+      }
+    }
+  }
+}
+
+const issues = [];
+for (const rule of sourceRules) {
+  checkSourceRule(rule, issues);
+}
+for (const rule of manifestRules) {
+  checkManifestRule(rule, issues);
+}
+
+if (issues.length > 0) {
+  console.error("Package boundary check failed:");
+  for (const issue of issues) {
+    console.error(`- ${issue}`);
+  }
+  process.exit(1);
+}
+
+console.log("Package boundary check passed.");
