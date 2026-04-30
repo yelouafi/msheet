@@ -97,6 +97,9 @@ describe("builtin function packs", () => {
       { id: "height", optional: true },
       { id: "width", optional: true },
     ]);
+    expect(registry.getFunctionDefinition("offset")?.category).toBe("reference");
+    expect(registry.getFunctionDefinition("formulatext")?.category).toBe("reference");
+    expect(registry.getFunctionDefinition("lookup")?.category).toBe("lookup");
   });
 
   it("keeps math pack locale aliases self-contained", () => {

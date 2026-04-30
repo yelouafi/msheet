@@ -34,7 +34,7 @@ export const REFERENCE_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
     id: "choose",
     canonicalName: "CHOOSE",
-    category: "lookup",
+    category: "reference",
     impl: (args, ctx, evaluate) => {
       if (args.length < 2) return new SpreadsheetError(ErrorType.VALUE);
       const index = getCountArg(evaluate(args[0], ctx), ctx);
@@ -48,7 +48,7 @@ export const REFERENCE_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
     id: "row",
     canonicalName: "ROW",
-    category: "lookup",
+    category: "reference",
     impl: (args, ctx, evaluate) => {
       if (args.length > 1) return new SpreadsheetError(ErrorType.VALUE);
       if (args.length === 0) {
@@ -72,7 +72,7 @@ export const REFERENCE_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
     id: "rows",
     canonicalName: "ROWS",
-    category: "lookup",
+    category: "reference",
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const ref = resolveArrayLikeOperand(args[0], ctx, evaluate);
@@ -82,7 +82,7 @@ export const REFERENCE_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
     id: "column",
     canonicalName: "COLUMN",
-    category: "lookup",
+    category: "reference",
     impl: (args, ctx, evaluate) => {
       if (args.length > 1) return new SpreadsheetError(ErrorType.VALUE);
       if (args.length === 0) {
@@ -108,7 +108,7 @@ export const REFERENCE_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
     id: "columns",
     canonicalName: "COLUMNS",
-    category: "lookup",
+    category: "reference",
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const ref = resolveArrayLikeOperand(args[0], ctx, evaluate);
@@ -118,7 +118,7 @@ export const REFERENCE_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
     id: "offset",
     canonicalName: "OFFSET",
-    category: "lookup",
+    category: "reference",
     volatile: true,
     impl: (args, ctx, evaluate) => {
       if (args.length < 3 || args.length > 5) {
@@ -167,7 +167,7 @@ export const REFERENCE_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
     id: "indirect",
     canonicalName: "INDIRECT",
-    category: "lookup",
+    category: "reference",
     volatile: true,
     impl: (args, ctx, evaluate) => {
       if (args.length < 1 || args.length > 2) {
@@ -190,7 +190,7 @@ export const REFERENCE_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
     id: "index",
     canonicalName: "INDEX",
-    category: "lookup",
+    category: "reference",
     impl: (args, ctx, evaluate) => {
       if (args.length < 2 || args.length > 3) {
         return new SpreadsheetError(ErrorType.VALUE);
@@ -251,7 +251,7 @@ export const REFERENCE_FUNCTIONS: FormulaFunctionDefinition[] = [
     {
       id: "address",
       canonicalName: "ADDRESS",
-      category: "lookup",
+      category: "reference",
       parameters: [
         { kind: "count" },
         { kind: "count" },

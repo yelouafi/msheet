@@ -210,7 +210,7 @@ export const REFERENCE_EXTRAS_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
     id: "formulatext",
     canonicalName: "FORMULATEXT",
-    category: "lookup",
+    category: "reference",
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
 
