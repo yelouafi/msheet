@@ -7,6 +7,7 @@ import * as informationPackModule from "@msheet/formula-pack-information";
 import * as logicalPackModule from "@msheet/formula-pack-logical";
 import * as lookupPackModule from "@msheet/formula-pack-lookup";
 import * as mathPackModule from "@msheet/formula-pack-math";
+import * as matrixAlgebraPackModule from "@msheet/formula-pack-matrix-algebra";
 import * as referencePackModule from "@msheet/formula-pack-reference";
 import {
   BUILTIN_FORMULA_FUNCTION_DEFINITIONS,
@@ -33,6 +34,7 @@ describe("builtin function packs", () => {
     expect(Object.keys(logicalPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(lookupPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(mathPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
+    expect(Object.keys(matrixAlgebraPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(referencePackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
   });
 
@@ -255,5 +257,26 @@ describe("builtin function packs", () => {
     expect(registry.resolveFunctionDefinition("CEILING.MATHS")?.id).toBe("ceiling_math");
     expect(registry.resolveFunctionDefinition("PLAFOND.MATH")?.id).toBe("ceiling_math");
     expect(registry.getLocalizedFunctionName("ceiling_math", "fr")).toBe("PLAFOND.MATH");
+  });
+
+  it("keeps matrix algebra pack locale aliases and signatures self-contained", () => {
+    const registry = createFormulaFunctionRegistry(
+      [getBuiltinPack("builtin-matrix-algebra")],
+      { includeBuiltin: false },
+    );
+
+    expect(registry.resolveFunctionDefinition("MMULT")?.id).toBe("mmult");
+    expect(registry.resolveFunctionDefinition("PRODUITMAT")?.id).toBe("mmult");
+    expect(registry.resolveFunctionDefinition("DETERMAT")?.id).toBe("mdeterm");
+    expect(registry.resolveFunctionDefinition("INVERSEMAT")?.id).toBe("minverse");
+    expect(registry.getLocalizedFunctionName("mmult", "fr")).toBe("PRODUITMAT");
+    expect(registry.getFunctionDefinition("mmult")?.signature?.parameters).toEqual([
+      { id: "array1" },
+      { id: "array2" },
+    ]);
+    expect(registry.getFunctionDefinition("mdeterm")?.signature?.parameters).toEqual([
+      { id: "array" },
+    ]);
+    expect(registry.getFunctionDefinition("minverse")?.category).toBe("array");
   });
 });
