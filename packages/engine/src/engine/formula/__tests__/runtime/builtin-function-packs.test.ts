@@ -9,6 +9,7 @@ import * as lookupPackModule from "@msheet/formula-pack-lookup";
 import * as mathPackModule from "@msheet/formula-pack-math";
 import * as matrixAlgebraPackModule from "@msheet/formula-pack-matrix-algebra";
 import * as referencePackModule from "@msheet/formula-pack-reference";
+import * as textPackModule from "@msheet/formula-pack-text";
 import {
   BUILTIN_FORMULA_FUNCTION_DEFINITIONS,
   BUILTIN_FORMULA_FUNCTION_PACK,
@@ -36,6 +37,7 @@ describe("builtin function packs", () => {
     expect(Object.keys(mathPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(matrixAlgebraPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(referencePackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
+    expect(Object.keys(textPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
   });
 
   it("cover every builtin definition exactly once across family packs", () => {
@@ -278,5 +280,38 @@ describe("builtin function packs", () => {
       { id: "array" },
     ]);
     expect(registry.getFunctionDefinition("minverse")?.category).toBe("array");
+  });
+
+  it("keeps text pack locale aliases and signatures self-contained", () => {
+    const registry = createFormulaFunctionRegistry(
+      [getBuiltinPack("builtin-text")],
+      { includeBuiltin: false },
+    );
+
+    expect(registry.resolveFunctionDefinition("CONCAT")?.id).toBe("concatenate");
+    expect(registry.resolveFunctionDefinition("GAUCHE")?.id).toBe("left");
+    expect(registry.resolveFunctionDefinition("TEXTEAVANT")?.id).toBe("textbefore");
+    expect(registry.getLocalizedFunctionName("textjoin", "fr")).toBe("JOINDRE.TEXTE");
+    expect(registry.getFunctionDefinition("textjoin")?.signature).toEqual({
+      parameters: [
+        { id: "delimiter" },
+        { id: "ignore_empty" },
+        { id: "text1" },
+        { id: "text2", optional: true },
+      ],
+      repeatableParameterStart: 3,
+    });
+    expect(registry.getFunctionDefinition("find")?.signature?.parameters).toEqual([
+      { id: "find_text" },
+      { id: "within_text" },
+      { id: "start_num", optional: true },
+    ]);
+    expect(registry.getFunctionDefinition("regexreplace")?.signature?.parameters).toEqual([
+      { id: "text" },
+      { id: "regular_expression" },
+      { id: "replacement" },
+      { id: "occurrence", optional: true },
+      { id: "case_sensitivity", optional: true },
+    ]);
   });
 });
