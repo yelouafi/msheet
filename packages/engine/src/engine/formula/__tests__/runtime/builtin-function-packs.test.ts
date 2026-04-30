@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as arrayPackModule from "@msheet/formula-pack-array";
+import * as conversionPackModule from "@msheet/formula-pack-conversion";
 import * as informationPackModule from "@msheet/formula-pack-information";
 import * as logicalPackModule from "@msheet/formula-pack-logical";
 import * as lookupPackModule from "@msheet/formula-pack-lookup";
@@ -23,6 +24,7 @@ function getBuiltinPack(name: string) {
 describe("builtin function packs", () => {
   it("keeps extracted pack public exports minimal", () => {
     expect(Object.keys(arrayPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
+    expect(Object.keys(conversionPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(informationPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(logicalPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(lookupPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
@@ -170,6 +172,26 @@ describe("builtin function packs", () => {
     ]);
     expect(registry.getFunctionDefinition("iseven")?.signature?.parameters).toEqual([
       { id: "number" },
+    ]);
+  });
+
+  it("keeps conversion pack locale aliases and signatures self-contained", () => {
+    const registry = createFormulaFunctionRegistry(
+      [getBuiltinPack("builtin-conversion")],
+      { includeBuiltin: false },
+    );
+
+    expect(registry.resolveFunctionDefinition("DATEVAL")?.id).toBe("datevalue");
+    expect(registry.resolveFunctionDefinition("CNUM")?.id).toBe("value");
+    expect(registry.getLocalizedFunctionName("timevalue", "fr")).toBe("TEMPSVAL");
+    expect(registry.getFunctionDefinition("numbervalue")?.signature?.parameters).toEqual([
+      { id: "text" },
+      { id: "decimal_separator", optional: true },
+      { id: "group_separator", optional: true },
+    ]);
+    expect(registry.getFunctionDefinition("bin2hex")?.signature?.parameters).toEqual([
+      { id: "number" },
+      { id: "places", optional: true },
     ]);
   });
 

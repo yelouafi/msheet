@@ -89,7 +89,6 @@ export const FR_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleBundle = {
         day: "jour",
       },
     },
-    "datevalue": { displayName: "DATEVAL" },
     "daverage": { displayName: "BDMOYENNE" },
     "day": { displayName: "JOUR" },
     "days": { displayName: "JOURS" },
@@ -276,7 +275,6 @@ export const FR_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleBundle = {
     "textbefore": { displayName: "TEXTEAVANT" },
     "textjoin": { displayName: "JOINDRE.TEXTE" },
     "time": { displayName: "TEMPS" },
-    "timevalue": { displayName: "TEMPSVAL" },
     "today": {
       displayName: "AUJOURDHUI",
       parameters: {},
@@ -284,7 +282,6 @@ export const FR_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleBundle = {
     "trend": { displayName: "TREND", parseNames: ["TENDANCE"] },
     "trim": { displayName: "SUPPRESPACE" },
     "upper": { displayName: "MAJUSCULE" },
-    "value": { displayName: "CNUM" },
     "var_p": { displayName: "VAR.P", parseNames: ["VARP"] },
     "var_s": { displayName: "VAR.S", parseNames: ["VAR"] },
     "weekday": { displayName: "JOURSEM" },
