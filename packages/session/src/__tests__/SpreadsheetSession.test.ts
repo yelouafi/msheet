@@ -1,0 +1,247 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import type { CellValue } from "@msheet/core/types";
+import { isNumericValue, numericToApproxNumber } from "@msheet/core/numeric";
+import { SpreadsheetEngine } from "@msheet/workbook/SpreadsheetEngine";
+import {
+  materializeFormulaResult,
+  type FormulaResult,
+} from "@msheet/workbook/formula/reference-value";
+import { SpreadsheetSession } from "../SpreadsheetSession";
+
+function createHarness(
+  locale?: string,
+  dateOrderPreference?: "browser" | "dmy" | "mdy" | "ymd",
+) {
+  const engine = new SpreadsheetEngine({
+    persistence: null,
+    rows: 20,
+    cols: 10,
+    locale,
+    dateOrderPreference,
+  });
+  const session = new SpreadsheetSession(engine);
+  return { engine, session };
+}
+
+function activeSheetId(session: SpreadsheetSession) {
+  return session.getState().activeSheetId;
+}
+
+function unwrapCellValue(value: CellValue | FormulaResult): string | number | boolean | null | object {
+  value = materializeFormulaResult(value);
+  return isNumericValue(value) ? numericToApproxNumber(value) : value;
+}
+
+function cellValue(
+  engine: SpreadsheetEngine,
+  session: SpreadsheetSession,
+  row: number,
+  col: number,
+) {
+  return unwrapCellValue(
+    engine.getCellData(activeSheetId(session), row, col)?.value ?? null,
+  );
+}
+
+describe("SpreadsheetSession package", () => {
+  let engine: SpreadsheetEngine;
+  let session: SpreadsheetSession;
+
+  beforeEach(() => {
+    ({ engine, session } = createHarness());
+  });
+
+  it("starts editing from typed text and commits to the active cell", () => {
+    session.insertText("5");
+    session.insertText("0");
+
+    expect(session.getState()).toMatchObject({
+      editingCell: { row: 0, col: 0 },
+      editValue: "50",
+      editorSelectionStart: 2,
+      editorSelectionEnd: 2,
+    });
+
+    session.commitEdit();
+
+    expect(cellValue(engine, session, 0, 0)).toBe(50);
+  });
+
+  it("replaces the selected editor range when inserting text", () => {
+    session.startEditing("=SUM()");
+    session.setEditorSelection(5, 5);
+    session.insertText("A1");
+
+    expect(session.getState()).toMatchObject({
+      editValue: "=SUM(A1)",
+      editorSelectionStart: 7,
+      editorSelectionEnd: 7,
+    });
+  });
+
+  it("navigates and extends selections without entering edit mode", () => {
+    session.navigate("right");
+    session.navigate("down");
+
+    expect(session.getState().selection.activeCell).toEqual({ row: 1, col: 1 });
+    expect(session.getState().editingCell).toBeNull();
+
+    session.navigate("left", true);
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 1, col: 1 },
+      ranges: [
+        {
+          start: { row: 1, col: 1 },
+          end: { row: 1, col: 0 },
+        },
+      ],
+    });
+  });
+
+  it("tracks multiple disjoint ranges and extends the most recent range", () => {
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
+    session.addSelectionRange({ row: 2, col: 2 });
+    session.extendSelection({ row: 3, col: 3 });
+
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 2, col: 2 },
+      ranges: [
+        {
+          start: { row: 0, col: 0 },
+          end: { row: 0, col: 1 },
+        },
+        {
+          start: { row: 2, col: 2 },
+          end: { row: 3, col: 3 },
+        },
+      ],
+    });
+  });
+
+  it("proxies history operations through the session API", () => {
+    session.insertText("5");
+    session.commitEdit();
+
+    expect(cellValue(engine, session, 0, 0)).toBe(5);
+
+    session.undo();
+    expect(engine.getCellData(activeSheetId(session), 0, 0)).toBeUndefined();
+
+    session.redo();
+    expect(cellValue(engine, session, 0, 0)).toBe(5);
+  });
+
+  it("builds formulas from direct session reference commands", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 1, 1, "42");
+
+    session.startEditing("+");
+    session.insertFormulaRef({ row: 1, col: 1 });
+    session.finishFormulaRef();
+    session.commitEdit();
+
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("=B2");
+    expect(cellValue(engine, session, 0, 0)).toBe(42);
+  });
+
+  it("uses arrow navigation to insert and extend formula references", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 1, 0, "10");
+    engine.setCellInput(sheetId, 2, 0, "15");
+    session.setActiveCell({ row: 3, col: 0 });
+    session.startEditing("=(");
+
+    session.navigate("up");
+    expect(session.getState().editValue).toBe("=(A3");
+
+    session.navigate("up", true);
+    expect(session.getState().editValue).toBe("=(A3:A2");
+
+    session.finishFormulaRef();
+    session.setEditValue("=(A3+A2)");
+    session.commitEdit();
+
+    expect(cellValue(engine, session, 3, 0)).toBe(25);
+  });
+
+  it("copies and pastes through the session clipboard API", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "A");
+    engine.setCellInput(sheetId, 0, 1, "B");
+
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
+    session.copy();
+    session.setActiveCell({ row: 2, col: 2 });
+    session.paste();
+
+    expect(cellValue(engine, session, 2, 2)).toBe("A");
+    expect(cellValue(engine, session, 2, 3)).toBe("B");
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 2, col: 2 },
+      ranges: [
+        {
+          start: { row: 2, col: 2 },
+          end: { row: 2, col: 3 },
+        },
+      ],
+    });
+  });
+
+  it("cuts and pastes across sheets", () => {
+    const sourceSheetId = activeSheetId(session);
+    engine.setCellInput(sourceSheetId, 0, 0, "42");
+    session.setActiveCell({ row: 0, col: 0 });
+    session.cut();
+
+    session.addSheet();
+    const targetSheetId = activeSheetId(session);
+    session.setActiveCell({ row: 2, col: 2 });
+    session.paste();
+
+    expect(unwrapCellValue(engine.getCellData(targetSheetId, 2, 2)?.value ?? null)).toBe(42);
+    expect(engine.getCellData(sourceSheetId, 0, 0)).toBeUndefined();
+  });
+
+  it("adds, updates, duplicates, deletes, and restores conditional format rules", () => {
+    const sheetId = activeSheetId(session);
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+
+    expect(session.addGreaterThanConditionalFormatRule(5, { bgColor: "#fce8e6" })).toBe(true);
+    const firstRule = engine.getState().sheets[sheetId].conditionalFormats?.[0];
+    expect(firstRule).toMatchObject({
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } }],
+      condition: {
+        type: "cellValue",
+        operator: "greaterThan",
+        value: 5,
+      },
+      format: { bgColor: "#fce8e6" },
+    });
+    expect(firstRule?.id).toBeTruthy();
+
+    expect(session.updateGreaterThanConditionalFormatRule(
+      firstRule!.id,
+      10,
+      { textColor: "#0b8043" },
+      [{ start: { row: 2, col: 0 }, end: { row: 3, col: 0 } }],
+    )).toBe(true);
+    expect(engine.getState().sheets[sheetId].conditionalFormats?.[0]).toMatchObject({
+      ranges: [{ start: { row: 2, col: 0 }, end: { row: 3, col: 0 } }],
+      condition: {
+        type: "cellValue",
+        operator: "greaterThan",
+        value: 10,
+      },
+      format: { textColor: "#0b8043" },
+    });
+
+    expect(session.duplicateConditionalFormatRule(firstRule!.id)).toBe(true);
+    expect(engine.getState().sheets[sheetId].conditionalFormats).toHaveLength(2);
+
+    expect(session.deleteConditionalFormatRule(firstRule!.id)).toBe(true);
+    expect(engine.getState().sheets[sheetId].conditionalFormats).toHaveLength(1);
+
+    session.undo();
+    expect(engine.getState().sheets[sheetId].conditionalFormats).toHaveLength(2);
+  });
+});
