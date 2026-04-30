@@ -2,6 +2,7 @@ import { describe, it } from "vitest";
 import {
   createFormulaPackAuditRunner,
   ErrorType,
+  approx,
   err,
   matrix,
   type AuditFormulaCase,
@@ -19,6 +20,75 @@ function runCases(cases: NamedAuditCase[]) {
 }
 
 describe("formula packs full preset runtime composition", () => {
+  describe("classic formula pipeline smoke", () => {
+    const cells = {
+      "0,0": 10,
+      "0,1": 20,
+      "0,2": 30,
+      "1,0": 5,
+      "1,1": 15,
+      "1,2": 25,
+      "2,0": 1,
+      "2,1": 2,
+      "2,2": 3,
+      "3,0": 0,
+      "3,2": "hi",
+    };
+
+    runCases([
+      ["evaluates cell arithmetic with precedence", {
+        formula: "=A1+B1*C1",
+        cells,
+        expected: 610,
+      }],
+      ["aggregates a column range", {
+        formula: "=SUM(A1:A4)",
+        cells,
+        expected: 16,
+      }],
+      ["averages a range", {
+        formula: "=AVERAGE(B1:B3)",
+        cells,
+        expected: approx(37 / 3),
+      }],
+      ["combines logical branches and aggregate calls", {
+        formula: "=IF(A1>A2, SUM(A1:A3), 0)",
+        cells,
+        expected: 16,
+      }],
+      ["combines text functions", {
+        formula: '=CONCATENATE(C4, " ", UPPER(C4))',
+        cells,
+        expected: "hi HI",
+      }],
+      ["combines aggregate aliases and math functions", {
+        formula: "=ROUND(AVG(A1:A3) * POWER(2, 3), 1)",
+        cells,
+        expected: 42.7,
+      }],
+      ["coerces empty cells in arithmetic", {
+        formula: "=B4 + 1",
+        cells,
+        expected: 1,
+      }],
+      ["combines math and logical comparison", {
+        formula: "=IF(MOD(A1, 3) = 1, TRUE, FALSE)",
+        cells,
+        expected: true,
+      }],
+      ["aggregates mixed references and literals", {
+        formula: "=SUM(A1, B1, 5)",
+        cells,
+        expected: 35,
+      }],
+      ["combines text slicing and concatenation", {
+        formula: '=LEFT(C4, 1) & RIGHT(C4, 1)',
+        cells,
+        expected: "hi",
+      }],
+    ]);
+  });
+
   describe("array predicates with text and information functions", () => {
     const cells = {
       "0,0": "apple pie",
