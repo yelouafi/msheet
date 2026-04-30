@@ -1,11 +1,11 @@
-import type { ASTNode } from "../ast";
+import type { ASTNode } from "@msheet/formula/ast";
 import type { CellValue } from "@msheet/core/types";
-import type { EvalContext } from "../evaluator";
-import type { FormulaFunctionDefinition } from "../function-definition";
+import type { EvalContext } from "@msheet/formula/eval-context";
+import type { FormulaFunctionDefinition } from "@msheet/formula/function-definition";
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
 import { isNumericValue } from "@msheet/core/numeric";
-import { coerceScalarToText } from "../coercion";
-import { parse } from "../parser";
+import { coerceScalarToText } from "@msheet/formula/coercion";
+import { parse } from "@msheet/formula/parser";
 import {
   createReferenceValue,
   isArrayLikeValue,
@@ -13,8 +13,8 @@ import {
   materializeFormulaResult,
   type FormulaReferenceValue,
   type FormulaResult,
-} from "../reference-value";
-import { tokenize } from "../tokenizer";
+} from "@msheet/formula/reference-value";
+import { tokenize } from "@msheet/formula/tokenizer";
 
 // -----------------------------------------------------------------------------
 // Range / reference plumbing

@@ -3,6 +3,7 @@ import * as aggregatesPackModule from "@msheet/formula-pack-aggregates";
 import * as arrayPackModule from "@msheet/formula-pack-array";
 import * as arrayReducersPackModule from "@msheet/formula-pack-array-reducers";
 import * as conversionPackModule from "@msheet/formula-pack-conversion";
+import * as databasePackModule from "@msheet/formula-pack-database";
 import * as datePackModule from "@msheet/formula-pack-date";
 import * as engineeringPackModule from "@msheet/formula-pack-engineering";
 import * as informationPackModule from "@msheet/formula-pack-information";
@@ -24,6 +25,7 @@ const EXTRACTED_BUILTIN_PACK_NAMES = [
   "builtin-array",
   "builtin-array-reducers",
   "builtin-conversion",
+  "builtin-database",
   "builtin-date",
   "builtin-engineering",
   "builtin-information",
@@ -69,6 +71,7 @@ describe("builtin function packs", () => {
     expect(Object.keys(arrayPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(arrayReducersPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(conversionPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
+    expect(Object.keys(databasePackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(datePackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(engineeringPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(informationPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
@@ -299,6 +302,28 @@ describe("builtin function packs", () => {
     expect(registry.getFunctionDefinition("epochtodate")?.signature?.parameters).toEqual([
       { id: "timestamp" },
       { id: "unit", optional: true },
+    ]);
+  });
+
+  it("keeps database pack locale aliases and signatures self-contained", () => {
+    const registry = createFormulaFunctionRegistry(
+      [getBuiltinPack("builtin-database")],
+      { includeBuiltin: false },
+    );
+
+    expect(registry.resolveFunctionDefinition("DSUM")?.id).toBe("dsum");
+    expect(registry.resolveFunctionDefinition("BDSOMME")?.id).toBe("dsum");
+    expect(registry.resolveFunctionDefinition("BDMOYENNE")?.id).toBe("daverage");
+    expect(registry.getLocalizedFunctionName("dget", "fr")).toBe("BDLIRE");
+    expect(registry.getFunctionDefinition("dsum")?.signature?.parameters).toEqual([
+      { id: "database" },
+      { id: "field" },
+      { id: "criteria" },
+    ]);
+    expect(registry.getFunctionDefinition("dcount")?.signature?.parameters).toEqual([
+      { id: "database" },
+      { id: "field", optional: true },
+      { id: "criteria" },
     ]);
   });
 

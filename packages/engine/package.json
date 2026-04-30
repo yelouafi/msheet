@@ -24,6 +24,7 @@
     "@msheet/formula-pack-array": "1.0.0",
     "@msheet/formula-pack-array-reducers": "1.0.0",
     "@msheet/formula-pack-conversion": "1.0.0",
+    "@msheet/formula-pack-database": "1.0.0",
     "@msheet/formula-pack-date": "1.0.0",
     "@msheet/formula-pack-engineering": "1.0.0",
     "@msheet/formula-pack-formatting": "1.0.0",
