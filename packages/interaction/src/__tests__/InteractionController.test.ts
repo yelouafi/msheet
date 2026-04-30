@@ -92,6 +92,26 @@ describe("SpreadsheetInteractionController keyboard routing", () => {
     });
   });
 
+  it("inserts soft line breaks from the formula bar without moving selection", () => {
+    session.startEditing("42");
+
+    expect(controller.handleEditorKey({ key: "Enter", ctrl: true }, "formulaBar")).toBe(true);
+
+    expect(session.getState()).toMatchObject({
+      editingCell: { row: 0, col: 0 },
+      editValue: "42\n",
+      editorSelectionStart: 3,
+      editorSelectionEnd: 3,
+      selection: {
+        activeCell: { row: 0, col: 0 },
+      },
+    });
+    expect(controller.getState()).toEqual({
+      keyboardTarget: "editor",
+      pointerMode: "idle",
+    });
+  });
+
   it("cancels editing from the editor surface and restores grid routing", () => {
     session.startEditing("42");
 
@@ -128,6 +148,21 @@ describe("SpreadsheetInteractionController pointer policy", () => {
       keyboardTarget: "grid",
       pointerMode: "idle",
     });
+  });
+
+  it("keeps selection drag mode active across intermediate pointer moves", () => {
+    controller.pointerDownOnCell({ row: 0, col: 0 });
+
+    controller.pointerMoveToCell({ row: 0, col: 0 });
+    expect(controller.getState().pointerMode).toBe("selecting");
+
+    controller.pointerMoveToCell({ row: 0, col: 1 });
+    controller.pointerMoveToCell({ row: 1, col: 1 });
+
+    expect(session.getState().selection.ranges[0].end).toEqual({ row: 1, col: 1 });
+
+    controller.pointerUp();
+    expect(controller.getState().pointerMode).toBe("idle");
   });
 
   it("extends an existing selection on shift-click", () => {
@@ -187,6 +222,15 @@ describe("SpreadsheetInteractionController pointer policy", () => {
       keyboardTarget: "editor",
       pointerMode: "idle",
     });
+
+    session.insertText("+");
+    expect(session.getState()).toMatchObject({
+      editValue: "=A1+",
+      editCursorPos: 4,
+      editorSelectionStart: 4,
+      editorSelectionEnd: 4,
+    });
+    expect(controller.getState().keyboardTarget).toBe("editor");
   });
 
   it("builds formula ranges through pointer drag without dropping editor routing", () => {

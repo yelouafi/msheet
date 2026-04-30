@@ -4,7 +4,7 @@ import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
 import { cellKey } from "@msheet/core/cell-address";
 import { MIN_ROW_HEIGHT } from "../config";
 import { createBorderEdgeKey, getCellBorderStyle } from "../formatting";
-import { unwrapCellValue } from "../../test-utils/cell-values";
+import { unwrapCellValue } from "./helpers/cell-values";
 import type { EngineOptions } from "../SpreadsheetEngine";
 import { buildDateSerial, buildTimeSerial } from "@msheet/core/temporal";
 import { resolveCurrencySymbol } from "../settings";

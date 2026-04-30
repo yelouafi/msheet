@@ -1,12 +1,15 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { SpreadsheetEngine } from "../SpreadsheetEngine";
+import { SpreadsheetEngine } from "@msheet/workbook/SpreadsheetEngine";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
 import { cellKey } from "@msheet/core/cell-address";
-import { getEffectiveCellData } from "../conditional-formatting";
-import { getCellBorderStyle } from "../formatting";
-import { normalizeBounds } from "../merge-model";
-import { unwrapCellValue } from "../../test-utils/cell-values";
+import {
+  getEffectiveCellData,
+  STANDARD_CONDITIONAL_FORMAT_SERVICE,
+} from "@msheet/conditional-formatting";
+import { getCellBorderStyle } from "@msheet/workbook/formatting";
+import { normalizeBounds } from "@msheet/workbook/merge-model";
+import { unwrapCellValue } from "./helpers/cell-values";
 
 function createHarness(
   locale?: string,
@@ -18,6 +21,7 @@ function createHarness(
     cols: 10,
     locale,
     dateOrderPreference,
+    conditionalFormatService: STANDARD_CONDITIONAL_FORMAT_SERVICE,
   });
   const session = new SpreadsheetSession(engine);
   return { engine, session };
@@ -62,6 +66,7 @@ function effectiveCell(
   return getEffectiveCellData(
     engine.getState().sheets[activeSheetId(session)],
     { row, col },
+    { functionRegistry: engine.getFormulaFunctionRegistry() },
   );
 }
 
