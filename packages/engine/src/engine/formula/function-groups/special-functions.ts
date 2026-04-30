@@ -28,7 +28,8 @@ const EPS = 1e-15;
 const FPMIN = 1e-300;
 
 // Lanczos coefficients (g = 7, n = 9). Matches the constants used in
-// engineering-bessel.ts and statistics-distributions-core.ts.
+// @msheet/formula-pack-engineering's engineering-bessel.ts and
+// statistics-distributions-core.ts.
 const LANCZOS_P = [
   0.99999999999980993,
   676.5203681218851,

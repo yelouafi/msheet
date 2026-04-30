@@ -47,7 +47,8 @@ const POISSON_MAX_X = 1e6;
 // --- Gamma log ---------------------------------------------------------------
 
 function gammaln(x: number): number {
-  // Lanczos approximation (g=7, n=9) — identical constants to engineering-bessel.ts.
+  // Lanczos approximation (g=7, n=9) — identical constants to
+  // @msheet/formula-pack-engineering's engineering-bessel.ts.
   const p = [
     0.99999999999980993,
     676.5203681218851,

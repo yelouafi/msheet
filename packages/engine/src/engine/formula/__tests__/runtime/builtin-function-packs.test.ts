@@ -4,6 +4,7 @@ import * as arrayPackModule from "@msheet/formula-pack-array";
 import * as arrayReducersPackModule from "@msheet/formula-pack-array-reducers";
 import * as conversionPackModule from "@msheet/formula-pack-conversion";
 import * as datePackModule from "@msheet/formula-pack-date";
+import * as engineeringPackModule from "@msheet/formula-pack-engineering";
 import * as informationPackModule from "@msheet/formula-pack-information";
 import * as logicalPackModule from "@msheet/formula-pack-logical";
 import * as lookupPackModule from "@msheet/formula-pack-lookup";
@@ -24,6 +25,7 @@ const EXTRACTED_BUILTIN_PACK_NAMES = [
   "builtin-array-reducers",
   "builtin-conversion",
   "builtin-date",
+  "builtin-engineering",
   "builtin-information",
   "builtin-logical",
   "builtin-lookup",
@@ -68,6 +70,7 @@ describe("builtin function packs", () => {
     expect(Object.keys(arrayReducersPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(conversionPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(datePackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
+    expect(Object.keys(engineeringPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(informationPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(logicalPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
     expect(Object.keys(lookupPackModule).sort()).toEqual(["FORMULA_FUNCTION_PACK"]);
@@ -296,6 +299,43 @@ describe("builtin function packs", () => {
     expect(registry.getFunctionDefinition("epochtodate")?.signature?.parameters).toEqual([
       { id: "timestamp" },
       { id: "unit", optional: true },
+    ]);
+  });
+
+  it("keeps engineering pack locale aliases and signatures self-contained", () => {
+    const registry = createFormulaFunctionRegistry(
+      [getBuiltinPack("builtin-engineering")],
+      { includeBuiltin: false },
+    );
+
+    expect(registry.resolveFunctionDefinition("CONVERT")?.id).toBe("convert");
+    expect(registry.resolveFunctionDefinition("COMPLEXE.MODULE")?.id).toBe("imabs");
+    expect(registry.getLocalizedFunctionName("complex", "fr")).toBe("COMPLEXE");
+    expect(registry.getFunctionDefinition("convert")?.signature?.parameters).toEqual([
+      { id: "number" },
+      { id: "from_unit" },
+      { id: "to_unit" },
+    ]);
+    expect(registry.getFunctionLocaleEntry("convert", "fr")?.parameters).toEqual({
+      number: { label: "nombre" },
+      from_unit: { label: "de_unité" },
+      to_unit: { label: "à_unité" },
+    });
+    expect(registry.getFunctionLocaleEntry("complex", "fr")?.parameters).toEqual({
+      real_num: { label: "partie_réelle" },
+      i_num: { label: "partie_imaginaire" },
+      suffix: { label: "suffixe" },
+    });
+    expect(registry.getFunctionDefinition("imsum")?.signature).toEqual({
+      parameters: [
+        { id: "inumber1" },
+        { id: "inumber2", optional: true },
+      ],
+      repeatableParameterStart: 1,
+    });
+    expect(registry.getFunctionDefinition("besselj")?.signature?.parameters).toEqual([
+      { id: "x" },
+      { id: "n" },
     ]);
   });
 
