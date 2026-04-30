@@ -1,14 +1,5 @@
 import type { FormulaFunctionLocaleBundle } from "@msheet/formula/function-locale-bundle";
 
-export const EN_MATH_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleBundle = {
-  locale: "en",
-  functions: {
-    "ceiling_math": {
-      parseNames: ["CEILING.MATHS"],
-    },
-  },
-};
-
 export const FR_MATH_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleBundle = {
   locale: "fr",
   functions: {
@@ -41,8 +32,3 @@ export const FR_MATH_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleBundle
     "trunc": { displayName: "TRONQUE" },
   },
 };
-
-export const MATH_FORMULA_FUNCTION_LOCALE_BUNDLES: readonly FormulaFunctionLocaleBundle[] = [
-  EN_MATH_FORMULA_FUNCTION_LOCALE_BUNDLE,
-  FR_MATH_FORMULA_FUNCTION_LOCALE_BUNDLE,
-];

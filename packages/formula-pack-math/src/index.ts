@@ -1,12 +1,12 @@
 import type { FormulaFunctionPack } from "@msheet/formula/function-pack";
 import { MATH_FUNCTIONS } from "./math";
-import { MATH_FORMULA_FUNCTION_LOCALE_BUNDLES } from "./locales";
+import { MATH_FORMULA_FUNCTION_LOCALE_BUNDLES } from "./locales/index";
 import { MATH_SPECIAL_FUNCTIONS } from "./math-special";
 import { MATH_FORMULA_FUNCTION_SIGNATURES } from "./signatures";
 
 export type { FormulaFunctionPack } from "@msheet/formula/function-pack";
 export { MATH_FUNCTIONS } from "./math";
-export { MATH_FORMULA_FUNCTION_LOCALE_BUNDLES } from "./locales";
+export { MATH_FORMULA_FUNCTION_LOCALE_BUNDLES } from "./locales/index";
 export { MATH_SPECIAL_FUNCTIONS } from "./math-special";
 export { MATH_FORMULA_FUNCTION_SIGNATURES } from "./signatures";
 

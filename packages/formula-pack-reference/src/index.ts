@@ -1,5 +1,5 @@
 import type { FormulaFunctionPack } from "@msheet/formula/function-pack";
-import { REFERENCE_FORMULA_FUNCTION_LOCALE_BUNDLES } from "./locales";
+import { REFERENCE_FORMULA_FUNCTION_LOCALE_BUNDLES } from "./locales/index";
 import {
   REFERENCE_FORMULA_FUNCTION_SIGNATURES,
 } from "./signatures";
@@ -7,7 +7,7 @@ import { REFERENCE_EXTRAS_FUNCTIONS } from "./reference-extras";
 import { REFERENCE_FUNCTIONS } from "./reference";
 
 export type { FormulaFunctionPack } from "@msheet/formula/function-pack";
-export { REFERENCE_FORMULA_FUNCTION_LOCALE_BUNDLES } from "./locales";
+export { REFERENCE_FORMULA_FUNCTION_LOCALE_BUNDLES } from "./locales/index";
 export { REFERENCE_FORMULA_FUNCTION_SIGNATURES } from "./signatures";
 export { REFERENCE_EXTRAS_FUNCTIONS } from "./reference-extras";
 export { REFERENCE_FUNCTIONS } from "./reference";
