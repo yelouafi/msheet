@@ -344,6 +344,27 @@ export function createFormulaPackAuditRunner(
   return (caseSpec: AuditFormulaCase) => runAuditCase(caseSpec, { registry });
 }
 
+export function expectFormulaPackMetadataCoverage(
+  pack: FormulaFunctionPack,
+): void {
+  const functionIds = (pack.functions ?? []).map((definition) => definition.id).sort();
+
+  expect(Object.keys(pack.signatures ?? {}).sort()).toEqual(functionIds);
+
+  for (const locale of ["en", "fr"] as const) {
+    const bundle = pack.localeBundles?.find((entry) => entry.locale === locale);
+    expect(bundle).toBeDefined();
+    expect(Object.keys(bundle?.functions ?? {}).sort()).toEqual(functionIds);
+
+    for (const functionId of functionIds) {
+      const parameterIds = pack.signatures?.[functionId]?.parameters.map((parameter) => parameter.id) ?? [];
+      expect(Object.keys(bundle?.functions[functionId]?.parameters ?? {}).sort()).toEqual(
+        parameterIds.sort(),
+      );
+    }
+  }
+}
+
 export function err(error: ErrorType): AuditErrorExpectation {
   return { kind: "error", error };
 }

@@ -4,6 +4,13 @@
 
 Move function-pack behavior tests out of `@msheet/engine` and into the packages that own those functions. Keep `@msheet/engine` focused on spreadsheet interaction, recalc, editing, references, clipboard, history, and injected-registry integration.
 
+## Execution Status
+
+Completed on 2026-04-30. Pack behavior tests now live under
+`packages/formula-pack-*/src/__tests__`, full-preset tests cover composition
+only, and engine no longer contains per-pack conformity files under
+`packages/engine/src/engine/formula/__tests__/conformity-audit/function-groups`.
+
 ## Why
 
 Function packs now live outside the engine. Their tests should follow the same ownership boundary so each pack can evolve, validate, and publish independently. The full preset should own composition guarantees, while the engine should only prove that supplied packs participate correctly in spreadsheet workflows.
@@ -32,7 +39,7 @@ Function packs now live outside the engine. Their tests should follow the same o
     "id": "formula-pack-test-migration",
     "title": "Move function-pack tests to owning packages",
     "repo": "/Users/yelouafi/cod/demos/msheet",
-    "status": "ready_for_agent_execution",
+    "status": "completed",
     "primary_validation": "npm run test"
   },
   "agent_guidance": {
@@ -422,4 +429,3 @@ Function packs now live outside the engine. Their tests should follow the same o
   }
 }
 ```
-
