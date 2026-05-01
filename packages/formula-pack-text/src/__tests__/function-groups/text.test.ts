@@ -310,8 +310,36 @@ describe("conformity audit: batch 4 text", () => {
       [
         "honors case-insensitive delimiter matching when match_mode=1",
         {
-          formula: '=COLUMNS(TEXTSPLIT("A-b","a","|",0,1))',
-          expected: 2,
+          formula: '=TEXTSPLIT("A-b","a",,0,1)',
+          expected: matrix([["", "-b"]]),
+        },
+      ],
+      [
+        "splits on multiple column delimiters from an array constant",
+        {
+          formula: '=TEXTSPLIT("a,b.c",{",","."})',
+          expected: matrix([["a", "b", "c"]]),
+        },
+      ],
+      [
+        "splits on multiple row delimiters from an array constant",
+        {
+          formula: '=TEXTSPLIT("a,b;c,d/e,f",",",{";","/"})',
+          expected: matrix([["a", "b"], ["c", "d"], ["e", "f"]]),
+        },
+      ],
+      [
+        "pads ragged rows with pad_with",
+        {
+          formula: '=TEXTSPLIT("a,b;c",",",";",0,0,"pad")',
+          expected: matrix([["a", "b"], ["c", "pad"]]),
+        },
+      ],
+      [
+        "returns #VALUE! for invalid match_mode",
+        {
+          formula: '=TEXTSPLIT("a,b",",","|",0,2)',
+          expected: err(ErrorType.VALUE),
         },
       ],
     ]);

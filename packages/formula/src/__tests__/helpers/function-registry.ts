@@ -30,6 +30,7 @@ const TEST_FUNCTIONS: readonly FormulaFunctionDefinition[] = [
   noopDefinition("sequence", "SEQUENCE"),
   noopDefinition("sum", "SUM"),
   noopDefinition("take", "TAKE"),
+  noopDefinition("textsplit", "TEXTSPLIT"),
   noopDefinition("tocol", "TOCOL"),
   noopDefinition("torow", "TOROW"),
   noopDefinition("trend", "TREND"),

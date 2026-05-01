@@ -14,9 +14,9 @@ Generated: 2026-04-19
 
 ## Summary
 
-- Non-aligned rows: **135**
-- Status totals: **121 Mostly aligned**, **5 Partially aligned**, **5 Diverges**, **4 Needs deeper verification**
-- Harness action totals: **111 add strict case**, **11 debt test added**, **7 quarantined xfail rows** covering **9 tests**, **4 need oracle**, **2 need metadata**
+- Non-aligned rows: **134**
+- Status totals: **120 Mostly aligned**, **5 Partially aligned**, **5 Diverges**, **4 Needs deeper verification**
+- Harness action totals: **111 add strict case**, **11 debt test added**, **6 quarantined xfail rows** covering **8 tests**, **4 need oracle**, **2 need metadata**
 
 ## Matrix
 
@@ -95,7 +95,6 @@ Generated: 2026-04-19
 | batch-4 | `TEXTJOIN` | Mostly aligned | add strict case | Argument-count limits and a few deeper string-length edge cases are lightly tested; broader array-shape semantics remain indirect via flattening helpers. | [batch-4-text.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-4-text.md:1) |
 | batch-4 | `TEXTBEFORE` | Mostly aligned | add strict case | Broader delimiter-array scenarios and exhaustive case-insensitive edge cases remain lightly tested. | [batch-4-text.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-4-text.md:1) |
 | batch-4 | `TEXTAFTER` | Mostly aligned | add strict case | Broader delimiter-array scenarios and exhaustive case-insensitive edge cases remain lightly tested. | [batch-4-text.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-4-text.md:1) |
-| batch-4 | `TEXTSPLIT` | Mostly aligned | xfail(1) | `match_mode` is still not implemented, and the current audit only exercises a narrow slice of the full delimiter/options surface. | [batch-4-text.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-4-text.md:1) |
 | batch-4 | `UNICHAR` | Mostly aligned | add strict case | Error-code behavior around invalid surrogate code points is implemented but still only lightly tested. | [batch-4-text.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-4-text.md:1) |
 | batch-4 | `UNICODE` | Mostly aligned | add strict case | Lone-surrogate and malformed-sequence handling is implemented but still only lightly tested in the audit suite. | [batch-4-text.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-4-text.md:1) |
 | batch-5 | `ROW` | Mostly aligned | add strict case | Single-cell case still scalarizes to top-left row as before; multi-cell spill now works. | [batch-5-lookup-arrays.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-5-lookup-arrays.md:1) |

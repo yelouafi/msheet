@@ -41,6 +41,7 @@ export function parse(
       || functionId === "logest"
       || functionId === "trend"
       || functionId === "growth"
+      || functionId === "textsplit"
     );
   }
 

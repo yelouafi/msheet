@@ -538,6 +538,47 @@ function findDelimiterOccurrences(
   return occurrences;
 }
 
+function findTextSplitDelimiterOccurrences(
+  text: string,
+  delimiters: readonly string[],
+  caseInsensitive: boolean,
+): Array<{ index: number; length: number }> {
+  if (delimiters.length === 1) {
+    const delimiter = delimiters[0] ?? "";
+    return findDelimiterOccurrences(text, delimiter, caseInsensitive).map((index) => ({
+      index,
+      length: delimiter.length,
+    }));
+  }
+
+  const source = caseInsensitive ? text.toLowerCase() : text;
+  const targets = delimiters.map((delimiter) =>
+    caseInsensitive ? delimiter.toLowerCase() : delimiter,
+  );
+  const occurrences: Array<{ index: number; length: number }> = [];
+  let startIndex = 0;
+
+  while (startIndex <= source.length) {
+    let best: { index: number; length: number } | null = null;
+    for (const target of targets) {
+      const index = source.indexOf(target, startIndex);
+      if (index < 0) continue;
+      if (
+        best === null ||
+        index < best.index ||
+        (index === best.index && target.length > best.length)
+      ) {
+        best = { index, length: target.length };
+      }
+    }
+    if (best === null) break;
+    occurrences.push(best);
+    startIndex = best.index + Math.max(best.length, 1);
+  }
+
+  return occurrences;
+}
+
 function resolveTextBoundary(
   text: string,
   delimiter: string,
@@ -581,23 +622,42 @@ function resolveTextBoundary(
 
 function splitTextTokens(
   text: string,
-  delimiter: string,
+  delimiter: string | readonly string[],
   ignoreEmpty: boolean,
   caseInsensitive = false,
 ): string[] {
-  const occurrences = findDelimiterOccurrences(text, delimiter, caseInsensitive);
+  const delimiters = Array.isArray(delimiter) ? delimiter : [delimiter];
+  const occurrences = findTextSplitDelimiterOccurrences(text, delimiters, caseInsensitive);
   if (occurrences.length === 0) {
     return ignoreEmpty && text === "" ? [] : [text];
   }
 
   const parts: string[] = [];
   let lastIndex = 0;
-  for (const index of occurrences) {
+  for (const { index, length } of occurrences) {
     parts.push(text.slice(lastIndex, index));
-    lastIndex = index + delimiter.length;
+    lastIndex = index + length;
   }
   parts.push(text.slice(lastIndex));
   return ignoreEmpty ? parts.filter((part) => part !== "") : parts;
+}
+
+function getTextSplitDelimiters(
+  value: FormulaResult,
+  ctx: EvalContext,
+): string[] | SpreadsheetError {
+  if (!isArrayLikeValue(value)) {
+    return [coerceToText(value, ctx.numeric)];
+  }
+
+  const delimiters: string[] = [];
+  for (const row of value.values) {
+    for (const cell of row) {
+      if (isError(cell)) return cell;
+      delimiters.push(coerceScalarToText(cell, ctx.numeric));
+    }
+  }
+  return delimiters;
 }
 
 function liftTextBoundary(
@@ -1284,12 +1344,16 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (isError(textValue)) return textValue;
       const colDelimiterValue = evaluate(args[1], ctx);
       if (isError(colDelimiterValue)) return colDelimiterValue;
-      const rowDelimiterValue = args.length >= 3 ? evaluate(args[2], ctx) : null;
+      const rowDelimiterValue = args.length >= 3 && args[2]?.type !== "omitted"
+        ? evaluate(args[2], ctx)
+        : null;
       if (isError(rowDelimiterValue)) return rowDelimiterValue;
       const text = coerceToText(textValue, ctx.numeric);
-      const colDelimiter = coerceToText(colDelimiterValue, ctx.numeric);
-      const rowDelimiter = rowDelimiterValue === null ? null : coerceToText(rowDelimiterValue, ctx.numeric);
-      const ignoreEmpty = args.length >= 4 && (() => {
+      const colDelimiter = getTextSplitDelimiters(colDelimiterValue, ctx);
+      if (isError(colDelimiter)) return colDelimiter;
+      const rowDelimiter = rowDelimiterValue === null ? null : getTextSplitDelimiters(rowDelimiterValue, ctx);
+      if (isError(rowDelimiter)) return rowDelimiter;
+      const ignoreEmpty = args.length >= 4 && args[3]?.type !== "omitted" && (() => {
         const flag = evaluate(args[3], ctx);
         if (isError(flag)) return flag;
         const numeric = coerceToNumeric(flag, ctx.numeric);
@@ -1297,7 +1361,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
         return !ctx.numeric.isZero(numeric);
       })();
       if (isError(ignoreEmpty)) return ignoreEmpty;
-      const matchMode = args.length >= 5 && (() => {
+      const matchMode = args.length >= 5 && args[4]?.type !== "omitted" && (() => {
         const flag = evaluate(args[4], ctx);
         if (isError(flag)) return flag;
         const numeric = coerceToNumeric(flag, ctx.numeric);
@@ -1309,7 +1373,9 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
         return mode;
       })();
       if (isError(matchMode)) return matchMode;
-      const padWith = args.length >= 6 ? evaluate(args[5], ctx) : new SpreadsheetError(ErrorType.NA);
+      const padWith = args.length >= 6 && args[5]?.type !== "omitted"
+        ? evaluate(args[5], ctx)
+        : new SpreadsheetError(ErrorType.NA);
 
       const rowParts = rowDelimiter === null
         ? [text]

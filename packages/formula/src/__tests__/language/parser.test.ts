@@ -406,6 +406,19 @@ describe("parser", () => {
         { type: "arrayConstant" },
       ]);
     }
+
+    const textSplitAst = parseFormula('TEXTSPLIT("A-b","a",,0,1)');
+    expect(textSplitAst.type).toBe("functionCall");
+    if (textSplitAst.type === "functionCall") {
+      expect(textSplitAst.functionId).toBe("textsplit");
+      expect(textSplitAst.args).toMatchObject([
+        { type: "string", value: "A-b" },
+        { type: "string", value: "a" },
+        { type: "omitted" },
+        { type: "number", literal: "0" },
+        { type: "number", literal: "1" },
+      ]);
+    }
   });
 
   it("parses boolean functions when called", () => {
