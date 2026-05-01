@@ -22,15 +22,15 @@ const EXPLICIT_STATISTICS_FORMULA_FUNCTION_SIGNATURES: Readonly<
   covariance_s: pairedArrays,
   devsq: repeatNumbers,
   forecast: sig([req("x"), req("known_y"), req("known_x")]),
-  "forecast.ets": sig([
+  "forecast.ets": allowOmittedArguments(sig([
     req("target_date"),
     req("values"),
     req("timeline"),
     opt("seasonality"),
     opt("data_completion"),
     opt("aggregation"),
-  ]),
-  "forecast.ets.confint": sig([
+  ])),
+  "forecast.ets.confint": allowOmittedArguments(sig([
     req("target_date"),
     req("values"),
     req("timeline"),
@@ -38,21 +38,21 @@ const EXPLICIT_STATISTICS_FORMULA_FUNCTION_SIGNATURES: Readonly<
     opt("seasonality"),
     opt("data_completion"),
     opt("aggregation"),
-  ]),
-  "forecast.ets.seasonality": sig([
+  ])),
+  "forecast.ets.seasonality": allowOmittedArguments(sig([
     req("values"),
     req("timeline"),
     opt("data_completion"),
     opt("aggregation"),
-  ]),
-  "forecast.ets.stat": sig([
+  ])),
+  "forecast.ets.stat": allowOmittedArguments(sig([
     req("values"),
     req("timeline"),
     req("statistic_type"),
     opt("seasonality"),
     opt("data_completion"),
     opt("aggregation"),
-  ]),
+  ])),
   geomean: repeatNumbers,
   growth: allowOmittedArguments(sig([
     req("known_y"),

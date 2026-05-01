@@ -471,6 +471,13 @@ describe("conformity audit: batch 14 statistics regression and dispersion (plann
         },
       ],
       [
+        "FORECAST.ETS allows default seasonality before explicit completion and aggregation",
+        {
+          formula: "=FORECAST.ETS(6,{2;4;6;8;10},{1;2;3;4;5},,1,0)",
+          expected: 12,
+        },
+      ],
+      [
         "FORECAST.ETS rejects a non-constant timeline with #NUM!",
         {
           formula: "=FORECAST.ETS(10,{1;2;3;4},{1;2;4;8})",
@@ -492,6 +499,13 @@ describe("conformity audit: batch 14 statistics regression and dispersion (plann
         },
       ],
       [
+        "FORECAST.ETS.CONFINT allows default confidence before explicit seasonality",
+        {
+          formula: "=FORECAST.ETS.CONFINT(6,{2;4;6;8;10},{1;2;3;4;5},,0,1,0)",
+          expected: 0,
+        },
+      ],
+      [
         "FORECAST.ETS.CONFINT rejects confidence levels outside (0,1)",
         {
           formula: "=FORECAST.ETS.CONFINT(58,B1:B57,A1:A57,0)",
@@ -508,9 +522,25 @@ describe("conformity audit: batch 14 statistics regression and dispersion (plann
         },
       ],
       [
+        "FORECAST.ETS.SEASONALITY allows default completion before aggregation",
+        {
+          formula: "=FORECAST.ETS.SEASONALITY(B1:B57,A1:A57,,0)",
+          grid: forecastEtsSampleGrid,
+          expected: 12,
+        },
+      ],
+      [
         "FORECAST.ETS.STAT returns the detected step size for the Excel sample series",
         {
           formula: "=FORECAST.ETS.STAT(B1:B57,A1:A57,8)",
+          grid: forecastEtsSampleGrid,
+          expected: 1,
+        },
+      ],
+      [
+        "FORECAST.ETS.STAT allows default seasonality before explicit completion and aggregation",
+        {
+          formula: "=FORECAST.ETS.STAT(B1:B57,A1:A57,8,,1,0)",
           grid: forecastEtsSampleGrid,
           expected: 1,
         },
