@@ -23,7 +23,6 @@ export {
 export type {
   DocumentSnapshot,
   SpreadsheetDocumentState,
-  SpreadsheetRuntimeState,
 } from "@msheet/workbook";
 
 export {

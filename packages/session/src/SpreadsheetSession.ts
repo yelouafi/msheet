@@ -33,6 +33,7 @@ import type {
   ConditionalFormatTextOperand,
   CellSource,
   SelectionRange,
+  SelectionState,
   Worksheet,
   WorksheetColorTarget,
   WorksheetFilterCriterion,
@@ -85,7 +86,6 @@ import {
 import { parseInput } from "./workbook-boundary";
 import { createSelection, getSelectionBounds, iterateSelection } from "./workbook-boundary";
 import type { SpreadsheetDocumentState } from "./workbook-boundary";
-import type { SpreadsheetRuntimeState } from "./workbook-boundary";
 import type { NumericBackend, NumericValue } from "@msheet/core/numeric";
 import {
   formatNumericForDisplay,
@@ -110,9 +110,25 @@ import { formatCellDisplayValue } from "./workbook-boundary";
 
 export type Direction = "up" | "down" | "left" | "right";
 
-export interface SessionState extends SpreadsheetRuntimeState {
+export interface SessionState {
+  activeSheetId: string;
+  selection: SelectionState;
+  editingCell: CellCoord | null;
+  editingSheetId: string | null;
+  editValue: string;
+  editCursorPos: number;
+  formulaRefAnchor: CellCoord | null;
+  formulaRefCurrent: CellCoord | null;
+  formulaRefSheetId: string | null;
+  formulaRefInsertPos: number;
+  formulaRefLength: number;
   undoStack: HistoryEntry[];
   redoStack: HistoryEntry[];
+  clipboard: SpreadsheetClipboard | null;
+  clipboardMode: "copy" | "cut" | null;
+  nextBorderColor: string;
+  nextBorderWidth: number;
+  nextBorderLineStyle: BorderLineStyle;
   editorSelectionStart: number;
   editorSelectionEnd: number;
 }
