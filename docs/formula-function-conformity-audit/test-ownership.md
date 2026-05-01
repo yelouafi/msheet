@@ -18,3 +18,9 @@ registries, recalc, references, spills, editing, clipboard, and history.
 Pack tests use `@msheet/formula/test-utils` and explicit package registries.
 When a behavior case intentionally composes with helper functions from another
 pack, that helper is a test-only support dependency in the owning package.
+
+Skipped optional positional arguments are audited with
+`npm run check:omitted-arguments`. Ordinary functions with optional middle
+slots must opt in through `allowOmittedArguments`; `LAMBDA` is intentionally
+excluded from that requirement because it is a variadic special form whose
+parameter-name list is followed by a required calculation body.

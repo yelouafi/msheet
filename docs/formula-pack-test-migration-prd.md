@@ -13,7 +13,7 @@ only, and engine no longer contains formula conformity/runtime/parity tests unde
 
 ## Latest Status
 
-Last updated: 2026-04-30.
+Last updated: 2026-05-01.
 
 - Overall status: complete.
 - Shared formula-pack harness: complete in `@msheet/formula/test-utils`.
@@ -22,6 +22,7 @@ Last updated: 2026-04-30.
 - Engine cleanup: complete; formula runtime, conformity harness, and parity tracking tests were moved out of engine, and production engine has no `@msheet/formula-pack-*` imports.
 - Root wiring: `npm run test`, `npm run test:formula`, and `npm run test:formula:conformity` now execute package-local pack and preset suites. Former formula known-failure coverage has been promoted into owning package tests.
 - Docs: inventory and ownership docs were added in `docs/formula-pack-test-migration-inventory.md` and `docs/formula-function-conformity-audit/test-ownership.md`.
+- Omitted optional argument audit: complete for ordinary function signatures. Use `npm run check:omitted-arguments` to verify that every function with a skippable optional positional slot either has `allowOmittedArguments` metadata or is an explicit special-form exception. `LAMBDA` is the only current exception because its optional-looking parameter is a variadic name-binding form, not a skippable positional argument.
 
 Validation completed successfully on 2026-04-30:
 
