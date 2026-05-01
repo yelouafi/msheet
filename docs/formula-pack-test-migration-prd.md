@@ -20,6 +20,7 @@ Last updated: 2026-05-01.
 - Package-local tests: complete for all 17 `packages/formula-pack-*` packages.
 - Full preset tests: composition-only coverage is in place.
 - Engine cleanup: complete; formula runtime, conformity harness, and parity tracking tests were moved out of engine, and production engine has no `@msheet/formula-pack-*` imports.
+- Formula-pack runtime boundaries: complete. Shared date/day-count helpers now live in `@msheet/formula/date-runtime`; `@msheet/formula-pack-financial` no longer has a production dependency on `@msheet/formula-pack-date`; and `npm run check:boundaries` enforces that `packages/formula-pack-*` production source and runtime manifests do not depend on sibling packs or higher-level workbook/session/engine/UI packages.
 - Root wiring: `npm run test`, `npm run test:formula`, and `npm run test:formula:conformity` now execute package-local pack and preset suites. Former formula known-failure coverage has been promoted into owning package tests.
 - Docs: inventory and ownership docs were added in `docs/formula-pack-test-migration-inventory.md` and `docs/formula-function-conformity-audit/test-ownership.md`.
 - Omitted optional argument audit: complete for ordinary function signatures. Use `npm run check:omitted-arguments` to verify that every function with a skippable optional positional slot either has `allowOmittedArguments` metadata or is an explicit special-form exception. `LAMBDA` is the only current exception because its optional-looking parameter is a variadic name-binding form, not a skippable positional argument.
@@ -49,6 +50,7 @@ Validation completed successfully on 2026-04-30:
 | T09 preset composition cleanup | Complete | Full preset tests now verify composition, duplicates, metadata, ordering, and representative localization. |
 | T10 engine test cleanup | Complete | Engine formula conformity/runtime/parity tests and coverage gate removed. |
 | T11 final validation and docs | Complete | Docs updated and final validation passed. |
+| T12 formula-pack runtime boundary cleanup | Complete | Shared date runtime moved to `@msheet/formula`; financial runtime dependency on date pack removed; boundary checks now enforce sibling-pack isolation for production pack code. |
 
 ## Why
 

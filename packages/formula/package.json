@@ -9,6 +9,7 @@
     "./ast": "./src/ast.ts",
     "./builtin-packs/shared": "./src/builtin-packs/shared.ts",
     "./coercion": "./src/coercion.ts",
+    "./date-runtime": "./src/date-runtime.ts",
     "./dialect": "./src/dialect.ts",
     "./display-format": "./src/display-format.ts",
     "./display-format-compiler": "./src/display-format-compiler.ts",

@@ -15,7 +15,7 @@ import {
   getUtcDateFromSerial,
   getWholeDateSerialArg,
   getYearFraction,
-} from "@msheet/formula-pack-date/date";
+} from "@msheet/formula/date-runtime";
 
 type FinancialEvalContext = Parameters<FormulaFunctionDefinition["impl"]>[1];
 type FinancialDepreciationFunctionBase = Omit<FormulaFunctionDefinition, "impl" | "parameters">;

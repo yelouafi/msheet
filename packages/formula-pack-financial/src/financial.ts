@@ -18,7 +18,7 @@ import {
   getUtcDateFromSerial,
   getWholeDateSerialArg,
   getYearFraction,
-} from "@msheet/formula-pack-date/date";
+} from "@msheet/formula/date-runtime";
 import {
   getCouponsRemaining,
   getDayCountFromStart,

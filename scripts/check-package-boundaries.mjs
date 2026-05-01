@@ -30,6 +30,45 @@ const uiImports = [
   "@tabler/icons-react",
 ];
 
+function collectWorkspacePackages() {
+  const packages = [];
+  for (const workspaceRoot of ["apps", "packages"]) {
+    const root = repoPath(workspaceRoot);
+    if (!fs.existsSync(root)) continue;
+
+    for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+
+      const manifestPath = path.join(root, entry.name, "package.json");
+      if (!fs.existsSync(manifestPath)) continue;
+
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+      if (typeof manifest.name !== "string") continue;
+
+      packages.push({
+        name: manifest.name,
+        dir: `${workspaceRoot}/${entry.name}`,
+        manifest: `${workspaceRoot}/${entry.name}/package.json`,
+        sourceRoot: `${workspaceRoot}/${entry.name}/src`,
+      });
+    }
+  }
+
+  return packages.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+const workspacePackages = collectWorkspacePackages();
+const formulaPackPackages = workspacePackages.filter((pkg) => (
+  pkg.dir.startsWith("packages/formula-pack-")
+));
+const formulaPackRuntimeForbiddenDependencies = workspacePackages
+  .map((pkg) => pkg.name)
+  .filter((name) => (
+    name.startsWith("@msheet/")
+    && name !== "@msheet/core"
+    && name !== "@msheet/formula"
+  ));
+
 const sourceRules = [
   {
     name: "@msheet/formula",
@@ -143,6 +182,26 @@ const manifestRules = [
     ],
   },
 ];
+
+for (const pack of formulaPackPackages) {
+  const forbiddenDependencies = [
+    ...formulaPackRuntimeForbiddenDependencies.filter((name) => name !== pack.name),
+    ...uiImports.filter((specifier) => !specifier.startsWith("@msheet/")),
+  ];
+
+  sourceRules.push({
+    name: pack.name,
+    root: pack.sourceRoot,
+    forbiddenImports: forbiddenDependencies,
+    forbiddenText: browserGlobalPatterns,
+  });
+
+  manifestRules.push({
+    name: pack.name,
+    manifest: pack.manifest,
+    forbiddenDependencies,
+  });
+}
 
 function repoPath(...parts) {
   return path.join(repoRoot, ...parts);
