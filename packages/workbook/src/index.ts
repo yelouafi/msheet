@@ -38,7 +38,7 @@ export * from "./conditional-formatting";
 export * from "./config";
 export * from "./display-format";
 export * from "./display-format-compiler";
-export * from "./document-colors";
+export * from "@msheet/core/document-colors";
 export * from "./filters";
 export * from "./formatting";
 export {
@@ -90,7 +90,7 @@ export * from "./document-snapshot";
 export * from "./merge-model";
 export * from "./named-ranges";
 export * from "./recalc";
-export * from "./selection/selection-model";
+export * from "@msheet/core/selection";
 export {
   DEFAULT_SPREADSHEET_SETTINGS,
   normalizeCurrencySetting,

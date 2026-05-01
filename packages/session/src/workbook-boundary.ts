@@ -89,5 +89,3 @@ export {
   startFormulaReferenceEdit,
 } from "@msheet/workbook";
 export type { FormulaReferenceEditState } from "@msheet/workbook";
-
-export { normalizeDocumentColor } from "@msheet/workbook";

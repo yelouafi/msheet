@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./bounds": "./src/bounds.ts",
     "./cell-address": "./src/cell-address.ts",
+    "./document-colors": "./src/document-colors.ts",
     "./errors": "./src/errors.ts",
     "./numeric": "./src/numeric.ts",
     "./selection": "./src/selection.ts",

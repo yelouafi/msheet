@@ -6,6 +6,7 @@ import type {
   Worksheet,
 } from "@msheet/core/types";
 import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
+export { normalizeDocumentColor } from "@msheet/core/document-colors";
 import { createReferenceValue, type FormulaResult } from "@msheet/formula/reference-value";
 
 export interface RectBounds {
@@ -30,25 +31,6 @@ export function normalizeBounds(range: CellRange | RectBounds): RectBounds {
 
 export function normalizeNamedRangeKey(name: string): string {
   return name.trim().toUpperCase();
-}
-
-const SHORT_HEX_COLOR_RE = /^#([\da-f]{3})$/i;
-const FULL_HEX_COLOR_RE = /^#([\da-f]{6})$/i;
-
-export function normalizeDocumentColor(value: string | null | undefined): string | undefined {
-  if (typeof value !== "string") return undefined;
-  const trimmed = value.trim();
-  if (trimmed === "") return undefined;
-
-  const shortMatch = trimmed.match(SHORT_HEX_COLOR_RE);
-  if (shortMatch) {
-    const [r, g, b] = shortMatch[1].split("");
-    return `#${r}${r}${g}${g}${b}${b}`.toLowerCase();
-  }
-
-  const fullMatch = trimmed.match(FULL_HEX_COLOR_RE);
-  if (!fullMatch) return undefined;
-  return `#${fullMatch[1]}`.toLowerCase();
 }
 
 export function resolveNamedRangeFormulaResult(

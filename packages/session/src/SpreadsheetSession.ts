@@ -18,7 +18,7 @@ import {
 } from "./workbook-boundary";
 import { cellKey } from "@msheet/core/cell-address";
 import { createSelection, getSelectionBounds, iterateSelection } from "@msheet/core/selection";
-import { normalizeDocumentColor } from "./workbook-boundary";
+import { normalizeDocumentColor } from "@msheet/core/document-colors";
 import type {
   BorderLineStyle,
   BorderStyle,

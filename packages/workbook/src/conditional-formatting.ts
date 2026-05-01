@@ -30,7 +30,7 @@ import {
   cloneCellFormat,
   normalizeCellFormat,
 } from "./cell-format";
-import { normalizeDocumentColor } from "./document-colors";
+import { normalizeDocumentColor } from "@msheet/core/document-colors";
 import { normalizeBounds } from "@msheet/core/bounds";
 
 export interface ConditionalFormatRuleInput {

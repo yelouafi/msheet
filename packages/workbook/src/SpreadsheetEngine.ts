@@ -53,7 +53,7 @@ import {
 import {
   normalizeDocumentCustomColors,
   rememberDocumentCustomColor,
-} from "./document-colors";
+} from "@msheet/core/document-colors";
 import { renameSheetRefsInFormula } from "./formula/sheet-names";
 import {
   isFormulaInput,
