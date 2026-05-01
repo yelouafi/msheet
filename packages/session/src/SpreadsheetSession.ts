@@ -40,11 +40,12 @@ import type {
 import type { SpreadsheetEngine } from "./workbook-boundary";
 import { getAutofillPlan, isAutofillVertical } from "./workbook-boundary";
 import {
+  type HistoryEntry,
   type HistoryState,
   withHistory,
   undo as undoHistory,
   redo as redoHistory,
-} from "./workbook-boundary";
+} from "./history";
 import { resolveFormulaDialect } from "./workbook-boundary";
 import { isFormulaInput } from "./workbook-boundary";
 import { resolveBooleanLiteral } from "./workbook-boundary";
@@ -110,6 +111,8 @@ import { formatCellDisplayValue } from "./workbook-boundary";
 export type Direction = "up" | "down" | "left" | "right";
 
 export interface SessionState extends SpreadsheetRuntimeState {
+  undoStack: HistoryEntry[];
+  redoStack: HistoryEntry[];
   editorSelectionStart: number;
   editorSelectionEnd: number;
 }

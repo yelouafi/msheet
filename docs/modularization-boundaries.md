@@ -36,7 +36,9 @@ than through workbook-local re-export shims.
 `@msheet/session` production source consumes workbook through
 `packages/session/src/workbook-boundary.ts`. That gateway makes the session to
 workbook contract visible and keeps new direct workbook imports from spreading
-through session workflow code.
+through session workflow code. Session owns undo/redo history stacks and
+timeline helpers; workbook only exposes document snapshot cloning/restoration
+primitives for that workflow.
 
 `@msheet/engine` has been retired. Development-stage consumers should import
 the needed slices directly instead of going through a compatibility facade.

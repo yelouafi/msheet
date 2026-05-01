@@ -87,7 +87,7 @@ export {
   type LayoutViewport,
   type LayoutRect,
 } from "./layout";
-export * from "./history";
+export * from "./document-snapshot";
 export * from "./merge-model";
 export * from "./named-ranges";
 export * from "./recalc";

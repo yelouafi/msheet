@@ -13,7 +13,6 @@ import type {
   WorksheetFilterCriterion,
 } from "@msheet/core/types";
 import { cellKey, parseKey } from "@msheet/core/cell-address";
-import type { HistoryEntry } from "@msheet/workbook";
 import type { BorderPreset } from "@msheet/workbook";
 import {
   SpreadsheetInteractionController,
@@ -23,6 +22,7 @@ import {
   type PointerMode,
 } from "@msheet/interaction";
 import { SpreadsheetSession } from "@msheet/session";
+import type { HistoryEntry } from "@msheet/session";
 import {
   SpreadsheetEngine,
   type SpreadsheetClipboard,

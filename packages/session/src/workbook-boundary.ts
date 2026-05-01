@@ -15,11 +15,13 @@ export type {
 export {
   SpreadsheetEngine,
   buildCommittedCellInput,
+  cloneDocument,
   formatCellDisplayValue,
   getLocalizedCellEditorInput,
   parseInput,
 } from "@msheet/workbook";
 export type {
+  DocumentSnapshot,
   SpreadsheetDocumentState,
   SpreadsheetRuntimeState,
 } from "@msheet/workbook";
@@ -71,13 +73,6 @@ export type {
   MergeSelectionMode,
   RectBounds,
 } from "@msheet/workbook";
-
-export {
-  redo,
-  undo,
-  withHistory,
-} from "@msheet/workbook";
-export type { HistoryState } from "@msheet/workbook";
 
 export {
   getAutofillPlan,

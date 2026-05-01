@@ -27,7 +27,7 @@ import { refreshCommittedCellInput } from "./cell-source";
 import {
   type DocumentSnapshot,
   cloneDocument,
-} from "./history";
+} from "./document-snapshot";
 import {
   cloneWorksheetFilter,
   evaluateWorksheetFilter,
