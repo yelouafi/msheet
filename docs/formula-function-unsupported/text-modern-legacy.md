@@ -8,7 +8,7 @@ Forward-looking specification for 25 text-family functions from the pre-implemen
 2. **Google-baseline** (Sheets-only or Sheets-first): `SPLIT`, `JOIN`, `REGEXMATCH` (Excel has no direct equivalent at time of writing; `REGEXEXTRACT`/`REGEXREPLACE` exist in both, `REGEXTEST` is Excel 2024+).
 3. **Legacy byte-count / DBCS compatibility surface**: `ASC`, `DBCS`, `PHONETIC`, `LEFTB`, `RIGHTB`, `MIDB`, `LENB`, `FINDB`, `SEARCHB`, `REPLACEB` — documented in Part B only for completeness.
 
-This doc will seed future `packages/engine/src/engine/__tests__/` conformity-harness cases; it intentionally does **not** reference the current engine implementation.
+This doc will seed future owning-package conformity-harness cases; it intentionally does **not** reference the current implementation.
 
 Vendor-labelling convention used below:
 

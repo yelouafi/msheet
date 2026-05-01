@@ -22,6 +22,5 @@ source and `dependencies`, `peerDependencies`, and `optionalDependencies`.
 The checker also keeps these headless packages free of browser/UI runtime
 imports such as React, Zustand, DOM globals, and app package imports.
 
-`@msheet/engine` is intentionally omitted from this table for now. It currently
-acts as a compatibility facade over the newer slices, so it should not be used
-as the source of truth for the modular runtime graph.
+`@msheet/engine` has been retired. Development-stage consumers should import
+the needed slices directly instead of going through a compatibility facade.

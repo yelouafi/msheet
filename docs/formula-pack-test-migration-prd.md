@@ -2,14 +2,14 @@
 
 ## Goal
 
-Move function-pack behavior tests out of `@msheet/engine` and into the packages that own those functions. Keep `@msheet/engine` focused on spreadsheet interaction, recalc, editing, references, clipboard, history, and injected-registry integration.
+Move function-pack behavior tests out of the former monolithic engine package and into the packages that own those functions. Keep workbook/session/interaction coverage focused on spreadsheet interaction, recalc, editing, references, clipboard, history, and injected-registry integration.
 
 ## Execution Status
 
 Completed on 2026-04-30. Pack behavior tests now live under
 `packages/formula-pack-*/src/__tests__`, full-preset tests cover composition
-only, and engine no longer contains formula conformity/runtime/parity tests under
-`packages/engine/src/engine/formula/__tests__`.
+only, and the former engine facade has been retired in favor of direct
+`@msheet/workbook`, `@msheet/session`, and `@msheet/interaction` packages.
 
 ## Latest Status
 
@@ -19,8 +19,8 @@ Last updated: 2026-05-01.
 - Shared formula-pack harness: complete in `@msheet/formula/test-utils`.
 - Package-local tests: complete for all 17 `packages/formula-pack-*` packages.
 - Full preset tests: composition-only coverage is in place.
-- Engine cleanup: complete; formula runtime, conformity harness, and parity tracking tests were moved out of engine, and production engine has no `@msheet/formula-pack-*` imports.
-- Formula-pack runtime boundaries: complete. Shared date/day-count helpers now live in `@msheet/formula/date-runtime`; `@msheet/formula-pack-financial` no longer has a production dependency on `@msheet/formula-pack-date`; and `npm run check:boundaries` enforces that `packages/formula-pack-*` production source and runtime manifests do not depend on sibling packs or higher-level workbook/session/engine/UI packages.
+- Engine cleanup: complete; formula runtime, conformity harness, and parity tracking tests were moved into owning packages, and the unused `@msheet/engine` facade has been removed.
+- Formula-pack runtime boundaries: complete. Shared date/day-count helpers now live in `@msheet/formula/date-runtime`; `@msheet/formula-pack-financial` no longer has a production dependency on `@msheet/formula-pack-date`; and `npm run check:boundaries` enforces that `packages/formula-pack-*` production source and runtime manifests do not depend on sibling packs or higher-level workbook/session/interaction/UI packages.
 - Root wiring: `npm run test`, `npm run test:formula`, and `npm run test:formula:conformity` now execute package-local pack and preset suites. Former formula known-failure coverage has been promoted into owning package tests.
 - Docs: inventory and ownership docs were added in `docs/formula-pack-test-migration-inventory.md` and `docs/formula-function-conformity-audit/test-ownership.md`.
 - Omitted optional argument audit: complete for ordinary function signatures. Use `npm run check:omitted-arguments` to verify that every function with a skippable optional positional slot either has `allowOmittedArguments` metadata or is an explicit special-form exception. `LAMBDA` is the only current exception because its optional-looking parameter is a variadic name-binding form, not a skippable positional argument.
@@ -30,7 +30,6 @@ Validation completed successfully on 2026-04-30:
 - `npm --workspace @msheet/formula run build`
 - all package-local `npm --workspace @msheet/formula-pack-* run test` suites
 - `npm --workspace @msheet/formula-packs-full-preset run test`
-- `npm --workspace @msheet/engine run test`
 - `npm run build`
 - `npm run test`
 
@@ -51,6 +50,7 @@ Validation completed successfully on 2026-04-30:
 | T10 engine test cleanup | Complete | Engine formula conformity/runtime/parity tests and coverage gate removed. |
 | T11 final validation and docs | Complete | Docs updated and final validation passed. |
 | T12 formula-pack runtime boundary cleanup | Complete | Shared date runtime moved to `@msheet/formula`; financial runtime dependency on date pack removed; boundary checks now enforce sibling-pack isolation for production pack code. |
+| T13 retire engine facade | Complete | Removed unused `@msheet/engine` compatibility workspace; root build/test now validate the real modular slices directly. |
 
 ## Why
 
@@ -61,18 +61,20 @@ Function packs now live outside the engine. Their tests should follow the same o
 - Every `packages/formula-pack-*` package with function implementations has a package-local `test` script.
 - Function behavior, locale, signature, and edge-case tests live with the relevant pack.
 - `packages/formula-packs-full-preset` tests only preset composition: included packs, duplicate coverage, locale/signature completeness across the full preset, and pack ordering.
-- `packages/engine` no longer contains formula conformity, runtime, or parity tests under `src/engine/formula/__tests__`.
-- Engine tests still cover workbook and interaction workflows through the headless engine suites.
+- The former `packages/engine` facade has been removed after formula conformity, runtime, and parity coverage moved into owning packages.
+- Workbook, session, and interaction tests cover headless document and interaction workflows directly.
 - Root `npm run test` builds and tests all affected packages.
 
 ## Non-Goals
 
 - Do not change formula behavior while moving tests.
 - Do not push `displayLanguage` into engine or workbook persistence.
-- Do not make production `@msheet/engine` depend on `@msheet/formula-pack-*`.
-- Do not move spreadsheet interaction tests out of `packages/engine`.
+- Do not reintroduce a monolithic engine facade unless there is a concrete consumer need.
 
 ## Task JSON
+
+Historical note: the task JSON below records the original migration plan and
+therefore contains former `packages/engine` paths that no longer exist.
 
 ```json
 {
