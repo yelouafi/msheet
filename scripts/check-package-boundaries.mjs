@@ -134,6 +134,7 @@ const manifestRules = [
       "@msheet/core",
       "@msheet/formula",
     ]),
+    forbiddenExports: ["./*"],
   },
   {
     name: "@msheet/session",
@@ -142,6 +143,7 @@ const manifestRules = [
       "@msheet/core",
       "@msheet/workbook",
     ]),
+    forbiddenExports: ["./*"],
   },
   {
     name: "@msheet/interaction",
@@ -150,6 +152,7 @@ const manifestRules = [
       "@msheet/core",
       "@msheet/session",
     ]),
+    forbiddenExports: ["./*"],
   },
   {
     name: "@msheet/conditional-formatting",
@@ -279,6 +282,15 @@ function checkManifestRule(rule, issues) {
           `${rule.manifest} lists "${forbidden}" in ${section}, but ${rule.name} must not depend on it.`,
         );
       }
+    }
+  }
+
+  const exports = manifest.exports ?? {};
+  for (const forbiddenExport of rule.forbiddenExports ?? []) {
+    if (Object.prototype.hasOwnProperty.call(exports, forbiddenExport)) {
+      issues.push(
+        `${rule.manifest} exports "${forbiddenExport}", but ${rule.name} should expose intentional entrypoints instead of a broad wildcard.`,
+      );
     }
   }
 }

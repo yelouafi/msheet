@@ -21,6 +21,8 @@ source and `dependencies`, `peerDependencies`, and `optionalDependencies`.
 
 The checker also keeps these headless packages free of browser/UI runtime
 imports such as React, Zustand, DOM globals, and app package imports.
+Workbook, session, and interaction also expose explicit package subpaths instead
+of broad `./*` wildcard exports.
 
 `@msheet/engine` has been retired. Development-stage consumers should import
 the needed slices directly instead of going through a compatibility facade.
