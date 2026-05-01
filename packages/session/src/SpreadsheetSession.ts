@@ -8,16 +8,16 @@ import {
   type SpreadsheetClipboard,
   type SpreadsheetClipboardPayload,
   type SpreadsheetPasteSpecialMode,
-} from "@msheet/workbook";
-import { cloneCellFormat, normalizeCellFormat } from "@msheet/workbook";
-import { buildCommittedCellInput, getLocalizedCellEditorInput } from "@msheet/workbook";
+} from "./workbook-boundary";
+import { cloneCellFormat, normalizeCellFormat } from "./workbook-boundary";
+import { buildCommittedCellInput, getLocalizedCellEditorInput } from "./workbook-boundary";
 import {
   cloneConditionalFormatRule,
   normalizeConditionalFormatFormulaInput,
   normalizeConditionalFormatRules,
-} from "@msheet/workbook";
+} from "./workbook-boundary";
 import { cellKey } from "@msheet/core/cell-address";
-import { normalizeDocumentColor } from "@msheet/workbook";
+import { normalizeDocumentColor } from "./workbook-boundary";
 import type {
   BorderLineStyle,
   BorderStyle,
@@ -37,20 +37,20 @@ import type {
   WorksheetColorTarget,
   WorksheetFilterCriterion,
 } from "@msheet/core/types";
-import type { SpreadsheetEngine } from "@msheet/workbook";
-import { getAutofillPlan, isAutofillVertical } from "@msheet/workbook";
+import type { SpreadsheetEngine } from "./workbook-boundary";
+import { getAutofillPlan, isAutofillVertical } from "./workbook-boundary";
 import {
   type HistoryState,
   withHistory,
   undo as undoHistory,
   redo as redoHistory,
-} from "@msheet/workbook";
-import { resolveFormulaDialect } from "@msheet/workbook";
-import { isFormulaInput } from "@msheet/workbook";
-import { resolveBooleanLiteral } from "@msheet/workbook";
+} from "./workbook-boundary";
+import { resolveFormulaDialect } from "./workbook-boundary";
+import { isFormulaInput } from "./workbook-boundary";
+import { resolveBooleanLiteral } from "./workbook-boundary";
 import {
   renameSheetRefsInFormula,
-} from "@msheet/workbook";
+} from "./workbook-boundary";
 import {
   buildFormulaRangeReferenceLabel,
   buildFormulaReferenceLabel,
@@ -58,7 +58,7 @@ import {
   replaceFormulaReferenceEdit,
   startFormulaReferenceEdit,
   type FormulaReferenceEditState,
-} from "@msheet/workbook";
+} from "./workbook-boundary";
 import {
   DEFAULT_BORDER_COLOR,
   DEFAULT_BORDER_LINE_STYLE,
@@ -80,11 +80,11 @@ import {
   type BorderPreset,
   type BorderEdgeOwner,
   type BorderSide,
-} from "@msheet/workbook";
-import { parseInput } from "@msheet/workbook";
-import { createSelection, getSelectionBounds, iterateSelection } from "@msheet/workbook";
-import type { SpreadsheetDocumentState } from "@msheet/workbook";
-import type { SpreadsheetRuntimeState } from "@msheet/workbook";
+} from "./workbook-boundary";
+import { parseInput } from "./workbook-boundary";
+import { createSelection, getSelectionBounds, iterateSelection } from "./workbook-boundary";
+import type { SpreadsheetDocumentState } from "./workbook-boundary";
+import type { SpreadsheetRuntimeState } from "./workbook-boundary";
 import type { NumericBackend, NumericValue } from "@msheet/core/numeric";
 import {
   formatNumericForDisplay,
@@ -104,8 +104,8 @@ import {
   normalizeBounds,
   type MergeSelectionMode,
   type RectBounds,
-} from "@msheet/workbook";
-import { formatCellDisplayValue } from "@msheet/workbook";
+} from "./workbook-boundary";
+import { formatCellDisplayValue } from "./workbook-boundary";
 
 export type Direction = "up" | "down" | "left" | "right";
 

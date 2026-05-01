@@ -199,6 +199,14 @@ const importSurfaceRules = [
   },
 ];
 
+const importGatewayRules = [
+  {
+    root: "packages/session/src",
+    packageName: "@msheet/workbook",
+    allowedFiles: ["packages/session/src/workbook-boundary.ts"],
+  },
+];
+
 function repoPath(...parts) {
   return path.join(repoRoot, ...parts);
 }
@@ -361,6 +369,25 @@ function checkImportSurfaceRules(rules, issues) {
   }
 }
 
+function checkImportGatewayRules(rules, issues) {
+  for (const rule of rules) {
+    const allowedFiles = new Set(rule.allowedFiles);
+    for (const file of collectSourceFiles(repoPath(rule.root))) {
+      const relativeFile = relativeRepoPath(file);
+      if (allowedFiles.has(relativeFile)) continue;
+
+      const source = fs.readFileSync(file, "utf8");
+      for (const specifier of extractImports(source)) {
+        if (matchesSpecifier(specifier, rule.packageName)) {
+          issues.push(
+            `${relativeFile} imports "${specifier}", but ${rule.packageName} should be consumed in ${rule.root} through: ${rule.allowedFiles.join(", ")}.`,
+          );
+        }
+      }
+    }
+  }
+}
+
 const issues = [];
 for (const rule of sourceRules) {
   checkSourceRule(rule, issues);
@@ -369,6 +396,7 @@ for (const rule of manifestRules) {
   checkManifestRule(rule, issues);
 }
 checkImportSurfaceRules(importSurfaceRules, issues);
+checkImportGatewayRules(importGatewayRules, issues);
 
 if (issues.length > 0) {
   console.error("Package boundary check failed:");

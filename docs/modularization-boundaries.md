@@ -33,5 +33,10 @@ autocomplete, signature help, reference extraction, and reference text editing.
 Formula kernel primitives are imported from `@msheet/formula` directly rather
 than through workbook-local re-export shims.
 
+`@msheet/session` production source consumes workbook through
+`packages/session/src/workbook-boundary.ts`. That gateway makes the session to
+workbook contract visible and keeps new direct workbook imports from spreading
+through session workflow code.
+
 `@msheet/engine` has been retired. Development-stage consumers should import
 the needed slices directly instead of going through a compatibility facade.
