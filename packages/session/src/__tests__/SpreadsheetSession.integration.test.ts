@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { SpreadsheetEngine } from "@msheet/workbook/SpreadsheetEngine";
+import { SpreadsheetEngine } from "@msheet/workbook";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
 import { cellKey } from "@msheet/core/cell-address";
@@ -7,8 +7,8 @@ import {
   getEffectiveCellData,
   STANDARD_CONDITIONAL_FORMAT_SERVICE,
 } from "@msheet/conditional-formatting";
-import { getCellBorderStyle } from "@msheet/workbook/formatting";
-import { normalizeBounds } from "@msheet/workbook/merge-model";
+import { getCellBorderStyle } from "@msheet/workbook";
+import { normalizeBounds } from "@msheet/workbook";
 import { unwrapCellValue } from "./helpers/cell-values";
 
 function createHarness(

@@ -4,7 +4,7 @@ import {
   DEFAULT_COL_WIDTH,
   DEFAULT_ROW_HEIGHT,
   ROW_HEADER_WIDTH,
-} from "@msheet/workbook/config";
+} from "@msheet/workbook";
 import type { CellCoord, Worksheet } from "@msheet/core/types";
 import {
   buildGridLayoutMetrics,
@@ -12,7 +12,7 @@ import {
   getCellAtSheetPoint,
   type GridLayoutMetrics,
   type LayoutRect,
-} from "@msheet/workbook/layout";
+} from "@msheet/workbook";
 import { useSpreadsheetStore } from "../../store/spreadsheet-store";
 
 type SheetLayoutSource =

@@ -7,7 +7,7 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import type { FormulaSignatureHelpResult } from "@msheet/workbook/formula/signature-help";
+import type { FormulaSignatureHelpResult } from "@msheet/workbook";
 import type { FormulaAutocompleteMenuPlacement } from "./FormulaAutocompleteMenu";
 import type { DisplayLanguageSetting } from "./display-language";
 import { resolveDisplayLanguage } from "./display-language";

@@ -3,7 +3,7 @@ import {
   SpreadsheetEngine,
   type PersistedState,
   type PersistenceAdapter,
-} from "@msheet/workbook/SpreadsheetEngine";
+} from "@msheet/workbook";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 import {
   type ConditionalFormatEvaluationOptions,

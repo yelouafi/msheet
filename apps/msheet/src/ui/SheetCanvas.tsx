@@ -1,5 +1,5 @@
 import { memo, useLayoutEffect, useRef } from "react";
-import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "@msheet/workbook/config";
+import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "@msheet/workbook";
 import { isError } from "@msheet/core/errors";
 import {
   createConditionalFormatEvaluationCache,
@@ -13,13 +13,13 @@ import {
   isBoundsInSelection,
   type GridLayoutMetrics,
   type GridWindow,
-} from "@msheet/workbook/layout";
+} from "@msheet/workbook";
 import {
   expandBoundsToMergedRegions,
   getMergeInfo,
   normalizeBounds,
   type RectBounds,
-} from "@msheet/workbook/merge-model";
+} from "@msheet/workbook";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { buildConditionalFormatEvaluationOptions } from "../store/conditional-format-evaluation";
 import {

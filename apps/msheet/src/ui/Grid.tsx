@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { buildConditionalFormatEvaluationOptions } from "../store/conditional-format-evaluation";
-import { getAutofillPlan, type AutofillPlan } from "@msheet/workbook/autofill";
+import { getAutofillPlan, type AutofillPlan } from "@msheet/workbook";
 import { BorderOverlay } from "./BorderOverlay";
 import { CellEditor } from "./CellEditor";
 import { ClipboardOverlay } from "./ClipboardOverlay";
@@ -21,12 +21,12 @@ import {
   DEFAULT_ROW_HEIGHT,
   MIN_ROW_HEIGHT,
   ROW_HEADER_WIDTH,
-} from "@msheet/workbook/config";
-import { SPREADSHEET_CLIPBOARD_MIME } from "@msheet/workbook/clipboard";
+} from "@msheet/workbook";
+import { SPREADSHEET_CLIPBOARD_MIME } from "@msheet/workbook";
 import { getEffectiveCellData } from "@msheet/conditional-formatting";
 import type { CellData, SelectionState, Worksheet } from "@msheet/core/types";
-import { getCellAtSheetPoint, type GridLayoutMetrics, type GridWindow } from "@msheet/workbook/layout";
-import { getMergeInfo, normalizeBounds, type RectBounds } from "@msheet/workbook/merge-model";
+import { getCellAtSheetPoint, type GridLayoutMetrics, type GridWindow } from "@msheet/workbook";
+import { getMergeInfo, normalizeBounds, type RectBounds } from "@msheet/workbook";
 import { createCellDisplayResolver } from "./cell-display";
 import {
   CELL_PADDING_X,
@@ -45,7 +45,7 @@ import {
 } from "./cell-text-layout";
 import { useDocumentFontVersion } from "./use-document-font-version";
 import { executeCopyCommand, executeCutCommand, executePasteCommand } from "./clipboard-commands";
-import { isCellSelected } from "@msheet/workbook/selection/selection-model";
+import { isCellSelected } from "@msheet/workbook";
 
 const MIN_COL_WIDTH = 30;
 

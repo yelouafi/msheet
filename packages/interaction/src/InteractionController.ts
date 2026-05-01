@@ -1,5 +1,5 @@
 import type { CellCoord } from "@msheet/core/types";
-import type { Direction, SpreadsheetSession } from "@msheet/session/SpreadsheetSession";
+import type { Direction, SpreadsheetSession } from "@msheet/session";
 
 export type KeyboardTarget = "grid" | "editor";
 export type PointerMode = "idle" | "selecting" | "formulaRef" | "fill";

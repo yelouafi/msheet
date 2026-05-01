@@ -13,42 +13,42 @@ import type {
   WorksheetFilterCriterion,
 } from "@msheet/core/types";
 import { cellKey, parseKey } from "@msheet/core/cell-address";
-import type { HistoryEntry } from "@msheet/workbook/history";
-import type { BorderPreset } from "@msheet/workbook/formatting";
+import type { HistoryEntry } from "@msheet/workbook";
+import type { BorderPreset } from "@msheet/workbook";
 import {
   SpreadsheetInteractionController,
   type EditorSurface,
   type KeyboardTarget,
   type KeyInput,
   type PointerMode,
-} from "@msheet/interaction/InteractionController";
-import { SpreadsheetSession } from "@msheet/session/SpreadsheetSession";
+} from "@msheet/interaction";
+import { SpreadsheetSession } from "@msheet/session";
 import {
   SpreadsheetEngine,
   type SpreadsheetClipboard,
   type SpreadsheetClipboardPayload,
   type SpreadsheetPasteSpecialMode,
   type PersistenceAdapter,
-} from "@msheet/workbook/SpreadsheetEngine";
+} from "@msheet/workbook";
 import { STANDARD_CONDITIONAL_FORMAT_SERVICE } from "@msheet/conditional-formatting";
 import { FORMULA_FUNCTION_PACKS as FULL_PRESET_FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
 import { loadState, debouncedSave } from "./persistence";
 import { loadPersistedDisplayLanguage, savePersistedDisplayLanguage } from "./display-language-persistence";
 import type { DateOrderPreference } from "@msheet/core/temporal";
-import type { SpreadsheetSettings } from "@msheet/workbook/settings";
+import type { SpreadsheetSettings } from "@msheet/workbook";
 import {
   applyFormulaAutocompleteSuggestion,
   getFormulaAutocomplete,
-} from "@msheet/workbook/formula/autocomplete";
-import type { FormulaRef } from "@msheet/workbook/formula/ref-highlight";
+} from "@msheet/workbook";
+import type { FormulaRef } from "@msheet/workbook";
 import {
   applyFormulaSignatureOption,
   getFormulaSignatureHelp,
   resolveFormulaSignatureOptionIndex,
-} from "@msheet/workbook/formula/signature-help";
-import { criterionForCell } from "@msheet/workbook/filters";
-import { getSelectionBounds } from "@msheet/workbook/selection/selection-model";
-import { areBoundsEqual, normalizeBounds, type RectBounds } from "@msheet/workbook/merge-model";
+} from "@msheet/workbook";
+import { criterionForCell } from "@msheet/workbook";
+import { getSelectionBounds } from "@msheet/workbook";
+import { areBoundsEqual, normalizeBounds, type RectBounds } from "@msheet/workbook";
 import type { DisplayLanguageSetting } from "../ui/display-language";
 import { normalizeDisplayLanguageSetting } from "../ui/display-language";
 

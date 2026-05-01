@@ -14,11 +14,11 @@ import {
   canonicalizeFormulaInput,
   getFormulaExpression,
   localizeFormulaInput,
-} from "@msheet/workbook/formula/input";
+} from "@msheet/workbook";
 import {
   resolveFormulaDialect,
   type FormulaDialectOptions,
-} from "@msheet/workbook/formula/dialect";
+} from "@msheet/workbook";
 import {
   buildFormulaRangeReferenceLabel,
   buildFormulaReferenceLabel,
@@ -27,12 +27,12 @@ import {
   startFormulaReferenceEdit,
   type FormulaReferenceEditState,
   type FormulaReferenceLabelContext,
-} from "@msheet/workbook/formula/reference-editing";
+} from "@msheet/workbook";
 import {
   extractFormulaRefs,
   REF_COLORS,
   type FormulaRef,
-} from "@msheet/workbook/formula/ref-highlight";
+} from "@msheet/workbook";
 import type {
   CellCoord,
   CellFormat,
@@ -54,15 +54,15 @@ import {
   MAX_CELL_FONT_SIZE,
   MIN_CELL_FONT_SIZE,
   normalizeCellFontSize,
-} from "@msheet/workbook/cell-format";
+} from "@msheet/workbook";
 import {
   buildDateSerial,
   formatTemporalInput,
   getSerialDateParts,
 } from "@msheet/core/temporal";
-import type { SpreadsheetSettings } from "@msheet/workbook/settings";
-import { doBoundsIntersect, normalizeBounds } from "@msheet/workbook/merge-model";
-import { normalizeNamedRangeKey } from "@msheet/workbook/named-ranges";
+import type { SpreadsheetSettings } from "@msheet/workbook";
+import { doBoundsIntersect, normalizeBounds } from "@msheet/workbook";
+import { normalizeNamedRangeKey } from "@msheet/workbook";
 import { engine, useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   AddIcon,

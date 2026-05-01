@@ -1,4 +1,4 @@
-import { getBoundsLayoutRect, type GridLayoutMetrics } from "@msheet/workbook/layout";
+import { getBoundsLayoutRect, type GridLayoutMetrics } from "@msheet/workbook";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { rectToStyle } from "./layout/sheet-layout";
 

@@ -2,12 +2,12 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { CellValue } from "@msheet/core/types";
 import { isNumericValue, numericToApproxNumber } from "@msheet/core/numeric";
 import { FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
-import { SpreadsheetSession } from "@msheet/session/SpreadsheetSession";
-import { SpreadsheetEngine } from "@msheet/workbook/SpreadsheetEngine";
+import { SpreadsheetSession } from "@msheet/session";
+import { SpreadsheetEngine } from "@msheet/workbook";
 import {
   materializeFormulaResult,
   type FormulaResult,
-} from "@msheet/workbook/formula/reference-value";
+} from "@msheet/workbook";
 import { SpreadsheetInteractionController } from "../InteractionController";
 
 function unwrapCellValue(value: CellValue | FormulaResult): string | number | boolean | null | object {

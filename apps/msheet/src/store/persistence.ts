@@ -1,5 +1,5 @@
 import type { NamedRange, Worksheet } from "@msheet/core/types";
-import type { FormulaLanguageSetting } from "@msheet/workbook/formula/formula-locale";
+import type { FormulaLanguageSetting } from "@msheet/workbook";
 import type { DateOrderPreference } from "@msheet/core/temporal";
 
 const STORAGE_KEY = "msheet-data";

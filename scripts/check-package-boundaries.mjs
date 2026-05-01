@@ -134,7 +134,7 @@ const manifestRules = [
       "@msheet/core",
       "@msheet/formula",
     ]),
-    forbiddenExports: ["./*"],
+    allowedExports: [".", "./package.json"],
   },
   {
     name: "@msheet/session",
@@ -143,7 +143,7 @@ const manifestRules = [
       "@msheet/core",
       "@msheet/workbook",
     ]),
-    forbiddenExports: ["./*"],
+    allowedExports: [".", "./package.json"],
   },
   {
     name: "@msheet/interaction",
@@ -152,7 +152,7 @@ const manifestRules = [
       "@msheet/core",
       "@msheet/session",
     ]),
-    forbiddenExports: ["./*"],
+    allowedExports: [".", "./package.json"],
   },
   {
     name: "@msheet/conditional-formatting",
@@ -183,6 +183,21 @@ for (const pack of formulaPackPackages) {
     forbiddenDependencies,
   });
 }
+
+const importSurfaceRules = [
+  {
+    packageName: "@msheet/workbook",
+    allowedSpecifiers: ["@msheet/workbook"],
+  },
+  {
+    packageName: "@msheet/session",
+    allowedSpecifiers: ["@msheet/session"],
+  },
+  {
+    packageName: "@msheet/interaction",
+    allowedSpecifiers: ["@msheet/interaction"],
+  },
+];
 
 function repoPath(...parts) {
   return path.join(repoRoot, ...parts);
@@ -216,6 +231,32 @@ function collectSourceFiles(root) {
   }
 
   walk(root);
+  return files;
+}
+
+function collectRepoSourceFiles() {
+  const files = [];
+  const ignoredDirs = new Set(["node_modules", "dist"]);
+
+  function walk(dir) {
+    if (!fs.existsSync(dir)) return;
+
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        if (!ignoredDirs.has(entry.name)) {
+          walk(path.join(dir, entry.name));
+        }
+        continue;
+      }
+
+      if (entry.isFile() && SOURCE_EXTENSIONS.has(path.extname(entry.name))) {
+        files.push(path.join(dir, entry.name));
+      }
+    }
+  }
+
+  walk(repoPath("apps"));
+  walk(repoPath("packages"));
   return files;
 }
 
@@ -286,11 +327,36 @@ function checkManifestRule(rule, issues) {
   }
 
   const exports = manifest.exports ?? {};
-  for (const forbiddenExport of rule.forbiddenExports ?? []) {
-    if (Object.prototype.hasOwnProperty.call(exports, forbiddenExport)) {
+  if (rule.allowedExports) {
+    const allowedExports = new Set(rule.allowedExports);
+    for (const exportKey of Object.keys(exports)) {
+      if (!allowedExports.has(exportKey)) {
       issues.push(
-        `${rule.manifest} exports "${forbiddenExport}", but ${rule.name} should expose intentional entrypoints instead of a broad wildcard.`,
+          `${rule.manifest} exports "${exportKey}", but ${rule.name} should only expose: ${rule.allowedExports.join(", ")}.`,
       );
+    }
+  }
+  }
+}
+
+function checkImportSurfaceRules(rules, issues) {
+  const sourceFiles = collectRepoSourceFiles();
+  for (const file of sourceFiles) {
+    const source = fs.readFileSync(file, "utf8");
+    for (const specifier of extractImports(source)) {
+      for (const rule of rules) {
+        if (
+          specifier === rule.packageName
+          || specifier.startsWith(`${rule.packageName}/`)
+        ) {
+          const allowed = rule.allowedSpecifiers.includes(specifier);
+          if (!allowed) {
+            issues.push(
+              `${relativeRepoPath(file)} imports "${specifier}", but ${rule.packageName} should be consumed through: ${rule.allowedSpecifiers.join(", ")}.`,
+            );
+          }
+        }
+      }
     }
   }
 }
@@ -302,6 +368,7 @@ for (const rule of sourceRules) {
 for (const rule of manifestRules) {
   checkManifestRule(rule, issues);
 }
+checkImportSurfaceRules(importSurfaceRules, issues);
 
 if (issues.length > 0) {
   console.error("Package boundary check failed:");

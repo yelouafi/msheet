@@ -1,5 +1,5 @@
 import { bench, describe } from "vitest";
-import { SpreadsheetEngine } from "@msheet/workbook/SpreadsheetEngine";
+import { SpreadsheetEngine } from "@msheet/workbook";
 import type { Worksheet } from "@msheet/core/types";
 import { cellKey } from "@msheet/core/cell-address";
 import { numberBackend } from "@msheet/core/numeric";

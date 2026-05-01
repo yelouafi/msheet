@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { CellValue } from "@msheet/core/types";
 import { isNumericValue, numericToApproxNumber } from "@msheet/core/numeric";
-import { SpreadsheetEngine } from "@msheet/workbook/SpreadsheetEngine";
+import { SpreadsheetEngine } from "@msheet/workbook";
 import {
   materializeFormulaResult,
   type FormulaResult,
-} from "@msheet/workbook/formula/reference-value";
+} from "@msheet/workbook";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 
 function createHarness(

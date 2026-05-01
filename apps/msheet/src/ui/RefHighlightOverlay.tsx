@@ -7,7 +7,7 @@ import {
   getBoundsSideLayoutRect,
   type GridLayoutMetrics,
   type LayoutRect,
-} from "@msheet/workbook/layout";
+} from "@msheet/workbook";
 import { coverGridSeamStrokeRect, rectToStyle } from "./layout/sheet-layout";
 
 interface RefHighlightOverlayProps {

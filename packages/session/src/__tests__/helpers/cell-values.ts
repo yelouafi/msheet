@@ -3,7 +3,7 @@ import { isNumericValue, numericToApproxNumber } from "@msheet/core/numeric";
 import {
   materializeFormulaResult,
   type FormulaResult,
-} from "@msheet/workbook/formula/reference-value";
+} from "@msheet/workbook";
 
 export function unwrapCellValue(
   value: CellValue | FormulaResult,

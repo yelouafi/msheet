@@ -26,11 +26,22 @@ export type {
   NumericBackend,
   NumericValue,
 } from "@msheet/core/numeric";
+export * from "./autofill";
+export * from "./cell-format";
 export {
   cloneCellFormat,
   mergeCellFormats,
   normalizeCellFormat,
 } from "./cell-format";
+export * from "./cell-source";
+export * from "./clipboard";
+export * from "./conditional-formatting";
+export * from "./config";
+export * from "./display-format";
+export * from "./display-format-compiler";
+export * from "./document-colors";
+export * from "./filters";
+export * from "./formatting";
 export {
   formatCellDisplay,
   formatCellDisplayValue,
@@ -76,3 +87,20 @@ export {
   type LayoutViewport,
   type LayoutRect,
 } from "./layout";
+export * from "./history";
+export * from "./merge-model";
+export * from "./named-ranges";
+export * from "./recalc";
+export * from "./selection/selection-model";
+export {
+  DEFAULT_SPREADSHEET_SETTINGS,
+  normalizeCurrencySetting,
+  normalizeLocaleSetting,
+  normalizeSeparatorSetting,
+  normalizeSpreadsheetSettings,
+  resolveCurrencySymbol,
+  resolveDefaultCurrencySymbol,
+  resolveDefaultSpreadsheetLocale,
+  type SpreadsheetSettings,
+} from "./settings";
+export * from "./formula";

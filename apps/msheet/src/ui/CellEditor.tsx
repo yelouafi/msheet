@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getEffectiveCellData } from "@msheet/conditional-formatting";
-import { resolveFormulaDialect } from "@msheet/workbook/formula/dialect";
+import { resolveFormulaDialect } from "@msheet/workbook";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { buildConditionalFormatEvaluationOptions } from "../store/conditional-format-evaluation";
 import {
@@ -9,13 +9,13 @@ import {
   useFormulaSignatureHelp,
   useFormulaSignatureOptionIndex,
 } from "../store/selectors";
-import { getFormulaInputParts } from "@msheet/workbook/formula/input";
-import type { FormulaRef } from "@msheet/workbook/formula/ref-highlight";
+import { getFormulaInputParts } from "@msheet/workbook";
+import type { FormulaRef } from "@msheet/workbook";
 import {
   getBoundsLayoutRect,
   type GridLayoutMetrics,
-} from "@msheet/workbook/layout";
-import { getMergeBounds } from "@msheet/workbook/merge-model";
+} from "@msheet/workbook";
+import { getMergeBounds } from "@msheet/workbook";
 import {
   CELL_EDITOR_BORDER_WIDTH,
   getCellFontFamily,

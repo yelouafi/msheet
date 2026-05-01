@@ -1,21 +1,21 @@
 import { useRef } from "react";
 import { engine, useSpreadsheetStore } from "./spreadsheet-store";
 import type { CellCoord, CellData, CellFormat } from "@msheet/core/types";
-import { cloneCellFormat } from "@msheet/workbook/cell-format";
+import { cloneCellFormat } from "@msheet/workbook";
 import { getEffectiveCellData } from "@msheet/conditional-formatting";
 import { buildConditionalFormatEvaluationOptions } from "./conditional-format-evaluation";
 import {
   getFormulaAutocomplete,
   type FormulaAutocompleteResult,
-} from "@msheet/workbook/formula/autocomplete";
-import { getFormulaExpression } from "@msheet/workbook/formula/input";
+} from "@msheet/workbook";
+import { getFormulaExpression } from "@msheet/workbook";
 import {
   getFormulaSignatureHelp,
   resolveFormulaSignatureOptionIndex,
   type FormulaSignatureHelpResult,
-} from "@msheet/workbook/formula/signature-help";
-import { extractFormulaRefs, FormulaRef } from "@msheet/workbook/formula/ref-highlight";
-import { normalizeNamedRangeKey } from "@msheet/workbook/named-ranges";
+} from "@msheet/workbook";
+import { extractFormulaRefs, FormulaRef } from "@msheet/workbook";
+import { normalizeNamedRangeKey } from "@msheet/workbook";
 import { isNumericValue, numericEquals } from "@msheet/core/numeric";
 import {
   getSelectionEdgeMask,
@@ -25,8 +25,8 @@ import {
   SELECTION_EDGE_RIGHT,
   SELECTION_EDGE_TOP,
   SELECTION_IN_RANGE,
-} from "@msheet/workbook/layout";
-import { getMergeBounds, getMergeInfo, normalizeBounds } from "@msheet/workbook/merge-model";
+} from "@msheet/workbook";
+import { getMergeBounds, getMergeInfo, normalizeBounds } from "@msheet/workbook";
 
 export interface CellMergeState {
   anchor: CellCoord;

@@ -1,11 +1,11 @@
-import { type AutofillPlan } from "@msheet/workbook/autofill";
+import { type AutofillPlan } from "@msheet/workbook";
 import { cellKey } from "@msheet/core/cell-address";
 import {
   getBoundsLayoutRect,
   getBoundsSideLayoutRect,
   type GridLayoutMetrics,
-} from "@msheet/workbook/layout";
-import { normalizeBounds } from "@msheet/workbook/merge-model";
+} from "@msheet/workbook";
+import { normalizeBounds } from "@msheet/workbook";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   coverGridSeamStrokeRect,

@@ -9,12 +9,12 @@ import {
   parseBorderEdgeKey,
   type BorderEdgeOwner,
   type BorderEdgeRef,
-} from "@msheet/workbook/formatting";
+} from "@msheet/workbook";
 import {
   getBorderEdgeLayoutRect,
   type GridLayoutMetrics,
   type LayoutRect,
-} from "@msheet/workbook/layout";
+} from "@msheet/workbook";
 import { coverGridSeamStrokeRect, rectToStyle, snapThinStrokeRect } from "./layout/sheet-layout";
 
 interface BorderOverlayProps {

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { SpreadsheetEngine } from "@msheet/workbook/SpreadsheetEngine";
-import { SpreadsheetSession } from "@msheet/session/SpreadsheetSession";
+import { SpreadsheetEngine } from "@msheet/workbook";
+import { SpreadsheetSession } from "@msheet/session";
 import { SpreadsheetInteractionController } from "../InteractionController";
 
 function createHarness() {

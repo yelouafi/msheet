@@ -1,5 +1,5 @@
 import { memo, useCallback } from "react";
-import { ROW_HEADER_WIDTH } from "@msheet/workbook/config";
+import { ROW_HEADER_WIDTH } from "@msheet/workbook";
 
 interface RowHeaderProps {
   row: number;

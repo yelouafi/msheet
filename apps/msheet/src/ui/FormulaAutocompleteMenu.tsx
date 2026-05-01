@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import type { FormulaAutocompleteResult } from "@msheet/workbook/formula/autocomplete";
+import type { FormulaAutocompleteResult } from "@msheet/workbook";
 import type { DisplayLanguageSetting } from "./display-language";
 import { resolveDisplayLanguage } from "./display-language";
 import { getUiMessage } from "./ui-i18n";

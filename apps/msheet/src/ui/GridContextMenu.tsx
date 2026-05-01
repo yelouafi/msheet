@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { SpreadsheetPasteSpecialMode } from "@msheet/workbook/SpreadsheetEngine";
+import type { SpreadsheetPasteSpecialMode } from "@msheet/workbook";
 import {
   ChevronRightIcon,
   ClearAllIcon,
