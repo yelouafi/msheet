@@ -1,33 +1,13 @@
 import type {
-  CellCoord,
   CellData,
-  CellRange,
   NamedRange,
   Worksheet,
 } from "@msheet/core/types";
 import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
+export { normalizeBounds } from "@msheet/core/bounds";
+export type { RectBounds } from "@msheet/core/bounds";
 export { normalizeDocumentColor } from "@msheet/core/document-colors";
 import { createReferenceValue, type FormulaResult } from "@msheet/formula/reference-value";
-
-export interface RectBounds {
-  topLeft: CellCoord;
-  bottomRight: CellCoord;
-}
-
-export function normalizeBounds(range: CellRange | RectBounds): RectBounds {
-  const start = "start" in range ? range.start : range.topLeft;
-  const end = "end" in range ? range.end : range.bottomRight;
-  return {
-    topLeft: {
-      row: Math.min(start.row, end.row),
-      col: Math.min(start.col, end.col),
-    },
-    bottomRight: {
-      row: Math.max(start.row, end.row),
-      col: Math.max(start.col, end.col),
-    },
-  };
-}
 
 export function normalizeNamedRangeKey(name: string): string {
   return name.trim().toUpperCase();
