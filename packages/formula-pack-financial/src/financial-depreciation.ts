@@ -435,7 +435,7 @@ export const FINANCIAL_DEPRECIATION_FUNCTIONS: FormulaFunctionDefinition[] = [
         return new SpreadsheetError(ErrorType.VALUE);
       }
       let noSwitchValue = false;
-      if (args.length >= 7) {
+      if (args.length >= 7 && args[6]?.type !== "omitted") {
         const noSwitchArg = evaluate(args[6], ctx);
         // `no_switch` is a scalar boolean flag; collapse arrays by taking the
         // top-left cell's truthiness (matches Excel's general scalar-coercion

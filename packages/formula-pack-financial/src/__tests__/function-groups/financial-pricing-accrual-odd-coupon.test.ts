@@ -34,6 +34,13 @@ describe("conformity audit: batch 39 financial pricing / accrual / odd-coupon", 
       },
     ],
     [
+      "ACCRINT allows default basis before calc_method",
+      {
+        formula: "=ACCRINT(DATE(2008,3,1),DATE(2008,5,1),DATE(2008,8,1),0.1,1000,2,,FALSE)",
+        expected: approx(25, 5),
+      },
+    ],
+    [
       "ACCRINT rejects issue >= settlement with #NUM!",
       {
         formula: "=ACCRINT(DATE(2008,5,1),DATE(2008,8,31),DATE(2008,3,1),0.1,1000,2,0,TRUE)",

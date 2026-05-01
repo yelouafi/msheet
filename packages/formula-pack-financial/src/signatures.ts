@@ -1,5 +1,6 @@
 import type { FormulaFunctionSignature } from "@msheet/formula/function-definition";
 import {
+  allowOmittedArguments,
   buildFunctionSignatures,
   opt,
   req,
@@ -7,13 +8,13 @@ import {
 } from "@msheet/formula/function-signature-synthesis";
 import { FINANCIAL_FORMULA_FUNCTIONS } from "./functions";
 
-const TVM_SIGNATURE = sig([
+const TVM_SIGNATURE = allowOmittedArguments(sig([
   req("rate"),
   req("nper"),
   req("pmt"),
   opt("fv"),
   opt("type"),
-]);
+]));
 
 const SECURITY_DISCOUNT_SIGNATURE = sig([
   req("settlement"),
@@ -49,7 +50,7 @@ const AMOR_SIGNATURE = sig([
 ]);
 
 const EXPLICIT_FINANCIAL_FORMULA_FUNCTION_SIGNATURES: Readonly<Record<string, FormulaFunctionSignature>> = {
-  accrint: sig([
+  accrint: allowOmittedArguments(sig([
     req("issue"),
     req("first_interest"),
     req("settlement"),
@@ -58,7 +59,7 @@ const EXPLICIT_FINANCIAL_FORMULA_FUNCTION_SIGNATURES: Readonly<Record<string, Fo
     req("frequency"),
     opt("basis"),
     opt("calc_method"),
-  ]),
+  ])),
   accrintm: sig([
     req("issue"),
     req("settlement"),
@@ -116,13 +117,13 @@ const EXPLICIT_FINANCIAL_FORMULA_FUNCTION_SIGNATURES: Readonly<Record<string, Fo
     opt("basis"),
   ]),
   effect: sig([req("nominal_rate"), req("npery")]),
-  fv: sig([
+  fv: allowOmittedArguments(sig([
     req("rate"),
     req("nper"),
     req("pmt"),
     opt("pv"),
     opt("type"),
-  ]),
+  ])),
   fvschedule: sig([req("principal"), req("schedule")]),
   intrate: sig([
     req("settlement"),
@@ -131,14 +132,14 @@ const EXPLICIT_FINANCIAL_FORMULA_FUNCTION_SIGNATURES: Readonly<Record<string, Fo
     req("redemption"),
     opt("basis"),
   ]),
-  ipmt: sig([
+  ipmt: allowOmittedArguments(sig([
     req("rate"),
     req("per"),
     req("nper"),
     req("pv"),
     opt("fv"),
     opt("type"),
-  ]),
+  ])),
   irr: sig([req("values"), opt("guess")]),
   ispmt: sig([req("rate"), req("per"), req("nper"), req("pv")]),
   mduration: sig([
@@ -151,13 +152,13 @@ const EXPLICIT_FINANCIAL_FORMULA_FUNCTION_SIGNATURES: Readonly<Record<string, Fo
   ]),
   mirr: sig([req("values"), req("finance_rate"), req("reinvest_rate")]),
   nominal: sig([req("effect_rate"), req("npery")]),
-  nper: sig([
+  nper: allowOmittedArguments(sig([
     req("rate"),
     req("pmt"),
     req("pv"),
     opt("fv"),
     opt("type"),
-  ]),
+  ])),
   npv: sig([req("rate"), req("value1"), opt("value2")], 1),
   oddfprice: sig([
     req("settlement"),
@@ -202,21 +203,21 @@ const EXPLICIT_FINANCIAL_FORMULA_FUNCTION_SIGNATURES: Readonly<Record<string, Fo
     opt("basis"),
   ]),
   pduration: sig([req("rate"), req("pv"), req("fv")]),
-  pmt: sig([
+  pmt: allowOmittedArguments(sig([
     req("rate"),
     req("nper"),
     req("pv"),
     opt("fv"),
     opt("type"),
-  ]),
-  ppmt: sig([
+  ])),
+  ppmt: allowOmittedArguments(sig([
     req("rate"),
     req("per"),
     req("nper"),
     req("pv"),
     opt("fv"),
     opt("type"),
-  ]),
+  ])),
   price: sig([
     req("settlement"),
     req("maturity"),
@@ -236,14 +237,14 @@ const EXPLICIT_FINANCIAL_FORMULA_FUNCTION_SIGNATURES: Readonly<Record<string, Fo
     opt("basis"),
   ]),
   pv: TVM_SIGNATURE,
-  rate: sig([
+  rate: allowOmittedArguments(sig([
     req("nper"),
     req("pmt"),
     req("pv"),
     opt("fv"),
     opt("type"),
     opt("guess"),
-  ]),
+  ])),
   received: sig([
     req("settlement"),
     req("maturity"),
@@ -257,7 +258,7 @@ const EXPLICIT_FINANCIAL_FORMULA_FUNCTION_SIGNATURES: Readonly<Record<string, Fo
   tbilleq: sig([req("settlement"), req("maturity"), req("discount")]),
   tbillprice: sig([req("settlement"), req("maturity"), req("discount")]),
   tbillyield: sig([req("settlement"), req("maturity"), req("pr")]),
-  vdb: sig([
+  vdb: allowOmittedArguments(sig([
     req("cost"),
     req("salvage"),
     req("life"),
@@ -265,7 +266,7 @@ const EXPLICIT_FINANCIAL_FORMULA_FUNCTION_SIGNATURES: Readonly<Record<string, Fo
     req("end_period"),
     opt("factor"),
     opt("no_switch"),
-  ]),
+  ])),
   xirr: sig([req("values"), req("dates"), opt("guess")]),
   xnpv: sig([req("rate"), req("values"), req("dates")]),
   "yield": sig([

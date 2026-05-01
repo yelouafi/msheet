@@ -19,10 +19,24 @@ describe("conformity audit: batch 18 financial foundations (planned / TDD north 
       },
     ],
     [
+      "PV allows default fv before payment type",
+      {
+        formula: "=PV(0.1,1,-110,,1)",
+        expected: approx(110, 9),
+      },
+    ],
+    [
       "FV supports the zero-rate branch",
       {
         formula: "=FV(0,10,-100)",
         expected: 1000,
+      },
+    ],
+    [
+      "FV allows default pv before payment type",
+      {
+        formula: "=FV(0.1,1,-100,,1)",
+        expected: approx(110, 9),
       },
     ],
     [
@@ -33,10 +47,24 @@ describe("conformity audit: batch 18 financial foundations (planned / TDD north 
       },
     ],
     [
+      "PMT allows default fv before payment type",
+      {
+        formula: "=PMT(0.1,1,110,,1)",
+        expected: approx(-110, 9),
+      },
+    ],
+    [
       "NPER supports the zero-rate branch",
       {
         formula: "=NPER(0,-100,1000)",
         expected: 10,
+      },
+    ],
+    [
+      "NPER allows default fv before payment type",
+      {
+        formula: "=NPER(0.1,-110,110,,1)",
+        expected: approx(1, 9),
       },
     ],
     [

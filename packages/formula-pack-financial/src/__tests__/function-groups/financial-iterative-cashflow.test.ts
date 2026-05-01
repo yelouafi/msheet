@@ -27,6 +27,13 @@ describe("conformity audit: batch 34 financial iterative cashflow", () => {
       },
     ],
     [
+      "RATE allows default fv and type before guess",
+      {
+        formula: "=RATE(10,-100,1000,,,0.1)",
+        expected: approx(0, 7),
+      },
+    ],
+    [
       "RATE rejects a type outside {0,1} with #NUM!",
       {
         formula: "=RATE(48,-200,8000,0,2)",

@@ -19,6 +19,13 @@ describe("conformity audit: batch 20 financial TVM follow-ons (planned / TDD nor
       },
     ],
     [
+      "PPMT allows default fv before payment type",
+      {
+        formula: "=PPMT(0.1,1,1,110,,1)",
+        expected: approx(-110, 9),
+      },
+    ],
+    [
       "PPMT rejects periods outside the 1..nper range",
       {
         formula: "=PPMT(0.05,0,12,1000)",
@@ -30,6 +37,13 @@ describe("conformity audit: batch 20 financial TVM follow-ons (planned / TDD nor
       {
         formula: "=IPMT(0.05,1,10,1000,0,1)",
         expected: 0,
+      },
+    ],
+    [
+      "IPMT allows default fv before payment type",
+      {
+        formula: "=IPMT(0.1,1,1,110,,1)",
+        expected: approx(0, 9),
       },
     ],
     [

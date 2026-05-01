@@ -60,5 +60,19 @@ describe("conformity audit: batch 25 financial depreciation (planned / TDD north
         expected: approx(329.15, 2),
       },
     ],
+    [
+      "VDB allows default factor before no_switch",
+      {
+        formula: "=VDB(2400,300,10,6,10,,TRUE)",
+        expected: approx(329.15, 2),
+      },
+    ],
+    [
+      "VDB treats omitted no_switch as FALSE",
+      {
+        formula: "=VDB(2400,300,10,6,10,2,)",
+        expected: approx(329.15, 2),
+      },
+    ],
   ]);
 });
