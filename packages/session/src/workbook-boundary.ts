@@ -61,11 +61,8 @@ export {
 } from "@msheet/workbook";
 
 export {
-  createSelection,
   doBoundsIntersect,
   getMergeBounds,
-  getSelectionBounds,
-  iterateSelection,
   normalizeBounds,
 } from "@msheet/workbook";
 export type {

@@ -1,5 +1,5 @@
 import type { CellCoord, SelectionState } from "@msheet/core/types";
-import { getSelectionBounds } from "./selection/selection-model";
+import { getSelectionBounds } from "@msheet/core/selection";
 
 export interface CellBounds {
   topLeft: CellCoord;

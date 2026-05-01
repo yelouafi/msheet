@@ -9,6 +9,7 @@
     "./cell-address": "./src/cell-address.ts",
     "./errors": "./src/errors.ts",
     "./numeric": "./src/numeric.ts",
+    "./selection": "./src/selection.ts",
     "./temporal": "./src/temporal.ts",
     "./types": "./src/types.ts",
     "./package.json": "./package.json"

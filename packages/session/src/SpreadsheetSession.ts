@@ -17,6 +17,7 @@ import {
   normalizeConditionalFormatRules,
 } from "./workbook-boundary";
 import { cellKey } from "@msheet/core/cell-address";
+import { createSelection, getSelectionBounds, iterateSelection } from "@msheet/core/selection";
 import { normalizeDocumentColor } from "./workbook-boundary";
 import type {
   BorderLineStyle,
@@ -84,7 +85,6 @@ import {
   type BorderSide,
 } from "./workbook-boundary";
 import { parseInput } from "./workbook-boundary";
-import { createSelection, getSelectionBounds, iterateSelection } from "./workbook-boundary";
 import type { SpreadsheetDocumentState } from "./workbook-boundary";
 import type { NumericBackend, NumericValue } from "@msheet/core/numeric";
 import {
