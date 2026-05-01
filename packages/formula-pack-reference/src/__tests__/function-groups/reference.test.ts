@@ -214,6 +214,23 @@ describe("conformity audit: batch 5 lookup and arrays (reference)", () => {
             expected: 42,
           },
         ],
+        [
+          "returns an R1C1 range reference when a1=FALSE",
+          {
+            formula: '=SUM(INDIRECT("R1C1:R2C2",FALSE))',
+            cells: { "0,0": 1, "0,1": 2, "1,0": 3, "1,1": 4 },
+            expected: 10,
+          },
+        ],
+        [
+          "resolves a relative R1C1 reference from the current cell",
+          {
+            formula: '=INDIRECT("R[-1]C[-1]",FALSE)',
+            cells: { "1,1": 99 },
+            context: { currentCell: { row: 2, col: 2 } },
+            expected: 99,
+          },
+        ],
       ]);
     });
 

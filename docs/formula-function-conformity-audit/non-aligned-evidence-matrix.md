@@ -14,9 +14,9 @@ Generated: 2026-04-19
 
 ## Summary
 
-- Non-aligned rows: **136**
-- Status totals: **121 Mostly aligned**, **6 Partially aligned**, **5 Diverges**, **4 Needs deeper verification**
-- Harness action totals: **111 add strict case**, **11 debt test added**, **8 quarantined xfail rows** covering **10 tests**, **4 need oracle**, **2 need metadata**
+- Non-aligned rows: **135**
+- Status totals: **121 Mostly aligned**, **5 Partially aligned**, **5 Diverges**, **4 Needs deeper verification**
+- Harness action totals: **111 add strict case**, **11 debt test added**, **7 quarantined xfail rows** covering **9 tests**, **4 need oracle**, **2 need metadata**
 
 ## Matrix
 
@@ -121,7 +121,6 @@ Generated: 2026-04-19
 | batch-5 | `SORTBY` | Mostly aligned | add strict case | Same mixed-type/error/blank ordering uncertainty as `SORT`; limited tests for column-oriented criteria. | [batch-5-lookup-arrays.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-5-lookup-arrays.md:1) |
 | batch-5 | `UNIQUE` | Mostly aligned | add strict case | Equality is custom-serialized and lowercases text; case/error/blank identity vs Excel needs broader verification. | [batch-5-lookup-arrays.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-5-lookup-arrays.md:1) |
 | batch-5 | `OFFSET` | Mostly aligned | add strict case | Wider cross-sheet/reference-shape coverage is still light in the audit, but the core Microsoft example path is implemented and bounds-checks to `#REF!`. | [batch-5-lookup-arrays.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-5-lookup-arrays.md:1) |
-| batch-5 | `INDIRECT` | Partially aligned | xfail(1) | The optional `FALSE` R1C1 mode is still unsupported, and broader quoted-sheet/external-reference cases remain lightly tested. | [batch-5-lookup-arrays.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-5-lookup-arrays.md:1) |
 | batch-5 | `RANDARRAY` | Mostly aligned | add strict case | Large-array/error-contract coverage is still light, and randomness distribution is not audited beyond shape/basic bounds. | [batch-5-lookup-arrays.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-5-lookup-arrays.md:1) |
 | batch-5 | `EXPAND` | Mostly aligned | add strict case | Oversized-array / extreme-dimension Excel guards remain lightly tested, but the documented pad behavior is implemented. | [batch-5-lookup-arrays.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-5-lookup-arrays.md:1) |
 | batch-6 | `MATCH` | Mostly aligned | add strict case | Approximate compare logic does not model Excel's documented mixed-type sort order (`numbers -> text -> FALSE -> TRUE`). | [batch-6-lookup-match.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-6-lookup-match.md:1) |
