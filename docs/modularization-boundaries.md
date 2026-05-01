@@ -24,5 +24,12 @@ imports such as React, Zustand, DOM globals, and app package imports.
 Workbook, session, and interaction also expose and consume only package-root
 facades: `@msheet/workbook`, `@msheet/session`, and `@msheet/interaction`.
 
+Inside `@msheet/workbook`, formula runtime integration and formula language
+services are kept separate. `src/formula` contains workbook formula runtime
+glue such as parsing/evaluation adapters, dependency analysis, input
+localization, sheet-name rewrites, and default function registry wiring.
+`src/formula-language` contains DOM-free editor/language helpers such as
+autocomplete, signature help, reference extraction, and reference text editing.
+
 `@msheet/engine` has been retired. Development-stage consumers should import
 the needed slices directly instead of going through a compatibility facade.

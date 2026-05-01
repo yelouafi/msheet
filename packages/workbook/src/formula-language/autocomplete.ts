@@ -1,19 +1,19 @@
 import type { NamedRange } from "@msheet/core/types";
 import { coordToLabel } from "@msheet/core/cell-address";
-import { resolveFormulaDialect } from "./dialect";
-import { resolveFormulaLocale } from "./formula-locale";
+import { resolveFormulaDialect } from "../formula/dialect";
+import { resolveFormulaLocale } from "../formula/formula-locale";
 import {
   formatLocalizedFunctionSignatureParameterList,
   getLocalizedFunctionSignature,
-} from "./function-signatures";
-import { getFunctionLocaleEntry } from "./function-locale-registry";
-import type { FormulaFunctionResolutionOptions } from "./function-registry";
+} from "../formula/function-signatures";
+import { getFunctionLocaleEntry } from "../formula/function-locale-registry";
+import type { FormulaFunctionResolutionOptions } from "../formula/function-registry";
 import {
   getFunctionDefinitions,
   getFunctionSearchNames,
   getLocalizedFunctionName,
-} from "./functions";
-import { getFormulaInputParts } from "./input";
+} from "../formula/functions";
+import { getFormulaInputParts } from "../formula/input";
 
 const IDENTIFIER_RE = /^[\p{L}_][\p{L}\p{N}_.]*$/u;
 const TOKEN_CHAR_RE = /[\p{L}\p{N}_.]/u;

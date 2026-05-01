@@ -1,14 +1,14 @@
-import type { FormulaDialectOptions } from "./dialect";
+import type { FormulaDialectOptions } from "../formula/dialect";
 import {
   getLocalizedFunctionSignature,
   resolveLocalizedFunctionSignatureParameterIndex,
   type LocalizedFormulaFunctionSignature,
-} from "./function-signatures";
-import type { FormulaFunctionResolutionOptions } from "./function-registry";
-import { resolveFunctionDefinition } from "./functions";
-import { getFormulaInputParts } from "./input";
-import { tokenize } from "./tokenizer";
-import { TokenType, type Token } from "./tokens";
+} from "../formula/function-signatures";
+import type { FormulaFunctionResolutionOptions } from "../formula/function-registry";
+import { resolveFunctionDefinition } from "../formula/functions";
+import { getFormulaInputParts } from "../formula/input";
+import { tokenize } from "../formula/tokenizer";
+import { TokenType, type Token } from "../formula/tokens";
 
 type Frame =
   | { kind: "group" }

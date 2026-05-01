@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { TEST_DOUBLEUP_FUNCTION_REGISTRY } from "../helpers/custom-function-pack";
+import { TEST_DOUBLEUP_FUNCTION_REGISTRY } from "../../formula/__tests__/helpers/custom-function-pack";
 import {
   applyFormulaSignatureOption,
   getFormulaSignatureHelp,
   resolveFormulaSignatureOptionIndex,
-} from "../../signature-help";
+} from "../signature-help";
 
 describe("getFormulaSignatureHelp", () => {
   it("returns the active function after an opening parenthesis", () => {
