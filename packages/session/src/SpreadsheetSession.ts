@@ -9,7 +9,6 @@ import {
   type SpreadsheetClipboardPayload,
   type SpreadsheetPasteSpecialMode,
 } from "./workbook-boundary";
-import { cloneCellFormat, normalizeCellFormat } from "./workbook-boundary";
 import { buildCommittedCellInput, getLocalizedCellEditorInput } from "./workbook-boundary";
 import {
   cloneConditionalFormatRule,
@@ -17,6 +16,7 @@ import {
   normalizeConditionalFormatRules,
 } from "./workbook-boundary";
 import { cellKey } from "@msheet/core/cell-address";
+import { cloneCellFormat, normalizeCellFormat } from "@msheet/core/cell-format";
 import { createSelection, getSelectionBounds, iterateSelection } from "@msheet/core/selection";
 import { normalizeDocumentColor } from "@msheet/core/document-colors";
 import type {

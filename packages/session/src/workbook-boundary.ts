@@ -26,10 +26,6 @@ export type {
 } from "@msheet/workbook";
 
 export {
-  cloneCellFormat,
-  normalizeCellFormat,
-} from "@msheet/workbook";
-export {
   DEFAULT_BORDER_COLOR,
   DEFAULT_BORDER_LINE_STYLE,
   DEFAULT_BORDER_WIDTH,

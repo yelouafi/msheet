@@ -9,7 +9,7 @@ import type {
   ConditionalFormatRule,
   SelectionRange,
 } from "@msheet/core/types";
-import { cloneCellFormat } from "./cell-format";
+import { cloneCellFormat } from "@msheet/core/cell-format";
 import { cloneConditionalFormatRules } from "./conditional-formatting";
 import { cloneBorderEdges } from "./formatting";
 import { getFormulaInputParts } from "./formula/input";

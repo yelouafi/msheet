@@ -29,7 +29,7 @@ import {
 import {
   cloneCellFormat,
   normalizeCellFormat,
-} from "./cell-format";
+} from "@msheet/core/cell-format";
 import { normalizeDocumentColor } from "@msheet/core/document-colors";
 import { normalizeBounds } from "@msheet/core/bounds";
 

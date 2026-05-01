@@ -26,12 +26,7 @@ export type {
   NumericValue,
 } from "@msheet/core/numeric";
 export * from "./autofill";
-export * from "./cell-format";
-export {
-  cloneCellFormat,
-  mergeCellFormats,
-  normalizeCellFormat,
-} from "./cell-format";
+export * from "@msheet/core/cell-format";
 export * from "./cell-source";
 export * from "./clipboard";
 export * from "./conditional-formatting";

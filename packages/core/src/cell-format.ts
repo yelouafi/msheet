@@ -1,7 +1,8 @@
-import type { CellFormat, CellFormatDataBar } from "@msheet/core/types";
+import type { CellFormat, CellFormatDataBar, Worksheet } from "./types";
 
-const MIN_CELL_FONT_SIZE = 6;
-const MAX_CELL_FONT_SIZE = 72;
+export const DEFAULT_CELL_FONT_SIZE = 13;
+export const MIN_CELL_FONT_SIZE = 6;
+export const MAX_CELL_FONT_SIZE = 72;
 
 function setFormatValue<K extends keyof CellFormat>(
   target: CellFormat,
@@ -53,7 +54,7 @@ function normalizeDataBarFormat(
   };
 }
 
-function normalizeCellFontSize(fontSize: number | undefined): number | undefined {
+export function normalizeCellFontSize(fontSize: number | undefined): number | undefined {
   if (fontSize === undefined || !Number.isFinite(fontSize)) return undefined;
   return Math.min(MAX_CELL_FONT_SIZE, Math.max(MIN_CELL_FONT_SIZE, Math.round(fontSize)));
 }
@@ -111,4 +112,10 @@ export function mergeCellFormats(
   }
 
   return normalizeCellFormat(merged);
+}
+
+export function normalizeSheetCellFormats(sheet: Worksheet): void {
+  for (const cell of Object.values(sheet.cells)) {
+    cell.format = normalizeCellFormat(cell.format);
+  }
 }

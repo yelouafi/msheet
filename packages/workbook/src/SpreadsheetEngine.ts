@@ -41,7 +41,7 @@ import {
   cloneCellFormat,
   mergeCellFormats,
   normalizeSheetCellFormats,
-} from "./cell-format";
+} from "@msheet/core/cell-format";
 import {
   normalizeConditionalFormatRule as normalizeWorkbookConditionalFormatRule,
   normalizeConditionalFormatRules as normalizeWorkbookConditionalFormatRules,

@@ -1,5 +1,6 @@
 export * from "./cell-address";
 export * from "./bounds";
+export * from "./cell-format";
 export * from "./document-colors";
 export * from "./errors";
 export * from "./named-ranges";

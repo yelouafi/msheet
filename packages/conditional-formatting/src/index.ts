@@ -61,7 +61,7 @@ import {
   cloneCellFormat,
   mergeCellFormats,
   normalizeCellFormat,
-} from "./cell-format";
+} from "@msheet/core/cell-format";
 import {
   normalizeBounds,
   normalizeNamedRangeKey,

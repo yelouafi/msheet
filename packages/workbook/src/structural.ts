@@ -1,4 +1,4 @@
-import { cloneCellFormat } from "./cell-format";
+import { cloneCellFormat } from "@msheet/core/cell-format";
 import {
   cloneConditionalFormatRule,
   cloneConditionalFormatRules,
