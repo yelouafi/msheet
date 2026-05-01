@@ -62,12 +62,10 @@ import {
   mergeCellFormats,
   normalizeCellFormat,
 } from "@msheet/core/cell-format";
-import {
-  normalizeBounds,
-  normalizeNamedRangeKey,
-  normalizeDocumentColor,
-  resolveNamedRangeFormulaResult,
-} from "./shared";
+import { normalizeBounds } from "@msheet/core/bounds";
+import { normalizeDocumentColor } from "@msheet/core/document-colors";
+import { normalizeNamedRangeKey } from "@msheet/core/named-ranges";
+import { resolveNamedRangeFormulaResult } from "@msheet/formula/grid-runtime";
 
 export interface ConditionalFormatRuleInput {
   id?: string;
