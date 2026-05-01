@@ -1,9 +1,9 @@
 import type { CellCoord } from "@msheet/core/types";
-import type { ASTNode } from "../formula/ast";
-import type { FormulaDialectOptions } from "../formula/dialect";
-import { tokenize } from "../formula/tokenizer";
+import type { ASTNode } from "@msheet/formula/ast";
+import type { FormulaDialectOptions } from "@msheet/formula/dialect";
+import { tokenize } from "@msheet/formula/tokenizer";
 import { parse } from "../formula/parser";
-import { TokenType, Token } from "../formula/tokens";
+import { TokenType, Token } from "@msheet/formula/tokens";
 import { letterToCol } from "@msheet/core/cell-address";
 
 export const REF_COLORS = [

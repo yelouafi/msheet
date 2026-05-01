@@ -1,7 +1,7 @@
-import type { FormulaDialectOptions } from "./dialect";
+import type { FormulaDialectOptions } from "@msheet/formula/dialect";
 import { getFormulaInputParts } from "./input";
-import { tokenize } from "./tokenizer";
-import { TokenType } from "./tokens";
+import { tokenize } from "@msheet/formula/tokenizer";
+import { TokenType } from "@msheet/formula/tokens";
 
 const UNQUOTED_SHEET_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 

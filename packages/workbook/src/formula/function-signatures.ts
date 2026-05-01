@@ -4,7 +4,7 @@ import type {
   FormulaFunctionSignatureParameterOption,
   FormulaFunctionSignature,
   FormulaFunctionSignatureParameter,
-} from "./function-definition";
+} from "@msheet/formula/function-definition";
 import { buildFormulaFunctionSignatureFromParameters } from "@msheet/formula/function-signature-synthesis";
 import {
   getFunctionLocaleEntry,
@@ -13,11 +13,11 @@ import {
 import {
   resolveFormulaLocale,
   type SupportedFormulaLocale,
-} from "./formula-locale";
+} from "@msheet/formula/formula-locale";
 import {
   resolveFunctionSignatureParameter,
   resolveFunctionSignatureParameterIndex,
-} from "./function-signature-registry";
+} from "@msheet/formula/function-signature-registry";
 import type { FormulaFunctionResolutionOptions } from "./function-registry";
 import { getFunctionDefinition, getLocalizedFunctionName } from "./functions";
 

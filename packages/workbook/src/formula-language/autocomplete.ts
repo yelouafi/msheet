@@ -1,7 +1,7 @@
 import type { NamedRange } from "@msheet/core/types";
 import { coordToLabel } from "@msheet/core/cell-address";
-import { resolveFormulaDialect } from "../formula/dialect";
-import { resolveFormulaLocale } from "../formula/formula-locale";
+import { resolveFormulaDialect } from "@msheet/formula/dialect";
+import { resolveFormulaLocale } from "@msheet/formula/formula-locale";
 import {
   formatLocalizedFunctionSignatureParameterList,
   getLocalizedFunctionSignature,

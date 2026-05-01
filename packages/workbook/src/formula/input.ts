@@ -1,15 +1,15 @@
-import type { FormulaDialectOptions } from "./dialect";
-import { resolveFormulaDialect } from "./dialect";
+import type { FormulaDialectOptions } from "@msheet/formula/dialect";
+import { resolveFormulaDialect } from "@msheet/formula/dialect";
 import type { FormulaFunctionResolutionOptions } from "./function-registry";
 import { getLocalizedFunctionName, resolveFunctionDefinition } from "./functions";
-import { resolveFormulaLocale } from "./formula-locale";
+import { resolveFormulaLocale } from "@msheet/formula/formula-locale";
 import {
   getCanonicalBooleanLiteral,
   getLocalizedBooleanLiteral,
   resolveBooleanLiteral,
-} from "./localization";
-import { tokenize } from "./tokenizer";
-import { TokenType } from "./tokens";
+} from "@msheet/formula/localization";
+import { tokenize } from "@msheet/formula/tokenizer";
+import { TokenType } from "@msheet/formula/tokens";
 
 export interface FormulaInputParts {
   prefix: "=" | "+";

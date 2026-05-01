@@ -61,7 +61,7 @@ import {
   createFormulaFunctionRegistry,
   FormulaFunctionRegistry,
 } from "./formula/function-registry";
-import type { FormulaFunctionPack } from "./formula/function-pack";
+import type { FormulaFunctionPack } from "@msheet/formula/function-pack";
 import {
   createBorderStyle,
   migrateLegacyBorders,
@@ -95,8 +95,8 @@ import {
   type MergeSelectionMode,
   type RectBounds,
 } from "./merge-model";
-import type { FormulaLanguageSetting } from "./formula/formula-locale";
-import { normalizeFunctionLanguageSetting, resolveFormulaLocale } from "./formula/formula-locale";
+import type { FormulaLanguageSetting } from "@msheet/formula/formula-locale";
+import { normalizeFunctionLanguageSetting, resolveFormulaLocale } from "@msheet/formula/formula-locale";
 import type { WorksheetFilter, WorksheetFilterCriterion, WorksheetFilterSort } from "@msheet/core/types";
 export type {
   SpreadsheetClipboard,

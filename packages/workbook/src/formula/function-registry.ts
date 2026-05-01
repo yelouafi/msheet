@@ -2,7 +2,7 @@ import {
   FormulaFunctionRegistry,
   createFormulaFunctionRegistry as createBaseFormulaFunctionRegistry,
 } from "@msheet/formula/function-registry";
-import type { FormulaFunctionPack } from "./function-pack";
+import type { FormulaFunctionPack } from "@msheet/formula/function-pack";
 
 export { FormulaFunctionRegistry } from "@msheet/formula/function-registry";
 

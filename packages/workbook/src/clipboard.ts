@@ -13,8 +13,8 @@ import { cloneCellFormat } from "./cell-format";
 import { cloneConditionalFormatRules } from "./conditional-formatting";
 import { cloneBorderEdges } from "./formatting";
 import { getFormulaInputParts } from "./formula/input";
-import { tokenize } from "./formula/tokenizer";
-import { TokenType } from "./formula/tokens";
+import { tokenize } from "@msheet/formula/tokenizer";
+import { TokenType } from "@msheet/formula/tokens";
 import { isNumericValue, numericToCanonicalString } from "@msheet/core/numeric";
 
 export const SPREADSHEET_CLIPBOARD_MIME = "application/x-msheet";

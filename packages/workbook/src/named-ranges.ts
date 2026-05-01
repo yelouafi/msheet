@@ -1,7 +1,7 @@
 import type { CellCoord, NamedRange, Worksheet } from "@msheet/core/types";
 import { sheetCellKey } from "@msheet/core/cell-address";
 import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
-import { createReferenceValue, type FormulaResult } from "./formula/reference-value";
+import { createReferenceValue, type FormulaResult } from "@msheet/formula/reference-value";
 
 const IDENTIFIER_RE = /^[\p{L}_][\p{L}\p{N}_.]*$/u;
 const A1_CELL_REF_RE = /^\$?[A-Z]+\$?\d+$/i;

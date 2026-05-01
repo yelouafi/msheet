@@ -21,7 +21,7 @@ import type {
 } from "@msheet/core/types";
 import type { FormulaFunctionRegistry } from "./formula/function-registry";
 import { parse } from "./formula/parser";
-import { tokenize } from "./formula/tokenizer";
+import { tokenize } from "@msheet/formula/tokenizer";
 import {
   getFormulaExpression,
   normalizeFormulaInput,

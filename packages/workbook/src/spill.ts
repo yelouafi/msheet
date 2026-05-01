@@ -6,7 +6,7 @@ import {
   isArrayLikeValue,
   toArrayLikeResult,
   type FormulaResult,
-} from "./formula/reference-value";
+} from "@msheet/formula/reference-value";
 
 function cloneCoord(coord: CellCoord): CellCoord {
   return { row: coord.row, col: coord.col };

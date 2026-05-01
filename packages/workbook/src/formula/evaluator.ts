@@ -1,23 +1,23 @@
-import type { ASTNode } from "./ast";
+import type { ASTNode } from "@msheet/formula/ast";
 import type { CellRef } from "@msheet/core/types";
 import type { CellValue } from "@msheet/core/types";
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
 import type { EvalContext } from "@msheet/formula/eval-context";
 import { getFunctionDefinition } from "./functions";
-import { executeFormulaFunction } from "./function-runner";
-import { liftBinary } from "./array-lifting";
-import { extractLambdaDefinition, invokeLambda } from "./lambda";
+import { executeFormulaFunction } from "@msheet/formula/function-runner";
+import { liftBinary } from "@msheet/formula/array-lifting";
+import { extractLambdaDefinition, invokeLambda } from "@msheet/formula/lambda";
 import {
   coerceScalarToNumeric,
   coerceScalarToText,
   coerceToNumeric,
-} from "./coercion";
+} from "@msheet/formula/coercion";
 import {
   createArrayValue,
   createReferenceValue,
   isReferenceValue,
   type FormulaResult,
-} from "./reference-value";
+} from "@msheet/formula/reference-value";
 export type { EvalContext } from "@msheet/formula/eval-context";
 
 function createReferenceFromCellRef(

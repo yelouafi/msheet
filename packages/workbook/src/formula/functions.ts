@@ -1,5 +1,5 @@
-import type { FormulaFunctionDefinition } from "./function-definition";
-import type { SupportedFormulaLocale } from "./formula-locale";
+import type { FormulaFunctionDefinition } from "@msheet/formula/function-definition";
+import type { SupportedFormulaLocale } from "@msheet/formula/formula-locale";
 import {
   resolveFormulaFunctionRegistry,
   type FormulaFunctionResolutionOptions,

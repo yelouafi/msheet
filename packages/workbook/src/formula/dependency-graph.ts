@@ -1,4 +1,4 @@
-import type { ASTNode } from "./ast";
+import type { ASTNode } from "@msheet/formula/ast";
 import { cellKey, sheetCellKey } from "@msheet/core/cell-address";
 
 interface DependencyExtractionOptions {

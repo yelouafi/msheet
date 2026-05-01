@@ -8,13 +8,13 @@ import {
   type PersistenceAdapter,
   type PersistedState,
 } from "../SpreadsheetEngine";
-import { coerceToNumeric } from "../formula/coercion";
-import type { FormulaFunctionDefinition } from "../formula/function-definition";
-import type { FormulaFunctionPack } from "../formula/function-pack";
+import { coerceToNumeric } from "@msheet/formula/coercion";
+import type { FormulaFunctionDefinition } from "@msheet/formula/function-definition";
+import type { FormulaFunctionPack } from "@msheet/formula/function-pack";
 import {
   materializeFormulaResult,
   type FormulaResult,
-} from "../formula/reference-value";
+} from "@msheet/formula/reference-value";
 
 const TEST_DOUBLEUP_FUNCTION: FormulaFunctionDefinition = {
   id: "doubleup",

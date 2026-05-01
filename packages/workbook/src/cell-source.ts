@@ -1,8 +1,8 @@
 import type { CellData, CellSource } from "@msheet/core/types";
 import type { FormulaFunctionRegistry } from "./formula/function-registry";
-import { resolveFormulaLocale } from "./formula/formula-locale";
+import { resolveFormulaLocale } from "@msheet/formula/formula-locale";
 import { isFormulaInput, localizeFormulaInput } from "./formula/input";
-import { getLocalizedBooleanLiteral } from "./formula/localization";
+import { getLocalizedBooleanLiteral } from "@msheet/formula/localization";
 import {
   formatNumericForDisplay,
   isNumericValue,

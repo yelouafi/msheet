@@ -1,4 +1,4 @@
-import type { FormulaDialectOptions } from "../formula/dialect";
+import type { FormulaDialectOptions } from "@msheet/formula/dialect";
 import {
   getLocalizedFunctionSignature,
   resolveLocalizedFunctionSignatureParameterIndex,
@@ -7,8 +7,8 @@ import {
 import type { FormulaFunctionResolutionOptions } from "../formula/function-registry";
 import { resolveFunctionDefinition } from "../formula/functions";
 import { getFormulaInputParts } from "../formula/input";
-import { tokenize } from "../formula/tokenizer";
-import { TokenType, type Token } from "../formula/tokens";
+import { tokenize } from "@msheet/formula/tokenizer";
+import { TokenType, type Token } from "@msheet/formula/tokens";
 
 type Frame =
   | { kind: "group" }

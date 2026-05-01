@@ -6,7 +6,7 @@ import { SpreadsheetEngine } from "../SpreadsheetEngine";
 import {
   materializeFormulaResult,
   type FormulaResult,
-} from "../formula/reference-value";
+} from "@msheet/formula/reference-value";
 
 function createMinimalWorkbook() {
   return new SpreadsheetEngine({

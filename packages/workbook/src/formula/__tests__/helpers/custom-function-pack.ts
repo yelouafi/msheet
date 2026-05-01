@@ -1,7 +1,7 @@
 import { isError } from "@msheet/core/errors";
-import { coerceToNumeric } from "../../coercion";
-import type { FormulaFunctionDefinition } from "../../function-definition";
-import type { FormulaFunctionPack } from "../../function-pack";
+import { coerceToNumeric } from "@msheet/formula/coercion";
+import type { FormulaFunctionDefinition } from "@msheet/formula/function-definition";
+import type { FormulaFunctionPack } from "@msheet/formula/function-pack";
 import { createFormulaFunctionRegistry } from "../../function-registry";
 
 const TEST_DOUBLEUP_FUNCTION: FormulaFunctionDefinition = {

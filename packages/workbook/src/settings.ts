@@ -1,5 +1,5 @@
-import type { FormulaLanguageSetting } from "./formula/formula-locale";
-import { normalizeFunctionLanguageSetting } from "./formula/formula-locale";
+import type { FormulaLanguageSetting } from "@msheet/formula/formula-locale";
+import { normalizeFunctionLanguageSetting } from "@msheet/formula/formula-locale";
 import type { DateOrderPreference } from "@msheet/core/temporal";
 
 export const DEFAULT_CURRENCY_SYMBOL = "$";
