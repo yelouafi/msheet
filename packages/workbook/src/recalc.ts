@@ -35,7 +35,7 @@ import {
 } from "@msheet/core/named-ranges";
 import {
   resolveNamedRangeFormulaResult,
-} from "./named-ranges";
+} from "@msheet/formula/grid-runtime";
 
 export interface RecalculationOptions {
   locale?: string;

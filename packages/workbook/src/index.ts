@@ -88,7 +88,8 @@ export {
 } from "./layout";
 export * from "./document-snapshot";
 export * from "./merge-model";
-export * from "./named-ranges";
+export * from "@msheet/core/named-ranges";
+export { resolveNamedRangeFormulaResult } from "@msheet/formula/grid-runtime";
 export * from "./recalc";
 export * from "@msheet/core/selection";
 export {
