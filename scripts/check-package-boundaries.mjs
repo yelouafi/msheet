@@ -58,72 +58,64 @@ function collectWorkspacePackages() {
 }
 
 const workspacePackages = collectWorkspacePackages();
+const workspacePackageNames = workspacePackages.map((pkg) => pkg.name);
+const thirdPartyUiImports = uiImports.filter((specifier) => !specifier.startsWith("@msheet/"));
 const formulaPackPackages = workspacePackages.filter((pkg) => (
   pkg.dir.startsWith("packages/formula-pack-")
 ));
-const formulaPackRuntimeForbiddenDependencies = workspacePackages
-  .map((pkg) => pkg.name)
-  .filter((name) => (
-    name.startsWith("@msheet/")
-    && name !== "@msheet/core"
-    && name !== "@msheet/formula"
-  ));
+
+function forbiddenRuntimeDependenciesFor(packageName, allowedDependencies) {
+  const allowed = new Set([packageName, ...allowedDependencies]);
+  return [
+    ...workspacePackageNames.filter((name) => (
+      name.startsWith("@msheet/")
+      && !allowed.has(name)
+    )),
+    ...thirdPartyUiImports,
+  ];
+}
 
 const sourceRules = [
   {
     name: "@msheet/formula",
     root: "packages/formula/src",
-    forbiddenImports: [
-      "@msheet/workbook",
-      "@msheet/session",
-      "@msheet/interaction",
-      "@msheet/conditional-formatting",
-      "@msheet/engine",
-      ...uiImports,
-    ],
+    forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/formula", [
+      "@msheet/core",
+    ]),
     forbiddenText: browserGlobalPatterns,
   },
   {
     name: "@msheet/workbook",
     root: "packages/workbook/src",
-    forbiddenImports: [
-      "@msheet/session",
-      "@msheet/interaction",
-      "@msheet/conditional-formatting",
-      "@msheet/engine",
-      ...uiImports,
-    ],
+    forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/workbook", [
+      "@msheet/core",
+      "@msheet/formula",
+    ]),
     forbiddenText: browserGlobalPatterns,
   },
   {
     name: "@msheet/session",
     root: "packages/session/src",
-    forbiddenImports: [
-      "@msheet/interaction",
-      "@msheet/conditional-formatting",
-      "@msheet/engine",
-      ...uiImports,
-    ],
+    forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/session", [
+      "@msheet/core",
+      "@msheet/workbook",
+    ]),
   },
   {
     name: "@msheet/interaction",
     root: "packages/interaction/src",
-    forbiddenImports: [
-      "@msheet/conditional-formatting",
-      "@msheet/engine",
-      ...uiImports,
-    ],
+    forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/interaction", [
+      "@msheet/core",
+      "@msheet/session",
+    ]),
   },
   {
     name: "@msheet/conditional-formatting",
     root: "packages/conditional-formatting/src",
-    forbiddenImports: [
-      "@msheet/workbook",
-      "@msheet/session",
-      "@msheet/interaction",
-      "@msheet/engine",
-      ...uiImports,
-    ],
+    forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/conditional-formatting", [
+      "@msheet/core",
+      "@msheet/formula",
+    ]),
   },
 ];
 
@@ -131,63 +123,49 @@ const manifestRules = [
   {
     name: "@msheet/formula",
     manifest: "packages/formula/package.json",
-    forbiddenDependencies: [
-      "@msheet/workbook",
-      "@msheet/session",
-      "@msheet/interaction",
-      "@msheet/conditional-formatting",
-      "@msheet/engine",
-      ...uiImports,
-    ],
+    forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/formula", [
+      "@msheet/core",
+    ]),
   },
   {
     name: "@msheet/workbook",
     manifest: "packages/workbook/package.json",
-    forbiddenDependencies: [
-      "@msheet/session",
-      "@msheet/interaction",
-      "@msheet/conditional-formatting",
-      "@msheet/engine",
-      ...uiImports,
-    ],
+    forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/workbook", [
+      "@msheet/core",
+      "@msheet/formula",
+    ]),
   },
   {
     name: "@msheet/session",
     manifest: "packages/session/package.json",
-    forbiddenDependencies: [
-      "@msheet/interaction",
-      "@msheet/conditional-formatting",
-      "@msheet/engine",
-      ...uiImports,
-    ],
+    forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/session", [
+      "@msheet/core",
+      "@msheet/workbook",
+    ]),
   },
   {
     name: "@msheet/interaction",
     manifest: "packages/interaction/package.json",
-    forbiddenDependencies: [
-      "@msheet/conditional-formatting",
-      "@msheet/engine",
-      ...uiImports,
-    ],
+    forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/interaction", [
+      "@msheet/core",
+      "@msheet/session",
+    ]),
   },
   {
     name: "@msheet/conditional-formatting",
     manifest: "packages/conditional-formatting/package.json",
-    forbiddenDependencies: [
-      "@msheet/workbook",
-      "@msheet/session",
-      "@msheet/interaction",
-      "@msheet/engine",
-      ...uiImports,
-    ],
+    forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/conditional-formatting", [
+      "@msheet/core",
+      "@msheet/formula",
+    ]),
   },
 ];
 
 for (const pack of formulaPackPackages) {
-  const forbiddenDependencies = [
-    ...formulaPackRuntimeForbiddenDependencies.filter((name) => name !== pack.name),
-    ...uiImports.filter((specifier) => !specifier.startsWith("@msheet/")),
-  ];
+  const forbiddenDependencies = forbiddenRuntimeDependenciesFor(pack.name, [
+    "@msheet/core",
+    "@msheet/formula",
+  ]);
 
   sourceRules.push({
     name: pack.name,
