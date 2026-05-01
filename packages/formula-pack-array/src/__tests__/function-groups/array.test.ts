@@ -526,6 +526,20 @@ describe("conformity audit: batch 5 lookup and arrays (array)", () => {
             ]),
           },
         ],
+        [
+          "uses omitted sort_index and sort_order before by_col",
+          {
+            formula: "=SORT(A1:B2,,,TRUE)",
+            grid: [
+              [2, 1],
+              ["b", "a"],
+            ],
+            expected: matrix([
+              [1, 2],
+              ["a", "b"],
+            ]),
+          },
+        ],
       ]);
     });
 
@@ -561,6 +575,19 @@ describe("conformity audit: batch 5 lookup and arrays (array)", () => {
             expected: matrix([["c"], ["b"], ["d"], ["a"]]),
           },
         ],
+        [
+          "uses omitted primary sort_order before a secondary by_array",
+          {
+            formula: "=SORTBY(A1:A4,B1:B4,,C1:C4,-1)",
+            grid: [
+              ["a", 1, 1],
+              ["b", 1, 3],
+              ["c", 2, 1],
+              ["d", 2, 3],
+            ],
+            expected: matrix([["b"], ["a"], ["d"], ["c"]]),
+          },
+        ],
       ]);
     });
 
@@ -594,6 +621,13 @@ describe("conformity audit: batch 5 lookup and arrays (array)", () => {
             expected: 3,
           },
         ],
+        [
+          "uses omitted rows before explicit columns",
+          {
+            formula: "=COLUMNS(RANDARRAY(,3))",
+            expected: 3,
+          },
+        ],
       ]);
     });
 
@@ -611,6 +645,21 @@ describe("conformity audit: batch 5 lookup and arrays (array)", () => {
               [1, 2, "x"],
               [3, 4, "x"],
               ["x", "x", "x"],
+            ]),
+          },
+        ],
+        [
+          "uses omitted columns before pad_with",
+          {
+            formula: '=EXPAND(A1:B2,3,,"x")',
+            grid: [
+              [1, 2],
+              [3, 4],
+            ],
+            expected: matrix([
+              [1, 2],
+              [3, 4],
+              ["x", "x"],
             ]),
           },
         ],
@@ -738,6 +787,14 @@ describe("conformity audit: batch 5 lookup and arrays (array)", () => {
           "trim_cols=2 trims only trailing blank columns",
           {
             formula: "=TRIMRANGE(A1:C1,0,2)",
+            grid: [[null, 1, null]],
+            expected: matrix([[null, 1]]),
+          },
+        ],
+        [
+          "uses omitted trim_rows before trim_cols",
+          {
+            formula: "=TRIMRANGE(A1:C1,,2)",
             grid: [[null, 1, null]],
             expected: matrix([[null, 1]]),
           },
