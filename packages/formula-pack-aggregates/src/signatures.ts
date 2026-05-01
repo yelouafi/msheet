@@ -3,6 +3,7 @@ import type {
   FormulaFunctionSignatureParameterOption,
 } from "@msheet/formula/function-definition";
 import {
+  allowOmittedArguments,
   buildFunctionSignatures,
   opt,
   req,
@@ -84,7 +85,7 @@ const EXPLICIT_AGGREGATES_FORMULA_FUNCTION_SIGNATURES: Readonly<
   average: sig([req("number1"), opt("number2")], 1),
   averagea: sig([req("value1"), opt("value2")], 1),
   averageif: sig([req("range"), req("criteria"), opt("average_range")]),
-  averageifs: sig(
+  averageifs: allowOmittedArguments(sig(
     [
       req("average_range"),
       req("criteria_range1"),
@@ -93,12 +94,12 @@ const EXPLICIT_AGGREGATES_FORMULA_FUNCTION_SIGNATURES: Readonly<
       opt("criteria2"),
     ],
     3,
-  ),
+  )),
   count: sig([req("value1"), opt("value2")], 1),
   counta: sig([req("value1"), opt("value2")], 1),
   countblank: sig([req("range")]),
   countif: sig([req("range"), req("criteria")]),
-  countifs: sig(
+  countifs: allowOmittedArguments(sig(
     [
       req("criteria_range1"),
       req("criteria1"),
@@ -106,11 +107,11 @@ const EXPLICIT_AGGREGATES_FORMULA_FUNCTION_SIGNATURES: Readonly<
       opt("criteria2"),
     ],
     2,
-  ),
+  )),
   large: sig([req("array"), req("k")]),
   max: sig([req("number1"), opt("number2")], 1),
   maxa: sig([req("value1"), opt("value2")], 1),
-  maxifs: sig(
+  maxifs: allowOmittedArguments(sig(
     [
       req("max_range"),
       req("criteria_range1"),
@@ -119,11 +120,11 @@ const EXPLICIT_AGGREGATES_FORMULA_FUNCTION_SIGNATURES: Readonly<
       opt("criteria2"),
     ],
     3,
-  ),
+  )),
   median: sig([req("number1"), opt("number2")], 1),
   min: sig([req("number1"), opt("number2")], 1),
   mina: sig([req("value1"), opt("value2")], 1),
-  minifs: sig(
+  minifs: allowOmittedArguments(sig(
     [
       req("min_range"),
       req("criteria_range1"),
@@ -132,7 +133,7 @@ const EXPLICIT_AGGREGATES_FORMULA_FUNCTION_SIGNATURES: Readonly<
       opt("criteria2"),
     ],
     3,
-  ),
+  )),
   mode: sig([req("number1"), opt("number2")], 1),
   "mode.sngl": sig([req("number1"), opt("number2")], 1),
   percentof: sig([req("subset"), req("total")]),
@@ -148,7 +149,7 @@ const EXPLICIT_AGGREGATES_FORMULA_FUNCTION_SIGNATURES: Readonly<
   ], 2),
   sum: sig([req("number1"), opt("number2")], 1),
   sumif: sig([req("range"), req("criteria"), opt("sum_range")]),
-  sumifs: sig(
+  sumifs: allowOmittedArguments(sig(
     [
       req("sum_range"),
       req("criteria_range1"),
@@ -157,7 +158,7 @@ const EXPLICIT_AGGREGATES_FORMULA_FUNCTION_SIGNATURES: Readonly<
       opt("criteria2"),
     ],
     3,
-  ),
+  )),
   sumproduct: sig([req("array1"), opt("array2")], 1),
 };
 

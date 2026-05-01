@@ -201,6 +201,14 @@ describe("conformity audit: batch 12 statistics core", () => {
           expected: 25,
         },
       ],
+      [
+        "omitted criteria argument is treated as zero",
+        {
+          formula: '=MAXIFS(C1:C3,A1:A3,"A",B1:B3,)',
+          grid: [["A", 0, 10], ["A", 1, 20], ["B", 0, 30]],
+          expected: 10,
+        },
+      ],
     ]);
   });
 
@@ -256,6 +264,14 @@ describe("conformity audit: batch 12 statistics core", () => {
             [30, "Banana"],
           ],
           expected: 5,
+        },
+      ],
+      [
+        "omitted criteria argument is treated as zero",
+        {
+          formula: '=MINIFS(C1:C3,A1:A3,"A",B1:B3,)',
+          grid: [["A", 0, 10], ["A", 1, 20], ["B", 0, 30]],
+          expected: 10,
         },
       ],
     ]);

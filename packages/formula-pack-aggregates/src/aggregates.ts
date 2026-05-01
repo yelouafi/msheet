@@ -533,6 +533,14 @@ function buildCriteriaSpec(
   return parseCriteriaString(coerceToText(criteria, ctx.numeric), ctx);
 }
 
+function evaluateCriteriaArg(
+  arg: ASTNode | undefined,
+  ctx: AggregateEvalContext,
+  evaluate: AggregateEvaluate,
+): FormulaResult {
+  return !arg || arg.type === "omitted" ? null : evaluate(arg, ctx);
+}
+
 function hasWildcard(text: string): boolean {
   let escaped = false;
   for (const char of text) {
@@ -1227,7 +1235,7 @@ function countIfsAggregate(
     }
     criteriaPairs.push({
       range: nextRange,
-      spec: buildCriteriaSpec(evaluate(args[index + 1], ctx), ctx),
+      spec: buildCriteriaSpec(evaluateCriteriaArg(args[index + 1], ctx, evaluate), ctx),
     });
   }
 
@@ -1263,7 +1271,7 @@ function sumIfsAggregate(
     }
     criteriaPairs.push({
       range: nextRange,
-      spec: buildCriteriaSpec(evaluate(args[index + 1], ctx), ctx),
+      spec: buildCriteriaSpec(evaluateCriteriaArg(args[index + 1], ctx, evaluate), ctx),
     });
   }
 
@@ -1302,7 +1310,7 @@ function averageIfsAggregate(
     }
     criteriaPairs.push({
       range: nextRange,
-      spec: buildCriteriaSpec(evaluate(args[index + 1], ctx), ctx),
+      spec: buildCriteriaSpec(evaluateCriteriaArg(args[index + 1], ctx, evaluate), ctx),
     });
   }
 
@@ -1473,7 +1481,7 @@ function maxIfsAggregate(
     }
     criteriaPairs.push({
       range: nextRange,
-      spec: buildCriteriaSpec(evaluate(args[index + 1], ctx), ctx),
+      spec: buildCriteriaSpec(evaluateCriteriaArg(args[index + 1], ctx, evaluate), ctx),
     });
   }
 
@@ -1520,7 +1528,7 @@ function minIfsAggregate(
     }
     criteriaPairs.push({
       range: nextRange,
-      spec: buildCriteriaSpec(evaluate(args[index + 1], ctx), ctx),
+      spec: buildCriteriaSpec(evaluateCriteriaArg(args[index + 1], ctx, evaluate), ctx),
     });
   }
 

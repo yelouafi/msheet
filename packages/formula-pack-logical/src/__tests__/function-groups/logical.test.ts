@@ -161,6 +161,7 @@ describe("conformity audit: batch 3 information (logical)", () => {
         ["returns the A grade from the first example", { formula: '=IFS(A2>89,"A",A2>79,"B",A2>69,"C",A2>59,"D",TRUE,"F")', cells: { "1,0": 95 }, expected: "A" }],
         ["falls back to the TRUE default in the grade example", { formula: '=IFS(A2>89,"A",A2>79,"B",A2>69,"C",A2>59,"D",TRUE,"F")', cells: { "1,0": 58 }, expected: "F" }],
         ["returns the weekday label from the multi-branch lookup example", { formula: '=IFS(F2=1,D2,F2=2,D3,F2=3,D4,F2=4,D5,F2=5,D6,F2=6,D7,F2=7,D8)', cells: weekdayNameCells, expected: "Tuesday" }],
+        ["skips an omitted result for a false branch", { formula: '=IFS(FALSE,,TRUE,"ok")', expected: "ok" }],
         ["returns #VALUE! when a logical_test is not TRUE or FALSE", { formula: '=IFS(0,"zero",TRUE,"fallback")', expected: err(ErrorType.VALUE) }],
       ]);
     });
@@ -172,6 +173,7 @@ describe("conformity audit: batch 3 information (logical)", () => {
         ["returns the explicit no-match default", { formula: '=SWITCH(A4,1,"Sunday",2,"Monday",3,"Tuesday","No match")', cells: switchCells, expected: "No match" }],
         ["returns the trailing default when nothing matches", { formula: '=SWITCH(A5,1,"Sunday",7,"Saturday","weekday")', cells: switchCells, expected: "weekday" }],
         ["returns Tuesday for the final page example", { formula: '=SWITCH(A6,1,"Sunday",2,"Monday",3,"Tuesday","No match")', cells: switchCells, expected: "Tuesday" }],
+        ["skips an omitted result for an unmatched case", { formula: '=SWITCH(2,1,,2,"two")', expected: "two" }],
       ]);
     });
 

@@ -1,5 +1,6 @@
 import type { FormulaFunctionSignature } from "@msheet/formula/function-definition";
 import {
+  allowOmittedArguments,
   buildFunctionSignatures,
   opt,
   req,
@@ -10,7 +11,7 @@ import { FORMATTING_FUNCTIONS } from "./formatting";
 const EXPLICIT_FORMATTING_FORMULA_FUNCTION_SIGNATURES: Readonly<Record<string, FormulaFunctionSignature>> = {
   TEXT: sig([req("value"), req("format_text")]),
   DOLLAR: sig([req("number"), opt("decimals")]),
-  FIXED: sig([req("number"), opt("decimals"), opt("no_commas")]),
+  FIXED: allowOmittedArguments(sig([req("number"), opt("decimals"), opt("no_commas")])),
 };
 
 export const FORMATTING_FORMULA_FUNCTION_SIGNATURES = buildFunctionSignatures(

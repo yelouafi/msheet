@@ -368,7 +368,7 @@ function collectHolidaySerials(
   evaluate: (node: ASTNode, ctx: DateEvalContext) => FormulaResult,
 ): Set<number> | SpreadsheetError {
   const serials = new Set<number>();
-  if (!arg) return serials;
+  if (!arg || arg.type === "omitted") return serials;
 
   if (arg.type === "range") {
     const sheet = arg.start.sheet ?? ctx.currentSheet;

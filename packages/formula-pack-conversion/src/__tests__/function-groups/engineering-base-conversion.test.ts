@@ -21,6 +21,7 @@ describe("conformity audit: batch 10 engineering base conversion", () => {
       // Explicit separators
       ["parses with explicit comma decimal and dot group separator", { formula: '=NUMBERVALUE("1.234,56",",",".")', expected: 1234.56 }],
       ["parses with semicolon decimal and space group separator", { formula: '=NUMBERVALUE("1 000;5",";", " ")', expected: 1000.5 }],
+      ["allows default decimal separator before a custom group separator", { formula: '=NUMBERVALUE("1 234.56",," ")', expected: 1234.56 }],
       // Trailing percent
       ["applies single trailing percent", { formula: '=NUMBERVALUE("100%")', expected: 1 }],
       ["applies double trailing percent", { formula: '=NUMBERVALUE("100%%")', expected: 0.01 }],

@@ -275,6 +275,7 @@ describe("conformity audit: batch 1 aggregates", () => {
       ["sums rows matching wildcard and salesperson criteria", { formula: '=SUMIFS(A2:A9,B2:B9,"=A*",C2:C9,"Tom")', grid: sumIfsGrid, expected: 20 }],
       ["sums rows excluding bananas for Tom", { formula: '=SUMIFS(A2:A9,B2:B9,"<>Bananas",C2:C9,"Tom")', grid: sumIfsGrid, expected: 30 }],
       ["sums wildcard question-mark matches from the remarks example", { formula: '=SUMIFS(A2:A9,B2:B9,"=A*",C2:C9,"To?")', grid: sumIfsGrid, expected: 20 }],
+      ["treats an omitted criteria argument as zero", { formula: '=SUMIFS(C1:C3,A1:A3,"A",B1:B3,)', grid: [["A", 0, 10], ["A", 1, 20], ["B", 0, 30]], expected: 10 }],
       ["returns value error on mismatched range shapes", { formula: '=SUMIFS(A1:A3,B1:B2,">0")', cells: sumIfsShapeMismatchCells, expected: err(ErrorType.VALUE) }],
     ]);
   });
@@ -310,6 +311,7 @@ describe("conformity audit: batch 1 aggregates", () => {
       ["averages Bellevue homes with at least three bedrooms and a garage", { formula: '=AVERAGEIFS(B2:B7,C2:C7,"Bellevue",D2:D7,">2",E2:E7,"Yes")', grid: averageIfsHousingGrid, expected: 397839 }],
       ["averages Issaquah homes with up to three bedrooms and no garage", { formula: '=AVERAGEIFS(B2:B7,C2:C7,"Issaquah",D2:D7,"<=3",E2:E7,"No")', grid: averageIfsHousingGrid, expected: 230000 }],
       ["treats blank criteria-range cells as zero", { formula: '=AVERAGEIFS(C1:C3,B1:B3,0)', cells: blankCriteriaRangeCells, expected: 20 }],
+      ["treats an omitted criteria argument as zero", { formula: '=AVERAGEIFS(C1:C3,A1:A3,"A",B1:B3,)', grid: [["A", 0, 10], ["A", 1, 20], ["B", 0, 30]], expected: 10 }],
     ]);
   });
 
@@ -361,6 +363,7 @@ describe("conformity audit: batch 1 aggregates", () => {
       ["counts rows matching numeric and date criteria together", { formula: '=COUNTIFS(A2:A7,"<5",B2:B7,"<5/3/2011")', grid: countIfsDateGrid, context: usDateContext, expected: 2 }],
       ["counts rows using criteria references instead of literals", { formula: '=COUNTIFS(A2:A7,"<"&A6,B2:B7,"<"&B4)', grid: countIfsDateGrid, expected: 2 }],
       ["treats an empty criteria reference as zero", { formula: "=COUNTIFS(B1:B3,A1)", cells: blankCriteriaCells, expected: 2 }],
+      ["treats an omitted criteria argument as zero", { formula: '=COUNTIFS(A1:A3,"A",B1:B3,)', grid: [["A", 0], ["A", 1], ["B", 0]], expected: 1 }],
     ]);
   });
 

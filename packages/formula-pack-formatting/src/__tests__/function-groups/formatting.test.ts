@@ -50,6 +50,13 @@ describe("conformity audit: batch 13 formatting (planned / TDD north star)", () 
           expected: "1,234.6",
         },
       ],
+      [
+        "allows default decimals before no_commas",
+        {
+          formula: "=FIXED(1234.567,,TRUE)",
+          expected: "1234.57",
+        },
+      ],
     ]);
   });
 });

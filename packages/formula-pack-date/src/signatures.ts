@@ -1,5 +1,6 @@
 import type { FormulaFunctionSignature } from "@msheet/formula/function-definition";
 import {
+  allowOmittedArguments,
   buildFunctionSignatures,
   opt,
   req,
@@ -21,12 +22,12 @@ const EXPLICIT_DATE_FORMULA_FUNCTION_SIGNATURES: Readonly<Record<string, Formula
   minute: sig([req("serial_number")]),
   month: sig([req("serial_number")]),
   networkdays: sig([req("start_date"), req("end_date"), opt("holidays")]),
-  "networkdays_intl": sig([
+  "networkdays_intl": allowOmittedArguments(sig([
     req("start_date"),
     req("end_date"),
     opt("weekend"),
     opt("holidays"),
-  ]),
+  ])),
   now: sig([]),
   second: sig([req("serial_number")]),
   time: sig([req("hour"), req("minute"), req("second")]),
@@ -34,12 +35,12 @@ const EXPLICIT_DATE_FORMULA_FUNCTION_SIGNATURES: Readonly<Record<string, Formula
   weekday: sig([req("serial_number"), opt("return_type")]),
   weeknum: sig([req("serial_number"), opt("return_type")]),
   workday: sig([req("start_date"), req("days"), opt("holidays")]),
-  "workday_intl": sig([
+  "workday_intl": allowOmittedArguments(sig([
     req("start_date"),
     req("days"),
     opt("weekend"),
     opt("holidays"),
-  ]),
+  ])),
   year: sig([req("serial_number")]),
   yearfrac: sig([req("start_date"), req("end_date"), opt("basis")]),
 };

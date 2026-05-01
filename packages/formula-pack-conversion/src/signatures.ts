@@ -1,5 +1,6 @@
 import type { FormulaFunctionSignature } from "@msheet/formula/function-definition";
 import {
+  allowOmittedArguments,
   buildFunctionSignatures,
   opt,
   req,
@@ -20,11 +21,11 @@ const EXPLICIT_CONVERSION_FORMULA_FUNCTION_SIGNATURES: Readonly<Record<string, F
   hex2bin: sig([req("number"), opt("places")]),
   hex2dec: sig([req("number")]),
   hex2oct: sig([req("number"), opt("places")]),
-  numbervalue: sig([
+  numbervalue: allowOmittedArguments(sig([
     req("text"),
     opt("decimal_separator"),
     opt("group_separator"),
-  ]),
+  ])),
   oct2bin: sig([req("number"), opt("places")]),
   oct2dec: sig([req("number")]),
   oct2hex: sig([req("number"), opt("places")]),
