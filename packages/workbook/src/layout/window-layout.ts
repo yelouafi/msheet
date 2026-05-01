@@ -1,4 +1,4 @@
-import type { RectBounds } from "../merge-model";
+import type { RectBounds } from "@msheet/core/bounds";
 import type { GridLayoutMetrics } from "./grid-layout";
 
 export interface AxisWindow {

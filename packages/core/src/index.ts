@@ -1,4 +1,5 @@
 export * from "./cell-address";
+export * from "./bounds";
 export * from "./errors";
 export * from "./numeric";
 export * from "./temporal";

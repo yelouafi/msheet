@@ -11,6 +11,7 @@ import type {
   Worksheet,
   WorksheetColorTarget,
 } from "@msheet/core/types";
+import { boundsToRegion, normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import { cellKey } from "@msheet/core/cell-address";
 import { isError } from "@msheet/core/errors";
 import { DEFAULT_COLS, DEFAULT_ROWS, MIN_ROW_HEIGHT } from "./config";
@@ -83,17 +84,14 @@ import type { SpreadsheetSettings } from "./settings";
 import { normalizeCurrencySetting, normalizeLocaleSetting, normalizeSeparatorSetting } from "./settings";
 import {
   canMergeBounds,
-  boundsToRegion,
   ensureSheetMerges,
   expandBoundsToMergedRegions,
   findIntersectingMerges,
   getMergeTargets,
   getMergeInfo as lookupMergeInfo,
-  normalizeBounds,
   resolveMergeAnchor,
   type MergeCommandResult,
   type MergeSelectionMode,
-  type RectBounds,
 } from "./merge-model";
 import type { FormulaLanguageSetting } from "@msheet/formula/formula-locale";
 import { normalizeFunctionLanguageSetting, resolveFormulaLocale } from "@msheet/formula/formula-locale";

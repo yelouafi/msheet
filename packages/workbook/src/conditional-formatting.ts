@@ -31,7 +31,7 @@ import {
   normalizeCellFormat,
 } from "./cell-format";
 import { normalizeDocumentColor } from "./document-colors";
-import { normalizeBounds } from "./merge-model";
+import { normalizeBounds } from "@msheet/core/bounds";
 
 export interface ConditionalFormatRuleInput {
   id?: string;

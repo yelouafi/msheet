@@ -1,6 +1,6 @@
 import type { SelectionRange, SelectionState } from "@msheet/core/types";
 import type { BorderSide } from "../formatting";
-import { normalizeBounds, type RectBounds } from "../merge-model";
+import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import {
   expandLayoutRect,
   getBoundsLayoutRect,

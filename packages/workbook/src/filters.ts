@@ -12,7 +12,7 @@ import type {
   WorksheetFilterValue,
 } from "@msheet/core/types";
 import { isNumericValue, numericToApproxNumber } from "@msheet/core/numeric";
-import { normalizeBounds } from "./merge-model";
+import { normalizeBounds } from "@msheet/core/bounds";
 
 export function criterionForCell(cell: CellData | undefined): WorksheetFilterCriterion {
   if (!cell || (cell.input.trim() === "" && (cell.value === null || cell.value === ""))) {

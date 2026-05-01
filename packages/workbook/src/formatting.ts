@@ -8,7 +8,8 @@ import type {
   MergeRegion,
   Worksheet,
 } from "@msheet/core/types";
-import { getMergeBounds, normalizeBounds, type RectBounds } from "./merge-model";
+import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
+import { getMergeBounds } from "./merge-model";
 
 export type BorderSide = "top" | "right" | "bottom" | "left";
 export type BorderAxis = "horizontal" | "vertical";

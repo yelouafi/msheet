@@ -19,6 +19,13 @@ source and `dependencies`, `peerDependencies`, and `optionalDependencies`.
 | `@msheet/session` | `@msheet/core`, `@msheet/workbook` |
 | `@msheet/interaction` | `@msheet/core`, `@msheet/session` |
 
+`@msheet/core` owns pure spreadsheet primitives that are useful below
+workbook composition: persisted document types, cell addressing, errors,
+numeric/temporal helpers, and grid bounds/range geometry. Workbook may
+re-export selected core primitives through its root facade for consumer
+compatibility, but workbook-owned source should import those primitives from
+core directly.
+
 The checker also keeps these headless packages free of browser/UI runtime
 imports such as React, Zustand, DOM globals, and app package imports.
 Workbook, session, and interaction also expose and consume only package-root
