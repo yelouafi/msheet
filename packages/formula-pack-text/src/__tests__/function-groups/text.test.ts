@@ -271,6 +271,10 @@ describe("conformity audit: batch 4 text", () => {
         "falls back to if_not_found when a large instance_num cannot be found",
         { formula: '=TEXTBEFORE("a-b","-",99,0,0,"NF")', expected: "NF" },
       ],
+      [
+        "uses omitted instance_num before match_mode",
+        { formula: '=TEXTBEFORE("AlphaBeta","b",,1)', expected: "Alpha" },
+      ],
     ]);
   });
 
@@ -287,6 +291,10 @@ describe("conformity audit: batch 4 text", () => {
       [
         "falls back to if_not_found when a large instance_num cannot be found",
         { formula: '=TEXTAFTER("a-b","-",99,0,0,"NF")', expected: "NF" },
+      ],
+      [
+        "uses omitted match flags before if_not_found",
+        { formula: '=TEXTAFTER("a-b","-",99,,,"NF")', expected: "NF" },
       ],
     ]);
   });
@@ -652,6 +660,13 @@ describe("conformity audit: batch 4 text", () => {
         },
       ],
       [
+        "uses omitted return_mode before case_sensitivity",
+        {
+          formula: '=REGEXEXTRACT("ABC","[a-z]+",,1)',
+          expected: "ABC",
+        },
+      ],
+      [
         "is case-sensitive by default so [a-z]+ does not match uppercase text",
         {
           formula: '=REGEXEXTRACT("ABC","[a-z]+")',
@@ -724,6 +739,13 @@ describe("conformity audit: batch 4 text", () => {
         "honors case-insensitive matching when the case_sensitivity flag is 1",
         {
           formula: '=REGEXREPLACE("ABC","[a-z]","X",0,1)',
+          expected: "XXX",
+        },
+      ],
+      [
+        "uses omitted occurrence before case_sensitivity",
+        {
+          formula: '=REGEXREPLACE("ABC","[a-z]","X",,1)',
           expected: "XXX",
         },
       ],

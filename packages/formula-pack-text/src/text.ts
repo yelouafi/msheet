@@ -1067,10 +1067,18 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (args.length < 2 || args.length > 6) return new SpreadsheetError(ErrorType.VALUE);
       const text = evaluate(args[0], ctx);
       const delimiter = evaluate(args[1], ctx);
-      const instance = args.length >= 3 ? evaluate(args[2], ctx) : ctx.numeric.fromNumber(1);
-      const matchMode = args.length >= 4 ? evaluate(args[3], ctx) : ctx.numeric.fromNumber(0);
-      const matchEnd = args.length >= 5 ? evaluate(args[4], ctx) : ctx.numeric.fromNumber(0);
-      const ifNotFound = args.length >= 6 ? evaluate(args[5], ctx) : new SpreadsheetError(ErrorType.NA);
+      const instance = args.length >= 3 && args[2]?.type !== "omitted"
+        ? evaluate(args[2], ctx)
+        : ctx.numeric.fromNumber(1);
+      const matchMode = args.length >= 4 && args[3]?.type !== "omitted"
+        ? evaluate(args[3], ctx)
+        : ctx.numeric.fromNumber(0);
+      const matchEnd = args.length >= 5 && args[4]?.type !== "omitted"
+        ? evaluate(args[4], ctx)
+        : ctx.numeric.fromNumber(0);
+      const ifNotFound = args.length >= 6 && args[5]?.type !== "omitted"
+        ? evaluate(args[5], ctx)
+        : new SpreadsheetError(ErrorType.NA);
       return liftTextBoundary(
         text,
         delimiter,
@@ -1091,10 +1099,18 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (args.length < 2 || args.length > 6) return new SpreadsheetError(ErrorType.VALUE);
       const text = evaluate(args[0], ctx);
       const delimiter = evaluate(args[1], ctx);
-      const instance = args.length >= 3 ? evaluate(args[2], ctx) : ctx.numeric.fromNumber(1);
-      const matchMode = args.length >= 4 ? evaluate(args[3], ctx) : ctx.numeric.fromNumber(0);
-      const matchEnd = args.length >= 5 ? evaluate(args[4], ctx) : ctx.numeric.fromNumber(0);
-      const ifNotFound = args.length >= 6 ? evaluate(args[5], ctx) : new SpreadsheetError(ErrorType.NA);
+      const instance = args.length >= 3 && args[2]?.type !== "omitted"
+        ? evaluate(args[2], ctx)
+        : ctx.numeric.fromNumber(1);
+      const matchMode = args.length >= 4 && args[3]?.type !== "omitted"
+        ? evaluate(args[3], ctx)
+        : ctx.numeric.fromNumber(0);
+      const matchEnd = args.length >= 5 && args[4]?.type !== "omitted"
+        ? evaluate(args[4], ctx)
+        : ctx.numeric.fromNumber(0);
+      const ifNotFound = args.length >= 6 && args[5]?.type !== "omitted"
+        ? evaluate(args[5], ctx)
+        : new SpreadsheetError(ErrorType.NA);
       return liftTextBoundary(
         text,
         delimiter,
@@ -1476,9 +1492,11 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       const textValue = evaluate(args[0], ctx);
       const patternValue = evaluate(args[1], ctx);
       if (isError(patternValue)) return patternValue;
-      const returnModeRaw = args.length >= 3 ? evaluate(args[2], ctx) : ctx.numeric.fromNumber(0);
+      const returnModeRaw = args.length >= 3 && args[2]?.type !== "omitted"
+        ? evaluate(args[2], ctx)
+        : ctx.numeric.fromNumber(0);
       if (isError(returnModeRaw)) return returnModeRaw;
-      const caseArg = args.length >= 4
+      const caseArg = args.length >= 4 && args[3]?.type !== "omitted"
         ? evaluate(args[3], ctx)
         : ctx.numeric.fromNumber(0);
       if (isError(caseArg)) return caseArg;
@@ -1584,9 +1602,11 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (isError(patternValue)) return patternValue;
       const replacementValue = evaluate(args[2], ctx);
       if (isError(replacementValue)) return replacementValue;
-      const occurrenceRaw = args.length >= 4 ? evaluate(args[3], ctx) : ctx.numeric.fromNumber(0);
+      const occurrenceRaw = args.length >= 4 && args[3]?.type !== "omitted"
+        ? evaluate(args[3], ctx)
+        : ctx.numeric.fromNumber(0);
       if (isError(occurrenceRaw)) return occurrenceRaw;
-      const caseArg = args.length >= 5
+      const caseArg = args.length >= 5 && args[4]?.type !== "omitted"
         ? evaluate(args[4], ctx)
         : ctx.numeric.fromNumber(0);
       if (isError(caseArg)) return caseArg;

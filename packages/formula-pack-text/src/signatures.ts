@@ -21,22 +21,22 @@ const EXPLICIT_TEXT_FORMULA_FUNCTION_SIGNATURES: Readonly<Record<string, Formula
     req("text1"),
     opt("text2"),
   ], 3),
-  textbefore: sig([
+  textbefore: allowOmittedArguments(sig([
     req("text"),
     req("delimiter"),
     opt("instance_num"),
     opt("match_mode"),
     opt("match_end"),
     opt("if_not_found"),
-  ]),
-  textafter: sig([
+  ])),
+  textafter: allowOmittedArguments(sig([
     req("text"),
     req("delimiter"),
     opt("instance_num"),
     opt("match_mode"),
     opt("match_end"),
     opt("if_not_found"),
-  ]),
+  ])),
   exact: sig([req("text1"), req("text2")]),
   substitute: sig([
     req("text"),
@@ -65,19 +65,19 @@ const EXPLICIT_TEXT_FORMULA_FUNCTION_SIGNATURES: Readonly<Record<string, Formula
   ])),
   valuetotext: sig([req("value"), opt("format")]),
   arraytotext: sig([req("array"), opt("format")]),
-  regexextract: sig([
+  regexextract: allowOmittedArguments(sig([
     req("text"),
     req("regular_expression"),
     opt("return_mode"),
     opt("case_sensitivity"),
-  ]),
-  regexreplace: sig([
+  ])),
+  regexreplace: allowOmittedArguments(sig([
     req("text"),
     req("regular_expression"),
     req("replacement"),
     opt("occurrence"),
     opt("case_sensitivity"),
-  ]),
+  ])),
   regextest: sig([
     req("text"),
     req("regular_expression"),

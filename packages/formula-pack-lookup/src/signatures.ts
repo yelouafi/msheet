@@ -32,12 +32,12 @@ const EXPLICIT_LOOKUP_FORMULA_FUNCTION_SIGNATURES: Readonly<Record<string, Formu
     opt("match_mode"),
     opt("search_mode"),
   ])),
-  xmatch: sig([
+  xmatch: allowOmittedArguments(sig([
     req("lookup_value"),
     req("lookup_array"),
     opt("match_mode"),
     opt("search_mode"),
-  ]),
+  ])),
 };
 
 export const LOOKUP_FORMULA_FUNCTION_SIGNATURES = buildFunctionSignatures([

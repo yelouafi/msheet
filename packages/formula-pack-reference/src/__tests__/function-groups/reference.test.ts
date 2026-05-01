@@ -193,6 +193,14 @@ describe("conformity audit: batch 5 lookup and arrays (reference)", () => {
             expected: 42,
           },
         ],
+        [
+          "uses omitted height before explicit width",
+          {
+            formula: "=SUM(OFFSET(A1,0,0,,2))",
+            grid: [[1, 2]],
+            expected: 3,
+          },
+        ],
       ]);
     });
 
@@ -271,6 +279,10 @@ describe("conformity audit: batch 5 lookup and arrays (reference)", () => {
         [
           "prepends a simple sheet name without quotes",
           { formula: '=ADDRESS(1,1,1,TRUE,"Sheet2")', expected: "Sheet2!$A$1" },
+        ],
+        [
+          "uses omitted abs_num and a1 before sheet_text",
+          { formula: '=ADDRESS(1,1,,,"Sheet2")', expected: "Sheet2!$A$1" },
         ],
         [
           "quotes sheet name containing spaces",

@@ -209,6 +209,14 @@ describe("conformity audit: batch 6 lookup and match (lookup)", () => {
             expected: 4,
           },
         ],
+        [
+          "uses omitted match_mode before search_mode",
+          {
+            formula: "=XMATCH(30,A1:A5,,2)",
+            grid: xmatchSortedGrid,
+            expected: 3,
+          },
+        ],
         // Note: search_mode=2 on unsorted data has undefined behavior per MS, so
         // pinning any specific result would either lock in the current linear
         // scan or prematurely constrain a future binary-search fix. The gap is
