@@ -5,7 +5,7 @@ import { SpreadsheetEngine } from "@msheet/workbook";
 import {
   materializeFormulaResult,
   type FormulaResult,
-} from "@msheet/workbook";
+} from "@msheet/formula/reference-value";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 
 function createHarness(

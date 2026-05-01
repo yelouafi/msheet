@@ -14,33 +14,34 @@ import {
   MAX_CELL_FONT_SIZE,
   MIN_CELL_FONT_SIZE,
   normalizeCellFontSize,
-} from "@msheet/workbook";
+} from "@msheet/core/cell-format";
 import {
   buildCurrencyDisplayFormat,
   DISPLAY_FORMAT_PERCENT,
   stepDisplayFormatFractionDigits,
-} from "@msheet/workbook";
+} from "@msheet/formula/display-format";
 import { numberBackend, resolveNumericSeparators } from "@msheet/core/numeric";
 import { resolveCurrencySymbol, resolveDefaultCurrencySymbol } from "@msheet/workbook";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { cellKey, coordToLabel } from "@msheet/core/cell-address";
-import { getSelectionBounds } from "@msheet/workbook";
+import { getSelectionBounds } from "@msheet/core/selection";
 import {
   canMergeBounds,
-  doBoundsIntersect,
-  normalizeBounds,
   type MergeSelectionMode,
 } from "@msheet/workbook";
-import { resolveFormulaLocale } from "@msheet/workbook";
+import { doBoundsIntersect, normalizeBounds } from "@msheet/core/bounds";
+import { resolveFormulaLocale } from "@msheet/formula/formula-locale";
 import { resolveTemporalLocale } from "@msheet/core/temporal";
 import {
   BORDER_STROKE_OPTIONS,
   BORDER_PRESET_OPTIONS,
+} from "@msheet/workbook";
+import {
   DEFAULT_BORDER_COLOR,
   DEFAULT_BORDER_WIDTH,
   hasBorderEdgesInBounds,
   type BorderPreset,
-} from "@msheet/workbook";
+} from "@msheet/core/borders";
 import type { SpreadsheetSettings } from "@msheet/workbook";
 import type { DisplayLanguageSetting } from "./display-language";
 import { resolveDisplayLanguage } from "./display-language";

@@ -7,7 +7,7 @@ import { SpreadsheetEngine } from "@msheet/workbook";
 import {
   materializeFormulaResult,
   type FormulaResult,
-} from "@msheet/workbook";
+} from "@msheet/formula/reference-value";
 import { SpreadsheetInteractionController } from "../InteractionController";
 
 function unwrapCellValue(value: CellValue | FormulaResult): string | number | boolean | null | object {

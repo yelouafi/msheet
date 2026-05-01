@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { engine, useSpreadsheetStore } from "./spreadsheet-store";
 import type { CellCoord, CellData, CellFormat } from "@msheet/core/types";
-import { cloneCellFormat } from "@msheet/workbook";
+import { cloneCellFormat } from "@msheet/core/cell-format";
 import { getEffectiveCellData } from "@msheet/conditional-formatting";
 import { buildConditionalFormatEvaluationOptions } from "./conditional-format-evaluation";
 import {
@@ -15,7 +15,7 @@ import {
   type FormulaSignatureHelpResult,
 } from "@msheet/workbook";
 import { extractFormulaRefs, FormulaRef } from "@msheet/workbook";
-import { normalizeNamedRangeKey } from "@msheet/workbook";
+import { normalizeNamedRangeKey } from "@msheet/core/named-ranges";
 import { isNumericValue, numericEquals } from "@msheet/core/numeric";
 import {
   getSelectionEdgeMask,
@@ -26,7 +26,8 @@ import {
   SELECTION_EDGE_TOP,
   SELECTION_IN_RANGE,
 } from "@msheet/grid-layout";
-import { getMergeBounds, getMergeInfo, normalizeBounds } from "@msheet/workbook";
+import { normalizeBounds } from "@msheet/core/bounds";
+import { getMergeBounds, getMergeInfo } from "@msheet/workbook";
 
 export interface CellMergeState {
   anchor: CellCoord;

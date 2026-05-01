@@ -1,7 +1,7 @@
 import { bench, describe } from "vitest";
 import type { CellData, SelectionState, Worksheet } from "@msheet/core/types";
 import { cellKey } from "@msheet/core/cell-address";
-import { compileDisplayFormat } from "@msheet/workbook";
+import { compileDisplayFormat } from "@msheet/formula/display-format-compiler";
 import { numberBackend } from "@msheet/core/numeric";
 import { buildGridLayoutMetrics, getBoundsLayoutRect } from "@msheet/grid-layout";
 import { cellBounds } from "@msheet/core/bounds";

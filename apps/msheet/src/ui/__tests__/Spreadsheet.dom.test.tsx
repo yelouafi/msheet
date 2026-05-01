@@ -15,8 +15,8 @@ import {
   ROW_HEADER_WIDTH,
 } from "@msheet/workbook";
 import { getEffectiveCellFormat } from "@msheet/conditional-formatting";
-import { DISPLAY_FORMAT_PERCENT } from "@msheet/workbook";
-import { getCellBorderStyle } from "@msheet/workbook";
+import { DISPLAY_FORMAT_PERCENT } from "@msheet/formula/display-format";
+import { getCellBorderStyle } from "@msheet/core/borders";
 import { buildDateSerial, buildDateSerialFromDate } from "@msheet/core/temporal";
 import { unwrapCellValue } from "../../test-utils/cell-values";
 import {

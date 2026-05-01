@@ -7,8 +7,8 @@ import {
   getEffectiveCellData,
   STANDARD_CONDITIONAL_FORMAT_SERVICE,
 } from "@msheet/conditional-formatting";
-import { getCellBorderStyle } from "@msheet/workbook";
-import { normalizeBounds } from "@msheet/workbook";
+import { getCellBorderStyle } from "@msheet/core/borders";
+import { normalizeBounds } from "@msheet/core/bounds";
 import { unwrapCellValue } from "./helpers/cell-values";
 
 function createHarness(

@@ -26,7 +26,8 @@ import { SPREADSHEET_CLIPBOARD_MIME } from "@msheet/workbook";
 import { getEffectiveCellData } from "@msheet/conditional-formatting";
 import type { CellData, SelectionState, Worksheet } from "@msheet/core/types";
 import { getCellAtSheetPoint, type GridLayoutMetrics, type GridWindow } from "@msheet/grid-layout";
-import { getMergeInfo, normalizeBounds, type RectBounds } from "@msheet/workbook";
+import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
+import { getMergeInfo } from "@msheet/workbook";
 import { createCellDisplayResolver } from "./cell-display";
 import {
   CELL_PADDING_X,
@@ -45,7 +46,7 @@ import {
 } from "./cell-text-layout";
 import { useDocumentFontVersion } from "./use-document-font-version";
 import { executeCopyCommand, executeCutCommand, executePasteCommand } from "./clipboard-commands";
-import { isCellSelected } from "@msheet/workbook";
+import { isCellSelected } from "@msheet/core/selection";
 
 const MIN_COL_WIDTH = 30;
 

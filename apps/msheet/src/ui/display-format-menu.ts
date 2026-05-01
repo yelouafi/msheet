@@ -9,7 +9,7 @@ import {
   DISPLAY_FORMAT_PLAIN_TEXT,
   DISPLAY_FORMAT_SCIENTIFIC,
   DISPLAY_FORMAT_TIME,
-} from "@msheet/workbook";
+} from "@msheet/formula/display-format";
 import { numberBackend, resolveNumericSeparators } from "@msheet/core/numeric";
 import type { SpreadsheetSettings } from "@msheet/workbook";
 import {

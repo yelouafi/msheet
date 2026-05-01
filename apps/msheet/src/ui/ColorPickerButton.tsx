@@ -8,7 +8,7 @@ import {
   type RefObject,
   type SetStateAction,
 } from "react";
-import { normalizeDocumentColor } from "@msheet/workbook";
+import { normalizeDocumentColor } from "@msheet/core/document-colors";
 import { ChevronDownIcon } from "./icons";
 
 const COLOR_PRESET_ROWS: string[][] = [

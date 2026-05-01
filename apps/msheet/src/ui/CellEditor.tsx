@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getEffectiveCellData } from "@msheet/conditional-formatting";
-import { resolveFormulaDialect } from "@msheet/workbook";
+import { resolveFormulaDialect } from "@msheet/formula/dialect";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { buildConditionalFormatEvaluationOptions } from "../store/conditional-format-evaluation";
 import {

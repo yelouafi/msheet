@@ -25,7 +25,7 @@ import {
   getWorksheetFilterCriterionKey,
   worksheetFilterCriteriaEqual,
 } from "@msheet/workbook";
-import { resolveBooleanLiteral } from "@msheet/workbook";
+import { resolveBooleanLiteral } from "@msheet/formula/localization";
 import {
   formatTemporalInput,
   parseTemporalInput,

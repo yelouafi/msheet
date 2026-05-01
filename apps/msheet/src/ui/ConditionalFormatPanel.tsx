@@ -18,7 +18,7 @@ import {
 import {
   resolveFormulaDialect,
   type FormulaDialectOptions,
-} from "@msheet/workbook";
+} from "@msheet/formula/dialect";
 import {
   buildFormulaRangeReferenceLabel,
   buildFormulaReferenceLabel,
@@ -54,15 +54,15 @@ import {
   MAX_CELL_FONT_SIZE,
   MIN_CELL_FONT_SIZE,
   normalizeCellFontSize,
-} from "@msheet/workbook";
+} from "@msheet/core/cell-format";
 import {
   buildDateSerial,
   formatTemporalInput,
   getSerialDateParts,
 } from "@msheet/core/temporal";
 import type { SpreadsheetSettings } from "@msheet/workbook";
-import { doBoundsIntersect, normalizeBounds } from "@msheet/workbook";
-import { normalizeNamedRangeKey } from "@msheet/workbook";
+import { doBoundsIntersect, normalizeBounds } from "@msheet/core/bounds";
+import { normalizeNamedRangeKey } from "@msheet/core/named-ranges";
 import { engine, useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   AddIcon,

@@ -2,9 +2,9 @@ import type { CellData, CellWrapStyle } from "@msheet/core/types";
 import {
   DEFAULT_CELL_FONT_SIZE,
   normalizeCellFontSize,
-} from "@msheet/workbook";
+} from "@msheet/core/cell-format";
 import { isNumericValue } from "@msheet/core/numeric";
-import { DISPLAY_FORMAT_PLAIN_TEXT } from "@msheet/workbook";
+import { DISPLAY_FORMAT_PLAIN_TEXT } from "@msheet/formula/display-format";
 
 export const CELL_TEXT_SIZE = DEFAULT_CELL_FONT_SIZE;
 export const CELL_LINE_HEIGHT = 20;

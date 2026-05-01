@@ -13,7 +13,7 @@ import type {
   WorksheetFilterCriterion,
 } from "@msheet/core/types";
 import { cellKey, parseKey } from "@msheet/core/cell-address";
-import type { BorderPreset } from "@msheet/workbook";
+import type { BorderPreset } from "@msheet/core/borders";
 import {
   SpreadsheetInteractionController,
   type EditorSurface,
@@ -47,8 +47,8 @@ import {
   resolveFormulaSignatureOptionIndex,
 } from "@msheet/workbook";
 import { criterionForCell } from "@msheet/workbook";
-import { getSelectionBounds } from "@msheet/workbook";
-import { areBoundsEqual, normalizeBounds, type RectBounds } from "@msheet/workbook";
+import { getSelectionBounds } from "@msheet/core/selection";
+import { areBoundsEqual, normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import type { DisplayLanguageSetting } from "../ui/display-language";
 import { normalizeDisplayLanguageSetting } from "../ui/display-language";
 
