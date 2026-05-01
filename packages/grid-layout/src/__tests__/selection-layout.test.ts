@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cellKey } from "@msheet/core/cell-address";
-import type { SelectionState, Worksheet } from "@msheet/core/types";
+import type { SelectionState } from "@msheet/core/types";
 import {
   buildGridLayoutMetrics,
   getRangeEdgeMask,
@@ -15,20 +14,7 @@ import {
   SELECTION_EDGE_RIGHT,
   SELECTION_EDGE_TOP,
   SELECTION_IN_RANGE,
-} from "../layout";
-import { getMergeBounds } from "../merge-model";
-
-function createSheet(): Worksheet {
-  return {
-    id: "sheet-1",
-    name: "Sheet1",
-    cells: {},
-    borderEdges: {},
-    merges: {},
-    columnWidths: {},
-    rowHeights: {},
-  };
-}
+} from "../index";
 
 describe("selection layout primitives", () => {
   it("normalizes selection ranges into layout rects and frame rects", () => {
@@ -92,13 +78,10 @@ describe("selection layout primitives", () => {
   });
 
   it("treats merged bounds as selected only when the whole region is contained", () => {
-    const sheet = createSheet();
-    sheet.merges[cellKey(1, 1)] = {
-      start: { row: 1, col: 1 },
-      end: { row: 1, col: 2 },
+    const mergedBounds = {
+      topLeft: { row: 1, col: 1 },
+      bottomRight: { row: 1, col: 2 },
     };
-
-    const mergedBounds = getMergeBounds(sheet, { row: 1, col: 2 });
 
     expect(isBoundsInRange(mergedBounds, {
       start: { row: 1, col: 1 },
@@ -112,13 +95,10 @@ describe("selection layout primitives", () => {
   });
 
   it("computes edge masks for merged bounds against the primary selection range", () => {
-    const sheet = createSheet();
-    sheet.merges[cellKey(0, 1)] = {
-      start: { row: 0, col: 1 },
-      end: { row: 1, col: 2 },
+    const mergedBounds = {
+      topLeft: { row: 0, col: 1 },
+      bottomRight: { row: 1, col: 2 },
     };
-
-    const mergedBounds = getMergeBounds(sheet, { row: 1, col: 2 });
     const selection: SelectionState = {
       activeCell: { row: 0, col: 0 },
       ranges: [

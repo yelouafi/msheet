@@ -2,7 +2,7 @@ import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "@msheet/workbook";
 import { colToLetter } from "@msheet/core/cell-address";
 import type { SelectionState } from "@msheet/core/types";
-import type { GridLayoutMetrics, GridWindow } from "@msheet/workbook";
+import type { GridLayoutMetrics, GridWindow } from "@msheet/grid-layout";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { CELL_FONT_FAMILY } from "./cell-text-layout";
 import type { GridViewportState } from "./layout/use-grid-window";

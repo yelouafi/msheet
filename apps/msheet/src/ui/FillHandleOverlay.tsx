@@ -4,8 +4,8 @@ import {
   getBoundsLayoutRect,
   getBoundsSideLayoutRect,
   type GridLayoutMetrics,
-} from "@msheet/workbook";
-import { normalizeBounds } from "@msheet/workbook";
+} from "@msheet/grid-layout";
+import { normalizeBounds } from "@msheet/core/bounds";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   coverGridSeamStrokeRect,

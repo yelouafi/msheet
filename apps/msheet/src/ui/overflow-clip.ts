@@ -4,8 +4,9 @@ import {
 } from "@msheet/conditional-formatting";
 import type { CellData, CellWrapStyle, SelectionState, Worksheet } from "@msheet/core/types";
 import type { FormattedCellDisplay } from "@msheet/workbook";
-import { isBoundsInSelection, type GridLayoutMetrics } from "@msheet/workbook";
-import { getMergeInfo, type RectBounds } from "@msheet/workbook";
+import { isBoundsInSelection, type GridLayoutMetrics } from "@msheet/grid-layout";
+import { getMergeInfo } from "@msheet/workbook";
+import type { RectBounds } from "@msheet/core/bounds";
 import { getCellTextAlign } from "./cell-text-layout";
 
 type CellDisplayResolver = (cell: CellData | undefined) => FormattedCellDisplay;

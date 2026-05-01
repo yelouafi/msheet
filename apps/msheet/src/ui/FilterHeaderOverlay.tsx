@@ -6,8 +6,8 @@ import {
   getCellColorValue,
   getWorksheetFilterCriterionKey,
 } from "@msheet/workbook";
-import { getCellLayoutRect, type GridLayoutMetrics, type GridWindow } from "@msheet/workbook";
-import { normalizeBounds, type RectBounds } from "@msheet/workbook";
+import { getCellLayoutRect, type GridLayoutMetrics, type GridWindow } from "@msheet/grid-layout";
+import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import { isNumericValue } from "@msheet/core/numeric";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { FilterIcon } from "./icons";

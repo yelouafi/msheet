@@ -13,13 +13,12 @@ import {
   isBoundsInSelection,
   type GridLayoutMetrics,
   type GridWindow,
-} from "@msheet/workbook";
+} from "@msheet/grid-layout";
 import {
   expandBoundsToMergedRegions,
   getMergeInfo,
-  normalizeBounds,
-  type RectBounds,
 } from "@msheet/workbook";
+import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { buildConditionalFormatEvaluationOptions } from "../store/conditional-format-evaluation";
 import {

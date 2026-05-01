@@ -80,7 +80,7 @@ export {
   type LayoutOverscan,
   type LayoutViewport,
   type LayoutRect,
-} from "./layout";
+} from "@msheet/grid-layout";
 export * from "./document-snapshot";
 export * from "./merge-model";
 export * from "@msheet/core/named-ranges";

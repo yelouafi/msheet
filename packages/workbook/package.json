@@ -13,7 +13,8 @@
   },
   "dependencies": {
     "@msheet/core": "1.0.0",
-    "@msheet/formula": "1.0.0"
+    "@msheet/formula": "1.0.0",
+    "@msheet/grid-layout": "1.0.0"
   },
   "devDependencies": {
     "@msheet/formula-packs-full-preset": "1.0.0",

@@ -12,7 +12,7 @@ import {
   getCellAtSheetPoint,
   type GridLayoutMetrics,
   type LayoutRect,
-} from "@msheet/workbook";
+} from "@msheet/grid-layout";
 import { useSpreadsheetStore } from "../../store/spreadsheet-store";
 
 type SheetLayoutSource =

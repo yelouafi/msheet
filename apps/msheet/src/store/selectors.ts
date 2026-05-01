@@ -25,7 +25,7 @@ import {
   SELECTION_EDGE_RIGHT,
   SELECTION_EDGE_TOP,
   SELECTION_IN_RANGE,
-} from "@msheet/workbook";
+} from "@msheet/grid-layout";
 import { getMergeBounds, getMergeInfo, normalizeBounds } from "@msheet/workbook";
 
 export interface CellMergeState {

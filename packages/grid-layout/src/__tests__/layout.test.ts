@@ -7,7 +7,7 @@ import {
   getBoundsSideLayoutRect,
   getCellAtSheetPoint,
   getCellLayoutRect,
-} from "../layout";
+} from "../index";
 
 describe("grid layout metrics", () => {
   it("builds cell and range rects from row and column boundaries", () => {

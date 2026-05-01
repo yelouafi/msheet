@@ -85,11 +85,20 @@ const sourceRules = [
     forbiddenText: browserGlobalPatterns,
   },
   {
+    name: "@msheet/grid-layout",
+    root: "packages/grid-layout/src",
+    forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/grid-layout", [
+      "@msheet/core",
+    ]),
+    forbiddenText: browserGlobalPatterns,
+  },
+  {
     name: "@msheet/workbook",
     root: "packages/workbook/src",
     forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/workbook", [
       "@msheet/core",
       "@msheet/formula",
+      "@msheet/grid-layout",
     ]),
     forbiddenText: browserGlobalPatterns,
   },
@@ -128,11 +137,20 @@ const manifestRules = [
     ]),
   },
   {
+    name: "@msheet/grid-layout",
+    manifest: "packages/grid-layout/package.json",
+    forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/grid-layout", [
+      "@msheet/core",
+    ]),
+    allowedExports: [".", "./package.json"],
+  },
+  {
     name: "@msheet/workbook",
     manifest: "packages/workbook/package.json",
     forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/workbook", [
       "@msheet/core",
       "@msheet/formula",
+      "@msheet/grid-layout",
     ]),
     allowedExports: [".", "./package.json"],
   },

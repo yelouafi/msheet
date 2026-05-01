@@ -13,9 +13,10 @@ source and `dependencies`, `peerDependencies`, and `optionalDependencies`.
 | Package family | Allowed runtime workspace dependencies |
 | --- | --- |
 | `@msheet/formula` | `@msheet/core` |
+| `@msheet/grid-layout` | `@msheet/core` |
 | `@msheet/formula-pack-*` | `@msheet/core`, `@msheet/formula` |
 | `@msheet/conditional-formatting` | `@msheet/core`, `@msheet/formula` |
-| `@msheet/workbook` | `@msheet/core`, `@msheet/formula` |
+| `@msheet/workbook` | `@msheet/core`, `@msheet/formula`, `@msheet/grid-layout` |
 | `@msheet/session` | `@msheet/core`, `@msheet/workbook` |
 | `@msheet/interaction` | `@msheet/core`, `@msheet/session` |
 
@@ -28,6 +29,12 @@ named-range validation and lookup helpers. Workbook may
 re-export selected core primitives through its root facade for consumer
 compatibility, but workbook-owned source should import those primitives from
 core directly.
+
+`@msheet/grid-layout` owns pure grid presentation geometry: axis boundary
+metrics, cell/range/border-edge rectangles, selection frame masks, and visible
+window calculations. It is DOM-free and depends only on core primitives.
+Workbook re-exports grid-layout through its root facade for compatibility, but
+layout-only consumers should import `@msheet/grid-layout` directly.
 
 The checker also keeps these headless packages free of browser/UI runtime
 imports such as React, Zustand, DOM globals, and app package imports.

@@ -4,7 +4,7 @@ import {
   getVisibleAxisWindow,
   getVisibleGridWindow,
   gridWindowToBounds,
-} from "../layout";
+} from "../index";
 
 describe("window layout primitives", () => {
   it("finds the visible axis range from scroll offset and viewport size", () => {

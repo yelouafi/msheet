@@ -25,7 +25,7 @@ import {
 import { SPREADSHEET_CLIPBOARD_MIME } from "@msheet/workbook";
 import { getEffectiveCellData } from "@msheet/conditional-formatting";
 import type { CellData, SelectionState, Worksheet } from "@msheet/core/types";
-import { getCellAtSheetPoint, type GridLayoutMetrics, type GridWindow } from "@msheet/workbook";
+import { getCellAtSheetPoint, type GridLayoutMetrics, type GridWindow } from "@msheet/grid-layout";
 import { getMergeInfo, normalizeBounds, type RectBounds } from "@msheet/workbook";
 import { createCellDisplayResolver } from "./cell-display";
 import {
