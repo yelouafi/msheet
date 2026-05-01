@@ -1,5 +1,6 @@
 import type { FormulaFunctionSignature } from "@msheet/formula/function-definition";
 import {
+  allowOmittedArguments,
   buildFunctionSignatures,
   opt,
   req,
@@ -13,11 +14,11 @@ const STANDARD_DATABASE_SIGNATURE = sig([
   req("criteria"),
 ]);
 
-const DATABASE_COUNT_SIGNATURE = sig([
+const DATABASE_COUNT_SIGNATURE = allowOmittedArguments(sig([
   req("database"),
   opt("field"),
   req("criteria"),
-]);
+]));
 
 const EXPLICIT_DATABASE_FORMULA_FUNCTION_SIGNATURES: Readonly<Record<string, FormulaFunctionSignature>> = {
   daverage: STANDARD_DATABASE_SIGNATURE,

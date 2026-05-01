@@ -24,27 +24,6 @@ export function parse(
     };
   }
 
-  function allowsOmittedFunctionArgs(functionId: string | null): boolean {
-    return (
-      functionId === "take"
-      || functionId === "drop"
-      || functionId === "sequence"
-      || functionId === "reduce"
-      || functionId === "scan"
-      || functionId === "tocol"
-      || functionId === "torow"
-      || functionId === "unique"
-      || functionId === "xlookup"
-      || functionId === "dcount"
-      || functionId === "dcounta"
-      || functionId === "linest"
-      || functionId === "logest"
-      || functionId === "trend"
-      || functionId === "growth"
-      || functionId === "textsplit"
-    );
-  }
-
   function peek(): Token {
     return tokens[pos];
   }
@@ -405,8 +384,9 @@ export function parse(
       if (peek().type === TokenType.LParen) {
         advance();
         const args: ASTNode[] = [];
-        const functionId = options.functionRegistry?.resolveFunctionDefinition(token.value)?.id ?? null;
-        const allowOmittedArgs = allowsOmittedFunctionArgs(functionId);
+        const functionDefinition = options.functionRegistry?.resolveFunctionDefinition(token.value);
+        const functionId = functionDefinition?.id ?? null;
+        const allowOmittedArgs = functionDefinition?.signature?.allowOmittedArguments === true;
         if (peek().type !== TokenType.RParen) {
           while (peek().type !== TokenType.RParen) {
             if (allowOmittedArgs && peek().type === TokenType.Comma) {

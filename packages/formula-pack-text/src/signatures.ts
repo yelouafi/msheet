@@ -1,5 +1,6 @@
 import type { FormulaFunctionSignature } from "@msheet/formula/function-definition";
 import {
+  allowOmittedArguments,
   buildFunctionSignatures,
   opt,
   req,
@@ -54,14 +55,14 @@ const EXPLICIT_TEXT_FORMULA_FUNCTION_SIGNATURES: Readonly<Record<string, Formula
   rept: sig([req("text"), req("number_times")]),
   roman: sig([req("number"), opt("form")]),
   t: sig([req("value")]),
-  textsplit: sig([
+  textsplit: allowOmittedArguments(sig([
     req("text"),
     req("col_delimiter"),
     opt("row_delimiter"),
     opt("ignore_empty"),
     opt("match_mode"),
     opt("pad_with"),
-  ]),
+  ])),
   valuetotext: sig([req("value"), opt("format")]),
   arraytotext: sig([req("array"), opt("format")]),
   regexextract: sig([

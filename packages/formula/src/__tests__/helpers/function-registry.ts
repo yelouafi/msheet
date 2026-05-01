@@ -5,38 +5,51 @@ import { createFormulaFunctionRegistry } from "../../function-registry";
 function noopDefinition(
   id: string,
   canonicalName: string,
+  allowOmittedArguments = false,
 ): FormulaFunctionDefinition {
   return {
     id,
     canonicalName,
     category: "test",
+    signature: {
+      parameters: [],
+      allowOmittedArguments,
+    },
     impl: () => null,
   };
+}
+
+function noopOmittableDefinition(
+  id: string,
+  canonicalName: string,
+): FormulaFunctionDefinition {
+  return noopDefinition(id, canonicalName, true);
 }
 
 const TEST_FUNCTIONS: readonly FormulaFunctionDefinition[] = [
   noopDefinition("average", "AVERAGE"),
   noopDefinition("choose", "CHOOSE"),
-  noopDefinition("dcount", "DCOUNT"),
-  noopDefinition("drop", "DROP"),
-  noopDefinition("growth", "GROWTH"),
+  noopOmittableDefinition("dcount", "DCOUNT"),
+  noopOmittableDefinition("dcounta", "DCOUNTA"),
+  noopOmittableDefinition("drop", "DROP"),
+  noopOmittableDefinition("growth", "GROWTH"),
   noopDefinition("if", "IF"),
   noopDefinition("lambda", "LAMBDA"),
-  noopDefinition("linest", "LINEST"),
+  noopOmittableDefinition("linest", "LINEST"),
   noopDefinition("log10", "LOG10"),
-  noopDefinition("logest", "LOGEST"),
-  noopDefinition("reduce", "REDUCE"),
-  noopDefinition("scan", "SCAN"),
-  noopDefinition("sequence", "SEQUENCE"),
+  noopOmittableDefinition("logest", "LOGEST"),
+  noopOmittableDefinition("reduce", "REDUCE"),
+  noopOmittableDefinition("scan", "SCAN"),
+  noopOmittableDefinition("sequence", "SEQUENCE"),
   noopDefinition("sum", "SUM"),
-  noopDefinition("take", "TAKE"),
-  noopDefinition("textsplit", "TEXTSPLIT"),
-  noopDefinition("tocol", "TOCOL"),
-  noopDefinition("torow", "TOROW"),
-  noopDefinition("trend", "TREND"),
+  noopOmittableDefinition("take", "TAKE"),
+  noopOmittableDefinition("textsplit", "TEXTSPLIT"),
+  noopOmittableDefinition("tocol", "TOCOL"),
+  noopOmittableDefinition("torow", "TOROW"),
+  noopOmittableDefinition("trend", "TREND"),
   noopDefinition("true", "TRUE"),
-  noopDefinition("unique", "UNIQUE"),
-  noopDefinition("xlookup", "XLOOKUP"),
+  noopOmittableDefinition("unique", "UNIQUE"),
+  noopOmittableDefinition("xlookup", "XLOOKUP"),
 ];
 
 export const TEST_FORMULA_FUNCTION_PACK: FormulaFunctionPack = {

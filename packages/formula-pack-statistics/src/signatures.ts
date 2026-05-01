@@ -1,5 +1,6 @@
 import type { FormulaFunctionSignature } from "@msheet/formula/function-definition";
 import {
+  allowOmittedArguments,
   buildFunctionSignatures,
   opt,
   req,
@@ -53,27 +54,27 @@ const EXPLICIT_STATISTICS_FORMULA_FUNCTION_SIGNATURES: Readonly<
     opt("aggregation"),
   ]),
   geomean: repeatNumbers,
-  growth: sig([
+  growth: allowOmittedArguments(sig([
     req("known_y"),
     opt("known_x"),
     opt("new_x"),
     opt("const"),
-  ]),
+  ])),
   harmean: repeatNumbers,
   intercept: knownYKnownX,
   kurt: repeatNumbers,
-  linest: sig([
+  linest: allowOmittedArguments(sig([
     req("known_y"),
     opt("known_x"),
     opt("const"),
     opt("stats"),
-  ]),
-  logest: sig([
+  ])),
+  logest: allowOmittedArguments(sig([
     req("known_y"),
     opt("known_x"),
     opt("const"),
     opt("stats"),
-  ]),
+  ])),
   "mode.mult": repeatNumbers,
   "PERCENTILE.EXC": sig([req("array"), req("k")]),
   "PERCENTILE.INC": sig([req("array"), req("k")]),
@@ -91,12 +92,12 @@ const EXPLICIT_STATISTICS_FORMULA_FUNCTION_SIGNATURES: Readonly<
   stdeva: repeatValues,
   stdevpa: repeatValues,
   steyx: knownYKnownX,
-  trend: sig([
+  trend: allowOmittedArguments(sig([
     req("known_y"),
     opt("known_x"),
     opt("new_x"),
     opt("const"),
-  ]),
+  ])),
   trimmean: sig([req("array"), req("percent")]),
   var_p: repeatNumbers,
   var_s: repeatNumbers,

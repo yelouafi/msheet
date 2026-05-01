@@ -38,6 +38,7 @@ export interface FormulaFunctionSignatureParameter {
 export interface FormulaFunctionSignature {
   parameters: readonly FormulaFunctionSignatureParameter[];
   repeatableParameterStart?: number;
+  allowOmittedArguments?: boolean;
 }
 
 export type FormulaFunctionImplementation = (

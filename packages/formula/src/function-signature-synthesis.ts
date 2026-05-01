@@ -22,6 +22,12 @@ export function sig(
     : { parameters, repeatableParameterStart };
 }
 
+export function allowOmittedArguments(
+  signature: FormulaFunctionSignature,
+): FormulaFunctionSignature {
+  return { ...signature, allowOmittedArguments: true };
+}
+
 function getSynthesizedParameterBaseId(
   parameter: FormulaFunctionParameter,
 ): string {

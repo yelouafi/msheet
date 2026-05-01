@@ -363,6 +363,41 @@ describe("parser", () => {
       ]);
     }
 
+    const dcountaAst = parseFormula("DCOUNTA(A1:E8,,G1:G2)");
+    expect(dcountaAst.type).toBe("functionCall");
+    if (dcountaAst.type === "functionCall") {
+      expect(dcountaAst.functionId).toBe("dcounta");
+      expect(dcountaAst.args).toMatchObject([
+        { type: "range" },
+        { type: "omitted" },
+        { type: "range" },
+      ]);
+    }
+
+    const uniqueAst = parseFormula("UNIQUE(A1:C3,,TRUE)");
+    expect(uniqueAst.type).toBe("functionCall");
+    if (uniqueAst.type === "functionCall") {
+      expect(uniqueAst.functionId).toBe("unique");
+      expect(uniqueAst.args).toMatchObject([
+        { type: "range" },
+        { type: "omitted" },
+        { type: "boolean", value: true },
+      ]);
+    }
+
+    const xlookupAst = parseFormula("XLOOKUP(1,A1:A3,B1:B3,,0)");
+    expect(xlookupAst.type).toBe("functionCall");
+    if (xlookupAst.type === "functionCall") {
+      expect(xlookupAst.functionId).toBe("xlookup");
+      expect(xlookupAst.args).toMatchObject([
+        { type: "number", literal: "1" },
+        { type: "range" },
+        { type: "range" },
+        { type: "omitted" },
+        { type: "number", literal: "0" },
+      ]);
+    }
+
     const lineStAst = parseFormula("LINEST({2;4;6;8},,FALSE)");
     expect(lineStAst.type).toBe("functionCall");
     if (lineStAst.type === "functionCall") {
