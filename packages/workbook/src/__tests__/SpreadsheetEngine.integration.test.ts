@@ -3,7 +3,7 @@ import { SpreadsheetEngine, type PersistedState } from "../SpreadsheetEngine";
 import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
 import { cellKey } from "@msheet/core/cell-address";
 import { MIN_ROW_HEIGHT } from "../config";
-import { createBorderEdgeKey, getCellBorderStyle } from "../formatting";
+import { createBorderEdgeKey, getCellBorderStyle } from "@msheet/core/borders";
 import { unwrapCellValue } from "./helpers/cell-values";
 import type { EngineOptions } from "../SpreadsheetEngine";
 import { buildDateSerial, buildTimeSerial } from "@msheet/core/temporal";

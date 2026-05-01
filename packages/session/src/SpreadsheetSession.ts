@@ -83,7 +83,7 @@ import {
   type BorderPreset,
   type BorderEdgeOwner,
   type BorderSide,
-} from "./workbook-boundary";
+} from "@msheet/core/borders";
 import { parseInput } from "./workbook-boundary";
 import type { SpreadsheetDocumentState } from "./workbook-boundary";
 import type { NumericBackend, NumericValue } from "@msheet/core/numeric";

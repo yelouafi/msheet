@@ -1,4 +1,5 @@
 export * from "./cell-address";
+export * from "./borders";
 export * from "./bounds";
 export * from "./cell-format";
 export * from "./document-colors";

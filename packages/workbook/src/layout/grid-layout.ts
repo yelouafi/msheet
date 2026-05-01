@@ -1,5 +1,5 @@
 import type { CellCoord } from "@msheet/core/types";
-import type { BorderEdgeRef, BorderSide } from "../formatting";
+import type { BorderEdgeRef, BorderSide } from "@msheet/core/borders";
 import { cellBounds, normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 
 export interface LayoutRect {

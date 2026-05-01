@@ -65,11 +65,11 @@ import {
 import type { FormulaFunctionPack } from "@msheet/formula/function-pack";
 import {
   createBorderStyle,
-  migrateLegacyBorders,
   normalizeBorderEdge,
   withBorderEdgeContribution,
   type BorderEdgeOwner,
-} from "./formatting";
+} from "@msheet/core/borders";
+import { migrateLegacyBorders } from "./formatting";
 import {
   createNamedRange,
   isValidNamedRangeName,

@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./borders": "./src/borders.ts",
     "./bounds": "./src/bounds.ts",
     "./cell-address": "./src/cell-address.ts",
     "./cell-format": "./src/cell-format.ts",

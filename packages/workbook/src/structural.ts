@@ -37,7 +37,7 @@ import {
   parseBorderEdgeKey,
   withBorderEdgeContribution,
   type BorderSide,
-} from "./formatting";
+} from "@msheet/core/borders";
 import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import type { FormulaFunctionRegistry } from "./formula/function-registry";
 import { parseInput } from "./recalc";

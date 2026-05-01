@@ -26,31 +26,6 @@ export type {
 } from "@msheet/workbook";
 
 export {
-  DEFAULT_BORDER_COLOR,
-  DEFAULT_BORDER_LINE_STYLE,
-  DEFAULT_BORDER_WIDTH,
-  createBorderEdgeKey,
-  createBorderStyle,
-  getBorderEdgeOwnerForSide,
-  getBorderEdgeRefsForSide,
-  getBorderSidesForPreset,
-  getOwnerCellForBorderEdge,
-  isBorderEdgeKeyInBounds,
-  normalizeBorderColor,
-  normalizeBorderEdge,
-  normalizeBorderLineStyle,
-  normalizeBorderWidth,
-  parseBorderEdgeKey,
-  translateBorderEdgeKey,
-  withBorderEdgeContribution,
-} from "@msheet/workbook";
-export type {
-  BorderEdgeOwner,
-  BorderPreset,
-  BorderSide,
-} from "@msheet/workbook";
-
-export {
   cloneConditionalFormatRule,
   normalizeConditionalFormatFormulaInput,
   normalizeConditionalFormatRules,

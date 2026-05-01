@@ -1,97 +1,48 @@
 import { describe, expect, it } from "vitest";
-import {
-  createBorderEdgeKey,
-  getBorderEdgeOwnerForSide,
-  getOwnerCellForBorderEdge,
-  isBorderEdgeInsideMergedRegion,
-  normalizeBorderEdge,
-  parseBorderEdgeKey,
-} from "../formatting";
+import { getCellBorderStyle } from "@msheet/core/borders";
+import type { CellFormat, Worksheet } from "@msheet/core/types";
+import { migrateLegacyBorders } from "../formatting";
 
-describe("border edge merge visibility", () => {
-  it("treats only interior border segments as hidden within a merged region", () => {
-    const merges = {
-      "0,0": {
-        start: { row: 0, col: 0 },
-        end: { row: 1, col: 1 },
+describe("legacy border migration", () => {
+  it("moves legacy cell border fields into sheet border edges using merge bounds", () => {
+    const sheet: Worksheet = {
+      id: "sheet-1",
+      name: "Sheet1",
+      cells: {
+        "0,0": {
+          input: "Merged",
+          value: "Merged",
+          format: {
+            bold: true,
+            borderBottom: true,
+            borderColor: "#ff0000",
+            borderWidth: 2,
+          } as CellFormat,
+        },
       },
+      borderEdges: {},
+      merges: {
+        "0,0": {
+          start: { row: 0, col: 0 },
+          end: { row: 0, col: 1 },
+        },
+      },
+      columnWidths: {},
+      rowHeights: {},
     };
 
-    expect(isBorderEdgeInsideMergedRegion(
-      merges,
-      parseBorderEdgeKey(createBorderEdgeKey("horizontal", 1, 0))!,
-    )).toBe(true);
-    expect(isBorderEdgeInsideMergedRegion(
-      merges,
-      parseBorderEdgeKey(createBorderEdgeKey("horizontal", 1, 1))!,
-    )).toBe(true);
-    expect(isBorderEdgeInsideMergedRegion(
-      merges,
-      parseBorderEdgeKey(createBorderEdgeKey("vertical", 1, 0))!,
-    )).toBe(true);
-    expect(isBorderEdgeInsideMergedRegion(
-      merges,
-      parseBorderEdgeKey(createBorderEdgeKey("vertical", 1, 1))!,
-    )).toBe(true);
+    migrateLegacyBorders(sheet);
 
-    expect(isBorderEdgeInsideMergedRegion(
-      merges,
-      parseBorderEdgeKey(createBorderEdgeKey("horizontal", 0, 0))!,
-    )).toBe(false);
-    expect(isBorderEdgeInsideMergedRegion(
-      merges,
-      parseBorderEdgeKey(createBorderEdgeKey("horizontal", 2, 1))!,
-    )).toBe(false);
-    expect(isBorderEdgeInsideMergedRegion(
-      merges,
-      parseBorderEdgeKey(createBorderEdgeKey("vertical", 0, 0))!,
-    )).toBe(false);
-    expect(isBorderEdgeInsideMergedRegion(
-      merges,
-      parseBorderEdgeKey(createBorderEdgeKey("vertical", 2, 1))!,
-    )).toBe(false);
-  });
-});
-
-describe("border ownership helpers", () => {
-  it("maps cell sides to seam owners and adjacent owner cells", () => {
-    expect(getBorderEdgeOwnerForSide("top")).toBe("end");
-    expect(getBorderEdgeOwnerForSide("right")).toBe("start");
-    expect(getBorderEdgeOwnerForSide("bottom")).toBe("start");
-    expect(getBorderEdgeOwnerForSide("left")).toBe("end");
-
-    expect(getOwnerCellForBorderEdge(
-      parseBorderEdgeKey(createBorderEdgeKey("vertical", 3, 4))!,
-      "start",
-    )).toEqual({ row: 4, col: 2 });
-    expect(getOwnerCellForBorderEdge(
-      parseBorderEdgeKey(createBorderEdgeKey("vertical", 3, 4))!,
-      "end",
-    )).toEqual({ row: 4, col: 3 });
-    expect(getOwnerCellForBorderEdge(
-      parseBorderEdgeKey(createBorderEdgeKey("horizontal", 5, 2))!,
-      "start",
-    )).toEqual({ row: 4, col: 2 });
-    expect(getOwnerCellForBorderEdge(
-      parseBorderEdgeKey(createBorderEdgeKey("horizontal", 5, 2))!,
-      "end",
-    )).toEqual({ row: 5, col: 2 });
-  });
-
-  it("normalizes legacy shared seams into both owners", () => {
-    const normalized = normalizeBorderEdge({
+    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "bottom")).toEqual({
       color: "#ff0000",
-      width: 3,
-      lineStyle: "dashed",
+      width: 2,
+      lineStyle: "solid",
     });
-
-    expect(normalized.start).toMatchObject({
-      order: 0,
-      style: { color: "#ff0000", width: 3, lineStyle: "dashed" },
+    expect(getCellBorderStyle(sheet.borderEdges, 0, 1, "bottom")).toEqual({
+      color: "#ff0000",
+      width: 2,
+      lineStyle: "solid",
     });
-    expect(normalized.end).toMatchObject({
-      order: 0,
-      style: { color: "#ff0000", width: 3, lineStyle: "dashed" },
-    });
+    expect(sheet.cells["0,0"]?.format).toEqual({ bold: true });
   });
 });

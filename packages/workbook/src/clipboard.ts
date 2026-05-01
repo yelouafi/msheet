@@ -11,7 +11,7 @@ import type {
 } from "@msheet/core/types";
 import { cloneCellFormat } from "@msheet/core/cell-format";
 import { cloneConditionalFormatRules } from "./conditional-formatting";
-import { cloneBorderEdges } from "./formatting";
+import { cloneBorderEdges } from "@msheet/core/borders";
 import { getFormulaInputParts } from "./formula/input";
 import { tokenize } from "@msheet/formula/tokenizer";
 import { TokenType } from "@msheet/formula/tokens";

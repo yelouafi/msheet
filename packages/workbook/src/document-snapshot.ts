@@ -3,7 +3,7 @@ import type { NamedRange, Worksheet } from "@msheet/core/types";
 import { cloneCellFormat } from "@msheet/core/cell-format";
 import { cloneConditionalFormatRules } from "./conditional-formatting";
 import { cloneWorksheetFilter } from "./filters";
-import { cloneBorderEdges } from "./formatting";
+import { cloneBorderEdges } from "@msheet/core/borders";
 import { cloneNamedRanges } from "@msheet/core/named-ranges";
 
 export interface DocumentSnapshot {
