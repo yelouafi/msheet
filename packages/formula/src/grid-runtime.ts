@@ -1,6 +1,6 @@
 import type { ASTNode } from "./ast";
 import type { EvalContext } from "./eval-context";
-import type { CellValue } from "@msheet/core/types";
+import type { CellValue, NamedRange, Worksheet } from "@msheet/core/types";
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
 import { isTruthyValue } from "./coercion";
 import { getCountArg } from "./function-groups/shared";
@@ -64,6 +64,33 @@ export function resolveReferenceData(
   }
 
   return new SpreadsheetError(ErrorType.VALUE);
+}
+
+export function resolveNamedRangeFormulaResult(
+  namedRange: NamedRange | undefined,
+  sheets: Record<string, Worksheet>,
+  getRangeValues: (
+    sheet: string,
+    startRow: number,
+    startCol: number,
+    endRow: number,
+    endCol: number,
+  ) => CellValue[][],
+): FormulaResult | undefined {
+  if (!namedRange) return undefined;
+
+  const sheet = sheets[namedRange.sheetId];
+  if (!sheet) return new SpreadsheetError(ErrorType.REF);
+
+  const { start, end } = namedRange;
+  return createReferenceValue({
+    sheet: sheet.name,
+    startRow: start.row,
+    startCol: start.col,
+    height: (end.row - start.row) + 1,
+    width: (end.col - start.col) + 1,
+    values: getRangeValues(sheet.name, start.row, start.col, end.row, end.col),
+  });
 }
 
 export function resolveReferenceOperand(

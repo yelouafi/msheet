@@ -1,14 +1,16 @@
 import type {
-  CellData,
+  CellValue,
   NamedRange,
   Worksheet,
 } from "@msheet/core/types";
-import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
 export { normalizeBounds } from "@msheet/core/bounds";
 export type { RectBounds } from "@msheet/core/bounds";
 export { normalizeDocumentColor } from "@msheet/core/document-colors";
 export { normalizeNamedRangeKey } from "@msheet/core/named-ranges";
-import { createReferenceValue, type FormulaResult } from "@msheet/formula/reference-value";
+import {
+  resolveNamedRangeFormulaResult as resolveFormulaNamedRangeFormulaResult,
+} from "@msheet/formula/grid-runtime";
+import type { FormulaResult } from "@msheet/formula/reference-value";
 
 export function resolveNamedRangeFormulaResult(
   namedRange: NamedRange | undefined,
@@ -19,20 +21,7 @@ export function resolveNamedRangeFormulaResult(
     startCol: number,
     endRow: number,
     endCol: number,
-  ) => CellData["value"][][],
+  ) => CellValue[][],
 ): FormulaResult | undefined {
-  if (!namedRange) return undefined;
-
-  const sheet = sheets[namedRange.sheetId];
-  if (!sheet) return new SpreadsheetError(ErrorType.REF);
-
-  const { start, end } = namedRange;
-  return createReferenceValue({
-    sheet: sheet.name,
-    startRow: start.row,
-    startCol: start.col,
-    height: (end.row - start.row) + 1,
-    width: (end.col - start.col) + 1,
-    values: getRangeValues(sheet.name, start.row, start.col, end.row, end.col),
-  });
+  return resolveFormulaNamedRangeFormulaResult(namedRange, sheets, getRangeValues);
 }
