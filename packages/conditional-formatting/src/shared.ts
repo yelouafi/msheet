@@ -7,11 +7,8 @@ import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
 export { normalizeBounds } from "@msheet/core/bounds";
 export type { RectBounds } from "@msheet/core/bounds";
 export { normalizeDocumentColor } from "@msheet/core/document-colors";
+export { normalizeNamedRangeKey } from "@msheet/core/named-ranges";
 import { createReferenceValue, type FormulaResult } from "@msheet/formula/reference-value";
-
-export function normalizeNamedRangeKey(name: string): string {
-  return name.trim().toUpperCase();
-}
 
 export function resolveNamedRangeFormulaResult(
   namedRange: NamedRange | undefined,

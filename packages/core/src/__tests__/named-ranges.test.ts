@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+import type { NamedRange, Worksheet } from "../types";
+import {
+  cloneNamedRanges,
+  createNamedRange,
+  findNamedRangeForBounds,
+  getNamedRangeDependencyKeys,
+  isValidNamedRangeName,
+  normalizeNamedRangeBounds,
+  normalizeNamedRangeKey,
+} from "../named-ranges";
+
+describe("named ranges", () => {
+  it("normalizes lookup keys", () => {
+    expect(normalizeNamedRangeKey("  Revenue.Q1 ")).toBe("REVENUE.Q1");
+  });
+
+  it("validates spreadsheet-safe names", () => {
+    expect(isValidNamedRangeName("Revenue_2026")).toBe(true);
+    expect(isValidNamedRangeName("_local.name")).toBe(true);
+    expect(isValidNamedRangeName("Équipe")).toBe(true);
+    expect(isValidNamedRangeName("A1")).toBe(false);
+    expect(isValidNamedRangeName("$B$2")).toBe(false);
+    expect(isValidNamedRangeName("TRUE")).toBe(false);
+    expect(isValidNamedRangeName("FALSE")).toBe(false);
+    expect(isValidNamedRangeName("1Revenue")).toBe(false);
+    expect(isValidNamedRangeName("")).toBe(false);
+  });
+
+  it("normalizes bounds and creates trimmed named ranges", () => {
+    expect(normalizeNamedRangeBounds({ row: 5, col: 3 }, { row: 2, col: 7 })).toEqual({
+      start: { row: 2, col: 3 },
+      end: { row: 5, col: 7 },
+    });
+    expect(createNamedRange("  Total ", {
+      sheetId: "sheet1",
+      start: { row: 4, col: 4 },
+    })).toEqual({
+      name: "Total",
+      sheetId: "sheet1",
+      start: { row: 4, col: 4 },
+      end: { row: 4, col: 4 },
+    });
+  });
+
+  it("clones ranges deeply and finds ranges by normalized bounds", () => {
+    const ranges: Record<string, NamedRange> = {
+      TOTAL: {
+        name: "Total",
+        sheetId: "sheet1",
+        start: { row: 1, col: 2 },
+        end: { row: 3, col: 4 },
+      },
+    };
+
+    const cloned = cloneNamedRanges(ranges);
+    cloned.TOTAL.start.row = 99;
+
+    expect(ranges.TOTAL.start.row).toBe(1);
+    expect(findNamedRangeForBounds(
+      ranges,
+      "sheet1",
+      { row: 3, col: 4 },
+      { row: 1, col: 2 },
+    )).toBe(ranges.TOTAL);
+    expect(findNamedRangeForBounds(ranges, "sheet2", { row: 1, col: 2 })).toBeUndefined();
+  });
+
+  it("expands dependency keys when the owning sheet exists", () => {
+    const namedRange: NamedRange = {
+      name: "Block",
+      sheetId: "sheet1",
+      start: { row: 1, col: 2 },
+      end: { row: 2, col: 3 },
+    };
+    const sheets = { sheet1: {} as Worksheet };
+
+    expect(getNamedRangeDependencyKeys(namedRange, sheets)).toEqual([
+      "sheet1!1,2",
+      "sheet1!1,3",
+      "sheet1!2,2",
+      "sheet1!2,3",
+    ]);
+    expect(getNamedRangeDependencyKeys(namedRange, {})).toEqual([]);
+    expect(getNamedRangeDependencyKeys(undefined, sheets)).toEqual([]);
+  });
+});

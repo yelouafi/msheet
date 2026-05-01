@@ -32,6 +32,8 @@ import {
 import {
   getNamedRangeDependencyKeys,
   normalizeNamedRangeKey,
+} from "@msheet/core/named-ranges";
+import {
   resolveNamedRangeFormulaResult,
 } from "./named-ranges";
 

@@ -1,6 +1,6 @@
 import { coordToLabel } from "@msheet/core/cell-address";
 import type { CellCoord, NamedRange } from "@msheet/core/types";
-import { findNamedRangeForBounds } from "../named-ranges";
+import { findNamedRangeForBounds } from "@msheet/core/named-ranges";
 import { getFormulaInputParts } from "../formula/input";
 import { serializeSheetName } from "../formula/sheet-names";
 

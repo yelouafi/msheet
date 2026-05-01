@@ -22,7 +22,8 @@ source and `dependencies`, `peerDependencies`, and `optionalDependencies`.
 `@msheet/core` owns pure spreadsheet primitives that are useful below
 workbook composition: persisted document types, cell addressing, errors,
 numeric/temporal helpers, grid bounds/range geometry, and pure selection range
-helpers, plus document-level color normalization. Workbook may
+helpers, document-level color normalization, and pure named-range validation
+and lookup helpers. Workbook may
 re-export selected core primitives through its root facade for consumer
 compatibility, but workbook-owned source should import those primitives from
 core directly.

@@ -75,7 +75,7 @@ import {
   isValidNamedRangeName,
   normalizeNamedRangeKey,
   type NamedRangeInput,
-} from "./named-ranges";
+} from "@msheet/core/named-ranges";
 import { applyStructuralEditToWorkbook } from "./structural";
 import type { NumericBackend } from "@msheet/core/numeric";
 import { isNumericValue, numberBackend, numericToApproxNumber } from "@msheet/core/numeric";
@@ -141,7 +141,7 @@ export interface EngineOptions {
   conditionalFormatService?: ConditionalFormatStorageService | null;
 }
 
-export type { NamedRangeInput } from "./named-ranges";
+export type { NamedRangeInput } from "@msheet/core/named-ranges";
 
 export type Listener = () => void;
 
