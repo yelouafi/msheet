@@ -25,10 +25,7 @@ import { resolveCurrencySymbol, resolveDefaultCurrencySymbol } from "@msheet/wor
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { cellKey, coordToLabel } from "@msheet/core/cell-address";
 import { getSelectionBounds } from "@msheet/core/selection";
-import {
-  canMergeBounds,
-  type MergeSelectionMode,
-} from "@msheet/workbook";
+import { canMergeBounds, type MergeSelectionMode } from "@msheet/core/merges";
 import { doBoundsIntersect, normalizeBounds } from "@msheet/core/bounds";
 import { resolveFormulaLocale } from "@msheet/formula/formula-locale";
 import { resolveTemporalLocale } from "@msheet/core/temporal";

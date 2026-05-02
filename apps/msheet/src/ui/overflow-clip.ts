@@ -5,7 +5,7 @@ import {
 import type { CellData, CellWrapStyle, SelectionState, Worksheet } from "@msheet/core/types";
 import type { FormattedCellDisplay } from "@msheet/formula/display-format";
 import { isBoundsInSelection, type GridLayoutMetrics } from "@msheet/grid-layout";
-import { getMergeInfo } from "@msheet/workbook";
+import { getMergeInfo } from "@msheet/core/merges";
 import type { RectBounds } from "@msheet/core/bounds";
 import { getCellTextAlign } from "./cell-text-layout";
 

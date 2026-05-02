@@ -98,10 +98,7 @@ import {
   parseTemporalInput,
   type TemporalInputKind,
 } from "@msheet/core/temporal";
-import {
-  getMergeBounds,
-  type MergeSelectionMode,
-} from "./workbook-boundary";
+import { getMergeBounds, type MergeSelectionMode } from "@msheet/core/merges";
 import { doBoundsIntersect, normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import { formatCellDisplayValue } from "@msheet/formula/display-format";
 

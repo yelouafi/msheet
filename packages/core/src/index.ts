@@ -4,6 +4,7 @@ export * from "./bounds";
 export * from "./cell-format";
 export * from "./document-colors";
 export * from "./errors";
+export * from "./merges";
 export * from "./named-ranges";
 export * from "./numeric";
 export * from "./selection";

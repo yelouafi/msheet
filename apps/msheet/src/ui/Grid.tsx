@@ -25,7 +25,7 @@ import { getEffectiveCellData } from "@msheet/conditional-formatting";
 import type { CellData, SelectionState, Worksheet } from "@msheet/core/types";
 import { getCellAtSheetPoint, type GridLayoutMetrics, type GridWindow } from "@msheet/grid-layout";
 import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
-import { getMergeInfo } from "@msheet/workbook";
+import { getMergeInfo } from "@msheet/core/merges";
 import { createCellDisplayResolver } from "./cell-display";
 import {
   CELL_PADDING_X,

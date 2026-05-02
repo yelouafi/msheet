@@ -278,6 +278,7 @@ const reexportSurfaceRules = [
       "./filters",
       "./formatting",
       "./formula",
+      "./merge-model",
     ],
   },
 ];

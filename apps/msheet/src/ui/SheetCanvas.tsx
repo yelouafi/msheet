@@ -17,7 +17,7 @@ import {
 import {
   expandBoundsToMergedRegions,
   getMergeInfo,
-} from "@msheet/workbook";
+} from "@msheet/core/merges";
 import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { buildConditionalFormatEvaluationOptions } from "../store/conditional-format-evaluation";

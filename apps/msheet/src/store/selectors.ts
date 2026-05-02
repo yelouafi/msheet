@@ -27,7 +27,7 @@ import {
   SELECTION_IN_RANGE,
 } from "@msheet/grid-layout";
 import { normalizeBounds } from "@msheet/core/bounds";
-import { getMergeBounds, getMergeInfo } from "@msheet/workbook";
+import { getMergeBounds, getMergeInfo } from "@msheet/core/merges";
 
 export interface CellMergeState {
   anchor: CellCoord;

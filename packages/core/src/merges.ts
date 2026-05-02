@@ -8,9 +8,9 @@ import {
   normalizeBounds,
   unionBounds,
   type RectBounds,
-} from "@msheet/core/bounds";
-import { cellKey } from "@msheet/core/cell-address";
-import type { CellCoord, MergeRegion, Worksheet } from "@msheet/core/types";
+} from "./bounds";
+import { cellKey } from "./cell-address";
+import type { CellCoord, MergeRegion, Worksheet } from "./types";
 
 export interface MergeInfo {
   anchor: CellCoord;

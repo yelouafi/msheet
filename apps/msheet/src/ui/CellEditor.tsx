@@ -14,7 +14,7 @@ import {
   getBoundsLayoutRect,
   type GridLayoutMetrics,
 } from "@msheet/grid-layout";
-import { getMergeBounds } from "@msheet/workbook";
+import { getMergeBounds } from "@msheet/core/merges";
 import {
   CELL_EDITOR_BORDER_WIDTH,
   getCellFontFamily,

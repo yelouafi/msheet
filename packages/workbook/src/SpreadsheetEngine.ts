@@ -89,7 +89,7 @@ import {
   resolveMergeAnchor,
   type MergeCommandResult,
   type MergeSelectionMode,
-} from "./merge-model";
+} from "@msheet/core/merges";
 import type { FormulaLanguageSetting } from "@msheet/formula/formula-locale";
 import { normalizeFunctionLanguageSetting, resolveFormulaLocale } from "@msheet/formula/formula-locale";
 import type { WorksheetFilter, WorksheetFilterCriterion, WorksheetFilterSort } from "@msheet/core/types";

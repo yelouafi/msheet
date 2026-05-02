@@ -8,21 +8,6 @@ export type {
 } from "./SpreadsheetEngine";
 export type { SpreadsheetDocumentState } from "./document-state";
 export * from "./document-snapshot";
-export {
-  canMergeBounds,
-  ensureSheetMerges,
-  expandBoundsToMergedRegions,
-  findIntersectingMerges,
-  getMergeBounds,
-  getMergeInfo,
-  getMergeTargets,
-  resolveMergeAnchor,
-} from "./merge-model";
-export type {
-  MergeCommandResult,
-  MergeInfo,
-  MergeSelectionMode,
-} from "./merge-model";
 export * from "./recalc";
 export {
   DEFAULT_SPREADSHEET_SETTINGS,

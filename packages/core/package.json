@@ -11,6 +11,7 @@
     "./cell-format": "./src/cell-format.ts",
     "./document-colors": "./src/document-colors.ts",
     "./errors": "./src/errors.ts",
+    "./merges": "./src/merges.ts",
     "./named-ranges": "./src/named-ranges.ts",
     "./numeric": "./src/numeric.ts",
     "./selection": "./src/selection.ts",
