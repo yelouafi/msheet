@@ -45,8 +45,9 @@ operations. It also owns cell-source input reconstruction/localization used by
 workbook persistence/recalc and session/app editing. App/session/editor consumers import
 `@msheet/formula-language` directly.
 
-`@msheet/conditional-formatting` owns conditional-format rule normalization,
-cloning, storage-service contracts, and evaluation/effective-format helpers.
+`@msheet/conditional-formatting` owns conditional-format formula input
+normalization, rule cloning and persisted-rule normalization, and
+evaluation/effective-format helpers.
 Workbook consumes it to normalize persisted document rules, while session/app
 consume it for clipboard payload cloning, rule-authoring workflows, and
 effective cell display.

@@ -7,7 +7,6 @@ import {
 import { SpreadsheetSession } from "../SpreadsheetSession";
 import {
   type ConditionalFormatEvaluationOptions,
-  STANDARD_CONDITIONAL_FORMAT_SERVICE,
   getEffectiveCellData,
   getEffectiveCellFormat,
 } from "@msheet/conditional-formatting";
@@ -22,7 +21,6 @@ function createHarness(options: ConstructorParameters<typeof SpreadsheetEngine>[
     persistence: null,
     rows: 20,
     cols: 10,
-    conditionalFormatService: STANDARD_CONDITIONAL_FORMAT_SERVICE,
     ...options,
   });
   const session = new SpreadsheetSession(engine);

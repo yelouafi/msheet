@@ -3,10 +3,7 @@ import { SpreadsheetEngine } from "@msheet/workbook";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
 import { cellKey } from "@msheet/core/cell-address";
-import {
-  getEffectiveCellData,
-  STANDARD_CONDITIONAL_FORMAT_SERVICE,
-} from "@msheet/conditional-formatting";
+import { getEffectiveCellData } from "@msheet/conditional-formatting";
 import { getCellBorderStyle } from "@msheet/core/borders";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { unwrapCellValue } from "./helpers/cell-values";
@@ -21,7 +18,6 @@ function createHarness(
     cols: 10,
     locale,
     dateOrderPreference,
-    conditionalFormatService: STANDARD_CONDITIONAL_FORMAT_SERVICE,
   });
   const session = new SpreadsheetSession(engine);
   return { engine, session };

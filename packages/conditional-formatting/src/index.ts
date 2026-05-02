@@ -102,26 +102,6 @@ export interface ConditionalFormatNormalizationOptions {
   functionRegistry?: FormulaFunctionRegistry;
 }
 
-export interface ConditionalFormatStorageService {
-  normalizeFormulaInput(
-    formula: string,
-    options?: ConditionalFormatNormalizationOptions,
-  ): string | null;
-  normalizeRule(
-    input: ConditionalFormatRuleInput,
-    fallbackPriority?: number,
-    options?: ConditionalFormatNormalizationOptions,
-  ): ConditionalFormatRule | null;
-  normalizeRules(
-    rules: ConditionalFormatRule[] | undefined,
-    options?: ConditionalFormatNormalizationOptions,
-  ): ConditionalFormatRule[];
-  normalizeSheet(
-    sheet: Worksheet,
-    options?: ConditionalFormatNormalizationOptions,
-  ): void;
-}
-
 interface ConditionalFormatColorScaleStats {
   min: number;
   mid: number;
@@ -1967,33 +1947,3 @@ export function getEffectiveCellData(
     format: mergeCellFormats(cell.format, patch),
   };
 }
-
-export interface ConditionalFormatService extends ConditionalFormatStorageService {
-  createEvaluationCache: typeof createConditionalFormatEvaluationCache;
-  evaluateRule: typeof evaluateConditionalFormatRule;
-  getPatch: typeof getConditionalFormatPatch;
-  getEffectiveFormat: typeof getEffectiveCellFormat;
-  getEffectiveData: typeof getEffectiveCellData;
-}
-
-export interface ConditionalFormatPack {
-  id: string;
-  service: ConditionalFormatService;
-}
-
-export const STANDARD_CONDITIONAL_FORMAT_SERVICE: ConditionalFormatService = {
-  normalizeFormulaInput: normalizeConditionalFormatFormulaInput,
-  normalizeRule: normalizeConditionalFormatRule,
-  normalizeRules: normalizeConditionalFormatRules,
-  normalizeSheet: normalizeSheetConditionalFormats,
-  createEvaluationCache: createConditionalFormatEvaluationCache,
-  evaluateRule: evaluateConditionalFormatRule,
-  getPatch: getConditionalFormatPatch,
-  getEffectiveFormat: getEffectiveCellFormat,
-  getEffectiveData: getEffectiveCellData,
-};
-
-export const STANDARD_CONDITIONAL_FORMAT_PACK: ConditionalFormatPack = {
-  id: "standard",
-  service: STANDARD_CONDITIONAL_FORMAT_SERVICE,
-};

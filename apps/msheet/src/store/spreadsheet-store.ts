@@ -32,7 +32,6 @@ import {
   SpreadsheetEngine,
   type PersistenceAdapter,
 } from "@msheet/workbook";
-import { STANDARD_CONDITIONAL_FORMAT_SERVICE } from "@msheet/conditional-formatting";
 import { FORMULA_FUNCTION_PACKS as FULL_PRESET_FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
 import { loadState, debouncedSave } from "./persistence";
 import { loadPersistedDisplayLanguage, savePersistedDisplayLanguage } from "./display-language-persistence";
@@ -536,7 +535,6 @@ function createRuntime(options: RuntimeOptions) {
     currencySymbol: options.currencySymbol,
     includeDefaultFormulaFunctionPacks: false,
     formulaFunctionPacks: FULL_PRESET_FORMULA_FUNCTION_PACKS,
-    conditionalFormatService: STANDARD_CONDITIONAL_FORMAT_SERVICE,
   });
   const session = new SpreadsheetSession(engine);
   const interaction = new SpreadsheetInteractionController(session);

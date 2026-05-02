@@ -47,7 +47,6 @@ import {
   normalizeSheetConditionalFormats,
   type ConditionalFormatNormalizationOptions,
   type ConditionalFormatRuleInput,
-  type ConditionalFormatStorageService,
 } from "@msheet/conditional-formatting";
 import {
   normalizeDocumentCustomColors,
@@ -130,7 +129,6 @@ export interface EngineOptions {
    */
   includeBuiltinFormulaFunctionPacks?: boolean;
   formulaFunctionPacks?: readonly FormulaFunctionPack[];
-  conditionalFormatService?: ConditionalFormatStorageService | null;
 }
 
 export type { NamedRangeInput } from "@msheet/core/named-ranges";
@@ -250,7 +248,6 @@ export class SpreadsheetEngine {
   private readonly hasConfiguredThousandsSeparator: boolean;
   private readonly hasConfiguredCurrencySymbol: boolean;
   private readonly formulaFunctionRegistry: FormulaFunctionRegistry;
-  private readonly conditionalFormatService: ConditionalFormatStorageService | null;
   private formulaRecalcPlan: FormulaRecalcPlan = createEmptyFormulaRecalcPlan();
   private nextBorderWriteOrder = 1;
   private conditionalFormatCounter = 0;
@@ -278,7 +275,6 @@ export class SpreadsheetEngine {
           ?? true,
       },
     );
-    this.conditionalFormatService = options.conditionalFormatService ?? null;
     this.hasConfiguredDateOrderPreference = options.dateOrderPreference !== undefined;
     this.hasConfiguredDecimalSeparator = options.decimalSeparator !== undefined;
     this.hasConfiguredThousandsSeparator = options.thousandsSeparator !== undefined;
@@ -2337,9 +2333,7 @@ export class SpreadsheetEngine {
       functionRegistry: this.formulaFunctionRegistry,
     },
   ): ConditionalFormatRule | null {
-    return this.conditionalFormatService
-      ? this.conditionalFormatService.normalizeRule(input, fallbackPriority, options)
-      : normalizeConditionalFormatRule(input, fallbackPriority, options);
+    return normalizeConditionalFormatRule(input, fallbackPriority, options);
   }
 
   private normalizeConditionalFormatRules(
@@ -2348,9 +2342,7 @@ export class SpreadsheetEngine {
       functionRegistry: this.formulaFunctionRegistry,
     },
   ): ConditionalFormatRule[] {
-    return this.conditionalFormatService
-      ? this.conditionalFormatService.normalizeRules(rules, options)
-      : normalizeConditionalFormatRules(rules, options);
+    return normalizeConditionalFormatRules(rules, options);
   }
 
   private normalizeSheetConditionalFormats(
@@ -2359,10 +2351,6 @@ export class SpreadsheetEngine {
       functionRegistry: this.formulaFunctionRegistry,
     },
   ): void {
-    if (this.conditionalFormatService) {
-      this.conditionalFormatService.normalizeSheet(sheet, options);
-      return;
-    }
     normalizeSheetConditionalFormats(sheet, options);
   }
 
