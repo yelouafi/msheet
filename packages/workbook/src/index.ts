@@ -5,9 +5,8 @@ export type {
   PersistedState,
   Listener,
   NamedRangeInput,
-  ParseCellInputOptions,
-  CellValueInputFallback,
   CellWrite,
+  ColumnWidthWrite,
   WriteCellsOptions,
 } from "./SpreadsheetEngine";
 export type { SpreadsheetDocumentState } from "./document-state";

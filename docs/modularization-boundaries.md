@@ -64,9 +64,10 @@ glue such as evaluation adapters and dependency analysis. Formula language
 services live in `@msheet/formula-language`.
 Formula kernel primitives are imported from `@msheet/formula` directly rather
 than through workbook-local re-export shims. The workbook root facade exposes
-workbook-owned document runtime APIs: engine construction/settings, document
-mutation/recalc, workbook-scoped input parsing and bulk cell writes, and
-engine snapshot/restore methods with the document snapshot type.
+workbook-owned document runtime APIs: engine construction/settings, typed
+document commands, recalc, bulk cell writes, and engine snapshot/restore
+methods with the document snapshot type. Raw document mutation and detached
+cell parsing are internal workbook implementation details.
 Worksheet filter semantics are imported from
 `@msheet/core/worksheet-filters`; workbook owns the engine commands that apply,
 clear, reapply, and sort filter ranges. Merged-cell geometry helpers are
@@ -82,8 +83,8 @@ UI layer instead of the workbook facade.
 helpers are imported directly. Session owns active sheet, selection, editing,
 clipboard mode and payload serialization, toolbar defaults, undo/redo history
 stacks, and timeline helpers;
-workbook exposes document runtime APIs such as engine mutation,
-merges, and snapshot cloning/restoration
+workbook exposes document runtime APIs such as cell/sheet writes, merges, and
+snapshot cloning/restoration
 for those workflows. Session also owns user-input helpers such as autofill
 planning.
 

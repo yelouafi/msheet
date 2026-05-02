@@ -133,14 +133,9 @@ export interface EngineOptions {
   formulaFunctionPacks?: readonly FormulaFunctionPack[];
 }
 
-export interface ParseCellInputOptions {
+interface ParseCellInputOptions {
   format?: CellFormat | undefined;
   formulaMode?: "user" | "canonical";
-}
-
-export interface CellValueInputFallback {
-  value: CellValue;
-  source: Exclude<CellSource, { kind: "formula" }>;
 }
 
 interface CellWriteBase {
@@ -159,7 +154,10 @@ export type CellWrite =
   | (CellWriteBase & {
       kind: "value-input";
       displayText: string;
-      fallback?: CellValueInputFallback | undefined;
+      fallback?: {
+        value: CellValue;
+        source: Exclude<CellSource, { kind: "formula" }>;
+      } | undefined;
       format?: CellFormat | undefined;
     })
   | (CellWriteBase & {
@@ -173,18 +171,26 @@ export type CellWrite =
       format?: CellFormat | undefined;
     });
 
+type CellValueInputFallback = NonNullable<Extract<CellWrite, { kind: "value-input" }>["fallback"]>;
+
+export interface ColumnWidthWrite {
+  col: number;
+  width: number | null;
+}
+
 export type { NamedRangeInput } from "@msheet/core/named-ranges";
 
 export type Listener = () => void;
 
-export interface DocumentMutationOptions {
+export interface WriteCellsOptions {
   recalc?: boolean;
   formulaPlan?: "preserve" | "rebuild";
-  dirtyFormulaRoots?: Iterable<string>;
   reapplyFilters?: boolean;
 }
 
-export type WriteCellsOptions = Omit<DocumentMutationOptions, "dirtyFormulaRoots">;
+interface DocumentMutationOptions extends WriteCellsOptions {
+  dirtyFormulaRoots?: Iterable<string>;
+}
 
 function boundsToCellRange(bounds: RectBounds, sheet?: string): CellRange {
   return {
@@ -360,7 +366,7 @@ export class SpreadsheetEngine {
   /**
    * Applies a document mutation, optionally recalculates formulas, and notifies listeners.
    */
-  updateDocument(
+  private updateDocument(
     action: (document: SpreadsheetDocumentState) => void,
     options: DocumentMutationOptions = {},
   ): void {
@@ -448,7 +454,7 @@ export class SpreadsheetEngine {
   /**
    * Builds parsed cell data using this workbook instance's runtime settings.
    */
-  parseCellInput(input: string, options: ParseCellInputOptions = {}): CellData {
+  private parseCellInput(input: string, options: ParseCellInputOptions = {}): CellData {
     const cell: CellData = {
       input,
       value: null,
@@ -1199,11 +1205,53 @@ export class SpreadsheetEngine {
    * Sets the pixel width for a column on a sheet, clamped to a minimum width.
    */
   setColumnWidth(sheetId: string, col: number, width: number): void {
+    this.setColumnWidths(sheetId, [{ col, width }]);
+  }
+
+  /**
+   * Applies a batch of column width writes. A null width clears the override.
+   */
+  setColumnWidths(sheetId: string, writes: Iterable<ColumnWidthWrite>): boolean {
+    const entries = new Map<number, number | null>();
+    for (const write of writes) {
+      entries.set(write.col, write.width === null ? null : Math.max(30, write.width));
+    }
+    if (entries.size === 0) return false;
+
+    const currentSheet = this.state.sheets[sheetId];
+    if (!currentSheet) return false;
+
+    let changed = false;
+    for (const [col, width] of entries) {
+      const currentWidth = currentSheet.columnWidths[col];
+      if (width === null) {
+        if (currentWidth !== undefined) {
+          changed = true;
+          break;
+        }
+        continue;
+      }
+
+      if (currentWidth !== width) {
+        changed = true;
+        break;
+      }
+    }
+    if (!changed) return false;
+
     this.updateDocument((document) => {
       const sheet = document.sheets[sheetId];
       if (!sheet) return;
-      sheet.columnWidths[col] = Math.max(30, width);
+      for (const [col, width] of entries) {
+        if (width === null) {
+          delete sheet.columnWidths[col];
+        } else {
+          sheet.columnWidths[col] = width;
+        }
+      }
     }, { recalc: false });
+
+    return true;
   }
 
   /**

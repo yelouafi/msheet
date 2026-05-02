@@ -1242,21 +1242,16 @@ export class SpreadsheetSession {
 
     this.withDocumentHistory(() => {
       if (mode === "column-width") {
-        this.engine.updateDocument((document) => {
-          const sheet = document.sheets[this.state.activeSheetId];
-          if (!sheet) return;
-
-          for (let c = 0; c < cols; c++) {
-            if (!(c in (clipboard.columnWidths ?? {}))) continue;
-            const width = clipboard.columnWidths?.[c] ?? null;
-            const targetCol = activeCell.col + c;
-            if (width === null) {
-              delete sheet.columnWidths[targetCol];
-            } else {
-              sheet.columnWidths[targetCol] = Math.max(30, width);
-            }
-          }
-        }, { formulaPlan: "preserve" });
+        const columnWidths = clipboard.columnWidths ?? {};
+        this.engine.setColumnWidths(
+          this.state.activeSheetId,
+          Array.from({ length: cols }, (_, c) => c)
+            .filter((c) => c in columnWidths)
+            .map((c) => ({
+              col: activeCell.col + c,
+              width: columnWidths[c] ?? null,
+            })),
+        );
         return;
       }
 

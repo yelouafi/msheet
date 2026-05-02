@@ -220,24 +220,6 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(localizedEngine, localizedSheetId, 0, 0)).toBe(1234.5);
   });
 
-  it("parses detached cell input through the engine settings", () => {
-    const localizedEngine = createEngine({
-      locale: "en-US",
-      decimalSeparator: ",",
-      thousandsSeparator: ".",
-    });
-    const sheetId = firstSheetId(localizedEngine);
-    const format = { bold: true };
-
-    const cell = localizedEngine.parseCellInput("1.234,5", { format });
-
-    expect(unwrapCellValue(cell.value)).toBe(1234.5);
-    expect(cell.source?.kind).toBe("number");
-    expect(cell.format).toEqual(format);
-    expect(cell.format).not.toBe(format);
-    expect(localizedEngine.getCellData(sheetId, 0, 0)).toBeUndefined();
-  });
-
   it("applies bulk cell writes through the workbook parser", () => {
     const localizedEngine = createEngine({
       locale: "en-US",
@@ -5553,8 +5535,13 @@ describe("SpreadsheetEngine document commands", () => {
   it("updates row heights and column widths", () => {
     engine.setColumnWidth(sheetId, 1, 120);
     engine.setRowHeight(sheetId, 2, 44);
+    engine.setColumnWidths(sheetId, [
+      { col: 1, width: null },
+      { col: 2, width: 12 },
+    ]);
 
-    expect(engine.getSheet(sheetId)?.columnWidths[1]).toBe(120);
+    expect(engine.getSheet(sheetId)?.columnWidths[1]).toBeUndefined();
+    expect(engine.getSheet(sheetId)?.columnWidths[2]).toBe(30);
     expect(engine.getSheet(sheetId)?.rowHeights[2]).toBe(44);
   });
 
