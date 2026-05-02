@@ -276,6 +276,7 @@ const reexportSurfaceRules = [
       "./display-format-compiler",
       "./display-format-parser",
       "./filters",
+      "./formatting",
       "./formula",
     ],
   },

@@ -7,10 +7,6 @@ export type {
   NamedRangeInput,
 } from "./SpreadsheetEngine";
 export type { SpreadsheetDocumentState } from "./document-state";
-export {
-  BORDER_PRESET_OPTIONS,
-  BORDER_STROKE_OPTIONS,
-} from "./formatting";
 export * from "./document-snapshot";
 export {
   canMergeBounds,

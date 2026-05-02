@@ -69,7 +69,8 @@ imported from `@msheet/core/worksheet-filters`; workbook owns the engine
 commands that apply, clear, reapply, and sort filter ranges. Cell-source input reconstruction is imported from
 `@msheet/formula-language`. Conditional-format rule
 semantics are imported from `@msheet/conditional-formatting` instead of being
-redeclared in workbook.
+redeclared in workbook. App-only toolbar option lists, including border menu
+options, live in the app UI layer instead of the workbook facade.
 
 `@msheet/session` production source consumes workbook through
 `packages/session/src/workbook-boundary.ts`. That gateway makes the session to

@@ -33,15 +33,12 @@ import { doBoundsIntersect, normalizeBounds } from "@msheet/core/bounds";
 import { resolveFormulaLocale } from "@msheet/formula/formula-locale";
 import { resolveTemporalLocale } from "@msheet/core/temporal";
 import {
-  BORDER_STROKE_OPTIONS,
-  BORDER_PRESET_OPTIONS,
-} from "@msheet/workbook";
-import {
   DEFAULT_BORDER_COLOR,
   DEFAULT_BORDER_WIDTH,
   hasBorderEdgesInBounds,
   type BorderPreset,
 } from "@msheet/core/borders";
+import { BORDER_PRESET_OPTIONS, BORDER_STROKE_OPTIONS } from "./border-options";
 import type { SpreadsheetSettings } from "@msheet/workbook";
 import type { DisplayLanguageSetting } from "./display-language";
 import { resolveDisplayLanguage } from "./display-language";

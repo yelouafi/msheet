@@ -67,7 +67,6 @@ import {
   withBorderEdgeContribution,
   type BorderEdgeOwner,
 } from "@msheet/core/borders";
-import { migrateLegacyBorders } from "./formatting";
 import {
   createNamedRange,
   isValidNamedRangeName,
@@ -1544,7 +1543,6 @@ export class SpreadsheetEngine {
         sheet.hiddenColumns ??= {};
         sheet.hiddenRows ??= {};
         sheet.filteredRows ??= {};
-        migrateLegacyBorders(sheet as Worksheet);
         normalizeSheetCellFormats(sheet as Worksheet);
         this.normalizeSheetConditionalFormats(sheet as Worksheet, {
           functionRegistry: this.formulaFunctionRegistry,
