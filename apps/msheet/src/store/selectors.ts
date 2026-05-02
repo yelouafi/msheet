@@ -1,21 +1,15 @@
 import { useRef } from "react";
-import { engine, useSpreadsheetStore } from "./spreadsheet-store";
+import { session, useSpreadsheetStore } from "./spreadsheet-store";
 import type { CellCoord, CellData, CellFormat } from "@msheet/core/types";
 import { cloneCellFormat } from "@msheet/core/cell-format";
 import { getEffectiveCellData } from "@msheet/conditional-formatting";
 import { buildConditionalFormatEvaluationOptions } from "./conditional-format-evaluation";
-import {
-  getFormulaAutocomplete,
-  type FormulaAutocompleteResult,
-} from "@msheet/formula-language";
-import { getFormulaExpression } from "@msheet/formula-language";
-import {
-  getFormulaSignatureHelp,
-  resolveFormulaSignatureOptionIndex,
-  type FormulaSignatureHelpResult,
-} from "@msheet/formula-language";
-import { extractFormulaRefs, FormulaRef } from "@msheet/formula-language";
-import { normalizeNamedRangeKey } from "@msheet/core/named-ranges";
+import type {
+  FormulaAutocompleteResult,
+  FormulaRef,
+  FormulaRefTextSegment,
+  FormulaSignatureHelpResult,
+} from "@msheet/session";
 import { isNumericValue, numericEquals } from "@msheet/core/numeric";
 import {
   getSelectionEdgeMask,
@@ -216,12 +210,10 @@ export function useFormulaRefs(): FormulaRef[] {
   const locale = useSpreadsheetStore((s) => s.locale);
   const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
   const namedRanges = useSpreadsheetStore((s) => s.namedRanges);
-  const sheets = useSpreadsheetStore((s) => s.sheets);
   const sheetNames = useSheetNames();
   const prevRef = useRef<{ key: string; refs: FormulaRef[] }>({ key: "", refs: [] });
-  const formula = getFormulaExpression(editValue);
 
-  if (!editingCell || formula === null) {
+  if (!editingCell) {
     if (prevRef.current.refs.length > 0) {
       prevRef.current = { key: "", refs: [] };
     }
@@ -237,33 +229,37 @@ export function useFormulaRefs(): FormulaRef[] {
   const sheetNamesKey = sheetNames
     .map(({ id, name }) => `${id}:${name}`)
     .join("\u0001");
-  const key = `${locale}\u0000${decimalSeparator}\u0000${sheetNamesKey}\u0000${namedRangesKey}\u0000${formula}`;
+  const key = `${locale}\u0000${decimalSeparator}\u0000${sheetNamesKey}\u0000${namedRangesKey}\u0000${editValue}`;
   if (key === prevRef.current.key) return prevRef.current.refs;
-  const refs = extractFormulaRefs(formula, {
-    locale,
-    decimalSeparator,
-    resolveDefinedName(name) {
-      const namedRange = namedRanges[normalizeNamedRangeKey(name)];
-      if (!namedRange) return undefined;
-
-      const sheet = sheets[namedRange.sheetId];
-      if (!sheet) return undefined;
-
-      const cells: CellCoord[] = [];
-      for (let row = namedRange.start.row; row <= namedRange.end.row; row += 1) {
-        for (let col = namedRange.start.col; col <= namedRange.end.col; col += 1) {
-          cells.push({ row, col });
-        }
-      }
-
-      return {
-        cells,
-        sheet: sheet.name,
-      };
-    },
-  });
+  const refs = session.getFormulaRefs();
   prevRef.current = { key, refs };
   return refs;
+}
+
+export function useFormulaRefTextSegments(): FormulaRefTextSegment[] {
+  const editValue = useSpreadsheetStore((s) => s.editValue);
+  const refs = useFormulaRefs();
+  const prevRef = useRef<{ key: string; segments: FormulaRefTextSegment[] }>({
+    key: "",
+    segments: [],
+  });
+
+  if (refs.length === 0) {
+    if (prevRef.current.segments.length > 0) {
+      prevRef.current = { key: "", segments: [] };
+    }
+    return prevRef.current.segments;
+  }
+
+  const refsKey = refs
+    .map((ref) => `${ref.start}:${ref.end}:${ref.label}:${ref.color}`)
+    .join("\u0001");
+  const key = `${editValue}\u0000${refsKey}`;
+  if (key === prevRef.current.key) return prevRef.current.segments;
+
+  const segments = session.getFormulaRefTextSegments(refs);
+  prevRef.current = { key, segments };
+  return segments;
 }
 
 export function useFormulaAutocomplete():
@@ -305,16 +301,7 @@ export function useFormulaAutocomplete():
   if (key !== prevRef.current.key) {
     prevRef.current = {
       key,
-      result: getFormulaAutocomplete(editValue, editorSelectionEnd, {
-        locale,
-        functionLanguage,
-        decimalSeparator,
-        namedRanges,
-        functionRegistry: engine.getFormulaFunctionRegistry(),
-        sheetNames: Object.fromEntries(
-          Object.entries(sheets).map(([sheetId, sheet]) => [sheetId, sheet.name]),
-        ),
-      }),
+      result: session.getFormulaAutocompleteResult(),
     };
   }
 
@@ -332,6 +319,7 @@ export function useFormulaAutocomplete():
 export function useFormulaSignatureHelp(): FormulaSignatureHelpResult | null {
   const editValue = useSpreadsheetStore((s) => s.editValue);
   const editingCell = useSpreadsheetStore((s) => s.editingCell);
+  const formulaRefAnchor = useSpreadsheetStore((s) => s.formulaRefAnchor);
   const editorSelectionStart = useSpreadsheetStore((s) => s.editorSelectionStart);
   const editorSelectionEnd = useSpreadsheetStore((s) => s.editorSelectionEnd);
   const locale = useSpreadsheetStore((s) => s.locale);
@@ -342,7 +330,7 @@ export function useFormulaSignatureHelp(): FormulaSignatureHelpResult | null {
     result: null,
   });
 
-  if (!editingCell || editorSelectionStart !== editorSelectionEnd) {
+  if (!editingCell || formulaRefAnchor || editorSelectionStart !== editorSelectionEnd) {
     if (prevRef.current.result !== null) {
       prevRef.current = { key: "", result: null };
     }
@@ -353,12 +341,7 @@ export function useFormulaSignatureHelp(): FormulaSignatureHelpResult | null {
   if (key !== prevRef.current.key) {
     prevRef.current = {
       key,
-      result: getFormulaSignatureHelp(editValue, editorSelectionEnd, {
-        locale,
-        functionLanguage,
-        decimalSeparator,
-        functionRegistry: engine.getFormulaFunctionRegistry(),
-      }),
+      result: session.getFormulaSignatureHelpResult(),
     };
   }
 
@@ -372,7 +355,7 @@ export function useFormulaSignatureOptionIndex(
   const rawIndex = useSpreadsheetStore((s) => s.formulaSignatureOptionIndex);
 
   if (!help) return -1;
-  return resolveFormulaSignatureOptionIndex(editValue, help, rawIndex) ?? -1;
+  return session.resolveFormulaSignatureOptionIndex(help, rawIndex, editValue) ?? -1;
 }
 
 // Encodes edge info as a bitmask: top=1, bottom=2, left=4, right=8, in_range=16

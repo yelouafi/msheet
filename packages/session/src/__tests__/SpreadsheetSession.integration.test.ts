@@ -144,6 +144,72 @@ describe("SpreadsheetSession editing lifecycle", () => {
       editorSelectionEnd: 0,
     });
   });
+
+  it("serves formula autocomplete and applies a selected suggestion", () => {
+    session.startEditing("=SU");
+    session.setEditorSelection(3, 3);
+
+    const result = session.getFormulaAutocompleteResult();
+    const sumIndex = result?.suggestions.findIndex((suggestion) => suggestion.label === "SUM") ?? -1;
+
+    expect(sumIndex).toBeGreaterThanOrEqual(0);
+    expect(session.applyFormulaAutocomplete(sumIndex)).toBe(true);
+    expect(session.getState()).toMatchObject({
+      editValue: "=SUM(",
+      editorSelectionStart: 5,
+      editorSelectionEnd: 5,
+    });
+  });
+
+  it("serves signature option help and applies a selected option", () => {
+    session.startEditing("=SUBTOTAL(10,A1:A3)");
+    session.setEditorSelection(12, 12);
+
+    const help = session.getFormulaSignatureHelpResult();
+    const optionState = session.getFormulaSignatureOptionState();
+
+    expect(help).toMatchObject({
+      functionId: "subtotal",
+      activeParameterIndex: 0,
+    });
+    expect(optionState?.options.some((option) => option.value === "109")).toBe(true);
+    expect(session.applyFormulaSignatureOption("109")).toBe(true);
+    expect(session.getState()).toMatchObject({
+      editValue: "=SUBTOTAL(109,A1:A3)",
+      editorSelectionStart: 13,
+      editorSelectionEnd: 13,
+    });
+  });
+
+  it("extracts formula refs and text segments from the current edit buffer", () => {
+    const sheetId = activeSheetId(session);
+    session.setSelection({ row: 1, col: 1 }, { row: 2, col: 2 });
+    expect(session.defineNamedRange("Sales")).toBe(true);
+
+    session.setActiveCell({ row: 0, col: 0 });
+    session.startEditing("=SUM(Sales)+A1");
+
+    const refs = session.getFormulaRefs();
+
+    expect(refs.map((ref) => ref.label)).toEqual(["Sales", "A1"]);
+    expect(refs[0]).toMatchObject({
+      cells: [
+        { row: 1, col: 1 },
+        { row: 1, col: 2 },
+        { row: 2, col: 1 },
+        { row: 2, col: 2 },
+      ],
+      sheet: engine.getState().sheets[sheetId].name,
+    });
+
+    expect(session.getFormulaRefTextSegments(refs)).toEqual([
+      { text: "=" },
+      { text: "SUM(" },
+      { text: "Sales", color: refs[0]?.color },
+      { text: ")+" },
+      { text: "A1", color: refs[1]?.color },
+    ]);
+  });
 });
 
 describe("SpreadsheetSession navigation and semantic commands", () => {
@@ -189,6 +255,31 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
           end: { row: 3, col: 3 },
         },
       ],
+    });
+  });
+
+  it("defines and selects named ranges from the session selection", () => {
+    const sheetId = activeSheetId(session);
+
+    session.setSelection({ row: 1, col: 1 }, { row: 2, col: 2 });
+
+    expect(session.defineNamedRange("Block")).toBe(true);
+    expect(engine.getNamedRange("Block")).toEqual({
+      name: "Block",
+      sheetId,
+      start: { row: 1, col: 1 },
+      end: { row: 2, col: 2 },
+    });
+
+    session.setActiveCell({ row: 0, col: 0 });
+
+    expect(session.selectNamedRange("Block")).toBe(true);
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 1, col: 1 },
+      ranges: [{
+        start: { row: 1, col: 1 },
+        end: { row: 2, col: 2 },
+      }],
     });
   });
 
@@ -297,6 +388,38 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
 
     session.redo();
     expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true });
+  });
+
+  it("creates and updates range filters from the current selection", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Status");
+    engine.setCellInput(sheetId, 1, 0, "Open");
+    engine.setCellInput(sheetId, 2, 0, "Closed");
+    engine.setCellInput(sheetId, 3, 0, "Open");
+
+    session.setActiveCell({ row: 1, col: 0 });
+
+    expect(session.canCreateRangeFilter()).toBe(true);
+    expect(session.createRangeFilterFromSelection()).toBe(true);
+    expect(engine.getState().sheets[sheetId].filters?.range).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 3, col: 0 },
+    });
+
+    expect(session.canFilterBySelectedCellValue()).toBe(true);
+    expect(session.filterBySelectedCellValue()).toBe(true);
+    expect(engine.getState().sheets[sheetId].filters?.criteria[0]).toEqual({
+      type: "equals",
+      value: "Open",
+    });
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true });
+
+    expect(session.setFilterColumnCriterion(0, { type: "equals", value: "Closed" })).toBe(true);
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 1: true, 3: true });
+
+    expect(session.clearFilterColumn(0)).toBe(true);
+    expect(engine.getState().sheets[sheetId].filters?.criteria).toEqual({});
+    expect(session.canClearRangeFilters()).toBe(true);
   });
 
   it("applies multi-select value-list filters through the engine model", () => {

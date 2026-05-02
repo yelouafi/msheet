@@ -14,7 +14,7 @@ import {
   normalizeConditionalFormatFormulaInput,
   normalizeConditionalFormatRules,
 } from "@msheet/conditional-formatting";
-import { cellKey } from "@msheet/core/cell-address";
+import { cellKey, parseKey } from "@msheet/core/cell-address";
 import { cloneCellFormat, normalizeCellFormat } from "@msheet/core/cell-format";
 import { createSelection, getSelectionBounds, iterateSelection } from "@msheet/core/selection";
 import { normalizeDocumentColor } from "@msheet/core/document-colors";
@@ -59,15 +59,26 @@ import {
 import { resolveFormulaDialect } from "@msheet/formula/dialect";
 import { resolveBooleanLiteral } from "@msheet/formula/localization";
 import {
+  applyFormulaAutocompleteSuggestion,
+  applyFormulaSignatureOption as applyFormulaSignatureHelpOption,
   buildFormulaRangeReferenceLabel,
   buildFormulaReferenceLabel,
   createInactiveFormulaReferenceEditState,
+  extractFormulaRefs,
+  getFormulaAutocomplete,
+  getFormulaExpression,
+  getFormulaInputParts,
   getLocalizedCellEditorInput,
+  getFormulaSignatureHelp,
   replaceFormulaReferenceEdit,
   renameSheetRefsInFormula,
+  resolveFormulaSignatureOptionIndex,
   startFormulaReferenceEdit,
   translateFormulaReferences,
+  type FormulaAutocompleteResult,
+  type FormulaRef,
   type FormulaReferenceEditState,
+  type FormulaSignatureHelpResult,
   isFormulaInput,
 } from "@msheet/formula-language";
 import {
@@ -106,10 +117,38 @@ import {
   type TemporalInputKind,
 } from "@msheet/core/temporal";
 import { getMergeBounds, type MergeSelectionMode } from "@msheet/core/merges";
-import { doBoundsIntersect, normalizeBounds, type RectBounds } from "@msheet/core/bounds";
+import { areBoundsEqual, doBoundsIntersect, normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import { formatCellDisplayValue } from "@msheet/formula/display-format";
+import { criterionForCell } from "@msheet/core/worksheet-filters";
 
 export type Direction = "up" | "down" | "left" | "right";
+
+export type {
+  FormulaAutocompleteResult,
+  FormulaRef,
+  FormulaSignatureHelpResult,
+};
+
+export type FormulaSignatureOption = NonNullable<
+  FormulaSignatureHelpResult["signature"]["parameters"][number]["options"]
+>[number];
+
+export interface FormulaSignatureOptionState {
+  help: FormulaSignatureHelpResult;
+  options: readonly FormulaSignatureOption[];
+  activeIndex: number;
+}
+
+export interface FormulaRefTextSegment {
+  text: string;
+  color?: string;
+}
+
+interface SelectedCellFilterRequest {
+  bounds: RectBounds;
+  col: number;
+  criterion: WorksheetFilterCriterion;
+}
 
 export interface SessionState {
   activeSheetId: string;
@@ -179,6 +218,240 @@ interface FormulaValuePasteFallback {
 
 function mod(value: number, size: number): number {
   return ((value % size) + size) % size;
+}
+
+function cellHasContent(cell: CellData | undefined): cell is CellData {
+  return !!cell && (cell.input.trim() !== "" || cell.value !== null);
+}
+
+function getUsedBounds(
+  sheet: Worksheet,
+  config: { rows: number; cols: number },
+): RectBounds | null {
+  let minRow = Number.POSITIVE_INFINITY;
+  let minCol = Number.POSITIVE_INFINITY;
+  let maxRow = -1;
+  let maxCol = -1;
+
+  for (const [key, cell] of Object.entries(sheet.cells)) {
+    if (!cellHasContent(cell)) continue;
+    const coord = parseKey(key);
+    if (
+      coord.row < 0
+      || coord.col < 0
+      || coord.row >= config.rows
+      || coord.col >= config.cols
+    ) {
+      continue;
+    }
+
+    minRow = Math.min(minRow, coord.row);
+    minCol = Math.min(minCol, coord.col);
+    maxRow = Math.max(maxRow, coord.row);
+    maxCol = Math.max(maxCol, coord.col);
+  }
+
+  if (maxRow < 0 || maxCol < 0) return null;
+
+  return {
+    topLeft: { row: minRow, col: minCol },
+    bottomRight: { row: maxRow, col: maxCol },
+  };
+}
+
+function rowHasContent(
+  sheet: Worksheet,
+  row: number,
+  startCol: number,
+  endCol: number,
+): boolean {
+  for (let col = startCol; col <= endCol; col += 1) {
+    if (cellHasContent(sheet.cells[cellKey(row, col)])) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function columnHasContent(
+  sheet: Worksheet,
+  col: number,
+  startRow: number,
+  endRow: number,
+): boolean {
+  for (let row = startRow; row <= endRow; row += 1) {
+    if (cellHasContent(sheet.cells[cellKey(row, col)])) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function boundsHaveContent(sheet: Worksheet, bounds: RectBounds): boolean {
+  for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {
+    if (rowHasContent(sheet, row, bounds.topLeft.col, bounds.bottomRight.col)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function getCurrentRegionBounds(
+  sheet: Worksheet,
+  activeCell: CellCoord,
+  config: { rows: number; cols: number },
+): RectBounds | null {
+  if (
+    activeCell.row < 0
+    || activeCell.col < 0
+    || activeCell.row >= config.rows
+    || activeCell.col >= config.cols
+  ) {
+    return null;
+  }
+
+  const bounds: RectBounds = {
+    topLeft: { ...activeCell },
+    bottomRight: { ...activeCell },
+  };
+
+  let changed = true;
+  while (changed) {
+    changed = false;
+
+    while (
+      bounds.topLeft.row > 0
+      && rowHasContent(sheet, bounds.topLeft.row - 1, bounds.topLeft.col, bounds.bottomRight.col)
+    ) {
+      bounds.topLeft.row -= 1;
+      changed = true;
+    }
+
+    while (
+      bounds.bottomRight.row + 1 < config.rows
+      && rowHasContent(sheet, bounds.bottomRight.row + 1, bounds.topLeft.col, bounds.bottomRight.col)
+    ) {
+      bounds.bottomRight.row += 1;
+      changed = true;
+    }
+
+    while (
+      bounds.topLeft.col > 0
+      && columnHasContent(sheet, bounds.topLeft.col - 1, bounds.topLeft.row, bounds.bottomRight.row)
+    ) {
+      bounds.topLeft.col -= 1;
+      changed = true;
+    }
+
+    while (
+      bounds.bottomRight.col + 1 < config.cols
+      && columnHasContent(sheet, bounds.bottomRight.col + 1, bounds.topLeft.row, bounds.bottomRight.row)
+    ) {
+      bounds.bottomRight.col += 1;
+      changed = true;
+    }
+  }
+
+  return boundsHaveContent(sheet, bounds) ? bounds : null;
+}
+
+function isFilterableBounds(bounds: RectBounds, activeCell: CellCoord): boolean {
+  return (
+    activeCell.row > bounds.topLeft.row
+    && activeCell.row <= bounds.bottomRight.row
+    && activeCell.col >= bounds.topLeft.col
+    && activeCell.col <= bounds.bottomRight.col
+  );
+}
+
+function getSelectedRangeFilterBounds(selection: SelectionState): RectBounds | null {
+  if (selection.ranges.length !== 1) return null;
+
+  const bounds = normalizeBounds(getSelectionBounds(selection));
+  return bounds.topLeft.row < bounds.bottomRight.row ? bounds : null;
+}
+
+function getCreatableRangeFilterBounds(
+  sheet: Worksheet,
+  selection: SelectionState,
+  config: { rows: number; cols: number },
+): RectBounds | null {
+  const selectedBounds = getSelectedRangeFilterBounds(selection);
+  if (selectedBounds) {
+    return selectedBounds;
+  }
+
+  if (selection.ranges.length !== 1) return null;
+
+  const currentRegionBounds = getCurrentRegionBounds(sheet, selection.activeCell, config);
+  if (!currentRegionBounds) return null;
+
+  return currentRegionBounds.topLeft.row < currentRegionBounds.bottomRight.row
+    ? currentRegionBounds
+    : null;
+}
+
+function getSelectedCellFilterRequest(
+  sheet: Worksheet,
+  selection: SelectionState,
+  config: { rows: number; cols: number },
+): SelectedCellFilterRequest | null {
+  const activeCell = selection.activeCell;
+  const criterion = criterionForCell(sheet.cells[cellKey(activeCell.row, activeCell.col)]);
+  if (selection.ranges.length === 1) {
+    const selectedBounds = getSelectionBounds(selection);
+    if (isFilterableBounds(selectedBounds, activeCell)) {
+      return {
+        bounds: selectedBounds,
+        col: activeCell.col,
+        criterion,
+      };
+    }
+  }
+
+  const existingFilterBounds = sheet.filters ? normalizeBounds(sheet.filters.range) : null;
+  if (existingFilterBounds && isFilterableBounds(existingFilterBounds, activeCell)) {
+    return {
+      bounds: existingFilterBounds,
+      col: activeCell.col,
+      criterion,
+    };
+  }
+
+  const currentRegionBounds = getCurrentRegionBounds(sheet, activeCell, config);
+  if (currentRegionBounds && isFilterableBounds(currentRegionBounds, activeCell)) {
+    return {
+      bounds: currentRegionBounds,
+      col: activeCell.col,
+      criterion,
+    };
+  }
+
+  const usedBounds = getUsedBounds(sheet, config);
+  if (!usedBounds || !isFilterableBounds(usedBounds, activeCell)) {
+    return null;
+  }
+
+  return {
+    bounds: usedBounds,
+    col: activeCell.col,
+    criterion,
+  };
+}
+
+function canCreateRangeFilterFromSelection(
+  sheet: Worksheet | undefined,
+  selection: SelectionState,
+  config: { rows: number; cols: number },
+): boolean {
+  if (!sheet) return false;
+  const bounds = getCreatableRangeFilterBounds(sheet, selection, config);
+  if (!bounds) return false;
+
+  const existingBounds = sheet.filters ? normalizeBounds(sheet.filters.range) : null;
+  if (!existingBounds) return true;
+  if (!areBoundsEqual(existingBounds, bounds)) return true;
+  return Object.keys(sheet.filters?.criteria ?? {}).length > 0;
 }
 
 function parseSeriesInput(
@@ -1344,6 +1617,182 @@ export class SpreadsheetSession {
     return (`=+-*/(&><:${argumentSeparator}`).includes(lastChar);
   }
 
+  private getFormulaAssistOptions() {
+    const document = this.engine.getState();
+    const settings = this.engine.getSettings();
+    return {
+      locale: this.engine.getLocale() ?? settings.locale,
+      functionLanguage: settings.functionLanguage,
+      decimalSeparator: settings.decimalSeparator,
+      namedRanges: document.namedRanges,
+      sheetNames: Object.fromEntries(
+        Object.entries(document.sheets).map(([sheetId, sheet]) => [sheetId, sheet.name]),
+      ),
+      functionRegistry: this.engine.getFormulaFunctionRegistry(),
+    };
+  }
+
+  private canShowFormulaAssist(): boolean {
+    return (
+      this.state.editingCell !== null
+      && !this.state.formulaRefAnchor
+      && this.state.editorSelectionStart === this.state.editorSelectionEnd
+    );
+  }
+
+  /**
+   * Returns autocomplete suggestions for the current formula edit buffer.
+   */
+  getFormulaAutocompleteResult(): FormulaAutocompleteResult | null {
+    if (!this.canShowFormulaAssist()) return null;
+    return getFormulaAutocomplete(
+      this.state.editValue,
+      this.state.editorSelectionEnd,
+      this.getFormulaAssistOptions(),
+    );
+  }
+
+  /**
+   * Returns signature help for the function call at the current editor cursor.
+   */
+  getFormulaSignatureHelpResult(): FormulaSignatureHelpResult | null {
+    if (!this.canShowFormulaAssist()) return null;
+    return getFormulaSignatureHelp(
+      this.state.editValue,
+      this.state.editorSelectionEnd,
+      this.getFormulaAssistOptions(),
+    );
+  }
+
+  resolveFormulaSignatureOptionIndex(
+    help: FormulaSignatureHelpResult,
+    preferredIndex: number = -1,
+    input: string = this.state.editValue,
+  ): number | null {
+    return resolveFormulaSignatureOptionIndex(input, help, preferredIndex);
+  }
+
+  getFormulaSignatureOptionState(preferredIndex: number = -1): FormulaSignatureOptionState | null {
+    const help = this.getFormulaSignatureHelpResult();
+    if (!help || help.activeParameterIndex === null) return null;
+
+    const activeIndex = this.resolveFormulaSignatureOptionIndex(help, preferredIndex);
+    if (activeIndex === null) return null;
+
+    const options = help.signature.parameters[help.activeParameterIndex]?.options ?? [];
+    if (options.length === 0) return null;
+
+    return {
+      help,
+      options,
+      activeIndex,
+    };
+  }
+
+  /**
+   * Extracts formula references from the current edit buffer for editor highlighting.
+   */
+  getFormulaRefs(): FormulaRef[] {
+    if (!this.state.editingCell) return [];
+
+    const formula = getFormulaExpression(this.state.editValue);
+    if (formula === null) return [];
+
+    const document = this.engine.getState();
+    const options = this.getFormulaAssistOptions();
+    return extractFormulaRefs(formula, {
+      locale: options.locale,
+      decimalSeparator: options.decimalSeparator,
+      resolveDefinedName(name) {
+        const namedRange = document.namedRanges[name.trim().toUpperCase()];
+        if (!namedRange) return undefined;
+
+        const sheet = document.sheets[namedRange.sheetId];
+        if (!sheet) return undefined;
+
+        const cells: CellCoord[] = [];
+        for (let row = namedRange.start.row; row <= namedRange.end.row; row += 1) {
+          for (let col = namedRange.start.col; col <= namedRange.end.col; col += 1) {
+            cells.push({ row, col });
+          }
+        }
+
+        return {
+          cells,
+          sheet: sheet.name,
+        };
+      },
+    });
+  }
+
+  getFormulaRefTextSegments(refs: FormulaRef[] = this.getFormulaRefs()): FormulaRefTextSegment[] {
+    const formula = getFormulaInputParts(this.state.editValue);
+    if (!formula || refs.length === 0) {
+      return [{ text: this.state.editValue }];
+    }
+
+    const segments: FormulaRefTextSegment[] = [];
+    const body = formula.expression;
+    let pos = 0;
+
+    if (formula.prefixIndex > 0) {
+      segments.push({ text: this.state.editValue.slice(0, formula.prefixIndex) });
+    }
+    segments.push({ text: formula.prefix });
+
+    for (const ref of refs) {
+      if (ref.start > pos) {
+        segments.push({ text: body.slice(pos, ref.start) });
+      }
+      segments.push({ text: ref.label, color: ref.color });
+      pos = ref.end;
+    }
+    if (pos < body.length) {
+      segments.push({ text: body.slice(pos) });
+    }
+
+    return segments;
+  }
+
+  applyFormulaAutocomplete(index: number = 0): boolean {
+    const result = this.getFormulaAutocompleteResult();
+    if (!result || result.suggestions.length === 0) return false;
+
+    const suggestionIndex = Math.max(0, Math.min(result.suggestions.length - 1, index));
+    const suggestion = result.suggestions[suggestionIndex];
+    if (!suggestion) return false;
+
+    const applied = applyFormulaAutocompleteSuggestion(this.state.editValue, suggestion, result);
+    this.set({
+      editValue: applied.value,
+      editorSelectionStart: applied.cursor,
+      editorSelectionEnd: applied.cursor,
+      editCursorPos: applied.cursor,
+      ...this.resetFormulaRefState(),
+    });
+    return true;
+  }
+
+  applyFormulaSignatureOption(value: string): boolean {
+    const help = this.getFormulaSignatureHelpResult();
+    if (!help || help.activeParameterIndex === null) return false;
+
+    const activeParameter = help.signature.parameters[help.activeParameterIndex];
+    if (!activeParameter?.options?.some((option) => option.value === value)) {
+      return false;
+    }
+
+    const applied = applyFormulaSignatureHelpOption(this.state.editValue, help, value);
+    this.set({
+      editValue: applied.value,
+      editorSelectionStart: applied.cursor,
+      editorSelectionEnd: applied.cursor,
+      editCursorPos: applied.cursor,
+      ...this.resetFormulaRefState(),
+    });
+    return true;
+  }
+
   /**
    * Enters edit mode for the active cell, optionally replacing its initial value.
    */
@@ -1520,6 +1969,40 @@ export class SpreadsheetSession {
         ranges: nextRanges,
       },
     });
+  }
+
+  defineNamedRange(name: string): boolean {
+    if (this.state.selection.ranges.length !== 1) return false;
+
+    const bounds = getSelectionBounds(this.state.selection);
+    const existing = this.engine.getNamedRange(name);
+    const matchesExistingTarget = existing
+      && existing.sheetId === this.state.activeSheetId
+      && existing.start.row === bounds.topLeft.row
+      && existing.start.col === bounds.topLeft.col
+      && existing.end.row === bounds.bottomRight.row
+      && existing.end.col === bounds.bottomRight.col;
+
+    if (existing && !matchesExistingTarget) {
+      return false;
+    }
+
+    return this.engine.defineNamedRange(name, {
+      sheetId: this.state.activeSheetId,
+      start: bounds.topLeft,
+      end: bounds.bottomRight,
+    });
+  }
+
+  selectNamedRange(name: string): boolean {
+    const namedRange = this.engine.getNamedRange(name);
+    if (!namedRange || !this.engine.getSheet(namedRange.sheetId)) return false;
+
+    if (this.state.activeSheetId !== namedRange.sheetId) {
+      this.setActiveSheet(namedRange.sheetId);
+    }
+    this.setSelection(namedRange.start, namedRange.end);
+    return true;
   }
 
   /**
@@ -2731,6 +3214,51 @@ export class SpreadsheetSession {
     return true;
   }
 
+  canCreateRangeFilter(): boolean {
+    const { activeSheetId, selection } = this.state;
+    return canCreateRangeFilterFromSelection(
+      this.engine.getSheet(activeSheetId),
+      selection,
+      this.engine.getState().config,
+    );
+  }
+
+  createRangeFilterFromSelection(): boolean {
+    const sheet = this.engine.getSheet(this.state.activeSheetId);
+    const bounds = sheet
+      ? getCreatableRangeFilterBounds(sheet, this.state.selection, this.engine.getState().config)
+      : null;
+    if (!sheet || !bounds) return false;
+
+    return this.applyRangeFilter(bounds, {});
+  }
+
+  canFilterBySelectedCellValue(): boolean {
+    const sheet = this.engine.getSheet(this.state.activeSheetId);
+    if (!sheet) return false;
+    return !!getSelectedCellFilterRequest(
+      sheet,
+      this.state.selection,
+      this.engine.getState().config,
+    );
+  }
+
+  filterBySelectedCellValue(): boolean {
+    const sheet = this.engine.getSheet(this.state.activeSheetId);
+    if (!sheet) return false;
+
+    const request = getSelectedCellFilterRequest(
+      sheet,
+      this.state.selection,
+      this.engine.getState().config,
+    );
+    if (!request) return false;
+
+    return this.applyRangeFilter(request.bounds, {
+      [request.col]: request.criterion,
+    });
+  }
+
   applyRangeFilter(
     bounds: RectBounds,
     criteria: Record<number, WorksheetFilterCriterion>,
@@ -2749,6 +3277,24 @@ export class SpreadsheetSession {
     return applied;
   }
 
+  sortFilterRangeByColumn(
+    sortCol: number,
+    order: "asc" | "desc" = "asc",
+  ): boolean {
+    if (this.state.editingCell || this.isFormulaMode()) return false;
+
+    let sorted = false;
+    this.withDocumentHistory(() => {
+      sorted = this.engine.sortFilterByColumn(
+        this.state.activeSheetId,
+        sortCol,
+        order,
+      );
+    });
+
+    return sorted;
+  }
+
   sortRangeByColumn(
     bounds: RectBounds,
     sortCol: number,
@@ -2763,6 +3309,26 @@ export class SpreadsheetSession {
         bounds,
         sortCol,
         order,
+      );
+    });
+
+    return sorted;
+  }
+
+  sortFilterRangeByColor(
+    sortCol: number,
+    target: WorksheetColorTarget,
+    color?: string,
+  ): boolean {
+    if (this.state.editingCell || this.isFormulaMode()) return false;
+
+    let sorted = false;
+    this.withDocumentHistory(() => {
+      sorted = this.engine.sortFilterByColor(
+        this.state.activeSheetId,
+        sortCol,
+        target,
+        color,
       );
     });
 
@@ -2789,6 +3355,43 @@ export class SpreadsheetSession {
     });
 
     return sorted;
+  }
+
+  setFilterColumnCriterion(
+    col: number,
+    criterion: WorksheetFilterCriterion,
+  ): boolean {
+    if (this.state.editingCell || this.isFormulaMode()) return false;
+
+    let updated = false;
+    this.withDocumentHistory(() => {
+      updated = this.engine.setFilterColumnCriterion(
+        this.state.activeSheetId,
+        col,
+        criterion,
+      );
+    });
+
+    return updated;
+  }
+
+  clearFilterColumn(col: number): boolean {
+    if (this.state.editingCell || this.isFormulaMode()) return false;
+
+    let cleared = false;
+    this.withDocumentHistory(() => {
+      cleared = this.engine.clearFilterColumnCriterion(
+        this.state.activeSheetId,
+        col,
+      );
+    });
+
+    return cleared;
+  }
+
+  canClearRangeFilters(): boolean {
+    const sheet = this.engine.getSheet(this.state.activeSheetId);
+    return !!sheet?.filters || Object.keys(sheet?.filteredRows ?? {}).length > 0;
   }
 
   clearRangeFilters(): boolean {

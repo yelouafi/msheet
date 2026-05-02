@@ -42,8 +42,10 @@ formula input parsing/localization, sheet-name reference rewriting, function
 catalog/signature lookup, autocomplete, signature help, reference highlighting,
 reference text editing, and reference text transforms used by copy/fill/sort
 operations. It also owns cell-source input reconstruction/localization used by
-workbook persistence/recalc and session/app editing. App/session/editor consumers import
-`@msheet/formula-language` directly.
+workbook persistence/recalc and session/app editing. Workbook and session may
+import these pure services directly; the app-level active editor flows consume
+formula autocomplete, signature help, signature options, and reference
+highlighting through `SpreadsheetSession`.
 
 `@msheet/conditional-formatting` owns conditional-format formula input
 normalization, rule cloning and persisted-rule normalization, and
@@ -70,7 +72,8 @@ methods with the document snapshot type. Raw document mutation and detached
 cell parsing are internal workbook implementation details.
 Worksheet filter semantics are imported from
 `@msheet/core/worksheet-filters`; workbook owns the engine commands that apply,
-clear, reapply, and sort filter ranges. Merged-cell geometry helpers are
+clear, reapply, update worksheet filter criteria, and sort filter ranges.
+Merged-cell geometry helpers are
 imported from `@msheet/core/merges`; workbook owns the engine commands that
 merge and split ranges. Cell-source input reconstruction is imported from
 `@msheet/formula-language`. Conditional-format rule semantics are imported
@@ -82,7 +85,10 @@ UI layer instead of the workbook facade.
 `@msheet/workbook` package-root facade. Pure core/formula/formula-language
 helpers are imported directly. Session owns active sheet, selection, editing,
 clipboard mode and payload serialization, toolbar defaults, undo/redo history
-stacks, and timeline helpers;
+stacks, timeline helpers, and selection-aware workflows such as named-range
+creation/selection, filter creation/application, and formula edit assistance
+such as autocomplete, signature help, signature options, and reference
+highlight extraction/segmentation;
 workbook exposes document runtime APIs such as cell/sheet writes, merges, and
 snapshot cloning/restoration
 for those workflows. The session root facade exposes `SpreadsheetSession` plus

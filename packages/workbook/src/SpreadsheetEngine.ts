@@ -1394,6 +1394,69 @@ export class SpreadsheetEngine {
     return true;
   }
 
+  setFilterColumnCriterion(
+    sheetId: string,
+    col: number,
+    criterion: WorksheetFilterCriterion,
+  ): boolean {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet?.filters) return false;
+
+    const bounds = normalizeBounds(sheet.filters.range);
+    if (col < bounds.topLeft.col || col > bounds.bottomRight.col) {
+      return false;
+    }
+
+    return this.applyRangeFilter(sheetId, bounds, {
+      ...sheet.filters.criteria,
+      [col]: criterion,
+    });
+  }
+
+  clearFilterColumnCriterion(sheetId: string, col: number): boolean {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet?.filters?.criteria[col]) return false;
+
+    const bounds = normalizeBounds(sheet.filters.range);
+    const nextCriteria = { ...sheet.filters.criteria };
+    delete nextCriteria[col];
+
+    return this.applyRangeFilter(sheetId, bounds, nextCriteria);
+  }
+
+  sortFilterByColumn(
+    sheetId: string,
+    sortCol: number,
+    order: "asc" | "desc" = "asc",
+  ): boolean {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet?.filters) return false;
+
+    const bounds = normalizeBounds(sheet.filters.range);
+    if (sortCol < bounds.topLeft.col || sortCol > bounds.bottomRight.col) {
+      return false;
+    }
+
+    return this.sortRangeByColumn(sheetId, bounds, sortCol, order);
+  }
+
+  sortFilterByColor(
+    sheetId: string,
+    sortCol: number,
+    target: WorksheetColorTarget,
+    color?: string,
+  ): boolean {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet?.filters) return false;
+
+    const bounds = normalizeBounds(sheet.filters.range);
+    if (sortCol < bounds.topLeft.col || sortCol > bounds.bottomRight.col) {
+      return false;
+    }
+
+    return this.sortRangeByColor(sheetId, bounds, sortCol, target, color);
+  }
+
   sortRangeByColumn(
     sheetId: string,
     bounds: RectBounds,

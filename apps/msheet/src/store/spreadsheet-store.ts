@@ -12,7 +12,6 @@ import type {
   WorksheetColorTarget,
   WorksheetFilterCriterion,
 } from "@msheet/core/types";
-import { cellKey, parseKey } from "@msheet/core/cell-address";
 import type { BorderPreset } from "@msheet/core/borders";
 import {
   SpreadsheetInteractionController,
@@ -23,6 +22,7 @@ import {
 } from "@msheet/interaction";
 import { SpreadsheetSession } from "@msheet/session";
 import type {
+  FormulaRef,
   SessionState,
   SpreadsheetClipboardPayload,
   SpreadsheetPasteSpecialMode,
@@ -36,261 +36,8 @@ import { loadState, debouncedSave } from "./persistence";
 import { loadPersistedDisplayLanguage, savePersistedDisplayLanguage } from "./display-language-persistence";
 import type { DateOrderPreference } from "@msheet/core/temporal";
 import type { SpreadsheetSettings } from "@msheet/workbook";
-import {
-  applyFormulaAutocompleteSuggestion,
-  getFormulaAutocomplete,
-  type FormulaRef,
-} from "@msheet/formula-language";
-import {
-  applyFormulaSignatureOption,
-  getFormulaSignatureHelp,
-  resolveFormulaSignatureOptionIndex,
-} from "@msheet/formula-language";
-import { criterionForCell } from "@msheet/core/worksheet-filters";
-import { getSelectionBounds } from "@msheet/core/selection";
-import { areBoundsEqual, normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import type { DisplayLanguageSetting } from "../ui/display-language";
 import { normalizeDisplayLanguageSetting } from "../ui/display-language";
-
-interface SelectedCellFilterRequest {
-  bounds: RectBounds;
-  col: number;
-  criterion: WorksheetFilterCriterion;
-}
-
-function cellHasContent(cell: CellData | undefined): cell is CellData {
-  return !!cell && (cell.input.trim() !== "" || cell.value !== null);
-}
-
-function getUsedBounds(
-  sheet: Worksheet,
-  config: { rows: number; cols: number },
-): RectBounds | null {
-  let minRow = Number.POSITIVE_INFINITY;
-  let minCol = Number.POSITIVE_INFINITY;
-  let maxRow = -1;
-  let maxCol = -1;
-
-  for (const [key, cell] of Object.entries(sheet.cells)) {
-    if (!cellHasContent(cell)) continue;
-    const coord = parseKey(key);
-    if (
-      coord.row < 0
-      || coord.col < 0
-      || coord.row >= config.rows
-      || coord.col >= config.cols
-    ) {
-      continue;
-    }
-
-    minRow = Math.min(minRow, coord.row);
-    minCol = Math.min(minCol, coord.col);
-    maxRow = Math.max(maxRow, coord.row);
-    maxCol = Math.max(maxCol, coord.col);
-  }
-
-  if (maxRow < 0 || maxCol < 0) return null;
-
-  return {
-    topLeft: { row: minRow, col: minCol },
-    bottomRight: { row: maxRow, col: maxCol },
-  };
-}
-
-function rowHasContent(
-  sheet: Worksheet,
-  row: number,
-  startCol: number,
-  endCol: number,
-): boolean {
-  for (let col = startCol; col <= endCol; col += 1) {
-    if (cellHasContent(sheet.cells[cellKey(row, col)])) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function columnHasContent(
-  sheet: Worksheet,
-  col: number,
-  startRow: number,
-  endRow: number,
-): boolean {
-  for (let row = startRow; row <= endRow; row += 1) {
-    if (cellHasContent(sheet.cells[cellKey(row, col)])) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function boundsHaveContent(sheet: Worksheet, bounds: RectBounds): boolean {
-  for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {
-    if (rowHasContent(sheet, row, bounds.topLeft.col, bounds.bottomRight.col)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function getCurrentRegionBounds(
-  sheet: Worksheet,
-  activeCell: CellCoord,
-  config: { rows: number; cols: number },
-): RectBounds | null {
-  if (
-    activeCell.row < 0
-    || activeCell.col < 0
-    || activeCell.row >= config.rows
-    || activeCell.col >= config.cols
-  ) {
-    return null;
-  }
-
-  const bounds: RectBounds = {
-    topLeft: { ...activeCell },
-    bottomRight: { ...activeCell },
-  };
-
-  let changed = true;
-  while (changed) {
-    changed = false;
-
-    while (
-      bounds.topLeft.row > 0
-      && rowHasContent(sheet, bounds.topLeft.row - 1, bounds.topLeft.col, bounds.bottomRight.col)
-    ) {
-      bounds.topLeft.row -= 1;
-      changed = true;
-    }
-
-    while (
-      bounds.bottomRight.row + 1 < config.rows
-      && rowHasContent(sheet, bounds.bottomRight.row + 1, bounds.topLeft.col, bounds.bottomRight.col)
-    ) {
-      bounds.bottomRight.row += 1;
-      changed = true;
-    }
-
-    while (
-      bounds.topLeft.col > 0
-      && columnHasContent(sheet, bounds.topLeft.col - 1, bounds.topLeft.row, bounds.bottomRight.row)
-    ) {
-      bounds.topLeft.col -= 1;
-      changed = true;
-    }
-
-    while (
-      bounds.bottomRight.col + 1 < config.cols
-      && columnHasContent(sheet, bounds.bottomRight.col + 1, bounds.topLeft.row, bounds.bottomRight.row)
-    ) {
-      bounds.bottomRight.col += 1;
-      changed = true;
-    }
-  }
-
-  return boundsHaveContent(sheet, bounds) ? bounds : null;
-}
-
-function isFilterableBounds(bounds: RectBounds, activeCell: CellCoord): boolean {
-  return (
-    activeCell.row > bounds.topLeft.row
-    && activeCell.row <= bounds.bottomRight.row
-    && activeCell.col >= bounds.topLeft.col
-    && activeCell.col <= bounds.bottomRight.col
-  );
-}
-
-function getSelectedRangeFilterBounds(selection: SelectionState): RectBounds | null {
-  if (selection.ranges.length !== 1) return null;
-
-  const bounds = normalizeBounds(getSelectionBounds(selection));
-  return bounds.topLeft.row < bounds.bottomRight.row ? bounds : null;
-}
-
-function getCreatableRangeFilterBounds(
-  sheet: Worksheet,
-  selection: SelectionState,
-  config: { rows: number; cols: number },
-): RectBounds | null {
-  const selectedBounds = getSelectedRangeFilterBounds(selection);
-  if (selectedBounds) {
-    return selectedBounds;
-  }
-
-  if (selection.ranges.length !== 1) return null;
-
-  const currentRegionBounds = getCurrentRegionBounds(sheet, selection.activeCell, config);
-  if (!currentRegionBounds) return null;
-
-  return currentRegionBounds.topLeft.row < currentRegionBounds.bottomRight.row
-    ? currentRegionBounds
-    : null;
-}
-
-function getSelectedCellFilterRequest(
-  sheet: Worksheet,
-  selection: SelectionState,
-  config: { rows: number; cols: number },
-): SelectedCellFilterRequest | null {
-  const activeCell = selection.activeCell;
-  const criterion = criterionForCell(sheet.cells[cellKey(activeCell.row, activeCell.col)]);
-  if (selection.ranges.length === 1) {
-    const selectedBounds = getSelectionBounds(selection);
-    if (isFilterableBounds(selectedBounds, activeCell)) {
-      return {
-        bounds: selectedBounds,
-        col: activeCell.col,
-        criterion,
-      };
-    }
-  }
-
-  const existingFilterBounds = sheet.filters ? normalizeBounds(sheet.filters.range) : null;
-  if (existingFilterBounds && isFilterableBounds(existingFilterBounds, activeCell)) {
-    return {
-      bounds: existingFilterBounds,
-      col: activeCell.col,
-      criterion,
-    };
-  }
-
-  const currentRegionBounds = getCurrentRegionBounds(sheet, activeCell, config);
-  if (currentRegionBounds && isFilterableBounds(currentRegionBounds, activeCell)) {
-    return {
-      bounds: currentRegionBounds,
-      col: activeCell.col,
-      criterion,
-    };
-  }
-
-  const usedBounds = getUsedBounds(sheet, config);
-  if (!usedBounds || !isFilterableBounds(usedBounds, activeCell)) {
-    return null;
-  }
-
-  return {
-    bounds: usedBounds,
-    col: activeCell.col,
-    criterion,
-  };
-}
-
-function canCreateRangeFilterFromSelection(
-  sheet: Worksheet | undefined,
-  selection: SelectionState,
-  config: { rows: number; cols: number },
-): boolean {
-  if (!sheet) return false;
-  const bounds = getCreatableRangeFilterBounds(sheet, selection, config);
-  if (!bounds) return false;
-
-  const existingBounds = sheet.filters ? normalizeBounds(sheet.filters.range) : null;
-  if (!existingBounds) return true;
-  if (!areBoundsEqual(existingBounds, bounds)) return true;
-  return Object.keys(sheet.filters?.criteria ?? {}).length > 0;
-}
 
 // ---------------------------------------------------------------------------
 // Store interface — thin facade over the headless engine/session APIs
@@ -709,54 +456,12 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
   const getFormulaAutocompleteResult = () => {
     const state = _get();
     if (state.formulaAutocompleteIndex < 0) return null;
-    if (state.formulaRefAnchor) return null;
-    if (state.editorSelectionStart !== state.editorSelectionEnd) return null;
-
-    return getFormulaAutocomplete(state.editValue, state.editorSelectionEnd, {
-      locale: state.locale,
-      functionLanguage: state.functionLanguage,
-      decimalSeparator: state.decimalSeparator,
-      namedRanges: state.namedRanges,
-      functionRegistry: engine.getFormulaFunctionRegistry(),
-      sheetNames: Object.fromEntries(
-        Object.entries(state.sheets).map(([sheetId, sheet]) => [sheetId, sheet.name]),
-      ),
-    });
-  };
-
-  const getFormulaSignatureHelpResult = () => {
-    const state = _get();
-    return getFormulaSignatureHelp(state.editValue, state.editorSelectionEnd, {
-      locale: state.locale,
-      functionLanguage: state.functionLanguage,
-      decimalSeparator: state.decimalSeparator,
-      functionRegistry: engine.getFormulaFunctionRegistry(),
-    });
+    return session.getFormulaAutocompleteResult();
   };
 
   const getFormulaSignatureOptionState = () => {
     const state = _get();
-    if (state.formulaRefAnchor) return null;
-    if (state.editorSelectionStart !== state.editorSelectionEnd) return null;
-
-    const help = getFormulaSignatureHelpResult();
-    if (!help) return null;
-
-    const activeIndex = resolveFormulaSignatureOptionIndex(
-      state.editValue,
-      help,
-      state.formulaSignatureOptionIndex,
-    );
-    if (activeIndex === null || help.activeParameterIndex === null) return null;
-
-    const options = help.signature.parameters[help.activeParameterIndex]?.options ?? [];
-    if (options.length === 0) return null;
-
-    return {
-      help,
-      options,
-      activeIndex,
-    };
+    return session.getFormulaSignatureOptionState(state.formulaSignatureOptionIndex);
   };
 
   return {
@@ -791,39 +496,15 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
       hideClipboardOverlay();
     },
     defineNamedRange: (name) => {
-      const { selection, activeSheetId } = session.getState();
-      if (selection.ranges.length !== 1) return false;
-
-      const bounds = getSelectionBounds(selection);
-      const existing = engine.getNamedRange(name);
-      const matchesExistingTarget = existing
-        && existing.sheetId === activeSheetId
-        && existing.start.row === bounds.topLeft.row
-        && existing.start.col === bounds.topLeft.col
-        && existing.end.row === bounds.bottomRight.row
-        && existing.end.col === bounds.bottomRight.col;
-      if (existing && !matchesExistingTarget) {
-        return false;
-      }
-
-      const defined = engine.defineNamedRange(name, {
-        sheetId: activeSheetId,
-        start: bounds.topLeft,
-        end: bounds.bottomRight,
-      });
+      const defined = session.defineNamedRange(name);
       if (defined) {
         hideClipboardOverlay();
       }
       return defined;
     },
     selectNamedRange: (name) => {
-      const namedRange = engine.getNamedRange(name);
-      if (!namedRange || !engine.getSheet(namedRange.sheetId)) return false;
-
-      if (session.getState().activeSheetId !== namedRange.sheetId) {
-        session.setActiveSheet(namedRange.sheetId);
-      }
-      session.setSelection(namedRange.start, namedRange.end);
+      const selected = session.selectNamedRange(name);
+      if (!selected) return false;
       interaction.focusGrid();
       hideClipboardOverlay();
       return true;
@@ -1039,38 +720,18 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
       });
     },
     applyFormulaAutocomplete: (index) => {
-      const result = getFormulaAutocompleteResult();
-      if (!result || result.suggestions.length === 0) return false;
+      const selectedIndex = index ?? _get().formulaAutocompleteIndex;
+      if (selectedIndex < 0) return false;
 
-      const suggestionIndex = Math.max(
-        0,
-        Math.min(
-          result.suggestions.length - 1,
-          index ?? _get().formulaAutocompleteIndex,
-        ),
-      );
-      const suggestion = result.suggestions[suggestionIndex];
-      if (!suggestion) return false;
-
-      const applied = applyFormulaAutocompleteSuggestion(_get().editValue, suggestion, result);
-      session.setEditValue(applied.value);
-      session.setEditorSelection(applied.cursor, applied.cursor);
+      const applied = session.applyFormulaAutocomplete(selectedIndex);
+      if (!applied) return false;
       resetFormulaAssist();
       hideClipboardOverlay();
       return true;
     },
     applyFormulaSignatureOption: (value) => {
-      const help = getFormulaSignatureHelpResult();
-      if (!help || help.activeParameterIndex === null) return false;
-
-      const activeParameter = help.signature.parameters[help.activeParameterIndex];
-      if (!activeParameter?.options?.some((option) => option.value === value)) {
-        return false;
-      }
-
-      const applied = applyFormulaSignatureOption(_get().editValue, help, value);
-      session.setEditValue(applied.value);
-      session.setEditorSelection(applied.cursor, applied.cursor);
+      const applied = session.applyFormulaSignatureOption(value);
+      if (!applied) return false;
       resetFormulaAssist();
       hideClipboardOverlay();
       return true;
@@ -1228,117 +889,51 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
       session.showHiddenColumns();
       hideClipboardOverlay();
     },
-    canCreateRangeFilter: () => {
-      const { activeSheetId, selection } = session.getState();
-      return canCreateRangeFilterFromSelection(
-        engine.getSheet(activeSheetId),
-        selection,
-        engine.getState().config,
-      );
-    },
+    canCreateRangeFilter: () => session.canCreateRangeFilter(),
     createRangeFilterFromSelection: () => {
-      const { activeSheetId, selection } = session.getState();
-      const sheet = engine.getSheet(activeSheetId);
-      const bounds = sheet ? getCreatableRangeFilterBounds(sheet, selection, engine.getState().config) : null;
-      if (!sheet || !bounds) return false;
-
-      const created = session.applyRangeFilter(bounds, {});
+      const created = session.createRangeFilterFromSelection();
       if (created) {
         hideClipboardOverlay();
       }
       return created;
     },
-    canFilterBySelectedCellValue: () => {
-      const { activeSheetId, selection } = session.getState();
-      const sheet = engine.getSheet(activeSheetId);
-      if (!sheet) return false;
-      return !!getSelectedCellFilterRequest(sheet, selection, engine.getState().config);
-    },
+    canFilterBySelectedCellValue: () => session.canFilterBySelectedCellValue(),
     filterBySelectedCellValue: () => {
-      const { activeSheetId, selection } = session.getState();
-      const sheet = engine.getSheet(activeSheetId);
-      if (!sheet) return false;
-      const request = getSelectedCellFilterRequest(sheet, selection, engine.getState().config);
-      if (!request) return false;
-
-      const filtered = session.applyRangeFilter(request.bounds, {
-        [request.col]: request.criterion,
-      });
+      const filtered = session.filterBySelectedCellValue();
       if (filtered) {
         hideClipboardOverlay();
       }
       return filtered;
     },
     sortFilterRangeByColumn: (col, order) => {
-      const { activeSheetId } = session.getState();
-      const sheet = engine.getSheet(activeSheetId);
-      if (!sheet?.filters) return false;
-
-      const bounds = normalizeBounds(sheet.filters.range);
-      if (col < bounds.topLeft.col || col > bounds.bottomRight.col) {
-        return false;
-      }
-
-      const sorted = session.sortRangeByColumn(bounds, col, order);
+      const sorted = session.sortFilterRangeByColumn(col, order);
       if (sorted) {
         hideClipboardOverlay();
       }
       return sorted;
     },
     sortFilterRangeByColor: (col, target, color) => {
-      const { activeSheetId } = session.getState();
-      const sheet = engine.getSheet(activeSheetId);
-      if (!sheet?.filters) return false;
-
-      const bounds = normalizeBounds(sheet.filters.range);
-      if (col < bounds.topLeft.col || col > bounds.bottomRight.col) {
-        return false;
-      }
-
-      const sorted = session.sortRangeByColor(bounds, col, target, color);
+      const sorted = session.sortFilterRangeByColor(col, target, color);
       if (sorted) {
         hideClipboardOverlay();
       }
       return sorted;
     },
     setFilterColumnCriterion: (col, criterion) => {
-      const { activeSheetId } = session.getState();
-      const sheet = engine.getSheet(activeSheetId);
-      if (!sheet?.filters) return false;
-
-      const bounds = normalizeBounds(sheet.filters.range);
-      if (col < bounds.topLeft.col || col > bounds.bottomRight.col) {
-        return false;
-      }
-
-      const updated = session.applyRangeFilter(bounds, {
-        ...sheet.filters.criteria,
-        [col]: criterion,
-      });
+      const updated = session.setFilterColumnCriterion(col, criterion);
       if (updated) {
         hideClipboardOverlay();
       }
       return updated;
     },
     clearFilterColumn: (col) => {
-      const { activeSheetId } = session.getState();
-      const sheet = engine.getSheet(activeSheetId);
-      if (!sheet?.filters?.criteria[col]) return false;
-
-      const bounds = normalizeBounds(sheet.filters.range);
-      const nextCriteria = { ...sheet.filters.criteria };
-      delete nextCriteria[col];
-
-      const cleared = session.applyRangeFilter(bounds, nextCriteria);
+      const cleared = session.clearFilterColumn(col);
       if (cleared) {
         hideClipboardOverlay();
       }
       return cleared;
     },
-    canClearRangeFilters: () => {
-      const sheet = engine.getSheet(session.getState().activeSheetId);
-      return !!sheet?.filters || Object.keys(sheet?.filteredRows ?? {}).length > 0;
-    },
+    canClearRangeFilters: () => session.canClearRangeFilters(),
     clearRangeFilters: () => {
       const cleared = session.clearRangeFilters();
       if (cleared) {

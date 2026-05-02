@@ -658,12 +658,8 @@ describe("SpreadsheetEngine cell evaluation", () => {
       },
       {},
     )).toBe(true);
-    expect(persistedEngine.sortRangeByColor(
+    expect(persistedEngine.sortFilterByColor(
       persistedSheetId,
-      {
-        topLeft: { row: 0, col: 0 },
-        bottomRight: { row: 3, col: 0 },
-      },
       0,
       "bgColor",
       "#34A853",
@@ -709,12 +705,16 @@ describe("SpreadsheetEngine cell evaluation", () => {
     localizedEngine.setCellInput(localizedSheetId, 2, 0, "1");
     localizedEngine.setCellInput(localizedSheetId, 2, 1, "=SOMME(A3;1)");
 
-    expect(localizedEngine.sortRangeByColumn(
+    expect(localizedEngine.applyRangeFilter(
       localizedSheetId,
       {
         topLeft: { row: 0, col: 0 },
         bottomRight: { row: 2, col: 1 },
       },
+      {},
+    )).toBe(true);
+    expect(localizedEngine.sortFilterByColumn(
+      localizedSheetId,
       0,
       "asc",
     )).toBe(true);
@@ -5580,6 +5580,27 @@ describe("SpreadsheetEngine document commands", () => {
       { 0: { type: "contains", value: "alp" } },
     )).toBe(true);
     expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true, 3: true });
+
+    expect(engine.setFilterColumnCriterion(
+      sheetId,
+      1,
+      { type: "greaterThan", value: 10 },
+    )).toBe(true);
+    expect(engine.getState().sheets[sheetId].filters?.criteria[1]).toEqual({
+      type: "greaterThan",
+      value: 10,
+    });
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true, 3: true });
+
+    expect(engine.clearFilterColumnCriterion(sheetId, 0)).toBe(true);
+    expect(engine.getState().sheets[sheetId].filters?.criteria).toEqual({
+      1: { type: "greaterThan", value: 10 },
+    });
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true });
+
+    expect(engine.clearFilterColumnCriterion(sheetId, 1)).toBe(true);
+    expect(engine.getState().sheets[sheetId].filters?.criteria).toEqual({});
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({});
 
     expect(engine.applyRangeFilter(
       sheetId,

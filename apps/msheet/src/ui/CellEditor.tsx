@@ -5,11 +5,10 @@ import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { buildConditionalFormatEvaluationOptions } from "../store/conditional-format-evaluation";
 import {
   useFormulaAutocomplete,
-  useFormulaRefs,
+  useFormulaRefTextSegments,
   useFormulaSignatureHelp,
   useFormulaSignatureOptionIndex,
 } from "../store/selectors";
-import { getFormulaInputParts, type FormulaRef } from "@msheet/formula-language";
 import {
   getBoundsLayoutRect,
   type GridLayoutMetrics,
@@ -34,35 +33,6 @@ import {
 } from "./FormulaAutocompleteMenu";
 import { FormulaSignatureHelp } from "./FormulaSignatureHelp";
 import { rectToStyle } from "./layout/sheet-layout";
-
-function buildColoredSegments(editValue: string, refs: FormulaRef[]): { text: string; color?: string }[] {
-  const formula = getFormulaInputParts(editValue);
-  if (!formula || refs.length === 0) {
-    return [{ text: editValue }];
-  }
-
-  const segments: { text: string; color?: string }[] = [];
-  const body = formula.expression;
-  let pos = 0;
-
-  if (formula.prefixIndex > 0) {
-    segments.push({ text: editValue.slice(0, formula.prefixIndex) });
-  }
-  segments.push({ text: formula.prefix });
-
-  for (const ref of refs) {
-    if (ref.start > pos) {
-      segments.push({ text: body.slice(pos, ref.start) });
-    }
-    segments.push({ text: ref.label, color: ref.color });
-    pos = ref.end;
-  }
-  if (pos < body.length) {
-    segments.push({ text: body.slice(pos) });
-  }
-
-  return segments;
-}
 
 interface CellEditorProps {
   layout: GridLayoutMetrics;
@@ -91,7 +61,7 @@ export function CellEditor({ layout }: CellEditorProps) {
   const applyFormulaAutocomplete = useSpreadsheetStore((s) => s.applyFormulaAutocomplete);
   const applyFormulaSignatureOption = useSpreadsheetStore((s) => s.applyFormulaSignatureOption);
   const setFormulaSignatureOptionIndex = useSpreadsheetStore((s) => s.setFormulaSignatureOptionIndex);
-  const formulaRefs = useFormulaRefs();
+  const formulaRefTextSegments = useFormulaRefTextSegments();
   const { result: formulaAutocomplete, activeIndex: activeFormulaAutocompleteIndex } = useFormulaAutocomplete();
   const formulaSignatureHelp = useFormulaSignatureHelp();
   const activeFormulaSignatureOptionIndex = useFormulaSignatureOptionIndex(formulaSignatureHelp);
@@ -243,8 +213,7 @@ export function CellEditor({ layout }: CellEditorProps) {
     };
   };
 
-  const hasColoredRefs = formulaRefs.length > 0;
-  const segments = hasColoredRefs ? buildColoredSegments(editValue, formulaRefs) : [];
+  const hasColoredRefs = formulaRefTextSegments.length > 0;
   const isFormulaBarActive = typeof document !== "undefined"
     && document.activeElement instanceof HTMLTextAreaElement
     && document.activeElement.getAttribute("aria-label") === "Formula bar";
@@ -279,7 +248,7 @@ export function CellEditor({ layout }: CellEditorProps) {
               backgroundColor: "white",
             }}
           >
-            {segments.map((seg, i) => (
+            {formulaRefTextSegments.map((seg, i) => (
               <span key={i} style={{ color: seg.color ?? (cell?.format?.textColor ?? "#000") }}>
                 {seg.text}
               </span>
