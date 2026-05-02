@@ -1,5 +1,5 @@
 import { memo, useCallback } from "react";
-import { COL_HEADER_HEIGHT } from "@msheet/workbook";
+import { COL_HEADER_HEIGHT } from "./layout/grid-constants";
 import { colToLetter } from "@msheet/core/cell-address";
 
 interface ColumnHeaderProps {

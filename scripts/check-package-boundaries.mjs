@@ -271,6 +271,7 @@ const reexportSurfaceRules = [
       "./cell-source",
       "./clipboard",
       "./conditional-formatting",
+      "./config",
       "./display-format",
       "./display-format-compiler",
       "./display-format-parser",

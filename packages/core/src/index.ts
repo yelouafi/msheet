@@ -7,5 +7,6 @@ export * from "./errors";
 export * from "./named-ranges";
 export * from "./numeric";
 export * from "./selection";
+export * from "./spreadsheet-defaults";
 export * from "./temporal";
 export * from "./types";

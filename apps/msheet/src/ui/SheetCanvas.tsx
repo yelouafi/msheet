@@ -1,5 +1,5 @@
 import { memo, useLayoutEffect, useRef } from "react";
-import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "@msheet/workbook";
+import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import { isError } from "@msheet/core/errors";
 import {
   createConditionalFormatEvaluationCache,

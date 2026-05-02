@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SpreadsheetEngine, type PersistedState } from "../SpreadsheetEngine";
 import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
 import { cellKey } from "@msheet/core/cell-address";
-import { MIN_ROW_HEIGHT } from "../config";
+import { MIN_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import { createBorderEdgeKey, getCellBorderStyle } from "@msheet/core/borders";
 import { unwrapCellValue } from "./helpers/cell-values";
 import type { EngineOptions } from "../SpreadsheetEngine";

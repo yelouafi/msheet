@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useState, type RefObject } from "react";
-import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "@msheet/workbook";
+import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./grid-constants";
 import {
   getVisibleGridWindow,
   type GridLayoutMetrics,

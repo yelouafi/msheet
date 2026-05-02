@@ -1,5 +1,5 @@
 import { memo, useLayoutEffect, useMemo, useRef } from "react";
-import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "@msheet/workbook";
+import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import { colToLetter } from "@msheet/core/cell-address";
 import type { SelectionState } from "@msheet/core/types";
 import type { GridLayoutMetrics, GridWindow } from "@msheet/grid-layout";

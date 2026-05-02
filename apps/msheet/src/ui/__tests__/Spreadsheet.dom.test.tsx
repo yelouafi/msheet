@@ -7,13 +7,11 @@ import { Profiler } from "react";
 import { Spreadsheet } from "../Spreadsheet";
 import { ConditionalFormatPanel } from "../ConditionalFormatPanel";
 import { resetSpreadsheetStore, useSpreadsheetStore } from "../../store/spreadsheet-store";
+import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, MIN_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import {
   COL_HEADER_HEIGHT,
-  DEFAULT_COL_WIDTH,
-  DEFAULT_ROW_HEIGHT,
-  MIN_ROW_HEIGHT,
   ROW_HEADER_WIDTH,
-} from "@msheet/workbook";
+} from "../layout/grid-constants";
 import { getEffectiveCellFormat } from "@msheet/conditional-formatting";
 import { DISPLAY_FORMAT_PERCENT } from "@msheet/formula/display-format";
 import { getCellBorderStyle } from "@msheet/core/borders";

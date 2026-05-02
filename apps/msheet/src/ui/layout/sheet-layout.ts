@@ -1,10 +1,6 @@
 import { useMemo, type CSSProperties } from "react";
-import {
-  COL_HEADER_HEIGHT,
-  DEFAULT_COL_WIDTH,
-  DEFAULT_ROW_HEIGHT,
-  ROW_HEADER_WIDTH,
-} from "@msheet/workbook";
+import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
+import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./grid-constants";
 import type { CellCoord, Worksheet } from "@msheet/core/types";
 import {
   buildGridLayoutMetrics,

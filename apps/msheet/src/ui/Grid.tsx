@@ -19,13 +19,8 @@ import { ColumnHeaderCell } from "./ColumnHeader";
 import { RowHeaderCell } from "./RowHeader";
 import { getCellFromClientPoint, useActiveSheetLayoutMetrics } from "./layout/sheet-layout";
 import { useGridWindow } from "./layout/use-grid-window";
-import {
-  COL_HEADER_HEIGHT,
-  DEFAULT_COL_WIDTH,
-  DEFAULT_ROW_HEIGHT,
-  MIN_ROW_HEIGHT,
-  ROW_HEADER_WIDTH,
-} from "@msheet/workbook";
+import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, MIN_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
+import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import { getEffectiveCellData } from "@msheet/conditional-formatting";
 import type { CellData, SelectionState, Worksheet } from "@msheet/core/types";
 import { getCellAtSheetPoint, type GridLayoutMetrics, type GridWindow } from "@msheet/grid-layout";

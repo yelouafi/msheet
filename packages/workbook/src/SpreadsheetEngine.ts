@@ -14,7 +14,7 @@ import type {
 import { boundsToRegion, normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import { cellKey } from "@msheet/core/cell-address";
 import { isError } from "@msheet/core/errors";
-import { DEFAULT_COLS, DEFAULT_ROWS, MIN_ROW_HEIGHT } from "./config";
+import { DEFAULT_COLS, DEFAULT_ROWS, MIN_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import type { SpreadsheetDocumentState } from "./document-state";
 import {
   createEmptyFormulaRecalcPlan,
