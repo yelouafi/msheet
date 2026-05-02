@@ -37,8 +37,11 @@ import type {
   WorksheetColorTarget,
   WorksheetFilterCriterion,
 } from "@msheet/core/types";
-import type { SpreadsheetEngine } from "./workbook-boundary";
-import type { CellWrite } from "./workbook-boundary";
+import type {
+  CellWrite,
+  SpreadsheetDocumentState,
+  SpreadsheetEngine,
+} from "@msheet/workbook";
 import { getAutofillPlan, isAutofillVertical } from "./autofill";
 import {
   type HistoryEntry,
@@ -83,7 +86,6 @@ import {
   type BorderEdgeOwner,
   type BorderSide,
 } from "@msheet/core/borders";
-import type { SpreadsheetDocumentState } from "./workbook-boundary";
 import type { NumericBackend, NumericValue } from "@msheet/core/numeric";
 import {
   formatNumericForDisplay,

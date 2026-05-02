@@ -77,13 +77,11 @@ from `@msheet/conditional-formatting` instead of being redeclared in workbook.
 App-only toolbar option lists, including border menu options, live in the app
 UI layer instead of the workbook facade.
 
-`@msheet/session` production source consumes workbook through
-`packages/session/src/workbook-boundary.ts`. That gateway makes the session to
-workbook contract visible and keeps new direct workbook imports from spreading
-through session workflow code. Pure core/formula/formula-language helpers are
-imported directly. Session owns active sheet, selection, editing, clipboard
-mode and payload serialization, toolbar defaults, undo/redo history stacks,
-and timeline helpers;
+`@msheet/session` production source consumes workbook through the
+`@msheet/workbook` package-root facade. Pure core/formula/formula-language
+helpers are imported directly. Session owns active sheet, selection, editing,
+clipboard mode and payload serialization, toolbar defaults, undo/redo history
+stacks, and timeline helpers;
 workbook exposes document runtime APIs such as engine mutation,
 merges, and snapshot cloning/restoration
 for those workflows. Session also owns user-input helpers such as autofill

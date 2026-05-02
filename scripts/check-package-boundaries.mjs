@@ -250,14 +250,6 @@ const importSurfaceRules = [
   },
 ];
 
-const importGatewayRules = [
-  {
-    root: "packages/session/src",
-    packageName: "@msheet/workbook",
-    allowedFiles: ["packages/session/src/workbook-boundary.ts"],
-  },
-];
-
 const reexportSurfaceRules = [
   {
     file: "packages/workbook/src/index.ts",
@@ -458,25 +450,6 @@ function checkImportSurfaceRules(rules, issues) {
   }
 }
 
-function checkImportGatewayRules(rules, issues) {
-  for (const rule of rules) {
-    const allowedFiles = new Set(rule.allowedFiles);
-    for (const file of collectSourceFiles(repoPath(rule.root))) {
-      const relativeFile = relativeRepoPath(file);
-      if (allowedFiles.has(relativeFile)) continue;
-
-      const source = fs.readFileSync(file, "utf8");
-      for (const specifier of extractImports(source)) {
-        if (matchesSpecifier(specifier, rule.packageName)) {
-          issues.push(
-            `${relativeFile} imports "${specifier}", but ${rule.packageName} should be consumed in ${rule.root} through: ${rule.allowedFiles.join(", ")}.`,
-          );
-        }
-      }
-    }
-  }
-}
-
 function checkReexportSurfaceRules(rules, issues) {
   for (const rule of rules) {
     const file = repoPath(rule.file);
@@ -502,7 +475,6 @@ for (const rule of manifestRules) {
   checkManifestRule(rule, issues);
 }
 checkImportSurfaceRules(importSurfaceRules, issues);
-checkImportGatewayRules(importGatewayRules, issues);
 checkReexportSurfaceRules(reexportSurfaceRules, issues);
 
 if (issues.length > 0) {

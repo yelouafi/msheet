@@ -1,4 +1,4 @@
-import type { DocumentSnapshot } from "./workbook-boundary";
+import type { DocumentSnapshot } from "@msheet/workbook";
 
 const MAX_HISTORY_STACK = 50;
 
