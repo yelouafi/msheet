@@ -4,8 +4,7 @@ import {
   useFormulaSignatureHelp,
   useFormulaSignatureOptionIndex,
 } from "../store/selectors";
-import { engine, useSpreadsheetStore } from "../store/spreadsheet-store";
-import { cellValueToClipboardText } from "@msheet/session";
+import { engine, session, useSpreadsheetStore } from "../store/spreadsheet-store";
 import { getLocalizedCellEditorInput } from "@msheet/formula-language";
 import { coordToLabel, cellKey } from "@msheet/core/cell-address";
 import { resolveFormulaDialect } from "@msheet/formula/dialect";
@@ -105,7 +104,7 @@ export function FormulaBar() {
         functionLanguage,
         engine.getFormulaFunctionRegistry(),
       )
-      : cellValueToClipboardText(cellData?.value ?? null));
+      : session.formatCellValueForClipboard(cellData?.value ?? null));
   const isFormulaBarActive = typeof document !== "undefined" && document.activeElement === inputRef.current;
   const showSignatureHelp = keyboardTarget === "editor"
     && (isCrossSheet || isFormulaBarFocused || isFormulaBarActive);

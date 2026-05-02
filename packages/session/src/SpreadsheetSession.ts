@@ -1,4 +1,5 @@
 import {
+  SPREADSHEET_CLIPBOARD_MIME,
   cellValueToClipboardText,
   cloneClipboard,
   cloneClipboardPayload,
@@ -23,6 +24,7 @@ import type {
   CellCoord,
   CellData,
   CellFormat,
+  CellValue,
   ConditionalFormatColorScaleStop,
   ConditionalFormatCondition,
   ConditionalFormatDataBarStop,
@@ -42,7 +44,11 @@ import type {
   SpreadsheetDocumentState,
   SpreadsheetEngine,
 } from "@msheet/workbook";
-import { getAutofillPlan, isAutofillVertical } from "./autofill";
+import {
+  getAutofillPlan as resolveAutofillPlan,
+  isAutofillVertical,
+  type AutofillPlan,
+} from "./autofill";
 import {
   type HistoryEntry,
   type HistoryState,
@@ -416,6 +422,27 @@ export class SpreadsheetSession {
    */
   getDocumentState(): SpreadsheetDocumentState {
     return this.engine.getState();
+  }
+
+  /**
+   * Returns the MIME type used for msheet rich clipboard payloads.
+   */
+  getClipboardMimeType(): string {
+    return SPREADSHEET_CLIPBOARD_MIME;
+  }
+
+  /**
+   * Formats a cell value with the same plain-text rules used by clipboard export.
+   */
+  formatCellValueForClipboard(value: CellValue): string {
+    return cellValueToClipboardText(value);
+  }
+
+  /**
+   * Builds an autofill preview plan from the current selection to a target cell.
+   */
+  getAutofillPlan(target: CellCoord): AutofillPlan | null {
+    return resolveAutofillPlan(this.state.selection, target);
   }
 
   /**
@@ -3266,7 +3293,7 @@ export class SpreadsheetSession {
     const selectionBounds = normalizeBounds(getSelectionBounds(this.state.selection));
     if (this.engine.hasMergeInRange(this.state.activeSheetId, selectionBounds)) return;
 
-    const plan = getAutofillPlan(this.state.selection, target);
+    const plan = this.getAutofillPlan(target);
     if (!plan) return;
     if (this.engine.hasMergeInRange(this.state.activeSheetId, plan.expanded)) return;
 

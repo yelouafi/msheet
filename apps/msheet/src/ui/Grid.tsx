@@ -1,11 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import { session, useSpreadsheetStore } from "../store/spreadsheet-store";
 import { buildConditionalFormatEvaluationOptions } from "../store/conditional-format-evaluation";
-import {
-  SPREADSHEET_CLIPBOARD_MIME,
-  getAutofillPlan,
-  type AutofillPlan,
-} from "@msheet/session";
+import type { AutofillPlan } from "@msheet/session";
 import { BorderOverlay } from "./BorderOverlay";
 import { CellEditor } from "./CellEditor";
 import { ClipboardOverlay } from "./ClipboardOverlay";
@@ -1008,7 +1004,7 @@ export function Grid() {
     const handleWindowMouseMove = (event: MouseEvent) => {
       const coord = getCellFromPoint(event.clientX, event.clientY, true);
       if (!coord) return;
-      const plan = getAutofillPlan(useSpreadsheetStore.getState().selection, coord);
+      const plan = session.getAutofillPlan(coord);
       updateFillPreview(plan);
     };
 
@@ -1016,7 +1012,7 @@ export function Grid() {
       if (commit && event) {
         const coord = getCellFromPoint(event.clientX, event.clientY, true);
         const plan = coord
-          ? getAutofillPlan(useSpreadsheetStore.getState().selection, coord)
+          ? session.getAutofillPlan(coord)
           : fillPreviewRef.current;
 
         if (coord && plan) {
@@ -1173,7 +1169,7 @@ export function Grid() {
     const payload = nextState.getClipboardPayload();
     if (payload) {
       e.clipboardData.setData(
-        SPREADSHEET_CLIPBOARD_MIME,
+        session.getClipboardMimeType(),
         JSON.stringify(payload),
       );
     }
@@ -1194,7 +1190,7 @@ export function Grid() {
     const payload = nextState.getClipboardPayload();
     if (payload) {
       e.clipboardData.setData(
-        SPREADSHEET_CLIPBOARD_MIME,
+        session.getClipboardMimeType(),
         JSON.stringify(payload),
       );
     }
@@ -1207,7 +1203,7 @@ export function Grid() {
     const state = useSpreadsheetStore.getState();
     if (state.editingCell) return;
 
-    const richPayload = e.clipboardData.getData(SPREADSHEET_CLIPBOARD_MIME);
+    const richPayload = e.clipboardData.getData(session.getClipboardMimeType());
     if (richPayload) {
       try {
         state.pasteClipboardPayload(JSON.parse(richPayload));

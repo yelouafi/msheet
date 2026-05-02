@@ -23,8 +23,7 @@ import {
 } from "@msheet/interaction";
 import { SpreadsheetSession } from "@msheet/session";
 import type {
-  HistoryEntry,
-  SpreadsheetClipboard,
+  SessionState,
   SpreadsheetClipboardPayload,
   SpreadsheetPasteSpecialMode,
 } from "@msheet/session";
@@ -327,12 +326,12 @@ export interface SpreadsheetStore {
   formulaRefLength: number;
 
   // History
-  undoStack: HistoryEntry[];
-  redoStack: HistoryEntry[];
+  undoStack: SessionState["undoStack"];
+  redoStack: SessionState["redoStack"];
 
   // Clipboard
-  clipboard: SpreadsheetClipboard | null;
-  clipboardMode: "copy" | "cut" | null;
+  clipboard: SessionState["clipboard"];
+  clipboardMode: SessionState["clipboardMode"];
   showClipboardOverlay: boolean;
   nextBorderColor: string;
   nextBorderWidth: number;

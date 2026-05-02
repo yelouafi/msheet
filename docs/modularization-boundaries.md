@@ -85,8 +85,11 @@ clipboard mode and payload serialization, toolbar defaults, undo/redo history
 stacks, and timeline helpers;
 workbook exposes document runtime APIs such as cell/sheet writes, merges, and
 snapshot cloning/restoration
-for those workflows. Session also owns user-input helpers such as autofill
-planning.
+for those workflows. The session root facade exposes `SpreadsheetSession` plus
+contract types needed by its methods and state. User-input helpers such as
+autofill planning, TSV parsing, clipboard cloning, and plain-text value
+serialization stay behind `SpreadsheetSession` instead of being package-level
+value exports.
 
 `@msheet/engine` has been retired. Development-stage consumers should import
 the needed slices directly instead of going through a compatibility facade.
