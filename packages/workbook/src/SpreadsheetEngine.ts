@@ -24,7 +24,6 @@ import {
   rebuildFormulaRecalcPlan,
   syncFormulaRecalcPlanCell,
 } from "./recalc";
-import { refreshCommittedCellInput } from "./cell-source";
 import {
   type DocumentSnapshot,
   cloneDocument,
@@ -58,6 +57,7 @@ import {
   createFormulaFunctionRegistry,
   FormulaFunctionRegistry,
   isFormulaInput,
+  refreshCommittedCellInput,
   renameSheetRefsInFormula,
 } from "@msheet/formula-language";
 import type { FormulaFunctionPack } from "@msheet/formula/function-pack";

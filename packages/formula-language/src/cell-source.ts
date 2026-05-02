@@ -3,8 +3,8 @@ import { resolveFormulaLocale } from "@msheet/formula/formula-locale";
 import {
   isFormulaInput,
   localizeFormulaInput,
-  type FormulaFunctionRegistry,
-} from "@msheet/formula-language";
+} from "./input";
+import type { FormulaFunctionRegistry } from "./function-registry";
 import { getLocalizedBooleanLiteral } from "@msheet/formula/localization";
 import {
   formatNumericForDisplay,
@@ -13,8 +13,13 @@ import {
   numericToApproxNumber,
   type NumericValue,
 } from "@msheet/core/numeric";
-import { normalizeLocaleSetting } from "./settings";
 import { formatTemporalInput, type DateOrderPreference } from "@msheet/core/temporal";
+
+function normalizeLocaleSetting(value: string | undefined): string {
+  const fallback = new Intl.DateTimeFormat().resolvedOptions().locale;
+  const normalized = (value ?? fallback).replace(/[\r\n]/g, "").trim();
+  return normalized || fallback;
+}
 
 function buildNumericPattern(fractionDigits: number): string | undefined {
   if (fractionDigits <= 0) return undefined;

@@ -1,4 +1,5 @@
 export * from "./autocomplete";
+export * from "./cell-source";
 export * from "./function-locale-registry";
 export * from "./function-registry";
 export * from "./function-signatures";

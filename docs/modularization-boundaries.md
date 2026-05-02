@@ -39,7 +39,8 @@ consumers import `@msheet/grid-layout` directly.
 formula input parsing/localization, sheet-name reference rewriting, function
 catalog/signature lookup, autocomplete, signature help, reference highlighting,
 reference text editing, and reference text transforms used by copy/fill/sort
-operations. App/session/editor consumers import
+operations. It also owns cell-source input reconstruction/localization used by
+workbook persistence/recalc and session/app editing. App/session/editor consumers import
 `@msheet/formula-language` directly.
 
 `@msheet/conditional-formatting` owns conditional-format rule normalization,
@@ -61,8 +62,9 @@ services live in `@msheet/formula-language`.
 Formula kernel primitives are imported from `@msheet/formula` directly rather
 than through workbook-local re-export shims. The workbook root facade exposes
 workbook-owned document runtime APIs: engine construction/settings,
-cell-source parsing and committed input, recalc, filters, merge helpers,
-document snapshots, and workbook config constants. Conditional-format rule
+recalc, filters, merge helpers, document snapshots, and workbook config
+constants. Cell-source input reconstruction is imported from
+`@msheet/formula-language`. Conditional-format rule
 semantics are imported from `@msheet/conditional-formatting` instead of being
 redeclared in workbook.
 
@@ -74,7 +76,7 @@ imported directly. Session owns active sheet, selection, editing, clipboard
 mode and payload serialization, toolbar defaults, undo/redo history stacks,
 and timeline helpers;
 workbook exposes document runtime APIs such as engine mutation,
-cell-source parsing/committed input, merges, and snapshot cloning/restoration
+merges, and snapshot cloning/restoration
 for those workflows. Session also owns user-input helpers such as autofill
 planning.
 

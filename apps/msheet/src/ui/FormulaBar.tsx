@@ -6,7 +6,7 @@ import {
 } from "../store/selectors";
 import { engine, useSpreadsheetStore } from "../store/spreadsheet-store";
 import { cellValueToClipboardText } from "@msheet/session";
-import { getLocalizedCellEditorInput } from "@msheet/workbook";
+import { getLocalizedCellEditorInput } from "@msheet/formula-language";
 import { coordToLabel, cellKey } from "@msheet/core/cell-address";
 import { resolveFormulaDialect } from "@msheet/formula/dialect";
 import { findNamedRangeForBounds } from "@msheet/core/named-ranges";

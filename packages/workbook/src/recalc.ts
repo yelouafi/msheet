@@ -1,7 +1,6 @@
 import type { CellData, CellValue, NamedRange, Worksheet } from "@msheet/core/types";
 import { cellKey } from "@msheet/core/cell-address";
 import { SpreadsheetError, ErrorType } from "@msheet/core/errors";
-import { refreshCommittedCellInput } from "./cell-source";
 import type { ASTNode } from "@msheet/formula/ast";
 import {
   canonicalizeFormulaInput,
@@ -9,6 +8,7 @@ import {
   getFormulaExpression,
   normalizeFormulaInput,
   parse,
+  refreshCommittedCellInput,
   type FormulaFunctionRegistry,
 } from "@msheet/formula-language";
 import { tokenize } from "@msheet/formula/tokenizer";

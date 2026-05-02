@@ -8,7 +8,6 @@ import {
   type SpreadsheetClipboardPayload,
   type SpreadsheetPasteSpecialMode,
 } from "./clipboard";
-import { buildCommittedCellInput, getLocalizedCellEditorInput } from "./workbook-boundary";
 import {
   cloneConditionalFormatRule,
   normalizeConditionalFormatFormulaInput,
@@ -52,7 +51,9 @@ import { resolveBooleanLiteral } from "@msheet/formula/localization";
 import {
   buildFormulaRangeReferenceLabel,
   buildFormulaReferenceLabel,
+  buildCommittedCellInput,
   createInactiveFormulaReferenceEditState,
+  getLocalizedCellEditorInput,
   replaceFormulaReferenceEdit,
   renameSheetRefsInFormula,
   startFormulaReferenceEdit,

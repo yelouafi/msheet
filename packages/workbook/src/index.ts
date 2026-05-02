@@ -7,7 +7,6 @@ export type {
   NamedRangeInput,
 } from "./SpreadsheetEngine";
 export type { SpreadsheetDocumentState } from "./document-state";
-export * from "./cell-source";
 export * from "./config";
 export * from "./filters";
 export {

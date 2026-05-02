@@ -1,8 +1,6 @@
 export {
   SpreadsheetEngine,
-  buildCommittedCellInput,
   cloneDocument,
-  getLocalizedCellEditorInput,
   parseInput,
 } from "@msheet/workbook";
 export type {
