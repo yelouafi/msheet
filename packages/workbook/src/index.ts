@@ -6,6 +6,9 @@ export type {
   Listener,
   NamedRangeInput,
   ParseCellInputOptions,
+  CellValueInputFallback,
+  CellWrite,
+  WriteCellsOptions,
 } from "./SpreadsheetEngine";
 export type { SpreadsheetDocumentState } from "./document-state";
 export * from "./document-snapshot";

@@ -4,6 +4,7 @@ import type {
   CellData,
   CellFormat,
   CellRange,
+  CellSource,
   CellValue,
   ConditionalFormatRule,
   NamedRange,
@@ -55,6 +56,7 @@ import {
 import {
   createFormulaFunctionRegistry,
   FormulaFunctionRegistry,
+  buildCommittedCellInput,
   isFormulaInput,
   refreshCommittedCellInput,
   renameSheetRefsInFormula,
@@ -132,9 +134,44 @@ export interface EngineOptions {
 }
 
 export interface ParseCellInputOptions {
-  format?: CellFormat;
+  format?: CellFormat | undefined;
   formulaMode?: "user" | "canonical";
 }
+
+export interface CellValueInputFallback {
+  value: CellValue;
+  source: Exclude<CellSource, { kind: "formula" }>;
+}
+
+interface CellWriteBase {
+  sheetId: string;
+  row: number;
+  col: number;
+}
+
+export type CellWrite =
+  | (CellWriteBase & {
+      kind: "input";
+      input: string;
+      format?: CellFormat | undefined;
+      formulaMode?: "user" | "canonical";
+    })
+  | (CellWriteBase & {
+      kind: "value-input";
+      displayText: string;
+      fallback?: CellValueInputFallback | undefined;
+      format?: CellFormat | undefined;
+    })
+  | (CellWriteBase & {
+      kind: "clear-input";
+    })
+  | (CellWriteBase & {
+      kind: "delete";
+    })
+  | (CellWriteBase & {
+      kind: "format";
+      format?: CellFormat | undefined;
+    });
 
 export type { NamedRangeInput } from "@msheet/core/named-ranges";
 
@@ -146,6 +183,8 @@ export interface DocumentMutationOptions {
   dirtyFormulaRoots?: Iterable<string>;
   reapplyFilters?: boolean;
 }
+
+export type WriteCellsOptions = Omit<DocumentMutationOptions, "dirtyFormulaRoots">;
 
 function boundsToCellRange(bounds: RectBounds, sheet?: string): CellRange {
   return {
@@ -423,6 +462,119 @@ export class SpreadsheetEngine {
       this.formulaFunctionRegistry,
     );
     return cell;
+  }
+
+  private resolveValuePasteInput(
+    displayText: string,
+    fallback: CellValueInputFallback | undefined,
+  ): string {
+    const probe = this.parseCellInput(displayText);
+    if (probe.source && probe.source.kind !== "text") {
+      return probe.input;
+    }
+
+    if (fallback) {
+      return buildCommittedCellInput(
+        {
+          input: displayText,
+          value: fallback.value,
+          source: fallback.source,
+        },
+        this.locale,
+        this.dateOrderPreference,
+        this.decimalSeparator,
+        this.functionLanguage,
+        this.formulaFunctionRegistry,
+      );
+    }
+
+    return displayText;
+  }
+
+  /**
+   * Applies a batch of cell-level writes and recalculates once for the batch.
+   */
+  writeCells(writes: Iterable<CellWrite>, options: WriteCellsOptions = {}): void {
+    const entries = [...writes];
+    if (entries.length === 0) return;
+
+    const dirtyFormulaRoots = new Set<string>();
+    const mutationOptions: DocumentMutationOptions = { ...options };
+    if (options.formulaPlan !== "rebuild") {
+      mutationOptions.dirtyFormulaRoots = dirtyFormulaRoots;
+    }
+
+    this.updateDocument((document) => {
+      for (const write of entries) {
+        const sheet = document.sheets[write.sheetId];
+        if (!sheet) continue;
+
+        const key = cellKey(write.row, write.col);
+        if (write.kind !== "format") {
+          dirtyFormulaRoots.add(`${write.sheetId}!${key}`);
+        }
+
+        switch (write.kind) {
+          case "input":
+            sheet.cells[key] = this.parseCellInput(write.input, {
+              format: write.format,
+              formulaMode: write.formulaMode,
+            });
+            this.syncFormulaPlanCell(document, write.sheetId, key);
+            break;
+          case "value-input":
+            sheet.cells[key] = this.parseCellInput(
+              this.resolveValuePasteInput(write.displayText, write.fallback),
+              { format: write.format },
+            );
+            this.syncFormulaPlanCell(document, write.sheetId, key);
+            break;
+          case "clear-input": {
+            const existing = sheet.cells[key];
+            if (!existing) break;
+
+            const format = cloneCellFormat(existing.format);
+            if (format) {
+              sheet.cells[key] = {
+                input: "",
+                value: null,
+                format,
+              };
+            } else {
+              delete sheet.cells[key];
+            }
+            this.syncFormulaPlanCell(document, write.sheetId, key);
+            break;
+          }
+          case "delete":
+            delete sheet.cells[key];
+            this.syncFormulaPlanCell(document, write.sheetId, key);
+            break;
+          case "format": {
+            const format = cloneCellFormat(write.format);
+            const existing = sheet.cells[key];
+
+            if (format) {
+              sheet.cells[key] = existing
+                ? { ...existing, format }
+                : { input: "", value: null, format };
+              break;
+            }
+
+            if (!existing) break;
+            if (existing.input === "" && existing.value === null) {
+              delete sheet.cells[key];
+              break;
+            }
+
+            const nextCell = { ...existing };
+            delete nextCell.format;
+            sheet.cells[key] = nextCell;
+            break;
+          }
+        }
+      }
+    }, mutationOptions);
   }
 
   /**

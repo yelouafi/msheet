@@ -38,6 +38,7 @@ import type {
   WorksheetFilterCriterion,
 } from "@msheet/core/types";
 import type { SpreadsheetEngine } from "./workbook-boundary";
+import type { CellWrite } from "./workbook-boundary";
 import { getAutofillPlan, isAutofillVertical } from "./autofill";
 import {
   type HistoryEntry,
@@ -51,7 +52,6 @@ import { resolveBooleanLiteral } from "@msheet/formula/localization";
 import {
   buildFormulaRangeReferenceLabel,
   buildFormulaReferenceLabel,
-  buildCommittedCellInput,
   createInactiveFormulaReferenceEditState,
   getLocalizedCellEditorInput,
   replaceFormulaReferenceEdit,
@@ -277,50 +277,6 @@ function buildFormulaClipboardValueDisplay(
   }
 
   return { displayText: rawValueText, fallback: null };
-}
-
-function getFormulaValuePasteInput(
-  srcCell: SpreadsheetClipboard["cells"][string],
-  engine: SpreadsheetEngine,
-): string {
-  const locale = engine.getLocale();
-  const dateOrderPreference = engine.getDateOrderPreference();
-  const {
-    decimalSeparator,
-    thousandsSeparator,
-  } = engine.getSettings();
-  const functionLanguage = engine.getFunctionLanguage();
-  const functionRegistry = engine.getFormulaFunctionRegistry();
-  const { displayText, fallback } = buildFormulaClipboardValueDisplay(
-    srcCell,
-    locale,
-    dateOrderPreference,
-    decimalSeparator,
-    thousandsSeparator,
-    functionLanguage,
-  );
-
-  const probe = engine.parseCellInput(displayText);
-  if (probe.source && probe.source.kind !== "text") {
-    return probe.input;
-  }
-
-  if (fallback) {
-    return buildCommittedCellInput(
-      {
-        input: displayText,
-        value: fallback.value,
-        source: fallback.source,
-      },
-      locale,
-      dateOrderPreference,
-      decimalSeparator,
-      functionLanguage,
-      functionRegistry,
-    );
-  }
-
-  return displayText;
 }
 
 function isArithmeticSeries(
@@ -1130,91 +1086,164 @@ export class SpreadsheetSession {
 
     if (mode !== "column-width" && this.engine.hasMergeInRange(this.state.activeSheetId, targetBounds)) return;
 
-    this.withDocumentHistory(() => {
-      this.engine.updateDocument((document) => {
-        const sheet = document.sheets[this.state.activeSheetId];
-        if (!sheet) return;
+    const cellWrites: CellWrite[] = [];
+    const targetSheet = this.engine.getSheet(this.state.activeSheetId);
+    if (mode !== "column-width") {
+      if (!targetSheet) return;
 
-        const rowOffset = activeCell.row - topLeft.row;
-        const colOffset = activeCell.col - topLeft.col;
+      const rowOffset = activeCell.row - topLeft.row;
+      const colOffset = activeCell.col - topLeft.col;
+      const locale = this.engine.getLocale();
+      const {
+        dateOrderPreference,
+        decimalSeparator,
+        thousandsSeparator,
+      } = this.engine.getSettings();
+      const functionLanguage = this.engine.getFunctionLanguage();
 
-        const clearCellInput = (key: string) => {
-          const existing = sheet.cells[key];
-          if (!existing) return;
-          if (!existing.format) {
-            delete sheet.cells[key];
-            return;
-          }
-          sheet.cells[key] = {
-            ...existing,
-            input: "",
-            value: null,
-            format: cloneCellFormat(existing.format),
-          };
-        };
-
-        const setCellInputWithFormat = (
-          key: string,
-          input: string,
-          format: CellFormat | undefined,
-        ) => {
-          if (input === "") {
-            clearCellInput(key);
-            return;
-          }
-
-          sheet.cells[key] = this.engine.parseCellInput(input, { format });
-        };
-
-        const setCellFormatOnly = (
-          key: string,
-          format: CellFormat | undefined,
-        ) => {
-          const nextFormat = cloneCellFormat(format);
-          const existing = sheet.cells[key];
-
-          if (nextFormat) {
-            if (existing) {
-              sheet.cells[key] = {
-                ...existing,
-                format: nextFormat,
-              };
-            } else {
-              sheet.cells[key] = {
-                input: "",
-                value: null,
-                format: nextFormat,
-              };
-            }
-            return;
-          }
-
-          if (!existing) return;
-          if (existing.input === "" && existing.value === null) {
-            delete sheet.cells[key];
-            return;
-          }
-
-          const nextCell = { ...existing };
-          delete nextCell.format;
-          sheet.cells[key] = nextCell;
-        };
-
-        if (mode === "all" && clipboardMode === "cut") {
-          const sourceSheet = document.sheets[clipboard.sourceSheetId];
-          if (sourceSheet) {
-            for (const [srcKey] of Object.entries(clipboard.cells)) {
-              const [relRow, relCol] = srcKey
-                .split(",")
-                .map((part) => parseInt(part, 10));
-              delete sourceSheet.cells[
-                cellKey(topLeft.row + relRow, topLeft.col + relCol)
-              ];
-            }
-          }
+      const pushInputWithExistingFormat = (
+        row: number,
+        col: number,
+        input: string,
+      ) => {
+        if (input === "") {
+          cellWrites.push({
+            kind: "clear-input",
+            sheetId: this.state.activeSheetId,
+            row,
+            col,
+          });
+          return;
         }
 
-        if (mode === "column-width") {
+        cellWrites.push({
+          kind: "input",
+          sheetId: this.state.activeSheetId,
+          row,
+          col,
+          input,
+          format: targetSheet.cells[cellKey(row, col)]?.format,
+        });
+      };
+
+      if (mode === "all" && clipboardMode === "cut" && this.engine.getSheet(clipboard.sourceSheetId)) {
+        for (const [srcKey] of Object.entries(clipboard.cells)) {
+          const [relRow, relCol] = srcKey
+            .split(",")
+            .map((part) => parseInt(part, 10));
+          cellWrites.push({
+            kind: "delete",
+            sheetId: clipboard.sourceSheetId,
+            row: topLeft.row + relRow,
+            col: topLeft.col + relCol,
+          });
+        }
+      }
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const srcKey = cellKey(r, c);
+          if (!(srcKey in clipboard.cells)) continue;
+
+          const row = activeCell.row + r;
+          const col = activeCell.col + c;
+          const srcCell = clipboard.cells[srcKey];
+
+          if (mode === "formats") {
+            cellWrites.push({
+              kind: "format",
+              sheetId: this.state.activeSheetId,
+              row,
+              col,
+              format: srcCell?.format,
+            });
+            continue;
+          }
+
+          if (mode === "values") {
+            if (srcCell === null) {
+              cellWrites.push({
+                kind: "clear-input",
+                sheetId: this.state.activeSheetId,
+                row,
+                col,
+              });
+              continue;
+            }
+
+            if (isFormulaInput(srcCell.input)) {
+              const { displayText, fallback } = buildFormulaClipboardValueDisplay(
+                srcCell,
+                locale,
+                dateOrderPreference,
+                decimalSeparator,
+                thousandsSeparator,
+                functionLanguage,
+              );
+              if (displayText === "" && !fallback) {
+                cellWrites.push({
+                  kind: "clear-input",
+                  sheetId: this.state.activeSheetId,
+                  row,
+                  col,
+                });
+              } else {
+                cellWrites.push({
+                  kind: "value-input",
+                  sheetId: this.state.activeSheetId,
+                  row,
+                  col,
+                  displayText,
+                  fallback: fallback ?? undefined,
+                  format: targetSheet.cells[cellKey(row, col)]?.format,
+                });
+              }
+              continue;
+            }
+
+            pushInputWithExistingFormat(row, col, srcCell.input);
+            continue;
+          }
+
+          if (mode === "formula") {
+            const input =
+              srcCell === null
+                ? ""
+                : translateFormulaReferences(srcCell.input, rowOffset, colOffset);
+            pushInputWithExistingFormat(row, col, input);
+            continue;
+          }
+
+          if (srcCell === null) {
+            cellWrites.push({
+              kind: "delete",
+              sheetId: this.state.activeSheetId,
+              row,
+              col,
+            });
+            continue;
+          }
+
+          cellWrites.push({
+            kind: "input",
+            sheetId: this.state.activeSheetId,
+            row,
+            col,
+            input: clipboardMode === "copy"
+              ? translateFormulaReferences(srcCell.input, rowOffset, colOffset)
+              : srcCell.input,
+            format: srcCell.format,
+          });
+        }
+      }
+    }
+
+    this.withDocumentHistory(() => {
+      if (mode === "column-width") {
+        this.engine.updateDocument((document) => {
+          const sheet = document.sheets[this.state.activeSheetId];
+          if (!sheet) return;
+
           for (let c = 0; c < cols; c++) {
             if (!(c in (clipboard.columnWidths ?? {}))) continue;
             const width = clipboard.columnWidths?.[c] ?? null;
@@ -1225,63 +1254,12 @@ export class SpreadsheetSession {
               sheet.columnWidths[targetCol] = Math.max(30, width);
             }
           }
-          return;
-        }
+        }, { formulaPlan: "preserve" });
+        return;
+      }
 
-        for (let r = 0; r < rows; r++) {
-          for (let c = 0; c < cols; c++) {
-            const srcKey = cellKey(r, c);
-            if (!(srcKey in clipboard.cells)) continue;
-
-            const dstKey = cellKey(activeCell.row + r, activeCell.col + c);
-            const srcCell = clipboard.cells[srcKey];
-
-            if (mode === "formats") {
-              setCellFormatOnly(dstKey, srcCell?.format);
-              continue;
-            }
-
-            if (mode === "values") {
-              if (srcCell === null) {
-                clearCellInput(dstKey);
-                continue;
-              }
-
-              const input = isFormulaInput(srcCell.input)
-                ? getFormulaValuePasteInput(
-                    srcCell,
-                    this.engine,
-                  )
-                : srcCell.input;
-              setCellInputWithFormat(dstKey, input, sheet.cells[dstKey]?.format);
-              continue;
-            }
-
-            if (mode === "formula") {
-              const input =
-                srcCell === null
-                  ? ""
-                  : translateFormulaReferences(srcCell.input, rowOffset, colOffset);
-              setCellInputWithFormat(dstKey, input, sheet.cells[dstKey]?.format);
-              continue;
-            }
-
-            if (srcCell === null) {
-              delete sheet.cells[dstKey];
-              continue;
-            }
-
-            const input =
-              clipboardMode === "copy"
-                ? translateFormulaReferences(srcCell.input, rowOffset, colOffset)
-                : srcCell.input;
-            sheet.cells[dstKey] = this.engine.parseCellInput(input, {
-              format: srcCell.format,
-            });
-          }
-        }
-      }, {
-        formulaPlan: mode === "formats" || mode === "column-width" ? "preserve" : "rebuild",
+      this.engine.writeCells(cellWrites, {
+        formulaPlan: mode === "formats" ? "preserve" : "rebuild",
       });
 
       if (sourceBorderClearPatches.length > 0) {
@@ -3225,24 +3203,29 @@ export class SpreadsheetSession {
     });
     if (this.engine.hasMergeInRange(this.state.activeSheetId, targetBounds)) return;
 
-    this.withDocumentHistory(() => {
-      this.engine.updateDocument((document) => {
-        const sheet = document.sheets[this.state.activeSheetId];
-        if (!sheet) return;
-
-        for (let r = 0; r < rows.length; r++) {
-          for (let c = 0; c < rows[r].length; c++) {
-            const dstKey = cellKey(activeCell.row + r, activeCell.col + c);
-            const input = rows[r][c];
-            if (input === "") {
-              delete sheet.cells[dstKey];
-              continue;
+    const cellWrites: CellWrite[] = [];
+    for (let r = 0; r < rows.length; r++) {
+      for (let c = 0; c < rows[r].length; c++) {
+        const input = rows[r][c];
+        cellWrites.push(input === ""
+          ? {
+              kind: "delete",
+              sheetId: this.state.activeSheetId,
+              row: activeCell.row + r,
+              col: activeCell.col + c,
             }
+          : {
+              kind: "input",
+              sheetId: this.state.activeSheetId,
+              row: activeCell.row + r,
+              col: activeCell.col + c,
+              input,
+            });
+      }
+    }
 
-            sheet.cells[dstKey] = this.engine.parseCellInput(input);
-          }
-        }
-      }, { formulaPlan: "rebuild" });
+    this.withDocumentHistory(() => {
+      this.engine.writeCells(cellWrites, { formulaPlan: "rebuild" });
     });
 
     this.setSelectionFocus(targetBounds.topLeft);
@@ -3290,144 +3273,158 @@ export class SpreadsheetSession {
     if (!plan) return;
     if (this.engine.hasMergeInRange(this.state.activeSheetId, plan.expanded)) return;
 
-    this.withDocumentHistory(() => {
-      this.engine.updateDocument((document) => {
-        const sheet = document.sheets[this.state.activeSheetId];
-        if (!sheet) return;
-        const numeric = this.engine.getNumericBackend();
-        const locale = this.engine.getLocale();
-        const { dateOrderPreference, decimalSeparator, thousandsSeparator } = this.engine.getSettings();
+    const sheet = this.engine.getSheet(this.state.activeSheetId);
+    if (!sheet) return;
+    const numeric = this.engine.getNumericBackend();
+    const locale = this.engine.getLocale();
+    const { dateOrderPreference, decimalSeparator, thousandsSeparator } = this.engine.getSettings();
 
-        const sourceRows = plan.source.bottomRight.row - plan.source.topLeft.row + 1;
-        const sourceCols = plan.source.bottomRight.col - plan.source.topLeft.col + 1;
-        const isVertical = isAutofillVertical(plan.direction);
+    const sourceRows = plan.source.bottomRight.row - plan.source.topLeft.row + 1;
+    const sourceCols = plan.source.bottomRight.col - plan.source.topLeft.col + 1;
+    const isVertical = isAutofillVertical(plan.direction);
 
-        const getSeriesInput = (coord: CellCoord): string | null => {
-          if (isVertical) {
-            const seriesInputs: ParsedSeriesInput[] = [];
-            for (let row = plan.source.topLeft.row; row <= plan.source.bottomRight.row; row++) {
-              const value = parseSeriesInput(
-                sheet.cells[cellKey(row, coord.col)]?.input,
-                numeric,
-                locale,
-                dateOrderPreference,
-                decimalSeparator,
-                thousandsSeparator,
-              );
-              if (value === null) return null;
-              seriesInputs.push(value);
-            }
-
-            if (!seriesInputs.every((entry) => entry.kind === seriesInputs[0].kind)) return null;
-            const kind = seriesInputs[0].kind;
-            const values = seriesInputs.map((entry) => entry.value);
-            if (!isArithmeticSeries(values, numeric)) return null;
-
-            const step = numeric.sub(values[1], values[0]);
-            const distance =
-              plan.direction === "down"
-                ? coord.row - plan.source.bottomRight.row
-                : plan.source.topLeft.row - coord.row;
-            const base =
-              plan.direction === "down"
-                ? values[values.length - 1]
-                : values[0];
-            const nextValue =
-              plan.direction === "down"
-                ? numeric.add(base, numeric.mul(step, numeric.fromNumber(distance)))
-                : numeric.sub(base, numeric.mul(step, numeric.fromNumber(distance)));
-            return formatSeriesValue(
-              nextValue,
-              numeric,
-              kind,
-              locale,
-              dateOrderPreference,
-              decimalSeparator,
-              thousandsSeparator,
-            );
-          }
-
-          const seriesInputs: ParsedSeriesInput[] = [];
-          for (let col = plan.source.topLeft.col; col <= plan.source.bottomRight.col; col++) {
-              const value = parseSeriesInput(
-                sheet.cells[cellKey(coord.row, col)]?.input,
-                numeric,
-                locale,
-                dateOrderPreference,
-                decimalSeparator,
-                thousandsSeparator,
-              );
-            if (value === null) return null;
-            seriesInputs.push(value);
-          }
-
-          if (!seriesInputs.every((entry) => entry.kind === seriesInputs[0].kind)) return null;
-          const kind = seriesInputs[0].kind;
-          const values = seriesInputs.map((entry) => entry.value);
-          if (!isArithmeticSeries(values, numeric)) return null;
-
-          const step = numeric.sub(values[1], values[0]);
-          const distance =
-            plan.direction === "right"
-              ? coord.col - plan.source.bottomRight.col
-              : plan.source.topLeft.col - coord.col;
-          const base =
-            plan.direction === "right"
-              ? values[values.length - 1]
-              : values[0];
-          const nextValue =
-            plan.direction === "right"
-              ? numeric.add(base, numeric.mul(step, numeric.fromNumber(distance)))
-              : numeric.sub(base, numeric.mul(step, numeric.fromNumber(distance)));
-          return formatSeriesValue(
-            nextValue,
+    const getSeriesInput = (coord: CellCoord): string | null => {
+      if (isVertical) {
+        const seriesInputs: ParsedSeriesInput[] = [];
+        for (let row = plan.source.topLeft.row; row <= plan.source.bottomRight.row; row++) {
+          const value = parseSeriesInput(
+            sheet.cells[cellKey(row, coord.col)]?.input,
             numeric,
-            kind,
             locale,
             dateOrderPreference,
             decimalSeparator,
             thousandsSeparator,
           );
-        };
-
-        for (let row = plan.extension.topLeft.row; row <= plan.extension.bottomRight.row; row++) {
-          for (let col = plan.extension.topLeft.col; col <= plan.extension.bottomRight.col; col++) {
-            const src = isVertical
-              ? {
-                  row: plan.source.topLeft.row + mod(row - plan.source.topLeft.row, sourceRows),
-                  col,
-                }
-              : {
-                  row,
-                  col: plan.source.topLeft.col + mod(col - plan.source.topLeft.col, sourceCols),
-                };
-            const srcCell = sheet.cells[cellKey(src.row, src.col)];
-            const dstKey = cellKey(row, col);
-            const seriesInput = getSeriesInput({ row, col });
-
-            if (seriesInput !== null) {
-              sheet.cells[dstKey] = this.engine.parseCellInput(seriesInput, {
-                format: srcCell?.format,
-              });
-              continue;
-            }
-
-            if (!srcCell) {
-              delete sheet.cells[dstKey];
-              continue;
-            }
-
-            sheet.cells[dstKey] = this.engine.parseCellInput(
-              translateFormulaReferences(
-                srcCell.input,
-                row - src.row,
-                col - src.col,
-              ),
-              { format: srcCell.format },
-            );
-          }
+          if (value === null) return null;
+          seriesInputs.push(value);
         }
-      }, { formulaPlan: "rebuild" });
+
+        if (!seriesInputs.every((entry) => entry.kind === seriesInputs[0].kind)) return null;
+        const kind = seriesInputs[0].kind;
+        const values = seriesInputs.map((entry) => entry.value);
+        if (!isArithmeticSeries(values, numeric)) return null;
+
+        const step = numeric.sub(values[1], values[0]);
+        const distance =
+          plan.direction === "down"
+            ? coord.row - plan.source.bottomRight.row
+            : plan.source.topLeft.row - coord.row;
+        const base =
+          plan.direction === "down"
+            ? values[values.length - 1]
+            : values[0];
+        const nextValue =
+          plan.direction === "down"
+            ? numeric.add(base, numeric.mul(step, numeric.fromNumber(distance)))
+            : numeric.sub(base, numeric.mul(step, numeric.fromNumber(distance)));
+        return formatSeriesValue(
+          nextValue,
+          numeric,
+          kind,
+          locale,
+          dateOrderPreference,
+          decimalSeparator,
+          thousandsSeparator,
+        );
+      }
+
+      const seriesInputs: ParsedSeriesInput[] = [];
+      for (let col = plan.source.topLeft.col; col <= plan.source.bottomRight.col; col++) {
+        const value = parseSeriesInput(
+          sheet.cells[cellKey(coord.row, col)]?.input,
+          numeric,
+          locale,
+          dateOrderPreference,
+          decimalSeparator,
+          thousandsSeparator,
+        );
+        if (value === null) return null;
+        seriesInputs.push(value);
+      }
+
+      if (!seriesInputs.every((entry) => entry.kind === seriesInputs[0].kind)) return null;
+      const kind = seriesInputs[0].kind;
+      const values = seriesInputs.map((entry) => entry.value);
+      if (!isArithmeticSeries(values, numeric)) return null;
+
+      const step = numeric.sub(values[1], values[0]);
+      const distance =
+        plan.direction === "right"
+          ? coord.col - plan.source.bottomRight.col
+          : plan.source.topLeft.col - coord.col;
+      const base =
+        plan.direction === "right"
+          ? values[values.length - 1]
+          : values[0];
+      const nextValue =
+        plan.direction === "right"
+          ? numeric.add(base, numeric.mul(step, numeric.fromNumber(distance)))
+          : numeric.sub(base, numeric.mul(step, numeric.fromNumber(distance)));
+      return formatSeriesValue(
+        nextValue,
+        numeric,
+        kind,
+        locale,
+        dateOrderPreference,
+        decimalSeparator,
+        thousandsSeparator,
+      );
+    };
+
+    const cellWrites: CellWrite[] = [];
+    for (let row = plan.extension.topLeft.row; row <= plan.extension.bottomRight.row; row++) {
+      for (let col = plan.extension.topLeft.col; col <= plan.extension.bottomRight.col; col++) {
+        const src = isVertical
+          ? {
+              row: plan.source.topLeft.row + mod(row - plan.source.topLeft.row, sourceRows),
+              col,
+            }
+          : {
+              row,
+              col: plan.source.topLeft.col + mod(col - plan.source.topLeft.col, sourceCols),
+            };
+        const srcCell = sheet.cells[cellKey(src.row, src.col)];
+        const seriesInput = getSeriesInput({ row, col });
+
+        if (seriesInput !== null) {
+          cellWrites.push({
+            kind: "input",
+            sheetId: this.state.activeSheetId,
+            row,
+            col,
+            input: seriesInput,
+            format: srcCell?.format,
+          });
+          continue;
+        }
+
+        if (!srcCell) {
+          cellWrites.push({
+            kind: "delete",
+            sheetId: this.state.activeSheetId,
+            row,
+            col,
+          });
+          continue;
+        }
+
+        cellWrites.push({
+          kind: "input",
+          sheetId: this.state.activeSheetId,
+          row,
+          col,
+          input: translateFormulaReferences(
+            srcCell.input,
+            row - src.row,
+            col - src.col,
+          ),
+          format: srcCell.format,
+        });
+      }
+    }
+
+    this.withDocumentHistory(() => {
+      this.engine.writeCells(cellWrites, { formulaPlan: "rebuild" });
     });
 
     this.set({

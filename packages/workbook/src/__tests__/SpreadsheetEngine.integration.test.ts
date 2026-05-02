@@ -238,6 +238,72 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(localizedEngine.getCellData(sheetId, 0, 0)).toBeUndefined();
   });
 
+  it("applies bulk cell writes through the workbook parser", () => {
+    const localizedEngine = createEngine({
+      locale: "en-US",
+      decimalSeparator: ",",
+      thousandsSeparator: ".",
+    });
+    const sheetId = firstSheetId(localizedEngine);
+
+    localizedEngine.writeCells([
+      {
+        kind: "input",
+        sheetId,
+        row: 0,
+        col: 0,
+        input: "1.234,5",
+        format: { bold: true },
+      },
+      {
+        kind: "input",
+        sheetId,
+        row: 0,
+        col: 1,
+        input: "=A1+1",
+      },
+      {
+        kind: "format",
+        sheetId,
+        row: 1,
+        col: 0,
+        format: { italic: true },
+      },
+    ], { formulaPlan: "rebuild" });
+
+    expect(cellValue(localizedEngine, sheetId, 0, 0)).toBe(1234.5);
+    expect(cellValue(localizedEngine, sheetId, 0, 1)).toBe(1235.5);
+    expect(localizedEngine.getCellData(sheetId, 0, 0)?.format).toEqual({ bold: true });
+    expect(localizedEngine.getCellData(sheetId, 1, 0)).toEqual({
+      input: "",
+      value: null,
+      format: { italic: true },
+    });
+
+    localizedEngine.writeCells([
+      {
+        kind: "clear-input",
+        sheetId,
+        row: 0,
+        col: 0,
+      },
+      {
+        kind: "delete",
+        sheetId,
+        row: 1,
+        col: 0,
+      },
+    ]);
+
+    expect(localizedEngine.getCellData(sheetId, 0, 0)).toEqual({
+      input: "",
+      value: null,
+      format: { bold: true },
+    });
+    expect(localizedEngine.getCellData(sheetId, 1, 0)).toBeUndefined();
+    expect(cellValue(localizedEngine, sheetId, 0, 1)).toBe(1);
+  });
+
   it("parses percent literals into fractional values and infers optional percent formatting", () => {
     engine.setCellInput(sheetId, 0, 0, "20%");
     engine.setCellInput(sheetId, 0, 1, "20.5%");
