@@ -3,7 +3,7 @@ import type { CellRef } from "@msheet/core/types";
 import type { CellValue } from "@msheet/core/types";
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
 import type { EvalContext } from "@msheet/formula/eval-context";
-import { getFunctionDefinition } from "./functions";
+import { getFunctionDefinition } from "@msheet/formula-language";
 import { executeFormulaFunction } from "@msheet/formula/function-runner";
 import { liftBinary } from "@msheet/formula/array-lifting";
 import { extractLambdaDefinition, invokeLambda } from "@msheet/formula/lambda";

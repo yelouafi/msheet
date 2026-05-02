@@ -85,6 +85,15 @@ const sourceRules = [
     forbiddenText: browserGlobalPatterns,
   },
   {
+    name: "@msheet/formula-language",
+    root: "packages/formula-language/src",
+    forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/formula-language", [
+      "@msheet/core",
+      "@msheet/formula",
+    ]),
+    forbiddenText: browserGlobalPatterns,
+  },
+  {
     name: "@msheet/grid-layout",
     root: "packages/grid-layout/src",
     forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/grid-layout", [
@@ -98,6 +107,7 @@ const sourceRules = [
     forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/workbook", [
       "@msheet/core",
       "@msheet/formula",
+      "@msheet/formula-language",
       "@msheet/grid-layout",
     ]),
     forbiddenText: browserGlobalPatterns,
@@ -107,6 +117,8 @@ const sourceRules = [
     root: "packages/session/src",
     forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/session", [
       "@msheet/core",
+      "@msheet/formula",
+      "@msheet/formula-language",
       "@msheet/workbook",
     ]),
   },
@@ -137,6 +149,15 @@ const manifestRules = [
     ]),
   },
   {
+    name: "@msheet/formula-language",
+    manifest: "packages/formula-language/package.json",
+    forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/formula-language", [
+      "@msheet/core",
+      "@msheet/formula",
+    ]),
+    allowedExports: [".", "./package.json"],
+  },
+  {
     name: "@msheet/grid-layout",
     manifest: "packages/grid-layout/package.json",
     forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/grid-layout", [
@@ -150,6 +171,7 @@ const manifestRules = [
     forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/workbook", [
       "@msheet/core",
       "@msheet/formula",
+      "@msheet/formula-language",
       "@msheet/grid-layout",
     ]),
     allowedExports: [".", "./package.json"],
@@ -159,6 +181,8 @@ const manifestRules = [
     manifest: "packages/session/package.json",
     forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/session", [
       "@msheet/core",
+      "@msheet/formula",
+      "@msheet/formula-language",
       "@msheet/workbook",
     ]),
     allowedExports: [".", "./package.json"],
@@ -203,6 +227,10 @@ for (const pack of formulaPackPackages) {
 }
 
 const importSurfaceRules = [
+  {
+    packageName: "@msheet/formula-language",
+    allowedSpecifiers: ["@msheet/formula-language"],
+  },
   {
     packageName: "@msheet/workbook",
     allowedSpecifiers: ["@msheet/workbook"],

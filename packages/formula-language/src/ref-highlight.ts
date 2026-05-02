@@ -2,7 +2,7 @@ import type { CellCoord } from "@msheet/core/types";
 import type { ASTNode } from "@msheet/formula/ast";
 import type { FormulaDialectOptions } from "@msheet/formula/dialect";
 import { tokenize } from "@msheet/formula/tokenizer";
-import { parse } from "../formula/parser";
+import { parse } from "./parser";
 import { TokenType, Token } from "@msheet/formula/tokens";
 import { letterToCol } from "@msheet/core/cell-address";
 

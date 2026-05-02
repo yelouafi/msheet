@@ -1,8 +1,8 @@
 import { coordToLabel } from "@msheet/core/cell-address";
 import type { CellCoord, NamedRange } from "@msheet/core/types";
 import { findNamedRangeForBounds } from "@msheet/core/named-ranges";
-import { getFormulaInputParts } from "../formula/input";
-import { serializeSheetName } from "../formula/sheet-names";
+import { getFormulaInputParts } from "./input";
+import { serializeSheetName } from "./sheet-names";
 
 export interface FormulaReferenceSpan {
   start: number;

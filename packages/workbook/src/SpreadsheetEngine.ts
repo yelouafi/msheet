@@ -54,14 +54,12 @@ import {
   normalizeDocumentCustomColors,
   rememberDocumentCustomColor,
 } from "@msheet/core/document-colors";
-import { renameSheetRefsInFormula } from "./formula/sheet-names";
-import {
-  isFormulaInput,
-} from "./formula/input";
 import {
   createFormulaFunctionRegistry,
   FormulaFunctionRegistry,
-} from "./formula/function-registry";
+  isFormulaInput,
+  renameSheetRefsInFormula,
+} from "@msheet/formula-language";
 import type { FormulaFunctionPack } from "@msheet/formula/function-pack";
 import {
   createBorderStyle,

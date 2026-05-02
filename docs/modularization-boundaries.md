@@ -13,11 +13,12 @@ source and `dependencies`, `peerDependencies`, and `optionalDependencies`.
 | Package family | Allowed runtime workspace dependencies |
 | --- | --- |
 | `@msheet/formula` | `@msheet/core` |
+| `@msheet/formula-language` | `@msheet/core`, `@msheet/formula` |
 | `@msheet/grid-layout` | `@msheet/core` |
 | `@msheet/formula-pack-*` | `@msheet/core`, `@msheet/formula` |
 | `@msheet/conditional-formatting` | `@msheet/core`, `@msheet/formula` |
-| `@msheet/workbook` | `@msheet/core`, `@msheet/formula`, `@msheet/grid-layout` |
-| `@msheet/session` | `@msheet/core`, `@msheet/workbook` |
+| `@msheet/workbook` | `@msheet/core`, `@msheet/formula`, `@msheet/formula-language`, `@msheet/grid-layout` |
+| `@msheet/session` | `@msheet/core`, `@msheet/formula`, `@msheet/formula-language`, `@msheet/workbook` |
 | `@msheet/interaction` | `@msheet/core`, `@msheet/session` |
 
 `@msheet/core` owns pure spreadsheet primitives that are useful below
@@ -36,27 +37,35 @@ window calculations. It is DOM-free and depends only on core primitives.
 Workbook re-exports grid-layout through its root facade for compatibility, but
 layout-only consumers should import `@msheet/grid-layout` directly.
 
+`@msheet/formula-language` owns DOM-free formula editor and language services:
+formula input parsing/localization, sheet-name reference rewriting, function
+catalog/signature lookup, autocomplete, signature help, reference highlighting,
+and reference text editing. Workbook re-exports formula-language through its
+root facade for compatibility, but app/session/editor consumers should import
+`@msheet/formula-language` directly.
+
 The checker also keeps these headless packages free of browser/UI runtime
 imports such as React, Zustand, DOM globals, and app package imports.
-Workbook, session, and interaction also expose and consume only package-root
-facades: `@msheet/workbook`, `@msheet/session`, and `@msheet/interaction`.
+Formula-language, workbook, session, and interaction also expose and consume
+only package-root facades: `@msheet/formula-language`, `@msheet/workbook`,
+`@msheet/session`, and `@msheet/interaction`.
 
 Inside `@msheet/workbook`, formula runtime integration and formula language
 services are kept separate. `src/formula` contains workbook formula runtime
-glue such as parsing/evaluation adapters, dependency analysis, input
-localization, sheet-name rewrites, and default function registry wiring.
-`src/formula-language` contains DOM-free editor/language helpers such as
-autocomplete, signature help, reference extraction, and reference text editing.
+glue such as evaluation adapters and dependency analysis. Formula language
+services live in `@msheet/formula-language`.
 Formula kernel primitives are imported from `@msheet/formula` directly rather
 than through workbook-local re-export shims.
 
 `@msheet/session` production source consumes workbook through
 `packages/session/src/workbook-boundary.ts`. That gateway makes the session to
 workbook contract visible and keeps new direct workbook imports from spreading
-through session workflow code. Session owns active sheet, selection, editing,
-clipboard mode, toolbar defaults, undo/redo history stacks, and timeline
-helpers; workbook only exposes document snapshot cloning/restoration primitives
-for those workflows.
+through session workflow code. Pure core/formula/formula-language helpers are
+imported directly. Session owns active sheet, selection, editing, clipboard
+mode, toolbar defaults, undo/redo history stacks, and timeline helpers;
+workbook exposes document runtime APIs such as engine mutation, clipboard,
+cell-source parsing/committed input, merges, autofill, and snapshot
+cloning/restoration for those workflows.
 
 `@msheet/engine` has been retired. Development-stage consumers should import
 the needed slices directly instead of going through a compatibility facade.

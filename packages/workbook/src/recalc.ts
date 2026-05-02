@@ -5,13 +5,13 @@ import { refreshCommittedCellInput } from "./cell-source";
 import type { ASTNode } from "@msheet/formula/ast";
 import {
   canonicalizeFormulaInput,
+  getFunctionDefinition,
   getFormulaExpression,
   normalizeFormulaInput,
-} from "./formula/input";
-import type { FormulaFunctionRegistry } from "./formula/function-registry";
-import { getFunctionDefinition } from "./formula/functions";
+  parse,
+  type FormulaFunctionRegistry,
+} from "@msheet/formula-language";
 import { tokenize } from "@msheet/formula/tokenizer";
-import { parse } from "./formula/parser";
 import { evaluate, EvalContext } from "./formula/evaluator";
 import { extractDependencies, topologicalSort } from "./formula/dependency-graph";
 import { mergeCellFormats } from "@msheet/core/cell-format";

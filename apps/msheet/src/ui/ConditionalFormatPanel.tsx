@@ -14,7 +14,7 @@ import {
   canonicalizeFormulaInput,
   getFormulaExpression,
   localizeFormulaInput,
-} from "@msheet/workbook";
+} from "@msheet/formula-language";
 import {
   resolveFormulaDialect,
   type FormulaDialectOptions,
@@ -27,12 +27,12 @@ import {
   startFormulaReferenceEdit,
   type FormulaReferenceEditState,
   type FormulaReferenceLabelContext,
-} from "@msheet/workbook";
+} from "@msheet/formula-language";
 import {
   extractFormulaRefs,
   REF_COLORS,
   type FormulaRef,
-} from "@msheet/workbook";
+} from "@msheet/formula-language";
 import type {
   CellCoord,
   CellFormat,

@@ -48,20 +48,18 @@ import {
   undo as undoHistory,
   redo as redoHistory,
 } from "./history";
-import { resolveFormulaDialect } from "./workbook-boundary";
-import { isFormulaInput } from "./workbook-boundary";
-import { resolveBooleanLiteral } from "./workbook-boundary";
-import {
-  renameSheetRefsInFormula,
-} from "./workbook-boundary";
+import { resolveFormulaDialect } from "@msheet/formula/dialect";
+import { resolveBooleanLiteral } from "@msheet/formula/localization";
 import {
   buildFormulaRangeReferenceLabel,
   buildFormulaReferenceLabel,
   createInactiveFormulaReferenceEditState,
   replaceFormulaReferenceEdit,
+  renameSheetRefsInFormula,
   startFormulaReferenceEdit,
   type FormulaReferenceEditState,
-} from "./workbook-boundary";
+  isFormulaInput,
+} from "@msheet/formula-language";
 import {
   DEFAULT_BORDER_COLOR,
   DEFAULT_BORDER_LINE_STYLE,
@@ -100,13 +98,11 @@ import {
   type TemporalInputKind,
 } from "@msheet/core/temporal";
 import {
-  doBoundsIntersect,
   getMergeBounds,
-  normalizeBounds,
   type MergeSelectionMode,
-  type RectBounds,
 } from "./workbook-boundary";
-import { formatCellDisplayValue } from "./workbook-boundary";
+import { doBoundsIntersect, normalizeBounds, type RectBounds } from "@msheet/core/bounds";
+import { formatCellDisplayValue } from "@msheet/formula/display-format";
 
 export type Direction = "up" | "down" | "left" | "right";
 

@@ -7,14 +7,14 @@ import { buildConditionalFormatEvaluationOptions } from "./conditional-format-ev
 import {
   getFormulaAutocomplete,
   type FormulaAutocompleteResult,
-} from "@msheet/workbook";
-import { getFormulaExpression } from "@msheet/workbook";
+} from "@msheet/formula-language";
+import { getFormulaExpression } from "@msheet/formula-language";
 import {
   getFormulaSignatureHelp,
   resolveFormulaSignatureOptionIndex,
   type FormulaSignatureHelpResult,
-} from "@msheet/workbook";
-import { extractFormulaRefs, FormulaRef } from "@msheet/workbook";
+} from "@msheet/formula-language";
+import { extractFormulaRefs, FormulaRef } from "@msheet/formula-language";
 import { normalizeNamedRangeKey } from "@msheet/core/named-ranges";
 import { isNumericValue, numericEquals } from "@msheet/core/numeric";
 import {

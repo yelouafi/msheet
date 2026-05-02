@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { extractDependencies, topologicalSort } from "../../dependency-graph";
 import { tokenize } from "@msheet/formula/tokenizer";
-import { parse } from "../../parser";
+import { parse } from "@msheet/formula-language";
 
 function deps(
   formula: string,

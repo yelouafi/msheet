@@ -39,13 +39,13 @@ import type { SpreadsheetSettings } from "@msheet/workbook";
 import {
   applyFormulaAutocompleteSuggestion,
   getFormulaAutocomplete,
-} from "@msheet/workbook";
-import type { FormulaRef } from "@msheet/workbook";
+  type FormulaRef,
+} from "@msheet/formula-language";
 import {
   applyFormulaSignatureOption,
   getFormulaSignatureHelp,
   resolveFormulaSignatureOptionIndex,
-} from "@msheet/workbook";
+} from "@msheet/formula-language";
 import { criterionForCell } from "@msheet/workbook";
 import { getSelectionBounds } from "@msheet/core/selection";
 import { areBoundsEqual, normalizeBounds, type RectBounds } from "@msheet/core/bounds";

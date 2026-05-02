@@ -19,13 +19,13 @@ import type {
   ConditionalFormatTextOperand,
   Worksheet,
 } from "@msheet/core/types";
-import type { FormulaFunctionRegistry } from "./formula/function-registry";
-import { parse } from "./formula/parser";
 import { tokenize } from "@msheet/formula/tokenizer";
 import {
   getFormulaExpression,
   normalizeFormulaInput,
-} from "./formula/input";
+  parse,
+  type FormulaFunctionRegistry,
+} from "@msheet/formula-language";
 import {
   cloneCellFormat,
   normalizeCellFormat,

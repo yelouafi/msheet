@@ -3,10 +3,10 @@ import {
   getLocalizedFunctionSignature,
   resolveLocalizedFunctionSignatureParameterIndex,
   type LocalizedFormulaFunctionSignature,
-} from "../formula/function-signatures";
-import type { FormulaFunctionResolutionOptions } from "../formula/function-registry";
-import { resolveFunctionDefinition } from "../formula/functions";
-import { getFormulaInputParts } from "../formula/input";
+} from "./function-signatures";
+import type { FormulaFunctionResolutionOptions } from "./function-registry";
+import { resolveFunctionDefinition } from "./functions";
+import { getFormulaInputParts } from "./input";
 import { tokenize } from "@msheet/formula/tokenizer";
 import { TokenType, type Token } from "@msheet/formula/tokens";
 

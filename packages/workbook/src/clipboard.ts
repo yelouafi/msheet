@@ -12,7 +12,7 @@ import type {
 import { cloneCellFormat } from "@msheet/core/cell-format";
 import { cloneConditionalFormatRules } from "./conditional-formatting";
 import { cloneBorderEdges } from "@msheet/core/borders";
-import { getFormulaInputParts } from "./formula/input";
+import { getFormulaInputParts } from "@msheet/formula-language";
 import { tokenize } from "@msheet/formula/tokenizer";
 import { TokenType } from "@msheet/formula/tokens";
 import { isNumericValue, numericToCanonicalString } from "@msheet/core/numeric";

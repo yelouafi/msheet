@@ -9,8 +9,7 @@ import {
   useFormulaSignatureHelp,
   useFormulaSignatureOptionIndex,
 } from "../store/selectors";
-import { getFormulaInputParts } from "@msheet/workbook";
-import type { FormulaRef } from "@msheet/workbook";
+import { getFormulaInputParts, type FormulaRef } from "@msheet/formula-language";
 import {
   getBoundsLayoutRect,
   type GridLayoutMetrics,

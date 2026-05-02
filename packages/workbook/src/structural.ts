@@ -25,7 +25,10 @@ import type {
   WorksheetFilterSort,
 } from "@msheet/core/types";
 import { cloneFilterCriterion, cloneWorksheetFilter } from "./filters";
-import { getFormulaInputParts } from "./formula/input";
+import {
+  getFormulaInputParts,
+  type FormulaFunctionRegistry,
+} from "@msheet/formula-language";
 import { tokenize } from "@msheet/formula/tokenizer";
 import { TokenType } from "@msheet/formula/tokens";
 import {
@@ -39,7 +42,6 @@ import {
   type BorderSide,
 } from "@msheet/core/borders";
 import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
-import type { FormulaFunctionRegistry } from "./formula/function-registry";
 import { parseInput } from "./recalc";
 
 export type StructuralEditAxis = "row" | "column";

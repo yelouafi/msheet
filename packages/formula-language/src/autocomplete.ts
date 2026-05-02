@@ -5,15 +5,15 @@ import { resolveFormulaLocale } from "@msheet/formula/formula-locale";
 import {
   formatLocalizedFunctionSignatureParameterList,
   getLocalizedFunctionSignature,
-} from "../formula/function-signatures";
-import { getFunctionLocaleEntry } from "../formula/function-locale-registry";
-import type { FormulaFunctionResolutionOptions } from "../formula/function-registry";
+} from "./function-signatures";
+import { getFunctionLocaleEntry } from "./function-locale-registry";
+import type { FormulaFunctionResolutionOptions } from "./function-registry";
 import {
   getFunctionDefinitions,
   getFunctionSearchNames,
   getLocalizedFunctionName,
-} from "../formula/functions";
-import { getFormulaInputParts } from "../formula/input";
+} from "./functions";
+import { getFormulaInputParts } from "./input";
 
 const IDENTIFIER_RE = /^[\p{L}_][\p{L}\p{N}_.]*$/u;
 const TOKEN_CHAR_RE = /[\p{L}\p{N}_.]/u;
