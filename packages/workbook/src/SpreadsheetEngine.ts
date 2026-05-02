@@ -43,13 +43,13 @@ import {
   normalizeSheetCellFormats,
 } from "@msheet/core/cell-format";
 import {
-  normalizeConditionalFormatRule as normalizeWorkbookConditionalFormatRule,
-  normalizeConditionalFormatRules as normalizeWorkbookConditionalFormatRules,
-  normalizeSheetConditionalFormats as normalizeWorkbookSheetConditionalFormats,
+  normalizeConditionalFormatRule,
+  normalizeConditionalFormatRules,
+  normalizeSheetConditionalFormats,
   type ConditionalFormatNormalizationOptions,
   type ConditionalFormatRuleInput,
   type ConditionalFormatStorageService,
-} from "./conditional-formatting";
+} from "@msheet/conditional-formatting";
 import {
   normalizeDocumentCustomColors,
   rememberDocumentCustomColor,
@@ -2341,7 +2341,7 @@ export class SpreadsheetEngine {
   ): ConditionalFormatRule | null {
     return this.conditionalFormatService
       ? this.conditionalFormatService.normalizeRule(input, fallbackPriority, options)
-      : normalizeWorkbookConditionalFormatRule(input, fallbackPriority, options);
+      : normalizeConditionalFormatRule(input, fallbackPriority, options);
   }
 
   private normalizeConditionalFormatRules(
@@ -2352,7 +2352,7 @@ export class SpreadsheetEngine {
   ): ConditionalFormatRule[] {
     return this.conditionalFormatService
       ? this.conditionalFormatService.normalizeRules(rules, options)
-      : normalizeWorkbookConditionalFormatRules(rules, options);
+      : normalizeConditionalFormatRules(rules, options);
   }
 
   private normalizeSheetConditionalFormats(
@@ -2365,7 +2365,7 @@ export class SpreadsheetEngine {
       this.conditionalFormatService.normalizeSheet(sheet, options);
       return;
     }
-    normalizeWorkbookSheetConditionalFormats(sheet, options);
+    normalizeSheetConditionalFormats(sheet, options);
   }
 
   private syncNextBorderWriteOrder(): void {

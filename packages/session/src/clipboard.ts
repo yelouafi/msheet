@@ -10,7 +10,7 @@ import type {
 import { cloneCellFormat } from "@msheet/core/cell-format";
 import { cloneBorderEdges } from "@msheet/core/borders";
 import { isNumericValue, numericToCanonicalString } from "@msheet/core/numeric";
-import { cloneConditionalFormatRules } from "./workbook-boundary";
+import { cloneConditionalFormatRules } from "@msheet/conditional-formatting";
 
 export const SPREADSHEET_CLIPBOARD_MIME = "application/x-msheet";
 export type SpreadsheetPasteSpecialMode =

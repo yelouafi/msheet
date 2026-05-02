@@ -13,7 +13,7 @@ import {
   cloneConditionalFormatRule,
   normalizeConditionalFormatFormulaInput,
   normalizeConditionalFormatRules,
-} from "./workbook-boundary";
+} from "@msheet/conditional-formatting";
 import { cellKey } from "@msheet/core/cell-address";
 import { cloneCellFormat, normalizeCellFormat } from "@msheet/core/cell-format";
 import { createSelection, getSelectionBounds, iterateSelection } from "@msheet/core/selection";

@@ -8,7 +8,6 @@ export type {
 } from "./SpreadsheetEngine";
 export type { SpreadsheetDocumentState } from "./document-state";
 export * from "./cell-source";
-export * from "./conditional-formatting";
 export * from "./config";
 export * from "./filters";
 export {

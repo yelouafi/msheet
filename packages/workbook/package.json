@@ -12,6 +12,7 @@
     "test": "vitest run src"
   },
   "dependencies": {
+    "@msheet/conditional-formatting": "1.0.0",
     "@msheet/core": "1.0.0",
     "@msheet/formula": "1.0.0",
     "@msheet/formula-language": "1.0.0",

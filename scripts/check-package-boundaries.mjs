@@ -106,6 +106,7 @@ const sourceRules = [
     name: "@msheet/workbook",
     root: "packages/workbook/src",
     forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/workbook", [
+      "@msheet/conditional-formatting",
       "@msheet/core",
       "@msheet/formula",
       "@msheet/formula-language",
@@ -117,6 +118,7 @@ const sourceRules = [
     name: "@msheet/session",
     root: "packages/session/src",
     forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/session", [
+      "@msheet/conditional-formatting",
       "@msheet/core",
       "@msheet/formula",
       "@msheet/formula-language",
@@ -170,6 +172,7 @@ const manifestRules = [
     name: "@msheet/workbook",
     manifest: "packages/workbook/package.json",
     forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/workbook", [
+      "@msheet/conditional-formatting",
       "@msheet/core",
       "@msheet/formula",
       "@msheet/formula-language",
@@ -181,6 +184,7 @@ const manifestRules = [
     name: "@msheet/session",
     manifest: "packages/session/package.json",
     forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/session", [
+      "@msheet/conditional-formatting",
       "@msheet/core",
       "@msheet/formula",
       "@msheet/formula-language",
@@ -265,6 +269,7 @@ const reexportSurfaceRules = [
       "@msheet/grid-layout",
       "./autofill",
       "./clipboard",
+      "./conditional-formatting",
       "./display-format",
       "./display-format-compiler",
       "./display-format-parser",

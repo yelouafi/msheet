@@ -1,7 +1,7 @@
 import type { SpreadsheetDocumentState } from "./document-state";
 import type { NamedRange, Worksheet } from "@msheet/core/types";
 import { cloneCellFormat } from "@msheet/core/cell-format";
-import { cloneConditionalFormatRules } from "./conditional-formatting";
+import { cloneConditionalFormatRules } from "@msheet/conditional-formatting";
 import { cloneWorksheetFilter } from "./filters";
 import { cloneBorderEdges } from "@msheet/core/borders";
 import { cloneNamedRanges } from "@msheet/core/named-ranges";

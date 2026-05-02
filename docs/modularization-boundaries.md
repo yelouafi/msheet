@@ -17,8 +17,8 @@ source and `dependencies`, `peerDependencies`, and `optionalDependencies`.
 | `@msheet/grid-layout` | `@msheet/core` |
 | `@msheet/formula-pack-*` | `@msheet/core`, `@msheet/formula` |
 | `@msheet/conditional-formatting` | `@msheet/core`, `@msheet/formula` |
-| `@msheet/workbook` | `@msheet/core`, `@msheet/formula`, `@msheet/formula-language`, `@msheet/grid-layout` |
-| `@msheet/session` | `@msheet/core`, `@msheet/formula`, `@msheet/formula-language`, `@msheet/workbook` |
+| `@msheet/workbook` | `@msheet/conditional-formatting`, `@msheet/core`, `@msheet/formula`, `@msheet/formula-language`, `@msheet/grid-layout` |
+| `@msheet/session` | `@msheet/conditional-formatting`, `@msheet/core`, `@msheet/formula`, `@msheet/formula-language`, `@msheet/workbook` |
 | `@msheet/interaction` | `@msheet/core`, `@msheet/session` |
 
 `@msheet/core` owns pure spreadsheet primitives that are useful below
@@ -42,6 +42,12 @@ reference text editing, and reference text transforms used by copy/fill/sort
 operations. App/session/editor consumers import
 `@msheet/formula-language` directly.
 
+`@msheet/conditional-formatting` owns conditional-format rule normalization,
+cloning, storage-service contracts, and evaluation/effective-format helpers.
+Workbook consumes it to normalize persisted document rules, while session/app
+consume it for clipboard payload cloning, rule-authoring workflows, and
+effective cell display.
+
 The checker also keeps these headless packages free of browser/UI runtime
 imports such as React, Zustand, DOM globals, and app package imports.
 Formula-language, workbook, session, and interaction also expose and consume
@@ -56,8 +62,9 @@ Formula kernel primitives are imported from `@msheet/formula` directly rather
 than through workbook-local re-export shims. The workbook root facade exposes
 workbook-owned document runtime APIs: engine construction/settings,
 cell-source parsing and committed input, recalc, filters, merge helpers,
-conditional-format normalization, document snapshots, and workbook config
-constants.
+document snapshots, and workbook config constants. Conditional-format rule
+semantics are imported from `@msheet/conditional-formatting` instead of being
+redeclared in workbook.
 
 `@msheet/session` production source consumes workbook through
 `packages/session/src/workbook-boundary.ts`. That gateway makes the session to

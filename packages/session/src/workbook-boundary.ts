@@ -11,13 +11,6 @@ export type {
 } from "@msheet/workbook";
 
 export {
-  cloneConditionalFormatRule,
-  cloneConditionalFormatRules,
-  normalizeConditionalFormatFormulaInput,
-  normalizeConditionalFormatRules,
-} from "@msheet/workbook";
-
-export {
   getMergeBounds,
 } from "@msheet/workbook";
 export type {

@@ -98,8 +98,28 @@ export interface ConditionalFormatEvaluationCache {
   averageValues: WeakMap<ConditionalFormatRule, number | null>;
 }
 
-interface ConditionalFormatNormalizationOptions {
+export interface ConditionalFormatNormalizationOptions {
   functionRegistry?: FormulaFunctionRegistry;
+}
+
+export interface ConditionalFormatStorageService {
+  normalizeFormulaInput(
+    formula: string,
+    options?: ConditionalFormatNormalizationOptions,
+  ): string | null;
+  normalizeRule(
+    input: ConditionalFormatRuleInput,
+    fallbackPriority?: number,
+    options?: ConditionalFormatNormalizationOptions,
+  ): ConditionalFormatRule | null;
+  normalizeRules(
+    rules: ConditionalFormatRule[] | undefined,
+    options?: ConditionalFormatNormalizationOptions,
+  ): ConditionalFormatRule[];
+  normalizeSheet(
+    sheet: Worksheet,
+    options?: ConditionalFormatNormalizationOptions,
+  ): void;
 }
 
 interface ConditionalFormatColorScaleStats {
@@ -1948,11 +1968,7 @@ export function getEffectiveCellData(
   };
 }
 
-export interface ConditionalFormatService {
-  normalizeFormulaInput: typeof normalizeConditionalFormatFormulaInput;
-  normalizeRule: typeof normalizeConditionalFormatRule;
-  normalizeRules: typeof normalizeConditionalFormatRules;
-  normalizeSheet: typeof normalizeSheetConditionalFormats;
+export interface ConditionalFormatService extends ConditionalFormatStorageService {
   createEvaluationCache: typeof createConditionalFormatEvaluationCache;
   evaluateRule: typeof evaluateConditionalFormatRule;
   getPatch: typeof getConditionalFormatPatch;

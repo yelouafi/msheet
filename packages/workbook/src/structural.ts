@@ -3,7 +3,7 @@ import {
   cloneConditionalFormatRule,
   cloneConditionalFormatRules,
   normalizeConditionalFormatRules,
-} from "./conditional-formatting";
+} from "@msheet/conditional-formatting";
 import { cellKey, colToLetter, letterToCol, parseKey } from "@msheet/core/cell-address";
 import { ErrorType } from "@msheet/core/errors";
 import type {
