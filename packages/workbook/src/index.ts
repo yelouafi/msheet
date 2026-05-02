@@ -5,11 +5,9 @@ export type {
   PersistedState,
   Listener,
   NamedRangeInput,
-  SpreadsheetPasteSpecialMode,
 } from "./SpreadsheetEngine";
 export type { SpreadsheetDocumentState } from "./document-state";
 export * from "./cell-source";
-export * from "./clipboard";
 export * from "./conditional-formatting";
 export * from "./config";
 export * from "./filters";

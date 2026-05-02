@@ -10,6 +10,19 @@ export {
   type AutofillPlan,
   type CellBounds,
 } from "./autofill";
+export {
+  SPREADSHEET_CLIPBOARD_MIME,
+  cellValueToClipboardText,
+  cloneClipboard,
+  cloneClipboardCell,
+  cloneClipboardPayload,
+  parseTSV,
+  stringifyTSV,
+  type SpreadsheetClipboard,
+  type SpreadsheetClipboardCell,
+  type SpreadsheetClipboardPayload,
+  type SpreadsheetPasteSpecialMode,
+} from "./clipboard";
 export type {
   HistoryEntry,
   HistoryState,

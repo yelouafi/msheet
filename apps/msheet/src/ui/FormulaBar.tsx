@@ -5,7 +5,7 @@ import {
   useFormulaSignatureOptionIndex,
 } from "../store/selectors";
 import { engine, useSpreadsheetStore } from "../store/spreadsheet-store";
-import { cellValueToClipboardText } from "@msheet/workbook";
+import { cellValueToClipboardText } from "@msheet/session";
 import { getLocalizedCellEditorInput } from "@msheet/workbook";
 import { coordToLabel, cellKey } from "@msheet/core/cell-address";
 import { resolveFormulaDialect } from "@msheet/formula/dialect";

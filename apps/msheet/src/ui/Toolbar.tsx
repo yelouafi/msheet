@@ -9,7 +9,7 @@ import {
   type SetStateAction,
 } from "react";
 import type { BorderLineStyle, CellData, CellWrapStyle } from "@msheet/core/types";
-import type { SpreadsheetPasteSpecialMode } from "@msheet/workbook";
+import type { SpreadsheetPasteSpecialMode } from "@msheet/session";
 import {
   MAX_CELL_FONT_SIZE,
   MIN_CELL_FONT_SIZE,

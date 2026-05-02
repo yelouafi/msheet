@@ -22,12 +22,14 @@ import {
   type PointerMode,
 } from "@msheet/interaction";
 import { SpreadsheetSession } from "@msheet/session";
-import type { HistoryEntry } from "@msheet/session";
+import type {
+  HistoryEntry,
+  SpreadsheetClipboard,
+  SpreadsheetClipboardPayload,
+  SpreadsheetPasteSpecialMode,
+} from "@msheet/session";
 import {
   SpreadsheetEngine,
-  type SpreadsheetClipboard,
-  type SpreadsheetClipboardPayload,
-  type SpreadsheetPasteSpecialMode,
   type PersistenceAdapter,
 } from "@msheet/workbook";
 import { STANDARD_CONDITIONAL_FORMAT_SERVICE } from "@msheet/conditional-formatting";

@@ -4,11 +4,10 @@ import {
   cloneClipboardPayload,
   parseTSV,
   stringifyTSV,
-  translateFormulaReferences,
   type SpreadsheetClipboard,
   type SpreadsheetClipboardPayload,
   type SpreadsheetPasteSpecialMode,
-} from "./workbook-boundary";
+} from "./clipboard";
 import { buildCommittedCellInput, getLocalizedCellEditorInput } from "./workbook-boundary";
 import {
   cloneConditionalFormatRule,
@@ -57,6 +56,7 @@ import {
   replaceFormulaReferenceEdit,
   renameSheetRefsInFormula,
   startFormulaReferenceEdit,
+  translateFormulaReferences,
   type FormulaReferenceEditState,
   isFormulaInput,
 } from "@msheet/formula-language";

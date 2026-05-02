@@ -38,7 +38,8 @@ consumers import `@msheet/grid-layout` directly.
 `@msheet/formula-language` owns DOM-free formula editor and language services:
 formula input parsing/localization, sheet-name reference rewriting, function
 catalog/signature lookup, autocomplete, signature help, reference highlighting,
-and reference text editing. App/session/editor consumers import
+reference text editing, and reference text transforms used by copy/fill/sort
+operations. App/session/editor consumers import
 `@msheet/formula-language` directly.
 
 The checker also keeps these headless packages free of browser/UI runtime
@@ -54,17 +55,18 @@ services live in `@msheet/formula-language`.
 Formula kernel primitives are imported from `@msheet/formula` directly rather
 than through workbook-local re-export shims. The workbook root facade exposes
 workbook-owned document runtime APIs: engine construction/settings,
-cell-source parsing and committed input, recalc, clipboard payloads, filters,
-merge helpers, conditional-format normalization, document snapshots, and
-workbook config constants.
+cell-source parsing and committed input, recalc, filters, merge helpers,
+conditional-format normalization, document snapshots, and workbook config
+constants.
 
 `@msheet/session` production source consumes workbook through
 `packages/session/src/workbook-boundary.ts`. That gateway makes the session to
 workbook contract visible and keeps new direct workbook imports from spreading
 through session workflow code. Pure core/formula/formula-language helpers are
 imported directly. Session owns active sheet, selection, editing, clipboard
-mode, toolbar defaults, undo/redo history stacks, and timeline helpers;
-workbook exposes document runtime APIs such as engine mutation, clipboard,
+mode and payload serialization, toolbar defaults, undo/redo history stacks,
+and timeline helpers;
+workbook exposes document runtime APIs such as engine mutation,
 cell-source parsing/committed input, merges, and snapshot cloning/restoration
 for those workflows. Session also owns user-input helpers such as autofill
 planning.

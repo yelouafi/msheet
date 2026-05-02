@@ -1,7 +1,11 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { buildConditionalFormatEvaluationOptions } from "../store/conditional-format-evaluation";
-import { getAutofillPlan, type AutofillPlan } from "@msheet/session";
+import {
+  SPREADSHEET_CLIPBOARD_MIME,
+  getAutofillPlan,
+  type AutofillPlan,
+} from "@msheet/session";
 import { BorderOverlay } from "./BorderOverlay";
 import { CellEditor } from "./CellEditor";
 import { ClipboardOverlay } from "./ClipboardOverlay";
@@ -22,7 +26,6 @@ import {
   MIN_ROW_HEIGHT,
   ROW_HEADER_WIDTH,
 } from "@msheet/workbook";
-import { SPREADSHEET_CLIPBOARD_MIME } from "@msheet/workbook";
 import { getEffectiveCellData } from "@msheet/conditional-formatting";
 import type { CellData, SelectionState, Worksheet } from "@msheet/core/types";
 import { getCellAtSheetPoint, type GridLayoutMetrics, type GridWindow } from "@msheet/grid-layout";

@@ -94,12 +94,7 @@ import {
 import type { FormulaLanguageSetting } from "@msheet/formula/formula-locale";
 import { normalizeFunctionLanguageSetting, resolveFormulaLocale } from "@msheet/formula/formula-locale";
 import type { WorksheetFilter, WorksheetFilterCriterion, WorksheetFilterSort } from "@msheet/core/types";
-export type {
-  SpreadsheetClipboard,
-  SpreadsheetClipboardPayload,
-  SpreadsheetPasteSpecialMode,
-} from "./clipboard";
-import { translateFormulaReferences } from "./clipboard";
+import { translateFormulaReferences } from "@msheet/formula-language";
 
 export interface PersistenceAdapter {
   load(): PersistedState | null;

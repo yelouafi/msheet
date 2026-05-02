@@ -263,6 +263,8 @@ const reexportSurfaceRules = [
       "@msheet/formula",
       "@msheet/formula-language",
       "@msheet/grid-layout",
+      "./autofill",
+      "./clipboard",
       "./display-format",
       "./display-format-compiler",
       "./display-format-parser",

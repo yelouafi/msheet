@@ -1,0 +1,163 @@
+import { SpreadsheetError } from "@msheet/core/errors";
+import type {
+  BorderEdge,
+  CellCoord,
+  CellFormat,
+  CellValue,
+  ConditionalFormatRule,
+  SelectionRange,
+} from "@msheet/core/types";
+import { cloneCellFormat } from "@msheet/core/cell-format";
+import { cloneBorderEdges } from "@msheet/core/borders";
+import { isNumericValue, numericToCanonicalString } from "@msheet/core/numeric";
+import { cloneConditionalFormatRules } from "./workbook-boundary";
+
+export const SPREADSHEET_CLIPBOARD_MIME = "application/x-msheet";
+export type SpreadsheetPasteSpecialMode =
+  | "values"
+  | "formats"
+  | "formula"
+  | "column-width";
+
+export interface SpreadsheetClipboardCell {
+  input: string;
+  format?: CellFormat;
+  valueText?: string;
+}
+
+export interface SpreadsheetClipboard {
+  cells: Record<string, SpreadsheetClipboardCell | null>;
+  borderEdges?: Record<string, BorderEdge>;
+  conditionalFormats?: ConditionalFormatRule[];
+  columnWidths?: Record<number, number | null>;
+  ranges?: SelectionRange[];
+  bounds: { topLeft: CellCoord; bottomRight: CellCoord };
+  sourceSheetId: string;
+}
+
+export interface SpreadsheetClipboardPayload {
+  clipboard: SpreadsheetClipboard;
+  clipboardMode: "copy" | "cut";
+}
+
+export function cloneClipboardCell(
+  cell: SpreadsheetClipboardCell | null,
+): SpreadsheetClipboardCell | null {
+  if (!cell) return null;
+  return {
+    input: cell.input,
+    format: cloneCellFormat(cell.format),
+    valueText: cell.valueText,
+  };
+}
+
+export function cloneClipboard(
+  clipboard: SpreadsheetClipboard,
+): SpreadsheetClipboard {
+  const cells: Record<string, SpreadsheetClipboardCell | null> = {};
+  for (const [key, cell] of Object.entries(clipboard.cells)) {
+    cells[key] = cloneClipboardCell(cell);
+  }
+  return {
+    cells,
+    borderEdges: cloneBorderEdges(clipboard.borderEdges),
+    conditionalFormats: cloneConditionalFormatRules(clipboard.conditionalFormats),
+    columnWidths: clipboard.columnWidths ? { ...clipboard.columnWidths } : undefined,
+    ranges: clipboard.ranges?.map((range) => ({
+      start: { ...range.start },
+      end: { ...range.end },
+    })),
+    bounds: {
+      topLeft: { ...clipboard.bounds.topLeft },
+      bottomRight: { ...clipboard.bounds.bottomRight },
+    },
+    sourceSheetId: clipboard.sourceSheetId,
+  };
+}
+
+export function cloneClipboardPayload(
+  payload: SpreadsheetClipboardPayload,
+): SpreadsheetClipboardPayload {
+  return {
+    clipboard: cloneClipboard(payload.clipboard),
+    clipboardMode: payload.clipboardMode,
+  };
+}
+
+function escapeTSVField(value: string): string {
+  if (/[\"\t\r\n]/.test(value)) {
+    return `"${value.replace(/"/g, "\"\"")}"`;
+  }
+  return value;
+}
+
+export function stringifyTSV(rows: string[][]): string {
+  return rows.map((row) => row.map(escapeTSVField).join("\t")).join("\n");
+}
+
+export function parseTSV(text: string): string[][] {
+  if (text === "") return [];
+
+  const rows: string[][] = [[]];
+  let current = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+
+    if (inQuotes) {
+      if (ch === "\"") {
+        if (i + 1 < text.length && text[i + 1] === "\"") {
+          current += "\"";
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        current += ch;
+      }
+      continue;
+    }
+
+    if (ch === "\"" && current === "") {
+      inQuotes = true;
+      continue;
+    }
+
+    if (ch === "\t") {
+      rows[rows.length - 1].push(current);
+      current = "";
+      continue;
+    }
+
+    if (ch === "\r" || ch === "\n") {
+      rows[rows.length - 1].push(current);
+      current = "";
+      if (ch === "\r" && i + 1 < text.length && text[i + 1] === "\n") {
+        i++;
+      }
+      rows.push([]);
+      continue;
+    }
+
+    current += ch;
+  }
+
+  rows[rows.length - 1].push(current);
+
+  const lastRow = rows[rows.length - 1];
+  if (lastRow.length === 1 && lastRow[0] === "" && /(?:\r?\n)$/.test(text)) {
+    rows.pop();
+  }
+
+  return rows;
+}
+
+export function cellValueToClipboardText(value: CellValue): string {
+  if (value === null) return "";
+  if (typeof value === "string") return value;
+  if (isNumericValue(value)) return numericToCanonicalString(value);
+  if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
+  if (value instanceof SpreadsheetError) return value.toString();
+  return "";
+}

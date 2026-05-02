@@ -6,6 +6,7 @@ export * from "./functions";
 export * from "./input";
 export * from "./parser";
 export * from "./ref-highlight";
+export * from "./reference-transform";
 export * from "./reference-editing";
 export * from "./sheet-names";
 export * from "./signature-help";
