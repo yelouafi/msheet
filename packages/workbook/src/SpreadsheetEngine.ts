@@ -131,6 +131,11 @@ export interface EngineOptions {
   formulaFunctionPacks?: readonly FormulaFunctionPack[];
 }
 
+export interface ParseCellInputOptions {
+  format?: CellFormat;
+  formulaMode?: "user" | "canonical";
+}
+
 export type { NamedRangeInput } from "@msheet/core/named-ranges";
 
 export type Listener = () => void;
@@ -392,6 +397,32 @@ export class SpreadsheetEngine {
       sheet.cells[key] = cell;
       this.syncFormulaPlanCell(document, sheetId, key);
     }, { dirtyFormulaRoots });
+  }
+
+  /**
+   * Builds parsed cell data using this workbook instance's runtime settings.
+   */
+  parseCellInput(input: string, options: ParseCellInputOptions = {}): CellData {
+    const cell: CellData = {
+      input,
+      value: null,
+    };
+    const format = cloneCellFormat(options.format);
+    if (format) {
+      cell.format = format;
+    }
+    parseInput(
+      cell,
+      this.numericBackend,
+      this.locale,
+      this.dateOrderPreference,
+      this.decimalSeparator,
+      this.thousandsSeparator,
+      this.functionLanguage,
+      options.formulaMode,
+      this.formulaFunctionRegistry,
+    );
+    return cell;
   }
 
   /**

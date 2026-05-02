@@ -5,10 +5,10 @@ export type {
   PersistedState,
   Listener,
   NamedRangeInput,
+  ParseCellInputOptions,
 } from "./SpreadsheetEngine";
 export type { SpreadsheetDocumentState } from "./document-state";
 export * from "./document-snapshot";
-export * from "./recalc";
 export {
   DEFAULT_SPREADSHEET_SETTINGS,
   normalizeCurrencySetting,

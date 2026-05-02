@@ -83,7 +83,6 @@ import {
   type BorderEdgeOwner,
   type BorderSide,
 } from "@msheet/core/borders";
-import { parseInput } from "./workbook-boundary";
 import type { SpreadsheetDocumentState } from "./workbook-boundary";
 import type { NumericBackend, NumericValue } from "@msheet/core/numeric";
 import {
@@ -282,14 +281,16 @@ function buildFormulaClipboardValueDisplay(
 
 function getFormulaValuePasteInput(
   srcCell: SpreadsheetClipboard["cells"][string],
-  numeric: NumericBackend,
-  locale: string | undefined,
-  dateOrderPreference: DateOrderPreference,
-  decimalSeparator: string,
-  thousandsSeparator: string,
-  functionLanguage: string | undefined,
-  functionRegistry: Parameters<typeof buildCommittedCellInput>[5],
+  engine: SpreadsheetEngine,
 ): string {
+  const locale = engine.getLocale();
+  const dateOrderPreference = engine.getDateOrderPreference();
+  const {
+    decimalSeparator,
+    thousandsSeparator,
+  } = engine.getSettings();
+  const functionLanguage = engine.getFunctionLanguage();
+  const functionRegistry = engine.getFormulaFunctionRegistry();
   const { displayText, fallback } = buildFormulaClipboardValueDisplay(
     srcCell,
     locale,
@@ -299,21 +300,7 @@ function getFormulaValuePasteInput(
     functionLanguage,
   );
 
-  const probe: CellData = {
-    input: displayText,
-    value: null,
-  };
-  parseInput(
-    probe,
-    numeric,
-    locale,
-    dateOrderPreference,
-    decimalSeparator,
-    thousandsSeparator,
-    functionLanguage,
-    undefined,
-    functionRegistry,
-  );
+  const probe = engine.parseCellInput(displayText);
   if (probe.source && probe.source.kind !== "text") {
     return probe.input;
   }
@@ -1176,26 +1163,7 @@ export class SpreadsheetSession {
             return;
           }
 
-          const nextCell: CellData = {
-            input,
-            value: null,
-          };
-          const nextFormat = cloneCellFormat(format);
-          if (nextFormat) {
-            nextCell.format = nextFormat;
-          }
-          parseInput(
-            nextCell,
-            this.engine.getNumericBackend(),
-            this.engine.getLocale(),
-            this.engine.getDateOrderPreference(),
-            this.engine.getSettings().decimalSeparator,
-            this.engine.getSettings().thousandsSeparator,
-            this.engine.getFunctionLanguage(),
-            undefined,
-            this.engine.getFormulaFunctionRegistry(),
-          );
-          sheet.cells[key] = nextCell;
+          sheet.cells[key] = this.engine.parseCellInput(input, { format });
         };
 
         const setCellFormatOnly = (
@@ -1282,13 +1250,7 @@ export class SpreadsheetSession {
               const input = isFormulaInput(srcCell.input)
                 ? getFormulaValuePasteInput(
                     srcCell,
-                    this.engine.getNumericBackend(),
-                    this.engine.getLocale(),
-                    this.engine.getDateOrderPreference(),
-                    this.engine.getSettings().decimalSeparator,
-                    this.engine.getSettings().thousandsSeparator,
-                    this.engine.getFunctionLanguage(),
-                    this.engine.getFormulaFunctionRegistry(),
+                    this.engine,
                   )
                 : srcCell.input;
               setCellInputWithFormat(dstKey, input, sheet.cells[dstKey]?.format);
@@ -1313,23 +1275,9 @@ export class SpreadsheetSession {
               clipboardMode === "copy"
                 ? translateFormulaReferences(srcCell.input, rowOffset, colOffset)
                 : srcCell.input;
-            const newCell: CellData = {
-              input,
-              value: null,
-              format: cloneCellFormat(srcCell.format),
-            };
-            parseInput(
-              newCell,
-              this.engine.getNumericBackend(),
-              this.engine.getLocale(),
-              this.engine.getDateOrderPreference(),
-              this.engine.getSettings().decimalSeparator,
-              this.engine.getSettings().thousandsSeparator,
-              this.engine.getFunctionLanguage(),
-              undefined,
-              this.engine.getFormulaFunctionRegistry(),
-            );
-            sheet.cells[dstKey] = newCell;
+            sheet.cells[dstKey] = this.engine.parseCellInput(input, {
+              format: srcCell.format,
+            });
           }
         }
       }, {
@@ -3291,22 +3239,7 @@ export class SpreadsheetSession {
               continue;
             }
 
-            const cell: CellData = {
-              input,
-              value: null,
-            };
-            parseInput(
-              cell,
-              this.engine.getNumericBackend(),
-              this.engine.getLocale(),
-              this.engine.getDateOrderPreference(),
-              this.engine.getSettings().decimalSeparator,
-              this.engine.getSettings().thousandsSeparator,
-              this.engine.getFunctionLanguage(),
-              undefined,
-              this.engine.getFormulaFunctionRegistry(),
-            );
-            sheet.cells[dstKey] = cell;
+            sheet.cells[dstKey] = this.engine.parseCellInput(input);
           }
         }
       }, { formulaPlan: "rebuild" });
@@ -3473,23 +3406,9 @@ export class SpreadsheetSession {
             const seriesInput = getSeriesInput({ row, col });
 
             if (seriesInput !== null) {
-              const cell: CellData = {
-                input: seriesInput,
-                value: null,
-                format: cloneCellFormat(srcCell?.format),
-              };
-              parseInput(
-                cell,
-                numeric,
-                this.engine.getLocale(),
-                this.engine.getDateOrderPreference(),
-                this.engine.getSettings().decimalSeparator,
-                this.engine.getSettings().thousandsSeparator,
-                this.engine.getFunctionLanguage(),
-                undefined,
-                this.engine.getFormulaFunctionRegistry(),
-              );
-              sheet.cells[dstKey] = cell;
+              sheet.cells[dstKey] = this.engine.parseCellInput(seriesInput, {
+                format: srcCell?.format,
+              });
               continue;
             }
 
@@ -3498,27 +3417,14 @@ export class SpreadsheetSession {
               continue;
             }
 
-            const cell: CellData = {
-              input: translateFormulaReferences(
+            sheet.cells[dstKey] = this.engine.parseCellInput(
+              translateFormulaReferences(
                 srcCell.input,
                 row - src.row,
                 col - src.col,
               ),
-              value: null,
-              format: cloneCellFormat(srcCell.format),
-            };
-            parseInput(
-              cell,
-              numeric,
-              this.engine.getLocale(),
-              this.engine.getDateOrderPreference(),
-              this.engine.getSettings().decimalSeparator,
-              this.engine.getSettings().thousandsSeparator,
-              this.engine.getFunctionLanguage(),
-              undefined,
-              this.engine.getFormulaFunctionRegistry(),
+              { format: srcCell.format },
             );
-            sheet.cells[dstKey] = cell;
           }
         }
       }, { formulaPlan: "rebuild" });

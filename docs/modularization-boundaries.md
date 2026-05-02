@@ -64,16 +64,17 @@ glue such as evaluation adapters and dependency analysis. Formula language
 services live in `@msheet/formula-language`.
 Formula kernel primitives are imported from `@msheet/formula` directly rather
 than through workbook-local re-export shims. The workbook root facade exposes
-workbook-owned document runtime APIs: engine construction/settings,
-recalc and document snapshots. Worksheet filter semantics are
-imported from `@msheet/core/worksheet-filters`; workbook owns the engine
-commands that apply, clear, reapply, and sort filter ranges. Merged-cell
-geometry helpers are imported from `@msheet/core/merges`; workbook owns the
-engine commands that merge and split ranges. Cell-source input reconstruction is imported from
-`@msheet/formula-language`. Conditional-format rule
-semantics are imported from `@msheet/conditional-formatting` instead of being
-redeclared in workbook. App-only toolbar option lists, including border menu
-options, live in the app UI layer instead of the workbook facade.
+workbook-owned document runtime APIs: engine construction/settings, document
+mutation/recalc, workbook-scoped input parsing, and document snapshots.
+Worksheet filter semantics are imported from
+`@msheet/core/worksheet-filters`; workbook owns the engine commands that apply,
+clear, reapply, and sort filter ranges. Merged-cell geometry helpers are
+imported from `@msheet/core/merges`; workbook owns the engine commands that
+merge and split ranges. Cell-source input reconstruction is imported from
+`@msheet/formula-language`. Conditional-format rule semantics are imported
+from `@msheet/conditional-formatting` instead of being redeclared in workbook.
+App-only toolbar option lists, including border menu options, live in the app
+UI layer instead of the workbook facade.
 
 `@msheet/session` production source consumes workbook through
 `packages/session/src/workbook-boundary.ts`. That gateway makes the session to
