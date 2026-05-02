@@ -14,10 +14,11 @@ import {
   normalizeConditionalFormatFormulaInput,
   normalizeConditionalFormatRules,
 } from "@msheet/conditional-formatting";
-import { cellKey, parseKey } from "@msheet/core/cell-address";
+import { cellKey, coordToLabel, parseKey } from "@msheet/core/cell-address";
 import { cloneCellFormat, normalizeCellFormat } from "@msheet/core/cell-format";
 import { createSelection, getSelectionBounds, iterateSelection } from "@msheet/core/selection";
 import { normalizeDocumentColor } from "@msheet/core/document-colors";
+import { findNamedRangeForBounds } from "@msheet/core/named-ranges";
 import type {
   BorderLineStyle,
   BorderStyle,
@@ -709,6 +710,80 @@ export class SpreadsheetSession {
    */
   formatCellValueForClipboard(value: CellValue): string {
     return cellValueToClipboardText(value);
+  }
+
+  /**
+   * Returns the active selection label used by the formula bar name box.
+   */
+  getSelectionLabel(): string {
+    if (this.state.selection.ranges.length !== 1) {
+      return coordToLabel(this.state.selection.activeCell);
+    }
+
+    const bounds = getSelectionBounds(this.state.selection);
+    const start = coordToLabel(bounds.topLeft);
+    const end = coordToLabel(bounds.bottomRight);
+    return start === end ? start : `${start}:${end}`;
+  }
+
+  /**
+   * Returns the name-box display label, preferring a named range that matches the selection.
+   */
+  getSelectionNameBoxLabel(): string {
+    if (this.state.selection.ranges.length !== 1) {
+      return this.getSelectionLabel();
+    }
+
+    const document = this.engine.getState();
+    const bounds = getSelectionBounds(this.state.selection);
+    const namedRange = findNamedRangeForBounds(
+      document.namedRanges,
+      this.state.activeSheetId,
+      bounds.topLeft,
+      bounds.bottomRight,
+    );
+
+    return namedRange?.name ?? this.getSelectionLabel();
+  }
+
+  /**
+   * Returns the formula argument separator for the current spreadsheet dialect.
+   */
+  getFormulaArgumentSeparator(): string {
+    return resolveFormulaDialect({
+      locale: this.engine.getLocale(),
+      decimalSeparator: this.engine.getSettings().decimalSeparator,
+    }).argumentSeparator;
+  }
+
+  /**
+   * Returns the value shown in the formula bar for the current edit or active cell.
+   */
+  getFormulaBarDisplayValue(): string {
+    if (this.state.editingCell) {
+      return this.state.editValue;
+    }
+
+    const { activeCell } = this.state.selection;
+    const cell = this.engine.getCellData(
+      this.state.activeSheetId,
+      activeCell.row,
+      activeCell.col,
+    );
+
+    if (cell?.input === "") {
+      return this.formatCellValueForClipboard(cell.value);
+    }
+
+    const settings = this.engine.getSettings();
+    return getLocalizedCellEditorInput(
+      cell,
+      this.engine.getLocale(),
+      settings.dateOrderPreference,
+      settings.decimalSeparator,
+      settings.functionLanguage,
+      this.engine.getFormulaFunctionRegistry(),
+    );
   }
 
   /**

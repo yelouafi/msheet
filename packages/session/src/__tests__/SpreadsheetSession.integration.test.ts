@@ -283,6 +283,33 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
   });
 
+  it("serves formula bar selection labels, name-box labels, and display values", () => {
+    const sheetId = activeSheetId(session);
+
+    expect(session.getSelectionLabel()).toBe("A1");
+    expect(session.getSelectionNameBoxLabel()).toBe("A1");
+
+    session.setSelection({ row: 1, col: 1 }, { row: 2, col: 2 });
+
+    expect(session.getSelectionLabel()).toBe("B2:C3");
+    expect(session.defineNamedRange("Block")).toBe(true);
+    expect(session.getSelectionNameBoxLabel()).toBe("Block");
+
+    engine.setCellInput(sheetId, 0, 0, "hello");
+    session.setActiveCell({ row: 0, col: 0 });
+    expect(session.getFormulaBarDisplayValue()).toBe("hello");
+
+    session.startEditing("draft");
+    expect(session.getFormulaBarDisplayValue()).toBe("draft");
+  });
+
+  it("serves the formula bar argument separator from the spreadsheet dialect", () => {
+    const localized = createHarness("fr-FR").session;
+
+    expect(createHarness("en-US").session.getFormulaArgumentSeparator()).toBe(",");
+    expect(localized.getFormulaArgumentSeparator()).toBe(";");
+  });
+
   it("tabs between cells when not editing", () => {
     session.tab();
     expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 1 });

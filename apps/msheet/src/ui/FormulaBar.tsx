@@ -1,47 +1,26 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   useFormulaAutocomplete,
   useFormulaSignatureHelp,
   useFormulaSignatureOptionIndex,
 } from "../store/selectors";
-import { engine, session, useSpreadsheetStore } from "../store/spreadsheet-store";
-import { getLocalizedCellEditorInput } from "@msheet/formula-language";
-import { coordToLabel, cellKey } from "@msheet/core/cell-address";
-import { resolveFormulaDialect } from "@msheet/formula/dialect";
-import { findNamedRangeForBounds } from "@msheet/core/named-ranges";
-import { getSelectionBounds } from "@msheet/core/selection";
+import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { FormulaAutocompleteMenu } from "./FormulaAutocompleteMenu";
 import { FormulaSignatureHelp } from "./FormulaSignatureHelp";
 import type { FormulaAutocompleteMenuPlacement } from "./FormulaAutocompleteMenu";
 
 const FORMULA_BAR_HEIGHT = 28;
 
-function formatSelectionLabel(
-  selection: ReturnType<typeof useSpreadsheetStore.getState>["selection"],
-): string {
-  if (selection.ranges.length !== 1) {
-    return coordToLabel(selection.activeCell);
-  }
-
-  const bounds = getSelectionBounds(selection);
-  const start = coordToLabel(bounds.topLeft);
-  const end = coordToLabel(bounds.bottomRight);
-  return start === end ? start : `${start}:${end}`;
-}
-
 export function FormulaBar() {
-  const selection = useSpreadsheetStore((s) => s.selection);
   const editingCell = useSpreadsheetStore((s) => s.editingCell);
   const editValue = useSpreadsheetStore((s) => s.editValue);
   const activeSheetId = useSpreadsheetStore((s) => s.activeSheetId);
   const editingSheetId = useSpreadsheetStore((s) => s.editingSheetId);
   const keyboardTarget = useSpreadsheetStore((s) => s.keyboardTarget);
-  const locale = useSpreadsheetStore((s) => s.locale);
-  const functionLanguage = useSpreadsheetStore((s) => s.functionLanguage);
   const displayLanguage = useSpreadsheetStore((s) => s.displayLanguage);
-  const dateOrderPreference = useSpreadsheetStore((s) => s.dateOrderPreference);
-  const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
-  const namedRanges = useSpreadsheetStore((s) => s.namedRanges);
+  const displayValue = useSpreadsheetStore((s) => s.getFormulaBarDisplayValue());
+  const nameBoxDisplay = useSpreadsheetStore((s) => s.getSelectionNameBoxLabel());
+  const argumentSeparator = useSpreadsheetStore((s) => s.getFormulaArgumentSeparator());
   const defineNamedRange = useSpreadsheetStore((s) => s.defineNamedRange);
   const selectNamedRange = useSpreadsheetStore((s) => s.selectNamedRange);
   const setEditValue = useSpreadsheetStore((s) => s.setEditValue);
@@ -56,10 +35,6 @@ export function FormulaBar() {
   const { result: formulaAutocomplete, activeIndex: activeFormulaAutocompleteIndex } = useFormulaAutocomplete();
   const formulaSignatureHelp = useFormulaSignatureHelp();
   const activeFormulaSignatureOptionIndex = useFormulaSignatureOptionIndex(formulaSignatureHelp);
-  const cellData = useSpreadsheetStore((s) => {
-    const sheet = s.sheets[s.activeSheetId];
-    return sheet?.cells[cellKey(s.selection.activeCell.row, s.selection.activeCell.col)];
-  });
 
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const lastKnownSelection = useRef({
@@ -72,39 +47,10 @@ export function FormulaBar() {
   const [isNameBoxFocused, setIsNameBoxFocused] = useState(false);
   const [isNameBoxInvalid, setIsNameBoxInvalid] = useState(false);
   const [nameBoxValue, setNameBoxValue] = useState(() =>
-    formatSelectionLabel(useSpreadsheetStore.getState().selection),
+    useSpreadsheetStore.getState().getSelectionNameBoxLabel(),
   );
 
   const isCrossSheet = editingCell && editingSheetId && activeSheetId !== editingSheetId;
-  const selectionLabel = useMemo(() => formatSelectionLabel(selection), [selection]);
-  const matchedNamedRange = useMemo(() => {
-    if (selection.ranges.length !== 1) return null;
-
-    const bounds = getSelectionBounds(selection);
-    return findNamedRangeForBounds(
-      namedRanges,
-      activeSheetId,
-      bounds.topLeft,
-      bounds.bottomRight,
-    ) ?? null;
-  }, [activeSheetId, namedRanges, selection]);
-  const nameBoxDisplay = matchedNamedRange?.name ?? selectionLabel;
-  const argumentSeparator = useMemo(
-    () => resolveFormulaDialect({ locale, decimalSeparator }).argumentSeparator,
-    [decimalSeparator, locale],
-  );
-  const displayValue = editingCell
-    ? editValue
-    : (cellData?.input !== ""
-      ? getLocalizedCellEditorInput(
-        cellData,
-        locale,
-        dateOrderPreference,
-        decimalSeparator,
-        functionLanguage,
-        engine.getFormulaFunctionRegistry(),
-      )
-      : session.formatCellValueForClipboard(cellData?.value ?? null));
   const isFormulaBarActive = typeof document !== "undefined" && document.activeElement === inputRef.current;
   const showSignatureHelp = keyboardTarget === "editor"
     && (isCrossSheet || isFormulaBarFocused || isFormulaBarActive);

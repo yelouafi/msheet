@@ -175,6 +175,10 @@ export interface SpreadsheetStore {
   focusGrid: () => void;
   focusEditor: (start?: number, end?: number) => void;
   insertText: (text: string) => void;
+  getSelectionLabel: () => string;
+  getSelectionNameBoxLabel: () => string;
+  getFormulaArgumentSeparator: () => string;
+  getFormulaBarDisplayValue: () => string;
   setFormulaAutocompleteIndex: (index: number) => void;
   setFormulaSignatureOptionIndex: (index: number) => void;
   applyFormulaAutocomplete: (index?: number) => boolean;
@@ -707,6 +711,10 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
       resetFormulaAssist();
       hideClipboardOverlay();
     },
+    getSelectionLabel: () => session.getSelectionLabel(),
+    getSelectionNameBoxLabel: () => session.getSelectionNameBoxLabel(),
+    getFormulaArgumentSeparator: () => session.getFormulaArgumentSeparator(),
+    getFormulaBarDisplayValue: () => session.getFormulaBarDisplayValue(),
     setFormulaAutocompleteIndex: (index) => {
       set({
         formulaAutocompleteIndex: Math.max(0, index),
