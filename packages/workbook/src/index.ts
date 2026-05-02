@@ -13,13 +13,7 @@ export type {
 export type { SpreadsheetDocumentState } from "./document-state";
 export type { DocumentSnapshot } from "./document-snapshot";
 export {
-  DEFAULT_SPREADSHEET_SETTINGS,
-  normalizeCurrencySetting,
-  normalizeLocaleSetting,
-  normalizeSeparatorSetting,
-  normalizeSpreadsheetSettings,
   resolveCurrencySymbol,
   resolveDefaultCurrencySymbol,
-  resolveDefaultSpreadsheetLocale,
   type SpreadsheetSettings,
 } from "./settings";
