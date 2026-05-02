@@ -89,8 +89,8 @@ stacks, timeline helpers, and selection-aware workflows such as named-range
 creation/selection, filter creation/application, and formula edit assistance
 such as autocomplete, signature help, signature options, and reference
 highlight extraction/segmentation. Session also owns active editor read models
-used by app chrome, such as formula-bar display text, name-box labels, and
-formula argument separators;
+used by app chrome, such as formula-bar display text, name-box labels, formula
+argument separators, and worksheet filter header/menu models;
 workbook exposes document runtime APIs such as cell/sheet writes, merges, and
 snapshot cloning/restoration
 for those workflows. The session root facade exposes `SpreadsheetSession` plus

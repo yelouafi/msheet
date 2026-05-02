@@ -22,6 +22,9 @@ import {
 } from "@msheet/interaction";
 import { SpreadsheetSession } from "@msheet/session";
 import type {
+  FilterCellDisplayResolver,
+  FilterHeaderMenuModel,
+  FilterHeaderModel,
   FormulaRef,
   SessionState,
   SpreadsheetClipboardPayload,
@@ -214,6 +217,16 @@ export interface SpreadsheetStore {
   showHiddenRows: () => void;
   hideColumns: () => void;
   showHiddenColumns: () => void;
+  getFilterHeaderModel: (
+    visibleColStart: number,
+    visibleColEnd: number,
+    resolveDisplayText: FilterCellDisplayResolver,
+  ) => FilterHeaderModel | null;
+  getFilterHeaderMenuModel: (
+    col: number,
+    resolveDisplayText: FilterCellDisplayResolver,
+    blanksLabel?: string,
+  ) => FilterHeaderMenuModel | null;
   canCreateRangeFilter: () => boolean;
   createRangeFilterFromSelection: () => boolean;
   canFilterBySelectedCellValue: () => boolean;
@@ -897,6 +910,10 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
       session.showHiddenColumns();
       hideClipboardOverlay();
     },
+    getFilterHeaderModel: (visibleColStart, visibleColEnd, resolveDisplayText) =>
+      session.getFilterHeaderModel(visibleColStart, visibleColEnd, resolveDisplayText),
+    getFilterHeaderMenuModel: (col, resolveDisplayText, blanksLabel) =>
+      session.getFilterHeaderMenuModel(col, resolveDisplayText, blanksLabel),
     canCreateRangeFilter: () => session.canCreateRangeFilter(),
     createRangeFilterFromSelection: () => {
       const created = session.createRangeFilterFromSelection();

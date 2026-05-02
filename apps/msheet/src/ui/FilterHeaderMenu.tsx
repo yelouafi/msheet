@@ -20,6 +20,11 @@ import type {
   WorksheetFilterSort,
   WorksheetFilterValue,
 } from "@msheet/core/types";
+import type {
+  FilterColumnValueType,
+  FilterHeaderColorOption,
+  FilterHeaderOption,
+} from "@msheet/session";
 import {
   getWorksheetFilterValueKey,
   getWorksheetFilterCriterionKey,
@@ -54,7 +59,6 @@ const MENU_OWNER_ID = "filter-header-menu";
 
 type DraftMode = "values" | "conditions" | "color";
 type ConditionRelation = "and" | "or";
-export type FilterColumnValueType = "text" | "number" | "date" | "boolean";
 type ConditionOperatorKey =
   | "chooseOne"
   | "equals"
@@ -104,19 +108,6 @@ interface FilterDraftState {
   secondCondition: ConditionDraft;
   selectedKeys: Set<string>;
   selectedFilterColorKey: string;
-}
-
-export interface FilterHeaderOption {
-  key: string;
-  label: string;
-  count: number;
-  criterion: WorksheetFilterCriterion;
-}
-
-export interface FilterHeaderColorOption {
-  key: string;
-  target: WorksheetColorTarget;
-  color: string;
 }
 
 interface FilterHeaderMenuProps {

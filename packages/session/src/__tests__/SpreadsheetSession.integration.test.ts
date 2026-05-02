@@ -6,6 +6,7 @@ import { cellKey } from "@msheet/core/cell-address";
 import { getEffectiveCellData } from "@msheet/conditional-formatting";
 import { getCellBorderStyle } from "@msheet/core/borders";
 import { normalizeBounds } from "@msheet/core/bounds";
+import type { CellData } from "@msheet/core/types";
 import { unwrapCellValue } from "./helpers/cell-values";
 
 function createHarness(
@@ -447,6 +448,57 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(session.clearFilterColumn(0)).toBe(true);
     expect(engine.getState().sheets[sheetId].filters?.criteria).toEqual({});
     expect(session.canClearRangeFilters()).toBe(true);
+  });
+
+  it("serves worksheet filter header and menu read models", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Status");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Open");
+    engine.setCellInput(sheetId, 1, 1, "30");
+    engine.setCellInput(sheetId, 2, 0, "Closed");
+    engine.setCellInput(sheetId, 2, 1, "10");
+    engine.setCellInput(sheetId, 3, 0, "Open");
+    engine.setCellInput(sheetId, 3, 1, "20");
+    engine.formatCells(sheetId, [{ row: 1, col: 0 }], { bgColor: "#34A853" });
+
+    expect(session.applyRangeFilter(
+      normalizeBounds({
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 1 },
+      }),
+      { 0: { type: "equals", value: "Open" } },
+    )).toBe(true);
+
+    const resolveDisplayText = (cell: CellData | undefined) => cell?.input ?? "";
+    expect(session.getFilterHeaderModel(0, 1, resolveDisplayText)).toEqual({
+      bounds: {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 3, col: 1 },
+      },
+      columns: [
+        { col: 0, headerLabel: "Status", filtered: true },
+        { col: 1, headerLabel: "Amount", filtered: false },
+      ],
+    });
+
+    const statusModel = session.getFilterHeaderMenuModel(0, resolveDisplayText, "(Blanks)");
+    expect(statusModel?.activeCriterion).toEqual({ type: "equals", value: "Open" });
+    expect(statusModel?.columnValueType).toBe("text");
+    expect(statusModel?.options.map((option) => ({
+      label: option.label,
+      count: option.count,
+      criterion: option.criterion,
+    }))).toEqual([
+      { label: "Closed", count: 1, criterion: { type: "equals", value: "Closed" } },
+      { label: "Open", count: 2, criterion: { type: "equals", value: "Open" } },
+    ]);
+    expect(statusModel?.filterColorOptions).toEqual([
+      { key: "bgColor:#34a853", target: "bgColor", color: "#34a853" },
+    ]);
+
+    expect(session.getFilterHeaderMenuModel(1, resolveDisplayText, "(Blanks)")?.columnValueType)
+      .toBe("number");
   });
 
   it("applies multi-select value-list filters through the engine model", () => {

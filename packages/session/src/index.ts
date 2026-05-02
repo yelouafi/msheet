@@ -1,6 +1,13 @@
 export {
   SpreadsheetSession,
   type Direction,
+  type FilterCellDisplayResolver,
+  type FilterColumnValueType,
+  type FilterHeaderColorOption,
+  type FilterHeaderColumnModel,
+  type FilterHeaderMenuModel,
+  type FilterHeaderModel,
+  type FilterHeaderOption,
   type FormulaAutocompleteResult,
   type FormulaRef,
   type FormulaRefTextSegment,

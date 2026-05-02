@@ -1,28 +1,15 @@
 import { memo, useEffect, useMemo, useState } from "react";
-import { cellKey, colToLetter } from "@msheet/core/cell-address";
-import type { CellData, Worksheet, WorksheetFilterCriterion } from "@msheet/core/types";
-import {
-  criterionForCell,
-  getCellColorValue,
-  getWorksheetFilterCriterionKey,
-} from "@msheet/core/worksheet-filters";
+import type { FilterCellDisplayResolver } from "@msheet/session";
 import { getCellLayoutRect, type GridLayoutMetrics, type GridWindow } from "@msheet/grid-layout";
-import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
-import { isNumericValue } from "@msheet/core/numeric";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { FilterIcon } from "./icons";
-import {
-  FilterHeaderMenu,
-  type FilterColumnValueType,
-  type FilterHeaderColorOption,
-  type FilterHeaderOption,
-} from "./FilterHeaderMenu";
+import { FilterHeaderMenu } from "./FilterHeaderMenu";
 import { useUiStrings } from "./ui-i18n";
 
 interface FilterHeaderOverlayProps {
   layout: GridLayoutMetrics;
   visibleWindow: GridWindow;
-  resolveDisplayText: (cell: CellData | undefined) => string;
+  resolveDisplayText: FilterCellDisplayResolver;
 }
 
 interface FilterHeaderMenuState {
@@ -33,192 +20,30 @@ interface FilterHeaderMenuState {
   trigger: HTMLButtonElement | null;
 }
 
-function sortFilterOptions(options: FilterHeaderOption[]): FilterHeaderOption[] {
-  const collator = new Intl.Collator(undefined, {
-    numeric: true,
-    sensitivity: "base",
-  });
-
-  return [...options].sort((left, right) => {
-    const leftBlank = left.criterion.type === "blank";
-    const rightBlank = right.criterion.type === "blank";
-    if (leftBlank !== rightBlank) {
-      return leftBlank ? 1 : -1;
-    }
-
-    return collator.compare(left.label, right.label);
-  });
-}
-
-function sortColorOptions(options: FilterHeaderColorOption[]): FilterHeaderColorOption[] {
-  return [...options].sort((left, right) => {
-    if (left.target !== right.target) {
-      return left.target === "bgColor" ? -1 : 1;
-    }
-    return (left.color ?? "").localeCompare(right.color ?? "");
-  });
-}
-
-function inferTypeFromCriterion(criterion: WorksheetFilterCriterion | undefined): FilterColumnValueType | null {
-  if (!criterion) return null;
-
-  switch (criterion.type) {
-    case "dateEquals":
-    case "dateNotEquals":
-    case "dateBefore":
-    case "dateOnOrBefore":
-    case "dateAfter":
-    case "dateOnOrAfter":
-      return "date";
-    case "greaterThan":
-    case "greaterThanOrEqual":
-    case "lessThan":
-    case "lessThanOrEqual":
-      return "number";
-    case "equals":
-    case "notEquals":
-      if (typeof criterion.value === "number") return "number";
-      if (typeof criterion.value === "boolean") return "boolean";
-      return "text";
-    case "oneOf": {
-      if (criterion.values.length === 0) return null;
-      const valueKinds = new Set(criterion.values.map((value) => typeof value));
-      if (valueKinds.size !== 1) return "text";
-      if (valueKinds.has("number")) return "number";
-      if (valueKinds.has("boolean")) return "boolean";
-      return "text";
-    }
-    case "compound": {
-      const childTypes = criterion.criteria
-        .map((child) => inferTypeFromCriterion(child))
-        .filter((value): value is FilterColumnValueType => value !== null);
-      if (childTypes.length === 0) return null;
-      if (childTypes.every((type) => type === "date")) return "date";
-      if (childTypes.every((type) => type === "number")) return "number";
-      if (childTypes.every((type) => type === "boolean")) return "boolean";
-      return "text";
-    }
-    case "blank":
-    case "nonBlank":
-    case "color":
-      return null;
-    case "beginsWith":
-    case "notBeginsWith":
-    case "endsWith":
-    case "notEndsWith":
-    case "contains":
-    case "notContains":
-      return "text";
-  }
-}
-
-function isNumericCellValue(cell: CellData | undefined): boolean {
-  const value = cell?.value ?? null;
-  return typeof value === "number" || isNumericValue(value);
-}
-
-function isDateCell(cell: CellData | undefined): boolean {
-  return (
-    cell?.source?.kind === "temporal"
-    && cell.source.temporalKind !== "time"
-    && isNumericCellValue(cell)
-  );
-}
-
-function inferColumnValueTypeFromCells(
-  sheet: Worksheet | undefined,
-  bounds: RectBounds | null,
-  col: number | undefined,
-): FilterColumnValueType | null {
-  if (!sheet || !bounds || col === undefined) return null;
-
-  let dateCount = 0;
-  let numberCount = 0;
-  let booleanCount = 0;
-  let textCount = 0;
-
-  for (let row = bounds.topLeft.row + 1; row <= bounds.bottomRight.row; row += 1) {
-    const cell = sheet.cells[cellKey(row, col)];
-    const value = cell?.value ?? null;
-    if (value === null || value === "") continue;
-
-    if (isDateCell(cell)) {
-      dateCount += 1;
-    } else if (typeof value === "boolean") {
-      booleanCount += 1;
-    } else if (isNumericCellValue(cell)) {
-      numberCount += 1;
-    } else {
-      textCount += 1;
-    }
-  }
-
-  if (dateCount > 0 && numberCount === 0 && booleanCount === 0 && textCount === 0) {
-    return "date";
-  }
-  if (numberCount > 0 && dateCount === 0 && booleanCount === 0 && textCount === 0) {
-    return "number";
-  }
-  if (booleanCount > 0 && dateCount === 0 && numberCount === 0 && textCount === 0) {
-    return "boolean";
-  }
-  return null;
-}
-
-function inferColumnValueType(
-  sheet: Worksheet | undefined,
-  bounds: RectBounds | null,
-  col: number | undefined,
-  options: FilterHeaderOption[],
-  activeCriterion: WorksheetFilterCriterion | undefined,
-): FilterColumnValueType {
-  const cellType = inferColumnValueTypeFromCells(sheet, bounds, col);
-  if (cellType) {
-    return cellType;
-  }
-
-  const criterionType = inferTypeFromCriterion(activeCriterion);
-  if (criterionType) {
-    return criterionType;
-  }
-
-  let numberCount = 0;
-  let booleanCount = 0;
-  let textCount = 0;
-
-  for (const option of options) {
-    if (option.criterion.type !== "equals") continue;
-    if (typeof option.criterion.value === "number") {
-      numberCount += option.count;
-    } else if (typeof option.criterion.value === "boolean") {
-      booleanCount += option.count;
-    } else {
-      textCount += option.count;
-    }
-  }
-
-  if (numberCount > 0 && textCount === 0 && booleanCount === 0) {
-    return "number";
-  }
-  if (booleanCount > 0 && textCount === 0 && numberCount === 0) {
-    return "boolean";
-  }
-  return "text";
-}
-
 export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
   layout,
   visibleWindow,
   resolveDisplayText,
 }: FilterHeaderOverlayProps) {
-  const sheet = useSpreadsheetStore((s) => s.sheets[s.activeSheetId]);
+  const activeSheet = useSpreadsheetStore((s) => s.sheets[s.activeSheetId]);
   const { t } = useUiStrings();
   const [menu, setMenu] = useState<FilterHeaderMenuState | null>(null);
+  const blanksLabel = t("filterMenu.blanks");
 
-  const filterBounds = useMemo(
-    () => (sheet?.filters ? normalizeBounds(sheet.filters.range) : null),
-    [sheet?.filters],
+  const filterHeaderModel = useMemo(
+    () => useSpreadsheetStore.getState().getFilterHeaderModel(
+      visibleWindow.colStart,
+      visibleWindow.colEnd,
+      resolveDisplayText,
+    ),
+    [
+      activeSheet,
+      resolveDisplayText,
+      visibleWindow.colEnd,
+      visibleWindow.colStart,
+    ],
   );
+  const filterBounds = filterHeaderModel?.bounds ?? null;
 
   useEffect(() => {
     if (!filterBounds) {
@@ -231,11 +56,9 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
   }, [filterBounds, menu]);
 
   const filterColumns = useMemo(() => {
-    if (!filterBounds) return [];
+    if (!filterHeaderModel) return [];
 
-    const startCol = Math.max(filterBounds.topLeft.col, visibleWindow.colStart);
-    const endCol = Math.min(filterBounds.bottomRight.col, visibleWindow.colEnd);
-    const entries: Array<{
+    return filterHeaderModel.columns.flatMap((column): Array<{
       col: number;
       left: number;
       top: number;
@@ -243,114 +66,37 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
       height: number;
       headerLabel: string;
       filtered: boolean;
-    }> = [];
+    }> => {
+      const rect = getCellLayoutRect(layout, {
+        row: filterHeaderModel.bounds.topLeft.row,
+        col: column.col,
+      });
+      if (!rect || rect.width <= 0 || rect.height <= 0) return [];
 
-    for (let col = startCol; col <= endCol; col += 1) {
-      const rect = getCellLayoutRect(layout, { row: filterBounds.topLeft.row, col });
-      if (!rect || rect.width <= 0 || rect.height <= 0) continue;
-
-      const headerCell = sheet?.cells[cellKey(filterBounds.topLeft.row, col)];
-      const headerLabel = resolveDisplayText(headerCell) || colToLetter(col);
-      entries.push({
-        col,
+      return [{
+        col: column.col,
         left: rect.left,
         top: rect.top,
         width: rect.width,
         height: rect.height,
-        headerLabel,
-        filtered: !!sheet?.filters?.criteria[col],
-      });
-    }
+        headerLabel: column.headerLabel,
+        filtered: column.filtered,
+      }];
+    });
+  }, [filterHeaderModel, layout]);
 
-    return entries;
-  }, [
-    filterBounds,
-    layout,
-    resolveDisplayText,
-    sheet?.cells,
-    sheet?.filters?.criteria,
-    visibleWindow.colEnd,
-    visibleWindow.colStart,
-  ]);
-
-  const menuOptions = useMemo(() => {
-    if (!sheet?.filters || !filterBounds || !menu) return [];
-
-    const optionsByKey = new Map<string, FilterHeaderOption>();
-    for (let row = filterBounds.topLeft.row + 1; row <= filterBounds.bottomRight.row; row += 1) {
-      const cell = sheet.cells[cellKey(row, menu.col)];
-      const criterion = criterionForCell(cell);
-      const key = getWorksheetFilterCriterionKey(criterion);
-      const existing = optionsByKey.get(key);
-      if (existing) {
-        existing.count += 1;
-        continue;
-      }
-
-      optionsByKey.set(key, {
-        key,
-        label: criterion.type === "blank"
-          ? t("filterMenu.blanks")
-          : resolveDisplayText(cell) || ("value" in criterion ? String(criterion.value) : t("filterMenu.blanks")),
-        count: 1,
-        criterion,
-      });
-    }
-
-    return sortFilterOptions([...optionsByKey.values()]);
-  }, [filterBounds, menu, resolveDisplayText, sheet?.cells, sheet?.filters, t]);
-
-  const activeCriterion = menu ? sheet?.filters?.criteria[menu.col] : undefined;
-  const activeSort = menu && sheet?.filters?.sort?.col === menu.col
-    ? sheet.filters.sort
-    : undefined;
-  const columnValueType = useMemo(
-    () => inferColumnValueType(sheet, filterBounds, menu?.col, menuOptions, activeCriterion),
-    [activeCriterion, filterBounds, menu?.col, menuOptions, sheet],
+  const menuModel = useMemo(
+    () => menu
+      ? useSpreadsheetStore.getState().getFilterHeaderMenuModel(
+          menu.col,
+          resolveDisplayText,
+          blanksLabel,
+        )
+      : null,
+    [activeSheet, blanksLabel, menu, resolveDisplayText],
   );
 
-  const menuColorOptions = useMemo(() => {
-    if (!sheet?.filters || !filterBounds || !menu) {
-      return [];
-    }
-
-    const optionsByKey = new Map<string, FilterHeaderColorOption>();
-
-    for (let row = filterBounds.topLeft.row + 1; row <= filterBounds.bottomRight.row; row += 1) {
-      const cell = sheet.cells[cellKey(row, menu.col)];
-      (["bgColor", "textColor"] as const).forEach((target) => {
-        const color = getCellColorValue(cell, target);
-        if (!color) return;
-        const key = `${target}:${color}`;
-        if (!optionsByKey.has(key)) {
-          optionsByKey.set(key, {
-            key,
-            target,
-            color,
-          });
-        }
-      });
-    }
-
-    if (activeCriterion?.type === "color") {
-      const color = activeCriterion.color?.toLowerCase();
-      if (!color) {
-        return sortColorOptions([...optionsByKey.values()]);
-      }
-      const key = `${activeCriterion.target}:${color}`;
-      if (!optionsByKey.has(key)) {
-        optionsByKey.set(key, {
-          key,
-          target: activeCriterion.target,
-          color,
-        });
-      }
-    }
-
-    return sortColorOptions([...optionsByKey.values()]);
-  }, [activeCriterion, filterBounds, menu, sheet?.cells, sheet?.filters]);
-
-  if (!filterBounds || !sheet?.filters) {
+  if (!filterHeaderModel) {
     return null;
   }
 
@@ -413,12 +159,12 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
           x={menu.x}
           y={menu.y}
           columnLabel={menu.columnLabel}
-          options={menuOptions}
-          sortColorOptions={menuColorOptions}
-          filterColorOptions={menuColorOptions}
-          columnValueType={columnValueType}
-          activeCriterion={activeCriterion}
-          activeSort={activeSort}
+          options={menuModel?.options ?? []}
+          sortColorOptions={menuModel?.sortColorOptions ?? []}
+          filterColorOptions={menuModel?.filterColorOptions ?? []}
+          columnValueType={menuModel?.columnValueType ?? "text"}
+          activeCriterion={menuModel?.activeCriterion}
+          activeSort={menuModel?.activeSort}
           onSortAscending={() => useSpreadsheetStore.getState().sortFilterRangeByColumn(menu.col, "asc")}
           onSortDescending={() => useSpreadsheetStore.getState().sortFilterRangeByColumn(menu.col, "desc")}
           onSortByColor={(target, color) => useSpreadsheetStore.getState().sortFilterRangeByColor(menu.col, target, color)}
