@@ -12,6 +12,8 @@ import { unwrapCellValue } from "./helpers/cell-values";
 function createHarness(
   locale?: string,
   dateOrderPreference?: "browser" | "dmy" | "mdy" | "ymd",
+  decimalSeparator?: string,
+  thousandsSeparator?: string,
 ) {
   const engine = new SpreadsheetEngine({
     persistence: null,
@@ -19,6 +21,8 @@ function createHarness(
     cols: 10,
     locale,
     dateOrderPreference,
+    decimalSeparator,
+    thousandsSeparator,
   });
   const session = new SpreadsheetSession(engine);
   return { engine, session };
@@ -499,6 +503,63 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
 
     expect(session.getFilterHeaderMenuModel(1, resolveDisplayText, "(Blanks)")?.columnValueType)
       .toBe("number");
+  });
+
+  it("builds worksheet filter menu drafts and criteria through session", () => {
+    ({ engine, session } = createHarness("fr-FR", "dmy", ",", "."));
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "1,5");
+    engine.setCellInput(sheetId, 2, 0, "3");
+    engine.setCellInput(sheetId, 3, 0, "12,5");
+
+    expect(session.applyRangeFilter(
+      normalizeBounds({
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 0 },
+      }),
+      {},
+    )).toBe(true);
+
+    const resolveDisplayText = (cell: CellData | undefined) => cell?.input ?? "";
+    const model = session.getFilterHeaderMenuModel(0, resolveDisplayText);
+    expect(model?.columnValueType).toBe("number");
+    expect(session.getFilterConditionOperators(model!.columnValueType)).toEqual([
+      "equals",
+      "notEquals",
+      "greaterThan",
+      "greaterThanOrEqual",
+      "lessThan",
+      "lessThanOrEqual",
+      "blank",
+      "nonBlank",
+    ]);
+    expect(session.filterConditionOperatorNeedsValue("blank")).toBe(false);
+    expect(session.getDefaultFilterConditionValueOperator(model!.columnValueType)).toBe("equals");
+
+    const initialDraft = session.getInitialFilterMenuDraftState(
+      model!.options,
+      model!.filterColorOptions,
+      model!.columnValueType,
+      model!.activeCriterion,
+    );
+    expect(initialDraft.mode).toBe("values");
+    expect(initialDraft.selectedKeys).toEqual(session.getDefaultFilterMenuSelectedKeys(model!.options));
+
+    const criterion = session.buildFilterMenuCriterion(
+      {
+        ...initialDraft,
+        mode: "conditions",
+        firstCondition: { operator: "greaterThan", value: "2,5" },
+        secondCondition: { operator: "chooseOne", value: "" },
+      },
+      model!.options,
+      model!.filterColorOptions,
+      model!.columnValueType,
+    );
+    expect(criterion).toEqual({ type: "greaterThan", value: 2.5 });
+    expect(session.isFilterConditionReady({ operator: "greaterThan", value: "2,5" })).toBe(true);
+    expect(session.areFilterCriteriaEqual(criterion, { type: "greaterThan", value: 2.5 })).toBe(true);
   });
 
   it("applies multi-select value-list filters through the engine model", () => {

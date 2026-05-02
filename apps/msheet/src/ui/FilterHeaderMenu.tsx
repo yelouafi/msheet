@@ -16,26 +16,19 @@ import {
 import type {
   WorksheetColorTarget,
   WorksheetFilterCriterion,
-  WorksheetFilterLeafCriterion,
   WorksheetFilterSort,
-  WorksheetFilterValue,
 } from "@msheet/core/types";
 import type {
   FilterColumnValueType,
   FilterHeaderColorOption,
   FilterHeaderOption,
+  FilterMenuConditionDraft,
+  FilterMenuConditionOperator,
+  FilterMenuConditionOperatorKey,
+  FilterMenuConditionRelation,
+  FilterMenuDraftInput,
+  FilterMenuMode,
 } from "@msheet/session";
-import {
-  getWorksheetFilterValueKey,
-  getWorksheetFilterCriterionKey,
-  worksheetFilterCriteriaEqual,
-} from "@msheet/core/worksheet-filters";
-import { resolveBooleanLiteral } from "@msheet/formula/localization";
-import {
-  formatTemporalInput,
-  parseTemporalInput,
-  type DateOrderPreference,
-} from "@msheet/core/temporal";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   CheckIcon,
@@ -57,59 +50,6 @@ const MENU_WIDTH = 320;
 const VIEWPORT_PADDING = 8;
 const MENU_OWNER_ID = "filter-header-menu";
 
-type DraftMode = "values" | "conditions" | "color";
-type ConditionRelation = "and" | "or";
-type ConditionOperatorKey =
-  | "chooseOne"
-  | "equals"
-  | "notEquals"
-  | "dateEquals"
-  | "dateNotEquals"
-  | "dateBefore"
-  | "dateOnOrBefore"
-  | "dateAfter"
-  | "dateOnOrAfter"
-  | "beginsWith"
-  | "notBeginsWith"
-  | "endsWith"
-  | "notEndsWith"
-  | "contains"
-  | "notContains"
-  | "blank"
-  | "nonBlank"
-  | "greaterThan"
-  | "greaterThanOrEqual"
-  | "lessThan"
-  | "lessThanOrEqual";
-type SupportedConditionOperator = Exclude<ConditionOperatorKey, "chooseOne">;
-type EmptyConditionOperator = Extract<ConditionOperatorKey, "blank" | "nonBlank">;
-type NumericConditionOperator = Extract<
-  ConditionOperatorKey,
-  "greaterThan" | "greaterThanOrEqual" | "lessThan" | "lessThanOrEqual"
->;
-type DateConditionOperator = Extract<
-  ConditionOperatorKey,
-  "dateEquals" | "dateNotEquals" | "dateBefore" | "dateOnOrBefore" | "dateAfter" | "dateOnOrAfter"
->;
-type TextualConditionOperator = Exclude<
-  SupportedConditionOperator,
-  EmptyConditionOperator | NumericConditionOperator | DateConditionOperator
->;
-
-interface ConditionDraft {
-  operator: ConditionOperatorKey;
-  value: string;
-}
-
-interface FilterDraftState {
-  mode: DraftMode;
-  relation: ConditionRelation;
-  firstCondition: ConditionDraft;
-  secondCondition: ConditionDraft;
-  selectedKeys: Set<string>;
-  selectedFilterColorKey: string;
-}
-
 interface FilterHeaderMenuProps {
   x: number;
   y: number;
@@ -129,107 +69,11 @@ interface FilterHeaderMenuProps {
   onReturnFocus?: () => void;
 }
 
-const EMPTY_CONDITION: ConditionDraft = { operator: "chooseOne", value: "" };
-const TEXT_CONDITION_OPERATORS: SupportedConditionOperator[] = [
-  "equals",
-  "notEquals",
-  "beginsWith",
-  "notBeginsWith",
-  "endsWith",
-  "notEndsWith",
-  "contains",
-  "notContains",
-  "blank",
-  "nonBlank",
-];
-const NUMBER_CONDITION_OPERATORS: SupportedConditionOperator[] = [
-  "equals",
-  "notEquals",
-  "greaterThan",
-  "greaterThanOrEqual",
-  "lessThan",
-  "lessThanOrEqual",
-  "blank",
-  "nonBlank",
-];
-const DATE_CONDITION_OPERATORS: SupportedConditionOperator[] = [
-  "dateEquals",
-  "dateNotEquals",
-  "dateAfter",
-  "dateOnOrAfter",
-  "dateBefore",
-  "dateOnOrBefore",
-  "blank",
-  "nonBlank",
-];
-const BOOLEAN_CONDITION_OPERATORS: SupportedConditionOperator[] = [
-  "equals",
-  "notEquals",
-  "blank",
-  "nonBlank",
-];
-const VALUELESS_CONDITION_OPERATORS = new Set<ConditionOperatorKey>(["blank", "nonBlank"]);
-const NUMERIC_CONDITION_OPERATORS = new Set<ConditionOperatorKey>([
-  "greaterThan",
-  "greaterThanOrEqual",
-  "lessThan",
-  "lessThanOrEqual",
-]);
-const DATE_CONDITION_OPERATOR_TYPES = new Set<ConditionOperatorKey>([
-  "dateEquals",
-  "dateNotEquals",
-  "dateBefore",
-  "dateOnOrBefore",
-  "dateAfter",
-  "dateOnOrAfter",
-]);
-const SUPPORTED_CONDITION_TYPES = new Set<ConditionOperatorKey>([
-  "equals",
-  "notEquals",
-  "dateEquals",
-  "dateNotEquals",
-  "dateBefore",
-  "dateOnOrBefore",
-  "dateAfter",
-  "dateOnOrAfter",
-  "beginsWith",
-  "notBeginsWith",
-  "endsWith",
-  "notEndsWith",
-  "contains",
-  "notContains",
-  "blank",
-  "nonBlank",
-  "greaterThan",
-  "greaterThanOrEqual",
-  "lessThan",
-  "lessThanOrEqual",
-]);
-
-function getConditionOperators(columnValueType: FilterColumnValueType): SupportedConditionOperator[] {
-  switch (columnValueType) {
-    case "number":
-      return NUMBER_CONDITION_OPERATORS;
-    case "date":
-      return DATE_CONDITION_OPERATORS;
-    case "boolean":
-      return BOOLEAN_CONDITION_OPERATORS;
-    default:
-      return TEXT_CONDITION_OPERATORS;
-  }
-}
-
-function conditionOperatorNeedsValue(operator: ConditionOperatorKey): boolean {
-  return operator !== "chooseOne" && !VALUELESS_CONDITION_OPERATORS.has(operator);
-}
-
-function getDefaultConditionValueOperator(columnValueType: FilterColumnValueType): SupportedConditionOperator {
-  return columnValueType === "date" ? "dateEquals" : "equals";
-}
+const EMPTY_CONDITION: FilterMenuConditionDraft = { operator: "chooseOne", value: "" };
 
 function getConditionOperatorLabel(
   t: ReturnType<typeof useUiStrings>["t"],
-  operator: SupportedConditionOperator,
+  operator: FilterMenuConditionOperator,
 ): string {
   switch (operator) {
     case "equals":
@@ -275,502 +119,12 @@ function getConditionOperatorLabel(
   }
 }
 
-function buildDefaultSelection(options: FilterHeaderOption[]): Set<string> {
-  return new Set(options.map((option) => option.key));
-}
-
-function getInitialSelection(
-  options: FilterHeaderOption[],
-  activeCriterion?: WorksheetFilterCriterion,
-): Set<string> {
-  if (!activeCriterion) return buildDefaultSelection(options);
-
-  switch (activeCriterion.type) {
-    case "blank":
-    case "equals":
-      return new Set(
-        options
-          .filter((option) => getWorksheetFilterCriterionKey(option.criterion) === getWorksheetFilterCriterionKey(activeCriterion))
-          .map((option) => option.key),
-      );
-    case "oneOf": {
-      const selectedKeys = new Set<string>();
-      if (activeCriterion.includeBlank) {
-        const blankKey = getWorksheetFilterCriterionKey({ type: "blank" });
-        for (const option of options) {
-          if (getWorksheetFilterCriterionKey(option.criterion) === blankKey) {
-            selectedKeys.add(option.key);
-          }
-        }
-      }
-
-      for (const value of activeCriterion.values) {
-        const equalsKey = getWorksheetFilterCriterionKey({ type: "equals", value });
-        for (const option of options) {
-          if (getWorksheetFilterCriterionKey(option.criterion) === equalsKey) {
-            selectedKeys.add(option.key);
-          }
-        }
-      }
-      return selectedKeys;
-    }
-    default:
-      return buildDefaultSelection(options);
-  }
-}
-
 function setsEqual(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
   if (left.size !== right.size) return false;
   for (const key of left) {
     if (!right.has(key)) return false;
   }
   return true;
-}
-
-function buildCriterionFromSelection(
-  options: FilterHeaderOption[],
-  selectedKeys: ReadonlySet<string>,
-): WorksheetFilterCriterion | null {
-  if (selectedKeys.size === 0 || selectedKeys.size === options.length) {
-    return null;
-  }
-
-  const selectedOptions = options.filter((option) => selectedKeys.has(option.key));
-  if (selectedOptions.length === 1) {
-    return selectedOptions[0]?.criterion ?? null;
-  }
-
-  const values: Array<string | number | boolean> = [];
-  let includeBlank = false;
-  for (const option of selectedOptions) {
-    if (option.criterion.type === "blank") {
-      includeBlank = true;
-      continue;
-    }
-    if (option.criterion.type === "equals") {
-      values.push(option.criterion.value);
-    }
-  }
-
-  return {
-    type: "oneOf",
-    values,
-    includeBlank: includeBlank || undefined,
-  };
-}
-
-function getInitialSelectedFilterColorKey(
-  options: FilterHeaderColorOption[],
-  activeCriterion?: WorksheetFilterCriterion,
-): string {
-  if (activeCriterion?.type !== "color") {
-    return "";
-  }
-
-  const activeKey = getWorksheetFilterCriterionKey(activeCriterion);
-  return options.find((option) => getWorksheetFilterCriterionKey({
-    type: "color",
-    target: option.target,
-    color: option.color,
-  }) === activeKey)?.key ?? "";
-}
-
-function buildCriterionFromSelectedColor(
-  options: FilterHeaderColorOption[],
-  selectedKey: string,
-): WorksheetFilterCriterion | null {
-  if (!selectedKey) return null;
-
-  const option = options.find((item) => item.key === selectedKey);
-  if (!option) return null;
-
-  return {
-    type: "color",
-    target: option.target,
-    color: option.color,
-  };
-}
-
-function isSupportedConditionCriterion(
-  criterion: WorksheetFilterCriterion,
-): criterion is Extract<
-  WorksheetFilterLeafCriterion,
-  { type: Exclude<ConditionOperatorKey, "chooseOne"> }
-> {
-  return SUPPORTED_CONDITION_TYPES.has(criterion.type as ConditionOperatorKey);
-}
-
-function dateOperatorFromNumericCriterion(
-  criterion: WorksheetFilterLeafCriterion,
-): DateConditionOperator | null {
-  switch (criterion.type) {
-    case "equals":
-      return typeof criterion.value === "number" ? "dateEquals" : null;
-    case "notEquals":
-      return typeof criterion.value === "number" ? "dateNotEquals" : null;
-    case "lessThan":
-      return "dateBefore";
-    case "lessThanOrEqual":
-      return "dateOnOrBefore";
-    case "greaterThan":
-      return "dateAfter";
-    case "greaterThanOrEqual":
-      return "dateOnOrAfter";
-    default:
-      return null;
-  }
-}
-
-function optionLabelForCriterionValue(
-  options: FilterHeaderOption[],
-  value: WorksheetFilterValue,
-): string | null {
-  const valueKey = getWorksheetFilterValueKey(value);
-  const option = options.find((item) =>
-    item.criterion.type === "equals"
-    && getWorksheetFilterValueKey(item.criterion.value) === valueKey);
-  return option?.label ?? null;
-}
-
-function formatConditionDraftValue(
-  criterion: WorksheetFilterLeafCriterion,
-  options: FilterHeaderOption[],
-  columnValueType: FilterColumnValueType,
-  locale: string,
-  dateOrderPreference: DateOrderPreference,
-): string {
-  if (!("value" in criterion)) return "";
-  if (columnValueType === "date" && typeof criterion.value === "number") {
-    return optionLabelForCriterionValue(options, criterion.value)
-      ?? formatTemporalInput(criterion.value, "date", locale, dateOrderPreference);
-  }
-  return String(criterion.value);
-}
-
-function draftFromCriterion(
-  criterion: WorksheetFilterCriterion | undefined,
-  options: FilterHeaderOption[],
-  columnValueType: FilterColumnValueType,
-  locale: string,
-  dateOrderPreference: DateOrderPreference,
-): ConditionDraft {
-  if (!criterion || !isSupportedConditionCriterion(criterion)) {
-    return { ...EMPTY_CONDITION };
-  }
-
-  const dateOperator = columnValueType === "date"
-    ? dateOperatorFromNumericCriterion(criterion)
-    : null;
-
-  return {
-    operator: dateOperator ?? criterion.type,
-    value: formatConditionDraftValue(
-      criterion,
-      options,
-      columnValueType,
-      locale,
-      dateOrderPreference,
-    ),
-  };
-}
-
-function getInitialDraftState(
-  options: FilterHeaderOption[],
-  filterColorOptions: FilterHeaderColorOption[],
-  columnValueType: FilterColumnValueType,
-  locale: string,
-  dateOrderPreference: DateOrderPreference,
-  activeCriterion?: WorksheetFilterCriterion,
-): FilterDraftState {
-  const selectedKeys = getInitialSelection(options, activeCriterion);
-  const selectedFilterColorKey = getInitialSelectedFilterColorKey(filterColorOptions, activeCriterion);
-
-  if (selectedFilterColorKey) {
-    return {
-      mode: "color",
-      relation: "and",
-      firstCondition: { ...EMPTY_CONDITION },
-      secondCondition: { ...EMPTY_CONDITION },
-      selectedKeys,
-      selectedFilterColorKey,
-    };
-  }
-
-  if (activeCriterion?.type === "compound") {
-    const firstCondition = draftFromCriterion(
-      activeCriterion.criteria[0],
-      options,
-      columnValueType,
-      locale,
-      dateOrderPreference,
-    );
-    const secondCondition = draftFromCriterion(
-      activeCriterion.criteria[1],
-      options,
-      columnValueType,
-      locale,
-      dateOrderPreference,
-    );
-    if (firstCondition.operator !== "chooseOne" && secondCondition.operator !== "chooseOne") {
-      return {
-        mode: "conditions",
-        relation: activeCriterion.operator,
-        firstCondition,
-        secondCondition,
-        selectedKeys,
-        selectedFilterColorKey: "",
-      };
-    }
-  }
-
-  if (
-    activeCriterion
-    && isSupportedConditionCriterion(activeCriterion)
-    && (activeCriterion.type !== "equals" || columnValueType === "date")
-  ) {
-    return {
-      mode: "conditions",
-      relation: "and",
-      firstCondition: draftFromCriterion(
-        activeCriterion,
-        options,
-        columnValueType,
-        locale,
-        dateOrderPreference,
-      ),
-      secondCondition: { ...EMPTY_CONDITION },
-      selectedKeys,
-      selectedFilterColorKey: "",
-    };
-  }
-
-  return {
-    mode: "values",
-    relation: "and",
-    firstCondition: { ...EMPTY_CONDITION },
-    secondCondition: { ...EMPTY_CONDITION },
-    selectedKeys,
-    selectedFilterColorKey: "",
-  };
-}
-
-function buildLeafCriterionFromCondition(
-  draft: ConditionDraft,
-  options: FilterHeaderOption[],
-  columnValueType: FilterColumnValueType,
-  locale: string,
-  dateOrderPreference: DateOrderPreference,
-  decimalSeparator: string,
-  thousandsSeparator: string,
-): WorksheetFilterLeafCriterion | null | undefined {
-  if (draft.operator === "chooseOne") return null;
-
-  if (!conditionOperatorNeedsValue(draft.operator)) {
-    return { type: draft.operator as EmptyConditionOperator };
-  }
-
-  const value = resolveConditionCriterionValue(
-    draft,
-    options,
-    columnValueType,
-    locale,
-    dateOrderPreference,
-    decimalSeparator,
-    thousandsSeparator,
-  );
-  if (value === undefined) return undefined;
-
-  if (DATE_CONDITION_OPERATOR_TYPES.has(draft.operator)) {
-    if (typeof value !== "number") {
-      return undefined;
-    }
-    return {
-      type: draft.operator as DateConditionOperator,
-      value,
-    };
-  }
-
-  if (NUMERIC_CONDITION_OPERATORS.has(draft.operator)) {
-    if (typeof value !== "number") {
-      return undefined;
-    }
-    return {
-      type: draft.operator as NumericConditionOperator,
-      value,
-    };
-  }
-
-  return {
-    type: draft.operator as TextualConditionOperator,
-    value,
-  };
-}
-
-function isConditionReady(draft: ConditionDraft): boolean {
-  return draft.operator !== "chooseOne" && (!conditionOperatorNeedsValue(draft.operator) || draft.value.trim() !== "");
-}
-
-function buildCriterionFromConditions(
-  firstCondition: ConditionDraft,
-  secondCondition: ConditionDraft,
-  relation: ConditionRelation,
-  options: FilterHeaderOption[],
-  columnValueType: FilterColumnValueType,
-  locale: string,
-  dateOrderPreference: DateOrderPreference,
-  decimalSeparator: string,
-  thousandsSeparator: string,
-): WorksheetFilterCriterion | null | undefined {
-  const first = buildLeafCriterionFromCondition(
-    firstCondition,
-    options,
-    columnValueType,
-    locale,
-    dateOrderPreference,
-    decimalSeparator,
-    thousandsSeparator,
-  );
-  const second = buildLeafCriterionFromCondition(
-    secondCondition,
-    options,
-    columnValueType,
-    locale,
-    dateOrderPreference,
-    decimalSeparator,
-    thousandsSeparator,
-  );
-
-  if (first === undefined) {
-    return undefined;
-  }
-  if (!first) {
-    return null;
-  }
-  if (second === undefined) {
-    return undefined;
-  }
-  if (!second) {
-    return first;
-  }
-
-  return {
-    type: "compound",
-    operator: relation,
-    criteria: [first, second],
-  };
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function parseLocalizedNumber(
-  rawValue: string,
-  decimalSeparator: string,
-  thousandsSeparator: string,
-): number | null {
-  let normalized = rawValue.trim().replace(/\u2212/g, "-");
-  if (!normalized) return null;
-
-  if (thousandsSeparator) {
-    const thousandsPattern = /\s/.test(thousandsSeparator)
-      ? /\s+/g
-      : new RegExp(escapeRegExp(thousandsSeparator), "g");
-    normalized = normalized.replace(thousandsPattern, "");
-  } else {
-    normalized = normalized.replace(/[\u00a0\u202f]/g, "");
-  }
-
-  if (decimalSeparator && decimalSeparator !== ".") {
-    const decimalParts = normalized.split(decimalSeparator);
-    if (decimalParts.length > 2) {
-      return null;
-    }
-    normalized = decimalParts.join(".");
-  }
-
-  if (!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(normalized)) {
-    return null;
-  }
-
-  const parsed = Number(normalized);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-function getExactMatchCriterionValue(
-  options: FilterHeaderOption[],
-  rawValue: string,
-): WorksheetFilterValue | undefined {
-  const trimmed = rawValue.trim();
-  if (!trimmed) return undefined;
-
-  const exactMatches = options.filter((option) =>
-    option.criterion.type === "equals" && option.label.trim() === trimmed);
-  if (exactMatches.length === 1 && exactMatches[0]?.criterion.type === "equals") {
-    return exactMatches[0].criterion.value;
-  }
-
-  const caseInsensitiveMatches = options.filter((option) =>
-    option.criterion.type === "equals" && option.label.trim().toLowerCase() === trimmed.toLowerCase());
-  if (caseInsensitiveMatches.length === 1 && caseInsensitiveMatches[0]?.criterion.type === "equals") {
-    return caseInsensitiveMatches[0].criterion.value;
-  }
-
-  return undefined;
-}
-
-function resolveConditionCriterionValue(
-  draft: ConditionDraft,
-  options: FilterHeaderOption[],
-  columnValueType: FilterColumnValueType,
-  locale: string,
-  dateOrderPreference: DateOrderPreference,
-  decimalSeparator: string,
-  thousandsSeparator: string,
-): WorksheetFilterValue | undefined {
-  const rawValue = draft.value.trim();
-  if (rawValue === "") {
-    return undefined;
-  }
-
-  const exactMatchValue = getExactMatchCriterionValue(options, rawValue);
-  if (DATE_CONDITION_OPERATOR_TYPES.has(draft.operator)) {
-    if (typeof exactMatchValue === "number") {
-      return exactMatchValue;
-    }
-    const temporal = parseTemporalInput(rawValue, locale, dateOrderPreference);
-    return temporal && temporal.kind !== "time"
-      ? temporal.serialNumber
-      : undefined;
-  }
-
-  if (NUMERIC_CONDITION_OPERATORS.has(draft.operator)) {
-    if (typeof exactMatchValue === "number") {
-      return exactMatchValue;
-    }
-    return parseLocalizedNumber(rawValue, decimalSeparator, thousandsSeparator) ?? undefined;
-  }
-
-  if (draft.operator === "equals" || draft.operator === "notEquals") {
-    if (exactMatchValue !== undefined) {
-      return exactMatchValue;
-    }
-    if (columnValueType === "number") {
-      return parseLocalizedNumber(rawValue, decimalSeparator, thousandsSeparator) ?? undefined;
-    }
-    if (columnValueType === "boolean") {
-      return resolveBooleanLiteral(rawValue) ?? undefined;
-    }
-  }
-
-  return rawValue;
-}
-
-function criteriaEqualish(
-  left: WorksheetFilterCriterion | null | undefined,
-  right: WorksheetFilterCriterion | null | undefined,
-): boolean {
-  return worksheetFilterCriteriaEqual(left ?? undefined, right ?? undefined);
 }
 
 function fieldBaseClasses(disabled?: boolean): string {
@@ -998,40 +352,43 @@ export function FilterHeaderMenu({
   onReturnFocus,
 }: FilterHeaderMenuProps) {
   const { t } = useUiStrings();
-  const locale = useSpreadsheetStore((s) => s.locale);
-  const dateOrderPreference = useSpreadsheetStore((s) => s.dateOrderPreference);
-  const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
-  const thousandsSeparator = useSpreadsheetStore((s) => s.thousandsSeparator);
+  const filterMenuSettingsKey = useSpreadsheetStore((s) => [
+    s.locale,
+    s.dateOrderPreference,
+    s.decimalSeparator,
+    s.thousandsSeparator,
+  ].join("|"));
   const rootRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const selectAllRef = useRef<HTMLInputElement>(null);
   const valueListId = useId();
   const initialDraftState = useMemo(
-    () => getInitialDraftState(
+    () => useSpreadsheetStore.getState().getInitialFilterMenuDraftState(
       options,
       filterColorOptions,
       columnValueType,
-      locale,
-      dateOrderPreference,
       activeCriterion,
     ),
-    [activeCriterion, columnValueType, dateOrderPreference, filterColorOptions, locale, options],
+    [activeCriterion, columnValueType, filterColorOptions, filterMenuSettingsKey, options],
   );
   const [position, setPosition] = useState({ left: x, top: y });
   const [search, setSearch] = useState("");
   const [autoApply, setAutoApply] = useState(true);
-  const [mode, setMode] = useState<DraftMode>(initialDraftState.mode);
-  const [relation, setRelation] = useState<ConditionRelation>(initialDraftState.relation);
+  const [mode, setMode] = useState<FilterMenuMode>(initialDraftState.mode);
+  const [relation, setRelation] = useState<FilterMenuConditionRelation>(initialDraftState.relation);
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set(initialDraftState.selectedKeys));
-  const [firstCondition, setFirstCondition] = useState<ConditionDraft>(initialDraftState.firstCondition);
-  const [secondCondition, setSecondCondition] = useState<ConditionDraft>(initialDraftState.secondCondition);
+  const [firstCondition, setFirstCondition] = useState<FilterMenuConditionDraft>(initialDraftState.firstCondition);
+  const [secondCondition, setSecondCondition] = useState<FilterMenuConditionDraft>(initialDraftState.secondCondition);
   const [selectedFilterColorKey, setSelectedFilterColorKey] = useState(initialDraftState.selectedFilterColorKey);
   const [menuDismissTick, setMenuDismissTick] = useState(0);
   const deferredSearch = useDeferredValue(search.trim().toLowerCase());
-  const conditionOperators = useMemo(() => getConditionOperators(columnValueType), [columnValueType]);
-  const firstConditionReady = isConditionReady(firstCondition);
-  const firstConditionNeedsValue = conditionOperatorNeedsValue(firstCondition.operator);
-  const secondConditionNeedsValue = conditionOperatorNeedsValue(secondCondition.operator);
+  const conditionOperators = useMemo(
+    () => useSpreadsheetStore.getState().getFilterConditionOperators(columnValueType),
+    [columnValueType],
+  );
+  const firstConditionReady = useSpreadsheetStore.getState().isFilterConditionReady(firstCondition);
+  const firstConditionNeedsValue = useSpreadsheetStore.getState().filterConditionOperatorNeedsValue(firstCondition.operator);
+  const secondConditionNeedsValue = useSpreadsheetStore.getState().filterConditionOperatorNeedsValue(secondCondition.operator);
 
   const closeAndRestoreFocus = useCallback(() => {
     onClose();
@@ -1139,40 +496,31 @@ export function FilterHeaderMenu({
     return options.filter((option) => option.label.toLowerCase().includes(deferredSearch));
   }, [deferredSearch, options]);
 
-  const draftCriterion = useMemo(() => (
-    mode === "values"
-      ? buildCriterionFromSelection(options, selectedKeys)
-      : mode === "conditions"
-        ? buildCriterionFromConditions(
-            firstCondition,
-            secondCondition,
-            relation,
-            options,
-            columnValueType,
-            locale,
-            dateOrderPreference,
-            decimalSeparator,
-            thousandsSeparator,
-          )
-        : buildCriterionFromSelectedColor(filterColorOptions, selectedFilterColorKey)
-  ), [
-    columnValueType,
-    dateOrderPreference,
-    decimalSeparator,
-    filterColorOptions,
-    firstCondition,
-    locale,
+  const draftInput = useMemo<FilterMenuDraftInput>(() => ({
     mode,
-    options,
     relation,
+    firstCondition,
     secondCondition,
-    selectedFilterColorKey,
     selectedKeys,
-    thousandsSeparator,
-  ]);
+    selectedFilterColorKey,
+  }), [firstCondition, mode, relation, secondCondition, selectedFilterColorKey, selectedKeys]);
+
+  const draftCriterion = useMemo(
+    () => useSpreadsheetStore.getState().buildFilterMenuCriterion(
+      draftInput,
+      options,
+      filterColorOptions,
+      columnValueType,
+    ),
+    [columnValueType, draftInput, filterColorOptions, filterMenuSettingsKey, options],
+  );
 
   useEffect(() => {
-    if (!autoApply || draftCriterion === undefined || criteriaEqualish(draftCriterion, activeCriterion)) {
+    if (
+      !autoApply
+      || draftCriterion === undefined
+      || useSpreadsheetStore.getState().areFilterCriteriaEqual(draftCriterion, activeCriterion)
+    ) {
       return;
     }
     onApplyCriterion(draftCriterion ?? null);
@@ -1232,14 +580,18 @@ export function FilterHeaderMenu({
     || selectedFilterColorKey !== initialDraftState.selectedFilterColorKey
   );
 
-  const canApply = !autoApply && draftCriterion !== undefined && !criteriaEqualish(draftCriterion, activeCriterion);
+  const canApply = (
+    !autoApply
+    && draftCriterion !== undefined
+    && !useSpreadsheetStore.getState().areFilterCriteriaEqual(draftCriterion, activeCriterion)
+  );
   const canClear = Boolean(activeCriterion) || isUiDirty;
   const selectionSummary = t("filterMenu.selectionSummary", {
     selected: selectedKeys.size,
     total: options.length,
   });
 
-  function resetConditionDrafts(nextRelation: ConditionRelation = "and") {
+  function resetConditionDrafts(nextRelation: FilterMenuConditionRelation = "and") {
     setRelation(nextRelation);
     setFirstCondition({ ...EMPTY_CONDITION });
     setSecondCondition({ ...EMPTY_CONDITION });
@@ -1253,18 +605,18 @@ export function FilterHeaderMenu({
 
   function switchToConditionsMode() {
     setMode("conditions");
-    setSelectedKeys(buildDefaultSelection(options));
+    setSelectedKeys(useSpreadsheetStore.getState().getDefaultFilterMenuSelectedKeys(options));
     setSelectedFilterColorKey("");
   }
 
   function switchToColorMode(nextSelectedFilterColorKey: string) {
     setMode("color");
     resetConditionDrafts();
-    setSelectedKeys(buildDefaultSelection(options));
+    setSelectedKeys(useSpreadsheetStore.getState().getDefaultFilterMenuSelectedKeys(options));
     setSelectedFilterColorKey(nextSelectedFilterColorKey);
   }
 
-  function updateCondition(index: 0 | 1, nextDraft: ConditionDraft) {
+  function updateCondition(index: 0 | 1, nextDraft: FilterMenuConditionDraft) {
     switchToConditionsMode();
     if (index === 0) {
       setFirstCondition(nextDraft);
@@ -1566,10 +918,12 @@ export function FilterHeaderMenu({
               aria-label={t("filterMenu.operatorLabel", { label: columnLabel })}
               value={firstCondition.operator}
               onChange={(event) => {
-                const nextOperator = event.target.value as ConditionOperatorKey;
+                const nextOperator = event.target.value as FilterMenuConditionOperatorKey;
                 updateCondition(0, {
                   operator: nextOperator,
-                  value: conditionOperatorNeedsValue(nextOperator) ? firstCondition.value : "",
+                  value: useSpreadsheetStore.getState().filterConditionOperatorNeedsValue(nextOperator)
+                    ? firstCondition.value
+                    : "",
                 });
               }}
             >
@@ -1594,7 +948,7 @@ export function FilterHeaderMenu({
               onChange={(event) => {
                 updateCondition(0, {
                   operator: firstCondition.operator === "chooseOne"
-                    ? getDefaultConditionValueOperator(columnValueType)
+                    ? useSpreadsheetStore.getState().getDefaultFilterConditionValueOperator(columnValueType)
                     : firstCondition.operator,
                   value: event.target.value,
                 });
@@ -1641,10 +995,12 @@ export function FilterHeaderMenu({
                   aria-label={t("filterMenu.operatorLabel", { label: columnLabel })}
                   value={secondCondition.operator}
                   onChange={(event) => {
-                    const nextOperator = event.target.value as ConditionOperatorKey;
+                    const nextOperator = event.target.value as FilterMenuConditionOperatorKey;
                     updateCondition(1, {
                       operator: nextOperator,
-                      value: conditionOperatorNeedsValue(nextOperator) ? secondCondition.value : "",
+                      value: useSpreadsheetStore.getState().filterConditionOperatorNeedsValue(nextOperator)
+                        ? secondCondition.value
+                        : "",
                     });
                   }}
                 >
@@ -1669,7 +1025,7 @@ export function FilterHeaderMenu({
                   onChange={(event) => {
                     updateCondition(1, {
                       operator: secondCondition.operator === "chooseOne"
-                        ? getDefaultConditionValueOperator(columnValueType)
+                        ? useSpreadsheetStore.getState().getDefaultFilterConditionValueOperator(columnValueType)
                         : secondCondition.operator,
                       value: event.target.value,
                     });
@@ -1814,7 +1170,7 @@ export function FilterHeaderMenu({
                 if (!canClear) return;
                 setMode("values");
                 setRelation("and");
-                setSelectedKeys(buildDefaultSelection(options));
+                setSelectedKeys(useSpreadsheetStore.getState().getDefaultFilterMenuSelectedKeys(options));
                 setFirstCondition({ ...EMPTY_CONDITION });
                 setSecondCondition({ ...EMPTY_CONDITION });
                 setSelectedFilterColorKey("");

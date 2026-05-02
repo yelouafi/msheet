@@ -23,9 +23,17 @@ import {
 import { SpreadsheetSession } from "@msheet/session";
 import type {
   FilterCellDisplayResolver,
+  FilterColumnValueType,
   FilterHeaderMenuModel,
   FilterHeaderModel,
   FormulaRef,
+  FilterHeaderColorOption,
+  FilterHeaderOption,
+  FilterMenuConditionDraft,
+  FilterMenuConditionOperator,
+  FilterMenuConditionOperatorKey,
+  FilterMenuDraftInput,
+  FilterMenuDraftState,
   SessionState,
   SpreadsheetClipboardPayload,
   SpreadsheetPasteSpecialMode,
@@ -227,6 +235,31 @@ export interface SpreadsheetStore {
     resolveDisplayText: FilterCellDisplayResolver,
     blanksLabel?: string,
   ) => FilterHeaderMenuModel | null;
+  getFilterConditionOperators: (
+    columnValueType: FilterColumnValueType,
+  ) => FilterMenuConditionOperator[];
+  filterConditionOperatorNeedsValue: (operator: FilterMenuConditionOperatorKey) => boolean;
+  getDefaultFilterConditionValueOperator: (
+    columnValueType: FilterColumnValueType,
+  ) => FilterMenuConditionOperator;
+  getDefaultFilterMenuSelectedKeys: (options: FilterHeaderOption[]) => Set<string>;
+  getInitialFilterMenuDraftState: (
+    options: FilterHeaderOption[],
+    filterColorOptions: FilterHeaderColorOption[],
+    columnValueType: FilterColumnValueType,
+    activeCriterion?: WorksheetFilterCriterion,
+  ) => FilterMenuDraftState;
+  isFilterConditionReady: (draft: FilterMenuConditionDraft) => boolean;
+  buildFilterMenuCriterion: (
+    draft: FilterMenuDraftInput,
+    options: FilterHeaderOption[],
+    filterColorOptions: FilterHeaderColorOption[],
+    columnValueType: FilterColumnValueType,
+  ) => WorksheetFilterCriterion | null | undefined;
+  areFilterCriteriaEqual: (
+    left: WorksheetFilterCriterion | null | undefined,
+    right: WorksheetFilterCriterion | null | undefined,
+  ) => boolean;
   canCreateRangeFilter: () => boolean;
   createRangeFilterFromSelection: () => boolean;
   canFilterBySelectedCellValue: () => boolean;
@@ -914,6 +947,21 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
       session.getFilterHeaderModel(visibleColStart, visibleColEnd, resolveDisplayText),
     getFilterHeaderMenuModel: (col, resolveDisplayText, blanksLabel) =>
       session.getFilterHeaderMenuModel(col, resolveDisplayText, blanksLabel),
+    getFilterConditionOperators: (columnValueType) =>
+      session.getFilterConditionOperators(columnValueType),
+    filterConditionOperatorNeedsValue: (operator) =>
+      session.filterConditionOperatorNeedsValue(operator),
+    getDefaultFilterConditionValueOperator: (columnValueType) =>
+      session.getDefaultFilterConditionValueOperator(columnValueType),
+    getDefaultFilterMenuSelectedKeys: (options) =>
+      session.getDefaultFilterMenuSelectedKeys(options),
+    getInitialFilterMenuDraftState: (options, filterColorOptions, columnValueType, activeCriterion) =>
+      session.getInitialFilterMenuDraftState(options, filterColorOptions, columnValueType, activeCriterion),
+    isFilterConditionReady: (draft) => session.isFilterConditionReady(draft),
+    buildFilterMenuCriterion: (draft, options, filterColorOptions, columnValueType) =>
+      session.buildFilterMenuCriterion(draft, options, filterColorOptions, columnValueType),
+    areFilterCriteriaEqual: (left, right) =>
+      session.areFilterCriteriaEqual(left, right),
     canCreateRangeFilter: () => session.canCreateRangeFilter(),
     createRangeFilterFromSelection: () => {
       const created = session.createRangeFilterFromSelection();
