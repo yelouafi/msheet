@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { session, useSpreadsheetStore } from "../store/spreadsheet-store";
 import { buildConditionalFormatEvaluationOptions } from "../store/conditional-format-evaluation";
-import type { AutofillPlan } from "@msheet/session";
+import { createCellDisplayResolver, type AutofillPlan } from "@msheet/session";
 import { BorderOverlay } from "./BorderOverlay";
 import { CellEditor } from "./CellEditor";
 import { ClipboardOverlay } from "./ClipboardOverlay";
@@ -22,7 +22,6 @@ import type { CellData, SelectionState, Worksheet } from "@msheet/core/types";
 import { getCellAtSheetPoint, type GridLayoutMetrics, type GridWindow } from "@msheet/grid-layout";
 import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import { getMergeInfo } from "@msheet/core/merges";
-import { createCellDisplayResolver } from "./cell-display";
 import {
   CELL_PADDING_X,
   CELL_PADDING_Y,

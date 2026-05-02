@@ -7,7 +7,7 @@ import {
 } from "../store/selectors";
 import type { CellData } from "@msheet/core/types";
 import { isError } from "@msheet/core/errors";
-import { EMPTY_CELL_DISPLAY, formatCellDisplay } from "./cell-display";
+import { EMPTY_CELL_DISPLAY, formatCellDisplay } from "@msheet/session";
 import {
   getCellOverflowWrap,
   getCellFontFamily,

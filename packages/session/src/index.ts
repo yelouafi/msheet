@@ -23,6 +23,14 @@ export {
   type FormulaSignatureOptionState,
   type SessionState,
 } from "./SpreadsheetSession";
+export {
+  createCellDisplayResolver,
+  EMPTY_CELL_DISPLAY,
+  formatCellDisplay,
+  formatCellValue,
+  getCellDisplayColor,
+  type CellDisplayResolver,
+} from "./cell-display";
 export type {
   AutofillPlan,
 } from "./autofill";

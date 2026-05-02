@@ -21,10 +21,7 @@ import {
 import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { buildConditionalFormatEvaluationOptions } from "../store/conditional-format-evaluation";
-import {
-  createCellDisplayResolver,
-  EMPTY_CELL_DISPLAY,
-} from "./cell-display";
+import { createCellDisplayResolver, EMPTY_CELL_DISPLAY } from "@msheet/session";
 import {
   CELL_PADDING_X,
   getCanvasCellFont,

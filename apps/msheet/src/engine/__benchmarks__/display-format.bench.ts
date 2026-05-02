@@ -10,7 +10,7 @@ import {
   formatCellDisplay,
   formatCellValue,
   getCellDisplayColor,
-} from "../../ui/cell-display";
+} from "@msheet/session";
 import { getOverflowTextClipRect } from "../../ui/overflow-clip";
 
 const BENCH_LOCALE = "en-US";

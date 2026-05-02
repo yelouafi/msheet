@@ -9,7 +9,7 @@ import {
   type SetStateAction,
 } from "react";
 import type { BorderLineStyle, CellData, CellWrapStyle } from "@msheet/core/types";
-import type { SpreadsheetPasteSpecialMode } from "@msheet/session";
+import { formatCellDisplay, type SpreadsheetPasteSpecialMode } from "@msheet/session";
 import {
   MAX_CELL_FONT_SIZE,
   MIN_CELL_FONT_SIZE,
@@ -40,7 +40,6 @@ import type { SpreadsheetSettings } from "@msheet/workbook";
 import type { DisplayLanguageSetting } from "./display-language";
 import { resolveDisplayLanguage } from "./display-language";
 import { executeCopyCommand, executeCutCommand, executePasteCommand } from "./clipboard-commands";
-import { formatCellDisplay } from "./cell-display";
 import { CELL_TEXT_SIZE } from "./cell-text-layout";
 import {
   AlignIcon,

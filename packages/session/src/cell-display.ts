@@ -1,11 +1,11 @@
 import { isError } from "@msheet/core/errors";
+import { isNumericValue } from "@msheet/core/numeric";
+import type { DateOrderPreference } from "@msheet/core/temporal";
 import type { CellData, CellValue } from "@msheet/core/types";
 import {
   formatCellDisplay as resolveCellDisplay,
   type FormattedCellDisplay,
 } from "@msheet/formula/display-format";
-import { isNumericValue } from "@msheet/core/numeric";
-import type { DateOrderPreference } from "@msheet/core/temporal";
 
 const DISPLAY_CACHE_LIMIT = 4096;
 

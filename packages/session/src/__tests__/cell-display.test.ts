@@ -1,3 +1,4 @@
+import { numberBackend } from "@msheet/core/numeric";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   __resetDisplayCacheForTests,
@@ -5,7 +6,6 @@ import {
   formatCellValue,
   getCellDisplayColor,
 } from "../cell-display";
-import { numberBackend } from "@msheet/core/numeric";
 
 describe("formatCellValue", () => {
   beforeEach(() => {

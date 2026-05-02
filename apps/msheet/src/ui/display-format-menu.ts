@@ -17,7 +17,7 @@ import {
   buildTimeSerial,
   resolveTemporalLocale,
 } from "@msheet/core/temporal";
-import { formatCellDisplay } from "./cell-display";
+import { formatCellDisplay } from "@msheet/session";
 import type { UiMessageKey } from "./ui-i18n";
 
 export type DisplayFormatMenuOption = {
