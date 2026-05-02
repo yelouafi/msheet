@@ -1,8 +1,4 @@
-import {
-  cloneDocument,
-  type DocumentSnapshot,
-  type SpreadsheetDocumentState,
-} from "./workbook-boundary";
+import type { DocumentSnapshot } from "./workbook-boundary";
 
 const MAX_HISTORY_STACK = 50;
 
@@ -20,14 +16,14 @@ export interface HistoryState {
  * Wraps a mutating document command in the session undo/redo timeline.
  */
 export function withHistory(
-  getDocument: () => Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder" | "namedRanges">,
+  getSnapshot: () => DocumentSnapshot,
   getHistory: () => HistoryState,
   setHistory: (state: Partial<HistoryState>) => void,
   action: () => void,
 ): void {
-  const before = cloneDocument(getDocument());
+  const before = getSnapshot();
   action();
-  const after = cloneDocument(getDocument());
+  const after = getSnapshot();
 
   const entry: HistoryEntry = { before, after };
   const undoStack = [...getHistory().undoStack, entry];
@@ -48,7 +44,7 @@ export function undo(
   const newUndo = undoStack.slice(0, -1);
   const newRedo = [...redoStack, entry];
 
-  setDocument(cloneDocument(entry.before));
+  setDocument(entry.before);
   setHistory({ undoStack: newUndo, redoStack: newRedo });
 }
 
@@ -64,6 +60,6 @@ export function redo(
   const newRedo = redoStack.slice(0, -1);
   const newUndo = [...undoStack, entry];
 
-  setDocument(cloneDocument(entry.after));
+  setDocument(entry.after);
   setHistory({ undoStack: newUndo, redoStack: newRedo });
 }

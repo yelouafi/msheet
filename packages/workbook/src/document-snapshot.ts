@@ -13,7 +13,7 @@ export interface DocumentSnapshot {
 }
 
 /** Deep clone the cells of all sheets (for snapshotting) */
-export function cloneSheets(sheets: Record<string, Worksheet>): Record<string, Worksheet> {
+function cloneSheets(sheets: Record<string, Worksheet>): Record<string, Worksheet> {
   const result: Record<string, Worksheet> = {};
   for (const [id, sheet] of Object.entries(sheets)) {
     result[id] = {

@@ -448,7 +448,7 @@ export class SpreadsheetSession {
 
   private withDocumentHistory(action: () => void): void {
     withHistory(
-      () => this.engine.getState(),
+      () => this.engine.createDocumentSnapshot(),
       () => this.getHistoryState(),
       (history) => this.setHistoryState(history),
       action,

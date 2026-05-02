@@ -11,7 +11,7 @@ export type {
   WriteCellsOptions,
 } from "./SpreadsheetEngine";
 export type { SpreadsheetDocumentState } from "./document-state";
-export * from "./document-snapshot";
+export type { DocumentSnapshot } from "./document-snapshot";
 export {
   DEFAULT_SPREADSHEET_SETTINGS,
   normalizeCurrencySetting,

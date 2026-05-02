@@ -1,6 +1,5 @@
 export {
   SpreadsheetEngine,
-  cloneDocument,
 } from "@msheet/workbook";
 export type {
   CellWrite,

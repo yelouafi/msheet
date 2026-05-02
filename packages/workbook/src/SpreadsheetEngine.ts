@@ -351,6 +351,13 @@ export class SpreadsheetEngine {
   }
 
   /**
+   * Returns a deep cloned snapshot suitable for history and restoration.
+   */
+  createDocumentSnapshot(): DocumentSnapshot {
+    return cloneDocument(this.state);
+  }
+
+  /**
    * Applies a document mutation, optionally recalculates formulas, and notifies listeners.
    */
   updateDocument(

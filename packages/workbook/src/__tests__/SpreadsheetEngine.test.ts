@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CellValue } from "@msheet/core/types";
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
+import { cellKey } from "@msheet/core/cell-address";
 import { isNumericValue, numericToApproxNumber } from "@msheet/core/numeric";
 import {
   SpreadsheetEngine,
@@ -154,6 +155,27 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(restoredEngine.getCellData(restoredSheetId, 0, 0)?.format).toEqual({ bold: true });
     expect(cellValue(restoredEngine, restoredSheetId, 0, 1)).toBe(8);
     expect(restoredEngine.getState().sheets[restoredSheetId].conditionalFormats).toHaveLength(1);
+  });
+
+  it("creates isolated document snapshots and restores them through the engine", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "2");
+    engine.setCellInput(sheetId, 0, 1, "=A1+1");
+    engine.formatCells(sheetId, [{ row: 0, col: 0 }], { bold: true });
+
+    const snapshot = engine.createDocumentSnapshot();
+
+    engine.setCellInput(sheetId, 0, 0, "5");
+    expect(cellValue(engine, sheetId, 0, 1)).toBe(6);
+    expect(snapshot.sheets[sheetId].cells[cellKey(0, 0)]?.input).toBe("2");
+
+    engine.replaceDocument(snapshot);
+
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("2");
+    expect(engine.getCellData(sheetId, 0, 0)?.format).toEqual({ bold: true });
+    expect(cellValue(engine, sheetId, 0, 1)).toBe(3);
   });
 
   it("rewrites same-sheet formulas during row inserts", () => {
