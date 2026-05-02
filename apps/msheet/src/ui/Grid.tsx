@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { buildConditionalFormatEvaluationOptions } from "../store/conditional-format-evaluation";
-import { getAutofillPlan, type AutofillPlan } from "@msheet/workbook";
+import { getAutofillPlan, type AutofillPlan } from "@msheet/session";
 import { BorderOverlay } from "./BorderOverlay";
 import { CellEditor } from "./CellEditor";
 import { ClipboardOverlay } from "./ClipboardOverlay";

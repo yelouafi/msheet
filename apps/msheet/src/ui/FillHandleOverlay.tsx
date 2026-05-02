@@ -1,4 +1,4 @@
-import { type AutofillPlan } from "@msheet/workbook";
+import { type AutofillPlan } from "@msheet/session";
 import { cellKey } from "@msheet/core/cell-address";
 import {
   getBoundsLayoutRect,

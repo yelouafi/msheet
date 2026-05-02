@@ -12,20 +12,6 @@ import {
 import { cellKey } from "@msheet/core/cell-address";
 import type { CellCoord, MergeRegion, Worksheet } from "@msheet/core/types";
 
-export {
-  areBoundsEqual,
-  boundsToRegion,
-  cellBounds,
-  doBoundsIntersect,
-  isBoundsContained,
-  isCoordInBounds,
-  isSingleCellBounds,
-  iterateBounds,
-  normalizeBounds,
-  unionBounds,
-} from "@msheet/core/bounds";
-export type { BoundsLike, RectBounds } from "@msheet/core/bounds";
-
 export interface MergeInfo {
   anchor: CellCoord;
   region: MergeRegion;

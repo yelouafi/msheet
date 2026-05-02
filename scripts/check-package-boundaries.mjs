@@ -4,6 +4,7 @@ import path from "node:path";
 const repoRoot = process.cwd();
 
 const IMPORT_RE = /\b(?:import|export)\s+(?:type\s+)?(?:[^'"]*?\s+from\s*)?["']([^"']+)["']|import\s*\(\s*["']([^"']+)["']\s*\)|require\s*\(\s*["']([^"']+)["']\s*\)/g;
+const REEXPORT_RE = /\bexport\s+(?:type\s+)?(?:\*|\{[\s\S]*?\})\s+from\s*["']([^"']+)["']/g;
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts"]);
 const IGNORED_DIRS = new Set(["__tests__", "node_modules", "dist"]);
 
@@ -253,6 +254,23 @@ const importGatewayRules = [
   },
 ];
 
+const reexportSurfaceRules = [
+  {
+    file: "packages/workbook/src/index.ts",
+    packageName: "@msheet/workbook",
+    forbiddenSpecifiers: [
+      "@msheet/core",
+      "@msheet/formula",
+      "@msheet/formula-language",
+      "@msheet/grid-layout",
+      "./display-format",
+      "./display-format-compiler",
+      "./display-format-parser",
+      "./formula",
+    ],
+  },
+];
+
 function repoPath(...parts) {
   return path.join(repoRoot, ...parts);
 }
@@ -325,6 +343,19 @@ function extractImports(source) {
   let match;
   while ((match = IMPORT_RE.exec(source)) !== null) {
     const specifier = match[1] ?? match[2] ?? match[3];
+    if (specifier) specifiers.push(specifier);
+  }
+
+  return specifiers;
+}
+
+function extractReexports(source) {
+  const specifiers = [];
+  REEXPORT_RE.lastIndex = 0;
+
+  let match;
+  while ((match = REEXPORT_RE.exec(source)) !== null) {
+    const specifier = match[1];
     if (specifier) specifiers.push(specifier);
   }
 
@@ -434,6 +465,23 @@ function checkImportGatewayRules(rules, issues) {
   }
 }
 
+function checkReexportSurfaceRules(rules, issues) {
+  for (const rule of rules) {
+    const file = repoPath(rule.file);
+    const source = fs.readFileSync(file, "utf8");
+
+    for (const specifier of extractReexports(source)) {
+      for (const forbidden of rule.forbiddenSpecifiers) {
+        if (matchesSpecifier(specifier, forbidden)) {
+          issues.push(
+            `${rule.file} re-exports "${specifier}", but ${rule.packageName} root should expose workbook-owned APIs instead of lower-layer passthroughs.`,
+          );
+        }
+      }
+    }
+  }
+}
+
 const issues = [];
 for (const rule of sourceRules) {
   checkSourceRule(rule, issues);
@@ -443,6 +491,7 @@ for (const rule of manifestRules) {
 }
 checkImportSurfaceRules(importSurfaceRules, issues);
 checkImportGatewayRules(importGatewayRules, issues);
+checkReexportSurfaceRules(reexportSurfaceRules, issues);
 
 if (issues.length > 0) {
   console.error("Package boundary check failed:");

@@ -36,8 +36,3 @@ export {
 export type {
   MergeSelectionMode,
 } from "@msheet/workbook";
-
-export {
-  getAutofillPlan,
-  isAutofillVertical,
-} from "@msheet/workbook";

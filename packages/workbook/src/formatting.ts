@@ -17,8 +17,6 @@ import type {
 } from "@msheet/core/types";
 import { getMergeBounds } from "./merge-model";
 
-export * from "@msheet/core/borders";
-
 export const BORDER_STROKE_OPTIONS: Array<{
   value: string;
   label: string;

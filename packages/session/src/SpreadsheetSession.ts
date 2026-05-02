@@ -40,7 +40,7 @@ import type {
   WorksheetFilterCriterion,
 } from "@msheet/core/types";
 import type { SpreadsheetEngine } from "./workbook-boundary";
-import { getAutofillPlan, isAutofillVertical } from "./workbook-boundary";
+import { getAutofillPlan, isAutofillVertical } from "./autofill";
 import {
   type HistoryEntry,
   type HistoryState,

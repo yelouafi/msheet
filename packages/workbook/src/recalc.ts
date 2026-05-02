@@ -15,7 +15,7 @@ import { tokenize } from "@msheet/formula/tokenizer";
 import { evaluate, EvalContext } from "./formula/evaluator";
 import { extractDependencies, topologicalSort } from "./formula/dependency-graph";
 import { mergeCellFormats } from "@msheet/core/cell-format";
-import { buildInferredPercentDisplayFormat } from "./display-format";
+import { buildInferredPercentDisplayFormat } from "@msheet/formula/display-format";
 import type { NumericBackend } from "@msheet/core/numeric";
 import {
   numberBackend,
