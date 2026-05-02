@@ -10,3 +10,4 @@ export * from "./selection";
 export * from "./spreadsheet-defaults";
 export * from "./temporal";
 export * from "./types";
+export * from "./worksheet-filters";

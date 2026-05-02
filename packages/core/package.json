@@ -17,6 +17,7 @@
     "./spreadsheet-defaults": "./src/spreadsheet-defaults.ts",
     "./temporal": "./src/temporal.ts",
     "./types": "./src/types.ts",
+    "./worksheet-filters": "./src/worksheet-filters.ts",
     "./package.json": "./package.json"
   },
   "scripts": {

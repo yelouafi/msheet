@@ -24,7 +24,7 @@ import type {
   WorksheetFilterCriterion,
   WorksheetFilterSort,
 } from "@msheet/core/types";
-import { cloneFilterCriterion, cloneWorksheetFilter } from "./filters";
+import { cloneFilterCriterion, cloneWorksheetFilter } from "@msheet/core/worksheet-filters";
 import {
   getFormulaInputParts,
   type FormulaFunctionRegistry,

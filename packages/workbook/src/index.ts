@@ -7,7 +7,6 @@ export type {
   NamedRangeInput,
 } from "./SpreadsheetEngine";
 export type { SpreadsheetDocumentState } from "./document-state";
-export * from "./filters";
 export {
   BORDER_PRESET_OPTIONS,
   BORDER_STROKE_OPTIONS,

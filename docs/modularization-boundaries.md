@@ -27,9 +27,10 @@ numeric/temporal helpers, grid bounds/range geometry, and pure selection range
 helpers, document-level color and cell-format normalization, pure border-edge
 geometry and style normalization, and pure
 named-range validation and lookup helpers, plus document grid defaults such as
-row/column counts and default row/column sizes. Consumers and workbook-owned source
-import these primitives from core directly; the workbook root facade does not
-re-export core primitives.
+row/column counts and default row/column sizes, and pure worksheet filter
+criteria/evaluation helpers. Consumers and workbook-owned source import these
+primitives from core directly; the workbook root facade does not re-export core
+primitives.
 
 `@msheet/grid-layout` owns pure grid presentation geometry: axis boundary
 metrics, cell/range/border-edge rectangles, selection frame masks, and visible
@@ -63,7 +64,9 @@ services live in `@msheet/formula-language`.
 Formula kernel primitives are imported from `@msheet/formula` directly rather
 than through workbook-local re-export shims. The workbook root facade exposes
 workbook-owned document runtime APIs: engine construction/settings,
-recalc, filters, merge helpers, and document snapshots. Cell-source input reconstruction is imported from
+recalc, merge helpers, and document snapshots. Worksheet filter semantics are
+imported from `@msheet/core/worksheet-filters`; workbook owns the engine
+commands that apply, clear, reapply, and sort filter ranges. Cell-source input reconstruction is imported from
 `@msheet/formula-language`. Conditional-format rule
 semantics are imported from `@msheet/conditional-formatting` instead of being
 redeclared in workbook.

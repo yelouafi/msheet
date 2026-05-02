@@ -5,7 +5,7 @@ import {
   criterionForCell,
   getCellColorValue,
   getWorksheetFilterCriterionKey,
-} from "@msheet/workbook";
+} from "@msheet/core/worksheet-filters";
 import { getCellLayoutRect, type GridLayoutMetrics, type GridWindow } from "@msheet/grid-layout";
 import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import { isNumericValue } from "@msheet/core/numeric";

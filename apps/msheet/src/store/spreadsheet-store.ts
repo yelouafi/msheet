@@ -48,7 +48,7 @@ import {
   getFormulaSignatureHelp,
   resolveFormulaSignatureOptionIndex,
 } from "@msheet/formula-language";
-import { criterionForCell } from "@msheet/workbook";
+import { criterionForCell } from "@msheet/core/worksheet-filters";
 import { getSelectionBounds } from "@msheet/core/selection";
 import { areBoundsEqual, normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import type { DisplayLanguageSetting } from "../ui/display-language";

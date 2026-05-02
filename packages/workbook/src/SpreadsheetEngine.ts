@@ -35,7 +35,7 @@ import {
   getWorksheetFilterValueKey,
   normalizeWorksheetColor,
   worksheetFilterCriteriaEqual,
-} from "./filters";
+} from "@msheet/core/worksheet-filters";
 import {
   cloneCellFormat,
   mergeCellFormats,
