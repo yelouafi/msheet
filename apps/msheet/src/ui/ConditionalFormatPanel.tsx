@@ -37,8 +37,21 @@ import {
   type SelectionRange,
   type SpreadsheetSettings,
 } from "@msheet/session";
-import { session } from "../store/spreadsheet-runtime";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import {
+  conditionalFormatRulesIntersectRanges,
+  formatConditionalFormatRanges,
+  formatConditionalFormulaReferenceRanges,
+  getConditionalFormatFormulaArgumentSeparator,
+  getConditionalFormatRangeHighlightRefs,
+  getConditionalFormulaHighlightRefs,
+  isConditionalFormulaOperandInput,
+  isValidConditionalFormulaOperandInput,
+  localizeConditionalFormulaForUi as localizeConditionalFormulaForUiFromSession,
+  normalizeConditionalFormulaInputForUi as normalizeConditionalFormulaInputForUiFromSession,
+  parseConditionalFormatRangeText,
+  startConditionalFormulaReferenceEdit,
+} from "../store/conditional-format-helpers";
 import {
   AddIcon,
   AlignIcon,
@@ -1227,7 +1240,7 @@ function formatRuleRanges(
   rule: ConditionalFormatRule,
   separator: string,
 ): string {
-  return session.formatConditionalFormatRanges(rule.ranges, separator);
+  return formatConditionalFormatRanges(rule.ranges, separator);
 }
 
 function padDatePart(value: number): string {
@@ -1267,15 +1280,15 @@ function isFormulaOperand(operand: unknown): operand is ConditionalFormatFormula
 }
 
 function isFormulaOperandInput(value: string): boolean {
-  return session.isConditionalFormulaOperandInput(value);
+  return isConditionalFormulaOperandInput(value);
 }
 
 function normalizeConditionalFormulaInputForUi(value: string): string | null {
-  return session.normalizeConditionalFormulaInputForUi(value);
+  return normalizeConditionalFormulaInputForUiFromSession(value);
 }
 
 function isValidFormulaOperandInput(value: string): boolean {
-  return session.isValidConditionalFormulaOperandInput(value);
+  return isValidConditionalFormulaOperandInput(value);
 }
 
 function isValidNumberOperandInput(value: string): boolean {
@@ -1310,7 +1323,7 @@ function shouldShowOperandError(value: string, invalid: boolean): boolean {
 }
 
 function localizeConditionalFormulaForUi(formula: string): string {
-  return session.localizeConditionalFormulaForUi(formula);
+  return localizeConditionalFormulaForUiFromSession(formula);
 }
 
 function formatNumberOperandForInput(
@@ -1417,9 +1430,9 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const customColorsKey = useSpreadsheetStore((s) => s.customColors.join("\0"));
   const rememberCustomColor = useSpreadsheetStore((s) => s.rememberCustomColor);
   const getCurrentSelectionRanges = () => useSpreadsheetStore.getState().selection.ranges;
-  const rangeSeparator = session.getFormulaArgumentSeparator();
+  const rangeSeparator = getConditionalFormatFormulaArgumentSeparator();
   const getCurrentSelectionRangeText = () => (
-    session.formatConditionalFormatRanges(getCurrentSelectionRanges(), rangeSeparator)
+    formatConditionalFormatRanges(getCurrentSelectionRanges(), rangeSeparator)
   );
   const [operator, setOperator] = useState<ConditionalFormatConditionOption>("greaterThan");
   const [threshold, setThreshold] = useState("0");
@@ -1487,14 +1500,14 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const visibleRules = useMemo(
     () => (ruleScope === "worksheet"
       ? allRules
-      : allRules.filter((rule) => session.conditionalFormatRulesIntersectRanges([rule], ruleScopeSelectionRanges))),
+      : allRules.filter((rule) => conditionalFormatRulesIntersectRanges([rule], ruleScopeSelectionRanges))),
     [allRules, ruleScope, ruleScopeSelectionRanges],
   );
   const editingRule = formMode === "edit" && editingRuleId
     ? allRules.find((rule) => rule.id === editingRuleId)
     : null;
   const parsedRanges = useMemo(
-    () => session.parseConditionalFormatRangeText(rangeText, rangeSeparator),
+    () => parseConditionalFormatRangeText(rangeText, rangeSeparator),
     [rangeSeparator, rangeText],
   );
   const needsNumericValue = isCellValueOperator(operator);
@@ -1737,7 +1750,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
       start: currentValue.length,
       end: currentValue.length,
     };
-    const edit = session.startConditionalFormulaReferenceEdit({
+    const edit = startConditionalFormulaReferenceEdit({
       value: currentValue,
       label,
       selectionStart: storedSelection.start,
@@ -1788,10 +1801,10 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     if (!formMode || !activeReferenceTarget) return [];
 
     if (activeReferenceTarget === "applyRange") {
-      return session.getConditionalFormatRangeHighlightRefs(parsedRanges);
+      return getConditionalFormatRangeHighlightRefs(parsedRanges);
     }
 
-    return session.getConditionalFormulaHighlightRefs(getReferenceTargetValue(activeReferenceTarget));
+    return getConditionalFormulaHighlightRefs(getReferenceTargetValue(activeReferenceTarget));
   }, [
     activeReferenceTarget,
     dateValue,
@@ -1836,7 +1849,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
       if (selectionCaptureBaselineRef.current === nextRanges) return;
 
       selectionCaptureBaselineRef.current = nextRanges;
-      const nextRangeText = session.formatConditionalFormatRanges(nextRanges, rangeSeparator);
+      const nextRangeText = formatConditionalFormatRanges(nextRanges, rangeSeparator);
 
       if (activeReferenceTarget === "applyRange") {
         setRangeText(nextRangeText);
@@ -1845,7 +1858,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
 
       const referenceRange = nextRanges[0];
       if (!referenceRange) return;
-      const nextFormulaReferenceText = session.formatConditionalFormulaReferenceRanges(
+      const nextFormulaReferenceText = formatConditionalFormulaReferenceRanges(
         nextRanges,
         state.activeSheetId,
         rangeSeparator,
@@ -1946,7 +1959,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     const state = useSpreadsheetStore.getState();
     const currentRules = state.sheets[state.activeSheetId]?.conditionalFormats ?? [];
     setRulesMenuAvailability({
-      clearSelected: session.conditionalFormatRulesIntersectRanges(currentRules, state.selection.ranges),
+      clearSelected: conditionalFormatRulesIntersectRanges(currentRules, state.selection.ranges),
       clearAll: currentRules.length > 0,
     });
   };

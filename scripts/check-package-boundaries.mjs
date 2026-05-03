@@ -353,9 +353,10 @@ const appUiFacadeRules = [
   },
   {
     name: "app UI selector boundary",
-    reason: "should read live session details through apps/msheet/src/store/selectors.ts.",
+    reason: "should read live session details through store selector/helper modules.",
     files: [
       "apps/msheet/src/ui/CellEditor.tsx",
+      "apps/msheet/src/ui/ConditionalFormatPanel.tsx",
       "apps/msheet/src/ui/FillHandleOverlay.tsx",
       "apps/msheet/src/ui/Toolbar.tsx",
     ],
