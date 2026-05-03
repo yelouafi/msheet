@@ -344,6 +344,7 @@ const appUiFacadeRules = [
     reason: "should compose engine/session/interaction through apps/msheet/src/store/spreadsheet-runtime.ts.",
     files: [
       "apps/msheet/src/store/spreadsheet-store.ts",
+      "apps/msheet/src/store/spreadsheet-store-conditional-format-actions.ts",
       "apps/msheet/src/store/spreadsheet-store-filter-actions.ts",
     ],
     forbiddenImports: [
@@ -363,6 +364,7 @@ const appUiFacadeRules = [
       "./grid-read-model",
       "./selectors",
       "./spreadsheet-store",
+      "./spreadsheet-store-conditional-format-actions",
       "./spreadsheet-store-filter-actions",
       "./spreadsheet-store-types",
     ],
