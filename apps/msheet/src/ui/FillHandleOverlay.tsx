@@ -1,12 +1,15 @@
-import { type AutofillPlan } from "@msheet/session";
-import { cellKey } from "@msheet/core/cell-address";
+import {
+  normalizeBounds,
+  type AutofillPlan,
+  type RectBounds,
+  type SelectionState,
+} from "@msheet/session";
 import {
   getBoundsLayoutRect,
   getBoundsSideLayoutRect,
   type GridLayoutMetrics,
 } from "@msheet/grid-layout";
-import { normalizeBounds } from "@msheet/core/bounds";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import { session, useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   coverGridSeamStrokeRect,
   rectToStyle,
@@ -42,7 +45,7 @@ function getDashedSideStyle(
 
 function getOutlineFrame(
   layout: GridLayoutMetrics,
-  bounds: ReturnType<typeof normalizeBounds>,
+  bounds: RectBounds,
 ) {
   const rect = getBoundsLayoutRect(layout, bounds);
   if (!rect) return null;
@@ -59,7 +62,7 @@ function getOutlineFrame(
 }
 
 function isSingleCellSelection(
-  selection: ReturnType<typeof useSpreadsheetStore.getState>["selection"],
+  selection: SelectionState,
 ) {
   if (selection.ranges.length !== 1) return false;
   const bounds = normalizeBounds(selection.ranges[0]);
@@ -84,8 +87,6 @@ export function FillHandleOverlay({
 }: FillHandleOverlayProps) {
   const selection = useSpreadsheetStore((s) => s.selection);
   const editingCell = useSpreadsheetStore((s) => s.editingCell);
-  const sheets = useSpreadsheetStore((s) => s.sheets);
-  const activeSheetId = useSpreadsheetStore((s) => s.activeSheetId);
   const canAutofill = selection.ranges.length === 1;
 
   if (editingCell) return null;
@@ -94,17 +95,14 @@ export function FillHandleOverlay({
     .map((range) => getOutlineFrame(layout, normalizeBounds(range)))
     .filter((frame): frame is NonNullable<typeof frame> => frame !== null);
   const primaryFrame = outlineFrames[outlineFrames.length - 1] ?? null;
-  const activeSheet = sheets[activeSheetId];
-  const activeCellData = activeSheet?.cells[
-    cellKey(selection.activeCell.row, selection.activeCell.col)
-  ];
+  const activeCellData = session.getStoredCellData(selection.activeCell.row, selection.activeCell.col);
   const spillAnchorCoord = activeCellData?.spill?.kind === "anchor"
     ? selection.activeCell
     : activeCellData?.spill?.kind === "child"
       ? activeCellData.spill.anchor
       : null;
   const spillAnchorCell = spillAnchorCoord
-    ? activeSheet?.cells[cellKey(spillAnchorCoord.row, spillAnchorCoord.col)]
+    ? session.getStoredCellData(spillAnchorCoord.row, spillAnchorCoord.col)
     : undefined;
   const spillAnchorData = activeCellData?.spill?.kind === "anchor"
     ? activeCellData

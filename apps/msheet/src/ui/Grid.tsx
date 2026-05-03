@@ -1,6 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { session, useSpreadsheetStore } from "../store/spreadsheet-store";
-import { createCellDisplayResolver, type AutofillPlan } from "@msheet/session";
 import { BorderOverlay } from "./BorderOverlay";
 import { CellEditor } from "./CellEditor";
 import { ClipboardOverlay } from "./ClipboardOverlay";
@@ -14,11 +13,19 @@ import { ColumnHeaderCell } from "./ColumnHeader";
 import { RowHeaderCell } from "./RowHeader";
 import { getCellFromClientPoint, useActiveSheetLayoutMetrics } from "./layout/sheet-layout";
 import { useGridWindow } from "./layout/use-grid-window";
-import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, MIN_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
-import type { CellData, SelectionState } from "@msheet/core/types";
+import {
+  createCellDisplayResolver,
+  DEFAULT_COL_WIDTH,
+  DEFAULT_ROW_HEIGHT,
+  MIN_ROW_HEIGHT,
+  normalizeBounds,
+  type AutofillPlan,
+  type CellData,
+  type RectBounds,
+  type SelectionState,
+} from "@msheet/session";
 import { getCellAtSheetPoint, type GridLayoutMetrics, type GridWindow } from "@msheet/grid-layout";
-import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import {
   CELL_PADDING_X,
   CELL_PADDING_Y,
@@ -36,7 +43,6 @@ import {
 } from "./cell-text-layout";
 import { useDocumentFontVersion } from "./use-document-font-version";
 import { executeCopyCommand, executeCutCommand, executePasteCommand } from "./clipboard-commands";
-import { isCellSelected } from "@msheet/core/selection";
 
 const MIN_COL_WIDTH = 30;
 
@@ -1118,7 +1124,7 @@ export function Grid() {
     e.preventDefault();
     const kind = getCellContextMenuKind(state.selection, coord, rows, cols);
 
-    if (!isCellSelected(state.selection, coord.row, coord.col)) {
+    if (!session.isCellSelected(coord.row, coord.col)) {
       state.setActiveCell(coord);
     }
 

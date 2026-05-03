@@ -90,6 +90,17 @@ export {
   normalizeDocumentColor,
 } from "@msheet/core/document-colors";
 export {
+  colToLetter as getSpreadsheetColumnLabel,
+} from "@msheet/core/cell-address";
+export {
+  normalizeBounds,
+} from "@msheet/core/bounds";
+export {
+  DEFAULT_COL_WIDTH,
+  DEFAULT_ROW_HEIGHT,
+  MIN_ROW_HEIGHT,
+} from "@msheet/core/spreadsheet-defaults";
+export {
   buildDateSerial,
   formatTemporalInput,
   getSerialDateParts,

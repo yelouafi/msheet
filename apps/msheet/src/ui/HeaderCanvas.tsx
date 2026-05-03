@@ -1,7 +1,6 @@
 import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
-import { colToLetter } from "@msheet/core/cell-address";
-import type { SelectionState } from "@msheet/core/types";
+import { getSpreadsheetColumnLabel, type SelectionState } from "@msheet/session";
 import type { GridLayoutMetrics, GridWindow } from "@msheet/grid-layout";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { CELL_FONT_FAMILY } from "./cell-text-layout";
@@ -204,7 +203,7 @@ export const ColumnHeaderCanvas = memo(function ColumnHeaderCanvas({
       ctx.fillStyle = isIndexSelected(col, selectedColumns)
         ? HEADER_SELECTED_TEXT_COLOR
         : HEADER_TEXT_COLOR;
-      ctx.fillText(colToLetter(col), left + ((right - left) / 2), COL_HEADER_HEIGHT / 2);
+      ctx.fillText(getSpreadsheetColumnLabel(col), left + ((right - left) / 2), COL_HEADER_HEIGHT / 2);
     }
   }, [
     canvasHeight,
