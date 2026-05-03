@@ -351,6 +351,18 @@ const appUiFacadeRules = [
       "@msheet/workbook",
     ],
   },
+  {
+    name: "app UI selector boundary",
+    reason: "should read live session details through apps/msheet/src/store/selectors.ts.",
+    files: [
+      "apps/msheet/src/ui/CellEditor.tsx",
+      "apps/msheet/src/ui/FillHandleOverlay.tsx",
+      "apps/msheet/src/ui/Toolbar.tsx",
+    ],
+    forbiddenImports: [
+      "../store/spreadsheet-runtime",
+    ],
+  },
 ];
 
 function repoPath(...parts) {

@@ -33,8 +33,17 @@ import {
   normalizeCellFontSize,
   stepDisplayFormatDecimalPlaces,
 } from "@msheet/session";
-import { session } from "../store/spreadsheet-runtime";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import {
+  useActiveCellFormat,
+  useActiveCellInput,
+  useActiveCellLabel,
+  useActiveCellValue,
+  useCanMergeSelection,
+  useHasBorderInSelection,
+  useHasMergeInSelection,
+  useHasSingleSelectionRange,
+} from "../store/selectors";
 import { BORDER_PRESET_OPTIONS, BORDER_STROKE_OPTIONS } from "./border-options";
 import type { DisplayLanguageSetting } from "./display-language";
 import { resolveDisplayLanguage } from "./display-language";
@@ -75,10 +84,6 @@ import {
 import { FONT_FAMILY_OPTIONS } from "./font-family-options";
 
 type UiTranslator = ReturnType<typeof useUiStrings>["t"];
-
-function useActiveCellFormat() {
-  return useSpreadsheetStore(() => session.getActiveCellData()?.format);
-}
 
 function useDismissibleMenu<T extends HTMLElement>(
   open: boolean,
@@ -142,9 +147,9 @@ export function Toolbar({
   const locale = useSpreadsheetStore((s) => s.locale);
   const functionLanguage = useSpreadsheetStore((s) => s.functionLanguage);
   const displayLanguage = useSpreadsheetStore((s) => s.displayLanguage);
-  const activeCellLabel = useSpreadsheetStore(() => session.getActiveCellLabel());
-  const activeCellInput = useSpreadsheetStore(() => session.getActiveCellData()?.input ?? "");
-  const activeCellValue = useSpreadsheetStore(() => session.getActiveCellData()?.value ?? null);
+  const activeCellLabel = useActiveCellLabel();
+  const activeCellInput = useActiveCellInput();
+  const activeCellValue = useActiveCellValue();
   const setSettings = useSpreadsheetStore((s) => s.setSettings);
   const setDisplayLanguage = useSpreadsheetStore((s) => s.setDisplayLanguage);
   const customColors = useSpreadsheetStore((s) => s.customColors);
@@ -179,12 +184,12 @@ export function Toolbar({
   const currentFontFamily = fmt?.fontFamily;
   const currentFontSize = fmt?.fontSize ?? CELL_TEXT_SIZE;
   const currentWrapStyle = fmt?.wrapStyle ?? "overflow";
-  const hasSingleSelectionRange = useSpreadsheetStore(() => session.hasSingleSelectionRange());
-  const canMergeAll = useSpreadsheetStore(() => session.canMergeSelection("all"));
-  const canMergeHorizontally = useSpreadsheetStore(() => session.canMergeSelection("horizontal"));
-  const canMergeVertically = useSpreadsheetStore(() => session.canMergeSelection("vertical"));
-  const hasMerge = useSpreadsheetStore(() => session.hasMergeInSelection());
-  const hasSelectionBorders = useSpreadsheetStore(() => session.hasBorderInSelection());
+  const hasSingleSelectionRange = useHasSingleSelectionRange();
+  const canMergeAll = useCanMergeSelection("all");
+  const canMergeHorizontally = useCanMergeSelection("horizontal");
+  const canMergeVertically = useCanMergeSelection("vertical");
+  const hasMerge = useHasMergeInSelection();
+  const hasSelectionBorders = useHasBorderInSelection();
   const hasClipboard = !!clipboard && !!clipboardMode;
   const effectiveCurrencySymbol = getResolvedCurrencySymbol(locale, currencySymbol);
 

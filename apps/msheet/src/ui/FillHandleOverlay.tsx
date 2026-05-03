@@ -9,7 +9,7 @@ import {
   getBoundsSideLayoutRect,
   type GridLayoutMetrics,
 } from "@msheet/grid-layout";
-import { session } from "../store/spreadsheet-runtime";
+import { useSelectionSpillAnchor } from "../store/selectors";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   coverGridSeamStrokeRect,
@@ -88,6 +88,7 @@ export function FillHandleOverlay({
 }: FillHandleOverlayProps) {
   const selection = useSpreadsheetStore((s) => s.selection);
   const editingCell = useSpreadsheetStore((s) => s.editingCell);
+  const spillAnchor = useSelectionSpillAnchor();
   const canAutofill = selection.ranges.length === 1;
 
   if (editingCell) return null;
@@ -96,37 +97,19 @@ export function FillHandleOverlay({
     .map((range) => getOutlineFrame(layout, normalizeBounds(range)))
     .filter((frame): frame is NonNullable<typeof frame> => frame !== null);
   const primaryFrame = outlineFrames[outlineFrames.length - 1] ?? null;
-  const activeCellData = session.getStoredCellData(selection.activeCell.row, selection.activeCell.col);
-  const spillAnchorCoord = activeCellData?.spill?.kind === "anchor"
-    ? selection.activeCell
-    : activeCellData?.spill?.kind === "child"
-      ? activeCellData.spill.anchor
-      : null;
-  const spillAnchorCell = spillAnchorCoord
-    ? session.getStoredCellData(spillAnchorCoord.row, spillAnchorCoord.col)
-    : undefined;
-  const spillAnchorData = activeCellData?.spill?.kind === "anchor"
-    ? activeCellData
-    : spillAnchorCell?.spill?.kind === "anchor"
-      ? spillAnchorCell
-      : undefined;
-  const spillAnchorState = spillAnchorData?.spill?.kind === "anchor"
-    ? spillAnchorData.spill
-    : null;
   const shouldShowSpillOutline = (
     isSingleCellSelection(selection)
-    && spillAnchorCoord !== null
-    && spillAnchorState !== null
-    && (spillAnchorState.width > 1 || spillAnchorState.height > 1)
+    && spillAnchor !== null
+    && (spillAnchor.state.width > 1 || spillAnchor.state.height > 1)
   );
   const spillFrame = (
-    shouldShowSpillOutline
+    shouldShowSpillOutline && spillAnchor
   )
     ? getOutlineFrame(layout, {
-        topLeft: { ...spillAnchorCoord },
+        topLeft: { ...spillAnchor.coord },
         bottomRight: {
-          row: spillAnchorCoord.row + spillAnchorState.height - 1,
-          col: spillAnchorCoord.col + spillAnchorState.width - 1,
+          row: spillAnchor.coord.row + spillAnchor.state.height - 1,
+          col: spillAnchor.coord.col + spillAnchor.state.width - 1,
         },
       })
     : null;

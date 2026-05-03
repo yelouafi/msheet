@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { session } from "../store/spreadsheet-runtime";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
+  useFormulaArgumentSeparator,
   useFormulaAutocomplete,
   useFormulaRefTextSegments,
   useFormulaSignatureHelp,
   useFormulaSignatureOptionIndex,
+  useVisibleEditingCellData,
+  useVisibleEditingCellMergeBounds,
 } from "../store/selectors";
 import {
   getBoundsLayoutRect,
@@ -55,6 +57,7 @@ export function CellEditor({ layout }: CellEditorProps) {
   const { result: formulaAutocomplete, activeIndex: activeFormulaAutocompleteIndex } = useFormulaAutocomplete();
   const formulaSignatureHelp = useFormulaSignatureHelp();
   const activeFormulaSignatureOptionIndex = useFormulaSignatureOptionIndex(formulaSignatureHelp);
+  const argumentSeparator = useFormulaArgumentSeparator();
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [measuredHeight, setMeasuredHeight] = useState<number | null>(null);
   const [measuredWidth, setMeasuredWidth] = useState<number | null>(null);
@@ -66,12 +69,8 @@ export function CellEditor({ layout }: CellEditorProps) {
   });
   const skipNextSelectionSync = useRef(false);
   const isVisible = editingCell !== null && activeSheetId === editingSheetId;
-  const bounds = isVisible && editingCell
-    ? session.getCellMergeBounds(editingCell.row, editingCell.col)
-    : null;
-  const cell = isVisible && editingCell
-    ? session.getEffectiveCellData(editingCell.row, editingCell.col)
-    : undefined;
+  const bounds = useVisibleEditingCellMergeBounds();
+  const cell = useVisibleEditingCellData();
   const rect = bounds ? getBoundsLayoutRect(layout, bounds) : null;
   const cellWidth = rect?.width ?? 0;
   const cellHeight = rect?.height ?? 0;
@@ -204,7 +203,6 @@ export function CellEditor({ layout }: CellEditorProps) {
     && !isFormulaBarActive
     && (isEditorFocused || Boolean(formulaAutocomplete));
   const showSignatureHelp = keyboardTarget === "editor" && !isFormulaBarActive;
-  const argumentSeparator = session.getFormulaArgumentSeparator();
 
   return (
     <>

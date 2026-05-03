@@ -2,12 +2,16 @@ import { useRef } from "react";
 import { session } from "./spreadsheet-runtime";
 import { useSpreadsheetStore } from "./spreadsheet-store";
 import type {
+  CellCoord,
   CellData,
+  CellFormat,
   CellMergeState,
   FormulaAutocompleteResult,
   FormulaRef,
   FormulaRefTextSegment,
   FormulaSignatureHelpResult,
+  MergeSelectionMode,
+  RectBounds,
 } from "@msheet/session";
 import {
   getSelectionEdgeMask,
@@ -85,6 +89,149 @@ export function useEditingCell() {
 
 export function useEditValue() {
   return useSpreadsheetStore((s) => s.editValue);
+}
+
+export function useActiveCellFormat(): CellFormat | undefined {
+  return useSpreadsheetStore(() => session.getActiveCellData()?.format);
+}
+
+export function useActiveCellLabel(): string {
+  return useSpreadsheetStore(() => session.getActiveCellLabel());
+}
+
+export function useActiveCellInput(): string {
+  return useSpreadsheetStore(() => session.getActiveCellData()?.input ?? "");
+}
+
+export function useActiveCellValue(): CellData["value"] | null {
+  return useSpreadsheetStore(() => session.getActiveCellData()?.value ?? null);
+}
+
+export function useHasSingleSelectionRange(): boolean {
+  return useSpreadsheetStore(() => session.hasSingleSelectionRange());
+}
+
+export function useCanMergeSelection(mode: MergeSelectionMode): boolean {
+  return useSpreadsheetStore(() => session.canMergeSelection(mode));
+}
+
+export function useHasMergeInSelection(): boolean {
+  return useSpreadsheetStore(() => session.hasMergeInSelection());
+}
+
+export function useHasBorderInSelection(): boolean {
+  return useSpreadsheetStore(() => session.hasBorderInSelection());
+}
+
+function areCellCoordsEqual(left: CellCoord, right: CellCoord): boolean {
+  return left.row === right.row && left.col === right.col;
+}
+
+function areRectBoundsEqual(left: RectBounds, right: RectBounds): boolean {
+  return (
+    areCellCoordsEqual(left.topLeft, right.topLeft) &&
+    areCellCoordsEqual(left.bottomRight, right.bottomRight)
+  );
+}
+
+export function useVisibleEditingCellMergeBounds(): RectBounds | null {
+  const prevRef = useRef<RectBounds | null>(null);
+  return useSpreadsheetStore((s) => {
+    if (!s.editingCell || s.activeSheetId !== s.editingSheetId) {
+      if (prevRef.current !== null) {
+        prevRef.current = null;
+      }
+      return null;
+    }
+
+    const next = session.getCellMergeBounds(s.editingCell.row, s.editingCell.col);
+    if (prevRef.current && areRectBoundsEqual(prevRef.current, next)) {
+      return prevRef.current;
+    }
+    prevRef.current = next;
+    return next;
+  });
+}
+
+export function useVisibleEditingCellData(): CellData | undefined {
+  const prevRef = useRef<CellData | undefined>(undefined);
+  return useSpreadsheetStore((s) => {
+    if (!s.editingCell || s.activeSheetId !== s.editingSheetId) {
+      if (prevRef.current !== undefined) {
+        prevRef.current = undefined;
+      }
+      return undefined;
+    }
+
+    const next = session.getStableEffectiveCellData(
+      s.editingCell.row,
+      s.editingCell.col,
+      prevRef.current,
+    );
+    prevRef.current = next;
+    return next;
+  });
+}
+
+export function useFormulaArgumentSeparator(): string {
+  return useSpreadsheetStore(() => session.getFormulaArgumentSeparator());
+}
+
+type SpillAnchorState = Extract<NonNullable<CellData["spill"]>, { kind: "anchor" }>;
+
+export interface SelectionSpillAnchor {
+  coord: CellCoord;
+  state: SpillAnchorState;
+}
+
+export function useSelectionSpillAnchor(): SelectionSpillAnchor | null {
+  const prevRef = useRef<SelectionSpillAnchor | null>(null);
+  return useSpreadsheetStore((s) => {
+    const activeCellData = session.getStoredCellData(
+      s.selection.activeCell.row,
+      s.selection.activeCell.col,
+    );
+    const spillAnchorCoord = activeCellData?.spill?.kind === "anchor"
+      ? s.selection.activeCell
+      : activeCellData?.spill?.kind === "child"
+        ? activeCellData.spill.anchor
+        : null;
+    if (!spillAnchorCoord) {
+      if (prevRef.current !== null) {
+        prevRef.current = null;
+      }
+      return null;
+    }
+
+    const spillAnchorCell = spillAnchorCoord === s.selection.activeCell
+      ? activeCellData
+      : session.getStoredCellData(spillAnchorCoord.row, spillAnchorCoord.col);
+    const spillAnchorData = spillAnchorCell?.spill?.kind === "anchor"
+      ? spillAnchorCell.spill
+      : null;
+    if (!spillAnchorData) {
+      if (prevRef.current !== null) {
+        prevRef.current = null;
+      }
+      return null;
+    }
+
+    const previous = prevRef.current;
+    if (
+      previous &&
+      areCellCoordsEqual(previous.coord, spillAnchorCoord) &&
+      previous.state === spillAnchorData
+    ) {
+      return previous;
+    }
+
+    const next = {
+      coord: { ...spillAnchorCoord },
+      state: spillAnchorData,
+    };
+    prevRef.current = next;
+    return next;
+  });
 }
 
 /** Returns formula refs when editing a formula, memoized by editValue */
