@@ -1,0 +1,199 @@
+import {
+  SpreadsheetInteractionController,
+  type KeyboardTarget,
+  type PointerMode,
+} from "@msheet/interaction";
+import {
+  SpreadsheetSession,
+  type CellCoord,
+  type NamedRange,
+  type SelectionState,
+  type SessionState,
+  type Worksheet,
+} from "@msheet/session";
+import {
+  SpreadsheetEngine,
+  type PersistenceAdapter,
+  type SpreadsheetSettings,
+} from "@msheet/workbook";
+import { FORMULA_FUNCTION_PACKS as FULL_PRESET_FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
+import { loadState, debouncedSave } from "./persistence";
+
+export type {
+  EditorSurface,
+  KeyboardTarget,
+  KeyInput,
+  PointerMode,
+} from "@msheet/interaction";
+export type {
+  PersistenceAdapter,
+  SpreadsheetSettings,
+} from "@msheet/workbook";
+
+export interface SpreadsheetRuntimeOptions {
+  persistence: PersistenceAdapter | null;
+  rows?: number;
+  cols?: number;
+  locale?: string;
+  functionLanguage?: SpreadsheetSettings["functionLanguage"];
+  dateOrderPreference?: SpreadsheetSettings["dateOrderPreference"];
+  decimalSeparator?: string;
+  thousandsSeparator?: string;
+  currencySymbol?: string;
+}
+
+export interface SpreadsheetRuntime {
+  engine: SpreadsheetEngine;
+  session: SpreadsheetSession;
+  interaction: SpreadsheetInteractionController;
+}
+
+export interface SpreadsheetRuntimeSnapshot {
+  sheets: Record<string, Worksheet>;
+  sheetOrder: string[];
+  namedRanges: Record<string, NamedRange>;
+  config: { rows: number; cols: number };
+  locale: string;
+  functionLanguage: SpreadsheetSettings["functionLanguage"];
+  dateOrderPreference: SpreadsheetSettings["dateOrderPreference"];
+  decimalSeparator: string;
+  thousandsSeparator: string;
+  currencySymbol: string;
+  customColors: string[];
+  activeSheetId: string;
+  selection: SelectionState;
+  editingCell: CellCoord | null;
+  editingSheetId: string | null;
+  editValue: string;
+  editCursorPos: number;
+  formulaRefAnchor: CellCoord | null;
+  formulaRefCurrent: CellCoord | null;
+  formulaRefSheetId: string | null;
+  formulaRefInsertPos: number;
+  formulaRefLength: number;
+  undoStack: SessionState["undoStack"];
+  redoStack: SessionState["redoStack"];
+  clipboard: SessionState["clipboard"];
+  clipboardMode: SessionState["clipboardMode"];
+  nextBorderColor: string;
+  nextBorderWidth: number;
+  nextBorderLineStyle: SessionState["nextBorderLineStyle"];
+  keyboardTarget: KeyboardTarget;
+  pointerMode: PointerMode;
+  editorSelectionStart: number;
+  editorSelectionEnd: number;
+}
+
+const localStorageAdapter: PersistenceAdapter = {
+  load: loadState,
+  save: debouncedSave,
+};
+
+export function createSpreadsheetRuntime(options: SpreadsheetRuntimeOptions): SpreadsheetRuntime {
+  const engine = new SpreadsheetEngine({
+    persistence: options.persistence,
+    rows: options.rows,
+    cols: options.cols,
+    locale: options.locale,
+    functionLanguage: options.functionLanguage,
+    dateOrderPreference: options.dateOrderPreference,
+    decimalSeparator: options.decimalSeparator,
+    thousandsSeparator: options.thousandsSeparator,
+    currencySymbol: options.currencySymbol,
+    includeDefaultFormulaFunctionPacks: false,
+    formulaFunctionPacks: FULL_PRESET_FORMULA_FUNCTION_PACKS,
+  });
+  const session = new SpreadsheetSession(engine);
+  const interaction = new SpreadsheetInteractionController(session);
+  return { engine, session, interaction };
+}
+
+const initialRuntime = createSpreadsheetRuntime({
+  persistence: localStorageAdapter,
+});
+
+export let engine = initialRuntime.engine;
+export let session = initialRuntime.session;
+export let interaction = initialRuntime.interaction;
+
+let detachRuntimeListeners = () => {};
+
+export function composeSpreadsheetRuntimeSnapshot(): SpreadsheetRuntimeSnapshot {
+  const document = engine.getState();
+  const runtime = session.getState();
+  const interactionState = interaction.getState();
+  const settings = engine.getSettings();
+  return {
+    sheets: document.sheets,
+    sheetOrder: document.sheetOrder,
+    namedRanges: document.namedRanges,
+    config: document.config,
+    locale: engine.getLocale() ?? new Intl.DateTimeFormat().resolvedOptions().locale,
+    functionLanguage: settings.functionLanguage,
+    dateOrderPreference: settings.dateOrderPreference,
+    decimalSeparator: settings.decimalSeparator,
+    thousandsSeparator: settings.thousandsSeparator,
+    currencySymbol: settings.currencySymbol,
+    customColors: engine.getCustomColors(),
+    activeSheetId: runtime.activeSheetId,
+    selection: runtime.selection,
+    editingCell: runtime.editingCell,
+    editingSheetId: runtime.editingSheetId,
+    editValue: runtime.editValue,
+    editCursorPos: runtime.editCursorPos,
+    formulaRefAnchor: runtime.formulaRefAnchor,
+    formulaRefCurrent: runtime.formulaRefCurrent,
+    formulaRefSheetId: runtime.formulaRefSheetId,
+    formulaRefInsertPos: runtime.formulaRefInsertPos,
+    formulaRefLength: runtime.formulaRefLength,
+    undoStack: runtime.undoStack,
+    redoStack: runtime.redoStack,
+    clipboard: runtime.clipboard,
+    clipboardMode: runtime.clipboardMode,
+    nextBorderColor: runtime.nextBorderColor,
+    nextBorderWidth: runtime.nextBorderWidth,
+    nextBorderLineStyle: runtime.nextBorderLineStyle,
+    keyboardTarget: interactionState.keyboardTarget,
+    pointerMode: interactionState.pointerMode,
+    editorSelectionStart: runtime.editorSelectionStart,
+    editorSelectionEnd: runtime.editorSelectionEnd,
+  };
+}
+
+export function detachSpreadsheetRuntimeListeners(): void {
+  detachRuntimeListeners();
+  detachRuntimeListeners = () => {};
+}
+
+export function attachSpreadsheetRuntimeListeners(
+  syncSnapshot: (snapshot: SpreadsheetRuntimeSnapshot) => void,
+): void {
+  detachSpreadsheetRuntimeListeners();
+  const sync = () => syncSnapshot(composeSpreadsheetRuntimeSnapshot());
+  const unsubscribers = [
+    engine.subscribe(sync),
+    session.subscribe(sync),
+    interaction.subscribe(sync),
+  ];
+  detachRuntimeListeners = () => {
+    for (const unsubscribe of unsubscribers) unsubscribe();
+  };
+}
+
+export function resetSpreadsheetRuntime(options: Partial<SpreadsheetRuntimeOptions> = {}): void {
+  detachSpreadsheetRuntimeListeners();
+  const runtime = createSpreadsheetRuntime({
+    persistence: options.persistence ?? null,
+    rows: options.rows,
+    cols: options.cols,
+    locale: options.locale,
+    functionLanguage: options.functionLanguage,
+    dateOrderPreference: options.dateOrderPreference,
+    decimalSeparator: options.decimalSeparator,
+    thousandsSeparator: options.thousandsSeparator,
+    currencySymbol: options.currencySymbol,
+  });
+  engine = runtime.engine;
+  session = runtime.session;
+  interaction = runtime.interaction;
+}

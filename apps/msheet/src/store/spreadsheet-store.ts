@@ -1,12 +1,19 @@
 import { create } from "zustand";
 import {
-  SpreadsheetInteractionController,
+  attachSpreadsheetRuntimeListeners,
+  composeSpreadsheetRuntimeSnapshot,
+  engine,
+  interaction,
+  resetSpreadsheetRuntime,
+  session,
   type EditorSurface,
   type KeyboardTarget,
   type KeyInput,
   type PointerMode,
-} from "@msheet/interaction";
-import { SpreadsheetSession } from "@msheet/session";
+  type SpreadsheetRuntimeOptions,
+  type SpreadsheetRuntimeSnapshot,
+  type SpreadsheetSettings,
+} from "./spreadsheet-runtime";
 import type {
   BorderLineStyle,
   BorderPreset,
@@ -36,13 +43,6 @@ import type {
   WorksheetColorTarget,
   WorksheetFilterCriterion,
 } from "@msheet/session";
-import {
-  SpreadsheetEngine,
-  type PersistenceAdapter,
-  type SpreadsheetSettings,
-} from "@msheet/workbook";
-import { FORMULA_FUNCTION_PACKS as FULL_PRESET_FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
-import { loadState, debouncedSave } from "./persistence";
 import { loadPersistedDisplayLanguage, savePersistedDisplayLanguage } from "./display-language-persistence";
 import type { DisplayLanguageSetting } from "../ui/display-language";
 import { normalizeDisplayLanguageSetting } from "../ui/display-language";
@@ -294,46 +294,6 @@ export interface SpreadsheetStore {
   getCellData: (sheetId: string, row: number, col: number) => CellData | undefined;
 }
 
-// ---------------------------------------------------------------------------
-// localStorage persistence adapter
-// ---------------------------------------------------------------------------
-const localStorageAdapter: PersistenceAdapter = {
-  load: loadState,
-  save: debouncedSave,
-};
-
-interface RuntimeOptions {
-  persistence: PersistenceAdapter | null;
-  rows?: number;
-  cols?: number;
-  locale?: string;
-  functionLanguage?: SpreadsheetSettings["functionLanguage"];
-  displayLanguage?: DisplayLanguageSetting;
-  dateOrderPreference?: SpreadsheetSettings["dateOrderPreference"];
-  decimalSeparator?: string;
-  thousandsSeparator?: string;
-  currencySymbol?: string;
-}
-
-function createRuntime(options: RuntimeOptions) {
-  const engine = new SpreadsheetEngine({
-    persistence: options.persistence,
-    rows: options.rows,
-    cols: options.cols,
-    locale: options.locale,
-    functionLanguage: options.functionLanguage,
-    dateOrderPreference: options.dateOrderPreference,
-    decimalSeparator: options.decimalSeparator,
-    thousandsSeparator: options.thousandsSeparator,
-    currencySymbol: options.currencySymbol,
-    includeDefaultFormulaFunctionPacks: false,
-    formulaFunctionPacks: FULL_PRESET_FORMULA_FUNCTION_PACKS,
-  });
-  const session = new SpreadsheetSession(engine);
-  const interaction = new SpreadsheetInteractionController(session);
-  return { engine, session, interaction };
-}
-
 function shouldPreserveClipboardOverlayForGridKey(input: KeyInput): boolean {
   const { key, shift = false, meta = false, ctrl = false, alt = false } = input;
   if (alt) return false;
@@ -345,117 +305,37 @@ function shouldPreserveClipboardOverlayForGridKey(input: KeyInput): boolean {
   return false;
 }
 
-// ---------------------------------------------------------------------------
-// Shared engine instance
-// ---------------------------------------------------------------------------
-let { engine, session, interaction } = createRuntime({
-  persistence: localStorageAdapter,
-});
 let displayLanguageSetting = loadPersistedDisplayLanguage();
 
 let syncStoreState: ((partial: Partial<SpreadsheetStore>) => void) | null = null;
-let detachRuntimeListeners = () => {};
 
-type StoreSnapshot = Pick<
-  SpreadsheetStore,
-  | "sheets"
-  | "sheetOrder"
-  | "namedRanges"
-  | "config"
-  | "locale"
-  | "functionLanguage"
-  | "displayLanguage"
-  | "dateOrderPreference"
-  | "decimalSeparator"
-  | "thousandsSeparator"
-  | "currencySymbol"
-  | "customColors"
-  | "activeSheetId"
-  | "selection"
-  | "editingCell"
-  | "editingSheetId"
-  | "editValue"
-  | "editCursorPos"
-  | "formulaRefAnchor"
-  | "formulaRefCurrent"
-  | "formulaRefSheetId"
-  | "formulaRefInsertPos"
-  | "formulaRefLength"
-  | "undoStack"
-  | "redoStack"
-  | "clipboard"
-  | "clipboardMode"
-  | "nextBorderColor"
-  | "nextBorderWidth"
-  | "nextBorderLineStyle"
-  | "keyboardTarget"
-  | "pointerMode"
-  | "editorSelectionStart"
-  | "editorSelectionEnd"
->;
+type StoreSnapshot = SpreadsheetRuntimeSnapshot & Pick<SpreadsheetStore, "displayLanguage">;
+
+type StoreRuntimeOptions = Partial<SpreadsheetRuntimeOptions> & {
+  displayLanguage?: DisplayLanguageSetting;
+};
 
 function composeStoreState(): StoreSnapshot {
-  const document = engine.getState();
-  const runtime = session.getState();
-  const interactionState = interaction.getState();
-  const settings = engine.getSettings();
   return {
-    sheets: document.sheets,
-    sheetOrder: document.sheetOrder,
-    namedRanges: document.namedRanges,
-    config: document.config,
-    locale: engine.getLocale() ?? new Intl.DateTimeFormat().resolvedOptions().locale,
-    functionLanguage: settings.functionLanguage,
+    ...composeSpreadsheetRuntimeSnapshot(),
     displayLanguage: displayLanguageSetting,
-    dateOrderPreference: settings.dateOrderPreference,
-    decimalSeparator: settings.decimalSeparator,
-    thousandsSeparator: settings.thousandsSeparator,
-    currencySymbol: settings.currencySymbol,
-    customColors: engine.getCustomColors(),
-    activeSheetId: runtime.activeSheetId,
-    selection: runtime.selection,
-    editingCell: runtime.editingCell,
-    editingSheetId: runtime.editingSheetId,
-    editValue: runtime.editValue,
-    editCursorPos: runtime.editCursorPos,
-    formulaRefAnchor: runtime.formulaRefAnchor,
-    formulaRefCurrent: runtime.formulaRefCurrent,
-    formulaRefSheetId: runtime.formulaRefSheetId,
-    formulaRefInsertPos: runtime.formulaRefInsertPos,
-    formulaRefLength: runtime.formulaRefLength,
-    undoStack: runtime.undoStack,
-    redoStack: runtime.redoStack,
-    clipboard: runtime.clipboard,
-    clipboardMode: runtime.clipboardMode,
-    nextBorderColor: runtime.nextBorderColor,
-    nextBorderWidth: runtime.nextBorderWidth,
-    nextBorderLineStyle: runtime.nextBorderLineStyle,
-    keyboardTarget: interactionState.keyboardTarget,
-    pointerMode: interactionState.pointerMode,
-    editorSelectionStart: runtime.editorSelectionStart,
-    editorSelectionEnd: runtime.editorSelectionEnd,
   };
 }
 
-function attachRuntimeListeners(set: (partial: Partial<SpreadsheetStore>) => void) {
-  detachRuntimeListeners();
-  const sync = () => set(composeStoreState());
-  const unsubscribers = [
-    engine.subscribe(sync),
-    session.subscribe(sync),
-    interaction.subscribe(sync),
-  ];
-  detachRuntimeListeners = () => {
-    for (const unsubscribe of unsubscribers) unsubscribe();
-  };
+function attachStoreRuntimeListeners(set: (partial: Partial<SpreadsheetStore>) => void) {
+  attachSpreadsheetRuntimeListeners((snapshot) => {
+    set({
+      ...snapshot,
+      displayLanguage: displayLanguageSetting,
+    });
+  });
 }
 
-export function resetSpreadsheetStore(options: Partial<RuntimeOptions> = {}): void {
-  detachRuntimeListeners();
+export function resetSpreadsheetStore(options: StoreRuntimeOptions = {}): void {
   displayLanguageSetting = options.displayLanguage === undefined
     ? loadPersistedDisplayLanguage()
     : normalizeDisplayLanguageSetting(options.displayLanguage);
-  ({ engine, session, interaction } = createRuntime({
+  resetSpreadsheetRuntime({
     persistence: options.persistence ?? null,
     rows: options.rows,
     cols: options.cols,
@@ -465,10 +345,10 @@ export function resetSpreadsheetStore(options: Partial<RuntimeOptions> = {}): vo
     decimalSeparator: options.decimalSeparator,
     thousandsSeparator: options.thousandsSeparator,
     currencySymbol: options.currencySymbol,
-  }));
+  });
 
   if (syncStoreState) {
-    attachRuntimeListeners(syncStoreState);
+    attachStoreRuntimeListeners(syncStoreState);
     useSpreadsheetStore.setState({
       ...composeStoreState(),
       formulaAutocompleteIndex: -1,
@@ -480,16 +360,14 @@ export function resetSpreadsheetStore(options: Partial<RuntimeOptions> = {}): vo
 }
 
 // Re-export for direct access if needed
-export { engine };
-export { session };
-export { interaction };
+export { engine, session, interaction } from "./spreadsheet-runtime";
 
 // ---------------------------------------------------------------------------
 // Zustand store — thin wrapper that syncs from engine state
 // ---------------------------------------------------------------------------
 export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
   syncStoreState = set;
-  attachRuntimeListeners(set);
+  attachStoreRuntimeListeners(set);
 
   const hideClipboardOverlay = () => set({ showClipboardOverlay: false });
   const showClipboardOverlay = () => set({ showClipboardOverlay: true });

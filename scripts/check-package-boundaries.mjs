@@ -302,6 +302,7 @@ const reexportSurfaceRules = [
 const appUiFacadeRules = [
   {
     name: "app toolbar/session facade boundary",
+    reason: "should consume workbook/session semantics through @msheet/session facades.",
     files: [
       "apps/msheet/src/ui/Toolbar.tsx",
       "apps/msheet/src/ui/ConditionalFormatPanel.tsx",
@@ -326,6 +327,18 @@ const appUiFacadeRules = [
       "@msheet/core",
       "@msheet/formula",
       "@msheet/formula-language",
+      "@msheet/workbook",
+    ],
+  },
+  {
+    name: "app store runtime composition boundary",
+    reason: "should compose engine/session/interaction through apps/msheet/src/store/spreadsheet-runtime.ts.",
+    files: [
+      "apps/msheet/src/store/spreadsheet-store.ts",
+    ],
+    forbiddenImports: [
+      "@msheet/formula-packs-full-preset",
+      "@msheet/interaction",
       "@msheet/workbook",
     ],
   },
@@ -539,7 +552,7 @@ function checkExplicitFileImportRules(rules, issues) {
         for (const forbidden of rule.forbiddenImports) {
           if (matchesSpecifier(specifier, forbidden)) {
             issues.push(
-              `${relativeFile} imports "${specifier}", but ${rule.name} should consume workbook/session semantics through @msheet/session facades.`,
+              `${relativeFile} imports "${specifier}", but ${rule.name} ${rule.reason}`,
             );
           }
         }
