@@ -345,6 +345,7 @@ const appUiFacadeRules = [
     files: [
       "apps/msheet/src/store/spreadsheet-store.ts",
       "apps/msheet/src/store/spreadsheet-store-conditional-format-actions.ts",
+      "apps/msheet/src/store/spreadsheet-store-editing-actions.ts",
       "apps/msheet/src/store/spreadsheet-store-filter-actions.ts",
     ],
     forbiddenImports: [
@@ -365,6 +366,7 @@ const appUiFacadeRules = [
       "./selectors",
       "./spreadsheet-store",
       "./spreadsheet-store-conditional-format-actions",
+      "./spreadsheet-store-editing-actions",
       "./spreadsheet-store-filter-actions",
       "./spreadsheet-store-types",
     ],
