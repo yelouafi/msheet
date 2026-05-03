@@ -1345,6 +1345,42 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(session.getState().editValue).toBe("merge");
   });
 
+  it("exposes merge-aware read model state for app selectors", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "merge");
+    engine.mergeRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    });
+
+    expect(session.getStoredCellData(0, 0)?.input).toBe("merge");
+    expect(session.getEffectiveCellData(0, 1)?.input).toBe("merge");
+    expect(session.getCellMergeBounds(0, 1)).toEqual({
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    });
+    expect(session.getCellMergeState(0, 1)).toEqual({
+      anchor: { row: 0, col: 0 },
+      isAnchor: false,
+      isCovered: true,
+      rowSpan: 2,
+      colSpan: 2,
+    });
+
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+    expect(session.getSelectionBounds()).toEqual({
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    });
+    expect(session.isCellSelected(0, 1)).toBe(true);
+    expect(session.canMergeSelection()).toBe(false);
+    expect(session.hasMergeInSelection()).toBe(true);
+
+    expect(session.hasBorderInSelection()).toBe(false);
+    session.applyBorderPreset("outer");
+    expect(session.hasBorderInSelection()).toBe(true);
+  });
+
   it("navigates across merged bounds instead of entering covered cells", () => {
     const sheetId = activeSheetId(session);
     engine.mergeRange(sheetId, {

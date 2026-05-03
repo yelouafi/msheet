@@ -9,7 +9,11 @@ import {
   type SetStateAction,
 } from "react";
 import type { BorderLineStyle, CellData, CellWrapStyle } from "@msheet/core/types";
-import { formatCellDisplay, type SpreadsheetPasteSpecialMode } from "@msheet/session";
+import {
+  formatCellDisplay,
+  type MergeSelectionMode,
+  type SpreadsheetPasteSpecialMode,
+} from "@msheet/session";
 import {
   MAX_CELL_FONT_SIZE,
   MIN_CELL_FONT_SIZE,
@@ -22,17 +26,13 @@ import {
 } from "@msheet/formula/display-format";
 import { numberBackend, resolveNumericSeparators } from "@msheet/core/numeric";
 import { resolveCurrencySymbol, resolveDefaultCurrencySymbol } from "@msheet/workbook";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import { cellKey, coordToLabel } from "@msheet/core/cell-address";
-import { getSelectionBounds } from "@msheet/core/selection";
-import { canMergeBounds, type MergeSelectionMode } from "@msheet/core/merges";
-import { doBoundsIntersect, normalizeBounds } from "@msheet/core/bounds";
+import { session, useSpreadsheetStore } from "../store/spreadsheet-store";
+import { coordToLabel } from "@msheet/core/cell-address";
 import { resolveFormulaLocale } from "@msheet/formula/formula-locale";
 import { resolveTemporalLocale } from "@msheet/core/temporal";
 import {
   DEFAULT_BORDER_COLOR,
   DEFAULT_BORDER_WIDTH,
-  hasBorderEdgesInBounds,
   type BorderPreset,
 } from "@msheet/core/borders";
 import { BORDER_PRESET_OPTIONS, BORDER_STROKE_OPTIONS } from "./border-options";
@@ -84,11 +84,7 @@ import { FONT_FAMILY_OPTIONS } from "./font-family-options";
 type UiTranslator = ReturnType<typeof useUiStrings>["t"];
 
 function useActiveCellFormat() {
-  return useSpreadsheetStore((s) => {
-    const sheet = s.sheets[s.activeSheetId];
-    const cell = sheet?.cells[cellKey(s.selection.activeCell.row, s.selection.activeCell.col)];
-    return cell?.format;
-  });
+  return useSpreadsheetStore(() => session.getActiveCellData()?.format);
 }
 
 const DEFAULT_CUSTOM_FORMAT_PREVIEW_CELL: CellData = {
@@ -159,14 +155,8 @@ export function Toolbar({
   const functionLanguage = useSpreadsheetStore((s) => s.functionLanguage);
   const displayLanguage = useSpreadsheetStore((s) => s.displayLanguage);
   const activeCell = useSpreadsheetStore((s) => s.selection.activeCell);
-  const activeCellInput = useSpreadsheetStore((s) => {
-    const sheet = s.sheets[s.activeSheetId];
-    return sheet?.cells[cellKey(s.selection.activeCell.row, s.selection.activeCell.col)]?.input ?? "";
-  });
-  const activeCellValue = useSpreadsheetStore((s) => {
-    const sheet = s.sheets[s.activeSheetId];
-    return sheet?.cells[cellKey(s.selection.activeCell.row, s.selection.activeCell.col)]?.value ?? null;
-  });
+  const activeCellInput = useSpreadsheetStore(() => session.getActiveCellData()?.input ?? "");
+  const activeCellValue = useSpreadsheetStore(() => session.getActiveCellData()?.value ?? null);
   const setSettings = useSpreadsheetStore((s) => s.setSettings);
   const setDisplayLanguage = useSpreadsheetStore((s) => s.setDisplayLanguage);
   const customColors = useSpreadsheetStore((s) => s.customColors);
@@ -201,54 +191,12 @@ export function Toolbar({
   const currentFontFamily = fmt?.fontFamily;
   const currentFontSize = fmt?.fontSize ?? CELL_TEXT_SIZE;
   const currentWrapStyle = fmt?.wrapStyle ?? "overflow";
-  const hasSingleSelectionRange = useSpreadsheetStore((s) => s.selection.ranges.length === 1);
-  const canMergeAll = useSpreadsheetStore((s) => {
-    if (s.selection.ranges.length !== 1) {
-      return false;
-    }
-
-    const sheet = s.sheets[s.activeSheetId];
-    const bounds = normalizeBounds(getSelectionBounds(s.selection));
-    const result = canMergeBounds(sheet, bounds, "all");
-    return result.ok && result.changed !== false;
-  });
-  const canMergeHorizontally = useSpreadsheetStore((s) => {
-    if (s.selection.ranges.length !== 1) {
-      return false;
-    }
-
-    const sheet = s.sheets[s.activeSheetId];
-    const bounds = normalizeBounds(getSelectionBounds(s.selection));
-    const result = canMergeBounds(sheet, bounds, "horizontal");
-    return result.ok && result.changed !== false;
-  });
-  const canMergeVertically = useSpreadsheetStore((s) => {
-    if (s.selection.ranges.length !== 1) {
-      return false;
-    }
-
-    const sheet = s.sheets[s.activeSheetId];
-    const bounds = normalizeBounds(getSelectionBounds(s.selection));
-    const result = canMergeBounds(sheet, bounds, "vertical");
-    return result.ok && result.changed !== false;
-  });
-  const hasMerge = useSpreadsheetStore((s) => {
-    if (s.selection.ranges.length !== 1) return false;
-    const sheet = s.sheets[s.activeSheetId];
-    if (!sheet) return false;
-    const bounds = normalizeBounds(getSelectionBounds(s.selection));
-    return Object.values(sheet.merges ?? {}).some((region) =>
-      doBoundsIntersect(bounds, normalizeBounds(region)),
-    );
-  });
-  const hasSelectionBorders = useSpreadsheetStore((s) => {
-    const sheet = s.sheets[s.activeSheetId];
-    if (!sheet) return false;
-    return hasBorderEdgesInBounds(
-      sheet.borderEdges,
-      normalizeBounds(getSelectionBounds(s.selection)),
-    );
-  });
+  const hasSingleSelectionRange = useSpreadsheetStore(() => session.hasSingleSelectionRange());
+  const canMergeAll = useSpreadsheetStore(() => session.canMergeSelection("all"));
+  const canMergeHorizontally = useSpreadsheetStore(() => session.canMergeSelection("horizontal"));
+  const canMergeVertically = useSpreadsheetStore(() => session.canMergeSelection("vertical"));
+  const hasMerge = useSpreadsheetStore(() => session.hasMergeInSelection());
+  const hasSelectionBorders = useSpreadsheetStore(() => session.hasBorderInSelection());
   const hasClipboard = !!clipboard && !!clipboardMode;
   const effectiveCurrencySymbol = resolveCurrencySymbol(locale, currencySymbol);
 

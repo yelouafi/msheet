@@ -1,10 +1,9 @@
 import { useRef } from "react";
 import { session, useSpreadsheetStore } from "./spreadsheet-store";
-import type { CellCoord, CellData, CellFormat } from "@msheet/core/types";
+import type { CellData, CellFormat } from "@msheet/core/types";
 import { cloneCellFormat } from "@msheet/core/cell-format";
-import { getEffectiveCellData } from "@msheet/conditional-formatting";
-import { buildConditionalFormatEvaluationOptions } from "./conditional-format-evaluation";
 import type {
+  CellMergeState,
   FormulaAutocompleteResult,
   FormulaRef,
   FormulaRefTextSegment,
@@ -13,23 +12,12 @@ import type {
 import { isNumericValue, numericEquals } from "@msheet/core/numeric";
 import {
   getSelectionEdgeMask,
-  isBoundsInSelection,
   SELECTION_EDGE_BOTTOM,
   SELECTION_EDGE_LEFT,
   SELECTION_EDGE_RIGHT,
   SELECTION_EDGE_TOP,
   SELECTION_IN_RANGE,
 } from "@msheet/grid-layout";
-import { normalizeBounds } from "@msheet/core/bounds";
-import { getMergeBounds, getMergeInfo } from "@msheet/core/merges";
-
-export interface CellMergeState {
-  anchor: CellCoord;
-  isAnchor: boolean;
-  isCovered: boolean;
-  rowSpan: number;
-  colSpan: number;
-}
 
 function areFormatsEqual(a?: CellFormat, b?: CellFormat): boolean {
   return (
@@ -83,10 +71,8 @@ function areCellValuesEqual(a: CellData["value"], b: CellData["value"]): boolean
 
 export function useCellData(row: number, col: number): CellData | undefined {
   const prevRef = useRef<CellData | undefined>(undefined);
-  return useSpreadsheetStore((s) => {
-    const sheet = s.sheets[s.activeSheetId];
-    const anchor = getMergeInfo(sheet, { row, col })?.anchor ?? { row, col };
-    const cell = getEffectiveCellData(sheet, anchor, buildConditionalFormatEvaluationOptions(s));
+  return useSpreadsheetStore(() => {
+    const cell = session.getEffectiveCellData(row, col);
     const prev = prevRef.current;
 
     if (
@@ -109,24 +95,8 @@ export function useCellData(row: number, col: number): CellData | undefined {
 
 export function useCellMergeState(row: number, col: number): CellMergeState {
   const prevRef = useRef<CellMergeState | null>(null);
-  return useSpreadsheetStore((s) => {
-    const sheet = s.sheets[s.activeSheetId];
-    const info = getMergeInfo(sheet, { row, col });
-    const next = !info
-      ? {
-          anchor: { row, col },
-          isAnchor: true,
-          isCovered: false,
-          rowSpan: 1,
-          colSpan: 1,
-        }
-      : {
-          anchor: info.anchor,
-          isAnchor: info.isAnchor,
-          isCovered: !info.isAnchor,
-          rowSpan: normalizeBounds(info.region).bottomRight.row - normalizeBounds(info.region).topLeft.row + 1,
-          colSpan: normalizeBounds(info.region).bottomRight.col - normalizeBounds(info.region).topLeft.col + 1,
-        };
+  return useSpreadsheetStore(() => {
+    const next = session.getCellMergeState(row, col);
 
     const prev = prevRef.current;
     if (
@@ -147,17 +117,11 @@ export function useCellMergeState(row: number, col: number): CellMergeState {
 }
 
 export function useIsActiveCell(row: number, col: number): boolean {
-  return useSpreadsheetStore(
-    (s) => s.selection.activeCell.row === row && s.selection.activeCell.col === col,
-  );
+  return useSpreadsheetStore(() => session.isActiveCell(row, col));
 }
 
 export function useIsSelected(row: number, col: number): boolean {
-  return useSpreadsheetStore((s) => {
-    const sheet = s.sheets[s.activeSheetId];
-    const bounds = getMergeBounds(sheet, { row, col });
-    return isBoundsInSelection(bounds, s.selection);
-  });
+  return useSpreadsheetStore(() => session.isCellSelected(row, col));
 }
 
 export function useActiveSheetId(): string {
@@ -367,11 +331,9 @@ export const IN_RANGE = SELECTION_IN_RANGE;
 
 export function useSelectionEdge(row: number, col: number): number {
   return useSpreadsheetStore((s) => {
-    const sheet = s.sheets[s.activeSheetId];
-    const merge = getMergeInfo(sheet, { row, col });
-    if (merge && !merge.isAnchor) return 0;
+    if (!session.getCellMergeState(row, col).isAnchor) return 0;
 
-    const bounds = getMergeBounds(sheet, { row, col });
+    const bounds = session.getCellMergeBounds(row, col);
     return getSelectionEdgeMask(bounds, s.selection);
   });
 }

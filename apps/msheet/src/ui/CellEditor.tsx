@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { getEffectiveCellData } from "@msheet/conditional-formatting";
 import { resolveFormulaDialect } from "@msheet/formula/dialect";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import { buildConditionalFormatEvaluationOptions } from "../store/conditional-format-evaluation";
+import { session, useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   useFormulaAutocomplete,
   useFormulaRefTextSegments,
@@ -13,7 +11,6 @@ import {
   getBoundsLayoutRect,
   type GridLayoutMetrics,
 } from "@msheet/grid-layout";
-import { getMergeBounds } from "@msheet/core/merges";
 import {
   CELL_EDITOR_BORDER_WIDTH,
   getCellFontFamily,
@@ -51,12 +48,7 @@ export function CellEditor({ layout }: CellEditorProps) {
   const keyboardTarget = useSpreadsheetStore((s) => s.keyboardTarget);
   const locale = useSpreadsheetStore((s) => s.locale);
   const displayLanguage = useSpreadsheetStore((s) => s.displayLanguage);
-  const dateOrderPreference = useSpreadsheetStore((s) => s.dateOrderPreference);
   const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
-  const thousandsSeparator = useSpreadsheetStore((s) => s.thousandsSeparator);
-  const sheets = useSpreadsheetStore((s) => s.sheets);
-  const sheetOrder = useSpreadsheetStore((s) => s.sheetOrder);
-  const namedRanges = useSpreadsheetStore((s) => s.namedRanges);
   const setFormulaAutocompleteIndex = useSpreadsheetStore((s) => s.setFormulaAutocompleteIndex);
   const applyFormulaAutocomplete = useSpreadsheetStore((s) => s.applyFormulaAutocomplete);
   const applyFormulaSignatureOption = useSpreadsheetStore((s) => s.applyFormulaSignatureOption);
@@ -76,18 +68,11 @@ export function CellEditor({ layout }: CellEditorProps) {
   });
   const skipNextSelectionSync = useRef(false);
   const isVisible = editingCell !== null && activeSheetId === editingSheetId;
-  const sheet = isVisible ? sheets[activeSheetId] : null;
-  const bounds = sheet && editingCell ? getMergeBounds(sheet, editingCell) : null;
-  const cell = sheet && editingCell
-    ? getEffectiveCellData(sheet, editingCell, buildConditionalFormatEvaluationOptions({
-        sheets,
-        sheetOrder,
-        namedRanges,
-        locale,
-        dateOrderPreference,
-        decimalSeparator,
-        thousandsSeparator,
-      }))
+  const bounds = isVisible && editingCell
+    ? session.getCellMergeBounds(editingCell.row, editingCell.col)
+    : null;
+  const cell = isVisible && editingCell
+    ? session.getEffectiveCellData(editingCell.row, editingCell.col)
     : undefined;
   const rect = bounds ? getBoundsLayoutRect(layout, bounds) : null;
   const cellWidth = rect?.width ?? 0;
@@ -186,7 +171,7 @@ export function CellEditor({ layout }: CellEditorProps) {
   }, [editorSelectionStart, editorSelectionEnd, editingCell, activeSheetId, editingSheetId]);
 
   // Hide in-cell editor when viewing a different sheet during cross-sheet formula editing
-  if (!editingCell || activeSheetId !== editingSheetId || !sheet || !bounds || !rect) return null;
+  if (!editingCell || activeSheetId !== editingSheetId || !bounds || !rect) return null;
 
   const syncSelectionToStore = (preserveFormulaAutocomplete: boolean = false) => {
     if (skipNextSelectionSync.current) {

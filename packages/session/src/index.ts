@@ -1,5 +1,7 @@
 export {
   SpreadsheetSession,
+  type CellMergeState,
+  type CellReadOptions,
   type Direction,
   type FilterCellDisplayResolver,
   type FilterColumnValueType,
@@ -21,6 +23,7 @@ export {
   type FormulaSignatureHelpResult,
   type FormulaSignatureOption,
   type FormulaSignatureOptionState,
+  type MergeSelectionMode,
   type SessionState,
 } from "./SpreadsheetSession";
 export {

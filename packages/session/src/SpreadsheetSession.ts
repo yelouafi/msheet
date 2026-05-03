@@ -11,6 +11,9 @@ import {
 } from "./clipboard";
 import {
   cloneConditionalFormatRule,
+  getEffectiveCellData as resolveEffectiveCellData,
+  type ConditionalFormatEvaluationCache,
+  type ConditionalFormatEvaluationOptions,
   normalizeConditionalFormatFormulaInput,
   normalizeConditionalFormatRules,
 } from "@msheet/conditional-formatting";
@@ -92,6 +95,7 @@ import {
   getBorderEdgeOwnerForSide,
   getBorderSidesForPreset,
   getOwnerCellForBorderEdge,
+  hasBorderEdgesInBounds,
   isBorderEdgeKeyInBounds,
   normalizeBorderColor,
   normalizeBorderEdge,
@@ -174,6 +178,8 @@ export type {
   FilterMenuMode,
 } from "./filter-menu";
 
+export type { MergeSelectionMode };
+
 export type FormulaSignatureOption = NonNullable<
   FormulaSignatureHelpResult["signature"]["parameters"][number]["options"]
 >[number];
@@ -216,6 +222,20 @@ export interface SessionState {
   nextBorderLineStyle: BorderLineStyle;
   editorSelectionStart: number;
   editorSelectionEnd: number;
+}
+
+export interface CellReadOptions {
+  sheetId?: string;
+  resolveMergeAnchor?: boolean;
+  conditionalFormatCache?: ConditionalFormatEvaluationCache;
+}
+
+export interface CellMergeState {
+  anchor: CellCoord;
+  isAnchor: boolean;
+  isCovered: boolean;
+  rowSpan: number;
+  colSpan: number;
 }
 
 export type SessionListener = () => void;
@@ -339,6 +359,21 @@ function boundsHaveContent(sheet: Worksheet, bounds: RectBounds): boolean {
     }
   }
   return false;
+}
+
+function isBoundsContainedInRange(bounds: RectBounds, range: SelectionRange | RectBounds): boolean {
+  const target = normalizeBounds(bounds);
+  const container = normalizeBounds(range);
+  return (
+    target.topLeft.row >= container.topLeft.row
+    && target.bottomRight.row <= container.bottomRight.row
+    && target.topLeft.col >= container.topLeft.col
+    && target.bottomRight.col <= container.bottomRight.col
+  );
+}
+
+function isBoundsInSelection(bounds: RectBounds, selection: SelectionState): boolean {
+  return selection.ranges.some((range) => isBoundsContainedInRange(bounds, range));
 }
 
 function getCurrentRegionBounds(
@@ -1000,6 +1035,157 @@ export class SpreadsheetSession {
   }
 
   /**
+   * Returns a defensive copy of the active cell coordinate.
+   */
+  getActiveCell(): CellCoord {
+    return { ...this.state.selection.activeCell };
+  }
+
+  /**
+   * Returns the stored cell data at the active cell coordinate.
+   */
+  getActiveCellData(): CellData | undefined {
+    const { row, col } = this.state.selection.activeCell;
+    return this.getStoredCellData(row, col);
+  }
+
+  /**
+   * Returns the stored cell data for an active-sheet coordinate.
+   */
+  getStoredCellData(
+    row: number,
+    col: number,
+    sheetId: string = this.state.activeSheetId,
+  ): CellData | undefined {
+    return this.engine.getCellData(sheetId, row, col);
+  }
+
+  /**
+   * Returns effective cell data after merge-anchor resolution and conditional formats.
+   */
+  getEffectiveCellData(
+    row: number,
+    col: number,
+    options: CellReadOptions = {},
+  ): CellData | undefined {
+    const sheetId = options.sheetId ?? this.state.activeSheetId;
+    const sheet = this.engine.getSheet(sheetId);
+    const coord = options.resolveMergeAnchor === false
+      ? { row, col }
+      : this.getCellMergeState(row, col, sheetId).anchor;
+
+    return resolveEffectiveCellData(
+      sheet,
+      coord,
+      this.getConditionalFormatEvaluationOptions(options.conditionalFormatCache),
+    );
+  }
+
+  /**
+   * Returns the normalized bounds spanning the current selection.
+   */
+  getSelectionBounds(): RectBounds {
+    return normalizeBounds(getSelectionBounds(this.state.selection));
+  }
+
+  /**
+   * Returns whether the active session selection has exactly one range.
+   */
+  hasSingleSelectionRange(): boolean {
+    return this.state.selection.ranges.length === 1;
+  }
+
+  /**
+   * Returns whether a coordinate is the session active cell.
+   */
+  isActiveCell(row: number, col: number): boolean {
+    return this.state.selection.activeCell.row === row && this.state.selection.activeCell.col === col;
+  }
+
+  /**
+   * Returns the merge bounds for a coordinate, or the single-cell bounds when unmerged.
+   */
+  getCellMergeBounds(
+    row: number,
+    col: number,
+    sheetId: string = this.state.activeSheetId,
+  ): RectBounds {
+    return getMergeBounds(this.engine.getSheet(sheetId), { row, col });
+  }
+
+  /**
+   * Returns the render-facing merge state for a coordinate.
+   */
+  getCellMergeState(
+    row: number,
+    col: number,
+    sheetId: string = this.state.activeSheetId,
+  ): CellMergeState {
+    const info = this.engine.getMergeInfo(sheetId, { row, col });
+    if (!info) {
+      return {
+        anchor: { row, col },
+        isAnchor: true,
+        isCovered: false,
+        rowSpan: 1,
+        colSpan: 1,
+      };
+    }
+
+    const bounds = normalizeBounds(info.region);
+    return {
+      anchor: { ...info.anchor },
+      isAnchor: info.isAnchor,
+      isCovered: !info.isAnchor,
+      rowSpan: bounds.bottomRight.row - bounds.topLeft.row + 1,
+      colSpan: bounds.bottomRight.col - bounds.topLeft.col + 1,
+    };
+  }
+
+  /**
+   * Returns whether a coordinate's merge-aware bounds are inside the current selection.
+   */
+  isCellSelected(row: number, col: number): boolean {
+    return isBoundsInSelection(
+      this.getCellMergeBounds(row, col),
+      this.state.selection,
+    );
+  }
+
+  /**
+   * Returns whether the current selection can be merged in the requested mode.
+   */
+  canMergeSelection(mode: MergeSelectionMode = "all"): boolean {
+    if (!this.hasSingleSelectionRange()) return false;
+
+    const result = this.engine.canMergeRange(
+      this.state.activeSheetId,
+      this.getSelectionBounds(),
+      mode,
+    );
+    return result.ok && result.changed !== false;
+  }
+
+  /**
+   * Returns whether the current single-range selection touches any merged region.
+   */
+  hasMergeInSelection(): boolean {
+    if (!this.hasSingleSelectionRange()) return false;
+    return this.engine.hasMergeInRange(
+      this.state.activeSheetId,
+      this.getSelectionBounds(),
+    );
+  }
+
+  /**
+   * Returns whether the current selection contains any explicit border edges.
+   */
+  hasBorderInSelection(): boolean {
+    const sheet = this.engine.getSheet(this.state.activeSheetId);
+    return hasBorderEdgesInBounds(sheet?.borderEdges, this.getSelectionBounds());
+  }
+
+  /**
    * Builds an autofill preview plan from the current selection to a target cell.
    */
   getAutofillPlan(target: CellCoord): AutofillPlan | null {
@@ -1029,6 +1215,24 @@ export class SpreadsheetSession {
     return {
       undoStack: this.state.undoStack,
       redoStack: this.state.redoStack,
+    };
+  }
+
+  private getConditionalFormatEvaluationOptions(
+    cache?: ConditionalFormatEvaluationCache,
+  ): ConditionalFormatEvaluationOptions {
+    const document = this.engine.getState();
+    const settings = this.engine.getSettings();
+    return {
+      sheets: document.sheets,
+      sheetOrder: document.sheetOrder,
+      namedRanges: document.namedRanges,
+      locale: this.engine.getLocale(),
+      dateOrderPreference: settings.dateOrderPreference,
+      decimalSeparator: settings.decimalSeparator,
+      thousandsSeparator: settings.thousandsSeparator,
+      functionRegistry: this.engine.getFormulaFunctionRegistry(),
+      ...(cache ? { cache } : {}),
     };
   }
 

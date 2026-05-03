@@ -109,6 +109,27 @@ describe("conditional formatting", () => {
     });
   });
 
+  it("exposes conditionally formatted cell data through the session read model", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "4");
+    engine.setCellInput(sheetId, 1, 0, "8");
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+
+    expect(session.addGreaterThanConditionalFormatRule(5, {
+      bgColor: "#fce8e6",
+      textColor: "#a50e0e",
+    })).toBe(true);
+
+    expect(session.getEffectiveCellData(0, 0)?.format?.bgColor).toBeUndefined();
+    expect(session.getEffectiveCellData(1, 0)?.format).toMatchObject({
+      bgColor: "#fce8e6",
+      textColor: "#a50e0e",
+    });
+    expect(engine.getCellData(sheetId, 1, 0)?.format).toBeUndefined();
+  });
+
   it("applies text style fields from conditional format rules", () => {
     const { engine, session } = createHarness();
     const sheetId = activeSheetId(session);
