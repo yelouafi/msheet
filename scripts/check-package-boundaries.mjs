@@ -141,6 +141,20 @@ const sourceRules = [
       "@msheet/formula",
     ]),
   },
+  {
+    name: "@msheet/app production source",
+    root: "apps/msheet/src",
+    ignoredPaths: [
+      "apps/msheet/src/engine/__benchmarks__",
+      "apps/msheet/src/test-utils",
+    ],
+    forbiddenImports: [
+      "@msheet/conditional-formatting",
+      "@msheet/core",
+      "@msheet/formula",
+      "@msheet/formula-language",
+    ],
+  },
 ];
 
 const manifestRules = [
@@ -208,6 +222,16 @@ const manifestRules = [
       "@msheet/core",
       "@msheet/formula",
     ]),
+  },
+  {
+    name: "@msheet/app",
+    manifest: "apps/msheet/package.json",
+    forbiddenDependencies: [
+      "@msheet/conditional-formatting",
+      "@msheet/core",
+      "@msheet/formula",
+      "@msheet/formula-language",
+    ],
   },
 ];
 
@@ -401,6 +425,13 @@ function extractReexports(source) {
 function checkSourceRule(rule, issues) {
   const root = repoPath(rule.root);
   for (const file of collectSourceFiles(root)) {
+    const relativeFile = relativeRepoPath(file);
+    if ((rule.ignoredPaths ?? []).some((ignoredPath) => (
+      relativeFile === ignoredPath || relativeFile.startsWith(`${ignoredPath}/`)
+    ))) {
+      continue;
+    }
+
     const source = fs.readFileSync(file, "utf8");
     for (const specifier of extractImports(source)) {
       for (const forbidden of rule.forbiddenImports) {

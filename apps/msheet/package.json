@@ -17,10 +17,6 @@
     "test:webview": "bun test tests/webview/smoke.test.ts"
   },
   "dependencies": {
-    "@msheet/conditional-formatting": "1.0.0",
-    "@msheet/core": "1.0.0",
-    "@msheet/formula": "1.0.0",
-    "@msheet/formula-language": "1.0.0",
     "@msheet/formula-packs-full-preset": "1.0.0",
     "@msheet/grid-layout": "1.0.0",
     "@msheet/interaction": "1.0.0",
@@ -32,6 +28,10 @@
     "zustand": "^5.0.12"
   },
   "devDependencies": {
+    "@msheet/conditional-formatting": "1.0.0",
+    "@msheet/core": "1.0.0",
+    "@msheet/formula": "1.0.0",
+    "@msheet/formula-language": "1.0.0",
     "@tailwindcss/vite": "^4.2.2",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.6.1",
