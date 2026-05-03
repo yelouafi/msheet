@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { session, useSpreadsheetStore } from "../store/spreadsheet-store";
+import { session } from "../store/spreadsheet-runtime";
+import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   useFormulaAutocomplete,
   useFormulaRefTextSegments,

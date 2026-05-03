@@ -278,6 +278,7 @@ const reexportSurfaceRules = [
   {
     file: "packages/workbook/src/index.ts",
     packageName: "@msheet/workbook",
+    reason: "@msheet/workbook root should expose workbook-owned APIs instead of lower-layer passthroughs.",
     forbiddenSpecifiers: [
       "@msheet/core",
       "@msheet/formula",
@@ -295,6 +296,14 @@ const reexportSurfaceRules = [
       "./formatting",
       "./formula",
       "./merge-model",
+    ],
+  },
+  {
+    file: "apps/msheet/src/store/spreadsheet-store.ts",
+    packageName: "app store runtime boundary",
+    reason: "spreadsheet-store should not re-export live runtime handles; import them from spreadsheet-runtime directly.",
+    forbiddenSpecifiers: [
+      "./spreadsheet-runtime",
     ],
   },
 ];
@@ -535,7 +544,7 @@ function checkReexportSurfaceRules(rules, issues) {
       for (const forbidden of rule.forbiddenSpecifiers) {
         if (matchesSpecifier(specifier, forbidden)) {
           issues.push(
-            `${rule.file} re-exports "${specifier}", but ${rule.packageName} root should expose workbook-owned APIs instead of lower-layer passthroughs.`,
+            `${rule.file} re-exports "${specifier}", but ${rule.reason}`,
           );
         }
       }

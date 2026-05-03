@@ -33,7 +33,8 @@ import {
   normalizeCellFontSize,
   stepDisplayFormatDecimalPlaces,
 } from "@msheet/session";
-import { session, useSpreadsheetStore } from "../store/spreadsheet-store";
+import { session } from "../store/spreadsheet-runtime";
+import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { BORDER_PRESET_OPTIONS, BORDER_STROKE_OPTIONS } from "./border-options";
 import type { DisplayLanguageSetting } from "./display-language";
 import { resolveDisplayLanguage } from "./display-language";

@@ -1,5 +1,6 @@
 import { useRef } from "react";
-import { session, useSpreadsheetStore } from "./spreadsheet-store";
+import { session } from "./spreadsheet-runtime";
+import { useSpreadsheetStore } from "./spreadsheet-store";
 import type {
   CellData,
   CellMergeState,

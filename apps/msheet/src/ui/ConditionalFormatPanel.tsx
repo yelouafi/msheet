@@ -37,7 +37,8 @@ import {
   type SelectionRange,
   type SpreadsheetSettings,
 } from "@msheet/session";
-import { session, useSpreadsheetStore } from "../store/spreadsheet-store";
+import { session } from "../store/spreadsheet-runtime";
+import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   AddIcon,
   AlignIcon,

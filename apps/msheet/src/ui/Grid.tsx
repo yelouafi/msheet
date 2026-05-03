@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { session, useSpreadsheetStore } from "../store/spreadsheet-store";
+import { session } from "../store/spreadsheet-runtime";
+import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { BorderOverlay } from "./BorderOverlay";
 import { CellEditor } from "./CellEditor";
 import { ClipboardOverlay } from "./ClipboardOverlay";

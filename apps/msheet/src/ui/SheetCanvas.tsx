@@ -7,7 +7,8 @@ import {
   type GridLayoutMetrics,
   type GridWindow,
 } from "@msheet/grid-layout";
-import { session, useSpreadsheetStore } from "../store/spreadsheet-store";
+import { session } from "../store/spreadsheet-runtime";
+import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   createCellDisplayResolver,
   EMPTY_CELL_DISPLAY,

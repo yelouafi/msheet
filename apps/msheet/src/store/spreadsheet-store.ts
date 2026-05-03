@@ -359,9 +359,6 @@ export function resetSpreadsheetStore(options: StoreRuntimeOptions = {}): void {
   }
 }
 
-// Re-export for direct access if needed
-export { engine, session, interaction } from "./spreadsheet-runtime";
-
 // ---------------------------------------------------------------------------
 // Zustand store — thin wrapper that syncs from engine state
 // ---------------------------------------------------------------------------
