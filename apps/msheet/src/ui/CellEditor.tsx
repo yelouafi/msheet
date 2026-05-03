@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { resolveFormulaDialect } from "@msheet/formula/dialect";
 import { session, useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   useFormulaAutocomplete,
@@ -46,9 +45,7 @@ export function CellEditor({ layout }: CellEditorProps) {
   const activeSheetId = useSpreadsheetStore((s) => s.activeSheetId);
   const editingSheetId = useSpreadsheetStore((s) => s.editingSheetId);
   const keyboardTarget = useSpreadsheetStore((s) => s.keyboardTarget);
-  const locale = useSpreadsheetStore((s) => s.locale);
   const displayLanguage = useSpreadsheetStore((s) => s.displayLanguage);
-  const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
   const setFormulaAutocompleteIndex = useSpreadsheetStore((s) => s.setFormulaAutocompleteIndex);
   const applyFormulaAutocomplete = useSpreadsheetStore((s) => s.applyFormulaAutocomplete);
   const applyFormulaSignatureOption = useSpreadsheetStore((s) => s.applyFormulaSignatureOption);
@@ -206,7 +203,7 @@ export function CellEditor({ layout }: CellEditorProps) {
     && !isFormulaBarActive
     && (isEditorFocused || Boolean(formulaAutocomplete));
   const showSignatureHelp = keyboardTarget === "editor" && !isFormulaBarActive;
-  const argumentSeparator = resolveFormulaDialect({ locale, decimalSeparator }).argumentSeparator;
+  const argumentSeparator = session.getFormulaArgumentSeparator();
 
   return (
     <>

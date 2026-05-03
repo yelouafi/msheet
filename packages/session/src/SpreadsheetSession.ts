@@ -18,17 +18,18 @@ import {
   normalizeConditionalFormatFormulaInput,
   normalizeConditionalFormatRules,
 } from "@msheet/conditional-formatting";
-import { cellKey, colToLetter, coordToLabel, parseKey } from "@msheet/core/cell-address";
+import { cellKey, colToLetter, coordToLabel, labelToCoord, parseKey } from "@msheet/core/cell-address";
 import { cloneCellFormat, normalizeCellFormat } from "@msheet/core/cell-format";
 import { createSelection, getSelectionBounds, iterateSelection } from "@msheet/core/selection";
 import { normalizeDocumentColor } from "@msheet/core/document-colors";
-import { findNamedRangeForBounds } from "@msheet/core/named-ranges";
+import { findNamedRangeForBounds, normalizeNamedRangeKey } from "@msheet/core/named-ranges";
 import type {
   BorderLineStyle,
   BorderStyle,
   CellCoord,
   CellData,
   CellFormat,
+  CellRange,
   CellValue,
   ConditionalFormatColorScaleStop,
   ConditionalFormatCondition,
@@ -68,6 +69,7 @@ import {
   applyFormulaSignatureOption as applyFormulaSignatureHelpOption,
   buildFormulaRangeReferenceLabel,
   buildFormulaReferenceLabel,
+  canonicalizeFormulaInput,
   createInactiveFormulaReferenceEditState,
   extractFormulaRefs,
   getFormulaAutocomplete,
@@ -75,9 +77,13 @@ import {
   getFormulaInputParts,
   getLocalizedCellEditorInput,
   getFormulaSignatureHelp,
+  isFormulaReferenceInput,
+  localizeFormulaInput,
+  normalizeFormulaReferenceSelection,
   replaceFormulaReferenceEdit,
   renameSheetRefsInFormula,
   resolveFormulaSignatureOptionIndex,
+  REF_COLORS,
   startFormulaReferenceEdit,
   translateFormulaReferences,
   type FormulaAutocompleteResult,
@@ -163,6 +169,7 @@ export type Direction = "up" | "down" | "left" | "right";
 export type {
   FormulaAutocompleteResult,
   FormulaRef,
+  FormulaReferenceEditState,
   FormulaSignatureHelpResult,
 };
 
@@ -198,6 +205,24 @@ export interface FormulaSignatureOptionState {
 export interface FormulaRefTextSegment {
   text: string;
   color?: string;
+}
+
+export interface FormulaReferenceEditInput {
+  value: string;
+  label: string;
+  selectionStart: number;
+  selectionEnd: number;
+  target: CellCoord;
+  current: CellCoord;
+  sheetId: string;
+  activeState?: FormulaReferenceEditState | null;
+  replaceNonFormulaValue?: boolean;
+}
+
+export interface FormulaReferenceEditOutput {
+  value: string;
+  cursor: number;
+  referenceState: FormulaReferenceEditState;
 }
 
 interface SelectedCellFilterRequest {
@@ -398,6 +423,58 @@ function isBoundsContainedInRange(bounds: RectBounds, range: SelectionRange | Re
 
 function isBoundsInSelection(bounds: RectBounds, selection: SelectionState): boolean {
   return selection.ranges.some((range) => isBoundsContainedInRange(bounds, range));
+}
+
+function formatCellRange(range: Pick<CellRange, "start" | "end">): string {
+  const start = coordToLabel(range.start);
+  const end = coordToLabel(range.end);
+  return start === end ? start : `${start}:${end}`;
+}
+
+function normalizeCellRef(ref: string): string {
+  return ref.trim().replace(/\$/g, "");
+}
+
+function isCoordInGrid(coord: CellCoord, config: { rows: number; cols: number }): boolean {
+  return (
+    coord.row >= 0
+    && coord.col >= 0
+    && coord.row < config.rows
+    && coord.col < config.cols
+  );
+}
+
+function parseCellRangePart(
+  part: string,
+  config: { rows: number; cols: number },
+): SelectionRange | null {
+  if (part.includes("!")) return null;
+
+  const refs = part.split(":");
+  if (refs.length > 2) return null;
+
+  const start = labelToCoord(normalizeCellRef(refs[0] ?? ""));
+  const end = labelToCoord(normalizeCellRef(refs[1] ?? refs[0] ?? ""));
+  if (!start || !end) return null;
+  if (!isCoordInGrid(start, config) || !isCoordInGrid(end, config)) return null;
+
+  return { start, end };
+}
+
+function cellsForCellRange(range: Pick<CellRange, "start" | "end">): CellCoord[] {
+  const cells: CellCoord[] = [];
+  const startRow = Math.min(range.start.row, range.end.row);
+  const endRow = Math.max(range.start.row, range.end.row);
+  const startCol = Math.min(range.start.col, range.end.col);
+  const endCol = Math.max(range.start.col, range.end.col);
+
+  for (let row = startRow; row <= endRow; row += 1) {
+    for (let col = startCol; col <= endCol; col += 1) {
+      cells.push({ row, col });
+    }
+  }
+
+  return cells;
 }
 
 function getCurrentRegionBounds(
@@ -1022,10 +1099,193 @@ export class SpreadsheetSession {
    * Returns the formula argument separator for the current spreadsheet dialect.
    */
   getFormulaArgumentSeparator(): string {
+    const settings = this.engine.getSettings();
     return resolveFormulaDialect({
       locale: this.engine.getLocale(),
-      decimalSeparator: this.engine.getSettings().decimalSeparator,
+      functionLanguage: settings.functionLanguage,
+      decimalSeparator: settings.decimalSeparator,
     }).argumentSeparator;
+  }
+
+  /**
+   * Formats conditional-format apply ranges using the current spreadsheet address notation.
+   */
+  formatConditionalFormatRanges(
+    ranges: Array<Pick<CellRange, "start" | "end">>,
+    separator: string = this.getFormulaArgumentSeparator(),
+  ): string {
+    return ranges.map(formatCellRange).join(`${separator} `);
+  }
+
+  /**
+   * Parses conditional-format apply range text into selection ranges.
+   */
+  parseConditionalFormatRangeText(
+    text: string,
+    separator: string = this.getFormulaArgumentSeparator(),
+  ): SelectionRange[] | null {
+    const parts = text.split(separator).map((part) => part.trim());
+    if (parts.length === 0 || parts.some((part) => part.length === 0)) return null;
+
+    const ranges: SelectionRange[] = [];
+    const { rows, cols } = this.engine.getState().config;
+    for (const part of parts) {
+      const range = parseCellRangePart(part, { rows, cols });
+      if (!range) return null;
+      ranges.push(range);
+    }
+    return ranges;
+  }
+
+  /**
+   * Returns whether any conditional-format rule intersects the provided ranges.
+   */
+  conditionalFormatRulesIntersectRanges(
+    rules: ConditionalFormatRule[],
+    ranges: SelectionRange[],
+  ): boolean {
+    if (rules.length === 0 || ranges.length === 0) return false;
+
+    const bounds = ranges.map((range) => normalizeBounds(range));
+    return rules.some((rule) => (
+      rule.ranges.some((range) => {
+        const ruleBounds = normalizeBounds(range);
+        return bounds.some((selectionBounds) => doBoundsIntersect(ruleBounds, selectionBounds));
+      })
+    ));
+  }
+
+  /**
+   * Formats selected ranges as formula reference text for conditional-format formula inputs.
+   */
+  formatConditionalFormulaReferenceRanges(
+    ranges: Array<Pick<CellRange, "start" | "end">>,
+    refSheetId: string,
+    separator: string = this.getFormulaArgumentSeparator(),
+    editingSheetId: string | null = this.state.activeSheetId,
+  ): string {
+    const document = this.engine.getState();
+    const context = {
+      sheets: document.sheets,
+      namedRanges: document.namedRanges,
+      editingSheetId,
+    };
+
+    return ranges.map((range) => (
+      range.start.row === range.end.row && range.start.col === range.end.col
+        ? buildFormulaReferenceLabel(range.start, refSheetId, context)
+        : buildFormulaRangeReferenceLabel(range.start, range.end, refSheetId, context)
+    )).join(`${separator} `);
+  }
+
+  /**
+   * Builds formula-reference highlight ranges for conditional-format apply range input.
+   */
+  getConditionalFormatRangeHighlightRefs(ranges: SelectionRange[] | null): FormulaRef[] {
+    if (!ranges) return [];
+
+    return ranges.map((range, index) => ({
+      start: 0,
+      end: 0,
+      label: formatCellRange(range),
+      color: REF_COLORS[index % REF_COLORS.length],
+      cells: cellsForCellRange(range),
+    }));
+  }
+
+  /**
+   * Builds formula-reference highlight ranges for a conditional-format formula input.
+   */
+  getConditionalFormulaHighlightRefs(input: string): FormulaRef[] {
+    const expression = getFormulaExpression(input);
+    if (expression === null) return [];
+
+    const document = this.engine.getState();
+    const settings = this.engine.getSettings();
+    return extractFormulaRefs(expression, {
+      locale: this.engine.getLocale(),
+      decimalSeparator: settings.decimalSeparator,
+      resolveDefinedName(name) {
+        const namedRange = document.namedRanges[normalizeNamedRangeKey(name)];
+        if (!namedRange) return undefined;
+
+        const sheet = document.sheets[namedRange.sheetId];
+        if (!sheet) return undefined;
+
+        return {
+          cells: cellsForCellRange(namedRange),
+          sheet: sheet.name,
+        };
+      },
+    });
+  }
+
+  /**
+   * Returns whether a conditional-format operand is being edited as a formula.
+   */
+  isConditionalFormulaOperandInput(value: string): boolean {
+    return isFormulaReferenceInput(value);
+  }
+
+  /**
+   * Normalizes a conditional-format formula input to canonical persisted form.
+   */
+  normalizeConditionalFormulaInputForUi(value: string): string | null {
+    const formula = value.trim();
+    if (["", "=", "+"].includes(formula)) return null;
+
+    const canonical = canonicalizeFormulaInput(
+      formula.startsWith("=") || formula.startsWith("+") ? formula : `=${formula}`,
+      this.getFormulaDialectFunctionOptions(),
+    );
+    return normalizeConditionalFormatFormulaInput(canonical, {
+      functionRegistry: this.engine.getFormulaFunctionRegistry(),
+    });
+  }
+
+  /**
+   * Returns whether a conditional-format operand is a valid formula input.
+   */
+  isValidConditionalFormulaOperandInput(value: string): boolean {
+    return this.isConditionalFormulaOperandInput(value)
+      && this.normalizeConditionalFormulaInputForUi(value) !== null;
+  }
+
+  /**
+   * Localizes a canonical conditional-format formula for UI display.
+   */
+  localizeConditionalFormulaForUi(formula: string): string {
+    return localizeFormulaInput(formula, this.getFormulaDialectFunctionOptions());
+  }
+
+  /**
+   * Keeps formula reference insertion out of app UI code for conditional-format inputs.
+   */
+  startConditionalFormulaReferenceEdit(
+    input: FormulaReferenceEditInput,
+  ): FormulaReferenceEditOutput {
+    const selection = normalizeFormulaReferenceSelection(input.value, {
+      start: input.selectionStart,
+      end: input.selectionEnd,
+    });
+    const edit = startFormulaReferenceEdit({
+      value: input.value,
+      label: input.label,
+      selectionStart: selection.start,
+      selectionEnd: selection.end,
+      target: input.target,
+      current: input.current,
+      sheetId: input.sheetId,
+      activeState: input.activeState,
+      ensureFormulaPrefix: true,
+      replaceNonFormulaValue: input.replaceNonFormulaValue,
+    });
+
+    return {
+      value: edit.value,
+      cursor: edit.cursor,
+      referenceState: edit.referenceState,
+    };
   }
 
   /**
@@ -1333,6 +1593,16 @@ export class SpreadsheetSession {
     return {
       undoStack: this.state.undoStack,
       redoStack: this.state.redoStack,
+    };
+  }
+
+  private getFormulaDialectFunctionOptions() {
+    const settings = this.engine.getSettings();
+    return {
+      locale: this.engine.getLocale(),
+      functionLanguage: settings.functionLanguage,
+      decimalSeparator: settings.decimalSeparator,
+      functionRegistry: this.engine.getFormulaFunctionRegistry(),
     };
   }
 
@@ -2907,7 +3177,7 @@ export class SpreadsheetSession {
 
     const normalizedRanges = this.normalizeConditionalFormatRanges(this.state.selection.ranges);
     if (normalizedRanges.length === 0) return false;
-    if (!this.conditionalFormatRulesIntersectRanges(normalizedRanges)) return false;
+    if (!this.activeConditionalFormatRulesIntersectRanges(normalizedRanges)) return false;
 
     let cleared = false;
     this.withDocumentHistory(() => {
@@ -2974,7 +3244,7 @@ export class SpreadsheetSession {
     return normalizedRanges;
   }
 
-  private conditionalFormatRulesIntersectRanges(ranges: SelectionRange[]): boolean {
+  private activeConditionalFormatRulesIntersectRanges(ranges: SelectionRange[]): boolean {
     const sheet = this.engine.getSheet(this.state.activeSheetId);
     if (!sheet?.conditionalFormats?.length) return false;
 
@@ -3419,7 +3689,7 @@ export class SpreadsheetSession {
     );
     const conditionalFormatRanges = this.normalizeConditionalFormatRanges(this.state.selection.ranges);
     const hasConditionalFormatting = conditionalFormatRanges.length > 0
-      && this.conditionalFormatRulesIntersectRanges(conditionalFormatRanges);
+      && this.activeConditionalFormatRulesIntersectRanges(conditionalFormatRanges);
 
     return hasCellFormatting || hasBorderFormatting || hasConditionalFormatting;
   }
@@ -3446,7 +3716,7 @@ export class SpreadsheetSession {
     );
     const conditionalFormatRanges = this.normalizeConditionalFormatRanges(this.state.selection.ranges);
     const shouldClearConditionalFormats = conditionalFormatRanges.length > 0
-      && this.conditionalFormatRulesIntersectRanges(conditionalFormatRanges);
+      && this.activeConditionalFormatRulesIntersectRanges(conditionalFormatRanges);
 
     if (formatPatches.length > 0) {
       this.engine.formatCellPatches(activeSheetId, formatPatches);

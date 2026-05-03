@@ -480,6 +480,81 @@ describe("conditional formatting", () => {
     expect(engine.getState().sheets[sheetId].conditionalFormats ?? []).toEqual([]);
   });
 
+  it("exposes conditional-format range and formula input helpers through the session", () => {
+    const { engine, session } = createHarness({
+      locale: "fr-FR",
+      functionLanguage: "fr",
+      decimalSeparator: ",",
+    });
+    const sheetId = activeSheetId(session);
+
+    const ranges = session.parseConditionalFormatRangeText("A1:B2; C3", ";");
+    expect(ranges).toEqual([
+      { start: { row: 0, col: 0 }, end: { row: 1, col: 1 } },
+      { start: { row: 2, col: 2 }, end: { row: 2, col: 2 } },
+    ]);
+    expect(session.formatConditionalFormatRanges(ranges ?? [], ";")).toBe("A1:B2; C3");
+    expect(session.parseConditionalFormatRangeText("A1; Z99", ";")).toBeNull();
+
+    const rangeRefs = session.getConditionalFormatRangeHighlightRefs(ranges);
+    expect(rangeRefs[0]).toMatchObject({
+      label: "A1:B2",
+      cells: [
+        { row: 0, col: 0 },
+        { row: 0, col: 1 },
+        { row: 1, col: 0 },
+        { row: 1, col: 1 },
+      ],
+    });
+
+    expect(session.getFormulaArgumentSeparator()).toBe(";");
+    expect(session.normalizeConditionalFormulaInputForUi("SOMME(A1;1,5)")).toBe("=SUM(A1,1.5)");
+    expect(session.localizeConditionalFormulaForUi("=SUM(A1,1.5)")).toBe("=SOMME(A1;1,5)");
+    expect(session.isConditionalFormulaOperandInput("=A1")).toBe(true);
+    expect(session.isConditionalFormulaOperandInput("A1")).toBe(false);
+    expect(session.isValidConditionalFormulaOperandInput("=A1")).toBe(true);
+
+    expect(engine.defineNamedRange("Sales", {
+      sheetId,
+      start: { row: 0, col: 0 },
+      end: { row: 1, col: 1 },
+    })).toBe(true);
+    expect(session.formatConditionalFormulaReferenceRanges(ranges?.slice(0, 1) ?? [], sheetId, ";"))
+      .toBe("Sales");
+    const namedRangeRef = session.getConditionalFormulaHighlightRefs("=Sales")
+      .find((ref) => ref.label === "Sales");
+    expect(namedRangeRef?.cells).toEqual([
+      { row: 0, col: 0 },
+      { row: 0, col: 1 },
+      { row: 1, col: 0 },
+      { row: 1, col: 1 },
+    ]);
+
+    const inserted = session.startConditionalFormulaReferenceEdit({
+      value: "7",
+      label: "B2",
+      selectionStart: 1,
+      selectionEnd: 1,
+      target: { row: 1, col: 1 },
+      current: { row: 1, col: 1 },
+      sheetId,
+      replaceNonFormulaValue: true,
+    });
+    expect(inserted.value).toBe("=B2");
+
+    const replaced = session.startConditionalFormulaReferenceEdit({
+      value: inserted.value,
+      label: "B2:C3",
+      selectionStart: inserted.cursor,
+      selectionEnd: inserted.cursor,
+      target: { row: 1, col: 1 },
+      current: { row: 2, col: 2 },
+      sheetId,
+      activeState: inserted.referenceState,
+    });
+    expect(replaced.value).toBe("=B2:C3");
+  });
+
   it("evaluates text formula operands", () => {
     const { engine, session } = createHarness();
     const sheetId = activeSheetId(session);
