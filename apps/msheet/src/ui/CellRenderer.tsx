@@ -5,11 +5,11 @@ import {
   useIsActiveCell,
   useIsSelected,
 } from "../store/selectors";
-import type { CellData } from "@msheet/core/types";
 import {
   EMPTY_CELL_DISPLAY,
   formatCellDisplay,
   getCellDisplayTextColor,
+  type CellData,
 } from "@msheet/session";
 import {
   getCellOverflowWrap,

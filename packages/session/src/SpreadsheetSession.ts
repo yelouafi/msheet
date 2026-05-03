@@ -9,6 +9,7 @@ import {
   type SpreadsheetClipboardPayload,
   type SpreadsheetPasteSpecialMode,
 } from "./clipboard";
+import { getStableCellData } from "./cell-data";
 import {
   createConditionalFormatEvaluationCache,
   cloneConditionalFormatRule,
@@ -336,6 +337,19 @@ function mod(value: number, size: number): number {
 
 function cellHasContent(cell: CellData | undefined): cell is CellData {
   return !!cell && (cell.input.trim() !== "" || cell.value !== null);
+}
+
+function areCellMergeStatesEqual(
+  left: CellMergeState | undefined,
+  right: CellMergeState,
+): boolean {
+  return !!left &&
+    left.anchor.row === right.anchor.row &&
+    left.anchor.col === right.anchor.col &&
+    left.isAnchor === right.isAnchor &&
+    left.isCovered === right.isCovered &&
+    left.rowSpan === right.rowSpan &&
+    left.colSpan === right.colSpan;
 }
 
 function getUsedBounds(
@@ -1385,6 +1399,18 @@ export class SpreadsheetSession {
   }
 
   /**
+   * Returns a stable, defensive effective-cell copy for render selectors.
+   */
+  getStableEffectiveCellData(
+    row: number,
+    col: number,
+    previous?: CellData,
+    options: CellReadOptions = {},
+  ): CellData | undefined {
+    return getStableCellData(previous, this.getEffectiveCellData(row, col, options));
+  }
+
+  /**
    * Returns a merge-aware, session-aware read model for a cell coordinate.
    */
   getCellReadModel(
@@ -1525,6 +1551,20 @@ export class SpreadsheetSession {
       rowSpan: bounds.bottomRight.row - bounds.topLeft.row + 1,
       colSpan: bounds.bottomRight.col - bounds.topLeft.col + 1,
     };
+  }
+
+  /**
+   * Returns a stable merge-state object when the merge geometry has not changed.
+   */
+  getStableCellMergeState(
+    row: number,
+    col: number,
+    previous?: CellMergeState,
+    sheetId: string = this.state.activeSheetId,
+  ): CellMergeState {
+    const next = this.getCellMergeState(row, col, sheetId);
+    if (previous && areCellMergeStatesEqual(previous, next)) return previous;
+    return next;
   }
 
   /**

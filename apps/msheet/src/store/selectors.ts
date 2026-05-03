@@ -1,15 +1,13 @@
 import { useRef } from "react";
 import { session, useSpreadsheetStore } from "./spreadsheet-store";
-import type { CellData, CellFormat } from "@msheet/core/types";
-import { cloneCellFormat } from "@msheet/core/cell-format";
 import type {
+  CellData,
   CellMergeState,
   FormulaAutocompleteResult,
   FormulaRef,
   FormulaRefTextSegment,
   FormulaSignatureHelpResult,
 } from "@msheet/session";
-import { isNumericValue, numericEquals } from "@msheet/core/numeric";
 import {
   getSelectionEdgeMask,
   SELECTION_EDGE_BOTTOM,
@@ -19,98 +17,19 @@ import {
   SELECTION_IN_RANGE,
 } from "@msheet/grid-layout";
 
-function areFormatsEqual(a?: CellFormat, b?: CellFormat): boolean {
-  return (
-    a?.bold === b?.bold &&
-    a?.italic === b?.italic &&
-    a?.underline === b?.underline &&
-    a?.strikethrough === b?.strikethrough &&
-    a?.fontFamily === b?.fontFamily &&
-    a?.fontSize === b?.fontSize &&
-    a?.textColor === b?.textColor &&
-    a?.bgColor === b?.bgColor &&
-    a?.align === b?.align &&
-    a?.verticalAlign === b?.verticalAlign &&
-    a?.wrapStyle === b?.wrapStyle &&
-    a?.displayFormat === b?.displayFormat &&
-    a?.displayFormatSource === b?.displayFormatSource &&
-    a?.dataBar?.color === b?.dataBar?.color &&
-    a?.dataBar?.ratio === b?.dataBar?.ratio &&
-    a?.dataBar?.axisRatio === b?.dataBar?.axisRatio &&
-    a?.dataBar?.axisColor === b?.dataBar?.axisColor &&
-    a?.dataBar?.direction === b?.dataBar?.direction &&
-    a?.dataBar?.showValue === b?.dataBar?.showValue
-  );
-}
-
-function cloneCellData(cell: CellData | undefined): CellData | undefined {
-  if (!cell) return undefined;
-  return {
-    ...cell,
-    format: cloneCellFormat(cell.format),
-    spill: cell.spill?.kind === "child"
-      ? {
-          kind: "child",
-          anchor: { ...cell.spill.anchor },
-        }
-      : cell.spill?.kind === "anchor"
-        ? {
-            kind: "anchor",
-            width: cell.spill.width,
-            height: cell.spill.height,
-          }
-        : undefined,
-  };
-}
-
-function areCellValuesEqual(a: CellData["value"], b: CellData["value"]): boolean {
-  if (a === b) return true;
-  if (isNumericValue(a) && isNumericValue(b)) return numericEquals(a, b);
-  return false;
-}
-
 export function useCellData(row: number, col: number): CellData | undefined {
   const prevRef = useRef<CellData | undefined>(undefined);
   return useSpreadsheetStore(() => {
-    const cell = session.getEffectiveCellData(row, col);
-    const prev = prevRef.current;
-
-    if (
-      prev &&
-      cell &&
-      prev.input === cell.input &&
-      areCellValuesEqual(prev.value, cell.value) &&
-      areFormatsEqual(prev.format, cell.format)
-    ) {
-      return prev;
-    }
-
-    if (!prev && !cell) return prev;
-
-    const next = cloneCellData(cell);
+    const next = session.getStableEffectiveCellData(row, col, prevRef.current);
     prevRef.current = next;
     return next;
   });
 }
 
 export function useCellMergeState(row: number, col: number): CellMergeState {
-  const prevRef = useRef<CellMergeState | null>(null);
+  const prevRef = useRef<CellMergeState | undefined>(undefined);
   return useSpreadsheetStore(() => {
-    const next = session.getCellMergeState(row, col);
-
-    const prev = prevRef.current;
-    if (
-      prev &&
-      prev.anchor.row === next.anchor.row &&
-      prev.anchor.col === next.anchor.col &&
-      prev.isAnchor === next.isAnchor &&
-      prev.isCovered === next.isCovered &&
-      prev.rowSpan === next.rowSpan &&
-      prev.colSpan === next.colSpan
-    ) {
-      return prev;
-    }
-
+    const next = session.getStableCellMergeState(row, col, prevRef.current);
     prevRef.current = next;
     return next;
   });

@@ -202,6 +202,30 @@ describe("SpreadsheetSession package", () => {
     expect(engine.getCellData(sourceSheetId, 0, 0)).toBeUndefined();
   });
 
+  it("returns stable cell and merge objects for render selectors", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "12");
+
+    const storedCell = session.getEffectiveCellData(0, 0);
+    const firstCell = session.getStableEffectiveCellData(0, 0);
+    const secondCell = session.getStableEffectiveCellData(0, 0, firstCell);
+    expect(firstCell).toEqual(storedCell);
+    expect(firstCell).not.toBe(storedCell);
+    expect(secondCell).toBe(firstCell);
+
+    engine.setCellInput(sheetId, 0, 0, "13");
+    expect(session.getStableEffectiveCellData(0, 0, firstCell)).not.toBe(firstCell);
+
+    const firstMerge = session.getStableCellMergeState(1, 1);
+    expect(session.getStableCellMergeState(1, 1, firstMerge)).toBe(firstMerge);
+
+    session.setSelection({ row: 1, col: 1 }, { row: 1, col: 2 });
+    expect(session.mergeSelection()).toBe(true);
+    const merged = session.getStableCellMergeState(1, 1, firstMerge);
+    expect(merged).not.toBe(firstMerge);
+    expect(merged.colSpan).toBe(2);
+  });
+
   it("adds, updates, duplicates, deletes, and restores conditional format rules", () => {
     const sheetId = activeSheetId(session);
     session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });

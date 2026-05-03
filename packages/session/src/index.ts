@@ -71,3 +71,6 @@ export type {
 export type {
   SpreadsheetSettings,
 } from "@msheet/workbook";
+export type {
+  CellData,
+} from "@msheet/core/types";
