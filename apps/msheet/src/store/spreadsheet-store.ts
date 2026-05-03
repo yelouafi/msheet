@@ -41,12 +41,11 @@ import type {
 import {
   SpreadsheetEngine,
   type PersistenceAdapter,
+  type SpreadsheetSettings,
 } from "@msheet/workbook";
 import { FORMULA_FUNCTION_PACKS as FULL_PRESET_FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
 import { loadState, debouncedSave } from "./persistence";
 import { loadPersistedDisplayLanguage, savePersistedDisplayLanguage } from "./display-language-persistence";
-import type { DateOrderPreference } from "@msheet/core/temporal";
-import type { SpreadsheetSettings } from "@msheet/workbook";
 import type { DisplayLanguageSetting } from "../ui/display-language";
 import { normalizeDisplayLanguageSetting } from "../ui/display-language";
 
@@ -63,7 +62,7 @@ export interface SpreadsheetStore {
   locale: string;
   functionLanguage: SpreadsheetSettings["functionLanguage"];
   displayLanguage: DisplayLanguageSetting;
-  dateOrderPreference: DateOrderPreference;
+  dateOrderPreference: SpreadsheetSettings["dateOrderPreference"];
   decimalSeparator: string;
   thousandsSeparator: string;
   currencySymbol: string;
@@ -106,7 +105,7 @@ export interface SpreadsheetStore {
 
   // Cell actions
   setCellInput: (row: number, col: number, input: string) => void;
-  setDateOrderPreference: (value: DateOrderPreference) => void;
+  setDateOrderPreference: (value: SpreadsheetSettings["dateOrderPreference"]) => void;
   setSettings: (settings: Partial<SpreadsheetSettings>) => void;
   setDisplayLanguage: (value: DisplayLanguageSetting) => void;
   rememberCustomColor: (color: string) => void;
@@ -312,7 +311,7 @@ interface RuntimeOptions {
   locale?: string;
   functionLanguage?: SpreadsheetSettings["functionLanguage"];
   displayLanguage?: DisplayLanguageSetting;
-  dateOrderPreference?: DateOrderPreference;
+  dateOrderPreference?: SpreadsheetSettings["dateOrderPreference"];
   decimalSeparator?: string;
   thousandsSeparator?: string;
   currencySymbol?: string;

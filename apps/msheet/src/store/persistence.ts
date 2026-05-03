@@ -1,22 +1,7 @@
-import type { NamedRange, Worksheet } from "@msheet/core/types";
-import type { FormulaLanguageSetting } from "@msheet/formula/formula-locale";
-import type { DateOrderPreference } from "@msheet/core/temporal";
+import type { PersistedState } from "@msheet/workbook";
 
 const STORAGE_KEY = "msheet-data";
 const SAVE_DEBOUNCE_MS = 500;
-
-export interface PersistedState {
-  sheets: Record<string, Worksheet>;
-  sheetOrder: string[];
-  namedRanges?: Record<string, NamedRange>;
-  locale?: string;
-  functionLanguage?: FormulaLanguageSetting;
-  dateOrderPreference?: DateOrderPreference;
-  decimalSeparator?: string;
-  thousandsSeparator?: string;
-  currencySymbol?: string;
-  customColors?: string[];
-}
 
 export function saveState(state: PersistedState): void {
   try {
