@@ -1,6 +1,12 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { session } from "../store/spreadsheet-runtime";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import {
+  createGridCellReadContext,
+  getGridAutofillPlan,
+  getGridCellReadModel,
+  getGridClipboardMimeType,
+  isGridCellSelected,
+} from "../store/grid-read-model";
 import { BorderOverlay } from "./BorderOverlay";
 import { CellEditor } from "./CellEditor";
 import { ClipboardOverlay } from "./ClipboardOverlay";
@@ -469,7 +475,7 @@ export function Grid() {
   }, [startResizeDrag]);
 
   const getRenderedCellWidth = useCallback((row: number, col: number) => {
-    const bounds = session.getCellReadModel(row, col).bounds;
+    const bounds = getGridCellReadModel(row, col).bounds;
     const left = layout.columnBoundaries[bounds.topLeft.col] ?? 0;
     const right = layout.columnBoundaries[bounds.bottomRight.col + 1] ?? left + DEFAULT_COL_WIDTH;
     return Math.max(0, right - left);
@@ -552,7 +558,7 @@ export function Grid() {
       return axis === "column" ? DEFAULT_COL_WIDTH : DEFAULT_ROW_HEIGHT;
     }
 
-    const readContext = session.createCellReadContext();
+    const readContext = createGridCellReadContext();
     const fallback = axis === "column" ? DEFAULT_COL_WIDTH : DEFAULT_ROW_HEIGHT;
     const limit = axis === "column" ? rows : cols;
     let maxSize = axis === "column" ? MIN_COL_WIDTH : fallback;
@@ -561,7 +567,7 @@ export function Grid() {
     for (let offset = 0; offset < limit; offset++) {
       const row = axis === "column" ? offset : index;
       const col = axis === "column" ? index : offset;
-      const model = session.getCellReadModel(row, col, { context: readContext });
+      const model = getGridCellReadModel(row, col, { context: readContext });
 
       if (model.isCovered) continue;
 
@@ -615,7 +621,7 @@ export function Grid() {
     const sheet = state.sheets[sheetId];
     if (!sheet) return;
 
-    const readContext = session.createCellReadContext();
+    const readContext = createGridCellReadContext();
 
     for (let row = 0; row < rows; row++) {
       const key = rowKey(sheetId, row);
@@ -627,7 +633,7 @@ export function Grid() {
       let nextHeight = baseHeight;
 
       for (let col = 0; col < cols; col++) {
-        const model = session.getCellReadModel(row, col, { context: readContext });
+        const model = getGridCellReadModel(row, col, { context: readContext });
         if (model.isCovered) continue;
         if (model.bounds.bottomRight.row > model.bounds.topLeft.row) continue;
 
@@ -1003,7 +1009,7 @@ export function Grid() {
     const handleWindowMouseMove = (event: MouseEvent) => {
       const coord = getCellFromPoint(event.clientX, event.clientY, true);
       if (!coord) return;
-      const plan = session.getAutofillPlan(coord);
+      const plan = getGridAutofillPlan(coord);
       updateFillPreview(plan);
     };
 
@@ -1011,7 +1017,7 @@ export function Grid() {
       if (commit && event) {
         const coord = getCellFromPoint(event.clientX, event.clientY, true);
         const plan = coord
-          ? session.getAutofillPlan(coord)
+          ? getGridAutofillPlan(coord)
           : fillPreviewRef.current;
 
         if (coord && plan) {
@@ -1125,7 +1131,7 @@ export function Grid() {
     e.preventDefault();
     const kind = getCellContextMenuKind(state.selection, coord, rows, cols);
 
-    if (!session.isCellSelected(coord.row, coord.col)) {
+    if (!isGridCellSelected(coord.row, coord.col)) {
       state.setActiveCell(coord);
     }
 
@@ -1168,7 +1174,7 @@ export function Grid() {
     const payload = nextState.getClipboardPayload();
     if (payload) {
       e.clipboardData.setData(
-        session.getClipboardMimeType(),
+        getGridClipboardMimeType(),
         JSON.stringify(payload),
       );
     }
@@ -1189,7 +1195,7 @@ export function Grid() {
     const payload = nextState.getClipboardPayload();
     if (payload) {
       e.clipboardData.setData(
-        session.getClipboardMimeType(),
+        getGridClipboardMimeType(),
         JSON.stringify(payload),
       );
     }
@@ -1202,7 +1208,7 @@ export function Grid() {
     const state = useSpreadsheetStore.getState();
     if (state.editingCell) return;
 
-    const richPayload = e.clipboardData.getData(session.getClipboardMimeType());
+    const richPayload = e.clipboardData.getData(getGridClipboardMimeType());
     if (richPayload) {
       try {
         state.pasteClipboardPayload(JSON.parse(richPayload));

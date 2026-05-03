@@ -7,7 +7,11 @@ import {
   type GridLayoutMetrics,
   type GridWindow,
 } from "@msheet/grid-layout";
-import { session } from "../store/spreadsheet-runtime";
+import {
+  createGridCellReadContext,
+  getGridCellReadModel,
+  getGridCellReadModels,
+} from "../store/grid-read-model";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   createCellDisplayResolver,
@@ -89,8 +93,8 @@ function buildCanvasCells(
   thousandsSeparator: string,
 ): CanvasCell[] {
   const visibleBounds = gridWindowToBounds(window);
-  const readContext = session.createCellReadContext();
-  const readModels = session.getCellReadModels(visibleBounds, { context: readContext });
+  const readContext = createGridCellReadContext();
+  const readModels = getGridCellReadModels(visibleBounds, { context: readContext });
   const cells: CanvasCell[] = [];
   const resolveDisplay = createCellDisplayResolver(
     locale,
@@ -100,7 +104,7 @@ function buildCanvasCells(
     functionLanguage,
   );
   const resolveCellReadModel = (row: number, col: number) =>
-    session.getCellReadModel(row, col, { context: readContext });
+    getGridCellReadModel(row, col, { context: readContext });
 
   for (const model of readModels) {
     const { bounds, cell } = model;

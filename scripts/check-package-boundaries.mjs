@@ -358,6 +358,8 @@ const appUiFacadeRules = [
       "apps/msheet/src/ui/CellEditor.tsx",
       "apps/msheet/src/ui/ConditionalFormatPanel.tsx",
       "apps/msheet/src/ui/FillHandleOverlay.tsx",
+      "apps/msheet/src/ui/Grid.tsx",
+      "apps/msheet/src/ui/SheetCanvas.tsx",
       "apps/msheet/src/ui/Toolbar.tsx",
     ],
     forbiddenImports: [
