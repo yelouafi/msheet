@@ -352,6 +352,20 @@ const appUiFacadeRules = [
     ],
   },
   {
+    name: "app store runtime direction boundary",
+    reason: "spreadsheet-runtime should stay below the Zustand store and store helper modules.",
+    files: [
+      "apps/msheet/src/store/spreadsheet-runtime.ts",
+    ],
+    forbiddenImports: [
+      "./conditional-format-helpers",
+      "./grid-read-model",
+      "./selectors",
+      "./spreadsheet-store",
+      "./spreadsheet-store-types",
+    ],
+  },
+  {
     name: "app UI selector boundary",
     reason: "should read live session details through store selector/helper modules.",
     files: [
