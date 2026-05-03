@@ -9,24 +9,57 @@ import {
   DISPLAY_FORMAT_PLAIN_TEXT,
   DISPLAY_FORMAT_SCIENTIFIC,
   DISPLAY_FORMAT_TIME,
+  stepDisplayFormatFractionDigits,
 } from "@msheet/formula/display-format";
 import { numberBackend, resolveNumericSeparators } from "@msheet/core/numeric";
 import type { SpreadsheetSettings } from "@msheet/workbook";
+import {
+  resolveCurrencySymbol,
+  resolveDefaultCurrencySymbol,
+} from "@msheet/workbook";
 import {
   buildDateSerial,
   buildTimeSerial,
   resolveTemporalLocale,
 } from "@msheet/core/temporal";
-import { formatCellDisplay } from "@msheet/session";
-import type { UiMessageKey } from "./ui-i18n";
+import {
+  resolveFormulaLocale,
+  type SupportedFormulaLocale,
+} from "@msheet/formula/formula-locale";
+import { formatCellDisplay } from "./cell-display";
+
+export type DisplayFormatLabelKey =
+  | "toolbar.displayFormat.automatic"
+  | "toolbar.displayFormat.plainText"
+  | "toolbar.displayFormat.number"
+  | "toolbar.displayFormat.percent"
+  | "toolbar.displayFormat.scientific"
+  | "toolbar.displayFormat.currency"
+  | "toolbar.displayFormat.currencyRounded"
+  | "toolbar.displayFormat.date"
+  | "toolbar.displayFormat.time"
+  | "toolbar.displayFormat.dateTime"
+  | "toolbar.displayFormat.duration"
+  | "toolbar.displayFormat.custom"
+  | "toolbar.displayFormat.customFormat";
 
 export type DisplayFormatMenuOption = {
   id: string;
-  labelKey: UiMessageKey;
+  labelKey: DisplayFormatLabelKey;
   displayFormat?: string;
   previewKind?: "number" | "percent" | "date" | "time" | "date-time" | "duration";
   kind?: "preset" | "custom";
 };
+
+export interface SpreadsheetSettingsPreview {
+  resolvedFunctionLanguage: SupportedFormulaLocale;
+  resolvedDateOrder: string;
+  resolvedSeparators: {
+    decimalSeparator: string;
+    thousandsSeparator: string;
+  };
+  defaultCurrencySymbol: string;
+}
 
 const DISPLAY_FORMAT_NUMBER_PREVIEW_CELL: CellData = {
   input: "1000.12",
@@ -52,6 +85,13 @@ const DISPLAY_FORMAT_DURATION_PREVIEW_CELL: CellData = {
   input: "24:01:00",
   value: numberBackend.fromNumber(1 + buildTimeSerial(0, 1, 0)),
 };
+
+export const DEFAULT_CUSTOM_FORMAT_PREVIEW_CELL: CellData = {
+  input: "1234.56",
+  value: numberBackend.fromNumber(1234.56),
+};
+
+export const DISPLAY_FORMAT_PERCENT_VALUE = DISPLAY_FORMAT_PERCENT;
 
 function getDateDisplayFormat(
   locale: string | undefined,
@@ -83,6 +123,52 @@ function getDateTimeDisplayFormat(
   dateOrderPreference: SpreadsheetSettings["dateOrderPreference"],
 ): string {
   return `${getDateDisplayFormat(locale, dateOrderPreference)} ${getTimeDisplayFormat(locale)}`;
+}
+
+export function getResolvedCurrencySymbol(locale: string | undefined, value: string | undefined): string {
+  return resolveCurrencySymbol(locale, value);
+}
+
+export function getDefaultCurrencySymbol(locale: string | undefined): string {
+  return resolveDefaultCurrencySymbol(locale);
+}
+
+export function getCurrencyDisplayFormatValue(currencySymbol: string, rounded = false): string {
+  return buildCurrencyDisplayFormat(currencySymbol, rounded);
+}
+
+export function stepDisplayFormatDecimalPlaces(
+  displayFormat: string | undefined,
+  delta: number,
+): string {
+  return stepDisplayFormatFractionDigits(displayFormat, delta);
+}
+
+export function getSpreadsheetSettingsPreview(
+  settings: Pick<
+    SpreadsheetSettings,
+    "locale" | "functionLanguage" | "dateOrderPreference" | "decimalSeparator" | "thousandsSeparator"
+  >,
+): SpreadsheetSettingsPreview {
+  const resolvedFunctionLanguage = resolveFormulaLocale({
+    locale: settings.locale,
+    functionLanguage: settings.functionLanguage,
+  });
+  const resolvedDateOrder = settings.dateOrderPreference === "browser"
+    ? resolveTemporalLocale(settings.locale).dateOrder.toUpperCase()
+    : settings.dateOrderPreference.toUpperCase();
+  const resolvedSeparators = resolveNumericSeparators({
+    locale: settings.locale,
+    decimalSeparator: settings.decimalSeparator,
+    thousandsSeparator: settings.thousandsSeparator,
+  });
+
+  return {
+    resolvedFunctionLanguage,
+    resolvedDateOrder,
+    resolvedSeparators,
+    defaultCurrencySymbol: resolveDefaultCurrencySymbol(settings.locale),
+  };
 }
 
 export function getBuiltinDisplayFormatValues(
@@ -277,7 +363,7 @@ export function getDisplayFormatUiLabel(
   currencySymbol: string,
   locale: string | undefined,
   dateOrderPreference: SpreadsheetSettings["dateOrderPreference"],
-  t: (key: UiMessageKey, values?: Record<string, string | number>) => string,
+  t: (key: DisplayFormatLabelKey, values?: Record<string, string | number>) => string,
 ): string {
   if (isSimplePercentDisplayFormatValue(displayFormat)) {
     return t("toolbar.displayFormat.percent");

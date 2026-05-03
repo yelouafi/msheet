@@ -6,6 +6,20 @@ import {
   formatCellValue,
   getCellDisplayColor,
 } from "../cell-display";
+import {
+  DEFAULT_CUSTOM_FORMAT_PREVIEW_CELL,
+  DISPLAY_FORMAT_PERCENT_VALUE,
+  formatDisplayFormatPreview,
+  getCurrencyDisplayFormatValue,
+  getDisplayFormatMenuSections,
+  getDisplayFormatPreview,
+  getDisplayFormatUiLabel,
+  getResolvedCurrencySymbol,
+  getSpreadsheetSettingsPreview,
+  isCustomDisplayFormatValue,
+  stepDisplayFormatDecimalPlaces,
+  type DisplayFormatLabelKey,
+} from "../display-format-menu";
 
 describe("formatCellValue", () => {
   beforeEach(() => {
@@ -132,5 +146,55 @@ describe("formatCellValue", () => {
     });
 
     expect(formatCellDisplay(hotCell)).toBe(first);
+  });
+});
+
+describe("display format menu helpers", () => {
+  it("builds display-format menu models and previews for UI callers", () => {
+    const label = (key: DisplayFormatLabelKey) => key;
+    const currencyFormat = getCurrencyDisplayFormatValue("€");
+    const sections = getDisplayFormatMenuSections({
+      currencySymbol: "€",
+      locale: "fr-FR",
+      dateOrderPreference: "browser",
+    });
+
+    expect(sections.flat().some((option) => option.displayFormat === currencyFormat)).toBe(true);
+    expect(getDisplayFormatUiLabel(DISPLAY_FORMAT_PERCENT_VALUE, "€", "fr-FR", "browser", label))
+      .toBe("toolbar.displayFormat.percent");
+    expect(isCustomDisplayFormatValue("\"kg\" 0.0", "€", "fr-FR", "browser")).toBe(true);
+    expect(stepDisplayFormatDecimalPlaces(undefined, 1)).toBe("#,##0.000");
+    expect(getDisplayFormatPreview(
+      { id: "number", labelKey: "toolbar.displayFormat.number", displayFormat: "#,##0.00", previewKind: "number" },
+      "fr-FR",
+      "browser",
+      ",",
+      ".",
+      "fr",
+    )).toBe("1.000,12");
+    expect(formatDisplayFormatPreview(
+      DEFAULT_CUSTOM_FORMAT_PREVIEW_CELL,
+      "#,##0.00",
+      "fr-FR",
+      "browser",
+      ",",
+      ".",
+      "fr",
+    ).text).toBe("1.234,56");
+  });
+
+  it("resolves settings preview values without app-level locale helpers", () => {
+    const preview = getSpreadsheetSettingsPreview({
+      locale: "fr-FR",
+      functionLanguage: "",
+      dateOrderPreference: "browser",
+      decimalSeparator: "",
+      thousandsSeparator: "",
+    });
+
+    expect(preview.resolvedFunctionLanguage).toBe("fr");
+    expect(preview.resolvedDateOrder).toBe("DMY");
+    expect(preview.resolvedSeparators.decimalSeparator).toBe(",");
+    expect(getResolvedCurrencySymbol("fr-FR", "£")).toBe("£");
   });
 });

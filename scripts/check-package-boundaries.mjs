@@ -275,6 +275,26 @@ const reexportSurfaceRules = [
   },
 ];
 
+const appUiFacadeRules = [
+  {
+    name: "app toolbar/session facade boundary",
+    files: [
+      "apps/msheet/src/ui/Toolbar.tsx",
+      "apps/msheet/src/ui/ConditionalFormatPanel.tsx",
+    ],
+    forbiddenImports: [
+      "@msheet/conditional-formatting",
+      "@msheet/formula",
+      "@msheet/formula-language",
+      "@msheet/workbook",
+      "@msheet/core/bounds",
+      "@msheet/core/cell-address",
+      "@msheet/core/named-ranges",
+      "@msheet/core/numeric",
+    ],
+  },
+];
+
 function repoPath(...parts) {
   return path.join(repoRoot, ...parts);
 }
@@ -467,6 +487,24 @@ function checkReexportSurfaceRules(rules, issues) {
   }
 }
 
+function checkExplicitFileImportRules(rules, issues) {
+  for (const rule of rules) {
+    for (const relativeFile of rule.files) {
+      const file = repoPath(relativeFile);
+      const source = fs.readFileSync(file, "utf8");
+      for (const specifier of extractImports(source)) {
+        for (const forbidden of rule.forbiddenImports) {
+          if (matchesSpecifier(specifier, forbidden)) {
+            issues.push(
+              `${relativeFile} imports "${specifier}", but ${rule.name} should consume workbook/session semantics through @msheet/session facades.`,
+            );
+          }
+        }
+      }
+    }
+  }
+}
+
 const issues = [];
 for (const rule of sourceRules) {
   checkSourceRule(rule, issues);
@@ -476,6 +514,7 @@ for (const rule of manifestRules) {
 }
 checkImportSurfaceRules(importSurfaceRules, issues);
 checkReexportSurfaceRules(reexportSurfaceRules, issues);
+checkExplicitFileImportRules(appUiFacadeRules, issues);
 
 if (issues.length > 0) {
   console.error("Package boundary check failed:");

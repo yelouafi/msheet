@@ -1337,6 +1337,13 @@ export class SpreadsheetSession {
   }
 
   /**
+   * Returns the active cell coordinate formatted as an A1-style label.
+   */
+  getActiveCellLabel(): string {
+    return coordToLabel(this.state.selection.activeCell);
+  }
+
+  /**
    * Returns the stored cell data at the active cell coordinate.
    */
   getActiveCellData(): CellData | undefined {

@@ -10,33 +10,33 @@ import {
 } from "react";
 import type { BorderLineStyle, CellData, CellWrapStyle } from "@msheet/core/types";
 import {
-  formatCellDisplay,
+  DEFAULT_CUSTOM_FORMAT_PREVIEW_CELL,
+  DISPLAY_FORMAT_PERCENT_VALUE,
+  formatDisplayFormatPreview,
+  getCurrencyDisplayFormatValue,
+  getDisplayFormatMenuSections,
+  getDisplayFormatPreview,
+  getDisplayFormatUiLabel,
+  getResolvedCurrencySymbol,
+  getSpreadsheetSettingsPreview,
+  isCustomDisplayFormatValue,
   type MergeSelectionMode,
+  type SpreadsheetSettings,
   type SpreadsheetPasteSpecialMode,
+  stepDisplayFormatDecimalPlaces,
 } from "@msheet/session";
 import {
   MAX_CELL_FONT_SIZE,
   MIN_CELL_FONT_SIZE,
   normalizeCellFontSize,
 } from "@msheet/core/cell-format";
-import {
-  buildCurrencyDisplayFormat,
-  DISPLAY_FORMAT_PERCENT,
-  stepDisplayFormatFractionDigits,
-} from "@msheet/formula/display-format";
-import { numberBackend, resolveNumericSeparators } from "@msheet/core/numeric";
-import { resolveCurrencySymbol, resolveDefaultCurrencySymbol } from "@msheet/workbook";
 import { session, useSpreadsheetStore } from "../store/spreadsheet-store";
-import { coordToLabel } from "@msheet/core/cell-address";
-import { resolveFormulaLocale } from "@msheet/formula/formula-locale";
-import { resolveTemporalLocale } from "@msheet/core/temporal";
 import {
   DEFAULT_BORDER_COLOR,
   DEFAULT_BORDER_WIDTH,
   type BorderPreset,
 } from "@msheet/core/borders";
 import { BORDER_PRESET_OPTIONS, BORDER_STROKE_OPTIONS } from "./border-options";
-import type { SpreadsheetSettings } from "@msheet/workbook";
 import type { DisplayLanguageSetting } from "./display-language";
 import { resolveDisplayLanguage } from "./display-language";
 import { executeCopyCommand, executeCutCommand, executePasteCommand } from "./clipboard-commands";
@@ -73,12 +73,6 @@ import {
   useUiStrings,
   type UiMessageKey,
 } from "./ui-i18n";
-import {
-  getDisplayFormatMenuSections,
-  getDisplayFormatPreview,
-  getDisplayFormatUiLabel,
-  isCustomDisplayFormatValue,
-} from "./display-format-menu";
 import { FONT_FAMILY_OPTIONS } from "./font-family-options";
 
 type UiTranslator = ReturnType<typeof useUiStrings>["t"];
@@ -86,11 +80,6 @@ type UiTranslator = ReturnType<typeof useUiStrings>["t"];
 function useActiveCellFormat() {
   return useSpreadsheetStore(() => session.getActiveCellData()?.format);
 }
-
-const DEFAULT_CUSTOM_FORMAT_PREVIEW_CELL: CellData = {
-  input: "1234.56",
-  value: numberBackend.fromNumber(1234.56),
-};
 
 function useDismissibleMenu<T extends HTMLElement>(
   open: boolean,
@@ -154,7 +143,7 @@ export function Toolbar({
   const locale = useSpreadsheetStore((s) => s.locale);
   const functionLanguage = useSpreadsheetStore((s) => s.functionLanguage);
   const displayLanguage = useSpreadsheetStore((s) => s.displayLanguage);
-  const activeCell = useSpreadsheetStore((s) => s.selection.activeCell);
+  const activeCellLabel = useSpreadsheetStore(() => session.getActiveCellLabel());
   const activeCellInput = useSpreadsheetStore(() => session.getActiveCellData()?.input ?? "");
   const activeCellValue = useSpreadsheetStore(() => session.getActiveCellData()?.value ?? null);
   const setSettings = useSpreadsheetStore((s) => s.setSettings);
@@ -198,7 +187,7 @@ export function Toolbar({
   const hasMerge = useSpreadsheetStore(() => session.hasMergeInSelection());
   const hasSelectionBorders = useSpreadsheetStore(() => session.hasBorderInSelection());
   const hasClipboard = !!clipboard && !!clipboardMode;
-  const effectiveCurrencySymbol = resolveCurrencySymbol(locale, currencySymbol);
+  const effectiveCurrencySymbol = getResolvedCurrencySymbol(locale, currencySymbol);
 
   const handleCopyCommand = () => {
     executeCopyCommand(useSpreadsheetStore.getState());
@@ -244,7 +233,7 @@ export function Toolbar({
         decimalSeparator={decimalSeparator}
         thousandsSeparator={thousandsSeparator}
         previewCell={activeCellData}
-        previewCellLabel={coordToLabel(activeCell)}
+        previewCellLabel={activeCellLabel}
         value={currentDisplayFormat}
         onChange={(displayFormat) => formatSelectedCells({ displayFormat })}
       />
@@ -892,8 +881,8 @@ function DisplayFormatControls({
   const customPreview = isCustomDisplayFormatValue(value, currencySymbol, locale, dateOrderPreference)
     ? value
     : t("toolbar.displayFormat.typePattern");
-  const currencyDisplayFormat = buildCurrencyDisplayFormat(currencySymbol);
-  const currencyRoundedDisplayFormat = buildCurrencyDisplayFormat(currencySymbol, true);
+  const currencyDisplayFormat = getCurrencyDisplayFormatValue(currencySymbol);
+  const currencyRoundedDisplayFormat = getCurrencyDisplayFormatValue(currencySymbol, true);
   const displayFormatMenuSections = getDisplayFormatMenuSections({
     currencySymbol,
     locale,
@@ -912,20 +901,20 @@ function DisplayFormatControls({
       </FormatShortcutButton>
       <FormatShortcutButton
         title={t("toolbar.percentFormat")}
-        active={value === DISPLAY_FORMAT_PERCENT}
-        onClick={() => onChange(DISPLAY_FORMAT_PERCENT)}
+        active={value === DISPLAY_FORMAT_PERCENT_VALUE}
+        onClick={() => onChange(DISPLAY_FORMAT_PERCENT_VALUE)}
       >
         %
       </FormatShortcutButton>
       <FormatShortcutButton
         title={t("toolbar.decreaseDecimalPlaces")}
-        onClick={() => onChange(stepDisplayFormatFractionDigits(value, -1))}
+        onClick={() => onChange(stepDisplayFormatDecimalPlaces(value, -1))}
       >
         <DecimalStepIcon direction="down" />
       </FormatShortcutButton>
       <FormatShortcutButton
         title={t("toolbar.increaseDecimalPlaces")}
-        onClick={() => onChange(stepDisplayFormatFractionDigits(value, 1))}
+        onClick={() => onChange(stepDisplayFormatDecimalPlaces(value, 1))}
       >
         <DecimalStepIcon direction="up" />
       </FormatShortcutButton>
@@ -1118,16 +1107,9 @@ function CustomDisplayFormatModal({
     ? previewCell
     : DEFAULT_CUSTOM_FORMAT_PREVIEW_CELL;
   const previewSourceLabel = previewBaseCell === previewCell ? previewCellLabel : undefined;
-  const previewDisplay = formatCellDisplay(
-    {
-      ...previewBaseCell,
-      format: trimmedDraft
-        ? {
-          ...previewBaseCell.format,
-          displayFormat: trimmedDraft,
-        }
-        : previewBaseCell.format,
-    },
+  const previewDisplay = formatDisplayFormatPreview(
+    previewBaseCell,
+    trimmedDraft || (previewBaseCell.format?.displayFormat ?? ""),
     locale,
     dateOrderPreference,
     decimalSeparator,
@@ -1262,18 +1244,7 @@ function SettingsModal({
   }, [onCancel]);
 
   const uiLanguage = resolveDisplayLanguage({ displayLanguage: draftDisplayLanguage });
-  const resolvedFormulaLanguage = resolveFormulaLocale({
-    locale: draft.locale,
-    functionLanguage: draft.functionLanguage,
-  });
-  const resolvedDateOrder = draft.dateOrderPreference === "browser"
-    ? resolveTemporalLocale(draft.locale).dateOrder.toUpperCase()
-    : draft.dateOrderPreference.toUpperCase();
-  const resolvedSeparators = resolveNumericSeparators({
-    locale: draft.locale,
-    decimalSeparator: draft.decimalSeparator,
-    thousandsSeparator: draft.thousandsSeparator,
-  });
+  const settingsPreview = getSpreadsheetSettingsPreview(draft);
   const localeOptions = LOCALE_OPTIONS.map((value) => ({
     value,
     label: getUiMessage(
@@ -1285,7 +1256,7 @@ function SettingsModal({
     value,
     label: value === ""
       ? getUiMessage(uiLanguage, "common.autoCurrent", {
-        value: getResolvedUiLanguageName(uiLanguage, resolvedFormulaLanguage),
+        value: getResolvedUiLanguageName(uiLanguage, settingsPreview.resolvedFunctionLanguage),
       })
       : getResolvedUiLanguageName(uiLanguage, value),
   }));
@@ -1379,7 +1350,7 @@ function SettingsModal({
               type="text"
               className="h-[36px] w-full rounded-lg border border-gray-300 px-3 text-[14px] text-gray-800"
               value={draft.currencySymbol}
-              placeholder={resolveDefaultCurrencySymbol(draft.locale)}
+              placeholder={settingsPreview.defaultCurrencySymbol}
               onChange={(event) => setDraft((current) => ({
                 ...current,
                 currencySymbol: event.target.value,
@@ -1396,7 +1367,7 @@ function SettingsModal({
                 dateOrderPreference: event.target.value as SpreadsheetSettings["dateOrderPreference"],
               }))}
             >
-              <option value="browser">{t("common.autoCurrent", { value: resolvedDateOrder })}</option>
+              <option value="browser">{t("common.autoCurrent", { value: settingsPreview.resolvedDateOrder })}</option>
               {DATE_ORDER_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>{option.label}</option>
               ))}
@@ -1411,7 +1382,7 @@ function SettingsModal({
               className="h-[36px] w-full rounded-lg border border-gray-300 px-3 text-[14px] text-gray-800"
               value={draft.decimalSeparator}
               placeholder={t("common.autoCurrent", {
-                value: formatSeparatorLabel(resolvedSeparators.decimalSeparator),
+                value: formatSeparatorLabel(settingsPreview.resolvedSeparators.decimalSeparator),
               })}
               onChange={(event) => setDraft((current) => ({
                 ...current,
@@ -1428,7 +1399,7 @@ function SettingsModal({
               className="h-[36px] w-full rounded-lg border border-gray-300 px-3 text-[14px] text-gray-800"
               value={draft.thousandsSeparator}
               placeholder={t("common.autoCurrent", {
-                value: formatSeparatorLabel(resolvedSeparators.thousandsSeparator),
+                value: formatSeparatorLabel(settingsPreview.resolvedSeparators.thousandsSeparator),
               })}
               onChange={(event) => setDraft((current) => ({
                 ...current,

@@ -8,7 +8,15 @@ import {
   type FocusEvent,
   type ReactNode,
 } from "react";
-import type { FormulaReferenceEditState } from "@msheet/session";
+import {
+  formatDisplayFormatPreview,
+  getDisplayFormatMenuSections,
+  getDisplayFormatPreview,
+  getDisplayFormatUiLabel,
+  getPreviewCellForDisplayFormat,
+  type FormulaReferenceEditState,
+  type SpreadsheetSettings,
+} from "@msheet/session";
 import type {
   CellCoord,
   CellFormat,
@@ -35,7 +43,6 @@ import {
   formatTemporalInput,
   getSerialDateParts,
 } from "@msheet/core/temporal";
-import type { SpreadsheetSettings } from "@msheet/workbook";
 import { session, useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   AddIcon,
@@ -58,13 +65,6 @@ import {
 import { ColorPickerButton } from "./ColorPickerButton";
 import { CELL_TEXT_SIZE } from "./cell-text-layout";
 import { useUiStrings } from "./ui-i18n";
-import {
-  formatDisplayFormatPreview,
-  getDisplayFormatMenuSections,
-  getDisplayFormatPreview,
-  getDisplayFormatUiLabel,
-  getPreviewCellForDisplayFormat,
-} from "./display-format-menu";
 import { FONT_FAMILY_OPTIONS } from "./font-family-options";
 
 interface ConditionalFormatPanelProps {
