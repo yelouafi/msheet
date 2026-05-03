@@ -4,8 +4,7 @@ import {
   type GridLayoutMetrics,
   type GridWindow,
 } from "@msheet/grid-layout";
-import type { BorderSide } from "@msheet/core/borders";
-import type { RectBounds } from "@msheet/core/bounds";
+import type { BorderSide, RectBounds } from "@msheet/session";
 import { useCellMergeState } from "../store/selectors";
 import { coverGridSeamStrokeRect, rectToStyle, snapThinStrokeRect } from "./layout/sheet-layout";
 

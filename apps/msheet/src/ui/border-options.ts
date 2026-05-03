@@ -1,5 +1,4 @@
-import type { BorderPreset } from "@msheet/core/borders";
-import type { BorderLineStyle } from "@msheet/core/types";
+import type { BorderLineStyle, BorderPreset } from "@msheet/session";
 
 export const BORDER_STROKE_OPTIONS: Array<{
   value: string;

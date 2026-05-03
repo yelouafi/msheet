@@ -1,6 +1,5 @@
 import { memo, useLayoutEffect, useRef } from "react";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
-import type { CellFormatDataBar, CellWrapStyle } from "@msheet/core/types";
 import {
   getBoundsLayoutRect,
   getBoundsSideLayoutRect,
@@ -8,12 +7,14 @@ import {
   type GridLayoutMetrics,
   type GridWindow,
 } from "@msheet/grid-layout";
-import type { RectBounds } from "@msheet/core/bounds";
 import { session, useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   createCellDisplayResolver,
   EMPTY_CELL_DISPLAY,
   getCellDisplayTextColor,
+  type CellFormatDataBar,
+  type CellWrapStyle,
+  type RectBounds,
 } from "@msheet/session";
 import {
   CELL_PADDING_X,

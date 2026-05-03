@@ -14,11 +14,6 @@ import {
   type SelectHTMLAttributes,
 } from "react";
 import type {
-  WorksheetColorTarget,
-  WorksheetFilterCriterion,
-  WorksheetFilterSort,
-} from "@msheet/core/types";
-import type {
   FilterColumnValueType,
   FilterHeaderColorOption,
   FilterHeaderOption,
@@ -28,6 +23,9 @@ import type {
   FilterMenuConditionRelation,
   FilterMenuDraftInput,
   FilterMenuMode,
+  WorksheetColorTarget,
+  WorksheetFilterCriterion,
+  WorksheetFilterSort,
 } from "@msheet/session";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {

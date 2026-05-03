@@ -72,6 +72,7 @@ export type {
   SpreadsheetSettings,
 } from "@msheet/workbook";
 export {
+  DEFAULT_CELL_FONT_SIZE,
   MAX_CELL_FONT_SIZE,
   MIN_CELL_FONT_SIZE,
   normalizeCellFontSize,
@@ -79,7 +80,15 @@ export {
 export {
   DEFAULT_BORDER_COLOR,
   DEFAULT_BORDER_WIDTH,
+  createBorderEdgeKey,
+  getOwnerCellForBorderEdge,
+  isBorderEdgeInsideMergedRegion,
+  normalizeBorderEdge,
+  parseBorderEdgeKey,
 } from "@msheet/core/borders";
+export {
+  normalizeDocumentColor,
+} from "@msheet/core/document-colors";
 export {
   buildDateSerial,
   formatTemporalInput,
@@ -90,6 +99,7 @@ export type {
   CellData,
   CellCoord,
   CellFormat,
+  CellFormatDataBar,
   CellWrapStyle,
   ConditionalFormatCellValueOperator,
   ConditionalFormatColorScaleStop,
@@ -101,13 +111,23 @@ export type {
   ConditionalFormatRule,
   ConditionalFormatTextOperator,
   ConditionalFormatTextOperand,
+  BorderEdge,
+  BorderStyle,
+  MergeRegion,
   NamedRange,
   SelectionRange,
   SelectionState,
   Worksheet,
   WorksheetColorTarget,
   WorksheetFilterCriterion,
+  WorksheetFilterSort,
 } from "@msheet/core/types";
 export type {
   BorderPreset,
+  BorderSide,
+  BorderEdgeOwner,
+  BorderEdgeRef,
 } from "@msheet/core/borders";
+export type {
+  RectBounds,
+} from "@msheet/core/bounds";

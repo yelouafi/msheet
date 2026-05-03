@@ -1,7 +1,11 @@
-import type { CellData, CellWrapStyle } from "@msheet/core/types";
 import type { GridLayoutMetrics } from "@msheet/grid-layout";
-import type { RectBounds } from "@msheet/core/bounds";
-import type { CellDisplayResolver, CellReadModel } from "@msheet/session";
+import type {
+  CellData,
+  CellDisplayResolver,
+  CellReadModel,
+  CellWrapStyle,
+  RectBounds,
+} from "@msheet/session";
 import { getCellTextAlign } from "./cell-text-layout";
 
 type CellReadModelResolver = (row: number, col: number) => CellReadModel;

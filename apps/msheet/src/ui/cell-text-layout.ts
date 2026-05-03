@@ -1,9 +1,10 @@
-import type { CellData, CellWrapStyle } from "@msheet/core/types";
 import {
   DEFAULT_CELL_FONT_SIZE,
+  getCellDisplayTextAlign,
   normalizeCellFontSize,
-} from "@msheet/core/cell-format";
-import { getCellDisplayTextAlign } from "@msheet/session";
+  type CellData,
+  type CellWrapStyle,
+} from "@msheet/session";
 
 export const CELL_TEXT_SIZE = DEFAULT_CELL_FONT_SIZE;
 export const CELL_LINE_HEIGHT = 20;
