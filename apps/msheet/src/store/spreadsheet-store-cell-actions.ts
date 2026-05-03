@@ -1,0 +1,131 @@
+import type { SpreadsheetStore } from "./spreadsheet-store-types";
+import { engine, interaction, session } from "./spreadsheet-runtime";
+
+type SpreadsheetStoreCellActions = Pick<
+  SpreadsheetStore,
+  | "setCellInput"
+  | "setDateOrderPreference"
+  | "setSettings"
+  | "rememberCustomColor"
+  | "defineNamedRange"
+  | "selectNamedRange"
+  | "clearSelectedCells"
+  | "clearSelectedFormatting"
+  | "clearSelectedAll"
+  | "formatSelectedCells"
+  | "setNextBorderColor"
+  | "setNextBorderWidth"
+  | "setNextBorderLineStyle"
+  | "applyBorderPreset"
+  | "mergeSelectedCells"
+  | "mergeSelectedCellsHorizontally"
+  | "mergeSelectedCellsVertically"
+  | "splitSelectedCells"
+  | "setActiveCell"
+  | "setSelection"
+  | "addSelectionRange"
+  | "extendSelection"
+  | "autofillSelectionTo"
+>;
+
+export function createSpreadsheetStoreCellActions(
+  hideClipboardOverlay: () => void,
+): SpreadsheetStoreCellActions {
+  return {
+    setCellInput: (row, col, input) => {
+      engine.setCellInput(session.getState().activeSheetId, row, col, input);
+      hideClipboardOverlay();
+    },
+    setDateOrderPreference: (value) => {
+      engine.setDateOrderPreference(value);
+      hideClipboardOverlay();
+    },
+    setSettings: (settings) => {
+      engine.setSettings(settings);
+      hideClipboardOverlay();
+    },
+    rememberCustomColor: (color) => {
+      engine.rememberCustomColor(color);
+      hideClipboardOverlay();
+    },
+    defineNamedRange: (name) => {
+      const defined = session.defineNamedRange(name);
+      if (defined) {
+        hideClipboardOverlay();
+      }
+      return defined;
+    },
+    selectNamedRange: (name) => {
+      const selected = session.selectNamedRange(name);
+      if (!selected) return false;
+      interaction.focusGrid();
+      hideClipboardOverlay();
+      return true;
+    },
+    clearSelectedCells: () => {
+      session.clearSelection();
+      hideClipboardOverlay();
+    },
+    clearSelectedFormatting: () => {
+      session.clearSelectedFormatting();
+      hideClipboardOverlay();
+    },
+    clearSelectedAll: () => {
+      session.clearSelectedAll();
+      hideClipboardOverlay();
+    },
+    formatSelectedCells: (format) => {
+      session.formatSelectedCells(format);
+      hideClipboardOverlay();
+    },
+    setNextBorderColor: (color) => {
+      session.setNextBorderColor(color);
+      hideClipboardOverlay();
+    },
+    setNextBorderWidth: (width) => {
+      session.setNextBorderWidth(width);
+      hideClipboardOverlay();
+    },
+    setNextBorderLineStyle: (lineStyle) => {
+      session.setNextBorderLineStyle(lineStyle);
+      hideClipboardOverlay();
+    },
+    applyBorderPreset: (preset) => {
+      session.applyBorderPreset(preset);
+      hideClipboardOverlay();
+    },
+    mergeSelectedCells: () => {
+      session.mergeSelection();
+      hideClipboardOverlay();
+    },
+    mergeSelectedCellsHorizontally: () => {
+      session.mergeSelection("horizontal");
+      hideClipboardOverlay();
+    },
+    mergeSelectedCellsVertically: () => {
+      session.mergeSelection("vertical");
+      hideClipboardOverlay();
+    },
+    splitSelectedCells: () => {
+      session.splitSelection();
+      hideClipboardOverlay();
+    },
+    setActiveCell: (coord) => {
+      session.setActiveCell(coord);
+      interaction.focusGrid();
+    },
+    setSelection: (anchor, extent) => {
+      session.setSelection(anchor, extent);
+    },
+    addSelectionRange: (anchor, extent) => {
+      session.addSelectionRange(anchor, extent);
+    },
+    extendSelection: (extent) => {
+      session.extendSelection(extent);
+    },
+    autofillSelectionTo: (coord) => {
+      session.autofillSelectionTo(coord);
+      hideClipboardOverlay();
+    },
+  };
+}
