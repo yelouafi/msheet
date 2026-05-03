@@ -3,6 +3,7 @@ import { isNumericValue } from "@msheet/core/numeric";
 import type { DateOrderPreference } from "@msheet/core/temporal";
 import type { CellData, CellValue } from "@msheet/core/types";
 import {
+  DISPLAY_FORMAT_PLAIN_TEXT,
   formatCellDisplay as resolveCellDisplay,
   type FormattedCellDisplay,
 } from "@msheet/formula/display-format";
@@ -36,6 +37,7 @@ let newestDisplayCacheEntry: DisplayCacheEntry | undefined;
 
 export const EMPTY_CELL_DISPLAY: FormattedCellDisplay = Object.freeze({ text: "" });
 export type CellDisplayResolver = (cell: CellData | undefined) => FormattedCellDisplay;
+export type { FormattedCellDisplay };
 
 function getCellValueCacheToken(value: CellValue): string {
   if (value === null || value === undefined) return "null";
@@ -289,6 +291,25 @@ export function formatCellDisplay(
       functionLanguage,
     ),
   );
+}
+
+export function isCellErrorValue(cell: CellData | undefined): boolean {
+  return !!cell?.value && isError(cell.value);
+}
+
+export function getCellDisplayTextAlign(cell: CellData | undefined): "left" | "center" | "right" {
+  if (cell?.format?.align) return cell.format.align;
+  if (cell?.format?.displayFormat === DISPLAY_FORMAT_PLAIN_TEXT) return "left";
+  return isNumericValue(cell?.value) ? "right" : "left";
+}
+
+export function getCellDisplayTextColor(
+  cell: CellData | undefined,
+  display: FormattedCellDisplay = EMPTY_CELL_DISPLAY,
+  fallback = "inherit",
+): string {
+  if (isCellErrorValue(cell)) return "#cc0000";
+  return display.color ?? cell?.format?.textColor ?? fallback;
 }
 
 export function formatCellValue(

@@ -5,7 +5,11 @@ import {
   formatCellDisplay,
   formatCellValue,
   getCellDisplayColor,
+  getCellDisplayTextAlign,
+  getCellDisplayTextColor,
+  isCellErrorValue,
 } from "../cell-display";
+import { SpreadsheetError, ErrorType } from "@msheet/core/errors";
 import {
   DEFAULT_CUSTOM_FORMAT_PREVIEW_CELL,
   DISPLAY_FORMAT_PERCENT_VALUE,
@@ -108,6 +112,36 @@ describe("formatCellValue", () => {
       value: numberBackend.fromNumber(-12.5),
       format: { displayFormat: "0.00;[Blue]-0.00" },
     })).toBe("#0000ff");
+  });
+
+  it("exposes text alignment and color semantics for UI renderers", () => {
+    expect(getCellDisplayTextAlign({
+      input: "12",
+      value: numberBackend.fromNumber(12),
+    })).toBe("right");
+    expect(getCellDisplayTextAlign({
+      input: "12",
+      value: numberBackend.fromNumber(12),
+      format: { displayFormat: "@" },
+    })).toBe("left");
+    expect(getCellDisplayTextAlign({
+      input: "12",
+      value: numberBackend.fromNumber(12),
+      format: { align: "center" },
+    })).toBe("center");
+
+    const errorCell = {
+      input: "=1/0",
+      value: new SpreadsheetError(ErrorType.DIV0),
+      format: { textColor: "#0b8043" },
+    };
+    expect(isCellErrorValue(errorCell)).toBe(true);
+    expect(getCellDisplayTextColor(errorCell, { text: "#DIV/0!" })).toBe("#cc0000");
+    expect(getCellDisplayTextColor({
+      input: "-12.5",
+      value: numberBackend.fromNumber(-12.5),
+      format: { textColor: "#0b8043" },
+    }, { text: "-12.50", color: "#0000ff" })).toBe("#0000ff");
   });
 
   it("returns a combined memoized display payload for UI rendering", () => {

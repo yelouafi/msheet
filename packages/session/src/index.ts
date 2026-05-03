@@ -37,7 +37,11 @@ export {
   formatCellDisplay,
   formatCellValue,
   getCellDisplayColor,
+  getCellDisplayTextAlign,
+  getCellDisplayTextColor,
+  isCellErrorValue,
   type CellDisplayResolver,
+  type FormattedCellDisplay,
 } from "./cell-display";
 export {
   DEFAULT_CUSTOM_FORMAT_PREVIEW_CELL,

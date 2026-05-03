@@ -6,8 +6,11 @@ import {
   useIsSelected,
 } from "../store/selectors";
 import type { CellData } from "@msheet/core/types";
-import { isError } from "@msheet/core/errors";
-import { EMPTY_CELL_DISPLAY, formatCellDisplay } from "@msheet/session";
+import {
+  EMPTY_CELL_DISPLAY,
+  formatCellDisplay,
+  getCellDisplayTextColor,
+} from "@msheet/session";
 import {
   getCellOverflowWrap,
   getCellFontFamily,
@@ -75,7 +78,6 @@ export const CellRenderer = memo(function CellRenderer({ row, col }: CellRendere
   const wrapStyle = getCellWrapStyle(cell);
   const fontSize = getCellTextSize(cell);
   const lineHeight = getCellLineHeight(cell);
-  const hasError = cell?.value && isError(cell.value);
   const dataBar = cell?.format?.dataBar;
   const displayText = dataBar?.showValue === false ? "" : display.text;
   const dataBarSideRatio = dataBar
@@ -101,7 +103,7 @@ export const CellRenderer = memo(function CellRenderer({ row, col }: CellRendere
         fontWeight: cell?.format?.bold ? "bold" : "normal",
         fontStyle: cell?.format?.italic ? "italic" : "normal",
         textDecorationLine: getCellTextDecorationLine(cell),
-        color: hasError ? "#cc0000" : (display.color ?? cell?.format?.textColor ?? "inherit"),
+        color: getCellDisplayTextColor(cell, display),
         backgroundColor: getCellBackgroundColor(cell, isActive, isSelected) ?? "white",
         paddingTop: `${CELL_PADDING_Y}px`,
         paddingBottom: `${CELL_PADDING_Y}px`,

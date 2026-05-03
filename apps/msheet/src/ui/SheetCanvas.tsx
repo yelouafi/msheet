@@ -1,6 +1,5 @@
 import { memo, useLayoutEffect, useRef } from "react";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
-import { isError } from "@msheet/core/errors";
 import type { CellFormatDataBar, CellWrapStyle } from "@msheet/core/types";
 import {
   getBoundsLayoutRect,
@@ -11,7 +10,11 @@ import {
 } from "@msheet/grid-layout";
 import type { RectBounds } from "@msheet/core/bounds";
 import { session, useSpreadsheetStore } from "../store/spreadsheet-store";
-import { createCellDisplayResolver, EMPTY_CELL_DISPLAY } from "@msheet/session";
+import {
+  createCellDisplayResolver,
+  EMPTY_CELL_DISPLAY,
+  getCellDisplayTextColor,
+} from "@msheet/session";
 import {
   CELL_PADDING_X,
   getCanvasCellFont,
@@ -119,10 +122,7 @@ function buildCanvasCells(
         : "under-grid",
       ...(cell?.format?.dataBar ? { dataBar: cell.format.dataBar } : {}),
       displayValue: cell?.format?.dataBar?.showValue === false ? "" : display.text,
-      textColor:
-        cell?.value && isError(cell.value)
-          ? "#cc0000"
-          : (display.color ?? cell?.format?.textColor ?? "#000"),
+      textColor: getCellDisplayTextColor(cell, display, "#000"),
       textAlign: getCellTextAlign(cell),
       verticalAlign: getCellVerticalAlign(cell),
       wrapStyle,

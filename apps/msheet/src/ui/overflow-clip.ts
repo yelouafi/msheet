@@ -1,11 +1,9 @@
 import type { CellData, CellWrapStyle } from "@msheet/core/types";
-import type { FormattedCellDisplay } from "@msheet/formula/display-format";
 import type { GridLayoutMetrics } from "@msheet/grid-layout";
 import type { RectBounds } from "@msheet/core/bounds";
-import type { CellReadModel } from "@msheet/session";
+import type { CellDisplayResolver, CellReadModel } from "@msheet/session";
 import { getCellTextAlign } from "./cell-text-layout";
 
-type CellDisplayResolver = (cell: CellData | undefined) => FormattedCellDisplay;
 type CellReadModelResolver = (row: number, col: number) => CellReadModel;
 
 export function getCellBackgroundColor(

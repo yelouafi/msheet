@@ -13,7 +13,7 @@ import {
   ROW_HEADER_WIDTH,
 } from "../layout/grid-constants";
 import { getEffectiveCellFormat } from "@msheet/conditional-formatting";
-import { DISPLAY_FORMAT_PERCENT } from "@msheet/formula/display-format";
+import { DISPLAY_FORMAT_PERCENT_VALUE } from "@msheet/session";
 import { getCellBorderStyle } from "@msheet/core/borders";
 import { buildDateSerial, buildDateSerialFromDate } from "@msheet/core/temporal";
 import { unwrapCellValue } from "../../test-utils/cell-values";
@@ -4785,13 +4785,13 @@ describe("Spreadsheet DOM interactions", () => {
     await waitFor(() => {
       const sheet = useSpreadsheetStore.getState().getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.format).toEqual({
-        displayFormat: DISPLAY_FORMAT_PERCENT,
+        displayFormat: DISPLAY_FORMAT_PERCENT_VALUE,
         align: "right",
         verticalAlign: "bottom",
       });
       expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.displayFormat).toBeUndefined();
       expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)).toMatchObject({
-        displayFormat: DISPLAY_FORMAT_PERCENT,
+        displayFormat: DISPLAY_FORMAT_PERCENT_VALUE,
         align: "right",
         verticalAlign: "bottom",
       });
@@ -6403,7 +6403,7 @@ describe("Spreadsheet DOM interactions", () => {
         fontFamily: "Georgia, serif",
         fontSize: 18,
         wrapStyle: "wrap",
-        displayFormat: DISPLAY_FORMAT_PERCENT,
+        displayFormat: DISPLAY_FORMAT_PERCENT_VALUE,
         align: "right",
         verticalAlign: "bottom",
       });
@@ -6422,7 +6422,7 @@ describe("Spreadsheet DOM interactions", () => {
         fontFamily: "Georgia, serif",
         fontSize: 18,
         wrapStyle: "wrap",
-        displayFormat: DISPLAY_FORMAT_PERCENT,
+        displayFormat: DISPLAY_FORMAT_PERCENT_VALUE,
         align: "right",
         verticalAlign: "bottom",
       });
@@ -6431,7 +6431,7 @@ describe("Spreadsheet DOM interactions", () => {
         fontFamily: "Georgia, serif",
         fontSize: 18,
         wrapStyle: "wrap",
-        displayFormat: DISPLAY_FORMAT_PERCENT,
+        displayFormat: DISPLAY_FORMAT_PERCENT_VALUE,
         align: "right",
         verticalAlign: "bottom",
       });

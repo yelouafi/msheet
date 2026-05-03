@@ -3,8 +3,7 @@ import {
   DEFAULT_CELL_FONT_SIZE,
   normalizeCellFontSize,
 } from "@msheet/core/cell-format";
-import { isNumericValue } from "@msheet/core/numeric";
-import { DISPLAY_FORMAT_PLAIN_TEXT } from "@msheet/formula/display-format";
+import { getCellDisplayTextAlign } from "@msheet/session";
 
 export const CELL_TEXT_SIZE = DEFAULT_CELL_FONT_SIZE;
 export const CELL_LINE_HEIGHT = 20;
@@ -27,9 +26,7 @@ export interface CellTextDecorations {
 }
 
 export function getCellTextAlign(cell: CellData | undefined): "left" | "center" | "right" {
-  if (cell?.format?.align) return cell.format.align;
-  if (cell?.format?.displayFormat === DISPLAY_FORMAT_PLAIN_TEXT) return "left";
-  return isNumericValue(cell?.value) ? "right" : "left";
+  return getCellDisplayTextAlign(cell);
 }
 
 export function getCellWrapStyle(cell: CellData | undefined): CellWrapStyle {
