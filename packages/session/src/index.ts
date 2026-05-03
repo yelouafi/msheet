@@ -71,6 +71,43 @@ export type {
 export type {
   SpreadsheetSettings,
 } from "@msheet/workbook";
+export {
+  MAX_CELL_FONT_SIZE,
+  MIN_CELL_FONT_SIZE,
+  normalizeCellFontSize,
+} from "@msheet/core/cell-format";
+export {
+  DEFAULT_BORDER_COLOR,
+  DEFAULT_BORDER_WIDTH,
+} from "@msheet/core/borders";
+export {
+  buildDateSerial,
+  formatTemporalInput,
+  getSerialDateParts,
+} from "@msheet/core/temporal";
 export type {
+  BorderLineStyle,
   CellData,
+  CellCoord,
+  CellFormat,
+  CellWrapStyle,
+  ConditionalFormatCellValueOperator,
+  ConditionalFormatColorScaleStop,
+  ConditionalFormatCondition,
+  ConditionalFormatDataBarStop,
+  ConditionalFormatDateOperator,
+  ConditionalFormatFormulaOperand,
+  ConditionalFormatNumberOperand,
+  ConditionalFormatRule,
+  ConditionalFormatTextOperator,
+  ConditionalFormatTextOperand,
+  NamedRange,
+  SelectionRange,
+  SelectionState,
+  Worksheet,
+  WorksheetColorTarget,
+  WorksheetFilterCriterion,
 } from "@msheet/core/types";
+export type {
+  BorderPreset,
+} from "@msheet/core/borders";

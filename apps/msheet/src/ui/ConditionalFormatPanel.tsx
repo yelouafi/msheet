@@ -9,40 +9,34 @@ import {
   type ReactNode,
 } from "react";
 import {
+  MAX_CELL_FONT_SIZE,
+  MIN_CELL_FONT_SIZE,
+  buildDateSerial,
   formatDisplayFormatPreview,
+  formatTemporalInput,
   getDisplayFormatMenuSections,
   getDisplayFormatPreview,
   getDisplayFormatUiLabel,
   getPreviewCellForDisplayFormat,
+  getSerialDateParts,
+  normalizeCellFontSize,
+  type CellCoord,
+  type CellFormat,
+  type CellWrapStyle,
+  type ConditionalFormatCellValueOperator,
+  type ConditionalFormatColorScaleStop,
+  type ConditionalFormatCondition,
+  type ConditionalFormatDataBarStop,
+  type ConditionalFormatDateOperator,
+  type ConditionalFormatFormulaOperand,
+  type ConditionalFormatNumberOperand,
+  type ConditionalFormatRule,
+  type ConditionalFormatTextOperator,
+  type ConditionalFormatTextOperand,
   type FormulaReferenceEditState,
+  type SelectionRange,
   type SpreadsheetSettings,
 } from "@msheet/session";
-import type {
-  CellCoord,
-  CellFormat,
-  CellWrapStyle,
-  ConditionalFormatCellValueOperator,
-  ConditionalFormatColorScaleStop,
-  ConditionalFormatCondition,
-  ConditionalFormatDataBarStop,
-  ConditionalFormatDateOperator,
-  ConditionalFormatFormulaOperand,
-  ConditionalFormatNumberOperand,
-  ConditionalFormatRule,
-  ConditionalFormatTextOperator,
-  ConditionalFormatTextOperand,
-  SelectionRange,
-} from "@msheet/core/types";
-import {
-  MAX_CELL_FONT_SIZE,
-  MIN_CELL_FONT_SIZE,
-  normalizeCellFontSize,
-} from "@msheet/core/cell-format";
-import {
-  buildDateSerial,
-  formatTemporalInput,
-  getSerialDateParts,
-} from "@msheet/core/temporal";
 import { session, useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   AddIcon,

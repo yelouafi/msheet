@@ -8,10 +8,13 @@ import {
   type RefObject,
   type SetStateAction,
 } from "react";
-import type { BorderLineStyle, CellData, CellWrapStyle } from "@msheet/core/types";
 import {
+  DEFAULT_BORDER_COLOR,
+  DEFAULT_BORDER_WIDTH,
   DEFAULT_CUSTOM_FORMAT_PREVIEW_CELL,
   DISPLAY_FORMAT_PERCENT_VALUE,
+  MAX_CELL_FONT_SIZE,
+  MIN_CELL_FONT_SIZE,
   formatDisplayFormatPreview,
   getCurrencyDisplayFormatValue,
   getDisplayFormatMenuSections,
@@ -23,19 +26,14 @@ import {
   type MergeSelectionMode,
   type SpreadsheetSettings,
   type SpreadsheetPasteSpecialMode,
+  type BorderLineStyle,
+  type BorderPreset,
+  type CellData,
+  type CellWrapStyle,
+  normalizeCellFontSize,
   stepDisplayFormatDecimalPlaces,
 } from "@msheet/session";
-import {
-  MAX_CELL_FONT_SIZE,
-  MIN_CELL_FONT_SIZE,
-  normalizeCellFontSize,
-} from "@msheet/core/cell-format";
 import { session, useSpreadsheetStore } from "../store/spreadsheet-store";
-import {
-  DEFAULT_BORDER_COLOR,
-  DEFAULT_BORDER_WIDTH,
-  type BorderPreset,
-} from "@msheet/core/borders";
 import { BORDER_PRESET_OPTIONS, BORDER_STROKE_OPTIONS } from "./border-options";
 import type { DisplayLanguageSetting } from "./display-language";
 import { resolveDisplayLanguage } from "./display-language";

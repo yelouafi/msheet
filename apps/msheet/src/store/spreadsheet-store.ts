@@ -1,18 +1,4 @@
 import { create } from "zustand";
-import type {
-  BorderLineStyle,
-  CellCoord,
-  CellData,
-  CellFormat,
-  ConditionalFormatCondition,
-  NamedRange,
-  SelectionRange,
-  SelectionState,
-  Worksheet,
-  WorksheetColorTarget,
-  WorksheetFilterCriterion,
-} from "@msheet/core/types";
-import type { BorderPreset } from "@msheet/core/borders";
 import {
   SpreadsheetInteractionController,
   type EditorSurface,
@@ -22,6 +8,12 @@ import {
 } from "@msheet/interaction";
 import { SpreadsheetSession } from "@msheet/session";
 import type {
+  BorderLineStyle,
+  BorderPreset,
+  CellCoord,
+  CellData,
+  CellFormat,
+  ConditionalFormatCondition,
   FilterCellDisplayResolver,
   FilterColumnValueType,
   FilterHeaderMenuModel,
@@ -34,9 +26,15 @@ import type {
   FilterMenuConditionOperatorKey,
   FilterMenuDraftInput,
   FilterMenuDraftState,
+  NamedRange,
   SessionState,
+  SelectionRange,
+  SelectionState,
   SpreadsheetClipboardPayload,
   SpreadsheetPasteSpecialMode,
+  Worksheet,
+  WorksheetColorTarget,
+  WorksheetFilterCriterion,
 } from "@msheet/session";
 import {
   SpreadsheetEngine,
