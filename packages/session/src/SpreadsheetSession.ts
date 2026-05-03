@@ -10,6 +10,7 @@ import {
   type SpreadsheetPasteSpecialMode,
 } from "./clipboard";
 import {
+  createConditionalFormatEvaluationCache,
   cloneConditionalFormatRule,
   getEffectiveCellData as resolveEffectiveCellData,
   type ConditionalFormatEvaluationCache,
@@ -122,7 +123,11 @@ import {
   parseTemporalInput,
   type TemporalInputKind,
 } from "@msheet/core/temporal";
-import { getMergeBounds, type MergeSelectionMode } from "@msheet/core/merges";
+import {
+  expandBoundsToMergedRegions,
+  getMergeBounds,
+  type MergeSelectionMode,
+} from "@msheet/core/merges";
 import { areBoundsEqual, doBoundsIntersect, normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import { formatCellDisplayValue } from "@msheet/formula/display-format";
 import {
@@ -227,7 +232,13 @@ export interface SessionState {
 export interface CellReadOptions {
   sheetId?: string;
   resolveMergeAnchor?: boolean;
+  context?: CellReadContext;
   conditionalFormatCache?: ConditionalFormatEvaluationCache;
+}
+
+export interface CellReadContext {
+  readonly conditionalFormatCache: ConditionalFormatEvaluationCache;
+  readonly conditionalFormatOptions: ConditionalFormatEvaluationOptions;
 }
 
 export interface CellMergeState {
@@ -236,6 +247,19 @@ export interface CellMergeState {
   isCovered: boolean;
   rowSpan: number;
   colSpan: number;
+}
+
+export interface CellReadModel {
+  coord: CellCoord;
+  anchor: CellCoord;
+  bounds: RectBounds;
+  cell: CellData | undefined;
+  isAnchor: boolean;
+  isCovered: boolean;
+  isMerged: boolean;
+  isActive: boolean;
+  isSelected: boolean;
+  isEditing: boolean;
 }
 
 export type SessionListener = () => void;
@@ -1035,6 +1059,17 @@ export class SpreadsheetSession {
   }
 
   /**
+   * Creates a reusable read context for batched cell reads.
+   */
+  createCellReadContext(): CellReadContext {
+    const conditionalFormatCache = createConditionalFormatEvaluationCache();
+    return {
+      conditionalFormatCache,
+      conditionalFormatOptions: this.getConditionalFormatEvaluationOptions(conditionalFormatCache),
+    };
+  }
+
+  /**
    * Returns a defensive copy of the active cell coordinate.
    */
   getActiveCell(): CellCoord {
@@ -1077,8 +1112,91 @@ export class SpreadsheetSession {
     return resolveEffectiveCellData(
       sheet,
       coord,
-      this.getConditionalFormatEvaluationOptions(options.conditionalFormatCache),
+      options.context?.conditionalFormatOptions
+        ?? this.getConditionalFormatEvaluationOptions(options.conditionalFormatCache),
     );
+  }
+
+  /**
+   * Returns a merge-aware, session-aware read model for a cell coordinate.
+   */
+  getCellReadModel(
+    row: number,
+    col: number,
+    options: CellReadOptions = {},
+  ): CellReadModel {
+    const sheetId = options.sheetId ?? this.state.activeSheetId;
+    const mergeInfo = this.engine.getMergeInfo(sheetId, { row, col });
+    const bounds = mergeInfo
+      ? normalizeBounds(mergeInfo.region)
+      : {
+          topLeft: { row, col },
+          bottomRight: { row, col },
+        };
+    const rowSpan = bounds.bottomRight.row - bounds.topLeft.row + 1;
+    const colSpan = bounds.bottomRight.col - bounds.topLeft.col + 1;
+    const mergeAnchor = mergeInfo?.anchor ?? { row, col };
+    const anchor = options.resolveMergeAnchor === false
+      ? { row, col }
+      : mergeAnchor;
+    const cell = this.getEffectiveCellData(anchor.row, anchor.col, {
+      ...options,
+      sheetId,
+      resolveMergeAnchor: false,
+    });
+    const isActive =
+      sheetId === this.state.activeSheetId &&
+      this.state.selection.activeCell.row === anchor.row &&
+      this.state.selection.activeCell.col === anchor.col;
+    const isEditing =
+      this.state.editingSheetId === sheetId &&
+      this.state.editingCell?.row === anchor.row &&
+      this.state.editingCell?.col === anchor.col;
+    const isSelected =
+      sheetId === this.state.activeSheetId &&
+      isBoundsInSelection(bounds, this.state.selection);
+
+    return {
+      coord: { row, col },
+      anchor,
+      bounds,
+      cell,
+      isAnchor: mergeInfo?.isAnchor ?? true,
+      isCovered: mergeInfo ? !mergeInfo.isAnchor : false,
+      isMerged: rowSpan > 1 || colSpan > 1,
+      isActive,
+      isSelected,
+      isEditing,
+    };
+  }
+
+  /**
+   * Returns non-covered cell read models for a bounds range, expanded for merges.
+   */
+  getCellReadModels(
+    bounds: RectBounds,
+    options: CellReadOptions = {},
+  ): CellReadModel[] {
+    const sheetId = options.sheetId ?? this.state.activeSheetId;
+    const sheet = this.engine.getSheet(sheetId);
+    if (!sheet) return [];
+
+    const renderBounds = expandBoundsToMergedRegions(sheet, normalizeBounds(bounds));
+    const cells: CellReadModel[] = [];
+
+    for (let row = renderBounds.topLeft.row; row <= renderBounds.bottomRight.row; row += 1) {
+      for (let col = renderBounds.topLeft.col; col <= renderBounds.bottomRight.col; col += 1) {
+        const model = this.getCellReadModel(row, col, {
+          ...options,
+          sheetId,
+          resolveMergeAnchor: true,
+        });
+        if (model.isCovered) continue;
+        cells.push(model);
+      }
+    }
+
+    return cells;
   }
 
   /**

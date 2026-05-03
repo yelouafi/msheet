@@ -10,6 +10,7 @@ import {
   formatCellDisplay,
   formatCellValue,
   getCellDisplayColor,
+  type CellReadModel,
 } from "@msheet/session";
 import { getOverflowTextClipRect } from "../../ui/overflow-clip";
 
@@ -160,6 +161,23 @@ const resolveOverflowDisplay = createCellDisplayResolver(
   BENCH_DECIMAL_SEPARATOR,
   BENCH_THOUSANDS_SEPARATOR,
 );
+const resolveOverflowCellReadModel = (row: number, col: number): CellReadModel => {
+  const coord = { row, col };
+  return {
+    coord,
+    anchor: coord,
+    bounds: cellBounds(coord),
+    cell: overflowSheet.cells[cellKey(row, col)],
+    isAnchor: true,
+    isCovered: false,
+    isMerged: false,
+    isActive: overflowSelection.activeCell.row === row && overflowSelection.activeCell.col === col,
+    isSelected:
+      row === overflowSelection.ranges[0].start.row &&
+      col === overflowSelection.ranges[0].start.col,
+    isEditing: false,
+  };
+};
 
 describe("display format benchmarks", () => {
   bench("formatCellDisplay general numeric", () => {
@@ -194,14 +212,13 @@ describe("display format benchmarks", () => {
 
   bench("overflow clip neighbor scan", () => {
     const clip = getOverflowTextClipRect(
-      overflowSheet,
       overflowLayout,
       overflowBounds,
       overflowRect,
       overflowSheet.cells[cellKey(0, 10)],
-      overflowSelection,
       "overflow",
       resolveOverflowDisplay,
+      resolveOverflowCellReadModel,
     );
     sink += clip.width;
   });

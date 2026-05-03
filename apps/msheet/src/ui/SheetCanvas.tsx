@@ -1,26 +1,16 @@
 import { memo, useLayoutEffect, useRef } from "react";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import { isError } from "@msheet/core/errors";
-import {
-  createConditionalFormatEvaluationCache,
-  getEffectiveCellData,
-} from "@msheet/conditional-formatting";
-import type { CellFormatDataBar, CellWrapStyle, Worksheet } from "@msheet/core/types";
+import type { CellFormatDataBar, CellWrapStyle } from "@msheet/core/types";
 import {
   getBoundsLayoutRect,
   getBoundsSideLayoutRect,
   gridWindowToBounds,
-  isBoundsInSelection,
   type GridLayoutMetrics,
   type GridWindow,
 } from "@msheet/grid-layout";
-import {
-  expandBoundsToMergedRegions,
-  getMergeInfo,
-} from "@msheet/core/merges";
-import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import { buildConditionalFormatEvaluationOptions } from "../store/conditional-format-evaluation";
+import type { RectBounds } from "@msheet/core/bounds";
+import { session, useSpreadsheetStore } from "../store/spreadsheet-store";
 import { createCellDisplayResolver, EMPTY_CELL_DISPLAY } from "@msheet/session";
 import {
   CELL_PADDING_X,
@@ -85,37 +75,18 @@ interface FontVerticalMetrics {
 }
 
 function buildCanvasCells(
-  sheet: Worksheet | undefined,
   layout: GridLayoutMetrics,
   window: GridWindow,
-  selection: ReturnType<typeof useSpreadsheetStore.getState>["selection"],
-  activeSheetId: string,
-  editingSheetId: string | null,
-  editingCell: ReturnType<typeof useSpreadsheetStore.getState>["editingCell"],
   locale: string,
   functionLanguage: string,
   dateOrderPreference: ReturnType<typeof useSpreadsheetStore.getState>["dateOrderPreference"],
   decimalSeparator: string,
   thousandsSeparator: string,
-  sheets: ReturnType<typeof useSpreadsheetStore.getState>["sheets"],
-  sheetOrder: ReturnType<typeof useSpreadsheetStore.getState>["sheetOrder"],
-  namedRanges: ReturnType<typeof useSpreadsheetStore.getState>["namedRanges"],
 ): CanvasCell[] {
-  if (!sheet) return [];
-
   const visibleBounds = gridWindowToBounds(window);
-  const renderBounds = expandBoundsToMergedRegions(sheet, visibleBounds);
+  const readContext = session.createCellReadContext();
+  const readModels = session.getCellReadModels(visibleBounds, { context: readContext });
   const cells: CanvasCell[] = [];
-  const conditionalFormatCache = createConditionalFormatEvaluationCache();
-  const conditionalFormatOptions = buildConditionalFormatEvaluationOptions({
-    sheets,
-    sheetOrder,
-    namedRanges,
-    locale,
-    dateOrderPreference,
-    decimalSeparator,
-    thousandsSeparator,
-  }, conditionalFormatCache);
   const resolveDisplay = createCellDisplayResolver(
     locale,
     dateOrderPreference,
@@ -123,73 +94,53 @@ function buildCanvasCells(
     thousandsSeparator,
     functionLanguage,
   );
+  const resolveCellReadModel = (row: number, col: number) =>
+    session.getCellReadModel(row, col, { context: readContext });
 
-  for (let row = renderBounds.topLeft.row; row <= renderBounds.bottomRight.row; row++) {
-    for (let col = renderBounds.topLeft.col; col <= renderBounds.bottomRight.col; col++) {
-      const merge = getMergeInfo(sheet, { row, col });
-      if (merge && !merge.isAnchor) continue;
+  for (const model of readModels) {
+    const { bounds, cell } = model;
+    const rect = getBoundsLayoutRect(layout, bounds);
+    if (!rect || rect.width <= 0 || rect.height <= 0) continue;
 
-      const bounds = merge
-        ? normalizeBounds(merge.region)
-        : {
-            topLeft: { row, col },
-            bottomRight: { row, col },
-          };
-      const rect = getBoundsLayoutRect(layout, bounds);
-      if (!rect || rect.width <= 0 || rect.height <= 0) continue;
+    const wrapStyle = getCellWrapStyle(cell);
+    const textDecorations = getCellTextDecorations(cell);
+    const backgroundColor = getCellBackgroundColor(cell, model.isActive, model.isSelected);
 
-      const anchor = merge?.anchor ?? { row, col };
-      const cell = getEffectiveCellData(sheet, anchor, conditionalFormatOptions);
-      const isActive =
-        selection.activeCell.row === anchor.row &&
-        selection.activeCell.col === anchor.col;
-      const isSelected = isBoundsInSelection(bounds, selection);
-      const isEditing =
-        editingSheetId === activeSheetId &&
-        editingCell?.row === anchor.row &&
-        editingCell?.col === anchor.col;
-      const wrapStyle = getCellWrapStyle(cell);
-      const textDecorations = getCellTextDecorations(cell);
-      const backgroundColor = getCellBackgroundColor(cell, isActive, isSelected);
+    const display = model.isEditing
+      ? EMPTY_CELL_DISPLAY
+      : resolveDisplay(cell);
 
-      const display = isEditing
-        ? EMPTY_CELL_DISPLAY
-        : resolveDisplay(cell);
-
-      cells.push({
+    cells.push({
+      bounds,
+      rect,
+      backgroundColor,
+      backgroundPaintLayer: model.isActive || !!cell?.format?.bgColor
+        ? "over-grid"
+        : "under-grid",
+      ...(cell?.format?.dataBar ? { dataBar: cell.format.dataBar } : {}),
+      displayValue: cell?.format?.dataBar?.showValue === false ? "" : display.text,
+      textColor:
+        cell?.value && isError(cell.value)
+          ? "#cc0000"
+          : (display.color ?? cell?.format?.textColor ?? "#000"),
+      textAlign: getCellTextAlign(cell),
+      verticalAlign: getCellVerticalAlign(cell),
+      wrapStyle,
+      textClipRect: getOverflowTextClipRect(
+        layout,
         bounds,
         rect,
-        backgroundColor,
-        backgroundPaintLayer: isActive || !!cell?.format?.bgColor
-          ? "over-grid"
-          : "under-grid",
-        ...(cell?.format?.dataBar ? { dataBar: cell.format.dataBar } : {}),
-        displayValue: cell?.format?.dataBar?.showValue === false ? "" : display.text,
-        textColor:
-          cell?.value && isError(cell.value)
-            ? "#cc0000"
-            : (display.color ?? cell?.format?.textColor ?? "#000"),
-        textAlign: getCellTextAlign(cell),
-        verticalAlign: getCellVerticalAlign(cell),
+        cell,
         wrapStyle,
-        textClipRect: getOverflowTextClipRect(
-          sheet,
-          layout,
-          bounds,
-          rect,
-          cell,
-          selection,
-          wrapStyle,
-          resolveDisplay,
-          conditionalFormatOptions,
-        ),
-        font: getCanvasCellFont(cell),
-        fontSize: getCellTextSize(cell),
-        lineHeight: getCellLineHeight(cell),
-        underline: textDecorations.underline,
-        strikethrough: textDecorations.strikethrough,
-      });
-    }
+        resolveDisplay,
+        resolveCellReadModel,
+      ),
+      font: getCanvasCellFont(cell),
+      fontSize: getCellTextSize(cell),
+      lineHeight: getCellLineHeight(cell),
+      underline: textDecorations.underline,
+      strikethrough: textDecorations.strikethrough,
+    });
   }
 
   return cells;
@@ -505,39 +456,23 @@ export const SheetCanvas = memo(function SheetCanvas({
   const fontMetricsCacheRef = useRef(new Map<string, FontVerticalMetrics>());
   const lastFontVersionRef = useRef<number | null>(null);
   const {
-    sheets,
-    sheetOrder,
-    namedRanges,
-    activeSheetId,
-    selection,
-    editingCell,
-    editingSheetId,
     locale,
     functionLanguage,
     dateOrderPreference,
     decimalSeparator,
     thousandsSeparator,
   } = useSpreadsheetStore();
-  const sheet = sheets[activeSheetId];
 
   const surfaceWidth = Math.max(0, viewport.width - ROW_HEADER_WIDTH);
   const surfaceHeight = Math.max(0, viewport.height - COL_HEADER_HEIGHT);
   const cells = buildCanvasCells(
-    sheet,
     layout,
     visibleWindow,
-    selection,
-    activeSheetId,
-    editingSheetId,
-    editingCell,
     locale,
     functionLanguage,
     dateOrderPreference,
     decimalSeparator,
     thousandsSeparator,
-    sheets,
-    sheetOrder,
-    namedRanges,
   );
 
   useLayoutEffect(() => {

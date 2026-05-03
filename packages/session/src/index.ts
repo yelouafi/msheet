@@ -1,6 +1,8 @@
 export {
   SpreadsheetSession,
   type CellMergeState,
+  type CellReadContext,
+  type CellReadModel,
   type CellReadOptions,
   type Direction,
   type FilterCellDisplayResolver,

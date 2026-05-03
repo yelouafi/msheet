@@ -1,6 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { session, useSpreadsheetStore } from "../store/spreadsheet-store";
-import { buildConditionalFormatEvaluationOptions } from "../store/conditional-format-evaluation";
 import { createCellDisplayResolver, type AutofillPlan } from "@msheet/session";
 import { BorderOverlay } from "./BorderOverlay";
 import { CellEditor } from "./CellEditor";
@@ -17,11 +16,9 @@ import { getCellFromClientPoint, useActiveSheetLayoutMetrics } from "./layout/sh
 import { useGridWindow } from "./layout/use-grid-window";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, MIN_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
-import { getEffectiveCellData } from "@msheet/conditional-formatting";
-import type { CellData, SelectionState, Worksheet } from "@msheet/core/types";
+import type { CellData, SelectionState } from "@msheet/core/types";
 import { getCellAtSheetPoint, type GridLayoutMetrics, type GridWindow } from "@msheet/grid-layout";
 import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
-import { getMergeInfo } from "@msheet/core/merges";
 import {
   CELL_PADDING_X,
   CELL_PADDING_Y,
@@ -464,11 +461,8 @@ export function Grid() {
     startResizeDrag("row", row, startClientY, startHeight);
   }, [startResizeDrag]);
 
-  const getRenderedCellWidth = useCallback((sheet: Worksheet, row: number, col: number) => {
-    const merge = getMergeInfo(sheet, { row, col });
-    const bounds = merge
-      ? normalizeBounds(merge.region)
-      : { topLeft: { row, col }, bottomRight: { row, col } };
+  const getRenderedCellWidth = useCallback((row: number, col: number) => {
+    const bounds = session.getCellReadModel(row, col).bounds;
     const left = layout.columnBoundaries[bounds.topLeft.col] ?? 0;
     const right = layout.columnBoundaries[bounds.bottomRight.col + 1] ?? left + DEFAULT_COL_WIDTH;
     return Math.max(0, right - left);
@@ -551,7 +545,7 @@ export function Grid() {
       return axis === "column" ? DEFAULT_COL_WIDTH : DEFAULT_ROW_HEIGHT;
     }
 
-    const conditionalFormatOptions = buildConditionalFormatEvaluationOptions(state);
+    const readContext = session.createCellReadContext();
     const fallback = axis === "column" ? DEFAULT_COL_WIDTH : DEFAULT_ROW_HEIGHT;
     const limit = axis === "column" ? rows : cols;
     let maxSize = axis === "column" ? MIN_COL_WIDTH : fallback;
@@ -560,24 +554,24 @@ export function Grid() {
     for (let offset = 0; offset < limit; offset++) {
       const row = axis === "column" ? offset : index;
       const col = axis === "column" ? index : offset;
-      const merge = getMergeInfo(sheet, { row, col });
+      const model = session.getCellReadModel(row, col, { context: readContext });
 
-      if (merge && !merge.isAnchor) continue;
-      if (merge) {
-        const bounds = normalizeBounds(merge.region);
-        const span = axis === "column"
-          ? bounds.bottomRight.col - bounds.topLeft.col + 1
-          : bounds.bottomRight.row - bounds.topLeft.row + 1;
-        if (span > 1) continue;
-      }
+      if (model.isCovered) continue;
 
-      const anchor = merge?.anchor ?? { row, col };
-      const cell = getEffectiveCellData(sheet, anchor, conditionalFormatOptions);
+      const span = axis === "column"
+        ? model.bounds.bottomRight.col - model.bounds.topLeft.col + 1
+        : model.bounds.bottomRight.row - model.bounds.topLeft.row + 1;
+      if (span > 1) continue;
+
+      const cell = model.cell;
       const text = resolveMeasuredDisplay(cell).text;
       if (text === "") continue;
 
       const wrapStyle = getCellWrapStyle(cell);
-      const availableTextWidth = Math.max(0, getRenderedCellWidth(sheet, anchor.row, anchor.col) - (CELL_PADDING_X * 2));
+      const availableTextWidth = Math.max(
+        0,
+        getRenderedCellWidth(model.anchor.row, model.anchor.col) - (CELL_PADDING_X * 2),
+      );
       const naturalSize = measureCellTextSize(cell, text, axis === "column"
         ? { wrapStyle: "overflow" }
         : { availableTextWidth, wrapStyle });
@@ -614,7 +608,7 @@ export function Grid() {
     const sheet = state.sheets[sheetId];
     if (!sheet) return;
 
-    const conditionalFormatOptions = buildConditionalFormatEvaluationOptions(state);
+    const readContext = session.createCellReadContext();
 
     for (let row = 0; row < rows; row++) {
       const key = rowKey(sheetId, row);
@@ -626,15 +620,11 @@ export function Grid() {
       let nextHeight = baseHeight;
 
       for (let col = 0; col < cols; col++) {
-        const merge = getMergeInfo(sheet, { row, col });
-        if (merge && !merge.isAnchor) continue;
-        if (merge) {
-          const bounds = normalizeBounds(merge.region);
-          if (bounds.bottomRight.row > bounds.topLeft.row) continue;
-        }
+        const model = session.getCellReadModel(row, col, { context: readContext });
+        if (model.isCovered) continue;
+        if (model.bounds.bottomRight.row > model.bounds.topLeft.row) continue;
 
-        const anchor = merge?.anchor ?? { row, col };
-        const cell = getEffectiveCellData(sheet, anchor, conditionalFormatOptions);
+        const cell = model.cell;
         const text = resolveMeasuredDisplay(cell).text;
         if (text === "") continue;
 
@@ -651,7 +641,10 @@ export function Grid() {
           continue;
         }
 
-        const availableTextWidth = Math.max(0, getRenderedCellWidth(sheet, anchor.row, anchor.col) - (CELL_PADDING_X * 2));
+        const availableTextWidth = Math.max(
+          0,
+          getRenderedCellWidth(model.anchor.row, model.anchor.col) - (CELL_PADDING_X * 2),
+        );
         const measuredSize = measureCellTextSize(cell, text, {
           availableTextWidth,
           wrapStyle,

@@ -1366,6 +1366,22 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       rowSpan: 2,
       colSpan: 2,
     });
+    expect(session.getCellReadModel(0, 1)).toMatchObject({
+      coord: { row: 0, col: 1 },
+      anchor: { row: 0, col: 0 },
+      bounds: {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 1, col: 1 },
+      },
+      cell: expect.objectContaining({ input: "merge" }),
+      isAnchor: false,
+      isCovered: true,
+      isMerged: true,
+    });
+    expect(session.getCellReadModels({
+      topLeft: { row: 0, col: 1 },
+      bottomRight: { row: 0, col: 1 },
+    })).toHaveLength(1);
 
     session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
     expect(session.getSelectionBounds()).toEqual({

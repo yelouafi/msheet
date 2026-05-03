@@ -1,15 +1,12 @@
-import {
-  getEffectiveCellData,
-  type ConditionalFormatEvaluationOptions,
-} from "@msheet/conditional-formatting";
-import type { CellData, CellWrapStyle, SelectionState, Worksheet } from "@msheet/core/types";
+import type { CellData, CellWrapStyle } from "@msheet/core/types";
 import type { FormattedCellDisplay } from "@msheet/formula/display-format";
-import { isBoundsInSelection, type GridLayoutMetrics } from "@msheet/grid-layout";
-import { getMergeInfo } from "@msheet/core/merges";
+import type { GridLayoutMetrics } from "@msheet/grid-layout";
 import type { RectBounds } from "@msheet/core/bounds";
+import type { CellReadModel } from "@msheet/session";
 import { getCellTextAlign } from "./cell-text-layout";
 
 type CellDisplayResolver = (cell: CellData | undefined) => FormattedCellDisplay;
+type CellReadModelResolver = (row: number, col: number) => CellReadModel;
 
 export function getCellBackgroundColor(
   cell: CellData | undefined,
@@ -30,7 +27,6 @@ function isCellDefinitelyBlankForDisplay(cell: CellData | undefined): boolean {
 }
 
 export function getOverflowTextClipRect(
-  sheet: Worksheet,
   layout: GridLayoutMetrics,
   bounds: RectBounds,
   rect: {
@@ -38,10 +34,9 @@ export function getOverflowTextClipRect(
     width: number;
   },
   cell: CellData | undefined,
-  selection: SelectionState,
   wrapStyle: CellWrapStyle,
   resolveDisplay: CellDisplayResolver,
-  conditionalFormatOptions?: ConditionalFormatEvaluationOptions,
+  resolveCellReadModel: CellReadModelResolver,
 ): {
   left: number;
   width: number;
@@ -61,22 +56,11 @@ export function getOverflowTextClipRect(
   const isBlocked = (col: number): boolean => {
     if (col < 0 || col >= totalCols) return true;
 
-    const merge = getMergeInfo(sheet, { row: bounds.topLeft.row, col });
-    if (merge) return true;
+    const model = resolveCellReadModel(bounds.topLeft.row, col);
+    if (model.isMerged) return true;
 
-    const neighbor = getEffectiveCellData(
-      sheet,
-      { row: bounds.topLeft.row, col },
-      conditionalFormatOptions,
-    );
-    const isActive =
-      selection.activeCell.row === bounds.topLeft.row &&
-      selection.activeCell.col === col;
-    const isSelected = isBoundsInSelection({
-      topLeft: { row: bounds.topLeft.row, col },
-      bottomRight: { row: bounds.topLeft.row, col },
-    }, selection);
-    if (getCellBackgroundColor(neighbor, isActive, isSelected) !== null) {
+    const neighbor = model.cell;
+    if (getCellBackgroundColor(neighbor, model.isActive, model.isSelected) !== null) {
       return true;
     }
     if (neighbor?.format?.dataBar) {

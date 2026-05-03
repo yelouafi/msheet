@@ -127,6 +127,11 @@ describe("conditional formatting", () => {
       bgColor: "#fce8e6",
       textColor: "#a50e0e",
     });
+    const readContext = session.createCellReadContext();
+    expect(session.getCellReadModel(1, 0, { context: readContext }).cell?.format).toMatchObject({
+      bgColor: "#fce8e6",
+      textColor: "#a50e0e",
+    });
     expect(engine.getCellData(sheetId, 1, 0)?.format).toBeUndefined();
   });
 
