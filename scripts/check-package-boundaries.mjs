@@ -363,6 +363,7 @@ const appUiFacadeRules = [
     files: [
       "apps/msheet/src/ui/ColorPickerButton.tsx",
       "apps/msheet/src/ui/ColumnHeader.tsx",
+      "apps/msheet/src/ui/ConditionalFormatPanel.tsx",
       "apps/msheet/src/ui/BorderOverlay.tsx",
       "apps/msheet/src/ui/CellRenderer.tsx",
       "apps/msheet/src/ui/FilterHeaderOverlay.tsx",

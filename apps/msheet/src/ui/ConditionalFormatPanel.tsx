@@ -36,7 +36,7 @@ import {
   type FormulaReferenceEditState,
   type SelectionRange,
   type SpreadsheetSettings,
-} from "@msheet/session";
+} from "./spreadsheet-ui-session";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   conditionalFormatRulesIntersectRanges,
