@@ -6,9 +6,8 @@ import {
   type MouseEvent as ReactMouseEvent,
   type RefObject,
 } from "react";
-import { getGridAutofillPlan } from "../store/grid-read-model";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import type { AutofillPlan, CellCoord } from "./spreadsheet-ui-session";
+import { useGridAutofillStoreBridge } from "./use-grid-autofill-store-bridge";
 
 type GetCellFromPoint = (
   clientX: number,
@@ -31,6 +30,7 @@ export function useGridAutofillDrag({
   const fillPreviewRef = useRef<AutofillPlan | null>(null);
   const [fillPreview, setFillPreview] = useState<AutofillPlan | null>(null);
   const [isFillDragging, setIsFillDragging] = useState(false);
+  const autofillStore = useGridAutofillStoreBridge();
 
   const updateFillPreview = useCallback((nextPlan: AutofillPlan | null) => {
     fillPreviewRef.current = nextPlan;
@@ -43,13 +43,12 @@ export function useGridAutofillDrag({
     event.preventDefault();
     event.stopPropagation();
 
-    const state = useSpreadsheetStore.getState();
-    if (state.editingCell || state.isFormulaMode()) return;
+    if (!autofillStore.canStartAutofillDrag()) return;
 
     gridRef.current?.focus();
     updateFillPreview(null);
     setIsFillDragging(true);
-  }, [gridRef, updateFillPreview]);
+  }, [autofillStore, gridRef, updateFillPreview]);
 
   useEffect(() => {
     if (!isFillDragging) return;
@@ -57,7 +56,7 @@ export function useGridAutofillDrag({
     const handleWindowMouseMove = (event: MouseEvent) => {
       const coord = getCellFromPoint(event.clientX, event.clientY, true);
       if (!coord) return;
-      const plan = getGridAutofillPlan(coord);
+      const plan = autofillStore.getAutofillPlan(coord);
       updateFillPreview(plan);
     };
 
@@ -65,11 +64,11 @@ export function useGridAutofillDrag({
       if (commit && event) {
         const coord = getCellFromPoint(event.clientX, event.clientY, true);
         const plan = coord
-          ? getGridAutofillPlan(coord)
+          ? autofillStore.getAutofillPlan(coord)
           : fillPreviewRef.current;
 
         if (coord && plan) {
-          useSpreadsheetStore.getState().autofillSelectionTo(coord);
+          autofillStore.commitAutofill(coord);
         }
       }
 
@@ -96,7 +95,7 @@ export function useGridAutofillDrag({
       document.removeEventListener("mouseup", handleWindowMouseUp);
       document.removeEventListener("keydown", handleWindowKeyDown);
     };
-  }, [getCellFromPoint, isFillDragging, updateFillPreview]);
+  }, [autofillStore, getCellFromPoint, isFillDragging, updateFillPreview]);
 
   return {
     fillPreview,
