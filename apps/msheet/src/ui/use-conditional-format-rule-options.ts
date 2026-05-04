@@ -23,6 +23,7 @@ import {
   type ConditionalFormatConditionOption,
   type RulePickerGroupId,
 } from "./conditional-format-panel-model";
+import type { ConditionalFormatRuleFormRuleOptions } from "./conditional-format-rule-form-fields";
 import { useUiStrings } from "./ui-i18n";
 
 interface UseConditionalFormatRuleOptionsArgs {
@@ -181,6 +182,11 @@ export function useConditionalFormatRuleOptions({
     value: option,
     label: getOperatorLabel(option),
   }));
+  const formRuleOptions: ConditionalFormatRuleFormRuleOptions = {
+    activeRuleFamilyId: selectedRulePickerGroup.id,
+    ruleFamilyOptions,
+    ruleOptionChoices,
+  };
 
   const resolveRuleFamilyOperator = (groupId: RulePickerGroupId) => {
     const nextGroup = rulePickerGroups.find((group) => group.id === groupId);
@@ -356,10 +362,8 @@ export function useConditionalFormatRuleOptions({
   };
 
   return {
+    formRuleOptions,
     getRuleSummary,
     resolveRuleFamilyOperator,
-    ruleFamilyOptions,
-    ruleOptionChoices,
-    selectedRulePickerGroup,
   };
 }

@@ -53,8 +53,24 @@ import {
   type ConditionalFormatConditionOption,
   type ConditionalFormatReferenceTarget,
 } from "./conditional-format-panel-model";
+import type {
+  ConditionalFormatRuleFormActions,
+  ConditionalFormatRuleFormDerived,
+  ConditionalFormatRuleFormValidation,
+  ConditionalFormatRuleFormValues,
+} from "./conditional-format-rule-form-fields";
 
 export type ConditionalFormatFormMode = "new" | "edit" | null;
+
+type ConditionalFormatRuleFormFieldValues = Omit<
+  ConditionalFormatRuleFormValues,
+  "customColors"
+>;
+
+type ConditionalFormatRuleFormFieldActions = Omit<
+  ConditionalFormatRuleFormActions,
+  "onRememberCustomColor" | "selectRuleFamily" | "selectRuleOperator"
+>;
 
 interface UseConditionalFormatRuleFormOptions {
   allRules: ConditionalFormatRule[];
@@ -835,40 +851,57 @@ export function useConditionalFormatRuleForm({
     setStopIfTrue(rule.stopIfTrue === true);
   };
 
-  return {
-    beginEdit,
-    buildRuleDraft,
-    canApply,
+  const formFieldValues: ConditionalFormatRuleFormFieldValues = {
     colorScaleStops,
     dataBarAxisColor,
     dataBarColor,
     dataBarNegativeColor,
     dataBarShowValue,
     dateValue,
-    dateValueErrorVisible,
     displayFormat,
-    editingRule,
-    editingRuleId,
     fillColor,
     fontFamily,
     fontSize,
     formulaValue,
-    formulaValueErrorVisible,
-    formMode,
-    getReferenceTargetValue,
     horizontalAlign,
     maxColor,
-    maxStopInvalid,
     maxStopType,
     maxStopValue,
     midColor,
-    midStopInvalid,
     midStopType,
     midStopValue,
     minColor,
-    minStopInvalid,
     minStopType,
     minStopValue,
+    operator,
+    rangeText,
+    rankedMode,
+    rankedValue,
+    stopIfTrue,
+    styleBold,
+    styleItalic,
+    styleStrikethrough,
+    styleUnderline,
+    textColor,
+    textValue,
+    threshold,
+    threshold2,
+    verticalAlign,
+    wrapStyle,
+  };
+  const formFieldValidation: ConditionalFormatRuleFormValidation = {
+    dateValueErrorVisible,
+    formulaValueErrorVisible,
+    maxStopInvalid,
+    midStopInvalid,
+    minStopInvalid,
+    rangeInvalid,
+    regularStyleOutputInvalid,
+    textValueErrorVisible,
+    threshold2ErrorVisible,
+    thresholdErrorVisible,
+  };
+  const formFieldDerived: ConditionalFormatRuleFormDerived = {
     needsColorScale,
     needsDataBar,
     needsDateValue,
@@ -877,15 +910,8 @@ export function useConditionalFormatRuleForm({
     needsRankedValue,
     needsSecondThreshold,
     needsTextValue,
-    operator,
-    parsedRanges,
-    rangeInvalid,
-    rangeText,
-    rankedMode,
-    rankedValue,
-    referenceValues,
-    regularStyleOutputInvalid,
-    resetFormFields,
+  };
+  const formFieldActions: ConditionalFormatRuleFormFieldActions = {
     selectColorScaleStopType,
     setColorScaleStops,
     setDataBarAxisColor,
@@ -894,23 +920,19 @@ export function useConditionalFormatRuleForm({
     setDataBarShowValue,
     setDateValue,
     setDisplayFormat,
-    setEditingRuleId,
     setFillColor,
     setFontFamily,
     setFontSize,
     setFormulaValue,
-    setFormMode,
     setMaxColor,
     setMaxStopValue,
     setMidColor,
     setMidStopValue,
     setMinColor,
     setMinStopValue,
-    setOperator,
-    setRangeText,
     setRankedMode,
     setRankedValue,
-    setReferenceTargetValue,
+    setRangeText,
     setStopIfTrue,
     setStyleBold,
     setStyleItalic,
@@ -921,21 +943,28 @@ export function useConditionalFormatRuleForm({
     setThreshold,
     setThreshold2,
     setWrapStyle,
-    stopIfTrue,
-    styleBold,
-    styleItalic,
-    styleStrikethrough,
-    styleUnderline,
-    textColor,
-    textValue,
-    textValueErrorVisible,
-    threshold,
-    threshold2,
-    threshold2ErrorVisible,
-    thresholdErrorVisible,
     toggleHorizontalAlign,
     toggleVerticalAlign,
-    verticalAlign,
-    wrapStyle,
+  };
+
+  return {
+    beginEdit,
+    buildRuleDraft,
+    canApply,
+    editingRuleId,
+    formFields: {
+      actions: formFieldActions,
+      derived: formFieldDerived,
+      validation: formFieldValidation,
+      values: formFieldValues,
+    },
+    formMode,
+    getReferenceTargetValue,
+    parsedRanges,
+    referenceValues,
+    resetFormFields,
+    setFormMode,
+    setOperator,
+    setReferenceTargetValue,
   };
 }
