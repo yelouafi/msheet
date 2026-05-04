@@ -3,7 +3,6 @@ import {
   createGridCellReadContext,
   getGridCellReadModel,
 } from "../store/grid-read-model";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   DEFAULT_COL_WIDTH,
   DEFAULT_ROW_HEIGHT,
@@ -27,10 +26,14 @@ import {
   getCellWhiteSpace,
   getCellWrapStyle,
 } from "./cell-text-layout";
+import {
+  useGridResizeStoreBridge,
+  type GridResizeAxis,
+} from "./use-grid-resize-store-bridge";
 
 const MIN_COL_WIDTH = 30;
 
-type ResizeAxis = "column" | "row";
+type ResizeAxis = GridResizeAxis;
 
 interface ResizeSession {
   axis: ResizeAxis;
@@ -88,6 +91,7 @@ export function useGridResize({
   const resizeSessionRef = useRef<ResizeSession | null>(null);
   const autoExpandedRowBaseHeightsRef = useRef(new Map<string, number>());
   const [resizePreview, setResizePreview] = useState<ResizePreview | null>(null);
+  const resizeStore = useGridResizeStoreBridge();
 
   const rowKey = useCallback((sheetId: string, row: number) => `${sheetId}:${row}`, []);
 
@@ -101,35 +105,8 @@ export function useGridResize({
   }, [rowKey]);
 
   const getResizeTargetIndexes = useCallback((axis: ResizeAxis, index: number) => {
-    const { selection } = useSpreadsheetStore.getState();
-    const targetIndexes = new Set<number>();
-
-    for (const range of selection.ranges) {
-      const startRow = Math.min(range.start.row, range.end.row);
-      const endRow = Math.max(range.start.row, range.end.row);
-      const startCol = Math.min(range.start.col, range.end.col);
-      const endCol = Math.max(range.start.col, range.end.col);
-
-      if (axis === "column") {
-        if (startRow !== 0 || endRow !== rows - 1) continue;
-        for (let col = startCol; col <= endCol; col++) {
-          targetIndexes.add(col);
-        }
-        continue;
-      }
-
-      if (startCol !== 0 || endCol !== cols - 1) continue;
-      for (let row = startRow; row <= endRow; row++) {
-        targetIndexes.add(row);
-      }
-    }
-
-    if (!targetIndexes.has(index)) {
-      return [index];
-    }
-
-    return [...targetIndexes].sort((a, b) => a - b);
-  }, [cols, rows]);
+    return resizeStore.getResizeTargetIndexes(axis, index, rows, cols);
+  }, [cols, resizeStore, rows]);
 
   const updateResizePreview = useCallback((clientPos: number) => {
     const session = resizeSessionRef.current;
@@ -150,22 +127,20 @@ export function useGridResize({
     if (!session) return;
 
     if (commit) {
-      const state = useSpreadsheetStore.getState();
       if (session.axis === "column") {
-        for (const index of session.targetIndexes) {
-          state.setColumnWidth(index, session.currentSize);
-        }
+        resizeStore.setColumnWidths(session.targetIndexes, session.currentSize);
       } else {
+        const sheetId = resizeStore.getActiveSheetId();
         for (const index of session.targetIndexes) {
-          clearAutoExpandedRow(state.activeSheetId, index);
-          state.setRowHeight(index, session.currentSize);
+          clearAutoExpandedRow(sheetId, index);
         }
+        resizeStore.setRowHeights(session.targetIndexes, session.currentSize);
       }
     }
 
     resizeSessionRef.current = null;
     setResizePreview(null);
-  }, [clearAutoExpandedRow]);
+  }, [clearAutoExpandedRow, resizeStore]);
 
   const startResizeDrag = useCallback(
     (axis: ResizeAxis, index: number, startClientPos: number, startSize: number) => {
@@ -266,9 +241,7 @@ export function useGridResize({
   }, []);
 
   const getAutoFitSize = useCallback((axis: ResizeAxis, index: number) => {
-    const state = useSpreadsheetStore.getState();
-    const sheet = state.sheets[state.activeSheetId];
-    if (!sheet) {
+    if (!resizeStore.hasActiveSheet()) {
       return axis === "column" ? DEFAULT_COL_WIDTH : DEFAULT_ROW_HEIGHT;
     }
 
@@ -309,31 +282,36 @@ export function useGridResize({
     }
 
     return clampResizeSize(axis, measuredContent ? maxSize : fallback);
-  }, [clampResizeSize, cols, getRenderedCellWidth, measureCellTextSize, resolveMeasuredDisplay, rows]);
+  }, [
+    clampResizeSize,
+    cols,
+    getRenderedCellWidth,
+    measureCellTextSize,
+    resizeStore,
+    resolveMeasuredDisplay,
+    rows,
+  ]);
 
   const autoFitResize = useCallback((axis: ResizeAxis, index: number) => {
     finishResizeDrag(false);
 
     const targetIndexes = getResizeTargetIndexes(axis, index);
-    const state = useSpreadsheetStore.getState();
     if (axis === "column") {
       for (const targetIndex of targetIndexes) {
-        state.setColumnWidth(targetIndex, getAutoFitSize(axis, targetIndex));
+        resizeStore.setColumnWidth(targetIndex, getAutoFitSize(axis, targetIndex));
       }
     } else {
+      const sheetId = resizeStore.getActiveSheetId();
       for (const targetIndex of targetIndexes) {
-        clearAutoExpandedRow(state.activeSheetId, targetIndex);
-        state.setRowHeight(targetIndex, getAutoFitSize(axis, targetIndex));
+        clearAutoExpandedRow(sheetId, targetIndex);
+        resizeStore.setRowHeight(targetIndex, getAutoFitSize(axis, targetIndex));
       }
     }
-  }, [clearAutoExpandedRow, finishResizeDrag, getAutoFitSize, getResizeTargetIndexes]);
+  }, [clearAutoExpandedRow, finishResizeDrag, getAutoFitSize, getResizeTargetIndexes, resizeStore]);
 
   const recomputeAutoExpandedRowHeights = useCallback((sheetId: string) => {
-    const state = useSpreadsheetStore.getState();
-    if (state.activeSheetId !== sheetId) return;
-
-    const sheet = state.sheets[sheetId];
-    if (!sheet) return;
+    const rowHeights = resizeStore.getActiveSheetRowHeights(sheetId);
+    if (!rowHeights) return;
 
     const readContext = createGridCellReadContext();
 
@@ -341,7 +319,7 @@ export function useGridResize({
       const key = rowKey(sheetId, row);
       const baseHeight =
         autoExpandedRowBaseHeightsRef.current.get(key)
-        ?? sheet.rowHeights[row]
+        ?? rowHeights[row]
         ?? DEFAULT_ROW_HEIGHT;
 
       let nextHeight = baseHeight;
@@ -382,18 +360,26 @@ export function useGridResize({
 
       if (nextHeight > baseHeight) {
         autoExpandedRowBaseHeightsRef.current.set(key, baseHeight);
-        if ((sheet.rowHeights[row] ?? DEFAULT_ROW_HEIGHT) !== nextHeight) {
-          state.setRowHeight(row, nextHeight);
+        if ((rowHeights[row] ?? DEFAULT_ROW_HEIGHT) !== nextHeight) {
+          resizeStore.setRowHeight(row, nextHeight);
         }
         continue;
       }
 
       autoExpandedRowBaseHeightsRef.current.delete(key);
-      if ((sheet.rowHeights[row] ?? DEFAULT_ROW_HEIGHT) !== baseHeight) {
-        state.setRowHeight(row, baseHeight);
+      if ((rowHeights[row] ?? DEFAULT_ROW_HEIGHT) !== baseHeight) {
+        resizeStore.setRowHeight(row, baseHeight);
       }
     }
-  }, [cols, getRenderedCellWidth, measureCellTextSize, resolveMeasuredDisplay, rowKey, rows]);
+  }, [
+    cols,
+    getRenderedCellWidth,
+    measureCellTextSize,
+    resizeStore,
+    resolveMeasuredDisplay,
+    rowKey,
+    rows,
+  ]);
 
   useEffect(() => {
     if (!resizePreview) return;
