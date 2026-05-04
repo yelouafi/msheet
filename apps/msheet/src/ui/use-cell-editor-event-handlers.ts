@@ -1,5 +1,5 @@
 import { useCallback, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import { useEditorKeyboardStoreBridge } from "./use-editor-keyboard-store-bridge";
 
 interface UseCellEditorEventHandlersOptions {
   commitEdit: () => void;
@@ -17,15 +17,16 @@ export function useCellEditorEventHandlers({
   onBlur: () => void;
   onKeyDown: (event: ReactKeyboardEvent<HTMLTextAreaElement>) => void;
 } {
+  const editorKeyboard = useEditorKeyboardStoreBridge();
+
   const onKeyDown = useCallback((event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
-    const store = useSpreadsheetStore.getState();
-    if (store.handleFormulaAutocompleteKey({ key: event.key })) {
+    if (editorKeyboard.handleFormulaAutocompleteKey(event.key)) {
       onHandledEditorKey();
       event.preventDefault();
       event.stopPropagation();
       return;
     }
-    if (store.handleEditorKey({
+    if (editorKeyboard.handleEditorKey({
       key: event.key,
       shift: event.shiftKey,
       meta: event.metaKey,
@@ -39,17 +40,15 @@ export function useCellEditorEventHandlers({
     }
 
     onUnhandledEditorKey();
-  }, [onHandledEditorKey, onUnhandledEditorKey]);
+  }, [editorKeyboard, onHandledEditorKey, onUnhandledEditorKey]);
 
   const onBlur = useCallback(() => {
     onEditorBlur();
     setTimeout(() => {
-      const store = useSpreadsheetStore.getState();
-      if (!store.editingCell) return;
-      if (store.isFormulaMode()) return;
+      if (!editorKeyboard.shouldCommitCellEditorBlur()) return;
       commitEdit();
     }, 150);
-  }, [commitEdit, onEditorBlur]);
+  }, [commitEdit, editorKeyboard, onEditorBlur]);
 
   return { onBlur, onKeyDown };
 }

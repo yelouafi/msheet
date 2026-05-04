@@ -1,5 +1,5 @@
 import { useCallback, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import { useEditorKeyboardStoreBridge } from "./use-editor-keyboard-store-bridge";
 
 interface UseFormulaBarKeyboardHandlersOptions {
   onHandledEditorKey: () => void;
@@ -12,15 +12,16 @@ export function useFormulaBarKeyboardHandlers({
 }: UseFormulaBarKeyboardHandlersOptions): {
   onKeyDown: (event: ReactKeyboardEvent<HTMLTextAreaElement>) => void;
 } {
+  const editorKeyboard = useEditorKeyboardStoreBridge();
+
   const onKeyDown = useCallback((event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
-    const store = useSpreadsheetStore.getState();
-    if (store.handleFormulaAutocompleteKey({ key: event.key })) {
+    if (editorKeyboard.handleFormulaAutocompleteKey(event.key)) {
       onHandledEditorKey();
       event.preventDefault();
       event.stopPropagation();
       return;
     }
-    if (store.handleEditorKey({
+    if (editorKeyboard.handleEditorKey({
       key: event.key,
       shift: event.shiftKey,
       meta: event.metaKey,
@@ -34,7 +35,7 @@ export function useFormulaBarKeyboardHandlers({
     }
 
     onUnhandledEditorKey();
-  }, [onHandledEditorKey, onUnhandledEditorKey]);
+  }, [editorKeyboard, onHandledEditorKey, onUnhandledEditorKey]);
 
   return { onKeyDown };
 }
