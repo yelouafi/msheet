@@ -6,23 +6,18 @@ import {
   type FocusEvent,
 } from "react";
 import {
-  buildDateSerial,
   formatDisplayFormatPreview,
   formatTemporalInput,
   getPreviewCellForDisplayFormat,
-  getSerialDateParts,
   type CellCoord,
   type CellFormat,
   type CellWrapStyle,
-  type ConditionalFormatCellValueOperator,
   type ConditionalFormatColorScaleStop,
   type ConditionalFormatCondition,
   type ConditionalFormatDataBarStop,
-  type ConditionalFormatDateOperator,
   type ConditionalFormatFormulaOperand,
   type ConditionalFormatNumberOperand,
   type ConditionalFormatRule,
-  type ConditionalFormatTextOperator,
   type ConditionalFormatTextOperand,
   type FormulaReferenceEditState,
   type SelectionRange,
@@ -35,10 +30,6 @@ import {
   getConditionalFormatFormulaArgumentSeparator,
   getConditionalFormatRangeHighlightRefs,
   getConditionalFormulaHighlightRefs,
-  isConditionalFormulaOperandInput,
-  isValidConditionalFormulaOperandInput,
-  localizeConditionalFormulaForUi as localizeConditionalFormulaForUiFromSession,
-  normalizeConditionalFormulaInputForUi as normalizeConditionalFormulaInputForUiFromSession,
   parseConditionalFormatRangeText,
   startConditionalFormulaReferenceEdit,
 } from "../store/conditional-format-helpers";
@@ -68,6 +59,66 @@ import {
   ConditionalWrapPicker,
   FormatToolbarButton,
 } from "./conditional-format-panel-controls";
+import {
+  AVERAGE_OPERATOR_OPTIONS,
+  BLANK_OPERATOR_OPTIONS,
+  CELL_VALUE_OPERATOR_OPTIONS,
+  COLOR_SCALE_OPERATOR_OPTIONS,
+  DATA_BAR_OPERATOR_OPTIONS,
+  DATE_OPERATOR_OPTIONS,
+  DEFAULT_COLOR_SCALE_MAX_COLOR,
+  DEFAULT_COLOR_SCALE_MID_COLOR,
+  DEFAULT_COLOR_SCALE_MIN_COLOR,
+  DEFAULT_DATA_BAR_AXIS_COLOR,
+  DEFAULT_DATA_BAR_COLOR,
+  DEFAULT_DATA_BAR_NEGATIVE_COLOR,
+  DEFAULT_FILL_COLOR,
+  DEFAULT_TEXT_COLOR,
+  DUPLICATE_OPERATOR_OPTIONS,
+  EMPTY_RULES,
+  ERROR_OPERATOR_OPTIONS,
+  FORMULA_OPERATOR_OPTIONS,
+  MAX_COLOR_SCALE_STOP_OPTIONS,
+  MID_COLOR_SCALE_STOP_OPTIONS,
+  MIN_COLOR_SCALE_STOP_OPTIONS,
+  RANKED_OPERATOR_OPTIONS,
+  TEXT_OPERATOR_OPTIONS,
+  colorScaleStopNeedsValue,
+  dateInputValueFromDate,
+  formatColorScaleStopValue,
+  formatDateOperandForInput,
+  formatNumberOperandForInput,
+  formatRuleRanges,
+  formatTextOperandForInput,
+  getColorScaleStopType,
+  getRulePickerGroupIdForOperator,
+  hasExplicitFalseTextStyle,
+  hasPreservedRegularStyleOutput,
+  isCellValueOperator,
+  isDateOperator,
+  isFormulaOperand,
+  isFormulaOperandInput,
+  isFormulaOperator,
+  isRankedValueOperator,
+  isRelativeDateOperator,
+  isTextOperator,
+  isTwoValueOperator,
+  isValidColorScaleStopInput,
+  isValidDateOperandInput,
+  isValidNumberOperandInput,
+  isValidRankedValueInput,
+  isValidTextOperandInput,
+  localizeConditionalFormulaForUi,
+  mapTextConditionOption,
+  mapTextOperatorToConditionOption,
+  normalizeConditionalFormulaInputForUi,
+  parseDateInputValue,
+  shouldShowOperandError,
+  type ColorScaleStopType,
+  type ConditionalFormatConditionOption,
+  type ConditionalFormatReferenceTarget,
+  type RulePickerGroupId,
+} from "./conditional-format-panel-model";
 import { useConditionalFormatPanelStoreBridge } from "./use-conditional-format-panel-store-bridge";
 
 interface ConditionalFormatPanelProps {
@@ -76,457 +127,6 @@ interface ConditionalFormatPanelProps {
 
 type ConditionalFormatFormMode = "new" | "edit" | null;
 type ConditionalFormatRuleScope = "worksheet" | "selection";
-type RulePickerGroupId =
-  | "special"
-  | "visual"
-  | "rankedAverage"
-  | "number"
-  | "text"
-  | "date"
-  | "formula";
-type ConditionalFormatConditionOption =
-  | ConditionalFormatCellValueOperator
-  | ConditionalFormatDateOperator
-  | "textContains"
-  | "textDoesNotContain"
-  | "textBeginsWith"
-  | "textEndsWith"
-  | "textEqualTo"
-  | "blank"
-  | "nonBlank"
-  | "error"
-  | "nonError"
-  | "duplicateValues"
-  | "uniqueValues"
-  | "colorScale"
-  | "dataBar"
-  | "topRankedValues"
-  | "bottomRankedValues"
-  | "aboveAverage"
-  | "belowAverage"
-  | "atOrAboveAverage"
-  | "atOrBelowAverage"
-  | "customFormula";
-
-type ConditionalFormatReferenceTarget =
-  | "applyRange"
-  | "threshold"
-  | "threshold2"
-  | "textValue"
-  | "dateValue"
-  | "formulaValue"
-  | "minStopValue"
-  | "midStopValue"
-  | "maxStopValue";
-
-type ColorScaleStopType = ConditionalFormatColorScaleStop["type"];
-
-const DEFAULT_FILL_COLOR = "#fce8e6";
-const DEFAULT_TEXT_COLOR = "#a50e0e";
-const DEFAULT_COLOR_SCALE_MIN_COLOR = "#f8696b";
-const DEFAULT_COLOR_SCALE_MID_COLOR = "#ffeb84";
-const DEFAULT_COLOR_SCALE_MAX_COLOR = "#63be7b";
-const DEFAULT_DATA_BAR_COLOR = "#4f86f7";
-const DEFAULT_DATA_BAR_NEGATIVE_COLOR = "#ea4335";
-const DEFAULT_DATA_BAR_AXIS_COLOR = "#6b7280";
-const EMPTY_RULES: ConditionalFormatRule[] = [];
-const CELL_VALUE_OPERATOR_OPTIONS: ConditionalFormatCellValueOperator[] = [
-  "greaterThan",
-  "greaterThanOrEqual",
-  "lessThan",
-  "lessThanOrEqual",
-  "equalTo",
-  "notEqualTo",
-  "between",
-  "notBetween",
-];
-const TEXT_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
-  "textContains",
-  "textDoesNotContain",
-  "textBeginsWith",
-  "textEndsWith",
-  "textEqualTo",
-];
-const BLANK_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
-  "blank",
-  "nonBlank",
-];
-const ERROR_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
-  "error",
-  "nonError",
-];
-const DUPLICATE_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
-  "duplicateValues",
-  "uniqueValues",
-];
-const COLOR_SCALE_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
-  "colorScale",
-];
-const DATA_BAR_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
-  "dataBar",
-];
-const MIN_COLOR_SCALE_STOP_OPTIONS: ColorScaleStopType[] = [
-  "min",
-  "number",
-  "percent",
-  "percentile",
-  "formula",
-];
-const MID_COLOR_SCALE_STOP_OPTIONS: ColorScaleStopType[] = [
-  "mid",
-  "number",
-  "percent",
-  "percentile",
-  "formula",
-];
-const MAX_COLOR_SCALE_STOP_OPTIONS: ColorScaleStopType[] = [
-  "max",
-  "number",
-  "percent",
-  "percentile",
-  "formula",
-];
-const RANKED_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
-  "topRankedValues",
-  "bottomRankedValues",
-];
-const AVERAGE_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
-  "aboveAverage",
-  "belowAverage",
-  "atOrAboveAverage",
-  "atOrBelowAverage",
-];
-const FORMULA_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
-  "customFormula",
-];
-const DATE_OPERATOR_OPTIONS: ConditionalFormatDateOperator[] = [
-  "dateIs",
-  "dateBefore",
-  "dateOnOrBefore",
-  "dateAfter",
-  "dateOnOrAfter",
-  "today",
-  "yesterday",
-  "tomorrow",
-  "last7Days",
-  "lastWeek",
-  "thisWeek",
-  "nextWeek",
-  "lastMonth",
-  "thisMonth",
-  "nextMonth",
-];
-
-function getRulePickerGroupIdForOperator(
-  operator: ConditionalFormatConditionOption,
-): RulePickerGroupId {
-  if (CELL_VALUE_OPERATOR_OPTIONS.includes(operator as ConditionalFormatCellValueOperator)) {
-    return "number";
-  }
-  if (TEXT_OPERATOR_OPTIONS.includes(operator)) return "text";
-  if (DATE_OPERATOR_OPTIONS.includes(operator as ConditionalFormatDateOperator)) return "date";
-  if (BLANK_OPERATOR_OPTIONS.includes(operator)) return "special";
-  if (ERROR_OPERATOR_OPTIONS.includes(operator)) return "special";
-  if (DUPLICATE_OPERATOR_OPTIONS.includes(operator)) return "special";
-  if (RANKED_OPERATOR_OPTIONS.includes(operator)) return "rankedAverage";
-  if (AVERAGE_OPERATOR_OPTIONS.includes(operator)) return "rankedAverage";
-  if (COLOR_SCALE_OPERATOR_OPTIONS.includes(operator)) return "visual";
-  if (DATA_BAR_OPERATOR_OPTIONS.includes(operator)) return "visual";
-  return "formula";
-}
-
-const REGULAR_RULE_UI_STYLE_KEYS = new Set<string>([
-  "bgColor",
-  "textColor",
-  "bold",
-  "italic",
-  "underline",
-  "strikethrough",
-  "fontFamily",
-  "fontSize",
-  "align",
-  "verticalAlign",
-  "wrapStyle",
-  "displayFormat",
-  "displayFormatSource",
-]);
-
-function hasPreservedRegularStyleOutput(format: Partial<CellFormat> | undefined): boolean {
-  return Object.entries(format ?? {}).some(([key, value]) => (
-    value !== undefined && !REGULAR_RULE_UI_STYLE_KEYS.has(key)
-  ));
-}
-
-function hasExplicitFalseTextStyle(format: Partial<CellFormat> | undefined): boolean {
-  return format?.bold === false
-    || format?.italic === false
-    || format?.underline === false
-    || format?.strikethrough === false;
-}
-
-function isTwoValueOperator(
-  operator: ConditionalFormatCellValueOperator,
-): operator is "between" | "notBetween" {
-  return operator === "between" || operator === "notBetween";
-}
-
-function isCellValueOperator(
-  operator: ConditionalFormatConditionOption,
-): operator is ConditionalFormatCellValueOperator {
-  return CELL_VALUE_OPERATOR_OPTIONS.includes(operator as ConditionalFormatCellValueOperator);
-}
-
-function isTextOperator(operator: ConditionalFormatConditionOption): boolean {
-  return TEXT_OPERATOR_OPTIONS.includes(operator);
-}
-
-function isFormulaOperator(operator: ConditionalFormatConditionOption): boolean {
-  return FORMULA_OPERATOR_OPTIONS.includes(operator);
-}
-
-function isRankedValueOperator(operator: ConditionalFormatConditionOption): boolean {
-  return RANKED_OPERATOR_OPTIONS.includes(operator);
-}
-
-function isDateOperator(
-  operator: ConditionalFormatConditionOption,
-): operator is ConditionalFormatDateOperator {
-  return DATE_OPERATOR_OPTIONS.includes(operator as ConditionalFormatDateOperator);
-}
-
-function isRelativeDateOperator(
-  operator: ConditionalFormatDateOperator,
-): operator is
-  | "today"
-  | "yesterday"
-  | "tomorrow"
-  | "last7Days"
-  | "lastWeek"
-  | "thisWeek"
-  | "nextWeek"
-  | "lastMonth"
-  | "thisMonth"
-  | "nextMonth" {
-  return operator === "today"
-    || operator === "yesterday"
-    || operator === "tomorrow"
-    || operator === "last7Days"
-    || operator === "lastWeek"
-    || operator === "thisWeek"
-    || operator === "nextWeek"
-    || operator === "lastMonth"
-    || operator === "thisMonth"
-    || operator === "nextMonth";
-}
-
-function mapTextConditionOption(
-  operator: ConditionalFormatConditionOption,
-): ConditionalFormatTextOperator | null {
-  switch (operator) {
-    case "textContains":
-      return "contains";
-    case "textDoesNotContain":
-      return "notContains";
-    case "textBeginsWith":
-      return "beginsWith";
-    case "textEndsWith":
-      return "endsWith";
-    case "textEqualTo":
-      return "equalTo";
-    default:
-      return null;
-  }
-}
-
-function mapTextOperatorToConditionOption(
-  operator: ConditionalFormatTextOperator,
-): ConditionalFormatConditionOption {
-  switch (operator) {
-    case "contains":
-      return "textContains";
-    case "notContains":
-      return "textDoesNotContain";
-    case "beginsWith":
-      return "textBeginsWith";
-    case "endsWith":
-      return "textEndsWith";
-    case "equalTo":
-      return "textEqualTo";
-  }
-}
-
-function formatRuleRanges(
-  rule: ConditionalFormatRule,
-  separator: string,
-): string {
-  return formatConditionalFormatRanges(rule.ranges, separator);
-}
-
-function padDatePart(value: number): string {
-  return String(value).padStart(2, "0");
-}
-
-function dateInputValueFromDate(date: Date): string {
-  return `${date.getFullYear()}-${padDatePart(date.getMonth() + 1)}-${padDatePart(date.getDate())}`;
-}
-
-function dateInputValueFromSerial(serial: number): string {
-  const { year, month, day } = getSerialDateParts(serial);
-  return `${year}-${padDatePart(month)}-${padDatePart(day)}`;
-}
-
-function parseDateInputValue(value: string): number | null {
-  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!match) return null;
-
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const serial = buildDateSerial(year, month, day);
-  const parts = getSerialDateParts(serial);
-  return parts.year === year && parts.month === month && parts.day === day
-    ? serial
-    : null;
-}
-
-function isFormulaOperand(operand: unknown): operand is ConditionalFormatFormulaOperand {
-  return (
-    typeof operand === "object"
-    && operand !== null
-    && (operand as { kind?: unknown }).kind === "formula"
-    && typeof (operand as { formula?: unknown }).formula === "string"
-  );
-}
-
-function isFormulaOperandInput(value: string): boolean {
-  return isConditionalFormulaOperandInput(value);
-}
-
-function normalizeConditionalFormulaInputForUi(value: string): string | null {
-  return normalizeConditionalFormulaInputForUiFromSession(value);
-}
-
-function isValidFormulaOperandInput(value: string): boolean {
-  return isValidConditionalFormulaOperandInput(value);
-}
-
-function isValidNumberOperandInput(value: string): boolean {
-  const trimmed = value.trim();
-  if (isFormulaOperandInput(trimmed)) return isValidFormulaOperandInput(trimmed);
-  return trimmed.length > 0 && Number.isFinite(Number(trimmed));
-}
-
-function isValidTextOperandInput(value: string): boolean {
-  const trimmed = value.trim();
-  if (isFormulaOperandInput(trimmed)) return isValidFormulaOperandInput(trimmed);
-  return trimmed.length > 0;
-}
-
-function isValidDateOperandInput(value: string): boolean {
-  const trimmed = value.trim();
-  if (isFormulaOperandInput(trimmed)) return isValidFormulaOperandInput(trimmed);
-  return parseDateInputValue(trimmed) !== null;
-}
-
-function isValidRankedValueInput(value: string, mode: "count" | "percent"): boolean {
-  const numericValue = Number(value.trim());
-  if (!Number.isFinite(numericValue)) return false;
-  return mode === "count"
-    ? Number.isInteger(numericValue) && numericValue >= 1
-    : numericValue > 0 && numericValue <= 100;
-}
-
-function shouldShowOperandError(value: string, invalid: boolean): boolean {
-  const trimmed = value.trim();
-  return invalid && trimmed.length > 0 && trimmed !== "=" && trimmed !== "+";
-}
-
-function localizeConditionalFormulaForUi(formula: string): string {
-  return localizeConditionalFormulaForUiFromSession(formula);
-}
-
-function formatNumberOperandForInput(
-  operand: ConditionalFormatNumberOperand,
-): string {
-  return isFormulaOperand(operand)
-    ? localizeConditionalFormulaForUi(operand.formula)
-    : String(operand);
-}
-
-function formatTextOperandForInput(
-  operand: ConditionalFormatTextOperand,
-): string {
-  return isFormulaOperand(operand)
-    ? localizeConditionalFormulaForUi(operand.formula)
-    : operand;
-}
-
-function formatDateOperandForInput(
-  operand: ConditionalFormatNumberOperand,
-): string {
-  return isFormulaOperand(operand)
-    ? localizeConditionalFormulaForUi(operand.formula)
-    : dateInputValueFromSerial(operand);
-}
-
-function getColorScaleStopType(
-  stop: ConditionalFormatColorScaleStop | undefined,
-  fallback: Extract<ColorScaleStopType, "min" | "mid" | "max">,
-): ColorScaleStopType {
-  return stop?.type ?? fallback;
-}
-
-function formatColorScaleStopValue(
-  stop: ConditionalFormatColorScaleStop | undefined,
-): string {
-  if (!stop) return "";
-  switch (stop.type) {
-    case "min":
-    case "mid":
-    case "max":
-      return "";
-    case "number":
-    case "percent":
-    case "percentile":
-      return String(stop.value);
-    case "formula":
-      return localizeConditionalFormulaForUi(stop.value.formula);
-  }
-}
-
-function colorScaleStopNeedsValue(stopType: ColorScaleStopType): boolean {
-  return stopType === "number"
-    || stopType === "percent"
-    || stopType === "percentile"
-    || stopType === "formula";
-}
-
-function isValidColorScaleStopInput(
-  stopType: ColorScaleStopType,
-  value: string,
-): boolean {
-  const trimmed = value.trim();
-  switch (stopType) {
-    case "min":
-    case "mid":
-    case "max":
-      return true;
-    case "number":
-      return trimmed.length > 0 && Number.isFinite(Number(trimmed));
-    case "percent":
-    case "percentile":
-    {
-      const numeric = Number(trimmed);
-      return trimmed.length > 0
-        && Number.isFinite(numeric)
-        && numeric >= 0
-        && numeric <= 100;
-    }
-    case "formula":
-      return isValidFormulaOperandInput(trimmed);
-  }
-}
-
 export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps) {
   const { t } = useUiStrings();
   const locale = useSpreadsheetStore((s) => s.locale);
