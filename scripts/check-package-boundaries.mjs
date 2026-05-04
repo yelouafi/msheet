@@ -450,6 +450,7 @@ const appUiFacadeRules = [
     reason: "should keep imperative store reads in focused UI hooks/helpers instead of render components.",
     files: [
       "apps/msheet/src/ui/CellEditor.tsx",
+      "apps/msheet/src/ui/ConditionalFormatPanel.tsx",
       "apps/msheet/src/ui/FilterHeaderMenu.tsx",
       "apps/msheet/src/ui/FilterHeaderOverlay.tsx",
       "apps/msheet/src/ui/FormulaBar.tsx",
@@ -460,6 +461,10 @@ const appUiFacadeRules = [
       {
         name: "useSpreadsheetStore.getState()",
         pattern: /useSpreadsheetStore\s*\.\s*getState\s*\(/,
+      },
+      {
+        name: "useSpreadsheetStore.subscribe()",
+        pattern: /useSpreadsheetStore\s*\.\s*subscribe\s*\(/,
       },
     ],
   },

@@ -74,6 +74,7 @@ import { ColorPickerButton } from "./ColorPickerButton";
 import { CELL_TEXT_SIZE } from "./cell-text-layout";
 import { useUiStrings } from "./ui-i18n";
 import { FONT_FAMILY_OPTIONS } from "./font-family-options";
+import { useConditionalFormatPanelStoreBridge } from "./use-conditional-format-panel-store-bridge";
 
 interface ConditionalFormatPanelProps {
   onClose: () => void;
@@ -1429,7 +1430,8 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const setConditionalFormatInputRefs = useSpreadsheetStore((s) => s.setConditionalFormatInputRefs);
   const customColorsKey = useSpreadsheetStore((s) => s.customColors.join("\0"));
   const rememberCustomColor = useSpreadsheetStore((s) => s.rememberCustomColor);
-  const getCurrentSelectionRanges = () => useSpreadsheetStore.getState().selection.ranges;
+  const conditionalFormatStore = useConditionalFormatPanelStoreBridge();
+  const getCurrentSelectionRanges = conditionalFormatStore.getCurrentSelectionRanges;
   const rangeSeparator = getConditionalFormatFormulaArgumentSeparator();
   const getCurrentSelectionRangeText = () => (
     formatConditionalFormatRanges(getCurrentSelectionRanges(), rangeSeparator)
@@ -1492,7 +1494,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     target: ConditionalFormatReferenceTarget;
     state: FormulaReferenceEditState;
   } | null>(null);
-  const referenceEditingSheetIdRef = useRef(useSpreadsheetStore.getState().activeSheetId);
+  const referenceEditingSheetIdRef = useRef(conditionalFormatStore.getActiveSheetId());
   const customColors = useMemo(
     () => (customColorsKey === "" ? [] : customColorsKey.split("\0")),
     [customColorsKey],
@@ -1626,7 +1628,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     if (activeReferenceTarget !== target) {
       formulaReferenceEditRef.current = null;
     }
-    referenceEditingSheetIdRef.current = useSpreadsheetStore.getState().activeSheetId;
+    referenceEditingSheetIdRef.current = conditionalFormatStore.getActiveSheetId();
     setActiveReferenceTarget(target);
     selectionCaptureBaselineRef.current = getCurrentSelectionRanges();
     rememberInputSelection(target, event.currentTarget);
@@ -1834,18 +1836,15 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     if (ruleScope !== "selection") return undefined;
 
     setRuleScopeSelectionRanges(getCurrentSelectionRanges());
-    return useSpreadsheetStore.subscribe((state, previousState) => {
-      if (state.selection.ranges === previousState.selection.ranges) return;
-      setRuleScopeSelectionRanges(state.selection.ranges);
+    return conditionalFormatStore.subscribeSelectionRanges((nextRanges) => {
+      setRuleScopeSelectionRanges(nextRanges);
     });
   }, [ruleScope]);
 
   useEffect(() => {
     if (!formMode || !activeReferenceTarget) return undefined;
 
-    return useSpreadsheetStore.subscribe((state, previousState) => {
-      const nextRanges = state.selection.ranges;
-      if (nextRanges === previousState.selection.ranges) return;
+    return conditionalFormatStore.subscribeSelectionRanges((nextRanges, activeSheetId) => {
       if (selectionCaptureBaselineRef.current === nextRanges) return;
 
       selectionCaptureBaselineRef.current = nextRanges;
@@ -1860,7 +1859,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
       if (!referenceRange) return;
       const nextFormulaReferenceText = formatConditionalFormulaReferenceRanges(
         nextRanges,
-        state.activeSheetId,
+        activeSheetId,
         rangeSeparator,
         referenceEditingSheetIdRef.current,
       );
@@ -1869,7 +1868,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
         nextFormulaReferenceText,
         referenceRange.start,
         referenceRange.end,
-        state.activeSheetId,
+        activeSheetId,
       );
     });
   });
@@ -1956,10 +1955,9 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   };
 
   const refreshRulesMenuAvailability = () => {
-    const state = useSpreadsheetStore.getState();
-    const currentRules = state.sheets[state.activeSheetId]?.conditionalFormats ?? [];
+    const { currentRules, selectionRanges } = conditionalFormatStore.getRulesMenuSnapshot();
     setRulesMenuAvailability({
-      clearSelected: conditionalFormatRulesIntersectRanges(currentRules, state.selection.ranges),
+      clearSelected: conditionalFormatRulesIntersectRanges(currentRules, selectionRanges),
       clearAll: currentRules.length > 0,
     });
   };
