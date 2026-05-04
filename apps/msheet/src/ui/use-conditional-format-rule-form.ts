@@ -15,12 +15,6 @@ import {
   DEFAULT_FILL_COLOR,
   DEFAULT_TEXT_COLOR,
   dateInputValueFromDate,
-  formatColorScaleStopValue,
-  formatDateOperandForInput,
-  formatNumberOperandForInput,
-  formatRuleRanges,
-  formatTextOperandForInput,
-  getColorScaleStopType,
   hasExplicitFalseTextStyle,
   hasPreservedRegularStyleOutput,
   isCellValueOperator,
@@ -36,8 +30,6 @@ import {
   isValidNumberOperandInput,
   isValidRankedValueInput,
   isValidTextOperandInput,
-  localizeConditionalFormulaForUi,
-  mapTextOperatorToConditionOption,
   normalizeConditionalFormulaInputForUi,
   shouldShowOperandError,
   type ColorScaleStopType,
@@ -48,6 +40,7 @@ import {
   buildConditionalFormatRuleDraft,
   type ConditionalFormatRuleDraftValues,
 } from "./conditional-format-rule-draft";
+import { hydrateConditionalFormatRuleForm } from "./conditional-format-rule-form-hydration";
 import type {
   ConditionalFormatRuleFormActions,
   ConditionalFormatRuleFormDerived,
@@ -369,168 +362,53 @@ export function useConditionalFormatRuleForm({
     setVerticalAlign((current) => (current === nextAlign ? undefined : nextAlign));
   };
 
+  const applyFormFieldValues = (values: ConditionalFormatRuleFormFieldValues) => {
+    setColorScaleStops(values.colorScaleStops);
+    setDataBarAxisColor(values.dataBarAxisColor);
+    setDataBarColor(values.dataBarColor);
+    setDataBarNegativeColor(values.dataBarNegativeColor);
+    setDataBarShowValue(values.dataBarShowValue);
+    setDateValue(values.dateValue);
+    setDisplayFormat(values.displayFormat);
+    setFillColor(values.fillColor);
+    setFontFamily(values.fontFamily);
+    setFontSize(values.fontSize);
+    setFormulaValue(values.formulaValue);
+    setHorizontalAlign(values.horizontalAlign);
+    setMaxColor(values.maxColor);
+    setMaxStopType(values.maxStopType);
+    setMaxStopValue(values.maxStopValue);
+    setMidColor(values.midColor);
+    setMidStopType(values.midStopType);
+    setMidStopValue(values.midStopValue);
+    setMinColor(values.minColor);
+    setMinStopType(values.minStopType);
+    setMinStopValue(values.minStopValue);
+    setOperator(values.operator);
+    setRangeText(values.rangeText);
+    setRankedMode(values.rankedMode);
+    setRankedValue(values.rankedValue);
+    setStopIfTrue(values.stopIfTrue);
+    setStyleBold(values.styleBold);
+    setStyleItalic(values.styleItalic);
+    setStyleStrikethrough(values.styleStrikethrough);
+    setStyleUnderline(values.styleUnderline);
+    setTextColor(values.textColor);
+    setTextValue(values.textValue);
+    setThreshold(values.threshold);
+    setThreshold2(values.threshold2);
+    setVerticalAlign(values.verticalAlign);
+    setWrapStyle(values.wrapStyle);
+  };
+
   const beginEdit = (rule: ConditionalFormatRule) => {
     setFormMode("edit");
     setEditingRuleId(rule.id);
-    setRangeText(formatRuleRanges(rule, rangeSeparator));
-    setMinColor(DEFAULT_COLOR_SCALE_MIN_COLOR);
-    setMidColor(DEFAULT_COLOR_SCALE_MID_COLOR);
-    setMaxColor(DEFAULT_COLOR_SCALE_MAX_COLOR);
-    setDataBarColor(DEFAULT_DATA_BAR_COLOR);
-    setDataBarNegativeColor(DEFAULT_DATA_BAR_NEGATIVE_COLOR);
-    setDataBarAxisColor(DEFAULT_DATA_BAR_AXIS_COLOR);
-    setDataBarShowValue(true);
-    setColorScaleStops("2");
-    setMinStopType("min");
-    setMinStopValue("");
-    setMidStopType("mid");
-    setMidStopValue("");
-    setMaxStopType("max");
-    setMaxStopValue("");
-    setRankedValue("10");
-    setRankedMode("count");
-    switch (rule.condition.type) {
-      case "cellValue":
-        setOperator(rule.condition.operator);
-        setThreshold(formatNumberOperandForInput(rule.condition.value));
-        setTextValue("");
-        setFormulaValue("=");
-        setDateValue(dateInputValueFromDate(new Date()));
-        switch (rule.condition.operator) {
-          case "between":
-          case "notBetween":
-            setThreshold2(formatNumberOperandForInput(rule.condition.value2));
-            break;
-          default:
-            setThreshold2("0");
-            break;
-        }
-        break;
-      case "text":
-        setOperator(mapTextOperatorToConditionOption(rule.condition.operator));
-        setThreshold("0");
-        setThreshold2("0");
-        setTextValue(formatTextOperandForInput(rule.condition.value));
-        setFormulaValue("=");
-        setDateValue(dateInputValueFromDate(new Date()));
-        break;
-      case "blank":
-        setOperator(rule.condition.operator);
-        setThreshold("0");
-        setThreshold2("0");
-        setTextValue("");
-        setFormulaValue("=");
-        setDateValue(dateInputValueFromDate(new Date()));
-        break;
-      case "error":
-        setOperator(rule.condition.operator);
-        setThreshold("0");
-        setThreshold2("0");
-        setTextValue("");
-        setFormulaValue("=");
-        setDateValue(dateInputValueFromDate(new Date()));
-        break;
-      case "duplicateValues":
-        setOperator(rule.condition.operator === "duplicate" ? "duplicateValues" : "uniqueValues");
-        setThreshold("0");
-        setThreshold2("0");
-        setTextValue("");
-        setFormulaValue("=");
-        setDateValue(dateInputValueFromDate(new Date()));
-        break;
-      case "colorScale":
-        setOperator("colorScale");
-        setThreshold("0");
-        setThreshold2("0");
-        setTextValue("");
-        setFormulaValue("=");
-        setDateValue(dateInputValueFromDate(new Date()));
-        setMinColor(rule.condition.minColor);
-        setMidColor(rule.condition.midColor ?? DEFAULT_COLOR_SCALE_MID_COLOR);
-        setMaxColor(rule.condition.maxColor);
-        setColorScaleStops(rule.condition.midColor ? "3" : "2");
-        setMinStopType(getColorScaleStopType(rule.condition.min, "min"));
-        setMinStopValue(formatColorScaleStopValue(rule.condition.min));
-        setMidStopType(getColorScaleStopType(rule.condition.mid, "mid"));
-        setMidStopValue(formatColorScaleStopValue(rule.condition.mid));
-        setMaxStopType(getColorScaleStopType(rule.condition.max, "max"));
-        setMaxStopValue(formatColorScaleStopValue(rule.condition.max));
-        break;
-      case "dataBar":
-        setOperator("dataBar");
-        setThreshold("0");
-        setThreshold2("0");
-        setTextValue("");
-        setFormulaValue("=");
-        setDateValue(dateInputValueFromDate(new Date()));
-        setDataBarColor(rule.condition.color);
-        setDataBarNegativeColor(rule.condition.negativeColor ?? DEFAULT_DATA_BAR_NEGATIVE_COLOR);
-        setDataBarAxisColor(rule.condition.axisColor ?? DEFAULT_DATA_BAR_AXIS_COLOR);
-        setDataBarShowValue(rule.condition.showValue !== false);
-        setMinStopType(getColorScaleStopType(rule.condition.min, "min"));
-        setMinStopValue(formatColorScaleStopValue(rule.condition.min));
-        setMaxStopType(getColorScaleStopType(rule.condition.max, "max"));
-        setMaxStopValue(formatColorScaleStopValue(rule.condition.max));
-        break;
-      case "rankedValues":
-        setOperator(rule.condition.direction === "top" ? "topRankedValues" : "bottomRankedValues");
-        setThreshold("0");
-        setThreshold2("0");
-        setTextValue("");
-        setFormulaValue("=");
-        setDateValue(dateInputValueFromDate(new Date()));
-        setRankedValue(String(rule.condition.value));
-        setRankedMode(rule.condition.mode);
-        break;
-      case "averageValues":
-        setOperator(rule.condition.operator);
-        setThreshold("0");
-        setThreshold2("0");
-        setTextValue("");
-        setFormulaValue("=");
-        setDateValue(dateInputValueFromDate(new Date()));
-        break;
-      case "formula":
-        setOperator("customFormula");
-        setThreshold("0");
-        setThreshold2("0");
-        setTextValue("");
-        setFormulaValue(localizeConditionalFormulaForUi(rule.condition.formula));
-        setDateValue(dateInputValueFromDate(new Date()));
-        break;
-      case "date":
-        setOperator(rule.condition.operator);
-        setThreshold("0");
-        setThreshold2("0");
-        setTextValue("");
-        setFormulaValue("=");
-        setDateValue("value" in rule.condition
-          ? formatDateOperandForInput(rule.condition.value)
-          : dateInputValueFromDate(new Date()));
-        break;
-    }
-    setFillColor(rule.format.bgColor);
-    setTextColor(rule.format.textColor);
-    setStyleBold(rule.format.bold === true);
-    setStyleItalic(rule.format.italic === true);
-    setStyleUnderline(rule.format.underline === true);
-    setStyleStrikethrough(rule.format.strikethrough === true);
-    if (rule.condition.type !== "colorScale" && rule.condition.type !== "dataBar") {
-      setFontFamily(rule.format.fontFamily);
-      setFontSize(rule.format.fontSize);
-      setWrapStyle(rule.format.wrapStyle);
-      setDisplayFormat(rule.format.displayFormat);
-      setHorizontalAlign(rule.format.align);
-      setVerticalAlign(rule.format.verticalAlign);
-    } else {
-      setFontFamily(undefined);
-      setFontSize(undefined);
-      setWrapStyle(undefined);
-      setDisplayFormat(undefined);
-      setHorizontalAlign(undefined);
-      setVerticalAlign(undefined);
-    }
-    setStopIfTrue(rule.stopIfTrue === true);
+    applyFormFieldValues(hydrateConditionalFormatRuleForm({
+      fallbackDateValue: dateInputValueFromDate(new Date()),
+      rangeSeparator,
+      rule,
+    }));
   };
 
   const formFieldValues: ConditionalFormatRuleFormFieldValues = {
