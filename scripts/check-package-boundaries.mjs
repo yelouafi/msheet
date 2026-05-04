@@ -308,6 +308,13 @@ const reexportSurfaceRules = [
   },
 ];
 
+function collectAppUiComponentFiles() {
+  return collectSourceFiles(repoPath("apps/msheet/src/ui"))
+    .map(relativeRepoPath)
+    .filter((file) => file.endsWith(".tsx"))
+    .sort();
+}
+
 const appUiFacadeRules = [
   {
     name: "app toolbar/session facade boundary",
@@ -448,15 +455,7 @@ const appUiFacadeRules = [
   {
     name: "app UI direct store access boundary",
     reason: "should keep imperative store reads in focused UI hooks/helpers instead of render components.",
-    files: [
-      "apps/msheet/src/ui/CellEditor.tsx",
-      "apps/msheet/src/ui/ConditionalFormatPanel.tsx",
-      "apps/msheet/src/ui/FilterHeaderMenu.tsx",
-      "apps/msheet/src/ui/FilterHeaderOverlay.tsx",
-      "apps/msheet/src/ui/FormulaBar.tsx",
-      "apps/msheet/src/ui/Grid.tsx",
-      "apps/msheet/src/ui/Toolbar.tsx",
-    ],
+    files: collectAppUiComponentFiles(),
     forbiddenText: [
       {
         name: "useSpreadsheetStore.getState()",
