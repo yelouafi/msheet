@@ -1,10 +1,15 @@
+import type { Dispatch, SetStateAction } from "react";
 import { describe, expect, it } from "vitest";
 import {
   buildDateSerial,
   type ConditionalFormatRule,
   type SelectionRange,
 } from "../spreadsheet-ui-session";
-import { buildConditionalFormatRuleDraft } from "../conditional-format-rule-draft";
+import {
+  buildConditionalFormatRuleDraft,
+  type ConditionalFormatRuleDraftValues,
+} from "../conditional-format-rule-draft";
+import { createConditionalFormatRuleFormActions } from "../conditional-format-rule-form-actions";
 import { deriveConditionalFormatRuleFormState } from "../conditional-format-rule-form-derived";
 import { hydrateConditionalFormatRuleForm } from "../conditional-format-rule-form-hydration";
 import { createDefaultConditionalFormatRuleFormValues } from "../conditional-format-rule-form-state";
@@ -38,6 +43,27 @@ function rule(overrides: Omit<ConditionalFormatRule, "id" | "priority" | "ranges
     priority: 0,
     ranges: [range],
     ...overrides,
+  };
+}
+
+function actionHarness(initial: ConditionalFormatRuleDraftValues = values()) {
+  let current = initial;
+  const setValues: Dispatch<SetStateAction<ConditionalFormatRuleDraftValues>> = (update) => {
+    current = typeof update === "function"
+      ? (update as (currentValues: ConditionalFormatRuleDraftValues) => ConditionalFormatRuleDraftValues)(current)
+      : update;
+  };
+
+  return {
+    get api() {
+      return createConditionalFormatRuleFormActions({
+        setValues,
+        values: current,
+      });
+    },
+    get values() {
+      return current;
+    },
   };
 }
 
@@ -100,6 +126,57 @@ describe("conditional format rule form derivation", () => {
     expect(dataBar.canApply).toBe(false);
     expect(dataBar.derived.needsDataBar).toBe(true);
     expect(dataBar.validation.maxStopInvalid).toBe(true);
+  });
+});
+
+describe("conditional format rule form actions", () => {
+  it("updates reference targets and promotes formula stop references", () => {
+    const form = actionHarness(values({
+      minStopType: "number",
+      minStopValue: "5",
+    }));
+
+    form.api.setReferenceTargetValue("applyRange", "C1:D4");
+    form.api.setReferenceTargetValue("threshold", "=A1");
+    form.api.setReferenceTargetValue("minStopValue", "=B1");
+
+    expect(form.values.rangeText).toBe("C1:D4");
+    expect(form.values.threshold).toBe("=A1");
+    expect(form.values.minStopType).toBe("formula");
+    expect(form.values.minStopValue).toBe("=B1");
+    expect(form.api.getReferenceTargetValue("minStopValue")).toBe("=B1");
+  });
+
+  it("normalizes color scale stop values when the stop type changes", () => {
+    const form = actionHarness(values({
+      maxStopValue: "not-number",
+      midStopValue: "101",
+      minStopValue: "A1",
+    }));
+
+    form.api.actions.selectColorScaleStopType("min", "formula");
+    form.api.actions.selectColorScaleStopType("mid", "percentile");
+    form.api.actions.selectColorScaleStopType("max", "number");
+
+    expect(form.values.minStopType).toBe("formula");
+    expect(form.values.minStopValue).toBe("=");
+    expect(form.values.midStopType).toBe("percentile");
+    expect(form.values.midStopValue).toBe("50");
+    expect(form.values.maxStopType).toBe("number");
+    expect(form.values.maxStopValue).toBe("0");
+  });
+
+  it("toggles align values through form actions", () => {
+    const form = actionHarness();
+
+    form.api.actions.toggleHorizontalAlign("center");
+    expect(form.values.horizontalAlign).toBe("center");
+
+    form.api.actions.toggleHorizontalAlign("center");
+    expect(form.values.horizontalAlign).toBeUndefined();
+
+    form.api.actions.toggleVerticalAlign("bottom");
+    expect(form.values.verticalAlign).toBe("bottom");
   });
 });
 
