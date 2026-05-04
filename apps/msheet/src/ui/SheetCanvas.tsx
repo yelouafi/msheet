@@ -20,7 +20,7 @@ import {
   type CellFormatDataBar,
   type CellWrapStyle,
   type RectBounds,
-} from "@msheet/session";
+} from "./spreadsheet-ui-session";
 import {
   CELL_PADDING_X,
   getCanvasCellFont,

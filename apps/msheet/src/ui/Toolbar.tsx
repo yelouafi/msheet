@@ -32,7 +32,7 @@ import {
   type CellWrapStyle,
   normalizeCellFontSize,
   stepDisplayFormatDecimalPlaces,
-} from "@msheet/session";
+} from "./spreadsheet-ui-session";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   useActiveCellFormat,

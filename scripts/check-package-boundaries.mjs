@@ -373,6 +373,8 @@ const appUiFacadeRules = [
       "apps/msheet/src/ui/GridStrokeOverlay.tsx",
       "apps/msheet/src/ui/HeaderCanvas.tsx",
       "apps/msheet/src/ui/RefHighlightOverlay.tsx",
+      "apps/msheet/src/ui/SheetCanvas.tsx",
+      "apps/msheet/src/ui/Toolbar.tsx",
       "apps/msheet/src/ui/border-options.ts",
       "apps/msheet/src/ui/cell-text-layout.ts",
       "apps/msheet/src/ui/icons.tsx",
