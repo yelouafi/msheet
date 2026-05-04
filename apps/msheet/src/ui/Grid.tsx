@@ -1,9 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import {
-  getGridAutofillPlan,
-  isGridCellSelected,
-} from "../store/grid-read-model";
+import { isGridCellSelected } from "../store/grid-read-model";
 import { BorderOverlay } from "./BorderOverlay";
 import { CellEditor } from "./CellEditor";
 import { ClipboardOverlay } from "./ClipboardOverlay";
@@ -21,7 +18,6 @@ import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import {
   createCellDisplayResolver,
   normalizeBounds,
-  type AutofillPlan,
   type RectBounds,
   type SelectionState,
 } from "./spreadsheet-ui-session";
@@ -30,6 +26,8 @@ import { useDocumentFontVersion } from "./use-document-font-version";
 import { useGridContextMenuCommands } from "./use-grid-context-menu-commands";
 import { useGridKeyboardClipboardHandlers } from "./use-grid-keyboard-clipboard-handlers";
 import { useGridResize } from "./use-grid-resize";
+import { useGridAutofillDrag } from "./use-grid-autofill-drag";
+import { useGridPointerDrag } from "./use-grid-pointer-drag";
 
 type HeaderDragAxis = "column" | "row";
 
@@ -141,35 +139,13 @@ function hasAdjacentHiddenAxisEntries(
   return (start > 0 && !!hiddenMap[start - 1]) || (end < total - 1 && !!hiddenMap[end + 1]);
 }
 
-function restoreEditorFocus(target: Element | null) {
-  if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
-    return;
-  }
-
-  requestAnimationFrame(() => {
-    if (!target.isConnected) return;
-    target.focus();
-
-    if (typeof target.setSelectionRange === "function") {
-      const { editorSelectionStart, editorSelectionEnd } = useSpreadsheetStore.getState();
-      target.setSelectionRange(editorSelectionStart, editorSelectionEnd);
-    }
-  });
-}
-
 export function Grid() {
   const rows = useSpreadsheetStore((s) => s.config.rows);
   const cols = useSpreadsheetStore((s) => s.config.cols);
   const gridRef = useRef<HTMLDivElement>(null);
-  const dragCaptureTarget = useRef<HTMLDivElement | null>(null);
-  const isDragging = useRef(false);
-  const activePointerId = useRef<number | null>(null);
   const headerDragAxis = useRef<HeaderDragAxis | null>(null);
-  const fillPreviewRef = useRef<AutofillPlan | null>(null);
   const layout = useActiveSheetLayoutMetrics();
   const fontVersion = useDocumentFontVersion();
-  const [fillPreview, setFillPreview] = useState<AutofillPlan | null>(null);
-  const [isFillDragging, setIsFillDragging] = useState(false);
   const [contextMenu, setContextMenu] = useState<GridContextMenuState | null>(null);
   const activeSheetId = useSpreadsheetStore((s) => s.activeSheetId);
   const locale = useSpreadsheetStore((s) => s.locale);
@@ -342,10 +318,20 @@ export function Grid() {
     return getCellAtSheetPoint(layout, 0, y, clampToGrid)?.row ?? null;
   }, [layout]);
 
-  const updateFillPreview = useCallback((nextPlan: AutofillPlan | null) => {
-    fillPreviewRef.current = nextPlan;
-    setFillPreview(nextPlan);
-  }, []);
+  const {
+    fillPreview,
+    onFillHandleMouseDown: handleFillHandleMouseDown,
+  } = useGridAutofillDrag({
+    gridRef,
+    getCellFromPoint,
+  });
+  const {
+    onPointerDown: handlePointerDown,
+  } = useGridPointerDrag({
+    gridRef,
+    getCellFromPoint,
+    onCloseContextMenu: closeContextMenu,
+  });
 
   const selectColumnHeader = useCallback((col: number, shift: boolean, additive: boolean) => {
     const state = useSpreadsheetStore.getState();
@@ -491,132 +477,6 @@ export function Grid() {
     gridRef.current?.focus();
   }, [cols, rows]);
 
-  const updatePointerDrag = useCallback((clientX: number, clientY: number, clampToGrid: boolean) => {
-    if (!isDragging.current) return;
-
-    const coord = getCellFromPoint(clientX, clientY, clampToGrid);
-    if (!coord) return;
-
-    useSpreadsheetStore.getState().pointerMoveToCell(coord);
-  }, [getCellFromPoint]);
-
-  const stopPointerDrag = useCallback((clientX?: number, clientY?: number) => {
-    if (!isDragging.current) return;
-
-    if (clientX !== undefined && clientY !== undefined) {
-      updatePointerDrag(clientX, clientY, true);
-    }
-
-    useSpreadsheetStore.getState().pointerUp();
-    isDragging.current = false;
-  }, [updatePointerDrag]);
-
-  const handlePointerDown = useCallback(
-    (e: React.PointerEvent<HTMLDivElement>) => {
-      if (!e.isPrimary) return;
-      if (e.pointerType === "mouse" && e.button !== 0) return;
-      closeContextMenu();
-
-      const coord = getCellFromPoint(e.clientX, e.clientY);
-      if (!coord) return;
-
-      e.preventDefault();
-      activePointerId.current = e.pointerId;
-      dragCaptureTarget.current = e.currentTarget;
-      if (typeof e.currentTarget.setPointerCapture === "function") {
-        e.currentTarget.setPointerCapture(e.pointerId);
-      }
-
-      const state = useSpreadsheetStore.getState();
-      const activeEditor = state.isFormulaMode() ? document.activeElement : null;
-      state.pointerDownOnCell(coord, e.shiftKey, e.metaKey || e.ctrlKey);
-
-      const nextState = useSpreadsheetStore.getState();
-      if (nextState.pointerMode === "formulaRef") {
-        e.stopPropagation();
-        restoreEditorFocus(activeEditor);
-      } else {
-        gridRef.current?.focus();
-      }
-
-      isDragging.current = true;
-    },
-    [closeContextMenu, getCellFromPoint],
-  );
-
-  const releasePointerCapture = useCallback((target: HTMLDivElement, pointerId: number) => {
-    if (
-      typeof target.hasPointerCapture === "function" &&
-      target.hasPointerCapture(pointerId) &&
-      typeof target.releasePointerCapture === "function"
-    ) {
-      target.releasePointerCapture(pointerId);
-    }
-  }, []);
-
-  const handleFillHandleMouseDown = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-
-    e.preventDefault();
-    e.stopPropagation();
-
-    const state = useSpreadsheetStore.getState();
-    if (state.editingCell || state.isFormulaMode()) return;
-
-    gridRef.current?.focus();
-    updateFillPreview(null);
-    setIsFillDragging(true);
-  }, [updateFillPreview]);
-
-  useEffect(() => {
-    const handleWindowPointerMove = (event: PointerEvent) => {
-      if (activePointerId.current !== event.pointerId) return;
-      updatePointerDrag(event.clientX, event.clientY, true);
-    };
-
-    const clearPointerDrag = (event?: PointerEvent) => {
-      if (event && activePointerId.current !== event.pointerId) return;
-
-      if (event) {
-        stopPointerDrag(event.clientX, event.clientY);
-      } else {
-        stopPointerDrag();
-      }
-
-      const captureTarget = dragCaptureTarget.current;
-      if (captureTarget && activePointerId.current !== null) {
-        releasePointerCapture(captureTarget, activePointerId.current);
-      }
-
-      activePointerId.current = null;
-      dragCaptureTarget.current = null;
-    };
-
-    const handleWindowPointerUp = (event: PointerEvent) => {
-      clearPointerDrag(event);
-    };
-
-    const handleWindowPointerCancel = (event: PointerEvent) => {
-      clearPointerDrag(event);
-    };
-
-    const handleWindowBlur = () => {
-      clearPointerDrag();
-    };
-
-    document.addEventListener("pointermove", handleWindowPointerMove);
-    document.addEventListener("pointerup", handleWindowPointerUp);
-    document.addEventListener("pointercancel", handleWindowPointerCancel);
-    window.addEventListener("blur", handleWindowBlur);
-
-    return () => {
-      document.removeEventListener("pointermove", handleWindowPointerMove);
-      document.removeEventListener("pointerup", handleWindowPointerUp);
-      document.removeEventListener("pointercancel", handleWindowPointerCancel);
-      window.removeEventListener("blur", handleWindowBlur);
-    };
-  }, [releasePointerCapture, stopPointerDrag, updatePointerDrag]);
-
   useEffect(() => {
     const clearHeaderDrag = () => {
       headerDragAxis.current = null;
@@ -660,53 +520,6 @@ export function Grid() {
     getColumnHeaderFromPoint,
     getRowHeaderFromPoint,
   ]);
-
-  useEffect(() => {
-    if (!isFillDragging) return;
-
-    const handleWindowMouseMove = (event: MouseEvent) => {
-      const coord = getCellFromPoint(event.clientX, event.clientY, true);
-      if (!coord) return;
-      const plan = getGridAutofillPlan(coord);
-      updateFillPreview(plan);
-    };
-
-    const stopFillDrag = (commit: boolean, event?: MouseEvent) => {
-      if (commit && event) {
-        const coord = getCellFromPoint(event.clientX, event.clientY, true);
-        const plan = coord
-          ? getGridAutofillPlan(coord)
-          : fillPreviewRef.current;
-
-        if (coord && plan) {
-          useSpreadsheetStore.getState().autofillSelectionTo(coord);
-        }
-      }
-
-      updateFillPreview(null);
-      setIsFillDragging(false);
-    };
-
-    const handleWindowMouseUp = (event: MouseEvent) => {
-      stopFillDrag(true, event);
-    };
-
-    const handleWindowKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        stopFillDrag(false);
-      }
-    };
-
-    document.addEventListener("mousemove", handleWindowMouseMove);
-    document.addEventListener("mouseup", handleWindowMouseUp);
-    document.addEventListener("keydown", handleWindowKeyDown);
-
-    return () => {
-      document.removeEventListener("mousemove", handleWindowMouseMove);
-      document.removeEventListener("mouseup", handleWindowMouseUp);
-      document.removeEventListener("keydown", handleWindowKeyDown);
-    };
-  }, [getCellFromPoint, isFillDragging, updateFillPreview]);
 
   const handleDoubleClick = useCallback(
     (e: React.MouseEvent) => {
