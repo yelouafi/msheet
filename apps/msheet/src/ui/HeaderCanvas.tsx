@@ -1,11 +1,11 @@
 import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
-import { getSpreadsheetColumnLabel, type SelectionState } from "@msheet/session";
 import type { GridLayoutMetrics, GridWindow } from "@msheet/grid-layout";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { CELL_FONT_FAMILY } from "./cell-text-layout";
 import type { GridViewportState } from "./layout/use-grid-window";
 import { coverGridSeamStrokeRect, snapThinStrokeRect } from "./layout/sheet-layout";
+import { getSpreadsheetColumnLabel, type SelectionState } from "./spreadsheet-ui-session";
 
 const HEADER_BG_COLOR = "#f9fafb";
 const HEADER_STROKE_COLOR = "#e5e7eb";

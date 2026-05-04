@@ -5,7 +5,7 @@ import type {
   CellReadModel,
   CellWrapStyle,
   RectBounds,
-} from "@msheet/session";
+} from "./spreadsheet-ui-session";
 import { getCellTextAlign } from "./cell-text-layout";
 
 type CellReadModelResolver = (row: number, col: number) => CellReadModel;

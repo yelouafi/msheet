@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import type { FormulaAutocompleteResult } from "@msheet/session";
 import type { DisplayLanguageSetting } from "./display-language";
 import { resolveDisplayLanguage } from "./display-language";
+import type { FormulaAutocompleteResult } from "./spreadsheet-ui-session";
 import { getUiMessage } from "./ui-i18n";
 
 const MENU_WIDTH = 360;

@@ -4,7 +4,7 @@ import {
   normalizeCellFontSize,
   type CellData,
   type CellWrapStyle,
-} from "@msheet/session";
+} from "./spreadsheet-ui-session";
 
 export const CELL_TEXT_SIZE = DEFAULT_CELL_FONT_SIZE;
 export const CELL_LINE_HEIGHT = 20;

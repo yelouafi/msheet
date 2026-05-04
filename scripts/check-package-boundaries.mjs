@@ -358,6 +358,29 @@ const appUiFacadeRules = [
     ],
   },
   {
+    name: "app UI session facade boundary",
+    reason: "should consume UI-facing session helpers through apps/msheet/src/ui/spreadsheet-ui-session.ts.",
+    files: [
+      "apps/msheet/src/ui/ColorPickerButton.tsx",
+      "apps/msheet/src/ui/ColumnHeader.tsx",
+      "apps/msheet/src/ui/FilterHeaderOverlay.tsx",
+      "apps/msheet/src/ui/FormulaAutocompleteMenu.tsx",
+      "apps/msheet/src/ui/FormulaSignatureHelp.tsx",
+      "apps/msheet/src/ui/GridContextMenu.tsx",
+      "apps/msheet/src/ui/GridStrokeOverlay.tsx",
+      "apps/msheet/src/ui/HeaderCanvas.tsx",
+      "apps/msheet/src/ui/RefHighlightOverlay.tsx",
+      "apps/msheet/src/ui/border-options.ts",
+      "apps/msheet/src/ui/cell-text-layout.ts",
+      "apps/msheet/src/ui/icons.tsx",
+      "apps/msheet/src/ui/layout/sheet-layout.ts",
+      "apps/msheet/src/ui/overflow-clip.ts",
+    ],
+    forbiddenImports: [
+      "@msheet/session",
+    ],
+  },
+  {
     name: "app store runtime direction boundary",
     reason: "spreadsheet-runtime should stay below the Zustand store and store helper modules.",
     files: [

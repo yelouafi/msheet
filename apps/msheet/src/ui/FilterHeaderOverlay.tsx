@@ -1,9 +1,9 @@
 import { memo, useEffect, useMemo, useState } from "react";
-import type { FilterCellDisplayResolver } from "@msheet/session";
 import { getCellLayoutRect, type GridLayoutMetrics, type GridWindow } from "@msheet/grid-layout";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { FilterIcon } from "./icons";
 import { FilterHeaderMenu } from "./FilterHeaderMenu";
+import type { FilterCellDisplayResolver } from "./spreadsheet-ui-session";
 import { useUiStrings } from "./ui-i18n";
 
 interface FilterHeaderOverlayProps {

@@ -4,9 +4,9 @@ import {
   type GridLayoutMetrics,
   type GridWindow,
 } from "@msheet/grid-layout";
-import type { BorderSide, RectBounds } from "@msheet/session";
 import { useCellMergeState } from "../store/selectors";
 import { coverGridSeamStrokeRect, rectToStyle, snapThinStrokeRect } from "./layout/sheet-layout";
+import type { BorderSide, RectBounds } from "./spreadsheet-ui-session";
 
 const GRID_STROKE_COLOR = "#e5e7eb";
 const GRID_STROKE_WIDTH = 1;

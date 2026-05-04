@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { SpreadsheetPasteSpecialMode } from "@msheet/session";
 import {
   ChevronRightIcon,
   ClearAllIcon,
@@ -25,6 +24,7 @@ import {
   RowInsertBelowIcon,
   ShowIcon,
 } from "./icons";
+import type { SpreadsheetPasteSpecialMode } from "./spreadsheet-ui-session";
 import { useUiStrings } from "./ui-i18n";
 
 const MENU_WIDTH = 256;

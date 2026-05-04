@@ -1,12 +1,6 @@
 import { useMemo, type CSSProperties } from "react";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./grid-constants";
 import {
-  DEFAULT_COL_WIDTH,
-  DEFAULT_ROW_HEIGHT,
-  type CellCoord,
-  type Worksheet,
-} from "@msheet/session";
-import {
   buildGridLayoutMetrics,
   expandLayoutRect,
   getCellAtSheetPoint,
@@ -14,6 +8,12 @@ import {
   type LayoutRect,
 } from "@msheet/grid-layout";
 import { useSpreadsheetStore } from "../../store/spreadsheet-store";
+import {
+  DEFAULT_COL_WIDTH,
+  DEFAULT_ROW_HEIGHT,
+  type CellCoord,
+  type Worksheet,
+} from "../spreadsheet-ui-session";
 
 type SheetLayoutSource =
   Pick<

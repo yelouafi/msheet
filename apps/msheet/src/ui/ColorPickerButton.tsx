@@ -8,8 +8,8 @@ import {
   type RefObject,
   type SetStateAction,
 } from "react";
-import { normalizeDocumentColor } from "@msheet/session";
 import { ChevronDownIcon } from "./icons";
+import { normalizeDocumentColor } from "./spreadsheet-ui-session";
 
 const COLOR_PRESET_ROWS: string[][] = [
   ["#ffffff", "#d7e3fc", "#fce8e6", "#feefe3", "#fff4c2", "#d7f4df", "#d7f0f8", "#e7e3fd", "#fce7f3"],

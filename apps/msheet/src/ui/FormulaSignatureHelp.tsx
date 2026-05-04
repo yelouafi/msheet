@@ -7,10 +7,10 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import type { FormulaSignatureHelpResult } from "@msheet/session";
 import type { FormulaAutocompleteMenuPlacement } from "./FormulaAutocompleteMenu";
 import type { DisplayLanguageSetting } from "./display-language";
 import { resolveDisplayLanguage } from "./display-language";
+import type { FormulaSignatureHelpResult } from "./spreadsheet-ui-session";
 import { getUiMessage } from "./ui-i18n";
 
 const HELP_MAX_WIDTH = 520;

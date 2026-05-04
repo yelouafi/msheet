@@ -45,7 +45,7 @@ import {
   IconTextWrapDisabled,
   IconTrash,
 } from "@tabler/icons-react";
-import type { CellWrapStyle } from "@msheet/session";
+import type { CellWrapStyle } from "./spreadsheet-ui-session";
 
 const TOOLBAR_ICON_SIZE = 15;
 const TOOLBAR_ICON_STROKE = 1.8;

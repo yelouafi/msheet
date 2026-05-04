@@ -1,6 +1,6 @@
 import { memo, useCallback } from "react";
 import { COL_HEADER_HEIGHT } from "./layout/grid-constants";
-import { getSpreadsheetColumnLabel } from "@msheet/session";
+import { getSpreadsheetColumnLabel } from "./spreadsheet-ui-session";
 
 interface ColumnHeaderProps {
   col: number;
