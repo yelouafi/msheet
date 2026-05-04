@@ -33,20 +33,7 @@ const VIEWPORT_PADDING = 8;
 
 export type GridContextMenuKind = "cell" | "row" | "column";
 
-interface GridContextMenuProps {
-  x: number;
-  y: number;
-  kind: GridContextMenuKind;
-  canPasteSpecial: boolean;
-  canStructuralEdit: boolean;
-  canHideRows: boolean;
-  canShowHiddenRows: boolean;
-  canHideColumns: boolean;
-  canShowHiddenColumns: boolean;
-  canCreateFilter: boolean;
-  canFilterByCellValue: boolean;
-  canClearFilter: boolean;
-  onClose: () => void;
+export interface GridContextMenuCommands {
   onClearContent: () => void;
   onClearFormatting: () => void;
   onClearAll: () => void;
@@ -67,6 +54,22 @@ interface GridContextMenuProps {
   onInsertColumnsLeft: () => void;
   onInsertColumnsRight: () => void;
   onDeleteColumns: () => void;
+}
+
+interface GridContextMenuProps extends GridContextMenuCommands {
+  x: number;
+  y: number;
+  kind: GridContextMenuKind;
+  canPasteSpecial: boolean;
+  canStructuralEdit: boolean;
+  canHideRows: boolean;
+  canShowHiddenRows: boolean;
+  canHideColumns: boolean;
+  canShowHiddenColumns: boolean;
+  canCreateFilter: boolean;
+  canFilterByCellValue: boolean;
+  canClearFilter: boolean;
+  onClose: () => void;
 }
 
 function getPasteSpecialModes(kind: GridContextMenuKind): readonly SpreadsheetPasteSpecialMode[] {
