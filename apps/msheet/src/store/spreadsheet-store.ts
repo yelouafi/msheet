@@ -3,7 +3,6 @@ import {
   attachSpreadsheetRuntimeListeners,
   composeSpreadsheetRuntimeSnapshot,
   resetSpreadsheetRuntime,
-  session,
 } from "./spreadsheet-runtime";
 import type {
   SpreadsheetStore,
@@ -105,8 +104,5 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
       hideClipboardOverlay,
       showClipboardOverlay,
     }),
-
-    getActiveSheet: () => session.getActiveSheet(),
-    getCellData: (sheetId, row, col) => session.getCellData(sheetId, row, col),
   };
 });

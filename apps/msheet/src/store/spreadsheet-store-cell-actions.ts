@@ -26,6 +26,8 @@ type SpreadsheetStoreCellActions = Pick<
   | "addSelectionRange"
   | "extendSelection"
   | "autofillSelectionTo"
+  | "getActiveSheet"
+  | "getCellData"
 >;
 
 export function createSpreadsheetStoreCellActions(
@@ -127,5 +129,7 @@ export function createSpreadsheetStoreCellActions(
       session.autofillSelectionTo(coord);
       hideClipboardOverlay();
     },
+    getActiveSheet: () => session.getActiveSheet(),
+    getCellData: (sheetId, row, col) => session.getCellData(sheetId, row, col),
   };
 }
