@@ -32,6 +32,7 @@ import {
 } from "./FormulaAutocompleteMenu";
 import { FormulaSignatureHelp } from "./FormulaSignatureHelp";
 import { rectToStyle } from "./layout/sheet-layout";
+import { useCellEditorEventHandlers } from "./use-cell-editor-event-handlers";
 
 interface CellEditorProps {
   layout: GridLayoutMetrics;
@@ -97,6 +98,18 @@ export function CellEditor({ layout }: CellEditorProps) {
     paddingTop: `${verticalInsets.top}px`,
     paddingBottom: `${verticalInsets.bottom}px`,
   } as const;
+  const cellEditorEvents = useCellEditorEventHandlers({
+    commitEdit,
+    onEditorBlur: () => {
+      setIsEditorFocused(false);
+    },
+    onHandledEditorKey: () => {
+      skipNextSelectionSync.current = true;
+    },
+    onUnhandledEditorKey: () => {
+      skipNextSelectionSync.current = false;
+    },
+  });
 
   const resizeEditorToFitContent = () => {
     const input = inputRef.current;
@@ -281,38 +294,8 @@ export function CellEditor({ layout }: CellEditorProps) {
             setIsEditorFocused(true);
             applySelectionFromStore();
           }}
-          onKeyDown={(e) => {
-            const store = useSpreadsheetStore.getState();
-            if (store.handleFormulaAutocompleteKey({ key: e.key })) {
-              skipNextSelectionSync.current = true;
-              e.preventDefault();
-              e.stopPropagation();
-              return;
-            }
-            if (store.handleEditorKey({
-              key: e.key,
-              shift: e.shiftKey,
-              meta: e.metaKey,
-              ctrl: e.ctrlKey,
-              alt: e.altKey,
-            }, "cell")) {
-              skipNextSelectionSync.current = true;
-              e.preventDefault();
-              e.stopPropagation();
-              return;
-            }
-
-            skipNextSelectionSync.current = false;
-          }}
-          onBlur={() => {
-            setIsEditorFocused(false);
-            setTimeout(() => {
-              const s = useSpreadsheetStore.getState();
-              if (!s.editingCell) return;
-              if (s.isFormulaMode()) return;
-              commitEdit();
-            }, 150);
-          }}
+          onKeyDown={cellEditorEvents.onKeyDown}
+          onBlur={cellEditorEvents.onBlur}
         />
       </div>
       <FormulaAutocompleteMenu

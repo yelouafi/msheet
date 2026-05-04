@@ -449,6 +449,7 @@ const appUiFacadeRules = [
     name: "app UI direct store access boundary",
     reason: "should keep imperative store reads in focused UI hooks/helpers instead of render components.",
     files: [
+      "apps/msheet/src/ui/CellEditor.tsx",
       "apps/msheet/src/ui/FilterHeaderMenu.tsx",
       "apps/msheet/src/ui/FilterHeaderOverlay.tsx",
       "apps/msheet/src/ui/FormulaBar.tsx",
