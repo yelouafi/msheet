@@ -27,7 +27,6 @@ import type {
   WorksheetFilterCriterion,
   WorksheetFilterSort,
 } from "./spreadsheet-ui-session";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -43,6 +42,7 @@ import {
   getOwnedMenuFocusableElements,
 } from "./menu-keyboard";
 import { useUiStrings } from "./ui-i18n";
+import { useFilterHeaderMenuModel } from "./use-filter-header-menu-model";
 
 const MENU_WIDTH = 320;
 const VIEWPORT_PADDING = 8;
@@ -350,25 +350,25 @@ export function FilterHeaderMenu({
   onReturnFocus,
 }: FilterHeaderMenuProps) {
   const { t } = useUiStrings();
-  const filterMenuSettingsKey = useSpreadsheetStore((s) => [
-    s.locale,
-    s.dateOrderPreference,
-    s.decimalSeparator,
-    s.thousandsSeparator,
-  ].join("|"));
   const rootRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const selectAllRef = useRef<HTMLInputElement>(null);
   const valueListId = useId();
-  const initialDraftState = useMemo(
-    () => useSpreadsheetStore.getState().getInitialFilterMenuDraftState(
-      options,
-      filterColorOptions,
-      columnValueType,
-      activeCriterion,
-    ),
-    [activeCriterion, columnValueType, filterColorOptions, filterMenuSettingsKey, options],
-  );
+  const {
+    initialDraftState,
+    conditionOperators,
+    isConditionReady,
+    conditionOperatorNeedsValue,
+    getDefaultConditionValueOperator,
+    getDefaultSelectedKeys,
+    buildCriterion,
+    areCriteriaEqual,
+  } = useFilterHeaderMenuModel({
+    options,
+    filterColorOptions,
+    columnValueType,
+    activeCriterion,
+  });
   const [position, setPosition] = useState({ left: x, top: y });
   const [search, setSearch] = useState("");
   const [autoApply, setAutoApply] = useState(true);
@@ -380,13 +380,9 @@ export function FilterHeaderMenu({
   const [selectedFilterColorKey, setSelectedFilterColorKey] = useState(initialDraftState.selectedFilterColorKey);
   const [menuDismissTick, setMenuDismissTick] = useState(0);
   const deferredSearch = useDeferredValue(search.trim().toLowerCase());
-  const conditionOperators = useMemo(
-    () => useSpreadsheetStore.getState().getFilterConditionOperators(columnValueType),
-    [columnValueType],
-  );
-  const firstConditionReady = useSpreadsheetStore.getState().isFilterConditionReady(firstCondition);
-  const firstConditionNeedsValue = useSpreadsheetStore.getState().filterConditionOperatorNeedsValue(firstCondition.operator);
-  const secondConditionNeedsValue = useSpreadsheetStore.getState().filterConditionOperatorNeedsValue(secondCondition.operator);
+  const firstConditionReady = isConditionReady(firstCondition);
+  const firstConditionNeedsValue = conditionOperatorNeedsValue(firstCondition.operator);
+  const secondConditionNeedsValue = conditionOperatorNeedsValue(secondCondition.operator);
 
   const closeAndRestoreFocus = useCallback(() => {
     onClose();
@@ -504,25 +500,20 @@ export function FilterHeaderMenu({
   }), [firstCondition, mode, relation, secondCondition, selectedFilterColorKey, selectedKeys]);
 
   const draftCriterion = useMemo(
-    () => useSpreadsheetStore.getState().buildFilterMenuCriterion(
-      draftInput,
-      options,
-      filterColorOptions,
-      columnValueType,
-    ),
-    [columnValueType, draftInput, filterColorOptions, filterMenuSettingsKey, options],
+    () => buildCriterion(draftInput),
+    [buildCriterion, draftInput],
   );
 
   useEffect(() => {
     if (
       !autoApply
       || draftCriterion === undefined
-      || useSpreadsheetStore.getState().areFilterCriteriaEqual(draftCriterion, activeCriterion)
+      || areCriteriaEqual(draftCriterion, activeCriterion)
     ) {
       return;
     }
     onApplyCriterion(draftCriterion ?? null);
-  }, [activeCriterion, autoApply, draftCriterion, onApplyCriterion]);
+  }, [activeCriterion, areCriteriaEqual, autoApply, draftCriterion, onApplyCriterion]);
 
   const visibleAllSelected = filteredOptions.length > 0 && filteredOptions.every((option) => selectedKeys.has(option.key));
   const visibleSomeSelected = filteredOptions.some((option) => selectedKeys.has(option.key));
@@ -581,7 +572,7 @@ export function FilterHeaderMenu({
   const canApply = (
     !autoApply
     && draftCriterion !== undefined
-    && !useSpreadsheetStore.getState().areFilterCriteriaEqual(draftCriterion, activeCriterion)
+    && !areCriteriaEqual(draftCriterion, activeCriterion)
   );
   const canClear = Boolean(activeCriterion) || isUiDirty;
   const selectionSummary = t("filterMenu.selectionSummary", {
@@ -603,14 +594,14 @@ export function FilterHeaderMenu({
 
   function switchToConditionsMode() {
     setMode("conditions");
-    setSelectedKeys(useSpreadsheetStore.getState().getDefaultFilterMenuSelectedKeys(options));
+    setSelectedKeys(getDefaultSelectedKeys());
     setSelectedFilterColorKey("");
   }
 
   function switchToColorMode(nextSelectedFilterColorKey: string) {
     setMode("color");
     resetConditionDrafts();
-    setSelectedKeys(useSpreadsheetStore.getState().getDefaultFilterMenuSelectedKeys(options));
+    setSelectedKeys(getDefaultSelectedKeys());
     setSelectedFilterColorKey(nextSelectedFilterColorKey);
   }
 
@@ -919,7 +910,7 @@ export function FilterHeaderMenu({
                 const nextOperator = event.target.value as FilterMenuConditionOperatorKey;
                 updateCondition(0, {
                   operator: nextOperator,
-                  value: useSpreadsheetStore.getState().filterConditionOperatorNeedsValue(nextOperator)
+                  value: conditionOperatorNeedsValue(nextOperator)
                     ? firstCondition.value
                     : "",
                 });
@@ -946,7 +937,7 @@ export function FilterHeaderMenu({
               onChange={(event) => {
                 updateCondition(0, {
                   operator: firstCondition.operator === "chooseOne"
-                    ? useSpreadsheetStore.getState().getDefaultFilterConditionValueOperator(columnValueType)
+                    ? getDefaultConditionValueOperator()
                     : firstCondition.operator,
                   value: event.target.value,
                 });
@@ -996,7 +987,7 @@ export function FilterHeaderMenu({
                     const nextOperator = event.target.value as FilterMenuConditionOperatorKey;
                     updateCondition(1, {
                       operator: nextOperator,
-                      value: useSpreadsheetStore.getState().filterConditionOperatorNeedsValue(nextOperator)
+                      value: conditionOperatorNeedsValue(nextOperator)
                         ? secondCondition.value
                         : "",
                     });
@@ -1023,7 +1014,7 @@ export function FilterHeaderMenu({
                   onChange={(event) => {
                     updateCondition(1, {
                       operator: secondCondition.operator === "chooseOne"
-                        ? useSpreadsheetStore.getState().getDefaultFilterConditionValueOperator(columnValueType)
+                        ? getDefaultConditionValueOperator()
                         : secondCondition.operator,
                       value: event.target.value,
                     });
@@ -1168,7 +1159,7 @@ export function FilterHeaderMenu({
                 if (!canClear) return;
                 setMode("values");
                 setRelation("and");
-                setSelectedKeys(useSpreadsheetStore.getState().getDefaultFilterMenuSelectedKeys(options));
+                setSelectedKeys(getDefaultSelectedKeys());
                 setFirstCondition({ ...EMPTY_CONDITION });
                 setSecondCondition({ ...EMPTY_CONDITION });
                 setSelectedFilterColorKey("");

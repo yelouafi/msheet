@@ -1,10 +1,13 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { getCellLayoutRect, type GridLayoutMetrics, type GridWindow } from "./spreadsheet-ui-layout";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { FilterIcon } from "./icons";
 import { FilterHeaderMenu } from "./FilterHeaderMenu";
 import type { FilterCellDisplayResolver } from "./spreadsheet-ui-session";
 import { useUiStrings } from "./ui-i18n";
+import {
+  useFilterHeaderOverlayModel,
+  type FilterHeaderMenuState,
+} from "./use-filter-header-overlay-model";
 
 interface FilterHeaderOverlayProps {
   layout: GridLayoutMetrics;
@@ -12,37 +15,25 @@ interface FilterHeaderOverlayProps {
   resolveDisplayText: FilterCellDisplayResolver;
 }
 
-interface FilterHeaderMenuState {
-  col: number;
-  x: number;
-  y: number;
-  columnLabel: string;
-  trigger: HTMLButtonElement | null;
-}
-
 export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
   layout,
   visibleWindow,
   resolveDisplayText,
 }: FilterHeaderOverlayProps) {
-  const activeSheet = useSpreadsheetStore((s) => s.sheets[s.activeSheetId]);
   const { t } = useUiStrings();
   const [menu, setMenu] = useState<FilterHeaderMenuState | null>(null);
   const blanksLabel = t("filterMenu.blanks");
-
-  const filterHeaderModel = useMemo(
-    () => useSpreadsheetStore.getState().getFilterHeaderModel(
-      visibleWindow.colStart,
-      visibleWindow.colEnd,
-      resolveDisplayText,
-    ),
-    [
-      activeSheet,
-      resolveDisplayText,
-      visibleWindow.colEnd,
-      visibleWindow.colStart,
-    ],
-  );
+  const {
+    filterHeaderModel,
+    menuModel,
+    filterMenuActions,
+  } = useFilterHeaderOverlayModel({
+    colStart: visibleWindow.colStart,
+    colEnd: visibleWindow.colEnd,
+    resolveDisplayText,
+    blanksLabel,
+    menu,
+  });
   const filterBounds = filterHeaderModel?.bounds ?? null;
 
   useEffect(() => {
@@ -84,17 +75,6 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
       }];
     });
   }, [filterHeaderModel, layout]);
-
-  const menuModel = useMemo(
-    () => menu
-      ? useSpreadsheetStore.getState().getFilterHeaderMenuModel(
-          menu.col,
-          resolveDisplayText,
-          blanksLabel,
-        )
-      : null,
-    [activeSheet, blanksLabel, menu, resolveDisplayText],
-  );
 
   if (!filterHeaderModel) {
     return null;
@@ -165,19 +145,7 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
           columnValueType={menuModel?.columnValueType ?? "text"}
           activeCriterion={menuModel?.activeCriterion}
           activeSort={menuModel?.activeSort}
-          onSortAscending={() => useSpreadsheetStore.getState().sortFilterRangeByColumn(menu.col, "asc")}
-          onSortDescending={() => useSpreadsheetStore.getState().sortFilterRangeByColumn(menu.col, "desc")}
-          onSortByColor={(target, color) => useSpreadsheetStore.getState().sortFilterRangeByColor(menu.col, target, color)}
-          onApplyCriterion={(criterion) => {
-            if (criterion) {
-              useSpreadsheetStore.getState().setFilterColumnCriterion(menu.col, criterion);
-            } else {
-              useSpreadsheetStore.getState().clearFilterColumn(menu.col);
-            }
-          }}
-          onClearFilter={() => {
-            useSpreadsheetStore.getState().clearFilterColumn(menu.col);
-          }}
+          {...filterMenuActions}
           onClose={() => setMenu(null)}
           onReturnFocus={() => menu.trigger?.focus()}
         />
