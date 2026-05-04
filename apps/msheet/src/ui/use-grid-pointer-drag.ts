@@ -5,8 +5,8 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import type { CellCoord } from "./spreadsheet-ui-session";
+import { useGridInteractionStoreBridge } from "./use-grid-interaction-store-bridge";
 
 type GetCellFromPoint = (
   clientX: number,
@@ -20,7 +20,12 @@ interface UseGridPointerDragOptions {
   onCloseContextMenu: () => void;
 }
 
-function restoreEditorFocus(target: Element | null) {
+type GetEditorSelectionRange = () => { end: number; start: number };
+
+function restoreEditorFocus(
+  target: Element | null,
+  getEditorSelectionRange: GetEditorSelectionRange,
+) {
   if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
     return;
   }
@@ -30,8 +35,8 @@ function restoreEditorFocus(target: Element | null) {
     target.focus();
 
     if (typeof target.setSelectionRange === "function") {
-      const { editorSelectionStart, editorSelectionEnd } = useSpreadsheetStore.getState();
-      target.setSelectionRange(editorSelectionStart, editorSelectionEnd);
+      const { end, start } = getEditorSelectionRange();
+      target.setSelectionRange(start, end);
     }
   });
 }
@@ -56,6 +61,7 @@ export function useGridPointerDrag({
   const dragCaptureTarget = useRef<HTMLDivElement | null>(null);
   const isDragging = useRef(false);
   const activePointerId = useRef<number | null>(null);
+  const gridInteraction = useGridInteractionStoreBridge();
 
   const updatePointerDrag = useCallback((clientX: number, clientY: number, clampToGrid: boolean) => {
     if (!isDragging.current) return;
@@ -63,8 +69,8 @@ export function useGridPointerDrag({
     const coord = getCellFromPoint(clientX, clientY, clampToGrid);
     if (!coord) return;
 
-    useSpreadsheetStore.getState().pointerMoveToCell(coord);
-  }, [getCellFromPoint]);
+    gridInteraction.pointerMoveToCell(coord);
+  }, [getCellFromPoint, gridInteraction]);
 
   const stopPointerDrag = useCallback((clientX?: number, clientY?: number) => {
     if (!isDragging.current) return;
@@ -73,9 +79,9 @@ export function useGridPointerDrag({
       updatePointerDrag(clientX, clientY, true);
     }
 
-    useSpreadsheetStore.getState().pointerUp();
+    gridInteraction.pointerUp();
     isDragging.current = false;
-  }, [updatePointerDrag]);
+  }, [gridInteraction, updatePointerDrag]);
 
   const onPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -93,21 +99,23 @@ export function useGridPointerDrag({
         event.currentTarget.setPointerCapture(event.pointerId);
       }
 
-      const state = useSpreadsheetStore.getState();
-      const activeEditor = state.isFormulaMode() ? document.activeElement : null;
-      state.pointerDownOnCell(coord, event.shiftKey, event.metaKey || event.ctrlKey);
+      const activeEditor = gridInteraction.isFormulaMode() ? document.activeElement : null;
+      const shouldRestoreEditorFocus = gridInteraction.pointerDownOnCell(
+        coord,
+        event.shiftKey,
+        event.metaKey || event.ctrlKey,
+      );
 
-      const nextState = useSpreadsheetStore.getState();
-      if (nextState.pointerMode === "formulaRef") {
+      if (shouldRestoreEditorFocus) {
         event.stopPropagation();
-        restoreEditorFocus(activeEditor);
+        restoreEditorFocus(activeEditor, gridInteraction.getEditorSelectionRange);
       } else {
         gridRef.current?.focus();
       }
 
       isDragging.current = true;
     },
-    [getCellFromPoint, gridRef, onCloseContextMenu],
+    [getCellFromPoint, gridInteraction, gridRef, onCloseContextMenu],
   );
 
   useEffect(() => {

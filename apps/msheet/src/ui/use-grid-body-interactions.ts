@@ -1,12 +1,7 @@
 import { useCallback, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
-import { isGridCellSelected } from "../store/grid-read-model";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import type { GridContextMenuKind } from "./GridContextMenu";
-import type { CellCoord, SelectionState } from "./spreadsheet-ui-session";
-import {
-  isWholeColumnSelected,
-  isWholeRowSelected,
-} from "./use-grid-header-interactions";
+import type { CellCoord } from "./spreadsheet-ui-session";
+import { useGridInteractionStoreBridge } from "./use-grid-interaction-store-bridge";
 
 type GetCellFromPoint = (
   clientX: number,
@@ -29,26 +24,6 @@ interface UseGridBodyInteractionsOptions {
   onOpenContextMenu: (state: GridContextMenuState) => void;
 }
 
-function getCellContextMenuKind(
-  selection: SelectionState,
-  coord: CellCoord,
-  rows: number,
-  cols: number,
-): GridContextMenuKind {
-  const wholeRowSelected = isWholeRowSelected(selection, coord.row, cols);
-  const wholeColumnSelected = isWholeColumnSelected(selection, coord.col, rows);
-
-  if (wholeRowSelected && !wholeColumnSelected) {
-    return "row";
-  }
-
-  if (wholeColumnSelected && !wholeRowSelected) {
-    return "column";
-  }
-
-  return "cell";
-}
-
 export function useGridBodyInteractions({
   gridRef,
   rows,
@@ -60,36 +35,29 @@ export function useGridBodyInteractions({
   onDoubleClick: (event: ReactMouseEvent<HTMLDivElement>) => void;
   onContextMenu: (event: ReactMouseEvent<HTMLDivElement>) => void;
 } {
+  const gridInteraction = useGridInteractionStoreBridge();
+
   const onDoubleClick = useCallback(
     (event: ReactMouseEvent<HTMLDivElement>) => {
       onCloseContextMenu();
       const coord = getCellFromPoint(event.clientX, event.clientY);
       if (!coord) return;
-      useSpreadsheetStore.getState().doubleClickCell(coord);
+      gridInteraction.doubleClickCell(coord);
     },
-    [getCellFromPoint, onCloseContextMenu],
+    [getCellFromPoint, gridInteraction, onCloseContextMenu],
   );
 
   const onContextMenu = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
-    const state = useSpreadsheetStore.getState();
-    if (state.editingCell || state.isFormulaMode()) {
-      return;
-    }
-
     const coord = getCellFromPoint(event.clientX, event.clientY);
     if (!coord) return;
 
+    const kind = gridInteraction.prepareCellContextMenu(coord, rows, cols);
+    if (!kind) return;
+
     event.preventDefault();
-    const kind = getCellContextMenuKind(state.selection, coord, rows, cols);
-
-    if (!isGridCellSelected(coord.row, coord.col)) {
-      state.setActiveCell(coord);
-    }
-
-    state.focusGrid();
     gridRef.current?.focus();
     onOpenContextMenu({ x: event.clientX, y: event.clientY, kind });
-  }, [cols, getCellFromPoint, gridRef, onOpenContextMenu, rows]);
+  }, [cols, getCellFromPoint, gridInteraction, gridRef, onOpenContextMenu, rows]);
 
   return {
     onDoubleClick,
