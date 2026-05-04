@@ -363,7 +363,10 @@ const appUiFacadeRules = [
     files: [
       "apps/msheet/src/ui/ColorPickerButton.tsx",
       "apps/msheet/src/ui/ColumnHeader.tsx",
+      "apps/msheet/src/ui/BorderOverlay.tsx",
+      "apps/msheet/src/ui/CellRenderer.tsx",
       "apps/msheet/src/ui/FilterHeaderOverlay.tsx",
+      "apps/msheet/src/ui/FillHandleOverlay.tsx",
       "apps/msheet/src/ui/FormulaAutocompleteMenu.tsx",
       "apps/msheet/src/ui/FormulaSignatureHelp.tsx",
       "apps/msheet/src/ui/GridContextMenu.tsx",

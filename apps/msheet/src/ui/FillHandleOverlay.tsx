@@ -3,7 +3,7 @@ import {
   type AutofillPlan,
   type RectBounds,
   type SelectionState,
-} from "@msheet/session";
+} from "./spreadsheet-ui-session";
 import {
   getBoundsLayoutRect,
   getBoundsSideLayoutRect,

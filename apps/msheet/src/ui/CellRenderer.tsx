@@ -10,7 +10,7 @@ import {
   formatCellDisplay,
   getCellDisplayTextColor,
   type CellData,
-} from "@msheet/session";
+} from "./spreadsheet-ui-session";
 import {
   getCellOverflowWrap,
   getCellFontFamily,

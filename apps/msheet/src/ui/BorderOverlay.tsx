@@ -12,7 +12,7 @@ import {
   type BorderStyle,
   type CellCoord,
   type MergeRegion,
-} from "@msheet/session";
+} from "./spreadsheet-ui-session";
 import {
   getBorderEdgeLayoutRect,
   type GridLayoutMetrics,
