@@ -1,19 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { type SetStateAction, useEffect, useMemo, useState } from "react";
 import {
   type CellFormat,
-  type CellWrapStyle,
   type ConditionalFormatRule,
 } from "./spreadsheet-ui-session";
 import { parseConditionalFormatRangeText } from "../store/conditional-format-helpers";
 import {
-  DEFAULT_COLOR_SCALE_MAX_COLOR,
-  DEFAULT_COLOR_SCALE_MID_COLOR,
-  DEFAULT_COLOR_SCALE_MIN_COLOR,
-  DEFAULT_DATA_BAR_AXIS_COLOR,
-  DEFAULT_DATA_BAR_COLOR,
-  DEFAULT_DATA_BAR_NEGATIVE_COLOR,
-  DEFAULT_FILL_COLOR,
-  DEFAULT_TEXT_COLOR,
   dateInputValueFromDate,
   hasExplicitFalseTextStyle,
   hasPreservedRegularStyleOutput,
@@ -41,6 +32,7 @@ import {
   type ConditionalFormatRuleDraftValues,
 } from "./conditional-format-rule-draft";
 import { hydrateConditionalFormatRuleForm } from "./conditional-format-rule-form-hydration";
+import { createDefaultConditionalFormatRuleFormValues } from "./conditional-format-rule-form-state";
 import type {
   ConditionalFormatRuleFormActions,
   ConditionalFormatRuleFormDerived,
@@ -67,44 +59,44 @@ export function useConditionalFormatRuleForm({
   getCurrentSelectionRangeText,
   rangeSeparator,
 }: UseConditionalFormatRuleFormOptions) {
-  const [operator, setOperator] = useState<ConditionalFormatConditionOption>("greaterThan");
-  const [threshold, setThreshold] = useState("0");
-  const [threshold2, setThreshold2] = useState("0");
-  const [textValue, setTextValue] = useState("");
-  const [formulaValue, setFormulaValue] = useState("=");
-  const [dateValue, setDateValue] = useState(() => dateInputValueFromDate(new Date()));
-  const [fillColor, setFillColor] = useState<string | undefined>(DEFAULT_FILL_COLOR);
-  const [textColor, setTextColor] = useState<string | undefined>(DEFAULT_TEXT_COLOR);
-  const [styleBold, setStyleBold] = useState(false);
-  const [styleItalic, setStyleItalic] = useState(false);
-  const [styleUnderline, setStyleUnderline] = useState(false);
-  const [styleStrikethrough, setStyleStrikethrough] = useState(false);
-  const [fontFamily, setFontFamily] = useState<string | undefined>(undefined);
-  const [fontSize, setFontSize] = useState<number | undefined>(undefined);
-  const [wrapStyle, setWrapStyle] = useState<CellWrapStyle | undefined>(undefined);
-  const [displayFormat, setDisplayFormat] = useState<string | undefined>(undefined);
-  const [horizontalAlign, setHorizontalAlign] = useState<CellFormat["align"] | undefined>(undefined);
-  const [verticalAlign, setVerticalAlign] = useState<CellFormat["verticalAlign"] | undefined>(undefined);
-  const [stopIfTrue, setStopIfTrue] = useState(false);
-  const [minColor, setMinColor] = useState(DEFAULT_COLOR_SCALE_MIN_COLOR);
-  const [midColor, setMidColor] = useState(DEFAULT_COLOR_SCALE_MID_COLOR);
-  const [maxColor, setMaxColor] = useState(DEFAULT_COLOR_SCALE_MAX_COLOR);
-  const [dataBarColor, setDataBarColor] = useState(DEFAULT_DATA_BAR_COLOR);
-  const [dataBarNegativeColor, setDataBarNegativeColor] = useState(DEFAULT_DATA_BAR_NEGATIVE_COLOR);
-  const [dataBarAxisColor, setDataBarAxisColor] = useState(DEFAULT_DATA_BAR_AXIS_COLOR);
-  const [dataBarShowValue, setDataBarShowValue] = useState(true);
-  const [colorScaleStops, setColorScaleStops] = useState<"2" | "3">("2");
-  const [minStopType, setMinStopType] = useState<ColorScaleStopType>("min");
-  const [minStopValue, setMinStopValue] = useState("");
-  const [midStopType, setMidStopType] = useState<ColorScaleStopType>("mid");
-  const [midStopValue, setMidStopValue] = useState("");
-  const [maxStopType, setMaxStopType] = useState<ColorScaleStopType>("max");
-  const [maxStopValue, setMaxStopValue] = useState("");
-  const [rankedValue, setRankedValue] = useState("10");
-  const [rankedMode, setRankedMode] = useState<"count" | "percent">("count");
-  const [rangeText, setRangeText] = useState(getCurrentSelectionRangeText);
+  const [formFieldValues, setFormFieldValues] = useState<ConditionalFormatRuleFormFieldValues>(() => (
+    createDefaultConditionalFormatRuleFormValues({
+      dateValue: dateInputValueFromDate(new Date()),
+      rangeText: getCurrentSelectionRangeText(),
+    })
+  ));
   const [formMode, setFormMode] = useState<ConditionalFormatFormMode>(null);
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
+  const {
+    colorScaleStops,
+    dateValue,
+    displayFormat,
+    fillColor,
+    fontFamily,
+    fontSize,
+    formulaValue,
+    horizontalAlign,
+    maxStopType,
+    maxStopValue,
+    midStopType,
+    midStopValue,
+    minStopType,
+    minStopValue,
+    operator,
+    rangeText,
+    rankedMode,
+    rankedValue,
+    styleBold,
+    styleItalic,
+    styleStrikethrough,
+    styleUnderline,
+    textColor,
+    textValue,
+    threshold,
+    threshold2,
+    verticalAlign,
+    wrapStyle,
+  } = formFieldValues;
 
   const editingRule = formMode === "edit" && editingRuleId
     ? allRules.find((rule) => rule.id === editingRuleId)
@@ -211,44 +203,66 @@ export function useConditionalFormatRuleForm({
     }
   }, [editingRule, editingRuleId, formMode]);
 
+  const setFormFieldValue = <K extends keyof ConditionalFormatRuleFormFieldValues>(
+    key: K,
+    value: SetStateAction<ConditionalFormatRuleFormFieldValues[K]>,
+  ) => {
+    setFormFieldValues((current) => {
+      const nextValue = typeof value === "function"
+        ? (value as (currentValue: ConditionalFormatRuleFormFieldValues[K]) => ConditionalFormatRuleFormFieldValues[K])(
+            current[key],
+          )
+        : value;
+      return { ...current, [key]: nextValue };
+    });
+  };
+  const setColorScaleStops = (value: SetStateAction<"2" | "3">) => {
+    setFormFieldValue("colorScaleStops", value);
+  };
+  const setDataBarAxisColor = (value: string) => setFormFieldValue("dataBarAxisColor", value);
+  const setDataBarColor = (value: string) => setFormFieldValue("dataBarColor", value);
+  const setDataBarNegativeColor = (value: string) => setFormFieldValue("dataBarNegativeColor", value);
+  const setDataBarShowValue = (value: boolean) => setFormFieldValue("dataBarShowValue", value);
+  const setDateValue = (value: string) => setFormFieldValue("dateValue", value);
+  const setDisplayFormat = (value: string | undefined) => setFormFieldValue("displayFormat", value);
+  const setFillColor = (value: string | undefined) => setFormFieldValue("fillColor", value);
+  const setFontFamily = (value: string | undefined) => setFormFieldValue("fontFamily", value);
+  const setFontSize = (value: number | undefined) => setFormFieldValue("fontSize", value);
+  const setFormulaValue = (value: string) => setFormFieldValue("formulaValue", value);
+  const setMaxColor = (value: string) => setFormFieldValue("maxColor", value);
+  const setMaxStopType = (value: ColorScaleStopType) => setFormFieldValue("maxStopType", value);
+  const setMaxStopValue = (value: SetStateAction<string>) => setFormFieldValue("maxStopValue", value);
+  const setMidColor = (value: string) => setFormFieldValue("midColor", value);
+  const setMidStopType = (value: ColorScaleStopType) => setFormFieldValue("midStopType", value);
+  const setMidStopValue = (value: SetStateAction<string>) => setFormFieldValue("midStopValue", value);
+  const setMinColor = (value: string) => setFormFieldValue("minColor", value);
+  const setMinStopType = (value: ColorScaleStopType) => setFormFieldValue("minStopType", value);
+  const setMinStopValue = (value: SetStateAction<string>) => setFormFieldValue("minStopValue", value);
+  const setOperator = (value: ConditionalFormatConditionOption) => setFormFieldValue("operator", value);
+  const setRangeText = (value: string) => setFormFieldValue("rangeText", value);
+  const setRankedMode = (value: "count" | "percent") => setFormFieldValue("rankedMode", value);
+  const setRankedValue = (value: string) => setFormFieldValue("rankedValue", value);
+  const setStopIfTrue = (value: boolean) => setFormFieldValue("stopIfTrue", value);
+  const setStyleBold = (value: SetStateAction<boolean>) => setFormFieldValue("styleBold", value);
+  const setStyleItalic = (value: SetStateAction<boolean>) => setFormFieldValue("styleItalic", value);
+  const setStyleStrikethrough = (value: SetStateAction<boolean>) => {
+    setFormFieldValue("styleStrikethrough", value);
+  };
+  const setStyleUnderline = (value: SetStateAction<boolean>) => setFormFieldValue("styleUnderline", value);
+  const setTextColor = (value: string | undefined) => setFormFieldValue("textColor", value);
+  const setTextValue = (value: string) => setFormFieldValue("textValue", value);
+  const setThreshold = (value: string) => setFormFieldValue("threshold", value);
+  const setThreshold2 = (value: string) => setFormFieldValue("threshold2", value);
+  const setWrapStyle = (value: ConditionalFormatRuleFormFieldValues["wrapStyle"]) => {
+    setFormFieldValue("wrapStyle", value);
+  };
+
   const resetFormFields = () => {
     setEditingRuleId(null);
-    setOperator("greaterThan");
-    setThreshold("0");
-    setThreshold2("0");
-    setTextValue("");
-    setFormulaValue("=");
-    setDateValue(dateInputValueFromDate(new Date()));
-    setRangeText(getCurrentSelectionRangeText());
-    setFillColor(DEFAULT_FILL_COLOR);
-    setTextColor(DEFAULT_TEXT_COLOR);
-    setStyleBold(false);
-    setStyleItalic(false);
-    setStyleUnderline(false);
-    setStyleStrikethrough(false);
-    setFontFamily(undefined);
-    setFontSize(undefined);
-    setWrapStyle(undefined);
-    setDisplayFormat(undefined);
-    setHorizontalAlign(undefined);
-    setVerticalAlign(undefined);
-    setStopIfTrue(false);
-    setMinColor(DEFAULT_COLOR_SCALE_MIN_COLOR);
-    setMidColor(DEFAULT_COLOR_SCALE_MID_COLOR);
-    setMaxColor(DEFAULT_COLOR_SCALE_MAX_COLOR);
-    setDataBarColor(DEFAULT_DATA_BAR_COLOR);
-    setDataBarNegativeColor(DEFAULT_DATA_BAR_NEGATIVE_COLOR);
-    setDataBarAxisColor(DEFAULT_DATA_BAR_AXIS_COLOR);
-    setDataBarShowValue(true);
-    setColorScaleStops("2");
-    setMinStopType("min");
-    setMinStopValue("");
-    setMidStopType("mid");
-    setMidStopValue("");
-    setMaxStopType("max");
-    setMaxStopValue("");
-    setRankedValue("10");
-    setRankedMode("count");
+    setFormFieldValues(createDefaultConditionalFormatRuleFormValues({
+      dateValue: dateInputValueFromDate(new Date()),
+      rangeText: getCurrentSelectionRangeText(),
+    }));
   };
 
   const getReferenceTargetValue = (target: ConditionalFormatReferenceTarget): string => {
@@ -355,99 +369,27 @@ export function useConditionalFormatRuleForm({
   };
 
   const toggleHorizontalAlign = (nextAlign: NonNullable<CellFormat["align"]>) => {
-    setHorizontalAlign((current) => (current === nextAlign ? undefined : nextAlign));
+    setFormFieldValues((current) => ({
+      ...current,
+      horizontalAlign: current.horizontalAlign === nextAlign ? undefined : nextAlign,
+    }));
   };
 
   const toggleVerticalAlign = (nextAlign: NonNullable<CellFormat["verticalAlign"]>) => {
-    setVerticalAlign((current) => (current === nextAlign ? undefined : nextAlign));
-  };
-
-  const applyFormFieldValues = (values: ConditionalFormatRuleFormFieldValues) => {
-    setColorScaleStops(values.colorScaleStops);
-    setDataBarAxisColor(values.dataBarAxisColor);
-    setDataBarColor(values.dataBarColor);
-    setDataBarNegativeColor(values.dataBarNegativeColor);
-    setDataBarShowValue(values.dataBarShowValue);
-    setDateValue(values.dateValue);
-    setDisplayFormat(values.displayFormat);
-    setFillColor(values.fillColor);
-    setFontFamily(values.fontFamily);
-    setFontSize(values.fontSize);
-    setFormulaValue(values.formulaValue);
-    setHorizontalAlign(values.horizontalAlign);
-    setMaxColor(values.maxColor);
-    setMaxStopType(values.maxStopType);
-    setMaxStopValue(values.maxStopValue);
-    setMidColor(values.midColor);
-    setMidStopType(values.midStopType);
-    setMidStopValue(values.midStopValue);
-    setMinColor(values.minColor);
-    setMinStopType(values.minStopType);
-    setMinStopValue(values.minStopValue);
-    setOperator(values.operator);
-    setRangeText(values.rangeText);
-    setRankedMode(values.rankedMode);
-    setRankedValue(values.rankedValue);
-    setStopIfTrue(values.stopIfTrue);
-    setStyleBold(values.styleBold);
-    setStyleItalic(values.styleItalic);
-    setStyleStrikethrough(values.styleStrikethrough);
-    setStyleUnderline(values.styleUnderline);
-    setTextColor(values.textColor);
-    setTextValue(values.textValue);
-    setThreshold(values.threshold);
-    setThreshold2(values.threshold2);
-    setVerticalAlign(values.verticalAlign);
-    setWrapStyle(values.wrapStyle);
+    setFormFieldValues((current) => ({
+      ...current,
+      verticalAlign: current.verticalAlign === nextAlign ? undefined : nextAlign,
+    }));
   };
 
   const beginEdit = (rule: ConditionalFormatRule) => {
     setFormMode("edit");
     setEditingRuleId(rule.id);
-    applyFormFieldValues(hydrateConditionalFormatRuleForm({
+    setFormFieldValues(hydrateConditionalFormatRuleForm({
       fallbackDateValue: dateInputValueFromDate(new Date()),
       rangeSeparator,
       rule,
     }));
-  };
-
-  const formFieldValues: ConditionalFormatRuleFormFieldValues = {
-    colorScaleStops,
-    dataBarAxisColor,
-    dataBarColor,
-    dataBarNegativeColor,
-    dataBarShowValue,
-    dateValue,
-    displayFormat,
-    fillColor,
-    fontFamily,
-    fontSize,
-    formulaValue,
-    horizontalAlign,
-    maxColor,
-    maxStopType,
-    maxStopValue,
-    midColor,
-    midStopType,
-    midStopValue,
-    minColor,
-    minStopType,
-    minStopValue,
-    operator,
-    rangeText,
-    rankedMode,
-    rankedValue,
-    stopIfTrue,
-    styleBold,
-    styleItalic,
-    styleStrikethrough,
-    styleUnderline,
-    textColor,
-    textValue,
-    threshold,
-    threshold2,
-    verticalAlign,
-    wrapStyle,
   };
   const formFieldValidation: ConditionalFormatRuleFormValidation = {
     dateValueErrorVisible,

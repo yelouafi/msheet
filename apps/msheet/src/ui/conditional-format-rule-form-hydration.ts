@@ -1,10 +1,7 @@
 import type { ConditionalFormatRule } from "./spreadsheet-ui-session";
 import {
-  DEFAULT_COLOR_SCALE_MAX_COLOR,
   DEFAULT_COLOR_SCALE_MID_COLOR,
-  DEFAULT_COLOR_SCALE_MIN_COLOR,
   DEFAULT_DATA_BAR_AXIS_COLOR,
-  DEFAULT_DATA_BAR_COLOR,
   DEFAULT_DATA_BAR_NEGATIVE_COLOR,
   formatColorScaleStopValue,
   formatDateOperandForInput,
@@ -16,6 +13,7 @@ import {
   mapTextOperatorToConditionOption,
 } from "./conditional-format-panel-model";
 import type { ConditionalFormatRuleDraftValues } from "./conditional-format-rule-draft";
+import { createDefaultConditionalFormatRuleFormValues } from "./conditional-format-rule-form-state";
 
 interface HydrateConditionalFormatRuleFormArgs {
   fallbackDateValue: string;
@@ -33,40 +31,21 @@ export function hydrateConditionalFormatRuleForm({
     ? rule.format
     : undefined;
   const values: ConditionalFormatRuleDraftValues = {
-    colorScaleStops: "2",
-    dataBarAxisColor: DEFAULT_DATA_BAR_AXIS_COLOR,
-    dataBarColor: DEFAULT_DATA_BAR_COLOR,
-    dataBarNegativeColor: DEFAULT_DATA_BAR_NEGATIVE_COLOR,
-    dataBarShowValue: true,
-    dateValue: fallbackDateValue,
-    displayFormat: regularFormat?.displayFormat,
+    ...createDefaultConditionalFormatRuleFormValues({
+      dateValue: fallbackDateValue,
+      rangeText: formatRuleRanges(rule, rangeSeparator),
+    }),
     fillColor: rule.format.bgColor,
+    displayFormat: regularFormat?.displayFormat,
     fontFamily: regularFormat?.fontFamily,
     fontSize: regularFormat?.fontSize,
-    formulaValue: "=",
     horizontalAlign: regularFormat?.align,
-    maxColor: DEFAULT_COLOR_SCALE_MAX_COLOR,
-    maxStopType: "max",
-    maxStopValue: "",
-    midColor: DEFAULT_COLOR_SCALE_MID_COLOR,
-    midStopType: "mid",
-    midStopValue: "",
-    minColor: DEFAULT_COLOR_SCALE_MIN_COLOR,
-    minStopType: "min",
-    minStopValue: "",
-    operator: "greaterThan",
-    rangeText: formatRuleRanges(rule, rangeSeparator),
-    rankedMode: "count",
-    rankedValue: "10",
     stopIfTrue: rule.stopIfTrue === true,
     styleBold: rule.format.bold === true,
     styleItalic: rule.format.italic === true,
     styleStrikethrough: rule.format.strikethrough === true,
     styleUnderline: rule.format.underline === true,
     textColor: rule.format.textColor,
-    textValue: "",
-    threshold: "0",
-    threshold2: "0",
     verticalAlign: regularFormat?.verticalAlign,
     wrapStyle: regularFormat?.wrapStyle,
   };
