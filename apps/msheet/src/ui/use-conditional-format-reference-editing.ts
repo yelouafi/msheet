@@ -1,0 +1,248 @@
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FocusEvent,
+} from "react";
+import {
+  type CellCoord,
+  type FormulaReferenceEditState,
+  type SelectionRange,
+} from "./spreadsheet-ui-session";
+import {
+  formatConditionalFormatRanges,
+  formatConditionalFormulaReferenceRanges,
+  getConditionalFormatRangeHighlightRefs,
+  getConditionalFormulaHighlightRefs,
+  startConditionalFormulaReferenceEdit,
+} from "../store/conditional-format-helpers";
+import {
+  isFormulaOperandInput,
+  type ConditionalFormatReferenceTarget,
+} from "./conditional-format-panel-model";
+import type { ConditionalFormatFormMode } from "./use-conditional-format-rule-form";
+import type { useConditionalFormatPanelStoreBridge } from "./use-conditional-format-panel-store-bridge";
+
+type ConditionalFormatInputRefs = ReturnType<typeof getConditionalFormulaHighlightRefs>;
+
+interface UseConditionalFormatReferenceEditingArgs {
+  conditionalFormatStore: ReturnType<typeof useConditionalFormatPanelStoreBridge>;
+  formMode: ConditionalFormatFormMode;
+  getCurrentSelectionRanges: () => SelectionRange[];
+  getReferenceTargetValue: (target: ConditionalFormatReferenceTarget) => string;
+  parsedRanges: SelectionRange[] | null;
+  rangeSeparator: string;
+  referenceValues: Record<ConditionalFormatReferenceTarget, string>;
+  setConditionalFormatInputRefs: (refs: ConditionalFormatInputRefs) => void;
+  setRangeText: (value: string) => void;
+  setReferenceTargetValue: (
+    target: ConditionalFormatReferenceTarget,
+    value: string,
+  ) => void;
+}
+
+export function useConditionalFormatReferenceEditing({
+  conditionalFormatStore,
+  formMode,
+  getCurrentSelectionRanges,
+  getReferenceTargetValue,
+  parsedRanges,
+  rangeSeparator,
+  referenceValues,
+  setConditionalFormatInputRefs,
+  setRangeText,
+  setReferenceTargetValue,
+}: UseConditionalFormatReferenceEditingArgs) {
+  const [activeReferenceTarget, setActiveReferenceTarget] =
+    useState<ConditionalFormatReferenceTarget | null>(null);
+  const inputRefs = useRef<Partial<Record<ConditionalFormatReferenceTarget, HTMLInputElement>>>({});
+  const inputSelectionRef = useRef<Partial<Record<
+    ConditionalFormatReferenceTarget,
+    { start: number; end: number }
+  >>>({});
+  const selectionCaptureBaselineRef = useRef<SelectionRange[] | null>(null);
+  const formulaReferenceEditRef = useRef<{
+    target: ConditionalFormatReferenceTarget;
+    state: FormulaReferenceEditState;
+  } | null>(null);
+  const referenceEditingSheetIdRef = useRef(conditionalFormatStore.getActiveSheetId());
+
+  const rememberInputSelection = (
+    target: ConditionalFormatReferenceTarget,
+    input: HTMLInputElement,
+  ) => {
+    inputSelectionRef.current[target] = {
+      start: input.selectionStart ?? input.value.length,
+      end: input.selectionEnd ?? input.value.length,
+    };
+  };
+
+  const focusReferenceTarget = (
+    target: ConditionalFormatReferenceTarget,
+    event: FocusEvent<HTMLInputElement>,
+  ) => {
+    if (activeReferenceTarget !== target) {
+      formulaReferenceEditRef.current = null;
+    }
+    referenceEditingSheetIdRef.current = conditionalFormatStore.getActiveSheetId();
+    setActiveReferenceTarget(target);
+    selectionCaptureBaselineRef.current = getCurrentSelectionRanges();
+    rememberInputSelection(target, event.currentTarget);
+  };
+
+  const registerReferenceInput = (target: ConditionalFormatReferenceTarget) =>
+    (node: HTMLInputElement | null) => {
+      if (node) {
+        inputRefs.current[target] = node;
+      } else {
+        delete inputRefs.current[target];
+      }
+    };
+
+  const handleReferenceInputActivity = (target: ConditionalFormatReferenceTarget) =>
+    (event: { currentTarget: HTMLInputElement }) => {
+      rememberInputSelection(target, event.currentTarget);
+    };
+
+  const handleReferenceInputChange = (
+    target: ConditionalFormatReferenceTarget,
+    setter: (value: string) => void,
+  ) => (event: { currentTarget: HTMLInputElement }) => {
+    formulaReferenceEditRef.current = null;
+    setter(event.currentTarget.value);
+    rememberInputSelection(target, event.currentTarget);
+  };
+
+  const restoreReferenceInputFocus = (
+    target: ConditionalFormatReferenceTarget,
+    cursor: number,
+  ) => {
+    window.requestAnimationFrame(() => {
+      const input = inputRefs.current[target];
+      if (!input) return;
+      input.focus();
+      input.setSelectionRange(cursor, cursor);
+      rememberInputSelection(target, input);
+    });
+  };
+
+  const insertReferenceIntoFormulaTarget = (
+    target: ConditionalFormatReferenceTarget,
+    label: string,
+    referenceAnchor: CellCoord,
+    referenceCurrent: CellCoord,
+    referenceSheetId: string,
+  ) => {
+    const currentValue = getReferenceTargetValue(target);
+    const activeState = formulaReferenceEditRef.current?.target === target
+      ? formulaReferenceEditRef.current.state
+      : null;
+    const storedSelection = inputSelectionRef.current[target] ?? {
+      start: currentValue.length,
+      end: currentValue.length,
+    };
+    const edit = startConditionalFormulaReferenceEdit({
+      value: currentValue,
+      label,
+      selectionStart: storedSelection.start,
+      selectionEnd: storedSelection.end,
+      target: referenceAnchor,
+      current: referenceCurrent,
+      sheetId: referenceSheetId,
+      activeState,
+      replaceNonFormulaValue: target !== "formulaValue" && !isFormulaOperandInput(currentValue),
+    });
+
+    formulaReferenceEditRef.current = {
+      target,
+      state: edit.referenceState,
+    };
+    setReferenceTargetValue(target, edit.value);
+    restoreReferenceInputFocus(target, edit.cursor);
+  };
+
+  const referenceInputClass = (
+    target: ConditionalFormatReferenceTarget,
+    baseClassName: string,
+    options: { invalid?: boolean } = {},
+  ) => {
+    const borderClass = options.invalid
+      ? "border-red-400"
+      : activeReferenceTarget === target
+        ? "border-blue-500 ring-2 ring-blue-100"
+        : "border-gray-300";
+    return `${baseClassName} ${borderClass}`;
+  };
+
+  const clearReferenceTarget = () => {
+    setActiveReferenceTarget(null);
+    selectionCaptureBaselineRef.current = null;
+    formulaReferenceEditRef.current = null;
+  };
+
+  const activeInputRefs = useMemo(() => {
+    if (!formMode || !activeReferenceTarget) return [];
+
+    if (activeReferenceTarget === "applyRange") {
+      return getConditionalFormatRangeHighlightRefs(parsedRanges);
+    }
+
+    return getConditionalFormulaHighlightRefs(getReferenceTargetValue(activeReferenceTarget));
+  }, [
+    activeReferenceTarget,
+    formMode,
+    getReferenceTargetValue,
+    parsedRanges,
+    referenceValues,
+  ]);
+
+  useEffect(() => {
+    setConditionalFormatInputRefs(activeInputRefs);
+  }, [activeInputRefs, setConditionalFormatInputRefs]);
+
+  useEffect(() => () => {
+    setConditionalFormatInputRefs([]);
+  }, [setConditionalFormatInputRefs]);
+
+  useEffect(() => {
+    if (!formMode || !activeReferenceTarget) return undefined;
+
+    return conditionalFormatStore.subscribeSelectionRanges((nextRanges, activeSheetId) => {
+      if (selectionCaptureBaselineRef.current === nextRanges) return;
+
+      selectionCaptureBaselineRef.current = nextRanges;
+      const nextRangeText = formatConditionalFormatRanges(nextRanges, rangeSeparator);
+
+      if (activeReferenceTarget === "applyRange") {
+        setRangeText(nextRangeText);
+        return;
+      }
+
+      const referenceRange = nextRanges[0];
+      if (!referenceRange) return;
+      const nextFormulaReferenceText = formatConditionalFormulaReferenceRanges(
+        nextRanges,
+        activeSheetId,
+        rangeSeparator,
+        referenceEditingSheetIdRef.current,
+      );
+      insertReferenceIntoFormulaTarget(
+        activeReferenceTarget,
+        nextFormulaReferenceText,
+        referenceRange.start,
+        referenceRange.end,
+        activeSheetId,
+      );
+    });
+  });
+
+  return {
+    clearReferenceTarget,
+    focusReferenceTarget,
+    handleReferenceInputActivity,
+    handleReferenceInputChange,
+    referenceInputClass,
+    registerReferenceInput,
+  };
+}
