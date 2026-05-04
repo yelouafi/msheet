@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   useFormulaAutocomplete,
   useFormulaSignatureHelp,
@@ -8,6 +8,7 @@ import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { FormulaAutocompleteMenu } from "./FormulaAutocompleteMenu";
 import { FormulaSignatureHelp } from "./FormulaSignatureHelp";
 import type { FormulaAutocompleteMenuPlacement } from "./FormulaAutocompleteMenu";
+import { useFormulaBarKeyboardHandlers } from "./use-formula-bar-keyboard-handlers";
 
 const FORMULA_BAR_HEIGHT = 28;
 
@@ -46,9 +47,17 @@ export function FormulaBar() {
   const [autocompletePlacement, setAutocompletePlacement] = useState<FormulaAutocompleteMenuPlacement | null>(null);
   const [isNameBoxFocused, setIsNameBoxFocused] = useState(false);
   const [isNameBoxInvalid, setIsNameBoxInvalid] = useState(false);
-  const [nameBoxValue, setNameBoxValue] = useState(() =>
-    useSpreadsheetStore.getState().getSelectionNameBoxLabel(),
-  );
+  const [nameBoxValue, setNameBoxValue] = useState(nameBoxDisplay);
+  const markHandledEditorKey = useCallback(() => {
+    skipNextSelectionSync.current = true;
+  }, []);
+  const markUnhandledEditorKey = useCallback(() => {
+    skipNextSelectionSync.current = false;
+  }, []);
+  const formulaBarKeyboardHandlers = useFormulaBarKeyboardHandlers({
+    onHandledEditorKey: markHandledEditorKey,
+    onUnhandledEditorKey: markUnhandledEditorKey,
+  });
 
   const isCrossSheet = editingCell && editingSheetId && activeSheetId !== editingSheetId;
   const isFormulaBarActive = typeof document !== "undefined" && document.activeElement === inputRef.current;
@@ -241,29 +250,7 @@ export function FormulaBar() {
           onBlur={() => {
             setIsFormulaBarFocused(false);
           }}
-          onKeyDown={(e) => {
-            const store = useSpreadsheetStore.getState();
-            if (store.handleFormulaAutocompleteKey({ key: e.key })) {
-              skipNextSelectionSync.current = true;
-              e.preventDefault();
-              e.stopPropagation();
-              return;
-            }
-            if (store.handleEditorKey({
-              key: e.key,
-              shift: e.shiftKey,
-              meta: e.metaKey,
-              ctrl: e.ctrlKey,
-              alt: e.altKey,
-            }, "formulaBar")) {
-              skipNextSelectionSync.current = true;
-              e.preventDefault();
-              e.stopPropagation();
-              return;
-            }
-
-            skipNextSelectionSync.current = false;
-          }}
+          onKeyDown={formulaBarKeyboardHandlers.onKeyDown}
         />
       </div>
       <FormulaAutocompleteMenu

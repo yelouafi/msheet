@@ -445,6 +445,22 @@ const appUiFacadeRules = [
       "../store/spreadsheet-runtime",
     ],
   },
+  {
+    name: "app UI direct store access boundary",
+    reason: "should keep imperative store reads in focused UI hooks/helpers instead of render components.",
+    files: [
+      "apps/msheet/src/ui/FilterHeaderMenu.tsx",
+      "apps/msheet/src/ui/FilterHeaderOverlay.tsx",
+      "apps/msheet/src/ui/FormulaBar.tsx",
+      "apps/msheet/src/ui/Grid.tsx",
+    ],
+    forbiddenText: [
+      {
+        name: "useSpreadsheetStore.getState()",
+        pattern: /useSpreadsheetStore\s*\.\s*getState\s*\(/,
+      },
+    ],
+  },
 ];
 
 function repoPath(...parts) {
@@ -652,12 +668,20 @@ function checkExplicitFileImportRules(rules, issues) {
       const file = repoPath(relativeFile);
       const source = fs.readFileSync(file, "utf8");
       for (const specifier of extractImports(source)) {
-        for (const forbidden of rule.forbiddenImports) {
+        for (const forbidden of rule.forbiddenImports ?? []) {
           if (matchesSpecifier(specifier, forbidden)) {
             issues.push(
               `${relativeFile} imports "${specifier}", but ${rule.name} ${rule.reason}`,
             );
           }
+        }
+      }
+
+      for (const textRule of rule.forbiddenText ?? []) {
+        if (textRule.pattern.test(source)) {
+          issues.push(
+            `${relativeFile} references ${textRule.name}, but ${rule.name} ${rule.reason}`,
+          );
         }
       }
     }
