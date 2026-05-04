@@ -1,32 +1,33 @@
 import { useMemo } from "react";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import { executeCopyCommand, executeCutCommand, executePasteCommand } from "./clipboard-commands";
 import type { GridContextMenuCommands } from "./GridContextMenu";
+import { useGridCommandStoreBridge } from "./use-grid-command-store-bridge";
 
 export function useGridContextMenuCommands(): GridContextMenuCommands {
+  const commands = useGridCommandStoreBridge();
+
   return useMemo(
     () => ({
-      onClearContent: () => useSpreadsheetStore.getState().clearSelectedCells(),
-      onClearFormatting: () => useSpreadsheetStore.getState().clearSelectedFormatting(),
-      onClearAll: () => useSpreadsheetStore.getState().clearSelectedAll(),
-      onCreateFilter: () => useSpreadsheetStore.getState().createRangeFilterFromSelection(),
-      onFilterByCellValue: () => useSpreadsheetStore.getState().filterBySelectedCellValue(),
-      onClearFilter: () => useSpreadsheetStore.getState().clearRangeFilters(),
-      onCopy: () => executeCopyCommand(useSpreadsheetStore.getState()),
-      onCut: () => executeCutCommand(useSpreadsheetStore.getState()),
-      onPaste: () => executePasteCommand(useSpreadsheetStore.getState()),
-      onPasteSpecial: (mode) => useSpreadsheetStore.getState().pasteSpecial(mode),
-      onHideRows: () => useSpreadsheetStore.getState().hideRows(),
-      onShowHiddenRows: () => useSpreadsheetStore.getState().showHiddenRows(),
-      onInsertRowsAbove: () => useSpreadsheetStore.getState().insertRowsAbove(),
-      onInsertRowsBelow: () => useSpreadsheetStore.getState().insertRowsBelow(),
-      onDeleteRows: () => useSpreadsheetStore.getState().deleteRows(),
-      onHideColumns: () => useSpreadsheetStore.getState().hideColumns(),
-      onShowHiddenColumns: () => useSpreadsheetStore.getState().showHiddenColumns(),
-      onInsertColumnsLeft: () => useSpreadsheetStore.getState().insertColumnsLeft(),
-      onInsertColumnsRight: () => useSpreadsheetStore.getState().insertColumnsRight(),
-      onDeleteColumns: () => useSpreadsheetStore.getState().deleteColumns(),
+      onClearAll: commands.clearSelectedAll,
+      onClearContent: commands.clearSelectedCells,
+      onClearFilter: commands.clearFilter,
+      onClearFormatting: commands.clearSelectedFormatting,
+      onCopy: commands.copy,
+      onCreateFilter: commands.createFilterFromSelection,
+      onCut: commands.cut,
+      onDeleteColumns: commands.deleteColumns,
+      onDeleteRows: commands.deleteRows,
+      onFilterByCellValue: commands.filterBySelectedCellValue,
+      onHideColumns: commands.hideColumns,
+      onHideRows: commands.hideRows,
+      onInsertColumnsLeft: commands.insertColumnsLeft,
+      onInsertColumnsRight: commands.insertColumnsRight,
+      onInsertRowsAbove: commands.insertRowsAbove,
+      onInsertRowsBelow: commands.insertRowsBelow,
+      onPaste: commands.paste,
+      onPasteSpecial: commands.pasteSpecial,
+      onShowHiddenColumns: commands.showHiddenColumns,
+      onShowHiddenRows: commands.showHiddenRows,
     }),
-    [],
+    [commands],
   );
 }

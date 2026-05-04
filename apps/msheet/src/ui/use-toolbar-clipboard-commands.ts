@@ -1,23 +1,24 @@
 import { useCallback } from "react";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import { executeCopyCommand, executeCutCommand, executePasteCommand } from "./clipboard-commands";
+import { useGridCommandStoreBridge } from "./use-grid-command-store-bridge";
 
 export function useToolbarClipboardCommands(): {
   onCopy: () => void;
   onCut: () => void;
   onPaste: () => void;
 } {
+  const commands = useGridCommandStoreBridge();
+
   const onCopy = useCallback(() => {
-    executeCopyCommand(useSpreadsheetStore.getState());
-  }, []);
+    commands.copy();
+  }, [commands]);
 
   const onCut = useCallback(() => {
-    executeCutCommand(useSpreadsheetStore.getState());
-  }, []);
+    commands.cut();
+  }, [commands]);
 
   const onPaste = useCallback(() => {
-    executePasteCommand(useSpreadsheetStore.getState());
-  }, []);
+    commands.paste();
+  }, [commands]);
 
   return { onCopy, onCut, onPaste };
 }
