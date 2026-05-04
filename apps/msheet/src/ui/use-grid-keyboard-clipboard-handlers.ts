@@ -4,23 +4,30 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
 } from "react";
-import { getGridClipboardMimeType } from "../store/grid-read-model";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import type { SpreadsheetClipboardPayload } from "./spreadsheet-ui-session";
+import { useGridKeyboardClipboardStoreBridge } from "./use-grid-keyboard-clipboard-store-bridge";
 
 interface UseGridKeyboardClipboardHandlersOptions {
   gridRef: RefObject<HTMLDivElement | null>;
   onCloseContextMenu: () => void;
 }
 
-function writeClipboardSelection(event: ReactClipboardEvent<HTMLDivElement>): void {
-  const nextState = useSpreadsheetStore.getState();
-  event.clipboardData.setData("text/plain", nextState.copySelectionAsTSV());
+interface ClipboardSelectionData {
+  payload: SpreadsheetClipboardPayload | null;
+  text: string;
+}
 
-  const payload = nextState.getClipboardPayload();
-  if (payload) {
+function writeClipboardSelection(
+  event: ReactClipboardEvent<HTMLDivElement>,
+  selectionData: ClipboardSelectionData,
+  clipboardMimeType: string,
+): void {
+  event.clipboardData.setData("text/plain", selectionData.text);
+
+  if (selectionData.payload) {
     event.clipboardData.setData(
-      getGridClipboardMimeType(),
-      JSON.stringify(payload),
+      clipboardMimeType,
+      JSON.stringify(selectionData.payload),
     );
   }
 }
@@ -34,6 +41,8 @@ export function useGridKeyboardClipboardHandlers({
   onCut: (event: ReactClipboardEvent<HTMLDivElement>) => void;
   onPaste: (event: ReactClipboardEvent<HTMLDivElement>) => void;
 } {
+  const clipboardStore = useGridKeyboardClipboardStoreBridge();
+
   const onKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLDivElement>) => {
       if (gridRef.current && event.target instanceof Node && !gridRef.current.contains(event.target)) {
@@ -41,8 +50,7 @@ export function useGridKeyboardClipboardHandlers({
       }
 
       onCloseContextMenu();
-      const state = useSpreadsheetStore.getState();
-      if (state.handleGridKey({
+      if (clipboardStore.handleGridKey({
         key: event.key,
         shift: event.shiftKey,
         meta: event.metaKey,
@@ -52,55 +60,51 @@ export function useGridKeyboardClipboardHandlers({
         event.preventDefault();
       }
     },
-    [gridRef, onCloseContextMenu],
+    [clipboardStore, gridRef, onCloseContextMenu],
   );
 
   const onCopy = useCallback((event: ReactClipboardEvent<HTMLDivElement>) => {
     onCloseContextMenu();
-    const state = useSpreadsheetStore.getState();
-    if (state.editingCell) return;
+    const selectionData = clipboardStore.copySelectionForClipboard();
+    if (!selectionData) return;
 
-    state.copy();
-    writeClipboardSelection(event);
+    writeClipboardSelection(event, selectionData, clipboardStore.clipboardMimeType);
     event.preventDefault();
-  }, [onCloseContextMenu]);
+  }, [clipboardStore, onCloseContextMenu]);
 
   const onCut = useCallback((event: ReactClipboardEvent<HTMLDivElement>) => {
     onCloseContextMenu();
-    const state = useSpreadsheetStore.getState();
-    if (state.editingCell) return;
+    const selectionData = clipboardStore.cutSelectionForClipboard();
+    if (!selectionData) return;
 
-    state.cut();
-    writeClipboardSelection(event);
+    writeClipboardSelection(event, selectionData, clipboardStore.clipboardMimeType);
     event.preventDefault();
-  }, [onCloseContextMenu]);
+  }, [clipboardStore, onCloseContextMenu]);
 
   const onPaste = useCallback((event: ReactClipboardEvent<HTMLDivElement>) => {
     onCloseContextMenu();
-    const state = useSpreadsheetStore.getState();
-    if (state.editingCell) return;
-
-    const richPayload = event.clipboardData.getData(getGridClipboardMimeType());
+    const richPayload = event.clipboardData.getData(clipboardStore.clipboardMimeType);
     if (richPayload) {
       try {
-        state.pasteClipboardPayload(JSON.parse(richPayload));
-        event.preventDefault();
-        return;
+        if (clipboardStore.pasteFromClipboardPayload(JSON.parse(richPayload))) {
+          event.preventDefault();
+          return;
+        }
       } catch {
         // Fall back to plain text below.
       }
     }
 
     const text = event.clipboardData.getData("text/plain");
-    if (text !== "") {
-      state.pasteText(text);
+    if (text !== "" && clipboardStore.pasteText(text)) {
       event.preventDefault();
       return;
     }
 
-    state.paste();
-    event.preventDefault();
-  }, [onCloseContextMenu]);
+    if (clipboardStore.pasteFromInternalClipboard()) {
+      event.preventDefault();
+    }
+  }, [clipboardStore, onCloseContextMenu]);
 
   return {
     onKeyDown,
