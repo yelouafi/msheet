@@ -1,12 +1,12 @@
 import { useMemo } from "react";
 import { isGridCellSelected } from "../store/grid-read-model";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import type { GridContextMenuKind } from "./GridContextMenu";
-import type { CellCoord, SelectionState } from "./spreadsheet-ui-session";
 import {
   isWholeColumnSelected,
   isWholeRowSelected,
-} from "./use-grid-header-interactions";
+} from "./grid-header-selection";
+import type { GridContextMenuKind } from "./GridContextMenu";
+import type { CellCoord, SelectionState } from "./spreadsheet-ui-session";
 
 interface EditorSelectionRange {
   end: number;
