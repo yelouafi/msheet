@@ -26,7 +26,7 @@ import type {
   WorksheetColorTarget,
   WorksheetFilterCriterion,
   WorksheetFilterSort,
-} from "@msheet/session";
+} from "./spreadsheet-ui-session";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   CheckIcon,
