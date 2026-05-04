@@ -6,23 +6,7 @@ import {
 import { parseConditionalFormatRangeText } from "../store/conditional-format-helpers";
 import {
   dateInputValueFromDate,
-  hasExplicitFalseTextStyle,
-  hasPreservedRegularStyleOutput,
-  isCellValueOperator,
-  isDateOperator,
   isFormulaOperandInput,
-  isFormulaOperator,
-  isRankedValueOperator,
-  isRelativeDateOperator,
-  isTextOperator,
-  isTwoValueOperator,
-  isValidColorScaleStopInput,
-  isValidDateOperandInput,
-  isValidNumberOperandInput,
-  isValidRankedValueInput,
-  isValidTextOperandInput,
-  normalizeConditionalFormulaInputForUi,
-  shouldShowOperandError,
   type ColorScaleStopType,
   type ConditionalFormatConditionOption,
   type ConditionalFormatReferenceTarget,
@@ -31,13 +15,10 @@ import {
   buildConditionalFormatRuleDraft,
   type ConditionalFormatRuleDraftValues,
 } from "./conditional-format-rule-draft";
+import { deriveConditionalFormatRuleFormState } from "./conditional-format-rule-form-derived";
 import { hydrateConditionalFormatRuleForm } from "./conditional-format-rule-form-hydration";
 import { createDefaultConditionalFormatRuleFormValues } from "./conditional-format-rule-form-state";
-import type {
-  ConditionalFormatRuleFormActions,
-  ConditionalFormatRuleFormDerived,
-  ConditionalFormatRuleFormValidation,
-} from "./conditional-format-rule-form-fields";
+import type { ConditionalFormatRuleFormActions } from "./conditional-format-rule-form-fields";
 
 export type ConditionalFormatFormMode = "new" | "edit" | null;
 
@@ -68,34 +49,15 @@ export function useConditionalFormatRuleForm({
   const [formMode, setFormMode] = useState<ConditionalFormatFormMode>(null);
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
   const {
-    colorScaleStops,
     dateValue,
-    displayFormat,
-    fillColor,
-    fontFamily,
-    fontSize,
     formulaValue,
-    horizontalAlign,
-    maxStopType,
     maxStopValue,
-    midStopType,
     midStopValue,
-    minStopType,
     minStopValue,
-    operator,
     rangeText,
-    rankedMode,
-    rankedValue,
-    styleBold,
-    styleItalic,
-    styleStrikethrough,
-    styleUnderline,
-    textColor,
     textValue,
     threshold,
     threshold2,
-    verticalAlign,
-    wrapStyle,
   } = formFieldValues;
 
   const editingRule = formMode === "edit" && editingRuleId
@@ -105,71 +67,21 @@ export function useConditionalFormatRuleForm({
     () => parseConditionalFormatRangeText(rangeText, rangeSeparator),
     [rangeSeparator, rangeText],
   );
-  const needsNumericValue = isCellValueOperator(operator);
-  const needsSecondThreshold = isCellValueOperator(operator) && isTwoValueOperator(operator);
-  const needsTextValue = isTextOperator(operator);
-  const needsFormulaValue = isFormulaOperator(operator);
-  const needsDateValue = isDateOperator(operator) && !isRelativeDateOperator(operator);
-  const needsColorScale = operator === "colorScale";
-  const needsDataBar = operator === "dataBar";
-  const needsRankedValue = isRankedValueOperator(operator);
   const editingRegularFormat = formMode === "edit"
     && editingRule
     && editingRule.condition.type !== "colorScale"
     && editingRule.condition.type !== "dataBar"
     ? editingRule.format
     : undefined;
-  const regularStyleOutputInvalid = !needsColorScale
-    && !needsDataBar
-    && !fillColor
-    && !textColor
-    && !styleBold
-    && !styleItalic
-    && !styleUnderline
-    && !styleStrikethrough
-    && !fontFamily
-    && fontSize === undefined
-    && !wrapStyle
-    && !displayFormat
-    && !horizontalAlign
-    && !verticalAlign
-    && !hasExplicitFalseTextStyle(editingRegularFormat)
-    && !hasPreservedRegularStyleOutput(editingRegularFormat);
-  const rangeInvalid = parsedRanges === null;
-  const thresholdInvalid = needsNumericValue
-    && !isValidNumberOperandInput(threshold);
-  const threshold2Invalid = needsSecondThreshold
-    && !isValidNumberOperandInput(threshold2);
-  const textValueInvalid = needsTextValue
-    && !isValidTextOperandInput(textValue);
-  const formulaValueInvalid = needsFormulaValue
-    && normalizeConditionalFormulaInputForUi(formulaValue) === null;
-  const dateValueInvalid = needsDateValue
-    && !isValidDateOperandInput(dateValue);
-  const rankedValueInvalid = needsRankedValue && !isValidRankedValueInput(rankedValue, rankedMode);
-  const minStopInvalid = (needsColorScale || needsDataBar)
-    && !isValidColorScaleStopInput(minStopType, minStopValue);
-  const midStopInvalid = needsColorScale
-    && colorScaleStops === "3"
-    && !isValidColorScaleStopInput(midStopType, midStopValue);
-  const maxStopInvalid = (needsColorScale || needsDataBar)
-    && !isValidColorScaleStopInput(maxStopType, maxStopValue);
-  const thresholdErrorVisible = shouldShowOperandError(threshold, thresholdInvalid);
-  const threshold2ErrorVisible = shouldShowOperandError(threshold2, threshold2Invalid);
-  const textValueErrorVisible = shouldShowOperandError(textValue, textValueInvalid);
-  const formulaValueErrorVisible = shouldShowOperandError(formulaValue, formulaValueInvalid);
-  const dateValueErrorVisible = shouldShowOperandError(dateValue, dateValueInvalid);
-  const canApply = !thresholdInvalid
-    && !threshold2Invalid
-    && !textValueInvalid
-    && !formulaValueInvalid
-    && !dateValueInvalid
-    && !rankedValueInvalid
-    && !minStopInvalid
-    && !midStopInvalid
-    && !maxStopInvalid
-    && !regularStyleOutputInvalid
-    && !rangeInvalid;
+  const {
+    canApply,
+    derived: formFieldDerived,
+    validation: formFieldValidation,
+  } = deriveConditionalFormatRuleFormState({
+    editingRegularFormat,
+    parsedRanges,
+    values: formFieldValues,
+  });
 
   const referenceValues = useMemo(
     () => ({
@@ -390,28 +302,6 @@ export function useConditionalFormatRuleForm({
       rangeSeparator,
       rule,
     }));
-  };
-  const formFieldValidation: ConditionalFormatRuleFormValidation = {
-    dateValueErrorVisible,
-    formulaValueErrorVisible,
-    maxStopInvalid,
-    midStopInvalid,
-    minStopInvalid,
-    rangeInvalid,
-    regularStyleOutputInvalid,
-    textValueErrorVisible,
-    threshold2ErrorVisible,
-    thresholdErrorVisible,
-  };
-  const formFieldDerived: ConditionalFormatRuleFormDerived = {
-    needsColorScale,
-    needsDataBar,
-    needsDateValue,
-    needsFormulaValue,
-    needsNumericValue,
-    needsRankedValue,
-    needsSecondThreshold,
-    needsTextValue,
   };
   const formFieldActions: ConditionalFormatRuleFormFieldActions = {
     selectColorScaleStopType,
