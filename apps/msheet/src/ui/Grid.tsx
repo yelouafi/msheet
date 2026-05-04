@@ -4,7 +4,6 @@ import {
   createGridCellReadContext,
   getGridAutofillPlan,
   getGridCellReadModel,
-  getGridClipboardMimeType,
   isGridCellSelected,
 } from "../store/grid-read-model";
 import { BorderOverlay } from "./BorderOverlay";
@@ -50,6 +49,7 @@ import {
 } from "./cell-text-layout";
 import { useDocumentFontVersion } from "./use-document-font-version";
 import { useGridContextMenuCommands } from "./use-grid-context-menu-commands";
+import { useGridKeyboardClipboardHandlers } from "./use-grid-keyboard-clipboard-handlers";
 
 const MIN_COL_WIDTH = 30;
 
@@ -273,6 +273,10 @@ export function Grid() {
   const rowKey = useCallback((sheetId: string, row: number) => `${sheetId}:${row}`, []);
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
   const contextMenuCommands = useGridContextMenuCommands();
+  const gridKeyboardClipboardHandlers = useGridKeyboardClipboardHandlers({
+    gridRef,
+    onCloseContextMenu: closeContextMenu,
+  });
   const canStructuralEdit = selection.ranges.length === 1;
   const rowSelectionBounds = useMemo(
     () => getWholeRowSelectionBounds(selection, cols),
@@ -1141,96 +1145,6 @@ export function Grid() {
     setContextMenu({ x: e.clientX, y: e.clientY, kind });
   }, [cols, getCellFromPoint, rows]);
 
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (gridRef.current && e.target instanceof Node && !gridRef.current.contains(e.target)) {
-        return;
-      }
-
-      closeContextMenu();
-      const state = useSpreadsheetStore.getState();
-      if (state.handleGridKey({
-        key: e.key,
-        shift: e.shiftKey,
-        meta: e.metaKey,
-        ctrl: e.ctrlKey,
-        alt: e.altKey,
-      })) {
-        e.preventDefault();
-      }
-    },
-    [closeContextMenu],
-  );
-
-  const handleCopy = useCallback((e: React.ClipboardEvent<HTMLDivElement>) => {
-    closeContextMenu();
-    const state = useSpreadsheetStore.getState();
-    if (state.editingCell) return;
-
-    state.copy();
-
-    const nextState = useSpreadsheetStore.getState();
-    e.clipboardData.setData("text/plain", nextState.copySelectionAsTSV());
-
-    const payload = nextState.getClipboardPayload();
-    if (payload) {
-      e.clipboardData.setData(
-        getGridClipboardMimeType(),
-        JSON.stringify(payload),
-      );
-    }
-
-    e.preventDefault();
-  }, [closeContextMenu]);
-
-  const handleCut = useCallback((e: React.ClipboardEvent<HTMLDivElement>) => {
-    closeContextMenu();
-    const state = useSpreadsheetStore.getState();
-    if (state.editingCell) return;
-
-    state.cut();
-
-    const nextState = useSpreadsheetStore.getState();
-    e.clipboardData.setData("text/plain", nextState.copySelectionAsTSV());
-
-    const payload = nextState.getClipboardPayload();
-    if (payload) {
-      e.clipboardData.setData(
-        getGridClipboardMimeType(),
-        JSON.stringify(payload),
-      );
-    }
-
-    e.preventDefault();
-  }, [closeContextMenu]);
-
-  const handlePaste = useCallback((e: React.ClipboardEvent<HTMLDivElement>) => {
-    closeContextMenu();
-    const state = useSpreadsheetStore.getState();
-    if (state.editingCell) return;
-
-    const richPayload = e.clipboardData.getData(getGridClipboardMimeType());
-    if (richPayload) {
-      try {
-        state.pasteClipboardPayload(JSON.parse(richPayload));
-        e.preventDefault();
-        return;
-      } catch {
-        // Fall back to plain text below.
-      }
-    }
-
-    const text = e.clipboardData.getData("text/plain");
-    if (text !== "") {
-      state.pasteText(text);
-      e.preventDefault();
-      return;
-    }
-
-    state.paste();
-    e.preventDefault();
-  }, [closeContextMenu]);
-
   // Refocus grid when editing ends
   const editingCell = useSpreadsheetStore((s) => s.editingCell);
   useEffect(() => {
@@ -1290,10 +1204,10 @@ export function Grid() {
       data-testid="grid-root"
       className="min-w-0 flex-1 overflow-auto outline-none relative select-none"
       tabIndex={0}
-      onKeyDown={handleKeyDown}
-      onCopy={handleCopy}
-      onCut={handleCut}
-      onPaste={handlePaste}
+      onKeyDown={gridKeyboardClipboardHandlers.onKeyDown}
+      onCopy={gridKeyboardClipboardHandlers.onCopy}
+      onCut={gridKeyboardClipboardHandlers.onCut}
+      onPaste={gridKeyboardClipboardHandlers.onPaste}
       onScroll={handleGridScroll}
     >
       {/* Corner cell */}
