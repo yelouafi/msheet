@@ -454,6 +454,7 @@ const appUiFacadeRules = [
       "apps/msheet/src/ui/FilterHeaderOverlay.tsx",
       "apps/msheet/src/ui/FormulaBar.tsx",
       "apps/msheet/src/ui/Grid.tsx",
+      "apps/msheet/src/ui/Toolbar.tsx",
     ],
     forbiddenText: [
       {

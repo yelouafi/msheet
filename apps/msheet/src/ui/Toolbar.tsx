@@ -47,7 +47,6 @@ import {
 import { BORDER_PRESET_OPTIONS, BORDER_STROKE_OPTIONS } from "./border-options";
 import type { DisplayLanguageSetting } from "./display-language";
 import { resolveDisplayLanguage } from "./display-language";
-import { executeCopyCommand, executeCutCommand, executePasteCommand } from "./clipboard-commands";
 import { CELL_TEXT_SIZE } from "./cell-text-layout";
 import {
   AlignIcon,
@@ -82,6 +81,7 @@ import {
   type UiMessageKey,
 } from "./ui-i18n";
 import { FONT_FAMILY_OPTIONS } from "./font-family-options";
+import { useToolbarClipboardCommands } from "./use-toolbar-clipboard-commands";
 
 type UiTranslator = ReturnType<typeof useUiStrings>["t"];
 
@@ -192,18 +192,7 @@ export function Toolbar({
   const hasSelectionBorders = useHasBorderInSelection();
   const hasClipboard = !!clipboard && !!clipboardMode;
   const effectiveCurrencySymbol = getResolvedCurrencySymbol(locale, currencySymbol);
-
-  const handleCopyCommand = () => {
-    executeCopyCommand(useSpreadsheetStore.getState());
-  };
-
-  const handleCutCommand = () => {
-    executeCutCommand(useSpreadsheetStore.getState());
-  };
-
-  const handlePasteCommand = () => {
-    executePasteCommand(useSpreadsheetStore.getState());
-  };
+  const clipboardCommands = useToolbarClipboardCommands();
 
   return (
     <div className="flex items-center h-[34px] border-b border-gray-300 bg-gray-50 px-2 gap-1">
@@ -215,16 +204,16 @@ export function Toolbar({
       </ToolButton>
       <Separator />
 
-      <ToolButton title={t("toolbar.copy")} onClick={handleCopyCommand} disabled={!!editingCell}>
+      <ToolButton title={t("toolbar.copy")} onClick={clipboardCommands.onCopy} disabled={!!editingCell}>
         <CopyIcon />
       </ToolButton>
-      <ToolButton title={t("toolbar.cut")} onClick={handleCutCommand} disabled={!!editingCell}>
+      <ToolButton title={t("toolbar.cut")} onClick={clipboardCommands.onCut} disabled={!!editingCell}>
         <CutIcon />
       </ToolButton>
       <PasteSpecialPicker
         disabled={!!editingCell}
         canPasteSpecial={hasClipboard}
-        onPaste={handlePasteCommand}
+        onPaste={clipboardCommands.onPaste}
         onPasteSpecial={pasteSpecial}
       />
       <Separator />
