@@ -1,6 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import { isGridCellSelected } from "../store/grid-read-model";
 import { BorderOverlay } from "./BorderOverlay";
 import { CellEditor } from "./CellEditor";
 import { ClipboardOverlay } from "./ClipboardOverlay";
@@ -21,64 +20,20 @@ import {
   type RectBounds,
   type SelectionState,
 } from "./spreadsheet-ui-session";
-import { getCellAtSheetPoint, type GridLayoutMetrics, type GridWindow } from "./spreadsheet-ui-layout";
+import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
 import { useDocumentFontVersion } from "./use-document-font-version";
 import { useGridContextMenuCommands } from "./use-grid-context-menu-commands";
 import { useGridKeyboardClipboardHandlers } from "./use-grid-keyboard-clipboard-handlers";
 import { useGridResize } from "./use-grid-resize";
 import { useGridAutofillDrag } from "./use-grid-autofill-drag";
 import { useGridPointerDrag } from "./use-grid-pointer-drag";
-
-type HeaderDragAxis = "column" | "row";
+import { useGridHeaderInteractions } from "./use-grid-header-interactions";
+import { useGridBodyInteractions } from "./use-grid-body-interactions";
 
 interface GridContextMenuState {
   x: number;
   y: number;
   kind: GridContextMenuKind;
-}
-
-function isWholeRowSelected(selection: SelectionState, row: number, cols: number): boolean {
-  return selection.ranges.some((range) => {
-    const bounds = normalizeBounds(range);
-    return (
-      bounds.topLeft.col === 0
-      && bounds.bottomRight.col === cols - 1
-      && row >= bounds.topLeft.row
-      && row <= bounds.bottomRight.row
-    );
-  });
-}
-
-function isWholeColumnSelected(selection: SelectionState, col: number, rows: number): boolean {
-  return selection.ranges.some((range) => {
-    const bounds = normalizeBounds(range);
-    return (
-      bounds.topLeft.row === 0
-      && bounds.bottomRight.row === rows - 1
-      && col >= bounds.topLeft.col
-      && col <= bounds.bottomRight.col
-    );
-  });
-}
-
-function getCellContextMenuKind(
-  selection: SelectionState,
-  coord: { row: number; col: number },
-  rows: number,
-  cols: number,
-): GridContextMenuKind {
-  const wholeRowSelected = isWholeRowSelected(selection, coord.row, cols);
-  const wholeColumnSelected = isWholeColumnSelected(selection, coord.col, rows);
-
-  if (wholeRowSelected && !wholeColumnSelected) {
-    return "row";
-  }
-
-  if (wholeColumnSelected && !wholeRowSelected) {
-    return "column";
-  }
-
-  return "cell";
 }
 
 function getWholeRowSelectionBounds(
@@ -143,7 +98,6 @@ export function Grid() {
   const rows = useSpreadsheetStore((s) => s.config.rows);
   const cols = useSpreadsheetStore((s) => s.config.cols);
   const gridRef = useRef<HTMLDivElement>(null);
-  const headerDragAxis = useRef<HeaderDragAxis | null>(null);
   const layout = useActiveSheetLayoutMetrics();
   const fontVersion = useDocumentFontVersion();
   const [contextMenu, setContextMenu] = useState<GridContextMenuState | null>(null);
@@ -202,6 +156,9 @@ export function Grid() {
   );
 
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
+  const openContextMenu = useCallback((nextContextMenu: GridContextMenuState) => {
+    setContextMenu(nextContextMenu);
+  }, []);
   const contextMenuCommands = useGridContextMenuCommands();
   const gridKeyboardClipboardHandlers = useGridKeyboardClipboardHandlers({
     gridRef,
@@ -300,24 +257,6 @@ export function Grid() {
     [layout],
   );
 
-  const getColumnHeaderFromPoint = useCallback((clientX: number, clampToGrid: boolean = false) => {
-    const grid = gridRef.current;
-    if (!grid) return null;
-
-    const rect = grid.getBoundingClientRect();
-    const x = clientX - rect.left - ROW_HEADER_WIDTH + grid.scrollLeft;
-    return getCellAtSheetPoint(layout, x, 0, clampToGrid)?.col ?? null;
-  }, [layout]);
-
-  const getRowHeaderFromPoint = useCallback((clientY: number, clampToGrid: boolean = false) => {
-    const grid = gridRef.current;
-    if (!grid) return null;
-
-    const rect = grid.getBoundingClientRect();
-    const y = clientY - rect.top - COL_HEADER_HEIGHT + grid.scrollTop;
-    return getCellAtSheetPoint(layout, 0, y, clampToGrid)?.row ?? null;
-  }, [layout]);
-
   const {
     fillPreview,
     onFillHandleMouseDown: handleFillHandleMouseDown,
@@ -332,225 +271,30 @@ export function Grid() {
     getCellFromPoint,
     onCloseContextMenu: closeContextMenu,
   });
-
-  const selectColumnHeader = useCallback((col: number, shift: boolean, additive: boolean) => {
-    const state = useSpreadsheetStore.getState();
-    if (state.isFormulaMode()) return false;
-
-    if (state.editingCell) {
-      state.commitEdit();
-    }
-
-    const nextState = useSpreadsheetStore.getState();
-    if (shift) {
-      const anchorCol = nextState.selection.activeCell.col;
-      nextState.setSelection(
-        { row: 0, col: anchorCol },
-        { row: rows - 1, col },
-      );
-    } else if (additive) {
-      nextState.addSelectionRange(
-        { row: 0, col },
-        { row: rows - 1, col },
-      );
-    } else {
-      nextState.setSelection(
-        { row: 0, col },
-        { row: rows - 1, col },
-      );
-    }
-    nextState.focusGrid();
-    gridRef.current?.focus();
-    return true;
-  }, [rows]);
-
-  const selectRowHeader = useCallback((row: number, shift: boolean, additive: boolean) => {
-    const state = useSpreadsheetStore.getState();
-    if (state.isFormulaMode()) return false;
-
-    if (state.editingCell) {
-      state.commitEdit();
-    }
-
-    const nextState = useSpreadsheetStore.getState();
-    if (shift) {
-      const anchorRow = nextState.selection.activeCell.row;
-      nextState.setSelection(
-        { row: anchorRow, col: 0 },
-        { row, col: cols - 1 },
-      );
-    } else if (additive) {
-      nextState.addSelectionRange(
-        { row, col: 0 },
-        { row, col: cols - 1 },
-      );
-    } else {
-      nextState.setSelection(
-        { row, col: 0 },
-        { row, col: cols - 1 },
-      );
-    }
-    nextState.focusGrid();
-    gridRef.current?.focus();
-    return true;
-  }, [cols]);
-
-  const extendColumnHeaderSelection = useCallback((col: number) => {
-    const state = useSpreadsheetStore.getState();
-    state.extendSelection({ row: rows - 1, col });
-    state.focusGrid();
-    gridRef.current?.focus();
-  }, [rows]);
-
-  const extendRowHeaderSelection = useCallback((row: number) => {
-    const state = useSpreadsheetStore.getState();
-    state.extendSelection({ row, col: cols - 1 });
-    state.focusGrid();
-    gridRef.current?.focus();
-  }, [cols]);
-
-  const handleColumnHeaderSelect = useCallback((col: number, shift: boolean, additive: boolean) => {
-    if (!selectColumnHeader(col, shift, additive)) return;
-    headerDragAxis.current = "column";
-  }, [selectColumnHeader]);
-
-  const handleRowHeaderSelect = useCallback((row: number, shift: boolean, additive: boolean) => {
-    if (!selectRowHeader(row, shift, additive)) return;
-    headerDragAxis.current = "row";
-  }, [selectRowHeader]);
-
-  const handleColumnHeaderContextMenu = useCallback((col: number, event: React.MouseEvent<HTMLDivElement>) => {
-    event.preventDefault();
-
-    const state = useSpreadsheetStore.getState();
-    if (state.editingCell || state.isFormulaMode()) {
-      return;
-    }
-
-    if (!isWholeColumnSelected(state.selection, col, rows)) {
-      if (!selectColumnHeader(col, false, false)) return;
-    } else {
-      state.focusGrid();
-      gridRef.current?.focus();
-    }
-
-    setContextMenu({ x: event.clientX, y: event.clientY, kind: "column" });
-  }, [rows, selectColumnHeader]);
-
-  const handleRowHeaderContextMenu = useCallback((row: number, event: React.MouseEvent<HTMLDivElement>) => {
-    event.preventDefault();
-
-    const state = useSpreadsheetStore.getState();
-    if (state.editingCell || state.isFormulaMode()) {
-      return;
-    }
-
-    if (!isWholeRowSelected(state.selection, row, cols)) {
-      if (!selectRowHeader(row, false, false)) return;
-    } else {
-      state.focusGrid();
-      gridRef.current?.focus();
-    }
-
-    setContextMenu({ x: event.clientX, y: event.clientY, kind: "row" });
-  }, [cols, selectRowHeader]);
-
-  const handleCornerHeaderMouseDown = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-
-    e.preventDefault();
-    headerDragAxis.current = null;
-
-    const state = useSpreadsheetStore.getState();
-    if (state.isFormulaMode()) return;
-
-    if (state.editingCell) {
-      state.commitEdit();
-    }
-
-    const nextState = useSpreadsheetStore.getState();
-    nextState.setSelection(
-      { row: 0, col: 0 },
-      { row: rows - 1, col: cols - 1 },
-    );
-    nextState.focusGrid();
-    gridRef.current?.focus();
-  }, [cols, rows]);
-
-  useEffect(() => {
-    const clearHeaderDrag = () => {
-      headerDragAxis.current = null;
-    };
-
-    const handleWindowMouseMove = (event: MouseEvent) => {
-      const axis = headerDragAxis.current;
-      if (!axis) return;
-
-      if ((event.buttons & 1) !== 1) {
-        clearHeaderDrag();
-        return;
-      }
-
-      if (axis === "column") {
-        const col = getColumnHeaderFromPoint(event.clientX, true);
-        if (col !== null) {
-          extendColumnHeaderSelection(col);
-        }
-        return;
-      }
-
-      const row = getRowHeaderFromPoint(event.clientY, true);
-      if (row !== null) {
-        extendRowHeaderSelection(row);
-      }
-    };
-
-    document.addEventListener("mousemove", handleWindowMouseMove);
-    document.addEventListener("mouseup", clearHeaderDrag);
-    window.addEventListener("blur", clearHeaderDrag);
-
-    return () => {
-      document.removeEventListener("mousemove", handleWindowMouseMove);
-      document.removeEventListener("mouseup", clearHeaderDrag);
-      window.removeEventListener("blur", clearHeaderDrag);
-    };
-  }, [
-    extendColumnHeaderSelection,
-    extendRowHeaderSelection,
-    getColumnHeaderFromPoint,
-    getRowHeaderFromPoint,
-  ]);
-
-  const handleDoubleClick = useCallback(
-    (e: React.MouseEvent) => {
-      closeContextMenu();
-      const coord = getCellFromPoint(e.clientX, e.clientY);
-      if (!coord) return;
-      useSpreadsheetStore.getState().doubleClickCell(coord);
-    },
-    [closeContextMenu, getCellFromPoint],
-  );
-
-  const handleContextMenu = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
-    const state = useSpreadsheetStore.getState();
-    if (state.editingCell || state.isFormulaMode()) {
-      return;
-    }
-
-    const coord = getCellFromPoint(e.clientX, e.clientY);
-    if (!coord) return;
-
-    e.preventDefault();
-    const kind = getCellContextMenuKind(state.selection, coord, rows, cols);
-
-    if (!isGridCellSelected(coord.row, coord.col)) {
-      state.setActiveCell(coord);
-    }
-
-    state.focusGrid();
-    gridRef.current?.focus();
-    setContextMenu({ x: e.clientX, y: e.clientY, kind });
-  }, [cols, getCellFromPoint, rows]);
+  const {
+    onColumnHeaderSelect: handleColumnHeaderSelect,
+    onRowHeaderSelect: handleRowHeaderSelect,
+    onColumnHeaderContextMenu: handleColumnHeaderContextMenu,
+    onRowHeaderContextMenu: handleRowHeaderContextMenu,
+    onCornerHeaderMouseDown: handleCornerHeaderMouseDown,
+  } = useGridHeaderInteractions({
+    gridRef,
+    layout,
+    rows,
+    cols,
+    onOpenContextMenu: openContextMenu,
+  });
+  const {
+    onDoubleClick: handleDoubleClick,
+    onContextMenu: handleContextMenu,
+  } = useGridBodyInteractions({
+    gridRef,
+    rows,
+    cols,
+    getCellFromPoint,
+    onCloseContextMenu: closeContextMenu,
+    onOpenContextMenu: openContextMenu,
+  });
 
   // Refocus grid when editing ends
   const editingCell = useSpreadsheetStore((s) => s.editingCell);
