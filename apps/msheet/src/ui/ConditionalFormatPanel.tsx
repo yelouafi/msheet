@@ -1,24 +1,16 @@
 import { useMemo } from "react";
-import {
-  type CellFormat,
-  type ConditionalFormatRule,
-} from "./spreadsheet-ui-session";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   formatConditionalFormatRanges,
   getConditionalFormatFormulaArgumentSeparator,
 } from "../store/conditional-format-helpers";
 import { useUiStrings } from "./ui-i18n";
-import {
-  EMPTY_RULES,
-  type ColorScaleStopType,
-  type ConditionalFormatConditionOption,
-  type RulePickerGroupId,
-} from "./conditional-format-panel-model";
+import { EMPTY_RULES } from "./conditional-format-panel-model";
 import { ConditionalFormatRuleFormFields } from "./conditional-format-rule-form-fields";
 import { ConditionalFormatRulesList } from "./conditional-format-rules-list";
 import { useConditionalFormatPanelStoreBridge } from "./use-conditional-format-panel-store-bridge";
 import { useConditionalFormatReferenceEditing } from "./use-conditional-format-reference-editing";
+import { useConditionalFormatRuleEditor } from "./use-conditional-format-rule-editor";
 import { useConditionalFormatRuleForm } from "./use-conditional-format-rule-form";
 import { useConditionalFormatRuleOptions } from "./use-conditional-format-rule-options";
 import { useConditionalFormatRulesPanel } from "./use-conditional-format-rules-panel";
@@ -70,6 +62,10 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     locale,
     operator,
   });
+  function closeForm() {
+    ruleEditor.closeForm();
+  }
+
   const {
     closeRulesMenu,
     handleClearAllRules,
@@ -112,92 +108,15 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     setRangeText: formFields.actions.setRangeText,
     setReferenceTargetValue: ruleForm.setReferenceTargetValue,
   });
-  const formTitle = ruleForm.formMode === "edit"
-    ? t("conditionalFormat.editRule")
-    : t("conditionalFormat.newRule");
-
-  function resetFormFields() {
-    ruleForm.resetFormFields();
-    clearReferenceTarget();
-    closeRulesMenu();
-  }
-
-  function openNewForm() {
-    resetFormFields();
-    ruleForm.setFormMode("new");
-  }
-
-  function closeForm() {
-    ruleForm.setFormMode(null);
-    resetFormFields();
-  }
-
-  const selectRuleOperator = (nextOperator: ConditionalFormatConditionOption) => {
-    clearReferenceTarget();
-    ruleForm.setOperator(nextOperator);
-  };
-
-  const selectRuleFamily = (groupId: RulePickerGroupId) => {
-    const nextOperator = resolveRuleFamilyOperator(groupId);
-    if (!nextOperator) return;
-    if (nextOperator === operator) {
-      clearReferenceTarget();
-      return;
-    }
-    selectRuleOperator(nextOperator);
-  };
-
-  const toggleHorizontalAlign = (nextAlign: NonNullable<CellFormat["align"]>) => {
-    clearReferenceTarget();
-    formFields.actions.toggleHorizontalAlign(nextAlign);
-  };
-
-  const toggleVerticalAlign = (nextAlign: NonNullable<CellFormat["verticalAlign"]>) => {
-    clearReferenceTarget();
-    formFields.actions.toggleVerticalAlign(nextAlign);
-  };
-
-  const selectColorScaleStopType = (
-    target: "min" | "mid" | "max",
-    stopType: ColorScaleStopType,
-  ) => {
-    clearReferenceTarget();
-    formFields.actions.selectColorScaleStopType(target, stopType);
-  };
-
-  const beginEdit = (rule: ConditionalFormatRule) => {
-    clearReferenceTarget();
-    ruleForm.beginEdit(rule);
-  };
-
-  const submitRule = () => {
-    const draft = ruleForm.buildRuleDraft();
-    if (!draft) return;
-
-    if (ruleForm.formMode === "edit" && ruleForm.editingRuleId) {
-      const updated = updateConditionalFormatRule(
-        ruleForm.editingRuleId,
-        draft.condition,
-        draft.format,
-        draft.ranges,
-        draft.stopIfTrue,
-      );
-      if (updated) {
-        closeForm();
-      }
-      return;
-    }
-
-    const added = addConditionalFormatRule(
-      draft.condition,
-      draft.format,
-      draft.ranges,
-      draft.stopIfTrue,
-    );
-    if (added) {
-      closeForm();
-    }
-  };
+  const ruleEditor = useConditionalFormatRuleEditor({
+    addConditionalFormatRule,
+    clearReferenceTarget,
+    closeRulesMenu,
+    rememberCustomColor,
+    resolveRuleFamilyOperator,
+    ruleForm,
+    updateConditionalFormatRule,
+  });
 
   const formValues = {
     ...formFields.values,
@@ -218,15 +137,6 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     handleReferenceInputActivity,
     handleReferenceInputChange,
     registerReferenceInput,
-  };
-  const formActions = {
-    ...formFields.actions,
-    onRememberCustomColor: rememberCustomColor,
-    selectColorScaleStopType,
-    selectRuleFamily,
-    selectRuleOperator,
-    toggleHorizontalAlign,
-    toggleVerticalAlign,
   };
 
   return (
@@ -259,12 +169,12 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
           rulesMenuAvailability={rulesMenuAvailability}
           rulesMenuRef={rulesMenuRef}
           getRuleSummary={getRuleSummary}
-          onNewRule={openNewForm}
+          onNewRule={ruleEditor.openNewForm}
           onToggleRulesMenu={toggleRulesMenu}
           onClearSelectedRules={handleClearSelectedRules}
           onClearAllRules={handleClearAllRules}
           onRuleScopeChange={handleRuleScopeChange}
-          onEditRule={beginEdit}
+          onEditRule={ruleEditor.beginEdit}
           onMoveRule={moveConditionalFormatRule}
           onDuplicateRule={duplicateConditionalFormatRule}
           onDeleteRule={deleteConditionalFormatRule}
@@ -274,25 +184,25 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
             className="mt-auto border-t border-gray-200 px-4 py-4"
             onSubmit={(event) => {
               event.preventDefault();
-              submitRule();
+              ruleEditor.submitRule();
             }}
           >
           <div className="mb-3 flex items-center justify-between">
             <h3 className="text-[13px] font-semibold text-gray-800">
-              {formTitle}
+              {ruleEditor.formTitle}
             </h3>
             {ruleForm.formMode === "edit" ? (
               <button
                 type="button"
                 className="rounded-md px-2 py-1 text-[12px] text-gray-600 hover:bg-gray-100"
-                onClick={closeForm}
+                onClick={ruleEditor.closeForm}
               >
                 {t("conditionalFormat.cancelEdit")}
               </button>
             ) : null}
           </div>
           <ConditionalFormatRuleFormFields
-            actions={formActions}
+            actions={ruleEditor.formActions}
             derived={formFields.derived}
             formatSettings={formatSettings}
             referenceEditing={referenceEditing}
@@ -304,7 +214,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
             <button
               type="button"
               className="rounded-md px-3 py-1.5 text-[13px] text-gray-600 hover:bg-gray-100"
-              onClick={closeForm}
+              onClick={ruleEditor.closeForm}
             >
               {t("conditionalFormat.cancel")}
             </button>
