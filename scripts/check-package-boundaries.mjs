@@ -371,6 +371,7 @@ const appUiFacadeRules = [
       "apps/msheet/src/ui/FillHandleOverlay.tsx",
       "apps/msheet/src/ui/FormulaAutocompleteMenu.tsx",
       "apps/msheet/src/ui/FormulaSignatureHelp.tsx",
+      "apps/msheet/src/ui/Grid.tsx",
       "apps/msheet/src/ui/GridContextMenu.tsx",
       "apps/msheet/src/ui/GridStrokeOverlay.tsx",
       "apps/msheet/src/ui/HeaderCanvas.tsx",

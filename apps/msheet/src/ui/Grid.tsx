@@ -31,7 +31,7 @@ import {
   type CellData,
   type RectBounds,
   type SelectionState,
-} from "@msheet/session";
+} from "./spreadsheet-ui-session";
 import { getCellAtSheetPoint, type GridLayoutMetrics, type GridWindow } from "@msheet/grid-layout";
 import {
   CELL_PADDING_X,

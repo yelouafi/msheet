@@ -9,6 +9,7 @@ export {
   EMPTY_CELL_DISPLAY,
   MAX_CELL_FONT_SIZE,
   MIN_CELL_FONT_SIZE,
+  MIN_ROW_HEIGHT,
   buildDateSerial,
   createBorderEdgeKey,
   createCellDisplayResolver,
