@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useState } from "react";
-import { getCellLayoutRect, type GridLayoutMetrics, type GridWindow } from "@msheet/grid-layout";
+import { getCellLayoutRect, type GridLayoutMetrics, type GridWindow } from "./spreadsheet-ui-layout";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { FilterIcon } from "./icons";
 import { FilterHeaderMenu } from "./FilterHeaderMenu";

@@ -1,6 +1,6 @@
 import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
-import type { GridLayoutMetrics, GridWindow } from "@msheet/grid-layout";
+import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { CELL_FONT_FAMILY } from "./cell-text-layout";
 import type { GridViewportState } from "./layout/use-grid-window";

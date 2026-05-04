@@ -5,7 +5,7 @@ import {
   type GridLayoutMetrics,
   type GridWindow,
   type LayoutOverscan,
-} from "@msheet/grid-layout";
+} from "../spreadsheet-ui-layout";
 
 export interface GridViewportState {
   scrollLeft: number;

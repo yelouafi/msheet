@@ -6,7 +6,7 @@ import {
   gridWindowToBounds,
   type GridLayoutMetrics,
   type GridWindow,
-} from "@msheet/grid-layout";
+} from "./spreadsheet-ui-layout";
 import {
   createGridCellReadContext,
   getGridCellReadModel,

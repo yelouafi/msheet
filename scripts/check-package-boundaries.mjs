@@ -389,6 +389,28 @@ const appUiFacadeRules = [
     ],
   },
   {
+    name: "app UI layout facade boundary",
+    reason: "should consume UI-facing layout helpers through apps/msheet/src/ui/spreadsheet-ui-layout.ts.",
+    files: [
+      "apps/msheet/src/ui/BorderOverlay.tsx",
+      "apps/msheet/src/ui/CellEditor.tsx",
+      "apps/msheet/src/ui/ClipboardOverlay.tsx",
+      "apps/msheet/src/ui/FillHandleOverlay.tsx",
+      "apps/msheet/src/ui/FilterHeaderOverlay.tsx",
+      "apps/msheet/src/ui/Grid.tsx",
+      "apps/msheet/src/ui/GridStrokeOverlay.tsx",
+      "apps/msheet/src/ui/HeaderCanvas.tsx",
+      "apps/msheet/src/ui/RefHighlightOverlay.tsx",
+      "apps/msheet/src/ui/SheetCanvas.tsx",
+      "apps/msheet/src/ui/layout/sheet-layout.ts",
+      "apps/msheet/src/ui/layout/use-grid-window.ts",
+      "apps/msheet/src/ui/overflow-clip.ts",
+    ],
+    forbiddenImports: [
+      "@msheet/grid-layout",
+    ],
+  },
+  {
     name: "app store runtime direction boundary",
     reason: "spreadsheet-runtime should stay below the Zustand store and store helper modules.",
     files: [

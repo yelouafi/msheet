@@ -1,4 +1,4 @@
-import type { GridLayoutMetrics } from "@msheet/grid-layout";
+import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type {
   CellData,
   CellDisplayResolver,

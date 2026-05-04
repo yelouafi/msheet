@@ -8,7 +8,7 @@ import {
   getBoundsLayoutRect,
   getBoundsSideLayoutRect,
   type GridLayoutMetrics,
-} from "@msheet/grid-layout";
+} from "./spreadsheet-ui-layout";
 import { useSelectionSpillAnchor } from "../store/selectors";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {

@@ -3,7 +3,7 @@ import {
   getBoundsSideLayoutRect,
   type GridLayoutMetrics,
   type GridWindow,
-} from "@msheet/grid-layout";
+} from "./spreadsheet-ui-layout";
 import { useCellMergeState } from "../store/selectors";
 import { coverGridSeamStrokeRect, rectToStyle, snapThinStrokeRect } from "./layout/sheet-layout";
 import type { BorderSide, RectBounds } from "./spreadsheet-ui-session";

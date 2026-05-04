@@ -6,7 +6,7 @@ import {
   getBoundsSideLayoutRect,
   type GridLayoutMetrics,
   type LayoutRect,
-} from "@msheet/grid-layout";
+} from "./spreadsheet-ui-layout";
 import { coverGridSeamStrokeRect, rectToStyle } from "./layout/sheet-layout";
 import type { CellCoord } from "./spreadsheet-ui-session";
 

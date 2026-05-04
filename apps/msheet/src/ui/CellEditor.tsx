@@ -12,7 +12,7 @@ import {
 import {
   getBoundsLayoutRect,
   type GridLayoutMetrics,
-} from "@msheet/grid-layout";
+} from "./spreadsheet-ui-layout";
 import {
   CELL_EDITOR_BORDER_WIDTH,
   getCellFontFamily,

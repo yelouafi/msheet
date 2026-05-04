@@ -17,7 +17,7 @@ import {
   getBorderEdgeLayoutRect,
   type GridLayoutMetrics,
   type LayoutRect,
-} from "@msheet/grid-layout";
+} from "./spreadsheet-ui-layout";
 import { coverGridSeamStrokeRect, rectToStyle, snapThinStrokeRect } from "./layout/sheet-layout";
 
 interface BorderOverlayProps {

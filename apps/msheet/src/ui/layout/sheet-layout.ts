@@ -6,7 +6,7 @@ import {
   getCellAtSheetPoint,
   type GridLayoutMetrics,
   type LayoutRect,
-} from "@msheet/grid-layout";
+} from "../spreadsheet-ui-layout";
 import { useSpreadsheetStore } from "../../store/spreadsheet-store";
 import {
   DEFAULT_COL_WIDTH,
