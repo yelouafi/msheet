@@ -1,17 +1,10 @@
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useMemo } from "react";
 import {
   type CellFormat,
   type ConditionalFormatRule,
-  type SelectionRange,
 } from "./spreadsheet-ui-session";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
-  conditionalFormatRulesIntersectRanges,
   formatConditionalFormatRanges,
   getConditionalFormatFormulaArgumentSeparator,
 } from "../store/conditional-format-helpers";
@@ -23,14 +16,12 @@ import {
   type RulePickerGroupId,
 } from "./conditional-format-panel-model";
 import { ConditionalFormatRuleFormFields } from "./conditional-format-rule-form-fields";
-import {
-  ConditionalFormatRulesList,
-  type ConditionalFormatRuleScope,
-} from "./conditional-format-rules-list";
+import { ConditionalFormatRulesList } from "./conditional-format-rules-list";
 import { useConditionalFormatPanelStoreBridge } from "./use-conditional-format-panel-store-bridge";
 import { useConditionalFormatReferenceEditing } from "./use-conditional-format-reference-editing";
 import { useConditionalFormatRuleForm } from "./use-conditional-format-rule-form";
 import { useConditionalFormatRuleOptions } from "./use-conditional-format-rule-options";
+import { useConditionalFormatRulesPanel } from "./use-conditional-format-rules-panel";
 
 interface ConditionalFormatPanelProps {
   onClose: () => void;
@@ -179,23 +170,28 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     locale,
     operator,
   });
-  const [ruleScope, setRuleScope] = useState<ConditionalFormatRuleScope>("worksheet");
-  const [ruleScopeSelectionRanges, setRuleScopeSelectionRanges] = useState<SelectionRange[]>(getCurrentSelectionRanges);
-  const [rulesMenuOpen, setRulesMenuOpen] = useState(false);
-  const [rulesMenuAvailability, setRulesMenuAvailability] = useState({
-    clearSelected: false,
-    clearAll: false,
+  const {
+    closeRulesMenu,
+    handleClearAllRules,
+    handleClearSelectedRules,
+    handleRuleScopeChange,
+    ruleScope,
+    rulesMenuAvailability,
+    rulesMenuOpen,
+    rulesMenuRef,
+    toggleRulesMenu,
+    visibleRules,
+  } = useConditionalFormatRulesPanel({
+    allRules,
+    clearAllConditionalFormatRules,
+    clearSelectedConditionalFormatRules,
+    conditionalFormatStore,
+    getCurrentSelectionRanges,
+    onClearAllRulesCleared: closeForm,
   });
-  const rulesMenuRef = useRef<HTMLDivElement | null>(null);
   const customColors = useMemo(
     () => (customColorsKey === "" ? [] : customColorsKey.split("\0")),
     [customColorsKey],
-  );
-  const visibleRules = useMemo(
-    () => (ruleScope === "worksheet"
-      ? allRules
-      : allRules.filter((rule) => conditionalFormatRulesIntersectRanges([rule], ruleScopeSelectionRanges))),
-    [allRules, ruleScope, ruleScopeSelectionRanges],
   );
   const {
     clearReferenceTarget,
@@ -220,90 +216,21 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     ? t("conditionalFormat.editRule")
     : t("conditionalFormat.newRule");
 
-  useEffect(() => {
-    if (ruleScope !== "selection") return undefined;
-
-    setRuleScopeSelectionRanges(getCurrentSelectionRanges());
-    return conditionalFormatStore.subscribeSelectionRanges((nextRanges) => {
-      setRuleScopeSelectionRanges(nextRanges);
-    });
-  }, [ruleScope]);
-
-  useEffect(() => {
-    if (!rulesMenuOpen) return undefined;
-
-    const handlePointerDown = (event: MouseEvent) => {
-      const target = event.target;
-      if (target instanceof Node && rulesMenuRef.current?.contains(target)) return;
-      setRulesMenuOpen(false);
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setRulesMenuOpen(false);
-    };
-
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [rulesMenuOpen]);
-
-  const resetFormFields = () => {
+  function resetFormFields() {
     resetFormFieldState();
     clearReferenceTarget();
-    setRulesMenuOpen(false);
-  };
+    closeRulesMenu();
+  }
 
-  const openNewForm = () => {
+  function openNewForm() {
     resetFormFields();
     setFormMode("new");
-  };
+  }
 
-  const closeForm = () => {
+  function closeForm() {
     setFormMode(null);
     resetFormFields();
-  };
-
-  const refreshRulesMenuAvailability = () => {
-    const { currentRules, selectionRanges } = conditionalFormatStore.getRulesMenuSnapshot();
-    setRulesMenuAvailability({
-      clearSelected: conditionalFormatRulesIntersectRanges(currentRules, selectionRanges),
-      clearAll: currentRules.length > 0,
-    });
-  };
-
-  const toggleRulesMenu = () => {
-    if (rulesMenuOpen) {
-      setRulesMenuOpen(false);
-      return;
-    }
-
-    refreshRulesMenuAvailability();
-    setRulesMenuOpen(true);
-  };
-
-  const handleClearSelectedRules = () => {
-    if (!rulesMenuAvailability.clearSelected) return;
-    clearSelectedConditionalFormatRules();
-    setRulesMenuOpen(false);
-  };
-
-  const handleClearAllRules = () => {
-    if (!rulesMenuAvailability.clearAll) return;
-    setRulesMenuOpen(false);
-    if (!window.confirm(t("conditionalFormat.clearAllRulesConfirm"))) return;
-    const cleared = clearAllConditionalFormatRules();
-    if (cleared) closeForm();
-  };
-
-  const handleRuleScopeChange = (nextScope: ConditionalFormatRuleScope) => {
-    if (nextScope === "selection") {
-      setRuleScopeSelectionRanges(getCurrentSelectionRanges());
-    }
-    setRuleScope(nextScope);
-    setRulesMenuOpen(false);
-  };
+  }
 
   const selectRuleOperator = (nextOperator: ConditionalFormatConditionOption) => {
     clearReferenceTarget();
