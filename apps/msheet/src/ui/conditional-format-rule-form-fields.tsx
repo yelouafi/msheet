@@ -16,40 +16,60 @@ import { useUiStrings } from "./ui-i18n";
 
 type ReferenceInputTarget = ConditionalFormatReferenceTarget;
 
-interface ConditionalFormatRuleFormFieldsProps {
-  activeRuleFamilyId: RulePickerGroupId;
+export interface ConditionalFormatRuleFormValues {
   colorScaleStops: "2" | "3";
-  currencySymbol: string;
   customColors: string[];
   dataBarAxisColor: string;
   dataBarColor: string;
   dataBarNegativeColor: string;
   dataBarShowValue: boolean;
-  dateOrderPreference: SpreadsheetSettings["dateOrderPreference"];
   dateValue: string;
-  dateValueErrorVisible: boolean;
-  decimalSeparator: string;
   displayFormat: string | undefined;
   fillColor: string | undefined;
   fontFamily: string | undefined;
   fontSize: number | undefined;
   formulaValue: string;
-  formulaValueErrorVisible: boolean;
-  functionLanguage: SpreadsheetSettings["functionLanguage"] | undefined;
   horizontalAlign: CellFormat["align"] | undefined;
-  locale: string | undefined;
   maxColor: string;
-  maxStopInvalid: boolean;
   maxStopType: ColorScaleStopType;
   maxStopValue: string;
   midColor: string;
-  midStopInvalid: boolean;
   midStopType: ColorScaleStopType;
   midStopValue: string;
   minColor: string;
-  minStopInvalid: boolean;
   minStopType: ColorScaleStopType;
   minStopValue: string;
+  operator: ConditionalFormatConditionOption;
+  rangeText: string;
+  rankedMode: "count" | "percent";
+  rankedValue: string;
+  stopIfTrue: boolean;
+  styleBold: boolean;
+  styleItalic: boolean;
+  styleStrikethrough: boolean;
+  styleUnderline: boolean;
+  textColor: string | undefined;
+  textValue: string;
+  threshold: string;
+  threshold2: string;
+  verticalAlign: CellFormat["verticalAlign"] | undefined;
+  wrapStyle: CellWrapStyle | undefined;
+}
+
+export interface ConditionalFormatRuleFormValidation {
+  dateValueErrorVisible: boolean;
+  formulaValueErrorVisible: boolean;
+  maxStopInvalid: boolean;
+  midStopInvalid: boolean;
+  minStopInvalid: boolean;
+  rangeInvalid: boolean;
+  regularStyleOutputInvalid: boolean;
+  textValueErrorVisible: boolean;
+  threshold2ErrorVisible: boolean;
+  thresholdErrorVisible: boolean;
+}
+
+export interface ConditionalFormatRuleFormDerived {
   needsColorScale: boolean;
   needsDataBar: boolean;
   needsDateValue: boolean;
@@ -58,29 +78,24 @@ interface ConditionalFormatRuleFormFieldsProps {
   needsRankedValue: boolean;
   needsSecondThreshold: boolean;
   needsTextValue: boolean;
-  operator: ConditionalFormatConditionOption;
-  rangeInvalid: boolean;
-  rangeText: string;
-  rankedMode: "count" | "percent";
-  rankedValue: string;
-  regularStyleOutputInvalid: boolean;
+}
+
+export interface ConditionalFormatRuleFormRuleOptions {
+  activeRuleFamilyId: RulePickerGroupId;
   ruleFamilyOptions: Array<{ value: RulePickerGroupId; label: string }>;
   ruleOptionChoices: Array<{ value: ConditionalFormatConditionOption; label: string }>;
-  stopIfTrue: boolean;
-  styleBold: boolean;
-  styleItalic: boolean;
-  styleStrikethrough: boolean;
-  styleUnderline: boolean;
-  textColor: string | undefined;
-  textValue: string;
-  textValueErrorVisible: boolean;
+}
+
+export interface ConditionalFormatRuleFormFormatSettings {
+  currencySymbol: string;
+  dateOrderPreference: SpreadsheetSettings["dateOrderPreference"];
+  decimalSeparator: string;
+  functionLanguage: SpreadsheetSettings["functionLanguage"] | undefined;
+  locale: string | undefined;
   thousandsSeparator: string;
-  threshold: string;
-  threshold2: string;
-  threshold2ErrorVisible: boolean;
-  thresholdErrorVisible: boolean;
-  verticalAlign: CellFormat["verticalAlign"] | undefined;
-  wrapStyle: CellWrapStyle | undefined;
+}
+
+export interface ConditionalFormatRuleFormReferenceEditing {
   clearReferenceTarget: () => void;
   focusReferenceTarget: (
     target: ReferenceInputTarget,
@@ -98,10 +113,13 @@ interface ConditionalFormatRuleFormFieldsProps {
     target: ReferenceInputTarget,
     setter: (value: string) => void,
   ) => (event: { currentTarget: HTMLInputElement }) => void;
-  onRememberCustomColor: (color: string) => void;
   registerReferenceInput: (
     target: ReferenceInputTarget,
   ) => (node: HTMLInputElement | null) => void;
+}
+
+export interface ConditionalFormatRuleFormActions {
+  onRememberCustomColor: (color: string) => void;
   selectColorScaleStopType: (
     target: "min" | "mid" | "max",
     stopType: ColorScaleStopType,
@@ -142,114 +160,145 @@ interface ConditionalFormatRuleFormFieldsProps {
   toggleVerticalAlign: (align: NonNullable<CellFormat["verticalAlign"]>) => void;
 }
 
+interface ConditionalFormatRuleFormFieldsProps {
+  actions: ConditionalFormatRuleFormActions;
+  derived: ConditionalFormatRuleFormDerived;
+  formatSettings: ConditionalFormatRuleFormFormatSettings;
+  referenceEditing: ConditionalFormatRuleFormReferenceEditing;
+  ruleOptions: ConditionalFormatRuleFormRuleOptions;
+  validation: ConditionalFormatRuleFormValidation;
+  values: ConditionalFormatRuleFormValues;
+}
+
 export function ConditionalFormatRuleFormFields({
-  activeRuleFamilyId,
-  colorScaleStops,
-  currencySymbol,
-  customColors,
-  dataBarAxisColor,
-  dataBarColor,
-  dataBarNegativeColor,
-  dataBarShowValue,
-  dateOrderPreference,
-  dateValue,
-  dateValueErrorVisible,
-  decimalSeparator,
-  displayFormat,
-  fillColor,
-  fontFamily,
-  fontSize,
-  formulaValue,
-  formulaValueErrorVisible,
-  functionLanguage,
-  horizontalAlign,
-  locale,
-  maxColor,
-  maxStopInvalid,
-  maxStopType,
-  maxStopValue,
-  midColor,
-  midStopInvalid,
-  midStopType,
-  midStopValue,
-  minColor,
-  minStopInvalid,
-  minStopType,
-  minStopValue,
-  needsColorScale,
-  needsDataBar,
-  needsDateValue,
-  needsFormulaValue,
-  needsNumericValue,
-  needsRankedValue,
-  needsSecondThreshold,
-  needsTextValue,
-  operator,
-  rangeInvalid,
-  rangeText,
-  rankedMode,
-  rankedValue,
-  regularStyleOutputInvalid,
-  ruleFamilyOptions,
-  ruleOptionChoices,
-  stopIfTrue,
-  styleBold,
-  styleItalic,
-  styleStrikethrough,
-  styleUnderline,
-  textColor,
-  textValue,
-  textValueErrorVisible,
-  thousandsSeparator,
-  threshold,
-  threshold2,
-  threshold2ErrorVisible,
-  thresholdErrorVisible,
-  verticalAlign,
-  wrapStyle,
-  clearReferenceTarget,
-  focusReferenceTarget,
-  getReferenceInputClass,
-  handleReferenceInputActivity,
-  handleReferenceInputChange,
-  onRememberCustomColor,
-  registerReferenceInput,
-  selectColorScaleStopType,
-  selectRuleFamily,
-  selectRuleOperator,
-  setColorScaleStops,
-  setDataBarAxisColor,
-  setDataBarColor,
-  setDataBarNegativeColor,
-  setDataBarShowValue,
-  setDateValue,
-  setDisplayFormat,
-  setFillColor,
-  setFontFamily,
-  setFontSize,
-  setFormulaValue,
-  setMaxColor,
-  setMaxStopValue,
-  setMidColor,
-  setMidStopValue,
-  setMinColor,
-  setMinStopValue,
-  setRankedMode,
-  setRankedValue,
-  setRangeText,
-  setStopIfTrue,
-  setStyleBold,
-  setStyleItalic,
-  setStyleStrikethrough,
-  setStyleUnderline,
-  setTextColor,
-  setTextValue,
-  setThreshold,
-  setThreshold2,
-  setWrapStyle,
-  toggleHorizontalAlign,
-  toggleVerticalAlign,
+  actions,
+  derived,
+  formatSettings,
+  referenceEditing,
+  ruleOptions,
+  validation,
+  values,
 }: ConditionalFormatRuleFormFieldsProps) {
+  const {
+    colorScaleStops,
+    customColors,
+    dataBarAxisColor,
+    dataBarColor,
+    dataBarNegativeColor,
+    dataBarShowValue,
+    dateValue,
+    displayFormat,
+    fillColor,
+    fontFamily,
+    fontSize,
+    formulaValue,
+    horizontalAlign,
+    maxColor,
+    maxStopType,
+    maxStopValue,
+    midColor,
+    midStopType,
+    midStopValue,
+    minColor,
+    minStopType,
+    minStopValue,
+    operator,
+    rangeText,
+    rankedMode,
+    rankedValue,
+    stopIfTrue,
+    styleBold,
+    styleItalic,
+    styleStrikethrough,
+    styleUnderline,
+    textColor,
+    textValue,
+    threshold,
+    threshold2,
+    verticalAlign,
+    wrapStyle,
+  } = values;
+  const {
+    dateValueErrorVisible,
+    formulaValueErrorVisible,
+    maxStopInvalid,
+    midStopInvalid,
+    minStopInvalid,
+    rangeInvalid,
+    regularStyleOutputInvalid,
+    textValueErrorVisible,
+    threshold2ErrorVisible,
+    thresholdErrorVisible,
+  } = validation;
+  const {
+    needsColorScale,
+    needsDataBar,
+    needsDateValue,
+    needsFormulaValue,
+    needsNumericValue,
+    needsRankedValue,
+    needsSecondThreshold,
+    needsTextValue,
+  } = derived;
+  const {
+    activeRuleFamilyId,
+    ruleFamilyOptions,
+    ruleOptionChoices,
+  } = ruleOptions;
+  const {
+    currencySymbol,
+    dateOrderPreference,
+    decimalSeparator,
+    functionLanguage,
+    locale,
+    thousandsSeparator,
+  } = formatSettings;
+  const {
+    clearReferenceTarget,
+    focusReferenceTarget,
+    getReferenceInputClass,
+    handleReferenceInputActivity,
+    handleReferenceInputChange,
+    registerReferenceInput,
+  } = referenceEditing;
+  const {
+    onRememberCustomColor,
+    selectColorScaleStopType,
+    selectRuleFamily,
+    selectRuleOperator,
+    setColorScaleStops,
+    setDataBarAxisColor,
+    setDataBarColor,
+    setDataBarNegativeColor,
+    setDataBarShowValue,
+    setDateValue,
+    setDisplayFormat,
+    setFillColor,
+    setFontFamily,
+    setFontSize,
+    setFormulaValue,
+    setMaxColor,
+    setMaxStopValue,
+    setMidColor,
+    setMidStopValue,
+    setMinColor,
+    setMinStopValue,
+    setRankedMode,
+    setRankedValue,
+    setRangeText,
+    setStopIfTrue,
+    setStyleBold,
+    setStyleItalic,
+    setStyleStrikethrough,
+    setStyleUnderline,
+    setTextColor,
+    setTextValue,
+    setThreshold,
+    setThreshold2,
+    setWrapStyle,
+    toggleHorizontalAlign,
+    toggleVerticalAlign,
+  } = actions;
   const { t } = useUiStrings();
 
   return (

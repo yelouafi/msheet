@@ -299,6 +299,127 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     }
   };
 
+  const formValues = {
+    colorScaleStops,
+    customColors,
+    dataBarAxisColor,
+    dataBarColor,
+    dataBarNegativeColor,
+    dataBarShowValue,
+    dateValue,
+    displayFormat,
+    fillColor,
+    fontFamily,
+    fontSize,
+    formulaValue,
+    horizontalAlign,
+    maxColor,
+    maxStopType,
+    maxStopValue,
+    midColor,
+    midStopType,
+    midStopValue,
+    minColor,
+    minStopType,
+    minStopValue,
+    operator,
+    rangeText,
+    rankedMode,
+    rankedValue,
+    stopIfTrue,
+    styleBold,
+    styleItalic,
+    styleStrikethrough,
+    styleUnderline,
+    textColor,
+    textValue,
+    threshold,
+    threshold2,
+    verticalAlign,
+    wrapStyle,
+  };
+  const formValidation = {
+    dateValueErrorVisible,
+    formulaValueErrorVisible,
+    maxStopInvalid,
+    midStopInvalid,
+    minStopInvalid,
+    rangeInvalid,
+    regularStyleOutputInvalid,
+    textValueErrorVisible,
+    threshold2ErrorVisible,
+    thresholdErrorVisible,
+  };
+  const formDerived = {
+    needsColorScale,
+    needsDataBar,
+    needsDateValue,
+    needsFormulaValue,
+    needsNumericValue,
+    needsRankedValue,
+    needsSecondThreshold,
+    needsTextValue,
+  };
+  const formRuleOptions = {
+    activeRuleFamilyId: selectedRulePickerGroup.id,
+    ruleFamilyOptions,
+    ruleOptionChoices,
+  };
+  const formatSettings = {
+    currencySymbol,
+    dateOrderPreference,
+    decimalSeparator,
+    functionLanguage,
+    locale,
+    thousandsSeparator,
+  };
+  const referenceEditing = {
+    clearReferenceTarget,
+    focusReferenceTarget,
+    getReferenceInputClass: referenceInputClass,
+    handleReferenceInputActivity,
+    handleReferenceInputChange,
+    registerReferenceInput,
+  };
+  const formActions = {
+    onRememberCustomColor: rememberCustomColor,
+    selectColorScaleStopType,
+    selectRuleFamily,
+    selectRuleOperator,
+    setColorScaleStops,
+    setDataBarAxisColor,
+    setDataBarColor,
+    setDataBarNegativeColor,
+    setDataBarShowValue,
+    setDateValue,
+    setDisplayFormat,
+    setFillColor,
+    setFontFamily,
+    setFontSize,
+    setFormulaValue,
+    setMaxColor,
+    setMaxStopValue,
+    setMidColor,
+    setMidStopValue,
+    setMinColor,
+    setMinStopValue,
+    setRankedMode,
+    setRankedValue,
+    setRangeText,
+    setStopIfTrue,
+    setStyleBold,
+    setStyleItalic,
+    setStyleStrikethrough,
+    setStyleUnderline,
+    setTextColor,
+    setTextValue,
+    setThreshold,
+    setThreshold2,
+    setWrapStyle,
+    toggleHorizontalAlign,
+    toggleVerticalAlign,
+  };
+
   return (
     <aside
       role="complementary"
@@ -362,112 +483,13 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
             ) : null}
           </div>
           <ConditionalFormatRuleFormFields
-            activeRuleFamilyId={selectedRulePickerGroup.id}
-            colorScaleStops={colorScaleStops}
-            currencySymbol={currencySymbol}
-            customColors={customColors}
-            dataBarAxisColor={dataBarAxisColor}
-            dataBarColor={dataBarColor}
-            dataBarNegativeColor={dataBarNegativeColor}
-            dataBarShowValue={dataBarShowValue}
-            dateOrderPreference={dateOrderPreference}
-            dateValue={dateValue}
-            dateValueErrorVisible={dateValueErrorVisible}
-            decimalSeparator={decimalSeparator}
-            displayFormat={displayFormat}
-            fillColor={fillColor}
-            fontFamily={fontFamily}
-            fontSize={fontSize}
-            formulaValue={formulaValue}
-            formulaValueErrorVisible={formulaValueErrorVisible}
-            functionLanguage={functionLanguage}
-            horizontalAlign={horizontalAlign}
-            locale={locale}
-            maxColor={maxColor}
-            maxStopInvalid={maxStopInvalid}
-            maxStopType={maxStopType}
-            maxStopValue={maxStopValue}
-            midColor={midColor}
-            midStopInvalid={midStopInvalid}
-            midStopType={midStopType}
-            midStopValue={midStopValue}
-            minColor={minColor}
-            minStopInvalid={minStopInvalid}
-            minStopType={minStopType}
-            minStopValue={minStopValue}
-            needsColorScale={needsColorScale}
-            needsDataBar={needsDataBar}
-            needsDateValue={needsDateValue}
-            needsFormulaValue={needsFormulaValue}
-            needsNumericValue={needsNumericValue}
-            needsRankedValue={needsRankedValue}
-            needsSecondThreshold={needsSecondThreshold}
-            needsTextValue={needsTextValue}
-            operator={operator}
-            rangeInvalid={rangeInvalid}
-            rangeText={rangeText}
-            rankedMode={rankedMode}
-            rankedValue={rankedValue}
-            regularStyleOutputInvalid={regularStyleOutputInvalid}
-            ruleFamilyOptions={ruleFamilyOptions}
-            ruleOptionChoices={ruleOptionChoices}
-            stopIfTrue={stopIfTrue}
-            styleBold={styleBold}
-            styleItalic={styleItalic}
-            styleStrikethrough={styleStrikethrough}
-            styleUnderline={styleUnderline}
-            textColor={textColor}
-            textValue={textValue}
-            textValueErrorVisible={textValueErrorVisible}
-            thousandsSeparator={thousandsSeparator}
-            threshold={threshold}
-            threshold2={threshold2}
-            threshold2ErrorVisible={threshold2ErrorVisible}
-            thresholdErrorVisible={thresholdErrorVisible}
-            verticalAlign={verticalAlign}
-            wrapStyle={wrapStyle}
-            clearReferenceTarget={clearReferenceTarget}
-            focusReferenceTarget={focusReferenceTarget}
-            getReferenceInputClass={referenceInputClass}
-            handleReferenceInputActivity={handleReferenceInputActivity}
-            handleReferenceInputChange={handleReferenceInputChange}
-            onRememberCustomColor={rememberCustomColor}
-            registerReferenceInput={registerReferenceInput}
-            selectColorScaleStopType={selectColorScaleStopType}
-            selectRuleFamily={selectRuleFamily}
-            selectRuleOperator={selectRuleOperator}
-            setColorScaleStops={setColorScaleStops}
-            setDataBarAxisColor={setDataBarAxisColor}
-            setDataBarColor={setDataBarColor}
-            setDataBarNegativeColor={setDataBarNegativeColor}
-            setDataBarShowValue={setDataBarShowValue}
-            setDateValue={setDateValue}
-            setDisplayFormat={setDisplayFormat}
-            setFillColor={setFillColor}
-            setFontFamily={setFontFamily}
-            setFontSize={setFontSize}
-            setFormulaValue={setFormulaValue}
-            setMaxColor={setMaxColor}
-            setMaxStopValue={setMaxStopValue}
-            setMidColor={setMidColor}
-            setMidStopValue={setMidStopValue}
-            setMinColor={setMinColor}
-            setMinStopValue={setMinStopValue}
-            setRankedMode={setRankedMode}
-            setRankedValue={setRankedValue}
-            setRangeText={setRangeText}
-            setStopIfTrue={setStopIfTrue}
-            setStyleBold={setStyleBold}
-            setStyleItalic={setStyleItalic}
-            setStyleStrikethrough={setStyleStrikethrough}
-            setStyleUnderline={setStyleUnderline}
-            setTextColor={setTextColor}
-            setTextValue={setTextValue}
-            setThreshold={setThreshold}
-            setThreshold2={setThreshold2}
-            setWrapStyle={setWrapStyle}
-            toggleHorizontalAlign={toggleHorizontalAlign}
-            toggleVerticalAlign={toggleVerticalAlign}
+            actions={formActions}
+            derived={formDerived}
+            formatSettings={formatSettings}
+            referenceEditing={referenceEditing}
+            ruleOptions={formRuleOptions}
+            validation={formValidation}
+            values={formValues}
           />
           <div className="flex justify-end gap-2 pt-5">
             <button
