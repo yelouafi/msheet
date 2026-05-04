@@ -1,10 +1,10 @@
 import { useCallback, useMemo } from "react";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import type {
   FilterCellDisplayResolver,
   WorksheetColorTarget,
   WorksheetFilterCriterion,
 } from "./spreadsheet-ui-session";
+import { useFilterHeaderStoreBridge } from "./use-filter-header-store-bridge";
 
 export interface FilterHeaderMenuState {
   col: number;
@@ -29,11 +29,19 @@ export function useFilterHeaderOverlayModel({
   blanksLabel,
   menu,
 }: UseFilterHeaderOverlayModelOptions) {
-  const activeSheet = useSpreadsheetStore((s) => s.sheets[s.activeSheetId]);
+  const {
+    activeSheet,
+    clearFilterColumn,
+    getFilterHeaderMenuModel,
+    getFilterHeaderModel,
+    setFilterColumnCriterion,
+    sortFilterRangeByColor,
+    sortFilterRangeByColumn,
+  } = useFilterHeaderStoreBridge();
   const menuColumn = menu?.col ?? null;
 
   const filterHeaderModel = useMemo(
-    () => useSpreadsheetStore.getState().getFilterHeaderModel(
+    () => getFilterHeaderModel(
       colStart,
       colEnd,
       resolveDisplayText,
@@ -42,54 +50,55 @@ export function useFilterHeaderOverlayModel({
       activeSheet,
       colEnd,
       colStart,
+      getFilterHeaderModel,
       resolveDisplayText,
     ],
   );
 
   const menuModel = useMemo(
     () => menuColumn !== null
-      ? useSpreadsheetStore.getState().getFilterHeaderMenuModel(
+      ? getFilterHeaderMenuModel(
           menuColumn,
           resolveDisplayText,
           blanksLabel,
         )
       : null,
-    [activeSheet, blanksLabel, menuColumn, resolveDisplayText],
+    [activeSheet, blanksLabel, getFilterHeaderMenuModel, menuColumn, resolveDisplayText],
   );
 
   const sortAscending = useCallback(() => (
     menuColumn !== null
-      ? useSpreadsheetStore.getState().sortFilterRangeByColumn(menuColumn, "asc")
+      ? sortFilterRangeByColumn(menuColumn, "asc")
       : false
-  ), [menuColumn]);
+  ), [menuColumn, sortFilterRangeByColumn]);
 
   const sortDescending = useCallback(() => (
     menuColumn !== null
-      ? useSpreadsheetStore.getState().sortFilterRangeByColumn(menuColumn, "desc")
+      ? sortFilterRangeByColumn(menuColumn, "desc")
       : false
-  ), [menuColumn]);
+  ), [menuColumn, sortFilterRangeByColumn]);
 
   const sortByColor = useCallback((target: WorksheetColorTarget, color?: string) => (
     menuColumn !== null
-      ? useSpreadsheetStore.getState().sortFilterRangeByColor(menuColumn, target, color)
+      ? sortFilterRangeByColor(menuColumn, target, color)
       : false
-  ), [menuColumn]);
+  ), [menuColumn, sortFilterRangeByColor]);
 
   const applyCriterion = useCallback((criterion: WorksheetFilterCriterion | null) => {
     if (menuColumn === null) return;
 
     if (criterion) {
-      useSpreadsheetStore.getState().setFilterColumnCriterion(menuColumn, criterion);
+      setFilterColumnCriterion(menuColumn, criterion);
       return;
     }
 
-    useSpreadsheetStore.getState().clearFilterColumn(menuColumn);
-  }, [menuColumn]);
+    clearFilterColumn(menuColumn);
+  }, [clearFilterColumn, menuColumn, setFilterColumnCriterion]);
 
   const clearFilter = useCallback(() => {
     if (menuColumn === null) return;
-    useSpreadsheetStore.getState().clearFilterColumn(menuColumn);
-  }, [menuColumn]);
+    clearFilterColumn(menuColumn);
+  }, [clearFilterColumn, menuColumn]);
 
   return {
     filterHeaderModel,

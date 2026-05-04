@@ -1,5 +1,4 @@
 import { useCallback, useMemo } from "react";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import type {
   FilterColumnValueType,
   FilterHeaderColorOption,
@@ -9,6 +8,7 @@ import type {
   FilterMenuDraftInput,
   WorksheetFilterCriterion,
 } from "./spreadsheet-ui-session";
+import { useFilterHeaderStoreBridge } from "./use-filter-header-store-bridge";
 
 interface UseFilterHeaderMenuModelOptions {
   options: FilterHeaderOption[];
@@ -23,59 +23,77 @@ export function useFilterHeaderMenuModel({
   columnValueType,
   activeCriterion,
 }: UseFilterHeaderMenuModelOptions) {
-  const filterMenuSettingsKey = useSpreadsheetStore((s) => [
-    s.locale,
-    s.dateOrderPreference,
-    s.decimalSeparator,
-    s.thousandsSeparator,
-  ].join("|"));
+  const {
+    areFilterCriteriaEqual,
+    buildFilterMenuCriterion,
+    filterConditionOperatorNeedsValue,
+    filterMenuSettingsKey,
+    getDefaultFilterConditionValueOperator,
+    getDefaultFilterMenuSelectedKeys,
+    getFilterConditionOperators,
+    getInitialFilterMenuDraftState,
+    isFilterConditionReady,
+  } = useFilterHeaderStoreBridge();
 
   const initialDraftState = useMemo(
-    () => useSpreadsheetStore.getState().getInitialFilterMenuDraftState(
+    () => getInitialFilterMenuDraftState(
       options,
       filterColorOptions,
       columnValueType,
       activeCriterion,
     ),
-    [activeCriterion, columnValueType, filterColorOptions, filterMenuSettingsKey, options],
+    [
+      activeCriterion,
+      columnValueType,
+      filterColorOptions,
+      filterMenuSettingsKey,
+      getInitialFilterMenuDraftState,
+      options,
+    ],
   );
 
   const conditionOperators = useMemo(
-    () => useSpreadsheetStore.getState().getFilterConditionOperators(columnValueType),
-    [columnValueType],
+    () => getFilterConditionOperators(columnValueType),
+    [columnValueType, getFilterConditionOperators],
   );
 
   const isConditionReady = useCallback((condition: FilterMenuConditionDraft) => (
-    useSpreadsheetStore.getState().isFilterConditionReady(condition)
-  ), []);
+    isFilterConditionReady(condition)
+  ), [isFilterConditionReady]);
 
   const conditionOperatorNeedsValue = useCallback((operator: FilterMenuConditionOperatorKey) => (
-    useSpreadsheetStore.getState().filterConditionOperatorNeedsValue(operator)
-  ), []);
+    filterConditionOperatorNeedsValue(operator)
+  ), [filterConditionOperatorNeedsValue]);
 
   const getDefaultConditionValueOperator = useCallback(() => (
-    useSpreadsheetStore.getState().getDefaultFilterConditionValueOperator(columnValueType)
-  ), [columnValueType]);
+    getDefaultFilterConditionValueOperator(columnValueType)
+  ), [columnValueType, getDefaultFilterConditionValueOperator]);
 
   const getDefaultSelectedKeys = useCallback(() => (
-    useSpreadsheetStore.getState().getDefaultFilterMenuSelectedKeys(options)
-  ), [options]);
+    getDefaultFilterMenuSelectedKeys(options)
+  ), [getDefaultFilterMenuSelectedKeys, options]);
 
   const buildCriterion = useCallback((draftInput: FilterMenuDraftInput) => (
-    useSpreadsheetStore.getState().buildFilterMenuCriterion(
+    buildFilterMenuCriterion(
       draftInput,
       options,
       filterColorOptions,
       columnValueType,
     )
-  ), [columnValueType, filterColorOptions, filterMenuSettingsKey, options]);
+  ), [
+    buildFilterMenuCriterion,
+    columnValueType,
+    filterColorOptions,
+    filterMenuSettingsKey,
+    options,
+  ]);
 
   const areCriteriaEqual = useCallback((
     left: WorksheetFilterCriterion | null | undefined,
     right: WorksheetFilterCriterion | null | undefined,
   ) => (
-    useSpreadsheetStore.getState().areFilterCriteriaEqual(left, right)
-  ), []);
+    areFilterCriteriaEqual(left, right)
+  ), [areFilterCriteriaEqual]);
 
   return {
     initialDraftState,
