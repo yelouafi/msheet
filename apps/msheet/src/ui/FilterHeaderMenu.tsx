@@ -23,13 +23,7 @@ import type {
   WorksheetFilterCriterion,
   WorksheetFilterSort,
 } from "./spreadsheet-ui-session";
-import {
-  CheckIcon,
-  SearchIcon,
-  SortAscendingIcon,
-  SortDescendingIcon,
-} from "./icons";
-import { MenuSubmenu } from "./MenuSubmenu";
+import { SearchIcon } from "./icons";
 import {
   focusMenuElement,
   focusRelativeMenuElement,
@@ -38,23 +32,20 @@ import {
 import { useUiStrings } from "./ui-i18n";
 import { useFilterHeaderMenuModel } from "./use-filter-header-menu-model";
 import {
-  ColorChoiceSwatch,
-  ColorFieldTrigger,
-  ColorTargetRow,
   MenuSelect,
   MenuTextInput,
   SectionLabel,
-  SortButton,
   fieldBaseClasses,
 } from "./filter-header-menu-controls";
 import {
+  FilterHeaderMenuColorFilterRow,
+  FilterHeaderMenuSortSection,
+} from "./filter-header-menu-color-sections";
+import {
   EMPTY_CONDITION,
   clickFocusedToggleControl,
-  getColorTargetLabel,
   getConditionOperatorLabel,
-  groupColorOptions,
   isOwnedMenuTarget,
-  sanitizeTestIdPart,
   setsEqual,
   shouldKeepNativeControlKeyHandling,
 } from "./filter-header-menu-utils";
@@ -278,36 +269,6 @@ export function FilterHeaderMenu({
     () => [...new Set(options.map((option) => option.label).filter((label) => label.trim() !== ""))],
     [options],
   );
-  const sortColorGroups = useMemo(() => groupColorOptions(sortColorOptions), [sortColorOptions]);
-  const filterColorGroups = useMemo(() => groupColorOptions(filterColorOptions), [filterColorOptions]);
-  const selectedFilterColorOption = useMemo(
-    () => filterColorOptions.find((option) => option.key === selectedFilterColorKey),
-    [filterColorOptions, selectedFilterColorKey],
-  );
-  const selectedSortColorOption = useMemo(
-    () => activeSort?.kind === "color"
-      ? sortColorOptions.find((option) =>
-          option.target === activeSort.target
-          && option.color.toLowerCase() === (activeSort.color ?? "").toLowerCase())
-      : undefined,
-    [activeSort, sortColorOptions],
-  );
-  const appliedFilterColorTarget = activeCriterion?.type === "color"
-    ? activeCriterion.target
-    : undefined;
-  const appliedSortColorTarget = activeSort?.kind === "color"
-    ? activeSort.target
-    : undefined;
-  const displayFilterColorTarget = selectedFilterColorOption?.target ?? appliedFilterColorTarget;
-  const displaySortColorTarget = selectedSortColorOption?.target ?? appliedSortColorTarget;
-  const filterColorTriggerLabel = displayFilterColorTarget
-    ? getColorTargetLabel(t, displayFilterColorTarget)
-    : t("common.none");
-  const sortColorTriggerLabel = displaySortColorTarget
-    ? getColorTargetLabel(t, displaySortColorTarget)
-    : t("common.none");
-  const sortColorTriggerDisabled = sortColorOptions.length === 0;
-  const filterColorTriggerDisabled = filterColorOptions.length === 0 && !displayFilterColorTarget;
 
   const isUiDirty = (
     mode !== initialDraftState.mode
@@ -439,218 +400,30 @@ export function FilterHeaderMenu({
       </div>
 
       <div className="max-h-[min(72vh,620px)] overflow-y-auto px-3.5 py-3">
-        <section className="space-y-2">
-          <SectionLabel>{t("filterMenu.sortSection")}</SectionLabel>
-          <div className="grid grid-cols-2 gap-2">
-            <SortButton
-              testId="filter-header-menu-sort-ascending"
-              icon={<SortAscendingIcon />}
-              label={t("filterMenu.sortAscending")}
-              onClick={() => {
-                if (onSortAscending()) {
-                  closeAndRestoreFocus();
-                }
-              }}
-            />
-            <SortButton
-              testId="filter-header-menu-sort-descending"
-              icon={<SortDescendingIcon />}
-              label={t("filterMenu.sortDescending")}
-              onClick={() => {
-                if (onSortDescending()) {
-                  closeAndRestoreFocus();
-                }
-              }}
-            />
-          </div>
-          <div className="grid grid-cols-[78px_minmax(0,1fr)] items-center gap-2">
-            <label className="text-[11px] font-medium text-gray-700">{t("filterMenu.byColor")}</label>
-            <MenuSubmenu
-              ownerId={MENU_OWNER_ID}
-              triggerTestId="filter-header-menu-sort-color"
-              menuTestId="filter-header-menu-sort-color-menu"
-              menuLabel={t("filterMenu.sortColorChoices")}
-              disabled={sortColorTriggerDisabled}
-              placement="bottom"
-              width={168}
-              closeSignal={menuDismissTick}
-              triggerClassName="w-full text-left"
-              menuClassName="fixed z-[73] rounded-md border border-gray-300 bg-white p-1 shadow-[0_10px_32px_rgba(15,23,42,0.18)]"
-              triggerContent={(
-                <ColorFieldTrigger
-                  valueLabel={sortColorTriggerLabel}
-                  disabled={sortColorTriggerDisabled}
-                />
-              )}
-            >
-              <>
-                {(["bgColor", "textColor"] as const).map((target) => (
-                  <MenuSubmenu
-                    key={target}
-                    ownerId={MENU_OWNER_ID}
-                    triggerTestId={`filter-header-menu-sort-color-target-${target}`}
-                    menuTestId={`filter-header-menu-sort-color-target-${target}-menu`}
-                    menuLabel={target === "bgColor" ? t("filterMenu.cellColorChoices") : t("filterMenu.textColorChoices")}
-                    disabled={sortColorGroups[target].length === 0}
-                    width={136}
-                    triggerRole="menuitem"
-                    closeSignal={`${selectedSortColorOption?.key ?? ""}:${menuDismissTick}`}
-                    triggerClassName={`flex w-full items-center rounded px-2 py-1.5 text-left text-[13px] ${
-                      sortColorGroups[target].length === 0
-                        ? "cursor-not-allowed text-gray-400"
-                        : "text-gray-700 hover:bg-gray-100"
-                    } whitespace-nowrap`}
-                    menuClassName="fixed z-[74] rounded-md border border-gray-300 bg-white p-1 shadow-[0_10px_32px_rgba(15,23,42,0.18)]"
-                    triggerContent={(
-                      <ColorTargetRow
-                        label={getColorTargetLabel(t, target)}
-                        selected={displaySortColorTarget === target}
-                        disabled={sortColorGroups[target].length === 0}
-                      />
-                    )}
-                  >
-                    {({ close }) => (
-                      <>
-                        {sortColorGroups[target].map((option) => {
-                          const colorId = sanitizeTestIdPart(option.color);
-                          return (
-                            <button
-                              key={option.key}
-                              type="button"
-                              data-testid={`filter-header-menu-sort-color-option-${target}-${colorId}`}
-                              role="menuitemradio"
-                              aria-checked={selectedSortColorOption?.key === option.key}
-                              className={`flex w-full items-center whitespace-nowrap rounded px-2 py-1.5 text-left text-[13px] ${
-                                selectedSortColorOption?.key === option.key
-                                  ? "bg-gray-100 text-gray-800"
-                                  : "text-gray-700 hover:bg-gray-100"
-                              }`}
-                              aria-label={t("filterMenu.sortByColorOption", {
-                                kind: getColorTargetLabel(t, target).toLowerCase(),
-                                color: option.color.toUpperCase(),
-                              })}
-                              onClick={() => {
-                                if (onSortByColor(target, option.color)) {
-                                  close();
-                                  closeAndRestoreFocus();
-                                }
-                              }}
-                            >
-                              {selectedSortColorOption?.key === option.key ? (
-                                <span className="mr-1.5 flex h-4 w-4 items-center justify-center text-blue-600">
-                                  <CheckIcon />
-                                </span>
-                              ) : null}
-                              <ColorChoiceSwatch target={target} color={option.color} />
-                              <span className="sr-only">{option.color.toUpperCase()}</span>
-                            </button>
-                          );
-                        })}
-                      </>
-                    )}
-                  </MenuSubmenu>
-                ))}
-              </>
-            </MenuSubmenu>
-          </div>
-        </section>
+        <FilterHeaderMenuSortSection
+          ownerId={MENU_OWNER_ID}
+          menuDismissTick={menuDismissTick}
+          sortColorOptions={sortColorOptions}
+          activeSort={activeSort}
+          onSortAscending={onSortAscending}
+          onSortDescending={onSortDescending}
+          onSortByColor={onSortByColor}
+          onCloseAndRestoreFocus={closeAndRestoreFocus}
+        />
 
         <div className="my-3 h-px bg-gray-200" />
 
         <section className="space-y-2.5">
           <SectionLabel>{t("filterMenu.filterSection")}</SectionLabel>
 
-          <div className="grid grid-cols-[78px_minmax(0,1fr)] items-center gap-2">
-            <label className="text-[11px] font-medium text-gray-700">{t("filterMenu.byColor")}</label>
-            <MenuSubmenu
-              ownerId={MENU_OWNER_ID}
-              triggerTestId="filter-header-menu-filter-color"
-              menuTestId="filter-header-menu-filter-color-menu"
-              menuLabel={t("filterMenu.filterColorChoices")}
-              disabled={filterColorTriggerDisabled}
-              placement="bottom"
-              width={168}
-              closeSignal={`${selectedFilterColorKey}:${menuDismissTick}`}
-              triggerClassName="w-full text-left"
-              menuClassName="fixed z-[73] rounded-md border border-gray-300 bg-white p-1 shadow-[0_10px_32px_rgba(15,23,42,0.18)]"
-              triggerContent={(
-                <ColorFieldTrigger
-                  valueLabel={filterColorTriggerLabel}
-                  disabled={filterColorTriggerDisabled}
-                />
-              )}
-            >
-              <>
-                {(["bgColor", "textColor"] as const).map((target) => (
-                  <MenuSubmenu
-                    key={target}
-                    ownerId={MENU_OWNER_ID}
-                    triggerTestId={`filter-header-menu-filter-color-target-${target}`}
-                    menuTestId={`filter-header-menu-filter-color-target-${target}-menu`}
-                    menuLabel={target === "bgColor" ? t("filterMenu.cellColorChoices") : t("filterMenu.textColorChoices")}
-                    disabled={filterColorGroups[target].length === 0}
-                    width={136}
-                    triggerRole="menuitem"
-                    closeSignal={`${selectedFilterColorKey}:${menuDismissTick}`}
-                    triggerClassName={`flex w-full items-center rounded px-2 py-1.5 text-left text-[13px] ${
-                      filterColorGroups[target].length === 0
-                        ? "cursor-not-allowed text-gray-400"
-                        : displayFilterColorTarget === target
-                          ? "bg-gray-100 text-gray-800"
-                          : "text-gray-700 hover:bg-gray-100"
-                    } whitespace-nowrap`}
-                    menuClassName="fixed z-[74] rounded-md border border-gray-300 bg-white p-1 shadow-[0_10px_32px_rgba(15,23,42,0.18)]"
-                    triggerContent={(
-                      <ColorTargetRow
-                        label={getColorTargetLabel(t, target)}
-                        selected={displayFilterColorTarget === target}
-                        disabled={filterColorGroups[target].length === 0}
-                      />
-                    )}
-                  >
-                    {({ close }) => (
-                      <>
-                        {filterColorGroups[target].map((option) => {
-                          const colorId = sanitizeTestIdPart(option.color);
-                          const selected = selectedFilterColorKey === option.key;
-                          return (
-                            <button
-                              key={option.key}
-                              type="button"
-                              data-testid={`filter-header-menu-filter-color-option-${target}-${colorId}`}
-                              role="menuitemradio"
-                              aria-checked={selected}
-                              className={`flex w-full items-center whitespace-nowrap rounded px-2 py-1.5 text-left text-[13px] ${
-                                selected
-                                  ? "bg-gray-100 text-gray-800"
-                                  : "text-gray-700 hover:bg-gray-100"
-                              }`}
-                              aria-label={t("filterMenu.filterByColorOption", {
-                                kind: getColorTargetLabel(t, target).toLowerCase(),
-                                color: option.color.toUpperCase(),
-                              })}
-                              onClick={() => {
-                                switchToColorMode(option.key);
-                                close();
-                              }}
-                            >
-                              {selected ? (
-                                <span className="mr-1.5 flex h-4 w-4 items-center justify-center text-blue-600">
-                                  <CheckIcon />
-                                </span>
-                              ) : null}
-                              <ColorChoiceSwatch target={target} color={option.color} />
-                              <span className="sr-only">{option.color.toUpperCase()}</span>
-                            </button>
-                          );
-                        })}
-                      </>
-                    )}
-                  </MenuSubmenu>
-                ))}
-              </>
-            </MenuSubmenu>
-          </div>
+          <FilterHeaderMenuColorFilterRow
+            ownerId={MENU_OWNER_ID}
+            menuDismissTick={menuDismissTick}
+            filterColorOptions={filterColorOptions}
+            activeCriterion={activeCriterion}
+            selectedFilterColorKey={selectedFilterColorKey}
+            onSelectFilterColor={switchToColorMode}
+          />
 
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
             <MenuSelect
