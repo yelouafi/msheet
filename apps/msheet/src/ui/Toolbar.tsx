@@ -38,16 +38,16 @@ import {
 } from "./toolbar-text-format-controls";
 import { useToolbarClipboardCommands } from "./use-toolbar-clipboard-commands";
 import {
-  useToolbarBorderStoreBridge,
   useToolbarClearStoreBridge,
   useToolbarClipboardStoreBridge,
   useToolbarEditingStoreBridge,
   useToolbarFilterStoreBridge,
-  useToolbarFormattingStoreBridge,
   useToolbarHistoryStoreBridge,
   useToolbarMergeStoreBridge,
-  useToolbarSettingsStoreBridge,
-} from "./use-toolbar-store-bridge";
+} from "./use-toolbar-command-store-bridge";
+import { useToolbarBorderStoreBridge } from "./use-toolbar-border-store-bridge";
+import { useToolbarFormattingStoreBridge } from "./use-toolbar-formatting-store-bridge";
+import { useToolbarSettingsStoreBridge } from "./use-toolbar-settings-store-bridge";
 
 interface ToolbarProps {
   conditionalFormatPanelOpen: boolean;
