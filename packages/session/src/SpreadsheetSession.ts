@@ -172,11 +172,7 @@ import {
   buildFilterHeaderMenuModel,
   buildFilterHeaderModel,
 } from "./filter-header-model";
-import {
-  canCreateRangeFilterFromSelection,
-  getCreatableRangeFilterBounds,
-  getSelectedCellFilterRequest,
-} from "./filter-region";
+import * as filterActions from "./filter-actions";
 
 export type Direction = "up" | "down" | "left" | "right";
 
@@ -1129,6 +1125,16 @@ export class SpreadsheetSession {
       (history) => this.setHistoryState(history),
       action,
     );
+  }
+
+  private getFilterActionContext(): filterActions.FilterActionContext {
+    return {
+      engine: this.engine,
+      activeSheetId: this.state.activeSheetId,
+      selection: this.state.selection,
+      blocked: !!this.state.editingCell || this.isFormulaMode(),
+      withDocumentHistory: (action) => this.withDocumentHistory(action),
+    };
   }
 
   private getSelectedCellUnits(): SelectedCellUnit[] {
@@ -3292,84 +3298,37 @@ export class SpreadsheetSession {
   }
 
   canCreateRangeFilter(): boolean {
-    const { activeSheetId, selection } = this.state;
-    return canCreateRangeFilterFromSelection(
-      this.engine.getSheet(activeSheetId),
-      selection,
-      this.engine.getState().config,
-    );
+    return filterActions.canCreateRangeFilter(this.getFilterActionContext());
   }
 
   createRangeFilterFromSelection(): boolean {
-    const sheet = this.engine.getSheet(this.state.activeSheetId);
-    const bounds = sheet
-      ? getCreatableRangeFilterBounds(sheet, this.state.selection, this.engine.getState().config)
-      : null;
-    if (!sheet || !bounds) return false;
-
-    return this.applyRangeFilter(bounds, {});
+    return filterActions.createRangeFilterFromSelection(this.getFilterActionContext());
   }
 
   canFilterBySelectedCellValue(): boolean {
-    const sheet = this.engine.getSheet(this.state.activeSheetId);
-    if (!sheet) return false;
-    return !!getSelectedCellFilterRequest(
-      sheet,
-      this.state.selection,
-      this.engine.getState().config,
-    );
+    return filterActions.canFilterBySelectedCellValue(this.getFilterActionContext());
   }
 
   filterBySelectedCellValue(): boolean {
-    const sheet = this.engine.getSheet(this.state.activeSheetId);
-    if (!sheet) return false;
-
-    const request = getSelectedCellFilterRequest(
-      sheet,
-      this.state.selection,
-      this.engine.getState().config,
-    );
-    if (!request) return false;
-
-    return this.applyRangeFilter(request.bounds, {
-      [request.col]: request.criterion,
-    });
+    return filterActions.filterBySelectedCellValue(this.getFilterActionContext());
   }
 
   applyRangeFilter(
     bounds: RectBounds,
     criteria: Record<number, WorksheetFilterCriterion>,
   ): boolean {
-    if (this.state.editingCell || this.isFormulaMode()) return false;
-
-    let applied = false;
-    this.withDocumentHistory(() => {
-      applied = this.engine.applyRangeFilter(
-        this.state.activeSheetId,
-        bounds,
-        criteria,
-      );
-    });
-
-    return applied;
+    return filterActions.applyRangeFilter(this.getFilterActionContext(), bounds, criteria);
   }
 
   sortFilterRangeByColumn(
     sortCol: number,
     order: "asc" | "desc" = "asc",
   ): boolean {
-    if (this.state.editingCell || this.isFormulaMode()) return false;
-
-    let sorted = false;
-    this.withDocumentHistory(() => {
-      sorted = this.engine.sortFilterByColumn(
-        this.state.activeSheetId,
-        sortCol,
-        order,
-      );
-    });
-
-    return sorted;
+    return filterActions.sortFilterRangeByColumn(
+      this.getFilterActionContext(),
+      sortCol,
+      order,
+    );
   }
 
   sortRangeByColumn(
@@ -3377,19 +3336,12 @@ export class SpreadsheetSession {
     sortCol: number,
     order: "asc" | "desc" = "asc",
   ): boolean {
-    if (this.state.editingCell || this.isFormulaMode()) return false;
-
-    let sorted = false;
-    this.withDocumentHistory(() => {
-      sorted = this.engine.sortRangeByColumn(
-        this.state.activeSheetId,
-        bounds,
-        sortCol,
-        order,
-      );
-    });
-
-    return sorted;
+    return filterActions.sortRangeByColumn(
+      this.getFilterActionContext(),
+      bounds,
+      sortCol,
+      order,
+    );
   }
 
   sortFilterRangeByColor(
@@ -3397,19 +3349,12 @@ export class SpreadsheetSession {
     target: WorksheetColorTarget,
     color?: string,
   ): boolean {
-    if (this.state.editingCell || this.isFormulaMode()) return false;
-
-    let sorted = false;
-    this.withDocumentHistory(() => {
-      sorted = this.engine.sortFilterByColor(
-        this.state.activeSheetId,
-        sortCol,
-        target,
-        color,
-      );
-    });
-
-    return sorted;
+    return filterActions.sortFilterRangeByColor(
+      this.getFilterActionContext(),
+      sortCol,
+      target,
+      color,
+    );
   }
 
   sortRangeByColor(
@@ -3418,73 +3363,40 @@ export class SpreadsheetSession {
     target: WorksheetColorTarget,
     color?: string,
   ): boolean {
-    if (this.state.editingCell || this.isFormulaMode()) return false;
-
-    let sorted = false;
-    this.withDocumentHistory(() => {
-      sorted = this.engine.sortRangeByColor(
-        this.state.activeSheetId,
-        bounds,
-        sortCol,
-        target,
-        color,
-      );
-    });
-
-    return sorted;
+    return filterActions.sortRangeByColor(
+      this.getFilterActionContext(),
+      bounds,
+      sortCol,
+      target,
+      color,
+    );
   }
 
   setFilterColumnCriterion(
     col: number,
     criterion: WorksheetFilterCriterion,
   ): boolean {
-    if (this.state.editingCell || this.isFormulaMode()) return false;
-
-    let updated = false;
-    this.withDocumentHistory(() => {
-      updated = this.engine.setFilterColumnCriterion(
-        this.state.activeSheetId,
-        col,
-        criterion,
-      );
-    });
-
-    return updated;
+    return filterActions.setFilterColumnCriterion(
+      this.getFilterActionContext(),
+      col,
+      criterion,
+    );
   }
 
   clearFilterColumn(col: number): boolean {
-    if (this.state.editingCell || this.isFormulaMode()) return false;
-
-    let cleared = false;
-    this.withDocumentHistory(() => {
-      cleared = this.engine.clearFilterColumnCriterion(
-        this.state.activeSheetId,
-        col,
-      );
-    });
-
-    return cleared;
+    return filterActions.clearFilterColumn(this.getFilterActionContext(), col);
   }
 
   canClearRangeFilters(): boolean {
-    const sheet = this.engine.getSheet(this.state.activeSheetId);
-    return !!sheet?.filters || Object.keys(sheet?.filteredRows ?? {}).length > 0;
+    return filterActions.canClearRangeFilters(this.getFilterActionContext());
   }
 
   clearRangeFilters(): boolean {
-    if (this.state.editingCell || this.isFormulaMode()) return false;
-
-    let cleared = false;
-    this.withDocumentHistory(() => {
-      cleared = this.engine.clearRangeFilters(this.state.activeSheetId);
-    });
-
-    return cleared;
+    return filterActions.clearRangeFilters(this.getFilterActionContext());
   }
 
   reapplyRangeFilters(): boolean {
-    if (this.state.editingCell || this.isFormulaMode()) return false;
-    return this.engine.reapplyRangeFilters(this.state.activeSheetId);
+    return filterActions.reapplyRangeFilters(this.getFilterActionContext());
   }
 
   hideColumns(): boolean {

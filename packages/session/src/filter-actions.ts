@@ -1,0 +1,221 @@
+import type { RectBounds } from "@msheet/core/bounds";
+import type {
+  SelectionState,
+  WorksheetColorTarget,
+  WorksheetFilterCriterion,
+} from "@msheet/core/types";
+import type { SpreadsheetEngine } from "@msheet/workbook";
+import {
+  canCreateRangeFilterFromSelection,
+  getCreatableRangeFilterBounds,
+  getSelectedCellFilterRequest,
+} from "./filter-region";
+
+export interface FilterActionContext {
+  engine: SpreadsheetEngine;
+  activeSheetId: string;
+  selection: SelectionState;
+  blocked: boolean;
+  withDocumentHistory: (action: () => void) => void;
+}
+
+export function canCreateRangeFilter(context: FilterActionContext): boolean {
+  return canCreateRangeFilterFromSelection(
+    context.engine.getSheet(context.activeSheetId),
+    context.selection,
+    context.engine.getState().config,
+  );
+}
+
+export function createRangeFilterFromSelection(context: FilterActionContext): boolean {
+  const sheet = context.engine.getSheet(context.activeSheetId);
+  const bounds = sheet
+    ? getCreatableRangeFilterBounds(sheet, context.selection, context.engine.getState().config)
+    : null;
+  if (!sheet || !bounds) return false;
+
+  return applyRangeFilter(context, bounds, {});
+}
+
+export function canFilterBySelectedCellValue(context: FilterActionContext): boolean {
+  const sheet = context.engine.getSheet(context.activeSheetId);
+  if (!sheet) return false;
+  return !!getSelectedCellFilterRequest(
+    sheet,
+    context.selection,
+    context.engine.getState().config,
+  );
+}
+
+export function filterBySelectedCellValue(context: FilterActionContext): boolean {
+  const sheet = context.engine.getSheet(context.activeSheetId);
+  if (!sheet) return false;
+
+  const request = getSelectedCellFilterRequest(
+    sheet,
+    context.selection,
+    context.engine.getState().config,
+  );
+  if (!request) return false;
+
+  return applyRangeFilter(context, request.bounds, {
+    [request.col]: request.criterion,
+  });
+}
+
+export function applyRangeFilter(
+  context: FilterActionContext,
+  bounds: RectBounds,
+  criteria: Record<number, WorksheetFilterCriterion>,
+): boolean {
+  if (context.blocked) return false;
+
+  let applied = false;
+  context.withDocumentHistory(() => {
+    applied = context.engine.applyRangeFilter(
+      context.activeSheetId,
+      bounds,
+      criteria,
+    );
+  });
+
+  return applied;
+}
+
+export function sortFilterRangeByColumn(
+  context: FilterActionContext,
+  sortCol: number,
+  order: "asc" | "desc" = "asc",
+): boolean {
+  if (context.blocked) return false;
+
+  let sorted = false;
+  context.withDocumentHistory(() => {
+    sorted = context.engine.sortFilterByColumn(
+      context.activeSheetId,
+      sortCol,
+      order,
+    );
+  });
+
+  return sorted;
+}
+
+export function sortRangeByColumn(
+  context: FilterActionContext,
+  bounds: RectBounds,
+  sortCol: number,
+  order: "asc" | "desc" = "asc",
+): boolean {
+  if (context.blocked) return false;
+
+  let sorted = false;
+  context.withDocumentHistory(() => {
+    sorted = context.engine.sortRangeByColumn(
+      context.activeSheetId,
+      bounds,
+      sortCol,
+      order,
+    );
+  });
+
+  return sorted;
+}
+
+export function sortFilterRangeByColor(
+  context: FilterActionContext,
+  sortCol: number,
+  target: WorksheetColorTarget,
+  color?: string,
+): boolean {
+  if (context.blocked) return false;
+
+  let sorted = false;
+  context.withDocumentHistory(() => {
+    sorted = context.engine.sortFilterByColor(
+      context.activeSheetId,
+      sortCol,
+      target,
+      color,
+    );
+  });
+
+  return sorted;
+}
+
+export function sortRangeByColor(
+  context: FilterActionContext,
+  bounds: RectBounds,
+  sortCol: number,
+  target: WorksheetColorTarget,
+  color?: string,
+): boolean {
+  if (context.blocked) return false;
+
+  let sorted = false;
+  context.withDocumentHistory(() => {
+    sorted = context.engine.sortRangeByColor(
+      context.activeSheetId,
+      bounds,
+      sortCol,
+      target,
+      color,
+    );
+  });
+
+  return sorted;
+}
+
+export function setFilterColumnCriterion(
+  context: FilterActionContext,
+  col: number,
+  criterion: WorksheetFilterCriterion,
+): boolean {
+  if (context.blocked) return false;
+
+  let updated = false;
+  context.withDocumentHistory(() => {
+    updated = context.engine.setFilterColumnCriterion(
+      context.activeSheetId,
+      col,
+      criterion,
+    );
+  });
+
+  return updated;
+}
+
+export function clearFilterColumn(context: FilterActionContext, col: number): boolean {
+  if (context.blocked) return false;
+
+  let cleared = false;
+  context.withDocumentHistory(() => {
+    cleared = context.engine.clearFilterColumnCriterion(
+      context.activeSheetId,
+      col,
+    );
+  });
+
+  return cleared;
+}
+
+export function canClearRangeFilters(context: FilterActionContext): boolean {
+  const sheet = context.engine.getSheet(context.activeSheetId);
+  return !!sheet?.filters || Object.keys(sheet?.filteredRows ?? {}).length > 0;
+}
+
+export function clearRangeFilters(context: FilterActionContext): boolean {
+  if (context.blocked) return false;
+
+  let cleared = false;
+  context.withDocumentHistory(() => {
+    cleared = context.engine.clearRangeFilters(context.activeSheetId);
+  });
+
+  return cleared;
+}
+
+export function reapplyRangeFilters(context: FilterActionContext): boolean {
+  if (context.blocked) return false;
+  return context.engine.reapplyRangeFilters(context.activeSheetId);
+}
