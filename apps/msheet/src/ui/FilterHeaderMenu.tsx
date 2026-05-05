@@ -1,10 +1,8 @@
 import { createPortal } from "react-dom";
 import {
   useCallback,
-  useDeferredValue,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -13,10 +11,6 @@ import type {
   FilterColumnValueType,
   FilterHeaderColorOption,
   FilterHeaderOption,
-  FilterMenuConditionDraft,
-  FilterMenuConditionRelation,
-  FilterMenuDraftInput,
-  FilterMenuMode,
   WorksheetColorTarget,
   WorksheetFilterCriterion,
   WorksheetFilterSort,
@@ -36,11 +30,10 @@ import {
 import { FilterHeaderMenuConditionSection } from "./filter-header-menu-condition-section";
 import { FilterHeaderMenuFooter } from "./filter-header-menu-footer";
 import { FilterHeaderMenuValuesSection } from "./filter-header-menu-values-section";
+import { useFilterHeaderMenuDraft } from "./use-filter-header-menu-draft";
 import {
-  EMPTY_CONDITION,
   clickFocusedToggleControl,
   isOwnedMenuTarget,
-  setsEqual,
   shouldKeepNativeControlKeyHandling,
 } from "./filter-header-menu-utils";
 
@@ -102,18 +95,42 @@ export function FilterHeaderMenu({
     columnValueType,
     activeCriterion,
   });
+  const {
+    autoApply,
+    canApply,
+    canClear,
+    deferredSearch,
+    filteredOptions,
+    firstCondition,
+    firstConditionReady,
+    search,
+    secondCondition,
+    selectedFilterColorKey,
+    selectedKeys,
+    suggestionLabels,
+    relation,
+    applyDraftCriterion,
+    clearDraftCriterion,
+    setAutoApply,
+    setSearch,
+    switchToColorMode,
+    toggleAllVisibleOptions,
+    toggleValueOption,
+    updateCondition,
+    updateConditionRelation,
+  } = useFilterHeaderMenuDraft({
+    activeCriterion,
+    initialDraftState,
+    options,
+    areCriteriaEqual,
+    buildCriterion,
+    getDefaultSelectedKeys,
+    isConditionReady,
+    onApplyCriterion,
+    onClearFilter,
+  });
   const [position, setPosition] = useState({ left: x, top: y });
-  const [search, setSearch] = useState("");
-  const [autoApply, setAutoApply] = useState(true);
-  const [mode, setMode] = useState<FilterMenuMode>(initialDraftState.mode);
-  const [relation, setRelation] = useState<FilterMenuConditionRelation>(initialDraftState.relation);
-  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set(initialDraftState.selectedKeys));
-  const [firstCondition, setFirstCondition] = useState<FilterMenuConditionDraft>(initialDraftState.firstCondition);
-  const [secondCondition, setSecondCondition] = useState<FilterMenuConditionDraft>(initialDraftState.secondCondition);
-  const [selectedFilterColorKey, setSelectedFilterColorKey] = useState(initialDraftState.selectedFilterColorKey);
   const [menuDismissTick, setMenuDismissTick] = useState(0);
-  const deferredSearch = useDeferredValue(search.trim().toLowerCase());
-  const firstConditionReady = isConditionReady(firstCondition);
 
   const closeAndRestoreFocus = useCallback(() => {
     onClose();
@@ -125,26 +142,8 @@ export function FilterHeaderMenu({
   }, [onClose, onReturnFocus]);
 
   useEffect(() => {
-    setMode(initialDraftState.mode);
-    setRelation(initialDraftState.relation);
-    setSelectedKeys(new Set(initialDraftState.selectedKeys));
-    setFirstCondition(initialDraftState.firstCondition);
-    setSecondCondition(initialDraftState.secondCondition);
-    setSelectedFilterColorKey(initialDraftState.selectedFilterColorKey);
-    setAutoApply(true);
-    setSearch("");
     setMenuDismissTick(0);
   }, [initialDraftState]);
-
-  useEffect(() => {
-    if (firstConditionReady) return;
-    if (secondCondition.operator !== "chooseOne" || secondCondition.value !== "") {
-      setSecondCondition({ ...EMPTY_CONDITION });
-    }
-    if (relation !== "and") {
-      setRelation("and");
-    }
-  }, [firstConditionReady, relation, secondCondition.operator, secondCondition.value]);
 
   useLayoutEffect(() => {
     if (typeof window === "undefined") return;
@@ -210,144 +209,6 @@ export function FilterHeaderMenu({
       window.removeEventListener("scroll", handleWindowChange, true);
     };
   }, [closeAndRestoreFocus, onClose]);
-
-  const filteredOptions = useMemo(() => {
-    if (!deferredSearch) return options;
-    return options.filter((option) => option.label.toLowerCase().includes(deferredSearch));
-  }, [deferredSearch, options]);
-
-  const draftInput = useMemo<FilterMenuDraftInput>(() => ({
-    mode,
-    relation,
-    firstCondition,
-    secondCondition,
-    selectedKeys,
-    selectedFilterColorKey,
-  }), [firstCondition, mode, relation, secondCondition, selectedFilterColorKey, selectedKeys]);
-
-  const draftCriterion = useMemo(
-    () => buildCriterion(draftInput),
-    [buildCriterion, draftInput],
-  );
-
-  useEffect(() => {
-    if (
-      !autoApply
-      || draftCriterion === undefined
-      || areCriteriaEqual(draftCriterion, activeCriterion)
-    ) {
-      return;
-    }
-    onApplyCriterion(draftCriterion ?? null);
-  }, [activeCriterion, areCriteriaEqual, autoApply, draftCriterion, onApplyCriterion]);
-
-  const suggestionLabels = useMemo(
-    () => [...new Set(options.map((option) => option.label).filter((label) => label.trim() !== ""))],
-    [options],
-  );
-
-  const isUiDirty = (
-    mode !== initialDraftState.mode
-    || relation !== initialDraftState.relation
-    || !setsEqual(selectedKeys, initialDraftState.selectedKeys)
-    || firstCondition.operator !== initialDraftState.firstCondition.operator
-    || firstCondition.value !== initialDraftState.firstCondition.value
-    || secondCondition.operator !== initialDraftState.secondCondition.operator
-    || secondCondition.value !== initialDraftState.secondCondition.value
-    || selectedFilterColorKey !== initialDraftState.selectedFilterColorKey
-  );
-
-  const canApply = (
-    !autoApply
-    && draftCriterion !== undefined
-    && !areCriteriaEqual(draftCriterion, activeCriterion)
-  );
-  const canClear = Boolean(activeCriterion) || isUiDirty;
-
-  function resetConditionDrafts(nextRelation: FilterMenuConditionRelation = "and") {
-    setRelation(nextRelation);
-    setFirstCondition({ ...EMPTY_CONDITION });
-    setSecondCondition({ ...EMPTY_CONDITION });
-  }
-
-  function switchToValuesMode() {
-    setMode("values");
-    resetConditionDrafts();
-    setSelectedFilterColorKey("");
-  }
-
-  function switchToConditionsMode() {
-    setMode("conditions");
-    setSelectedKeys(getDefaultSelectedKeys());
-    setSelectedFilterColorKey("");
-  }
-
-  function switchToColorMode(nextSelectedFilterColorKey: string) {
-    setMode("color");
-    resetConditionDrafts();
-    setSelectedKeys(getDefaultSelectedKeys());
-    setSelectedFilterColorKey(nextSelectedFilterColorKey);
-  }
-
-  function updateCondition(index: 0 | 1, nextDraft: FilterMenuConditionDraft) {
-    switchToConditionsMode();
-    if (index === 0) {
-      setFirstCondition(nextDraft);
-      return;
-    }
-    setSecondCondition(nextDraft);
-  }
-
-  function updateConditionRelation(nextRelation: FilterMenuConditionRelation) {
-    switchToConditionsMode();
-    setRelation(nextRelation);
-  }
-
-  function toggleAllVisibleOptions(checked: boolean) {
-    switchToValuesMode();
-    setSelectedKeys((current) => {
-      const next = new Set(current);
-      for (const option of filteredOptions) {
-        if (checked) {
-          next.add(option.key);
-        } else {
-          next.delete(option.key);
-        }
-      }
-      return next;
-    });
-  }
-
-  function toggleValueOption(key: string, checked: boolean) {
-    switchToValuesMode();
-    setSelectedKeys((current) => {
-      const next = new Set(current);
-      if (checked) {
-        next.add(key);
-      } else {
-        next.delete(key);
-      }
-      return next;
-    });
-  }
-
-  function applyDraftCriterion() {
-    if (!canApply || draftCriterion === undefined) return;
-    onApplyCriterion(draftCriterion ?? null);
-  }
-
-  function clearDraftCriterion() {
-    if (!canClear) return;
-    setMode("values");
-    setRelation("and");
-    setSelectedKeys(getDefaultSelectedKeys());
-    setFirstCondition({ ...EMPTY_CONDITION });
-    setSecondCondition({ ...EMPTY_CONDITION });
-    setSelectedFilterColorKey("");
-    if (activeCriterion) {
-      onClearFilter();
-    }
-  }
 
   function handleDialogKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
     if (event.defaultPrevented) return;
