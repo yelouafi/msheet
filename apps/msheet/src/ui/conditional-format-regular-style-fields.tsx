@@ -7,13 +7,13 @@ import {
   type SpreadsheetSettings,
 } from "./spreadsheet-ui-session";
 import { ColorPickerButton } from "./ColorPickerButton";
+import { ConditionalDisplayFormatPicker } from "./conditional-format-display-format-picker";
 import {
-  ConditionalDisplayFormatPicker,
   ConditionalFontFamilyPicker,
   ConditionalFontSizeControls,
-  ConditionalWrapPicker,
-  FormatToolbarButton,
-} from "./conditional-format-panel-controls";
+} from "./conditional-format-font-controls";
+import { FormatToolbarButton } from "./conditional-format-toolbar-button";
+import { ConditionalWrapPicker } from "./conditional-format-wrap-picker";
 import {
   DEFAULT_FILL_COLOR,
   DEFAULT_TEXT_COLOR,

@@ -1,5 +1,5 @@
 import type { FocusEvent } from "react";
-import { ConditionalDropdown } from "./conditional-format-panel-controls";
+import { ConditionalDropdown } from "./conditional-format-dropdown";
 import {
   type ConditionalFormatConditionOption,
   type ConditionalFormatReferenceTarget,
