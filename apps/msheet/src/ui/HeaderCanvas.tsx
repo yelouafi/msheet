@@ -1,11 +1,11 @@
 import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { CELL_FONT_FAMILY } from "./cell-text-layout";
 import type { GridViewportState } from "./layout/use-grid-window";
 import { coverGridSeamStrokeRect, snapThinStrokeRect } from "./layout/sheet-layout";
 import { getSpreadsheetColumnLabel, type SelectionState } from "./spreadsheet-ui-session";
+import { useHeaderCanvasSelection } from "./use-header-canvas-store-bridge";
 
 const HEADER_BG_COLOR = "#f9fafb";
 const HEADER_STROKE_COLOR = "#e5e7eb";
@@ -150,7 +150,7 @@ export const ColumnHeaderCanvas = memo(function ColumnHeaderCanvas({
   visibleWindow: GridWindow;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const selection = useSpreadsheetStore((s) => s.selection);
+  const selection = useHeaderCanvasSelection();
   const selectedColumns = useMemo(
     () => getSelectedIndexSpans(selection, "col"),
     [selection],
@@ -241,7 +241,7 @@ export const RowHeaderCanvas = memo(function RowHeaderCanvas({
   visibleWindow: GridWindow;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const selection = useSpreadsheetStore((s) => s.selection);
+  const selection = useHeaderCanvasSelection();
   const selectedRows = useMemo(
     () => getSelectedIndexSpans(selection, "row"),
     [selection],

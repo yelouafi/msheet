@@ -9,13 +9,12 @@ import {
   getBoundsSideLayoutRect,
   type GridLayoutMetrics,
 } from "./spreadsheet-ui-layout";
-import { useSelectionSpillAnchor } from "../store/selectors";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   coverGridSeamStrokeRect,
   rectToStyle,
   snapThinStrokeRect,
 } from "./layout/sheet-layout";
+import { useFillHandleOverlayStoreBridge } from "./use-fill-handle-overlay-store-bridge";
 
 const HANDLE_SIZE = 6;
 const SELECTION_BORDER_WIDTH = 1;
@@ -86,9 +85,11 @@ export function FillHandleOverlay({
   preview,
   onHandleMouseDown,
 }: FillHandleOverlayProps) {
-  const selection = useSpreadsheetStore((s) => s.selection);
-  const editingCell = useSpreadsheetStore((s) => s.editingCell);
-  const spillAnchor = useSelectionSpillAnchor();
+  const {
+    editingCell,
+    selection,
+    spillAnchor,
+  } = useFillHandleOverlayStoreBridge();
   const canAutofill = selection.ranges.length === 1;
 
   if (editingCell) return null;
