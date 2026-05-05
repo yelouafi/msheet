@@ -1,5 +1,4 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { BorderOverlay } from "./BorderOverlay";
 import { CellEditor } from "./CellEditor";
 import { ClipboardOverlay } from "./ClipboardOverlay";
@@ -14,7 +13,6 @@ import { RowHeaderCell } from "./RowHeader";
 import { getCellFromClientPoint, useActiveSheetLayoutMetrics } from "./layout/sheet-layout";
 import { useGridWindow } from "./layout/use-grid-window";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
-import { createCellDisplayResolver } from "./spreadsheet-ui-session";
 import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
 import { useDocumentFontVersion } from "./use-document-font-version";
 import { useGridContextMenuModel } from "./use-grid-context-menu-model";
@@ -25,6 +23,7 @@ import { useGridAutofillDrag } from "./use-grid-autofill-drag";
 import { useGridPointerDrag } from "./use-grid-pointer-drag";
 import { useGridHeaderInteractions } from "./use-grid-header-interactions";
 import { useGridBodyInteractions } from "./use-grid-body-interactions";
+import { useGridStoreBridge } from "./use-grid-store-bridge";
 
 interface GridContextMenuState {
   x: number;
@@ -33,51 +32,22 @@ interface GridContextMenuState {
 }
 
 export function Grid() {
-  const rows = useSpreadsheetStore((s) => s.config.rows);
-  const cols = useSpreadsheetStore((s) => s.config.cols);
+  const {
+    activeSheetCellsKey,
+    activeSheetColumnWidthsKey,
+    activeSheetHiddenColumnsKey,
+    activeSheetHiddenRowsKey,
+    activeSheetId,
+    activeSheetMergesKey,
+    cols,
+    editingCell,
+    resolveMeasuredDisplay,
+    rows,
+  } = useGridStoreBridge();
   const gridRef = useRef<HTMLDivElement>(null);
   const layout = useActiveSheetLayoutMetrics();
   const fontVersion = useDocumentFontVersion();
   const [contextMenu, setContextMenu] = useState<GridContextMenuState | null>(null);
-  const activeSheetId = useSpreadsheetStore((s) => s.activeSheetId);
-  const locale = useSpreadsheetStore((s) => s.locale);
-  const functionLanguage = useSpreadsheetStore((s) => s.functionLanguage);
-  const dateOrderPreference = useSpreadsheetStore((s) => s.dateOrderPreference);
-  const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
-  const thousandsSeparator = useSpreadsheetStore((s) => s.thousandsSeparator);
-  const activeSheetCellsKey = useSpreadsheetStore((s) =>
-    JSON.stringify(s.sheets[s.activeSheetId]?.cells ?? {}),
-  );
-  const activeSheetColumnWidthsKey = useSpreadsheetStore((s) =>
-    JSON.stringify(s.sheets[s.activeSheetId]?.columnWidths ?? {}),
-  );
-  const activeSheetHiddenColumnsKey = useSpreadsheetStore((s) =>
-    JSON.stringify(s.sheets[s.activeSheetId]?.hiddenColumns ?? {}),
-  );
-  const activeSheetHiddenRowsKey = useSpreadsheetStore((s) =>
-    JSON.stringify(s.sheets[s.activeSheetId]?.hiddenRows ?? {}),
-  );
-  const activeSheetMergesKey = useSpreadsheetStore((s) =>
-    JSON.stringify(s.sheets[s.activeSheetId]?.merges ?? {}),
-  );
-  const resolveMeasuredDisplay = useMemo(
-    () => createCellDisplayResolver(
-      locale,
-      dateOrderPreference,
-      decimalSeparator,
-      thousandsSeparator,
-      functionLanguage,
-    ),
-    [
-      activeSheetCellsKey,
-      activeSheetId,
-      dateOrderPreference,
-      decimalSeparator,
-      functionLanguage,
-      locale,
-      thousandsSeparator,
-    ],
-  );
 
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
   const openContextMenu = useCallback((nextContextMenu: GridContextMenuState) => {
@@ -174,7 +144,6 @@ export function Grid() {
   });
 
   // Refocus grid when editing ends
-  const editingCell = useSpreadsheetStore((s) => s.editingCell);
   useEffect(() => {
     if (editingCell) return;
     gridRef.current?.focus();

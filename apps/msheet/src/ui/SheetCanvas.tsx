@@ -8,12 +8,6 @@ import {
   type GridWindow,
 } from "./spreadsheet-ui-layout";
 import {
-  createGridCellReadContext,
-  getGridCellReadModel,
-  getGridCellReadModels,
-} from "../store/grid-read-model";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import {
   createCellDisplayResolver,
   EMPTY_CELL_DISPLAY,
   getCellDisplayTextColor,
@@ -35,6 +29,11 @@ import {
 } from "./cell-text-layout";
 import { coverGridSeamStrokeRect, snapThinStrokeRect } from "./layout/sheet-layout";
 import { getCellBackgroundColor, getOverflowTextClipRect } from "./overflow-clip";
+import {
+  useSheetCanvasStoreBridge,
+  type SheetCanvasCellReader,
+  type SheetCanvasDisplaySettings,
+} from "./use-sheet-canvas-store-bridge";
 
 const GRID_STROKE_COLOR = "#e5e7eb";
 const GRID_STROKE_WIDTH = 1;
@@ -86,15 +85,19 @@ interface FontVerticalMetrics {
 function buildCanvasCells(
   layout: GridLayoutMetrics,
   window: GridWindow,
-  locale: string,
-  functionLanguage: string,
-  dateOrderPreference: ReturnType<typeof useSpreadsheetStore.getState>["dateOrderPreference"],
-  decimalSeparator: string,
-  thousandsSeparator: string,
+  displaySettings: SheetCanvasDisplaySettings,
+  cellReader: SheetCanvasCellReader,
 ): CanvasCell[] {
+  const {
+    dateOrderPreference,
+    decimalSeparator,
+    functionLanguage,
+    locale,
+    thousandsSeparator,
+  } = displaySettings;
   const visibleBounds = gridWindowToBounds(window);
-  const readContext = createGridCellReadContext();
-  const readModels = getGridCellReadModels(visibleBounds, { context: readContext });
+  const readContext = cellReader.createReadContext();
+  const readModels = cellReader.getCellReadModels(visibleBounds, { context: readContext });
   const cells: CanvasCell[] = [];
   const resolveDisplay = createCellDisplayResolver(
     locale,
@@ -104,7 +107,7 @@ function buildCanvasCells(
     functionLanguage,
   );
   const resolveCellReadModel = (row: number, col: number) =>
-    getGridCellReadModel(row, col, { context: readContext });
+    cellReader.getCellReadModel(row, col, { context: readContext });
 
   for (const model of readModels) {
     const { bounds, cell } = model;
@@ -462,23 +465,17 @@ export const SheetCanvas = memo(function SheetCanvas({
   const fontMetricsCacheRef = useRef(new Map<string, FontVerticalMetrics>());
   const lastFontVersionRef = useRef<number | null>(null);
   const {
-    locale,
-    functionLanguage,
-    dateOrderPreference,
-    decimalSeparator,
-    thousandsSeparator,
-  } = useSpreadsheetStore();
+    cellReader,
+    displaySettings,
+  } = useSheetCanvasStoreBridge();
 
   const surfaceWidth = Math.max(0, viewport.width - ROW_HEADER_WIDTH);
   const surfaceHeight = Math.max(0, viewport.height - COL_HEADER_HEIGHT);
   const cells = buildCanvasCells(
     layout,
     visibleWindow,
-    locale,
-    functionLanguage,
-    dateOrderPreference,
-    decimalSeparator,
-    thousandsSeparator,
+    displaySettings,
+    cellReader,
   );
 
   useLayoutEffect(() => {
