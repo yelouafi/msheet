@@ -70,35 +70,3 @@ export const ColumnHeaderCell = memo(function ColumnHeaderCell({
     </div>
   );
 });
-
-export function ColumnHeaders({
-  cols,
-  getWidth,
-  onResizeStart,
-  onResizeAutoFit,
-  onSelect,
-  onContextMenu,
-}: {
-  cols: number;
-  getWidth: (col: number) => number;
-  onResizeStart: (col: number, startClientX: number, startWidth: number) => void;
-  onResizeAutoFit: (col: number) => void;
-  onSelect?: (col: number, shift: boolean, additive: boolean) => void;
-  onContextMenu?: (col: number, event: React.MouseEvent<HTMLDivElement>) => void;
-}) {
-  return (
-    <div className="flex">
-      {Array.from({ length: cols }, (_, col) => (
-        <ColumnHeaderCell
-          key={col}
-          col={col}
-          width={getWidth(col)}
-          onResizeStart={onResizeStart}
-          onResizeAutoFit={onResizeAutoFit}
-          onSelect={onSelect}
-          onContextMenu={onContextMenu}
-        />
-      ))}
-    </div>
-  );
-}

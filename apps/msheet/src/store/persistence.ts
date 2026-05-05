@@ -3,7 +3,7 @@ import type { PersistedState } from "@msheet/workbook";
 const STORAGE_KEY = "msheet-data";
 const SAVE_DEBOUNCE_MS = 500;
 
-export function saveState(state: PersistedState): void {
+function saveState(state: PersistedState): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch {

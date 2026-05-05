@@ -21,34 +21,54 @@ export type SheetCanvasDisplaySettings = Pick<
   | "thousandsSeparator"
 >;
 
+const SHEET_CANVAS_CELL_READER: SheetCanvasCellReader = {
+  createReadContext: createGridCellReadContext,
+  getCellReadModel: getGridCellReadModel,
+  getCellReadModels: getGridCellReadModels,
+};
+
 export function useSheetCanvasStoreBridge(): {
   cellReader: SheetCanvasCellReader;
   displaySettings: SheetCanvasDisplaySettings;
+  renderKey: string;
 } {
-  const {
-    dateOrderPreference,
-    decimalSeparator,
-    functionLanguage,
-    locale,
-    thousandsSeparator,
-  } = useSpreadsheetStore();
-  const cellReader = useMemo<SheetCanvasCellReader>(
+  const dateOrderPreference = useSpreadsheetStore((state) => state.dateOrderPreference);
+  const decimalSeparator = useSpreadsheetStore((state) => state.decimalSeparator);
+  const functionLanguage = useSpreadsheetStore((state) => state.functionLanguage);
+  const locale = useSpreadsheetStore((state) => state.locale);
+  const thousandsSeparator = useSpreadsheetStore((state) => state.thousandsSeparator);
+  const renderKey = useSpreadsheetStore((state) => {
+    const sheet = state.sheets[state.activeSheetId];
+    return JSON.stringify({
+      activeSheetId: state.activeSheetId,
+      cells: sheet?.cells ?? {},
+      conditionalFormats: sheet?.conditionalFormats ?? [],
+      editingCell: state.editingCell,
+      editingSheetId: state.editingSheetId,
+      merges: sheet?.merges ?? {},
+      selection: state.selection,
+    });
+  });
+  const displaySettings = useMemo<SheetCanvasDisplaySettings>(
     () => ({
-      createReadContext: createGridCellReadContext,
-      getCellReadModel: getGridCellReadModel,
-      getCellReadModels: getGridCellReadModels,
-    }),
-    [],
-  );
-
-  return {
-    cellReader,
-    displaySettings: {
       dateOrderPreference,
       decimalSeparator,
       functionLanguage,
       locale,
       thousandsSeparator,
-    },
+    }),
+    [
+      dateOrderPreference,
+      decimalSeparator,
+      functionLanguage,
+      locale,
+      thousandsSeparator,
+    ],
+  );
+
+  return {
+    cellReader: SHEET_CANVAS_CELL_READER,
+    displaySettings,
+    renderKey,
   };
 }

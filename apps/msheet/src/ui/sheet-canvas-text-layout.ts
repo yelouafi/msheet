@@ -1,0 +1,107 @@
+import type { CellWrapStyle } from "./spreadsheet-ui-session";
+
+export interface FontVerticalMetrics {
+  ascent: number;
+  descent: number;
+}
+
+function wrapCanvasLine(
+  ctx: CanvasRenderingContext2D,
+  line: string,
+  maxWidth: number,
+): string[] {
+  if (line === "") return [""];
+  if (maxWidth <= 0) return [line];
+  if (ctx.measureText(line).width <= maxWidth) return [line];
+
+  const words = line.split(/(\s+)/);
+  const wrapped: string[] = [];
+  let current = "";
+
+  const pushCurrent = () => {
+    if (current !== "") {
+      wrapped.push(current);
+      current = "";
+    }
+  };
+
+  for (const word of words) {
+    const candidate = current + word;
+    if (current !== "" && ctx.measureText(candidate).width > maxWidth) {
+      pushCurrent();
+    }
+
+    if (ctx.measureText(word).width <= maxWidth) {
+      current += word;
+      continue;
+    }
+
+    for (const char of word) {
+      const charCandidate = current + char;
+      if (current !== "" && ctx.measureText(charCandidate).width > maxWidth) {
+        pushCurrent();
+      }
+      current += char;
+    }
+  }
+
+  pushCurrent();
+  return wrapped.length > 0 ? wrapped : [line];
+}
+
+function getWrappedLines(
+  ctx: CanvasRenderingContext2D,
+  cache: Map<string, string[]>,
+  font: string,
+  text: string,
+  maxWidth: number,
+): string[] {
+  const cacheKey = `${font}:${maxWidth}:${text}`;
+  const cached = cache.get(cacheKey);
+  if (cached) return cached;
+
+  const wrapped = text
+    .split(/\r?\n/)
+    .flatMap((line) => wrapCanvasLine(ctx, line, maxWidth));
+
+  if (cache.size > 2_000) {
+    cache.clear();
+  }
+  cache.set(cacheKey, wrapped);
+  return wrapped;
+}
+
+function getPlainLines(text: string): string[] {
+  return text.split(/\r?\n/);
+}
+
+export function getDisplayLines(
+  ctx: CanvasRenderingContext2D,
+  cache: Map<string, string[]>,
+  font: string,
+  text: string,
+  maxWidth: number,
+  wrapStyle: CellWrapStyle,
+): string[] {
+  return wrapStyle === "wrap"
+    ? getWrappedLines(ctx, cache, font, text, maxWidth)
+    : getPlainLines(text);
+}
+
+export function getFontVerticalMetrics(
+  ctx: CanvasRenderingContext2D,
+  cache: Map<string, FontVerticalMetrics>,
+  font: string,
+  fontSize: number,
+): FontVerticalMetrics {
+  const cached = cache.get(font);
+  if (cached) return cached;
+
+  const sample = ctx.measureText("Hg");
+  const metrics = {
+    ascent: sample.fontBoundingBoxAscent || sample.actualBoundingBoxAscent || fontSize,
+    descent: sample.fontBoundingBoxDescent || sample.actualBoundingBoxDescent || 0,
+  };
+  cache.set(font, metrics);
+  return metrics;
+}

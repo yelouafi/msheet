@@ -2,7 +2,6 @@ import { useMemo, type CSSProperties } from "react";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./grid-constants";
 import {
   buildGridLayoutMetrics,
-  expandLayoutRect,
   getCellAtSheetPoint,
   type GridLayoutMetrics,
   type LayoutRect,
@@ -92,10 +91,6 @@ export function getCellFromClientPoint(
 ): CellCoord | null {
   const point = getSheetPointFromClientPoint(viewport, clientX, clientY);
   return getCellAtSheetPoint(layout, point.x, point.y, clampToGrid);
-}
-
-export function getCenteredStrokeFrameRect(rect: LayoutRect, strokeWidth: number): LayoutRect {
-  return expandLayoutRect(rect, strokeWidth / 2);
 }
 
 export function rectToStyle(rect: LayoutRect): CSSProperties {

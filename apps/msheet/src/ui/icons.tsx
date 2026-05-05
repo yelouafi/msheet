@@ -32,7 +32,6 @@ import {
   IconLayoutAlignMiddle,
   IconLayoutAlignTop,
   IconPaint,
-  IconPencil,
   IconPlus,
   IconRowInsertBottom,
   IconRowInsertTop,
@@ -244,10 +243,6 @@ export function ConditionalFormatIcon() {
 
 export function AddIcon({ className = "" }: { className?: string } = {}) {
   return <TablerToolbarIcon icon={IconPlus} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} className={className} />;
-}
-
-export function EditIcon({ className = "" }: { className?: string } = {}) {
-  return <TablerToolbarIcon icon={IconPencil} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} className={className} />;
 }
 
 export function DeleteIcon({ className = "" }: { className?: string } = {}) {

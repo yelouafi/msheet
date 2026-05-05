@@ -5,7 +5,6 @@ import type {
   CellCoord,
   CellData,
   CellFormat,
-  CellMergeState,
   FormulaAutocompleteResult,
   FormulaRef,
   FormulaRefTextSegment,
@@ -13,40 +12,6 @@ import type {
   MergeSelectionMode,
   RectBounds,
 } from "@msheet/session";
-import {
-  getSelectionEdgeMask,
-  SELECTION_EDGE_BOTTOM,
-  SELECTION_EDGE_LEFT,
-  SELECTION_EDGE_RIGHT,
-  SELECTION_EDGE_TOP,
-  SELECTION_IN_RANGE,
-} from "@msheet/grid-layout";
-
-export function useCellData(row: number, col: number): CellData | undefined {
-  const prevRef = useRef<CellData | undefined>(undefined);
-  return useSpreadsheetStore(() => {
-    const next = session.getStableEffectiveCellData(row, col, prevRef.current);
-    prevRef.current = next;
-    return next;
-  });
-}
-
-export function useCellMergeState(row: number, col: number): CellMergeState {
-  const prevRef = useRef<CellMergeState | undefined>(undefined);
-  return useSpreadsheetStore(() => {
-    const next = session.getStableCellMergeState(row, col, prevRef.current);
-    prevRef.current = next;
-    return next;
-  });
-}
-
-export function useIsActiveCell(row: number, col: number): boolean {
-  return useSpreadsheetStore(() => session.isActiveCell(row, col));
-}
-
-export function useIsSelected(row: number, col: number): boolean {
-  return useSpreadsheetStore(() => session.isCellSelected(row, col));
-}
 
 export function useActiveSheetId(): string {
   return useSpreadsheetStore((s) => s.activeSheetId);
@@ -67,28 +32,6 @@ export function useSheetNames(): { id: string; name: string }[] {
     prevRef.current = next;
     return next;
   });
-}
-
-export function useColumnWidth(col: number): number {
-  return useSpreadsheetStore((s) => {
-    const sheet = s.sheets[s.activeSheetId];
-    return sheet?.columnWidths[col] ?? 100;
-  });
-}
-
-export function useRowHeight(row: number): number {
-  return useSpreadsheetStore((s) => {
-    const sheet = s.sheets[s.activeSheetId];
-    return sheet?.rowHeights[row] ?? 24;
-  });
-}
-
-export function useEditingCell() {
-  return useSpreadsheetStore((s) => s.editingCell);
-}
-
-export function useEditValue() {
-  return useSpreadsheetStore((s) => s.editValue);
 }
 
 export function useActiveCellFormat(): CellFormat | undefined {
@@ -387,20 +330,4 @@ export function useFormulaSignatureOptionIndex(
 
   if (!help) return -1;
   return session.resolveFormulaSignatureOptionIndex(help, rawIndex, editValue) ?? -1;
-}
-
-// Encodes edge info as a bitmask: top=1, bottom=2, left=4, right=8, in_range=16
-export const EDGE_TOP = SELECTION_EDGE_TOP;
-export const EDGE_BOTTOM = SELECTION_EDGE_BOTTOM;
-export const EDGE_LEFT = SELECTION_EDGE_LEFT;
-export const EDGE_RIGHT = SELECTION_EDGE_RIGHT;
-export const IN_RANGE = SELECTION_IN_RANGE;
-
-export function useSelectionEdge(row: number, col: number): number {
-  return useSpreadsheetStore((s) => {
-    if (!session.getCellMergeState(row, col).isAnchor) return 0;
-
-    const bounds = session.getCellMergeBounds(row, col);
-    return getSelectionEdgeMask(bounds, s.selection);
-  });
 }
