@@ -1,0 +1,166 @@
+import { normalizeBounds, doBoundsIntersect, type RectBounds } from "@msheet/core/bounds";
+import { coordToLabel, labelToCoord } from "@msheet/core/cell-address";
+import type {
+  CellCoord,
+  CellRange,
+  ConditionalFormatRule,
+  SelectionRange,
+} from "@msheet/core/types";
+
+export interface ConditionalFormatGridConfig {
+  rows: number;
+  cols: number;
+}
+
+export function formatCellRange(range: Pick<CellRange, "start" | "end">): string {
+  const start = coordToLabel(range.start);
+  const end = coordToLabel(range.end);
+  return start === end ? start : `${start}:${end}`;
+}
+
+export function formatConditionalFormatRanges(
+  ranges: Array<Pick<CellRange, "start" | "end">>,
+  separator: string,
+): string {
+  return ranges.map(formatCellRange).join(`${separator} `);
+}
+
+function normalizeCellRef(ref: string): string {
+  return ref.trim().replace(/\$/g, "");
+}
+
+function isCoordInGrid(coord: CellCoord, config: ConditionalFormatGridConfig): boolean {
+  return (
+    Number.isInteger(coord.row)
+    && Number.isInteger(coord.col)
+    && coord.row >= 0
+    && coord.col >= 0
+    && coord.row < config.rows
+    && coord.col < config.cols
+  );
+}
+
+function parseCellRangePart(
+  part: string,
+  config: ConditionalFormatGridConfig,
+): SelectionRange | null {
+  if (part.includes("!")) return null;
+
+  const refs = part.split(":");
+  if (refs.length > 2) return null;
+
+  const start = labelToCoord(normalizeCellRef(refs[0] ?? ""));
+  const end = labelToCoord(normalizeCellRef(refs[1] ?? refs[0] ?? ""));
+  if (!start || !end) return null;
+  if (!isCoordInGrid(start, config) || !isCoordInGrid(end, config)) return null;
+
+  return { start, end };
+}
+
+export function parseConditionalFormatRangeText(
+  text: string,
+  separator: string,
+  config: ConditionalFormatGridConfig,
+): SelectionRange[] | null {
+  const parts = text.split(separator).map((part) => part.trim());
+  if (parts.length === 0 || parts.some((part) => part.length === 0)) return null;
+
+  const ranges: SelectionRange[] = [];
+  for (const part of parts) {
+    const range = parseCellRangePart(part, config);
+    if (!range) return null;
+    ranges.push(range);
+  }
+  return ranges;
+}
+
+export function normalizeConditionalFormatRanges(
+  ranges: SelectionRange[],
+  config: ConditionalFormatGridConfig,
+): SelectionRange[] {
+  const normalizedRanges: SelectionRange[] = [];
+
+  for (const range of ranges) {
+    if (!isCoordInGrid(range.start, config) || !isCoordInGrid(range.end, config)) {
+      return [];
+    }
+
+    const bounds = normalizeBounds(range);
+    normalizedRanges.push({
+      start: { ...bounds.topLeft },
+      end: { ...bounds.bottomRight },
+    });
+  }
+
+  return normalizedRanges;
+}
+
+export function conditionalFormatRulesIntersectRanges(
+  rules: ConditionalFormatRule[],
+  ranges: SelectionRange[],
+): boolean {
+  if (rules.length === 0 || ranges.length === 0) return false;
+
+  const bounds = ranges.map((range) => normalizeBounds(range));
+  return rules.some((rule) => (
+    rule.ranges.some((range) => {
+      const ruleBounds = normalizeBounds(range);
+      return bounds.some((selectionBounds) => doBoundsIntersect(ruleBounds, selectionBounds));
+    })
+  ));
+}
+
+export function cellsForCellRange(range: Pick<CellRange, "start" | "end">): CellCoord[] {
+  const cells: CellCoord[] = [];
+  const startRow = Math.min(range.start.row, range.end.row);
+  const endRow = Math.max(range.start.row, range.end.row);
+  const startCol = Math.min(range.start.col, range.end.col);
+  const endCol = Math.max(range.start.col, range.end.col);
+
+  for (let row = startRow; row <= endRow; row += 1) {
+    for (let col = startCol; col <= endCol; col += 1) {
+      cells.push({ row, col });
+    }
+  }
+
+  return cells;
+}
+
+export function intersectRectBounds(left: RectBounds, right: RectBounds): RectBounds | null {
+  const top = Math.max(left.topLeft.row, right.topLeft.row);
+  const bottom = Math.min(left.bottomRight.row, right.bottomRight.row);
+  const leftCol = Math.max(left.topLeft.col, right.topLeft.col);
+  const rightCol = Math.min(left.bottomRight.col, right.bottomRight.col);
+
+  if (top > bottom || leftCol > rightCol) return null;
+  return {
+    topLeft: { row: top, col: leftCol },
+    bottomRight: { row: bottom, col: rightCol },
+  };
+}
+
+export function offsetRange(range: SelectionRange, rowOffset: number, colOffset: number): SelectionRange {
+  return {
+    start: {
+      row: range.start.row + rowOffset,
+      col: range.start.col + colOffset,
+    },
+    end: {
+      row: range.end.row + rowOffset,
+      col: range.end.col + colOffset,
+    },
+  };
+}
+
+export function boundsToSelectionRange(bounds: RectBounds, rowOffset = 0, colOffset = 0): SelectionRange {
+  return {
+    start: {
+      row: bounds.topLeft.row + rowOffset,
+      col: bounds.topLeft.col + colOffset,
+    },
+    end: {
+      row: bounds.bottomRight.row + rowOffset,
+      col: bounds.bottomRight.col + colOffset,
+    },
+  };
+}
