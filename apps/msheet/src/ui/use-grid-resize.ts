@@ -44,7 +44,7 @@ interface ResizeSession {
   currentSize: number;
 }
 
-interface ResizePreview {
+export interface GridResizePreview {
   axis: ResizeAxis;
   currentClientPos: number;
   size: number;
@@ -82,7 +82,7 @@ export function useGridResize({
   fontVersion,
   resolveMeasuredDisplay,
 }: UseGridResizeOptions): {
-  resizePreview: ResizePreview | null;
+  resizePreview: GridResizePreview | null;
   onColumnResizeStart: (col: number, startClientX: number, startWidth: number) => void;
   onColumnResizeAutoFit: (col: number) => void;
   onRowResizeStart: (row: number, startClientY: number, startHeight: number) => void;
@@ -90,7 +90,7 @@ export function useGridResize({
 } {
   const resizeSessionRef = useRef<ResizeSession | null>(null);
   const autoExpandedRowBaseHeightsRef = useRef(new Map<string, number>());
-  const [resizePreview, setResizePreview] = useState<ResizePreview | null>(null);
+  const [resizePreview, setResizePreview] = useState<GridResizePreview | null>(null);
   const resizeStore = useGridResizeStoreBridge();
 
   const rowKey = useCallback((sheetId: string, row: number) => `${sheetId}:${row}`, []);

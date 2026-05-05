@@ -30,8 +30,10 @@ export function useFilterHeaderOverlayModel({
   menu,
 }: UseFilterHeaderOverlayModelOptions) {
   const {
-    activeSheet,
     clearFilterColumn,
+    filterHeaderRenderKey,
+    filterMenuDataKey,
+    filterMenuSettingsKey,
     getFilterHeaderMenuModel,
     getFilterHeaderModel,
     setFilterColumnCriterion,
@@ -47,9 +49,9 @@ export function useFilterHeaderOverlayModel({
       resolveDisplayText,
     ),
     [
-      activeSheet,
       colEnd,
       colStart,
+      filterHeaderRenderKey,
       getFilterHeaderModel,
       resolveDisplayText,
     ],
@@ -63,7 +65,14 @@ export function useFilterHeaderOverlayModel({
           blanksLabel,
         )
       : null,
-    [activeSheet, blanksLabel, getFilterHeaderMenuModel, menuColumn, resolveDisplayText],
+    [
+      blanksLabel,
+      filterMenuDataKey,
+      filterMenuSettingsKey,
+      getFilterHeaderMenuModel,
+      menuColumn,
+      resolveDisplayText,
+    ],
   );
 
   const sortAscending = useCallback(() => (

@@ -13,7 +13,23 @@ import type {
 } from "./spreadsheet-ui-session";
 
 export function useFilterHeaderStoreBridge() {
-  const activeSheet = useSpreadsheetStore((s) => s.sheets[s.activeSheetId]);
+  const filterHeaderRenderKey = useSpreadsheetStore((state) => {
+    const sheet = state.sheets[state.activeSheetId];
+    return JSON.stringify({
+      activeSheetId: state.activeSheetId,
+      cells: sheet?.cells ?? {},
+      filters: sheet?.filters ?? null,
+    });
+  });
+  const filterMenuDataKey = useSpreadsheetStore((state) => {
+    const sheet = state.sheets[state.activeSheetId];
+    return JSON.stringify({
+      activeSheetId: state.activeSheetId,
+      cells: sheet?.cells ?? {},
+      filterRange: sheet?.filters?.range ?? null,
+      filterSort: sheet?.filters?.sort ?? null,
+    });
+  });
   const filterMenuSettingsKey = useSpreadsheetStore((s) => [
     s.locale,
     s.dateOrderPreference,
@@ -128,17 +144,18 @@ export function useFilterHeaderStoreBridge() {
   ), []);
 
   return {
-    activeSheet,
     areFilterCriteriaEqual,
     buildFilterMenuCriterion,
     clearFilterColumn,
     filterConditionOperatorNeedsValue,
+    filterMenuDataKey,
     filterMenuSettingsKey,
     getDefaultFilterConditionValueOperator,
     getDefaultFilterMenuSelectedKeys,
     getFilterConditionOperators,
     getFilterHeaderMenuModel,
     getFilterHeaderModel,
+    filterHeaderRenderKey,
     getInitialFilterMenuDraftState,
     isFilterConditionReady,
     setFilterColumnCriterion,

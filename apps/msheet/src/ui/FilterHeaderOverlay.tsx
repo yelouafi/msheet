@@ -76,6 +76,13 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
     });
   }, [filterHeaderModel, layout]);
 
+  const returnFocusToMenuTrigger = () => {
+    const currentTrigger = typeof document === "undefined" || !menu
+      ? null
+      : document.querySelector<HTMLButtonElement>(`[data-testid="filter-header-button-${menu.col}"]`);
+    (currentTrigger ?? menu?.trigger)?.focus();
+  };
+
   if (!filterHeaderModel) {
     return null;
   }
@@ -147,7 +154,7 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
           activeSort={menuModel?.activeSort}
           {...filterMenuActions}
           onClose={() => setMenu(null)}
-          onReturnFocus={() => menu.trigger?.focus()}
+          onReturnFocus={returnFocusToMenuTrigger}
         />
       ) : null}
     </>

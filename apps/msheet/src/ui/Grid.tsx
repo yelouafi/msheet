@@ -1,11 +1,12 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import { BorderOverlay } from "./BorderOverlay";
 import { CellEditor } from "./CellEditor";
 import { ClipboardOverlay } from "./ClipboardOverlay";
 import { FillHandleOverlay } from "./FillHandleOverlay";
 import { FilterHeaderOverlay } from "./FilterHeaderOverlay";
 import { RefHighlightOverlay } from "./RefHighlightOverlay";
-import { GridContextMenu, type GridContextMenuKind } from "./GridContextMenu";
+import { GridContextMenuLayer } from "./GridContextMenuLayer";
+import { GridResizeOverlay } from "./GridResizeOverlay";
 import { ColumnHeaderCanvas, CornerHeaderCanvas, RowHeaderCanvas } from "./HeaderCanvas";
 import { SheetCanvas } from "./SheetCanvas";
 import { ColumnHeaderCell } from "./ColumnHeader";
@@ -15,8 +16,7 @@ import { useGridWindow } from "./layout/use-grid-window";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
 import { useDocumentFontVersion } from "./use-document-font-version";
-import { useGridContextMenuModel } from "./use-grid-context-menu-model";
-import { useGridContextMenuCommands } from "./use-grid-context-menu-commands";
+import { useGridContextMenuController } from "./use-grid-context-menu-controller";
 import { useGridKeyboardClipboardHandlers } from "./use-grid-keyboard-clipboard-handlers";
 import { useGridResize } from "./use-grid-resize";
 import { useGridAutofillDrag } from "./use-grid-autofill-drag";
@@ -24,12 +24,6 @@ import { useGridPointerDrag } from "./use-grid-pointer-drag";
 import { useGridHeaderInteractions } from "./use-grid-header-interactions";
 import { useGridBodyInteractions } from "./use-grid-body-interactions";
 import { useGridStoreBridge } from "./use-grid-store-bridge";
-
-interface GridContextMenuState {
-  x: number;
-  y: number;
-  kind: GridContextMenuKind;
-}
 
 export function Grid() {
   const {
@@ -47,19 +41,11 @@ export function Grid() {
   const gridRef = useRef<HTMLDivElement>(null);
   const layout = useActiveSheetLayoutMetrics();
   const fontVersion = useDocumentFontVersion();
-  const [contextMenu, setContextMenu] = useState<GridContextMenuState | null>(null);
-
-  const closeContextMenu = useCallback(() => setContextMenu(null), []);
-  const openContextMenu = useCallback((nextContextMenu: GridContextMenuState) => {
-    setContextMenu(nextContextMenu);
-  }, []);
-  const contextMenuModel = useGridContextMenuModel({
-    cols,
-    hiddenColumnsKey: activeSheetHiddenColumnsKey,
-    hiddenRowsKey: activeSheetHiddenRowsKey,
-    rows,
-  });
-  const contextMenuCommands = useGridContextMenuCommands();
+  const {
+    closeContextMenu,
+    contextMenu,
+    openContextMenu,
+  } = useGridContextMenuController();
   const gridKeyboardClipboardHandlers = useGridKeyboardClipboardHandlers({
     gridRef,
     onCloseContextMenu: closeContextMenu,
@@ -148,37 +134,6 @@ export function Grid() {
     if (editingCell) return;
     gridRef.current?.focus();
   }, [editingCell]);
-
-  const gridRect = resizePreview ? gridRef.current?.getBoundingClientRect() ?? null : null;
-  const resizeCursor = resizePreview?.axis === "column" ? "col-resize" : "row-resize";
-  const resizeGuideStyle = resizePreview && gridRect
-    ? resizePreview.axis === "column"
-      ? {
-          left: `${resizePreview.currentClientPos}px`,
-          top: `${gridRect.top}px`,
-          height: `${gridRect.height}px`,
-          width: "2px",
-          transform: "translateX(-1px)",
-        }
-      : {
-          top: `${resizePreview.currentClientPos}px`,
-          left: `${gridRect.left}px`,
-          width: `${gridRect.width}px`,
-          height: "2px",
-          transform: "translateY(-1px)",
-        }
-    : null;
-  const resizeBadgeStyle = resizePreview && gridRect
-    ? resizePreview.axis === "column"
-      ? {
-          left: `${resizePreview.currentClientPos + 8}px`,
-          top: `${gridRect.top + 8}px`,
-        }
-      : {
-          left: `${gridRect.left + 8}px`,
-          top: `${resizePreview.currentClientPos + 8}px`,
-        }
-    : null;
 
   return (
     <div
@@ -276,42 +231,17 @@ export function Grid() {
           <ClipboardOverlay layout={layout} />
           <RefHighlightOverlay layout={layout} />
           <CellEditor layout={layout} />
-          {contextMenu ? (
-            <GridContextMenu
-              x={contextMenu.x}
-              y={contextMenu.y}
-              kind={contextMenu.kind}
-              onClose={closeContextMenu}
-              {...contextMenuModel}
-              {...contextMenuCommands}
-            />
-          ) : null}
+          <GridContextMenuLayer
+            cols={cols}
+            contextMenu={contextMenu}
+            hiddenColumnsKey={activeSheetHiddenColumnsKey}
+            hiddenRowsKey={activeSheetHiddenRowsKey}
+            onClose={closeContextMenu}
+            rows={rows}
+          />
         </div>
       </div>
-      {resizePreview && gridRect ? (
-        <>
-          <div
-            data-testid="resize-overlay"
-            aria-hidden="true"
-            className="pointer-events-none fixed inset-0 z-40"
-            style={{ cursor: resizeCursor }}
-          />
-          <div
-            data-testid="resize-ghost-line"
-            aria-hidden="true"
-            className="pointer-events-none fixed z-50 bg-blue-500 shadow-[0_0_0_1px_rgba(59,130,246,0.3)]"
-            style={resizeGuideStyle ?? undefined}
-          />
-          <div
-            data-testid="resize-size-badge"
-            aria-hidden="true"
-            className="pointer-events-none fixed z-50 rounded bg-blue-600 px-2 py-1 text-[11px] font-medium text-white shadow-sm"
-            style={resizeBadgeStyle ?? undefined}
-          >
-            {resizePreview.size}px
-          </div>
-        </>
-      ) : null}
+      <GridResizeOverlay gridRef={gridRef} resizePreview={resizePreview} />
     </div>
   );
 }
