@@ -1,14 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
-import { BorderOverlay } from "./BorderOverlay";
-import { CellEditor } from "./CellEditor";
-import { ClipboardOverlay } from "./ClipboardOverlay";
-import { FillHandleOverlay } from "./FillHandleOverlay";
-import { FilterHeaderOverlay } from "./FilterHeaderOverlay";
-import { RefHighlightOverlay } from "./RefHighlightOverlay";
-import { GridContextMenuLayer } from "./GridContextMenuLayer";
 import { GridHeaders, GridRowHeaders } from "./GridHeaders";
 import { GridResizeOverlay } from "./GridResizeOverlay";
-import { SheetCanvas } from "./SheetCanvas";
+import { GridSurface } from "./GridSurface";
 import { getCellFromClientPoint, useActiveSheetLayoutMetrics } from "./layout/sheet-layout";
 import { useGridWindow } from "./layout/use-grid-window";
 import { useDocumentFontVersion } from "./use-document-font-version";
@@ -165,47 +158,24 @@ export function Grid() {
           onRowSelect={handleRowHeaderSelect}
           onRowContextMenu={handleRowHeaderContextMenu}
         />
-        <div
-          data-testid="grid-surface"
-          className="relative shrink-0 select-none"
-          onPointerDown={handlePointerDown}
-          onDoubleClick={handleDoubleClick}
+        <GridSurface
+          cols={cols}
+          contextMenu={contextMenu}
+          fillPreview={fillPreview}
+          fontVersion={fontVersion}
+          hiddenColumnsKey={activeSheetHiddenColumnsKey}
+          hiddenRowsKey={activeSheetHiddenRowsKey}
+          layout={layout}
+          resolveMeasuredDisplay={resolveMeasuredDisplay}
+          rows={rows}
+          viewport={viewport}
+          visibleWindow={visibleWindow}
+          onCloseContextMenu={closeContextMenu}
           onContextMenu={handleContextMenu}
-          style={{
-            touchAction: "none",
-            width: `${layout.width}px`,
-            height: `${layout.height}px`,
-          }}
-        >
-          <SheetCanvas
-            layout={layout}
-            viewport={viewport}
-            visibleWindow={visibleWindow}
-            fontVersion={fontVersion}
-          />
-          <FilterHeaderOverlay
-            layout={layout}
-            visibleWindow={visibleWindow}
-            resolveDisplayText={(cell) => resolveMeasuredDisplay(cell).text}
-          />
-          <BorderOverlay layout={layout} />
-          <FillHandleOverlay
-            layout={layout}
-            preview={fillPreview}
-            onHandleMouseDown={handleFillHandleMouseDown}
-          />
-          <ClipboardOverlay layout={layout} />
-          <RefHighlightOverlay layout={layout} />
-          <CellEditor layout={layout} />
-          <GridContextMenuLayer
-            cols={cols}
-            contextMenu={contextMenu}
-            hiddenColumnsKey={activeSheetHiddenColumnsKey}
-            hiddenRowsKey={activeSheetHiddenRowsKey}
-            onClose={closeContextMenu}
-            rows={rows}
-          />
-        </div>
+          onDoubleClick={handleDoubleClick}
+          onFillHandleMouseDown={handleFillHandleMouseDown}
+          onPointerDown={handlePointerDown}
+        />
       </div>
       <GridResizeOverlay gridRef={gridRef} resizePreview={resizePreview} />
     </div>
