@@ -24,7 +24,10 @@ import {
   RowInsertBelowIcon,
   ShowIcon,
 } from "./icons";
-import type { GridContextMenuKind } from "./grid-context-menu-types";
+import type {
+  GridContextMenuActions,
+  GridContextMenuKind,
+} from "./grid-context-menu-types";
 import type { SpreadsheetPasteSpecialMode } from "./spreadsheet-ui-session";
 import { useUiStrings } from "./ui-i18n";
 
@@ -32,30 +35,7 @@ const MENU_WIDTH = 256;
 const SUBMENU_WIDTH = 172;
 const VIEWPORT_PADDING = 8;
 
-export interface GridContextMenuCommands {
-  onClearContent: () => void;
-  onClearFormatting: () => void;
-  onClearAll: () => void;
-  onCreateFilter: () => void;
-  onFilterByCellValue: () => void;
-  onClearFilter: () => void;
-  onCopy: () => void;
-  onCut: () => void;
-  onPaste: () => void;
-  onPasteSpecial: (mode: SpreadsheetPasteSpecialMode) => void;
-  onHideRows: () => void;
-  onShowHiddenRows: () => void;
-  onInsertRowsAbove: () => void;
-  onInsertRowsBelow: () => void;
-  onDeleteRows: () => void;
-  onHideColumns: () => void;
-  onShowHiddenColumns: () => void;
-  onInsertColumnsLeft: () => void;
-  onInsertColumnsRight: () => void;
-  onDeleteColumns: () => void;
-}
-
-interface GridContextMenuProps extends GridContextMenuCommands {
+interface GridContextMenuProps extends GridContextMenuActions {
   x: number;
   y: number;
   kind: GridContextMenuKind;

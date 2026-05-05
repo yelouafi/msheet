@@ -1,8 +1,8 @@
 import { useMemo } from "react";
-import type { GridContextMenuCommands } from "./GridContextMenu";
+import type { GridContextMenuActions } from "./grid-context-menu-types";
 import { useGridCommandStoreBridge } from "./use-grid-command-store-bridge";
 
-export function useGridContextMenuCommands(): GridContextMenuCommands {
+export function useGridContextMenuActions(): GridContextMenuActions {
   const commands = useGridCommandStoreBridge();
 
   return useMemo(

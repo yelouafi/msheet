@@ -1,6 +1,6 @@
 import { GridContextMenu } from "./GridContextMenu";
 import type { GridContextMenuState } from "./grid-context-menu-types";
-import { useGridContextMenuCommands } from "./use-grid-context-menu-commands";
+import { useGridContextMenuActions } from "./use-grid-context-menu-actions";
 import { useGridContextMenuModel } from "./use-grid-context-menu-model";
 
 interface GridContextMenuLayerProps {
@@ -26,7 +26,7 @@ export function GridContextMenuLayer({
     hiddenRowsKey,
     rows,
   });
-  const contextMenuCommands = useGridContextMenuCommands();
+  const contextMenuActions = useGridContextMenuActions();
 
   if (!contextMenu) return null;
 
@@ -37,7 +37,7 @@ export function GridContextMenuLayer({
       kind={contextMenu.kind}
       onClose={onClose}
       {...contextMenuModel}
-      {...contextMenuCommands}
+      {...contextMenuActions}
     />
   );
 }
