@@ -5,7 +5,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type RefObject,
 } from "react";
-import type { GridContextMenuKind } from "./GridContextMenu";
+import type { GridContextMenuState } from "./grid-context-menu-types";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import { getCellAtSheetPoint, type GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import { useGridHeaderStoreBridge } from "./use-grid-header-store-bridge";
@@ -13,12 +13,6 @@ import { useGridHeaderStoreBridge } from "./use-grid-header-store-bridge";
 type HeaderDragAxis = "column" | "row";
 
 export { isWholeColumnSelected, isWholeRowSelected } from "./grid-header-selection";
-
-interface GridContextMenuState {
-  x: number;
-  y: number;
-  kind: GridContextMenuKind;
-}
 
 interface UseGridHeaderInteractionsOptions {
   gridRef: RefObject<HTMLDivElement | null>;

@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import type { GridResizePreview } from "./use-grid-resize";
+import type { GridResizePreview } from "./grid-resize-types";
 
 interface GridResizeOverlayProps {
   gridRef: RefObject<HTMLDivElement | null>;

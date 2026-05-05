@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import type { GridContextMenuState } from "./GridContextMenuLayer";
+import type { GridContextMenuState } from "./grid-context-menu-types";
 
 export function useGridContextMenuController(): {
   closeContextMenu: () => void;

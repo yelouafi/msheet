@@ -5,7 +5,7 @@ import {
   isWholeColumnSelected,
   isWholeRowSelected,
 } from "./grid-header-selection";
-import type { GridContextMenuKind } from "./GridContextMenu";
+import type { GridContextMenuKind } from "./grid-context-menu-types";
 import type { CellCoord, SelectionState } from "./spreadsheet-ui-session";
 
 interface EditorSelectionRange {

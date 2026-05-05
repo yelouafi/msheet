@@ -3,7 +3,7 @@ import { ColumnHeaderCell } from "./ColumnHeader";
 import { ColumnHeaderCanvas, CornerHeaderCanvas, RowHeaderCanvas } from "./HeaderCanvas";
 import { RowHeaderCell } from "./RowHeader";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
-import type { GridViewportState } from "./layout/use-grid-window";
+import type { GridViewportState } from "./layout/grid-viewport-state";
 import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
 
 type ColumnResizeStartHandler = (col: number, startClientX: number, startWidth: number) => void;

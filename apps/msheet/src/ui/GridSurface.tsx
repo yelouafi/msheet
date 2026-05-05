@@ -4,10 +4,11 @@ import { CellEditor } from "./CellEditor";
 import { ClipboardOverlay } from "./ClipboardOverlay";
 import { FillHandleOverlay } from "./FillHandleOverlay";
 import { FilterHeaderOverlay } from "./FilterHeaderOverlay";
-import { GridContextMenuLayer, type GridContextMenuState } from "./GridContextMenuLayer";
+import { GridContextMenuLayer } from "./GridContextMenuLayer";
 import { RefHighlightOverlay } from "./RefHighlightOverlay";
 import { SheetCanvas } from "./SheetCanvas";
-import type { GridViewportState } from "./layout/use-grid-window";
+import type { GridContextMenuState } from "./grid-context-menu-types";
+import type { GridViewportState } from "./layout/grid-viewport-state";
 import type {
   AutofillPlan,
   CellDisplayResolver,

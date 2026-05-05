@@ -6,13 +6,7 @@ import {
   type GridWindow,
   type LayoutOverscan,
 } from "../spreadsheet-ui-layout";
-
-export interface GridViewportState {
-  scrollLeft: number;
-  scrollTop: number;
-  width: number;
-  height: number;
-}
+import type { GridViewportState } from "./grid-viewport-state";
 
 export const DEFAULT_GRID_OVERSCAN: LayoutOverscan = {
   x: 240,

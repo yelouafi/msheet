@@ -1,12 +1,7 @@
-import { GridContextMenu, type GridContextMenuKind } from "./GridContextMenu";
+import { GridContextMenu } from "./GridContextMenu";
+import type { GridContextMenuState } from "./grid-context-menu-types";
 import { useGridContextMenuCommands } from "./use-grid-context-menu-commands";
 import { useGridContextMenuModel } from "./use-grid-context-menu-model";
-
-export interface GridContextMenuState {
-  x: number;
-  y: number;
-  kind: GridContextMenuKind;
-}
 
 interface GridContextMenuLayerProps {
   cols: number;

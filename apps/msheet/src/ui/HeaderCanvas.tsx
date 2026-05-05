@@ -2,7 +2,7 @@ import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
 import { CELL_FONT_FAMILY } from "./cell-text-layout";
-import type { GridViewportState } from "./layout/use-grid-window";
+import type { GridViewportState } from "./layout/grid-viewport-state";
 import { coverGridSeamStrokeRect, snapThinStrokeRect } from "./layout/sheet-layout";
 import { getSpreadsheetColumnLabel, type SelectionState } from "./spreadsheet-ui-session";
 import { useHeaderCanvasSelection } from "./use-header-canvas-store-bridge";

@@ -11,6 +11,7 @@ import {
   type CellDisplayResolver,
 } from "./spreadsheet-ui-session";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
+import type { GridResizeAxis, GridResizePreview } from "./grid-resize-types";
 import {
   CELL_PADDING_X,
   CELL_PADDING_Y,
@@ -26,28 +27,17 @@ import {
   getCellWhiteSpace,
   getCellWrapStyle,
 } from "./cell-text-layout";
-import {
-  useGridResizeStoreBridge,
-  type GridResizeAxis,
-} from "./use-grid-resize-store-bridge";
+import { useGridResizeStoreBridge } from "./use-grid-resize-store-bridge";
 
 const MIN_COL_WIDTH = 30;
 
-type ResizeAxis = GridResizeAxis;
-
 interface ResizeSession {
-  axis: ResizeAxis;
+  axis: GridResizeAxis;
   index: number;
   targetIndexes: number[];
   startClientPos: number;
   startSize: number;
   currentSize: number;
-}
-
-export interface GridResizePreview {
-  axis: ResizeAxis;
-  currentClientPos: number;
-  size: number;
 }
 
 interface MeasuredSize {
@@ -95,7 +85,7 @@ export function useGridResize({
 
   const rowKey = useCallback((sheetId: string, row: number) => `${sheetId}:${row}`, []);
 
-  const clampResizeSize = useCallback((axis: ResizeAxis, size: number) => {
+  const clampResizeSize = useCallback((axis: GridResizeAxis, size: number) => {
     const minSize = axis === "column" ? MIN_COL_WIDTH : MIN_ROW_HEIGHT;
     return Math.max(minSize, Math.round(size));
   }, []);
@@ -104,7 +94,7 @@ export function useGridResize({
     autoExpandedRowBaseHeightsRef.current.delete(rowKey(sheetId, row));
   }, [rowKey]);
 
-  const getResizeTargetIndexes = useCallback((axis: ResizeAxis, index: number) => {
+  const getResizeTargetIndexes = useCallback((axis: GridResizeAxis, index: number) => {
     return resizeStore.getResizeTargetIndexes(axis, index, rows, cols);
   }, [cols, resizeStore, rows]);
 
@@ -143,7 +133,7 @@ export function useGridResize({
   }, [clearAutoExpandedRow, resizeStore]);
 
   const startResizeDrag = useCallback(
-    (axis: ResizeAxis, index: number, startClientPos: number, startSize: number) => {
+    (axis: GridResizeAxis, index: number, startClientPos: number, startSize: number) => {
       const initialSize = clampResizeSize(axis, startSize);
       const targetIndexes = getResizeTargetIndexes(axis, index);
       resizeSessionRef.current = {
@@ -240,7 +230,7 @@ export function useGridResize({
     };
   }, []);
 
-  const getAutoFitSize = useCallback((axis: ResizeAxis, index: number) => {
+  const getAutoFitSize = useCallback((axis: GridResizeAxis, index: number) => {
     if (!resizeStore.hasActiveSheet()) {
       return axis === "column" ? DEFAULT_COL_WIDTH : DEFAULT_ROW_HEIGHT;
     }
@@ -292,7 +282,7 @@ export function useGridResize({
     rows,
   ]);
 
-  const autoFitResize = useCallback((axis: ResizeAxis, index: number) => {
+  const autoFitResize = useCallback((axis: GridResizeAxis, index: number) => {
     finishResizeDrag(false);
 
     const targetIndexes = getResizeTargetIndexes(axis, index);

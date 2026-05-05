@@ -1,5 +1,5 @@
 import { useCallback, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
-import type { GridContextMenuKind } from "./GridContextMenu";
+import type { GridContextMenuState } from "./grid-context-menu-types";
 import type { CellCoord } from "./spreadsheet-ui-session";
 import { useGridInteractionStoreBridge } from "./use-grid-interaction-store-bridge";
 
@@ -8,12 +8,6 @@ type GetCellFromPoint = (
   clientY: number,
   clampToGrid?: boolean,
 ) => CellCoord | null;
-
-interface GridContextMenuState {
-  x: number;
-  y: number;
-  kind: GridContextMenuKind;
-}
 
 interface UseGridBodyInteractionsOptions {
   gridRef: RefObject<HTMLDivElement | null>;

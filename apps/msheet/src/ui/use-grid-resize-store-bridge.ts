@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-
-export type GridResizeAxis = "column" | "row";
+import type { GridResizeAxis } from "./grid-resize-types";
 
 export function useGridResizeStoreBridge() {
   return useMemo(

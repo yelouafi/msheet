@@ -24,14 +24,13 @@ import {
   RowInsertBelowIcon,
   ShowIcon,
 } from "./icons";
+import type { GridContextMenuKind } from "./grid-context-menu-types";
 import type { SpreadsheetPasteSpecialMode } from "./spreadsheet-ui-session";
 import { useUiStrings } from "./ui-i18n";
 
 const MENU_WIDTH = 256;
 const SUBMENU_WIDTH = 172;
 const VIEWPORT_PADDING = 8;
-
-export type GridContextMenuKind = "cell" | "row" | "column";
 
 export interface GridContextMenuCommands {
   onClearContent: () => void;
