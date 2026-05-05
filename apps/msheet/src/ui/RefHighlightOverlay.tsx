@@ -1,6 +1,4 @@
 import type { CSSProperties } from "react";
-import { useFormulaRefs } from "../store/selectors";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   getBoundsLayoutRect,
   getBoundsSideLayoutRect,
@@ -9,6 +7,7 @@ import {
 } from "./spreadsheet-ui-layout";
 import { coverGridSeamStrokeRect, rectToStyle } from "./layout/sheet-layout";
 import type { CellCoord } from "./spreadsheet-ui-session";
+import { useRefHighlightOverlayStoreBridge } from "./use-ref-highlight-overlay-store-bridge";
 
 interface RefHighlightOverlayProps {
   layout: GridLayoutMetrics;
@@ -64,22 +63,13 @@ function getDashedStrokeStyle(
  * Renders colored dashed borders on cells referenced by the formula being edited.
  */
 export function RefHighlightOverlay({ layout }: RefHighlightOverlayProps) {
-  const cellFormulaRefs = useFormulaRefs();
-  const conditionalFormatInputRefs = useSpreadsheetStore((s) => s.conditionalFormatInputRefs);
-  const activeSheetId = useSpreadsheetStore((s) => s.activeSheetId);
-  const editingSheetId = useSpreadsheetStore((s) => s.editingSheetId);
-  const sheets = useSpreadsheetStore((s) => s.sheets);
-  const formulaRefs = cellFormulaRefs.length > 0
-    ? cellFormulaRefs
-    : conditionalFormatInputRefs;
+  const {
+    activeSheetName,
+    editingSheetName,
+    formulaRefs,
+  } = useRefHighlightOverlayStoreBridge();
 
   if (formulaRefs.length === 0) return null;
-
-  const sheet = sheets[activeSheetId];
-  // Determine the active sheet's name so we can match cross-sheet refs
-  const activeSheetName = sheet?.name;
-  // The editing sheet name — refs without a sheet qualifier belong to this sheet
-  const editingSheetName = editingSheetId ? sheets[editingSheetId]?.name : activeSheetName;
 
   return (
     <>
