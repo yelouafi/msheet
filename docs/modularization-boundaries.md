@@ -1,6 +1,6 @@
 # Modularization Boundaries
 
-Last updated: 2026-05-02.
+Last updated: 2026-05-05.
 
 Runtime dependencies flow upward from small headless packages into larger
 composition layers. Test-only dependencies may compose packages to validate
@@ -17,7 +17,7 @@ source and `dependencies`, `peerDependencies`, and `optionalDependencies`.
 | `@msheet/grid-layout` | `@msheet/core` |
 | `@msheet/formula-pack-*` | `@msheet/core`, `@msheet/formula` |
 | `@msheet/conditional-formatting` | `@msheet/core`, `@msheet/formula` |
-| `@msheet/workbook` | `@msheet/conditional-formatting`, `@msheet/core`, `@msheet/formula`, `@msheet/formula-language`, `@msheet/grid-layout` |
+| `@msheet/workbook` | `@msheet/conditional-formatting`, `@msheet/core`, `@msheet/formula`, `@msheet/formula-language` |
 | `@msheet/session` | `@msheet/conditional-formatting`, `@msheet/core`, `@msheet/formula`, `@msheet/formula-language`, `@msheet/workbook` |
 | `@msheet/interaction` | `@msheet/core`, `@msheet/session` |
 
@@ -34,8 +34,9 @@ workbook root facade does not re-export core primitives.
 
 `@msheet/grid-layout` owns pure grid presentation geometry: axis boundary
 metrics, cell/range/border-edge rectangles, selection frame masks, and visible
-window calculations. It is DOM-free and depends only on core primitives. Layout
-consumers import `@msheet/grid-layout` directly.
+window calculations. It is DOM-free and depends only on core primitives. UI
+layout consumers import it through app-local layout facades; workbook does not
+depend on presentation geometry.
 
 `@msheet/formula-language` owns DOM-free formula editor and language services:
 formula input parsing/localization, sheet-name reference rewriting, function

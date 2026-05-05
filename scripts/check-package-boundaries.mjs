@@ -110,7 +110,6 @@ const sourceRules = [
       "@msheet/core",
       "@msheet/formula",
       "@msheet/formula-language",
-      "@msheet/grid-layout",
     ]),
     forbiddenText: browserGlobalPatterns,
   },
@@ -190,7 +189,6 @@ const manifestRules = [
       "@msheet/core",
       "@msheet/formula",
       "@msheet/formula-language",
-      "@msheet/grid-layout",
     ]),
     allowedExports: [".", "./package.json"],
   },
@@ -309,9 +307,19 @@ const reexportSurfaceRules = [
 ];
 
 function collectAppUiComponentFiles() {
+  return collectAppUiSourceFiles({ extensions: [".tsx"] });
+}
+
+function collectAppUiSourceFiles({
+  except = [],
+  extensions = [".ts", ".tsx"],
+} = {}) {
+  const exceptSet = new Set(except);
+  const extensionSet = new Set(extensions);
   return collectSourceFiles(repoPath("apps/msheet/src/ui"))
     .map(relativeRepoPath)
-    .filter((file) => file.endsWith(".tsx"))
+    .filter((file) => extensionSet.has(path.extname(file)))
+    .filter((file) => !exceptSet.has(file))
     .sort();
 }
 
@@ -319,25 +327,7 @@ const appUiFacadeRules = [
   {
     name: "app toolbar/session facade boundary",
     reason: "should consume workbook/session semantics through @msheet/session facades.",
-    files: [
-      "apps/msheet/src/ui/Toolbar.tsx",
-      "apps/msheet/src/ui/ConditionalFormatPanel.tsx",
-      "apps/msheet/src/ui/BorderOverlay.tsx",
-      "apps/msheet/src/ui/ColorPickerButton.tsx",
-      "apps/msheet/src/ui/ColumnHeader.tsx",
-      "apps/msheet/src/ui/FillHandleOverlay.tsx",
-      "apps/msheet/src/ui/FilterHeaderMenu.tsx",
-      "apps/msheet/src/ui/Grid.tsx",
-      "apps/msheet/src/ui/GridStrokeOverlay.tsx",
-      "apps/msheet/src/ui/HeaderCanvas.tsx",
-      "apps/msheet/src/ui/RefHighlightOverlay.tsx",
-      "apps/msheet/src/ui/SheetCanvas.tsx",
-      "apps/msheet/src/ui/border-options.ts",
-      "apps/msheet/src/ui/cell-text-layout.ts",
-      "apps/msheet/src/ui/icons.tsx",
-      "apps/msheet/src/ui/layout/sheet-layout.ts",
-      "apps/msheet/src/ui/overflow-clip.ts",
-    ],
+    files: collectAppUiSourceFiles(),
     forbiddenImports: [
       "@msheet/conditional-formatting",
       "@msheet/core",
@@ -367,30 +357,9 @@ const appUiFacadeRules = [
   {
     name: "app UI session facade boundary",
     reason: "should consume UI-facing session helpers through apps/msheet/src/ui/spreadsheet-ui-session.ts.",
-    files: [
-      "apps/msheet/src/ui/ColorPickerButton.tsx",
-      "apps/msheet/src/ui/ColumnHeader.tsx",
-      "apps/msheet/src/ui/ConditionalFormatPanel.tsx",
-      "apps/msheet/src/ui/BorderOverlay.tsx",
-      "apps/msheet/src/ui/CellRenderer.tsx",
-      "apps/msheet/src/ui/FilterHeaderOverlay.tsx",
-      "apps/msheet/src/ui/FilterHeaderMenu.tsx",
-      "apps/msheet/src/ui/FillHandleOverlay.tsx",
-      "apps/msheet/src/ui/FormulaAutocompleteMenu.tsx",
-      "apps/msheet/src/ui/FormulaSignatureHelp.tsx",
-      "apps/msheet/src/ui/Grid.tsx",
-      "apps/msheet/src/ui/GridContextMenu.tsx",
-      "apps/msheet/src/ui/GridStrokeOverlay.tsx",
-      "apps/msheet/src/ui/HeaderCanvas.tsx",
-      "apps/msheet/src/ui/RefHighlightOverlay.tsx",
-      "apps/msheet/src/ui/SheetCanvas.tsx",
-      "apps/msheet/src/ui/Toolbar.tsx",
-      "apps/msheet/src/ui/border-options.ts",
-      "apps/msheet/src/ui/cell-text-layout.ts",
-      "apps/msheet/src/ui/icons.tsx",
-      "apps/msheet/src/ui/layout/sheet-layout.ts",
-      "apps/msheet/src/ui/overflow-clip.ts",
-    ],
+    files: collectAppUiSourceFiles({
+      except: ["apps/msheet/src/ui/spreadsheet-ui-session.ts"],
+    }),
     forbiddenImports: [
       "@msheet/session",
     ],
@@ -398,21 +367,9 @@ const appUiFacadeRules = [
   {
     name: "app UI layout facade boundary",
     reason: "should consume UI-facing layout helpers through apps/msheet/src/ui/spreadsheet-ui-layout.ts.",
-    files: [
-      "apps/msheet/src/ui/BorderOverlay.tsx",
-      "apps/msheet/src/ui/CellEditor.tsx",
-      "apps/msheet/src/ui/ClipboardOverlay.tsx",
-      "apps/msheet/src/ui/FillHandleOverlay.tsx",
-      "apps/msheet/src/ui/FilterHeaderOverlay.tsx",
-      "apps/msheet/src/ui/Grid.tsx",
-      "apps/msheet/src/ui/GridStrokeOverlay.tsx",
-      "apps/msheet/src/ui/HeaderCanvas.tsx",
-      "apps/msheet/src/ui/RefHighlightOverlay.tsx",
-      "apps/msheet/src/ui/SheetCanvas.tsx",
-      "apps/msheet/src/ui/layout/sheet-layout.ts",
-      "apps/msheet/src/ui/layout/use-grid-window.ts",
-      "apps/msheet/src/ui/overflow-clip.ts",
-    ],
+    files: collectAppUiSourceFiles({
+      except: ["apps/msheet/src/ui/spreadsheet-ui-layout.ts"],
+    }),
     forbiddenImports: [
       "@msheet/grid-layout",
     ],
@@ -440,14 +397,7 @@ const appUiFacadeRules = [
   {
     name: "app UI selector boundary",
     reason: "should read live session details through store selector/helper modules.",
-    files: [
-      "apps/msheet/src/ui/CellEditor.tsx",
-      "apps/msheet/src/ui/ConditionalFormatPanel.tsx",
-      "apps/msheet/src/ui/FillHandleOverlay.tsx",
-      "apps/msheet/src/ui/Grid.tsx",
-      "apps/msheet/src/ui/SheetCanvas.tsx",
-      "apps/msheet/src/ui/Toolbar.tsx",
-    ],
+    files: collectAppUiSourceFiles(),
     forbiddenImports: [
       "../store/spreadsheet-runtime",
     ],
