@@ -173,6 +173,7 @@ import {
   buildFilterHeaderModel,
 } from "./filter-header-model";
 import * as filterActions from "./filter-actions";
+import * as structuralActions from "./structural-actions";
 
 export type Direction = "up" | "down" | "left" | "right";
 
@@ -1137,6 +1138,19 @@ export class SpreadsheetSession {
     };
   }
 
+  private getStructuralActionContext(): structuralActions.StructuralActionContext {
+    return {
+      engine: this.engine,
+      activeSheetId: this.state.activeSheetId,
+      selection: this.state.selection,
+      blocked: !!this.state.editingCell || this.isFormulaMode(),
+      withDocumentHistory: (action) => this.withDocumentHistory(action),
+      setSelectionFocus: (coord) => this.setSelectionFocus(coord),
+      setSelection: (selection) => this.set({ selection }),
+      buildSelectionState: (anchor, extent) => this.buildSelectionState(anchor, extent),
+    };
+  }
+
   private getSelectedCellUnits(): SelectedCellUnit[] {
     const sheet = this.engine.getSheet(this.state.activeSheetId);
     if (!sheet) return [];
@@ -1427,26 +1441,6 @@ export class SpreadsheetSession {
     );
   }
 
-  private getWholeRowSelectionBounds(): RectBounds | null {
-    if (this.state.selection.ranges.length !== 1) return null;
-
-    const bounds = normalizeBounds(this.state.selection.ranges[0]);
-    const { cols } = this.engine.getState().config;
-    return bounds.topLeft.col === 0 && bounds.bottomRight.col === cols - 1
-      ? bounds
-      : null;
-  }
-
-  private getWholeColumnSelectionBounds(): RectBounds | null {
-    if (this.state.selection.ranges.length !== 1) return null;
-
-    const bounds = normalizeBounds(this.state.selection.ranges[0]);
-    const { rows } = this.engine.getState().config;
-    return bounds.topLeft.row === 0 && bounds.bottomRight.row === rows - 1
-      ? bounds
-      : null;
-  }
-
   private getHiddenAxisMap(
     axis: "row" | "column",
     sheetId: string = this.state.activeSheetId,
@@ -1523,43 +1517,6 @@ export class SpreadsheetSession {
       row: this.findNearestVisibleAxisIndex("row", resolved.row, sheetId),
       col: this.findNearestVisibleAxisIndex("column", resolved.col, sheetId),
     }, sheetId);
-  }
-
-  private getAdjacentHiddenSegments(
-    axis: "row" | "column",
-    start: number,
-    end: number,
-    sheetId: string = this.state.activeSheetId,
-    mode: "effective" | "manual" = "effective",
-  ): Array<{ start: number; count: number }> {
-    const { rows, cols } = this.engine.getState().config;
-    const limit = axis === "row" ? rows : cols;
-    const hiddenMap = this.getHiddenAxisMap(axis, sheetId, mode);
-    const segments: Array<{ start: number; count: number }> = [];
-
-    let beforeStart = start - 1;
-    if (beforeStart >= 0 && hiddenMap[beforeStart]) {
-      while (beforeStart >= 0 && hiddenMap[beforeStart]) {
-        beforeStart -= 1;
-      }
-      segments.push({
-        start: beforeStart + 1,
-        count: start - beforeStart - 1,
-      });
-    }
-
-    let afterEnd = end + 1;
-    if (afterEnd < limit && hiddenMap[afterEnd]) {
-      while (afterEnd < limit && hiddenMap[afterEnd]) {
-        afterEnd += 1;
-      }
-      segments.push({
-        start: end + 1,
-        count: afterEnd - end - 1,
-      });
-    }
-
-    return segments;
   }
 
   private getContainingSelectionBounds(bounds: RectBounds): RectBounds {
@@ -3131,77 +3088,11 @@ export class SpreadsheetSession {
   }
 
   hideRows(): boolean {
-    if (this.state.editingCell || this.isFormulaMode()) return false;
-
-    const { cols } = this.engine.getState().config;
-    const rowBounds = this.getWholeRowSelectionBounds();
-    const startRow = rowBounds?.topLeft.row ?? this.state.selection.activeCell.row;
-    const rowCount = rowBounds ? rowBounds.bottomRight.row - rowBounds.topLeft.row + 1 : 1;
-    let hidden = false;
-    this.withDocumentHistory(() => {
-      hidden = this.engine.hideRows(this.state.activeSheetId, startRow, rowCount);
-    });
-    if (!hidden) return false;
-
-    const nextRow = this.findNearestVisibleAxisIndex("row", startRow);
-    if (rowBounds) {
-      this.setSelectionFocus({ row: nextRow, col: 0 });
-      this.set({
-        selection: this.buildSelectionState(
-          { row: nextRow, col: 0 },
-          { row: nextRow, col: cols - 1 },
-        ),
-      });
-      return true;
-    }
-
-    const nextActiveCell = {
-      row: nextRow,
-      col: this.state.selection.activeCell.col,
-    };
-    this.setSelectionFocus(nextActiveCell);
-    this.set({
-      selection: this.buildSelectionState(nextActiveCell, nextActiveCell),
-    });
-    return true;
+    return structuralActions.hideRows(this.getStructuralActionContext());
   }
 
   showHiddenRows(): boolean {
-    if (this.state.editingCell || this.isFormulaMode()) return false;
-
-    const { cols } = this.engine.getState().config;
-    const rowBounds = this.getWholeRowSelectionBounds();
-    if (!rowBounds) return false;
-
-    const segments = this.getAdjacentHiddenSegments(
-      "row",
-      rowBounds.topLeft.row,
-      rowBounds.bottomRight.row,
-      this.state.activeSheetId,
-      "manual",
-    );
-    if (segments.length === 0) return false;
-
-    let shown = false;
-    this.withDocumentHistory(() => {
-      for (const segment of segments) {
-        shown = this.engine.showRows(
-          this.state.activeSheetId,
-          segment.start,
-          segment.count,
-        ) || shown;
-      }
-    });
-    if (!shown) return false;
-
-    this.setSelectionFocus({ row: rowBounds.topLeft.row, col: 0 });
-    this.set({
-      selection: this.buildSelectionState(
-        { row: rowBounds.topLeft.row, col: 0 },
-        { row: rowBounds.bottomRight.row, col: cols - 1 },
-      ),
-    });
-    return true;
+    return structuralActions.showHiddenRows(this.getStructuralActionContext());
   }
 
   getFilterHeaderModel(
@@ -3400,281 +3291,35 @@ export class SpreadsheetSession {
   }
 
   hideColumns(): boolean {
-    if (this.state.editingCell || this.isFormulaMode()) return false;
-
-    const { rows } = this.engine.getState().config;
-    const columnBounds = this.getWholeColumnSelectionBounds();
-    const startCol = columnBounds?.topLeft.col ?? this.state.selection.activeCell.col;
-    const columnCount = columnBounds ? columnBounds.bottomRight.col - columnBounds.topLeft.col + 1 : 1;
-    let hidden = false;
-    this.withDocumentHistory(() => {
-      hidden = this.engine.hideColumns(this.state.activeSheetId, startCol, columnCount);
-    });
-    if (!hidden) return false;
-
-    const nextCol = this.findNearestVisibleAxisIndex("column", startCol);
-    if (columnBounds) {
-      this.setSelectionFocus({ row: 0, col: nextCol });
-      this.set({
-        selection: this.buildSelectionState(
-          { row: 0, col: nextCol },
-          { row: rows - 1, col: nextCol },
-        ),
-      });
-      return true;
-    }
-
-    const nextActiveCell = {
-      row: this.state.selection.activeCell.row,
-      col: nextCol,
-    };
-    this.setSelectionFocus(nextActiveCell);
-    this.set({
-      selection: this.buildSelectionState(nextActiveCell, nextActiveCell),
-    });
-    return true;
+    return structuralActions.hideColumns(this.getStructuralActionContext());
   }
 
   showHiddenColumns(): boolean {
-    if (this.state.editingCell || this.isFormulaMode()) return false;
-
-    const { rows } = this.engine.getState().config;
-    const columnBounds = this.getWholeColumnSelectionBounds();
-    if (!columnBounds) return false;
-
-    const segments = this.getAdjacentHiddenSegments(
-      "column",
-      columnBounds.topLeft.col,
-      columnBounds.bottomRight.col,
-    );
-    if (segments.length === 0) return false;
-
-    let shown = false;
-    this.withDocumentHistory(() => {
-      for (const segment of segments) {
-        shown = this.engine.showColumns(
-          this.state.activeSheetId,
-          segment.start,
-          segment.count,
-        ) || shown;
-      }
-    });
-    if (!shown) return false;
-
-    this.setSelectionFocus({ row: 0, col: columnBounds.topLeft.col });
-    this.set({
-      selection: this.buildSelectionState(
-        { row: 0, col: columnBounds.topLeft.col },
-        { row: rows - 1, col: columnBounds.bottomRight.col },
-      ),
-    });
-    return true;
+    return structuralActions.showHiddenColumns(this.getStructuralActionContext());
   }
 
   insertRowsAbove(): boolean {
-    if (this.state.editingCell || this.isFormulaMode()) return false;
-
-    const { cols } = this.engine.getState().config;
-    const rowBounds = this.getWholeRowSelectionBounds();
-    const startRow = rowBounds?.topLeft.row ?? this.state.selection.activeCell.row;
-    const rowCount = rowBounds ? rowBounds.bottomRight.row - rowBounds.topLeft.row + 1 : 1;
-    let inserted = false;
-    this.withDocumentHistory(() => {
-      inserted = this.engine.insertRows(this.state.activeSheetId, startRow, rowCount);
-    });
-    if (!inserted) return false;
-
-    if (rowBounds) {
-      this.setSelectionFocus({ row: startRow, col: 0 });
-      this.set({
-        selection: this.buildSelectionState(
-          { row: startRow, col: 0 },
-          { row: Math.min(startRow + rowCount - 1, this.engine.getState().config.rows - 1), col: cols - 1 },
-        ),
-      });
-      return true;
-    }
-
-    const nextActiveCell = { row: startRow, col: this.state.selection.activeCell.col };
-    this.setSelectionFocus(nextActiveCell);
-    this.set({
-      selection: this.buildSelectionState(nextActiveCell, nextActiveCell),
-    });
-    return true;
+    return structuralActions.insertRowsAbove(this.getStructuralActionContext());
   }
 
   insertRowsBelow(): boolean {
-    if (this.state.editingCell || this.isFormulaMode()) return false;
-
-    const { rows, cols } = this.engine.getState().config;
-    const rowBounds = this.getWholeRowSelectionBounds();
-    const anchorRow = rowBounds?.bottomRight.row ?? this.state.selection.activeCell.row;
-    const rowCount = rowBounds ? rowBounds.bottomRight.row - rowBounds.topLeft.row + 1 : 1;
-    const startRow = Math.min(anchorRow + 1, rows - 1);
-    let inserted = false;
-    this.withDocumentHistory(() => {
-      inserted = this.engine.insertRows(this.state.activeSheetId, startRow, rowCount);
-    });
-    if (!inserted) return false;
-
-    if (rowBounds) {
-      this.setSelectionFocus({ row: startRow, col: 0 });
-      this.set({
-        selection: this.buildSelectionState(
-          { row: startRow, col: 0 },
-          { row: Math.min(startRow + rowCount - 1, rows - 1), col: cols - 1 },
-        ),
-      });
-      return true;
-    }
-
-    const nextActiveCell = { row: startRow, col: this.state.selection.activeCell.col };
-    this.setSelectionFocus(nextActiveCell);
-    this.set({
-      selection: this.buildSelectionState(nextActiveCell, nextActiveCell),
-    });
-    return true;
+    return structuralActions.insertRowsBelow(this.getStructuralActionContext());
   }
 
   deleteRows(): boolean {
-    if (this.state.editingCell || this.isFormulaMode()) return false;
-
-    const { rows, cols } = this.engine.getState().config;
-    const rowBounds = this.getWholeRowSelectionBounds();
-    const startRow = rowBounds?.topLeft.row ?? this.state.selection.activeCell.row;
-    const rowCount = rowBounds ? rowBounds.bottomRight.row - rowBounds.topLeft.row + 1 : 1;
-    let deleted = false;
-    this.withDocumentHistory(() => {
-      deleted = this.engine.deleteRows(this.state.activeSheetId, startRow, rowCount);
-    });
-    if (!deleted) return false;
-
-    if (rowBounds) {
-      this.setSelectionFocus({ row: startRow, col: 0 });
-      this.set({
-        selection: this.buildSelectionState(
-          { row: Math.min(startRow, rows - 1), col: 0 },
-          {
-            row: Math.min(startRow + rowCount - 1, rows - 1),
-            col: cols - 1,
-          },
-        ),
-      });
-      return true;
-    }
-
-    const nextActiveCell = {
-      row: Math.min(startRow, rows - 1),
-      col: this.state.selection.activeCell.col,
-    };
-    this.setSelectionFocus(nextActiveCell);
-    this.set({
-      selection: this.buildSelectionState(nextActiveCell, nextActiveCell),
-    });
-    return true;
+    return structuralActions.deleteRows(this.getStructuralActionContext());
   }
 
   insertColumnsLeft(): boolean {
-    if (this.state.editingCell || this.isFormulaMode()) return false;
-
-    const { rows } = this.engine.getState().config;
-    const columnBounds = this.getWholeColumnSelectionBounds();
-    const startCol = columnBounds?.topLeft.col ?? this.state.selection.activeCell.col;
-    const columnCount = columnBounds ? columnBounds.bottomRight.col - columnBounds.topLeft.col + 1 : 1;
-    let inserted = false;
-    this.withDocumentHistory(() => {
-      inserted = this.engine.insertColumns(this.state.activeSheetId, startCol, columnCount);
-    });
-    if (!inserted) return false;
-
-    if (columnBounds) {
-      this.setSelectionFocus({ row: 0, col: startCol });
-      this.set({
-        selection: this.buildSelectionState(
-          { row: 0, col: startCol },
-          { row: rows - 1, col: Math.min(startCol + columnCount - 1, this.engine.getState().config.cols - 1) },
-        ),
-      });
-      return true;
-    }
-
-    const nextActiveCell = { row: this.state.selection.activeCell.row, col: startCol };
-    this.setSelectionFocus(nextActiveCell);
-    this.set({
-      selection: this.buildSelectionState(nextActiveCell, nextActiveCell),
-    });
-    return true;
+    return structuralActions.insertColumnsLeft(this.getStructuralActionContext());
   }
 
   insertColumnsRight(): boolean {
-    if (this.state.editingCell || this.isFormulaMode()) return false;
-
-    const { rows, cols } = this.engine.getState().config;
-    const columnBounds = this.getWholeColumnSelectionBounds();
-    const anchorCol = columnBounds?.bottomRight.col ?? this.state.selection.activeCell.col;
-    const columnCount = columnBounds ? columnBounds.bottomRight.col - columnBounds.topLeft.col + 1 : 1;
-    const startCol = Math.min(anchorCol + 1, cols - 1);
-    let inserted = false;
-    this.withDocumentHistory(() => {
-      inserted = this.engine.insertColumns(this.state.activeSheetId, startCol, columnCount);
-    });
-    if (!inserted) return false;
-
-    if (columnBounds) {
-      this.setSelectionFocus({ row: 0, col: startCol });
-      this.set({
-        selection: this.buildSelectionState(
-          { row: 0, col: startCol },
-          { row: rows - 1, col: Math.min(startCol + columnCount - 1, cols - 1) },
-        ),
-      });
-      return true;
-    }
-
-    const nextActiveCell = { row: this.state.selection.activeCell.row, col: startCol };
-    this.setSelectionFocus(nextActiveCell);
-    this.set({
-      selection: this.buildSelectionState(nextActiveCell, nextActiveCell),
-    });
-    return true;
+    return structuralActions.insertColumnsRight(this.getStructuralActionContext());
   }
 
   deleteColumns(): boolean {
-    if (this.state.editingCell || this.isFormulaMode()) return false;
-
-    const { rows, cols } = this.engine.getState().config;
-    const columnBounds = this.getWholeColumnSelectionBounds();
-    const startCol = columnBounds?.topLeft.col ?? this.state.selection.activeCell.col;
-    const columnCount = columnBounds ? columnBounds.bottomRight.col - columnBounds.topLeft.col + 1 : 1;
-    let deleted = false;
-    this.withDocumentHistory(() => {
-      deleted = this.engine.deleteColumns(this.state.activeSheetId, startCol, columnCount);
-    });
-    if (!deleted) return false;
-
-    if (columnBounds) {
-      this.setSelectionFocus({ row: 0, col: startCol });
-      this.set({
-        selection: this.buildSelectionState(
-          { row: 0, col: Math.min(startCol, cols - 1) },
-          {
-            row: rows - 1,
-            col: Math.min(startCol + columnCount - 1, cols - 1),
-          },
-        ),
-      });
-      return true;
-    }
-
-    const nextActiveCell = {
-      row: this.state.selection.activeCell.row,
-      col: Math.min(startCol, cols - 1),
-    };
-    this.setSelectionFocus(nextActiveCell);
-    this.set({
-      selection: this.buildSelectionState(nextActiveCell, nextActiveCell),
-    });
-    return true;
+    return structuralActions.deleteColumns(this.getStructuralActionContext());
   }
 
   /**
