@@ -64,6 +64,39 @@ export function ToolButton({
   );
 }
 
+export function FormatShortcutButton({
+  children,
+  title,
+  active,
+  onClick,
+  disabled,
+}: {
+  children: ReactNode;
+  title: string;
+  active?: boolean;
+  onClick: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      onClick={onClick}
+      disabled={disabled}
+      className={`flex h-[28px] min-w-[30px] items-center justify-center rounded-md px-2 text-[18px] text-gray-700 transition-colors ${
+        disabled
+          ? "cursor-not-allowed text-gray-300"
+          : active
+            ? "bg-gray-200"
+            : "hover:bg-gray-200 active:bg-gray-300"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
 export function Separator() {
   return <div className="w-px h-[20px] bg-gray-300 mx-1" />;
 }
