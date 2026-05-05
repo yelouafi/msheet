@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { BorderOverlay } from "./BorderOverlay";
 import { CellEditor } from "./CellEditor";
 import { ClipboardOverlay } from "./ClipboardOverlay";
@@ -6,15 +6,11 @@ import { FillHandleOverlay } from "./FillHandleOverlay";
 import { FilterHeaderOverlay } from "./FilterHeaderOverlay";
 import { RefHighlightOverlay } from "./RefHighlightOverlay";
 import { GridContextMenuLayer } from "./GridContextMenuLayer";
+import { GridHeaders, GridRowHeaders } from "./GridHeaders";
 import { GridResizeOverlay } from "./GridResizeOverlay";
-import { ColumnHeaderCanvas, CornerHeaderCanvas, RowHeaderCanvas } from "./HeaderCanvas";
 import { SheetCanvas } from "./SheetCanvas";
-import { ColumnHeaderCell } from "./ColumnHeader";
-import { RowHeaderCell } from "./RowHeader";
 import { getCellFromClientPoint, useActiveSheetLayoutMetrics } from "./layout/sheet-layout";
 import { useGridWindow } from "./layout/use-grid-window";
-import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
-import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
 import { useDocumentFontVersion } from "./use-document-font-version";
 import { useGridContextMenuController } from "./use-grid-context-menu-controller";
 import { useGridKeyboardClipboardHandlers } from "./use-grid-keyboard-clipboard-handlers";
@@ -147,58 +143,28 @@ export function Grid() {
       onPaste={gridKeyboardClipboardHandlers.onPaste}
       onScroll={handleGridScroll}
     >
-      {/* Corner cell */}
-      <CornerHeaderCanvas />
-      <div
-        data-testid="corner-header-hitbox"
-        aria-label="Select all cells"
-        className="absolute top-0 left-0 z-40 cursor-pointer"
-        style={{
-          width: `${ROW_HEADER_WIDTH}px`,
-          height: `${COL_HEADER_HEIGHT}px`,
-        }}
-        onMouseDown={handleCornerHeaderMouseDown}
+      <GridHeaders
+        layout={layout}
+        viewport={viewport}
+        visibleWindow={visibleWindow}
+        onColumnResizeStart={handleColumnResizeStart}
+        onColumnResizeAutoFit={handleColumnResizeAutoFit}
+        onColumnSelect={handleColumnHeaderSelect}
+        onColumnContextMenu={handleColumnHeaderContextMenu}
+        onCornerMouseDown={handleCornerHeaderMouseDown}
       />
-
-      {/* Sticky column headers */}
-      <div
-        className="sticky top-0 z-20"
-        style={{
-          marginLeft: `${ROW_HEADER_WIDTH}px`,
-          width: `${layout.width}px`,
-          height: `${COL_HEADER_HEIGHT}px`,
-        }}
-      >
-        <ColumnHeaderRow
-          layout={layout}
-          viewport={viewport}
-          window={visibleWindow}
-          onResizeStart={handleColumnResizeStart}
-          onResizeAutoFit={handleColumnResizeAutoFit}
-          onSelect={handleColumnHeaderSelect}
-          onContextMenu={handleColumnHeaderContextMenu}
-        />
-      </div>
 
       {/* Body: row headers + cells */}
       <div className="flex">
-        <div
-          className="sticky left-0 z-10 shrink-0"
-          style={{
-            width: `${ROW_HEADER_WIDTH}px`,
-            height: `${layout.height}px`,
-          }}
-        >
-          <RowHeaderColumn
-            layout={layout}
-            viewport={viewport}
-            window={visibleWindow}
-            onResizeStart={handleRowResizeStart}
-            onResizeAutoFit={handleRowResizeAutoFit}
-            onSelect={handleRowHeaderSelect}
-            onContextMenu={handleRowHeaderContextMenu}
-          />
-        </div>
+        <GridRowHeaders
+          layout={layout}
+          viewport={viewport}
+          visibleWindow={visibleWindow}
+          onRowResizeStart={handleRowResizeStart}
+          onRowResizeAutoFit={handleRowResizeAutoFit}
+          onRowSelect={handleRowHeaderSelect}
+          onRowContextMenu={handleRowHeaderContextMenu}
+        />
         <div
           data-testid="grid-surface"
           className="relative shrink-0 select-none"
@@ -245,123 +211,3 @@ export function Grid() {
     </div>
   );
 }
-
-const ColumnHeaderRow = memo(function ColumnHeaderRow({
-  layout,
-  viewport,
-  window,
-  onResizeStart,
-  onResizeAutoFit,
-  onSelect,
-  onContextMenu,
-}: {
-  layout: GridLayoutMetrics;
-  viewport: {
-    scrollLeft: number;
-    scrollTop: number;
-    width: number;
-    height: number;
-  };
-  window: GridWindow;
-  onResizeStart: (col: number, startClientX: number, startWidth: number) => void;
-  onResizeAutoFit: (col: number) => void;
-  onSelect: (col: number, shift: boolean, additive: boolean) => void;
-  onContextMenu: (col: number, event: React.MouseEvent<HTMLDivElement>) => void;
-}) {
-  const columns = useMemo(
-    () => Array.from(
-      { length: Math.max(0, window.colEnd - window.colStart + 1) },
-      (_, index) => window.colStart + index,
-    ),
-    [window],
-  );
-
-  return (
-    <div className="relative h-full" style={{ width: `${layout.width}px` }}>
-      <ColumnHeaderCanvas layout={layout} viewport={viewport} visibleWindow={window} />
-      {columns.map((col) => {
-        const left = layout.columnBoundaries[col] ?? 0;
-        const right = layout.columnBoundaries[col + 1] ?? left;
-        if (right <= left) return null;
-
-        return (
-          <div
-            key={col}
-            className="absolute top-0"
-            style={{ left: `${left}px` }}
-          >
-            <ColumnHeaderCell
-              col={col}
-              width={right - left}
-              onResizeStart={onResizeStart}
-              onResizeAutoFit={onResizeAutoFit}
-              onSelect={onSelect}
-              onContextMenu={onContextMenu}
-              canvasOnly
-            />
-          </div>
-        );
-      })}
-    </div>
-  );
-});
-
-const RowHeaderColumn = memo(function RowHeaderColumn({
-  layout,
-  viewport,
-  window,
-  onResizeStart,
-  onResizeAutoFit,
-  onSelect,
-  onContextMenu,
-}: {
-  layout: GridLayoutMetrics;
-  viewport: {
-    scrollLeft: number;
-    scrollTop: number;
-    width: number;
-    height: number;
-  };
-  window: GridWindow;
-  onResizeStart: (row: number, startClientY: number, startHeight: number) => void;
-  onResizeAutoFit: (row: number) => void;
-  onSelect: (row: number, shift: boolean, additive: boolean) => void;
-  onContextMenu: (row: number, event: React.MouseEvent<HTMLDivElement>) => void;
-}) {
-  const rows = useMemo(
-    () => Array.from(
-      { length: Math.max(0, window.rowEnd - window.rowStart + 1) },
-      (_, index) => window.rowStart + index,
-    ),
-    [window],
-  );
-
-  return (
-    <div className="relative" style={{ width: `${ROW_HEADER_WIDTH}px`, height: `${layout.height}px` }}>
-      <RowHeaderCanvas layout={layout} viewport={viewport} visibleWindow={window} />
-      {rows.map((row) => {
-        const top = layout.rowBoundaries[row] ?? 0;
-        const bottom = layout.rowBoundaries[row + 1] ?? top;
-        if (bottom <= top) return null;
-
-        return (
-          <div
-            key={row}
-            className="absolute left-0"
-            style={{ top: `${top}px` }}
-          >
-            <RowHeaderCell
-              row={row}
-              height={bottom - top}
-              onResizeStart={onResizeStart}
-              onResizeAutoFit={onResizeAutoFit}
-              onSelect={onSelect}
-              onContextMenu={onContextMenu}
-              canvasOnly
-            />
-          </div>
-        );
-      })}
-    </div>
-  );
-});
