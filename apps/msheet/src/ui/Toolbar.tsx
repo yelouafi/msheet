@@ -1,7 +1,6 @@
 import {
   useEffect,
   useId,
-  useMemo,
   useRef,
   useState,
   type Dispatch,
@@ -33,17 +32,6 @@ import {
   normalizeCellFontSize,
   stepDisplayFormatDecimalPlaces,
 } from "./spreadsheet-ui-session";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import {
-  useActiveCellFormat,
-  useActiveCellInput,
-  useActiveCellLabel,
-  useActiveCellValue,
-  useCanMergeSelection,
-  useHasBorderInSelection,
-  useHasMergeInSelection,
-  useHasSingleSelectionRange,
-} from "../store/selectors";
 import { BORDER_PRESET_OPTIONS, BORDER_STROKE_OPTIONS } from "./border-options";
 import type { DisplayLanguageSetting } from "./display-language";
 import { resolveDisplayLanguage } from "./display-language";
@@ -82,6 +70,17 @@ import {
 } from "./ui-i18n";
 import { FONT_FAMILY_OPTIONS } from "./font-family-options";
 import { useToolbarClipboardCommands } from "./use-toolbar-clipboard-commands";
+import {
+  useToolbarBorderStoreBridge,
+  useToolbarClearStoreBridge,
+  useToolbarClipboardStoreBridge,
+  useToolbarEditingStoreBridge,
+  useToolbarFilterStoreBridge,
+  useToolbarFormattingStoreBridge,
+  useToolbarHistoryStoreBridge,
+  useToolbarMergeStoreBridge,
+  useToolbarSettingsStoreBridge,
+} from "./use-toolbar-store-bridge";
 
 type UiTranslator = ReturnType<typeof useUiStrings>["t"];
 
@@ -119,78 +118,67 @@ export function Toolbar({
   conditionalFormatPanelOpen,
   onToggleConditionalFormatPanel,
 }: ToolbarProps) {
-  const editingCell = useSpreadsheetStore((s) => s.editingCell);
-  const clipboard = useSpreadsheetStore((s) => s.clipboard);
-  const clipboardMode = useSpreadsheetStore((s) => s.clipboardMode);
-  const pasteSpecial = useSpreadsheetStore((s) => s.pasteSpecial);
-  const clearSelectedCells = useSpreadsheetStore((s) => s.clearSelectedCells);
-  const clearSelectedFormatting = useSpreadsheetStore((s) => s.clearSelectedFormatting);
-  const clearSelectedAll = useSpreadsheetStore((s) => s.clearSelectedAll);
-  const formatSelectedCells = useSpreadsheetStore((s) => s.formatSelectedCells);
-  const nextBorderColor = useSpreadsheetStore((s) => s.nextBorderColor);
-  const nextBorderWidth = useSpreadsheetStore((s) => s.nextBorderWidth);
-  const nextBorderLineStyle = useSpreadsheetStore((s) => s.nextBorderLineStyle);
-  const setNextBorderColor = useSpreadsheetStore((s) => s.setNextBorderColor);
-  const setNextBorderWidth = useSpreadsheetStore((s) => s.setNextBorderWidth);
-  const setNextBorderLineStyle = useSpreadsheetStore((s) => s.setNextBorderLineStyle);
-  const applyBorderPreset = useSpreadsheetStore((s) => s.applyBorderPreset);
-  const mergeSelectedCells = useSpreadsheetStore((s) => s.mergeSelectedCells);
-  const mergeSelectedCellsHorizontally = useSpreadsheetStore((s) => s.mergeSelectedCellsHorizontally);
-  const mergeSelectedCellsVertically = useSpreadsheetStore((s) => s.mergeSelectedCellsVertically);
-  const splitSelectedCells = useSpreadsheetStore((s) => s.splitSelectedCells);
-  const undo = useSpreadsheetStore((s) => s.undo);
-  const redo = useSpreadsheetStore((s) => s.redo);
-  const dateOrderPreference = useSpreadsheetStore((s) => s.dateOrderPreference);
-  const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
-  const thousandsSeparator = useSpreadsheetStore((s) => s.thousandsSeparator);
-  const currencySymbol = useSpreadsheetStore((s) => s.currencySymbol);
-  const locale = useSpreadsheetStore((s) => s.locale);
-  const functionLanguage = useSpreadsheetStore((s) => s.functionLanguage);
-  const displayLanguage = useSpreadsheetStore((s) => s.displayLanguage);
-  const activeCellLabel = useActiveCellLabel();
-  const activeCellInput = useActiveCellInput();
-  const activeCellValue = useActiveCellValue();
-  const setSettings = useSpreadsheetStore((s) => s.setSettings);
-  const setDisplayLanguage = useSpreadsheetStore((s) => s.setDisplayLanguage);
-  const customColors = useSpreadsheetStore((s) => s.customColors);
-  const rememberCustomColor = useSpreadsheetStore((s) => s.rememberCustomColor);
-  const canCreateFilter = useSpreadsheetStore((s) => s.canCreateRangeFilter());
-  const createFilterFromSelection = useSpreadsheetStore((s) => s.createRangeFilterFromSelection);
-  const canClearFilters = useSpreadsheetStore((s) => s.canClearRangeFilters());
-  const clearRangeFilters = useSpreadsheetStore((s) => s.clearRangeFilters);
   const { t } = useUiStrings();
-  const fmt = useActiveCellFormat();
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const activeCellData = useMemo<CellData | undefined>(() => {
-    if (activeCellInput === "" && activeCellValue === null && !fmt) {
-      return undefined;
-    }
-
-    return {
-      input: activeCellInput,
-      value: activeCellValue,
-      ...(fmt ? { format: fmt } : {}),
-    };
-  }, [activeCellInput, activeCellValue, fmt]);
-  const settings: SpreadsheetSettings = {
-    locale,
-    functionLanguage,
+  const { isEditing } = useToolbarEditingStoreBridge();
+  const { redo, undo } = useToolbarHistoryStoreBridge();
+  const { hasClipboard, pasteSpecial } = useToolbarClipboardStoreBridge();
+  const {
+    activeCellData,
+    activeCellFormat: fmt,
+    activeCellLabel,
+    currencySymbol,
+    customColors,
+    currentDisplayFormat,
+    currentFontFamily,
+    currentFontSize,
+    currentWrapStyle,
     dateOrderPreference,
     decimalSeparator,
+    formatSelectedCells,
+    functionLanguage,
+    locale,
+    rememberCustomColor,
     thousandsSeparator,
-    currencySymbol,
-  };
-  const currentDisplayFormat = fmt?.displayFormat;
-  const currentFontFamily = fmt?.fontFamily;
-  const currentFontSize = fmt?.fontSize ?? CELL_TEXT_SIZE;
-  const currentWrapStyle = fmt?.wrapStyle ?? "overflow";
-  const hasSingleSelectionRange = useHasSingleSelectionRange();
-  const canMergeAll = useCanMergeSelection("all");
-  const canMergeHorizontally = useCanMergeSelection("horizontal");
-  const canMergeVertically = useCanMergeSelection("vertical");
-  const hasMerge = useHasMergeInSelection();
-  const hasSelectionBorders = useHasBorderInSelection();
-  const hasClipboard = !!clipboard && !!clipboardMode;
+  } = useToolbarFormattingStoreBridge();
+  const {
+    applyBorderPreset,
+    hasSelectionBorders,
+    nextBorderColor,
+    nextBorderLineStyle,
+    nextBorderWidth,
+    setNextBorderColor,
+    setNextBorderLineStyle,
+    setNextBorderWidth,
+  } = useToolbarBorderStoreBridge();
+  const {
+    canMergeAll,
+    canMergeHorizontally,
+    canMergeVertically,
+    hasMerge,
+    hasSingleSelectionRange,
+    mergeSelectedCells,
+    mergeSelectedCellsHorizontally,
+    mergeSelectedCellsVertically,
+    splitSelectedCells,
+  } = useToolbarMergeStoreBridge();
+  const {
+    canClearFilters,
+    canCreateFilter,
+    clearRangeFilters,
+    createFilterFromSelection,
+  } = useToolbarFilterStoreBridge();
+  const {
+    clearSelectedAll,
+    clearSelectedCells,
+    clearSelectedFormatting,
+  } = useToolbarClearStoreBridge();
+  const {
+    displayLanguage,
+    setDisplayLanguage,
+    setSettings,
+    settings,
+  } = useToolbarSettingsStoreBridge();
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const effectiveCurrencySymbol = getResolvedCurrencySymbol(locale, currencySymbol);
   const clipboardCommands = useToolbarClipboardCommands();
 
@@ -204,14 +192,14 @@ export function Toolbar({
       </ToolButton>
       <Separator />
 
-      <ToolButton title={t("toolbar.copy")} onClick={clipboardCommands.onCopy} disabled={!!editingCell}>
+      <ToolButton title={t("toolbar.copy")} onClick={clipboardCommands.onCopy} disabled={isEditing}>
         <CopyIcon />
       </ToolButton>
-      <ToolButton title={t("toolbar.cut")} onClick={clipboardCommands.onCut} disabled={!!editingCell}>
+      <ToolButton title={t("toolbar.cut")} onClick={clipboardCommands.onCut} disabled={isEditing}>
         <CutIcon />
       </ToolButton>
       <PasteSpecialPicker
-        disabled={!!editingCell}
+        disabled={isEditing}
         canPasteSpecial={hasClipboard}
         onPaste={clipboardCommands.onPaste}
         onPasteSpecial={pasteSpecial}
@@ -288,7 +276,7 @@ export function Toolbar({
         title={t("toolbar.conditionalFormatting")}
         onClick={onToggleConditionalFormatPanel}
         active={conditionalFormatPanelOpen}
-        disabled={!!editingCell}
+        disabled={isEditing}
       >
         <ConditionalFormatIcon />
       </ToolButton>
@@ -342,7 +330,7 @@ export function Toolbar({
         onSplit={splitSelectedCells}
       />
       <FilterToolbarButton
-        disabled={!!editingCell}
+        disabled={isEditing}
         active={canClearFilters}
         canCreateFilter={canCreateFilter}
         canClearFilters={canClearFilters}
