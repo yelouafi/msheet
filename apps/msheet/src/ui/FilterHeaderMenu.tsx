@@ -8,17 +8,13 @@ import {
   useMemo,
   useRef,
   useState,
-  type InputHTMLAttributes,
   type KeyboardEvent as ReactKeyboardEvent,
-  type ReactNode,
-  type SelectHTMLAttributes,
 } from "react";
 import type {
   FilterColumnValueType,
   FilterHeaderColorOption,
   FilterHeaderOption,
   FilterMenuConditionDraft,
-  FilterMenuConditionOperator,
   FilterMenuConditionOperatorKey,
   FilterMenuConditionRelation,
   FilterMenuDraftInput,
@@ -29,8 +25,6 @@ import type {
 } from "./spreadsheet-ui-session";
 import {
   CheckIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
   SearchIcon,
   SortAscendingIcon,
   SortDescendingIcon,
@@ -43,6 +37,27 @@ import {
 } from "./menu-keyboard";
 import { useUiStrings } from "./ui-i18n";
 import { useFilterHeaderMenuModel } from "./use-filter-header-menu-model";
+import {
+  ColorChoiceSwatch,
+  ColorFieldTrigger,
+  ColorTargetRow,
+  MenuSelect,
+  MenuTextInput,
+  SectionLabel,
+  SortButton,
+  fieldBaseClasses,
+} from "./filter-header-menu-controls";
+import {
+  EMPTY_CONDITION,
+  clickFocusedToggleControl,
+  getColorTargetLabel,
+  getConditionOperatorLabel,
+  groupColorOptions,
+  isOwnedMenuTarget,
+  sanitizeTestIdPart,
+  setsEqual,
+  shouldKeepNativeControlKeyHandling,
+} from "./filter-header-menu-utils";
 
 const MENU_WIDTH = 320;
 const VIEWPORT_PADDING = 8;
@@ -65,270 +80,6 @@ interface FilterHeaderMenuProps {
   onClearFilter: () => void;
   onClose: () => void;
   onReturnFocus?: () => void;
-}
-
-const EMPTY_CONDITION: FilterMenuConditionDraft = { operator: "chooseOne", value: "" };
-
-function getConditionOperatorLabel(
-  t: ReturnType<typeof useUiStrings>["t"],
-  operator: FilterMenuConditionOperator,
-): string {
-  switch (operator) {
-    case "equals":
-      return t("filterMenu.equals");
-    case "notEquals":
-      return t("filterMenu.doesNotEqual");
-    case "dateEquals":
-      return t("filterMenu.onDate");
-    case "dateNotEquals":
-      return t("filterMenu.notOnDate");
-    case "dateBefore":
-      return t("filterMenu.beforeDate");
-    case "dateOnOrBefore":
-      return t("filterMenu.onOrBeforeDate");
-    case "dateAfter":
-      return t("filterMenu.afterDate");
-    case "dateOnOrAfter":
-      return t("filterMenu.onOrAfterDate");
-    case "beginsWith":
-      return t("filterMenu.beginsWith");
-    case "notBeginsWith":
-      return t("filterMenu.doesNotBeginWith");
-    case "endsWith":
-      return t("filterMenu.endsWith");
-    case "notEndsWith":
-      return t("filterMenu.doesNotEndWith");
-    case "contains":
-      return t("filterMenu.contains");
-    case "notContains":
-      return t("filterMenu.doesNotContain");
-    case "blank":
-      return t("filterMenu.blank");
-    case "nonBlank":
-      return t("filterMenu.nonBlank");
-    case "greaterThan":
-      return t("filterMenu.greaterThan");
-    case "greaterThanOrEqual":
-      return t("filterMenu.greaterThanOrEqual");
-    case "lessThan":
-      return t("filterMenu.lessThan");
-    case "lessThanOrEqual":
-      return t("filterMenu.lessThanOrEqual");
-  }
-}
-
-function setsEqual(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
-  if (left.size !== right.size) return false;
-  for (const key of left) {
-    if (!right.has(key)) return false;
-  }
-  return true;
-}
-
-function fieldBaseClasses(disabled?: boolean): string {
-  return `h-[30px] w-full rounded-md border px-2 text-[12px] outline-none transition ${
-    disabled
-      ? "border-gray-200 bg-gray-100 text-gray-400"
-      : "border-gray-300 bg-white text-gray-800 focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-  }`;
-}
-
-function isOwnedMenuTarget(target: EventTarget | null): target is HTMLElement {
-  return (
-    target instanceof HTMLElement
-    && Boolean(target.closest(`[data-menu-owned-by="${MENU_OWNER_ID}"]`))
-  );
-}
-
-function isTextEditingControl(element: HTMLElement): boolean {
-  if (element instanceof HTMLTextAreaElement) return true;
-  if (!(element instanceof HTMLInputElement)) return element.isContentEditable;
-
-  return [
-    "date",
-    "datetime-local",
-    "email",
-    "month",
-    "number",
-    "password",
-    "search",
-    "tel",
-    "text",
-    "time",
-    "url",
-    "week",
-  ].includes(element.type);
-}
-
-function shouldKeepNativeControlKeyHandling(element: HTMLElement | null, key: string): boolean {
-  if (!element) return false;
-  if (element instanceof HTMLSelectElement) {
-    return key === "ArrowDown" || key === "ArrowUp" || key === "Home" || key === "End";
-  }
-  if (isTextEditingControl(element)) {
-    return key !== "ArrowDown" && key !== "ArrowUp";
-  }
-  return false;
-}
-
-function clickFocusedToggleControl(element: HTMLElement | null): boolean {
-  if (
-    element instanceof HTMLInputElement
-    && (element.type === "checkbox" || element.type === "radio")
-  ) {
-    element.click();
-    return true;
-  }
-
-  return false;
-}
-
-function MenuSelect({
-  children,
-  className = "",
-  ...props
-}: SelectHTMLAttributes<HTMLSelectElement>) {
-  return (
-    <div className="relative">
-      <select
-        {...props}
-        className={`${fieldBaseClasses(props.disabled)} appearance-none pr-7 ${className}`.trim()}
-      >
-        {children}
-      </select>
-      <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-gray-500">
-        <ChevronDownIcon />
-      </span>
-    </div>
-  );
-}
-
-function MenuTextInput(props: InputHTMLAttributes<HTMLInputElement>) {
-  return (
-    <input
-      {...props}
-      className={`${fieldBaseClasses(props.disabled)} ${props.className ?? ""}`.trim()}
-    />
-  );
-}
-
-function SectionLabel({ children }: { children: ReactNode }) {
-  return <div className="text-[9px] font-semibold uppercase tracking-[0.08em] text-gray-500">{children}</div>;
-}
-
-function sanitizeTestIdPart(value: string): string {
-  return value.replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
-}
-
-function groupColorOptions(
-  options: FilterHeaderColorOption[],
-): Record<WorksheetColorTarget, FilterHeaderColorOption[]> {
-  return {
-    bgColor: options.filter((option) => option.target === "bgColor"),
-    textColor: options.filter((option) => option.target === "textColor"),
-  };
-}
-
-function getColorTargetLabel(
-  t: ReturnType<typeof useUiStrings>["t"],
-  target: WorksheetColorTarget,
-): string {
-  return target === "bgColor" ? t("filterMenu.cellColor") : t("filterMenu.textColor");
-}
-
-function ColorChoiceSwatch({
-  target,
-  color,
-}: {
-  target: WorksheetColorTarget;
-  color: string;
-}) {
-  if (target === "bgColor") {
-    return (
-      <span
-        aria-hidden="true"
-        className="h-4 min-w-[88px] flex-1 rounded-sm border border-gray-300"
-        style={{ backgroundColor: color }}
-      />
-    );
-  }
-
-  return (
-    <span className="flex min-w-[88px] flex-1 items-center justify-center rounded-sm border border-gray-300 bg-white px-2">
-      <span
-        aria-hidden="true"
-        className="text-[14px] font-semibold leading-none"
-        style={{ color }}
-      >
-        A
-      </span>
-    </span>
-  );
-}
-
-function SortButton({
-  testId,
-  icon,
-  label,
-  onClick,
-}: {
-  testId: string;
-  icon: ReactNode;
-  label: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      data-testid={testId}
-      className="inline-flex h-8 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-gray-300 bg-white px-2 text-[12px] font-medium text-gray-800 shadow-sm transition hover:bg-gray-50"
-      onClick={onClick}
-    >
-      {icon}
-      <span>{label}</span>
-    </button>
-  );
-}
-
-function ColorFieldTrigger({
-  valueLabel,
-  disabled,
-}: {
-  valueLabel: string;
-  disabled?: boolean;
-}) {
-  return (
-    <span
-      className={`${fieldBaseClasses(disabled)} flex items-center justify-between gap-2 px-2 ${
-        disabled ? "" : "cursor-pointer"
-      }`.trim()}
-    >
-      <span className="min-w-0 flex-1 truncate whitespace-nowrap">{valueLabel}</span>
-      <ChevronDownIcon />
-    </span>
-  );
-}
-
-function ColorTargetRow({
-  label,
-  selected = false,
-  disabled = false,
-}: {
-  label: string;
-  selected?: boolean;
-  disabled?: boolean;
-}) {
-  return (
-    <span className="flex w-full items-center gap-1.5 whitespace-nowrap">
-      {selected ? (
-        <span className="flex h-4 w-4 items-center justify-center text-blue-600">
-          <CheckIcon />
-        </span>
-      ) : null}
-      <span className="min-w-0 flex-1 overflow-hidden text-ellipsis">{label}</span>
-      <ChevronRightIcon className={disabled ? "text-gray-300" : "text-gray-400"} />
-    </span>
-  );
 }
 
 export function FilterHeaderMenu({
@@ -452,7 +203,7 @@ export function FilterHeaderMenu({
       }
 
       if (event.key !== "Tab") return;
-      if (!isOwnedMenuTarget(event.target)) return;
+      if (!isOwnedMenuTarget(event.target, MENU_OWNER_ID)) return;
 
       const focusable = getOwnedMenuFocusableElements(MENU_OWNER_ID);
       if (focusable.length === 0) return;
