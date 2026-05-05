@@ -4,27 +4,30 @@ import {
   conditionalFormatRulesIntersectRanges,
 } from "../store/conditional-format-helpers";
 import type { ConditionalFormatRuleScope } from "./conditional-format-rules-list";
-import type { useConditionalFormatPanelStoreBridge } from "./use-conditional-format-panel-store-bridge";
+import type { ConditionalFormatSelectionStoreBridge } from "./use-conditional-format-selection-store-bridge";
 import { useUiStrings } from "./ui-i18n";
 
 interface UseConditionalFormatRulesPanelArgs {
   allRules: ConditionalFormatRule[];
   clearAllConditionalFormatRules: () => boolean;
   clearSelectedConditionalFormatRules: () => void;
-  conditionalFormatStore: ReturnType<typeof useConditionalFormatPanelStoreBridge>;
-  getCurrentSelectionRanges: () => SelectionRange[];
   onClearAllRulesCleared: () => void;
+  selectionStore: ConditionalFormatSelectionStoreBridge;
 }
 
 export function useConditionalFormatRulesPanel({
   allRules,
   clearAllConditionalFormatRules,
   clearSelectedConditionalFormatRules,
-  conditionalFormatStore,
-  getCurrentSelectionRanges,
   onClearAllRulesCleared,
+  selectionStore,
 }: UseConditionalFormatRulesPanelArgs) {
   const { t } = useUiStrings();
+  const {
+    getCurrentSelectionRanges,
+    getRulesMenuAvailability,
+    subscribeSelectionRanges,
+  } = selectionStore;
   const [ruleScope, setRuleScope] = useState<ConditionalFormatRuleScope>("worksheet");
   const [ruleScopeSelectionRanges, setRuleScopeSelectionRanges] = useState<SelectionRange[]>(getCurrentSelectionRanges);
   const [rulesMenuOpen, setRulesMenuOpen] = useState(false);
@@ -44,10 +47,10 @@ export function useConditionalFormatRulesPanel({
     if (ruleScope !== "selection") return undefined;
 
     setRuleScopeSelectionRanges(getCurrentSelectionRanges());
-    return conditionalFormatStore.subscribeSelectionRanges((nextRanges) => {
+    return subscribeSelectionRanges((nextRanges) => {
       setRuleScopeSelectionRanges(nextRanges);
     });
-  }, [conditionalFormatStore, getCurrentSelectionRanges, ruleScope]);
+  }, [getCurrentSelectionRanges, ruleScope, subscribeSelectionRanges]);
 
   useEffect(() => {
     if (!rulesMenuOpen) return undefined;
@@ -74,11 +77,7 @@ export function useConditionalFormatRulesPanel({
   };
 
   const refreshRulesMenuAvailability = () => {
-    const { currentRules, selectionRanges } = conditionalFormatStore.getRulesMenuSnapshot();
-    setRulesMenuAvailability({
-      clearSelected: conditionalFormatRulesIntersectRanges(currentRules, selectionRanges),
-      clearAll: currentRules.length > 0,
-    });
+    setRulesMenuAvailability(getRulesMenuAvailability());
   };
 
   const toggleRulesMenu = () => {

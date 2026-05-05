@@ -1,12 +1,15 @@
 import { useUiStrings } from "./ui-i18n";
 import { ConditionalFormatRuleFormFields } from "./conditional-format-rule-form-fields";
 import { ConditionalFormatRulesList } from "./conditional-format-rules-list";
-import { useConditionalFormatPanelStoreBridge } from "./use-conditional-format-panel-store-bridge";
+import { useConditionalFormatPanelModelStoreBridge } from "./use-conditional-format-panel-model-store-bridge";
+import { useConditionalFormatReferenceStoreBridge } from "./use-conditional-format-reference-store-bridge";
 import { useConditionalFormatReferenceEditing } from "./use-conditional-format-reference-editing";
+import { useConditionalFormatRuleCommandStoreBridge } from "./use-conditional-format-rule-command-store-bridge";
 import { useConditionalFormatRuleEditor } from "./use-conditional-format-rule-editor";
 import { useConditionalFormatRuleForm } from "./use-conditional-format-rule-form";
 import { useConditionalFormatRuleOptions } from "./use-conditional-format-rule-options";
 import { useConditionalFormatRulesPanel } from "./use-conditional-format-rules-panel";
+import { useConditionalFormatSelectionStoreBridge } from "./use-conditional-format-selection-store-bridge";
 
 interface ConditionalFormatPanelProps {
   onClose: () => void;
@@ -14,27 +17,29 @@ interface ConditionalFormatPanelProps {
 
 export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps) {
   const { t } = useUiStrings();
-  const conditionalFormatStore = useConditionalFormatPanelStoreBridge();
+  const panelModelStore = useConditionalFormatPanelModelStoreBridge();
+  const ruleCommandStore = useConditionalFormatRuleCommandStoreBridge();
+  const referenceStore = useConditionalFormatReferenceStoreBridge();
+  const {
+    allRules,
+    customColors,
+    formatSettings,
+    rangeSeparator,
+  } = panelModelStore;
   const {
     addConditionalFormatRule,
-    allRules,
     clearAllConditionalFormatRules,
     clearSelectedConditionalFormatRules,
-    customColors,
     deleteConditionalFormatRule,
     duplicateConditionalFormatRule,
-    formatSettings,
-    getCurrentSelectionRanges,
-    getCurrentSelectionRangeText,
     moveConditionalFormatRule,
-    rangeSeparator,
     rememberCustomColor,
-    setConditionalFormatInputRefs,
     updateConditionalFormatRule,
-  } = conditionalFormatStore;
+  } = ruleCommandStore;
+  const selectionStore = useConditionalFormatSelectionStoreBridge(rangeSeparator);
   const ruleForm = useConditionalFormatRuleForm({
     allRules,
-    getCurrentSelectionRangeText,
+    getCurrentSelectionRangeText: selectionStore.getCurrentSelectionRangeText,
     rangeSeparator,
   });
   const formFields = ruleForm.formFields;
@@ -67,9 +72,8 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     allRules,
     clearAllConditionalFormatRules,
     clearSelectedConditionalFormatRules,
-    conditionalFormatStore,
-    getCurrentSelectionRanges,
     onClearAllRulesCleared: closeForm,
+    selectionStore,
   });
   const {
     clearReferenceTarget,
@@ -79,16 +83,17 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     referenceInputClass,
     registerReferenceInput,
   } = useConditionalFormatReferenceEditing({
-    conditionalFormatStore,
     formMode: ruleForm.formMode,
-    getCurrentSelectionRanges,
+    getActiveSheetId: selectionStore.getActiveSheetId,
+    getCurrentSelectionRanges: selectionStore.getCurrentSelectionRanges,
     getReferenceTargetValue: ruleForm.getReferenceTargetValue,
     parsedRanges: ruleForm.parsedRanges,
     rangeSeparator,
     referenceValues: ruleForm.referenceValues,
-    setConditionalFormatInputRefs,
+    setConditionalFormatInputRefs: referenceStore.setConditionalFormatInputRefs,
     setRangeText: formFields.actions.setRangeText,
     setReferenceTargetValue: ruleForm.setReferenceTargetValue,
+    subscribeSelectionRanges: selectionStore.subscribeSelectionRanges,
   });
   const ruleEditor = useConditionalFormatRuleEditor({
     addConditionalFormatRule,

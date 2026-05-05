@@ -22,13 +22,17 @@ import {
   type ConditionalFormatReferenceTarget,
 } from "./conditional-format-panel-model";
 import type { ConditionalFormatFormMode } from "./use-conditional-format-rule-form";
-import type { useConditionalFormatPanelStoreBridge } from "./use-conditional-format-panel-store-bridge";
 
 type ConditionalFormatInputRefs = ReturnType<typeof getConditionalFormulaHighlightRefs>;
 
+type SelectionRangesListener = (
+  nextRanges: SelectionRange[],
+  activeSheetId: string,
+) => void;
+
 interface UseConditionalFormatReferenceEditingArgs {
-  conditionalFormatStore: ReturnType<typeof useConditionalFormatPanelStoreBridge>;
   formMode: ConditionalFormatFormMode;
+  getActiveSheetId: () => string;
   getCurrentSelectionRanges: () => SelectionRange[];
   getReferenceTargetValue: (target: ConditionalFormatReferenceTarget) => string;
   parsedRanges: SelectionRange[] | null;
@@ -40,11 +44,12 @@ interface UseConditionalFormatReferenceEditingArgs {
     target: ConditionalFormatReferenceTarget,
     value: string,
   ) => void;
+  subscribeSelectionRanges: (listener: SelectionRangesListener) => () => void;
 }
 
 export function useConditionalFormatReferenceEditing({
-  conditionalFormatStore,
   formMode,
+  getActiveSheetId,
   getCurrentSelectionRanges,
   getReferenceTargetValue,
   parsedRanges,
@@ -53,6 +58,7 @@ export function useConditionalFormatReferenceEditing({
   setConditionalFormatInputRefs,
   setRangeText,
   setReferenceTargetValue,
+  subscribeSelectionRanges,
 }: UseConditionalFormatReferenceEditingArgs) {
   const [activeReferenceTarget, setActiveReferenceTarget] =
     useState<ConditionalFormatReferenceTarget | null>(null);
@@ -66,7 +72,7 @@ export function useConditionalFormatReferenceEditing({
     target: ConditionalFormatReferenceTarget;
     state: FormulaReferenceEditState;
   } | null>(null);
-  const referenceEditingSheetIdRef = useRef(conditionalFormatStore.getActiveSheetId());
+  const referenceEditingSheetIdRef = useRef(getActiveSheetId());
 
   const rememberInputSelection = (
     target: ConditionalFormatReferenceTarget,
@@ -85,7 +91,7 @@ export function useConditionalFormatReferenceEditing({
     if (activeReferenceTarget !== target) {
       formulaReferenceEditRef.current = null;
     }
-    referenceEditingSheetIdRef.current = conditionalFormatStore.getActiveSheetId();
+    referenceEditingSheetIdRef.current = getActiveSheetId();
     setActiveReferenceTarget(target);
     selectionCaptureBaselineRef.current = getCurrentSelectionRanges();
     rememberInputSelection(target, event.currentTarget);
@@ -208,7 +214,7 @@ export function useConditionalFormatReferenceEditing({
   useEffect(() => {
     if (!formMode || !activeReferenceTarget) return undefined;
 
-    return conditionalFormatStore.subscribeSelectionRanges((nextRanges, activeSheetId) => {
+    return subscribeSelectionRanges((nextRanges, activeSheetId) => {
       if (selectionCaptureBaselineRef.current === nextRanges) return;
 
       selectionCaptureBaselineRef.current = nextRanges;
