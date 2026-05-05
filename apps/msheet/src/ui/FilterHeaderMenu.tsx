@@ -3,7 +3,6 @@ import {
   useCallback,
   useDeferredValue,
   useEffect,
-  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -15,7 +14,6 @@ import type {
   FilterHeaderColorOption,
   FilterHeaderOption,
   FilterMenuConditionDraft,
-  FilterMenuConditionOperatorKey,
   FilterMenuConditionRelation,
   FilterMenuDraftInput,
   FilterMenuMode,
@@ -32,8 +30,6 @@ import {
 import { useUiStrings } from "./ui-i18n";
 import { useFilterHeaderMenuModel } from "./use-filter-header-menu-model";
 import {
-  MenuSelect,
-  MenuTextInput,
   SectionLabel,
   fieldBaseClasses,
 } from "./filter-header-menu-controls";
@@ -41,10 +37,10 @@ import {
   FilterHeaderMenuColorFilterRow,
   FilterHeaderMenuSortSection,
 } from "./filter-header-menu-color-sections";
+import { FilterHeaderMenuConditionSection } from "./filter-header-menu-condition-section";
 import {
   EMPTY_CONDITION,
   clickFocusedToggleControl,
-  getConditionOperatorLabel,
   isOwnedMenuTarget,
   setsEqual,
   shouldKeepNativeControlKeyHandling,
@@ -95,7 +91,6 @@ export function FilterHeaderMenu({
   const rootRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const selectAllRef = useRef<HTMLInputElement>(null);
-  const valueListId = useId();
   const {
     initialDraftState,
     conditionOperators,
@@ -123,8 +118,6 @@ export function FilterHeaderMenu({
   const [menuDismissTick, setMenuDismissTick] = useState(0);
   const deferredSearch = useDeferredValue(search.trim().toLowerCase());
   const firstConditionReady = isConditionReady(firstCondition);
-  const firstConditionNeedsValue = conditionOperatorNeedsValue(firstCondition.operator);
-  const secondConditionNeedsValue = conditionOperatorNeedsValue(secondCondition.operator);
 
   const closeAndRestoreFocus = useCallback(() => {
     onClose();
@@ -326,6 +319,11 @@ export function FilterHeaderMenu({
     setSecondCondition(nextDraft);
   }
 
+  function updateConditionRelation(nextRelation: FilterMenuConditionRelation) {
+    switchToConditionsMode();
+    setRelation(nextRelation);
+  }
+
   function handleDialogKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
     if (event.defaultPrevented) return;
 
@@ -425,134 +423,20 @@ export function FilterHeaderMenu({
             onSelectFilterColor={switchToColorMode}
           />
 
-          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
-            <MenuSelect
-              data-testid="filter-header-menu-condition-0-operator"
-              aria-label={t("filterMenu.operatorLabel", { label: columnLabel })}
-              value={firstCondition.operator}
-              onChange={(event) => {
-                const nextOperator = event.target.value as FilterMenuConditionOperatorKey;
-                updateCondition(0, {
-                  operator: nextOperator,
-                  value: conditionOperatorNeedsValue(nextOperator)
-                    ? firstCondition.value
-                    : "",
-                });
-              }}
-            >
-              <option value="chooseOne">{t("filterMenu.chooseOne")}</option>
-              {conditionOperators.map((operator) => (
-                <option key={operator} value={operator}>
-                  {getConditionOperatorLabel(t, operator)}
-                </option>
-              ))}
-            </MenuSelect>
-            <MenuTextInput
-              data-testid="filter-header-menu-condition-0-value"
-              aria-label={t("filterMenu.valueLabel", { label: columnLabel })}
-              list={valueListId}
-              placeholder={firstConditionNeedsValue
-                ? columnValueType === "date"
-                  ? t("filterMenu.datePlaceholder")
-                  : t("filterMenu.valuePlaceholder")
-                : ""}
-              disabled={!firstConditionNeedsValue}
-              value={firstCondition.value}
-              onChange={(event) => {
-                updateCondition(0, {
-                  operator: firstCondition.operator === "chooseOne"
-                    ? getDefaultConditionValueOperator()
-                    : firstCondition.operator,
-                  value: event.target.value,
-                });
-              }}
-            />
-          </div>
-
-          {firstConditionReady ? (
-            <>
-              <div className="flex items-center justify-center gap-4">
-                <label className="inline-flex cursor-pointer items-center gap-1.5 text-[12px] font-medium text-gray-700">
-                  <input
-                    type="radio"
-                    name="filter-header-condition-relation"
-                    data-testid="filter-header-menu-condition-relation-and"
-                    checked={relation === "and"}
-                    onChange={() => {
-                      switchToConditionsMode();
-                      setRelation("and");
-                    }}
-                    className="h-3.5 w-3.5 accent-blue-600"
-                  />
-                  <span>{t("filterMenu.and")}</span>
-                </label>
-                <label className="inline-flex cursor-pointer items-center gap-1.5 text-[12px] font-medium text-gray-700">
-                  <input
-                    type="radio"
-                    name="filter-header-condition-relation"
-                    data-testid="filter-header-menu-condition-relation-or"
-                    checked={relation === "or"}
-                    onChange={() => {
-                      switchToConditionsMode();
-                      setRelation("or");
-                    }}
-                    className="h-3.5 w-3.5 accent-blue-600"
-                  />
-                  <span>{t("filterMenu.or")}</span>
-                </label>
-              </div>
-
-              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
-                <MenuSelect
-                  data-testid="filter-header-menu-condition-1-operator"
-                  aria-label={t("filterMenu.operatorLabel", { label: columnLabel })}
-                  value={secondCondition.operator}
-                  onChange={(event) => {
-                    const nextOperator = event.target.value as FilterMenuConditionOperatorKey;
-                    updateCondition(1, {
-                      operator: nextOperator,
-                      value: conditionOperatorNeedsValue(nextOperator)
-                        ? secondCondition.value
-                        : "",
-                    });
-                  }}
-                >
-                  <option value="chooseOne">{t("filterMenu.chooseOne")}</option>
-                  {conditionOperators.map((operator) => (
-                    <option key={operator} value={operator}>
-                      {getConditionOperatorLabel(t, operator)}
-                    </option>
-                  ))}
-                </MenuSelect>
-                <MenuTextInput
-                  data-testid="filter-header-menu-condition-1-value"
-                  aria-label={t("filterMenu.valueLabel", { label: columnLabel })}
-                  list={valueListId}
-                  placeholder={secondConditionNeedsValue
-                    ? columnValueType === "date"
-                      ? t("filterMenu.datePlaceholder")
-                      : t("filterMenu.valuePlaceholder")
-                    : ""}
-                  disabled={!secondConditionNeedsValue}
-                  value={secondCondition.value}
-                  onChange={(event) => {
-                    updateCondition(1, {
-                      operator: secondCondition.operator === "chooseOne"
-                        ? getDefaultConditionValueOperator()
-                        : secondCondition.operator,
-                      value: event.target.value,
-                    });
-                  }}
-                />
-              </div>
-            </>
-          ) : null}
-
-          <datalist id={valueListId}>
-            {suggestionLabels.map((label) => (
-              <option key={label} value={label} />
-            ))}
-          </datalist>
+          <FilterHeaderMenuConditionSection
+            columnLabel={columnLabel}
+            columnValueType={columnValueType}
+            conditionOperators={conditionOperators}
+            firstCondition={firstCondition}
+            secondCondition={secondCondition}
+            firstConditionReady={firstConditionReady}
+            relation={relation}
+            suggestionLabels={suggestionLabels}
+            conditionOperatorNeedsValue={conditionOperatorNeedsValue}
+            getDefaultConditionValueOperator={getDefaultConditionValueOperator}
+            onUpdateCondition={updateCondition}
+            onRelationChange={updateConditionRelation}
+          />
 
           <div className="relative">
             <span className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center">
