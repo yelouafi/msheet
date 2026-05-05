@@ -6,14 +6,14 @@ import type {
 } from "./grid-context-menu-types";
 import {
   GridContextMenuClearSection,
-  GridContextMenuClipboardSection,
   GridContextMenuColumnStructuralSection,
   GridContextMenuColumnVisibilitySection,
   GridContextMenuFilterSection,
   GridContextMenuRowStructuralSection,
   GridContextMenuRowVisibilitySection,
-  GridContextMenuSeparator,
 } from "./grid-context-menu-sections";
+import { GridContextMenuClipboardSection } from "./grid-context-menu-clipboard-section";
+import { GridContextMenuSeparator } from "./grid-context-menu-primitives";
 import { useUiStrings } from "./ui-i18n";
 
 const MENU_WIDTH = 256;
