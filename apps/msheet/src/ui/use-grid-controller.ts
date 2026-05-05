@@ -11,9 +11,16 @@ import { useGridKeyboardClipboardHandlers } from "./use-grid-keyboard-clipboard-
 import { useGridPointerDrag } from "./use-grid-pointer-drag";
 import { useGridResize } from "./use-grid-resize";
 import { useGridRootController } from "./use-grid-root-controller";
-import { useGridStoreBridge } from "./use-grid-store-bridge";
+import { useGridActiveSheetKeysStoreBridge } from "./use-grid-active-sheet-keys-store-bridge";
+import { useGridDimensionsStoreBridge } from "./use-grid-dimensions-store-bridge";
+import { useGridDisplayResolverStoreBridge } from "./use-grid-display-resolver-store-bridge";
+import { useGridEditorStateStoreBridge } from "./use-grid-editor-state-store-bridge";
 
 export function useGridController() {
+  const {
+    cols,
+    rows,
+  } = useGridDimensionsStoreBridge();
   const {
     activeSheetCellsKey,
     activeSheetColumnWidthsKey,
@@ -21,11 +28,16 @@ export function useGridController() {
     activeSheetHiddenRowsKey,
     activeSheetId,
     activeSheetMergesKey,
-    cols,
+  } = useGridActiveSheetKeysStoreBridge();
+  const {
     editingCell,
+  } = useGridEditorStateStoreBridge();
+  const {
     resolveMeasuredDisplay,
-    rows,
-  } = useGridStoreBridge();
+  } = useGridDisplayResolverStoreBridge({
+    activeSheetCellsKey,
+    activeSheetId,
+  });
   const gridRef = useRef<HTMLDivElement>(null);
   const layout = useActiveSheetLayoutMetrics();
   const fontVersion = useDocumentFontVersion();
