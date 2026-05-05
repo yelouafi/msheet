@@ -1,0 +1,666 @@
+import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
+import {
+  getOwnerCellForBorderEdge,
+  isBorderEdgeKeyInBounds,
+  normalizeBorderEdge,
+  parseBorderEdgeKey,
+  translateBorderEdgeKey,
+  withBorderEdgeContribution,
+  type BorderEdgeOwner,
+} from "@msheet/core/borders";
+import { cellKey } from "@msheet/core/cell-address";
+import { cloneCellFormat } from "@msheet/core/cell-format";
+import { parseNumericInputDetailsWithSeparators } from "@msheet/core/numeric";
+import { getSelectionBounds, iterateSelection } from "@msheet/core/selection";
+import type {
+  BorderStyle,
+  CellCoord,
+  SelectionState,
+  Worksheet,
+} from "@msheet/core/types";
+import { formatCellDisplayValue } from "@msheet/formula/display-format";
+import { resolveBooleanLiteral } from "@msheet/formula/localization";
+import {
+  isFormulaInput,
+  translateFormulaReferences,
+} from "@msheet/formula-language";
+import type { CellWrite, SpreadsheetEngine } from "@msheet/workbook";
+import {
+  cellValueToClipboardText,
+  cloneClipboard,
+  cloneClipboardPayload,
+  parseTSV,
+  stringifyTSV,
+  type SpreadsheetClipboard,
+  type SpreadsheetClipboardPayload,
+  type SpreadsheetPasteSpecialMode,
+} from "./clipboard";
+import {
+  buildConditionalFormatPastePlan,
+  getClipboardConditionalFormatRules,
+  getRelativeClipboardRanges,
+} from "./conditional-format-clipboard";
+
+type FormulaValuePasteFallback = NonNullable<Extract<CellWrite, { kind: "value-input" }>["fallback"]>;
+
+export interface ClipboardActionStatePatch {
+  selection?: SelectionState;
+  clipboard?: SpreadsheetClipboard | null;
+  clipboardMode?: "copy" | "cut" | null;
+}
+
+export interface ClipboardActionContext {
+  engine: SpreadsheetEngine;
+  activeSheetId: string;
+  selection: SelectionState;
+  clipboard: SpreadsheetClipboard | null;
+  clipboardMode: "copy" | "cut" | null;
+  withDocumentHistory: (action: () => void) => void;
+  setSelectionFocus: (coord: CellCoord) => CellCoord;
+  setState: (partial: ClipboardActionStatePatch) => void;
+  buildSelectionState: (anchor: CellCoord, extent: CellCoord) => SelectionState;
+}
+
+function isCoordWithinBounds(coord: CellCoord, bounds: RectBounds): boolean {
+  return (
+    coord.row >= bounds.topLeft.row
+    && coord.row <= bounds.bottomRight.row
+    && coord.col >= bounds.topLeft.col
+    && coord.col <= bounds.bottomRight.col
+  );
+}
+
+function buildFormulaClipboardValueDisplay(
+  srcCell: SpreadsheetClipboard["cells"][string],
+  locale: string | undefined,
+  dateOrderPreference: "browser" | "mdy" | "dmy" | "ymd",
+  decimalSeparator: string,
+  thousandsSeparator: string,
+  functionLanguage: string | undefined,
+): { displayText: string; fallback: FormulaValuePasteFallback | null } {
+  if (!srcCell) {
+    return { displayText: "", fallback: null };
+  }
+
+  const rawValueText = srcCell.valueText ?? "";
+  if (rawValueText === "") {
+    return { displayText: "", fallback: null };
+  }
+
+  const numericDetails = parseNumericInputDetailsWithSeparators(rawValueText, {
+    decimalSeparator: ".",
+    thousandsSeparator: "",
+  });
+  if (numericDetails) {
+    return {
+      displayText: formatCellDisplayValue(
+        {
+          input: srcCell.input,
+          value: numericDetails.value,
+          format: cloneCellFormat(srcCell.format),
+        },
+        locale,
+        dateOrderPreference,
+        decimalSeparator,
+        thousandsSeparator,
+        functionLanguage,
+      ),
+      fallback: {
+        value: numericDetails.value,
+        source: {
+          kind: "number",
+          fractionDigits: numericDetails.fractionDigits,
+          isPercent: numericDetails.isPercent,
+        },
+      },
+    };
+  }
+
+  const booleanValue = resolveBooleanLiteral(rawValueText);
+  if (booleanValue !== null) {
+    return {
+      displayText: formatCellDisplayValue(
+        {
+          input: srcCell.input,
+          value: booleanValue,
+          format: cloneCellFormat(srcCell.format),
+        },
+        locale,
+        dateOrderPreference,
+        decimalSeparator,
+        thousandsSeparator,
+        functionLanguage,
+      ),
+      fallback: {
+        value: booleanValue,
+        source: { kind: "boolean" },
+      },
+    };
+  }
+
+  return { displayText: rawValueText, fallback: null };
+}
+
+function getBorderClearPatchesForBounds(
+  sheet: Worksheet | undefined,
+  bounds: RectBounds,
+): Array<{ key: string; owner: BorderEdgeOwner; style: null }> {
+  if (!sheet) return [];
+
+  const patches: Array<{ key: string; owner: BorderEdgeOwner; style: null }> = [];
+  for (const [key, edgeState] of Object.entries(sheet.borderEdges)) {
+    if (!isBorderEdgeKeyInBounds(key, bounds)) continue;
+    const edge = parseBorderEdgeKey(key);
+    if (!edge) continue;
+    const normalized = normalizeBorderEdge(edgeState);
+
+    for (const owner of ["start", "end"] as const) {
+      const contribution = owner === "start" ? normalized.start : normalized.end;
+      if (!contribution) continue;
+      const ownerCell = getOwnerCellForBorderEdge(edge, owner);
+      if (!ownerCell || !isCoordWithinBounds(ownerCell, bounds)) continue;
+      patches.push({ key, owner, style: null });
+    }
+  }
+
+  return patches;
+}
+
+function getClipboardBorderPatches(
+  borderEdges: NonNullable<SpreadsheetClipboard["borderEdges"]> | undefined,
+  rowOffset: number,
+  colOffset: number,
+): Array<{ key: string; owner: BorderEdgeOwner; style: BorderStyle }> {
+  if (!borderEdges) return [];
+
+  const patches: Array<{ key: string; owner: BorderEdgeOwner; style: BorderStyle }> = [];
+  for (const [key, edgeState] of Object.entries(borderEdges)) {
+    const translated = translateBorderEdgeKey(key, rowOffset, colOffset);
+    if (!translated) continue;
+    const normalized = normalizeBorderEdge(edgeState);
+
+    if (normalized.start) {
+      patches.push({
+        key: translated,
+        owner: "start",
+        style: { ...normalized.start.style },
+      });
+    }
+
+    if (normalized.end) {
+      patches.push({
+        key: translated,
+        owner: "end",
+        style: { ...normalized.end.style },
+      });
+    }
+  }
+
+  return patches;
+}
+
+function pasteConditionalFormatRules(
+  context: ClipboardActionContext,
+  clipboard: SpreadsheetClipboard,
+  clipboardMode: "copy" | "cut",
+  targetAnchor: CellCoord,
+): void {
+  const plan = buildConditionalFormatPastePlan(clipboard, clipboardMode, targetAnchor);
+
+  if (plan.sourceRanges.length > 0) {
+    context.engine.clearConditionalFormatRulesInRanges(clipboard.sourceSheetId, plan.sourceRanges);
+  }
+  if (plan.targetRanges.length > 0) {
+    context.engine.clearConditionalFormatRulesInRanges(context.activeSheetId, plan.targetRanges);
+  }
+
+  for (const rule of plan.rules) {
+    context.engine.addConditionalFormatRule(context.activeSheetId, {
+      ranges: rule.ranges,
+      ...(rule.stopIfTrue ? { stopIfTrue: true } : {}),
+      condition: rule.condition,
+      format: rule.format,
+    });
+  }
+}
+
+function applyClipboardPaste(
+  context: ClipboardActionContext,
+  payload: SpreadsheetClipboardPayload,
+  replaceClipboardState: boolean,
+  mode: "all" | SpreadsheetPasteSpecialMode = "all",
+): void {
+  const { clipboard } = payload;
+  const clipboardMode = mode === "all" ? payload.clipboardMode : "copy";
+  const { activeCell } = context.selection;
+  const { topLeft, bottomRight } = clipboard.bounds;
+  const rows = bottomRight.row - topLeft.row + 1;
+  const cols = bottomRight.col - topLeft.col + 1;
+  const targetBounds = normalizeBounds({
+    start: activeCell,
+    end: {
+      row: activeCell.row + rows - 1,
+      col: activeCell.col + cols - 1,
+    },
+  });
+  const sourceBounds = normalizeBounds({
+    start: topLeft,
+    end: bottomRight,
+  });
+  const sourceBorderClearPatches =
+    mode === "all" && clipboardMode === "cut"
+      ? getBorderClearPatchesForBounds(
+          context.engine.getSheet(clipboard.sourceSheetId),
+          sourceBounds,
+        )
+      : [];
+  const targetBorderClearPatches =
+    mode === "all" || mode === "formats"
+      ? getBorderClearPatchesForBounds(
+          context.engine.getSheet(context.activeSheetId),
+          targetBounds,
+        )
+      : [];
+  const pastedBorderPatches =
+    mode === "all" || mode === "formats"
+      ? getClipboardBorderPatches(
+          clipboard.borderEdges,
+          activeCell.row,
+          activeCell.col,
+        )
+      : [];
+
+  if (mode !== "column-width" && context.engine.hasMergeInRange(context.activeSheetId, targetBounds)) return;
+
+  const cellWrites: CellWrite[] = [];
+  const targetSheet = context.engine.getSheet(context.activeSheetId);
+  if (mode !== "column-width") {
+    if (!targetSheet) return;
+
+    const rowOffset = activeCell.row - topLeft.row;
+    const colOffset = activeCell.col - topLeft.col;
+    const locale = context.engine.getLocale();
+    const {
+      dateOrderPreference,
+      decimalSeparator,
+      thousandsSeparator,
+    } = context.engine.getSettings();
+    const functionLanguage = context.engine.getFunctionLanguage();
+
+    const pushInputWithExistingFormat = (
+      row: number,
+      col: number,
+      input: string,
+    ) => {
+      if (input === "") {
+        cellWrites.push({
+          kind: "clear-input",
+          sheetId: context.activeSheetId,
+          row,
+          col,
+        });
+        return;
+      }
+
+      cellWrites.push({
+        kind: "input",
+        sheetId: context.activeSheetId,
+        row,
+        col,
+        input,
+        format: targetSheet.cells[cellKey(row, col)]?.format,
+      });
+    };
+
+    if (mode === "all" && clipboardMode === "cut" && context.engine.getSheet(clipboard.sourceSheetId)) {
+      for (const [srcKey] of Object.entries(clipboard.cells)) {
+        const [relRow, relCol] = srcKey
+          .split(",")
+          .map((part) => parseInt(part, 10));
+        cellWrites.push({
+          kind: "delete",
+          sheetId: clipboard.sourceSheetId,
+          row: topLeft.row + relRow,
+          col: topLeft.col + relCol,
+        });
+      }
+    }
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const srcKey = cellKey(r, c);
+        if (!(srcKey in clipboard.cells)) continue;
+
+        const row = activeCell.row + r;
+        const col = activeCell.col + c;
+        const srcCell = clipboard.cells[srcKey];
+
+        if (mode === "formats") {
+          cellWrites.push({
+            kind: "format",
+            sheetId: context.activeSheetId,
+            row,
+            col,
+            format: srcCell?.format,
+          });
+          continue;
+        }
+
+        if (mode === "values") {
+          if (srcCell === null) {
+            cellWrites.push({
+              kind: "clear-input",
+              sheetId: context.activeSheetId,
+              row,
+              col,
+            });
+            continue;
+          }
+
+          if (isFormulaInput(srcCell.input)) {
+            const { displayText, fallback } = buildFormulaClipboardValueDisplay(
+              srcCell,
+              locale,
+              dateOrderPreference,
+              decimalSeparator,
+              thousandsSeparator,
+              functionLanguage,
+            );
+            if (displayText === "" && !fallback) {
+              cellWrites.push({
+                kind: "clear-input",
+                sheetId: context.activeSheetId,
+                row,
+                col,
+              });
+            } else {
+              cellWrites.push({
+                kind: "value-input",
+                sheetId: context.activeSheetId,
+                row,
+                col,
+                displayText,
+                fallback: fallback ?? undefined,
+                format: targetSheet.cells[cellKey(row, col)]?.format,
+              });
+            }
+            continue;
+          }
+
+          pushInputWithExistingFormat(row, col, srcCell.input);
+          continue;
+        }
+
+        if (mode === "formula") {
+          const input =
+            srcCell === null
+              ? ""
+              : translateFormulaReferences(srcCell.input, rowOffset, colOffset);
+          pushInputWithExistingFormat(row, col, input);
+          continue;
+        }
+
+        if (srcCell === null) {
+          cellWrites.push({
+            kind: "delete",
+            sheetId: context.activeSheetId,
+            row,
+            col,
+          });
+          continue;
+        }
+
+        cellWrites.push({
+          kind: "input",
+          sheetId: context.activeSheetId,
+          row,
+          col,
+          input: clipboardMode === "copy"
+            ? translateFormulaReferences(srcCell.input, rowOffset, colOffset)
+            : srcCell.input,
+          format: srcCell.format,
+        });
+      }
+    }
+  }
+
+  context.withDocumentHistory(() => {
+    if (mode === "column-width") {
+      const columnWidths = clipboard.columnWidths ?? {};
+      context.engine.setColumnWidths(
+        context.activeSheetId,
+        Array.from({ length: cols }, (_, c) => c)
+          .filter((c) => c in columnWidths)
+          .map((c) => ({
+            col: activeCell.col + c,
+            width: columnWidths[c] ?? null,
+          })),
+      );
+      return;
+    }
+
+    context.engine.writeCells(cellWrites, {
+      formulaPlan: mode === "formats" ? "preserve" : "rebuild",
+    });
+
+    if (sourceBorderClearPatches.length > 0) {
+      context.engine.patchBorderEdges(
+        clipboard.sourceSheetId,
+        sourceBorderClearPatches,
+      );
+    }
+
+    if (targetBorderClearPatches.length > 0 || pastedBorderPatches.length > 0) {
+      context.engine.patchBorderEdges(
+        context.activeSheetId,
+        [
+          ...targetBorderClearPatches,
+          ...pastedBorderPatches,
+        ],
+      );
+    }
+
+    if (mode === "all" || mode === "formats") {
+      pasteConditionalFormatRules(context, clipboard, clipboardMode, activeCell);
+    }
+  });
+
+  context.setSelectionFocus(targetBounds.topLeft);
+  const shouldClearClipboard = mode === "all" && clipboardMode === "cut";
+  const shouldKeepClipboard = replaceClipboardState || mode !== "all" || clipboardMode === "cut";
+  context.setState({
+    selection: context.buildSelectionState(targetBounds.topLeft, targetBounds.bottomRight),
+    ...(shouldKeepClipboard
+      ? {
+          clipboard: shouldClearClipboard ? null : cloneClipboard(clipboard),
+          clipboardMode: shouldClearClipboard ? null : "copy" as const,
+        }
+      : {}),
+  });
+}
+
+export function copy(context: ClipboardActionContext): void {
+  const { selection, activeSheetId } = context;
+  const sheet = context.engine.getSheet(activeSheetId);
+  if (!sheet) return;
+
+  const bounds = getSelectionBounds(selection);
+  const cells: SpreadsheetClipboard["cells"] = {};
+  const borderEdges: SpreadsheetClipboard["borderEdges"] = {};
+  const columnWidths: SpreadsheetClipboard["columnWidths"] = {};
+  const conditionalFormats = getClipboardConditionalFormatRules(
+    sheet,
+    selection,
+    context.engine.getFormulaFunctionRegistry(),
+  );
+  const ranges = getRelativeClipboardRanges(selection);
+  for (const coord of iterateSelection(selection)) {
+    const key = cellKey(coord.row, coord.col);
+    const cell = sheet.cells[key];
+    const relKey = cellKey(
+      coord.row - bounds.topLeft.row,
+      coord.col - bounds.topLeft.col,
+    );
+    cells[relKey] = cell
+      ? {
+          input: cell.input,
+          format: cloneCellFormat(cell.format),
+          valueText: cellValueToClipboardText(cell.value),
+        }
+      : null;
+  }
+
+  for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col++) {
+    columnWidths[col - bounds.topLeft.col] = sheet.columnWidths[col] ?? null;
+  }
+
+  for (const [key, edgeState] of Object.entries(sheet.borderEdges)) {
+    if (!isBorderEdgeKeyInBounds(key, bounds)) continue;
+    const edge = parseBorderEdgeKey(key);
+    if (!edge) continue;
+    const relativeKey = translateBorderEdgeKey(
+      key,
+      -bounds.topLeft.row,
+      -bounds.topLeft.col,
+    );
+    if (!relativeKey) continue;
+
+    const normalized = normalizeBorderEdge(edgeState);
+    let relativeEdge = borderEdges[relativeKey];
+
+    for (const owner of ["start", "end"] as const) {
+      const contribution = owner === "start"
+        ? normalized.start
+        : normalized.end;
+      if (!contribution) continue;
+
+      const ownerCell = getOwnerCellForBorderEdge(edge, owner);
+      if (!ownerCell || !isCoordWithinBounds(ownerCell, bounds)) continue;
+
+      relativeEdge = withBorderEdgeContribution(
+        relativeEdge,
+        owner,
+        contribution.style,
+        contribution.order,
+      ) ?? {};
+    }
+
+    if (relativeEdge.start || relativeEdge.end) {
+      borderEdges[relativeKey] = relativeEdge;
+    }
+  }
+
+  context.setState({
+    clipboard: {
+      cells,
+      borderEdges,
+      conditionalFormats,
+      columnWidths,
+      ranges,
+      bounds,
+      sourceSheetId: activeSheetId,
+    },
+    clipboardMode: "copy",
+  });
+}
+
+export function cut(context: ClipboardActionContext): void {
+  copy(context);
+  context.setState({ clipboardMode: "cut" });
+}
+
+export function copySelectionAsTSV(context: ClipboardActionContext): string {
+  const { selection, activeSheetId } = context;
+  const sheet = context.engine.getSheet(activeSheetId);
+  if (!sheet) return "";
+
+  const bounds = getSelectionBounds(selection);
+  const rows: string[][] = [];
+
+  for (let r = bounds.topLeft.row; r <= bounds.bottomRight.row; r++) {
+    const row: string[] = [];
+    for (let c = bounds.topLeft.col; c <= bounds.bottomRight.col; c++) {
+      const cell = sheet.cells[cellKey(r, c)];
+      row.push(cellValueToClipboardText(cell?.value ?? null));
+    }
+    rows.push(row);
+  }
+
+  return stringifyTSV(rows);
+}
+
+export function getClipboardPayload(
+  context: ClipboardActionContext,
+): SpreadsheetClipboardPayload | null {
+  const { clipboard, clipboardMode } = context;
+  if (!clipboard || !clipboardMode) return null;
+  return cloneClipboardPayload({ clipboard, clipboardMode });
+}
+
+export function pasteText(context: ClipboardActionContext, text: string): void {
+  const rows = parseTSV(text);
+  if (rows.length === 0) return;
+  if (rows.length === 1 && rows[0].length === 1 && rows[0][0] === "") return;
+
+  const { activeCell } = context.selection;
+  const targetBounds = normalizeBounds({
+    start: activeCell,
+    end: {
+      row: activeCell.row + rows.length - 1,
+      col: activeCell.col + Math.max(...rows.map((row) => row.length), 1) - 1,
+    },
+  });
+  if (context.engine.hasMergeInRange(context.activeSheetId, targetBounds)) return;
+
+  const cellWrites: CellWrite[] = [];
+  for (let r = 0; r < rows.length; r++) {
+    for (let c = 0; c < rows[r].length; c++) {
+      const input = rows[r][c];
+      cellWrites.push(input === ""
+        ? {
+            kind: "delete",
+            sheetId: context.activeSheetId,
+            row: activeCell.row + r,
+            col: activeCell.col + c,
+          }
+        : {
+            kind: "input",
+            sheetId: context.activeSheetId,
+            row: activeCell.row + r,
+            col: activeCell.col + c,
+            input,
+          });
+    }
+  }
+
+  context.withDocumentHistory(() => {
+    context.engine.writeCells(cellWrites, { formulaPlan: "rebuild" });
+  });
+
+  context.setSelectionFocus(targetBounds.topLeft);
+  context.setState({
+    selection: context.buildSelectionState(targetBounds.topLeft, targetBounds.bottomRight),
+  });
+}
+
+export function pasteClipboardPayload(
+  context: ClipboardActionContext,
+  payload: SpreadsheetClipboardPayload,
+): void {
+  applyClipboardPaste(context, cloneClipboardPayload(payload), true);
+}
+
+export function paste(context: ClipboardActionContext): void {
+  const payload = getClipboardPayload(context);
+  if (!payload) return;
+  applyClipboardPaste(context, payload, false);
+}
+
+export function pasteSpecial(
+  context: ClipboardActionContext,
+  mode: SpreadsheetPasteSpecialMode,
+): void {
+  const payload = getClipboardPayload(context);
+  if (!payload) return;
+  applyClipboardPaste(context, payload, false, mode);
+}

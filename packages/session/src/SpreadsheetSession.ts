@@ -1,10 +1,6 @@
 import {
   SPREADSHEET_CLIPBOARD_MIME,
   cellValueToClipboardText,
-  cloneClipboard,
-  cloneClipboardPayload,
-  parseTSV,
-  stringifyTSV,
   type SpreadsheetClipboard,
   type SpreadsheetClipboardPayload,
   type SpreadsheetPasteSpecialMode,
@@ -17,7 +13,6 @@ import {
   type ConditionalFormatEvaluationOptions,
 } from "@msheet/conditional-formatting";
 import { cellKey, coordToLabel } from "@msheet/core/cell-address";
-import { cloneCellFormat } from "@msheet/core/cell-format";
 import { createSelection, getSelectionBounds, iterateSelection } from "@msheet/core/selection";
 import { findNamedRangeForBounds } from "@msheet/core/named-ranges";
 import type {
@@ -30,10 +25,8 @@ import type {
   CellValue,
   ConditionalFormatCondition,
   ConditionalFormatRule,
-  CellSource,
   SelectionRange,
   SelectionState,
-  Worksheet,
   WorksheetColorTarget,
   WorksheetFilterCriterion,
 } from "@msheet/core/types";
@@ -55,7 +48,6 @@ import {
   redo as redoHistory,
 } from "./history";
 import { resolveFormulaDialect } from "@msheet/formula/dialect";
-import { resolveBooleanLiteral } from "@msheet/formula/localization";
 import {
   applyFormulaAutocompleteSuggestion,
   applyFormulaSignatureOption as applyFormulaSignatureHelpOption,
@@ -90,25 +82,17 @@ import {
   getBorderEdgeRefsForSide,
   getBorderEdgeOwnerForSide,
   getBorderSidesForPreset,
-  getOwnerCellForBorderEdge,
   hasBorderEdgesInBounds,
-  isBorderEdgeKeyInBounds,
   normalizeBorderColor,
-  normalizeBorderEdge,
   normalizeBorderLineStyle,
   normalizeBorderWidth,
-  parseBorderEdgeKey,
-  translateBorderEdgeKey,
-  withBorderEdgeContribution,
   type BorderPreset,
-  type BorderEdgeOwner,
   type BorderSide,
 } from "@msheet/core/borders";
 import type { NumericBackend, NumericValue } from "@msheet/core/numeric";
 import {
   formatNumericForDisplay,
   numericToApproxNumber,
-  parseNumericInputDetailsWithSeparators,
   parseNumericInputWithSeparators,
 } from "@msheet/core/numeric";
 import {
@@ -123,7 +107,6 @@ import {
   type MergeSelectionMode,
 } from "@msheet/core/merges";
 import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
-import { formatCellDisplayValue } from "@msheet/formula/display-format";
 import {
   areFilterCriteriaEqual as areWorksheetFilterCriteriaEqual,
   buildDefaultFilterMenuSelection,
@@ -160,11 +143,6 @@ import {
   startConditionalFormulaReferenceEdit as startConditionalFormulaReferenceEditValue,
 } from "./conditional-format-formulas";
 import {
-  buildConditionalFormatPastePlan,
-  getClipboardConditionalFormatRules,
-  getRelativeClipboardRanges,
-} from "./conditional-format-clipboard";
-import {
   isValidConditionalFormatCondition as validateConditionalFormatCondition,
   normalizeConditionalFormatRuleFormat as normalizeConditionalFormatFormat,
 } from "./conditional-format-validation";
@@ -172,6 +150,7 @@ import {
   buildFilterHeaderMenuModel,
   buildFilterHeaderModel,
 } from "./filter-header-model";
+import * as clipboardActions from "./clipboard-actions";
 import * as filterActions from "./filter-actions";
 import * as structuralActions from "./structural-actions";
 
@@ -331,11 +310,6 @@ interface ParsedSeriesInput {
   value: NumericValue;
 }
 
-interface FormulaValuePasteFallback {
-  value: CellData["value"];
-  source: Exclude<CellSource, { kind: "formula" }>;
-}
-
 function mod(value: number, size: number): number {
   return ((value % size) + size) % size;
 }
@@ -401,77 +375,6 @@ function parseSeriesInput(
   }
 
   return null;
-}
-
-function buildFormulaClipboardValueDisplay(
-  srcCell: SpreadsheetClipboard["cells"][string],
-  locale: string | undefined,
-  dateOrderPreference: DateOrderPreference,
-  decimalSeparator: string,
-  thousandsSeparator: string,
-  functionLanguage: string | undefined,
-): { displayText: string; fallback: FormulaValuePasteFallback | null } {
-  if (!srcCell) {
-    return { displayText: "", fallback: null };
-  }
-
-  const rawValueText = srcCell.valueText ?? "";
-  if (rawValueText === "") {
-    return { displayText: "", fallback: null };
-  }
-
-  const numericDetails = parseNumericInputDetailsWithSeparators(rawValueText, {
-    decimalSeparator: ".",
-    thousandsSeparator: "",
-  });
-  if (numericDetails) {
-    return {
-      displayText: formatCellDisplayValue(
-        {
-          input: srcCell.input,
-          value: numericDetails.value,
-          format: cloneCellFormat(srcCell.format),
-        },
-        locale,
-        dateOrderPreference,
-        decimalSeparator,
-        thousandsSeparator,
-        functionLanguage,
-      ),
-      fallback: {
-        value: numericDetails.value,
-        source: {
-          kind: "number",
-          fractionDigits: numericDetails.fractionDigits,
-          isPercent: numericDetails.isPercent,
-        },
-      },
-    };
-  }
-
-  const booleanValue = resolveBooleanLiteral(rawValueText);
-  if (booleanValue !== null) {
-    return {
-      displayText: formatCellDisplayValue(
-        {
-          input: srcCell.input,
-          value: booleanValue,
-          format: cloneCellFormat(srcCell.format),
-        },
-        locale,
-        dateOrderPreference,
-        decimalSeparator,
-        thousandsSeparator,
-        functionLanguage,
-      ),
-      fallback: {
-        value: booleanValue,
-        source: { kind: "boolean" },
-      },
-    };
-  }
-
-  return { displayText: rawValueText, fallback: null };
 }
 
 function isArithmeticSeries(
@@ -1151,6 +1054,20 @@ export class SpreadsheetSession {
     };
   }
 
+  private getClipboardActionContext(): clipboardActions.ClipboardActionContext {
+    return {
+      engine: this.engine,
+      activeSheetId: this.state.activeSheetId,
+      selection: this.state.selection,
+      clipboard: this.state.clipboard,
+      clipboardMode: this.state.clipboardMode,
+      withDocumentHistory: (action) => this.withDocumentHistory(action),
+      setSelectionFocus: (coord) => this.setSelectionFocus(coord),
+      setState: (partial) => this.set(partial),
+      buildSelectionState: (anchor, extent) => this.buildSelectionState(anchor, extent),
+    };
+  }
+
   private getSelectedCellUnits(): SelectedCellUnit[] {
     const sheet = this.engine.getSheet(this.state.activeSheetId);
     if (!sheet) return [];
@@ -1535,73 +1452,6 @@ export class SpreadsheetSession {
     return normalizeBounds(getSelectionBounds(this.state.selection));
   }
 
-  private isCoordWithinBounds(coord: CellCoord, bounds: RectBounds): boolean {
-    return (
-      coord.row >= bounds.topLeft.row
-      && coord.row <= bounds.bottomRight.row
-      && coord.col >= bounds.topLeft.col
-      && coord.col <= bounds.bottomRight.col
-    );
-  }
-
-  private getBorderClearPatchesForBounds(
-    sheet: Worksheet | undefined,
-    bounds: RectBounds,
-  ): Array<{ key: string; owner: BorderEdgeOwner; style: null }> {
-    if (!sheet) return [];
-
-    const patches: Array<{ key: string; owner: BorderEdgeOwner; style: null }> = [];
-    for (const [key, edgeState] of Object.entries(sheet.borderEdges)) {
-      if (!isBorderEdgeKeyInBounds(key, bounds)) continue;
-      const edge = parseBorderEdgeKey(key);
-      if (!edge) continue;
-      const normalized = normalizeBorderEdge(edgeState);
-
-      for (const owner of ["start", "end"] as const) {
-        const contribution = owner === "start" ? normalized.start : normalized.end;
-        if (!contribution) continue;
-        const ownerCell = getOwnerCellForBorderEdge(edge, owner);
-        if (!ownerCell || !this.isCoordWithinBounds(ownerCell, bounds)) continue;
-        patches.push({ key, owner, style: null });
-      }
-    }
-
-    return patches;
-  }
-
-  private getClipboardBorderPatches(
-    borderEdges: NonNullable<SpreadsheetClipboard["borderEdges"]> | undefined,
-    rowOffset: number,
-    colOffset: number,
-  ): Array<{ key: string; owner: BorderEdgeOwner; style: BorderStyle }> {
-    if (!borderEdges) return [];
-
-    const patches: Array<{ key: string; owner: BorderEdgeOwner; style: BorderStyle }> = [];
-    for (const [key, edgeState] of Object.entries(borderEdges)) {
-      const translated = translateBorderEdgeKey(key, rowOffset, colOffset);
-      if (!translated) continue;
-      const normalized = normalizeBorderEdge(edgeState);
-
-      if (normalized.start) {
-        patches.push({
-          key: translated,
-          owner: "start",
-          style: { ...normalized.start.style },
-        });
-      }
-
-      if (normalized.end) {
-        patches.push({
-          key: translated,
-          owner: "end",
-          style: { ...normalized.end.style },
-        });
-      }
-    }
-
-    return patches;
-  }
-
   private getNavigatedCoord(coord: CellCoord, direction: Direction): CellCoord {
     const { rows, cols } = this.engine.getState().config;
     const info = this.engine.getMergeInfo(this.state.activeSheetId, coord);
@@ -1676,260 +1526,6 @@ export class SpreadsheetSession {
     if (dCol > 0) {
       this.moveActiveCellTo(this.getNavigatedCoord(this.state.selection.activeCell, "right"));
     }
-  }
-
-  private applyClipboardPaste(
-    payload: SpreadsheetClipboardPayload,
-    replaceClipboardState: boolean,
-    mode: "all" | SpreadsheetPasteSpecialMode = "all",
-  ): void {
-    const { clipboard } = payload;
-    const clipboardMode = mode === "all" ? payload.clipboardMode : "copy";
-    const { activeCell } = this.state.selection;
-    const { topLeft, bottomRight } = clipboard.bounds;
-    const rows = bottomRight.row - topLeft.row + 1;
-    const cols = bottomRight.col - topLeft.col + 1;
-    const targetBounds = normalizeBounds({
-      start: activeCell,
-      end: {
-        row: activeCell.row + rows - 1,
-        col: activeCell.col + cols - 1,
-      },
-    });
-    const sourceBounds = normalizeBounds({
-      start: topLeft,
-      end: bottomRight,
-    });
-    const sourceBorderClearPatches =
-      mode === "all" && clipboardMode === "cut"
-        ? this.getBorderClearPatchesForBounds(
-            this.engine.getSheet(clipboard.sourceSheetId),
-            sourceBounds,
-          )
-        : [];
-    const targetBorderClearPatches =
-      mode === "all" || mode === "formats"
-        ? this.getBorderClearPatchesForBounds(
-            this.engine.getSheet(this.state.activeSheetId),
-            targetBounds,
-          )
-        : [];
-    const pastedBorderPatches =
-      mode === "all" || mode === "formats"
-        ? this.getClipboardBorderPatches(
-            clipboard.borderEdges,
-            activeCell.row,
-            activeCell.col,
-          )
-        : [];
-
-    if (mode !== "column-width" && this.engine.hasMergeInRange(this.state.activeSheetId, targetBounds)) return;
-
-    const cellWrites: CellWrite[] = [];
-    const targetSheet = this.engine.getSheet(this.state.activeSheetId);
-    if (mode !== "column-width") {
-      if (!targetSheet) return;
-
-      const rowOffset = activeCell.row - topLeft.row;
-      const colOffset = activeCell.col - topLeft.col;
-      const locale = this.engine.getLocale();
-      const {
-        dateOrderPreference,
-        decimalSeparator,
-        thousandsSeparator,
-      } = this.engine.getSettings();
-      const functionLanguage = this.engine.getFunctionLanguage();
-
-      const pushInputWithExistingFormat = (
-        row: number,
-        col: number,
-        input: string,
-      ) => {
-        if (input === "") {
-          cellWrites.push({
-            kind: "clear-input",
-            sheetId: this.state.activeSheetId,
-            row,
-            col,
-          });
-          return;
-        }
-
-        cellWrites.push({
-          kind: "input",
-          sheetId: this.state.activeSheetId,
-          row,
-          col,
-          input,
-          format: targetSheet.cells[cellKey(row, col)]?.format,
-        });
-      };
-
-      if (mode === "all" && clipboardMode === "cut" && this.engine.getSheet(clipboard.sourceSheetId)) {
-        for (const [srcKey] of Object.entries(clipboard.cells)) {
-          const [relRow, relCol] = srcKey
-            .split(",")
-            .map((part) => parseInt(part, 10));
-          cellWrites.push({
-            kind: "delete",
-            sheetId: clipboard.sourceSheetId,
-            row: topLeft.row + relRow,
-            col: topLeft.col + relCol,
-          });
-        }
-      }
-
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          const srcKey = cellKey(r, c);
-          if (!(srcKey in clipboard.cells)) continue;
-
-          const row = activeCell.row + r;
-          const col = activeCell.col + c;
-          const srcCell = clipboard.cells[srcKey];
-
-          if (mode === "formats") {
-            cellWrites.push({
-              kind: "format",
-              sheetId: this.state.activeSheetId,
-              row,
-              col,
-              format: srcCell?.format,
-            });
-            continue;
-          }
-
-          if (mode === "values") {
-            if (srcCell === null) {
-              cellWrites.push({
-                kind: "clear-input",
-                sheetId: this.state.activeSheetId,
-                row,
-                col,
-              });
-              continue;
-            }
-
-            if (isFormulaInput(srcCell.input)) {
-              const { displayText, fallback } = buildFormulaClipboardValueDisplay(
-                srcCell,
-                locale,
-                dateOrderPreference,
-                decimalSeparator,
-                thousandsSeparator,
-                functionLanguage,
-              );
-              if (displayText === "" && !fallback) {
-                cellWrites.push({
-                  kind: "clear-input",
-                  sheetId: this.state.activeSheetId,
-                  row,
-                  col,
-                });
-              } else {
-                cellWrites.push({
-                  kind: "value-input",
-                  sheetId: this.state.activeSheetId,
-                  row,
-                  col,
-                  displayText,
-                  fallback: fallback ?? undefined,
-                  format: targetSheet.cells[cellKey(row, col)]?.format,
-                });
-              }
-              continue;
-            }
-
-            pushInputWithExistingFormat(row, col, srcCell.input);
-            continue;
-          }
-
-          if (mode === "formula") {
-            const input =
-              srcCell === null
-                ? ""
-                : translateFormulaReferences(srcCell.input, rowOffset, colOffset);
-            pushInputWithExistingFormat(row, col, input);
-            continue;
-          }
-
-          if (srcCell === null) {
-            cellWrites.push({
-              kind: "delete",
-              sheetId: this.state.activeSheetId,
-              row,
-              col,
-            });
-            continue;
-          }
-
-          cellWrites.push({
-            kind: "input",
-            sheetId: this.state.activeSheetId,
-            row,
-            col,
-            input: clipboardMode === "copy"
-              ? translateFormulaReferences(srcCell.input, rowOffset, colOffset)
-              : srcCell.input,
-            format: srcCell.format,
-          });
-        }
-      }
-    }
-
-    this.withDocumentHistory(() => {
-      if (mode === "column-width") {
-        const columnWidths = clipboard.columnWidths ?? {};
-        this.engine.setColumnWidths(
-          this.state.activeSheetId,
-          Array.from({ length: cols }, (_, c) => c)
-            .filter((c) => c in columnWidths)
-            .map((c) => ({
-              col: activeCell.col + c,
-              width: columnWidths[c] ?? null,
-            })),
-        );
-        return;
-      }
-
-      this.engine.writeCells(cellWrites, {
-        formulaPlan: mode === "formats" ? "preserve" : "rebuild",
-      });
-
-      if (sourceBorderClearPatches.length > 0) {
-        this.engine.patchBorderEdges(
-          clipboard.sourceSheetId,
-          sourceBorderClearPatches,
-        );
-      }
-
-      if (targetBorderClearPatches.length > 0 || pastedBorderPatches.length > 0) {
-        this.engine.patchBorderEdges(
-          this.state.activeSheetId,
-          [
-            ...targetBorderClearPatches,
-            ...pastedBorderPatches,
-          ],
-        );
-      }
-
-      if (mode === "all" || mode === "formats") {
-        this.pasteConditionalFormatRules(clipboard, clipboardMode, activeCell);
-      }
-    });
-
-    this.setSelectionFocus(targetBounds.topLeft);
-    const shouldClearClipboard = mode === "all" && clipboardMode === "cut";
-    const shouldKeepClipboard = replaceClipboardState || mode !== "all" || clipboardMode === "cut";
-    this.set({
-      selection: this.buildSelectionState(targetBounds.topLeft, targetBounds.bottomRight),
-      ...(shouldKeepClipboard
-        ? {
-            clipboard: shouldClearClipboard ? null : cloneClipboard(clipboard),
-            clipboardMode: shouldClearClipboard ? null : "copy" as const,
-          }
-        : {}),
-    });
   }
 
   /**
@@ -2690,30 +2286,6 @@ export class SpreadsheetSession {
     return moved;
   }
 
-  private pasteConditionalFormatRules(
-    clipboard: SpreadsheetClipboard,
-    clipboardMode: "copy" | "cut",
-    targetAnchor: CellCoord,
-  ): void {
-    const plan = buildConditionalFormatPastePlan(clipboard, clipboardMode, targetAnchor);
-
-    if (plan.sourceRanges.length > 0) {
-      this.engine.clearConditionalFormatRulesInRanges(clipboard.sourceSheetId, plan.sourceRanges);
-    }
-    if (plan.targetRanges.length > 0) {
-      this.engine.clearConditionalFormatRulesInRanges(this.state.activeSheetId, plan.targetRanges);
-    }
-
-    for (const rule of plan.rules) {
-      this.engine.addConditionalFormatRule(this.state.activeSheetId, {
-        ranges: rule.ranges,
-        ...(rule.stopIfTrue ? { stopIfTrue: true } : {}),
-        condition: rule.condition,
-        format: rule.format,
-      });
-    }
-  }
-
   /**
    * Clears all cell formatting and borders from the current selection while preserving content.
    */
@@ -3326,202 +2898,56 @@ export class SpreadsheetSession {
    * Copies the current selection into the internal clipboard.
    */
   copy(): void {
-    const { selection, activeSheetId } = this.state;
-    const sheet = this.engine.getSheet(activeSheetId);
-    if (!sheet) return;
-
-    const bounds = getSelectionBounds(selection);
-    const cells: SpreadsheetClipboard["cells"] = {};
-    const borderEdges: SpreadsheetClipboard["borderEdges"] = {};
-    const columnWidths: SpreadsheetClipboard["columnWidths"] = {};
-    const conditionalFormats = getClipboardConditionalFormatRules(
-      sheet,
-      selection,
-      this.engine.getFormulaFunctionRegistry(),
-    );
-    const ranges = getRelativeClipboardRanges(selection);
-    for (const coord of iterateSelection(selection)) {
-      const key = cellKey(coord.row, coord.col);
-      const cell = sheet.cells[key];
-      const relKey = cellKey(
-        coord.row - bounds.topLeft.row,
-        coord.col - bounds.topLeft.col,
-      );
-      cells[relKey] = cell
-        ? {
-            input: cell.input,
-            format: cloneCellFormat(cell.format),
-            valueText: cellValueToClipboardText(cell.value),
-          }
-        : null;
-    }
-
-    for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col++) {
-      columnWidths[col - bounds.topLeft.col] = sheet.columnWidths[col] ?? null;
-    }
-
-    for (const [key, edgeState] of Object.entries(sheet.borderEdges)) {
-      if (!isBorderEdgeKeyInBounds(key, bounds)) continue;
-      const edge = parseBorderEdgeKey(key);
-      if (!edge) continue;
-      const relativeKey = translateBorderEdgeKey(
-        key,
-        -bounds.topLeft.row,
-        -bounds.topLeft.col,
-      );
-      if (!relativeKey) continue;
-
-      const normalized = normalizeBorderEdge(edgeState);
-      let relativeEdge = borderEdges[relativeKey];
-
-      for (const owner of ["start", "end"] as const) {
-        const contribution = owner === "start"
-          ? normalized.start
-          : normalized.end;
-        if (!contribution) continue;
-
-        const ownerCell = getOwnerCellForBorderEdge(edge, owner);
-        if (!ownerCell || !this.isCoordWithinBounds(ownerCell, bounds)) continue;
-
-        relativeEdge = withBorderEdgeContribution(
-          relativeEdge,
-          owner,
-          contribution.style,
-          contribution.order,
-        ) ?? {};
-      }
-
-      if (relativeEdge.start || relativeEdge.end) {
-        borderEdges[relativeKey] = relativeEdge;
-      }
-    }
-
-    this.set({
-      clipboard: {
-        cells,
-        borderEdges,
-        conditionalFormats,
-        columnWidths,
-        ranges,
-        bounds,
-        sourceSheetId: activeSheetId,
-      },
-      clipboardMode: "copy",
-    });
+    clipboardActions.copy(this.getClipboardActionContext());
   }
 
   /**
    * Marks the copied selection as a cut operation.
    */
   cut(): void {
-    this.copy();
-    this.set({ clipboardMode: "cut" });
+    clipboardActions.cut(this.getClipboardActionContext());
   }
 
   /**
    * Serializes the current selection's displayed values as TSV text.
    */
   copySelectionAsTSV(): string {
-    const { selection, activeSheetId } = this.state;
-    const sheet = this.engine.getSheet(activeSheetId);
-    if (!sheet) return "";
-
-    const bounds = getSelectionBounds(selection);
-    const rows: string[][] = [];
-
-    for (let r = bounds.topLeft.row; r <= bounds.bottomRight.row; r++) {
-      const row: string[] = [];
-      for (let c = bounds.topLeft.col; c <= bounds.bottomRight.col; c++) {
-        const cell = sheet.cells[cellKey(r, c)];
-        row.push(cellValueToClipboardText(cell?.value ?? null));
-      }
-      rows.push(row);
-    }
-
-    return stringifyTSV(rows);
+    return clipboardActions.copySelectionAsTSV(this.getClipboardActionContext());
   }
 
   /**
    * Returns a cloned clipboard payload suitable for external paste targets.
    */
   getClipboardPayload(): SpreadsheetClipboardPayload | null {
-    const { clipboard, clipboardMode } = this.state;
-    if (!clipboard || !clipboardMode) return null;
-    return cloneClipboardPayload({ clipboard, clipboardMode });
+    return clipboardActions.getClipboardPayload(this.getClipboardActionContext());
   }
 
   /**
    * Pastes raw TSV text into the grid starting at the active cell.
    */
   pasteText(text: string): void {
-    const rows = parseTSV(text);
-    if (rows.length === 0) return;
-    if (rows.length === 1 && rows[0].length === 1 && rows[0][0] === "") return;
-
-    const { activeCell } = this.state.selection;
-    const targetBounds = normalizeBounds({
-      start: activeCell,
-      end: {
-        row: activeCell.row + rows.length - 1,
-        col: activeCell.col + Math.max(...rows.map((row) => row.length), 1) - 1,
-      },
-    });
-    if (this.engine.hasMergeInRange(this.state.activeSheetId, targetBounds)) return;
-
-    const cellWrites: CellWrite[] = [];
-    for (let r = 0; r < rows.length; r++) {
-      for (let c = 0; c < rows[r].length; c++) {
-        const input = rows[r][c];
-        cellWrites.push(input === ""
-          ? {
-              kind: "delete",
-              sheetId: this.state.activeSheetId,
-              row: activeCell.row + r,
-              col: activeCell.col + c,
-            }
-          : {
-              kind: "input",
-              sheetId: this.state.activeSheetId,
-              row: activeCell.row + r,
-              col: activeCell.col + c,
-              input,
-            });
-      }
-    }
-
-    this.withDocumentHistory(() => {
-      this.engine.writeCells(cellWrites, { formulaPlan: "rebuild" });
-    });
-
-    this.setSelectionFocus(targetBounds.topLeft);
-    this.set({
-      selection: this.buildSelectionState(targetBounds.topLeft, targetBounds.bottomRight),
-    });
+    clipboardActions.pasteText(this.getClipboardActionContext(), text);
   }
 
   /**
    * Pastes an explicit clipboard payload into the current selection anchor.
    */
   pasteClipboardPayload(payload: SpreadsheetClipboardPayload): void {
-    this.applyClipboardPaste(cloneClipboardPayload(payload), true);
+    clipboardActions.pasteClipboardPayload(this.getClipboardActionContext(), payload);
   }
 
   /**
    * Pastes the current internal clipboard contents into the grid.
    */
   paste(): void {
-    const payload = this.getClipboardPayload();
-    if (!payload) return;
-    this.applyClipboardPaste(payload, false);
+    clipboardActions.paste(this.getClipboardActionContext());
   }
 
   /**
    * Pastes a specific clipboard facet into the grid.
    */
   pasteSpecial(mode: SpreadsheetPasteSpecialMode): void {
-    const payload = this.getClipboardPayload();
-    if (!payload) return;
-    this.applyClipboardPaste(payload, false, mode);
+    clipboardActions.pasteSpecial(this.getClipboardActionContext(), mode);
   }
 
   /**
