@@ -1,10 +1,4 @@
 import { memo } from "react";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import {
-  useCellData,
-  useIsActiveCell,
-  useIsSelected,
-} from "../store/selectors";
 import {
   EMPTY_CELL_DISPLAY,
   formatCellDisplay,
@@ -24,6 +18,7 @@ import {
   getCellWrapStyle,
 } from "./cell-text-layout";
 import { getCellBackgroundColor } from "./overflow-clip";
+import { useCellRendererStoreBridge } from "./use-cell-renderer-store-bridge";
 
 interface CellRendererProps {
   row: number;
@@ -51,27 +46,23 @@ function getAlignItems(
 }
 
 export const CellRenderer = memo(function CellRenderer({ row, col }: CellRendererProps) {
-  const cell = useCellData(row, col);
-  const locale = useSpreadsheetStore((s) => s.locale);
-  const functionLanguage = useSpreadsheetStore((s) => s.functionLanguage);
-  const dateOrderPreference = useSpreadsheetStore((s) => s.dateOrderPreference);
-  const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
-  const thousandsSeparator = useSpreadsheetStore((s) => s.thousandsSeparator);
-  const isActive = useIsActiveCell(row, col);
-  const isSelected = useIsSelected(row, col);
-  const isEditing = useSpreadsheetStore((s) =>
-    s.editingCell !== null && s.editingCell.row === row && s.editingCell.col === col,
-  );
+  const {
+    cell,
+    displaySettings,
+    isActive,
+    isEditing,
+    isSelected,
+  } = useCellRendererStoreBridge(row, col);
 
   const display = isEditing
     ? EMPTY_CELL_DISPLAY
     : formatCellDisplay(
       cell,
-      locale,
-      dateOrderPreference,
-      decimalSeparator,
-      thousandsSeparator,
-      functionLanguage,
+      displaySettings.locale,
+      displaySettings.dateOrderPreference,
+      displaySettings.decimalSeparator,
+      displaySettings.thousandsSeparator,
+      displaySettings.functionLanguage,
     );
   const align = getAlign(cell);
   const verticalAlign = getCellVerticalAlign(cell);
