@@ -1,15 +1,16 @@
 import { useState, useRef } from "react";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import { useSheetNames, useActiveSheetId } from "../store/selectors";
 import { useUiStrings } from "./ui-i18n";
+import { useSheetTabsStoreBridge } from "./use-sheet-tabs-store-bridge";
 
 export function SheetTabs() {
-  const sheetNames = useSheetNames();
-  const activeSheetId = useActiveSheetId();
-  const setActiveSheet = useSpreadsheetStore((s) => s.setActiveSheet);
-  const addSheet = useSpreadsheetStore((s) => s.addSheet);
-  const removeSheet = useSpreadsheetStore((s) => s.removeSheet);
-  const renameSheet = useSpreadsheetStore((s) => s.renameSheet);
+  const {
+    activeSheetId,
+    addSheet,
+    removeSheet,
+    renameSheet,
+    setActiveSheet,
+    sheetNames,
+  } = useSheetTabsStoreBridge();
   const { t } = useUiStrings();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
