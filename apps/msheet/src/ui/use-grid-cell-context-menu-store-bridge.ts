@@ -8,11 +8,6 @@ import {
 import type { GridContextMenuKind } from "./grid-context-menu-types";
 import type { CellCoord, SelectionState } from "./spreadsheet-ui-session";
 
-interface EditorSelectionRange {
-  end: number;
-  start: number;
-}
-
 function getCellContextMenuKind(
   selection: SelectionState,
   coord: CellCoord,
@@ -33,36 +28,9 @@ function getCellContextMenuKind(
   return "cell";
 }
 
-export function useGridInteractionStoreBridge() {
+export function useGridCellContextMenuStoreBridge() {
   return useMemo(
     () => ({
-      doubleClickCell: (coord: CellCoord) => {
-        useSpreadsheetStore.getState().doubleClickCell(coord);
-      },
-      getEditorSelectionRange: (): EditorSelectionRange => {
-        const { editorSelectionEnd, editorSelectionStart } = useSpreadsheetStore.getState();
-        return {
-          end: editorSelectionEnd,
-          start: editorSelectionStart,
-        };
-      },
-      isFormulaMode: (): boolean => (
-        useSpreadsheetStore.getState().isFormulaMode()
-      ),
-      pointerDownOnCell: (
-        coord: CellCoord,
-        shift: boolean,
-        additive: boolean,
-      ): boolean => {
-        useSpreadsheetStore.getState().pointerDownOnCell(coord, shift, additive);
-        return useSpreadsheetStore.getState().pointerMode === "formulaRef";
-      },
-      pointerMoveToCell: (coord: CellCoord) => {
-        useSpreadsheetStore.getState().pointerMoveToCell(coord);
-      },
-      pointerUp: () => {
-        useSpreadsheetStore.getState().pointerUp();
-      },
       prepareCellContextMenu: (
         coord: CellCoord,
         rows: number,
