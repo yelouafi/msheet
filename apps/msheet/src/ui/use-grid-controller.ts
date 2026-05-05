@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef } from "react";
-import { getCellFromClientPoint, useActiveSheetLayoutMetrics } from "./layout/sheet-layout";
+import { useRef } from "react";
+import { useActiveSheetLayoutMetrics } from "./layout/sheet-layout";
 import { useGridWindow } from "./layout/use-grid-window";
-import type { CellCoord } from "./spreadsheet-ui-session";
+import { useGridCellPointResolver } from "./use-grid-cell-point-resolver";
 import { useDocumentFontVersion } from "./use-document-font-version";
 import { useGridAutofillDrag } from "./use-grid-autofill-drag";
 import { useGridBodyInteractions } from "./use-grid-body-interactions";
@@ -10,6 +10,7 @@ import { useGridHeaderInteractions } from "./use-grid-header-interactions";
 import { useGridKeyboardClipboardHandlers } from "./use-grid-keyboard-clipboard-handlers";
 import { useGridPointerDrag } from "./use-grid-pointer-drag";
 import { useGridResize } from "./use-grid-resize";
+import { useGridRootController } from "./use-grid-root-controller";
 import { useGridStoreBridge } from "./use-grid-store-bridge";
 
 export function useGridController() {
@@ -64,18 +65,10 @@ export function useGridController() {
     cols,
   });
 
-  const getCellFromPoint = useCallback(
-    (
-      clientX: number,
-      clientY: number,
-      clampToGrid: boolean = false,
-    ): CellCoord | null => {
-      const grid = gridRef.current;
-      if (!grid) return null;
-      return getCellFromClientPoint(layout, grid, clientX, clientY, clampToGrid);
-    },
-    [layout],
-  );
+  const getCellFromPoint = useGridCellPointResolver({
+    gridRef,
+    layout,
+  });
 
   const {
     fillPreview,
@@ -116,23 +109,15 @@ export function useGridController() {
     onOpenContextMenu: openContextMenu,
   });
 
-  useEffect(() => {
-    if (editingCell) return;
-    gridRef.current?.focus();
-  }, [editingCell]);
+  const rootProps = useGridRootController({
+    editingCell,
+    gridRef,
+    keyboardClipboardHandlers: gridKeyboardClipboardHandlers,
+    onScroll: handleGridScroll,
+  });
 
   return {
-    rootProps: {
-      ref: gridRef,
-      "data-testid": "grid-root",
-      className: "min-w-0 flex-1 overflow-auto outline-none relative select-none",
-      tabIndex: 0,
-      onKeyDown: gridKeyboardClipboardHandlers.onKeyDown,
-      onCopy: gridKeyboardClipboardHandlers.onCopy,
-      onCut: gridKeyboardClipboardHandlers.onCut,
-      onPaste: gridKeyboardClipboardHandlers.onPaste,
-      onScroll: handleGridScroll,
-    },
+    rootProps,
     headersProps: {
       layout,
       viewport,
