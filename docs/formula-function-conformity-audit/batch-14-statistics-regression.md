@@ -23,7 +23,7 @@
 ## Batch summary
 
 - Batch result: **17/17 tests pass**.
-- All 17 functions implemented in `packages/engine/src/engine/formula/function-groups/statistics-regression.ts`.
+- All 17 functions implemented in `packages/formula-pack-statistics/src/statistics-regression.ts`.
 - `VAR` / `VAR.S`: sample variance (n-1 divisor) via `collectNumbers`; aliases via `aliases` field.
 - `VAR.P` / `VARP`: population variance (n divisor); aliases via `aliases` field.
 - `STDEV` / `STDEV.S`: sqrt of sample variance; same alias structure as VAR.
