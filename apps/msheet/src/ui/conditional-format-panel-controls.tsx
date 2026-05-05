@@ -1,7 +1,6 @@
 import {
   useEffect,
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -13,16 +12,24 @@ import {
   getDisplayFormatMenuSections,
   getDisplayFormatPreview,
   getDisplayFormatUiLabel,
-  normalizeCellFontSize,
   type CellWrapStyle,
   type SpreadsheetSettings,
 } from "./spreadsheet-ui-session";
 import { CheckIcon, ChevronDownIcon, WrapStyleIcon } from "./icons";
-import { CELL_TEXT_SIZE } from "./cell-text-layout";
-import { FONT_FAMILY_OPTIONS } from "./font-family-options";
+import {
+  DEFAULT_FORMAT_FONT_SIZE,
+  getFormatFontFamilyLabel,
+  getFormatFontFamilyOptions,
+  getTextWrapOptions,
+  normalizeFormatFontSizeDraft,
+  toFormatFontSizeValue,
+} from "./format-control-utils";
+import {
+  useFixedDropdownDismissal,
+  useFixedDropdownPosition,
+} from "./format-picker-primitives";
 import { useUiStrings } from "./ui-i18n";
 
-const DISPLAY_FORMAT_PICKER_GAP = 4;
 const DISPLAY_FORMAT_PICKER_MAX_HEIGHT = 300;
 const DISPLAY_FORMAT_PICKER_WIDTH = 284;
 const FONT_FAMILY_PICKER_WIDTH = 260;
@@ -30,21 +37,6 @@ const FONT_FAMILY_PICKER_MAX_HEIGHT = 320;
 const CONDITIONAL_DROPDOWN_MAX_HEIGHT = 280;
 const WRAP_PICKER_WIDTH = 180;
 const WRAP_PICKER_MAX_HEIGHT = 220;
-
-function getFontFamilyLabel(
-  value: string | undefined,
-  t: ReturnType<typeof useUiStrings>["t"],
-): string {
-  if (!value) return t("toolbar.fontFamily.default");
-  return FONT_FAMILY_OPTIONS.find((option) => option.value === value)?.label
-    ?? t("toolbar.fontFamily.custom");
-}
-
-function toConditionalFontSizeValue(fontSize: number | undefined): number | undefined {
-  const normalized = normalizeCellFontSize(fontSize);
-  if (normalized === undefined) return undefined;
-  return normalized === CELL_TEXT_SIZE ? undefined : normalized;
-}
 
 export function FormatToolbarButton({
   title,
@@ -96,12 +88,6 @@ export function ConditionalDisplayFormatPicker({
 }) {
   const { t } = useUiStrings();
   const [open, setOpen] = useState(false);
-  const [position, setPosition] = useState<{
-    top: number;
-    left: number;
-    width: number;
-    maxHeight: number;
-  } | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const menuId = useId();
@@ -115,69 +101,14 @@ export function ConditionalDisplayFormatPicker({
     }),
     [currencySymbol, dateOrderPreference, locale],
   );
-
-  const updatePosition = () => {
-    const button = buttonRef.current;
-    if (!button) return;
-
-    const rect = button.getBoundingClientRect();
-    const viewportPadding = 8;
-    const spaceBelow = window.innerHeight - rect.bottom - DISPLAY_FORMAT_PICKER_GAP - viewportPadding;
-    const spaceAbove = rect.top - DISPLAY_FORMAT_PICKER_GAP - viewportPadding;
-    const openAbove = spaceAbove > spaceBelow;
-    const availableHeight = Math.max(160, openAbove ? spaceAbove : spaceBelow);
-    const maxHeight = Math.min(DISPLAY_FORMAT_PICKER_MAX_HEIGHT, availableHeight);
-    const left = Math.min(
-      window.innerWidth - DISPLAY_FORMAT_PICKER_WIDTH - viewportPadding,
-      Math.max(viewportPadding, rect.left),
-    );
-
-    setPosition({
-      top: openAbove
-        ? Math.max(viewportPadding, rect.top - DISPLAY_FORMAT_PICKER_GAP - maxHeight)
-        : rect.bottom + DISPLAY_FORMAT_PICKER_GAP,
-      left,
-      width: DISPLAY_FORMAT_PICKER_WIDTH,
-      maxHeight,
-    });
-  };
-
-  useLayoutEffect(() => {
-    if (!open) {
-      setPosition(null);
-      return undefined;
-    }
-
-    updatePosition();
-    window.addEventListener("resize", updatePosition);
-    window.addEventListener("scroll", updatePosition, true);
-    return () => {
-      window.removeEventListener("resize", updatePosition);
-      window.removeEventListener("scroll", updatePosition, true);
-    };
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return undefined;
-
-    const handlePointerDown = (event: MouseEvent) => {
-      const target = event.target;
-      if (target instanceof Node && rootRef.current?.contains(target)) return;
-      setOpen(false);
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setOpen(false);
-      buttonRef.current?.focus();
-    };
-
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [open]);
+  const position = useFixedDropdownPosition({
+    open,
+    anchorRef: buttonRef,
+    width: DISPLAY_FORMAT_PICKER_WIDTH,
+    maxHeight: DISPLAY_FORMAT_PICKER_MAX_HEIGHT,
+    minHeight: 160,
+  });
+  useFixedDropdownDismissal(open, rootRef, buttonRef, setOpen);
 
   return (
     <div ref={rootRef} className="relative">
@@ -276,61 +207,20 @@ export function ConditionalFontFamilyPicker({
 }) {
   const { t } = useUiStrings();
   const [open, setOpen] = useState(false);
-  const [position, setPosition] = useState<{
-    top: number;
-    left: number;
-    width: number;
-    maxHeight: number;
-  } | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const menuId = useId();
-  const currentLabel = getFontFamilyLabel(value, t);
-  const options = value && !FONT_FAMILY_OPTIONS.some((option) => option.value === value)
-    ? [{ label: t("toolbar.fontFamily.custom"), value }, ...FONT_FAMILY_OPTIONS]
-    : FONT_FAMILY_OPTIONS;
-
-  const updatePosition = () => {
-    const button = buttonRef.current;
-    if (!button) return;
-
-    const rect = button.getBoundingClientRect();
-    const viewportPadding = 8;
-    const spaceBelow = window.innerHeight - rect.bottom - DISPLAY_FORMAT_PICKER_GAP - viewportPadding;
-    const spaceAbove = rect.top - DISPLAY_FORMAT_PICKER_GAP - viewportPadding;
-    const openAbove = spaceAbove > spaceBelow;
-    const availableHeight = Math.max(160, openAbove ? spaceAbove : spaceBelow);
-    const maxHeight = Math.min(FONT_FAMILY_PICKER_MAX_HEIGHT, availableHeight);
-    const left = Math.min(
-      window.innerWidth - FONT_FAMILY_PICKER_WIDTH - viewportPadding,
-      Math.max(viewportPadding, rect.left),
-    );
-
-    setPosition({
-      top: openAbove
-        ? Math.max(viewportPadding, rect.top - DISPLAY_FORMAT_PICKER_GAP - maxHeight)
-        : rect.bottom + DISPLAY_FORMAT_PICKER_GAP,
-      left,
-      width: FONT_FAMILY_PICKER_WIDTH,
-      maxHeight,
-    });
-  };
-
-  useLayoutEffect(() => {
-    if (!open) {
-      setPosition(null);
-      return undefined;
-    }
-
-    updatePosition();
-    window.addEventListener("resize", updatePosition);
-    window.addEventListener("scroll", updatePosition, true);
-    return () => {
-      window.removeEventListener("resize", updatePosition);
-      window.removeEventListener("scroll", updatePosition, true);
-    };
-  }, [open]);
+  const currentLabel = getFormatFontFamilyLabel(value, t);
+  const options = getFormatFontFamilyOptions(value, t("toolbar.fontFamily.custom"));
+  const position = useFixedDropdownPosition({
+    open,
+    anchorRef: buttonRef,
+    width: FONT_FAMILY_PICKER_WIDTH,
+    maxHeight: FONT_FAMILY_PICKER_MAX_HEIGHT,
+    minHeight: 160,
+  });
+  useFixedDropdownDismissal(open, rootRef, buttonRef, setOpen);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -343,24 +233,6 @@ export function ConditionalFontFamilyPicker({
         selected.scrollIntoView({ block: "nearest" });
       }
     });
-
-    const handlePointerDown = (event: MouseEvent) => {
-      const target = event.target;
-      if (target instanceof Node && rootRef.current?.contains(target)) return;
-      setOpen(false);
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setOpen(false);
-      buttonRef.current?.focus();
-    };
-
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
   }, [open]);
 
   return (
@@ -502,7 +374,7 @@ export function ConditionalFontSizeControls({
   onChange: (value: number | undefined) => void;
 }) {
   const { t } = useUiStrings();
-  const displayValue = value ?? CELL_TEXT_SIZE;
+  const displayValue = value ?? DEFAULT_FORMAT_FONT_SIZE;
   const [draft, setDraft] = useState(String(displayValue));
 
   useEffect(() => {
@@ -510,12 +382,12 @@ export function ConditionalFontSizeControls({
   }, [displayValue]);
 
   const commitDraft = () => {
-    const normalized = normalizeCellFontSize(Number.parseInt(draft, 10));
+    const normalized = normalizeFormatFontSizeDraft(draft);
     if (normalized === undefined) {
       setDraft(String(displayValue));
       return;
     }
-    onChange(toConditionalFontSizeValue(normalized));
+    onChange(toFormatFontSizeValue(normalized));
   };
 
   return (
@@ -529,7 +401,7 @@ export function ConditionalFontSizeControls({
       <FormatStepButton
         title={t("toolbar.fontSize.decrease")}
         disabled={displayValue <= MIN_CELL_FONT_SIZE}
-        onClick={() => onChange(toConditionalFontSizeValue(displayValue - 1))}
+        onClick={() => onChange(toFormatFontSizeValue(displayValue - 1))}
       >
         <span className="text-[18px] leading-none">-</span>
       </FormatStepButton>
@@ -554,7 +426,7 @@ export function ConditionalFontSizeControls({
       <FormatStepButton
         title={t("toolbar.fontSize.increase")}
         disabled={displayValue >= MAX_CELL_FONT_SIZE}
-        onClick={() => onChange(toConditionalFontSizeValue(displayValue + 1))}
+        onClick={() => onChange(toFormatFontSizeValue(displayValue + 1))}
       >
         <span className="text-[18px] leading-none">+</span>
       </FormatStepButton>
@@ -571,84 +443,19 @@ export function ConditionalWrapPicker({
 }) {
   const { t } = useUiStrings();
   const [open, setOpen] = useState(false);
-  const [position, setPosition] = useState<{
-    top: number;
-    left: number;
-    width: number;
-    maxHeight: number;
-  } | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const menuId = useId();
   const iconValue = value ?? "overflow";
-  const options: Array<{ value: CellWrapStyle; label: string }> = [
-    { value: "overflow", label: t("toolbar.textWrapping.overflow") },
-    { value: "wrap", label: t("toolbar.textWrapping.wrap") },
-    { value: "clip", label: t("toolbar.textWrapping.clip") },
-  ];
-
-  const updatePosition = () => {
-    const button = buttonRef.current;
-    if (!button) return;
-
-    const rect = button.getBoundingClientRect();
-    const viewportPadding = 8;
-    const spaceBelow = window.innerHeight - rect.bottom - DISPLAY_FORMAT_PICKER_GAP - viewportPadding;
-    const spaceAbove = rect.top - DISPLAY_FORMAT_PICKER_GAP - viewportPadding;
-    const openAbove = spaceAbove > spaceBelow;
-    const availableHeight = Math.max(120, openAbove ? spaceAbove : spaceBelow);
-    const maxHeight = Math.min(WRAP_PICKER_MAX_HEIGHT, availableHeight);
-    const left = Math.min(
-      window.innerWidth - WRAP_PICKER_WIDTH - viewportPadding,
-      Math.max(viewportPadding, rect.left),
-    );
-
-    setPosition({
-      top: openAbove
-        ? Math.max(viewportPadding, rect.top - DISPLAY_FORMAT_PICKER_GAP - maxHeight)
-        : rect.bottom + DISPLAY_FORMAT_PICKER_GAP,
-      left,
-      width: WRAP_PICKER_WIDTH,
-      maxHeight,
-    });
-  };
-
-  useLayoutEffect(() => {
-    if (!open) {
-      setPosition(null);
-      return undefined;
-    }
-
-    updatePosition();
-    window.addEventListener("resize", updatePosition);
-    window.addEventListener("scroll", updatePosition, true);
-    return () => {
-      window.removeEventListener("resize", updatePosition);
-      window.removeEventListener("scroll", updatePosition, true);
-    };
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return undefined;
-
-    const handlePointerDown = (event: MouseEvent) => {
-      const target = event.target;
-      if (target instanceof Node && rootRef.current?.contains(target)) return;
-      setOpen(false);
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setOpen(false);
-      buttonRef.current?.focus();
-    };
-
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [open]);
+  const options = getTextWrapOptions(t);
+  const position = useFixedDropdownPosition({
+    open,
+    anchorRef: buttonRef,
+    width: WRAP_PICKER_WIDTH,
+    maxHeight: WRAP_PICKER_MAX_HEIGHT,
+    minHeight: 120,
+  });
+  useFixedDropdownDismissal(open, rootRef, buttonRef, setOpen);
 
   return (
     <div ref={rootRef} className="relative">
@@ -757,84 +564,21 @@ export function ConditionalDropdown<T extends string>({
   menuTestId?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [position, setPosition] = useState<{
-    top: number;
-    left: number;
-    width: number;
-    maxHeight: number;
-  } | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const menuId = useId();
   const currentOption = options.find((option) => option.value === value) ?? options[0];
-
-  const updatePosition = () => {
-    const button = buttonRef.current;
-    if (!button) return;
-
-    const rect = button.getBoundingClientRect();
-    const viewportPadding = 8;
-    const spaceBelow = window.innerHeight - rect.bottom - DISPLAY_FORMAT_PICKER_GAP - viewportPadding;
-    const spaceAbove = rect.top - DISPLAY_FORMAT_PICKER_GAP - viewportPadding;
-    const minimumComfortableHeight = 140;
-    const openAbove = spaceBelow < minimumComfortableHeight && spaceAbove > spaceBelow;
-    const availableHeight = openAbove ? spaceAbove : spaceBelow;
-    const width = rect.width;
-    const left = Math.min(
-      window.innerWidth - width - viewportPadding,
-      Math.max(viewportPadding, rect.left),
-    );
-    const maxHeight = Math.min(
-      CONDITIONAL_DROPDOWN_MAX_HEIGHT,
-      Math.max(96, availableHeight),
-    );
-
-    setPosition({
-      top: openAbove
-        ? Math.max(viewportPadding, rect.top - DISPLAY_FORMAT_PICKER_GAP - maxHeight)
-        : rect.bottom + DISPLAY_FORMAT_PICKER_GAP,
-      left,
-      width,
-      maxHeight,
-    });
-  };
-
-  useLayoutEffect(() => {
-    if (!open) {
-      setPosition(null);
-      return undefined;
-    }
-
-    updatePosition();
-    window.addEventListener("resize", updatePosition);
-    window.addEventListener("scroll", updatePosition, true);
-    return () => {
-      window.removeEventListener("resize", updatePosition);
-      window.removeEventListener("scroll", updatePosition, true);
-    };
-  }, [open, options.length]);
-
-  useEffect(() => {
-    if (!open) return undefined;
-
-    const handlePointerDown = (event: MouseEvent) => {
-      const target = event.target;
-      if (target instanceof Node && rootRef.current?.contains(target)) return;
-      setOpen(false);
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setOpen(false);
-      buttonRef.current?.focus();
-    };
-
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [open]);
+  const position = useFixedDropdownPosition({
+    open,
+    anchorRef: buttonRef,
+    width: "anchor",
+    maxHeight: CONDITIONAL_DROPDOWN_MAX_HEIGHT,
+    minHeight: 96,
+    openAboveStrategy: "when-below-cramped",
+    minimumComfortableHeight: 140,
+    recalculationKey: options.length,
+  });
+  useFixedDropdownDismissal(open, rootRef, buttonRef, setOpen);
 
   return (
     <div ref={rootRef} className="relative">

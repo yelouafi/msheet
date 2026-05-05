@@ -4,8 +4,13 @@ import {
   useRef,
   useState,
 } from "react";
-import { CELL_TEXT_SIZE } from "./cell-text-layout";
-import { FONT_FAMILY_OPTIONS } from "./font-family-options";
+import {
+  getFormatFontFamilyLabel,
+  getFormatFontFamilyOptions,
+  getTextWrapOptions,
+  normalizeFormatFontSizeDraft,
+  toFormatFontSizeValue,
+} from "./format-control-utils";
 import {
   ChevronDownIcon,
   WrapStyleIcon,
@@ -13,7 +18,6 @@ import {
 import {
   MAX_CELL_FONT_SIZE,
   MIN_CELL_FONT_SIZE,
-  normalizeCellFontSize,
   type CellWrapStyle,
 } from "./spreadsheet-ui-session";
 import {
@@ -21,19 +25,6 @@ import {
   useDismissibleMenu,
 } from "./toolbar-primitives";
 import { useUiStrings } from "./ui-i18n";
-
-type UiTranslator = ReturnType<typeof useUiStrings>["t"];
-
-function getFontFamilyLabel(value: string | undefined, t: UiTranslator): string {
-  if (!value) return t("toolbar.fontFamily.default");
-  return FONT_FAMILY_OPTIONS.find((option) => option.value === value)?.label ?? t("toolbar.fontFamily.custom");
-}
-
-function toFormatFontSizeValue(fontSize: number | undefined): number | undefined {
-  const normalized = normalizeCellFontSize(fontSize);
-  if (normalized === undefined) return undefined;
-  return normalized === CELL_TEXT_SIZE ? undefined : normalized;
-}
 
 export function FontFamilyPicker({
   value,
@@ -47,10 +38,8 @@ export function FontFamilyPicker({
   const rootRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
-  const options = value && !FONT_FAMILY_OPTIONS.some((option) => option.value === value)
-    ? [{ label: t("toolbar.fontFamily.custom"), value }, ...FONT_FAMILY_OPTIONS]
-    : FONT_FAMILY_OPTIONS;
-  const currentLabel = getFontFamilyLabel(value, t);
+  const options = getFormatFontFamilyOptions(value, t("toolbar.fontFamily.custom"));
+  const currentLabel = getFormatFontFamilyLabel(value, t);
   useDismissibleMenu(open, rootRef, setOpen);
 
   useEffect(() => {
@@ -169,7 +158,7 @@ export function FontSizeControls({
   }, [value]);
 
   const commitDraft = () => {
-    const normalized = normalizeCellFontSize(Number.parseInt(draft, 10));
+    const normalized = normalizeFormatFontSizeDraft(draft);
     if (normalized === undefined) {
       setDraft(String(value));
       return;
@@ -237,11 +226,7 @@ export function WrapPicker({
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
-  const options: Array<{ value: CellWrapStyle; label: string }> = [
-    { value: "overflow", label: t("toolbar.textWrapping.overflow") },
-    { value: "wrap", label: t("toolbar.textWrapping.wrap") },
-    { value: "clip", label: t("toolbar.textWrapping.clip") },
-  ];
+  const options = getTextWrapOptions(t);
   useDismissibleMenu(open, rootRef, setOpen);
 
   return (
