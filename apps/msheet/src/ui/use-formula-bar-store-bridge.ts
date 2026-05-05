@@ -2,7 +2,7 @@ import {
   useFormulaAutocomplete,
   useFormulaSignatureHelp,
   useFormulaSignatureOptionIndex,
-} from "../store/selectors";
+} from "../store/formula-editor-selectors";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 
 export function useFormulaBarStoreBridge() {

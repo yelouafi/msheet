@@ -1,7 +1,7 @@
 import {
   useSelectionSpillAnchor,
   type SelectionSpillAnchor,
-} from "../store/selectors";
+} from "../store/fill-handle-selectors";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import type { CellCoord, SelectionState } from "./spreadsheet-ui-session";
 

@@ -1,4 +1,4 @@
-import { useFormulaRefs } from "../store/selectors";
+import { useFormulaRefs } from "../store/formula-editor-selectors";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 
 type FormulaRefs = ReturnType<typeof useFormulaRefs>;

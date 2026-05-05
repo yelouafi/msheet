@@ -4,9 +4,11 @@ import {
   useFormulaRefTextSegments,
   useFormulaSignatureHelp,
   useFormulaSignatureOptionIndex,
+} from "../store/formula-editor-selectors";
+import {
   useVisibleEditingCellData,
   useVisibleEditingCellMergeBounds,
-} from "../store/selectors";
+} from "../store/cell-editor-selectors";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 
 export function useCellEditorStoreBridge() {

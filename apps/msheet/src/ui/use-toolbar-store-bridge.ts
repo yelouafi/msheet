@@ -8,20 +8,21 @@ import {
   useHasBorderInSelection,
   useHasMergeInSelection,
   useHasSingleSelectionRange,
-} from "../store/selectors";
+} from "../store/toolbar-selectors";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { CELL_TEXT_SIZE } from "./cell-text-layout";
 import type {
   BorderLineStyle,
   BorderPreset,
   CellData,
+  CellFormat,
   CellWrapStyle,
   SpreadsheetPasteSpecialMode,
   SpreadsheetSettings,
 } from "./spreadsheet-ui-session";
 
 type SpreadsheetStoreState = ReturnType<typeof useSpreadsheetStore.getState>;
-type ActiveCellFormat = ReturnType<typeof useActiveCellFormat>;
+type ActiveCellFormat = CellFormat | undefined;
 
 export interface ToolbarEditingStoreBridge {
   isEditing: boolean;
