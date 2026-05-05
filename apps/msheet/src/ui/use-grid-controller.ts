@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { useActiveSheetLayoutMetrics } from "./layout/sheet-layout";
+import { useActiveSheetLayoutMetrics } from "./layout/use-active-sheet-layout-metrics";
 import { useGridWindow } from "./layout/use-grid-window";
 import { useGridCellPointResolver } from "./use-grid-cell-point-resolver";
 import { useDocumentFontVersion } from "./use-document-font-version";
