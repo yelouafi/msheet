@@ -4,7 +4,8 @@ import type {
   WorksheetColorTarget,
   WorksheetFilterCriterion,
 } from "./spreadsheet-ui-session";
-import { useFilterHeaderStoreBridge } from "./use-filter-header-store-bridge";
+import { useFilterHeaderCommandStoreBridge } from "./use-filter-header-command-store-bridge";
+import { useFilterHeaderModelStoreBridge } from "./use-filter-header-model-store-bridge";
 
 export interface FilterHeaderMenuState {
   col: number;
@@ -30,16 +31,18 @@ export function useFilterHeaderOverlayModel({
   menu,
 }: UseFilterHeaderOverlayModelOptions) {
   const {
-    clearFilterColumn,
     filterHeaderRenderKey,
     filterMenuDataKey,
     filterMenuSettingsKey,
     getFilterHeaderMenuModel,
     getFilterHeaderModel,
+  } = useFilterHeaderModelStoreBridge();
+  const {
+    clearFilterColumn,
     setFilterColumnCriterion,
     sortFilterRangeByColor,
     sortFilterRangeByColumn,
-  } = useFilterHeaderStoreBridge();
+  } = useFilterHeaderCommandStoreBridge();
   const menuColumn = menu?.col ?? null;
 
   const filterHeaderModel = useMemo(

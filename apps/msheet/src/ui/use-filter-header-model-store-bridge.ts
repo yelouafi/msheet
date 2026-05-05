@@ -1,0 +1,61 @@
+import { useCallback } from "react";
+import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import type { FilterCellDisplayResolver } from "./spreadsheet-ui-session";
+
+export function useFilterHeaderModelStoreBridge() {
+  const filterHeaderRenderKey = useSpreadsheetStore((state) => {
+    const sheet = state.sheets[state.activeSheetId];
+    return JSON.stringify({
+      activeSheetId: state.activeSheetId,
+      cells: sheet?.cells ?? {},
+      filters: sheet?.filters ?? null,
+    });
+  });
+  const filterMenuDataKey = useSpreadsheetStore((state) => {
+    const sheet = state.sheets[state.activeSheetId];
+    return JSON.stringify({
+      activeSheetId: state.activeSheetId,
+      cells: sheet?.cells ?? {},
+      filterRange: sheet?.filters?.range ?? null,
+      filterSort: sheet?.filters?.sort ?? null,
+    });
+  });
+  const filterMenuSettingsKey = useSpreadsheetStore((s) => [
+    s.locale,
+    s.dateOrderPreference,
+    s.decimalSeparator,
+    s.thousandsSeparator,
+  ].join("|"));
+
+  const getFilterHeaderModel = useCallback((
+    visibleColStart: number,
+    visibleColEnd: number,
+    resolveDisplayText: FilterCellDisplayResolver,
+  ) => (
+    useSpreadsheetStore.getState().getFilterHeaderModel(
+      visibleColStart,
+      visibleColEnd,
+      resolveDisplayText,
+    )
+  ), []);
+
+  const getFilterHeaderMenuModel = useCallback((
+    col: number,
+    resolveDisplayText: FilterCellDisplayResolver,
+    blanksLabel: string,
+  ) => (
+    useSpreadsheetStore.getState().getFilterHeaderMenuModel(
+      col,
+      resolveDisplayText,
+      blanksLabel,
+    )
+  ), []);
+
+  return {
+    filterHeaderRenderKey,
+    filterMenuDataKey,
+    filterMenuSettingsKey,
+    getFilterHeaderMenuModel,
+    getFilterHeaderModel,
+  };
+}

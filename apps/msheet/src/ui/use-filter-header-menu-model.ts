@@ -8,7 +8,7 @@ import type {
   FilterMenuDraftInput,
   WorksheetFilterCriterion,
 } from "./spreadsheet-ui-session";
-import { useFilterHeaderStoreBridge } from "./use-filter-header-store-bridge";
+import { useFilterHeaderConditionStoreBridge } from "./use-filter-header-condition-store-bridge";
 
 interface UseFilterHeaderMenuModelOptions {
   options: FilterHeaderOption[];
@@ -33,7 +33,7 @@ export function useFilterHeaderMenuModel({
     getFilterConditionOperators,
     getInitialFilterMenuDraftState,
     isFilterConditionReady,
-  } = useFilterHeaderStoreBridge();
+  } = useFilterHeaderConditionStoreBridge();
 
   const initialDraftState = useMemo(
     () => getInitialFilterMenuDraftState(
