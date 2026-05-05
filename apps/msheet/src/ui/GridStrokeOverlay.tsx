@@ -4,9 +4,9 @@ import {
   type GridLayoutMetrics,
   type GridWindow,
 } from "./spreadsheet-ui-layout";
-import { useCellMergeState } from "../store/selectors";
 import { coverGridSeamStrokeRect, rectToStyle, snapThinStrokeRect } from "./layout/sheet-layout";
 import type { BorderSide, RectBounds } from "./spreadsheet-ui-session";
+import { useGridStrokeCellMergeState } from "./use-grid-stroke-overlay-store-bridge";
 
 const GRID_STROKE_COLOR = "#e5e7eb";
 const GRID_STROKE_WIDTH = 1;
@@ -49,7 +49,7 @@ const GridStrokeCell = memo(function GridStrokeCell({
   col: number;
   window: GridWindow;
 }) {
-  const merge = useCellMergeState(row, col);
+  const merge = useGridStrokeCellMergeState(row, col);
   if (merge.isCovered) return null;
 
   const bounds = {

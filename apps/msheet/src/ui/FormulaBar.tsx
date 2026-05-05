@@ -1,41 +1,39 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  useFormulaAutocomplete,
-  useFormulaSignatureHelp,
-  useFormulaSignatureOptionIndex,
-} from "../store/selectors";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { FormulaAutocompleteMenu } from "./FormulaAutocompleteMenu";
 import { FormulaSignatureHelp } from "./FormulaSignatureHelp";
 import type { FormulaAutocompleteMenuPlacement } from "./FormulaAutocompleteMenu";
 import { useFormulaBarKeyboardHandlers } from "./use-formula-bar-keyboard-handlers";
+import { useFormulaBarStoreBridge } from "./use-formula-bar-store-bridge";
 
 const FORMULA_BAR_HEIGHT = 28;
 
 export function FormulaBar() {
-  const editingCell = useSpreadsheetStore((s) => s.editingCell);
-  const editValue = useSpreadsheetStore((s) => s.editValue);
-  const activeSheetId = useSpreadsheetStore((s) => s.activeSheetId);
-  const editingSheetId = useSpreadsheetStore((s) => s.editingSheetId);
-  const keyboardTarget = useSpreadsheetStore((s) => s.keyboardTarget);
-  const displayLanguage = useSpreadsheetStore((s) => s.displayLanguage);
-  const displayValue = useSpreadsheetStore((s) => s.getFormulaBarDisplayValue());
-  const nameBoxDisplay = useSpreadsheetStore((s) => s.getSelectionNameBoxLabel());
-  const argumentSeparator = useSpreadsheetStore((s) => s.getFormulaArgumentSeparator());
-  const defineNamedRange = useSpreadsheetStore((s) => s.defineNamedRange);
-  const selectNamedRange = useSpreadsheetStore((s) => s.selectNamedRange);
-  const setEditValue = useSpreadsheetStore((s) => s.setEditValue);
-  const editorSelectionStart = useSpreadsheetStore((s) => s.editorSelectionStart);
-  const editorSelectionEnd = useSpreadsheetStore((s) => s.editorSelectionEnd);
-  const setEditorSelection = useSpreadsheetStore((s) => s.setEditorSelection);
-  const setFormulaAutocompleteIndex = useSpreadsheetStore((s) => s.setFormulaAutocompleteIndex);
-  const applyFormulaAutocomplete = useSpreadsheetStore((s) => s.applyFormulaAutocomplete);
-  const applyFormulaSignatureOption = useSpreadsheetStore((s) => s.applyFormulaSignatureOption);
-  const setFormulaSignatureOptionIndex = useSpreadsheetStore((s) => s.setFormulaSignatureOptionIndex);
-  const startEditing = useSpreadsheetStore((s) => s.startEditing);
-  const { result: formulaAutocomplete, activeIndex: activeFormulaAutocompleteIndex } = useFormulaAutocomplete();
-  const formulaSignatureHelp = useFormulaSignatureHelp();
-  const activeFormulaSignatureOptionIndex = useFormulaSignatureOptionIndex(formulaSignatureHelp);
+  const {
+    activeFormulaAutocompleteIndex,
+    activeFormulaSignatureOptionIndex,
+    activeSheetId,
+    applyFormulaAutocomplete,
+    applyFormulaSignatureOption,
+    argumentSeparator,
+    defineNamedRange,
+    displayLanguage,
+    displayValue,
+    editingCell,
+    editingSheetId,
+    editorSelectionEnd,
+    editorSelectionStart,
+    editValue,
+    formulaAutocomplete,
+    formulaSignatureHelp,
+    keyboardTarget,
+    nameBoxDisplay,
+    selectNamedRange,
+    setEditorSelection,
+    setEditValue,
+    setFormulaAutocompleteIndex,
+    setFormulaSignatureOptionIndex,
+    startEditing,
+  } = useFormulaBarStoreBridge();
 
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const lastKnownSelection = useRef({

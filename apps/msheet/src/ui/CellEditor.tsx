@@ -1,14 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import {
-  useFormulaArgumentSeparator,
-  useFormulaAutocomplete,
-  useFormulaRefTextSegments,
-  useFormulaSignatureHelp,
-  useFormulaSignatureOptionIndex,
-  useVisibleEditingCellData,
-  useVisibleEditingCellMergeBounds,
-} from "../store/selectors";
 import {
   getBoundsLayoutRect,
   type GridLayoutMetrics,
@@ -33,32 +23,38 @@ import {
 import { FormulaSignatureHelp } from "./FormulaSignatureHelp";
 import { rectToStyle } from "./layout/sheet-layout";
 import { useCellEditorEventHandlers } from "./use-cell-editor-event-handlers";
+import { useCellEditorStoreBridge } from "./use-cell-editor-store-bridge";
 
 interface CellEditorProps {
   layout: GridLayoutMetrics;
 }
 
 export function CellEditor({ layout }: CellEditorProps) {
-  const editingCell = useSpreadsheetStore((s) => s.editingCell);
-  const editValue = useSpreadsheetStore((s) => s.editValue);
-  const setEditValue = useSpreadsheetStore((s) => s.setEditValue);
-  const editorSelectionStart = useSpreadsheetStore((s) => s.editorSelectionStart);
-  const editorSelectionEnd = useSpreadsheetStore((s) => s.editorSelectionEnd);
-  const setEditorSelection = useSpreadsheetStore((s) => s.setEditorSelection);
-  const commitEdit = useSpreadsheetStore((s) => s.commitEdit);
-  const activeSheetId = useSpreadsheetStore((s) => s.activeSheetId);
-  const editingSheetId = useSpreadsheetStore((s) => s.editingSheetId);
-  const keyboardTarget = useSpreadsheetStore((s) => s.keyboardTarget);
-  const displayLanguage = useSpreadsheetStore((s) => s.displayLanguage);
-  const setFormulaAutocompleteIndex = useSpreadsheetStore((s) => s.setFormulaAutocompleteIndex);
-  const applyFormulaAutocomplete = useSpreadsheetStore((s) => s.applyFormulaAutocomplete);
-  const applyFormulaSignatureOption = useSpreadsheetStore((s) => s.applyFormulaSignatureOption);
-  const setFormulaSignatureOptionIndex = useSpreadsheetStore((s) => s.setFormulaSignatureOptionIndex);
-  const formulaRefTextSegments = useFormulaRefTextSegments();
-  const { result: formulaAutocomplete, activeIndex: activeFormulaAutocompleteIndex } = useFormulaAutocomplete();
-  const formulaSignatureHelp = useFormulaSignatureHelp();
-  const activeFormulaSignatureOptionIndex = useFormulaSignatureOptionIndex(formulaSignatureHelp);
-  const argumentSeparator = useFormulaArgumentSeparator();
+  const {
+    activeFormulaAutocompleteIndex,
+    activeFormulaSignatureOptionIndex,
+    activeSheetId,
+    applyFormulaAutocomplete,
+    applyFormulaSignatureOption,
+    argumentSeparator,
+    bounds,
+    cell,
+    commitEdit,
+    displayLanguage,
+    editingCell,
+    editingSheetId,
+    editorSelectionEnd,
+    editorSelectionStart,
+    editValue,
+    formulaAutocomplete,
+    formulaRefTextSegments,
+    formulaSignatureHelp,
+    keyboardTarget,
+    setEditorSelection,
+    setEditValue,
+    setFormulaAutocompleteIndex,
+    setFormulaSignatureOptionIndex,
+  } = useCellEditorStoreBridge();
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [measuredHeight, setMeasuredHeight] = useState<number | null>(null);
   const [measuredWidth, setMeasuredWidth] = useState<number | null>(null);
@@ -70,8 +66,6 @@ export function CellEditor({ layout }: CellEditorProps) {
   });
   const skipNextSelectionSync = useRef(false);
   const isVisible = editingCell !== null && activeSheetId === editingSheetId;
-  const bounds = useVisibleEditingCellMergeBounds();
-  const cell = useVisibleEditingCellData();
   const rect = bounds ? getBoundsLayoutRect(layout, bounds) : null;
   const cellWidth = rect?.width ?? 0;
   const cellHeight = rect?.height ?? 0;

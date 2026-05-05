@@ -1,11 +1,4 @@
-import { useMemo } from "react";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import {
-  formatConditionalFormatRanges,
-  getConditionalFormatFormulaArgumentSeparator,
-} from "../store/conditional-format-helpers";
 import { useUiStrings } from "./ui-i18n";
-import { EMPTY_RULES } from "./conditional-format-panel-model";
 import { ConditionalFormatRuleFormFields } from "./conditional-format-rule-form-fields";
 import { ConditionalFormatRulesList } from "./conditional-format-rules-list";
 import { useConditionalFormatPanelStoreBridge } from "./use-conditional-format-panel-store-bridge";
@@ -21,31 +14,24 @@ interface ConditionalFormatPanelProps {
 
 export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps) {
   const { t } = useUiStrings();
-  const locale = useSpreadsheetStore((s) => s.locale);
-  const functionLanguage = useSpreadsheetStore((s) => s.functionLanguage);
-  const dateOrderPreference = useSpreadsheetStore((s) => s.dateOrderPreference);
-  const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
-  const thousandsSeparator = useSpreadsheetStore((s) => s.thousandsSeparator);
-  const currencySymbol = useSpreadsheetStore((s) => s.currencySymbol);
-  const allRules = useSpreadsheetStore(
-    (s) => s.sheets[s.activeSheetId]?.conditionalFormats ?? EMPTY_RULES,
-  );
-  const addConditionalFormatRule = useSpreadsheetStore((s) => s.addConditionalFormatRule);
-  const updateConditionalFormatRule = useSpreadsheetStore((s) => s.updateConditionalFormatRule);
-  const duplicateConditionalFormatRule = useSpreadsheetStore((s) => s.duplicateConditionalFormatRule);
-  const deleteConditionalFormatRule = useSpreadsheetStore((s) => s.deleteConditionalFormatRule);
-  const clearSelectedConditionalFormatRules = useSpreadsheetStore((s) => s.clearSelectedConditionalFormatRules);
-  const clearAllConditionalFormatRules = useSpreadsheetStore((s) => s.clearAllConditionalFormatRules);
-  const moveConditionalFormatRule = useSpreadsheetStore((s) => s.moveConditionalFormatRule);
-  const setConditionalFormatInputRefs = useSpreadsheetStore((s) => s.setConditionalFormatInputRefs);
-  const customColorsKey = useSpreadsheetStore((s) => s.customColors.join("\0"));
-  const rememberCustomColor = useSpreadsheetStore((s) => s.rememberCustomColor);
   const conditionalFormatStore = useConditionalFormatPanelStoreBridge();
-  const getCurrentSelectionRanges = conditionalFormatStore.getCurrentSelectionRanges;
-  const rangeSeparator = getConditionalFormatFormulaArgumentSeparator();
-  const getCurrentSelectionRangeText = () => (
-    formatConditionalFormatRanges(getCurrentSelectionRanges(), rangeSeparator)
-  );
+  const {
+    addConditionalFormatRule,
+    allRules,
+    clearAllConditionalFormatRules,
+    clearSelectedConditionalFormatRules,
+    customColors,
+    deleteConditionalFormatRule,
+    duplicateConditionalFormatRule,
+    formatSettings,
+    getCurrentSelectionRanges,
+    getCurrentSelectionRangeText,
+    moveConditionalFormatRule,
+    rangeSeparator,
+    rememberCustomColor,
+    setConditionalFormatInputRefs,
+    updateConditionalFormatRule,
+  } = conditionalFormatStore;
   const ruleForm = useConditionalFormatRuleForm({
     allRules,
     getCurrentSelectionRangeText,
@@ -58,8 +44,8 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     getRuleSummary,
     resolveRuleFamilyOperator,
   } = useConditionalFormatRuleOptions({
-    dateOrderPreference,
-    locale,
+    dateOrderPreference: formatSettings.dateOrderPreference,
+    locale: formatSettings.locale,
     operator,
   });
   function closeForm() {
@@ -85,10 +71,6 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     getCurrentSelectionRanges,
     onClearAllRulesCleared: closeForm,
   });
-  const customColors = useMemo(
-    () => (customColorsKey === "" ? [] : customColorsKey.split("\0")),
-    [customColorsKey],
-  );
   const {
     clearReferenceTarget,
     focusReferenceTarget,
@@ -121,14 +103,6 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const formValues = {
     ...formFields.values,
     customColors,
-  };
-  const formatSettings = {
-    currencySymbol,
-    dateOrderPreference,
-    decimalSeparator,
-    functionLanguage,
-    locale,
-    thousandsSeparator,
   };
   const referenceEditing = {
     clearReferenceTarget,
