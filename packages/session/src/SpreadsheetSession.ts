@@ -16,7 +16,7 @@ import {
   type ConditionalFormatEvaluationCache,
   type ConditionalFormatEvaluationOptions,
 } from "@msheet/conditional-formatting";
-import { cellKey, colToLetter, coordToLabel, parseKey } from "@msheet/core/cell-address";
+import { cellKey, coordToLabel } from "@msheet/core/cell-address";
 import { cloneCellFormat } from "@msheet/core/cell-format";
 import { createSelection, getSelectionBounds, iterateSelection } from "@msheet/core/selection";
 import { findNamedRangeForBounds } from "@msheet/core/named-ranges";
@@ -107,7 +107,6 @@ import {
 import type { NumericBackend, NumericValue } from "@msheet/core/numeric";
 import {
   formatNumericForDisplay,
-  isNumericValue,
   numericToApproxNumber,
   parseNumericInputDetailsWithSeparators,
   parseNumericInputWithSeparators,
@@ -123,13 +122,8 @@ import {
   getMergeBounds,
   type MergeSelectionMode,
 } from "@msheet/core/merges";
-import { areBoundsEqual, normalizeBounds, type RectBounds } from "@msheet/core/bounds";
+import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import { formatCellDisplayValue } from "@msheet/formula/display-format";
-import {
-  criterionForCell,
-  getCellColorValue,
-  getWorksheetFilterCriterionKey,
-} from "@msheet/core/worksheet-filters";
 import {
   areFilterCriteriaEqual as areWorksheetFilterCriteriaEqual,
   buildDefaultFilterMenuSelection,
@@ -142,7 +136,6 @@ import {
   type FilterCellDisplayResolver,
   type FilterColumnValueType,
   type FilterHeaderColorOption,
-  type FilterHeaderColumnModel,
   type FilterHeaderMenuModel,
   type FilterHeaderModel,
   type FilterHeaderOption,
@@ -175,6 +168,15 @@ import {
   isValidConditionalFormatCondition as validateConditionalFormatCondition,
   normalizeConditionalFormatRuleFormat as normalizeConditionalFormatFormat,
 } from "./conditional-format-validation";
+import {
+  buildFilterHeaderMenuModel,
+  buildFilterHeaderModel,
+} from "./filter-header-model";
+import {
+  canCreateRangeFilterFromSelection,
+  getCreatableRangeFilterBounds,
+  getSelectedCellFilterRequest,
+} from "./filter-region";
 
 export type Direction = "up" | "down" | "left" | "right";
 
@@ -189,7 +191,6 @@ export type {
   FilterCellDisplayResolver,
   FilterColumnValueType,
   FilterHeaderColorOption,
-  FilterHeaderColumnModel,
   FilterHeaderMenuModel,
   FilterHeaderModel,
   FilterHeaderOption,
@@ -201,6 +202,8 @@ export type {
   FilterMenuDraftState,
   FilterMenuMode,
 } from "./filter-menu";
+
+export type { FilterHeaderColumnModel } from "./filter-menu";
 
 export type { MergeSelectionMode };
 
@@ -235,12 +238,6 @@ export interface FormulaReferenceEditOutput {
   value: string;
   cursor: number;
   referenceState: FormulaReferenceEditState;
-}
-
-interface SelectedCellFilterRequest {
-  bounds: RectBounds;
-  col: number;
-  criterion: WorksheetFilterCriterion;
 }
 
 export interface SessionState {
@@ -346,10 +343,6 @@ function mod(value: number, size: number): number {
   return ((value % size) + size) % size;
 }
 
-function cellHasContent(cell: CellData | undefined): cell is CellData {
-  return !!cell && (cell.input.trim() !== "" || cell.value !== null);
-}
-
 function areCellMergeStatesEqual(
   left: CellMergeState | undefined,
   right: CellMergeState,
@@ -361,78 +354,6 @@ function areCellMergeStatesEqual(
     left.isCovered === right.isCovered &&
     left.rowSpan === right.rowSpan &&
     left.colSpan === right.colSpan;
-}
-
-function getUsedBounds(
-  sheet: Worksheet,
-  config: { rows: number; cols: number },
-): RectBounds | null {
-  let minRow = Number.POSITIVE_INFINITY;
-  let minCol = Number.POSITIVE_INFINITY;
-  let maxRow = -1;
-  let maxCol = -1;
-
-  for (const [key, cell] of Object.entries(sheet.cells)) {
-    if (!cellHasContent(cell)) continue;
-    const coord = parseKey(key);
-    if (
-      coord.row < 0
-      || coord.col < 0
-      || coord.row >= config.rows
-      || coord.col >= config.cols
-    ) {
-      continue;
-    }
-
-    minRow = Math.min(minRow, coord.row);
-    minCol = Math.min(minCol, coord.col);
-    maxRow = Math.max(maxRow, coord.row);
-    maxCol = Math.max(maxCol, coord.col);
-  }
-
-  if (maxRow < 0 || maxCol < 0) return null;
-
-  return {
-    topLeft: { row: minRow, col: minCol },
-    bottomRight: { row: maxRow, col: maxCol },
-  };
-}
-
-function rowHasContent(
-  sheet: Worksheet,
-  row: number,
-  startCol: number,
-  endCol: number,
-): boolean {
-  for (let col = startCol; col <= endCol; col += 1) {
-    if (cellHasContent(sheet.cells[cellKey(row, col)])) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function columnHasContent(
-  sheet: Worksheet,
-  col: number,
-  startRow: number,
-  endRow: number,
-): boolean {
-  for (let row = startRow; row <= endRow; row += 1) {
-    if (cellHasContent(sheet.cells[cellKey(row, col)])) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function boundsHaveContent(sheet: Worksheet, bounds: RectBounds): boolean {
-  for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {
-    if (rowHasContent(sheet, row, bounds.topLeft.col, bounds.bottomRight.col)) {
-      return true;
-    }
-  }
-  return false;
 }
 
 function isBoundsContainedInRange(bounds: RectBounds, range: SelectionRange | RectBounds): boolean {
@@ -448,333 +369,6 @@ function isBoundsContainedInRange(bounds: RectBounds, range: SelectionRange | Re
 
 function isBoundsInSelection(bounds: RectBounds, selection: SelectionState): boolean {
   return selection.ranges.some((range) => isBoundsContainedInRange(bounds, range));
-}
-
-function getCurrentRegionBounds(
-  sheet: Worksheet,
-  activeCell: CellCoord,
-  config: { rows: number; cols: number },
-): RectBounds | null {
-  if (
-    activeCell.row < 0
-    || activeCell.col < 0
-    || activeCell.row >= config.rows
-    || activeCell.col >= config.cols
-  ) {
-    return null;
-  }
-
-  const bounds: RectBounds = {
-    topLeft: { ...activeCell },
-    bottomRight: { ...activeCell },
-  };
-
-  let changed = true;
-  while (changed) {
-    changed = false;
-
-    while (
-      bounds.topLeft.row > 0
-      && rowHasContent(sheet, bounds.topLeft.row - 1, bounds.topLeft.col, bounds.bottomRight.col)
-    ) {
-      bounds.topLeft.row -= 1;
-      changed = true;
-    }
-
-    while (
-      bounds.bottomRight.row + 1 < config.rows
-      && rowHasContent(sheet, bounds.bottomRight.row + 1, bounds.topLeft.col, bounds.bottomRight.col)
-    ) {
-      bounds.bottomRight.row += 1;
-      changed = true;
-    }
-
-    while (
-      bounds.topLeft.col > 0
-      && columnHasContent(sheet, bounds.topLeft.col - 1, bounds.topLeft.row, bounds.bottomRight.row)
-    ) {
-      bounds.topLeft.col -= 1;
-      changed = true;
-    }
-
-    while (
-      bounds.bottomRight.col + 1 < config.cols
-      && columnHasContent(sheet, bounds.bottomRight.col + 1, bounds.topLeft.row, bounds.bottomRight.row)
-    ) {
-      bounds.bottomRight.col += 1;
-      changed = true;
-    }
-  }
-
-  return boundsHaveContent(sheet, bounds) ? bounds : null;
-}
-
-function isFilterableBounds(bounds: RectBounds, activeCell: CellCoord): boolean {
-  return (
-    activeCell.row > bounds.topLeft.row
-    && activeCell.row <= bounds.bottomRight.row
-    && activeCell.col >= bounds.topLeft.col
-    && activeCell.col <= bounds.bottomRight.col
-  );
-}
-
-function getSelectedRangeFilterBounds(selection: SelectionState): RectBounds | null {
-  if (selection.ranges.length !== 1) return null;
-
-  const bounds = normalizeBounds(getSelectionBounds(selection));
-  return bounds.topLeft.row < bounds.bottomRight.row ? bounds : null;
-}
-
-function getCreatableRangeFilterBounds(
-  sheet: Worksheet,
-  selection: SelectionState,
-  config: { rows: number; cols: number },
-): RectBounds | null {
-  const selectedBounds = getSelectedRangeFilterBounds(selection);
-  if (selectedBounds) {
-    return selectedBounds;
-  }
-
-  if (selection.ranges.length !== 1) return null;
-
-  const currentRegionBounds = getCurrentRegionBounds(sheet, selection.activeCell, config);
-  if (!currentRegionBounds) return null;
-
-  return currentRegionBounds.topLeft.row < currentRegionBounds.bottomRight.row
-    ? currentRegionBounds
-    : null;
-}
-
-function getSelectedCellFilterRequest(
-  sheet: Worksheet,
-  selection: SelectionState,
-  config: { rows: number; cols: number },
-): SelectedCellFilterRequest | null {
-  const activeCell = selection.activeCell;
-  const criterion = criterionForCell(sheet.cells[cellKey(activeCell.row, activeCell.col)]);
-  if (selection.ranges.length === 1) {
-    const selectedBounds = getSelectionBounds(selection);
-    if (isFilterableBounds(selectedBounds, activeCell)) {
-      return {
-        bounds: selectedBounds,
-        col: activeCell.col,
-        criterion,
-      };
-    }
-  }
-
-  const existingFilterBounds = sheet.filters ? normalizeBounds(sheet.filters.range) : null;
-  if (existingFilterBounds && isFilterableBounds(existingFilterBounds, activeCell)) {
-    return {
-      bounds: existingFilterBounds,
-      col: activeCell.col,
-      criterion,
-    };
-  }
-
-  const currentRegionBounds = getCurrentRegionBounds(sheet, activeCell, config);
-  if (currentRegionBounds && isFilterableBounds(currentRegionBounds, activeCell)) {
-    return {
-      bounds: currentRegionBounds,
-      col: activeCell.col,
-      criterion,
-    };
-  }
-
-  const usedBounds = getUsedBounds(sheet, config);
-  if (!usedBounds || !isFilterableBounds(usedBounds, activeCell)) {
-    return null;
-  }
-
-  return {
-    bounds: usedBounds,
-    col: activeCell.col,
-    criterion,
-  };
-}
-
-function canCreateRangeFilterFromSelection(
-  sheet: Worksheet | undefined,
-  selection: SelectionState,
-  config: { rows: number; cols: number },
-): boolean {
-  if (!sheet) return false;
-  const bounds = getCreatableRangeFilterBounds(sheet, selection, config);
-  if (!bounds) return false;
-
-  const existingBounds = sheet.filters ? normalizeBounds(sheet.filters.range) : null;
-  if (!existingBounds) return true;
-  if (!areBoundsEqual(existingBounds, bounds)) return true;
-  return Object.keys(sheet.filters?.criteria ?? {}).length > 0;
-}
-
-function sortFilterHeaderOptions(options: FilterHeaderOption[]): FilterHeaderOption[] {
-  const collator = new Intl.Collator(undefined, {
-    numeric: true,
-    sensitivity: "base",
-  });
-
-  return [...options].sort((left, right) => {
-    const leftBlank = left.criterion.type === "blank";
-    const rightBlank = right.criterion.type === "blank";
-    if (leftBlank !== rightBlank) {
-      return leftBlank ? 1 : -1;
-    }
-
-    return collator.compare(left.label, right.label);
-  });
-}
-
-function sortFilterHeaderColorOptions(options: FilterHeaderColorOption[]): FilterHeaderColorOption[] {
-  return [...options].sort((left, right) => {
-    if (left.target !== right.target) {
-      return left.target === "bgColor" ? -1 : 1;
-    }
-    return left.color.localeCompare(right.color);
-  });
-}
-
-function inferFilterTypeFromCriterion(
-  criterion: WorksheetFilterCriterion | undefined,
-): FilterColumnValueType | null {
-  if (!criterion) return null;
-
-  switch (criterion.type) {
-    case "dateEquals":
-    case "dateNotEquals":
-    case "dateBefore":
-    case "dateOnOrBefore":
-    case "dateAfter":
-    case "dateOnOrAfter":
-      return "date";
-    case "greaterThan":
-    case "greaterThanOrEqual":
-    case "lessThan":
-    case "lessThanOrEqual":
-      return "number";
-    case "equals":
-    case "notEquals":
-      if (typeof criterion.value === "number") return "number";
-      if (typeof criterion.value === "boolean") return "boolean";
-      return "text";
-    case "oneOf": {
-      if (criterion.values.length === 0) return null;
-      const valueKinds = new Set(criterion.values.map((value) => typeof value));
-      if (valueKinds.size !== 1) return "text";
-      if (valueKinds.has("number")) return "number";
-      if (valueKinds.has("boolean")) return "boolean";
-      return "text";
-    }
-    case "compound": {
-      const childTypes = criterion.criteria
-        .map((child) => inferFilterTypeFromCriterion(child))
-        .filter((value): value is FilterColumnValueType => value !== null);
-      if (childTypes.length === 0) return null;
-      if (childTypes.every((type) => type === "date")) return "date";
-      if (childTypes.every((type) => type === "number")) return "number";
-      if (childTypes.every((type) => type === "boolean")) return "boolean";
-      return "text";
-    }
-    case "blank":
-    case "nonBlank":
-    case "color":
-      return null;
-    case "beginsWith":
-    case "notBeginsWith":
-    case "endsWith":
-    case "notEndsWith":
-    case "contains":
-    case "notContains":
-      return "text";
-  }
-}
-
-function isNumericCellValue(cell: CellData | undefined): boolean {
-  const value = cell?.value ?? null;
-  return typeof value === "number" || isNumericValue(value);
-}
-
-function isDateCell(cell: CellData | undefined): boolean {
-  return (
-    cell?.source?.kind === "temporal"
-    && cell.source.temporalKind !== "time"
-    && isNumericCellValue(cell)
-  );
-}
-
-function inferFilterColumnValueTypeFromCells(
-  sheet: Worksheet,
-  bounds: RectBounds,
-  col: number,
-): FilterColumnValueType | null {
-  let dateCount = 0;
-  let numberCount = 0;
-  let booleanCount = 0;
-  let textCount = 0;
-
-  for (let row = bounds.topLeft.row + 1; row <= bounds.bottomRight.row; row += 1) {
-    const cell = sheet.cells[cellKey(row, col)];
-    const value = cell?.value ?? null;
-    if (value === null || value === "") continue;
-
-    if (isDateCell(cell)) {
-      dateCount += 1;
-    } else if (typeof value === "boolean") {
-      booleanCount += 1;
-    } else if (isNumericCellValue(cell)) {
-      numberCount += 1;
-    } else {
-      textCount += 1;
-    }
-  }
-
-  if (dateCount > 0 && numberCount === 0 && booleanCount === 0 && textCount === 0) {
-    return "date";
-  }
-  if (numberCount > 0 && dateCount === 0 && booleanCount === 0 && textCount === 0) {
-    return "number";
-  }
-  if (booleanCount > 0 && dateCount === 0 && numberCount === 0 && textCount === 0) {
-    return "boolean";
-  }
-  return null;
-}
-
-function inferFilterColumnValueType(
-  sheet: Worksheet,
-  bounds: RectBounds,
-  col: number,
-  options: FilterHeaderOption[],
-  activeCriterion: WorksheetFilterCriterion | undefined,
-): FilterColumnValueType {
-  const cellType = inferFilterColumnValueTypeFromCells(sheet, bounds, col);
-  if (cellType) return cellType;
-
-  const criterionType = inferFilterTypeFromCriterion(activeCriterion);
-  if (criterionType) return criterionType;
-
-  let numberCount = 0;
-  let booleanCount = 0;
-  let textCount = 0;
-
-  for (const option of options) {
-    if (option.criterion.type !== "equals") continue;
-    if (typeof option.criterion.value === "number") {
-      numberCount += option.count;
-    } else if (typeof option.criterion.value === "boolean") {
-      booleanCount += option.count;
-    } else {
-      textCount += option.count;
-    }
-  }
-
-  if (numberCount > 0 && textCount === 0 && booleanCount === 0) {
-    return "number";
-  }
-  if (booleanCount > 0 && textCount === 0 && numberCount === 0) {
-    return "boolean";
-  }
-  return "text";
 }
 
 function parseSeriesInput(
@@ -3609,24 +3203,12 @@ export class SpreadsheetSession {
     visibleColEnd: number,
     resolveDisplayText: FilterCellDisplayResolver,
   ): FilterHeaderModel | null {
-    const sheet = this.engine.getSheet(this.state.activeSheetId);
-    if (!sheet?.filters) return null;
-
-    const bounds = normalizeBounds(sheet.filters.range);
-    const startCol = Math.max(bounds.topLeft.col, visibleColStart);
-    const endCol = Math.min(bounds.bottomRight.col, visibleColEnd);
-    const columns: FilterHeaderColumnModel[] = [];
-
-    for (let col = startCol; col <= endCol; col += 1) {
-      const headerCell = sheet.cells[cellKey(bounds.topLeft.row, col)];
-      columns.push({
-        col,
-        headerLabel: resolveDisplayText(headerCell) || colToLetter(col),
-        filtered: !!sheet.filters.criteria[col],
-      });
-    }
-
-    return { bounds, columns };
+    return buildFilterHeaderModel(
+      this.engine.getSheet(this.state.activeSheetId),
+      visibleColStart,
+      visibleColEnd,
+      resolveDisplayText,
+    );
   }
 
   getFilterHeaderMenuModel(
@@ -3634,77 +3216,12 @@ export class SpreadsheetSession {
     resolveDisplayText: FilterCellDisplayResolver,
     blanksLabel = "Blanks",
   ): FilterHeaderMenuModel | null {
-    const sheet = this.engine.getSheet(this.state.activeSheetId);
-    if (!sheet?.filters) return null;
-
-    const bounds = normalizeBounds(sheet.filters.range);
-    if (col < bounds.topLeft.col || col > bounds.bottomRight.col) return null;
-
-    const optionsByKey = new Map<string, FilterHeaderOption>();
-    for (let row = bounds.topLeft.row + 1; row <= bounds.bottomRight.row; row += 1) {
-      const cell = sheet.cells[cellKey(row, col)];
-      const criterion = criterionForCell(cell);
-      const key = getWorksheetFilterCriterionKey(criterion);
-      const existing = optionsByKey.get(key);
-      if (existing) {
-        existing.count += 1;
-        continue;
-      }
-
-      optionsByKey.set(key, {
-        key,
-        label: criterion.type === "blank"
-          ? blanksLabel
-          : resolveDisplayText(cell) || ("value" in criterion ? String(criterion.value) : blanksLabel),
-        count: 1,
-        criterion,
-      });
-    }
-    const options = sortFilterHeaderOptions([...optionsByKey.values()]);
-
-    const activeCriterion = sheet.filters.criteria[col];
-    const colorOptionsByKey = new Map<string, FilterHeaderColorOption>();
-    for (let row = bounds.topLeft.row + 1; row <= bounds.bottomRight.row; row += 1) {
-      const cell = sheet.cells[cellKey(row, col)];
-      (["bgColor", "textColor"] as const).forEach((target) => {
-        const color = getCellColorValue(cell, target);
-        if (!color) return;
-        const key = `${target}:${color}`;
-        if (!colorOptionsByKey.has(key)) {
-          colorOptionsByKey.set(key, {
-            key,
-            target,
-            color,
-          });
-        }
-      });
-    }
-
-    if (activeCriterion?.type === "color") {
-      const color = activeCriterion.color?.toLowerCase();
-      if (color) {
-        const key = `${activeCriterion.target}:${color}`;
-        if (!colorOptionsByKey.has(key)) {
-          colorOptionsByKey.set(key, {
-            key,
-            target: activeCriterion.target,
-            color,
-          });
-        }
-      }
-    }
-
-    const colorOptions = sortFilterHeaderColorOptions([...colorOptionsByKey.values()]);
-    const activeSort = sheet.filters.sort?.col === col ? sheet.filters.sort : undefined;
-
-    return {
-      options,
-      sortColorOptions: colorOptions,
-      filterColorOptions: colorOptions,
-      columnValueType: inferFilterColumnValueType(sheet, bounds, col, options, activeCriterion),
-      activeCriterion,
-      activeSort,
-    };
+    return buildFilterHeaderMenuModel(
+      this.engine.getSheet(this.state.activeSheetId),
+      col,
+      resolveDisplayText,
+      blanksLabel,
+    );
   }
 
   getFilterConditionOperators(
