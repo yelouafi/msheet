@@ -34,6 +34,7 @@ import {
   FilterHeaderMenuSortSection,
 } from "./filter-header-menu-color-sections";
 import { FilterHeaderMenuConditionSection } from "./filter-header-menu-condition-section";
+import { FilterHeaderMenuFooter } from "./filter-header-menu-footer";
 import { FilterHeaderMenuValuesSection } from "./filter-header-menu-values-section";
 import {
   EMPTY_CONDITION,
@@ -262,10 +263,6 @@ export function FilterHeaderMenu({
     && !areCriteriaEqual(draftCriterion, activeCriterion)
   );
   const canClear = Boolean(activeCriterion) || isUiDirty;
-  const selectionSummary = t("filterMenu.selectionSummary", {
-    selected: selectedKeys.size,
-    total: options.length,
-  });
 
   function resetConditionDrafts(nextRelation: FilterMenuConditionRelation = "and") {
     setRelation(nextRelation);
@@ -332,6 +329,24 @@ export function FilterHeaderMenu({
       }
       return next;
     });
+  }
+
+  function applyDraftCriterion() {
+    if (!canApply || draftCriterion === undefined) return;
+    onApplyCriterion(draftCriterion ?? null);
+  }
+
+  function clearDraftCriterion() {
+    if (!canClear) return;
+    setMode("values");
+    setRelation("and");
+    setSelectedKeys(getDefaultSelectedKeys());
+    setFirstCondition({ ...EMPTY_CONDITION });
+    setSecondCondition({ ...EMPTY_CONDITION });
+    setSelectedFilterColorKey("");
+    if (activeCriterion) {
+      onClearFilter();
+    }
   }
 
   function handleDialogKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
@@ -458,63 +473,17 @@ export function FilterHeaderMenu({
             onToggleOption={toggleValueOption}
           />
 
-          <div className="flex items-center justify-between gap-2 pt-0.5">
-            <label className="inline-flex cursor-pointer items-center gap-1.5 text-[12px] font-medium text-gray-800">
-              <input
-                type="checkbox"
-                data-testid="filter-header-menu-auto-apply"
-                aria-label={t("filterMenu.autoApplyLabel", { label: columnLabel })}
-                checked={autoApply}
-                onChange={(event) => setAutoApply(event.target.checked)}
-                className="h-3.5 w-3.5 rounded border-gray-300 accent-blue-600"
-              />
-              <span>{t("filterMenu.autoApply")}</span>
-            </label>
-            <div className="text-[11px] text-gray-500">{selectionSummary}</div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              data-testid="filter-header-menu-apply"
-              disabled={!canApply}
-              className={`h-[30px] rounded-md px-2 text-[12px] font-medium transition ${
-                canApply
-                  ? "bg-blue-600 text-white hover:bg-blue-700"
-                  : "cursor-not-allowed bg-gray-100 text-gray-400"
-              }`}
-              onClick={() => {
-                if (!canApply || draftCriterion === undefined) return;
-                onApplyCriterion(draftCriterion ?? null);
-              }}
-            >
-              {t("filterMenu.applyFilter")}
-            </button>
-            <button
-              type="button"
-              data-testid="filter-header-menu-clear-filter"
-              disabled={!canClear}
-              className={`h-[30px] rounded-md border px-2 text-[12px] font-medium transition ${
-                canClear
-                  ? "border-gray-300 bg-white text-gray-800 hover:bg-gray-50"
-                  : "cursor-not-allowed border-gray-200 bg-gray-100 text-gray-400"
-              }`}
-              onClick={() => {
-                if (!canClear) return;
-                setMode("values");
-                setRelation("and");
-                setSelectedKeys(getDefaultSelectedKeys());
-                setFirstCondition({ ...EMPTY_CONDITION });
-                setSecondCondition({ ...EMPTY_CONDITION });
-                setSelectedFilterColorKey("");
-                if (activeCriterion) {
-                  onClearFilter();
-                }
-              }}
-            >
-              {t("filterMenu.clearFilter")}
-            </button>
-          </div>
+          <FilterHeaderMenuFooter
+            columnLabel={columnLabel}
+            autoApply={autoApply}
+            selectedCount={selectedKeys.size}
+            totalCount={options.length}
+            canApply={canApply}
+            canClear={canClear}
+            onAutoApplyChange={setAutoApply}
+            onApply={applyDraftCriterion}
+            onClear={clearDraftCriterion}
+          />
         </section>
       </div>
     </div>,
