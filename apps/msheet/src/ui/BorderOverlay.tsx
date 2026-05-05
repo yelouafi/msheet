@@ -1,5 +1,4 @@
 import { memo, useMemo, type CSSProperties } from "react";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   createBorderEdgeKey,
   getOwnerCellForBorderEdge,
@@ -19,6 +18,7 @@ import {
   type LayoutRect,
 } from "./spreadsheet-ui-layout";
 import { coverGridSeamStrokeRect, rectToStyle, snapThinStrokeRect } from "./layout/sheet-layout";
+import { useBorderOverlayStoreBridge } from "./use-border-overlay-store-bridge";
 
 interface BorderOverlayProps {
   layout: GridLayoutMetrics;
@@ -194,21 +194,13 @@ function getJoinedBorderRect(
 }
 
 export const BorderOverlay = memo(function BorderOverlay({ layout }: BorderOverlayProps) {
-  const borderEdgesKey = useSpreadsheetStore((s) =>
-    JSON.stringify(s.sheets[s.activeSheetId]?.borderEdges ?? {}),
-  );
-  const mergesKey = useSpreadsheetStore((s) =>
-    JSON.stringify(s.sheets[s.activeSheetId]?.merges ?? {}),
-  );
-  const hiddenColumnsKey = useSpreadsheetStore((s) =>
-    JSON.stringify(s.sheets[s.activeSheetId]?.hiddenColumns ?? {}),
-  );
-  const hiddenRowsKey = useSpreadsheetStore((s) =>
-    JSON.stringify(s.sheets[s.activeSheetId]?.hiddenRows ?? {}),
-  );
-  const filteredRowsKey = useSpreadsheetStore((s) =>
-    JSON.stringify(s.sheets[s.activeSheetId]?.filteredRows ?? {}),
-  );
+  const {
+    borderEdgesKey,
+    filteredRowsKey,
+    hiddenColumnsKey,
+    hiddenRowsKey,
+    mergesKey,
+  } = useBorderOverlayStoreBridge();
 
   const borderEdges = useMemo(
     () => JSON.parse(borderEdgesKey) as Record<string, BorderEdge>,
