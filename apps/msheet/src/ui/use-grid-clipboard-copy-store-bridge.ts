@@ -3,15 +3,7 @@ import { getGridClipboardMimeType } from "../store/grid-read-model";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import type { SpreadsheetClipboardPayload } from "./spreadsheet-ui-session";
 
-interface GridKeyInput {
-  key: string;
-  shift: boolean;
-  meta: boolean;
-  ctrl: boolean;
-  alt: boolean;
-}
-
-interface ClipboardSelectionData {
+export interface ClipboardSelectionData {
   payload: SpreadsheetClipboardPayload | null;
   text: string;
 }
@@ -24,7 +16,7 @@ function getClipboardSelectionData(): ClipboardSelectionData {
   };
 }
 
-export function useGridKeyboardClipboardStoreBridge() {
+export function useGridClipboardCopyStoreBridge() {
   return useMemo(
     () => ({
       clipboardMimeType: getGridClipboardMimeType(),
@@ -41,30 +33,6 @@ export function useGridKeyboardClipboardStoreBridge() {
 
         state.cut();
         return getClipboardSelectionData();
-      },
-      handleGridKey: (input: GridKeyInput): boolean => (
-        useSpreadsheetStore.getState().handleGridKey(input)
-      ),
-      pasteFromClipboardPayload: (payload: SpreadsheetClipboardPayload): boolean => {
-        const state = useSpreadsheetStore.getState();
-        if (state.editingCell) return false;
-
-        state.pasteClipboardPayload(payload);
-        return true;
-      },
-      pasteFromInternalClipboard: (): boolean => {
-        const state = useSpreadsheetStore.getState();
-        if (state.editingCell) return false;
-
-        state.paste();
-        return true;
-      },
-      pasteText: (text: string): boolean => {
-        const state = useSpreadsheetStore.getState();
-        if (state.editingCell) return false;
-
-        state.pasteText(text);
-        return true;
       },
     }),
     [],
