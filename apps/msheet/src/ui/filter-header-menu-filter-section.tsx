@@ -9,7 +9,7 @@ import type {
   WorksheetFilterCriterion,
 } from "./spreadsheet-ui-session";
 import { SectionLabel } from "./filter-header-menu-controls";
-import { FilterHeaderMenuColorFilterRow } from "./filter-header-menu-color-sections";
+import { FilterHeaderMenuColorFilterRow } from "./filter-header-menu-color-filter-row";
 import { FilterHeaderMenuConditionSection } from "./filter-header-menu-condition-section";
 import { FilterHeaderMenuFooter } from "./filter-header-menu-footer";
 import { FilterHeaderMenuValuesSection } from "./filter-header-menu-values-section";

@@ -18,7 +18,7 @@ import {
   getOwnedMenuFocusableElements,
 } from "./menu-keyboard";
 import { useFilterHeaderMenuModel } from "./use-filter-header-menu-model";
-import { FilterHeaderMenuSortSection } from "./filter-header-menu-color-sections";
+import { FilterHeaderMenuSortSection } from "./filter-header-menu-sort-section";
 import { FilterHeaderMenuFilterSection } from "./filter-header-menu-filter-section";
 import {
   FILTER_HEADER_MENU_OWNER_ID,
