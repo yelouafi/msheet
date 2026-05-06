@@ -1,4 +1,5 @@
 import type { CellFormat, SelectionRange } from "./spreadsheet-ui-session";
+import type { ConditionalFormatFormulaInputService } from "./conditional-format-session-bridge";
 import { buildConditionalFormatRuleCondition } from "./conditional-format-rule-condition-draft";
 import { buildConditionalFormatRegularRuleFormat } from "./conditional-format-rule-format-draft";
 import type {
@@ -14,6 +15,7 @@ export type {
 interface BuildConditionalFormatRuleDraftArgs {
   canApply: boolean;
   editingRegularFormat: Partial<CellFormat> | undefined;
+  formulaInput: ConditionalFormatFormulaInputService;
   parsedRanges: SelectionRange[] | null;
   values: ConditionalFormatRuleDraftValues;
 }
@@ -21,11 +23,12 @@ interface BuildConditionalFormatRuleDraftArgs {
 export function buildConditionalFormatRuleDraft({
   canApply,
   editingRegularFormat,
+  formulaInput,
   parsedRanges,
   values,
 }: BuildConditionalFormatRuleDraftArgs): ConditionalFormatRuleDraft | null {
   if (!canApply || !parsedRanges) return null;
-  const condition = buildConditionalFormatRuleCondition(values);
+  const condition = buildConditionalFormatRuleCondition(values, formulaInput);
   if (!condition) return null;
   const format: Partial<CellFormat> = condition.type === "colorScale"
     ? { bgColor: values.minColor }

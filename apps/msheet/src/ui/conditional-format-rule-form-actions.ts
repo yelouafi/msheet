@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
 import type { CellFormat } from "./spreadsheet-ui-session";
+import type { ConditionalFormatFormulaInputService } from "./conditional-format-session-bridge";
 import { isFormulaOperandInput } from "./conditional-format-operand-input";
 import type { ConditionalFormatConditionOption } from "./conditional-format-rule-options";
 import type { ConditionalFormatReferenceTarget } from "./conditional-format-reference-target";
@@ -13,11 +14,13 @@ export type ConditionalFormatRuleFormFieldActions = Omit<
 >;
 
 interface CreateConditionalFormatRuleFormActionsArgs {
+  formulaInput: ConditionalFormatFormulaInputService;
   setValues: Dispatch<SetStateAction<ConditionalFormatRuleDraftValues>>;
   values: ConditionalFormatRuleDraftValues;
 }
 
 export function createConditionalFormatRuleFormActions({
+  formulaInput,
   setValues,
   values,
 }: CreateConditionalFormatRuleFormActionsArgs) {
@@ -122,19 +125,19 @@ export function createConditionalFormatRuleFormActions({
         setFormulaValue(value);
         return;
       case "minStopValue":
-        if (isFormulaOperandInput(value.trim())) {
+        if (isFormulaOperandInput(value.trim(), formulaInput)) {
           setMinStopType("formula");
         }
         setMinStopValue(value);
         return;
       case "midStopValue":
-        if (isFormulaOperandInput(value.trim())) {
+        if (isFormulaOperandInput(value.trim(), formulaInput)) {
           setMidStopType("formula");
         }
         setMidStopValue(value);
         return;
       case "maxStopValue":
-        if (isFormulaOperandInput(value.trim())) {
+        if (isFormulaOperandInput(value.trim(), formulaInput)) {
           setMaxStopType("formula");
         }
         setMaxStopValue(value);
@@ -158,7 +161,7 @@ export function createConditionalFormatRuleFormActions({
         : setMaxStopValue;
     setType(stopType);
     if (stopType === "formula") {
-      setValue((value) => isFormulaOperandInput(value.trim()) ? value : "=");
+      setValue((value) => isFormulaOperandInput(value.trim(), formulaInput) ? value : "=");
       return;
     }
     if (stopType === "number") {

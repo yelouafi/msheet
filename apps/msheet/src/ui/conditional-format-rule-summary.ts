@@ -7,7 +7,6 @@ import {
 } from "./spreadsheet-ui-session";
 import {
   isFormulaOperand,
-  localizeConditionalFormulaForUi,
 } from "./conditional-format-operand-input";
 import type { useUiStrings } from "./ui-i18n";
 
@@ -16,27 +15,29 @@ type UiTranslator = ReturnType<typeof useUiStrings>["t"];
 interface CreateConditionalFormatRuleSummaryFormatterArgs {
   dateOrderPreference: SpreadsheetSettings["dateOrderPreference"];
   locale: string | undefined;
+  localizeFormulaForUi: (formula: string) => string;
   t: UiTranslator;
 }
 
 export function createConditionalFormatRuleSummaryFormatter({
   dateOrderPreference,
   locale,
+  localizeFormulaForUi,
   t,
 }: CreateConditionalFormatRuleSummaryFormatterArgs) {
   const formatNumberOperandForSummary = (operand: ConditionalFormatNumberOperand) =>
     (isFormulaOperand(operand)
-      ? localizeConditionalFormulaForUi(operand.formula)
+      ? localizeFormulaForUi(operand.formula)
       : String(operand));
 
   const formatTextOperandForSummary = (operand: ConditionalFormatTextOperand) =>
     (isFormulaOperand(operand)
-      ? localizeConditionalFormulaForUi(operand.formula)
+      ? localizeFormulaForUi(operand.formula)
       : operand);
 
   const formatDateOperandForSummary = (operand: ConditionalFormatNumberOperand) =>
     (isFormulaOperand(operand)
-      ? localizeConditionalFormulaForUi(operand.formula)
+      ? localizeFormulaForUi(operand.formula)
       : formatTemporalInput(operand, "date", locale, dateOrderPreference));
 
   return (rule: ConditionalFormatRule) => {
@@ -148,7 +149,7 @@ export function createConditionalFormatRuleSummaryFormatter({
         }
       case "formula":
         return t("conditionalFormat.ruleSummary.customFormula", {
-          formula: localizeConditionalFormulaForUi(rule.condition.formula),
+          formula: localizeFormulaForUi(rule.condition.formula),
         });
       case "date":
       {

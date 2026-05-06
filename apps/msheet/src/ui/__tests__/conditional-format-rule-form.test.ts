@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   buildDateSerial,
   type ConditionalFormatRule,
+  type CellCoord,
   type SelectionRange,
 } from "../spreadsheet-ui-session";
+import type { ConditionalFormatSessionBridge } from "../conditional-format-session-bridge";
 import {
   buildConditionalFormatRuleDraft,
   type ConditionalFormatRuleDraftValues,
@@ -17,6 +19,52 @@ import { createDefaultConditionalFormatRuleFormValues } from "../conditional-for
 const range: SelectionRange = {
   start: { row: 0, col: 0 },
   end: { row: 1, col: 1 },
+};
+
+function coordLabel(coord: CellCoord): string {
+  return `${String.fromCharCode(65 + coord.col)}${coord.row + 1}`;
+}
+
+function rangeLabel(selectionRange: Pick<SelectionRange, "start" | "end">): string {
+  const start = coordLabel(selectionRange.start);
+  const end = coordLabel(selectionRange.end);
+  return start === end ? start : `${start}:${end}`;
+}
+
+const conditionalFormatSession: ConditionalFormatSessionBridge = {
+  formatFormulaReferenceRanges: (ranges, _refSheetId, separator = ",") => (
+    ranges.map(rangeLabel).join(`${separator} `)
+  ),
+  formatRanges: (ranges, separator = ",") => ranges.map(rangeLabel).join(`${separator} `),
+  getFormulaHighlightRefs: () => [],
+  getRangeHighlightRefs: () => [],
+  isFormulaOperandInput: (value) => {
+    const trimmed = value.trim();
+    return trimmed.startsWith("=") || trimmed.startsWith("+");
+  },
+  isValidFormulaOperandInput: (value) => {
+    const trimmed = value.trim();
+    return (trimmed.startsWith("=") || trimmed.startsWith("+")) && trimmed.length > 1;
+  },
+  localizeFormulaForUi: (formula) => formula,
+  normalizeFormulaInputForUi: (value) => {
+    const trimmed = value.trim();
+    if (["", "=", "+"].includes(trimmed)) return null;
+    return trimmed.startsWith("=") || trimmed.startsWith("+") ? trimmed : `=${trimmed}`;
+  },
+  parseRangeText: (text) => (text.trim() === "A1:B2" ? [range] : null),
+  rulesIntersectRanges: (rules, ranges) => rules.length > 0 && ranges.length > 0,
+  startFormulaReferenceEdit: (input) => ({
+    value: input.value,
+    cursor: input.selectionEnd,
+    referenceState: {
+      anchor: input.target,
+      current: input.current,
+      sheetId: input.sheetId,
+      refStart: input.selectionStart,
+      refLength: input.selectionEnd - input.selectionStart,
+    },
+  }),
 };
 
 function values(overrides: Partial<ReturnType<typeof createDefaultConditionalFormatRuleFormValues>> = {}) {
@@ -32,6 +80,7 @@ function values(overrides: Partial<ReturnType<typeof createDefaultConditionalFor
 function derive(overrides: Partial<ReturnType<typeof createDefaultConditionalFormatRuleFormValues>> = {}) {
   return deriveConditionalFormatRuleFormState({
     editingRegularFormat: undefined,
+    formulaInput: conditionalFormatSession,
     parsedRanges: [range],
     values: values(overrides),
   });
@@ -57,6 +106,7 @@ function actionHarness(initial: ConditionalFormatRuleDraftValues = values()) {
   return {
     get api() {
       return createConditionalFormatRuleFormActions({
+        formulaInput: conditionalFormatSession,
         setValues,
         values: current,
       });
@@ -189,6 +239,7 @@ describe("conditional format rule form hydration", () => {
         condition: { type: "cellValue", operator: "between", value: 1, value2: 5 },
         format: { bgColor: "#ffeeee", bold: true },
       }),
+      sessionBridge: conditionalFormatSession,
     });
     const text = hydrateConditionalFormatRuleForm({
       fallbackDateValue: "2026-04-28",
@@ -197,6 +248,7 @@ describe("conditional format rule form hydration", () => {
         condition: { type: "text", operator: "contains", value: "late" },
         format: { textColor: "#990000" },
       }),
+      sessionBridge: conditionalFormatSession,
     });
 
     expect(cellValue).toMatchObject({
@@ -228,6 +280,7 @@ describe("conditional format rule form hydration", () => {
         },
         format: {},
       }),
+      sessionBridge: conditionalFormatSession,
     });
     const dataBar = hydrateConditionalFormatRuleForm({
       fallbackDateValue: "2026-04-28",
@@ -244,6 +297,7 @@ describe("conditional format rule form hydration", () => {
         },
         format: {},
       }),
+      sessionBridge: conditionalFormatSession,
     });
     const formula = hydrateConditionalFormatRuleForm({
       fallbackDateValue: "2026-04-28",
@@ -252,6 +306,7 @@ describe("conditional format rule form hydration", () => {
         condition: { type: "formula", formula: "=A1>0" },
         format: { bgColor: "#abcdef" },
       }),
+      sessionBridge: conditionalFormatSession,
     });
     const date = hydrateConditionalFormatRuleForm({
       fallbackDateValue: "2026-04-28",
@@ -260,6 +315,7 @@ describe("conditional format rule form hydration", () => {
         condition: { type: "date", operator: "dateIs", value: buildDateSerial(2026, 4, 30) },
         format: { bgColor: "#abcdef" },
       }),
+      sessionBridge: conditionalFormatSession,
     });
 
     expect(colorScale).toMatchObject({
@@ -297,6 +353,7 @@ describe("conditional format rule draft building", () => {
     const draft = buildConditionalFormatRuleDraft({
       canApply: true,
       editingRegularFormat: { italic: false, bgColor: "#old" },
+      formulaInput: conditionalFormatSession,
       parsedRanges: [range],
       values: values({
         operator: "greaterThan",
@@ -326,6 +383,7 @@ describe("conditional format rule draft building", () => {
     const colorScale = buildConditionalFormatRuleDraft({
       canApply: true,
       editingRegularFormat: undefined,
+      formulaInput: conditionalFormatSession,
       parsedRanges: [range],
       values: values({
         operator: "colorScale",
@@ -343,6 +401,7 @@ describe("conditional format rule draft building", () => {
     const dataBar = buildConditionalFormatRuleDraft({
       canApply: true,
       editingRegularFormat: undefined,
+      formulaInput: conditionalFormatSession,
       parsedRanges: [range],
       values: values({
         operator: "dataBar",

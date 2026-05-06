@@ -1,10 +1,18 @@
 import { useMemo } from "react";
+import {
+  createGridCellReadContext,
+  getGridCellReadModel,
+} from "../store/grid-read-model";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import type { GridResizeAxis } from "./grid-resize-types";
 
 export function useGridResizeStoreBridge() {
   return useMemo(
     () => ({
+      cellReader: {
+        createReadContext: createGridCellReadContext,
+        getCellReadModel: getGridCellReadModel,
+      },
       getActiveSheetId: (): string => useSpreadsheetStore.getState().activeSheetId,
       getActiveSheetRowHeights: (sheetId: string): Record<number, number> | null => {
         const state = useSpreadsheetStore.getState();

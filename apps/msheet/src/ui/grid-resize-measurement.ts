@@ -1,12 +1,11 @@
 import {
-  createGridCellReadContext,
-  getGridCellReadModel,
-} from "../store/grid-read-model";
-import {
   DEFAULT_COL_WIDTH,
   DEFAULT_ROW_HEIGHT,
   type CellData,
   type CellDisplayResolver,
+  type CellReadContext,
+  type CellReadModel,
+  type CellReadOptions,
   type CellWrapStyle,
 } from "./spreadsheet-ui-session";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
@@ -42,9 +41,19 @@ interface MeasureCellTextOptions {
   wrapStyle?: CellWrapStyle;
 }
 
+export interface GridResizeCellReader {
+  createReadContext: () => CellReadContext;
+  getCellReadModel: (
+    row: number,
+    col: number,
+    options?: CellReadOptions,
+  ) => CellReadModel;
+}
+
 interface GetGridAutoFitSizeOptions {
   axis: GridResizeAxis;
   index: number;
+  cellReader: GridResizeCellReader;
   layout: GridLayoutMetrics;
   rows: number;
   cols: number;
@@ -54,6 +63,7 @@ interface GetGridAutoFitSizeOptions {
 
 interface RecomputeAutoExpandedRowHeightsOptions {
   sheetId: string;
+  cellReader: GridResizeCellReader;
   layout: GridLayoutMetrics;
   rows: number;
   cols: number;
@@ -63,8 +73,14 @@ interface RecomputeAutoExpandedRowHeightsOptions {
   setRowHeight: (row: number, height: number) => void;
 }
 
-function getRenderedCellWidth(layout: GridLayoutMetrics, row: number, col: number): number {
-  const bounds = getGridCellReadModel(row, col).bounds;
+function getRenderedCellWidth(
+  cellReader: GridResizeCellReader,
+  layout: GridLayoutMetrics,
+  row: number,
+  col: number,
+  context: CellReadContext,
+): number {
+  const bounds = cellReader.getCellReadModel(row, col, { context }).bounds;
   const left = layout.columnBoundaries[bounds.topLeft.col] ?? 0;
   const right = layout.columnBoundaries[bounds.bottomRight.col + 1] ?? left + DEFAULT_COL_WIDTH;
   return Math.max(0, right - left);
@@ -140,6 +156,7 @@ function measureCellTextSize(
 export function getGridAutoFitSize({
   axis,
   index,
+  cellReader,
   layout,
   rows,
   cols,
@@ -150,7 +167,7 @@ export function getGridAutoFitSize({
     return axis === "column" ? DEFAULT_COL_WIDTH : DEFAULT_ROW_HEIGHT;
   }
 
-  const readContext = createGridCellReadContext();
+  const readContext = cellReader.createReadContext();
   const fallback = axis === "column" ? DEFAULT_COL_WIDTH : DEFAULT_ROW_HEIGHT;
   const limit = axis === "column" ? rows : cols;
   let maxSize = axis === "column" ? MIN_COL_WIDTH : fallback;
@@ -159,7 +176,7 @@ export function getGridAutoFitSize({
   for (let offset = 0; offset < limit; offset++) {
     const row = axis === "column" ? offset : index;
     const col = axis === "column" ? index : offset;
-    const model = getGridCellReadModel(row, col, { context: readContext });
+    const model = cellReader.getCellReadModel(row, col, { context: readContext });
 
     if (model.isCovered) continue;
 
@@ -175,7 +192,13 @@ export function getGridAutoFitSize({
     const wrapStyle = getCellWrapStyle(cell);
     const availableTextWidth = Math.max(
       0,
-      getRenderedCellWidth(layout, model.anchor.row, model.anchor.col) - (CELL_PADDING_X * 2),
+      getRenderedCellWidth(
+        cellReader,
+        layout,
+        model.anchor.row,
+        model.anchor.col,
+        readContext,
+      ) - (CELL_PADDING_X * 2),
     );
     const naturalSize = measureCellTextSize(cell, text, axis === "column"
       ? { wrapStyle: "overflow" }
@@ -191,6 +214,7 @@ export function getGridAutoFitSize({
 
 export function recomputeAutoExpandedRowHeights({
   sheetId,
+  cellReader,
   layout,
   rows,
   cols,
@@ -199,7 +223,7 @@ export function recomputeAutoExpandedRowHeights({
   resolveMeasuredDisplay,
   setRowHeight,
 }: RecomputeAutoExpandedRowHeightsOptions): void {
-  const readContext = createGridCellReadContext();
+  const readContext = cellReader.createReadContext();
 
   for (let row = 0; row < rows; row++) {
     const key = createAutoExpandedRowKey(sheetId, row);
@@ -211,7 +235,7 @@ export function recomputeAutoExpandedRowHeights({
     let nextHeight = baseHeight;
 
     for (let col = 0; col < cols; col++) {
-      const model = getGridCellReadModel(row, col, { context: readContext });
+      const model = cellReader.getCellReadModel(row, col, { context: readContext });
       if (model.isCovered) continue;
       if (model.bounds.bottomRight.row > model.bounds.topLeft.row) continue;
 
@@ -234,7 +258,13 @@ export function recomputeAutoExpandedRowHeights({
 
       const availableTextWidth = Math.max(
         0,
-        getRenderedCellWidth(layout, model.anchor.row, model.anchor.col) - (CELL_PADDING_X * 2),
+        getRenderedCellWidth(
+          cellReader,
+          layout,
+          model.anchor.row,
+          model.anchor.col,
+          readContext,
+        ) - (CELL_PADDING_X * 2),
       );
       const measuredSize = measureCellTextSize(cell, text, {
         availableTextWidth,

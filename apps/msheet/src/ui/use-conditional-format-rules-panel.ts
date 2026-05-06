@@ -1,8 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ConditionalFormatRule, SelectionRange } from "./spreadsheet-ui-session";
-import {
-  conditionalFormatRulesIntersectRanges,
-} from "../store/conditional-format-helpers";
 import type { ConditionalFormatRuleScope } from "./conditional-format-rules-list";
 import type { ConditionalFormatSelectionStoreBridge } from "./use-conditional-format-selection-store-bridge";
 import { useUiStrings } from "./ui-i18n";
@@ -12,6 +9,10 @@ interface UseConditionalFormatRulesPanelArgs {
   clearAllConditionalFormatRules: () => boolean;
   clearSelectedConditionalFormatRules: () => void;
   onClearAllRulesCleared: () => void;
+  rulesIntersectRanges: (
+    rules: ConditionalFormatRule[],
+    ranges: SelectionRange[],
+  ) => boolean;
   selectionStore: ConditionalFormatSelectionStoreBridge;
 }
 
@@ -20,6 +21,7 @@ export function useConditionalFormatRulesPanel({
   clearAllConditionalFormatRules,
   clearSelectedConditionalFormatRules,
   onClearAllRulesCleared,
+  rulesIntersectRanges,
   selectionStore,
 }: UseConditionalFormatRulesPanelArgs) {
   const { t } = useUiStrings();
@@ -39,8 +41,8 @@ export function useConditionalFormatRulesPanel({
   const visibleRules = useMemo(
     () => (ruleScope === "worksheet"
       ? allRules
-      : allRules.filter((rule) => conditionalFormatRulesIntersectRanges([rule], ruleScopeSelectionRanges))),
-    [allRules, ruleScope, ruleScopeSelectionRanges],
+      : allRules.filter((rule) => rulesIntersectRanges([rule], ruleScopeSelectionRanges))),
+    [allRules, ruleScope, ruleScopeSelectionRanges, rulesIntersectRanges],
   );
 
   useEffect(() => {

@@ -1,4 +1,5 @@
 import type { ConditionalFormatCondition } from "./spreadsheet-ui-session";
+import type { ConditionalFormatFormulaInputService } from "./conditional-format-session-bridge";
 import {
   isCellValueOperator,
   isDateOperator,
@@ -22,6 +23,7 @@ import type { ConditionalFormatRuleDraftValues } from "./conditional-format-rule
 
 export function buildConditionalFormatRuleCondition(
   values: ConditionalFormatRuleDraftValues,
+  formulaInput: ConditionalFormatFormulaInputService,
 ): ConditionalFormatCondition | null {
   const {
     dateValue,
@@ -35,10 +37,10 @@ export function buildConditionalFormatRuleCondition(
   } = values;
 
   if (isCellValueOperator(operator)) {
-    const value = buildNumberOperand(threshold);
+    const value = buildNumberOperand(threshold, formulaInput);
     if (value === null) return null;
     if (isTwoValueOperator(operator)) {
-      const value2 = buildNumberOperand(threshold2);
+      const value2 = buildNumberOperand(threshold2, formulaInput);
       if (value2 === null) return null;
       return {
         type: "cellValue",
@@ -57,7 +59,7 @@ export function buildConditionalFormatRuleCondition(
 
   const textOperator = mapTextConditionOption(operator);
   if (textOperator) {
-    const value = buildTextOperand(textValue);
+    const value = buildTextOperand(textValue, formulaInput);
     if (value === null) return null;
     return {
       type: "text",
@@ -98,9 +100,9 @@ export function buildConditionalFormatRuleCondition(
         operator: "unique",
       };
     case "colorScale":
-      return buildColorScaleCondition(values);
+      return buildColorScaleCondition(values, formulaInput);
     case "dataBar":
-      return buildDataBarCondition(values);
+      return buildDataBarCondition(values, formulaInput);
     case "topRankedValues":
     case "bottomRankedValues":
       return {
@@ -121,7 +123,7 @@ export function buildConditionalFormatRuleCondition(
       };
     case "customFormula":
     {
-      const formula = normalizeConditionalFormulaInputForUi(formulaValue);
+      const formula = normalizeConditionalFormulaInputForUi(formulaValue, formulaInput);
       if (!formula) return null;
       return {
         type: "formula",
@@ -139,7 +141,7 @@ export function buildConditionalFormatRuleCondition(
         operator,
       };
     }
-    const value = buildDateOperand(dateValue);
+    const value = buildDateOperand(dateValue, formulaInput);
     if (value === null) return null;
     return {
       type: "date",

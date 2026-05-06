@@ -3,6 +3,7 @@ import type {
   ConditionalFormatCondition,
   ConditionalFormatDataBarStop,
 } from "./spreadsheet-ui-session";
+import type { ConditionalFormatFormulaInputService } from "./conditional-format-session-bridge";
 import {
   DEFAULT_DATA_BAR_AXIS_COLOR,
   DEFAULT_DATA_BAR_NEGATIVE_COLOR,
@@ -24,6 +25,7 @@ type ConditionalFormatDataBarCondition = Extract<
 function buildColorScaleStop(
   stopType: ColorScaleStopType,
   value: string,
+  formulaInput: ConditionalFormatFormulaInputService,
 ): ConditionalFormatColorScaleStop | null {
   switch (stopType) {
     case "min":
@@ -43,7 +45,7 @@ function buildColorScaleStop(
         : null;
     }
     case "formula": {
-      const formula = buildFormulaOperand(value);
+      const formula = buildFormulaOperand(value, formulaInput);
       return formula ? { type: "formula", value: formula } : null;
     }
   }
@@ -52,14 +54,16 @@ function buildColorScaleStop(
 function buildDataBarStop(
   stopType: ColorScaleStopType,
   value: string,
+  formulaInput: ConditionalFormatFormulaInputService,
 ): ConditionalFormatDataBarStop | null {
   if (stopType === "mid") return null;
-  const stop = buildColorScaleStop(stopType, value);
+  const stop = buildColorScaleStop(stopType, value, formulaInput);
   return stop && stop.type !== "mid" ? stop : null;
 }
 
 export function buildColorScaleCondition(
   values: ConditionalFormatRuleDraftValues,
+  formulaInput: ConditionalFormatFormulaInputService,
 ): ConditionalFormatColorScaleCondition | null {
   const {
     colorScaleStops,
@@ -73,9 +77,11 @@ export function buildColorScaleCondition(
     minStopType,
     minStopValue,
   } = values;
-  const min = buildColorScaleStop(minStopType, minStopValue);
-  const mid = colorScaleStops === "3" ? buildColorScaleStop(midStopType, midStopValue) : null;
-  const max = buildColorScaleStop(maxStopType, maxStopValue);
+  const min = buildColorScaleStop(minStopType, minStopValue, formulaInput);
+  const mid = colorScaleStops === "3"
+    ? buildColorScaleStop(midStopType, midStopValue, formulaInput)
+    : null;
+  const max = buildColorScaleStop(maxStopType, maxStopValue, formulaInput);
   if (!min || !max || (colorScaleStops === "3" && !mid)) return null;
   return {
     type: "colorScale",
@@ -90,6 +96,7 @@ export function buildColorScaleCondition(
 
 export function buildDataBarCondition(
   values: ConditionalFormatRuleDraftValues,
+  formulaInput: ConditionalFormatFormulaInputService,
 ): ConditionalFormatDataBarCondition | null {
   const {
     dataBarAxisColor,
@@ -101,8 +108,8 @@ export function buildDataBarCondition(
     minStopType,
     minStopValue,
   } = values;
-  const min = buildDataBarStop(minStopType, minStopValue);
-  const max = buildDataBarStop(maxStopType, maxStopValue);
+  const min = buildDataBarStop(minStopType, minStopValue, formulaInput);
+  const max = buildDataBarStop(maxStopType, maxStopValue, formulaInput);
   if (!min || !max) return null;
   return {
     type: "dataBar",

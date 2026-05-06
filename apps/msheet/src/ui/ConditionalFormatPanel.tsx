@@ -9,6 +9,7 @@ import { useConditionalFormatRuleEditor } from "./use-conditional-format-rule-ed
 import { useConditionalFormatRuleForm } from "./use-conditional-format-rule-form";
 import { useConditionalFormatRuleOptions } from "./use-conditional-format-rule-options";
 import { useConditionalFormatRulesPanel } from "./use-conditional-format-rules-panel";
+import { useConditionalFormatSessionStoreBridge } from "./use-conditional-format-session-store-bridge";
 import { useConditionalFormatSelectionStoreBridge } from "./use-conditional-format-selection-store-bridge";
 
 interface ConditionalFormatPanelProps {
@@ -18,6 +19,7 @@ interface ConditionalFormatPanelProps {
 export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps) {
   const { t } = useUiStrings();
   const panelModelStore = useConditionalFormatPanelModelStoreBridge();
+  const conditionalFormatSession = useConditionalFormatSessionStoreBridge();
   const ruleCommandStore = useConditionalFormatRuleCommandStoreBridge();
   const referenceStore = useConditionalFormatReferenceStoreBridge();
   const {
@@ -39,6 +41,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const selectionStore = useConditionalFormatSelectionStoreBridge(rangeSeparator);
   const ruleForm = useConditionalFormatRuleForm({
     allRules,
+    conditionalFormatSession,
     getCurrentSelectionRangeText: selectionStore.getCurrentSelectionRangeText,
     rangeSeparator,
   });
@@ -49,6 +52,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     getRuleSummary,
     resolveRuleFamilyOperator,
   } = useConditionalFormatRuleOptions({
+    conditionalFormatSession,
     dateOrderPreference: formatSettings.dateOrderPreference,
     locale: formatSettings.locale,
     operator,
@@ -73,6 +77,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     clearAllConditionalFormatRules,
     clearSelectedConditionalFormatRules,
     onClearAllRulesCleared: closeForm,
+    rulesIntersectRanges: conditionalFormatSession.rulesIntersectRanges,
     selectionStore,
   });
   const {
@@ -83,6 +88,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     referenceInputClass,
     registerReferenceInput,
   } = useConditionalFormatReferenceEditing({
+    conditionalFormatSession,
     formMode: ruleForm.formMode,
     getActiveSheetId: selectionStore.getActiveSheetId,
     getCurrentSelectionRanges: selectionStore.getCurrentSelectionRanges,
@@ -143,10 +149,10 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
           visibleRules={visibleRules}
           selectedRuleId={ruleForm.formMode === "edit" ? ruleForm.editingRuleId : null}
           ruleScope={ruleScope}
-          rangeSeparator={rangeSeparator}
           rulesMenuOpen={rulesMenuOpen}
           rulesMenuAvailability={rulesMenuAvailability}
           rulesMenuRef={rulesMenuRef}
+          formatRuleRanges={(rule) => conditionalFormatSession.formatRanges(rule.ranges, rangeSeparator)}
           getRuleSummary={getRuleSummary}
           onNewRule={ruleEditor.openNewForm}
           onToggleRulesMenu={toggleRulesMenu}

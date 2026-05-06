@@ -7,23 +7,18 @@ import {
 } from "react";
 import {
   type CellCoord,
+  type FormulaRef,
   type FormulaReferenceEditState,
   type SelectionRange,
 } from "./spreadsheet-ui-session";
-import {
-  formatConditionalFormatRanges,
-  formatConditionalFormulaReferenceRanges,
-  getConditionalFormatRangeHighlightRefs,
-  getConditionalFormulaHighlightRefs,
-  startConditionalFormulaReferenceEdit,
-} from "../store/conditional-format-helpers";
+import type { ConditionalFormatSessionBridge } from "./conditional-format-session-bridge";
 import {
   isFormulaOperandInput,
 } from "./conditional-format-operand-input";
 import type { ConditionalFormatReferenceTarget } from "./conditional-format-reference-target";
 import type { ConditionalFormatFormMode } from "./use-conditional-format-rule-form";
 
-type ConditionalFormatInputRefs = ReturnType<typeof getConditionalFormulaHighlightRefs>;
+type ConditionalFormatInputRefs = FormulaRef[];
 
 type SelectionRangesListener = (
   nextRanges: SelectionRange[],
@@ -31,6 +26,7 @@ type SelectionRangesListener = (
 ) => void;
 
 interface UseConditionalFormatReferenceEditingArgs {
+  conditionalFormatSession: ConditionalFormatSessionBridge;
   formMode: ConditionalFormatFormMode;
   getActiveSheetId: () => string;
   getCurrentSelectionRanges: () => SelectionRange[];
@@ -48,6 +44,7 @@ interface UseConditionalFormatReferenceEditingArgs {
 }
 
 export function useConditionalFormatReferenceEditing({
+  conditionalFormatSession,
   formMode,
   getActiveSheetId,
   getCurrentSelectionRanges,
@@ -148,7 +145,7 @@ export function useConditionalFormatReferenceEditing({
       start: currentValue.length,
       end: currentValue.length,
     };
-    const edit = startConditionalFormulaReferenceEdit({
+    const edit = conditionalFormatSession.startFormulaReferenceEdit({
       value: currentValue,
       label,
       selectionStart: storedSelection.start,
@@ -157,7 +154,8 @@ export function useConditionalFormatReferenceEditing({
       current: referenceCurrent,
       sheetId: referenceSheetId,
       activeState,
-      replaceNonFormulaValue: target !== "formulaValue" && !isFormulaOperandInput(currentValue),
+      replaceNonFormulaValue: target !== "formulaValue"
+        && !isFormulaOperandInput(currentValue, conditionalFormatSession),
     });
 
     formulaReferenceEditRef.current = {
@@ -191,12 +189,13 @@ export function useConditionalFormatReferenceEditing({
     if (!formMode || !activeReferenceTarget) return [];
 
     if (activeReferenceTarget === "applyRange") {
-      return getConditionalFormatRangeHighlightRefs(parsedRanges);
+      return conditionalFormatSession.getRangeHighlightRefs(parsedRanges);
     }
 
-    return getConditionalFormulaHighlightRefs(getReferenceTargetValue(activeReferenceTarget));
+    return conditionalFormatSession.getFormulaHighlightRefs(getReferenceTargetValue(activeReferenceTarget));
   }, [
     activeReferenceTarget,
+    conditionalFormatSession,
     formMode,
     getReferenceTargetValue,
     parsedRanges,
@@ -218,7 +217,7 @@ export function useConditionalFormatReferenceEditing({
       if (selectionCaptureBaselineRef.current === nextRanges) return;
 
       selectionCaptureBaselineRef.current = nextRanges;
-      const nextRangeText = formatConditionalFormatRanges(nextRanges, rangeSeparator);
+      const nextRangeText = conditionalFormatSession.formatRanges(nextRanges, rangeSeparator);
 
       if (activeReferenceTarget === "applyRange") {
         setRangeText(nextRangeText);
@@ -227,7 +226,7 @@ export function useConditionalFormatReferenceEditing({
 
       const referenceRange = nextRanges[0];
       if (!referenceRange) return;
-      const nextFormulaReferenceText = formatConditionalFormulaReferenceRanges(
+      const nextFormulaReferenceText = conditionalFormatSession.formatFormulaReferenceRanges(
         nextRanges,
         activeSheetId,
         rangeSeparator,

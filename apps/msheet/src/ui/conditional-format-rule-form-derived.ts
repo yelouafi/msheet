@@ -1,4 +1,5 @@
 import type { CellFormat, SelectionRange } from "./spreadsheet-ui-session";
+import type { ConditionalFormatFormulaInputService } from "./conditional-format-session-bridge";
 import {
   hasExplicitFalseTextStyle,
   hasPreservedRegularStyleOutput,
@@ -31,6 +32,7 @@ import type {
 
 interface DeriveConditionalFormatRuleFormStateArgs {
   editingRegularFormat: Partial<CellFormat> | undefined;
+  formulaInput: ConditionalFormatFormulaInputService;
   parsedRanges: SelectionRange[] | null;
   values: ConditionalFormatRuleDraftValues;
 }
@@ -43,6 +45,7 @@ interface ConditionalFormatRuleFormStateDerivation {
 
 export function deriveConditionalFormatRuleFormState({
   editingRegularFormat,
+  formulaInput,
   parsedRanges,
   values,
 }: DeriveConditionalFormatRuleFormStateArgs): ConditionalFormatRuleFormStateDerivation {
@@ -101,23 +104,23 @@ export function deriveConditionalFormatRuleFormState({
     && !hasPreservedRegularStyleOutput(editingRegularFormat);
   const rangeInvalid = parsedRanges === null;
   const thresholdInvalid = needsNumericValue
-    && !isValidNumberOperandInput(threshold);
+    && !isValidNumberOperandInput(threshold, formulaInput);
   const threshold2Invalid = needsSecondThreshold
-    && !isValidNumberOperandInput(threshold2);
+    && !isValidNumberOperandInput(threshold2, formulaInput);
   const textValueInvalid = needsTextValue
-    && !isValidTextOperandInput(textValue);
+    && !isValidTextOperandInput(textValue, formulaInput);
   const formulaValueInvalid = needsFormulaValue
-    && normalizeConditionalFormulaInputForUi(formulaValue) === null;
+    && normalizeConditionalFormulaInputForUi(formulaValue, formulaInput) === null;
   const dateValueInvalid = needsDateValue
-    && !isValidDateOperandInput(dateValue);
+    && !isValidDateOperandInput(dateValue, formulaInput);
   const rankedValueInvalid = needsRankedValue && !isValidRankedValueInput(rankedValue, rankedMode);
   const minStopInvalid = (needsColorScale || needsDataBar)
-    && !isValidColorScaleStopInput(minStopType, minStopValue);
+    && !isValidColorScaleStopInput(minStopType, minStopValue, formulaInput);
   const midStopInvalid = needsColorScale
     && colorScaleStops === "3"
-    && !isValidColorScaleStopInput(midStopType, midStopValue);
+    && !isValidColorScaleStopInput(midStopType, midStopValue, formulaInput);
   const maxStopInvalid = (needsColorScale || needsDataBar)
-    && !isValidColorScaleStopInput(maxStopType, maxStopValue);
+    && !isValidColorScaleStopInput(maxStopType, maxStopValue, formulaInput);
   const thresholdErrorVisible = shouldShowOperandError(threshold, thresholdInvalid);
   const threshold2ErrorVisible = shouldShowOperandError(threshold2, threshold2Invalid);
   const textValueErrorVisible = shouldShowOperandError(textValue, textValueInvalid);

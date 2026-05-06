@@ -70,6 +70,7 @@ export function useGridResizeAutofit({
     return getGridAutoFitSize({
       axis,
       index,
+      cellReader: resizeStore.cellReader,
       layout,
       rows,
       cols,
@@ -101,6 +102,7 @@ export function useGridResizeAutofit({
 
     recomputeAutoExpandedRowHeightsForSheet({
       sheetId,
+      cellReader: resizeStore.cellReader,
       layout,
       rows,
       cols,

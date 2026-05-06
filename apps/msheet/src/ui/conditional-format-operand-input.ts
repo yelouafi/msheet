@@ -5,12 +5,7 @@ import {
   type ConditionalFormatNumberOperand,
   type ConditionalFormatTextOperand,
 } from "./spreadsheet-ui-session";
-import {
-  isConditionalFormulaOperandInput,
-  isValidConditionalFormulaOperandInput,
-  localizeConditionalFormulaForUi as localizeConditionalFormulaForUiFromSession,
-  normalizeConditionalFormulaInputForUi as normalizeConditionalFormulaInputForUiFromSession,
-} from "../store/conditional-format-helpers";
+import type { ConditionalFormatFormulaInputService } from "./conditional-format-session-bridge";
 
 function padDatePart(value: number): string {
   return String(value).padStart(2, "0");
@@ -48,33 +43,51 @@ export function isFormulaOperand(operand: unknown): operand is ConditionalFormat
   );
 }
 
-export function isFormulaOperandInput(value: string): boolean {
-  return isConditionalFormulaOperandInput(value);
+export function isFormulaOperandInput(
+  value: string,
+  formulaInput: ConditionalFormatFormulaInputService,
+): boolean {
+  return formulaInput.isFormulaOperandInput(value);
 }
 
-export function normalizeConditionalFormulaInputForUi(value: string): string | null {
-  return normalizeConditionalFormulaInputForUiFromSession(value);
+export function normalizeConditionalFormulaInputForUi(
+  value: string,
+  formulaInput: ConditionalFormatFormulaInputService,
+): string | null {
+  return formulaInput.normalizeFormulaInputForUi(value);
 }
 
-export function isValidFormulaOperandInput(value: string): boolean {
-  return isValidConditionalFormulaOperandInput(value);
+export function isValidFormulaOperandInput(
+  value: string,
+  formulaInput: ConditionalFormatFormulaInputService,
+): boolean {
+  return formulaInput.isValidFormulaOperandInput(value);
 }
 
-export function isValidNumberOperandInput(value: string): boolean {
+export function isValidNumberOperandInput(
+  value: string,
+  formulaInput: ConditionalFormatFormulaInputService,
+): boolean {
   const trimmed = value.trim();
-  if (isFormulaOperandInput(trimmed)) return isValidFormulaOperandInput(trimmed);
+  if (isFormulaOperandInput(trimmed, formulaInput)) return isValidFormulaOperandInput(trimmed, formulaInput);
   return trimmed.length > 0 && Number.isFinite(Number(trimmed));
 }
 
-export function isValidTextOperandInput(value: string): boolean {
+export function isValidTextOperandInput(
+  value: string,
+  formulaInput: ConditionalFormatFormulaInputService,
+): boolean {
   const trimmed = value.trim();
-  if (isFormulaOperandInput(trimmed)) return isValidFormulaOperandInput(trimmed);
+  if (isFormulaOperandInput(trimmed, formulaInput)) return isValidFormulaOperandInput(trimmed, formulaInput);
   return trimmed.length > 0;
 }
 
-export function isValidDateOperandInput(value: string): boolean {
+export function isValidDateOperandInput(
+  value: string,
+  formulaInput: ConditionalFormatFormulaInputService,
+): boolean {
   const trimmed = value.trim();
-  if (isFormulaOperandInput(trimmed)) return isValidFormulaOperandInput(trimmed);
+  if (isFormulaOperandInput(trimmed, formulaInput)) return isValidFormulaOperandInput(trimmed, formulaInput);
   return parseDateInputValue(trimmed) !== null;
 }
 
@@ -91,30 +104,36 @@ export function shouldShowOperandError(value: string, invalid: boolean): boolean
   return invalid && trimmed.length > 0 && trimmed !== "=" && trimmed !== "+";
 }
 
-export function localizeConditionalFormulaForUi(formula: string): string {
-  return localizeConditionalFormulaForUiFromSession(formula);
+export function localizeConditionalFormulaForUi(
+  formula: string,
+  formulaInput: ConditionalFormatFormulaInputService,
+): string {
+  return formulaInput.localizeFormulaForUi(formula);
 }
 
 export function formatNumberOperandForInput(
   operand: ConditionalFormatNumberOperand,
+  formulaInput: ConditionalFormatFormulaInputService,
 ): string {
   return isFormulaOperand(operand)
-    ? localizeConditionalFormulaForUi(operand.formula)
+    ? localizeConditionalFormulaForUi(operand.formula, formulaInput)
     : String(operand);
 }
 
 export function formatTextOperandForInput(
   operand: ConditionalFormatTextOperand,
+  formulaInput: ConditionalFormatFormulaInputService,
 ): string {
   return isFormulaOperand(operand)
-    ? localizeConditionalFormulaForUi(operand.formula)
+    ? localizeConditionalFormulaForUi(operand.formula, formulaInput)
     : operand;
 }
 
 export function formatDateOperandForInput(
   operand: ConditionalFormatNumberOperand,
+  formulaInput: ConditionalFormatFormulaInputService,
 ): string {
   return isFormulaOperand(operand)
-    ? localizeConditionalFormulaForUi(operand.formula)
+    ? localizeConditionalFormulaForUi(operand.formula, formulaInput)
     : dateInputValueFromSerial(operand);
 }

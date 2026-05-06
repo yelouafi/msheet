@@ -1,4 +1,5 @@
 import type { ConditionalFormatRule } from "./spreadsheet-ui-session";
+import type { ConditionalFormatSessionBridge } from "./conditional-format-session-bridge";
 import {
   DEFAULT_COLOR_SCALE_MID_COLOR,
   DEFAULT_DATA_BAR_AXIS_COLOR,
@@ -15,7 +16,6 @@ import {
 import {
   mapTextOperatorToConditionOption,
 } from "./conditional-format-rule-options";
-import { formatRuleRanges } from "./conditional-format-rule-ranges";
 import type { ConditionalFormatRuleDraftValues } from "./conditional-format-rule-draft";
 import { createDefaultConditionalFormatRuleFormValues } from "./conditional-format-rule-form-state";
 
@@ -23,12 +23,14 @@ interface HydrateConditionalFormatRuleFormArgs {
   fallbackDateValue: string;
   rangeSeparator: string;
   rule: ConditionalFormatRule;
+  sessionBridge: ConditionalFormatSessionBridge;
 }
 
 export function hydrateConditionalFormatRuleForm({
   fallbackDateValue,
   rangeSeparator,
   rule,
+  sessionBridge,
 }: HydrateConditionalFormatRuleFormArgs): ConditionalFormatRuleDraftValues {
   const regularFormat = rule.condition.type !== "colorScale"
     && rule.condition.type !== "dataBar"
@@ -37,7 +39,7 @@ export function hydrateConditionalFormatRuleForm({
   const values: ConditionalFormatRuleDraftValues = {
     ...createDefaultConditionalFormatRuleFormValues({
       dateValue: fallbackDateValue,
-      rangeText: formatRuleRanges(rule, rangeSeparator),
+      rangeText: sessionBridge.formatRanges(rule.ranges, rangeSeparator),
     }),
     fillColor: rule.format.bgColor,
     displayFormat: regularFormat?.displayFormat,
@@ -57,14 +59,14 @@ export function hydrateConditionalFormatRuleForm({
   switch (rule.condition.type) {
     case "cellValue":
       values.operator = rule.condition.operator;
-      values.threshold = formatNumberOperandForInput(rule.condition.value);
+      values.threshold = formatNumberOperandForInput(rule.condition.value, sessionBridge);
       if (rule.condition.operator === "between" || rule.condition.operator === "notBetween") {
-        values.threshold2 = formatNumberOperandForInput(rule.condition.value2);
+        values.threshold2 = formatNumberOperandForInput(rule.condition.value2, sessionBridge);
       }
       break;
     case "text":
       values.operator = mapTextOperatorToConditionOption(rule.condition.operator);
-      values.textValue = formatTextOperandForInput(rule.condition.value);
+      values.textValue = formatTextOperandForInput(rule.condition.value, sessionBridge);
       break;
     case "blank":
       values.operator = rule.condition.operator;
@@ -82,11 +84,11 @@ export function hydrateConditionalFormatRuleForm({
       values.maxColor = rule.condition.maxColor;
       values.colorScaleStops = rule.condition.midColor ? "3" : "2";
       values.minStopType = getColorScaleStopType(rule.condition.min, "min");
-      values.minStopValue = formatColorScaleStopValue(rule.condition.min);
+      values.minStopValue = formatColorScaleStopValue(rule.condition.min, sessionBridge);
       values.midStopType = getColorScaleStopType(rule.condition.mid, "mid");
-      values.midStopValue = formatColorScaleStopValue(rule.condition.mid);
+      values.midStopValue = formatColorScaleStopValue(rule.condition.mid, sessionBridge);
       values.maxStopType = getColorScaleStopType(rule.condition.max, "max");
-      values.maxStopValue = formatColorScaleStopValue(rule.condition.max);
+      values.maxStopValue = formatColorScaleStopValue(rule.condition.max, sessionBridge);
       break;
     case "dataBar":
       values.operator = "dataBar";
@@ -95,9 +97,9 @@ export function hydrateConditionalFormatRuleForm({
       values.dataBarAxisColor = rule.condition.axisColor ?? DEFAULT_DATA_BAR_AXIS_COLOR;
       values.dataBarShowValue = rule.condition.showValue !== false;
       values.minStopType = getColorScaleStopType(rule.condition.min, "min");
-      values.minStopValue = formatColorScaleStopValue(rule.condition.min);
+      values.minStopValue = formatColorScaleStopValue(rule.condition.min, sessionBridge);
       values.maxStopType = getColorScaleStopType(rule.condition.max, "max");
-      values.maxStopValue = formatColorScaleStopValue(rule.condition.max);
+      values.maxStopValue = formatColorScaleStopValue(rule.condition.max, sessionBridge);
       break;
     case "rankedValues":
       values.operator = rule.condition.direction === "top" ? "topRankedValues" : "bottomRankedValues";
@@ -109,12 +111,12 @@ export function hydrateConditionalFormatRuleForm({
       break;
     case "formula":
       values.operator = "customFormula";
-      values.formulaValue = localizeConditionalFormulaForUi(rule.condition.formula);
+      values.formulaValue = localizeConditionalFormulaForUi(rule.condition.formula, sessionBridge);
       break;
     case "date":
       values.operator = rule.condition.operator;
       values.dateValue = "value" in rule.condition
-        ? formatDateOperandForInput(rule.condition.value)
+        ? formatDateOperandForInput(rule.condition.value, sessionBridge)
         : fallbackDateValue;
       break;
   }

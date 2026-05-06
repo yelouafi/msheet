@@ -1,7 +1,6 @@
 import type { RefObject } from "react";
 import type { ConditionalFormatRule } from "./spreadsheet-ui-session";
 import { ConditionalFormatRuleListItem } from "./conditional-format-rule-list-item";
-import { formatRuleRanges } from "./conditional-format-rule-ranges";
 import { ConditionalFormatRulesActionsMenu } from "./conditional-format-rules-actions-menu";
 import { useUiStrings } from "./ui-i18n";
 
@@ -12,13 +11,13 @@ interface ConditionalFormatRulesListProps {
   visibleRules: ConditionalFormatRule[];
   selectedRuleId: string | null;
   ruleScope: ConditionalFormatRuleScope;
-  rangeSeparator: string;
   rulesMenuOpen: boolean;
   rulesMenuAvailability: {
     clearSelected: boolean;
     clearAll: boolean;
   };
   rulesMenuRef: RefObject<HTMLDivElement | null>;
+  formatRuleRanges: (rule: ConditionalFormatRule) => string;
   getRuleSummary: (rule: ConditionalFormatRule) => string;
   onNewRule: () => void;
   onToggleRulesMenu: () => void;
@@ -36,10 +35,10 @@ export function ConditionalFormatRulesList({
   visibleRules,
   selectedRuleId,
   ruleScope,
-  rangeSeparator,
   rulesMenuOpen,
   rulesMenuAvailability,
   rulesMenuRef,
+  formatRuleRanges,
   getRuleSummary,
   onNewRule,
   onToggleRulesMenu,
@@ -93,7 +92,7 @@ export function ConditionalFormatRulesList({
           {visibleRules.map((rule) => {
             const summary = getRuleSummary(rule);
             const rangeLabel = t("conditionalFormat.rangeLabel", {
-              range: formatRuleRanges(rule, rangeSeparator),
+              range: formatRuleRanges(rule),
             });
             const ruleIndex = allRules.findIndex((candidate) => candidate.id === rule.id);
             const selected = selectedRuleId === rule.id;

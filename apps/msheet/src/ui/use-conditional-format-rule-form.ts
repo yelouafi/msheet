@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { type ConditionalFormatRule } from "./spreadsheet-ui-session";
-import { parseConditionalFormatRangeText } from "../store/conditional-format-helpers";
+import type { ConditionalFormatSessionBridge } from "./conditional-format-session-bridge";
 import { dateInputValueFromDate } from "./conditional-format-operand-input";
 import {
   buildConditionalFormatRuleDraft,
@@ -17,12 +17,14 @@ type ConditionalFormatRuleFormFieldValues = ConditionalFormatRuleDraftValues;
 
 interface UseConditionalFormatRuleFormOptions {
   allRules: ConditionalFormatRule[];
+  conditionalFormatSession: ConditionalFormatSessionBridge;
   getCurrentSelectionRangeText: () => string;
   rangeSeparator: string;
 }
 
 export function useConditionalFormatRuleForm({
   allRules,
+  conditionalFormatSession,
   getCurrentSelectionRangeText,
   rangeSeparator,
 }: UseConditionalFormatRuleFormOptions) {
@@ -50,8 +52,8 @@ export function useConditionalFormatRuleForm({
     ? allRules.find((rule) => rule.id === editingRuleId)
     : null;
   const parsedRanges = useMemo(
-    () => parseConditionalFormatRangeText(rangeText, rangeSeparator),
-    [rangeSeparator, rangeText],
+    () => conditionalFormatSession.parseRangeText(rangeText, rangeSeparator),
+    [conditionalFormatSession, rangeSeparator, rangeText],
   );
   const editingRegularFormat = formMode === "edit"
     && editingRule
@@ -65,6 +67,7 @@ export function useConditionalFormatRuleForm({
     validation: formFieldValidation,
   } = deriveConditionalFormatRuleFormState({
     editingRegularFormat,
+    formulaInput: conditionalFormatSession,
     parsedRanges,
     values: formFieldValues,
   });
@@ -107,6 +110,7 @@ export function useConditionalFormatRuleForm({
     setOperator,
     setReferenceTargetValue,
   } = createConditionalFormatRuleFormActions({
+    formulaInput: conditionalFormatSession,
     setValues: setFormFieldValues,
     values: formFieldValues,
   });
@@ -126,11 +130,13 @@ export function useConditionalFormatRuleForm({
       fallbackDateValue: dateInputValueFromDate(new Date()),
       rangeSeparator,
       rule,
+      sessionBridge: conditionalFormatSession,
     }));
   };
   const buildRuleDraft = () => buildConditionalFormatRuleDraft({
     canApply,
     editingRegularFormat,
+    formulaInput: conditionalFormatSession,
     parsedRanges,
     values: formFieldValues,
   });

@@ -1,4 +1,5 @@
 import type { ConditionalFormatColorScaleStop } from "./spreadsheet-ui-session";
+import type { ConditionalFormatFormulaInputService } from "./conditional-format-session-bridge";
 import {
   isValidFormulaOperandInput,
   localizeConditionalFormulaForUi,
@@ -46,6 +47,7 @@ export function getColorScaleStopType(
 
 export function formatColorScaleStopValue(
   stop: ConditionalFormatColorScaleStop | undefined,
+  formulaInput: ConditionalFormatFormulaInputService,
 ): string {
   if (!stop) return "";
   switch (stop.type) {
@@ -58,7 +60,7 @@ export function formatColorScaleStopValue(
     case "percentile":
       return String(stop.value);
     case "formula":
-      return localizeConditionalFormulaForUi(stop.value.formula);
+      return localizeConditionalFormulaForUi(stop.value.formula, formulaInput);
   }
 }
 
@@ -72,6 +74,7 @@ export function colorScaleStopNeedsValue(stopType: ColorScaleStopType): boolean 
 export function isValidColorScaleStopInput(
   stopType: ColorScaleStopType,
   value: string,
+  formulaInput: ConditionalFormatFormulaInputService,
 ): boolean {
   const trimmed = value.trim();
   switch (stopType) {
@@ -91,6 +94,6 @@ export function isValidColorScaleStopInput(
         && numeric <= 100;
     }
     case "formula":
-      return isValidFormulaOperandInput(trimmed);
+      return isValidFormulaOperandInput(trimmed, formulaInput);
   }
 }
