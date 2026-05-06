@@ -1,24 +1,24 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useRef, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { DisplayLanguageSetting } from "./display-language";
 import { resolveDisplayLanguage } from "./display-language";
 import type { FormulaAutocompleteResult } from "./spreadsheet-ui-session";
 import { getUiMessage } from "./ui-i18n";
+import {
+  FLOATING_OVERLAY_OFFSET,
+  FLOATING_OVERLAY_VIEWPORT_PADDING,
+  getFloatingOverlayAnchorMetrics,
+  getFloatingOverlayLeft,
+  useFloatingOverlayLayout,
+  type FloatingOverlayLayout,
+  type FloatingOverlayPlacement,
+} from "./use-floating-overlay-layout";
 
 const MENU_WIDTH = 360;
-const MENU_OFFSET = 4;
 const MENU_MAX_HEIGHT = 256;
-const VIEWPORT_PADDING = 8;
 const OPTION_HEIGHT = 48;
 
-interface MenuLayout {
-  left: number;
-  top: number;
-  width: number;
-  maxHeight: number;
-}
-
-export type FormulaAutocompleteMenuPlacement = "above" | "below";
+export type FormulaAutocompleteMenuPlacement = FloatingOverlayPlacement;
 
 interface FormulaAutocompleteMenuProps {
   anchorRef: RefObject<HTMLElement | null>;
@@ -38,14 +38,12 @@ function getMenuMetrics(anchor: HTMLElement, suggestionCount: number): {
   availableBelow: number;
   availableAbove: number;
 } {
-  const rect = anchor.getBoundingClientRect();
-  const width = Math.min(MENU_WIDTH, Math.max(220, window.innerWidth - (VIEWPORT_PADDING * 2)));
+  const { availableAbove, availableBelow, rect } = getFloatingOverlayAnchorMetrics(anchor);
+  const width = Math.min(MENU_WIDTH, Math.max(220, window.innerWidth - (FLOATING_OVERLAY_VIEWPORT_PADDING * 2)));
   const contentHeight = Math.min(
     MENU_MAX_HEIGHT,
     Math.max(OPTION_HEIGHT + 8, suggestionCount * OPTION_HEIGHT + 8),
   );
-  const availableBelow = Math.max(0, window.innerHeight - rect.bottom - VIEWPORT_PADDING);
-  const availableAbove = Math.max(0, rect.top - VIEWPORT_PADDING);
 
   return {
     rect,
@@ -67,7 +65,7 @@ function computeMenuLayout(
   anchor: HTMLElement,
   suggestionCount: number,
   placement: FormulaAutocompleteMenuPlacement,
-): MenuLayout {
+): FloatingOverlayLayout {
   const {
     rect,
     width,
@@ -78,20 +76,20 @@ function computeMenuLayout(
   const renderAbove = placement === "above";
   const availableInDirection = Math.max(
     0,
-    (renderAbove ? availableAbove : availableBelow) - MENU_OFFSET,
+    (renderAbove ? availableAbove : availableBelow) - FLOATING_OVERLAY_OFFSET,
   );
   const maxHeight = Math.max(
     Math.min(contentHeight, OPTION_HEIGHT + 8),
     Math.min(MENU_MAX_HEIGHT, availableInDirection),
   );
   const menuHeight = Math.min(contentHeight, maxHeight);
-  const left = Math.min(
-    window.innerWidth - width - VIEWPORT_PADDING,
-    Math.max(VIEWPORT_PADDING, rect.left),
-  );
+  const left = getFloatingOverlayLeft(rect, width);
   const top = renderAbove
-    ? Math.max(VIEWPORT_PADDING, rect.top - menuHeight - MENU_OFFSET)
-    : Math.min(window.innerHeight - menuHeight - VIEWPORT_PADDING, rect.bottom + MENU_OFFSET);
+    ? Math.max(FLOATING_OVERLAY_VIEWPORT_PADDING, rect.top - menuHeight - FLOATING_OVERLAY_OFFSET)
+    : Math.min(
+        window.innerHeight - menuHeight - FLOATING_OVERLAY_VIEWPORT_PADDING,
+        rect.bottom + FLOATING_OVERLAY_OFFSET,
+      );
 
   return {
     left,
@@ -119,50 +117,32 @@ export function FormulaAutocompleteMenu({
   onSelect,
   onPlacementChange,
 }: FormulaAutocompleteMenuProps) {
-  const [layout, setLayout] = useState<MenuLayout | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const placementRef = useRef<FormulaAutocompleteMenuPlacement | null>(null);
-
-  useLayoutEffect(() => {
-    if (!visible || !result || typeof window === "undefined") {
-      placementRef.current = null;
-      setLayout(null);
-      onPlacementChange?.(null);
-      return;
+  const resetPlacement = useCallback(() => {
+    placementRef.current = null;
+    onPlacementChange?.(null);
+  }, [onPlacementChange]);
+  const computeLayout = useCallback((anchor: HTMLElement) => {
+    if (!result) return null;
+    if (placementRef.current === null) {
+      placementRef.current = getPreferredPlacement(anchor, result.suggestions.length);
     }
-
-    const updateLayout = () => {
-      const anchor = anchorRef.current;
-      if (!anchor) {
-        setLayout(null);
-        return;
-      }
-      if (placementRef.current === null) {
-        placementRef.current = getPreferredPlacement(anchor, result.suggestions.length);
-      }
-      onPlacementChange?.(placementRef.current);
-      setLayout(computeMenuLayout(anchor, result.suggestions.length, placementRef.current));
-    };
-
-    updateLayout();
-    window.addEventListener("resize", updateLayout);
-    window.addEventListener("scroll", updateLayout, true);
-
-    let resizeObserver: ResizeObserver | null = null;
-    if ("ResizeObserver" in window && anchorRef.current) {
-      resizeObserver = new ResizeObserver(updateLayout);
-      resizeObserver.observe(anchorRef.current);
-    }
-
-    return () => {
-      window.removeEventListener("resize", updateLayout);
-      window.removeEventListener("scroll", updateLayout, true);
-      resizeObserver?.disconnect();
-    };
-  }, [anchorRef, onPlacementChange, result, visible]);
+    onPlacementChange?.(placementRef.current);
+    return computeMenuLayout(anchor, result.suggestions.length, placementRef.current);
+  }, [onPlacementChange, result]);
+  const layout = useFloatingOverlayLayout({
+    anchorRef,
+    computeLayout,
+    enabled: visible && Boolean(result),
+    onHidden: resetPlacement,
+  });
 
   useEffect(() => {
-    if (!visible || !result) return;
+    if (!visible || !result) {
+      placementRef.current = null;
+      return;
+    }
 
     requestAnimationFrame(() => {
       const selected = menuRef.current?.querySelector<HTMLElement>('[role="option"][aria-selected="true"]');
