@@ -73,3 +73,5 @@ export function useGridResizeStoreBridge() {
     [],
   );
 }
+
+export type GridResizeStoreBridge = ReturnType<typeof useGridResizeStoreBridge>;
