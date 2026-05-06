@@ -1,0 +1,103 @@
+import { memo, useMemo, type MouseEvent as ReactMouseEvent } from "react";
+import { RowHeaderCanvas } from "./HeaderCanvas";
+import { RowHeaderCell } from "./RowHeader";
+import { ROW_HEADER_WIDTH } from "./layout/grid-constants";
+import type { GridViewportState } from "./layout/grid-viewport-state";
+import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
+import { getVisibleIndexes } from "./grid-visible-indexes";
+
+type RowResizeStartHandler = (row: number, startClientY: number, startHeight: number) => void;
+type RowSelectHandler = (row: number, shift: boolean, additive: boolean) => void;
+type RowContextMenuHandler = (row: number, event: ReactMouseEvent<HTMLDivElement>) => void;
+
+interface GridRowHeadersProps {
+  layout: GridLayoutMetrics;
+  viewport: GridViewportState;
+  visibleWindow: GridWindow;
+  onRowResizeStart: RowResizeStartHandler;
+  onRowResizeAutoFit: (row: number) => void;
+  onRowSelect: RowSelectHandler;
+  onRowContextMenu: RowContextMenuHandler;
+}
+
+export const GridRowHeaders = memo(function GridRowHeaders({
+  layout,
+  viewport,
+  visibleWindow,
+  onRowResizeStart,
+  onRowResizeAutoFit,
+  onRowSelect,
+  onRowContextMenu,
+}: GridRowHeadersProps) {
+  return (
+    <div
+      className="sticky left-0 z-10 shrink-0"
+      style={{
+        width: `${ROW_HEADER_WIDTH}px`,
+        height: `${layout.height}px`,
+      }}
+    >
+      <RowHeaderColumn
+        layout={layout}
+        viewport={viewport}
+        visibleWindow={visibleWindow}
+        onResizeStart={onRowResizeStart}
+        onResizeAutoFit={onRowResizeAutoFit}
+        onSelect={onRowSelect}
+        onContextMenu={onRowContextMenu}
+      />
+    </div>
+  );
+});
+
+const RowHeaderColumn = memo(function RowHeaderColumn({
+  layout,
+  viewport,
+  visibleWindow,
+  onResizeStart,
+  onResizeAutoFit,
+  onSelect,
+  onContextMenu,
+}: {
+  layout: GridLayoutMetrics;
+  viewport: GridViewportState;
+  visibleWindow: GridWindow;
+  onResizeStart: RowResizeStartHandler;
+  onResizeAutoFit: (row: number) => void;
+  onSelect: RowSelectHandler;
+  onContextMenu: RowContextMenuHandler;
+}) {
+  const rows = useMemo(
+    () => getVisibleIndexes(visibleWindow.rowStart, visibleWindow.rowEnd),
+    [visibleWindow.rowEnd, visibleWindow.rowStart],
+  );
+
+  return (
+    <div className="relative" style={{ width: `${ROW_HEADER_WIDTH}px`, height: `${layout.height}px` }}>
+      <RowHeaderCanvas layout={layout} viewport={viewport} visibleWindow={visibleWindow} />
+      {rows.map((row) => {
+        const top = layout.rowBoundaries[row] ?? 0;
+        const bottom = layout.rowBoundaries[row + 1] ?? top;
+        if (bottom <= top) return null;
+
+        return (
+          <div
+            key={row}
+            className="absolute left-0"
+            style={{ top: `${top}px` }}
+          >
+            <RowHeaderCell
+              row={row}
+              height={bottom - top}
+              onResizeStart={onResizeStart}
+              onResizeAutoFit={onResizeAutoFit}
+              onSelect={onSelect}
+              onContextMenu={onContextMenu}
+              canvasOnly
+            />
+          </div>
+        );
+      })}
+    </div>
+  );
+});
