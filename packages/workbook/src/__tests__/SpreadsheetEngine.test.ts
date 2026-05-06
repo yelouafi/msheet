@@ -219,6 +219,37 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(engine.resolveGoToTarget("A999", sheetId)).toEqual({ ok: false, code: "invalidReference" });
   });
 
+  it("returns current regions, used ranges, and last used cells", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "Region");
+    engine.setCellInput(sheetId, 0, 1, "Value");
+    engine.setCellInput(sheetId, 1, 0, "North");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 0, 3, "Separated");
+    engine.formatCells(sheetId, [{ row: 7, col: 4 }], { bold: true });
+
+    expect(engine.getCurrentRegion(sheetId, { row: 1, col: 1 })).toEqual({
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    });
+    expect(engine.getUsedRange(sheetId)).toEqual({
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 7, col: 4 },
+    });
+    expect(engine.getLastUsedCell(sheetId)).toEqual({ row: 7, col: 4 });
+  });
+
+  it("returns no current region or last used cell for an empty sheet", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    expect(engine.getCurrentRegion(sheetId, { row: 0, col: 0 })).toBeNull();
+    expect(engine.getUsedRange(sheetId)).toBeNull();
+    expect(engine.getLastUsedCell(sheetId)).toBeNull();
+  });
+
   it("persists and restores workbook state through the persistence adapter", () => {
     const harness = createPersistedWorkbookHarness();
     const engine = createWorkbook({ persistence: harness.persistence });

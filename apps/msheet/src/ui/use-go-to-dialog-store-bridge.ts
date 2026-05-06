@@ -14,6 +14,7 @@ export function useGoToDialogStoreBridge() {
 
   return {
     goTo: useSpreadsheetStore((state) => state.goTo),
+    goToSpecial: useSpreadsheetStore((state) => state.goToSpecial),
     namedRangeNames,
     recentTargets,
   };

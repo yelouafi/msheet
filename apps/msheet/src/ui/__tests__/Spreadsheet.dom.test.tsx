@@ -2016,6 +2016,45 @@ describe("Spreadsheet DOM interactions", () => {
     expect(useSpreadsheetStore.getState().recentGoToTargets).toEqual(["D5"]);
   });
 
+  it("supports Go To Special current region and last cell", async () => {
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Region");
+      store.setCellInput(0, 1, "Value");
+      store.setCellInput(1, 0, "North");
+      store.setCellInput(1, 1, "10");
+      store.setCellInput(6, 3, "Tail");
+      store.setActiveCell({ row: 1, col: 1 });
+    });
+
+    fireEvent.keyDown(document, { key: "F5" });
+    let dialog = within(document.body).getByRole("dialog", { name: "Go To" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Current region" }));
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().selection).toMatchObject({
+        activeCell: { row: 0, col: 0 },
+        ranges: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 1 } }],
+      });
+    });
+    expect(within(document.body).queryByRole("dialog", { name: "Go To" })).toBeNull();
+
+    fireEvent.keyDown(document, { key: "F5" });
+    dialog = within(document.body).getByRole("dialog", { name: "Go To" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Last cell" }));
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().selection).toMatchObject({
+        activeCell: { row: 6, col: 3 },
+        ranges: [{ start: { row: 6, col: 3 }, end: { row: 6, col: 3 } }],
+      });
+    });
+    expect(useSpreadsheetStore.getState().recentGoToTargets).toEqual(["D7", "A1:B2"]);
+    expect((within(container).getByTestId("active-cell-label") as HTMLInputElement).value).toBe("D7");
+  });
+
   it("supports multiline in-cell edits with Alt+Enter", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

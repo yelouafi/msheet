@@ -99,6 +99,11 @@ import {
   resolveSpreadsheetGoToTarget,
   type SpreadsheetGoToResult,
 } from "./go-to";
+import {
+  getWorksheetCurrentRegion,
+  getWorksheetLastUsedCell,
+  getWorksheetUsedRange,
+} from "./regions";
 
 export interface PersistenceAdapter {
   load(): PersistedState | null;
@@ -1757,6 +1762,22 @@ export class SpreadsheetEngine {
 
   getExpandedBounds(sheetId: string, bounds: RectBounds): RectBounds {
     return expandBoundsToMergedRegions(this.state.sheets[sheetId], normalizeBounds(bounds));
+  }
+
+  getCurrentRegion(sheetId: string, coord: CellCoord): RectBounds | null {
+    return getWorksheetCurrentRegion(
+      this.state.sheets[sheetId],
+      coord,
+      this.state.config,
+    );
+  }
+
+  getUsedRange(sheetId: string): RectBounds | null {
+    return getWorksheetUsedRange(this.state.sheets[sheetId], this.state.config);
+  }
+
+  getLastUsedCell(sheetId: string): CellCoord | null {
+    return getWorksheetLastUsedCell(this.state.sheets[sheetId], this.state.config);
   }
 
   /**

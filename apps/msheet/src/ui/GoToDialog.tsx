@@ -25,6 +25,10 @@ function errorCodeToMessageKey(code: SpreadsheetGoToErrorCode): UiMessageKey {
       return "goTo.unknownName";
     case "unknownSheet":
       return "goTo.unknownSheet";
+    case "noCurrentRegion":
+      return "goTo.noCurrentRegion";
+    case "noUsedCell":
+      return "goTo.noUsedCell";
   }
 }
 
@@ -32,6 +36,7 @@ export function GoToDialog({ onClose }: GoToDialogProps) {
   const { t } = useUiStrings();
   const {
     goTo,
+    goToSpecial,
     namedRangeNames,
     recentTargets,
   } = useGoToDialogStoreBridge();
@@ -129,6 +134,28 @@ export function GoToDialog({ onClose }: GoToDialogProps) {
               {t(errorCodeToMessageKey(errorCode))}
             </p>
           ) : null}
+
+          <div>
+            <div className="mb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500">
+              {t("goTo.special")}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-left text-[13px] text-gray-700 hover:bg-blue-50 hover:text-blue-700"
+                onClick={() => handleResult(goToSpecial("currentRegion"))}
+              >
+                {t("goTo.currentRegion")}
+              </button>
+              <button
+                type="button"
+                className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-left text-[13px] text-gray-700 hover:bg-blue-50 hover:text-blue-700"
+                onClick={() => handleResult(goToSpecial("lastCell"))}
+              >
+                {t("goTo.lastCell")}
+              </button>
+            </div>
+          </div>
 
           {recentTargets.length > 0 ? (
             <div>

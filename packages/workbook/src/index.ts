@@ -16,6 +16,7 @@ export type {
   SpreadsheetGoToResult,
   SpreadsheetGoToTarget,
 } from "./go-to";
+export type { WorkbookGridConfig } from "./regions";
 export type { SpreadsheetDocumentState } from "./document-state";
 export type { DocumentSnapshot } from "./document-snapshot";
 export {

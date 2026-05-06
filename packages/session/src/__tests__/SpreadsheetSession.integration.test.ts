@@ -347,6 +347,57 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(session.getRecentGoToTargets()).toEqual([]);
   });
 
+  it("goes to special current region and last cell targets", () => {
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "Region");
+    engine.setCellInput(sheetId, 0, 1, "Value");
+    engine.setCellInput(sheetId, 1, 0, "North");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 6, 3, "Tail");
+
+    session.setActiveCell({ row: 1, col: 1 });
+    expect(session.goToSpecial("currentRegion")).toMatchObject({
+      ok: true,
+      target: {
+        label: "A1:B2",
+        range: {
+          start: { row: 0, col: 0 },
+          end: { row: 1, col: 1 },
+        },
+      },
+    });
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 0, col: 0 },
+      ranges: [{
+        start: { row: 0, col: 0 },
+        end: { row: 1, col: 1 },
+      }],
+    });
+
+    expect(session.goToSpecial("lastCell")).toMatchObject({
+      ok: true,
+      target: {
+        label: "D7",
+        range: {
+          start: { row: 6, col: 3 },
+          end: { row: 6, col: 3 },
+        },
+      },
+    });
+    expect(session.getState().selection.activeCell).toEqual({ row: 6, col: 3 });
+    expect(session.getRecentGoToTargets()).toEqual(["D7", "A1:B2"]);
+  });
+
+  it("reports unavailable Go To Special targets without moving selection", () => {
+    session.setActiveCell({ row: 2, col: 2 });
+
+    expect(session.goToSpecial("currentRegion")).toEqual({ ok: false, code: "noCurrentRegion" });
+    expect(session.goToSpecial("lastCell")).toEqual({ ok: false, code: "noUsedCell" });
+    expect(session.getState().selection.activeCell).toEqual({ row: 2, col: 2 });
+    expect(session.getRecentGoToTargets()).toEqual([]);
+  });
+
   it("serves formula bar selection labels, name-box labels, and display values", () => {
     const sheetId = activeSheetId(session);
 

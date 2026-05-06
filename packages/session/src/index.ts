@@ -29,6 +29,7 @@ export {
   type FormulaSignatureOption,
   type FormulaSignatureOptionState,
   type MergeSelectionMode,
+  type SpreadsheetGoToSpecialKind,
   type SessionState,
 } from "./SpreadsheetSession";
 export {

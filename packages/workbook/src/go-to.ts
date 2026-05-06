@@ -13,7 +13,9 @@ export type SpreadsheetGoToErrorCode =
   | "empty"
   | "invalidReference"
   | "unknownName"
-  | "unknownSheet";
+  | "unknownSheet"
+  | "noCurrentRegion"
+  | "noUsedCell";
 
 export interface SpreadsheetGoToReferenceTarget {
   kind: "reference";

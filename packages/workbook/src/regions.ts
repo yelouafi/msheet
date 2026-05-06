@@ -1,0 +1,189 @@
+import { type RectBounds } from "@msheet/core/bounds";
+import { cellKey, parseKey } from "@msheet/core/cell-address";
+import type {
+  CellCoord,
+  CellData,
+  CellFormat,
+  MergeRegion,
+  Worksheet,
+} from "@msheet/core/types";
+
+export interface WorkbookGridConfig {
+  rows: number;
+  cols: number;
+}
+
+function isCoordInGrid(coord: CellCoord, config: WorkbookGridConfig): boolean {
+  return (
+    Number.isInteger(coord.row)
+    && Number.isInteger(coord.col)
+    && coord.row >= 0
+    && coord.col >= 0
+    && coord.row < config.rows
+    && coord.col < config.cols
+  );
+}
+
+function cellHasContent(cell: CellData | undefined): boolean {
+  return !!cell && (cell.input.trim() !== "" || cell.value !== null);
+}
+
+function cellHasFormat(format: CellFormat | undefined): boolean {
+  return !!format && Object.values(format).some((value) => value !== undefined);
+}
+
+function cellIsUsed(cell: CellData | undefined): boolean {
+  return cellHasContent(cell) || cellHasFormat(cell?.format) || cell?.spill !== undefined;
+}
+
+function addCoordToUsedBounds(
+  current: RectBounds | null,
+  coord: CellCoord,
+  config: WorkbookGridConfig,
+): RectBounds | null {
+  if (!isCoordInGrid(coord, config)) return current;
+  if (!current) {
+    return {
+      topLeft: { ...coord },
+      bottomRight: { ...coord },
+    };
+  }
+
+  return {
+    topLeft: {
+      row: Math.min(current.topLeft.row, coord.row),
+      col: Math.min(current.topLeft.col, coord.col),
+    },
+    bottomRight: {
+      row: Math.max(current.bottomRight.row, coord.row),
+      col: Math.max(current.bottomRight.col, coord.col),
+    },
+  };
+}
+
+function addMergeToUsedBounds(
+  current: RectBounds | null,
+  merge: MergeRegion,
+  config: WorkbookGridConfig,
+): RectBounds | null {
+  let next = current;
+  next = addCoordToUsedBounds(next, merge.start, config);
+  next = addCoordToUsedBounds(next, merge.end, config);
+  return next;
+}
+
+function rowHasContent(
+  sheet: Worksheet,
+  row: number,
+  startCol: number,
+  endCol: number,
+): boolean {
+  for (let col = startCol; col <= endCol; col += 1) {
+    if (cellHasContent(sheet.cells[cellKey(row, col)])) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function columnHasContent(
+  sheet: Worksheet,
+  col: number,
+  startRow: number,
+  endRow: number,
+): boolean {
+  for (let row = startRow; row <= endRow; row += 1) {
+    if (cellHasContent(sheet.cells[cellKey(row, col)])) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function boundsHaveContent(sheet: Worksheet, bounds: RectBounds): boolean {
+  for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {
+    if (rowHasContent(sheet, row, bounds.topLeft.col, bounds.bottomRight.col)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function getWorksheetUsedRange(
+  sheet: Worksheet | undefined,
+  config: WorkbookGridConfig,
+): RectBounds | null {
+  if (!sheet) return null;
+
+  let bounds: RectBounds | null = null;
+  for (const [key, cell] of Object.entries(sheet.cells)) {
+    if (!cellIsUsed(cell)) continue;
+    bounds = addCoordToUsedBounds(bounds, parseKey(key), config);
+  }
+
+  for (const merge of Object.values(sheet.merges ?? {})) {
+    bounds = addMergeToUsedBounds(bounds, merge, config);
+  }
+
+  return bounds;
+}
+
+export function getWorksheetLastUsedCell(
+  sheet: Worksheet | undefined,
+  config: WorkbookGridConfig,
+): CellCoord | null {
+  const usedRange = getWorksheetUsedRange(sheet, config);
+  return usedRange ? { ...usedRange.bottomRight } : null;
+}
+
+export function getWorksheetCurrentRegion(
+  sheet: Worksheet | undefined,
+  activeCell: CellCoord,
+  config: WorkbookGridConfig,
+): RectBounds | null {
+  if (!sheet || !isCoordInGrid(activeCell, config)) return null;
+
+  const bounds: RectBounds = {
+    topLeft: { ...activeCell },
+    bottomRight: { ...activeCell },
+  };
+
+  let changed = true;
+  while (changed) {
+    changed = false;
+
+    while (
+      bounds.topLeft.row > 0
+      && rowHasContent(sheet, bounds.topLeft.row - 1, bounds.topLeft.col, bounds.bottomRight.col)
+    ) {
+      bounds.topLeft.row -= 1;
+      changed = true;
+    }
+
+    while (
+      bounds.bottomRight.row + 1 < config.rows
+      && rowHasContent(sheet, bounds.bottomRight.row + 1, bounds.topLeft.col, bounds.bottomRight.col)
+    ) {
+      bounds.bottomRight.row += 1;
+      changed = true;
+    }
+
+    while (
+      bounds.topLeft.col > 0
+      && columnHasContent(sheet, bounds.topLeft.col - 1, bounds.topLeft.row, bounds.bottomRight.row)
+    ) {
+      bounds.topLeft.col -= 1;
+      changed = true;
+    }
+
+    while (
+      bounds.bottomRight.col + 1 < config.cols
+      && columnHasContent(sheet, bounds.bottomRight.col + 1, bounds.topLeft.row, bounds.bottomRight.row)
+    ) {
+      bounds.bottomRight.col += 1;
+      changed = true;
+    }
+  }
+
+  return boundsHaveContent(sheet, bounds) ? bounds : null;
+}

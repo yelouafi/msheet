@@ -33,6 +33,7 @@ import type {
 import type {
   CellWrite,
   SpreadsheetGoToResult,
+  SpreadsheetGoToTarget,
   SpreadsheetDocumentState,
   SpreadsheetEngine,
 } from "@msheet/workbook";
@@ -156,6 +157,7 @@ import * as filterActions from "./filter-actions";
 import * as structuralActions from "./structural-actions";
 
 export type Direction = "up" | "down" | "left" | "right";
+export type SpreadsheetGoToSpecialKind = "currentRegion" | "lastCell";
 
 export type {
   FormulaAutocompleteResult,
@@ -1000,6 +1002,19 @@ export class SpreadsheetSession {
     ].slice(0, 12);
   }
 
+  private applyGoToTarget(target: SpreadsheetGoToTarget): SpreadsheetGoToResult {
+    const { sheetId, range, label } = target;
+    const selection = this.buildSelectionState(range.start, range.end, sheetId);
+    this.selectionFocus = selection.activeCell;
+    this.set({
+      ...this.resetEditingState(sheetId),
+      selection,
+      recentGoToTargets: this.rememberGoToTarget(label),
+    });
+
+    return { ok: true, target };
+  }
+
   private getFormulaDialectFunctionOptions() {
     const settings = this.engine.getSettings();
     return {
@@ -1282,6 +1297,12 @@ export class SpreadsheetSession {
       namedRanges: document.namedRanges,
       editingSheetId: this.state.editingSheetId,
     });
+  }
+
+  private getRangeReferenceLabel(startCoord: CellCoord, endCoord: CellCoord): string {
+    const start = coordToLabel(startCoord);
+    const end = coordToLabel(endCoord);
+    return start === end ? start : `${start}:${end}`;
   }
 
   private moveActiveCellTo(coord: CellCoord): void {
@@ -1962,16 +1983,43 @@ export class SpreadsheetSession {
     const result = this.engine.resolveGoToTarget(input, this.state.activeSheetId);
     if (!result.ok) return result;
 
-    const { sheetId, range, label } = result.target;
-    const selection = this.buildSelectionState(range.start, range.end, sheetId);
-    this.selectionFocus = selection.activeCell;
-    this.set({
-      ...this.resetEditingState(sheetId),
-      selection,
-      recentGoToTargets: this.rememberGoToTarget(label),
-    });
+    return this.applyGoToTarget(result.target);
+  }
 
-    return result;
+  /**
+   * Executes a Go To Special selection command on the active sheet.
+   */
+  goToSpecial(kind: SpreadsheetGoToSpecialKind): SpreadsheetGoToResult {
+    const sheetId = this.state.activeSheetId;
+    const { activeCell } = this.state.selection;
+
+    if (kind === "currentRegion") {
+      const region = this.engine.getCurrentRegion(sheetId, activeCell);
+      if (!region) return { ok: false, code: "noCurrentRegion" };
+
+      return this.applyGoToTarget({
+        kind: "reference",
+        sheetId,
+        range: {
+          start: { ...region.topLeft },
+          end: { ...region.bottomRight },
+        },
+        label: this.getRangeReferenceLabel(region.topLeft, region.bottomRight),
+      });
+    }
+
+    const cell = this.engine.getLastUsedCell(sheetId);
+    if (!cell) return { ok: false, code: "noUsedCell" };
+
+    return this.applyGoToTarget({
+      kind: "reference",
+      sheetId,
+      range: {
+        start: { ...cell },
+        end: { ...cell },
+      },
+      label: coordToLabel(cell),
+    });
   }
 
   /**

@@ -93,6 +93,7 @@ export type {
   SpreadsheetClipboardPayload,
   SpreadsheetGoToErrorCode,
   SpreadsheetGoToResult,
+  SpreadsheetGoToSpecialKind,
   SpreadsheetPasteSpecialMode,
   SpreadsheetSettings,
   Worksheet,
