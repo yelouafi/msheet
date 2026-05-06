@@ -1,4 +1,3 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type {
   GridContextMenuActions,
@@ -15,10 +14,13 @@ import {
 import { GridContextMenuClipboardSection } from "./grid-context-menu-clipboard-section";
 import { GridContextMenuSeparator } from "./grid-context-menu-primitives";
 import { useUiStrings } from "./ui-i18n";
-
-const MENU_WIDTH = 256;
-const SUBMENU_WIDTH = 172;
-const VIEWPORT_PADDING = 8;
+import { GRID_CONTEXT_MENU_WIDTH } from "./grid-context-menu-layout";
+import { useGridContextMenuPosition } from "./use-grid-context-menu-position";
+import { useGridContextMenuDismissal } from "./use-grid-context-menu-dismissal";
+import {
+  getGridContextMenuAriaLabelKey,
+  getGridContextMenuVisibility,
+} from "./grid-context-menu-visibility";
 
 interface GridContextMenuProps extends GridContextMenuActions {
   x: number;
@@ -72,84 +74,31 @@ export function GridContextMenu({
   onDeleteColumns,
 }: GridContextMenuProps) {
   const { t } = useUiStrings();
-  const rootRef = useRef<HTMLDivElement>(null);
-  const pasteSpecialRef = useRef<HTMLDivElement>(null);
-  const submenuRef = useRef<HTMLDivElement>(null);
-  const [submenuOpen, setSubmenuOpen] = useState(false);
-  const [position, setPosition] = useState({ left: x, top: y });
-  const [submenuPosition, setSubmenuPosition] = useState({ left: MENU_WIDTH - 6, top: 0 });
+  const {
+    pasteSpecialRef,
+    position,
+    rootRef,
+    setSubmenuOpen,
+    submenuOpen,
+    submenuPosition,
+    submenuRef,
+  } = useGridContextMenuPosition({ x, y });
+  const visibility = getGridContextMenuVisibility({
+    canClearFilter,
+    canCreateFilter,
+    canFilterByCellValue,
+    canHideColumns,
+    canHideRows,
+    canShowHiddenColumns,
+    canShowHiddenRows,
+    kind,
+  });
+  const ariaLabel = t(getGridContextMenuAriaLabelKey(kind));
 
-  const showRowActions = kind !== "column";
-  const showColumnActions = kind !== "row";
-  const showStructuralActions = showRowActions || showColumnActions;
-  const showRowVisibilityActions = kind === "row" && (canHideRows || canShowHiddenRows);
-  const showColumnVisibilityActions = kind === "column" && (canHideColumns || canShowHiddenColumns);
-  const showFilterActions = kind === "cell" && (canCreateFilter || canFilterByCellValue || canClearFilter);
-  const ariaLabel =
-    kind === "row"
-      ? t("contextMenu.rowActions")
-      : kind === "column"
-        ? t("contextMenu.columnActions")
-        : t("contextMenu.cellActions");
-
-  useLayoutEffect(() => {
-    if (typeof window === "undefined") return;
-    const menuHeight = rootRef.current?.offsetHeight ?? 240;
-    const left = Math.min(
-      window.innerWidth - MENU_WIDTH - VIEWPORT_PADDING,
-      Math.max(VIEWPORT_PADDING, x),
-    );
-    const top = Math.min(
-      window.innerHeight - menuHeight - VIEWPORT_PADDING,
-      Math.max(VIEWPORT_PADDING, y),
-    );
-    setPosition({ left, top });
-  }, [x, y]);
-
-  useLayoutEffect(() => {
-    if (!submenuOpen || typeof window === "undefined") return;
-    const trigger = pasteSpecialRef.current;
-    if (!trigger) return;
-
-    const triggerRect = trigger.getBoundingClientRect();
-    const submenuHeight = submenuRef.current?.offsetHeight ?? 160;
-    const openRight =
-      triggerRect.right + SUBMENU_WIDTH <= window.innerWidth - VIEWPORT_PADDING;
-    const viewportTop = Math.min(
-      window.innerHeight - submenuHeight - VIEWPORT_PADDING,
-      Math.max(VIEWPORT_PADDING, triggerRect.top - 4),
-    );
-
-    setSubmenuPosition({
-      left: openRight ? triggerRect.width - 6 : -SUBMENU_WIDTH + 6,
-      top: viewportTop - triggerRect.top,
-    });
-  }, [submenuOpen, position.left, position.top]);
-
-  useEffect(() => {
-    const handlePointerDown = (event: PointerEvent) => {
-      if (rootRef.current?.contains(event.target as Node)) return;
-      onClose();
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    const handleWindowChange = () => onClose();
-
-    document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("blur", handleWindowChange);
-    window.addEventListener("resize", handleWindowChange);
-    window.addEventListener("scroll", handleWindowChange, true);
-
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("blur", handleWindowChange);
-      window.removeEventListener("resize", handleWindowChange);
-      window.removeEventListener("scroll", handleWindowChange, true);
-    };
-  }, [onClose]);
+  useGridContextMenuDismissal({
+    onClose,
+    rootRef,
+  });
 
   if (typeof document === "undefined") {
     return null;
@@ -167,7 +116,7 @@ export function GridContextMenu({
       style={{
         left: `${position.left}px`,
         top: `${position.top}px`,
-        width: `${MENU_WIDTH}px`,
+        width: `${GRID_CONTEXT_MENU_WIDTH}px`,
       }}
     >
       <GridContextMenuClipboardSection
@@ -191,7 +140,7 @@ export function GridContextMenu({
         onClearContent={onClearContent}
         onClearFormatting={onClearFormatting}
       />
-      {showFilterActions ? (
+      {visibility.showFilterActions ? (
         <>
           <GridContextMenuSeparator />
           <GridContextMenuFilterSection
@@ -205,10 +154,12 @@ export function GridContextMenu({
           />
         </>
       ) : null}
-      {showRowVisibilityActions || showColumnVisibilityActions || showStructuralActions ? (
+      {visibility.showRowVisibilityActions
+      || visibility.showColumnVisibilityActions
+      || visibility.showStructuralActions ? (
         <GridContextMenuSeparator />
       ) : null}
-      {showRowVisibilityActions ? (
+      {visibility.showRowVisibilityActions ? (
         <>
           <GridContextMenuRowVisibilitySection
             canHideRows={canHideRows}
@@ -217,12 +168,12 @@ export function GridContextMenu({
             onHideRows={onHideRows}
             onShowHiddenRows={onShowHiddenRows}
           />
-          {showStructuralActions ? (
+          {visibility.showStructuralActions ? (
             <GridContextMenuSeparator />
           ) : null}
         </>
       ) : null}
-      {showColumnVisibilityActions ? (
+      {visibility.showColumnVisibilityActions ? (
         <>
           <GridContextMenuColumnVisibilitySection
             canHideColumns={canHideColumns}
@@ -231,12 +182,12 @@ export function GridContextMenu({
             onHideColumns={onHideColumns}
             onShowHiddenColumns={onShowHiddenColumns}
           />
-          {showStructuralActions ? (
+          {visibility.showStructuralActions ? (
             <GridContextMenuSeparator />
           ) : null}
         </>
       ) : null}
-      {showRowActions ? (
+      {visibility.showRowActions ? (
         <GridContextMenuRowStructuralSection
           canStructuralEdit={canStructuralEdit}
           onClose={onClose}
@@ -245,10 +196,10 @@ export function GridContextMenu({
           onInsertRowsBelow={onInsertRowsBelow}
         />
       ) : null}
-      {showRowActions && showColumnActions ? (
+      {visibility.showRowActions && visibility.showColumnActions ? (
         <GridContextMenuSeparator />
       ) : null}
-      {showColumnActions ? (
+      {visibility.showColumnActions ? (
         <GridContextMenuColumnStructuralSection
           canStructuralEdit={canStructuralEdit}
           onClose={onClose}
