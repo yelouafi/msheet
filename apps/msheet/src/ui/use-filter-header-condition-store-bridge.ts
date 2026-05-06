@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import type {
   FilterColumnValueType,
@@ -77,7 +77,7 @@ export function useFilterHeaderConditionStoreBridge() {
     useSpreadsheetStore.getState().areFilterCriteriaEqual(left, right)
   ), []);
 
-  return {
+  return useMemo(() => ({
     areFilterCriteriaEqual,
     buildFilterMenuCriterion,
     filterConditionOperatorNeedsValue,
@@ -87,5 +87,15 @@ export function useFilterHeaderConditionStoreBridge() {
     getFilterConditionOperators,
     getInitialFilterMenuDraftState,
     isFilterConditionReady,
-  };
+  }), [
+    areFilterCriteriaEqual,
+    buildFilterMenuCriterion,
+    filterConditionOperatorNeedsValue,
+    filterMenuSettingsKey,
+    getDefaultFilterConditionValueOperator,
+    getDefaultFilterMenuSelectedKeys,
+    getFilterConditionOperators,
+    getInitialFilterMenuDraftState,
+    isFilterConditionReady,
+  ]);
 }
