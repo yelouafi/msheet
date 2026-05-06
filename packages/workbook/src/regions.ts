@@ -185,5 +185,10 @@ export function getWorksheetCurrentRegion(
     }
   }
 
-  return boundsHaveContent(sheet, bounds) ? bounds : null;
+  return boundsHaveContent(sheet, bounds)
+    ? bounds
+    : {
+        topLeft: { ...activeCell },
+        bottomRight: { ...activeCell },
+      };
 }

@@ -241,11 +241,14 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(engine.getLastUsedCell(sheetId)).toEqual({ row: 7, col: 4 });
   });
 
-  it("returns no current region or last used cell for an empty sheet", () => {
+  it("returns single-cell current regions and no last used cell for an empty sheet", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);
 
-    expect(engine.getCurrentRegion(sheetId, { row: 0, col: 0 })).toBeNull();
+    expect(engine.getCurrentRegion(sheetId, { row: 0, col: 0 })).toEqual({
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 0, col: 0 },
+    });
     expect(engine.getUsedRange(sheetId)).toBeNull();
     expect(engine.getLastUsedCell(sheetId)).toBeNull();
   });

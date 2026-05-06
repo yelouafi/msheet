@@ -2055,6 +2055,28 @@ describe("Spreadsheet DOM interactions", () => {
     expect((within(container).getByTestId("active-cell-label") as HTMLInputElement).value).toBe("D7");
   });
 
+  it("uses the active cell as the current region when no data region exists", async () => {
+    resetSpreadsheetStore({ persistence: null, rows: 120, cols: 20 });
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      useSpreadsheetStore.getState().setActiveCell({ row: 99, col: 15 });
+    });
+
+    fireEvent.keyDown(document, { key: "F5" });
+    const dialog = within(document.body).getByRole("dialog", { name: "Go To" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Current region" }));
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().selection).toMatchObject({
+        activeCell: { row: 99, col: 15 },
+        ranges: [{ start: { row: 99, col: 15 }, end: { row: 99, col: 15 } }],
+      });
+    });
+    expect((within(container).getByTestId("active-cell-label") as HTMLInputElement).value).toBe("P100");
+    expect(within(document.body).queryByRole("dialog", { name: "Go To" })).toBeNull();
+  });
+
   it("supports multiline in-cell edits with Alt+Enter", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

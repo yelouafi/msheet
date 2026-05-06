@@ -46,6 +46,7 @@ export function GoToDialog({ onClose }: GoToDialogProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(recentTargets[0] ?? "");
   const [errorCode, setErrorCode] = useState<SpreadsheetGoToErrorCode | null>(null);
+  const [errorSource, setErrorSource] = useState<"input" | "special" | null>(null);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -62,18 +63,24 @@ export function GoToDialog({ onClose }: GoToDialogProps) {
     };
   }, [onClose]);
 
-  const handleResult = (result: SpreadsheetGoToResult) => {
+  const handleResult = (
+    result: SpreadsheetGoToResult,
+    source: "input" | "special" = "input",
+  ) => {
     if (result.ok) {
       onClose();
       return;
     }
 
     setErrorCode(result.code);
-    requestAnimationFrame(() => inputRef.current?.select());
+    setErrorSource(source);
+    if (source === "input") {
+      requestAnimationFrame(() => inputRef.current?.select());
+    }
   };
 
   const submitTarget = (target: string) => {
-    handleResult(goTo(target));
+    handleResult(goTo(target), "input");
   };
 
   return (
@@ -116,15 +123,16 @@ export function GoToDialog({ onClose }: GoToDialogProps) {
               ref={inputRef}
               type="text"
               className={`h-[38px] w-full rounded-lg border px-3 text-[14px] text-gray-800 outline-none focus:ring-2 focus:ring-blue-500/30 ${
-                errorCode ? "border-red-400" : "border-gray-300"
+                errorCode && errorSource === "input" ? "border-red-400" : "border-gray-300"
               }`}
               value={draft}
               placeholder={t("goTo.placeholder")}
-              aria-invalid={errorCode ? "true" : undefined}
+              aria-invalid={errorCode && errorSource === "input" ? "true" : undefined}
               aria-describedby={errorCode ? errorId : undefined}
               onChange={(event) => {
                 setDraft(event.target.value);
                 setErrorCode(null);
+                setErrorSource(null);
               }}
             />
           </label>
@@ -143,14 +151,14 @@ export function GoToDialog({ onClose }: GoToDialogProps) {
               <button
                 type="button"
                 className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-left text-[13px] text-gray-700 hover:bg-blue-50 hover:text-blue-700"
-                onClick={() => handleResult(goToSpecial("currentRegion"))}
+                onClick={() => handleResult(goToSpecial("currentRegion"), "special")}
               >
                 {t("goTo.currentRegion")}
               </button>
               <button
                 type="button"
                 className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-left text-[13px] text-gray-700 hover:bg-blue-50 hover:text-blue-700"
-                onClick={() => handleResult(goToSpecial("lastCell"))}
+                onClick={() => handleResult(goToSpecial("lastCell"), "special")}
               >
                 {t("goTo.lastCell")}
               </button>

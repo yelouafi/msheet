@@ -389,13 +389,22 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(session.getRecentGoToTargets()).toEqual(["D7", "A1:B2"]);
   });
 
-  it("reports unavailable Go To Special targets without moving selection", () => {
+  it("falls back to the active cell for empty current regions", () => {
     session.setActiveCell({ row: 2, col: 2 });
 
-    expect(session.goToSpecial("currentRegion")).toEqual({ ok: false, code: "noCurrentRegion" });
+    expect(session.goToSpecial("currentRegion")).toMatchObject({
+      ok: true,
+      target: {
+        label: "C3",
+        range: {
+          start: { row: 2, col: 2 },
+          end: { row: 2, col: 2 },
+        },
+      },
+    });
     expect(session.goToSpecial("lastCell")).toEqual({ ok: false, code: "noUsedCell" });
     expect(session.getState().selection.activeCell).toEqual({ row: 2, col: 2 });
-    expect(session.getRecentGoToTargets()).toEqual([]);
+    expect(session.getRecentGoToTargets()).toEqual(["C3"]);
   });
 
   it("serves formula bar selection labels, name-box labels, and display values", () => {
