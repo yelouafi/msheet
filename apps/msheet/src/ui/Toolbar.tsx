@@ -19,12 +19,10 @@ import {
 import { ColorPickerButton } from "./ColorPickerButton";
 import { useUiStrings } from "./ui-i18n";
 import { BorderPicker } from "./toolbar-border-controls";
-import {
-  ClearPicker,
-  FilterToolbarButton,
-  MergePicker,
-  PasteSpecialPicker,
-} from "./toolbar-command-controls";
+import { ClearPicker } from "./toolbar-clear-picker";
+import { FilterToolbarButton } from "./toolbar-filter-button";
+import { MergePicker } from "./toolbar-merge-picker";
+import { PasteSpecialPicker } from "./toolbar-paste-special-picker";
 import { DisplayFormatControls } from "./toolbar-display-format-controls";
 import {
   Separator,
@@ -37,16 +35,14 @@ import {
   WrapPicker,
 } from "./toolbar-text-format-controls";
 import { useToolbarClipboardCommands } from "./use-toolbar-clipboard-commands";
-import {
-  useToolbarClearStoreBridge,
-  useToolbarClipboardStoreBridge,
-  useToolbarEditingStoreBridge,
-  useToolbarFilterStoreBridge,
-  useToolbarHistoryStoreBridge,
-  useToolbarMergeStoreBridge,
-} from "./use-toolbar-command-store-bridge";
 import { useToolbarBorderStoreBridge } from "./use-toolbar-border-store-bridge";
+import { useToolbarClearStoreBridge } from "./use-toolbar-clear-store-bridge";
+import { useToolbarClipboardStoreBridge } from "./use-toolbar-clipboard-store-bridge";
+import { useToolbarEditingStoreBridge } from "./use-toolbar-editing-store-bridge";
+import { useToolbarFilterStoreBridge } from "./use-toolbar-filter-store-bridge";
 import { useToolbarFormattingStoreBridge } from "./use-toolbar-formatting-store-bridge";
+import { useToolbarHistoryStoreBridge } from "./use-toolbar-history-store-bridge";
+import { useToolbarMergeStoreBridge } from "./use-toolbar-merge-store-bridge";
 import { useToolbarSettingsStoreBridge } from "./use-toolbar-settings-store-bridge";
 
 interface ToolbarProps {
