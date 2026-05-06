@@ -1,9 +1,6 @@
-import { createPortal } from "react-dom";
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
-  useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
@@ -20,26 +17,20 @@ import {
   focusRelativeMenuElement,
   getOwnedMenuFocusableElements,
 } from "./menu-keyboard";
-import { useUiStrings } from "./ui-i18n";
 import { useFilterHeaderMenuModel } from "./use-filter-header-menu-model";
-import { SectionLabel } from "./filter-header-menu-controls";
+import { FilterHeaderMenuSortSection } from "./filter-header-menu-color-sections";
+import { FilterHeaderMenuFilterSection } from "./filter-header-menu-filter-section";
 import {
-  FilterHeaderMenuColorFilterRow,
-  FilterHeaderMenuSortSection,
-} from "./filter-header-menu-color-sections";
-import { FilterHeaderMenuConditionSection } from "./filter-header-menu-condition-section";
-import { FilterHeaderMenuFooter } from "./filter-header-menu-footer";
-import { FilterHeaderMenuValuesSection } from "./filter-header-menu-values-section";
+  FILTER_HEADER_MENU_OWNER_ID,
+  FilterHeaderMenuShell,
+} from "./filter-header-menu-shell";
+import { useFilterHeaderMenuGlobalEvents } from "./use-filter-header-menu-global-events";
+import { useFilterHeaderMenuPosition } from "./use-filter-header-menu-position";
 import { useFilterHeaderMenuDraft } from "./use-filter-header-menu-draft";
 import {
   clickFocusedToggleControl,
-  isOwnedMenuTarget,
   shouldKeepNativeControlKeyHandling,
 } from "./filter-header-menu-utils";
-
-const MENU_WIDTH = 320;
-const VIEWPORT_PADDING = 8;
-const MENU_OWNER_ID = "filter-header-menu";
 
 interface FilterHeaderMenuProps {
   x: number;
@@ -78,8 +69,6 @@ export function FilterHeaderMenu({
   onClose,
   onReturnFocus,
 }: FilterHeaderMenuProps) {
-  const { t } = useUiStrings();
-  const rootRef = useRef<HTMLDivElement>(null);
   const {
     initialDraftState,
     conditionOperators,
@@ -129,8 +118,13 @@ export function FilterHeaderMenu({
     onApplyCriterion,
     onClearFilter,
   });
-  const [position, setPosition] = useState({ left: x, top: y });
   const [menuDismissTick, setMenuDismissTick] = useState(0);
+  const { position, rootRef } = useFilterHeaderMenuPosition({
+    deferredSearch,
+    optionsCount: options.length,
+    x,
+    y,
+  });
 
   const closeAndRestoreFocus = useCallback(() => {
     onClose();
@@ -145,70 +139,10 @@ export function FilterHeaderMenu({
     setMenuDismissTick(0);
   }, [initialDraftState]);
 
-  useLayoutEffect(() => {
-    if (typeof window === "undefined") return;
-
-    const menuHeight = rootRef.current?.offsetHeight ?? 640;
-    const left = Math.min(
-      window.innerWidth - MENU_WIDTH - VIEWPORT_PADDING,
-      Math.max(VIEWPORT_PADDING, x),
-    );
-    const top = Math.min(
-      window.innerHeight - menuHeight - VIEWPORT_PADDING,
-      Math.max(VIEWPORT_PADDING, y),
-    );
-    setPosition({ left, top });
-  }, [x, y, options.length, deferredSearch]);
-
-  useEffect(() => {
-    const handlePointerDown = (event: PointerEvent) => {
-      if ((event.target as HTMLElement | null)?.closest(`[data-menu-owned-by="${MENU_OWNER_ID}"]`)) return;
-      onClose();
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        const target = event.target instanceof HTMLElement ? event.target : null;
-        if (target?.closest(`[data-menu-portal-owned-by="${MENU_OWNER_ID}"]`)) {
-          return;
-        }
-        event.preventDefault();
-        closeAndRestoreFocus();
-        return;
-      }
-
-      if (event.key !== "Tab") return;
-      if (!isOwnedMenuTarget(event.target, MENU_OWNER_ID)) return;
-
-      const focusable = getOwnedMenuFocusableElements(MENU_OWNER_ID);
-      if (focusable.length === 0) return;
-
-      const activeElement = document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-      const activeIndex = activeElement ? focusable.indexOf(activeElement) : -1;
-      const shouldWrapBackward = event.shiftKey && activeIndex <= 0;
-      const shouldWrapForward = !event.shiftKey && activeIndex === focusable.length - 1;
-      if (!shouldWrapBackward && !shouldWrapForward && activeIndex !== -1) return;
-
-      event.preventDefault();
-      focusMenuElement(event.shiftKey ? focusable[focusable.length - 1] : focusable[0]);
-    };
-    const handleWindowChange = () => onClose();
-
-    document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("blur", handleWindowChange);
-    window.addEventListener("resize", handleWindowChange);
-    window.addEventListener("scroll", handleWindowChange, true);
-
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("blur", handleWindowChange);
-      window.removeEventListener("resize", handleWindowChange);
-      window.removeEventListener("scroll", handleWindowChange, true);
-    };
-  }, [closeAndRestoreFocus, onClose]);
+  useFilterHeaderMenuGlobalEvents({
+    closeAndRestoreFocus,
+    onClose,
+  });
 
   function handleDialogKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
     if (event.defaultPrevented) return;
@@ -230,7 +164,7 @@ export function FilterHeaderMenu({
 
     if (shouldKeepNativeControlKeyHandling(target, event.key)) return;
 
-    const focusable = getOwnedMenuFocusableElements(MENU_OWNER_ID);
+    const focusable = getOwnedMenuFocusableElements(FILTER_HEADER_MENU_OWNER_ID);
     if (focusable.length === 0) return;
 
     event.preventDefault();
@@ -250,104 +184,65 @@ export function FilterHeaderMenu({
     );
   }
 
-  if (typeof document === "undefined") {
-    return null;
-  }
-
-  return createPortal(
-    <div
-      ref={rootRef}
-      data-testid="filter-header-menu"
-      data-menu-owned-by={MENU_OWNER_ID}
-      id={MENU_OWNER_ID}
-      role="dialog"
-      aria-modal="true"
-      aria-label={t("filterMenu.optionsForColumn", { label: columnLabel })}
+  return (
+    <FilterHeaderMenuShell
+      columnLabel={columnLabel}
+      position={position}
+      rootRef={rootRef}
       onPointerDownCapture={(event) => {
-        if ((event.target as HTMLElement | null)?.closest(`[data-menu-portal-owned-by="${MENU_OWNER_ID}"]`)) {
+        if ((event.target as HTMLElement | null)?.closest(`[data-menu-portal-owned-by="${FILTER_HEADER_MENU_OWNER_ID}"]`)) {
           return;
         }
         setMenuDismissTick((current) => current + 1);
       }}
-      onPointerDown={(event) => event.stopPropagation()}
-      onMouseDown={(event) => event.stopPropagation()}
       onKeyDown={handleDialogKeyDown}
-      className="fixed z-[72] overflow-hidden rounded-[18px] border border-gray-300 bg-white shadow-[0_18px_48px_rgba(15,23,42,0.22)]"
-      style={{
-        left: `${position.left}px`,
-        top: `${position.top}px`,
-        width: `${MENU_WIDTH}px`,
-      }}
     >
-      <div className="border-b border-gray-200 px-3.5 py-1.5 text-center">
-        <div className="truncate text-[16px] font-medium text-gray-800">{columnLabel}</div>
-      </div>
+      <FilterHeaderMenuSortSection
+        ownerId={FILTER_HEADER_MENU_OWNER_ID}
+        menuDismissTick={menuDismissTick}
+        sortColorOptions={sortColorOptions}
+        activeSort={activeSort}
+        onSortAscending={onSortAscending}
+        onSortDescending={onSortDescending}
+        onSortByColor={onSortByColor}
+        onCloseAndRestoreFocus={closeAndRestoreFocus}
+      />
 
-      <div className="max-h-[min(72vh,620px)] overflow-y-auto px-3.5 py-3">
-        <FilterHeaderMenuSortSection
-          ownerId={MENU_OWNER_ID}
-          menuDismissTick={menuDismissTick}
-          sortColorOptions={sortColorOptions}
-          activeSort={activeSort}
-          onSortAscending={onSortAscending}
-          onSortDescending={onSortDescending}
-          onSortByColor={onSortByColor}
-          onCloseAndRestoreFocus={closeAndRestoreFocus}
-        />
+      <div className="my-3 h-px bg-gray-200" />
 
-        <div className="my-3 h-px bg-gray-200" />
-
-        <section className="space-y-2.5">
-          <SectionLabel>{t("filterMenu.filterSection")}</SectionLabel>
-
-          <FilterHeaderMenuColorFilterRow
-            ownerId={MENU_OWNER_ID}
-            menuDismissTick={menuDismissTick}
-            filterColorOptions={filterColorOptions}
-            activeCriterion={activeCriterion}
-            selectedFilterColorKey={selectedFilterColorKey}
-            onSelectFilterColor={switchToColorMode}
-          />
-
-          <FilterHeaderMenuConditionSection
-            columnLabel={columnLabel}
-            columnValueType={columnValueType}
-            conditionOperators={conditionOperators}
-            firstCondition={firstCondition}
-            secondCondition={secondCondition}
-            firstConditionReady={firstConditionReady}
-            relation={relation}
-            suggestionLabels={suggestionLabels}
-            conditionOperatorNeedsValue={conditionOperatorNeedsValue}
-            getDefaultConditionValueOperator={getDefaultConditionValueOperator}
-            onUpdateCondition={updateCondition}
-            onRelationChange={updateConditionRelation}
-          />
-
-          <FilterHeaderMenuValuesSection
-            columnLabel={columnLabel}
-            search={search}
-            filteredOptions={filteredOptions}
-            selectedKeys={selectedKeys}
-            onSearchChange={setSearch}
-            onToggleAllVisible={toggleAllVisibleOptions}
-            onToggleOption={toggleValueOption}
-          />
-
-          <FilterHeaderMenuFooter
-            columnLabel={columnLabel}
-            autoApply={autoApply}
-            selectedCount={selectedKeys.size}
-            totalCount={options.length}
-            canApply={canApply}
-            canClear={canClear}
-            onAutoApplyChange={setAutoApply}
-            onApply={applyDraftCriterion}
-            onClear={clearDraftCriterion}
-          />
-        </section>
-      </div>
-    </div>,
-    document.body,
+      <FilterHeaderMenuFilterSection
+        activeCriterion={activeCriterion}
+        autoApply={autoApply}
+        canApply={canApply}
+        canClear={canClear}
+        columnLabel={columnLabel}
+        columnValueType={columnValueType}
+        conditionOperators={conditionOperators}
+        filterColorOptions={filterColorOptions}
+        filteredOptions={filteredOptions}
+        firstCondition={firstCondition}
+        firstConditionReady={firstConditionReady}
+        menuDismissTick={menuDismissTick}
+        optionsCount={options.length}
+        ownerId={FILTER_HEADER_MENU_OWNER_ID}
+        relation={relation}
+        search={search}
+        secondCondition={secondCondition}
+        selectedFilterColorKey={selectedFilterColorKey}
+        selectedKeys={selectedKeys}
+        suggestionLabels={suggestionLabels}
+        conditionOperatorNeedsValue={conditionOperatorNeedsValue}
+        getDefaultConditionValueOperator={getDefaultConditionValueOperator}
+        onApply={applyDraftCriterion}
+        onAutoApplyChange={setAutoApply}
+        onClear={clearDraftCriterion}
+        onRelationChange={updateConditionRelation}
+        onSearchChange={setSearch}
+        onSelectFilterColor={switchToColorMode}
+        onToggleAllVisible={toggleAllVisibleOptions}
+        onToggleOption={toggleValueOption}
+        onUpdateCondition={updateCondition}
+      />
+    </FilterHeaderMenuShell>
   );
 }
