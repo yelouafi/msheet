@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 
 export interface BorderOverlayStoreBridge {
@@ -25,11 +26,17 @@ export function useBorderOverlayStoreBridge(): BorderOverlayStoreBridge {
     JSON.stringify(state.sheets[state.activeSheetId]?.filteredRows ?? {}),
   );
 
-  return {
+  return useMemo(() => ({
     borderEdgesKey,
     filteredRowsKey,
     hiddenColumnsKey,
     hiddenRowsKey,
     mergesKey,
-  };
+  }), [
+    borderEdgesKey,
+    filteredRowsKey,
+    hiddenColumnsKey,
+    hiddenRowsKey,
+    mergesKey,
+  ]);
 }
