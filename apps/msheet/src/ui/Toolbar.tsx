@@ -29,11 +29,9 @@ import {
   ToolButton,
 } from "./toolbar-primitives";
 import { SettingsModal } from "./toolbar-settings-modal";
-import {
-  FontFamilyPicker,
-  FontSizeControls,
-  WrapPicker,
-} from "./toolbar-text-format-controls";
+import { FontFamilyPicker } from "./toolbar-font-family-picker";
+import { FontSizeControls } from "./toolbar-font-size-controls";
+import { WrapPicker } from "./toolbar-wrap-picker";
 import { useToolbarClipboardCommands } from "./use-toolbar-clipboard-commands";
 import { useToolbarBorderStoreBridge } from "./use-toolbar-border-store-bridge";
 import { useToolbarClearStoreBridge } from "./use-toolbar-clear-store-bridge";
