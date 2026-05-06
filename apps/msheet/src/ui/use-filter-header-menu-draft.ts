@@ -13,11 +13,15 @@ import type {
   FilterMenuMode,
   WorksheetFilterCriterion,
 } from "./spreadsheet-ui-session";
-import { EMPTY_CONDITION, setsEqual } from "./filter-header-menu-utils";
-
-interface FilterHeaderMenuDraftState extends Omit<FilterMenuDraftInput, "selectedKeys"> {
-  selectedKeys: Set<string>;
-}
+import {
+  buildFilterHeaderMenuDraftInput,
+  getFilteredHeaderOptions,
+  getFilterHeaderMenuDraftAvailability,
+  getFilterHeaderMenuSuggestionLabels,
+  isFilterHeaderMenuDraftDirty,
+  type FilterHeaderMenuDraftState,
+} from "./filter-header-menu-draft-derived";
+import { EMPTY_CONDITION } from "./filter-header-menu-utils";
 
 interface UseFilterHeaderMenuDraftOptions {
   activeCriterion?: WorksheetFilterCriterion;
@@ -77,19 +81,22 @@ export function useFilterHeaderMenuDraft({
     }
   }, [firstConditionReady, relation, secondCondition.operator, secondCondition.value]);
 
-  const filteredOptions = useMemo(() => {
-    if (!deferredSearch) return options;
-    return options.filter((option) => option.label.toLowerCase().includes(deferredSearch));
-  }, [deferredSearch, options]);
+  const filteredOptions = useMemo(
+    () => getFilteredHeaderOptions(options, deferredSearch),
+    [deferredSearch, options],
+  );
 
-  const draftInput = useMemo<FilterMenuDraftInput>(() => ({
-    mode,
-    relation,
-    firstCondition,
-    secondCondition,
-    selectedKeys,
-    selectedFilterColorKey,
-  }), [firstCondition, mode, relation, secondCondition, selectedFilterColorKey, selectedKeys]);
+  const draftInput = useMemo<FilterMenuDraftInput>(
+    () => buildFilterHeaderMenuDraftInput({
+      firstCondition,
+      mode,
+      relation,
+      secondCondition,
+      selectedFilterColorKey,
+      selectedKeys,
+    }),
+    [firstCondition, mode, relation, secondCondition, selectedFilterColorKey, selectedKeys],
+  );
 
   const draftCriterion = useMemo(
     () => buildCriterion(draftInput),
@@ -108,26 +115,20 @@ export function useFilterHeaderMenuDraft({
   }, [activeCriterion, areCriteriaEqual, autoApply, draftCriterion, onApplyCriterion]);
 
   const suggestionLabels = useMemo(
-    () => [...new Set(options.map((option) => option.label).filter((label) => label.trim() !== ""))],
+    () => getFilterHeaderMenuSuggestionLabels(options),
     [options],
   );
-
-  const isUiDirty = (
-    mode !== initialDraftState.mode
-    || relation !== initialDraftState.relation
-    || !setsEqual(selectedKeys, initialDraftState.selectedKeys)
-    || firstCondition.operator !== initialDraftState.firstCondition.operator
-    || firstCondition.value !== initialDraftState.firstCondition.value
-    || secondCondition.operator !== initialDraftState.secondCondition.operator
-    || secondCondition.value !== initialDraftState.secondCondition.value
-    || selectedFilterColorKey !== initialDraftState.selectedFilterColorKey
+  const isUiDirty = isFilterHeaderMenuDraftDirty(
+    draftInput,
+    initialDraftState,
   );
-  const canApply = (
-    !autoApply
-    && draftCriterion !== undefined
-    && !areCriteriaEqual(draftCriterion, activeCriterion)
-  );
-  const canClear = Boolean(activeCriterion) || isUiDirty;
+  const { canApply, canClear } = getFilterHeaderMenuDraftAvailability({
+    activeCriterion,
+    autoApply,
+    draftCriterion,
+    isUiDirty,
+    areCriteriaEqual,
+  });
 
   const resetConditionDrafts = useCallback((nextRelation: FilterMenuConditionRelation = "and") => {
     setRelation(nextRelation);
