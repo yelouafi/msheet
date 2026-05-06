@@ -10,8 +10,6 @@ import {
   type FilterHeaderMenuState,
 } from "./filter-header-overlay-model-derived";
 
-export type { FilterHeaderMenuState } from "./filter-header-overlay-model-derived";
-
 interface UseFilterHeaderOverlayModelOptions {
   colStart: number;
   colEnd: number;

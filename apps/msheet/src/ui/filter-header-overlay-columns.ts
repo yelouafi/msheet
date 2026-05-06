@@ -1,0 +1,58 @@
+import {
+  getCellLayoutRect,
+  type GridLayoutMetrics,
+} from "./spreadsheet-ui-layout";
+import type { FilterHeaderModel } from "./spreadsheet-ui-session";
+
+export interface FilterHeaderOverlayColumn {
+  col: number;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  headerLabel: string;
+  filtered: boolean;
+}
+
+export interface FilterHeaderButtonLayout {
+  left: number;
+  size: number;
+  top: number;
+}
+
+export function getFilterHeaderOverlayColumns(
+  filterHeaderModel: FilterHeaderModel | null,
+  layout: GridLayoutMetrics,
+): FilterHeaderOverlayColumn[] {
+  if (!filterHeaderModel) return [];
+
+  return filterHeaderModel.columns.flatMap((column): FilterHeaderOverlayColumn[] => {
+    const rect = getCellLayoutRect(layout, {
+      row: filterHeaderModel.bounds.topLeft.row,
+      col: column.col,
+    });
+    if (!rect || rect.width <= 0 || rect.height <= 0) return [];
+
+    return [{
+      col: column.col,
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+      headerLabel: column.headerLabel,
+      filtered: column.filtered,
+    }];
+  });
+}
+
+export function getFilterHeaderButtonLayout(
+  entry: FilterHeaderOverlayColumn,
+): FilterHeaderButtonLayout {
+  const size = Math.min(18, Math.max(16, entry.height - 8));
+
+  return {
+    size,
+    left: Math.max(entry.left + 2, entry.left + entry.width - size - 4),
+    top: entry.top + Math.max(2, Math.round((entry.height - size) / 2)),
+  };
+}
