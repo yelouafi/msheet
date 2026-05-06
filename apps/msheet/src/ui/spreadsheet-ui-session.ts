@@ -77,6 +77,7 @@ export type {
   FilterMenuDraftInput,
   FilterMenuMode,
   FormulaAutocompleteResult,
+  FormulaRefTextSegment,
   FormulaReferenceEditState,
   FormulaSignatureHelpResult,
   MergeSelectionMode,
