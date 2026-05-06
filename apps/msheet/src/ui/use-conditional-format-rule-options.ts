@@ -23,7 +23,7 @@ import {
   type ConditionalFormatConditionOption,
   type RulePickerGroupId,
 } from "./conditional-format-panel-model";
-import type { ConditionalFormatRuleFormRuleOptions } from "./conditional-format-rule-form-fields";
+import type { ConditionalFormatRuleFormRuleOptions } from "./conditional-format-rule-form-contract";
 import { useUiStrings } from "./ui-i18n";
 
 interface UseConditionalFormatRuleOptionsArgs {

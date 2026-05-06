@@ -7,7 +7,7 @@ import {
   type ConditionalFormatReferenceTarget,
 } from "./conditional-format-panel-model";
 import type { ConditionalFormatRuleDraftValues } from "./conditional-format-rule-draft";
-import type { ConditionalFormatRuleFormActions } from "./conditional-format-rule-form-fields";
+import type { ConditionalFormatRuleFormActions } from "./conditional-format-rule-form-contract";
 
 export type ConditionalFormatRuleFormFieldActions = Omit<
   ConditionalFormatRuleFormActions,

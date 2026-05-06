@@ -21,7 +21,7 @@ import type { ConditionalFormatRuleDraftValues } from "./conditional-format-rule
 import type {
   ConditionalFormatRuleFormDerived,
   ConditionalFormatRuleFormValidation,
-} from "./conditional-format-rule-form-fields";
+} from "./conditional-format-rule-form-contract";
 
 interface DeriveConditionalFormatRuleFormStateArgs {
   editingRegularFormat: Partial<CellFormat> | undefined;

@@ -8,7 +8,7 @@ import type {
   ConditionalFormatConditionOption,
   RulePickerGroupId,
 } from "./conditional-format-panel-model";
-import type { ConditionalFormatRuleFormActions } from "./conditional-format-rule-form-fields";
+import type { ConditionalFormatRuleFormActions } from "./conditional-format-rule-form-contract";
 import type { useConditionalFormatRuleForm } from "./use-conditional-format-rule-form";
 import { useUiStrings } from "./ui-i18n";
 

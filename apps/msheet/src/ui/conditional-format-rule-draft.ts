@@ -21,7 +21,7 @@ import {
   parseDateInputValue,
   type ColorScaleStopType,
 } from "./conditional-format-panel-model";
-import type { ConditionalFormatRuleFormValues } from "./conditional-format-rule-form-fields";
+import type { ConditionalFormatRuleFormValues } from "./conditional-format-rule-form-contract";
 
 export type ConditionalFormatRuleDraftValues = Omit<
   ConditionalFormatRuleFormValues,

@@ -1,121 +1,91 @@
-import type { FocusEvent } from "react";
 import { ConditionalDropdown } from "./conditional-format-dropdown";
 import { ConditionalFormatNumberConditionFields } from "./conditional-format-number-condition-fields";
-import {
-  type ConditionalFormatConditionOption,
-  type ConditionalFormatReferenceTarget,
-  type RulePickerGroupId,
-} from "./conditional-format-panel-model";
 import {
   ConditionalFormatReferenceInput,
   type ConditionalFormatReferenceInputBridge,
 } from "./conditional-format-reference-input";
 import { ConditionalFormatRankedConditionFields } from "./conditional-format-ranked-condition-fields";
+import type {
+  ConditionalFormatRuleFormActions,
+  ConditionalFormatRuleFormDerived,
+  ConditionalFormatRuleFormReferenceEditing,
+  ConditionalFormatRuleFormRuleOptions,
+  ConditionalFormatRuleFormValidation,
+  ConditionalFormatRuleFormValues,
+} from "./conditional-format-rule-form-contract";
 import { ConditionalFormatSingleReferenceConditionField } from "./conditional-format-single-reference-condition-field";
 import { useUiStrings } from "./ui-i18n";
 
-type ReferenceInputTarget = ConditionalFormatReferenceTarget;
-
 interface ConditionalFormatRuleConditionFieldsProps {
-  activeRuleFamilyId: RulePickerGroupId;
-  dateValue: string;
-  dateValueErrorVisible: boolean;
-  formulaValue: string;
-  formulaValueErrorVisible: boolean;
-  needsDateValue: boolean;
-  needsFormulaValue: boolean;
-  needsNumericValue: boolean;
-  needsRankedValue: boolean;
-  needsSecondThreshold: boolean;
-  needsTextValue: boolean;
-  operator: ConditionalFormatConditionOption;
-  rangeInvalid: boolean;
-  rangeText: string;
-  rankedMode: "count" | "percent";
-  rankedValue: string;
-  ruleFamilyOptions: Array<{ value: RulePickerGroupId; label: string }>;
-  ruleOptionChoices: Array<{ value: ConditionalFormatConditionOption; label: string }>;
-  textValue: string;
-  textValueErrorVisible: boolean;
-  threshold: string;
-  threshold2: string;
-  threshold2ErrorVisible: boolean;
-  thresholdErrorVisible: boolean;
-  clearReferenceTarget: () => void;
-  focusReferenceTarget: (
-    target: ReferenceInputTarget,
-    event: FocusEvent<HTMLInputElement>,
-  ) => void;
-  getReferenceInputClass: (
-    target: ReferenceInputTarget,
-    baseClassName: string,
-    options?: { invalid?: boolean },
-  ) => string;
-  handleReferenceInputActivity: (
-    target: ReferenceInputTarget,
-  ) => (event: { currentTarget: HTMLInputElement }) => void;
-  handleReferenceInputChange: (
-    target: ReferenceInputTarget,
-    setter: (value: string) => void,
-  ) => (event: { currentTarget: HTMLInputElement }) => void;
-  registerReferenceInput: (
-    target: ReferenceInputTarget,
-  ) => (node: HTMLInputElement | null) => void;
-  selectRuleFamily: (groupId: RulePickerGroupId) => void;
-  selectRuleOperator: (operator: ConditionalFormatConditionOption) => void;
-  setDateValue: (value: string) => void;
-  setFormulaValue: (value: string) => void;
-  setRankedMode: (value: "count" | "percent") => void;
-  setRankedValue: (value: string) => void;
-  setRangeText: (value: string) => void;
-  setTextValue: (value: string) => void;
-  setThreshold: (value: string) => void;
-  setThreshold2: (value: string) => void;
+  actions: ConditionalFormatRuleFormActions;
+  derived: ConditionalFormatRuleFormDerived;
+  referenceEditing: ConditionalFormatRuleFormReferenceEditing;
+  ruleOptions: ConditionalFormatRuleFormRuleOptions;
+  validation: ConditionalFormatRuleFormValidation;
+  values: ConditionalFormatRuleFormValues;
 }
 
 export function ConditionalFormatRuleConditionFields({
-  activeRuleFamilyId,
-  dateValue,
-  dateValueErrorVisible,
-  formulaValue,
-  formulaValueErrorVisible,
-  needsDateValue,
-  needsFormulaValue,
-  needsNumericValue,
-  needsRankedValue,
-  needsSecondThreshold,
-  needsTextValue,
-  operator,
-  rangeInvalid,
-  rangeText,
-  rankedMode,
-  rankedValue,
-  ruleFamilyOptions,
-  ruleOptionChoices,
-  textValue,
-  textValueErrorVisible,
-  threshold,
-  threshold2,
-  threshold2ErrorVisible,
-  thresholdErrorVisible,
-  clearReferenceTarget,
-  focusReferenceTarget,
-  getReferenceInputClass,
-  handleReferenceInputActivity,
-  handleReferenceInputChange,
-  registerReferenceInput,
-  selectRuleFamily,
-  selectRuleOperator,
-  setDateValue,
-  setFormulaValue,
-  setRankedMode,
-  setRankedValue,
-  setRangeText,
-  setTextValue,
-  setThreshold,
-  setThreshold2,
+  actions,
+  derived,
+  referenceEditing,
+  ruleOptions,
+  validation,
+  values,
 }: ConditionalFormatRuleConditionFieldsProps) {
   const { t } = useUiStrings();
+  const {
+    dateValue,
+    formulaValue,
+    operator,
+    rangeText,
+    rankedMode,
+    rankedValue,
+    textValue,
+    threshold,
+    threshold2,
+  } = values;
+  const {
+    dateValueErrorVisible,
+    formulaValueErrorVisible,
+    rangeInvalid,
+    textValueErrorVisible,
+    threshold2ErrorVisible,
+    thresholdErrorVisible,
+  } = validation;
+  const {
+    needsDateValue,
+    needsFormulaValue,
+    needsNumericValue,
+    needsRankedValue,
+    needsSecondThreshold,
+    needsTextValue,
+  } = derived;
+  const {
+    activeRuleFamilyId,
+    ruleFamilyOptions,
+    ruleOptionChoices,
+  } = ruleOptions;
+  const {
+    clearReferenceTarget,
+    focusReferenceTarget,
+    getReferenceInputClass,
+    handleReferenceInputActivity,
+    handleReferenceInputChange,
+    registerReferenceInput,
+  } = referenceEditing;
+  const {
+    selectRuleFamily,
+    selectRuleOperator,
+    setDateValue,
+    setFormulaValue,
+    setRankedMode,
+    setRankedValue,
+    setRangeText,
+    setTextValue,
+    setThreshold,
+    setThreshold2,
+  } = actions;
   const referenceInputBridge: ConditionalFormatReferenceInputBridge = {
     focusReferenceTarget,
     getReferenceInputClass,
