@@ -19,9 +19,12 @@ interface FloatingOverlayAnchorMetrics {
   rect: DOMRect;
 }
 
-interface UseFloatingOverlayLayoutOptions {
-  anchorRef: RefObject<HTMLElement | null>;
-  computeLayout: (anchor: HTMLElement) => FloatingOverlayLayout | null;
+interface UseFloatingOverlayLayoutOptions<
+  TAnchor extends HTMLElement,
+  TLayout extends FloatingOverlayLayout,
+> {
+  anchorRef: RefObject<TAnchor | null>;
+  computeLayout: (anchor: TAnchor) => TLayout | null;
   enabled: boolean;
   onHidden?: () => void;
 }
@@ -53,13 +56,16 @@ export function getFloatingOverlayLeft(
   );
 }
 
-export function useFloatingOverlayLayout({
+export function useFloatingOverlayLayout<
+  TAnchor extends HTMLElement = HTMLElement,
+  TLayout extends FloatingOverlayLayout = FloatingOverlayLayout,
+>({
   anchorRef,
   computeLayout,
   enabled,
   onHidden,
-}: UseFloatingOverlayLayoutOptions): FloatingOverlayLayout | null {
-  const [layout, setLayout] = useState<FloatingOverlayLayout | null>(null);
+}: UseFloatingOverlayLayoutOptions<TAnchor, TLayout>): TLayout | null {
+  const [layout, setLayout] = useState<TLayout | null>(null);
 
   useLayoutEffect(() => {
     if (!enabled || typeof window === "undefined") {

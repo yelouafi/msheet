@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useId,
   useRef,
@@ -10,6 +11,12 @@ import {
 } from "react";
 import { ChevronDownIcon } from "./icons";
 import { normalizeDocumentColor } from "./spreadsheet-ui-session";
+import {
+  FLOATING_OVERLAY_OFFSET,
+  getFloatingOverlayLeft,
+  useFloatingOverlayLayout,
+  type FloatingOverlayLayout,
+} from "./use-floating-overlay-layout";
 
 const COLOR_PRESET_ROWS: string[][] = [
   ["#ffffff", "#d7e3fc", "#fce8e6", "#feefe3", "#fff4c2", "#d7f4df", "#d7f0f8", "#e7e3fd", "#fce7f3"],
@@ -22,7 +29,6 @@ const COLOR_PRESET_ROWS: string[][] = [
 const COLOR_PRESETS = COLOR_PRESET_ROWS.flat();
 const COLOR_PRESET_SET = new Set(COLOR_PRESETS);
 const COLOR_MENU_WIDTH = 300;
-const COLOR_MENU_VIEWPORT_PADDING = 8;
 
 function useDismissibleColorMenu<T extends HTMLElement>(
   open: boolean,
@@ -47,6 +53,23 @@ function useDismissibleColorMenu<T extends HTMLElement>(
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [open, rootRef, setOpen]);
+}
+
+function getColorMenuLayout(
+  anchor: HTMLElement,
+  placement: "bottom" | "top",
+): FloatingOverlayLayout {
+  const rect = anchor.getBoundingClientRect();
+  const left = getFloatingOverlayLeft(rect, COLOR_MENU_WIDTH);
+  const top = placement === "top"
+    ? rect.top - FLOATING_OVERLAY_OFFSET
+    : rect.bottom + FLOATING_OVERLAY_OFFSET;
+
+  return {
+    left,
+    top,
+    width: COLOR_MENU_WIDTH,
+  };
 }
 
 export function ColorPickerButton({
@@ -83,38 +106,20 @@ export function ColorPickerButton({
   onRememberCustomColor: (color: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [menuOffsetX, setMenuOffsetX] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
   const moreColorsInputRef = useRef<HTMLInputElement>(null);
   const menuId = useId();
   const normalizedColor = normalizeDocumentColor(color);
   useDismissibleColorMenu(open, rootRef, setOpen);
-
-  useEffect(() => {
-    if (!open) {
-      setMenuOffsetX(0);
-      return;
-    }
-
-    const updateMenuOffset = () => {
-      const root = rootRef.current;
-      if (!root) return;
-
-      const rect = root.getBoundingClientRect();
-      const overflowRight = (rect.left + COLOR_MENU_WIDTH) - (window.innerWidth - COLOR_MENU_VIEWPORT_PADDING);
-      const maxShiftLeft = Math.max(0, rect.left - COLOR_MENU_VIEWPORT_PADDING);
-      const nextOffset = overflowRight > 0
-        ? -Math.min(overflowRight, maxShiftLeft)
-        : 0;
-      setMenuOffsetX(nextOffset);
-    };
-
-    updateMenuOffset();
-    window.addEventListener("resize", updateMenuOffset);
-    return () => {
-      window.removeEventListener("resize", updateMenuOffset);
-    };
-  }, [open]);
+  const computeMenuLayout = useCallback(
+    (anchor: HTMLElement) => getColorMenuLayout(anchor, placement),
+    [placement],
+  );
+  const menuLayout = useFloatingOverlayLayout({
+    anchorRef: rootRef,
+    computeLayout: computeMenuLayout,
+    enabled: open,
+  });
 
   const openMoreColors = () => {
     const input = moreColorsInputRef.current;
@@ -131,10 +136,6 @@ export function ColorPickerButton({
 
     input.click();
   };
-
-  const menuPlacementClass = placement === "top"
-    ? "bottom-full mb-1.5"
-    : "top-full mt-1.5";
 
   return (
     <div ref={rootRef} className="relative">
@@ -153,13 +154,18 @@ export function ColorPickerButton({
         {icon}
         <ChevronDownIcon />
       </button>
-      {open ? (
+      {open && menuLayout ? (
         <div
           id={menuId}
           role="menu"
           aria-label={menuLabel}
-          className={`absolute left-0 z-40 rounded-xl border border-gray-200 bg-white p-2.5 shadow-[0_18px_40px_rgba(15,23,42,0.16)] ${menuPlacementClass}`}
-          style={{ width: COLOR_MENU_WIDTH, left: menuOffsetX }}
+          className="fixed z-40 rounded-xl border border-gray-200 bg-white p-2.5 shadow-[0_18px_40px_rgba(15,23,42,0.16)]"
+          style={{
+            left: `${menuLayout.left}px`,
+            top: `${menuLayout.top}px`,
+            transform: placement === "top" ? "translateY(-100%)" : undefined,
+            width: `${menuLayout.width}px`,
+          }}
         >
           <ColorSwatchGrid
             colors={COLOR_PRESETS}

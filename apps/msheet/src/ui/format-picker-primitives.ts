@@ -1,11 +1,14 @@
 import {
+  useCallback,
   useEffect,
-  useLayoutEffect,
-  useState,
   type Dispatch,
   type RefObject,
   type SetStateAction,
 } from "react";
+import {
+  getFloatingOverlayLeft,
+  useFloatingOverlayLayout,
+} from "./use-floating-overlay-layout";
 
 export interface FixedDropdownPosition {
   top: number;
@@ -46,10 +49,7 @@ export function getFixedDropdownPosition(
     : spaceAbove > spaceBelow;
   const availableHeight = openAbove ? spaceAbove : spaceBelow;
   const resolvedMaxHeight = Math.min(maxHeight, Math.max(minHeight, availableHeight));
-  const left = Math.min(
-    window.innerWidth - menuWidth - viewportPadding,
-    Math.max(viewportPadding, rect.left),
-  );
+  const left = getFloatingOverlayLeft(rect, menuWidth, viewportPadding);
 
   return {
     top: openAbove
@@ -80,45 +80,28 @@ export function useFixedDropdownPosition<T extends HTMLElement>({
   minimumComfortableHeight?: number;
   recalculationKey?: unknown;
 }): FixedDropdownPosition | null {
-  const [position, setPosition] = useState<FixedDropdownPosition | null>(null);
-
-  useLayoutEffect(() => {
-    if (!open) {
-      setPosition(null);
-      return undefined;
-    }
-
-    const updatePosition = () => {
-      const anchor = anchorRef.current;
-      if (!anchor) return;
-      setPosition(getFixedDropdownPosition(anchor, {
-        width,
-        maxHeight,
-        minHeight,
-        openAboveStrategy,
-        minimumComfortableHeight,
-      }));
-    };
-
-    updatePosition();
-    window.addEventListener("resize", updatePosition);
-    window.addEventListener("scroll", updatePosition, true);
-    return () => {
-      window.removeEventListener("resize", updatePosition);
-      window.removeEventListener("scroll", updatePosition, true);
-    };
-  }, [
-    anchorRef,
+  const computePosition = useCallback((anchor: HTMLElement) => (
+    getFixedDropdownPosition(anchor, {
+      width,
+      maxHeight,
+      minHeight,
+      openAboveStrategy,
+      minimumComfortableHeight,
+    })
+  ), [
     maxHeight,
     minHeight,
     minimumComfortableHeight,
-    open,
     openAboveStrategy,
     recalculationKey,
     width,
   ]);
 
-  return position;
+  return useFloatingOverlayLayout({
+    anchorRef,
+    computeLayout: computePosition,
+    enabled: open,
+  });
 }
 
 export function useFixedDropdownDismissal<
