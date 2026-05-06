@@ -19,8 +19,8 @@ import {
 } from "../store/conditional-format-helpers";
 import {
   isFormulaOperandInput,
-  type ConditionalFormatReferenceTarget,
-} from "./conditional-format-panel-model";
+} from "./conditional-format-operand-input";
+import type { ConditionalFormatReferenceTarget } from "./conditional-format-reference-target";
 import type { ConditionalFormatFormMode } from "./use-conditional-format-rule-form";
 
 type ConditionalFormatInputRefs = ReturnType<typeof getConditionalFormulaHighlightRefs>;

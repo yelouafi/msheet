@@ -2,8 +2,8 @@ import type { FocusEvent } from "react";
 import {
   colorScaleStopNeedsValue,
   type ColorScaleStopType,
-  type ConditionalFormatReferenceTarget,
-} from "./conditional-format-panel-model";
+} from "./conditional-format-visual-model";
+import type { ConditionalFormatReferenceTarget } from "./conditional-format-reference-target";
 import { useUiStrings } from "./ui-i18n";
 
 type ReferenceInputTarget = ConditionalFormatReferenceTarget;

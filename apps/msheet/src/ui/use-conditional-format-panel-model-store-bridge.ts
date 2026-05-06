@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { getConditionalFormatFormulaArgumentSeparator } from "../store/conditional-format-helpers";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import { EMPTY_RULES } from "./conditional-format-panel-model";
+import { EMPTY_RULES } from "./conditional-format-rule-ranges";
 
 export function useConditionalFormatPanelModelStoreBridge() {
   const locale = useSpreadsheetStore((state) => state.locale);

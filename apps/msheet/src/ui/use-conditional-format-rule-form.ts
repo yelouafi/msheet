@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { type ConditionalFormatRule } from "./spreadsheet-ui-session";
 import { parseConditionalFormatRangeText } from "../store/conditional-format-helpers";
-import { dateInputValueFromDate } from "./conditional-format-panel-model";
+import { dateInputValueFromDate } from "./conditional-format-operand-input";
 import {
   buildConditionalFormatRuleDraft,
   type ConditionalFormatRuleDraftValues,

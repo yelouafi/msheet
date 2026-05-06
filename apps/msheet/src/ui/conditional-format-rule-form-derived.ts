@@ -2,6 +2,8 @@ import type { CellFormat, SelectionRange } from "./spreadsheet-ui-session";
 import {
   hasExplicitFalseTextStyle,
   hasPreservedRegularStyleOutput,
+} from "./conditional-format-style-model";
+import {
   isCellValueOperator,
   isDateOperator,
   isFormulaOperator,
@@ -9,14 +11,18 @@ import {
   isRelativeDateOperator,
   isTextOperator,
   isTwoValueOperator,
+} from "./conditional-format-rule-options";
+import {
   isValidColorScaleStopInput,
+} from "./conditional-format-visual-model";
+import {
   isValidDateOperandInput,
   isValidNumberOperandInput,
   isValidRankedValueInput,
   isValidTextOperandInput,
   normalizeConditionalFormulaInputForUi,
   shouldShowOperandError,
-} from "./conditional-format-panel-model";
+} from "./conditional-format-operand-input";
 import type { ConditionalFormatRuleDraftValues } from "./conditional-format-rule-draft";
 import type {
   ConditionalFormatRuleFormDerived,

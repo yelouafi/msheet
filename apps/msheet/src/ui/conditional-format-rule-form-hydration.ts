@@ -4,14 +4,18 @@ import {
   DEFAULT_DATA_BAR_AXIS_COLOR,
   DEFAULT_DATA_BAR_NEGATIVE_COLOR,
   formatColorScaleStopValue,
+  getColorScaleStopType,
+} from "./conditional-format-visual-model";
+import {
   formatDateOperandForInput,
   formatNumberOperandForInput,
-  formatRuleRanges,
   formatTextOperandForInput,
-  getColorScaleStopType,
   localizeConditionalFormulaForUi,
+} from "./conditional-format-operand-input";
+import {
   mapTextOperatorToConditionOption,
-} from "./conditional-format-panel-model";
+} from "./conditional-format-rule-options";
+import { formatRuleRanges } from "./conditional-format-rule-ranges";
 import type { ConditionalFormatRuleDraftValues } from "./conditional-format-rule-draft";
 import { createDefaultConditionalFormatRuleFormValues } from "./conditional-format-rule-form-state";
 

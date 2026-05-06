@@ -3,8 +3,8 @@ import type { ConditionalFormatRule } from "./spreadsheet-ui-session";
 import {
   DEFAULT_DATA_BAR_AXIS_COLOR,
   DEFAULT_DATA_BAR_NEGATIVE_COLOR,
-  formatRuleRanges,
-} from "./conditional-format-panel-model";
+} from "./conditional-format-visual-model";
+import { formatRuleRanges } from "./conditional-format-rule-ranges";
 import {
   AddIcon,
   ChevronDownIcon,

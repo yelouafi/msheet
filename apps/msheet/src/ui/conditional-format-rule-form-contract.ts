@@ -5,11 +5,11 @@ import {
   type SpreadsheetSettings,
 } from "./spreadsheet-ui-session";
 import {
-  type ColorScaleStopType,
   type ConditionalFormatConditionOption,
-  type ConditionalFormatReferenceTarget,
   type RulePickerGroupId,
-} from "./conditional-format-panel-model";
+} from "./conditional-format-rule-options";
+import type { ColorScaleStopType } from "./conditional-format-visual-model";
+import type { ConditionalFormatReferenceTarget } from "./conditional-format-reference-target";
 
 type ReferenceInputTarget = ConditionalFormatReferenceTarget;
 

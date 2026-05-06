@@ -18,11 +18,13 @@ import {
   RANKED_OPERATOR_OPTIONS,
   TEXT_OPERATOR_OPTIONS,
   getRulePickerGroupIdForOperator,
-  isFormulaOperand,
-  localizeConditionalFormulaForUi,
   type ConditionalFormatConditionOption,
   type RulePickerGroupId,
-} from "./conditional-format-panel-model";
+} from "./conditional-format-rule-options";
+import {
+  isFormulaOperand,
+  localizeConditionalFormulaForUi,
+} from "./conditional-format-operand-input";
 import type { ConditionalFormatRuleFormRuleOptions } from "./conditional-format-rule-form-contract";
 import { useUiStrings } from "./ui-i18n";
 

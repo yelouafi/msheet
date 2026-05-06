@@ -1,11 +1,9 @@
 import type { Dispatch, SetStateAction } from "react";
 import type { CellFormat } from "./spreadsheet-ui-session";
-import {
-  isFormulaOperandInput,
-  type ColorScaleStopType,
-  type ConditionalFormatConditionOption,
-  type ConditionalFormatReferenceTarget,
-} from "./conditional-format-panel-model";
+import { isFormulaOperandInput } from "./conditional-format-operand-input";
+import type { ConditionalFormatConditionOption } from "./conditional-format-rule-options";
+import type { ConditionalFormatReferenceTarget } from "./conditional-format-reference-target";
+import type { ColorScaleStopType } from "./conditional-format-visual-model";
 import type { ConditionalFormatRuleDraftValues } from "./conditional-format-rule-draft";
 import type { ConditionalFormatRuleFormActions } from "./conditional-format-rule-form-contract";
 

@@ -13,7 +13,7 @@ import {
 import {
   DEFAULT_FILL_COLOR,
   DEFAULT_TEXT_COLOR,
-} from "./conditional-format-panel-model";
+} from "./conditional-format-style-model";
 import { FormatToolbarButton } from "./conditional-format-toolbar-button";
 import { ConditionalWrapPicker } from "./conditional-format-wrap-picker";
 import {

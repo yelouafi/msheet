@@ -3,7 +3,7 @@ import type {
   HTMLInputTypeAttribute,
   InputHTMLAttributes,
 } from "react";
-import type { ConditionalFormatReferenceTarget } from "./conditional-format-panel-model";
+import type { ConditionalFormatReferenceTarget } from "./conditional-format-reference-target";
 import { ConditionalFormatValidationError } from "./conditional-format-validation-error";
 
 type ReferenceInputTarget = ConditionalFormatReferenceTarget;

@@ -3,8 +3,8 @@ import {
   MAX_COLOR_SCALE_STOP_OPTIONS,
   MIN_COLOR_SCALE_STOP_OPTIONS,
   type ColorScaleStopType,
-  type ConditionalFormatReferenceTarget,
-} from "./conditional-format-panel-model";
+} from "./conditional-format-visual-model";
+import type { ConditionalFormatReferenceTarget } from "./conditional-format-reference-target";
 import { ConditionalFormatStopControl } from "./conditional-format-stop-control";
 import { useUiStrings } from "./ui-i18n";
 

@@ -11,16 +11,20 @@ import type {
 import {
   DEFAULT_DATA_BAR_AXIS_COLOR,
   DEFAULT_DATA_BAR_NEGATIVE_COLOR,
+  type ColorScaleStopType,
+} from "./conditional-format-visual-model";
+import {
   isCellValueOperator,
   isDateOperator,
-  isFormulaOperandInput,
   isRelativeDateOperator,
   isTwoValueOperator,
   mapTextConditionOption,
+} from "./conditional-format-rule-options";
+import {
+  isFormulaOperandInput,
   normalizeConditionalFormulaInputForUi,
   parseDateInputValue,
-  type ColorScaleStopType,
-} from "./conditional-format-panel-model";
+} from "./conditional-format-operand-input";
 import type { ConditionalFormatRuleFormValues } from "./conditional-format-rule-form-contract";
 
 export type ConditionalFormatRuleDraftValues = Omit<

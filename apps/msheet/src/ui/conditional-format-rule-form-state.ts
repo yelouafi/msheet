@@ -5,9 +5,11 @@ import {
   DEFAULT_DATA_BAR_AXIS_COLOR,
   DEFAULT_DATA_BAR_COLOR,
   DEFAULT_DATA_BAR_NEGATIVE_COLOR,
+} from "./conditional-format-visual-model";
+import {
   DEFAULT_FILL_COLOR,
   DEFAULT_TEXT_COLOR,
-} from "./conditional-format-panel-model";
+} from "./conditional-format-style-model";
 import type { ConditionalFormatRuleDraftValues } from "./conditional-format-rule-draft";
 
 interface CreateDefaultConditionalFormatRuleFormValuesArgs {

@@ -1,4 +1,4 @@
-import type { ConditionalFormatReferenceTarget } from "./conditional-format-panel-model";
+import type { ConditionalFormatReferenceTarget } from "./conditional-format-reference-target";
 import {
   ConditionalFormatReferenceInput,
   type ConditionalFormatReferenceInputBridge,
