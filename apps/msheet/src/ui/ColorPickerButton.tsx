@@ -1,16 +1,13 @@
 import {
   useCallback,
-  useEffect,
   useId,
   useRef,
   useState,
-  type Dispatch,
   type ReactNode,
-  type RefObject,
-  type SetStateAction,
 } from "react";
 import { ChevronDownIcon } from "./icons";
 import { normalizeDocumentColor } from "./spreadsheet-ui-session";
+import { useDismissibleLayer } from "./use-dismissible-layer";
 import {
   FLOATING_OVERLAY_OFFSET,
   getFloatingOverlayLeft,
@@ -29,31 +26,6 @@ const COLOR_PRESET_ROWS: string[][] = [
 const COLOR_PRESETS = COLOR_PRESET_ROWS.flat();
 const COLOR_PRESET_SET = new Set(COLOR_PRESETS);
 const COLOR_MENU_WIDTH = 300;
-
-function useDismissibleColorMenu<T extends HTMLElement>(
-  open: boolean,
-  rootRef: RefObject<T | null>,
-  setOpen: Dispatch<SetStateAction<boolean>>,
-) {
-  useEffect(() => {
-    if (!open) return;
-
-    const handlePointerDown = (event: PointerEvent) => {
-      if (rootRef.current?.contains(event.target as Node)) return;
-      setOpen(false);
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-
-    document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [open, rootRef, setOpen]);
-}
 
 function getColorMenuLayout(
   anchor: HTMLElement,
@@ -110,7 +82,7 @@ export function ColorPickerButton({
   const moreColorsInputRef = useRef<HTMLInputElement>(null);
   const menuId = useId();
   const normalizedColor = normalizeDocumentColor(color);
-  useDismissibleColorMenu(open, rootRef, setOpen);
+  useDismissibleLayer({ open, rootRef, setOpen });
   const computeMenuLayout = useCallback(
     (anchor: HTMLElement) => getColorMenuLayout(anchor, placement),
     [placement],

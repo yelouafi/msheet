@@ -1,34 +1,17 @@
 import {
-  useEffect,
   type Dispatch,
   type ReactNode,
   type RefObject,
   type SetStateAction,
 } from "react";
+import { useDismissibleLayer } from "./use-dismissible-layer";
 
 export function useDismissibleMenu<T extends HTMLElement>(
   open: boolean,
   rootRef: RefObject<T | null>,
   setOpen: Dispatch<SetStateAction<boolean>>,
 ) {
-  useEffect(() => {
-    if (!open) return;
-
-    const handlePointerDown = (event: PointerEvent) => {
-      if (rootRef.current?.contains(event.target as Node)) return;
-      setOpen(false);
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-
-    document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [open, rootRef, setOpen]);
+  useDismissibleLayer({ open, rootRef, setOpen });
 }
 
 export function ToolButton({

@@ -1,10 +1,10 @@
 import {
   useCallback,
-  useEffect,
   type Dispatch,
   type RefObject,
   type SetStateAction,
 } from "react";
+import { useDismissibleLayer } from "./use-dismissible-layer";
 import {
   getFloatingOverlayLeft,
   useFloatingOverlayLayout,
@@ -113,25 +113,11 @@ export function useFixedDropdownDismissal<
   buttonRef: RefObject<TButton | null>,
   setOpen: Dispatch<SetStateAction<boolean>>,
 ) {
-  useEffect(() => {
-    if (!open) return undefined;
-
-    const handlePointerDown = (event: MouseEvent) => {
-      const target = event.target;
-      if (target instanceof Node && rootRef.current?.contains(target)) return;
-      setOpen(false);
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setOpen(false);
-      buttonRef.current?.focus();
-    };
-
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [buttonRef, open, rootRef, setOpen]);
+  useDismissibleLayer({
+    open,
+    pointerEventName: "mousedown",
+    restoreFocusRef: buttonRef,
+    rootRef,
+    setOpen,
+  });
 }
