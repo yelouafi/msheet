@@ -6,28 +6,8 @@ import {
   type CellWrapStyle,
   type SpreadsheetSettings,
 } from "./spreadsheet-ui-session";
-import { ColorPickerButton } from "./ColorPickerButton";
-import { ConditionalDisplayFormatPicker } from "./conditional-format-display-format-picker";
-import {
-  ConditionalFontFamilyPicker,
-  ConditionalFontSizeControls,
-} from "./conditional-format-font-controls";
-import { FormatToolbarButton } from "./conditional-format-toolbar-button";
-import { ConditionalWrapPicker } from "./conditional-format-wrap-picker";
-import {
-  DEFAULT_FILL_COLOR,
-  DEFAULT_TEXT_COLOR,
-} from "./conditional-format-panel-model";
-import {
-  AlignIcon,
-  BoldIcon,
-  FillColorIcon,
-  ItalicIcon,
-  StrikethroughIcon,
-  TextColorIcon,
-  UnderlineIcon,
-  VerticalAlignIcon,
-} from "./icons";
+import { ConditionalFormatRegularStylePreview } from "./conditional-format-regular-style-preview";
+import { ConditionalFormatRegularStyleToolbar } from "./conditional-format-regular-style-toolbar";
 import { useUiStrings } from "./ui-i18n";
 
 interface ConditionalFormatRegularStyleFieldsProps {
@@ -123,188 +103,57 @@ export function ConditionalFormatRegularStyleFields({
 
   return (
     <>
-      <div
-        className="space-y-2"
-        role="toolbar"
-        aria-label={t("conditionalFormat.formatToolbar")}
-        onFocus={clearReferenceTarget}
-      >
-        <div className="flex min-w-0 items-center gap-1">
-          <ConditionalDisplayFormatPicker
-            value={displayFormat}
-            currencySymbol={currencySymbol}
-            locale={locale}
-            functionLanguage={functionLanguage}
-            dateOrderPreference={dateOrderPreference}
-            decimalSeparator={decimalSeparator}
-            thousandsSeparator={thousandsSeparator}
-            onChange={setDisplayFormat}
-          />
-          <ConditionalFontFamilyPicker
-            value={fontFamily}
-            onChange={setFontFamily}
-          />
-          <ConditionalFontSizeControls
-            value={fontSize}
-            onChange={setFontSize}
-          />
-        </div>
-        <div className="flex min-w-0 items-center gap-1">
-          <FormatToolbarButton
-            title={t("conditionalFormat.bold")}
-            active={styleBold}
-            onClick={() => setStyleBold((value) => !value)}
-          >
-            <BoldIcon />
-          </FormatToolbarButton>
-          <FormatToolbarButton
-            title={t("conditionalFormat.italic")}
-            active={styleItalic}
-            onClick={() => setStyleItalic((value) => !value)}
-          >
-            <ItalicIcon />
-          </FormatToolbarButton>
-          <FormatToolbarButton
-            title={t("conditionalFormat.underline")}
-            active={styleUnderline}
-            onClick={() => setStyleUnderline((value) => !value)}
-          >
-            <UnderlineIcon />
-          </FormatToolbarButton>
-          <FormatToolbarButton
-            title={t("conditionalFormat.strikethrough")}
-            active={styleStrikethrough}
-            onClick={() => setStyleStrikethrough((value) => !value)}
-          >
-            <StrikethroughIcon />
-          </FormatToolbarButton>
-          <div className="mx-1 h-6 w-px bg-gray-200" aria-hidden="true" />
-          <div onFocus={clearReferenceTarget}>
-            <ColorPickerButton
-              title={t("conditionalFormat.fillColor")}
-              menuLabel={t("toolbar.backgroundColorOptions")}
-              getSwatchAriaLabel={(color) => t("toolbar.useBackgroundColor", { color })}
-              moreColorsInputLabel={t("toolbar.backgroundColorMoreColors")}
-              moreColorsLabel={t("toolbar.moreColors")}
-              customColorsLabel={t("toolbar.customColors")}
-              resetLabel={t("toolbar.reset")}
-              moreColorsInputTestId="conditional-format-fill-color-more-input"
-              color={fillColor}
-              defaultColor={DEFAULT_FILL_COLOR}
-              customColors={customColors}
-              icon={<FillColorIcon color={fillColor} />}
-              placement="top"
-              onChange={setFillColor}
-              onRememberCustomColor={onRememberCustomColor}
-            />
-          </div>
-          <div onFocus={clearReferenceTarget}>
-            <ColorPickerButton
-              title={t("conditionalFormat.textColor")}
-              menuLabel={t("toolbar.textColorOptions")}
-              getSwatchAriaLabel={(color) => t("toolbar.useTextColor", { color })}
-              moreColorsInputLabel={t("toolbar.textColorMoreColors")}
-              moreColorsLabel={t("toolbar.moreColors")}
-              customColorsLabel={t("toolbar.customColors")}
-              resetLabel={t("toolbar.reset")}
-              moreColorsInputTestId="conditional-format-text-color-more-input"
-              color={textColor}
-              defaultColor={DEFAULT_TEXT_COLOR}
-              customColors={customColors}
-              icon={<TextColorIcon color={textColor} />}
-              placement="top"
-              onChange={setTextColor}
-              onRememberCustomColor={onRememberCustomColor}
-            />
-          </div>
-        </div>
-        <div className="flex min-w-0 items-center gap-1">
-          <FormatToolbarButton
-            title={t("toolbar.alignLeft")}
-            active={horizontalAlign === "left"}
-            onClick={() => toggleHorizontalAlign("left")}
-          >
-            <AlignIcon type="left" />
-          </FormatToolbarButton>
-          <FormatToolbarButton
-            title={t("toolbar.alignCenter")}
-            active={horizontalAlign === "center"}
-            onClick={() => toggleHorizontalAlign("center")}
-          >
-            <AlignIcon type="center" />
-          </FormatToolbarButton>
-          <FormatToolbarButton
-            title={t("toolbar.alignRight")}
-            active={horizontalAlign === "right"}
-            onClick={() => toggleHorizontalAlign("right")}
-          >
-            <AlignIcon type="right" />
-          </FormatToolbarButton>
-          <div className="mx-1 h-6 w-px bg-gray-200" aria-hidden="true" />
-          <FormatToolbarButton
-            title={t("toolbar.alignTop")}
-            active={verticalAlign === "top"}
-            onClick={() => toggleVerticalAlign("top")}
-          >
-            <VerticalAlignIcon type="top" />
-          </FormatToolbarButton>
-          <FormatToolbarButton
-            title={t("toolbar.alignMiddle")}
-            active={verticalAlign === "middle"}
-            onClick={() => toggleVerticalAlign("middle")}
-          >
-            <VerticalAlignIcon type="middle" />
-          </FormatToolbarButton>
-          <FormatToolbarButton
-            title={t("toolbar.alignBottom")}
-            active={verticalAlign === "bottom"}
-            onClick={() => toggleVerticalAlign("bottom")}
-          >
-            <VerticalAlignIcon type="bottom" />
-          </FormatToolbarButton>
-          <div className="mx-1 h-6 w-px bg-gray-200" aria-hidden="true" />
-          <ConditionalWrapPicker
-            value={wrapStyle}
-            onChange={setWrapStyle}
-          />
-        </div>
-      </div>
-      <div
-        className="flex min-h-[42px] rounded-md border border-gray-200 px-3 py-2 text-[13px] font-medium"
-        style={{
-          alignItems: verticalAlign === "top"
-            ? "flex-start"
-            : verticalAlign === "bottom"
-              ? "flex-end"
-              : "center",
-          backgroundColor: fillColor ?? "#ffffff",
-          color: textColor ?? previewDisplay.color ?? "#111827",
-          fontFamily: fontFamily ?? undefined,
-          fontSize: fontSize ? `${fontSize}px` : undefined,
-          fontWeight: styleBold ? 700 : 500,
-          fontStyle: styleItalic ? "italic" : undefined,
-          justifyContent: horizontalAlign === "center"
-            ? "center"
-            : horizontalAlign === "right"
-              ? "flex-end"
-              : "flex-start",
-          textAlign: horizontalAlign ?? "left",
-          textDecorationLine: [
-            styleUnderline ? "underline" : "",
-            styleStrikethrough ? "line-through" : "",
-          ].filter(Boolean).join(" ") || undefined,
-          overflow: wrapStyle === "clip" ? "hidden" : undefined,
-          textOverflow: wrapStyle === "clip" ? "clip" : undefined,
-          whiteSpace: wrapStyle === "wrap" ? "normal" : "nowrap",
-        }}
-      >
-        {previewDisplay.text}
-      </div>
-      {regularStyleOutputInvalid ? (
-        <span id="conditional-format-style-error" className="mt-1 block text-[12px] text-red-600">
-          {t("conditionalFormat.styleRequired")}
-        </span>
-      ) : null}
+      <ConditionalFormatRegularStyleToolbar
+        currencySymbol={currencySymbol}
+        customColors={customColors}
+        dateOrderPreference={dateOrderPreference}
+        decimalSeparator={decimalSeparator}
+        displayFormat={displayFormat}
+        fillColor={fillColor}
+        fontFamily={fontFamily}
+        fontSize={fontSize}
+        functionLanguage={functionLanguage}
+        horizontalAlign={horizontalAlign}
+        locale={locale}
+        styleBold={styleBold}
+        styleItalic={styleItalic}
+        styleStrikethrough={styleStrikethrough}
+        styleUnderline={styleUnderline}
+        textColor={textColor}
+        thousandsSeparator={thousandsSeparator}
+        verticalAlign={verticalAlign}
+        wrapStyle={wrapStyle}
+        clearReferenceTarget={clearReferenceTarget}
+        onRememberCustomColor={onRememberCustomColor}
+        setDisplayFormat={setDisplayFormat}
+        setFillColor={setFillColor}
+        setFontFamily={setFontFamily}
+        setFontSize={setFontSize}
+        setStyleBold={setStyleBold}
+        setStyleItalic={setStyleItalic}
+        setStyleStrikethrough={setStyleStrikethrough}
+        setStyleUnderline={setStyleUnderline}
+        setTextColor={setTextColor}
+        setWrapStyle={setWrapStyle}
+        toggleHorizontalAlign={toggleHorizontalAlign}
+        toggleVerticalAlign={toggleVerticalAlign}
+      />
+      <ConditionalFormatRegularStylePreview
+        fillColor={fillColor}
+        fontFamily={fontFamily}
+        fontSize={fontSize}
+        horizontalAlign={horizontalAlign}
+        previewColor={previewDisplay.color}
+        previewText={previewDisplay.text}
+        regularStyleOutputInvalid={regularStyleOutputInvalid}
+        styleBold={styleBold}
+        styleItalic={styleItalic}
+        styleStrikethrough={styleStrikethrough}
+        styleUnderline={styleUnderline}
+        textColor={textColor}
+        verticalAlign={verticalAlign}
+        wrapStyle={wrapStyle}
+      />
     </>
   );
 }
