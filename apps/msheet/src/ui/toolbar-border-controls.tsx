@@ -1,44 +1,17 @@
 import {
-  useEffect,
   useId,
   useRef,
   useState,
 } from "react";
-import { BORDER_PRESET_OPTIONS, BORDER_STROKE_OPTIONS } from "./border-options";
 import { ChevronDownIcon } from "./icons";
 import {
-  DEFAULT_BORDER_COLOR,
-  DEFAULT_BORDER_WIDTH,
   type BorderLineStyle,
   type BorderPreset,
 } from "./spreadsheet-ui-session";
+import { BorderButtonIcon } from "./toolbar-border-icons";
+import { BorderPickerMenu } from "./toolbar-border-picker-menu";
 import { useDismissibleMenu } from "./toolbar-primitives";
-import {
-  useUiStrings,
-  type UiMessageKey,
-} from "./ui-i18n";
-
-const BORDER_PRESET_LABEL_KEYS: Record<BorderPreset, UiMessageKey> = {
-  all: "toolbar.border.all",
-  inner: "toolbar.border.inner",
-  horizontal: "toolbar.border.horizontal",
-  vertical: "toolbar.border.vertical",
-  outer: "toolbar.border.outer",
-  left: "toolbar.border.left",
-  top: "toolbar.border.top",
-  bottom: "toolbar.border.bottom",
-  right: "toolbar.border.right",
-  none: "toolbar.border.none",
-};
-
-const BORDER_STROKE_LABEL_KEYS: Record<string, UiMessageKey> = {
-  thin: "toolbar.borderStroke.thin",
-  medium: "toolbar.borderStroke.medium",
-  thick: "toolbar.borderStroke.thick",
-  dotted: "toolbar.borderStroke.dotted",
-  dashed: "toolbar.borderStroke.dashed",
-  double: "toolbar.borderStroke.double",
-};
+import { useUiStrings } from "./ui-i18n";
 
 export function BorderPicker({
   active,
@@ -61,13 +34,9 @@ export function BorderPicker({
 }) {
   const { t } = useUiStrings();
   const [open, setOpen] = useState(false);
-  const [strokeMenuOpen, setStrokeMenuOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
 
-  useEffect(() => {
-    if (!open) setStrokeMenuOpen(false);
-  }, [open]);
   useDismissibleMenu(open, rootRef, setOpen);
 
   return (
@@ -87,263 +56,18 @@ export function BorderPicker({
         <ChevronDownIcon />
       </button>
       {open ? (
-        <div
+        <BorderPickerMenu
           id={menuId}
-          role="menu"
-          aria-label={t("toolbar.borders.options")}
-          className="absolute left-0 top-full z-40 mt-1 flex min-w-[228px] gap-2 rounded-lg border border-gray-300 bg-white p-2 shadow-lg"
-        >
-          <div className="grid grid-cols-5 gap-1">
-            {BORDER_PRESET_OPTIONS.map((option) => {
-              const label = t(BORDER_PRESET_LABEL_KEYS[option.value]);
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  role="menuitem"
-                  aria-label={label}
-                  title={label}
-                  className="flex h-8 w-8 items-center justify-center rounded-md text-gray-700 hover:bg-gray-100"
-                  onClick={() => {
-                    onApply(option.value);
-                    setStrokeMenuOpen(false);
-                    setOpen(false);
-                  }}
-                >
-                  <BorderPresetIcon preset={option.value} color={color} width={width} />
-                </button>
-              );
-            })}
-          </div>
-          <div className="w-px self-stretch bg-gray-200" />
-          <div className="flex flex-col gap-1">
-            <label
-              className="relative flex h-8 w-10 cursor-pointer items-center justify-center rounded-md text-gray-700 hover:bg-gray-100"
-              title={t("toolbar.borders.color")}
-            >
-              <BorderColorControlIcon color={color} />
-              <input
-                aria-label={t("toolbar.borders.color")}
-                type="color"
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                value={color}
-                onChange={(e) => onColorChange(e.target.value)}
-              />
-            </label>
-            <div className="relative">
-              <button
-                type="button"
-                className="flex h-8 w-10 items-center justify-center rounded-md text-gray-700 hover:bg-gray-100"
-                title={t("toolbar.borders.thickness")}
-                aria-label={t("toolbar.borders.thickness")}
-                aria-haspopup="menu"
-                aria-expanded={strokeMenuOpen}
-                onClick={() => setStrokeMenuOpen((value) => !value)}
-              >
-                <div className="flex items-center gap-0.5">
-                  <BorderThicknessIcon width={width} lineStyle={lineStyle} color={color} />
-                  <ChevronDownIcon />
-                </div>
-              </button>
-              {strokeMenuOpen ? (
-                <div
-                  role="menu"
-                  aria-label={t("toolbar.borders.thicknessOptions")}
-                  className="absolute right-0 top-full z-10 mt-1 w-[118px] rounded-md border border-gray-300 bg-white py-1 shadow-lg"
-                >
-                  {BORDER_STROKE_OPTIONS.map((option) => {
-                    const selected = option.width === width && option.lineStyle === lineStyle;
-                    return (
-                      <button
-                        key={option.value}
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={selected}
-                        aria-label={t(BORDER_STROKE_LABEL_KEYS[option.value])}
-                        className="relative flex w-full items-center py-1.5 pl-5 pr-3 text-left text-[12px] text-gray-700 hover:bg-gray-100"
-                        onClick={() => {
-                          onWidthChange(option.width);
-                          onLineStyleChange(option.lineStyle);
-                          setStrokeMenuOpen(false);
-                        }}
-                      >
-                        {selected ? (
-                          <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[12px] text-blue-600" aria-hidden="true">
-                            {"\u2713"}
-                          </span>
-                        ) : null}
-                        <BorderStrokePreview
-                          color="#111827"
-                          width={option.width}
-                          lineStyle={option.lineStyle}
-                          className="w-full"
-                        />
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : null}
-            </div>
-          </div>
-        </div>
+          color={color}
+          width={width}
+          lineStyle={lineStyle}
+          onColorChange={onColorChange}
+          onWidthChange={onWidthChange}
+          onLineStyleChange={onLineStyleChange}
+          onApply={onApply}
+          onClose={() => setOpen(false)}
+        />
       ) : null}
     </div>
-  );
-}
-
-function BorderButtonIcon({
-  color = DEFAULT_BORDER_COLOR,
-  width = DEFAULT_BORDER_WIDTH,
-}: {
-  color?: string;
-  width?: number;
-}) {
-  return <BorderPresetIcon preset="all" color={color} width={width} size={14} />;
-}
-
-function BorderColorControlIcon({ color }: { color: string }) {
-  return (
-    <span className="relative flex h-5 w-5 items-center justify-center">
-      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-        <path
-          d="M9.9 2.3 11.7 4.1 5 10.8 3.1 11 3.3 9.1 9.9 2.3Z"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.1"
-          strokeLinejoin="round"
-        />
-        <path d="M8.9 3.3 10.7 5.1" fill="none" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" />
-      </svg>
-      <span
-        className="absolute bottom-0 h-[2.5px] w-4 rounded-full"
-        style={{ backgroundColor: color }}
-      />
-    </span>
-  );
-}
-
-function BorderStrokePreview({
-  color,
-  width,
-  lineStyle,
-  className = "",
-}: {
-  color: string;
-  width: number;
-  lineStyle: BorderLineStyle;
-  className?: string;
-}) {
-  const stroke = `${width}px ${lineStyle} ${color}`;
-
-  return (
-    <span className={`relative block h-4 ${className}`.trim()}>
-      <span
-        className="absolute left-0 right-0 top-1/2 -translate-y-1/2"
-        style={{ borderTop: stroke }}
-      />
-    </span>
-  );
-}
-
-function BorderThicknessIcon({
-  width,
-  lineStyle,
-  color,
-}: {
-  width: number;
-  lineStyle: BorderLineStyle;
-  color: string;
-}) {
-  return (
-    <span className="flex h-4 w-4 items-center">
-      <BorderStrokePreview color={color} width={width} lineStyle={lineStyle} className="w-4" />
-    </span>
-  );
-}
-
-function BorderPresetIcon({
-  preset,
-  color = DEFAULT_BORDER_COLOR,
-  width = DEFAULT_BORDER_WIDTH,
-  size = 18,
-}: {
-  preset: BorderPreset;
-  color?: string;
-  width?: number;
-  size?: number;
-}) {
-  const stroke = color;
-  const strokeWidth = Math.min(width * 0.65 + 0.45, 2.4);
-  const guideStroke = "#cbd5e1";
-
-  const activeOuter = (
-    <rect
-      x="2.5"
-      y="2.5"
-      width="13"
-      height="13"
-      rx="1"
-      fill="none"
-      stroke={stroke}
-      strokeWidth={strokeWidth}
-      strokeLinejoin="round"
-    />
-  );
-  const activeVertical = (
-    <path d="M9 3v12" stroke={stroke} strokeWidth={strokeWidth} strokeLinecap="round" />
-  );
-  const activeHorizontal = (
-    <path d="M3 9h12" stroke={stroke} strokeWidth={strokeWidth} strokeLinecap="round" />
-  );
-
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 18 18"
-      aria-hidden="true"
-      className="shrink-0"
-    >
-      <rect
-        x="2.5"
-        y="2.5"
-        width="13"
-        height="13"
-        rx="1"
-        fill="none"
-        stroke={guideStroke}
-        strokeWidth="1"
-        strokeDasharray="1.3 1.3"
-        strokeLinecap="round"
-      />
-      <path
-        d="M9 3v12M3 9h12"
-        fill="none"
-        stroke={guideStroke}
-        strokeWidth="1"
-        strokeDasharray="1.3 1.3"
-        strokeLinecap="round"
-      />
-      {preset === "all" ? activeOuter : null}
-      {preset === "all" ? activeVertical : null}
-      {preset === "all" ? activeHorizontal : null}
-      {preset === "inner" ? activeVertical : null}
-      {preset === "inner" ? activeHorizontal : null}
-      {preset === "horizontal" ? activeHorizontal : null}
-      {preset === "vertical" ? activeVertical : null}
-      {preset === "outer" ? activeOuter : null}
-      {preset === "left" ? (
-        <path d="M3 3v12" stroke={stroke} strokeWidth={strokeWidth} strokeLinecap="round" />
-      ) : null}
-      {preset === "top" ? (
-        <path d="M3 3h12" stroke={stroke} strokeWidth={strokeWidth} strokeLinecap="round" />
-      ) : null}
-      {preset === "bottom" ? (
-        <path d="M3 15h12" stroke={stroke} strokeWidth={strokeWidth} strokeLinecap="round" />
-      ) : null}
-      {preset === "right" ? (
-        <path d="M15 3v12" stroke={stroke} strokeWidth={strokeWidth} strokeLinecap="round" />
-      ) : null}
-    </svg>
   );
 }
