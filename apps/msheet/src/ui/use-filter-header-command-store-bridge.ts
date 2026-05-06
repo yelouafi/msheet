@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import type {
   WorksheetColorTarget,
@@ -29,10 +29,15 @@ export function useFilterHeaderCommandStoreBridge() {
     useSpreadsheetStore.getState().clearFilterColumn(col)
   ), []);
 
-  return {
+  return useMemo(() => ({
     clearFilterColumn,
     setFilterColumnCriterion,
     sortFilterRangeByColor,
     sortFilterRangeByColumn,
-  };
+  }), [
+    clearFilterColumn,
+    setFilterColumnCriterion,
+    sortFilterRangeByColor,
+    sortFilterRangeByColumn,
+  ]);
 }

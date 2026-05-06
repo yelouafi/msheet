@@ -1,19 +1,16 @@
-import { useCallback, useMemo } from "react";
-import type {
-  FilterCellDisplayResolver,
-  WorksheetColorTarget,
-  WorksheetFilterCriterion,
-} from "./spreadsheet-ui-session";
+import { useMemo } from "react";
+import type { FilterCellDisplayResolver } from "./spreadsheet-ui-session";
 import { useFilterHeaderCommandStoreBridge } from "./use-filter-header-command-store-bridge";
 import { useFilterHeaderModelStoreBridge } from "./use-filter-header-model-store-bridge";
+import {
+  createFilterHeaderMenuActions,
+  getFilterHeaderMenuColumn,
+  getFilterHeaderOverlayHeaderModel,
+  getFilterHeaderOverlayMenuModel,
+  type FilterHeaderMenuState,
+} from "./filter-header-overlay-model-derived";
 
-export interface FilterHeaderMenuState {
-  col: number;
-  x: number;
-  y: number;
-  columnLabel: string;
-  trigger: HTMLButtonElement | null;
-}
+export type { FilterHeaderMenuState } from "./filter-header-overlay-model-derived";
 
 interface UseFilterHeaderOverlayModelOptions {
   colStart: number;
@@ -43,14 +40,15 @@ export function useFilterHeaderOverlayModel({
     sortFilterRangeByColor,
     sortFilterRangeByColumn,
   } = useFilterHeaderCommandStoreBridge();
-  const menuColumn = menu?.col ?? null;
+  const menuColumn = getFilterHeaderMenuColumn(menu);
 
   const filterHeaderModel = useMemo(
-    () => getFilterHeaderModel(
+    () => getFilterHeaderOverlayHeaderModel({
       colStart,
       colEnd,
       resolveDisplayText,
-    ),
+      getFilterHeaderModel,
+    }),
     [
       colEnd,
       colStart,
@@ -61,13 +59,12 @@ export function useFilterHeaderOverlayModel({
   );
 
   const menuModel = useMemo(
-    () => menuColumn !== null
-      ? getFilterHeaderMenuModel(
-          menuColumn,
-          resolveDisplayText,
-          blanksLabel,
-        )
-      : null,
+    () => getFilterHeaderOverlayMenuModel({
+      blanksLabel,
+      menuColumn,
+      resolveDisplayText,
+      getFilterHeaderMenuModel,
+    }),
     [
       blanksLabel,
       filterMenuDataKey,
@@ -78,49 +75,26 @@ export function useFilterHeaderOverlayModel({
     ],
   );
 
-  const sortAscending = useCallback(() => (
-    menuColumn !== null
-      ? sortFilterRangeByColumn(menuColumn, "asc")
-      : false
-  ), [menuColumn, sortFilterRangeByColumn]);
-
-  const sortDescending = useCallback(() => (
-    menuColumn !== null
-      ? sortFilterRangeByColumn(menuColumn, "desc")
-      : false
-  ), [menuColumn, sortFilterRangeByColumn]);
-
-  const sortByColor = useCallback((target: WorksheetColorTarget, color?: string) => (
-    menuColumn !== null
-      ? sortFilterRangeByColor(menuColumn, target, color)
-      : false
-  ), [menuColumn, sortFilterRangeByColor]);
-
-  const applyCriterion = useCallback((criterion: WorksheetFilterCriterion | null) => {
-    if (menuColumn === null) return;
-
-    if (criterion) {
-      setFilterColumnCriterion(menuColumn, criterion);
-      return;
-    }
-
-    clearFilterColumn(menuColumn);
-  }, [clearFilterColumn, menuColumn, setFilterColumnCriterion]);
-
-  const clearFilter = useCallback(() => {
-    if (menuColumn === null) return;
-    clearFilterColumn(menuColumn);
-  }, [clearFilterColumn, menuColumn]);
+  const filterMenuActions = useMemo(
+    () => createFilterHeaderMenuActions({
+      menuColumn,
+      clearFilterColumn,
+      setFilterColumnCriterion,
+      sortFilterRangeByColor,
+      sortFilterRangeByColumn,
+    }),
+    [
+      clearFilterColumn,
+      menuColumn,
+      setFilterColumnCriterion,
+      sortFilterRangeByColor,
+      sortFilterRangeByColumn,
+    ],
+  );
 
   return {
     filterHeaderModel,
     menuModel,
-    filterMenuActions: {
-      onSortAscending: sortAscending,
-      onSortDescending: sortDescending,
-      onSortByColor: sortByColor,
-      onApplyCriterion: applyCriterion,
-      onClearFilter: clearFilter,
-    },
+    filterMenuActions,
   };
 }

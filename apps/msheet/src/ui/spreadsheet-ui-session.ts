@@ -67,6 +67,8 @@ export type {
   FilterCellDisplayResolver,
   FilterColumnValueType,
   FilterHeaderColorOption,
+  FilterHeaderMenuModel,
+  FilterHeaderModel,
   FilterHeaderOption,
   FilterMenuConditionDraft,
   FilterMenuConditionOperator,

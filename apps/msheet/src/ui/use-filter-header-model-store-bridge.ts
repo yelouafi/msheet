@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import type { FilterCellDisplayResolver } from "./spreadsheet-ui-session";
 
@@ -51,11 +51,17 @@ export function useFilterHeaderModelStoreBridge() {
     )
   ), []);
 
-  return {
+  return useMemo(() => ({
     filterHeaderRenderKey,
     filterMenuDataKey,
     filterMenuSettingsKey,
     getFilterHeaderMenuModel,
     getFilterHeaderModel,
-  };
+  }), [
+    filterHeaderRenderKey,
+    filterMenuDataKey,
+    filterMenuSettingsKey,
+    getFilterHeaderMenuModel,
+    getFilterHeaderModel,
+  ]);
 }
