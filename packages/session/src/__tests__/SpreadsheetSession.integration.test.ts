@@ -288,6 +288,65 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
   });
 
+  it("goes to references and named ranges through the session command", () => {
+    const sheetId = activeSheetId(session);
+    const otherSheetId = engine.addSheet();
+    expect(engine.renameSheet(otherSheetId, "Sales Q1")).toBe(true);
+
+    expect(session.goTo("'Sales Q1'!B4")).toMatchObject({
+      ok: true,
+      target: {
+        sheetId: otherSheetId,
+        label: "'Sales Q1'!B4",
+      },
+    });
+    expect(session.getState().activeSheetId).toBe(otherSheetId);
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 3, col: 1 },
+      ranges: [{
+        start: { row: 3, col: 1 },
+        end: { row: 3, col: 1 },
+      }],
+    });
+    expect(session.getRecentGoToTargets()).toEqual(["'Sales Q1'!B4"]);
+
+    session.setActiveSheet(sheetId);
+    session.setSelection({ row: 1, col: 1 }, { row: 2, col: 2 });
+    expect(session.defineNamedRange("Block")).toBe(true);
+    session.setActiveCell({ row: 0, col: 0 });
+
+    expect(session.goTo("block")).toMatchObject({
+      ok: true,
+      target: {
+        kind: "namedRange",
+        label: "Block",
+      },
+    });
+    expect(session.getState().activeSheetId).toBe(sheetId);
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 1, col: 1 },
+      ranges: [{
+        start: { row: 1, col: 1 },
+        end: { row: 2, col: 2 },
+      }],
+    });
+    expect(session.getRecentGoToTargets()).toEqual(["Block", "'Sales Q1'!B4"]);
+  });
+
+  it("leaves the current selection untouched when Go To cannot resolve a target", () => {
+    session.setSelection({ row: 1, col: 1 }, { row: 2, col: 2 });
+
+    expect(session.goTo("A999")).toEqual({ ok: false, code: "invalidReference" });
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 1, col: 1 },
+      ranges: [{
+        start: { row: 1, col: 1 },
+        end: { row: 2, col: 2 },
+      }],
+    });
+    expect(session.getRecentGoToTargets()).toEqual([]);
+  });
+
   it("serves formula bar selection labels, name-box labels, and display values", () => {
     const sheetId = activeSheetId(session);
 

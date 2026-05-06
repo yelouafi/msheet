@@ -11,10 +11,12 @@ import { useGridKeyboardClipboardHandlers } from "./use-grid-keyboard-clipboard-
 import { useGridPointerDrag } from "./use-grid-pointer-drag";
 import { useGridResize } from "./use-grid-resize";
 import { useGridRootController } from "./use-grid-root-controller";
+import { useGridActiveCellStoreBridge } from "./use-grid-active-cell-store-bridge";
 import { useGridActiveSheetKeysStoreBridge } from "./use-grid-active-sheet-keys-store-bridge";
 import { useGridDimensionsStoreBridge } from "./use-grid-dimensions-store-bridge";
 import { useGridDisplayResolverStoreBridge } from "./use-grid-display-resolver-store-bridge";
 import { useGridEditorStateStoreBridge } from "./use-grid-editor-state-store-bridge";
+import { useGridScrollActiveCellIntoView } from "./use-grid-scroll-active-cell-into-view";
 
 export function useGridController() {
   const {
@@ -32,6 +34,9 @@ export function useGridController() {
   const {
     editingCell,
   } = useGridEditorStateStoreBridge();
+  const {
+    activeCell,
+  } = useGridActiveCellStoreBridge();
   const {
     resolveMeasuredDisplay,
   } = useGridDisplayResolverStoreBridge({
@@ -70,11 +75,23 @@ export function useGridController() {
     resolveMeasuredDisplay,
   });
 
-  const { viewport, visibleWindow, handleScroll: handleGridScroll } = useGridWindow({
+  const {
+    viewport,
+    visibleWindow,
+    handleScroll: handleGridScroll,
+    measureViewport,
+  } = useGridWindow({
     gridRef,
     layout,
     rows,
     cols,
+  });
+  useGridScrollActiveCellIntoView({
+    activeCell,
+    activeSheetId,
+    gridRef,
+    layout,
+    measureViewport,
   });
 
   const getCellFromPoint = useGridCellPointResolver({

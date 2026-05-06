@@ -22,6 +22,7 @@ import type {
   SelectionState,
   SessionState,
   SpreadsheetClipboardPayload,
+  SpreadsheetGoToResult,
   SpreadsheetPasteSpecialMode,
   Worksheet,
   WorksheetColorTarget,
@@ -89,6 +90,7 @@ export interface SpreadsheetStore {
   formulaAutocompleteIndex: number;
   formulaSignatureOptionIndex: number;
   conditionalFormatInputRefs: FormulaRef[];
+  recentGoToTargets: string[];
 
   // Cell actions
   setCellInput: (row: number, col: number, input: string) => void;
@@ -98,6 +100,7 @@ export interface SpreadsheetStore {
   rememberCustomColor: (color: string) => void;
   defineNamedRange: (name: string) => boolean;
   selectNamedRange: (name: string) => boolean;
+  goTo: (target: string) => SpreadsheetGoToResult;
   clearSelectedCells: () => void;
   clearSelectedFormatting: () => void;
   clearSelectedAll: () => void;

@@ -91,6 +91,8 @@ export type {
   SelectionRange,
   SelectionState,
   SpreadsheetClipboardPayload,
+  SpreadsheetGoToErrorCode,
+  SpreadsheetGoToResult,
   SpreadsheetPasteSpecialMode,
   SpreadsheetSettings,
   Worksheet,

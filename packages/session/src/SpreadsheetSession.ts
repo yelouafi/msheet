@@ -32,6 +32,7 @@ import type {
 } from "@msheet/core/types";
 import type {
   CellWrite,
+  SpreadsheetGoToResult,
   SpreadsheetDocumentState,
   SpreadsheetEngine,
 } from "@msheet/workbook";
@@ -237,6 +238,7 @@ export interface SessionState {
   nextBorderLineStyle: BorderLineStyle;
   editorSelectionStart: number;
   editorSelectionEnd: number;
+  recentGoToTargets: string[];
 }
 
 export interface CellReadOptions {
@@ -454,6 +456,7 @@ export class SpreadsheetSession {
       nextBorderLineStyle: DEFAULT_BORDER_LINE_STYLE,
       editorSelectionStart: 0,
       editorSelectionEnd: 0,
+      recentGoToTargets: [],
     };
     this.selectionFocus = { row: 0, col: 0 };
 
@@ -988,6 +991,13 @@ export class SpreadsheetSession {
       undoStack: this.state.undoStack,
       redoStack: this.state.redoStack,
     };
+  }
+
+  private rememberGoToTarget(label: string): string[] {
+    return [
+      label,
+      ...this.state.recentGoToTargets.filter((target) => target !== label),
+    ].slice(0, 12);
   }
 
   private getFormulaDialectFunctionOptions() {
@@ -1936,6 +1946,32 @@ export class SpreadsheetSession {
     }
     this.setSelection(namedRange.start, namedRange.end);
     return true;
+  }
+
+  /**
+   * Returns recent Go To targets for the current edit session.
+   */
+  getRecentGoToTargets(): string[] {
+    return [...this.state.recentGoToTargets];
+  }
+
+  /**
+   * Resolves a Go To target and moves the active selection to it.
+   */
+  goTo(input: string): SpreadsheetGoToResult {
+    const result = this.engine.resolveGoToTarget(input, this.state.activeSheetId);
+    if (!result.ok) return result;
+
+    const { sheetId, range, label } = result.target;
+    const selection = this.buildSelectionState(range.start, range.end, sheetId);
+    this.selectionFocus = selection.activeCell;
+    this.set({
+      ...this.resetEditingState(sheetId),
+      selection,
+      recentGoToTargets: this.rememberGoToTarget(label),
+    });
+
+    return result;
   }
 
   /**
@@ -3272,6 +3308,7 @@ function shallowEqualSessionState(a: SessionState, b: SessionState): boolean {
     a.nextBorderWidth === b.nextBorderWidth &&
     a.nextBorderLineStyle === b.nextBorderLineStyle &&
     a.editorSelectionStart === b.editorSelectionStart &&
-    a.editorSelectionEnd === b.editorSelectionEnd
+    a.editorSelectionEnd === b.editorSelectionEnd &&
+    a.recentGoToTargets === b.recentGoToTargets
   );
 }

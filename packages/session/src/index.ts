@@ -70,6 +70,11 @@ export type {
 } from "./clipboard";
 export type {
   SpreadsheetSettings,
+  SpreadsheetGoToErrorCode,
+  SpreadsheetGoToNamedRangeTarget,
+  SpreadsheetGoToReferenceTarget,
+  SpreadsheetGoToResult,
+  SpreadsheetGoToTarget,
 } from "@msheet/workbook";
 export {
   DEFAULT_CELL_FONT_SIZE,

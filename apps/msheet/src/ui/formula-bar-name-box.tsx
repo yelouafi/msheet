@@ -1,17 +1,18 @@
 import { useEffect, useState } from "react";
+import type { SpreadsheetGoToResult } from "./spreadsheet-ui-session";
 
 interface FormulaBarNameBoxProps {
   defineNamedRange: (name: string) => boolean;
+  goTo: (target: string) => SpreadsheetGoToResult;
   isEditing: boolean;
   nameBoxDisplay: string;
-  selectNamedRange: (name: string) => boolean;
 }
 
 export function FormulaBarNameBox({
   defineNamedRange,
+  goTo,
   isEditing,
   nameBoxDisplay,
-  selectNamedRange,
 }: FormulaBarNameBoxProps) {
   const [isNameBoxFocused, setIsNameBoxFocused] = useState(false);
   const [isNameBoxInvalid, setIsNameBoxInvalid] = useState(false);
@@ -38,7 +39,7 @@ export function FormulaBarNameBox({
       return true;
     }
 
-    if (selectNamedRange(nextName)) {
+    if (goTo(nextName).ok) {
       setIsNameBoxInvalid(false);
       return true;
     }
@@ -68,7 +69,7 @@ export function FormulaBarNameBox({
       } ${isEditing ? "cursor-default text-gray-400" : "text-gray-700"}`}
       disabled={isEditing}
       spellCheck={false}
-      title={isEditing ? "Finish editing before naming a selection" : "Type a name for the current selection"}
+      title={isEditing ? "Finish editing before using the name box" : "Type a cell reference, range, or name"}
       value={nameBoxValue}
       onChange={(event) => {
         setNameBoxValue(event.target.value);

@@ -9,6 +9,7 @@ type SpreadsheetStoreCellActions = Pick<
   | "rememberCustomColor"
   | "defineNamedRange"
   | "selectNamedRange"
+  | "goTo"
   | "clearSelectedCells"
   | "clearSelectedFormatting"
   | "clearSelectedAll"
@@ -63,6 +64,14 @@ export function createSpreadsheetStoreCellActions(
       interaction.focusGrid();
       hideClipboardOverlay();
       return true;
+    },
+    goTo: (target) => {
+      const result = session.goTo(target);
+      if (result.ok) {
+        interaction.focusGrid();
+        hideClipboardOverlay();
+      }
+      return result;
     },
     clearSelectedCells: () => {
       session.clearSelection();

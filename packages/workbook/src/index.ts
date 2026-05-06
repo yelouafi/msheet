@@ -9,6 +9,13 @@ export type {
   ColumnWidthWrite,
   WriteCellsOptions,
 } from "./SpreadsheetEngine";
+export type {
+  SpreadsheetGoToErrorCode,
+  SpreadsheetGoToNamedRangeTarget,
+  SpreadsheetGoToReferenceTarget,
+  SpreadsheetGoToResult,
+  SpreadsheetGoToTarget,
+} from "./go-to";
 export type { SpreadsheetDocumentState } from "./document-state";
 export type { DocumentSnapshot } from "./document-snapshot";
 export {

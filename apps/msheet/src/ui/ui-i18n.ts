@@ -24,6 +24,19 @@ export type UiMessageKey =
   | "settings.separatorDefaultsHint"
   | "settings.cancel"
   | "settings.apply"
+  | "goTo.dialogLabel"
+  | "goTo.title"
+  | "goTo.close"
+  | "goTo.referenceLabel"
+  | "goTo.placeholder"
+  | "goTo.recent"
+  | "goTo.namedRanges"
+  | "goTo.cancel"
+  | "goTo.submit"
+  | "goTo.empty"
+  | "goTo.invalidReference"
+  | "goTo.unknownName"
+  | "goTo.unknownSheet"
   | "toolbar.undo"
   | "toolbar.redo"
   | "toolbar.copy"
@@ -435,6 +448,19 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "settings.separatorDefaultsHint": "Leave separator fields empty to follow the locale defaults.",
     "settings.cancel": "Cancel",
     "settings.apply": "Apply",
+    "goTo.dialogLabel": "Go To",
+    "goTo.title": "Go To",
+    "goTo.close": "Close",
+    "goTo.referenceLabel": "Reference",
+    "goTo.placeholder": "A1, Sheet2!B4, or Sales",
+    "goTo.recent": "Recent",
+    "goTo.namedRanges": "Named ranges",
+    "goTo.cancel": "Cancel",
+    "goTo.submit": "Go",
+    "goTo.empty": "Enter a cell reference, range, or name.",
+    "goTo.invalidReference": "That reference is not valid for this workbook.",
+    "goTo.unknownName": "No matching reference or named range.",
+    "goTo.unknownSheet": "No matching sheet.",
     "toolbar.undo": "Undo",
     "toolbar.redo": "Redo",
     "toolbar.copy": "Copy",
@@ -843,6 +869,19 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "settings.separatorDefaultsHint": "Laissez les séparateurs vides pour suivre les valeurs par défaut du paramètre régional.",
     "settings.cancel": "Annuler",
     "settings.apply": "Appliquer",
+    "goTo.dialogLabel": "Atteindre",
+    "goTo.title": "Atteindre",
+    "goTo.close": "Fermer",
+    "goTo.referenceLabel": "Référence",
+    "goTo.placeholder": "A1, Sheet2!B4 ou Sales",
+    "goTo.recent": "Récent",
+    "goTo.namedRanges": "Plages nommées",
+    "goTo.cancel": "Annuler",
+    "goTo.submit": "Atteindre",
+    "goTo.empty": "Saisissez une référence de cellule, une plage ou un nom.",
+    "goTo.invalidReference": "Cette référence n'est pas valide pour ce classeur.",
+    "goTo.unknownName": "Aucune référence ou plage nommée correspondante.",
+    "goTo.unknownSheet": "Aucune feuille correspondante.",
     "toolbar.undo": "Annuler",
     "toolbar.redo": "Rétablir",
     "toolbar.copy": "Copier",

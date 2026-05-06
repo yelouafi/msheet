@@ -82,6 +82,7 @@ export interface SpreadsheetRuntimeSnapshot {
   pointerMode: PointerMode;
   editorSelectionStart: number;
   editorSelectionEnd: number;
+  recentGoToTargets: string[];
 }
 
 const localStorageAdapter: PersistenceAdapter = {
@@ -157,6 +158,7 @@ export function composeSpreadsheetRuntimeSnapshot(): SpreadsheetRuntimeSnapshot 
     pointerMode: interactionState.pointerMode,
     editorSelectionStart: runtime.editorSelectionStart,
     editorSelectionEnd: runtime.editorSelectionEnd,
+    recentGoToTargets: runtime.recentGoToTargets,
   };
 }
 

@@ -1976,6 +1976,46 @@ describe("Spreadsheet DOM interactions", () => {
     expect(nameBox.getAttribute("aria-invalid")).toBeNull();
   });
 
+  it("goes to a cell reference from the name box without defining a workbook name", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const nameBox = getNameBoxInput(container);
+
+    await user.click(nameBox);
+    await user.clear(nameBox);
+    await user.type(nameBox, "C4{Enter}");
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().selection).toMatchObject({
+        activeCell: { row: 3, col: 2 },
+        ranges: [{ start: { row: 3, col: 2 }, end: { row: 3, col: 2 } }],
+      });
+    });
+    expect(useSpreadsheetStore.getState().namedRanges.C4).toBeUndefined();
+    expect(nameBox.value).toBe("C4");
+  });
+
+  it("opens Go To from the keyboard and moves the active selection", async () => {
+    const user = userEvent.setup();
+    render(<Spreadsheet />);
+
+    fireEvent.keyDown(document, { key: "F5" });
+
+    const dialog = within(document.body).getByRole("dialog", { name: "Go To" });
+    const input = within(dialog).getByLabelText("Reference") as HTMLInputElement;
+    await user.clear(input);
+    await user.type(input, "D5{Enter}");
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().selection).toMatchObject({
+        activeCell: { row: 4, col: 3 },
+        ranges: [{ start: { row: 4, col: 3 }, end: { row: 4, col: 3 } }],
+      });
+    });
+    expect(within(document.body).queryByRole("dialog", { name: "Go To" })).toBeNull();
+    expect(useSpreadsheetStore.getState().recentGoToTargets).toEqual(["D5"]);
+  });
+
   it("supports multiline in-cell edits with Alt+Enter", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

@@ -16,7 +16,7 @@ export function useFormulaBarStoreBridge() {
   const nameBoxDisplay = useSpreadsheetStore((state) => state.getSelectionNameBoxLabel());
   const argumentSeparator = useSpreadsheetStore((state) => state.getFormulaArgumentSeparator());
   const defineNamedRange = useSpreadsheetStore((state) => state.defineNamedRange);
-  const selectNamedRange = useSpreadsheetStore((state) => state.selectNamedRange);
+  const goTo = useSpreadsheetStore((state) => state.goTo);
   const setEditValue = useSpreadsheetStore((state) => state.setEditValue);
   const editorSelectionStart = useSpreadsheetStore((state) => state.editorSelectionStart);
   const editorSelectionEnd = useSpreadsheetStore((state) => state.editorSelectionEnd);
@@ -58,9 +58,9 @@ export function useFormulaBarStoreBridge() {
     editValue,
     formulaAutocomplete,
     formulaSignatureHelp,
+    goTo,
     keyboardTarget,
     nameBoxDisplay,
-    selectNamedRange,
     setEditorSelection,
     setEditValue,
     setFormulaAutocompleteIndex,

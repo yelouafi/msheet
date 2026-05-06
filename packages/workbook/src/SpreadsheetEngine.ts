@@ -95,6 +95,10 @@ import type { FormulaLanguageSetting } from "@msheet/formula/formula-locale";
 import { normalizeFunctionLanguageSetting, resolveFormulaLocale } from "@msheet/formula/formula-locale";
 import type { WorksheetFilter, WorksheetFilterCriterion, WorksheetFilterSort } from "@msheet/core/types";
 import { translateFormulaReferences } from "@msheet/formula-language";
+import {
+  resolveSpreadsheetGoToTarget,
+  type SpreadsheetGoToResult,
+} from "./go-to";
 
 export interface PersistenceAdapter {
   load(): PersistedState | null;
@@ -1783,6 +1787,10 @@ export class SpreadsheetEngine {
       };
     }
     return result;
+  }
+
+  resolveGoToTarget(input: string, activeSheetId: string = this.state.sheetOrder[0]): SpreadsheetGoToResult {
+    return resolveSpreadsheetGoToTarget(input, this.state, activeSheetId);
   }
 
   private notify(): void {

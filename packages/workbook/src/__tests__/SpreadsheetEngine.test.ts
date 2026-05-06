@@ -128,6 +128,97 @@ describe("SpreadsheetEngine workbook package", () => {
     expect((value as SpreadsheetError).type).toBe(ErrorType.NAME);
   });
 
+  it("resolves Go To references across cells, ranges, sheets, and whole axes", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    const otherSheetId = engine.addSheet();
+    expect(engine.renameSheet(otherSheetId, "Sales Q1")).toBe(true);
+
+    expect(engine.resolveGoToTarget("A1", sheetId)).toEqual({
+      ok: true,
+      target: {
+        kind: "reference",
+        sheetId,
+        range: {
+          start: { row: 0, col: 0 },
+          end: { row: 0, col: 0 },
+        },
+        label: "A1",
+      },
+    });
+    expect(engine.resolveGoToTarget("$B$2:$C$3", sheetId)).toMatchObject({
+      ok: true,
+      target: {
+        sheetId,
+        range: {
+          start: { row: 1, col: 1 },
+          end: { row: 2, col: 2 },
+        },
+        label: "B2:C3",
+      },
+    });
+    expect(engine.resolveGoToTarget("'Sales Q1'!B4", sheetId)).toMatchObject({
+      ok: true,
+      target: {
+        sheetId: otherSheetId,
+        range: {
+          start: { row: 3, col: 1 },
+          end: { row: 3, col: 1 },
+        },
+        label: "'Sales Q1'!B4",
+      },
+    });
+    expect(engine.resolveGoToTarget("A:C", sheetId)).toMatchObject({
+      ok: true,
+      target: {
+        range: {
+          start: { row: 0, col: 0 },
+          end: { row: 19, col: 2 },
+        },
+        label: "A:C",
+      },
+    });
+    expect(engine.resolveGoToTarget("2:4", sheetId)).toMatchObject({
+      ok: true,
+      target: {
+        range: {
+          start: { row: 1, col: 0 },
+          end: { row: 3, col: 9 },
+        },
+        label: "2:4",
+      },
+    });
+  });
+
+  it("resolves Go To named ranges and reports invalid targets", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    expect(engine.defineNamedRange("Sales", {
+      sheetId,
+      start: { row: 2, col: 1 },
+      end: { row: 3, col: 2 },
+    })).toBe(true);
+
+    expect(engine.resolveGoToTarget("sales", sheetId)).toEqual({
+      ok: true,
+      target: {
+        kind: "namedRange",
+        name: "Sales",
+        sheetId,
+        range: {
+          start: { row: 2, col: 1 },
+          end: { row: 3, col: 2 },
+        },
+        label: "Sales",
+      },
+    });
+    expect(engine.resolveGoToTarget("", sheetId)).toEqual({ ok: false, code: "empty" });
+    expect(engine.resolveGoToTarget("MissingName", sheetId)).toEqual({ ok: false, code: "unknownName" });
+    expect(engine.resolveGoToTarget("Missing!A1", sheetId)).toEqual({ ok: false, code: "unknownSheet" });
+    expect(engine.resolveGoToTarget("A999", sheetId)).toEqual({ ok: false, code: "invalidReference" });
+  });
+
   it("persists and restores workbook state through the persistence adapter", () => {
     const harness = createPersistedWorkbookHarness();
     const engine = createWorkbook({ persistence: harness.persistence });

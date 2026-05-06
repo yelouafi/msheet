@@ -31,9 +31,9 @@ export function FormulaBar() {
     editValue,
     formulaAutocomplete,
     formulaSignatureHelp,
+    goTo,
     keyboardTarget,
     nameBoxDisplay,
-    selectNamedRange,
     setEditorSelection,
     setEditValue,
     setFormulaAutocompleteIndex,
@@ -80,9 +80,9 @@ export function FormulaBar() {
     >
       <FormulaBarNameBox
         defineNamedRange={defineNamedRange}
+        goTo={goTo}
         isEditing={Boolean(editingCell)}
         nameBoxDisplay={nameBoxDisplay}
-        selectNamedRange={selectNamedRange}
       />
       <div className="flex flex-1 items-start px-1">
         <span className="mr-1 select-none pt-1 text-[13px] italic text-gray-400">fx</span>
