@@ -9,19 +9,11 @@ import {
   type ReactNode,
 } from "react";
 import {
-  focusMenuElement,
-  focusRelativeMenuElement,
-  getFocusableMenuElements,
-} from "./menu-keyboard";
-
-const VIEWPORT_PADDING = 8;
-
-function scheduleMenuFocus(callback: FrameRequestCallback) {
-  if (typeof window === "undefined") return;
-  const schedule = window.requestAnimationFrame
-    ?? ((handler: FrameRequestCallback) => window.setTimeout(() => handler(0), 0));
-  schedule(callback);
-}
+  getMenuSubmenuPosition,
+  MENU_SUBMENU_FALLBACK_HEIGHT,
+  type MenuSubmenuPlacement,
+} from "./menu-submenu-layout";
+import { useMenuSubmenuFocus } from "./use-menu-submenu-focus";
 
 interface MenuSubmenuRenderProps {
   close: () => void;
@@ -33,7 +25,7 @@ interface MenuSubmenuProps {
   triggerContent: ReactNode;
   children: ReactNode | ((props: MenuSubmenuRenderProps) => ReactNode);
   disabled?: boolean;
-  placement?: "right" | "bottom";
+  placement?: MenuSubmenuPlacement;
   width?: number;
   triggerClassName?: string;
   menuClassName?: string;
@@ -61,10 +53,18 @@ export function MenuSubmenu({
   const menuId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const submenuRef = useRef<HTMLDivElement>(null);
-  const pendingFocusRef = useRef<"first" | "last" | null>(null);
   const suppressNextClickRef = useRef(false);
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState({ left: 0, top: 0 });
+  const {
+    focusItem,
+    focusRelativeItem,
+    openAndFocus,
+  } = useMenuSubmenuFocus({
+    open,
+    setOpen,
+    submenuRef,
+  });
 
   useEffect(() => {
     if (disabled) {
@@ -76,19 +76,6 @@ export function MenuSubmenu({
     setOpen(false);
   }, [closeSignal]);
 
-  useEffect(() => {
-    if (!open || !pendingFocusRef.current) return;
-
-    scheduleMenuFocus(() => {
-      const focusTarget = pendingFocusRef.current;
-      pendingFocusRef.current = null;
-      const items = submenuRef.current
-        ? getFocusableMenuElements(submenuRef.current)
-        : [];
-      focusMenuElement(focusTarget === "last" ? items[items.length - 1] : items[0]);
-    });
-  }, [open]);
-
   useLayoutEffect(() => {
     if (!open || typeof window === "undefined") return;
 
@@ -96,54 +83,20 @@ export function MenuSubmenu({
     if (!trigger) return;
 
     const triggerRect = trigger.getBoundingClientRect();
-    const submenuHeight = submenuRef.current?.offsetHeight ?? 160;
+    const submenuHeight = submenuRef.current?.offsetHeight ?? MENU_SUBMENU_FALLBACK_HEIGHT;
     const submenuWidth = submenuRef.current?.offsetWidth ?? width;
-
-    if (placement === "bottom") {
-      const openBelow =
-        triggerRect.bottom + submenuHeight <= window.innerHeight - VIEWPORT_PADDING;
-      const left = Math.min(
-        window.innerWidth - submenuWidth - VIEWPORT_PADDING,
-        Math.max(VIEWPORT_PADDING, triggerRect.left),
-      );
-      const top = openBelow
-        ? Math.min(
-            window.innerHeight - submenuHeight - VIEWPORT_PADDING,
-            triggerRect.bottom + 4,
-          )
-        : Math.max(VIEWPORT_PADDING, triggerRect.top - submenuHeight - 4);
-
-      setPosition({ left, top });
-      return;
-    }
-
-    const openRight = triggerRect.right + submenuWidth <= window.innerWidth - VIEWPORT_PADDING;
-    const top = Math.min(
-      window.innerHeight - submenuHeight - VIEWPORT_PADDING,
-      Math.max(VIEWPORT_PADDING, triggerRect.top - 4),
-    );
-
-    setPosition({
-      left: openRight ? triggerRect.right - 6 : triggerRect.left - submenuWidth + 6,
-      top,
-    });
+    setPosition(getMenuSubmenuPosition({
+      placement,
+      submenuHeight,
+      submenuWidth,
+      triggerRect,
+      viewportHeight: window.innerHeight,
+      viewportWidth: window.innerWidth,
+    }));
   }, [open, placement, width]);
 
   function close() {
     setOpen(false);
-  }
-
-  function openAndFocus(focusTarget: "first" | "last" = "first") {
-    pendingFocusRef.current = focusTarget;
-    setOpen(true);
-    if (open) {
-      scheduleMenuFocus(() => {
-        const items = submenuRef.current
-          ? getFocusableMenuElements(submenuRef.current)
-          : [];
-        focusMenuElement(focusTarget === "last" ? items[items.length - 1] : items[0]);
-      });
-    }
   }
 
   function suppressNextKeyboardClick() {
@@ -151,17 +104,6 @@ export function MenuSubmenu({
     window.setTimeout(() => {
       suppressNextClickRef.current = false;
     }, 250);
-  }
-
-  function focusRelativeItem(direction: -1 | 1) {
-    const items = submenuRef.current
-      ? getFocusableMenuElements(submenuRef.current)
-      : [];
-    focusRelativeMenuElement(
-      items,
-      document.activeElement instanceof HTMLElement ? document.activeElement : null,
-      direction,
-    );
   }
 
   const content = typeof children === "function" ? children({ close }) : children;
@@ -253,14 +195,13 @@ export function MenuSubmenu({
                 if (event.key === "Home") {
                   event.preventDefault();
                   event.stopPropagation();
-                  focusMenuElement(getFocusableMenuElements(event.currentTarget)[0]);
+                  focusItem("first", event.currentTarget);
                   return;
                 }
                 if (event.key === "End") {
                   event.preventDefault();
                   event.stopPropagation();
-                  const items = getFocusableMenuElements(event.currentTarget);
-                  focusMenuElement(items[items.length - 1]);
+                  focusItem("last", event.currentTarget);
                 }
               }}
             >
