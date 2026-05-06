@@ -4,25 +4,12 @@ import {
   useState,
 } from "react";
 import type { DisplayLanguageSetting } from "./display-language";
-import { resolveDisplayLanguage } from "./display-language";
+import type { SpreadsheetSettings } from "./spreadsheet-ui-session";
 import {
-  getSpreadsheetSettingsPreview,
-  type SpreadsheetSettings,
-} from "./spreadsheet-ui-session";
-import {
-  getResolvedUiLanguageLabel,
-  getResolvedUiLanguageName,
-  getUiMessage,
-} from "./ui-i18n";
-
-const DATE_ORDER_OPTIONS: Array<{ value: SpreadsheetSettings["dateOrderPreference"]; label: string }> = [
-  { value: "dmy", label: "DMY" },
-  { value: "mdy", label: "MDY" },
-];
-
-const LOCALE_OPTIONS: readonly SpreadsheetSettings["locale"][] = ["en-US", "fr-FR"];
-const FUNCTION_LANGUAGE_OPTIONS: readonly SpreadsheetSettings["functionLanguage"][] = ["", "en", "fr"];
-const DISPLAY_LANGUAGE_OPTIONS: readonly DisplayLanguageSetting[] = ["", "en", "fr"];
+  SettingsSelectField,
+  SettingsTextField,
+} from "./toolbar-settings-fields";
+import { getToolbarSettingsModalModel } from "./toolbar-settings-options";
 
 export function SettingsModal({
   initialSettings,
@@ -57,34 +44,16 @@ export function SettingsModal({
     };
   }, [onCancel]);
 
-  const uiLanguage = resolveDisplayLanguage({ displayLanguage: draftDisplayLanguage });
-  const settingsPreview = getSpreadsheetSettingsPreview(draft);
-  const localeOptions = LOCALE_OPTIONS.map((value) => ({
-    value,
-    label: getUiMessage(
-      uiLanguage,
-      value === "fr-FR" ? "language.frenchFrance" : "language.englishUnitedStates",
-    ),
-  }));
-  const functionLanguageOptions = FUNCTION_LANGUAGE_OPTIONS.map((value) => ({
-    value,
-    label: value === ""
-      ? getUiMessage(uiLanguage, "common.autoCurrent", {
-        value: getResolvedUiLanguageName(uiLanguage, settingsPreview.resolvedFunctionLanguage),
-      })
-      : getResolvedUiLanguageName(uiLanguage, value),
-  }));
-  const displayLanguageOptions = DISPLAY_LANGUAGE_OPTIONS.map((value) => ({
-    value,
-    label: getResolvedUiLanguageLabel(uiLanguage, value),
-  }));
-  const formatSeparatorLabel = (value: string) => {
-    if (value === "") return getUiMessage(uiLanguage, "common.none");
-    if (/^\s+$/.test(value)) return getUiMessage(uiLanguage, "common.space");
-    return `"${value}"`;
-  };
-  const t = (key: Parameters<typeof getUiMessage>[1], values?: Record<string, string | number>) =>
-    getUiMessage(uiLanguage, key, values);
+  const {
+    dateOrderOptions,
+    decimalSeparatorPlaceholder,
+    displayLanguageOptions,
+    functionLanguageOptions,
+    localeOptions,
+    settingsPreview,
+    t,
+    thousandsSeparatorPlaceholder,
+  } = getToolbarSettingsModalModel(draft, draftDisplayLanguage);
 
   return (
     <div
@@ -112,115 +81,63 @@ export function SettingsModal({
           </button>
         </div>
         <div className="mt-4 space-y-4">
-          <label className="block">
-            <span className="mb-1 block text-[13px] font-medium text-gray-700">{t("settings.locale")}</span>
-            <select
-              className="h-[36px] w-full rounded-lg border border-gray-300 bg-white px-3 text-[14px] text-gray-800"
-              value={draft.locale}
-              onChange={(event) => setDraft((current) => ({
-                ...current,
-                locale: event.target.value,
-              }))}
-            >
-              {localeOptions.map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
-              ))}
-            </select>
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-[13px] font-medium text-gray-700">
-              {t("settings.displayLanguage")}
-            </span>
-            <select
-              className="h-[36px] w-full rounded-lg border border-gray-300 bg-white px-3 text-[14px] text-gray-800"
-              value={draftDisplayLanguage}
-              onChange={(event) => setDraftDisplayLanguage(event.target.value as DisplayLanguageSetting)}
-            >
-              {displayLanguageOptions.map((option) => (
-                <option key={option.value || "auto"} value={option.value}>{option.label}</option>
-              ))}
-            </select>
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-[13px] font-medium text-gray-700">{t("settings.functionLanguage")}</span>
-            <select
-              className="h-[36px] w-full rounded-lg border border-gray-300 bg-white px-3 text-[14px] text-gray-800"
-              value={draft.functionLanguage}
-              onChange={(event) => setDraft((current) => ({
-                ...current,
-                functionLanguage: event.target.value as SpreadsheetSettings["functionLanguage"],
-              }))}
-            >
-              {functionLanguageOptions.map((option) => (
-                <option key={option.value || "auto"} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-[13px] font-medium text-gray-700">{t("settings.defaultCurrency")}</span>
-            <input
-              type="text"
-              className="h-[36px] w-full rounded-lg border border-gray-300 px-3 text-[14px] text-gray-800"
-              value={draft.currencySymbol}
-              placeholder={settingsPreview.defaultCurrencySymbol}
-              onChange={(event) => setDraft((current) => ({
-                ...current,
-                currencySymbol: event.target.value,
-              }))}
-            />
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-[13px] font-medium text-gray-700">{t("settings.dateOrder")}</span>
-            <select
-              className="h-[36px] w-full rounded-lg border border-gray-300 bg-white px-3 text-[14px] text-gray-800"
-              value={draft.dateOrderPreference}
-              onChange={(event) => setDraft((current) => ({
-                ...current,
-                dateOrderPreference: event.target.value as SpreadsheetSettings["dateOrderPreference"],
-              }))}
-            >
-              <option value="browser">{t("common.autoCurrent", { value: settingsPreview.resolvedDateOrder })}</option>
-              {DATE_ORDER_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
-              ))}
-            </select>
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-[13px] font-medium text-gray-700">
-              {t("settings.decimalSeparator")}
-            </span>
-            <input
-              type="text"
-              className="h-[36px] w-full rounded-lg border border-gray-300 px-3 text-[14px] text-gray-800"
-              value={draft.decimalSeparator}
-              placeholder={t("common.autoCurrent", {
-                value: formatSeparatorLabel(settingsPreview.resolvedSeparators.decimalSeparator),
-              })}
-              onChange={(event) => setDraft((current) => ({
-                ...current,
-                decimalSeparator: event.target.value,
-              }))}
-            />
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-[13px] font-medium text-gray-700">
-              {t("settings.thousandsSeparator")}
-            </span>
-            <input
-              type="text"
-              className="h-[36px] w-full rounded-lg border border-gray-300 px-3 text-[14px] text-gray-800"
-              value={draft.thousandsSeparator}
-              placeholder={t("common.autoCurrent", {
-                value: formatSeparatorLabel(settingsPreview.resolvedSeparators.thousandsSeparator),
-              })}
-              onChange={(event) => setDraft((current) => ({
-                ...current,
-                thousandsSeparator: event.target.value,
-              }))}
-            />
-          </label>
+          <SettingsSelectField
+            label={t("settings.locale")}
+            value={draft.locale}
+            options={localeOptions}
+            onChange={(locale) => setDraft((current) => ({ ...current, locale }))}
+          />
+          <SettingsSelectField
+            label={t("settings.displayLanguage")}
+            value={draftDisplayLanguage}
+            options={displayLanguageOptions}
+            onChange={setDraftDisplayLanguage}
+          />
+          <SettingsSelectField
+            label={t("settings.functionLanguage")}
+            value={draft.functionLanguage}
+            options={functionLanguageOptions}
+            onChange={(functionLanguage) => setDraft((current) => ({
+              ...current,
+              functionLanguage,
+            }))}
+          />
+          <SettingsTextField
+            label={t("settings.defaultCurrency")}
+            value={draft.currencySymbol}
+            placeholder={settingsPreview.defaultCurrencySymbol}
+            onChange={(currencySymbol) => setDraft((current) => ({
+              ...current,
+              currencySymbol,
+            }))}
+          />
+          <SettingsSelectField
+            label={t("settings.dateOrder")}
+            value={draft.dateOrderPreference}
+            options={dateOrderOptions}
+            onChange={(dateOrderPreference) => setDraft((current) => ({
+              ...current,
+              dateOrderPreference,
+            }))}
+          />
+          <SettingsTextField
+            label={t("settings.decimalSeparator")}
+            value={draft.decimalSeparator}
+            placeholder={decimalSeparatorPlaceholder}
+            onChange={(decimalSeparator) => setDraft((current) => ({
+              ...current,
+              decimalSeparator,
+            }))}
+          />
+          <SettingsTextField
+            label={t("settings.thousandsSeparator")}
+            value={draft.thousandsSeparator}
+            placeholder={thousandsSeparatorPlaceholder}
+            onChange={(thousandsSeparator) => setDraft((current) => ({
+              ...current,
+              thousandsSeparator,
+            }))}
+          />
           <p className="text-[12px] text-gray-500">
             {t("settings.separatorDefaultsHint")}
           </p>
