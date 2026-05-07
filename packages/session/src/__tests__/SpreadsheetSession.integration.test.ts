@@ -464,6 +464,37 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
   });
 
+  it("filters special constants and formulas by Excel value subtype", () => {
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "10");
+    engine.setCellInput(sheetId, 0, 1, "text");
+    engine.setCellInput(sheetId, 0, 2, "=A1+5");
+    engine.setCellInput(sheetId, 0, 3, "=UNKNOWN()");
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 3 });
+
+    expect(session.goToSpecial("constants", { valueTypes: ["text"] })).toMatchObject({
+      ok: true,
+      target: {
+        kind: "special",
+        ranges: [
+          { start: { row: 0, col: 1 }, end: { row: 0, col: 1 } },
+        ],
+      },
+    });
+
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 3 });
+    expect(session.goToSpecial("formulas", { valueTypes: ["errors"] })).toMatchObject({
+      ok: true,
+      target: {
+        kind: "special",
+        ranges: [
+          { start: { row: 0, col: 3 }, end: { row: 0, col: 3 } },
+        ],
+      },
+    });
+  });
+
   it("leaves the current selection untouched when special predicates find no matches", () => {
     const sheetId = activeSheetId(session);
 

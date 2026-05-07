@@ -104,6 +104,7 @@ import {
   getWorksheetCurrentRegion,
   getWorksheetLastUsedCell,
   getWorksheetUsedRange,
+  type SpreadsheetSpecialCellOptions,
   type SpreadsheetSpecialCellKind,
 } from "./regions";
 
@@ -1786,12 +1787,14 @@ export class SpreadsheetEngine {
     sheetId: string,
     bounds: RectBounds,
     kind: SpreadsheetSpecialCellKind,
+    options?: SpreadsheetSpecialCellOptions,
   ): SelectionRange[] {
     return findWorksheetCellsByKind(
       this.state.sheets[sheetId],
       normalizeBounds(bounds),
       this.state.config,
       kind,
+      options,
     );
   }
 

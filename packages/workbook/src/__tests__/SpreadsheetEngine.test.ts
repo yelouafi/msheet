@@ -264,27 +264,45 @@ describe("SpreadsheetEngine workbook package", () => {
     const sheetId = firstSheetId(engine);
     const bounds = {
       topLeft: { row: 0, col: 0 },
-      bottomRight: { row: 1, col: 2 },
+      bottomRight: { row: 1, col: 4 },
     };
 
     engine.setCellInput(sheetId, 0, 0, "10");
     engine.setCellInput(sheetId, 0, 1, "=A1+5");
     engine.setCellInput(sheetId, 0, 2, "=UNKNOWN()");
+    engine.setCellInput(sheetId, 0, 3, '="hello"');
+    engine.setCellInput(sheetId, 0, 4, "=A1>5");
     engine.setCellInput(sheetId, 1, 1, "text");
+    engine.setCellInput(sheetId, 1, 2, "TRUE");
 
     expect(engine.findCellsByKind(sheetId, bounds, "blanks")).toEqual([
       { start: { row: 1, col: 0 }, end: { row: 1, col: 0 } },
-      { start: { row: 1, col: 2 }, end: { row: 1, col: 2 } },
+      { start: { row: 1, col: 3 }, end: { row: 1, col: 4 } },
     ]);
     expect(engine.findCellsByKind(sheetId, bounds, "constants")).toEqual([
       { start: { row: 0, col: 0 }, end: { row: 0, col: 0 } },
-      { start: { row: 1, col: 1 }, end: { row: 1, col: 1 } },
+      { start: { row: 1, col: 1 }, end: { row: 1, col: 2 } },
     ]);
     expect(engine.findCellsByKind(sheetId, bounds, "formulas")).toEqual([
-      { start: { row: 0, col: 1 }, end: { row: 0, col: 2 } },
+      { start: { row: 0, col: 1 }, end: { row: 0, col: 4 } },
     ]);
     expect(engine.findCellsByKind(sheetId, bounds, "errors")).toEqual([
       { start: { row: 0, col: 2 }, end: { row: 0, col: 2 } },
+    ]);
+    expect(engine.findCellsByKind(sheetId, bounds, "constants", { valueTypes: ["numbers"] })).toEqual([
+      { start: { row: 0, col: 0 }, end: { row: 0, col: 0 } },
+    ]);
+    expect(engine.findCellsByKind(sheetId, bounds, "constants", { valueTypes: ["text"] })).toEqual([
+      { start: { row: 1, col: 1 }, end: { row: 1, col: 1 } },
+    ]);
+    expect(engine.findCellsByKind(sheetId, bounds, "constants", { valueTypes: ["logicals"] })).toEqual([
+      { start: { row: 1, col: 2 }, end: { row: 1, col: 2 } },
+    ]);
+    expect(engine.findCellsByKind(sheetId, bounds, "formulas", { valueTypes: ["errors"] })).toEqual([
+      { start: { row: 0, col: 2 }, end: { row: 0, col: 2 } },
+    ]);
+    expect(engine.findCellsByKind(sheetId, bounds, "formulas", { valueTypes: ["text", "logicals"] })).toEqual([
+      { start: { row: 0, col: 3 }, end: { row: 0, col: 4 } },
     ]);
   });
 

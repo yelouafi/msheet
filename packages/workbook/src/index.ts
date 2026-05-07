@@ -17,7 +17,12 @@ export type {
   SpreadsheetGoToSpecialTarget,
   SpreadsheetGoToTarget,
 } from "./go-to";
-export type { SpreadsheetSpecialCellKind, WorkbookGridConfig } from "./regions";
+export type {
+  SpreadsheetSpecialCellKind,
+  SpreadsheetSpecialCellOptions,
+  SpreadsheetSpecialCellValueType,
+  WorkbookGridConfig,
+} from "./regions";
 export type { SpreadsheetDocumentState } from "./document-state";
 export type { DocumentSnapshot } from "./document-snapshot";
 export {

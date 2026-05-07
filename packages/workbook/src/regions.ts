@@ -2,6 +2,7 @@ import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import { getOwnerCellForBorderEdge, parseBorderEdgeKey } from "@msheet/core/borders";
 import { cellKey, parseKey } from "@msheet/core/cell-address";
 import { isError } from "@msheet/core/errors";
+import { isNumericValue } from "@msheet/core/numeric";
 import type {
   CellCoord,
   CellData,
@@ -21,6 +22,16 @@ export type SpreadsheetSpecialCellKind =
   | "constants"
   | "formulas"
   | "errors";
+
+export type SpreadsheetSpecialCellValueType =
+  | "numbers"
+  | "text"
+  | "logicals"
+  | "errors";
+
+export interface SpreadsheetSpecialCellOptions {
+  valueTypes?: readonly SpreadsheetSpecialCellValueType[];
+}
 
 function isCoordInGrid(coord: CellCoord, config: WorkbookGridConfig): boolean {
   return (
@@ -45,14 +56,53 @@ function cellIsUsed(cell: CellData | undefined): boolean {
   return cellHasContent(cell) || cellHasFormat(cell?.format) || cell?.spill !== undefined;
 }
 
-function cellMatchesKind(cell: CellData | undefined, kind: SpreadsheetSpecialCellKind): boolean {
+function getCellValueType(cell: CellData | undefined): SpreadsheetSpecialCellValueType | null {
+  const value = cell?.value;
+  if (isError(value)) return "errors";
+  if (typeof value === "boolean") return "logicals";
+  if (typeof value === "string") return "text";
+  if (isNumericValue(value)) return "numbers";
+
+  switch (cell?.source?.kind) {
+    case "number":
+    case "temporal":
+      return "numbers";
+    case "text":
+      return "text";
+    case "boolean":
+      return "logicals";
+    default:
+      return null;
+  }
+}
+
+function cellMatchesValueTypes(
+  cell: CellData | undefined,
+  valueTypes: readonly SpreadsheetSpecialCellValueType[] | undefined,
+): boolean {
+  if (!valueTypes) return true;
+  const valueType = getCellValueType(cell);
+  return !!valueType && valueTypes.includes(valueType);
+}
+
+function cellMatchesKind(
+  cell: CellData | undefined,
+  kind: SpreadsheetSpecialCellKind,
+  options?: SpreadsheetSpecialCellOptions,
+): boolean {
   switch (kind) {
     case "blanks":
       return !cellHasContent(cell);
     case "constants":
-      return !!cell && cellHasContent(cell) && cell.source?.kind !== "formula" && cell.spill?.kind !== "child";
+      return (
+        !!cell
+        && cellHasContent(cell)
+        && cell.source?.kind !== "formula"
+        && cell.spill?.kind !== "child"
+        && cellMatchesValueTypes(cell, options?.valueTypes)
+      );
     case "formulas":
-      return cell?.source?.kind === "formula";
+      return cell?.source?.kind === "formula" && cellMatchesValueTypes(cell, options?.valueTypes);
     case "errors":
       return isError(cell?.value);
   }
@@ -316,6 +366,7 @@ export function findWorksheetCellsByKind(
   bounds: RectBounds,
   config: WorkbookGridConfig,
   kind: SpreadsheetSpecialCellKind,
+  options?: SpreadsheetSpecialCellOptions,
 ): SelectionRange[] {
   const searchBounds = clampBoundsToGrid(bounds, config);
   if (!sheet || !searchBounds) return [];
@@ -325,7 +376,7 @@ export function findWorksheetCellsByKind(
     let runStartCol: number | null = null;
 
     for (let col = searchBounds.topLeft.col; col <= searchBounds.bottomRight.col; col += 1) {
-      const matches = cellMatchesKind(sheet.cells[cellKey(row, col)], kind);
+      const matches = cellMatchesKind(sheet.cells[cellKey(row, col)], kind, options);
       if (matches) {
         runStartCol ??= col;
         continue;

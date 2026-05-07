@@ -74,8 +74,8 @@ export function createSpreadsheetStoreCellActions(
       }
       return result;
     },
-    goToSpecial: (kind) => {
-      const result = session.goToSpecial(kind);
+    goToSpecial: (kind, options) => {
+      const result = session.goToSpecial(kind, options);
       if (result.ok) {
         interaction.focusGrid();
         hideClipboardOverlay();

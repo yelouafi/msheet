@@ -24,6 +24,7 @@ import type {
   SpreadsheetClipboardPayload,
   SpreadsheetGoToResult,
   SpreadsheetGoToSpecialKind,
+  SpreadsheetGoToSpecialOptions,
   SpreadsheetPasteSpecialMode,
   Worksheet,
   WorksheetColorTarget,
@@ -102,7 +103,10 @@ export interface SpreadsheetStore {
   defineNamedRange: (name: string) => boolean;
   selectNamedRange: (name: string) => boolean;
   goTo: (target: string) => SpreadsheetGoToResult;
-  goToSpecial: (kind: SpreadsheetGoToSpecialKind) => SpreadsheetGoToResult;
+  goToSpecial: (
+    kind: SpreadsheetGoToSpecialKind,
+    options?: SpreadsheetGoToSpecialOptions,
+  ) => SpreadsheetGoToResult;
   clearSelectedCells: () => void;
   clearSelectedFormatting: () => void;
   clearSelectedAll: () => void;

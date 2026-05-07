@@ -34,6 +34,7 @@ import type {
   CellWrite,
   SpreadsheetGoToResult,
   SpreadsheetGoToTarget,
+  SpreadsheetSpecialCellOptions,
   SpreadsheetSpecialCellKind,
   SpreadsheetDocumentState,
   SpreadsheetEngine,
@@ -162,6 +163,8 @@ export type SpreadsheetGoToSpecialKind =
   | "currentRegion"
   | "lastCell"
   | SpreadsheetSpecialCellKind;
+
+export type SpreadsheetGoToSpecialOptions = SpreadsheetSpecialCellOptions;
 
 const GO_TO_SPECIAL_CELL_LABELS: Record<SpreadsheetSpecialCellKind, string> = {
   blanks: "Blanks",
@@ -1094,9 +1097,10 @@ export class SpreadsheetSession {
   private getGoToSpecialCellRanges(
     sheetId: string,
     kind: SpreadsheetSpecialCellKind,
+    options?: SpreadsheetGoToSpecialOptions,
   ): SelectionRange[] {
     return this.getGoToSpecialSearchRanges(sheetId).flatMap((range) => (
-      this.engine.findCellsByKind(sheetId, normalizeBounds(range), kind)
+      this.engine.findCellsByKind(sheetId, normalizeBounds(range), kind, options)
     ));
   }
 
@@ -2074,7 +2078,10 @@ export class SpreadsheetSession {
   /**
    * Executes a Go To Special selection command on the active sheet.
    */
-  goToSpecial(kind: SpreadsheetGoToSpecialKind): SpreadsheetGoToResult {
+  goToSpecial(
+    kind: SpreadsheetGoToSpecialKind,
+    options?: SpreadsheetGoToSpecialOptions,
+  ): SpreadsheetGoToResult {
     const sheetId = this.state.activeSheetId;
     const { activeCell } = this.state.selection;
 
@@ -2112,7 +2119,7 @@ export class SpreadsheetSession {
       return { ok: false, code: "noMatchingCells" };
     }
 
-    const ranges = this.getGoToSpecialCellRanges(sheetId, kind);
+    const ranges = this.getGoToSpecialCellRanges(sheetId, kind, options);
     if (ranges.length === 0) {
       return { ok: false, code: "noMatchingCells" };
     }

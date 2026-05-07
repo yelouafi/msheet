@@ -3,7 +3,7 @@
 import { mkdir } from "node:fs/promises";
 import { createServer } from "node:net";
 import { dirname, resolve } from "node:path";
-import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "@msheet/engine/config";
+import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 
 const ROOT_DIR = resolve(import.meta.dir, "../../../../");
 const APP_DIR = resolve(ROOT_DIR, "apps/msheet");

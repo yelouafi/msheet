@@ -8,6 +8,7 @@ import type {
   SpreadsheetGoToErrorCode,
   SpreadsheetGoToResult,
   SpreadsheetGoToSpecialKind,
+  SpreadsheetSpecialCellValueType,
 } from "./spreadsheet-ui-session";
 import { useGoToDialogStoreBridge } from "./use-go-to-dialog-store-bridge";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
@@ -15,6 +16,30 @@ import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 interface GoToDialogProps {
   onClose: () => void;
 }
+
+type DisabledSpecialKind =
+  | "comments"
+  | "precedents"
+  | "dependents"
+  | "visibleCellsOnly"
+  | "objects"
+  | "currentArray"
+  | "conditionalFormats"
+  | "rowDifferences"
+  | "dataValidation"
+  | "columnDifferences";
+
+type GoToSpecialSelection =
+  | {
+      enabled: true;
+      kind: SpreadsheetGoToSpecialKind;
+      labelKey: UiMessageKey;
+    }
+  | {
+      enabled: false;
+      kind: DisabledSpecialKind;
+      labelKey: UiMessageKey;
+    };
 
 function errorCodeToMessageKey(code: SpreadsheetGoToErrorCode): UiMessageKey {
   switch (code) {
@@ -35,14 +60,212 @@ function errorCodeToMessageKey(code: SpreadsheetGoToErrorCode): UiMessageKey {
   }
 }
 
-const SPECIAL_ACTIONS: Array<{ kind: SpreadsheetGoToSpecialKind; labelKey: UiMessageKey }> = [
-  { kind: "currentRegion", labelKey: "goTo.currentRegion" },
-  { kind: "lastCell", labelKey: "goTo.lastCell" },
-  { kind: "blanks", labelKey: "goTo.blanks" },
-  { kind: "constants", labelKey: "goTo.constants" },
-  { kind: "formulas", labelKey: "goTo.formulas" },
-  { kind: "errors", labelKey: "goTo.errors" },
+const SPECIAL_VALUE_TYPES: SpreadsheetSpecialCellValueType[] = [
+  "numbers",
+  "text",
+  "logicals",
+  "errors",
 ];
+
+const SPECIAL_VALUE_TYPE_LABEL_KEYS: Record<SpreadsheetSpecialCellValueType, UiMessageKey> = {
+  numbers: "goTo.valueType.numbers",
+  text: "goTo.valueType.text",
+  logicals: "goTo.valueType.logicals",
+  errors: "goTo.valueType.errors",
+};
+
+const SPECIAL_SELECTIONS: GoToSpecialSelection[] = [
+  { kind: "comments", labelKey: "goTo.comments", enabled: false },
+  { kind: "precedents", labelKey: "goTo.precedents", enabled: false },
+  { kind: "constants", labelKey: "goTo.constants", enabled: true },
+  { kind: "dependents", labelKey: "goTo.dependents", enabled: false },
+  { kind: "formulas", labelKey: "goTo.formulas", enabled: true },
+  { kind: "lastCell", labelKey: "goTo.lastCell", enabled: true },
+  { kind: "blanks", labelKey: "goTo.blanks", enabled: true },
+  { kind: "visibleCellsOnly", labelKey: "goTo.visibleCellsOnly", enabled: false },
+  { kind: "currentRegion", labelKey: "goTo.currentRegion", enabled: true },
+  { kind: "objects", labelKey: "goTo.objects", enabled: false },
+  { kind: "currentArray", labelKey: "goTo.currentArray", enabled: false },
+  { kind: "conditionalFormats", labelKey: "goTo.conditionalFormats", enabled: false },
+  { kind: "rowDifferences", labelKey: "goTo.rowDifferences", enabled: false },
+  { kind: "dataValidation", labelKey: "goTo.dataValidation", enabled: false },
+  { kind: "columnDifferences", labelKey: "goTo.columnDifferences", enabled: false },
+];
+
+function toggleSpecialValueType(
+  valueTypes: SpreadsheetSpecialCellValueType[],
+  valueType: SpreadsheetSpecialCellValueType,
+): SpreadsheetSpecialCellValueType[] {
+  return valueTypes.includes(valueType)
+    ? valueTypes.filter((candidate) => candidate !== valueType)
+    : [...valueTypes, valueType];
+}
+
+function specialSelectionHasOptions(kind: SpreadsheetGoToSpecialKind): boolean {
+  return kind === "constants" || kind === "formulas";
+}
+
+interface GoToSpecialDialogProps {
+  selectedKind: SpreadsheetGoToSpecialKind;
+  constantValueTypes: SpreadsheetSpecialCellValueType[];
+  formulaValueTypes: SpreadsheetSpecialCellValueType[];
+  onSelectKind: (kind: SpreadsheetGoToSpecialKind) => void;
+  onToggleConstantValueType: (valueType: SpreadsheetSpecialCellValueType) => void;
+  onToggleFormulaValueType: (valueType: SpreadsheetSpecialCellValueType) => void;
+  onCancel: () => void;
+  onSubmit: () => void;
+}
+
+function GoToSpecialDialog({
+  selectedKind,
+  constantValueTypes,
+  formulaValueTypes,
+  onSelectKind,
+  onToggleConstantValueType,
+  onToggleFormulaValueType,
+  onCancel,
+  onSubmit,
+}: GoToSpecialDialogProps) {
+  const { t } = useUiStrings();
+  const optionValueTypes = selectedKind === "formulas" ? formulaValueTypes : constantValueTypes;
+  const hasOptions = specialSelectionHasOptions(selectedKind);
+  const submitDisabled = hasOptions && optionValueTypes.length === 0;
+
+  return (
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/20 p-4"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onCancel();
+      }}
+    >
+      <form
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("goTo.specialDialogLabel")}
+        className="w-full max-w-[560px] rounded-2xl border border-gray-200 bg-white shadow-[0_24px_64px_rgba(15,23,42,0.24)]"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!submitDisabled) onSubmit();
+        }}
+      >
+        <div className="border-b border-gray-200 px-5 py-4">
+          <h2 className="text-[20px] font-semibold text-gray-900">{t("goTo.specialTitle")}</h2>
+        </div>
+
+        <div className="px-5 py-5">
+          <div className="mb-3 text-[15px] font-semibold text-gray-900">
+            {t("goTo.specialSelect")}
+          </div>
+          <div className="grid grid-cols-2 gap-x-9 gap-y-2">
+            {SPECIAL_SELECTIONS.map((selection) => {
+              const id = `go-to-special-${selection.kind}`;
+              return (
+                <label
+                  key={selection.kind}
+                  htmlFor={id}
+                  className={`flex h-8 items-center gap-3 text-[15px] ${
+                    selection.enabled ? "text-gray-900" : "text-gray-400"
+                  }`}
+                >
+                  <input
+                    id={id}
+                    type="radio"
+                    name="go-to-special-kind"
+                    className="h-4 w-4 accent-green-700"
+                    checked={selectedKind === selection.kind}
+                    disabled={!selection.enabled}
+                    onChange={() => {
+                      if (selection.enabled) onSelectKind(selection.kind);
+                    }}
+                  />
+                  {t(selection.labelKey)}
+                </label>
+              );
+            })}
+          </div>
+
+          <div className="my-5 border-t border-gray-200" />
+
+          <div className="mb-3 text-[15px] font-semibold text-gray-900">
+            {t("goTo.specialOptions")}
+          </div>
+          {hasOptions ? (
+            <div className="grid grid-cols-2 gap-x-12 gap-y-2">
+              {SPECIAL_VALUE_TYPES.map((valueType) => {
+                const checkboxId = `go-to-special-${selectedKind}-${valueType}`;
+                return (
+                  <label
+                    key={valueType}
+                    htmlFor={checkboxId}
+                    className="flex h-8 items-center gap-3 text-[15px] text-gray-900"
+                  >
+                    <input
+                      id={checkboxId}
+                      type="checkbox"
+                      className="h-4 w-4 accent-green-700"
+                      checked={optionValueTypes.includes(valueType)}
+                      onChange={() => {
+                        if (selectedKind === "formulas") {
+                          onToggleFormulaValueType(valueType);
+                        } else {
+                          onToggleConstantValueType(valueType);
+                        }
+                      }}
+                    />
+                    {t(SPECIAL_VALUE_TYPE_LABEL_KEYS[valueType])}
+                  </label>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-[14px] text-gray-700">{t("goTo.noSpecialOptions")}</p>
+          )}
+        </div>
+
+        <div className="flex justify-end gap-3 px-5 pb-5">
+          <button
+            type="button"
+            className="rounded-lg bg-gray-100 px-5 py-2 text-[14px] text-gray-800 hover:bg-gray-200"
+            onClick={onCancel}
+          >
+            {t("goTo.cancel")}
+          </button>
+          <button
+            type="submit"
+            className="rounded-lg bg-green-700 px-7 py-2 text-[14px] font-medium text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:bg-gray-300"
+            disabled={submitDisabled}
+          >
+            {t("goTo.ok")}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function renderTargetButtons(
+  targets: string[],
+  submitTarget: (target: string) => void,
+  setDraft: (target: string) => void,
+) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {targets.map((target) => (
+        <button
+          key={target}
+          type="button"
+          className="max-w-full rounded-md border border-gray-200 bg-white px-2 py-1 text-[12px] text-gray-700 hover:bg-blue-50 hover:text-blue-700"
+          onClick={() => {
+            setDraft(target);
+            submitTarget(target);
+          }}
+        >
+          <span className="block max-w-[180px] truncate">{target}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function GoToDialog({ onClose }: GoToDialogProps) {
   const { t } = useUiStrings();
@@ -59,6 +282,14 @@ export function GoToDialog({ onClose }: GoToDialogProps) {
   const [draft, setDraft] = useState(recentTargets[0] ?? "");
   const [errorCode, setErrorCode] = useState<SpreadsheetGoToErrorCode | null>(null);
   const [errorSource, setErrorSource] = useState<"input" | "special" | null>(null);
+  const [specialDialogOpen, setSpecialDialogOpen] = useState(false);
+  const [selectedSpecialKind, setSelectedSpecialKind] = useState<SpreadsheetGoToSpecialKind>("constants");
+  const [constantValueTypes, setConstantValueTypes] = useState<SpreadsheetSpecialCellValueType[]>(
+    () => [...SPECIAL_VALUE_TYPES],
+  );
+  const [formulaValueTypes, setFormulaValueTypes] = useState<SpreadsheetSpecialCellValueType[]>(
+    () => [...SPECIAL_VALUE_TYPES],
+  );
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -67,13 +298,18 @@ export function GoToDialog({ onClose }: GoToDialogProps) {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key !== "Escape") return;
+      if (specialDialogOpen) {
+        setSpecialDialogOpen(false);
+        return;
+      }
+      onClose();
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [onClose]);
+  }, [onClose, specialDialogOpen]);
 
   const handleResult = (
     result: SpreadsheetGoToResult,
@@ -95,6 +331,17 @@ export function GoToDialog({ onClose }: GoToDialogProps) {
     handleResult(goTo(target), "input");
   };
 
+  const submitSpecialTarget = () => {
+    const options = selectedSpecialKind === "constants"
+      ? { valueTypes: constantValueTypes }
+      : selectedSpecialKind === "formulas"
+        ? { valueTypes: formulaValueTypes }
+        : undefined;
+    const result = goToSpecial(selectedSpecialKind, options);
+    if (!result.ok) setSpecialDialogOpen(false);
+    handleResult(result, "special");
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4"
@@ -113,17 +360,7 @@ export function GoToDialog({ onClose }: GoToDialogProps) {
           submitTarget(draft);
         }}
       >
-        <div className="flex items-center justify-between">
-          <h2 className="text-[18px] font-semibold text-gray-900">{t("goTo.title")}</h2>
-          <button
-            type="button"
-            className="rounded-md px-2 py-1 text-[13px] text-gray-500 hover:bg-gray-100"
-            onClick={onClose}
-            aria-label={t("goTo.close")}
-          >
-            {t("goTo.close")}
-          </button>
-        </div>
+        <h2 className="text-[18px] font-semibold text-gray-900">{t("goTo.title")}</h2>
 
         <div className="mt-4 space-y-3">
           <label className="block" htmlFor={inputId}>
@@ -155,44 +392,12 @@ export function GoToDialog({ onClose }: GoToDialogProps) {
             </p>
           ) : null}
 
-          <div>
-            <div className="mb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500">
-              {t("goTo.special")}
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {SPECIAL_ACTIONS.map((action) => (
-                <button
-                  key={action.kind}
-                  type="button"
-                  className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-left text-[13px] text-gray-700 hover:bg-blue-50 hover:text-blue-700"
-                  onClick={() => handleResult(goToSpecial(action.kind), "special")}
-                >
-                  {t(action.labelKey)}
-                </button>
-              ))}
-            </div>
-          </div>
-
           {recentTargets.length > 0 ? (
             <div>
               <div className="mb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500">
                 {t("goTo.recent")}
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {recentTargets.map((target) => (
-                  <button
-                    key={target}
-                    type="button"
-                    className="max-w-full rounded-md border border-gray-200 bg-gray-50 px-2 py-1 text-[12px] text-gray-700 hover:bg-blue-50 hover:text-blue-700"
-                    onClick={() => {
-                      setDraft(target);
-                      submitTarget(target);
-                    }}
-                  >
-                    <span className="block max-w-[180px] truncate">{target}</span>
-                  </button>
-                ))}
-              </div>
+              {renderTargetButtons(recentTargets, submitTarget, setDraft)}
             </div>
           ) : null}
 
@@ -201,41 +406,53 @@ export function GoToDialog({ onClose }: GoToDialogProps) {
               <div className="mb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500">
                 {t("goTo.namedRanges")}
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {namedRangeNames.map((name) => (
-                  <button
-                    key={name}
-                    type="button"
-                    className="max-w-full rounded-md border border-gray-200 bg-white px-2 py-1 text-[12px] text-gray-700 hover:bg-blue-50 hover:text-blue-700"
-                    onClick={() => {
-                      setDraft(name);
-                      submitTarget(name);
-                    }}
-                  >
-                    <span className="block max-w-[180px] truncate">{name}</span>
-                  </button>
-                ))}
-              </div>
+              {renderTargetButtons(namedRangeNames, submitTarget, setDraft)}
             </div>
           ) : null}
         </div>
 
-        <div className="mt-5 flex justify-end gap-2">
+        <div className="mt-5 flex items-center justify-between gap-2">
           <button
             type="button"
-            className="rounded-lg border border-gray-300 px-3 py-2 text-[13px] text-gray-700 hover:bg-gray-50"
-            onClick={onClose}
+            className="rounded-lg bg-gray-100 px-4 py-2 text-[13px] text-gray-800 hover:bg-gray-200"
+            onClick={() => setSpecialDialogOpen(true)}
           >
-            {t("goTo.cancel")}
+            {t("goTo.specialButton")}
           </button>
-          <button
-            type="submit"
-            className="rounded-lg bg-blue-600 px-3 py-2 text-[13px] font-medium text-white hover:bg-blue-700"
-          >
-            {t("goTo.submit")}
-          </button>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              className="rounded-lg bg-gray-100 px-4 py-2 text-[13px] text-gray-800 hover:bg-gray-200"
+              onClick={onClose}
+            >
+              {t("goTo.cancel")}
+            </button>
+            <button
+              type="submit"
+              className="rounded-lg bg-green-700 px-5 py-2 text-[13px] font-medium text-white hover:bg-green-800"
+            >
+              {t("goTo.ok")}
+            </button>
+          </div>
         </div>
       </form>
+
+      {specialDialogOpen ? (
+        <GoToSpecialDialog
+          selectedKind={selectedSpecialKind}
+          constantValueTypes={constantValueTypes}
+          formulaValueTypes={formulaValueTypes}
+          onSelectKind={setSelectedSpecialKind}
+          onToggleConstantValueType={(valueType) => {
+            setConstantValueTypes((current) => toggleSpecialValueType(current, valueType));
+          }}
+          onToggleFormulaValueType={(valueType) => {
+            setFormulaValueTypes((current) => toggleSpecialValueType(current, valueType));
+          }}
+          onCancel={() => setSpecialDialogOpen(false)}
+          onSubmit={submitSpecialTarget}
+        />
+      ) : null}
     </div>
   );
 }

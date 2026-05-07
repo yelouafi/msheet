@@ -2031,7 +2031,10 @@ describe("Spreadsheet DOM interactions", () => {
 
     fireEvent.keyDown(document, { key: "F5" });
     let dialog = within(document.body).getByRole("dialog", { name: "Go To" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Current region" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Special..." }));
+    let specialDialog = within(document.body).getByRole("dialog", { name: "Go To Special" });
+    fireEvent.click(within(specialDialog).getByLabelText("Current region"));
+    fireEvent.click(within(specialDialog).getByRole("button", { name: "OK" }));
 
     await waitFor(() => {
       expect(useSpreadsheetStore.getState().selection).toMatchObject({
@@ -2043,7 +2046,10 @@ describe("Spreadsheet DOM interactions", () => {
 
     fireEvent.keyDown(document, { key: "F5" });
     dialog = within(document.body).getByRole("dialog", { name: "Go To" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Last cell" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Special..." }));
+    specialDialog = within(document.body).getByRole("dialog", { name: "Go To Special" });
+    fireEvent.click(within(specialDialog).getByLabelText("Last cell"));
+    fireEvent.click(within(specialDialog).getByRole("button", { name: "OK" }));
 
     await waitFor(() => {
       expect(useSpreadsheetStore.getState().selection).toMatchObject({
@@ -2065,7 +2071,10 @@ describe("Spreadsheet DOM interactions", () => {
 
     fireEvent.keyDown(document, { key: "F5" });
     const dialog = within(document.body).getByRole("dialog", { name: "Go To" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Current region" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Special..." }));
+    const specialDialog = within(document.body).getByRole("dialog", { name: "Go To Special" });
+    fireEvent.click(within(specialDialog).getByLabelText("Current region"));
+    fireEvent.click(within(specialDialog).getByRole("button", { name: "OK" }));
 
     await waitFor(() => {
       expect(useSpreadsheetStore.getState().selection).toMatchObject({
@@ -2089,7 +2098,10 @@ describe("Spreadsheet DOM interactions", () => {
 
     fireEvent.keyDown(document, { key: "F5" });
     const dialog = within(document.body).getByRole("dialog", { name: "Go To" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Formulas" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Special..." }));
+    const specialDialog = within(document.body).getByRole("dialog", { name: "Go To Special" });
+    fireEvent.click(within(specialDialog).getByLabelText("Formulas"));
+    fireEvent.click(within(specialDialog).getByRole("button", { name: "OK" }));
 
     await waitFor(() => {
       expect(useSpreadsheetStore.getState().selection).toMatchObject({

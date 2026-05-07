@@ -29,6 +29,7 @@ export {
   type FormulaSignatureOption,
   type FormulaSignatureOptionState,
   type MergeSelectionMode,
+  type SpreadsheetGoToSpecialOptions,
   type SpreadsheetGoToSpecialKind,
   type SessionState,
 } from "./SpreadsheetSession";
@@ -78,6 +79,8 @@ export type {
   SpreadsheetGoToSpecialTarget,
   SpreadsheetGoToTarget,
   SpreadsheetSpecialCellKind,
+  SpreadsheetSpecialCellOptions,
+  SpreadsheetSpecialCellValueType,
 } from "@msheet/workbook";
 export {
   DEFAULT_CELL_FONT_SIZE,

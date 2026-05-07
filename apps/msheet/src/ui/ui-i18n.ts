@@ -32,12 +32,33 @@ export type UiMessageKey =
   | "goTo.recent"
   | "goTo.namedRanges"
   | "goTo.special"
+  | "goTo.specialButton"
+  | "goTo.specialDialogLabel"
+  | "goTo.specialTitle"
+  | "goTo.specialSelect"
+  | "goTo.specialOptions"
+  | "goTo.noSpecialOptions"
   | "goTo.currentRegion"
   | "goTo.lastCell"
   | "goTo.blanks"
   | "goTo.constants"
   | "goTo.formulas"
   | "goTo.errors"
+  | "goTo.comments"
+  | "goTo.precedents"
+  | "goTo.dependents"
+  | "goTo.visibleCellsOnly"
+  | "goTo.objects"
+  | "goTo.currentArray"
+  | "goTo.conditionalFormats"
+  | "goTo.rowDifferences"
+  | "goTo.dataValidation"
+  | "goTo.columnDifferences"
+  | "goTo.valueType.numbers"
+  | "goTo.valueType.text"
+  | "goTo.valueType.logicals"
+  | "goTo.valueType.errors"
+  | "goTo.ok"
   | "goTo.cancel"
   | "goTo.submit"
   | "goTo.empty"
@@ -466,12 +487,33 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "goTo.recent": "Recent",
     "goTo.namedRanges": "Named ranges",
     "goTo.special": "Special",
+    "goTo.specialButton": "Special...",
+    "goTo.specialDialogLabel": "Go To Special",
+    "goTo.specialTitle": "Go To Special",
+    "goTo.specialSelect": "Select",
+    "goTo.specialOptions": "Options",
+    "goTo.noSpecialOptions": "There are no options for this selection.",
     "goTo.currentRegion": "Current region",
     "goTo.lastCell": "Last cell",
     "goTo.blanks": "Blanks",
     "goTo.constants": "Constants",
     "goTo.formulas": "Formulas",
     "goTo.errors": "Errors",
+    "goTo.comments": "Comments",
+    "goTo.precedents": "Precedents",
+    "goTo.dependents": "Dependents",
+    "goTo.visibleCellsOnly": "Visible cells only",
+    "goTo.objects": "Objects",
+    "goTo.currentArray": "Current array",
+    "goTo.conditionalFormats": "Conditional formats",
+    "goTo.rowDifferences": "Row differences",
+    "goTo.dataValidation": "Data validation",
+    "goTo.columnDifferences": "Column differences",
+    "goTo.valueType.numbers": "Numbers",
+    "goTo.valueType.text": "Text",
+    "goTo.valueType.logicals": "Logicals",
+    "goTo.valueType.errors": "Errors",
+    "goTo.ok": "OK",
     "goTo.cancel": "Cancel",
     "goTo.submit": "Go",
     "goTo.empty": "Enter a cell reference, range, or name.",
@@ -897,12 +939,33 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "goTo.recent": "Récent",
     "goTo.namedRanges": "Plages nommées",
     "goTo.special": "Spécial",
+    "goTo.specialButton": "Spécial...",
+    "goTo.specialDialogLabel": "Atteindre spécial",
+    "goTo.specialTitle": "Atteindre spécial",
+    "goTo.specialSelect": "Sélection",
+    "goTo.specialOptions": "Options",
+    "goTo.noSpecialOptions": "Aucune option pour cette sélection.",
     "goTo.currentRegion": "Zone active",
     "goTo.lastCell": "Dernière cellule",
     "goTo.blanks": "Cellules vides",
     "goTo.constants": "Constantes",
     "goTo.formulas": "Formules",
     "goTo.errors": "Erreurs",
+    "goTo.comments": "Commentaires",
+    "goTo.precedents": "Antécédents",
+    "goTo.dependents": "Dépendants",
+    "goTo.visibleCellsOnly": "Cellules visibles seulement",
+    "goTo.objects": "Objets",
+    "goTo.currentArray": "Matrice active",
+    "goTo.conditionalFormats": "Formats conditionnels",
+    "goTo.rowDifferences": "Différences par ligne",
+    "goTo.dataValidation": "Validation des données",
+    "goTo.columnDifferences": "Différences par colonne",
+    "goTo.valueType.numbers": "Nombres",
+    "goTo.valueType.text": "Texte",
+    "goTo.valueType.logicals": "Logiques",
+    "goTo.valueType.errors": "Erreurs",
+    "goTo.ok": "OK",
     "goTo.cancel": "Annuler",
     "goTo.submit": "Atteindre",
     "goTo.empty": "Saisissez une référence de cellule, une plage ou un nom.",
