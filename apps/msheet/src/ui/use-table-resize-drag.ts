@@ -7,25 +7,24 @@ import {
   type RefObject,
 } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import {
+  COL_HEADER_HEIGHT,
+  ROW_HEADER_WIDTH,
+} from "./layout/grid-constants";
+import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type {
-  CellCoord,
   RectBounds,
   SpreadsheetTable,
 } from "./spreadsheet-ui-session";
 import {
   getTableBounds,
+  getTableResizeBoundsForSheetPoint,
   type TableResizePreview,
 } from "./table-resize-overlay-model";
 
-type GetCellFromPoint = (
-  clientX: number,
-  clientY: number,
-  clampToGrid?: boolean,
-) => CellCoord | null;
-
 interface UseTableResizeDragOptions {
   gridRef: RefObject<HTMLDivElement | null>;
-  getCellFromPoint: GetCellFromPoint;
+  layout: GridLayoutMetrics;
 }
 
 interface TableResizeDragState {
@@ -35,7 +34,7 @@ interface TableResizeDragState {
 
 export function useTableResizeDrag({
   gridRef,
-  getCellFromPoint,
+  layout,
 }: UseTableResizeDragOptions): {
   tableResizePreview: TableResizePreview | null;
   onTableResizeHandleMouseDown: (
@@ -83,18 +82,12 @@ export function useTableResizeDrag({
       const drag = dragRef.current;
       if (!drag) return null;
 
-      const target = getCellFromPoint(event.clientX, event.clientY, true);
-      if (!target) return previewRef.current;
+      const point = getSheetPointFromClientPoint(gridRef.current, event.clientX, event.clientY);
+      if (!point) return previewRef.current;
 
       return {
         tableId: drag.tableId,
-        bounds: {
-          topLeft: { ...drag.bounds.topLeft },
-          bottomRight: {
-            row: Math.max(drag.bounds.topLeft.row, target.row),
-            col: Math.max(drag.bounds.topLeft.col, target.col),
-          },
-        },
+        bounds: getTableResizeBoundsForSheetPoint(layout, drag.bounds, point.x, point.y),
       };
     };
 
@@ -133,10 +126,23 @@ export function useTableResizeDrag({
       document.removeEventListener("keydown", handleWindowKeyDown);
       document.body.style.cursor = previousBodyCursor;
     };
-  }, [getCellFromPoint, isDragging, resizeTable, updatePreview]);
+  }, [gridRef, isDragging, layout, resizeTable, updatePreview]);
 
   return {
     tableResizePreview,
     onTableResizeHandleMouseDown,
+  };
+}
+
+function getSheetPointFromClientPoint(
+  grid: HTMLDivElement | null,
+  clientX: number,
+  clientY: number,
+): { x: number; y: number } | null {
+  if (!grid) return null;
+  const rect = grid.getBoundingClientRect();
+  return {
+    x: clientX - rect.left - ROW_HEADER_WIDTH + grid.scrollLeft,
+    y: clientY - rect.top - COL_HEADER_HEIGHT + grid.scrollTop,
   };
 }

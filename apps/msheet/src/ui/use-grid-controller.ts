@@ -112,7 +112,7 @@ export function useGridController() {
     onTableResizeHandleMouseDown: handleTableResizeHandleMouseDown,
   } = useTableResizeDrag({
     gridRef,
-    getCellFromPoint,
+    layout,
   });
   const {
     onPointerDown: handlePointerDown,

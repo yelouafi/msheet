@@ -2201,8 +2201,10 @@ describe("Spreadsheet DOM interactions", () => {
     const handle = getTableResizeHandle(container);
     const startX = ROW_HEADER_WIDTH + (2 * DEFAULT_COL_WIDTH);
     const startY = COL_HEADER_HEIGHT + (2 * DEFAULT_ROW_HEIGHT);
-    const targetX = ROW_HEADER_WIDTH + (2 * DEFAULT_COL_WIDTH) + 10;
-    const targetY = COL_HEADER_HEIGHT + (3 * DEFAULT_ROW_HEIGHT) + 6;
+    const nearTargetX = ROW_HEADER_WIDTH + (2 * DEFAULT_COL_WIDTH) + 10;
+    const nearTargetY = COL_HEADER_HEIGHT + (2 * DEFAULT_ROW_HEIGHT) + 6;
+    const targetX = ROW_HEADER_WIDTH + (2 * DEFAULT_COL_WIDTH) + 60;
+    const targetY = COL_HEADER_HEIGHT + (3 * DEFAULT_ROW_HEIGHT) + 18;
 
     fireEvent.pointerDown(handle, {
       clientX: startX,
@@ -2220,17 +2222,47 @@ describe("Spreadsheet DOM interactions", () => {
       buttons: 1,
     });
     fireEvent.mouseMove(document, {
-      clientX: targetX,
-      clientY: targetY,
+      clientX: nearTargetX,
+      clientY: nearTargetY,
       buttons: 1,
     });
 
     expect(within(container).getByTestId("table-resize-preview")).toBeInstanceOf(HTMLDivElement);
-    expect(useSpreadsheetStore.getState().tables[Object.keys(useSpreadsheetStore.getState().tables)[0]!]!.range).toEqual({
+    expect(Object.values(useSpreadsheetStore.getState().tables)[0]?.range).toEqual({
       start: { row: 0, col: 0 },
       end: { row: 1, col: 1 },
     });
 
+    fireEvent.mouseUp(document, {
+      clientX: nearTargetX,
+      clientY: nearTargetY,
+      button: 0,
+    });
+    expect(Object.values(useSpreadsheetStore.getState().tables)[0]?.range).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 1, col: 1 },
+    });
+
+    fireEvent.pointerDown(getTableResizeHandle(container), {
+      clientX: startX,
+      clientY: startY,
+      button: 0,
+      buttons: 1,
+      isPrimary: true,
+      pointerId: 4,
+      pointerType: "mouse",
+    });
+    fireEvent.mouseDown(getTableResizeHandle(container), {
+      clientX: startX,
+      clientY: startY,
+      button: 0,
+      buttons: 1,
+    });
+    fireEvent.mouseMove(document, {
+      clientX: targetX,
+      clientY: targetY,
+      buttons: 1,
+    });
     fireEvent.mouseUp(document, {
       clientX: targetX,
       clientY: targetY,

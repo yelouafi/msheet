@@ -33,6 +33,33 @@ export function getTableResizeBounds(
   };
 }
 
+export function getTableResizeBoundsForSheetPoint(
+  layout: GridLayoutMetrics,
+  initialBounds: RectBounds,
+  sheetX: number,
+  sheetY: number,
+): RectBounds {
+  const bounds = normalizeBounds(initialBounds);
+  const colBoundary = getNearestBoundaryIndex(
+    layout.columnBoundaries,
+    sheetX,
+    bounds.topLeft.col + 1,
+  );
+  const rowBoundary = getNearestBoundaryIndex(
+    layout.rowBoundaries,
+    sheetY,
+    bounds.topLeft.row + 1,
+  );
+
+  return {
+    topLeft: { ...bounds.topLeft },
+    bottomRight: {
+      row: Math.max(bounds.topLeft.row, rowBoundary - 1),
+      col: Math.max(bounds.topLeft.col, colBoundary - 1),
+    },
+  };
+}
+
 export function findActiveTable(
   tables: readonly SpreadsheetTable[],
   activeSheetId: string,
@@ -56,4 +83,36 @@ function isCoordInBounds(coord: CellCoord, bounds: RectBounds): boolean {
     && coord.row <= bounds.bottomRight.row
     && coord.col >= bounds.topLeft.col
     && coord.col <= bounds.bottomRight.col;
+}
+
+function getNearestBoundaryIndex(
+  boundaries: readonly number[],
+  offset: number,
+  minIndex: number,
+): number {
+  const maxIndex = boundaries.length - 1;
+  const lowerBound = Math.max(0, Math.min(minIndex, maxIndex));
+  if (maxIndex <= lowerBound) return lowerBound;
+
+  const minOffset = boundaries[lowerBound] ?? 0;
+  const maxOffset = boundaries[maxIndex] ?? minOffset;
+  if (offset <= minOffset) return lowerBound;
+  if (offset >= maxOffset) return maxIndex;
+
+  let low = lowerBound;
+  let high = maxIndex;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if ((boundaries[mid] ?? 0) < offset) {
+      low = mid + 1;
+    } else {
+      high = mid;
+    }
+  }
+
+  const right = low;
+  const left = Math.max(lowerBound, right - 1);
+  const leftOffset = boundaries[left] ?? minOffset;
+  const rightOffset = boundaries[right] ?? maxOffset;
+  return offset - leftOffset < rightOffset - offset ? left : right;
 }

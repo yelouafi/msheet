@@ -84,34 +84,30 @@ export function CreateTableDialog({ onClose }: CreateTableDialogProps) {
         role="dialog"
         aria-modal="true"
         aria-label={t("createTable.dialogLabel")}
-        className="w-full max-w-[372px] overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-[0_22px_58px_rgba(15,23,42,0.24)]"
+        className="w-full max-w-[380px] rounded-2xl border border-gray-200 bg-white p-5 shadow-[0_24px_64px_rgba(15,23,42,0.24)]"
         onSubmit={(event) => {
           event.preventDefault();
           submit();
         }}
       >
-        <div className="border-b border-gray-200 px-7 py-4">
-          <h2 className="text-[20px] font-semibold leading-none text-gray-800">
-            {t("createTable.title")}
-          </h2>
-        </div>
+        <h2 className="text-[18px] font-semibold text-gray-900">{t("createTable.title")}</h2>
 
-        <div className="px-7 pb-6 pt-6">
+        <div className="mt-4 space-y-3">
           <label htmlFor={inputId} className="block">
-            <span className="mb-2 block text-[19px] leading-6 text-gray-900">
+            <span className="mb-1 block text-[14px] font-medium leading-5 text-gray-900">
               {t("createTable.rangeQuestion")}
             </span>
             <span
-              className={`flex h-[38px] items-center rounded-xl border bg-white pl-3 pr-1.5 ${
+              className={`flex h-[38px] items-center rounded-lg border bg-white pl-3 pr-1.5 ${
                 errorCode ? "border-red-400" : "border-green-700/50 focus-within:border-green-700"
-              } focus-within:ring-4 focus-within:ring-green-700/25`}
+              } focus-within:ring-2 focus-within:ring-green-700/25`}
             >
               <input
                 id={inputId}
                 ref={inputRef}
                 type="text"
                 data-testid="create-table-range-input"
-                className="min-w-0 flex-1 bg-transparent text-[16px] leading-none text-gray-900 outline-none"
+                className="min-w-0 flex-1 bg-transparent text-[14px] leading-none text-gray-900 outline-none"
                 value={draft}
                 aria-invalid={errorCode ? "true" : undefined}
                 aria-describedby={errorCode ? errorId : undefined}
@@ -122,7 +118,7 @@ export function CreateTableDialog({ onClose }: CreateTableDialogProps) {
               />
               <button
                 type="button"
-                className="ml-2 flex h-7 w-7 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-800"
+                className="ml-2 flex h-6 w-6 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-800"
                 title={t("createTable.useCurrentSelection")}
                 aria-label={t("createTable.useCurrentSelection")}
                 onClick={() => {
@@ -137,40 +133,40 @@ export function CreateTableDialog({ onClose }: CreateTableDialogProps) {
           </label>
 
           {errorCode ? (
-            <p id={errorId} className="mt-2 text-[12px] text-red-600">
+            <p id={errorId} className="text-[12px] text-red-600">
               {t(errorCodeToMessageKey(errorCode))}
             </p>
           ) : null}
 
           <label
             htmlFor={headersId}
-            className="mt-3 flex items-center gap-3 text-[18px] leading-none text-gray-900"
+            className="flex items-center gap-2.5 text-[14px] leading-5 text-gray-900"
           >
             <input
               id={headersId}
               type="checkbox"
-              className="h-5 w-5 rounded accent-green-700"
+              className="h-4 w-4 rounded accent-green-700"
               checked={hasHeaders}
               onChange={(event) => setHasHeaders(event.target.checked)}
             />
             {t("createTable.hasHeaders")}
           </label>
+        </div>
 
-          <div className="mt-7 flex justify-end gap-5">
-            <button
-              type="button"
-              className="h-10 rounded-lg bg-gray-100 px-6 text-[16px] text-gray-900 hover:bg-gray-200"
-              onClick={onClose}
-            >
-              {t("createTable.cancel")}
-            </button>
-            <button
-              type="submit"
-              className="h-10 rounded-lg bg-green-700 px-7 text-[16px] font-medium text-white hover:bg-green-800"
-            >
-              {t("createTable.ok")}
-            </button>
-          </div>
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            type="button"
+            className="rounded-lg bg-gray-100 px-4 py-2 text-[13px] text-gray-800 hover:bg-gray-200"
+            onClick={onClose}
+          >
+            {t("createTable.cancel")}
+          </button>
+          <button
+            type="submit"
+            className="rounded-lg bg-green-700 px-5 py-2 text-[13px] font-medium text-white hover:bg-green-800"
+          >
+            {t("createTable.ok")}
+          </button>
         </div>
       </form>
     </div>
