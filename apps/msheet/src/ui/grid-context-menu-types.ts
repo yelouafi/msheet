@@ -17,6 +17,7 @@ export interface GridContextMenuActions {
   onClearFilter: () => void;
   onCopy: () => void;
   onCut: () => void;
+  onInsertClipboardCells: (shift: "down" | "right") => void;
   onPaste: () => void;
   onPasteSpecial: (mode: SpreadsheetPasteSpecialMode) => void;
   onHideRows: () => void;

@@ -69,6 +69,7 @@ export type {
   AutofillPlan,
 } from "./autofill";
 export type {
+  SpreadsheetClipboardInsertShift,
   SpreadsheetClipboardPayload,
   SpreadsheetPasteSpecialMode,
 } from "./clipboard";

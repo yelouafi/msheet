@@ -2635,6 +2635,56 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     expect(unwrapCellValue(pasted?.value ?? null)).toBe(100);
   });
 
+  it("inserts copied cells by shifting target cells down and preserving refs", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "10");
+    engine.setCellInput(sheetId, 1, 0, "20");
+    engine.setCellInput(sheetId, 0, 2, "=A1");
+    engine.setCellInput(sheetId, 0, 4, "Copied");
+
+    session.setActiveCell({ row: 0, col: 4 });
+    session.copy();
+    session.setActiveCell({ row: 0, col: 0 });
+
+    expect(session.insertClipboardCells("down")).toBe(true);
+
+    expect(unwrapCellValue(engine.getCellData(sheetId, 0, 0)?.value ?? null)).toBe("Copied");
+    expect(unwrapCellValue(engine.getCellData(sheetId, 1, 0)?.value ?? null)).toBe(10);
+    expect(unwrapCellValue(engine.getCellData(sheetId, 2, 0)?.value ?? null)).toBe(20);
+    expect(engine.getCellData(sheetId, 0, 2)?.input).toBe("=A2");
+    expect(unwrapCellValue(engine.getCellData(sheetId, 0, 2)?.value ?? null)).toBe(10);
+    expect(session.getState().selection.ranges[0]).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 0, col: 0 },
+    });
+  });
+
+  it("inserts cut cells by shifting target cells and rewriting moved refs", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "10");
+    engine.setCellInput(sheetId, 1, 0, "20");
+    engine.setCellInput(sheetId, 0, 2, "=A1*2");
+    engine.setCellInput(sheetId, 0, 3, "=C1");
+    engine.setCellInput(sheetId, 0, 4, "=A1");
+
+    session.setActiveCell({ row: 0, col: 2 });
+    session.cut();
+    session.setActiveCell({ row: 0, col: 0 });
+
+    expect(session.insertClipboardCells("down")).toBe(true);
+
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("=A2*2");
+    expect(unwrapCellValue(engine.getCellData(sheetId, 0, 0)?.value ?? null)).toBe(20);
+    expect(unwrapCellValue(engine.getCellData(sheetId, 1, 0)?.value ?? null)).toBe(10);
+    expect(engine.getCellData(sheetId, 0, 2)).toBeUndefined();
+    expect(engine.getCellData(sheetId, 0, 3)?.input).toBe("=A1");
+    expect(engine.getCellData(sheetId, 0, 4)?.input).toBe("=A2");
+    expect(unwrapCellValue(engine.getCellData(sheetId, 0, 3)?.value ?? null)).toBe(20);
+    expect(unwrapCellValue(engine.getCellData(sheetId, 0, 4)?.value ?? null)).toBe(10);
+    expect(session.getState().clipboard).toBeNull();
+    expect(session.getState().clipboardMode).toBeNull();
+  });
+
   it("shifts relative refs on paste while keeping absolute refs fixed", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "10");

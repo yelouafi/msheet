@@ -407,6 +407,8 @@ export type UiMessageKey =
   | "contextMenu.clearContent"
   | "contextMenu.clearFormatting"
   | "contextMenu.clearAll"
+  | "contextMenu.insertCopiedCells"
+  | "contextMenu.insertCutCells"
   | "contextMenu.createFilter"
   | "contextMenu.filterByCellValue"
   | "contextMenu.clearFilter"
@@ -889,6 +891,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "contextMenu.clearContent": "Clear content",
     "contextMenu.clearFormatting": "Clear formatting",
     "contextMenu.clearAll": "Clear all",
+    "contextMenu.insertCopiedCells": "Insert copied cells",
+    "contextMenu.insertCutCells": "Insert cut cells",
     "contextMenu.createFilter": "Create filter",
     "contextMenu.filterByCellValue": "Filter by cell value",
     "contextMenu.clearFilter": "Clear filter",
@@ -1368,6 +1372,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "contextMenu.clearContent": "Effacer le contenu",
     "contextMenu.clearFormatting": "Effacer la mise en forme",
     "contextMenu.clearAll": "Tout effacer",
+    "contextMenu.insertCopiedCells": "Insérer les cellules copiées",
+    "contextMenu.insertCutCells": "Insérer les cellules coupées",
     "contextMenu.createFilter": "Créer un filtre",
     "contextMenu.filterByCellValue": "Filtrer par la valeur de la cellule",
     "contextMenu.clearFilter": "Effacer le filtre",

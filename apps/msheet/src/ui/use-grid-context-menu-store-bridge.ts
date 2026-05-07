@@ -13,7 +13,9 @@ export function useGridContextMenuStoreBridge() {
     canClearFilter,
     canCreateFilter,
     canFilterByCellValue,
+    canInsertClipboardCells: !!clipboard && !!clipboardMode,
     canPasteSpecial: !!clipboard && !!clipboardMode,
+    clipboardMode,
     selection,
   }), [
     canClearFilter,

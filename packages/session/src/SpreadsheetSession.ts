@@ -2,6 +2,7 @@ import {
   SPREADSHEET_CLIPBOARD_MIME,
   cellValueToClipboardText,
   type SpreadsheetClipboard,
+  type SpreadsheetClipboardInsertShift,
   type SpreadsheetClipboardPayload,
   type SpreadsheetPasteSpecialMode,
 } from "./clipboard";
@@ -3459,6 +3460,13 @@ export class SpreadsheetSession {
    */
   paste(): void {
     clipboardActions.paste(this.getClipboardActionContext());
+  }
+
+  /**
+   * Inserts the current internal clipboard contents while shifting existing cells.
+   */
+  insertClipboardCells(shift: SpreadsheetClipboardInsertShift = "down"): boolean {
+    return clipboardActions.insertClipboardCells(this.getClipboardActionContext(), shift);
   }
 
   /**

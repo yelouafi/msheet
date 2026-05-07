@@ -49,7 +49,9 @@ function getPasteSpecialIcon(mode: SpreadsheetPasteSpecialMode) {
 
 export function GridContextMenuClipboardSection({
   kind,
+  canInsertClipboardCells,
   canPasteSpecial,
+  clipboardMode,
   pasteSpecialRef,
   submenuRef,
   submenuOpen,
@@ -58,11 +60,14 @@ export function GridContextMenuClipboardSection({
   onClose,
   onCopy,
   onCut,
+  onInsertClipboardCells,
   onPaste,
   onPasteSpecial,
 }: {
   kind: GridContextMenuKind;
+  canInsertClipboardCells: boolean;
   canPasteSpecial: boolean;
+  clipboardMode: "copy" | "cut" | null;
   pasteSpecialRef: RefObject<HTMLDivElement | null>;
   submenuRef: RefObject<HTMLDivElement | null>;
   submenuOpen: boolean;
@@ -71,10 +76,15 @@ export function GridContextMenuClipboardSection({
   onClose: () => void;
   onCopy: () => void;
   onCut: () => void;
+  onInsertClipboardCells: (shift: "down" | "right") => void;
   onPaste: () => void;
   onPasteSpecial: (mode: SpreadsheetPasteSpecialMode) => void;
 }) {
   const { t } = useUiStrings();
+  const insertClipboardLabel = clipboardMode === "cut"
+    ? t("contextMenu.insertCutCells")
+    : t("contextMenu.insertCopiedCells");
+  const insertClipboardShift = kind === "column" ? "right" : "down";
 
   const getPasteSpecialLabel = (mode: SpreadsheetPasteSpecialMode) => {
     switch (mode) {
@@ -120,6 +130,18 @@ export function GridContextMenuClipboardSection({
         }}
       >
         {t("toolbar.paste")}
+      </GridContextMenuButton>
+      <GridContextMenuButton
+        disabled={!canInsertClipboardCells}
+        icon={<PasteIcon />}
+        testId="grid-context-menu-insert-clipboard-cells"
+        onClick={() => {
+          if (!canInsertClipboardCells) return;
+          onInsertClipboardCells(insertClipboardShift);
+          onClose();
+        }}
+      >
+        {insertClipboardLabel}
       </GridContextMenuButton>
       <GridContextMenuSeparator />
       <div

@@ -22,6 +22,7 @@ import type {
   SelectionRange,
   SelectionState,
   SessionState,
+  SpreadsheetClipboardInsertShift,
   SpreadsheetClipboardPayload,
   SpreadsheetCreateTableResult,
   SpreadsheetGoToResult,
@@ -322,6 +323,7 @@ export interface SpreadsheetStore {
   getClipboardPayload: () => SpreadsheetClipboardPayload | null;
   pasteText: (text: string) => void;
   pasteClipboardPayload: (payload: SpreadsheetClipboardPayload) => void;
+  insertClipboardCells: (shift?: SpreadsheetClipboardInsertShift) => void;
   pasteSpecial: (mode: SpreadsheetPasteSpecialMode) => void;
 
   // History actions

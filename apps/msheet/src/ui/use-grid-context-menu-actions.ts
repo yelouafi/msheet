@@ -19,6 +19,7 @@ export function useGridContextMenuActions(): GridContextMenuActions {
       onFilterByCellValue: commands.filterBySelectedCellValue,
       onHideColumns: commands.hideColumns,
       onHideRows: commands.hideRows,
+      onInsertClipboardCells: commands.insertClipboardCells,
       onInsertColumnsLeft: commands.insertColumnsLeft,
       onInsertColumnsRight: commands.insertColumnsRight,
       onInsertRowsAbove: commands.insertRowsAbove,

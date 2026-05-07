@@ -24,6 +24,9 @@ export function useGridCommandStoreBridge() {
       hideRows: () => useSpreadsheetStore.getState().hideRows(),
       insertColumnsLeft: () => useSpreadsheetStore.getState().insertColumnsLeft(),
       insertColumnsRight: () => useSpreadsheetStore.getState().insertColumnsRight(),
+      insertClipboardCells: (shift: "down" | "right") => (
+        useSpreadsheetStore.getState().insertClipboardCells(shift)
+      ),
       insertRowsAbove: () => useSpreadsheetStore.getState().insertRowsAbove(),
       insertRowsBelow: () => useSpreadsheetStore.getState().insertRowsBelow(),
       paste: () => executePasteCommand(useSpreadsheetStore.getState()),

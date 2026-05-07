@@ -26,6 +26,7 @@ interface GridContextMenuProps extends GridContextMenuActions {
   x: number;
   y: number;
   kind: GridContextMenuKind;
+  canInsertClipboardCells: boolean;
   canPasteSpecial: boolean;
   canStructuralEdit: boolean;
   canHideRows: boolean;
@@ -35,6 +36,7 @@ interface GridContextMenuProps extends GridContextMenuActions {
   canCreateFilter: boolean;
   canFilterByCellValue: boolean;
   canClearFilter: boolean;
+  clipboardMode: "copy" | "cut" | null;
   onClose: () => void;
 }
 
@@ -42,6 +44,7 @@ export function GridContextMenu({
   x,
   y,
   kind,
+  canInsertClipboardCells,
   canPasteSpecial,
   canStructuralEdit,
   canHideRows,
@@ -51,6 +54,7 @@ export function GridContextMenu({
   canCreateFilter,
   canFilterByCellValue,
   canClearFilter,
+  clipboardMode,
   onClose,
   onClearContent,
   onCreateFilter,
@@ -60,6 +64,7 @@ export function GridContextMenu({
   onCut,
   onClearFormatting,
   onClearAll,
+  onInsertClipboardCells,
   onPaste,
   onPasteSpecial,
   onHideRows,
@@ -121,7 +126,9 @@ export function GridContextMenu({
     >
       <GridContextMenuClipboardSection
         kind={kind}
+        canInsertClipboardCells={canInsertClipboardCells}
         canPasteSpecial={canPasteSpecial}
+        clipboardMode={clipboardMode}
         pasteSpecialRef={pasteSpecialRef}
         submenuRef={submenuRef}
         submenuOpen={submenuOpen}
@@ -130,6 +137,7 @@ export function GridContextMenu({
         onClose={onClose}
         onCopy={onCopy}
         onCut={onCut}
+        onInsertClipboardCells={onInsertClipboardCells}
         onPaste={onPaste}
         onPasteSpecial={onPasteSpecial}
       />

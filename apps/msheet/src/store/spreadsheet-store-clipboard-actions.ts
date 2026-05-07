@@ -9,6 +9,7 @@ type SpreadsheetStoreClipboardActions = Pick<
   | "dismissClipboardOverlay"
   | "copySelectionAsTSV"
   | "getClipboardPayload"
+  | "insertClipboardCells"
   | "pasteText"
   | "pasteClipboardPayload"
   | "pasteSpecial"
@@ -47,6 +48,10 @@ export function createSpreadsheetStoreClipboardActions({
     },
     pasteClipboardPayload: (payload) => {
       session.pasteClipboardPayload(payload);
+      hideClipboardOverlay();
+    },
+    insertClipboardCells: (shift) => {
+      session.insertClipboardCells(shift);
       hideClipboardOverlay();
     },
     pasteSpecial: (mode) => {

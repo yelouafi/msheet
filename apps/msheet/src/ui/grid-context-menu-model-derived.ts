@@ -10,17 +10,21 @@ export interface GridContextMenuModel {
   canFilterByCellValue: boolean;
   canHideColumns: boolean;
   canHideRows: boolean;
+  canInsertClipboardCells: boolean;
   canPasteSpecial: boolean;
   canShowHiddenColumns: boolean;
   canShowHiddenRows: boolean;
   canStructuralEdit: boolean;
+  clipboardMode: "copy" | "cut" | null;
 }
 
 interface GridContextMenuModelInput {
   canClearFilter: boolean;
   canCreateFilter: boolean;
   canFilterByCellValue: boolean;
+  canInsertClipboardCells: boolean;
   canPasteSpecial: boolean;
+  clipboardMode: "copy" | "cut" | null;
   cols: number;
   hiddenColumns: Record<number, boolean>;
   hiddenRows: Record<number, boolean>;
@@ -94,7 +98,9 @@ export function getGridContextMenuModel({
   canClearFilter,
   canCreateFilter,
   canFilterByCellValue,
+  canInsertClipboardCells,
   canPasteSpecial,
+  clipboardMode,
   cols,
   hiddenColumns,
   hiddenRows,
@@ -124,6 +130,7 @@ export function getGridContextMenuModel({
           rows,
         )
       : false,
+    canInsertClipboardCells,
     canPasteSpecial,
     canShowHiddenColumns: columnSelectionBounds
       ? hasAdjacentHiddenAxisEntries(
@@ -142,5 +149,6 @@ export function getGridContextMenuModel({
         )
       : false,
     canStructuralEdit: selection.ranges.length === 1,
+    clipboardMode,
   };
 }

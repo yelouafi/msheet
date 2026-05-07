@@ -19,6 +19,8 @@ export type SpreadsheetPasteSpecialMode =
   | "formula"
   | "column-width";
 
+export type SpreadsheetClipboardInsertShift = "down" | "right";
+
 export interface SpreadsheetClipboardCell {
   input: string;
   format?: CellFormat;

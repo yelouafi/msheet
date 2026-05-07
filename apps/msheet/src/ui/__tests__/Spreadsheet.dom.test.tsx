@@ -806,6 +806,35 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(document.body).queryByTestId("grid-context-menu")).toBeNull();
   });
 
+  it("inserts copied cells from the cell context menu", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "en" });
+    mockGridLayout();
+
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const state = useSpreadsheetStore.getState();
+      state.setCellInput(0, 0, "10");
+      state.setCellInput(1, 0, "20");
+      state.setCellInput(0, 2, "Copied");
+    });
+
+    rightClickCell(container, 0, 2);
+    await user.click(within(document.body).getByRole("menuitem", { name: "Copy" }));
+
+    rightClickCell(container, 0, 0);
+    const menu = within(document.body).getByRole("menu", { name: "Cell actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Insert copied cells" }));
+
+    await waitFor(() => {
+      const state = useSpreadsheetStore.getState();
+      expect(state.getCellData(state.activeSheetId, 0, 0)?.input).toBe("Copied");
+      expect(state.getCellData(state.activeSheetId, 1, 0)?.input).toBe("10");
+      expect(state.getCellData(state.activeSheetId, 2, 0)?.input).toBe("20");
+    });
+  });
+
   it("opens a row header context menu with row insertion commands", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
