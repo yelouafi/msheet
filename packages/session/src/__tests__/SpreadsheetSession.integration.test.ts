@@ -2495,6 +2495,44 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     });
   });
 
+  it("tiles a copied single cell across the selected paste range", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Fill");
+
+    session.setActiveCell({ row: 0, col: 0 });
+    session.copy();
+    session.setSelection({ row: 2, col: 2 }, { row: 3, col: 4 });
+    session.paste();
+
+    for (let row = 2; row <= 3; row += 1) {
+      for (let col = 2; col <= 4; col += 1) {
+        expect(unwrapCellValue(engine.getCellData(sheetId, row, col)?.value ?? null)).toBe("Fill");
+      }
+    }
+    expect(session.getState().selection.ranges[0]).toEqual({
+      start: { row: 2, col: 2 },
+      end: { row: 3, col: 4 },
+    });
+  });
+
+  it("translates formulas for each cell when pasting a copied formula into a range", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 1, 0, "2");
+    engine.setCellInput(sheetId, 2, 0, "3");
+    engine.setCellInput(sheetId, 0, 1, "=A1*2");
+
+    session.setActiveCell({ row: 0, col: 1 });
+    session.copy();
+    session.setSelection({ row: 1, col: 1 }, { row: 2, col: 1 });
+    session.paste();
+
+    expect(engine.getCellData(sheetId, 1, 1)?.input).toBe("=A2*2");
+    expect(engine.getCellData(sheetId, 2, 1)?.input).toBe("=A3*2");
+    expect(unwrapCellValue(engine.getCellData(sheetId, 1, 1)?.value ?? null)).toBe(4);
+    expect(unwrapCellValue(engine.getCellData(sheetId, 2, 1)?.value ?? null)).toBe(6);
+  });
+
   it("cuts and pastes across sheets", () => {
     const sheet1Id = activeSheetId(session);
     engine.setCellInput(sheet1Id, 0, 0, "42");

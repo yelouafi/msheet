@@ -203,18 +203,25 @@ function pasteConditionalFormatRules(
   context: ClipboardActionContext,
   clipboard: SpreadsheetClipboard,
   clipboardMode: "copy" | "cut",
-  targetAnchor: CellCoord,
+  targetAnchors: CellCoord[],
 ): void {
-  const plan = buildConditionalFormatPastePlan(clipboard, clipboardMode, targetAnchor);
+  const plans = targetAnchors.map((targetAnchor) => (
+    buildConditionalFormatPastePlan(clipboard, clipboardMode, targetAnchor)
+  ));
+  const sourceRanges = clipboardMode === "cut"
+    ? plans[0]?.sourceRanges ?? []
+    : [];
+  const targetRanges = plans.flatMap((plan) => plan.targetRanges);
+  const rules = plans.flatMap((plan) => plan.rules);
 
-  if (plan.sourceRanges.length > 0) {
-    context.engine.clearConditionalFormatRulesInRanges(clipboard.sourceSheetId, plan.sourceRanges);
+  if (sourceRanges.length > 0) {
+    context.engine.clearConditionalFormatRulesInRanges(clipboard.sourceSheetId, sourceRanges);
   }
-  if (plan.targetRanges.length > 0) {
-    context.engine.clearConditionalFormatRulesInRanges(context.activeSheetId, plan.targetRanges);
+  if (targetRanges.length > 0) {
+    context.engine.clearConditionalFormatRulesInRanges(context.activeSheetId, targetRanges);
   }
 
-  for (const rule of plan.rules) {
+  for (const rule of rules) {
     context.engine.addConditionalFormatRule(context.activeSheetId, {
       ranges: rule.ranges,
       ...(rule.stopIfTrue ? { stopIfTrue: true } : {}),
@@ -222,6 +229,48 @@ function pasteConditionalFormatRules(
       format: rule.format,
     });
   }
+}
+
+function getBoundsRowCount(bounds: RectBounds): number {
+  return bounds.bottomRight.row - bounds.topLeft.row + 1;
+}
+
+function getBoundsColCount(bounds: RectBounds): number {
+  return bounds.bottomRight.col - bounds.topLeft.col + 1;
+}
+
+function getSelectedPasteTargetBounds(
+  context: ClipboardActionContext,
+  clipboardMode: "copy" | "cut",
+  mode: "all" | SpreadsheetPasteSpecialMode,
+  sourceRows: number,
+  sourceCols: number,
+): RectBounds | null {
+  if (mode === "column-width" || clipboardMode !== "copy" || context.selection.ranges.length !== 1) {
+    return null;
+  }
+
+  const bounds = normalizeBounds(context.selection.ranges[0]);
+  const targetRows = getBoundsRowCount(bounds);
+  const targetCols = getBoundsColCount(bounds);
+  if (targetRows < sourceRows || targetCols < sourceCols) return null;
+  if (targetRows % sourceRows !== 0 || targetCols % sourceCols !== 0) return null;
+
+  return bounds;
+}
+
+function getPasteTileAnchors(
+  targetBounds: RectBounds,
+  sourceRows: number,
+  sourceCols: number,
+): CellCoord[] {
+  const anchors: CellCoord[] = [];
+  for (let row = targetBounds.topLeft.row; row <= targetBounds.bottomRight.row; row += sourceRows) {
+    for (let col = targetBounds.topLeft.col; col <= targetBounds.bottomRight.col; col += sourceCols) {
+      anchors.push({ row, col });
+    }
+  }
+  return anchors;
 }
 
 function applyClipboardPaste(
@@ -234,15 +283,26 @@ function applyClipboardPaste(
   const clipboardMode = mode === "all" ? payload.clipboardMode : "copy";
   const { activeCell } = context.selection;
   const { topLeft, bottomRight } = clipboard.bounds;
-  const rows = bottomRight.row - topLeft.row + 1;
-  const cols = bottomRight.col - topLeft.col + 1;
-  const targetBounds = normalizeBounds({
-    start: activeCell,
+  const sourceRows = bottomRight.row - topLeft.row + 1;
+  const sourceCols = bottomRight.col - topLeft.col + 1;
+  const selectedTargetBounds = getSelectedPasteTargetBounds(
+    context,
+    clipboardMode,
+    mode,
+    sourceRows,
+    sourceCols,
+  );
+  const targetAnchor = selectedTargetBounds?.topLeft ?? activeCell;
+  const targetRows = selectedTargetBounds ? getBoundsRowCount(selectedTargetBounds) : sourceRows;
+  const targetCols = selectedTargetBounds ? getBoundsColCount(selectedTargetBounds) : sourceCols;
+  const targetBounds = selectedTargetBounds ?? normalizeBounds({
+    start: targetAnchor,
     end: {
-      row: activeCell.row + rows - 1,
-      col: activeCell.col + cols - 1,
+      row: targetAnchor.row + targetRows - 1,
+      col: targetAnchor.col + targetCols - 1,
     },
   });
+  const targetAnchors = getPasteTileAnchors(targetBounds, sourceRows, sourceCols);
   const sourceBounds = normalizeBounds({
     start: topLeft,
     end: bottomRight,
@@ -263,11 +323,13 @@ function applyClipboardPaste(
       : [];
   const pastedBorderPatches =
     mode === "all" || mode === "formats"
-      ? getClipboardBorderPatches(
-          clipboard.borderEdges,
-          activeCell.row,
-          activeCell.col,
-        )
+      ? targetAnchors.flatMap((anchor) => (
+          getClipboardBorderPatches(
+            clipboard.borderEdges,
+            anchor.row,
+            anchor.col,
+          )
+        ))
       : [];
 
   if (mode !== "column-width" && context.engine.hasMergeInRange(context.activeSheetId, targetBounds)) return;
@@ -277,8 +339,6 @@ function applyClipboardPaste(
   if (mode !== "column-width") {
     if (!targetSheet) return;
 
-    const rowOffset = activeCell.row - topLeft.row;
-    const colOffset = activeCell.col - topLeft.col;
     const locale = context.engine.getLocale();
     const {
       dateOrderPreference,
@@ -328,13 +388,17 @@ function applyClipboardPaste(
       }
     }
 
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const srcKey = cellKey(r, c);
+    for (let r = 0; r < targetRows; r++) {
+      for (let c = 0; c < targetCols; c++) {
+        const sourceRow = r % sourceRows;
+        const sourceCol = c % sourceCols;
+        const srcKey = cellKey(sourceRow, sourceCol);
         if (!(srcKey in clipboard.cells)) continue;
 
-        const row = activeCell.row + r;
-        const col = activeCell.col + c;
+        const row = targetAnchor.row + r;
+        const col = targetAnchor.col + c;
+        const rowOffset = row - (topLeft.row + sourceRow);
+        const colOffset = col - (topLeft.col + sourceCol);
         const srcCell = clipboard.cells[srcKey];
 
         if (mode === "formats") {
@@ -437,10 +501,10 @@ function applyClipboardPaste(
       const columnWidths = clipboard.columnWidths ?? {};
       context.engine.setColumnWidths(
         context.activeSheetId,
-        Array.from({ length: cols }, (_, c) => c)
+        Array.from({ length: sourceCols }, (_, c) => c)
           .filter((c) => c in columnWidths)
           .map((c) => ({
-            col: activeCell.col + c,
+            col: targetAnchor.col + c,
             width: columnWidths[c] ?? null,
           })),
       );
@@ -469,7 +533,7 @@ function applyClipboardPaste(
     }
 
     if (mode === "all" || mode === "formats") {
-      pasteConditionalFormatRules(context, clipboard, clipboardMode, activeCell);
+      pasteConditionalFormatRules(context, clipboard, clipboardMode, targetAnchors);
     }
   });
 
