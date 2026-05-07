@@ -196,6 +196,11 @@ export type UiMessageKey =
   | "toolbar.clearAll"
   | "toolbar.clearOptions"
   | "toolbar.createTable"
+  | "toolbar.tableLabel"
+  | "toolbar.tableName"
+  | "toolbar.renameTable"
+  | "toolbar.invalidTableName"
+  | "toolbar.convertTableToRange"
   | "toolbar.settings"
   | "conditionalFormat.dialogLabel"
   | "conditionalFormat.title"
@@ -662,6 +667,11 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.clearAll": "Clear all",
     "toolbar.clearOptions": "Clear options",
     "toolbar.createTable": "Create table",
+    "toolbar.tableLabel": "Table",
+    "toolbar.tableName": "Table name",
+    "toolbar.renameTable": "Rename table",
+    "toolbar.invalidTableName": "Enter a unique table name.",
+    "toolbar.convertTableToRange": "Convert to range",
     "toolbar.settings": "Settings",
     "conditionalFormat.dialogLabel": "Conditional formatting rule",
     "conditionalFormat.title": "Conditional formatting",
@@ -1125,6 +1135,11 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.clearAll": "Tout effacer",
     "toolbar.clearOptions": "Options d'effacement",
     "toolbar.createTable": "Créer un tableau",
+    "toolbar.tableLabel": "Tableau",
+    "toolbar.tableName": "Nom du tableau",
+    "toolbar.renameTable": "Renommer le tableau",
+    "toolbar.invalidTableName": "Saisissez un nom de tableau unique.",
+    "toolbar.convertTableToRange": "Convertir en plage",
     "toolbar.settings": "Paramètres",
     "conditionalFormat.dialogLabel": "Règle de mise en forme conditionnelle",
     "conditionalFormat.title": "Mise en forme conditionnelle",

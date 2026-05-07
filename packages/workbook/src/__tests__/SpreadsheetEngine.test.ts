@@ -494,6 +494,10 @@ describe("SpreadsheetEngine workbook package", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);
 
+    engine.setCellInput(sheetId, 0, 0, "Status");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Open");
+    engine.setCellInput(sheetId, 1, 1, "10");
     const first = engine.createTableFromRange(sheetId, {
       topLeft: { row: 0, col: 0 },
       bottomRight: { row: 1, col: 1 },
@@ -510,8 +514,16 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(engine.getTable("Q1_Orders")?.id).toBe(first!.id);
     expect(engine.getTable("Orders")).toBeUndefined();
 
+    expect(engine.setFilterTargetColumnCriterion(
+      { kind: "table", sheetId, tableId: first!.id },
+      0,
+      { type: "equals", value: "Closed" },
+    )).toBe(true);
+    expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({ 1: true });
+
     expect(engine.removeTable("Q1_Orders")).toBe(true);
     expect(engine.getTable(first!.id)).toBeUndefined();
+    expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({});
     expect(engine.removeTable(first!.id)).toBe(false);
     expect(engine.getTable(second!.id)?.name).toBe("Archive");
   });

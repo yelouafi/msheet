@@ -2233,6 +2233,20 @@ export class SpreadsheetSession {
     return table;
   }
 
+  renameTable(tableIdOrName: string, name: string): boolean {
+    return this.withDocumentHistoryResult(
+      () => this.engine.renameTable(tableIdOrName, name),
+      (renamed) => renamed,
+    );
+  }
+
+  removeTable(tableIdOrName: string): boolean {
+    return this.withDocumentHistoryResult(
+      () => this.engine.removeTable(tableIdOrName),
+      (removed) => removed,
+    );
+  }
+
   /**
    * Returns recent Go To targets for the current edit session.
    */

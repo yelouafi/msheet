@@ -2,7 +2,9 @@ import { ToolbarActionsSection } from "./toolbar-actions-section";
 import { ToolbarAlignmentSection } from "./toolbar-alignment-section";
 import { ToolbarHistoryClipboardSection } from "./toolbar-history-clipboard-section";
 import { ToolbarNumberFontSection } from "./toolbar-number-font-section";
+import { ToolbarTableSection } from "./toolbar-table-section";
 import { ToolbarTextStyleSection } from "./toolbar-text-style-section";
+import { Separator } from "./toolbar-primitives";
 import { useToolbarClipboardCommands } from "./use-toolbar-clipboard-commands";
 import { useToolbarBorderStoreBridge } from "./use-toolbar-border-store-bridge";
 import { useToolbarClearStoreBridge } from "./use-toolbar-clear-store-bridge";
@@ -13,6 +15,7 @@ import { useToolbarFormattingStoreBridge } from "./use-toolbar-formatting-store-
 import { useToolbarHistoryStoreBridge } from "./use-toolbar-history-store-bridge";
 import { useToolbarMergeStoreBridge } from "./use-toolbar-merge-store-bridge";
 import { useToolbarSettingsStoreBridge } from "./use-toolbar-settings-store-bridge";
+import { useToolbarTableStoreBridge } from "./use-toolbar-table-store-bridge";
 
 interface ToolbarProps {
   conditionalFormatPanelOpen: boolean;
@@ -34,6 +37,7 @@ export function Toolbar({
   const filter = useToolbarFilterStoreBridge();
   const clear = useToolbarClearStoreBridge();
   const settings = useToolbarSettingsStoreBridge();
+  const table = useToolbarTableStoreBridge();
   const clipboardCommands = useToolbarClipboardCommands();
 
   return (
@@ -63,6 +67,8 @@ export function Toolbar({
         onCreateTable={onCreateTable}
         settings={settings}
       />
+      {table.activeTable ? <Separator /> : null}
+      <ToolbarTableSection disabled={isEditing} table={table} />
     </div>
   );
 }

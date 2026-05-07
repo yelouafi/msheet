@@ -109,6 +109,8 @@ export interface SpreadsheetStore {
   selectNamedRange: (name: string) => boolean;
   createTableFromReference: (reference: string, hasHeaders: boolean) => SpreadsheetCreateTableResult;
   resizeTable: (tableIdOrName: string, bounds: RectBounds) => SpreadsheetTable | null;
+  renameTable: (tableIdOrName: string, name: string) => boolean;
+  removeTable: (tableIdOrName: string) => boolean;
   goTo: (target: string) => SpreadsheetGoToResult;
   goToSpecial: (
     kind: SpreadsheetGoToSpecialKind,

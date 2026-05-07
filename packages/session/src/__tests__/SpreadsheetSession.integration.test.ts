@@ -469,6 +469,56 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
   });
 
+  it("renames and removes tables through document history", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Status");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Open");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 2, 0, "Closed");
+    engine.setCellInput(sheetId, 2, 1, "20");
+
+    session.setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
+    const table = session.createTableFromSelection({ name: "SalesData" });
+    expect(table).not.toBeNull();
+    const undoDepth = session.getState().undoStack.length;
+
+    expect(session.renameTable(table!.id, "A1")).toBe(false);
+    expect(session.getState().undoStack).toHaveLength(undoDepth);
+
+    expect(session.renameTable(table!.id, "Q1Sales")).toBe(true);
+    expect(engine.getTable("Q1Sales")?.id).toBe(table!.id);
+
+    session.undo();
+    expect(engine.getTable("SalesData")?.id).toBe(table!.id);
+    expect(engine.getTable("Q1Sales")).toBeUndefined();
+
+    session.redo();
+    expect(engine.getTable("Q1Sales")?.id).toBe(table!.id);
+
+    expect(engine.setFilterTargetColumnCriterion(
+      { kind: "table", sheetId, tableId: table!.id },
+      0,
+      { type: "equals", value: "Open" },
+    )).toBe(true);
+    expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({ 2: true });
+
+    expect(session.removeTable(table!.id)).toBe(true);
+    expect(engine.getTable(table!.id)).toBeUndefined();
+    expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({});
+
+    session.undo();
+    expect(engine.getTable("Q1Sales")?.filter?.criteria[0]).toEqual({
+      type: "equals",
+      value: "Open",
+    });
+    expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({ 2: true });
+
+    session.redo();
+    expect(engine.getTable(table!.id)).toBeUndefined();
+    expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({});
+  });
+
   it("goes to references and named ranges through the session command", () => {
     const sheetId = activeSheetId(session);
     const otherSheetId = engine.addSheet();

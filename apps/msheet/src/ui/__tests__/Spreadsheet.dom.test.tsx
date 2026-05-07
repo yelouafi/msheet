@@ -2077,6 +2077,57 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(container).getByRole("button", { name: "Create table" })).toBeTruthy();
   });
 
+  it("renames and converts the active table from the toolbar", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Product");
+      store.setCellInput(0, 1, "Qty");
+      store.setCellInput(1, 0, "Tea");
+      store.setCellInput(1, 1, "3");
+      expect(store.createTableFromReference("A1:B2", true).ok).toBe(true);
+    });
+
+    const nameInput = await within(container).findByTestId("toolbar-table-name-input") as HTMLInputElement;
+    expect(nameInput.value).toBe("Table1");
+
+    await user.clear(nameInput);
+    await user.type(nameInput, "SalesData{Enter}");
+
+    await waitFor(() => {
+      const table = Object.values(useSpreadsheetStore.getState().tables)[0];
+      expect(table?.name).toBe("SalesData");
+      expect((within(container).getByTestId("toolbar-table-name-input") as HTMLInputElement).value)
+        .toBe("SalesData");
+    });
+
+    const renamedInput = within(container).getByTestId("toolbar-table-name-input") as HTMLInputElement;
+    await user.clear(renamedInput);
+    await user.type(renamedInput, "A1{Enter}");
+
+    await waitFor(() => {
+      const invalidInput = within(container).getByTestId("toolbar-table-name-input") as HTMLInputElement;
+      expect(invalidInput.value).toBe("A1");
+      expect(invalidInput.className).toContain("border-red-400");
+      expect(Object.values(useSpreadsheetStore.getState().tables)[0]?.name).toBe("SalesData");
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Convert to range" }));
+
+    await waitFor(() => {
+      expect(Object.values(useSpreadsheetStore.getState().tables)).toHaveLength(0);
+    });
+    expect(useSpreadsheetStore.getState().getCellData(
+      useSpreadsheetStore.getState().activeSheetId,
+      0,
+      0,
+    )?.input).toBe("Product");
+    expect(within(container).queryByTestId("toolbar-table-name-input")).toBeNull();
+    expect(within(container).queryByTestId("table-resize-handle")).toBeNull();
+  });
+
   it("filters a table from its header dropdown without creating a sheet range filter", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

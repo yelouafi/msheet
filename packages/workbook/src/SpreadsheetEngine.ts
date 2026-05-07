@@ -1326,10 +1326,17 @@ export class SpreadsheetEngine {
   removeTable(tableIdOrName: string): boolean {
     const table = this.resolveTable(tableIdOrName);
     if (!table) return false;
+    const shouldUpdateFilteredRows = !!table.filter;
 
     this.updateDocument((document) => {
       delete document.tables[table.id];
-    }, { recalc: false, reapplyFilters: false });
+      if (shouldUpdateFilteredRows) {
+        const targetSheet = document.sheets[table.sheetId];
+        if (targetSheet) {
+          targetSheet.filteredRows = this.evaluateFilterRegionsForSheet(targetSheet, document.tables);
+        }
+      }
+    }, { recalc: shouldUpdateFilteredRows, reapplyFilters: false });
 
     return true;
   }
