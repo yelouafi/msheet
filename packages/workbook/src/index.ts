@@ -14,9 +14,10 @@ export type {
   SpreadsheetGoToNamedRangeTarget,
   SpreadsheetGoToReferenceTarget,
   SpreadsheetGoToResult,
+  SpreadsheetGoToSpecialTarget,
   SpreadsheetGoToTarget,
 } from "./go-to";
-export type { WorkbookGridConfig } from "./regions";
+export type { SpreadsheetSpecialCellKind, WorkbookGridConfig } from "./regions";
 export type { SpreadsheetDocumentState } from "./document-state";
 export type { DocumentSnapshot } from "./document-snapshot";
 export {

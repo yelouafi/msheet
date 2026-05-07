@@ -15,7 +15,8 @@ export type SpreadsheetGoToErrorCode =
   | "unknownName"
   | "unknownSheet"
   | "noCurrentRegion"
-  | "noUsedCell";
+  | "noUsedCell"
+  | "noMatchingCells";
 
 export interface SpreadsheetGoToReferenceTarget {
   kind: "reference";
@@ -32,9 +33,17 @@ export interface SpreadsheetGoToNamedRangeTarget {
   label: string;
 }
 
+export interface SpreadsheetGoToSpecialTarget {
+  kind: "special";
+  sheetId: string;
+  ranges: SelectionRange[];
+  label: string;
+}
+
 export type SpreadsheetGoToTarget =
   | SpreadsheetGoToReferenceTarget
-  | SpreadsheetGoToNamedRangeTarget;
+  | SpreadsheetGoToNamedRangeTarget
+  | SpreadsheetGoToSpecialTarget;
 
 export type SpreadsheetGoToResult =
   | {

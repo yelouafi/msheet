@@ -75,7 +75,9 @@ export type {
   SpreadsheetGoToNamedRangeTarget,
   SpreadsheetGoToReferenceTarget,
   SpreadsheetGoToResult,
+  SpreadsheetGoToSpecialTarget,
   SpreadsheetGoToTarget,
+  SpreadsheetSpecialCellKind,
 } from "@msheet/workbook";
 export {
   DEFAULT_CELL_FONT_SIZE,

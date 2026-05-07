@@ -1,10 +1,12 @@
 import { type RectBounds } from "@msheet/core/bounds";
 import { cellKey, parseKey } from "@msheet/core/cell-address";
+import { isError } from "@msheet/core/errors";
 import type {
   CellCoord,
   CellData,
   CellFormat,
   MergeRegion,
+  SelectionRange,
   Worksheet,
 } from "@msheet/core/types";
 
@@ -12,6 +14,12 @@ export interface WorkbookGridConfig {
   rows: number;
   cols: number;
 }
+
+export type SpreadsheetSpecialCellKind =
+  | "blanks"
+  | "constants"
+  | "formulas"
+  | "errors";
 
 function isCoordInGrid(coord: CellCoord, config: WorkbookGridConfig): boolean {
   return (
@@ -34,6 +42,19 @@ function cellHasFormat(format: CellFormat | undefined): boolean {
 
 function cellIsUsed(cell: CellData | undefined): boolean {
   return cellHasContent(cell) || cellHasFormat(cell?.format) || cell?.spill !== undefined;
+}
+
+function cellMatchesKind(cell: CellData | undefined, kind: SpreadsheetSpecialCellKind): boolean {
+  switch (kind) {
+    case "blanks":
+      return !cellHasContent(cell);
+    case "constants":
+      return !!cell && cellHasContent(cell) && cell.source?.kind !== "formula" && cell.spill?.kind !== "child";
+    case "formulas":
+      return cell?.source?.kind === "formula";
+    case "errors":
+      return isError(cell?.value);
+  }
 }
 
 function addCoordToUsedBounds(
@@ -107,6 +128,57 @@ function boundsHaveContent(sheet: Worksheet, bounds: RectBounds): boolean {
     }
   }
   return false;
+}
+
+function clampBoundsToGrid(bounds: RectBounds, config: WorkbookGridConfig): RectBounds | null {
+  if (
+    config.rows <= 0
+    || config.cols <= 0
+    || bounds.bottomRight.row < 0
+    || bounds.bottomRight.col < 0
+    || bounds.topLeft.row >= config.rows
+    || bounds.topLeft.col >= config.cols
+  ) {
+    return null;
+  }
+
+  const topLeft = {
+    row: Math.max(0, Math.min(bounds.topLeft.row, config.rows - 1)),
+    col: Math.max(0, Math.min(bounds.topLeft.col, config.cols - 1)),
+  };
+  const bottomRight = {
+    row: Math.max(0, Math.min(bounds.bottomRight.row, config.rows - 1)),
+    col: Math.max(0, Math.min(bounds.bottomRight.col, config.cols - 1)),
+  };
+
+  if (topLeft.row > bottomRight.row || topLeft.col > bottomRight.col) {
+    return null;
+  }
+
+  return { topLeft, bottomRight };
+}
+
+function pushSpecialCellRun(
+  ranges: SelectionRange[],
+  row: number,
+  startCol: number,
+  endCol: number,
+): void {
+  const previous = ranges[ranges.length - 1];
+  if (
+    previous
+    && previous.start.col === startCol
+    && previous.end.col === endCol
+    && previous.end.row === row - 1
+  ) {
+    previous.end = { row, col: endCol };
+    return;
+  }
+
+  ranges.push({
+    start: { row, col: startCol },
+    end: { row, col: endCol },
+  });
 }
 
 export function getWorksheetUsedRange(
@@ -191,4 +263,38 @@ export function getWorksheetCurrentRegion(
         topLeft: { ...activeCell },
         bottomRight: { ...activeCell },
       };
+}
+
+export function findWorksheetCellsByKind(
+  sheet: Worksheet | undefined,
+  bounds: RectBounds,
+  config: WorkbookGridConfig,
+  kind: SpreadsheetSpecialCellKind,
+): SelectionRange[] {
+  const searchBounds = clampBoundsToGrid(bounds, config);
+  if (!sheet || !searchBounds) return [];
+
+  const ranges: SelectionRange[] = [];
+  for (let row = searchBounds.topLeft.row; row <= searchBounds.bottomRight.row; row += 1) {
+    let runStartCol: number | null = null;
+
+    for (let col = searchBounds.topLeft.col; col <= searchBounds.bottomRight.col; col += 1) {
+      const matches = cellMatchesKind(sheet.cells[cellKey(row, col)], kind);
+      if (matches) {
+        runStartCol ??= col;
+        continue;
+      }
+
+      if (runStartCol !== null) {
+        pushSpecialCellRun(ranges, row, runStartCol, col - 1);
+        runStartCol = null;
+      }
+    }
+
+    if (runStartCol !== null) {
+      pushSpecialCellRun(ranges, row, runStartCol, searchBounds.bottomRight.col);
+    }
+  }
+
+  return ranges;
 }

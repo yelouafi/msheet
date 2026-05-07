@@ -100,9 +100,11 @@ import {
   type SpreadsheetGoToResult,
 } from "./go-to";
 import {
+  findWorksheetCellsByKind,
   getWorksheetCurrentRegion,
   getWorksheetLastUsedCell,
   getWorksheetUsedRange,
+  type SpreadsheetSpecialCellKind,
 } from "./regions";
 
 export interface PersistenceAdapter {
@@ -1778,6 +1780,19 @@ export class SpreadsheetEngine {
 
   getLastUsedCell(sheetId: string): CellCoord | null {
     return getWorksheetLastUsedCell(this.state.sheets[sheetId], this.state.config);
+  }
+
+  findCellsByKind(
+    sheetId: string,
+    bounds: RectBounds,
+    kind: SpreadsheetSpecialCellKind,
+  ): SelectionRange[] {
+    return findWorksheetCellsByKind(
+      this.state.sheets[sheetId],
+      normalizeBounds(bounds),
+      this.state.config,
+      kind,
+    );
   }
 
   /**

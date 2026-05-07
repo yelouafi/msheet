@@ -34,6 +34,7 @@ import type {
   CellWrite,
   SpreadsheetGoToResult,
   SpreadsheetGoToTarget,
+  SpreadsheetSpecialCellKind,
   SpreadsheetDocumentState,
   SpreadsheetEngine,
 } from "@msheet/workbook";
@@ -108,7 +109,7 @@ import {
   getMergeBounds,
   type MergeSelectionMode,
 } from "@msheet/core/merges";
-import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
+import { isSingleCellBounds, normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import {
   areFilterCriteriaEqual as areWorksheetFilterCriteriaEqual,
   buildDefaultFilterMenuSelection,
@@ -157,7 +158,28 @@ import * as filterActions from "./filter-actions";
 import * as structuralActions from "./structural-actions";
 
 export type Direction = "up" | "down" | "left" | "right";
-export type SpreadsheetGoToSpecialKind = "currentRegion" | "lastCell";
+export type SpreadsheetGoToSpecialKind =
+  | "currentRegion"
+  | "lastCell"
+  | SpreadsheetSpecialCellKind;
+
+const GO_TO_SPECIAL_CELL_LABELS: Record<SpreadsheetSpecialCellKind, string> = {
+  blanks: "Blanks",
+  constants: "Constants",
+  formulas: "Formulas",
+  errors: "Errors",
+};
+
+function isSpecialCellPredicateKind(
+  kind: SpreadsheetGoToSpecialKind,
+): kind is SpreadsheetSpecialCellKind {
+  return (
+    kind === "blanks"
+    || kind === "constants"
+    || kind === "formulas"
+    || kind === "errors"
+  );
+}
 
 export type {
   FormulaAutocompleteResult,
@@ -1002,17 +1024,80 @@ export class SpreadsheetSession {
     ].slice(0, 12);
   }
 
+  private buildSelectionStateFromRanges(
+    ranges: SelectionRange[],
+    sheetId: string,
+  ): SelectionState {
+    let activeCell: CellCoord | null = null;
+    const selectionRanges: SelectionRange[] = [];
+
+    for (const range of ranges) {
+      const selection = this.buildSelectionRange(range.start, range.end, sheetId);
+      activeCell ??= selection.activeCell;
+      selectionRanges.push(selection.range);
+    }
+
+    return {
+      activeCell: activeCell ?? this.state.selection.activeCell,
+      ranges: selectionRanges,
+    };
+  }
+
   private applyGoToTarget(target: SpreadsheetGoToTarget): SpreadsheetGoToResult {
-    const { sheetId, range, label } = target;
-    const selection = this.buildSelectionState(range.start, range.end, sheetId);
+    const selection = target.kind === "special"
+      ? this.buildSelectionStateFromRanges(target.ranges, target.sheetId)
+      : this.buildSelectionState(target.range.start, target.range.end, target.sheetId);
     this.selectionFocus = selection.activeCell;
     this.set({
-      ...this.resetEditingState(sheetId),
+      ...this.resetEditingState(target.sheetId),
       selection,
-      recentGoToTargets: this.rememberGoToTarget(label),
+      recentGoToTargets: target.kind === "special"
+        ? this.state.recentGoToTargets
+        : this.rememberGoToTarget(target.label),
     });
 
     return { ok: true, target };
+  }
+
+  private selectionRangeFromBounds(bounds: RectBounds): SelectionRange {
+    return {
+      start: { ...bounds.topLeft },
+      end: { ...bounds.bottomRight },
+    };
+  }
+
+  private getGoToSpecialSearchRanges(sheetId: string): SelectionRange[] {
+    const { selection } = this.state;
+    if (selection.ranges.length !== 1) {
+      return selection.ranges.map((range) => ({
+        start: { ...range.start },
+        end: { ...range.end },
+      }));
+    }
+
+    const selectedBounds = normalizeBounds(selection.ranges[0]);
+    if (!isSingleCellBounds(selectedBounds)) {
+      return [this.selectionRangeFromBounds(selectedBounds)];
+    }
+
+    const usedRange = this.engine.getUsedRange(sheetId);
+    if (usedRange) {
+      return [this.selectionRangeFromBounds(usedRange)];
+    }
+
+    return [{
+      start: { ...selection.activeCell },
+      end: { ...selection.activeCell },
+    }];
+  }
+
+  private getGoToSpecialCellRanges(
+    sheetId: string,
+    kind: SpreadsheetSpecialCellKind,
+  ): SelectionRange[] {
+    return this.getGoToSpecialSearchRanges(sheetId).flatMap((range) => (
+      this.engine.findCellsByKind(sheetId, normalizeBounds(range), kind)
+    ));
   }
 
   private getFormulaDialectFunctionOptions() {
@@ -2008,17 +2093,35 @@ export class SpreadsheetSession {
       });
     }
 
-    const cell = this.engine.getLastUsedCell(sheetId);
-    if (!cell) return { ok: false, code: "noUsedCell" };
+    if (kind === "lastCell") {
+      const cell = this.engine.getLastUsedCell(sheetId);
+      if (!cell) return { ok: false, code: "noUsedCell" };
+
+      return this.applyGoToTarget({
+        kind: "reference",
+        sheetId,
+        range: {
+          start: { ...cell },
+          end: { ...cell },
+        },
+        label: coordToLabel(cell),
+      });
+    }
+
+    if (!isSpecialCellPredicateKind(kind)) {
+      return { ok: false, code: "noMatchingCells" };
+    }
+
+    const ranges = this.getGoToSpecialCellRanges(sheetId, kind);
+    if (ranges.length === 0) {
+      return { ok: false, code: "noMatchingCells" };
+    }
 
     return this.applyGoToTarget({
-      kind: "reference",
+      kind: "special",
       sheetId,
-      range: {
-        start: { ...cell },
-        end: { ...cell },
-      },
-      label: coordToLabel(cell),
+      ranges,
+      label: GO_TO_SPECIAL_CELL_LABELS[kind],
     });
   }
 

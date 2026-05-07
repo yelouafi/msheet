@@ -407,6 +407,78 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(session.getRecentGoToTargets()).toEqual(["C3"]);
   });
 
+  it("goes to special cell predicates within the selected range", () => {
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "10");
+    engine.setCellInput(sheetId, 0, 1, "=A1+5");
+    engine.setCellInput(sheetId, 0, 2, "=UNKNOWN()");
+    engine.setCellInput(sheetId, 1, 1, "text");
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 2 });
+
+    expect(session.goToSpecial("blanks")).toMatchObject({
+      ok: true,
+      target: {
+        kind: "special",
+        label: "Blanks",
+        ranges: [
+          { start: { row: 1, col: 0 }, end: { row: 1, col: 0 } },
+          { start: { row: 1, col: 2 }, end: { row: 1, col: 2 } },
+        ],
+      },
+    });
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 1, col: 0 },
+      ranges: [
+        { start: { row: 1, col: 0 }, end: { row: 1, col: 0 } },
+        { start: { row: 1, col: 2 }, end: { row: 1, col: 2 } },
+      ],
+    });
+    expect(session.getRecentGoToTargets()).toEqual([]);
+  });
+
+  it("uses the used range for special predicates when only one cell is selected", () => {
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "10");
+    engine.setCellInput(sheetId, 0, 1, "=A1+5");
+    engine.setCellInput(sheetId, 4, 4, "Local");
+    engine.setCellInput(sheetId, 4, 5, "Region");
+    session.setActiveCell({ row: 4, col: 4 });
+
+    expect(session.goToSpecial("formulas")).toMatchObject({
+      ok: true,
+      target: {
+        kind: "special",
+        label: "Formulas",
+        ranges: [
+          { start: { row: 0, col: 1 }, end: { row: 0, col: 1 } },
+        ],
+      },
+    });
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 0, col: 1 },
+      ranges: [
+        { start: { row: 0, col: 1 }, end: { row: 0, col: 1 } },
+      ],
+    });
+  });
+
+  it("leaves the current selection untouched when special predicates find no matches", () => {
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "10");
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+
+    expect(session.goToSpecial("errors")).toEqual({ ok: false, code: "noMatchingCells" });
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 0, col: 0 },
+      ranges: [
+        { start: { row: 0, col: 0 }, end: { row: 0, col: 0 } },
+      ],
+    });
+  });
+
   it("serves formula bar selection labels, name-box labels, and display values", () => {
     const sheetId = activeSheetId(session);
 

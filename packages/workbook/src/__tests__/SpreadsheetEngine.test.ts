@@ -253,6 +253,35 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(engine.getLastUsedCell(sheetId)).toBeNull();
   });
 
+  it("finds Go To Special cell predicates in a bounded range", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    const bounds = {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 2 },
+    };
+
+    engine.setCellInput(sheetId, 0, 0, "10");
+    engine.setCellInput(sheetId, 0, 1, "=A1+5");
+    engine.setCellInput(sheetId, 0, 2, "=UNKNOWN()");
+    engine.setCellInput(sheetId, 1, 1, "text");
+
+    expect(engine.findCellsByKind(sheetId, bounds, "blanks")).toEqual([
+      { start: { row: 1, col: 0 }, end: { row: 1, col: 0 } },
+      { start: { row: 1, col: 2 }, end: { row: 1, col: 2 } },
+    ]);
+    expect(engine.findCellsByKind(sheetId, bounds, "constants")).toEqual([
+      { start: { row: 0, col: 0 }, end: { row: 0, col: 0 } },
+      { start: { row: 1, col: 1 }, end: { row: 1, col: 1 } },
+    ]);
+    expect(engine.findCellsByKind(sheetId, bounds, "formulas")).toEqual([
+      { start: { row: 0, col: 1 }, end: { row: 0, col: 2 } },
+    ]);
+    expect(engine.findCellsByKind(sheetId, bounds, "errors")).toEqual([
+      { start: { row: 0, col: 2 }, end: { row: 0, col: 2 } },
+    ]);
+  });
+
   it("persists and restores workbook state through the persistence adapter", () => {
     const harness = createPersistedWorkbookHarness();
     const engine = createWorkbook({ persistence: harness.persistence });

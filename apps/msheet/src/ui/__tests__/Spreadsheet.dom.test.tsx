@@ -2077,6 +2077,30 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(document.body).queryByRole("dialog", { name: "Go To" })).toBeNull();
   });
 
+  it("supports Go To Special formula predicate selections", async () => {
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "10");
+      store.setCellInput(0, 1, "=A1+5");
+      store.setActiveCell({ row: 0, col: 0 });
+    });
+
+    fireEvent.keyDown(document, { key: "F5" });
+    const dialog = within(document.body).getByRole("dialog", { name: "Go To" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Formulas" }));
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().selection).toMatchObject({
+        activeCell: { row: 0, col: 1 },
+        ranges: [{ start: { row: 0, col: 1 }, end: { row: 0, col: 1 } }],
+      });
+    });
+    expect((within(container).getByTestId("active-cell-label") as HTMLInputElement).value).toBe("B1");
+    expect(within(document.body).queryByRole("dialog", { name: "Go To" })).toBeNull();
+  });
+
   it("supports multiline in-cell edits with Alt+Enter", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

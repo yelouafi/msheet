@@ -34,6 +34,10 @@ export type UiMessageKey =
   | "goTo.special"
   | "goTo.currentRegion"
   | "goTo.lastCell"
+  | "goTo.blanks"
+  | "goTo.constants"
+  | "goTo.formulas"
+  | "goTo.errors"
   | "goTo.cancel"
   | "goTo.submit"
   | "goTo.empty"
@@ -42,6 +46,7 @@ export type UiMessageKey =
   | "goTo.unknownSheet"
   | "goTo.noCurrentRegion"
   | "goTo.noUsedCell"
+  | "goTo.noMatchingCells"
   | "toolbar.undo"
   | "toolbar.redo"
   | "toolbar.copy"
@@ -463,6 +468,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "goTo.special": "Special",
     "goTo.currentRegion": "Current region",
     "goTo.lastCell": "Last cell",
+    "goTo.blanks": "Blanks",
+    "goTo.constants": "Constants",
+    "goTo.formulas": "Formulas",
+    "goTo.errors": "Errors",
     "goTo.cancel": "Cancel",
     "goTo.submit": "Go",
     "goTo.empty": "Enter a cell reference, range, or name.",
@@ -471,6 +480,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "goTo.unknownSheet": "No matching sheet.",
     "goTo.noCurrentRegion": "No current region around the active cell.",
     "goTo.noUsedCell": "This sheet has no used cells.",
+    "goTo.noMatchingCells": "No matching cells found.",
     "toolbar.undo": "Undo",
     "toolbar.redo": "Redo",
     "toolbar.copy": "Copy",
@@ -889,6 +899,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "goTo.special": "Spécial",
     "goTo.currentRegion": "Zone active",
     "goTo.lastCell": "Dernière cellule",
+    "goTo.blanks": "Cellules vides",
+    "goTo.constants": "Constantes",
+    "goTo.formulas": "Formules",
+    "goTo.errors": "Erreurs",
     "goTo.cancel": "Annuler",
     "goTo.submit": "Atteindre",
     "goTo.empty": "Saisissez une référence de cellule, une plage ou un nom.",
@@ -897,6 +911,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "goTo.unknownSheet": "Aucune feuille correspondante.",
     "goTo.noCurrentRegion": "Aucune zone active autour de la cellule active.",
     "goTo.noUsedCell": "Cette feuille ne contient aucune cellule utilisée.",
+    "goTo.noMatchingCells": "Aucune cellule correspondante trouvée.",
     "toolbar.undo": "Annuler",
     "toolbar.redo": "Rétablir",
     "toolbar.copy": "Copier",

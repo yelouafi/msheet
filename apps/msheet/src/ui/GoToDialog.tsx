@@ -7,6 +7,7 @@ import {
 import type {
   SpreadsheetGoToErrorCode,
   SpreadsheetGoToResult,
+  SpreadsheetGoToSpecialKind,
 } from "./spreadsheet-ui-session";
 import { useGoToDialogStoreBridge } from "./use-go-to-dialog-store-bridge";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
@@ -29,8 +30,19 @@ function errorCodeToMessageKey(code: SpreadsheetGoToErrorCode): UiMessageKey {
       return "goTo.noCurrentRegion";
     case "noUsedCell":
       return "goTo.noUsedCell";
+    case "noMatchingCells":
+      return "goTo.noMatchingCells";
   }
 }
+
+const SPECIAL_ACTIONS: Array<{ kind: SpreadsheetGoToSpecialKind; labelKey: UiMessageKey }> = [
+  { kind: "currentRegion", labelKey: "goTo.currentRegion" },
+  { kind: "lastCell", labelKey: "goTo.lastCell" },
+  { kind: "blanks", labelKey: "goTo.blanks" },
+  { kind: "constants", labelKey: "goTo.constants" },
+  { kind: "formulas", labelKey: "goTo.formulas" },
+  { kind: "errors", labelKey: "goTo.errors" },
+];
 
 export function GoToDialog({ onClose }: GoToDialogProps) {
   const { t } = useUiStrings();
@@ -148,20 +160,16 @@ export function GoToDialog({ onClose }: GoToDialogProps) {
               {t("goTo.special")}
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-left text-[13px] text-gray-700 hover:bg-blue-50 hover:text-blue-700"
-                onClick={() => handleResult(goToSpecial("currentRegion"), "special")}
-              >
-                {t("goTo.currentRegion")}
-              </button>
-              <button
-                type="button"
-                className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-left text-[13px] text-gray-700 hover:bg-blue-50 hover:text-blue-700"
-                onClick={() => handleResult(goToSpecial("lastCell"), "special")}
-              >
-                {t("goTo.lastCell")}
-              </button>
+              {SPECIAL_ACTIONS.map((action) => (
+                <button
+                  key={action.kind}
+                  type="button"
+                  className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-left text-[13px] text-gray-700 hover:bg-blue-50 hover:text-blue-700"
+                  onClick={() => handleResult(goToSpecial(action.kind), "special")}
+                >
+                  {t(action.labelKey)}
+                </button>
+              ))}
             </div>
           </div>
 
