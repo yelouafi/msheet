@@ -142,28 +142,28 @@ function GoToSpecialDialog({
         role="dialog"
         aria-modal="true"
         aria-label={t("goTo.specialDialogLabel")}
-        className="w-full max-w-[560px] rounded-2xl border border-gray-200 bg-white shadow-[0_24px_64px_rgba(15,23,42,0.24)]"
+        className="w-full max-w-[420px] rounded-xl border border-gray-200 bg-white shadow-[0_18px_48px_rgba(15,23,42,0.22)]"
         onSubmit={(event) => {
           event.preventDefault();
           if (!submitDisabled) onSubmit();
         }}
       >
-        <div className="border-b border-gray-200 px-5 py-4">
-          <h2 className="text-[20px] font-semibold text-gray-900">{t("goTo.specialTitle")}</h2>
+        <div className="border-b border-gray-200 px-4 py-3">
+          <h2 className="text-[17px] font-semibold text-gray-900">{t("goTo.specialTitle")}</h2>
         </div>
 
-        <div className="px-5 py-5">
-          <div className="mb-3 text-[15px] font-semibold text-gray-900">
+        <div className="px-4 py-4">
+          <div className="mb-2 text-[14px] font-semibold text-gray-900">
             {t("goTo.specialSelect")}
           </div>
-          <div className="grid grid-cols-2 gap-x-9 gap-y-2">
+          <div className="grid grid-cols-2 gap-x-6 gap-y-1">
             {SPECIAL_SELECTIONS.map((selection) => {
               const id = `go-to-special-${selection.kind}`;
               return (
                 <label
                   key={selection.kind}
                   htmlFor={id}
-                  className={`flex h-8 items-center gap-3 text-[15px] ${
+                  className={`flex h-7 items-center gap-2.5 text-[13px] ${
                     selection.enabled ? "text-gray-900" : "text-gray-400"
                   }`}
                 >
@@ -171,7 +171,7 @@ function GoToSpecialDialog({
                     id={id}
                     type="radio"
                     name="go-to-special-kind"
-                    className="h-4 w-4 accent-green-700"
+                    className="h-3.5 w-3.5 accent-green-700"
                     checked={selectedKind === selection.kind}
                     disabled={!selection.enabled}
                     onChange={() => {
@@ -184,25 +184,25 @@ function GoToSpecialDialog({
             })}
           </div>
 
-          <div className="my-5 border-t border-gray-200" />
+          <div className="my-4 border-t border-gray-200" />
 
-          <div className="mb-3 text-[15px] font-semibold text-gray-900">
+          <div className="mb-2 text-[14px] font-semibold text-gray-900">
             {t("goTo.specialOptions")}
           </div>
           {hasOptions ? (
-            <div className="grid grid-cols-2 gap-x-12 gap-y-2">
+            <div className="grid grid-cols-2 gap-x-8 gap-y-1">
               {SPECIAL_VALUE_TYPES.map((valueType) => {
                 const checkboxId = `go-to-special-${selectedKind}-${valueType}`;
                 return (
                   <label
                     key={valueType}
                     htmlFor={checkboxId}
-                    className="flex h-8 items-center gap-3 text-[15px] text-gray-900"
+                    className="flex h-7 items-center gap-2.5 text-[13px] text-gray-900"
                   >
                     <input
                       id={checkboxId}
                       type="checkbox"
-                      className="h-4 w-4 accent-green-700"
+                      className="h-3.5 w-3.5 accent-green-700"
                       checked={optionValueTypes.includes(valueType)}
                       onChange={() => {
                         if (selectedKind === "formulas") {
@@ -218,21 +218,21 @@ function GoToSpecialDialog({
               })}
             </div>
           ) : (
-            <p className="text-[14px] text-gray-700">{t("goTo.noSpecialOptions")}</p>
+            <p className="text-[13px] text-gray-700">{t("goTo.noSpecialOptions")}</p>
           )}
         </div>
 
-        <div className="flex justify-end gap-3 px-5 pb-5">
+        <div className="flex justify-end gap-3 px-4 pb-4">
           <button
             type="button"
-            className="rounded-lg bg-gray-100 px-5 py-2 text-[14px] text-gray-800 hover:bg-gray-200"
+            className="rounded-lg bg-gray-100 px-5 py-1.5 text-[13px] text-gray-800 hover:bg-gray-200"
             onClick={onCancel}
           >
             {t("goTo.cancel")}
           </button>
           <button
             type="submit"
-            className="rounded-lg bg-green-700 px-7 py-2 text-[14px] font-medium text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:bg-gray-300"
+            className="rounded-lg bg-green-700 px-7 py-1.5 text-[13px] font-medium text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:bg-gray-300"
             disabled={submitDisabled}
           >
             {t("goTo.ok")}
