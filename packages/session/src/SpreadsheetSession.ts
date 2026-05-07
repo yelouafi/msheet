@@ -3628,6 +3628,7 @@ export class SpreadsheetSession {
             col - src.col,
           ),
           format: srcCell.format,
+          ...(isFormulaInput(srcCell.input) ? { formulaMode: "canonical" as const } : {}),
         });
       }
     }

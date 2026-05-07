@@ -244,10 +244,7 @@ function rewriteFormulaForStructuralEdit(
 
   let tokens;
   try {
-    tokens = tokenize(formula.expression, {
-      locale: options.locale,
-      decimalSeparator: options.decimalSeparator,
-    });
+    tokens = tokenize(formula.expression, { decimalSeparator: "." });
   } catch {
     return input;
   }

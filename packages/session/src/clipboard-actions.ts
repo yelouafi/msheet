@@ -291,6 +291,7 @@ function applyClipboardPaste(
       row: number,
       col: number,
       input: string,
+      formulaMode?: "user" | "canonical",
     ) => {
       if (input === "") {
         cellWrites.push({
@@ -309,6 +310,7 @@ function applyClipboardPaste(
         col,
         input,
         format: targetSheet.cells[cellKey(row, col)]?.format,
+        ...(formulaMode ? { formulaMode } : {}),
       });
     };
 
@@ -396,7 +398,12 @@ function applyClipboardPaste(
             srcCell === null
               ? ""
               : translateFormulaReferences(srcCell.input, rowOffset, colOffset);
-          pushInputWithExistingFormat(row, col, input);
+          pushInputWithExistingFormat(
+            row,
+            col,
+            input,
+            srcCell !== null && isFormulaInput(srcCell.input) ? "canonical" : undefined,
+          );
           continue;
         }
 
@@ -419,6 +426,7 @@ function applyClipboardPaste(
             ? translateFormulaReferences(srcCell.input, rowOffset, colOffset)
             : srcCell.input,
           format: srcCell.format,
+          ...(isFormulaInput(srcCell.input) ? { formulaMode: "canonical" as const } : {}),
         });
       }
     }
@@ -576,12 +584,26 @@ export function copySelectionAsTSV(context: ClipboardActionContext): string {
 
   const bounds = getSelectionBounds(selection);
   const rows: string[][] = [];
+  const locale = context.engine.getLocale();
+  const {
+    dateOrderPreference,
+    decimalSeparator,
+    thousandsSeparator,
+  } = context.engine.getSettings();
+  const functionLanguage = context.engine.getFunctionLanguage();
 
   for (let r = bounds.topLeft.row; r <= bounds.bottomRight.row; r++) {
     const row: string[] = [];
     for (let c = bounds.topLeft.col; c <= bounds.bottomRight.col; c++) {
       const cell = sheet.cells[cellKey(r, c)];
-      row.push(cellValueToClipboardText(cell?.value ?? null));
+      row.push(formatCellDisplayValue(
+        cell,
+        locale,
+        dateOrderPreference,
+        decimalSeparator,
+        thousandsSeparator,
+        functionLanguage,
+      ));
     }
     rows.push(row);
   }

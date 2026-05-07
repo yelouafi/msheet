@@ -2549,6 +2549,26 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     });
   });
 
+  it("exports plain-text clipboard values with locale separators", () => {
+    const localizedEngine = new SpreadsheetEngine({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      locale: "fr-FR",
+      decimalSeparator: ",",
+    });
+    const localizedSession = new SpreadsheetSession(localizedEngine);
+    const sheetId = activeSheetId(localizedSession);
+
+    localizedEngine.setCellInput(sheetId, 0, 0, "1,5");
+    localizedEngine.setCellInput(sheetId, 0, 1, "=A1+1,25");
+    localizedEngine.setCellInput(sheetId, 1, 0, "VRAI");
+
+    localizedSession.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+
+    expect(localizedSession.copySelectionAsTSV()).toBe("1,5\t2,75\nVRAI\t");
+  });
+
   it("turns shifted refs that move out of bounds into #REF!", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 1, "=A1");

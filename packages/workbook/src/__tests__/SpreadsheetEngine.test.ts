@@ -788,6 +788,37 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(cellValue(engine, sheetId, 2, 0)).toBe(15);
   });
 
+  it("rewrites canonical formulas during row inserts in decimal-comma workbooks", () => {
+    const engine = createWorkbook({ locale: "fr-FR", decimalSeparator: "," });
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "10");
+    engine.setCellInput(sheetId, 1, 0, "20");
+    engine.setCellInput(sheetId, 2, 0, "=SOMME(A1;A2)");
+
+    expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("=SUM(A1,A2)");
+    expect(engine.insertRows(sheetId, 1)).toBe(true);
+
+    expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("=SUM(A1,A3)");
+    expect(cellValue(engine, sheetId, 3, 0)).toBe(30);
+  });
+
+  it("rewrites canonical formulas during row deletes in decimal-comma workbooks", () => {
+    const engine = createWorkbook({ locale: "fr-FR", decimalSeparator: "," });
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "10");
+    engine.setCellInput(sheetId, 1, 0, "20");
+    engine.setCellInput(sheetId, 2, 0, "30");
+    engine.setCellInput(sheetId, 3, 0, "=SOMME(A1;A3)");
+
+    expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("=SUM(A1,A3)");
+    expect(engine.deleteRows(sheetId, 1)).toBe(true);
+
+    expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("=SUM(A1,A2)");
+    expect(cellValue(engine, sheetId, 2, 0)).toBe(40);
+  });
+
   it("rewrites sheet-qualified formulas when a referenced sheet is renamed", () => {
     const engine = createWorkbook();
     const sourceSheetId = firstSheetId(engine);
