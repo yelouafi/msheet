@@ -2548,6 +2548,93 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     expect(engine.getCellData(sheet1Id, 0, 0)).toBeUndefined();
   });
 
+  it("keeps local formula refs on the source sheet when cutting formulas across sheets", () => {
+    const sourceSheetId = activeSheetId(session);
+    session.renameSheet(sourceSheetId, "Input Data");
+    engine.setCellInput(sourceSheetId, 0, 0, "10");
+
+    session.addSheet();
+    const targetSheetId = activeSheetId(session);
+    engine.setCellInput(targetSheetId, 0, 0, "100");
+
+    session.setActiveSheet(sourceSheetId);
+    engine.setCellInput(sourceSheetId, 0, 1, "=A1+Sheet2!A1");
+    session.setActiveCell({ row: 0, col: 1 });
+    session.cut();
+
+    session.setActiveSheet(targetSheetId);
+    session.setActiveCell({ row: 0, col: 1 });
+    session.paste();
+
+    const pasted = engine.getCellData(targetSheetId, 0, 1);
+    expect(pasted?.input).toBe("='Input Data'!A1+Sheet2!A1");
+    expect(unwrapCellValue(pasted?.value ?? null)).toBe(110);
+    expect(engine.getCellData(sourceSheetId, 0, 1)).toBeUndefined();
+  });
+
+  it("rewrites internal and external refs when cutting a block on the same sheet", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "10");
+    engine.setCellInput(sheetId, 0, 1, "=A1*2");
+    engine.setCellInput(sheetId, 0, 5, "=B1");
+
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
+    session.cut();
+    session.setActiveCell({ row: 0, col: 2 });
+    session.paste();
+
+    expect(engine.getCellData(sheetId, 0, 0)).toBeUndefined();
+    expect(engine.getCellData(sheetId, 0, 1)).toBeUndefined();
+    expect(engine.getCellData(sheetId, 0, 3)?.input).toBe("=C1*2");
+    expect(engine.getCellData(sheetId, 0, 5)?.input).toBe("=D1");
+    expect(unwrapCellValue(engine.getCellData(sheetId, 0, 3)?.value ?? null)).toBe(20);
+    expect(unwrapCellValue(engine.getCellData(sheetId, 0, 5)?.value ?? null)).toBe(20);
+  });
+
+  it("rewrites internal and external refs when cutting a block across sheets", () => {
+    const sourceSheetId = activeSheetId(session);
+    engine.setCellInput(sourceSheetId, 0, 0, "10");
+    engine.setCellInput(sourceSheetId, 0, 1, "=A1*2");
+    engine.setCellInput(sourceSheetId, 0, 5, "=B1");
+
+    session.addSheet();
+    const targetSheetId = activeSheetId(session);
+    session.setActiveSheet(sourceSheetId);
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
+    session.cut();
+
+    session.setActiveSheet(targetSheetId);
+    session.setActiveCell({ row: 0, col: 2 });
+    session.paste();
+
+    expect(engine.getCellData(targetSheetId, 0, 3)?.input).toBe("=C1*2");
+    expect(engine.getCellData(sourceSheetId, 0, 5)?.input).toBe("=Sheet2!D1");
+    expect(unwrapCellValue(engine.getCellData(targetSheetId, 0, 3)?.value ?? null)).toBe(20);
+    expect(unwrapCellValue(engine.getCellData(sourceSheetId, 0, 5)?.value ?? null)).toBe(20);
+  });
+
+  it("lets copied formulas across sheets stay relative to the destination sheet", () => {
+    const sourceSheetId = activeSheetId(session);
+    engine.setCellInput(sourceSheetId, 0, 0, "10");
+    engine.setCellInput(sourceSheetId, 0, 1, "=A1");
+
+    session.addSheet();
+    const targetSheetId = activeSheetId(session);
+    engine.setCellInput(targetSheetId, 0, 0, "100");
+
+    session.setActiveSheet(sourceSheetId);
+    session.setActiveCell({ row: 0, col: 1 });
+    session.copy();
+
+    session.setActiveSheet(targetSheetId);
+    session.setActiveCell({ row: 0, col: 1 });
+    session.paste();
+
+    const pasted = engine.getCellData(targetSheetId, 0, 1);
+    expect(pasted?.input).toBe("=A1");
+    expect(unwrapCellValue(pasted?.value ?? null)).toBe(100);
+  });
+
   it("shifts relative refs on paste while keeping absolute refs fixed", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "10");

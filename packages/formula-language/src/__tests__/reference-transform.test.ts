@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { translateFormulaReferences } from "../reference-transform";
+import {
+  qualifyUnqualifiedFormulaReferences,
+  rewriteFormulaReferencesForMove,
+  translateFormulaReferences,
+} from "../reference-transform";
 
 describe("translateFormulaReferences", () => {
   it("shifts relative cell references and preserves absolute anchors", () => {
@@ -15,5 +19,35 @@ describe("translateFormulaReferences", () => {
   it("turns references that move before row or column zero into #REF!", () => {
     expect(translateFormulaReferences("=A1+B2", -1, 0)).toBe("=#REF!+B1");
     expect(translateFormulaReferences("=A1:B2", 0, -1)).toBe("=#REF!");
+  });
+
+  it("qualifies unqualified references while preserving already qualified refs", () => {
+    expect(qualifyUnqualifiedFormulaReferences("=SUM(A1:B2,Sheet2!C3:D4)", "Input Data")).toBe(
+      "=SUM('Input Data'!A1:B2,Sheet2!C3:D4)",
+    );
+  });
+
+  it("rewrites refs that point into a moved range", () => {
+    expect(rewriteFormulaReferencesForMove("=A1+SUM(A1:B1)+C1", {
+      sourceSheetName: "Sheet1",
+      targetSheetName: "Sheet1",
+      referenceHostSheetName: "Sheet1",
+      outputHostSheetName: "Sheet1",
+      sourceStart: { row: 0, col: 0 },
+      sourceEnd: { row: 0, col: 1 },
+      targetStart: { row: 2, col: 2 },
+    })).toBe("=C3+SUM(C3:D3)+C1");
+  });
+
+  it("qualifies old local refs when a moved formula lands on another sheet", () => {
+    expect(rewriteFormulaReferencesForMove("=A1+B1+Other!A1", {
+      sourceSheetName: "Input Data",
+      targetSheetName: "Sheet2",
+      referenceHostSheetName: "Input Data",
+      outputHostSheetName: "Sheet2",
+      sourceStart: { row: 0, col: 1 },
+      sourceEnd: { row: 0, col: 1 },
+      targetStart: { row: 0, col: 3 },
+    })).toBe("='Input Data'!A1+D1+Other!A1");
   });
 });

@@ -22,6 +22,7 @@ import { formatCellDisplayValue } from "@msheet/formula/display-format";
 import { resolveBooleanLiteral } from "@msheet/formula/localization";
 import {
   isFormulaInput,
+  rewriteFormulaReferencesForMove,
   translateFormulaReferences,
 } from "@msheet/formula-language";
 import type { CellWrite, SpreadsheetEngine } from "@msheet/workbook";
@@ -273,6 +274,65 @@ function getPasteTileAnchors(
   return anchors;
 }
 
+function isCoordInBounds(coord: CellCoord, bounds: RectBounds): boolean {
+  return (
+    coord.row >= bounds.topLeft.row
+    && coord.row <= bounds.bottomRight.row
+    && coord.col >= bounds.topLeft.col
+    && coord.col <= bounds.bottomRight.col
+  );
+}
+
+function getCutReferenceRewriteWrites(
+  context: ClipboardActionContext,
+  sourceSheetId: string,
+  sourceSheetName: string,
+  targetSheetName: string,
+  sourceBounds: RectBounds,
+  targetBounds: RectBounds,
+): CellWrite[] {
+  const writes: CellWrite[] = [];
+  const document = context.engine.getState();
+
+  for (const [sheetId, sheet] of Object.entries(document.sheets)) {
+    for (const [key, cell] of Object.entries(sheet.cells)) {
+      if (!isFormulaInput(cell.input)) continue;
+      const [row, col] = key.split(",").map((part) => parseInt(part, 10));
+      const coord = { row, col };
+
+      if (sheetId === context.activeSheetId && isCoordInBounds(coord, targetBounds)) {
+        continue;
+      }
+      if (sheetId === sourceSheetId && isCoordInBounds(coord, sourceBounds)) {
+        continue;
+      }
+
+      const input = rewriteFormulaReferencesForMove(cell.input, {
+        sourceSheetName,
+        targetSheetName,
+        referenceHostSheetName: sheet.name,
+        outputHostSheetName: sheet.name,
+        sourceStart: sourceBounds.topLeft,
+        sourceEnd: sourceBounds.bottomRight,
+        targetStart: targetBounds.topLeft,
+      });
+      if (input === cell.input) continue;
+
+      writes.push({
+        kind: "input",
+        sheetId,
+        row,
+        col,
+        input,
+        format: cell.format,
+        formulaMode: "canonical",
+      });
+    }
+  }
+
+  return writes;
+}
+
 function applyClipboardPaste(
   context: ClipboardActionContext,
   payload: SpreadsheetClipboardPayload,
@@ -336,6 +396,7 @@ function applyClipboardPaste(
 
   const cellWrites: CellWrite[] = [];
   const targetSheet = context.engine.getSheet(context.activeSheetId);
+  const sourceSheet = context.engine.getSheet(clipboard.sourceSheetId);
   if (mode !== "column-width") {
     if (!targetSheet) return;
 
@@ -488,11 +549,32 @@ function applyClipboardPaste(
           col,
           input: clipboardMode === "copy"
             ? translateFormulaReferences(srcCell.input, rowOffset, colOffset)
-            : srcCell.input,
+            : sourceSheet && isFormulaInput(srcCell.input)
+              ? rewriteFormulaReferencesForMove(srcCell.input, {
+                  sourceSheetName: sourceSheet.name,
+                  targetSheetName: targetSheet.name,
+                  referenceHostSheetName: sourceSheet.name,
+                  outputHostSheetName: targetSheet.name,
+                  sourceStart: sourceBounds.topLeft,
+                  sourceEnd: sourceBounds.bottomRight,
+                  targetStart: targetBounds.topLeft,
+                })
+              : srcCell.input,
           format: srcCell.format,
           ...(isFormulaInput(srcCell.input) ? { formulaMode: "canonical" as const } : {}),
         });
       }
+    }
+
+    if (mode === "all" && clipboardMode === "cut" && sourceSheet) {
+      cellWrites.push(...getCutReferenceRewriteWrites(
+        context,
+        clipboard.sourceSheetId,
+        sourceSheet.name,
+        targetSheet.name,
+        sourceBounds,
+        targetBounds,
+      ));
     }
   }
 
