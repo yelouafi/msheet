@@ -32,6 +32,23 @@ export interface SpreadsheetTableColumn {
   id: string;
   name: string;
   index: number;
+  total?: SpreadsheetTableColumnTotal;
+}
+
+export type SpreadsheetTableTotalFunction =
+  | "none"
+  | "sum"
+  | "average"
+  | "count"
+  | "countNums"
+  | "min"
+  | "max"
+  | "stdDev"
+  | "var";
+
+export interface SpreadsheetTableColumnTotal {
+  function: SpreadsheetTableTotalFunction;
+  customFormula?: string;
 }
 
 export interface SpreadsheetTableFilter {
@@ -45,6 +62,7 @@ export interface SpreadsheetTable {
   sheetId: string;
   range: CellRange;
   hasHeaders: boolean;
+  showTotals?: boolean;
   columns: SpreadsheetTableColumn[];
   filter?: SpreadsheetTableFilter;
 }

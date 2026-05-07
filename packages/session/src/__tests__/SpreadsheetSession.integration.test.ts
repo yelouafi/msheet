@@ -519,6 +519,50 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({});
   });
 
+  it("updates table totals through document history", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Status");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Open");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 2, 0, "Closed");
+    engine.setCellInput(sheetId, 2, 1, "20");
+
+    session.setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
+    const table = session.createTableFromSelection({ name: "SalesData" });
+    expect(table).not.toBeNull();
+
+    expect(session.setTableTotalRow(table!.id, true)).toMatchObject({
+      showTotals: true,
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 1 },
+      },
+    });
+    expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("Total");
+
+    expect(session.setTableColumnTotal(table!.id, 1, "sum")?.columns[1].total)
+      .toEqual({ function: "sum" });
+    expect(engine.getCellData(sheetId, 3, 1)?.input).toBe("=SUBTOTAL(109,B2:B3)");
+    expect(cellValue(engine, session, 3, 1)).toBe(30);
+
+    session.undo();
+    expect(engine.getTable(table!.id)?.columns[1].total).toBeUndefined();
+    expect(engine.getCellData(sheetId, 3, 1)).toBeUndefined();
+
+    session.redo();
+    expect(engine.getCellData(sheetId, 3, 1)?.input).toBe("=SUBTOTAL(109,B2:B3)");
+
+    session.undo();
+    session.undo();
+    expect(engine.getTable(table!.id)?.showTotals).toBeUndefined();
+    expect(engine.getCellData(sheetId, 3, 0)).toBeUndefined();
+
+    session.redo();
+    expect(engine.getTable(table!.id)?.showTotals).toBe(true);
+    expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("Total");
+  });
+
   it("goes to references and named ranges through the session command", () => {
     const sheetId = activeSheetId(session);
     const otherSheetId = engine.addSheet();

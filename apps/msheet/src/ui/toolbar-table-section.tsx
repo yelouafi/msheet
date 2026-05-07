@@ -5,8 +5,33 @@ import {
 } from "react";
 import { DeleteIcon } from "./icons";
 import { ToolButton } from "./toolbar-primitives";
-import { useUiStrings } from "./ui-i18n";
+import { useUiStrings, type UiMessageKey } from "./ui-i18n";
+import type { SpreadsheetTableTotalFunction } from "./spreadsheet-ui-session";
 import type { ToolbarTableStoreBridge } from "./use-toolbar-table-store-bridge";
+
+const TABLE_TOTAL_FUNCTION_OPTIONS: SpreadsheetTableTotalFunction[] = [
+  "none",
+  "sum",
+  "average",
+  "count",
+  "countNums",
+  "min",
+  "max",
+  "stdDev",
+  "var",
+];
+
+const TABLE_TOTAL_FUNCTION_LABEL_KEYS: Record<SpreadsheetTableTotalFunction, UiMessageKey> = {
+  none: "toolbar.tableTotalFunction.none",
+  sum: "toolbar.tableTotalFunction.sum",
+  average: "toolbar.tableTotalFunction.average",
+  count: "toolbar.tableTotalFunction.count",
+  countNums: "toolbar.tableTotalFunction.countNums",
+  min: "toolbar.tableTotalFunction.min",
+  max: "toolbar.tableTotalFunction.max",
+  stdDev: "toolbar.tableTotalFunction.stdDev",
+  var: "toolbar.tableTotalFunction.var",
+};
 
 interface ToolbarTableSectionProps {
   disabled: boolean;
@@ -18,6 +43,8 @@ export function ToolbarTableSection({ disabled, table }: ToolbarTableSectionProp
   const activeTable = table.activeTable;
   const [draftName, setDraftName] = useState(activeTable?.name ?? "");
   const [invalid, setInvalid] = useState(false);
+  const activeColumn = activeTable?.columns[table.activeTableColumnIndex];
+  const totalFunction = activeColumn?.total?.function ?? "none";
 
   useEffect(() => {
     setDraftName(activeTable?.name ?? "");
@@ -86,6 +113,39 @@ export function ToolbarTableSection({ disabled, table }: ToolbarTableSectionProp
         }}
         onKeyDown={handleKeyDown}
       />
+      <label className="flex h-[26px] items-center gap-1 rounded px-1 text-[12px] text-gray-700 hover:bg-gray-100">
+        <input
+          type="checkbox"
+          className="h-3.5 w-3.5 accent-green-700"
+          checked={!!activeTable.showTotals}
+          disabled={disabled}
+          onChange={(event) => {
+            table.setTableTotalRow(activeTable.id, event.target.checked);
+          }}
+        />
+        {t("toolbar.tableTotalRow")}
+      </label>
+      <select
+        aria-label={t("toolbar.tableTotalFunction")}
+        className="h-[26px] rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-800 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/20 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400"
+        data-testid="toolbar-table-total-function"
+        disabled={disabled || !activeTable.showTotals || !activeColumn}
+        title={t("toolbar.tableTotalFunction")}
+        value={totalFunction}
+        onChange={(event) => {
+          table.setTableColumnTotal(
+            activeTable.id,
+            table.activeTableColumnIndex,
+            event.target.value as SpreadsheetTableTotalFunction,
+          );
+        }}
+      >
+        {TABLE_TOTAL_FUNCTION_OPTIONS.map((value) => (
+          <option key={value} value={value}>
+            {t(TABLE_TOTAL_FUNCTION_LABEL_KEYS[value])}
+          </option>
+        ))}
+      </select>
       <ToolButton
         title={t("toolbar.convertTableToRange")}
         onClick={() => table.removeTable(activeTable.id)}

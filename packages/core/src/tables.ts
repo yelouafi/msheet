@@ -1,6 +1,11 @@
 import { normalizeBounds, type RectBounds } from "./bounds";
 import { letterToCol } from "./cell-address";
-import type { CellCoord, SpreadsheetTable, SpreadsheetTableColumn } from "./types";
+import type {
+  CellCoord,
+  SpreadsheetTable,
+  SpreadsheetTableColumn,
+  SpreadsheetTableColumnTotal,
+} from "./types";
 import {
   cloneFilterCriterion,
   cloneWorksheetFilterSort,
@@ -54,6 +59,94 @@ export function normalizeSpreadsheetTableBounds(
   return normalizeBounds({ start, end });
 }
 
+export function getSpreadsheetTableBounds(table: Pick<SpreadsheetTable, "range">): RectBounds {
+  return normalizeSpreadsheetTableBounds(table.range.start, table.range.end);
+}
+
+export function getSpreadsheetTableTotalRowIndex(
+  table: Pick<SpreadsheetTable, "range" | "showTotals">,
+): number | null {
+  return table.showTotals ? getSpreadsheetTableBounds(table).bottomRight.row : null;
+}
+
+export function getSpreadsheetTableFilterBounds(
+  table: Pick<SpreadsheetTable, "range" | "showTotals">,
+): RectBounds {
+  const bounds = getSpreadsheetTableBounds(table);
+  if (!table.showTotals || bounds.bottomRight.row <= bounds.topLeft.row) {
+    return bounds;
+  }
+
+  return {
+    topLeft: { ...bounds.topLeft },
+    bottomRight: {
+      row: bounds.bottomRight.row - 1,
+      col: bounds.bottomRight.col,
+    },
+  };
+}
+
+export function getSpreadsheetTableDataBodyBounds(
+  table: Pick<SpreadsheetTable, "range" | "hasHeaders" | "showTotals">,
+): RectBounds | null {
+  const filterBounds = getSpreadsheetTableFilterBounds(table);
+  const topRow = table.hasHeaders ? filterBounds.topLeft.row + 1 : filterBounds.topLeft.row;
+  if (topRow > filterBounds.bottomRight.row) return null;
+
+  return {
+    topLeft: {
+      row: topRow,
+      col: filterBounds.topLeft.col,
+    },
+    bottomRight: { ...filterBounds.bottomRight },
+  };
+}
+
+export function getSpreadsheetTableTotalRowBounds(
+  table: Pick<SpreadsheetTable, "range" | "showTotals">,
+): RectBounds | null {
+  const row = getSpreadsheetTableTotalRowIndex(table);
+  if (row === null) return null;
+  const bounds = getSpreadsheetTableBounds(table);
+  return {
+    topLeft: {
+      row,
+      col: bounds.topLeft.col,
+    },
+    bottomRight: {
+      row,
+      col: bounds.bottomRight.col,
+    },
+  };
+}
+
+export function getSpreadsheetTableColumnDataBodyBounds(
+  table: Pick<SpreadsheetTable, "range" | "hasHeaders" | "showTotals" | "columns">,
+  columnIndex: number,
+): RectBounds | null {
+  if (!Number.isInteger(columnIndex) || columnIndex < 0 || columnIndex >= table.columns.length) {
+    return null;
+  }
+
+  const bodyBounds = getSpreadsheetTableDataBodyBounds(table);
+  if (!bodyBounds) return null;
+
+  const tableBounds = getSpreadsheetTableBounds(table);
+  const col = tableBounds.topLeft.col + columnIndex;
+  if (col > tableBounds.bottomRight.col) return null;
+
+  return {
+    topLeft: {
+      row: bodyBounds.topLeft.row,
+      col,
+    },
+    bottomRight: {
+      row: bodyBounds.bottomRight.row,
+      col,
+    },
+  };
+}
+
 export function createSpreadsheetTableColumnNames(
   count: number,
   requestedNames: readonly (string | undefined)[] = [],
@@ -89,6 +182,17 @@ export function createSpreadsheetTableColumns(
   }));
 }
 
+function cloneSpreadsheetTableColumnTotal(
+  total: SpreadsheetTableColumnTotal | undefined,
+): SpreadsheetTableColumnTotal | undefined {
+  return total
+    ? {
+        function: total.function,
+        ...(total.customFormula ? { customFormula: total.customFormula } : {}),
+      }
+    : undefined;
+}
+
 export function cloneSpreadsheetTables(
   tables: Record<string, SpreadsheetTable> | undefined,
 ): Record<string, SpreadsheetTable> {
@@ -101,7 +205,11 @@ export function cloneSpreadsheetTables(
         end: { ...table.range.end },
         ...(table.range.sheet ? { sheet: table.range.sheet } : {}),
       },
-      columns: table.columns.map((column) => ({ ...column })),
+      ...(table.showTotals ? { showTotals: true } : {}),
+      columns: table.columns.map((column) => ({
+        ...column,
+        ...(column.total ? { total: cloneSpreadsheetTableColumnTotal(column.total) } : {}),
+      })),
       ...(table.filter
         ? {
             filter: {

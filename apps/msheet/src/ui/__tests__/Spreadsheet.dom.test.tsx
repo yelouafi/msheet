@@ -31,6 +31,7 @@ import {
   TABLE_BANDED_ROW_FILL,
   TABLE_HEADER_FILL,
   TABLE_HEADER_TEXT,
+  TABLE_TOTAL_ROW_FILL,
 } from "../sheet-canvas-table-style";
 
 type CanvasOperation =
@@ -2126,6 +2127,63 @@ describe("Spreadsheet DOM interactions", () => {
     )?.input).toBe("Product");
     expect(within(container).queryByTestId("toolbar-table-name-input")).toBeNull();
     expect(within(container).queryByTestId("table-resize-handle")).toBeNull();
+  });
+
+  it("enables table totals from the toolbar", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Product");
+      store.setCellInput(0, 1, "Qty");
+      store.setCellInput(1, 0, "Tea");
+      store.setCellInput(1, 1, "3");
+      expect(store.createTableFromReference("A1:B2", true).ok).toBe(true);
+      store.setActiveCell({ row: 0, col: 1 });
+    });
+
+    const totalToggle = await within(container).findByRole("checkbox", { name: "Total row" }) as HTMLInputElement;
+    expect(totalToggle.checked).toBe(false);
+
+    await user.click(totalToggle);
+
+    await waitFor(() => {
+      const state = useSpreadsheetStore.getState();
+      const table = Object.values(state.tables)[0];
+      expect(table?.showTotals).toBe(true);
+      expect(state.getCellData(state.activeSheetId, 2, 0)?.input).toBe("Total");
+    });
+
+    const totalFunctionSelect = within(container).getByTestId(
+      "toolbar-table-total-function",
+    ) as HTMLSelectElement;
+    expect(totalFunctionSelect.disabled).toBe(false);
+    expect(Array.from(totalFunctionSelect.options).map((option) => option.value)).toEqual([
+      "none",
+      "sum",
+      "average",
+      "count",
+      "countNums",
+      "min",
+      "max",
+      "stdDev",
+      "var",
+    ]);
+
+    await user.selectOptions(totalFunctionSelect, "sum");
+
+    await waitFor(() => {
+      const state = useSpreadsheetStore.getState();
+      const table = Object.values(state.tables)[0];
+      expect(table?.columns[1].total).toEqual({ function: "sum" });
+      expect(state.getCellData(state.activeSheetId, 2, 1)?.input).toBe("=SUBTOTAL(109,B2)");
+    });
+
+    const canvas = getGridCanvas(container);
+    await waitFor(() => {
+      expect(findLastCanvasFillRectIndex(canvas, TABLE_TOTAL_ROW_FILL)).toBeGreaterThanOrEqual(0);
+    });
   });
 
   it("filters a table from its header dropdown without creating a sheet range filter", async () => {

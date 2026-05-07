@@ -11,6 +11,8 @@ type SpreadsheetStoreCellActions = Pick<
   | "selectNamedRange"
   | "createTableFromReference"
   | "resizeTable"
+  | "setTableTotalRow"
+  | "setTableColumnTotal"
   | "renameTable"
   | "removeTable"
   | "goTo"
@@ -81,6 +83,22 @@ export function createSpreadsheetStoreCellActions(
     },
     resizeTable: (tableIdOrName, bounds) => {
       const table = session.resizeTable(tableIdOrName, bounds);
+      if (table) {
+        interaction.focusGrid();
+        hideClipboardOverlay();
+      }
+      return table;
+    },
+    setTableTotalRow: (tableIdOrName, showTotals) => {
+      const table = session.setTableTotalRow(tableIdOrName, showTotals);
+      if (table) {
+        interaction.focusGrid();
+        hideClipboardOverlay();
+      }
+      return table;
+    },
+    setTableColumnTotal: (tableIdOrName, columnIdOrIndex, totalFunction) => {
+      const table = session.setTableColumnTotal(tableIdOrName, columnIdOrIndex, totalFunction);
       if (table) {
         interaction.focusGrid();
         hideClipboardOverlay();

@@ -201,6 +201,17 @@ export type UiMessageKey =
   | "toolbar.renameTable"
   | "toolbar.invalidTableName"
   | "toolbar.convertTableToRange"
+  | "toolbar.tableTotalRow"
+  | "toolbar.tableTotalFunction"
+  | "toolbar.tableTotalFunction.none"
+  | "toolbar.tableTotalFunction.sum"
+  | "toolbar.tableTotalFunction.average"
+  | "toolbar.tableTotalFunction.count"
+  | "toolbar.tableTotalFunction.countNums"
+  | "toolbar.tableTotalFunction.min"
+  | "toolbar.tableTotalFunction.max"
+  | "toolbar.tableTotalFunction.stdDev"
+  | "toolbar.tableTotalFunction.var"
   | "toolbar.settings"
   | "conditionalFormat.dialogLabel"
   | "conditionalFormat.title"
@@ -672,6 +683,17 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.renameTable": "Rename table",
     "toolbar.invalidTableName": "Enter a unique table name.",
     "toolbar.convertTableToRange": "Convert to range",
+    "toolbar.tableTotalRow": "Total row",
+    "toolbar.tableTotalFunction": "Table total function",
+    "toolbar.tableTotalFunction.none": "None",
+    "toolbar.tableTotalFunction.sum": "Sum",
+    "toolbar.tableTotalFunction.average": "Average",
+    "toolbar.tableTotalFunction.count": "Count",
+    "toolbar.tableTotalFunction.countNums": "Count Numbers",
+    "toolbar.tableTotalFunction.min": "Min",
+    "toolbar.tableTotalFunction.max": "Max",
+    "toolbar.tableTotalFunction.stdDev": "StdDev",
+    "toolbar.tableTotalFunction.var": "Var",
     "toolbar.settings": "Settings",
     "conditionalFormat.dialogLabel": "Conditional formatting rule",
     "conditionalFormat.title": "Conditional formatting",
@@ -1140,6 +1162,17 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.renameTable": "Renommer le tableau",
     "toolbar.invalidTableName": "Saisissez un nom de tableau unique.",
     "toolbar.convertTableToRange": "Convertir en plage",
+    "toolbar.tableTotalRow": "Ligne des totaux",
+    "toolbar.tableTotalFunction": "Fonction de total du tableau",
+    "toolbar.tableTotalFunction.none": "Aucun",
+    "toolbar.tableTotalFunction.sum": "Somme",
+    "toolbar.tableTotalFunction.average": "Moyenne",
+    "toolbar.tableTotalFunction.count": "Nombre",
+    "toolbar.tableTotalFunction.countNums": "Nombre de nombres",
+    "toolbar.tableTotalFunction.min": "Min",
+    "toolbar.tableTotalFunction.max": "Max",
+    "toolbar.tableTotalFunction.stdDev": "Ecart type",
+    "toolbar.tableTotalFunction.var": "Variance",
     "toolbar.settings": "Paramètres",
     "conditionalFormat.dialogLabel": "Règle de mise en forme conditionnelle",
     "conditionalFormat.title": "Mise en forme conditionnelle",

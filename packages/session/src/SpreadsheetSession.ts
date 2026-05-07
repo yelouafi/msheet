@@ -28,6 +28,7 @@ import type {
   SelectionRange,
   SelectionState,
   SpreadsheetTable,
+  SpreadsheetTableTotalFunction,
   WorksheetColorTarget,
   WorksheetFilterCriterion,
   WorksheetFilterTarget,
@@ -2231,6 +2232,24 @@ export class SpreadsheetSession {
       ...this.resetEditingState(table.sheetId),
     });
     return table;
+  }
+
+  setTableTotalRow(tableIdOrName: string, showTotals: boolean): SpreadsheetTable | null {
+    return this.withDocumentHistoryResult(
+      () => this.engine.setTableTotalRow(tableIdOrName, showTotals),
+      (table) => table !== null,
+    );
+  }
+
+  setTableColumnTotal(
+    tableIdOrName: string,
+    columnIdOrIndex: string | number,
+    totalFunction: SpreadsheetTableTotalFunction,
+  ): SpreadsheetTable | null {
+    return this.withDocumentHistoryResult(
+      () => this.engine.setTableColumnTotal(tableIdOrName, columnIdOrIndex, totalFunction),
+      (table) => table !== null,
+    );
   }
 
   renameTable(tableIdOrName: string, name: string): boolean {

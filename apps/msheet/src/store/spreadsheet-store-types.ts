@@ -29,6 +29,7 @@ import type {
   SpreadsheetGoToSpecialOptions,
   SpreadsheetPasteSpecialMode,
   SpreadsheetTable,
+  SpreadsheetTableTotalFunction,
   Worksheet,
   WorksheetColorTarget,
   WorksheetFilterCriterion,
@@ -109,6 +110,12 @@ export interface SpreadsheetStore {
   selectNamedRange: (name: string) => boolean;
   createTableFromReference: (reference: string, hasHeaders: boolean) => SpreadsheetCreateTableResult;
   resizeTable: (tableIdOrName: string, bounds: RectBounds) => SpreadsheetTable | null;
+  setTableTotalRow: (tableIdOrName: string, showTotals: boolean) => SpreadsheetTable | null;
+  setTableColumnTotal: (
+    tableIdOrName: string,
+    columnIdOrIndex: string | number,
+    totalFunction: SpreadsheetTableTotalFunction,
+  ) => SpreadsheetTable | null;
   renameTable: (tableIdOrName: string, name: string) => boolean;
   removeTable: (tableIdOrName: string) => boolean;
   goTo: (target: string) => SpreadsheetGoToResult;

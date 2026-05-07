@@ -100,12 +100,22 @@ export function createWorksheetRangeFilterRegion(
 export function createWorksheetTableFilterRegion(
   table: SpreadsheetTable,
 ): WorksheetFilterRegion {
+  const bounds = normalizeBounds(table.range);
+  const filterBounds = table.showTotals && bounds.bottomRight.row > bounds.topLeft.row
+    ? {
+        topLeft: bounds.topLeft,
+        bottomRight: {
+          row: bounds.bottomRight.row - 1,
+          col: bounds.bottomRight.col,
+        },
+      }
+    : bounds;
   return {
     target: createWorksheetTableFilterTarget(table),
     filter: {
       range: {
-        start: { ...table.range.start },
-        end: { ...table.range.end },
+        start: { ...filterBounds.topLeft },
+        end: { ...filterBounds.bottomRight },
         sheet: table.range.sheet,
       },
       criteria: Object.fromEntries(

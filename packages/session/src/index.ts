@@ -143,6 +143,8 @@ export type {
   SelectionRange,
   SelectionState,
   SpreadsheetTable,
+  SpreadsheetTableColumnTotal,
+  SpreadsheetTableTotalFunction,
   Worksheet,
   WorksheetColorTarget,
   WorksheetFilterCriterion,

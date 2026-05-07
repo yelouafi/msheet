@@ -104,6 +104,7 @@ export type {
   SpreadsheetPasteSpecialMode,
   SpreadsheetSettings,
   SpreadsheetTable,
+  SpreadsheetTableTotalFunction,
   Worksheet,
   WorksheetColorTarget,
   WorksheetFilterCriterion,

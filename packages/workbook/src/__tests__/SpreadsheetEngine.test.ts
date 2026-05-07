@@ -592,6 +592,73 @@ describe("SpreadsheetEngine workbook package", () => {
     ]);
   });
 
+  it("adds table total rows with SUBTOTAL formulas outside filters and sorts", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "Status");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Open");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 2, 0, "Closed");
+    engine.setCellInput(sheetId, 2, 1, "20");
+    engine.setCellInput(sheetId, 3, 0, "Open");
+    engine.setCellInput(sheetId, 3, 1, "30");
+
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 3, col: 1 },
+    }, { name: "SalesData" });
+    expect(table).not.toBeNull();
+
+    expect(engine.setTableTotalRow(table!.id, true)).toMatchObject({
+      showTotals: true,
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 4, col: 1 },
+      },
+    });
+    expect(engine.getCellData(sheetId, 4, 0)?.input).toBe("Total");
+
+    expect(engine.setTableColumnTotal(table!.id, 1, "sum")?.columns[1].total)
+      .toEqual({ function: "sum" });
+    expect(engine.getCellData(sheetId, 4, 1)?.input).toBe("=SUBTOTAL(109,B2:B4)");
+    expect(cellValue(engine, sheetId, 4, 1)).toBe(60);
+
+    expect(engine.setTableColumnTotal(table!.id, 1, "var")?.columns[1].total)
+      .toEqual({ function: "var" });
+    expect(engine.getCellData(sheetId, 4, 1)?.input).toBe("=SUBTOTAL(110,B2:B4)");
+    expect(cellValue(engine, sheetId, 4, 1)).toBe(100);
+
+    expect(engine.setTableColumnTotal(table!.id, 1, "sum")?.columns[1].total)
+      .toEqual({ function: "sum" });
+
+    expect(engine.setFilterTargetColumnCriterion(
+      { kind: "table", sheetId, tableId: table!.id },
+      0,
+      { type: "equals", value: "Open" },
+    )).toBe(true);
+    expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({ 2: true });
+    expect(cellValue(engine, sheetId, 4, 1)).toBe(40);
+
+    expect(engine.sortFilterTargetByColumn(
+      { kind: "table", sheetId, tableId: table!.id },
+      1,
+      "desc",
+    )).toBe(true);
+    expect(engine.getCellData(sheetId, 4, 0)?.input).toBe("Total");
+    expect(engine.getCellData(sheetId, 4, 1)?.input).toBe("=SUBTOTAL(109,B2:B4)");
+
+    expect(engine.setTableTotalRow(table!.id, false)).toMatchObject({
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 1 },
+      },
+    });
+    expect(engine.getCellData(sheetId, 4, 0)).toBeUndefined();
+    expect(engine.getCellData(sheetId, 4, 1)).toBeUndefined();
+  });
+
   it("rejects invalid and overlapping table resize ranges", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

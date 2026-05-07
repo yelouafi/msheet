@@ -10,12 +10,14 @@ import type {
   NamedRange,
   SelectionRange,
   SpreadsheetTable,
+  SpreadsheetTableColumn,
   SpreadsheetTableFilter,
+  SpreadsheetTableTotalFunction,
   Worksheet,
   WorksheetColorTarget,
 } from "@msheet/core/types";
 import { areBoundsEqual, boundsToRegion, normalizeBounds, type RectBounds } from "@msheet/core/bounds";
-import { cellKey } from "@msheet/core/cell-address";
+import { cellKey, colToLetter } from "@msheet/core/cell-address";
 import { isError } from "@msheet/core/errors";
 import { DEFAULT_COLS, DEFAULT_ROWS, MIN_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import type { SpreadsheetDocumentState } from "./document-state";
@@ -84,6 +86,10 @@ import {
   createSpreadsheetTableColumns,
   doSpreadsheetTableRangesOverlap,
   findSpreadsheetTableByName,
+  getSpreadsheetTableBounds,
+  getSpreadsheetTableColumnDataBodyBounds,
+  getSpreadsheetTableFilterBounds,
+  getSpreadsheetTableTotalRowIndex,
   isValidSpreadsheetTableName,
   normalizeSpreadsheetTableBounds,
   normalizeSpreadsheetTableNameKey,
@@ -238,6 +244,40 @@ function boundsToCellRange(bounds: RectBounds, sheet?: string): CellRange {
     end: { ...bounds.bottomRight },
     ...(sheet ? { sheet } : {}),
   };
+}
+
+const TABLE_TOTAL_LABEL = "Total";
+
+const TABLE_TOTAL_SUBTOTAL_FUNCTIONS: Partial<Record<SpreadsheetTableTotalFunction, number>> = {
+  average: 101,
+  count: 103,
+  countNums: 102,
+  max: 104,
+  min: 105,
+  stdDev: 107,
+  sum: 109,
+  var: 110,
+};
+
+function formatA1Cell(row: number, col: number): string {
+  return `${colToLetter(col)}${row + 1}`;
+}
+
+function formatA1Range(bounds: RectBounds): string {
+  const start = formatA1Cell(bounds.topLeft.row, bounds.topLeft.col);
+  const end = formatA1Cell(bounds.bottomRight.row, bounds.bottomRight.col);
+  return start === end ? start : `${start}:${end}`;
+}
+
+function cloneTableColumnTotal(
+  total: SpreadsheetTableColumn["total"],
+): SpreadsheetTableColumn["total"] {
+  return total
+    ? {
+        function: total.function,
+        ...(total.customFormula ? { customFormula: total.customFormula } : {}),
+      }
+    : undefined;
 }
 
 function intersectBounds(a: RectBounds, b: RectBounds): RectBounds | null {
@@ -1266,7 +1306,13 @@ export class SpreadsheetEngine {
     }
 
     const columns = this.getResizedTableColumns(sheet, table, nextBounds);
-    const filter = this.getResizedTableFilter(table.filter, nextBounds);
+    const resizedProbe: SpreadsheetTable = {
+      ...table,
+      range,
+      columns,
+    };
+    const filterBounds = getSpreadsheetTableFilterBounds(resizedProbe);
+    const filter = this.getResizedTableFilter(table.filter, filterBounds);
     const shouldUpdateFilteredRows = !!table.filter || !!filter;
     const resizedTable: SpreadsheetTable = {
       ...table,
@@ -1279,9 +1325,15 @@ export class SpreadsheetEngine {
     this.updateDocument((document) => {
       const target = document.tables[table.id];
       if (!target) return;
+      if (table.showTotals) {
+        this.clearTableTotalRowCells(document, table);
+      }
 
       target.range = range;
-      target.columns = columns.map((column) => ({ ...column }));
+      target.columns = columns.map((column) => ({
+        ...column,
+        ...(column.total ? { total: cloneTableColumnTotal(column.total) } : {}),
+      }));
       if (filter) {
         target.filter = {
           criteria: Object.fromEntries(
@@ -1301,9 +1353,135 @@ export class SpreadsheetEngine {
           targetSheet.filteredRows = this.evaluateFilterRegionsForSheet(targetSheet, document.tables);
         }
       }
-    }, { recalc: shouldUpdateFilteredRows, reapplyFilters: false });
+      if (target.showTotals) {
+        this.applyTableTotalRowCells(document, target);
+      }
+    }, { recalc: shouldUpdateFilteredRows || !!table.showTotals, reapplyFilters: false });
 
     return this.cloneTable(resizedTable);
+  }
+
+  setTableTotalRow(tableIdOrName: string, showTotals: boolean): SpreadsheetTable | null {
+    const table = this.resolveTable(tableIdOrName);
+    if (!table || !!table.showTotals === showTotals) return null;
+
+    const sheet = this.state.sheets[table.sheetId];
+    if (!sheet) return null;
+
+    const currentBounds = getSpreadsheetTableBounds(table);
+    const nextBounds = showTotals
+      ? {
+          topLeft: { ...currentBounds.topLeft },
+          bottomRight: {
+            row: currentBounds.bottomRight.row + 1,
+            col: currentBounds.bottomRight.col,
+          },
+        }
+      : {
+          topLeft: { ...currentBounds.topLeft },
+          bottomRight: {
+            row: currentBounds.bottomRight.row - 1,
+            col: currentBounds.bottomRight.col,
+          },
+        };
+
+    const normalizedBounds = this.normalizeTableBounds(nextBounds.topLeft, nextBounds.bottomRight);
+    if (!normalizedBounds) return null;
+    if (showTotals && this.rowSegmentHasContent(sheet, nextBounds.bottomRight.row, nextBounds)) {
+      return null;
+    }
+    if (this.tableBoundsOverlapOtherTable(table, normalizedBounds)) {
+      return null;
+    }
+
+    const nextTable: SpreadsheetTable = {
+      ...table,
+      range: boundsToCellRange(normalizedBounds),
+      ...(showTotals ? { showTotals: true } : {}),
+    };
+    if (!showTotals) delete nextTable.showTotals;
+
+    this.updateDocument((document) => {
+      const target = document.tables[table.id];
+      if (!target) return;
+      if (table.showTotals) {
+        this.clearTableTotalRowCells(document, table);
+      }
+
+      target.range = boundsToCellRange(normalizedBounds);
+      if (showTotals) {
+        target.showTotals = true;
+      } else {
+        delete target.showTotals;
+      }
+
+      if (target.filter || table.filter) {
+        const targetSheet = document.sheets[target.sheetId];
+        if (targetSheet) {
+          targetSheet.filteredRows = this.evaluateFilterRegionsForSheet(targetSheet, document.tables);
+        }
+      }
+      if (target.showTotals) {
+        this.applyTableTotalRowCells(document, target);
+      }
+    }, { recalc: true, reapplyFilters: false });
+
+    return this.cloneTable(nextTable);
+  }
+
+  setTableColumnTotal(
+    tableIdOrName: string,
+    columnIdOrIndex: string | number,
+    totalFunction: SpreadsheetTableTotalFunction,
+  ): SpreadsheetTable | null {
+    const table = this.resolveTable(tableIdOrName);
+    if (!table) return null;
+    if (totalFunction !== "none" && !TABLE_TOTAL_SUBTOTAL_FUNCTIONS[totalFunction]) {
+      return null;
+    }
+
+    const columnIndex = this.resolveTableColumnIndex(table, columnIdOrIndex);
+    if (columnIndex < 0) return null;
+
+    const currentColumn = table.columns[columnIndex];
+    if (!currentColumn) return null;
+    const currentFunction = currentColumn.total?.function ?? "none";
+    if (currentFunction === totalFunction) return null;
+
+    const columns = table.columns.map((column, index) => {
+      if (index !== columnIndex) {
+        return {
+          ...column,
+          ...(column.total ? { total: cloneTableColumnTotal(column.total) } : {}),
+        };
+      }
+
+      const nextColumn: SpreadsheetTableColumn = { ...column };
+      if (totalFunction === "none") {
+        delete nextColumn.total;
+      } else {
+        nextColumn.total = { function: totalFunction };
+      }
+      return nextColumn;
+    });
+    const nextTable: SpreadsheetTable = {
+      ...table,
+      columns,
+    };
+
+    this.updateDocument((document) => {
+      const target = document.tables[table.id];
+      if (!target) return;
+      target.columns = columns.map((column) => ({
+        ...column,
+        ...(column.total ? { total: cloneTableColumnTotal(column.total) } : {}),
+      }));
+      if (target.showTotals) {
+        this.applyTableTotalRowCells(document, target);
+      }
+    }, { recalc: !!table.showTotals, reapplyFilters: false });
+
+    return this.cloneTable(nextTable);
   }
 
   renameTable(tableIdOrName: string, name: string): boolean {
@@ -1603,7 +1781,7 @@ export class SpreadsheetEngine {
 
     const table = this.resolveTableTarget(target);
     if (!table) return false;
-    const tableBounds = normalizeBounds(table.range);
+    const tableBounds = getSpreadsheetTableFilterBounds(table);
     if (!areBoundsEqual(tableBounds, normalizeBounds(bounds))) {
       return false;
     }
@@ -1675,7 +1853,7 @@ export class SpreadsheetEngine {
 
     const table = this.resolveTableTarget(target);
     if (!table) return false;
-    const bounds = normalizeBounds(table.range);
+    const bounds = getSpreadsheetTableFilterBounds(table);
     if (col < bounds.topLeft.col || col > bounds.bottomRight.col) {
       return false;
     }
@@ -1918,7 +2096,7 @@ export class SpreadsheetEngine {
     const table = this.resolveTableTarget(target);
     if (!table) return false;
 
-    const bounds = normalizeBounds(table.range);
+    const bounds = getSpreadsheetTableFilterBounds(table);
     const nextFilter: WorksheetFilter = {
       range: boundsToRegion(bounds),
       criteria: this.normalizeFilterCriteria(criteria, bounds),
@@ -1969,7 +2147,7 @@ export class SpreadsheetEngine {
     const sheet = table ? this.state.sheets[table.sheetId] : undefined;
     if (!table || !sheet) return false;
 
-    const normalized = normalizeBounds(table.range);
+    const normalized = getSpreadsheetTableFilterBounds(table);
     if (!this.canSortRange(table.sheetId, sheet, normalized, sortCol)) {
       return false;
     }
@@ -2019,7 +2197,7 @@ export class SpreadsheetEngine {
     const sheet = table ? this.state.sheets[table.sheetId] : undefined;
     if (!table || !sheet) return false;
 
-    const normalized = normalizeBounds(table.range);
+    const normalized = getSpreadsheetTableFilterBounds(table);
     if (!this.canSortRange(table.sheetId, sheet, normalized, sortCol)) {
       return false;
     }
@@ -2383,7 +2561,11 @@ export class SpreadsheetEngine {
       return sheet.cells[cellKey(bounds.topLeft.row, col)]?.input;
     });
 
-    return createSpreadsheetTableColumns(createSpreadsheetTableColumnNames(width, requestedNames));
+    return createSpreadsheetTableColumns(createSpreadsheetTableColumnNames(width, requestedNames))
+      .map((column, index) => {
+        const total = cloneTableColumnTotal(table.columns[index]?.total);
+        return total ? { ...column, total } : column;
+      });
   }
 
   private getResizedTableFilter(
@@ -2417,6 +2599,105 @@ export class SpreadsheetEngine {
       criteria,
       ...(sort ? { sort } : {}),
     };
+  }
+
+  private resolveTableColumnIndex(
+    table: SpreadsheetTable,
+    columnIdOrIndex: string | number,
+  ): number {
+    if (typeof columnIdOrIndex === "number") {
+      return Number.isInteger(columnIdOrIndex)
+        && columnIdOrIndex >= 0
+        && columnIdOrIndex < table.columns.length
+        ? columnIdOrIndex
+        : -1;
+    }
+
+    const key = columnIdOrIndex.trim().toUpperCase();
+    return table.columns.findIndex((column) =>
+      column.id.toUpperCase() === key || column.name.toUpperCase() === key
+    );
+  }
+
+  private rowSegmentHasContent(
+    sheet: Worksheet,
+    row: number,
+    bounds: RectBounds,
+  ): boolean {
+    for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
+      const cell = sheet.cells[cellKey(row, col)];
+      if (cell && (cell.input.trim() !== "" || cell.value !== null)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private tableBoundsOverlapOtherTable(table: SpreadsheetTable, bounds: RectBounds): boolean {
+    const probe = {
+      sheetId: table.sheetId,
+      range: boundsToCellRange(bounds),
+    };
+    return Object.values(this.state.tables).some((candidate) =>
+      candidate.id !== table.id && doSpreadsheetTableRangesOverlap(candidate, probe)
+    );
+  }
+
+  private getTableTotalFormula(
+    table: SpreadsheetTable,
+    columnIndex: number,
+    totalFunction: SpreadsheetTableTotalFunction,
+  ): string | null {
+    const functionNum = TABLE_TOTAL_SUBTOTAL_FUNCTIONS[totalFunction];
+    if (!functionNum) return null;
+
+    const columnBodyBounds = getSpreadsheetTableColumnDataBodyBounds(table, columnIndex);
+    if (!columnBodyBounds) return null;
+
+    return `=SUBTOTAL(${functionNum},${formatA1Range(columnBodyBounds)})`;
+  }
+
+  private clearTableTotalRowCells(
+    document: SpreadsheetDocumentState,
+    table: SpreadsheetTable,
+  ): void {
+    const sheet = document.sheets[table.sheetId];
+    const totalRow = getSpreadsheetTableTotalRowIndex(table);
+    if (!sheet || totalRow === null) return;
+
+    const bounds = getSpreadsheetTableBounds(table);
+    for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
+      const key = cellKey(totalRow, col);
+      delete sheet.cells[key];
+      this.syncFormulaPlanCell(document, table.sheetId, key);
+    }
+  }
+
+  private applyTableTotalRowCells(
+    document: SpreadsheetDocumentState,
+    table: SpreadsheetTable,
+  ): void {
+    const sheet = document.sheets[table.sheetId];
+    const totalRow = getSpreadsheetTableTotalRowIndex(table);
+    if (!sheet || totalRow === null) return;
+
+    const bounds = getSpreadsheetTableBounds(table);
+    for (let columnIndex = 0; columnIndex < table.columns.length; columnIndex += 1) {
+      const col = bounds.topLeft.col + columnIndex;
+      if (col > bounds.bottomRight.col) break;
+
+      const key = cellKey(totalRow, col);
+      const total = table.columns[columnIndex]?.total;
+      const formula = total ? this.getTableTotalFormula(table, columnIndex, total.function) : null;
+      if (formula) {
+        sheet.cells[key] = this.parseCellInput(formula, { formulaMode: "canonical" });
+      } else if (columnIndex === 0) {
+        sheet.cells[key] = this.parseCellInput(TABLE_TOTAL_LABEL);
+      } else {
+        delete sheet.cells[key];
+      }
+      this.syncFormulaPlanCell(document, table.sheetId, key);
+    }
   }
 
   private isTableNameAvailable(name: string, excludeTableId?: string): boolean {
@@ -2454,10 +2735,11 @@ export class SpreadsheetEngine {
   }
 
   private getTableWorksheetFilter(table: SpreadsheetTable): WorksheetFilter {
+    const bounds = getSpreadsheetTableFilterBounds(table);
     return {
       range: {
-        start: { ...table.range.start },
-        end: { ...table.range.end },
+        start: { ...bounds.topLeft },
+        end: { ...bounds.bottomRight },
         sheet: table.range.sheet,
       },
       criteria: Object.fromEntries(
