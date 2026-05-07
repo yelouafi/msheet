@@ -16,6 +16,7 @@
     "./numeric": "./src/numeric.ts",
     "./selection": "./src/selection.ts",
     "./spreadsheet-defaults": "./src/spreadsheet-defaults.ts",
+    "./tables": "./src/tables.ts",
     "./temporal": "./src/temporal.ts",
     "./types": "./src/types.ts",
     "./worksheet-filters": "./src/worksheet-filters.ts",

@@ -33,6 +33,7 @@ function createBenchmarkEngine(sheet: Worksheet): { engine: SpreadsheetEngine; s
     sheets: { [sheet.id]: sheet },
     sheetOrder: [sheet.id],
     namedRanges: {},
+    tables: {},
   });
 
   return { engine, sheetId: sheet.id };

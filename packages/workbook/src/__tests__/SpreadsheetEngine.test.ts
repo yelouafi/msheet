@@ -376,6 +376,183 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(cellValue(engine, sheetId, 0, 1)).toBe(3);
   });
 
+  it("creates Excel-style table metadata with generated names and columns", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "10");
+
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    });
+
+    expect(table).toMatchObject({
+      id: "table_1",
+      name: "Table1",
+      sheetId,
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 1, col: 1 },
+      },
+      hasHeaders: true,
+      columns: [
+        { id: "column_1", name: "Product", index: 0 },
+        { id: "column_2", name: "Amount", index: 1 },
+      ],
+    });
+    expect(engine.getTable("Table1")).toEqual(table);
+    expect(engine.getTables()[table!.id]).toEqual(table);
+  });
+
+  it("generates Excel-style table column names for missing and duplicate headers", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "Region");
+    engine.setCellInput(sheetId, 0, 1, "Region");
+
+    const withHeaders = engine.createTableFromRange(
+      sheetId,
+      {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 2, col: 2 },
+      },
+      { name: "SalesData", hasHeaders: true },
+    );
+
+    expect(withHeaders?.columns.map((column) => column.name)).toEqual([
+      "Region",
+      "Region2",
+      "Column3",
+    ]);
+
+    const withoutHeaders = engine.createTableFromRange(
+      sheetId,
+      {
+        topLeft: { row: 4, col: 0 },
+        bottomRight: { row: 5, col: 1 },
+      },
+      { hasHeaders: false },
+    );
+
+    expect(withoutHeaders?.name).toBe("Table1");
+    expect(withoutHeaders?.hasHeaders).toBe(false);
+    expect(withoutHeaders?.columns.map((column) => column.name)).toEqual(["Column1", "Column2"]);
+  });
+
+  it("validates table names and rejects overlapping table ranges", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    expect(engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    }, { name: "Sales Table" })).toBeNull();
+    expect(engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    }, { name: "A1" })).toBeNull();
+    expect(engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    }, { name: "R1C1" })).toBeNull();
+    expect(engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    }, { name: "C" })).toBeNull();
+
+    expect(engine.defineNamedRange("Sales", {
+      sheetId,
+      start: { row: 9, col: 0 },
+    })).toBe(true);
+    expect(engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    }, { name: "Sales" })).toBeNull();
+
+    const first = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    }, { name: "Orders" });
+    expect(first?.name).toBe("Orders");
+
+    expect(engine.createTableFromRange(sheetId, {
+      topLeft: { row: 1, col: 1 },
+      bottomRight: { row: 3, col: 2 },
+    }, { name: "Orders2" })).toBeNull();
+    expect(engine.createTableFromRange(sheetId, {
+      topLeft: { row: -1, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    }, { name: "OutOfGrid" })).toBeNull();
+  });
+
+  it("renames and removes table metadata through workbook methods", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    const first = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    }, { name: "Orders" });
+    const second = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 3, col: 0 },
+      bottomRight: { row: 4, col: 1 },
+    }, { name: "Archive" });
+
+    expect(first).not.toBeNull();
+    expect(second).not.toBeNull();
+    expect(engine.renameTable(first!.id, "Archive")).toBe(false);
+    expect(engine.renameTable(first!.id, "Q1_Orders")).toBe(true);
+    expect(engine.getTable("Q1_Orders")?.id).toBe(first!.id);
+    expect(engine.getTable("Orders")).toBeUndefined();
+
+    expect(engine.removeTable("Q1_Orders")).toBe(true);
+    expect(engine.getTable(first!.id)).toBeUndefined();
+    expect(engine.removeTable(first!.id)).toBe(false);
+    expect(engine.getTable(second!.id)?.name).toBe("Archive");
+  });
+
+  it("persists and snapshots table metadata with the document", () => {
+    const harness = createPersistedWorkbookHarness();
+    const engine = createWorkbook({ persistence: harness.persistence });
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 2, col: 1 },
+    }, { name: "SalesData" });
+
+    expect(table).not.toBeNull();
+    expect(harness.persistedState?.tables?.[table!.id]).toMatchObject({
+      name: "SalesData",
+      sheetId,
+    });
+
+    const snapshot = engine.createDocumentSnapshot();
+    expect(snapshot.tables[table!.id]).toEqual(table);
+
+    expect(engine.renameTable(table!.id, "RenamedSales")).toBe(true);
+    engine.replaceDocument(snapshot);
+    expect(engine.getTable("SalesData")).toEqual(table);
+    expect(engine.getTable("RenamedSales")).toBeUndefined();
+
+    const restoredEngine = createWorkbook({ persistence: harness.persistence });
+    expect(restoredEngine.getTable("SalesData")).toMatchObject({
+      id: table!.id,
+      name: "SalesData",
+      columns: [
+        { name: "Product", index: 0 },
+        { name: "Amount", index: 1 },
+      ],
+    });
+  });
+
   it("rewrites same-sheet formulas during row inserts", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

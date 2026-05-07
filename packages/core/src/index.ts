@@ -9,6 +9,7 @@ export * from "./named-ranges";
 export * from "./numeric";
 export * from "./selection";
 export * from "./spreadsheet-defaults";
+export * from "./tables";
 export * from "./temporal";
 export * from "./types";
 export * from "./worksheet-filters";

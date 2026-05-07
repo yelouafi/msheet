@@ -54,6 +54,7 @@ function createBenchmarkEngine(
     sheets: { [sheet.id]: sheet },
     sheetOrder: [sheet.id],
     namedRanges: {},
+    tables: {},
   });
 
   return { engine, sheetId: sheet.id };

@@ -28,6 +28,21 @@ export interface NamedRange {
   end: CellCoord;
 }
 
+export interface SpreadsheetTableColumn {
+  id: string;
+  name: string;
+  index: number;
+}
+
+export interface SpreadsheetTable {
+  id: string;
+  name: string;
+  sheetId: string;
+  range: CellRange;
+  hasHeaders: boolean;
+  columns: SpreadsheetTableColumn[];
+}
+
 export type WorksheetFilterValue = string | number | boolean;
 export type WorksheetColorTarget = "bgColor" | "textColor";
 

@@ -9,6 +9,7 @@ import type {
   ConditionalFormatRule,
   NamedRange,
   SelectionRange,
+  SpreadsheetTable,
   Worksheet,
   WorksheetColorTarget,
 } from "@msheet/core/types";
@@ -74,6 +75,17 @@ import {
   normalizeNamedRangeKey,
   type NamedRangeInput,
 } from "@msheet/core/named-ranges";
+import {
+  cloneSpreadsheetTables,
+  createSpreadsheetTableColumnNames,
+  createSpreadsheetTableColumns,
+  doSpreadsheetTableRangesOverlap,
+  findSpreadsheetTableByName,
+  isValidSpreadsheetTableName,
+  normalizeSpreadsheetTableBounds,
+  normalizeSpreadsheetTableNameKey,
+  type SpreadsheetTableInput,
+} from "@msheet/core/tables";
 import { applyStructuralEditToWorkbook } from "./structural";
 import type { NumericBackend } from "@msheet/core/numeric";
 import { isNumericValue, numberBackend, numericToApproxNumber } from "@msheet/core/numeric";
@@ -118,6 +130,7 @@ export interface PersistedState {
   sheets: Record<string, Worksheet>;
   sheetOrder: string[];
   namedRanges?: Record<string, NamedRange>;
+  tables?: Record<string, SpreadsheetTable>;
   locale?: string;
   functionLanguage?: FormulaLanguageSetting;
   dateOrderPreference?: DateOrderPreference;
@@ -192,6 +205,12 @@ export interface ColumnWidthWrite {
 }
 
 export type { NamedRangeInput } from "@msheet/core/named-ranges";
+export type { SpreadsheetTableInput } from "@msheet/core/tables";
+
+export interface CreateSpreadsheetTableOptions {
+  name?: string;
+  hasHeaders?: boolean;
+}
 
 export type Listener = () => void;
 
@@ -296,6 +315,7 @@ export class SpreadsheetEngine {
   private persistence: PersistenceAdapter | null;
   private listeners: Set<Listener> = new Set();
   private sheetCounter = 0;
+  private tableCounter = 0;
   private readonly numericBackend: NumericBackend;
   private locale: string | undefined;
   private functionLanguage: FormulaLanguageSetting;
@@ -352,6 +372,7 @@ export class SpreadsheetEngine {
     };
     this.syncNextBorderWriteOrder();
     this.syncConditionalFormatCounter();
+    this.syncTableCounter();
   }
 
   /**
@@ -403,6 +424,7 @@ export class SpreadsheetEngine {
       sheets: { ...this.state.sheets },
       sheetOrder: [...this.state.sheetOrder],
       namedRanges: { ...this.state.namedRanges },
+      tables: { ...this.state.tables },
     };
     this.notify();
     this.persistState();
@@ -418,6 +440,7 @@ export class SpreadsheetEngine {
     };
     this.syncNextBorderWriteOrder();
     this.syncConditionalFormatCounter();
+    this.syncTableCounter();
     this.rebuildFormulaPlan(this.state);
     this.doRecalc();
     this.reapplyFiltersForDocument(this.state);
@@ -1044,6 +1067,9 @@ export class SpreadsheetEngine {
     this.updateDocument((document) => {
       delete document.sheets[sheetId];
       document.sheetOrder = document.sheetOrder.filter((id) => id !== sheetId);
+      document.tables = Object.fromEntries(
+        Object.entries(document.tables).filter(([, table]) => table.sheetId !== sheetId),
+      );
       this.rebuildFormulaPlan(document);
     });
 
@@ -1147,6 +1173,98 @@ export class SpreadsheetEngine {
     }, { formulaPlan: "rebuild" });
 
     return true;
+  }
+
+  createTable(input: SpreadsheetTableInput): SpreadsheetTable | null {
+    const sheet = this.state.sheets[input.sheetId];
+    if (!sheet) return null;
+
+    const bounds = this.normalizeTableBounds(input.start, input.end ?? input.start);
+    if (!bounds) return null;
+
+    const name = input.name?.trim() || this.nextDefaultTableName();
+    if (!this.isTableNameAvailable(name)) return null;
+
+    const range = boundsToCellRange(bounds);
+    const probe = {
+      sheetId: input.sheetId,
+      range,
+    };
+    if (
+      Object.values(this.state.tables).some((table) =>
+        doSpreadsheetTableRangesOverlap(table, probe)
+      )
+    ) {
+      return null;
+    }
+
+    const hasHeaders = input.hasHeaders ?? true;
+    const columnNames = this.getTableColumnNames(sheet, bounds, hasHeaders);
+    const table: SpreadsheetTable = {
+      id: this.nextTableId(),
+      name,
+      sheetId: input.sheetId,
+      range,
+      hasHeaders,
+      columns: createSpreadsheetTableColumns(columnNames),
+    };
+
+    this.updateDocument((document) => {
+      document.tables[table.id] = table;
+    }, { recalc: false, reapplyFilters: false });
+
+    return this.cloneTable(table);
+  }
+
+  createTableFromRange(
+    sheetId: string,
+    bounds: RectBounds,
+    options: CreateSpreadsheetTableOptions = {},
+  ): SpreadsheetTable | null {
+    return this.createTable({
+      sheetId,
+      start: bounds.topLeft,
+      end: bounds.bottomRight,
+      name: options.name,
+      hasHeaders: options.hasHeaders,
+    });
+  }
+
+  renameTable(tableIdOrName: string, name: string): boolean {
+    const table = this.resolveTable(tableIdOrName);
+    if (!table) return false;
+
+    const nextName = name.trim();
+    if (nextName === table.name) return false;
+    if (!this.isTableNameAvailable(nextName, table.id)) return false;
+
+    this.updateDocument((document) => {
+      const target = document.tables[table.id];
+      if (!target) return;
+      target.name = nextName;
+    }, { recalc: false, reapplyFilters: false });
+
+    return true;
+  }
+
+  removeTable(tableIdOrName: string): boolean {
+    const table = this.resolveTable(tableIdOrName);
+    if (!table) return false;
+
+    this.updateDocument((document) => {
+      delete document.tables[table.id];
+    }, { recalc: false, reapplyFilters: false });
+
+    return true;
+  }
+
+  getTable(tableIdOrName: string): SpreadsheetTable | undefined {
+    const table = this.resolveTable(tableIdOrName);
+    return table ? this.cloneTable(table) : undefined;
+  }
+
+  getTables(): Record<string, SpreadsheetTable> {
+    return cloneSpreadsheetTables(this.state.tables);
   }
 
   canMergeRange(
@@ -1849,6 +1967,77 @@ export class SpreadsheetEngine {
     return `sheet_${++this.sheetCounter}`;
   }
 
+  private nextTableId(): string {
+    return `table_${++this.tableCounter}`;
+  }
+
+  private nextDefaultTableName(): string {
+    let index = 1;
+    while (!this.isTableNameAvailable(`Table${index}`)) {
+      index += 1;
+    }
+    return `Table${index}`;
+  }
+
+  private normalizeTableBounds(start: CellCoord, end: CellCoord): RectBounds | null {
+    if (
+      !Number.isInteger(start.row)
+      || !Number.isInteger(start.col)
+      || !Number.isInteger(end.row)
+      || !Number.isInteger(end.col)
+    ) {
+      return null;
+    }
+
+    const bounds = normalizeSpreadsheetTableBounds(start, end);
+    if (
+      bounds.topLeft.row < 0
+      || bounds.topLeft.col < 0
+      || bounds.bottomRight.row >= this.state.config.rows
+      || bounds.bottomRight.col >= this.state.config.cols
+    ) {
+      return null;
+    }
+
+    return bounds;
+  }
+
+  private getTableColumnNames(
+    sheet: Worksheet,
+    bounds: RectBounds,
+    hasHeaders: boolean,
+  ): string[] {
+    const width = bounds.bottomRight.col - bounds.topLeft.col + 1;
+    const requestedNames = hasHeaders
+      ? Array.from({ length: width }, (_, index) => {
+          const col = bounds.topLeft.col + index;
+          return sheet.cells[cellKey(bounds.topLeft.row, col)]?.input;
+        })
+      : [];
+    return createSpreadsheetTableColumnNames(width, requestedNames);
+  }
+
+  private isTableNameAvailable(name: string, excludeTableId?: string): boolean {
+    if (!isValidSpreadsheetTableName(name)) return false;
+
+    const key = normalizeSpreadsheetTableNameKey(name);
+    if (this.state.namedRanges[key]) return false;
+
+    return !Object.values(this.state.tables).some((table) =>
+      table.id !== excludeTableId
+      && normalizeSpreadsheetTableNameKey(table.name) === key
+    );
+  }
+
+  private resolveTable(tableIdOrName: string): SpreadsheetTable | undefined {
+    return this.state.tables[tableIdOrName]
+      ?? findSpreadsheetTableByName(this.state.tables, tableIdOrName);
+  }
+
+  private cloneTable(table: SpreadsheetTable): SpreadsheetTable {
+    return cloneSpreadsheetTables({ [table.id]: table })[table.id];
+  }
+
   private resolveSheetCoord(sheet: Worksheet | undefined, coord: CellCoord): CellCoord {
     return resolveMergeAnchor(sheet, coord);
   }
@@ -1868,7 +2057,7 @@ export class SpreadsheetEngine {
     };
   }
 
-  private initState(): Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder" | "namedRanges"> {
+  private initState(): Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder" | "namedRanges" | "tables"> {
     const persisted = this.persistence?.load() ?? null;
     if (persisted) {
       if (!this.hasConfiguredLocale) {
@@ -1953,6 +2142,7 @@ export class SpreadsheetEngine {
         sheets: persisted.sheets as Record<string, Worksheet>,
         sheetOrder: persisted.sheetOrder,
         namedRanges: persisted.namedRanges ?? {},
+        tables: cloneSpreadsheetTables(persisted.tables),
       };
     }
 
@@ -1963,16 +2153,18 @@ export class SpreadsheetEngine {
       sheets: { [id]: this.createSheet(id, "Sheet1") },
       sheetOrder: [id],
       namedRanges: {},
+      tables: {},
     };
   }
 
   private persistState(): void {
     if (!this.persistence) return;
-    const { sheets, sheetOrder, namedRanges } = this.state;
+    const { sheets, sheetOrder, namedRanges, tables } = this.state;
     this.persistence.save({
       sheets,
       sheetOrder,
       namedRanges,
+      tables,
       locale: this.locale,
       functionLanguage: this.functionLanguage,
       dateOrderPreference: this.dateOrderPreference,
@@ -2741,5 +2933,15 @@ export class SpreadsheetEngine {
       }
     }
     this.conditionalFormatCounter = Math.max(this.conditionalFormatCounter, maxId);
+  }
+
+  private syncTableCounter(): void {
+    let maxId = 0;
+    for (const table of Object.values(this.state.tables)) {
+      const match = table.id.match(/^table_(\d+)$/);
+      if (!match) continue;
+      maxId = Math.max(maxId, Number.parseInt(match[1], 10));
+    }
+    this.tableCounter = Math.max(this.tableCounter, maxId);
   }
 }

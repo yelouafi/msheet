@@ -5,6 +5,8 @@ export type {
   PersistedState,
   Listener,
   NamedRangeInput,
+  SpreadsheetTableInput,
+  CreateSpreadsheetTableOptions,
   CellWrite,
   ColumnWidthWrite,
   WriteCellsOptions,
