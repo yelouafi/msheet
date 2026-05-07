@@ -4,6 +4,7 @@ import { session } from "./spreadsheet-runtime";
 type SpreadsheetStoreFilterActions = Pick<
   SpreadsheetStore,
   | "getFilterHeaderModel"
+  | "getFilterHeaderModels"
   | "getFilterHeaderMenuModel"
   | "getFilterConditionOperators"
   | "filterConditionOperatorNeedsValue"
@@ -36,6 +37,8 @@ export function createSpreadsheetStoreFilterActions(
   return {
     getFilterHeaderModel: (visibleColStart, visibleColEnd, resolveDisplayText) =>
       session.getFilterHeaderModel(visibleColStart, visibleColEnd, resolveDisplayText),
+    getFilterHeaderModels: (visibleColStart, visibleColEnd, resolveDisplayText) =>
+      session.getFilterHeaderModels(visibleColStart, visibleColEnd, resolveDisplayText),
     getFilterHeaderMenuModel: (target, col, resolveDisplayText, blanksLabel) =>
       session.getFilterTargetHeaderMenuModel(target, col, resolveDisplayText, blanksLabel),
     getFilterConditionOperators: (columnValueType) =>

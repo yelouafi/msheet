@@ -269,7 +269,12 @@ export function clearFilterTargetColumn(
 
 export function canClearRangeFilters(context: FilterActionContext): boolean {
   const sheet = context.engine.getSheet(context.activeSheetId);
-  return !!sheet?.filters || Object.keys(sheet?.filteredRows ?? {}).length > 0;
+  if (sheet?.filters) return true;
+
+  const hasActiveTableFilters = Object.values(context.engine.getTables()).some((table) =>
+    table.sheetId === context.activeSheetId && !!table.filter
+  );
+  return !hasActiveTableFilters && Object.keys(sheet?.filteredRows ?? {}).length > 0;
 }
 
 export function clearRangeFilters(context: FilterActionContext): boolean {

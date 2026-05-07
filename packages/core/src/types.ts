@@ -34,6 +34,11 @@ export interface SpreadsheetTableColumn {
   index: number;
 }
 
+export interface SpreadsheetTableFilter {
+  criteria: Record<number, WorksheetFilterCriterion>;
+  sort?: WorksheetFilterSort;
+}
+
 export interface SpreadsheetTable {
   id: string;
   name: string;
@@ -41,6 +46,7 @@ export interface SpreadsheetTable {
   range: CellRange;
   hasHeaders: boolean;
   columns: SpreadsheetTableColumn[];
+  filter?: SpreadsheetTableFilter;
 }
 
 export type WorksheetFilterValue = string | number | boolean;

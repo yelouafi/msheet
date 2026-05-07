@@ -31,7 +31,7 @@ export function useFilterHeaderOverlayModel({
     filterMenuDataKey,
     filterMenuSettingsKey,
     getFilterHeaderMenuModel,
-    getFilterHeaderModel,
+    getFilterHeaderModels,
   } = useFilterHeaderModelStoreBridge();
   const {
     clearFilterTargetColumn,
@@ -42,18 +42,18 @@ export function useFilterHeaderOverlayModel({
   const menuColumn = getFilterHeaderMenuColumn(menu);
   const menuTarget = getFilterHeaderMenuTarget(menu);
 
-  const filterHeaderModel = useMemo(
+  const filterHeaderModels = useMemo(
     () => getFilterHeaderOverlayHeaderModel({
       colStart,
       colEnd,
       resolveDisplayText,
-      getFilterHeaderModel,
+      getFilterHeaderModels,
     }),
     [
       colEnd,
       colStart,
       filterHeaderRenderKey,
-      getFilterHeaderModel,
+      getFilterHeaderModels,
       resolveDisplayText,
     ],
   );
@@ -97,7 +97,7 @@ export function useFilterHeaderOverlayModel({
   );
 
   return {
-    filterHeaderModel,
+    filterHeaderModels,
     menuModel,
     filterMenuActions,
   };

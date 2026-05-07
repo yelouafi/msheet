@@ -534,12 +534,23 @@ describe("SpreadsheetEngine workbook package", () => {
       sheetId,
     });
 
+    expect(engine.setFilterTargetColumnCriterion(
+      { kind: "table", sheetId, tableId: table!.id },
+      0,
+      { type: "equals", value: "Tea" },
+    )).toBe(true);
+    const filteredTable = engine.getTable(table!.id)!;
+    expect(harness.persistedState?.tables?.[table!.id].filter?.criteria[0]).toEqual({
+      type: "equals",
+      value: "Tea",
+    });
+
     const snapshot = engine.createDocumentSnapshot();
-    expect(snapshot.tables[table!.id]).toEqual(table);
+    expect(snapshot.tables[table!.id]).toEqual(filteredTable);
 
     expect(engine.renameTable(table!.id, "RenamedSales")).toBe(true);
     engine.replaceDocument(snapshot);
-    expect(engine.getTable("SalesData")).toEqual(table);
+    expect(engine.getTable("SalesData")).toEqual(filteredTable);
     expect(engine.getTable("RenamedSales")).toBeUndefined();
 
     const restoredEngine = createWorkbook({ persistence: harness.persistence });
@@ -550,6 +561,11 @@ describe("SpreadsheetEngine workbook package", () => {
         { name: "Product", index: 0 },
         { name: "Amount", index: 1 },
       ],
+      filter: {
+        criteria: {
+          0: { type: "equals", value: "Tea" },
+        },
+      },
     });
   });
 

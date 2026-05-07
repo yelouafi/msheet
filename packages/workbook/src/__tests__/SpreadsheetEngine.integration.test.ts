@@ -5751,6 +5751,54 @@ describe("SpreadsheetEngine document commands", () => {
     expect(engine.getState().sheets[sheetId].filteredRows).toEqual({});
   });
 
+  it("stores table filters on table metadata and applies them to row visibility", () => {
+    engine.setCellInput(sheetId, 0, 0, "Status");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Open");
+    engine.setCellInput(sheetId, 1, 1, "12");
+    engine.setCellInput(sheetId, 2, 0, "Closed");
+    engine.setCellInput(sheetId, 2, 1, "8");
+    engine.setCellInput(sheetId, 3, 0, "Open");
+    engine.setCellInput(sheetId, 3, 1, "15");
+
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 3, col: 1 },
+    });
+    expect(table).not.toBeNull();
+    const target = { kind: "table" as const, sheetId, tableId: table!.id };
+
+    expect(engine.setFilterTargetColumnCriterion(
+      target,
+      0,
+      { type: "equals", value: "Open" },
+    )).toBe(true);
+    expect(engine.getTable(table!.id)?.filter?.criteria[0]).toEqual({
+      type: "equals",
+      value: "Open",
+    });
+    expect(engine.getState().sheets[sheetId].filters).toBeUndefined();
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true });
+    expect(engine.clearRangeFilters(sheetId)).toBe(false);
+
+    expect(engine.setFilterTargetColumnCriterion(
+      target,
+      1,
+      { type: "greaterThan", value: 12 },
+    )).toBe(true);
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 1: true, 2: true });
+
+    expect(engine.clearFilterTargetColumnCriterion(target, 0)).toBe(true);
+    expect(engine.getTable(table!.id)?.filter?.criteria).toEqual({
+      1: { type: "greaterThan", value: 12 },
+    });
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 1: true, 2: true });
+
+    expect(engine.clearFilterTarget(target)).toBe(true);
+    expect(engine.getTable(table!.id)?.filter).toBeUndefined();
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({});
+  });
+
   it("evaluates date-specific range filter criteria by calendar day", () => {
     const jan1 = buildDateSerial(2024, 1, 1);
     const jan2 = buildDateSerial(2024, 1, 2);

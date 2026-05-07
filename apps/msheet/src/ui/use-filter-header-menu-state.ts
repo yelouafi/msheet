@@ -6,26 +6,20 @@ import {
 } from "./filter-header-overlay-columns";
 import type { FilterHeaderMenuState } from "./filter-header-overlay-model-derived";
 
-type FilterHeaderBounds = FilterHeaderModel["bounds"];
-type FilterHeaderTarget = FilterHeaderModel["target"];
-
 export function useFilterHeaderMenuState() {
   const [menu, setMenu] = useState<FilterHeaderMenuState | null>(null);
 
-  const syncMenuToFilterBounds = useCallback((
-    filterBounds: FilterHeaderBounds | null,
-    filterTarget: FilterHeaderTarget | null,
-  ) => {
+  const syncMenuToFilterBounds = useCallback((filterModels: FilterHeaderModel[]) => {
     setMenu((current) => {
-      if (!filterBounds || !filterTarget) return null;
+      if (!current) return null;
+      const currentTargetKey = getFilterHeaderTargetKey(current.target);
+      const currentModel = filterModels.find((model) =>
+        getFilterHeaderTargetKey(model.target) === currentTargetKey
+      );
+      if (!currentModel) return null;
       if (
-        current
-        && (
-          getFilterHeaderTargetKey(current.target) !== getFilterHeaderTargetKey(filterTarget)
-          ||
-          current.col < filterBounds.topLeft.col
-          || current.col > filterBounds.bottomRight.col
-        )
+        current.col < currentModel.bounds.topLeft.col
+        || current.col > currentModel.bounds.bottomRight.col
       ) {
         return null;
       }

@@ -4,6 +4,7 @@ import { numberBackend } from "../numeric";
 import type { CellData, CellValue, Worksheet, WorksheetFilter } from "../types";
 import {
   cloneWorksheetFilter,
+  createWorksheetTableFilterRegion,
   createWorksheetRangeFilterRegion,
   criterionForCell,
   evaluateWorksheetFilter,
@@ -85,6 +86,35 @@ describe("worksheet filters", () => {
     expect(regionRegion).not.toBeNull();
     expect(evaluateWorksheetFilterRegions(sheet, [statusRegion!, regionRegion!])).toEqual({
       1: true,
+      2: true,
+    });
+  });
+
+  it("evaluates table-owned filter regions", () => {
+    const sheet = worksheet({
+      [cellKey(0, 0)]: cell("Status"),
+      [cellKey(1, 0)]: cell("Open"),
+      [cellKey(2, 0)]: cell("Closed"),
+      [cellKey(3, 0)]: cell("Open"),
+    });
+    const tableRegion = createWorksheetTableFilterRegion({
+      id: "table_1",
+      name: "Table1",
+      sheetId: sheet.id,
+      range: { start: { row: 0, col: 0 }, end: { row: 3, col: 0 } },
+      hasHeaders: true,
+      columns: [{ id: "column_1", name: "Status", index: 0 }],
+      filter: {
+        criteria: { 0: { type: "equals", value: "Open" } },
+      },
+    });
+
+    expect(tableRegion.target).toEqual({
+      kind: "table",
+      sheetId: sheet.id,
+      tableId: "table_1",
+    });
+    expect(evaluateWorksheetFilterRegions(sheet, [tableRegion])).toEqual({
       2: true,
     });
   });

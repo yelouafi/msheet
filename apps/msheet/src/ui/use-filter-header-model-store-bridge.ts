@@ -12,6 +12,7 @@ export function useFilterHeaderModelStoreBridge() {
       activeSheetId: state.activeSheetId,
       cells: sheet?.cells ?? {},
       filters: sheet?.filters ?? null,
+      tables: Object.values(state.tables).filter((table) => table.sheetId === state.activeSheetId),
     });
   });
   const filterMenuDataKey = useSpreadsheetStore((state) => {
@@ -21,6 +22,7 @@ export function useFilterHeaderModelStoreBridge() {
       cells: sheet?.cells ?? {},
       filterRange: sheet?.filters?.range ?? null,
       filterSort: sheet?.filters?.sort ?? null,
+      tables: Object.values(state.tables).filter((table) => table.sheetId === state.activeSheetId),
     });
   });
   const filterMenuSettingsKey = useSpreadsheetStore((s) => [
@@ -36,6 +38,18 @@ export function useFilterHeaderModelStoreBridge() {
     resolveDisplayText: FilterCellDisplayResolver,
   ) => (
     useSpreadsheetStore.getState().getFilterHeaderModel(
+      visibleColStart,
+      visibleColEnd,
+      resolveDisplayText,
+    )
+  ), []);
+
+  const getFilterHeaderModels = useCallback((
+    visibleColStart: number,
+    visibleColEnd: number,
+    resolveDisplayText: FilterCellDisplayResolver,
+  ) => (
+    useSpreadsheetStore.getState().getFilterHeaderModels(
       visibleColStart,
       visibleColEnd,
       resolveDisplayText,
@@ -62,11 +76,13 @@ export function useFilterHeaderModelStoreBridge() {
     filterMenuSettingsKey,
     getFilterHeaderMenuModel,
     getFilterHeaderModel,
+    getFilterHeaderModels,
   }), [
     filterHeaderRenderKey,
     filterMenuDataKey,
     filterMenuSettingsKey,
     getFilterHeaderMenuModel,
     getFilterHeaderModel,
+    getFilterHeaderModels,
   ]);
 }

@@ -2073,6 +2073,58 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(container).getByRole("button", { name: "Create table" })).toBeTruthy();
   });
 
+  it("filters a table from its header dropdown without creating a sheet range filter", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Status");
+      store.setCellInput(0, 1, "Amount");
+      store.setCellInput(1, 0, "Open");
+      store.setCellInput(1, 1, "10");
+      store.setCellInput(2, 0, "Closed");
+      store.setCellInput(2, 1, "20");
+      store.setCellInput(3, 0, "Open");
+      store.setCellInput(3, 1, "30");
+      expect(store.createTableFromReference("A1:B4", true).ok).toBe(true);
+    });
+
+    let tableId = "";
+    await waitFor(() => {
+      const table = Object.values(useSpreadsheetStore.getState().tables)[0];
+      expect(table).toBeTruthy();
+      tableId = table!.id;
+      const trigger = within(container).getByTestId("filter-header-button-0");
+      expect(trigger.getAttribute("data-filter-target")).toBe(
+        `table:${useSpreadsheetStore.getState().activeSheetId}:${tableId}`,
+      );
+    });
+
+    await user.click(within(container).getByTestId("filter-header-button-0"));
+    const filterDialog = within(document.body).getByRole("dialog", { name: "Filter Status" });
+    await user.click(within(filterDialog).getByRole("checkbox", { name: /Closed/ }));
+
+    await waitFor(() => {
+      const state = useSpreadsheetStore.getState();
+      const table = state.tables[tableId];
+      expect(table?.filter?.criteria[0]).toEqual({
+        type: "equals",
+        value: "Open",
+      });
+      expect(state.getActiveSheet().filters).toBeUndefined();
+      expect(state.getActiveSheet().filteredRows).toEqual({ 2: true });
+      expect(state.canClearRangeFilters()).toBe(false);
+    });
+
+    await user.click(within(filterDialog).getByRole("button", { name: "Clear Filter" }));
+    await waitFor(() => {
+      const state = useSpreadsheetStore.getState();
+      expect(state.tables[tableId]?.filter).toBeUndefined();
+      expect(state.getActiveSheet().filteredRows).toEqual({});
+    });
+  });
+
   it("supports Go To Special current region and last cell", async () => {
     const { container } = render(<Spreadsheet />);
 

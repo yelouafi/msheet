@@ -231,6 +231,11 @@ export interface SpreadsheetStore {
     visibleColEnd: number,
     resolveDisplayText: FilterCellDisplayResolver,
   ) => FilterHeaderModel | null;
+  getFilterHeaderModels: (
+    visibleColStart: number,
+    visibleColEnd: number,
+    resolveDisplayText: FilterCellDisplayResolver,
+  ) => FilterHeaderModel[];
   getFilterHeaderMenuModel: (
     target: WorksheetFilterTarget,
     col: number,

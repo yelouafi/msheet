@@ -32,7 +32,7 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
     toggleMenuForColumn,
   } = useFilterHeaderMenuState();
   const {
-    filterHeaderModel,
+    filterHeaderModels,
     menuModel,
     filterMenuActions,
   } = useFilterHeaderOverlayModel({
@@ -42,23 +42,21 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
     blanksLabel,
     menu,
   });
-  const filterBounds = filterHeaderModel?.bounds ?? null;
-  const filterTarget = filterHeaderModel?.target ?? null;
   const activeMenuTargetKey = menu ? getFilterHeaderTargetKey(menu.target) : null;
 
   useEffect(() => {
-    syncMenuToFilterBounds(filterBounds, filterTarget);
-  }, [filterBounds, filterTarget, syncMenuToFilterBounds]);
+    syncMenuToFilterBounds(filterHeaderModels);
+  }, [filterHeaderModels, syncMenuToFilterBounds]);
 
   const filterColumns = useMemo(() => {
-    return getFilterHeaderOverlayColumns(filterHeaderModel, layout);
-  }, [filterHeaderModel, layout]);
+    return getFilterHeaderOverlayColumns(filterHeaderModels, layout);
+  }, [filterHeaderModels, layout]);
 
   const getColumnButtonLabel = useCallback((headerLabel: string) => (
     t("filterMenu.columnButton", { label: headerLabel })
   ), [t]);
 
-  if (!filterHeaderModel) {
+  if (filterHeaderModels.length === 0) {
     return null;
   }
 

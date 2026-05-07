@@ -158,6 +158,7 @@ import {
 import {
   buildFilterHeaderMenuModelForRegion,
   buildFilterHeaderMenuModel,
+  buildFilterHeaderModels,
   buildFilterHeaderModel,
 } from "./filter-header-model";
 import * as clipboardActions from "./clipboard-actions";
@@ -3042,6 +3043,21 @@ export class SpreadsheetSession {
       visibleColStart,
       visibleColEnd,
       resolveDisplayText,
+      this.engine.getTables(),
+    );
+  }
+
+  getFilterHeaderModels(
+    visibleColStart: number,
+    visibleColEnd: number,
+    resolveDisplayText: FilterCellDisplayResolver,
+  ): FilterHeaderModel[] {
+    return buildFilterHeaderModels(
+      this.engine.getSheet(this.state.activeSheetId),
+      visibleColStart,
+      visibleColEnd,
+      resolveDisplayText,
+      this.engine.getTables(),
     );
   }
 
@@ -3055,6 +3071,7 @@ export class SpreadsheetSession {
       col,
       resolveDisplayText,
       blanksLabel,
+      this.engine.getTables(),
     );
   }
 
@@ -3066,6 +3083,7 @@ export class SpreadsheetSession {
   ): FilterHeaderMenuModel | null {
     return buildFilterHeaderMenuModelForRegion(
       this.engine.getSheet(target.sheetId),
+      this.engine.getTables(),
       target,
       col,
       resolveDisplayText,

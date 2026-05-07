@@ -1,6 +1,10 @@
 import { normalizeBounds, type RectBounds } from "./bounds";
 import { letterToCol } from "./cell-address";
 import type { CellCoord, SpreadsheetTable, SpreadsheetTableColumn } from "./types";
+import {
+  cloneFilterCriterion,
+  cloneWorksheetFilterSort,
+} from "./worksheet-filters";
 
 const TABLE_NAME_RE = /^[\p{L}_\\][\p{L}\p{N}_.]*$/u;
 const A1_CELL_REF_RE = /^\$?[A-Z]+\$?\d+$/i;
@@ -98,6 +102,19 @@ export function cloneSpreadsheetTables(
         ...(table.range.sheet ? { sheet: table.range.sheet } : {}),
       },
       columns: table.columns.map((column) => ({ ...column })),
+      ...(table.filter
+        ? {
+            filter: {
+              criteria: Object.fromEntries(
+                Object.entries(table.filter.criteria).map(([col, criterion]) => [
+                  col,
+                  cloneFilterCriterion(criterion),
+                ]),
+              ),
+              sort: cloneWorksheetFilterSort(table.filter.sort),
+            },
+          }
+        : {}),
     };
   }
   return result;

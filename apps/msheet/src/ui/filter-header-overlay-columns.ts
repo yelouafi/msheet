@@ -26,30 +26,30 @@ export interface FilterHeaderButtonLayout {
 }
 
 export function getFilterHeaderOverlayColumns(
-  filterHeaderModel: FilterHeaderModel | null,
+  filterHeaderModels: readonly FilterHeaderModel[],
   layout: GridLayoutMetrics,
 ): FilterHeaderOverlayColumn[] {
-  if (!filterHeaderModel) return [];
+  return filterHeaderModels.flatMap((filterHeaderModel) =>
+    filterHeaderModel.columns.flatMap((column): FilterHeaderOverlayColumn[] => {
+      const rect = getCellLayoutRect(layout, {
+        row: filterHeaderModel.bounds.topLeft.row,
+        col: column.col,
+      });
+      if (!rect || rect.width <= 0 || rect.height <= 0) return [];
 
-  return filterHeaderModel.columns.flatMap((column): FilterHeaderOverlayColumn[] => {
-    const rect = getCellLayoutRect(layout, {
-      row: filterHeaderModel.bounds.topLeft.row,
-      col: column.col,
-    });
-    if (!rect || rect.width <= 0 || rect.height <= 0) return [];
-
-    return [{
-      target: filterHeaderModel.target,
-      targetKey: getFilterHeaderTargetKey(filterHeaderModel.target),
-      col: column.col,
-      left: rect.left,
-      top: rect.top,
-      width: rect.width,
-      height: rect.height,
-      headerLabel: column.headerLabel,
-      filtered: column.filtered,
-    }];
-  });
+      return [{
+        target: filterHeaderModel.target,
+        targetKey: getFilterHeaderTargetKey(filterHeaderModel.target),
+        col: column.col,
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height,
+        headerLabel: column.headerLabel,
+        filtered: column.filtered,
+      }];
+    })
+  );
 }
 
 export function getFilterHeaderTargetKey(target: WorksheetFilterTarget): string {

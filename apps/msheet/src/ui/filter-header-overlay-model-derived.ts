@@ -20,11 +20,11 @@ interface FilterHeaderModelInput {
   colEnd: number;
   colStart: number;
   resolveDisplayText: FilterCellDisplayResolver;
-  getFilterHeaderModel: (
+  getFilterHeaderModels: (
     visibleColStart: number,
     visibleColEnd: number,
     resolveDisplayText: FilterCellDisplayResolver,
-  ) => FilterHeaderModel | null;
+  ) => FilterHeaderModel[];
 }
 
 interface FilterHeaderMenuModelInput {
@@ -82,9 +82,9 @@ export function getFilterHeaderOverlayHeaderModel({
   colEnd,
   colStart,
   resolveDisplayText,
-  getFilterHeaderModel,
-}: FilterHeaderModelInput): FilterHeaderModel | null {
-  return getFilterHeaderModel(
+  getFilterHeaderModels,
+}: FilterHeaderModelInput): FilterHeaderModel[] {
+  return getFilterHeaderModels(
     colStart,
     colEnd,
     resolveDisplayText,

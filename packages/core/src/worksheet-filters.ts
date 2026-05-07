@@ -3,6 +3,7 @@ import { isError } from "./errors";
 import type {
   CellData,
   CellValue,
+  SpreadsheetTable,
   Worksheet,
   WorksheetColorTarget,
   WorksheetFilter,
@@ -59,6 +60,14 @@ export function createWorksheetRangeFilterTarget(sheetId: string): WorksheetFilt
   return { kind: "range", sheetId };
 }
 
+export function createWorksheetTableFilterTarget(table: Pick<SpreadsheetTable, "id" | "sheetId">): WorksheetFilterTarget {
+  return {
+    kind: "table",
+    sheetId: table.sheetId,
+    tableId: table.id,
+  };
+}
+
 export function getWorksheetFilterTargetKey(target: WorksheetFilterTarget): string {
   return target.kind === "range"
     ? `range:${target.sheetId}`
@@ -88,9 +97,41 @@ export function createWorksheetRangeFilterRegion(
     : null;
 }
 
-export function getWorksheetFilterRegionsForSheet(sheet: Worksheet | undefined): WorksheetFilterRegion[] {
+export function createWorksheetTableFilterRegion(
+  table: SpreadsheetTable,
+): WorksheetFilterRegion {
+  return {
+    target: createWorksheetTableFilterTarget(table),
+    filter: {
+      range: {
+        start: { ...table.range.start },
+        end: { ...table.range.end },
+        sheet: table.range.sheet,
+      },
+      criteria: Object.fromEntries(
+        Object.entries(table.filter?.criteria ?? {}).map(([col, criterion]) => [
+          col,
+          cloneFilterCriterion(criterion),
+        ]),
+      ) as Record<number, WorksheetFilterCriterion>,
+      sort: cloneWorksheetFilterSort(table.filter?.sort),
+    },
+  };
+}
+
+export function getWorksheetFilterRegionsForSheet(
+  sheet: Worksheet | undefined,
+  tables: Record<string, SpreadsheetTable> | undefined = undefined,
+): WorksheetFilterRegion[] {
   const region = sheet ? createWorksheetRangeFilterRegion(sheet.id, sheet.filters) : null;
-  return region ? [region] : [];
+  if (!sheet) return [];
+
+  return [
+    ...(region ? [region] : []),
+    ...Object.values(tables ?? {})
+      .filter((table) => table.sheetId === sheet.id)
+      .map(createWorksheetTableFilterRegion),
+  ];
 }
 
 export function cloneWorksheetFilterSort(

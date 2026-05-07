@@ -897,6 +897,59 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       .toBe("number");
   });
 
+  it("serves table filter header models and targets table criteria", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Status");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Open");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 2, 0, "Closed");
+    engine.setCellInput(sheetId, 2, 1, "20");
+    engine.setCellInput(sheetId, 3, 0, "Open");
+    engine.setCellInput(sheetId, 3, 1, "30");
+
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 3, col: 1 },
+    });
+    expect(table).not.toBeNull();
+
+    const resolveDisplayText = (cell: CellData | undefined) => cell?.input ?? "";
+    const [model] = session.getFilterHeaderModels(0, 1, resolveDisplayText);
+    expect(model).toMatchObject({
+      target: { kind: "table", sheetId, tableId: table!.id },
+      bounds: {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 3, col: 1 },
+      },
+      columns: [
+        { col: 0, headerLabel: "Status", filtered: false },
+        { col: 1, headerLabel: "Amount", filtered: false },
+      ],
+    });
+
+    expect(session.setFilterTargetColumnCriterion(
+      model!.target,
+      0,
+      { type: "equals", value: "Open" },
+    )).toBe(true);
+    expect(engine.getTable(table!.id)?.filter?.criteria[0]).toEqual({
+      type: "equals",
+      value: "Open",
+    });
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true });
+    expect(session.canClearRangeFilters()).toBe(false);
+
+    const menuModel = session.getFilterTargetHeaderMenuModel(
+      model!.target,
+      0,
+      resolveDisplayText,
+      "(Blanks)",
+    );
+    expect(menuModel?.target).toEqual(model!.target);
+    expect(menuModel?.activeCriterion).toEqual({ type: "equals", value: "Open" });
+  });
+
   it("builds worksheet filter menu drafts and criteria through session", () => {
     ({ engine, session } = createHarness("fr-FR", "dmy", ",", "."));
     const sheetId = activeSheetId(session);

@@ -3,6 +3,7 @@ import { cellKey, colToLetter } from "@msheet/core/cell-address";
 import { isNumericValue } from "@msheet/core/numeric";
 import type {
   CellData,
+  SpreadsheetTable,
   Worksheet,
   WorksheetFilterCriterion,
   WorksheetFilterRegion,
@@ -198,8 +199,9 @@ export function buildFilterHeaderModel(
   visibleColStart: number,
   visibleColEnd: number,
   resolveDisplayText: FilterCellDisplayResolver,
+  tables: Record<string, SpreadsheetTable> | undefined = undefined,
 ): FilterHeaderModel | null {
-  const region = getWorksheetFilterRegionsForSheet(sheet)[0];
+  const region = getWorksheetFilterRegionsForSheet(sheet, tables)[0];
   return region
     ? buildFilterHeaderModelForRegion(
         sheet,
@@ -209,6 +211,24 @@ export function buildFilterHeaderModel(
         resolveDisplayText,
       )
     : null;
+}
+
+export function buildFilterHeaderModels(
+  sheet: Worksheet | undefined,
+  visibleColStart: number,
+  visibleColEnd: number,
+  resolveDisplayText: FilterCellDisplayResolver,
+  tables: Record<string, SpreadsheetTable> | undefined = undefined,
+): FilterHeaderModel[] {
+  return getWorksheetFilterRegionsForSheet(sheet, tables)
+    .map((region) => buildFilterHeaderModelForRegion(
+      sheet,
+      region,
+      visibleColStart,
+      visibleColEnd,
+      resolveDisplayText,
+    ))
+    .filter((model): model is FilterHeaderModel => model !== null);
 }
 
 export function buildFilterHeaderModelForRegion(
@@ -246,11 +266,13 @@ export function buildFilterHeaderMenuModel(
   col: number,
   resolveDisplayText: FilterCellDisplayResolver,
   blanksLabel = "Blanks",
+  tables: Record<string, SpreadsheetTable> | undefined = undefined,
 ): FilterHeaderMenuModel | null {
-  const region = getWorksheetFilterRegionsForSheet(sheet)[0];
+  const region = getWorksheetFilterRegionsForSheet(sheet, tables)[0];
   return region
     ? buildFilterHeaderMenuModelForRegion(
         sheet,
+        tables,
         region.target,
         col,
         resolveDisplayText,
@@ -261,12 +283,13 @@ export function buildFilterHeaderMenuModel(
 
 export function buildFilterHeaderMenuModelForRegion(
   sheet: Worksheet | undefined,
+  tables: Record<string, SpreadsheetTable> | undefined,
   target: WorksheetFilterTarget,
   col: number,
   resolveDisplayText: FilterCellDisplayResolver,
   blanksLabel = "Blanks",
 ): FilterHeaderMenuModel | null {
-  const region = getWorksheetFilterRegionsForSheet(sheet)
+  const region = getWorksheetFilterRegionsForSheet(sheet, tables)
     .find((candidate) => worksheetFilterTargetsEqual(candidate.target, target));
   if (!sheet || !region) return null;
 
