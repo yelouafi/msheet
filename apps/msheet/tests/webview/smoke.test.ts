@@ -409,6 +409,71 @@ async function submitGoToSpecialKind(view: Bun.WebView, kind: string): Promise<v
     })()`);
 }
 
+async function submitGoToSpecialKindWithValueTypes(
+  view: Bun.WebView,
+  kind: string,
+  valueTypes: string[],
+): Promise<void> {
+  await openGoToSpecialDialog(view);
+  await waitForExpression(
+    view,
+    `(() => {
+      const input = document.querySelector('#go-to-special-${kind}');
+      return String(input instanceof HTMLInputElement && !input.disabled);
+    })()`,
+    "true",
+  );
+  await view.click(`#go-to-special-${kind}`);
+  await waitForExpression(
+    view,
+    `String(!!document.querySelector('#go-to-special-${kind}-numbers'))`,
+    "true",
+  );
+  await view.evaluate(`(() => {
+      const wanted = new Set(${JSON.stringify(valueTypes)});
+      const valueTypes = ['numbers', 'text', 'logicals', 'errors'];
+      for (const valueType of valueTypes) {
+        const input = document.querySelector(\`#go-to-special-${kind}-\${valueType}\`);
+        if (!(input instanceof HTMLInputElement)) {
+          throw new Error('Missing Go To Special value type: ' + valueType);
+        }
+
+        const shouldBeChecked = wanted.has(valueType);
+        if (input.checked !== shouldBeChecked) {
+          input.click();
+        }
+      }
+
+      const dialog = document.querySelector('form[aria-label="Go To Special"]');
+      if (!(dialog instanceof HTMLFormElement)) {
+        throw new Error('Missing Go To Special dialog');
+      }
+
+      const button = Array.from(dialog.querySelectorAll('button'))
+        .find((candidate) => candidate.textContent?.trim() === 'OK');
+      if (!(button instanceof HTMLButtonElement)) {
+        throw new Error('Missing Go To Special OK button');
+      }
+      if (button.disabled) {
+        throw new Error('Go To Special OK button should be enabled');
+      }
+
+      button.click();
+    })()`);
+}
+
+async function waitForGoToError(view: Bun.WebView, message: string): Promise<void> {
+  await waitForExpression(
+    view,
+    `(() => {
+      const dialog = document.querySelector('form[aria-label="Go To"]');
+      const error = dialog?.querySelector('p');
+      return error?.textContent?.trim() ?? '';
+    })()`,
+    message,
+  );
+}
+
 async function rightClickCell(view: Bun.WebView, row: number, col: number): Promise<void> {
   await view.evaluate(`(() => {
       const grid = document.querySelector('[data-testid="grid-surface"]');
@@ -837,6 +902,109 @@ test("navigates references and named ranges from Go To in a real browser", async
   }
 }, 20_000);
 
+test("shows Go To errors without moving the current selection in a real browser", async () => {
+  await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  const initialSelection = {
+    activeCell: { row: 1, col: 1 },
+    ranges: [
+      { start: { row: 1, col: 1 }, end: { row: 2, col: 2 } },
+    ],
+  };
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await setCellInputFromStore(view, 0, 0, "10");
+    await setSelection(view, 1, 1, 2, 2);
+
+    await submitGoToTarget(view, "A999999");
+    await waitForGoToError(view, "That reference is not valid for this workbook.");
+    await waitForSelection(view, initialSelection);
+    await waitForExpression(
+      view,
+      `(() => {
+        const input = document.querySelector('form[aria-label="Go To"] input');
+        return String(input instanceof HTMLInputElement && input.getAttribute('aria-invalid') === 'true');
+      })()`,
+      "true",
+    );
+
+    await submitGoToTarget(view, "MissingName");
+    await waitForGoToError(view, "No matching reference or named range.");
+    await waitForSelection(view, initialSelection);
+
+    await submitGoToSpecialKind(view, "formulas");
+    await waitForGoToError(view, "No matching cells found.");
+    await waitForSelection(view, initialSelection);
+
+    await clearSpreadsheetStorage(view);
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-go-to-errors-failure");
+    throw new Error(
+      `Bun WebView Go To error UX test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
+test("keeps unsupported Go To Special entries disabled in a real browser", async () => {
+  await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await openGoToSpecialDialog(view);
+    await waitForExpression(
+      view,
+      `(() => {
+        const disabled = [
+          'comments',
+          'precedents',
+          'dependents',
+          'objects',
+          'currentArray',
+          'conditionalFormats',
+          'rowDifferences',
+          'dataValidation',
+          'columnDifferences',
+        ].every((kind) => {
+          const input = document.querySelector(\`#go-to-special-\${kind}\`);
+          return input instanceof HTMLInputElement && input.disabled;
+        });
+        const enabled = [
+          'constants',
+          'formulas',
+          'lastCell',
+          'blanks',
+          'visibleCellsOnly',
+          'currentRegion',
+        ].every((kind) => {
+          const input = document.querySelector(\`#go-to-special-\${kind}\`);
+          return input instanceof HTMLInputElement && !input.disabled;
+        });
+        return String(disabled && enabled);
+      })()`,
+      "true",
+    );
+    await clearSpreadsheetStorage(view);
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-go-to-special-disabled-failure");
+    throw new Error(
+      `Bun WebView Go To Special disabled entries test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("selects current region and last cell from Go To Special in a real browser", async () => {
   await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
 
@@ -928,6 +1096,50 @@ test("selects blanks, constants, and formulas from Go To Special in a real brows
     const screenshotPath = await captureFailure(view, "webview-go-to-special-predicates-failure");
     throw new Error(
       `Bun WebView Go To Special predicate test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
+test("filters Go To Special constants and formulas by value type in a real browser", async () => {
+  await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await setCellInputFromStore(view, 0, 0, "10");
+    await setCellInputFromStore(view, 0, 1, "text");
+    await setCellInputFromStore(view, 0, 2, "TRUE");
+    await setCellInputFromStore(view, 0, 3, "=A1+5");
+    await setCellInputFromStore(view, 0, 4, "=UNKNOWN()");
+
+    await setSelection(view, 0, 0, 0, 4);
+    await submitGoToSpecialKindWithValueTypes(view, "constants", ["text"]);
+    await waitForSelection(view, {
+      activeCell: { row: 0, col: 1 },
+      ranges: [
+        { start: { row: 0, col: 1 }, end: { row: 0, col: 1 } },
+      ],
+    });
+
+    await setSelection(view, 0, 0, 0, 4);
+    await submitGoToSpecialKindWithValueTypes(view, "formulas", ["errors"]);
+    await waitForSelection(view, {
+      activeCell: { row: 0, col: 4 },
+      ranges: [
+        { start: { row: 0, col: 4 }, end: { row: 0, col: 4 } },
+      ],
+    });
+
+    await clearSpreadsheetStorage(view);
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-go-to-special-value-types-failure");
+    throw new Error(
+      `Bun WebView Go To Special value type test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
     );
   }
 }, 20_000);
