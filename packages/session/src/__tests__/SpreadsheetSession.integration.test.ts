@@ -299,6 +299,8 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
 
     session.setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
 
+    expect(session.getCreateTableRangeLabel()).toBe("=$A$1:$B$3");
+
     const table = session.createTableFromSelection({ name: "SalesData" });
 
     expect(table).toMatchObject({
@@ -346,6 +348,8 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 0, 3, "Separate");
     session.setActiveCell({ row: 1, col: 1 });
 
+    expect(session.getCreateTableRangeLabel()).toBe("=$A$1:$B$2");
+
     const table = session.createTableFromSelection();
 
     expect(table).toMatchObject({
@@ -362,6 +366,35 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
         start: { row: 0, col: 0 },
         end: { row: 1, col: 1 },
       }],
+    });
+  });
+
+  it("creates tables from typed references", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Qty");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "3");
+
+    const result = session.createTableFromReference("=$A$1:$B$2", { hasHeaders: false });
+
+    expect(result).toMatchObject({
+      ok: true,
+      table: {
+        range: {
+          start: { row: 0, col: 0 },
+          end: { row: 1, col: 1 },
+        },
+        hasHeaders: false,
+        columns: [
+          { name: "Column1", index: 0 },
+          { name: "Column2", index: 1 },
+        ],
+      },
+    });
+    expect(session.getState().selection).toMatchObject({
+      activeCell: { row: 0, col: 0 },
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 1 } }],
     });
   });
 

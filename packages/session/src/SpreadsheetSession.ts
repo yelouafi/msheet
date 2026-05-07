@@ -12,7 +12,7 @@ import {
   type ConditionalFormatEvaluationCache,
   type ConditionalFormatEvaluationOptions,
 } from "@msheet/conditional-formatting";
-import { cellKey, coordToLabel } from "@msheet/core/cell-address";
+import { cellKey, colToLetter, coordToLabel } from "@msheet/core/cell-address";
 import { createSelection, getSelectionBounds, iterateSelection } from "@msheet/core/selection";
 import { findNamedRangeForBounds } from "@msheet/core/named-ranges";
 import type {
@@ -34,6 +34,7 @@ import type {
 import type {
   CellWrite,
   CreateSpreadsheetTableOptions,
+  SpreadsheetGoToErrorCode,
   SpreadsheetGoToResult,
   SpreadsheetGoToTarget,
   SpreadsheetSpecialCellOptions,
@@ -170,6 +171,20 @@ export type SpreadsheetGoToSpecialKind =
 
 export type SpreadsheetGoToSpecialOptions = SpreadsheetSpecialCellOptions;
 
+export type SpreadsheetCreateTableErrorCode =
+  | SpreadsheetGoToErrorCode
+  | "invalidTableRange";
+
+export type SpreadsheetCreateTableResult =
+  | {
+      ok: true;
+      table: SpreadsheetTable;
+    }
+  | {
+      ok: false;
+      code: SpreadsheetCreateTableErrorCode;
+    };
+
 const GO_TO_SPECIAL_CELL_LABELS: Record<SpreadsheetSpecialCellKind, string> = {
   blanks: "Blanks",
   constants: "Constants",
@@ -186,6 +201,21 @@ function isSpecialCellPredicateKind(
     || kind === "formulas"
     || kind === "errors"
   );
+}
+
+function stripFormulaPrefix(input: string): string {
+  return input.trim().replace(/^=/, "").trim();
+}
+
+function formatAbsoluteCoordLabel(coord: CellCoord): string {
+  return `$${colToLetter(coord.col)}$${coord.row + 1}`;
+}
+
+function formatAbsoluteRangeLabel(bounds: RectBounds): string {
+  const normalized = normalizeBounds(bounds);
+  const start = formatAbsoluteCoordLabel(normalized.topLeft);
+  const end = formatAbsoluteCoordLabel(normalized.bottomRight);
+  return start === end ? start : `${start}:${end}`;
 }
 
 export type {
@@ -1169,13 +1199,14 @@ export class SpreadsheetSession {
   }
 
   private createTableFromBounds(
+    sheetId: string,
     bounds: RectBounds,
     options: CreateSpreadsheetTableOptions,
   ): SpreadsheetTable | null {
     const tableBounds = normalizeBounds(bounds);
     const table = this.withDocumentHistoryResult(
       () => this.engine.createTableFromRange(
-        this.state.activeSheetId,
+        sheetId,
         tableBounds,
         options,
       ),
@@ -1183,7 +1214,12 @@ export class SpreadsheetSession {
     );
     if (!table) return null;
 
-    this.setSelection(tableBounds.topLeft, tableBounds.bottomRight);
+    this.setSelectionFocus(tableBounds.topLeft, sheetId);
+    this.set({
+      activeSheetId: sheetId,
+      selection: this.buildSelectionState(tableBounds.topLeft, tableBounds.bottomRight, sheetId),
+      ...this.resetEditingState(sheetId),
+    });
     return table;
   }
 
@@ -2115,7 +2151,7 @@ export class SpreadsheetSession {
       : selectionBounds;
     if (!bounds) return null;
 
-    return this.createTableFromBounds(bounds, options);
+    return this.createTableFromBounds(this.state.activeSheetId, bounds, options);
   }
 
   /**
@@ -2130,7 +2166,51 @@ export class SpreadsheetSession {
     );
     if (!bounds) return null;
 
-    return this.createTableFromBounds(bounds, options);
+    return this.createTableFromBounds(this.state.activeSheetId, bounds, options);
+  }
+
+  /**
+   * Returns the Excel-style absolute reference used to prefill Create Table.
+   */
+  getCreateTableRangeLabel(): string {
+    const selectionBounds = this.state.selection.ranges.length === 1
+      ? normalizeBounds(getSelectionBounds(this.state.selection))
+      : null;
+    const bounds = selectionBounds && isSingleCellBounds(selectionBounds)
+      ? this.engine.getCurrentRegion(this.state.activeSheetId, this.state.selection.activeCell)
+      : selectionBounds;
+    const fallback = {
+      topLeft: { ...this.state.selection.activeCell },
+      bottomRight: { ...this.state.selection.activeCell },
+    };
+
+    return `=${formatAbsoluteRangeLabel(bounds ?? fallback)}`;
+  }
+
+  /**
+   * Creates a document table from a user-entered reference such as =$A$1:$C$8.
+   */
+  createTableFromReference(
+    input: string,
+    options: CreateSpreadsheetTableOptions = {},
+  ): SpreadsheetCreateTableResult {
+    const target = this.engine.resolveGoToTarget(
+      stripFormulaPrefix(input),
+      this.state.activeSheetId,
+    );
+    if (!target.ok) return target;
+    if (target.target.kind === "special") {
+      return { ok: false, code: "invalidReference" };
+    }
+
+    const table = this.createTableFromBounds(
+      target.target.sheetId,
+      normalizeBounds(target.target.range),
+      options,
+    );
+    if (!table) return { ok: false, code: "invalidTableRange" };
+
+    return { ok: true, table };
   }
 
   /**

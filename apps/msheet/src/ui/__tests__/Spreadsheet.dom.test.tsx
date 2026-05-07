@@ -2016,6 +2016,50 @@ describe("Spreadsheet DOM interactions", () => {
     expect(useSpreadsheetStore.getState().recentGoToTargets).toEqual(["D5"]);
   });
 
+  it("creates a table from the compact Create Table dialog", async () => {
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Product");
+      store.setCellInput(0, 1, "Qty");
+      store.setCellInput(1, 0, "Tea");
+      store.setCellInput(1, 1, "3");
+      store.setActiveCell({ row: 1, col: 1 });
+    });
+
+    fireEvent.keyDown(document, { key: "t", ctrlKey: true });
+
+    const dialog = within(document.body).getByRole("dialog", { name: "Create Table" });
+    const input = within(dialog).getByTestId("create-table-range-input") as HTMLInputElement;
+    expect(input.value).toBe("=$A$1:$B$2");
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+    await waitFor(() => {
+      expect(Object.values(useSpreadsheetStore.getState().tables)).toHaveLength(1);
+    });
+    const table = Object.values(useSpreadsheetStore.getState().tables)[0];
+    expect(table).toMatchObject({
+      name: "Table1",
+      hasHeaders: true,
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 1, col: 1 },
+      },
+      columns: [
+        { name: "Product", index: 0 },
+        { name: "Qty", index: 1 },
+      ],
+    });
+    expect(useSpreadsheetStore.getState().selection).toMatchObject({
+      activeCell: { row: 0, col: 0 },
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 1 } }],
+    });
+    expect(within(document.body).queryByRole("dialog", { name: "Create Table" })).toBeNull();
+    expect(within(container).getByRole("button", { name: "Create table" })).toBeTruthy();
+  });
+
   it("supports Go To Special current region and last cell", async () => {
     const { container } = render(<Spreadsheet />);
 

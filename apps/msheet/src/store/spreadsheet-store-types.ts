@@ -22,10 +22,12 @@ import type {
   SelectionState,
   SessionState,
   SpreadsheetClipboardPayload,
+  SpreadsheetCreateTableResult,
   SpreadsheetGoToResult,
   SpreadsheetGoToSpecialKind,
   SpreadsheetGoToSpecialOptions,
   SpreadsheetPasteSpecialMode,
+  SpreadsheetTable,
   Worksheet,
   WorksheetColorTarget,
   WorksheetFilterCriterion,
@@ -47,6 +49,7 @@ export interface SpreadsheetStore {
   sheets: Record<string, Worksheet>;
   sheetOrder: string[];
   namedRanges: Record<string, NamedRange>;
+  tables: Record<string, SpreadsheetTable>;
   activeSheetId: string;
   config: { rows: number; cols: number };
   locale: string;
@@ -102,6 +105,7 @@ export interface SpreadsheetStore {
   rememberCustomColor: (color: string) => void;
   defineNamedRange: (name: string) => boolean;
   selectNamedRange: (name: string) => boolean;
+  createTableFromReference: (reference: string, hasHeaders: boolean) => SpreadsheetCreateTableResult;
   goTo: (target: string) => SpreadsheetGoToResult;
   goToSpecial: (
     kind: SpreadsheetGoToSpecialKind,
@@ -185,6 +189,7 @@ export interface SpreadsheetStore {
   getSelectionNameBoxLabel: () => string;
   getFormulaArgumentSeparator: () => string;
   getFormulaBarDisplayValue: () => string;
+  getCreateTableRangeLabel: () => string;
   setFormulaAutocompleteIndex: (index: number) => void;
   setFormulaSignatureOptionIndex: (index: number) => void;
   applyFormulaAutocomplete: (index?: number) => boolean;

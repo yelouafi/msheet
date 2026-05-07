@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { GearIcon } from "./icons";
+import { GearIcon, TableCreateIcon } from "./icons";
 import { ClearPicker } from "./toolbar-clear-picker";
 import { FilterToolbarButton } from "./toolbar-filter-button";
 import { MergePicker } from "./toolbar-merge-picker";
@@ -19,6 +19,7 @@ interface ToolbarActionsSectionProps {
   disabled: boolean;
   filter: ToolbarFilterStoreBridge;
   merge: ToolbarMergeStoreBridge;
+  onCreateTable: () => void;
   settings: ToolbarSettingsStoreBridge;
 }
 
@@ -27,6 +28,7 @@ export function ToolbarActionsSection({
   disabled,
   filter,
   merge,
+  onCreateTable,
   settings,
 }: ToolbarActionsSectionProps) {
   const { t } = useUiStrings();
@@ -53,6 +55,13 @@ export function ToolbarActionsSection({
         onCreateFilter={filter.createFilterFromSelection}
         onClearFilters={filter.clearRangeFilters}
       />
+      <ToolButton
+        title={t("toolbar.createTable")}
+        onClick={onCreateTable}
+        disabled={disabled}
+      >
+        <TableCreateIcon />
+      </ToolButton>
       <Separator />
 
       <ClearPicker

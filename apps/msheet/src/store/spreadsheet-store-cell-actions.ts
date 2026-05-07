@@ -9,6 +9,7 @@ type SpreadsheetStoreCellActions = Pick<
   | "rememberCustomColor"
   | "defineNamedRange"
   | "selectNamedRange"
+  | "createTableFromReference"
   | "goTo"
   | "goToSpecial"
   | "clearSelectedCells"
@@ -28,6 +29,7 @@ type SpreadsheetStoreCellActions = Pick<
   | "addSelectionRange"
   | "extendSelection"
   | "autofillSelectionTo"
+  | "getCreateTableRangeLabel"
   | "getActiveSheet"
   | "getCellData"
 >;
@@ -65,6 +67,14 @@ export function createSpreadsheetStoreCellActions(
       interaction.focusGrid();
       hideClipboardOverlay();
       return true;
+    },
+    createTableFromReference: (reference, hasHeaders) => {
+      const result = session.createTableFromReference(reference, { hasHeaders });
+      if (result.ok) {
+        interaction.focusGrid();
+        hideClipboardOverlay();
+      }
+      return result;
     },
     goTo: (target) => {
       const result = session.goTo(target);
@@ -147,6 +157,7 @@ export function createSpreadsheetStoreCellActions(
       session.autofillSelectionTo(coord);
       hideClipboardOverlay();
     },
+    getCreateTableRangeLabel: () => session.getCreateTableRangeLabel(),
     getActiveSheet: () => session.getActiveSheet(),
     getCellData: (sheetId, row, col) => session.getCellData(sheetId, row, col),
   };

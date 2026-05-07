@@ -28,6 +28,8 @@ export {
   type FormulaSignatureHelpResult,
   type FormulaSignatureOption,
   type FormulaSignatureOptionState,
+  type SpreadsheetCreateTableErrorCode,
+  type SpreadsheetCreateTableResult,
   type MergeSelectionMode,
   type SpreadsheetGoToSpecialOptions,
   type SpreadsheetGoToSpecialKind,

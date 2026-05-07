@@ -40,6 +40,8 @@ import {
   IconSettings,
   IconSortAZ,
   IconSortZA,
+  IconTable,
+  IconTablePlus,
   IconTextWrap,
   IconTextWrapDisabled,
   IconTrash,
@@ -153,6 +155,14 @@ export function ShowIcon() {
 
 export function FilterIcon() {
   return <TablerToolbarIcon icon={IconFilter} />;
+}
+
+export function TableCreateIcon() {
+  return <TablerToolbarIcon icon={IconTablePlus} />;
+}
+
+export function RangeSelectIcon() {
+  return <TablerToolbarIcon icon={IconTable} size={16} stroke={1.8} />;
 }
 
 export function ClearFilterIcon() {

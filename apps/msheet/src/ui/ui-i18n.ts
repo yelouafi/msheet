@@ -68,6 +68,16 @@ export type UiMessageKey =
   | "goTo.noCurrentRegion"
   | "goTo.noUsedCell"
   | "goTo.noMatchingCells"
+  | "createTable.dialogLabel"
+  | "createTable.title"
+  | "createTable.rangeQuestion"
+  | "createTable.useCurrentSelection"
+  | "createTable.hasHeaders"
+  | "createTable.ok"
+  | "createTable.cancel"
+  | "createTable.empty"
+  | "createTable.invalidReference"
+  | "createTable.invalidTableRange"
   | "toolbar.undo"
   | "toolbar.redo"
   | "toolbar.copy"
@@ -185,6 +195,7 @@ export type UiMessageKey =
   | "toolbar.clearFormatting"
   | "toolbar.clearAll"
   | "toolbar.clearOptions"
+  | "toolbar.createTable"
   | "toolbar.settings"
   | "conditionalFormat.dialogLabel"
   | "conditionalFormat.title"
@@ -523,6 +534,16 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "goTo.noCurrentRegion": "No current region around the active cell.",
     "goTo.noUsedCell": "This sheet has no used cells.",
     "goTo.noMatchingCells": "No matching cells found.",
+    "createTable.dialogLabel": "Create Table",
+    "createTable.title": "Create Table",
+    "createTable.rangeQuestion": "Where is the data for your table?",
+    "createTable.useCurrentSelection": "Use current selection",
+    "createTable.hasHeaders": "My table has headers",
+    "createTable.ok": "OK",
+    "createTable.cancel": "Cancel",
+    "createTable.empty": "Enter a table range.",
+    "createTable.invalidReference": "Enter a valid range for this workbook.",
+    "createTable.invalidTableRange": "That range cannot be used for a table.",
     "toolbar.undo": "Undo",
     "toolbar.redo": "Redo",
     "toolbar.copy": "Copy",
@@ -640,6 +661,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.clearFormatting": "Clear formatting",
     "toolbar.clearAll": "Clear all",
     "toolbar.clearOptions": "Clear options",
+    "toolbar.createTable": "Create table",
     "toolbar.settings": "Settings",
     "conditionalFormat.dialogLabel": "Conditional formatting rule",
     "conditionalFormat.title": "Conditional formatting",
@@ -975,6 +997,16 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "goTo.noCurrentRegion": "Aucune zone active autour de la cellule active.",
     "goTo.noUsedCell": "Cette feuille ne contient aucune cellule utilisée.",
     "goTo.noMatchingCells": "Aucune cellule correspondante trouvée.",
+    "createTable.dialogLabel": "Créer un tableau",
+    "createTable.title": "Créer un tableau",
+    "createTable.rangeQuestion": "Où se trouvent les données de votre tableau ?",
+    "createTable.useCurrentSelection": "Utiliser la sélection actuelle",
+    "createTable.hasHeaders": "Mon tableau comporte des en-têtes",
+    "createTable.ok": "OK",
+    "createTable.cancel": "Annuler",
+    "createTable.empty": "Saisissez une plage de tableau.",
+    "createTable.invalidReference": "Saisissez une plage valide pour ce classeur.",
+    "createTable.invalidTableRange": "Cette plage ne peut pas être utilisée pour un tableau.",
     "toolbar.undo": "Annuler",
     "toolbar.redo": "Rétablir",
     "toolbar.copy": "Copier",
@@ -1092,6 +1124,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.clearFormatting": "Effacer la mise en forme",
     "toolbar.clearAll": "Tout effacer",
     "toolbar.clearOptions": "Options d'effacement",
+    "toolbar.createTable": "Créer un tableau",
     "toolbar.settings": "Paramètres",
     "conditionalFormat.dialogLabel": "Règle de mise en forme conditionnelle",
     "conditionalFormat.title": "Mise en forme conditionnelle",

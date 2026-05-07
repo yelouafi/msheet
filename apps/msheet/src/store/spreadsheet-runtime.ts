@@ -9,6 +9,7 @@ import {
   type NamedRange,
   type SelectionState,
   type SessionState,
+  type SpreadsheetTable,
   type Worksheet,
 } from "@msheet/session";
 import {
@@ -52,6 +53,7 @@ export interface SpreadsheetRuntimeSnapshot {
   sheets: Record<string, Worksheet>;
   sheetOrder: string[];
   namedRanges: Record<string, NamedRange>;
+  tables: Record<string, SpreadsheetTable>;
   config: { rows: number; cols: number };
   locale: string;
   functionLanguage: SpreadsheetSettings["functionLanguage"];
@@ -128,6 +130,7 @@ export function composeSpreadsheetRuntimeSnapshot(): SpreadsheetRuntimeSnapshot 
     sheets: document.sheets,
     sheetOrder: document.sheetOrder,
     namedRanges: document.namedRanges,
+    tables: document.tables,
     config: document.config,
     locale: engine.getLocale() ?? new Intl.DateTimeFormat().resolvedOptions().locale,
     functionLanguage: settings.functionLanguage,

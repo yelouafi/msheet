@@ -16,11 +16,13 @@ import { useToolbarSettingsStoreBridge } from "./use-toolbar-settings-store-brid
 
 interface ToolbarProps {
   conditionalFormatPanelOpen: boolean;
+  onCreateTable: () => void;
   onToggleConditionalFormatPanel: () => void;
 }
 
 export function Toolbar({
   conditionalFormatPanelOpen,
+  onCreateTable,
   onToggleConditionalFormatPanel,
 }: ToolbarProps) {
   const { isEditing } = useToolbarEditingStoreBridge();
@@ -58,6 +60,7 @@ export function Toolbar({
         disabled={isEditing}
         filter={filter}
         merge={merge}
+        onCreateTable={onCreateTable}
         settings={settings}
       />
     </div>
