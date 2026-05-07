@@ -8,6 +8,7 @@ import { GridContextMenuLayer } from "./GridContextMenuLayer";
 import { RefHighlightOverlay } from "./RefHighlightOverlay";
 import { SheetCanvas } from "./SheetCanvas";
 import { TableResizeOverlay } from "./TableResizeOverlay";
+import { TableTotalRowOverlay } from "./TableTotalRowOverlay";
 import type { GridContextMenuState } from "./grid-context-menu-types";
 import type { GridViewportState } from "./layout/grid-viewport-state";
 import type { TableResizePreview } from "./table-resize-overlay-model";
@@ -96,6 +97,10 @@ export const GridSurface = memo(function GridSurface({
         layout={layout}
         preview={tableResizePreview}
         onHandleMouseDown={onTableResizeHandleMouseDown}
+      />
+      <TableTotalRowOverlay
+        layout={layout}
+        viewport={viewport}
       />
       <ClipboardOverlay layout={layout} />
       <RefHighlightOverlay layout={layout} />

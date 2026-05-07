@@ -32,6 +32,7 @@ import {
   TABLE_HEADER_FILL,
   TABLE_HEADER_TEXT,
   TABLE_TOTAL_ROW_FILL,
+  TABLE_TOTAL_ROW_SEPARATOR,
 } from "../sheet-canvas-table-style";
 
 type CanvasOperation =
@@ -2183,6 +2184,52 @@ describe("Spreadsheet DOM interactions", () => {
     const canvas = getGridCanvas(container);
     await waitFor(() => {
       expect(findLastCanvasFillRectIndex(canvas, TABLE_TOTAL_ROW_FILL)).toBeGreaterThanOrEqual(0);
+      const totalSeparatorLines = getCurrentCanvasFillRectOperations(canvas).filter((operation) =>
+        operation.fillStyle === TABLE_TOTAL_ROW_SEPARATOR
+        && operation.width === DEFAULT_COL_WIDTH * 2
+        && operation.height === 1
+      );
+      expect(totalSeparatorLines.length).toBeGreaterThanOrEqual(2);
+    });
+  });
+
+  it("sets table total functions from the active total-row cell", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Product");
+      store.setCellInput(0, 1, "Qty");
+      store.setCellInput(1, 0, "Tea");
+      store.setCellInput(1, 1, "3");
+      expect(store.createTableFromReference("A1:B2", true).ok).toBe(true);
+      const table = Object.values(useSpreadsheetStore.getState().tables)[0];
+      expect(table).toBeTruthy();
+      expect(store.setTableTotalRow(table!.id, true)).toMatchObject({
+        showTotals: true,
+      });
+      store.setActiveCell({ row: 2, col: 1 });
+    });
+
+    const trigger = await within(container).findByTestId("table-total-function-button");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(Number.parseFloat(trigger.style.left)).toBeGreaterThanOrEqual((DEFAULT_COL_WIDTH * 2) - 1);
+
+    await user.click(trigger);
+
+    const menu = within(container).getByRole("menu", { name: "Table total function" });
+    expect(within(menu).getByRole("menuitemradio", { name: "None" }).getAttribute("aria-checked"))
+      .toBe("true");
+
+    await user.click(within(menu).getByRole("menuitemradio", { name: "Average" }));
+
+    await waitFor(() => {
+      const state = useSpreadsheetStore.getState();
+      const table = Object.values(state.tables)[0];
+      expect(table?.columns[1].total).toEqual({ function: "average" });
+      expect(state.getCellData(state.activeSheetId, 2, 1)?.input).toBe("=SUBTOTAL(101,B2)");
+      expect(within(container).queryByTestId("table-total-function-menu")).toBeNull();
     });
   });
 

@@ -9,6 +9,7 @@ export const TABLE_HEADER_FILL = "#1f5f7a";
 export const TABLE_HEADER_TEXT = "#fff";
 export const TABLE_BANDED_ROW_FILL = "#eef7fb";
 export const TABLE_TOTAL_ROW_FILL = "#f3f6f8";
+export const TABLE_TOTAL_ROW_SEPARATOR = "#4472c4";
 export const TABLE_BORDER = "#6aa3bd";
 export const TABLE_ACTIVE_BORDER = "#107c41";
 
@@ -22,6 +23,7 @@ export interface CanvasTableRegion {
   name: string;
   bounds: RectBounds;
   active: boolean;
+  showTotals: boolean;
 }
 
 export function getCanvasTableRegions(
@@ -35,6 +37,7 @@ export function getCanvasTableRegions(
       name: table.name,
       bounds,
       active: isCoordInBounds(activeCell, bounds),
+      showTotals: !!table.showTotals,
     };
   });
 }

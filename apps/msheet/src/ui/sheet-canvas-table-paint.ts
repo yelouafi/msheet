@@ -5,6 +5,7 @@ import {
 import {
   TABLE_ACTIVE_BORDER,
   TABLE_BORDER,
+  TABLE_TOTAL_ROW_SEPARATOR,
   type CanvasTableRegion,
 } from "./sheet-canvas-table-style";
 
@@ -31,7 +32,32 @@ export function drawCanvasTableBorders(
       table.active ? TABLE_ACTIVE_BORDER : TABLE_BORDER,
       table.active ? TABLE_ACTIVE_BORDER_WIDTH : TABLE_BORDER_WIDTH,
     );
+
+    drawTotalRowSeparator(ctx, layout, table, scrollLeft, scrollTop);
   }
+}
+
+function drawTotalRowSeparator(
+  ctx: CanvasRenderingContext2D,
+  layout: GridLayoutMetrics,
+  table: CanvasTableRegion,
+  scrollLeft: number,
+  scrollTop: number,
+) {
+  if (!table.showTotals || table.bounds.bottomRight.row <= table.bounds.topLeft.row) return;
+
+  const left = layout.columnBoundaries[table.bounds.topLeft.col];
+  const right = layout.columnBoundaries[table.bounds.bottomRight.col + 1];
+  const top = layout.rowBoundaries[table.bounds.bottomRight.row];
+  if (left === undefined || right === undefined || top === undefined || right <= left) return;
+
+  const x = left - scrollLeft;
+  const y = top - scrollTop;
+  const width = right - left;
+
+  ctx.fillStyle = TABLE_TOTAL_ROW_SEPARATOR;
+  ctx.fillRect(x, y - 3, width, 1);
+  ctx.fillRect(x, y, width, 1);
 }
 
 function drawRectBorder(
