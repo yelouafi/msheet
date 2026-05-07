@@ -2216,6 +2216,23 @@ export class SpreadsheetSession {
     return { ok: true, table };
   }
 
+  resizeTable(tableIdOrName: string, bounds: RectBounds): SpreadsheetTable | null {
+    const tableBounds = normalizeBounds(bounds);
+    const table = this.withDocumentHistoryResult(
+      () => this.engine.resizeTable(tableIdOrName, tableBounds),
+      (resized) => resized !== null,
+    );
+    if (!table) return null;
+
+    this.setSelectionFocus(tableBounds.topLeft, table.sheetId);
+    this.set({
+      activeSheetId: table.sheetId,
+      selection: this.buildSelectionState(tableBounds.topLeft, tableBounds.bottomRight, table.sheetId),
+      ...this.resetEditingState(table.sheetId),
+    });
+    return table;
+  }
+
   /**
    * Returns recent Go To targets for the current edit session.
    */

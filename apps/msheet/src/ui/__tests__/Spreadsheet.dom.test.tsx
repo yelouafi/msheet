@@ -324,6 +324,10 @@ function getFillHandle(container: HTMLElement) {
   return within(container).getByTestId("fill-handle") as HTMLDivElement;
 }
 
+function getTableResizeHandle(container: HTMLElement) {
+  return within(container).getByTestId("table-resize-handle") as HTMLDivElement;
+}
+
 function getGridCanvas(container: HTMLElement) {
   return within(container).getByTestId("sheet-grid-canvas") as HTMLCanvasElement;
 }
@@ -2178,6 +2182,68 @@ describe("Spreadsheet DOM interactions", () => {
     const reopenedDialog = within(document.body).getByRole("dialog", { name: "Filter Amount" });
     expect(within(reopenedDialog).getByRole("button", { name: "Ascending" }).getAttribute("aria-pressed"))
       .toBe("true");
+  });
+
+  it("resizes an active table from its bottom-right handle", () => {
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Product");
+      store.setCellInput(0, 1, "Qty");
+      store.setCellInput(0, 2, "Region");
+      store.setCellInput(1, 0, "Tea");
+      store.setCellInput(1, 1, "3");
+      store.setCellInput(1, 2, "West");
+      expect(store.createTableFromReference("A1:B2", true).ok).toBe(true);
+    });
+
+    const handle = getTableResizeHandle(container);
+    const startX = ROW_HEADER_WIDTH + (2 * DEFAULT_COL_WIDTH);
+    const startY = COL_HEADER_HEIGHT + (2 * DEFAULT_ROW_HEIGHT);
+    const targetX = ROW_HEADER_WIDTH + (2 * DEFAULT_COL_WIDTH) + 10;
+    const targetY = COL_HEADER_HEIGHT + (3 * DEFAULT_ROW_HEIGHT) + 6;
+
+    fireEvent.pointerDown(handle, {
+      clientX: startX,
+      clientY: startY,
+      button: 0,
+      buttons: 1,
+      isPrimary: true,
+      pointerId: 3,
+      pointerType: "mouse",
+    });
+    fireEvent.mouseDown(handle, {
+      clientX: startX,
+      clientY: startY,
+      button: 0,
+      buttons: 1,
+    });
+    fireEvent.mouseMove(document, {
+      clientX: targetX,
+      clientY: targetY,
+      buttons: 1,
+    });
+
+    expect(within(container).getByTestId("table-resize-preview")).toBeInstanceOf(HTMLDivElement);
+    expect(useSpreadsheetStore.getState().tables[Object.keys(useSpreadsheetStore.getState().tables)[0]!]!.range).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 1, col: 1 },
+    });
+
+    fireEvent.mouseUp(document, {
+      clientX: targetX,
+      clientY: targetY,
+      button: 0,
+    });
+
+    const table = Object.values(useSpreadsheetStore.getState().tables)[0];
+    expect(table?.range).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 3, col: 2 },
+    });
+    expect(table?.columns.map((column) => column.name)).toEqual(["Product", "Qty", "Region"]);
+    expect(within(container).queryByTestId("table-resize-preview")).toBeNull();
   });
 
   it("supports Go To Special current region and last cell", async () => {

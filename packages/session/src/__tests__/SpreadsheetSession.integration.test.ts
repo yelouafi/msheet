@@ -422,6 +422,53 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(Object.values(engine.getTables()).map((table) => table.name)).toEqual([]);
   });
 
+  it("resizes tables through document history", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 0, 2, "Region");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 1, 2, "West");
+
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+    const table = session.createTableFromSelection({ name: "SalesData" });
+    expect(table).not.toBeNull();
+
+    const resized = session.resizeTable(table!.id, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 2 },
+    });
+    expect(resized?.range).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 1, col: 2 },
+    });
+    expect(engine.getTable(table!.id)?.columns.map((column) => column.name)).toEqual([
+      "Product",
+      "Amount",
+      "Region",
+    ]);
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 0, col: 0 },
+      ranges: [{
+        start: { row: 0, col: 0 },
+        end: { row: 1, col: 2 },
+      }],
+    });
+
+    session.undo();
+    expect(engine.getTable(table!.id)?.range).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 1, col: 1 },
+    });
+
+    session.redo();
+    expect(engine.getTable(table!.id)?.range).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 1, col: 2 },
+    });
+  });
+
   it("goes to references and named ranges through the session command", () => {
     const sheetId = activeSheetId(session);
     const otherSheetId = engine.addSheet();

@@ -516,6 +516,132 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(engine.getTable(second!.id)?.name).toBe("Archive");
   });
 
+  it("resizes table metadata and preserves valid filter state", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 0, 2, "Region");
+    engine.setCellInput(sheetId, 0, 3, "Channel");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 1, 2, "West");
+    engine.setCellInput(sheetId, 2, 0, "Coffee");
+    engine.setCellInput(sheetId, 2, 1, "20");
+    engine.setCellInput(sheetId, 2, 2, "East");
+
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 2, col: 2 },
+    }, { name: "SalesData" });
+    expect(table).not.toBeNull();
+    const target = { kind: "table" as const, sheetId, tableId: table!.id };
+
+    expect(engine.setFilterTargetColumnCriterion(target, 0, { type: "equals", value: "Tea" })).toBe(true);
+    expect(engine.setFilterTargetColumnCriterion(target, 2, { type: "equals", value: "West" })).toBe(true);
+    expect(engine.sortFilterTargetByColumn(target, 1, "asc")).toBe(true);
+
+    const shrunk = engine.resizeTable(table!.id, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 2, col: 1 },
+    });
+    expect(shrunk).toMatchObject({
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 2, col: 1 },
+      },
+      columns: [
+        { name: "Product", index: 0 },
+        { name: "Amount", index: 1 },
+      ],
+      filter: {
+        criteria: {
+          0: { type: "equals", value: "Tea" },
+        },
+        sort: {
+          kind: "value",
+          col: 1,
+          order: "asc",
+        },
+      },
+    });
+    expect(engine.getTable(table!.id)?.filter?.criteria[2]).toBeUndefined();
+
+    const expanded = engine.resizeTable(table!.id, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 2, col: 3 },
+    });
+    expect(expanded?.columns.map((column) => column.name)).toEqual([
+      "Product",
+      "Amount",
+      "Region",
+      "Channel",
+    ]);
+  });
+
+  it("rejects invalid and overlapping table resize ranges", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    const first = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    }, { name: "Orders" });
+    const second = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 3, col: 0 },
+      bottomRight: { row: 4, col: 1 },
+    }, { name: "Archive" });
+    expect(first).not.toBeNull();
+    expect(second).not.toBeNull();
+
+    expect(engine.resizeTable(first!.id, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 3, col: 0 },
+    })).toBeNull();
+    expect(engine.resizeTable(first!.id, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 20, col: 0 },
+    })).toBeNull();
+    expect(engine.getTable(first!.id)?.range).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 1, col: 1 },
+    });
+  });
+
+  it("clears filtered rows when table resize drops the final active filter", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 0, 2, "Region");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 1, 2, "West");
+    engine.setCellInput(sheetId, 2, 0, "Coffee");
+    engine.setCellInput(sheetId, 2, 1, "20");
+    engine.setCellInput(sheetId, 2, 2, "East");
+
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 2, col: 2 },
+    });
+    expect(table).not.toBeNull();
+    expect(engine.setFilterTargetColumnCriterion(
+      { kind: "table", sheetId, tableId: table!.id },
+      2,
+      { type: "equals", value: "West" },
+    )).toBe(true);
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true });
+
+    expect(engine.resizeTable(table!.id, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 2, col: 1 },
+    })?.filter).toBeUndefined();
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({});
+  });
+
   it("persists and snapshots table metadata with the document", () => {
     const harness = createPersistedWorkbookHarness();
     const engine = createWorkbook({ persistence: harness.persistence });

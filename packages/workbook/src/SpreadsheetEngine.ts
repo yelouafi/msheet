@@ -1238,6 +1238,74 @@ export class SpreadsheetEngine {
     });
   }
 
+  resizeTable(tableIdOrName: string, bounds: RectBounds): SpreadsheetTable | null {
+    const table = this.resolveTable(tableIdOrName);
+    if (!table) return null;
+
+    const sheet = this.state.sheets[table.sheetId];
+    if (!sheet) return null;
+
+    const nextBounds = this.normalizeTableBounds(bounds.topLeft, bounds.bottomRight);
+    if (!nextBounds) return null;
+
+    const currentBounds = normalizeSpreadsheetTableBounds(table.range.start, table.range.end);
+    if (areBoundsEqual(currentBounds, nextBounds)) return null;
+
+    const range = boundsToCellRange(nextBounds);
+    const probe = {
+      sheetId: table.sheetId,
+      range,
+    };
+    if (
+      Object.values(this.state.tables).some((candidate) =>
+        candidate.id !== table.id
+        && doSpreadsheetTableRangesOverlap(candidate, probe)
+      )
+    ) {
+      return null;
+    }
+
+    const columns = this.getResizedTableColumns(sheet, table, nextBounds);
+    const filter = this.getResizedTableFilter(table.filter, nextBounds);
+    const shouldUpdateFilteredRows = !!table.filter || !!filter;
+    const resizedTable: SpreadsheetTable = {
+      ...table,
+      range,
+      columns,
+      ...(filter ? { filter } : {}),
+    };
+    if (!filter) delete resizedTable.filter;
+
+    this.updateDocument((document) => {
+      const target = document.tables[table.id];
+      if (!target) return;
+
+      target.range = range;
+      target.columns = columns.map((column) => ({ ...column }));
+      if (filter) {
+        target.filter = {
+          criteria: Object.fromEntries(
+            Object.entries(filter.criteria).map(([col, criterion]) => [
+              col,
+              cloneFilterCriterion(criterion),
+            ]),
+          ) as Record<number, WorksheetFilterCriterion>,
+          ...(filter.sort ? { sort: this.cloneFilterSort(filter.sort) } : {}),
+        };
+      } else {
+        delete target.filter;
+      }
+      if (shouldUpdateFilteredRows) {
+        const targetSheet = document.sheets[target.sheetId];
+        if (targetSheet) {
+          targetSheet.filteredRows = this.evaluateFilterRegionsForSheet(targetSheet, document.tables);
+        }
+      }
+    }, { recalc: shouldUpdateFilteredRows, reapplyFilters: false });
+
+    return this.cloneTable(resizedTable);
+  }
+
   renameTable(tableIdOrName: string, name: string): boolean {
     const table = this.resolveTable(tableIdOrName);
     if (!table) return false;
@@ -2291,6 +2359,57 @@ export class SpreadsheetEngine {
         })
       : [];
     return createSpreadsheetTableColumnNames(width, requestedNames);
+  }
+
+  private getResizedTableColumns(
+    sheet: Worksheet,
+    table: SpreadsheetTable,
+    bounds: RectBounds,
+  ) {
+    const width = bounds.bottomRight.col - bounds.topLeft.col + 1;
+    const requestedNames = Array.from({ length: width }, (_, index) => {
+      const existingName = table.columns[index]?.name;
+      if (existingName) return existingName;
+      if (!table.hasHeaders) return undefined;
+
+      const col = bounds.topLeft.col + index;
+      return sheet.cells[cellKey(bounds.topLeft.row, col)]?.input;
+    });
+
+    return createSpreadsheetTableColumns(createSpreadsheetTableColumnNames(width, requestedNames));
+  }
+
+  private getResizedTableFilter(
+    filter: SpreadsheetTableFilter | undefined,
+    bounds: RectBounds,
+  ): SpreadsheetTableFilter | undefined {
+    if (!filter) return undefined;
+
+    const criteria = Object.fromEntries(
+      Object.entries(filter.criteria).flatMap(([key, criterion]) => {
+        const col = Number(key);
+        if (
+          !Number.isInteger(col)
+          || col < bounds.topLeft.col
+          || col > bounds.bottomRight.col
+        ) {
+          return [];
+        }
+
+        const normalized = this.normalizeFilterCriterion(criterion);
+        return normalized ? [[col, normalized]] : [];
+      }),
+    ) as Record<number, WorksheetFilterCriterion>;
+    const sort = this.normalizeFilterSort(filter.sort, bounds);
+
+    if (Object.keys(criteria).length === 0 && !sort) {
+      return undefined;
+    }
+
+    return {
+      criteria,
+      ...(sort ? { sort } : {}),
+    };
   }
 
   private isTableNameAvailable(name: string, excludeTableId?: string): boolean {

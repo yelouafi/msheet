@@ -11,6 +11,7 @@ import { useGridKeyboardClipboardHandlers } from "./use-grid-keyboard-clipboard-
 import { useGridPointerDrag } from "./use-grid-pointer-drag";
 import { useGridResize } from "./use-grid-resize";
 import { useGridRootController } from "./use-grid-root-controller";
+import { useTableResizeDrag } from "./use-table-resize-drag";
 import { useGridActiveCellStoreBridge } from "./use-grid-active-cell-store-bridge";
 import { useGridActiveSheetKeysStoreBridge } from "./use-grid-active-sheet-keys-store-bridge";
 import { useGridDimensionsStoreBridge } from "./use-grid-dimensions-store-bridge";
@@ -107,6 +108,13 @@ export function useGridController() {
     getCellFromPoint,
   });
   const {
+    tableResizePreview,
+    onTableResizeHandleMouseDown: handleTableResizeHandleMouseDown,
+  } = useTableResizeDrag({
+    gridRef,
+    getCellFromPoint,
+  });
+  const {
     onPointerDown: handlePointerDown,
   } = useGridPointerDrag({
     gridRef,
@@ -176,6 +184,7 @@ export function useGridController() {
       layout,
       resolveMeasuredDisplay,
       rows,
+      tableResizePreview,
       viewport,
       visibleWindow,
       onCloseContextMenu: closeContextMenu,
@@ -183,6 +192,7 @@ export function useGridController() {
       onDoubleClick: handleDoubleClick,
       onFillHandleMouseDown: handleFillHandleMouseDown,
       onPointerDown: handlePointerDown,
+      onTableResizeHandleMouseDown: handleTableResizeHandleMouseDown,
     },
     resizeOverlayProps: {
       gridRef,

@@ -1,0 +1,142 @@
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type RefObject,
+} from "react";
+import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import type {
+  CellCoord,
+  RectBounds,
+  SpreadsheetTable,
+} from "./spreadsheet-ui-session";
+import {
+  getTableBounds,
+  type TableResizePreview,
+} from "./table-resize-overlay-model";
+
+type GetCellFromPoint = (
+  clientX: number,
+  clientY: number,
+  clampToGrid?: boolean,
+) => CellCoord | null;
+
+interface UseTableResizeDragOptions {
+  gridRef: RefObject<HTMLDivElement | null>;
+  getCellFromPoint: GetCellFromPoint;
+}
+
+interface TableResizeDragState {
+  tableId: string;
+  bounds: RectBounds;
+}
+
+export function useTableResizeDrag({
+  gridRef,
+  getCellFromPoint,
+}: UseTableResizeDragOptions): {
+  tableResizePreview: TableResizePreview | null;
+  onTableResizeHandleMouseDown: (
+    table: SpreadsheetTable,
+    event: ReactMouseEvent<HTMLDivElement>,
+  ) => void;
+} {
+  const resizeTable = useSpreadsheetStore((state) => state.resizeTable);
+  const dragRef = useRef<TableResizeDragState | null>(null);
+  const previewRef = useRef<TableResizePreview | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [tableResizePreview, setTableResizePreview] = useState<TableResizePreview | null>(null);
+
+  const updatePreview = useCallback((preview: TableResizePreview | null) => {
+    previewRef.current = preview;
+    setTableResizePreview(preview);
+  }, []);
+
+  const onTableResizeHandleMouseDown = useCallback((
+    table: SpreadsheetTable,
+    event: ReactMouseEvent<HTMLDivElement>,
+  ) => {
+    if (event.button !== 0) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    const bounds = getTableBounds(table);
+    dragRef.current = {
+      tableId: table.id,
+      bounds,
+    };
+    gridRef.current?.focus();
+    updatePreview({ tableId: table.id, bounds });
+    setIsDragging(true);
+  }, [gridRef, updatePreview]);
+
+  useEffect(() => {
+    if (!isDragging) return;
+
+    const previousBodyCursor = document.body.style.cursor;
+    document.body.style.cursor = "nwse-resize";
+
+    const getNextPreview = (event: MouseEvent): TableResizePreview | null => {
+      const drag = dragRef.current;
+      if (!drag) return null;
+
+      const target = getCellFromPoint(event.clientX, event.clientY, true);
+      if (!target) return previewRef.current;
+
+      return {
+        tableId: drag.tableId,
+        bounds: {
+          topLeft: { ...drag.bounds.topLeft },
+          bottomRight: {
+            row: Math.max(drag.bounds.topLeft.row, target.row),
+            col: Math.max(drag.bounds.topLeft.col, target.col),
+          },
+        },
+      };
+    };
+
+    const stopDrag = (commit: boolean, event?: MouseEvent) => {
+      const nextPreview = event ? getNextPreview(event) : previewRef.current;
+      if (commit && nextPreview) {
+        resizeTable(nextPreview.tableId, nextPreview.bounds);
+      }
+
+      dragRef.current = null;
+      updatePreview(null);
+      setIsDragging(false);
+    };
+
+    const handleWindowMouseMove = (event: MouseEvent) => {
+      updatePreview(getNextPreview(event));
+    };
+
+    const handleWindowMouseUp = (event: MouseEvent) => {
+      stopDrag(true, event);
+    };
+
+    const handleWindowKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        stopDrag(false);
+      }
+    };
+
+    document.addEventListener("mousemove", handleWindowMouseMove);
+    document.addEventListener("mouseup", handleWindowMouseUp);
+    document.addEventListener("keydown", handleWindowKeyDown);
+
+    return () => {
+      document.removeEventListener("mousemove", handleWindowMouseMove);
+      document.removeEventListener("mouseup", handleWindowMouseUp);
+      document.removeEventListener("keydown", handleWindowKeyDown);
+      document.body.style.cursor = previousBodyCursor;
+    };
+  }, [getCellFromPoint, isDragging, resizeTable, updatePreview]);
+
+  return {
+    tableResizePreview,
+    onTableResizeHandleMouseDown,
+  };
+}

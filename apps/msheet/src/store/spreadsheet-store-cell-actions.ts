@@ -10,6 +10,7 @@ type SpreadsheetStoreCellActions = Pick<
   | "defineNamedRange"
   | "selectNamedRange"
   | "createTableFromReference"
+  | "resizeTable"
   | "goTo"
   | "goToSpecial"
   | "clearSelectedCells"
@@ -75,6 +76,14 @@ export function createSpreadsheetStoreCellActions(
         hideClipboardOverlay();
       }
       return result;
+    },
+    resizeTable: (tableIdOrName, bounds) => {
+      const table = session.resizeTable(tableIdOrName, bounds);
+      if (table) {
+        interaction.focusGrid();
+        hideClipboardOverlay();
+      }
+      return table;
     },
     goTo: (target) => {
       const result = session.goTo(target);

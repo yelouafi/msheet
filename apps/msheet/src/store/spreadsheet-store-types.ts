@@ -18,6 +18,7 @@ import type {
   FilterMenuDraftState,
   FormulaRef,
   NamedRange,
+  RectBounds,
   SelectionRange,
   SelectionState,
   SessionState,
@@ -107,6 +108,7 @@ export interface SpreadsheetStore {
   defineNamedRange: (name: string) => boolean;
   selectNamedRange: (name: string) => boolean;
   createTableFromReference: (reference: string, hasHeaders: boolean) => SpreadsheetCreateTableResult;
+  resizeTable: (tableIdOrName: string, bounds: RectBounds) => SpreadsheetTable | null;
   goTo: (target: string) => SpreadsheetGoToResult;
   goToSpecial: (
     kind: SpreadsheetGoToSpecialKind,

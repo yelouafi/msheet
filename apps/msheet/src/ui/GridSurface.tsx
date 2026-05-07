@@ -7,11 +7,14 @@ import { FilterHeaderOverlay } from "./FilterHeaderOverlay";
 import { GridContextMenuLayer } from "./GridContextMenuLayer";
 import { RefHighlightOverlay } from "./RefHighlightOverlay";
 import { SheetCanvas } from "./SheetCanvas";
+import { TableResizeOverlay } from "./TableResizeOverlay";
 import type { GridContextMenuState } from "./grid-context-menu-types";
 import type { GridViewportState } from "./layout/grid-viewport-state";
+import type { TableResizePreview } from "./table-resize-overlay-model";
 import type {
   AutofillPlan,
   CellDisplayResolver,
+  SpreadsheetTable,
 } from "./spreadsheet-ui-session";
 import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
 
@@ -25,6 +28,7 @@ interface GridSurfaceProps {
   layout: GridLayoutMetrics;
   resolveMeasuredDisplay: CellDisplayResolver;
   rows: number;
+  tableResizePreview: TableResizePreview | null;
   viewport: GridViewportState;
   visibleWindow: GridWindow;
   onCloseContextMenu: () => void;
@@ -32,6 +36,10 @@ interface GridSurfaceProps {
   onDoubleClick: (event: ReactMouseEvent<HTMLDivElement>) => void;
   onFillHandleMouseDown: (event: ReactMouseEvent<HTMLDivElement>) => void;
   onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void;
+  onTableResizeHandleMouseDown: (
+    table: SpreadsheetTable,
+    event: ReactMouseEvent<HTMLDivElement>,
+  ) => void;
 }
 
 export const GridSurface = memo(function GridSurface({
@@ -44,6 +52,7 @@ export const GridSurface = memo(function GridSurface({
   layout,
   resolveMeasuredDisplay,
   rows,
+  tableResizePreview,
   viewport,
   visibleWindow,
   onCloseContextMenu,
@@ -51,6 +60,7 @@ export const GridSurface = memo(function GridSurface({
   onDoubleClick,
   onFillHandleMouseDown,
   onPointerDown,
+  onTableResizeHandleMouseDown,
 }: GridSurfaceProps) {
   return (
     <div
@@ -81,6 +91,11 @@ export const GridSurface = memo(function GridSurface({
         layout={layout}
         preview={fillPreview}
         onHandleMouseDown={onFillHandleMouseDown}
+      />
+      <TableResizeOverlay
+        layout={layout}
+        preview={tableResizePreview}
+        onHandleMouseDown={onTableResizeHandleMouseDown}
       />
       <ClipboardOverlay layout={layout} />
       <RefHighlightOverlay layout={layout} />
