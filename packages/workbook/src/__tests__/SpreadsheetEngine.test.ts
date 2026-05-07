@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CellValue } from "@msheet/core/types";
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
 import { cellKey } from "@msheet/core/cell-address";
+import { createBorderEdgeKey } from "@msheet/core/borders";
 import { isNumericValue, numericToApproxNumber } from "@msheet/core/numeric";
 import {
   SpreadsheetEngine,
@@ -229,6 +230,11 @@ describe("SpreadsheetEngine workbook package", () => {
     engine.setCellInput(sheetId, 1, 1, "10");
     engine.setCellInput(sheetId, 0, 3, "Separated");
     engine.formatCells(sheetId, [{ row: 7, col: 4 }], { bold: true });
+    engine.patchBorderEdges(sheetId, [{
+      key: createBorderEdgeKey("horizontal", 10, 8),
+      owner: "start",
+      style: { color: "#111827", lineStyle: "solid", width: 1 },
+    }]);
 
     expect(engine.getCurrentRegion(sheetId, { row: 1, col: 1 })).toEqual({
       topLeft: { row: 0, col: 0 },
@@ -236,9 +242,9 @@ describe("SpreadsheetEngine workbook package", () => {
     });
     expect(engine.getUsedRange(sheetId)).toEqual({
       topLeft: { row: 0, col: 0 },
-      bottomRight: { row: 7, col: 4 },
+      bottomRight: { row: 9, col: 8 },
     });
-    expect(engine.getLastUsedCell(sheetId)).toEqual({ row: 7, col: 4 });
+    expect(engine.getLastUsedCell(sheetId)).toEqual({ row: 9, col: 8 });
   });
 
   it("returns single-cell current regions and no last used cell for an empty sheet", () => {

@@ -1,4 +1,5 @@
-import { type RectBounds } from "@msheet/core/bounds";
+import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
+import { getOwnerCellForBorderEdge, parseBorderEdgeKey } from "@msheet/core/borders";
 import { cellKey, parseKey } from "@msheet/core/cell-address";
 import { isError } from "@msheet/core/errors";
 import type {
@@ -90,6 +91,41 @@ function addMergeToUsedBounds(
   let next = current;
   next = addCoordToUsedBounds(next, merge.start, config);
   next = addCoordToUsedBounds(next, merge.end, config);
+  return next;
+}
+
+function addBoundsToUsedBounds(
+  current: RectBounds | null,
+  bounds: RectBounds,
+  config: WorkbookGridConfig,
+): RectBounds | null {
+  const clamped = clampBoundsToGrid(normalizeBounds(bounds), config);
+  if (!clamped) return current;
+
+  let next = current;
+  next = addCoordToUsedBounds(next, clamped.topLeft, config);
+  next = addCoordToUsedBounds(next, clamped.bottomRight, config);
+  return next;
+}
+
+function addBorderEdgeToUsedBounds(
+  current: RectBounds | null,
+  key: string,
+  edge: Worksheet["borderEdges"][string],
+  config: WorkbookGridConfig,
+): RectBounds | null {
+  const edgeRef = parseBorderEdgeKey(key);
+  if (!edgeRef) return current;
+
+  let next = current;
+  if (edge.start) {
+    const coord = getOwnerCellForBorderEdge(edgeRef, "start");
+    if (coord) next = addCoordToUsedBounds(next, coord, config);
+  }
+  if (edge.end) {
+    const coord = getOwnerCellForBorderEdge(edgeRef, "end");
+    if (coord) next = addCoordToUsedBounds(next, coord, config);
+  }
   return next;
 }
 
@@ -195,6 +231,16 @@ export function getWorksheetUsedRange(
 
   for (const merge of Object.values(sheet.merges ?? {})) {
     bounds = addMergeToUsedBounds(bounds, merge, config);
+  }
+
+  for (const [key, edge] of Object.entries(sheet.borderEdges ?? {})) {
+    bounds = addBorderEdgeToUsedBounds(bounds, key, edge, config);
+  }
+
+  for (const rule of sheet.conditionalFormats ?? []) {
+    for (const range of rule.ranges) {
+      bounds = addBoundsToUsedBounds(bounds, normalizeBounds(range), config);
+    }
   }
 
   return bounds;
