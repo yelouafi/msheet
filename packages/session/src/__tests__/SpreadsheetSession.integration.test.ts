@@ -495,6 +495,40 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
   });
 
+  it("goes to special visible cells within the Excel search scope", () => {
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "Start");
+    engine.setCellInput(sheetId, 3, 3, "End");
+    expect(engine.hideRows(sheetId, 1)).toBe(true);
+    expect(engine.hideColumns(sheetId, 2)).toBe(true);
+    expect(engine.setFilteredRows(sheetId, [3])).toBe(true);
+    session.setActiveCell({ row: 0, col: 0 });
+
+    expect(session.goToSpecial("visibleCellsOnly")).toMatchObject({
+      ok: true,
+      target: {
+        kind: "special",
+        label: "Visible cells only",
+        ranges: [
+          { start: { row: 0, col: 0 }, end: { row: 0, col: 1 } },
+          { start: { row: 0, col: 3 }, end: { row: 0, col: 3 } },
+          { start: { row: 2, col: 0 }, end: { row: 2, col: 1 } },
+          { start: { row: 2, col: 3 }, end: { row: 2, col: 3 } },
+        ],
+      },
+    });
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 0, col: 0 },
+      ranges: [
+        { start: { row: 0, col: 0 }, end: { row: 0, col: 1 } },
+        { start: { row: 0, col: 3 }, end: { row: 0, col: 3 } },
+        { start: { row: 2, col: 0 }, end: { row: 2, col: 1 } },
+        { start: { row: 2, col: 3 }, end: { row: 2, col: 3 } },
+      ],
+    });
+  });
+
   it("leaves the current selection untouched when special predicates find no matches", () => {
     const sheetId = activeSheetId(session);
 

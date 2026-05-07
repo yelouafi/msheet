@@ -306,6 +306,26 @@ describe("SpreadsheetEngine workbook package", () => {
     ]);
   });
 
+  it("finds visible cells within a bounded range", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    const bounds = {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 3, col: 3 },
+    };
+
+    expect(engine.hideRows(sheetId, 1)).toBe(true);
+    expect(engine.hideColumns(sheetId, 2)).toBe(true);
+    expect(engine.setFilteredRows(sheetId, [3])).toBe(true);
+
+    expect(engine.findVisibleCells(sheetId, bounds)).toEqual([
+      { start: { row: 0, col: 0 }, end: { row: 0, col: 1 } },
+      { start: { row: 0, col: 3 }, end: { row: 0, col: 3 } },
+      { start: { row: 2, col: 0 }, end: { row: 2, col: 1 } },
+      { start: { row: 2, col: 3 }, end: { row: 2, col: 3 } },
+    ]);
+  });
+
   it("persists and restores workbook state through the persistence adapter", () => {
     const harness = createPersistedWorkbookHarness();
     const engine = createWorkbook({ persistence: harness.persistence });

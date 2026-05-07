@@ -162,6 +162,7 @@ export type Direction = "up" | "down" | "left" | "right";
 export type SpreadsheetGoToSpecialKind =
   | "currentRegion"
   | "lastCell"
+  | "visibleCellsOnly"
   | SpreadsheetSpecialCellKind;
 
 export type SpreadsheetGoToSpecialOptions = SpreadsheetSpecialCellOptions;
@@ -1101,6 +1102,12 @@ export class SpreadsheetSession {
   ): SelectionRange[] {
     return this.getGoToSpecialSearchRanges(sheetId).flatMap((range) => (
       this.engine.findCellsByKind(sheetId, normalizeBounds(range), kind, options)
+    ));
+  }
+
+  private getGoToSpecialVisibleCellRanges(sheetId: string): SelectionRange[] {
+    return this.getGoToSpecialSearchRanges(sheetId).flatMap((range) => (
+      this.engine.findVisibleCells(sheetId, normalizeBounds(range))
     ));
   }
 
@@ -2112,6 +2119,20 @@ export class SpreadsheetSession {
           end: { ...cell },
         },
         label: coordToLabel(cell),
+      });
+    }
+
+    if (kind === "visibleCellsOnly") {
+      const ranges = this.getGoToSpecialVisibleCellRanges(sheetId);
+      if (ranges.length === 0) {
+        return { ok: false, code: "noMatchingCells" };
+      }
+
+      return this.applyGoToTarget({
+        kind: "special",
+        sheetId,
+        ranges,
+        label: "Visible cells only",
       });
     }
 

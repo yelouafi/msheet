@@ -21,7 +21,6 @@ type DisabledSpecialKind =
   | "comments"
   | "precedents"
   | "dependents"
-  | "visibleCellsOnly"
   | "objects"
   | "currentArray"
   | "conditionalFormats"
@@ -82,7 +81,7 @@ const SPECIAL_SELECTIONS: GoToSpecialSelection[] = [
   { kind: "formulas", labelKey: "goTo.formulas", enabled: true },
   { kind: "lastCell", labelKey: "goTo.lastCell", enabled: true },
   { kind: "blanks", labelKey: "goTo.blanks", enabled: true },
-  { kind: "visibleCellsOnly", labelKey: "goTo.visibleCellsOnly", enabled: false },
+  { kind: "visibleCellsOnly", labelKey: "goTo.visibleCellsOnly", enabled: true },
   { kind: "currentRegion", labelKey: "goTo.currentRegion", enabled: true },
   { kind: "objects", labelKey: "goTo.objects", enabled: false },
   { kind: "currentArray", labelKey: "goTo.currentArray", enabled: false },

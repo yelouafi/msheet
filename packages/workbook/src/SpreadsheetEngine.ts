@@ -101,6 +101,7 @@ import {
 } from "./go-to";
 import {
   findWorksheetCellsByKind,
+  findWorksheetVisibleCells,
   getWorksheetCurrentRegion,
   getWorksheetLastUsedCell,
   getWorksheetUsedRange,
@@ -1795,6 +1796,14 @@ export class SpreadsheetEngine {
       this.state.config,
       kind,
       options,
+    );
+  }
+
+  findVisibleCells(sheetId: string, bounds: RectBounds): SelectionRange[] {
+    return findWorksheetVisibleCells(
+      this.state.sheets[sheetId],
+      normalizeBounds(bounds),
+      this.state.config,
     );
   }
 

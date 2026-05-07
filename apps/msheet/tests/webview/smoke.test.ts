@@ -134,6 +134,29 @@ async function waitForActiveCellLabel(
   );
 }
 
+async function navigateEnglishSpreadsheet(view: Bun.WebView): Promise<void> {
+  await view.navigate(origin);
+  await waitForExpression(view, "document.title", "msheet");
+  await view.evaluate(`(() => {
+      localStorage.removeItem('msheet-data');
+      localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
+    })()`);
+  await view.navigate(origin);
+  await waitForExpression(view, "document.title", "msheet");
+  await waitForExpression(
+    view,
+    `String(!!document.querySelector('[data-testid="grid-surface"]'))`,
+    "true",
+  );
+}
+
+async function clearSpreadsheetStorage(view: Bun.WebView): Promise<void> {
+  await view.evaluate(`(() => {
+      localStorage.removeItem('msheet-data');
+      localStorage.removeItem('msheet-ui-settings');
+    })()`);
+}
+
 async function selectCellFromNameBox(view: Bun.WebView, label: string): Promise<void> {
   await view.evaluate(`(() => {
       const input = document.querySelector('input[data-testid="active-cell-label"]');
@@ -249,6 +272,140 @@ async function setSelection(view: Bun.WebView, startRow: number, startCol: numbe
         { row: ${startRow}, col: ${startCol} },
         { row: ${endRow}, col: ${endCol} },
       );
+    })()`);
+}
+
+async function setActiveCellFromStore(view: Bun.WebView, row: number, col: number): Promise<void> {
+  await view.evaluate(`(async () => {
+      const { useSpreadsheetStore } = await import("/src/store/spreadsheet-store.ts");
+      useSpreadsheetStore.getState().setActiveCell({ row: ${row}, col: ${col} });
+    })()`);
+}
+
+async function setCellInputFromStore(
+  view: Bun.WebView,
+  row: number,
+  col: number,
+  input: string,
+): Promise<void> {
+  await view.evaluate(`(async () => {
+      const { useSpreadsheetStore } = await import("/src/store/spreadsheet-store.ts");
+      useSpreadsheetStore.getState().setCellInput(${row}, ${col}, ${JSON.stringify(input)});
+    })()`);
+}
+
+interface ExpectedSelectionRange {
+  start: { row: number; col: number };
+  end: { row: number; col: number };
+}
+
+interface ExpectedSelection {
+  activeCell: { row: number; col: number };
+  ranges: ExpectedSelectionRange[];
+}
+
+async function waitForSelection(view: Bun.WebView, expected: ExpectedSelection): Promise<void> {
+  await waitForExpression(
+    view,
+    `(async () => {
+      const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+      const { selection } = useSpreadsheetStore.getState();
+      return JSON.stringify({
+        activeCell: selection.activeCell,
+        ranges: selection.ranges,
+      });
+    })()`,
+    JSON.stringify(expected),
+  );
+}
+
+async function openGoToDialog(view: Bun.WebView): Promise<void> {
+  await view.evaluate(`(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'F5',
+        code: 'F5',
+        bubbles: true,
+        cancelable: true,
+      }));
+    })()`);
+  await waitForExpression(
+    view,
+    `String(!!document.querySelector('form[aria-label="Go To"]'))`,
+    "true",
+  );
+}
+
+async function submitGoToTarget(view: Bun.WebView, target: string): Promise<void> {
+  await openGoToDialog(view);
+  await view.evaluate(`(() => {
+      const input = document.querySelector('form[aria-label="Go To"] input');
+      if (!(input instanceof HTMLInputElement)) {
+        throw new Error('Missing Go To reference input');
+      }
+
+      input.focus();
+      input.value = '';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+  await view.type(target);
+  await view.evaluate(`(() => {
+      const dialog = document.querySelector('form[aria-label="Go To"]');
+      if (!(dialog instanceof HTMLFormElement)) {
+        throw new Error('Missing Go To dialog');
+      }
+
+      const button = Array.from(dialog.querySelectorAll('button'))
+        .find((candidate) => candidate.textContent?.trim() === 'OK');
+      if (!(button instanceof HTMLButtonElement)) {
+        throw new Error('Missing Go To OK button');
+      }
+
+      button.click();
+    })()`);
+}
+
+async function openGoToSpecialDialog(view: Bun.WebView): Promise<void> {
+  await openGoToDialog(view);
+  await view.evaluate(`(() => {
+      const button = Array.from(document.querySelectorAll('button'))
+        .find((candidate) => candidate.textContent?.trim() === 'Special...');
+      if (!(button instanceof HTMLButtonElement)) {
+        throw new Error('Missing Go To Special button');
+      }
+
+      button.click();
+    })()`);
+  await waitForExpression(
+    view,
+    `String(!!document.querySelector('form[aria-label="Go To Special"]'))`,
+    "true",
+  );
+}
+
+async function submitGoToSpecialKind(view: Bun.WebView, kind: string): Promise<void> {
+  await openGoToSpecialDialog(view);
+  await waitForExpression(
+    view,
+    `(() => {
+      const input = document.querySelector('#go-to-special-${kind}');
+      return String(input instanceof HTMLInputElement && !input.disabled);
+    })()`,
+    "true",
+  );
+  await view.click(`#go-to-special-${kind}`);
+  await view.evaluate(`(() => {
+      const dialog = document.querySelector('form[aria-label="Go To Special"]');
+      if (!(dialog instanceof HTMLFormElement)) {
+        throw new Error('Missing Go To Special dialog');
+      }
+
+      const button = Array.from(dialog.querySelectorAll('button'))
+        .find((candidate) => candidate.textContent?.trim() === 'OK');
+      if (!(button instanceof HTMLButtonElement)) {
+        throw new Error('Missing Go To Special OK button');
+      }
+
+      button.click();
     })()`);
 }
 
@@ -625,6 +782,219 @@ test("selects horizontally scrolled cells while the conditional format panel is 
     const screenshotPath = await captureFailure(view, "webview-conditional-format-panel-hit-test-failure");
     throw new Error(
       `Bun WebView conditional format panel hit-test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
+test("navigates references and named ranges from Go To in a real browser", async () => {
+  await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+
+    await submitGoToTarget(view, "D5");
+    await waitForSelection(view, {
+      activeCell: { row: 4, col: 3 },
+      ranges: [
+        { start: { row: 4, col: 3 }, end: { row: 4, col: 3 } },
+      ],
+    });
+    await waitForExpression(
+      view,
+      `String(!document.querySelector('form[aria-label="Go To"]'))`,
+      "true",
+    );
+
+    await setSelection(view, 1, 1, 2, 2);
+    await view.evaluate(`(async () => {
+      const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+      const store = useSpreadsheetStore.getState();
+      if (!store.defineNamedRange('Block')) {
+        throw new Error('Unable to define Block named range');
+      }
+      store.setActiveCell({ row: 0, col: 0 });
+    })()`);
+
+    await submitGoToTarget(view, "block");
+    await waitForSelection(view, {
+      activeCell: { row: 1, col: 1 },
+      ranges: [
+        { start: { row: 1, col: 1 }, end: { row: 2, col: 2 } },
+      ],
+    });
+    await clearSpreadsheetStorage(view);
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-go-to-reference-failure");
+    throw new Error(
+      `Bun WebView Go To reference test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
+test("selects current region and last cell from Go To Special in a real browser", async () => {
+  await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await setCellInputFromStore(view, 0, 0, "Region");
+    await setCellInputFromStore(view, 0, 1, "Value");
+    await setCellInputFromStore(view, 1, 0, "North");
+    await setCellInputFromStore(view, 1, 1, "10");
+    await setCellInputFromStore(view, 6, 3, "Tail");
+    await setActiveCellFromStore(view, 1, 1);
+
+    await submitGoToSpecialKind(view, "currentRegion");
+    await waitForSelection(view, {
+      activeCell: { row: 0, col: 0 },
+      ranges: [
+        { start: { row: 0, col: 0 }, end: { row: 1, col: 1 } },
+      ],
+    });
+
+    await submitGoToSpecialKind(view, "lastCell");
+    await waitForSelection(view, {
+      activeCell: { row: 6, col: 3 },
+      ranges: [
+        { start: { row: 6, col: 3 }, end: { row: 6, col: 3 } },
+      ],
+    });
+    await clearSpreadsheetStorage(view);
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-go-to-current-region-last-cell-failure");
+    throw new Error(
+      `Bun WebView Go To current region/last cell test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
+test("selects blanks, constants, and formulas from Go To Special in a real browser", async () => {
+  await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await setCellInputFromStore(view, 0, 0, "10");
+    await setCellInputFromStore(view, 0, 1, "=A1+5");
+    await setCellInputFromStore(view, 0, 2, "=UNKNOWN()");
+    await setCellInputFromStore(view, 1, 1, "text");
+
+    await setSelection(view, 0, 0, 1, 2);
+    await submitGoToSpecialKind(view, "blanks");
+    await waitForSelection(view, {
+      activeCell: { row: 1, col: 0 },
+      ranges: [
+        { start: { row: 1, col: 0 }, end: { row: 1, col: 0 } },
+        { start: { row: 1, col: 2 }, end: { row: 1, col: 2 } },
+      ],
+    });
+
+    await setSelection(view, 0, 0, 1, 2);
+    await submitGoToSpecialKind(view, "constants");
+    await waitForSelection(view, {
+      activeCell: { row: 0, col: 0 },
+      ranges: [
+        { start: { row: 0, col: 0 }, end: { row: 0, col: 0 } },
+        { start: { row: 1, col: 1 }, end: { row: 1, col: 1 } },
+      ],
+    });
+
+    await setSelection(view, 0, 0, 1, 2);
+    await submitGoToSpecialKind(view, "formulas");
+    await waitForSelection(view, {
+      activeCell: { row: 0, col: 1 },
+      ranges: [
+        { start: { row: 0, col: 1 }, end: { row: 0, col: 2 } },
+      ],
+    });
+    await clearSpreadsheetStorage(view);
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-go-to-special-predicates-failure");
+    throw new Error(
+      `Bun WebView Go To Special predicate test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
+test("selects visible cells only from Go To Special in a real browser", async () => {
+  await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+
+    await view.evaluate(`(() => {
+      localStorage.setItem('msheet-data', JSON.stringify({
+        sheets: {
+          sheet_1: {
+            id: 'sheet_1',
+            name: 'Sheet1',
+            cells: {},
+            borderEdges: {},
+            merges: {},
+            columnWidths: {},
+            rowHeights: {},
+            hiddenColumns: { 2: true },
+            hiddenRows: { 1: true },
+            filteredRows: { 3: true },
+          },
+        },
+        sheetOrder: ['sheet_1'],
+      }));
+    })()`);
+
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="grid-surface"]'))`,
+      "true",
+    );
+
+    await setSelection(view, 0, 0, 4, 3);
+    await submitGoToSpecialKind(view, "visibleCellsOnly");
+    await waitForSelection(view, {
+      activeCell: { row: 0, col: 0 },
+      ranges: [
+        { start: { row: 0, col: 0 }, end: { row: 0, col: 1 } },
+        { start: { row: 0, col: 3 }, end: { row: 0, col: 3 } },
+        { start: { row: 2, col: 0 }, end: { row: 2, col: 1 } },
+        { start: { row: 2, col: 3 }, end: { row: 2, col: 3 } },
+        { start: { row: 4, col: 0 }, end: { row: 4, col: 1 } },
+        { start: { row: 4, col: 3 }, end: { row: 4, col: 3 } },
+      ],
+    });
+    await waitForExpression(
+      view,
+      `String(document.querySelectorAll('[data-selection-range-index]').length >= 4)`,
+      "true",
+    );
+    await clearSpreadsheetStorage(view);
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-go-to-visible-cells-only-failure");
+    throw new Error(
+      `Bun WebView Go To visible cells only test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
     );
   }
 }, 20_000);

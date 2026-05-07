@@ -56,6 +56,14 @@ function cellIsUsed(cell: CellData | undefined): boolean {
   return cellHasContent(cell) || cellHasFormat(cell?.format) || cell?.spill !== undefined;
 }
 
+function isWorksheetRowVisible(sheet: Worksheet, row: number): boolean {
+  return !sheet.hiddenRows?.[row] && !sheet.filteredRows?.[row];
+}
+
+function isWorksheetColumnVisible(sheet: Worksheet, col: number): boolean {
+  return !sheet.hiddenColumns?.[col];
+}
+
 function getCellValueType(cell: CellData | undefined): SpreadsheetSpecialCellValueType | null {
   const value = cell?.value;
   if (isError(value)) return "errors";
@@ -378,6 +386,39 @@ export function findWorksheetCellsByKind(
     for (let col = searchBounds.topLeft.col; col <= searchBounds.bottomRight.col; col += 1) {
       const matches = cellMatchesKind(sheet.cells[cellKey(row, col)], kind, options);
       if (matches) {
+        runStartCol ??= col;
+        continue;
+      }
+
+      if (runStartCol !== null) {
+        pushSpecialCellRun(ranges, row, runStartCol, col - 1);
+        runStartCol = null;
+      }
+    }
+
+    if (runStartCol !== null) {
+      pushSpecialCellRun(ranges, row, runStartCol, searchBounds.bottomRight.col);
+    }
+  }
+
+  return ranges;
+}
+
+export function findWorksheetVisibleCells(
+  sheet: Worksheet | undefined,
+  bounds: RectBounds,
+  config: WorkbookGridConfig,
+): SelectionRange[] {
+  const searchBounds = clampBoundsToGrid(bounds, config);
+  if (!sheet || !searchBounds) return [];
+
+  const ranges: SelectionRange[] = [];
+  for (let row = searchBounds.topLeft.row; row <= searchBounds.bottomRight.row; row += 1) {
+    if (!isWorksheetRowVisible(sheet, row)) continue;
+
+    let runStartCol: number | null = null;
+    for (let col = searchBounds.topLeft.col; col <= searchBounds.bottomRight.col; col += 1) {
+      if (isWorksheetColumnVisible(sheet, col)) {
         runStartCol ??= col;
         continue;
       }
