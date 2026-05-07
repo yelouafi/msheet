@@ -103,6 +103,7 @@ export type {
   SpreadsheetSpecialCellValueType,
   SpreadsheetPasteSpecialMode,
   SpreadsheetSettings,
+  SpreadsheetTable,
   Worksheet,
   WorksheetColorTarget,
   WorksheetFilterCriterion,

@@ -1,5 +1,6 @@
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type { CanvasCell } from "./sheet-canvas-cell-model";
+import type { CanvasTableRegion } from "./sheet-canvas-table-style";
 import {
   drawCellBackground,
   drawCellDataBar,
@@ -7,6 +8,7 @@ import {
   drawCellText,
   type SheetCanvasCellPaintCaches,
 } from "./sheet-canvas-cell-paint";
+import { drawCanvasTableBorders } from "./sheet-canvas-table-paint";
 
 export type SheetCanvasPaintCaches = SheetCanvasCellPaintCaches;
 
@@ -21,6 +23,7 @@ export function paintSheetCanvas(
   ctx: CanvasRenderingContext2D,
   layout: GridLayoutMetrics,
   cells: readonly CanvasCell[],
+  tables: readonly CanvasTableRegion[],
   viewport: SheetCanvasPaintViewport,
   caches: SheetCanvasPaintCaches,
 ) {
@@ -58,4 +61,6 @@ export function paintSheetCanvas(
       scrollTop,
     );
   }
+
+  drawCanvasTableBorders(ctx, layout, tables, scrollLeft, scrollTop);
 }

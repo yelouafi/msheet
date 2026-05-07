@@ -1,0 +1,74 @@
+import { normalizeBounds } from "./spreadsheet-ui-session";
+import type {
+  CellCoord,
+  RectBounds,
+  SpreadsheetTable,
+} from "./spreadsheet-ui-session";
+
+export const TABLE_HEADER_FILL = "#1f5f7a";
+export const TABLE_HEADER_TEXT = "#fff";
+export const TABLE_BANDED_ROW_FILL = "#eef7fb";
+export const TABLE_BORDER = "#6aa3bd";
+export const TABLE_ACTIVE_BORDER = "#107c41";
+
+export interface CanvasTableCellStyle {
+  backgroundColor: string | null;
+  textColor?: string;
+}
+
+export interface CanvasTableRegion {
+  id: string;
+  name: string;
+  bounds: RectBounds;
+  active: boolean;
+}
+
+export function getCanvasTableRegions(
+  tables: readonly SpreadsheetTable[],
+  activeCell: CellCoord,
+): CanvasTableRegion[] {
+  return tables.map((table) => {
+    const bounds = normalizeBounds(table.range);
+    return {
+      id: table.id,
+      name: table.name,
+      bounds,
+      active: isCoordInBounds(activeCell, bounds),
+    };
+  });
+}
+
+export function getCanvasTableCellStyle(
+  tables: readonly SpreadsheetTable[],
+  coord: CellCoord,
+): CanvasTableCellStyle | null {
+  for (const table of tables) {
+    const bounds = normalizeBounds(table.range);
+    if (!isCoordInBounds(coord, bounds)) continue;
+
+    const isHeader = table.hasHeaders && coord.row === bounds.topLeft.row;
+    if (isHeader) {
+      return {
+        backgroundColor: TABLE_HEADER_FILL,
+        textColor: TABLE_HEADER_TEXT,
+      };
+    }
+
+    const bodyStartRow = table.hasHeaders ? bounds.topLeft.row + 1 : bounds.topLeft.row;
+    const bandIndex = coord.row - bodyStartRow;
+    return {
+      backgroundColor: bandIndex >= 0 && bandIndex % 2 === 0
+        ? TABLE_BANDED_ROW_FILL
+        : null,
+    };
+  }
+
+  return null;
+}
+
+function isCoordInBounds(coord: CellCoord, bounds: RectBounds): boolean {
+  return coord.row >= bounds.topLeft.row
+    && coord.row <= bounds.bottomRight.row
+    && coord.col >= bounds.topLeft.col
+    && coord.col <= bounds.bottomRight.col;
+}

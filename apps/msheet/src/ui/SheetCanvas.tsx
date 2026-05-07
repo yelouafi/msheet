@@ -9,6 +9,7 @@ import {
   paintSheetCanvas,
   type SheetCanvasPaintCaches,
 } from "./sheet-canvas-paint";
+import { getCanvasTableRegions } from "./sheet-canvas-table-style";
 import { useSheetCanvasStoreBridge } from "./use-sheet-canvas-store-bridge";
 
 interface SheetCanvasProps {
@@ -36,9 +37,11 @@ export const SheetCanvas = memo(function SheetCanvas({
   });
   const lastFontVersionRef = useRef<number | null>(null);
   const {
+    activeCell,
     cellReader,
     displaySettings,
     renderKey,
+    tables,
   } = useSheetCanvasStoreBridge();
 
   const surfaceWidth = Math.max(0, viewport.width - ROW_HEADER_WIDTH);
@@ -49,8 +52,13 @@ export const SheetCanvas = memo(function SheetCanvas({
       visibleWindow,
       displaySettings,
       cellReader,
+      tables,
     ),
-    [cellReader, displaySettings, layout, renderKey, visibleWindow],
+    [cellReader, displaySettings, layout, renderKey, tables, visibleWindow],
+  );
+  const tableRegions = useMemo(
+    () => getCanvasTableRegions(tables, activeCell),
+    [activeCell, tables],
   );
 
   useLayoutEffect(() => {
@@ -81,6 +89,7 @@ export const SheetCanvas = memo(function SheetCanvas({
       ctx,
       layout,
       cells,
+      tableRegions,
       {
         scrollLeft: viewport.scrollLeft,
         scrollTop: viewport.scrollTop,
@@ -92,6 +101,7 @@ export const SheetCanvas = memo(function SheetCanvas({
   }, [
     cells,
     layout,
+    tableRegions,
     surfaceHeight,
     surfaceWidth,
     fontVersion,

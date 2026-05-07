@@ -11,6 +11,7 @@ import {
   type CellFormatDataBar,
   type CellWrapStyle,
   type RectBounds,
+  type SpreadsheetTable,
 } from "./spreadsheet-ui-session";
 import {
   getCanvasCellFont,
@@ -27,6 +28,7 @@ import type {
   SheetCanvasCellReader,
   SheetCanvasDisplaySettings,
 } from "./use-sheet-canvas-store-bridge";
+import { getCanvasTableCellStyle } from "./sheet-canvas-table-style";
 
 export interface CanvasCell {
   bounds: RectBounds;
@@ -60,6 +62,7 @@ export function buildCanvasCells(
   window: GridWindow,
   displaySettings: SheetCanvasDisplaySettings,
   cellReader: SheetCanvasCellReader,
+  tables: readonly SpreadsheetTable[] = [],
 ): CanvasCell[] {
   const {
     dateOrderPreference,
@@ -89,7 +92,16 @@ export function buildCanvasCells(
 
     const wrapStyle = getCellWrapStyle(cell);
     const textDecorations = getCellTextDecorations(cell);
-    const backgroundColor = getCellBackgroundColor(cell, model.isActive, model.isSelected);
+    const tableStyle = getCanvasTableCellStyle(tables, model.bounds.topLeft);
+    const explicitBackgroundColor = cell?.format?.bgColor ?? null;
+    const selectionBackgroundColor = tableStyle
+      ? null
+      : getCellBackgroundColor(cell, model.isActive, model.isSelected);
+    const backgroundColor =
+      explicitBackgroundColor
+      ?? tableStyle?.backgroundColor
+      ?? selectionBackgroundColor
+      ?? null;
 
     const display = model.isEditing
       ? EMPTY_CELL_DISPLAY
@@ -99,12 +111,12 @@ export function buildCanvasCells(
       bounds,
       rect,
       backgroundColor,
-      backgroundPaintLayer: model.isActive || !!cell?.format?.bgColor
+      backgroundPaintLayer: model.isActive || !!explicitBackgroundColor
         ? "over-grid"
         : "under-grid",
       ...(cell?.format?.dataBar ? { dataBar: cell.format.dataBar } : {}),
       displayValue: cell?.format?.dataBar?.showValue === false ? "" : display.text,
-      textColor: getCellDisplayTextColor(cell, display, "#000"),
+      textColor: getCellDisplayTextColor(cell, display, tableStyle?.textColor ?? "#000"),
       textAlign: getCellTextAlign(cell),
       verticalAlign: getCellVerticalAlign(cell),
       wrapStyle,

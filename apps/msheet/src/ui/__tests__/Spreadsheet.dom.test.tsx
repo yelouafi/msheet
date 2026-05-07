@@ -26,6 +26,12 @@ import {
   CELL_TEXT_SIZE,
   getCellLineHeightForSize,
 } from "../cell-text-layout";
+import {
+  TABLE_ACTIVE_BORDER,
+  TABLE_BANDED_ROW_FILL,
+  TABLE_HEADER_FILL,
+  TABLE_HEADER_TEXT,
+} from "../sheet-canvas-table-style";
 
 type CanvasOperation =
   | {
@@ -2056,6 +2062,13 @@ describe("Spreadsheet DOM interactions", () => {
       activeCell: { row: 0, col: 0 },
       ranges: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 1 } }],
     });
+    const canvas = getGridCanvas(container);
+    await waitFor(() => {
+      expect(findLastCanvasFillRectIndex(canvas, TABLE_HEADER_FILL)).toBeGreaterThanOrEqual(0);
+      expect(findLastCanvasFillRectIndex(canvas, TABLE_BANDED_ROW_FILL)).toBeGreaterThanOrEqual(0);
+      expect(findLastCanvasFillRectIndex(canvas, TABLE_ACTIVE_BORDER)).toBeGreaterThanOrEqual(0);
+    });
+    expect(findLastCanvasTextOperation(canvas, "Product")?.fillStyle).toBe(TABLE_HEADER_TEXT);
     expect(within(document.body).queryByRole("dialog", { name: "Create Table" })).toBeNull();
     expect(within(container).getByRole("button", { name: "Create table" })).toBeTruthy();
   });
