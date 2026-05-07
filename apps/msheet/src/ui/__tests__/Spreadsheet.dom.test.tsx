@@ -2147,8 +2147,10 @@ describe("Spreadsheet DOM interactions", () => {
       const table = Object.values(useSpreadsheetStore.getState().tables)[0];
       expect(table).toBeTruthy();
       tableId = table!.id;
-      expect(within(container).getByTestId("filter-header-button-1").getAttribute("data-sorted"))
-        .toBe("false");
+      const amountFilterButton = within(container).getByTestId("filter-header-button-1");
+      expect(amountFilterButton.getAttribute("data-sorted")).toBe("false");
+      expect(amountFilterButton.className).toContain("bg-slate-100");
+      expect(amountFilterButton.className).toContain("border-slate-400");
     });
 
     await user.click(within(container).getByTestId("filter-header-button-1"));
@@ -2166,8 +2168,10 @@ describe("Spreadsheet DOM interactions", () => {
         order: "asc",
       });
       expect(state.getActiveSheet().filters).toBeUndefined();
-      expect(within(container).getByTestId("filter-header-button-1").getAttribute("data-sorted"))
-        .toBe("true");
+      const amountFilterButton = within(container).getByTestId("filter-header-button-1");
+      expect(amountFilterButton.getAttribute("data-sorted")).toBe("true");
+      expect(amountFilterButton.className).toContain("bg-white");
+      expect(amountFilterButton.className).toContain("border-blue-700");
     });
 
     await user.click(within(container).getByTestId("filter-header-button-1"));

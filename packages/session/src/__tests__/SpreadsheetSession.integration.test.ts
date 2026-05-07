@@ -980,7 +980,15 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
 
     const resolveDisplayText = (cell: CellData | undefined) => cell?.input ?? "";
     const headerModel = session.getFilterHeaderModels(0, 1, resolveDisplayText)[0];
-    expect(headerModel?.columns[0]).toMatchObject({ col: 0, sorted: true });
+    expect(headerModel?.columns[0]).toMatchObject({
+      col: 0,
+      sorted: true,
+      sort: {
+        kind: "value",
+        col: 0,
+        order: "asc",
+      },
+    });
     expect(session.getFilterTargetHeaderMenuModel(
       target,
       0,

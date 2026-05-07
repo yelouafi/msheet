@@ -4,6 +4,7 @@ import {
 } from "./spreadsheet-ui-layout";
 import type {
   FilterHeaderModel,
+  WorksheetFilterSort,
   WorksheetFilterTarget,
 } from "./spreadsheet-ui-session";
 
@@ -18,6 +19,7 @@ export interface FilterHeaderOverlayColumn {
   headerLabel: string;
   filtered: boolean;
   sorted: boolean;
+  sort?: WorksheetFilterSort;
 }
 
 export interface FilterHeaderButtonLayout {
@@ -49,6 +51,7 @@ export function getFilterHeaderOverlayColumns(
         headerLabel: column.headerLabel,
         filtered: column.filtered,
         sorted: column.sorted,
+        ...(column.sort ? { sort: column.sort } : {}),
       }];
     })
   );

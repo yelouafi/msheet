@@ -251,6 +251,10 @@ export function ConditionalFormatIcon() {
   return <TablerToolbarIcon icon={IconColorFilter} />;
 }
 
+export function ColorFilterIcon() {
+  return <TablerToolbarIcon icon={IconColorFilter} />;
+}
+
 export function AddIcon({ className = "" }: { className?: string } = {}) {
   return <TablerToolbarIcon icon={IconPlus} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} className={className} />;
 }

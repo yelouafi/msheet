@@ -247,11 +247,13 @@ export function buildFilterHeaderModelForRegion(
 
   for (let col = startCol; col <= endCol; col += 1) {
     const headerCell = sheet.cells[cellKey(bounds.topLeft.row, col)];
+    const sort = region.filter.sort?.col === col ? region.filter.sort : undefined;
     columns.push({
       col,
       headerLabel: resolveDisplayText(headerCell) || colToLetter(col),
       filtered: !!region.filter.criteria[col],
-      sorted: region.filter.sort?.col === col,
+      sorted: !!sort,
+      ...(sort ? { sort } : {}),
     });
   }
 

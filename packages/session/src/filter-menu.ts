@@ -29,6 +29,7 @@ export interface FilterHeaderColumnModel {
   headerLabel: string;
   filtered: boolean;
   sorted: boolean;
+  sort?: WorksheetFilterSort;
 }
 
 export interface FilterHeaderModel {

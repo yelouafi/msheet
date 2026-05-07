@@ -1,5 +1,11 @@
 import { memo } from "react";
-import { FilterIcon } from "./icons";
+import {
+  ChevronDownIcon,
+  ColorFilterIcon,
+  FilterIcon,
+  MoveDownIcon,
+  MoveUpIcon,
+} from "./icons";
 import {
   getFilterHeaderButtonLayout,
   type FilterHeaderOverlayColumn,
@@ -14,6 +20,15 @@ interface FilterHeaderOverlayButtonsProps {
     entry: FilterHeaderOverlayColumn,
     trigger: HTMLButtonElement,
   ) => void;
+}
+
+function getFilterHeaderButtonIcon(entry: FilterHeaderOverlayColumn) {
+  if (entry.filtered) return <FilterIcon />;
+  if (entry.sort?.kind === "value") {
+    return entry.sort.order === "asc" ? <MoveUpIcon /> : <MoveDownIcon />;
+  }
+  if (entry.sort?.kind === "color") return <ColorFilterIcon />;
+  return <ChevronDownIcon />;
 }
 
 export const FilterHeaderOverlayButtons = memo(function FilterHeaderOverlayButtons({
@@ -45,10 +60,10 @@ export const FilterHeaderOverlayButtons = memo(function FilterHeaderOverlayButto
             aria-haspopup="dialog"
             aria-expanded={menuIsActive}
             aria-controls={menuIsActive ? "filter-header-menu" : undefined}
-            className={`pointer-events-auto absolute flex items-center justify-center rounded-sm transition ${
+            className={`pointer-events-auto absolute flex items-center justify-center rounded-[2px] border shadow-sm transition focus:outline-none focus:ring-2 focus:ring-blue-500/70 ${
               active
-                ? "text-blue-700"
-                : "text-gray-500 hover:text-gray-700"
+                ? "border-blue-700 bg-white text-blue-700"
+                : "border-slate-400 bg-slate-100 text-slate-700 hover:border-slate-500 hover:bg-white hover:text-slate-900"
             }`}
             style={{
               left: `${left}px`,
@@ -63,7 +78,7 @@ export const FilterHeaderOverlayButtons = memo(function FilterHeaderOverlayButto
               onToggleMenu(entry, event.currentTarget);
             }}
           >
-            <FilterIcon />
+            {getFilterHeaderButtonIcon(entry)}
           </button>
         );
       })}
