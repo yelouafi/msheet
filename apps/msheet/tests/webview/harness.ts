@@ -1,0 +1,652 @@
+import { afterAll, beforeAll, expect } from "bun:test";
+import { mkdir } from "node:fs/promises";
+import { createServer } from "node:net";
+import { resolve } from "node:path";
+import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
+
+export { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT };
+
+export const ROOT_DIR = resolve(import.meta.dir, "../..");
+const HOST = "127.0.0.1";
+
+export let origin = "";
+let devServer: Bun.Subprocess | null = null;
+let devServerStdout = "";
+let devServerStderr = "";
+let devServerStdoutPromise: Promise<string> = Promise.resolve("");
+let devServerStderrPromise: Promise<string> = Promise.resolve("");
+
+function readProcessStream(stream: ReadableStream<Uint8Array> | null | undefined): Promise<string> {
+  if (!stream) return Promise.resolve("");
+  return new Response(stream).text();
+}
+
+function describeProcessFailure(): string {
+  const output = [devServerStdout.trim(), devServerStderr.trim()]
+    .filter(Boolean)
+    .join("\n");
+
+  return output ? `\n\nVite output:\n${output}` : "";
+}
+
+async function getAvailablePort(): Promise<number> {
+  return await new Promise<number>((resolvePort, reject) => {
+    const server = createServer();
+    server.once("error", reject);
+    server.listen(0, HOST, () => {
+      const address = server.address();
+      if (!address || typeof address === "string") {
+        server.close();
+        reject(new Error("Unable to determine an available port for the Bun WebView smoke test."));
+        return;
+      }
+
+      const { port } = address;
+      server.close((error) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+
+        resolvePort(port);
+      });
+    });
+  });
+}
+
+async function waitForServer(url: string, timeoutMs: number = 15_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  let lastError: unknown = null;
+
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(url);
+      if (response.ok) return;
+      lastError = new Error(`Received ${response.status} from ${url}`);
+    } catch (error) {
+      lastError = error;
+    }
+
+    if (devServer && devServer.exitCode !== null) {
+      devServerStdout = await readProcessStream(devServer.stdout);
+      devServerStderr = await readProcessStream(devServer.stderr);
+      throw new Error(`Vite exited before the app was ready.${describeProcessFailure()}`);
+    }
+
+    await Bun.sleep(100);
+  }
+
+  throw new Error(
+    `Timed out waiting for ${url} to become available.${lastError ? ` Last error: ${String(lastError)}.` : ""}${describeProcessFailure()}`,
+  );
+}
+
+export async function evaluateString(view: Bun.WebView, expression: string): Promise<string> {
+  const result = await view.evaluate(expression);
+  return String(result ?? "");
+}
+
+export async function waitForExpression(
+  view: Bun.WebView,
+  expression: string,
+  expected: string,
+  timeoutMs: number = 5_000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  let actual = "";
+
+  while (Date.now() < deadline) {
+    actual = await evaluateString(view, expression);
+    if (actual === expected) return;
+    await Bun.sleep(50);
+  }
+
+  expect(actual).toBe(expected);
+}
+
+export async function waitForFormulaBarValue(
+  view: Bun.WebView,
+  expected: string,
+  timeoutMs: number = 5_000,
+): Promise<void> {
+  await waitForExpression(
+    view,
+    `(() => {
+      const input = document.querySelector('textarea[aria-label="Formula bar"]');
+      return input instanceof HTMLTextAreaElement ? input.value : '';
+    })()`,
+    expected,
+    timeoutMs,
+  );
+}
+
+export async function waitForActiveCellLabel(
+  view: Bun.WebView,
+  expected: string,
+  timeoutMs: number = 5_000,
+): Promise<void> {
+  await waitForExpression(
+    view,
+    `(() => {
+      const input = document.querySelector('[data-testid="active-cell-label"]');
+      return input instanceof HTMLInputElement ? input.value : '';
+    })()`,
+    expected,
+    timeoutMs,
+  );
+}
+
+export async function navigateEnglishSpreadsheet(view: Bun.WebView): Promise<void> {
+  await view.navigate(origin);
+  await waitForExpression(view, "document.title", "msheet");
+  await view.evaluate(`(() => {
+      localStorage.removeItem('msheet-data');
+      localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
+    })()`);
+  await view.navigate(origin);
+  await waitForExpression(view, "document.title", "msheet");
+  await waitForExpression(
+    view,
+    `String(!!document.querySelector('[data-testid="grid-surface"]'))`,
+    "true",
+  );
+}
+
+export async function clearSpreadsheetStorage(view: Bun.WebView): Promise<void> {
+  await view.evaluate(`(() => {
+      localStorage.removeItem('msheet-data');
+      localStorage.removeItem('msheet-ui-settings');
+    })()`);
+}
+
+export async function selectCellFromNameBox(view: Bun.WebView, label: string): Promise<void> {
+  await view.evaluate(`(() => {
+      const input = document.querySelector('input[data-testid="active-cell-label"]');
+      if (!(input instanceof HTMLInputElement)) {
+        throw new Error("Missing name box");
+      }
+
+      input.focus();
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+      descriptor?.set?.call(input, ${JSON.stringify(label)});
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+
+      const init = {
+        key: 'Enter',
+        code: 'Enter',
+        bubbles: true,
+        cancelable: true,
+      };
+      input.dispatchEvent(new KeyboardEvent('keydown', init));
+      input.dispatchEvent(new KeyboardEvent('keyup', init));
+    })()`);
+  await waitForActiveCellLabel(view, label);
+}
+
+export async function pressKey(view: Bun.WebView, key: string): Promise<void> {
+  await view.evaluate(`(() => {
+      const target = document.activeElement;
+      if (!(target instanceof HTMLElement)) {
+        throw new Error("Missing active element for key press");
+      }
+
+      const init = {
+        key: ${JSON.stringify(key)},
+        code: ${JSON.stringify(key === "Enter" ? "Enter" : key)},
+        bubbles: true,
+        cancelable: true,
+      };
+
+      target.dispatchEvent(new KeyboardEvent("keydown", init));
+      target.dispatchEvent(new KeyboardEvent("keyup", init));
+    })()`);
+}
+
+export async function clickCell(view: Bun.WebView, row: number, col: number): Promise<void> {
+  await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-surface"]');
+      if (!(grid instanceof HTMLElement)) {
+        throw new Error("Missing grid surface");
+      }
+
+      const rect = grid.getBoundingClientRect();
+      const clientX = Math.round(rect.left + ${(col * DEFAULT_COL_WIDTH) + (DEFAULT_COL_WIDTH / 2)});
+      const clientY = Math.round(rect.top + ${(row * DEFAULT_ROW_HEIGHT) + (DEFAULT_ROW_HEIGHT / 2)});
+      const pointerInit = {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY,
+        button: 0,
+        buttons: 1,
+        pointerId: 1,
+        pointerType: "mouse",
+        isPrimary: true,
+      };
+
+      grid.dispatchEvent(new PointerEvent("pointerdown", pointerInit));
+      document.dispatchEvent(new PointerEvent("pointerup", {
+        ...pointerInit,
+        buttons: 0,
+      }));
+    })()`);
+}
+
+export async function clickCellThroughHitTarget(view: Bun.WebView, row: number, col: number): Promise<void> {
+  await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-surface"]');
+      if (!(grid instanceof HTMLElement)) {
+        throw new Error("Missing grid surface");
+      }
+
+      const rect = grid.getBoundingClientRect();
+      const clientX = Math.round(rect.left + ${(col * DEFAULT_COL_WIDTH) + (DEFAULT_COL_WIDTH / 2)});
+      const clientY = Math.round(rect.top + ${(row * DEFAULT_ROW_HEIGHT) + (DEFAULT_ROW_HEIGHT / 2)});
+      const target = document.elementFromPoint(clientX, clientY);
+      if (!(target instanceof Element)) {
+        throw new Error(\`Missing hit target at \${clientX},\${clientY}\`);
+      }
+
+      const pointerInit = {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY,
+        button: 0,
+        buttons: 1,
+        pointerId: 1,
+        pointerType: "mouse",
+        isPrimary: true,
+      };
+
+      target.dispatchEvent(new PointerEvent("pointerdown", pointerInit));
+      document.dispatchEvent(new PointerEvent("pointerup", {
+        ...pointerInit,
+        buttons: 0,
+      }));
+    })()`);
+}
+
+export async function setSelection(view: Bun.WebView, startRow: number, startCol: number, endRow: number, endCol: number): Promise<void> {
+  await view.evaluate(`(async () => {
+      const { useSpreadsheetStore } = await import("/src/store/spreadsheet-store.ts");
+      useSpreadsheetStore.getState().setSelection(
+        { row: ${startRow}, col: ${startCol} },
+        { row: ${endRow}, col: ${endCol} },
+      );
+    })()`);
+}
+
+export async function setActiveCellFromStore(view: Bun.WebView, row: number, col: number): Promise<void> {
+  await view.evaluate(`(async () => {
+      const { useSpreadsheetStore } = await import("/src/store/spreadsheet-store.ts");
+      useSpreadsheetStore.getState().setActiveCell({ row: ${row}, col: ${col} });
+    })()`);
+}
+
+export async function setCellInputFromStore(
+  view: Bun.WebView,
+  row: number,
+  col: number,
+  input: string,
+): Promise<void> {
+  await view.evaluate(`(async () => {
+      const { useSpreadsheetStore } = await import("/src/store/spreadsheet-store.ts");
+      useSpreadsheetStore.getState().setCellInput(${row}, ${col}, ${JSON.stringify(input)});
+    })()`);
+}
+
+export interface ExpectedSelectionRange {
+  start: { row: number; col: number };
+  end: { row: number; col: number };
+}
+
+export interface ExpectedSelection {
+  activeCell: { row: number; col: number };
+  ranges: ExpectedSelectionRange[];
+}
+
+export async function waitForSelection(view: Bun.WebView, expected: ExpectedSelection): Promise<void> {
+  await waitForExpression(
+    view,
+    `(async () => {
+      const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+      const { selection } = useSpreadsheetStore.getState();
+      return JSON.stringify({
+        activeCell: selection.activeCell,
+        ranges: selection.ranges,
+      });
+    })()`,
+    JSON.stringify(expected),
+  );
+}
+
+export async function openGoToDialog(view: Bun.WebView): Promise<void> {
+  await view.evaluate(`(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'F5',
+        code: 'F5',
+        bubbles: true,
+        cancelable: true,
+      }));
+    })()`);
+  await waitForExpression(
+    view,
+    `String(!!document.querySelector('form[aria-label="Go To"]'))`,
+    "true",
+  );
+}
+
+export async function submitGoToTarget(view: Bun.WebView, target: string): Promise<void> {
+  await openGoToDialog(view);
+  await view.evaluate(`(() => {
+      const input = document.querySelector('form[aria-label="Go To"] input');
+      if (!(input instanceof HTMLInputElement)) {
+        throw new Error('Missing Go To reference input');
+      }
+
+      input.focus();
+      input.value = '';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+  await view.type(target);
+  await view.evaluate(`(() => {
+      const dialog = document.querySelector('form[aria-label="Go To"]');
+      if (!(dialog instanceof HTMLFormElement)) {
+        throw new Error('Missing Go To dialog');
+      }
+
+      const button = Array.from(dialog.querySelectorAll('button'))
+        .find((candidate) => candidate.textContent?.trim() === 'OK');
+      if (!(button instanceof HTMLButtonElement)) {
+        throw new Error('Missing Go To OK button');
+      }
+
+      button.click();
+    })()`);
+}
+
+export async function openGoToSpecialDialog(view: Bun.WebView): Promise<void> {
+  await openGoToDialog(view);
+  await view.evaluate(`(() => {
+      const button = Array.from(document.querySelectorAll('button'))
+        .find((candidate) => candidate.textContent?.trim() === 'Special...');
+      if (!(button instanceof HTMLButtonElement)) {
+        throw new Error('Missing Go To Special button');
+      }
+
+      button.click();
+    })()`);
+  await waitForExpression(
+    view,
+    `String(!!document.querySelector('form[aria-label="Go To Special"]'))`,
+    "true",
+  );
+}
+
+export async function submitGoToSpecialKind(view: Bun.WebView, kind: string): Promise<void> {
+  await openGoToSpecialDialog(view);
+  await waitForExpression(
+    view,
+    `(() => {
+      const input = document.querySelector('#go-to-special-${kind}');
+      return String(input instanceof HTMLInputElement && !input.disabled);
+    })()`,
+    "true",
+  );
+  await view.click(`#go-to-special-${kind}`);
+  await view.evaluate(`(() => {
+      const dialog = document.querySelector('form[aria-label="Go To Special"]');
+      if (!(dialog instanceof HTMLFormElement)) {
+        throw new Error('Missing Go To Special dialog');
+      }
+
+      const button = Array.from(dialog.querySelectorAll('button'))
+        .find((candidate) => candidate.textContent?.trim() === 'OK');
+      if (!(button instanceof HTMLButtonElement)) {
+        throw new Error('Missing Go To Special OK button');
+      }
+
+      button.click();
+    })()`);
+}
+
+export async function submitGoToSpecialKindWithValueTypes(
+  view: Bun.WebView,
+  kind: string,
+  valueTypes: string[],
+): Promise<void> {
+  await openGoToSpecialDialog(view);
+  await waitForExpression(
+    view,
+    `(() => {
+      const input = document.querySelector('#go-to-special-${kind}');
+      return String(input instanceof HTMLInputElement && !input.disabled);
+    })()`,
+    "true",
+  );
+  await view.click(`#go-to-special-${kind}`);
+  await waitForExpression(
+    view,
+    `String(!!document.querySelector('#go-to-special-${kind}-numbers'))`,
+    "true",
+  );
+  await view.evaluate(`(() => {
+      const wanted = new Set(${JSON.stringify(valueTypes)});
+      const valueTypes = ['numbers', 'text', 'logicals', 'errors'];
+      for (const valueType of valueTypes) {
+        const input = document.querySelector(\`#go-to-special-${kind}-\${valueType}\`);
+        if (!(input instanceof HTMLInputElement)) {
+          throw new Error('Missing Go To Special value type: ' + valueType);
+        }
+
+        const shouldBeChecked = wanted.has(valueType);
+        if (input.checked !== shouldBeChecked) {
+          input.click();
+        }
+      }
+
+      const dialog = document.querySelector('form[aria-label="Go To Special"]');
+      if (!(dialog instanceof HTMLFormElement)) {
+        throw new Error('Missing Go To Special dialog');
+      }
+
+      const button = Array.from(dialog.querySelectorAll('button'))
+        .find((candidate) => candidate.textContent?.trim() === 'OK');
+      if (!(button instanceof HTMLButtonElement)) {
+        throw new Error('Missing Go To Special OK button');
+      }
+      if (button.disabled) {
+        throw new Error('Go To Special OK button should be enabled');
+      }
+
+      button.click();
+    })()`);
+}
+
+export async function waitForGoToError(view: Bun.WebView, message: string): Promise<void> {
+  await waitForExpression(
+    view,
+    `(() => {
+      const dialog = document.querySelector('form[aria-label="Go To"]');
+      const error = dialog?.querySelector('p');
+      return error?.textContent?.trim() ?? '';
+    })()`,
+    message,
+  );
+}
+
+export async function rightClickCell(view: Bun.WebView, row: number, col: number): Promise<void> {
+  await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-surface"]');
+      if (!(grid instanceof HTMLElement)) {
+        throw new Error("Missing grid surface");
+      }
+
+      const rect = grid.getBoundingClientRect();
+      const clientX = Math.round(rect.left + ${(col * DEFAULT_COL_WIDTH) + (DEFAULT_COL_WIDTH / 2)});
+      const clientY = Math.round(rect.top + ${(row * DEFAULT_ROW_HEIGHT) + (DEFAULT_ROW_HEIGHT / 2)});
+      grid.dispatchEvent(new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY,
+        button: 2,
+        buttons: 2,
+      }));
+    })()`);
+}
+
+export async function rightClickSelector(view: Bun.WebView, selector: string): Promise<void> {
+  await view.evaluate(`((selector) => {
+      const target = document.querySelector(selector);
+      if (!(target instanceof HTMLElement)) {
+        throw new Error(\`Missing target for selector: \${selector}\`);
+      }
+
+      const rect = target.getBoundingClientRect();
+      const clientX = Math.round(rect.left + (rect.width / 2));
+      const clientY = Math.round(rect.top + (rect.height / 2));
+      target.dispatchEvent(new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY,
+        button: 2,
+        buttons: 2,
+      }));
+    })(${JSON.stringify(selector)})`);
+}
+
+export async function rightClickActiveSelection(view: Bun.WebView): Promise<void> {
+  await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-surface"]');
+      const outline = document.querySelector('[data-testid="selection-outline"]');
+      if (!(grid instanceof HTMLElement)) {
+        throw new Error("Missing grid surface");
+      }
+      if (!(outline instanceof HTMLElement)) {
+        throw new Error("Missing selection outline");
+      }
+
+      const rect = outline.getBoundingClientRect();
+      const clientX = Math.round(rect.left + (rect.width / 2));
+      const clientY = Math.round(rect.top + (rect.height / 2));
+      grid.dispatchEvent(new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY,
+        button: 2,
+        buttons: 2,
+      }));
+    })()`);
+}
+
+export async function hoverElement(view: Bun.WebView, selector: string): Promise<void> {
+  await view.evaluate(`(() => {
+      const element = document.querySelector(${JSON.stringify(selector)});
+      if (!(element instanceof HTMLElement)) {
+        throw new Error("Missing element for hover");
+      }
+
+      const rect = element.getBoundingClientRect();
+      const clientX = Math.round(rect.left + (rect.width / 2));
+      const clientY = Math.round(rect.top + (rect.height / 2));
+      const init = {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY,
+      };
+
+      element.dispatchEvent(new MouseEvent("mouseenter", init));
+      element.dispatchEvent(new MouseEvent("mouseover", init));
+      element.dispatchEvent(new MouseEvent("mousemove", init));
+    })()`);
+}
+
+export async function doubleClickCell(view: Bun.WebView, row: number, col: number): Promise<void> {
+  await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-surface"]');
+      if (!(grid instanceof HTMLElement)) {
+        throw new Error("Missing grid surface");
+      }
+
+      const rect = grid.getBoundingClientRect();
+      const clientX = Math.round(rect.left + ${(col * DEFAULT_COL_WIDTH) + (DEFAULT_COL_WIDTH / 2)});
+      const clientY = Math.round(rect.top + ${(row * DEFAULT_ROW_HEIGHT) + (DEFAULT_ROW_HEIGHT / 2)});
+      grid.dispatchEvent(new MouseEvent("dblclick", {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY,
+        button: 0,
+      }));
+    })()`);
+}
+
+export async function clickSettingsButton(view: Bun.WebView): Promise<void> {
+  await waitForExpression(
+    view,
+    `String(!!document.querySelector('button[aria-label="Settings"]'))`,
+    "true",
+  );
+
+  await view.evaluate(`(() => {
+      const button = document.querySelector('button[aria-label="Settings"]');
+      if (!(button instanceof HTMLButtonElement)) {
+        throw new Error("Missing settings button");
+      }
+
+      button.click();
+    })()`);
+}
+
+export async function captureFailure(view: Bun.WebView, name: string): Promise<string> {
+  const screenshot = await view.screenshot({ format: "png" });
+  const path = resolve(ROOT_DIR, `.tmp/${name}.png`);
+  await Bun.write(path, screenshot);
+  return path;
+}
+
+export async function ensureWebviewTmpDir(): Promise<void> {
+  await mkdir(resolve(ROOT_DIR, ".tmp"), { recursive: true });
+}
+
+beforeAll(async () => {
+  const port = await getAvailablePort();
+  origin = `http://${HOST}:${port}`;
+
+  devServer = Bun.spawn({
+    cmd: ["bun", "x", "vite", "--host", HOST, "--port", String(port), "--strictPort"],
+    cwd: ROOT_DIR,
+    stdout: "pipe",
+    stderr: "pipe",
+    env: {
+      ...process.env,
+      BROWSER: "none",
+    },
+  });
+
+  devServerStdoutPromise = readProcessStream(devServer.stdout);
+  devServerStderrPromise = readProcessStream(devServer.stderr);
+
+  try {
+    await waitForServer(origin);
+  } catch (error) {
+    devServer.kill();
+    await devServer.exited;
+    devServerStdout = await devServerStdoutPromise;
+    devServerStderr = await devServerStderrPromise;
+    throw error;
+  }
+});
+
+afterAll(async () => {
+  if (!devServer) return;
+  devServer.kill();
+  await devServer.exited;
+  devServerStdout = await devServerStdoutPromise;
+  devServerStderr = await devServerStderrPromise;
+});
