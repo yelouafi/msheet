@@ -27,11 +27,13 @@ import type {
   ConditionalFormatRule,
   SelectionRange,
   SelectionState,
+  SpreadsheetTable,
   WorksheetColorTarget,
   WorksheetFilterCriterion,
 } from "@msheet/core/types";
 import type {
   CellWrite,
+  CreateSpreadsheetTableOptions,
   SpreadsheetGoToResult,
   SpreadsheetGoToTarget,
   SpreadsheetSpecialCellOptions,
@@ -48,6 +50,7 @@ import {
   type HistoryEntry,
   type HistoryState,
   withHistory,
+  withHistoryResult,
   undo as undoHistory,
   redo as redoHistory,
 } from "./history";
@@ -1152,6 +1155,38 @@ export class SpreadsheetSession {
     );
   }
 
+  private withDocumentHistoryResult<T>(
+    action: () => T,
+    shouldRecord?: (result: T) => boolean,
+  ): T {
+    return withHistoryResult(
+      () => this.engine.createDocumentSnapshot(),
+      () => this.getHistoryState(),
+      (history) => this.setHistoryState(history),
+      action,
+      shouldRecord,
+    );
+  }
+
+  private createTableFromBounds(
+    bounds: RectBounds,
+    options: CreateSpreadsheetTableOptions,
+  ): SpreadsheetTable | null {
+    const tableBounds = normalizeBounds(bounds);
+    const table = this.withDocumentHistoryResult(
+      () => this.engine.createTableFromRange(
+        this.state.activeSheetId,
+        tableBounds,
+        options,
+      ),
+      (created) => created !== null,
+    );
+    if (!table) return null;
+
+    this.setSelection(tableBounds.topLeft, tableBounds.bottomRight);
+    return table;
+  }
+
   private getFilterActionContext(): filterActions.FilterActionContext {
     return {
       engine: this.engine,
@@ -2063,6 +2098,39 @@ export class SpreadsheetSession {
     }
     this.setSelection(namedRange.start, namedRange.end);
     return true;
+  }
+
+  /**
+   * Creates a document table from the current selection.
+   * A single-cell selection expands to the cell's current region, matching spreadsheet UI behavior.
+   */
+  createTableFromSelection(
+    options: CreateSpreadsheetTableOptions = {},
+  ): SpreadsheetTable | null {
+    if (this.state.selection.ranges.length !== 1) return null;
+
+    const selectionBounds = normalizeBounds(getSelectionBounds(this.state.selection));
+    const bounds = isSingleCellBounds(selectionBounds)
+      ? this.engine.getCurrentRegion(this.state.activeSheetId, this.state.selection.activeCell)
+      : selectionBounds;
+    if (!bounds) return null;
+
+    return this.createTableFromBounds(bounds, options);
+  }
+
+  /**
+   * Creates a document table from the current region around the active cell.
+   */
+  createTableFromCurrentRegion(
+    options: CreateSpreadsheetTableOptions = {},
+  ): SpreadsheetTable | null {
+    const bounds = this.engine.getCurrentRegion(
+      this.state.activeSheetId,
+      this.state.selection.activeCell,
+    );
+    if (!bounds) return null;
+
+    return this.createTableFromBounds(bounds, options);
   }
 
   /**

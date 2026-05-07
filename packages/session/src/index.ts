@@ -72,6 +72,7 @@ export type {
 } from "./clipboard";
 export type {
   SpreadsheetSettings,
+  CreateSpreadsheetTableOptions,
   SpreadsheetGoToErrorCode,
   SpreadsheetGoToNamedRangeTarget,
   SpreadsheetGoToReferenceTarget,
@@ -139,6 +140,7 @@ export type {
   NamedRange,
   SelectionRange,
   SelectionState,
+  SpreadsheetTable,
   Worksheet,
   WorksheetColorTarget,
   WorksheetFilterCriterion,

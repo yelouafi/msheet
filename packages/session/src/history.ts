@@ -21,8 +21,31 @@ export function withHistory(
   setHistory: (state: Partial<HistoryState>) => void,
   action: () => void,
 ): void {
+  withHistoryResult(
+    getSnapshot,
+    getHistory,
+    setHistory,
+    () => {
+      action();
+      return true;
+    },
+  );
+}
+
+/**
+ * Wraps a document command in history only when the command reports a change.
+ */
+export function withHistoryResult<T>(
+  getSnapshot: () => DocumentSnapshot,
+  getHistory: () => HistoryState,
+  setHistory: (state: Partial<HistoryState>) => void,
+  action: () => T,
+  shouldRecord: (result: T) => boolean = (result) => Boolean(result),
+): T {
   const before = getSnapshot();
-  action();
+  const result = action();
+  if (!shouldRecord(result)) return result;
+
   const after = getSnapshot();
 
   const entry: HistoryEntry = { before, after };
@@ -30,6 +53,7 @@ export function withHistory(
   if (undoStack.length > MAX_HISTORY_STACK) undoStack.shift();
 
   setHistory({ undoStack, redoStack: [] });
+  return result;
 }
 
 export function undo(

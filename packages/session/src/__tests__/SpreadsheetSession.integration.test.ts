@@ -288,6 +288,107 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
   });
 
+  it("creates tables from the session selection through document history", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Region");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "North");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 2, 0, "South");
+    engine.setCellInput(sheetId, 2, 1, "20");
+
+    session.setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
+
+    const table = session.createTableFromSelection({ name: "SalesData" });
+
+    expect(table).toMatchObject({
+      name: "SalesData",
+      sheetId,
+      hasHeaders: true,
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 2, col: 1 },
+      },
+      columns: [
+        { name: "Region", index: 0 },
+        { name: "Amount", index: 1 },
+      ],
+    });
+    expect(engine.getTable("salesdata")?.range).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 2, col: 1 },
+    });
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 0, col: 0 },
+      ranges: [{
+        start: { row: 0, col: 0 },
+        end: { row: 2, col: 1 },
+      }],
+    });
+
+    session.undo();
+    expect(engine.getTable("SalesData")).toBeUndefined();
+    expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("North");
+
+    session.redo();
+    expect(engine.getTable("SalesData")?.columns.map((column) => column.name)).toEqual([
+      "Region",
+      "Amount",
+    ]);
+  });
+
+  it("expands single-cell table creation to the active current region", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Qty");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "3");
+    engine.setCellInput(sheetId, 0, 3, "Separate");
+    session.setActiveCell({ row: 1, col: 1 });
+
+    const table = session.createTableFromSelection();
+
+    expect(table).toMatchObject({
+      name: "Table1",
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 1, col: 1 },
+      },
+    });
+    expect(table?.columns.map((column) => column.name)).toEqual(["Product", "Qty"]);
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 0, col: 0 },
+      ranges: [{
+        start: { row: 0, col: 0 },
+        end: { row: 1, col: 1 },
+      }],
+    });
+  });
+
+  it("does not add table history for invalid session table commands", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Name");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "North");
+    engine.setCellInput(sheetId, 1, 1, "10");
+
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+    expect(session.createTableFromSelection({ name: "SalesData" })).not.toBeNull();
+    const undoDepth = session.getState().undoStack.length;
+
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    session.addSelectionRange({ row: 2, col: 2 });
+    expect(session.createTableFromSelection({ name: "OtherData" })).toBeNull();
+    expect(session.getState().undoStack).toHaveLength(undoDepth);
+
+    session.setSelection({ row: 1, col: 0 }, { row: 2, col: 1 });
+    expect(session.createTableFromSelection({ name: "Overlap" })).toBeNull();
+    expect(session.getState().undoStack).toHaveLength(undoDepth);
+
+    session.undo();
+    expect(Object.values(engine.getTables()).map((table) => table.name)).toEqual([]);
+  });
+
   it("goes to references and named ranges through the session command", () => {
     const sheetId = activeSheetId(session);
     const otherSheetId = engine.addSheet();
