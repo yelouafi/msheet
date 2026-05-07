@@ -1,6 +1,9 @@
 import { useCallback, useMemo } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import type { FilterCellDisplayResolver } from "./spreadsheet-ui-session";
+import type {
+  FilterCellDisplayResolver,
+  WorksheetFilterTarget,
+} from "./spreadsheet-ui-session";
 
 export function useFilterHeaderModelStoreBridge() {
   const filterHeaderRenderKey = useSpreadsheetStore((state) => {
@@ -40,11 +43,13 @@ export function useFilterHeaderModelStoreBridge() {
   ), []);
 
   const getFilterHeaderMenuModel = useCallback((
+    target: WorksheetFilterTarget,
     col: number,
     resolveDisplayText: FilterCellDisplayResolver,
     blanksLabel: string,
   ) => (
     useSpreadsheetStore.getState().getFilterHeaderMenuModel(
+      target,
       col,
       resolveDisplayText,
       blanksLabel,

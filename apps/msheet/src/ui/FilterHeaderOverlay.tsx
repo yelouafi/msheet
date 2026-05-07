@@ -5,7 +5,10 @@ import type { FilterCellDisplayResolver } from "./spreadsheet-ui-session";
 import { useUiStrings } from "./ui-i18n";
 import { useFilterHeaderOverlayModel } from "./use-filter-header-overlay-model";
 import { FilterHeaderOverlayButtons } from "./filter-header-overlay-buttons";
-import { getFilterHeaderOverlayColumns } from "./filter-header-overlay-columns";
+import {
+  getFilterHeaderOverlayColumns,
+  getFilterHeaderTargetKey,
+} from "./filter-header-overlay-columns";
 import { useFilterHeaderMenuState } from "./use-filter-header-menu-state";
 
 interface FilterHeaderOverlayProps {
@@ -40,10 +43,12 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
     menu,
   });
   const filterBounds = filterHeaderModel?.bounds ?? null;
+  const filterTarget = filterHeaderModel?.target ?? null;
+  const activeMenuTargetKey = menu ? getFilterHeaderTargetKey(menu.target) : null;
 
   useEffect(() => {
-    syncMenuToFilterBounds(filterBounds);
-  }, [filterBounds, syncMenuToFilterBounds]);
+    syncMenuToFilterBounds(filterBounds, filterTarget);
+  }, [filterBounds, filterTarget, syncMenuToFilterBounds]);
 
   const filterColumns = useMemo(() => {
     return getFilterHeaderOverlayColumns(filterHeaderModel, layout);
@@ -61,13 +66,14 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
     <>
       <FilterHeaderOverlayButtons
         activeMenuCol={menu?.col ?? null}
+        activeMenuTargetKey={activeMenuTargetKey}
         columns={filterColumns}
         getColumnButtonLabel={getColumnButtonLabel}
         onToggleMenu={toggleMenuForColumn}
       />
       {menu ? (
         <FilterHeaderMenu
-          key={menu.col}
+          key={`${activeMenuTargetKey}:${menu.col}`}
           x={menu.x}
           y={menu.y}
           columnLabel={menu.columnLabel}

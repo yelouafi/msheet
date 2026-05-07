@@ -114,6 +114,22 @@ export interface WorksheetFilter {
   sort?: WorksheetFilterSort;
 }
 
+export type WorksheetFilterTarget =
+  | {
+      kind: "range";
+      sheetId: string;
+    }
+  | {
+      kind: "table";
+      sheetId: string;
+      tableId: string;
+    };
+
+export interface WorksheetFilterRegion {
+  target: WorksheetFilterTarget;
+  filter: WorksheetFilter;
+}
+
 export type CellValue = string | NumericValue | boolean | SpreadsheetError | null;
 
 export interface SpillAnchorState {

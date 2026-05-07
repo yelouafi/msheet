@@ -4,8 +4,10 @@ import { numberBackend } from "../numeric";
 import type { CellData, CellValue, Worksheet, WorksheetFilter } from "../types";
 import {
   cloneWorksheetFilter,
+  createWorksheetRangeFilterRegion,
   criterionForCell,
   evaluateWorksheetFilter,
+  evaluateWorksheetFilterRegions,
   getCellColorValue,
   worksheetFilterCriteriaEqual,
 } from "../worksheet-filters";
@@ -57,6 +59,33 @@ describe("worksheet filters", () => {
     })).toEqual({
       2: true,
       3: true,
+    });
+  });
+
+  it("unions hidden rows from filter regions on the same sheet", () => {
+    const sheet = worksheet({
+      [cellKey(1, 0)]: cell("Open"),
+      [cellKey(1, 1)]: cell("East"),
+      [cellKey(2, 0)]: cell("Closed"),
+      [cellKey(2, 1)]: cell("West"),
+      [cellKey(3, 0)]: cell("Open"),
+      [cellKey(3, 1)]: cell("West"),
+    });
+
+    const statusRegion = createWorksheetRangeFilterRegion(sheet.id, {
+      range: { start: { row: 0, col: 0 }, end: { row: 3, col: 0 } },
+      criteria: { 0: { type: "equals", value: "Open" } },
+    });
+    const regionRegion = createWorksheetRangeFilterRegion(sheet.id, {
+      range: { start: { row: 0, col: 1 }, end: { row: 3, col: 1 } },
+      criteria: { 1: { type: "equals", value: "West" } },
+    });
+
+    expect(statusRegion).not.toBeNull();
+    expect(regionRegion).not.toBeNull();
+    expect(evaluateWorksheetFilterRegions(sheet, [statusRegion!, regionRegion!])).toEqual({
+      1: true,
+      2: true,
     });
   });
 

@@ -866,6 +866,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
 
     const resolveDisplayText = (cell: CellData | undefined) => cell?.input ?? "";
     expect(session.getFilterHeaderModel(0, 1, resolveDisplayText)).toEqual({
+      target: { kind: "range", sheetId },
       bounds: {
         topLeft: { row: 0, col: 0 },
         bottomRight: { row: 3, col: 1 },
@@ -877,6 +878,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
 
     const statusModel = session.getFilterHeaderMenuModel(0, resolveDisplayText, "(Blanks)");
+    expect(statusModel?.target).toEqual({ kind: "range", sheetId });
     expect(statusModel?.activeCriterion).toEqual({ type: "equals", value: "Open" });
     expect(statusModel?.columnValueType).toBe("text");
     expect(statusModel?.options.map((option) => ({

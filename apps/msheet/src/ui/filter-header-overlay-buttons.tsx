@@ -7,6 +7,7 @@ import {
 
 interface FilterHeaderOverlayButtonsProps {
   activeMenuCol: number | null;
+  activeMenuTargetKey: string | null;
   columns: FilterHeaderOverlayColumn[];
   getColumnButtonLabel: (headerLabel: string) => string;
   onToggleMenu: (
@@ -17,6 +18,7 @@ interface FilterHeaderOverlayButtonsProps {
 
 export const FilterHeaderOverlayButtons = memo(function FilterHeaderOverlayButtons({
   activeMenuCol,
+  activeMenuTargetKey,
   columns,
   getColumnButtonLabel,
   onToggleMenu,
@@ -28,17 +30,19 @@ export const FilterHeaderOverlayButtons = memo(function FilterHeaderOverlayButto
     >
       {columns.map((entry) => {
         const { left, size, top } = getFilterHeaderButtonLayout(entry);
+        const menuIsActive = activeMenuTargetKey === entry.targetKey && activeMenuCol === entry.col;
 
         return (
           <button
-            key={entry.col}
+            key={`${entry.targetKey}:${entry.col}`}
             type="button"
             data-testid={`filter-header-button-${entry.col}`}
+            data-filter-target={entry.targetKey}
             data-filtered={entry.filtered ? "true" : "false"}
             aria-label={getColumnButtonLabel(entry.headerLabel)}
             aria-haspopup="dialog"
-            aria-expanded={activeMenuCol === entry.col}
-            aria-controls={activeMenuCol === entry.col ? "filter-header-menu" : undefined}
+            aria-expanded={menuIsActive}
+            aria-controls={menuIsActive ? "filter-header-menu" : undefined}
             className={`pointer-events-auto absolute flex items-center justify-center rounded-sm transition ${
               entry.filtered
                 ? "text-blue-700"

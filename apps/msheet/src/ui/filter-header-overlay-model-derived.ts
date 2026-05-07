@@ -4,9 +4,11 @@ import type {
   FilterHeaderModel,
   WorksheetColorTarget,
   WorksheetFilterCriterion,
+  WorksheetFilterTarget,
 } from "./spreadsheet-ui-session";
 
 export interface FilterHeaderMenuState {
+  target: WorksheetFilterTarget;
   col: number;
   x: number;
   y: number;
@@ -28,8 +30,10 @@ interface FilterHeaderModelInput {
 interface FilterHeaderMenuModelInput {
   blanksLabel: string;
   menuColumn: number | null;
+  menuTarget: WorksheetFilterTarget | null;
   resolveDisplayText: FilterCellDisplayResolver;
   getFilterHeaderMenuModel: (
+    target: WorksheetFilterTarget,
     col: number,
     resolveDisplayText: FilterCellDisplayResolver,
     blanksLabel: string,
@@ -38,14 +42,24 @@ interface FilterHeaderMenuModelInput {
 
 interface FilterHeaderMenuActionsInput {
   menuColumn: number | null;
-  clearFilterColumn: (col: number) => boolean;
-  setFilterColumnCriterion: (col: number, criterion: WorksheetFilterCriterion) => boolean;
-  sortFilterRangeByColor: (
+  menuTarget: WorksheetFilterTarget | null;
+  clearFilterTargetColumn: (target: WorksheetFilterTarget, col: number) => boolean;
+  setFilterTargetColumnCriterion: (
+    target: WorksheetFilterTarget,
+    col: number,
+    criterion: WorksheetFilterCriterion,
+  ) => boolean;
+  sortFilterTargetByColor: (
+    filterTarget: WorksheetFilterTarget,
     col: number,
     target: WorksheetColorTarget,
     color?: string,
   ) => boolean;
-  sortFilterRangeByColumn: (col: number, order: "asc" | "desc") => boolean;
+  sortFilterTargetByColumn: (
+    target: WorksheetFilterTarget,
+    col: number,
+    order: "asc" | "desc",
+  ) => boolean;
 }
 
 export interface FilterHeaderMenuActions {
@@ -58,6 +72,10 @@ export interface FilterHeaderMenuActions {
 
 export function getFilterHeaderMenuColumn(menu: FilterHeaderMenuState | null): number | null {
   return menu?.col ?? null;
+}
+
+export function getFilterHeaderMenuTarget(menu: FilterHeaderMenuState | null): WorksheetFilterTarget | null {
+  return menu?.target ?? null;
 }
 
 export function getFilterHeaderOverlayHeaderModel({
@@ -76,12 +94,14 @@ export function getFilterHeaderOverlayHeaderModel({
 export function getFilterHeaderOverlayMenuModel({
   blanksLabel,
   menuColumn,
+  menuTarget,
   resolveDisplayText,
   getFilterHeaderMenuModel,
 }: FilterHeaderMenuModelInput): FilterHeaderMenuModel | null {
-  if (menuColumn === null) return null;
+  if (menuColumn === null || !menuTarget) return null;
 
   return getFilterHeaderMenuModel(
+    menuTarget,
     menuColumn,
     resolveDisplayText,
     blanksLabel,
@@ -90,39 +110,40 @@ export function getFilterHeaderOverlayMenuModel({
 
 export function createFilterHeaderMenuActions({
   menuColumn,
-  clearFilterColumn,
-  setFilterColumnCriterion,
-  sortFilterRangeByColor,
-  sortFilterRangeByColumn,
+  menuTarget,
+  clearFilterTargetColumn,
+  setFilterTargetColumnCriterion,
+  sortFilterTargetByColor,
+  sortFilterTargetByColumn,
 }: FilterHeaderMenuActionsInput): FilterHeaderMenuActions {
   return {
     onApplyCriterion: (criterion) => {
-      if (menuColumn === null) return;
+      if (menuColumn === null || !menuTarget) return;
 
       if (criterion) {
-        setFilterColumnCriterion(menuColumn, criterion);
+        setFilterTargetColumnCriterion(menuTarget, menuColumn, criterion);
         return;
       }
 
-      clearFilterColumn(menuColumn);
+      clearFilterTargetColumn(menuTarget, menuColumn);
     },
     onClearFilter: () => {
-      if (menuColumn === null) return;
-      clearFilterColumn(menuColumn);
+      if (menuColumn === null || !menuTarget) return;
+      clearFilterTargetColumn(menuTarget, menuColumn);
     },
     onSortAscending: () => (
-      menuColumn !== null
-        ? sortFilterRangeByColumn(menuColumn, "asc")
+      menuColumn !== null && menuTarget
+        ? sortFilterTargetByColumn(menuTarget, menuColumn, "asc")
         : false
     ),
     onSortByColor: (target, color) => (
-      menuColumn !== null
-        ? sortFilterRangeByColor(menuColumn, target, color)
+      menuColumn !== null && menuTarget
+        ? sortFilterTargetByColor(menuTarget, menuColumn, target, color)
         : false
     ),
     onSortDescending: () => (
-      menuColumn !== null
-        ? sortFilterRangeByColumn(menuColumn, "desc")
+      menuColumn !== null && menuTarget
+        ? sortFilterTargetByColumn(menuTarget, menuColumn, "desc")
         : false
     ),
   };

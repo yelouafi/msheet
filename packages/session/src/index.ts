@@ -147,6 +147,7 @@ export type {
   WorksheetColorTarget,
   WorksheetFilterCriterion,
   WorksheetFilterSort,
+  WorksheetFilterTarget,
 } from "@msheet/core/types";
 export type {
   BorderPreset,

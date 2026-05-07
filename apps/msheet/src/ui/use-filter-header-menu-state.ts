@@ -1,19 +1,28 @@
 import { useCallback, useState } from "react";
 import type { FilterHeaderModel } from "./spreadsheet-ui-session";
-import type { FilterHeaderOverlayColumn } from "./filter-header-overlay-columns";
+import {
+  getFilterHeaderTargetKey,
+  type FilterHeaderOverlayColumn,
+} from "./filter-header-overlay-columns";
 import type { FilterHeaderMenuState } from "./filter-header-overlay-model-derived";
 
 type FilterHeaderBounds = FilterHeaderModel["bounds"];
+type FilterHeaderTarget = FilterHeaderModel["target"];
 
 export function useFilterHeaderMenuState() {
   const [menu, setMenu] = useState<FilterHeaderMenuState | null>(null);
 
-  const syncMenuToFilterBounds = useCallback((filterBounds: FilterHeaderBounds | null) => {
+  const syncMenuToFilterBounds = useCallback((
+    filterBounds: FilterHeaderBounds | null,
+    filterTarget: FilterHeaderTarget | null,
+  ) => {
     setMenu((current) => {
-      if (!filterBounds) return null;
+      if (!filterBounds || !filterTarget) return null;
       if (
         current
         && (
+          getFilterHeaderTargetKey(current.target) !== getFilterHeaderTargetKey(filterTarget)
+          ||
           current.col < filterBounds.topLeft.col
           || current.col > filterBounds.bottomRight.col
         )
@@ -34,8 +43,10 @@ export function useFilterHeaderMenuState() {
   ) => {
     const rect = trigger.getBoundingClientRect();
     setMenu((current) => current?.col === entry.col
+      && getFilterHeaderTargetKey(current.target) === entry.targetKey
       ? null
       : {
+          target: entry.target,
           col: entry.col,
           x: rect.left,
           y: rect.bottom + 4,
@@ -47,7 +58,9 @@ export function useFilterHeaderMenuState() {
   const returnFocusToMenuTrigger = useCallback(() => {
     const currentTrigger = typeof document === "undefined" || !menu
       ? null
-      : document.querySelector<HTMLButtonElement>(`[data-testid="filter-header-button-${menu.col}"]`);
+      : document.querySelector<HTMLButtonElement>(
+          `[data-testid="filter-header-button-${menu.col}"][data-filter-target="${getFilterHeaderTargetKey(menu.target)}"]`,
+        );
     (currentTrigger ?? menu?.trigger)?.focus();
   }, [menu]);
 

@@ -2,9 +2,14 @@ import {
   getCellLayoutRect,
   type GridLayoutMetrics,
 } from "./spreadsheet-ui-layout";
-import type { FilterHeaderModel } from "./spreadsheet-ui-session";
+import type {
+  FilterHeaderModel,
+  WorksheetFilterTarget,
+} from "./spreadsheet-ui-session";
 
 export interface FilterHeaderOverlayColumn {
+  target: WorksheetFilterTarget;
+  targetKey: string;
   col: number;
   left: number;
   top: number;
@@ -34,6 +39,8 @@ export function getFilterHeaderOverlayColumns(
     if (!rect || rect.width <= 0 || rect.height <= 0) return [];
 
     return [{
+      target: filterHeaderModel.target,
+      targetKey: getFilterHeaderTargetKey(filterHeaderModel.target),
       col: column.col,
       left: rect.left,
       top: rect.top,
@@ -43,6 +50,12 @@ export function getFilterHeaderOverlayColumns(
       filtered: column.filtered,
     }];
   });
+}
+
+export function getFilterHeaderTargetKey(target: WorksheetFilterTarget): string {
+  return target.kind === "range"
+    ? `range:${target.sheetId}`
+    : `table:${target.sheetId}:${target.tableId}`;
 }
 
 export function getFilterHeaderButtonLayout(

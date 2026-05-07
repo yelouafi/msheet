@@ -30,6 +30,7 @@ import type {
   SpreadsheetTable,
   WorksheetColorTarget,
   WorksheetFilterCriterion,
+  WorksheetFilterTarget,
 } from "@msheet/core/types";
 import type {
   CellWrite,
@@ -155,6 +156,7 @@ import {
   normalizeConditionalFormatRuleFormat as normalizeConditionalFormatFormat,
 } from "./conditional-format-validation";
 import {
+  buildFilterHeaderMenuModelForRegion,
   buildFilterHeaderMenuModel,
   buildFilterHeaderModel,
 } from "./filter-header-model";
@@ -3056,6 +3058,21 @@ export class SpreadsheetSession {
     );
   }
 
+  getFilterTargetHeaderMenuModel(
+    target: WorksheetFilterTarget,
+    col: number,
+    resolveDisplayText: FilterCellDisplayResolver,
+    blanksLabel = "Blanks",
+  ): FilterHeaderMenuModel | null {
+    return buildFilterHeaderMenuModelForRegion(
+      this.engine.getSheet(target.sheetId),
+      target,
+      col,
+      resolveDisplayText,
+      blanksLabel,
+    );
+  }
+
   getFilterConditionOperators(
     columnValueType: FilterColumnValueType,
   ): FilterMenuConditionOperator[] {
@@ -3146,12 +3163,38 @@ export class SpreadsheetSession {
     return filterActions.applyRangeFilter(this.getFilterActionContext(), bounds, criteria);
   }
 
+  applyFilterTarget(
+    target: WorksheetFilterTarget,
+    bounds: RectBounds,
+    criteria: Record<number, WorksheetFilterCriterion>,
+  ): boolean {
+    return filterActions.applyFilterTarget(
+      this.getFilterActionContext(),
+      target,
+      bounds,
+      criteria,
+    );
+  }
+
   sortFilterRangeByColumn(
     sortCol: number,
     order: "asc" | "desc" = "asc",
   ): boolean {
     return filterActions.sortFilterRangeByColumn(
       this.getFilterActionContext(),
+      sortCol,
+      order,
+    );
+  }
+
+  sortFilterTargetByColumn(
+    target: WorksheetFilterTarget,
+    sortCol: number,
+    order: "asc" | "desc" = "asc",
+  ): boolean {
+    return filterActions.sortFilterTargetByColumn(
+      this.getFilterActionContext(),
+      target,
       sortCol,
       order,
     );
@@ -3177,6 +3220,21 @@ export class SpreadsheetSession {
   ): boolean {
     return filterActions.sortFilterRangeByColor(
       this.getFilterActionContext(),
+      sortCol,
+      target,
+      color,
+    );
+  }
+
+  sortFilterTargetByColor(
+    filterTarget: WorksheetFilterTarget,
+    sortCol: number,
+    target: WorksheetColorTarget,
+    color?: string,
+  ): boolean {
+    return filterActions.sortFilterTargetByColor(
+      this.getFilterActionContext(),
+      filterTarget,
       sortCol,
       target,
       color,
@@ -3209,8 +3267,29 @@ export class SpreadsheetSession {
     );
   }
 
+  setFilterTargetColumnCriterion(
+    target: WorksheetFilterTarget,
+    col: number,
+    criterion: WorksheetFilterCriterion,
+  ): boolean {
+    return filterActions.setFilterTargetColumnCriterion(
+      this.getFilterActionContext(),
+      target,
+      col,
+      criterion,
+    );
+  }
+
   clearFilterColumn(col: number): boolean {
     return filterActions.clearFilterColumn(this.getFilterActionContext(), col);
+  }
+
+  clearFilterTargetColumn(target: WorksheetFilterTarget, col: number): boolean {
+    return filterActions.clearFilterTargetColumn(
+      this.getFilterActionContext(),
+      target,
+      col,
+    );
   }
 
   canClearRangeFilters(): boolean {
@@ -3221,8 +3300,16 @@ export class SpreadsheetSession {
     return filterActions.clearRangeFilters(this.getFilterActionContext());
   }
 
+  clearFilterTarget(target: WorksheetFilterTarget): boolean {
+    return filterActions.clearFilterTarget(this.getFilterActionContext(), target);
+  }
+
   reapplyRangeFilters(): boolean {
     return filterActions.reapplyRangeFilters(this.getFilterActionContext());
+  }
+
+  reapplyFilterTarget(target: WorksheetFilterTarget): boolean {
+    return filterActions.reapplyFilterTarget(this.getFilterActionContext(), target);
   }
 
   hideColumns(): boolean {

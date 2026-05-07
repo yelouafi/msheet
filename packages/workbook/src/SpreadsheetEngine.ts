@@ -32,8 +32,9 @@ import {
 } from "./document-snapshot";
 import {
   cloneWorksheetFilter,
-  evaluateWorksheetFilter,
+  evaluateWorksheetFilterRegions,
   getCellColorValue,
+  getWorksheetFilterRegionsForSheet,
   getWorksheetFilterValueKey,
   normalizeWorksheetColor,
   worksheetFilterCriteriaEqual,
@@ -105,7 +106,12 @@ import {
 } from "@msheet/core/merges";
 import type { FormulaLanguageSetting } from "@msheet/formula/formula-locale";
 import { normalizeFunctionLanguageSetting, resolveFormulaLocale } from "@msheet/formula/formula-locale";
-import type { WorksheetFilter, WorksheetFilterCriterion, WorksheetFilterSort } from "@msheet/core/types";
+import type {
+  WorksheetFilter,
+  WorksheetFilterCriterion,
+  WorksheetFilterSort,
+  WorksheetFilterTarget,
+} from "@msheet/core/types";
 import { translateFormulaReferences } from "@msheet/formula-language";
 import {
   resolveSpreadsheetGoToTarget,
@@ -1503,10 +1509,22 @@ export class SpreadsheetEngine {
       const clonedFilter = cloneWorksheetFilter(nextFilter);
       if (!clonedFilter) return;
       targetSheet.filters = clonedFilter;
-      targetSheet.filteredRows = evaluateWorksheetFilter(targetSheet, clonedFilter);
+      targetSheet.filteredRows = this.evaluateFilterRegionsForSheet(targetSheet);
     }, { reapplyFilters: false });
 
     return true;
+  }
+
+  applyFilterTarget(
+    target: WorksheetFilterTarget,
+    bounds: RectBounds,
+    criteria: Record<number, WorksheetFilterCriterion>,
+  ): boolean {
+    if (target.kind === "range") {
+      return this.applyRangeFilter(target.sheetId, bounds, criteria);
+    }
+
+    return false;
   }
 
   clearRangeFilters(sheetId: string): boolean {
@@ -1519,10 +1537,18 @@ export class SpreadsheetEngine {
       const targetSheet = document.sheets[sheetId];
       if (!targetSheet) return;
       delete targetSheet.filters;
-      targetSheet.filteredRows = {};
+      targetSheet.filteredRows = this.evaluateFilterRegionsForSheet(targetSheet);
     }, { reapplyFilters: false });
 
     return true;
+  }
+
+  clearFilterTarget(target: WorksheetFilterTarget): boolean {
+    if (target.kind === "range") {
+      return this.clearRangeFilters(target.sheetId);
+    }
+
+    return false;
   }
 
   setFilterColumnCriterion(
@@ -1544,6 +1570,18 @@ export class SpreadsheetEngine {
     });
   }
 
+  setFilterTargetColumnCriterion(
+    target: WorksheetFilterTarget,
+    col: number,
+    criterion: WorksheetFilterCriterion,
+  ): boolean {
+    if (target.kind === "range") {
+      return this.setFilterColumnCriterion(target.sheetId, col, criterion);
+    }
+
+    return false;
+  }
+
   clearFilterColumnCriterion(sheetId: string, col: number): boolean {
     const sheet = this.state.sheets[sheetId];
     if (!sheet?.filters?.criteria[col]) return false;
@@ -1553,6 +1591,14 @@ export class SpreadsheetEngine {
     delete nextCriteria[col];
 
     return this.applyRangeFilter(sheetId, bounds, nextCriteria);
+  }
+
+  clearFilterTargetColumnCriterion(target: WorksheetFilterTarget, col: number): boolean {
+    if (target.kind === "range") {
+      return this.clearFilterColumnCriterion(target.sheetId, col);
+    }
+
+    return false;
   }
 
   sortFilterByColumn(
@@ -1571,6 +1617,18 @@ export class SpreadsheetEngine {
     return this.sortRangeByColumn(sheetId, bounds, sortCol, order);
   }
 
+  sortFilterTargetByColumn(
+    target: WorksheetFilterTarget,
+    sortCol: number,
+    order: "asc" | "desc" = "asc",
+  ): boolean {
+    if (target.kind === "range") {
+      return this.sortFilterByColumn(target.sheetId, sortCol, order);
+    }
+
+    return false;
+  }
+
   sortFilterByColor(
     sheetId: string,
     sortCol: number,
@@ -1586,6 +1644,19 @@ export class SpreadsheetEngine {
     }
 
     return this.sortRangeByColor(sheetId, bounds, sortCol, target, color);
+  }
+
+  sortFilterTargetByColor(
+    filterTarget: WorksheetFilterTarget,
+    sortCol: number,
+    target: WorksheetColorTarget,
+    color?: string,
+  ): boolean {
+    if (filterTarget.kind === "range") {
+      return this.sortFilterByColor(filterTarget.sheetId, sortCol, target, color);
+    }
+
+    return false;
   }
 
   sortRangeByColumn(
@@ -1692,7 +1763,7 @@ export class SpreadsheetEngine {
     const sheet = this.state.sheets[sheetId];
     if (!sheet?.filters) return false;
 
-    const nextFilteredRows = evaluateWorksheetFilter(sheet, sheet.filters);
+    const nextFilteredRows = this.evaluateFilterRegionsForSheet(sheet);
     if (this.axisMapsEqual(sheet.filteredRows, nextFilteredRows)) {
       return false;
     }
@@ -1704,6 +1775,14 @@ export class SpreadsheetEngine {
     }, { reapplyFilters: false });
 
     return true;
+  }
+
+  reapplyFilterTarget(target: WorksheetFilterTarget): boolean {
+    if (target.kind === "range") {
+      return this.reapplyRangeFilters(target.sheetId);
+    }
+
+    return false;
   }
 
   isColumnHidden(sheetId: string, col: number): boolean {
@@ -2832,11 +2911,17 @@ export class SpreadsheetEngine {
     return false;
   }
 
+  private evaluateFilterRegionsForSheet(sheet: Worksheet): Record<number, boolean> {
+    return evaluateWorksheetFilterRegions(sheet, getWorksheetFilterRegionsForSheet(sheet));
+  }
+
   private reapplyFiltersForDocument(document: Pick<SpreadsheetDocumentState, "sheets">): boolean {
     let changed = false;
     for (const sheet of Object.values(document.sheets)) {
-      if (!sheet.filters) continue;
-      const nextFilteredRows = evaluateWorksheetFilter(sheet, sheet.filters);
+      const regions = getWorksheetFilterRegionsForSheet(sheet);
+      if (regions.length === 0) continue;
+
+      const nextFilteredRows = evaluateWorksheetFilterRegions(sheet, regions);
       if (this.axisMapsEqual(sheet.filteredRows, nextFilteredRows)) continue;
       sheet.filteredRows = nextFilteredRows;
       changed = true;

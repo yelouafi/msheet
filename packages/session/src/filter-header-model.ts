@@ -5,11 +5,15 @@ import type {
   CellData,
   Worksheet,
   WorksheetFilterCriterion,
+  WorksheetFilterRegion,
+  WorksheetFilterTarget,
 } from "@msheet/core/types";
 import {
   criterionForCell,
+  getWorksheetFilterRegionsForSheet,
   getCellColorValue,
   getWorksheetFilterCriterionKey,
+  worksheetFilterTargetsEqual,
 } from "@msheet/core/worksheet-filters";
 import type {
   FilterCellDisplayResolver,
@@ -195,9 +199,28 @@ export function buildFilterHeaderModel(
   visibleColEnd: number,
   resolveDisplayText: FilterCellDisplayResolver,
 ): FilterHeaderModel | null {
-  if (!sheet?.filters) return null;
+  const region = getWorksheetFilterRegionsForSheet(sheet)[0];
+  return region
+    ? buildFilterHeaderModelForRegion(
+        sheet,
+        region,
+        visibleColStart,
+        visibleColEnd,
+        resolveDisplayText,
+      )
+    : null;
+}
 
-  const bounds = normalizeBounds(sheet.filters.range);
+export function buildFilterHeaderModelForRegion(
+  sheet: Worksheet | undefined,
+  region: WorksheetFilterRegion,
+  visibleColStart: number,
+  visibleColEnd: number,
+  resolveDisplayText: FilterCellDisplayResolver,
+): FilterHeaderModel | null {
+  if (!sheet || region.target.sheetId !== sheet.id) return null;
+
+  const bounds = normalizeBounds(region.filter.range);
   const startCol = Math.max(bounds.topLeft.col, visibleColStart);
   const endCol = Math.min(bounds.bottomRight.col, visibleColEnd);
   const columns = [];
@@ -207,11 +230,15 @@ export function buildFilterHeaderModel(
     columns.push({
       col,
       headerLabel: resolveDisplayText(headerCell) || colToLetter(col),
-      filtered: !!sheet.filters.criteria[col],
+      filtered: !!region.filter.criteria[col],
     });
   }
 
-  return { bounds, columns };
+  return {
+    target: region.target,
+    bounds,
+    columns,
+  };
 }
 
 export function buildFilterHeaderMenuModel(
@@ -220,9 +247,30 @@ export function buildFilterHeaderMenuModel(
   resolveDisplayText: FilterCellDisplayResolver,
   blanksLabel = "Blanks",
 ): FilterHeaderMenuModel | null {
-  if (!sheet?.filters) return null;
+  const region = getWorksheetFilterRegionsForSheet(sheet)[0];
+  return region
+    ? buildFilterHeaderMenuModelForRegion(
+        sheet,
+        region.target,
+        col,
+        resolveDisplayText,
+        blanksLabel,
+      )
+    : null;
+}
 
-  const bounds = normalizeBounds(sheet.filters.range);
+export function buildFilterHeaderMenuModelForRegion(
+  sheet: Worksheet | undefined,
+  target: WorksheetFilterTarget,
+  col: number,
+  resolveDisplayText: FilterCellDisplayResolver,
+  blanksLabel = "Blanks",
+): FilterHeaderMenuModel | null {
+  const region = getWorksheetFilterRegionsForSheet(sheet)
+    .find((candidate) => worksheetFilterTargetsEqual(candidate.target, target));
+  if (!sheet || !region) return null;
+
+  const bounds = normalizeBounds(region.filter.range);
   if (col < bounds.topLeft.col || col > bounds.bottomRight.col) return null;
 
   const optionsByKey = new Map<string, FilterHeaderOption>();
@@ -247,7 +295,7 @@ export function buildFilterHeaderMenuModel(
   }
   const options = sortFilterHeaderOptions([...optionsByKey.values()]);
 
-  const activeCriterion = sheet.filters.criteria[col];
+  const activeCriterion = region.filter.criteria[col];
   const colorOptionsByKey = new Map<string, FilterHeaderColorOption>();
   for (let row = bounds.topLeft.row + 1; row <= bounds.bottomRight.row; row += 1) {
     const cell = sheet.cells[cellKey(row, col)];
@@ -280,9 +328,10 @@ export function buildFilterHeaderMenuModel(
   }
 
   const colorOptions = sortFilterHeaderColorOptions([...colorOptionsByKey.values()]);
-  const activeSort = sheet.filters.sort?.col === col ? sheet.filters.sort : undefined;
+  const activeSort = region.filter.sort?.col === col ? region.filter.sort : undefined;
 
   return {
+    target: region.target,
     options,
     sortColorOptions: colorOptions,
     filterColorOptions: colorOptions,

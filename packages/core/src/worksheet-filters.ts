@@ -8,6 +8,8 @@ import type {
   WorksheetFilter,
   WorksheetFilterCriterion,
   WorksheetFilterLeafCriterion,
+  WorksheetFilterRegion,
+  WorksheetFilterTarget,
   WorksheetFilterSort,
   WorksheetFilterValue,
 } from "./types";
@@ -51,6 +53,44 @@ export function cloneWorksheetFilter(filter: WorksheetFilter | undefined): Works
     ) as Record<number, WorksheetFilterCriterion>,
     sort: cloneWorksheetFilterSort(filter.sort),
   };
+}
+
+export function createWorksheetRangeFilterTarget(sheetId: string): WorksheetFilterTarget {
+  return { kind: "range", sheetId };
+}
+
+export function getWorksheetFilterTargetKey(target: WorksheetFilterTarget): string {
+  return target.kind === "range"
+    ? `range:${target.sheetId}`
+    : `table:${target.sheetId}:${target.tableId}`;
+}
+
+export function worksheetFilterTargetsEqual(
+  left: WorksheetFilterTarget,
+  right: WorksheetFilterTarget,
+): boolean {
+  return getWorksheetFilterTargetKey(left) === getWorksheetFilterTargetKey(right);
+}
+
+export function getWorksheetFilterTargetSheetId(target: WorksheetFilterTarget): string {
+  return target.sheetId;
+}
+
+export function createWorksheetRangeFilterRegion(
+  sheetId: string,
+  filter: WorksheetFilter | undefined,
+): WorksheetFilterRegion | null {
+  return filter
+    ? {
+        target: createWorksheetRangeFilterTarget(sheetId),
+        filter,
+      }
+    : null;
+}
+
+export function getWorksheetFilterRegionsForSheet(sheet: Worksheet | undefined): WorksheetFilterRegion[] {
+  const region = sheet ? createWorksheetRangeFilterRegion(sheet.id, sheet.filters) : null;
+  return region ? [region] : [];
 }
 
 export function cloneWorksheetFilterSort(
@@ -164,6 +204,20 @@ export function evaluateWorksheetFilter(sheet: Worksheet, filter: WorksheetFilte
     if (!visible) {
       filteredRows[row] = true;
     }
+  }
+
+  return filteredRows;
+}
+
+export function evaluateWorksheetFilterRegions(
+  sheet: Worksheet,
+  regions: readonly WorksheetFilterRegion[],
+): Record<number, boolean> {
+  const filteredRows: Record<number, boolean> = {};
+
+  for (const region of regions) {
+    if (getWorksheetFilterTargetSheetId(region.target) !== sheet.id) continue;
+    Object.assign(filteredRows, evaluateWorksheetFilter(sheet, region.filter));
   }
 
   return filteredRows;

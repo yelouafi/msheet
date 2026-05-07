@@ -8,6 +8,7 @@ import type {
   CellData,
   WorksheetColorTarget,
   WorksheetFilterCriterion,
+  WorksheetFilterTarget,
   WorksheetFilterLeafCriterion,
   WorksheetFilterSort,
   WorksheetFilterValue,
@@ -30,6 +31,7 @@ export interface FilterHeaderColumnModel {
 }
 
 export interface FilterHeaderModel {
+  target: WorksheetFilterTarget;
   bounds: RectBounds;
   columns: FilterHeaderColumnModel[];
 }
@@ -48,6 +50,7 @@ export interface FilterHeaderColorOption {
 }
 
 export interface FilterHeaderMenuModel {
+  target: WorksheetFilterTarget;
   options: FilterHeaderOption[];
   sortColorOptions: FilterHeaderColorOption[];
   filterColorOptions: FilterHeaderColorOption[];

@@ -108,4 +108,5 @@ export type {
   WorksheetColorTarget,
   WorksheetFilterCriterion,
   WorksheetFilterSort,
+  WorksheetFilterTarget,
 } from "@msheet/session";

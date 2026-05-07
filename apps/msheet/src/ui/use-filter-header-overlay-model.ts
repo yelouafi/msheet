@@ -5,6 +5,7 @@ import { useFilterHeaderModelStoreBridge } from "./use-filter-header-model-store
 import {
   createFilterHeaderMenuActions,
   getFilterHeaderMenuColumn,
+  getFilterHeaderMenuTarget,
   getFilterHeaderOverlayHeaderModel,
   getFilterHeaderOverlayMenuModel,
   type FilterHeaderMenuState,
@@ -33,12 +34,13 @@ export function useFilterHeaderOverlayModel({
     getFilterHeaderModel,
   } = useFilterHeaderModelStoreBridge();
   const {
-    clearFilterColumn,
-    setFilterColumnCriterion,
-    sortFilterRangeByColor,
-    sortFilterRangeByColumn,
+    clearFilterTargetColumn,
+    setFilterTargetColumnCriterion,
+    sortFilterTargetByColor,
+    sortFilterTargetByColumn,
   } = useFilterHeaderCommandStoreBridge();
   const menuColumn = getFilterHeaderMenuColumn(menu);
+  const menuTarget = getFilterHeaderMenuTarget(menu);
 
   const filterHeaderModel = useMemo(
     () => getFilterHeaderOverlayHeaderModel({
@@ -60,6 +62,7 @@ export function useFilterHeaderOverlayModel({
     () => getFilterHeaderOverlayMenuModel({
       blanksLabel,
       menuColumn,
+      menuTarget,
       resolveDisplayText,
       getFilterHeaderMenuModel,
     }),
@@ -69,6 +72,7 @@ export function useFilterHeaderOverlayModel({
       filterMenuSettingsKey,
       getFilterHeaderMenuModel,
       menuColumn,
+      menuTarget,
       resolveDisplayText,
     ],
   );
@@ -76,17 +80,19 @@ export function useFilterHeaderOverlayModel({
   const filterMenuActions = useMemo(
     () => createFilterHeaderMenuActions({
       menuColumn,
-      clearFilterColumn,
-      setFilterColumnCriterion,
-      sortFilterRangeByColor,
-      sortFilterRangeByColumn,
+      menuTarget,
+      clearFilterTargetColumn,
+      setFilterTargetColumnCriterion,
+      sortFilterTargetByColor,
+      sortFilterTargetByColumn,
     }),
     [
-      clearFilterColumn,
+      clearFilterTargetColumn,
       menuColumn,
-      setFilterColumnCriterion,
-      sortFilterRangeByColor,
-      sortFilterRangeByColumn,
+      menuTarget,
+      setFilterTargetColumnCriterion,
+      sortFilterTargetByColor,
+      sortFilterTargetByColumn,
     ],
   );
 
