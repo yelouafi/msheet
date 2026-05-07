@@ -2125,6 +2125,57 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("sorts a table from its header dropdown and marks the sorted header", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Status");
+      store.setCellInput(0, 1, "Amount");
+      store.setCellInput(1, 0, "Pending");
+      store.setCellInput(1, 1, "30");
+      store.setCellInput(2, 0, "Open");
+      store.setCellInput(2, 1, "10");
+      store.setCellInput(3, 0, "Closed");
+      store.setCellInput(3, 1, "20");
+      expect(store.createTableFromReference("A1:B4", true).ok).toBe(true);
+    });
+
+    let tableId = "";
+    await waitFor(() => {
+      const table = Object.values(useSpreadsheetStore.getState().tables)[0];
+      expect(table).toBeTruthy();
+      tableId = table!.id;
+      expect(within(container).getByTestId("filter-header-button-1").getAttribute("data-sorted"))
+        .toBe("false");
+    });
+
+    await user.click(within(container).getByTestId("filter-header-button-1"));
+    const filterDialog = within(document.body).getByRole("dialog", { name: "Filter Amount" });
+    await user.click(within(filterDialog).getByRole("button", { name: "Ascending" }));
+
+    await waitFor(() => {
+      const state = useSpreadsheetStore.getState();
+      expect(state.getCellData(state.activeSheetId, 1, 0)?.input).toBe("Open");
+      expect(state.getCellData(state.activeSheetId, 2, 0)?.input).toBe("Closed");
+      expect(state.getCellData(state.activeSheetId, 3, 0)?.input).toBe("Pending");
+      expect(state.tables[tableId]?.filter?.sort).toEqual({
+        kind: "value",
+        col: 1,
+        order: "asc",
+      });
+      expect(state.getActiveSheet().filters).toBeUndefined();
+      expect(within(container).getByTestId("filter-header-button-1").getAttribute("data-sorted"))
+        .toBe("true");
+    });
+
+    await user.click(within(container).getByTestId("filter-header-button-1"));
+    const reopenedDialog = within(document.body).getByRole("dialog", { name: "Filter Amount" });
+    expect(within(reopenedDialog).getByRole("button", { name: "Ascending" }).getAttribute("aria-pressed"))
+      .toBe("true");
+  });
+
   it("supports Go To Special current region and last cell", async () => {
     const { container } = render(<Spreadsheet />);
 

@@ -17,6 +17,7 @@ export interface FilterHeaderOverlayColumn {
   height: number;
   headerLabel: string;
   filtered: boolean;
+  sorted: boolean;
 }
 
 export interface FilterHeaderButtonLayout {
@@ -47,6 +48,7 @@ export function getFilterHeaderOverlayColumns(
         height: rect.height,
         headerLabel: column.headerLabel,
         filtered: column.filtered,
+        sorted: column.sorted,
       }];
     })
   );

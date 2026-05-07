@@ -251,6 +251,7 @@ export function buildFilterHeaderModelForRegion(
       col,
       headerLabel: resolveDisplayText(headerCell) || colToLetter(col),
       filtered: !!region.filter.criteria[col],
+      sorted: region.filter.sort?.col === col,
     });
   }
 

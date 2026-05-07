@@ -5799,6 +5799,46 @@ describe("SpreadsheetEngine document commands", () => {
     expect(engine.getState().sheets[sheetId].filteredRows).toEqual({});
   });
 
+  it("sorts table filter targets and stores sort state on table metadata", () => {
+    engine.setCellInput(sheetId, 0, 0, "Status");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Pending");
+    engine.setCellInput(sheetId, 1, 1, "30");
+    engine.setCellInput(sheetId, 2, 0, "Open");
+    engine.setCellInput(sheetId, 2, 1, "10");
+    engine.setCellInput(sheetId, 3, 0, "Closed");
+    engine.setCellInput(sheetId, 3, 1, "20");
+
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 3, col: 1 },
+    });
+    expect(table).not.toBeNull();
+    const target = { kind: "table" as const, sheetId, tableId: table!.id };
+
+    expect(engine.sortFilterTargetByColumn(target, 0, "asc")).toBe(true);
+    expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("Closed");
+    expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("Open");
+    expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("Pending");
+    expect(engine.getTable(table!.id)?.filter?.sort).toEqual({
+      kind: "value",
+      col: 0,
+      order: "asc",
+    });
+    expect(engine.getState().sheets[sheetId].filters).toBeUndefined();
+
+    engine.formatCells(sheetId, [{ row: 2, col: 0 }], { bgColor: "#34A853" });
+    expect(engine.sortFilterTargetByColor(target, 0, "bgColor", "#34A853")).toBe(true);
+    expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("Open");
+    expect(engine.getCellData(sheetId, 1, 0)?.format?.bgColor).toBe("#34A853");
+    expect(engine.getTable(table!.id)?.filter?.sort).toEqual({
+      kind: "color",
+      col: 0,
+      target: "bgColor",
+      color: "#34a853",
+    });
+  });
+
   it("evaluates date-specific range filter criteria by calendar day", () => {
     const jan1 = buildDateSerial(2024, 1, 1);
     const jan2 = buildDateSerial(2024, 1, 2);

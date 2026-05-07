@@ -28,6 +28,7 @@ export interface FilterHeaderColumnModel {
   col: number;
   headerLabel: string;
   filtered: boolean;
+  sorted: boolean;
 }
 
 export interface FilterHeaderModel {

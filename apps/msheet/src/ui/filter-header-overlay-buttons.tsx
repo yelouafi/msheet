@@ -31,6 +31,7 @@ export const FilterHeaderOverlayButtons = memo(function FilterHeaderOverlayButto
       {columns.map((entry) => {
         const { left, size, top } = getFilterHeaderButtonLayout(entry);
         const menuIsActive = activeMenuTargetKey === entry.targetKey && activeMenuCol === entry.col;
+        const active = entry.filtered || entry.sorted;
 
         return (
           <button
@@ -39,12 +40,13 @@ export const FilterHeaderOverlayButtons = memo(function FilterHeaderOverlayButto
             data-testid={`filter-header-button-${entry.col}`}
             data-filter-target={entry.targetKey}
             data-filtered={entry.filtered ? "true" : "false"}
+            data-sorted={entry.sorted ? "true" : "false"}
             aria-label={getColumnButtonLabel(entry.headerLabel)}
             aria-haspopup="dialog"
             aria-expanded={menuIsActive}
             aria-controls={menuIsActive ? "filter-header-menu" : undefined}
             className={`pointer-events-auto absolute flex items-center justify-center rounded-sm transition ${
-              entry.filtered
+              active
                 ? "text-blue-700"
                 : "text-gray-500 hover:text-gray-700"
             }`}

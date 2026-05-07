@@ -82,11 +82,13 @@ export function ColorChoiceSwatch({
 }
 
 export function SortButton({
+  active = false,
   testId,
   icon,
   label,
   onClick,
 }: {
+  active?: boolean;
   testId: string;
   icon: ReactNode;
   label: string;
@@ -96,7 +98,12 @@ export function SortButton({
     <button
       type="button"
       data-testid={testId}
-      className="inline-flex h-8 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-gray-300 bg-white px-2 text-[12px] font-medium text-gray-800 shadow-sm transition hover:bg-gray-50"
+      aria-pressed={active}
+      className={`inline-flex h-8 items-center justify-center gap-1 whitespace-nowrap rounded-md border px-2 text-[12px] font-medium shadow-sm transition ${
+        active
+          ? "border-blue-300 bg-blue-50 text-blue-800"
+          : "border-gray-300 bg-white text-gray-800 hover:bg-gray-50"
+      }`}
       onClick={onClick}
     >
       {icon}

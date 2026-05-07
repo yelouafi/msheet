@@ -872,8 +872,8 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
         bottomRight: { row: 3, col: 1 },
       },
       columns: [
-        { col: 0, headerLabel: "Status", filtered: true },
-        { col: 1, headerLabel: "Amount", filtered: false },
+        { col: 0, headerLabel: "Status", filtered: true, sorted: false },
+        { col: 1, headerLabel: "Amount", filtered: false, sorted: false },
       ],
     });
 
@@ -923,8 +923,8 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
         bottomRight: { row: 3, col: 1 },
       },
       columns: [
-        { col: 0, headerLabel: "Status", filtered: false },
-        { col: 1, headerLabel: "Amount", filtered: false },
+        { col: 0, headerLabel: "Status", filtered: false, sorted: false },
+        { col: 1, headerLabel: "Amount", filtered: false, sorted: false },
       ],
     });
 
@@ -948,6 +948,62 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     );
     expect(menuModel?.target).toEqual(model!.target);
     expect(menuModel?.activeCriterion).toEqual({ type: "equals", value: "Open" });
+  });
+
+  it("sorts table filter targets with undo and redo history", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Status");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Pending");
+    engine.setCellInput(sheetId, 1, 1, "30");
+    engine.setCellInput(sheetId, 2, 0, "Open");
+    engine.setCellInput(sheetId, 2, 1, "10");
+    engine.setCellInput(sheetId, 3, 0, "Closed");
+    engine.setCellInput(sheetId, 3, 1, "20");
+
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 3, col: 1 },
+    });
+    expect(table).not.toBeNull();
+    const target = { kind: "table" as const, sheetId, tableId: table!.id };
+
+    expect(session.sortFilterTargetByColumn(target, 0, "asc")).toBe(true);
+    expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("Closed");
+    expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("Open");
+    expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("Pending");
+    expect(engine.getTable(table!.id)?.filter?.sort).toEqual({
+      kind: "value",
+      col: 0,
+      order: "asc",
+    });
+
+    const resolveDisplayText = (cell: CellData | undefined) => cell?.input ?? "";
+    const headerModel = session.getFilterHeaderModels(0, 1, resolveDisplayText)[0];
+    expect(headerModel?.columns[0]).toMatchObject({ col: 0, sorted: true });
+    expect(session.getFilterTargetHeaderMenuModel(
+      target,
+      0,
+      resolveDisplayText,
+    )?.activeSort).toEqual({
+      kind: "value",
+      col: 0,
+      order: "asc",
+    });
+
+    session.undo();
+    expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("Pending");
+    expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("Open");
+    expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("Closed");
+    expect(engine.getTable(table!.id)?.filter?.sort).toBeUndefined();
+
+    session.redo();
+    expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("Closed");
+    expect(engine.getTable(table!.id)?.filter?.sort).toEqual({
+      kind: "value",
+      col: 0,
+      order: "asc",
+    });
   });
 
   it("builds worksheet filter menu drafts and criteria through session", () => {

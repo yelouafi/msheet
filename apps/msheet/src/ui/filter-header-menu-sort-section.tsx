@@ -64,6 +64,7 @@ export function FilterHeaderMenuSortSection({
       <SectionLabel>{t("filterMenu.sortSection")}</SectionLabel>
       <div className="grid grid-cols-2 gap-2">
         <SortButton
+          active={activeSort?.kind === "value" && activeSort.order === "asc"}
           testId="filter-header-menu-sort-ascending"
           icon={<SortAscendingIcon />}
           label={t("filterMenu.sortAscending")}
@@ -74,6 +75,7 @@ export function FilterHeaderMenuSortSection({
           }}
         />
         <SortButton
+          active={activeSort?.kind === "value" && activeSort.order === "desc"}
           testId="filter-header-menu-sort-descending"
           icon={<SortDescendingIcon />}
           label={t("filterMenu.sortDescending")}
