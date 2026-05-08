@@ -211,6 +211,57 @@ describe("SpreadsheetSession package", () => {
     ]);
   });
 
+  it("serves and applies structured table autocomplete suggestions", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Qty");
+    engine.setCellInput(sheetId, 0, 2, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "3");
+    expect(engine.createTableFromRange(
+      sheetId,
+      {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 1, col: 2 },
+      },
+      { name: "SalesData" },
+    )).not.toBeNull();
+
+    session.setActiveCell({ row: 1, col: 2 });
+    session.startEditing("=[@");
+    session.setEditorSelection(3, 3);
+
+    const currentRowResult = session.getFormulaAutocompleteResult();
+    expect(currentRowResult?.suggestions).toContainEqual(expect.objectContaining({
+      kind: "tableColumn",
+      label: "Qty",
+      detail: "",
+      insertText: "[@Qty]",
+    }));
+    const qtyIndex = currentRowResult?.suggestions.findIndex((suggestion) =>
+      suggestion.label === "Qty"
+    ) ?? -1;
+    expect(qtyIndex).toBeGreaterThanOrEqual(0);
+    expect(session.applyFormulaAutocomplete(qtyIndex)).toBe(true);
+    expect(session.getState()).toMatchObject({
+      editValue: "=[@Qty]",
+      editorSelectionStart: 7,
+      editorSelectionEnd: 7,
+    });
+
+    session.setActiveCell({ row: 4, col: 0 });
+    session.startEditing("=SalesData[");
+    session.setEditorSelection(11, 11);
+
+    const tableResult = session.getFormulaAutocompleteResult();
+    expect(tableResult?.suggestions).toContainEqual(expect.objectContaining({
+      kind: "tableColumn",
+      label: "Qty",
+      detail: "",
+      insertText: "SalesData[Qty]",
+    }));
+  });
+
   it("uses structured table columns when extending formula refs over table columns", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "Product");

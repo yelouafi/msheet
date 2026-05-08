@@ -398,6 +398,8 @@ export type UiMessageKey =
   | "sheet.deleteConfirm"
   | "autocomplete.function"
   | "autocomplete.name"
+  | "autocomplete.table"
+  | "autocomplete.column"
   | "autocomplete.suggestions"
   | "signature.options"
   | "signature.option.ignoreHiddenRows"
@@ -884,6 +886,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "sheet.deleteConfirm": "Delete \"{{name}}\"?",
     "autocomplete.function": "Function",
     "autocomplete.name": "Name",
+    "autocomplete.table": "Table",
+    "autocomplete.column": "Column",
     "autocomplete.suggestions": "Formula suggestions",
     "signature.options": "Argument options",
     "signature.option.ignoreHiddenRows": "ignore hidden rows",
@@ -1367,6 +1371,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "sheet.deleteConfirm": "Supprimer \"{{name}}\" ?",
     "autocomplete.function": "Fonction",
     "autocomplete.name": "Nom",
+    "autocomplete.table": "Tableau",
+    "autocomplete.column": "Colonne",
     "autocomplete.suggestions": "Suggestions de formules",
     "signature.options": "Options d'argument",
     "signature.option.ignoreHiddenRows": "ignorer les lignes masquees",

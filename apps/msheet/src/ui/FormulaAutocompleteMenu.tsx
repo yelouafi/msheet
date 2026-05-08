@@ -104,7 +104,16 @@ function getSuggestionKindLabel(
   displayLanguage?: DisplayLanguageSetting,
 ): string {
   const uiLanguage = resolveDisplayLanguage({ displayLanguage });
-  return getUiMessage(uiLanguage, kind === "function" ? "autocomplete.function" : "autocomplete.name");
+  switch (kind) {
+    case "function":
+      return getUiMessage(uiLanguage, "autocomplete.function");
+    case "table":
+      return getUiMessage(uiLanguage, "autocomplete.table");
+    case "tableColumn":
+      return getUiMessage(uiLanguage, "autocomplete.column");
+    case "name":
+      return getUiMessage(uiLanguage, "autocomplete.name");
+  }
 }
 
 export function FormulaAutocompleteMenu({

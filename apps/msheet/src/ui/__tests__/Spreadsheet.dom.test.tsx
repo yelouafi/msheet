@@ -2901,6 +2901,43 @@ describe("Spreadsheet DOM interactions", () => {
     expect(autocompleteMenu.className).toContain("fixed");
   });
 
+  it("autocompletes same-row structured refs while editing in-cell formulas", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const grid = getGrid(container);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Product");
+      store.setCellInput(0, 1, "Qty");
+      store.setCellInput(0, 2, "Amount");
+      store.setCellInput(1, 0, "Tea");
+      store.setCellInput(1, 1, "3");
+      expect(store.createTableFromReference("A1:C2", true).ok).toBe(true);
+      store.setActiveCell({ row: 1, col: 2 });
+      store.startEditing("=[@");
+      store.setEditorSelection(3, 3);
+      store.setFormulaAutocompleteIndex(0);
+    });
+
+    await waitFor(() => {
+      expect(getFormulaAutocompleteMenu()).toBeInstanceOf(HTMLDivElement);
+    });
+    const autocompleteMenu = getFormulaAutocompleteMenu();
+    const qtyOption = within(autocompleteMenu)
+      .getByText("Qty")
+      .closest('[role="option"]');
+    expect(qtyOption?.textContent).toContain("Column");
+    expect(qtyOption?.textContent).not.toContain("SalesData");
+
+    await user.click(qtyOption as HTMLElement);
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().editValue).toBe("=[@Qty]");
+    });
+    expect((within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement).value).toBe("=[@Qty]");
+  });
+
   it("shows function signature help in the formula bar and highlights the active argument", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

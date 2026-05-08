@@ -1981,6 +1981,9 @@ export class SpreadsheetSession {
       sheetNames: Object.fromEntries(
         Object.entries(document.sheets).map(([sheetId, sheet]) => [sheetId, sheet.name]),
       ),
+      tables: document.tables,
+      currentSheetId: this.state.editingSheetId ?? this.state.activeSheetId,
+      currentCell: this.state.editingCell,
       functionRegistry: this.engine.getFormulaFunctionRegistry(),
     };
   }

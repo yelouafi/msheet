@@ -76,6 +76,8 @@ export function useFormulaAutocomplete():
   { result: FormulaAutocompleteResult | null; activeIndex: number } {
   const editValue = useSpreadsheetStore((s) => s.editValue);
   const editingCell = useSpreadsheetStore((s) => s.editingCell);
+  const editingSheetId = useSpreadsheetStore((s) => s.editingSheetId);
+  const activeSheetId = useSpreadsheetStore((s) => s.activeSheetId);
   const formulaRefAnchor = useSpreadsheetStore((s) => s.formulaRefAnchor);
   const editorSelectionStart = useSpreadsheetStore((s) => s.editorSelectionStart);
   const editorSelectionEnd = useSpreadsheetStore((s) => s.editorSelectionEnd);
@@ -84,6 +86,7 @@ export function useFormulaAutocomplete():
   const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
   const namedRanges = useSpreadsheetStore((s) => s.namedRanges);
   const sheets = useSpreadsheetStore((s) => s.sheets);
+  const tables = useSpreadsheetStore((s) => s.tables);
   const formulaAutocompleteIndex = useSpreadsheetStore((s) => s.formulaAutocompleteIndex);
   const prevRef = useRef<{ key: string; result: FormulaAutocompleteResult | null }>({
     key: "",
@@ -107,7 +110,16 @@ export function useFormulaAutocomplete():
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([sheetId, sheet]) => `${sheetId}:${sheet.name}`)
     .join("\u0001");
-  const key = `${locale}\u0000${functionLanguage}\u0000${decimalSeparator}\u0000${editorSelectionEnd}\u0000${sheetNamesKey}\u0000${namedRangesKey}\u0000${editValue}`;
+  const tablesKey = Object.entries(tables)
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([tableId, table]) =>
+      `${tableId}:${table.name}:${table.sheetId}:${table.range.start.row},${table.range.start.col}:${table.range.end.row},${table.range.end.col}:${
+        table.columns.map((column) => `${column.id}:${column.name}`).join(",")
+      }`
+    )
+    .join("\u0001");
+  const editingCellKey = editingCell ? `${editingCell.row},${editingCell.col}` : "";
+  const key = `${locale}\u0000${functionLanguage}\u0000${decimalSeparator}\u0000${editorSelectionEnd}\u0000${activeSheetId}\u0000${editingSheetId ?? ""}\u0000${editingCellKey}\u0000${sheetNamesKey}\u0000${namedRangesKey}\u0000${tablesKey}\u0000${editValue}`;
   if (key !== prevRef.current.key) {
     prevRef.current = {
       key,
