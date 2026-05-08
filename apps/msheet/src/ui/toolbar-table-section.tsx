@@ -66,18 +66,18 @@ export function ToolbarTableSection({ disabled, table }: ToolbarTableSectionProp
 
   return (
     <form
-      className="flex items-center gap-1"
+      className="flex min-w-max items-center gap-2"
       onSubmit={(event) => {
         event.preventDefault();
         commitRename();
       }}
     >
-      <span className="text-[11px] font-medium text-gray-500">
+      <span className="whitespace-nowrap text-[11px] font-semibold text-green-800">
         {t("toolbar.tableLabel")}
       </span>
       <input
         aria-label={t("toolbar.tableName")}
-        className={`h-[26px] w-[112px] rounded-md border bg-white px-2 text-[12px] text-gray-800 outline-none focus:ring-2 ${
+        className={`h-[26px] w-[132px] rounded-md border bg-white px-2 text-[12px] text-gray-800 outline-none focus:ring-2 ${
           invalid
             ? "border-red-400 focus:ring-red-500/20"
             : "border-gray-300 focus:border-green-700 focus:ring-green-700/20"
@@ -93,7 +93,7 @@ export function ToolbarTableSection({ disabled, table }: ToolbarTableSectionProp
         }}
         onKeyDown={handleKeyDown}
       />
-      <label className="flex h-[26px] items-center gap-1 rounded px-1 text-[12px] text-gray-700 hover:bg-gray-100">
+      <label className="flex h-[26px] items-center gap-1 whitespace-nowrap rounded px-1 text-[12px] text-gray-700 hover:bg-green-100">
         <input
           type="checkbox"
           className="h-3.5 w-3.5 accent-green-700"
@@ -107,7 +107,7 @@ export function ToolbarTableSection({ disabled, table }: ToolbarTableSectionProp
       </label>
       <select
         aria-label={t("toolbar.tableTotalFunction")}
-        className="h-[26px] rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-800 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/20 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400"
+        className="h-[26px] w-[132px] rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-800 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/20 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400"
         data-testid="toolbar-table-total-function"
         disabled={disabled || !activeTable.showTotals || !activeColumn}
         title={t("toolbar.tableTotalFunction")}

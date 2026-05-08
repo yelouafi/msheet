@@ -2122,6 +2122,10 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     const nameInput = await within(container).findByTestId("toolbar-table-name-input") as HTMLInputElement;
+    const tableToolbar = within(container).getByTestId("toolbar-table-context");
+    expect(within(tableToolbar).getByTestId("toolbar-table-name-input")).toBe(nameInput);
+    expect(within(container).getByTestId("toolbar-main").querySelector("[data-testid='toolbar-table-name-input']"))
+      .toBeNull();
     expect(nameInput.value).toBe("Table1");
 
     await user.clear(nameInput);
@@ -2156,6 +2160,7 @@ describe("Spreadsheet DOM interactions", () => {
       0,
     )?.input).toBe("Product");
     expect(within(container).queryByTestId("toolbar-table-name-input")).toBeNull();
+    expect(within(container).queryByTestId("toolbar-table-context")).toBeNull();
     expect(within(container).queryByTestId("table-resize-handle")).toBeNull();
   });
 
@@ -2175,6 +2180,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     const totalToggle = await within(container).findByRole("checkbox", { name: "Total row" }) as HTMLInputElement;
     expect(totalToggle.checked).toBe(false);
+    expect(totalToggle.closest("label")?.className).toContain("whitespace-nowrap");
 
     await user.click(totalToggle);
 

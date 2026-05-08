@@ -4,7 +4,6 @@ import { ToolbarHistoryClipboardSection } from "./toolbar-history-clipboard-sect
 import { ToolbarNumberFontSection } from "./toolbar-number-font-section";
 import { ToolbarTableSection } from "./toolbar-table-section";
 import { ToolbarTextStyleSection } from "./toolbar-text-style-section";
-import { Separator } from "./toolbar-primitives";
 import { useToolbarClipboardCommands } from "./use-toolbar-clipboard-commands";
 import { useToolbarBorderStoreBridge } from "./use-toolbar-border-store-bridge";
 import { useToolbarClearStoreBridge } from "./use-toolbar-clear-store-bridge";
@@ -41,34 +40,45 @@ export function Toolbar({
   const clipboardCommands = useToolbarClipboardCommands();
 
   return (
-    <div className="flex items-center h-[34px] border-b border-gray-300 bg-gray-50 px-2 gap-1">
-      <ToolbarHistoryClipboardSection
-        clipboard={clipboard}
-        disabled={isEditing}
-        history={history}
-        onCopy={clipboardCommands.onCopy}
-        onCut={clipboardCommands.onCut}
-        onPaste={clipboardCommands.onPaste}
-      />
-      <ToolbarNumberFontSection formatting={formatting} />
-      <ToolbarTextStyleSection
-        border={border}
-        conditionalFormatPanelOpen={conditionalFormatPanelOpen}
-        disabled={isEditing}
-        formatting={formatting}
-        onToggleConditionalFormatPanel={onToggleConditionalFormatPanel}
-      />
-      <ToolbarAlignmentSection formatting={formatting} />
-      <ToolbarActionsSection
-        clear={clear}
-        disabled={isEditing}
-        filter={filter}
-        merge={merge}
-        onCreateTable={onCreateTable}
-        settings={settings}
-      />
-      {table.activeTable ? <Separator /> : null}
-      <ToolbarTableSection disabled={isEditing} table={table} />
+    <div className="border-b border-gray-300 bg-gray-50">
+      <div
+        className="flex h-[34px] items-center gap-1 px-2"
+        data-testid="toolbar-main"
+      >
+        <ToolbarHistoryClipboardSection
+          clipboard={clipboard}
+          disabled={isEditing}
+          history={history}
+          onCopy={clipboardCommands.onCopy}
+          onCut={clipboardCommands.onCut}
+          onPaste={clipboardCommands.onPaste}
+        />
+        <ToolbarNumberFontSection formatting={formatting} />
+        <ToolbarTextStyleSection
+          border={border}
+          conditionalFormatPanelOpen={conditionalFormatPanelOpen}
+          disabled={isEditing}
+          formatting={formatting}
+          onToggleConditionalFormatPanel={onToggleConditionalFormatPanel}
+        />
+        <ToolbarAlignmentSection formatting={formatting} />
+        <ToolbarActionsSection
+          clear={clear}
+          disabled={isEditing}
+          filter={filter}
+          merge={merge}
+          onCreateTable={onCreateTable}
+          settings={settings}
+        />
+      </div>
+      {table.activeTable ? (
+        <div
+          className="flex h-[34px] items-center overflow-x-auto border-t border-green-200 bg-green-50/80 px-2"
+          data-testid="toolbar-table-context"
+        >
+          <ToolbarTableSection disabled={isEditing} table={table} />
+        </div>
+      ) : null}
     </div>
   );
 }
