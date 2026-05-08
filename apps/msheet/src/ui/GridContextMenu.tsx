@@ -30,6 +30,7 @@ interface GridContextMenuProps extends GridContextMenuActions {
   canPasteSpecial: boolean;
   canStructuralEdit: boolean;
   canEditTableRows: boolean;
+  canEditTableColumns: boolean;
   canHideRows: boolean;
   canShowHiddenRows: boolean;
   canHideColumns: boolean;
@@ -49,6 +50,7 @@ export function GridContextMenu({
   canPasteSpecial,
   canStructuralEdit,
   canEditTableRows,
+  canEditTableColumns,
   canHideRows,
   canShowHiddenRows,
   canHideColumns,
@@ -77,6 +79,9 @@ export function GridContextMenu({
   onInsertTableRowsAbove,
   onInsertTableRowsBelow,
   onDeleteTableRows,
+  onInsertTableColumnsLeft,
+  onInsertTableColumnsRight,
+  onDeleteTableColumns,
   onHideColumns,
   onShowHiddenColumns,
   onInsertColumnsLeft,
@@ -204,13 +209,17 @@ export function GridContextMenu({
         <GridContextMenuRowStructuralSection
           canStructuralEdit={canStructuralEdit}
           canEditTableRows={canEditTableRows}
+          canEditTableColumns={canEditTableColumns}
           onClose={onClose}
           onDeleteRows={onDeleteRows}
           onDeleteTableRows={onDeleteTableRows}
+          onDeleteTableColumns={onDeleteTableColumns}
           onInsertRowsAbove={onInsertRowsAbove}
           onInsertRowsBelow={onInsertRowsBelow}
           onInsertTableRowsAbove={onInsertTableRowsAbove}
           onInsertTableRowsBelow={onInsertTableRowsBelow}
+          onInsertTableColumnsLeft={onInsertTableColumnsLeft}
+          onInsertTableColumnsRight={onInsertTableColumnsRight}
         />
       ) : null}
       {visibility.showRowActions && visibility.showColumnActions ? (
@@ -219,10 +228,14 @@ export function GridContextMenu({
       {visibility.showColumnActions ? (
         <GridContextMenuColumnStructuralSection
           canStructuralEdit={canStructuralEdit}
+          canEditTableColumns={visibility.showRowActions ? false : canEditTableColumns}
           onClose={onClose}
           onDeleteColumns={onDeleteColumns}
+          onDeleteTableColumns={onDeleteTableColumns}
           onInsertColumnsLeft={onInsertColumnsLeft}
           onInsertColumnsRight={onInsertColumnsRight}
+          onInsertTableColumnsLeft={onInsertTableColumnsLeft}
+          onInsertTableColumnsRight={onInsertTableColumnsRight}
         />
       ) : null}
     </div>,

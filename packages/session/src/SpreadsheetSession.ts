@@ -210,6 +210,12 @@ interface ActiveTableBodyRowContext {
   rowCount: number;
 }
 
+interface ActiveTableColumnContext {
+  table: SpreadsheetTable;
+  columnIndex: number;
+  columnCount: number;
+}
+
 const GO_TO_SPECIAL_CELL_LABELS: Record<SpreadsheetSpecialCellKind, string> = {
   blanks: "Blanks",
   constants: "Constants",
@@ -1422,6 +1428,34 @@ export class SpreadsheetSession {
     return null;
   }
 
+  private getActiveTableColumnContext(): ActiveTableColumnContext | null {
+    if (this.state.editingCell || this.isFormulaMode() || this.state.selection.ranges.length !== 1) {
+      return null;
+    }
+
+    const activeCell = this.state.selection.activeCell;
+    const selectionBounds = normalizeBounds(getSelectionBounds(this.state.selection));
+    const tables = Object.values(this.engine.getState().tables);
+    for (const table of tables) {
+      if (table.sheetId !== this.state.activeSheetId) continue;
+
+      const tableBounds = getSpreadsheetTableBounds(table);
+      if (!isCoordInBounds(tableBounds, activeCell)) continue;
+
+      const clippedStartCol = Math.max(selectionBounds.topLeft.col, tableBounds.topLeft.col);
+      const clippedEndCol = Math.min(selectionBounds.bottomRight.col, tableBounds.bottomRight.col);
+      if (clippedStartCol > clippedEndCol) continue;
+
+      return {
+        table,
+        columnIndex: clippedStartCol - tableBounds.topLeft.col,
+        columnCount: clippedEndCol - clippedStartCol + 1,
+      };
+    }
+
+    return null;
+  }
+
   private selectTableRows(table: SpreadsheetTable, startRow: number, rowCount: number): void {
     const bounds = getSpreadsheetTableBounds(table);
     const endRow = Math.max(startRow, Math.min(startRow + rowCount - 1, bounds.bottomRight.row));
@@ -1432,6 +1466,30 @@ export class SpreadsheetSession {
     const extent = {
       row: endRow,
       col: bounds.bottomRight.col,
+    };
+    this.setSelectionFocus(anchor, table.sheetId);
+    this.set({
+      activeSheetId: table.sheetId,
+      selection: this.buildSelectionState(anchor, extent, table.sheetId),
+      ...this.resetEditingState(table.sheetId),
+    });
+  }
+
+  private selectTableColumns(
+    table: SpreadsheetTable,
+    startColumnIndex: number,
+    columnCount: number,
+  ): void {
+    const bounds = getSpreadsheetTableBounds(table);
+    const startCol = bounds.topLeft.col + startColumnIndex;
+    const endCol = Math.max(startCol, Math.min(startCol + columnCount - 1, bounds.bottomRight.col));
+    const anchor = {
+      row: bounds.topLeft.row,
+      col: startCol,
+    };
+    const extent = {
+      row: bounds.bottomRight.row,
+      col: endCol,
     };
     this.setSelectionFocus(anchor, table.sheetId);
     this.set({
@@ -2501,6 +2559,10 @@ export class SpreadsheetSession {
     return this.getActiveTableBodyRowContext() !== null;
   }
 
+  canEditActiveTableColumns(): boolean {
+    return this.getActiveTableColumnContext() !== null;
+  }
+
   insertTableRowsAbove(): boolean {
     const context = this.getActiveTableBodyRowContext();
     if (!context) return false;
@@ -2545,6 +2607,51 @@ export class SpreadsheetSession {
       ? Math.min(context.bodyStartRow + context.rowIndex, nextBodyBounds.bottomRight.row)
       : getSpreadsheetTableBounds(table).topLeft.row;
     this.selectTableRows(table, targetRow, 1);
+    return true;
+  }
+
+  insertTableColumnsLeft(): boolean {
+    const context = this.getActiveTableColumnContext();
+    if (!context) return false;
+
+    const table = this.withDocumentHistoryResult(
+      () => this.engine.insertTableColumns(context.table.id, context.columnIndex, context.columnCount),
+      (updated) => updated !== null,
+    );
+    if (!table) return false;
+
+    this.selectTableColumns(table, context.columnIndex, context.columnCount);
+    return true;
+  }
+
+  insertTableColumnsRight(): boolean {
+    const context = this.getActiveTableColumnContext();
+    if (!context) return false;
+
+    const insertIndex = context.columnIndex + context.columnCount;
+    const table = this.withDocumentHistoryResult(
+      () => this.engine.insertTableColumns(context.table.id, insertIndex, context.columnCount),
+      (updated) => updated !== null,
+    );
+    if (!table) return false;
+
+    this.selectTableColumns(table, insertIndex, context.columnCount);
+    return true;
+  }
+
+  deleteTableColumns(): boolean {
+    const context = this.getActiveTableColumnContext();
+    if (!context) return false;
+
+    const table = this.withDocumentHistoryResult(
+      () => this.engine.deleteTableColumns(context.table.id, context.columnIndex, context.columnCount),
+      (updated) => updated !== null,
+    );
+    if (!table) return false;
+
+    const tableBounds = getSpreadsheetTableBounds(table);
+    const nextColumnCount = tableBounds.bottomRight.col - tableBounds.topLeft.col + 1;
+    this.selectTableColumns(table, Math.min(context.columnIndex, nextColumnCount - 1), 1);
     return true;
   }
 

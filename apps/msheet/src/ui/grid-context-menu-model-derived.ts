@@ -6,6 +6,7 @@ import {
 
 export interface GridContextMenuModel {
   canClearFilter: boolean;
+  canEditTableColumns: boolean;
   canCreateFilter: boolean;
   canEditTableRows: boolean;
   canFilterByCellValue: boolean;
@@ -21,6 +22,7 @@ export interface GridContextMenuModel {
 
 interface GridContextMenuModelInput {
   canClearFilter: boolean;
+  canEditTableColumns: boolean;
   canCreateFilter: boolean;
   canEditTableRows: boolean;
   canFilterByCellValue: boolean;
@@ -98,6 +100,7 @@ function hasAdjacentHiddenAxisEntries(
 
 export function getGridContextMenuModel({
   canClearFilter,
+  canEditTableColumns,
   canCreateFilter,
   canEditTableRows,
   canFilterByCellValue,
@@ -116,6 +119,7 @@ export function getGridContextMenuModel({
   return {
     canClearFilter,
     canCreateFilter,
+    canEditTableColumns,
     canEditTableRows,
     canFilterByCellValue,
     canHideColumns: columnSelectionBounds

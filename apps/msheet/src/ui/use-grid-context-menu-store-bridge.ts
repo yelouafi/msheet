@@ -9,9 +9,11 @@ export function useGridContextMenuStoreBridge() {
   const canFilterByCellValue = useSpreadsheetStore((s) => s.canFilterBySelectedCellValue());
   const canClearFilter = useSpreadsheetStore((s) => s.canClearRangeFilters());
   const canEditTableRows = useSpreadsheetStore((s) => s.canEditActiveTableRows());
+  const canEditTableColumns = useSpreadsheetStore((s) => s.canEditActiveTableColumns());
 
   return useMemo(() => ({
     canClearFilter,
+    canEditTableColumns,
     canCreateFilter,
     canEditTableRows,
     canFilterByCellValue,
@@ -21,6 +23,7 @@ export function useGridContextMenuStoreBridge() {
     selection,
   }), [
     canClearFilter,
+    canEditTableColumns,
     canCreateFilter,
     canEditTableRows,
     canFilterByCellValue,

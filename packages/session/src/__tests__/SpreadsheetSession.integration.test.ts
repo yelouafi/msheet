@@ -615,6 +615,76 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getCellData(sheetId, 3, 1)?.input).toBe("=SUBTOTAL(109,[Amount])");
   });
 
+  it("edits table columns through session history", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Qty");
+    engine.setCellInput(sheetId, 0, 2, "Price");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "2");
+    engine.setCellInput(sheetId, 1, 2, "5");
+    engine.setCellInput(sheetId, 2, 0, "Coffee");
+    engine.setCellInput(sheetId, 2, 1, "3");
+    engine.setCellInput(sheetId, 2, 2, "7");
+
+    session.setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
+    const table = session.createTableFromSelection({ name: "SalesData" });
+    expect(table).not.toBeNull();
+    expect(session.setTableTotalRow(table!.id, true)).not.toBeNull();
+    expect(session.setTableColumnTotal(table!.id, 2, "sum")).not.toBeNull();
+
+    session.setSelection({ row: 0, col: 1 }, { row: 3, col: 1 });
+    expect(session.canEditActiveTableColumns()).toBe(true);
+    expect(session.insertTableColumnsLeft()).toBe(true);
+
+    expect(engine.getTable(table!.id)?.range).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 3, col: 3 },
+    });
+    expect(engine.getTable(table!.id)?.columns.map((column) => column.name)).toEqual([
+      "Product",
+      "Column2",
+      "Qty",
+      "Price",
+    ]);
+    expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("Column2");
+    expect(engine.getCellData(sheetId, 3, 3)?.input).toBe("=SUBTOTAL(109,[Price])");
+    expect(session.getState().selection.ranges[0]).toEqual({
+      start: { row: 0, col: 1 },
+      end: { row: 3, col: 1 },
+    });
+
+    expect(session.deleteTableColumns()).toBe(true);
+    expect(engine.getTable(table!.id)?.range).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 3, col: 2 },
+    });
+    expect(engine.getTable(table!.id)?.columns.map((column) => column.name)).toEqual([
+      "Product",
+      "Qty",
+      "Price",
+    ]);
+    expect(engine.getCellData(sheetId, 3, 2)?.input).toBe("=SUBTOTAL(109,[Price])");
+
+    session.undo();
+    expect(engine.getTable(table!.id)?.range).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 3, col: 3 },
+    });
+    expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("Column2");
+
+    session.undo();
+    expect(engine.getTable(table!.id)?.range).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 3, col: 2 },
+    });
+    expect(engine.getTable(table!.id)?.columns.map((column) => column.name)).toEqual([
+      "Product",
+      "Qty",
+      "Price",
+    ]);
+  });
+
   it("commits table calculated columns and overrides through session history", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "Product");

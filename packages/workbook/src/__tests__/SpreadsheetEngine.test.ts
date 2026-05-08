@@ -881,6 +881,118 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(cellValue(engine, sheetId, 4, 1)).toBe(40);
   });
 
+  it("inserts and deletes table columns while keeping metadata aligned", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 1, "Product");
+    engine.setCellInput(sheetId, 0, 2, "Qty");
+    engine.setCellInput(sheetId, 0, 3, "Price");
+    engine.setCellInput(sheetId, 0, 4, "Amount");
+    engine.setCellInput(sheetId, 1, 1, "Tea");
+    engine.setCellInput(sheetId, 1, 2, "2");
+    engine.setCellInput(sheetId, 1, 3, "5");
+    engine.setCellInput(sheetId, 2, 1, "Coffee");
+    engine.setCellInput(sheetId, 2, 2, "3");
+    engine.setCellInput(sheetId, 2, 3, "7");
+
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 1 },
+      bottomRight: { row: 2, col: 4 },
+    }, { name: "SalesData" });
+    expect(table).not.toBeNull();
+
+    engine.setCellInput(sheetId, 1, 4, "=[@Qty]*[@Price]");
+    expect(engine.setTableTotalRow(table!.id, true)).not.toBeNull();
+    expect(engine.setTableColumnTotal(table!.id, 3, "sum")).not.toBeNull();
+    expect(cellValue(engine, sheetId, 1, 4)).toBe(10);
+    expect(cellValue(engine, sheetId, 3, 4)).toBe(31);
+
+    const inserted = engine.insertTableColumns(table!.id, 1);
+    expect(inserted).toMatchObject({
+      range: {
+        start: { row: 0, col: 1 },
+        end: { row: 3, col: 5 },
+      },
+      showTotals: true,
+    });
+    expect(engine.getTable(table!.id)?.columns.map((column) => column.name)).toEqual([
+      "Product",
+      "Column2",
+      "Qty",
+      "Price",
+      "Amount",
+    ]);
+    expect(engine.getCellData(sheetId, 0, 2)?.input).toBe("Column2");
+    expect(engine.getCellData(sheetId, 1, 5)?.input).toBe("=[@Qty]*[@Price]");
+    expect(engine.getCellData(sheetId, 2, 5)?.input).toBe("=[@Qty]*[@Price]");
+    expect(engine.getCellData(sheetId, 3, 5)?.input).toBe("=SUBTOTAL(109,[Amount])");
+    expect(cellValue(engine, sheetId, 1, 5)).toBe(10);
+    expect(cellValue(engine, sheetId, 3, 5)).toBe(31);
+
+    const deleted = engine.deleteTableColumns(table!.id, 1);
+    expect(deleted).toMatchObject({
+      range: {
+        start: { row: 0, col: 1 },
+        end: { row: 3, col: 4 },
+      },
+    });
+    expect(engine.getTable(table!.id)?.columns.map((column) => column.name)).toEqual([
+      "Product",
+      "Qty",
+      "Price",
+      "Amount",
+    ]);
+    expect(engine.getCellData(sheetId, 1, 4)?.input).toBe("=[@Qty]*[@Price]");
+    expect(engine.getCellData(sheetId, 3, 4)?.input).toBe("=SUBTOTAL(109,[Amount])");
+    expect(cellValue(engine, sheetId, 3, 4)).toBe(31);
+  });
+
+  it("deletes table columns while shifting table filters and totals", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 1, "Product");
+    engine.setCellInput(sheetId, 0, 2, "Qty");
+    engine.setCellInput(sheetId, 0, 3, "Price");
+    engine.setCellInput(sheetId, 1, 1, "Tea");
+    engine.setCellInput(sheetId, 1, 2, "2");
+    engine.setCellInput(sheetId, 1, 3, "5");
+    engine.setCellInput(sheetId, 2, 1, "Coffee");
+    engine.setCellInput(sheetId, 2, 2, "3");
+    engine.setCellInput(sheetId, 2, 3, "7");
+
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 1 },
+      bottomRight: { row: 2, col: 3 },
+    }, { name: "SalesData" });
+    expect(table).not.toBeNull();
+    expect(engine.setTableTotalRow(table!.id, true)).not.toBeNull();
+    expect(engine.setTableColumnTotal(table!.id, 2, "sum")).not.toBeNull();
+    expect(engine.setFilterTargetColumnCriterion(
+      { kind: "table", sheetId, tableId: table!.id },
+      2,
+      { type: "equals", value: 2 },
+    )).toBe(true);
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true });
+
+    const deleted = engine.deleteTableColumns(table!.id, 0);
+    expect(deleted).toMatchObject({
+      range: {
+        start: { row: 0, col: 1 },
+        end: { row: 3, col: 2 },
+      },
+      showTotals: true,
+    });
+    const nextTable = engine.getTable(table!.id);
+    expect(nextTable?.columns.map((column) => column.name)).toEqual(["Qty", "Price"]);
+    expect(nextTable?.filter?.criteria[1]).toEqual({ type: "equals", value: 2 });
+    expect(engine.getCellData(sheetId, 3, 1)?.input).toBe("Total");
+    expect(engine.getCellData(sheetId, 3, 2)?.input).toBe("=SUBTOTAL(109,[Price])");
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true });
+    expect(engine.deleteTableColumns(table!.id, 0, 2)).toBeNull();
+  });
+
   it("rejects invalid and overlapping table resize ranges", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

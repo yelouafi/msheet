@@ -249,6 +249,11 @@ interface RowStructuralTableOverride {
   bounds: RectBounds;
 }
 
+interface ColumnStructuralTableOverride {
+  tableId: string;
+  bounds: RectBounds;
+}
+
 type RowStructuralEditKind = "insert" | "delete";
 
 interface TableBodyRowMetrics {
@@ -1763,6 +1768,89 @@ export class SpreadsheetEngine {
     return deleted ? this.getTable(table.id) ?? null : null;
   }
 
+  insertTableColumns(
+    tableIdOrName: string,
+    startColumnIndex: number,
+    count: number = 1,
+  ): SpreadsheetTable | null {
+    const table = this.resolveTable(tableIdOrName);
+    const normalizedCount = this.normalizeStructuralCount(count);
+    if (!table || normalizedCount === null) return null;
+
+    const bounds = getSpreadsheetTableBounds(table);
+    const columnCount = bounds.bottomRight.col - bounds.topLeft.col + 1;
+    if (
+      !Number.isInteger(startColumnIndex)
+      || startColumnIndex < 0
+      || startColumnIndex > columnCount
+    ) {
+      return null;
+    }
+
+    const nextBounds = {
+      topLeft: { ...bounds.topLeft },
+      bottomRight: {
+        row: bounds.bottomRight.row,
+        col: bounds.bottomRight.col + normalizedCount,
+      },
+    };
+    if (!this.normalizeTableBounds(nextBounds.topLeft, nextBounds.bottomRight)) return null;
+
+    const startCol = bounds.topLeft.col + startColumnIndex;
+    const inserted = this.applyColumnStructuralEdit(
+      table.sheetId,
+      startCol,
+      normalizedCount,
+      "insert",
+      { tableId: table.id, bounds: nextBounds },
+    );
+
+    return inserted ? this.getTable(table.id) ?? null : null;
+  }
+
+  deleteTableColumns(
+    tableIdOrName: string,
+    startColumnIndex: number,
+    count: number = 1,
+  ): SpreadsheetTable | null {
+    const table = this.resolveTable(tableIdOrName);
+    const normalizedCount = this.normalizeStructuralCount(count);
+    if (!table || normalizedCount === null) return null;
+
+    const bounds = getSpreadsheetTableBounds(table);
+    const columnCount = bounds.bottomRight.col - bounds.topLeft.col + 1;
+    if (
+      columnCount <= 1
+      || !Number.isInteger(startColumnIndex)
+      || startColumnIndex < 0
+      || startColumnIndex >= columnCount
+    ) {
+      return null;
+    }
+
+    const actualCount = Math.min(normalizedCount, columnCount - startColumnIndex);
+    if (columnCount - actualCount < 1) return null;
+
+    const nextBounds = {
+      topLeft: { ...bounds.topLeft },
+      bottomRight: {
+        row: bounds.bottomRight.row,
+        col: bounds.bottomRight.col - actualCount,
+      },
+    };
+    if (!this.normalizeTableBounds(nextBounds.topLeft, nextBounds.bottomRight)) return null;
+
+    const deleted = this.applyColumnStructuralEdit(
+      table.sheetId,
+      bounds.topLeft.col + startColumnIndex,
+      actualCount,
+      "delete",
+      { tableId: table.id, bounds: nextBounds },
+    );
+
+    return deleted ? this.getTable(table.id) ?? null : null;
+  }
+
   getTable(tableIdOrName: string): SpreadsheetTable | undefined {
     const table = this.resolveTable(tableIdOrName);
     return table ? this.cloneTable(table) : undefined;
@@ -2499,80 +2587,16 @@ export class SpreadsheetEngine {
 
   insertColumns(sheetId: string, startCol: number, count: number = 1): boolean {
     const sheet = this.state.sheets[sheetId];
-    const colCount = this.state.config.cols;
-    const normalizedCount = Math.max(1, Math.floor(count));
-    if (!sheet || startCol < 0 || startCol >= colCount) return false;
-
-    this.updateDocument((document) => {
-      const transformed = applyStructuralEditToWorkbook(
-        document.sheets,
-        document.namedRanges,
-        {
-          axis: "column",
-          kind: "insert",
-          start: startCol,
-          count: normalizedCount,
-          limit: colCount,
-          targetSheetId: sheetId,
-          targetSheetName: sheet.name,
-        },
-        {
-          rows: document.config.rows,
-          cols: document.config.cols,
-          locale: this.locale,
-          numeric: this.numericBackend,
-          dateOrderPreference: this.dateOrderPreference,
-          decimalSeparator: this.decimalSeparator,
-          thousandsSeparator: this.thousandsSeparator,
-          functionLanguage: this.functionLanguage,
-          functionRegistry: this.formulaFunctionRegistry,
-        },
-      );
-      document.sheets = transformed.sheets;
-      document.namedRanges = transformed.namedRanges;
-      this.rebuildFormulaPlan(document);
-    }, { formulaPlan: "preserve" });
-
-    return true;
+    const normalizedCount = this.normalizeStructuralCount(count);
+    if (!sheet || normalizedCount === null) return false;
+    return this.applyColumnStructuralEdit(sheetId, startCol, normalizedCount, "insert");
   }
 
   deleteColumns(sheetId: string, startCol: number, count: number = 1): boolean {
     const sheet = this.state.sheets[sheetId];
-    const colCount = this.state.config.cols;
-    const normalizedCount = Math.max(1, Math.floor(count));
-    if (!sheet || startCol < 0 || startCol >= colCount) return false;
-
-    this.updateDocument((document) => {
-      const transformed = applyStructuralEditToWorkbook(
-        document.sheets,
-        document.namedRanges,
-        {
-          axis: "column",
-          kind: "delete",
-          start: startCol,
-          count: normalizedCount,
-          limit: colCount,
-          targetSheetId: sheetId,
-          targetSheetName: sheet.name,
-        },
-        {
-          rows: document.config.rows,
-          cols: document.config.cols,
-          locale: this.locale,
-          numeric: this.numericBackend,
-          dateOrderPreference: this.dateOrderPreference,
-          decimalSeparator: this.decimalSeparator,
-          thousandsSeparator: this.thousandsSeparator,
-          functionLanguage: this.functionLanguage,
-          functionRegistry: this.formulaFunctionRegistry,
-        },
-      );
-      document.sheets = transformed.sheets;
-      document.namedRanges = transformed.namedRanges;
-      this.rebuildFormulaPlan(document);
-    }, { formulaPlan: "preserve" });
-
-    return true;
+    const normalizedCount = this.normalizeStructuralCount(count);
+    if (!sheet || normalizedCount === null) return false;
+    return this.applyColumnStructuralEdit(sheetId, startCol, normalizedCount, "delete");
   }
 
   /**
@@ -2742,6 +2766,74 @@ export class SpreadsheetEngine {
     return true;
   }
 
+  private applyColumnStructuralEdit(
+    sheetId: string,
+    startCol: number,
+    count: number,
+    kind: RowStructuralEditKind,
+    tableOverride?: ColumnStructuralTableOverride,
+  ): boolean {
+    const sheet = this.state.sheets[sheetId];
+    const colCount = this.state.config.cols;
+    if (!sheet || startCol < 0 || startCol >= colCount) return false;
+
+    const edit: StructuralEdit = {
+      axis: "column",
+      kind,
+      start: startCol,
+      count,
+      limit: colCount,
+      targetSheetId: sheetId,
+      targetSheetName: sheet.name,
+    };
+    const nextTables = this.transformTablesForColumnStructuralEdit(
+      this.state.tables,
+      this.state.sheets,
+      edit,
+      tableOverride,
+    );
+    if (this.tablesOverlap(nextTables)) return false;
+
+    this.updateDocument((document) => {
+      const transformed = applyStructuralEditToWorkbook(
+        document.sheets,
+        document.namedRanges,
+        edit,
+        {
+          rows: document.config.rows,
+          cols: document.config.cols,
+          locale: this.locale,
+          numeric: this.numericBackend,
+          dateOrderPreference: this.dateOrderPreference,
+          decimalSeparator: this.decimalSeparator,
+          thousandsSeparator: this.thousandsSeparator,
+          functionLanguage: this.functionLanguage,
+          functionRegistry: this.formulaFunctionRegistry,
+        },
+      );
+      document.sheets = transformed.sheets;
+      document.namedRanges = transformed.namedRanges;
+      document.tables = this.transformTablesForColumnStructuralEdit(
+        document.tables,
+        document.sheets,
+        edit,
+        tableOverride,
+      );
+      for (const table of Object.values(document.tables)) {
+        if (table.sheetId !== sheetId) continue;
+        this.ensureTableHeaderCells(document, table);
+        this.refreshTableCalculatedColumnFormulasFromBody(document, table);
+        this.applyTableCalculatedColumnCells(document, table);
+        if (table.showTotals) {
+          this.applyTableTotalRowCells(document, table);
+        }
+      }
+      this.rebuildFormulaPlan(document);
+    }, { formulaPlan: "preserve" });
+
+    return true;
+  }
+
   private transformTablesForRowStructuralEdit(
     tables: Record<string, SpreadsheetTable>,
     edit: StructuralEdit,
@@ -2899,6 +2991,239 @@ export class SpreadsheetEngine {
           start: survivors[survivors.length - 1]!,
           end: survivors[0]!,
         };
+  }
+
+  private transformTablesForColumnStructuralEdit(
+    tables: Record<string, SpreadsheetTable>,
+    sheets: Record<string, Worksheet>,
+    edit: StructuralEdit,
+    tableOverride?: ColumnStructuralTableOverride,
+  ): Record<string, SpreadsheetTable> {
+    const nextTables: Record<string, SpreadsheetTable> = {};
+    for (const table of Object.values(tables)) {
+      if (table.sheetId !== edit.targetSheetId) {
+        nextTables[table.id] = this.cloneTable(table);
+        continue;
+      }
+
+      const currentBounds = getSpreadsheetTableBounds(table);
+      const overrideBounds = tableOverride?.tableId === table.id
+        ? tableOverride.bounds
+        : null;
+      const nextBounds = overrideBounds
+        ?? this.transformTableBoundsForColumnStructuralEdit(currentBounds, edit);
+      const normalizedBounds = nextBounds
+        ? this.normalizeTableBounds(nextBounds.topLeft, nextBounds.bottomRight)
+        : null;
+      if (!normalizedBounds) continue;
+
+      const sheet = sheets[table.sheetId];
+      if (!sheet) continue;
+
+      const nextTable = this.cloneTable(table);
+      nextTable.range = boundsToCellRange(normalizedBounds, table.range.sheet);
+      nextTable.columns = this.transformTableColumnsForColumnStructuralEdit(
+        sheet,
+        table,
+        currentBounds,
+        normalizedBounds,
+        edit,
+      );
+      const filter = this.transformTableFilterForColumnStructuralEdit(
+        table.filter,
+        normalizedBounds,
+        edit,
+      );
+      if (filter) {
+        nextTable.filter = filter;
+      } else {
+        delete nextTable.filter;
+      }
+      nextTables[table.id] = nextTable;
+    }
+    return nextTables;
+  }
+
+  private transformTableColumnsForColumnStructuralEdit(
+    sheet: Worksheet,
+    table: SpreadsheetTable,
+    currentBounds: RectBounds,
+    nextBounds: RectBounds,
+    edit: StructuralEdit,
+  ): SpreadsheetTableColumn[] {
+    const nextWidth = nextBounds.bottomRight.col - nextBounds.topLeft.col + 1;
+    const projectedColumns: Array<SpreadsheetTableColumn | undefined> = Array.from({
+      length: nextWidth,
+    });
+
+    for (let index = 0; index < table.columns.length; index += 1) {
+      const column = table.columns[index];
+      if (!column) continue;
+
+      const currentCol = currentBounds.topLeft.col + index;
+      const nextCol = this.transformStructuralColumnIndex(currentCol, edit);
+      if (
+        nextCol === null
+        || nextCol < nextBounds.topLeft.col
+        || nextCol > nextBounds.bottomRight.col
+      ) {
+        continue;
+      }
+
+      projectedColumns[nextCol - nextBounds.topLeft.col] = column;
+    }
+
+    const requestedNames = Array.from({ length: nextWidth }, (_, index) => {
+      const projected = projectedColumns[index];
+      if (projected) return projected.name;
+      if (!table.hasHeaders) return undefined;
+
+      const col = nextBounds.topLeft.col + index;
+      return sheet.cells[cellKey(nextBounds.topLeft.row, col)]?.input;
+    });
+    const names = createSpreadsheetTableColumnNames(nextWidth, requestedNames);
+    const usedIds = new Set(table.columns.map((column) => column.id));
+
+    return names.map((name, index) => {
+      const current = projectedColumns[index];
+      if (current) {
+        return {
+          ...current,
+          name,
+          index,
+          ...(current.calculatedFormula ? { calculatedFormula: current.calculatedFormula } : {}),
+          ...withCalculatedFormulaOverrides(current.calculatedFormulaOverrides),
+          ...(current.total ? { total: cloneTableColumnTotal(current.total) } : {}),
+        };
+      }
+
+      const id = this.nextTableColumnId(usedIds);
+      usedIds.add(id);
+      return {
+        id,
+        name,
+        index,
+      };
+    });
+  }
+
+  private transformTableFilterForColumnStructuralEdit(
+    filter: SpreadsheetTableFilter | undefined,
+    bounds: RectBounds,
+    edit: StructuralEdit,
+  ): SpreadsheetTableFilter | undefined {
+    if (!filter) return undefined;
+
+    const criteria = Object.fromEntries(
+      Object.entries(filter.criteria).flatMap(([key, criterion]) => {
+        const col = Number(key);
+        if (!Number.isInteger(col)) return [];
+
+        const nextCol = this.transformStructuralColumnIndex(col, edit);
+        if (
+          nextCol === null
+          || nextCol < bounds.topLeft.col
+          || nextCol > bounds.bottomRight.col
+        ) {
+          return [];
+        }
+
+        return [[nextCol, cloneFilterCriterion(criterion)]];
+      }),
+    ) as Record<number, WorksheetFilterCriterion>;
+
+    let sort: WorksheetFilterSort | undefined;
+    if (filter.sort) {
+      const nextCol = this.transformStructuralColumnIndex(filter.sort.col, edit);
+      if (
+        nextCol !== null
+        && nextCol >= bounds.topLeft.col
+        && nextCol <= bounds.bottomRight.col
+      ) {
+        sort = { ...filter.sort, col: nextCol };
+      }
+    }
+
+    if (Object.keys(criteria).length === 0 && !sort) {
+      return undefined;
+    }
+
+    return {
+      criteria,
+      ...(sort ? { sort } : {}),
+    };
+  }
+
+  private transformTableBoundsForColumnStructuralEdit(
+    bounds: RectBounds,
+    edit: StructuralEdit,
+  ): RectBounds | null {
+    const nextCols = this.projectStructuralColumnRange(
+      bounds.topLeft.col,
+      bounds.bottomRight.col,
+      edit,
+    );
+    if (!nextCols) return null;
+
+    return {
+      topLeft: {
+        row: bounds.topLeft.row,
+        col: nextCols.start,
+      },
+      bottomRight: {
+        row: bounds.bottomRight.row,
+        col: nextCols.end,
+      },
+    };
+  }
+
+  private transformStructuralColumnIndex(index: number, edit: StructuralEdit): number | null {
+    if (edit.kind === "insert") {
+      if (index < edit.start) return index;
+      const nextIndex = index + edit.count;
+      return nextIndex < edit.limit ? nextIndex : null;
+    }
+
+    const deleteEnd = edit.start + edit.count - 1;
+    if (index < edit.start) return index;
+    if (index <= deleteEnd) return null;
+    return index - edit.count;
+  }
+
+  private projectStructuralColumnRange(
+    start: number,
+    end: number,
+    edit: StructuralEdit,
+  ): { start: number; end: number } | null {
+    const min = Math.min(start, end);
+    const max = Math.max(start, end);
+    const survivors: number[] = [];
+
+    for (let col = min; col <= max; col += 1) {
+      const transformed = this.transformStructuralColumnIndex(col, edit);
+      if (transformed !== null) {
+        survivors.push(transformed);
+      }
+    }
+    if (survivors.length === 0) return null;
+
+    return start <= end
+      ? {
+          start: survivors[0]!,
+          end: survivors[survivors.length - 1]!,
+        }
+      : {
+          start: survivors[survivors.length - 1]!,
+          end: survivors[0]!,
+        };
+  }
+
+  private nextTableColumnId(usedIds: Set<string>): string {
+    let index = 1;
+    while (usedIds.has(`column_${index}`)) {
+      index += 1;
+    }
+    return `column_${index}`;
   }
 
   private tablesOverlap(tables: Record<string, SpreadsheetTable>): boolean {
@@ -3480,6 +3805,32 @@ export class SpreadsheetEngine {
     for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
       const key = cellKey(totalRow, col);
       delete sheet.cells[key];
+      this.syncFormulaPlanCell(document, table.sheetId, key);
+    }
+  }
+
+  private ensureTableHeaderCells(
+    document: SpreadsheetDocumentState,
+    table: SpreadsheetTable,
+  ): void {
+    if (!table.hasHeaders) return;
+
+    const sheet = document.sheets[table.sheetId];
+    if (!sheet) return;
+
+    const bounds = getSpreadsheetTableBounds(table);
+    for (let columnIndex = 0; columnIndex < table.columns.length; columnIndex += 1) {
+      const col = bounds.topLeft.col + columnIndex;
+      if (col > bounds.bottomRight.col) break;
+
+      const column = table.columns[columnIndex];
+      if (!column) continue;
+
+      const key = cellKey(bounds.topLeft.row, col);
+      if (sheet.cells[key]?.input === column.name) continue;
+
+      const format = cloneCellFormat(sheet.cells[key]?.format);
+      sheet.cells[key] = this.parseCellInput(column.name, { format });
       this.syncFormulaPlanCell(document, table.sheetId, key);
     }
   }
