@@ -237,6 +237,54 @@ export function qualifyUnqualifiedFormulaReferences(
   return `${prefix}${result}`;
 }
 
+function normalizeTableReferenceName(name: string): string {
+  return name.trim().toUpperCase();
+}
+
+export function renameTableRefsInFormula(
+  input: string,
+  oldName: string,
+  newName: string,
+): string {
+  const formula = getFormulaInputParts(input);
+  if (!formula) return input;
+
+  const body = formula.expression;
+  let tokens;
+  try {
+    tokens = tokenize(body, { decimalSeparator: "." });
+  } catch {
+    return input;
+  }
+
+  const oldKey = normalizeTableReferenceName(oldName);
+  const prefix = input.slice(0, formula.prefixIndex + 1);
+  let cursor = 0;
+  let changed = false;
+  let result = "";
+
+  for (let i = 0; i < tokens.length - 1; i += 1) {
+    const token = tokens[i]!;
+    if (
+      token.type !== TokenType.Identifier
+      || tokens[i + 1]?.type !== TokenType.StructuredReference
+      || normalizeTableReferenceName(token.value) !== oldKey
+    ) {
+      continue;
+    }
+
+    result += body.slice(cursor, token.position);
+    result += newName;
+    cursor = token.position + token.value.length;
+    changed = true;
+  }
+
+  if (!changed) return input;
+
+  result += body.slice(cursor);
+  return `${prefix}${result}`;
+}
+
 function isRefInsideMoveSource(
   ref: ParsedCellRefToken,
   options: MoveFormulaReferenceOptions,

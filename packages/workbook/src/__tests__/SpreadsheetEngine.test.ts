@@ -506,13 +506,17 @@ describe("SpreadsheetEngine workbook package", () => {
       topLeft: { row: 3, col: 0 },
       bottomRight: { row: 4, col: 1 },
     }, { name: "Archive" });
+    engine.setCellInput(sheetId, 0, 3, "=SUM(Orders[Amount])");
 
     expect(first).not.toBeNull();
     expect(second).not.toBeNull();
+    expect(cellValue(engine, sheetId, 0, 3)).toBe(10);
     expect(engine.renameTable(first!.id, "Archive")).toBe(false);
     expect(engine.renameTable(first!.id, "Q1_Orders")).toBe(true);
     expect(engine.getTable("Q1_Orders")?.id).toBe(first!.id);
     expect(engine.getTable("Orders")).toBeUndefined();
+    expect(engine.getCellData(sheetId, 0, 3)?.input).toBe("=SUM(Q1_Orders[Amount])");
+    expect(cellValue(engine, sheetId, 0, 3)).toBe(10);
 
     expect(engine.setFilterTargetColumnCriterion(
       { kind: "table", sheetId, tableId: first!.id },

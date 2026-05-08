@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   qualifyUnqualifiedFormulaReferences,
+  renameTableRefsInFormula,
   rewriteFormulaReferencesForMove,
   translateFormulaReferences,
 } from "../reference-transform";
@@ -24,6 +25,22 @@ describe("translateFormulaReferences", () => {
   it("qualifies unqualified references while preserving already qualified refs", () => {
     expect(qualifyUnqualifiedFormulaReferences("=SUM(A1:B2,Sheet2!C3:D4)", "Input Data")).toBe(
       "=SUM('Input Data'!A1:B2,Sheet2!C3:D4)",
+    );
+  });
+
+  it("renames table structured references without touching sheets or bare names", () => {
+    expect(
+      renameTableRefsInFormula(
+        '=SUM(SalesData[Amount],SalesData[[#Totals],[Amount]],SalesData!A1,"SalesData[Amount]",SalesData)',
+        "SalesData",
+        "Orders",
+      ),
+    ).toBe('=SUM(Orders[Amount],Orders[[#Totals],[Amount]],SalesData!A1,"SalesData[Amount]",SalesData)');
+  });
+
+  it("renames table references case-insensitively", () => {
+    expect(renameTableRefsInFormula("=sum(salesdata[Amount])", "SalesData", "Orders")).toBe(
+      "=sum(Orders[Amount])",
     );
   });
 

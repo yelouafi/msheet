@@ -66,6 +66,7 @@ import {
   isFormulaInput,
   refreshCommittedCellInput,
   renameSheetRefsInFormula,
+  renameTableRefsInFormula,
 } from "@msheet/formula-language";
 import type { FormulaFunctionPack } from "@msheet/formula/function-pack";
 import {
@@ -1531,8 +1532,35 @@ export class SpreadsheetEngine {
     this.updateDocument((document) => {
       const target = document.tables[table.id];
       if (!target) return;
+      const previousName = target.name;
       target.name = nextName;
-    }, { formulaPlan: "rebuild", reapplyFilters: false });
+
+      for (const worksheet of Object.values(document.sheets)) {
+        for (const cell of Object.values(worksheet.cells)) {
+          const nextInput = renameTableRefsInFormula(
+            cell.input,
+            previousName,
+            nextName,
+          );
+          if (nextInput !== cell.input) {
+            cell.input = nextInput;
+            parseInput(
+              cell,
+              this.numericBackend,
+              this.locale,
+              this.dateOrderPreference,
+              this.decimalSeparator,
+              this.thousandsSeparator,
+              this.functionLanguage,
+              "canonical",
+              this.formulaFunctionRegistry,
+            );
+          }
+        }
+      }
+
+      this.rebuildFormulaPlan(document);
+    }, { formulaPlan: "preserve", reapplyFilters: false });
 
     return true;
   }
