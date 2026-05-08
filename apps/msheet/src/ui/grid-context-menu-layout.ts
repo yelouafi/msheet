@@ -22,6 +22,7 @@ interface GridContextMenuPositionInput {
 
 interface GridContextMenuSubmenuPositionInput {
   submenuHeight?: number;
+  submenuWidth?: number;
   triggerRect: Pick<DOMRect, "right" | "top" | "width">;
   viewportHeight: number;
   viewportWidth: number;
@@ -55,12 +56,13 @@ export function getGridContextMenuPosition({
 
 export function getGridContextMenuSubmenuPosition({
   submenuHeight = DEFAULT_SUBMENU_HEIGHT,
+  submenuWidth = GRID_CONTEXT_MENU_SUBMENU_WIDTH,
   triggerRect,
   viewportHeight,
   viewportWidth,
 }: GridContextMenuSubmenuPositionInput): GridContextMenuPosition {
   const openRight = (
-    triggerRect.right + GRID_CONTEXT_MENU_SUBMENU_WIDTH
+    triggerRect.right + submenuWidth
     <= viewportWidth - GRID_CONTEXT_MENU_VIEWPORT_PADDING
   );
   const viewportTop = Math.min(
@@ -71,7 +73,7 @@ export function getGridContextMenuSubmenuPosition({
   return {
     left: openRight
       ? triggerRect.width - SUBMENU_HORIZONTAL_OVERLAP
-      : -GRID_CONTEXT_MENU_SUBMENU_WIDTH + SUBMENU_HORIZONTAL_OVERLAP,
+      : -submenuWidth + SUBMENU_HORIZONTAL_OVERLAP,
     top: viewportTop - triggerRect.top,
   };
 }

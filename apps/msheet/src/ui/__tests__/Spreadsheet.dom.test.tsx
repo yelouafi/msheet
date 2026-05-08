@@ -2244,11 +2244,16 @@ describe("Spreadsheet DOM interactions", () => {
 
     rightClickCell(container, 1, 0);
     let menu = within(document.body).getByRole("menu", { name: "Cell actions" });
-    expect(within(menu).getByRole("menuitem", { name: "Insert table rows above" })).toBeTruthy();
-    expect(within(menu).getByRole("menuitem", { name: "Insert table rows below" })).toBeTruthy();
-    expect(within(menu).getByRole("menuitem", { name: "Delete table rows" })).toBeTruthy();
+    const tableTrigger = within(menu).getByRole("menuitem", { name: "Table" });
+    expect(tableTrigger).toBeTruthy();
+    await user.hover(tableTrigger);
+    let tableMenu = await within(document.body).findByTestId("grid-context-menu-table");
+    expect(tableMenu.style.width).toBe("244px");
+    expect(within(tableMenu).getByRole("menuitem", { name: "Insert rows above" })).toBeTruthy();
+    expect(within(tableMenu).getByRole("menuitem", { name: "Insert rows below" })).toBeTruthy();
+    expect(within(tableMenu).getByRole("menuitem", { name: "Delete rows" })).toBeTruthy();
 
-    await user.click(within(menu).getByRole("menuitem", { name: "Insert table rows below" }));
+    await user.click(within(tableMenu).getByRole("menuitem", { name: "Insert rows below" }));
 
     await waitFor(() => {
       const state = useSpreadsheetStore.getState();
@@ -2267,7 +2272,9 @@ describe("Spreadsheet DOM interactions", () => {
 
     rightClickCell(container, 2, 0);
     menu = within(document.body).getByRole("menu", { name: "Cell actions" });
-    await user.click(within(menu).getByRole("menuitem", { name: "Delete table rows" }));
+    await user.hover(within(menu).getByRole("menuitem", { name: "Table" }));
+    tableMenu = await within(document.body).findByTestId("grid-context-menu-table");
+    await user.click(within(tableMenu).getByRole("menuitem", { name: "Delete rows" }));
 
     await waitFor(() => {
       const state = useSpreadsheetStore.getState();

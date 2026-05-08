@@ -1,4 +1,6 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import {
+  ChevronRightIcon,
   ClearAllIcon,
   ClearContentIcon,
   ClearFormattingIcon,
@@ -11,13 +13,21 @@ import {
   RowDeleteIcon,
   RowInsertAboveIcon,
   RowInsertBelowIcon,
+  RangeSelectIcon,
   ShowIcon,
 } from "./icons";
 import {
   GridContextMenuButton,
+  GridContextMenuIcon,
   GridContextMenuSeparator,
 } from "./grid-context-menu-primitives";
 import { useUiStrings } from "./ui-i18n";
+import {
+  getGridContextMenuSubmenuPosition,
+  getInitialGridContextMenuSubmenuPosition,
+} from "./grid-context-menu-layout";
+
+const TABLE_CONTEXT_MENU_SUBMENU_WIDTH = 244;
 
 export function GridContextMenuClearSection({
   onClose,
@@ -241,41 +251,119 @@ export function GridContextMenuRowStructuralSection({
   onInsertTableRowsBelow: () => void;
 }) {
   const { t } = useUiStrings();
+  const tableTriggerRef = useRef<HTMLDivElement>(null);
+  const tableSubmenuRef = useRef<HTMLDivElement>(null);
+  const [tableSubmenuOpen, setTableSubmenuOpen] = useState(false);
+  const [tableSubmenuPosition, setTableSubmenuPosition] = useState(
+    getInitialGridContextMenuSubmenuPosition,
+  );
+
+  useLayoutEffect(() => {
+    if (!tableSubmenuOpen || typeof window === "undefined") return;
+
+    const trigger = tableTriggerRef.current;
+    if (!trigger) return;
+
+    setTableSubmenuPosition(getGridContextMenuSubmenuPosition({
+      submenuHeight: tableSubmenuRef.current?.offsetHeight,
+      submenuWidth: TABLE_CONTEXT_MENU_SUBMENU_WIDTH,
+      triggerRect: trigger.getBoundingClientRect(),
+      viewportHeight: window.innerHeight,
+      viewportWidth: window.innerWidth,
+    }));
+  }, [tableSubmenuOpen]);
 
   return (
     <>
       {canEditTableRows ? (
         <>
-          <GridContextMenuButton
-            icon={<RowInsertAboveIcon />}
-            testId="grid-context-menu-insert-table-rows-above"
-            onClick={() => {
-              onInsertTableRowsAbove();
-              onClose();
+          <div
+            ref={tableTriggerRef}
+            className="relative"
+            onMouseEnter={() => setTableSubmenuOpen(true)}
+            onFocusCapture={() => setTableSubmenuOpen(true)}
+            onBlurCapture={(event) => {
+              if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+              setTableSubmenuOpen(false);
             }}
           >
-            {t("contextMenu.insertTableRowsAbove")}
-          </GridContextMenuButton>
-          <GridContextMenuButton
-            icon={<RowInsertBelowIcon />}
-            testId="grid-context-menu-insert-table-rows-below"
-            onClick={() => {
-              onInsertTableRowsBelow();
-              onClose();
-            }}
-          >
-            {t("contextMenu.insertTableRowsBelow")}
-          </GridContextMenuButton>
-          <GridContextMenuButton
-            icon={<RowDeleteIcon />}
-            testId="grid-context-menu-delete-table-rows"
-            onClick={() => {
-              onDeleteTableRows();
-              onClose();
-            }}
-          >
-            {t("contextMenu.deleteTableRows")}
-          </GridContextMenuButton>
+            <button
+              type="button"
+              data-testid="grid-context-menu-table-trigger"
+              role="menuitem"
+              aria-haspopup="true"
+              aria-expanded={tableSubmenuOpen}
+              className={`flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-[13px] ${
+                tableSubmenuOpen
+                  ? "bg-gray-100 text-gray-700"
+                  : "text-gray-700 hover:bg-gray-100"
+              }`}
+              onClick={() => setTableSubmenuOpen((open) => !open)}
+              onKeyDown={(event) => {
+                if (event.key === "ArrowRight" || event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  setTableSubmenuOpen(true);
+                }
+                if (event.key === "ArrowLeft") {
+                  event.preventDefault();
+                  setTableSubmenuOpen(false);
+                }
+              }}
+            >
+              <span className="flex min-w-0 flex-1 items-center gap-2">
+                <GridContextMenuIcon>
+                  <RangeSelectIcon />
+                </GridContextMenuIcon>
+                <span className="min-w-0 flex-1">{t("contextMenu.table")}</span>
+              </span>
+              <ChevronRightIcon className="text-gray-400" />
+            </button>
+            {tableSubmenuOpen ? (
+              <div
+                ref={tableSubmenuRef}
+                data-testid="grid-context-menu-table"
+                role="menu"
+                aria-label={t("contextMenu.tableOptions")}
+                className="absolute z-[71] rounded-md border border-gray-300 bg-white p-1 shadow-[0_10px_32px_rgba(15,23,42,0.18)]"
+                style={{
+                  left: `${tableSubmenuPosition.left}px`,
+                  top: `${tableSubmenuPosition.top}px`,
+                  width: `${TABLE_CONTEXT_MENU_SUBMENU_WIDTH}px`,
+                }}
+              >
+                <GridContextMenuButton
+                  icon={<RowInsertAboveIcon />}
+                  testId="grid-context-menu-insert-table-rows-above"
+                  onClick={() => {
+                    onInsertTableRowsAbove();
+                    onClose();
+                  }}
+                >
+                  {t("contextMenu.insertRowsAbove")}
+                </GridContextMenuButton>
+                <GridContextMenuButton
+                  icon={<RowInsertBelowIcon />}
+                  testId="grid-context-menu-insert-table-rows-below"
+                  onClick={() => {
+                    onInsertTableRowsBelow();
+                    onClose();
+                  }}
+                >
+                  {t("contextMenu.insertRowsBelow")}
+                </GridContextMenuButton>
+                <GridContextMenuButton
+                  icon={<RowDeleteIcon />}
+                  testId="grid-context-menu-delete-table-rows"
+                  onClick={() => {
+                    onDeleteTableRows();
+                    onClose();
+                  }}
+                >
+                  {t("contextMenu.deleteRows")}
+                </GridContextMenuButton>
+              </div>
+            ) : null}
+          </div>
           <GridContextMenuSeparator />
         </>
       ) : null}
