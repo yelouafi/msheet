@@ -542,6 +542,56 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(engine.getTable(second!.id)?.name).toBe("Archive");
   });
 
+  it("updates table style options without changing table structure", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "10");
+
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    }, { name: "SalesData" });
+    expect(table).not.toBeNull();
+    expect(table!.style).toEqual({
+      showHeaderRow: true,
+      showFilterButtons: true,
+      bandedRows: true,
+      bandedColumns: false,
+      firstColumn: false,
+      lastColumn: false,
+    });
+
+    expect(engine.setTableStyleOptions(table!.id, {
+      showHeaderRow: false,
+      showFilterButtons: false,
+      bandedRows: false,
+      bandedColumns: true,
+      firstColumn: true,
+      lastColumn: true,
+    })).toMatchObject({
+      id: table!.id,
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 1, col: 1 },
+      },
+      style: {
+        showHeaderRow: false,
+        showFilterButtons: false,
+        bandedRows: false,
+        bandedColumns: true,
+        firstColumn: true,
+        lastColumn: true,
+      },
+    });
+    expect(engine.getTable(table!.id)?.hasHeaders).toBe(true);
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("Product");
+    expect(engine.setTableStyleOptions(table!.id, { showHeaderRow: false })).toBeNull();
+  });
+
   it("resizes table metadata and preserves valid filter state", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

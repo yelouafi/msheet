@@ -129,7 +129,7 @@ export function buildCanvasCells(
         resolveDisplay,
         resolveCellReadModel,
       ),
-      font: getCanvasCellFont(cell),
+      font: getCanvasCellFont(cell, !!tableStyle?.bold),
       fontSize: getCellTextSize(cell),
       lineHeight: getCellLineHeight(cell),
       underline: textDecorations.underline,

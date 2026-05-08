@@ -5,6 +5,7 @@ import type {
   SpreadsheetTable,
   SpreadsheetTableColumn,
   SpreadsheetTableColumnTotal,
+  SpreadsheetTableStyleOptions,
 } from "./types";
 import {
   cloneFilterCriterion,
@@ -24,6 +25,26 @@ export interface SpreadsheetTableInput {
   end?: CellCoord;
   name?: string;
   hasHeaders?: boolean;
+}
+
+export const DEFAULT_SPREADSHEET_TABLE_STYLE_OPTIONS: SpreadsheetTableStyleOptions = {
+  showHeaderRow: true,
+  showFilterButtons: true,
+  bandedRows: true,
+  bandedColumns: false,
+  firstColumn: false,
+  lastColumn: false,
+};
+
+export function normalizeSpreadsheetTableStyleOptions(
+  options: Partial<SpreadsheetTableStyleOptions> | undefined,
+  base: Partial<SpreadsheetTableStyleOptions> | undefined = undefined,
+): SpreadsheetTableStyleOptions {
+  return {
+    ...DEFAULT_SPREADSHEET_TABLE_STYLE_OPTIONS,
+    ...base,
+    ...options,
+  };
 }
 
 export function normalizeSpreadsheetTableNameKey(name: string): string {
@@ -200,6 +221,12 @@ function cloneCalculatedFormulaOverrides(
   return { ...overrides };
 }
 
+function cloneSpreadsheetTableStyleOptions(
+  style: SpreadsheetTableStyleOptions | undefined,
+): SpreadsheetTableStyleOptions | undefined {
+  return style ? { ...style } : undefined;
+}
+
 export function cloneSpreadsheetTables(
   tables: Record<string, SpreadsheetTable> | undefined,
 ): Record<string, SpreadsheetTable> {
@@ -213,6 +240,7 @@ export function cloneSpreadsheetTables(
         ...(table.range.sheet ? { sheet: table.range.sheet } : {}),
       },
       ...(table.showTotals ? { showTotals: true } : {}),
+      ...(table.style ? { style: cloneSpreadsheetTableStyleOptions(table.style) } : {}),
       columns: table.columns.map((column) => ({
         ...column,
         ...(column.calculatedFormulaOverrides

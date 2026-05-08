@@ -563,6 +563,45 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("Total");
   });
 
+  it("updates table style options through document history", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "10");
+
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+    const table = session.createTableFromSelection({ name: "SalesData" });
+    expect(table).not.toBeNull();
+
+    expect(session.setTableStyleOptions(table!.id, {
+      showFilterButtons: false,
+      bandedRows: false,
+      firstColumn: true,
+    })).toMatchObject({
+      style: {
+        showFilterButtons: false,
+        bandedRows: false,
+        firstColumn: true,
+      },
+    });
+    expect(engine.getTable(table!.id)?.style?.firstColumn).toBe(true);
+
+    session.undo();
+    expect(engine.getTable(table!.id)?.style).toMatchObject({
+      showFilterButtons: true,
+      bandedRows: true,
+      firstColumn: false,
+    });
+
+    session.redo();
+    expect(engine.getTable(table!.id)?.style).toMatchObject({
+      showFilterButtons: false,
+      bandedRows: false,
+      firstColumn: true,
+    });
+  });
+
   it("edits table body rows through session history", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "Status");

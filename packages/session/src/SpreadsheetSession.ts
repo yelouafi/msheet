@@ -29,6 +29,7 @@ import type {
   SelectionRange,
   SelectionState,
   SpreadsheetTable,
+  SpreadsheetTableStyleOptions,
   SpreadsheetTableTotalFunction,
   WorksheetColorTarget,
   WorksheetFilterCriterion,
@@ -2537,6 +2538,16 @@ export class SpreadsheetSession {
   ): SpreadsheetTable | null {
     return this.withDocumentHistoryResult(
       () => this.engine.setTableColumnTotal(tableIdOrName, columnIdOrIndex, totalFunction),
+      (table) => table !== null,
+    );
+  }
+
+  setTableStyleOptions(
+    tableIdOrName: string,
+    options: Partial<SpreadsheetTableStyleOptions>,
+  ): SpreadsheetTable | null {
+    return this.withDocumentHistoryResult(
+      () => this.engine.setTableStyleOptions(tableIdOrName, options),
       (table) => table !== null,
     );
   }

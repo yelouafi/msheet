@@ -201,7 +201,14 @@ export type UiMessageKey =
   | "toolbar.renameTable"
   | "toolbar.invalidTableName"
   | "toolbar.convertTableToRange"
+  | "toolbar.tableStyleOptions"
+  | "toolbar.tableHeaderRow"
   | "toolbar.tableTotalRow"
+  | "toolbar.tableBandedRows"
+  | "toolbar.tableBandedColumns"
+  | "toolbar.tableFirstColumn"
+  | "toolbar.tableLastColumn"
+  | "toolbar.tableFilterButton"
   | "toolbar.tableTotalFunction"
   | "toolbar.tableTotalFunction.none"
   | "toolbar.tableTotalFunction.sum"
@@ -690,7 +697,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.renameTable": "Rename table",
     "toolbar.invalidTableName": "Enter a unique table name.",
     "toolbar.convertTableToRange": "Convert to range",
+    "toolbar.tableStyleOptions": "Style options",
+    "toolbar.tableHeaderRow": "Header row",
     "toolbar.tableTotalRow": "Total row",
+    "toolbar.tableBandedRows": "Banded rows",
+    "toolbar.tableBandedColumns": "Banded columns",
+    "toolbar.tableFirstColumn": "First column",
+    "toolbar.tableLastColumn": "Last column",
+    "toolbar.tableFilterButton": "Filter button",
     "toolbar.tableTotalFunction": "Table total function",
     "toolbar.tableTotalFunction.none": "None",
     "toolbar.tableTotalFunction.sum": "Sum",
@@ -1176,7 +1190,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.renameTable": "Renommer le tableau",
     "toolbar.invalidTableName": "Saisissez un nom de tableau unique.",
     "toolbar.convertTableToRange": "Convertir en plage",
+    "toolbar.tableStyleOptions": "Options de style",
+    "toolbar.tableHeaderRow": "Ligne d'en-tête",
     "toolbar.tableTotalRow": "Ligne des totaux",
+    "toolbar.tableBandedRows": "Lignes à bandes",
+    "toolbar.tableBandedColumns": "Colonnes à bandes",
+    "toolbar.tableFirstColumn": "Première colonne",
+    "toolbar.tableLastColumn": "Dernière colonne",
+    "toolbar.tableFilterButton": "Bouton de filtre",
     "toolbar.tableTotalFunction": "Fonction de total du tableau",
     "toolbar.tableTotalFunction.none": "Aucun",
     "toolbar.tableTotalFunction.sum": "Somme",

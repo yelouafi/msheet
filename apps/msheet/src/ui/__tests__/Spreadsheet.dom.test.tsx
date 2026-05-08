@@ -28,7 +28,9 @@ import {
 } from "../cell-text-layout";
 import {
   TABLE_ACTIVE_BORDER,
+  TABLE_BANDED_COLUMN_FILL,
   TABLE_BANDED_ROW_FILL,
+  TABLE_EMPHASIZED_COLUMN_FILL,
   TABLE_HEADER_FILL,
   TABLE_HEADER_TEXT,
   TABLE_TOTAL_ROW_FILL,
@@ -2241,6 +2243,84 @@ describe("Spreadsheet DOM interactions", () => {
         && operation.height === 1
       );
       expect(totalSeparatorLines.length).toBeGreaterThanOrEqual(2);
+    });
+  });
+
+  it("updates table style options from the toolbar", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Product");
+      store.setCellInput(0, 1, "Qty");
+      store.setCellInput(0, 2, "Amount");
+      store.setCellInput(0, 3, "Tax");
+      store.setCellInput(1, 0, "Tea");
+      store.setCellInput(1, 1, "3");
+      store.setCellInput(1, 2, "30");
+      store.setCellInput(1, 3, "3");
+      store.setCellInput(2, 0, "Coffee");
+      store.setCellInput(2, 1, "2");
+      store.setCellInput(2, 2, "20");
+      store.setCellInput(2, 3, "2");
+      expect(store.createTableFromReference("A1:D3", true).ok).toBe(true);
+      store.setActiveCell({ row: 1, col: 0 });
+    });
+
+    await waitFor(() => {
+      expect(within(container).getByTestId("filter-header-button-0")).toBeTruthy();
+    });
+    const canvas = getGridCanvas(container);
+    await waitFor(() => {
+      expect(findLastCanvasFillRectIndex(canvas, TABLE_HEADER_FILL)).toBeGreaterThanOrEqual(0);
+      expect(findLastCanvasFillRectIndex(canvas, TABLE_BANDED_ROW_FILL)).toBeGreaterThanOrEqual(0);
+    });
+
+    await user.click(within(container).getByTestId("toolbar-table-options"));
+    const tableMenu = await within(container).findByTestId("toolbar-table-menu");
+    const headerRow = within(tableMenu).getByRole("checkbox", { name: "Header row" }) as HTMLInputElement;
+    const bandedRows = within(tableMenu).getByRole("checkbox", { name: "Banded rows" }) as HTMLInputElement;
+    const bandedColumns = within(tableMenu).getByRole("checkbox", { name: "Banded columns" }) as HTMLInputElement;
+    const firstColumn = within(tableMenu).getByRole("checkbox", { name: "First column" }) as HTMLInputElement;
+    const lastColumn = within(tableMenu).getByRole("checkbox", { name: "Last column" }) as HTMLInputElement;
+    const filterButton = within(tableMenu).getByRole("checkbox", { name: "Filter button" }) as HTMLInputElement;
+
+    expect(headerRow.checked).toBe(true);
+    expect(bandedRows.checked).toBe(true);
+    expect(bandedColumns.checked).toBe(false);
+    expect(firstColumn.checked).toBe(false);
+    expect(lastColumn.checked).toBe(false);
+    expect(filterButton.checked).toBe(true);
+
+    await user.click(bandedRows);
+    await user.click(bandedColumns);
+    await user.click(firstColumn);
+    await user.click(lastColumn);
+    await user.click(filterButton);
+    await user.click(headerRow);
+
+    await waitFor(() => {
+      const table = Object.values(useSpreadsheetStore.getState().tables)[0];
+      expect(table?.style).toMatchObject({
+        showHeaderRow: false,
+        showFilterButtons: false,
+        bandedRows: false,
+        bandedColumns: true,
+        firstColumn: true,
+        lastColumn: true,
+      });
+    });
+    expect(within(container).queryByTestId("filter-header-button-0")).toBeNull();
+
+    await waitFor(() => {
+      const fillRects = getCurrentCanvasFillRectOperations(canvas);
+      expect(fillRects.some((operation) => operation.fillStyle === TABLE_HEADER_FILL)).toBe(false);
+      expect(fillRects.some((operation) => operation.fillStyle === TABLE_BANDED_ROW_FILL)).toBe(false);
+      expect(fillRects.some((operation) => operation.fillStyle === TABLE_BANDED_COLUMN_FILL)).toBe(true);
+      expect(fillRects.some((operation) => operation.fillStyle === TABLE_EMPHASIZED_COLUMN_FILL)).toBe(true);
+      expect(findLastCanvasTextOperation(canvas, "Tea")?.font).toContain("700");
+      expect(findLastCanvasTextOperation(canvas, "Amount")?.font).toContain("400");
     });
   });
 

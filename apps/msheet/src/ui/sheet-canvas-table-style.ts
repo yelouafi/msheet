@@ -1,4 +1,7 @@
-import { normalizeBounds } from "./spreadsheet-ui-session";
+import {
+  normalizeBounds,
+  normalizeSpreadsheetTableStyleOptions,
+} from "./spreadsheet-ui-session";
 import type {
   CellCoord,
   RectBounds,
@@ -8,6 +11,8 @@ import type {
 export const TABLE_HEADER_FILL = "#1f5f7a";
 export const TABLE_HEADER_TEXT = "#fff";
 export const TABLE_BANDED_ROW_FILL = "#eef7fb";
+export const TABLE_BANDED_COLUMN_FILL = "#f7fbfd";
+export const TABLE_EMPHASIZED_COLUMN_FILL = "#e5f2f7";
 export const TABLE_TOTAL_ROW_FILL = "#f3f6f8";
 export const TABLE_TOTAL_ROW_SEPARATOR = "#4472c4";
 export const TABLE_BORDER = "#6aa3bd";
@@ -15,6 +20,7 @@ export const TABLE_ACTIVE_BORDER = "#107c41";
 
 export interface CanvasTableCellStyle {
   backgroundColor: string | null;
+  bold?: boolean;
   textColor?: string;
 }
 
@@ -50,26 +56,45 @@ export function getCanvasTableCellStyle(
     const bounds = normalizeBounds(table.range);
     if (!isCoordInBounds(coord, bounds)) continue;
 
-    const isHeader = table.hasHeaders && coord.row === bounds.topLeft.row;
+    const style = normalizeSpreadsheetTableStyleOptions(undefined, table.style);
+    const columnIndex = coord.col - bounds.topLeft.col;
+    const isFirstColumn = columnIndex === 0;
+    const isLastColumn = coord.col === bounds.bottomRight.col;
+    const emphasizeColumn =
+      (style.firstColumn && isFirstColumn)
+      || (style.lastColumn && isLastColumn);
+    const isHeader = table.hasHeaders && style.showHeaderRow && coord.row === bounds.topLeft.row;
     if (isHeader) {
       return {
         backgroundColor: TABLE_HEADER_FILL,
+        bold: true,
         textColor: TABLE_HEADER_TEXT,
       };
+    }
+    if (table.hasHeaders && !style.showHeaderRow && coord.row === bounds.topLeft.row) {
+      return null;
     }
 
     if (table.showTotals && coord.row === bounds.bottomRight.row) {
       return {
         backgroundColor: TABLE_TOTAL_ROW_FILL,
+        bold: emphasizeColumn || isFirstColumn,
       };
     }
 
     const bodyStartRow = table.hasHeaders ? bounds.topLeft.row + 1 : bounds.topLeft.row;
     const bandIndex = coord.row - bodyStartRow;
+    const bandedRowFill = style.bandedRows && bandIndex >= 0 && bandIndex % 2 === 0;
+    const bandedColumnFill = style.bandedColumns && columnIndex % 2 === 0;
     return {
-      backgroundColor: bandIndex >= 0 && bandIndex % 2 === 0
-        ? TABLE_BANDED_ROW_FILL
-        : null,
+      backgroundColor: emphasizeColumn
+        ? TABLE_EMPHASIZED_COLUMN_FILL
+        : bandedRowFill
+          ? TABLE_BANDED_ROW_FILL
+          : bandedColumnFill
+            ? TABLE_BANDED_COLUMN_FILL
+            : null,
+      bold: emphasizeColumn,
     };
   }
 

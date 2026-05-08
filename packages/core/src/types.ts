@@ -58,6 +58,15 @@ export interface SpreadsheetTableFilter {
   sort?: WorksheetFilterSort;
 }
 
+export interface SpreadsheetTableStyleOptions {
+  showHeaderRow: boolean;
+  showFilterButtons: boolean;
+  bandedRows: boolean;
+  bandedColumns: boolean;
+  firstColumn: boolean;
+  lastColumn: boolean;
+}
+
 export interface SpreadsheetTable {
   id: string;
   name: string;
@@ -65,6 +74,7 @@ export interface SpreadsheetTable {
   range: CellRange;
   hasHeaders: boolean;
   showTotals?: boolean;
+  style?: SpreadsheetTableStyleOptions;
   columns: SpreadsheetTableColumn[];
   filter?: SpreadsheetTableFilter;
 }

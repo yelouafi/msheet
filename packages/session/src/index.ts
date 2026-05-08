@@ -116,6 +116,10 @@ export {
   MIN_ROW_HEIGHT,
 } from "@msheet/core/spreadsheet-defaults";
 export {
+  DEFAULT_SPREADSHEET_TABLE_STYLE_OPTIONS,
+  normalizeSpreadsheetTableStyleOptions,
+} from "@msheet/core/tables";
+export {
   buildDateSerial,
   formatTemporalInput,
   getSerialDateParts,
@@ -145,6 +149,7 @@ export type {
   SelectionState,
   SpreadsheetTable,
   SpreadsheetTableColumnTotal,
+  SpreadsheetTableStyleOptions,
   SpreadsheetTableTotalFunction,
   Worksheet,
   WorksheetColorTarget,

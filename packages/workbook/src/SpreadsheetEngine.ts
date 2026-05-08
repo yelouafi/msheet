@@ -12,6 +12,7 @@ import type {
   SpreadsheetTable,
   SpreadsheetTableColumn,
   SpreadsheetTableFilter,
+  SpreadsheetTableStyleOptions,
   SpreadsheetTableTotalFunction,
   Worksheet,
   WorksheetColorTarget,
@@ -97,6 +98,7 @@ import {
   isValidSpreadsheetTableName,
   normalizeSpreadsheetTableBounds,
   normalizeSpreadsheetTableNameKey,
+  normalizeSpreadsheetTableStyleOptions,
   type SpreadsheetTableInput,
 } from "@msheet/core/tables";
 import {
@@ -1421,6 +1423,7 @@ export class SpreadsheetEngine {
       sheetId: input.sheetId,
       range,
       hasHeaders,
+      style: normalizeSpreadsheetTableStyleOptions(undefined),
       columns: createSpreadsheetTableColumns(columnNames),
     };
 
@@ -1649,6 +1652,32 @@ export class SpreadsheetEngine {
         this.applyTableTotalRowCells(document, target);
       }
     }, { recalc: !!table.showTotals, reapplyFilters: false });
+
+    return this.cloneTable(nextTable);
+  }
+
+  setTableStyleOptions(
+    tableIdOrName: string,
+    options: Partial<SpreadsheetTableStyleOptions>,
+  ): SpreadsheetTable | null {
+    const table = this.resolveTable(tableIdOrName);
+    if (!table) return null;
+
+    const nextStyle = normalizeSpreadsheetTableStyleOptions(options, table.style);
+    if (this.tableStyleOptionsEqual(normalizeSpreadsheetTableStyleOptions(undefined, table.style), nextStyle)) {
+      return null;
+    }
+
+    const nextTable: SpreadsheetTable = {
+      ...table,
+      style: nextStyle,
+    };
+
+    this.updateDocument((document) => {
+      const target = document.tables[table.id];
+      if (!target) return;
+      target.style = { ...nextStyle };
+    }, { recalc: false, reapplyFilters: false });
 
     return this.cloneTable(nextTable);
   }
@@ -5088,6 +5117,20 @@ export class SpreadsheetEngine {
     right: WorksheetFilterCriterion | undefined,
   ): boolean {
     return worksheetFilterCriteriaEqual(left, right);
+  }
+
+  private tableStyleOptionsEqual(
+    left: SpreadsheetTableStyleOptions,
+    right: SpreadsheetTableStyleOptions,
+  ): boolean {
+    return (
+      left.showHeaderRow === right.showHeaderRow
+      && left.showFilterButtons === right.showFilterButtons
+      && left.bandedRows === right.bandedRows
+      && left.bandedColumns === right.bandedColumns
+      && left.firstColumn === right.firstColumn
+      && left.lastColumn === right.lastColumn
+    );
   }
 
   private filterSortsEqual(

@@ -4,6 +4,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { DeleteIcon } from "./icons";
+import { normalizeSpreadsheetTableStyleOptions } from "./spreadsheet-ui-session";
 import { useUiStrings } from "./ui-i18n";
 import type { ToolbarTableStoreBridge } from "./use-toolbar-table-store-bridge";
 
@@ -56,6 +57,13 @@ export function ToolbarTableSection({ disabled, table }: ToolbarTableSectionProp
     }
   };
 
+  const style = normalizeSpreadsheetTableStyleOptions(undefined, activeTable.style);
+  const toggleStyle = (key: keyof typeof style, value: boolean) => {
+    table.setTableStyleOptions(activeTable.id, { [key]: value });
+  };
+  const styleToggleClass =
+    "flex h-[28px] items-center gap-2 whitespace-nowrap rounded px-1 text-[12px] text-gray-700 hover:bg-green-50";
+
   return (
     <form
       className="flex flex-col gap-2"
@@ -85,18 +93,57 @@ export function ToolbarTableSection({ disabled, table }: ToolbarTableSectionProp
           onKeyDown={handleKeyDown}
         />
       </label>
-      <label className="flex h-[28px] items-center gap-2 whitespace-nowrap rounded px-1 text-[12px] text-gray-700 hover:bg-green-50">
-        <input
-          type="checkbox"
-          className="h-3.5 w-3.5 accent-green-700"
+      <div className="grid grid-cols-2 gap-x-3 gap-y-1" aria-label={t("toolbar.tableStyleOptions")}>
+        <TableStyleCheckbox
+          checked={style.showHeaderRow}
+          disabled={disabled || !activeTable.hasHeaders}
+          label={t("toolbar.tableHeaderRow")}
+          className={styleToggleClass}
+          onChange={(checked) => toggleStyle("showHeaderRow", checked)}
+        />
+        <TableStyleCheckbox
           checked={!!activeTable.showTotals}
           disabled={disabled}
-          onChange={(event) => {
-            table.setTableTotalRow(activeTable.id, event.target.checked);
-          }}
+          label={t("toolbar.tableTotalRow")}
+          className={styleToggleClass}
+          onChange={(checked) => table.setTableTotalRow(activeTable.id, checked)}
         />
-        {t("toolbar.tableTotalRow")}
-      </label>
+        <TableStyleCheckbox
+          checked={style.bandedRows}
+          disabled={disabled}
+          label={t("toolbar.tableBandedRows")}
+          className={styleToggleClass}
+          onChange={(checked) => toggleStyle("bandedRows", checked)}
+        />
+        <TableStyleCheckbox
+          checked={style.bandedColumns}
+          disabled={disabled}
+          label={t("toolbar.tableBandedColumns")}
+          className={styleToggleClass}
+          onChange={(checked) => toggleStyle("bandedColumns", checked)}
+        />
+        <TableStyleCheckbox
+          checked={style.firstColumn}
+          disabled={disabled}
+          label={t("toolbar.tableFirstColumn")}
+          className={styleToggleClass}
+          onChange={(checked) => toggleStyle("firstColumn", checked)}
+        />
+        <TableStyleCheckbox
+          checked={style.lastColumn}
+          disabled={disabled}
+          label={t("toolbar.tableLastColumn")}
+          className={styleToggleClass}
+          onChange={(checked) => toggleStyle("lastColumn", checked)}
+        />
+        <TableStyleCheckbox
+          checked={style.showFilterButtons}
+          disabled={disabled || !style.showHeaderRow}
+          label={t("toolbar.tableFilterButton")}
+          className={`${styleToggleClass} col-span-2`}
+          onChange={(checked) => toggleStyle("showFilterButtons", checked)}
+        />
+      </div>
       <button
         type="button"
         className="mt-1 flex h-[28px] w-full items-center justify-center gap-2 rounded-md border border-red-200 px-2 text-[12px] font-medium text-red-600 hover:bg-red-50 active:bg-red-100 disabled:cursor-not-allowed disabled:border-gray-200 disabled:text-gray-400"
@@ -109,5 +156,34 @@ export function ToolbarTableSection({ disabled, table }: ToolbarTableSectionProp
         {t("toolbar.convertTableToRange")}
       </button>
     </form>
+  );
+}
+
+interface TableStyleCheckboxProps {
+  checked: boolean;
+  className: string;
+  disabled: boolean;
+  label: string;
+  onChange: (checked: boolean) => void;
+}
+
+function TableStyleCheckbox({
+  checked,
+  className,
+  disabled,
+  label,
+  onChange,
+}: TableStyleCheckboxProps) {
+  return (
+    <label className={className}>
+      <input
+        type="checkbox"
+        className="h-3.5 w-3.5 accent-green-700 disabled:accent-gray-300"
+        checked={checked}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      {label}
+    </label>
   );
 }

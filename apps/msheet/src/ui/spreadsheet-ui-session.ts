@@ -5,6 +5,7 @@ export {
   DEFAULT_COL_WIDTH,
   DEFAULT_CUSTOM_FORMAT_PREVIEW_CELL,
   DEFAULT_ROW_HEIGHT,
+  DEFAULT_SPREADSHEET_TABLE_STYLE_OPTIONS,
   DISPLAY_FORMAT_PERCENT_VALUE,
   EMPTY_CELL_DISPLAY,
   MAX_CELL_FONT_SIZE,
@@ -34,6 +35,7 @@ export {
   normalizeBounds,
   normalizeCellFontSize,
   normalizeDocumentColor,
+  normalizeSpreadsheetTableStyleOptions,
   parseBorderEdgeKey,
   stepDisplayFormatDecimalPlaces,
 } from "@msheet/session";
@@ -104,6 +106,7 @@ export type {
   SpreadsheetPasteSpecialMode,
   SpreadsheetSettings,
   SpreadsheetTable,
+  SpreadsheetTableStyleOptions,
   SpreadsheetTableTotalFunction,
   Worksheet,
   WorksheetColorTarget,

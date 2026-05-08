@@ -30,6 +30,7 @@ import type {
   SpreadsheetGoToSpecialOptions,
   SpreadsheetPasteSpecialMode,
   SpreadsheetTable,
+  SpreadsheetTableStyleOptions,
   SpreadsheetTableTotalFunction,
   Worksheet,
   WorksheetColorTarget,
@@ -116,6 +117,10 @@ export interface SpreadsheetStore {
     tableIdOrName: string,
     columnIdOrIndex: string | number,
     totalFunction: SpreadsheetTableTotalFunction,
+  ) => SpreadsheetTable | null;
+  setTableStyleOptions: (
+    tableIdOrName: string,
+    options: Partial<SpreadsheetTableStyleOptions>,
   ) => SpreadsheetTable | null;
   renameTable: (tableIdOrName: string, name: string) => boolean;
   removeTable: (tableIdOrName: string) => boolean;

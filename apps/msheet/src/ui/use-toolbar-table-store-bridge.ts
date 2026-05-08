@@ -10,6 +10,7 @@ export interface ToolbarTableStoreBridge {
   removeTable: SpreadsheetStoreState["removeTable"];
   renameTable: SpreadsheetStoreState["renameTable"];
   setTableTotalRow: SpreadsheetStoreState["setTableTotalRow"];
+  setTableStyleOptions: SpreadsheetStoreState["setTableStyleOptions"];
 }
 
 export function useToolbarTableStoreBridge(): ToolbarTableStoreBridge {
@@ -20,6 +21,7 @@ export function useToolbarTableStoreBridge(): ToolbarTableStoreBridge {
   const removeTable = useSpreadsheetStore((state) => state.removeTable);
   const renameTable = useSpreadsheetStore((state) => state.renameTable);
   const setTableTotalRow = useSpreadsheetStore((state) => state.setTableTotalRow);
+  const setTableStyleOptions = useSpreadsheetStore((state) => state.setTableStyleOptions);
 
   const activeTable = useMemo(() => {
     if (editingCell) return null;
@@ -35,5 +37,6 @@ export function useToolbarTableStoreBridge(): ToolbarTableStoreBridge {
     removeTable,
     renameTable,
     setTableTotalRow,
+    setTableStyleOptions,
   };
 }

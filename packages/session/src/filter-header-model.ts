@@ -16,6 +16,7 @@ import {
   getWorksheetFilterCriterionKey,
   worksheetFilterTargetsEqual,
 } from "@msheet/core/worksheet-filters";
+import { normalizeSpreadsheetTableStyleOptions } from "@msheet/core/tables";
 import type {
   FilterCellDisplayResolver,
   FilterColumnValueType,
@@ -119,6 +120,19 @@ function isDateCell(cell: CellData | undefined): boolean {
   );
 }
 
+function shouldShowFilterHeaderRegion(
+  region: WorksheetFilterRegion,
+  tables: Record<string, SpreadsheetTable> | undefined,
+): boolean {
+  if (region.target.kind !== "table") return true;
+
+  const table = tables?.[region.target.tableId];
+  if (!table) return false;
+
+  const style = normalizeSpreadsheetTableStyleOptions(undefined, table.style);
+  return style.showHeaderRow && style.showFilterButtons;
+}
+
 function inferFilterColumnValueTypeFromCells(
   sheet: Worksheet,
   bounds: ReturnType<typeof normalizeBounds>,
@@ -209,6 +223,7 @@ export function buildFilterHeaderModel(
         visibleColStart,
         visibleColEnd,
         resolveDisplayText,
+        tables,
       )
     : null;
 }
@@ -227,6 +242,7 @@ export function buildFilterHeaderModels(
       visibleColStart,
       visibleColEnd,
       resolveDisplayText,
+      tables,
     ))
     .filter((model): model is FilterHeaderModel => model !== null);
 }
@@ -237,8 +253,10 @@ export function buildFilterHeaderModelForRegion(
   visibleColStart: number,
   visibleColEnd: number,
   resolveDisplayText: FilterCellDisplayResolver,
+  tables: Record<string, SpreadsheetTable> | undefined = undefined,
 ): FilterHeaderModel | null {
   if (!sheet || region.target.sheetId !== sheet.id) return null;
+  if (!shouldShowFilterHeaderRegion(region, tables)) return null;
 
   const bounds = normalizeBounds(region.filter.range);
   const startCol = Math.max(bounds.topLeft.col, visibleColStart);
