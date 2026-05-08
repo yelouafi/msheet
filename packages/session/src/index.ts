@@ -117,6 +117,8 @@ export {
 } from "@msheet/core/spreadsheet-defaults";
 export {
   DEFAULT_SPREADSHEET_TABLE_STYLE_OPTIONS,
+  getSpreadsheetTableVisibleBounds,
+  isSpreadsheetTableHeaderRowVisible,
   normalizeSpreadsheetTableStyleOptions,
 } from "@msheet/core/tables";
 export {

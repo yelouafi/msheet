@@ -4,6 +4,7 @@ import {
   type LayoutRect,
 } from "./spreadsheet-ui-layout";
 import {
+  getSpreadsheetTableVisibleBounds,
   normalizeBounds,
   type CellCoord,
   type RectBounds,
@@ -65,10 +66,11 @@ export function findActiveTable(
   activeSheetId: string,
   activeCell: CellCoord,
 ): SpreadsheetTable | null {
-  return tables.find((table) =>
-    table.sheetId === activeSheetId
-    && isCoordInBounds(activeCell, getTableBounds(table))
-  ) ?? null;
+  return tables.find((table) => {
+    if (table.sheetId !== activeSheetId) return false;
+    const visibleBounds = getSpreadsheetTableVisibleBounds(table);
+    return !!visibleBounds && isCoordInBounds(activeCell, visibleBounds);
+  }) ?? null;
 }
 
 export function getTableResizeLayoutRect(

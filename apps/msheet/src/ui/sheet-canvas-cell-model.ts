@@ -93,17 +93,18 @@ export function buildCanvasCells(
     const wrapStyle = getCellWrapStyle(cell);
     const textDecorations = getCellTextDecorations(cell);
     const tableStyle = getCanvasTableCellStyle(tables, model.bounds.topLeft);
-    const explicitBackgroundColor = cell?.format?.bgColor ?? null;
-    const selectionBackgroundColor = tableStyle
+    const hiddenByTable = !!tableStyle?.hidden;
+    const explicitBackgroundColor = hiddenByTable ? null : cell?.format?.bgColor ?? null;
+    const selectionBackgroundColor = tableStyle && !hiddenByTable
       ? null
       : getCellBackgroundColor(cell, model.isActive, model.isSelected);
     const backgroundColor =
       explicitBackgroundColor
-      ?? tableStyle?.backgroundColor
+      ?? (hiddenByTable ? null : tableStyle?.backgroundColor)
       ?? selectionBackgroundColor
       ?? null;
 
-    const display = model.isEditing
+    const display = model.isEditing || hiddenByTable
       ? EMPTY_CELL_DISPLAY
       : resolveDisplay(cell);
 
@@ -114,9 +115,11 @@ export function buildCanvasCells(
       backgroundPaintLayer: model.isActive || !!explicitBackgroundColor
         ? "over-grid"
         : "under-grid",
-      ...(cell?.format?.dataBar ? { dataBar: cell.format.dataBar } : {}),
-      displayValue: cell?.format?.dataBar?.showValue === false ? "" : display.text,
-      textColor: getCellDisplayTextColor(cell, display, tableStyle?.textColor ?? "#000"),
+      ...(cell?.format?.dataBar && !hiddenByTable ? { dataBar: cell.format.dataBar } : {}),
+      displayValue: hiddenByTable || cell?.format?.dataBar?.showValue === false ? "" : display.text,
+      textColor: hiddenByTable
+        ? "#000"
+        : getCellDisplayTextColor(cell, display, tableStyle?.textColor ?? "#000"),
       textAlign: getCellTextAlign(cell),
       verticalAlign: getCellVerticalAlign(cell),
       wrapStyle,
@@ -129,7 +132,7 @@ export function buildCanvasCells(
         resolveDisplay,
         resolveCellReadModel,
       ),
-      font: getCanvasCellFont(cell, !!tableStyle?.bold),
+      font: getCanvasCellFont(hiddenByTable ? undefined : cell, !!tableStyle?.bold),
       fontSize: getCellTextSize(cell),
       lineHeight: getCellLineHeight(cell),
       underline: textDecorations.underline,

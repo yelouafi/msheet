@@ -84,6 +84,30 @@ export function getSpreadsheetTableBounds(table: Pick<SpreadsheetTable, "range">
   return normalizeSpreadsheetTableBounds(table.range.start, table.range.end);
 }
 
+export function isSpreadsheetTableHeaderRowVisible(
+  table: Pick<SpreadsheetTable, "hasHeaders" | "style">,
+): boolean {
+  return table.hasHeaders && normalizeSpreadsheetTableStyleOptions(undefined, table.style).showHeaderRow;
+}
+
+export function getSpreadsheetTableVisibleBounds(
+  table: Pick<SpreadsheetTable, "range" | "hasHeaders" | "style">,
+): RectBounds | null {
+  const bounds = getSpreadsheetTableBounds(table);
+  const topRow = table.hasHeaders && !isSpreadsheetTableHeaderRowVisible(table)
+    ? bounds.topLeft.row + 1
+    : bounds.topLeft.row;
+  if (topRow > bounds.bottomRight.row) return null;
+
+  return {
+    topLeft: {
+      row: topRow,
+      col: bounds.topLeft.col,
+    },
+    bottomRight: { ...bounds.bottomRight },
+  };
+}
+
 export function getSpreadsheetTableTotalRowIndex(
   table: Pick<SpreadsheetTable, "range" | "showTotals">,
 ): number | null {

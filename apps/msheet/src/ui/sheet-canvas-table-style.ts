@@ -1,4 +1,5 @@
 import {
+  getSpreadsheetTableVisibleBounds,
   normalizeBounds,
   normalizeSpreadsheetTableStyleOptions,
 } from "./spreadsheet-ui-session";
@@ -21,6 +22,7 @@ export const TABLE_ACTIVE_BORDER = "#107c41";
 export interface CanvasTableCellStyle {
   backgroundColor: string | null;
   bold?: boolean;
+  hidden?: boolean;
   textColor?: string;
 }
 
@@ -36,8 +38,9 @@ export function getCanvasTableRegions(
   tables: readonly SpreadsheetTable[],
   activeCell: CellCoord,
 ): CanvasTableRegion[] {
-  return tables.map((table) => {
-    const bounds = normalizeBounds(table.range);
+  return tables.flatMap((table) => {
+    const bounds = getSpreadsheetTableVisibleBounds(table);
+    if (!bounds) return [];
     return {
       id: table.id,
       name: table.name,
@@ -57,6 +60,16 @@ export function getCanvasTableCellStyle(
     if (!isCoordInBounds(coord, bounds)) continue;
 
     const style = normalizeSpreadsheetTableStyleOptions(undefined, table.style);
+    if (table.hasHeaders && !style.showHeaderRow && coord.row === bounds.topLeft.row) {
+      return {
+        backgroundColor: null,
+        hidden: true,
+      };
+    }
+
+    const visibleBounds = getSpreadsheetTableVisibleBounds(table);
+    if (!visibleBounds || !isCoordInBounds(coord, visibleBounds)) continue;
+
     const columnIndex = coord.col - bounds.topLeft.col;
     const isFirstColumn = columnIndex === 0;
     const isLastColumn = coord.col === bounds.bottomRight.col;
@@ -70,9 +83,6 @@ export function getCanvasTableCellStyle(
         bold: true,
         textColor: TABLE_HEADER_TEXT,
       };
-    }
-    if (table.hasHeaders && !style.showHeaderRow && coord.row === bounds.topLeft.row) {
-      return null;
     }
 
     if (table.showTotals && coord.row === bounds.bottomRight.row) {

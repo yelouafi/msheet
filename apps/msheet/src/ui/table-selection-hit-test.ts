@@ -3,6 +3,8 @@ import {
   type GridLayoutMetrics,
 } from "./spreadsheet-ui-layout";
 import {
+  getSpreadsheetTableVisibleBounds,
+  isSpreadsheetTableHeaderRowVisible,
   normalizeBounds,
   type RectBounds,
   type SpreadsheetTable,
@@ -84,8 +86,15 @@ function getTableColumnBounds(
   if (col < tableBounds.topLeft.col || col > tableBounds.bottomRight.col) return null;
 
   if (includeHeaders) {
+    const topRow = isSpreadsheetTableHeaderRowVisible(table)
+      ? tableBounds.topLeft.row
+      : table.hasHeaders
+        ? tableBounds.topLeft.row + 1
+        : tableBounds.topLeft.row;
+    if (topRow > tableBounds.bottomRight.row) return null;
+
     return {
-      topLeft: { row: tableBounds.topLeft.row, col },
+      topLeft: { row: topRow, col },
       bottomRight: { row: tableBounds.bottomRight.row, col },
     };
   }
@@ -119,7 +128,10 @@ export function getTableSelectionHit({
     if (table.sheetId !== activeSheetId) continue;
 
     const tableBounds = normalizeBounds(table.range);
-    const tableRect = getTableRect(layout, tableBounds);
+    const visibleBounds = getSpreadsheetTableVisibleBounds(table);
+    if (!visibleBounds) continue;
+
+    const tableRect = getTableRect(layout, visibleBounds);
     if (!tableRect || !isPointInsideRect(point, tableRect)) continue;
 
     const coord = getCellAtSheetPoint(layout, point.x, point.y);
@@ -130,8 +142,8 @@ export function getTableSelectionHit({
 
     if (onTopEdge && onLeftEdge) {
       const bounds = includeHeaders
-        ? tableBounds
-        : getTableDataBounds(table, tableBounds) ?? tableBounds;
+        ? visibleBounds
+        : getTableDataBounds(table, tableBounds) ?? visibleBounds;
       return {
         kind: "table",
         tableId: table.id,
@@ -154,7 +166,7 @@ export function getTableSelectionHit({
     }
 
     if (onLeftEdge) {
-      const bounds = getTableRowBounds(tableBounds, coord.row);
+      const bounds = getTableRowBounds(visibleBounds, coord.row);
       if (bounds) {
         return {
           kind: "row",

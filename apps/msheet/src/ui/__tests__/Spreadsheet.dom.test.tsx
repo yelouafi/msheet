@@ -2341,7 +2341,8 @@ describe("Spreadsheet DOM interactions", () => {
       expect(fillRects.some((operation) => operation.fillStyle === TABLE_BANDED_COLUMN_FILL)).toBe(true);
       expect(fillRects.some((operation) => operation.fillStyle === TABLE_EMPHASIZED_COLUMN_FILL)).toBe(true);
       expect(findLastCanvasTextOperation(canvas, "Tea")?.font).toContain("700");
-      expect(findLastCanvasTextOperation(canvas, "Amount")?.font).toContain("400");
+      expect(findLastCanvasTextOperation(canvas, "Product")).toBeUndefined();
+      expect(findLastCanvasTextOperation(canvas, "Amount")).toBeUndefined();
     });
   });
 
