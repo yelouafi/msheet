@@ -5,6 +5,7 @@ export enum TokenType {
   Error,
   CellRef,
   Identifier,
+  StructuredReference,
   Plus,
   Minus,
   Star,

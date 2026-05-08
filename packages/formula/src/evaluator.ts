@@ -86,6 +86,10 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
           ?? new SpreadsheetError(ErrorType.NAME, `Unknown name: ${node.name}`);
       }
 
+      case "structuredReference":
+        return ctx.resolveStructuredReference?.(node)
+          ?? new SpreadsheetError(ErrorType.REF);
+
       case "cellRef": {
         const sheet = node.ref.sheet ?? ctx.currentSheet;
         return ctx.getCellValue(sheet, node.ref.row, node.ref.col);

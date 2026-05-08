@@ -5,7 +5,11 @@ import { Token, TokenType } from "./tokens";
 import { letterToCol } from "@msheet/core/cell-address";
 import type { FormulaFunctionRegistry } from "./function-registry";
 import { resolveBooleanLiteral } from "./localization";
-import type { ArrayConstantNode } from "./ast";
+import type {
+  ArrayConstantNode,
+  StructuredReferenceArea,
+  StructuredReferenceNode,
+} from "./ast";
 
 export interface FormulaParserOptions {
   functionRegistry?: FormulaFunctionRegistry;
@@ -285,6 +289,139 @@ export function parse(
     };
   }
 
+  function normalizeStructuredReferenceSpecifier(value: string): string {
+    return value.trim().replace(/\s+/g, "").toUpperCase();
+  }
+
+  function parseStructuredReferenceArea(value: string): StructuredReferenceArea | null {
+    switch (normalizeStructuredReferenceSpecifier(value)) {
+      case "#ALL":
+        return "all";
+      case "#DATA":
+        return "data";
+      case "#HEADERS":
+        return "headers";
+      case "#TOTALS":
+        return "totals";
+      case "#THISROW":
+        return "thisRow";
+      default:
+        return null;
+    }
+  }
+
+  function parseBracketedStructuredReferenceItems(value: string): string[] | null {
+    let index = 0;
+    const items: string[] = [];
+
+    function skipSpaces(): void {
+      while (index < value.length && /\s/.test(value[index])) index++;
+    }
+
+    skipSpaces();
+    if (value[index] !== "[") return null;
+
+    while (index < value.length) {
+      skipSpaces();
+      if (value[index] !== "[") {
+        throw new Error(`Invalid structured reference item near '${value.slice(index)}'`);
+      }
+      index++;
+      const start = index;
+      while (index < value.length && value[index] !== "]") index++;
+      if (index >= value.length) {
+        throw new Error("Unterminated structured reference item");
+      }
+      items.push(value.slice(start, index).trim());
+      index++;
+      skipSpaces();
+      if (index >= value.length) break;
+      if (value[index] !== "," && value[index] !== ":") {
+        throw new Error(`Unexpected structured reference separator '${value[index]}'`);
+      }
+      index++;
+    }
+
+    return items;
+  }
+
+  function parseCurrentRowStructuredReference(value: string): {
+    area: StructuredReferenceArea;
+    columns: string[];
+  } | null {
+    const trimmed = value.trim();
+    if (!trimmed.startsWith("@")) return null;
+
+    const rest = trimmed.slice(1).trim();
+    if (rest === "") {
+      return { area: "thisRow", columns: [] };
+    }
+
+    if (rest.startsWith("[") && rest.endsWith("]")) {
+      return { area: "thisRow", columns: [rest.slice(1, -1).trim()] };
+    }
+
+    return { area: "thisRow", columns: [rest] };
+  }
+
+  function parseStructuredReferenceBody(value: string): {
+    area?: StructuredReferenceArea;
+    columns: string[];
+  } {
+    if (!value.startsWith("[") || !value.endsWith("]")) {
+      throw new Error(`Invalid structured reference: ${value}`);
+    }
+
+    const body = value.slice(1, -1).trim();
+    if (body === "") {
+      throw new Error("Empty structured reference");
+    }
+
+    const currentRow = parseCurrentRowStructuredReference(body);
+    if (currentRow) return currentRow;
+
+    const items = parseBracketedStructuredReferenceItems(body) ?? [body];
+    let area: StructuredReferenceArea | undefined;
+    const columns: string[] = [];
+
+    for (const item of items) {
+      if (item === "") continue;
+      const currentRowItem = parseCurrentRowStructuredReference(item);
+      if (currentRowItem) {
+        area = currentRowItem.area;
+        columns.push(...currentRowItem.columns);
+        continue;
+      }
+
+      const parsedArea = parseStructuredReferenceArea(item);
+      if (parsedArea) {
+        area = parsedArea;
+        continue;
+      }
+
+      columns.push(item);
+    }
+
+    return area ? { area, columns } : { columns };
+  }
+
+  function parseStructuredReference(
+    token: Token,
+    tableName?: string,
+    spanStart: number = token.position,
+  ): StructuredReferenceNode {
+    const parsed = parseStructuredReferenceBody(token.value);
+    return {
+      type: "structuredReference",
+      ...(tableName ? { tableName } : {}),
+      ...parsed,
+      span: {
+        start: spanStart,
+        end: token.position + token.value.length,
+      },
+    };
+  }
+
   function parsePrimary(): ASTNode {
     const token = peek();
 
@@ -348,6 +485,12 @@ export function parse(
       return { type: "cellRef", ref, span: { start: startPos, end: startPos + token.value.length } };
     }
 
+    // Implicit structured reference in the current table, e.g. [@Amount].
+    if (token.type === TokenType.StructuredReference) {
+      advance();
+      return parseStructuredReference(token);
+    }
+
     // Identifier: could be function call or sheet reference
     if (token.type === TokenType.Identifier) {
       advance();
@@ -378,6 +521,12 @@ export function parse(
         }
 
         return { type: "cellRef", ref, span: { start: startPos, end: cellToken.position + cellToken.value.length } };
+      }
+
+      // Table structured reference: Table1[Amount] or Table1[[#Data],[Amount]]
+      if (peek().type === TokenType.StructuredReference) {
+        const structuredReferenceToken = advance();
+        return parseStructuredReference(structuredReferenceToken, token.value, startPos);
       }
 
       // Function call: SUM(...)

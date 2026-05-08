@@ -185,6 +185,39 @@ describe("parser", () => {
     });
   });
 
+  it("parses table column structured references", () => {
+    expect(parseFormula("Table1[Amount]")).toMatchObject({
+      type: "structuredReference",
+      tableName: "Table1",
+      columns: ["Amount"],
+    });
+  });
+
+  it("parses structured reference area and column specifiers", () => {
+    expect(parseFormula("SalesData[[#Data],[Sales Amount]]")).toMatchObject({
+      type: "structuredReference",
+      tableName: "SalesData",
+      area: "data",
+      columns: ["Sales Amount"],
+    });
+  });
+
+  it("parses implicit current-row structured references", () => {
+    expect(parseFormula("[@[Sales Amount]]")).toMatchObject({
+      type: "structuredReference",
+      area: "thisRow",
+      columns: ["Sales Amount"],
+    });
+  });
+
+  it("parses structured reference column spans", () => {
+    expect(parseFormula("Table1[[Qty]:[Amount]]")).toMatchObject({
+      type: "structuredReference",
+      tableName: "Table1",
+      columns: ["Qty", "Amount"],
+    });
+  });
+
   it("parses function calls with multiple args", () => {
     const ast = parseFormula("IF(A1 > 0, A1, 0)");
     expect(ast.type).toBe("functionCall");

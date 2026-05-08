@@ -1,4 +1,11 @@
-import type { CellData, CellValue, NamedRange, Worksheet } from "@msheet/core/types";
+import type {
+  CellCoord,
+  CellData,
+  CellValue,
+  NamedRange,
+  SpreadsheetTable,
+  Worksheet,
+} from "@msheet/core/types";
 import { cellKey } from "@msheet/core/cell-address";
 import { SpreadsheetError, ErrorType } from "@msheet/core/errors";
 import type { ASTNode } from "@msheet/formula/ast";
@@ -36,6 +43,10 @@ import {
 import {
   resolveNamedRangeFormulaResult,
 } from "@msheet/formula/grid-runtime";
+import {
+  getStructuredReferenceDependencyKeys,
+  resolveStructuredReferenceFormulaResult,
+} from "./formula/structured-references";
 
 export interface RecalculationOptions {
   locale?: string;
@@ -45,6 +56,7 @@ export interface RecalculationOptions {
   thousandsSeparator?: string;
   now?: Date;
   namedRanges?: Record<string, NamedRange>;
+  tables?: Record<string, SpreadsheetTable>;
   formulaPlan?: FormulaRecalcPlan;
   dirtyRoots?: Iterable<string>;
   functionRegistry?: FormulaFunctionRegistry;
@@ -136,13 +148,24 @@ function buildQualifiedDependencies(
   sheetNameToId: Record<string, string>,
   sheets: Record<string, Worksheet>,
   namedRanges: Record<string, NamedRange>,
+  tables: Record<string, SpreadsheetTable>,
+  currentCell: CellCoord | undefined,
 ): Set<string> {
   const deps = new Set<string>();
+  const currentSheetId = sheetNameToId[currentSheetName] ?? currentSheetName;
 
   for (const dep of extractDependencies(ast, currentSheetName, {
     resolveDefinedName(name) {
       return getNamedRangeDependencyKeys(namedRanges[normalizeNamedRangeKey(name)], sheets);
     },
+    resolveStructuredReference(reference) {
+      return getStructuredReferenceDependencyKeys(reference, {
+        tables,
+        currentSheetId,
+        currentCell,
+      });
+    },
+    currentCell,
   })) {
     const [depSheet, depCoord] = dep.split("!");
     const depSheetId = sheetNameToId[depSheet] ?? depSheet;
@@ -155,6 +178,14 @@ function buildQualifiedDependencies(
   }
 
   return deps;
+}
+
+function parseCellCoord(coord: string): CellCoord | undefined {
+  const [rowPart, colPart] = coord.split(",");
+  const row = Number(rowPart);
+  const col = Number(colPart);
+  if (!Number.isInteger(row) || !Number.isInteger(col)) return undefined;
+  return { row, col };
 }
 
 function astContainsVolatileFunction(
@@ -191,6 +222,7 @@ function astContainsVolatileFunction(
     case "boolean":
     case "omitted":
     case "name":
+    case "structuredReference":
     case "error":
     case "cellRef":
     case "range":
@@ -229,6 +261,7 @@ function updateGraphEntry(
   sheetNameToId: Record<string, string>,
   sheets: Record<string, Worksheet>,
   namedRanges: Record<string, NamedRange>,
+  tables: Record<string, SpreadsheetTable>,
   functionRegistry?: FormulaFunctionRegistry,
 ): void {
   const previousDeps = plan.graph.get(qualifiedKey);
@@ -244,6 +277,8 @@ function updateGraphEntry(
     sheetNameToId,
     sheets,
     namedRanges,
+    tables,
+    parseCellCoord(qualifiedKey.split("!")[1] ?? ""),
   );
   plan.graph.set(qualifiedKey, nextDeps);
   for (const dep of nextDeps) {
@@ -277,6 +312,7 @@ export function rebuildFormulaRecalcPlan(
   sheetOrder: string[],
   namedRanges: Record<string, NamedRange> = {},
   functionRegistry?: FormulaFunctionRegistry,
+  tables: Record<string, SpreadsheetTable> = {},
 ): FormulaRecalcPlan {
   const plan = createEmptyFormulaRecalcPlan();
   const { sheetIdToName, sheetNameToId } = buildSheetNameMaps(sheets, sheetOrder);
@@ -304,6 +340,7 @@ export function rebuildFormulaRecalcPlan(
         sheetNameToId,
         sheets,
         namedRanges,
+        tables,
         functionRegistry,
       );
     }
@@ -317,6 +354,7 @@ export function syncFormulaRecalcPlanCell(
   sheets: Record<string, Worksheet>,
   sheetOrder: string[],
   namedRanges: Record<string, NamedRange>,
+  tables: Record<string, SpreadsheetTable>,
   sheetId: string,
   coord: string,
   functionRegistry?: FormulaFunctionRegistry,
@@ -348,6 +386,7 @@ export function syncFormulaRecalcPlanCell(
     sheetNameToId,
     sheets,
     namedRanges,
+    tables,
     functionRegistry,
   );
 }
@@ -523,6 +562,7 @@ function recalculateOnce(
   const { formulas, graph, parseErrors } = formulaPlan;
   const { sheetIdToName, sheetNameToId } = buildSheetNameMaps(sheets, sheetOrder);
   const namedRanges = options.namedRanges ?? {};
+  const tables = options.tables ?? {};
   const evaluationGraph = graph;
   const parseErrorKeys = collectParseErrorKeys(parseErrors, null);
 
@@ -588,6 +628,16 @@ function recalculateOnce(
         (sheetName, startRow, startCol, endRow, endCol) =>
           ctx.getRangeValues(sheetName, startRow, startCol, endRow, endCol),
       );
+    },
+    resolveStructuredReference(reference) {
+      const currentSheetId = sheetNameToId[ctx.currentSheet] ?? ctx.currentSheet;
+      return resolveStructuredReferenceFormulaResult(reference, {
+        tables,
+        currentSheetId,
+        currentCell: ctx.currentCell,
+        getRangeValues: (sheetName, startRow, startCol, endRow, endCol) =>
+          ctx.getRangeValues(sheetName, startRow, startCol, endRow, endCol),
+      });
     },
     getCellValue(sheetName: string, row: number, col: number): CellValue {
       const sheetId = sheetNameToId[sheetName] ?? sheetName;
@@ -659,8 +709,15 @@ export function recalculate(
   options: RecalculationOptions = {},
 ): FormulaRecalcPlan {
   const namedRanges = options.namedRanges ?? {};
+  const tables = options.tables ?? {};
   let formulaPlan = options.formulaPlan
-    ?? rebuildFormulaRecalcPlan(sheets, sheetOrder, namedRanges, options.functionRegistry);
+    ?? rebuildFormulaRecalcPlan(
+      sheets,
+      sheetOrder,
+      namedRanges,
+      options.functionRegistry,
+      tables,
+    );
   let previousAliasSignature = getSpillAliasSignature(sheets, sheetOrder);
 
   for (let pass = 0; pass < 3; pass++) {
@@ -677,6 +734,7 @@ export function recalculate(
       sheetOrder,
       namedRanges,
       options.functionRegistry,
+      tables,
     );
   }
 

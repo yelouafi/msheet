@@ -1276,7 +1276,7 @@ export class SpreadsheetEngine {
 
     this.updateDocument((document) => {
       document.tables[table.id] = table;
-    }, { recalc: false, reapplyFilters: false });
+    }, { formulaPlan: "rebuild", reapplyFilters: false });
 
     return this.cloneTable(table);
   }
@@ -1373,7 +1373,7 @@ export class SpreadsheetEngine {
       if (target.showTotals) {
         this.applyTableTotalRowCells(document, target);
       }
-    }, { recalc: shouldUpdateFilteredRows || !!table.showTotals, reapplyFilters: false });
+    }, { formulaPlan: "rebuild", reapplyFilters: false });
 
     return this.cloneTable(resizedTable);
   }
@@ -1441,7 +1441,7 @@ export class SpreadsheetEngine {
       if (target.showTotals) {
         this.applyTableTotalRowCells(document, target);
       }
-    }, { recalc: true, reapplyFilters: false });
+    }, { formulaPlan: "rebuild", reapplyFilters: false });
 
     return this.cloneTable(nextTable);
   }
@@ -1513,7 +1513,7 @@ export class SpreadsheetEngine {
       const target = document.tables[table.id];
       if (!target) return;
       target.name = nextName;
-    }, { recalc: false, reapplyFilters: false });
+    }, { formulaPlan: "rebuild", reapplyFilters: false });
 
     return true;
   }
@@ -1531,7 +1531,7 @@ export class SpreadsheetEngine {
           targetSheet.filteredRows = this.evaluateFilterRegionsForSheet(targetSheet, document.tables);
         }
       }
-    }, { recalc: shouldUpdateFilteredRows, reapplyFilters: false });
+    }, { formulaPlan: "rebuild", reapplyFilters: false });
 
     return true;
   }
@@ -3126,10 +3126,12 @@ export class SpreadsheetEngine {
         }
       }
       const restoredSheets = persisted.sheets as Record<string, Worksheet>;
+      const restoredTables = cloneSpreadsheetTables(persisted.tables);
       this.rebuildFormulaPlan({
         sheets: restoredSheets,
         sheetOrder: persisted.sheetOrder,
         namedRanges: persisted.namedRanges ?? {},
+        tables: restoredTables,
       });
       this.formulaRecalcPlan = recalculate(
         restoredSheets,
@@ -3141,11 +3143,11 @@ export class SpreadsheetEngine {
           decimalSeparator: this.decimalSeparator,
           thousandsSeparator: this.thousandsSeparator,
           namedRanges: persisted.namedRanges ?? {},
+          tables: restoredTables,
           formulaPlan: this.formulaRecalcPlan,
           functionRegistry: this.formulaFunctionRegistry,
         },
       );
-      const restoredTables = cloneSpreadsheetTables(persisted.tables);
       this.reapplyFiltersForDocument({
         sheets: restoredSheets,
         tables: restoredTables,
@@ -3195,6 +3197,7 @@ export class SpreadsheetEngine {
       decimalSeparator: this.decimalSeparator,
       thousandsSeparator: this.thousandsSeparator,
       namedRanges: this.state.namedRanges,
+      tables: this.state.tables,
       formulaPlan: this.formulaRecalcPlan,
       dirtyRoots,
       functionRegistry: this.formulaFunctionRegistry,
@@ -3318,18 +3321,19 @@ export class SpreadsheetEngine {
   }
 
   private rebuildFormulaPlan(
-    document: Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder" | "namedRanges">,
+    document: Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder" | "namedRanges" | "tables">,
   ): void {
     this.formulaRecalcPlan = rebuildFormulaRecalcPlan(
       document.sheets,
       document.sheetOrder,
       document.namedRanges,
       this.formulaFunctionRegistry,
+      document.tables,
     );
   }
 
   private syncFormulaPlanCell(
-    document: Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder" | "namedRanges">,
+    document: Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder" | "namedRanges" | "tables">,
     sheetId: string,
     coord: string,
   ): void {
@@ -3338,6 +3342,7 @@ export class SpreadsheetEngine {
       document.sheets,
       document.sheetOrder,
       document.namedRanges,
+      document.tables,
       sheetId,
       coord,
       this.formulaFunctionRegistry,

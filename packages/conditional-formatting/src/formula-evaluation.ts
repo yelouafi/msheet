@@ -119,6 +119,7 @@ function shiftFormulaAst(node: ASTNode, rowOffset: number, colOffset: number): A
     case "error":
     case "omitted":
     case "name":
+    case "structuredReference":
       return node;
   }
 }

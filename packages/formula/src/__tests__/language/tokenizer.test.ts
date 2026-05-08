@@ -113,6 +113,21 @@ describe("tokenizer", () => {
     expect(tokens[0]).toEqual({ type: TokenType.CellRef, value: "$A1", position: 0 });
   });
 
+  it("tokenizes table structured references after digit-suffixed table names", () => {
+    expect(tokenizeFormula("Table1[Amount]").slice(0, 3)).toEqual([
+      { type: TokenType.Identifier, value: "Table1", position: 0 },
+      { type: TokenType.StructuredReference, value: "[Amount]", position: 6 },
+      { type: TokenType.EOF, value: "", position: 14 },
+    ]);
+  });
+
+  it("tokenizes nested structured reference specifiers", () => {
+    expect(tokenizeFormula("[[#Data],[Sales Amount]]").slice(0, 2)).toEqual([
+      { type: TokenType.StructuredReference, value: "[[#Data],[Sales Amount]]", position: 0 },
+      { type: TokenType.EOF, value: "", position: 24 },
+    ]);
+  });
+
   it("tokenizes arithmetic operators", () => {
     const tokens = tokenizeFormula("1 + 2 - 3 * 4 / 5");
     const types = tokens.map((t) => t.type);

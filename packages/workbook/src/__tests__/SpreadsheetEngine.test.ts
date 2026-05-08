@@ -659,6 +659,55 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(engine.getCellData(sheetId, 4, 1)).toBeUndefined();
   });
 
+  it("resolves Excel-style structured references against workbook tables", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 0, 2, "Double");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 2, 0, "Coffee");
+    engine.setCellInput(sheetId, 2, 1, "20");
+
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 2, col: 2 },
+    }, { name: "SalesData" });
+    expect(table).not.toBeNull();
+
+    engine.setCellInput(sheetId, 0, 4, "=SUM(SalesData[Amount])");
+    engine.setCellInput(sheetId, 1, 2, "=[@Amount]*2");
+    engine.setCellInput(sheetId, 2, 2, "=[@[Amount]]*2");
+    engine.setCellInput(sheetId, 1, 4, "=SalesData[[#Headers],[Amount]]");
+
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(30);
+    expect(cellValue(engine, sheetId, 1, 2)).toBe(20);
+    expect(cellValue(engine, sheetId, 2, 2)).toBe(40);
+    expect(cellValue(engine, sheetId, 1, 4)).toBe("Amount");
+
+    engine.setCellInput(sheetId, 2, 1, "25");
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(35);
+    expect(cellValue(engine, sheetId, 2, 2)).toBe(50);
+
+    engine.setCellInput(sheetId, 3, 0, "Cake");
+    engine.setCellInput(sheetId, 3, 1, "5");
+    expect(engine.resizeTable("SalesData", {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 3, col: 2 },
+    })).not.toBeNull();
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(40);
+
+    engine.setCellInput(sheetId, 3, 1, "7");
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(42);
+
+    expect(engine.setTableTotalRow("SalesData", true)).not.toBeNull();
+    expect(engine.setTableColumnTotal("SalesData", 1, "sum")).not.toBeNull();
+    engine.setCellInput(sheetId, 2, 4, "=SalesData[[#Totals],[Amount]]");
+    expect(cellValue(engine, sheetId, 2, 4)).toBe(42);
+  });
+
   it("inserts and deletes table body rows while keeping totals and filters aligned", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

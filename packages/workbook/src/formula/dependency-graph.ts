@@ -1,8 +1,15 @@
 import type { ASTNode } from "@msheet/formula/ast";
+import type { CellCoord } from "@msheet/core/types";
 import { cellKey, sheetCellKey } from "@msheet/core/cell-address";
 
 interface DependencyExtractionOptions {
   resolveDefinedName?: (name: string) => Iterable<string> | null | undefined;
+  resolveStructuredReference?: (
+    reference: Extract<ASTNode, { type: "structuredReference" }>,
+    currentSheet: string,
+    currentCell: CellCoord | undefined,
+  ) => Iterable<string> | null | undefined;
+  currentCell?: CellCoord | undefined;
 }
 
 /**
@@ -84,6 +91,15 @@ function walk(
     case "name":
       if (scopedNames.has(node.name.trim().toUpperCase())) break;
       for (const dep of options.resolveDefinedName?.(node.name) ?? []) {
+        deps.add(dep);
+      }
+      break;
+    case "structuredReference":
+      for (const dep of options.resolveStructuredReference?.(
+        node,
+        currentSheet,
+        options.currentCell,
+      ) ?? []) {
         deps.add(dep);
       }
       break;

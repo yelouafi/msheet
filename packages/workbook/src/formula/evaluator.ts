@@ -59,6 +59,11 @@ function resolveReferenceEndpoint(
     });
   }
 
+  if (node.type === "structuredReference") {
+    const resolved = ctx.resolveStructuredReference?.(node);
+    return isReferenceValue(resolved) ? resolved : new SpreadsheetError(ErrorType.VALUE);
+  }
+
   const value = evaluate(node, ctx);
   return isReferenceValue(value)
     ? value
@@ -91,6 +96,10 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
           ?? ctx.resolveDefinedName?.(normalized)
           ?? new SpreadsheetError(ErrorType.NAME, `Unknown name: ${node.name}`);
       }
+
+      case "structuredReference":
+        return ctx.resolveStructuredReference?.(node)
+          ?? new SpreadsheetError(ErrorType.REF);
 
       case "cellRef": {
         const sheet = node.ref.sheet ?? ctx.currentSheet;

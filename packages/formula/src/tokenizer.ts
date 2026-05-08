@@ -120,6 +120,35 @@ export function tokenize(
       throw new Error(`Unexpected character '#' at position ${pos}`);
     }
 
+    // Excel structured references, e.g. Table1[Amount], [@Amount], [[#Data],[Amount]].
+    if (ch === "[") {
+      const start = pos;
+      let depth = 0;
+      while (pos < input.length) {
+        if (input[pos] === "[") {
+          depth++;
+        } else if (input[pos] === "]") {
+          depth--;
+          if (depth === 0) {
+            pos++;
+            break;
+          }
+        }
+        pos++;
+      }
+
+      if (depth !== 0) {
+        throw new Error(`Unterminated structured reference at position ${start}`);
+      }
+
+      tokens.push({
+        type: TokenType.StructuredReference,
+        value: input.slice(start, pos),
+        position: start,
+      });
+      continue;
+    }
+
     // Cell reference (starting with $) or identifier/cellref (starting with letter)
     if (ch === "$") {
       const start = pos;
@@ -149,6 +178,7 @@ export function tokenize(
             !isAlphaNumeric(input[afterMatch])
             && input[afterMatch] !== "!"
             && input[afterMatch] !== "("
+            && input[afterMatch] !== "["
           )
         ) {
           tokens.push({ type: TokenType.CellRef, value: fullMatch, position: start });

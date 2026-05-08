@@ -1,6 +1,7 @@
 import type { CellValue } from "@msheet/core/types";
 import type { NumericBackend } from "@msheet/core/numeric";
 import type { DateOrderPreference } from "@msheet/core/temporal";
+import type { StructuredReferenceNode } from "./ast";
 import type { FormulaFunctionRegistry } from "./function-registry";
 import type { FormulaResult } from "./reference-value";
 
@@ -29,5 +30,6 @@ export interface EvalContext {
   now?: Date;
   names?: Record<string, FormulaResult>;
   resolveDefinedName?: (name: string) => FormulaResult | undefined;
+  resolveStructuredReference?: (reference: StructuredReferenceNode) => FormulaResult | undefined;
   functionRegistry?: FormulaFunctionRegistry;
 }

@@ -62,6 +62,16 @@ export interface ReferenceRangeNode {
   span: Span;
 }
 
+export type StructuredReferenceArea = "all" | "data" | "headers" | "totals" | "thisRow";
+
+export interface StructuredReferenceNode {
+  type: "structuredReference";
+  tableName?: string;
+  area?: StructuredReferenceArea;
+  columns: string[];
+  span: Span;
+}
+
 export interface BinaryOpNode {
   type: "binaryOp";
   op: "+" | "-" | "*" | "/" | "^" | "&" | ">" | "<" | ">=" | "<=" | "=" | "<>";
@@ -121,6 +131,7 @@ export type ASTNode =
   | CellRefNode
   | RangeNode
   | ReferenceRangeNode
+  | StructuredReferenceNode
   | BinaryOpNode
   | UnaryOpNode
   | PostfixOpNode
