@@ -65,6 +65,7 @@ import {
   buildCommittedCellInput,
   isFormulaInput,
   refreshCommittedCellInput,
+  renameTableColumnRefsInFormula,
   renameSheetRefsInFormula,
   renameTableRefsInFormula,
 } from "@msheet/formula-language";
@@ -256,6 +257,11 @@ interface TableBodyRowMetrics {
   bodyRowCount: number;
 }
 
+interface TableColumnRename {
+  oldName: string;
+  newName: string;
+}
+
 function boundsToCellRange(bounds: RectBounds, sheet?: string): CellRange {
   return {
     start: { ...bounds.topLeft },
@@ -285,6 +291,22 @@ function formatA1Range(bounds: RectBounds): string {
   const start = formatA1Cell(bounds.topLeft.row, bounds.topLeft.col);
   const end = formatA1Cell(bounds.bottomRight.row, bounds.bottomRight.col);
   return start === end ? start : `${start}:${end}`;
+}
+
+function parseCellCoordKey(key: string): CellCoord | null {
+  const [rowPart, colPart] = key.split(",");
+  const row = Number(rowPart);
+  const col = Number(colPart);
+  return Number.isInteger(row) && Number.isInteger(col) ? { row, col } : null;
+}
+
+function boundsContainCoord(bounds: RectBounds, coord: CellCoord): boolean {
+  return (
+    coord.row >= bounds.topLeft.row
+    && coord.row <= bounds.bottomRight.row
+    && coord.col >= bounds.topLeft.col
+    && coord.col <= bounds.bottomRight.col
+  );
 }
 
 function formatStructuredReferenceColumn(columnName: string): string | null {
@@ -548,6 +570,7 @@ export class SpreadsheetEngine {
       if (input.trim() === "") {
         delete sheet.cells[key];
         this.syncFormulaPlanCell(document, sheetId, key);
+        this.syncTableHeaderForCellEdit(document, sheetId, target);
         return;
       }
 
@@ -569,6 +592,7 @@ export class SpreadsheetEngine {
       );
       sheet.cells[key] = cell;
       this.syncFormulaPlanCell(document, sheetId, key);
+      this.syncTableHeaderForCellEdit(document, sheetId, target);
     }, { dirtyFormulaRoots });
   }
 
@@ -639,6 +663,8 @@ export class SpreadsheetEngine {
     }
 
     this.updateDocument((document) => {
+      const headerSyncTargets: Array<{ sheetId: string; coord: CellCoord }> = [];
+
       for (const write of entries) {
         const sheet = document.sheets[write.sheetId];
         if (!sheet) continue;
@@ -655,6 +681,7 @@ export class SpreadsheetEngine {
               formulaMode: write.formulaMode,
             });
             this.syncFormulaPlanCell(document, write.sheetId, key);
+            headerSyncTargets.push({ sheetId: write.sheetId, coord: write });
             break;
           case "value-input":
             sheet.cells[key] = this.parseCellInput(
@@ -662,6 +689,7 @@ export class SpreadsheetEngine {
               { format: write.format },
             );
             this.syncFormulaPlanCell(document, write.sheetId, key);
+            headerSyncTargets.push({ sheetId: write.sheetId, coord: write });
             break;
           case "clear-input": {
             const existing = sheet.cells[key];
@@ -678,11 +706,13 @@ export class SpreadsheetEngine {
               delete sheet.cells[key];
             }
             this.syncFormulaPlanCell(document, write.sheetId, key);
+            headerSyncTargets.push({ sheetId: write.sheetId, coord: write });
             break;
           }
           case "delete":
             delete sheet.cells[key];
             this.syncFormulaPlanCell(document, write.sheetId, key);
+            headerSyncTargets.push({ sheetId: write.sheetId, coord: write });
             break;
           case "format": {
             const format = cloneCellFormat(write.format);
@@ -707,6 +737,14 @@ export class SpreadsheetEngine {
             break;
           }
         }
+      }
+
+      const seen = new Set<string>();
+      for (const target of headerSyncTargets) {
+        const key = `${target.sheetId}!${cellKey(target.coord.row, target.coord.col)}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        this.syncTableHeaderForCellEdit(document, target.sheetId, target.coord);
       }
     }, mutationOptions);
   }
@@ -736,6 +774,7 @@ export class SpreadsheetEngine {
           source: undefined,
         };
         this.syncFormulaPlanCell(document, sheetId, key);
+        this.syncTableHeaderForCellEdit(document, sheetId, target);
       }
     }, { dirtyFormulaRoots });
   }
@@ -2829,6 +2868,116 @@ export class SpreadsheetEngine {
         })
       : [];
     return createSpreadsheetTableColumnNames(width, requestedNames);
+  }
+
+  private findHeaderTableForCoord(
+    tables: Record<string, SpreadsheetTable>,
+    sheetId: string,
+    coord: CellCoord,
+  ): SpreadsheetTable | undefined {
+    return Object.values(tables).find((table) => {
+      if (!table.hasHeaders || table.sheetId !== sheetId) return false;
+      const bounds = getSpreadsheetTableBounds(table);
+      return (
+        coord.row === bounds.topLeft.row
+        && coord.col >= bounds.topLeft.col
+        && coord.col <= bounds.bottomRight.col
+      );
+    });
+  }
+
+  private getSyncedTableHeaderColumns(
+    sheet: Worksheet,
+    table: SpreadsheetTable,
+  ): { columns: SpreadsheetTableColumn[]; renames: TableColumnRename[] } {
+    const bounds = getSpreadsheetTableBounds(table);
+    const nextNames = this.getTableColumnNames(sheet, bounds, true);
+    const renames: TableColumnRename[] = [];
+    const columns = nextNames.map((name, index) => {
+      const current = table.columns[index];
+      if (current?.name !== undefined && current.name !== name) {
+        renames.push({
+          oldName: current.name,
+          newName: name,
+        });
+      }
+
+      return {
+        id: current?.id ?? `column_${index + 1}`,
+        name,
+        index,
+        ...(current?.total ? { total: cloneTableColumnTotal(current.total) } : {}),
+      };
+    });
+
+    return { columns, renames };
+  }
+
+  private rewriteTableColumnReferences(
+    document: SpreadsheetDocumentState,
+    table: SpreadsheetTable,
+    renames: readonly TableColumnRename[],
+  ): void {
+    if (renames.length === 0) return;
+
+    const tableBounds = getSpreadsheetTableBounds(table);
+    for (const worksheet of Object.values(document.sheets)) {
+      for (const [key, cell] of Object.entries(worksheet.cells)) {
+        if (!isFormulaInput(cell.input)) continue;
+
+        const coord = parseCellCoordKey(key);
+        const includeImplicit = (
+          worksheet.id === table.sheetId
+          && coord !== null
+          && boundsContainCoord(tableBounds, coord)
+        );
+        let nextInput = cell.input;
+        for (const rename of renames) {
+          nextInput = renameTableColumnRefsInFormula(nextInput, {
+            tableName: table.name,
+            oldColumnName: rename.oldName,
+            newColumnName: rename.newName,
+            includeImplicit,
+          });
+        }
+
+        if (nextInput === cell.input) continue;
+
+        cell.input = nextInput;
+        parseInput(
+          cell,
+          this.numericBackend,
+          this.locale,
+          this.dateOrderPreference,
+          this.decimalSeparator,
+          this.thousandsSeparator,
+          this.functionLanguage,
+          "canonical",
+          this.formulaFunctionRegistry,
+        );
+      }
+    }
+  }
+
+  private syncTableHeaderForCellEdit(
+    document: SpreadsheetDocumentState,
+    sheetId: string,
+    coord: CellCoord,
+  ): boolean {
+    const table = this.findHeaderTableForCoord(document.tables, sheetId, coord);
+    const sheet = document.sheets[sheetId];
+    if (!table || !sheet) return false;
+
+    const { columns, renames } = this.getSyncedTableHeaderColumns(sheet, table);
+    if (renames.length === 0) return false;
+
+    table.columns = columns;
+    this.rewriteTableColumnReferences(document, table, renames);
+    if (table.showTotals) {
+      this.applyTableTotalRowCells(document, table);
+    }
+    this.rebuildFormulaPlan(document);
+    return true;
   }
 
   private getResizedTableColumns(

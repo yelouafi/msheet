@@ -285,6 +285,209 @@ export function renameTableRefsInFormula(
   return `${prefix}${result}`;
 }
 
+export interface RenameTableColumnRefsOptions {
+  tableName: string;
+  oldColumnName: string;
+  newColumnName: string;
+  includeImplicit?: boolean;
+}
+
+function normalizeStructuredReferenceColumnName(name: string): string {
+  return name.trim().toUpperCase();
+}
+
+function isStructuredReferenceSpecifier(value: string): boolean {
+  const specifier = value.trim().replace(/\s+/g, "").toUpperCase();
+  return (
+    specifier === "#ALL"
+    || specifier === "#DATA"
+    || specifier === "#HEADERS"
+    || specifier === "#TOTALS"
+    || specifier === "#THISROW"
+  );
+}
+
+function renameStructuredReferenceColumnName(
+  value: string,
+  oldColumnKey: string,
+  newColumnName: string,
+): { value: string; changed: boolean } {
+  if (isStructuredReferenceSpecifier(value)) {
+    return { value, changed: false };
+  }
+
+  if (normalizeStructuredReferenceColumnName(value) !== oldColumnKey) {
+    return { value, changed: false };
+  }
+
+  return { value: newColumnName, changed: true };
+}
+
+function renameCurrentRowStructuredReference(
+  value: string,
+  oldColumnKey: string,
+  newColumnName: string,
+): { value: string; changed: boolean } {
+  const trimmed = value.trim();
+  if (!trimmed.startsWith("@")) {
+    return renameStructuredReferenceColumnName(value, oldColumnKey, newColumnName);
+  }
+
+  const rest = trimmed.slice(1).trim();
+  if (rest.startsWith("[") && rest.endsWith("]")) {
+    const column = rest.slice(1, -1);
+    const renamed = renameStructuredReferenceColumnName(column, oldColumnKey, newColumnName);
+    return renamed.changed
+      ? { value: `@[${renamed.value}]`, changed: true }
+      : { value, changed: false };
+  }
+
+  const renamed = renameStructuredReferenceColumnName(rest, oldColumnKey, newColumnName);
+  return renamed.changed
+    ? { value: `@${renamed.value}`, changed: true }
+    : { value, changed: false };
+}
+
+function splitStructuredReferenceItems(
+  body: string,
+): { items: string[]; separators: string[] } | null {
+  let index = 0;
+  const items: string[] = [];
+  const separators: string[] = [];
+
+  function skipSpaces(): void {
+    while (index < body.length && /\s/.test(body[index])) index += 1;
+  }
+
+  skipSpaces();
+  if (body[index] !== "[") return null;
+
+  while (index < body.length) {
+    skipSpaces();
+    if (body[index] !== "[") return null;
+    index += 1;
+
+    const start = index;
+    while (index < body.length && body[index] !== "]") index += 1;
+    if (index >= body.length) return null;
+
+    items.push(body.slice(start, index));
+    index += 1;
+    skipSpaces();
+
+    if (index >= body.length) break;
+    if (body[index] !== "," && body[index] !== ":") return null;
+    separators.push(body[index]);
+    index += 1;
+  }
+
+  return { items, separators };
+}
+
+function renameStructuredReferenceTokenValue(
+  value: string,
+  oldColumnName: string,
+  newColumnName: string,
+): string {
+  if (!value.startsWith("[") || !value.endsWith("]")) return value;
+
+  const oldColumnKey = normalizeStructuredReferenceColumnName(oldColumnName);
+  const body = value.slice(1, -1);
+  const itemList = splitStructuredReferenceItems(body);
+
+  if (itemList) {
+    let changed = false;
+    const renamedItems = itemList.items.map((item) => {
+      const renamed = renameCurrentRowStructuredReference(item, oldColumnKey, newColumnName);
+      changed ||= renamed.changed;
+      return renamed.value;
+    });
+    if (!changed) return value;
+
+    const rewritten = renamedItems.map((item, index) => {
+      const separator = itemList.separators[index] ?? "";
+      return `[${item}]${separator}`;
+    }).join("");
+    return `[${rewritten}]`;
+  }
+
+  const renamed = renameCurrentRowStructuredReference(body, oldColumnKey, newColumnName);
+  return renamed.changed ? `[${renamed.value}]` : value;
+}
+
+export function renameTableColumnRefsInFormula(
+  input: string,
+  options: RenameTableColumnRefsOptions,
+): string {
+  const formula = getFormulaInputParts(input);
+  if (!formula) return input;
+
+  const body = formula.expression;
+  let tokens;
+  try {
+    tokens = tokenize(body, { decimalSeparator: "." });
+  } catch {
+    return input;
+  }
+
+  const tableKey = normalizeTableReferenceName(options.tableName);
+  const prefix = input.slice(0, formula.prefixIndex + 1);
+  let cursor = 0;
+  let changed = false;
+  let result = "";
+
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i]!;
+    if (token.type === TokenType.EOF) break;
+
+    if (
+      token.type === TokenType.Identifier
+      && tokens[i + 1]?.type === TokenType.StructuredReference
+      && normalizeTableReferenceName(token.value) === tableKey
+    ) {
+      const structuredRef = tokens[i + 1]!;
+      const replacement = renameStructuredReferenceTokenValue(
+        structuredRef.value,
+        options.oldColumnName,
+        options.newColumnName,
+      );
+      if (replacement !== structuredRef.value) {
+        result += body.slice(cursor, structuredRef.position);
+        result += replacement;
+        cursor = structuredRef.position + structuredRef.value.length;
+        changed = true;
+      }
+      i += 1;
+      continue;
+    }
+
+    if (
+      !options.includeImplicit
+      || token.type !== TokenType.StructuredReference
+      || tokens[i - 1]?.type === TokenType.Identifier
+    ) {
+      continue;
+    }
+
+    const replacement = renameStructuredReferenceTokenValue(
+      token.value,
+      options.oldColumnName,
+      options.newColumnName,
+    );
+    if (replacement !== token.value) {
+      result += body.slice(cursor, token.position);
+      result += replacement;
+      cursor = token.position + token.value.length;
+      changed = true;
+    }
+  }
+
+  if (!changed) return input;
+
+  result += body.slice(cursor);
+  return `${prefix}${result}`;
+}
+
 function isRefInsideMoveSource(
   ref: ParsedCellRefToken,
   options: MoveFormulaReferenceOptions,

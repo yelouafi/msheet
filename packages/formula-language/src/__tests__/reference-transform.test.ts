@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   qualifyUnqualifiedFormulaReferences,
+  renameTableColumnRefsInFormula,
   renameTableRefsInFormula,
   rewriteFormulaReferencesForMove,
   translateFormulaReferences,
@@ -42,6 +43,26 @@ describe("translateFormulaReferences", () => {
     expect(renameTableRefsInFormula("=sum(salesdata[Amount])", "SalesData", "Orders")).toBe(
       "=sum(Orders[Amount])",
     );
+  });
+
+  it("renames explicit table column structured references", () => {
+    expect(renameTableColumnRefsInFormula(
+      "=SUM(SalesData[Amount],SalesData[[#Totals],[Amount]],SalesData[[Qty]:[Amount]])",
+      {
+        tableName: "SalesData",
+        oldColumnName: "Amount",
+        newColumnName: "Revenue",
+      },
+    )).toBe("=SUM(SalesData[Revenue],SalesData[[#Totals],[Revenue]],SalesData[[Qty]:[Revenue]])");
+  });
+
+  it("renames implicit same-table structured references when requested", () => {
+    expect(renameTableColumnRefsInFormula("=SUBTOTAL(109,[Amount])+[@[Amount]]+Other[Amount]", {
+      tableName: "SalesData",
+      oldColumnName: "Amount",
+      newColumnName: "Revenue",
+      includeImplicit: true,
+    })).toBe("=SUBTOTAL(109,[Revenue])+[@[Revenue]]+Other[Amount]");
   });
 
   it("rewrites refs that point into a moved range", () => {

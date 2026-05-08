@@ -710,6 +710,33 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(engine.setTableColumnTotal("SalesData", 1, "sum")).not.toBeNull();
     engine.setCellInput(sheetId, 2, 4, "=SalesData[[#Totals],[Amount]]");
     expect(cellValue(engine, sheetId, 2, 4)).toBe(42);
+
+    engine.setCellInput(sheetId, 0, 1, "Revenue");
+    expect(engine.getTable("SalesData")?.columns.map((column) => column.name)).toEqual([
+      "Product",
+      "Revenue",
+      "Double",
+    ]);
+    expect(engine.getCellData(sheetId, 0, 4)?.input).toBe("=SUM(SalesData[Revenue])");
+    expect(engine.getCellData(sheetId, 1, 2)?.input).toBe("=[@Revenue]*2");
+    expect(engine.getCellData(sheetId, 2, 2)?.input).toBe("=[@[Revenue]]*2");
+    expect(engine.getCellData(sheetId, 1, 4)?.input).toBe("=SalesData[[#Headers],[Revenue]]");
+    expect(engine.getCellData(sheetId, 2, 4)?.input).toBe("=SalesData[[#Totals],[Revenue]]");
+    expect(engine.getCellData(sheetId, 4, 1)?.input).toBe("=SUBTOTAL(109,[Revenue])");
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(42);
+    expect(cellValue(engine, sheetId, 2, 2)).toBe(50);
+    expect(cellValue(engine, sheetId, 2, 4)).toBe(42);
+
+    engine.setCellInput(sheetId, 0, 1, "Product");
+    expect(engine.getTable("SalesData")?.columns.map((column) => column.name)).toEqual([
+      "Product",
+      "Product2",
+      "Double",
+    ]);
+    expect(engine.getCellData(sheetId, 0, 4)?.input).toBe("=SUM(SalesData[Product2])");
+    expect(engine.getCellData(sheetId, 1, 2)?.input).toBe("=[@Product2]*2");
+    expect(engine.getCellData(sheetId, 4, 1)?.input).toBe("=SUBTOTAL(109,[Product2])");
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(42);
   });
 
   it("inserts and deletes table body rows while keeping totals and filters aligned", () => {
