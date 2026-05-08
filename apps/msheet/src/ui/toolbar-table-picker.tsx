@@ -86,7 +86,7 @@ export function ToolbarTablePicker({
           id={panelId}
           role="dialog"
           aria-label={t("contextMenu.tableOptions")}
-          className="absolute right-0 top-full z-40 mt-1 w-[280px] rounded-md border border-gray-300 bg-white p-2 shadow-lg"
+          className="absolute right-0 top-full z-40 mt-1 w-[360px] max-w-[calc(100vw-16px)] rounded-md border border-gray-300 bg-white p-2 shadow-lg"
           data-testid="toolbar-table-menu"
         >
           <ToolbarTableSection disabled={disabled} table={table} />
