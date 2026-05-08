@@ -274,6 +274,16 @@ interface DeletedTableColumnInvalidation {
   columnNames: string[];
 }
 
+interface TableAutoExpansionCellEdit {
+  sheetId: string;
+  coord: CellCoord;
+}
+
+interface TableAutoExpansionTarget {
+  table: SpreadsheetTable;
+  bounds: RectBounds;
+}
+
 interface TableCalculatedColumnCellEdit {
   sheetId: string;
   coord: CellCoord;
@@ -629,13 +639,22 @@ export class SpreadsheetEngine {
         this.formulaFunctionRegistry,
       );
       sheet.cells[key] = cell;
+      const editKind = isFormulaInput(cell.input) ? "formula" : "nonFormula";
       this.syncFormulaPlanCell(document, sheetId, key);
+      const autoExpandedTableIds = this.syncTableAutoExpansionForCellEdits(document, [{
+        sheetId,
+        coord: target,
+      }]);
       this.syncTableHeaderForCellEdit(document, sheetId, target);
       this.syncTableCalculatedColumnsForCellEdits(document, [{
         sheetId,
         coord: target,
-        kind: isFormulaInput(cell.input) ? "formula" : "nonFormula",
+        kind: editKind,
       }]);
+      this.applyTableAutoExpansionFollowers(document, autoExpandedTableIds);
+      if (autoExpandedTableIds.size > 0) {
+        this.rebuildFormulaPlan(document);
+      }
     }, { dirtyFormulaRoots });
   }
 
@@ -708,6 +727,7 @@ export class SpreadsheetEngine {
     this.updateDocument((document) => {
       const headerSyncTargets: Array<{ sheetId: string; coord: CellCoord }> = [];
       const calculatedColumnEdits: TableCalculatedColumnCellEdit[] = [];
+      const autoExpansionTargets: TableAutoExpansionCellEdit[] = [];
 
       for (const write of entries) {
         const sheet = document.sheets[write.sheetId];
@@ -726,6 +746,7 @@ export class SpreadsheetEngine {
             });
             this.syncFormulaPlanCell(document, write.sheetId, key);
             headerSyncTargets.push({ sheetId: write.sheetId, coord: write });
+            autoExpansionTargets.push({ sheetId: write.sheetId, coord: write });
             break;
           case "value-input":
             sheet.cells[key] = this.parseCellInput(
@@ -734,6 +755,7 @@ export class SpreadsheetEngine {
             );
             this.syncFormulaPlanCell(document, write.sheetId, key);
             headerSyncTargets.push({ sheetId: write.sheetId, coord: write });
+            autoExpansionTargets.push({ sheetId: write.sheetId, coord: write });
             break;
           case "clear-input": {
             const existing = sheet.cells[key];
@@ -783,6 +805,10 @@ export class SpreadsheetEngine {
         }
       }
 
+      const autoExpandedTableIds = this.syncTableAutoExpansionForCellEdits(
+        document,
+        autoExpansionTargets,
+      );
       const seen = new Set<string>();
       for (const target of headerSyncTargets) {
         const key = `${target.sheetId}!${cellKey(target.coord.row, target.coord.col)}`;
@@ -800,6 +826,10 @@ export class SpreadsheetEngine {
         });
       }
       this.syncTableCalculatedColumnsForCellEdits(document, calculatedColumnEdits);
+      this.applyTableAutoExpansionFollowers(document, autoExpandedTableIds);
+      if (autoExpandedTableIds.size > 0) {
+        this.rebuildFormulaPlan(document);
+      }
     }, mutationOptions);
   }
 
@@ -3529,6 +3559,185 @@ export class SpreadsheetEngine {
           "canonical",
           this.formulaFunctionRegistry,
         );
+      }
+    }
+  }
+
+  private syncTableAutoExpansionForCellEdits(
+    document: SpreadsheetDocumentState,
+    edits: readonly TableAutoExpansionCellEdit[],
+  ): Set<string> {
+    const expandedTableIds = new Set<string>();
+    if (edits.length === 0) return expandedTableIds;
+
+    const originalBounds = new Map(
+      Object.values(document.tables).map((table) => [
+        table.id,
+        getSpreadsheetTableBounds(table),
+      ]),
+    );
+    const sortedEdits = [...edits]
+      .sort((a, b) =>
+        a.sheetId.localeCompare(b.sheetId)
+        || a.coord.row - b.coord.row
+        || a.coord.col - b.coord.col
+      );
+    const seen = new Set<string>();
+    for (const edit of sortedEdits) {
+      const key = `${edit.sheetId}!${cellKey(edit.coord.row, edit.coord.col)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+
+      const sheet = document.sheets[edit.sheetId];
+      const cell = sheet?.cells[cellKey(edit.coord.row, edit.coord.col)];
+      if (!sheet || !cell || cell.input.trim() === "") continue;
+
+      const target = this.findTableAutoExpansionTarget(
+        document.tables,
+        originalBounds,
+        edit.sheetId,
+        edit.coord,
+      );
+      if (!target) continue;
+
+      if (this.applyTableAutoExpansionBounds(document, target.table, target.bounds)) {
+        expandedTableIds.add(target.table.id);
+      }
+    }
+
+    return expandedTableIds;
+  }
+
+  private findTableAutoExpansionTarget(
+    tables: Record<string, SpreadsheetTable>,
+    originalBounds: ReadonlyMap<string, RectBounds>,
+    sheetId: string,
+    coord: CellCoord,
+  ): TableAutoExpansionTarget | null {
+    for (const table of Object.values(tables)) {
+      if (table.sheetId !== sheetId) continue;
+
+      const bounds = getSpreadsheetTableBounds(table);
+      const initialBounds = originalBounds.get(table.id) ?? bounds;
+      const totalRow = getSpreadsheetTableTotalRowIndex(table);
+      const initialLastEditableTableRow = totalRow === null
+        ? initialBounds.bottomRight.row
+        : initialBounds.bottomRight.row - 1;
+
+      if (
+        totalRow === null
+        && coord.row === bounds.bottomRight.row + 1
+        && coord.col >= initialBounds.topLeft.col
+        && coord.col <= initialBounds.bottomRight.col
+      ) {
+        return {
+          table,
+          bounds: {
+            topLeft: { ...bounds.topLeft },
+            bottomRight: {
+              row: coord.row,
+              col: bounds.bottomRight.col,
+            },
+          },
+        };
+      }
+
+      if (
+        coord.col === bounds.bottomRight.col + 1
+        && coord.row >= initialBounds.topLeft.row
+        && coord.row <= initialLastEditableTableRow
+      ) {
+        return {
+          table,
+          bounds: {
+            topLeft: { ...bounds.topLeft },
+            bottomRight: {
+              row: bounds.bottomRight.row,
+              col: coord.col,
+            },
+          },
+        };
+      }
+    }
+
+    return null;
+  }
+
+  private applyTableAutoExpansionBounds(
+    document: SpreadsheetDocumentState,
+    table: SpreadsheetTable,
+    bounds: RectBounds,
+  ): boolean {
+    const sheet = document.sheets[table.sheetId];
+    if (!sheet) return false;
+
+    const normalizedBounds = this.normalizeTableBounds(bounds.topLeft, bounds.bottomRight);
+    if (!normalizedBounds) return false;
+
+    const range = boundsToCellRange(normalizedBounds, table.range.sheet);
+    const probe = {
+      sheetId: table.sheetId,
+      range,
+    };
+    if (
+      Object.values(document.tables).some((candidate) =>
+        candidate.id !== table.id
+        && doSpreadsheetTableRangesOverlap(candidate, probe)
+      )
+    ) {
+      return false;
+    }
+
+    const target = document.tables[table.id];
+    if (!target) return false;
+
+    const columns = this.getResizedTableColumns(sheet, table, normalizedBounds);
+    const resizedProbe: SpreadsheetTable = {
+      ...target,
+      range,
+      columns,
+    };
+    const filter = this.getResizedTableFilter(
+      target.filter,
+      getSpreadsheetTableFilterBounds(resizedProbe),
+    );
+
+    target.range = range;
+    target.columns = columns.map((column) => ({
+      ...column,
+      ...(column.calculatedFormula ? { calculatedFormula: column.calculatedFormula } : {}),
+      ...withCalculatedFormulaOverrides(column.calculatedFormulaOverrides),
+      ...(column.total ? { total: cloneTableColumnTotal(column.total) } : {}),
+    }));
+    if (filter) {
+      target.filter = {
+        criteria: Object.fromEntries(
+          Object.entries(filter.criteria).map(([col, criterion]) => [
+            col,
+            cloneFilterCriterion(criterion),
+          ]),
+        ) as Record<number, WorksheetFilterCriterion>,
+        ...(filter.sort ? { sort: this.cloneFilterSort(filter.sort) } : {}),
+      };
+    } else {
+      delete target.filter;
+    }
+
+    this.ensureTableHeaderCells(document, target);
+    return true;
+  }
+
+  private applyTableAutoExpansionFollowers(
+    document: SpreadsheetDocumentState,
+    tableIds: ReadonlySet<string>,
+  ): void {
+    for (const tableId of tableIds) {
+      const table = document.tables[tableId];
+      if (!table) continue;
+
+      this.applyTableCalculatedColumnCells(document, table);
+      if (table.showTotals) {
+        this.applyTableTotalRowCells(document, table);
       }
     }
   }

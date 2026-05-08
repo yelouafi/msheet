@@ -707,10 +707,12 @@ describe("SpreadsheetEngine workbook package", () => {
 
     engine.setCellInput(sheetId, 3, 0, "Cake");
     engine.setCellInput(sheetId, 3, 1, "5");
-    expect(engine.resizeTable("SalesData", {
-      topLeft: { row: 0, col: 0 },
-      bottomRight: { row: 3, col: 2 },
-    })).not.toBeNull();
+    expect(engine.getTable("SalesData")).toMatchObject({
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 2 },
+      },
+    });
     expect(cellValue(engine, sheetId, 0, 4)).toBe(40);
 
     engine.setCellInput(sheetId, 3, 1, "7");
@@ -789,10 +791,12 @@ describe("SpreadsheetEngine workbook package", () => {
     engine.setCellInput(sheetId, 3, 0, "Cake");
     engine.setCellInput(sheetId, 3, 1, "4");
     engine.setCellInput(sheetId, 3, 2, "6");
-    expect(engine.resizeTable("SalesData", {
-      topLeft: { row: 0, col: 0 },
-      bottomRight: { row: 3, col: 4 },
-    })).not.toBeNull();
+    expect(engine.getTable("SalesData")).toMatchObject({
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 4 },
+      },
+    });
     expect(engine.getCellData(sheetId, 3, 3)?.input).toBe("=[@Qty]*[@Price]");
     expect(engine.getCellData(sheetId, 3, 4)?.input).toBe("=B4*0.1");
     expect(cellValue(engine, sheetId, 3, 3)).toBe(24);
@@ -830,6 +834,168 @@ describe("SpreadsheetEngine workbook package", () => {
     ]);
     expect(engine.getTable("SalesData")?.columns[4]?.calculatedFormula).toBeUndefined();
     expect(engine.getTable("SalesData")?.columns[4]?.calculatedFormulaOverrides).toBeUndefined();
+  });
+
+  it("auto-expands Excel-style tables from adjacent input and paste", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Qty");
+    engine.setCellInput(sheetId, 0, 2, "Price");
+    engine.setCellInput(sheetId, 0, 3, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "2");
+    engine.setCellInput(sheetId, 1, 2, "5");
+    engine.setCellInput(sheetId, 2, 0, "Coffee");
+    engine.setCellInput(sheetId, 2, 1, "3");
+    engine.setCellInput(sheetId, 2, 2, "7");
+
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 2, col: 3 },
+    }, { name: "SalesData" });
+    expect(table).not.toBeNull();
+
+    engine.setCellInput(sheetId, 1, 3, "=[@Qty]*[@Price]");
+    engine.setCellInput(sheetId, 3, 1, "4");
+    expect(engine.getTable("SalesData")).toMatchObject({
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 3 },
+      },
+    });
+    expect(engine.getCellData(sheetId, 3, 3)?.input).toBe("=[@Qty]*[@Price]");
+
+    engine.setCellInput(sheetId, 3, 2, "6");
+    expect(cellValue(engine, sheetId, 3, 3)).toBe(24);
+
+    engine.setCellInput(sheetId, 1, 4, "=[@Amount]*0.1");
+    expect(engine.getTable("SalesData")?.columns.map((column) => column.name)).toEqual([
+      "Product",
+      "Qty",
+      "Price",
+      "Amount",
+      "Column5",
+    ]);
+    expect(engine.getCellData(sheetId, 0, 4)?.input).toBe("Column5");
+    expect(engine.getCellData(sheetId, 1, 4)?.input).toBe("=[@Amount]*0.1");
+    expect(engine.getCellData(sheetId, 2, 4)?.input).toBe("=[@Amount]*0.1");
+    expect(engine.getCellData(sheetId, 3, 4)?.input).toBe("=[@Amount]*0.1");
+    expect(cellValue(engine, sheetId, 3, 4)).toBeCloseTo(2.4);
+
+    engine.writeCells([
+      { kind: "input", sheetId, row: 4, col: 0, input: "Cake" },
+      { kind: "input", sheetId, row: 4, col: 1, input: "5" },
+      { kind: "input", sheetId, row: 4, col: 2, input: "8" },
+      { kind: "input", sheetId, row: 5, col: 0, input: "Pie" },
+      { kind: "input", sheetId, row: 5, col: 1, input: "6" },
+      { kind: "input", sheetId, row: 5, col: 2, input: "9" },
+    ]);
+    expect(engine.getTable("SalesData")).toMatchObject({
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 5, col: 4 },
+      },
+    });
+    expect(engine.getCellData(sheetId, 4, 3)?.input).toBe("=[@Qty]*[@Price]");
+    expect(engine.getCellData(sheetId, 5, 3)?.input).toBe("=[@Qty]*[@Price]");
+    expect(engine.getCellData(sheetId, 4, 4)?.input).toBe("=[@Amount]*0.1");
+    expect(engine.getCellData(sheetId, 5, 4)?.input).toBe("=[@Amount]*0.1");
+    expect(cellValue(engine, sheetId, 4, 3)).toBe(40);
+    expect(cellValue(engine, sheetId, 5, 3)).toBe(54);
+
+    engine.setCellInput(sheetId, 6, 3, "manual");
+    expect(engine.getTable("SalesData")).toMatchObject({
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 6, col: 4 },
+      },
+    });
+    expect(engine.getCellData(sheetId, 6, 3)?.input).toBe("manual");
+    expect(engine.getTable("SalesData")?.columns[3]?.calculatedFormulaOverrides).toEqual({
+      6: true,
+    });
+
+    engine.writeCells([
+      { kind: "input", sheetId, row: 7, col: 0, input: "Jam" },
+      { kind: "input", sheetId, row: 7, col: 1, input: "7" },
+      { kind: "input", sheetId, row: 7, col: 5, input: "Outside" },
+    ]);
+    expect(engine.getTable("SalesData")).toMatchObject({
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 7, col: 4 },
+      },
+    });
+    expect(engine.getCellData(sheetId, 7, 5)?.input).toBe("Outside");
+  });
+
+  it("reapplies table filters after auto-expanding a row", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "Status");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Open");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 2, 0, "Closed");
+    engine.setCellInput(sheetId, 2, 1, "20");
+
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 2, col: 1 },
+    }, { name: "SalesData" });
+    expect(table).not.toBeNull();
+    expect(engine.setFilterTargetColumnCriterion(
+      { kind: "table", sheetId, tableId: table!.id },
+      0,
+      { type: "equals", value: "Open" },
+    )).toBe(true);
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true });
+
+    engine.setCellInput(sheetId, 3, 0, "Closed");
+    expect(engine.getTable("SalesData")).toMatchObject({
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 1 },
+      },
+    });
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true, 3: true });
+  });
+
+  it("keeps table totals aligned when auto-expanding a column", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 2, 0, "Coffee");
+    engine.setCellInput(sheetId, 2, 1, "20");
+
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 2, col: 1 },
+    }, { name: "SalesData" });
+    expect(table).not.toBeNull();
+    expect(engine.setTableTotalRow(table!.id, true)).not.toBeNull();
+    expect(engine.setTableColumnTotal(table!.id, 1, "sum")).not.toBeNull();
+
+    engine.setCellInput(sheetId, 0, 2, "Tax");
+    expect(engine.getTable("SalesData")).toMatchObject({
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 2 },
+      },
+      showTotals: true,
+    });
+    expect(engine.getCellData(sheetId, 0, 2)?.input).toBe("Tax");
+    expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("Total");
+    expect(engine.getCellData(sheetId, 3, 1)?.input).toBe("=SUBTOTAL(109,[Amount])");
+    expect(engine.getCellData(sheetId, 3, 2)).toBeUndefined();
+    expect(cellValue(engine, sheetId, 3, 1)).toBe(30);
   });
 
   it("inserts and deletes table body rows while keeping totals and filters aligned", () => {
