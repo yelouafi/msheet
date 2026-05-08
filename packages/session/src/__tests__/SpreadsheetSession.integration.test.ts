@@ -543,7 +543,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
 
     expect(session.setTableColumnTotal(table!.id, 1, "sum")?.columns[1].total)
       .toEqual({ function: "sum" });
-    expect(engine.getCellData(sheetId, 3, 1)?.input).toBe("=SUBTOTAL(109,B2:B3)");
+    expect(engine.getCellData(sheetId, 3, 1)?.input).toBe("=SUBTOTAL(109,[Amount])");
     expect(cellValue(engine, session, 3, 1)).toBe(30);
 
     session.undo();
@@ -551,7 +551,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getCellData(sheetId, 3, 1)).toBeUndefined();
 
     session.redo();
-    expect(engine.getCellData(sheetId, 3, 1)?.input).toBe("=SUBTOTAL(109,B2:B3)");
+    expect(engine.getCellData(sheetId, 3, 1)?.input).toBe("=SUBTOTAL(109,[Amount])");
 
     session.undo();
     session.undo();
@@ -587,7 +587,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       end: { row: 4, col: 1 },
     });
     expect(engine.getCellData(sheetId, 2, 0)).toBeUndefined();
-    expect(engine.getCellData(sheetId, 4, 1)?.input).toBe("=SUBTOTAL(109,B2:B4)");
+    expect(engine.getCellData(sheetId, 4, 1)?.input).toBe("=SUBTOTAL(109,[Amount])");
     expect(session.getState().selection.ranges[0]).toEqual({
       start: { row: 2, col: 0 },
       end: { row: 2, col: 1 },
@@ -598,21 +598,21 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       start: { row: 0, col: 0 },
       end: { row: 3, col: 1 },
     });
-    expect(engine.getCellData(sheetId, 3, 1)?.input).toBe("=SUBTOTAL(109,B2:B3)");
+    expect(engine.getCellData(sheetId, 3, 1)?.input).toBe("=SUBTOTAL(109,[Amount])");
 
     session.undo();
     expect(engine.getTable(table!.id)?.range).toEqual({
       start: { row: 0, col: 0 },
       end: { row: 4, col: 1 },
     });
-    expect(engine.getCellData(sheetId, 4, 1)?.input).toBe("=SUBTOTAL(109,B2:B4)");
+    expect(engine.getCellData(sheetId, 4, 1)?.input).toBe("=SUBTOTAL(109,[Amount])");
 
     session.undo();
     expect(engine.getTable(table!.id)?.range).toEqual({
       start: { row: 0, col: 0 },
       end: { row: 3, col: 1 },
     });
-    expect(engine.getCellData(sheetId, 3, 1)?.input).toBe("=SUBTOTAL(109,B2:B3)");
+    expect(engine.getCellData(sheetId, 3, 1)?.input).toBe("=SUBTOTAL(109,[Amount])");
   });
 
   it("goes to references and named ranges through the session command", () => {

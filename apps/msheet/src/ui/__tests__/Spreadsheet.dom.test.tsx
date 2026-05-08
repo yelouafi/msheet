@@ -2255,7 +2255,7 @@ describe("Spreadsheet DOM interactions", () => {
         end: { row: 4, col: 1 },
       });
       expect(state.getCellData(state.activeSheetId, 2, 0)).toBeUndefined();
-      expect(state.getCellData(state.activeSheetId, 4, 1)?.input).toBe("=SUBTOTAL(109,B2:B4)");
+      expect(state.getCellData(state.activeSheetId, 4, 1)?.input).toBe("=SUBTOTAL(109,[Qty])");
       expect(state.selection.ranges[0]).toEqual({
         start: { row: 2, col: 0 },
         end: { row: 2, col: 1 },
@@ -2275,7 +2275,7 @@ describe("Spreadsheet DOM interactions", () => {
         start: { row: 0, col: 0 },
         end: { row: 3, col: 1 },
       });
-      expect(state.getCellData(state.activeSheetId, 3, 1)?.input).toBe("=SUBTOTAL(109,B2:B3)");
+      expect(state.getCellData(state.activeSheetId, 3, 1)?.input).toBe("=SUBTOTAL(109,[Qty])");
     });
   });
 
@@ -2314,7 +2314,7 @@ describe("Spreadsheet DOM interactions", () => {
       const state = useSpreadsheetStore.getState();
       const table = Object.values(state.tables)[0];
       expect(table?.columns[1].total).toEqual({ function: "average" });
-      expect(state.getCellData(state.activeSheetId, 2, 1)?.input).toBe("=SUBTOTAL(101,B2)");
+      expect(state.getCellData(state.activeSheetId, 2, 1)?.input).toBe("=SUBTOTAL(101,[Qty])");
       expect(within(container).queryByTestId("table-total-function-menu")).toBeNull();
     });
   });

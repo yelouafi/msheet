@@ -286,6 +286,25 @@ function formatA1Range(bounds: RectBounds): string {
   return start === end ? start : `${start}:${end}`;
 }
 
+function formatStructuredReferenceColumn(columnName: string): string | null {
+  const trimmed = columnName.trim();
+  const reservedSpecifier = trimmed.replace(/\s+/g, "").toUpperCase();
+  if (
+    trimmed === ""
+    || trimmed.includes("]")
+    || reservedSpecifier === "#ALL"
+    || reservedSpecifier === "#DATA"
+    || reservedSpecifier === "#HEADERS"
+    || reservedSpecifier === "#TOTALS"
+    || reservedSpecifier === "#THISROW"
+    || trimmed.startsWith("@")
+  ) {
+    return null;
+  }
+
+  return `[${trimmed}]`;
+}
+
 function cloneTableColumnTotal(
   total: SpreadsheetTableColumn["total"],
 ): SpreadsheetTableColumn["total"] {
@@ -2892,7 +2911,10 @@ export class SpreadsheetEngine {
     const columnBodyBounds = getSpreadsheetTableColumnDataBodyBounds(table, columnIndex);
     if (!columnBodyBounds) return null;
 
-    return `=SUBTOTAL(${functionNum},${formatA1Range(columnBodyBounds)})`;
+    const columnName = table.columns[columnIndex]?.name ?? "";
+    const reference = formatStructuredReferenceColumn(columnName)
+      ?? formatA1Range(columnBodyBounds);
+    return `=SUBTOTAL(${functionNum},${reference})`;
   }
 
   private clearTableTotalRowCells(

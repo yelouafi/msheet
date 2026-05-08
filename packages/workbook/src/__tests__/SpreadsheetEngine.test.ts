@@ -622,12 +622,12 @@ describe("SpreadsheetEngine workbook package", () => {
 
     expect(engine.setTableColumnTotal(table!.id, 1, "sum")?.columns[1].total)
       .toEqual({ function: "sum" });
-    expect(engine.getCellData(sheetId, 4, 1)?.input).toBe("=SUBTOTAL(109,B2:B4)");
+    expect(engine.getCellData(sheetId, 4, 1)?.input).toBe("=SUBTOTAL(109,[Amount])");
     expect(cellValue(engine, sheetId, 4, 1)).toBe(60);
 
     expect(engine.setTableColumnTotal(table!.id, 1, "var")?.columns[1].total)
       .toEqual({ function: "var" });
-    expect(engine.getCellData(sheetId, 4, 1)?.input).toBe("=SUBTOTAL(110,B2:B4)");
+    expect(engine.getCellData(sheetId, 4, 1)?.input).toBe("=SUBTOTAL(110,[Amount])");
     expect(cellValue(engine, sheetId, 4, 1)).toBe(100);
 
     expect(engine.setTableColumnTotal(table!.id, 1, "sum")?.columns[1].total)
@@ -647,7 +647,7 @@ describe("SpreadsheetEngine workbook package", () => {
       "desc",
     )).toBe(true);
     expect(engine.getCellData(sheetId, 4, 0)?.input).toBe("Total");
-    expect(engine.getCellData(sheetId, 4, 1)?.input).toBe("=SUBTOTAL(109,B2:B4)");
+    expect(engine.getCellData(sheetId, 4, 1)?.input).toBe("=SUBTOTAL(109,[Amount])");
 
     expect(engine.setTableTotalRow(table!.id, false)).toMatchObject({
       range: {
@@ -744,7 +744,7 @@ describe("SpreadsheetEngine workbook package", () => {
     });
     expect(engine.getCellData(sheetId, 2, 0)).toBeUndefined();
     expect(engine.getCellData(sheetId, 5, 0)?.input).toBe("Total");
-    expect(engine.getCellData(sheetId, 5, 1)?.input).toBe("=SUBTOTAL(109,B2:B5)");
+    expect(engine.getCellData(sheetId, 5, 1)?.input).toBe("=SUBTOTAL(109,[Amount])");
     expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true, 3: true });
     expect(cellValue(engine, sheetId, 5, 1)).toBe(40);
 
@@ -762,7 +762,7 @@ describe("SpreadsheetEngine workbook package", () => {
       showTotals: true,
     });
     expect(engine.getCellData(sheetId, 4, 0)?.input).toBe("Total");
-    expect(engine.getCellData(sheetId, 4, 1)?.input).toBe("=SUBTOTAL(109,B2:B4)");
+    expect(engine.getCellData(sheetId, 4, 1)?.input).toBe("=SUBTOTAL(109,[Amount])");
     expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true });
     expect(cellValue(engine, sheetId, 4, 1)).toBe(40);
   });
