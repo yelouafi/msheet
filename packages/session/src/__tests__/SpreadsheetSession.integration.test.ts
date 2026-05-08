@@ -772,6 +772,39 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     ]);
   });
 
+  it("uses visible table bounds for column edits when the header row is hidden", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Qty");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "2");
+    engine.setCellInput(sheetId, 2, 0, "Coffee");
+    engine.setCellInput(sheetId, 2, 1, "3");
+
+    session.setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
+    const table = session.createTableFromSelection({ name: "SalesData" });
+    expect(table).not.toBeNull();
+    expect(session.setTableStyleOptions(table!.id, { showHeaderRow: false })).not.toBeNull();
+
+    session.setActiveCell({ row: 0, col: 1 });
+    expect(session.canEditActiveTableColumns()).toBe(false);
+    expect(session.insertTableColumnsLeft()).toBe(false);
+
+    session.setActiveCell({ row: 1, col: 1 });
+    expect(session.canEditActiveTableColumns()).toBe(true);
+    expect(session.insertTableColumnsLeft()).toBe(true);
+
+    expect(engine.getTable(table!.id)?.columns.map((column) => column.name)).toEqual([
+      "Product",
+      "Column2",
+      "Qty",
+    ]);
+    expect(session.getState().selection.ranges[0]).toEqual({
+      start: { row: 1, col: 1 },
+      end: { row: 2, col: 1 },
+    });
+  });
+
   it("commits table calculated columns and overrides through session history", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "Product");

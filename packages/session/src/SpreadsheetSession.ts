@@ -129,6 +129,7 @@ import {
   getSpreadsheetTableBounds,
   getSpreadsheetTableDataBodyBounds,
   getSpreadsheetTableTotalRowBounds,
+  getSpreadsheetTableVisibleBounds,
   normalizeSpreadsheetTableNameKey,
 } from "@msheet/core/tables";
 import type { StructuredReferenceNode } from "@msheet/formula/ast";
@@ -1441,7 +1442,8 @@ export class SpreadsheetSession {
       if (table.sheetId !== this.state.activeSheetId) continue;
 
       const tableBounds = getSpreadsheetTableBounds(table);
-      if (!isCoordInBounds(tableBounds, activeCell)) continue;
+      const visibleBounds = getSpreadsheetTableVisibleBounds(table);
+      if (!visibleBounds || !isCoordInBounds(visibleBounds, activeCell)) continue;
 
       const clippedStartCol = Math.max(selectionBounds.topLeft.col, tableBounds.topLeft.col);
       const clippedEndCol = Math.min(selectionBounds.bottomRight.col, tableBounds.bottomRight.col);
@@ -1482,14 +1484,15 @@ export class SpreadsheetSession {
     columnCount: number,
   ): void {
     const bounds = getSpreadsheetTableBounds(table);
+    const visibleBounds = getSpreadsheetTableVisibleBounds(table) ?? bounds;
     const startCol = bounds.topLeft.col + startColumnIndex;
     const endCol = Math.max(startCol, Math.min(startCol + columnCount - 1, bounds.bottomRight.col));
     const anchor = {
-      row: bounds.topLeft.row,
+      row: visibleBounds.topLeft.row,
       col: startCol,
     };
     const extent = {
-      row: bounds.bottomRight.row,
+      row: visibleBounds.bottomRight.row,
       col: endCol,
     };
     this.setSelectionFocus(anchor, table.sheetId);
