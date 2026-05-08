@@ -593,6 +593,7 @@ export class SpreadsheetEngine {
       sheet.cells[key] = cell;
       this.syncFormulaPlanCell(document, sheetId, key);
       this.syncTableHeaderForCellEdit(document, sheetId, target);
+      this.syncTableCalculatedColumnForCellEdit(document, sheetId, target);
     }, { dirtyFormulaRoots });
   }
 
@@ -745,6 +746,7 @@ export class SpreadsheetEngine {
         if (seen.has(key)) continue;
         seen.add(key);
         this.syncTableHeaderForCellEdit(document, target.sheetId, target.coord);
+        this.syncTableCalculatedColumnForCellEdit(document, target.sheetId, target.coord);
       }
     }, mutationOptions);
   }
@@ -1429,6 +1431,7 @@ export class SpreadsheetEngine {
           targetSheet.filteredRows = this.evaluateFilterRegionsForSheet(targetSheet, document.tables);
         }
       }
+      this.applyTableCalculatedColumnCells(document, target);
       if (target.showTotals) {
         this.applyTableTotalRowCells(document, target);
       }
@@ -1573,6 +1576,15 @@ export class SpreadsheetEngine {
       if (!target) return;
       const previousName = target.name;
       target.name = nextName;
+
+      for (const column of target.columns) {
+        if (!column.calculatedFormula) continue;
+        column.calculatedFormula = renameTableRefsInFormula(
+          column.calculatedFormula,
+          previousName,
+          nextName,
+        );
+      }
 
       for (const worksheet of Object.values(document.sheets)) {
         for (const cell of Object.values(worksheet.cells)) {
@@ -2669,7 +2681,10 @@ export class SpreadsheetEngine {
         tableOverride,
       );
       for (const table of Object.values(document.tables)) {
-        if (table.sheetId === sheetId && table.showTotals) {
+        if (table.sheetId !== sheetId) continue;
+        this.refreshTableCalculatedColumnFormulasFromBody(document, table);
+        this.applyTableCalculatedColumnCells(document, table);
+        if (table.showTotals) {
           this.applyTableTotalRowCells(document, table);
         }
       }
@@ -2906,6 +2921,7 @@ export class SpreadsheetEngine {
         id: current?.id ?? `column_${index + 1}`,
         name,
         index,
+        ...(current?.calculatedFormula ? { calculatedFormula: current.calculatedFormula } : {}),
         ...(current?.total ? { total: cloneTableColumnTotal(current.total) } : {}),
       };
     });
@@ -2921,6 +2937,21 @@ export class SpreadsheetEngine {
     if (renames.length === 0) return;
 
     const tableBounds = getSpreadsheetTableBounds(table);
+    for (const column of table.columns) {
+      if (!column.calculatedFormula) continue;
+
+      let nextFormula = column.calculatedFormula;
+      for (const rename of renames) {
+        nextFormula = renameTableColumnRefsInFormula(nextFormula, {
+          tableName: table.name,
+          oldColumnName: rename.oldName,
+          newColumnName: rename.newName,
+          includeImplicit: true,
+        });
+      }
+      column.calculatedFormula = nextFormula;
+    }
+
     for (const worksheet of Object.values(document.sheets)) {
       for (const [key, cell] of Object.entries(worksheet.cells)) {
         if (!isFormulaInput(cell.input)) continue;
@@ -2980,6 +3011,148 @@ export class SpreadsheetEngine {
     return true;
   }
 
+  private findDataBodyTableForCoord(
+    tables: Record<string, SpreadsheetTable>,
+    sheetId: string,
+    coord: CellCoord,
+  ): { table: SpreadsheetTable; columnIndex: number; bodyBounds: RectBounds } | null {
+    for (const table of Object.values(tables)) {
+      if (table.sheetId !== sheetId) continue;
+
+      const bodyBounds = getSpreadsheetTableDataBodyBounds(table);
+      if (!bodyBounds || !boundsContainCoord(bodyBounds, coord)) continue;
+
+      const tableBounds = getSpreadsheetTableBounds(table);
+      const columnIndex = coord.col - tableBounds.topLeft.col;
+      if (columnIndex < 0 || columnIndex >= table.columns.length) continue;
+
+      return { table, columnIndex, bodyBounds };
+    }
+
+    return null;
+  }
+
+  private normalizeTableCalculatedFormulaForTopBodyRow(
+    input: string,
+    sourceRow: number,
+    bodyStartRow: number,
+  ): string {
+    return translateFormulaReferences(input, bodyStartRow - sourceRow, 0);
+  }
+
+  private getTableCalculatedFormulaForRow(
+    column: SpreadsheetTableColumn,
+    row: number,
+    bodyStartRow: number,
+  ): string | null {
+    return column.calculatedFormula
+      ? translateFormulaReferences(column.calculatedFormula, row - bodyStartRow, 0)
+      : null;
+  }
+
+  private applyTableCalculatedColumnCells(
+    document: SpreadsheetDocumentState,
+    table: SpreadsheetTable,
+    columnIndex?: number,
+  ): void {
+    const sheet = document.sheets[table.sheetId];
+    if (!sheet) return;
+
+    const startIndex = columnIndex ?? 0;
+    const endIndex = columnIndex ?? table.columns.length - 1;
+    for (let index = startIndex; index <= endIndex; index += 1) {
+      const column = table.columns[index];
+      if (!column?.calculatedFormula) continue;
+
+      const columnBounds = getSpreadsheetTableColumnDataBodyBounds(table, index);
+      if (!columnBounds) continue;
+
+      const bodyStartRow = columnBounds.topLeft.row;
+      for (let row = columnBounds.topLeft.row; row <= columnBounds.bottomRight.row; row += 1) {
+        const key = cellKey(row, columnBounds.topLeft.col);
+        const format = cloneCellFormat(sheet.cells[key]?.format);
+        const formula = this.getTableCalculatedFormulaForRow(column, row, bodyStartRow);
+        if (!formula) continue;
+
+        sheet.cells[key] = this.parseCellInput(formula, {
+          format,
+          formulaMode: "canonical",
+        });
+        this.syncFormulaPlanCell(document, table.sheetId, key);
+      }
+    }
+  }
+
+  private refreshTableCalculatedColumnFormulasFromBody(
+    document: SpreadsheetDocumentState,
+    table: SpreadsheetTable,
+  ): void {
+    const sheet = document.sheets[table.sheetId];
+    if (!sheet) return;
+
+    for (let index = 0; index < table.columns.length; index += 1) {
+      const column = table.columns[index];
+      if (!column?.calculatedFormula) continue;
+
+      const columnBounds = getSpreadsheetTableColumnDataBodyBounds(table, index);
+      if (!columnBounds) continue;
+
+      let nextFormula: string | null = null;
+      for (let row = columnBounds.topLeft.row; row <= columnBounds.bottomRight.row; row += 1) {
+        const cell = sheet.cells[cellKey(row, columnBounds.topLeft.col)];
+        if (!cell || !isFormulaInput(cell.input)) continue;
+
+        nextFormula = this.normalizeTableCalculatedFormulaForTopBodyRow(
+          cell.input,
+          row,
+          columnBounds.topLeft.row,
+        );
+        break;
+      }
+
+      if (nextFormula) {
+        column.calculatedFormula = nextFormula;
+      }
+    }
+  }
+
+  private syncTableCalculatedColumnForCellEdit(
+    document: SpreadsheetDocumentState,
+    sheetId: string,
+    coord: CellCoord,
+  ): boolean {
+    const sheet = document.sheets[sheetId];
+    if (!sheet) return false;
+
+    const key = cellKey(coord.row, coord.col);
+    const cell = sheet.cells[key];
+    if (!cell || !isFormulaInput(cell.input)) return false;
+
+    const target = this.findDataBodyTableForCoord(document.tables, sheetId, coord);
+    if (!target) return false;
+
+    const column = target.table.columns[target.columnIndex];
+    if (!column) return false;
+
+    const calculatedFormula = this.normalizeTableCalculatedFormulaForTopBodyRow(
+      cell.input,
+      coord.row,
+      target.bodyBounds.topLeft.row,
+    );
+    if (column.calculatedFormula === calculatedFormula) {
+      this.applyTableCalculatedColumnCells(document, target.table, target.columnIndex);
+      return true;
+    }
+
+    target.table.columns[target.columnIndex] = {
+      ...column,
+      calculatedFormula,
+      ...(column.total ? { total: cloneTableColumnTotal(column.total) } : {}),
+    };
+    this.applyTableCalculatedColumnCells(document, target.table, target.columnIndex);
+    return true;
+  }
+
   private getResizedTableColumns(
     sheet: Worksheet,
     table: SpreadsheetTable,
@@ -2997,8 +3170,13 @@ export class SpreadsheetEngine {
 
     return createSpreadsheetTableColumns(createSpreadsheetTableColumnNames(width, requestedNames))
       .map((column, index) => {
-        const total = cloneTableColumnTotal(table.columns[index]?.total);
-        return total ? { ...column, total } : column;
+        const current = table.columns[index];
+        const total = cloneTableColumnTotal(current?.total);
+        return {
+          ...column,
+          ...(current?.calculatedFormula ? { calculatedFormula: current.calculatedFormula } : {}),
+          ...(total ? { total } : {}),
+        };
       });
   }
 

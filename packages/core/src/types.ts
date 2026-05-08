@@ -32,6 +32,7 @@ export interface SpreadsheetTableColumn {
   id: string;
   name: string;
   index: number;
+  calculatedFormula?: string;
   total?: SpreadsheetTableColumnTotal;
 }
 

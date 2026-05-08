@@ -718,7 +718,7 @@ describe("SpreadsheetEngine workbook package", () => {
       "Double",
     ]);
     expect(engine.getCellData(sheetId, 0, 4)?.input).toBe("=SUM(SalesData[Revenue])");
-    expect(engine.getCellData(sheetId, 1, 2)?.input).toBe("=[@Revenue]*2");
+    expect(engine.getCellData(sheetId, 1, 2)?.input).toBe("=[@[Revenue]]*2");
     expect(engine.getCellData(sheetId, 2, 2)?.input).toBe("=[@[Revenue]]*2");
     expect(engine.getCellData(sheetId, 1, 4)?.input).toBe("=SalesData[[#Headers],[Revenue]]");
     expect(engine.getCellData(sheetId, 2, 4)?.input).toBe("=SalesData[[#Totals],[Revenue]]");
@@ -734,9 +734,68 @@ describe("SpreadsheetEngine workbook package", () => {
       "Double",
     ]);
     expect(engine.getCellData(sheetId, 0, 4)?.input).toBe("=SUM(SalesData[Product2])");
-    expect(engine.getCellData(sheetId, 1, 2)?.input).toBe("=[@Product2]*2");
+    expect(engine.getCellData(sheetId, 1, 2)?.input).toBe("=[@[Product2]]*2");
+    expect(engine.getCellData(sheetId, 2, 2)?.input).toBe("=[@[Product2]]*2");
     expect(engine.getCellData(sheetId, 4, 1)?.input).toBe("=SUBTOTAL(109,[Product2])");
     expect(cellValue(engine, sheetId, 0, 4)).toBe(42);
+  });
+
+  it("fills and extends Excel-style table calculated columns", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Qty");
+    engine.setCellInput(sheetId, 0, 2, "Price");
+    engine.setCellInput(sheetId, 0, 3, "Amount");
+    engine.setCellInput(sheetId, 0, 4, "Tax");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "2");
+    engine.setCellInput(sheetId, 1, 2, "5");
+    engine.setCellInput(sheetId, 2, 0, "Coffee");
+    engine.setCellInput(sheetId, 2, 1, "3");
+    engine.setCellInput(sheetId, 2, 2, "7");
+
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 2, col: 4 },
+    }, { name: "SalesData" });
+    expect(table).not.toBeNull();
+
+    engine.setCellInput(sheetId, 1, 3, "=[@Qty]*[@Price]");
+    expect(engine.getTable("SalesData")?.columns[3]?.calculatedFormula).toBe("=[@Qty]*[@Price]");
+    expect(engine.getCellData(sheetId, 1, 3)?.input).toBe("=[@Qty]*[@Price]");
+    expect(engine.getCellData(sheetId, 2, 3)?.input).toBe("=[@Qty]*[@Price]");
+    expect(cellValue(engine, sheetId, 1, 3)).toBe(10);
+    expect(cellValue(engine, sheetId, 2, 3)).toBe(21);
+
+    engine.setCellInput(sheetId, 1, 4, "=B2*0.1");
+    expect(engine.getTable("SalesData")?.columns[4]?.calculatedFormula).toBe("=B2*0.1");
+    expect(engine.getCellData(sheetId, 1, 4)?.input).toBe("=B2*0.1");
+    expect(engine.getCellData(sheetId, 2, 4)?.input).toBe("=B3*0.1");
+    expect(cellValue(engine, sheetId, 1, 4)).toBeCloseTo(0.2);
+    expect(cellValue(engine, sheetId, 2, 4)).toBeCloseTo(0.3);
+
+    engine.setCellInput(sheetId, 3, 0, "Cake");
+    engine.setCellInput(sheetId, 3, 1, "4");
+    engine.setCellInput(sheetId, 3, 2, "6");
+    expect(engine.resizeTable("SalesData", {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 3, col: 4 },
+    })).not.toBeNull();
+    expect(engine.getCellData(sheetId, 3, 3)?.input).toBe("=[@Qty]*[@Price]");
+    expect(engine.getCellData(sheetId, 3, 4)?.input).toBe("=B4*0.1");
+    expect(cellValue(engine, sheetId, 3, 3)).toBe(24);
+    expect(cellValue(engine, sheetId, 3, 4)).toBeCloseTo(0.4);
+
+    expect(engine.insertTableRows("SalesData", 1)).not.toBeNull();
+    engine.setCellInput(sheetId, 2, 1, "5");
+    engine.setCellInput(sheetId, 2, 2, "8");
+    expect(engine.getCellData(sheetId, 2, 3)?.input).toBe("=[@Qty]*[@Price]");
+    expect(engine.getCellData(sheetId, 2, 4)?.input).toBe("=B3*0.1");
+    expect(engine.getCellData(sheetId, 4, 4)?.input).toBe("=B5*0.1");
+    expect(cellValue(engine, sheetId, 2, 3)).toBe(40);
+    expect(cellValue(engine, sheetId, 2, 4)).toBeCloseTo(0.5);
   });
 
   it("inserts and deletes table body rows while keeping totals and filters aligned", () => {
