@@ -2521,6 +2521,78 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("uses visible table bounds for hidden-header table column context actions", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Product");
+      store.setCellInput(0, 1, "Qty");
+      store.setCellInput(0, 2, "Price");
+      store.setCellInput(1, 0, "Tea");
+      store.setCellInput(1, 1, "2");
+      store.setCellInput(1, 2, "5");
+      store.setCellInput(2, 0, "Coffee");
+      store.setCellInput(2, 1, "3");
+      store.setCellInput(2, 2, "7");
+      expect(store.createTableFromReference("A1:C3", true).ok).toBe(true);
+      const table = Object.values(useSpreadsheetStore.getState().tables)[0];
+      expect(table).toBeTruthy();
+      expect(store.setTableStyleOptions(table!.id, { showHeaderRow: false })).toBeTruthy();
+      store.setActiveCell({ row: 1, col: 1 });
+    });
+
+    rightClickCell(container, 0, 1);
+    let menu = within(document.body).getByRole("menu", { name: "Cell actions" });
+    expect(within(menu).queryByRole("menuitem", { name: "Table" })).toBeNull();
+
+    rightClickCell(container, 1, 1);
+    menu = within(document.body).getByRole("menu", { name: "Cell actions" });
+    await user.hover(within(menu).getByRole("menuitem", { name: "Table" }));
+    let tableMenu = await within(document.body).findByTestId("grid-context-menu-table");
+    await user.click(within(tableMenu).getByTestId("grid-context-menu-insert-table-columns-left"));
+
+    await waitFor(() => {
+      const state = useSpreadsheetStore.getState();
+      const table = Object.values(state.tables)[0];
+      expect(table?.range).toEqual({
+        start: { row: 0, col: 0 },
+        end: { row: 2, col: 3 },
+      });
+      expect(table?.columns.map((column) => column.name)).toEqual([
+        "Product",
+        "Column2",
+        "Qty",
+        "Price",
+      ]);
+      expect(state.selection.ranges[0]).toEqual({
+        start: { row: 1, col: 1 },
+        end: { row: 2, col: 1 },
+      });
+    });
+
+    rightClickCell(container, 1, 1);
+    menu = within(document.body).getByRole("menu", { name: "Cell actions" });
+    await user.hover(within(menu).getByRole("menuitem", { name: "Table" }));
+    tableMenu = await within(document.body).findByTestId("grid-context-menu-table");
+    await user.click(within(tableMenu).getByTestId("grid-context-menu-delete-table-columns"));
+
+    await waitFor(() => {
+      const state = useSpreadsheetStore.getState();
+      const table = Object.values(state.tables)[0];
+      expect(table?.range).toEqual({
+        start: { row: 0, col: 0 },
+        end: { row: 2, col: 2 },
+      });
+      expect(table?.columns.map((column) => column.name)).toEqual(["Product", "Qty", "Price"]);
+      expect(state.selection.ranges[0]).toEqual({
+        start: { row: 1, col: 1 },
+        end: { row: 2, col: 1 },
+      });
+    });
+  });
+
   it("sets table total functions from the active total-row cell", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

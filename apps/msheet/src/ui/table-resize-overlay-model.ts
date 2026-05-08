@@ -20,6 +20,29 @@ export function getTableBounds(table: SpreadsheetTable): RectBounds {
   return normalizeBounds(table.range);
 }
 
+export function getTableResizeFrameBounds(
+  table: SpreadsheetTable,
+  bounds: RectBounds,
+): RectBounds {
+  const normalizedBounds = normalizeBounds(bounds);
+  const tableBounds = getTableBounds(table);
+  const visibleBounds = getSpreadsheetTableVisibleBounds(table);
+  if (!visibleBounds || visibleBounds.topLeft.row <= tableBounds.topLeft.row) {
+    return normalizedBounds;
+  }
+
+  return {
+    topLeft: {
+      ...normalizedBounds.topLeft,
+      row: Math.min(
+        normalizedBounds.bottomRight.row,
+        normalizedBounds.topLeft.row + (visibleBounds.topLeft.row - tableBounds.topLeft.row),
+      ),
+    },
+    bottomRight: { ...normalizedBounds.bottomRight },
+  };
+}
+
 export function getTableResizeBounds(
   table: SpreadsheetTable,
   target: CellCoord,

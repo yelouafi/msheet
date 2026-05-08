@@ -211,6 +211,48 @@ describe("SpreadsheetSession package", () => {
     ]);
   });
 
+  it("uses visible table bounds for structured ref formula highlighting", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Qty");
+    engine.setCellInput(sheetId, 0, 2, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "3");
+    engine.setCellInput(sheetId, 2, 0, "Coffee");
+    engine.setCellInput(sheetId, 2, 1, "7");
+    const table = engine.createTableFromRange(
+      sheetId,
+      {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 2, col: 2 },
+      },
+      { name: "SalesData" },
+    );
+    expect(table).not.toBeNull();
+    expect(engine.setTableStyleOptions(table!.id, { showHeaderRow: false })).not.toBeNull();
+
+    session.setActiveCell({ row: 0, col: 2 });
+    session.startEditing("=[Qty]");
+    expect(session.getFormulaRefs()).toEqual([]);
+
+    session.setActiveCell({ row: 1, col: 2 });
+    session.startEditing("=SUM(SalesData[#All])+SUM(SalesData[#Headers])");
+
+    expect(session.getFormulaRefs()).toMatchObject([
+      {
+        label: "SalesData[#All]",
+        cells: [
+          { row: 1, col: 0 },
+          { row: 1, col: 1 },
+          { row: 1, col: 2 },
+          { row: 2, col: 0 },
+          { row: 2, col: 1 },
+          { row: 2, col: 2 },
+        ],
+      },
+    ]);
+  });
+
   it("serves and applies structured table autocomplete suggestions", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "Product");

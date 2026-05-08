@@ -7,6 +7,7 @@ import type { SpreadsheetTable } from "./spreadsheet-ui-session";
 import {
   findActiveTable,
   getTableBounds,
+  getTableResizeFrameBounds,
   getTableResizeLayoutRect,
   type TableResizePreview,
 } from "./table-resize-overlay-model";
@@ -42,7 +43,8 @@ export const TableResizeOverlay = memo(function TableResizeOverlay({
 
   const activeBounds = getTableBounds(activeTable);
   const handleBounds = preview?.tableId === activeTable.id ? preview.bounds : activeBounds;
-  const handleRect = getTableResizeLayoutRect(layout, handleBounds);
+  const frameBounds = getTableResizeFrameBounds(activeTable, handleBounds);
+  const handleRect = getTableResizeLayoutRect(layout, frameBounds);
   if (!handleRect || handleRect.width <= 0 || handleRect.height <= 0) return null;
 
   return (

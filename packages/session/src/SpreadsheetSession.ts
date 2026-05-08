@@ -268,10 +268,11 @@ function findCurrentStructuredReferenceTable(
 ): SpreadsheetTable | undefined {
   if (!currentCell) return undefined;
 
-  return Object.values(tables).find((table) =>
-    table.sheetId === currentSheetId
-    && isCoordInBounds(getSpreadsheetTableBounds(table), currentCell)
-  );
+  return Object.values(tables).find((table) => {
+    if (table.sheetId !== currentSheetId) return false;
+    const visibleBounds = getSpreadsheetTableVisibleBounds(table);
+    return !!visibleBounds && isCoordInBounds(visibleBounds, currentCell);
+  });
 }
 
 function resolveStructuredReferenceColumnIndex(
@@ -319,15 +320,16 @@ function getStructuredReferenceAreaBounds(
   currentCell: CellCoord | undefined,
 ): RectBounds | null {
   const tableBounds = getSpreadsheetTableBounds(table);
+  const visibleBounds = getSpreadsheetTableVisibleBounds(table);
   const area = reference.area ?? "data";
 
   switch (area) {
     case "all":
-      return tableBounds;
+      return visibleBounds;
     case "data":
       return getSpreadsheetTableDataBodyBounds(table);
     case "headers":
-      return table.hasHeaders
+      return table.hasHeaders && visibleBounds?.topLeft.row === tableBounds.topLeft.row
         ? {
             topLeft: { ...tableBounds.topLeft },
             bottomRight: {
