@@ -17,7 +17,8 @@ import {
 } from "./layout/sheet-layout";
 
 export const FILL_HANDLE_SIZE = 6;
-export const SELECTION_BORDER_WIDTH = 1;
+export const SELECTION_BORDER_WIDTH = 2;
+export const SPILL_OUTLINE_WIDTH = 1;
 export const PREVIEW_BORDER_WIDTH = 2;
 
 export type OutlineSide = "top" | "right" | "bottom" | "left";
@@ -134,11 +135,15 @@ export function getSpillOutlineFrame(
     return null;
   }
 
-  return getOutlineFrame(layout, {
-    topLeft: { ...spillAnchor.coord },
-    bottomRight: {
-      row: spillAnchor.coord.row + spillAnchor.state.height - 1,
-      col: spillAnchor.coord.col + spillAnchor.state.width - 1,
+  return getOutlineFrame(
+    layout,
+    {
+      topLeft: { ...spillAnchor.coord },
+      bottomRight: {
+        row: spillAnchor.coord.row + spillAnchor.state.height - 1,
+        col: spillAnchor.coord.col + spillAnchor.state.width - 1,
+      },
     },
-  });
+    SPILL_OUTLINE_WIDTH,
+  );
 }

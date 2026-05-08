@@ -2200,31 +2200,7 @@ describe("Spreadsheet DOM interactions", () => {
       expect(state.getCellData(state.activeSheetId, 2, 0)?.input).toBe("Total");
     });
 
-    const totalFunctionSelect = within(container).getByTestId(
-      "toolbar-table-total-function",
-    ) as HTMLSelectElement;
-    expect(totalFunctionSelect.disabled).toBe(false);
-    expect(totalFunctionSelect.className).toContain("w-full");
-    expect(Array.from(totalFunctionSelect.options).map((option) => option.value)).toEqual([
-      "none",
-      "sum",
-      "average",
-      "count",
-      "countNums",
-      "min",
-      "max",
-      "stdDev",
-      "var",
-    ]);
-
-    await user.selectOptions(totalFunctionSelect, "sum");
-
-    await waitFor(() => {
-      const state = useSpreadsheetStore.getState();
-      const table = Object.values(state.tables)[0];
-      expect(table?.columns[1].total).toEqual({ function: "sum" });
-      expect(state.getCellData(state.activeSheetId, 2, 1)?.input).toBe("=SUBTOTAL(109,B2)");
-    });
+    expect(within(tableMenu).queryByTestId("toolbar-table-total-function")).toBeNull();
 
     const canvas = getGridCanvas(container);
     await waitFor(() => {
@@ -4328,12 +4304,12 @@ describe("Spreadsheet DOM interactions", () => {
     expect(outline.style.width).toBe("100px");
     expect(outline.style.height).toBe("24px");
     expect(top?.style.left).toBe("0px");
-    expect(top?.style.top).toBe("0px");
+    expect(top?.style.top).toBe("-1px");
     expect(top?.style.width).toBe("101px");
-    expect(top?.style.height).toBe("1px");
-    expect(left?.style.left).toBe("0px");
+    expect(top?.style.height).toBe("2px");
+    expect(left?.style.left).toBe("-1px");
     expect(left?.style.top).toBe("0px");
-    expect(left?.style.width).toBe("1px");
+    expect(left?.style.width).toBe("2px");
     expect(left?.style.height).toBe("25px");
   });
 

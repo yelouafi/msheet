@@ -5,11 +5,6 @@ import {
 } from "react";
 import { DeleteIcon } from "./icons";
 import { useUiStrings } from "./ui-i18n";
-import type { SpreadsheetTableTotalFunction } from "./spreadsheet-ui-session";
-import {
-  TABLE_TOTAL_FUNCTION_LABEL_KEYS,
-  TABLE_TOTAL_FUNCTION_OPTIONS,
-} from "./table-total-functions";
 import type { ToolbarTableStoreBridge } from "./use-toolbar-table-store-bridge";
 
 interface ToolbarTableSectionProps {
@@ -22,8 +17,6 @@ export function ToolbarTableSection({ disabled, table }: ToolbarTableSectionProp
   const activeTable = table.activeTable;
   const [draftName, setDraftName] = useState(activeTable?.name ?? "");
   const [invalid, setInvalid] = useState(false);
-  const activeColumn = activeTable?.columns[table.activeTableColumnIndex];
-  const totalFunction = activeColumn?.total?.function ?? "none";
 
   useEffect(() => {
     setDraftName(activeTable?.name ?? "");
@@ -103,30 +96,6 @@ export function ToolbarTableSection({ disabled, table }: ToolbarTableSectionProp
           }}
         />
         {t("toolbar.tableTotalRow")}
-      </label>
-      <label className="flex flex-col gap-1 text-[11px] font-semibold text-gray-600">
-        {t("toolbar.tableTotalFunction")}
-        <select
-          aria-label={t("toolbar.tableTotalFunction")}
-          className="h-[28px] w-full rounded-md border border-gray-300 bg-white px-2 text-[12px] font-normal text-gray-800 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/20 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400"
-          data-testid="toolbar-table-total-function"
-          disabled={disabled || !activeTable.showTotals || !activeColumn}
-          title={t("toolbar.tableTotalFunction")}
-          value={totalFunction}
-          onChange={(event) => {
-            table.setTableColumnTotal(
-              activeTable.id,
-              table.activeTableColumnIndex,
-              event.target.value as SpreadsheetTableTotalFunction,
-            );
-          }}
-        >
-          {TABLE_TOTAL_FUNCTION_OPTIONS.map((value) => (
-            <option key={value} value={value}>
-              {t(TABLE_TOTAL_FUNCTION_LABEL_KEYS[value])}
-            </option>
-          ))}
-        </select>
       </label>
       <button
         type="button"
