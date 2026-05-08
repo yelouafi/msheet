@@ -193,6 +193,13 @@ function cloneSpreadsheetTableColumnTotal(
     : undefined;
 }
 
+function cloneCalculatedFormulaOverrides(
+  overrides: Record<number, true> | undefined,
+): Record<number, true> | undefined {
+  if (!overrides || Object.keys(overrides).length === 0) return undefined;
+  return { ...overrides };
+}
+
 export function cloneSpreadsheetTables(
   tables: Record<string, SpreadsheetTable> | undefined,
 ): Record<string, SpreadsheetTable> {
@@ -208,6 +215,13 @@ export function cloneSpreadsheetTables(
       ...(table.showTotals ? { showTotals: true } : {}),
       columns: table.columns.map((column) => ({
         ...column,
+        ...(column.calculatedFormulaOverrides
+          ? {
+              calculatedFormulaOverrides: cloneCalculatedFormulaOverrides(
+                column.calculatedFormulaOverrides,
+              ),
+            }
+          : {}),
         ...(column.total ? { total: cloneSpreadsheetTableColumnTotal(column.total) } : {}),
       })),
       ...(table.filter

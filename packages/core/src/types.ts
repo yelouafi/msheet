@@ -33,6 +33,7 @@ export interface SpreadsheetTableColumn {
   name: string;
   index: number;
   calculatedFormula?: string;
+  calculatedFormulaOverrides?: Record<number, true>;
   total?: SpreadsheetTableColumnTotal;
 }
 

@@ -262,6 +262,12 @@ interface TableColumnRename {
   newName: string;
 }
 
+interface TableCalculatedColumnCellEdit {
+  sheetId: string;
+  coord: CellCoord;
+  kind: "formula" | "nonFormula";
+}
+
 function boundsToCellRange(bounds: RectBounds, sheet?: string): CellRange {
   return {
     start: { ...bounds.topLeft },
@@ -337,6 +343,21 @@ function cloneTableColumnTotal(
         ...(total.customFormula ? { customFormula: total.customFormula } : {}),
       }
     : undefined;
+}
+
+function cloneCalculatedFormulaOverrides(
+  overrides: SpreadsheetTableColumn["calculatedFormulaOverrides"],
+): SpreadsheetTableColumn["calculatedFormulaOverrides"] {
+  return overrides && Object.keys(overrides).length > 0
+    ? { ...overrides }
+    : undefined;
+}
+
+function withCalculatedFormulaOverrides(
+  overrides: SpreadsheetTableColumn["calculatedFormulaOverrides"],
+): Partial<Pick<SpreadsheetTableColumn, "calculatedFormulaOverrides">> {
+  const cloned = cloneCalculatedFormulaOverrides(overrides);
+  return cloned ? { calculatedFormulaOverrides: cloned } : {};
 }
 
 function intersectBounds(a: RectBounds, b: RectBounds): RectBounds | null {
@@ -571,6 +592,11 @@ export class SpreadsheetEngine {
         delete sheet.cells[key];
         this.syncFormulaPlanCell(document, sheetId, key);
         this.syncTableHeaderForCellEdit(document, sheetId, target);
+        this.syncTableCalculatedColumnsForCellEdits(document, [{
+          sheetId,
+          coord: target,
+          kind: "nonFormula",
+        }]);
         return;
       }
 
@@ -593,7 +619,11 @@ export class SpreadsheetEngine {
       sheet.cells[key] = cell;
       this.syncFormulaPlanCell(document, sheetId, key);
       this.syncTableHeaderForCellEdit(document, sheetId, target);
-      this.syncTableCalculatedColumnForCellEdit(document, sheetId, target);
+      this.syncTableCalculatedColumnsForCellEdits(document, [{
+        sheetId,
+        coord: target,
+        kind: isFormulaInput(cell.input) ? "formula" : "nonFormula",
+      }]);
     }, { dirtyFormulaRoots });
   }
 
@@ -665,6 +695,7 @@ export class SpreadsheetEngine {
 
     this.updateDocument((document) => {
       const headerSyncTargets: Array<{ sheetId: string; coord: CellCoord }> = [];
+      const calculatedColumnEdits: TableCalculatedColumnCellEdit[] = [];
 
       for (const write of entries) {
         const sheet = document.sheets[write.sheetId];
@@ -746,8 +777,17 @@ export class SpreadsheetEngine {
         if (seen.has(key)) continue;
         seen.add(key);
         this.syncTableHeaderForCellEdit(document, target.sheetId, target.coord);
-        this.syncTableCalculatedColumnForCellEdit(document, target.sheetId, target.coord);
+        calculatedColumnEdits.push({
+          sheetId: target.sheetId,
+          coord: target.coord,
+          kind: isFormulaInput(
+            document.sheets[target.sheetId]?.cells[cellKey(target.coord.row, target.coord.col)]?.input ?? "",
+          )
+            ? "formula"
+            : "nonFormula",
+        });
       }
+      this.syncTableCalculatedColumnsForCellEdits(document, calculatedColumnEdits);
     }, mutationOptions);
   }
 
@@ -761,6 +801,7 @@ export class SpreadsheetEngine {
       if (!sheet) return;
 
       const cleared = new Set<string>();
+      const calculatedColumnEdits: TableCalculatedColumnCellEdit[] = [];
       for (const coord of coords) {
         const target = this.resolveSheetCoord(sheet, coord);
         const key = cellKey(target.row, target.col);
@@ -777,7 +818,13 @@ export class SpreadsheetEngine {
         };
         this.syncFormulaPlanCell(document, sheetId, key);
         this.syncTableHeaderForCellEdit(document, sheetId, target);
+        calculatedColumnEdits.push({
+          sheetId,
+          coord: target,
+          kind: "nonFormula",
+        });
       }
+      this.syncTableCalculatedColumnsForCellEdits(document, calculatedColumnEdits);
     }, { dirtyFormulaRoots });
   }
 
@@ -1410,6 +1457,7 @@ export class SpreadsheetEngine {
       target.range = range;
       target.columns = columns.map((column) => ({
         ...column,
+        ...withCalculatedFormulaOverrides(column.calculatedFormulaOverrides),
         ...(column.total ? { total: cloneTableColumnTotal(column.total) } : {}),
       }));
       if (filter) {
@@ -2738,9 +2786,55 @@ export class SpreadsheetEngine {
           }
         }
       }
+      nextTable.columns = nextTable.columns.map((column, columnIndex) => {
+        const overrides = this.transformCalculatedFormulaOverridesForRowStructuralEdit(
+          nextTable,
+          columnIndex,
+          column.calculatedFormulaOverrides,
+          edit,
+        );
+        const nextColumn = { ...column };
+        delete nextColumn.calculatedFormulaOverrides;
+        if (overrides) {
+          nextColumn.calculatedFormulaOverrides = overrides;
+        }
+        return nextColumn;
+      });
       nextTables[table.id] = nextTable;
     }
     return nextTables;
+  }
+
+  private transformCalculatedFormulaOverridesForRowStructuralEdit(
+    table: SpreadsheetTable,
+    columnIndex: number,
+    overrides: SpreadsheetTableColumn["calculatedFormulaOverrides"],
+    edit: StructuralEdit,
+  ): SpreadsheetTableColumn["calculatedFormulaOverrides"] {
+    if (!overrides) return undefined;
+
+    const columnBounds = getSpreadsheetTableColumnDataBodyBounds(table, columnIndex);
+    if (!columnBounds) return undefined;
+
+    const nextOverrides: Record<number, true> = {};
+    for (const [rowKey, enabled] of Object.entries(overrides)) {
+      if (!enabled) continue;
+
+      const row = Number(rowKey);
+      if (!Number.isInteger(row)) continue;
+
+      const nextRow = this.transformStructuralRowIndex(row, edit);
+      if (
+        nextRow === null
+        || nextRow < columnBounds.topLeft.row
+        || nextRow > columnBounds.bottomRight.row
+      ) {
+        continue;
+      }
+      nextOverrides[nextRow] = true;
+    }
+
+    return Object.keys(nextOverrides).length > 0 ? nextOverrides : undefined;
   }
 
   private transformTableBoundsForRowStructuralEdit(
@@ -2922,6 +3016,7 @@ export class SpreadsheetEngine {
         name,
         index,
         ...(current?.calculatedFormula ? { calculatedFormula: current.calculatedFormula } : {}),
+        ...withCalculatedFormulaOverrides(current?.calculatedFormulaOverrides),
         ...(current?.total ? { total: cloneTableColumnTotal(current.total) } : {}),
       };
     });
@@ -3069,6 +3164,8 @@ export class SpreadsheetEngine {
 
       const bodyStartRow = columnBounds.topLeft.row;
       for (let row = columnBounds.topLeft.row; row <= columnBounds.bottomRight.row; row += 1) {
+        if (column.calculatedFormulaOverrides?.[row]) continue;
+
         const key = cellKey(row, columnBounds.topLeft.col);
         const format = cloneCellFormat(sheet.cells[key]?.format);
         const formula = this.getTableCalculatedFormulaForRow(column, row, bodyStartRow);
@@ -3099,6 +3196,8 @@ export class SpreadsheetEngine {
 
       let nextFormula: string | null = null;
       for (let row = columnBounds.topLeft.row; row <= columnBounds.bottomRight.row; row += 1) {
+        if (column.calculatedFormulaOverrides?.[row]) continue;
+
         const cell = sheet.cells[cellKey(row, columnBounds.topLeft.col)];
         if (!cell || !isFormulaInput(cell.input)) continue;
 
@@ -3116,41 +3215,137 @@ export class SpreadsheetEngine {
     }
   }
 
-  private syncTableCalculatedColumnForCellEdit(
-    document: SpreadsheetDocumentState,
-    sheetId: string,
-    coord: CellCoord,
+  private getTableCalculatedColumnGroupKey(tableId: string, columnIndex: number): string {
+    return `${tableId}:${columnIndex}`;
+  }
+
+  private isTableCalculatedColumnFullyOverridden(
+    table: SpreadsheetTable,
+    columnIndex: number,
+    overrides: SpreadsheetTableColumn["calculatedFormulaOverrides"],
   ): boolean {
-    const sheet = document.sheets[sheetId];
-    if (!sheet) return false;
+    const columnBounds = getSpreadsheetTableColumnDataBodyBounds(table, columnIndex);
+    if (!columnBounds) return true;
 
-    const key = cellKey(coord.row, coord.col);
-    const cell = sheet.cells[key];
-    if (!cell || !isFormulaInput(cell.input)) return false;
-
-    const target = this.findDataBodyTableForCoord(document.tables, sheetId, coord);
-    if (!target) return false;
-
-    const column = target.table.columns[target.columnIndex];
-    if (!column) return false;
-
-    const calculatedFormula = this.normalizeTableCalculatedFormulaForTopBodyRow(
-      cell.input,
-      coord.row,
-      target.bodyBounds.topLeft.row,
-    );
-    if (column.calculatedFormula === calculatedFormula) {
-      this.applyTableCalculatedColumnCells(document, target.table, target.columnIndex);
-      return true;
+    for (let row = columnBounds.topLeft.row; row <= columnBounds.bottomRight.row; row += 1) {
+      if (!overrides?.[row]) return false;
     }
 
-    target.table.columns[target.columnIndex] = {
-      ...column,
-      calculatedFormula,
-      ...(column.total ? { total: cloneTableColumnTotal(column.total) } : {}),
-    };
-    this.applyTableCalculatedColumnCells(document, target.table, target.columnIndex);
     return true;
+  }
+
+  private syncTableCalculatedColumnsForCellEdits(
+    document: SpreadsheetDocumentState,
+    edits: readonly TableCalculatedColumnCellEdit[],
+  ): boolean {
+    if (edits.length === 0) return false;
+
+    const groups = new Map<string, {
+      table: SpreadsheetTable;
+      columnIndex: number;
+      col: number;
+      bodyBounds: RectBounds;
+      formulaRows: number[];
+      overrideRows: number[];
+    }>();
+    for (const edit of edits) {
+      const target = this.findDataBodyTableForCoord(document.tables, edit.sheetId, edit.coord);
+      if (!target) continue;
+
+      const groupKey = this.getTableCalculatedColumnGroupKey(target.table.id, target.columnIndex);
+      const group = groups.get(groupKey) ?? {
+        table: target.table,
+        columnIndex: target.columnIndex,
+        col: edit.coord.col,
+        bodyBounds: target.bodyBounds,
+        formulaRows: [],
+        overrideRows: [],
+      };
+      if (edit.kind === "formula") {
+        group.formulaRows.push(edit.coord.row);
+      } else {
+        group.overrideRows.push(edit.coord.row);
+      }
+      groups.set(groupKey, group);
+    }
+
+    let changed = false;
+    for (const group of groups.values()) {
+      const sheet = document.sheets[group.table.sheetId];
+      const column = group.table.columns[group.columnIndex];
+      if (!sheet || !column) continue;
+
+      let calculatedFormula = column.calculatedFormula;
+      let overrides = cloneCalculatedFormulaOverrides(column.calculatedFormulaOverrides) ?? {};
+      if (group.formulaRows.length > 0) {
+        const sourceRow = group.formulaRows[group.formulaRows.length - 1]!;
+        const sourceCell = sheet.cells[cellKey(sourceRow, group.col)];
+        if (!sourceCell || !isFormulaInput(sourceCell.input)) continue;
+
+        const nextFormula = this.normalizeTableCalculatedFormulaForTopBodyRow(
+          sourceCell.input,
+          sourceRow,
+          group.bodyBounds.topLeft.row,
+        );
+        if (nextFormula !== calculatedFormula) {
+          overrides = {};
+        }
+        calculatedFormula = nextFormula;
+
+        for (const row of group.formulaRows) {
+          delete overrides[row];
+        }
+        for (const row of group.overrideRows) {
+          overrides[row] = true;
+        }
+
+        const nextColumn: SpreadsheetTableColumn = {
+          ...column,
+          calculatedFormula,
+          ...(column.total ? { total: cloneTableColumnTotal(column.total) } : {}),
+        };
+        delete nextColumn.calculatedFormulaOverrides;
+        const nextOverrides = cloneCalculatedFormulaOverrides(overrides);
+        if (nextOverrides) {
+          nextColumn.calculatedFormulaOverrides = nextOverrides;
+        }
+        group.table.columns[group.columnIndex] = nextColumn;
+        this.applyTableCalculatedColumnCells(document, group.table, group.columnIndex);
+        changed = true;
+        continue;
+      }
+
+      if (!calculatedFormula) continue;
+
+      for (const row of group.overrideRows) {
+        overrides[row] = true;
+      }
+
+      const nextColumn: SpreadsheetTableColumn = {
+        ...column,
+        ...(column.total ? { total: cloneTableColumnTotal(column.total) } : {}),
+      };
+      if (this.isTableCalculatedColumnFullyOverridden(
+        group.table,
+        group.columnIndex,
+        overrides,
+      )) {
+        delete nextColumn.calculatedFormula;
+        delete nextColumn.calculatedFormulaOverrides;
+      } else {
+        nextColumn.calculatedFormula = calculatedFormula;
+        const nextOverrides = cloneCalculatedFormulaOverrides(overrides);
+        if (nextOverrides) {
+          nextColumn.calculatedFormulaOverrides = nextOverrides;
+        } else {
+          delete nextColumn.calculatedFormulaOverrides;
+        }
+      }
+      group.table.columns[group.columnIndex] = nextColumn;
+      changed = true;
+    }
+
+    return changed;
   }
 
   private getResizedTableColumns(
@@ -3175,6 +3370,7 @@ export class SpreadsheetEngine {
         return {
           ...column,
           ...(current?.calculatedFormula ? { calculatedFormula: current.calculatedFormula } : {}),
+          ...withCalculatedFormulaOverrides(current?.calculatedFormulaOverrides),
           ...(total ? { total } : {}),
         };
       });

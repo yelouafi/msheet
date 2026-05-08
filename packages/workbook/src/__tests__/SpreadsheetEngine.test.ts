@@ -788,14 +788,38 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(cellValue(engine, sheetId, 3, 3)).toBe(24);
     expect(cellValue(engine, sheetId, 3, 4)).toBeCloseTo(0.4);
 
+    engine.setCellInput(sheetId, 2, 4, "");
+    expect(engine.getTable("SalesData")?.columns[4]?.calculatedFormula).toBe("=B2*0.1");
+    expect(engine.getTable("SalesData")?.columns[4]?.calculatedFormulaOverrides).toEqual({
+      2: true,
+    });
+    expect(engine.getCellData(sheetId, 2, 4)).toBeUndefined();
+
     expect(engine.insertTableRows("SalesData", 1)).not.toBeNull();
     engine.setCellInput(sheetId, 2, 1, "5");
     engine.setCellInput(sheetId, 2, 2, "8");
     expect(engine.getCellData(sheetId, 2, 3)?.input).toBe("=[@Qty]*[@Price]");
     expect(engine.getCellData(sheetId, 2, 4)?.input).toBe("=B3*0.1");
+    expect(engine.getCellData(sheetId, 3, 4)).toBeUndefined();
     expect(engine.getCellData(sheetId, 4, 4)?.input).toBe("=B5*0.1");
+    expect(engine.getTable("SalesData")?.columns[4]?.calculatedFormulaOverrides).toEqual({
+      3: true,
+    });
     expect(cellValue(engine, sheetId, 2, 3)).toBe(40);
     expect(cellValue(engine, sheetId, 2, 4)).toBeCloseTo(0.5);
+
+    engine.setCellInput(sheetId, 3, 4, "=B4*0.1");
+    expect(engine.getTable("SalesData")?.columns[4]?.calculatedFormulaOverrides).toBeUndefined();
+    expect(engine.getCellData(sheetId, 3, 4)?.input).toBe("=B4*0.1");
+
+    engine.clearCells(sheetId, [
+      { row: 1, col: 4 },
+      { row: 2, col: 4 },
+      { row: 3, col: 4 },
+      { row: 4, col: 4 },
+    ]);
+    expect(engine.getTable("SalesData")?.columns[4]?.calculatedFormula).toBeUndefined();
+    expect(engine.getTable("SalesData")?.columns[4]?.calculatedFormulaOverrides).toBeUndefined();
   });
 
   it("inserts and deletes table body rows while keeping totals and filters aligned", () => {
