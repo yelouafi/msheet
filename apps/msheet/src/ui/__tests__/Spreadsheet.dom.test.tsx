@@ -2938,6 +2938,55 @@ describe("Spreadsheet DOM interactions", () => {
     expect((within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement).value).toBe("=[@Qty]");
   });
 
+  it("autocompletes explicit table current-row refs in two steps", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const grid = getGrid(container);
+    let tableName = "Table1";
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Product");
+      store.setCellInput(0, 1, "Qty");
+      store.setCellInput(0, 2, "Amount");
+      store.setCellInput(1, 0, "Tea");
+      store.setCellInput(1, 1, "3");
+      expect(store.createTableFromReference("A1:C2", true).ok).toBe(true);
+      tableName = Object.values(useSpreadsheetStore.getState().tables)[0]?.name ?? tableName;
+      store.setActiveCell({ row: 4, col: 0 });
+      store.startEditing(`=${tableName}[`);
+      store.setEditorSelection(tableName.length + 2, tableName.length + 2);
+      store.setFormulaAutocompleteIndex(0);
+    });
+
+    await waitFor(() => {
+      expect(getFormulaAutocompleteMenu()).toBeInstanceOf(HTMLDivElement);
+    });
+    const thisRowOption = within(getFormulaAutocompleteMenu())
+      .getByText("@ - This Row")
+      .closest('[role="option"]');
+    expect(thisRowOption?.textContent).toContain("Reference");
+
+    await user.click(thisRowOption as HTMLElement);
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().editValue).toBe(`=${tableName}[@`);
+    });
+    const qtyOption = within(getFormulaAutocompleteMenu())
+      .getByText("Qty")
+      .closest('[role="option"]');
+    expect(qtyOption?.textContent).toContain("Column");
+    expect(qtyOption?.textContent).not.toContain(tableName);
+
+    await user.click(qtyOption as HTMLElement);
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().editValue).toBe(`=${tableName}[@Qty]`);
+    });
+    expect((within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement).value)
+      .toBe(`=${tableName}[@Qty]`);
+  });
+
   it("shows function signature help in the formula bar and highlights the active argument", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

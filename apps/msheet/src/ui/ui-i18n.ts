@@ -400,6 +400,7 @@ export type UiMessageKey =
   | "autocomplete.name"
   | "autocomplete.table"
   | "autocomplete.column"
+  | "autocomplete.reference"
   | "autocomplete.suggestions"
   | "signature.options"
   | "signature.option.ignoreHiddenRows"
@@ -888,6 +889,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "autocomplete.name": "Name",
     "autocomplete.table": "Table",
     "autocomplete.column": "Column",
+    "autocomplete.reference": "Reference",
     "autocomplete.suggestions": "Formula suggestions",
     "signature.options": "Argument options",
     "signature.option.ignoreHiddenRows": "ignore hidden rows",
@@ -1373,6 +1375,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "autocomplete.name": "Nom",
     "autocomplete.table": "Tableau",
     "autocomplete.column": "Colonne",
+    "autocomplete.reference": "Référence",
     "autocomplete.suggestions": "Suggestions de formules",
     "signature.options": "Options d'argument",
     "signature.option.ignoreHiddenRows": "ignorer les lignes masquees",

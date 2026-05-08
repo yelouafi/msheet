@@ -111,6 +111,8 @@ function getSuggestionKindLabel(
       return getUiMessage(uiLanguage, "autocomplete.table");
     case "tableColumn":
       return getUiMessage(uiLanguage, "autocomplete.column");
+    case "structuredReference":
+      return getUiMessage(uiLanguage, "autocomplete.reference");
     case "name":
       return getUiMessage(uiLanguage, "autocomplete.name");
   }

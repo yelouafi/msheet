@@ -30,14 +30,16 @@ const DEFAULT_SUGGESTION_LIMIT = 8;
 
 export interface FormulaAutocompleteSuggestion {
   key: string;
-  kind: "function" | "name" | "table" | "tableColumn";
+  kind: "function" | "name" | "table" | "tableColumn" | "structuredReference";
   label: string;
   detail: string;
   insertText?: string;
+  continueAutocomplete?: boolean;
 }
 
 const SUGGESTION_KIND_PRIORITY: Record<FormulaAutocompleteSuggestion["kind"], number> = {
   tableColumn: 0,
+  structuredReference: 0,
   name: 1,
   table: 1,
   function: 2,
@@ -68,9 +70,11 @@ interface SuggestionCandidate {
   label: string;
   detail: string;
   insertText?: string;
+  continueAutocomplete?: boolean;
   preferredSearchKeys: string[];
   fallbackSearchKeys: string[];
   labelSearchPriority: 0 | 1;
+  sortPriority?: number;
 }
 
 export interface AppliedFormulaAutocompleteSuggestion {
@@ -83,8 +87,15 @@ interface StructuredReferenceAutocompleteContext {
   replaceStart: number;
   replaceEnd: number;
   table: SpreadsheetTable;
-  mode: "currentRow" | "tableColumn";
+  mode: "implicitCurrentRow" | "explicitCurrentRow" | "tableColumn";
 }
+
+const STRUCTURED_REFERENCE_AREA_SUGGESTIONS = [
+  { key: "all", label: "#All", insertText: "#All", searchKeys: ["#ALL", "ALL"] },
+  { key: "data", label: "#Data", insertText: "#Data", searchKeys: ["#DATA", "DATA"] },
+  { key: "headers", label: "#Headers", insertText: "#Headers", searchKeys: ["#HEADERS", "HEADERS"] },
+  { key: "totals", label: "#Totals", insertText: "#Totals", searchKeys: ["#TOTALS", "TOTALS"] },
+] as const;
 
 function normalizeSearchKey(value: string): string {
   return value.trim().toUpperCase();
@@ -254,6 +265,16 @@ function formatTableColumnReference(
   return `${table.name}[${structuredColumnName}]`;
 }
 
+function formatExplicitCurrentRowColumnReference(
+  table: SpreadsheetTable,
+  columnName: string,
+): string | null {
+  if (!IDENTIFIER_RE.test(table.name.trim())) return null;
+
+  const currentRowReference = formatCurrentRowColumnReference(columnName);
+  return currentRowReference ? `${table.name}${currentRowReference}` : null;
+}
+
 function findCurrentTable(
   tables: Record<string, SpreadsheetTable> | undefined,
   currentSheetId: string | null | undefined,
@@ -291,70 +312,127 @@ function getReplaceEndForStructuredReference(
   return end;
 }
 
+function getCurrentRowStructuredReferenceQuery(partial: string): string | null {
+  if (!partial.startsWith("@")) return null;
+
+  const rest = partial.slice(1);
+  const query = rest.startsWith("[") ? rest.slice(1) : rest;
+  if (query.includes("[") || query.includes("]")) return null;
+  return query;
+}
+
 function getStructuredReferenceAutocompleteContext(
   expression: string,
   expressionCursor: number,
   options: FormulaAutocompleteOptions,
 ): StructuredReferenceAutocompleteContext | null {
   const beforeCursor = expression.slice(0, expressionCursor);
-  const currentRowStart = beforeCursor.lastIndexOf("[@");
-  if (currentRowStart >= 0) {
-    const partial = beforeCursor.slice(currentRowStart);
-    if (!partial.includes("]")) {
-      const table = findCurrentTable(options.tables, options.currentSheetId, options.currentCell);
-      const queryOffset = partial.startsWith("[@[") ? 3 : 2;
-      const query = partial.slice(queryOffset);
-      if (table && !query.includes("[") && !query.includes("]")) {
-        return {
-          query,
-          replaceStart: currentRowStart,
-          replaceEnd: getReplaceEndForStructuredReference(expression, expressionCursor),
-          table,
-          mode: "currentRow",
-        };
-      }
-    }
-  }
-
   const bracketIndex = beforeCursor.lastIndexOf("[");
   if (bracketIndex < 0 || beforeCursor.slice(bracketIndex).includes("]")) return null;
 
+  const partial = beforeCursor.slice(bracketIndex + 1);
   let tableStart = bracketIndex;
   while (tableStart > 0 && TOKEN_CHAR_RE.test(expression[tableStart - 1]!)) {
     tableStart -= 1;
   }
-  if (tableStart === bracketIndex) return null;
 
-  const tableName = expression.slice(tableStart, bracketIndex);
-  const table = findTableByName(options.tables, tableName);
+  if (tableStart < bracketIndex) {
+    const tableName = expression.slice(tableStart, bracketIndex);
+    const table = findTableByName(options.tables, tableName);
+    if (!table) return null;
+
+    const currentRowQuery = getCurrentRowStructuredReferenceQuery(partial);
+    if (currentRowQuery !== null) {
+      return {
+        query: currentRowQuery,
+        replaceStart: tableStart,
+        replaceEnd: getReplaceEndForStructuredReference(expression, expressionCursor),
+        table,
+        mode: "explicitCurrentRow",
+      };
+    }
+
+    if (partial.includes("[") || partial.includes("]")) return null;
+
+    return {
+      query: partial,
+      replaceStart: tableStart,
+      replaceEnd: getReplaceEndForStructuredReference(expression, expressionCursor),
+      table,
+      mode: "tableColumn",
+    };
+  }
+
+  const currentRowQuery = getCurrentRowStructuredReferenceQuery(partial);
+  if (currentRowQuery === null) return null;
+
+  const table = findCurrentTable(options.tables, options.currentSheetId, options.currentCell);
   if (!table) return null;
-
-  const query = beforeCursor.slice(bracketIndex + 1);
-  if (query.includes("[") || query.includes("]")) return null;
-
   return {
-    query,
-    replaceStart: tableStart,
+    query: currentRowQuery,
+    replaceStart: bracketIndex,
     replaceEnd: getReplaceEndForStructuredReference(expression, expressionCursor),
     table,
-    mode: "tableColumn",
+    mode: "implicitCurrentRow",
   };
 }
 
-function buildStructuredReferenceColumnCandidates(
+function buildStructuredReferenceSpecifierCandidates(
   context: StructuredReferenceAutocompleteContext,
 ): SuggestionCandidate[] {
-  return context.table.columns.flatMap((column) => {
+  if (context.mode !== "tableColumn" || !IDENTIFIER_RE.test(context.table.name.trim())) return [];
+
+  return [
+    {
+      key: `structured-reference:${context.table.id}:this-row`,
+      kind: "structuredReference" as const,
+      label: "@ - This Row",
+      detail: "",
+      insertText: `${context.table.name}[@`,
+      continueAutocomplete: true,
+      preferredSearchKeys: [
+        "@",
+        "@ - THIS ROW",
+        "THIS ROW",
+      ].map(normalizeSearchKey),
+      fallbackSearchKeys: [
+        "#THISROW",
+        "THISROW",
+      ].map(normalizeSearchKey),
+      labelSearchPriority: 1 as const,
+      sortPriority: 0,
+    },
+    ...STRUCTURED_REFERENCE_AREA_SUGGESTIONS.map((specifier, index) => ({
+      key: `structured-reference:${context.table.id}:${specifier.key}`,
+      kind: "structuredReference" as const,
+      label: specifier.label,
+      detail: "",
+      insertText: `${context.table.name}[${specifier.insertText}]`,
+      preferredSearchKeys: specifier.searchKeys.map(normalizeSearchKey),
+      fallbackSearchKeys: [],
+      labelSearchPriority: 1 as const,
+      sortPriority: 100 + index,
+    })),
+  ];
+}
+
+function buildStructuredReferenceCandidates(
+  context: StructuredReferenceAutocompleteContext,
+): SuggestionCandidate[] {
+  const columns = context.table.columns.flatMap((column, index) => {
     const columnName = getStructuredReferenceColumnName(column.name);
     if (!columnName) return [];
 
-    const insertText = context.mode === "currentRow"
+    const insertText = context.mode === "implicitCurrentRow"
       ? formatCurrentRowColumnReference(column.name)
-      : formatTableColumnReference(context.table, column.name);
+      : context.mode === "explicitCurrentRow"
+        ? formatExplicitCurrentRowColumnReference(context.table, column.name)
+        : formatTableColumnReference(context.table, column.name);
     if (!insertText) return [];
 
+    const keyMode = context.mode === "implicitCurrentRow" ? "currentRow" : context.mode;
     return [{
-      key: `table-column:${context.table.id}:${column.id}:${context.mode}`,
+      key: `table-column:${context.table.id}:${column.id}:${keyMode}`,
       kind: "tableColumn" as const,
       label: columnName,
       detail: "",
@@ -365,8 +443,14 @@ function buildStructuredReferenceColumnCandidates(
       ],
       fallbackSearchKeys: [],
       labelSearchPriority: 1 as const,
+      sortPriority: context.mode === "tableColumn" ? 10 + index : index,
     }];
   });
+
+  return [
+    ...buildStructuredReferenceSpecifierCandidates(context),
+    ...columns,
+  ];
 }
 
 function getCandidateRank(
@@ -420,6 +504,7 @@ function rankCandidates(
     .sort((left, right) =>
       left.rank - right.rank
       || SUGGESTION_KIND_PRIORITY[left.candidate.kind] - SUGGESTION_KIND_PRIORITY[right.candidate.kind]
+      || (left.candidate.sortPriority ?? 0) - (right.candidate.sortPriority ?? 0)
       || left.candidate.label.length - right.candidate.label.length
       || left.candidate.label.localeCompare(right.candidate.label)
     )
@@ -430,6 +515,7 @@ function rankCandidates(
       label: candidate.label,
       detail: candidate.detail,
       ...(candidate.insertText ? { insertText: candidate.insertText } : {}),
+      ...(candidate.continueAutocomplete ? { continueAutocomplete: candidate.continueAutocomplete } : {}),
     }));
 }
 
@@ -453,7 +539,7 @@ export function getFormulaAutocomplete(
   if (structuredContext) {
     const suggestions = rankCandidates(
       structuredContext.query,
-      buildStructuredReferenceColumnCandidates(structuredContext),
+      buildStructuredReferenceCandidates(structuredContext),
       limit,
     );
     if (suggestions.length === 0) return null;

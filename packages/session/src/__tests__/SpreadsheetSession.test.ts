@@ -255,11 +255,46 @@ describe("SpreadsheetSession package", () => {
 
     const tableResult = session.getFormulaAutocompleteResult();
     expect(tableResult?.suggestions).toContainEqual(expect.objectContaining({
+      kind: "structuredReference",
+      label: "@ - This Row",
+      detail: "",
+      insertText: "SalesData[@",
+      continueAutocomplete: true,
+    }));
+    expect(tableResult?.suggestions).toContainEqual(expect.objectContaining({
       kind: "tableColumn",
       label: "Qty",
       detail: "",
       insertText: "SalesData[Qty]",
     }));
+    const thisRowIndex = tableResult?.suggestions.findIndex((suggestion) =>
+      suggestion.label === "@ - This Row"
+    ) ?? -1;
+    expect(thisRowIndex).toBeGreaterThanOrEqual(0);
+    expect(session.applyFormulaAutocomplete(thisRowIndex)).toBe(true);
+    expect(session.getState()).toMatchObject({
+      editValue: "=SalesData[@",
+      editorSelectionStart: 12,
+      editorSelectionEnd: 12,
+    });
+
+    const explicitCurrentRowResult = session.getFormulaAutocompleteResult();
+    expect(explicitCurrentRowResult?.suggestions).toContainEqual(expect.objectContaining({
+      kind: "tableColumn",
+      label: "Qty",
+      detail: "",
+      insertText: "SalesData[@Qty]",
+    }));
+    const explicitQtyIndex = explicitCurrentRowResult?.suggestions.findIndex((suggestion) =>
+      suggestion.label === "Qty"
+    ) ?? -1;
+    expect(explicitQtyIndex).toBeGreaterThanOrEqual(0);
+    expect(session.applyFormulaAutocomplete(explicitQtyIndex)).toBe(true);
+    expect(session.getState()).toMatchObject({
+      editValue: "=SalesData[@Qty]",
+      editorSelectionStart: 16,
+      editorSelectionEnd: 16,
+    });
   });
 
   it("uses structured table columns when extending formula refs over table columns", () => {

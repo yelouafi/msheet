@@ -264,6 +264,100 @@ describe("getFormulaAutocomplete", () => {
     ]);
   });
 
+  it("returns structured reference parts after an explicit table bracket", () => {
+    const result = getFormulaAutocomplete("=SalesData[", 11, {
+      tables: {
+        table_1: {
+          id: "table_1",
+          name: "SalesData",
+          sheetId: "sheet_1",
+          range: {
+            start: { row: 0, col: 0 },
+            end: { row: 2, col: 2 },
+          },
+          hasHeaders: true,
+          columns: [
+            { id: "column_1", name: "Product", index: 0 },
+            { id: "column_2", name: "Qty", index: 1 },
+          ],
+        },
+      },
+    });
+
+    expect(result).toMatchObject({
+      query: "",
+      replaceStart: 1,
+      replaceEnd: 11,
+    });
+    expect(result?.suggestions.map((suggestion) => suggestion.label)).toEqual([
+      "@ - This Row",
+      "Product",
+      "Qty",
+      "#All",
+      "#Data",
+      "#Headers",
+      "#Totals",
+    ]);
+    expect(result?.suggestions).toContainEqual(expect.objectContaining({
+      key: "structured-reference:table_1:this-row",
+      kind: "structuredReference",
+      label: "@ - This Row",
+      detail: "",
+      insertText: "SalesData[@",
+      continueAutocomplete: true,
+    }));
+    expect(result?.suggestions).toContainEqual(expect.objectContaining({
+      key: "structured-reference:table_1:data",
+      kind: "structuredReference",
+      label: "#Data",
+      insertText: "SalesData[#Data]",
+    }));
+  });
+
+  it("returns explicit current-row table column suggestions after table at-sign", () => {
+    const result = getFormulaAutocomplete("=SalesData[@", 12, {
+      tables: {
+        table_1: {
+          id: "table_1",
+          name: "SalesData",
+          sheetId: "sheet_1",
+          range: {
+            start: { row: 0, col: 0 },
+            end: { row: 2, col: 2 },
+          },
+          hasHeaders: true,
+          columns: [
+            { id: "column_1", name: "Product", index: 0 },
+            { id: "column_2", name: "Qty", index: 1 },
+            { id: "column_3", name: "Sales Amount", index: 2 },
+          ],
+        },
+      },
+    });
+
+    expect(result).toMatchObject({
+      query: "",
+      replaceStart: 1,
+      replaceEnd: 12,
+    });
+    expect(result?.suggestions.map((suggestion) => suggestion.label)).toEqual([
+      "Product",
+      "Qty",
+      "Sales Amount",
+    ]);
+    expect(result?.suggestions).toContainEqual(expect.objectContaining({
+      key: "table-column:table_1:column_2:explicitCurrentRow",
+      kind: "tableColumn",
+      label: "Qty",
+      detail: "",
+      insertText: "SalesData[@Qty]",
+    }));
+    expect(result?.suggestions).toContainEqual(expect.objectContaining({
+      label: "Sales Amount",
+      insertText: "SalesData[@[Sales Amount]]",
+    }));
+  });
+
   it("does not return current-row structured suggestions outside a table", () => {
     expect(getFormulaAutocomplete("=[@", 3, {
       currentSheetId: "sheet_1",
@@ -386,6 +480,87 @@ describe("applyFormulaAutocompleteSuggestion", () => {
     expect(applied).toEqual({
       value: "=[@Qty]",
       cursor: 7,
+    });
+  });
+
+  it("applies the table current-row structured reference step", () => {
+    const tables = {
+      table_1: {
+        id: "table_1",
+        name: "SalesData",
+        sheetId: "sheet_1",
+        range: {
+          start: { row: 0, col: 0 },
+          end: { row: 2, col: 2 },
+        },
+        hasHeaders: true,
+        columns: [
+          { id: "column_1", name: "Product", index: 0 },
+          { id: "column_2", name: "Qty", index: 1 },
+        ],
+      },
+    };
+    const result = getFormulaAutocomplete("=SalesData[", 11, { tables });
+    expect(result).not.toBeNull();
+    if (!result) {
+      throw new Error("Expected autocomplete suggestions");
+    }
+
+    const thisRowSuggestion = result.suggestions.find((suggestion) =>
+      suggestion.label === "@ - This Row"
+    );
+    expect(thisRowSuggestion).toBeTruthy();
+    const applied = applyFormulaAutocompleteSuggestion(
+      "=SalesData[",
+      thisRowSuggestion!,
+      result,
+    );
+
+    expect(applied).toEqual({
+      value: "=SalesData[@",
+      cursor: 12,
+    });
+
+    const nextResult = getFormulaAutocomplete(applied.value, applied.cursor, { tables });
+    expect(nextResult?.suggestions).toContainEqual(expect.objectContaining({
+      label: "Qty",
+      insertText: "SalesData[@Qty]",
+    }));
+  });
+
+  it("replaces explicit current-row structured refs with selected table columns", () => {
+    const result = getFormulaAutocomplete("=SalesData[@q", 13, {
+      tables: {
+        table_1: {
+          id: "table_1",
+          name: "SalesData",
+          sheetId: "sheet_1",
+          range: {
+            start: { row: 0, col: 0 },
+            end: { row: 2, col: 2 },
+          },
+          hasHeaders: true,
+          columns: [
+            { id: "column_1", name: "Product", index: 0 },
+            { id: "column_2", name: "Qty", index: 1 },
+          ],
+        },
+      },
+    });
+    expect(result).not.toBeNull();
+    if (!result) {
+      throw new Error("Expected autocomplete suggestions");
+    }
+
+    const applied = applyFormulaAutocompleteSuggestion(
+      "=SalesData[@q",
+      result.suggestions[0]!,
+      result,
+    );
+
+    expect(applied).toEqual({
+      value: "=SalesData[@Qty]",
+      cursor: 16,
     });
   });
 });

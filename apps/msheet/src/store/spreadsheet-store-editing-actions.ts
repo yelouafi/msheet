@@ -156,9 +156,20 @@ export function createSpreadsheetStoreEditingActions({
       const selectedIndex = index ?? get().formulaAutocompleteIndex;
       if (selectedIndex < 0) return false;
 
+      const result = getFormulaAutocompleteResult();
+      const suggestion = result?.suggestions[
+        Math.max(0, Math.min(result.suggestions.length - 1, selectedIndex))
+      ];
       const applied = session.applyFormulaAutocomplete(selectedIndex);
       if (!applied) return false;
-      resetFormulaAssist();
+      if (suggestion?.continueAutocomplete && session.getFormulaAutocompleteResult()) {
+        set({
+          formulaAutocompleteIndex: 0,
+          formulaSignatureOptionIndex: -1,
+        });
+      } else {
+        resetFormulaAssist();
+      }
       hideClipboardOverlay();
       return true;
     },
