@@ -78,4 +78,38 @@ describe("extractFormulaRefs", () => {
       ],
     });
   });
+
+  it("resolves structured references into highlightable refs", () => {
+    const refs = extractFormulaRefs("[@Qty]+SUM(SalesData[Amount]", {
+      resolveStructuredReference(reference) {
+        if (reference.tableName === "SalesData") {
+          return {
+            cells: cellsForRange({ row: 1, col: 2 }, { row: 3, col: 2 }),
+            sheet: "Sheet1",
+          };
+        }
+
+        return {
+          cells: cellsForRange({ row: 2, col: 1 }),
+          sheet: "Sheet1",
+        };
+      },
+    });
+
+    expect(refs).toHaveLength(2);
+    expect(refs[0]).toMatchObject({
+      label: "[@Qty]",
+      sheet: "Sheet1",
+      cells: [{ row: 2, col: 1 }],
+    });
+    expect(refs[1]).toMatchObject({
+      label: "SalesData[Amount]",
+      sheet: "Sheet1",
+      cells: [
+        { row: 1, col: 2 },
+        { row: 2, col: 2 },
+        { row: 3, col: 2 },
+      ],
+    });
+  });
 });

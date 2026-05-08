@@ -4517,6 +4517,41 @@ describe("Spreadsheet DOM interactions", () => {
     expect(top?.style.height).toBe("2px");
   });
 
+  it("renders formula reference highlights for same-row structured refs", async () => {
+    const user = userEvent.setup();
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Product");
+      store.setCellInput(0, 1, "Qty");
+      store.setCellInput(0, 2, "Amount");
+      store.setCellInput(1, 0, "Tea");
+      store.setCellInput(1, 1, "3");
+      expect(store.createTableFromReference("A1:C2", true).ok).toBe(true);
+      store.setActiveCell({ row: 1, col: 2 });
+    });
+
+    const { container } = render(<Spreadsheet />);
+    const grid = getGrid(container);
+
+    grid.focus();
+    await user.keyboard("=");
+    clickCell(container, 1, 1);
+
+    await waitFor(() => {
+      const outline = container.querySelector('[data-formula-ref-index="0"]');
+      expect(outline).toBeInstanceOf(HTMLDivElement);
+      expect(useSpreadsheetStore.getState().editValue).toBe("=[@Qty]");
+    });
+
+    const outline = container.querySelector('[data-formula-ref-index="0"]') as HTMLDivElement | null;
+
+    expect(outline?.style.left).toBe("100px");
+    expect(outline?.style.top).toBe("24px");
+    expect(outline?.style.width).toBe("100px");
+    expect(outline?.style.height).toBe("24px");
+  });
+
   it("virtualizes offscreen cells and mounts them after scrolling into view", async () => {
     resetSpreadsheetStore({ persistence: null, rows: 100, cols: 40 });
 

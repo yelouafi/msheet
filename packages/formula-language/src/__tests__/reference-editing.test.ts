@@ -9,7 +9,7 @@ import {
   replaceFormulaReferenceEdit,
   startFormulaReferenceEdit,
 } from "../reference-editing";
-import type { NamedRange } from "@msheet/core/types";
+import type { NamedRange, SpreadsheetTable } from "@msheet/core/types";
 
 describe("formula reference editing", () => {
   it("inserts a reference at the cursor and replaces partial refs", () => {
@@ -186,5 +186,92 @@ describe("formula reference editing", () => {
       "sheet-1",
       { sheets, namedRanges, editingSheetId: "sheet-1" },
     )).toBe("A1:B3");
+  });
+
+  it("builds structured labels for table current-row and column references", () => {
+    const sheets = {
+      "sheet-1": { name: "Sheet1" },
+    };
+    const tables: Record<string, SpreadsheetTable> = {
+      table_1: {
+        id: "table_1",
+        name: "SalesData",
+        sheetId: "sheet-1",
+        range: {
+          start: { row: 0, col: 0 },
+          end: { row: 2, col: 2 },
+        },
+        hasHeaders: true,
+        columns: [
+          { id: "column_1", name: "Product", index: 0 },
+          { id: "column_2", name: "Qty", index: 1 },
+          { id: "column_3", name: "Sales Amount", index: 2 },
+        ],
+      },
+    };
+
+    expect(buildFormulaReferenceLabel(
+      { row: 1, col: 1 },
+      "sheet-1",
+      {
+        sheets,
+        tables,
+        editingSheetId: "sheet-1",
+        editingCell: { row: 1, col: 2 },
+      },
+    )).toBe("[@Qty]");
+    expect(buildFormulaReferenceLabel(
+      { row: 1, col: 2 },
+      "sheet-1",
+      {
+        sheets,
+        tables,
+        editingSheetId: "sheet-1",
+        editingCell: { row: 1, col: 1 },
+      },
+    )).toBe("[@[Sales Amount]]");
+    expect(buildFormulaReferenceLabel(
+      { row: 0, col: 1 },
+      "sheet-1",
+      {
+        sheets,
+        tables,
+        editingSheetId: "sheet-1",
+        editingCell: { row: 1, col: 2 },
+      },
+    )).toBe("[Qty]");
+    expect(buildFormulaReferenceLabel(
+      { row: 0, col: 1 },
+      "sheet-1",
+      { sheets, tables, editingSheetId: "sheet-1", editingCell: { row: 5, col: 0 } },
+    )).toBe("SalesData[Qty]");
+    expect(buildFormulaReferenceLabel(
+      { row: 1, col: 1 },
+      "sheet-1",
+      { sheets, tables, editingSheetId: "sheet-1", editingCell: { row: 5, col: 0 } },
+    )).toBe("B2");
+    expect(buildFormulaRangeReferenceLabel(
+      { row: 1, col: 1 },
+      { row: 2, col: 1 },
+      "sheet-1",
+      {
+        sheets,
+        tables,
+        editingSheetId: "sheet-1",
+        editingCell: { row: 1, col: 2 },
+      },
+    )).toBe("[Qty]");
+    expect(buildFormulaRangeReferenceLabel(
+      { row: 1, col: 1 },
+      { row: 2, col: 1 },
+      "sheet-1",
+      { sheets, tables, editingSheetId: "sheet-1", editingCell: { row: 5, col: 0 } },
+    )).toBe("SalesData[Qty]");
+    expect(buildFormulaRangeReferenceLabel(
+      { row: 1, col: 1 },
+      { row: 1, col: 1 },
+      "sheet-1",
+      { sheets, tables, editingSheetId: "sheet-1", editingCell: { row: 5, col: 0 } },
+    )).toBe("B2:B2");
   });
 });

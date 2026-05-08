@@ -117,11 +117,20 @@ import {
   getMergeBounds,
   type MergeSelectionMode,
 } from "@msheet/core/merges";
-import { isSingleCellBounds, normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import {
+  isCoordInBounds,
+  isSingleCellBounds,
+  normalizeBounds,
+  type RectBounds,
+} from "@msheet/core/bounds";
+import {
+  findSpreadsheetTableByName,
   getSpreadsheetTableBounds,
   getSpreadsheetTableDataBodyBounds,
+  getSpreadsheetTableTotalRowBounds,
+  normalizeSpreadsheetTableNameKey,
 } from "@msheet/core/tables";
+import type { StructuredReferenceNode } from "@msheet/formula/ast";
 import {
   areFilterCriteriaEqual as areWorksheetFilterCriteriaEqual,
   buildDefaultFilterMenuSelection,
@@ -232,6 +241,135 @@ function formatAbsoluteRangeLabel(bounds: RectBounds): string {
   const start = formatAbsoluteCoordLabel(normalized.topLeft);
   const end = formatAbsoluteCoordLabel(normalized.bottomRight);
   return start === end ? start : `${start}:${end}`;
+}
+
+function cellsForBounds(bounds: RectBounds): CellCoord[] {
+  const cells: CellCoord[] = [];
+  for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {
+    for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
+      cells.push({ row, col });
+    }
+  }
+  return cells;
+}
+
+function findCurrentStructuredReferenceTable(
+  tables: Record<string, SpreadsheetTable>,
+  currentSheetId: string,
+  currentCell: CellCoord | undefined,
+): SpreadsheetTable | undefined {
+  if (!currentCell) return undefined;
+
+  return Object.values(tables).find((table) =>
+    table.sheetId === currentSheetId
+    && isCoordInBounds(getSpreadsheetTableBounds(table), currentCell)
+  );
+}
+
+function resolveStructuredReferenceColumnIndex(
+  table: SpreadsheetTable,
+  columnName: string,
+): number {
+  const key = normalizeSpreadsheetTableNameKey(columnName);
+  return table.columns.findIndex((column) =>
+    normalizeSpreadsheetTableNameKey(column.name) === key
+  );
+}
+
+function resolveStructuredReferenceColumnBounds(
+  table: SpreadsheetTable,
+  baseBounds: RectBounds,
+  columnNames: readonly string[],
+): RectBounds | null {
+  if (columnNames.length === 0) return baseBounds;
+
+  const indexes = columnNames.map((name) => resolveStructuredReferenceColumnIndex(table, name));
+  if (indexes.some((index) => index < 0)) return null;
+
+  const tableBounds = getSpreadsheetTableBounds(table);
+  const startCol = tableBounds.topLeft.col + Math.min(...indexes);
+  const endCol = tableBounds.topLeft.col + Math.max(...indexes);
+  if (startCol > baseBounds.bottomRight.col || endCol < baseBounds.topLeft.col) {
+    return null;
+  }
+
+  return {
+    topLeft: {
+      row: baseBounds.topLeft.row,
+      col: Math.max(startCol, baseBounds.topLeft.col),
+    },
+    bottomRight: {
+      row: baseBounds.bottomRight.row,
+      col: Math.min(endCol, baseBounds.bottomRight.col),
+    },
+  };
+}
+
+function getStructuredReferenceAreaBounds(
+  table: SpreadsheetTable,
+  reference: StructuredReferenceNode,
+  currentCell: CellCoord | undefined,
+): RectBounds | null {
+  const tableBounds = getSpreadsheetTableBounds(table);
+  const area = reference.area ?? "data";
+
+  switch (area) {
+    case "all":
+      return tableBounds;
+    case "data":
+      return getSpreadsheetTableDataBodyBounds(table);
+    case "headers":
+      return table.hasHeaders
+        ? {
+            topLeft: { ...tableBounds.topLeft },
+            bottomRight: {
+              row: tableBounds.topLeft.row,
+              col: tableBounds.bottomRight.col,
+            },
+          }
+        : null;
+    case "totals":
+      return getSpreadsheetTableTotalRowBounds(table);
+    case "thisRow": {
+      const bodyBounds = getSpreadsheetTableDataBodyBounds(table);
+      if (!currentCell || !bodyBounds || !isCoordInBounds(bodyBounds, currentCell)) {
+        return null;
+      }
+      return {
+        topLeft: {
+          row: currentCell.row,
+          col: tableBounds.topLeft.col,
+        },
+        bottomRight: {
+          row: currentCell.row,
+          col: tableBounds.bottomRight.col,
+        },
+      };
+    }
+  }
+}
+
+function resolveStructuredReferenceHighlightRef(
+  reference: StructuredReferenceNode,
+  document: SpreadsheetDocumentState,
+  currentSheetId: string,
+  currentCell: CellCoord | undefined,
+): { cells: CellCoord[]; sheet?: string } | null {
+  const table = reference.tableName
+    ? findSpreadsheetTableByName(document.tables, reference.tableName)
+    : findCurrentStructuredReferenceTable(document.tables, currentSheetId, currentCell);
+  if (!table) return null;
+
+  const areaBounds = getStructuredReferenceAreaBounds(table, reference, currentCell);
+  if (!areaBounds) return null;
+
+  const bounds = resolveStructuredReferenceColumnBounds(table, areaBounds, reference.columns);
+  if (!bounds) return null;
+
+  return {
+    cells: cellsForBounds(bounds),
+    sheet: document.sheets[table.sheetId]?.name,
+  };
 }
 
 export type {
@@ -1533,7 +1671,9 @@ export class SpreadsheetSession {
     return buildFormulaReferenceLabel(coord, refSheetId, {
       sheets: document.sheets,
       namedRanges: document.namedRanges,
+      tables: document.tables,
       editingSheetId: this.state.editingSheetId,
+      editingCell: this.state.editingCell,
     });
   }
 
@@ -1542,7 +1682,9 @@ export class SpreadsheetSession {
     return buildFormulaRangeReferenceLabel(anchor, end, refSheetId, {
       sheets: document.sheets,
       namedRanges: document.namedRanges,
+      tables: document.tables,
       editingSheetId: this.state.editingSheetId,
+      editingCell: this.state.editingCell,
     });
   }
 
@@ -1911,6 +2053,8 @@ export class SpreadsheetSession {
 
     const document = this.engine.getState();
     const options = this.getFormulaAssistOptions();
+    const currentSheetId = this.state.editingSheetId ?? this.state.activeSheetId;
+    const currentCell = this.state.editingCell ?? undefined;
     return extractFormulaRefs(formula, {
       locale: options.locale,
       decimalSeparator: options.decimalSeparator,
@@ -1932,6 +2076,14 @@ export class SpreadsheetSession {
           cells,
           sheet: sheet.name,
         };
+      },
+      resolveStructuredReference(reference) {
+        return resolveStructuredReferenceHighlightRef(
+          reference,
+          document,
+          currentSheetId,
+          currentCell,
+        );
       },
     });
   }

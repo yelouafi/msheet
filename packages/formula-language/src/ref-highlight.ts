@@ -1,5 +1,5 @@
 import type { CellCoord } from "@msheet/core/types";
-import type { ASTNode } from "@msheet/formula/ast";
+import type { ASTNode, StructuredReferenceNode } from "@msheet/formula/ast";
 import type { FormulaDialectOptions } from "@msheet/formula/dialect";
 import { tokenize } from "@msheet/formula/tokenizer";
 import { parse } from "./parser";
@@ -26,13 +26,16 @@ export interface FormulaRef {
   sheet?: string; // sheet name if cross-sheet ref, undefined for same-sheet
 }
 
-interface ResolvedDefinedNameRef {
+interface ResolvedFormulaRef {
   cells: CellCoord[];
   sheet?: string;
 }
 
 export interface FormulaRefExtractionOptions extends FormulaDialectOptions {
-  resolveDefinedName?: (name: string) => ResolvedDefinedNameRef | null | undefined;
+  resolveDefinedName?: (name: string) => ResolvedFormulaRef | null | undefined;
+  resolveStructuredReference?: (
+    reference: StructuredReferenceNode,
+  ) => ResolvedFormulaRef | null | undefined;
 }
 
 interface RawFormulaRef {
@@ -81,6 +84,22 @@ function pushDefinedNameRef(
   out.push({
     start,
     end,
+    cells: resolved.cells.map((cell) => ({ ...cell })),
+    sheet: resolved.sheet,
+  });
+}
+
+function pushStructuredReferenceRef(
+  reference: StructuredReferenceNode,
+  out: RawFormulaRef[],
+  options: FormulaRefExtractionOptions,
+): void {
+  const resolved = options.resolveStructuredReference?.(reference);
+  if (!resolved || resolved.cells.length === 0) return;
+
+  out.push({
+    start: reference.span.start,
+    end: reference.span.end,
     cells: resolved.cells.map((cell) => ({ ...cell })),
     sheet: resolved.sheet,
   });
@@ -156,6 +175,9 @@ function collectRefsFromAST(
     case "name":
       pushDefinedNameRef(node.name, node.span.start, node.span.end, out, options, scopedNames);
       break;
+    case "structuredReference":
+      pushStructuredReferenceRef(node, out, options);
+      break;
     case "arrayConstant":
       for (const row of node.rows) {
         for (const element of row) {
@@ -173,6 +195,28 @@ function collectRefsFromAST(
 }
 
 // --- Token-based extraction (fallback for incomplete formulas) ---
+
+function parseStructuredReferenceTokens(
+  structuredToken: Token,
+  tableToken?: Token,
+): StructuredReferenceNode | null {
+  try {
+    const tokens = tableToken
+      ? [tableToken, structuredToken]
+      : [structuredToken];
+    const ast = parse([
+      ...tokens,
+      {
+        type: TokenType.EOF,
+        value: "",
+        position: structuredToken.position + structuredToken.value.length,
+      },
+    ]);
+    return ast.type === "structuredReference" ? ast : null;
+  } catch {
+    return null;
+  }
+}
 
 function collectRefsFromTokens(
   tokens: Token[],
@@ -241,6 +285,21 @@ function collectRefsFromTokens(
         });
         i++;
       }
+    } else if (
+      tok.type === TokenType.Identifier
+      && tokens[i + 1]?.type === TokenType.StructuredReference
+    ) {
+      const structuredRef = parseStructuredReferenceTokens(tokens[i + 1], tok);
+      if (structuredRef) {
+        pushStructuredReferenceRef(structuredRef, out, options);
+      }
+      i += 2;
+    } else if (tok.type === TokenType.StructuredReference) {
+      const structuredRef = parseStructuredReferenceTokens(tok);
+      if (structuredRef) {
+        pushStructuredReferenceRef(structuredRef, out, options);
+      }
+      i++;
     } else if (
       tok.type === TokenType.Identifier
       && tokens[i + 1]?.type !== TokenType.LParen

@@ -1,6 +1,17 @@
+import {
+  areBoundsEqual,
+  isCoordInBounds,
+  normalizeBounds,
+  type RectBounds,
+} from "@msheet/core/bounds";
 import { coordToLabel } from "@msheet/core/cell-address";
-import type { CellCoord, NamedRange } from "@msheet/core/types";
 import { findNamedRangeForBounds } from "@msheet/core/named-ranges";
+import {
+  getSpreadsheetTableBounds,
+  getSpreadsheetTableDataBodyBounds,
+  getSpreadsheetTableFilterBounds,
+} from "@msheet/core/tables";
+import type { CellCoord, NamedRange, SpreadsheetTable } from "@msheet/core/types";
 import { getFormulaInputParts } from "./input";
 import { serializeSheetName } from "./sheet-names";
 
@@ -36,7 +47,9 @@ export interface FormulaReferenceStateEditResult extends FormulaReferenceEditRes
 export interface FormulaReferenceLabelContext {
   sheets: Record<string, { name: string }>;
   namedRanges?: Record<string, NamedRange>;
+  tables?: Record<string, SpreadsheetTable>;
   editingSheetId?: string | null;
+  editingCell?: CellCoord | null;
 }
 
 interface InsertFormulaReferenceOptions {
@@ -61,6 +74,13 @@ interface ReplaceFormulaReferenceEditOptions {
   label: string;
   state: FormulaReferenceEditState;
   current?: CellCoord;
+}
+
+interface TableColumnReference {
+  table: SpreadsheetTable;
+  columnIndex: number;
+  tableBounds: RectBounds;
+  dataBodyBounds: RectBounds | null;
 }
 
 export function isFormulaReferenceInput(value: string): boolean {
@@ -102,6 +122,184 @@ export function normalizeFormulaReferenceSelection(
   };
 }
 
+function getColumnBounds(bounds: RectBounds, col: number): RectBounds {
+  return {
+    topLeft: {
+      row: bounds.topLeft.row,
+      col,
+    },
+    bottomRight: {
+      row: bounds.bottomRight.row,
+      col,
+    },
+  };
+}
+
+function findTableColumnReference(
+  tables: Record<string, SpreadsheetTable> | undefined,
+  sheetId: string,
+  coord: CellCoord,
+): TableColumnReference | null {
+  for (const table of Object.values(tables ?? {})) {
+    if (table.sheetId !== sheetId) continue;
+
+    const tableBounds = getSpreadsheetTableBounds(table);
+    if (!isCoordInBounds(tableBounds, coord)) continue;
+
+    const columnIndex = coord.col - tableBounds.topLeft.col;
+    if (columnIndex < 0 || columnIndex >= table.columns.length) continue;
+
+    return {
+      table,
+      columnIndex,
+      tableBounds,
+      dataBodyBounds: getSpreadsheetTableDataBodyBounds(table),
+    };
+  }
+
+  return null;
+}
+
+function findEditingTableReference(
+  context: FormulaReferenceLabelContext,
+): TableColumnReference | null {
+  if (!context.editingSheetId || !context.editingCell) return null;
+  return findTableColumnReference(
+    context.tables,
+    context.editingSheetId,
+    context.editingCell,
+  );
+}
+
+function isStructuredReferenceSpecifier(value: string): boolean {
+  const specifier = value.trim().replace(/\s+/g, "").toUpperCase();
+  return (
+    specifier === "#ALL"
+    || specifier === "#DATA"
+    || specifier === "#HEADERS"
+    || specifier === "#TOTALS"
+    || specifier === "#THISROW"
+  );
+}
+
+function getStructuredReferenceColumnName(columnName: string): string | null {
+  const trimmed = columnName.trim();
+  if (
+    trimmed === ""
+    || trimmed.includes("[")
+    || trimmed.includes("]")
+    || trimmed.startsWith("@")
+    || isStructuredReferenceSpecifier(trimmed)
+  ) {
+    return null;
+  }
+
+  return trimmed;
+}
+
+function canUseSimpleCurrentRowReference(columnName: string): boolean {
+  return /^[\p{L}_][\p{L}\p{N}_.]*$/u.test(columnName);
+}
+
+function canUseExplicitTableName(tableName: string): boolean {
+  return /^[\p{L}_][\p{L}\p{N}_.]*$/u.test(tableName.trim());
+}
+
+function formatStructuredColumnReference(
+  table: SpreadsheetTable,
+  columnIndex: number,
+  editingTable: TableColumnReference | null,
+): string | null {
+  const columnName = getStructuredReferenceColumnName(table.columns[columnIndex]?.name ?? "");
+  if (!columnName) return null;
+
+  const columnRef = `[${columnName}]`;
+  if (editingTable?.table.id === table.id) return columnRef;
+  if (!canUseExplicitTableName(table.name)) return null;
+
+  return `${table.name}${columnRef}`;
+}
+
+function formatCurrentRowStructuredReference(
+  columnName: string,
+): string | null {
+  const structuredColumnName = getStructuredReferenceColumnName(columnName);
+  if (!structuredColumnName) return null;
+
+  return canUseSimpleCurrentRowReference(structuredColumnName)
+    ? `[@${structuredColumnName}]`
+    : `[@[${structuredColumnName}]]`;
+}
+
+function getStructuredSingleCellReferenceLabel(
+  coord: CellCoord,
+  refSheetId: string,
+  context: FormulaReferenceLabelContext,
+): string | null {
+  const target = findTableColumnReference(context.tables, refSheetId, coord);
+  if (!target) return null;
+
+  const editingTable = findEditingTableReference(context);
+  const editingCell = context.editingCell;
+  const isSameTable = editingTable?.table.id === target.table.id;
+  const isEditingBodyRow = editingTable?.dataBodyBounds && editingCell
+    ? isCoordInBounds(editingTable.dataBodyBounds, editingCell)
+    : false;
+  const isTargetBodyCell = target.dataBodyBounds
+    ? isCoordInBounds(target.dataBodyBounds, coord)
+    : false;
+
+  if (
+    isSameTable
+    && isEditingBodyRow
+    && isTargetBodyCell
+    && editingCell?.row === coord.row
+  ) {
+    return formatCurrentRowStructuredReference(
+      target.table.columns[target.columnIndex]?.name ?? "",
+    );
+  }
+
+  if (target.table.hasHeaders && coord.row === target.tableBounds.topLeft.row) {
+    return formatStructuredColumnReference(target.table, target.columnIndex, editingTable);
+  }
+
+  return null;
+}
+
+function getStructuredRangeReferenceLabel(
+  anchor: CellCoord,
+  end: CellCoord,
+  refSheetId: string,
+  context: FormulaReferenceLabelContext,
+): string | null {
+  const rangeBounds = normalizeBounds({ start: anchor, end });
+  if (rangeBounds.topLeft.col !== rangeBounds.bottomRight.col) return null;
+
+  const target = findTableColumnReference(context.tables, refSheetId, rangeBounds.topLeft);
+  if (!target || target.columnIndex >= target.table.columns.length) return null;
+
+  const col = target.tableBounds.topLeft.col + target.columnIndex;
+  const dataColumnBounds = target.dataBodyBounds
+    ? getColumnBounds(target.dataBodyBounds, col)
+    : null;
+  const filterColumnBounds = getColumnBounds(
+    getSpreadsheetTableFilterBounds(target.table),
+    col,
+  );
+
+  const isFullColumnRange =
+    (dataColumnBounds ? areBoundsEqual(rangeBounds, dataColumnBounds) : false)
+    || areBoundsEqual(rangeBounds, filterColumnBounds);
+  if (!isFullColumnRange) return null;
+
+  return formatStructuredColumnReference(
+    target.table,
+    target.columnIndex,
+    findEditingTableReference(context),
+  );
+}
+
 export function buildFormulaReferenceLabel(
   coord: CellCoord,
   refSheetId: string,
@@ -113,6 +311,9 @@ export function buildFormulaReferenceLabel(
     coord,
   );
   if (namedRange) return namedRange.name;
+
+  const structuredReference = getStructuredSingleCellReferenceLabel(coord, refSheetId, context);
+  if (structuredReference) return structuredReference;
 
   const label = coordToLabel(coord);
   if (context.editingSheetId && refSheetId !== context.editingSheetId) {
@@ -136,6 +337,9 @@ export function buildFormulaRangeReferenceLabel(
     end,
   );
   if (namedRange) return namedRange.name;
+
+  const structuredReference = getStructuredRangeReferenceLabel(anchor, end, refSheetId, context);
+  if (structuredReference) return structuredReference;
 
   const sheet = context.sheets[refSheetId];
   const prefix =

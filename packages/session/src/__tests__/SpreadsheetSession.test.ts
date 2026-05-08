@@ -144,6 +144,106 @@ describe("SpreadsheetSession package", () => {
     expect(cellValue(engine, session, 0, 0)).toBe(42);
   });
 
+  it("uses structured references when inserting table formula refs", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Qty");
+    engine.setCellInput(sheetId, 0, 2, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "3");
+    engine.setCellInput(sheetId, 2, 0, "Coffee");
+    engine.setCellInput(sheetId, 2, 1, "7");
+    expect(engine.createTableFromRange(
+      sheetId,
+      {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 2, col: 2 },
+      },
+      { name: "SalesData" },
+    )).not.toBeNull();
+
+    session.setActiveCell({ row: 1, col: 2 });
+    session.startEditing("=");
+    session.insertFormulaRef({ row: 1, col: 1 });
+
+    expect(session.getState().editValue).toBe("=[@Qty]");
+
+    session.finishFormulaRef();
+    session.commitEdit();
+
+    expect(engine.getCellData(sheetId, 1, 2)?.input).toBe("=[@Qty]");
+    expect(cellValue(engine, session, 1, 2)).toBe(3);
+  });
+
+  it("extracts structured table refs for formula highlighting", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Qty");
+    engine.setCellInput(sheetId, 0, 2, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "3");
+    engine.setCellInput(sheetId, 2, 0, "Coffee");
+    engine.setCellInput(sheetId, 2, 1, "7");
+    expect(engine.createTableFromRange(
+      sheetId,
+      {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 2, col: 2 },
+      },
+      { name: "SalesData" },
+    )).not.toBeNull();
+
+    session.setActiveCell({ row: 1, col: 2 });
+    session.startEditing("=[@Qty]+SUM(SalesData[Qty])");
+
+    expect(session.getFormulaRefs()).toMatchObject([
+      {
+        label: "[@Qty]",
+        cells: [{ row: 1, col: 1 }],
+      },
+      {
+        label: "SalesData[Qty]",
+        cells: [
+          { row: 1, col: 1 },
+          { row: 2, col: 1 },
+        ],
+      },
+    ]);
+  });
+
+  it("uses structured table columns when extending formula refs over table columns", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Qty");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "3");
+    engine.setCellInput(sheetId, 2, 0, "Coffee");
+    engine.setCellInput(sheetId, 2, 1, "7");
+    expect(engine.createTableFromRange(
+      sheetId,
+      {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 2, col: 1 },
+      },
+      { name: "SalesData" },
+    )).not.toBeNull();
+
+    session.setActiveCell({ row: 4, col: 0 });
+    session.startEditing("=SUM(");
+    session.insertFormulaRef({ row: 1, col: 1 });
+    expect(session.getState().editValue).toBe("=SUM(B2");
+
+    session.extendFormulaRef({ row: 2, col: 1 });
+    expect(session.getState().editValue).toBe("=SUM(SalesData[Qty]");
+
+    session.finishFormulaRef();
+    session.setEditValue(`${session.getState().editValue})`);
+    session.commitEdit();
+
+    expect(engine.getCellData(sheetId, 4, 0)?.input).toBe("=SUM(SalesData[Qty])");
+    expect(cellValue(engine, session, 4, 0)).toBe(10);
+  });
+
   it("uses arrow navigation to insert and extend formula references", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 1, 0, "10");
