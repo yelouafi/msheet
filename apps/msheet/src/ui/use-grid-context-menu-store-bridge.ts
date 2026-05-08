@@ -8,10 +8,12 @@ export function useGridContextMenuStoreBridge() {
   const canCreateFilter = useSpreadsheetStore((s) => s.canCreateRangeFilter());
   const canFilterByCellValue = useSpreadsheetStore((s) => s.canFilterBySelectedCellValue());
   const canClearFilter = useSpreadsheetStore((s) => s.canClearRangeFilters());
+  const canEditTableRows = useSpreadsheetStore((s) => s.canEditActiveTableRows());
 
   return useMemo(() => ({
     canClearFilter,
     canCreateFilter,
+    canEditTableRows,
     canFilterByCellValue,
     canInsertClipboardCells: !!clipboard && !!clipboardMode,
     canPasteSpecial: !!clipboard && !!clipboardMode,
@@ -20,6 +22,7 @@ export function useGridContextMenuStoreBridge() {
   }), [
     canClearFilter,
     canCreateFilter,
+    canEditTableRows,
     canFilterByCellValue,
     clipboard,
     clipboardMode,

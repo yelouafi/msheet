@@ -25,6 +25,9 @@ export interface GridContextMenuActions {
   onInsertRowsAbove: () => void;
   onInsertRowsBelow: () => void;
   onDeleteRows: () => void;
+  onInsertTableRowsAbove: () => void;
+  onInsertTableRowsBelow: () => void;
+  onDeleteTableRows: () => void;
   onHideColumns: () => void;
   onShowHiddenColumns: () => void;
   onInsertColumnsLeft: () => void;

@@ -417,6 +417,9 @@ export type UiMessageKey =
   | "contextMenu.insertRowsAbove"
   | "contextMenu.insertRowsBelow"
   | "contextMenu.deleteRows"
+  | "contextMenu.insertTableRowsAbove"
+  | "contextMenu.insertTableRowsBelow"
+  | "contextMenu.deleteTableRows"
   | "contextMenu.hideColumns"
   | "contextMenu.showHiddenColumns"
   | "contextMenu.insertColumnsLeft"
@@ -901,6 +904,9 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "contextMenu.insertRowsAbove": "Insert rows above",
     "contextMenu.insertRowsBelow": "Insert rows below",
     "contextMenu.deleteRows": "Delete rows",
+    "contextMenu.insertTableRowsAbove": "Insert table rows above",
+    "contextMenu.insertTableRowsBelow": "Insert table rows below",
+    "contextMenu.deleteTableRows": "Delete table rows",
     "contextMenu.hideColumns": "Hide columns",
     "contextMenu.showHiddenColumns": "Show hidden columns",
     "contextMenu.insertColumnsLeft": "Insert columns left",
@@ -1382,6 +1388,9 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "contextMenu.insertRowsAbove": "Insérer des lignes au-dessus",
     "contextMenu.insertRowsBelow": "Insérer des lignes en dessous",
     "contextMenu.deleteRows": "Supprimer les lignes",
+    "contextMenu.insertTableRowsAbove": "Insérer des lignes de tableau au-dessus",
+    "contextMenu.insertTableRowsBelow": "Insérer des lignes de tableau en dessous",
+    "contextMenu.deleteTableRows": "Supprimer les lignes de tableau",
     "contextMenu.hideColumns": "Masquer les colonnes",
     "contextMenu.showHiddenColumns": "Afficher les colonnes masquées",
     "contextMenu.insertColumnsLeft": "Insérer des colonnes à gauche",

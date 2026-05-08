@@ -563,6 +563,58 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("Total");
   });
 
+  it("edits table body rows through session history", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Status");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Open");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 2, 0, "Closed");
+    engine.setCellInput(sheetId, 2, 1, "20");
+
+    session.setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
+    const table = session.createTableFromSelection({ name: "SalesData" });
+    expect(table).not.toBeNull();
+    expect(session.setTableTotalRow(table!.id, true)).not.toBeNull();
+    expect(session.setTableColumnTotal(table!.id, 1, "sum")).not.toBeNull();
+
+    session.setActiveCell({ row: 1, col: 0 });
+    expect(session.canEditActiveTableRows()).toBe(true);
+    expect(session.insertTableRowsBelow()).toBe(true);
+
+    expect(engine.getTable(table!.id)?.range).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 4, col: 1 },
+    });
+    expect(engine.getCellData(sheetId, 2, 0)).toBeUndefined();
+    expect(engine.getCellData(sheetId, 4, 1)?.input).toBe("=SUBTOTAL(109,B2:B4)");
+    expect(session.getState().selection.ranges[0]).toEqual({
+      start: { row: 2, col: 0 },
+      end: { row: 2, col: 1 },
+    });
+
+    expect(session.deleteTableRows()).toBe(true);
+    expect(engine.getTable(table!.id)?.range).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 3, col: 1 },
+    });
+    expect(engine.getCellData(sheetId, 3, 1)?.input).toBe("=SUBTOTAL(109,B2:B3)");
+
+    session.undo();
+    expect(engine.getTable(table!.id)?.range).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 4, col: 1 },
+    });
+    expect(engine.getCellData(sheetId, 4, 1)?.input).toBe("=SUBTOTAL(109,B2:B4)");
+
+    session.undo();
+    expect(engine.getTable(table!.id)?.range).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 3, col: 1 },
+    });
+    expect(engine.getCellData(sheetId, 3, 1)?.input).toBe("=SUBTOTAL(109,B2:B3)");
+  });
+
   it("goes to references and named ranges through the session command", () => {
     const sheetId = activeSheetId(session);
     const otherSheetId = engine.addSheet();

@@ -13,9 +13,13 @@ type SpreadsheetStoreStructureActions = Pick<
   | "showHiddenRows"
   | "hideColumns"
   | "showHiddenColumns"
+  | "canEditActiveTableRows"
   | "insertRowsAbove"
   | "insertRowsBelow"
   | "deleteRows"
+  | "insertTableRowsAbove"
+  | "insertTableRowsBelow"
+  | "deleteTableRows"
   | "insertColumnsLeft"
   | "insertColumnsRight"
   | "deleteColumns"
@@ -64,6 +68,7 @@ export function createSpreadsheetStoreStructureActions(
       session.showHiddenColumns();
       hideClipboardOverlay();
     },
+    canEditActiveTableRows: () => session.canEditActiveTableRows(),
     insertRowsAbove: () => {
       session.insertRowsAbove();
       hideClipboardOverlay();
@@ -74,6 +79,18 @@ export function createSpreadsheetStoreStructureActions(
     },
     deleteRows: () => {
       session.deleteRows();
+      hideClipboardOverlay();
+    },
+    insertTableRowsAbove: () => {
+      session.insertTableRowsAbove();
+      hideClipboardOverlay();
+    },
+    insertTableRowsBelow: () => {
+      session.insertTableRowsBelow();
+      hideClipboardOverlay();
+    },
+    deleteTableRows: () => {
+      session.deleteTableRows();
       hideClipboardOverlay();
     },
     insertColumnsLeft: () => {

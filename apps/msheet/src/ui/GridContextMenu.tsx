@@ -29,6 +29,7 @@ interface GridContextMenuProps extends GridContextMenuActions {
   canInsertClipboardCells: boolean;
   canPasteSpecial: boolean;
   canStructuralEdit: boolean;
+  canEditTableRows: boolean;
   canHideRows: boolean;
   canShowHiddenRows: boolean;
   canHideColumns: boolean;
@@ -47,6 +48,7 @@ export function GridContextMenu({
   canInsertClipboardCells,
   canPasteSpecial,
   canStructuralEdit,
+  canEditTableRows,
   canHideRows,
   canShowHiddenRows,
   canHideColumns,
@@ -72,6 +74,9 @@ export function GridContextMenu({
   onInsertRowsAbove,
   onInsertRowsBelow,
   onDeleteRows,
+  onInsertTableRowsAbove,
+  onInsertTableRowsBelow,
+  onDeleteTableRows,
   onHideColumns,
   onShowHiddenColumns,
   onInsertColumnsLeft,
@@ -198,10 +203,14 @@ export function GridContextMenu({
       {visibility.showRowActions ? (
         <GridContextMenuRowStructuralSection
           canStructuralEdit={canStructuralEdit}
+          canEditTableRows={canEditTableRows}
           onClose={onClose}
           onDeleteRows={onDeleteRows}
+          onDeleteTableRows={onDeleteTableRows}
           onInsertRowsAbove={onInsertRowsAbove}
           onInsertRowsBelow={onInsertRowsBelow}
+          onInsertTableRowsAbove={onInsertTableRowsAbove}
+          onInsertTableRowsBelow={onInsertTableRowsBelow}
         />
       ) : null}
       {visibility.showRowActions && visibility.showColumnActions ? (

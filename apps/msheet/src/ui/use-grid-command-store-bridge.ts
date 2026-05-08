@@ -19,6 +19,7 @@ export function useGridCommandStoreBridge() {
       cut: () => executeCutCommand(useSpreadsheetStore.getState()),
       deleteColumns: () => useSpreadsheetStore.getState().deleteColumns(),
       deleteRows: () => useSpreadsheetStore.getState().deleteRows(),
+      deleteTableRows: () => useSpreadsheetStore.getState().deleteTableRows(),
       filterBySelectedCellValue: () => useSpreadsheetStore.getState().filterBySelectedCellValue(),
       hideColumns: () => useSpreadsheetStore.getState().hideColumns(),
       hideRows: () => useSpreadsheetStore.getState().hideRows(),
@@ -29,6 +30,8 @@ export function useGridCommandStoreBridge() {
       ),
       insertRowsAbove: () => useSpreadsheetStore.getState().insertRowsAbove(),
       insertRowsBelow: () => useSpreadsheetStore.getState().insertRowsBelow(),
+      insertTableRowsAbove: () => useSpreadsheetStore.getState().insertTableRowsAbove(),
+      insertTableRowsBelow: () => useSpreadsheetStore.getState().insertTableRowsBelow(),
       paste: () => executePasteCommand(useSpreadsheetStore.getState()),
       pasteSpecial: (mode: SpreadsheetPasteSpecialMode) => (
         useSpreadsheetStore.getState().pasteSpecial(mode)

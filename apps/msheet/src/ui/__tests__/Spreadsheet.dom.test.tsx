@@ -2222,6 +2222,64 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("edits table body rows from the cell context menu", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Product");
+      store.setCellInput(0, 1, "Qty");
+      store.setCellInput(1, 0, "Tea");
+      store.setCellInput(1, 1, "3");
+      store.setCellInput(2, 0, "Coffee");
+      store.setCellInput(2, 1, "4");
+      expect(store.createTableFromReference("A1:B3", true).ok).toBe(true);
+      const table = Object.values(useSpreadsheetStore.getState().tables)[0];
+      expect(table).toBeTruthy();
+      expect(store.setTableTotalRow(table!.id, true)).toBeTruthy();
+      expect(store.setTableColumnTotal(table!.id, 1, "sum")).toBeTruthy();
+      store.setActiveCell({ row: 1, col: 0 });
+    });
+
+    rightClickCell(container, 1, 0);
+    let menu = within(document.body).getByRole("menu", { name: "Cell actions" });
+    expect(within(menu).getByRole("menuitem", { name: "Insert table rows above" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Insert table rows below" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Delete table rows" })).toBeTruthy();
+
+    await user.click(within(menu).getByRole("menuitem", { name: "Insert table rows below" }));
+
+    await waitFor(() => {
+      const state = useSpreadsheetStore.getState();
+      const table = Object.values(state.tables)[0];
+      expect(table?.range).toEqual({
+        start: { row: 0, col: 0 },
+        end: { row: 4, col: 1 },
+      });
+      expect(state.getCellData(state.activeSheetId, 2, 0)).toBeUndefined();
+      expect(state.getCellData(state.activeSheetId, 4, 1)?.input).toBe("=SUBTOTAL(109,B2:B4)");
+      expect(state.selection.ranges[0]).toEqual({
+        start: { row: 2, col: 0 },
+        end: { row: 2, col: 1 },
+      });
+    });
+
+    rightClickCell(container, 2, 0);
+    menu = within(document.body).getByRole("menu", { name: "Cell actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Delete table rows" }));
+
+    await waitFor(() => {
+      const state = useSpreadsheetStore.getState();
+      const table = Object.values(state.tables)[0];
+      expect(table?.range).toEqual({
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 1 },
+      });
+      expect(state.getCellData(state.activeSheetId, 3, 1)?.input).toBe("=SUBTOTAL(109,B2:B3)");
+    });
+  });
+
   it("sets table total functions from the active total-row cell", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

@@ -119,6 +119,10 @@ import {
 } from "@msheet/core/merges";
 import { isSingleCellBounds, normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import {
+  getSpreadsheetTableBounds,
+  getSpreadsheetTableDataBodyBounds,
+} from "@msheet/core/tables";
+import {
   areFilterCriteriaEqual as areWorksheetFilterCriteriaEqual,
   buildDefaultFilterMenuSelection,
   buildFilterMenuCriterionFromDraft,
@@ -189,6 +193,13 @@ export type SpreadsheetCreateTableResult =
       ok: false;
       code: SpreadsheetCreateTableErrorCode;
     };
+
+interface ActiveTableBodyRowContext {
+  table: SpreadsheetTable;
+  bodyStartRow: number;
+  rowIndex: number;
+  rowCount: number;
+}
 
 const GO_TO_SPECIAL_CELL_LABELS: Record<SpreadsheetSpecialCellKind, string> = {
   blanks: "Blanks",
@@ -1228,6 +1239,70 @@ export class SpreadsheetSession {
     return table;
   }
 
+  private getActiveTableBodyRowContext(): ActiveTableBodyRowContext | null {
+    if (this.state.editingCell || this.isFormulaMode() || this.state.selection.ranges.length !== 1) {
+      return null;
+    }
+
+    const activeCell = this.state.selection.activeCell;
+    const selectionBounds = normalizeBounds(getSelectionBounds(this.state.selection));
+    const tables = Object.values(this.engine.getState().tables);
+    for (const table of tables) {
+      if (table.sheetId !== this.state.activeSheetId) continue;
+
+      const tableBounds = getSpreadsheetTableBounds(table);
+      if (
+        activeCell.row < tableBounds.topLeft.row
+        || activeCell.row > tableBounds.bottomRight.row
+        || activeCell.col < tableBounds.topLeft.col
+        || activeCell.col > tableBounds.bottomRight.col
+      ) {
+        continue;
+      }
+
+      const dataBodyBounds = getSpreadsheetTableDataBodyBounds(table);
+      if (!dataBodyBounds) continue;
+      if (
+        activeCell.row < dataBodyBounds.topLeft.row
+        || activeCell.row > dataBodyBounds.bottomRight.row
+      ) {
+        continue;
+      }
+
+      const clippedStartRow = Math.max(selectionBounds.topLeft.row, dataBodyBounds.topLeft.row);
+      const clippedEndRow = Math.min(selectionBounds.bottomRight.row, dataBodyBounds.bottomRight.row);
+      if (clippedStartRow > clippedEndRow) continue;
+
+      return {
+        table,
+        bodyStartRow: dataBodyBounds.topLeft.row,
+        rowIndex: clippedStartRow - dataBodyBounds.topLeft.row,
+        rowCount: clippedEndRow - clippedStartRow + 1,
+      };
+    }
+
+    return null;
+  }
+
+  private selectTableRows(table: SpreadsheetTable, startRow: number, rowCount: number): void {
+    const bounds = getSpreadsheetTableBounds(table);
+    const endRow = Math.max(startRow, Math.min(startRow + rowCount - 1, bounds.bottomRight.row));
+    const anchor = {
+      row: startRow,
+      col: bounds.topLeft.col,
+    };
+    const extent = {
+      row: endRow,
+      col: bounds.bottomRight.col,
+    };
+    this.setSelectionFocus(anchor, table.sheetId);
+    this.set({
+      activeSheetId: table.sheetId,
+      selection: this.buildSelectionState(anchor, extent, table.sheetId),
+      ...this.resetEditingState(table.sheetId),
+    });
+  }
+
   private getFilterActionContext(): filterActions.FilterActionContext {
     return {
       engine: this.engine,
@@ -2265,6 +2340,57 @@ export class SpreadsheetSession {
       () => this.engine.removeTable(tableIdOrName),
       (removed) => removed,
     );
+  }
+
+  canEditActiveTableRows(): boolean {
+    return this.getActiveTableBodyRowContext() !== null;
+  }
+
+  insertTableRowsAbove(): boolean {
+    const context = this.getActiveTableBodyRowContext();
+    if (!context) return false;
+
+    const table = this.withDocumentHistoryResult(
+      () => this.engine.insertTableRows(context.table.id, context.rowIndex, context.rowCount),
+      (updated) => updated !== null,
+    );
+    if (!table) return false;
+
+    this.selectTableRows(table, context.bodyStartRow + context.rowIndex, context.rowCount);
+    return true;
+  }
+
+  insertTableRowsBelow(): boolean {
+    const context = this.getActiveTableBodyRowContext();
+    if (!context) return false;
+
+    const insertIndex = context.rowIndex + context.rowCount;
+    const table = this.withDocumentHistoryResult(
+      () => this.engine.insertTableRows(context.table.id, insertIndex, context.rowCount),
+      (updated) => updated !== null,
+    );
+    if (!table) return false;
+
+    this.selectTableRows(table, context.bodyStartRow + insertIndex, context.rowCount);
+    return true;
+  }
+
+  deleteTableRows(): boolean {
+    const context = this.getActiveTableBodyRowContext();
+    if (!context) return false;
+
+    const table = this.withDocumentHistoryResult(
+      () => this.engine.deleteTableRows(context.table.id, context.rowIndex, context.rowCount),
+      (updated) => updated !== null,
+    );
+    if (!table) return false;
+
+    const nextBodyBounds = getSpreadsheetTableDataBodyBounds(table);
+    const targetRow = nextBodyBounds
+      ? Math.min(context.bodyStartRow + context.rowIndex, nextBodyBounds.bottomRight.row)
+      : getSpreadsheetTableBounds(table).topLeft.row;
+    this.selectTableRows(table, targetRow, 1);
+    return true;
   }
 
   /**

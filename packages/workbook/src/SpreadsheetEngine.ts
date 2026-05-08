@@ -88,6 +88,7 @@ import {
   findSpreadsheetTableByName,
   getSpreadsheetTableBounds,
   getSpreadsheetTableColumnDataBodyBounds,
+  getSpreadsheetTableDataBodyBounds,
   getSpreadsheetTableFilterBounds,
   getSpreadsheetTableTotalRowIndex,
   isValidSpreadsheetTableName,
@@ -95,7 +96,10 @@ import {
   normalizeSpreadsheetTableNameKey,
   type SpreadsheetTableInput,
 } from "@msheet/core/tables";
-import { applyStructuralEditToWorkbook } from "./structural";
+import {
+  applyStructuralEditToWorkbook,
+  type StructuralEdit,
+} from "./structural";
 import type { NumericBackend } from "@msheet/core/numeric";
 import { isNumericValue, numberBackend, numericToApproxNumber } from "@msheet/core/numeric";
 import type { DateOrderPreference } from "@msheet/core/temporal";
@@ -236,6 +240,19 @@ export interface WriteCellsOptions {
 
 interface DocumentMutationOptions extends WriteCellsOptions {
   dirtyFormulaRoots?: Iterable<string>;
+}
+
+interface RowStructuralTableOverride {
+  tableId: string;
+  bounds: RectBounds;
+}
+
+type RowStructuralEditKind = "insert" | "delete";
+
+interface TableBodyRowMetrics {
+  bounds: RectBounds;
+  bodyStartRow: number;
+  bodyRowCount: number;
 }
 
 function boundsToCellRange(bounds: RectBounds, sheet?: string): CellRange {
@@ -1519,6 +1536,87 @@ export class SpreadsheetEngine {
     return true;
   }
 
+  insertTableRows(
+    tableIdOrName: string,
+    startBodyRowIndex: number,
+    count: number = 1,
+  ): SpreadsheetTable | null {
+    const table = this.resolveTable(tableIdOrName);
+    const normalizedCount = this.normalizeStructuralCount(count);
+    if (!table || normalizedCount === null) return null;
+
+    const metrics = this.getTableBodyRowMetrics(table);
+    if (
+      !Number.isInteger(startBodyRowIndex)
+      || startBodyRowIndex < 0
+      || startBodyRowIndex > metrics.bodyRowCount
+    ) {
+      return null;
+    }
+
+    const nextBounds = {
+      topLeft: { ...metrics.bounds.topLeft },
+      bottomRight: {
+        row: metrics.bounds.bottomRight.row + normalizedCount,
+        col: metrics.bounds.bottomRight.col,
+      },
+    };
+    if (!this.normalizeTableBounds(nextBounds.topLeft, nextBounds.bottomRight)) return null;
+
+    const startRow = table.showTotals
+      ? Math.min(metrics.bodyStartRow + startBodyRowIndex, metrics.bounds.bottomRight.row)
+      : metrics.bodyStartRow + startBodyRowIndex;
+    const inserted = this.applyRowStructuralEdit(
+      table.sheetId,
+      startRow,
+      normalizedCount,
+      "insert",
+      { tableId: table.id, bounds: nextBounds },
+    );
+
+    return inserted ? this.getTable(table.id) ?? null : null;
+  }
+
+  deleteTableRows(
+    tableIdOrName: string,
+    startBodyRowIndex: number,
+    count: number = 1,
+  ): SpreadsheetTable | null {
+    const table = this.resolveTable(tableIdOrName);
+    const normalizedCount = this.normalizeStructuralCount(count);
+    if (!table || normalizedCount === null) return null;
+
+    const metrics = this.getTableBodyRowMetrics(table);
+    if (
+      metrics.bodyRowCount <= 0
+      || !Number.isInteger(startBodyRowIndex)
+      || startBodyRowIndex < 0
+      || startBodyRowIndex >= metrics.bodyRowCount
+    ) {
+      return null;
+    }
+
+    const actualCount = Math.min(normalizedCount, metrics.bodyRowCount - startBodyRowIndex);
+    const nextBounds = {
+      topLeft: { ...metrics.bounds.topLeft },
+      bottomRight: {
+        row: metrics.bounds.bottomRight.row - actualCount,
+        col: metrics.bounds.bottomRight.col,
+      },
+    };
+    if (!this.normalizeTableBounds(nextBounds.topLeft, nextBounds.bottomRight)) return null;
+
+    const deleted = this.applyRowStructuralEdit(
+      table.sheetId,
+      metrics.bodyStartRow + startBodyRowIndex,
+      actualCount,
+      "delete",
+      { tableId: table.id, bounds: nextBounds },
+    );
+
+    return deleted ? this.getTable(table.id) ?? null : null;
+  }
+
   getTable(tableIdOrName: string): SpreadsheetTable | undefined {
     const table = this.resolveTable(tableIdOrName);
     return table ? this.cloneTable(table) : undefined;
@@ -2241,80 +2339,16 @@ export class SpreadsheetEngine {
 
   insertRows(sheetId: string, startRow: number, count: number = 1): boolean {
     const sheet = this.state.sheets[sheetId];
-    const rowCount = this.state.config.rows;
-    const normalizedCount = Math.max(1, Math.floor(count));
-    if (!sheet || startRow < 0 || startRow >= rowCount) return false;
-
-    this.updateDocument((document) => {
-      const transformed = applyStructuralEditToWorkbook(
-        document.sheets,
-        document.namedRanges,
-        {
-          axis: "row",
-          kind: "insert",
-          start: startRow,
-          count: normalizedCount,
-          limit: rowCount,
-          targetSheetId: sheetId,
-          targetSheetName: sheet.name,
-        },
-        {
-          rows: document.config.rows,
-          cols: document.config.cols,
-          locale: this.locale,
-          numeric: this.numericBackend,
-          dateOrderPreference: this.dateOrderPreference,
-          decimalSeparator: this.decimalSeparator,
-          thousandsSeparator: this.thousandsSeparator,
-          functionLanguage: this.functionLanguage,
-          functionRegistry: this.formulaFunctionRegistry,
-        },
-      );
-      document.sheets = transformed.sheets;
-      document.namedRanges = transformed.namedRanges;
-      this.rebuildFormulaPlan(document);
-    }, { formulaPlan: "preserve" });
-
-    return true;
+    const normalizedCount = this.normalizeStructuralCount(count);
+    if (!sheet || normalizedCount === null) return false;
+    return this.applyRowStructuralEdit(sheetId, startRow, normalizedCount, "insert");
   }
 
   deleteRows(sheetId: string, startRow: number, count: number = 1): boolean {
     const sheet = this.state.sheets[sheetId];
-    const rowCount = this.state.config.rows;
-    const normalizedCount = Math.max(1, Math.floor(count));
-    if (!sheet || startRow < 0 || startRow >= rowCount) return false;
-
-    this.updateDocument((document) => {
-      const transformed = applyStructuralEditToWorkbook(
-        document.sheets,
-        document.namedRanges,
-        {
-          axis: "row",
-          kind: "delete",
-          start: startRow,
-          count: normalizedCount,
-          limit: rowCount,
-          targetSheetId: sheetId,
-          targetSheetName: sheet.name,
-        },
-        {
-          rows: document.config.rows,
-          cols: document.config.cols,
-          locale: this.locale,
-          numeric: this.numericBackend,
-          dateOrderPreference: this.dateOrderPreference,
-          decimalSeparator: this.decimalSeparator,
-          thousandsSeparator: this.thousandsSeparator,
-          functionLanguage: this.functionLanguage,
-          functionRegistry: this.formulaFunctionRegistry,
-        },
-      );
-      document.sheets = transformed.sheets;
-      document.namedRanges = transformed.namedRanges;
-      this.rebuildFormulaPlan(document);
-    }, { formulaPlan: "preserve" });
-
-    return true;
+    const normalizedCount = this.normalizeStructuralCount(count);
+    if (!sheet || normalizedCount === null) return false;
+    return this.applyRowStructuralEdit(sheetId, startRow, normalizedCount, "delete");
   }
 
   insertColumns(sheetId: string, startCol: number, count: number = 1): boolean {
@@ -2492,6 +2526,198 @@ export class SpreadsheetEngine {
     for (const fn of this.listeners) fn();
   }
 
+  private normalizeStructuralCount(count: number): number | null {
+    if (!Number.isFinite(count)) return null;
+    return Math.max(1, Math.floor(count));
+  }
+
+  private applyRowStructuralEdit(
+    sheetId: string,
+    startRow: number,
+    count: number,
+    kind: RowStructuralEditKind,
+    tableOverride?: RowStructuralTableOverride,
+  ): boolean {
+    const sheet = this.state.sheets[sheetId];
+    const rowCount = this.state.config.rows;
+    if (!sheet || startRow < 0 || startRow >= rowCount) return false;
+
+    const edit: StructuralEdit = {
+      axis: "row",
+      kind,
+      start: startRow,
+      count,
+      limit: rowCount,
+      targetSheetId: sheetId,
+      targetSheetName: sheet.name,
+    };
+    const nextTables = this.transformTablesForRowStructuralEdit(
+      this.state.tables,
+      edit,
+      tableOverride,
+    );
+    if (this.tablesOverlap(nextTables)) return false;
+
+    this.updateDocument((document) => {
+      const transformed = applyStructuralEditToWorkbook(
+        document.sheets,
+        document.namedRanges,
+        edit,
+        {
+          rows: document.config.rows,
+          cols: document.config.cols,
+          locale: this.locale,
+          numeric: this.numericBackend,
+          dateOrderPreference: this.dateOrderPreference,
+          decimalSeparator: this.decimalSeparator,
+          thousandsSeparator: this.thousandsSeparator,
+          functionLanguage: this.functionLanguage,
+          functionRegistry: this.formulaFunctionRegistry,
+        },
+      );
+      document.sheets = transformed.sheets;
+      document.namedRanges = transformed.namedRanges;
+      document.tables = this.transformTablesForRowStructuralEdit(
+        document.tables,
+        edit,
+        tableOverride,
+      );
+      for (const table of Object.values(document.tables)) {
+        if (table.sheetId === sheetId && table.showTotals) {
+          this.applyTableTotalRowCells(document, table);
+        }
+      }
+      this.rebuildFormulaPlan(document);
+    }, { formulaPlan: "preserve" });
+
+    return true;
+  }
+
+  private transformTablesForRowStructuralEdit(
+    tables: Record<string, SpreadsheetTable>,
+    edit: StructuralEdit,
+    tableOverride?: RowStructuralTableOverride,
+  ): Record<string, SpreadsheetTable> {
+    const nextTables: Record<string, SpreadsheetTable> = {};
+    for (const table of Object.values(tables)) {
+      if (table.sheetId !== edit.targetSheetId) {
+        nextTables[table.id] = this.cloneTable(table);
+        continue;
+      }
+
+      const currentBounds = getSpreadsheetTableBounds(table);
+      const overrideBounds = tableOverride?.tableId === table.id
+        ? tableOverride.bounds
+        : null;
+      const nextBounds = overrideBounds
+        ?? this.transformTableBoundsForRowStructuralEdit(currentBounds, edit);
+      const normalizedBounds = nextBounds
+        ? this.normalizeTableBounds(nextBounds.topLeft, nextBounds.bottomRight)
+        : null;
+      if (!normalizedBounds) continue;
+
+      const nextTable = this.cloneTable(table);
+      nextTable.range = boundsToCellRange(normalizedBounds, table.range.sheet);
+      if (!overrideBounds) {
+        if (table.hasHeaders) {
+          const nextHeaderRow = this.transformStructuralRowIndex(
+            currentBounds.topLeft.row,
+            edit,
+          );
+          nextTable.hasHeaders = nextHeaderRow !== null
+            && nextHeaderRow === normalizedBounds.topLeft.row;
+        }
+        if (table.showTotals) {
+          const nextTotalRow = this.transformStructuralRowIndex(
+            currentBounds.bottomRight.row,
+            edit,
+          );
+          if (nextTotalRow === null || nextTotalRow !== normalizedBounds.bottomRight.row) {
+            delete nextTable.showTotals;
+          }
+        }
+      }
+      nextTables[table.id] = nextTable;
+    }
+    return nextTables;
+  }
+
+  private transformTableBoundsForRowStructuralEdit(
+    bounds: RectBounds,
+    edit: StructuralEdit,
+  ): RectBounds | null {
+    const nextRows = this.projectStructuralRowRange(
+      bounds.topLeft.row,
+      bounds.bottomRight.row,
+      edit,
+    );
+    if (!nextRows) return null;
+
+    return {
+      topLeft: {
+        row: nextRows.start,
+        col: bounds.topLeft.col,
+      },
+      bottomRight: {
+        row: nextRows.end,
+        col: bounds.bottomRight.col,
+      },
+    };
+  }
+
+  private transformStructuralRowIndex(index: number, edit: StructuralEdit): number | null {
+    if (edit.kind === "insert") {
+      if (index < edit.start) return index;
+      const nextIndex = index + edit.count;
+      return nextIndex < edit.limit ? nextIndex : null;
+    }
+
+    const deleteEnd = edit.start + edit.count - 1;
+    if (index < edit.start) return index;
+    if (index <= deleteEnd) return null;
+    return index - edit.count;
+  }
+
+  private projectStructuralRowRange(
+    start: number,
+    end: number,
+    edit: StructuralEdit,
+  ): { start: number; end: number } | null {
+    const min = Math.min(start, end);
+    const max = Math.max(start, end);
+    const survivors: number[] = [];
+
+    for (let row = min; row <= max; row += 1) {
+      const transformed = this.transformStructuralRowIndex(row, edit);
+      if (transformed !== null) {
+        survivors.push(transformed);
+      }
+    }
+    if (survivors.length === 0) return null;
+
+    return start <= end
+      ? {
+          start: survivors[0]!,
+          end: survivors[survivors.length - 1]!,
+        }
+      : {
+          start: survivors[survivors.length - 1]!,
+          end: survivors[0]!,
+        };
+  }
+
+  private tablesOverlap(tables: Record<string, SpreadsheetTable>): boolean {
+    const tableList = Object.values(tables);
+    for (let leftIndex = 0; leftIndex < tableList.length; leftIndex += 1) {
+      for (let rightIndex = leftIndex + 1; rightIndex < tableList.length; rightIndex += 1) {
+        if (doSpreadsheetTableRangesOverlap(tableList[leftIndex]!, tableList[rightIndex]!)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   private nextSheetId(): string {
     return `sheet_${++this.sheetCounter}`;
   }
@@ -2529,6 +2755,18 @@ export class SpreadsheetEngine {
     }
 
     return bounds;
+  }
+
+  private getTableBodyRowMetrics(table: SpreadsheetTable): TableBodyRowMetrics {
+    const bounds = getSpreadsheetTableBounds(table);
+    const dataBodyBounds = getSpreadsheetTableDataBodyBounds(table);
+    const bodyStartRow = table.hasHeaders ? bounds.topLeft.row + 1 : bounds.topLeft.row;
+    const bodyEndRow = dataBodyBounds?.bottomRight.row ?? bodyStartRow - 1;
+    return {
+      bounds,
+      bodyStartRow,
+      bodyRowCount: Math.max(0, bodyEndRow - bodyStartRow + 1),
+    };
   }
 
   private getTableColumnNames(

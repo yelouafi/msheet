@@ -119,6 +119,7 @@ export interface SpreadsheetStore {
   ) => SpreadsheetTable | null;
   renameTable: (tableIdOrName: string, name: string) => boolean;
   removeTable: (tableIdOrName: string) => boolean;
+  canEditActiveTableRows: () => boolean;
   goTo: (target: string) => SpreadsheetGoToResult;
   goToSpecial: (
     kind: SpreadsheetGoToSpecialKind,
@@ -310,6 +311,9 @@ export interface SpreadsheetStore {
   insertRowsAbove: () => void;
   insertRowsBelow: () => void;
   deleteRows: () => void;
+  insertTableRowsAbove: () => void;
+  insertTableRowsBelow: () => void;
+  deleteTableRows: () => void;
   insertColumnsLeft: () => void;
   insertColumnsRight: () => void;
   deleteColumns: () => void;

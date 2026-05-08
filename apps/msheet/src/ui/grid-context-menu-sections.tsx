@@ -13,7 +13,10 @@ import {
   RowInsertBelowIcon,
   ShowIcon,
 } from "./icons";
-import { GridContextMenuButton } from "./grid-context-menu-primitives";
+import {
+  GridContextMenuButton,
+  GridContextMenuSeparator,
+} from "./grid-context-menu-primitives";
 import { useUiStrings } from "./ui-i18n";
 
 export function GridContextMenuClearSection({
@@ -217,22 +220,65 @@ export function GridContextMenuColumnVisibilitySection({
 }
 
 export function GridContextMenuRowStructuralSection({
+  canEditTableRows,
   canStructuralEdit,
   onClose,
   onDeleteRows,
+  onDeleteTableRows,
   onInsertRowsAbove,
   onInsertRowsBelow,
+  onInsertTableRowsAbove,
+  onInsertTableRowsBelow,
 }: {
+  canEditTableRows: boolean;
   canStructuralEdit: boolean;
   onClose: () => void;
   onDeleteRows: () => void;
+  onDeleteTableRows: () => void;
   onInsertRowsAbove: () => void;
   onInsertRowsBelow: () => void;
+  onInsertTableRowsAbove: () => void;
+  onInsertTableRowsBelow: () => void;
 }) {
   const { t } = useUiStrings();
 
   return (
     <>
+      {canEditTableRows ? (
+        <>
+          <GridContextMenuButton
+            icon={<RowInsertAboveIcon />}
+            testId="grid-context-menu-insert-table-rows-above"
+            onClick={() => {
+              onInsertTableRowsAbove();
+              onClose();
+            }}
+          >
+            {t("contextMenu.insertTableRowsAbove")}
+          </GridContextMenuButton>
+          <GridContextMenuButton
+            icon={<RowInsertBelowIcon />}
+            testId="grid-context-menu-insert-table-rows-below"
+            onClick={() => {
+              onInsertTableRowsBelow();
+              onClose();
+            }}
+          >
+            {t("contextMenu.insertTableRowsBelow")}
+          </GridContextMenuButton>
+          <GridContextMenuButton
+            icon={<RowDeleteIcon />}
+            testId="grid-context-menu-delete-table-rows"
+            onClick={() => {
+              onDeleteTableRows();
+              onClose();
+            }}
+          >
+            {t("contextMenu.deleteTableRows")}
+          </GridContextMenuButton>
+          <GridContextMenuSeparator />
+        </>
+      ) : null}
       <GridContextMenuButton
         icon={<RowInsertAboveIcon />}
         testId="grid-context-menu-insert-rows-above"
