@@ -603,6 +603,49 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(engine.setTableStyleOptions(table!.id, { showHeaderRow: false })).toBeNull();
   });
 
+  it("does not apply table filters or sorts while the header row is hidden", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "Status");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Pending");
+    engine.setCellInput(sheetId, 1, 1, "30");
+    engine.setCellInput(sheetId, 2, 0, "Open");
+    engine.setCellInput(sheetId, 2, 1, "10");
+    engine.setCellInput(sheetId, 3, 0, "Closed");
+    engine.setCellInput(sheetId, 3, 1, "20");
+
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 3, col: 1 },
+    }, { name: "SalesData" });
+    expect(table).not.toBeNull();
+
+    const target = { kind: "table" as const, sheetId, tableId: table!.id };
+    expect(engine.setTableStyleOptions(table!.id, { showHeaderRow: false })).toMatchObject({
+      style: {
+        showHeaderRow: false,
+        showFilterButtons: false,
+      },
+    });
+
+    expect(engine.setFilterTargetColumnCriterion(target, 0, { type: "equals", value: "Open" })).toBe(false);
+    expect(engine.applyFilterTarget(
+      target,
+      { topLeft: { row: 0, col: 0 }, bottomRight: { row: 3, col: 1 } },
+      { 0: { type: "equals", value: "Open" } },
+    )).toBe(false);
+    expect(engine.sortFilterTargetByColumn(target, 0, "asc")).toBe(false);
+    expect(engine.sortFilterTargetByColor(target, 0, "bgColor")).toBe(false);
+
+    expect(engine.getTable(table!.id)?.filter).toBeUndefined();
+    expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({});
+    expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("Pending");
+    expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("Open");
+    expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("Closed");
+  });
+
   it("resizes table metadata and preserves valid filter state", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

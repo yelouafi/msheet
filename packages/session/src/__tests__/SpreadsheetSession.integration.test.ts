@@ -644,6 +644,10 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
     expect(engine.getTable(table!.id)?.filter).toBeUndefined();
     expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({});
+    expect(session.setFilterTargetColumnCriterion(target, 0, { type: "equals", value: "Tea" })).toBe(false);
+    expect(session.sortFilterTargetByColumn(target, 0, "asc")).toBe(false);
+    expect(engine.getTable(table!.id)?.filter).toBeUndefined();
+    expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({});
   });
 
   it("edits table body rows through session history", () => {

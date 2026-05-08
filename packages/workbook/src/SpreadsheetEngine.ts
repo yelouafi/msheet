@@ -2194,6 +2194,8 @@ export class SpreadsheetEngine {
 
     const table = this.resolveTableTarget(target);
     if (!table) return false;
+    if (!this.isTableAutoFilterAvailable(table)) return false;
+
     const tableBounds = getSpreadsheetTableFilterBounds(table);
     if (!areBoundsEqual(tableBounds, normalizeBounds(bounds))) {
       return false;
@@ -2266,6 +2268,8 @@ export class SpreadsheetEngine {
 
     const table = this.resolveTableTarget(target);
     if (!table) return false;
+    if (!this.isTableAutoFilterAvailable(table)) return false;
+
     const bounds = getSpreadsheetTableFilterBounds(table);
     if (col < bounds.topLeft.col || col > bounds.bottomRight.col) {
       return false;
@@ -2508,6 +2512,7 @@ export class SpreadsheetEngine {
   ): boolean {
     const table = this.resolveTableTarget(target);
     if (!table) return false;
+    if (!this.isTableAutoFilterAvailable(table)) return false;
 
     const bounds = getSpreadsheetTableFilterBounds(table);
     const nextFilter: WorksheetFilter = {
@@ -2559,6 +2564,7 @@ export class SpreadsheetEngine {
     const table = this.resolveTableTarget(target);
     const sheet = table ? this.state.sheets[table.sheetId] : undefined;
     if (!table || !sheet) return false;
+    if (!this.isTableAutoFilterAvailable(table)) return false;
 
     const normalized = getSpreadsheetTableFilterBounds(table);
     if (!this.canSortRange(table.sheetId, sheet, normalized, sortCol)) {
@@ -2609,6 +2615,7 @@ export class SpreadsheetEngine {
     const table = this.resolveTableTarget(filterTarget);
     const sheet = table ? this.state.sheets[table.sheetId] : undefined;
     if (!table || !sheet) return false;
+    if (!this.isTableAutoFilterAvailable(table)) return false;
 
     const normalized = getSpreadsheetTableFilterBounds(table);
     if (!this.canSortRange(table.sheetId, sheet, normalized, sortCol)) {
@@ -4264,7 +4271,21 @@ export class SpreadsheetEngine {
 
   private hasActiveTableFilters(sheetId: string): boolean {
     return Object.values(this.state.tables).some((table) =>
-      table.sheetId === sheetId && !!table.filter
+      table.sheetId === sheetId
+      && !!table.filter
+      && this.isTableAutoFilterAvailable(table)
+    );
+  }
+
+  private isTableAutoFilterAvailable(table: SpreadsheetTable): boolean {
+    return normalizeSpreadsheetTableStyleOptions(undefined, table.style).showHeaderRow;
+  }
+
+  private getTableAutoFilterTables(
+    tables: Record<string, SpreadsheetTable>,
+  ): Record<string, SpreadsheetTable> {
+    return Object.fromEntries(
+      Object.entries(tables).filter(([, table]) => this.isTableAutoFilterAvailable(table)),
     );
   }
 
@@ -5168,13 +5189,17 @@ export class SpreadsheetEngine {
     sheet: Worksheet,
     tables: Record<string, SpreadsheetTable> = this.state.tables,
   ): Record<number, boolean> {
-    return evaluateWorksheetFilterRegions(sheet, getWorksheetFilterRegionsForSheet(sheet, tables));
+    return evaluateWorksheetFilterRegions(
+      sheet,
+      getWorksheetFilterRegionsForSheet(sheet, this.getTableAutoFilterTables(tables)),
+    );
   }
 
   private reapplyFiltersForDocument(document: Pick<SpreadsheetDocumentState, "sheets" | "tables">): boolean {
     let changed = false;
+    const tables = this.getTableAutoFilterTables(document.tables);
     for (const sheet of Object.values(document.sheets)) {
-      const regions = getWorksheetFilterRegionsForSheet(sheet, document.tables);
+      const regions = getWorksheetFilterRegionsForSheet(sheet, tables);
       if (regions.length === 0) continue;
 
       const nextFilteredRows = evaluateWorksheetFilterRegions(sheet, regions);
