@@ -602,6 +602,50 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
   });
 
+  it("clears table filters when hiding the header row through document history", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 2, 0, "Coffee");
+    engine.setCellInput(sheetId, 2, 1, "20");
+
+    session.setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
+    const table = session.createTableFromSelection({ name: "SalesData" });
+    expect(table).not.toBeNull();
+
+    const target = { kind: "table" as const, sheetId, tableId: table!.id };
+    expect(session.setFilterTargetColumnCriterion(target, 0, { type: "equals", value: "Tea" })).toBe(true);
+    expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({ 2: true });
+
+    expect(session.setTableStyleOptions(table!.id, {
+      showHeaderRow: false,
+      showFilterButtons: true,
+    })?.style).toMatchObject({
+      showHeaderRow: false,
+      showFilterButtons: false,
+    });
+    expect(engine.getTable(table!.id)?.filter).toBeUndefined();
+    expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({});
+
+    session.undo();
+    expect(engine.getTable(table!.id)?.style).toMatchObject({
+      showHeaderRow: true,
+      showFilterButtons: true,
+    });
+    expect(engine.getTable(table!.id)?.filter?.criteria[0]).toEqual({ type: "equals", value: "Tea" });
+    expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({ 2: true });
+
+    session.redo();
+    expect(engine.getTable(table!.id)?.style).toMatchObject({
+      showHeaderRow: false,
+      showFilterButtons: false,
+    });
+    expect(engine.getTable(table!.id)?.filter).toBeUndefined();
+    expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({});
+  });
+
   it("edits table body rows through session history", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "Status");

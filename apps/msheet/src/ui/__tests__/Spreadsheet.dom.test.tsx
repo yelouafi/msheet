@@ -2268,13 +2268,31 @@ describe("Spreadsheet DOM interactions", () => {
       store.setActiveCell({ row: 1, col: 0 });
     });
 
+    let tableId = "";
     await waitFor(() => {
+      const table = Object.values(useSpreadsheetStore.getState().tables)[0];
+      expect(table).toBeTruthy();
+      tableId = table!.id;
       expect(within(container).getByTestId("filter-header-button-0")).toBeTruthy();
     });
     const canvas = getGridCanvas(container);
     await waitFor(() => {
       expect(findLastCanvasFillRectIndex(canvas, TABLE_HEADER_FILL)).toBeGreaterThanOrEqual(0);
       expect(findLastCanvasFillRectIndex(canvas, TABLE_BANDED_ROW_FILL)).toBeGreaterThanOrEqual(0);
+    });
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      expect(store.setFilterTargetColumnCriterion(
+        { kind: "table", sheetId: store.activeSheetId, tableId },
+        0,
+        { type: "equals", value: "Tea" },
+      )).toBe(true);
+    });
+    await waitFor(() => {
+      const state = useSpreadsheetStore.getState();
+      expect(state.tables[tableId]?.filter?.criteria[0]).toEqual({ type: "equals", value: "Tea" });
+      expect(state.getActiveSheet().filteredRows).toEqual({ 2: true });
     });
 
     await user.click(within(container).getByTestId("toolbar-table-options"));
@@ -2301,7 +2319,8 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(headerRow);
 
     await waitFor(() => {
-      const table = Object.values(useSpreadsheetStore.getState().tables)[0];
+      const state = useSpreadsheetStore.getState();
+      const table = state.tables[tableId];
       expect(table?.style).toMatchObject({
         showHeaderRow: false,
         showFilterButtons: false,
@@ -2310,6 +2329,8 @@ describe("Spreadsheet DOM interactions", () => {
         firstColumn: true,
         lastColumn: true,
       });
+      expect(table?.filter).toBeUndefined();
+      expect(state.getActiveSheet().filteredRows).toEqual({});
     });
     expect(within(container).queryByTestId("filter-header-button-0")).toBeNull();
 

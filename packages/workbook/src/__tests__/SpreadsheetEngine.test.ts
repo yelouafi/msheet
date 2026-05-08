@@ -550,10 +550,12 @@ describe("SpreadsheetEngine workbook package", () => {
     engine.setCellInput(sheetId, 0, 1, "Amount");
     engine.setCellInput(sheetId, 1, 0, "Tea");
     engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 2, 0, "Coffee");
+    engine.setCellInput(sheetId, 2, 1, "20");
 
     const table = engine.createTableFromRange(sheetId, {
       topLeft: { row: 0, col: 0 },
-      bottomRight: { row: 1, col: 1 },
+      bottomRight: { row: 2, col: 1 },
     }, { name: "SalesData" });
     expect(table).not.toBeNull();
     expect(table!.style).toEqual({
@@ -565,9 +567,16 @@ describe("SpreadsheetEngine workbook package", () => {
       lastColumn: false,
     });
 
+    expect(engine.setFilterTargetColumnCriterion(
+      { kind: "table", sheetId, tableId: table!.id },
+      0,
+      { type: "equals", value: "Tea" },
+    )).toBe(true);
+    expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({ 2: true });
+
     expect(engine.setTableStyleOptions(table!.id, {
       showHeaderRow: false,
-      showFilterButtons: false,
+      showFilterButtons: true,
       bandedRows: false,
       bandedColumns: true,
       firstColumn: true,
@@ -576,7 +585,7 @@ describe("SpreadsheetEngine workbook package", () => {
       id: table!.id,
       range: {
         start: { row: 0, col: 0 },
-        end: { row: 1, col: 1 },
+        end: { row: 2, col: 1 },
       },
       style: {
         showHeaderRow: false,
@@ -588,6 +597,8 @@ describe("SpreadsheetEngine workbook package", () => {
       },
     });
     expect(engine.getTable(table!.id)?.hasHeaders).toBe(true);
+    expect(engine.getTable(table!.id)?.filter).toBeUndefined();
+    expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({});
     expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("Product");
     expect(engine.setTableStyleOptions(table!.id, { showHeaderRow: false })).toBeNull();
   });

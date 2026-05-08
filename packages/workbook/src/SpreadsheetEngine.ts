@@ -1663,8 +1663,13 @@ export class SpreadsheetEngine {
     const table = this.resolveTable(tableIdOrName);
     if (!table) return null;
 
+    const currentStyle = normalizeSpreadsheetTableStyleOptions(undefined, table.style);
     const nextStyle = normalizeSpreadsheetTableStyleOptions(options, table.style);
-    if (this.tableStyleOptionsEqual(normalizeSpreadsheetTableStyleOptions(undefined, table.style), nextStyle)) {
+    if (!nextStyle.showHeaderRow) {
+      nextStyle.showFilterButtons = false;
+    }
+    const shouldClearTableFilter = !nextStyle.showHeaderRow && !!table.filter;
+    if (this.tableStyleOptionsEqual(currentStyle, nextStyle) && !shouldClearTableFilter) {
       return null;
     }
 
@@ -1672,11 +1677,21 @@ export class SpreadsheetEngine {
       ...table,
       style: nextStyle,
     };
+    if (shouldClearTableFilter) {
+      delete nextTable.filter;
+    }
 
     this.updateDocument((document) => {
       const target = document.tables[table.id];
       if (!target) return;
       target.style = { ...nextStyle };
+      if (!nextStyle.showHeaderRow && target.filter) {
+        delete target.filter;
+        const targetSheet = document.sheets[target.sheetId];
+        if (targetSheet) {
+          targetSheet.filteredRows = this.evaluateFilterRegionsForSheet(targetSheet, document.tables);
+        }
+      }
     }, { recalc: false, reapplyFilters: false });
 
     return this.cloneTable(nextTable);
