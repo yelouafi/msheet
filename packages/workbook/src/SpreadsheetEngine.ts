@@ -63,6 +63,7 @@ import {
   createFormulaFunctionRegistry,
   FormulaFunctionRegistry,
   buildCommittedCellInput,
+  invalidateTableColumnRefsInFormula,
   isFormulaInput,
   refreshCommittedCellInput,
   renameTableColumnRefsInFormula,
@@ -265,6 +266,12 @@ interface TableBodyRowMetrics {
 interface TableColumnRename {
   oldName: string;
   newName: string;
+}
+
+interface DeletedTableColumnInvalidation {
+  tableId: string;
+  tableName: string;
+  columnNames: string[];
 }
 
 interface TableCalculatedColumnCellEdit {
@@ -2793,6 +2800,10 @@ export class SpreadsheetEngine {
       tableOverride,
     );
     if (this.tablesOverlap(nextTables)) return false;
+    const deletedColumnInvalidations = this.getDeletedTableColumnInvalidationsForColumnStructuralEdit(
+      this.state.tables,
+      edit,
+    );
 
     this.updateDocument((document) => {
       const transformed = applyStructuralEditToWorkbook(
@@ -2819,6 +2830,7 @@ export class SpreadsheetEngine {
         edit,
         tableOverride,
       );
+      this.rewriteDeletedTableColumnReferences(document, deletedColumnInvalidations);
       for (const table of Object.values(document.tables)) {
         if (table.sheetId !== sheetId) continue;
         this.ensureTableHeaderCells(document, table);
@@ -3226,6 +3238,41 @@ export class SpreadsheetEngine {
     return `column_${index}`;
   }
 
+  private getDeletedTableColumnInvalidationsForColumnStructuralEdit(
+    tables: Record<string, SpreadsheetTable>,
+    edit: StructuralEdit,
+  ): DeletedTableColumnInvalidation[] {
+    if (edit.kind !== "delete") return [];
+
+    const deleteStart = edit.start;
+    const deleteEnd = edit.start + edit.count - 1;
+    const invalidations: DeletedTableColumnInvalidation[] = [];
+
+    for (const table of Object.values(tables)) {
+      if (table.sheetId !== edit.targetSheetId) continue;
+
+      const bounds = getSpreadsheetTableBounds(table);
+      const startCol = Math.max(bounds.topLeft.col, deleteStart);
+      const endCol = Math.min(bounds.bottomRight.col, deleteEnd);
+      if (startCol > endCol) continue;
+
+      const names = new Set<string>();
+      for (let col = startCol; col <= endCol; col += 1) {
+        const columnName = table.columns[col - bounds.topLeft.col]?.name;
+        if (columnName) names.add(columnName);
+      }
+      if (names.size === 0) continue;
+
+      invalidations.push({
+        tableId: table.id,
+        tableName: table.name,
+        columnNames: [...names],
+      });
+    }
+
+    return invalidations;
+  }
+
   private tablesOverlap(tables: Record<string, SpreadsheetTable>): boolean {
     const tableList = Object.values(tables);
     for (let leftIndex = 0; leftIndex < tableList.length; leftIndex += 1) {
@@ -3388,6 +3435,82 @@ export class SpreadsheetEngine {
             tableName: table.name,
             oldColumnName: rename.oldName,
             newColumnName: rename.newName,
+            includeImplicit,
+          });
+        }
+
+        if (nextInput === cell.input) continue;
+
+        cell.input = nextInput;
+        parseInput(
+          cell,
+          this.numericBackend,
+          this.locale,
+          this.dateOrderPreference,
+          this.decimalSeparator,
+          this.thousandsSeparator,
+          this.functionLanguage,
+          "canonical",
+          this.formulaFunctionRegistry,
+        );
+      }
+    }
+  }
+
+  private rewriteDeletedTableColumnReferences(
+    document: SpreadsheetDocumentState,
+    invalidations: readonly DeletedTableColumnInvalidation[],
+  ): void {
+    if (invalidations.length === 0) return;
+
+    for (const table of Object.values(document.tables)) {
+      for (const column of table.columns) {
+        if (column.calculatedFormula) {
+          let nextFormula = column.calculatedFormula;
+          for (const invalidation of invalidations) {
+            nextFormula = invalidateTableColumnRefsInFormula(nextFormula, {
+              tableName: invalidation.tableName,
+              columnNames: invalidation.columnNames,
+              includeImplicit: table.id === invalidation.tableId,
+            });
+          }
+          column.calculatedFormula = nextFormula;
+        }
+
+        if (column.total?.customFormula) {
+          let nextFormula = column.total.customFormula;
+          for (const invalidation of invalidations) {
+            nextFormula = invalidateTableColumnRefsInFormula(nextFormula, {
+              tableName: invalidation.tableName,
+              columnNames: invalidation.columnNames,
+              includeImplicit: table.id === invalidation.tableId,
+            });
+          }
+          column.total = {
+            ...column.total,
+            customFormula: nextFormula,
+          };
+        }
+      }
+    }
+
+    for (const worksheet of Object.values(document.sheets)) {
+      for (const [key, cell] of Object.entries(worksheet.cells)) {
+        if (!isFormulaInput(cell.input)) continue;
+
+        const coord = parseCellCoordKey(key);
+        let nextInput = cell.input;
+        for (const invalidation of invalidations) {
+          const table = document.tables[invalidation.tableId];
+          const includeImplicit = (
+            !!table
+            && worksheet.id === table.sheetId
+            && coord !== null
+            && boundsContainCoord(getSpreadsheetTableBounds(table), coord)
+          );
+          nextInput = invalidateTableColumnRefsInFormula(nextInput, {
+            tableName: invalidation.tableName,
+            columnNames: invalidation.columnNames,
             includeImplicit,
           });
         }

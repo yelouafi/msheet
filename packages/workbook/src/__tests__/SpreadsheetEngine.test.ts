@@ -88,6 +88,16 @@ function cellValue(
   return unwrapCellValue(engine.getCellData(sheetId, row, col)?.value ?? null);
 }
 
+function cellErrorType(
+  engine: SpreadsheetEngine,
+  sheetId: string,
+  row: number,
+  col: number,
+) {
+  const value = materializeFormulaResult(engine.getCellData(sheetId, row, col)?.value ?? null);
+  return isError(value) ? value.type : null;
+}
+
 describe("SpreadsheetEngine workbook package", () => {
   it("recalculates dependent formulas when source cells change", () => {
     const engine = createWorkbook();
@@ -991,6 +1001,57 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(engine.getCellData(sheetId, 3, 2)?.input).toBe("=SUBTOTAL(109,[Price])");
     expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true });
     expect(engine.deleteTableColumns(table!.id, 0, 2)).toBeNull();
+  });
+
+  it("turns structured references to deleted table columns into explicit ref errors", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Qty");
+    engine.setCellInput(sheetId, 0, 2, "Price");
+    engine.setCellInput(sheetId, 0, 3, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "2");
+    engine.setCellInput(sheetId, 1, 2, "5");
+    engine.setCellInput(sheetId, 2, 0, "Coffee");
+    engine.setCellInput(sheetId, 2, 1, "3");
+    engine.setCellInput(sheetId, 2, 2, "7");
+
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 2, col: 3 },
+    }, { name: "SalesData" });
+    expect(table).not.toBeNull();
+
+    engine.setCellInput(sheetId, 1, 3, "=[@Qty]*[@Price]");
+    engine.setCellInput(sheetId, 0, 7, "=SUM(SalesData[Qty])");
+    engine.setCellInput(sheetId, 1, 7, "=SalesData[[#Headers],[Qty]]");
+    engine.setCellInput(sheetId, 2, 7, "=SUM(SalesData[Price])");
+    expect(cellValue(engine, sheetId, 0, 7)).toBe(5);
+    expect(cellValue(engine, sheetId, 2, 7)).toBe(12);
+
+    expect(engine.deleteTableColumns(table!.id, 1)).not.toBeNull();
+
+    expect(engine.getTable(table!.id)?.columns.map((column) => column.name)).toEqual([
+      "Product",
+      "Price",
+      "Amount",
+    ]);
+    expect(engine.getTable(table!.id)?.columns[2]?.calculatedFormula).toBe("=#REF!*[@Price]");
+    expect(engine.getCellData(sheetId, 1, 2)?.input).toBe("=#REF!*[@Price]");
+    expect(cellErrorType(engine, sheetId, 1, 2)).toBe(ErrorType.REF);
+
+    expect(engine.getCellData(sheetId, 0, 6)?.input).toBe("=SUM(#REF!)");
+    expect(engine.getCellData(sheetId, 1, 6)?.input).toBe("=#REF!");
+    expect(engine.getCellData(sheetId, 2, 6)?.input).toBe("=SUM(SalesData[Price])");
+    expect(cellErrorType(engine, sheetId, 0, 6)).toBe(ErrorType.REF);
+    expect(cellErrorType(engine, sheetId, 1, 6)).toBe(ErrorType.REF);
+    expect(cellValue(engine, sheetId, 2, 6)).toBe(12);
+
+    engine.setCellInput(sheetId, 0, 1, "Qty");
+    expect(engine.getCellData(sheetId, 0, 6)?.input).toBe("=SUM(#REF!)");
+    expect(cellErrorType(engine, sheetId, 0, 6)).toBe(ErrorType.REF);
   });
 
   it("rejects invalid and overlapping table resize ranges", () => {
