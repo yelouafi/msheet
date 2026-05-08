@@ -2214,6 +2214,44 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("fills calculated table columns from formula bar edits", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Product");
+      store.setCellInput(0, 1, "Qty");
+      store.setCellInput(0, 2, "Price");
+      store.setCellInput(0, 3, "Amount");
+      store.setCellInput(1, 0, "Tea");
+      store.setCellInput(1, 1, "2");
+      store.setCellInput(1, 2, "5");
+      store.setCellInput(2, 0, "Coffee");
+      store.setCellInput(2, 1, "3");
+      store.setCellInput(2, 2, "7");
+      expect(store.createTableFromReference("A1:D3", true).ok).toBe(true);
+      store.setActiveCell({ row: 1, col: 3 });
+    });
+
+    const formulaBarInput = getFormulaBarInput(container);
+    await user.click(formulaBarInput);
+    fireEvent.change(formulaBarInput, {
+      target: { value: "=[@Qty]*[@Price]" },
+    });
+    fireEvent.keyDown(formulaBarInput, { key: "Enter", code: "Enter" });
+
+    await waitFor(() => {
+      const state = useSpreadsheetStore.getState();
+      const table = Object.values(state.tables)[0];
+      expect(table?.columns[3]?.calculatedFormula).toBe("=[@Qty]*[@Price]");
+      expect(state.getCellData(state.activeSheetId, 1, 3)?.input).toBe("=[@Qty]*[@Price]");
+      expect(state.getCellData(state.activeSheetId, 2, 3)?.input).toBe("=[@Qty]*[@Price]");
+      expect(unwrapCellValue(state.getCellData(state.activeSheetId, 1, 3)?.value ?? null)).toBe(10);
+      expect(unwrapCellValue(state.getCellData(state.activeSheetId, 2, 3)?.value ?? null)).toBe(21);
+    });
+  });
+
   it("edits table body rows from the cell context menu", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

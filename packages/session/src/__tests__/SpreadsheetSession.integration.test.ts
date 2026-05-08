@@ -615,6 +615,72 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getCellData(sheetId, 3, 1)?.input).toBe("=SUBTOTAL(109,[Amount])");
   });
 
+  it("commits table calculated columns and overrides through session history", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Qty");
+    engine.setCellInput(sheetId, 0, 2, "Price");
+    engine.setCellInput(sheetId, 0, 3, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "2");
+    engine.setCellInput(sheetId, 1, 2, "5");
+    engine.setCellInput(sheetId, 2, 0, "Coffee");
+    engine.setCellInput(sheetId, 2, 1, "3");
+    engine.setCellInput(sheetId, 2, 2, "7");
+
+    session.setSelection({ row: 0, col: 0 }, { row: 2, col: 3 });
+    const table = session.createTableFromSelection({ name: "SalesData" });
+    expect(table).not.toBeNull();
+
+    session.setActiveCell({ row: 1, col: 3 });
+    session.startEditing("=[@Qty]*[@Price]");
+    session.commitEdit();
+
+    expect(engine.getTable(table!.id)?.columns[3]?.calculatedFormula).toBe("=[@Qty]*[@Price]");
+    expect(engine.getCellData(sheetId, 1, 3)?.input).toBe("=[@Qty]*[@Price]");
+    expect(engine.getCellData(sheetId, 2, 3)?.input).toBe("=[@Qty]*[@Price]");
+    expect(cellValue(engine, session, 1, 3)).toBe(10);
+    expect(cellValue(engine, session, 2, 3)).toBe(21);
+
+    session.undo();
+    expect(engine.getTable(table!.id)?.columns[3]?.calculatedFormula).toBeUndefined();
+    expect(engine.getCellData(sheetId, 1, 3)).toBeUndefined();
+    expect(engine.getCellData(sheetId, 2, 3)).toBeUndefined();
+
+    session.redo();
+    expect(engine.getTable(table!.id)?.columns[3]?.calculatedFormula).toBe("=[@Qty]*[@Price]");
+    expect(engine.getCellData(sheetId, 1, 3)?.input).toBe("=[@Qty]*[@Price]");
+    expect(engine.getCellData(sheetId, 2, 3)?.input).toBe("=[@Qty]*[@Price]");
+
+    session.setSelection({ row: 2, col: 3 }, { row: 2, col: 3 });
+    session.clearSelection();
+    expect(engine.getTable(table!.id)?.columns[3]?.calculatedFormulaOverrides).toEqual({
+      2: true,
+    });
+    expect(engine.getCellData(sheetId, 2, 3)?.input).toBe("");
+
+    session.undo();
+    expect(engine.getTable(table!.id)?.columns[3]?.calculatedFormulaOverrides).toBeUndefined();
+    expect(engine.getCellData(sheetId, 2, 3)?.input).toBe("=[@Qty]*[@Price]");
+
+    session.redo();
+    expect(engine.getTable(table!.id)?.columns[3]?.calculatedFormulaOverrides).toEqual({
+      2: true,
+    });
+
+    session.setActiveCell({ row: 1, col: 0 });
+    expect(session.insertTableRowsBelow()).toBe(true);
+    engine.setCellInput(sheetId, 2, 1, "4");
+    engine.setCellInput(sheetId, 2, 2, "6");
+
+    expect(engine.getCellData(sheetId, 2, 3)?.input).toBe("=[@Qty]*[@Price]");
+    expect(engine.getCellData(sheetId, 3, 3)?.input).toBe("");
+    expect(engine.getTable(table!.id)?.columns[3]?.calculatedFormulaOverrides).toEqual({
+      3: true,
+    });
+    expect(cellValue(engine, session, 2, 3)).toBe(24);
+  });
+
   it("goes to references and named ranges through the session command", () => {
     const sheetId = activeSheetId(session);
     const otherSheetId = engine.addSheet();
