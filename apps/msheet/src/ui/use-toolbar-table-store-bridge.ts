@@ -8,6 +8,7 @@ type SpreadsheetStoreState = ReturnType<typeof useSpreadsheetStore.getState>;
 export interface ToolbarTableStoreBridge {
   activeTable: SpreadsheetTable | null;
   removeTable: SpreadsheetStoreState["removeTable"];
+  removeTableDuplicates: SpreadsheetStoreState["removeTableDuplicates"];
   renameTable: SpreadsheetStoreState["renameTable"];
   setTableTotalRow: SpreadsheetStoreState["setTableTotalRow"];
   setTableStyleOptions: SpreadsheetStoreState["setTableStyleOptions"];
@@ -19,6 +20,7 @@ export function useToolbarTableStoreBridge(): ToolbarTableStoreBridge {
   const editingCell = useSpreadsheetStore((state) => state.editingCell);
   const allTables = useSpreadsheetStore((state) => state.tables);
   const removeTable = useSpreadsheetStore((state) => state.removeTable);
+  const removeTableDuplicates = useSpreadsheetStore((state) => state.removeTableDuplicates);
   const renameTable = useSpreadsheetStore((state) => state.renameTable);
   const setTableTotalRow = useSpreadsheetStore((state) => state.setTableTotalRow);
   const setTableStyleOptions = useSpreadsheetStore((state) => state.setTableStyleOptions);
@@ -35,6 +37,7 @@ export function useToolbarTableStoreBridge(): ToolbarTableStoreBridge {
   return {
     activeTable,
     removeTable,
+    removeTableDuplicates,
     renameTable,
     setTableTotalRow,
     setTableStyleOptions,

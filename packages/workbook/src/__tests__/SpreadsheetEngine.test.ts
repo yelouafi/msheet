@@ -1161,6 +1161,70 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(cellValue(engine, sheetId, 4, 1)).toBe(40);
   });
 
+  it("removes duplicate table rows using selected columns without moving outside cells", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Qty");
+    engine.setCellInput(sheetId, 0, 2, "Price");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "2");
+    engine.setCellInput(sheetId, 1, 2, "5");
+    engine.setCellInput(sheetId, 2, 0, "Coffee");
+    engine.setCellInput(sheetId, 2, 1, "3");
+    engine.setCellInput(sheetId, 2, 2, "7");
+    engine.setCellInput(sheetId, 3, 0, "tea");
+    engine.setCellInput(sheetId, 3, 1, "2");
+    engine.setCellInput(sheetId, 3, 2, "9");
+    engine.setCellInput(sheetId, 3, 4, "outside");
+    engine.setCellInput(sheetId, 4, 0, "Mint");
+    engine.setCellInput(sheetId, 4, 1, "4");
+    engine.setCellInput(sheetId, 4, 2, "11");
+
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 4, col: 2 },
+    }, { name: "SalesData" });
+    expect(table).not.toBeNull();
+    expect(engine.setTableTotalRow(table!.id, true)).not.toBeNull();
+    expect(engine.setTableColumnTotal(table!.id, 2, "sum")).not.toBeNull();
+    expect(engine.setFilterTargetColumnCriterion(
+      { kind: "table", sheetId, tableId: table!.id },
+      1,
+      { type: "greaterThanOrEqual", value: 3 },
+    )).toBe(true);
+
+    const result = engine.removeTableDuplicates(table!.id, [0, 1]);
+    expect(result).toMatchObject({
+      removedRowCount: 1,
+      uniqueRowCount: 3,
+      table: {
+        range: {
+          start: { row: 0, col: 0 },
+          end: { row: 4, col: 2 },
+        },
+        showTotals: true,
+      },
+    });
+
+    expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("Tea");
+    expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("Coffee");
+    expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("Mint");
+    expect(engine.getCellData(sheetId, 3, 2)?.input).toBe("11");
+    expect(engine.getCellData(sheetId, 3, 4)?.input).toBe("outside");
+    expect(engine.getCellData(sheetId, 4, 0)?.input).toBe("Total");
+    expect(engine.getCellData(sheetId, 4, 2)?.input).toBe("=SUBTOTAL(109,[Price])");
+    expect(engine.getCellData(sheetId, 5, 0)).toBeUndefined();
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 1: true });
+    expect(cellValue(engine, sheetId, 4, 2)).toBe(18);
+
+    expect(engine.removeTableDuplicates(table!.id, [0, 1])).toMatchObject({
+      removedRowCount: 0,
+      uniqueRowCount: 3,
+    });
+  });
+
   it("inserts and deletes table columns while keeping metadata aligned", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

@@ -235,6 +235,12 @@ export interface CreateSpreadsheetTableOptions {
   hasHeaders?: boolean;
 }
 
+export interface SpreadsheetTableRemoveDuplicatesResult {
+  table: SpreadsheetTable;
+  removedRowCount: number;
+  uniqueRowCount: number;
+}
+
 export type Listener = () => void;
 
 export interface WriteCellsOptions {
@@ -1849,6 +1855,74 @@ export class SpreadsheetEngine {
     return deleted ? this.getTable(table.id) ?? null : null;
   }
 
+  removeTableDuplicates(
+    tableIdOrName: string,
+    columnIndexes: readonly number[],
+  ): SpreadsheetTableRemoveDuplicatesResult | null {
+    const table = this.resolveTable(tableIdOrName);
+    if (!table) return null;
+
+    const sheet = this.state.sheets[table.sheetId];
+    if (!sheet) return null;
+
+    const metrics = this.getTableBodyRowMetrics(table);
+    const duplicateColumnIndexes = this.normalizeTableDuplicateColumnIndexes(table, columnIndexes);
+    if (duplicateColumnIndexes.length === 0) return null;
+
+    if (metrics.bodyRowCount <= 0) {
+      return {
+        table: this.cloneTable(table),
+        removedRowCount: 0,
+        uniqueRowCount: 0,
+      };
+    }
+
+    const bodyBounds = getSpreadsheetTableDataBodyBounds(table);
+    if (
+      !bodyBounds
+      || this.hasMergeInRange(table.sheetId, bodyBounds)
+      || this.hasSpillInRange(sheet, bodyBounds)
+    ) {
+      return null;
+    }
+
+    const rowPlan = this.getTableRemoveDuplicatesRowPlan(sheet, table, duplicateColumnIndexes);
+    if (rowPlan.duplicateRows.length === 0) {
+      return {
+        table: this.cloneTable(table),
+        removedRowCount: 0,
+        uniqueRowCount: rowPlan.keepRows.length,
+      };
+    }
+
+    const nextBounds = {
+      topLeft: { ...metrics.bounds.topLeft },
+      bottomRight: {
+        row: metrics.bounds.bottomRight.row - rowPlan.duplicateRows.length,
+        col: metrics.bounds.bottomRight.col,
+      },
+    };
+    const normalizedBounds = this.normalizeTableBounds(nextBounds.topLeft, nextBounds.bottomRight);
+    if (!normalizedBounds) return null;
+
+    this.updateDocument((document) => {
+      const target = document.tables[table.id];
+      const targetSheet = document.sheets[table.sheetId];
+      if (!target || !targetSheet) return;
+
+      this.applyTableRemoveDuplicatesRows(document, target, rowPlan.keepRows, normalizedBounds);
+    }, { formulaPlan: "rebuild" });
+
+    const updatedTable = this.getTable(table.id);
+    return updatedTable
+      ? {
+          table: updatedTable,
+          removedRowCount: rowPlan.duplicateRows.length,
+          uniqueRowCount: rowPlan.keepRows.length,
+        }
+      : null;
+  }
+
   insertTableColumns(
     tableIdOrName: string,
     startColumnIndex: number,
@@ -3415,6 +3489,148 @@ export class SpreadsheetEngine {
       bodyStartRow,
       bodyRowCount: Math.max(0, bodyEndRow - bodyStartRow + 1),
     };
+  }
+
+  private normalizeTableDuplicateColumnIndexes(
+    table: SpreadsheetTable,
+    columnIndexes: readonly number[],
+  ): number[] {
+    const columnCount = table.columns.length;
+    return [...new Set(columnIndexes)]
+      .filter((index) => Number.isInteger(index) && index >= 0 && index < columnCount)
+      .sort((left, right) => left - right);
+  }
+
+  private getTableRemoveDuplicatesRowPlan(
+    sheet: Worksheet,
+    table: SpreadsheetTable,
+    columnIndexes: readonly number[],
+  ): { duplicateRows: number[]; keepRows: number[] } {
+    const metrics = this.getTableBodyRowMetrics(table);
+    const seen = new Set<string>();
+    const duplicateRows: number[] = [];
+    const keepRows: number[] = [];
+
+    for (let offset = 0; offset < metrics.bodyRowCount; offset += 1) {
+      const row = metrics.bodyStartRow + offset;
+      const key = this.getTableRemoveDuplicatesRowKey(sheet, table, row, columnIndexes);
+      if (seen.has(key)) {
+        duplicateRows.push(row);
+      } else {
+        seen.add(key);
+        keepRows.push(row);
+      }
+    }
+
+    return { duplicateRows, keepRows };
+  }
+
+  private getTableRemoveDuplicatesRowKey(
+    sheet: Worksheet,
+    table: SpreadsheetTable,
+    row: number,
+    columnIndexes: readonly number[],
+  ): string {
+    const bounds = getSpreadsheetTableBounds(table);
+    return JSON.stringify(columnIndexes.map((columnIndex) => {
+      const col = bounds.topLeft.col + columnIndex;
+      return this.getRemoveDuplicatesValueKey(sheet.cells[cellKey(row, col)]?.value ?? null);
+    }));
+  }
+
+  private getRemoveDuplicatesValueKey(value: CellValue): string {
+    if (value === null || value === "") return "blank:";
+    if (typeof value === "boolean") return `boolean:${value}`;
+    if (typeof value === "string") return `text:${value.toLocaleLowerCase(this.locale)}`;
+    if (typeof value === "number") return `number:${value}`;
+    if (isNumericValue(value)) return `number:${this.numericBackend.toCanonicalString(value)}`;
+    if (isError(value)) return `error:${value.type}`;
+    return `text:${String(value).toLocaleLowerCase(this.locale)}`;
+  }
+
+  private applyTableRemoveDuplicatesRows(
+    document: SpreadsheetDocumentState,
+    table: SpreadsheetTable,
+    keepRows: readonly number[],
+    nextBounds: RectBounds,
+  ): void {
+    const sheet = document.sheets[table.sheetId];
+    if (!sheet) return;
+
+    const currentBounds = getSpreadsheetTableBounds(table);
+    const metrics = this.getTableBodyRowMetrics(table);
+    const rowSnapshots = new Map<number, Map<number, CellData | undefined>>();
+    for (const sourceRow of keepRows) {
+      const snapshot = new Map<number, CellData | undefined>();
+      for (let col = currentBounds.topLeft.col; col <= currentBounds.bottomRight.col; col += 1) {
+        const cell = sheet.cells[cellKey(sourceRow, col)];
+        snapshot.set(col, cell ? this.cloneSortedCell(cell) : undefined);
+      }
+      rowSnapshots.set(sourceRow, snapshot);
+    }
+
+    table.columns = table.columns.map((column, columnIndex) => {
+      const nextColumn = { ...column };
+      delete nextColumn.calculatedFormulaOverrides;
+      const overrides = this.projectRemoveDuplicatesCalculatedFormulaOverrides(
+        column.calculatedFormulaOverrides,
+        keepRows,
+        metrics.bodyStartRow,
+      );
+      if (overrides) {
+        nextColumn.calculatedFormulaOverrides = overrides;
+      }
+      nextColumn.index = columnIndex;
+      return nextColumn;
+    });
+
+    for (let offset = 0; offset < keepRows.length; offset += 1) {
+      const sourceRow = keepRows[offset]!;
+      const destinationRow = metrics.bodyStartRow + offset;
+      const snapshot = rowSnapshots.get(sourceRow);
+      if (!snapshot) continue;
+
+      for (let col = currentBounds.topLeft.col; col <= currentBounds.bottomRight.col; col += 1) {
+        const key = cellKey(destinationRow, col);
+        const sourceCell = snapshot.get(col);
+        if (!sourceCell) {
+          delete sheet.cells[key];
+          continue;
+        }
+
+        sheet.cells[key] = this.prepareSortedCell(sourceCell, sourceRow, destinationRow);
+      }
+    }
+
+    for (let row = metrics.bodyStartRow + keepRows.length; row <= currentBounds.bottomRight.row; row += 1) {
+      for (let col = currentBounds.topLeft.col; col <= currentBounds.bottomRight.col; col += 1) {
+        delete sheet.cells[cellKey(row, col)];
+      }
+    }
+
+    table.range = boundsToCellRange(nextBounds, table.range.sheet);
+    this.applyTableCalculatedColumnCells(document, table);
+    if (table.showTotals) {
+      this.applyTableTotalRowCells(document, table);
+    }
+  }
+
+  private projectRemoveDuplicatesCalculatedFormulaOverrides(
+    overrides: SpreadsheetTableColumn["calculatedFormulaOverrides"],
+    keepRows: readonly number[],
+    bodyStartRow: number,
+  ): SpreadsheetTableColumn["calculatedFormulaOverrides"] {
+    if (!overrides) return undefined;
+
+    const nextOverrides: Record<number, true> = {};
+    for (let offset = 0; offset < keepRows.length; offset += 1) {
+      const sourceRow = keepRows[offset]!;
+      if (overrides[sourceRow]) {
+        nextOverrides[bodyStartRow + offset] = true;
+      }
+    }
+
+    return Object.keys(nextOverrides).length > 0 ? nextOverrides : undefined;
   }
 
   private getTableColumnNames(

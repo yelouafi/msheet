@@ -6,6 +6,7 @@ export type {
   Listener,
   NamedRangeInput,
   SpreadsheetTableInput,
+  SpreadsheetTableRemoveDuplicatesResult,
   CreateSpreadsheetTableOptions,
   CellWrite,
   ColumnWidthWrite,

@@ -201,6 +201,14 @@ export type UiMessageKey =
   | "toolbar.renameTable"
   | "toolbar.invalidTableName"
   | "toolbar.convertTableToRange"
+  | "toolbar.removeDuplicates"
+  | "toolbar.removeDuplicates.dialogLabel"
+  | "toolbar.removeDuplicates.title"
+  | "toolbar.removeDuplicates.columns"
+  | "toolbar.removeDuplicates.selectAll"
+  | "toolbar.removeDuplicates.unselectAll"
+  | "toolbar.removeDuplicates.ok"
+  | "toolbar.removeDuplicates.cancel"
   | "toolbar.tableStyleOptions"
   | "toolbar.tableHeaderRow"
   | "toolbar.tableTotalRow"
@@ -697,6 +705,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.renameTable": "Rename table",
     "toolbar.invalidTableName": "Enter a unique table name.",
     "toolbar.convertTableToRange": "Convert to range",
+    "toolbar.removeDuplicates": "Remove duplicates...",
+    "toolbar.removeDuplicates.dialogLabel": "Remove Duplicates",
+    "toolbar.removeDuplicates.title": "Remove Duplicates",
+    "toolbar.removeDuplicates.columns": "Columns",
+    "toolbar.removeDuplicates.selectAll": "Select All",
+    "toolbar.removeDuplicates.unselectAll": "Unselect All",
+    "toolbar.removeDuplicates.ok": "OK",
+    "toolbar.removeDuplicates.cancel": "Cancel",
     "toolbar.tableStyleOptions": "Style options",
     "toolbar.tableHeaderRow": "Header row",
     "toolbar.tableTotalRow": "Total row",
@@ -1190,6 +1206,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.renameTable": "Renommer le tableau",
     "toolbar.invalidTableName": "Saisissez un nom de tableau unique.",
     "toolbar.convertTableToRange": "Convertir en plage",
+    "toolbar.removeDuplicates": "Supprimer les doublons...",
+    "toolbar.removeDuplicates.dialogLabel": "Supprimer les doublons",
+    "toolbar.removeDuplicates.title": "Supprimer les doublons",
+    "toolbar.removeDuplicates.columns": "Colonnes",
+    "toolbar.removeDuplicates.selectAll": "Sélectionner tout",
+    "toolbar.removeDuplicates.unselectAll": "Désélectionner tout",
+    "toolbar.removeDuplicates.ok": "OK",
+    "toolbar.removeDuplicates.cancel": "Annuler",
     "toolbar.tableStyleOptions": "Options de style",
     "toolbar.tableHeaderRow": "Ligne d'en-tête",
     "toolbar.tableTotalRow": "Ligne des totaux",

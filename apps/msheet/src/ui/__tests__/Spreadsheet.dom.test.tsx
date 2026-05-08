@@ -2202,6 +2202,58 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(container).queryByTestId("table-resize-handle")).toBeNull();
   });
 
+  it("removes table duplicates from the toolbar dialog", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Product");
+      store.setCellInput(0, 1, "Qty");
+      store.setCellInput(0, 2, "Price");
+      store.setCellInput(1, 0, "Tea");
+      store.setCellInput(1, 1, "2");
+      store.setCellInput(1, 2, "5");
+      store.setCellInput(2, 0, "Coffee");
+      store.setCellInput(2, 1, "3");
+      store.setCellInput(2, 2, "7");
+      store.setCellInput(3, 0, "Tea");
+      store.setCellInput(3, 1, "2");
+      store.setCellInput(3, 2, "9");
+      store.setCellInput(3, 4, "outside");
+      store.setCellInput(4, 0, "Mint");
+      store.setCellInput(4, 1, "4");
+      store.setCellInput(4, 2, "11");
+      expect(store.createTableFromReference("A1:C5", true).ok).toBe(true);
+      store.setActiveCell({ row: 1, col: 0 });
+    });
+
+    await user.click(within(container).getByTestId("toolbar-table-options"));
+    const tableMenu = await within(container).findByTestId("toolbar-table-menu");
+    await user.click(within(tableMenu).getByRole("button", { name: "Remove duplicates..." }));
+
+    const dialog = within(document.body).getByRole("dialog", { name: "Remove Duplicates" });
+    const priceCheckbox = within(dialog).getByRole("checkbox", { name: "Price" }) as HTMLInputElement;
+    expect(priceCheckbox.checked).toBe(true);
+    await user.click(priceCheckbox);
+    await user.click(within(dialog).getByRole("button", { name: "OK" }));
+
+    await waitFor(() => {
+      const state = useSpreadsheetStore.getState();
+      const table = Object.values(state.tables)[0];
+      expect(table?.range).toEqual({
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 2 },
+      });
+      expect(state.getCellData(state.activeSheetId, 1, 0)?.input).toBe("Tea");
+      expect(state.getCellData(state.activeSheetId, 2, 0)?.input).toBe("Coffee");
+      expect(state.getCellData(state.activeSheetId, 3, 0)?.input).toBe("Mint");
+      expect(state.getCellData(state.activeSheetId, 3, 4)?.input).toBe("outside");
+      expect(state.getCellData(state.activeSheetId, 4, 0)).toBeUndefined();
+    });
+    expect(within(document.body).queryByRole("dialog", { name: "Remove Duplicates" })).toBeNull();
+  });
+
   it("enables table totals from the toolbar", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

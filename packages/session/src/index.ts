@@ -76,6 +76,7 @@ export type {
 export type {
   SpreadsheetSettings,
   CreateSpreadsheetTableOptions,
+  SpreadsheetTableRemoveDuplicatesResult,
   SpreadsheetGoToErrorCode,
   SpreadsheetGoToNamedRangeTarget,
   SpreadsheetGoToReferenceTarget,

@@ -108,6 +108,7 @@ export type {
   SpreadsheetPasteSpecialMode,
   SpreadsheetSettings,
   SpreadsheetTable,
+  SpreadsheetTableRemoveDuplicatesResult,
   SpreadsheetTableStyleOptions,
   SpreadsheetTableTotalFunction,
   Worksheet,

@@ -805,6 +805,45 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
   });
 
+  it("removes table duplicates through session history", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Qty");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "2");
+    engine.setCellInput(sheetId, 2, 0, "Coffee");
+    engine.setCellInput(sheetId, 2, 1, "3");
+    engine.setCellInput(sheetId, 3, 0, "Tea");
+    engine.setCellInput(sheetId, 3, 1, "2");
+
+    session.setSelection({ row: 0, col: 0 }, { row: 3, col: 1 });
+    const table = session.createTableFromSelection({ name: "SalesData" });
+    expect(table).not.toBeNull();
+
+    const result = session.removeTableDuplicates(table!.id, [0, 1]);
+    expect(result).toMatchObject({
+      removedRowCount: 1,
+      uniqueRowCount: 2,
+    });
+    expect(engine.getTable(table!.id)?.range).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 2, col: 1 },
+    });
+    expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("Coffee");
+    expect(engine.getCellData(sheetId, 3, 0)).toBeUndefined();
+    expect(session.getState().selection.ranges[0]).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 2, col: 1 },
+    });
+
+    session.undo();
+    expect(engine.getTable(table!.id)?.range).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 3, col: 1 },
+    });
+    expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("Tea");
+  });
+
   it("commits table calculated columns and overrides through session history", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "Product");

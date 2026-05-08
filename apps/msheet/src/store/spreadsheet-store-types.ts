@@ -30,6 +30,7 @@ import type {
   SpreadsheetGoToSpecialOptions,
   SpreadsheetPasteSpecialMode,
   SpreadsheetTable,
+  SpreadsheetTableRemoveDuplicatesResult,
   SpreadsheetTableStyleOptions,
   SpreadsheetTableTotalFunction,
   Worksheet,
@@ -124,6 +125,10 @@ export interface SpreadsheetStore {
   ) => SpreadsheetTable | null;
   renameTable: (tableIdOrName: string, name: string) => boolean;
   removeTable: (tableIdOrName: string) => boolean;
+  removeTableDuplicates: (
+    tableIdOrName: string,
+    columnIndexes: readonly number[],
+  ) => SpreadsheetTableRemoveDuplicatesResult | null;
   canEditActiveTableRows: () => boolean;
   canEditActiveTableColumns: () => boolean;
   goTo: (target: string) => SpreadsheetGoToResult;

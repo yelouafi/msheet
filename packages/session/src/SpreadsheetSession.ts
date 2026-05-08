@@ -45,6 +45,7 @@ import type {
   SpreadsheetSpecialCellKind,
   SpreadsheetDocumentState,
   SpreadsheetEngine,
+  SpreadsheetTableRemoveDuplicatesResult,
 } from "@msheet/workbook";
 import {
   getAutofillPlan as resolveAutofillPlan,
@@ -2569,6 +2570,27 @@ export class SpreadsheetSession {
       () => this.engine.removeTable(tableIdOrName),
       (removed) => removed,
     );
+  }
+
+  removeTableDuplicates(
+    tableIdOrName: string,
+    columnIndexes: readonly number[],
+  ): SpreadsheetTableRemoveDuplicatesResult | null {
+    const result = this.withDocumentHistoryResult(
+      () => this.engine.removeTableDuplicates(tableIdOrName, columnIndexes),
+      (removed) => !!removed && removed.removedRowCount > 0,
+    );
+    if (!result || result.removedRowCount <= 0) return result;
+
+    const bounds = getSpreadsheetTableVisibleBounds(result.table)
+      ?? getSpreadsheetTableBounds(result.table);
+    this.setSelectionFocus(bounds.topLeft, result.table.sheetId);
+    this.set({
+      activeSheetId: result.table.sheetId,
+      selection: this.buildSelectionState(bounds.topLeft, bounds.bottomRight, result.table.sheetId),
+      ...this.resetEditingState(result.table.sheetId),
+    });
+    return result;
   }
 
   canEditActiveTableRows(): boolean {
