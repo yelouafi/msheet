@@ -13,7 +13,7 @@ import { useUiStrings } from "./ui-i18n";
 
 const TABLE_TOTAL_MENU_OWNER_ID = "table-total-row-menu";
 const TABLE_TOTAL_PICKER_WIDTH = 22;
-const TABLE_TOTAL_MENU_WIDTH = 150;
+const TABLE_TOTAL_MENU_WIDTH = 180;
 const TABLE_TOTAL_MENU_MAX_HEIGHT = 256;
 
 interface TableTotalRowOverlayProps {
@@ -164,7 +164,7 @@ export const TableTotalRowOverlay = memo(function TableTotalRowOverlay({
                 type="button"
                 role="menuitemradio"
                 aria-checked={checked}
-                className={`flex h-7 w-full items-center gap-2 px-2.5 text-left hover:bg-green-50 focus:bg-green-50 focus:outline-none ${
+                className={`flex h-7 w-full items-center gap-2 whitespace-nowrap px-2.5 text-left hover:bg-green-50 focus:bg-green-50 focus:outline-none ${
                   checked ? "font-medium text-green-800" : "text-gray-800"
                 }`}
                 data-testid={`table-total-function-option-${value}`}

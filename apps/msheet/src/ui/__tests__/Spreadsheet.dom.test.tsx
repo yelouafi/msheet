@@ -2121,11 +2121,16 @@ describe("Spreadsheet DOM interactions", () => {
       expect(store.createTableFromReference("A1:B2", true).ok).toBe(true);
     });
 
-    const nameInput = await within(container).findByTestId("toolbar-table-name-input") as HTMLInputElement;
-    const tableToolbar = within(container).getByTestId("toolbar-table-context");
-    expect(within(tableToolbar).getByTestId("toolbar-table-name-input")).toBe(nameInput);
-    expect(within(container).getByTestId("toolbar-main").querySelector("[data-testid='toolbar-table-name-input']"))
-      .toBeNull();
+    expect(within(container).queryByTestId("toolbar-table-context")).toBeNull();
+    const tableOptionsButton = within(container).getByTestId("toolbar-table-options") as HTMLButtonElement;
+    expect(tableOptionsButton.disabled).toBe(false);
+
+    await user.click(tableOptionsButton);
+
+    const tableMenu = await within(container).findByTestId("toolbar-table-menu");
+    expect(tableMenu.getAttribute("role")).toBe("dialog");
+    expect(tableMenu.getAttribute("aria-label")).toBe("Table options");
+    const nameInput = within(tableMenu).getByTestId("toolbar-table-name-input") as HTMLInputElement;
     expect(nameInput.value).toBe("Table1");
 
     await user.clear(nameInput);
@@ -2134,22 +2139,22 @@ describe("Spreadsheet DOM interactions", () => {
     await waitFor(() => {
       const table = Object.values(useSpreadsheetStore.getState().tables)[0];
       expect(table?.name).toBe("SalesData");
-      expect((within(container).getByTestId("toolbar-table-name-input") as HTMLInputElement).value)
+      expect((within(tableMenu).getByTestId("toolbar-table-name-input") as HTMLInputElement).value)
         .toBe("SalesData");
     });
 
-    const renamedInput = within(container).getByTestId("toolbar-table-name-input") as HTMLInputElement;
+    const renamedInput = within(tableMenu).getByTestId("toolbar-table-name-input") as HTMLInputElement;
     await user.clear(renamedInput);
     await user.type(renamedInput, "A1{Enter}");
 
     await waitFor(() => {
-      const invalidInput = within(container).getByTestId("toolbar-table-name-input") as HTMLInputElement;
+      const invalidInput = within(tableMenu).getByTestId("toolbar-table-name-input") as HTMLInputElement;
       expect(invalidInput.value).toBe("A1");
       expect(invalidInput.className).toContain("border-red-400");
       expect(Object.values(useSpreadsheetStore.getState().tables)[0]?.name).toBe("SalesData");
     });
 
-    await user.click(within(container).getByRole("button", { name: "Convert to range" }));
+    await user.click(within(tableMenu).getByRole("button", { name: "Convert to range" }));
 
     await waitFor(() => {
       expect(Object.values(useSpreadsheetStore.getState().tables)).toHaveLength(0);
@@ -2160,6 +2165,7 @@ describe("Spreadsheet DOM interactions", () => {
       0,
     )?.input).toBe("Product");
     expect(within(container).queryByTestId("toolbar-table-name-input")).toBeNull();
+    expect(within(container).queryByTestId("toolbar-table-menu")).toBeNull();
     expect(within(container).queryByTestId("toolbar-table-context")).toBeNull();
     expect(within(container).queryByTestId("table-resize-handle")).toBeNull();
   });
@@ -2178,7 +2184,10 @@ describe("Spreadsheet DOM interactions", () => {
       store.setActiveCell({ row: 0, col: 1 });
     });
 
-    const totalToggle = await within(container).findByRole("checkbox", { name: "Total row" }) as HTMLInputElement;
+    await user.click(within(container).getByTestId("toolbar-table-options"));
+
+    const tableMenu = await within(container).findByTestId("toolbar-table-menu");
+    const totalToggle = within(tableMenu).getByRole("checkbox", { name: "Total row" }) as HTMLInputElement;
     expect(totalToggle.checked).toBe(false);
     expect(totalToggle.closest("label")?.className).toContain("whitespace-nowrap");
 
@@ -2195,6 +2204,7 @@ describe("Spreadsheet DOM interactions", () => {
       "toolbar-table-total-function",
     ) as HTMLSelectElement;
     expect(totalFunctionSelect.disabled).toBe(false);
+    expect(totalFunctionSelect.className).toContain("w-full");
     expect(Array.from(totalFunctionSelect.options).map((option) => option.value)).toEqual([
       "none",
       "sum",
@@ -2331,6 +2341,37 @@ describe("Spreadsheet DOM interactions", () => {
       expect(state.getCellData(state.activeSheetId, 2, 1)?.input).toBe("=SUBTOTAL(101,B2)");
       expect(within(container).queryByTestId("table-total-function-menu")).toBeNull();
     });
+  });
+
+  it("keeps localized table total function menu labels unwrapped", async () => {
+    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "fr" });
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Produit");
+      store.setCellInput(0, 1, "Quantite");
+      store.setCellInput(1, 0, "P1");
+      store.setCellInput(1, 1, "3");
+      expect(store.createTableFromReference("A1:B2", true).ok).toBe(true);
+      const table = Object.values(useSpreadsheetStore.getState().tables)[0];
+      expect(table).toBeTruthy();
+      expect(store.setTableTotalRow(table!.id, true)).toMatchObject({
+        showTotals: true,
+      });
+      store.setActiveCell({ row: 2, col: 1 });
+    });
+
+    await user.click(await within(container).findByTestId("table-total-function-button"));
+
+    const menu = within(container).getByTestId("table-total-function-menu");
+    expect(menu.style.width).toBe("180px");
+    const countNumbersOption = within(menu).getByRole("menuitemradio", {
+      name: "Nombre de nombres",
+    });
+    expect(countNumbersOption.className).toContain("whitespace-nowrap");
+    expect(within(menu).getByRole("menuitemradio", { name: "Écart type" })).toBeTruthy();
   });
 
   it("filters a table from its header dropdown without creating a sheet range filter", async () => {

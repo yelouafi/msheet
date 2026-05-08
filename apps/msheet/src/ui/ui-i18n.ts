@@ -1179,7 +1179,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.tableTotalFunction.countNums": "Nombre de nombres",
     "toolbar.tableTotalFunction.min": "Min",
     "toolbar.tableTotalFunction.max": "Max",
-    "toolbar.tableTotalFunction.stdDev": "Ecart type",
+    "toolbar.tableTotalFunction.stdDev": "Écart type",
     "toolbar.tableTotalFunction.var": "Variance",
     "toolbar.settings": "Paramètres",
     "conditionalFormat.dialogLabel": "Règle de mise en forme conditionnelle",

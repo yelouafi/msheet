@@ -2,7 +2,6 @@ import { ToolbarActionsSection } from "./toolbar-actions-section";
 import { ToolbarAlignmentSection } from "./toolbar-alignment-section";
 import { ToolbarHistoryClipboardSection } from "./toolbar-history-clipboard-section";
 import { ToolbarNumberFontSection } from "./toolbar-number-font-section";
-import { ToolbarTableSection } from "./toolbar-table-section";
 import { ToolbarTextStyleSection } from "./toolbar-text-style-section";
 import { useToolbarClipboardCommands } from "./use-toolbar-clipboard-commands";
 import { useToolbarBorderStoreBridge } from "./use-toolbar-border-store-bridge";
@@ -69,16 +68,9 @@ export function Toolbar({
           merge={merge}
           onCreateTable={onCreateTable}
           settings={settings}
+          table={table}
         />
       </div>
-      {table.activeTable ? (
-        <div
-          className="flex h-[34px] items-center overflow-x-auto border-t border-green-200 bg-green-50/80 px-2"
-          data-testid="toolbar-table-context"
-        >
-          <ToolbarTableSection disabled={isEditing} table={table} />
-        </div>
-      ) : null}
     </div>
   );
 }
