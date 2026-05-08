@@ -35,6 +35,8 @@ import {
   TABLE_TOTAL_ROW_SEPARATOR,
 } from "../sheet-canvas-table-style";
 
+const NORMAL_RANGE_SELECTION_FILL = "#e8f0fe";
+
 type CanvasOperation =
   | {
       type: "clearRect";
@@ -568,6 +570,34 @@ function clickCell(container: HTMLElement, row: number, col: number) {
     isPrimary: true,
     pointerId: 1,
     pointerType: "mouse",
+  });
+}
+
+function clickGridSurfacePoint(
+  container: HTMLElement,
+  clientX: number,
+  clientY: number,
+  options: Partial<PointerEventInit & { detail: number }> = {},
+) {
+  const surface = getGridSurface(container);
+  fireEvent.pointerDown(surface, {
+    clientX,
+    clientY,
+    button: 0,
+    buttons: 1,
+    isPrimary: true,
+    pointerId: 1,
+    pointerType: "mouse",
+    ...options,
+  });
+  fireEvent.pointerUp(surface, {
+    clientX,
+    clientY,
+    button: 0,
+    isPrimary: true,
+    pointerId: 1,
+    pointerType: "mouse",
+    ...options,
   });
 }
 
@@ -2587,6 +2617,171 @@ describe("Spreadsheet DOM interactions", () => {
     });
     expect(table?.columns.map((column) => column.name)).toEqual(["Product", "Qty", "Region"]);
     expect(within(container).queryByTestId("table-resize-preview")).toBeNull();
+  });
+
+  it("selects table column data from the top edge and the full table column on the second click", () => {
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Product");
+      store.setCellInput(0, 1, "Qty");
+      store.setCellInput(0, 2, "Region");
+      store.setCellInput(1, 0, "Tea");
+      store.setCellInput(1, 1, "3");
+      store.setCellInput(1, 2, "West");
+      store.setCellInput(2, 0, "Coffee");
+      store.setCellInput(2, 1, "7");
+      store.setCellInput(2, 2, "East");
+      expect(store.createTableFromReference("A1:C3", true).ok).toBe(true);
+    });
+
+    const clientX = ROW_HEADER_WIDTH + DEFAULT_COL_WIDTH + 12;
+    const clientY = COL_HEADER_HEIGHT + 2;
+    clickGridSurfacePoint(container, clientX, clientY);
+
+    expect(useSpreadsheetStore.getState().selection).toEqual({
+      activeCell: { row: 1, col: 1 },
+      ranges: [{
+        start: { row: 1, col: 1 },
+        end: { row: 2, col: 1 },
+      }],
+    });
+
+    clickGridSurfacePoint(container, clientX, clientY);
+    fireEvent.doubleClick(getGridSurface(container), {
+      clientX,
+      clientY,
+      button: 0,
+      detail: 2,
+    });
+
+    expect(useSpreadsheetStore.getState().selection).toEqual({
+      activeCell: { row: 0, col: 1 },
+      ranges: [{
+        start: { row: 0, col: 1 },
+        end: { row: 2, col: 1 },
+      }],
+    });
+    expect(useSpreadsheetStore.getState().editingCell).toBeNull();
+  });
+
+  it("keeps table edge selections on table fills instead of the normal range fill", async () => {
+    const { container } = render(<Spreadsheet />);
+    const canvas = getGridCanvas(container);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Product");
+      store.setCellInput(0, 1, "Qty");
+      store.setCellInput(0, 2, "Region");
+      store.setCellInput(1, 0, "Tea");
+      store.setCellInput(1, 1, "3");
+      store.setCellInput(1, 2, "West");
+      store.setCellInput(2, 0, "Coffee");
+      store.setCellInput(2, 1, "7");
+      store.setCellInput(2, 2, "East");
+      expect(store.createTableFromReference("A1:C3", true).ok).toBe(true);
+      store.setSelection({ row: 4, col: 4 }, { row: 5, col: 4 });
+    });
+
+    await waitFor(() => {
+      expect(getCurrentCanvasFillRectOperations(canvas).some((operation) =>
+        operation.fillStyle === NORMAL_RANGE_SELECTION_FILL
+      )).toBe(true);
+    });
+
+    clickGridSurfacePoint(
+      container,
+      ROW_HEADER_WIDTH + DEFAULT_COL_WIDTH + 12,
+      COL_HEADER_HEIGHT + 2,
+    );
+
+    await waitFor(() => {
+      const fillRects = getCurrentCanvasFillRectOperations(canvas);
+      expect(fillRects.some((operation) =>
+        operation.fillStyle === TABLE_BANDED_ROW_FILL
+        && operation.x === DEFAULT_COL_WIDTH
+        && operation.y === DEFAULT_ROW_HEIGHT
+        && operation.width === DEFAULT_COL_WIDTH
+        && operation.height === DEFAULT_ROW_HEIGHT
+      )).toBe(true);
+      expect(fillRects.some((operation) =>
+        operation.fillStyle === NORMAL_RANGE_SELECTION_FILL
+      )).toBe(false);
+    });
+  });
+
+  it("selects table rows from the left edge", () => {
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Product");
+      store.setCellInput(0, 1, "Qty");
+      store.setCellInput(0, 2, "Region");
+      store.setCellInput(1, 0, "Tea");
+      store.setCellInput(1, 1, "3");
+      store.setCellInput(1, 2, "West");
+      store.setCellInput(2, 0, "Coffee");
+      store.setCellInput(2, 1, "7");
+      store.setCellInput(2, 2, "East");
+      expect(store.createTableFromReference("A1:C3", true).ok).toBe(true);
+    });
+
+    clickGridSurfacePoint(
+      container,
+      ROW_HEADER_WIDTH + 2,
+      COL_HEADER_HEIGHT + (DEFAULT_ROW_HEIGHT * 2) + 8,
+    );
+
+    expect(useSpreadsheetStore.getState().selection).toEqual({
+      activeCell: { row: 2, col: 0 },
+      ranges: [{
+        start: { row: 2, col: 0 },
+        end: { row: 2, col: 2 },
+      }],
+    });
+  });
+
+  it("selects table data from the upper-left corner and the full table on the second click", () => {
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Product");
+      store.setCellInput(0, 1, "Qty");
+      store.setCellInput(0, 2, "Region");
+      store.setCellInput(1, 0, "Tea");
+      store.setCellInput(1, 1, "3");
+      store.setCellInput(1, 2, "West");
+      store.setCellInput(2, 0, "Coffee");
+      store.setCellInput(2, 1, "7");
+      store.setCellInput(2, 2, "East");
+      expect(store.createTableFromReference("A1:C3", true).ok).toBe(true);
+    });
+
+    const clientX = ROW_HEADER_WIDTH + 2;
+    const clientY = COL_HEADER_HEIGHT + 2;
+    clickGridSurfacePoint(container, clientX, clientY);
+
+    expect(useSpreadsheetStore.getState().selection).toEqual({
+      activeCell: { row: 1, col: 0 },
+      ranges: [{
+        start: { row: 1, col: 0 },
+        end: { row: 2, col: 2 },
+      }],
+    });
+
+    clickGridSurfacePoint(container, clientX, clientY);
+
+    expect(useSpreadsheetStore.getState().selection).toEqual({
+      activeCell: { row: 0, col: 0 },
+      ranges: [{
+        start: { row: 0, col: 0 },
+        end: { row: 2, col: 2 },
+      }],
+    });
   });
 
   it("supports Go To Special current region and last cell", async () => {

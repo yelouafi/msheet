@@ -15,6 +15,7 @@ interface UseGridBodyInteractionsOptions {
   rows: number;
   cols: number;
   getCellFromPoint: GetCellFromPoint;
+  shouldSuppressDoubleClick?: (event: ReactMouseEvent<HTMLDivElement>) => boolean;
   onCloseContextMenu: () => void;
   onOpenContextMenu: (state: GridContextMenuState) => void;
 }
@@ -24,6 +25,7 @@ export function useGridBodyInteractions({
   rows,
   cols,
   getCellFromPoint,
+  shouldSuppressDoubleClick,
   onCloseContextMenu,
   onOpenContextMenu,
 }: UseGridBodyInteractionsOptions): {
@@ -36,11 +38,15 @@ export function useGridBodyInteractions({
   const onDoubleClick = useCallback(
     (event: ReactMouseEvent<HTMLDivElement>) => {
       onCloseContextMenu();
+      if (shouldSuppressDoubleClick?.(event)) {
+        event.preventDefault();
+        return;
+      }
       const coord = getCellFromPoint(event.clientX, event.clientY);
       if (!coord) return;
       cellInteractionStore.doubleClickCell(coord);
     },
-    [cellInteractionStore, getCellFromPoint, onCloseContextMenu],
+    [cellInteractionStore, getCellFromPoint, onCloseContextMenu, shouldSuppressDoubleClick],
   );
 
   const onContextMenu = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {

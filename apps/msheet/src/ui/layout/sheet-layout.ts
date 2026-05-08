@@ -138,7 +138,7 @@ export function coverGridSeamStrokeRect(
   };
 }
 
-function getSheetPointFromClientPoint(
+export function getSheetPointFromClientPoint(
   viewport: ScrollViewport,
   clientX: number,
   clientY: number,

@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type PointerEvent as ReactPointerEvent } from "react";
 import { useActiveSheetLayoutMetrics } from "./layout/use-active-sheet-layout-metrics";
 import { useGridWindow } from "./layout/use-grid-window";
 import { useGridCellPointResolver } from "./use-grid-cell-point-resolver";
@@ -12,6 +12,7 @@ import { useGridPointerDrag } from "./use-grid-pointer-drag";
 import { useGridResize } from "./use-grid-resize";
 import { useGridRootController } from "./use-grid-root-controller";
 import { useTableResizeDrag } from "./use-table-resize-drag";
+import { useGridTableSelection } from "./use-grid-table-selection";
 import { useGridActiveCellStoreBridge } from "./use-grid-active-cell-store-bridge";
 import { useGridActiveSheetKeysStoreBridge } from "./use-grid-active-sheet-keys-store-bridge";
 import { useGridDimensionsStoreBridge } from "./use-grid-dimensions-store-bridge";
@@ -122,6 +123,16 @@ export function useGridController() {
     onCloseContextMenu: closeContextMenu,
   });
   const {
+    tableSelectionCursor,
+    isTableSelectionEvent,
+    onTableSelectionPointerDown,
+    onTableSelectionPointerLeave,
+    onTableSelectionPointerMove,
+  } = useGridTableSelection({
+    gridRef,
+    layout,
+  });
+  const {
     onColumnHeaderSelect: handleColumnHeaderSelect,
     onRowHeaderSelect: handleRowHeaderSelect,
     onColumnHeaderContextMenu: handleColumnHeaderContextMenu,
@@ -142,6 +153,7 @@ export function useGridController() {
     rows,
     cols,
     getCellFromPoint,
+    shouldSuppressDoubleClick: isTableSelectionEvent,
     onCloseContextMenu: closeContextMenu,
     onOpenContextMenu: openContextMenu,
   });
@@ -185,13 +197,19 @@ export function useGridController() {
       resolveMeasuredDisplay,
       rows,
       tableResizePreview,
+      tableSelectionCursor,
       viewport,
       visibleWindow,
       onCloseContextMenu: closeContextMenu,
       onContextMenu: handleContextMenu,
       onDoubleClick: handleDoubleClick,
       onFillHandleMouseDown: handleFillHandleMouseDown,
-      onPointerDown: handlePointerDown,
+      onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => {
+        if (onTableSelectionPointerDown(event)) return;
+        handlePointerDown(event);
+      },
+      onPointerLeave: onTableSelectionPointerLeave,
+      onPointerMove: onTableSelectionPointerMove,
       onTableResizeHandleMouseDown: handleTableResizeHandleMouseDown,
     },
     resizeOverlayProps: {

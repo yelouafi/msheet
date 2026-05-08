@@ -30,6 +30,7 @@ interface GridSurfaceProps {
   resolveMeasuredDisplay: CellDisplayResolver;
   rows: number;
   tableResizePreview: TableResizePreview | null;
+  tableSelectionCursor: string | null;
   viewport: GridViewportState;
   visibleWindow: GridWindow;
   onCloseContextMenu: () => void;
@@ -37,6 +38,8 @@ interface GridSurfaceProps {
   onDoubleClick: (event: ReactMouseEvent<HTMLDivElement>) => void;
   onFillHandleMouseDown: (event: ReactMouseEvent<HTMLDivElement>) => void;
   onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void;
+  onPointerLeave: () => void;
+  onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => void;
   onTableResizeHandleMouseDown: (
     table: SpreadsheetTable,
     event: ReactMouseEvent<HTMLDivElement>,
@@ -54,6 +57,7 @@ export const GridSurface = memo(function GridSurface({
   resolveMeasuredDisplay,
   rows,
   tableResizePreview,
+  tableSelectionCursor,
   viewport,
   visibleWindow,
   onCloseContextMenu,
@@ -61,6 +65,8 @@ export const GridSurface = memo(function GridSurface({
   onDoubleClick,
   onFillHandleMouseDown,
   onPointerDown,
+  onPointerLeave,
+  onPointerMove,
   onTableResizeHandleMouseDown,
 }: GridSurfaceProps) {
   return (
@@ -68,12 +74,15 @@ export const GridSurface = memo(function GridSurface({
       data-testid="grid-surface"
       className="relative shrink-0 select-none"
       onPointerDown={onPointerDown}
+      onPointerLeave={onPointerLeave}
+      onPointerMove={onPointerMove}
       onDoubleClick={onDoubleClick}
       onContextMenu={onContextMenu}
       style={{
         touchAction: "none",
         width: `${layout.width}px`,
         height: `${layout.height}px`,
+        ...(tableSelectionCursor ? { cursor: tableSelectionCursor } : {}),
       }}
     >
       <SheetCanvas
