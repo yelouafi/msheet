@@ -109,6 +109,8 @@ export type {
   SpreadsheetSettings,
   SpreadsheetTable,
   SpreadsheetTableRemoveDuplicatesResult,
+  SpreadsheetTableSortKey,
+  SpreadsheetTableSortResult,
   SpreadsheetTableStyleOptions,
   SpreadsheetTableTotalFunction,
   Worksheet,

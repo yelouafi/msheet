@@ -241,6 +241,18 @@ export interface SpreadsheetTableRemoveDuplicatesResult {
   uniqueRowCount: number;
 }
 
+export interface SpreadsheetTableSortKey {
+  columnIndex: number;
+  order: "asc" | "desc";
+}
+
+export interface SpreadsheetTableSortResult {
+  table: SpreadsheetTable;
+  sortKeys: SpreadsheetTableSortKey[];
+  rowOrderChanged: boolean;
+  sortStateChanged: boolean;
+}
+
 export type Listener = () => void;
 
 export interface WriteCellsOptions {
@@ -1923,6 +1935,19 @@ export class SpreadsheetEngine {
       : null;
   }
 
+  sortTableByColumns(
+    tableIdOrName: string,
+    sortKeys: readonly SpreadsheetTableSortKey[],
+  ): SpreadsheetTableSortResult | null {
+    const table = this.resolveTable(tableIdOrName);
+    if (!table) return null;
+
+    return this.sortTableByValueKeys(
+      { kind: "table", sheetId: table.sheetId, tableId: table.id },
+      sortKeys,
+    );
+  }
+
   insertTableColumns(
     tableIdOrName: string,
     startColumnIndex: number,
@@ -2636,20 +2661,46 @@ export class SpreadsheetEngine {
     order: "asc" | "desc" = "asc",
   ): boolean {
     const table = this.resolveTableTarget(target);
+    if (!table) return false;
+
+    const bounds = getSpreadsheetTableBounds(table);
+    return this.sortTableByValueKeys(target, [{
+      columnIndex: sortCol - bounds.topLeft.col,
+      order,
+    }]) !== null;
+  }
+
+  private sortTableByValueKeys(
+    target: Extract<WorksheetFilterTarget, { kind: "table" }>,
+    sortKeys: readonly SpreadsheetTableSortKey[],
+  ): SpreadsheetTableSortResult | null {
+    const table = this.resolveTableTarget(target);
     const sheet = table ? this.state.sheets[table.sheetId] : undefined;
-    if (!table || !sheet) return false;
-    if (!this.isTableAutoFilterAvailable(table)) return false;
+    if (!table || !sheet) return null;
+    if (!this.isTableAutoFilterAvailable(table)) return null;
 
     const normalized = getSpreadsheetTableFilterBounds(table);
-    if (!this.canSortRange(table.sheetId, sheet, normalized, sortCol)) {
-      return false;
+    const normalizedKeys = this.normalizeTableSortKeys(table, sortKeys);
+    if (normalizedKeys.length === 0) return null;
+
+    const firstSortCol = normalized.topLeft.col + normalizedKeys[0]!.columnIndex;
+    if (!this.canSortRange(table.sheetId, sheet, normalized, firstSortCol)) {
+      return null;
+    }
+    if (
+      normalizedKeys.some((key) => {
+        const col = normalized.topLeft.col + key.columnIndex;
+        return col < normalized.topLeft.col || col > normalized.bottomRight.col;
+      })
+    ) {
+      return null;
     }
 
     const nextSort = this.normalizeFilterSort(
-      { kind: "value", col: sortCol, order },
+      { kind: "value", col: firstSortCol, order: normalizedKeys[0]!.order },
       normalized,
     );
-    if (!nextSort) return false;
+    if (!nextSort) return null;
 
     const sortStateChanged = !this.filterSortsEqual(table.filter?.sort, nextSort);
     const rowIndexes = this.getSortableRowIndexes(normalized);
@@ -2658,26 +2709,40 @@ export class SpreadsheetEngine {
       sensitivity: "base",
     });
     const sortedRows = [...rowIndexes].sort((left, right) => {
-      const comparison = this.compareCellsForSort(
-        sheet.cells[cellKey(left, sortCol)]?.value ?? null,
-        sheet.cells[cellKey(right, sortCol)]?.value ?? null,
-        order,
-        collator,
-      );
-      return comparison !== 0 ? comparison : left - right;
+      for (const key of normalizedKeys) {
+        const sortCol = normalized.topLeft.col + key.columnIndex;
+        const comparison = this.compareCellsForSort(
+          sheet.cells[cellKey(left, sortCol)]?.value ?? null,
+          sheet.cells[cellKey(right, sortCol)]?.value ?? null,
+          key.order,
+          collator,
+        );
+        if (comparison !== 0) return comparison;
+      }
+      return left - right;
     });
 
-    if (rowIndexes.every((row, index) => row === sortedRows[index])) {
-      if (!sortStateChanged) {
-        return false;
-      }
-      this.updateTableFilterSort(target, nextSort);
-      return true;
+    const rowOrderChanged = !rowIndexes.every((row, index) => row === sortedRows[index]);
+    if (!rowOrderChanged && !sortStateChanged) {
+      return null;
     }
 
-    this.reorderRangeRows(table.sheetId, normalized, rowIndexes, sortedRows);
-    this.updateTableFilterSort(target, nextSort);
-    return true;
+    if (rowOrderChanged) {
+      this.reorderRangeRows(table.sheetId, normalized, rowIndexes, sortedRows);
+    }
+    if (sortStateChanged) {
+      this.updateTableFilterSort(target, nextSort);
+    }
+
+    const updatedTable = this.getTable(table.id);
+    return updatedTable
+      ? {
+          table: updatedTable,
+          sortKeys: normalizedKeys,
+          rowOrderChanged,
+          sortStateChanged,
+        }
+      : null;
   }
 
   private sortTableByColor(
@@ -4994,6 +5059,34 @@ export class SpreadsheetEngine {
       || this.hasMergeInRange(sheetId, bounds)
       || this.hasSpillInRange(sheet, bounds)
     );
+  }
+
+  private normalizeTableSortKeys(
+    table: SpreadsheetTable,
+    sortKeys: readonly SpreadsheetTableSortKey[],
+  ): SpreadsheetTableSortKey[] {
+    const result: SpreadsheetTableSortKey[] = [];
+    const seen = new Set<number>();
+
+    for (const sortKey of sortKeys) {
+      if (
+        !Number.isInteger(sortKey.columnIndex)
+        || sortKey.columnIndex < 0
+        || sortKey.columnIndex >= table.columns.length
+        || (sortKey.order !== "asc" && sortKey.order !== "desc")
+        || seen.has(sortKey.columnIndex)
+      ) {
+        continue;
+      }
+
+      seen.add(sortKey.columnIndex);
+      result.push({
+        columnIndex: sortKey.columnIndex,
+        order: sortKey.order,
+      });
+    }
+
+    return result;
   }
 
   private getSortableRowIndexes(bounds: RectBounds): number[] {

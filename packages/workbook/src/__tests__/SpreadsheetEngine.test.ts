@@ -1225,6 +1225,93 @@ describe("SpreadsheetEngine workbook package", () => {
     });
   });
 
+  it("sorts table rows by multiple columns without moving outside cells or totals", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "Region");
+    engine.setCellInput(sheetId, 0, 1, "Product");
+    engine.setCellInput(sheetId, 0, 2, "Qty");
+    engine.setCellInput(sheetId, 0, 3, "Price");
+    engine.setCellInput(sheetId, 1, 0, "West");
+    engine.setCellInput(sheetId, 1, 1, "Tea");
+    engine.setCellInput(sheetId, 1, 2, "1");
+    engine.setCellInput(sheetId, 1, 3, "5");
+    engine.setCellInput(sheetId, 2, 0, "East");
+    engine.setCellInput(sheetId, 2, 1, "Pear");
+    engine.setCellInput(sheetId, 2, 2, "2");
+    engine.setCellInput(sheetId, 2, 3, "7");
+    engine.setCellInput(sheetId, 2, 5, "outside");
+    engine.setCellInput(sheetId, 3, 0, "East");
+    engine.setCellInput(sheetId, 3, 1, "Banana");
+    engine.setCellInput(sheetId, 3, 2, "5");
+    engine.setCellInput(sheetId, 3, 3, "9");
+    engine.setCellInput(sheetId, 4, 0, "West");
+    engine.setCellInput(sheetId, 4, 1, "Coffee");
+    engine.setCellInput(sheetId, 4, 2, "3");
+    engine.setCellInput(sheetId, 4, 3, "11");
+    engine.setCellInput(sheetId, 5, 0, "East");
+    engine.setCellInput(sheetId, 5, 1, "Apricot");
+    engine.setCellInput(sheetId, 5, 2, "5");
+    engine.setCellInput(sheetId, 5, 3, "13");
+
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 5, col: 3 },
+    }, { name: "SalesData" });
+    expect(table).not.toBeNull();
+    expect(engine.setTableTotalRow(table!.id, true)).not.toBeNull();
+    expect(engine.setTableColumnTotal(table!.id, 3, "sum")).not.toBeNull();
+    expect(engine.setFilterTargetColumnCriterion(
+      { kind: "table", sheetId, tableId: table!.id },
+      2,
+      { type: "greaterThanOrEqual", value: 2 },
+    )).toBe(true);
+
+    const result = engine.sortTableByColumns(table!.id, [
+      { columnIndex: 0, order: "asc" },
+      { columnIndex: 2, order: "desc" },
+    ]);
+
+    expect(result).toMatchObject({
+      rowOrderChanged: true,
+      sortStateChanged: true,
+      sortKeys: [
+        { columnIndex: 0, order: "asc" },
+        { columnIndex: 2, order: "desc" },
+      ],
+      table: {
+        filter: {
+          sort: { kind: "value", col: 0, order: "asc" },
+        },
+      },
+    });
+    expect(
+      [1, 2, 3, 4, 5].map((row) => [
+        engine.getCellData(sheetId, row, 0)?.input,
+        engine.getCellData(sheetId, row, 1)?.input,
+        engine.getCellData(sheetId, row, 2)?.input,
+        engine.getCellData(sheetId, row, 3)?.input,
+      ]),
+    ).toEqual([
+      ["East", "Banana", "5", "9"],
+      ["East", "Apricot", "5", "13"],
+      ["East", "Pear", "2", "7"],
+      ["West", "Coffee", "3", "11"],
+      ["West", "Tea", "1", "5"],
+    ]);
+    expect(engine.getCellData(sheetId, 2, 5)?.input).toBe("outside");
+    expect(engine.getCellData(sheetId, 6, 0)?.input).toBe("Total");
+    expect(engine.getCellData(sheetId, 6, 3)?.input).toBe("=SUBTOTAL(109,[Price])");
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 5: true });
+    expect(cellValue(engine, sheetId, 6, 3)).toBe(40);
+
+    expect(engine.sortTableByColumns(table!.id, [
+      { columnIndex: 0, order: "asc" },
+      { columnIndex: 2, order: "desc" },
+    ])).toBeNull();
+  });
+
   it("inserts and deletes table columns while keeping metadata aligned", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

@@ -201,6 +201,18 @@ export type UiMessageKey =
   | "toolbar.renameTable"
   | "toolbar.invalidTableName"
   | "toolbar.convertTableToRange"
+  | "toolbar.sortTable"
+  | "toolbar.sortTable.dialogLabel"
+  | "toolbar.sortTable.title"
+  | "toolbar.sortTable.addLevel"
+  | "toolbar.sortTable.deleteLevel"
+  | "toolbar.sortTable.sortBy"
+  | "toolbar.sortTable.thenBy"
+  | "toolbar.sortTable.order"
+  | "toolbar.sortTable.ascending"
+  | "toolbar.sortTable.descending"
+  | "toolbar.sortTable.ok"
+  | "toolbar.sortTable.cancel"
   | "toolbar.removeDuplicates"
   | "toolbar.removeDuplicates.dialogLabel"
   | "toolbar.removeDuplicates.title"
@@ -705,6 +717,18 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.renameTable": "Rename table",
     "toolbar.invalidTableName": "Enter a unique table name.",
     "toolbar.convertTableToRange": "Convert to range",
+    "toolbar.sortTable": "Sort...",
+    "toolbar.sortTable.dialogLabel": "Sort",
+    "toolbar.sortTable.title": "Sort",
+    "toolbar.sortTable.addLevel": "Add Level",
+    "toolbar.sortTable.deleteLevel": "Delete Level",
+    "toolbar.sortTable.sortBy": "Sort by",
+    "toolbar.sortTable.thenBy": "Then by",
+    "toolbar.sortTable.order": "Order",
+    "toolbar.sortTable.ascending": "A to Z",
+    "toolbar.sortTable.descending": "Z to A",
+    "toolbar.sortTable.ok": "OK",
+    "toolbar.sortTable.cancel": "Cancel",
     "toolbar.removeDuplicates": "Remove duplicates...",
     "toolbar.removeDuplicates.dialogLabel": "Remove Duplicates",
     "toolbar.removeDuplicates.title": "Remove Duplicates",
@@ -1206,6 +1230,18 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.renameTable": "Renommer le tableau",
     "toolbar.invalidTableName": "Saisissez un nom de tableau unique.",
     "toolbar.convertTableToRange": "Convertir en plage",
+    "toolbar.sortTable": "Trier...",
+    "toolbar.sortTable.dialogLabel": "Trier",
+    "toolbar.sortTable.title": "Trier",
+    "toolbar.sortTable.addLevel": "Ajouter un niveau",
+    "toolbar.sortTable.deleteLevel": "Supprimer le niveau",
+    "toolbar.sortTable.sortBy": "Trier par",
+    "toolbar.sortTable.thenBy": "Puis par",
+    "toolbar.sortTable.order": "Ordre",
+    "toolbar.sortTable.ascending": "De A à Z",
+    "toolbar.sortTable.descending": "De Z à A",
+    "toolbar.sortTable.ok": "OK",
+    "toolbar.sortTable.cancel": "Annuler",
     "toolbar.removeDuplicates": "Supprimer les doublons...",
     "toolbar.removeDuplicates.dialogLabel": "Supprimer les doublons",
     "toolbar.removeDuplicates.title": "Supprimer les doublons",

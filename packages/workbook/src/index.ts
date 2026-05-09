@@ -7,6 +7,8 @@ export type {
   NamedRangeInput,
   SpreadsheetTableInput,
   SpreadsheetTableRemoveDuplicatesResult,
+  SpreadsheetTableSortKey,
+  SpreadsheetTableSortResult,
   CreateSpreadsheetTableOptions,
   CellWrite,
   ColumnWidthWrite,

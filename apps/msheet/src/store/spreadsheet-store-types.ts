@@ -31,6 +31,8 @@ import type {
   SpreadsheetPasteSpecialMode,
   SpreadsheetTable,
   SpreadsheetTableRemoveDuplicatesResult,
+  SpreadsheetTableSortKey,
+  SpreadsheetTableSortResult,
   SpreadsheetTableStyleOptions,
   SpreadsheetTableTotalFunction,
   Worksheet,
@@ -129,6 +131,10 @@ export interface SpreadsheetStore {
     tableIdOrName: string,
     columnIndexes: readonly number[],
   ) => SpreadsheetTableRemoveDuplicatesResult | null;
+  sortTableByColumns: (
+    tableIdOrName: string,
+    sortKeys: readonly SpreadsheetTableSortKey[],
+  ) => SpreadsheetTableSortResult | null;
   canEditActiveTableRows: () => boolean;
   canEditActiveTableColumns: () => boolean;
   goTo: (target: string) => SpreadsheetGoToResult;

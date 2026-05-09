@@ -17,6 +17,7 @@ type SpreadsheetStoreCellActions = Pick<
   | "renameTable"
   | "removeTable"
   | "removeTableDuplicates"
+  | "sortTableByColumns"
   | "goTo"
   | "goToSpecial"
   | "clearSelectedCells"
@@ -133,6 +134,14 @@ export function createSpreadsheetStoreCellActions(
     removeTableDuplicates: (tableIdOrName, columnIndexes) => {
       const result = session.removeTableDuplicates(tableIdOrName, columnIndexes);
       if (result && result.removedRowCount > 0) {
+        interaction.focusGrid();
+        hideClipboardOverlay();
+      }
+      return result;
+    },
+    sortTableByColumns: (tableIdOrName, sortKeys) => {
+      const result = session.sortTableByColumns(tableIdOrName, sortKeys);
+      if (result) {
         interaction.focusGrid();
         hideClipboardOverlay();
       }

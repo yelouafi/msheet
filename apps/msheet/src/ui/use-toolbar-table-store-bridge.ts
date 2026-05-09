@@ -10,6 +10,7 @@ export interface ToolbarTableStoreBridge {
   removeTable: SpreadsheetStoreState["removeTable"];
   removeTableDuplicates: SpreadsheetStoreState["removeTableDuplicates"];
   renameTable: SpreadsheetStoreState["renameTable"];
+  sortTableByColumns: SpreadsheetStoreState["sortTableByColumns"];
   setTableTotalRow: SpreadsheetStoreState["setTableTotalRow"];
   setTableStyleOptions: SpreadsheetStoreState["setTableStyleOptions"];
 }
@@ -22,6 +23,7 @@ export function useToolbarTableStoreBridge(): ToolbarTableStoreBridge {
   const removeTable = useSpreadsheetStore((state) => state.removeTable);
   const removeTableDuplicates = useSpreadsheetStore((state) => state.removeTableDuplicates);
   const renameTable = useSpreadsheetStore((state) => state.renameTable);
+  const sortTableByColumns = useSpreadsheetStore((state) => state.sortTableByColumns);
   const setTableTotalRow = useSpreadsheetStore((state) => state.setTableTotalRow);
   const setTableStyleOptions = useSpreadsheetStore((state) => state.setTableStyleOptions);
 
@@ -39,6 +41,7 @@ export function useToolbarTableStoreBridge(): ToolbarTableStoreBridge {
     removeTable,
     removeTableDuplicates,
     renameTable,
+    sortTableByColumns,
     setTableTotalRow,
     setTableStyleOptions,
   };

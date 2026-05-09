@@ -844,6 +844,47 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("Tea");
   });
 
+  it("sorts table rows through session history", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Region");
+    engine.setCellInput(sheetId, 0, 1, "Product");
+    engine.setCellInput(sheetId, 0, 2, "Qty");
+    engine.setCellInput(sheetId, 1, 0, "West");
+    engine.setCellInput(sheetId, 1, 1, "Tea");
+    engine.setCellInput(sheetId, 1, 2, "1");
+    engine.setCellInput(sheetId, 2, 0, "East");
+    engine.setCellInput(sheetId, 2, 1, "Pear");
+    engine.setCellInput(sheetId, 2, 2, "2");
+    engine.setCellInput(sheetId, 3, 0, "East");
+    engine.setCellInput(sheetId, 3, 1, "Banana");
+    engine.setCellInput(sheetId, 3, 2, "5");
+
+    session.setSelection({ row: 0, col: 0 }, { row: 3, col: 2 });
+    const table = session.createTableFromSelection({ name: "SalesData" });
+    expect(table).not.toBeNull();
+
+    const result = session.sortTableByColumns(table!.id, [
+      { columnIndex: 0, order: "asc" },
+      { columnIndex: 2, order: "desc" },
+    ]);
+    expect(result).toMatchObject({
+      rowOrderChanged: true,
+      sortStateChanged: true,
+    });
+    expect(engine.getCellData(sheetId, 1, 1)?.input).toBe("Banana");
+    expect(engine.getCellData(sheetId, 2, 1)?.input).toBe("Pear");
+    expect(engine.getCellData(sheetId, 3, 1)?.input).toBe("Tea");
+    expect(session.getState().selection.ranges[0]).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 3, col: 2 },
+    });
+
+    session.undo();
+    expect(engine.getCellData(sheetId, 1, 1)?.input).toBe("Tea");
+    expect(engine.getCellData(sheetId, 2, 1)?.input).toBe("Pear");
+    expect(engine.getCellData(sheetId, 3, 1)?.input).toBe("Banana");
+  });
+
   it("commits table calculated columns and overrides through session history", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "Product");

@@ -2254,6 +2254,59 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(document.body).queryByRole("dialog", { name: "Remove Duplicates" })).toBeNull();
   });
 
+  it("sorts the active table from the toolbar dialog", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Region");
+      store.setCellInput(0, 1, "Product");
+      store.setCellInput(0, 2, "Qty");
+      store.setCellInput(1, 0, "West");
+      store.setCellInput(1, 1, "Tea");
+      store.setCellInput(1, 2, "1");
+      store.setCellInput(2, 0, "East");
+      store.setCellInput(2, 1, "Pear");
+      store.setCellInput(2, 2, "2");
+      store.setCellInput(2, 4, "outside");
+      store.setCellInput(3, 0, "East");
+      store.setCellInput(3, 1, "Banana");
+      store.setCellInput(3, 2, "5");
+      expect(store.createTableFromReference("A1:C4", true).ok).toBe(true);
+      store.setActiveCell({ row: 1, col: 0 });
+    });
+
+    await user.click(within(container).getByTestId("toolbar-table-options"));
+    const tableMenu = await within(container).findByTestId("toolbar-table-menu");
+    await user.click(within(tableMenu).getByRole("button", { name: "Sort..." }));
+
+    const dialog = within(document.body).getByRole("dialog", { name: "Sort" });
+    await user.click(within(dialog).getByRole("button", { name: "Add Level" }));
+
+    fireEvent.change(within(dialog).getByLabelText("Then by"), {
+      target: { value: "2" },
+    });
+    fireEvent.change(within(dialog).getAllByLabelText("Order")[1]!, {
+      target: { value: "desc" },
+    });
+    await user.click(within(dialog).getByRole("button", { name: "OK" }));
+
+    await waitFor(() => {
+      const state = useSpreadsheetStore.getState();
+      expect(state.getCellData(state.activeSheetId, 1, 1)?.input).toBe("Banana");
+      expect(state.getCellData(state.activeSheetId, 2, 1)?.input).toBe("Pear");
+      expect(state.getCellData(state.activeSheetId, 3, 1)?.input).toBe("Tea");
+      expect(state.getCellData(state.activeSheetId, 2, 4)?.input).toBe("outside");
+      expect(Object.values(state.tables)[0]?.filter?.sort).toEqual({
+        kind: "value",
+        col: 0,
+        order: "asc",
+      });
+    });
+    expect(within(document.body).queryByRole("dialog", { name: "Sort" })).toBeNull();
+  });
+
   it("enables table totals from the toolbar", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

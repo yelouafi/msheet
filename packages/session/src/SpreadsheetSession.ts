@@ -46,6 +46,8 @@ import type {
   SpreadsheetDocumentState,
   SpreadsheetEngine,
   SpreadsheetTableRemoveDuplicatesResult,
+  SpreadsheetTableSortKey,
+  SpreadsheetTableSortResult,
 } from "@msheet/workbook";
 import {
   getAutofillPlan as resolveAutofillPlan,
@@ -2581,6 +2583,27 @@ export class SpreadsheetSession {
       (removed) => !!removed && removed.removedRowCount > 0,
     );
     if (!result || result.removedRowCount <= 0) return result;
+
+    const bounds = getSpreadsheetTableVisibleBounds(result.table)
+      ?? getSpreadsheetTableBounds(result.table);
+    this.setSelectionFocus(bounds.topLeft, result.table.sheetId);
+    this.set({
+      activeSheetId: result.table.sheetId,
+      selection: this.buildSelectionState(bounds.topLeft, bounds.bottomRight, result.table.sheetId),
+      ...this.resetEditingState(result.table.sheetId),
+    });
+    return result;
+  }
+
+  sortTableByColumns(
+    tableIdOrName: string,
+    sortKeys: readonly SpreadsheetTableSortKey[],
+  ): SpreadsheetTableSortResult | null {
+    const result = this.withDocumentHistoryResult(
+      () => this.engine.sortTableByColumns(tableIdOrName, sortKeys),
+      (sorted) => !!sorted && (sorted.rowOrderChanged || sorted.sortStateChanged),
+    );
+    if (!result) return null;
 
     const bounds = getSpreadsheetTableVisibleBounds(result.table)
       ?? getSpreadsheetTableBounds(result.table);

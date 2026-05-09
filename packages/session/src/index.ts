@@ -77,6 +77,8 @@ export type {
   SpreadsheetSettings,
   CreateSpreadsheetTableOptions,
   SpreadsheetTableRemoveDuplicatesResult,
+  SpreadsheetTableSortKey,
+  SpreadsheetTableSortResult,
   SpreadsheetGoToErrorCode,
   SpreadsheetGoToNamedRangeTarget,
   SpreadsheetGoToReferenceTarget,
