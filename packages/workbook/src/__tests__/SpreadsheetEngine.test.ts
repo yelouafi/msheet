@@ -856,6 +856,110 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(cellValue(engine, sheetId, 0, 4)).toBe(42);
   });
 
+  it("resolves structured reference spans, areas, and special column names", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Sales Amount");
+    engine.setCellInput(sheetId, 0, 2, "Tax %");
+    engine.setCellInput(sheetId, 0, 3, "Net Total");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 1, 2, "1");
+    engine.setCellInput(sheetId, 2, 0, "Coffee");
+    engine.setCellInput(sheetId, 2, 1, "20");
+    engine.setCellInput(sheetId, 2, 2, "2");
+
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 2, col: 3 },
+    }, { name: "SalesData" });
+    expect(table).not.toBeNull();
+
+    engine.setCellInput(sheetId, 1, 3, "=[@[Sales Amount]]-[@[Tax %]]");
+    engine.setCellInput(sheetId, 0, 5, "=SUM(SalesData[[Sales Amount]:[Tax %]])");
+    engine.setCellInput(sheetId, 1, 5, "=SUM(SalesData[[#Data],[Sales Amount]:[Tax %]])");
+    engine.setCellInput(sheetId, 2, 5, "=SUM(SalesData[#Data])");
+    engine.setCellInput(sheetId, 3, 5, "=SalesData[[#Headers],[Tax %]]");
+    engine.setCellInput(sheetId, 4, 5, "=SalesData[@[Sales Amount]]");
+    engine.setCellInput(sheetId, 5, 5, "=SalesData[[#This Row],[Sales Amount]]");
+
+    expect(cellValue(engine, sheetId, 1, 3)).toBe(9);
+    expect(cellValue(engine, sheetId, 2, 3)).toBe(18);
+    expect(cellValue(engine, sheetId, 0, 5)).toBe(33);
+    expect(cellValue(engine, sheetId, 1, 5)).toBe(33);
+    expect(cellValue(engine, sheetId, 2, 5)).toBe(60);
+    expect(cellValue(engine, sheetId, 3, 5)).toBe("Tax %");
+    expect(unwrapCellValue(engine.getCellData(sheetId, 4, 5)?.value ?? null)).toBeInstanceOf(SpreadsheetError);
+    expect(unwrapCellValue(engine.getCellData(sheetId, 5, 5)?.value ?? null)).toBeInstanceOf(SpreadsheetError);
+
+    expect(engine.setTableTotalRow("SalesData", true)).not.toBeNull();
+    expect(engine.setTableColumnTotal("SalesData", 1, "sum")).not.toBeNull();
+    engine.setCellInput(sheetId, 6, 5, "=SalesData[[#Totals],[Sales Amount]]");
+    expect(cellValue(engine, sheetId, 6, 5)).toBe(30);
+
+    engine.setCellInput(sheetId, 0, 2, "Tax Total %");
+    expect(engine.getTable("SalesData")?.columns.map((column) => column.name)).toEqual([
+      "Product",
+      "Sales Amount",
+      "Tax Total %",
+      "Net Total",
+    ]);
+    expect(engine.getCellData(sheetId, 1, 3)?.input).toBe("=[@[Sales Amount]]-[@[Tax Total %]]");
+    expect(engine.getCellData(sheetId, 0, 5)?.input).toBe("=SUM(SalesData[[Sales Amount]:[Tax Total %]])");
+    expect(engine.getCellData(sheetId, 1, 5)?.input).toBe("=SUM(SalesData[[#Data],[Sales Amount]:[Tax Total %]])");
+    expect(engine.getCellData(sheetId, 3, 5)?.input).toBe("=SalesData[[#Headers],[Tax Total %]]");
+    expect(engine.getCellData(sheetId, 6, 5)?.input).toBe("=SalesData[[#Totals],[Sales Amount]]");
+    expect(cellValue(engine, sheetId, 1, 3)).toBe(9);
+    expect(cellValue(engine, sheetId, 0, 5)).toBe(33);
+    expect(cellValue(engine, sheetId, 3, 5)).toBe("Tax Total %");
+  });
+
+  it("keeps current-row structured references aligned after table sorting", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Qty");
+    engine.setCellInput(sheetId, 0, 2, "Price");
+    engine.setCellInput(sheetId, 0, 3, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "2");
+    engine.setCellInput(sheetId, 1, 2, "5");
+    engine.setCellInput(sheetId, 2, 0, "Banana");
+    engine.setCellInput(sheetId, 2, 1, "4");
+    engine.setCellInput(sheetId, 2, 2, "6");
+    engine.setCellInput(sheetId, 3, 0, "Coffee");
+    engine.setCellInput(sheetId, 3, 1, "3");
+    engine.setCellInput(sheetId, 3, 2, "7");
+
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 3, col: 3 },
+    }, { name: "SalesData" });
+    expect(table).not.toBeNull();
+    engine.setCellInput(sheetId, 1, 3, "=[@Qty]*[@Price]");
+
+    expect(engine.sortFilterTargetByColumn(
+      { kind: "table", sheetId, tableId: table!.id },
+      0,
+      "asc",
+    )).toBe(true);
+
+    expect([
+      cellValue(engine, sheetId, 1, 0),
+      cellValue(engine, sheetId, 2, 0),
+      cellValue(engine, sheetId, 3, 0),
+    ]).toEqual(["Banana", "Coffee", "Tea"]);
+    expect(engine.getCellData(sheetId, 1, 3)?.input).toBe("=[@Qty]*[@Price]");
+    expect(engine.getCellData(sheetId, 2, 3)?.input).toBe("=[@Qty]*[@Price]");
+    expect(engine.getCellData(sheetId, 3, 3)?.input).toBe("=[@Qty]*[@Price]");
+    expect(cellValue(engine, sheetId, 1, 3)).toBe(24);
+    expect(cellValue(engine, sheetId, 2, 3)).toBe(21);
+    expect(cellValue(engine, sheetId, 3, 3)).toBe(10);
+  });
+
   it("fills and extends Excel-style table calculated columns", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

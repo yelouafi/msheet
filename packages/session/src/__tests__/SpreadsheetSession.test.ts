@@ -211,6 +211,46 @@ describe("SpreadsheetSession package", () => {
     ]);
   });
 
+  it("extracts structured table spans and special-name refs for formula highlighting", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Sales Amount");
+    engine.setCellInput(sheetId, 0, 2, "Tax %");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 1, 2, "1");
+    engine.setCellInput(sheetId, 2, 0, "Coffee");
+    engine.setCellInput(sheetId, 2, 1, "20");
+    engine.setCellInput(sheetId, 2, 2, "2");
+    expect(engine.createTableFromRange(
+      sheetId,
+      {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 2, col: 2 },
+      },
+      { name: "SalesData" },
+    )).not.toBeNull();
+
+    session.setActiveCell({ row: 1, col: 2 });
+    session.startEditing("=[@[Sales Amount]]+SUM(SalesData[[#Data],[Sales Amount]:[Tax %]])");
+
+    expect(session.getFormulaRefs()).toMatchObject([
+      {
+        label: "[@[Sales Amount]]",
+        cells: [{ row: 1, col: 1 }],
+      },
+      {
+        label: "SalesData[[#Data],[Sales Amount]:[Tax %]]",
+        cells: [
+          { row: 1, col: 1 },
+          { row: 1, col: 2 },
+          { row: 2, col: 1 },
+          { row: 2, col: 2 },
+        ],
+      },
+    ]);
+  });
+
   it("uses visible table bounds for structured ref formula highlighting", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "Product");

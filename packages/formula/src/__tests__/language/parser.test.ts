@@ -202,9 +202,34 @@ describe("parser", () => {
     });
   });
 
+  it("parses structured reference spans with area specifiers", () => {
+    expect(parseFormula("SalesData[[#Data],[Qty]:[Sales Amount]]")).toMatchObject({
+      type: "structuredReference",
+      tableName: "SalesData",
+      area: "data",
+      columns: ["Qty", "Sales Amount"],
+    });
+  });
+
   it("parses implicit current-row structured references", () => {
     expect(parseFormula("[@[Sales Amount]]")).toMatchObject({
       type: "structuredReference",
+      area: "thisRow",
+      columns: ["Sales Amount"],
+    });
+  });
+
+  it("parses explicit current-row structured references", () => {
+    expect(parseFormula("SalesData[@[Sales Amount]]")).toMatchObject({
+      type: "structuredReference",
+      tableName: "SalesData",
+      area: "thisRow",
+      columns: ["Sales Amount"],
+    });
+
+    expect(parseFormula("SalesData[[#This Row],[Sales Amount]]")).toMatchObject({
+      type: "structuredReference",
+      tableName: "SalesData",
       area: "thisRow",
       columns: ["Sales Amount"],
     });
