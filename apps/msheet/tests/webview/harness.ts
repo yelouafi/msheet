@@ -3,6 +3,7 @@ import { mkdir } from "node:fs/promises";
 import { createServer } from "node:net";
 import { resolve } from "node:path";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
+import { COL_HEADER_HEIGHT } from "../../src/ui/layout/grid-constants";
 
 export { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT };
 
@@ -136,6 +137,33 @@ export async function waitForActiveCellLabel(
   );
 }
 
+export async function waitForGridLayoutReady(
+  view: Bun.WebView,
+  timeoutMs: number = 5_000,
+): Promise<void> {
+  await waitForExpression(
+    view,
+    `(() => {
+      const root = document.querySelector('[data-testid="grid-root"]');
+      const surface = document.querySelector('[data-testid="grid-surface"]');
+      if (!(root instanceof HTMLElement) || !(surface instanceof HTMLElement)) {
+        return "false";
+      }
+
+      const rootRect = root.getBoundingClientRect();
+      const surfaceRect = surface.getBoundingClientRect();
+      const expectedSurfaceTop = rootRect.top + ${COL_HEADER_HEIGHT} - root.scrollTop;
+      return String(
+        root.clientHeight > 0
+        && root.clientHeight <= window.innerHeight + 1
+        && Math.abs(surfaceRect.top - expectedSurfaceTop) <= 1
+      );
+    })()`,
+    "true",
+    timeoutMs,
+  );
+}
+
 export async function navigateEnglishSpreadsheet(view: Bun.WebView): Promise<void> {
   await view.navigate(origin);
   await waitForExpression(view, "document.title", "msheet");
@@ -202,7 +230,38 @@ export async function pressKey(view: Bun.WebView, key: string): Promise<void> {
     })()`);
 }
 
+export async function typeIntoCellEditor(view: Bun.WebView, text: string): Promise<void> {
+  await waitForExpression(
+    view,
+    `document.activeElement?.getAttribute('aria-label') ?? ''`,
+    "Cell editor",
+  );
+  await view.evaluate(`(() => {
+      const editor = document.querySelector('textarea[aria-label="Cell editor"]');
+      if (!(editor instanceof HTMLTextAreaElement)) {
+        throw new Error("Missing cell editor");
+      }
+
+      editor.focus();
+      const start = editor.selectionStart ?? editor.value.length;
+      const end = editor.selectionEnd ?? editor.value.length;
+      const inserted = ${JSON.stringify(text)};
+      const nextValue = editor.value.slice(0, start) + inserted + editor.value.slice(end);
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value");
+      descriptor?.set?.call(editor, nextValue);
+      const nextSelection = start + inserted.length;
+      editor.setSelectionRange(nextSelection, nextSelection);
+      editor.dispatchEvent(new InputEvent("input", {
+        bubbles: true,
+        cancelable: true,
+        inputType: "insertText",
+        data: inserted,
+      }));
+    })()`);
+}
+
 export async function clickCell(view: Bun.WebView, row: number, col: number): Promise<void> {
+  await waitForGridLayoutReady(view);
   await view.evaluate(`(() => {
       const grid = document.querySelector('[data-testid="grid-surface"]');
       if (!(grid instanceof HTMLElement)) {
@@ -233,6 +292,7 @@ export async function clickCell(view: Bun.WebView, row: number, col: number): Pr
 }
 
 export async function clickCellThroughHitTarget(view: Bun.WebView, row: number, col: number): Promise<void> {
+  await waitForGridLayoutReady(view);
   await view.evaluate(`(() => {
       const grid = document.querySelector('[data-testid="grid-surface"]');
       if (!(grid instanceof HTMLElement)) {
@@ -567,6 +627,7 @@ export async function hoverElement(view: Bun.WebView, selector: string): Promise
 }
 
 export async function doubleClickCell(view: Bun.WebView, row: number, col: number): Promise<void> {
+  await waitForGridLayoutReady(view);
   await view.evaluate(`(() => {
       const grid = document.querySelector('[data-testid="grid-surface"]');
       if (!(grid instanceof HTMLElement)) {

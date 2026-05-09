@@ -4,6 +4,7 @@ import {
   ensureWebviewTmpDir,
   navigateEnglishSpreadsheet,
   pressKey,
+  typeIntoCellEditor,
   waitForActiveCellLabel,
   waitForExpression,
 } from "./harness";
@@ -91,7 +92,7 @@ test("tabs from an edited last table data cell into a new row in a real browser"
       `document.activeElement?.getAttribute('aria-label') ?? ''`,
       "Cell editor",
     );
-    await view.type("pdated");
+    await typeIntoCellEditor(view, "pdated");
     await waitForExpression(
       view,
       `(() => {
