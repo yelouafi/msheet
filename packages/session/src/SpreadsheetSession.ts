@@ -221,6 +221,12 @@ interface ActiveTableColumnContext {
   columnCount: number;
 }
 
+interface ActiveTableTabContext {
+  table: SpreadsheetTable;
+  tableBounds: RectBounds;
+  dataBodyBounds: RectBounds;
+}
+
 const GO_TO_SPECIAL_CELL_LABELS: Record<SpreadsheetSpecialCellKind, string> = {
   blanks: "Blanks",
   constants: "Constants",
@@ -1464,6 +1470,175 @@ export class SpreadsheetSession {
     return null;
   }
 
+  private getActiveTableTabContext(): ActiveTableTabContext | null {
+    if (this.state.editingCell || this.isFormulaMode() || this.state.selection.ranges.length !== 1) {
+      return null;
+    }
+
+    const selectionBounds = normalizeBounds(getSelectionBounds(this.state.selection));
+    if (!isSingleCellBounds(selectionBounds)) return null;
+
+    const activeCell = this.state.selection.activeCell;
+    const tables = Object.values(this.engine.getState().tables);
+    for (const table of tables) {
+      if (table.sheetId !== this.state.activeSheetId) continue;
+
+      const tableBounds = getSpreadsheetTableBounds(table);
+      if (!isCoordInBounds(tableBounds, activeCell)) continue;
+
+      const dataBodyBounds = getSpreadsheetTableDataBodyBounds(table);
+      if (!dataBodyBounds || !isCoordInBounds(dataBodyBounds, activeCell)) continue;
+
+      return { table, tableBounds, dataBodyBounds };
+    }
+
+    return null;
+  }
+
+  private findVisibleAxisIndexWithin(
+    axis: "row" | "column",
+    startIndex: number,
+    direction: -1 | 1,
+    minIndex: number,
+    maxIndex: number,
+    sheetId: string = this.state.activeSheetId,
+  ): number | null {
+    const hiddenMap = this.getHiddenAxisMap(axis, sheetId);
+    for (
+      let index = startIndex;
+      index >= minIndex && index <= maxIndex;
+      index += direction
+    ) {
+      if (!hiddenMap[index]) return index;
+    }
+
+    return null;
+  }
+
+  private selectSingleCell(coord: CellCoord, sheetId: string = this.state.activeSheetId): void {
+    const activeCell = this.setSelectionFocus(coord, sheetId);
+    this.set({
+      activeSheetId: sheetId,
+      selection: this.buildSelectionState(activeCell, activeCell, sheetId),
+      ...this.resetEditingState(sheetId),
+    });
+  }
+
+  private tabWithinActiveTable(shift: boolean): boolean {
+    const context = this.getActiveTableTabContext();
+    if (!context) return false;
+
+    const { table, tableBounds, dataBodyBounds } = context;
+    const { activeCell } = this.state.selection;
+
+    if (shift) {
+      const previousCol = this.findVisibleAxisIndexWithin(
+        "column",
+        activeCell.col - 1,
+        -1,
+        tableBounds.topLeft.col,
+        tableBounds.bottomRight.col,
+        table.sheetId,
+      );
+      if (previousCol !== null) {
+        this.selectSingleCell({ row: activeCell.row, col: previousCol }, table.sheetId);
+        return true;
+      }
+
+      const previousRow = this.findVisibleAxisIndexWithin(
+        "row",
+        activeCell.row - 1,
+        -1,
+        dataBodyBounds.topLeft.row,
+        dataBodyBounds.bottomRight.row,
+        table.sheetId,
+      );
+      if (previousRow !== null) {
+        const lastVisibleCol = this.findVisibleAxisIndexWithin(
+          "column",
+          tableBounds.bottomRight.col,
+          -1,
+          tableBounds.topLeft.col,
+          tableBounds.bottomRight.col,
+          table.sheetId,
+        );
+        if (lastVisibleCol === null) return false;
+        this.selectSingleCell({
+          row: previousRow,
+          col: lastVisibleCol,
+        }, table.sheetId);
+        return true;
+      }
+
+      return false;
+    }
+
+    const nextCol = this.findVisibleAxisIndexWithin(
+      "column",
+      activeCell.col + 1,
+      1,
+      tableBounds.topLeft.col,
+      tableBounds.bottomRight.col,
+      table.sheetId,
+    );
+    if (nextCol !== null) {
+      this.selectSingleCell({ row: activeCell.row, col: nextCol }, table.sheetId);
+      return true;
+    }
+
+    const nextRow = this.findVisibleAxisIndexWithin(
+      "row",
+      activeCell.row + 1,
+      1,
+      dataBodyBounds.topLeft.row,
+      dataBodyBounds.bottomRight.row,
+      table.sheetId,
+    );
+    if (nextRow !== null) {
+      const firstVisibleCol = this.findVisibleAxisIndexWithin(
+        "column",
+        tableBounds.topLeft.col,
+        1,
+        tableBounds.topLeft.col,
+        tableBounds.bottomRight.col,
+        table.sheetId,
+      );
+      if (firstVisibleCol === null) return false;
+      this.selectSingleCell({
+        row: nextRow,
+        col: firstVisibleCol,
+      }, table.sheetId);
+      return true;
+    }
+
+    const insertIndex = dataBodyBounds.bottomRight.row - dataBodyBounds.topLeft.row + 1;
+    const updatedTable = this.withDocumentHistoryResult(
+      () => this.engine.insertTableRows(table.id, insertIndex, 1),
+      (updated) => updated !== null,
+    );
+    if (!updatedTable) return false;
+
+    const nextDataBodyBounds = getSpreadsheetTableDataBodyBounds(updatedTable);
+    if (!nextDataBodyBounds) return false;
+
+    const nextTableBounds = getSpreadsheetTableBounds(updatedTable);
+    const firstVisibleCol = this.findVisibleAxisIndexWithin(
+      "column",
+      nextTableBounds.topLeft.col,
+      1,
+      nextTableBounds.topLeft.col,
+      nextTableBounds.bottomRight.col,
+      updatedTable.sheetId,
+    );
+    if (firstVisibleCol === null) return false;
+
+    this.selectSingleCell({
+      row: nextDataBodyBounds.bottomRight.row,
+      col: firstVisibleCol,
+    }, updatedTable.sheetId);
+    return true;
+  }
+
   private selectTableRows(table: SpreadsheetTable, startRow: number, rowCount: number): void {
     const bounds = getSpreadsheetTableBounds(table);
     const endRow = Math.max(startRow, Math.min(startRow + rowCount - 1, bounds.bottomRight.row));
@@ -2349,6 +2524,9 @@ export class SpreadsheetSession {
   commitEditAndMove(dRow: number, dCol: number): void {
     if (!this.state.editingCell) return;
     this.commitEdit();
+    if (dRow === 0 && dCol !== 0 && this.tabWithinActiveTable(dCol < 0)) {
+      return;
+    }
     this.moveActiveCellBy(dRow, dCol);
   }
 
@@ -2849,6 +3027,8 @@ export class SpreadsheetSession {
    * Moves the active cell horizontally as if tabbing through the grid.
    */
   tab(shift: boolean = false): void {
+    if (this.tabWithinActiveTable(shift)) return;
+
     this.moveActiveCellTo(
       this.getNavigatedCoord(
         this.state.selection.activeCell,

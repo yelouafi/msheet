@@ -702,6 +702,82 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getCellData(sheetId, 3, 1)?.input).toBe("=SUBTOTAL(109,[Amount])");
   });
 
+  it("tabs through table data cells and appends a row at the end", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Qty");
+    engine.setCellInput(sheetId, 0, 2, "Price");
+    engine.setCellInput(sheetId, 0, 3, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "2");
+    engine.setCellInput(sheetId, 1, 2, "5");
+    engine.setCellInput(sheetId, 2, 0, "Coffee");
+    engine.setCellInput(sheetId, 2, 1, "3");
+    engine.setCellInput(sheetId, 2, 2, "7");
+
+    session.setSelection({ row: 0, col: 0 }, { row: 2, col: 3 });
+    const table = session.createTableFromSelection({ name: "SalesData" });
+    expect(table).not.toBeNull();
+
+    session.setActiveCell({ row: 1, col: 3 });
+    session.startEditing("=[@Qty]*[@Price]");
+    session.commitEdit();
+    expect(session.setTableTotalRow(table!.id, true)).not.toBeNull();
+    expect(session.setTableColumnTotal(table!.id, 3, "sum")).not.toBeNull();
+
+    session.setActiveCell({ row: 1, col: 0 });
+    session.tab();
+    expect(session.getState().selection.activeCell).toEqual({ row: 1, col: 1 });
+
+    session.setActiveCell({ row: 1, col: 3 });
+    session.tab();
+    expect(session.getState().selection.activeCell).toEqual({ row: 2, col: 0 });
+
+    session.tab(true);
+    expect(session.getState().selection.activeCell).toEqual({ row: 1, col: 3 });
+
+    session.setActiveCell({ row: 2, col: 3 });
+    session.tab();
+
+    expect(engine.getTable(table!.id)?.range).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 4, col: 3 },
+    });
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 3, col: 0 },
+      ranges: [{
+        start: { row: 3, col: 0 },
+        end: { row: 3, col: 0 },
+      }],
+    });
+    expect(engine.getCellData(sheetId, 3, 3)?.input).toBe("=[@Qty]*[@Price]");
+    expect(engine.getCellData(sheetId, 4, 0)?.input).toBe("Total");
+    expect(engine.getCellData(sheetId, 4, 3)?.input).toBe("=SUBTOTAL(109,[Amount])");
+  });
+
+  it("commits an edit with Tab and appends a table row from the last data cell", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Qty");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "2");
+
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+    const table = session.createTableFromSelection({ name: "SalesData" });
+    expect(table).not.toBeNull();
+
+    session.setActiveCell({ row: 1, col: 1 });
+    session.startEditing("3");
+    session.commitEditAndMove(0, 1);
+
+    expect(engine.getCellData(sheetId, 1, 1)?.input).toBe("3");
+    expect(engine.getTable(table!.id)?.range).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 2, col: 1 },
+    });
+    expect(session.getState().selection.activeCell).toEqual({ row: 2, col: 0 });
+  });
+
   it("edits table columns through session history", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "Product");
