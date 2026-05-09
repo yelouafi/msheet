@@ -41,7 +41,7 @@ export const GridColumnHeaders = memo(function GridColumnHeaders({
       <div
         data-testid="corner-header-hitbox"
         aria-label="Select all cells"
-        className="absolute top-0 left-0 z-40 cursor-pointer"
+        className="absolute top-0 left-0 z-50 cursor-pointer"
         style={{
           width: `${ROW_HEADER_WIDTH}px`,
           height: `${COL_HEADER_HEIGHT}px`,
@@ -50,7 +50,7 @@ export const GridColumnHeaders = memo(function GridColumnHeaders({
       />
 
       <div
-        className="sticky top-0 z-20"
+        className="sticky top-0 z-40"
         style={{
           marginLeft: `${ROW_HEADER_WIDTH}px`,
           width: `${layout.width + freeze.width}px`,

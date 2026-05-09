@@ -35,7 +35,7 @@ export const GridRowHeaders = memo(function GridRowHeaders({
 }: GridRowHeadersProps) {
   return (
     <div
-      className="sticky left-0 z-10 shrink-0"
+      className="sticky left-0 z-40 shrink-0"
       style={{
         width: `${ROW_HEADER_WIDTH}px`,
         height: `${layout.height + freeze.height}px`,

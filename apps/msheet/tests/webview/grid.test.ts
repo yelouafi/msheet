@@ -8,6 +8,7 @@ import {
   origin,
   waitForActiveCellLabel,
   waitForExpression,
+  waitForGridLayoutReady,
 } from "./harness";
 
 async function clickCellThroughGridPointerHandler(
@@ -116,6 +117,123 @@ test("selects horizontally scrolled cells while the conditional format panel is 
     const screenshotPath = await captureFailure(view, "webview-conditional-format-panel-hit-test-failure");
     throw new Error(
       `Bun WebView conditional format panel hit-test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
+test("keeps horizontally scrolled body borders behind sticky row headers", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1287,
+    height: 945,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+
+    await view.evaluate(`(() => {
+      localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
+      localStorage.setItem('msheet-data', JSON.stringify({
+        sheets: {
+          sheet_1: {
+            id: 'sheet_1',
+            name: 'Sheet1',
+            cells: {},
+            borderEdges: {
+              'v:3:4': {
+                start: {
+                  style: { color: '#111827', width: 4, lineStyle: 'solid' },
+                  order: 1,
+                },
+              },
+            },
+            merges: {},
+            columnWidths: {},
+            rowHeights: {},
+            hiddenColumns: {},
+            hiddenRows: {},
+          },
+        },
+        sheetOrder: ['sheet_1'],
+      }));
+    })()`);
+
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="grid-surface"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-border-edge-key="v:3:4"]'))`,
+      "true",
+    );
+    await waitForGridLayoutReady(view);
+
+    await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) {
+        throw new Error('Missing grid root');
+      }
+
+      grid.scrollLeft = ${Math.round((3 * DEFAULT_COL_WIDTH) + 25)};
+      grid.dispatchEvent(new Event('scroll', { bubbles: true }));
+    })()`);
+    await waitForExpression(
+      view,
+      `(() => {
+        const grid = document.querySelector('[data-testid="grid-root"]');
+        return grid instanceof HTMLElement ? String(grid.scrollLeft) : '';
+      })()`,
+      String(Math.round((3 * DEFAULT_COL_WIDTH) + 25)),
+    );
+
+    await waitForExpression(
+      view,
+      `(() => {
+        const rowHeader = document.querySelector('[data-testid="row-header-cell-4"]');
+        const borderOverlay = document.querySelector('[data-testid="border-overlay"]');
+        const edge = document.querySelector('[data-border-edge-key="v:3:4"]');
+        if (
+          !(rowHeader instanceof HTMLElement)
+          || !(borderOverlay instanceof HTMLElement)
+          || !(edge instanceof HTMLElement)
+        ) {
+          return 'missing';
+        }
+
+        borderOverlay.style.pointerEvents = 'auto';
+        edge.style.pointerEvents = 'auto';
+
+        const rowHeaderRect = rowHeader.getBoundingClientRect();
+        const edgeRect = edge.getBoundingClientRect();
+        const clientX = Math.round(edgeRect.left + (edgeRect.width / 2));
+        const clientY = Math.round(edgeRect.top + (edgeRect.height / 2));
+        const hit = document.elementFromPoint(clientX, clientY);
+        const hitTestId = hit instanceof Element
+          ? hit.closest('[data-testid]')?.getAttribute('data-testid') ?? ''
+          : '';
+
+        return JSON.stringify({
+          insideRowHeader:
+            clientX >= rowHeaderRect.left
+            && clientX <= rowHeaderRect.right
+            && clientY >= rowHeaderRect.top
+            && clientY <= rowHeaderRect.bottom,
+          hitTestId,
+        });
+      })()`,
+      JSON.stringify({ insideRowHeader: true, hitTestId: "row-header-cell-4" }),
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-row-header-border-layering-failure");
+    throw new Error(
+      `Bun WebView row header border layering test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
     );
   }
 }, 20_000);
