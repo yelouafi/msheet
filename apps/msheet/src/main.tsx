@@ -1,17 +1,10 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import App from "./App";
 import "./index.css";
 import { initializeSpreadsheetStore } from "./store/spreadsheet-store";
 
 const root = createRoot(document.getElementById("root")!);
-
-function StartupFallback() {
-  return (
-    <div className="flex h-screen items-center justify-center bg-white text-sm text-gray-500">
-      Loading spreadsheet...
-    </div>
-  );
-}
 
 function StartupError() {
   return (
@@ -30,23 +23,12 @@ function showStartupError(error: unknown) {
   );
 }
 
-root.render(
-  <StrictMode>
-    <StartupFallback />
-  </StrictMode>,
-);
-
-const appPromise = import("./App");
 const runtimeReadyPromise = initializeSpreadsheetStore();
 
-void appPromise
-  .then(({ default: App }) => {
-    root.render(
-      <StrictMode>
-        <App />
-      </StrictMode>,
-    );
-  })
-  .catch(showStartupError);
+root.render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);
 
 void runtimeReadyPromise.catch(showStartupError);
