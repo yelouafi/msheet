@@ -21,6 +21,7 @@ export function loadState(): PersistedState | null {
       sheets: data.sheets,
       sheetOrder: data.sheetOrder,
       namedRanges: data.namedRanges ?? {},
+      tables: data.tables ?? {},
       locale: data.locale,
       functionLanguage: data.functionLanguage,
       dateOrderPreference: data.dateOrderPreference,

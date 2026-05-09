@@ -731,6 +731,69 @@ describe("Spreadsheet DOM interactions", () => {
     expect(unwrapCellValue(store.getCellData("sheet1", 0, 0)?.value ?? null)).toBe(3);
   });
 
+  it("restores persisted tables from local storage on reload", async () => {
+    const persisted: PersistedState = {
+      sheets: {
+        sheet1: {
+          id: "sheet1",
+          name: "Sheet1",
+          cells: {
+            [cellKey(0, 0)]: { input: "Product", value: "Product" },
+            [cellKey(0, 1)]: { input: "Qty", value: "Qty" },
+            [cellKey(1, 0)]: { input: "Tea", value: "Tea" },
+            [cellKey(1, 1)]: { input: "3", value: 3 },
+          },
+          borderEdges: {},
+          merges: {},
+          columnWidths: {},
+          rowHeights: {},
+          hiddenColumns: {},
+          hiddenRows: {},
+          filteredRows: {},
+        },
+      },
+      sheetOrder: ["sheet1"],
+      namedRanges: {},
+      tables: {
+        table1: {
+          id: "table1",
+          name: "Table1",
+          sheetId: "sheet1",
+          range: {
+            start: { row: 0, col: 0 },
+            end: { row: 1, col: 1 },
+          },
+          hasHeaders: true,
+          columns: [
+            { id: "column_1", name: "Product", index: 0 },
+            { id: "column_2", name: "Qty", index: 1 },
+          ],
+        },
+      },
+    };
+    localStorage.setItem("msheet-data", JSON.stringify(persisted));
+
+    await act(async () => {
+      await initializeSpreadsheetStore({ rows: 20, cols: 10, displayLanguage: "en" });
+    });
+
+    const tables = Object.values(useSpreadsheetStore.getState().tables);
+    expect(tables).toHaveLength(1);
+    expect(tables[0]).toMatchObject({
+      id: "table1",
+      name: "Table1",
+      sheetId: "sheet1",
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 1, col: 1 },
+      },
+      columns: [
+        { id: "column_1", name: "Product", index: 0 },
+        { id: "column_2", name: "Qty", index: 1 },
+      ],
+    });
+  });
+
   it("keeps the in-cell editor focused after clicking a formula reference", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
