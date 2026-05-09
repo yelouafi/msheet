@@ -80,6 +80,8 @@ export type UiMessageKey =
   | "find.placeholder"
   | "find.replacePlaceholder"
   | "find.options"
+  | "find.showOptions"
+  | "find.hideOptions"
   | "find.within"
   | "find.sheet"
   | "find.workbook"
@@ -629,6 +631,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "find.placeholder": "Text or number",
     "find.replacePlaceholder": "Replacement",
     "find.options": "Options",
+    "find.showOptions": "Options >>",
+    "find.hideOptions": "<< Options",
     "find.within": "Within",
     "find.sheet": "Sheet",
     "find.workbook": "Workbook",
@@ -1175,6 +1179,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "find.placeholder": "Texte ou nombre",
     "find.replacePlaceholder": "Remplacement",
     "find.options": "Options",
+    "find.showOptions": "Options >>",
+    "find.hideOptions": "<< Options",
     "find.within": "Dans",
     "find.sheet": "Feuille",
     "find.workbook": "Classeur",

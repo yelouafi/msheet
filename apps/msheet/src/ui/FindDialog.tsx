@@ -39,10 +39,12 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
   const inputId = useId();
   const replacementInputId = useId();
   const errorId = useId();
+  const optionsId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<FindDialogMode>(initialMode);
   const [query, setQuery] = useState("");
   const [replacement, setReplacement] = useState("");
+  const [optionsExpanded, setOptionsExpanded] = useState(false);
   const [within, setWithin] = useState<SpreadsheetFindWithin>("sheet");
   const [searchBy, setSearchBy] = useState<SpreadsheetFindSearchBy>("rows");
   const [lookIn, setLookIn] = useState<SpreadsheetFindLookIn>("formulas");
@@ -162,6 +164,8 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
     requestAnimationFrame(() => inputRef.current?.select());
   };
 
+  const dialogHeightClass = optionsExpanded || matches ? "h-[456px]" : "h-[300px]";
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/25 p-4"
@@ -174,7 +178,7 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
         role="dialog"
         aria-modal="true"
         aria-label={mode === "find" ? t("find.dialogLabel") : t("find.replaceDialogLabel")}
-        className="w-full max-w-[400px] rounded-2xl border border-gray-200 bg-white p-4 shadow-[0_24px_64px_rgba(15,23,42,0.24)]"
+        className={`flex ${dialogHeightClass} w-full max-w-[400px] flex-col rounded-2xl border border-gray-200 bg-white p-4 shadow-[0_24px_64px_rgba(15,23,42,0.24)]`}
         onSubmit={(event) => {
           event.preventDefault();
           if (mode === "replace") {
@@ -184,20 +188,7 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
           }
         }}
       >
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-[18px] font-semibold text-gray-900">
-            {mode === "find" ? t("find.title") : t("find.replaceTitle")}
-          </h2>
-          <button
-            type="button"
-            className="rounded-md px-2 py-1 text-[12px] text-gray-500 hover:bg-gray-100 hover:text-gray-800"
-            onClick={onClose}
-          >
-            {t("find.close")}
-          </button>
-        </div>
-
-        <div className="mt-3 inline-flex rounded-lg bg-gray-100 p-0.5 text-[13px]">
+        <div className="inline-flex rounded-lg bg-gray-100 p-0.5 text-[13px]">
           {(["find", "replace"] as const).map((nextMode) => (
             <button
               key={nextMode}
@@ -262,7 +253,8 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
           </label>
         ) : null}
 
-        <div className="mt-3">
+        {optionsExpanded ? (
+          <div id={optionsId} className="mt-3">
           <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-gray-500">
             {t("find.options")}
           </div>
@@ -342,7 +334,8 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
               </label>
             </div>
           </div>
-        </div>
+          </div>
+        ) : null}
 
         {errorCode ? (
           <p id={errorId} className="mt-2 text-[12px] text-red-600">
@@ -385,37 +378,51 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
           </div>
         ) : null}
 
-        <div className="mt-4 flex justify-end gap-2">
+        <div className="mt-auto flex flex-col gap-2 pt-4">
           <button
             type="button"
-            className="rounded-lg bg-gray-100 px-4 py-2 text-[13px] text-gray-800 hover:bg-gray-200"
-            onClick={onClose}
+            className="self-start rounded-lg bg-gray-100 px-3 py-1.5 text-[13px] text-gray-800 hover:bg-gray-200"
+            aria-controls={optionsId}
+            aria-expanded={optionsExpanded}
+            onClick={() => {
+              setOptionsExpanded((expanded) => !expanded);
+              requestAnimationFrame(() => inputRef.current?.focus());
+            }}
           >
-            {t("find.close")}
+            {optionsExpanded ? t("find.hideOptions") : t("find.showOptions")}
           </button>
-          {mode === "find" ? (
+          <div className="flex justify-end gap-2">
             <button
               type="button"
               className="rounded-lg bg-gray-100 px-4 py-2 text-[13px] text-gray-800 hover:bg-gray-200"
-              onClick={runFindAll}
+              onClick={onClose}
             >
-              {t("find.findAll")}
+              {t("find.close")}
             </button>
-          ) : (
+            {mode === "find" ? (
+              <button
+                type="button"
+                className="rounded-lg bg-gray-100 px-4 py-2 text-[13px] text-gray-800 hover:bg-gray-200"
+                onClick={runFindAll}
+              >
+                {t("find.findAll")}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="rounded-lg bg-gray-100 px-4 py-2 text-[13px] text-gray-800 hover:bg-gray-200"
+                onClick={runReplaceAll}
+              >
+                {t("find.replaceAll")}
+              </button>
+            )}
             <button
-              type="button"
-              className="rounded-lg bg-gray-100 px-4 py-2 text-[13px] text-gray-800 hover:bg-gray-200"
-              onClick={runReplaceAll}
+              type="submit"
+              className="rounded-lg bg-green-700 px-5 py-2 text-[13px] font-medium text-white hover:bg-green-800"
             >
-              {t("find.replaceAll")}
+              {mode === "find" ? t("find.findNext") : t("find.replace")}
             </button>
-          )}
-          <button
-            type="submit"
-            className="rounded-lg bg-green-700 px-5 py-2 text-[13px] font-medium text-white hover:bg-green-800"
-          >
-            {mode === "find" ? t("find.findNext") : t("find.replace")}
-          </button>
+          </div>
         </div>
       </form>
     </div>
