@@ -2223,6 +2223,46 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("keeps Find and Replace dialog layout stable and matches settings label styling", async () => {
+    const user = userEvent.setup();
+    render(<Spreadsheet />);
+
+    fireEvent.keyDown(document, { key: "f", ctrlKey: true });
+
+    const dialog = within(document.body).getByRole("dialog", { name: "Find" });
+    const findWhatLabel = within(dialog).getByText("Find what");
+    expect(dialog.className).toContain("h-[300px]");
+    expect(findWhatLabel.className).toContain("text-[13px]");
+    expect(findWhatLabel.className).toContain("font-medium");
+    expect(findWhatLabel.className).toContain("text-gray-700");
+    expect(findWhatLabel.className).not.toContain("uppercase");
+    expect(findWhatLabel.className).not.toContain("tracking-");
+
+    await user.click(within(dialog).getByRole("button", { name: "Replace" }));
+
+    expect(dialog.className).toContain("h-[300px]");
+    const replaceWithLabel = within(dialog).getByText("Replace with");
+    expect(replaceWithLabel.className).toContain("text-[13px]");
+    expect(replaceWithLabel.className).toContain("font-medium");
+    expect(replaceWithLabel.className).toContain("text-gray-700");
+    expect(replaceWithLabel.className).not.toContain("uppercase");
+    expect(replaceWithLabel.className).not.toContain("tracking-");
+
+    await user.click(within(dialog).getByRole("button", { name: "Options >>" }));
+
+    expect(dialog.className).toContain("h-[456px]");
+    const optionsLabel = within(dialog).getByText("Options", { selector: "div" });
+    expect(optionsLabel.className).toContain("text-[13px]");
+    expect(optionsLabel.className).toContain("font-medium");
+    expect(optionsLabel.className).toContain("text-gray-700");
+    expect(optionsLabel.className).not.toContain("uppercase");
+    expect(optionsLabel.className).not.toContain("tracking-");
+
+    await user.click(within(dialog).getByRole("button", { name: "Find" }));
+
+    expect(dialog.className).toContain("h-[456px]");
+  });
+
   it("creates a table from the compact Create Table dialog", async () => {
     const { container } = render(<Spreadsheet />);
 
