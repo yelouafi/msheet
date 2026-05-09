@@ -2941,15 +2941,37 @@ export class SpreadsheetSession {
     });
     if (!result.ok) return result;
 
-    const coord = { row: result.match.row, col: result.match.col };
-    const selection = this.buildSelectionState(coord, coord, result.match.sheetId);
+    this.selectFindMatch(result.match);
+
+    return result;
+  }
+
+  /**
+   * Selects a previously returned Find match without treating it as a Go To history entry.
+   */
+  selectFindMatch(match: SpreadsheetFindMatch): boolean {
+    const document = this.engine.getState();
+    if (!document.sheets[match.sheetId]) return false;
+    if (
+      !Number.isInteger(match.row)
+      || !Number.isInteger(match.col)
+      || match.row < 0
+      || match.col < 0
+      || match.row >= document.config.rows
+      || match.col >= document.config.cols
+    ) {
+      return false;
+    }
+
+    const coord = { row: match.row, col: match.col };
+    const selection = this.buildSelectionState(coord, coord, match.sheetId);
     this.selectionFocus = selection.activeCell;
     this.set({
-      ...this.resetEditingState(result.match.sheetId),
+      ...this.resetEditingState(match.sheetId),
       selection,
     });
 
-    return result;
+    return true;
   }
 
   /**

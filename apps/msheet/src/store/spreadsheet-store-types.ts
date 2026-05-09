@@ -147,6 +147,7 @@ export interface SpreadsheetStore {
   ) => SpreadsheetGoToResult;
   findAll: (options: SpreadsheetFindSessionOptions) => SpreadsheetFindMatch[];
   findNext: (options: SpreadsheetFindSessionOptions) => SpreadsheetFindNextResult;
+  selectFindMatch: (match: SpreadsheetFindMatch) => boolean;
   clearSelectedCells: () => void;
   clearSelectedFormatting: () => void;
   clearSelectedAll: () => void;

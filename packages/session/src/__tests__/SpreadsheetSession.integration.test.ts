@@ -1112,6 +1112,24 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(session.getRecentGoToTargets()).toEqual([]);
   });
 
+  it("selects Find All matches without updating Go To recents", () => {
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "needle");
+    engine.setCellInput(sheetId, 0, 2, "needle");
+    session.setActiveCell({ row: 0, col: 0 });
+
+    const [match] = session.findAll({ query: "needle" });
+    expect(match).toMatchObject({ sheetId, address: "A1" });
+    expect(session.selectFindMatch(match!)).toBe(true);
+
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 0, col: 0 },
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+    });
+    expect(session.getRecentGoToTargets()).toEqual([]);
+  });
+
   it("finds across the workbook and leaves selection untouched when there is no match", () => {
     const firstSheetId = activeSheetId(session);
     const secondSheetId = engine.addSheet();

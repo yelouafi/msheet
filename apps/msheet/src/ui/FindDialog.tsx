@@ -30,7 +30,7 @@ function errorCodeToMessageKey(code: SpreadsheetFindErrorCode): UiMessageKey {
 
 export function FindDialog({ onClose }: FindDialogProps) {
   const { t } = useUiStrings();
-  const { findAll, findNext, goTo } = useFindDialogStoreBridge();
+  const { findAll, findNext, selectFindMatch } = useFindDialogStoreBridge();
   const dialogId = useId();
   const inputId = useId();
   const errorId = useId();
@@ -258,8 +258,7 @@ export function FindDialog({ onClose }: FindDialogProps) {
                   type="button"
                   className="grid w-full grid-cols-[92px_1fr] gap-2 border-b border-gray-100 px-2 py-1.5 text-left text-[12px] last:border-b-0 hover:bg-green-50"
                   onClick={() => {
-                    const result = goTo(match.label);
-                    if (result.ok) {
+                    if (selectFindMatch(match)) {
                       requestAnimationFrame(() => inputRef.current?.focus());
                     }
                   }}

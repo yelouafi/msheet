@@ -2118,6 +2118,14 @@ describe("Spreadsheet DOM interactions", () => {
 
     await user.click(within(dialog).getByRole("button", { name: "Find All" }));
     expect(within(dialog).getByText("2 cell(s) found")).toBeTruthy();
+    await user.click(within(dialog).getByText("Sheet1!A1"));
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().selection).toMatchObject({
+        activeCell: { row: 0, col: 0 },
+        ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      });
+    });
+    expect(useSpreadsheetStore.getState().recentGoToTargets).toEqual([]);
 
     await user.clear(input);
     await user.type(input, "SUM");

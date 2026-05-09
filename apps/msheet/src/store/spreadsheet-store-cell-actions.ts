@@ -22,6 +22,7 @@ type SpreadsheetStoreCellActions = Pick<
   | "goToSpecial"
   | "findAll"
   | "findNext"
+  | "selectFindMatch"
   | "clearSelectedCells"
   | "clearSelectedFormatting"
   | "clearSelectedAll"
@@ -172,6 +173,13 @@ export function createSpreadsheetStoreCellActions(
         hideClipboardOverlay();
       }
       return result;
+    },
+    selectFindMatch: (match) => {
+      const selected = session.selectFindMatch(match);
+      if (selected) {
+        hideClipboardOverlay();
+      }
+      return selected;
     },
     clearSelectedCells: () => {
       session.clearSelection();
