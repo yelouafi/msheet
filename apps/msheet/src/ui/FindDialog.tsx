@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useId,
   useRef,
@@ -14,6 +15,7 @@ import type {
   SpreadsheetReplaceSessionOptions,
 } from "./spreadsheet-ui-session";
 import { useFindDialogStoreBridge } from "./use-find-dialog-store-bridge";
+import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 
 interface FindDialogProps {
@@ -36,6 +38,7 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
   const { t } = useUiStrings();
   const { findAll, findNext, replaceAll, replaceMatch, replaceNext, selectFindMatch } =
     useFindDialogStoreBridge();
+  const returnFocusToGrid = useGridFocusReturn();
   const dialogId = useId();
   const inputId = useId();
   const replacementInputId = useId();
@@ -56,6 +59,11 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
   const [currentMatch, setCurrentMatch] = useState<SpreadsheetFindMatch | null>(null);
   const [replacementCount, setReplacementCount] = useState<number | null>(null);
 
+  const closeDialog = useCallback(() => {
+    onClose();
+    returnFocusToGrid();
+  }, [onClose, returnFocusToGrid]);
+
   useEffect(() => {
     inputRef.current?.focus();
     inputRef.current?.select();
@@ -65,13 +73,13 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.preventDefault();
-      onClose();
+      closeDialog();
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [onClose]);
+  }, [closeDialog]);
 
   const buildOptions = (): SpreadsheetFindSessionOptions => ({
     query,
@@ -196,7 +204,7 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/25 p-4"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget) closeDialog();
       }}
     >
       <form
@@ -422,7 +430,7 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
             <button
               type="button"
               className="rounded-lg bg-gray-100 px-4 py-2 text-[13px] text-gray-800 hover:bg-gray-200"
-              onClick={onClose}
+              onClick={closeDialog}
             >
               {t("find.close")}
             </button>

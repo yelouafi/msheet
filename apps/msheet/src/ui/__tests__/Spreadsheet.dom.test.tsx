@@ -2140,6 +2140,67 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("returns focus to the grid after closing Find", async () => {
+    render(<Spreadsheet />);
+
+    fireEvent.keyDown(document, { key: "f", ctrlKey: true });
+
+    const dialog = within(document.body).getByRole("dialog", { name: "Find" });
+    expect(within(dialog).getByLabelText("Find what")).toBe(document.activeElement);
+
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    await waitFor(() => {
+      expect(within(document.body).queryByRole("dialog", { name: "Find" })).toBeNull();
+      expect(within(document.body).getByTestId("grid-root")).toBe(document.activeElement);
+    });
+  });
+
+  it("returns focus to the grid after closing modal dialogs", async () => {
+    const user = userEvent.setup();
+    render(<Spreadsheet />);
+    const grid = within(document.body).getByTestId("grid-root");
+
+    fireEvent.keyDown(document, { key: "t", ctrlKey: true });
+    expect(within(document.body).getByRole("dialog", { name: "Create Table" })).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => {
+      expect(within(document.body).queryByRole("dialog", { name: "Create Table" })).toBeNull();
+      expect(grid).toBe(document.activeElement);
+    });
+
+    fireEvent.keyDown(document, { key: "F5" });
+    expect(within(document.body).getByRole("dialog", { name: "Go To" })).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => {
+      expect(within(document.body).queryByRole("dialog", { name: "Go To" })).toBeNull();
+      expect(grid).toBe(document.activeElement);
+    });
+
+    await user.click(within(document.body).getByRole("button", { name: "Settings" }));
+    expect(within(document.body).getByRole("dialog", { name: "Global settings" })).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => {
+      expect(within(document.body).queryByRole("dialog", { name: "Global settings" })).toBeNull();
+      expect(grid).toBe(document.activeElement);
+    });
+  });
+
+  it("returns focus to the grid after applying a toolbar dropdown command", async () => {
+    const user = userEvent.setup();
+    render(<Spreadsheet />);
+    const grid = within(document.body).getByTestId("grid-root");
+
+    await user.click(within(document.body).getByTestId("font-family-button"));
+    await user.click(within(document.body).getByRole("menuitemradio", {
+      name: "Font family option: Georgia",
+    }));
+
+    await waitFor(() => {
+      expect(grid).toBe(document.activeElement);
+    });
+  });
+
   it("opens compact Replace from the keyboard and replaces all matches with undo", async () => {
     const user = userEvent.setup();
     render(<Spreadsheet />);

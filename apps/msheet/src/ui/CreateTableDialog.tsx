@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useId,
   useRef,
@@ -7,6 +8,7 @@ import {
 import { RangeSelectIcon } from "./icons";
 import type { SpreadsheetCreateTableErrorCode } from "./spreadsheet-ui-session";
 import { useCreateTableDialogStoreBridge } from "./use-create-table-dialog-store-bridge";
+import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 
 interface CreateTableDialogProps {
@@ -34,6 +36,7 @@ function errorCodeToMessageKey(code: SpreadsheetCreateTableErrorCode): UiMessage
 export function CreateTableDialog({ onClose }: CreateTableDialogProps) {
   const { t } = useUiStrings();
   const { createTableFromReference, getInitialRangeLabel } = useCreateTableDialogStoreBridge();
+  const returnFocusToGrid = useGridFocusReturn();
   const dialogId = useId();
   const inputId = useId();
   const headersId = useId();
@@ -44,6 +47,11 @@ export function CreateTableDialog({ onClose }: CreateTableDialogProps) {
   const [hasHeaders, setHasHeaders] = useState(true);
   const [errorCode, setErrorCode] = useState<SpreadsheetCreateTableErrorCode | null>(null);
 
+  const closeDialog = useCallback(() => {
+    onClose();
+    returnFocusToGrid();
+  }, [onClose, returnFocusToGrid]);
+
   useEffect(() => {
     inputRef.current?.focus();
     inputRef.current?.select();
@@ -53,18 +61,18 @@ export function CreateTableDialog({ onClose }: CreateTableDialogProps) {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.preventDefault();
-      onClose();
+      closeDialog();
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [onClose]);
+  }, [closeDialog]);
 
   const submit = () => {
     const result = createTableFromReference(draft, hasHeaders);
     if (result.ok) {
-      onClose();
+      closeDialog();
       return;
     }
 
@@ -76,7 +84,7 @@ export function CreateTableDialog({ onClose }: CreateTableDialogProps) {
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/25 p-4"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget) closeDialog();
       }}
     >
       <form
@@ -157,7 +165,7 @@ export function CreateTableDialog({ onClose }: CreateTableDialogProps) {
           <button
             type="button"
             className="rounded-lg bg-gray-100 px-4 py-2 text-[13px] text-gray-800 hover:bg-gray-200"
-            onClick={onClose}
+            onClick={closeDialog}
           >
             {t("createTable.cancel")}
           </button>

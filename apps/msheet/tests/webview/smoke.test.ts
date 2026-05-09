@@ -296,6 +296,18 @@ test("finds and replaces cells in a real browser", async () => {
       '{"A1":"new","B1":"new","C1":"keep"}',
       6_000,
     );
+
+    await pressKey(view, "Escape");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[role="dialog"][aria-label="Replace"]'))`,
+      "false",
+    );
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('data-testid') ?? ''`,
+      "grid-root",
+    );
   } catch (error) {
     const screenshotPath = await captureFailure(view, "webview-find-replace-failure");
     throw new Error(

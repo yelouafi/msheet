@@ -1205,6 +1205,66 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getCellData(sheetId, 0, 2)?.input).toBe("keep");
   });
 
+  it("replaces workbook matches across sheets as one undoable edit", () => {
+    const firstSheetId = activeSheetId(session);
+    const secondSheetId = engine.addSheet();
+
+    engine.setCellInput(firstSheetId, 0, 0, "old");
+    engine.setCellInput(firstSheetId, 0, 1, "old");
+    engine.setCellInput(secondSheetId, 0, 0, "old");
+    session.setActiveSheet(firstSheetId);
+
+    expect(session.replaceAll({ query: "old", replacement: "new", within: "workbook" })).toEqual({
+      ok: true,
+      replacementCount: 3,
+    });
+    expect(engine.getCellData(firstSheetId, 0, 0)?.input).toBe("new");
+    expect(engine.getCellData(firstSheetId, 0, 1)?.input).toBe("new");
+    expect(engine.getCellData(secondSheetId, 0, 0)?.input).toBe("new");
+
+    session.undo();
+
+    expect(engine.getCellData(firstSheetId, 0, 0)?.input).toBe("old");
+    expect(engine.getCellData(firstSheetId, 0, 1)?.input).toBe("old");
+    expect(engine.getCellData(secondSheetId, 0, 0)?.input).toBe("old");
+  });
+
+  it("honors match case and whole-cell options when replacing", () => {
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "old");
+    engine.setCellInput(sheetId, 0, 1, "Old");
+    engine.setCellInput(sheetId, 0, 2, "older");
+
+    expect(session.replaceAll({
+      query: "old",
+      replacement: "new",
+      matchCase: true,
+      matchEntireCell: true,
+    })).toEqual({
+      ok: true,
+      replacementCount: 1,
+    });
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("new");
+    expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("Old");
+    expect(engine.getCellData(sheetId, 0, 2)?.input).toBe("older");
+
+    session.undo();
+
+    expect(session.replaceAll({
+      query: "old",
+      replacement: "new",
+      matchCase: false,
+      matchEntireCell: true,
+    })).toEqual({
+      ok: true,
+      replacementCount: 2,
+    });
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("new");
+    expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("new");
+    expect(engine.getCellData(sheetId, 0, 2)?.input).toBe("older");
+  });
+
   it("replaces wildcard whole-cell matches without double-counting empty wildcard matches", () => {
     const sheetId = activeSheetId(session);
 
@@ -1231,6 +1291,22 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
     expect(engine.getCellData(sheetId, 0, 2)?.input).toBe("=SUM(A1:B1)");
     expect(cellValue(engine, session, 0, 2)).toBe(5);
+  });
+
+  it("finds displayed formula values only when looking in values", () => {
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "2");
+    engine.setCellInput(sheetId, 0, 1, "3");
+    engine.setCellInput(sheetId, 0, 2, "=SUM(A1:B1)");
+
+    expect(session.findAll({ query: "SUM" })).toMatchObject([
+      { sheetId, address: "C1", text: "=SUM(A1:B1)" },
+    ]);
+    expect(session.findAll({ query: "5", lookIn: "values" })).toMatchObject([
+      { sheetId, address: "C1", text: "5" },
+    ]);
+    expect(session.findAll({ query: "SUM", lookIn: "values" })).toEqual([]);
   });
 
   it("finds across the workbook and leaves selection untouched when there is no match", () => {

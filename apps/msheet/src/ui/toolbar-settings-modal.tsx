@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useId,
   useState,
@@ -10,6 +11,7 @@ import {
   SettingsTextField,
 } from "./toolbar-settings-fields";
 import { getToolbarSettingsModalModel } from "./toolbar-settings-options";
+import { useGridFocusReturn } from "./use-grid-focus-return";
 
 export function SettingsModal({
   initialSettings,
@@ -23,8 +25,19 @@ export function SettingsModal({
   onSave: (settings: SpreadsheetSettings, displayLanguage: DisplayLanguageSetting) => void;
 }) {
   const dialogId = useId();
+  const returnFocusToGrid = useGridFocusReturn();
   const [draft, setDraft] = useState<SpreadsheetSettings>(initialSettings);
   const [draftDisplayLanguage, setDraftDisplayLanguage] = useState<DisplayLanguageSetting>(initialDisplayLanguage);
+
+  const closeModal = useCallback(() => {
+    onCancel();
+    returnFocusToGrid();
+  }, [onCancel, returnFocusToGrid]);
+
+  const saveModal = useCallback(() => {
+    onSave(draft, draftDisplayLanguage);
+    returnFocusToGrid();
+  }, [draft, draftDisplayLanguage, onSave, returnFocusToGrid]);
 
   useEffect(() => {
     setDraft(initialSettings);
@@ -36,13 +49,13 @@ export function SettingsModal({
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onCancel();
+      if (event.key === "Escape") closeModal();
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [onCancel]);
+  }, [closeModal]);
 
   const {
     dateOrderOptions,
@@ -59,7 +72,7 @@ export function SettingsModal({
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onCancel();
+        if (event.target === event.currentTarget) closeModal();
       }}
     >
       <div
@@ -74,7 +87,7 @@ export function SettingsModal({
           <button
             type="button"
             className="rounded-md px-2 py-1 text-[13px] text-gray-500 hover:bg-gray-100"
-            onClick={onCancel}
+            onClick={closeModal}
             aria-label={t("settings.close")}
           >
             {t("settings.close")}
@@ -146,14 +159,14 @@ export function SettingsModal({
           <button
             type="button"
             className="rounded-lg border border-gray-300 px-3 py-2 text-[13px] text-gray-700 hover:bg-gray-50"
-            onClick={onCancel}
+            onClick={closeModal}
           >
             {t("settings.cancel")}
           </button>
           <button
             type="button"
             className="rounded-lg bg-blue-600 px-3 py-2 text-[13px] font-medium text-white hover:bg-blue-700"
-            onClick={() => onSave(draft, draftDisplayLanguage)}
+            onClick={saveModal}
           >
             {t("settings.apply")}
           </button>

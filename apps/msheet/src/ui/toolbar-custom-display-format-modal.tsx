@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useId,
   useRef,
@@ -10,6 +11,7 @@ import {
   type CellData,
   type SpreadsheetSettings,
 } from "./spreadsheet-ui-session";
+import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useUiStrings } from "./ui-i18n";
 
 interface CustomDisplayFormatModalProps {
@@ -41,7 +43,13 @@ export function CustomDisplayFormatModal({
   const dialogId = useId();
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
+  const returnFocusToGrid = useGridFocusReturn();
   const [draft, setDraft] = useState(initialValue);
+
+  const closeModal = useCallback(() => {
+    onCancel();
+    returnFocusToGrid();
+  }, [onCancel, returnFocusToGrid]);
 
   useEffect(() => {
     setDraft(initialValue);
@@ -54,17 +62,18 @@ export function CustomDisplayFormatModal({
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onCancel();
+      if (event.key === "Escape") closeModal();
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [onCancel]);
+  }, [closeModal]);
 
   const handleApply = () => {
     const trimmed = draft.trim();
     onSave(trimmed || undefined);
+    returnFocusToGrid();
   };
   const trimmedDraft = draft.trim();
   const previewBaseCell = previewCell && previewCell.input.trim() !== ""
@@ -85,7 +94,7 @@ export function CustomDisplayFormatModal({
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onCancel();
+        if (event.target === event.currentTarget) closeModal();
       }}
     >
       <form
@@ -104,7 +113,7 @@ export function CustomDisplayFormatModal({
           <button
             type="button"
             className="rounded-md px-2 py-1 text-[13px] text-gray-500 hover:bg-gray-100"
-            onClick={onCancel}
+            onClick={closeModal}
             aria-label={t("toolbar.customFormat.close")}
           >
             {t("toolbar.customFormat.close")}
@@ -158,7 +167,7 @@ export function CustomDisplayFormatModal({
           <button
             type="button"
             className="rounded-lg border border-gray-300 px-3 py-2 text-[13px] text-gray-700 hover:bg-gray-50"
-            onClick={onCancel}
+            onClick={closeModal}
           >
             {t("toolbar.customFormat.cancel")}
           </button>

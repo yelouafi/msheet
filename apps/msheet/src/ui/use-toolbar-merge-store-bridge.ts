@@ -1,9 +1,11 @@
+import { useCallback } from "react";
 import {
   useCanMergeSelection,
   useHasMergeInSelection,
   useHasSingleSelectionRange,
 } from "../store/toolbar-selectors";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import { useGridFocusReturn } from "./use-grid-focus-return";
 
 type SpreadsheetStoreState = ReturnType<typeof useSpreadsheetStore.getState>;
 
@@ -33,6 +35,23 @@ export function useToolbarMergeStoreBridge(): ToolbarMergeStoreBridge {
   const canMergeHorizontally = useCanMergeSelection("horizontal");
   const canMergeVertically = useCanMergeSelection("vertical");
   const hasMerge = useHasMergeInSelection();
+  const returnFocusToGrid = useGridFocusReturn();
+  const mergeSelectedCellsAndFocus = useCallback(() => {
+    mergeSelectedCells();
+    returnFocusToGrid();
+  }, [mergeSelectedCells, returnFocusToGrid]);
+  const mergeSelectedCellsHorizontallyAndFocus = useCallback(() => {
+    mergeSelectedCellsHorizontally();
+    returnFocusToGrid();
+  }, [mergeSelectedCellsHorizontally, returnFocusToGrid]);
+  const mergeSelectedCellsVerticallyAndFocus = useCallback(() => {
+    mergeSelectedCellsVertically();
+    returnFocusToGrid();
+  }, [mergeSelectedCellsVertically, returnFocusToGrid]);
+  const splitSelectedCellsAndFocus = useCallback(() => {
+    splitSelectedCells();
+    returnFocusToGrid();
+  }, [splitSelectedCells, returnFocusToGrid]);
 
   return {
     canMergeAll,
@@ -40,9 +59,9 @@ export function useToolbarMergeStoreBridge(): ToolbarMergeStoreBridge {
     canMergeVertically,
     hasMerge,
     hasSingleSelectionRange,
-    mergeSelectedCells,
-    mergeSelectedCellsHorizontally,
-    mergeSelectedCellsVertically,
-    splitSelectedCells,
+    mergeSelectedCells: mergeSelectedCellsAndFocus,
+    mergeSelectedCellsHorizontally: mergeSelectedCellsHorizontallyAndFocus,
+    mergeSelectedCellsVertically: mergeSelectedCellsVerticallyAndFocus,
+    splitSelectedCells: splitSelectedCellsAndFocus,
   };
 }

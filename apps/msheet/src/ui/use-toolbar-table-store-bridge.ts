@@ -1,7 +1,8 @@
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { findActiveTable } from "./table-resize-overlay-model";
 import type { SpreadsheetTable } from "./spreadsheet-ui-session";
+import { useGridFocusReturn } from "./use-grid-focus-return";
 
 type SpreadsheetStoreState = ReturnType<typeof useSpreadsheetStore.getState>;
 
@@ -20,12 +21,13 @@ export function useToolbarTableStoreBridge(): ToolbarTableStoreBridge {
   const activeSheetId = useSpreadsheetStore((state) => state.activeSheetId);
   const editingCell = useSpreadsheetStore((state) => state.editingCell);
   const allTables = useSpreadsheetStore((state) => state.tables);
-  const removeTable = useSpreadsheetStore((state) => state.removeTable);
-  const removeTableDuplicates = useSpreadsheetStore((state) => state.removeTableDuplicates);
+  const rawRemoveTable = useSpreadsheetStore((state) => state.removeTable);
+  const rawRemoveTableDuplicates = useSpreadsheetStore((state) => state.removeTableDuplicates);
   const renameTable = useSpreadsheetStore((state) => state.renameTable);
-  const sortTableByColumns = useSpreadsheetStore((state) => state.sortTableByColumns);
+  const rawSortTableByColumns = useSpreadsheetStore((state) => state.sortTableByColumns);
   const setTableTotalRow = useSpreadsheetStore((state) => state.setTableTotalRow);
   const setTableStyleOptions = useSpreadsheetStore((state) => state.setTableStyleOptions);
+  const returnFocusToGrid = useGridFocusReturn();
 
   const activeTable = useMemo(() => {
     if (editingCell) return null;
@@ -35,6 +37,30 @@ export function useToolbarTableStoreBridge(): ToolbarTableStoreBridge {
       activeCell,
     );
   }, [activeCell, activeSheetId, allTables, editingCell]);
+  const removeTable = useCallback<ToolbarTableStoreBridge["removeTable"]>(
+    (...args) => {
+      const result = rawRemoveTable(...args);
+      if (result) returnFocusToGrid();
+      return result;
+    },
+    [rawRemoveTable, returnFocusToGrid],
+  );
+  const removeTableDuplicates = useCallback<ToolbarTableStoreBridge["removeTableDuplicates"]>(
+    (...args) => {
+      const result = rawRemoveTableDuplicates(...args);
+      if (result) returnFocusToGrid();
+      return result;
+    },
+    [rawRemoveTableDuplicates, returnFocusToGrid],
+  );
+  const sortTableByColumns = useCallback<ToolbarTableStoreBridge["sortTableByColumns"]>(
+    (...args) => {
+      const result = rawSortTableByColumns(...args);
+      if (result) returnFocusToGrid();
+      return result;
+    },
+    [rawSortTableByColumns, returnFocusToGrid],
+  );
 
   return {
     activeTable,

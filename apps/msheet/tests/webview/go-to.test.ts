@@ -41,6 +41,11 @@ test("navigates references and named ranges from Go To in a real browser", async
       `String(!document.querySelector('form[aria-label="Go To"]'))`,
       "true",
     );
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('data-testid') ?? ''`,
+      "grid-root",
+    );
 
     await setSelection(view, 1, 1, 2, 2);
     await view.evaluate(`(async () => {

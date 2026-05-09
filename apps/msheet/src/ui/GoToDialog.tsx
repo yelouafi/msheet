@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useId,
   useRef,
@@ -11,6 +12,7 @@ import type {
   SpreadsheetSpecialCellValueType,
 } from "./spreadsheet-ui-session";
 import { useGoToDialogStoreBridge } from "./use-go-to-dialog-store-bridge";
+import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 
 interface GoToDialogProps {
@@ -274,6 +276,7 @@ export function GoToDialog({ onClose }: GoToDialogProps) {
     namedRangeNames,
     recentTargets,
   } = useGoToDialogStoreBridge();
+  const returnFocusToGrid = useGridFocusReturn();
   const dialogId = useId();
   const inputId = useId();
   const errorId = useId();
@@ -290,6 +293,11 @@ export function GoToDialog({ onClose }: GoToDialogProps) {
     () => [...SPECIAL_VALUE_TYPES],
   );
 
+  const closeDialog = useCallback(() => {
+    onClose();
+    returnFocusToGrid();
+  }, [onClose, returnFocusToGrid]);
+
   useEffect(() => {
     inputRef.current?.focus();
     inputRef.current?.select();
@@ -302,20 +310,20 @@ export function GoToDialog({ onClose }: GoToDialogProps) {
         setSpecialDialogOpen(false);
         return;
       }
-      onClose();
+      closeDialog();
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [onClose, specialDialogOpen]);
+  }, [closeDialog, specialDialogOpen]);
 
   const handleResult = (
     result: SpreadsheetGoToResult,
     source: "input" | "special" = "input",
   ) => {
     if (result.ok) {
-      onClose();
+      closeDialog();
       return;
     }
 
@@ -345,7 +353,7 @@ export function GoToDialog({ onClose }: GoToDialogProps) {
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget) closeDialog();
       }}
     >
       <form
@@ -422,7 +430,7 @@ export function GoToDialog({ onClose }: GoToDialogProps) {
             <button
               type="button"
               className="rounded-lg bg-gray-100 px-4 py-2 text-[13px] text-gray-800 hover:bg-gray-200"
-              onClick={onClose}
+              onClick={closeDialog}
             >
               {t("goTo.cancel")}
             </button>

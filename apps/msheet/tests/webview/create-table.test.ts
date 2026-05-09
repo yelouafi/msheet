@@ -89,6 +89,11 @@ test("creates a table from the Create Table dialog in a real browser", async () 
       `String(!document.querySelector('form[aria-label="Create Table"]'))`,
       "true",
     );
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('data-testid') ?? ''`,
+      "grid-root",
+    );
   } catch (error) {
     const screenshotPath = await captureFailure(view, "webview-create-table-failure");
     throw new Error(
