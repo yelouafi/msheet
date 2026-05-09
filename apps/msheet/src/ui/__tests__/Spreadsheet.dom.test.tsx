@@ -15,6 +15,7 @@ import {
 import { getEffectiveCellFormat } from "@msheet/conditional-formatting";
 import { DISPLAY_FORMAT_PERCENT_VALUE } from "@msheet/session";
 import { getCellBorderStyle } from "@msheet/core/borders";
+import { cellKey } from "@msheet/core/cell-address";
 import { buildDateSerial, buildDateSerialFromDate } from "@msheet/core/temporal";
 import { unwrapCellValue } from "../../test-utils/cell-values";
 import {
@@ -2136,6 +2137,43 @@ describe("Spreadsheet DOM interactions", () => {
         activeCell: { row: 1, col: 0 },
         ranges: [{ start: { row: 1, col: 0 }, end: { row: 1, col: 0 } }],
       });
+    });
+  });
+
+  it("opens compact Replace from the keyboard and replaces all matches with undo", async () => {
+    const user = userEvent.setup();
+    render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "old old");
+      store.setCellInput(0, 1, "old");
+    });
+
+    fireEvent.keyDown(document, { key: "h", ctrlKey: true });
+
+    const dialog = within(document.body).getByRole("dialog", { name: "Replace" });
+    await user.type(within(dialog).getByLabelText("Find what"), "old");
+    await user.type(within(dialog).getByLabelText("Replace with"), "new");
+    await user.click(within(dialog).getByRole("button", { name: "Replace All" }));
+
+    expect(within(dialog).getByText("3 replacement(s) made")).toBeTruthy();
+    await waitFor(() => {
+      const state = useSpreadsheetStore.getState();
+      const sheet = state.sheets[state.activeSheetId]!;
+      expect(sheet.cells[cellKey(0, 0)]?.input).toBe("new new");
+      expect(sheet.cells[cellKey(0, 1)]?.input).toBe("new");
+    });
+
+    act(() => {
+      useSpreadsheetStore.getState().undo();
+    });
+
+    await waitFor(() => {
+      const state = useSpreadsheetStore.getState();
+      const sheet = state.sheets[state.activeSheetId]!;
+      expect(sheet.cells[cellKey(0, 0)]?.input).toBe("old old");
+      expect(sheet.cells[cellKey(0, 1)]?.input).toBe("old");
     });
   });
 

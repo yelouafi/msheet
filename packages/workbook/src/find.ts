@@ -94,6 +94,7 @@ function createFindPattern(
   query: string,
   matchCase: boolean,
   matchEntireCell: boolean,
+  global = false,
 ): RegExp | null {
   if (query === "") return null;
 
@@ -124,7 +125,65 @@ function createFindPattern(
     source += escapeRegExpLiteral(char);
   }
 
-  return new RegExp(matchEntireCell ? `^${source}$` : source, matchCase ? "u" : "iu");
+  return new RegExp(matchEntireCell ? `^${source}$` : source, `${global ? "g" : ""}${matchCase ? "u" : "iu"}`);
+}
+
+function findQueryCanMatchEmpty(query: string): boolean {
+  if (query === "") return true;
+
+  for (let index = 0; index < query.length; index += 1) {
+    const char = query[index]!;
+    if (char === "~") {
+      const next = query[index + 1];
+      if (next === "?" || next === "*" || next === "~") {
+        return false;
+      }
+      return false;
+    }
+
+    if (char === "*") continue;
+    return false;
+  }
+
+  return true;
+}
+
+export interface SpreadsheetReplaceTextOptions {
+  matchCase?: boolean;
+  matchEntireCell?: boolean;
+  replaceAllOccurrences?: boolean;
+}
+
+export interface SpreadsheetReplaceTextResult {
+  text: string;
+  count: number;
+}
+
+export function replaceSpreadsheetFindText(
+  text: string,
+  query: string,
+  replacement: string,
+  options: SpreadsheetReplaceTextOptions = {},
+): SpreadsheetReplaceTextResult | null {
+  const pattern = createFindPattern(
+    query,
+    options.matchCase ?? false,
+    options.matchEntireCell ?? false,
+    (options.replaceAllOccurrences ?? false) && !findQueryCanMatchEmpty(query),
+  );
+  if (!pattern) return null;
+
+  let count = 0;
+  const nextText = text.replace(pattern, () => {
+    count += 1;
+    return replacement;
+  });
+  if (count === 0) return null;
+
+  return {
+    text: nextText,
+    count: nextText === text ? 0 : count,
+  };
 }
 
 function getSearchText(

@@ -11,13 +11,17 @@ import type {
   SpreadsheetFindSearchBy,
   SpreadsheetFindSessionOptions,
   SpreadsheetFindWithin,
+  SpreadsheetReplaceSessionOptions,
 } from "./spreadsheet-ui-session";
 import { useFindDialogStoreBridge } from "./use-find-dialog-store-bridge";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 
 interface FindDialogProps {
   onClose: () => void;
+  initialMode?: FindDialogMode;
 }
+
+type FindDialogMode = "find" | "replace";
 
 function errorCodeToMessageKey(code: SpreadsheetFindErrorCode): UiMessageKey {
   switch (code) {
@@ -28,14 +32,17 @@ function errorCodeToMessageKey(code: SpreadsheetFindErrorCode): UiMessageKey {
   }
 }
 
-export function FindDialog({ onClose }: FindDialogProps) {
+export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
   const { t } = useUiStrings();
-  const { findAll, findNext, selectFindMatch } = useFindDialogStoreBridge();
+  const { findAll, findNext, replaceAll, replaceNext, selectFindMatch } = useFindDialogStoreBridge();
   const dialogId = useId();
   const inputId = useId();
+  const replacementInputId = useId();
   const errorId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
+  const [mode, setMode] = useState<FindDialogMode>(initialMode);
   const [query, setQuery] = useState("");
+  const [replacement, setReplacement] = useState("");
   const [within, setWithin] = useState<SpreadsheetFindWithin>("sheet");
   const [searchBy, setSearchBy] = useState<SpreadsheetFindSearchBy>("rows");
   const [lookIn, setLookIn] = useState<SpreadsheetFindLookIn>("formulas");
@@ -43,6 +50,7 @@ export function FindDialog({ onClose }: FindDialogProps) {
   const [matchEntireCell, setMatchEntireCell] = useState(false);
   const [errorCode, setErrorCode] = useState<SpreadsheetFindErrorCode | null>(null);
   const [matches, setMatches] = useState<SpreadsheetFindMatch[] | null>(null);
+  const [replacementCount, setReplacementCount] = useState<number | null>(null);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -70,9 +78,19 @@ export function FindDialog({ onClose }: FindDialogProps) {
     matchEntireCell,
   });
 
+  const buildReplaceOptions = (): SpreadsheetReplaceSessionOptions => ({
+    query,
+    replacement,
+    within,
+    searchBy,
+    matchCase,
+    matchEntireCell,
+  });
+
   const clearFeedback = () => {
     setErrorCode(null);
     setMatches(null);
+    setReplacementCount(null);
   };
 
   const runFindNext = () => {
@@ -80,12 +98,14 @@ export function FindDialog({ onClose }: FindDialogProps) {
     if (result.ok) {
       setErrorCode(null);
       setMatches(null);
+      setReplacementCount(null);
       inputRef.current?.focus();
       return;
     }
 
     setErrorCode(result.code);
     setMatches(null);
+    setReplacementCount(null);
     requestAnimationFrame(() => inputRef.current?.select());
   };
 
@@ -93,6 +113,7 @@ export function FindDialog({ onClose }: FindDialogProps) {
     if (query === "") {
       setErrorCode("empty");
       setMatches(null);
+      setReplacementCount(null);
       requestAnimationFrame(() => inputRef.current?.select());
       return;
     }
@@ -106,6 +127,39 @@ export function FindDialog({ onClose }: FindDialogProps) {
 
     setErrorCode(null);
     setMatches(nextMatches);
+    setReplacementCount(null);
+  };
+
+  const runReplaceNext = () => {
+    const result = replaceNext(buildReplaceOptions());
+    if (result.ok) {
+      setErrorCode(null);
+      setMatches(null);
+      setReplacementCount(result.replacementCount);
+      inputRef.current?.focus();
+      return;
+    }
+
+    setErrorCode(result.code);
+    setMatches(null);
+    setReplacementCount(null);
+    requestAnimationFrame(() => inputRef.current?.select());
+  };
+
+  const runReplaceAll = () => {
+    const result = replaceAll(buildReplaceOptions());
+    if (result.ok) {
+      setErrorCode(null);
+      setMatches(null);
+      setReplacementCount(result.replacementCount);
+      inputRef.current?.focus();
+      return;
+    }
+
+    setErrorCode(result.code);
+    setMatches(null);
+    setReplacementCount(null);
+    requestAnimationFrame(() => inputRef.current?.select());
   };
 
   return (
@@ -119,15 +173,21 @@ export function FindDialog({ onClose }: FindDialogProps) {
         id={dialogId}
         role="dialog"
         aria-modal="true"
-        aria-label={t("find.dialogLabel")}
+        aria-label={mode === "find" ? t("find.dialogLabel") : t("find.replaceDialogLabel")}
         className="w-full max-w-[400px] rounded-2xl border border-gray-200 bg-white p-4 shadow-[0_24px_64px_rgba(15,23,42,0.24)]"
         onSubmit={(event) => {
           event.preventDefault();
-          runFindNext();
+          if (mode === "replace") {
+            runReplaceNext();
+          } else {
+            runFindNext();
+          }
         }}
       >
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-[18px] font-semibold text-gray-900">{t("find.title")}</h2>
+          <h2 className="text-[18px] font-semibold text-gray-900">
+            {mode === "find" ? t("find.title") : t("find.replaceTitle")}
+          </h2>
           <button
             type="button"
             className="rounded-md px-2 py-1 text-[12px] text-gray-500 hover:bg-gray-100 hover:text-gray-800"
@@ -135,6 +195,28 @@ export function FindDialog({ onClose }: FindDialogProps) {
           >
             {t("find.close")}
           </button>
+        </div>
+
+        <div className="mt-3 inline-flex rounded-lg bg-gray-100 p-0.5 text-[13px]">
+          {(["find", "replace"] as const).map((nextMode) => (
+            <button
+              key={nextMode}
+              type="button"
+              className={`rounded-md px-3 py-1.5 ${
+                mode === nextMode
+                  ? "bg-white font-medium text-gray-900 shadow-sm"
+                  : "text-gray-600 hover:text-gray-900"
+              }`}
+              aria-pressed={mode === nextMode}
+              onClick={() => {
+                setMode(nextMode);
+                clearFeedback();
+                requestAnimationFrame(() => inputRef.current?.focus());
+              }}
+            >
+              {nextMode === "find" ? t("find.tabFind") : t("find.tabReplace")}
+            </button>
+          ))}
         </div>
 
         <label htmlFor={inputId} className="mt-3 block">
@@ -159,6 +241,26 @@ export function FindDialog({ onClose }: FindDialogProps) {
             }}
           />
         </label>
+
+        {mode === "replace" ? (
+          <label htmlFor={replacementInputId} className="mt-2 block">
+            <span className="mb-1 block text-[12px] font-semibold uppercase tracking-[0.08em] text-gray-500">
+              {t("find.replaceWith")}
+            </span>
+            <input
+              id={replacementInputId}
+              type="text"
+              className="h-[34px] w-full rounded-lg border border-gray-300 bg-white px-3 text-[14px] text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/20"
+              data-testid="find-replacement-input"
+              value={replacement}
+              placeholder={t("find.replacePlaceholder")}
+              onChange={(event) => {
+                setReplacement(event.target.value);
+                clearFeedback();
+              }}
+            />
+          </label>
+        ) : null}
 
         <div className="mt-3">
           <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-gray-500">
@@ -195,17 +297,23 @@ export function FindDialog({ onClose }: FindDialogProps) {
             </label>
             <label className="block text-[12px] font-medium text-gray-600">
               {t("find.lookIn")}
-              <select
-                className="mt-1 h-[30px] w-full rounded-md border border-gray-300 bg-white px-2 text-[13px] text-gray-900"
-                value={lookIn}
-                onChange={(event) => {
-                  setLookIn(event.target.value as SpreadsheetFindLookIn);
-                  clearFeedback();
-                }}
-              >
-                <option value="formulas">{t("find.formulas")}</option>
-                <option value="values">{t("find.values")}</option>
-              </select>
+              {mode === "replace" ? (
+                <div className="mt-1 flex h-[30px] items-center rounded-md border border-gray-200 bg-gray-50 px-2 text-[13px] text-gray-500">
+                  {t("find.formulas")}
+                </div>
+              ) : (
+                <select
+                  className="mt-1 h-[30px] w-full rounded-md border border-gray-300 bg-white px-2 text-[13px] text-gray-900"
+                  value={lookIn}
+                  onChange={(event) => {
+                    setLookIn(event.target.value as SpreadsheetFindLookIn);
+                    clearFeedback();
+                  }}
+                >
+                  <option value="formulas">{t("find.formulas")}</option>
+                  <option value="values">{t("find.values")}</option>
+                </select>
+              )}
             </label>
             <div className="flex flex-col justify-end gap-1.5 pb-0.5">
               <label className="flex items-center gap-2 text-[12px] text-gray-700">
@@ -242,7 +350,13 @@ export function FindDialog({ onClose }: FindDialogProps) {
           </p>
         ) : null}
 
-        {matches ? (
+        {replacementCount !== null ? (
+          <p className="mt-2 text-[12px] text-green-700">
+            {t("find.replacedCount", { count: replacementCount })}
+          </p>
+        ) : null}
+
+        {matches && mode === "find" ? (
           <div className="mt-3">
             <div className="mb-1 flex items-center justify-between text-[12px] text-gray-600">
               <span className="font-semibold uppercase tracking-[0.08em]">{t("find.results")}</span>
@@ -279,18 +393,28 @@ export function FindDialog({ onClose }: FindDialogProps) {
           >
             {t("find.close")}
           </button>
-          <button
-            type="button"
-            className="rounded-lg bg-gray-100 px-4 py-2 text-[13px] text-gray-800 hover:bg-gray-200"
-            onClick={runFindAll}
-          >
-            {t("find.findAll")}
-          </button>
+          {mode === "find" ? (
+            <button
+              type="button"
+              className="rounded-lg bg-gray-100 px-4 py-2 text-[13px] text-gray-800 hover:bg-gray-200"
+              onClick={runFindAll}
+            >
+              {t("find.findAll")}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="rounded-lg bg-gray-100 px-4 py-2 text-[13px] text-gray-800 hover:bg-gray-200"
+              onClick={runReplaceAll}
+            >
+              {t("find.replaceAll")}
+            </button>
+          )}
           <button
             type="submit"
             className="rounded-lg bg-green-700 px-5 py-2 text-[13px] font-medium text-white hover:bg-green-800"
           >
-            {t("find.findNext")}
+            {mode === "find" ? t("find.findNext") : t("find.replace")}
           </button>
         </div>
       </form>

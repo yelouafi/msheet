@@ -38,6 +38,7 @@ import type {
 import type {
   CellWrite,
   CreateSpreadsheetTableOptions,
+  SpreadsheetFindErrorCode,
   SpreadsheetFindMatch,
   SpreadsheetFindNextResult,
   SpreadsheetFindOptions,
@@ -51,6 +52,9 @@ import type {
   SpreadsheetTableRemoveDuplicatesResult,
   SpreadsheetTableSortKey,
   SpreadsheetTableSortResult,
+} from "@msheet/workbook";
+import {
+  replaceSpreadsheetFindText,
 } from "@msheet/workbook";
 import {
   getAutofillPlan as resolveAutofillPlan,
@@ -197,6 +201,29 @@ export type SpreadsheetGoToSpecialKind =
 
 export type SpreadsheetGoToSpecialOptions = SpreadsheetSpecialCellOptions;
 export type SpreadsheetFindSessionOptions = Omit<SpreadsheetFindOptions, "sheetId" | "startAfter">;
+export type SpreadsheetReplaceSessionOptions =
+  Omit<SpreadsheetFindSessionOptions, "lookIn"> & {
+    replacement: string;
+  };
+export type SpreadsheetReplaceResult =
+  | {
+      ok: true;
+      match: SpreadsheetFindMatch;
+      replacementCount: number;
+    }
+  | {
+      ok: false;
+      code: SpreadsheetFindErrorCode;
+    };
+export type SpreadsheetReplaceAllResult =
+  | {
+      ok: true;
+      replacementCount: number;
+    }
+  | {
+      ok: false;
+      code: SpreadsheetFindErrorCode;
+    };
 
 export type SpreadsheetCreateTableErrorCode =
   | SpreadsheetGoToErrorCode
@@ -2944,6 +2971,137 @@ export class SpreadsheetSession {
     this.selectFindMatch(result.match);
 
     return result;
+  }
+
+  private createReplaceCellWrite(match: SpreadsheetFindMatch, input: string): CellWrite | null {
+    const sheet = this.engine.getState().sheets[match.sheetId];
+    const cell = sheet?.cells[cellKey(match.row, match.col)];
+    if (!cell) return null;
+
+    if (input.trim() === "") {
+      return {
+        kind: "clear-input",
+        sheetId: match.sheetId,
+        row: match.row,
+        col: match.col,
+      };
+    }
+
+    return {
+      kind: "input",
+      sheetId: match.sheetId,
+      row: match.row,
+      col: match.col,
+      input,
+      format: cell.format,
+    };
+  }
+
+  /**
+   * Replaces the next match in cell contents/formulas and records it as one undoable edit.
+   */
+  replaceNext(options: SpreadsheetReplaceSessionOptions): SpreadsheetReplaceResult {
+    const { replacement, ...findOptions } = options;
+    const { activeCell } = this.state.selection;
+    const result = this.engine.findNextCell({
+      ...findOptions,
+      lookIn: "formulas",
+      sheetId: this.state.activeSheetId,
+      startAfter: {
+        sheetId: this.state.activeSheetId,
+        row: activeCell.row,
+        col: activeCell.col,
+      },
+    });
+    if (!result.ok) return result;
+
+    const replacementResult = replaceSpreadsheetFindText(
+      result.match.text,
+      findOptions.query,
+      replacement,
+      {
+        matchCase: findOptions.matchCase,
+        matchEntireCell: findOptions.matchEntireCell,
+      },
+    );
+    if (!replacementResult || replacementResult.count === 0) {
+      this.selectFindMatch(result.match);
+      return {
+        ok: true,
+        match: result.match,
+        replacementCount: 0,
+      };
+    }
+
+    const write = this.createReplaceCellWrite(result.match, replacementResult.text);
+    const replacementCount = this.withDocumentHistoryResult(
+      () => {
+        if (!write) return 0;
+        this.engine.writeCells([write]);
+        return replacementResult.count;
+      },
+      (count) => count > 0,
+    );
+
+    this.selectFindMatch(result.match);
+
+    return {
+      ok: true,
+      match: result.match,
+      replacementCount,
+    };
+  }
+
+  /**
+   * Replaces all matches in cell contents/formulas and records the batch as one undoable edit.
+   */
+  replaceAll(options: SpreadsheetReplaceSessionOptions): SpreadsheetReplaceAllResult {
+    const { replacement, ...findOptions } = options;
+    if (findOptions.query === "") return { ok: false, code: "empty" };
+
+    const matches = this.engine.findCells({
+      ...findOptions,
+      lookIn: "formulas",
+      sheetId: this.state.activeSheetId,
+    });
+    if (matches.length === 0) return { ok: false, code: "noMatch" };
+
+    const writes: CellWrite[] = [];
+    let replacementCount = 0;
+    for (const match of matches) {
+      const replacementResult = replaceSpreadsheetFindText(
+        match.text,
+        findOptions.query,
+        replacement,
+        {
+          matchCase: findOptions.matchCase,
+          matchEntireCell: findOptions.matchEntireCell,
+          replaceAllOccurrences: true,
+        },
+      );
+      if (!replacementResult || replacementResult.count === 0) continue;
+
+      const write = this.createReplaceCellWrite(match, replacementResult.text);
+      if (!write) continue;
+
+      writes.push(write);
+      replacementCount += replacementResult.count;
+    }
+
+    const appliedCount = this.withDocumentHistoryResult(
+      () => {
+        if (writes.length > 0) {
+          this.engine.writeCells(writes);
+        }
+        return replacementCount;
+      },
+      (count) => count > 0,
+    );
+
+    return {
+      ok: true,
+      replacementCount: appliedCount,
+    };
   }
 
   /**

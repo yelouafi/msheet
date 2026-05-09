@@ -28,6 +28,9 @@ import type {
   SpreadsheetFindMatch,
   SpreadsheetFindNextResult,
   SpreadsheetFindSessionOptions,
+  SpreadsheetReplaceAllResult,
+  SpreadsheetReplaceResult,
+  SpreadsheetReplaceSessionOptions,
   SpreadsheetGoToResult,
   SpreadsheetGoToSpecialKind,
   SpreadsheetGoToSpecialOptions,
@@ -147,6 +150,8 @@ export interface SpreadsheetStore {
   ) => SpreadsheetGoToResult;
   findAll: (options: SpreadsheetFindSessionOptions) => SpreadsheetFindMatch[];
   findNext: (options: SpreadsheetFindSessionOptions) => SpreadsheetFindNextResult;
+  replaceNext: (options: SpreadsheetReplaceSessionOptions) => SpreadsheetReplaceResult;
+  replaceAll: (options: SpreadsheetReplaceSessionOptions) => SpreadsheetReplaceAllResult;
   selectFindMatch: (match: SpreadsheetFindMatch) => boolean;
   clearSelectedCells: () => void;
   clearSelectedFormatting: () => void;

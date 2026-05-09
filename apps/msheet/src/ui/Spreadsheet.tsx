@@ -8,6 +8,8 @@ import { FindDialog } from "./FindDialog";
 import { GoToDialog } from "./GoToDialog";
 import { useEffect, useState } from "react";
 
+type FindDialogMode = "find" | "replace";
+
 function isEditableShortcutTarget(target: EventTarget | null): boolean {
   return target instanceof HTMLElement
     && Boolean(target.closest("input, textarea, select, [contenteditable='true']"));
@@ -17,6 +19,7 @@ export function Spreadsheet() {
   const [conditionalFormatPanelOpen, setConditionalFormatPanelOpen] = useState(false);
   const [createTableDialogOpen, setCreateTableDialogOpen] = useState(false);
   const [findDialogOpen, setFindDialogOpen] = useState(false);
+  const [findDialogMode, setFindDialogMode] = useState<FindDialogMode>("find");
   const [goToDialogOpen, setGoToDialogOpen] = useState(false);
 
   useEffect(() => {
@@ -35,6 +38,8 @@ export function Spreadsheet() {
         key === "t" && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
       const isFindShortcut =
         key === "f" && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
+      const isReplaceShortcut =
+        key === "h" && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
       const isGoToShortcut =
         (event.key === "F5" && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey)
         || (key === "g" && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey);
@@ -46,6 +51,14 @@ export function Spreadsheet() {
 
       if (isFindShortcut) {
         event.preventDefault();
+        setFindDialogMode("find");
+        setFindDialogOpen(true);
+        return;
+      }
+
+      if (isReplaceShortcut) {
+        event.preventDefault();
+        setFindDialogMode("replace");
         setFindDialogOpen(true);
         return;
       }
@@ -67,7 +80,10 @@ export function Spreadsheet() {
       <Toolbar
         conditionalFormatPanelOpen={conditionalFormatPanelOpen}
         onCreateTable={() => setCreateTableDialogOpen(true)}
-        onFind={() => setFindDialogOpen(true)}
+        onFind={() => {
+          setFindDialogMode("find");
+          setFindDialogOpen(true);
+        }}
         onToggleConditionalFormatPanel={() => setConditionalFormatPanelOpen((open) => !open)}
       />
       <FormulaBar />
@@ -82,7 +98,7 @@ export function Spreadsheet() {
         <GoToDialog onClose={() => setGoToDialogOpen(false)} />
       ) : null}
       {findDialogOpen ? (
-        <FindDialog onClose={() => setFindDialogOpen(false)} />
+        <FindDialog initialMode={findDialogMode} onClose={() => setFindDialogOpen(false)} />
       ) : null}
       {createTableDialogOpen ? (
         <CreateTableDialog onClose={() => setCreateTableDialogOpen(false)} />

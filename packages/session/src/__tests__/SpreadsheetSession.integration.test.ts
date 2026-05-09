@@ -1130,6 +1130,80 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(session.getRecentGoToTargets()).toEqual([]);
   });
 
+  it("replaces the next match in cell contents and records undo", () => {
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 0, 1, "2");
+    engine.setCellInput(sheetId, 0, 2, "=A1+1");
+    session.setActiveCell({ row: 0, col: 1 });
+
+    expect(session.replaceNext({ query: "A1", replacement: "B1" })).toMatchObject({
+      ok: true,
+      match: { sheetId, address: "C1" },
+      replacementCount: 1,
+    });
+    expect(engine.getCellData(sheetId, 0, 2)?.input).toBe("=B1+1");
+    expect(cellValue(engine, session, 0, 2)).toBe(3);
+    expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 2 });
+    expect(session.getRecentGoToTargets()).toEqual([]);
+
+    session.undo();
+
+    expect(engine.getCellData(sheetId, 0, 2)?.input).toBe("=A1+1");
+    expect(cellValue(engine, session, 0, 2)).toBe(2);
+  });
+
+  it("replaces all occurrences as one undoable edit", () => {
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "old old");
+    engine.setCellInput(sheetId, 0, 1, "old");
+    engine.setCellInput(sheetId, 0, 2, "keep");
+
+    expect(session.replaceAll({ query: "old", replacement: "new" })).toEqual({
+      ok: true,
+      replacementCount: 3,
+    });
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("new new");
+    expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("new");
+    expect(engine.getCellData(sheetId, 0, 2)?.input).toBe("keep");
+
+    session.undo();
+
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("old old");
+    expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("old");
+    expect(engine.getCellData(sheetId, 0, 2)?.input).toBe("keep");
+  });
+
+  it("replaces wildcard whole-cell matches without double-counting empty wildcard matches", () => {
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "abc");
+
+    expect(session.replaceAll({ query: "*", replacement: "x" })).toEqual({
+      ok: true,
+      replacementCount: 1,
+    });
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("x");
+  });
+
+  it("replaces against formulas rather than displayed formula values", () => {
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "2");
+    engine.setCellInput(sheetId, 0, 1, "3");
+    engine.setCellInput(sheetId, 0, 2, "=SUM(A1:B1)");
+
+    expect(cellValue(engine, session, 0, 2)).toBe(5);
+    expect(session.replaceAll({ query: "5", replacement: "6" })).toEqual({
+      ok: false,
+      code: "noMatch",
+    });
+    expect(engine.getCellData(sheetId, 0, 2)?.input).toBe("=SUM(A1:B1)");
+    expect(cellValue(engine, session, 0, 2)).toBe(5);
+  });
+
   it("finds across the workbook and leaves selection untouched when there is no match", () => {
     const firstSheetId = activeSheetId(session);
     const secondSheetId = engine.addSheet();

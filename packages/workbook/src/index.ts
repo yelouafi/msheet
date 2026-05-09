@@ -28,9 +28,14 @@ export type {
   SpreadsheetFindMatch,
   SpreadsheetFindNextResult,
   SpreadsheetFindOptions,
+  SpreadsheetReplaceTextOptions,
+  SpreadsheetReplaceTextResult,
   SpreadsheetFindSearchBy,
   SpreadsheetFindStart,
   SpreadsheetFindWithin,
+} from "./find";
+export {
+  replaceSpreadsheetFindText,
 } from "./find";
 export type {
   SpreadsheetSpecialCellKind,

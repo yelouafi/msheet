@@ -69,10 +69,16 @@ export type UiMessageKey =
   | "goTo.noUsedCell"
   | "goTo.noMatchingCells"
   | "find.dialogLabel"
+  | "find.replaceDialogLabel"
   | "find.title"
+  | "find.replaceTitle"
   | "find.close"
+  | "find.tabFind"
+  | "find.tabReplace"
   | "find.findWhat"
+  | "find.replaceWith"
   | "find.placeholder"
+  | "find.replacePlaceholder"
   | "find.options"
   | "find.within"
   | "find.sheet"
@@ -87,8 +93,11 @@ export type UiMessageKey =
   | "find.matchEntireCell"
   | "find.findNext"
   | "find.findAll"
+  | "find.replace"
+  | "find.replaceAll"
   | "find.empty"
   | "find.noMatch"
+  | "find.replacedCount"
   | "find.resultCount"
   | "find.results"
   | "createTable.dialogLabel"
@@ -609,10 +618,16 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "goTo.noUsedCell": "This sheet has no used cells.",
     "goTo.noMatchingCells": "No matching cells found.",
     "find.dialogLabel": "Find",
+    "find.replaceDialogLabel": "Replace",
     "find.title": "Find",
+    "find.replaceTitle": "Replace",
     "find.close": "Close",
+    "find.tabFind": "Find",
+    "find.tabReplace": "Replace",
     "find.findWhat": "Find what",
+    "find.replaceWith": "Replace with",
     "find.placeholder": "Text or number",
+    "find.replacePlaceholder": "Replacement",
     "find.options": "Options",
     "find.within": "Within",
     "find.sheet": "Sheet",
@@ -627,8 +642,11 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "find.matchEntireCell": "Match entire cell contents",
     "find.findNext": "Find Next",
     "find.findAll": "Find All",
+    "find.replace": "Replace",
+    "find.replaceAll": "Replace All",
     "find.empty": "Enter text to find.",
     "find.noMatch": "No cells found.",
+    "find.replacedCount": "{{count}} replacement(s) made",
     "find.resultCount": "{{count}} cell(s) found",
     "find.results": "Results",
     "createTable.dialogLabel": "Create Table",
@@ -1146,10 +1164,16 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "goTo.noUsedCell": "Cette feuille ne contient aucune cellule utilisée.",
     "goTo.noMatchingCells": "Aucune cellule correspondante trouvée.",
     "find.dialogLabel": "Rechercher",
+    "find.replaceDialogLabel": "Remplacer",
     "find.title": "Rechercher",
+    "find.replaceTitle": "Remplacer",
     "find.close": "Fermer",
+    "find.tabFind": "Rechercher",
+    "find.tabReplace": "Remplacer",
     "find.findWhat": "Rechercher",
+    "find.replaceWith": "Remplacer par",
     "find.placeholder": "Texte ou nombre",
+    "find.replacePlaceholder": "Remplacement",
     "find.options": "Options",
     "find.within": "Dans",
     "find.sheet": "Feuille",
@@ -1164,8 +1188,11 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "find.matchEntireCell": "Totalité du contenu de la cellule",
     "find.findNext": "Suivant",
     "find.findAll": "Rechercher tout",
+    "find.replace": "Remplacer",
+    "find.replaceAll": "Remplacer tout",
     "find.empty": "Saisissez le texte à rechercher.",
     "find.noMatch": "Aucune cellule trouvée.",
+    "find.replacedCount": "{{count}} remplacement(s) effectué(s)",
     "find.resultCount": "{{count}} cellule(s) trouvée(s)",
     "find.results": "Résultats",
     "createTable.dialogLabel": "Créer un tableau",
