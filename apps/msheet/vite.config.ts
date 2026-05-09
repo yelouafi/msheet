@@ -4,6 +4,24 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { visualizer } from "rollup-plugin-visualizer";
 
+const codeSplittingGroups = [
+  {
+    name: "react-vendor",
+    test: /[/\\]node_modules[/\\](?:react|react-dom|scheduler)[/\\]/,
+    priority: 40,
+  },
+  {
+    name: "formula-packs",
+    test: /[/\\]packages[/\\](?:formula-pack-|formula-packs-full-preset)/,
+    priority: 30,
+  },
+  {
+    name: "msheet-runtime",
+    test: /[/\\]packages[/\\](?:workbook|session|formula|formula-language|conditional-formatting|core|interaction|grid-layout)[/\\]/,
+    priority: 20,
+  },
+];
+
 export default defineConfig(({ mode }) => {
   const plugins: PluginOption[] = [react(), tailwindcss()];
 
@@ -22,6 +40,15 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins,
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: codeSplittingGroups,
+          },
+        },
+      },
+    },
     server: {
       port: 5180,
     },
