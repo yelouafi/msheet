@@ -22,6 +22,7 @@ type SpreadsheetStoreCellActions = Pick<
   | "goToSpecial"
   | "findAll"
   | "findNext"
+  | "replaceMatch"
   | "replaceNext"
   | "replaceAll"
   | "selectFindMatch"
@@ -178,6 +179,13 @@ export function createSpreadsheetStoreCellActions(
     },
     replaceNext: (options) => {
       const result = session.replaceNext(options);
+      if (result.ok) {
+        hideClipboardOverlay();
+      }
+      return result;
+    },
+    replaceMatch: (match, options) => {
+      const result = session.replaceMatch(match, options);
       if (result.ok) {
         hideClipboardOverlay();
       }

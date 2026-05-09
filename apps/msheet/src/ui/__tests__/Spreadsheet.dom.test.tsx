@@ -2177,6 +2177,52 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("replaces the highlighted Find match and advances to the next match", async () => {
+    const user = userEvent.setup();
+    render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "old");
+      store.setCellInput(0, 1, "old");
+      store.setActiveCell({ row: 0, col: 0 });
+    });
+
+    fireEvent.keyDown(document, { key: "f", ctrlKey: true });
+
+    const dialog = within(document.body).getByRole("dialog", { name: "Find" });
+    await user.type(within(dialog).getByLabelText("Find what"), "old");
+    await user.click(within(dialog).getByRole("button", { name: "Find Next" }));
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().selection.activeCell).toEqual({ row: 0, col: 1 });
+    });
+
+    await user.click(within(dialog).getByRole("button", { name: "Replace" }));
+    await user.type(within(dialog).getByLabelText("Replace with"), "new");
+    let replaceButtons = within(dialog).getAllByRole("button", { name: "Replace" });
+    await user.click(replaceButtons[replaceButtons.length - 1]!);
+
+    await waitFor(() => {
+      const state = useSpreadsheetStore.getState();
+      const sheet = state.sheets[state.activeSheetId]!;
+      expect(sheet.cells[cellKey(0, 0)]?.input).toBe("old");
+      expect(sheet.cells[cellKey(0, 1)]?.input).toBe("new");
+      expect(state.selection.activeCell).toEqual({ row: 0, col: 0 });
+    });
+
+    replaceButtons = within(dialog).getAllByRole("button", { name: "Replace" });
+    await user.click(replaceButtons[replaceButtons.length - 1]!);
+
+    await waitFor(() => {
+      const state = useSpreadsheetStore.getState();
+      const sheet = state.sheets[state.activeSheetId]!;
+      expect(sheet.cells[cellKey(0, 0)]?.input).toBe("new");
+      expect(sheet.cells[cellKey(0, 1)]?.input).toBe("new");
+      expect(state.selection.activeCell).toEqual({ row: 0, col: 0 });
+    });
+  });
+
   it("creates a table from the compact Create Table dialog", async () => {
     const { container } = render(<Spreadsheet />);
 

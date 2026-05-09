@@ -5,6 +5,7 @@ export function useFindDialogStoreBridge() {
     findAll: useSpreadsheetStore((state) => state.findAll),
     findNext: useSpreadsheetStore((state) => state.findNext),
     replaceAll: useSpreadsheetStore((state) => state.replaceAll),
+    replaceMatch: useSpreadsheetStore((state) => state.replaceMatch),
     replaceNext: useSpreadsheetStore((state) => state.replaceNext),
     selectFindMatch: useSpreadsheetStore((state) => state.selectFindMatch),
   };

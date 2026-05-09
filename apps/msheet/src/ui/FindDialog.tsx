@@ -34,7 +34,8 @@ function errorCodeToMessageKey(code: SpreadsheetFindErrorCode): UiMessageKey {
 
 export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
   const { t } = useUiStrings();
-  const { findAll, findNext, replaceAll, replaceNext, selectFindMatch } = useFindDialogStoreBridge();
+  const { findAll, findNext, replaceAll, replaceMatch, replaceNext, selectFindMatch } =
+    useFindDialogStoreBridge();
   const dialogId = useId();
   const inputId = useId();
   const replacementInputId = useId();
@@ -52,6 +53,7 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
   const [matchEntireCell, setMatchEntireCell] = useState(false);
   const [errorCode, setErrorCode] = useState<SpreadsheetFindErrorCode | null>(null);
   const [matches, setMatches] = useState<SpreadsheetFindMatch[] | null>(null);
+  const [currentMatch, setCurrentMatch] = useState<SpreadsheetFindMatch | null>(null);
   const [replacementCount, setReplacementCount] = useState<number | null>(null);
 
   useEffect(() => {
@@ -89,10 +91,22 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
     matchEntireCell,
   });
 
-  const clearFeedback = () => {
+  const buildReplaceFindOptions = (): SpreadsheetFindSessionOptions => ({
+    query,
+    within,
+    searchBy,
+    lookIn: "formulas",
+    matchCase,
+    matchEntireCell,
+  });
+
+  const clearFeedback = (options: { keepCurrentMatch?: boolean } = {}) => {
     setErrorCode(null);
     setMatches(null);
     setReplacementCount(null);
+    if (!options.keepCurrentMatch) {
+      setCurrentMatch(null);
+    }
   };
 
   const runFindNext = () => {
@@ -100,6 +114,7 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
     if (result.ok) {
       setErrorCode(null);
       setMatches(null);
+      setCurrentMatch(result.match);
       setReplacementCount(null);
       inputRef.current?.focus();
       return;
@@ -107,6 +122,7 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
 
     setErrorCode(result.code);
     setMatches(null);
+    setCurrentMatch(null);
     setReplacementCount(null);
     requestAnimationFrame(() => inputRef.current?.select());
   };
@@ -115,6 +131,7 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
     if (query === "") {
       setErrorCode("empty");
       setMatches(null);
+      setCurrentMatch(null);
       setReplacementCount(null);
       requestAnimationFrame(() => inputRef.current?.select());
       return;
@@ -124,26 +141,33 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
     if (nextMatches.length === 0) {
       setErrorCode("noMatch");
       setMatches(null);
+      setCurrentMatch(null);
       return;
     }
 
     setErrorCode(null);
     setMatches(nextMatches);
+    setCurrentMatch(null);
     setReplacementCount(null);
   };
 
   const runReplaceNext = () => {
-    const result = replaceNext(buildReplaceOptions());
+    const result = currentMatch
+      ? replaceMatch(currentMatch, buildReplaceOptions())
+      : replaceNext(buildReplaceOptions());
     if (result.ok) {
+      const nextResult = findNext(buildReplaceFindOptions());
       setErrorCode(null);
       setMatches(null);
       setReplacementCount(result.replacementCount);
+      setCurrentMatch(nextResult.ok ? nextResult.match : null);
       inputRef.current?.focus();
       return;
     }
 
     setErrorCode(result.code);
     setMatches(null);
+    setCurrentMatch(null);
     setReplacementCount(null);
     requestAnimationFrame(() => inputRef.current?.select());
   };
@@ -153,6 +177,7 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
     if (result.ok) {
       setErrorCode(null);
       setMatches(null);
+      setCurrentMatch(null);
       setReplacementCount(result.replacementCount);
       inputRef.current?.focus();
       return;
@@ -160,6 +185,7 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
 
     setErrorCode(result.code);
     setMatches(null);
+    setCurrentMatch(null);
     setReplacementCount(null);
     requestAnimationFrame(() => inputRef.current?.select());
   };
@@ -201,7 +227,7 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
               aria-pressed={mode === nextMode}
               onClick={() => {
                 setMode(nextMode);
-                clearFeedback();
+                clearFeedback({ keepCurrentMatch: true });
                 requestAnimationFrame(() => inputRef.current?.focus());
               }}
             >
@@ -247,7 +273,7 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
               placeholder={t("find.replacePlaceholder")}
               onChange={(event) => {
                 setReplacement(event.target.value);
-                clearFeedback();
+                clearFeedback({ keepCurrentMatch: true });
               }}
             />
           </label>
@@ -366,6 +392,7 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
                   className="grid w-full grid-cols-[92px_1fr] gap-2 border-b border-gray-100 px-2 py-1.5 text-left text-[12px] last:border-b-0 hover:bg-green-50"
                   onClick={() => {
                     if (selectFindMatch(match)) {
+                      setCurrentMatch(match);
                       requestAnimationFrame(() => inputRef.current?.focus());
                     }
                   }}

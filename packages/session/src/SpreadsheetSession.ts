@@ -2997,6 +2997,64 @@ export class SpreadsheetSession {
     };
   }
 
+  private findCurrentReplaceMatch(
+    match: SpreadsheetFindMatch,
+    options: Omit<SpreadsheetReplaceSessionOptions, "replacement">,
+  ): SpreadsheetFindMatch | null {
+    return this.engine.findCells({
+      ...options,
+      lookIn: "formulas",
+      sheetId: match.sheetId,
+      within: "sheet",
+      range: {
+        start: { row: match.row, col: match.col },
+        end: { row: match.row, col: match.col },
+      },
+    })[0] ?? null;
+  }
+
+  private replaceResolvedMatch(
+    match: SpreadsheetFindMatch,
+    options: Omit<SpreadsheetReplaceSessionOptions, "replacement">,
+    replacement: string,
+  ): SpreadsheetReplaceResult {
+    const replacementResult = replaceSpreadsheetFindText(
+      match.text,
+      options.query,
+      replacement,
+      {
+        matchCase: options.matchCase,
+        matchEntireCell: options.matchEntireCell,
+      },
+    );
+    if (!replacementResult || replacementResult.count === 0) {
+      this.selectFindMatch(match);
+      return {
+        ok: true,
+        match,
+        replacementCount: 0,
+      };
+    }
+
+    const write = this.createReplaceCellWrite(match, replacementResult.text);
+    const replacementCount = this.withDocumentHistoryResult(
+      () => {
+        if (!write) return 0;
+        this.engine.writeCells([write]);
+        return replacementResult.count;
+      },
+      (count) => count > 0,
+    );
+
+    this.selectFindMatch(match);
+
+    return {
+      ok: true,
+      match,
+      replacementCount,
+    };
+  }
+
   /**
    * Replaces the next match in cell contents/formulas and records it as one undoable edit.
    */
@@ -3015,41 +3073,23 @@ export class SpreadsheetSession {
     });
     if (!result.ok) return result;
 
-    const replacementResult = replaceSpreadsheetFindText(
-      result.match.text,
-      findOptions.query,
-      replacement,
-      {
-        matchCase: findOptions.matchCase,
-        matchEntireCell: findOptions.matchEntireCell,
-      },
-    );
-    if (!replacementResult || replacementResult.count === 0) {
-      this.selectFindMatch(result.match);
-      return {
-        ok: true,
-        match: result.match,
-        replacementCount: 0,
-      };
-    }
+    return this.replaceResolvedMatch(result.match, findOptions, replacement);
+  }
 
-    const write = this.createReplaceCellWrite(result.match, replacementResult.text);
-    const replacementCount = this.withDocumentHistoryResult(
-      () => {
-        if (!write) return 0;
-        this.engine.writeCells([write]);
-        return replacementResult.count;
-      },
-      (count) => count > 0,
-    );
+  /**
+   * Replaces a previously selected Find match if that cell still matches the Replace query.
+   */
+  replaceMatch(
+    match: SpreadsheetFindMatch,
+    options: SpreadsheetReplaceSessionOptions,
+  ): SpreadsheetReplaceResult {
+    const { replacement, ...findOptions } = options;
+    if (findOptions.query === "") return { ok: false, code: "empty" };
 
-    this.selectFindMatch(result.match);
+    const currentMatch = this.findCurrentReplaceMatch(match, findOptions);
+    if (!currentMatch) return { ok: false, code: "noMatch" };
 
-    return {
-      ok: true,
-      match: result.match,
-      replacementCount,
-    };
+    return this.replaceResolvedMatch(currentMatch, findOptions, replacement);
   }
 
   /**

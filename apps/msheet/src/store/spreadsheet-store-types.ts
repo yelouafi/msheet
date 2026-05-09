@@ -150,6 +150,10 @@ export interface SpreadsheetStore {
   ) => SpreadsheetGoToResult;
   findAll: (options: SpreadsheetFindSessionOptions) => SpreadsheetFindMatch[];
   findNext: (options: SpreadsheetFindSessionOptions) => SpreadsheetFindNextResult;
+  replaceMatch: (
+    match: SpreadsheetFindMatch,
+    options: SpreadsheetReplaceSessionOptions,
+  ) => SpreadsheetReplaceResult;
   replaceNext: (options: SpreadsheetReplaceSessionOptions) => SpreadsheetReplaceResult;
   replaceAll: (options: SpreadsheetReplaceSessionOptions) => SpreadsheetReplaceAllResult;
   selectFindMatch: (match: SpreadsheetFindMatch) => boolean;

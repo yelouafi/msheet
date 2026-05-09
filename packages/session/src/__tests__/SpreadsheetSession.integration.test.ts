@@ -1154,6 +1154,35 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(cellValue(engine, session, 0, 2)).toBe(2);
   });
 
+  it("replaces a selected Find match instead of skipping to the following match", () => {
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "old");
+    engine.setCellInput(sheetId, 0, 1, "old");
+    session.setActiveCell({ row: 0, col: 0 });
+
+    const result = session.findNext({ query: "old" });
+    expect(result).toMatchObject({
+      ok: true,
+      match: { sheetId, address: "B1" },
+    });
+    if (!result.ok) throw new Error("Expected Find Next to select B1");
+
+    expect(session.replaceMatch(result.match, { query: "old", replacement: "new" })).toMatchObject({
+      ok: true,
+      match: { sheetId, address: "B1" },
+      replacementCount: 1,
+    });
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("old");
+    expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("new");
+    expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 1 });
+
+    session.undo();
+
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("old");
+    expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("old");
+  });
+
   it("replaces all occurrences as one undoable edit", () => {
     const sheetId = activeSheetId(session);
 
