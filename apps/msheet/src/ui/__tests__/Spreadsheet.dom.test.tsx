@@ -741,7 +741,7 @@ describe("Spreadsheet DOM interactions", () => {
             [cellKey(0, 0)]: { input: "Product", value: "Product" },
             [cellKey(0, 1)]: { input: "Qty", value: "Qty" },
             [cellKey(1, 0)]: { input: "Tea", value: "Tea" },
-            [cellKey(1, 1)]: { input: "3", value: 3 },
+            [cellKey(1, 1)]: { input: "3", value: { kind: "number", value: 3 } },
           },
           borderEdges: {},
           merges: {},
@@ -792,6 +792,35 @@ describe("Spreadsheet DOM interactions", () => {
         { id: "column_2", name: "Qty", index: 1 },
       ],
     });
+  });
+
+  it("freezes and unfreezes panes from the toolbar", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      useSpreadsheetStore.getState().setActiveCell({ row: 2, col: 1 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Freeze panes" }));
+    await user.click(within(container).getByRole("menuitemradio", { name: "Freeze panes at active cell" }));
+
+    expect(useSpreadsheetStore.getState().getActiveSheet()).toMatchObject({
+      frozenRows: 2,
+      frozenColumns: 1,
+    });
+    expect(within(container).getByTestId("freeze-pane-vertical-divider")).toBeTruthy();
+    expect(within(container).getByTestId("freeze-pane-horizontal-divider")).toBeTruthy();
+
+    await user.click(within(container).getByRole("button", { name: "Freeze panes" }));
+    await user.click(within(container).getByRole("menuitemradio", { name: "Unfreeze panes" }));
+
+    expect(useSpreadsheetStore.getState().getActiveSheet()).toMatchObject({
+      frozenRows: 0,
+      frozenColumns: 0,
+    });
+    expect(within(container).queryByTestId("freeze-pane-vertical-divider")).toBeNull();
+    expect(within(container).queryByTestId("freeze-pane-horizontal-divider")).toBeNull();
   });
 
   it("keeps the in-cell editor focused after clicking a formula reference", async () => {

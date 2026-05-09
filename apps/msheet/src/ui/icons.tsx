@@ -27,6 +27,7 @@ import {
   IconEyeOff,
   IconFilter,
   IconFilterOff,
+  IconFreezeRowColumn,
   IconFunction,
   IconLayoutAlignBottom,
   IconLayoutAlignMiddle,
@@ -167,6 +168,10 @@ export function RangeSelectIcon() {
 
 export function ClearFilterIcon() {
   return <TablerToolbarIcon icon={IconFilterOff} />;
+}
+
+export function FreezePaneIcon() {
+  return <TablerToolbarIcon icon={IconFreezeRowColumn} />;
 }
 
 export function SearchIcon() {

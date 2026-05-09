@@ -7,6 +7,10 @@ import {
 } from "react";
 import type { GridContextMenuState } from "./grid-context-menu-types";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
+import {
+  getSheetPointFromSurfacePoint,
+  type FreezePaneMetrics,
+} from "./freeze-pane-layout";
 import { getCellAtSheetPoint, type GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import { useGridHeaderContextMenuStoreBridge } from "./use-grid-header-context-menu-store-bridge";
 import { useGridHeaderDragStoreBridge } from "./use-grid-header-drag-store-bridge";
@@ -17,6 +21,7 @@ type HeaderDragAxis = "column" | "row";
 export { isWholeColumnSelected, isWholeRowSelected } from "./grid-header-selection";
 
 interface UseGridHeaderInteractionsOptions {
+  freeze: Pick<FreezePaneMetrics, "height" | "width">;
   gridRef: RefObject<HTMLDivElement | null>;
   layout: GridLayoutMetrics;
   rows: number;
@@ -25,6 +30,7 @@ interface UseGridHeaderInteractionsOptions {
 }
 
 export function useGridHeaderInteractions({
+  freeze,
   gridRef,
   layout,
   rows,
@@ -47,18 +53,28 @@ export function useGridHeaderInteractions({
     if (!grid) return null;
 
     const rect = grid.getBoundingClientRect();
-    const x = clientX - rect.left - ROW_HEADER_WIDTH + grid.scrollLeft;
+    const { x } = getSheetPointFromSurfacePoint(
+      clientX - rect.left - ROW_HEADER_WIDTH,
+      0,
+      grid,
+      freeze,
+    );
     return getCellAtSheetPoint(layout, x, 0, clampToGrid)?.col ?? null;
-  }, [gridRef, layout]);
+  }, [freeze, gridRef, layout]);
 
   const getRowHeaderFromPoint = useCallback((clientY: number, clampToGrid: boolean = false) => {
     const grid = gridRef.current;
     if (!grid) return null;
 
     const rect = grid.getBoundingClientRect();
-    const y = clientY - rect.top - COL_HEADER_HEIGHT + grid.scrollTop;
+    const { y } = getSheetPointFromSurfacePoint(
+      0,
+      clientY - rect.top - COL_HEADER_HEIGHT,
+      grid,
+      freeze,
+    );
     return getCellAtSheetPoint(layout, 0, y, clampToGrid)?.row ?? null;
-  }, [gridRef, layout]);
+  }, [freeze, gridRef, layout]);
 
   const selectColumnHeader = useCallback((col: number, shift: boolean, additive: boolean) => {
     if (!headerSelectionStore.selectColumnHeader(col, rows, shift, additive)) return false;

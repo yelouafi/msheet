@@ -7,6 +7,7 @@ import {
 } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { getSheetPointFromClientPoint } from "./layout/sheet-layout";
+import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import {
   normalizeBounds,
@@ -19,6 +20,7 @@ import {
 } from "./table-selection-hit-test";
 
 interface UseGridTableSelectionOptions {
+  freeze: Pick<FreezePaneMetrics, "height" | "width">;
   gridRef: RefObject<HTMLDivElement | null>;
   layout: GridLayoutMetrics;
 }
@@ -60,6 +62,7 @@ function shouldPromoteToFullTableSelection(
 function getEventTableSelectionHit(
   grid: HTMLDivElement | null,
   layout: GridLayoutMetrics,
+  freeze: Pick<FreezePaneMetrics, "height" | "width">,
   clientX: number,
   clientY: number,
   clickCount: number,
@@ -73,12 +76,13 @@ function getEventTableSelectionHit(
     activeSheetId: state.activeSheetId,
     clickCount,
     layout,
-    point: getSheetPointFromClientPoint(grid, clientX, clientY),
+    point: getSheetPointFromClientPoint(grid, clientX, clientY, freeze),
     tables: Object.values(state.tables),
   });
 }
 
 export function useGridTableSelection({
+  freeze,
   gridRef,
   layout,
 }: UseGridTableSelectionOptions): {
@@ -97,10 +101,11 @@ export function useGridTableSelection({
   ) => getEventTableSelectionHit(
     gridRef.current,
     layout,
+    freeze,
     clientX,
     clientY,
     clickCount,
-  ), [gridRef, layout]);
+  ), [freeze, gridRef, layout]);
 
   const isTableSelectionEvent = useCallback((event: ReactMouseEvent<HTMLDivElement>) =>
     Boolean(getHit(event.clientX, event.clientY, 1)), [getHit]);

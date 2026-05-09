@@ -13,6 +13,8 @@ import {
   type LayoutRect,
 } from "./spreadsheet-ui-layout";
 import { coverGridSeamStrokeRect, rectToStyle, snapThinStrokeRect } from "./layout/sheet-layout";
+import { getPaneAdjustedRect, type FreezePaneMetrics } from "./freeze-pane-layout";
+import type { GridViewportState } from "./layout/grid-viewport-state";
 import {
   getVisibleBorderEdges,
   type BorderOverlayState,
@@ -160,6 +162,8 @@ function getJoinedBorderRect(
 export function getBorderOverlayLines(
   state: BorderOverlayState,
   layout: GridLayoutMetrics,
+  viewport: Pick<GridViewportState, "scrollLeft" | "scrollTop"> = { scrollLeft: 0, scrollTop: 0 },
+  freeze: Pick<FreezePaneMetrics, "height" | "width"> = { height: 0, width: 0 },
 ): BorderOverlayLine[] {
   const visibleBorderEdges = getVisibleBorderEdges(state, layout);
   const visibleBorderStyles = Object.fromEntries(
@@ -176,10 +180,12 @@ export function getBorderOverlayLines(
 
     const joinedRect = getJoinedBorderRect(rect, edge, style, visibleBorderStyles, layout);
 
+    const adjustedRect = getPaneAdjustedRect(joinedRect, viewport, freeze);
+
     return [{
       key,
       style: {
-        ...rectToStyle(joinedRect),
+        ...rectToStyle(adjustedRect),
         ...getBorderLineCss(style, edge.axis),
       },
     }];

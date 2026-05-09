@@ -12,6 +12,7 @@ import { TableTotalRowOverlay } from "./TableTotalRowOverlay";
 import type { GridContextMenuState } from "./grid-context-menu-types";
 import type { GridViewportState } from "./layout/grid-viewport-state";
 import type { TableResizePreview } from "./table-resize-overlay-model";
+import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import type {
   AutofillPlan,
   CellDisplayResolver,
@@ -26,6 +27,7 @@ interface GridSurfaceProps {
   fontVersion: number;
   hiddenColumnsKey: string;
   hiddenRowsKey: string;
+  freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
   resolveMeasuredDisplay: CellDisplayResolver;
   rows: number;
@@ -53,6 +55,7 @@ export const GridSurface = memo(function GridSurface({
   fontVersion,
   hiddenColumnsKey,
   hiddenRowsKey,
+  freeze,
   layout,
   resolveMeasuredDisplay,
   rows,
@@ -80,40 +83,49 @@ export const GridSurface = memo(function GridSurface({
       onContextMenu={onContextMenu}
       style={{
         touchAction: "none",
-        width: `${layout.width}px`,
-        height: `${layout.height}px`,
+        width: `${layout.width + freeze.width}px`,
+        height: `${layout.height + freeze.height}px`,
         ...(tableSelectionCursor ? { cursor: tableSelectionCursor } : {}),
       }}
     >
       <SheetCanvas
         layout={layout}
+        freeze={freeze}
         viewport={viewport}
         visibleWindow={visibleWindow}
         fontVersion={fontVersion}
       />
+      <FreezePaneDivider freeze={freeze} viewport={viewport} />
       <FilterHeaderOverlay
         layout={layout}
+        freeze={freeze}
+        viewport={viewport}
         visibleWindow={visibleWindow}
         resolveDisplayText={(cell) => resolveMeasuredDisplay(cell).text}
       />
-      <BorderOverlay layout={layout} />
+      <BorderOverlay layout={layout} freeze={freeze} viewport={viewport} />
       <FillHandleOverlay
         layout={layout}
+        freeze={freeze}
         preview={fillPreview}
+        viewport={viewport}
         onHandleMouseDown={onFillHandleMouseDown}
       />
       <TableResizeOverlay
         layout={layout}
+        freeze={freeze}
         preview={tableResizePreview}
+        viewport={viewport}
         onHandleMouseDown={onTableResizeHandleMouseDown}
       />
       <TableTotalRowOverlay
         layout={layout}
+        freeze={freeze}
         viewport={viewport}
       />
-      <ClipboardOverlay layout={layout} />
-      <RefHighlightOverlay layout={layout} />
-      <CellEditor layout={layout} />
+      <ClipboardOverlay layout={layout} freeze={freeze} viewport={viewport} />
+      <RefHighlightOverlay layout={layout} freeze={freeze} viewport={viewport} />
+      <CellEditor layout={layout} freeze={freeze} viewport={viewport} />
       <GridContextMenuLayer
         cols={cols}
         contextMenu={contextMenu}
@@ -125,3 +137,47 @@ export const GridSurface = memo(function GridSurface({
     </div>
   );
 });
+
+function FreezePaneDivider({
+  freeze,
+  viewport,
+}: {
+  freeze: FreezePaneMetrics;
+  viewport: GridViewportState;
+}) {
+  const dividers = [];
+
+  if (freeze.width > 0) {
+    dividers.push(
+      <div
+        key="vertical"
+        data-testid="freeze-pane-vertical-divider"
+        className="absolute top-0 z-[4] pointer-events-none bg-slate-400/70"
+        style={{
+          left: `${viewport.scrollLeft + freeze.width - 1}px`,
+          top: `${viewport.scrollTop}px`,
+          width: "1px",
+          height: `${Math.max(0, viewport.height)}px`,
+        }}
+      />,
+    );
+  }
+
+  if (freeze.height > 0) {
+    dividers.push(
+      <div
+        key="horizontal"
+        data-testid="freeze-pane-horizontal-divider"
+        className="absolute left-0 z-[4] pointer-events-none bg-slate-400/70"
+        style={{
+          left: `${viewport.scrollLeft}px`,
+          top: `${viewport.scrollTop + freeze.height - 1}px`,
+          width: `${Math.max(0, viewport.width)}px`,
+          height: "1px",
+        }}
+      />,
+    );
+  }
+
+  return dividers.length > 0 ? <>{dividers}</> : null;
+}

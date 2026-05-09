@@ -2183,6 +2183,29 @@ export class SpreadsheetEngine {
     }, { recalc: false });
   }
 
+  setFreezePanes(sheetId: string, frozenRows: number, frozenColumns: number): boolean {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return false;
+
+    const nextFrozenRows = this.normalizeFreezePaneCount(frozenRows, this.state.config.rows);
+    const nextFrozenColumns = this.normalizeFreezePaneCount(frozenColumns, this.state.config.cols);
+    if (
+      (sheet.frozenRows ?? 0) === nextFrozenRows &&
+      (sheet.frozenColumns ?? 0) === nextFrozenColumns
+    ) {
+      return false;
+    }
+
+    this.updateDocument((document) => {
+      const target = document.sheets[sheetId];
+      if (!target) return;
+      target.frozenRows = nextFrozenRows;
+      target.frozenColumns = nextFrozenColumns;
+    }, { recalc: false });
+
+    return true;
+  }
+
   hideRows(sheetId: string, startRow: number, count: number = 1): boolean {
     return this.setAxisHidden(sheetId, "row", startRow, count, true);
   }
@@ -2962,6 +2985,11 @@ export class SpreadsheetEngine {
   private normalizeStructuralCount(count: number): number | null {
     if (!Number.isFinite(count)) return null;
     return Math.max(1, Math.floor(count));
+  }
+
+  private normalizeFreezePaneCount(count: number, limit: number): number {
+    if (!Number.isFinite(count)) return 0;
+    return Math.max(0, Math.min(Math.floor(count), Math.max(0, limit - 1)));
   }
 
   private applyRowStructuralEdit(
@@ -4746,6 +4774,8 @@ export class SpreadsheetEngine {
       hiddenColumns: {},
       hiddenRows: {},
       filteredRows: {},
+      frozenRows: 0,
+      frozenColumns: 0,
     };
   }
 

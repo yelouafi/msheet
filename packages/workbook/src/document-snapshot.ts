@@ -28,6 +28,8 @@ function cloneSheets(sheets: Record<string, Worksheet>): Record<string, Workshee
       hiddenColumns: { ...(sheet.hiddenColumns ?? {}) },
       hiddenRows: { ...(sheet.hiddenRows ?? {}) },
       filteredRows: { ...(sheet.filteredRows ?? {}) },
+      frozenRows: sheet.frozenRows ?? 0,
+      frozenColumns: sheet.frozenColumns ?? 0,
       filters: cloneWorksheetFilter(sheet.filters),
       conditionalFormats: cloneConditionalFormatRules(sheet.conditionalFormats),
     };

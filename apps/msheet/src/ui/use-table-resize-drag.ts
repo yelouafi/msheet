@@ -11,6 +11,10 @@ import {
   COL_HEADER_HEIGHT,
   ROW_HEADER_WIDTH,
 } from "./layout/grid-constants";
+import {
+  getSheetPointFromSurfacePoint,
+  type FreezePaneMetrics,
+} from "./freeze-pane-layout";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type {
   RectBounds,
@@ -23,6 +27,7 @@ import {
 } from "./table-resize-overlay-model";
 
 interface UseTableResizeDragOptions {
+  freeze: Pick<FreezePaneMetrics, "height" | "width">;
   gridRef: RefObject<HTMLDivElement | null>;
   layout: GridLayoutMetrics;
 }
@@ -33,6 +38,7 @@ interface TableResizeDragState {
 }
 
 export function useTableResizeDrag({
+  freeze,
   gridRef,
   layout,
 }: UseTableResizeDragOptions): {
@@ -82,7 +88,7 @@ export function useTableResizeDrag({
       const drag = dragRef.current;
       if (!drag) return null;
 
-      const point = getSheetPointFromClientPoint(gridRef.current, event.clientX, event.clientY);
+      const point = getSheetPointFromClientPoint(gridRef.current, event.clientX, event.clientY, freeze);
       if (!point) return previewRef.current;
 
       return {
@@ -126,7 +132,7 @@ export function useTableResizeDrag({
       document.removeEventListener("keydown", handleWindowKeyDown);
       document.body.style.cursor = previousBodyCursor;
     };
-  }, [gridRef, isDragging, layout, resizeTable, updatePreview]);
+  }, [freeze, gridRef, isDragging, layout, resizeTable, updatePreview]);
 
   return {
     tableResizePreview,
@@ -138,11 +144,14 @@ function getSheetPointFromClientPoint(
   grid: HTMLDivElement | null,
   clientX: number,
   clientY: number,
+  freeze: Pick<FreezePaneMetrics, "height" | "width">,
 ): { x: number; y: number } | null {
   if (!grid) return null;
   const rect = grid.getBoundingClientRect();
-  return {
-    x: clientX - rect.left - ROW_HEADER_WIDTH + grid.scrollLeft,
-    y: clientY - rect.top - COL_HEADER_HEIGHT + grid.scrollTop,
-  };
+  return getSheetPointFromSurfacePoint(
+    clientX - rect.left - ROW_HEADER_WIDTH,
+    clientY - rect.top - COL_HEADER_HEIGHT,
+    grid,
+    freeze,
+  );
 }

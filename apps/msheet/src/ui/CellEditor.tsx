@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
+import type { GridViewportState } from "./layout/grid-viewport-state";
+import {
+  getPaneAdjustedRect,
+  type FreezePaneMetrics,
+} from "./freeze-pane-layout";
 import {
   CELL_EDITOR_BORDER_WIDTH,
   getCellLineHeight,
@@ -22,10 +27,12 @@ import {
 import { CellEditorSurface } from "./cell-editor-surface";
 
 interface CellEditorProps {
+  freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
+  viewport: GridViewportState;
 }
 
-export function CellEditor({ layout }: CellEditorProps) {
+export function CellEditor({ freeze, layout, viewport }: CellEditorProps) {
   const {
     activeFormulaAutocompleteIndex,
     activeFormulaSignatureOptionIndex,
@@ -70,7 +77,6 @@ export function CellEditor({ layout }: CellEditorProps) {
   const {
     cellHeight,
     cellWidth,
-    editorContainerStyle,
     editorHeight,
     editorTextStyle,
     editorWidth,
@@ -79,6 +85,20 @@ export function CellEditor({ layout }: CellEditorProps) {
     textColor,
     verticalAlign,
   } = layoutModel;
+  const editorContainerStyle = rect
+    ? {
+        ...layoutModel.editorContainerStyle,
+        ...getPaneAdjustedRect(
+          {
+            ...rect,
+            width: editorWidth,
+            height: editorHeight,
+          },
+          viewport,
+          freeze,
+        ),
+      }
+    : layoutModel.editorContainerStyle;
   const verticalInsets = getEditorVerticalInsets(cellHeight, measuredContentHeight, verticalAlign);
   const {
     applySelectionFromStore,

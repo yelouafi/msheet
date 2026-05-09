@@ -3,25 +3,35 @@ import { AutofillPreviewOverlay } from "./AutofillPreviewOverlay";
 import { SelectionOutlineOverlay } from "./SelectionOutlineOverlay";
 import { SpillOutlineOverlay } from "./SpillOutlineOverlay";
 import type { AutofillPlan } from "./spreadsheet-ui-session";
-import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
+import type { GridLayoutMetrics, LayoutRect } from "./spreadsheet-ui-layout";
+import type { GridViewportState } from "./layout/grid-viewport-state";
+import {
+  getPaneAdjustedRect,
+  type FreezePaneMetrics,
+} from "./freeze-pane-layout";
 import {
   FILL_HANDLE_SIZE,
   PREVIEW_BORDER_WIDTH,
   getOutlineFrame,
   getSelectionOutlineFrames,
   getSpillOutlineFrame,
+  type FillHandleOutlineFrame,
 } from "./fill-handle-overlay-model";
 import { useFillHandleOverlayStoreBridge } from "./use-fill-handle-overlay-store-bridge";
 
 interface FillHandleOverlayProps {
+  freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
   preview: AutofillPlan | null;
+  viewport: GridViewportState;
   onHandleMouseDown: (event: ReactMouseEvent<HTMLDivElement>) => void;
 }
 
 export function FillHandleOverlay({
+  freeze,
   layout,
   preview,
+  viewport,
   onHandleMouseDown,
 }: FillHandleOverlayProps) {
   const {
@@ -33,12 +43,18 @@ export function FillHandleOverlay({
 
   if (editingCell) return null;
 
-  const outlineFrames = getSelectionOutlineFrames(layout, selection);
+  const outlineFrames = getSelectionOutlineFrames(layout, selection).map((frame) =>
+    adjustOutlineFrame(frame, viewport, freeze)
+  );
   const primaryFrame = outlineFrames[outlineFrames.length - 1] ?? null;
-  const spillFrame = getSpillOutlineFrame(layout, selection, spillAnchor);
+  const spillFrame = adjustNullableOutlineFrame(
+    getSpillOutlineFrame(layout, selection, spillAnchor),
+    viewport,
+    freeze,
+  );
   const previewBounds = canAutofill ? preview?.expanded ?? null : null;
   const previewFrame = previewBounds
-    ? getOutlineFrame(layout, previewBounds, PREVIEW_BORDER_WIDTH)
+    ? adjustNullableOutlineFrame(getOutlineFrame(layout, previewBounds, PREVIEW_BORDER_WIDTH), viewport, freeze)
     : null;
 
   return (
@@ -68,4 +84,36 @@ export function FillHandleOverlay({
       ) : null}
     </>
   );
+}
+
+function adjustNullableOutlineFrame(
+  frame: FillHandleOutlineFrame | null,
+  viewport: Pick<GridViewportState, "scrollLeft" | "scrollTop">,
+  freeze: Pick<FreezePaneMetrics, "height" | "width">,
+): FillHandleOutlineFrame | null {
+  return frame ? adjustOutlineFrame(frame, viewport, freeze) : null;
+}
+
+function adjustOutlineFrame(
+  frame: FillHandleOutlineFrame,
+  viewport: Pick<GridViewportState, "scrollLeft" | "scrollTop">,
+  freeze: Pick<FreezePaneMetrics, "height" | "width">,
+): FillHandleOutlineFrame {
+  return {
+    rect: getPaneAdjustedRect(frame.rect, viewport, freeze),
+    sides: {
+      top: adjustNullableRect(frame.sides.top, viewport, freeze),
+      right: adjustNullableRect(frame.sides.right, viewport, freeze),
+      bottom: adjustNullableRect(frame.sides.bottom, viewport, freeze),
+      left: adjustNullableRect(frame.sides.left, viewport, freeze),
+    },
+  };
+}
+
+function adjustNullableRect(
+  rect: LayoutRect | null,
+  viewport: Pick<GridViewportState, "scrollLeft" | "scrollTop">,
+  freeze: Pick<FreezePaneMetrics, "height" | "width">,
+): LayoutRect | null {
+  return rect ? getPaneAdjustedRect(rect, viewport, freeze) : null;
 }

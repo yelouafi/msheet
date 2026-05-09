@@ -192,7 +192,10 @@ describe("SpreadsheetEngine cell evaluation", () => {
     const persistedSheetId = firstSheetId(persistedEngine);
 
     persistedEngine.setCellInput(persistedSheetId, 0, 0, "=SOMME(1;2)");
-    expect(persistedState?.sheets[persistedSheetId].cells[cellKey(0, 0)].input).toBe("=SUM(1,2)");
+    const savedState = persistence.load();
+    expect(savedState).not.toBeNull();
+    if (!savedState) throw new Error("Expected persisted state.");
+    expect(savedState.sheets[persistedSheetId].cells[cellKey(0, 0)].input).toBe("=SUM(1,2)");
 
     const lazyEngine = createEngine({
       persistence,

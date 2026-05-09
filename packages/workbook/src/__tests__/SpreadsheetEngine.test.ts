@@ -517,6 +517,38 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(restoredEngine.getState().sheets[restoredSheetId].conditionalFormats).toHaveLength(1);
   });
 
+  it("persists and snapshots freeze panes on worksheets", () => {
+    const harness = createPersistedWorkbookHarness();
+    const engine = createWorkbook({ persistence: harness.persistence });
+    const sheetId = firstSheetId(engine);
+
+    expect(engine.setFreezePanes(sheetId, 2, 1)).toBe(true);
+    expect(harness.persistedState?.sheets[sheetId]).toMatchObject({
+      frozenRows: 2,
+      frozenColumns: 1,
+    });
+
+    const snapshot = engine.createDocumentSnapshot();
+    expect(snapshot.sheets[sheetId]).toMatchObject({
+      frozenRows: 2,
+      frozenColumns: 1,
+    });
+
+    expect(engine.setFreezePanes(sheetId, 0, 0)).toBe(true);
+    engine.replaceDocument(snapshot);
+    expect(engine.getState().sheets[sheetId]).toMatchObject({
+      frozenRows: 2,
+      frozenColumns: 1,
+    });
+
+    const restoredEngine = createWorkbook({ persistence: harness.persistence });
+    const restoredSheetId = firstSheetId(restoredEngine);
+    expect(restoredEngine.getState().sheets[restoredSheetId]).toMatchObject({
+      frozenRows: 2,
+      frozenColumns: 1,
+    });
+  });
+
   it("creates isolated document snapshots and restores them through the engine", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

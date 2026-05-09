@@ -1,5 +1,6 @@
 import { memo, useLayoutEffect, useRef } from "react";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
+import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import type { GridViewportState } from "./layout/grid-viewport-state";
 import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
 import {
@@ -41,19 +42,159 @@ export const CornerHeaderCanvas = memo(function CornerHeaderCanvas() {
 });
 
 export const ColumnHeaderCanvas = memo(function ColumnHeaderCanvas({
+  freeze,
   layout,
   viewport,
   visibleWindow,
 }: {
+  freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
   viewport: GridViewportState;
   visibleWindow: GridWindow;
 }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const selection = useHeaderCanvasSelection();
   const surfaceWidth = Math.max(0, viewport.width - ROW_HEADER_WIDTH);
-  const canvasWidth = surfaceWidth + HEADER_THIN_STROKE_WIDTH;
   const canvasHeight = COL_HEADER_HEIGHT + HEADER_THIN_STROKE_WIDTH;
+  const bodyWidth = Math.max(0, surfaceWidth - freeze.width);
+  const panes = [];
+
+  if (bodyWidth > 0) {
+    panes.push({
+      key: "body",
+      width: bodyWidth + HEADER_THIN_STROKE_WIDTH,
+      surfaceWidth: bodyWidth,
+      scrollLeft: viewport.scrollLeft,
+      screenLeft: viewport.scrollLeft + freeze.width,
+      visibleWindow: {
+        ...visibleWindow,
+        colStart: Math.max(visibleWindow.colStart, freeze.frozenColumns),
+      },
+    });
+  }
+
+  if (freeze.frozenColumns > 0 && freeze.width > 0) {
+    panes.push({
+      key: "frozen",
+      width: freeze.width + HEADER_THIN_STROKE_WIDTH,
+      surfaceWidth: freeze.width,
+      scrollLeft: 0,
+      screenLeft: viewport.scrollLeft,
+      visibleWindow: {
+        ...visibleWindow,
+        colStart: 0,
+        colEnd: freeze.frozenColumns - 1,
+      },
+    });
+  }
+
+  return (
+    <>
+      {panes.map((pane) => (
+        <ColumnHeaderCanvasPane
+          key={pane.key}
+          canvasHeight={canvasHeight}
+          canvasWidth={pane.width}
+          layout={layout}
+          scrollLeft={pane.scrollLeft}
+          screenLeft={pane.screenLeft}
+          selection={selection}
+          surfaceWidth={pane.surfaceWidth}
+          viewport={viewport}
+          visibleWindow={pane.visibleWindow}
+        />
+      ))}
+    </>
+  );
+});
+
+export const RowHeaderCanvas = memo(function RowHeaderCanvas({
+  freeze,
+  layout,
+  viewport,
+  visibleWindow,
+}: {
+  freeze: FreezePaneMetrics;
+  layout: GridLayoutMetrics;
+  viewport: GridViewportState;
+  visibleWindow: GridWindow;
+}) {
+  const selection = useHeaderCanvasSelection();
+  const surfaceHeight = Math.max(0, viewport.height - COL_HEADER_HEIGHT);
+  const canvasWidth = ROW_HEADER_WIDTH + HEADER_THIN_STROKE_WIDTH;
+  const bodyHeight = Math.max(0, surfaceHeight - freeze.height);
+  const panes = [];
+
+  if (bodyHeight > 0) {
+    panes.push({
+      key: "body",
+      height: bodyHeight + HEADER_THIN_STROKE_WIDTH,
+      surfaceHeight: bodyHeight,
+      scrollTop: viewport.scrollTop,
+      screenTop: viewport.scrollTop + freeze.height,
+      visibleWindow: {
+        ...visibleWindow,
+        rowStart: Math.max(visibleWindow.rowStart, freeze.frozenRows),
+      },
+    });
+  }
+
+  if (freeze.frozenRows > 0 && freeze.height > 0) {
+    panes.push({
+      key: "frozen",
+      height: freeze.height + HEADER_THIN_STROKE_WIDTH,
+      surfaceHeight: freeze.height,
+      scrollTop: 0,
+      screenTop: viewport.scrollTop,
+      visibleWindow: {
+        ...visibleWindow,
+        rowStart: 0,
+        rowEnd: freeze.frozenRows - 1,
+      },
+    });
+  }
+
+  return (
+    <>
+      {panes.map((pane) => (
+        <RowHeaderCanvasPane
+          key={pane.key}
+          canvasHeight={pane.height}
+          canvasWidth={canvasWidth}
+          layout={layout}
+          scrollTop={pane.scrollTop}
+          screenTop={pane.screenTop}
+          selection={selection}
+          surfaceHeight={pane.surfaceHeight}
+          viewport={viewport}
+          visibleWindow={pane.visibleWindow}
+        />
+      ))}
+    </>
+  );
+});
+
+function ColumnHeaderCanvasPane({
+  canvasHeight,
+  canvasWidth,
+  layout,
+  scrollLeft,
+  screenLeft,
+  selection,
+  surfaceWidth,
+  viewport,
+  visibleWindow,
+}: {
+  canvasHeight: number;
+  canvasWidth: number;
+  layout: GridLayoutMetrics;
+  scrollLeft: number;
+  screenLeft: number;
+  selection: ReturnType<typeof useHeaderCanvasSelection>;
+  surfaceWidth: number;
+  viewport: GridViewportState;
+  visibleWindow: GridWindow;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
@@ -66,7 +207,7 @@ export const ColumnHeaderCanvas = memo(function ColumnHeaderCanvas({
       layout,
       selection,
       surfaceWidth,
-      viewport,
+      viewport: { ...viewport, scrollLeft },
       visibleWindow,
     });
   }, [
@@ -74,10 +215,10 @@ export const ColumnHeaderCanvas = memo(function ColumnHeaderCanvas({
     canvasWidth,
     layout,
     layout.columnBoundaries,
+    scrollLeft,
     selection,
     surfaceWidth,
     viewport,
-    viewport.scrollLeft,
     visibleWindow,
     visibleWindow.colEnd,
     visibleWindow.colStart,
@@ -90,28 +231,36 @@ export const ColumnHeaderCanvas = memo(function ColumnHeaderCanvas({
       aria-hidden="true"
       className="absolute top-0 z-[1] pointer-events-none"
       style={{
-        left: `${viewport.scrollLeft}px`,
+        left: `${screenLeft}px`,
         width: `${canvasWidth}px`,
         height: `${canvasHeight}px`,
       }}
     />
   );
-});
+}
 
-export const RowHeaderCanvas = memo(function RowHeaderCanvas({
+function RowHeaderCanvasPane({
+  canvasHeight,
+  canvasWidth,
   layout,
+  scrollTop,
+  screenTop,
+  selection,
+  surfaceHeight,
   viewport,
   visibleWindow,
 }: {
+  canvasHeight: number;
+  canvasWidth: number;
   layout: GridLayoutMetrics;
+  scrollTop: number;
+  screenTop: number;
+  selection: ReturnType<typeof useHeaderCanvasSelection>;
+  surfaceHeight: number;
   viewport: GridViewportState;
   visibleWindow: GridWindow;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const selection = useHeaderCanvasSelection();
-  const surfaceHeight = Math.max(0, viewport.height - COL_HEADER_HEIGHT);
-  const canvasWidth = ROW_HEADER_WIDTH + HEADER_THIN_STROKE_WIDTH;
-  const canvasHeight = surfaceHeight + HEADER_THIN_STROKE_WIDTH;
 
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
@@ -124,7 +273,7 @@ export const RowHeaderCanvas = memo(function RowHeaderCanvas({
       layout,
       selection,
       surfaceHeight,
-      viewport,
+      viewport: { ...viewport, scrollTop },
       visibleWindow,
     });
   }, [
@@ -132,10 +281,10 @@ export const RowHeaderCanvas = memo(function RowHeaderCanvas({
     canvasWidth,
     layout,
     layout.rowBoundaries,
+    scrollTop,
     selection,
     surfaceHeight,
     viewport,
-    viewport.scrollTop,
     visibleWindow,
     visibleWindow.rowEnd,
     visibleWindow.rowStart,
@@ -148,10 +297,10 @@ export const RowHeaderCanvas = memo(function RowHeaderCanvas({
       aria-hidden="true"
       className="absolute left-0 z-[1] pointer-events-none"
       style={{
-        top: `${viewport.scrollTop}px`,
+        top: `${screenTop}px`,
         width: `${canvasWidth}px`,
         height: `${canvasHeight}px`,
       }}
     />
   );
-});
+}

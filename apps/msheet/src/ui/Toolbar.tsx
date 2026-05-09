@@ -10,6 +10,7 @@ import { useToolbarClipboardStoreBridge } from "./use-toolbar-clipboard-store-br
 import { useToolbarEditingStoreBridge } from "./use-toolbar-editing-store-bridge";
 import { useToolbarFilterStoreBridge } from "./use-toolbar-filter-store-bridge";
 import { useToolbarFormattingStoreBridge } from "./use-toolbar-formatting-store-bridge";
+import { useToolbarFreezePaneStoreBridge } from "./use-toolbar-freeze-pane-store-bridge";
 import { useToolbarHistoryStoreBridge } from "./use-toolbar-history-store-bridge";
 import { useToolbarMergeStoreBridge } from "./use-toolbar-merge-store-bridge";
 import { useToolbarSettingsStoreBridge } from "./use-toolbar-settings-store-bridge";
@@ -35,6 +36,7 @@ export function Toolbar({
   const border = useToolbarBorderStoreBridge();
   const merge = useToolbarMergeStoreBridge();
   const filter = useToolbarFilterStoreBridge();
+  const freeze = useToolbarFreezePaneStoreBridge();
   const clear = useToolbarClearStoreBridge();
   const settings = useToolbarSettingsStoreBridge();
   const table = useToolbarTableStoreBridge();
@@ -67,6 +69,7 @@ export function Toolbar({
           clear={clear}
           disabled={isEditing}
           filter={filter}
+          freeze={freeze}
           merge={merge}
           onCreateTable={onCreateTable}
           onFind={onFind}

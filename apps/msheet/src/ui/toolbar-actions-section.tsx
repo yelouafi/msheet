@@ -2,6 +2,7 @@ import { useState } from "react";
 import { GearIcon, SearchIcon } from "./icons";
 import { ClearPicker } from "./toolbar-clear-picker";
 import { FilterToolbarButton } from "./toolbar-filter-button";
+import { FreezePanePicker } from "./toolbar-freeze-pane-picker";
 import { MergePicker } from "./toolbar-merge-picker";
 import { ToolbarTablePicker } from "./toolbar-table-picker";
 import {
@@ -12,6 +13,7 @@ import { SettingsModal } from "./toolbar-settings-modal";
 import { useUiStrings } from "./ui-i18n";
 import type { ToolbarClearStoreBridge } from "./use-toolbar-clear-store-bridge";
 import type { ToolbarFilterStoreBridge } from "./use-toolbar-filter-store-bridge";
+import type { ToolbarFreezePaneStoreBridge } from "./use-toolbar-freeze-pane-store-bridge";
 import type { ToolbarMergeStoreBridge } from "./use-toolbar-merge-store-bridge";
 import type { ToolbarSettingsStoreBridge } from "./use-toolbar-settings-store-bridge";
 import type { ToolbarTableStoreBridge } from "./use-toolbar-table-store-bridge";
@@ -20,6 +22,7 @@ interface ToolbarActionsSectionProps {
   clear: ToolbarClearStoreBridge;
   disabled: boolean;
   filter: ToolbarFilterStoreBridge;
+  freeze: ToolbarFreezePaneStoreBridge;
   merge: ToolbarMergeStoreBridge;
   onCreateTable: () => void;
   onFind: () => void;
@@ -31,6 +34,7 @@ export function ToolbarActionsSection({
   clear,
   disabled,
   filter,
+  freeze,
   merge,
   onCreateTable,
   onFind,
@@ -66,6 +70,7 @@ export function ToolbarActionsSection({
         onCreateTable={onCreateTable}
         table={table}
       />
+      <FreezePanePicker disabled={disabled} freeze={freeze} />
       <Separator />
 
       <ClearPicker

@@ -2,6 +2,10 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import { CheckIcon, ChevronDownIcon } from "./icons";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
+import {
+  getPaneAdjustedRect,
+  type FreezePaneMetrics,
+} from "./freeze-pane-layout";
 import type { SpreadsheetTableTotalFunction } from "./spreadsheet-ui-session";
 import {
   TABLE_TOTAL_FUNCTION_LABEL_KEYS,
@@ -17,6 +21,7 @@ const TABLE_TOTAL_MENU_WIDTH = 180;
 const TABLE_TOTAL_MENU_MAX_HEIGHT = 256;
 
 interface TableTotalRowOverlayProps {
+  freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
   viewport: {
     scrollLeft: number;
@@ -27,6 +32,7 @@ interface TableTotalRowOverlayProps {
 }
 
 export const TableTotalRowOverlay = memo(function TableTotalRowOverlay({
+  freeze,
   layout,
   viewport,
 }: TableTotalRowOverlayProps) {
@@ -88,14 +94,15 @@ export const TableTotalRowOverlay = memo(function TableTotalRowOverlay({
 
   const surfaceWidth = Math.max(0, viewport.width - ROW_HEADER_WIDTH);
   const surfaceHeight = Math.max(0, viewport.height - COL_HEADER_HEIGHT);
+  const adjustedRect = getPaneAdjustedRect(model.rect, viewport, freeze);
   const buttonHeight = Math.max(18, Math.min(24, model.rect.height - 2));
-  const buttonExteriorLeft = model.rect.left + model.rect.width - 1;
+  const buttonExteriorLeft = adjustedRect.left + adjustedRect.width - 1;
   const maxButtonLeft = viewport.scrollLeft + surfaceWidth - TABLE_TOTAL_PICKER_WIDTH - 2;
   const buttonLeft = Math.max(
     viewport.scrollLeft + 2,
     Math.min(buttonExteriorLeft, maxButtonLeft),
   );
-  const buttonTop = model.rect.top + Math.max(1, Math.round((model.rect.height - buttonHeight) / 2));
+  const buttonTop = adjustedRect.top + Math.max(1, Math.round((model.rect.height - buttonHeight) / 2));
   const menuLeft = Math.max(
     viewport.scrollLeft + 4,
     Math.min(
@@ -103,10 +110,10 @@ export const TableTotalRowOverlay = memo(function TableTotalRowOverlay({
       viewport.scrollLeft + surfaceWidth - TABLE_TOTAL_MENU_WIDTH - 4,
     ),
   );
-  const preferredMenuTop = model.rect.top + model.rect.height + 2;
+  const preferredMenuTop = adjustedRect.top + adjustedRect.height + 2;
   const viewportBottom = viewport.scrollTop + surfaceHeight;
   const menuTop = preferredMenuTop + TABLE_TOTAL_MENU_MAX_HEIGHT > viewportBottom
-    ? Math.max(viewport.scrollTop + 4, model.rect.top - TABLE_TOTAL_MENU_MAX_HEIGHT - 2)
+    ? Math.max(viewport.scrollTop + 4, adjustedRect.top - TABLE_TOTAL_MENU_MAX_HEIGHT - 2)
     : preferredMenuTop;
 
   return (

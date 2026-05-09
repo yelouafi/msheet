@@ -6,11 +6,18 @@ import {
   type LayoutRect,
 } from "./spreadsheet-ui-layout";
 import { coverGridSeamStrokeRect, rectToStyle } from "./layout/sheet-layout";
+import type { GridViewportState } from "./layout/grid-viewport-state";
+import {
+  getPaneAdjustedRect,
+  type FreezePaneMetrics,
+} from "./freeze-pane-layout";
 import type { CellCoord } from "./spreadsheet-ui-session";
 import { useRefHighlightOverlayStoreBridge } from "./use-ref-highlight-overlay-store-bridge";
 
 interface RefHighlightOverlayProps {
+  freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
+  viewport: GridViewportState;
 }
 
 const REF_HIGHLIGHT_WIDTH = 2;
@@ -62,7 +69,7 @@ function getDashedStrokeStyle(
 /**
  * Renders colored dashed borders on cells referenced by the formula being edited.
  */
-export function RefHighlightOverlay({ layout }: RefHighlightOverlayProps) {
+export function RefHighlightOverlay({ freeze, layout, viewport }: RefHighlightOverlayProps) {
   const {
     activeSheetName,
     editingSheetName,
@@ -82,45 +89,46 @@ export function RefHighlightOverlay({ layout }: RefHighlightOverlayProps) {
         const rect = getBoundsLayoutRect(layout, bounds);
         if (!rect) return null;
         const sides = {
-          top: getBoundsSideLayoutRect(layout, bounds, "top", REF_HIGHLIGHT_WIDTH),
-          right: getBoundsSideLayoutRect(layout, bounds, "right", REF_HIGHLIGHT_WIDTH),
-          bottom: getBoundsSideLayoutRect(layout, bounds, "bottom", REF_HIGHLIGHT_WIDTH),
-          left: getBoundsSideLayoutRect(layout, bounds, "left", REF_HIGHLIGHT_WIDTH),
+          top: adjustNullableRect(getBoundsSideLayoutRect(layout, bounds, "top", REF_HIGHLIGHT_WIDTH), viewport, freeze),
+          right: adjustNullableRect(getBoundsSideLayoutRect(layout, bounds, "right", REF_HIGHLIGHT_WIDTH), viewport, freeze),
+          bottom: adjustNullableRect(getBoundsSideLayoutRect(layout, bounds, "bottom", REF_HIGHLIGHT_WIDTH), viewport, freeze),
+          left: adjustNullableRect(getBoundsSideLayoutRect(layout, bounds, "left", REF_HIGHLIGHT_WIDTH), viewport, freeze),
         };
+        const adjustedRect = getPaneAdjustedRect(rect, viewport, freeze);
 
         return (
           <div
             key={i}
             data-formula-ref-index={i}
             className="absolute pointer-events-none z-[5] overflow-visible"
-            style={rectToStyle(rect)}
+            style={rectToStyle(adjustedRect)}
           >
             {sides.top ? (
               <div
                 data-formula-ref-side="top"
                 className="absolute"
-                style={getDashedStrokeStyle(sides.top, rect, "horizontal", ref.color)}
+                style={getDashedStrokeStyle(sides.top, adjustedRect, "horizontal", ref.color)}
               />
             ) : null}
             {sides.right ? (
               <div
                 data-formula-ref-side="right"
                 className="absolute"
-                style={getDashedStrokeStyle(sides.right, rect, "vertical", ref.color)}
+                style={getDashedStrokeStyle(sides.right, adjustedRect, "vertical", ref.color)}
               />
             ) : null}
             {sides.bottom ? (
               <div
                 data-formula-ref-side="bottom"
                 className="absolute"
-                style={getDashedStrokeStyle(sides.bottom, rect, "horizontal", ref.color)}
+                style={getDashedStrokeStyle(sides.bottom, adjustedRect, "horizontal", ref.color)}
               />
             ) : null}
             {sides.left ? (
               <div
                 data-formula-ref-side="left"
                 className="absolute"
-                style={getDashedStrokeStyle(sides.left, rect, "vertical", ref.color)}
+                style={getDashedStrokeStyle(sides.left, adjustedRect, "vertical", ref.color)}
               />
             ) : null}
           </div>
@@ -128,4 +136,12 @@ export function RefHighlightOverlay({ layout }: RefHighlightOverlayProps) {
       })}
     </>
   );
+}
+
+function adjustNullableRect(
+  rect: LayoutRect | null,
+  viewport: Pick<GridViewportState, "scrollLeft" | "scrollTop">,
+  freeze: Pick<FreezePaneMetrics, "height" | "width">,
+): LayoutRect | null {
+  return rect ? getPaneAdjustedRect(rect, viewport, freeze) : null;
 }

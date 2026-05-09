@@ -98,6 +98,34 @@ describe("SpreadsheetSession package", () => {
     });
   });
 
+  it("freezes panes from the active cell and records document history", () => {
+    session.setActiveCell({ row: 3, col: 2 });
+
+    expect(session.freezePanesAtActiveCell()).toBe(true);
+    expect(engine.getState().sheets[activeSheetId(session)]).toMatchObject({
+      frozenRows: 3,
+      frozenColumns: 2,
+    });
+
+    session.undo();
+    expect(engine.getState().sheets[activeSheetId(session)]).toMatchObject({
+      frozenRows: 0,
+      frozenColumns: 0,
+    });
+
+    session.redo();
+    expect(engine.getState().sheets[activeSheetId(session)]).toMatchObject({
+      frozenRows: 3,
+      frozenColumns: 2,
+    });
+
+    expect(session.unfreezePanes()).toBe(true);
+    expect(engine.getState().sheets[activeSheetId(session)]).toMatchObject({
+      frozenRows: 0,
+      frozenColumns: 0,
+    });
+  });
+
   it("tracks multiple disjoint ranges and extends the most recent range", () => {
     session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
     session.addSelectionRange({ row: 2, col: 2 });

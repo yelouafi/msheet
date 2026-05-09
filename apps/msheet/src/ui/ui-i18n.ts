@@ -214,6 +214,11 @@ export type UiMessageKey =
   | "toolbar.merge.optionsSingleRangeUnavailable"
   | "toolbar.merge.options"
   | "toolbar.merge.noOptions"
+  | "toolbar.freezePanesOptions"
+  | "toolbar.freezePanes"
+  | "toolbar.freezeTopRow"
+  | "toolbar.freezeFirstColumn"
+  | "toolbar.unfreezePanes"
   | "toolbar.textColor"
   | "toolbar.textColorOptions"
   | "toolbar.useTextColor"
@@ -765,6 +770,11 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.merge.optionsSingleRangeUnavailable": "Merge options are only available for a single range",
     "toolbar.merge.options": "Merge options",
     "toolbar.merge.noOptions": "No merge options are available for this selection",
+    "toolbar.freezePanesOptions": "Freeze panes",
+    "toolbar.freezePanes": "Freeze panes at active cell",
+    "toolbar.freezeTopRow": "Freeze top row",
+    "toolbar.freezeFirstColumn": "Freeze first column",
+    "toolbar.unfreezePanes": "Unfreeze panes",
     "toolbar.textColor": "Text color",
     "toolbar.textColorOptions": "Text color options",
     "toolbar.useTextColor": "Use text color {{color}}",
@@ -1313,6 +1323,11 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.merge.optionsSingleRangeUnavailable": "Les options de fusion ne sont disponibles que pour une seule plage",
     "toolbar.merge.options": "Options de fusion",
     "toolbar.merge.noOptions": "Aucune option de fusion n'est disponible pour cette sélection",
+    "toolbar.freezePanesOptions": "Figer les volets",
+    "toolbar.freezePanes": "Figer les volets à la cellule active",
+    "toolbar.freezeTopRow": "Figer la ligne supérieure",
+    "toolbar.freezeFirstColumn": "Figer la première colonne",
+    "toolbar.unfreezePanes": "Libérer les volets",
     "toolbar.textColor": "Couleur du texte",
     "toolbar.textColorOptions": "Options de couleur du texte",
     "toolbar.useTextColor": "Utiliser la couleur du texte {{color}}",

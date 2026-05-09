@@ -1,4 +1,9 @@
 import { describe, expect, it } from "vitest";
+import {
+  getFreezePaneMetrics,
+  getPaneAdjustedRect,
+  getSheetPointFromSurfacePoint,
+} from "../freeze-pane-layout";
 import { buildSheetLayoutMetrics } from "../layout/sheet-layout";
 import {
   DEFAULT_COL_WIDTH,
@@ -39,5 +44,57 @@ describe("sheet layout", () => {
     expect(layout.rowBoundaries).toEqual([0, DEFAULT_ROW_HEIGHT, DEFAULT_ROW_HEIGHT * 2]);
     expect(layout.width).toBe(DEFAULT_COL_WIDTH * 2);
     expect(layout.height).toBe(DEFAULT_ROW_HEIGHT * 2);
+  });
+
+  it("maps freeze pane screen coordinates back to sheet coordinates", () => {
+    const layout = buildSheetLayoutMetrics(10, 10, null);
+    const freeze = getFreezePaneMetrics(layout, {
+      frozenRows: 1,
+      frozenColumns: 1,
+    });
+    const viewport = {
+      scrollLeft: DEFAULT_COL_WIDTH * 4,
+      scrollTop: DEFAULT_ROW_HEIGHT * 6,
+    };
+
+    expect(getSheetPointFromSurfacePoint(12, 10, viewport, freeze)).toEqual({
+      x: 12,
+      y: 10,
+    });
+    expect(getSheetPointFromSurfacePoint(DEFAULT_COL_WIDTH + 12, DEFAULT_ROW_HEIGHT + 10, viewport, freeze)).toEqual({
+      x: (DEFAULT_COL_WIDTH * 4) + 12,
+      y: (DEFAULT_ROW_HEIGHT * 6) + 10,
+    });
+  });
+
+  it("keeps frozen rects viewport-anchored and shifts scrolled rects after the frozen band", () => {
+    const layout = buildSheetLayoutMetrics(10, 10, null);
+    const freeze = getFreezePaneMetrics(layout, {
+      frozenRows: 1,
+      frozenColumns: 1,
+    });
+    const viewport = {
+      scrollLeft: DEFAULT_COL_WIDTH * 3,
+      scrollTop: DEFAULT_ROW_HEIGHT * 4,
+    };
+
+    expect(getPaneAdjustedRect({
+      left: 0,
+      top: 0,
+      width: DEFAULT_COL_WIDTH,
+      height: DEFAULT_ROW_HEIGHT,
+    }, viewport, freeze)).toMatchObject({
+      left: DEFAULT_COL_WIDTH * 3,
+      top: DEFAULT_ROW_HEIGHT * 4,
+    });
+    expect(getPaneAdjustedRect({
+      left: DEFAULT_COL_WIDTH * 5,
+      top: DEFAULT_ROW_HEIGHT * 7,
+      width: DEFAULT_COL_WIDTH,
+      height: DEFAULT_ROW_HEIGHT,
+    }, viewport, freeze)).toMatchObject({
+      left: (DEFAULT_COL_WIDTH * 6),
+      top: (DEFAULT_ROW_HEIGHT * 8),
+    });
   });
 });

@@ -19,6 +19,8 @@ import { useGridDimensionsStoreBridge } from "./use-grid-dimensions-store-bridge
 import { useGridDisplayResolverStoreBridge } from "./use-grid-display-resolver-store-bridge";
 import { useGridEditorStateStoreBridge } from "./use-grid-editor-state-store-bridge";
 import { useGridScrollActiveCellIntoView } from "./use-grid-scroll-active-cell-into-view";
+import { getFreezePaneMetrics } from "./freeze-pane-layout";
+import { useActiveFreezePaneStoreBridge } from "./use-active-freeze-pane-store-bridge";
 
 export function useGridController() {
   const {
@@ -47,6 +49,8 @@ export function useGridController() {
   });
   const gridRef = useRef<HTMLDivElement>(null);
   const layout = useActiveSheetLayoutMetrics();
+  const freezePaneState = useActiveFreezePaneStoreBridge();
+  const freeze = getFreezePaneMetrics(layout, freezePaneState);
   const fontVersion = useDocumentFontVersion();
   const {
     closeContextMenu,
@@ -91,12 +95,14 @@ export function useGridController() {
   useGridScrollActiveCellIntoView({
     activeCell,
     activeSheetId,
+    freeze,
     gridRef,
     layout,
     measureViewport,
   });
 
   const getCellFromPoint = useGridCellPointResolver({
+    freeze,
     gridRef,
     layout,
   });
@@ -112,6 +118,7 @@ export function useGridController() {
     tableResizePreview,
     onTableResizeHandleMouseDown: handleTableResizeHandleMouseDown,
   } = useTableResizeDrag({
+    freeze,
     gridRef,
     layout,
   });
@@ -129,6 +136,7 @@ export function useGridController() {
     onTableSelectionPointerLeave,
     onTableSelectionPointerMove,
   } = useGridTableSelection({
+    freeze,
     gridRef,
     layout,
   });
@@ -139,6 +147,7 @@ export function useGridController() {
     onRowHeaderContextMenu: handleRowHeaderContextMenu,
     onCornerHeaderMouseDown: handleCornerHeaderMouseDown,
   } = useGridHeaderInteractions({
+    freeze,
     gridRef,
     layout,
     rows,
@@ -169,6 +178,7 @@ export function useGridController() {
     rootProps,
     headersProps: {
       layout,
+      freeze,
       viewport,
       visibleWindow,
       onColumnResizeStart: handleColumnResizeStart,
@@ -179,6 +189,7 @@ export function useGridController() {
     },
     rowHeadersProps: {
       layout,
+      freeze,
       viewport,
       visibleWindow,
       onRowResizeStart: handleRowResizeStart,
@@ -194,6 +205,7 @@ export function useGridController() {
       hiddenColumnsKey: activeSheetHiddenColumnsKey,
       hiddenRowsKey: activeSheetHiddenRowsKey,
       layout,
+      freeze,
       resolveMeasuredDisplay,
       rows,
       tableResizePreview,

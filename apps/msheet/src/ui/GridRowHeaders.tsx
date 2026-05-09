@@ -1,6 +1,8 @@
 import { memo, useMemo, type MouseEvent as ReactMouseEvent } from "react";
 import { RowHeaderCanvas } from "./HeaderCanvas";
 import { RowHeaderCell } from "./RowHeader";
+import type { FreezePaneMetrics } from "./freeze-pane-layout";
+import { getPaneAdjustedAxisPosition } from "./freeze-pane-layout";
 import { ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import type { GridViewportState } from "./layout/grid-viewport-state";
 import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
@@ -11,6 +13,7 @@ type RowSelectHandler = (row: number, shift: boolean, additive: boolean) => void
 type RowContextMenuHandler = (row: number, event: ReactMouseEvent<HTMLDivElement>) => void;
 
 interface GridRowHeadersProps {
+  freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
   viewport: GridViewportState;
   visibleWindow: GridWindow;
@@ -21,6 +24,7 @@ interface GridRowHeadersProps {
 }
 
 export const GridRowHeaders = memo(function GridRowHeaders({
+  freeze,
   layout,
   viewport,
   visibleWindow,
@@ -34,10 +38,11 @@ export const GridRowHeaders = memo(function GridRowHeaders({
       className="sticky left-0 z-10 shrink-0"
       style={{
         width: `${ROW_HEADER_WIDTH}px`,
-        height: `${layout.height}px`,
+        height: `${layout.height + freeze.height}px`,
       }}
     >
       <RowHeaderColumn
+        freeze={freeze}
         layout={layout}
         viewport={viewport}
         visibleWindow={visibleWindow}
@@ -51,6 +56,7 @@ export const GridRowHeaders = memo(function GridRowHeaders({
 });
 
 const RowHeaderColumn = memo(function RowHeaderColumn({
+  freeze,
   layout,
   viewport,
   visibleWindow,
@@ -59,6 +65,7 @@ const RowHeaderColumn = memo(function RowHeaderColumn({
   onSelect,
   onContextMenu,
 }: {
+  freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
   viewport: GridViewportState;
   visibleWindow: GridWindow;
@@ -68,13 +75,19 @@ const RowHeaderColumn = memo(function RowHeaderColumn({
   onContextMenu: RowContextMenuHandler;
 }) {
   const rows = useMemo(
-    () => getVisibleIndexes(visibleWindow.rowStart, visibleWindow.rowEnd),
-    [visibleWindow.rowEnd, visibleWindow.rowStart],
+    () => [
+      ...getVisibleIndexes(0, freeze.frozenRows - 1),
+      ...getVisibleIndexes(
+        Math.max(visibleWindow.rowStart, freeze.frozenRows),
+        visibleWindow.rowEnd,
+      ),
+    ],
+    [freeze.frozenRows, visibleWindow.rowEnd, visibleWindow.rowStart],
   );
 
   return (
-    <div className="relative" style={{ width: `${ROW_HEADER_WIDTH}px`, height: `${layout.height}px` }}>
-      <RowHeaderCanvas layout={layout} viewport={viewport} visibleWindow={visibleWindow} />
+    <div className="relative" style={{ width: `${ROW_HEADER_WIDTH}px`, height: `${layout.height + freeze.height}px` }}>
+      <RowHeaderCanvas freeze={freeze} layout={layout} viewport={viewport} visibleWindow={visibleWindow} />
       {rows.map((row) => {
         const top = layout.rowBoundaries[row] ?? 0;
         const bottom = layout.rowBoundaries[row + 1] ?? top;
@@ -84,7 +97,9 @@ const RowHeaderColumn = memo(function RowHeaderColumn({
           <div
             key={row}
             className="absolute left-0"
-            style={{ top: `${top}px` }}
+            style={{
+              top: `${getPaneAdjustedAxisPosition(top, viewport.scrollTop, freeze.height)}px`,
+            }}
           >
             <RowHeaderCell
               row={row}

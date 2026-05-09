@@ -3,6 +3,11 @@ import type {
   GridLayoutMetrics,
   LayoutRect,
 } from "./spreadsheet-ui-layout";
+import type { GridViewportState } from "./layout/grid-viewport-state";
+import {
+  getPaneAdjustedRect,
+  type FreezePaneMetrics,
+} from "./freeze-pane-layout";
 import type { SpreadsheetTable } from "./spreadsheet-ui-session";
 import {
   findActiveTable,
@@ -16,8 +21,10 @@ import { useTableResizeOverlayStoreBridge } from "./use-table-resize-overlay-sto
 const TABLE_RESIZE_HANDLE_SIZE = 9;
 
 interface TableResizeOverlayProps {
+  freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
   preview: TableResizePreview | null;
+  viewport: GridViewportState;
   onHandleMouseDown: (
     table: SpreadsheetTable,
     event: ReactMouseEvent<HTMLDivElement>,
@@ -25,8 +32,10 @@ interface TableResizeOverlayProps {
 }
 
 export const TableResizeOverlay = memo(function TableResizeOverlay({
+  freeze,
   layout,
   preview,
+  viewport,
   onHandleMouseDown,
 }: TableResizeOverlayProps) {
   const {
@@ -46,18 +55,19 @@ export const TableResizeOverlay = memo(function TableResizeOverlay({
   const frameBounds = getTableResizeFrameBounds(activeTable, handleBounds);
   const handleRect = getTableResizeLayoutRect(layout, frameBounds);
   if (!handleRect || handleRect.width <= 0 || handleRect.height <= 0) return null;
+  const adjustedHandleRect = getPaneAdjustedRect(handleRect, viewport, freeze);
 
   return (
     <>
       {preview?.tableId === activeTable.id ? (
-        <TableResizePreviewFrame rect={handleRect} />
+        <TableResizePreviewFrame rect={adjustedHandleRect} />
       ) : null}
       <div
         data-testid="table-resize-handle"
         className="absolute z-[18] rounded-[1px] border border-white bg-[#107c41] shadow-sm"
         style={{
-          left: `${handleRect.left + handleRect.width - (TABLE_RESIZE_HANDLE_SIZE / 2)}px`,
-          top: `${handleRect.top + handleRect.height - (TABLE_RESIZE_HANDLE_SIZE / 2)}px`,
+          left: `${adjustedHandleRect.left + adjustedHandleRect.width - (TABLE_RESIZE_HANDLE_SIZE / 2)}px`,
+          top: `${adjustedHandleRect.top + adjustedHandleRect.height - (TABLE_RESIZE_HANDLE_SIZE / 2)}px`,
           width: `${TABLE_RESIZE_HANDLE_SIZE}px`,
           height: `${TABLE_RESIZE_HANDLE_SIZE}px`,
           cursor: "nwse-resize",

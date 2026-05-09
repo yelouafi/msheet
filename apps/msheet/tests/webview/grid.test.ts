@@ -1,6 +1,7 @@
 import { test } from "bun:test";
 import {
   DEFAULT_COL_WIDTH,
+  DEFAULT_ROW_HEIGHT,
   captureFailure,
   clickCellThroughHitTarget,
   ensureWebviewTmpDir,
@@ -8,6 +9,64 @@ import {
   waitForActiveCellLabel,
   waitForExpression,
 } from "./harness";
+
+async function clickCellThroughGridPointerHandler(
+  view: Bun.WebView,
+  row: number,
+  col: number,
+  pointerId: number,
+): Promise<void> {
+  await view.evaluate(`(() => {
+    const surface = document.querySelector('[data-testid="grid-surface"]');
+    const columnHeader = document.querySelector('[data-testid="column-header-cell-${col}"]');
+    const rowHeader = document.querySelector('[data-testid="row-header-cell-${row}"]');
+    if (
+      !(surface instanceof HTMLElement)
+      || !(columnHeader instanceof HTMLElement)
+      || !(rowHeader instanceof HTMLElement)
+    ) {
+      throw new Error('Missing grid surface or hit target');
+    }
+
+    const reactPropsKey = Object.keys(surface).find((key) => key.startsWith('__reactProps'));
+    const onPointerDown = reactPropsKey ? surface[reactPropsKey]?.onPointerDown : null;
+    if (typeof onPointerDown !== 'function') {
+      throw new Error('Missing grid pointer handler');
+    }
+
+    const columnRect = columnHeader.getBoundingClientRect();
+    const rowRect = rowHeader.getBoundingClientRect();
+    const clientX = Math.round(columnRect.left + (columnRect.width / 2));
+    const clientY = Math.round(rowRect.top + (rowRect.height / 2));
+    const init = {
+      bubbles: true,
+      cancelable: true,
+      clientX,
+      clientY,
+      button: 0,
+      buttons: 1,
+      pointerId: ${pointerId},
+      pointerType: 'mouse',
+      isPrimary: true,
+    };
+
+    onPointerDown({
+      ...init,
+      currentTarget: {
+        setPointerCapture() {},
+        hasPointerCapture() { return false; },
+        releasePointerCapture() {},
+      },
+      preventDefault() {},
+      stopPropagation() {},
+      shiftKey: false,
+      metaKey: false,
+      ctrlKey: false,
+      detail: 1,
+    });
+    document.dispatchEvent(new PointerEvent('pointerup', { ...init, buttons: 0 }));
+  })()`);
+}
 
 test("selects horizontally scrolled cells while the conditional format panel is open", async () => {
   await ensureWebviewTmpDir();
@@ -57,6 +116,96 @@ test("selects horizontally scrolled cells while the conditional format panel is 
     const screenshotPath = await captureFailure(view, "webview-conditional-format-panel-hit-test-failure");
     throw new Error(
       `Bun WebView conditional format panel hit-test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
+test("keeps frozen panes interactive after scrolling in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1287,
+    height: 945,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await view.evaluate(`(() => {
+      localStorage.removeItem('msheet-data');
+      localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
+    })()`);
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="grid-surface"]'))`,
+      "true",
+    );
+
+    await view.evaluate(`(async () => {
+      const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+      const store = useSpreadsheetStore.getState();
+      store.setActiveCell({ row: 2, col: 1 });
+      store.freezePanesAtActiveCell();
+    })()`);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+        const sheet = useSpreadsheetStore.getState().getActiveSheet();
+        return JSON.stringify({
+          rows: sheet.frozenRows,
+          cols: sheet.frozenColumns,
+        });
+      })()`,
+      JSON.stringify({ rows: 2, cols: 1 }),
+    );
+    await waitForExpression(
+      view,
+      `String(
+        !!document.querySelector('[data-testid="freeze-pane-vertical-divider"]')
+        && !!document.querySelector('[data-testid="freeze-pane-horizontal-divider"]')
+      )`,
+      "true",
+    );
+    await view.evaluate(`(async () => {
+      const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+      useSpreadsheetStore.getState().setActiveCell({ row: 0, col: 0 });
+    })()`);
+    await waitForActiveCellLabel(view, "A1");
+
+    await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) {
+        throw new Error('Missing grid root');
+      }
+
+      grid.scrollLeft = ${4 * DEFAULT_COL_WIDTH};
+      grid.scrollTop = ${5 * DEFAULT_ROW_HEIGHT};
+      grid.dispatchEvent(new Event('scroll', { bubbles: true }));
+    })()`);
+    await waitForExpression(
+      view,
+      `(() => {
+        const grid = document.querySelector('[data-testid="grid-root"]');
+        return grid instanceof HTMLElement
+          ? JSON.stringify({ left: grid.scrollLeft, top: grid.scrollTop })
+          : '';
+      })()`,
+      JSON.stringify({ left: 4 * DEFAULT_COL_WIDTH, top: 5 * DEFAULT_ROW_HEIGHT }),
+    );
+
+    await clickCellThroughGridPointerHandler(view, 7, 5, 1);
+    await waitForActiveCellLabel(view, "F8");
+
+    await clickCellThroughGridPointerHandler(view, 0, 0, 2);
+    await waitForActiveCellLabel(view, "A1");
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-freeze-panes-hit-test-failure");
+    throw new Error(
+      `Bun WebView freeze panes hit-test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
     );
   }
 }, 20_000);

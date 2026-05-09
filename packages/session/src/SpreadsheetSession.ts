@@ -3952,6 +3952,32 @@ export class SpreadsheetSession {
     });
   }
 
+  setFreezePanes(frozenRows: number, frozenColumns: number): boolean {
+    return this.withDocumentHistoryResult(
+      () => this.engine.setFreezePanes(this.state.activeSheetId, frozenRows, frozenColumns),
+      (changed) => changed,
+    );
+  }
+
+  freezeTopRow(): boolean {
+    return this.setFreezePanes(1, 0);
+  }
+
+  freezeFirstColumn(): boolean {
+    return this.setFreezePanes(0, 1);
+  }
+
+  freezePanesAtActiveCell(): boolean {
+    return this.setFreezePanes(
+      this.state.selection.activeCell.row,
+      this.state.selection.activeCell.col,
+    );
+  }
+
+  unfreezePanes(): boolean {
+    return this.setFreezePanes(0, 0);
+  }
+
   /**
    * Sets the width of a column on the active sheet.
    */

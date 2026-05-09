@@ -63,6 +63,7 @@ export function buildCanvasCells(
   displaySettings: SheetCanvasDisplaySettings,
   cellReader: SheetCanvasCellReader,
   tables: readonly SpreadsheetTable[] = [],
+  includeBounds: (bounds: RectBounds) => boolean = () => true,
 ): CanvasCell[] {
   const {
     dateOrderPreference,
@@ -87,6 +88,7 @@ export function buildCanvasCells(
 
   for (const model of readModels) {
     const { bounds, cell } = model;
+    if (!includeBounds(bounds)) continue;
     const rect = getBoundsLayoutRect(layout, bounds);
     if (!rect || rect.width <= 0 || rect.height <= 0) continue;
 

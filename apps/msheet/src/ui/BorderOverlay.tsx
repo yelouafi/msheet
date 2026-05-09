@@ -1,13 +1,21 @@
 import { memo } from "react";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
+import type { GridViewportState } from "./layout/grid-viewport-state";
+import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import { useBorderOverlayModel } from "./use-border-overlay-model";
 
 interface BorderOverlayProps {
+  freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
+  viewport: GridViewportState;
 }
 
-export const BorderOverlay = memo(function BorderOverlay({ layout }: BorderOverlayProps) {
-  const lines = useBorderOverlayModel(layout);
+export const BorderOverlay = memo(function BorderOverlay({
+  freeze,
+  layout,
+  viewport,
+}: BorderOverlayProps) {
+  const lines = useBorderOverlayModel(layout, viewport, freeze);
 
   return (
     <div

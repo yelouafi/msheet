@@ -7,6 +7,10 @@ type SpreadsheetStoreStructureActions = Pick<
   | "removeSheet"
   | "renameSheet"
   | "setActiveSheet"
+  | "freezeTopRow"
+  | "freezeFirstColumn"
+  | "freezePanesAtActiveCell"
+  | "unfreezePanes"
   | "setColumnWidth"
   | "setRowHeight"
   | "hideRows"
@@ -47,6 +51,26 @@ export function createSpreadsheetStoreStructureActions(
     },
     setActiveSheet: (sheetId) => {
       session.setActiveSheet(sheetId);
+    },
+    freezeTopRow: () => {
+      const changed = session.freezeTopRow();
+      if (changed) hideClipboardOverlay();
+      return changed;
+    },
+    freezeFirstColumn: () => {
+      const changed = session.freezeFirstColumn();
+      if (changed) hideClipboardOverlay();
+      return changed;
+    },
+    freezePanesAtActiveCell: () => {
+      const changed = session.freezePanesAtActiveCell();
+      if (changed) hideClipboardOverlay();
+      return changed;
+    },
+    unfreezePanes: () => {
+      const changed = session.unfreezePanes();
+      if (changed) hideClipboardOverlay();
+      return changed;
     },
     setColumnWidth: (col, width) => {
       session.setColumnWidth(col, width);

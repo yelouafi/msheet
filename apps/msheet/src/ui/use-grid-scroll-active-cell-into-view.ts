@@ -2,10 +2,12 @@ import { useLayoutEffect, type RefObject } from "react";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import type { CellCoord } from "./spreadsheet-ui-session";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
+import type { FreezePaneMetrics } from "./freeze-pane-layout";
 
 interface UseGridScrollActiveCellIntoViewOptions {
   activeCell: CellCoord;
   activeSheetId: string;
+  freeze: Pick<FreezePaneMetrics, "height" | "width">;
   gridRef: RefObject<HTMLDivElement | null>;
   layout: GridLayoutMetrics;
   measureViewport: () => void;
@@ -14,6 +16,7 @@ interface UseGridScrollActiveCellIntoViewOptions {
 export function useGridScrollActiveCellIntoView({
   activeCell,
   activeSheetId,
+  freeze,
   gridRef,
   layout,
   measureViewport,
@@ -36,21 +39,25 @@ export function useGridScrollActiveCellIntoView({
     }
 
     const rect = grid.getBoundingClientRect();
-    const visibleWidth = Math.max(0, (grid.clientWidth || rect.width) - ROW_HEADER_WIDTH);
-    const visibleHeight = Math.max(0, (grid.clientHeight || rect.height) - COL_HEADER_HEIGHT);
+    const visibleWidth = Math.max(0, (grid.clientWidth || rect.width) - ROW_HEADER_WIDTH - freeze.width);
+    const visibleHeight = Math.max(0, (grid.clientHeight || rect.height) - COL_HEADER_HEIGHT - freeze.height);
     let nextLeft = grid.scrollLeft;
     let nextTop = grid.scrollTop;
 
-    if (left < nextLeft) {
-      nextLeft = left;
-    } else if (right > nextLeft + visibleWidth) {
-      nextLeft = right - visibleWidth;
+    if (left >= freeze.width) {
+      if (left < nextLeft) {
+        nextLeft = left;
+      } else if (right > nextLeft + visibleWidth) {
+        nextLeft = right - visibleWidth;
+      }
     }
 
-    if (top < nextTop) {
-      nextTop = top;
-    } else if (bottom > nextTop + visibleHeight) {
-      nextTop = bottom - visibleHeight;
+    if (top >= freeze.height) {
+      if (top < nextTop) {
+        nextTop = top;
+      } else if (bottom > nextTop + visibleHeight) {
+        nextTop = bottom - visibleHeight;
+      }
     }
 
     nextLeft = Math.max(0, nextLeft);
@@ -64,6 +71,8 @@ export function useGridScrollActiveCellIntoView({
     activeCell.col,
     activeCell.row,
     activeSheetId,
+    freeze.height,
+    freeze.width,
     gridRef,
     layout,
     measureViewport,

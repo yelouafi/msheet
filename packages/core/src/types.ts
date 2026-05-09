@@ -427,6 +427,8 @@ export interface Worksheet {
   hiddenColumns?: Record<number, boolean>;
   hiddenRows?: Record<number, boolean>;
   filteredRows?: Record<number, boolean>;
+  frozenRows?: number;
+  frozenColumns?: number;
   filters?: WorksheetFilter;
   conditionalFormats?: ConditionalFormatRule[];
 }
