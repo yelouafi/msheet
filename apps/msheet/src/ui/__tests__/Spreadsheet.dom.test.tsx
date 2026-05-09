@@ -2184,6 +2184,17 @@ describe("Spreadsheet DOM interactions", () => {
       expect(within(document.body).queryByRole("dialog", { name: "Global settings" })).toBeNull();
       expect(grid).toBe(document.activeElement);
     });
+
+    await user.click(within(document.body).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(document.body).getByRole("complementary", { name: "Conditional formatting" });
+    await waitFor(() => {
+      expect(grid).toBe(document.activeElement);
+    });
+    await user.click(within(panel).getByRole("button", { name: "Close" }));
+    await waitFor(() => {
+      expect(within(document.body).queryByRole("complementary", { name: "Conditional formatting" })).toBeNull();
+      expect(grid).toBe(document.activeElement);
+    });
   });
 
   it("returns focus to the grid after applying a toolbar dropdown command", async () => {
@@ -2196,6 +2207,16 @@ describe("Spreadsheet DOM interactions", () => {
       name: "Font family option: Georgia",
     }));
 
+    await waitFor(() => {
+      expect(grid).toBe(document.activeElement);
+    });
+
+    await user.click(within(document.body).getByRole("button", { name: "Undo (Ctrl+Z)" }));
+    await waitFor(() => {
+      expect(grid).toBe(document.activeElement);
+    });
+
+    await user.click(within(document.body).getByRole("button", { name: "Copy" }));
     await waitFor(() => {
       expect(grid).toBe(document.activeElement);
     });
@@ -2486,7 +2507,10 @@ describe("Spreadsheet DOM interactions", () => {
       expect(state.getCellData(state.activeSheetId, 3, 4)?.input).toBe("outside");
       expect(state.getCellData(state.activeSheetId, 4, 0)).toBeUndefined();
     });
-    expect(within(document.body).queryByRole("dialog", { name: "Remove Duplicates" })).toBeNull();
+    await waitFor(() => {
+      expect(within(document.body).queryByRole("dialog", { name: "Remove Duplicates" })).toBeNull();
+      expect(within(document.body).getByTestId("grid-root")).toBe(document.activeElement);
+    });
   });
 
   it("sorts the active table from the toolbar dialog", async () => {
@@ -2539,7 +2563,47 @@ describe("Spreadsheet DOM interactions", () => {
         order: "asc",
       });
     });
-    expect(within(document.body).queryByRole("dialog", { name: "Sort" })).toBeNull();
+    await waitFor(() => {
+      expect(within(document.body).queryByRole("dialog", { name: "Sort" })).toBeNull();
+      expect(within(document.body).getByTestId("grid-root")).toBe(document.activeElement);
+    });
+  });
+
+  it("returns focus to the grid after cancelling table toolbar dialogs", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const grid = within(document.body).getByTestId("grid-root");
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "Region");
+      store.setCellInput(0, 1, "Product");
+      store.setCellInput(1, 0, "West");
+      store.setCellInput(1, 1, "Tea");
+      expect(store.createTableFromReference("A1:B2", true).ok).toBe(true);
+      store.setActiveCell({ row: 1, col: 0 });
+    });
+
+    await user.click(within(container).getByTestId("toolbar-table-options"));
+    let tableMenu = await within(container).findByTestId("toolbar-table-menu");
+    await user.click(within(tableMenu).getByRole("button", { name: "Sort..." }));
+
+    expect(within(document.body).getByRole("dialog", { name: "Sort" })).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => {
+      expect(within(document.body).queryByRole("dialog", { name: "Sort" })).toBeNull();
+      expect(grid).toBe(document.activeElement);
+    });
+
+    await user.click(within(container).getByTestId("toolbar-table-options"));
+    tableMenu = await within(container).findByTestId("toolbar-table-menu");
+    await user.click(within(tableMenu).getByRole("button", { name: "Remove duplicates..." }));
+    expect(within(document.body).getByRole("dialog", { name: "Remove Duplicates" })).toBeTruthy();
+    await user.click(within(document.body).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => {
+      expect(within(document.body).queryByRole("dialog", { name: "Remove Duplicates" })).toBeNull();
+      expect(grid).toBe(document.activeElement);
+    });
   });
 
   it("enables table totals from the toolbar", async () => {

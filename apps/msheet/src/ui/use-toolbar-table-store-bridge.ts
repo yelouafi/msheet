@@ -25,8 +25,8 @@ export function useToolbarTableStoreBridge(): ToolbarTableStoreBridge {
   const rawRemoveTableDuplicates = useSpreadsheetStore((state) => state.removeTableDuplicates);
   const renameTable = useSpreadsheetStore((state) => state.renameTable);
   const rawSortTableByColumns = useSpreadsheetStore((state) => state.sortTableByColumns);
-  const setTableTotalRow = useSpreadsheetStore((state) => state.setTableTotalRow);
-  const setTableStyleOptions = useSpreadsheetStore((state) => state.setTableStyleOptions);
+  const rawSetTableTotalRow = useSpreadsheetStore((state) => state.setTableTotalRow);
+  const rawSetTableStyleOptions = useSpreadsheetStore((state) => state.setTableStyleOptions);
   const returnFocusToGrid = useGridFocusReturn();
 
   const activeTable = useMemo(() => {
@@ -60,6 +60,22 @@ export function useToolbarTableStoreBridge(): ToolbarTableStoreBridge {
       return result;
     },
     [rawSortTableByColumns, returnFocusToGrid],
+  );
+  const setTableTotalRow = useCallback<ToolbarTableStoreBridge["setTableTotalRow"]>(
+    (...args) => {
+      const result = rawSetTableTotalRow(...args);
+      returnFocusToGrid();
+      return result;
+    },
+    [rawSetTableTotalRow, returnFocusToGrid],
+  );
+  const setTableStyleOptions = useCallback<ToolbarTableStoreBridge["setTableStyleOptions"]>(
+    (...args) => {
+      const result = rawSetTableStyleOptions(...args);
+      returnFocusToGrid();
+      return result;
+    },
+    [rawSetTableStyleOptions, returnFocusToGrid],
   );
 
   return {

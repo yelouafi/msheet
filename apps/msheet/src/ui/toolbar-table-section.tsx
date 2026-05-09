@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useId,
   useState,
@@ -13,6 +14,7 @@ import {
   type SpreadsheetTableSortResult,
 } from "./spreadsheet-ui-session";
 import { useUiStrings } from "./ui-i18n";
+import { useGridFocusReturn } from "./use-grid-focus-return";
 import type { ToolbarTableStoreBridge } from "./use-toolbar-table-store-bridge";
 
 interface ToolbarTableSectionProps {
@@ -27,6 +29,17 @@ export function ToolbarTableSection({ disabled, table }: ToolbarTableSectionProp
   const [invalid, setInvalid] = useState(false);
   const [removeDuplicatesOpen, setRemoveDuplicatesOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
+  const returnFocusToGrid = useGridFocusReturn();
+
+  const closeRemoveDuplicatesDialog = useCallback(() => {
+    setRemoveDuplicatesOpen(false);
+    returnFocusToGrid();
+  }, [returnFocusToGrid]);
+
+  const closeSortDialog = useCallback(() => {
+    setSortOpen(false);
+    returnFocusToGrid();
+  }, [returnFocusToGrid]);
 
   useEffect(() => {
     setDraftName(activeTable?.name ?? "");
@@ -58,6 +71,7 @@ export function ToolbarTableSection({ disabled, table }: ToolbarTableSectionProp
     if (event.key === "Enter") {
       event.preventDefault();
       event.currentTarget.blur();
+      returnFocusToGrid();
       return;
     }
 
@@ -65,6 +79,7 @@ export function ToolbarTableSection({ disabled, table }: ToolbarTableSectionProp
       event.preventDefault();
       resetDraft();
       event.currentTarget.blur();
+      returnFocusToGrid();
     }
   };
 
@@ -191,7 +206,7 @@ export function ToolbarTableSection({ disabled, table }: ToolbarTableSectionProp
       {removeDuplicatesOpen ? (
         <RemoveDuplicatesDialog
           table={activeTable}
-          onCancel={() => setRemoveDuplicatesOpen(false)}
+          onCancel={closeRemoveDuplicatesDialog}
           onSubmit={(columnIndexes) => {
             const result = table.removeTableDuplicates(activeTable.id, columnIndexes);
             if (result) {
@@ -204,7 +219,7 @@ export function ToolbarTableSection({ disabled, table }: ToolbarTableSectionProp
       {sortOpen ? (
         <SortTableDialog
           table={activeTable}
-          onCancel={() => setSortOpen(false)}
+          onCancel={closeSortDialog}
           onSubmit={(sortKeys) => {
             table.sortTableByColumns(activeTable.id, sortKeys);
             setSortOpen(false);

@@ -6,7 +6,8 @@ import { ConditionalFormatPanel } from "./ConditionalFormatPanel";
 import { CreateTableDialog } from "./CreateTableDialog";
 import { FindDialog } from "./FindDialog";
 import { GoToDialog } from "./GoToDialog";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useGridFocusReturn } from "./use-grid-focus-return";
 
 type FindDialogMode = "find" | "replace";
 
@@ -21,6 +22,17 @@ export function Spreadsheet() {
   const [findDialogOpen, setFindDialogOpen] = useState(false);
   const [findDialogMode, setFindDialogMode] = useState<FindDialogMode>("find");
   const [goToDialogOpen, setGoToDialogOpen] = useState(false);
+  const returnFocusToGrid = useGridFocusReturn();
+
+  const closeConditionalFormatPanel = useCallback(() => {
+    setConditionalFormatPanelOpen(false);
+    returnFocusToGrid();
+  }, [returnFocusToGrid]);
+
+  const toggleConditionalFormatPanel = useCallback(() => {
+    setConditionalFormatPanelOpen((open) => !open);
+    returnFocusToGrid();
+  }, [returnFocusToGrid]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -84,13 +96,13 @@ export function Spreadsheet() {
           setFindDialogMode("find");
           setFindDialogOpen(true);
         }}
-        onToggleConditionalFormatPanel={() => setConditionalFormatPanelOpen((open) => !open)}
+        onToggleConditionalFormatPanel={toggleConditionalFormatPanel}
       />
       <FormulaBar />
       <div className="flex min-h-0 flex-1">
         <Grid />
         {conditionalFormatPanelOpen ? (
-          <ConditionalFormatPanel onClose={() => setConditionalFormatPanelOpen(false)} />
+          <ConditionalFormatPanel onClose={closeConditionalFormatPanel} />
         ) : null}
       </div>
       <SheetTabs />
