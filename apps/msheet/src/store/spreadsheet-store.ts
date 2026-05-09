@@ -2,6 +2,7 @@ import { create } from "zustand";
 import {
   attachSpreadsheetRuntimeListeners,
   composeSpreadsheetRuntimeSnapshot,
+  initializeSpreadsheetRuntime,
   resetSpreadsheetRuntime,
 } from "./spreadsheet-runtime";
 import type {
@@ -38,6 +39,18 @@ function attachStoreRuntimeListeners(set: (partial: Partial<SpreadsheetStore>) =
   });
 }
 
+function syncStoreFromRuntime(): void {
+  if (!syncStoreState) return;
+  attachStoreRuntimeListeners(syncStoreState);
+  useSpreadsheetStore.setState({
+    ...composeStoreState(),
+    formulaAutocompleteIndex: -1,
+    formulaSignatureOptionIndex: -1,
+    showClipboardOverlay: false,
+    conditionalFormatInputRefs: [],
+  });
+}
+
 export function resetSpreadsheetStore(options: SpreadsheetStoreRuntimeOptions = {}): void {
   displayLanguageSetting = options.displayLanguage === undefined
     ? loadPersistedDisplayLanguage()
@@ -52,18 +65,29 @@ export function resetSpreadsheetStore(options: SpreadsheetStoreRuntimeOptions = 
     decimalSeparator: options.decimalSeparator,
     thousandsSeparator: options.thousandsSeparator,
     currencySymbol: options.currencySymbol,
+    formulaFunctionPacks: options.formulaFunctionPacks,
   });
 
-  if (syncStoreState) {
-    attachStoreRuntimeListeners(syncStoreState);
-    useSpreadsheetStore.setState({
-      ...composeStoreState(),
-      formulaAutocompleteIndex: -1,
-      formulaSignatureOptionIndex: -1,
-      showClipboardOverlay: false,
-      conditionalFormatInputRefs: [],
-    });
-  }
+  syncStoreFromRuntime();
+}
+
+export async function initializeSpreadsheetStore(options: SpreadsheetStoreRuntimeOptions = {}): Promise<void> {
+  displayLanguageSetting = options.displayLanguage === undefined
+    ? loadPersistedDisplayLanguage()
+    : normalizeDisplayLanguageSetting(options.displayLanguage);
+  await initializeSpreadsheetRuntime({
+    persistence: options.persistence,
+    rows: options.rows,
+    cols: options.cols,
+    locale: options.locale,
+    functionLanguage: options.functionLanguage,
+    dateOrderPreference: options.dateOrderPreference,
+    decimalSeparator: options.decimalSeparator,
+    thousandsSeparator: options.thousandsSeparator,
+    currencySymbol: options.currencySymbol,
+    formulaFunctionPacks: options.formulaFunctionPacks,
+  });
+  syncStoreFromRuntime();
 }
 
 // ---------------------------------------------------------------------------

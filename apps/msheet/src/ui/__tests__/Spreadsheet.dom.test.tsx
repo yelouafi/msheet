@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Profiler } from "react";
 import { Spreadsheet } from "../Spreadsheet";
 import { ConditionalFormatPanel } from "../ConditionalFormatPanel";
-import { resetSpreadsheetStore, useSpreadsheetStore } from "../../store/spreadsheet-store";
+import { initializeSpreadsheetStore, resetSpreadsheetStore, useSpreadsheetStore } from "../../store/spreadsheet-store";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, MIN_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
+import type { PersistenceAdapter, PersistedState } from "@msheet/workbook";
 import {
   COL_HEADER_HEIGHT,
   ROW_HEADER_WIDTH,
@@ -679,6 +680,10 @@ async function chooseBorderStroke(
 }
 
 describe("Spreadsheet DOM interactions", () => {
+  beforeAll(async () => {
+    await initializeSpreadsheetStore({ persistence: null });
+  });
+
   beforeEach(() => {
     localStorage.clear();
     resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10 });
@@ -688,6 +693,42 @@ describe("Spreadsheet DOM interactions", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+  });
+
+  it("restores persisted formulas after loading the async formula preset", async () => {
+    const persisted: PersistedState = {
+      sheets: {
+        sheet1: {
+          id: "sheet1",
+          name: "Sheet1",
+          cells: {
+            [cellKey(0, 0)]: { input: "=SUM(1,2)", value: null },
+          },
+          borderEdges: {},
+          merges: {},
+          columnWidths: {},
+          rowHeights: {},
+          hiddenColumns: {},
+          hiddenRows: {},
+          filteredRows: {},
+        },
+      },
+      sheetOrder: ["sheet1"],
+      namedRanges: {},
+      tables: {},
+    };
+    const persistence: PersistenceAdapter = {
+      load: vi.fn(() => persisted),
+      save: vi.fn(),
+    };
+
+    await act(async () => {
+      await initializeSpreadsheetStore({ persistence, rows: 20, cols: 10, displayLanguage: "en" });
+    });
+
+    const store = useSpreadsheetStore.getState();
+    expect(store.activeSheetId).toBe("sheet1");
+    expect(unwrapCellValue(store.getCellData("sheet1", 0, 0)?.value ?? null)).toBe(3);
   });
 
   it("keeps the in-cell editor focused after clicking a formula reference", async () => {

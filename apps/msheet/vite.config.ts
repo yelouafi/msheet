@@ -22,6 +22,10 @@ const codeSplittingGroups = [
   },
 ];
 
+function resolveModulePreloadDependencies(_filename: string, deps: string[]): string[] {
+  return deps.filter((dep) => !/formula-packs-[^/]+\.js$/.test(dep));
+}
+
 export default defineConfig(({ mode }) => {
   const plugins: PluginOption[] = [react(), tailwindcss()];
 
@@ -41,6 +45,9 @@ export default defineConfig(({ mode }) => {
   return {
     plugins,
     build: {
+      modulePreload: {
+        resolveDependencies: resolveModulePreloadDependencies,
+      },
       rolldownOptions: {
         output: {
           codeSplitting: {
