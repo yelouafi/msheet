@@ -1035,6 +1035,99 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(engine.getCellData(sheetId, 7, 5)?.input).toBe("Outside");
   });
 
+  it("auto-expands tables from one contiguous paste rectangle and reapplies followers", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Qty");
+    engine.setCellInput(sheetId, 0, 2, "Price");
+    engine.setCellInput(sheetId, 0, 3, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "2");
+    engine.setCellInput(sheetId, 1, 2, "5");
+    engine.setCellInput(sheetId, 2, 0, "Coffee");
+    engine.setCellInput(sheetId, 2, 1, "3");
+    engine.setCellInput(sheetId, 2, 2, "7");
+
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 2, col: 3 },
+    }, { name: "SalesData" });
+    expect(table).not.toBeNull();
+    engine.setCellInput(sheetId, 1, 3, "=[@Qty]*[@Price]");
+    expect(engine.setFilterTargetColumnCriterion(
+      { kind: "table", sheetId, tableId: table!.id },
+      0,
+      { type: "equals", value: "Tea" },
+    )).toBe(true);
+
+    engine.writeCells([
+      { kind: "input", sheetId, row: 0, col: 4, input: "Tax" },
+      { kind: "input", sheetId, row: 1, col: 4, input: "=[@Amount]*0.1" },
+      { kind: "input", sheetId, row: 3, col: 0, input: "Tea" },
+      { kind: "input", sheetId, row: 3, col: 1, input: "5" },
+      { kind: "input", sheetId, row: 3, col: 2, input: "8" },
+      { kind: "input", sheetId, row: 4, col: 0, input: "Cake" },
+      { kind: "input", sheetId, row: 4, col: 1, input: "6" },
+      { kind: "input", sheetId, row: 4, col: 2, input: "9" },
+    ]);
+
+    expect(engine.getTable("SalesData")).toMatchObject({
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 4, col: 4 },
+      },
+      columns: [
+        { name: "Product" },
+        { name: "Qty" },
+        { name: "Price" },
+        { name: "Amount", calculatedFormula: "=[@Qty]*[@Price]" },
+        { name: "Tax", calculatedFormula: "=[@Amount]*0.1" },
+      ],
+    });
+    expect(engine.getCellData(sheetId, 3, 3)?.input).toBe("=[@Qty]*[@Price]");
+    expect(engine.getCellData(sheetId, 4, 3)?.input).toBe("=[@Qty]*[@Price]");
+    expect(engine.getCellData(sheetId, 2, 4)?.input).toBe("=[@Amount]*0.1");
+    expect(engine.getCellData(sheetId, 3, 4)?.input).toBe("=[@Amount]*0.1");
+    expect(engine.getCellData(sheetId, 4, 4)?.input).toBe("=[@Amount]*0.1");
+    expect(cellValue(engine, sheetId, 3, 3)).toBe(40);
+    expect(cellValue(engine, sheetId, 4, 4)).toBeCloseTo(5.4);
+    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true, 4: true });
+  });
+
+  it("requires contiguous adjacent input before auto-expanding table rows and columns", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Qty");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "2");
+    engine.setCellInput(sheetId, 2, 0, "Coffee");
+    engine.setCellInput(sheetId, 2, 1, "3");
+
+    expect(engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 2, col: 1 },
+    }, { name: "SalesData" })).not.toBeNull();
+
+    engine.writeCells([
+      { kind: "input", sheetId, row: 3, col: 0, input: "Cake" },
+      { kind: "input", sheetId, row: 5, col: 0, input: "Pie" },
+      { kind: "input", sheetId, row: 0, col: 3, input: "SkippedColumn" },
+    ]);
+
+    expect(engine.getTable("SalesData")).toMatchObject({
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 1 },
+      },
+    });
+    expect(engine.getCellData(sheetId, 5, 0)?.input).toBe("Pie");
+    expect(engine.getCellData(sheetId, 0, 3)?.input).toBe("SkippedColumn");
+  });
+
   it("reapplies table filters after auto-expanding a row", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);
@@ -1066,6 +1159,42 @@ describe("SpreadsheetEngine workbook package", () => {
       },
     });
     expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true, 3: true });
+  });
+
+  it("does not auto-expand total-row tables from input below the totals row", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 2, 0, "Coffee");
+    engine.setCellInput(sheetId, 2, 1, "20");
+
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 2, col: 1 },
+    }, { name: "SalesData" });
+    expect(table).not.toBeNull();
+    expect(engine.setTableTotalRow(table!.id, true)).not.toBeNull();
+    expect(engine.setTableColumnTotal(table!.id, 1, "sum")).not.toBeNull();
+
+    engine.writeCells([
+      { kind: "input", sheetId, row: 0, col: 2, input: "Tax" },
+      { kind: "input", sheetId, row: 4, col: 0, input: "Outside" },
+    ]);
+
+    expect(engine.getTable("SalesData")).toMatchObject({
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 2 },
+      },
+      showTotals: true,
+    });
+    expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("Total");
+    expect(engine.getCellData(sheetId, 3, 1)?.input).toBe("=SUBTOTAL(109,[Amount])");
+    expect(engine.getCellData(sheetId, 4, 0)?.input).toBe("Outside");
   });
 
   it("keeps table totals aligned when auto-expanding a column", () => {

@@ -299,9 +299,17 @@ interface TableAutoExpansionCellEdit {
   coord: CellCoord;
 }
 
-interface TableAutoExpansionTarget {
+interface TableAutoExpansionCandidate {
   table: SpreadsheetTable;
-  bounds: RectBounds;
+  direction: "row" | "column";
+  index: number;
+}
+
+interface TableAutoExpansionPlan {
+  table: SpreadsheetTable;
+  originalBounds: RectBounds;
+  rowIndexes: Set<number>;
+  columnIndexes: Set<number>;
 }
 
 interface TableCalculatedColumnCellEdit {
@@ -3915,6 +3923,7 @@ export class SpreadsheetEngine {
         || a.coord.col - b.coord.col
       );
     const seen = new Set<string>();
+    const plans = new Map<string, TableAutoExpansionPlan>();
     for (const edit of sortedEdits) {
       const key = `${edit.sheetId}!${cellKey(edit.coord.row, edit.coord.col)}`;
       if (seen.has(key)) continue;
@@ -3924,33 +3933,52 @@ export class SpreadsheetEngine {
       const cell = sheet?.cells[cellKey(edit.coord.row, edit.coord.col)];
       if (!sheet || !cell || cell.input.trim() === "") continue;
 
-      const target = this.findTableAutoExpansionTarget(
+      const candidate = this.findTableAutoExpansionCandidate(
         document.tables,
         originalBounds,
         edit.sheetId,
         edit.coord,
       );
-      if (!target) continue;
+      if (!candidate) continue;
 
-      if (this.applyTableAutoExpansionBounds(document, target.table, target.bounds)) {
-        expandedTableIds.add(target.table.id);
+      const plan = plans.get(candidate.table.id) ?? {
+        table: candidate.table,
+        originalBounds: originalBounds.get(candidate.table.id)
+          ?? getSpreadsheetTableBounds(candidate.table),
+        rowIndexes: new Set<number>(),
+        columnIndexes: new Set<number>(),
+      };
+      if (candidate.direction === "row") {
+        plan.rowIndexes.add(candidate.index);
+      } else {
+        plan.columnIndexes.add(candidate.index);
+      }
+      plans.set(candidate.table.id, plan);
+    }
+
+    for (const plan of plans.values()) {
+      const bounds = this.getTableAutoExpansionBounds(plan);
+      if (!bounds) continue;
+
+      if (this.applyTableAutoExpansionBounds(document, plan.table, bounds)) {
+        expandedTableIds.add(plan.table.id);
       }
     }
 
     return expandedTableIds;
   }
 
-  private findTableAutoExpansionTarget(
+  private findTableAutoExpansionCandidate(
     tables: Record<string, SpreadsheetTable>,
     originalBounds: ReadonlyMap<string, RectBounds>,
     sheetId: string,
     coord: CellCoord,
-  ): TableAutoExpansionTarget | null {
+  ): TableAutoExpansionCandidate | null {
     for (const table of Object.values(tables)) {
       if (table.sheetId !== sheetId) continue;
 
-      const bounds = getSpreadsheetTableBounds(table);
-      const initialBounds = originalBounds.get(table.id) ?? bounds;
+      const initialBounds = originalBounds.get(table.id)
+        ?? getSpreadsheetTableBounds(table);
       const totalRow = getSpreadsheetTableTotalRowIndex(table);
       const initialLastEditableTableRow = totalRow === null
         ? initialBounds.bottomRight.row
@@ -3958,41 +3986,66 @@ export class SpreadsheetEngine {
 
       if (
         totalRow === null
-        && coord.row === bounds.bottomRight.row + 1
+        && coord.row > initialBounds.bottomRight.row
         && coord.col >= initialBounds.topLeft.col
         && coord.col <= initialBounds.bottomRight.col
       ) {
         return {
           table,
-          bounds: {
-            topLeft: { ...bounds.topLeft },
-            bottomRight: {
-              row: coord.row,
-              col: bounds.bottomRight.col,
-            },
-          },
+          direction: "row",
+          index: coord.row,
         };
       }
 
       if (
-        coord.col === bounds.bottomRight.col + 1
+        coord.col > initialBounds.bottomRight.col
         && coord.row >= initialBounds.topLeft.row
         && coord.row <= initialLastEditableTableRow
       ) {
         return {
           table,
-          bounds: {
-            topLeft: { ...bounds.topLeft },
-            bottomRight: {
-              row: bounds.bottomRight.row,
-              col: coord.col,
-            },
-          },
+          direction: "column",
+          index: coord.col,
         };
       }
     }
 
     return null;
+  }
+
+  private getTableAutoExpansionBounds(plan: TableAutoExpansionPlan): RectBounds | null {
+    let bottomRow = plan.originalBounds.bottomRight.row;
+    for (
+      let row = plan.originalBounds.bottomRight.row + 1;
+      plan.rowIndexes.has(row);
+      row += 1
+    ) {
+      bottomRow = row;
+    }
+
+    let rightCol = plan.originalBounds.bottomRight.col;
+    for (
+      let col = plan.originalBounds.bottomRight.col + 1;
+      plan.columnIndexes.has(col);
+      col += 1
+    ) {
+      rightCol = col;
+    }
+
+    if (
+      bottomRow === plan.originalBounds.bottomRight.row
+      && rightCol === plan.originalBounds.bottomRight.col
+    ) {
+      return null;
+    }
+
+    return {
+      topLeft: { ...plan.originalBounds.topLeft },
+      bottomRight: {
+        row: bottomRow,
+        col: rightCol,
+      },
+    };
   }
 
   private applyTableAutoExpansionBounds(
