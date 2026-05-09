@@ -4,6 +4,7 @@ import { Grid } from "./Grid";
 import { SheetTabs } from "./SheetTabs";
 import { ConditionalFormatPanel } from "./ConditionalFormatPanel";
 import { CreateTableDialog } from "./CreateTableDialog";
+import { FindDialog } from "./FindDialog";
 import { GoToDialog } from "./GoToDialog";
 import { useEffect, useState } from "react";
 
@@ -15,12 +16,14 @@ function isEditableShortcutTarget(target: EventTarget | null): boolean {
 export function Spreadsheet() {
   const [conditionalFormatPanelOpen, setConditionalFormatPanelOpen] = useState(false);
   const [createTableDialogOpen, setCreateTableDialogOpen] = useState(false);
+  const [findDialogOpen, setFindDialogOpen] = useState(false);
   const [goToDialogOpen, setGoToDialogOpen] = useState(false);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (
         createTableDialogOpen
+        || findDialogOpen
         || goToDialogOpen
         || isEditableShortcutTarget(event.target)
       ) {
@@ -30,12 +33,20 @@ export function Spreadsheet() {
       const key = event.key.toLowerCase();
       const isCreateTableShortcut =
         key === "t" && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
+      const isFindShortcut =
+        key === "f" && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
       const isGoToShortcut =
         (event.key === "F5" && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey)
         || (key === "g" && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey);
       if (isCreateTableShortcut) {
         event.preventDefault();
         setCreateTableDialogOpen(true);
+        return;
+      }
+
+      if (isFindShortcut) {
+        event.preventDefault();
+        setFindDialogOpen(true);
         return;
       }
 
@@ -49,13 +60,14 @@ export function Spreadsheet() {
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [createTableDialogOpen, goToDialogOpen]);
+  }, [createTableDialogOpen, findDialogOpen, goToDialogOpen]);
 
   return (
     <div className="flex flex-col h-screen bg-white">
       <Toolbar
         conditionalFormatPanelOpen={conditionalFormatPanelOpen}
         onCreateTable={() => setCreateTableDialogOpen(true)}
+        onFind={() => setFindDialogOpen(true)}
         onToggleConditionalFormatPanel={() => setConditionalFormatPanelOpen((open) => !open)}
       />
       <FormulaBar />
@@ -68,6 +80,9 @@ export function Spreadsheet() {
       <SheetTabs />
       {goToDialogOpen ? (
         <GoToDialog onClose={() => setGoToDialogOpen(false)} />
+      ) : null}
+      {findDialogOpen ? (
+        <FindDialog onClose={() => setFindDialogOpen(false)} />
       ) : null}
       {createTableDialogOpen ? (
         <CreateTableDialog onClose={() => setCreateTableDialogOpen(false)} />

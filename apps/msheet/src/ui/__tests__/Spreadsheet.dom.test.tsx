@@ -2089,6 +2089,48 @@ describe("Spreadsheet DOM interactions", () => {
     expect(useSpreadsheetStore.getState().recentGoToTargets).toEqual(["D5"]);
   });
 
+  it("opens compact Find from the keyboard and selects matches", async () => {
+    const user = userEvent.setup();
+    render(<Spreadsheet />);
+
+    act(() => {
+      const store = useSpreadsheetStore.getState();
+      store.setCellInput(0, 0, "needle");
+      store.setCellInput(0, 2, "needle");
+      store.setCellInput(1, 0, "=SUM(2,3)");
+      store.setActiveCell({ row: 0, col: 0 });
+    });
+
+    fireEvent.keyDown(document, { key: "f", ctrlKey: true });
+
+    const dialog = within(document.body).getByRole("dialog", { name: "Find" });
+    const input = within(dialog).getByLabelText("Find what") as HTMLInputElement;
+    await user.type(input, "needle");
+    await user.click(within(dialog).getByRole("button", { name: "Find Next" }));
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().selection).toMatchObject({
+        activeCell: { row: 0, col: 2 },
+        ranges: [{ start: { row: 0, col: 2 }, end: { row: 0, col: 2 } }],
+      });
+    });
+    expect(within(document.body).getByRole("dialog", { name: "Find" })).toBeTruthy();
+
+    await user.click(within(dialog).getByRole("button", { name: "Find All" }));
+    expect(within(dialog).getByText("2 cell(s) found")).toBeTruthy();
+
+    await user.clear(input);
+    await user.type(input, "SUM");
+    await user.click(within(dialog).getByRole("button", { name: "Find Next" }));
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().selection).toMatchObject({
+        activeCell: { row: 1, col: 0 },
+        ranges: [{ start: { row: 1, col: 0 }, end: { row: 1, col: 0 } }],
+      });
+    });
+  });
+
   it("creates a table from the compact Create Table dialog", async () => {
     const { container } = render(<Spreadsheet />);
 

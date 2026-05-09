@@ -18,12 +18,14 @@ import { useToolbarTableStoreBridge } from "./use-toolbar-table-store-bridge";
 interface ToolbarProps {
   conditionalFormatPanelOpen: boolean;
   onCreateTable: () => void;
+  onFind: () => void;
   onToggleConditionalFormatPanel: () => void;
 }
 
 export function Toolbar({
   conditionalFormatPanelOpen,
   onCreateTable,
+  onFind,
   onToggleConditionalFormatPanel,
 }: ToolbarProps) {
   const { isEditing } = useToolbarEditingStoreBridge();
@@ -67,6 +69,7 @@ export function Toolbar({
           filter={filter}
           merge={merge}
           onCreateTable={onCreateTable}
+          onFind={onFind}
           settings={settings}
           table={table}
         />

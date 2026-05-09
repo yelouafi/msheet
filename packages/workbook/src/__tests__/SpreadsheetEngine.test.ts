@@ -230,6 +230,158 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(engine.resolveGoToTarget("A999", sheetId)).toEqual({ ok: false, code: "invalidReference" });
   });
 
+  it("finds cells by formula text or displayed value with Excel options", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "Sales");
+    engine.setCellInput(sheetId, 0, 1, "salesforce");
+    engine.setCellInput(sheetId, 0, 2, "SALES");
+    engine.setCellInput(sheetId, 1, 0, "=SUM(2,3)");
+    engine.setCellInput(sheetId, 1, 1, "5");
+
+    expect(engine.findCells({
+      sheetId,
+      query: "sum",
+      lookIn: "formulas",
+    }).map((match) => match.address)).toEqual(["A2"]);
+
+    expect(engine.findCells({
+      sheetId,
+      query: "5",
+      lookIn: "values",
+      matchEntireCell: true,
+    }).map((match) => match.address)).toEqual(["A2", "B2"]);
+
+    expect(engine.findCells({
+      sheetId,
+      query: "sales",
+      matchCase: true,
+    }).map((match) => match.address)).toEqual(["B1"]);
+
+    expect(engine.findCells({
+      sheetId,
+      query: "sales",
+      matchEntireCell: true,
+    }).map((match) => match.address)).toEqual(["A1", "C1"]);
+
+    expect(engine.findCells({
+      sheetId,
+      query: "sales",
+      range: { start: { row: 0, col: 1 }, end: { row: 0, col: 2 } },
+    }).map((match) => match.address)).toEqual(["B1", "C1"]);
+  });
+
+  it("uses Excel wildcard rules for Find queries", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "sat");
+    engine.setCellInput(sheetId, 0, 1, "set");
+    engine.setCellInput(sheetId, 0, 2, "started");
+    engine.setCellInput(sheetId, 0, 3, "s*d");
+
+    expect(engine.findCells({
+      sheetId,
+      query: "s?t",
+      matchEntireCell: true,
+    }).map((match) => match.address)).toEqual(["A1", "B1"]);
+
+    expect(engine.findCells({
+      sheetId,
+      query: "s*d",
+      matchEntireCell: true,
+    }).map((match) => match.address)).toEqual(["C1", "D1"]);
+
+    expect(engine.findCells({
+      sheetId,
+      query: "s~*d",
+      matchEntireCell: true,
+    }).map((match) => match.address)).toEqual(["D1"]);
+  });
+
+  it("orders Find results by rows or columns and wraps Find Next", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    const otherSheetId = engine.addSheet();
+    expect(engine.renameSheet(otherSheetId, "Archive")).toBe(true);
+
+    engine.setCellInput(sheetId, 0, 0, "needle");
+    engine.setCellInput(sheetId, 0, 2, "needle");
+    engine.setCellInput(sheetId, 2, 0, "needle");
+    engine.setCellInput(otherSheetId, 0, 1, "needle");
+
+    expect(engine.findCells({
+      sheetId,
+      query: "needle",
+      searchBy: "rows",
+    }).map((match) => match.address)).toEqual(["A1", "C1", "A3"]);
+
+    expect(engine.findCells({
+      sheetId,
+      query: "needle",
+      searchBy: "columns",
+    }).map((match) => match.address)).toEqual(["A1", "A3", "C1"]);
+
+    expect(engine.findNextCell({
+      sheetId,
+      query: "needle",
+      startAfter: { sheetId, row: 0, col: 0 },
+    })).toMatchObject({
+      ok: true,
+      match: { sheetId, address: "C1" },
+    });
+
+    expect(engine.findNextCell({
+      sheetId,
+      query: "needle",
+      searchBy: "columns",
+      startAfter: { sheetId, row: 0, col: 0 },
+    })).toMatchObject({
+      ok: true,
+      match: { sheetId, address: "A3" },
+    });
+
+    expect(engine.findNextCell({
+      sheetId,
+      query: "needle",
+      startAfter: { sheetId, row: 2, col: 0 },
+    })).toMatchObject({
+      ok: true,
+      match: { sheetId, address: "A1" },
+    });
+
+    expect(engine.findNextCell({
+      sheetId,
+      query: "needle",
+      within: "workbook",
+      startAfter: { sheetId, row: 2, col: 0 },
+    })).toMatchObject({
+      ok: true,
+      match: { sheetId: otherSheetId, address: "B1", label: "Archive!B1" },
+    });
+  });
+
+  it("localizes formula text before searching formulas", () => {
+    const engine = createWorkbook({ locale: "fr-FR", decimalSeparator: "," });
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "=SOMME(1;2)");
+
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("=SUM(1,2)");
+    expect(engine.findCells({
+      sheetId,
+      query: "SOMME",
+      lookIn: "formulas",
+    })).toMatchObject([
+      {
+        sheetId,
+        address: "A1",
+        text: "=SOMME(1;2)",
+      },
+    ]);
+  });
+
   it("returns current regions, used ranges, and last used cells", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

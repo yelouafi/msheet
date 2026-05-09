@@ -25,6 +25,9 @@ import type {
   SpreadsheetClipboardInsertShift,
   SpreadsheetClipboardPayload,
   SpreadsheetCreateTableResult,
+  SpreadsheetFindMatch,
+  SpreadsheetFindNextResult,
+  SpreadsheetFindSessionOptions,
   SpreadsheetGoToResult,
   SpreadsheetGoToSpecialKind,
   SpreadsheetGoToSpecialOptions,
@@ -142,6 +145,8 @@ export interface SpreadsheetStore {
     kind: SpreadsheetGoToSpecialKind,
     options?: SpreadsheetGoToSpecialOptions,
   ) => SpreadsheetGoToResult;
+  findAll: (options: SpreadsheetFindSessionOptions) => SpreadsheetFindMatch[];
+  findNext: (options: SpreadsheetFindSessionOptions) => SpreadsheetFindNextResult;
   clearSelectedCells: () => void;
   clearSelectedFormatting: () => void;
   clearSelectedAll: () => void;

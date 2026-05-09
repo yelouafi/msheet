@@ -1,0 +1,300 @@
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
+import type {
+  SpreadsheetFindErrorCode,
+  SpreadsheetFindLookIn,
+  SpreadsheetFindMatch,
+  SpreadsheetFindSearchBy,
+  SpreadsheetFindSessionOptions,
+  SpreadsheetFindWithin,
+} from "./spreadsheet-ui-session";
+import { useFindDialogStoreBridge } from "./use-find-dialog-store-bridge";
+import { useUiStrings, type UiMessageKey } from "./ui-i18n";
+
+interface FindDialogProps {
+  onClose: () => void;
+}
+
+function errorCodeToMessageKey(code: SpreadsheetFindErrorCode): UiMessageKey {
+  switch (code) {
+    case "empty":
+      return "find.empty";
+    case "noMatch":
+      return "find.noMatch";
+  }
+}
+
+export function FindDialog({ onClose }: FindDialogProps) {
+  const { t } = useUiStrings();
+  const { findAll, findNext, goTo } = useFindDialogStoreBridge();
+  const dialogId = useId();
+  const inputId = useId();
+  const errorId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState("");
+  const [within, setWithin] = useState<SpreadsheetFindWithin>("sheet");
+  const [searchBy, setSearchBy] = useState<SpreadsheetFindSearchBy>("rows");
+  const [lookIn, setLookIn] = useState<SpreadsheetFindLookIn>("formulas");
+  const [matchCase, setMatchCase] = useState(false);
+  const [matchEntireCell, setMatchEntireCell] = useState(false);
+  const [errorCode, setErrorCode] = useState<SpreadsheetFindErrorCode | null>(null);
+  const [matches, setMatches] = useState<SpreadsheetFindMatch[] | null>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      onClose();
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [onClose]);
+
+  const buildOptions = (): SpreadsheetFindSessionOptions => ({
+    query,
+    within,
+    searchBy,
+    lookIn,
+    matchCase,
+    matchEntireCell,
+  });
+
+  const clearFeedback = () => {
+    setErrorCode(null);
+    setMatches(null);
+  };
+
+  const runFindNext = () => {
+    const result = findNext(buildOptions());
+    if (result.ok) {
+      setErrorCode(null);
+      setMatches(null);
+      inputRef.current?.focus();
+      return;
+    }
+
+    setErrorCode(result.code);
+    setMatches(null);
+    requestAnimationFrame(() => inputRef.current?.select());
+  };
+
+  const runFindAll = () => {
+    if (query === "") {
+      setErrorCode("empty");
+      setMatches(null);
+      requestAnimationFrame(() => inputRef.current?.select());
+      return;
+    }
+
+    const nextMatches = findAll(buildOptions());
+    if (nextMatches.length === 0) {
+      setErrorCode("noMatch");
+      setMatches(null);
+      return;
+    }
+
+    setErrorCode(null);
+    setMatches(nextMatches);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/25 p-4"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <form
+        id={dialogId}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("find.dialogLabel")}
+        className="w-full max-w-[400px] rounded-2xl border border-gray-200 bg-white p-4 shadow-[0_24px_64px_rgba(15,23,42,0.24)]"
+        onSubmit={(event) => {
+          event.preventDefault();
+          runFindNext();
+        }}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-[18px] font-semibold text-gray-900">{t("find.title")}</h2>
+          <button
+            type="button"
+            className="rounded-md px-2 py-1 text-[12px] text-gray-500 hover:bg-gray-100 hover:text-gray-800"
+            onClick={onClose}
+          >
+            {t("find.close")}
+          </button>
+        </div>
+
+        <label htmlFor={inputId} className="mt-3 block">
+          <span className="mb-1 block text-[12px] font-semibold uppercase tracking-[0.08em] text-gray-500">
+            {t("find.findWhat")}
+          </span>
+          <input
+            id={inputId}
+            ref={inputRef}
+            type="text"
+            className={`h-[34px] w-full rounded-lg border bg-white px-3 text-[14px] text-gray-900 outline-none ${
+              errorCode ? "border-red-400" : "border-gray-300 focus:border-green-700"
+            } focus:ring-2 focus:ring-green-700/20`}
+            data-testid="find-query-input"
+            value={query}
+            placeholder={t("find.placeholder")}
+            aria-invalid={errorCode ? "true" : undefined}
+            aria-describedby={errorCode ? errorId : undefined}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              clearFeedback();
+            }}
+          />
+        </label>
+
+        <div className="mt-3">
+          <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-gray-500">
+            {t("find.options")}
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <label className="block text-[12px] font-medium text-gray-600">
+              {t("find.within")}
+              <select
+                className="mt-1 h-[30px] w-full rounded-md border border-gray-300 bg-white px-2 text-[13px] text-gray-900"
+                value={within}
+                onChange={(event) => {
+                  setWithin(event.target.value as SpreadsheetFindWithin);
+                  clearFeedback();
+                }}
+              >
+                <option value="sheet">{t("find.sheet")}</option>
+                <option value="workbook">{t("find.workbook")}</option>
+              </select>
+            </label>
+            <label className="block text-[12px] font-medium text-gray-600">
+              {t("find.search")}
+              <select
+                className="mt-1 h-[30px] w-full rounded-md border border-gray-300 bg-white px-2 text-[13px] text-gray-900"
+                value={searchBy}
+                onChange={(event) => {
+                  setSearchBy(event.target.value as SpreadsheetFindSearchBy);
+                  clearFeedback();
+                }}
+              >
+                <option value="rows">{t("find.byRows")}</option>
+                <option value="columns">{t("find.byColumns")}</option>
+              </select>
+            </label>
+            <label className="block text-[12px] font-medium text-gray-600">
+              {t("find.lookIn")}
+              <select
+                className="mt-1 h-[30px] w-full rounded-md border border-gray-300 bg-white px-2 text-[13px] text-gray-900"
+                value={lookIn}
+                onChange={(event) => {
+                  setLookIn(event.target.value as SpreadsheetFindLookIn);
+                  clearFeedback();
+                }}
+              >
+                <option value="formulas">{t("find.formulas")}</option>
+                <option value="values">{t("find.values")}</option>
+              </select>
+            </label>
+            <div className="flex flex-col justify-end gap-1.5 pb-0.5">
+              <label className="flex items-center gap-2 text-[12px] text-gray-700">
+                <input
+                  type="checkbox"
+                  className="h-3.5 w-3.5 rounded accent-green-700"
+                  checked={matchCase}
+                  onChange={(event) => {
+                    setMatchCase(event.target.checked);
+                    clearFeedback();
+                  }}
+                />
+                {t("find.matchCase")}
+              </label>
+              <label className="flex items-center gap-2 text-[12px] text-gray-700">
+                <input
+                  type="checkbox"
+                  className="h-3.5 w-3.5 rounded accent-green-700"
+                  checked={matchEntireCell}
+                  onChange={(event) => {
+                    setMatchEntireCell(event.target.checked);
+                    clearFeedback();
+                  }}
+                />
+                {t("find.matchEntireCell")}
+              </label>
+            </div>
+          </div>
+        </div>
+
+        {errorCode ? (
+          <p id={errorId} className="mt-2 text-[12px] text-red-600">
+            {t(errorCodeToMessageKey(errorCode))}
+          </p>
+        ) : null}
+
+        {matches ? (
+          <div className="mt-3">
+            <div className="mb-1 flex items-center justify-between text-[12px] text-gray-600">
+              <span className="font-semibold uppercase tracking-[0.08em]">{t("find.results")}</span>
+              <span>{t("find.resultCount", { count: matches.length })}</span>
+            </div>
+            <div
+              className="max-h-[132px] overflow-auto rounded-md border border-gray-200"
+              data-testid="find-results"
+            >
+              {matches.map((match) => (
+                <button
+                  key={`${match.sheetId}:${match.row}:${match.col}`}
+                  type="button"
+                  className="grid w-full grid-cols-[92px_1fr] gap-2 border-b border-gray-100 px-2 py-1.5 text-left text-[12px] last:border-b-0 hover:bg-green-50"
+                  onClick={() => {
+                    const result = goTo(match.label);
+                    if (result.ok) {
+                      requestAnimationFrame(() => inputRef.current?.focus());
+                    }
+                  }}
+                >
+                  <span className="truncate font-medium text-gray-900">{match.label}</span>
+                  <span className="truncate text-gray-600">{match.text}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        <div className="mt-4 flex justify-end gap-2">
+          <button
+            type="button"
+            className="rounded-lg bg-gray-100 px-4 py-2 text-[13px] text-gray-800 hover:bg-gray-200"
+            onClick={onClose}
+          >
+            {t("find.close")}
+          </button>
+          <button
+            type="button"
+            className="rounded-lg bg-gray-100 px-4 py-2 text-[13px] text-gray-800 hover:bg-gray-200"
+            onClick={runFindAll}
+          >
+            {t("find.findAll")}
+          </button>
+          <button
+            type="submit"
+            className="rounded-lg bg-green-700 px-5 py-2 text-[13px] font-medium text-white hover:bg-green-800"
+          >
+            {t("find.findNext")}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}

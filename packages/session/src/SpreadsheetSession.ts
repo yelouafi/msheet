@@ -38,6 +38,9 @@ import type {
 import type {
   CellWrite,
   CreateSpreadsheetTableOptions,
+  SpreadsheetFindMatch,
+  SpreadsheetFindNextResult,
+  SpreadsheetFindOptions,
   SpreadsheetGoToErrorCode,
   SpreadsheetGoToResult,
   SpreadsheetGoToTarget,
@@ -193,6 +196,7 @@ export type SpreadsheetGoToSpecialKind =
   | SpreadsheetSpecialCellKind;
 
 export type SpreadsheetGoToSpecialOptions = SpreadsheetSpecialCellOptions;
+export type SpreadsheetFindSessionOptions = Omit<SpreadsheetFindOptions, "sheetId" | "startAfter">;
 
 export type SpreadsheetCreateTableErrorCode =
   | SpreadsheetGoToErrorCode
@@ -2909,6 +2913,43 @@ export class SpreadsheetSession {
     if (!result.ok) return result;
 
     return this.applyGoToTarget(result.target);
+  }
+
+  /**
+   * Returns all Find matches in the active sheet or workbook without changing selection.
+   */
+  findAll(options: SpreadsheetFindSessionOptions): SpreadsheetFindMatch[] {
+    return this.engine.findCells({
+      ...options,
+      sheetId: this.state.activeSheetId,
+    });
+  }
+
+  /**
+   * Runs Excel-like Find Next from the active cell and selects the next match.
+   */
+  findNext(options: SpreadsheetFindSessionOptions): SpreadsheetFindNextResult {
+    const { activeCell } = this.state.selection;
+    const result = this.engine.findNextCell({
+      ...options,
+      sheetId: this.state.activeSheetId,
+      startAfter: {
+        sheetId: this.state.activeSheetId,
+        row: activeCell.row,
+        col: activeCell.col,
+      },
+    });
+    if (!result.ok) return result;
+
+    const coord = { row: result.match.row, col: result.match.col };
+    const selection = this.buildSelectionState(coord, coord, result.match.sheetId);
+    this.selectionFocus = selection.activeCell;
+    this.set({
+      ...this.resetEditingState(result.match.sheetId),
+      selection,
+    });
+
+    return result;
   }
 
   /**

@@ -135,6 +135,13 @@ import {
   type SpreadsheetGoToResult,
 } from "./go-to";
 import {
+  findNextSpreadsheetCell,
+  findSpreadsheetCells,
+  type SpreadsheetFindMatch,
+  type SpreadsheetFindNextResult,
+  type SpreadsheetFindOptions,
+} from "./find";
+import {
   findWorksheetCellsByKind,
   findWorksheetVisibleCells,
   getWorksheetCurrentRegion,
@@ -2925,6 +2932,28 @@ export class SpreadsheetEngine {
 
   resolveGoToTarget(input: string, activeSheetId: string = this.state.sheetOrder[0]): SpreadsheetGoToResult {
     return resolveSpreadsheetGoToTarget(input, this.state, activeSheetId);
+  }
+
+  findCells(options: SpreadsheetFindOptions): SpreadsheetFindMatch[] {
+    return findSpreadsheetCells(this.state, options, {
+      locale: this.locale,
+      dateOrderPreference: this.dateOrderPreference,
+      decimalSeparator: this.decimalSeparator,
+      thousandsSeparator: this.thousandsSeparator,
+      functionLanguage: this.functionLanguage,
+      functionRegistry: this.formulaFunctionRegistry,
+    });
+  }
+
+  findNextCell(options: SpreadsheetFindOptions): SpreadsheetFindNextResult {
+    return findNextSpreadsheetCell(this.state, options, {
+      locale: this.locale,
+      dateOrderPreference: this.dateOrderPreference,
+      decimalSeparator: this.decimalSeparator,
+      thousandsSeparator: this.thousandsSeparator,
+      functionLanguage: this.functionLanguage,
+      functionRegistry: this.formulaFunctionRegistry,
+    });
   }
 
   private notify(): void {

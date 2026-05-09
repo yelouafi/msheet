@@ -20,6 +20,8 @@ type SpreadsheetStoreCellActions = Pick<
   | "sortTableByColumns"
   | "goTo"
   | "goToSpecial"
+  | "findAll"
+  | "findNext"
   | "clearSelectedCells"
   | "clearSelectedFormatting"
   | "clearSelectedAll"
@@ -159,6 +161,14 @@ export function createSpreadsheetStoreCellActions(
       const result = session.goToSpecial(kind, options);
       if (result.ok) {
         interaction.focusGrid();
+        hideClipboardOverlay();
+      }
+      return result;
+    },
+    findAll: (options) => session.findAll(options),
+    findNext: (options) => {
+      const result = session.findNext(options);
+      if (result.ok) {
         hideClipboardOverlay();
       }
       return result;

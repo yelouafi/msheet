@@ -23,6 +23,16 @@ export type {
   SpreadsheetGoToTarget,
 } from "./go-to";
 export type {
+  SpreadsheetFindErrorCode,
+  SpreadsheetFindLookIn,
+  SpreadsheetFindMatch,
+  SpreadsheetFindNextResult,
+  SpreadsheetFindOptions,
+  SpreadsheetFindSearchBy,
+  SpreadsheetFindStart,
+  SpreadsheetFindWithin,
+} from "./find";
+export type {
   SpreadsheetSpecialCellKind,
   SpreadsheetSpecialCellOptions,
   SpreadsheetSpecialCellValueType,

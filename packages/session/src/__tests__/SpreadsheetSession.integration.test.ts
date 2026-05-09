@@ -1086,6 +1086,56 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(session.getRecentGoToTargets()).toEqual([]);
   });
 
+  it("selects the next Find match from the active cell without updating Go To recents", () => {
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "needle");
+    engine.setCellInput(sheetId, 0, 2, "needle");
+    engine.setCellInput(sheetId, 2, 0, "needle");
+    session.setActiveCell({ row: 0, col: 0 });
+
+    expect(session.findNext({ query: "needle" })).toMatchObject({
+      ok: true,
+      match: { sheetId, address: "C1" },
+    });
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 0, col: 2 },
+      ranges: [{ start: { row: 0, col: 2 }, end: { row: 0, col: 2 } }],
+    });
+
+    session.setActiveCell({ row: 0, col: 0 });
+    expect(session.findNext({ query: "needle", searchBy: "columns" })).toMatchObject({
+      ok: true,
+      match: { sheetId, address: "A3" },
+    });
+    expect(session.getState().selection.activeCell).toEqual({ row: 2, col: 0 });
+    expect(session.getRecentGoToTargets()).toEqual([]);
+  });
+
+  it("finds across the workbook and leaves selection untouched when there is no match", () => {
+    const firstSheetId = activeSheetId(session);
+    const secondSheetId = engine.addSheet();
+    engine.setCellInput(firstSheetId, 2, 0, "needle");
+    engine.setCellInput(secondSheetId, 0, 1, "needle");
+
+    session.setActiveSheet(firstSheetId);
+    session.setActiveCell({ row: 2, col: 0 });
+
+    expect(session.findNext({ query: "needle", within: "workbook" })).toMatchObject({
+      ok: true,
+      match: { sheetId: secondSheetId, address: "B1" },
+    });
+    expect(session.getState().activeSheetId).toBe(secondSheetId);
+    expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 1 });
+
+    expect(session.findNext({ query: "missing", within: "workbook" })).toEqual({
+      ok: false,
+      code: "noMatch",
+    });
+    expect(session.getState().activeSheetId).toBe(secondSheetId);
+    expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 1 });
+  });
+
   it("goes to special current region and last cell targets", () => {
     const sheetId = activeSheetId(session);
 

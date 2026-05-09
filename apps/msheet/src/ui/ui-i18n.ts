@@ -68,6 +68,29 @@ export type UiMessageKey =
   | "goTo.noCurrentRegion"
   | "goTo.noUsedCell"
   | "goTo.noMatchingCells"
+  | "find.dialogLabel"
+  | "find.title"
+  | "find.close"
+  | "find.findWhat"
+  | "find.placeholder"
+  | "find.options"
+  | "find.within"
+  | "find.sheet"
+  | "find.workbook"
+  | "find.search"
+  | "find.byRows"
+  | "find.byColumns"
+  | "find.lookIn"
+  | "find.formulas"
+  | "find.values"
+  | "find.matchCase"
+  | "find.matchEntireCell"
+  | "find.findNext"
+  | "find.findAll"
+  | "find.empty"
+  | "find.noMatch"
+  | "find.resultCount"
+  | "find.results"
   | "createTable.dialogLabel"
   | "createTable.title"
   | "createTable.rangeQuestion"
@@ -92,6 +115,7 @@ export type UiMessageKey =
   | "toolbar.pasteSpecial.formats"
   | "toolbar.pasteSpecial.formulas"
   | "toolbar.pasteSpecial.columnWidths"
+  | "toolbar.find"
   | "toolbar.currencyFormat"
   | "toolbar.percentFormat"
   | "toolbar.decreaseDecimalPlaces"
@@ -584,6 +608,29 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "goTo.noCurrentRegion": "No current region around the active cell.",
     "goTo.noUsedCell": "This sheet has no used cells.",
     "goTo.noMatchingCells": "No matching cells found.",
+    "find.dialogLabel": "Find",
+    "find.title": "Find",
+    "find.close": "Close",
+    "find.findWhat": "Find what",
+    "find.placeholder": "Text or number",
+    "find.options": "Options",
+    "find.within": "Within",
+    "find.sheet": "Sheet",
+    "find.workbook": "Workbook",
+    "find.search": "Search",
+    "find.byRows": "By Rows",
+    "find.byColumns": "By Columns",
+    "find.lookIn": "Look in",
+    "find.formulas": "Formulas",
+    "find.values": "Values",
+    "find.matchCase": "Match case",
+    "find.matchEntireCell": "Match entire cell contents",
+    "find.findNext": "Find Next",
+    "find.findAll": "Find All",
+    "find.empty": "Enter text to find.",
+    "find.noMatch": "No cells found.",
+    "find.resultCount": "{{count}} cell(s) found",
+    "find.results": "Results",
     "createTable.dialogLabel": "Create Table",
     "createTable.title": "Create Table",
     "createTable.rangeQuestion": "Where is the data for your table?",
@@ -608,6 +655,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.pasteSpecial.formats": "Formats",
     "toolbar.pasteSpecial.formulas": "Formulas",
     "toolbar.pasteSpecial.columnWidths": "Column widths",
+    "toolbar.find": "Find",
     "toolbar.currencyFormat": "Currency format",
     "toolbar.percentFormat": "Percent format",
     "toolbar.decreaseDecimalPlaces": "Decrease decimal places",
@@ -1097,6 +1145,29 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "goTo.noCurrentRegion": "Aucune zone active autour de la cellule active.",
     "goTo.noUsedCell": "Cette feuille ne contient aucune cellule utilisée.",
     "goTo.noMatchingCells": "Aucune cellule correspondante trouvée.",
+    "find.dialogLabel": "Rechercher",
+    "find.title": "Rechercher",
+    "find.close": "Fermer",
+    "find.findWhat": "Rechercher",
+    "find.placeholder": "Texte ou nombre",
+    "find.options": "Options",
+    "find.within": "Dans",
+    "find.sheet": "Feuille",
+    "find.workbook": "Classeur",
+    "find.search": "Rechercher",
+    "find.byRows": "Par ligne",
+    "find.byColumns": "Par colonne",
+    "find.lookIn": "Regarder dans",
+    "find.formulas": "Formules",
+    "find.values": "Valeurs",
+    "find.matchCase": "Respecter la casse",
+    "find.matchEntireCell": "Totalité du contenu de la cellule",
+    "find.findNext": "Suivant",
+    "find.findAll": "Rechercher tout",
+    "find.empty": "Saisissez le texte à rechercher.",
+    "find.noMatch": "Aucune cellule trouvée.",
+    "find.resultCount": "{{count}} cellule(s) trouvée(s)",
+    "find.results": "Résultats",
     "createTable.dialogLabel": "Créer un tableau",
     "createTable.title": "Créer un tableau",
     "createTable.rangeQuestion": "Où se trouvent les données de votre tableau ?",
@@ -1121,6 +1192,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.pasteSpecial.formats": "Formats",
     "toolbar.pasteSpecial.formulas": "Formules",
     "toolbar.pasteSpecial.columnWidths": "Largeurs de colonnes",
+    "toolbar.find": "Rechercher",
     "toolbar.currencyFormat": "Format monétaire",
     "toolbar.percentFormat": "Format pourcentage",
     "toolbar.decreaseDecimalPlaces": "Réduire les décimales",
