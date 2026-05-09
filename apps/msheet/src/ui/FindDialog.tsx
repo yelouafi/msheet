@@ -237,7 +237,7 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
         </div>
 
         <label htmlFor={inputId} className="mt-3 block">
-          <span className="mb-1 block text-[12px] font-semibold uppercase tracking-[0.08em] text-gray-500">
+          <span className="mb-1 block text-[13px] font-medium text-gray-700">
             {t("find.findWhat")}
           </span>
           <input
@@ -261,7 +261,7 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
 
         {mode === "replace" ? (
           <label htmlFor={replacementInputId} className="mt-2 block">
-            <span className="mb-1 block text-[12px] font-semibold uppercase tracking-[0.08em] text-gray-500">
+            <span className="mb-1 block text-[13px] font-medium text-gray-700">
               {t("find.replaceWith")}
             </span>
             <input
@@ -281,7 +281,7 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
 
         {optionsExpanded ? (
           <div id={optionsId} className="mt-3">
-          <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-gray-500">
+          <div className="text-[13px] font-medium text-gray-700">
             {t("find.options")}
           </div>
           <div className="mt-2 grid grid-cols-2 gap-2">
@@ -378,7 +378,7 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
         {matches && mode === "find" ? (
           <div className="mt-3">
             <div className="mb-1 flex items-center justify-between text-[12px] text-gray-600">
-              <span className="font-semibold uppercase tracking-[0.08em]">{t("find.results")}</span>
+              <span className="font-medium text-gray-700">{t("find.results")}</span>
               <span>{t("find.resultCount", { count: matches.length })}</span>
             </div>
             <div
