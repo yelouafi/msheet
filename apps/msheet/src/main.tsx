@@ -21,6 +21,15 @@ function StartupError() {
   );
 }
 
+function showStartupError(error: unknown) {
+  console.error(error);
+  root.render(
+    <StrictMode>
+      <StartupError />
+    </StrictMode>,
+  );
+}
+
 root.render(
   <StrictMode>
     <StartupFallback />
@@ -30,19 +39,14 @@ root.render(
 const appPromise = import("./App");
 const runtimeReadyPromise = initializeSpreadsheetStore();
 
-void Promise.all([appPromise, runtimeReadyPromise])
-  .then(([{ default: App }]) => {
+void appPromise
+  .then(({ default: App }) => {
     root.render(
       <StrictMode>
         <App />
       </StrictMode>,
     );
   })
-  .catch((error: unknown) => {
-    console.error(error);
-    root.render(
-      <StrictMode>
-        <StartupError />
-      </StrictMode>,
-    );
-  });
+  .catch(showStartupError);
+
+void runtimeReadyPromise.catch(showStartupError);

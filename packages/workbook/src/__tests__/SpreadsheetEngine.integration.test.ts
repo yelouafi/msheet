@@ -152,6 +152,64 @@ describe("SpreadsheetEngine cell evaluation", () => {
     expect(cellValue(recomposedEngine, recomposedSheetId, 0, 0)).toBe(3);
   });
 
+  it("hydrates formula packs after construction and recalculates existing formulas", () => {
+    const lazyEngine = createEngine({
+      includeDefaultFormulaFunctionPacks: false,
+    });
+    const lazySheetId = firstSheetId(lazyEngine);
+
+    lazyEngine.setCellInput(lazySheetId, 0, 0, "1");
+    lazyEngine.setCellInput(lazySheetId, 1, 0, "2");
+    lazyEngine.setCellInput(lazySheetId, 2, 0, "=SUM(A1:A2)");
+    lazyEngine.setCellInput(lazySheetId, 3, 0, "=A3*2");
+
+    const missingFunctionValue = lazyEngine.getCellData(lazySheetId, 2, 0)?.value;
+    expect(missingFunctionValue).toBeInstanceOf(SpreadsheetError);
+    expect((missingFunctionValue as SpreadsheetError).type).toBe(ErrorType.NAME);
+
+    lazyEngine.setFormulaFunctionPacks(FULL_PRESET_FORMULA_FUNCTION_PACKS);
+
+    expect(cellValue(lazyEngine, lazySheetId, 2, 0)).toBe(3);
+    expect(cellValue(lazyEngine, lazySheetId, 3, 0)).toBe(6);
+  });
+
+  it("hydrates persisted canonical formulas without reinterpreting localized separators", () => {
+    let persistedState: PersistedState | null = null;
+    const persistence = {
+      load: (): PersistedState | null => persistedState,
+      save: (state: PersistedState) => {
+        persistedState = JSON.parse(JSON.stringify(state)) as PersistedState;
+      },
+    };
+    const persistedEngine = createEngine({
+      persistence,
+      includeDefaultFormulaFunctionPacks: false,
+      formulaFunctionPacks: FULL_PRESET_FORMULA_FUNCTION_PACKS,
+      locale: "fr-FR",
+      functionLanguage: "fr",
+      decimalSeparator: ",",
+    });
+    const persistedSheetId = firstSheetId(persistedEngine);
+
+    persistedEngine.setCellInput(persistedSheetId, 0, 0, "=SOMME(1;2)");
+    expect(persistedState?.sheets[persistedSheetId].cells[cellKey(0, 0)].input).toBe("=SUM(1,2)");
+
+    const lazyEngine = createEngine({
+      persistence,
+      includeDefaultFormulaFunctionPacks: false,
+      locale: "fr-FR",
+      functionLanguage: "fr",
+      decimalSeparator: ",",
+    });
+    const lazySheetId = firstSheetId(lazyEngine);
+
+    expect(lazyEngine.getCellData(lazySheetId, 0, 0)?.input).toBe("=SUM(1,2)");
+
+    lazyEngine.setFormulaFunctionPacks(FULL_PRESET_FORMULA_FUNCTION_PACKS);
+
+    expect(cellValue(lazyEngine, lazySheetId, 0, 0)).toBe(3);
+  });
+
   it("accepts localized French booleans as scalar cell values", () => {
     engine.setCellInput(sheetId, 0, 0, "VRAI");
     engine.setCellInput(sheetId, 0, 1, "FAUX");

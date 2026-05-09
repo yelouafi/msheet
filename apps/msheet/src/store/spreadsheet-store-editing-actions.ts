@@ -72,12 +72,13 @@ export function createSpreadsheetStoreEditingActions({
 
   const getFormulaAutocompleteResult = () => {
     const state = get();
-    if (state.formulaAutocompleteIndex < 0) return null;
+    if (!state.formulaReady || state.formulaAutocompleteIndex < 0) return null;
     return session.getFormulaAutocompleteResult();
   };
 
   const getFormulaSignatureOptionState = () => {
     const state = get();
+    if (!state.formulaReady) return null;
     return session.getFormulaSignatureOptionState(state.formulaSignatureOptionIndex);
   };
 
@@ -174,6 +175,7 @@ export function createSpreadsheetStoreEditingActions({
       return true;
     },
     applyFormulaSignatureOption: (value) => {
+      if (!get().formulaReady) return false;
       const applied = session.applyFormulaSignatureOption(value);
       if (!applied) return false;
       resetFormulaAssist();

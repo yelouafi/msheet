@@ -515,7 +515,9 @@ export class SpreadsheetEngine {
   private readonly hasConfiguredDecimalSeparator: boolean;
   private readonly hasConfiguredThousandsSeparator: boolean;
   private readonly hasConfiguredCurrencySymbol: boolean;
-  private readonly formulaFunctionRegistry: FormulaFunctionRegistry;
+  private readonly includeDefaultFormulaFunctionPacks: boolean;
+  private formulaFunctionPacks: readonly FormulaFunctionPack[];
+  private formulaFunctionRegistry: FormulaFunctionRegistry;
   private formulaRecalcPlan: FormulaRecalcPlan = createEmptyFormulaRecalcPlan();
   private nextBorderWriteOrder = 1;
   private conditionalFormatCounter = 0;
@@ -534,15 +536,12 @@ export class SpreadsheetEngine {
     this.decimalSeparator = normalizeSeparatorSetting(options.decimalSeparator);
     this.thousandsSeparator = normalizeSeparatorSetting(options.thousandsSeparator);
     this.currencySymbol = normalizeCurrencySetting(options.currencySymbol);
-    this.formulaFunctionRegistry = createFormulaFunctionRegistry(
-      options.formulaFunctionPacks ?? [],
-      {
-        includeDefaultPacks:
-          options.includeDefaultFormulaFunctionPacks
-          ?? options.includeBuiltinFormulaFunctionPacks
-          ?? true,
-      },
-    );
+    this.includeDefaultFormulaFunctionPacks =
+      options.includeDefaultFormulaFunctionPacks
+      ?? options.includeBuiltinFormulaFunctionPacks
+      ?? true;
+    this.formulaFunctionPacks = options.formulaFunctionPacks ?? [];
+    this.formulaFunctionRegistry = this.createFormulaFunctionRegistry(this.formulaFunctionPacks);
     this.hasConfiguredDateOrderPreference = options.dateOrderPreference !== undefined;
     this.hasConfiguredDecimalSeparator = options.decimalSeparator !== undefined;
     this.hasConfiguredThousandsSeparator = options.thousandsSeparator !== undefined;
@@ -4930,6 +4929,22 @@ export class SpreadsheetEngine {
     return this.formulaFunctionRegistry;
   }
 
+  setFormulaFunctionPacks(packs: readonly FormulaFunctionPack[]): void {
+    if (
+      packs.length === this.formulaFunctionPacks.length
+      && packs.every((pack, index) => pack === this.formulaFunctionPacks[index])
+    ) {
+      return;
+    }
+
+    this.formulaFunctionPacks = [...packs];
+    this.formulaFunctionRegistry = this.createFormulaFunctionRegistry(this.formulaFunctionPacks);
+    this.updateDocument((document) => {
+      this.refreshDocumentFormulaRegistry(document);
+      this.rebuildFormulaPlan(document);
+    }, { formulaPlan: "preserve" });
+  }
+
   rememberCustomColor(color: string): void {
     const nextCustomColors = rememberDocumentCustomColor(this.customColors, color);
     if (
@@ -5031,6 +5046,36 @@ export class SpreadsheetEngine {
       coord,
       this.formulaFunctionRegistry,
     );
+  }
+
+  private createFormulaFunctionRegistry(
+    packs: readonly FormulaFunctionPack[],
+  ): FormulaFunctionRegistry {
+    return createFormulaFunctionRegistry(packs, {
+      includeDefaultPacks: this.includeDefaultFormulaFunctionPacks,
+    });
+  }
+
+  private refreshDocumentFormulaRegistry(document: SpreadsheetDocumentState): void {
+    for (const sheet of Object.values(document.sheets)) {
+      normalizeSheetConditionalFormats(sheet, {
+        functionRegistry: this.formulaFunctionRegistry,
+      });
+      for (const cell of Object.values(sheet.cells)) {
+        if (!isFormulaInput(cell.input)) continue;
+        parseInput(
+          cell,
+          this.numericBackend,
+          this.locale,
+          this.dateOrderPreference,
+          this.decimalSeparator,
+          this.thousandsSeparator,
+          this.functionLanguage,
+          "canonical",
+          this.formulaFunctionRegistry,
+        );
+      }
+    }
   }
 
   private setAxisHidden(

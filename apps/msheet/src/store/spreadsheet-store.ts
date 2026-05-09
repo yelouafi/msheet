@@ -75,7 +75,7 @@ export async function initializeSpreadsheetStore(options: SpreadsheetStoreRuntim
   displayLanguageSetting = options.displayLanguage === undefined
     ? loadPersistedDisplayLanguage()
     : normalizeDisplayLanguageSetting(options.displayLanguage);
-  await initializeSpreadsheetRuntime({
+  const formulaHydration = initializeSpreadsheetRuntime({
     persistence: options.persistence,
     rows: options.rows,
     cols: options.cols,
@@ -88,6 +88,7 @@ export async function initializeSpreadsheetStore(options: SpreadsheetStoreRuntim
     formulaFunctionPacks: options.formulaFunctionPacks,
   });
   syncStoreFromRuntime();
+  await formulaHydration;
 }
 
 // ---------------------------------------------------------------------------

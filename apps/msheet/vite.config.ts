@@ -10,11 +10,8 @@ const codeSplittingGroups = [
     test: /[/\\]node_modules[/\\](?:react|react-dom|scheduler)[/\\]/,
     priority: 40,
   },
-  {
-    name: "formula-packs",
-    test: /[/\\]packages[/\\](?:formula-pack-|formula-packs-full-preset)/,
-    priority: 30,
-  },
+  // Leave formula packs to the dynamic import. A named group can pull shared
+  // runtime formula modules behind the lazy pack chunk and put it back on startup.
   {
     name: "msheet-runtime",
     test: /[/\\]packages[/\\](?:workbook|session|formula|formula-language|conditional-formatting|core|interaction|grid-layout)[/\\]/,

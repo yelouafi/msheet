@@ -108,6 +108,7 @@ export interface SpreadsheetStore {
   editorSelectionEnd: number;
   formulaAutocompleteIndex: number;
   formulaSignatureOptionIndex: number;
+  formulaReady: boolean;
   conditionalFormatInputRefs: FormulaRef[];
   recentGoToTargets: string[];
 

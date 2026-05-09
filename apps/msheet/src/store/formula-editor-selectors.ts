@@ -88,12 +88,13 @@ export function useFormulaAutocomplete():
   const sheets = useSpreadsheetStore((s) => s.sheets);
   const tables = useSpreadsheetStore((s) => s.tables);
   const formulaAutocompleteIndex = useSpreadsheetStore((s) => s.formulaAutocompleteIndex);
+  const formulaReady = useSpreadsheetStore((s) => s.formulaReady);
   const prevRef = useRef<{ key: string; result: FormulaAutocompleteResult | null }>({
     key: "",
     result: null,
   });
 
-  if (!editingCell || formulaRefAnchor || editorSelectionStart !== editorSelectionEnd) {
+  if (!formulaReady || !editingCell || formulaRefAnchor || editorSelectionStart !== editorSelectionEnd) {
     if (prevRef.current.result !== null) {
       prevRef.current = { key: "", result: null };
     }
@@ -147,12 +148,13 @@ export function useFormulaSignatureHelp(): FormulaSignatureHelpResult | null {
   const locale = useSpreadsheetStore((s) => s.locale);
   const functionLanguage = useSpreadsheetStore((s) => s.functionLanguage);
   const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
+  const formulaReady = useSpreadsheetStore((s) => s.formulaReady);
   const prevRef = useRef<{ key: string; result: FormulaSignatureHelpResult | null }>({
     key: "",
     result: null,
   });
 
-  if (!editingCell || formulaRefAnchor || editorSelectionStart !== editorSelectionEnd) {
+  if (!formulaReady || !editingCell || formulaRefAnchor || editorSelectionStart !== editorSelectionEnd) {
     if (prevRef.current.result !== null) {
       prevRef.current = { key: "", result: null };
     }

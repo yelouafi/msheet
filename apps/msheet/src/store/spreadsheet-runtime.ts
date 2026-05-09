@@ -86,6 +86,7 @@ export interface SpreadsheetRuntimeSnapshot {
   editorSelectionStart: number;
   editorSelectionEnd: number;
   recentGoToTargets: string[];
+  formulaReady: boolean;
 }
 
 const localStorageAdapter: PersistenceAdapter = {
@@ -94,7 +95,9 @@ const localStorageAdapter: PersistenceAdapter = {
 };
 
 let formulaFunctionPacks: NonNullable<EngineOptions["formulaFunctionPacks"]> = [];
+let formulaReady = formulaFunctionPacks.length > 0;
 let fullPresetFormulaFunctionPacksPromise: Promise<NonNullable<EngineOptions["formulaFunctionPacks"]>> | null = null;
+let formulaHydrationPromise: Promise<void> | null = null;
 
 function setSpreadsheetRuntimeFormulaFunctionPacks(
   packs: NonNullable<EngineOptions["formulaFunctionPacks"]>,
@@ -110,6 +113,19 @@ export function loadFullPresetFormulaFunctionPacks(): Promise<NonNullable<Engine
   return fullPresetFormulaFunctionPacksPromise;
 }
 
+export function hydrateSpreadsheetRuntimeFormulaFunctionPacks(): Promise<void> {
+  if (formulaReady) return Promise.resolve();
+  formulaHydrationPromise ??= loadFullPresetFormulaFunctionPacks()
+    .then((packs) => {
+      formulaReady = true;
+      engine.setFormulaFunctionPacks(packs);
+    })
+    .finally(() => {
+      formulaHydrationPromise = null;
+    });
+  return formulaHydrationPromise;
+}
+
 function resolveInitializationPersistence(
   options: Partial<SpreadsheetRuntimeOptions>,
 ): PersistenceAdapter | null {
@@ -117,6 +133,7 @@ function resolveInitializationPersistence(
 }
 
 export function createSpreadsheetRuntime(options: SpreadsheetRuntimeOptions): SpreadsheetRuntime {
+  const resolvedFormulaFunctionPacks = options.formulaFunctionPacks ?? formulaFunctionPacks;
   const engine = new SpreadsheetEngine({
     persistence: options.persistence,
     rows: options.rows,
@@ -128,8 +145,9 @@ export function createSpreadsheetRuntime(options: SpreadsheetRuntimeOptions): Sp
     thousandsSeparator: options.thousandsSeparator,
     currencySymbol: options.currencySymbol,
     includeDefaultFormulaFunctionPacks: false,
-    formulaFunctionPacks: options.formulaFunctionPacks ?? formulaFunctionPacks,
+    formulaFunctionPacks: resolvedFormulaFunctionPacks,
   });
+  formulaReady = resolvedFormulaFunctionPacks.length > 0;
   const session = new SpreadsheetSession(engine);
   const interaction = new SpreadsheetInteractionController(session);
   return { engine, session, interaction };
@@ -187,6 +205,7 @@ export function composeSpreadsheetRuntimeSnapshot(): SpreadsheetRuntimeSnapshot 
     editorSelectionStart: runtime.editorSelectionStart,
     editorSelectionEnd: runtime.editorSelectionEnd,
     recentGoToTargets: runtime.recentGoToTargets,
+    formulaReady,
   };
 }
 
@@ -232,7 +251,7 @@ export function resetSpreadsheetRuntime(options: Partial<SpreadsheetRuntimeOptio
 export async function initializeSpreadsheetRuntime(
   options: Partial<SpreadsheetRuntimeOptions> = {},
 ): Promise<void> {
-  const packs = await loadFullPresetFormulaFunctionPacks();
+  const packs = options.formulaFunctionPacks ?? (formulaReady ? formulaFunctionPacks : []);
   resetSpreadsheetRuntime({
     persistence: resolveInitializationPersistence(options),
     rows: options.rows,
@@ -243,6 +262,8 @@ export async function initializeSpreadsheetRuntime(
     decimalSeparator: options.decimalSeparator,
     thousandsSeparator: options.thousandsSeparator,
     currencySymbol: options.currencySymbol,
-    formulaFunctionPacks: options.formulaFunctionPacks ?? packs,
+    formulaFunctionPacks: packs,
   });
+  if (options.formulaFunctionPacks || formulaReady) return;
+  await hydrateSpreadsheetRuntimeFormulaFunctionPacks();
 }
