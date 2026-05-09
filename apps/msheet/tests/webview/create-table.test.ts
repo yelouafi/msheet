@@ -3,6 +3,7 @@ import {
   captureFailure,
   ensureWebviewTmpDir,
   navigateEnglishSpreadsheet,
+  origin,
   setActiveCellFromStore,
   setCellInputFromStore,
   waitForExpression,
@@ -98,6 +99,155 @@ test("creates a table from the Create Table dialog in a real browser", async () 
     const screenshotPath = await captureFailure(view, "webview-create-table-failure");
     throw new Error(
       `Bun WebView Create Table test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
+test("restores table metadata after a real browser reload", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+
+    await view.evaluate(`(async () => {
+      const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+      const store = useSpreadsheetStore.getState();
+
+      store.setCellInput(0, 0, 'Product');
+      store.setCellInput(0, 1, 'Qty');
+      store.setCellInput(0, 2, 'Price');
+      store.setCellInput(0, 3, 'Amount');
+      store.setCellInput(1, 0, 'Tea');
+      store.setCellInput(1, 1, '2');
+      store.setCellInput(1, 2, '5');
+      store.setCellInput(2, 0, 'Coffee');
+      store.setCellInput(2, 1, '3');
+      store.setCellInput(2, 2, '7');
+      const result = store.createTableFromReference('A1:D3', true);
+      if (!result.ok) {
+        throw new Error('Expected table creation to succeed.');
+      }
+
+      const table = Object.values(useSpreadsheetStore.getState().tables)[0];
+      if (!table) {
+        throw new Error('Expected created table.');
+      }
+
+      store.setCellInput(1, 3, '=[@Qty]*[@Price]');
+      store.setTableTotalRow(table.id, true);
+      store.setTableColumnTotal(table.id, 3, 'sum');
+      store.setTableStyleOptions(table.id, {
+        bandedRows: false,
+        bandedColumns: true,
+        firstColumn: true,
+        lastColumn: true,
+      });
+      store.sortFilterTargetByColumn(
+        { kind: 'table', sheetId: store.activeSheetId, tableId: table.id },
+        1,
+        'desc',
+      );
+      store.setFilterTargetColumnCriterion(
+        { kind: 'table', sheetId: store.activeSheetId, tableId: table.id },
+        0,
+        { type: 'equals', value: 'Coffee' },
+      );
+    })()`);
+
+    await waitForExpression(
+      view,
+      `(() => {
+        const data = JSON.parse(localStorage.getItem('msheet-data') ?? '{}');
+        const table = Object.values(data.tables ?? {})[0];
+        return String(
+          !!table
+          && table.showTotals === true
+          && table.style?.bandedRows === false
+          && table.style?.bandedColumns === true
+          && table.columns?.[3]?.calculatedFormula === '=[@Qty]*[@Price]'
+          && table.columns?.[3]?.total?.function === 'sum'
+          && table.filter?.criteria?.[0]?.value === 'Coffee'
+          && table.filter?.sort?.col === 1
+        );
+      })()`,
+      "true",
+      7_000,
+    );
+
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="grid-surface"]'))`,
+      "true",
+    );
+
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+        const state = useSpreadsheetStore.getState();
+        const table = Object.values(state.tables)[0];
+        const toolbarOptions = document.querySelector('[data-testid="toolbar-table-options"]');
+        const productFilterButton = document.querySelector('[data-testid="filter-header-button-0"]');
+        const qtyFilterButton = document.querySelector('[data-testid="filter-header-button-1"]');
+        return table ? JSON.stringify({
+          name: table.name,
+          showTotals: table.showTotals === true,
+          style: table.style,
+          calculatedFormula: table.columns[3]?.calculatedFormula ?? null,
+          total: table.columns[3]?.total ?? null,
+          filter: table.filter ?? null,
+          amountRow1: state.getCellData(state.activeSheetId, 1, 3)?.input ?? null,
+          amountRow2: state.getCellData(state.activeSheetId, 2, 3)?.input ?? null,
+          totalInput: state.getCellData(state.activeSheetId, 3, 3)?.input ?? null,
+          filteredRows: state.getActiveSheet().filteredRows,
+          toolbarEnabled: toolbarOptions instanceof HTMLButtonElement && !toolbarOptions.disabled,
+          productFilterButton: productFilterButton instanceof HTMLElement,
+          qtyHeaderSorted: qtyFilterButton instanceof HTMLElement
+            ? qtyFilterButton.getAttribute('data-sorted')
+            : null,
+        }) : '';
+      })()`,
+      JSON.stringify({
+        name: "Table1",
+        showTotals: true,
+        style: {
+          showHeaderRow: true,
+          showFilterButtons: true,
+          bandedRows: false,
+          bandedColumns: true,
+          firstColumn: true,
+          lastColumn: true,
+        },
+        calculatedFormula: "=[@Qty]*[@Price]",
+        total: { function: "sum" },
+        filter: {
+          criteria: {
+            0: { type: "equals", value: "Coffee" },
+          },
+          sort: { kind: "value", col: 1, order: "desc" },
+        },
+        amountRow1: "=[@Qty]*[@Price]",
+        amountRow2: "=[@Qty]*[@Price]",
+        totalInput: "=SUBTOTAL(109,[Amount])",
+        filteredRows: { 2: true },
+        toolbarEnabled: true,
+        productFilterButton: true,
+        qtyHeaderSorted: "true",
+      }),
+      7_000,
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-create-table-reload-failure");
+    throw new Error(
+      `Bun WebView Create Table reload test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
     );
   }
 }, 20_000);
