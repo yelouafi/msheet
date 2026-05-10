@@ -34,10 +34,15 @@ export {
   type OverlayStrokeAxis,
 } from "./overlay-canvas";
 export {
+  createBoundsCornerHandleCommands,
+  createBoundsCornerHandleModel,
   createBoundsFrameCommands,
   createClipboardOverlayCommands,
   createFreezePaneDividerCommands,
   createReferenceHighlightOverlayCommands,
+  type BoundsCornerHandleCommandInput,
+  type BoundsCornerHandleModel,
+  type BoundsCornerHandleModelInput,
   type BoundsFrameCommandInput,
   type ClipboardOverlayCommandInput,
   type ClipboardOverlaySource,

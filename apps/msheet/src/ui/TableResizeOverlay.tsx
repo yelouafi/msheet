@@ -1,20 +1,17 @@
 import { memo, type MouseEvent as ReactMouseEvent } from "react";
+import { createBoundsCornerHandleModel } from "@msheet/renderer";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
-import {
-  getSheetOverlayRenderGeometry,
-  type GridRenderTransaction,
-} from "./spreadsheet-ui-renderer";
+import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
 import type { SpreadsheetTable } from "./spreadsheet-ui-session";
+import { GridStickyPane, getStickyPanePositionStyle } from "./GridStickyPane";
 import {
   findActiveTable,
   getTableBounds,
   getTableResizeFrameBounds,
-  getTableResizeLayoutRect,
+  TABLE_RESIZE_HANDLE_SIZE,
   type TableResizePreview,
 } from "./table-resize-overlay-model";
 import { useTableResizeOverlayStoreBridge } from "./use-table-resize-overlay-store-bridge";
-
-const TABLE_RESIZE_HANDLE_SIZE = 9;
 
 interface TableResizeOverlayProps {
   layout: GridLayoutMetrics;
@@ -47,21 +44,36 @@ export const TableResizeOverlay = memo(function TableResizeOverlay({
   const activeBounds = getTableBounds(activeTable);
   const handleBounds = preview?.tableId === activeTable.id ? preview.bounds : activeBounds;
   const frameBounds = getTableResizeFrameBounds(activeTable, handleBounds);
-  const handleRect = getTableResizeLayoutRect(layout, frameBounds);
-  if (!handleRect || handleRect.width <= 0 || handleRect.height <= 0) return null;
-  const adjustedHandleRect = getSheetOverlayRenderGeometry(renderTransaction, handleRect)?.rect;
-  if (!adjustedHandleRect) return null;
+  const handleModel = createBoundsCornerHandleModel({
+    bounds: frameBounds,
+    layout,
+    renderTransaction,
+    size: TABLE_RESIZE_HANDLE_SIZE,
+  });
+  if (!handleModel) return null;
 
-  return (
+  const stickyX = handleModel.stickyX === true;
+  const stickyY = handleModel.stickyY === true;
+  const placement = {
+    stickyLeftOffset: handleModel.stickyLeftOffset,
+    stickyTopOffset: handleModel.stickyTopOffset,
+    stickyX,
+    stickyY,
+  };
+  const handle = (
     <div
       data-testid="table-resize-handle"
-      className="absolute z-[18] rounded-[1px] border border-white bg-[#107c41] shadow-sm"
+      className="absolute z-[18]"
       style={{
-        left: `${adjustedHandleRect.left + adjustedHandleRect.width - (TABLE_RESIZE_HANDLE_SIZE / 2)}px`,
-        top: `${adjustedHandleRect.top + adjustedHandleRect.height - (TABLE_RESIZE_HANDLE_SIZE / 2)}px`,
-        width: `${TABLE_RESIZE_HANDLE_SIZE}px`,
-        height: `${TABLE_RESIZE_HANDLE_SIZE}px`,
+        ...getStickyPanePositionStyle({
+          left: handleModel.rect.left,
+          placement,
+          top: handleModel.rect.top,
+        }),
+        width: `${handleModel.rect.width}px`,
+        height: `${handleModel.rect.height}px`,
         cursor: "nwse-resize",
+        opacity: 0,
       }}
       onPointerDownCapture={(event) => {
         event.stopPropagation();
@@ -69,5 +81,15 @@ export const TableResizeOverlay = memo(function TableResizeOverlay({
       onMouseDown={(event) => onHandleMouseDown(activeTable, event)}
       title="Resize table"
     />
+  );
+
+  return (
+    <GridStickyPane
+      stickyX={stickyX}
+      stickyY={stickyY}
+      zIndex={18}
+    >
+      {handle}
+    </GridStickyPane>
   );
 });

@@ -3,6 +3,7 @@ import type { RectBounds } from "@msheet/core/bounds";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import {
+  createBoundsCornerHandleCommands,
   createBoundsFrameCommands,
   createClipboardOverlayCommands,
   createFreezePaneDividerCommands,
@@ -158,6 +159,57 @@ describe("overlay command builders", () => {
         kind: "line",
         lineStyle: "dashed",
         width: 2,
+      },
+    });
+  });
+
+  it("keeps corner handle command placement attached to the owning frozen pane", () => {
+    const layout = createLayout();
+    const renderTransaction = createTransaction({
+      freeze: { frozenColumns: 1, frozenRows: 1 },
+      layout,
+      scrollLeft: DEFAULT_COL_WIDTH * 3,
+      scrollTop: DEFAULT_ROW_HEIGHT * 2,
+    });
+
+    const commands = createBoundsCornerHandleCommands({
+      borderColor: "#ffffff",
+      bounds: createBounds(0, 0, 0, 0),
+      fillColor: "#107c41",
+      layout,
+      renderTransaction,
+      size: 9,
+    });
+
+    expect(commands).toHaveLength(2);
+    expect(commands[0]).toMatchObject({
+      stickyLeftOffset: DEFAULT_COL_WIDTH * 3,
+      stickyTopOffset: DEFAULT_ROW_HEIGHT * 2,
+      stickyX: true,
+      stickyY: true,
+      command: {
+        color: "#ffffff",
+        kind: "fillRect",
+        rect: {
+          height: 9,
+          left: (DEFAULT_COL_WIDTH * 4) - 4.5,
+          top: (DEFAULT_ROW_HEIGHT * 3) - 4.5,
+          width: 9,
+        },
+      },
+    });
+    expect(commands[1]).toMatchObject({
+      stickyX: true,
+      stickyY: true,
+      command: {
+        color: "#107c41",
+        kind: "fillRect",
+        rect: {
+          height: 7,
+          left: (DEFAULT_COL_WIDTH * 4) - 3.5,
+          top: (DEFAULT_ROW_HEIGHT * 3) - 3.5,
+          width: 7,
+        },
       },
     });
   });

@@ -69,6 +69,23 @@ export interface BoundsFrameCommandInput {
   width: number;
 }
 
+export interface BoundsCornerHandleModelInput {
+  bounds: RectBounds | null;
+  layout: GridLayoutMetrics;
+  renderTransaction: GridRenderTransaction;
+  size: number;
+}
+
+export interface BoundsCornerHandleModel extends OverlayPanePlacement {
+  rect: LayoutRect;
+}
+
+export interface BoundsCornerHandleCommandInput extends BoundsCornerHandleModelInput {
+  borderColor: string;
+  borderWidth?: number;
+  fillColor: string;
+}
+
 const CLIPBOARD_BORDER_WIDTH = 2;
 const FREEZE_PANE_DIVIDER_COLOR = "rgba(148, 163, 184, 0.7)";
 const REF_HIGHLIGHT_WIDTH = 2;
@@ -204,6 +221,66 @@ export function createBoundsFrameCommands({
   });
 }
 
+export function createBoundsCornerHandleModel({
+  bounds,
+  layout,
+  renderTransaction,
+  size,
+}: BoundsCornerHandleModelInput): BoundsCornerHandleModel | null {
+  if (!bounds || size <= 0) return null;
+
+  const anchorRect = getBoundsLayoutRect(layout, bounds);
+  if (!anchorRect || anchorRect.width <= 0 || anchorRect.height <= 0) return null;
+
+  const geometry = getSheetOverlayRenderGeometry(renderTransaction, anchorRect);
+  if (!geometry) return null;
+
+  return {
+    ...getPanePlacement(geometry),
+    rect: {
+      left: geometry.rect.left + geometry.rect.width - (size / 2),
+      top: geometry.rect.top + geometry.rect.height - (size / 2),
+      width: size,
+      height: size,
+    },
+  };
+}
+
+export function createBoundsCornerHandleCommands({
+  borderColor,
+  borderWidth = 1,
+  fillColor,
+  ...input
+}: BoundsCornerHandleCommandInput): PlacedOverlayCanvasCommand[] {
+  const handle = createBoundsCornerHandleModel(input);
+  if (!handle) return [];
+
+  const commands: PlacedOverlayCanvasCommand[] = [
+    {
+      ...handle,
+      command: {
+        color: borderColor,
+        kind: "fillRect",
+        rect: handle.rect,
+      },
+    },
+  ];
+
+  const innerRect = insetRect(handle.rect, Math.max(0, borderWidth));
+  if (innerRect.width > 0 && innerRect.height > 0) {
+    commands.push({
+      ...handle,
+      command: {
+        color: fillColor,
+        kind: "fillRect",
+        rect: innerRect,
+      },
+    });
+  }
+
+  return commands;
+}
+
 export function createFreezePaneDividerCommands(
   renderTransaction: GridRenderTransaction,
 ): OverlayCanvasCommand[] {
@@ -237,6 +314,15 @@ export function createFreezePaneDividerCommands(
   }
 
   return commands;
+}
+
+function insetRect(rect: LayoutRect, amount: number): LayoutRect {
+  return {
+    left: rect.left + amount,
+    top: rect.top + amount,
+    width: rect.width - (amount * 2),
+    height: rect.height - (amount * 2),
+  };
 }
 
 function getPanePlacement(geometry: SheetOverlayRenderGeometry): OverlayPanePlacement {

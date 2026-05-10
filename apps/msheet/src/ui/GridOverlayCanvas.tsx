@@ -1,5 +1,6 @@
 import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import {
+  createBoundsCornerHandleCommands,
   createBoundsFrameCommands,
   createClipboardOverlayCommands,
   createFreezePaneDividerCommands,
@@ -27,7 +28,12 @@ import { useClipboardOverlayStoreBridge } from "./use-clipboard-overlay-store-br
 import { useFillHandleOverlayStoreBridge } from "./use-fill-handle-overlay-store-bridge";
 import { useRefHighlightOverlayStoreBridge } from "./use-ref-highlight-overlay-store-bridge";
 import {
+  findActiveTable,
+  getTableBounds,
   getTableResizeFrameBounds,
+  TABLE_RESIZE_HANDLE_BORDER,
+  TABLE_RESIZE_HANDLE_FILL,
+  TABLE_RESIZE_HANDLE_SIZE,
   type TableResizePreview,
 } from "./table-resize-overlay-model";
 import { useTableResizeOverlayStoreBridge } from "./use-table-resize-overlay-store-bridge";
@@ -104,6 +110,18 @@ export const GridOverlayCanvas = memo(function GridOverlayCanvas({
     }),
     [layout, renderTransaction, tableResizeModel, tableResizePreview],
   );
+  const tableResizeHandleCommands = useMemo(
+    () => createBoundsCornerHandleCommands({
+      borderColor: TABLE_RESIZE_HANDLE_BORDER,
+      borderWidth: 1,
+      bounds: getTableResizeHandleBounds(tableResizeModel, tableResizePreview),
+      fillColor: TABLE_RESIZE_HANDLE_FILL,
+      layout,
+      renderTransaction,
+      size: TABLE_RESIZE_HANDLE_SIZE,
+    }),
+    [layout, renderTransaction, tableResizeModel, tableResizePreview],
+  );
   const visualCommands = useMemo(
     () => fillModel.editingCell
       ? []
@@ -170,6 +188,15 @@ export const GridOverlayCanvas = memo(function GridOverlayCanvas({
           commands={toPaneCommands(tableResizeCommands, pane)}
           testId="table-resize-preview-canvas"
           zIndex={17}
+        />
+      ))}
+      {panes.map((pane) => (
+        <OverlayCanvasPane
+          key={`table-resize-handle:${pane.key}`}
+          pane={pane}
+          commands={toPaneCommands(tableResizeHandleCommands, pane)}
+          testId="table-resize-handle-canvas"
+          zIndex={18}
         />
       ))}
     </>
@@ -318,6 +345,20 @@ function getTableResizePreviewBounds(
   if (!table) return null;
 
   return getTableResizeFrameBounds(table, preview.bounds);
+}
+
+function getTableResizeHandleBounds(
+  model: ReturnType<typeof useTableResizeOverlayStoreBridge>,
+  preview: TableResizePreview | null,
+) {
+  if (model.editingCell) return null;
+
+  const activeTable = findActiveTable(model.tables, model.activeSheetId, model.activeCell);
+  if (!activeTable) return null;
+
+  const activeBounds = getTableBounds(activeTable);
+  const handleBounds = preview?.tableId === activeTable.id ? preview.bounds : activeBounds;
+  return getTableResizeFrameBounds(activeTable, handleBounds);
 }
 
 function getCanvasPixelRatio(): number {

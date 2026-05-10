@@ -11,6 +11,10 @@ import {
   type SpreadsheetTable,
 } from "./spreadsheet-ui-session";
 
+export const TABLE_RESIZE_HANDLE_BORDER = "#ffffff";
+export const TABLE_RESIZE_HANDLE_FILL = "#107c41";
+export const TABLE_RESIZE_HANDLE_SIZE = 9;
+
 export interface TableResizePreview {
   tableId: string;
   bounds: RectBounds;

@@ -622,6 +622,12 @@ function hasTableResizePreviewCanvas(container: HTMLElement) {
   );
 }
 
+function hasTableResizeHandleCanvas(container: HTMLElement) {
+  return getOverlayCanvasFillRects(container, "table-resize-handle-canvas").some((operation) =>
+    operation.fillStyle === "#107c41"
+  );
+}
+
 function getCellClientPoint(row: number, col: number) {
   return {
     clientX: ROW_HEADER_WIDTH + (col * DEFAULT_COL_WIDTH) + 10,
@@ -2659,6 +2665,7 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(container).queryByTestId("toolbar-table-menu")).toBeNull();
     expect(within(container).queryByTestId("toolbar-table-context")).toBeNull();
     expect(within(container).queryByTestId("table-resize-handle")).toBeNull();
+    expect(hasTableResizeHandleCanvas(container)).toBe(false);
   });
 
   it("removes table duplicates from the toolbar dialog", async () => {
@@ -3393,6 +3400,8 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     const handle = getTableResizeHandle(container);
+    expect(handle.style.opacity).toBe("0");
+    expect(hasTableResizeHandleCanvas(container)).toBe(true);
     const startX = ROW_HEADER_WIDTH + (2 * DEFAULT_COL_WIDTH);
     const startY = COL_HEADER_HEIGHT + (2 * DEFAULT_ROW_HEIGHT);
     const nearTargetX = ROW_HEADER_WIDTH + (2 * DEFAULT_COL_WIDTH) + 10;
