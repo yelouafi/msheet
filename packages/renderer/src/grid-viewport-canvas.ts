@@ -4,6 +4,7 @@ import {
   type GridCanvasContext2D,
   type GridCanvasSurface,
 } from "./canvas";
+import type { GridFrameModel } from "./grid-frame-model";
 import {
   HEADER_THIN_STROKE_WIDTH,
   paintColumnHeaderCanvasContext,
@@ -60,6 +61,19 @@ export interface GridViewportCanvasContextPaintInput
   pixelRatio?: number;
 }
 
+export interface GridViewportFramePaintInput {
+  canvas: GridCanvasSurface;
+  frameModel: GridFrameModel;
+  paintCaches: SheetCanvasPaintCaches;
+  pixelRatio?: number;
+}
+
+export interface GridViewportFrameContextPaintInput
+  extends Omit<GridViewportFramePaintInput, "canvas" | "pixelRatio"> {
+  ctx: GridCanvasContext2D;
+  pixelRatio?: number;
+}
+
 interface OverlayPaneConfig {
   scrollLeft: number;
   scrollTop: number;
@@ -68,6 +82,34 @@ interface OverlayPaneConfig {
   stickyX: boolean;
   stickyY: boolean;
   viewportRect: LayoutRect;
+}
+
+export function paintGridViewportFrame({
+  canvas,
+  frameModel,
+  paintCaches,
+  pixelRatio = 1,
+}: GridViewportFramePaintInput) {
+  paintGridViewportCanvas({
+    canvas,
+    ...frameModel,
+    paintCaches,
+    pixelRatio,
+  });
+}
+
+export function paintGridViewportFrameContext({
+  ctx,
+  frameModel,
+  paintCaches,
+  pixelRatio = 1,
+}: GridViewportFrameContextPaintInput) {
+  paintGridViewportCanvasContext({
+    ctx,
+    ...frameModel,
+    paintCaches,
+    pixelRatio,
+  });
 }
 
 export function paintGridViewportCanvas({

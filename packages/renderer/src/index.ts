@@ -71,9 +71,13 @@ export {
 export {
   paintGridViewportCanvas,
   paintGridViewportCanvasContext,
+  paintGridViewportFrame,
+  paintGridViewportFrameContext,
   type GridViewportCanvasContextPaintInput,
   type GridViewportCanvasPaintInput,
   type GridViewportCellPanePaintModel,
+  type GridViewportFrameContextPaintInput,
+  type GridViewportFramePaintInput,
 } from "./grid-viewport-canvas";
 export {
   paintOverlayCanvas,

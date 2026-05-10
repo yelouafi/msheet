@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import {
-  paintGridViewportCanvas,
-  paintGridViewportCanvasContext,
+  paintGridViewportFrame,
+  paintGridViewportFrameContext,
 } from "../grid-viewport-canvas";
 import { buildGridRenderTransaction } from "../transaction";
+import type { GridFrameModel } from "../grid-frame-model";
 import type {
   GridCanvasContext2D,
   GridCanvasSurface,
@@ -72,22 +73,15 @@ describe("grid viewport canvas renderer", () => {
       stickyY: false,
     }];
 
-    paintGridViewportCanvas({
+    paintGridViewportFrame({
       canvas,
-      cellPanes: transaction.cellPanes.map((pane) => ({ pane, cells: [] })),
-      headerSelection: { ranges: [] },
-      layout,
-      overlayCommandGroups: [overlayCommands],
+      frameModel: createFrameModel({
+        layout,
+        overlayCommandGroups: [overlayCommands],
+        transaction,
+      }),
       paintCaches: createPaintCaches(),
       pixelRatio: 2,
-      renderTransaction: transaction,
-      tableRegions: [],
-      visibleWindow: {
-        colEnd: 2,
-        colStart: 0,
-        rowEnd: 4,
-        rowStart: 0,
-      },
     });
 
     expect(canvas.width).toBe(520);
@@ -145,22 +139,21 @@ describe("grid viewport canvas renderer", () => {
       stickyY: false,
     };
 
-    paintGridViewportCanvasContext({
-      cellPanes: transaction.cellPanes.map((pane) => ({ pane, cells: [] })),
+    paintGridViewportFrameContext({
       ctx,
-      headerSelection: { ranges: [] },
-      layout,
-      overlayCommandGroups: [[frozenColumnOverlay]],
+      frameModel: createFrameModel({
+        layout,
+        overlayCommandGroups: [[frozenColumnOverlay]],
+        transaction,
+        visibleWindow: {
+          colEnd: 4,
+          colStart: 0,
+          rowEnd: 8,
+          rowStart: 0,
+        },
+      }),
       paintCaches: createPaintCaches(),
       pixelRatio: 1,
-      renderTransaction: transaction,
-      tableRegions: [],
-      visibleWindow: {
-        colEnd: 4,
-        colStart: 0,
-        rowEnd: 8,
-        rowStart: 0,
-      },
     });
 
     const paneClipIndex = ctx.operations.findIndex((operation) =>
@@ -192,6 +185,33 @@ describe("grid viewport canvas renderer", () => {
     expect(headerPaintIndex).toBeGreaterThan(overlayPaintIndex);
   });
 });
+
+function createFrameModel({
+  layout,
+  overlayCommandGroups,
+  transaction,
+  visibleWindow = {
+    colEnd: 2,
+    colStart: 0,
+    rowEnd: 4,
+    rowStart: 0,
+  },
+}: {
+  layout: ReturnType<typeof createLayout>;
+  overlayCommandGroups: readonly (readonly PlacedOverlayCanvasCommand[])[];
+  transaction: ReturnType<typeof buildGridRenderTransaction>;
+  visibleWindow?: GridFrameModel["visibleWindow"];
+}): GridFrameModel {
+  return {
+    cellPanes: transaction.cellPanes.map((pane) => ({ pane, cells: [] })),
+    headerSelection: { ranges: [] },
+    layout,
+    overlayCommandGroups,
+    renderTransaction: transaction,
+    tableRegions: [],
+    visibleWindow,
+  };
+}
 
 function createCanvasHarness(): { canvas: GridCanvasSurface; ctx: FakeCanvasContext } {
   const ctx = new FakeCanvasContext();

@@ -1,6 +1,6 @@
 import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import {
-  paintGridViewportCanvas,
+  paintGridViewportFrame,
   type SheetCanvasPaintCaches,
   type TableResizePreview,
 } from "@msheet/renderer";
@@ -53,9 +53,9 @@ export const GridViewportCanvas = memo(function GridViewportCanvas({
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    paintGridViewportCanvas({
+    paintGridViewportFrame({
       canvas,
-      ...frameSnapshot,
+      frameModel: frameSnapshot,
       paintCaches,
       pixelRatio: getCanvasPixelRatio(),
     });
