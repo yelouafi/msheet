@@ -7,17 +7,21 @@ import {
 } from "react";
 import type { GridContextMenuState } from "./grid-context-menu-types";
 import {
+  createGridHeaderSelectionDragController,
   resolveGridHeaderContextMenuIntent,
   resolveGridHeaderCursor,
   resolveGridHeaderDoubleClickIntent,
   resolveGridHeaderMouseDownIntent,
+  type GridHeaderSelectionDragController,
+  type GridHeaderSelectionDragIntent,
+  type GridHeaderSelectionDragModel,
+  type GridHeaderSelectionDragTarget,
 } from "./spreadsheet-ui-renderer";
 import type { GridInteractionResolver } from "./use-grid-interaction-resolver";
 import { useGridHeaderContextMenuStoreBridge } from "./use-grid-header-context-menu-store-bridge";
 import { useGridHeaderDragStoreBridge } from "./use-grid-header-drag-store-bridge";
 import { useGridHeaderSelectionStoreBridge } from "./use-grid-header-selection-store-bridge";
 
-type HeaderDragAxis = "column" | "row";
 type ColumnResizeStartHandler = (col: number, startClientX: number, startWidth: number) => void;
 type RowResizeStartHandler = (row: number, startClientY: number, startHeight: number) => void;
 
@@ -54,7 +58,8 @@ export function useGridHeaderInteractions({
 }: UseGridHeaderInteractionsOptions): {
   rootHeaderHandlers: GridHeaderRootHandlers;
 } {
-  const headerDragAxis = useRef<HeaderDragAxis | null>(null);
+  const headerDragController = useRef<GridHeaderSelectionDragController | null>(null);
+  const headerDragModel = useRef<GridHeaderSelectionDragModel | null>(null);
   const headerContextMenuStore = useGridHeaderContextMenuStoreBridge();
   const headerDragStore = useGridHeaderDragStoreBridge();
   const headerSelectionStore = useGridHeaderSelectionStoreBridge();
@@ -81,15 +86,37 @@ export function useGridHeaderInteractions({
     gridRef.current?.focus();
   }, [cols, gridRef, headerDragStore]);
 
+  const clearHeaderDrag = useCallback(() => {
+    headerDragController.current = null;
+    headerDragModel.current = null;
+  }, []);
+
+  const startHeaderDrag = useCallback((axis: "column" | "row") => {
+    const controller = createGridHeaderSelectionDragController({ axis });
+    headerDragController.current = controller;
+    headerDragModel.current = controller.start();
+  }, []);
+
+  const applyHeaderDragIntent = useCallback((intent: GridHeaderSelectionDragIntent | null) => {
+    if (!intent) return;
+
+    if (intent.kind === "extend-column-header-selection") {
+      extendColumnHeaderSelection(intent.col);
+      return;
+    }
+
+    extendRowHeaderSelection(intent.row);
+  }, [extendColumnHeaderSelection, extendRowHeaderSelection]);
+
   const onColumnHeaderSelect = useCallback((col: number, shift: boolean, additive: boolean) => {
     if (!selectColumnHeader(col, shift, additive)) return;
-    headerDragAxis.current = "column";
-  }, [selectColumnHeader]);
+    startHeaderDrag("column");
+  }, [selectColumnHeader, startHeaderDrag]);
 
   const onRowHeaderSelect = useCallback((row: number, shift: boolean, additive: boolean) => {
     if (!selectRowHeader(row, shift, additive)) return;
-    headerDragAxis.current = "row";
-  }, [selectRowHeader]);
+    startHeaderDrag("row");
+  }, [selectRowHeader, startHeaderDrag]);
 
   const onColumnHeaderContextMenu = useCallback((col: number, event: ReactMouseEvent<HTMLDivElement>) => {
     event.preventDefault();
@@ -110,11 +137,11 @@ export function useGridHeaderInteractions({
   }, [cols, gridRef, headerContextMenuStore, onOpenContextMenu]);
 
   const selectAllHeaders = useCallback(() => {
-    headerDragAxis.current = null;
+    clearHeaderDrag();
 
     if (!headerSelectionStore.selectAllHeaders(rows, cols)) return;
     gridRef.current?.focus();
-  }, [cols, gridRef, headerSelectionStore, rows]);
+  }, [clearHeaderDrag, cols, gridRef, headerSelectionStore, rows]);
 
   const setResizeCursor = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
     const grid = gridRef.current;
@@ -150,11 +177,11 @@ export function useGridHeaderInteractions({
         selectAllHeaders();
         return;
       case "resize-column":
-        headerDragAxis.current = null;
+        clearHeaderDrag();
         onColumnResizeStart(intent.col, event.clientX, intent.startWidth);
         return;
       case "resize-row":
-        headerDragAxis.current = null;
+        clearHeaderDrag();
         onRowResizeStart(intent.row, event.clientY, intent.startHeight);
         return;
       case "select-column":
@@ -165,6 +192,7 @@ export function useGridHeaderInteractions({
         return;
     }
   }, [
+    clearHeaderDrag,
     interactionResolver,
     onColumnHeaderSelect,
     onColumnResizeStart,
@@ -205,31 +233,28 @@ export function useGridHeaderInteractions({
   }, [interactionResolver, onColumnHeaderContextMenu, onRowHeaderContextMenu]);
 
   useEffect(() => {
-    const clearHeaderDrag = () => {
-      headerDragAxis.current = null;
-    };
-
     const handleWindowMouseMove = (event: MouseEvent) => {
-      const axis = headerDragAxis.current;
-      if (!axis) return;
+      const controller = headerDragController.current;
+      const model = headerDragModel.current;
+      if (!controller || !model) return;
 
       if ((event.buttons & 1) !== 1) {
         clearHeaderDrag();
         return;
       }
 
-      if (axis === "column") {
+      let target: GridHeaderSelectionDragTarget | null = null;
+      if (model.axis === "column") {
         const col = interactionResolver.getColumnHeaderFromPoint(event.clientX, true);
-        if (col !== null) {
-          extendColumnHeaderSelection(col);
-        }
-        return;
+        target = col === null ? null : { axis: "column", col };
+      } else {
+        const row = interactionResolver.getRowHeaderFromPoint(event.clientY, true);
+        target = row === null ? null : { axis: "row", row };
       }
 
-      const row = interactionResolver.getRowHeaderFromPoint(event.clientY, true);
-      if (row !== null) {
-        extendRowHeaderSelection(row);
-      }
+      const nextModel = controller.update({ model, target });
+      headerDragModel.current = nextModel;
+      applyHeaderDragIntent(nextModel.intent);
     };
 
     document.addEventListener("mousemove", handleWindowMouseMove);
@@ -242,8 +267,8 @@ export function useGridHeaderInteractions({
       window.removeEventListener("blur", clearHeaderDrag);
     };
   }, [
-    extendColumnHeaderSelection,
-    extendRowHeaderSelection,
+    applyHeaderDragIntent,
+    clearHeaderDrag,
     interactionResolver,
   ]);
 

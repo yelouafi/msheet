@@ -58,6 +58,17 @@ export {
   type GridHeaderHitTestPoint,
 } from "./header-hit-testing";
 export {
+  createGridHeaderSelectionDragController,
+  createGridHeaderSelectionDragModel,
+  updateGridHeaderSelectionDragModel,
+  type GridHeaderSelectionDragAxis,
+  type GridHeaderSelectionDragController,
+  type GridHeaderSelectionDragControllerInput,
+  type GridHeaderSelectionDragIntent,
+  type GridHeaderSelectionDragModel,
+  type GridHeaderSelectionDragTarget,
+} from "./header-selection-drag";
+export {
   getGridCellAtPoint,
   getGridOverlayViewportRect,
   getSheetPointFromGridPoint,
