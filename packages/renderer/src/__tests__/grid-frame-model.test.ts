@@ -2,8 +2,12 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import type { BorderOverlayState } from "../border-overlay";
 import { buildGridLayoutMetrics } from "@msheet/grid-layout";
+import type { RectBounds } from "@msheet/core/bounds";
 import type { CellCoord, SelectionState } from "@msheet/core/types";
-import { createGridFrameModel } from "../grid-frame-model";
+import {
+  createGridFrameModel,
+  type GridFrameCellModel,
+} from "../grid-frame-model";
 import { buildGridRenderTransaction } from "../transaction";
 
 const chrome = {
@@ -26,7 +30,7 @@ const emptyBorderState: BorderOverlayState = {
 };
 
 describe("grid frame model", () => {
-  it("assembles overlay command groups around prebuilt app cell and table models", () => {
+  it("assembles cell panes and overlay command groups from frame inputs", () => {
     const layout = createLayout();
     const renderTransaction = buildGridRenderTransaction({
       chrome,
@@ -43,7 +47,13 @@ describe("grid frame model", () => {
 
     const model = createGridFrameModel({
       borderState: emptyBorderState,
-      cellPanes: [{ pane: bodyPane, cells: [] }],
+      cellModel: createCellModel([{
+        bounds: {
+          topLeft: activeCell,
+          bottomRight: activeCell,
+        },
+        displayText: "A1",
+      }]),
       clipboardModel: {
         activeSheetId: "sheet-1",
         clipboard: {
@@ -79,7 +89,10 @@ describe("grid frame model", () => {
       visibleWindow: bodyPane.window,
     });
 
-    expect(model.cellPanes).toEqual([{ pane: bodyPane, cells: [] }]);
+    expect(model.cellPanes).toHaveLength(renderTransaction.cellPanes.length);
+    expect(model.cellPanes[0]?.pane).toEqual(bodyPane);
+    expect(model.cellPanes[0]?.cells).toHaveLength(1);
+    expect(model.cellPanes[0]?.cells[0]?.displayValue).toBe("A1");
     expect(model.tableRegions).toEqual([]);
     expect(model.overlayCommandGroups).toHaveLength(6);
     expect(model.overlayCommandGroups[1]?.length).toBeGreaterThan(0);
@@ -103,7 +116,7 @@ describe("grid frame model", () => {
 
     const model = createGridFrameModel({
       borderState: emptyBorderState,
-      cellPanes: [{ pane: bodyPane, cells: [] }],
+      cellModel: createCellModel(),
       clipboardModel: {
         activeSheetId: "sheet-1",
         clipboard: null,
@@ -136,6 +149,44 @@ describe("grid frame model", () => {
     expect(model.overlayCommandGroups[3]).toEqual([]);
   });
 });
+
+interface TestReadModel {
+  bounds: RectBounds;
+  displayText: string;
+}
+
+function createCellModel(readModels: TestReadModel[] = []): GridFrameCellModel<TestReadModel> {
+  return {
+    sourceProvider: {
+      createSource: (model, rect) => ({
+        bounds: model.bounds,
+        displayText: model.displayText,
+        explicitBackgroundColor: null,
+        font: "400 13px sans-serif",
+        fontSize: 13,
+        forcedBoldFont: "700 13px sans-serif",
+        hiddenFont: "400 13px sans-serif",
+        isActive: false,
+        isEditing: false,
+        isSelected: false,
+        lineHeight: 20,
+        rect,
+        strikethrough: false,
+        textAlign: "left",
+        textClipRect: {
+          left: rect.left,
+          width: rect.width,
+        },
+        textColorOverride: null,
+        underline: false,
+        verticalAlign: "middle",
+        wrapStyle: "overflow",
+      }),
+      getReadModels: () => readModels,
+    },
+    tables: [],
+  };
+}
 
 function createLayout() {
   return buildGridLayoutMetrics({

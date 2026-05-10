@@ -28,6 +28,10 @@ import {
   createSelectionOverlayCommands,
   type SelectionOverlaySpillAnchor,
 } from "./selection-overlay";
+import {
+  buildCanvasCellModelsForWindow,
+  type CanvasCellSourceProvider,
+} from "./sheet-canvas-cell-model";
 import type { CanvasTableRegion } from "./sheet-canvas-types";
 import {
   TABLE_RESIZE_HANDLE_BORDER,
@@ -40,7 +44,10 @@ import {
   getTableResizeFrameBounds,
   type TableResizePreview,
 } from "./table-resize-overlay";
-import type { GridRenderTransaction } from "./transaction";
+import type {
+  CellRenderPane,
+  GridRenderTransaction,
+} from "./transaction";
 import type { GridViewportCellPanePaintModel } from "./grid-viewport-canvas";
 
 export interface GridFrameClipboardModel {
@@ -69,6 +76,12 @@ export interface GridFrameTableResizeModel {
   tables: readonly SpreadsheetTable[];
 }
 
+export interface GridFrameCellModel<TReadModel extends { bounds: RectBounds }> {
+  includeBounds?: (bounds: RectBounds, pane: CellRenderPane) => boolean;
+  sourceProvider: CanvasCellSourceProvider<TReadModel>;
+  tables?: readonly SpreadsheetTable[];
+}
+
 export interface GridFrameModel {
   cellPanes: readonly GridViewportCellPanePaintModel[];
   headerSelection: HeaderSelectionState;
@@ -79,9 +92,9 @@ export interface GridFrameModel {
   visibleWindow: GridWindow;
 }
 
-export interface GridFrameModelInput {
+export interface GridFrameModelInput<TReadModel extends { bounds: RectBounds }> {
   borderState: BorderOverlayState;
-  cellPanes: readonly GridViewportCellPanePaintModel[];
+  cellModel: GridFrameCellModel<TReadModel>;
   clipboardModel: GridFrameClipboardModel;
   fillModel: GridFrameFillModel;
   headerSelection: HeaderSelectionState;
@@ -95,9 +108,9 @@ export interface GridFrameModelInput {
   visibleWindow: GridWindow;
 }
 
-export function createGridFrameModel({
+export function createGridFrameModel<TReadModel extends { bounds: RectBounds }>({
   borderState,
-  cellPanes,
+  cellModel,
   clipboardModel,
   fillModel,
   headerSelection,
@@ -109,7 +122,12 @@ export function createGridFrameModel({
   tableResizeModel,
   tableResizePreview = null,
   visibleWindow,
-}: GridFrameModelInput): GridFrameModel {
+}: GridFrameModelInput<TReadModel>): GridFrameModel {
+  const cellPanes = buildGridFrameCellPanes({
+    cellModel,
+    layout,
+    renderTransaction,
+  });
   const referenceCommands = createReferenceHighlightOverlayCommands({
     ...refHighlightModel,
     layout,
@@ -168,6 +186,29 @@ export function createGridFrameModel({
     tableRegions,
     visibleWindow,
   };
+}
+
+function buildGridFrameCellPanes<TReadModel extends { bounds: RectBounds }>({
+  cellModel,
+  layout,
+  renderTransaction,
+}: {
+  cellModel: GridFrameCellModel<TReadModel>;
+  layout: GridLayoutMetrics;
+  renderTransaction: GridRenderTransaction;
+}): GridViewportCellPanePaintModel[] {
+  return renderTransaction.cellPanes.map((pane) => ({
+    pane,
+    cells: buildCanvasCellModelsForWindow<TReadModel>({
+      ...cellModel.sourceProvider,
+      includeBounds: cellModel.includeBounds
+        ? (bounds) => cellModel.includeBounds?.(bounds, pane) ?? true
+        : undefined,
+      layout,
+      tables: cellModel.tables,
+      window: pane.window,
+    }),
+  }));
 }
 
 function getTableResizePreviewBounds(

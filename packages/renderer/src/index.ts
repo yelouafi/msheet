@@ -50,6 +50,7 @@ export {
 } from "./grid-hit-testing";
 export {
   createGridFrameModel,
+  type GridFrameCellModel,
   type GridFrameClipboardModel,
   type GridFrameFillModel,
   type GridFrameModel,

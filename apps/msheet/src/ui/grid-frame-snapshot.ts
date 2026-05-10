@@ -1,5 +1,4 @@
 import {
-  buildCanvasCellModelsForWindow,
   createGridFrameModel,
   parseBorderOverlayState,
   type BorderOverlayKeys,
@@ -13,7 +12,6 @@ import {
 } from "@msheet/renderer";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import type {
-  CellRenderPane,
   GridRenderTransaction,
 } from "./spreadsheet-ui-renderer";
 import type {
@@ -96,20 +94,13 @@ export function createGridFrameSnapshot({
     source.displaySettings,
     source.cellReader,
   );
-  const cellPanes = renderTransaction.cellPanes.map((pane) => ({
-    pane,
-    cells: buildCanvasCellModelsForWindow<CellReadModel>({
-      ...cellSourceProvider,
-      includeBounds: (bounds) => isBoundsInPane(bounds, pane, freeze),
-      layout,
-      tables: source.tables,
-      window: pane.window,
-    }),
-  }));
-
   return createGridFrameModel({
     borderState: parseBorderOverlayState(source.borderOverlayKeys),
-    cellPanes,
+    cellModel: {
+      includeBounds: (bounds, pane) => isBoundsInPane(bounds, pane, freeze),
+      sourceProvider: cellSourceProvider,
+      tables: source.tables,
+    },
     headerSelection: source.headerSelection,
     layout,
     clipboardModel: source.clipboardModel,
@@ -126,7 +117,7 @@ export function createGridFrameSnapshot({
 
 function isBoundsInPane(
   bounds: RectBounds,
-  pane: CellRenderPane,
+  pane: { frozenColumns: boolean; frozenRows: boolean },
   freeze: FreezePaneMetrics,
 ): boolean {
   const inFrozenRows = bounds.topLeft.row < freeze.frozenRows;
