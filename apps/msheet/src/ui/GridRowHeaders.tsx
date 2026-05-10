@@ -6,6 +6,7 @@ import { getPaneAdjustedAxisPosition } from "./freeze-pane-layout";
 import { HEADER_THIN_STROKE_WIDTH } from "./header-canvas-paint";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import type { GridViewportState } from "./layout/grid-viewport-state";
+import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
 import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
 import { getVisibleIndexes } from "./grid-visible-indexes";
 
@@ -16,6 +17,7 @@ type RowContextMenuHandler = (row: number, event: ReactMouseEvent<HTMLDivElement
 interface GridRowHeadersProps {
   freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
+  renderTransaction: GridRenderTransaction;
   viewport: GridViewportState;
   visibleWindow: GridWindow;
   onRowResizeStart: RowResizeStartHandler;
@@ -27,6 +29,7 @@ interface GridRowHeadersProps {
 export const GridRowHeaders = memo(function GridRowHeaders({
   freeze,
   layout,
+  renderTransaction,
   viewport,
   visibleWindow,
   onRowResizeStart,
@@ -45,6 +48,7 @@ export const GridRowHeaders = memo(function GridRowHeaders({
       <RowHeaderColumn
         freeze={freeze}
         layout={layout}
+        renderTransaction={renderTransaction}
         viewport={viewport}
         visibleWindow={visibleWindow}
         onResizeStart={onRowResizeStart}
@@ -59,6 +63,7 @@ export const GridRowHeaders = memo(function GridRowHeaders({
 const RowHeaderColumn = memo(function RowHeaderColumn({
   freeze,
   layout,
+  renderTransaction,
   viewport,
   visibleWindow,
   onResizeStart,
@@ -68,6 +73,7 @@ const RowHeaderColumn = memo(function RowHeaderColumn({
 }: {
   freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
+  renderTransaction: GridRenderTransaction;
   viewport: GridViewportState;
   visibleWindow: GridWindow;
   onResizeStart: RowResizeStartHandler;
@@ -98,7 +104,12 @@ const RowHeaderColumn = memo(function RowHeaderColumn({
         height: `${layout.height + freeze.height}px`,
       }}
     >
-      <RowHeaderCanvas freeze={freeze} layout={layout} viewport={viewport} visibleWindow={visibleWindow} />
+      <RowHeaderCanvas
+        layout={layout}
+        renderTransaction={renderTransaction}
+        viewport={viewport}
+        visibleWindow={visibleWindow}
+      />
       {rows.map((row) => {
         const top = layout.rowBoundaries[row] ?? 0;
         const bottom = layout.rowBoundaries[row + 1] ?? top;

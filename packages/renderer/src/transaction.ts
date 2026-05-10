@@ -1,0 +1,436 @@
+import {
+  getVisibleAxisWindow,
+  getVisibleGridWindow,
+  type AxisWindow,
+  type GridLayoutMetrics,
+  type GridWindow,
+  type LayoutOverscan,
+  type LayoutRect,
+  type LayoutViewport,
+} from "@msheet/grid-layout";
+
+export interface RenderViewport {
+  scrollLeft: number;
+  scrollTop: number;
+  width: number;
+  height: number;
+}
+
+export interface RenderSurfaceChrome {
+  rowHeaderWidth: number;
+  columnHeaderHeight: number;
+}
+
+export interface FreezePaneState {
+  frozenRows: number;
+  frozenColumns: number;
+}
+
+export interface FreezePaneMetrics extends FreezePaneState {
+  height: number;
+  width: number;
+}
+
+export type CellRenderPaneId = "corner" | "frozen-rows" | "frozen-columns" | "body";
+
+export interface CellRenderPane {
+  id: CellRenderPaneId;
+  frozenColumns: boolean;
+  frozenRows: boolean;
+  sheetViewport: LayoutViewport;
+  viewportRect: LayoutRect;
+  window: GridWindow;
+}
+
+export interface AxisRenderWindow {
+  start: number;
+  end: number;
+}
+
+export interface AxisHeaderRenderPane {
+  axis: "column" | "row";
+  frozen: boolean;
+  sheetOffset: number;
+  viewportRect: LayoutRect;
+  window: AxisRenderWindow;
+}
+
+export interface GridRenderTransaction {
+  cellPanes: CellRenderPane[];
+  columnHeaderPanes: AxisHeaderRenderPane[];
+  cornerHeaderRect: LayoutRect;
+  freeze: FreezePaneMetrics;
+  rowHeaderPanes: AxisHeaderRenderPane[];
+  sheetSurfaceRect: LayoutRect;
+  viewport: RenderViewport;
+}
+
+export interface GridRenderTransactionOptions {
+  chrome: RenderSurfaceChrome;
+  freeze?: Partial<FreezePaneState> | null;
+  layout: GridLayoutMetrics;
+  overscan?: LayoutOverscan;
+  viewport: RenderViewport;
+}
+
+const DEFAULT_OVERSCAN: LayoutOverscan = { x: 0, y: 0 };
+
+export function buildGridRenderTransaction({
+  chrome,
+  freeze: freezeState,
+  layout,
+  overscan = DEFAULT_OVERSCAN,
+  viewport,
+}: GridRenderTransactionOptions): GridRenderTransaction {
+  const freeze = getFreezePaneMetrics(layout, freezeState);
+  const sheetSurfaceRect = getSheetSurfaceRect(viewport, chrome);
+  const bodyWidth = Math.max(0, sheetSurfaceRect.width - freeze.width);
+  const bodyHeight = Math.max(0, sheetSurfaceRect.height - freeze.height);
+  const cellPanes: CellRenderPane[] = [];
+
+  pushPane(cellPanes, {
+    id: "body",
+    frozenColumns: false,
+    frozenRows: false,
+    layout,
+    overscan,
+    sheetViewport: {
+      left: viewport.scrollLeft + freeze.width,
+      top: viewport.scrollTop + freeze.height,
+      width: bodyWidth,
+      height: bodyHeight,
+    },
+    viewportRect: {
+      left: chrome.rowHeaderWidth + freeze.width,
+      top: chrome.columnHeaderHeight + freeze.height,
+      width: bodyWidth,
+      height: bodyHeight,
+    },
+  });
+
+  pushPane(cellPanes, {
+    id: "frozen-rows",
+    frozenColumns: false,
+    frozenRows: true,
+    layout,
+    overscan,
+    rowWindow: frozenAxisWindow(freeze.frozenRows),
+    sheetViewport: {
+      left: viewport.scrollLeft + freeze.width,
+      top: 0,
+      width: bodyWidth,
+      height: freeze.height,
+    },
+    viewportRect: {
+      left: chrome.rowHeaderWidth + freeze.width,
+      top: chrome.columnHeaderHeight,
+      width: bodyWidth,
+      height: freeze.height,
+    },
+  });
+
+  pushPane(cellPanes, {
+    id: "frozen-columns",
+    frozenColumns: true,
+    frozenRows: false,
+    colWindow: frozenAxisWindow(freeze.frozenColumns),
+    layout,
+    overscan,
+    sheetViewport: {
+      left: 0,
+      top: viewport.scrollTop + freeze.height,
+      width: freeze.width,
+      height: bodyHeight,
+    },
+    viewportRect: {
+      left: chrome.rowHeaderWidth,
+      top: chrome.columnHeaderHeight + freeze.height,
+      width: freeze.width,
+      height: bodyHeight,
+    },
+  });
+
+  pushPane(cellPanes, {
+    id: "corner",
+    frozenColumns: true,
+    frozenRows: true,
+    colWindow: frozenAxisWindow(freeze.frozenColumns),
+    layout,
+    overscan,
+    rowWindow: frozenAxisWindow(freeze.frozenRows),
+    sheetViewport: {
+      left: 0,
+      top: 0,
+      width: freeze.width,
+      height: freeze.height,
+    },
+    viewportRect: {
+      left: chrome.rowHeaderWidth,
+      top: chrome.columnHeaderHeight,
+      width: freeze.width,
+      height: freeze.height,
+    },
+  });
+
+  return {
+    cellPanes,
+    columnHeaderPanes: getColumnHeaderPanes({
+      bodyWidth,
+      chrome,
+      freeze,
+      layout,
+      overscan,
+      viewport,
+    }),
+    cornerHeaderRect: {
+      left: 0,
+      top: 0,
+      width: chrome.rowHeaderWidth,
+      height: chrome.columnHeaderHeight,
+    },
+    freeze,
+    rowHeaderPanes: getRowHeaderPanes({
+      bodyHeight,
+      chrome,
+      freeze,
+      layout,
+      overscan,
+      viewport,
+    }),
+    sheetSurfaceRect,
+    viewport: { ...viewport },
+  };
+}
+
+export function getFreezePaneMetrics(
+  layout: GridLayoutMetrics,
+  state: Partial<FreezePaneState> | null | undefined = null,
+): FreezePaneMetrics {
+  const frozenRows = normalizeFreezePaneCount(
+    state?.frozenRows ?? 0,
+    Math.max(0, layout.rowBoundaries.length - 1),
+  );
+  const frozenColumns = normalizeFreezePaneCount(
+    state?.frozenColumns ?? 0,
+    Math.max(0, layout.columnBoundaries.length - 1),
+  );
+
+  return {
+    frozenColumns,
+    frozenRows,
+    height: frozenRows > 0 ? layout.rowBoundaries[frozenRows] ?? 0 : 0,
+    width: frozenColumns > 0 ? layout.columnBoundaries[frozenColumns] ?? 0 : 0,
+  };
+}
+
+interface PaneOptions {
+  colWindow?: AxisWindow | null;
+  frozenColumns: boolean;
+  frozenRows: boolean;
+  id: CellRenderPaneId;
+  layout: GridLayoutMetrics;
+  overscan: LayoutOverscan;
+  rowWindow?: AxisWindow | null;
+  sheetViewport: LayoutViewport;
+  viewportRect: LayoutRect;
+}
+
+function pushPane(panes: CellRenderPane[], options: PaneOptions): void {
+  if (options.viewportRect.width <= 0 || options.viewportRect.height <= 0) return;
+  if (options.sheetViewport.width <= 0 || options.sheetViewport.height <= 0) return;
+
+  const window = resolveGridWindow(options);
+  if (!window) return;
+
+  panes.push({
+    id: options.id,
+    frozenColumns: options.frozenColumns,
+    frozenRows: options.frozenRows,
+    sheetViewport: options.sheetViewport,
+    viewportRect: options.viewportRect,
+    window,
+  });
+}
+
+function resolveGridWindow({
+  colWindow,
+  layout,
+  overscan,
+  rowWindow,
+  sheetViewport,
+}: PaneOptions): GridWindow | null {
+  const visibleWindow = getVisibleGridWindow(layout, sheetViewport, overscan);
+  const rows = rowWindow ?? (visibleWindow
+    ? { start: visibleWindow.rowStart, end: visibleWindow.rowEnd }
+    : null);
+  const cols = colWindow ?? (visibleWindow
+    ? { start: visibleWindow.colStart, end: visibleWindow.colEnd }
+    : null);
+
+  if (!rows || !cols) return null;
+
+  return {
+    colEnd: cols.end,
+    colStart: cols.start,
+    rowEnd: rows.end,
+    rowStart: rows.start,
+  };
+}
+
+function getColumnHeaderPanes({
+  bodyWidth,
+  chrome,
+  freeze,
+  layout,
+  overscan,
+  viewport,
+}: {
+  bodyWidth: number;
+  chrome: RenderSurfaceChrome;
+  freeze: FreezePaneMetrics;
+  layout: GridLayoutMetrics;
+  overscan: LayoutOverscan;
+  viewport: RenderViewport;
+}): AxisHeaderRenderPane[] {
+  const panes: AxisHeaderRenderPane[] = [];
+
+  pushAxisPane(panes, {
+    axis: "column",
+    boundaries: layout.columnBoundaries,
+    frozen: false,
+    overscan: overscan.x,
+    sheetOffset: viewport.scrollLeft + freeze.width,
+    size: bodyWidth,
+    viewportRect: {
+      left: chrome.rowHeaderWidth + freeze.width,
+      top: 0,
+      width: bodyWidth,
+      height: chrome.columnHeaderHeight,
+    },
+  });
+
+  pushAxisPane(panes, {
+    axis: "column",
+    boundaries: layout.columnBoundaries,
+    frozen: true,
+    fixedWindow: frozenAxisWindow(freeze.frozenColumns),
+    overscan: overscan.x,
+    sheetOffset: 0,
+    size: freeze.width,
+    viewportRect: {
+      left: chrome.rowHeaderWidth,
+      top: 0,
+      width: freeze.width,
+      height: chrome.columnHeaderHeight,
+    },
+  });
+
+  return panes;
+}
+
+function getRowHeaderPanes({
+  bodyHeight,
+  chrome,
+  freeze,
+  layout,
+  overscan,
+  viewport,
+}: {
+  bodyHeight: number;
+  chrome: RenderSurfaceChrome;
+  freeze: FreezePaneMetrics;
+  layout: GridLayoutMetrics;
+  overscan: LayoutOverscan;
+  viewport: RenderViewport;
+}): AxisHeaderRenderPane[] {
+  const panes: AxisHeaderRenderPane[] = [];
+
+  pushAxisPane(panes, {
+    axis: "row",
+    boundaries: layout.rowBoundaries,
+    frozen: false,
+    overscan: overscan.y,
+    sheetOffset: viewport.scrollTop + freeze.height,
+    size: bodyHeight,
+    viewportRect: {
+      left: 0,
+      top: chrome.columnHeaderHeight + freeze.height,
+      width: chrome.rowHeaderWidth,
+      height: bodyHeight,
+    },
+  });
+
+  pushAxisPane(panes, {
+    axis: "row",
+    boundaries: layout.rowBoundaries,
+    fixedWindow: frozenAxisWindow(freeze.frozenRows),
+    frozen: true,
+    overscan: overscan.y,
+    sheetOffset: 0,
+    size: freeze.height,
+    viewportRect: {
+      left: 0,
+      top: chrome.columnHeaderHeight,
+      width: chrome.rowHeaderWidth,
+      height: freeze.height,
+    },
+  });
+
+  return panes;
+}
+
+interface AxisPaneOptions {
+  axis: "column" | "row";
+  boundaries: number[];
+  fixedWindow?: AxisWindow | null;
+  frozen: boolean;
+  overscan: number;
+  sheetOffset: number;
+  size: number;
+  viewportRect: LayoutRect;
+}
+
+function pushAxisPane(panes: AxisHeaderRenderPane[], options: AxisPaneOptions): void {
+  if (options.viewportRect.width <= 0 || options.viewportRect.height <= 0 || options.size <= 0) return;
+
+  const window = options.fixedWindow ?? getVisibleAxisWindow(
+    options.boundaries,
+    options.sheetOffset,
+    options.size,
+    options.overscan,
+  );
+  if (!window) return;
+
+  panes.push({
+    axis: options.axis,
+    frozen: options.frozen,
+    sheetOffset: options.sheetOffset,
+    viewportRect: options.viewportRect,
+    window: {
+      end: window.end,
+      start: window.start,
+    },
+  });
+}
+
+function getSheetSurfaceRect(
+  viewport: RenderViewport,
+  chrome: RenderSurfaceChrome,
+): LayoutRect {
+  return {
+    left: chrome.rowHeaderWidth,
+    top: chrome.columnHeaderHeight,
+    width: Math.max(0, viewport.width - chrome.rowHeaderWidth),
+    height: Math.max(0, viewport.height - chrome.columnHeaderHeight),
+  };
+}
+
+function frozenAxisWindow(count: number): AxisWindow | null {
+  if (count <= 0) return null;
+  return { start: 0, end: count - 1 };
+}
+
+function normalizeFreezePaneCount(count: number, boundaryCount: number): number {
+  if (!Number.isFinite(count)) return 0;
+  return Math.max(0, Math.min(Math.floor(count), Math.max(0, boundaryCount - 1)));
+}

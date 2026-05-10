@@ -14,6 +14,7 @@ import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import type { GridViewportState } from "./layout/grid-viewport-state";
 import type { TableResizePreview } from "./table-resize-overlay-model";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
+import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
 import type {
   AutofillPlan,
   CellDisplayResolver,
@@ -30,6 +31,7 @@ interface GridSurfaceProps {
   hiddenRowsKey: string;
   freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
+  renderTransaction: GridRenderTransaction;
   resolveMeasuredDisplay: CellDisplayResolver;
   rows: number;
   tableResizePreview: TableResizePreview | null;
@@ -58,6 +60,7 @@ export const GridSurface = memo(function GridSurface({
   hiddenRowsKey,
   freeze,
   layout,
+  renderTransaction,
   resolveMeasuredDisplay,
   rows,
   tableResizePreview,
@@ -92,8 +95,8 @@ export const GridSurface = memo(function GridSurface({
       <SheetCanvas
         layout={layout}
         freeze={freeze}
+        renderTransaction={renderTransaction}
         viewport={viewport}
-        visibleWindow={visibleWindow}
         fontVersion={fontVersion}
       />
       <FreezePaneDivider freeze={freeze} viewport={viewport} />

@@ -6,6 +6,7 @@ import { getPaneAdjustedAxisPosition } from "./freeze-pane-layout";
 import { HEADER_THIN_STROKE_WIDTH } from "./header-canvas-paint";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import type { GridViewportState } from "./layout/grid-viewport-state";
+import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
 import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
 import { getVisibleIndexes } from "./grid-visible-indexes";
 
@@ -16,6 +17,7 @@ type ColumnContextMenuHandler = (col: number, event: ReactMouseEvent<HTMLDivElem
 interface GridColumnHeadersProps {
   freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
+  renderTransaction: GridRenderTransaction;
   viewport: GridViewportState;
   visibleWindow: GridWindow;
   onColumnResizeStart: ColumnResizeStartHandler;
@@ -27,6 +29,7 @@ interface GridColumnHeadersProps {
 export const GridColumnHeaders = memo(function GridColumnHeaders({
   freeze,
   layout,
+  renderTransaction,
   viewport,
   visibleWindow,
   onColumnResizeStart,
@@ -47,6 +50,7 @@ export const GridColumnHeaders = memo(function GridColumnHeaders({
         <ColumnHeaderRow
           freeze={freeze}
           layout={layout}
+          renderTransaction={renderTransaction}
           viewport={viewport}
           visibleWindow={visibleWindow}
           onResizeStart={onColumnResizeStart}
@@ -62,6 +66,7 @@ export const GridColumnHeaders = memo(function GridColumnHeaders({
 const ColumnHeaderRow = memo(function ColumnHeaderRow({
   freeze,
   layout,
+  renderTransaction,
   viewport,
   visibleWindow,
   onResizeStart,
@@ -71,6 +76,7 @@ const ColumnHeaderRow = memo(function ColumnHeaderRow({
 }: {
   freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
+  renderTransaction: GridRenderTransaction;
   viewport: GridViewportState;
   visibleWindow: GridWindow;
   onResizeStart: ColumnResizeStartHandler;
@@ -100,7 +106,12 @@ const ColumnHeaderRow = memo(function ColumnHeaderRow({
         width: `${layout.width + freeze.width}px`,
       }}
     >
-      <ColumnHeaderCanvas freeze={freeze} layout={layout} viewport={viewport} visibleWindow={visibleWindow} />
+      <ColumnHeaderCanvas
+        layout={layout}
+        renderTransaction={renderTransaction}
+        viewport={viewport}
+        visibleWindow={visibleWindow}
+      />
       {columns.map((col) => {
         const left = layout.columnBoundaries[col] ?? 0;
         const right = layout.columnBoundaries[col + 1] ?? left;

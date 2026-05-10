@@ -103,6 +103,15 @@ const sourceRules = [
     forbiddenText: browserGlobalPatterns,
   },
   {
+    name: "@msheet/renderer",
+    root: "packages/renderer/src",
+    forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/renderer", [
+      "@msheet/core",
+      "@msheet/grid-layout",
+    ]),
+    forbiddenText: browserGlobalPatterns,
+  },
+  {
     name: "@msheet/workbook",
     root: "packages/workbook/src",
     forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/workbook", [
@@ -178,6 +187,15 @@ const manifestRules = [
     manifest: "packages/grid-layout/package.json",
     forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/grid-layout", [
       "@msheet/core",
+    ]),
+    allowedExports: [".", "./package.json"],
+  },
+  {
+    name: "@msheet/renderer",
+    manifest: "packages/renderer/package.json",
+    forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/renderer", [
+      "@msheet/core",
+      "@msheet/grid-layout",
     ]),
     allowedExports: [".", "./package.json"],
   },
@@ -269,6 +287,10 @@ const importSurfaceRules = [
   {
     packageName: "@msheet/interaction",
     allowedSpecifiers: ["@msheet/interaction"],
+  },
+  {
+    packageName: "@msheet/renderer",
+    allowedSpecifiers: ["@msheet/renderer"],
   },
 ];
 

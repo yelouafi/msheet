@@ -5,6 +5,7 @@ import type {
   GridWindow,
 } from "./spreadsheet-ui-layout";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
+import type { CellRenderPane, GridRenderTransaction } from "./spreadsheet-ui-renderer";
 import { buildCanvasCells } from "./sheet-canvas-cell-model";
 import {
   paintSheetCanvas,
@@ -17,21 +18,21 @@ import type { RectBounds } from "./spreadsheet-ui-session";
 interface SheetCanvasProps {
   layout: GridLayoutMetrics;
   freeze: FreezePaneMetrics;
+  renderTransaction: GridRenderTransaction;
   viewport: {
     scrollLeft: number;
     scrollTop: number;
     width: number;
     height: number;
   };
-  visibleWindow: GridWindow;
   fontVersion: number;
 }
 
 export const SheetCanvas = memo(function SheetCanvas({
   layout,
   freeze,
+  renderTransaction,
   viewport,
-  visibleWindow,
   fontVersion,
 }: SheetCanvasProps) {
   const paintCaches = useMemo<SheetCanvasPaintCaches>(() => ({
@@ -46,35 +47,23 @@ export const SheetCanvas = memo(function SheetCanvas({
     tables,
   } = useSheetCanvasStoreBridge();
 
-  const surfaceWidth = Math.max(0, viewport.width - ROW_HEADER_WIDTH);
-  const surfaceHeight = Math.max(0, viewport.height - COL_HEADER_HEIGHT);
   const tableRegions = useMemo(
     () => getCanvasTableRegions(tables, activeCell),
     [activeCell, tables],
   );
 
   const panes = useMemo(
-    () => getSheetCanvasPanes({
+    () => getSheetCanvasPanesFromTransaction({
       freeze,
-      surfaceHeight,
-      surfaceWidth,
+      renderTransaction,
       viewport,
-      visibleWindow,
     }),
     [
       freeze.frozenColumns,
       freeze.frozenRows,
-      freeze.height,
-      freeze.width,
-      surfaceHeight,
-      surfaceWidth,
+      renderTransaction,
       viewport.scrollLeft,
       viewport.scrollTop,
-      visibleWindow,
-      visibleWindow.colEnd,
-      visibleWindow.colStart,
-      visibleWindow.rowEnd,
-      visibleWindow.rowStart,
     ],
   );
 
@@ -233,109 +222,58 @@ const SheetCanvasPane = memo(function SheetCanvasPane({
   );
 });
 
-function getSheetCanvasPanes({
+function getSheetCanvasPanesFromTransaction({
   freeze,
-  surfaceHeight,
-  surfaceWidth,
+  renderTransaction,
   viewport,
-  visibleWindow,
 }: {
   freeze: FreezePaneMetrics;
-  surfaceHeight: number;
-  surfaceWidth: number;
+  renderTransaction: GridRenderTransaction;
   viewport: Pick<SheetCanvasProps["viewport"], "scrollLeft" | "scrollTop">;
-  visibleWindow: GridWindow;
 }): SheetCanvasPaneConfig[] {
-  const bodyWidth = Math.max(0, surfaceWidth - freeze.width);
-  const bodyHeight = Math.max(0, surfaceHeight - freeze.height);
-  const panes: SheetCanvasPaneConfig[] = [];
+  return renderTransaction.cellPanes.map((pane) => getSheetCanvasPane(pane, viewport, freeze));
+}
 
-  if (bodyWidth > 0 && bodyHeight > 0) {
-    panes.push({
-      key: "body",
-      height: bodyHeight,
-      includeBounds: (bounds) =>
-        bounds.topLeft.row >= freeze.frozenRows && bounds.topLeft.col >= freeze.frozenColumns,
-      scrollLeft: viewport.scrollLeft + freeze.width,
-      scrollTop: viewport.scrollTop + freeze.height,
-      screenLeft: viewport.scrollLeft + freeze.width,
-      screenTop: viewport.scrollTop + freeze.height,
-      visibleWindow,
-      width: bodyWidth,
-      zIndex: 1,
-    });
-  }
+function getSheetCanvasPane(
+  pane: CellRenderPane,
+  viewport: Pick<SheetCanvasProps["viewport"], "scrollLeft" | "scrollTop">,
+  freeze: FreezePaneMetrics,
+): SheetCanvasPaneConfig {
+  const stickyX = pane.frozenColumns;
+  const stickyY = pane.frozenRows;
 
-  if (freeze.frozenRows > 0 && freeze.height > 0 && bodyWidth > 0) {
-    panes.push({
-      key: "top",
-      height: freeze.height,
-      includeBounds: (bounds) =>
-        bounds.topLeft.row < freeze.frozenRows && bounds.topLeft.col >= freeze.frozenColumns,
-      scrollLeft: viewport.scrollLeft + freeze.width,
-      scrollTop: 0,
-      screenLeft: viewport.scrollLeft + freeze.width,
-      screenTop: viewport.scrollTop,
-      stickyTopOffset: viewport.scrollTop,
-      stickyY: true,
-      visibleWindow: {
-        rowStart: 0,
-        rowEnd: freeze.frozenRows - 1,
-        colStart: visibleWindow.colStart,
-        colEnd: visibleWindow.colEnd,
-      },
-      width: bodyWidth,
-      zIndex: 2,
-    });
-  }
+  return {
+    key: pane.id,
+    height: pane.viewportRect.height,
+    includeBounds: (bounds) =>
+      isBoundsInPane(bounds, pane, freeze),
+    scrollLeft: pane.sheetViewport.left,
+    scrollTop: pane.sheetViewport.top,
+    screenLeft: pane.viewportRect.left - ROW_HEADER_WIDTH + viewport.scrollLeft,
+    screenTop: pane.viewportRect.top - COL_HEADER_HEIGHT + viewport.scrollTop,
+    stickyLeftOffset: stickyX ? viewport.scrollLeft : undefined,
+    stickyTopOffset: stickyY ? viewport.scrollTop : undefined,
+    stickyX,
+    stickyY,
+    visibleWindow: pane.window,
+    width: pane.viewportRect.width,
+    zIndex: getPaneZIndex(pane),
+  };
+}
 
-  if (freeze.frozenColumns > 0 && freeze.width > 0 && bodyHeight > 0) {
-    panes.push({
-      key: "left",
-      height: bodyHeight,
-      includeBounds: (bounds) =>
-        bounds.topLeft.row >= freeze.frozenRows && bounds.topLeft.col < freeze.frozenColumns,
-      scrollLeft: 0,
-      scrollTop: viewport.scrollTop + freeze.height,
-      screenLeft: viewport.scrollLeft,
-      screenTop: viewport.scrollTop + freeze.height,
-      stickyLeftOffset: viewport.scrollLeft,
-      stickyX: true,
-      visibleWindow: {
-        rowStart: visibleWindow.rowStart,
-        rowEnd: visibleWindow.rowEnd,
-        colStart: 0,
-        colEnd: freeze.frozenColumns - 1,
-      },
-      width: freeze.width,
-      zIndex: 2,
-    });
-  }
+function isBoundsInPane(
+  bounds: RectBounds,
+  pane: CellRenderPane,
+  freeze: FreezePaneMetrics,
+): boolean {
+  const inFrozenRows = bounds.topLeft.row < freeze.frozenRows;
+  const inFrozenColumns = bounds.topLeft.col < freeze.frozenColumns;
 
-  if (freeze.frozenRows > 0 && freeze.frozenColumns > 0 && freeze.width > 0 && freeze.height > 0) {
-    panes.push({
-      key: "corner",
-      height: freeze.height,
-      includeBounds: (bounds) =>
-        bounds.topLeft.row < freeze.frozenRows && bounds.topLeft.col < freeze.frozenColumns,
-      scrollLeft: 0,
-      scrollTop: 0,
-      screenLeft: viewport.scrollLeft,
-      screenTop: viewport.scrollTop,
-      stickyLeftOffset: viewport.scrollLeft,
-      stickyTopOffset: viewport.scrollTop,
-      stickyX: true,
-      stickyY: true,
-      visibleWindow: {
-        rowStart: 0,
-        rowEnd: freeze.frozenRows - 1,
-        colStart: 0,
-        colEnd: freeze.frozenColumns - 1,
-      },
-      width: freeze.width,
-      zIndex: 3,
-    });
-  }
+  return pane.frozenRows === inFrozenRows && pane.frozenColumns === inFrozenColumns;
+}
 
-  return panes;
+function getPaneZIndex(pane: CellRenderPane): number {
+  if (pane.id === "corner") return 3;
+  if (pane.frozenColumns || pane.frozenRows) return 2;
+  return 1;
 }

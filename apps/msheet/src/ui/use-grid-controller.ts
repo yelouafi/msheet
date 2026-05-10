@@ -83,6 +83,7 @@ export function useGridController() {
 
   const {
     viewport,
+    renderTransaction,
     visibleWindow,
     handleScroll: handleGridScroll,
     measureViewport,
@@ -180,6 +181,7 @@ export function useGridController() {
     headersProps: {
       layout,
       freeze,
+      renderTransaction,
       viewport,
       visibleWindow,
       onColumnResizeStart: handleColumnResizeStart,
@@ -191,6 +193,7 @@ export function useGridController() {
     rowHeadersProps: {
       layout,
       freeze,
+      renderTransaction,
       viewport,
       visibleWindow,
       onRowResizeStart: handleRowResizeStart,
@@ -207,6 +210,7 @@ export function useGridController() {
       hiddenRowsKey: activeSheetHiddenRowsKey,
       layout,
       freeze,
+      renderTransaction,
       resolveMeasuredDisplay,
       rows,
       tableResizePreview,

@@ -1,12 +1,8 @@
 import { useCallback, useLayoutEffect, useMemo, useState, type RefObject } from "react";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./grid-constants";
 import type { FreezePaneMetrics } from "../freeze-pane-layout";
-import {
-  getVisibleGridWindow,
-  type GridLayoutMetrics,
-  type GridWindow,
-  type LayoutOverscan,
-} from "../spreadsheet-ui-layout";
+import type { GridLayoutMetrics, GridWindow, LayoutOverscan } from "../spreadsheet-ui-layout";
+import { buildGridRenderTransaction, type GridRenderTransaction } from "../spreadsheet-ui-renderer";
 import type { GridViewportState } from "./grid-viewport-state";
 
 export const DEFAULT_GRID_OVERSCAN: LayoutOverscan = {
@@ -19,7 +15,7 @@ interface UseGridWindowOptions {
   layout: GridLayoutMetrics;
   rows: number;
   cols: number;
-  freeze?: Pick<FreezePaneMetrics, "height" | "width">;
+  freeze?: Pick<FreezePaneMetrics, "frozenColumns" | "frozenRows" | "height" | "width">;
   overscan?: LayoutOverscan;
 }
 
@@ -28,10 +24,11 @@ export function useGridWindow({
   layout,
   rows,
   cols,
-  freeze = { height: 0, width: 0 },
+  freeze = { frozenColumns: 0, frozenRows: 0, height: 0, width: 0 },
   overscan = DEFAULT_GRID_OVERSCAN,
 }: UseGridWindowOptions): {
   viewport: GridViewportState;
+  renderTransaction: GridRenderTransaction;
   visibleWindow: GridWindow;
   handleScroll: () => void;
   measureViewport: () => void;
@@ -78,27 +75,45 @@ export function useGridWindow({
     };
   }, [measureViewport]);
 
-  const effectiveViewport = useMemo(() => {
+  const resolvedViewport = useMemo(() => {
     const fallbackWidth = typeof window === "undefined" ? 0 : window.innerWidth;
     const fallbackHeight = typeof window === "undefined" ? 0 : window.innerHeight;
 
     return {
-      left: viewport.scrollLeft + freeze.width,
-      top: viewport.scrollTop + freeze.height,
-      width: Math.max(0, (viewport.width || fallbackWidth) - ROW_HEADER_WIDTH - freeze.width),
-      height: Math.max(0, (viewport.height || fallbackHeight) - COL_HEADER_HEIGHT - freeze.height),
+      ...viewport,
+      width: viewport.width || fallbackWidth,
+      height: viewport.height || fallbackHeight,
     };
-  }, [freeze.height, freeze.width, viewport]);
+  }, [viewport]);
+
+  const renderTransaction = useMemo(
+    () => buildGridRenderTransaction({
+      chrome: {
+        columnHeaderHeight: COL_HEADER_HEIGHT,
+        rowHeaderWidth: ROW_HEADER_WIDTH,
+      },
+      freeze,
+      layout,
+      overscan,
+      viewport: resolvedViewport,
+    }),
+    [
+      freeze.frozenColumns,
+      freeze.frozenRows,
+      layout,
+      overscan,
+      resolvedViewport,
+    ],
+  );
 
   const visibleWindow = useMemo(
-    () =>
-      getVisibleGridWindow(layout, effectiveViewport, overscan) ?? {
-        rowStart: 0,
-        rowEnd: Math.max(0, rows - 1),
-        colStart: 0,
-        colEnd: Math.max(0, cols - 1),
-      },
-    [cols, effectiveViewport, layout, overscan, rows],
+    () => getPrimaryVisibleWindow(renderTransaction) ?? {
+      rowStart: 0,
+      rowEnd: Math.max(0, rows - 1),
+      colStart: 0,
+      colEnd: Math.max(0, cols - 1),
+    },
+    [cols, renderTransaction, rows],
   );
 
   const handleScroll = useCallback(() => {
@@ -106,9 +121,14 @@ export function useGridWindow({
   }, [measureViewport]);
 
   return {
-    viewport,
+    viewport: resolvedViewport,
+    renderTransaction,
     visibleWindow,
     handleScroll,
     measureViewport,
   };
+}
+
+function getPrimaryVisibleWindow(transaction: GridRenderTransaction): GridWindow | null {
+  return transaction.cellPanes.find((pane) => pane.id === "body")?.window ?? null;
 }

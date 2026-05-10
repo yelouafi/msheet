@@ -1,8 +1,8 @@
 import { memo, useLayoutEffect, useRef } from "react";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
-import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import type { GridViewportState } from "./layout/grid-viewport-state";
 import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
+import type { AxisHeaderRenderPane, GridRenderTransaction } from "./spreadsheet-ui-renderer";
 import {
   HEADER_THIN_STROKE_WIDTH,
   paintColumnHeaderCanvas,
@@ -42,52 +42,21 @@ export const CornerHeaderCanvas = memo(function CornerHeaderCanvas() {
 });
 
 export const ColumnHeaderCanvas = memo(function ColumnHeaderCanvas({
-  freeze,
   layout,
+  renderTransaction,
   viewport,
   visibleWindow,
 }: {
-  freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
+  renderTransaction: GridRenderTransaction;
   viewport: GridViewportState;
   visibleWindow: GridWindow;
 }) {
   const selection = useHeaderCanvasSelection();
-  const surfaceWidth = Math.max(0, viewport.width - ROW_HEADER_WIDTH);
   const canvasHeight = COL_HEADER_HEIGHT + HEADER_THIN_STROKE_WIDTH;
-  const bodyWidth = Math.max(0, surfaceWidth - freeze.width);
-  const panes = [];
-
-  if (bodyWidth > 0) {
-    panes.push({
-      key: "body",
-      width: bodyWidth + HEADER_THIN_STROKE_WIDTH,
-      surfaceWidth: bodyWidth,
-      scrollLeft: viewport.scrollLeft + freeze.width,
-      screenLeft: viewport.scrollLeft + freeze.width,
-      visibleWindow: {
-        ...visibleWindow,
-        colStart: Math.max(visibleWindow.colStart, freeze.frozenColumns),
-      },
-    });
-  }
-
-  if (freeze.frozenColumns > 0 && freeze.width > 0) {
-    panes.push({
-      key: "frozen",
-      width: freeze.width + HEADER_THIN_STROKE_WIDTH,
-      surfaceWidth: freeze.width,
-      scrollLeft: 0,
-      screenLeft: viewport.scrollLeft,
-      stickyLeftOffset: viewport.scrollLeft,
-      stickyX: true,
-      visibleWindow: {
-        ...visibleWindow,
-        colStart: 0,
-        colEnd: freeze.frozenColumns - 1,
-      },
-    });
-  }
+  const panes = renderTransaction.columnHeaderPanes.map((pane) =>
+    getColumnHeaderCanvasPaneConfig(pane, viewport, visibleWindow)
+  );
 
   return (
     <>
@@ -112,52 +81,21 @@ export const ColumnHeaderCanvas = memo(function ColumnHeaderCanvas({
 });
 
 export const RowHeaderCanvas = memo(function RowHeaderCanvas({
-  freeze,
   layout,
+  renderTransaction,
   viewport,
   visibleWindow,
 }: {
-  freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
+  renderTransaction: GridRenderTransaction;
   viewport: GridViewportState;
   visibleWindow: GridWindow;
 }) {
   const selection = useHeaderCanvasSelection();
-  const surfaceHeight = Math.max(0, viewport.height - COL_HEADER_HEIGHT);
   const canvasWidth = ROW_HEADER_WIDTH + HEADER_THIN_STROKE_WIDTH;
-  const bodyHeight = Math.max(0, surfaceHeight - freeze.height);
-  const panes = [];
-
-  if (bodyHeight > 0) {
-    panes.push({
-      key: "body",
-      height: bodyHeight + HEADER_THIN_STROKE_WIDTH,
-      surfaceHeight: bodyHeight,
-      scrollTop: viewport.scrollTop + freeze.height,
-      screenTop: viewport.scrollTop + freeze.height,
-      visibleWindow: {
-        ...visibleWindow,
-        rowStart: Math.max(visibleWindow.rowStart, freeze.frozenRows),
-      },
-    });
-  }
-
-  if (freeze.frozenRows > 0 && freeze.height > 0) {
-    panes.push({
-      key: "frozen",
-      height: freeze.height + HEADER_THIN_STROKE_WIDTH,
-      surfaceHeight: freeze.height,
-      scrollTop: 0,
-      screenTop: viewport.scrollTop,
-      stickyTopOffset: viewport.scrollTop,
-      stickyY: true,
-      visibleWindow: {
-        ...visibleWindow,
-        rowStart: 0,
-        rowEnd: freeze.frozenRows - 1,
-      },
-    });
-  }
+  const panes = renderTransaction.rowHeaderPanes.map((pane) =>
+    getRowHeaderCanvasPaneConfig(pane, viewport, visibleWindow)
+  );
 
   return (
     <>
@@ -180,6 +118,70 @@ export const RowHeaderCanvas = memo(function RowHeaderCanvas({
     </>
   );
 });
+
+interface ColumnHeaderCanvasPaneConfig {
+  key: string;
+  screenLeft: number;
+  scrollLeft: number;
+  stickyLeftOffset?: number;
+  stickyX?: boolean;
+  surfaceWidth: number;
+  visibleWindow: GridWindow;
+  width: number;
+}
+
+function getColumnHeaderCanvasPaneConfig(
+  pane: AxisHeaderRenderPane,
+  viewport: Pick<GridViewportState, "scrollLeft">,
+  visibleWindow: GridWindow,
+): ColumnHeaderCanvasPaneConfig {
+  return {
+    key: pane.frozen ? "frozen" : "body",
+    screenLeft: pane.viewportRect.left - ROW_HEADER_WIDTH + viewport.scrollLeft,
+    scrollLeft: pane.sheetOffset,
+    stickyLeftOffset: pane.frozen ? viewport.scrollLeft : undefined,
+    stickyX: pane.frozen,
+    surfaceWidth: pane.viewportRect.width,
+    visibleWindow: {
+      ...visibleWindow,
+      colStart: pane.window.start,
+      colEnd: pane.window.end,
+    },
+    width: pane.viewportRect.width + HEADER_THIN_STROKE_WIDTH,
+  };
+}
+
+interface RowHeaderCanvasPaneConfig {
+  height: number;
+  key: string;
+  screenTop: number;
+  scrollTop: number;
+  stickyTopOffset?: number;
+  stickyY?: boolean;
+  surfaceHeight: number;
+  visibleWindow: GridWindow;
+}
+
+function getRowHeaderCanvasPaneConfig(
+  pane: AxisHeaderRenderPane,
+  viewport: Pick<GridViewportState, "scrollTop">,
+  visibleWindow: GridWindow,
+): RowHeaderCanvasPaneConfig {
+  return {
+    height: pane.viewportRect.height + HEADER_THIN_STROKE_WIDTH,
+    key: pane.frozen ? "frozen" : "body",
+    screenTop: pane.viewportRect.top - COL_HEADER_HEIGHT + viewport.scrollTop,
+    scrollTop: pane.sheetOffset,
+    stickyTopOffset: pane.frozen ? viewport.scrollTop : undefined,
+    stickyY: pane.frozen,
+    surfaceHeight: pane.viewportRect.height,
+    visibleWindow: {
+      ...visibleWindow,
+      rowStart: pane.window.start,
+      rowEnd: pane.window.end,
+    },
+  };
+}
 
 function ColumnHeaderCanvasPane({
   canvasHeight,
