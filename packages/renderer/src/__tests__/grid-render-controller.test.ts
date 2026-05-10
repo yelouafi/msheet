@@ -56,6 +56,53 @@ describe("grid render controller", () => {
       stickyX: false,
       stickyY: false,
     });
+    const borderState = controller.parseBorderOverlayState({
+      borderEdgesKey: "{}",
+      filteredRowsKey: "{}",
+      hiddenColumnsKey: "{}",
+      hiddenRowsKey: "{}",
+      mergesKey: "{}",
+    });
+    expect(controller.createBorderOverlayCommands({
+      layout,
+      renderTransaction,
+      state: borderState,
+    })).toEqual([]);
+    expect(controller.getCanvasCellWrapStyle(undefined)).toBe("overflow");
+    expect(controller.createCanvasCellModelSource({
+      bounds: {
+        bottomRight: { row: 0, col: 0 },
+        topLeft: { row: 0, col: 0 },
+      },
+      cell: undefined,
+      displayText: "A",
+      isActive: false,
+      isEditing: false,
+      isSelected: false,
+      rect: { height: 24, left: 0, top: 0, width: 100 },
+      textAlign: "left",
+      textClipRect: { left: 0, width: 100 },
+      textColorOverride: null,
+    })).toMatchObject({
+      displayText: "A",
+      wrapStyle: "overflow",
+    });
+    expect(controller.getCanvasOverflowTextClipRect({
+      bounds: {
+        bottomRight: { row: 0, col: 0 },
+        topLeft: { row: 0, col: 0 },
+      },
+      layout,
+      rect: { left: 0, width: 100 },
+      resolveCell: () => ({
+        backgroundColor: null,
+        displayText: "",
+        isBlank: true,
+        isMerged: false,
+      }),
+      textAlign: "left",
+      wrapStyle: "clip",
+    })).toEqual({ left: 0, width: 100 });
 
     const frameModel = controller.createInteractionFrame({
       fillModel: {
@@ -77,5 +124,48 @@ describe("grid render controller", () => {
 
     expect(frameModel.renderTransaction).toBe(renderTransaction);
     expect(frameModel.layout).toBe(layout);
+    expect(controller.createFrameModel({
+      borderState,
+      cellModel: {
+        sourceProvider: {
+          createSource: () => {
+            throw new Error("Unexpected cell source creation");
+          },
+          getReadModels: () => [],
+        },
+      },
+      clipboardModel: {
+        activeSheetId: "sheet-1",
+        clipboard: null,
+        clipboardMode: null,
+        showClipboardOverlay: false,
+      },
+      fillModel: {
+        editingCell: null,
+        selection: {
+          activeCell: { row: 0, col: 0 },
+          ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+        },
+        spillAnchor: null,
+      },
+      headerSelection: {
+        ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      },
+      layout,
+      refHighlightModel: {
+        activeSheetName: "Sheet1",
+        editingSheetName: "Sheet1",
+        formulaRefs: [],
+      },
+      renderTransaction,
+      tableModel: {
+        activeCell: { row: 0, col: 0 },
+        activeSheetId: "sheet-1",
+        editingCell: null,
+        tables: [],
+      },
+      visibleWindow: renderTransaction.cellPanes[0]!.window,
+    }).overlayCommandGroups).toHaveLength(6);
+    expect(typeof controller.paintGridViewportFrame).toBe("function");
   });
 });

@@ -1,6 +1,6 @@
 import { useMemo } from "react";
-import type { GridFrameTableModel } from "@msheet/renderer";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import type { GridFrameTableModel } from "./spreadsheet-ui-renderer";
 
 export function useGridTableModelStoreBridge(): GridFrameTableModel {
   const activeCell = useSpreadsheetStore((state) => state.selection.activeCell);

@@ -1,8 +1,5 @@
 import { useMemo } from "react";
-import {
-  createBorderOverlayCommands,
-  parseBorderOverlayState,
-} from "@msheet/renderer";
+import { gridRenderController } from "./grid-render-controller";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
 import { useBorderOverlayStoreBridge } from "./use-border-overlay-store-bridge";
@@ -13,12 +10,12 @@ export function useBorderOverlayModel(
 ) {
   const overlayKeys = useBorderOverlayStoreBridge();
   const overlayState = useMemo(
-    () => parseBorderOverlayState(overlayKeys),
+    () => gridRenderController.parseBorderOverlayState(overlayKeys),
     [overlayKeys],
   );
 
   return useMemo(
-    () => createBorderOverlayCommands({
+    () => gridRenderController.createBorderOverlayCommands({
       layout,
       renderTransaction,
       state: overlayState,

@@ -1,11 +1,8 @@
 import {
   type GridLayoutMetrics,
 } from "./spreadsheet-ui-layout";
-import {
-  createCanvasCellModelSource,
-  getCanvasCellWrapStyle,
-  type CanvasCellSourceProvider,
-} from "@msheet/renderer";
+import { gridRenderController } from "./grid-render-controller";
+import type { CanvasCellSourceProvider } from "./spreadsheet-ui-renderer";
 import {
   createCellDisplayResolver,
   EMPTY_CELL_DISPLAY,
@@ -51,7 +48,7 @@ export function createSheetCanvasCellSourceProvider(
         ? EMPTY_CELL_DISPLAY
         : resolveDisplay(cell);
 
-      return createCanvasCellModelSource({
+      return gridRenderController.createCanvasCellModelSource({
         bounds,
         cell,
         displayText: display.text,
@@ -65,7 +62,7 @@ export function createSheetCanvasCellSourceProvider(
           bounds,
           rect,
           cell,
-          getCanvasCellWrapStyle(cell),
+          gridRenderController.getCanvasCellWrapStyle(cell),
           resolveDisplay,
           resolveCellReadModel,
         ),

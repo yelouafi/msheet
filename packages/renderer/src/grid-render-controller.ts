@@ -1,8 +1,16 @@
 import {
+  createBorderOverlayCommands,
+  parseBorderOverlayState,
+} from "./border-overlay";
+import {
   getGridOverlayViewportRect,
   getSheetPointFromGridPoint,
 } from "./grid-hit-testing";
+import { createGridFrameModel } from "./grid-frame-model";
 import { createGridInteractionFrameModel } from "./grid-interaction-hit-testing";
+import {
+  paintGridViewportFrame,
+} from "./grid-viewport-canvas";
 import {
   createSheetOverlayButtonModel,
   createSheetOverlayDropdownModel,
@@ -11,6 +19,11 @@ import {
   getOverlayPaneStickyAxes,
 } from "./overlay-commands";
 import {
+  createCanvasCellModelSource,
+} from "./sheet-canvas-cell-model";
+import { getCanvasCellWrapStyle } from "./sheet-canvas-cell-style";
+import { getCanvasOverflowTextClipRect } from "./sheet-canvas-overflow-clip";
+import {
   buildGridRenderTransaction,
   getSheetOverlayRenderGeometry,
   getSheetPointFromSurfacePoint,
@@ -18,6 +31,9 @@ import {
 
 export interface GridRenderController {
   buildRenderTransaction: typeof buildGridRenderTransaction;
+  createBorderOverlayCommands: typeof createBorderOverlayCommands;
+  createCanvasCellModelSource: typeof createCanvasCellModelSource;
+  createFrameModel: typeof createGridFrameModel;
   createInteractionFrame: typeof createGridInteractionFrameModel;
   createSheetOverlayButtonModel: typeof createSheetOverlayButtonModel;
   createSheetOverlayDropdownModel: typeof createSheetOverlayDropdownModel;
@@ -25,14 +41,21 @@ export interface GridRenderController {
   getOverlayPaneLocalPosition: typeof getOverlayPaneLocalPosition;
   getOverlayPaneLocalRect: typeof getOverlayPaneLocalRect;
   getOverlayPaneStickyAxes: typeof getOverlayPaneStickyAxes;
+  getCanvasCellWrapStyle: typeof getCanvasCellWrapStyle;
+  getCanvasOverflowTextClipRect: typeof getCanvasOverflowTextClipRect;
   getSheetOverlayRenderGeometry: typeof getSheetOverlayRenderGeometry;
   getSheetPointFromGridPoint: typeof getSheetPointFromGridPoint;
   getSheetPointFromSurfacePoint: typeof getSheetPointFromSurfacePoint;
+  paintGridViewportFrame: typeof paintGridViewportFrame;
+  parseBorderOverlayState: typeof parseBorderOverlayState;
 }
 
 export function createGridRenderController(): GridRenderController {
   return {
     buildRenderTransaction: buildGridRenderTransaction,
+    createBorderOverlayCommands,
+    createCanvasCellModelSource,
+    createFrameModel: createGridFrameModel,
     createInteractionFrame: createGridInteractionFrameModel,
     createSheetOverlayButtonModel,
     createSheetOverlayDropdownModel,
@@ -40,8 +63,12 @@ export function createGridRenderController(): GridRenderController {
     getOverlayPaneLocalPosition,
     getOverlayPaneLocalRect,
     getOverlayPaneStickyAxes,
+    getCanvasCellWrapStyle,
+    getCanvasOverflowTextClipRect,
     getSheetOverlayRenderGeometry,
     getSheetPointFromGridPoint,
     getSheetPointFromSurfacePoint,
+    paintGridViewportFrame,
+    parseBorderOverlayState,
   };
 }

@@ -1,8 +1,6 @@
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
-import {
-  getCanvasOverflowTextClipRect,
-  type CanvasOverflowClipCellModel,
-} from "@msheet/renderer";
+import { gridRenderController } from "./grid-render-controller";
+import type { CanvasOverflowClipCellModel } from "./spreadsheet-ui-renderer";
 import type {
   CellData,
   CellDisplayResolver,
@@ -60,7 +58,7 @@ export function getOverflowTextClipRect(
     };
   };
 
-  return getCanvasOverflowTextClipRect({
+  return gridRenderController.getCanvasOverflowTextClipRect({
     bounds,
     layout,
     rect,

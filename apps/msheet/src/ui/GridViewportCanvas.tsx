@@ -1,10 +1,8 @@
 import { memo, useLayoutEffect, useMemo, useRef } from "react";
-import {
-  paintGridViewportFrame,
-  type SheetCanvasPaintCaches,
-} from "@msheet/renderer";
+import { gridRenderController } from "./grid-render-controller";
 import type { GridViewportState } from "./layout/grid-viewport-state";
 import type { GridFrameSnapshot } from "./grid-frame-snapshot";
+import type { SheetCanvasPaintCaches } from "./spreadsheet-ui-renderer";
 
 interface GridViewportCanvasProps {
   frameSnapshot: GridFrameSnapshot;
@@ -27,7 +25,7 @@ export const GridViewportCanvas = memo(function GridViewportCanvas({
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    paintGridViewportFrame({
+    gridRenderController.paintGridViewportFrame({
       canvas,
       frameModel: frameSnapshot,
       paintCaches,

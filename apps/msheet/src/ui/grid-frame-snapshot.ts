@@ -1,6 +1,4 @@
 import {
-  createGridFrameModel,
-  parseBorderOverlayState,
   type BorderOverlayKeys,
   type GridFrameClipboardModel,
   type GridFrameFillModel,
@@ -9,11 +7,10 @@ import {
   type GridFrameTableModel,
   type HeaderSelectionState,
   type TableResizePreview,
-} from "@msheet/renderer";
-import type { FreezePaneMetrics } from "./freeze-pane-layout";
-import type {
-  GridRenderTransaction,
 } from "./spreadsheet-ui-renderer";
+import type { FreezePaneMetrics } from "./freeze-pane-layout";
+import { gridRenderController } from "./grid-render-controller";
+import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
 import type {
   GridLayoutMetrics,
   GridWindow,
@@ -88,8 +85,8 @@ export function createGridFrameSnapshot({
     source.displaySettings,
     source.cellReader,
   );
-  return createGridFrameModel({
-    borderState: parseBorderOverlayState(source.borderOverlayKeys),
+  return gridRenderController.createFrameModel({
+    borderState: gridRenderController.parseBorderOverlayState(source.borderOverlayKeys),
     cellModel: {
       includeBounds: (bounds, pane) => isBoundsInPane(bounds, pane, freeze),
       sourceProvider: cellSourceProvider,
