@@ -1,4 +1,8 @@
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
+import {
+  getCanvasOverflowTextClipRect,
+  type CanvasOverflowClipCellModel,
+} from "@msheet/renderer";
 import type {
   CellData,
   CellDisplayResolver,
@@ -43,54 +47,25 @@ export function getOverflowTextClipRect(
   left: number;
   width: number;
 } {
-  if (wrapStyle !== "overflow") {
-    return {
-      left: rect.left,
-      width: rect.width,
-    };
-  }
-
-  const textAlign = getCellTextAlign(cell);
-  const totalCols = Math.max(0, layout.columnBoundaries.length - 1);
-  let clipLeft = rect.left;
-  let clipRight = rect.left + rect.width;
-
-  const isBlocked = (col: number): boolean => {
-    if (col < 0 || col >= totalCols) return true;
-
-    const model = resolveCellReadModel(bounds.topLeft.row, col);
-    if (model.isMerged) return true;
-
+  const resolveCell = (row: number, col: number): CanvasOverflowClipCellModel => {
+    const model = resolveCellReadModel(row, col);
     const neighbor = model.cell;
-    if (getCellBackgroundColor(neighbor, model.isActive, model.isSelected) !== null) {
-      return true;
-    }
-    if (neighbor?.format?.dataBar) {
-      return true;
-    }
-    if (isCellDefinitelyBlankForDisplay(neighbor)) {
-      return false;
-    }
-
-    return resolveDisplay(neighbor).text !== "";
+    const isBlank = isCellDefinitelyBlankForDisplay(neighbor);
+    return {
+      backgroundColor: getCellBackgroundColor(neighbor, model.isActive, model.isSelected),
+      dataBar: neighbor?.format?.dataBar,
+      displayText: isBlank ? "" : resolveDisplay(neighbor).text,
+      isBlank,
+      isMerged: model.isMerged,
+    };
   };
 
-  if (textAlign !== "right") {
-    for (let col = bounds.bottomRight.col + 1; col < totalCols; col++) {
-      if (isBlocked(col)) break;
-      clipRight = layout.columnBoundaries[col + 1] ?? clipRight;
-    }
-  }
-
-  if (textAlign !== "left") {
-    for (let col = bounds.topLeft.col - 1; col >= 0; col--) {
-      if (isBlocked(col)) break;
-      clipLeft = layout.columnBoundaries[col] ?? clipLeft;
-    }
-  }
-
-  return {
-    left: clipLeft,
-    width: Math.max(rect.width, clipRight - clipLeft),
-  };
+  return getCanvasOverflowTextClipRect({
+    bounds,
+    layout,
+    rect,
+    resolveCell,
+    textAlign: getCellTextAlign(cell),
+    wrapStyle,
+  });
 }

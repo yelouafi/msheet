@@ -170,6 +170,11 @@ export {
   type SheetCanvasCellPaintCaches,
 } from "./sheet-canvas-cell-paint";
 export {
+  getCanvasOverflowTextClipRect,
+  type CanvasOverflowClipCellModel,
+  type CanvasOverflowTextClipRectInput,
+} from "./sheet-canvas-overflow-clip";
+export {
   buildCanvasCellModels,
   buildCanvasCellModelsForWindow,
   createCanvasCellModel,
