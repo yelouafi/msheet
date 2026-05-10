@@ -6,7 +6,7 @@ import {
   type GridFrameFillModel,
   type GridFrameModel,
   type GridFrameReferenceHighlightModel,
-  type GridFrameTableResizeModel,
+  type GridFrameTableModel,
   type HeaderSelectionState,
   type TableResizePreview,
 } from "@msheet/renderer";
@@ -20,13 +20,11 @@ import type {
 } from "./spreadsheet-ui-layout";
 import type {
   AutofillPlan,
-  CellCoord,
   CellReadContext,
   CellReadModel,
   CellReadOptions,
   RectBounds,
   SpreadsheetSettings,
-  SpreadsheetTable,
 } from "./spreadsheet-ui-session";
 import { createSheetCanvasCellSourceProvider } from "./sheet-canvas-cell-model";
 
@@ -53,7 +51,6 @@ export type GridFrameDisplaySettings = Pick<
 >;
 
 export interface GridFrameSourceSnapshot {
-  activeCell: CellCoord;
   borderOverlayKeys: BorderOverlayKeys;
   cellReader: GridFrameCellReader;
   clipboardModel: GridFrameClipboardModel;
@@ -62,8 +59,7 @@ export interface GridFrameSourceSnapshot {
   headerSelection: HeaderSelectionState;
   refHighlightModel: GridFrameReferenceHighlightModel;
   renderKey: string;
-  tableResizeModel: GridFrameTableResizeModel;
-  tables: readonly SpreadsheetTable[];
+  tableModel: GridFrameTableModel;
 }
 
 export type GridFrameSnapshot = GridFrameModel;
@@ -97,7 +93,7 @@ export function createGridFrameSnapshot({
     cellModel: {
       includeBounds: (bounds, pane) => isBoundsInPane(bounds, pane, freeze),
       sourceProvider: cellSourceProvider,
-      tables: source.tables,
+      tables: source.tableModel.tables,
     },
     headerSelection: source.headerSelection,
     layout,
@@ -106,11 +102,7 @@ export function createGridFrameSnapshot({
     previewBounds: fillPreview?.expanded ?? null,
     refHighlightModel: source.refHighlightModel,
     renderTransaction,
-    tableModel: {
-      activeCell: source.activeCell,
-      tables: source.tables,
-    },
-    tableResizeModel: source.tableResizeModel,
+    tableModel: source.tableModel,
     tableResizePreview,
     visibleWindow,
   });

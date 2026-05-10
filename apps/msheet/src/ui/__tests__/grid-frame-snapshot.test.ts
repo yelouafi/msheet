@@ -126,7 +126,6 @@ function createSource(
   const activeCell: CellCoord = { row: 0, col: 0 };
 
   return {
-    activeCell,
     borderOverlayKeys: {
       borderEdgesKey: "{}",
       filteredRowsKey: "{}",
@@ -160,13 +159,12 @@ function createSource(
       formulaRefs: [],
     },
     renderKey: "test-render",
-    tableResizeModel: {
+    tableModel: {
       activeCell,
       activeSheetId: "sheet-1",
       editingCell: null,
       tables: [],
     },
-    tables: [],
     ...overrides,
   };
 }

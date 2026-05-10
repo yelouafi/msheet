@@ -18,7 +18,7 @@ import { useFillHandleOverlayStoreBridge } from "./use-fill-handle-overlay-store
 import { useHeaderCanvasSelection } from "./use-header-canvas-store-bridge";
 import { useRefHighlightOverlayStoreBridge } from "./use-ref-highlight-overlay-store-bridge";
 import { useSheetCanvasStoreBridge } from "./use-sheet-canvas-store-bridge";
-import { useTableResizeOverlayStoreBridge } from "./use-table-resize-overlay-store-bridge";
+import { useGridTableModelStoreBridge } from "./use-grid-table-model-store-bridge";
 
 interface GridFrameSnapshotInput {
   fillPreview: AutofillPlan | null;
@@ -63,18 +63,16 @@ export function useGridFrameSnapshot({
 
 export function useGridFrameSourceSnapshot(): GridFrameSourceSnapshot {
   const {
-    activeCell,
     cellReader,
     displaySettings,
     renderKey,
-    tables,
   } = useSheetCanvasStoreBridge();
   const headerSelection = useHeaderCanvasSelection();
   const borderOverlayKeys = useBorderOverlayStoreBridge();
   const clipboardBridge = useClipboardOverlayStoreBridge();
   const fillBridge = useFillHandleOverlayStoreBridge();
   const refHighlightBridge = useRefHighlightOverlayStoreBridge();
-  const tableResizeBridge = useTableResizeOverlayStoreBridge();
+  const tableModel = useGridTableModelStoreBridge();
   const clipboardModel = useMemo(
     () => ({
       activeSheetId: clipboardBridge.activeSheetId,
@@ -118,24 +116,9 @@ export function useGridFrameSourceSnapshot(): GridFrameSourceSnapshot {
       refHighlightBridge.formulaRefs,
     ],
   );
-  const tableResizeModel = useMemo(
-    () => ({
-      activeCell: tableResizeBridge.activeCell,
-      activeSheetId: tableResizeBridge.activeSheetId,
-      editingCell: tableResizeBridge.editingCell,
-      tables: tableResizeBridge.tables,
-    }),
-    [
-      tableResizeBridge.activeCell,
-      tableResizeBridge.activeSheetId,
-      tableResizeBridge.editingCell,
-      tableResizeBridge.tables,
-    ],
-  );
 
   return useMemo(
     () => ({
-      activeCell,
       borderOverlayKeys,
       cellReader,
       clipboardModel,
@@ -144,11 +127,9 @@ export function useGridFrameSourceSnapshot(): GridFrameSourceSnapshot {
       headerSelection,
       refHighlightModel,
       renderKey,
-      tableResizeModel,
-      tables,
+      tableModel,
     }),
     [
-      activeCell,
       borderOverlayKeys,
       cellReader,
       clipboardModel,
@@ -157,8 +138,7 @@ export function useGridFrameSourceSnapshot(): GridFrameSourceSnapshot {
       headerSelection,
       refHighlightModel,
       renderKey,
-      tableResizeModel,
-      tables,
+      tableModel,
     ],
   );
 }

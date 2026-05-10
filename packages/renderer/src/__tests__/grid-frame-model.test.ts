@@ -85,13 +85,9 @@ describe("grid frame model", () => {
       renderTransaction,
       tableModel: {
         activeCell,
-        tables: [createTable()],
-      },
-      tableResizeModel: {
-        activeCell,
         activeSheetId: "sheet-1",
         editingCell: null,
-        tables: [],
+        tables: [createTable()],
       },
       visibleWindow: bodyPane.window,
     });
@@ -156,10 +152,6 @@ describe("grid frame model", () => {
       },
       renderTransaction,
       tableModel: {
-        activeCell,
-        tables: [],
-      },
-      tableResizeModel: {
         activeCell,
         activeSheetId: "sheet-1",
         editingCell: null,

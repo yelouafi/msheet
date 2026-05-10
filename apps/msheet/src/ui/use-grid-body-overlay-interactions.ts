@@ -14,7 +14,7 @@ import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
 import type { SpreadsheetTable } from "./spreadsheet-ui-session";
 import { useFillHandleOverlayStoreBridge } from "./use-fill-handle-overlay-store-bridge";
-import { useTableResizeOverlayStoreBridge } from "./use-table-resize-overlay-store-bridge";
+import { useGridTableModelStoreBridge } from "./use-grid-table-model-store-bridge";
 
 interface UseGridBodyOverlayInteractionsOptions {
   gridRef: RefObject<HTMLDivElement | null>;
@@ -41,7 +41,7 @@ export function useGridBodyOverlayInteractions({
   onBodyOverlayPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => void;
 } {
   const fillModel = useFillHandleOverlayStoreBridge();
-  const tableResizeModel = useTableResizeOverlayStoreBridge();
+  const tableModel = useGridTableModelStoreBridge();
   const [bodyOverlayCursor, setBodyOverlayCursor] = useState<string | null>(null);
 
   const getHit = useCallback((clientX: number, clientY: number): OverlayHit | null => {
@@ -56,11 +56,11 @@ export function useGridBodyOverlayInteractions({
       layout,
       point,
       renderTransaction,
-      tableResize: tableResizeModel.editingCell ? false : {
-        activeCell: tableResizeModel.activeCell,
-        activeSheetId: tableResizeModel.activeSheetId,
+      tableResize: tableModel.editingCell ? false : {
+        activeCell: tableModel.activeCell,
+        activeSheetId: tableModel.activeSheetId,
         preview: tableResizePreview,
-        tables: tableResizeModel.tables,
+        tables: tableModel.tables,
       },
     });
     return hit?.kind === "table-resize" || hit?.kind === "fill-handle" ? hit : null;
@@ -69,7 +69,7 @@ export function useGridBodyOverlayInteractions({
     gridRef,
     layout,
     renderTransaction,
-    tableResizeModel,
+    tableModel,
     tableResizePreview,
   ]);
 

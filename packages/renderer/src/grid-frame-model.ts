@@ -70,13 +70,6 @@ export interface GridFrameReferenceHighlightModel {
   formulaRefs: readonly ReferenceHighlight[];
 }
 
-export interface GridFrameTableResizeModel {
-  activeCell: CellCoord;
-  activeSheetId: string;
-  editingCell: CellCoord | null;
-  tables: readonly SpreadsheetTable[];
-}
-
 export interface GridFrameCellModel<TReadModel extends { bounds: RectBounds }> {
   includeBounds?: (bounds: RectBounds, pane: CellRenderPane) => boolean;
   sourceProvider: CanvasCellSourceProvider<TReadModel>;
@@ -85,6 +78,8 @@ export interface GridFrameCellModel<TReadModel extends { bounds: RectBounds }> {
 
 export interface GridFrameTableModel {
   activeCell: CellCoord;
+  activeSheetId: string;
+  editingCell: CellCoord | null;
   tables: readonly SpreadsheetTable[];
 }
 
@@ -109,7 +104,6 @@ export interface GridFrameModelInput<TReadModel extends { bounds: RectBounds }> 
   refHighlightModel: GridFrameReferenceHighlightModel;
   renderTransaction: GridRenderTransaction;
   tableModel: GridFrameTableModel;
-  tableResizeModel: GridFrameTableResizeModel;
   tableResizePreview?: TableResizePreview | null;
   visibleWindow: GridWindow;
 }
@@ -125,7 +119,6 @@ export function createGridFrameModel<TReadModel extends { bounds: RectBounds }>(
   refHighlightModel,
   renderTransaction,
   tableModel,
-  tableResizeModel,
   tableResizePreview = null,
   visibleWindow,
 }: GridFrameModelInput<TReadModel>): GridFrameModel {
@@ -160,7 +153,7 @@ export function createGridFrameModel<TReadModel extends { bounds: RectBounds }>(
         spillAnchor: fillModel.spillAnchor,
       });
   const tableResizeCommands = createBoundsFrameCommands({
-    bounds: getTableResizePreviewBounds(tableResizeModel, tableResizePreview),
+    bounds: getTableResizePreviewBounds(tableModel, tableResizePreview),
     color: TABLE_RESIZE_PREVIEW_COLOR,
     layout,
     lineStyle: "dashed",
@@ -170,7 +163,7 @@ export function createGridFrameModel<TReadModel extends { bounds: RectBounds }>(
   const tableResizeHandleCommands = createBoundsCornerHandleCommands({
     borderColor: TABLE_RESIZE_HANDLE_BORDER,
     borderWidth: 1,
-    bounds: getTableResizeHandleBounds(tableResizeModel, tableResizePreview),
+    bounds: getTableResizeHandleBounds(tableModel, tableResizePreview),
     fillColor: TABLE_RESIZE_HANDLE_FILL,
     layout,
     renderTransaction,
@@ -219,7 +212,7 @@ function buildGridFrameCellPanes<TReadModel extends { bounds: RectBounds }>({
 }
 
 function getTableResizePreviewBounds(
-  model: GridFrameTableResizeModel,
+  model: GridFrameTableModel,
   preview: TableResizePreview | null,
 ) {
   if (!preview || model.editingCell) return null;
@@ -231,7 +224,7 @@ function getTableResizePreviewBounds(
 }
 
 function getTableResizeHandleBounds(
-  model: GridFrameTableResizeModel,
+  model: GridFrameTableModel,
   preview: TableResizePreview | null,
 ) {
   if (model.editingCell) return null;
