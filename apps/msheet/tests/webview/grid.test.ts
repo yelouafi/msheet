@@ -10,6 +10,7 @@ import {
   waitForExpression,
   waitForGridLayoutReady,
 } from "./harness";
+import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "../../src/ui/layout/grid-constants";
 
 async function clickCellThroughGridPointerHandler(
   view: Bun.WebView,
@@ -67,6 +68,44 @@ async function clickCellThroughGridPointerHandler(
     });
     document.dispatchEvent(new PointerEvent('pointerup', { ...init, buttons: 0 }));
   })()`);
+}
+
+function borderCanvasHasPaintExpression(color?: string): string {
+  return `(() => {
+    const expected = ${JSON.stringify(color ?? "")};
+    const expectedRgb = expected
+      ? {
+          r: Number.parseInt(expected.slice(1, 3), 16),
+          g: Number.parseInt(expected.slice(3, 5), 16),
+          b: Number.parseInt(expected.slice(5, 7), 16),
+        }
+      : null;
+    return String(Array.from(document.querySelectorAll('[data-testid="border-overlay-canvas"]')).some((canvas) => {
+      if (!(canvas instanceof HTMLCanvasElement) || canvas.width <= 0 || canvas.height <= 0) {
+        return false;
+      }
+
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      if (!context) return false;
+
+      const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      for (let index = 0; index < data.length; index += 4) {
+        if (data[index + 3] === 0) continue;
+        if (
+          !expectedRgb
+          || (
+            data[index] === expectedRgb.r
+            && data[index + 1] === expectedRgb.g
+            && data[index + 2] === expectedRgb.b
+          )
+        ) {
+          return true;
+        }
+      }
+
+      return false;
+    }));
+  })()`;
 }
 
 test("selects horizontally scrolled cells while the conditional format panel is open", async () => {
@@ -170,7 +209,7 @@ test("keeps horizontally scrolled body borders behind sticky row headers", async
     );
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-border-edge-key="v:3:4"]'))`,
+      borderCanvasHasPaintExpression("#111827"),
       "true",
     );
     await waitForGridLayoutReady(view);
@@ -196,24 +235,27 @@ test("keeps horizontally scrolled body borders behind sticky row headers", async
     await waitForExpression(
       view,
       `(() => {
+        const grid = document.querySelector('[data-testid="grid-root"]');
         const rowHeader = document.querySelector('[data-testid="row-header-cell-4"]');
-        const borderOverlay = document.querySelector('[data-testid="border-overlay"]');
-        const edge = document.querySelector('[data-border-edge-key="v:3:4"]');
+        const borderCanvases = Array.from(document.querySelectorAll('[data-testid="border-overlay-canvas"]'));
         if (
+          !(grid instanceof HTMLElement) ||
           !(rowHeader instanceof HTMLElement)
-          || !(borderOverlay instanceof HTMLElement)
+          || borderCanvases.some((canvas) => !(canvas instanceof HTMLCanvasElement))
         ) {
           return 'missing';
         }
-        if (!(edge instanceof HTMLElement)) return 'true';
 
-        borderOverlay.style.pointerEvents = 'auto';
-        edge.style.pointerEvents = 'auto';
+        for (const canvas of borderCanvases) {
+          if (canvas instanceof HTMLCanvasElement) {
+            canvas.style.pointerEvents = 'auto';
+          }
+        }
 
+        const gridRect = grid.getBoundingClientRect();
         const rowHeaderRect = rowHeader.getBoundingClientRect();
-        const edgeRect = edge.getBoundingClientRect();
-        const clientX = Math.round(edgeRect.left + (edgeRect.width / 2));
-        const clientY = Math.round(edgeRect.top + (edgeRect.height / 2));
+        const clientX = Math.round(gridRect.left + ${ROW_HEADER_WIDTH + (DEFAULT_COL_WIDTH * 3)} - grid.scrollLeft);
+        const clientY = Math.round(rowHeaderRect.top + (rowHeaderRect.height / 2));
         const hit = document.elementFromPoint(clientX, clientY);
         const hitTestId = hit instanceof Element
           ? hit.closest('[data-testid]')?.getAttribute('data-testid') ?? ''
@@ -286,7 +328,7 @@ test("keeps scrolled body borders behind the sticky corner header", async () => 
     );
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-border-edge-key="v:3:4"]'))`,
+      borderCanvasHasPaintExpression("#111827"),
       "true",
     );
     await waitForGridLayoutReady(view);
@@ -318,24 +360,27 @@ test("keeps scrolled body borders behind the sticky corner header", async () => 
     await waitForExpression(
       view,
       `(() => {
+        const grid = document.querySelector('[data-testid="grid-root"]');
         const corner = document.querySelector('[data-testid="corner-header-hitbox"]');
-        const borderOverlay = document.querySelector('[data-testid="border-overlay"]');
-        const edge = document.querySelector('[data-border-edge-key="v:3:4"]');
+        const borderCanvases = Array.from(document.querySelectorAll('[data-testid="border-overlay-canvas"]'));
         if (
+          !(grid instanceof HTMLElement) ||
           !(corner instanceof HTMLElement)
-          || !(borderOverlay instanceof HTMLElement)
+          || borderCanvases.some((canvas) => !(canvas instanceof HTMLCanvasElement))
         ) {
           return 'missing';
         }
-        if (!(edge instanceof HTMLElement)) return 'true';
 
-        borderOverlay.style.pointerEvents = 'auto';
-        edge.style.pointerEvents = 'auto';
+        for (const canvas of borderCanvases) {
+          if (canvas instanceof HTMLCanvasElement) {
+            canvas.style.pointerEvents = 'auto';
+          }
+        }
 
+        const gridRect = grid.getBoundingClientRect();
         const cornerRect = corner.getBoundingClientRect();
-        const edgeRect = edge.getBoundingClientRect();
-        const clientX = Math.round(edgeRect.left + (edgeRect.width / 2));
-        const clientY = Math.round(edgeRect.top + (edgeRect.height / 2));
+        const clientX = Math.round(gridRect.left + ${ROW_HEADER_WIDTH + (DEFAULT_COL_WIDTH * 3)} - grid.scrollLeft);
+        const clientY = Math.round(gridRect.top + ${COL_HEADER_HEIGHT + (DEFAULT_ROW_HEIGHT * 4)} - grid.scrollTop);
         const hit = document.elementFromPoint(clientX, clientY);
         const hitTestId = hit instanceof Element
           ? hit.closest('[data-testid]')?.getAttribute('data-testid') ?? ''
@@ -346,7 +391,7 @@ test("keeps scrolled body borders behind the sticky corner header", async () => 
             && clientX <= cornerRect.right
             && clientY >= cornerRect.top
             && clientY <= cornerRect.bottom
-            && hitTestId !== 'border-overlay'
+            && hitTestId === 'corner-header-hitbox'
         );
       })()`,
       "true",
@@ -608,26 +653,41 @@ test("clips scrolled body borders at frozen pane boundaries", async () => {
       `(() => {
         const verticalDivider = document.querySelector('[data-testid="freeze-pane-vertical-divider"]');
         const horizontalDivider = document.querySelector('[data-testid="freeze-pane-horizontal-divider"]');
-        const horizontalEdge = document.querySelector('[data-border-edge-key="h:7:4"]');
-        const verticalEdge = document.querySelector('[data-border-edge-key="v:5:5"]');
+        const borderCanvases = Array.from(document.querySelectorAll('[data-testid="border-overlay-canvas"]'));
         if (
           !(verticalDivider instanceof HTMLElement)
           || !(horizontalDivider instanceof HTMLElement)
+          || borderCanvases.some((canvas) => !(canvas instanceof HTMLCanvasElement))
         ) {
           return 'missing';
         }
-        if (!(horizontalEdge instanceof HTMLElement) && !(verticalEdge instanceof HTMLElement)) {
-          return JSON.stringify({ horizontalClipped: true, verticalClipped: true });
+
+        const hasPaint = (canvas) => {
+          if (!(canvas instanceof HTMLCanvasElement) || canvas.width <= 0 || canvas.height <= 0) {
+            return false;
+          }
+          const context = canvas.getContext('2d', { willReadFrequently: true });
+          if (!context) return false;
+          const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
+          for (let index = 0; index < data.length; index += 4) {
+            if (data[index + 3] !== 0) return true;
+          }
+          return false;
+        };
+
+        const paintedRects = borderCanvases
+          .filter((canvas) => hasPaint(canvas))
+          .map((canvas) => canvas.getBoundingClientRect());
+        if (paintedRects.length === 0) {
+          return 'missing';
         }
 
         const verticalDividerRect = verticalDivider.getBoundingClientRect();
         const horizontalDividerRect = horizontalDivider.getBoundingClientRect();
-        const horizontalEdgeRect = horizontalEdge instanceof HTMLElement ? horizontalEdge.getBoundingClientRect() : null;
-        const verticalEdgeRect = verticalEdge instanceof HTMLElement ? verticalEdge.getBoundingClientRect() : null;
 
         return JSON.stringify({
-          horizontalClipped: !horizontalEdgeRect || horizontalEdgeRect.left >= verticalDividerRect.left - 1,
-          verticalClipped: !verticalEdgeRect || verticalEdgeRect.top >= horizontalDividerRect.top - 1,
+          horizontalClipped: paintedRects.every((rect) => rect.left >= verticalDividerRect.left - 1),
+          verticalClipped: paintedRects.every((rect) => rect.top >= horizontalDividerRect.top - 1),
         });
       })()`,
       JSON.stringify({ horizontalClipped: true, verticalClipped: true }),
@@ -918,10 +978,7 @@ test("keeps frozen border overlays visually pinned before scroll event handling"
     await waitForExpression(view, "document.title", "msheet");
     await waitForExpression(
       view,
-      `String(
-        !!document.querySelector('[data-border-edge-key="h:1:0"]')
-        && !!document.querySelector('[data-border-edge-key="v:1:1"]')
-      )`,
+      borderCanvasHasPaintExpression("#111827"),
       "true",
     );
     await waitForGridLayoutReady(view);
@@ -932,32 +989,62 @@ test("keeps frozen border overlays visually pinned before scroll event handling"
       view,
       `(() => {
         const grid = document.querySelector('[data-testid="grid-root"]');
-        const horizontalEdge = document.querySelector('[data-border-edge-key="h:1:0"]');
-        const verticalEdge = document.querySelector('[data-border-edge-key="v:1:1"]');
+        const verticalDivider = document.querySelector('[data-testid="freeze-pane-vertical-divider"]');
+        const horizontalDivider = document.querySelector('[data-testid="freeze-pane-horizontal-divider"]');
+        const borderCanvases = Array.from(document.querySelectorAll('[data-testid="border-overlay-canvas"]'));
         if (
           !(grid instanceof HTMLElement)
-          || !(horizontalEdge instanceof HTMLElement)
-          || !(verticalEdge instanceof HTMLElement)
+          || !(verticalDivider instanceof HTMLElement)
+          || !(horizontalDivider instanceof HTMLElement)
+          || borderCanvases.some((canvas) => !(canvas instanceof HTMLCanvasElement))
         ) {
           return 'missing';
         }
 
+        const hasPaint = (canvas) => {
+          if (!(canvas instanceof HTMLCanvasElement) || canvas.width <= 0 || canvas.height <= 0) {
+            return false;
+          }
+          const context = canvas.getContext('2d', { willReadFrequently: true });
+          if (!context) return false;
+          const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
+          for (let index = 0; index < data.length; index += 4) {
+            if (data[index + 3] !== 0) return true;
+          }
+          return false;
+        };
+        const getPinnedBorderCanvasRect = () => {
+          const verticalDividerRect = verticalDivider.getBoundingClientRect();
+          const horizontalDividerRect = horizontalDivider.getBoundingClientRect();
+          const canvas = borderCanvases.find((candidate) => {
+            if (!(candidate instanceof HTMLCanvasElement) || !hasPaint(candidate)) return false;
+            const rect = candidate.getBoundingClientRect();
+            return rect.left < verticalDividerRect.left && rect.top < horizontalDividerRect.top;
+          });
+          return canvas instanceof HTMLCanvasElement ? canvas.getBoundingClientRect() : null;
+        };
+        const beforeRect = getPinnedBorderCanvasRect();
+        if (!beforeRect) return 'missing';
+
         const before = {
-          horizontalTop: horizontalEdge.getBoundingClientRect().top,
-          verticalLeft: verticalEdge.getBoundingClientRect().left,
+          top: beforeRect.top,
+          left: beforeRect.left,
         };
 
         grid.scrollLeft = ${scrollLeft};
         grid.scrollTop = ${scrollTop};
 
+        const afterRect = getPinnedBorderCanvasRect();
+        if (!afterRect) return 'missing';
+
         const after = {
-          horizontalTop: horizontalEdge.getBoundingClientRect().top,
-          verticalLeft: verticalEdge.getBoundingClientRect().left,
+          top: afterRect.top,
+          left: afterRect.left,
         };
 
         return JSON.stringify({
-          horizontalPinned: Math.abs(after.horizontalTop - before.horizontalTop) <= 1,
-          verticalPinned: Math.abs(after.verticalLeft - before.verticalLeft) <= 1,
+          horizontalPinned: Math.abs(after.top - before.top) <= 1,
+          verticalPinned: Math.abs(after.left - before.left) <= 1,
         });
       })()`,
       JSON.stringify({
@@ -1022,7 +1109,7 @@ test("resolves collapsed hidden-column borders from the visible owner in a real 
     );
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-border-edge-key="v:3:1"]'))`,
+      borderCanvasHasPaintExpression("#111827"),
       "false",
     );
 
@@ -1062,15 +1149,8 @@ test("resolves collapsed hidden-column borders from the visible owner in a real 
     );
     await waitForExpression(
       view,
-      `(() => {
-        const edge = document.querySelector('[data-border-edge-key="v:3:1"]');
-        if (!(edge instanceof HTMLElement)) {
-          return 'missing';
-        }
-
-        return edge.style.backgroundColor || 'none';
-      })()`,
-      "rgb(17, 24, 39)",
+      borderCanvasHasPaintExpression("#111827"),
+      "true",
     );
   } catch (error) {
     const screenshotPath = await captureFailure(view, "webview-hidden-column-border-ownership-failure");

@@ -1,4 +1,3 @@
-import type { CSSProperties } from "react";
 import type { OverlayLineStyle, OverlayStrokeAxis } from "@msheet/renderer";
 import {
   createBorderEdgeKey,
@@ -13,7 +12,7 @@ import {
   type GridLayoutMetrics,
   type LayoutRect,
 } from "./spreadsheet-ui-layout";
-import { coverGridSeamStrokeRect, rectToStyle, snapThinStrokeRect } from "./layout/sheet-layout";
+import { coverGridSeamStrokeRect, snapThinStrokeRect } from "./layout/sheet-layout";
 import {
   getSheetOverlayRenderGeometry,
   type GridRenderTransaction,
@@ -37,7 +36,6 @@ export interface BorderOverlayLine {
   key: string;
   lineStyle: OverlayLineStyle;
   rect: LayoutRect;
-  style: CSSProperties;
   stickyLeftOffset?: number;
   stickyTopOffset?: number;
   stickyX: boolean;
@@ -73,27 +71,6 @@ function hasMatchingBorderStyle(
     && candidate.width === style.width
     && candidate.lineStyle === style.lineStyle
   );
-}
-
-function getBorderLineCss(
-  style: BorderStyle,
-  axis: "horizontal" | "vertical",
-): CSSProperties {
-  if (style.lineStyle === "solid") {
-    return { backgroundColor: style.color };
-  }
-
-  return axis === "horizontal"
-    ? {
-        boxSizing: "border-box",
-        borderTop: `${style.width}px ${style.lineStyle} ${style.color}`,
-        backgroundColor: "transparent",
-      }
-    : {
-        boxSizing: "border-box",
-        borderLeft: `${style.width}px ${style.lineStyle} ${style.color}`,
-        backgroundColor: "transparent",
-      };
 }
 
 function getMaxConnectedHalfWidth(
@@ -201,10 +178,6 @@ export function getBorderOverlayLines(
       key,
       lineStyle: style.lineStyle,
       rect: geometry.visibleRect,
-      style: {
-        ...rectToStyle(geometry.visibleRect),
-        ...getBorderLineCss(style, edge.axis),
-      },
       stickyLeftOffset: geometry.stickyLeftOffset,
       stickyTopOffset: geometry.stickyTopOffset,
       stickyX: geometry.stickyX,

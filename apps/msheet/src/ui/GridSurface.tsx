@@ -1,5 +1,4 @@
 import { memo, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { BorderOverlay } from "./BorderOverlay";
 import { CellEditor } from "./CellEditor";
 import { ClipboardOverlay } from "./ClipboardOverlay";
 import { FillHandleOverlay } from "./FillHandleOverlay";
@@ -114,7 +113,6 @@ export const GridSurface = memo(function GridSurface({
         renderTransaction={renderTransaction}
         viewport={viewport}
       />
-      <BorderOverlay layout={layout} renderTransaction={renderTransaction} />
       <FillHandleOverlay
         layout={layout}
         freeze={freeze}

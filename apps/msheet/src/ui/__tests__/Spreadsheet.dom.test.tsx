@@ -548,6 +548,22 @@ function findCanvasFillRect(
   );
 }
 
+function getBorderCanvasFillRects(container: HTMLElement) {
+  return within(container)
+    .queryAllByTestId("border-overlay-canvas")
+    .filter((element): element is HTMLCanvasElement => element instanceof HTMLCanvasElement)
+    .flatMap((canvas) => getCurrentCanvasFillRectOperations(canvas));
+}
+
+function findBorderCanvasFillRect(
+  container: HTMLElement,
+  matcher: Partial<Extract<CanvasOperation, { type: "fillRect" }>>,
+) {
+  return getBorderCanvasFillRects(container).find((operation) =>
+    Object.entries(matcher).every(([key, value]) => operation[key as keyof typeof operation] === value)
+  );
+}
+
 function getCellClientPoint(row: number, col: number) {
   return {
     clientX: ROW_HEADER_WIDTH + (col * DEFAULT_COL_WIDTH) + 10,
@@ -5207,9 +5223,11 @@ describe("Spreadsheet DOM interactions", () => {
     const sheet = useSpreadsheetStore.getState().getActiveSheet();
     expect(getCellBorderStyle(sheet.borderEdges, 1, 1, "top")).toMatchObject({ color: "#ff0000", width: 1, lineStyle: "dashed" });
 
-    const topEdge = container.querySelector('[data-border-edge-key="h:1:1"]') as HTMLDivElement | null;
-    expect(topEdge?.style.borderTopStyle).toBe("dashed");
-    expect(topEdge?.style.borderTopColor).toBe("rgb(255, 0, 0)");
+    const redSegments = getBorderCanvasFillRects(container).filter((operation) =>
+      operation.fillStyle === "#ff0000" && operation.y === 24 && operation.height === 1
+    );
+    expect(redSegments.length).toBeGreaterThan(1);
+    expect(redSegments[0]).toMatchObject({ x: 99.5, y: 24, width: 4, height: 1 });
   });
 
   it("keeps existing inner border styles when outside borders are restyled from the toolbar", async () => {
@@ -5249,36 +5267,17 @@ describe("Spreadsheet DOM interactions", () => {
     await chooseBorderStroke(container, user, "Thick");
     await user.click(within(container).getByRole("menuitem", { name: "All Borders" }));
 
-    const topEdge = container.querySelector('[data-border-edge-key="h:1:1"]') as HTMLDivElement | null;
-    const rightEdge = container.querySelector('[data-border-edge-key="v:2:1"]') as HTMLDivElement | null;
-    const bottomEdge = container.querySelector('[data-border-edge-key="h:2:1"]') as HTMLDivElement | null;
-    const leftEdge = container.querySelector('[data-border-edge-key="v:1:1"]') as HTMLDivElement | null;
+    const redRects = getBorderCanvasFillRects(container).filter((operation) =>
+      operation.fillStyle === "#ff0000"
+    );
 
     expect(container.querySelector('[data-row="1"][data-col="1"]')).toBeNull();
-    expect(topEdge).toBeInstanceOf(HTMLDivElement);
-    expect(rightEdge).toBeInstanceOf(HTMLDivElement);
-    expect(bottomEdge).toBeInstanceOf(HTMLDivElement);
-    expect(leftEdge).toBeInstanceOf(HTMLDivElement);
-    expect(topEdge?.style.transform).toBe("");
-    expect(topEdge?.style.left).toBe("98.5px");
-    expect(topEdge?.style.top).toBe("22.5px");
-    expect(topEdge?.style.width).toBe("103px");
-    expect(topEdge?.style.height).toBe("3px");
-    expect(rightEdge?.style.transform).toBe("");
-    expect(rightEdge?.style.left).toBe("198.5px");
-    expect(rightEdge?.style.top).toBe("22.5px");
-    expect(rightEdge?.style.width).toBe("3px");
-    expect(rightEdge?.style.height).toBe("27px");
-    expect(bottomEdge?.style.transform).toBe("");
-    expect(bottomEdge?.style.left).toBe("98.5px");
-    expect(bottomEdge?.style.top).toBe("46.5px");
-    expect(bottomEdge?.style.width).toBe("103px");
-    expect(bottomEdge?.style.height).toBe("3px");
-    expect(leftEdge?.style.transform).toBe("");
-    expect(leftEdge?.style.left).toBe("98.5px");
-    expect(leftEdge?.style.top).toBe("22.5px");
-    expect(leftEdge?.style.width).toBe("3px");
-    expect(leftEdge?.style.height).toBe("27px");
+    expect(redRects).toEqual(expect.arrayContaining([
+      expect.objectContaining({ x: 98.5, y: 22.5, width: 103, height: 3 }),
+      expect.objectContaining({ x: 198.5, y: 22.5, width: 3, height: 27 }),
+      expect.objectContaining({ x: 98.5, y: 46.5, width: 103, height: 3 }),
+      expect.objectContaining({ x: 98.5, y: 22.5, width: 3, height: 27 }),
+    ]));
   });
 
   it("hides internal border overlay seams inside merged cells", () => {
@@ -5303,12 +5302,16 @@ describe("Spreadsheet DOM interactions", () => {
       lineStyle: "solid",
     });
 
-    expect(container.querySelector('[data-border-edge-key="h:1:0"]')).toBeNull();
-    expect(container.querySelector('[data-border-edge-key="h:1:1"]')).toBeNull();
-    expect(container.querySelector('[data-border-edge-key="v:1:0"]')).toBeNull();
-    expect(container.querySelector('[data-border-edge-key="v:1:1"]')).toBeNull();
-    expect(container.querySelector('[data-border-edge-key="h:0:0"]')).toBeInstanceOf(HTMLDivElement);
-    expect(container.querySelector('[data-border-edge-key="v:0:0"]')).toBeInstanceOf(HTMLDivElement);
+    const blackRects = getBorderCanvasFillRects(container).filter((operation) =>
+      operation.fillStyle === "#111827"
+    );
+    expect(blackRects).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({ x: 0, y: 24, width: 101, height: 1 }),
+      expect.objectContaining({ x: 100, y: 24, width: 101, height: 1 }),
+      expect.objectContaining({ x: 100, y: 0, width: 1, height: 25 }),
+      expect.objectContaining({ x: 100, y: 24, width: 1, height: 25 }),
+    ]));
+    expect(blackRects.length).toBeGreaterThan(0);
   });
 
   it("drops a collapsed column seam when the hidden column owns the border", async () => {
@@ -5320,7 +5323,13 @@ describe("Spreadsheet DOM interactions", () => {
       store.applyBorderPreset("right");
     });
 
-    expect(container.querySelector('[data-border-edge-key="v:3:1"]')).toBeInstanceOf(HTMLDivElement);
+    expect(findBorderCanvasFillRect(container, {
+      fillStyle: "#111827",
+      height: 25,
+      width: 1,
+      x: 300,
+      y: 24,
+    })).toBeTruthy();
 
     act(() => {
       const store = useSpreadsheetStore.getState();
@@ -5329,7 +5338,9 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     await waitFor(() => {
-      expect(container.querySelector('[data-border-edge-key="v:3:1"]')).toBeNull();
+      expect(getBorderCanvasFillRects(container).filter((operation) =>
+        operation.fillStyle === "#111827"
+      )).toHaveLength(0);
     });
   });
 
@@ -5345,9 +5356,13 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     await waitFor(() => {
-      const edge = container.querySelector('[data-border-edge-key="v:3:1"]') as HTMLDivElement | null;
-      expect(edge).toBeInstanceOf(HTMLDivElement);
-      expect(edge?.style.backgroundColor).toBe("rgb(17, 24, 39)");
+      expect(findBorderCanvasFillRect(container, {
+        fillStyle: "#111827",
+        height: 25,
+        width: 1,
+        x: 200,
+        y: 24,
+      })).toBeTruthy();
     });
   });
 
@@ -5360,7 +5375,13 @@ describe("Spreadsheet DOM interactions", () => {
       store.applyBorderPreset("bottom");
     });
 
-    expect(container.querySelector('[data-border-edge-key="h:3:1"]')).toBeInstanceOf(HTMLDivElement);
+    expect(findBorderCanvasFillRect(container, {
+      fillStyle: "#111827",
+      height: 1,
+      width: 101,
+      x: 100,
+      y: 72,
+    })).toBeTruthy();
 
     act(() => {
       const store = useSpreadsheetStore.getState();
@@ -5369,7 +5390,9 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     await waitFor(() => {
-      expect(container.querySelector('[data-border-edge-key="h:3:1"]')).toBeNull();
+      expect(getBorderCanvasFillRects(container).filter((operation) =>
+        operation.fillStyle === "#111827"
+      )).toHaveLength(0);
     });
   });
 
@@ -5385,9 +5408,13 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     await waitFor(() => {
-      const edge = container.querySelector('[data-border-edge-key="h:3:1"]') as HTMLDivElement | null;
-      expect(edge).toBeInstanceOf(HTMLDivElement);
-      expect(edge?.style.backgroundColor).toBe("rgb(17, 24, 39)");
+      expect(findBorderCanvasFillRect(container, {
+        fillStyle: "#111827",
+        height: 1,
+        width: 101,
+        x: 100,
+        y: 48,
+      })).toBeTruthy();
     });
   });
 
