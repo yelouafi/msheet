@@ -6,10 +6,13 @@ import {
   type RefObject,
 } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import {
+  getGridClientPoint,
+  getGridViewportScrollSnapshot,
+} from "./grid-client-point";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import {
-  getSheetPointFromGridPoint,
-  getTableSelectionHit,
+  hitTestGridInteraction,
   type GridRenderTransaction,
   type TableSelectionHit,
   type TableSelectionHitKind,
@@ -71,25 +74,19 @@ function getEventTableSelectionHit(
 
   const state = useSpreadsheetStore.getState();
   if (state.isFormulaMode()) return null;
-  const rect = grid.getBoundingClientRect();
 
-  return getTableSelectionHit({
-    activeSheetId: state.activeSheetId,
-    clickCount,
+  const hit = hitTestGridInteraction({
     layout,
-    point: getSheetPointFromGridPoint({
-      point: {
-        x: clientX - rect.left,
-        y: clientY - rect.top,
-      },
-      renderTransaction,
-      viewport: {
-        scrollLeft: grid.scrollLeft,
-        scrollTop: grid.scrollTop,
-      },
-    }),
-    tables: Object.values(state.tables),
+    point: getGridClientPoint(grid, clientX, clientY),
+    renderTransaction,
+    tableSelection: {
+      activeSheetId: state.activeSheetId,
+      clickCount,
+      tables: Object.values(state.tables),
+    },
+    viewport: getGridViewportScrollSnapshot(grid),
   });
+  return hit?.kind === "table-selection" ? hit.tableSelection : null;
 }
 
 export function useGridTableSelection({

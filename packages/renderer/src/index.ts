@@ -49,6 +49,17 @@ export {
   type GridSheetPointInput,
 } from "./grid-hit-testing";
 export {
+  hitTestGridInteraction,
+  type GridInteractionCellHitConfig,
+  type GridInteractionFillHandleHitConfig,
+  type GridInteractionHeaderHitConfig,
+  type GridInteractionHit,
+  type GridInteractionHitKind,
+  type GridInteractionHitTestInput,
+  type GridInteractionTableResizeHitConfig,
+  type GridInteractionTableSelectionHitConfig,
+} from "./grid-interaction-hit-testing";
+export {
   paintOverlayCanvas,
   paintOverlayCanvasContext,
   type OverlayCanvasCommand,

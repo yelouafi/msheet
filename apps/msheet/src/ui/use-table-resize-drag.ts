@@ -7,6 +7,10 @@ import {
 } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
+  getGridClientPoint,
+  getGridViewportScrollSnapshot,
+} from "./grid-client-point";
+import {
   getTableBounds,
   getTableResizeBoundsForSheetPoint,
   getSheetPointFromGridPoint,
@@ -135,16 +139,9 @@ function getGridSheetPointFromClientPoint(
   renderTransaction: GridRenderTransaction,
 ): { x: number; y: number } | null {
   if (!grid) return null;
-  const rect = grid.getBoundingClientRect();
   return getSheetPointFromGridPoint({
-    point: {
-      x: clientX - rect.left,
-      y: clientY - rect.top,
-    },
+    point: getGridClientPoint(grid, clientX, clientY),
     renderTransaction,
-    viewport: {
-      scrollLeft: grid.scrollLeft,
-      scrollTop: grid.scrollTop,
-    },
+    viewport: getGridViewportScrollSnapshot(grid),
   });
 }

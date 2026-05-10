@@ -7,9 +7,15 @@ import {
 } from "react";
 import type { GridContextMenuState } from "./grid-context-menu-types";
 import {
+  getGridClientPoint,
+  getGridClientX,
+  getGridClientY,
+  getGridViewportScrollSnapshot,
+} from "./grid-client-point";
+import {
   getGridHeaderColumnAtPoint,
   getGridHeaderRowAtPoint,
-  hitTestGridHeader,
+  hitTestGridInteraction,
   type GridHeaderHit,
   type GridRenderTransaction,
 } from "./spreadsheet-ui-renderer";
@@ -45,11 +51,6 @@ export interface GridHeaderRootHandlers {
   onMouseMove: (event: ReactMouseEvent<HTMLDivElement>) => void;
 }
 
-interface LocalGridPoint {
-  x: number;
-  y: number;
-}
-
 export function useGridHeaderInteractions({
   gridRef,
   layout,
@@ -76,12 +77,9 @@ export function useGridHeaderInteractions({
     return getGridHeaderColumnAtPoint({
       clampToGrid,
       layout,
-      point: { x: getLocalGridX(grid, clientX), y: 0 },
+      point: { x: getGridClientX(grid, clientX), y: 0 },
       renderTransaction,
-      viewport: {
-        scrollLeft: grid.scrollLeft,
-        scrollTop: grid.scrollTop,
-      },
+      viewport: getGridViewportScrollSnapshot(grid),
     });
   }, [gridRef, layout, renderTransaction]);
 
@@ -92,12 +90,9 @@ export function useGridHeaderInteractions({
     return getGridHeaderRowAtPoint({
       clampToGrid,
       layout,
-      point: { x: 0, y: getLocalGridY(grid, clientY) },
+      point: { x: 0, y: getGridClientY(grid, clientY) },
       renderTransaction,
-      viewport: {
-        scrollLeft: grid.scrollLeft,
-        scrollTop: grid.scrollTop,
-      },
+      viewport: getGridViewportScrollSnapshot(grid),
     });
   }, [gridRef, layout, renderTransaction]);
 
@@ -162,15 +157,14 @@ export function useGridHeaderInteractions({
     const grid = gridRef.current;
     if (!grid) return null;
 
-    return hitTestGridHeader({
+    const hit = hitTestGridInteraction({
+      header: true,
       layout,
-      point: getLocalGridPoint(grid, event.clientX, event.clientY),
+      point: getGridClientPoint(grid, event.clientX, event.clientY),
       renderTransaction,
-      viewport: {
-        scrollLeft: grid.scrollLeft,
-        scrollTop: grid.scrollTop,
-      },
+      viewport: getGridViewportScrollSnapshot(grid),
     });
+    return hit?.kind === "header" ? hit.header : null;
   }, [gridRef, layout, renderTransaction]);
 
   const setResizeCursor = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
@@ -323,21 +317,4 @@ export function useGridHeaderInteractions({
       onMouseMove: setResizeCursor,
     },
   };
-}
-
-function getLocalGridPoint(grid: HTMLDivElement, clientX: number, clientY: number): LocalGridPoint {
-  return {
-    x: getLocalGridX(grid, clientX),
-    y: getLocalGridY(grid, clientY),
-  };
-}
-
-function getLocalGridX(grid: HTMLDivElement, clientX: number): number {
-  const rect = grid.getBoundingClientRect();
-  return clientX - rect.left;
-}
-
-function getLocalGridY(grid: HTMLDivElement, clientY: number): number {
-  const rect = grid.getBoundingClientRect();
-  return clientY - rect.top;
 }

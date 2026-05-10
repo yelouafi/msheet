@@ -1,8 +1,12 @@
 import { useCallback, type RefObject } from "react";
+import {
+  getGridClientPoint,
+  getGridViewportScrollSnapshot,
+} from "./grid-client-point";
 import type { CellCoord } from "./spreadsheet-ui-session";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import {
-  getGridCellAtPoint,
+  hitTestGridInteraction,
   type GridRenderTransaction,
 } from "./spreadsheet-ui-renderer";
 
@@ -31,29 +35,15 @@ export function useGridCellPointResolver({
     ) => {
       const grid = gridRef.current;
       if (!grid) return null;
-      return getGridCellAtPoint({
-        clampToGrid,
+      const hit = hitTestGridInteraction({
+        cell: { clampToGrid },
         layout,
-        point: getLocalGridPoint(grid, clientX, clientY),
+        point: getGridClientPoint(grid, clientX, clientY),
         renderTransaction,
-        viewport: {
-          scrollLeft: grid.scrollLeft,
-          scrollTop: grid.scrollTop,
-        },
+        viewport: getGridViewportScrollSnapshot(grid),
       });
+      return hit?.kind === "cell" ? hit.cell : null;
     },
     [gridRef, layout, renderTransaction],
   );
-}
-
-function getLocalGridPoint(
-  grid: HTMLDivElement,
-  clientX: number,
-  clientY: number,
-): { x: number; y: number } {
-  const rect = grid.getBoundingClientRect();
-  return {
-    x: clientX - rect.left,
-    y: clientY - rect.top,
-  };
 }

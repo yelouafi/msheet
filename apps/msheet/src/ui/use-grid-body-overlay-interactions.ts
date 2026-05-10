@@ -5,15 +5,11 @@ import {
   type RefObject,
 } from "react";
 import {
-  TABLE_RESIZE_HANDLE_SIZE,
-  createBoundsCornerHandleModel,
-  createSelectionOverlayHitModel,
-  findActiveTable,
-  getTableBounds,
-  getTableResizeFrameBounds,
-  hitTestGridOverlay,
+  hitTestGridInteraction,
+  type GridInteractionHit,
   type TableResizePreview,
 } from "@msheet/renderer";
+import { getGridClientPoint } from "./grid-client-point";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
 import type { SpreadsheetTable } from "./spreadsheet-ui-session";
@@ -29,11 +25,7 @@ interface UseGridBodyOverlayInteractionsOptions {
   startTableResizeDrag: (table: SpreadsheetTable) => boolean;
 }
 
-interface OverlayHit {
-  cursor: string;
-  kind: "fill" | "table-resize";
-  table?: SpreadsheetTable;
-}
+type OverlayHit = Extract<GridInteractionHit, { kind: "fill-handle" | "table-resize" }>;
 
 export function useGridBodyOverlayInteractions({
   gridRef,
@@ -56,22 +48,22 @@ export function useGridBodyOverlayInteractions({
     const grid = gridRef.current;
     if (!grid) return null;
 
-    const point = getRootPoint(grid, clientX, clientY);
-    const tableResizeHit = getTableResizeHit({
+    const point = getGridClientPoint(grid, clientX, clientY);
+    const hit = hitTestGridInteraction({
+      fillHandle: fillModel.editingCell ? false : {
+        selection: fillModel.selection,
+      },
       layout,
       point,
       renderTransaction,
-      tableResizeModel,
-      tableResizePreview,
+      tableResize: tableResizeModel.editingCell ? false : {
+        activeCell: tableResizeModel.activeCell,
+        activeSheetId: tableResizeModel.activeSheetId,
+        preview: tableResizePreview,
+        tables: tableResizeModel.tables,
+      },
     });
-    if (tableResizeHit) return tableResizeHit;
-
-    return getFillHandleHit({
-      fillModel,
-      layout,
-      point,
-      renderTransaction,
-    });
+    return hit?.kind === "table-resize" || hit?.kind === "fill-handle" ? hit : null;
   }, [
     fillModel,
     gridRef,
@@ -100,7 +92,7 @@ export function useGridBodyOverlayInteractions({
     event.preventDefault();
     event.stopPropagation();
 
-    if (hit.kind === "table-resize" && hit.table) {
+    if (hit.kind === "table-resize") {
       return startTableResizeDrag(hit.table);
     }
 
@@ -112,97 +104,5 @@ export function useGridBodyOverlayInteractions({
     onBodyOverlayPointerDown,
     onBodyOverlayPointerLeave,
     onBodyOverlayPointerMove,
-  };
-}
-
-function getFillHandleHit({
-  fillModel,
-  layout,
-  point,
-  renderTransaction,
-}: {
-  fillModel: ReturnType<typeof useFillHandleOverlayStoreBridge>;
-  layout: GridLayoutMetrics;
-  point: { x: number; y: number };
-  renderTransaction: GridRenderTransaction;
-}): OverlayHit | null {
-  if (fillModel.editingCell) return null;
-
-  const hitModel = createSelectionOverlayHitModel({
-    layout,
-    renderTransaction,
-    selection: fillModel.selection,
-  });
-  if (!hitModel.canAutofill || !hitModel.fillHandleRect || !hitModel.primaryFrame) return null;
-  if (!hitTestGridOverlay({
-    point,
-    renderTransaction,
-    target: {
-      ...hitModel.primaryFrame,
-      rect: hitModel.fillHandleRect,
-    },
-  })) return null;
-
-  return {
-    cursor: "crosshair",
-    kind: "fill",
-  };
-}
-
-function getTableResizeHit({
-  layout,
-  point,
-  renderTransaction,
-  tableResizeModel,
-  tableResizePreview,
-}: {
-  layout: GridLayoutMetrics;
-  point: { x: number; y: number };
-  renderTransaction: GridRenderTransaction;
-  tableResizeModel: ReturnType<typeof useTableResizeOverlayStoreBridge>;
-  tableResizePreview: TableResizePreview | null;
-}): OverlayHit | null {
-  if (tableResizeModel.editingCell) return null;
-
-  const activeTable = findActiveTable(
-    tableResizeModel.tables,
-    tableResizeModel.activeSheetId,
-    tableResizeModel.activeCell,
-  );
-  if (!activeTable) return null;
-
-  const activeBounds = getTableBounds(activeTable);
-  const handleBounds = tableResizePreview?.tableId === activeTable.id
-    ? tableResizePreview.bounds
-    : activeBounds;
-  const handleModel = createBoundsCornerHandleModel({
-    bounds: getTableResizeFrameBounds(activeTable, handleBounds),
-    layout,
-    renderTransaction,
-    size: TABLE_RESIZE_HANDLE_SIZE,
-  });
-  if (!handleModel) return null;
-  if (!hitTestGridOverlay({
-    point,
-    renderTransaction,
-    target: handleModel,
-  })) return null;
-
-  return {
-    cursor: "nwse-resize",
-    kind: "table-resize",
-    table: activeTable,
-  };
-}
-
-function getRootPoint(
-  grid: HTMLDivElement,
-  clientX: number,
-  clientY: number,
-): { x: number; y: number } {
-  const rect = grid.getBoundingClientRect();
-  return {
-    x: clientX - rect.left,
-    y: clientY - rect.top,
   };
 }
