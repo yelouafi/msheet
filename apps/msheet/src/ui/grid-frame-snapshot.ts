@@ -1,4 +1,5 @@
 import {
+  buildCanvasCellModelsForWindow,
   createGridFrameModel,
   parseBorderOverlayState,
   type BorderOverlayKeys,
@@ -29,7 +30,7 @@ import type {
   SpreadsheetSettings,
   SpreadsheetTable,
 } from "./spreadsheet-ui-session";
-import { buildCanvasCells } from "./sheet-canvas-cell-model";
+import { createSheetCanvasCellSourceProvider } from "./sheet-canvas-cell-model";
 import { getCanvasTableRegions } from "./sheet-canvas-table-style";
 
 export interface GridFrameCellReader {
@@ -90,16 +91,20 @@ export function createGridFrameSnapshot({
   visibleWindow,
 }: CreateGridFrameSnapshotInput): GridFrameSnapshot {
   const tableRegions = getCanvasTableRegions(source.tables, source.activeCell);
+  const cellSourceProvider = createSheetCanvasCellSourceProvider(
+    layout,
+    source.displaySettings,
+    source.cellReader,
+  );
   const cellPanes = renderTransaction.cellPanes.map((pane) => ({
     pane,
-    cells: buildCanvasCells(
+    cells: buildCanvasCellModelsForWindow<CellReadModel>({
+      ...cellSourceProvider,
+      includeBounds: (bounds) => isBoundsInPane(bounds, pane, freeze),
       layout,
-      pane.window,
-      source.displaySettings,
-      source.cellReader,
-      source.tables,
-      (bounds) => isBoundsInPane(bounds, pane, freeze),
-    ),
+      tables: source.tables,
+      window: pane.window,
+    }),
   }));
 
   return createGridFrameModel({

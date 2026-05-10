@@ -200,6 +200,7 @@ export {
   type BuildCanvasCellModelsInput,
   type BuildCanvasCellModelsForWindowInput,
   type CanvasCellModelSource,
+  type CanvasCellSourceProvider,
   type CreateCanvasCellModelSourceInput,
 } from "./sheet-canvas-cell-model";
 export {

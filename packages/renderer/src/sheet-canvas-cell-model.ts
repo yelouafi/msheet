@@ -55,9 +55,13 @@ export interface BuildCanvasCellModelsInput {
   tables?: readonly SpreadsheetTable[];
 }
 
-export interface BuildCanvasCellModelsForWindowInput<TReadModel extends { bounds: RectBounds }> {
+export interface CanvasCellSourceProvider<TReadModel extends { bounds: RectBounds }> {
   createSource: (model: TReadModel, rect: LayoutRect) => CanvasCellModelSource | null;
   getReadModels: (bounds: RectBounds) => readonly TReadModel[];
+}
+
+export interface BuildCanvasCellModelsForWindowInput<TReadModel extends { bounds: RectBounds }>
+  extends CanvasCellSourceProvider<TReadModel> {
   includeBounds?: (bounds: RectBounds) => boolean;
   layout: GridLayoutMetrics;
   tables?: readonly SpreadsheetTable[];
