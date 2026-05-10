@@ -29,6 +29,15 @@ export {
   type HeaderSelectionState,
 } from "./header-canvas";
 export {
+  getGridHeaderColumnAtPoint,
+  getGridHeaderRowAtPoint,
+  hitTestGridHeader,
+  type GridHeaderAxisPointInput,
+  type GridHeaderHit,
+  type GridHeaderHitTestInput,
+  type GridHeaderHitTestPoint,
+} from "./header-hit-testing";
+export {
   paintOverlayCanvas,
   paintOverlayCanvasContext,
   type OverlayCanvasCommand,
