@@ -8,9 +8,12 @@ export {
   type ResolvedVisibleBorderEdge,
 } from "./border-overlay";
 export {
+  createAutofillDragController,
   createAutofillDragModel,
   resolveAutofillDragStop,
   updateAutofillDragModel,
+  type AutofillDragController,
+  type AutofillDragControllerInput,
   type AutofillDragCommitIntent,
   type AutofillDragModel,
   type AutofillDragModelUpdateInput,
@@ -18,6 +21,12 @@ export {
   type AutofillDragStopResult,
   type AutofillPreviewResolver,
 } from "./autofill-drag";
+export {
+  type GridDragLifecycleController,
+  type GridDragLifecycleStopInput,
+  type GridDragLifecycleStopResult,
+  type GridDragLifecycleUpdateInput,
+} from "./grid-drag-lifecycle";
 export {
   normalizePixelRatio,
   prepareGridCanvasContext,
@@ -221,6 +230,7 @@ export {
   TABLE_RESIZE_HANDLE_SIZE,
   TABLE_RESIZE_PREVIEW_COLOR,
   TABLE_RESIZE_PREVIEW_WIDTH,
+  createTableResizeDragController,
   createTableResizeDragModel,
   findActiveTable,
   getTableBounds,
@@ -229,6 +239,9 @@ export {
   getTableResizeFrameBounds,
   getTableResizeLayoutRect,
   updateTableResizeDragModel,
+  type TableResizeDragCommitIntent,
+  type TableResizeDragController,
+  type TableResizeDragControllerInput,
   type TableResizeDragModel,
   type TableResizeDragModelUpdateInput,
   type TableResizePreview,

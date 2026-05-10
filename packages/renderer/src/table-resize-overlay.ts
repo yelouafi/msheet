@@ -14,6 +14,9 @@ import {
   type GridLayoutMetrics,
   type LayoutRect,
 } from "@msheet/grid-layout";
+import type {
+  GridDragLifecycleController,
+} from "./grid-drag-lifecycle";
 import type { SheetPoint } from "./transaction";
 
 export const TABLE_RESIZE_HANDLE_BORDER = "#ffffff";
@@ -39,8 +42,56 @@ export interface TableResizeDragModelUpdateInput {
   sheetPoint: SheetPoint | null;
 }
 
+export interface TableResizeDragControllerInput {
+  layout: GridLayoutMetrics;
+  table: SpreadsheetTable;
+}
+
+export interface TableResizeDragCommitIntent {
+  kind: "commit-table-resize";
+  preview: TableResizePreview;
+}
+
+export type TableResizeDragController = GridDragLifecycleController<
+  TableResizeDragModel,
+  SheetPoint,
+  TableResizePreview,
+  TableResizeDragCommitIntent
+>;
+
 export function getTableBounds(table: SpreadsheetTable): RectBounds {
   return normalizeBounds(table.range);
+}
+
+export function createTableResizeDragController({
+  layout,
+  table,
+}: TableResizeDragControllerInput): TableResizeDragController {
+  return {
+    getPreview: (model) => model?.preview ?? null,
+    start: () => createTableResizeDragModel(table),
+    stop: ({ commit, model, target }) => {
+      const nextModel = updateTableResizeDragModel({
+        layout,
+        model,
+        sheetPoint: target,
+      });
+      return {
+        intent: commit
+          ? {
+              kind: "commit-table-resize",
+              preview: nextModel.preview,
+            }
+          : null,
+        model: null,
+      };
+    },
+    update: ({ model, target }) => updateTableResizeDragModel({
+      layout,
+      model,
+      sheetPoint: target,
+    }),
+  };
 }
 
 export function createTableResizeDragModel(table: SpreadsheetTable): TableResizeDragModel {

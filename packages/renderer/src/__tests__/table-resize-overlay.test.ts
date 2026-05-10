@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { SpreadsheetTable } from "@msheet/core/types";
 import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import {
+  createTableResizeDragController,
   createTableResizeDragModel,
   getTableResizeBoundsForSheetPoint,
   getTableResizeFrameBounds,
@@ -140,5 +141,50 @@ describe("table resize overlay model", () => {
       model,
       sheetPoint: null,
     })).toBe(model);
+  });
+
+  it("exposes the standard renderer drag lifecycle controller shape", () => {
+    const layout = buildGridLayoutMetrics({
+      cols: 6,
+      defaultColumnWidth: 100,
+      defaultRowHeight: 24,
+      rows: 6,
+    });
+    const controller = createTableResizeDragController({
+      layout,
+      table: makeTable(),
+    });
+
+    const model = controller.start();
+    const moved = controller.update({
+      model,
+      target: { x: 455, y: 130 },
+    });
+
+    expect(controller.getPreview(moved)).toEqual({
+      tableId: "table-1",
+      bounds: {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 4, col: 4 },
+      },
+    });
+
+    expect(controller.stop({
+      commit: true,
+      model: moved,
+      target: null,
+    })).toEqual({
+      intent: {
+        kind: "commit-table-resize",
+        preview: {
+          tableId: "table-1",
+          bounds: {
+            topLeft: { row: 0, col: 0 },
+            bottomRight: { row: 4, col: 4 },
+          },
+        },
+      },
+      model: null,
+    });
   });
 });

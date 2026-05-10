@@ -7,9 +7,8 @@ import {
 } from "react";
 import type { AutofillPlan, CellCoord } from "./spreadsheet-ui-session";
 import {
-  createAutofillDragModel,
-  resolveAutofillDragStop,
-  updateAutofillDragModel,
+  createAutofillDragController,
+  type AutofillDragController,
   type AutofillDragModel,
 } from "./spreadsheet-ui-renderer";
 import { useGridAutofillStoreBridge } from "./use-grid-autofill-store-bridge";
@@ -32,6 +31,7 @@ export function useGridAutofillDrag({
   fillPreview: AutofillPlan | null;
   startFillDrag: () => boolean;
 } {
+  const controllerRef = useRef<AutofillDragController<AutofillPlan> | null>(null);
   const dragRef = useRef<AutofillDragModel<AutofillPlan> | null>(null);
   const [fillPreview, setFillPreview] = useState<AutofillPlan | null>(null);
   const [isFillDragging, setIsFillDragging] = useState(false);
@@ -39,15 +39,18 @@ export function useGridAutofillDrag({
 
   const updateFillDrag = useCallback((nextDrag: AutofillDragModel<AutofillPlan> | null) => {
     dragRef.current = nextDrag;
-    setFillPreview(nextDrag?.preview ?? null);
+    setFillPreview(controllerRef.current?.getPreview(nextDrag) ?? null);
   }, []);
 
   const startFillDrag = useCallback(() => {
     if (!autofillStore.canStartAutofillDrag()) return false;
 
-    const drag = createAutofillDragModel<AutofillPlan>();
+    const controller = createAutofillDragController({
+      resolvePreview: autofillStore.getAutofillPlan,
+    });
+    controllerRef.current = controller;
     gridRef.current?.focus();
-    updateFillDrag(drag);
+    updateFillDrag(controller.start());
     setIsFillDragging(true);
     return true;
   }, [autofillStore, gridRef, updateFillDrag]);
@@ -56,33 +59,34 @@ export function useGridAutofillDrag({
     if (!isFillDragging) return;
 
     const handleWindowMouseMove = (event: MouseEvent) => {
+      const controller = controllerRef.current;
       const drag = dragRef.current;
-      if (!drag) return;
+      if (!controller || !drag) return;
 
       const coord = getCellFromPoint(event.clientX, event.clientY, true);
-      updateFillDrag(updateAutofillDragModel({
+      updateFillDrag(controller.update({
         model: drag,
-        resolvePreview: autofillStore.getAutofillPlan,
         target: coord,
       }));
     };
 
     const stopFillDrag = (commit: boolean, event?: MouseEvent) => {
+      const controller = controllerRef.current;
       const drag = dragRef.current;
-      if (!drag) return;
+      if (!controller || !drag) return;
 
       const coord = event ? getCellFromPoint(event.clientX, event.clientY, true) : null;
-      const result = resolveAutofillDragStop({
+      const result = controller.stop({
         commit,
         model: drag,
-        resolvePreview: autofillStore.getAutofillPlan,
         target: coord,
       });
       if (result.intent) {
         autofillStore.commitAutofill(result.intent.target);
       }
 
-      updateFillDrag(null);
+      controllerRef.current = null;
+      updateFillDrag(result.model);
       setIsFillDragging(false);
     };
 

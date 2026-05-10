@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  createAutofillDragController,
   createAutofillDragModel,
   resolveAutofillDragStop,
   updateAutofillDragModel,
@@ -95,6 +96,31 @@ describe("autofill drag model", () => {
         preview: null,
         target: null,
       },
+    });
+  });
+
+  it("exposes the standard renderer drag lifecycle controller shape", () => {
+    const controller = createAutofillDragController({
+      resolvePreview: (target) => ({ label: `${target.row}:${target.col}` }),
+    });
+
+    const model = controller.start();
+    const moved = controller.update({
+      model,
+      target: { row: 2, col: 3 },
+    });
+
+    expect(controller.getPreview(moved)).toEqual({ label: "2:3" });
+    expect(controller.stop({
+      commit: true,
+      model: moved,
+      target: { row: 4, col: 1 },
+    })).toEqual({
+      intent: {
+        kind: "commit-autofill",
+        target: { row: 4, col: 1 },
+      },
+      model: null,
     });
   });
 });

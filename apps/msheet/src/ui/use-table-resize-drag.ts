@@ -7,8 +7,8 @@ import {
 } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
-  createTableResizeDragModel,
-  updateTableResizeDragModel,
+  createTableResizeDragController,
+  type TableResizeDragController,
   type TableResizeDragModel,
   type TableResizePreview,
 } from "./spreadsheet-ui-renderer";
@@ -31,22 +31,27 @@ export function useTableResizeDrag({
   startTableResizeDrag: (table: SpreadsheetTable) => boolean;
 } {
   const resizeTable = useSpreadsheetStore((state) => state.resizeTable);
+  const controllerRef = useRef<TableResizeDragController | null>(null);
   const dragRef = useRef<TableResizeDragModel | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [tableResizePreview, setTableResizePreview] = useState<TableResizePreview | null>(null);
 
-  const updatePreview = useCallback((preview: TableResizePreview | null) => {
-    setTableResizePreview(preview);
+  const updateDrag = useCallback((nextDrag: TableResizeDragModel | null) => {
+    dragRef.current = nextDrag;
+    setTableResizePreview(controllerRef.current?.getPreview(nextDrag) ?? null);
   }, []);
 
   const startTableResizeDrag = useCallback((table: SpreadsheetTable) => {
-    const drag = createTableResizeDragModel(table);
-    dragRef.current = drag;
+    const controller = createTableResizeDragController({
+      layout,
+      table,
+    });
+    controllerRef.current = controller;
     gridRef.current?.focus();
-    updatePreview(drag.preview);
+    updateDrag(controller.start());
     setIsDragging(true);
     return true;
-  }, [gridRef, updatePreview]);
+  }, [gridRef, layout, updateDrag]);
 
   useEffect(() => {
     if (!isDragging) return;
@@ -55,32 +60,40 @@ export function useTableResizeDrag({
     document.body.style.cursor = "nwse-resize";
 
     const getNextDrag = (event: MouseEvent): TableResizeDragModel | null => {
+      const controller = controllerRef.current;
       const drag = dragRef.current;
-      if (!drag) return null;
+      if (!controller || !drag) return null;
 
       const point = getSheetPointFromPoint(event.clientX, event.clientY);
-      return updateTableResizeDragModel({
-        layout,
+      return controller.update({
         model: drag,
-        sheetPoint: point,
+        target: point,
       });
     };
 
     const stopDrag = (commit: boolean, event?: MouseEvent) => {
-      const nextDrag = event ? getNextDrag(event) : dragRef.current;
-      if (commit && nextDrag) {
-        resizeTable(nextDrag.preview.tableId, nextDrag.preview.bounds);
+      const controller = controllerRef.current;
+      const drag = dragRef.current;
+      if (!controller || !drag) return;
+
+      const point = event ? getSheetPointFromPoint(event.clientX, event.clientY) : null;
+      const result = controller.stop({
+        commit,
+        model: drag,
+        target: point,
+      });
+      if (result.intent) {
+        resizeTable(result.intent.preview.tableId, result.intent.preview.bounds);
       }
 
-      dragRef.current = null;
-      updatePreview(null);
+      controllerRef.current = null;
+      updateDrag(result.model);
       setIsDragging(false);
     };
 
     const handleWindowMouseMove = (event: MouseEvent) => {
       const nextDrag = getNextDrag(event);
-      dragRef.current = nextDrag;
-      updatePreview(nextDrag?.preview ?? null);
+      updateDrag(nextDrag);
     };
 
     const handleWindowMouseUp = (event: MouseEvent) => {
@@ -106,9 +119,8 @@ export function useTableResizeDrag({
   }, [
     getSheetPointFromPoint,
     isDragging,
-    layout,
     resizeTable,
-    updatePreview,
+    updateDrag,
   ]);
 
   return {
