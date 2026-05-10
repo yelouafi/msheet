@@ -119,6 +119,7 @@ function FillHandle({
         backgroundColor: "#1a73e8",
         boxShadow: "0 0 0 1px #ffffff",
         cursor: "crosshair",
+        opacity: 0,
       }}
       onPointerDownCapture={(event) => {
         event.stopPropagation();

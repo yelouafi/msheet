@@ -76,7 +76,10 @@ function SelectionOutlineFrameElement({
       data-testid={isPrimary ? "selection-outline" : undefined}
       data-selection-range-index={index}
       className="absolute pointer-events-none z-[11] overflow-visible"
-      style={rectToStyle(positionedFrameRect)}
+      style={{
+        ...rectToStyle(positionedFrameRect),
+        opacity: 0,
+      }}
     >
       {OUTLINE_SIDE_ENTRIES.map(([side, axis]) => {
         const sideRect = frame.sides[side];

@@ -5,6 +5,7 @@ import { ClipboardOverlay } from "./ClipboardOverlay";
 import { FillHandleOverlay } from "./FillHandleOverlay";
 import { FilterHeaderOverlay } from "./FilterHeaderOverlay";
 import { GridContextMenuLayer } from "./GridContextMenuLayer";
+import { GridOverlayCanvas } from "./GridOverlayCanvas";
 import { RefHighlightOverlay } from "./RefHighlightOverlay";
 import { SheetCanvas } from "./SheetCanvas";
 import { TableResizeOverlay } from "./TableResizeOverlay";
@@ -105,6 +106,13 @@ export const GridSurface = memo(function GridSurface({
         renderTransaction={renderTransaction}
         visibleWindow={visibleWindow}
         resolveDisplayText={(cell) => resolveMeasuredDisplay(cell).text}
+      />
+      <GridOverlayCanvas
+        layout={layout}
+        freeze={freeze}
+        preview={fillPreview}
+        renderTransaction={renderTransaction}
+        viewport={viewport}
       />
       <BorderOverlay layout={layout} renderTransaction={renderTransaction} />
       <FillHandleOverlay

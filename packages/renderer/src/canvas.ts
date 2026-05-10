@@ -18,6 +18,8 @@ export interface GridCanvasTextMetrics {
 export interface GridCanvasContext2D {
   fillStyle: unknown;
   font: string;
+  lineWidth: number;
+  strokeStyle: unknown;
   textAlign: GridCanvasTextAlign;
   textBaseline: GridCanvasTextBaseline;
   beginPath(): void;
@@ -25,10 +27,13 @@ export interface GridCanvasContext2D {
   clip(): void;
   fillRect(x: number, y: number, width: number, height: number): void;
   fillText(text: string, x: number, y: number): void;
+  lineTo(x: number, y: number): void;
   measureText(text: string): GridCanvasTextMetrics;
+  moveTo(x: number, y: number): void;
   rect(x: number, y: number, width: number, height: number): void;
   restore(): void;
   save(): void;
+  setLineDash(segments: number[]): void;
   setTransform(
     a: number,
     b: number,
@@ -37,6 +42,7 @@ export interface GridCanvasContext2D {
     e: number,
     f: number,
   ): void;
+  stroke(): void;
 }
 
 export interface GridCanvasSurface {

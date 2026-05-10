@@ -16,7 +16,10 @@ export function AutofillPreviewOverlay({ frame }: AutofillPreviewOverlayProps) {
     <>
       <div
         className="absolute pointer-events-none z-[7]"
-        style={rectToStyle(frame.rect)}
+        style={{
+          ...rectToStyle(frame.rect),
+          opacity: 0,
+        }}
       >
         <div
           className="absolute inset-0"
@@ -27,7 +30,10 @@ export function AutofillPreviewOverlay({ frame }: AutofillPreviewOverlayProps) {
       </div>
       <div
         className="absolute pointer-events-none z-[8] overflow-visible"
-        style={rectToStyle(frame.rect)}
+        style={{
+          ...rectToStyle(frame.rect),
+          opacity: 0,
+        }}
       >
         {OUTLINE_SIDE_ENTRIES.map(([side, axis]) => {
           const sideRect = frame.sides[side];

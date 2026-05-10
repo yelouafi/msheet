@@ -20,6 +20,7 @@ export const BorderOverlay = memo(function BorderOverlay({
       data-testid="border-overlay"
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 z-10 overflow-visible"
+      style={{ opacity: 0 }}
     >
       {lines.map((line) => (
         <BorderLine key={line.key} line={line} />

@@ -18,7 +18,10 @@ export function SpillOutlineOverlay({ frame }: SpillOutlineOverlayProps) {
     <div
       data-testid="spill-outline"
       className="absolute pointer-events-none z-[10] overflow-visible"
-      style={rectToStyle(frame.rect)}
+      style={{
+        ...rectToStyle(frame.rect),
+        opacity: 0,
+      }}
     >
       {OUTLINE_SIDE_ENTRIES.map(([side, axis]) => {
         const sideRect = frame.sides[side];

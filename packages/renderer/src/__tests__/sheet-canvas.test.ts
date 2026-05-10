@@ -155,7 +155,9 @@ function createCanvasHarness(): { canvas: GridCanvasSurface; ctx: FakeCanvasCont
 class FakeCanvasContext implements GridCanvasContext2D {
   fillStyle: unknown = "#000";
   font = "";
+  lineWidth = 1;
   operations: CanvasOperation[] = [];
+  strokeStyle: unknown = "#000";
   textAlign: GridCanvasTextAlign = "left";
   textBaseline: GridCanvasTextBaseline = "alphabetic";
 
@@ -175,6 +177,8 @@ class FakeCanvasContext implements GridCanvasContext2D {
     this.operations.push({ type: "fillText", fillStyle: this.fillStyle, text, x, y });
   }
 
+  lineTo(): void {}
+
   measureText(text: string): GridCanvasTextMetrics {
     return {
       actualBoundingBoxAscent: 10,
@@ -185,6 +189,8 @@ class FakeCanvasContext implements GridCanvasContext2D {
     };
   }
 
+  moveTo(): void {}
+
   rect(x: number, y: number, width: number, height: number): void {
     this.operations.push({ type: "rect", height, width, x, y });
   }
@@ -193,7 +199,11 @@ class FakeCanvasContext implements GridCanvasContext2D {
 
   save(): void {}
 
+  setLineDash(): void {}
+
   setTransform(a: number, _b: number, _c: number, d: number): void {
     this.operations.push({ type: "setTransform", a, d });
   }
+
+  stroke(): void {}
 }

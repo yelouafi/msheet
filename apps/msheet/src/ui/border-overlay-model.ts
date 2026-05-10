@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import type { OverlayLineStyle, OverlayStrokeAxis } from "@msheet/renderer";
 import {
   createBorderEdgeKey,
   parseBorderEdgeKey,
@@ -31,12 +32,17 @@ export interface BorderOverlayKeys {
 }
 
 export interface BorderOverlayLine {
+  axis: OverlayStrokeAxis;
+  color: string;
   key: string;
+  lineStyle: OverlayLineStyle;
+  rect: LayoutRect;
   style: CSSProperties;
   stickyLeftOffset?: number;
   stickyTopOffset?: number;
   stickyX: boolean;
   stickyY: boolean;
+  width: number;
 }
 
 export function parseBorderOverlayState({
@@ -190,7 +196,11 @@ export function getBorderOverlayLines(
     if (!geometry?.visibleRect) return [];
 
     return [{
+      axis: edge.axis,
+      color: style.color,
       key,
+      lineStyle: style.lineStyle,
+      rect: geometry.visibleRect,
       style: {
         ...rectToStyle(geometry.visibleRect),
         ...getBorderLineCss(style, edge.axis),
@@ -199,6 +209,7 @@ export function getBorderOverlayLines(
       stickyTopOffset: geometry.stickyTopOffset,
       stickyX: geometry.stickyX,
       stickyY: geometry.stickyY,
+      width: style.width,
     }];
   });
 }

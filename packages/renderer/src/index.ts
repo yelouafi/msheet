@@ -17,6 +17,14 @@ export {
   type HeaderSelectionState,
 } from "./header-canvas";
 export {
+  paintOverlayCanvas,
+  paintOverlayCanvasContext,
+  type OverlayCanvasCommand,
+  type OverlayCanvasPaintInput,
+  type OverlayLineStyle,
+  type OverlayStrokeAxis,
+} from "./overlay-canvas";
+export {
   paintSheetCanvas,
   paintSheetCanvasContext,
   type SheetCanvasPaintCaches,
