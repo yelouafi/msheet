@@ -116,7 +116,6 @@ export const GridSurface = memo(function GridSurface({
       <FillHandleOverlay
         layout={layout}
         freeze={freeze}
-        preview={fillPreview}
         renderTransaction={renderTransaction}
         viewport={viewport}
         onHandleMouseDown={onFillHandleMouseDown}

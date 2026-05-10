@@ -108,6 +108,46 @@ function borderCanvasHasPaintExpression(color?: string): string {
   })()`;
 }
 
+function selectionCanvasHasLeftEdgePaintExpression(): string {
+  return `(() => {
+    const expected = { r: 37, g: 99, b: 235 };
+    return String(Array.from(document.querySelectorAll('[data-testid="selection-overlay-canvas"]')).some((canvas) => {
+      if (!(canvas instanceof HTMLCanvasElement) || canvas.width <= 0 || canvas.height <= 0) {
+        return false;
+      }
+
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return false;
+
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      if (!context) return false;
+
+      const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      const maxX = Math.min(canvas.width - 1, Math.max(0, Math.ceil(2 * scaleX)));
+      const startY = Math.min(canvas.height - 1, Math.max(0, Math.floor(4 * scaleY)));
+      const endY = Math.min(canvas.height - 1, Math.max(startY, Math.ceil(20 * scaleY)));
+
+      for (let y = startY; y <= endY; y += 1) {
+        for (let x = 0; x <= maxX; x += 1) {
+          const index = ((y * canvas.width) + x) * 4;
+          if (
+            data[index + 3] !== 0
+            && data[index] === expected.r
+            && data[index + 1] === expected.g
+            && data[index + 2] === expected.b
+          ) {
+            return true;
+          }
+        }
+      }
+
+      return false;
+    }));
+  })()`;
+}
+
 test("selects horizontally scrolled cells while the conditional format panel is open", async () => {
   await ensureWebviewTmpDir();
 
@@ -434,10 +474,7 @@ test("clips the first-column selection edge while scrolling back into view", asy
     await waitForActiveCellLabel(view, "A1");
     await waitForExpression(
       view,
-      `(() => {
-        const outline = document.querySelector('[data-testid="selection-outline"]');
-        return String(outline instanceof HTMLElement && !!outline.querySelector('[data-selection-side="left"]'));
-      })()`,
+      selectionCanvasHasLeftEdgePaintExpression(),
       "true",
     );
 
@@ -479,12 +516,12 @@ test("clips the first-column selection edge while scrolling back into view", asy
     );
     await waitForExpression(
       view,
-      `(() => {
-        const outline = document.querySelector('[data-testid="selection-outline"]');
-        if (!(outline instanceof HTMLElement)) return 'missing';
-
-        return String(!outline.querySelector('[data-selection-side="left"]'));
-      })()`,
+      selectionCanvasHasLeftEdgePaintExpression(),
+      "false",
+    );
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="selection-hit-region"]'))`,
       "true",
     );
   } catch (error) {
@@ -866,14 +903,14 @@ test("keeps frozen panes visually pinned before scroll event handling", async ()
         const grid = document.querySelector('[data-testid="grid-root"]');
         const frozenColumn = document.querySelector('[data-testid="column-header-cell-0"]');
         const frozenRow = document.querySelector('[data-testid="row-header-cell-1"]');
-        const selectionOutline = document.querySelector('[data-testid="selection-outline"]');
+        const selectionHitRegion = document.querySelector('[data-testid="selection-hit-region"]');
         const verticalDivider = document.querySelector('[data-testid="freeze-pane-vertical-divider"]');
         const horizontalDivider = document.querySelector('[data-testid="freeze-pane-horizontal-divider"]');
         if (
           !(grid instanceof HTMLElement)
           || !(frozenColumn instanceof HTMLElement)
           || !(frozenRow instanceof HTMLElement)
-          || !(selectionOutline instanceof HTMLElement)
+          || !(selectionHitRegion instanceof HTMLElement)
           || !(verticalDivider instanceof HTMLElement)
           || !(horizontalDivider instanceof HTMLElement)
         ) {
@@ -883,8 +920,8 @@ test("keeps frozen panes visually pinned before scroll event handling", async ()
         const before = {
           frozenColumnLeft: frozenColumn.getBoundingClientRect().left,
           frozenRowTop: frozenRow.getBoundingClientRect().top,
-          selectionLeft: selectionOutline.getBoundingClientRect().left,
-          selectionTop: selectionOutline.getBoundingClientRect().top,
+          selectionLeft: selectionHitRegion.getBoundingClientRect().left,
+          selectionTop: selectionHitRegion.getBoundingClientRect().top,
           verticalDividerLeft: verticalDivider.getBoundingClientRect().left,
           horizontalDividerTop: horizontalDivider.getBoundingClientRect().top,
         };
@@ -895,8 +932,8 @@ test("keeps frozen panes visually pinned before scroll event handling", async ()
         const after = {
           frozenColumnLeft: frozenColumn.getBoundingClientRect().left,
           frozenRowTop: frozenRow.getBoundingClientRect().top,
-          selectionLeft: selectionOutline.getBoundingClientRect().left,
-          selectionTop: selectionOutline.getBoundingClientRect().top,
+          selectionLeft: selectionHitRegion.getBoundingClientRect().left,
+          selectionTop: selectionHitRegion.getBoundingClientRect().top,
           verticalDividerLeft: verticalDivider.getBoundingClientRect().left,
           horizontalDividerTop: horizontalDivider.getBoundingClientRect().top,
         };

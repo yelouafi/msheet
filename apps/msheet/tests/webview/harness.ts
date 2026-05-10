@@ -581,15 +581,15 @@ export async function rightClickSelector(view: Bun.WebView, selector: string): P
 export async function rightClickActiveSelection(view: Bun.WebView): Promise<void> {
   await view.evaluate(`(() => {
       const grid = document.querySelector('[data-testid="grid-surface"]');
-      const outline = document.querySelector('[data-testid="selection-outline"]');
+      const region = document.querySelector('[data-testid="selection-hit-region"]');
       if (!(grid instanceof HTMLElement)) {
         throw new Error("Missing grid surface");
       }
-      if (!(outline instanceof HTMLElement)) {
-        throw new Error("Missing selection outline");
+      if (!(region instanceof HTMLElement)) {
+        throw new Error("Missing selection hit region");
       }
 
-      const rect = outline.getBoundingClientRect();
+      const rect = region.getBoundingClientRect();
       const clientX = Math.round(rect.left + (rect.width / 2));
       const clientY = Math.round(rect.top + (rect.height / 2));
       grid.dispatchEvent(new MouseEvent("contextmenu", {

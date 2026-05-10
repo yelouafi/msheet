@@ -564,6 +564,22 @@ function findBorderCanvasFillRect(
   );
 }
 
+function getSelectionCanvasFillRects(container: HTMLElement) {
+  return within(container)
+    .queryAllByTestId("selection-overlay-canvas")
+    .filter((element): element is HTMLCanvasElement => element instanceof HTMLCanvasElement)
+    .flatMap((canvas) => getCurrentCanvasFillRectOperations(canvas));
+}
+
+function findSelectionCanvasFillRect(
+  container: HTMLElement,
+  matcher: Partial<Extract<CanvasOperation, { type: "fillRect" }>>,
+) {
+  return getSelectionCanvasFillRects(container).find((operation) =>
+    Object.entries(matcher).every(([key, value]) => operation[key as keyof typeof operation] === value)
+  );
+}
+
 function getCellClientPoint(row: number, col: number) {
   return {
     clientX: ROW_HEADER_WIDTH + (col * DEFAULT_COL_WIDTH) + 10,
@@ -5423,23 +5439,17 @@ describe("Spreadsheet DOM interactions", () => {
 
     clickCell(container, 0, 0);
 
-    const outline = within(container).getByTestId("selection-outline") as HTMLDivElement;
-    const top = outline.querySelector('[data-selection-side="top"]') as HTMLDivElement | null;
-    const left = outline.querySelector('[data-selection-side="left"]') as HTMLDivElement | null;
+    const hitRegion = within(container).getByTestId("selection-hit-region") as HTMLDivElement;
 
     expect(container.querySelector('[data-row="0"][data-col="0"]')).toBeNull();
-    expect(outline.style.left).toBe("0px");
-    expect(outline.style.top).toBe("0px");
-    expect(outline.style.width).toBe("100px");
-    expect(outline.style.height).toBe("24px");
-    expect(top?.style.left).toBe("0px");
-    expect(top?.style.top).toBe("-1px");
-    expect(top?.style.width).toBe("101px");
-    expect(top?.style.height).toBe("2px");
-    expect(left?.style.left).toBe("-1px");
-    expect(left?.style.top).toBe("0px");
-    expect(left?.style.width).toBe("2px");
-    expect(left?.style.height).toBe("25px");
+    expect(hitRegion.style.left).toBe("0px");
+    expect(hitRegion.style.top).toBe("0px");
+    expect(hitRegion.style.width).toBe("100px");
+    expect(hitRegion.style.height).toBe("24px");
+    expect(getSelectionCanvasFillRects(container)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ fillStyle: "#2563eb", x: -0, y: -1, width: 101, height: 2 }),
+      expect.objectContaining({ fillStyle: "#2563eb", x: -1, y: -0, width: 2, height: 25 }),
+    ]));
   });
 
   it("keeps spill children active while showing the spill footprint outline", () => {
@@ -5473,32 +5483,29 @@ describe("Spreadsheet DOM interactions", () => {
       height: 7,
     });
 
-    const selectionOutline = within(container).getByTestId("selection-outline") as HTMLDivElement;
-    expect(selectionOutline.style.left).toBe("300px");
-    expect(selectionOutline.style.top).toBe("360px");
-    expect(selectionOutline.style.width).toBe("100px");
-    expect(selectionOutline.style.height).toBe("24px");
-
-    const spillOutline = within(container).getByTestId("spill-outline") as HTMLDivElement;
-    const spillLeft = spillOutline.querySelector('[data-spill-side="left"]') as HTMLDivElement | null;
-    const spillBottom = spillOutline.querySelector('[data-spill-side="bottom"]') as HTMLDivElement | null;
-
-    expect(spillOutline.style.left).toBe("300px");
-    expect(spillOutline.style.top).toBe("312px");
-    expect(spillOutline.style.width).toBe("100px");
-    expect(spillOutline.style.height).toBe("168px");
-    expect(spillLeft?.style.width).toBe("1px");
-    expect(spillLeft?.style.height).toBe("169px");
-    expect(spillBottom?.style.width).toBe("101px");
-    expect(spillBottom?.style.height).toBe("1px");
+    const selectionHitRegion = within(container).getByTestId("selection-hit-region") as HTMLDivElement;
+    expect(selectionHitRegion.style.left).toBe("300px");
+    expect(selectionHitRegion.style.top).toBe("360px");
+    expect(selectionHitRegion.style.width).toBe("100px");
+    expect(selectionHitRegion.style.height).toBe("24px");
+    expect(getSelectionCanvasFillRects(container)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ fillStyle: "#10b981", width: 1, height: 169 }),
+      expect.objectContaining({ fillStyle: "#10b981", width: 101, height: 1 }),
+    ]));
 
     grid.focus();
     fireEvent.keyDown(grid, { key: "ArrowDown" });
 
     expect((within(container).getByTestId("active-cell-label") as HTMLInputElement).value).toBe("D17");
     expect(useSpreadsheetStore.getState().selection.activeCell).toEqual({ row: 16, col: 3 });
-    expect((within(container).getByTestId("selection-outline") as HTMLDivElement).style.top).toBe("384px");
-    expect((within(container).getByTestId("spill-outline") as HTMLDivElement).style.top).toBe("312px");
+    expect((within(container).getByTestId("selection-hit-region") as HTMLDivElement).style.top).toBe("384px");
+    expect(findSelectionCanvasFillRect(container, {
+      fillStyle: "#10b981",
+      height: 1,
+      width: 101,
+      x: 300,
+      y: 312,
+    })).toBeTruthy();
   });
 
   it("omits redundant top and left baseline seams while keeping internal strokes aligned", () => {

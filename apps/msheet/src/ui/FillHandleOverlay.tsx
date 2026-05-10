@@ -1,17 +1,10 @@
 import type { MouseEvent as ReactMouseEvent } from "react";
-import { AutofillPreviewOverlay } from "./AutofillPreviewOverlay";
-import { SelectionOutlineOverlay, type SelectionOutlineFrame } from "./SelectionOutlineOverlay";
-import { SpillOutlineOverlay } from "./SpillOutlineOverlay";
-import type { AutofillPlan } from "./spreadsheet-ui-session";
 import type { GridLayoutMetrics, LayoutRect } from "./spreadsheet-ui-layout";
 import type { GridViewportState } from "./layout/grid-viewport-state";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import {
   FILL_HANDLE_SIZE,
-  PREVIEW_BORDER_WIDTH,
-  getOutlineFrame,
   getSelectionOutlineFrames,
-  getSpillOutlineFrame,
   type FillHandleOutlineFrame,
 } from "./fill-handle-overlay-model";
 import {
@@ -24,16 +17,22 @@ import { GridStickyPane, getStickyPanePositionStyle } from "./GridStickyPane";
 interface FillHandleOverlayProps {
   freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
-  preview: AutofillPlan | null;
   renderTransaction: GridRenderTransaction;
   viewport: GridViewportState;
   onHandleMouseDown: (event: ReactMouseEvent<HTMLDivElement>) => void;
 }
 
+interface SelectionHitRegionFrame extends FillHandleOutlineFrame {
+  clipBounds?: LayoutRect | null;
+  stickyLeftOffset?: number;
+  stickyTopOffset?: number;
+  stickyX?: boolean;
+  stickyY?: boolean;
+}
+
 export function FillHandleOverlay({
   freeze,
   layout,
-  preview,
   renderTransaction,
   viewport,
   onHandleMouseDown,
@@ -41,7 +40,6 @@ export function FillHandleOverlay({
   const {
     editingCell,
     selection,
-    spillAnchor,
   } = useFillHandleOverlayStoreBridge();
   const canAutofill = selection.ranges.length === 1;
 
@@ -62,20 +60,9 @@ export function FillHandleOverlay({
     fillHandleRect && isRectVisibleWithinClipBounds(fillHandleRect, primaryFrame?.clipBounds)
       ? fillHandleRect
       : null;
-  const spillFrame = adjustNullableOutlineFrame(
-    getSpillOutlineFrame(layout, selection, spillAnchor),
-    renderTransaction,
-  );
-  const previewBounds = canAutofill ? preview?.expanded ?? null : null;
-  const previewFrame = previewBounds
-    ? adjustNullableOutlineFrame(getOutlineFrame(layout, previewBounds, PREVIEW_BORDER_WIDTH), renderTransaction)
-    : null;
-
   return (
     <>
-      <AutofillPreviewOverlay frame={previewFrame} />
-      <SelectionOutlineOverlay frames={outlineFrames} />
-      <SpillOutlineOverlay frame={spillFrame} />
+      <SelectionHitRegionOverlay frames={outlineFrames} />
       {canAutofill && visibleFillHandleRect && primaryFrame ? (
         <FillHandle
           frame={primaryFrame}
@@ -87,12 +74,78 @@ export function FillHandleOverlay({
   );
 }
 
+function SelectionHitRegionOverlay({
+  frames,
+}: {
+  frames: SelectionHitRegionFrame[];
+}) {
+  return (
+    <>
+      {frames.map((frame, index) => (
+        <SelectionHitRegion
+          key={`${frame.rect.left}:${frame.rect.top}:${frame.rect.width}:${frame.rect.height}:${index}`}
+          frame={frame}
+          index={index}
+          isPrimary={index === frames.length - 1}
+        />
+      ))}
+    </>
+  );
+}
+
+function SelectionHitRegion({
+  frame,
+  index,
+  isPrimary,
+}: {
+  frame: SelectionHitRegionFrame;
+  index: number;
+  isPrimary: boolean;
+}) {
+  const stickyX = frame.stickyX === true;
+  const stickyY = frame.stickyY === true;
+  const placement = {
+    stickyLeftOffset: frame.stickyLeftOffset,
+    stickyTopOffset: frame.stickyTopOffset,
+    stickyX,
+    stickyY,
+  };
+  const region = (
+    <div
+      data-testid={isPrimary ? "selection-hit-region" : undefined}
+      data-selection-range-index={index}
+      className="absolute pointer-events-none z-[11]"
+      style={{
+        ...getStickyPanePositionStyle({
+          left: frame.rect.left,
+          placement,
+          top: frame.rect.top,
+        }),
+        width: `${frame.rect.width}px`,
+        height: `${frame.rect.height}px`,
+        opacity: 0,
+      }}
+    />
+  );
+
+  return (
+    <GridStickyPane
+      className="pointer-events-none"
+      stickyX={stickyX}
+      stickyY={stickyY}
+      zIndex={11}
+    >
+      {region}
+    </GridStickyPane>
+  );
+}
+
 function FillHandle({
   frame,
   rect,
   onHandleMouseDown,
 }: {
-  frame: SelectionOutlineFrame;
+  frame: SelectionHitRegionFrame;
   rect: LayoutRect;
   onHandleMouseDown: (event: ReactMouseEvent<HTMLDivElement>) => void;
 }) {
@@ -140,17 +193,10 @@ function FillHandle({
   );
 }
 
-function adjustNullableOutlineFrame(
-  frame: FillHandleOutlineFrame | null,
-  renderTransaction: GridRenderTransaction,
-): SelectionOutlineFrame | null {
-  return frame ? adjustOutlineFrame(frame, renderTransaction) : null;
-}
-
 function adjustOutlineFrame(
   frame: FillHandleOutlineFrame,
   renderTransaction: GridRenderTransaction,
-): SelectionOutlineFrame | null {
+): SelectionHitRegionFrame | null {
   const geometry = getSheetOverlayRenderGeometry(renderTransaction, frame.rect);
   if (!geometry) return null;
 
