@@ -3,7 +3,7 @@ import { GridColumnHeaders } from "./GridColumnHeaders";
 import { GridRowHeaders } from "./GridRowHeaders";
 import { GridResizeOverlay } from "./GridResizeOverlay";
 import { GridSurface } from "./GridSurface";
-import { CornerHeaderCanvas } from "./HeaderCanvas";
+import { GridViewportCanvas } from "./GridViewportCanvas";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import { useGridController } from "./use-grid-controller";
 
@@ -14,10 +14,12 @@ export function Grid() {
     rootProps,
     rowHeadersProps,
     surfaceProps,
+    viewportCanvasProps,
   } = useGridController();
 
   return (
     <div {...rootProps}>
+      <GridViewportCanvas {...viewportCanvasProps} />
       <GridCornerHeader onCornerMouseDown={headersProps.onCornerMouseDown} />
       <GridColumnHeaders {...headersProps} />
 
@@ -45,7 +47,6 @@ function GridCornerHeader({
         marginBottom: `-${COL_HEADER_HEIGHT}px`,
       }}
     >
-      <CornerHeaderCanvas />
       <div
         data-testid="corner-header-hitbox"
         aria-label="Select all cells"

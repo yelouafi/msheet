@@ -43,6 +43,7 @@ export interface GridCanvasContext2D {
     f: number,
   ): void;
   stroke(): void;
+  translate(x: number, y: number): void;
 }
 
 export interface GridCanvasSurface {

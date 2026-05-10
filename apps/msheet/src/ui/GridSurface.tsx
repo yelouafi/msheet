@@ -3,17 +3,13 @@ import { CellEditor } from "./CellEditor";
 import { FillHandleOverlay } from "./FillHandleOverlay";
 import { FilterHeaderOverlay } from "./FilterHeaderOverlay";
 import { GridContextMenuLayer } from "./GridContextMenuLayer";
-import { GridOverlayCanvas } from "./GridOverlayCanvas";
-import { SheetCanvas } from "./SheetCanvas";
 import { TableResizeOverlay } from "./TableResizeOverlay";
 import { TableTotalRowOverlay } from "./TableTotalRowOverlay";
 import type { GridContextMenuState } from "./grid-context-menu-types";
-import type { GridViewportState } from "./layout/grid-viewport-state";
 import type { TableResizePreview } from "./table-resize-overlay-model";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
 import type {
-  AutofillPlan,
   CellDisplayResolver,
   SpreadsheetTable,
 } from "./spreadsheet-ui-session";
@@ -22,8 +18,6 @@ import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
 interface GridSurfaceProps {
   cols: number;
   contextMenu: GridContextMenuState | null;
-  fillPreview: AutofillPlan | null;
-  fontVersion: number;
   hiddenColumnsKey: string;
   hiddenRowsKey: string;
   freeze: FreezePaneMetrics;
@@ -33,7 +27,6 @@ interface GridSurfaceProps {
   rows: number;
   tableResizePreview: TableResizePreview | null;
   tableSelectionCursor: string | null;
-  viewport: GridViewportState;
   visibleWindow: GridWindow;
   onCloseContextMenu: () => void;
   onContextMenu: (event: ReactMouseEvent<HTMLDivElement>) => void;
@@ -51,8 +44,6 @@ interface GridSurfaceProps {
 export const GridSurface = memo(function GridSurface({
   cols,
   contextMenu,
-  fillPreview,
-  fontVersion,
   hiddenColumnsKey,
   hiddenRowsKey,
   freeze,
@@ -62,7 +53,6 @@ export const GridSurface = memo(function GridSurface({
   rows,
   tableResizePreview,
   tableSelectionCursor,
-  viewport,
   visibleWindow,
   onCloseContextMenu,
   onContextMenu,
@@ -89,25 +79,11 @@ export const GridSurface = memo(function GridSurface({
         ...(tableSelectionCursor ? { cursor: tableSelectionCursor } : {}),
       }}
     >
-      <SheetCanvas
-        layout={layout}
-        freeze={freeze}
-        renderTransaction={renderTransaction}
-        viewport={viewport}
-        fontVersion={fontVersion}
-      />
       <FilterHeaderOverlay
         layout={layout}
         renderTransaction={renderTransaction}
         visibleWindow={visibleWindow}
         resolveDisplayText={(cell) => resolveMeasuredDisplay(cell).text}
-      />
-      <GridOverlayCanvas
-        layout={layout}
-        preview={fillPreview}
-        renderTransaction={renderTransaction}
-        tableResizePreview={tableResizePreview}
-        viewport={viewport}
       />
       <FillHandleOverlay
         layout={layout}

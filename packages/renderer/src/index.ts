@@ -20,8 +20,11 @@ export {
 export {
   HEADER_THIN_STROKE_WIDTH,
   paintColumnHeaderCanvas,
+  paintColumnHeaderCanvasContext,
   paintCornerHeaderCanvas,
+  paintCornerHeaderCanvasContext,
   paintRowHeaderCanvas,
+  paintRowHeaderCanvasContext,
   type HeaderSelectionRange,
   type HeaderSelectionState,
 } from "./header-canvas";

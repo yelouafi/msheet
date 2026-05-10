@@ -1,12 +1,11 @@
 import { memo, useMemo, type MouseEvent as ReactMouseEvent } from "react";
 import { HEADER_THIN_STROKE_WIDTH } from "@msheet/renderer";
-import { RowHeaderCanvas } from "./HeaderCanvas";
 import { RowHeaderCell } from "./RowHeader";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import { ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import type { GridViewportState } from "./layout/grid-viewport-state";
 import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
-import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
+import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import { getVisibleIndexes } from "./grid-visible-indexes";
 import { GridStickyPane } from "./GridStickyPane";
 
@@ -26,7 +25,6 @@ interface GridRowHeadersProps {
   layout: GridLayoutMetrics;
   renderTransaction: GridRenderTransaction;
   viewport: GridViewportState;
-  visibleWindow: GridWindow;
   onRowResizeStart: RowResizeStartHandler;
   onRowResizeAutoFit: (row: number) => void;
   onRowSelect: RowSelectHandler;
@@ -38,7 +36,6 @@ export const GridRowHeaders = memo(function GridRowHeaders({
   layout,
   renderTransaction,
   viewport,
-  visibleWindow,
   onRowResizeStart,
   onRowResizeAutoFit,
   onRowSelect,
@@ -57,7 +54,6 @@ export const GridRowHeaders = memo(function GridRowHeaders({
         layout={layout}
         renderTransaction={renderTransaction}
         viewport={viewport}
-        visibleWindow={visibleWindow}
         onResizeStart={onRowResizeStart}
         onResizeAutoFit={onRowResizeAutoFit}
         onSelect={onRowSelect}
@@ -72,7 +68,6 @@ const RowHeaderColumn = memo(function RowHeaderColumn({
   layout,
   renderTransaction,
   viewport,
-  visibleWindow,
   onResizeStart,
   onResizeAutoFit,
   onSelect,
@@ -82,7 +77,6 @@ const RowHeaderColumn = memo(function RowHeaderColumn({
   layout: GridLayoutMetrics;
   renderTransaction: GridRenderTransaction;
   viewport: GridViewportState;
-  visibleWindow: GridWindow;
   onResizeStart: RowResizeStartHandler;
   onResizeAutoFit: (row: number) => void;
   onSelect: RowSelectHandler;
@@ -105,12 +99,6 @@ const RowHeaderColumn = memo(function RowHeaderColumn({
         height: `${layout.height + freeze.height}px`,
       }}
     >
-      <RowHeaderCanvas
-        layout={layout}
-        renderTransaction={renderTransaction}
-        viewport={viewport}
-        visibleWindow={visibleWindow}
-      />
       {rows.map(({ frozen, height, row, top }) => {
         const rowHeaderCell = (
           <RowHeaderCell

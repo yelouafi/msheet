@@ -153,6 +153,22 @@ export function paintCornerHeaderCanvas({
   });
   if (!ctx) return;
 
+  paintCornerHeaderCanvasContext(
+    ctx,
+    canvasHeight,
+    canvasWidth,
+    chrome,
+    pixelRatio,
+  );
+}
+
+export function paintCornerHeaderCanvasContext(
+  ctx: GridCanvasContext2D,
+  canvasHeight: number,
+  canvasWidth: number,
+  chrome: RenderSurfaceChrome,
+  pixelRatio: number = 1,
+) {
   ctx.fillStyle = HEADER_BG_COLOR;
   ctx.fillRect(0, 0, chrome.rowHeaderWidth, chrome.columnHeaderHeight);
 
@@ -181,6 +197,34 @@ export function paintColumnHeaderCanvas({
   });
   if (!ctx) return;
 
+  paintColumnHeaderCanvasContext({
+    canvasHeight,
+    canvasWidth,
+    chrome,
+    ctx,
+    layout,
+    pixelRatio,
+    selection,
+    surfaceWidth,
+    viewport,
+    visibleWindow,
+  });
+}
+
+export function paintColumnHeaderCanvasContext({
+  canvasHeight,
+  canvasWidth,
+  chrome,
+  ctx,
+  layout,
+  pixelRatio = 1,
+  selection,
+  surfaceWidth,
+  viewport,
+  visibleWindow,
+}: Omit<ColumnHeaderCanvasPaintInput, "canvas"> & {
+  ctx: GridCanvasContext2D;
+}) {
   const selectedColumns = getSelectedIndexSpans(selection, "col");
 
   ctx.fillStyle = HEADER_BG_COLOR;
@@ -244,6 +288,34 @@ export function paintRowHeaderCanvas({
   });
   if (!ctx) return;
 
+  paintRowHeaderCanvasContext({
+    canvasHeight,
+    canvasWidth,
+    chrome,
+    ctx,
+    layout,
+    pixelRatio,
+    selection,
+    surfaceHeight,
+    viewport,
+    visibleWindow,
+  });
+}
+
+export function paintRowHeaderCanvasContext({
+  canvasHeight,
+  canvasWidth,
+  chrome,
+  ctx,
+  layout,
+  pixelRatio = 1,
+  selection,
+  surfaceHeight,
+  viewport,
+  visibleWindow,
+}: Omit<RowHeaderCanvasPaintInput, "canvas"> & {
+  ctx: GridCanvasContext2D;
+}) {
   const selectedRows = getSelectedIndexSpans(selection, "row");
 
   ctx.fillStyle = HEADER_BG_COLOR;

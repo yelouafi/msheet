@@ -178,12 +178,21 @@ export function useGridController() {
 
   return {
     rootProps,
+    viewportCanvasProps: {
+      fillPreview,
+      fontVersion,
+      freeze,
+      layout,
+      renderTransaction,
+      tableResizePreview,
+      viewport,
+      visibleWindow,
+    },
     headersProps: {
       layout,
       freeze,
       renderTransaction,
       viewport,
-      visibleWindow,
       onColumnResizeStart: handleColumnResizeStart,
       onColumnResizeAutoFit: handleColumnResizeAutoFit,
       onColumnSelect: handleColumnHeaderSelect,
@@ -195,7 +204,6 @@ export function useGridController() {
       freeze,
       renderTransaction,
       viewport,
-      visibleWindow,
       onRowResizeStart: handleRowResizeStart,
       onRowResizeAutoFit: handleRowResizeAutoFit,
       onRowSelect: handleRowHeaderSelect,
@@ -204,8 +212,6 @@ export function useGridController() {
     surfaceProps: {
       cols,
       contextMenu,
-      fillPreview,
-      fontVersion,
       hiddenColumnsKey: activeSheetHiddenColumnsKey,
       hiddenRowsKey: activeSheetHiddenRowsKey,
       layout,
@@ -215,7 +221,6 @@ export function useGridController() {
       rows,
       tableResizePreview,
       tableSelectionCursor,
-      viewport,
       visibleWindow,
       onCloseContextMenu: closeContextMenu,
       onContextMenu: handleContextMenu,

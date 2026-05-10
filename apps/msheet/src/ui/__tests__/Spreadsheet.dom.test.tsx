@@ -40,6 +40,8 @@ import {
 } from "../sheet-canvas-table-style";
 
 const NORMAL_RANGE_SELECTION_FILL = "#e8f0fe";
+const GRID_TEST_EDGE_FUZZ = 4;
+const HEADER_TEST_STROKE_FUZZ = 1;
 
 type CanvasOperation =
   | {
@@ -69,6 +71,8 @@ type CanvasOperation =
 
 const canvasContexts = new WeakMap<HTMLCanvasElement, CanvasRenderingContext2D>();
 const canvasOperations = new WeakMap<HTMLCanvasElement, CanvasOperation[]>();
+const canvasOperationRegions = new WeakMap<HTMLCanvasElement, "corner" | "grid" | "column" | "row">();
+const canvasOperationViewTargets = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 
 interface MockFontFaceSetController {
   fontFaceSet: {
@@ -236,16 +240,20 @@ function mockGridLayout() {
       font: string;
       textAlign: CanvasTextAlign;
       textBaseline: CanvasTextBaseline;
+      translateX: number;
+      translateY: number;
     }> = [];
     let fillStyle: string | CanvasGradient | CanvasPattern = "#000";
     let font = "400 13px sans-serif";
     let textAlign: CanvasTextAlign = "left";
     let textBaseline: CanvasTextBaseline = "alphabetic";
+    let translateX = 0;
+    let translateY = 0;
 
     const context = {
       canvas: this,
       save: vi.fn(() => {
-        stateStack.push({ fillStyle, font, textAlign, textBaseline });
+        stateStack.push({ fillStyle, font, textAlign, textBaseline, translateX, translateY });
       }),
       restore: vi.fn(() => {
         const next = stateStack.pop();
@@ -254,19 +262,24 @@ function mockGridLayout() {
         font = next.font;
         textAlign = next.textAlign;
         textBaseline = next.textBaseline;
+        translateX = next.translateX;
+        translateY = next.translateY;
       }),
       beginPath: vi.fn(),
       rect: vi.fn(),
       clip: vi.fn(),
-      setTransform: vi.fn(),
+      setTransform: vi.fn(() => {
+        translateX = 0;
+        translateY = 0;
+      }),
       clearRect: vi.fn((x: number, y: number, width: number, height: number) => {
         operations.push({ type: "clearRect", x, y, width, height });
       }),
       fillRect: vi.fn((x: number, y: number, width: number, height: number) => {
         operations.push({
           type: "fillRect",
-          x,
-          y,
+          x: x + translateX,
+          y: y + translateY,
           width,
           height,
           fillStyle: String(fillStyle),
@@ -276,12 +289,16 @@ function mockGridLayout() {
         operations.push({
           type: "fillText",
           text,
-          x,
-          y,
+          x: x + translateX,
+          y: y + translateY,
           fillStyle: String(fillStyle),
           font,
           textAlign,
         });
+      }),
+      translate: vi.fn((x: number, y: number) => {
+        translateX += x;
+        translateY += y;
       }),
       measureText: vi.fn((text: string) => getMockTextMetrics(text, font)),
     } as unknown as CanvasRenderingContext2D;
@@ -337,19 +354,34 @@ function getTableResizeHandle(container: HTMLElement) {
 }
 
 function getGridCanvas(container: HTMLElement) {
-  return within(container).getByTestId("sheet-grid-canvas") as HTMLCanvasElement;
+  const canvas = within(container).getByTestId("grid-viewport-canvas") as HTMLCanvasElement;
+  canvasOperationRegions.set(canvas, "grid");
+  return canvas;
 }
 
 function getColumnHeaderCanvas(container: HTMLElement) {
-  return within(container).getByTestId("column-header-canvas") as HTMLCanvasElement;
+  const canvas = within(container).getByTestId("grid-viewport-canvas") as HTMLCanvasElement;
+  return createCanvasOperationView(canvas, "column");
 }
 
 function getRowHeaderCanvas(container: HTMLElement) {
-  return within(container).getByTestId("row-header-canvas") as HTMLCanvasElement;
+  const canvas = within(container).getByTestId("grid-viewport-canvas") as HTMLCanvasElement;
+  return createCanvasOperationView(canvas, "row");
 }
 
 function getCornerHeaderCanvas(container: HTMLElement) {
-  return within(container).getByTestId("corner-header-canvas") as HTMLCanvasElement;
+  const canvas = within(container).getByTestId("grid-viewport-canvas") as HTMLCanvasElement;
+  return createCanvasOperationView(canvas, "corner");
+}
+
+function createCanvasOperationView(
+  canvas: HTMLCanvasElement,
+  region: "corner" | "column" | "row",
+): HTMLCanvasElement {
+  const view = new Proxy(canvas, {}) as HTMLCanvasElement;
+  canvasOperationViewTargets.set(view, canvas);
+  canvasOperationRegions.set(view, region);
+  return view;
 }
 
 function getCornerHeaderHitbox(container: HTMLElement) {
@@ -484,7 +516,8 @@ function getRowHeaderCell(container: HTMLElement, row: number) {
 }
 
 function getCurrentCanvasOperations(canvas: HTMLCanvasElement): CanvasOperation[] {
-  const operations = canvasOperations.get(canvas) ?? [];
+  const targetCanvas = canvasOperationViewTargets.get(canvas) ?? canvas;
+  const operations = canvasOperations.get(targetCanvas) ?? [];
   let lastClearIndex = -1;
 
   for (let index = operations.length - 1; index >= 0; index--) {
@@ -494,7 +527,68 @@ function getCurrentCanvasOperations(canvas: HTMLCanvasElement): CanvasOperation[
     }
   }
 
-  return operations.slice(lastClearIndex + 1);
+  return normalizeCanvasOperations(canvas, operations.slice(lastClearIndex + 1));
+}
+
+function normalizeCanvasOperations(
+  canvas: HTMLCanvasElement,
+  operations: CanvasOperation[],
+): CanvasOperation[] {
+  const region = canvasOperationRegions.get(canvas);
+  if (!region) return operations;
+
+  return operations.flatMap((operation) => {
+    if (operation.type === "clearRect") return [];
+    if (region === "grid") {
+      if (operation.type === "fillRect") {
+        if (
+          operation.x < ROW_HEADER_WIDTH - GRID_TEST_EDGE_FUZZ ||
+          operation.y < COL_HEADER_HEIGHT - GRID_TEST_EDGE_FUZZ ||
+          operation.x + operation.width <= ROW_HEADER_WIDTH ||
+          operation.y + operation.height <= COL_HEADER_HEIGHT
+        ) return [];
+        if (
+          operation.fillStyle === "#e5e7eb" &&
+          operation.y <= COL_HEADER_HEIGHT &&
+          operation.width > DEFAULT_COL_WIDTH * 2
+        ) return [];
+        if (
+          operation.fillStyle === "#e5e7eb" &&
+          operation.x <= ROW_HEADER_WIDTH &&
+          operation.height > DEFAULT_ROW_HEIGHT * 2
+        ) return [];
+      } else if (operation.x < ROW_HEADER_WIDTH || operation.y < COL_HEADER_HEIGHT) {
+        return [];
+      }
+      return [{
+        ...operation,
+        x: toLegacyCanvasZero(operation.x - ROW_HEADER_WIDTH),
+        y: toLegacyCanvasZero(operation.y - COL_HEADER_HEIGHT),
+      }];
+    }
+    if (region === "column") {
+      if (operation.x < ROW_HEADER_WIDTH || operation.y > COL_HEADER_HEIGHT + HEADER_TEST_STROKE_FUZZ) return [];
+      return [{
+        ...operation,
+        x: operation.x - ROW_HEADER_WIDTH,
+      }];
+    }
+    if (region === "row") {
+      if (operation.y < COL_HEADER_HEIGHT || operation.x > ROW_HEADER_WIDTH + HEADER_TEST_STROKE_FUZZ) return [];
+      return [{
+        ...operation,
+        y: operation.y - COL_HEADER_HEIGHT,
+      }];
+    }
+    if (operation.x > ROW_HEADER_WIDTH + HEADER_TEST_STROKE_FUZZ || operation.y > COL_HEADER_HEIGHT + HEADER_TEST_STROKE_FUZZ) {
+      return [];
+    }
+    return [operation];
+  });
+}
+
+function toLegacyCanvasZero(value: number): number {
+  return Object.is(value, 0) ? -0 : value;
 }
 
 function getCurrentCanvasTextOperations(canvas: HTMLCanvasElement) {
@@ -549,10 +643,14 @@ function findCanvasFillRect(
 }
 
 function getBorderCanvasFillRects(container: HTMLElement) {
-  return within(container)
+  const legacyCanvases = within(container)
     .queryAllByTestId("border-overlay-canvas")
-    .filter((element): element is HTMLCanvasElement => element instanceof HTMLCanvasElement)
-    .flatMap((canvas) => getCurrentCanvasFillRectOperations(canvas));
+    .filter((element): element is HTMLCanvasElement => element instanceof HTMLCanvasElement);
+  if (legacyCanvases.length > 0) {
+    return legacyCanvases.flatMap((canvas) => getCurrentCanvasFillRectOperations(canvas));
+  }
+
+  return getCurrentCanvasFillRectOperations(getGridCanvas(container));
 }
 
 function findBorderCanvasFillRect(
@@ -565,10 +663,14 @@ function findBorderCanvasFillRect(
 }
 
 function getSelectionCanvasFillRects(container: HTMLElement) {
-  return within(container)
+  const legacyCanvases = within(container)
     .queryAllByTestId("selection-overlay-canvas")
-    .filter((element): element is HTMLCanvasElement => element instanceof HTMLCanvasElement)
-    .flatMap((canvas) => getCurrentCanvasFillRectOperations(canvas));
+    .filter((element): element is HTMLCanvasElement => element instanceof HTMLCanvasElement);
+  if (legacyCanvases.length > 0) {
+    return legacyCanvases.flatMap((canvas) => getCurrentCanvasFillRectOperations(canvas));
+  }
+
+  return getCurrentCanvasFillRectOperations(getGridCanvas(container));
 }
 
 function findSelectionCanvasFillRect(
@@ -581,17 +683,40 @@ function findSelectionCanvasFillRect(
 }
 
 function getOverlayCanvasFillRects(container: HTMLElement, testId: string) {
-  return within(container)
+  const legacyCanvases = within(container)
     .queryAllByTestId(testId)
-    .filter((element): element is HTMLCanvasElement => element instanceof HTMLCanvasElement)
-    .flatMap((canvas) => getCurrentCanvasFillRectOperations(canvas));
+    .filter((element): element is HTMLCanvasElement => element instanceof HTMLCanvasElement);
+  if (legacyCanvases.length > 0) {
+    return legacyCanvases.flatMap((canvas) => getCurrentCanvasFillRectOperations(canvas));
+  }
+
+  const operations = getCurrentCanvasFillRectOperations(getGridCanvas(container));
+  if (testId === "freeze-pane-divider-canvas") {
+    return operations.filter((operation) => operation.fillStyle === "rgba(148, 163, 184, 0.7)");
+  }
+  if (testId === "table-resize-handle-canvas") {
+    return operations.filter((operation) =>
+      operation.fillStyle === "#107c41" && operation.width === 7 && operation.height === 7
+    );
+  }
+  if (testId === "table-resize-preview-canvas") {
+    return operations.filter((operation) =>
+      operation.fillStyle === "#107c41" && (operation.width === 2 || operation.height === 2)
+    );
+  }
+
+  return operations;
 }
 
 function getOverlayCanvasTextOperations(container: HTMLElement, testId: string) {
-  return within(container)
+  const legacyCanvases = within(container)
     .queryAllByTestId(testId)
-    .filter((element): element is HTMLCanvasElement => element instanceof HTMLCanvasElement)
-    .flatMap((canvas) => getCurrentCanvasTextOperations(canvas));
+    .filter((element): element is HTMLCanvasElement => element instanceof HTMLCanvasElement);
+  if (legacyCanvases.length > 0) {
+    return legacyCanvases.flatMap((canvas) => getCurrentCanvasTextOperations(canvas));
+  }
+
+  return getCurrentCanvasTextOperations(getGridCanvas(container));
 }
 
 function expectClipboardCanvas(container: HTMLElement) {

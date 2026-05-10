@@ -202,4 +202,6 @@ class FakeCanvasContext implements GridCanvasContext2D {
   }
 
   stroke(): void {}
+
+  translate(): void {}
 }
