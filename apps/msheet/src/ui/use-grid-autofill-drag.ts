@@ -6,6 +6,12 @@ import {
   type RefObject,
 } from "react";
 import type { AutofillPlan, CellCoord } from "./spreadsheet-ui-session";
+import {
+  createAutofillDragModel,
+  resolveAutofillDragStop,
+  updateAutofillDragModel,
+  type AutofillDragModel,
+} from "./spreadsheet-ui-renderer";
 import { useGridAutofillStoreBridge } from "./use-grid-autofill-store-bridge";
 
 type GetCellFromPoint = (
@@ -26,48 +32,57 @@ export function useGridAutofillDrag({
   fillPreview: AutofillPlan | null;
   startFillDrag: () => boolean;
 } {
-  const fillPreviewRef = useRef<AutofillPlan | null>(null);
+  const dragRef = useRef<AutofillDragModel<AutofillPlan> | null>(null);
   const [fillPreview, setFillPreview] = useState<AutofillPlan | null>(null);
   const [isFillDragging, setIsFillDragging] = useState(false);
   const autofillStore = useGridAutofillStoreBridge();
 
-  const updateFillPreview = useCallback((nextPlan: AutofillPlan | null) => {
-    fillPreviewRef.current = nextPlan;
-    setFillPreview(nextPlan);
+  const updateFillDrag = useCallback((nextDrag: AutofillDragModel<AutofillPlan> | null) => {
+    dragRef.current = nextDrag;
+    setFillPreview(nextDrag?.preview ?? null);
   }, []);
 
   const startFillDrag = useCallback(() => {
     if (!autofillStore.canStartAutofillDrag()) return false;
 
+    const drag = createAutofillDragModel<AutofillPlan>();
     gridRef.current?.focus();
-    updateFillPreview(null);
+    updateFillDrag(drag);
     setIsFillDragging(true);
     return true;
-  }, [autofillStore, gridRef, updateFillPreview]);
+  }, [autofillStore, gridRef, updateFillDrag]);
 
   useEffect(() => {
     if (!isFillDragging) return;
 
     const handleWindowMouseMove = (event: MouseEvent) => {
+      const drag = dragRef.current;
+      if (!drag) return;
+
       const coord = getCellFromPoint(event.clientX, event.clientY, true);
-      if (!coord) return;
-      const plan = autofillStore.getAutofillPlan(coord);
-      updateFillPreview(plan);
+      updateFillDrag(updateAutofillDragModel({
+        model: drag,
+        resolvePreview: autofillStore.getAutofillPlan,
+        target: coord,
+      }));
     };
 
     const stopFillDrag = (commit: boolean, event?: MouseEvent) => {
-      if (commit && event) {
-        const coord = getCellFromPoint(event.clientX, event.clientY, true);
-        const plan = coord
-          ? autofillStore.getAutofillPlan(coord)
-          : fillPreviewRef.current;
+      const drag = dragRef.current;
+      if (!drag) return;
 
-        if (coord && plan) {
-          autofillStore.commitAutofill(coord);
-        }
+      const coord = event ? getCellFromPoint(event.clientX, event.clientY, true) : null;
+      const result = resolveAutofillDragStop({
+        commit,
+        model: drag,
+        resolvePreview: autofillStore.getAutofillPlan,
+        target: coord,
+      });
+      if (result.intent) {
+        autofillStore.commitAutofill(result.intent.target);
       }
 
-      updateFillPreview(null);
+      updateFillDrag(null);
       setIsFillDragging(false);
     };
 
@@ -90,7 +105,7 @@ export function useGridAutofillDrag({
       document.removeEventListener("mouseup", handleWindowMouseUp);
       document.removeEventListener("keydown", handleWindowKeyDown);
     };
-  }, [autofillStore, getCellFromPoint, isFillDragging, updateFillPreview]);
+  }, [autofillStore, getCellFromPoint, isFillDragging, updateFillDrag]);
 
   return {
     fillPreview,

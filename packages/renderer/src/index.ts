@@ -8,6 +8,17 @@ export {
   type ResolvedVisibleBorderEdge,
 } from "./border-overlay";
 export {
+  createAutofillDragModel,
+  resolveAutofillDragStop,
+  updateAutofillDragModel,
+  type AutofillDragCommitIntent,
+  type AutofillDragModel,
+  type AutofillDragModelUpdateInput,
+  type AutofillDragStopInput,
+  type AutofillDragStopResult,
+  type AutofillPreviewResolver,
+} from "./autofill-drag";
+export {
   normalizePixelRatio,
   prepareGridCanvasContext,
   type GridCanvasContext2D,
