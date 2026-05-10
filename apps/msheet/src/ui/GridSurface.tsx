@@ -10,7 +10,6 @@ import { SheetCanvas } from "./SheetCanvas";
 import { TableResizeOverlay } from "./TableResizeOverlay";
 import { TableTotalRowOverlay } from "./TableTotalRowOverlay";
 import type { GridContextMenuState } from "./grid-context-menu-types";
-import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import type { GridViewportState } from "./layout/grid-viewport-state";
 import type { TableResizePreview } from "./table-resize-overlay-model";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
@@ -21,6 +20,7 @@ import type {
   SpreadsheetTable,
 } from "./spreadsheet-ui-session";
 import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
+import { GridStickyPane } from "./GridStickyPane";
 
 interface GridSurfaceProps {
   cols: number;
@@ -150,16 +150,12 @@ function FreezePaneDivider({
 
   if (freeze.width > 0) {
     dividers.push(
-      <div
+      <GridStickyPane
         key="vertical"
-        className="sticky pointer-events-none"
-        style={{
-          left: `${ROW_HEADER_WIDTH}px`,
-          top: `${COL_HEADER_HEIGHT}px`,
-          width: 0,
-          height: 0,
-          zIndex: 4,
-        }}
+        className="pointer-events-none"
+        stickyX
+        stickyY
+        zIndex={4}
       >
         <div
           data-testid="freeze-pane-vertical-divider"
@@ -170,22 +166,18 @@ function FreezePaneDivider({
             height: `${sheetSurfaceRect.height}px`,
           }}
         />
-      </div>,
+      </GridStickyPane>,
     );
   }
 
   if (freeze.height > 0) {
     dividers.push(
-      <div
+      <GridStickyPane
         key="horizontal"
-        className="sticky pointer-events-none"
-        style={{
-          left: `${ROW_HEADER_WIDTH}px`,
-          top: `${COL_HEADER_HEIGHT}px`,
-          width: 0,
-          height: 0,
-          zIndex: 4,
-        }}
+        className="pointer-events-none"
+        stickyX
+        stickyY
+        zIndex={4}
       >
         <div
           data-testid="freeze-pane-horizontal-divider"
@@ -196,7 +188,7 @@ function FreezePaneDivider({
             height: "1px",
           }}
         />
-      </div>,
+      </GridStickyPane>,
     );
   }
 

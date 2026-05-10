@@ -6,7 +6,6 @@ import type { AutofillPlan } from "./spreadsheet-ui-session";
 import type { GridLayoutMetrics, LayoutRect } from "./spreadsheet-ui-layout";
 import type { GridViewportState } from "./layout/grid-viewport-state";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
-import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import {
   FILL_HANDLE_SIZE,
   PREVIEW_BORDER_WIDTH,
@@ -20,6 +19,7 @@ import {
   type GridRenderTransaction,
 } from "./spreadsheet-ui-renderer";
 import { useFillHandleOverlayStoreBridge } from "./use-fill-handle-overlay-store-bridge";
+import { GridStickyPane, getStickyPanePositionStyle } from "./GridStickyPane";
 
 interface FillHandleOverlayProps {
   freeze: FreezePaneMetrics;
@@ -98,13 +98,22 @@ function FillHandle({
 }) {
   const stickyX = frame.stickyX === true;
   const stickyY = frame.stickyY === true;
+  const placement = {
+    stickyLeftOffset: frame.stickyLeftOffset,
+    stickyTopOffset: frame.stickyTopOffset,
+    stickyX,
+    stickyY,
+  };
   const handle = (
     <div
       className="absolute z-[12] shadow-sm"
       data-testid="fill-handle"
       style={{
-        left: `${stickyX ? rect.left - (frame.stickyLeftOffset ?? 0) : rect.left}px`,
-        top: `${stickyY ? rect.top - (frame.stickyTopOffset ?? 0) : rect.top}px`,
+        ...getStickyPanePositionStyle({
+          left: rect.left,
+          placement,
+          top: rect.top,
+        }),
         width: `${rect.width}px`,
         height: `${rect.height}px`,
         backgroundColor: "#1a73e8",
@@ -119,21 +128,14 @@ function FillHandle({
     />
   );
 
-  if (!stickyX && !stickyY) return handle;
-
   return (
-    <div
-      className="sticky"
-      style={{
-        left: stickyX ? `${ROW_HEADER_WIDTH}px` : undefined,
-        top: stickyY ? `${COL_HEADER_HEIGHT}px` : undefined,
-        width: 0,
-        height: 0,
-        zIndex: 12,
-      }}
+    <GridStickyPane
+      stickyX={stickyX}
+      stickyY={stickyY}
+      zIndex={12}
     >
       {handle}
-    </div>
+    </GridStickyPane>
   );
 }
 

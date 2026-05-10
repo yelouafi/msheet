@@ -8,6 +8,7 @@ import type { GridViewportState } from "./layout/grid-viewport-state";
 import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
 import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
 import { getVisibleIndexes } from "./grid-visible-indexes";
+import { GridStickyPane } from "./GridStickyPane";
 
 type ColumnResizeStartHandler = (col: number, startClientX: number, startWidth: number) => void;
 type ColumnSelectHandler = (col: number, shift: boolean, additive: boolean) => void;
@@ -127,15 +128,10 @@ const ColumnHeaderRow = memo(function ColumnHeaderRow({
 
         if (frozen) {
           return (
-            <div
+            <GridStickyPane
               key={`frozen:${col}`}
-              className="sticky"
-              style={{
-                left: `${ROW_HEADER_WIDTH}px`,
-                width: 0,
-                height: 0,
-                zIndex: 2,
-              }}
+              stickyX
+              zIndex={2}
             >
               <div
                 className="absolute top-0"
@@ -143,7 +139,7 @@ const ColumnHeaderRow = memo(function ColumnHeaderRow({
               >
                 {headerCell}
               </div>
-            </div>
+            </GridStickyPane>
           );
         }
 

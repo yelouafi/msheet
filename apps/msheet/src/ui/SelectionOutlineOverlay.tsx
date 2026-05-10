@@ -3,7 +3,6 @@ import {
   rectToStyle,
   snapThinStrokeRect,
 } from "./layout/sheet-layout";
-import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import {
   getCoveredOutlineSideStyle,
   OUTLINE_SIDE_ENTRIES,
@@ -11,6 +10,7 @@ import {
   type FillHandleOutlineFrame,
 } from "./fill-handle-overlay-model";
 import type { LayoutRect } from "./spreadsheet-ui-layout";
+import { GridStickyPane, getStickyPanePosition } from "./GridStickyPane";
 
 const SELECTION_OUTLINE_CLASS_NAME = "absolute bg-blue-600";
 
@@ -56,17 +56,27 @@ function SelectionOutlineFrameElement({
 }) {
   const stickyX = frame.stickyX === true;
   const stickyY = frame.stickyY === true;
-  const frameRect = {
+  const placement = {
+    stickyLeftOffset: frame.stickyLeftOffset,
+    stickyTopOffset: frame.stickyTopOffset,
+    stickyX,
+    stickyY,
+  };
+  const framePosition = getStickyPanePosition({
+    left: frame.rect.left,
+    placement,
+    top: frame.rect.top,
+  });
+  const positionedFrameRect = {
     ...frame.rect,
-    left: stickyX ? frame.rect.left - (frame.stickyLeftOffset ?? 0) : frame.rect.left,
-    top: stickyY ? frame.rect.top - (frame.stickyTopOffset ?? 0) : frame.rect.top,
+    ...framePosition,
   };
   const outline = (
     <div
       data-testid={isPrimary ? "selection-outline" : undefined}
       data-selection-range-index={index}
       className="absolute pointer-events-none z-[11] overflow-visible"
-      style={rectToStyle(frameRect)}
+      style={rectToStyle(positionedFrameRect)}
     >
       {OUTLINE_SIDE_ENTRIES.map(([side, axis]) => {
         const sideRect = frame.sides[side];
@@ -86,21 +96,15 @@ function SelectionOutlineFrameElement({
     </div>
   );
 
-  if (!stickyX && !stickyY) return outline;
-
   return (
-    <div
-      className="sticky pointer-events-none"
-      style={{
-        left: stickyX ? `${ROW_HEADER_WIDTH}px` : undefined,
-        top: stickyY ? `${COL_HEADER_HEIGHT}px` : undefined,
-        width: 0,
-        height: 0,
-        zIndex: 11,
-      }}
+    <GridStickyPane
+      className="pointer-events-none"
+      stickyX={stickyX}
+      stickyY={stickyY}
+      zIndex={11}
     >
       {outline}
-    </div>
+    </GridStickyPane>
   );
 }
 

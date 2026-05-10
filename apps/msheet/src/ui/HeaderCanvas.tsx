@@ -10,6 +10,7 @@ import {
   paintRowHeaderCanvas,
 } from "./header-canvas-paint";
 import { useHeaderCanvasSelection } from "./use-header-canvas-store-bridge";
+import { GridStickyPane, getStickyPanePositionStyle } from "./GridStickyPane";
 
 export const CornerHeaderCanvas = memo(function CornerHeaderCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -238,6 +239,7 @@ function ColumnHeaderCanvasPane({
     visibleWindow.colStart,
   ]);
 
+  const placement = { stickyLeftOffset, stickyX };
   const canvas = (
     <canvas
       ref={canvasRef}
@@ -245,27 +247,25 @@ function ColumnHeaderCanvasPane({
       aria-hidden="true"
       className="absolute top-0 z-[1] pointer-events-none"
       style={{
-        left: `${stickyX ? screenLeft - (stickyLeftOffset ?? 0) : screenLeft}px`,
+        ...getStickyPanePositionStyle({
+          left: screenLeft,
+          placement,
+          top: 0,
+        }),
         width: `${canvasWidth}px`,
         height: `${canvasHeight}px`,
       }}
     />
   );
 
-  if (!stickyX) return canvas;
-
   return (
-    <div
-      className="sticky top-0 pointer-events-none"
-      style={{
-        left: `${ROW_HEADER_WIDTH}px`,
-        width: 0,
-        height: 0,
-        zIndex: 1,
-      }}
+    <GridStickyPane
+      className="top-0 pointer-events-none"
+      stickyX={stickyX}
+      zIndex={1}
     >
       {canvas}
-    </div>
+    </GridStickyPane>
   );
 }
 
@@ -324,6 +324,7 @@ function RowHeaderCanvasPane({
     visibleWindow.rowStart,
   ]);
 
+  const placement = { stickyTopOffset, stickyY };
   const canvas = (
     <canvas
       ref={canvasRef}
@@ -331,26 +332,24 @@ function RowHeaderCanvasPane({
       aria-hidden="true"
       className="absolute left-0 z-[1] pointer-events-none"
       style={{
-        top: `${stickyY ? screenTop - (stickyTopOffset ?? 0) : screenTop}px`,
+        ...getStickyPanePositionStyle({
+          left: 0,
+          placement,
+          top: screenTop,
+        }),
         width: `${canvasWidth}px`,
         height: `${canvasHeight}px`,
       }}
     />
   );
 
-  if (!stickyY) return canvas;
-
   return (
-    <div
-      className="sticky left-0 pointer-events-none"
-      style={{
-        top: `${COL_HEADER_HEIGHT}px`,
-        width: 0,
-        height: 0,
-        zIndex: 1,
-      }}
+    <GridStickyPane
+      className="left-0 pointer-events-none"
+      stickyY={stickyY}
+      zIndex={1}
     >
       {canvas}
-    </div>
+    </GridStickyPane>
   );
 }

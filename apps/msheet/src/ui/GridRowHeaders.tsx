@@ -3,11 +3,12 @@ import { RowHeaderCanvas } from "./HeaderCanvas";
 import { RowHeaderCell } from "./RowHeader";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import { HEADER_THIN_STROKE_WIDTH } from "./header-canvas-paint";
-import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
+import { ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import type { GridViewportState } from "./layout/grid-viewport-state";
 import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
 import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
 import { getVisibleIndexes } from "./grid-visible-indexes";
+import { GridStickyPane } from "./GridStickyPane";
 
 type RowResizeStartHandler = (row: number, startClientY: number, startHeight: number) => void;
 type RowSelectHandler = (row: number, shift: boolean, additive: boolean) => void;
@@ -125,15 +126,10 @@ const RowHeaderColumn = memo(function RowHeaderColumn({
 
         if (frozen) {
           return (
-            <div
+            <GridStickyPane
               key={`frozen:${row}`}
-              className="sticky"
-              style={{
-                top: `${COL_HEADER_HEIGHT}px`,
-                width: 0,
-                height: 0,
-                zIndex: 2,
-              }}
+              stickyY
+              zIndex={2}
             >
               <div
                 className="absolute left-0"
@@ -141,7 +137,7 @@ const RowHeaderColumn = memo(function RowHeaderColumn({
               >
                 {rowHeaderCell}
               </div>
-            </div>
+            </GridStickyPane>
           );
         }
 

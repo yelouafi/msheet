@@ -1,8 +1,8 @@
 import { memo } from "react";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
-import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
 import { useBorderOverlayModel } from "./use-border-overlay-model";
+import { GridStickyPane, getStickyPanePositionStyle } from "./GridStickyPane";
 
 interface BorderOverlayProps {
   layout: GridLayoutMetrics;
@@ -33,14 +33,19 @@ function BorderLine({
 }: {
   line: ReturnType<typeof useBorderOverlayModel>[number];
 }) {
+  const placement = {
+    stickyLeftOffset: line.stickyLeftOffset,
+    stickyTopOffset: line.stickyTopOffset,
+    stickyX: line.stickyX,
+    stickyY: line.stickyY,
+  };
   const style = {
     ...line.style,
-    left: line.stickyX
-      ? `${getStylePixelValue(line.style.left) - (line.stickyLeftOffset ?? 0)}px`
-      : line.style.left,
-    top: line.stickyY
-      ? `${getStylePixelValue(line.style.top) - (line.stickyTopOffset ?? 0)}px`
-      : line.style.top,
+    ...getStickyPanePositionStyle({
+      left: getStylePixelValue(line.style.left),
+      placement,
+      top: getStylePixelValue(line.style.top),
+    }),
   };
   const border = (
     <div
@@ -50,20 +55,14 @@ function BorderLine({
     />
   );
 
-  if (!line.stickyX && !line.stickyY) return border;
-
   return (
-    <div
-      className="sticky pointer-events-none"
-      style={{
-        left: line.stickyX ? `${ROW_HEADER_WIDTH}px` : undefined,
-        top: line.stickyY ? `${COL_HEADER_HEIGHT}px` : undefined,
-        width: 0,
-        height: 0,
-      }}
+    <GridStickyPane
+      className="pointer-events-none"
+      stickyX={line.stickyX}
+      stickyY={line.stickyY}
     >
       {border}
-    </div>
+    </GridStickyPane>
   );
 }
 

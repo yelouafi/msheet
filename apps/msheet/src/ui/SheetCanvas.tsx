@@ -14,6 +14,7 @@ import {
 import { getCanvasTableRegions } from "./sheet-canvas-table-style";
 import { useSheetCanvasStoreBridge } from "./use-sheet-canvas-store-bridge";
 import type { RectBounds } from "./spreadsheet-ui-session";
+import { GridStickyPane, getStickyPanePositionStyle } from "./GridStickyPane";
 
 interface SheetCanvasProps {
   layout: GridLayoutMetrics;
@@ -188,6 +189,12 @@ const SheetCanvasPane = memo(function SheetCanvasPane({
 
   const stickyX = pane.stickyX === true;
   const stickyY = pane.stickyY === true;
+  const placement = {
+    stickyLeftOffset: pane.stickyLeftOffset,
+    stickyTopOffset: pane.stickyTopOffset,
+    stickyX,
+    stickyY,
+  };
   const canvas = (
     <canvas
       ref={canvasRef}
@@ -195,8 +202,11 @@ const SheetCanvasPane = memo(function SheetCanvasPane({
       aria-hidden="true"
       className="absolute pointer-events-none"
       style={{
-        left: `${stickyX ? pane.screenLeft - (pane.stickyLeftOffset ?? 0) : pane.screenLeft}px`,
-        top: `${stickyY ? pane.screenTop - (pane.stickyTopOffset ?? 0) : pane.screenTop}px`,
+        ...getStickyPanePositionStyle({
+          left: pane.screenLeft,
+          placement,
+          top: pane.screenTop,
+        }),
         width: `${pane.width}px`,
         height: `${pane.height}px`,
         zIndex: pane.zIndex,
@@ -204,21 +214,15 @@ const SheetCanvasPane = memo(function SheetCanvasPane({
     />
   );
 
-  if (!stickyX && !stickyY) return canvas;
-
   return (
-    <div
-      className="sticky pointer-events-none"
-      style={{
-        left: stickyX ? `${ROW_HEADER_WIDTH}px` : undefined,
-        top: stickyY ? `${COL_HEADER_HEIGHT}px` : undefined,
-        width: 0,
-        height: 0,
-        zIndex: pane.zIndex,
-      }}
+    <GridStickyPane
+      className="pointer-events-none"
+      stickyX={stickyX}
+      stickyY={stickyY}
+      zIndex={pane.zIndex}
     >
       {canvas}
-    </div>
+    </GridStickyPane>
   );
 });
 
