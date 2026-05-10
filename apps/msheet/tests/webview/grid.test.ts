@@ -361,6 +361,162 @@ test("keeps scrolled body borders behind the sticky corner header", async () => 
   }
 }, 20_000);
 
+test("clips the first-column selection edge while scrolling back into view", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1287,
+    height: 945,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+
+    await view.evaluate(`(() => {
+      localStorage.removeItem('msheet-data');
+      localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
+    })()`);
+
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="grid-surface"]'))`,
+      "true",
+    );
+    await waitForGridLayoutReady(view);
+    await clickCellThroughHitTarget(view, 0, 0);
+    await waitForActiveCellLabel(view, "A1");
+    await waitForExpression(
+      view,
+      `(() => {
+        const outline = document.querySelector('[data-testid="selection-outline"]');
+        return String(outline instanceof HTMLElement && !!outline.querySelector('[data-selection-side="left"]'));
+      })()`,
+      "true",
+    );
+
+    await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) {
+        throw new Error('Missing grid root');
+      }
+
+      grid.scrollLeft = ${2 * DEFAULT_COL_WIDTH};
+      grid.dispatchEvent(new Event('scroll', { bubbles: true }));
+    })()`);
+    await waitForExpression(
+      view,
+      `(() => {
+        const grid = document.querySelector('[data-testid="grid-root"]');
+        return grid instanceof HTMLElement ? String(grid.scrollLeft) : '';
+      })()`,
+      String(2 * DEFAULT_COL_WIDTH),
+    );
+
+    const partialScrollLeft = Math.round(DEFAULT_COL_WIDTH / 2);
+    await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) {
+        throw new Error('Missing grid root');
+      }
+
+      grid.scrollLeft = ${partialScrollLeft};
+      grid.dispatchEvent(new Event('scroll', { bubbles: true }));
+    })()`);
+    await waitForExpression(
+      view,
+      `(() => {
+        const grid = document.querySelector('[data-testid="grid-root"]');
+        return grid instanceof HTMLElement ? String(grid.scrollLeft) : '';
+      })()`,
+      String(partialScrollLeft),
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const outline = document.querySelector('[data-testid="selection-outline"]');
+        if (!(outline instanceof HTMLElement)) return 'missing';
+
+        return String(!outline.querySelector('[data-selection-side="left"]'));
+      })()`,
+      "true",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-first-column-selection-clip-failure");
+    throw new Error(
+      `Bun WebView first-column selection clipping test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
+test("keeps the column header bottom stroke unclipped after horizontal scroll", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1287,
+    height: 945,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+
+    await view.evaluate(`(() => {
+      localStorage.removeItem('msheet-data');
+      localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
+    })()`);
+
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="grid-surface"]'))`,
+      "true",
+    );
+    await waitForGridLayoutReady(view);
+
+    const scrollLeft = 6 * DEFAULT_COL_WIDTH;
+    await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) {
+        throw new Error('Missing grid root');
+      }
+
+      grid.scrollLeft = ${scrollLeft};
+      grid.dispatchEvent(new Event('scroll', { bubbles: true }));
+    })()`);
+    await waitForExpression(
+      view,
+      `(() => {
+        const grid = document.querySelector('[data-testid="grid-root"]');
+        return grid instanceof HTMLElement ? String(grid.scrollLeft) : '';
+      })()`,
+      String(scrollLeft),
+    );
+
+    await waitForExpression(
+      view,
+      `(() => {
+        const row = document.querySelector('[data-testid="column-header-row"]');
+        if (!(row instanceof HTMLElement)) return 'missing';
+
+        const clipPath = getComputedStyle(row).clipPath;
+        return String(clipPath !== 'none' && clipPath.includes('-1px'));
+      })()`,
+      "true",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-column-header-bottom-stroke-failure");
+    throw new Error(
+      `Bun WebView column header bottom stroke test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("keeps frozen panes interactive after scrolling in a real browser", async () => {
   await ensureWebviewTmpDir();
 

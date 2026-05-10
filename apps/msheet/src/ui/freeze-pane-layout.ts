@@ -45,10 +45,10 @@ export function getPaneAdjustedRect(
   viewport: Pick<GridViewportState, "scrollLeft" | "scrollTop">,
   freeze: Pick<FreezePaneMetrics, "height" | "width">,
 ): LayoutRect {
-  const left = rect.left < freeze.width
+  const left = freeze.width > 0 && rect.left < freeze.width
     ? viewport.scrollLeft + rect.left
     : freeze.width + rect.left;
-  const top = rect.top < freeze.height
+  const top = freeze.height > 0 && rect.top < freeze.height
     ? viewport.scrollTop + rect.top
     : freeze.height + rect.top;
 

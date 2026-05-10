@@ -97,4 +97,25 @@ describe("sheet layout", () => {
       top: (DEFAULT_ROW_HEIGHT * 8),
     });
   });
+
+  it("keeps negative stroke rects scrollable when no panes are frozen", () => {
+    const viewport = {
+      scrollLeft: DEFAULT_COL_WIDTH,
+      scrollTop: DEFAULT_ROW_HEIGHT,
+    };
+    const freeze = {
+      width: 0,
+      height: 0,
+    };
+
+    expect(getPaneAdjustedRect({
+      left: -1,
+      top: -1,
+      width: 2,
+      height: 2,
+    }, viewport, freeze)).toMatchObject({
+      left: -1,
+      top: -1,
+    });
+  });
 });

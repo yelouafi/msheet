@@ -9,6 +9,7 @@ import {
   getPaneAdjustedRect,
   type FreezePaneMetrics,
 } from "./freeze-pane-layout";
+import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import {
   FILL_HANDLE_SIZE,
   PREVIEW_BORDER_WIDTH,
@@ -56,11 +57,12 @@ export function FillHandleOverlay({
   const previewFrame = previewBounds
     ? adjustNullableOutlineFrame(getOutlineFrame(layout, previewBounds, PREVIEW_BORDER_WIDTH), viewport, freeze)
     : null;
+  const clipBounds = getScrolledViewportClipBounds(viewport);
 
   return (
     <>
       <AutofillPreviewOverlay frame={previewFrame} />
-      <SelectionOutlineOverlay frames={outlineFrames} />
+      <SelectionOutlineOverlay clipBounds={clipBounds} frames={outlineFrames} />
       <SpillOutlineOverlay frame={spillFrame} />
       {canAutofill && primaryFrame ? (
         <div
@@ -107,6 +109,21 @@ function adjustOutlineFrame(
       bottom: adjustNullableRect(frame.sides.bottom, viewport, freeze),
       left: adjustNullableRect(frame.sides.left, viewport, freeze),
     },
+  };
+}
+
+function getScrolledViewportClipBounds(viewport: GridViewportState): LayoutRect | null {
+  if (viewport.scrollLeft <= 0 && viewport.scrollTop <= 0) return null;
+
+  const width = Math.max(0, viewport.width - ROW_HEADER_WIDTH);
+  const height = Math.max(0, viewport.height - COL_HEADER_HEIGHT);
+  if (width <= 0 || height <= 0) return null;
+
+  return {
+    left: viewport.scrollLeft,
+    top: viewport.scrollTop,
+    width,
+    height,
   };
 }
 

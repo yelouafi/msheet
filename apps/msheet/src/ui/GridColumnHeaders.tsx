@@ -3,6 +3,7 @@ import { ColumnHeaderCell } from "./ColumnHeader";
 import { ColumnHeaderCanvas } from "./HeaderCanvas";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import { getPaneAdjustedAxisPosition } from "./freeze-pane-layout";
+import { HEADER_THIN_STROKE_WIDTH } from "./header-canvas-paint";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import type { GridViewportState } from "./layout/grid-viewport-state";
 import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
@@ -90,9 +91,12 @@ const ColumnHeaderRow = memo(function ColumnHeaderRow({
 
   return (
     <div
+      data-testid="column-header-row"
       className="relative h-full"
       style={{
-        clipPath: viewport.scrollLeft > 0 ? `inset(0 0 0 ${viewport.scrollLeft}px)` : undefined,
+        clipPath: viewport.scrollLeft > 0
+          ? `inset(0 0 -${HEADER_THIN_STROKE_WIDTH}px ${viewport.scrollLeft}px)`
+          : undefined,
         width: `${layout.width + freeze.width}px`,
       }}
     >
