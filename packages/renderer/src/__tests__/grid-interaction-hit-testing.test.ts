@@ -3,11 +3,17 @@ import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "@msheet/core/spreadsheet-
 import type { SelectionState, SpreadsheetTable } from "@msheet/core/types";
 import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import {
+  createGridInteractionFrameModel,
   hitTestGridInteraction,
   resolveGridBodyOverlayHit,
   resolveGridCellHit,
   resolveGridColumnHeaderAtPoint,
   resolveGridHeaderHit,
+  resolveGridInteractionFrameBodyOverlayHit,
+  resolveGridInteractionFrameCellHit,
+  resolveGridInteractionFrameColumnHeaderAtPoint,
+  resolveGridInteractionFrameHeaderHit,
+  resolveGridInteractionFrameTableSelectionHit,
   resolveGridTableSelectionHit,
 } from "../grid-interaction-hit-testing";
 import { buildGridRenderTransaction } from "../transaction";
@@ -243,6 +249,56 @@ describe("grid interaction hit testing", () => {
       layout,
       point: { x: chrome.rowHeaderWidth + DEFAULT_COL_WIDTH + 12, y: 0 },
       renderTransaction,
+    })).toBe(1);
+
+    const frameModel = createGridInteractionFrameModel({
+      fillModel: {
+        editingCell: null,
+        selection,
+      },
+      layout,
+      renderTransaction,
+      tableModel,
+    });
+
+    expect(resolveGridInteractionFrameCellHit({
+      frameModel,
+      point: {
+        x: chrome.rowHeaderWidth + DEFAULT_COL_WIDTH + 10,
+        y: chrome.columnHeaderHeight + 10,
+      },
+    })).toEqual({ col: 1, row: 0 });
+
+    expect(resolveGridInteractionFrameBodyOverlayHit({
+      frameModel,
+      point: {
+        x: chrome.rowHeaderWidth + DEFAULT_COL_WIDTH - 1,
+        y: chrome.columnHeaderHeight + DEFAULT_ROW_HEIGHT - 1,
+      },
+    })).toMatchObject({
+      cursor: "crosshair",
+      kind: "fill-handle",
+    });
+
+    expect(resolveGridInteractionFrameTableSelectionHit({
+      frameModel,
+      point: { x: chrome.rowHeaderWidth + DEFAULT_COL_WIDTH + 10, y: chrome.columnHeaderHeight + 3 },
+    })).toMatchObject({
+      kind: "column",
+      tableId: "table-1",
+    });
+
+    expect(resolveGridInteractionFrameHeaderHit({
+      frameModel,
+      point: { x: chrome.rowHeaderWidth + DEFAULT_COL_WIDTH + 12, y: 12 },
+    })).toMatchObject({
+      col: 1,
+      kind: "column",
+    });
+
+    expect(resolveGridInteractionFrameColumnHeaderAtPoint({
+      frameModel,
+      point: { x: chrome.rowHeaderWidth + DEFAULT_COL_WIDTH + 12, y: 0 },
     })).toBe(1);
   });
 });

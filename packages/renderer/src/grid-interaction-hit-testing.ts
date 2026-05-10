@@ -153,6 +153,41 @@ export interface ResolveGridHeaderAxisInput extends GridInteractionResolverPoint
   clampToGrid?: boolean;
 }
 
+export interface GridInteractionFrameModel {
+  fillModel: GridInteractionFillModel;
+  layout: GridLayoutMetrics;
+  renderTransaction: GridRenderTransaction;
+  tableModel: GridInteractionTableModel;
+  tableResizePreview: TableResizePreview | null;
+}
+
+export interface GridInteractionFrameModelInput {
+  fillModel: GridInteractionFillModel;
+  layout: GridLayoutMetrics;
+  renderTransaction: GridRenderTransaction;
+  tableModel: GridInteractionTableModel;
+  tableResizePreview?: TableResizePreview | null;
+}
+
+export interface GridInteractionFramePointInput {
+  frameModel: GridInteractionFrameModel;
+  point: GridHitTestPoint;
+  viewport?: Pick<RenderViewport, "scrollLeft" | "scrollTop">;
+}
+
+export interface ResolveGridInteractionFrameCellHitInput extends GridInteractionFramePointInput {
+  clampToGrid?: boolean;
+}
+
+export interface ResolveGridInteractionFrameTableSelectionHitInput
+  extends GridInteractionFramePointInput {
+  clickCount?: number;
+}
+
+export interface ResolveGridInteractionFrameHeaderAxisInput extends GridInteractionFramePointInput {
+  clampToGrid?: boolean;
+}
+
 const DEFAULT_INTERACTION_PRIORITY = [
   "header",
   "table-resize",
@@ -170,6 +205,22 @@ export function hitTestGridInteraction(input: GridInteractionHitTestInput): Grid
   }
 
   return null;
+}
+
+export function createGridInteractionFrameModel({
+  fillModel,
+  layout,
+  renderTransaction,
+  tableModel,
+  tableResizePreview = null,
+}: GridInteractionFrameModelInput): GridInteractionFrameModel {
+  return {
+    fillModel,
+    layout,
+    renderTransaction,
+    tableModel,
+    tableResizePreview,
+  };
 }
 
 export function resolveGridCellHit({
@@ -282,6 +333,96 @@ export function resolveGridRowHeaderAtPoint({
     layout,
     point: { x: 0, y: point.y },
     renderTransaction,
+    viewport,
+  });
+}
+
+export function resolveGridInteractionFrameCellHit({
+  clampToGrid = false,
+  frameModel,
+  point,
+  viewport,
+}: ResolveGridInteractionFrameCellHitInput): CellCoord | null {
+  return resolveGridCellHit({
+    clampToGrid,
+    layout: frameModel.layout,
+    point,
+    renderTransaction: frameModel.renderTransaction,
+    viewport,
+  });
+}
+
+export function resolveGridInteractionFrameBodyOverlayHit({
+  frameModel,
+  point,
+  viewport,
+}: GridInteractionFramePointInput): GridInteractionBodyOverlayHit | null {
+  return resolveGridBodyOverlayHit({
+    fillModel: frameModel.fillModel,
+    layout: frameModel.layout,
+    point,
+    renderTransaction: frameModel.renderTransaction,
+    tableModel: frameModel.tableModel,
+    tableResizePreview: frameModel.tableResizePreview,
+    viewport,
+  });
+}
+
+export function resolveGridInteractionFrameTableSelectionHit({
+  clickCount,
+  frameModel,
+  point,
+  viewport,
+}: ResolveGridInteractionFrameTableSelectionHitInput): TableSelectionHit | null {
+  return resolveGridTableSelectionHit({
+    clickCount,
+    layout: frameModel.layout,
+    point,
+    renderTransaction: frameModel.renderTransaction,
+    tableModel: frameModel.tableModel,
+    viewport,
+  });
+}
+
+export function resolveGridInteractionFrameHeaderHit({
+  frameModel,
+  point,
+  viewport,
+}: GridInteractionFramePointInput): GridHeaderHit | null {
+  return resolveGridHeaderHit({
+    layout: frameModel.layout,
+    point,
+    renderTransaction: frameModel.renderTransaction,
+    viewport,
+  });
+}
+
+export function resolveGridInteractionFrameColumnHeaderAtPoint({
+  clampToGrid = false,
+  frameModel,
+  point,
+  viewport,
+}: ResolveGridInteractionFrameHeaderAxisInput): number | null {
+  return resolveGridColumnHeaderAtPoint({
+    clampToGrid,
+    layout: frameModel.layout,
+    point,
+    renderTransaction: frameModel.renderTransaction,
+    viewport,
+  });
+}
+
+export function resolveGridInteractionFrameRowHeaderAtPoint({
+  clampToGrid = false,
+  frameModel,
+  point,
+  viewport,
+}: ResolveGridInteractionFrameHeaderAxisInput): number | null {
+  return resolveGridRowHeaderAtPoint({
+    clampToGrid,
+    layout: frameModel.layout,
+    point,
+    renderTransaction: frameModel.renderTransaction,
     viewport,
   });
 }
