@@ -1,7 +1,6 @@
 import { useRef, type PointerEvent as ReactPointerEvent } from "react";
 import { useActiveSheetLayoutMetrics } from "./layout/use-active-sheet-layout-metrics";
 import { useGridWindow } from "./layout/use-grid-window";
-import { useGridCellPointResolver } from "./use-grid-cell-point-resolver";
 import { useDocumentFontVersion } from "./use-document-font-version";
 import { useGridAutofillDrag } from "./use-grid-autofill-drag";
 import { useGridBodyOverlayInteractions } from "./use-grid-body-overlay-interactions";
@@ -23,6 +22,7 @@ import { useGridScrollActiveCellIntoView } from "./use-grid-scroll-active-cell-i
 import { getFreezePaneMetrics } from "./freeze-pane-layout";
 import { useActiveFreezePaneStoreBridge } from "./use-active-freeze-pane-store-bridge";
 import { useGridFrameSourceSnapshot } from "./use-grid-frame-snapshot";
+import { useGridInteractionResolver } from "./use-grid-interaction-resolver";
 
 export function useGridController() {
   const {
@@ -105,11 +105,24 @@ export function useGridController() {
     measureViewport,
   });
 
-  const getCellFromPoint = useGridCellPointResolver({
+  const frameSource = useGridFrameSourceSnapshot();
+
+  const {
+    tableResizePreview,
+    startTableResizeDrag,
+  } = useTableResizeDrag({
     gridRef,
     layout,
     renderTransaction,
   });
+  const interactionResolver = useGridInteractionResolver({
+    gridRef,
+    layout,
+    renderTransaction,
+    source: frameSource,
+    tableResizePreview,
+  });
+  const { getCellFromPoint } = interactionResolver;
 
   const {
     fillPreview,
@@ -119,25 +132,12 @@ export function useGridController() {
     getCellFromPoint,
   });
   const {
-    tableResizePreview,
-    startTableResizeDrag,
-  } = useTableResizeDrag({
-    gridRef,
-    layout,
-    renderTransaction,
-  });
-  const frameSource = useGridFrameSourceSnapshot();
-  const {
     bodyOverlayCursor,
     onBodyOverlayPointerDown,
     onBodyOverlayPointerLeave,
     onBodyOverlayPointerMove,
   } = useGridBodyOverlayInteractions({
-    gridRef,
-    layout,
-    renderTransaction,
-    source: frameSource,
-    tableResizePreview,
+    interactionResolver,
     startFillDrag,
     startTableResizeDrag,
   });
@@ -155,17 +155,14 @@ export function useGridController() {
     onTableSelectionPointerLeave,
     onTableSelectionPointerMove,
   } = useGridTableSelection({
-    gridRef,
-    layout,
-    renderTransaction,
+    interactionResolver,
     source: frameSource,
   });
   const {
     rootHeaderHandlers,
   } = useGridHeaderInteractions({
     gridRef,
-    layout,
-    renderTransaction,
+    interactionResolver,
     rows,
     cols,
     onOpenContextMenu: openContextMenu,

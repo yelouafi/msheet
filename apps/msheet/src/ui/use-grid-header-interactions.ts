@@ -6,20 +6,7 @@ import {
   type RefObject,
 } from "react";
 import type { GridContextMenuState } from "./grid-context-menu-types";
-import {
-  getGridClientPoint,
-  getGridClientX,
-  getGridClientY,
-  getGridViewportScrollSnapshot,
-} from "./grid-client-point";
-import {
-  getGridHeaderColumnAtPoint,
-  getGridHeaderRowAtPoint,
-  hitTestGridInteraction,
-  type GridHeaderHit,
-  type GridRenderTransaction,
-} from "./spreadsheet-ui-renderer";
-import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
+import type { GridInteractionResolver } from "./use-grid-interaction-resolver";
 import { useGridHeaderContextMenuStoreBridge } from "./use-grid-header-context-menu-store-bridge";
 import { useGridHeaderDragStoreBridge } from "./use-grid-header-drag-store-bridge";
 import { useGridHeaderSelectionStoreBridge } from "./use-grid-header-selection-store-bridge";
@@ -32,8 +19,7 @@ export { isWholeColumnSelected, isWholeRowSelected } from "./grid-header-selecti
 
 interface UseGridHeaderInteractionsOptions {
   gridRef: RefObject<HTMLDivElement | null>;
-  layout: GridLayoutMetrics;
-  renderTransaction: GridRenderTransaction;
+  interactionResolver: GridInteractionResolver;
   rows: number;
   cols: number;
   onOpenContextMenu: (state: GridContextMenuState) => void;
@@ -53,8 +39,7 @@ export interface GridHeaderRootHandlers {
 
 export function useGridHeaderInteractions({
   gridRef,
-  layout,
-  renderTransaction,
+  interactionResolver,
   rows,
   cols,
   onOpenContextMenu,
@@ -69,32 +54,6 @@ export function useGridHeaderInteractions({
   const headerContextMenuStore = useGridHeaderContextMenuStoreBridge();
   const headerDragStore = useGridHeaderDragStoreBridge();
   const headerSelectionStore = useGridHeaderSelectionStoreBridge();
-
-  const getColumnHeaderFromPoint = useCallback((clientX: number, clampToGrid: boolean = false) => {
-    const grid = gridRef.current;
-    if (!grid) return null;
-
-    return getGridHeaderColumnAtPoint({
-      clampToGrid,
-      layout,
-      point: { x: getGridClientX(grid, clientX), y: 0 },
-      renderTransaction,
-      viewport: getGridViewportScrollSnapshot(grid),
-    });
-  }, [gridRef, layout, renderTransaction]);
-
-  const getRowHeaderFromPoint = useCallback((clientY: number, clampToGrid: boolean = false) => {
-    const grid = gridRef.current;
-    if (!grid) return null;
-
-    return getGridHeaderRowAtPoint({
-      clampToGrid,
-      layout,
-      point: { x: 0, y: getGridClientY(grid, clientY) },
-      renderTransaction,
-      viewport: getGridViewportScrollSnapshot(grid),
-    });
-  }, [gridRef, layout, renderTransaction]);
 
   const selectColumnHeader = useCallback((col: number, shift: boolean, additive: boolean) => {
     if (!headerSelectionStore.selectColumnHeader(col, rows, shift, additive)) return false;
@@ -153,25 +112,11 @@ export function useGridHeaderInteractions({
     gridRef.current?.focus();
   }, [cols, gridRef, headerSelectionStore, rows]);
 
-  const getHeaderHit = useCallback((event: ReactMouseEvent<HTMLDivElement>): GridHeaderHit | null => {
-    const grid = gridRef.current;
-    if (!grid) return null;
-
-    const hit = hitTestGridInteraction({
-      header: true,
-      layout,
-      point: getGridClientPoint(grid, event.clientX, event.clientY),
-      renderTransaction,
-      viewport: getGridViewportScrollSnapshot(grid),
-    });
-    return hit?.kind === "header" ? hit.header : null;
-  }, [gridRef, layout, renderTransaction]);
-
   const setResizeCursor = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
     const grid = gridRef.current;
     if (!grid) return;
 
-    const hit = getHeaderHit(event);
+    const hit = interactionResolver.getHeaderHit(event.clientX, event.clientY);
     if (hit?.kind === "column" && hit.resizeCol !== null) {
       grid.style.cursor = "col-resize";
       return;
@@ -182,7 +127,7 @@ export function useGridHeaderInteractions({
     }
 
     grid.style.cursor = "";
-  }, [getHeaderHit, gridRef]);
+  }, [gridRef, interactionResolver]);
 
   const clearResizeCursor = useCallback(() => {
     const grid = gridRef.current;
@@ -194,7 +139,7 @@ export function useGridHeaderInteractions({
   const onRootMouseDown = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
 
-    const hit = getHeaderHit(event);
+    const hit = interactionResolver.getHeaderHit(event.clientX, event.clientY);
     if (!hit) return;
 
     event.preventDefault();
@@ -224,7 +169,7 @@ export function useGridHeaderInteractions({
 
     onRowHeaderSelect(hit.row, event.shiftKey, event.metaKey || event.ctrlKey);
   }, [
-    getHeaderHit,
+    interactionResolver,
     onColumnHeaderSelect,
     onColumnResizeStart,
     onRowHeaderSelect,
@@ -233,7 +178,7 @@ export function useGridHeaderInteractions({
   ]);
 
   const onRootDoubleClick = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
-    const hit = getHeaderHit(event);
+    const hit = interactionResolver.getHeaderHit(event.clientX, event.clientY);
     if (!hit) return;
 
     if (hit.kind === "column" && hit.resizeCol !== null) {
@@ -248,10 +193,10 @@ export function useGridHeaderInteractions({
       event.stopPropagation();
       onRowResizeAutoFit(hit.resizeRow);
     }
-  }, [getHeaderHit, onColumnResizeAutoFit, onRowResizeAutoFit]);
+  }, [interactionResolver, onColumnResizeAutoFit, onRowResizeAutoFit]);
 
   const onRootContextMenu = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
-    const hit = getHeaderHit(event);
+    const hit = interactionResolver.getHeaderHit(event.clientX, event.clientY);
     if (!hit || hit.kind === "corner") return;
 
     event.stopPropagation();
@@ -262,7 +207,7 @@ export function useGridHeaderInteractions({
     }
 
     onRowHeaderContextMenu(hit.row, event);
-  }, [getHeaderHit, onColumnHeaderContextMenu, onRowHeaderContextMenu]);
+  }, [interactionResolver, onColumnHeaderContextMenu, onRowHeaderContextMenu]);
 
   useEffect(() => {
     const clearHeaderDrag = () => {
@@ -279,14 +224,14 @@ export function useGridHeaderInteractions({
       }
 
       if (axis === "column") {
-        const col = getColumnHeaderFromPoint(event.clientX, true);
+        const col = interactionResolver.getColumnHeaderFromPoint(event.clientX, true);
         if (col !== null) {
           extendColumnHeaderSelection(col);
         }
         return;
       }
 
-      const row = getRowHeaderFromPoint(event.clientY, true);
+      const row = interactionResolver.getRowHeaderFromPoint(event.clientY, true);
       if (row !== null) {
         extendRowHeaderSelection(row);
       }
@@ -304,8 +249,7 @@ export function useGridHeaderInteractions({
   }, [
     extendColumnHeaderSelection,
     extendRowHeaderSelection,
-    getColumnHeaderFromPoint,
-    getRowHeaderFromPoint,
+    interactionResolver,
   ]);
 
   return {

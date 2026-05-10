@@ -3,21 +3,14 @@ import {
   useState,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
-  type RefObject,
 } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import {
-  getGridClientPoint,
-  getGridViewportScrollSnapshot,
-} from "./grid-client-point";
 import type { GridFrameSourceSnapshot } from "./grid-frame-snapshot";
-import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import {
-  hitTestGridInteraction,
-  type GridRenderTransaction,
   type TableSelectionHit,
   type TableSelectionHitKind,
 } from "./spreadsheet-ui-renderer";
+import type { GridInteractionResolver } from "./use-grid-interaction-resolver";
 import {
   normalizeBounds,
   type RectBounds,
@@ -25,9 +18,7 @@ import {
 } from "./spreadsheet-ui-session";
 
 interface UseGridTableSelectionOptions {
-  gridRef: RefObject<HTMLDivElement | null>;
-  layout: GridLayoutMetrics;
-  renderTransaction: GridRenderTransaction;
+  interactionResolver: GridInteractionResolver;
   source: GridFrameSourceSnapshot;
 }
 
@@ -65,38 +56,8 @@ function shouldPromoteToFullTableSelection(
   );
 }
 
-function getEventTableSelectionHit(
-  grid: HTMLDivElement | null,
-  layout: GridLayoutMetrics,
-  renderTransaction: GridRenderTransaction,
-  tableModel: GridFrameSourceSnapshot["tableModel"],
-  clientX: number,
-  clientY: number,
-  clickCount: number,
-) {
-  if (!grid) return null;
-
-  const state = useSpreadsheetStore.getState();
-  if (state.isFormulaMode()) return null;
-
-  const hit = hitTestGridInteraction({
-    layout,
-    point: getGridClientPoint(grid, clientX, clientY),
-    renderTransaction,
-    tableSelection: {
-      activeSheetId: tableModel.activeSheetId,
-      clickCount,
-      tables: tableModel.tables,
-    },
-    viewport: getGridViewportScrollSnapshot(grid),
-  });
-  return hit?.kind === "table-selection" ? hit.tableSelection : null;
-}
-
 export function useGridTableSelection({
-  gridRef,
-  layout,
-  renderTransaction,
+  interactionResolver,
   source,
 }: UseGridTableSelectionOptions): {
   tableSelectionCursor: string | null;
@@ -105,7 +66,6 @@ export function useGridTableSelection({
   onTableSelectionPointerLeave: () => void;
   onTableSelectionPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => void;
 } {
-  const tableModel = source.tableModel;
   const selection = source.fillModel.selection;
   const [tableSelectionCursor, setTableSelectionCursor] = useState<string | null>(null);
 
@@ -113,15 +73,11 @@ export function useGridTableSelection({
     clientX: number,
     clientY: number,
     clickCount: number,
-  ) => getEventTableSelectionHit(
-    gridRef.current,
-    layout,
-    renderTransaction,
-    tableModel,
-    clientX,
-    clientY,
-    clickCount,
-  ), [gridRef, layout, renderTransaction, tableModel]);
+  ) => (
+    useSpreadsheetStore.getState().isFormulaMode()
+      ? null
+      : interactionResolver.getTableSelectionHit(clientX, clientY, clickCount)
+  ), [interactionResolver]);
 
   const isTableSelectionEvent = useCallback((event: ReactMouseEvent<HTMLDivElement>) =>
     Boolean(getHit(event.clientX, event.clientY, 1)), [getHit]);
