@@ -22,6 +22,7 @@ import { useGridEditorStateStoreBridge } from "./use-grid-editor-state-store-bri
 import { useGridScrollActiveCellIntoView } from "./use-grid-scroll-active-cell-into-view";
 import { getFreezePaneMetrics } from "./freeze-pane-layout";
 import { useActiveFreezePaneStoreBridge } from "./use-active-freeze-pane-store-bridge";
+import { useGridFrameSourceSnapshot } from "./use-grid-frame-snapshot";
 
 export function useGridController() {
   const {
@@ -125,6 +126,7 @@ export function useGridController() {
     layout,
     renderTransaction,
   });
+  const frameSource = useGridFrameSourceSnapshot();
   const {
     bodyOverlayCursor,
     onBodyOverlayPointerDown,
@@ -134,6 +136,7 @@ export function useGridController() {
     gridRef,
     layout,
     renderTransaction,
+    source: frameSource,
     tableResizePreview,
     startFillDrag,
     startTableResizeDrag,
@@ -199,6 +202,7 @@ export function useGridController() {
       freeze,
       layout,
       renderTransaction,
+      source: frameSource,
       tableResizePreview,
       viewport,
       visibleWindow,

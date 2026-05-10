@@ -25,6 +25,7 @@ interface GridFrameSnapshotInput {
   freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
   renderTransaction: GridRenderTransaction;
+  source: GridFrameSourceSnapshot;
   tableResizePreview: TableResizePreview | null;
   visibleWindow: GridWindow;
 }
@@ -34,11 +35,10 @@ export function useGridFrameSnapshot({
   freeze,
   layout,
   renderTransaction,
+  source,
   tableResizePreview,
   visibleWindow,
 }: GridFrameSnapshotInput): GridFrameSnapshot {
-  const source = useGridFrameSourceSnapshot();
-
   return useMemo(
     () => createGridFrameSnapshot({
       fillPreview,

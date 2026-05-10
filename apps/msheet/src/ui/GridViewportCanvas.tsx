@@ -12,6 +12,7 @@ import type {
   GridWindow,
 } from "./spreadsheet-ui-layout";
 import type { AutofillPlan } from "./spreadsheet-ui-session";
+import type { GridFrameSourceSnapshot } from "./grid-frame-snapshot";
 import { useGridFrameSnapshot } from "./use-grid-frame-snapshot";
 
 interface GridViewportCanvasProps {
@@ -20,6 +21,7 @@ interface GridViewportCanvasProps {
   freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
   renderTransaction: GridRenderTransaction;
+  source: GridFrameSourceSnapshot;
   tableResizePreview: TableResizePreview | null;
   viewport: GridViewportState;
   visibleWindow: GridWindow;
@@ -31,6 +33,7 @@ export const GridViewportCanvas = memo(function GridViewportCanvas({
   freeze,
   layout,
   renderTransaction,
+  source,
   tableResizePreview,
   viewport,
   visibleWindow,
@@ -45,6 +48,7 @@ export const GridViewportCanvas = memo(function GridViewportCanvas({
     freeze,
     layout,
     renderTransaction,
+    source,
     tableResizePreview,
     visibleWindow,
   });

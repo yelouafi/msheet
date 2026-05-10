@@ -10,16 +10,16 @@ import {
   type TableResizePreview,
 } from "@msheet/renderer";
 import { getGridClientPoint } from "./grid-client-point";
+import type { GridFrameSourceSnapshot } from "./grid-frame-snapshot";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
 import type { SpreadsheetTable } from "./spreadsheet-ui-session";
-import { useFillHandleOverlayStoreBridge } from "./use-fill-handle-overlay-store-bridge";
-import { useGridTableModelStoreBridge } from "./use-grid-table-model-store-bridge";
 
 interface UseGridBodyOverlayInteractionsOptions {
   gridRef: RefObject<HTMLDivElement | null>;
   layout: GridLayoutMetrics;
   renderTransaction: GridRenderTransaction;
+  source: GridFrameSourceSnapshot;
   tableResizePreview: TableResizePreview | null;
   startFillDrag: () => boolean;
   startTableResizeDrag: (table: SpreadsheetTable) => boolean;
@@ -31,6 +31,7 @@ export function useGridBodyOverlayInteractions({
   gridRef,
   layout,
   renderTransaction,
+  source,
   tableResizePreview,
   startFillDrag,
   startTableResizeDrag,
@@ -40,8 +41,6 @@ export function useGridBodyOverlayInteractions({
   onBodyOverlayPointerLeave: () => void;
   onBodyOverlayPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => void;
 } {
-  const fillModel = useFillHandleOverlayStoreBridge();
-  const tableModel = useGridTableModelStoreBridge();
   const [bodyOverlayCursor, setBodyOverlayCursor] = useState<string | null>(null);
 
   const getHit = useCallback((clientX: number, clientY: number): OverlayHit | null => {
@@ -50,26 +49,26 @@ export function useGridBodyOverlayInteractions({
 
     const point = getGridClientPoint(grid, clientX, clientY);
     const hit = hitTestGridInteraction({
-      fillHandle: fillModel.editingCell ? false : {
-        selection: fillModel.selection,
+      fillHandle: source.fillModel.editingCell ? false : {
+        selection: source.fillModel.selection,
       },
       layout,
       point,
       renderTransaction,
-      tableResize: tableModel.editingCell ? false : {
-        activeCell: tableModel.activeCell,
-        activeSheetId: tableModel.activeSheetId,
+      tableResize: source.tableModel.editingCell ? false : {
+        activeCell: source.tableModel.activeCell,
+        activeSheetId: source.tableModel.activeSheetId,
         preview: tableResizePreview,
-        tables: tableModel.tables,
+        tables: source.tableModel.tables,
       },
     });
     return hit?.kind === "table-resize" || hit?.kind === "fill-handle" ? hit : null;
   }, [
-    fillModel,
     gridRef,
     layout,
     renderTransaction,
-    tableModel,
+    source.fillModel,
+    source.tableModel,
     tableResizePreview,
   ]);
 
