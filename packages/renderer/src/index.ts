@@ -56,6 +56,7 @@ export {
   type GridFrameModel,
   type GridFrameModelInput,
   type GridFrameReferenceHighlightModel,
+  type GridFrameTableModel,
   type GridFrameTableResizeModel,
 } from "./grid-frame-model";
 export {

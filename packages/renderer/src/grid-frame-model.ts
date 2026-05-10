@@ -32,6 +32,7 @@ import {
   buildCanvasCellModelsForWindow,
   type CanvasCellSourceProvider,
 } from "./sheet-canvas-cell-model";
+import { getCanvasTableRegions } from "./sheet-canvas-table-regions";
 import type { CanvasTableRegion } from "./sheet-canvas-types";
 import {
   TABLE_RESIZE_HANDLE_BORDER,
@@ -82,6 +83,11 @@ export interface GridFrameCellModel<TReadModel extends { bounds: RectBounds }> {
   tables?: readonly SpreadsheetTable[];
 }
 
+export interface GridFrameTableModel {
+  activeCell: CellCoord;
+  tables: readonly SpreadsheetTable[];
+}
+
 export interface GridFrameModel {
   cellPanes: readonly GridViewportCellPanePaintModel[];
   headerSelection: HeaderSelectionState;
@@ -102,7 +108,7 @@ export interface GridFrameModelInput<TReadModel extends { bounds: RectBounds }> 
   previewBounds?: RectBounds | null;
   refHighlightModel: GridFrameReferenceHighlightModel;
   renderTransaction: GridRenderTransaction;
-  tableRegions: readonly CanvasTableRegion[];
+  tableModel: GridFrameTableModel;
   tableResizeModel: GridFrameTableResizeModel;
   tableResizePreview?: TableResizePreview | null;
   visibleWindow: GridWindow;
@@ -118,7 +124,7 @@ export function createGridFrameModel<TReadModel extends { bounds: RectBounds }>(
   previewBounds = null,
   refHighlightModel,
   renderTransaction,
-  tableRegions,
+  tableModel,
   tableResizeModel,
   tableResizePreview = null,
   visibleWindow,
@@ -128,6 +134,7 @@ export function createGridFrameModel<TReadModel extends { bounds: RectBounds }>(
     layout,
     renderTransaction,
   });
+  const tableRegions = getCanvasTableRegions(tableModel.tables, tableModel.activeCell);
   const referenceCommands = createReferenceHighlightOverlayCommands({
     ...refHighlightModel,
     layout,

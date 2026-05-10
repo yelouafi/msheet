@@ -3,7 +3,11 @@ import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "@msheet/core/spreadsheet-
 import type { BorderOverlayState } from "../border-overlay";
 import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import type { RectBounds } from "@msheet/core/bounds";
-import type { CellCoord, SelectionState } from "@msheet/core/types";
+import type {
+  CellCoord,
+  SelectionState,
+  SpreadsheetTable,
+} from "@msheet/core/types";
 import {
   createGridFrameModel,
   type GridFrameCellModel,
@@ -79,7 +83,10 @@ describe("grid frame model", () => {
         formulaRefs: [],
       },
       renderTransaction,
-      tableRegions: [],
+      tableModel: {
+        activeCell,
+        tables: [createTable()],
+      },
       tableResizeModel: {
         activeCell,
         activeSheetId: "sheet-1",
@@ -93,7 +100,19 @@ describe("grid frame model", () => {
     expect(model.cellPanes[0]?.pane).toEqual(bodyPane);
     expect(model.cellPanes[0]?.cells).toHaveLength(1);
     expect(model.cellPanes[0]?.cells[0]?.displayValue).toBe("A1");
-    expect(model.tableRegions).toEqual([]);
+    expect(model.tableRegions).toEqual([{
+      active: true,
+      bounds: {
+        topLeft: activeCell,
+        bottomRight: {
+          row: 1,
+          col: 1,
+        },
+      },
+      id: "table-1",
+      name: "Table1",
+      showTotals: false,
+    }]);
     expect(model.overlayCommandGroups).toHaveLength(6);
     expect(model.overlayCommandGroups[1]?.length).toBeGreaterThan(0);
     expect(model.overlayCommandGroups[3]?.length).toBeGreaterThan(0);
@@ -136,7 +155,10 @@ describe("grid frame model", () => {
         formulaRefs: [],
       },
       renderTransaction,
-      tableRegions: [],
+      tableModel: {
+        activeCell,
+        tables: [],
+      },
       tableResizeModel: {
         activeCell,
         activeSheetId: "sheet-1",
@@ -185,6 +207,31 @@ function createCellModel(readModels: TestReadModel[] = []): GridFrameCellModel<T
       getReadModels: () => readModels,
     },
     tables: [],
+  };
+}
+
+function createTable(): SpreadsheetTable {
+  return {
+    columns: [
+      { id: "col-1", index: 0, name: "A" },
+      { id: "col-2", index: 1, name: "B" },
+    ],
+    hasHeaders: true,
+    id: "table-1",
+    name: "Table1",
+    range: {
+      start: activeCell,
+      end: { row: 1, col: 1 },
+    },
+    sheetId: "sheet-1",
+    style: {
+      bandedColumns: false,
+      bandedRows: true,
+      firstColumn: false,
+      lastColumn: false,
+      showFilterButtons: true,
+      showHeaderRow: true,
+    },
   };
 }
 

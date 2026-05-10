@@ -29,7 +29,6 @@ import type {
   SpreadsheetTable,
 } from "./spreadsheet-ui-session";
 import { createSheetCanvasCellSourceProvider } from "./sheet-canvas-cell-model";
-import { getCanvasTableRegions } from "./sheet-canvas-table-style";
 
 export interface GridFrameCellReader {
   createReadContext: () => CellReadContext;
@@ -88,7 +87,6 @@ export function createGridFrameSnapshot({
   tableResizePreview,
   visibleWindow,
 }: CreateGridFrameSnapshotInput): GridFrameSnapshot {
-  const tableRegions = getCanvasTableRegions(source.tables, source.activeCell);
   const cellSourceProvider = createSheetCanvasCellSourceProvider(
     layout,
     source.displaySettings,
@@ -108,9 +106,12 @@ export function createGridFrameSnapshot({
     previewBounds: fillPreview?.expanded ?? null,
     refHighlightModel: source.refHighlightModel,
     renderTransaction,
+    tableModel: {
+      activeCell: source.activeCell,
+      tables: source.tables,
+    },
     tableResizeModel: source.tableResizeModel,
     tableResizePreview,
-    tableRegions,
     visibleWindow,
   });
 }
