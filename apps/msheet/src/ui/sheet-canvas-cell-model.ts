@@ -4,7 +4,11 @@ import {
   type GridLayoutMetrics,
   type GridWindow,
 } from "./spreadsheet-ui-layout";
-import type { CanvasCell } from "@msheet/renderer";
+import {
+  buildCanvasCellModels,
+  type CanvasCell,
+  type CanvasCellModelSource,
+} from "@msheet/renderer";
 import {
   createCellDisplayResolver,
   EMPTY_CELL_DISPLAY,
@@ -21,12 +25,11 @@ import {
   getCellVerticalAlign,
   getCellWrapStyle,
 } from "./cell-text-layout";
-import { getCellBackgroundColor, getOverflowTextClipRect } from "./overflow-clip";
+import { getOverflowTextClipRect } from "./overflow-clip";
 import type {
   SheetCanvasCellReader,
   SheetCanvasDisplaySettings,
 } from "./use-sheet-canvas-store-bridge";
-import { getCanvasTableCellStyle } from "./sheet-canvas-table-style";
 
 export function buildCanvasCells(
   layout: GridLayoutMetrics,
@@ -46,7 +49,7 @@ export function buildCanvasCells(
   const visibleBounds = gridWindowToBounds(window);
   const readContext = cellReader.createReadContext();
   const readModels = cellReader.getCellReadModels(visibleBounds, { context: readContext });
-  const cells: CanvasCell[] = [];
+  const sources: CanvasCellModelSource[] = [];
   const resolveDisplay = createCellDisplayResolver(
     locale,
     dateOrderPreference,
@@ -65,37 +68,26 @@ export function buildCanvasCells(
 
     const wrapStyle = getCellWrapStyle(cell);
     const textDecorations = getCellTextDecorations(cell);
-    const tableStyle = getCanvasTableCellStyle(tables, model.bounds.topLeft);
-    const hiddenByTable = !!tableStyle?.hidden;
-    const explicitBackgroundColor = hiddenByTable ? null : cell?.format?.bgColor ?? null;
-    const selectionBackgroundColor = tableStyle && !hiddenByTable
-      ? null
-      : getCellBackgroundColor(cell, model.isActive, model.isSelected);
-    const backgroundColor =
-      explicitBackgroundColor
-      ?? (hiddenByTable ? null : tableStyle?.backgroundColor)
-      ?? selectionBackgroundColor
-      ?? null;
-
-    const display = model.isEditing || hiddenByTable
+    const display = model.isEditing
       ? EMPTY_CELL_DISPLAY
       : resolveDisplay(cell);
 
-    cells.push({
+    sources.push({
       bounds,
+      dataBar: cell?.format?.dataBar,
+      displayText: display.text,
+      explicitBackgroundColor: cell?.format?.bgColor ?? null,
+      font: getCanvasCellFont(cell),
+      fontSize: getCellTextSize(cell),
+      forcedBoldFont: getCanvasCellFont(cell, true),
+      hiddenFont: getCanvasCellFont(undefined),
+      isActive: model.isActive,
+      isEditing: model.isEditing,
+      isSelected: model.isSelected,
+      lineHeight: getCellLineHeight(cell),
       rect,
-      backgroundColor,
-      backgroundPaintLayer: model.isActive || !!explicitBackgroundColor
-        ? "over-grid"
-        : "under-grid",
-      ...(cell?.format?.dataBar && !hiddenByTable ? { dataBar: cell.format.dataBar } : {}),
-      displayValue: hiddenByTable || cell?.format?.dataBar?.showValue === false ? "" : display.text,
-      textColor: hiddenByTable
-        ? "#000"
-        : getCellDisplayTextColor(cell, display, tableStyle?.textColor ?? "#000"),
+      strikethrough: textDecorations.strikethrough,
       textAlign: getCellTextAlign(cell),
-      verticalAlign: getCellVerticalAlign(cell),
-      wrapStyle,
       textClipRect: getOverflowTextClipRect(
         layout,
         bounds,
@@ -105,13 +97,15 @@ export function buildCanvasCells(
         resolveDisplay,
         resolveCellReadModel,
       ),
-      font: getCanvasCellFont(hiddenByTable ? undefined : cell, !!tableStyle?.bold),
-      fontSize: getCellTextSize(cell),
-      lineHeight: getCellLineHeight(cell),
+      textColorOverride: getCellDisplayTextColor(cell, display, "") || null,
       underline: textDecorations.underline,
-      strikethrough: textDecorations.strikethrough,
+      verticalAlign: getCellVerticalAlign(cell),
+      wrapStyle,
     });
   }
 
-  return cells;
+  return buildCanvasCellModels({
+    sources,
+    tables,
+  });
 }

@@ -170,6 +170,12 @@ export {
   type SheetCanvasCellPaintCaches,
 } from "./sheet-canvas-cell-paint";
 export {
+  buildCanvasCellModels,
+  createCanvasCellModel,
+  type BuildCanvasCellModelsInput,
+  type CanvasCellModelSource,
+} from "./sheet-canvas-cell-model";
+export {
   getCanvasTableRegions,
 } from "./sheet-canvas-table-regions";
 export {

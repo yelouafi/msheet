@@ -1,0 +1,168 @@
+import { describe, expect, it } from "vitest";
+import type { SpreadsheetTable } from "@msheet/core/types";
+import type { CanvasCellModelSource } from "../sheet-canvas-cell-model";
+import { buildCanvasCellModels, createCanvasCellModel } from "../sheet-canvas-cell-model";
+import {
+  TABLE_BANDED_ROW_FILL,
+  TABLE_HEADER_FILL,
+  TABLE_HEADER_TEXT,
+} from "../sheet-canvas-types";
+
+const baseSource: CanvasCellModelSource = {
+  bounds: {
+    topLeft: { row: 0, col: 0 },
+    bottomRight: { row: 0, col: 0 },
+  },
+  displayText: "value",
+  explicitBackgroundColor: null,
+  font: "400 13px sans-serif",
+  fontSize: 13,
+  forcedBoldFont: "700 13px sans-serif",
+  hiddenFont: "400 13px sans-serif",
+  isActive: false,
+  isEditing: false,
+  isSelected: false,
+  lineHeight: 20,
+  rect: {
+    left: 0,
+    top: 0,
+    width: 100,
+    height: 24,
+  },
+  strikethrough: false,
+  textAlign: "left",
+  textClipRect: {
+    left: 0,
+    width: 100,
+  },
+  textColorOverride: null,
+  underline: false,
+  verticalAlign: "middle",
+  wrapStyle: "overflow",
+};
+
+function makeTable(overrides: Partial<SpreadsheetTable> = {}): SpreadsheetTable {
+  return {
+    columns: [
+      { id: "col-1", index: 0, name: "Product" },
+      { id: "col-2", index: 1, name: "Qty" },
+    ],
+    hasHeaders: true,
+    id: "table-1",
+    name: "Table1",
+    range: {
+      end: { row: 2, col: 1 },
+      start: { row: 0, col: 0 },
+    },
+    sheetId: "sheet-1",
+    style: {
+      bandedColumns: false,
+      bandedRows: true,
+      firstColumn: false,
+      lastColumn: false,
+      showFilterButtons: true,
+      showHeaderRow: true,
+    },
+    ...overrides,
+  };
+}
+
+describe("sheet canvas cell model", () => {
+  it("applies table header styling as renderer-owned cell policy", () => {
+    expect(createCanvasCellModel(baseSource, [makeTable()])).toMatchObject({
+      backgroundColor: TABLE_HEADER_FILL,
+      backgroundPaintLayer: "under-grid",
+      displayValue: "value",
+      font: "700 13px sans-serif",
+      textColor: TABLE_HEADER_TEXT,
+    });
+  });
+
+  it("hides cells covered by hidden table headers", () => {
+    const cell = createCanvasCellModel(baseSource, [
+      makeTable({
+        style: {
+          bandedColumns: false,
+          bandedRows: true,
+          firstColumn: false,
+          lastColumn: false,
+          showFilterButtons: true,
+          showHeaderRow: false,
+        },
+      }),
+    ]);
+
+    expect(cell).toMatchObject({
+      backgroundColor: null,
+      displayValue: "",
+      font: "400 13px sans-serif",
+      textColor: "#000",
+    });
+    expect(cell).not.toHaveProperty("dataBar");
+  });
+
+  it("prioritizes explicit background and text color over table styling", () => {
+    expect(createCanvasCellModel({
+      ...baseSource,
+      explicitBackgroundColor: "#ffe599",
+      textColorOverride: "#123456",
+    }, [makeTable()])).toMatchObject({
+      backgroundColor: "#ffe599",
+      backgroundPaintLayer: "over-grid",
+      textColor: "#123456",
+    });
+  });
+
+  it("suppresses selection fill when a visible table style owns the background", () => {
+    expect(createCanvasCellModel({
+      ...baseSource,
+      bounds: {
+        topLeft: { row: 1, col: 0 },
+        bottomRight: { row: 1, col: 0 },
+      },
+      isSelected: true,
+    }, [makeTable()])).toMatchObject({
+      backgroundColor: TABLE_BANDED_ROW_FILL,
+    });
+  });
+
+  it("handles editing and hidden data bar values", () => {
+    expect(createCanvasCellModel({
+      ...baseSource,
+      dataBar: {
+        axisColor: "#000",
+        axisRatio: 0,
+        color: "#0f9d58",
+        direction: "positive",
+        ratio: 0.4,
+        showValue: false,
+      },
+    })).toMatchObject({
+      dataBar: expect.objectContaining({ ratio: 0.4 }),
+      displayValue: "",
+    });
+
+    expect(createCanvasCellModel({
+      ...baseSource,
+      isEditing: true,
+    })).toMatchObject({
+      displayValue: "",
+    });
+  });
+
+  it("filters cell sources by bounds", () => {
+    expect(buildCanvasCellModels({
+      includeBounds: (bounds) => bounds.topLeft.col > 0,
+      sources: [
+        baseSource,
+        {
+          ...baseSource,
+          bounds: {
+            topLeft: { row: 0, col: 1 },
+            bottomRight: { row: 0, col: 1 },
+          },
+        },
+      ],
+    })).toHaveLength(1);
+  });
+});
