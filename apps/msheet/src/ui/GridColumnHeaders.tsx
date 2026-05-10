@@ -1,6 +1,6 @@
 import { memo, useMemo, type MouseEvent as ReactMouseEvent } from "react";
 import { ColumnHeaderCell } from "./ColumnHeader";
-import { ColumnHeaderCanvas, CornerHeaderCanvas } from "./HeaderCanvas";
+import { ColumnHeaderCanvas } from "./HeaderCanvas";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import { getPaneAdjustedAxisPosition } from "./freeze-pane-layout";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
@@ -21,7 +21,6 @@ interface GridColumnHeadersProps {
   onColumnResizeAutoFit: (col: number) => void;
   onColumnSelect: ColumnSelectHandler;
   onColumnContextMenu: ColumnContextMenuHandler;
-  onCornerMouseDown: (event: ReactMouseEvent<HTMLDivElement>) => void;
 }
 
 export const GridColumnHeaders = memo(function GridColumnHeaders({
@@ -33,22 +32,9 @@ export const GridColumnHeaders = memo(function GridColumnHeaders({
   onColumnResizeAutoFit,
   onColumnSelect,
   onColumnContextMenu,
-  onCornerMouseDown,
 }: GridColumnHeadersProps) {
   return (
     <>
-      <CornerHeaderCanvas />
-      <div
-        data-testid="corner-header-hitbox"
-        aria-label="Select all cells"
-        className="absolute top-0 left-0 z-50 cursor-pointer"
-        style={{
-          width: `${ROW_HEADER_WIDTH}px`,
-          height: `${COL_HEADER_HEIGHT}px`,
-        }}
-        onMouseDown={onCornerMouseDown}
-      />
-
       <div
         className="sticky top-0 z-40"
         style={{
@@ -103,7 +89,13 @@ const ColumnHeaderRow = memo(function ColumnHeaderRow({
   );
 
   return (
-    <div className="relative h-full" style={{ width: `${layout.width + freeze.width}px` }}>
+    <div
+      className="relative h-full"
+      style={{
+        clipPath: viewport.scrollLeft > 0 ? `inset(0 0 0 ${viewport.scrollLeft}px)` : undefined,
+        width: `${layout.width + freeze.width}px`,
+      }}
+    >
       <ColumnHeaderCanvas freeze={freeze} layout={layout} viewport={viewport} visibleWindow={visibleWindow} />
       {columns.map((col) => {
         const left = layout.columnBoundaries[col] ?? 0;

@@ -32,7 +32,7 @@ export const CornerHeaderCanvas = memo(function CornerHeaderCanvas() {
       ref={canvasRef}
       data-testid="corner-header-canvas"
       aria-hidden="true"
-      className="absolute top-0 left-0 z-50 pointer-events-none"
+      className="absolute top-0 left-0 pointer-events-none"
       style={{
         width: `${canvasWidth}px`,
         height: `${canvasHeight}px`,

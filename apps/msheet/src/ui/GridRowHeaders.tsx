@@ -35,7 +35,7 @@ export const GridRowHeaders = memo(function GridRowHeaders({
 }: GridRowHeadersProps) {
   return (
     <div
-      className="sticky left-0 z-40 shrink-0"
+      className="sticky left-0 z-30 shrink-0"
       style={{
         width: `${ROW_HEADER_WIDTH}px`,
         height: `${layout.height + freeze.height}px`,
@@ -86,7 +86,14 @@ const RowHeaderColumn = memo(function RowHeaderColumn({
   );
 
   return (
-    <div className="relative" style={{ width: `${ROW_HEADER_WIDTH}px`, height: `${layout.height + freeze.height}px` }}>
+    <div
+      className="relative"
+      style={{
+        clipPath: viewport.scrollTop > 0 ? `inset(${viewport.scrollTop}px 0 0 0)` : undefined,
+        width: `${ROW_HEADER_WIDTH}px`,
+        height: `${layout.height + freeze.height}px`,
+      }}
+    >
       <RowHeaderCanvas freeze={freeze} layout={layout} viewport={viewport} visibleWindow={visibleWindow} />
       {rows.map((row) => {
         const top = layout.rowBoundaries[row] ?? 0;

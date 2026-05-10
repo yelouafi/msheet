@@ -238,6 +238,129 @@ test("keeps horizontally scrolled body borders behind sticky row headers", async
   }
 }, 20_000);
 
+test("keeps scrolled body borders behind the sticky corner header", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1287,
+    height: 945,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+
+    await view.evaluate(`(() => {
+      localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
+      localStorage.setItem('msheet-data', JSON.stringify({
+        sheets: {
+          sheet_1: {
+            id: 'sheet_1',
+            name: 'Sheet1',
+            cells: {},
+            borderEdges: {
+              'v:3:4': {
+                start: {
+                  style: { color: '#111827', width: 4, lineStyle: 'solid' },
+                  order: 1,
+                },
+              },
+            },
+            merges: {},
+            columnWidths: {},
+            rowHeights: {},
+            hiddenColumns: {},
+            hiddenRows: {},
+          },
+        },
+        sheetOrder: ['sheet_1'],
+      }));
+    })()`);
+
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="grid-surface"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-border-edge-key="v:3:4"]'))`,
+      "true",
+    );
+    await waitForGridLayoutReady(view);
+
+    await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) {
+        throw new Error('Missing grid root');
+      }
+
+      grid.scrollLeft = ${Math.round((3 * DEFAULT_COL_WIDTH) + 25)};
+      grid.scrollTop = ${Math.round((4 * DEFAULT_ROW_HEIGHT) + 12)};
+      grid.dispatchEvent(new Event('scroll', { bubbles: true }));
+    })()`);
+    await waitForExpression(
+      view,
+      `(() => {
+        const grid = document.querySelector('[data-testid="grid-root"]');
+        return grid instanceof HTMLElement
+          ? JSON.stringify({ left: grid.scrollLeft, top: grid.scrollTop })
+          : '';
+      })()`,
+      JSON.stringify({
+        left: Math.round((3 * DEFAULT_COL_WIDTH) + 25),
+        top: Math.round((4 * DEFAULT_ROW_HEIGHT) + 12),
+      }),
+    );
+
+    await waitForExpression(
+      view,
+      `(() => {
+        const corner = document.querySelector('[data-testid="corner-header-hitbox"]');
+        const borderOverlay = document.querySelector('[data-testid="border-overlay"]');
+        const edge = document.querySelector('[data-border-edge-key="v:3:4"]');
+        if (
+          !(corner instanceof HTMLElement)
+          || !(borderOverlay instanceof HTMLElement)
+          || !(edge instanceof HTMLElement)
+        ) {
+          return 'missing';
+        }
+
+        borderOverlay.style.pointerEvents = 'auto';
+        edge.style.pointerEvents = 'auto';
+
+        const cornerRect = corner.getBoundingClientRect();
+        const edgeRect = edge.getBoundingClientRect();
+        const clientX = Math.round(edgeRect.left + (edgeRect.width / 2));
+        const clientY = Math.round(edgeRect.top + (edgeRect.height / 2));
+        const hit = document.elementFromPoint(clientX, clientY);
+        const hitTestId = hit instanceof Element
+          ? hit.closest('[data-testid]')?.getAttribute('data-testid') ?? ''
+          : '';
+
+        return JSON.stringify({
+          insideCorner:
+            clientX >= cornerRect.left
+            && clientX <= cornerRect.right
+            && clientY >= cornerRect.top
+            && clientY <= cornerRect.bottom,
+          borderOnTop: hitTestId === 'border-overlay',
+        });
+      })()`,
+      JSON.stringify({ insideCorner: true, borderOnTop: false }),
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-corner-header-border-layering-failure");
+    throw new Error(
+      `Bun WebView corner header border layering test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("keeps frozen panes interactive after scrolling in a real browser", async () => {
   await ensureWebviewTmpDir();
 
