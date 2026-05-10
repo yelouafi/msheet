@@ -1,4 +1,27 @@
 export {
+  normalizePixelRatio,
+  prepareGridCanvasContext,
+  type GridCanvasContext2D,
+  type GridCanvasSurface,
+  type GridCanvasTextAlign,
+  type GridCanvasTextBaseline,
+  type GridCanvasTextMetrics,
+  type PrepareGridCanvasContextOptions,
+} from "./canvas";
+export {
+  HEADER_THIN_STROKE_WIDTH,
+  paintColumnHeaderCanvas,
+  paintCornerHeaderCanvas,
+  paintRowHeaderCanvas,
+  type HeaderSelectionRange,
+  type HeaderSelectionState,
+} from "./header-canvas";
+export {
+  coverGridSeamStrokeRect,
+  snapThinStrokeRect,
+  type StrokeAxis,
+} from "./stroke";
+export {
   buildGridRenderTransaction,
   clipLayoutRect,
   getFreezePaneMetrics,

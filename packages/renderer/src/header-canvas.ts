@@ -1,48 +1,72 @@
-import { CELL_FONT_FAMILY } from "./cell-text-layout";
-import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
-import type { GridViewportState } from "./layout/grid-viewport-state";
-import { coverGridSeamStrokeRect, snapThinStrokeRect } from "./layout/sheet-layout";
-import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
+import { colToLetter } from "@msheet/core/cell-address";
+import type { GridLayoutMetrics, GridWindow } from "@msheet/grid-layout";
 import {
-  getSpreadsheetColumnLabel,
-  type SelectionState,
-} from "./spreadsheet-ui-session";
+  prepareGridCanvasContext,
+  type GridCanvasContext2D,
+  type GridCanvasSurface,
+} from "./canvas";
+import { coverGridSeamStrokeRect, snapThinStrokeRect } from "./stroke";
+import type { RenderSurfaceChrome } from "./transaction";
 
 const HEADER_BG_COLOR = "#f9fafb";
 const HEADER_STROKE_COLOR = "#e5e7eb";
 const HEADER_TEXT_COLOR = "#4b5563";
 const HEADER_SELECTED_BG_COLOR = "#dbeafe";
 const HEADER_SELECTED_TEXT_COLOR = "#1d4ed8";
-const HEADER_FONT = `500 12px ${CELL_FONT_FAMILY}`;
+const HEADER_FONT_FAMILY =
+  'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+const HEADER_FONT = `500 12px ${HEADER_FONT_FAMILY}`;
 
 export const HEADER_THIN_STROKE_WIDTH = 1;
 
 type HeaderAxis = "row" | "col";
 
+export interface HeaderSelectionRange {
+  end: {
+    col: number;
+    row: number;
+  };
+  start: {
+    col: number;
+    row: number;
+  };
+}
+
+export interface HeaderSelectionState {
+  ranges: readonly HeaderSelectionRange[];
+}
+
 interface HeaderCanvasPaintInput {
-  canvas: HTMLCanvasElement;
+  canvas: GridCanvasSurface;
   canvasHeight: number;
   canvasWidth: number;
+  chrome: RenderSurfaceChrome;
+  pixelRatio?: number;
 }
 
 interface ColumnHeaderCanvasPaintInput extends HeaderCanvasPaintInput {
   layout: GridLayoutMetrics;
-  selection: SelectionState;
+  selection: HeaderSelectionState;
   surfaceWidth: number;
-  viewport: GridViewportState;
+  viewport: Pick<RenderHeaderViewport, "scrollLeft">;
   visibleWindow: GridWindow;
 }
 
 interface RowHeaderCanvasPaintInput extends HeaderCanvasPaintInput {
   layout: GridLayoutMetrics;
-  selection: SelectionState;
+  selection: HeaderSelectionState;
   surfaceHeight: number;
-  viewport: GridViewportState;
+  viewport: Pick<RenderHeaderViewport, "scrollTop">;
   visibleWindow: GridWindow;
 }
 
+interface RenderHeaderViewport {
+  scrollLeft: number;
+  scrollTop: number;
+}
+
 function getSelectedIndexSpans(
-  selection: SelectionState,
+  selection: HeaderSelectionState,
   axis: HeaderAxis,
 ): Array<{ start: number; end: number }> {
   const spans = selection.ranges.map((range) => {
@@ -64,35 +88,12 @@ function isIndexSelected(index: number, spans: Array<{ start: number; end: numbe
   return spans.some((span) => index >= span.start && index <= span.end);
 }
 
-function setHeaderCanvasSize(
-  canvas: HTMLCanvasElement,
-  cssWidth: number,
-  cssHeight: number,
-): CanvasRenderingContext2D | null {
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
-
-  const dpr = globalThis.window?.devicePixelRatio || 1;
-  const pixelWidth = Math.max(1, Math.round(cssWidth * dpr));
-  const pixelHeight = Math.max(1, Math.round(cssHeight * dpr));
-
-  if (canvas.width !== pixelWidth) {
-    canvas.width = pixelWidth;
-  }
-  if (canvas.height !== pixelHeight) {
-    canvas.height = pixelHeight;
-  }
-
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, cssWidth, cssHeight);
-  return ctx;
-}
-
 function drawVerticalStroke(
-  ctx: CanvasRenderingContext2D,
+  ctx: GridCanvasContext2D,
   x: number,
   top: number,
   height: number,
+  pixelRatio: number,
 ) {
   const rect = snapThinStrokeRect(
     coverGridSeamStrokeRect(
@@ -103,18 +104,21 @@ function drawVerticalStroke(
         height,
       },
       "vertical",
+      pixelRatio,
     ),
     "vertical",
+    pixelRatio,
   );
 
   ctx.fillRect(rect.left, rect.top, rect.width, rect.height);
 }
 
 function drawHorizontalStroke(
-  ctx: CanvasRenderingContext2D,
+  ctx: GridCanvasContext2D,
   left: number,
   y: number,
   width: number,
+  pixelRatio: number,
 ) {
   const rect = snapThinStrokeRect(
     coverGridSeamStrokeRect(
@@ -125,8 +129,10 @@ function drawHorizontalStroke(
         height: HEADER_THIN_STROKE_WIDTH,
       },
       "horizontal",
+      pixelRatio,
     ),
     "horizontal",
+    pixelRatio,
   );
 
   ctx.fillRect(rect.left, rect.top, rect.width, rect.height);
@@ -136,35 +142,49 @@ export function paintCornerHeaderCanvas({
   canvas,
   canvasHeight,
   canvasWidth,
+  chrome,
+  pixelRatio = 1,
 }: HeaderCanvasPaintInput) {
-  const ctx = setHeaderCanvasSize(canvas, canvasWidth, canvasHeight);
+  const ctx = prepareGridCanvasContext({
+    canvas,
+    height: canvasHeight,
+    pixelRatio,
+    width: canvasWidth,
+  });
   if (!ctx) return;
 
   ctx.fillStyle = HEADER_BG_COLOR;
-  ctx.fillRect(0, 0, ROW_HEADER_WIDTH, COL_HEADER_HEIGHT);
+  ctx.fillRect(0, 0, chrome.rowHeaderWidth, chrome.columnHeaderHeight);
 
   ctx.fillStyle = HEADER_STROKE_COLOR;
-  drawVerticalStroke(ctx, ROW_HEADER_WIDTH, 0, canvasHeight);
-  drawHorizontalStroke(ctx, 0, COL_HEADER_HEIGHT, canvasWidth);
+  drawVerticalStroke(ctx, chrome.rowHeaderWidth, 0, canvasHeight, pixelRatio);
+  drawHorizontalStroke(ctx, 0, chrome.columnHeaderHeight, canvasWidth, pixelRatio);
 }
 
 export function paintColumnHeaderCanvas({
   canvas,
   canvasHeight,
   canvasWidth,
+  chrome,
   layout,
+  pixelRatio = 1,
   selection,
   surfaceWidth,
   viewport,
   visibleWindow,
 }: ColumnHeaderCanvasPaintInput) {
-  const ctx = setHeaderCanvasSize(canvas, canvasWidth, canvasHeight);
+  const ctx = prepareGridCanvasContext({
+    canvas,
+    height: canvasHeight,
+    pixelRatio,
+    width: canvasWidth,
+  });
   if (!ctx) return;
 
   const selectedColumns = getSelectedIndexSpans(selection, "col");
 
   ctx.fillStyle = HEADER_BG_COLOR;
-  ctx.fillRect(0, 0, surfaceWidth, COL_HEADER_HEIGHT);
+  ctx.fillRect(0, 0, surfaceWidth, chrome.columnHeaderHeight);
 
   ctx.fillStyle = HEADER_SELECTED_BG_COLOR;
   for (let col = visibleWindow.colStart; col <= visibleWindow.colEnd; col += 1) {
@@ -174,17 +194,17 @@ export function paintColumnHeaderCanvas({
     const right = (layout.columnBoundaries[col + 1] ?? left) - viewport.scrollLeft;
 
     if (right <= left || right < 0 || left > surfaceWidth) continue;
-    ctx.fillRect(left, 0, right - left, COL_HEADER_HEIGHT);
+    ctx.fillRect(left, 0, right - left, chrome.columnHeaderHeight);
   }
 
   ctx.fillStyle = HEADER_STROKE_COLOR;
-  drawHorizontalStroke(ctx, 0, COL_HEADER_HEIGHT, canvasWidth);
+  drawHorizontalStroke(ctx, 0, chrome.columnHeaderHeight, canvasWidth, pixelRatio);
 
   for (let col = visibleWindow.colStart; col <= visibleWindow.colEnd; col += 1) {
     const boundary = (layout.columnBoundaries[col + 1] ?? 0) - viewport.scrollLeft;
     const left = (layout.columnBoundaries[col] ?? 0) - viewport.scrollLeft;
     if (boundary <= left) continue;
-    drawVerticalStroke(ctx, boundary, 0, canvasHeight);
+    drawVerticalStroke(ctx, boundary, 0, canvasHeight, pixelRatio);
   }
 
   ctx.fillStyle = HEADER_TEXT_COLOR;
@@ -200,7 +220,7 @@ export function paintColumnHeaderCanvas({
     ctx.fillStyle = isIndexSelected(col, selectedColumns)
       ? HEADER_SELECTED_TEXT_COLOR
       : HEADER_TEXT_COLOR;
-    ctx.fillText(getSpreadsheetColumnLabel(col), left + ((right - left) / 2), COL_HEADER_HEIGHT / 2);
+    ctx.fillText(colToLetter(col), left + ((right - left) / 2), chrome.columnHeaderHeight / 2);
   }
 }
 
@@ -208,19 +228,26 @@ export function paintRowHeaderCanvas({
   canvas,
   canvasHeight,
   canvasWidth,
+  chrome,
   layout,
+  pixelRatio = 1,
   selection,
   surfaceHeight,
   viewport,
   visibleWindow,
 }: RowHeaderCanvasPaintInput) {
-  const ctx = setHeaderCanvasSize(canvas, canvasWidth, canvasHeight);
+  const ctx = prepareGridCanvasContext({
+    canvas,
+    height: canvasHeight,
+    pixelRatio,
+    width: canvasWidth,
+  });
   if (!ctx) return;
 
   const selectedRows = getSelectedIndexSpans(selection, "row");
 
   ctx.fillStyle = HEADER_BG_COLOR;
-  ctx.fillRect(0, 0, ROW_HEADER_WIDTH, surfaceHeight);
+  ctx.fillRect(0, 0, chrome.rowHeaderWidth, surfaceHeight);
 
   ctx.fillStyle = HEADER_SELECTED_BG_COLOR;
   for (let row = visibleWindow.rowStart; row <= visibleWindow.rowEnd; row += 1) {
@@ -230,17 +257,17 @@ export function paintRowHeaderCanvas({
     const bottom = (layout.rowBoundaries[row + 1] ?? top) - viewport.scrollTop;
 
     if (bottom <= top || bottom < 0 || top > surfaceHeight) continue;
-    ctx.fillRect(0, top, ROW_HEADER_WIDTH, bottom - top);
+    ctx.fillRect(0, top, chrome.rowHeaderWidth, bottom - top);
   }
 
   ctx.fillStyle = HEADER_STROKE_COLOR;
-  drawVerticalStroke(ctx, ROW_HEADER_WIDTH, 0, canvasHeight);
+  drawVerticalStroke(ctx, chrome.rowHeaderWidth, 0, canvasHeight, pixelRatio);
 
   for (let row = visibleWindow.rowStart; row <= visibleWindow.rowEnd; row += 1) {
     const boundary = (layout.rowBoundaries[row + 1] ?? 0) - viewport.scrollTop;
     const top = (layout.rowBoundaries[row] ?? 0) - viewport.scrollTop;
     if (boundary <= top) continue;
-    drawHorizontalStroke(ctx, 0, boundary, canvasWidth);
+    drawHorizontalStroke(ctx, 0, boundary, canvasWidth, pixelRatio);
   }
 
   ctx.fillStyle = HEADER_TEXT_COLOR;
@@ -256,6 +283,6 @@ export function paintRowHeaderCanvas({
     ctx.fillStyle = isIndexSelected(row, selectedRows)
       ? HEADER_SELECTED_TEXT_COLOR
       : HEADER_TEXT_COLOR;
-    ctx.fillText(`${row + 1}`, ROW_HEADER_WIDTH / 2, top + ((bottom - top) / 2));
+    ctx.fillText(`${row + 1}`, chrome.rowHeaderWidth / 2, top + ((bottom - top) / 2));
   }
 }

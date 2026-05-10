@@ -8,9 +8,14 @@ import {
   paintColumnHeaderCanvas,
   paintCornerHeaderCanvas,
   paintRowHeaderCanvas,
-} from "./header-canvas-paint";
+} from "@msheet/renderer";
 import { useHeaderCanvasSelection } from "./use-header-canvas-store-bridge";
 import { GridStickyPane, getStickyPanePositionStyle } from "./GridStickyPane";
+
+const RENDER_CHROME = {
+  columnHeaderHeight: COL_HEADER_HEIGHT,
+  rowHeaderWidth: ROW_HEADER_WIDTH,
+};
 
 export const CornerHeaderCanvas = memo(function CornerHeaderCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -25,6 +30,8 @@ export const CornerHeaderCanvas = memo(function CornerHeaderCanvas() {
       canvas,
       canvasHeight,
       canvasWidth,
+      chrome: RENDER_CHROME,
+      pixelRatio: getCanvasPixelRatio(),
     });
   }, [canvasHeight, canvasWidth]);
 
@@ -219,7 +226,9 @@ function ColumnHeaderCanvasPane({
       canvas,
       canvasHeight,
       canvasWidth,
+      chrome: RENDER_CHROME,
       layout,
+      pixelRatio: getCanvasPixelRatio(),
       selection,
       surfaceWidth,
       viewport: { ...viewport, scrollLeft },
@@ -304,7 +313,9 @@ function RowHeaderCanvasPane({
       canvas,
       canvasHeight,
       canvasWidth,
+      chrome: RENDER_CHROME,
       layout,
+      pixelRatio: getCanvasPixelRatio(),
       selection,
       surfaceHeight,
       viewport: { ...viewport, scrollTop },
@@ -352,4 +363,8 @@ function RowHeaderCanvasPane({
       {canvas}
     </GridStickyPane>
   );
+}
+
+function getCanvasPixelRatio(): number {
+  return globalThis.window?.devicePixelRatio || 1;
 }

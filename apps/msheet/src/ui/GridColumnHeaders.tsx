@@ -1,8 +1,8 @@
 import { memo, useMemo, type MouseEvent as ReactMouseEvent } from "react";
+import { HEADER_THIN_STROKE_WIDTH } from "@msheet/renderer";
 import { ColumnHeaderCell } from "./ColumnHeader";
 import { ColumnHeaderCanvas } from "./HeaderCanvas";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
-import { HEADER_THIN_STROKE_WIDTH } from "./header-canvas-paint";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import type { GridViewportState } from "./layout/grid-viewport-state";
 import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
