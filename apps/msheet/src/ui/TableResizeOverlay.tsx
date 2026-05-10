@@ -1,8 +1,5 @@
 import { memo, type MouseEvent as ReactMouseEvent } from "react";
-import type {
-  GridLayoutMetrics,
-  LayoutRect,
-} from "./spreadsheet-ui-layout";
+import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import {
   getSheetOverlayRenderGeometry,
   type GridRenderTransaction,
@@ -56,41 +53,21 @@ export const TableResizeOverlay = memo(function TableResizeOverlay({
   if (!adjustedHandleRect) return null;
 
   return (
-    <>
-      {preview?.tableId === activeTable.id ? (
-        <TableResizePreviewFrame rect={adjustedHandleRect} />
-      ) : null}
-      <div
-        data-testid="table-resize-handle"
-        className="absolute z-[18] rounded-[1px] border border-white bg-[#107c41] shadow-sm"
-        style={{
-          left: `${adjustedHandleRect.left + adjustedHandleRect.width - (TABLE_RESIZE_HANDLE_SIZE / 2)}px`,
-          top: `${adjustedHandleRect.top + adjustedHandleRect.height - (TABLE_RESIZE_HANDLE_SIZE / 2)}px`,
-          width: `${TABLE_RESIZE_HANDLE_SIZE}px`,
-          height: `${TABLE_RESIZE_HANDLE_SIZE}px`,
-          cursor: "nwse-resize",
-        }}
-        onPointerDownCapture={(event) => {
-          event.stopPropagation();
-        }}
-        onMouseDown={(event) => onHandleMouseDown(activeTable, event)}
-        title="Resize table"
-      />
-    </>
-  );
-});
-
-function TableResizePreviewFrame({ rect }: { rect: LayoutRect }) {
-  return (
     <div
-      data-testid="table-resize-preview"
-      className="pointer-events-none absolute z-[17] border-2 border-dashed border-[#107c41]"
+      data-testid="table-resize-handle"
+      className="absolute z-[18] rounded-[1px] border border-white bg-[#107c41] shadow-sm"
       style={{
-        left: `${rect.left}px`,
-        top: `${rect.top}px`,
-        width: `${rect.width}px`,
-        height: `${rect.height}px`,
+        left: `${adjustedHandleRect.left + adjustedHandleRect.width - (TABLE_RESIZE_HANDLE_SIZE / 2)}px`,
+        top: `${adjustedHandleRect.top + adjustedHandleRect.height - (TABLE_RESIZE_HANDLE_SIZE / 2)}px`,
+        width: `${TABLE_RESIZE_HANDLE_SIZE}px`,
+        height: `${TABLE_RESIZE_HANDLE_SIZE}px`,
+        cursor: "nwse-resize",
       }}
+      onPointerDownCapture={(event) => {
+        event.stopPropagation();
+      }}
+      onMouseDown={(event) => onHandleMouseDown(activeTable, event)}
+      title="Resize table"
     />
   );
-}
+});

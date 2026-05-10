@@ -616,6 +616,12 @@ function findFormulaReferenceCanvasFillRect(
   );
 }
 
+function hasTableResizePreviewCanvas(container: HTMLElement) {
+  return getOverlayCanvasFillRects(container, "table-resize-preview-canvas").some((operation) =>
+    operation.fillStyle === "#107c41"
+  );
+}
+
 function getCellClientPoint(row: number, col: number) {
   return {
     clientX: ROW_HEADER_WIDTH + (col * DEFAULT_COL_WIDTH) + 10,
@@ -3417,7 +3423,7 @@ describe("Spreadsheet DOM interactions", () => {
       buttons: 1,
     });
 
-    expect(within(container).getByTestId("table-resize-preview")).toBeInstanceOf(HTMLDivElement);
+    expect(hasTableResizePreviewCanvas(container)).toBe(true);
     expect(Object.values(useSpreadsheetStore.getState().tables)[0]?.range).toEqual({
       start: { row: 0, col: 0 },
       end: { row: 1, col: 1 },
@@ -3465,7 +3471,7 @@ describe("Spreadsheet DOM interactions", () => {
       end: { row: 3, col: 2 },
     });
     expect(table?.columns.map((column) => column.name)).toEqual(["Product", "Qty", "Region"]);
-    expect(within(container).queryByTestId("table-resize-preview")).toBeNull();
+    expect(hasTableResizePreviewCanvas(container)).toBe(false);
   });
 
   it("selects table column data from the top edge and the full table column on the second click", () => {

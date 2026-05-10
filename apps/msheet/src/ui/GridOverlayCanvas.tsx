@@ -36,15 +36,24 @@ import { useBorderOverlayModel } from "./use-border-overlay-model";
 import { useClipboardOverlayStoreBridge } from "./use-clipboard-overlay-store-bridge";
 import { useFillHandleOverlayStoreBridge } from "./use-fill-handle-overlay-store-bridge";
 import { useRefHighlightOverlayStoreBridge } from "./use-ref-highlight-overlay-store-bridge";
+import {
+  getTableResizeFrameBounds,
+  getTableResizeLayoutRect,
+  type TableResizePreview,
+} from "./table-resize-overlay-model";
+import { useTableResizeOverlayStoreBridge } from "./use-table-resize-overlay-store-bridge";
 
 const CLIPBOARD_BORDER_WIDTH = 2;
 const REF_HIGHLIGHT_WIDTH = 2;
+const TABLE_RESIZE_PREVIEW_WIDTH = 2;
+const TABLE_RESIZE_PREVIEW_COLOR = "#107c41";
 
 interface GridOverlayCanvasProps {
   freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
   preview: AutofillPlan | null;
   renderTransaction: GridRenderTransaction;
+  tableResizePreview: TableResizePreview | null;
   viewport: GridViewportState;
 }
 
@@ -75,12 +84,14 @@ export const GridOverlayCanvas = memo(function GridOverlayCanvas({
   layout,
   preview,
   renderTransaction,
+  tableResizePreview,
   viewport,
 }: GridOverlayCanvasProps) {
   const borderLines = useBorderOverlayModel(layout, renderTransaction);
   const clipboardModel = useClipboardOverlayStoreBridge();
   const fillModel = useFillHandleOverlayStoreBridge();
   const refHighlightModel = useRefHighlightOverlayStoreBridge();
+  const tableResizeModel = useTableResizeOverlayStoreBridge();
   const panes = useMemo(
     () => renderTransaction.cellPanes.map((pane) => getOverlayPane(pane, viewport)),
     [renderTransaction, viewport.scrollLeft, viewport.scrollTop],
@@ -100,6 +111,15 @@ export const GridOverlayCanvas = memo(function GridOverlayCanvas({
       renderTransaction,
     }),
     [clipboardModel, layout, renderTransaction],
+  );
+  const tableResizeCommands = useMemo(
+    () => getTableResizePreviewVisualCommands({
+      layout,
+      model: tableResizeModel,
+      preview: tableResizePreview,
+      renderTransaction,
+    }),
+    [layout, renderTransaction, tableResizeModel, tableResizePreview],
   );
   const visualCommands = useMemo(
     () => fillModel.editingCell
@@ -161,6 +181,15 @@ export const GridOverlayCanvas = memo(function GridOverlayCanvas({
           commands={toPaneCommands(visualCommands, pane)}
           testId="selection-overlay-canvas"
           zIndex={12}
+        />
+      ))}
+      {panes.map((pane) => (
+        <OverlayCanvasPane
+          key={`table-resize:${pane.key}`}
+          pane={pane}
+          commands={toPaneCommands(tableResizeCommands, pane)}
+          testId="table-resize-preview-canvas"
+          zIndex={17}
         />
       ))}
     </>
@@ -397,6 +426,37 @@ function getReferenceHighlightVisualCommands({
       renderTransaction,
       width: REF_HIGHLIGHT_WIDTH,
     });
+  });
+}
+
+function getTableResizePreviewVisualCommands({
+  layout,
+  model,
+  preview,
+  renderTransaction,
+}: {
+  layout: GridLayoutMetrics;
+  model: ReturnType<typeof useTableResizeOverlayStoreBridge>;
+  preview: TableResizePreview | null;
+  renderTransaction: GridRenderTransaction;
+}): Array<{ command: OverlayCanvasCommand } & PanePlacedOverlay> {
+  if (!preview || model.editingCell) return [];
+
+  const table = model.tables.find((candidate) => candidate.id === preview.tableId);
+  if (!table) return [];
+
+  const frameBounds = getTableResizeFrameBounds(table, preview.bounds);
+  const anchorRect = getTableResizeLayoutRect(layout, frameBounds);
+  if (!anchorRect || anchorRect.width <= 0 || anchorRect.height <= 0) return [];
+
+  return getBoundsSideCommands({
+    anchorRect,
+    bounds: frameBounds,
+    color: TABLE_RESIZE_PREVIEW_COLOR,
+    layout,
+    lineStyle: "dashed",
+    renderTransaction,
+    width: TABLE_RESIZE_PREVIEW_WIDTH,
   });
 }
 
