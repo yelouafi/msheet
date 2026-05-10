@@ -63,7 +63,7 @@ export const GridOverlayCanvas = memo(function GridOverlayCanvas({
   tableResizePreview,
   viewport,
 }: GridOverlayCanvasProps) {
-  const borderLines = useBorderOverlayModel(layout, renderTransaction);
+  const borderCommands = useBorderOverlayModel(layout, renderTransaction);
   const clipboardModel = useClipboardOverlayStoreBridge();
   const fillModel = useFillHandleOverlayStoreBridge();
   const refHighlightModel = useRefHighlightOverlayStoreBridge();
@@ -136,17 +136,7 @@ export const GridOverlayCanvas = memo(function GridOverlayCanvas({
         <OverlayCanvasPane
           key={`borders:${pane.key}`}
           pane={pane}
-          commands={borderLines.flatMap((line) => {
-            if (!isItemInPane(line, pane)) return [];
-            return {
-              axis: line.axis,
-              color: line.color,
-              kind: "line",
-              lineStyle: line.lineStyle,
-              rect: getPaneLocalRect(line.rect, line, pane),
-              width: line.width,
-            } satisfies OverlayCanvasCommand;
-          })}
+          commands={toPaneCommands(borderCommands, pane)}
           testId="border-overlay-canvas"
           zIndex={10}
         />

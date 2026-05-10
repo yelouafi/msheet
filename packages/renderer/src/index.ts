@@ -1,4 +1,13 @@
 export {
+  createBorderOverlayCommands,
+  getVisibleBorderEdges,
+  parseBorderOverlayState,
+  type BorderOverlayCommandInput,
+  type BorderOverlayKeys,
+  type BorderOverlayState,
+  type ResolvedVisibleBorderEdge,
+} from "./border-overlay";
+export {
   normalizePixelRatio,
   prepareGridCanvasContext,
   type GridCanvasContext2D,
