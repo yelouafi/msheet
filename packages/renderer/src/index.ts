@@ -38,6 +38,17 @@ export {
   type GridHeaderHitTestPoint,
 } from "./header-hit-testing";
 export {
+  getGridCellAtPoint,
+  getGridOverlayViewportRect,
+  getSheetPointFromGridPoint,
+  hitTestGridOverlay,
+  type GridCellHitTestInput,
+  type GridHitTestPoint,
+  type GridOverlayHitTarget,
+  type GridOverlayHitTestInput,
+  type GridSheetPointInput,
+} from "./grid-hit-testing";
+export {
   paintOverlayCanvas,
   paintOverlayCanvasContext,
   type OverlayCanvasCommand,
@@ -99,6 +110,12 @@ export {
   type SheetCanvasPaintInput,
   type SheetCanvasPaintViewport,
 } from "./sheet-canvas";
+export {
+  getTableSelectionHit,
+  type TableSelectionHit,
+  type TableSelectionHitInput,
+  type TableSelectionHitKind,
+} from "./table-selection-hit-testing";
 export {
   type SheetCanvasCellPaintCaches,
 } from "./sheet-canvas-cell-paint";

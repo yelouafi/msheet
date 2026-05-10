@@ -7,11 +7,7 @@ import {
 } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
-  COL_HEADER_HEIGHT,
-  ROW_HEADER_WIDTH,
-} from "./layout/grid-constants";
-import {
-  getSheetPointFromSurfacePoint,
+  getSheetPointFromGridPoint,
   type GridRenderTransaction,
 } from "./spreadsheet-ui-renderer";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
@@ -77,7 +73,7 @@ export function useTableResizeDrag({
       const drag = dragRef.current;
       if (!drag) return null;
 
-      const point = getSheetPointFromClientPoint(
+      const point = getGridSheetPointFromClientPoint(
         gridRef.current,
         event.clientX,
         event.clientY,
@@ -134,7 +130,7 @@ export function useTableResizeDrag({
   };
 }
 
-function getSheetPointFromClientPoint(
+function getGridSheetPointFromClientPoint(
   grid: HTMLDivElement | null,
   clientX: number,
   clientY: number,
@@ -142,15 +138,15 @@ function getSheetPointFromClientPoint(
 ): { x: number; y: number } | null {
   if (!grid) return null;
   const rect = grid.getBoundingClientRect();
-  return getSheetPointFromSurfacePoint(
-    renderTransaction,
-    clientX - rect.left - ROW_HEADER_WIDTH,
-    clientY - rect.top - COL_HEADER_HEIGHT,
-    {
-      viewport: {
-        scrollLeft: grid.scrollLeft,
-        scrollTop: grid.scrollTop,
-      },
+  return getSheetPointFromGridPoint({
+    point: {
+      x: clientX - rect.left,
+      y: clientY - rect.top,
     },
-  );
+    renderTransaction,
+    viewport: {
+      scrollLeft: grid.scrollLeft,
+      scrollTop: grid.scrollTop,
+    },
+  });
 }

@@ -1,14 +1,17 @@
 import {
-  getCellAtSheetPoint,
-  type GridLayoutMetrics,
-} from "./spreadsheet-ui-layout";
+  normalizeBounds,
+  type RectBounds,
+} from "@msheet/core/bounds";
 import {
   getSpreadsheetTableVisibleBounds,
   isSpreadsheetTableHeaderRowVisible,
-  normalizeBounds,
-  type RectBounds,
-  type SpreadsheetTable,
-} from "./spreadsheet-ui-session";
+} from "@msheet/core/tables";
+import type { SpreadsheetTable } from "@msheet/core/types";
+import {
+  getCellAtSheetPoint,
+  type GridLayoutMetrics,
+} from "@msheet/grid-layout";
+import type { SheetPoint } from "./transaction";
 
 const TABLE_SELECTION_EDGE_SIZE = 6;
 
@@ -21,12 +24,7 @@ export interface TableSelectionHit {
   includeHeaders: boolean;
 }
 
-interface SheetPoint {
-  x: number;
-  y: number;
-}
-
-interface TableSelectionHitInput {
+export interface TableSelectionHitInput {
   activeSheetId: string;
   clickCount?: number;
   layout: GridLayoutMetrics;

@@ -6,18 +6,18 @@ import {
   type RefObject,
 } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import { getSheetPointFromClientPoint } from "./layout/sheet-layout";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
-import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
+import {
+  getSheetPointFromGridPoint,
+  getTableSelectionHit,
+  type GridRenderTransaction,
+  type TableSelectionHit,
+  type TableSelectionHitKind,
+} from "./spreadsheet-ui-renderer";
 import {
   normalizeBounds,
   type RectBounds,
 } from "./spreadsheet-ui-session";
-import {
-  getTableSelectionHit,
-  type TableSelectionHit,
-  type TableSelectionHitKind,
-} from "./table-selection-hit-test";
 
 interface UseGridTableSelectionOptions {
   gridRef: RefObject<HTMLDivElement | null>;
@@ -71,12 +71,23 @@ function getEventTableSelectionHit(
 
   const state = useSpreadsheetStore.getState();
   if (state.isFormulaMode()) return null;
+  const rect = grid.getBoundingClientRect();
 
   return getTableSelectionHit({
     activeSheetId: state.activeSheetId,
     clickCount,
     layout,
-    point: getSheetPointFromClientPoint(grid, clientX, clientY, renderTransaction),
+    point: getSheetPointFromGridPoint({
+      point: {
+        x: clientX - rect.left,
+        y: clientY - rect.top,
+      },
+      renderTransaction,
+      viewport: {
+        scrollLeft: grid.scrollLeft,
+        scrollTop: grid.scrollTop,
+      },
+    }),
     tables: Object.values(state.tables),
   });
 }

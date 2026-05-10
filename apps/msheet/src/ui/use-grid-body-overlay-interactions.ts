@@ -7,9 +7,9 @@ import {
 import {
   createBoundsCornerHandleModel,
   createSelectionOverlayHitModel,
-  type OverlayPanePlacement,
+  hitTestGridOverlay,
 } from "@msheet/renderer";
-import type { GridLayoutMetrics, LayoutRect } from "./spreadsheet-ui-layout";
+import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
 import type { SpreadsheetTable } from "./spreadsheet-ui-session";
 import {
@@ -35,10 +35,6 @@ interface OverlayHit {
   cursor: string;
   kind: "fill" | "table-resize";
   table?: SpreadsheetTable;
-}
-
-interface OverlayRectPlacement extends OverlayPanePlacement {
-  rect: LayoutRect;
 }
 
 export function useGridBodyOverlayInteractions({
@@ -140,12 +136,14 @@ function getFillHandleHit({
     selection: fillModel.selection,
   });
   if (!hitModel.canAutofill || !hitModel.fillHandleRect || !hitModel.primaryFrame) return null;
-
-  const viewportRect = getOverlayViewportRect(renderTransaction, {
-    ...hitModel.primaryFrame,
-    rect: hitModel.fillHandleRect,
-  });
-  if (!viewportRect || !isPointInsideRect(point, viewportRect)) return null;
+  if (!hitTestGridOverlay({
+    point,
+    renderTransaction,
+    target: {
+      ...hitModel.primaryFrame,
+      rect: hitModel.fillHandleRect,
+    },
+  })) return null;
 
   return {
     cursor: "crosshair",
@@ -186,38 +184,16 @@ function getTableResizeHit({
     size: TABLE_RESIZE_HANDLE_SIZE,
   });
   if (!handleModel) return null;
-
-  const viewportRect = getOverlayViewportRect(renderTransaction, handleModel);
-  if (!viewportRect || !isPointInsideRect(point, viewportRect)) return null;
+  if (!hitTestGridOverlay({
+    point,
+    renderTransaction,
+    target: handleModel,
+  })) return null;
 
   return {
     cursor: "nwse-resize",
     kind: "table-resize",
     table: activeTable,
-  };
-}
-
-function getOverlayViewportRect(
-  renderTransaction: GridRenderTransaction,
-  item: OverlayRectPlacement,
-): LayoutRect | null {
-  const stickyX = item.stickyX === true;
-  const stickyY = item.stickyY === true;
-  const pane = renderTransaction.cellPanes.find((candidate) =>
-    candidate.frozenColumns === stickyX && candidate.frozenRows === stickyY
-  );
-  if (!pane) return null;
-
-  return {
-    ...item.rect,
-    left: pane.viewportRect.left +
-      item.rect.left -
-      pane.sheetViewport.left -
-      (stickyX ? item.stickyLeftOffset ?? 0 : 0),
-    top: pane.viewportRect.top +
-      item.rect.top -
-      pane.sheetViewport.top -
-      (stickyY ? item.stickyTopOffset ?? 0 : 0),
   };
 }
 
@@ -231,16 +207,4 @@ function getRootPoint(
     x: clientX - rect.left,
     y: clientY - rect.top,
   };
-}
-
-function isPointInsideRect(
-  point: { x: number; y: number },
-  rect: LayoutRect,
-): boolean {
-  return (
-    point.x >= rect.left &&
-    point.x <= rect.left + rect.width &&
-    point.y >= rect.top &&
-    point.y <= rect.top + rect.height
-  );
 }

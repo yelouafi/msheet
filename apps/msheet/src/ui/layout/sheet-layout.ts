@@ -1,20 +1,13 @@
-import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./grid-constants";
 import {
   buildGridLayoutMetrics,
-  getCellAtSheetPoint,
   type GridLayoutMetrics,
   type LayoutRect,
 } from "../spreadsheet-ui-layout";
 import {
   DEFAULT_COL_WIDTH,
   DEFAULT_ROW_HEIGHT,
-  type CellCoord,
   type Worksheet,
 } from "../spreadsheet-ui-session";
-import {
-  getSheetPointFromSurfacePoint,
-  type GridRenderTransaction,
-} from "../spreadsheet-ui-renderer";
 
 export type SheetLayoutSource =
   Pick<
@@ -23,12 +16,6 @@ export type SheetLayoutSource =
   >
   | null
   | undefined;
-
-interface ScrollViewport {
-  getBoundingClientRect: () => DOMRect;
-  scrollLeft: number;
-  scrollTop: number;
-}
 
 export function buildSheetLayoutMetrics(
   rows: number,
@@ -50,18 +37,6 @@ export function buildSheetLayoutMetrics(
     defaultColumnWidth: DEFAULT_COL_WIDTH,
     defaultRowHeight: DEFAULT_ROW_HEIGHT,
   });
-}
-
-export function getCellFromClientPoint(
-  layout: GridLayoutMetrics,
-  viewport: ScrollViewport,
-  clientX: number,
-  clientY: number,
-  renderTransaction: GridRenderTransaction,
-  clampToGrid: boolean = false,
-): CellCoord | null {
-  const point = getSheetPointFromClientPoint(viewport, clientX, clientY, renderTransaction);
-  return getCellAtSheetPoint(layout, point.x, point.y, clampToGrid);
 }
 
 export function rectToStyle(rect: LayoutRect): Record<"left" | "top" | "width" | "height", string> {
@@ -141,24 +116,4 @@ export function coverGridSeamStrokeRect(
     top: start,
     height: end - start,
   };
-}
-
-export function getSheetPointFromClientPoint(
-  viewport: ScrollViewport,
-  clientX: number,
-  clientY: number,
-  renderTransaction: GridRenderTransaction,
-): { x: number; y: number } {
-  const rect = viewport.getBoundingClientRect();
-  return getSheetPointFromSurfacePoint(
-    renderTransaction,
-    clientX - rect.left - ROW_HEADER_WIDTH,
-    clientY - rect.top - COL_HEADER_HEIGHT,
-    {
-      viewport: {
-        scrollLeft: viewport.scrollLeft,
-        scrollTop: viewport.scrollTop,
-      },
-    },
-  );
 }
