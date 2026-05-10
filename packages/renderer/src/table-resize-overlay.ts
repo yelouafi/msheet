@@ -14,6 +14,7 @@ import {
   type GridLayoutMetrics,
   type LayoutRect,
 } from "@msheet/grid-layout";
+import type { SheetPoint } from "./transaction";
 
 export const TABLE_RESIZE_HANDLE_BORDER = "#ffffff";
 export const TABLE_RESIZE_HANDLE_FILL = "#107c41";
@@ -26,8 +27,53 @@ export interface TableResizePreview {
   bounds: RectBounds;
 }
 
+export interface TableResizeDragModel {
+  initialBounds: RectBounds;
+  preview: TableResizePreview;
+  tableId: string;
+}
+
+export interface TableResizeDragModelUpdateInput {
+  layout: GridLayoutMetrics;
+  model: TableResizeDragModel;
+  sheetPoint: SheetPoint | null;
+}
+
 export function getTableBounds(table: SpreadsheetTable): RectBounds {
   return normalizeBounds(table.range);
+}
+
+export function createTableResizeDragModel(table: SpreadsheetTable): TableResizeDragModel {
+  const initialBounds = getTableBounds(table);
+  return {
+    initialBounds,
+    preview: {
+      tableId: table.id,
+      bounds: initialBounds,
+    },
+    tableId: table.id,
+  };
+}
+
+export function updateTableResizeDragModel({
+  layout,
+  model,
+  sheetPoint,
+}: TableResizeDragModelUpdateInput): TableResizeDragModel {
+  if (!sheetPoint) return model;
+
+  return {
+    ...model,
+    preview: {
+      tableId: model.tableId,
+      bounds: getTableResizeBoundsForSheetPoint(
+        layout,
+        model.initialBounds,
+        sheetPoint.x,
+        sheetPoint.y,
+      ),
+    },
+  };
 }
 
 export function getTableResizeFrameBounds(

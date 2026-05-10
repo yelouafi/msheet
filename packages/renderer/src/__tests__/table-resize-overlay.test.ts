@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { SpreadsheetTable } from "@msheet/core/types";
 import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import {
+  createTableResizeDragModel,
   getTableResizeBoundsForSheetPoint,
   getTableResizeFrameBounds,
   getTableResizeLayoutRect,
+  updateTableResizeDragModel,
 } from "../table-resize-overlay";
 
 function makeTable(style: Partial<NonNullable<SpreadsheetTable["style"]>> = {}): SpreadsheetTable {
@@ -95,5 +97,48 @@ describe("table resize overlay model", () => {
       topLeft: { row: 1, col: 1 },
       bottomRight: { row: 4, col: 3 },
     });
+  });
+
+  it("updates table resize drag previews from sheet points", () => {
+    const layout = buildGridLayoutMetrics({
+      cols: 6,
+      defaultColumnWidth: 100,
+      defaultRowHeight: 24,
+      rows: 6,
+    });
+    const model = createTableResizeDragModel(makeTable());
+
+    expect(model).toEqual({
+      initialBounds: {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 2, col: 2 },
+      },
+      preview: {
+        tableId: "table-1",
+        bounds: {
+          topLeft: { row: 0, col: 0 },
+          bottomRight: { row: 2, col: 2 },
+        },
+      },
+      tableId: "table-1",
+    });
+
+    expect(updateTableResizeDragModel({
+      layout,
+      model,
+      sheetPoint: { x: 455, y: 130 },
+    }).preview).toEqual({
+      tableId: "table-1",
+      bounds: {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 4, col: 4 },
+      },
+    });
+
+    expect(updateTableResizeDragModel({
+      layout,
+      model,
+      sheetPoint: null,
+    })).toBe(model);
   });
 });

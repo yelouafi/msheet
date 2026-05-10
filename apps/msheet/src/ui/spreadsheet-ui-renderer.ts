@@ -9,6 +9,7 @@ export {
   getSheetPointFromGridPoint,
   getSheetPointFromSurfacePoint,
   getTableSelectionHit,
+  createTableResizeDragModel,
   isGridSelectionCellSelected,
   isGridSelectionWholeColumn,
   isGridSelectionWholeRow,
@@ -48,6 +49,7 @@ export {
   TABLE_RESIZE_HANDLE_SIZE,
   TABLE_RESIZE_PREVIEW_COLOR,
   TABLE_RESIZE_PREVIEW_WIDTH,
+  updateTableResizeDragModel,
   type AxisHeaderRenderPane,
   type CellRenderPane,
   type GridHitTestPoint,
@@ -67,5 +69,6 @@ export {
   type SheetPoint,
   type TableSelectionHit,
   type TableSelectionHitKind,
+  type TableResizeDragModel,
   type TableResizePreview,
 } from "@msheet/renderer";

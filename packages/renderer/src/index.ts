@@ -210,12 +210,16 @@ export {
   TABLE_RESIZE_HANDLE_SIZE,
   TABLE_RESIZE_PREVIEW_COLOR,
   TABLE_RESIZE_PREVIEW_WIDTH,
+  createTableResizeDragModel,
   findActiveTable,
   getTableBounds,
   getTableResizeBounds,
   getTableResizeBoundsForSheetPoint,
   getTableResizeFrameBounds,
   getTableResizeLayoutRect,
+  updateTableResizeDragModel,
+  type TableResizeDragModel,
+  type TableResizeDragModelUpdateInput,
   type TableResizePreview,
 } from "./table-resize-overlay";
 export {

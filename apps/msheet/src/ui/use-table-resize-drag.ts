@@ -7,26 +7,19 @@ import {
 } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
-  getTableBounds,
-  getTableResizeBoundsForSheetPoint,
+  createTableResizeDragModel,
+  updateTableResizeDragModel,
+  type TableResizeDragModel,
   type TableResizePreview,
 } from "./spreadsheet-ui-renderer";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type { GridSheetPointResolver } from "./use-grid-interaction-resolver";
-import type {
-  RectBounds,
-  SpreadsheetTable,
-} from "./spreadsheet-ui-session";
+import type { SpreadsheetTable } from "./spreadsheet-ui-session";
 
 interface UseTableResizeDragOptions {
   getSheetPointFromPoint: GridSheetPointResolver;
   gridRef: RefObject<HTMLDivElement | null>;
   layout: GridLayoutMetrics;
-}
-
-interface TableResizeDragState {
-  tableId: string;
-  bounds: RectBounds;
 }
 
 export function useTableResizeDrag({
@@ -38,24 +31,19 @@ export function useTableResizeDrag({
   startTableResizeDrag: (table: SpreadsheetTable) => boolean;
 } {
   const resizeTable = useSpreadsheetStore((state) => state.resizeTable);
-  const dragRef = useRef<TableResizeDragState | null>(null);
-  const previewRef = useRef<TableResizePreview | null>(null);
+  const dragRef = useRef<TableResizeDragModel | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [tableResizePreview, setTableResizePreview] = useState<TableResizePreview | null>(null);
 
   const updatePreview = useCallback((preview: TableResizePreview | null) => {
-    previewRef.current = preview;
     setTableResizePreview(preview);
   }, []);
 
   const startTableResizeDrag = useCallback((table: SpreadsheetTable) => {
-    const bounds = getTableBounds(table);
-    dragRef.current = {
-      tableId: table.id,
-      bounds,
-    };
+    const drag = createTableResizeDragModel(table);
+    dragRef.current = drag;
     gridRef.current?.focus();
-    updatePreview({ tableId: table.id, bounds });
+    updatePreview(drag.preview);
     setIsDragging(true);
     return true;
   }, [gridRef, updatePreview]);
@@ -66,23 +54,22 @@ export function useTableResizeDrag({
     const previousBodyCursor = document.body.style.cursor;
     document.body.style.cursor = "nwse-resize";
 
-    const getNextPreview = (event: MouseEvent): TableResizePreview | null => {
+    const getNextDrag = (event: MouseEvent): TableResizeDragModel | null => {
       const drag = dragRef.current;
       if (!drag) return null;
 
       const point = getSheetPointFromPoint(event.clientX, event.clientY);
-      if (!point) return previewRef.current;
-
-      return {
-        tableId: drag.tableId,
-        bounds: getTableResizeBoundsForSheetPoint(layout, drag.bounds, point.x, point.y),
-      };
+      return updateTableResizeDragModel({
+        layout,
+        model: drag,
+        sheetPoint: point,
+      });
     };
 
     const stopDrag = (commit: boolean, event?: MouseEvent) => {
-      const nextPreview = event ? getNextPreview(event) : previewRef.current;
-      if (commit && nextPreview) {
-        resizeTable(nextPreview.tableId, nextPreview.bounds);
+      const nextDrag = event ? getNextDrag(event) : dragRef.current;
+      if (commit && nextDrag) {
+        resizeTable(nextDrag.preview.tableId, nextDrag.preview.bounds);
       }
 
       dragRef.current = null;
@@ -91,7 +78,9 @@ export function useTableResizeDrag({
     };
 
     const handleWindowMouseMove = (event: MouseEvent) => {
-      updatePreview(getNextPreview(event));
+      const nextDrag = getNextDrag(event);
+      dragRef.current = nextDrag;
+      updatePreview(nextDrag?.preview ?? null);
     };
 
     const handleWindowMouseUp = (event: MouseEvent) => {
