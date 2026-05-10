@@ -65,6 +65,21 @@ export interface GridRenderTransaction {
   viewport: RenderViewport;
 }
 
+export interface SheetOverlayRenderGeometry {
+  clipBounds: LayoutRect;
+  paneId: CellRenderPaneId;
+  rect: LayoutRect;
+  stickyLeftOffset?: number;
+  stickyTopOffset?: number;
+  stickyX: boolean;
+  stickyY: boolean;
+  visibleRect: LayoutRect | null;
+}
+
+export interface SheetOverlayRenderGeometryOptions {
+  anchorRect?: LayoutRect;
+}
+
 export interface GridRenderTransactionOptions {
   chrome: RenderSurfaceChrome;
   freeze?: Partial<FreezePaneState> | null;
@@ -220,6 +235,85 @@ export function getFreezePaneMetrics(
     frozenRows,
     height: frozenRows > 0 ? layout.rowBoundaries[frozenRows] ?? 0 : 0,
     width: frozenColumns > 0 ? layout.columnBoundaries[frozenColumns] ?? 0 : 0,
+  };
+}
+
+export function getSheetOverlayRenderGeometry(
+  transaction: GridRenderTransaction,
+  rect: LayoutRect,
+  options: SheetOverlayRenderGeometryOptions = {},
+): SheetOverlayRenderGeometry | null {
+  const pane = getSheetOverlayPane(transaction, options.anchorRect ?? rect);
+  if (!pane) return null;
+
+  const adjustedRect = getSheetPaneAdjustedRect(transaction, pane, rect);
+  const clipBounds = getSheetPaneClipBounds(transaction, pane);
+
+  return {
+    clipBounds,
+    paneId: pane.id,
+    rect: adjustedRect,
+    stickyLeftOffset: pane.frozenColumns ? transaction.viewport.scrollLeft : undefined,
+    stickyTopOffset: pane.frozenRows ? transaction.viewport.scrollTop : undefined,
+    stickyX: pane.frozenColumns,
+    stickyY: pane.frozenRows,
+    visibleRect: clipLayoutRect(adjustedRect, clipBounds),
+  };
+}
+
+export function getSheetOverlayPane(
+  transaction: GridRenderTransaction,
+  rect: LayoutRect,
+): CellRenderPane | null {
+  const frozenColumns = isRectInFrozenAxis(rect.left, rect.width, transaction.freeze.width);
+  const frozenRows = isRectInFrozenAxis(rect.top, rect.height, transaction.freeze.height);
+
+  return transaction.cellPanes.find((pane) =>
+    pane.frozenColumns === frozenColumns && pane.frozenRows === frozenRows
+  ) ?? null;
+}
+
+export function getSheetPaneAdjustedRect(
+  transaction: GridRenderTransaction,
+  pane: Pick<CellRenderPane, "frozenColumns" | "frozenRows">,
+  rect: LayoutRect,
+): LayoutRect {
+  return {
+    ...rect,
+    left: pane.frozenColumns ? transaction.viewport.scrollLeft + rect.left : rect.left,
+    top: pane.frozenRows ? transaction.viewport.scrollTop + rect.top : rect.top,
+  };
+}
+
+export function getSheetPaneClipBounds(
+  transaction: GridRenderTransaction,
+  pane: Pick<CellRenderPane, "frozenColumns" | "frozenRows" | "sheetViewport">,
+): LayoutRect {
+  return {
+    left: pane.frozenColumns
+      ? transaction.viewport.scrollLeft + pane.sheetViewport.left
+      : pane.sheetViewport.left,
+    top: pane.frozenRows
+      ? transaction.viewport.scrollTop + pane.sheetViewport.top
+      : pane.sheetViewport.top,
+    width: pane.sheetViewport.width,
+    height: pane.sheetViewport.height,
+  };
+}
+
+export function clipLayoutRect(rect: LayoutRect, clipBounds: LayoutRect): LayoutRect | null {
+  const left = Math.max(rect.left, clipBounds.left);
+  const top = Math.max(rect.top, clipBounds.top);
+  const right = Math.min(rect.left + rect.width, clipBounds.left + clipBounds.width);
+  const bottom = Math.min(rect.top + rect.height, clipBounds.top + clipBounds.height);
+
+  if (right <= left || bottom <= top) return null;
+
+  return {
+    left,
+    top,
+    width: right - left,
+    height: bottom - top,
   };
 }
 
@@ -433,4 +527,9 @@ function frozenAxisWindow(count: number): AxisWindow | null {
 function normalizeFreezePaneCount(count: number, boundaryCount: number): number {
   if (!Number.isFinite(count)) return 0;
   return Math.max(0, Math.min(Math.floor(count), Math.max(0, boundaryCount - 1)));
+}
+
+function isRectInFrozenAxis(start: number, size: number, frozenSize: number): boolean {
+  if (frozenSize <= 0) return false;
+  return start + (size / 2) < frozenSize;
 }

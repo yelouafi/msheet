@@ -99,7 +99,7 @@ export const GridSurface = memo(function GridSurface({
         viewport={viewport}
         fontVersion={fontVersion}
       />
-      <FreezePaneDivider freeze={freeze} viewport={viewport} />
+      <FreezePaneDivider renderTransaction={renderTransaction} />
       <FilterHeaderOverlay
         layout={layout}
         freeze={freeze}
@@ -107,11 +107,12 @@ export const GridSurface = memo(function GridSurface({
         visibleWindow={visibleWindow}
         resolveDisplayText={(cell) => resolveMeasuredDisplay(cell).text}
       />
-      <BorderOverlay layout={layout} freeze={freeze} viewport={viewport} />
+      <BorderOverlay layout={layout} renderTransaction={renderTransaction} />
       <FillHandleOverlay
         layout={layout}
         freeze={freeze}
         preview={fillPreview}
+        renderTransaction={renderTransaction}
         viewport={viewport}
         onHandleMouseDown={onFillHandleMouseDown}
       />
@@ -143,13 +144,12 @@ export const GridSurface = memo(function GridSurface({
 });
 
 function FreezePaneDivider({
-  freeze,
-  viewport,
+  renderTransaction,
 }: {
-  freeze: FreezePaneMetrics;
-  viewport: GridViewportState;
+  renderTransaction: GridRenderTransaction;
 }) {
   const dividers = [];
+  const { freeze, sheetSurfaceRect } = renderTransaction;
 
   if (freeze.width > 0) {
     dividers.push(
@@ -170,7 +170,7 @@ function FreezePaneDivider({
           style={{
             left: `${freeze.width - 1}px`,
             width: "1px",
-            height: `${Math.max(0, viewport.height)}px`,
+            height: `${sheetSurfaceRect.height}px`,
           }}
         />
       </div>,
@@ -195,7 +195,7 @@ function FreezePaneDivider({
           className="absolute left-0 pointer-events-none bg-slate-400/70"
           style={{
             top: `${freeze.height - 1}px`,
-            width: `${Math.max(0, viewport.width)}px`,
+            width: `${sheetSurfaceRect.width}px`,
             height: "1px",
           }}
         />

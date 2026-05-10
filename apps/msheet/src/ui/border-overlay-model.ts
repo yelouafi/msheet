@@ -12,10 +12,11 @@ import {
   type GridLayoutMetrics,
   type LayoutRect,
 } from "./spreadsheet-ui-layout";
-import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import { coverGridSeamStrokeRect, rectToStyle, snapThinStrokeRect } from "./layout/sheet-layout";
-import { getPaneAdjustedRect, type FreezePaneMetrics } from "./freeze-pane-layout";
-import type { GridViewportState } from "./layout/grid-viewport-state";
+import {
+  getSheetOverlayRenderGeometry,
+  type GridRenderTransaction,
+} from "./spreadsheet-ui-renderer";
 import {
   getVisibleBorderEdges,
   type BorderOverlayState,
@@ -32,12 +33,11 @@ export interface BorderOverlayKeys {
 export interface BorderOverlayLine {
   key: string;
   style: CSSProperties;
+  stickyLeftOffset?: number;
+  stickyTopOffset?: number;
   stickyX: boolean;
   stickyY: boolean;
 }
-
-type BorderOverlayViewport = Pick<GridViewportState, "scrollLeft" | "scrollTop"> &
-  Partial<Pick<GridViewportState, "width" | "height">>;
 
 export function parseBorderOverlayState({
   borderEdgesKey,
@@ -168,8 +168,7 @@ function getJoinedBorderRect(
 export function getBorderOverlayLines(
   state: BorderOverlayState,
   layout: GridLayoutMetrics,
-  viewport: BorderOverlayViewport = { scrollLeft: 0, scrollTop: 0 },
-  freeze: Pick<FreezePaneMetrics, "height" | "width"> = { height: 0, width: 0 },
+  renderTransaction: GridRenderTransaction,
 ): BorderOverlayLine[] {
   const visibleBorderEdges = getVisibleBorderEdges(state, layout);
   const visibleBorderStyles = Object.fromEntries(
@@ -185,66 +184,21 @@ export function getBorderOverlayLines(
     if (!rect) return [];
 
     const joinedRect = getJoinedBorderRect(rect, edge, style, visibleBorderStyles, layout);
-
-    const adjustedRect = getPaneAdjustedRect(joinedRect, viewport, freeze);
-    const clipBounds = getBorderClipBounds(rect, viewport, freeze);
-    const visibleRect = clipBounds ? clipRect(adjustedRect, clipBounds) : adjustedRect;
-    if (!visibleRect) return [];
-    const stickyX = isRectInFrozenAxis(rect.left, rect.width, freeze.width);
-    const stickyY = isRectInFrozenAxis(rect.top, rect.height, freeze.height);
+    const geometry = getSheetOverlayRenderGeometry(renderTransaction, joinedRect, {
+      anchorRect: rect,
+    });
+    if (!geometry?.visibleRect) return [];
 
     return [{
       key,
       style: {
-        ...rectToStyle(visibleRect),
+        ...rectToStyle(geometry.visibleRect),
         ...getBorderLineCss(style, edge.axis),
       },
-      stickyX,
-      stickyY,
+      stickyLeftOffset: geometry.stickyLeftOffset,
+      stickyTopOffset: geometry.stickyTopOffset,
+      stickyX: geometry.stickyX,
+      stickyY: geometry.stickyY,
     }];
   });
-}
-
-function getBorderClipBounds(
-  rect: LayoutRect,
-  viewport: BorderOverlayViewport,
-  freeze: Pick<FreezePaneMetrics, "height" | "width">,
-): LayoutRect | null {
-  if (!viewport.width || !viewport.height) return null;
-
-  const surfaceWidth = Math.max(0, viewport.width - ROW_HEADER_WIDTH);
-  const surfaceHeight = Math.max(0, viewport.height - COL_HEADER_HEIGHT);
-  const frozenX = isRectInFrozenAxis(rect.left, rect.width, freeze.width);
-  const frozenY = isRectInFrozenAxis(rect.top, rect.height, freeze.height);
-  const width = frozenX ? freeze.width : Math.max(0, surfaceWidth - freeze.width);
-  const height = frozenY ? freeze.height : Math.max(0, surfaceHeight - freeze.height);
-  if (width <= 0 || height <= 0) return null;
-
-  return {
-    left: frozenX ? viewport.scrollLeft : viewport.scrollLeft + freeze.width,
-    top: frozenY ? viewport.scrollTop : viewport.scrollTop + freeze.height,
-    width,
-    height,
-  };
-}
-
-function clipRect(rect: LayoutRect, clipBounds: LayoutRect): LayoutRect | null {
-  const left = Math.max(rect.left, clipBounds.left);
-  const top = Math.max(rect.top, clipBounds.top);
-  const right = Math.min(rect.left + rect.width, clipBounds.left + clipBounds.width);
-  const bottom = Math.min(rect.top + rect.height, clipBounds.top + clipBounds.height);
-
-  if (right <= left || bottom <= top) return null;
-
-  return {
-    left,
-    top,
-    width: right - left,
-    height: bottom - top,
-  };
-}
-
-function isRectInFrozenAxis(start: number, size: number, frozenSize: number): boolean {
-  if (frozenSize <= 0) return false;
-  return start + (size / 2) < frozenSize;
 }

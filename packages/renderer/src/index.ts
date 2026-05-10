@@ -1,6 +1,11 @@
 export {
   buildGridRenderTransaction,
+  clipLayoutRect,
   getFreezePaneMetrics,
+  getSheetOverlayPane,
+  getSheetOverlayRenderGeometry,
+  getSheetPaneAdjustedRect,
+  getSheetPaneClipBounds,
   type AxisHeaderRenderPane,
   type AxisRenderWindow,
   type CellRenderPane,
@@ -11,4 +16,6 @@ export {
   type GridRenderTransactionOptions,
   type RenderSurfaceChrome,
   type RenderViewport,
+  type SheetOverlayRenderGeometry,
+  type SheetOverlayRenderGeometryOptions,
 } from "./transaction";

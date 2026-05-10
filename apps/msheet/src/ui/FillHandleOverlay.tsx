@@ -5,10 +5,7 @@ import { SpillOutlineOverlay } from "./SpillOutlineOverlay";
 import type { AutofillPlan } from "./spreadsheet-ui-session";
 import type { GridLayoutMetrics, LayoutRect } from "./spreadsheet-ui-layout";
 import type { GridViewportState } from "./layout/grid-viewport-state";
-import {
-  getPaneAdjustedRect,
-  type FreezePaneMetrics,
-} from "./freeze-pane-layout";
+import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import {
   FILL_HANDLE_SIZE,
@@ -18,12 +15,17 @@ import {
   getSpillOutlineFrame,
   type FillHandleOutlineFrame,
 } from "./fill-handle-overlay-model";
+import {
+  getSheetOverlayRenderGeometry,
+  type GridRenderTransaction,
+} from "./spreadsheet-ui-renderer";
 import { useFillHandleOverlayStoreBridge } from "./use-fill-handle-overlay-store-bridge";
 
 interface FillHandleOverlayProps {
   freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
   preview: AutofillPlan | null;
+  renderTransaction: GridRenderTransaction;
   viewport: GridViewportState;
   onHandleMouseDown: (event: ReactMouseEvent<HTMLDivElement>) => void;
 }
@@ -32,6 +34,7 @@ export function FillHandleOverlay({
   freeze,
   layout,
   preview,
+  renderTransaction,
   viewport,
   onHandleMouseDown,
 }: FillHandleOverlayProps) {
@@ -44,10 +47,15 @@ export function FillHandleOverlay({
 
   if (editingCell) return null;
 
-  const outlineFrames = getSelectionOutlineFrames(layout, selection).map((frame) => ({
-    ...adjustOutlineFrame(frame, viewport, freeze),
-    clipBounds: getScrolledViewportClipBounds(viewport, freeze, frame.rect),
-  }));
+  const outlineFrames = getSelectionOutlineFrames(layout, selection).flatMap((frame) => {
+    const adjustedFrame = adjustOutlineFrame(frame, renderTransaction);
+    if (!adjustedFrame) return [];
+
+    return [{
+      ...adjustedFrame,
+      clipBounds: shouldClipOverlay(viewport, freeze) ? adjustedFrame.clipBounds : null,
+    }];
+  });
   const primaryFrame = outlineFrames[outlineFrames.length - 1] ?? null;
   const fillHandleRect = primaryFrame ? getFillHandleRect(primaryFrame.rect) : null;
   const visibleFillHandleRect =
@@ -56,12 +64,11 @@ export function FillHandleOverlay({
       : null;
   const spillFrame = adjustNullableOutlineFrame(
     getSpillOutlineFrame(layout, selection, spillAnchor),
-    viewport,
-    freeze,
+    renderTransaction,
   );
   const previewBounds = canAutofill ? preview?.expanded ?? null : null;
   const previewFrame = previewBounds
-    ? adjustNullableOutlineFrame(getOutlineFrame(layout, previewBounds, PREVIEW_BORDER_WIDTH), viewport, freeze)
+    ? adjustNullableOutlineFrame(getOutlineFrame(layout, previewBounds, PREVIEW_BORDER_WIDTH), renderTransaction)
     : null;
 
   return (
@@ -132,32 +139,31 @@ function FillHandle({
 
 function adjustNullableOutlineFrame(
   frame: FillHandleOutlineFrame | null,
-  viewport: Pick<GridViewportState, "scrollLeft" | "scrollTop">,
-  freeze: Pick<FreezePaneMetrics, "height" | "width">,
-): FillHandleOutlineFrame | null {
-  return frame ? adjustOutlineFrame(frame, viewport, freeze) : null;
+  renderTransaction: GridRenderTransaction,
+): SelectionOutlineFrame | null {
+  return frame ? adjustOutlineFrame(frame, renderTransaction) : null;
 }
 
 function adjustOutlineFrame(
   frame: FillHandleOutlineFrame,
-  viewport: Pick<GridViewportState, "scrollLeft" | "scrollTop">,
-  freeze: Pick<FreezePaneMetrics, "height" | "width">,
-): SelectionOutlineFrame {
-  const stickyX = isRectInFrozenAxis(frame.rect.left, frame.rect.width, freeze.width);
-  const stickyY = isRectInFrozenAxis(frame.rect.top, frame.rect.height, freeze.height);
+  renderTransaction: GridRenderTransaction,
+): SelectionOutlineFrame | null {
+  const geometry = getSheetOverlayRenderGeometry(renderTransaction, frame.rect);
+  if (!geometry) return null;
 
   return {
-    rect: getPaneAdjustedRect(frame.rect, viewport, freeze),
+    clipBounds: geometry.clipBounds,
+    rect: geometry.rect,
     sides: {
-      top: adjustNullableRect(frame.sides.top, viewport, freeze),
-      right: adjustNullableRect(frame.sides.right, viewport, freeze),
-      bottom: adjustNullableRect(frame.sides.bottom, viewport, freeze),
-      left: adjustNullableRect(frame.sides.left, viewport, freeze),
+      top: adjustNullableRect(frame.sides.top, renderTransaction, frame.rect),
+      right: adjustNullableRect(frame.sides.right, renderTransaction, frame.rect),
+      bottom: adjustNullableRect(frame.sides.bottom, renderTransaction, frame.rect),
+      left: adjustNullableRect(frame.sides.left, renderTransaction, frame.rect),
     },
-    stickyLeftOffset: stickyX ? viewport.scrollLeft : undefined,
-    stickyTopOffset: stickyY ? viewport.scrollTop : undefined,
-    stickyX,
-    stickyY,
+    stickyLeftOffset: geometry.stickyLeftOffset,
+    stickyTopOffset: geometry.stickyTopOffset,
+    stickyX: geometry.stickyX,
+    stickyY: geometry.stickyY,
   };
 }
 
@@ -180,38 +186,18 @@ function isRectVisibleWithinClipBounds(rect: LayoutRect, clipBounds: LayoutRect 
   );
 }
 
-function getScrolledViewportClipBounds(
+function shouldClipOverlay(
   viewport: GridViewportState,
   freeze: Pick<FreezePaneMetrics, "height" | "width">,
-  rect: LayoutRect,
-): LayoutRect | null {
-  if (viewport.scrollLeft <= 0 && viewport.scrollTop <= 0) return null;
-
-  const surfaceWidth = Math.max(0, viewport.width - ROW_HEADER_WIDTH);
-  const surfaceHeight = Math.max(0, viewport.height - COL_HEADER_HEIGHT);
-  const frozenX = isRectInFrozenAxis(rect.left, rect.width, freeze.width);
-  const frozenY = isRectInFrozenAxis(rect.top, rect.height, freeze.height);
-  const width = frozenX ? freeze.width : Math.max(0, surfaceWidth - freeze.width);
-  const height = frozenY ? freeze.height : Math.max(0, surfaceHeight - freeze.height);
-  if (width <= 0 || height <= 0) return null;
-
-  return {
-    left: frozenX ? viewport.scrollLeft : viewport.scrollLeft + freeze.width,
-    top: frozenY ? viewport.scrollTop : viewport.scrollTop + freeze.height,
-    width,
-    height,
-  };
-}
-
-function isRectInFrozenAxis(start: number, size: number, frozenSize: number): boolean {
-  if (frozenSize <= 0) return false;
-  return start + (size / 2) < frozenSize;
+): boolean {
+  return viewport.scrollLeft > 0 || viewport.scrollTop > 0 || freeze.width > 0 || freeze.height > 0;
 }
 
 function adjustNullableRect(
   rect: LayoutRect | null,
-  viewport: Pick<GridViewportState, "scrollLeft" | "scrollTop">,
-  freeze: Pick<FreezePaneMetrics, "height" | "width">,
+  renderTransaction: GridRenderTransaction,
+  anchorRect: LayoutRect,
 ): LayoutRect | null {
-  return rect ? getPaneAdjustedRect(rect, viewport, freeze) : null;
+  if (!rect) return null;
+  return getSheetOverlayRenderGeometry(renderTransaction, rect, { anchorRect })?.rect ?? null;
 }

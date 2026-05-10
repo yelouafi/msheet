@@ -1,22 +1,19 @@
 import { memo } from "react";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
-import type { GridViewportState } from "./layout/grid-viewport-state";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
-import type { FreezePaneMetrics } from "./freeze-pane-layout";
+import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
 import { useBorderOverlayModel } from "./use-border-overlay-model";
 
 interface BorderOverlayProps {
-  freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
-  viewport: GridViewportState;
+  renderTransaction: GridRenderTransaction;
 }
 
 export const BorderOverlay = memo(function BorderOverlay({
-  freeze,
   layout,
-  viewport,
+  renderTransaction,
 }: BorderOverlayProps) {
-  const lines = useBorderOverlayModel(layout, viewport, freeze);
+  const lines = useBorderOverlayModel(layout, renderTransaction);
 
   return (
     <div
@@ -25,7 +22,7 @@ export const BorderOverlay = memo(function BorderOverlay({
       className="pointer-events-none absolute inset-0 z-10 overflow-visible"
     >
       {lines.map((line) => (
-        <BorderLine key={line.key} line={line} viewport={viewport} />
+        <BorderLine key={line.key} line={line} />
       ))}
     </div>
   );
@@ -33,18 +30,16 @@ export const BorderOverlay = memo(function BorderOverlay({
 
 function BorderLine({
   line,
-  viewport,
 }: {
   line: ReturnType<typeof useBorderOverlayModel>[number];
-  viewport: Pick<GridViewportState, "scrollLeft" | "scrollTop">;
 }) {
   const style = {
     ...line.style,
     left: line.stickyX
-      ? `${getStylePixelValue(line.style.left) - viewport.scrollLeft}px`
+      ? `${getStylePixelValue(line.style.left) - (line.stickyLeftOffset ?? 0)}px`
       : line.style.left,
     top: line.stickyY
-      ? `${getStylePixelValue(line.style.top) - viewport.scrollTop}px`
+      ? `${getStylePixelValue(line.style.top) - (line.stickyTopOffset ?? 0)}px`
       : line.style.top,
   };
   const border = (

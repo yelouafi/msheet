@@ -3,6 +3,7 @@ import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import {
   buildGridRenderTransaction,
+  getSheetOverlayRenderGeometry,
   type CellRenderPane,
 } from "../transaction";
 
@@ -165,6 +166,110 @@ describe("grid render transactions", () => {
       axis: "row",
       frozen: false,
       sheetOffset: 0,
+    });
+  });
+
+  it("resolves overlay geometry through the owning frozen pane", () => {
+    const transaction = buildGridRenderTransaction({
+      chrome,
+      freeze: { frozenColumns: 1, frozenRows: 2 },
+      layout: createLayout(),
+      viewport: {
+        scrollLeft: 4 * DEFAULT_COL_WIDTH,
+        scrollTop: 5 * DEFAULT_ROW_HEIGHT,
+        width: 400,
+        height: 200,
+      },
+    });
+    const rect = {
+      left: 0,
+      top: 7 * DEFAULT_ROW_HEIGHT,
+      width: DEFAULT_COL_WIDTH,
+      height: DEFAULT_ROW_HEIGHT,
+    };
+
+    expect(getSheetOverlayRenderGeometry(transaction, rect)).toMatchObject({
+      clipBounds: {
+        left: transaction.viewport.scrollLeft,
+        top: transaction.viewport.scrollTop + transaction.freeze.height,
+        width: transaction.freeze.width,
+        height: paneById(transaction.cellPanes, "frozen-columns").sheetViewport.height,
+      },
+      paneId: "frozen-columns",
+      rect: {
+        ...rect,
+        left: transaction.viewport.scrollLeft,
+      },
+      stickyLeftOffset: transaction.viewport.scrollLeft,
+      stickyX: true,
+      stickyY: false,
+      visibleRect: {
+        ...rect,
+        left: transaction.viewport.scrollLeft,
+      },
+    });
+  });
+
+  it("clips body overlay geometry to the scrolled body pane", () => {
+    const transaction = buildGridRenderTransaction({
+      chrome,
+      freeze: { frozenColumns: 1, frozenRows: 2 },
+      layout: createLayout(),
+      viewport: {
+        scrollLeft: 4 * DEFAULT_COL_WIDTH,
+        scrollTop: 5 * DEFAULT_ROW_HEIGHT,
+        width: 400,
+        height: 200,
+      },
+    });
+    const rect = {
+      left: DEFAULT_COL_WIDTH,
+      top: 2 * DEFAULT_ROW_HEIGHT,
+      width: DEFAULT_COL_WIDTH,
+      height: DEFAULT_ROW_HEIGHT,
+    };
+
+    expect(getSheetOverlayRenderGeometry(transaction, rect)).toMatchObject({
+      clipBounds: paneById(transaction.cellPanes, "body").sheetViewport,
+      paneId: "body",
+      rect,
+      stickyX: false,
+      stickyY: false,
+      visibleRect: null,
+    });
+  });
+
+  it("uses an anchor rect to keep joined overlay geometry in the source pane", () => {
+    const transaction = buildGridRenderTransaction({
+      chrome,
+      freeze: { frozenColumns: 1, frozenRows: 0 },
+      layout: createLayout(),
+      viewport: {
+        scrollLeft: 4 * DEFAULT_COL_WIDTH,
+        scrollTop: 0,
+        width: 400,
+        height: 200,
+      },
+    });
+    const anchorRect = {
+      left: 0,
+      top: 3 * DEFAULT_ROW_HEIGHT,
+      width: DEFAULT_COL_WIDTH,
+      height: 2,
+    };
+    const joinedRect = {
+      ...anchorRect,
+      left: -2,
+      width: DEFAULT_COL_WIDTH + 4,
+    };
+
+    expect(getSheetOverlayRenderGeometry(transaction, joinedRect, { anchorRect })).toMatchObject({
+      paneId: "frozen-columns",
+      rect: {
+        ...joinedRect,
+        left: transaction.viewport.scrollLeft + joinedRect.left,
+      },
+      stickyX: true,
     });
   });
 });

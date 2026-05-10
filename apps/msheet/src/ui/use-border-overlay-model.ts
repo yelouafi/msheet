@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
-import type { GridViewportState } from "./layout/grid-viewport-state";
-import type { FreezePaneMetrics } from "./freeze-pane-layout";
+import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
 import {
   getBorderOverlayLines,
   parseBorderOverlayState,
@@ -10,8 +9,7 @@ import { useBorderOverlayStoreBridge } from "./use-border-overlay-store-bridge";
 
 export function useBorderOverlayModel(
   layout: GridLayoutMetrics,
-  viewport: GridViewportState,
-  freeze: Pick<FreezePaneMetrics, "height" | "width">,
+  renderTransaction: GridRenderTransaction,
 ) {
   const overlayKeys = useBorderOverlayStoreBridge();
   const overlayState = useMemo(
@@ -20,7 +18,7 @@ export function useBorderOverlayModel(
   );
 
   return useMemo(
-    () => getBorderOverlayLines(overlayState, layout, viewport, freeze),
-    [freeze, layout, overlayState, viewport],
+    () => getBorderOverlayLines(overlayState, layout, renderTransaction),
+    [layout, overlayState, renderTransaction],
   );
 }

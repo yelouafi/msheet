@@ -2,7 +2,6 @@ import { memo, useMemo, type MouseEvent as ReactMouseEvent } from "react";
 import { RowHeaderCanvas } from "./HeaderCanvas";
 import { RowHeaderCell } from "./RowHeader";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
-import { getPaneAdjustedAxisPosition } from "./freeze-pane-layout";
 import { HEADER_THIN_STROKE_WIDTH } from "./header-canvas-paint";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import type { GridViewportState } from "./layout/grid-viewport-state";
@@ -13,6 +12,13 @@ import { getVisibleIndexes } from "./grid-visible-indexes";
 type RowResizeStartHandler = (row: number, startClientY: number, startHeight: number) => void;
 type RowSelectHandler = (row: number, shift: boolean, additive: boolean) => void;
 type RowContextMenuHandler = (row: number, event: ReactMouseEvent<HTMLDivElement>) => void;
+
+interface RowHeaderHitbox {
+  frozen: boolean;
+  height: number;
+  row: number;
+  top: number;
+}
 
 interface GridRowHeadersProps {
   freeze: FreezePaneMetrics;
@@ -82,14 +88,8 @@ const RowHeaderColumn = memo(function RowHeaderColumn({
   onContextMenu: RowContextMenuHandler;
 }) {
   const rows = useMemo(
-    () => [
-      ...getVisibleIndexes(0, freeze.frozenRows - 1),
-      ...getVisibleIndexes(
-        Math.max(visibleWindow.rowStart, freeze.frozenRows),
-        visibleWindow.rowEnd,
-      ),
-    ],
-    [freeze.frozenRows, visibleWindow.rowEnd, visibleWindow.rowStart],
+    () => getRowHeaderHitboxes(layout, renderTransaction),
+    [layout, renderTransaction],
   );
 
   return (
@@ -110,15 +110,11 @@ const RowHeaderColumn = memo(function RowHeaderColumn({
         viewport={viewport}
         visibleWindow={visibleWindow}
       />
-      {rows.map((row) => {
-        const top = layout.rowBoundaries[row] ?? 0;
-        const bottom = layout.rowBoundaries[row + 1] ?? top;
-        if (bottom <= top) return null;
-        const isFrozenRow = freeze.height > 0 && top < freeze.height;
+      {rows.map(({ frozen, height, row, top }) => {
         const rowHeaderCell = (
           <RowHeaderCell
             row={row}
-            height={bottom - top}
+            height={height}
             onResizeStart={onResizeStart}
             onResizeAutoFit={onResizeAutoFit}
             onSelect={onSelect}
@@ -127,10 +123,10 @@ const RowHeaderColumn = memo(function RowHeaderColumn({
           />
         );
 
-        if (isFrozenRow) {
+        if (frozen) {
           return (
             <div
-              key={row}
+              key={`frozen:${row}`}
               className="sticky"
               style={{
                 top: `${COL_HEADER_HEIGHT}px`,
@@ -151,10 +147,10 @@ const RowHeaderColumn = memo(function RowHeaderColumn({
 
         return (
           <div
-            key={row}
+            key={`body:${row}`}
             className="absolute left-0"
             style={{
-              top: `${getPaneAdjustedAxisPosition(top, viewport.scrollTop, freeze.height)}px`,
+              top: `${top}px`,
             }}
           >
             {rowHeaderCell}
@@ -164,3 +160,23 @@ const RowHeaderColumn = memo(function RowHeaderColumn({
     </div>
   );
 });
+
+function getRowHeaderHitboxes(
+  layout: GridLayoutMetrics,
+  renderTransaction: GridRenderTransaction,
+): RowHeaderHitbox[] {
+  return renderTransaction.rowHeaderPanes.flatMap((pane) =>
+    getVisibleIndexes(pane.window.start, pane.window.end).flatMap((row) => {
+      const top = layout.rowBoundaries[row] ?? 0;
+      const bottom = layout.rowBoundaries[row + 1] ?? top;
+      if (bottom <= top) return [];
+
+      return [{
+        frozen: pane.frozen,
+        height: bottom - top,
+        row,
+        top,
+      }];
+    })
+  );
+}
