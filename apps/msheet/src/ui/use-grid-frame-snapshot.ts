@@ -71,10 +71,67 @@ export function useGridFrameSourceSnapshot(): GridFrameSourceSnapshot {
   } = useSheetCanvasStoreBridge();
   const headerSelection = useHeaderCanvasSelection();
   const borderOverlayKeys = useBorderOverlayStoreBridge();
-  const clipboardModel = useClipboardOverlayStoreBridge();
-  const fillModel = useFillHandleOverlayStoreBridge();
-  const refHighlightModel = useRefHighlightOverlayStoreBridge();
-  const tableResizeModel = useTableResizeOverlayStoreBridge();
+  const clipboardBridge = useClipboardOverlayStoreBridge();
+  const fillBridge = useFillHandleOverlayStoreBridge();
+  const refHighlightBridge = useRefHighlightOverlayStoreBridge();
+  const tableResizeBridge = useTableResizeOverlayStoreBridge();
+  const clipboardModel = useMemo(
+    () => ({
+      activeSheetId: clipboardBridge.activeSheetId,
+      clipboard: clipboardBridge.clipboard
+        ? {
+            bounds: clipboardBridge.clipboard.bounds,
+            sourceSheetId: clipboardBridge.clipboard.sourceSheetId,
+          }
+        : null,
+      clipboardMode: clipboardBridge.clipboardMode,
+      showClipboardOverlay: clipboardBridge.showClipboardOverlay,
+    }),
+    [
+      clipboardBridge.activeSheetId,
+      clipboardBridge.clipboard,
+      clipboardBridge.clipboardMode,
+      clipboardBridge.showClipboardOverlay,
+    ],
+  );
+  const fillModel = useMemo(
+    () => ({
+      editingCell: fillBridge.editingCell,
+      selection: fillBridge.selection,
+      spillAnchor: fillBridge.spillAnchor,
+    }),
+    [
+      fillBridge.editingCell,
+      fillBridge.selection,
+      fillBridge.spillAnchor,
+    ],
+  );
+  const refHighlightModel = useMemo(
+    () => ({
+      activeSheetName: refHighlightBridge.activeSheetName,
+      editingSheetName: refHighlightBridge.editingSheetName,
+      formulaRefs: refHighlightBridge.formulaRefs,
+    }),
+    [
+      refHighlightBridge.activeSheetName,
+      refHighlightBridge.editingSheetName,
+      refHighlightBridge.formulaRefs,
+    ],
+  );
+  const tableResizeModel = useMemo(
+    () => ({
+      activeCell: tableResizeBridge.activeCell,
+      activeSheetId: tableResizeBridge.activeSheetId,
+      editingCell: tableResizeBridge.editingCell,
+      tables: tableResizeBridge.tables,
+    }),
+    [
+      tableResizeBridge.activeCell,
+      tableResizeBridge.activeSheetId,
+      tableResizeBridge.editingCell,
+      tableResizeBridge.tables,
+    ],
+  );
 
   return useMemo(
     () => ({

@@ -15,9 +15,12 @@ import {
   getTableResizeFrameBounds,
   parseBorderOverlayState,
   type BorderOverlayKeys,
+  type ClipboardOverlaySource,
   type GridViewportCellPanePaintModel,
   type HeaderSelectionState,
   type PlacedOverlayCanvasCommand,
+  type ReferenceHighlight,
+  type SelectionOverlaySpillAnchor,
   type TableResizePreview,
 } from "@msheet/renderer";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
@@ -29,29 +32,79 @@ import type {
   GridLayoutMetrics,
   GridWindow,
 } from "./spreadsheet-ui-layout";
-import type { AutofillPlan, CellCoord, RectBounds, SpreadsheetTable } from "./spreadsheet-ui-session";
+import type {
+  AutofillPlan,
+  CellCoord,
+  CellReadContext,
+  CellReadModel,
+  CellReadOptions,
+  RectBounds,
+  SelectionState,
+  SpreadsheetSettings,
+  SpreadsheetTable,
+} from "./spreadsheet-ui-session";
 import { buildCanvasCells } from "./sheet-canvas-cell-model";
 import { getCanvasTableRegions } from "./sheet-canvas-table-style";
-import type { ClipboardOverlayStoreBridge } from "./use-clipboard-overlay-store-bridge";
-import type { FillHandleOverlayStoreBridge } from "./use-fill-handle-overlay-store-bridge";
-import type { RefHighlightOverlayStoreBridge } from "./use-ref-highlight-overlay-store-bridge";
-import type {
-  SheetCanvasCellReader,
-  SheetCanvasDisplaySettings,
-} from "./use-sheet-canvas-store-bridge";
-import type { TableResizeOverlayStoreBridge } from "./use-table-resize-overlay-store-bridge";
+
+export interface GridFrameCellReader {
+  createReadContext: () => CellReadContext;
+  getCellReadModel: (
+    row: number,
+    col: number,
+    options?: CellReadOptions,
+  ) => CellReadModel;
+  getCellReadModels: (
+    bounds: RectBounds,
+    options?: CellReadOptions,
+  ) => CellReadModel[];
+}
+
+export type GridFrameDisplaySettings = Pick<
+  SpreadsheetSettings,
+  | "dateOrderPreference"
+  | "decimalSeparator"
+  | "functionLanguage"
+  | "locale"
+  | "thousandsSeparator"
+>;
+
+export interface GridFrameClipboardModel {
+  activeSheetId: string;
+  clipboard: ClipboardOverlaySource | null;
+  clipboardMode: "copy" | "cut" | null;
+  showClipboardOverlay: boolean;
+}
+
+export interface GridFrameFillModel {
+  editingCell: CellCoord | null;
+  selection: SelectionState;
+  spillAnchor: SelectionOverlaySpillAnchor | null;
+}
+
+export interface GridFrameReferenceHighlightModel {
+  activeSheetName: string | undefined;
+  editingSheetName: string | undefined;
+  formulaRefs: readonly ReferenceHighlight[];
+}
+
+export interface GridFrameTableResizeModel {
+  activeCell: CellCoord;
+  activeSheetId: string;
+  editingCell: CellCoord | null;
+  tables: readonly SpreadsheetTable[];
+}
 
 export interface GridFrameSourceSnapshot {
   activeCell: CellCoord;
   borderOverlayKeys: BorderOverlayKeys;
-  cellReader: SheetCanvasCellReader;
-  clipboardModel: ClipboardOverlayStoreBridge;
-  displaySettings: SheetCanvasDisplaySettings;
-  fillModel: FillHandleOverlayStoreBridge;
+  cellReader: GridFrameCellReader;
+  clipboardModel: GridFrameClipboardModel;
+  displaySettings: GridFrameDisplaySettings;
+  fillModel: GridFrameFillModel;
   headerSelection: HeaderSelectionState;
-  refHighlightModel: RefHighlightOverlayStoreBridge;
+  refHighlightModel: GridFrameReferenceHighlightModel;
   renderKey: string;
-  tableResizeModel: TableResizeOverlayStoreBridge;
+  tableResizeModel: GridFrameTableResizeModel;
   tables: readonly SpreadsheetTable[];
 }
 
@@ -157,7 +210,7 @@ export function createGridFrameSnapshot({
 }
 
 function getTableResizePreviewBounds(
-  model: TableResizeOverlayStoreBridge,
+  model: GridFrameTableResizeModel,
   preview: TableResizePreview | null,
 ) {
   if (!preview || model.editingCell) return null;
@@ -169,7 +222,7 @@ function getTableResizePreviewBounds(
 }
 
 function getTableResizeHandleBounds(
-  model: TableResizeOverlayStoreBridge,
+  model: GridFrameTableResizeModel,
   preview: TableResizePreview | null,
 ) {
   if (model.editingCell) return null;

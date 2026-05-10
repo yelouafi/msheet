@@ -12,12 +12,10 @@ import {
 } from "../spreadsheet-ui-session";
 import {
   createGridFrameSnapshot,
+  type GridFrameCellReader,
+  type GridFrameDisplaySettings,
   type GridFrameSourceSnapshot,
 } from "../grid-frame-snapshot";
-import type {
-  SheetCanvasCellReader,
-  SheetCanvasDisplaySettings,
-} from "../use-sheet-canvas-store-bridge";
 
 const chrome = {
   columnHeaderHeight: 24,
@@ -30,16 +28,16 @@ const selection: SelectionState = {
     end: { row: 0, col: 0 },
   }],
 };
-const displaySettings: SheetCanvasDisplaySettings = {
+const displaySettings: GridFrameDisplaySettings = {
   dateOrderPreference: "browser",
   decimalSeparator: ".",
   functionLanguage: "en",
   locale: "en-US",
   thousandsSeparator: ",",
 };
-const emptyCellReader: SheetCanvasCellReader = {
-  createReadContext: () => null as unknown as ReturnType<SheetCanvasCellReader["createReadContext"]>,
-  getCellReadModel: () => null as unknown as ReturnType<SheetCanvasCellReader["getCellReadModel"]>,
+const emptyCellReader: GridFrameCellReader = {
+  createReadContext: () => null as unknown as ReturnType<GridFrameCellReader["createReadContext"]>,
+  getCellReadModel: () => null as unknown as ReturnType<GridFrameCellReader["getCellReadModel"]>,
   getCellReadModels: () => [],
 };
 
@@ -144,7 +142,6 @@ function createSource(
           topLeft: activeCell,
           bottomRight: activeCell,
         },
-        cells: {},
         sourceSheetId: "sheet-1",
       },
       clipboardMode: "copy",
