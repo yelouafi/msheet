@@ -7,7 +7,7 @@ import {
 } from "react";
 import type { GridContextMenuState } from "./grid-context-menu-types";
 import {
-  createGridHeaderSelectionDragController,
+  createGridInteractionController,
   resolveGridHeaderContextMenuIntent,
   resolveGridHeaderCursor,
   resolveGridHeaderDoubleClickIntent,
@@ -21,6 +21,8 @@ import type { GridInteractionResolver } from "./use-grid-interaction-resolver";
 import { useGridHeaderContextMenuStoreBridge } from "./use-grid-header-context-menu-store-bridge";
 import { useGridHeaderDragStoreBridge } from "./use-grid-header-drag-store-bridge";
 import { useGridHeaderSelectionStoreBridge } from "./use-grid-header-selection-store-bridge";
+
+const gridInteractionController = createGridInteractionController();
 
 type ColumnResizeStartHandler = (col: number, startClientX: number, startWidth: number) => void;
 type RowResizeStartHandler = (row: number, startClientY: number, startHeight: number) => void;
@@ -92,7 +94,7 @@ export function useGridHeaderInteractions({
   }, []);
 
   const startHeaderDrag = useCallback((axis: "column" | "row") => {
-    const controller = createGridHeaderSelectionDragController({ axis });
+    const controller = gridInteractionController.createHeaderSelectionDrag({ axis });
     headerDragController.current = controller;
     headerDragModel.current = controller.start();
   }, []);

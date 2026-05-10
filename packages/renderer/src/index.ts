@@ -124,6 +124,10 @@ export {
   type GridTableSelectionPointerDownIntent,
 } from "./grid-interaction-intents";
 export {
+  createGridInteractionController,
+  type GridInteractionController,
+} from "./grid-interaction-controller";
+export {
   createGridInteractionFrameModel,
   hitTestGridInteraction,
   resolveGridBodyOverlayHit,

@@ -7,7 +7,7 @@ import {
 } from "react";
 import type { CellCoord } from "./spreadsheet-ui-session";
 import {
-  createGridCellPointerDragController,
+  createGridInteractionController,
   type GridCellPointerDragController,
   type GridCellPointerDragModel,
   type GridCellPointerDragStopIntent,
@@ -17,6 +17,8 @@ import {
   useGridPointerStoreBridge,
   type GridPointerEditorSelectionRange,
 } from "./use-grid-pointer-store-bridge";
+
+const gridInteractionController = createGridInteractionController();
 
 type GetCellFromPoint = (
   clientX: number,
@@ -140,7 +142,7 @@ export function useGridPointerDrag({
       }
 
       const activeEditor = document.activeElement;
-      const controller = createGridCellPointerDragController({
+      const controller = gridInteractionController.createCellPointerDrag({
         startCell: coord,
       });
       const dragStart = pointerStore.beginPointerDrag(
