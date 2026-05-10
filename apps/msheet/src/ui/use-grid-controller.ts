@@ -182,6 +182,7 @@ export function useGridController() {
     rows,
     cols,
     getCellFromPoint,
+    source: frameSource,
     shouldSuppressDoubleClick: isTableSelectionEvent,
     onCloseContextMenu: closeContextMenu,
     onOpenContextMenu: openContextMenu,
