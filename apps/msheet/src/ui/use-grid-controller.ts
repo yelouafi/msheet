@@ -203,11 +203,7 @@ export function useGridController() {
       viewport,
       visibleWindow,
     },
-    headersProps: {
-      layout,
-      freeze,
-    },
-    rowHeadersProps: {
+    scrollSizerProps: {
       layout,
       freeze,
     },

@@ -376,10 +376,6 @@ function createCanvasOperationView(
   return view;
 }
 
-function getCornerHeaderHitbox(container: HTMLElement) {
-  return within(container).getByTestId("corner-header-hitbox") as HTMLDivElement;
-}
-
 function getFormulaBarInput(container: HTMLElement) {
   return within(container).getByLabelText("Formula bar") as HTMLTextAreaElement;
 }
@@ -982,6 +978,17 @@ describe("Spreadsheet DOM interactions", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+  });
+
+  it("uses one scroll sizer instead of separate header shell elements", () => {
+    const { container } = render(<Spreadsheet />);
+    const scrollSizer = within(container).getByTestId("grid-scroll-sizer") as HTMLDivElement;
+
+    expect(scrollSizer.style.width).toBe(`${ROW_HEADER_WIDTH + (10 * DEFAULT_COL_WIDTH)}px`);
+    expect(scrollSizer.style.height).toBe(`${COL_HEADER_HEIGHT + (20 * DEFAULT_ROW_HEIGHT)}px`);
+    expect(within(container).queryByTestId("column-header-row")).toBeNull();
+    expect(within(container).queryByTestId("row-header-column")).toBeNull();
+    expect(within(container).queryByTestId("corner-header-hitbox")).toBeNull();
   });
 
   it("restores persisted formulas after loading the async formula preset", async () => {
@@ -5302,7 +5309,7 @@ describe("Spreadsheet DOM interactions", () => {
       useSpreadsheetStore.getState().setSelection({ row: 2, col: 2 }, { row: 4, col: 4 });
     });
 
-    fireEvent.mouseDown(getCornerHeaderHitbox(container), {
+    fireEvent.mouseDown(getGrid(container), {
       clientX: ROW_HEADER_WIDTH / 2,
       clientY: COL_HEADER_HEIGHT / 2,
       button: 0,

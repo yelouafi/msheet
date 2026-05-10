@@ -5,6 +5,7 @@ import { GridContextMenuLayer } from "./GridContextMenuLayer";
 import { TableTotalRowOverlay } from "./TableTotalRowOverlay";
 import type { GridContextMenuState } from "./grid-context-menu-types";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
+import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
 import type { CellDisplayResolver } from "./spreadsheet-ui-session";
 import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
@@ -57,7 +58,7 @@ export const GridSurface = memo(function GridSurface({
   return (
     <div
       data-testid="grid-surface"
-      className="relative shrink-0 select-none"
+      className="absolute z-[2] select-none"
       onPointerDown={onPointerDown}
       onPointerLeave={() => {
         onBodyOverlayPointerLeave();
@@ -71,6 +72,8 @@ export const GridSurface = memo(function GridSurface({
       onContextMenu={onContextMenu}
       style={{
         touchAction: "none",
+        left: `${ROW_HEADER_WIDTH}px`,
+        top: `${COL_HEADER_HEIGHT}px`,
         width: `${layout.width + freeze.width}px`,
         height: `${layout.height + freeze.height}px`,
         ...(bodyOverlayCursor ?? tableSelectionCursor
