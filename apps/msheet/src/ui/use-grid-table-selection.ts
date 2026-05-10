@@ -7,53 +7,15 @@ import {
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import type { GridFrameSourceSnapshot } from "./grid-frame-snapshot";
 import {
-  type TableSelectionHit,
-  type TableSelectionHitKind,
+  resolveGridTableSelectionCursor,
+  resolveGridTableSelectionPointerDownIntent,
+  shouldResolveGridFullTableSelectionHit,
 } from "./spreadsheet-ui-renderer";
 import type { GridInteractionResolver } from "./use-grid-interaction-resolver";
-import {
-  normalizeBounds,
-  type RectBounds,
-  type SelectionState,
-} from "./spreadsheet-ui-session";
 
 interface UseGridTableSelectionOptions {
   interactionResolver: GridInteractionResolver;
   source: GridFrameSourceSnapshot;
-}
-
-const TABLE_COLUMN_SELECTION_CURSOR =
-  `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 18 18'%3E%3Cpath d='M9 14 4 7h10z' fill='%23111111'/%3E%3C/svg%3E") 9 9, default`;
-const TABLE_ROW_SELECTION_CURSOR =
-  `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 18 18'%3E%3Cpath d='M14 9 7 4v10z' fill='%23111111'/%3E%3C/svg%3E") 9 9, default`;
-
-function getTableSelectionCursor(kind: TableSelectionHitKind): string {
-  if (kind === "column") return TABLE_COLUMN_SELECTION_CURSOR;
-  if (kind === "row") return TABLE_ROW_SELECTION_CURSOR;
-  return "cell";
-}
-
-function areBoundsEqual(left: RectBounds, right: RectBounds): boolean {
-  return left.topLeft.row === right.topLeft.row
-    && left.topLeft.col === right.topLeft.col
-    && left.bottomRight.row === right.bottomRight.row
-    && left.bottomRight.col === right.bottomRight.col;
-}
-
-function shouldPromoteToFullTableSelection(
-  dataHit: TableSelectionHit,
-  fullHit: TableSelectionHit | null,
-  selection: SelectionState,
-): boolean {
-  if (!fullHit || dataHit.includeHeaders) return false;
-  if (dataHit.kind !== "column" && dataHit.kind !== "table") return false;
-
-  if (selection.ranges.length !== 1) return false;
-
-  return areBoundsEqual(
-    normalizeBounds(selection.ranges[0]!),
-    normalizeBounds(dataHit.bounds),
-  );
 }
 
 export function useGridTableSelection({
@@ -85,7 +47,7 @@ export function useGridTableSelection({
   const onTableSelectionPointerMove = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.buttons !== 0) return;
     const hit = getHit(event.clientX, event.clientY, 1);
-    setTableSelectionCursor(hit ? getTableSelectionCursor(hit.kind) : null);
+    setTableSelectionCursor(resolveGridTableSelectionCursor(hit));
   }, [getHit]);
 
   const onTableSelectionPointerLeave = useCallback(() => {
@@ -99,15 +61,16 @@ export function useGridTableSelection({
     const dataHit = getHit(event.clientX, event.clientY, 1);
     if (!dataHit) return false;
 
-    const fullHit = dataHit.kind === "column" || dataHit.kind === "table"
+    const fullHit = shouldResolveGridFullTableSelectionHit(dataHit)
       ? getHit(event.clientX, event.clientY, 2)
       : null;
-    const hit = (
-      event.detail >= 2
-      || shouldPromoteToFullTableSelection(dataHit, fullHit, selection)
-    )
-      ? fullHit ?? dataHit
-      : dataHit;
+    const intent = resolveGridTableSelectionPointerDownIntent({
+      dataHit,
+      detail: event.detail,
+      fullHit,
+      selection,
+    });
+    if (!intent) return false;
 
     event.preventDefault();
 
@@ -118,12 +81,12 @@ export function useGridTableSelection({
 
     const nextState = useSpreadsheetStore.getState();
     if (event.metaKey || event.ctrlKey) {
-      nextState.addSelectionRange(hit.bounds.topLeft, hit.bounds.bottomRight);
+      nextState.addSelectionRange(intent.hit.bounds.topLeft, intent.hit.bounds.bottomRight);
     } else {
-      nextState.setSelection(hit.bounds.topLeft, hit.bounds.bottomRight);
+      nextState.setSelection(intent.hit.bounds.topLeft, intent.hit.bounds.bottomRight);
     }
     nextState.focusGrid();
-    setTableSelectionCursor(getTableSelectionCursor(hit.kind));
+    setTableSelectionCursor(intent.cursor);
     return true;
   }, [getHit, selection]);
 

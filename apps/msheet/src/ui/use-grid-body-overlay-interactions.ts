@@ -3,6 +3,10 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import {
+  resolveGridBodyOverlayCursor,
+  resolveGridBodyOverlayPointerDownIntent,
+} from "./spreadsheet-ui-renderer";
 import type { GridInteractionResolver } from "./use-grid-interaction-resolver";
 import type { SpreadsheetTable } from "./spreadsheet-ui-session";
 
@@ -27,7 +31,9 @@ export function useGridBodyOverlayInteractions({
   const onBodyOverlayPointerMove = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.buttons !== 0) return;
     setBodyOverlayCursor(
-      interactionResolver.getBodyOverlayHit(event.clientX, event.clientY)?.cursor ?? null,
+      resolveGridBodyOverlayCursor(
+        interactionResolver.getBodyOverlayHit(event.clientX, event.clientY),
+      ),
     );
   }, [interactionResolver]);
 
@@ -40,13 +46,14 @@ export function useGridBodyOverlayInteractions({
     if (event.pointerType === "mouse" && event.button !== 0) return false;
 
     const hit = interactionResolver.getBodyOverlayHit(event.clientX, event.clientY);
-    if (!hit) return false;
+    const intent = resolveGridBodyOverlayPointerDownIntent(hit);
+    if (!intent) return false;
 
     event.preventDefault();
     event.stopPropagation();
 
-    if (hit.kind === "table-resize") {
-      return startTableResizeDrag(hit.table);
+    if (intent.kind === "table-resize-drag") {
+      return startTableResizeDrag(intent.table);
     }
 
     return startFillDrag();

@@ -59,19 +59,28 @@ export {
   type GridFrameTableModel,
 } from "./grid-frame-model";
 export {
+  GRID_TABLE_COLUMN_SELECTION_CURSOR,
+  GRID_TABLE_ROW_SELECTION_CURSOR,
   isGridSelectionCellSelected,
   isGridSelectionWholeColumn,
   isGridSelectionWholeRow,
+  resolveGridBodyOverlayCursor,
+  resolveGridBodyOverlayPointerDownIntent,
   resolveGridBodyContextMenuTarget,
   resolveGridHeaderContextMenuIntent,
   resolveGridHeaderCursor,
   resolveGridHeaderDoubleClickIntent,
   resolveGridHeaderMouseDownIntent,
+  resolveGridTableSelectionCursor,
+  resolveGridTableSelectionPointerDownIntent,
+  shouldResolveGridFullTableSelectionHit,
+  type GridBodyOverlayPointerDownIntent,
   type GridBodyContextMenuKind,
   type GridBodyContextMenuTarget,
   type GridHeaderContextMenuIntent,
   type GridHeaderDoubleClickIntent,
   type GridHeaderMouseDownIntent,
+  type GridTableSelectionPointerDownIntent,
 } from "./grid-interaction-intents";
 export {
   createGridInteractionFrameModel,
