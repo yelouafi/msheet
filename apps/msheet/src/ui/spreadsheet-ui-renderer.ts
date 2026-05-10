@@ -1,6 +1,7 @@
 export {
   buildGridRenderTransaction,
   createAutofillDragController,
+  createGridCellPointerDragController,
   createGridInteractionFrameModel,
   createGridHeaderSelectionDragController,
   createTableResizeDragController,
@@ -49,6 +50,10 @@ export {
   type GridBodyOverlayPointerDownIntent,
   type GridBodyContextMenuKind,
   type GridBodyContextMenuTarget,
+  type GridCellPointerDragController,
+  type GridCellPointerDragModel,
+  type GridCellPointerDragStopIntent,
+  type GridCellPointerDragUpdateIntent,
   type GridHeaderContextMenuIntent,
   type GridHeaderDoubleClickIntent,
   type GridHeaderHit,

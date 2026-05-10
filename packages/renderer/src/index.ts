@@ -38,6 +38,16 @@ export {
   type PrepareGridCanvasContextOptions,
 } from "./canvas";
 export {
+  createGridCellPointerDragController,
+  createGridCellPointerDragModel,
+  updateGridCellPointerDragModel,
+  type GridCellPointerDragController,
+  type GridCellPointerDragControllerInput,
+  type GridCellPointerDragModel,
+  type GridCellPointerDragStopIntent,
+  type GridCellPointerDragUpdateIntent,
+} from "./cell-pointer-drag";
+export {
   HEADER_THIN_STROKE_WIDTH,
   paintColumnHeaderCanvas,
   paintColumnHeaderCanvasContext,

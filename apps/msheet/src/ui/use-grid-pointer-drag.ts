@@ -7,6 +7,13 @@ import {
 } from "react";
 import type { CellCoord } from "./spreadsheet-ui-session";
 import {
+  createGridCellPointerDragController,
+  type GridCellPointerDragController,
+  type GridCellPointerDragModel,
+  type GridCellPointerDragStopIntent,
+  type GridCellPointerDragUpdateIntent,
+} from "./spreadsheet-ui-renderer";
+import {
   useGridPointerStoreBridge,
   type GridPointerEditorSelectionRange,
 } from "./use-grid-pointer-store-bridge";
@@ -59,29 +66,62 @@ export function useGridPointerDrag({
   onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void;
 } {
   const dragCaptureTarget = useRef<HTMLDivElement | null>(null);
-  const isDragging = useRef(false);
+  const dragController = useRef<GridCellPointerDragController | null>(null);
+  const dragModel = useRef<GridCellPointerDragModel | null>(null);
   const activePointerId = useRef<number | null>(null);
   const pointerStore = useGridPointerStoreBridge();
 
+  const applyPointerDragUpdateIntent = useCallback((
+    intent: GridCellPointerDragUpdateIntent | null,
+  ) => {
+    if (!intent) return;
+    pointerStore.pointerMoveToCell(intent.coord);
+  }, [pointerStore]);
+
+  const applyPointerDragStopIntent = useCallback((
+    intent: GridCellPointerDragStopIntent | null,
+  ) => {
+    if (intent?.finalTarget) {
+      pointerStore.pointerMoveToCell(intent.finalTarget);
+    }
+    pointerStore.pointerUp();
+  }, [pointerStore]);
+
+  const clearPointerDragState = useCallback(() => {
+    dragController.current = null;
+    dragModel.current = null;
+  }, []);
+
   const updatePointerDrag = useCallback((clientX: number, clientY: number, clampToGrid: boolean) => {
-    if (!isDragging.current) return;
+    const controller = dragController.current;
+    const model = dragModel.current;
+    if (!controller || !model) return;
 
     const coord = getCellFromPoint(clientX, clientY, clampToGrid);
-    if (!coord) return;
-
-    pointerStore.pointerMoveToCell(coord);
-  }, [getCellFromPoint, pointerStore]);
+    const nextModel = controller.update({
+      model,
+      target: coord,
+    });
+    dragModel.current = nextModel;
+    applyPointerDragUpdateIntent(nextModel.intent);
+  }, [applyPointerDragUpdateIntent, getCellFromPoint]);
 
   const stopPointerDrag = useCallback((clientX?: number, clientY?: number) => {
-    if (!isDragging.current) return;
+    const controller = dragController.current;
+    const model = dragModel.current;
+    if (!controller || !model) return;
 
-    if (clientX !== undefined && clientY !== undefined) {
-      updatePointerDrag(clientX, clientY, true);
-    }
-
-    pointerStore.pointerUp();
-    isDragging.current = false;
-  }, [pointerStore, updatePointerDrag]);
+    const coord = clientX !== undefined && clientY !== undefined
+      ? getCellFromPoint(clientX, clientY, true)
+      : null;
+    const result = controller.stop({
+      commit: true,
+      model,
+      target: coord,
+    });
+    applyPointerDragStopIntent(result.intent);
+    clearPointerDragState();
+  }, [applyPointerDragStopIntent, clearPointerDragState, getCellFromPoint]);
 
   const onPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -100,11 +140,16 @@ export function useGridPointerDrag({
       }
 
       const activeEditor = document.activeElement;
+      const controller = createGridCellPointerDragController({
+        startCell: coord,
+      });
       const dragStart = pointerStore.beginPointerDrag(
         coord,
         event.shiftKey,
         event.metaKey || event.ctrlKey,
       );
+      dragController.current = controller;
+      dragModel.current = controller.start();
 
       if (dragStart.shouldRestoreEditorFocus) {
         event.stopPropagation();
@@ -113,7 +158,6 @@ export function useGridPointerDrag({
         gridRef.current?.focus();
       }
 
-      isDragging.current = true;
     },
     [getCellFromPoint, gridRef, onCloseContextMenu, pointerStore],
   );
