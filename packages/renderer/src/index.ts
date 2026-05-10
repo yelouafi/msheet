@@ -60,14 +60,28 @@ export {
 } from "./grid-frame-model";
 export {
   hitTestGridInteraction,
+  resolveGridBodyOverlayHit,
+  resolveGridCellHit,
+  resolveGridColumnHeaderAtPoint,
+  resolveGridHeaderHit,
+  resolveGridRowHeaderAtPoint,
+  resolveGridTableSelectionHit,
+  type GridInteractionBodyOverlayHit,
   type GridInteractionCellHitConfig,
   type GridInteractionFillHandleHitConfig,
+  type GridInteractionFillModel,
   type GridInteractionHeaderHitConfig,
   type GridInteractionHit,
   type GridInteractionHitKind,
   type GridInteractionHitTestInput,
+  type GridInteractionResolverPointInput,
   type GridInteractionTableResizeHitConfig,
   type GridInteractionTableSelectionHitConfig,
+  type GridInteractionTableModel,
+  type ResolveGridBodyOverlayHitInput,
+  type ResolveGridCellHitInput,
+  type ResolveGridHeaderAxisInput,
+  type ResolveGridTableSelectionHitInput,
 } from "./grid-interaction-hit-testing";
 export {
   paintGridViewportCanvas,

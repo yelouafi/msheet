@@ -8,12 +8,15 @@ import {
 import type { GridFrameSourceSnapshot } from "./grid-frame-snapshot";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import {
-  getGridHeaderColumnAtPoint,
-  getGridHeaderRowAtPoint,
   getSheetPointFromGridPoint,
-  hitTestGridInteraction,
+  resolveGridBodyOverlayHit,
+  resolveGridCellHit,
+  resolveGridColumnHeaderAtPoint,
+  resolveGridHeaderHit,
+  resolveGridRowHeaderAtPoint,
+  resolveGridTableSelectionHit,
+  type GridInteractionBodyOverlayHit,
   type GridHeaderHit,
-  type GridInteractionHit,
   type GridRenderTransaction,
   type SheetPoint,
   type TableResizePreview,
@@ -27,18 +30,13 @@ export type GridCellPointResolver = (
   clampToGrid?: boolean,
 ) => CellCoord | null;
 
-export type GridBodyOverlayHit = Extract<
-  GridInteractionHit,
-  { kind: "fill-handle" | "table-resize" }
->;
-
 export type GridSheetPointResolver = (
   clientX: number,
   clientY: number,
 ) => SheetPoint | null;
 
 export interface GridInteractionResolver {
-  getBodyOverlayHit: (clientX: number, clientY: number) => GridBodyOverlayHit | null;
+  getBodyOverlayHit: (clientX: number, clientY: number) => GridInteractionBodyOverlayHit | null;
   getCellFromPoint: GridCellPointResolver;
   getColumnHeaderFromPoint: (clientX: number, clampToGrid?: boolean) => number | null;
   getHeaderHit: (clientX: number, clientY: number) => GridHeaderHit | null;
@@ -97,35 +95,30 @@ export function useGridInteractionResolver({
     const grid = gridRef.current;
     if (!grid) return null;
 
-    const hit = hitTestGridInteraction({
-      cell: { clampToGrid },
+    return resolveGridCellHit({
+      clampToGrid,
       layout,
       point: getGridClientPoint(grid, clientX, clientY),
       renderTransaction,
       viewport: getGridViewportScrollSnapshot(grid),
     });
-    return hit?.kind === "cell" ? hit.cell : null;
   }, [gridRef, layout, renderTransaction]);
 
-  const getBodyOverlayHit = useCallback((clientX: number, clientY: number): GridBodyOverlayHit | null => {
+  const getBodyOverlayHit = useCallback((
+    clientX: number,
+    clientY: number,
+  ): GridInteractionBodyOverlayHit | null => {
     const grid = gridRef.current;
     if (!grid) return null;
 
-    const hit = hitTestGridInteraction({
-      fillHandle: source.fillModel.editingCell ? false : {
-        selection: source.fillModel.selection,
-      },
+    return resolveGridBodyOverlayHit({
+      fillModel: source.fillModel,
       layout,
       point: getGridClientPoint(grid, clientX, clientY),
       renderTransaction,
-      tableResize: source.tableModel.editingCell ? false : {
-        activeCell: source.tableModel.activeCell,
-        activeSheetId: source.tableModel.activeSheetId,
-        preview: tableResizePreview,
-        tables: source.tableModel.tables,
-      },
+      tableModel: source.tableModel,
+      tableResizePreview,
     });
-    return hit?.kind === "table-resize" || hit?.kind === "fill-handle" ? hit : null;
   }, [
     gridRef,
     layout,
@@ -143,39 +136,33 @@ export function useGridInteractionResolver({
     const grid = gridRef.current;
     if (!grid) return null;
 
-    const hit = hitTestGridInteraction({
+    return resolveGridTableSelectionHit({
+      clickCount,
       layout,
       point: getGridClientPoint(grid, clientX, clientY),
       renderTransaction,
-      tableSelection: {
-        activeSheetId: source.tableModel.activeSheetId,
-        clickCount,
-        tables: source.tableModel.tables,
-      },
+      tableModel: source.tableModel,
       viewport: getGridViewportScrollSnapshot(grid),
     });
-    return hit?.kind === "table-selection" ? hit.tableSelection : null;
   }, [gridRef, layout, renderTransaction, source.tableModel]);
 
   const getHeaderHit = useCallback((clientX: number, clientY: number): GridHeaderHit | null => {
     const grid = gridRef.current;
     if (!grid) return null;
 
-    const hit = hitTestGridInteraction({
-      header: true,
+    return resolveGridHeaderHit({
       layout,
       point: getGridClientPoint(grid, clientX, clientY),
       renderTransaction,
       viewport: getGridViewportScrollSnapshot(grid),
     });
-    return hit?.kind === "header" ? hit.header : null;
   }, [gridRef, layout, renderTransaction]);
 
   const getColumnHeaderFromPoint = useCallback((clientX: number, clampToGrid = false) => {
     const grid = gridRef.current;
     if (!grid) return null;
 
-    return getGridHeaderColumnAtPoint({
+    return resolveGridColumnHeaderAtPoint({
       clampToGrid,
       layout,
       point: { x: getGridClientX(grid, clientX), y: 0 },
@@ -188,7 +175,7 @@ export function useGridInteractionResolver({
     const grid = gridRef.current;
     if (!grid) return null;
 
-    return getGridHeaderRowAtPoint({
+    return resolveGridRowHeaderAtPoint({
       clampToGrid,
       layout,
       point: { x: 0, y: getGridClientY(grid, clientY) },

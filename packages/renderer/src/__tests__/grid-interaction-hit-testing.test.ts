@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import type { SelectionState, SpreadsheetTable } from "@msheet/core/types";
 import { buildGridLayoutMetrics } from "@msheet/grid-layout";
-import { hitTestGridInteraction } from "../grid-interaction-hit-testing";
+import {
+  hitTestGridInteraction,
+  resolveGridBodyOverlayHit,
+  resolveGridCellHit,
+  resolveGridColumnHeaderAtPoint,
+  resolveGridHeaderHit,
+  resolveGridTableSelectionHit,
+} from "../grid-interaction-hit-testing";
 import { buildGridRenderTransaction } from "../transaction";
 
 const chrome = {
@@ -165,5 +172,77 @@ describe("grid interaction hit testing", () => {
         tableId: "table-1",
       },
     });
+  });
+
+  it("resolves typed interaction helpers from frame models", () => {
+    const layout = createLayout();
+    const renderTransaction = createTransaction();
+    const selection: SelectionState = {
+      activeCell: { row: 0, col: 0 },
+      ranges: [
+        {
+          end: { row: 0, col: 0 },
+          start: { row: 0, col: 0 },
+        },
+      ],
+    };
+    const table = createTable();
+    const tableModel = {
+      activeCell: { row: 1, col: 1 },
+      activeSheetId: "sheet-1",
+      editingCell: null,
+      tables: [table],
+    };
+
+    expect(resolveGridCellHit({
+      layout,
+      point: {
+        x: chrome.rowHeaderWidth + DEFAULT_COL_WIDTH + 10,
+        y: chrome.columnHeaderHeight + 10,
+      },
+      renderTransaction,
+    })).toEqual({ col: 1, row: 0 });
+
+    expect(resolveGridBodyOverlayHit({
+      fillModel: {
+        editingCell: null,
+        selection,
+      },
+      layout,
+      point: {
+        x: chrome.rowHeaderWidth + DEFAULT_COL_WIDTH - 1,
+        y: chrome.columnHeaderHeight + DEFAULT_ROW_HEIGHT - 1,
+      },
+      renderTransaction,
+      tableModel,
+    })).toMatchObject({
+      cursor: "crosshair",
+      kind: "fill-handle",
+    });
+
+    expect(resolveGridTableSelectionHit({
+      layout,
+      point: { x: chrome.rowHeaderWidth + DEFAULT_COL_WIDTH + 10, y: chrome.columnHeaderHeight + 3 },
+      renderTransaction,
+      tableModel,
+    })).toMatchObject({
+      kind: "column",
+      tableId: "table-1",
+    });
+
+    expect(resolveGridHeaderHit({
+      layout,
+      point: { x: chrome.rowHeaderWidth + DEFAULT_COL_WIDTH + 12, y: 12 },
+      renderTransaction,
+    })).toMatchObject({
+      col: 1,
+      kind: "column",
+    });
+
+    expect(resolveGridColumnHeaderAtPoint({
+      layout,
+      point: { x: chrome.rowHeaderWidth + DEFAULT_COL_WIDTH + 12, y: 0 },
+      renderTransaction,
+    })).toBe(1);
   });
 });

@@ -8,6 +8,8 @@ import type {
   LayoutRect,
 } from "@msheet/grid-layout";
 import {
+  getGridHeaderColumnAtPoint,
+  getGridHeaderRowAtPoint,
   hitTestGridHeader,
   type GridHeaderHit,
 } from "./header-hit-testing";
@@ -41,6 +43,10 @@ import type {
   RenderViewport,
   SheetPoint,
 } from "./transaction";
+import type {
+  GridFrameFillModel,
+  GridFrameTableModel,
+} from "./grid-frame-model";
 
 export type GridInteractionHitKind =
   | "header"
@@ -109,6 +115,44 @@ export interface GridInteractionHitTestInput {
   viewport?: Pick<RenderViewport, "scrollLeft" | "scrollTop">;
 }
 
+export type GridInteractionBodyOverlayHit = Extract<
+  GridInteractionHit,
+  { kind: "fill-handle" | "table-resize" }
+>;
+
+export type GridInteractionFillModel = Pick<
+  GridFrameFillModel,
+  "editingCell" | "selection"
+>;
+
+export type GridInteractionTableModel = GridFrameTableModel;
+
+export interface GridInteractionResolverPointInput {
+  layout: GridLayoutMetrics;
+  point: GridHitTestPoint;
+  renderTransaction: GridRenderTransaction;
+  viewport?: Pick<RenderViewport, "scrollLeft" | "scrollTop">;
+}
+
+export interface ResolveGridCellHitInput extends GridInteractionResolverPointInput {
+  clampToGrid?: boolean;
+}
+
+export interface ResolveGridBodyOverlayHitInput extends GridInteractionResolverPointInput {
+  fillModel: GridInteractionFillModel;
+  tableModel: GridInteractionTableModel;
+  tableResizePreview?: TableResizePreview | null;
+}
+
+export interface ResolveGridTableSelectionHitInput extends GridInteractionResolverPointInput {
+  clickCount?: number;
+  tableModel: GridInteractionTableModel;
+}
+
+export interface ResolveGridHeaderAxisInput extends GridInteractionResolverPointInput {
+  clampToGrid?: boolean;
+}
+
 const DEFAULT_INTERACTION_PRIORITY = [
   "header",
   "table-resize",
@@ -126,6 +170,120 @@ export function hitTestGridInteraction(input: GridInteractionHitTestInput): Grid
   }
 
   return null;
+}
+
+export function resolveGridCellHit({
+  clampToGrid = false,
+  layout,
+  point,
+  renderTransaction,
+  viewport,
+}: ResolveGridCellHitInput): CellCoord | null {
+  const hit = hitTestGridInteraction({
+    cell: { clampToGrid },
+    layout,
+    point,
+    renderTransaction,
+    viewport,
+  });
+  return hit?.kind === "cell" ? hit.cell : null;
+}
+
+export function resolveGridBodyOverlayHit({
+  fillModel,
+  layout,
+  point,
+  renderTransaction,
+  tableModel,
+  tableResizePreview = null,
+  viewport,
+}: ResolveGridBodyOverlayHitInput): GridInteractionBodyOverlayHit | null {
+  const hit = hitTestGridInteraction({
+    fillHandle: fillModel.editingCell ? false : {
+      selection: fillModel.selection,
+    },
+    layout,
+    point,
+    renderTransaction,
+    tableResize: tableModel.editingCell ? false : {
+      activeCell: tableModel.activeCell,
+      activeSheetId: tableModel.activeSheetId,
+      preview: tableResizePreview,
+      tables: tableModel.tables,
+    },
+    viewport,
+  });
+  return hit?.kind === "table-resize" || hit?.kind === "fill-handle" ? hit : null;
+}
+
+export function resolveGridTableSelectionHit({
+  clickCount,
+  layout,
+  point,
+  renderTransaction,
+  tableModel,
+  viewport,
+}: ResolveGridTableSelectionHitInput): TableSelectionHit | null {
+  const hit = hitTestGridInteraction({
+    layout,
+    point,
+    renderTransaction,
+    tableSelection: {
+      activeSheetId: tableModel.activeSheetId,
+      clickCount,
+      tables: tableModel.tables,
+    },
+    viewport,
+  });
+  return hit?.kind === "table-selection" ? hit.tableSelection : null;
+}
+
+export function resolveGridHeaderHit({
+  layout,
+  point,
+  renderTransaction,
+  viewport,
+}: GridInteractionResolverPointInput): GridHeaderHit | null {
+  const hit = hitTestGridInteraction({
+    header: true,
+    layout,
+    point,
+    renderTransaction,
+    viewport,
+  });
+  return hit?.kind === "header" ? hit.header : null;
+}
+
+export function resolveGridColumnHeaderAtPoint({
+  clampToGrid = false,
+  layout,
+  point,
+  renderTransaction,
+  viewport,
+}: ResolveGridHeaderAxisInput): number | null {
+  return getGridHeaderColumnAtPoint({
+    clampToGrid,
+    layout,
+    point: { x: point.x, y: 0 },
+    renderTransaction,
+    viewport,
+  });
+}
+
+export function resolveGridRowHeaderAtPoint({
+  clampToGrid = false,
+  layout,
+  point,
+  renderTransaction,
+  viewport,
+}: ResolveGridHeaderAxisInput): number | null {
+  return getGridHeaderRowAtPoint({
+    clampToGrid,
+    layout,
+    point: { x: 0, y: point.y },
+    renderTransaction,
+    viewport,
+  });
 }
 
 function hitTestGridInteractionKind(
