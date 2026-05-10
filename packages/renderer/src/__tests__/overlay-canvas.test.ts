@@ -11,6 +11,7 @@ import type {
 type CanvasOperation =
   | { type: "clearRect"; height: number; width: number; x: number; y: number }
   | { type: "fillRect"; fillStyle: unknown; height: number; width: number; x: number; y: number }
+  | { type: "fillText"; fillStyle: unknown; font: string; text: string; x: number; y: number }
   | { type: "setTransform"; a: number; d: number };
 
 describe("overlay canvas renderer", () => {
@@ -36,6 +37,13 @@ describe("overlay canvas renderer", () => {
           rect: { left: 40, top: 10, width: 2, height: 18 },
           width: 2,
         },
+        {
+          color: "#fff",
+          font: "600 10px sans-serif",
+          kind: "text",
+          rect: { left: 4, top: 4, width: 30, height: 12 },
+          text: "COPY",
+        },
       ],
       height: 50,
       pixelRatio: 2,
@@ -59,6 +67,14 @@ describe("overlay canvas renderer", () => {
       height: 6,
       width: 2,
       x: 40,
+      y: 10,
+    });
+    expect(ctx.operations).toContainEqual({
+      type: "fillText",
+      fillStyle: "#fff",
+      font: "600 10px sans-serif",
+      text: "COPY",
+      x: 19,
       y: 10,
     });
   });
@@ -97,7 +113,16 @@ class FakeCanvasContext implements GridCanvasContext2D {
     this.operations.push({ type: "fillRect", fillStyle: this.fillStyle, height, width, x, y });
   }
 
-  fillText(): void {}
+  fillText(text: string, x: number, y: number): void {
+    this.operations.push({
+      type: "fillText",
+      fillStyle: this.fillStyle,
+      font: this.font,
+      text,
+      x,
+      y,
+    });
+  }
 
   lineTo(): void {}
 

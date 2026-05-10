@@ -580,6 +580,42 @@ function findSelectionCanvasFillRect(
   );
 }
 
+function getOverlayCanvasFillRects(container: HTMLElement, testId: string) {
+  return within(container)
+    .queryAllByTestId(testId)
+    .filter((element): element is HTMLCanvasElement => element instanceof HTMLCanvasElement)
+    .flatMap((canvas) => getCurrentCanvasFillRectOperations(canvas));
+}
+
+function getOverlayCanvasTextOperations(container: HTMLElement, testId: string) {
+  return within(container)
+    .queryAllByTestId(testId)
+    .filter((element): element is HTMLCanvasElement => element instanceof HTMLCanvasElement)
+    .flatMap((canvas) => getCurrentCanvasTextOperations(canvas));
+}
+
+function expectClipboardCanvas(container: HTMLElement) {
+  expect(getOverlayCanvasFillRects(container, "clipboard-overlay-canvas").some((operation) =>
+    operation.fillStyle === "#111827"
+  )).toBe(true);
+  expect(getOverlayCanvasTextOperations(container, "clipboard-overlay-canvas").some((operation) =>
+    operation.text === "COPY"
+  )).toBe(true);
+}
+
+function expectFormulaReferenceCanvas(container: HTMLElement) {
+  expect(getOverlayCanvasFillRects(container, "reference-overlay-canvas").length).toBeGreaterThan(0);
+}
+
+function findFormulaReferenceCanvasFillRect(
+  container: HTMLElement,
+  matcher: Partial<Extract<CanvasOperation, { type: "fillRect" }>>,
+) {
+  return getOverlayCanvasFillRects(container, "reference-overlay-canvas").find((operation) =>
+    Object.entries(matcher).every(([key, value]) => operation[key as keyof typeof operation] === value)
+  );
+}
+
 function getCellClientPoint(row: number, col: number) {
   return {
     clientX: ROW_HEADER_WIDTH + (col * DEFAULT_COL_WIDTH) + 10,
@@ -901,15 +937,13 @@ describe("Spreadsheet DOM interactions", () => {
       store.copy();
     });
 
-    expect(container.querySelector(".msheet-clipboard-ants")).toBeTruthy();
-    expect(within(container).getByText("COPY")).toBeTruthy();
+    expectClipboardCanvas(container);
 
     fireEvent.keyDown(grid, { key: "ArrowRight" });
-    expect(container.querySelector(".msheet-clipboard-ants")).toBeTruthy();
+    expectClipboardCanvas(container);
 
     clickCell(container, 2, 2);
-    expect(container.querySelector(".msheet-clipboard-ants")).toBeTruthy();
-    expect(within(container).getByText("COPY")).toBeTruthy();
+    expectClipboardCanvas(container);
   });
 
   it("keeps the formula bar focused after clicking a formula reference", async () => {
@@ -5554,26 +5588,21 @@ describe("Spreadsheet DOM interactions", () => {
     clickCell(container, 0, 0);
 
     await waitFor(() => {
-      const outline = container.querySelector('[data-formula-ref-index="0"]');
-      expect(outline).toBeInstanceOf(HTMLDivElement);
+      expectFormulaReferenceCanvas(container);
     });
 
-    const outline = container.querySelector('[data-formula-ref-index="0"]') as HTMLDivElement | null;
-    const left = outline?.querySelector('[data-formula-ref-side="left"]') as HTMLDivElement | null;
-    const top = outline?.querySelector('[data-formula-ref-side="top"]') as HTMLDivElement | null;
-
-    expect(outline?.style.left).toBe("0px");
-    expect(outline?.style.top).toBe("0px");
-    expect(outline?.style.width).toBe("100px");
-    expect(outline?.style.height).toBe("24px");
-    expect(left?.style.left).toBe("-1px");
-    expect(left?.style.top).toBe("0px");
-    expect(left?.style.width).toBe("2px");
-    expect(left?.style.height).toBe("25px");
-    expect(top?.style.left).toBe("0px");
-    expect(top?.style.top).toBe("-1px");
-    expect(top?.style.width).toBe("101px");
-    expect(top?.style.height).toBe("2px");
+    expect(findFormulaReferenceCanvasFillRect(container, {
+      height: 2,
+      width: 6,
+      x: -0,
+      y: -1,
+    })).toBeTruthy();
+    expect(findFormulaReferenceCanvasFillRect(container, {
+      height: 6,
+      width: 2,
+      x: -1,
+      y: -0,
+    })).toBeTruthy();
   });
 
   it("renders formula reference highlights for named refs inserted while editing", async () => {
@@ -5592,27 +5621,22 @@ describe("Spreadsheet DOM interactions", () => {
     clickCell(container, 0, 0);
 
     await waitFor(() => {
-      const outline = container.querySelector('[data-formula-ref-index="0"]');
-      expect(outline).toBeInstanceOf(HTMLDivElement);
+      expectFormulaReferenceCanvas(container);
       expect(useSpreadsheetStore.getState().editValue).toBe("=Revenue");
     });
 
-    const outline = container.querySelector('[data-formula-ref-index="0"]') as HTMLDivElement | null;
-    const left = outline?.querySelector('[data-formula-ref-side="left"]') as HTMLDivElement | null;
-    const top = outline?.querySelector('[data-formula-ref-side="top"]') as HTMLDivElement | null;
-
-    expect(outline?.style.left).toBe("0px");
-    expect(outline?.style.top).toBe("0px");
-    expect(outline?.style.width).toBe("100px");
-    expect(outline?.style.height).toBe("24px");
-    expect(left?.style.left).toBe("-1px");
-    expect(left?.style.top).toBe("0px");
-    expect(left?.style.width).toBe("2px");
-    expect(left?.style.height).toBe("25px");
-    expect(top?.style.left).toBe("0px");
-    expect(top?.style.top).toBe("-1px");
-    expect(top?.style.width).toBe("101px");
-    expect(top?.style.height).toBe("2px");
+    expect(findFormulaReferenceCanvasFillRect(container, {
+      height: 2,
+      width: 6,
+      x: -0,
+      y: -1,
+    })).toBeTruthy();
+    expect(findFormulaReferenceCanvasFillRect(container, {
+      height: 6,
+      width: 2,
+      x: -1,
+      y: -0,
+    })).toBeTruthy();
   });
 
   it("renders formula reference highlights for same-row structured refs", async () => {
@@ -5637,17 +5661,22 @@ describe("Spreadsheet DOM interactions", () => {
     clickCell(container, 1, 1);
 
     await waitFor(() => {
-      const outline = container.querySelector('[data-formula-ref-index="0"]');
-      expect(outline).toBeInstanceOf(HTMLDivElement);
+      expectFormulaReferenceCanvas(container);
       expect(useSpreadsheetStore.getState().editValue).toBe("=[@Qty]");
     });
 
-    const outline = container.querySelector('[data-formula-ref-index="0"]') as HTMLDivElement | null;
-
-    expect(outline?.style.left).toBe("100px");
-    expect(outline?.style.top).toBe("24px");
-    expect(outline?.style.width).toBe("100px");
-    expect(outline?.style.height).toBe("24px");
+    expect(findFormulaReferenceCanvasFillRect(container, {
+      height: 2,
+      width: 6,
+      x: 100,
+      y: 23,
+    })).toBeTruthy();
+    expect(findFormulaReferenceCanvasFillRect(container, {
+      height: 6,
+      width: 2,
+      x: 99,
+      y: 24,
+    })).toBeTruthy();
   });
 
   it("virtualizes offscreen cells and mounts them after scrolling into view", async () => {
@@ -6948,7 +6977,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       expect(textValue.value).toBe("=B1");
-      expect(container.querySelector('[data-formula-ref-index="0"]')).toBeInstanceOf(HTMLDivElement);
+      expectFormulaReferenceCanvas(container);
     });
     expect(applyRange.value).toBe("A1");
 
@@ -6992,7 +7021,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       expect(textValue.value).toBe("=Needle");
-      expect(container.querySelector('[data-formula-ref-index="0"]')).toBeInstanceOf(HTMLDivElement);
+      expectFormulaReferenceCanvas(container);
     });
     expect(applyRange.value).toBe("A1");
 
@@ -7786,7 +7815,7 @@ describe("Spreadsheet DOM interactions", () => {
     dragCells(container, 0, 1, 1, 2);
     await waitFor(() => {
       expect(formula.value).toBe("=B1:C2");
-      expect(container.querySelector('[data-formula-ref-index="0"]')).toBeInstanceOf(HTMLDivElement);
+      expectFormulaReferenceCanvas(container);
     });
     expect(applyRange.value).toBe("A1");
 
@@ -7888,7 +7917,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       expect(dateValue.value).toBe("=B1");
-      expect(container.querySelector('[data-formula-ref-index="0"]')).toBeInstanceOf(HTMLDivElement);
+      expectFormulaReferenceCanvas(container);
     });
     expect(applyRange.value).toBe("A1");
 
@@ -8009,7 +8038,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       expect(threshold.value).toBe("=A1");
-      expect(container.querySelector('[data-formula-ref-index="0"]')).toBeInstanceOf(HTMLDivElement);
+      expectFormulaReferenceCanvas(container);
     });
     expect(applyRange.value).toBe("A1");
 

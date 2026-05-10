@@ -27,6 +27,13 @@ export type OverlayCanvasCommand =
       kind: "strokeRect";
       rect: LayoutRect;
       width: number;
+    }
+  | {
+      color: string;
+      font?: string;
+      kind: "text";
+      rect: LayoutRect;
+      text: string;
     };
 
 export interface OverlayCanvasPaintInput {
@@ -71,8 +78,36 @@ export function paintOverlayCanvasContext(
       continue;
     }
 
+    if (command.kind === "text") {
+      drawText(ctx, command);
+      continue;
+    }
+
     drawLine(ctx, command);
   }
+}
+
+function drawText(
+  ctx: GridCanvasContext2D,
+  command: Extract<OverlayCanvasCommand, { kind: "text" }>,
+) {
+  const previousTextAlign = ctx.textAlign;
+  const previousTextBaseline = ctx.textBaseline;
+  const previousFont = ctx.font;
+
+  ctx.fillStyle = command.color;
+  ctx.font = command.font ?? "600 10px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(
+    command.text,
+    command.rect.left + command.rect.width / 2,
+    command.rect.top + command.rect.height / 2,
+  );
+
+  ctx.font = previousFont;
+  ctx.textAlign = previousTextAlign;
+  ctx.textBaseline = previousTextBaseline;
 }
 
 function drawStrokeRect(

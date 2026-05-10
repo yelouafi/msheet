@@ -1,11 +1,9 @@
 import { memo, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { CellEditor } from "./CellEditor";
-import { ClipboardOverlay } from "./ClipboardOverlay";
 import { FillHandleOverlay } from "./FillHandleOverlay";
 import { FilterHeaderOverlay } from "./FilterHeaderOverlay";
 import { GridContextMenuLayer } from "./GridContextMenuLayer";
 import { GridOverlayCanvas } from "./GridOverlayCanvas";
-import { RefHighlightOverlay } from "./RefHighlightOverlay";
 import { SheetCanvas } from "./SheetCanvas";
 import { TableResizeOverlay } from "./TableResizeOverlay";
 import { TableTotalRowOverlay } from "./TableTotalRowOverlay";
@@ -130,8 +128,6 @@ export const GridSurface = memo(function GridSurface({
         layout={layout}
         renderTransaction={renderTransaction}
       />
-      <ClipboardOverlay layout={layout} renderTransaction={renderTransaction} />
-      <RefHighlightOverlay layout={layout} renderTransaction={renderTransaction} />
       <CellEditor layout={layout} renderTransaction={renderTransaction} />
       <GridContextMenuLayer
         cols={cols}
