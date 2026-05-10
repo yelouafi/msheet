@@ -1,35 +1,28 @@
 import {
+  createSheetOverlayButtonModel,
+  type OverlayPanePlacement,
+} from "@msheet/renderer";
+import {
   getCellLayoutRect,
   type GridLayoutMetrics,
+  type LayoutRect,
 } from "./spreadsheet-ui-layout";
-import {
-  getSheetOverlayRenderGeometry,
-  type GridRenderTransaction,
-} from "./spreadsheet-ui-renderer";
+import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
 import type {
   FilterHeaderModel,
   WorksheetFilterSort,
   WorksheetFilterTarget,
 } from "./spreadsheet-ui-session";
 
-export interface FilterHeaderOverlayColumn {
+export interface FilterHeaderOverlayColumn extends OverlayPanePlacement {
   target: WorksheetFilterTarget;
   targetKey: string;
   col: number;
-  left: number;
-  top: number;
-  width: number;
-  height: number;
+  buttonRect: LayoutRect;
   headerLabel: string;
   filtered: boolean;
   sorted: boolean;
   sort?: WorksheetFilterSort;
-}
-
-export interface FilterHeaderButtonLayout {
-  left: number;
-  size: number;
-  top: number;
 }
 
 export function getFilterHeaderOverlayColumns(
@@ -45,17 +38,20 @@ export function getFilterHeaderOverlayColumns(
       });
       if (!rect || rect.width <= 0 || rect.height <= 0) return [];
 
-      const adjustedRect = getSheetOverlayRenderGeometry(renderTransaction, rect)?.rect;
-      if (!adjustedRect) return [];
+      const size = getFilterHeaderButtonSize(rect.height);
+      const buttonModel = createSheetOverlayButtonModel({
+        anchorRect: rect,
+        buttonHeight: size,
+        buttonWidth: size,
+        renderTransaction,
+      });
+      if (!buttonModel) return [];
 
       return [{
+        ...buttonModel,
         target: filterHeaderModel.target,
         targetKey: getFilterHeaderTargetKey(filterHeaderModel.target),
         col: column.col,
-        left: adjustedRect.left,
-        top: adjustedRect.top,
-        width: rect.width,
-        height: rect.height,
         headerLabel: column.headerLabel,
         filtered: column.filtered,
         sorted: column.sorted,
@@ -71,14 +67,6 @@ export function getFilterHeaderTargetKey(target: WorksheetFilterTarget): string 
     : `table:${target.sheetId}:${target.tableId}`;
 }
 
-export function getFilterHeaderButtonLayout(
-  entry: FilterHeaderOverlayColumn,
-): FilterHeaderButtonLayout {
-  const size = Math.min(18, Math.max(16, entry.height - 8));
-
-  return {
-    size,
-    left: Math.max(entry.left + 2, entry.left + entry.width - size - 4),
-    top: entry.top + Math.max(2, Math.round((entry.height - size) / 2)),
-  };
+function getFilterHeaderButtonSize(cellHeight: number): number {
+  return Math.min(18, Math.max(16, cellHeight - 8));
 }

@@ -6,10 +6,8 @@ import {
   MoveDownIcon,
   MoveUpIcon,
 } from "./icons";
-import {
-  getFilterHeaderButtonLayout,
-  type FilterHeaderOverlayColumn,
-} from "./filter-header-overlay-columns";
+import type { FilterHeaderOverlayColumn } from "./filter-header-overlay-columns";
+import { GridStickyPane, getStickyPanePositionStyle } from "./GridStickyPane";
 
 interface FilterHeaderOverlayButtonsProps {
   activeMenuCol: number | null;
@@ -39,16 +37,20 @@ export const FilterHeaderOverlayButtons = memo(function FilterHeaderOverlayButto
   onToggleMenu,
 }: FilterHeaderOverlayButtonsProps) {
   return (
-    <div
-      data-testid="filter-header-overlay"
-      className="pointer-events-none absolute inset-0 z-[35]"
-    >
+    <>
       {columns.map((entry) => {
-        const { left, size, top } = getFilterHeaderButtonLayout(entry);
         const menuIsActive = activeMenuTargetKey === entry.targetKey && activeMenuCol === entry.col;
         const active = entry.filtered || entry.sorted;
+        const stickyX = entry.stickyX === true;
+        const stickyY = entry.stickyY === true;
+        const placement = {
+          stickyLeftOffset: entry.stickyLeftOffset,
+          stickyTopOffset: entry.stickyTopOffset,
+          stickyX,
+          stickyY,
+        };
 
-        return (
+        const button = (
           <button
             key={`${entry.targetKey}:${entry.col}`}
             type="button"
@@ -66,10 +68,13 @@ export const FilterHeaderOverlayButtons = memo(function FilterHeaderOverlayButto
                 : "border-slate-400 bg-slate-100 text-slate-700 hover:border-slate-500 hover:bg-white hover:text-slate-900"
             }`}
             style={{
-              left: `${left}px`,
-              top: `${top}px`,
-              width: `${size}px`,
-              height: `${size}px`,
+              ...getStickyPanePositionStyle({
+                left: entry.buttonRect.left,
+                placement,
+                top: entry.buttonRect.top,
+              }),
+              width: `${entry.buttonRect.width}px`,
+              height: `${entry.buttonRect.height}px`,
             }}
             onPointerDown={(event) => event.stopPropagation()}
             onMouseDown={(event) => event.stopPropagation()}
@@ -81,7 +86,19 @@ export const FilterHeaderOverlayButtons = memo(function FilterHeaderOverlayButto
             {getFilterHeaderButtonIcon(entry)}
           </button>
         );
+
+        return (
+          <GridStickyPane
+            key={`${entry.targetKey}:${entry.col}`}
+            className="pointer-events-none"
+            stickyX={stickyX}
+            stickyY={stickyY}
+            zIndex={35}
+          >
+            {button}
+          </GridStickyPane>
+        );
       })}
-    </div>
+    </>
   );
 });

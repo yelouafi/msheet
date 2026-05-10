@@ -8,6 +8,7 @@ import {
   createClipboardOverlayCommands,
   createFreezePaneDividerCommands,
   createReferenceHighlightOverlayCommands,
+  createSheetOverlayButtonModel,
   createSheetOverlayDropdownModel,
   type PlacedOverlayCanvasCommand,
 } from "../overlay-commands";
@@ -211,6 +212,41 @@ describe("overlay command builders", () => {
           top: (DEFAULT_ROW_HEIGHT * 3) - 3.5,
           width: 7,
         },
+      },
+    });
+  });
+
+  it("keeps sheet overlay button placement attached to the owning frozen pane", () => {
+    const layout = createLayout();
+    const renderTransaction = createTransaction({
+      freeze: { frozenColumns: 1, frozenRows: 1 },
+      layout,
+      scrollLeft: DEFAULT_COL_WIDTH * 3,
+      scrollTop: DEFAULT_ROW_HEIGHT * 2,
+    });
+
+    const model = createSheetOverlayButtonModel({
+      anchorRect: {
+        height: DEFAULT_ROW_HEIGHT,
+        left: 0,
+        top: 0,
+        width: DEFAULT_COL_WIDTH,
+      },
+      buttonHeight: 18,
+      buttonWidth: 18,
+      renderTransaction,
+    });
+
+    expect(model).toMatchObject({
+      stickyLeftOffset: DEFAULT_COL_WIDTH * 3,
+      stickyTopOffset: DEFAULT_ROW_HEIGHT * 2,
+      stickyX: true,
+      stickyY: true,
+      buttonRect: {
+        height: 18,
+        left: (DEFAULT_COL_WIDTH * 4) - 22,
+        top: (DEFAULT_ROW_HEIGHT * 2) + 3,
+        width: 18,
       },
     });
   });

@@ -86,6 +86,20 @@ export interface BoundsCornerHandleCommandInput extends BoundsCornerHandleModelI
   fillColor: string;
 }
 
+export interface SheetOverlayButtonModelInput {
+  anchorRect: LayoutRect | null;
+  buttonHeight: number;
+  buttonMinTopInset?: number;
+  buttonRightInset?: number;
+  buttonStartInset?: number;
+  buttonWidth: number;
+  renderTransaction: GridRenderTransaction;
+}
+
+export interface SheetOverlayButtonModel extends OverlayPanePlacement {
+  buttonRect: LayoutRect;
+}
+
 export interface SheetOverlayDropdownModelInput {
   anchorRect: LayoutRect | null;
   buttonHeight: number;
@@ -298,6 +312,49 @@ export function createBoundsCornerHandleCommands({
   }
 
   return commands;
+}
+
+export function createSheetOverlayButtonModel({
+  anchorRect,
+  buttonHeight,
+  buttonMinTopInset = 2,
+  buttonRightInset = 4,
+  buttonStartInset = 2,
+  buttonWidth,
+  renderTransaction,
+}: SheetOverlayButtonModelInput): SheetOverlayButtonModel | null {
+  if (
+    !anchorRect
+    || anchorRect.width <= 0
+    || anchorRect.height <= 0
+    || buttonWidth <= 0
+    || buttonHeight <= 0
+  ) {
+    return null;
+  }
+
+  const geometry = getSheetOverlayRenderGeometry(renderTransaction, anchorRect);
+  if (!geometry) return null;
+
+  const normalizedStartInset = Math.max(0, buttonStartInset);
+  const normalizedRightInset = Math.max(0, buttonRightInset);
+  const normalizedTopInset = Math.max(0, buttonMinTopInset);
+
+  return {
+    ...getPanePlacement(geometry),
+    buttonRect: {
+      height: buttonHeight,
+      left: Math.max(
+        geometry.rect.left + normalizedStartInset,
+        geometry.rect.left + geometry.rect.width - buttonWidth - normalizedRightInset,
+      ),
+      top: geometry.rect.top + Math.max(
+        normalizedTopInset,
+        Math.round((geometry.rect.height - buttonHeight) / 2),
+      ),
+      width: buttonWidth,
+    },
+  };
 }
 
 export function createSheetOverlayDropdownModel({
