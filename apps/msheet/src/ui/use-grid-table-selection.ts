@@ -7,11 +7,11 @@ import {
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import type { GridFrameSourceSnapshot } from "./grid-frame-snapshot";
 import {
-  resolveGridTableSelectionCursor,
-  resolveGridTableSelectionPointerDownIntent,
-  shouldResolveGridFullTableSelectionHit,
+  createGridInteractionController,
 } from "./spreadsheet-ui-renderer";
 import type { GridInteractionResolver } from "./use-grid-interaction-resolver";
+
+const gridInteractionController = createGridInteractionController();
 
 interface UseGridTableSelectionOptions {
   interactionResolver: GridInteractionResolver;
@@ -47,7 +47,7 @@ export function useGridTableSelection({
   const onTableSelectionPointerMove = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.buttons !== 0) return;
     const hit = getHit(event.clientX, event.clientY, 1);
-    setTableSelectionCursor(resolveGridTableSelectionCursor(hit));
+    setTableSelectionCursor(gridInteractionController.resolveTableSelectionCursor(hit));
   }, [getHit]);
 
   const onTableSelectionPointerLeave = useCallback(() => {
@@ -61,10 +61,10 @@ export function useGridTableSelection({
     const dataHit = getHit(event.clientX, event.clientY, 1);
     if (!dataHit) return false;
 
-    const fullHit = shouldResolveGridFullTableSelectionHit(dataHit)
+    const fullHit = gridInteractionController.shouldResolveFullTableSelectionHit(dataHit)
       ? getHit(event.clientX, event.clientY, 2)
       : null;
-    const intent = resolveGridTableSelectionPointerDownIntent({
+    const intent = gridInteractionController.resolveTableSelectionPointerDownIntent({
       dataHit,
       detail: event.detail,
       fullHit,

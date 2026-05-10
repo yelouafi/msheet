@@ -64,4 +64,70 @@ describe("grid interaction controller", () => {
       },
     });
   });
+
+  it("resolves non-drag interaction intents from the same facade", () => {
+    const controller = createGridInteractionController();
+    const selection = {
+      activeCell: { row: 0, col: 0 },
+      ranges: [{ start: { row: 0, col: 1 }, end: { row: 9, col: 1 } }],
+    };
+
+    expect(controller.isSelectionWholeColumn(selection, 1, 10)).toBe(true);
+    expect(controller.resolveBodyContextMenuTarget({
+      cols: 5,
+      coord: { row: 3, col: 1 },
+      rows: 10,
+      selection,
+    })).toEqual({
+      coord: { row: 3, col: 1 },
+      kind: "column",
+      selected: true,
+    });
+
+    expect(controller.resolveHeaderCursor({
+      col: 2,
+      kind: "column",
+      resizeCol: 2,
+      resizeWidth: 100,
+    })).toBe("col-resize");
+    expect(controller.resolveHeaderMouseDownIntent({
+      additive: false,
+      hit: {
+        col: 2,
+        kind: "column",
+        resizeCol: null,
+        resizeWidth: 0,
+      },
+      shift: true,
+    })).toEqual({
+      additive: false,
+      col: 2,
+      kind: "select-column",
+      shift: true,
+    });
+
+    expect(controller.resolveBodyOverlayCursor({
+      cursor: "crosshair",
+      fillHandleRect: { height: 7, left: 20, top: 20, width: 7 },
+      frame: {
+        rect: { height: 24, left: 0, top: 0, width: 64 },
+        sides: {
+          bottom: null,
+          left: null,
+          right: null,
+          top: null,
+        },
+      },
+      kind: "fill-handle",
+    })).toBe("crosshair");
+    expect(controller.resolveTableSelectionCursor({
+      bounds: {
+        bottomRight: { row: 3, col: 1 },
+        topLeft: { row: 1, col: 1 },
+      },
+      includeHeaders: false,
+      kind: "column",
+      tableId: "table-1",
+    })).toContain("svg");
+  });
 });

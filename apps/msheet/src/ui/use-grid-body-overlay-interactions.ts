@@ -4,11 +4,12 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
-  resolveGridBodyOverlayCursor,
-  resolveGridBodyOverlayPointerDownIntent,
+  createGridInteractionController,
 } from "./spreadsheet-ui-renderer";
 import type { GridInteractionResolver } from "./use-grid-interaction-resolver";
 import type { SpreadsheetTable } from "./spreadsheet-ui-session";
+
+const gridInteractionController = createGridInteractionController();
 
 interface UseGridBodyOverlayInteractionsOptions {
   interactionResolver: GridInteractionResolver;
@@ -31,7 +32,7 @@ export function useGridBodyOverlayInteractions({
   const onBodyOverlayPointerMove = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.buttons !== 0) return;
     setBodyOverlayCursor(
-      resolveGridBodyOverlayCursor(
+      gridInteractionController.resolveBodyOverlayCursor(
         interactionResolver.getBodyOverlayHit(event.clientX, event.clientY),
       ),
     );
@@ -46,7 +47,7 @@ export function useGridBodyOverlayInteractions({
     if (event.pointerType === "mouse" && event.button !== 0) return false;
 
     const hit = interactionResolver.getBodyOverlayHit(event.clientX, event.clientY);
-    const intent = resolveGridBodyOverlayPointerDownIntent(hit);
+    const intent = gridInteractionController.resolveBodyOverlayPointerDownIntent(hit);
     if (!intent) return false;
 
     event.preventDefault();

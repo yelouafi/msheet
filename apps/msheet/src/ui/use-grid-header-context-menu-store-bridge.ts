@@ -1,13 +1,14 @@
 import { useMemo } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
-  isGridSelectionWholeColumn,
-  isGridSelectionWholeRow,
+  createGridInteractionController,
 } from "./spreadsheet-ui-renderer";
 import {
   selectColumnHeaderInStore,
   selectRowHeaderInStore,
 } from "./use-grid-header-selection-store-bridge";
+
+const gridInteractionController = createGridInteractionController();
 
 export function useGridHeaderContextMenuStoreBridge() {
   return useMemo(
@@ -25,7 +26,7 @@ function prepareColumnHeaderContextMenu(col: number, rows: number): boolean {
     return false;
   }
 
-  if (!isGridSelectionWholeColumn(state.selection, col, rows)) {
+  if (!gridInteractionController.isSelectionWholeColumn(state.selection, col, rows)) {
     return selectColumnHeaderInStore(col, rows, false, false);
   }
 
@@ -39,7 +40,7 @@ function prepareRowHeaderContextMenu(row: number, cols: number): boolean {
     return false;
   }
 
-  if (!isGridSelectionWholeRow(state.selection, row, cols)) {
+  if (!gridInteractionController.isSelectionWholeRow(state.selection, row, cols)) {
     return selectRowHeaderInStore(row, cols, false, false);
   }
 

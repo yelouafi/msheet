@@ -14,6 +14,21 @@ import {
   type GridHeaderSelectionDragControllerInput,
 } from "./header-selection-drag";
 import {
+  isGridSelectionCellSelected,
+  isGridSelectionWholeColumn,
+  isGridSelectionWholeRow,
+  resolveGridBodyContextMenuTarget,
+  resolveGridBodyOverlayCursor,
+  resolveGridBodyOverlayPointerDownIntent,
+  resolveGridHeaderContextMenuIntent,
+  resolveGridHeaderCursor,
+  resolveGridHeaderDoubleClickIntent,
+  resolveGridHeaderMouseDownIntent,
+  resolveGridTableSelectionCursor,
+  resolveGridTableSelectionPointerDownIntent,
+  shouldResolveGridFullTableSelectionHit,
+} from "./grid-interaction-intents";
+import {
   createTableResizeDragController,
   type TableResizeDragController,
   type TableResizeDragControllerInput,
@@ -32,6 +47,19 @@ export interface GridInteractionController {
   createTableResizeDrag: (
     input: TableResizeDragControllerInput,
   ) => TableResizeDragController;
+  isSelectionCellSelected: typeof isGridSelectionCellSelected;
+  isSelectionWholeColumn: typeof isGridSelectionWholeColumn;
+  isSelectionWholeRow: typeof isGridSelectionWholeRow;
+  resolveBodyContextMenuTarget: typeof resolveGridBodyContextMenuTarget;
+  resolveBodyOverlayCursor: typeof resolveGridBodyOverlayCursor;
+  resolveBodyOverlayPointerDownIntent: typeof resolveGridBodyOverlayPointerDownIntent;
+  resolveHeaderContextMenuIntent: typeof resolveGridHeaderContextMenuIntent;
+  resolveHeaderCursor: typeof resolveGridHeaderCursor;
+  resolveHeaderDoubleClickIntent: typeof resolveGridHeaderDoubleClickIntent;
+  resolveHeaderMouseDownIntent: typeof resolveGridHeaderMouseDownIntent;
+  resolveTableSelectionCursor: typeof resolveGridTableSelectionCursor;
+  resolveTableSelectionPointerDownIntent: typeof resolveGridTableSelectionPointerDownIntent;
+  shouldResolveFullTableSelectionHit: typeof shouldResolveGridFullTableSelectionHit;
 }
 
 export function createGridInteractionController(): GridInteractionController {
@@ -40,5 +68,18 @@ export function createGridInteractionController(): GridInteractionController {
     createCellPointerDrag: createGridCellPointerDragController,
     createHeaderSelectionDrag: createGridHeaderSelectionDragController,
     createTableResizeDrag: createTableResizeDragController,
+    isSelectionCellSelected: isGridSelectionCellSelected,
+    isSelectionWholeColumn: isGridSelectionWholeColumn,
+    isSelectionWholeRow: isGridSelectionWholeRow,
+    resolveBodyContextMenuTarget: resolveGridBodyContextMenuTarget,
+    resolveBodyOverlayCursor: resolveGridBodyOverlayCursor,
+    resolveBodyOverlayPointerDownIntent: resolveGridBodyOverlayPointerDownIntent,
+    resolveHeaderContextMenuIntent: resolveGridHeaderContextMenuIntent,
+    resolveHeaderCursor: resolveGridHeaderCursor,
+    resolveHeaderDoubleClickIntent: resolveGridHeaderDoubleClickIntent,
+    resolveHeaderMouseDownIntent: resolveGridHeaderMouseDownIntent,
+    resolveTableSelectionCursor: resolveGridTableSelectionCursor,
+    resolveTableSelectionPointerDownIntent: resolveGridTableSelectionPointerDownIntent,
+    shouldResolveFullTableSelectionHit: shouldResolveGridFullTableSelectionHit,
   };
 }

@@ -2,11 +2,13 @@ import { useCallback, type MouseEvent as ReactMouseEvent, type RefObject } from 
 import type { GridContextMenuState } from "./grid-context-menu-types";
 import type { GridFrameSourceSnapshot } from "./grid-frame-snapshot";
 import {
-  resolveGridBodyContextMenuTarget,
+  createGridInteractionController,
 } from "./spreadsheet-ui-renderer";
 import type { CellCoord } from "./spreadsheet-ui-session";
 import { useGridCellContextMenuStoreBridge } from "./use-grid-cell-context-menu-store-bridge";
 import { useGridCellInteractionStoreBridge } from "./use-grid-cell-interaction-store-bridge";
+
+const gridInteractionController = createGridInteractionController();
 
 type GetCellFromPoint = (
   clientX: number,
@@ -60,7 +62,7 @@ export function useGridBodyInteractions({
     const coord = getCellFromPoint(event.clientX, event.clientY);
     if (!coord) return;
 
-    const target = resolveGridBodyContextMenuTarget({
+    const target = gridInteractionController.resolveBodyContextMenuTarget({
       cols,
       coord,
       rows,

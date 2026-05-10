@@ -8,10 +8,6 @@ import {
 import type { GridContextMenuState } from "./grid-context-menu-types";
 import {
   createGridInteractionController,
-  resolveGridHeaderContextMenuIntent,
-  resolveGridHeaderCursor,
-  resolveGridHeaderDoubleClickIntent,
-  resolveGridHeaderMouseDownIntent,
   type GridHeaderSelectionDragController,
   type GridHeaderSelectionDragIntent,
   type GridHeaderSelectionDragModel,
@@ -150,7 +146,7 @@ export function useGridHeaderInteractions({
     if (!grid) return;
 
     const hit = interactionResolver.getHeaderHit(event.clientX, event.clientY);
-    grid.style.cursor = resolveGridHeaderCursor(hit) ?? "";
+    grid.style.cursor = gridInteractionController.resolveHeaderCursor(hit) ?? "";
   }, [gridRef, interactionResolver]);
 
   const clearResizeCursor = useCallback(() => {
@@ -169,7 +165,7 @@ export function useGridHeaderInteractions({
     event.preventDefault();
     event.stopPropagation();
 
-    const intent = resolveGridHeaderMouseDownIntent({
+    const intent = gridInteractionController.resolveHeaderMouseDownIntent({
       additive: event.metaKey || event.ctrlKey,
       hit,
       shift: event.shiftKey,
@@ -205,7 +201,7 @@ export function useGridHeaderInteractions({
 
   const onRootDoubleClick = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
     const hit = interactionResolver.getHeaderHit(event.clientX, event.clientY);
-    const intent = resolveGridHeaderDoubleClickIntent(hit);
+    const intent = gridInteractionController.resolveHeaderDoubleClickIntent(hit);
     if (!intent) return;
 
     event.preventDefault();
@@ -221,7 +217,7 @@ export function useGridHeaderInteractions({
 
   const onRootContextMenu = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
     const hit = interactionResolver.getHeaderHit(event.clientX, event.clientY);
-    const intent = resolveGridHeaderContextMenuIntent(hit);
+    const intent = gridInteractionController.resolveHeaderContextMenuIntent(hit);
     if (!intent) return;
 
     event.stopPropagation();
