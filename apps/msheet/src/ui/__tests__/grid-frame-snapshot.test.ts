@@ -3,7 +3,8 @@ import {
   buildGridLayoutMetrics,
   type GridWindow,
 } from "../spreadsheet-ui-layout";
-import { buildGridRenderTransaction } from "../spreadsheet-ui-renderer";
+import { gridRenderController } from "../grid-render-controller";
+import type { GridRenderTransaction } from "../spreadsheet-ui-renderer";
 import {
   DEFAULT_COL_WIDTH,
   DEFAULT_ROW_HEIGHT,
@@ -44,7 +45,7 @@ const emptyCellReader: GridFrameCellReader = {
 describe("grid frame snapshot", () => {
   it("assembles pane cells, table regions, and overlay command groups from a source snapshot", () => {
     const layout = createLayout();
-    const renderTransaction = buildGridRenderTransaction({
+    const renderTransaction = gridRenderController.buildRenderTransaction({
       chrome,
       layout,
       viewport: {
@@ -79,7 +80,7 @@ describe("grid frame snapshot", () => {
 
   it("suppresses selection visuals while a cell editor is active", () => {
     const layout = createLayout();
-    const renderTransaction = buildGridRenderTransaction({
+    const renderTransaction = gridRenderController.buildRenderTransaction({
       chrome,
       layout,
       viewport: {
@@ -170,7 +171,7 @@ function createSource(
 }
 
 function getVisibleWindow(
-  renderTransaction: ReturnType<typeof buildGridRenderTransaction>,
+  renderTransaction: GridRenderTransaction,
 ): GridWindow {
   const bodyPane = renderTransaction.cellPanes.find((pane) => pane.id === "body");
   if (!bodyPane) throw new Error("Expected body pane");

@@ -1,8 +1,9 @@
 import { useCallback, useLayoutEffect, useMemo, useState, type RefObject } from "react";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./grid-constants";
 import type { FreezePaneMetrics } from "../freeze-pane-layout";
+import { gridRenderController } from "../grid-render-controller";
 import type { GridLayoutMetrics, GridWindow, LayoutOverscan } from "../spreadsheet-ui-layout";
-import { buildGridRenderTransaction, type GridRenderTransaction } from "../spreadsheet-ui-renderer";
+import type { GridRenderTransaction } from "../spreadsheet-ui-renderer";
 import type { GridViewportState } from "./grid-viewport-state";
 
 export const DEFAULT_GRID_OVERSCAN: LayoutOverscan = {
@@ -87,7 +88,7 @@ export function useGridWindow({
   }, [viewport]);
 
   const renderTransaction = useMemo(
-    () => buildGridRenderTransaction({
+    () => gridRenderController.buildRenderTransaction({
       chrome: {
         columnHeaderHeight: COL_HEADER_HEIGHT,
         rowHeaderWidth: ROW_HEADER_WIDTH,

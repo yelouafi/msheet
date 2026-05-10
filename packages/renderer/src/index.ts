@@ -128,6 +128,10 @@ export {
   type GridInteractionController,
 } from "./grid-interaction-controller";
 export {
+  createGridRenderController,
+  type GridRenderController,
+} from "./grid-render-controller";
+export {
   createGridInteractionFrameModel,
   hitTestGridInteraction,
   resolveGridBodyOverlayHit,

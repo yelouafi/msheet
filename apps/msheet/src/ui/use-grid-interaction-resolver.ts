@@ -6,8 +6,8 @@ import {
   getGridViewportScrollSnapshot,
 } from "./grid-client-point";
 import { gridInteractionController } from "./grid-interaction-controller";
+import { gridRenderController } from "./grid-render-controller";
 import {
-  getSheetPointFromGridPoint,
   type GridInteractionBodyOverlayHit,
   type GridInteractionFrameModel,
   type GridHeaderHit,
@@ -55,7 +55,7 @@ export function useGridSheetPointResolver({
     const grid = gridRef.current;
     if (!grid) return null;
 
-    return getSheetPointFromGridPoint({
+    return gridRenderController.getSheetPointFromGridPoint({
       point: getGridClientPoint(grid, clientX, clientY),
       renderTransaction,
       viewport: getGridViewportScrollSnapshot(grid),

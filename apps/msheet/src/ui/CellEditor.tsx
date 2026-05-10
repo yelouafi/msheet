@@ -3,8 +3,8 @@ import {
   type GridLayoutMetrics,
   type LayoutRect,
 } from "./spreadsheet-ui-layout";
+import { gridRenderController } from "./grid-render-controller";
 import {
-  getSheetOverlayRenderGeometry,
   type GridRenderTransaction,
 } from "./spreadsheet-ui-renderer";
 import {
@@ -248,7 +248,7 @@ function getEditorRenderRect(
   editorWidth: number,
   editorHeight: number,
 ): LayoutRect {
-  return getSheetOverlayRenderGeometry(
+  return gridRenderController.getSheetOverlayRenderGeometry(
     renderTransaction,
     {
       ...anchorRect,
