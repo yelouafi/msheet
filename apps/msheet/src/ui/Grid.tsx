@@ -1,4 +1,3 @@
-import type { MouseEvent as ReactMouseEvent } from "react";
 import { GridColumnHeaders } from "./GridColumnHeaders";
 import { GridRowHeaders } from "./GridRowHeaders";
 import { GridResizeOverlay } from "./GridResizeOverlay";
@@ -20,7 +19,7 @@ export function Grid() {
   return (
     <div {...rootProps}>
       <GridViewportCanvas {...viewportCanvasProps} />
-      <GridCornerHeader onCornerMouseDown={headersProps.onCornerMouseDown} />
+      <GridCornerHeader />
       <GridColumnHeaders {...headersProps} />
 
       {/* Body: row headers + cells */}
@@ -33,11 +32,7 @@ export function Grid() {
   );
 }
 
-function GridCornerHeader({
-  onCornerMouseDown,
-}: {
-  onCornerMouseDown: (event: ReactMouseEvent<HTMLDivElement>) => void;
-}) {
+function GridCornerHeader() {
   return (
     <div
       className="sticky top-0 left-0 z-[60]"
@@ -53,11 +48,10 @@ function GridCornerHeader({
         className="absolute top-0 left-0 z-50 cursor-pointer"
         style={{
           backgroundColor: "rgba(249, 250, 251, 0.001)",
-          pointerEvents: "auto",
+          pointerEvents: "none",
           width: `${ROW_HEADER_WIDTH}px`,
           height: `${COL_HEADER_HEIGHT}px`,
         }}
-        onMouseDown={onCornerMouseDown}
       />
     </div>
   );

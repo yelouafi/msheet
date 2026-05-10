@@ -499,20 +499,98 @@ function getFormulaSignatureOptions() {
   return within(getFormulaSignatureHelp()).getByTestId("formula-signature-options") as HTMLDivElement;
 }
 
-function getColumnResizeHandle(container: HTMLElement, col: number) {
-  return within(container).getByTestId(`column-resize-handle-${col}`) as HTMLDivElement;
+function getColumnHeaderClientX(col: number, edge: "center" | "resize" = "center") {
+  const sheet = useSpreadsheetStore.getState().getActiveSheet();
+  let left = ROW_HEADER_WIDTH;
+  for (let index = 0; index < col; index += 1) {
+    if (sheet.hiddenColumns?.[index]) continue;
+    left += sheet.columnWidths[index] ?? DEFAULT_COL_WIDTH;
+  }
+
+  const width = sheet.hiddenColumns?.[col] ? 0 : (sheet.columnWidths[col] ?? DEFAULT_COL_WIDTH);
+  return edge === "resize" ? left + width : left + (width / 2);
 }
 
-function getRowResizeHandle(container: HTMLElement, row: number) {
-  return within(container).getByTestId(`row-resize-handle-${row}`) as HTMLDivElement;
+function getRowHeaderClientY(row: number, edge: "center" | "resize" = "center") {
+  const sheet = useSpreadsheetStore.getState().getActiveSheet();
+  let top = COL_HEADER_HEIGHT;
+  for (let index = 0; index < row; index += 1) {
+    if (sheet.hiddenRows?.[index]) continue;
+    top += sheet.rowHeights[index] ?? DEFAULT_ROW_HEIGHT;
+  }
+
+  const height = sheet.hiddenRows?.[row] ? 0 : (sheet.rowHeights[row] ?? DEFAULT_ROW_HEIGHT);
+  return edge === "resize" ? top + height : top + (height / 2);
 }
 
-function getColumnHeaderCell(container: HTMLElement, col: number) {
-  return within(container).getByTestId(`column-header-cell-${col}`) as HTMLDivElement;
+function mouseDownColumnHeader(
+  container: HTMLElement,
+  col: number,
+  init: MouseEventInit = {},
+) {
+  fireEvent.mouseDown(getGrid(container), {
+    clientX: getColumnHeaderClientX(col),
+    clientY: COL_HEADER_HEIGHT / 2,
+    button: 0,
+    ...init,
+  });
 }
 
-function getRowHeaderCell(container: HTMLElement, row: number) {
-  return within(container).getByTestId(`row-header-cell-${row}`) as HTMLDivElement;
+function mouseDownRowHeader(
+  container: HTMLElement,
+  row: number,
+  init: MouseEventInit = {},
+) {
+  fireEvent.mouseDown(getGrid(container), {
+    clientX: ROW_HEADER_WIDTH / 2,
+    clientY: getRowHeaderClientY(row),
+    button: 0,
+    ...init,
+  });
+}
+
+function mouseDownColumnResizeHandle(
+  container: HTMLElement,
+  col: number,
+  init: MouseEventInit = {},
+) {
+  fireEvent.mouseDown(getGrid(container), {
+    clientX: getColumnHeaderClientX(col, "resize"),
+    clientY: COL_HEADER_HEIGHT / 2,
+    button: 0,
+    buttons: 1,
+    ...init,
+  });
+}
+
+function mouseDownRowResizeHandle(
+  container: HTMLElement,
+  row: number,
+  init: MouseEventInit = {},
+) {
+  fireEvent.mouseDown(getGrid(container), {
+    clientX: ROW_HEADER_WIDTH / 2,
+    clientY: getRowHeaderClientY(row, "resize"),
+    button: 0,
+    buttons: 1,
+    ...init,
+  });
+}
+
+function doubleClickColumnResizeHandle(container: HTMLElement, col: number) {
+  fireEvent.doubleClick(getGrid(container), {
+    clientX: getColumnHeaderClientX(col, "resize"),
+    clientY: COL_HEADER_HEIGHT / 2,
+    button: 0,
+  });
+}
+
+function doubleClickRowResizeHandle(container: HTMLElement, row: number) {
+  fireEvent.doubleClick(getGrid(container), {
+    clientX: ROW_HEADER_WIDTH / 2,
+    clientY: getRowHeaderClientY(row, "resize"),
+    button: 0,
+  });
 }
 
 function getCurrentCanvasOperations(canvas: HTMLCanvasElement): CanvasOperation[] {
@@ -858,17 +936,17 @@ function rightClickCell(container: HTMLElement, row: number, col: number) {
 }
 
 function rightClickRowHeader(container: HTMLElement, row: number) {
-  fireEvent.contextMenu(getRowHeaderCell(container, row), {
+  fireEvent.contextMenu(getGrid(container), {
     clientX: 12,
-    clientY: COL_HEADER_HEIGHT + (row * DEFAULT_ROW_HEIGHT) + 6,
+    clientY: getRowHeaderClientY(row),
     button: 2,
     buttons: 2,
   });
 }
 
 function rightClickColumnHeader(container: HTMLElement, col: number) {
-  fireEvent.contextMenu(getColumnHeaderCell(container, col), {
-    clientX: ROW_HEADER_WIDTH + (col * DEFAULT_COL_WIDTH) + 10,
+  fireEvent.contextMenu(getGrid(container), {
+    clientX: getColumnHeaderClientX(col),
     clientY: 12,
     button: 2,
     buttons: 2,
@@ -4865,15 +4943,11 @@ describe("Spreadsheet DOM interactions", () => {
 
   it("shows a ghost guide for column resize and commits once on mouseup", () => {
     const { container } = render(<Spreadsheet />);
-    const handle = getColumnResizeHandle(container, 0);
     const startX = ROW_HEADER_WIDTH + DEFAULT_COL_WIDTH;
     const nextX = startX + 40;
 
-    fireEvent.mouseDown(handle, {
+    mouseDownColumnResizeHandle(container, 0, {
       clientX: startX,
-      clientY: COL_HEADER_HEIGHT / 2,
-      button: 0,
-      buttons: 1,
     });
 
     const overlay = within(container).getByTestId("resize-overlay") as HTMLDivElement;
@@ -4903,15 +4977,11 @@ describe("Spreadsheet DOM interactions", () => {
 
   it("shows a ghost guide for row resize and commits once on mouseup", () => {
     const { container } = render(<Spreadsheet />);
-    const handle = getRowResizeHandle(container, 0);
     const startY = COL_HEADER_HEIGHT + DEFAULT_ROW_HEIGHT;
     const nextY = startY + 18;
 
-    fireEvent.mouseDown(handle, {
-      clientX: ROW_HEADER_WIDTH / 2,
+    mouseDownRowResizeHandle(container, 0, {
       clientY: startY,
-      button: 0,
-      buttons: 1,
     });
 
     const overlay = within(container).getByTestId("resize-overlay") as HTMLDivElement;
@@ -4941,15 +5011,11 @@ describe("Spreadsheet DOM interactions", () => {
 
   it("clamps row resize drag to the minimum row height", () => {
     const { container } = render(<Spreadsheet />);
-    const handle = getRowResizeHandle(container, 0);
     const startY = COL_HEADER_HEIGHT + DEFAULT_ROW_HEIGHT;
     const nextY = COL_HEADER_HEIGHT + MIN_ROW_HEIGHT - 4;
 
-    fireEvent.mouseDown(handle, {
-      clientX: ROW_HEADER_WIDTH / 2,
+    mouseDownRowResizeHandle(container, 0, {
       clientY: startY,
-      button: 0,
-      buttons: 1,
     });
 
     fireEvent.mouseMove(document, {
@@ -4980,15 +5046,11 @@ describe("Spreadsheet DOM interactions", () => {
       store.addSelectionRange({ row: 0, col: 3 }, { row: 19, col: 3 });
     });
 
-    const handle = getColumnResizeHandle(container, 3);
     const startX = ROW_HEADER_WIDTH + (DEFAULT_COL_WIDTH * 4);
     const nextX = startX + 20;
 
-    fireEvent.mouseDown(handle, {
+    mouseDownColumnResizeHandle(container, 3, {
       clientX: startX,
-      clientY: COL_HEADER_HEIGHT / 2,
-      button: 0,
-      buttons: 1,
     });
 
     fireEvent.mouseMove(document, {
@@ -5015,15 +5077,11 @@ describe("Spreadsheet DOM interactions", () => {
       useSpreadsheetStore.getState().setSelection({ row: 1, col: 0 }, { row: 3, col: 9 });
     });
 
-    const handle = getRowResizeHandle(container, 3);
     const startY = COL_HEADER_HEIGHT + (DEFAULT_ROW_HEIGHT * 4);
     const nextY = startY + 18;
 
-    fireEvent.mouseDown(handle, {
-      clientX: ROW_HEADER_WIDTH / 2,
+    mouseDownRowResizeHandle(container, 3, {
       clientY: startY,
-      button: 0,
-      buttons: 1,
     });
 
     fireEvent.mouseMove(document, {
@@ -5046,7 +5104,6 @@ describe("Spreadsheet DOM interactions", () => {
 
   it("double-click auto-fits a column to the natural content width", () => {
     const { container } = render(<Spreadsheet />);
-    const handle = getColumnResizeHandle(container, 0);
 
     act(() => {
       const store = useSpreadsheetStore.getState();
@@ -5054,28 +5111,19 @@ describe("Spreadsheet DOM interactions", () => {
       store.setColumnWidth(0, 260);
     });
 
-    fireEvent.doubleClick(handle, {
-      clientX: ROW_HEADER_WIDTH + 260,
-      clientY: COL_HEADER_HEIGHT / 2,
-      button: 0,
-    });
+    doubleClickColumnResizeHandle(container, 0);
 
     expect(useSpreadsheetStore.getState().getActiveSheet().columnWidths[0]).toBe(196);
   });
 
   it("double-click auto-fits a column narrower than the default width", () => {
     const { container } = render(<Spreadsheet />);
-    const handle = getColumnResizeHandle(container, 0);
 
     act(() => {
       useSpreadsheetStore.getState().setCellInput(0, 0, "B");
     });
 
-    fireEvent.doubleClick(handle, {
-      clientX: ROW_HEADER_WIDTH + DEFAULT_COL_WIDTH,
-      clientY: COL_HEADER_HEIGHT / 2,
-      button: 0,
-    });
+    doubleClickColumnResizeHandle(container, 0);
 
     expect(useSpreadsheetStore.getState().getActiveSheet().columnWidths[0]).toBe(30);
   });
@@ -5092,12 +5140,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setColumnWidth(2, 260);
     });
 
-    const handle = getColumnResizeHandle(container, 1);
-    fireEvent.doubleClick(handle, {
-      clientX: ROW_HEADER_WIDTH + DEFAULT_COL_WIDTH + 260,
-      clientY: COL_HEADER_HEIGHT / 2,
-      button: 0,
-    });
+    doubleClickColumnResizeHandle(container, 1);
 
     const sheet = useSpreadsheetStore.getState().getActiveSheet();
     expect(sheet.columnWidths[1]).toBe(116);
@@ -5106,7 +5149,6 @@ describe("Spreadsheet DOM interactions", () => {
 
   it("double-click auto-fits a row to the natural content height", () => {
     const { container } = render(<Spreadsheet />);
-    const handle = getRowResizeHandle(container, 0);
 
     act(() => {
       const store = useSpreadsheetStore.getState();
@@ -5114,11 +5156,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setRowHeight(0, 60);
     });
 
-    fireEvent.doubleClick(handle, {
-      clientX: ROW_HEADER_WIDTH / 2,
-      clientY: COL_HEADER_HEIGHT + 60,
-      button: 0,
-    });
+    doubleClickRowResizeHandle(container, 0);
 
     expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(32);
   });
@@ -5135,12 +5173,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setRowHeight(2, 60);
     });
 
-    const handle = getRowResizeHandle(container, 1);
-    fireEvent.doubleClick(handle, {
-      clientX: ROW_HEADER_WIDTH / 2,
-      clientY: COL_HEADER_HEIGHT + (DEFAULT_ROW_HEIGHT * 2),
-      button: 0,
-    });
+    doubleClickRowResizeHandle(container, 1);
 
     const sheet = useSpreadsheetStore.getState().getActiveSheet();
     expect(sheet.rowHeights[1]).toBe(32);
@@ -5150,11 +5183,7 @@ describe("Spreadsheet DOM interactions", () => {
   it("selects an entire column from the header and shift-extends across columns", () => {
     const { container } = render(<Spreadsheet />);
 
-    fireEvent.mouseDown(getColumnHeaderCell(container, 1), {
-      clientX: ROW_HEADER_WIDTH + DEFAULT_COL_WIDTH + 10,
-      clientY: COL_HEADER_HEIGHT / 2,
-      button: 0,
-    });
+    mouseDownColumnHeader(container, 1);
 
     expect(useSpreadsheetStore.getState().selection.activeCell).toEqual({ row: 0, col: 1 });
     expect(useSpreadsheetStore.getState().selection.ranges[0]).toEqual({
@@ -5162,10 +5191,7 @@ describe("Spreadsheet DOM interactions", () => {
       end: { row: 19, col: 1 },
     });
 
-    fireEvent.mouseDown(getColumnHeaderCell(container, 3), {
-      clientX: ROW_HEADER_WIDTH + (DEFAULT_COL_WIDTH * 3) + 10,
-      clientY: COL_HEADER_HEIGHT / 2,
-      button: 0,
+    mouseDownColumnHeader(container, 3, {
       shiftKey: true,
     });
 
@@ -5179,11 +5205,7 @@ describe("Spreadsheet DOM interactions", () => {
   it("selects an entire row from the header and shift-extends across rows", () => {
     const { container } = render(<Spreadsheet />);
 
-    fireEvent.mouseDown(getRowHeaderCell(container, 2), {
-      clientX: ROW_HEADER_WIDTH / 2,
-      clientY: COL_HEADER_HEIGHT + (DEFAULT_ROW_HEIGHT * 2) + 6,
-      button: 0,
-    });
+    mouseDownRowHeader(container, 2);
 
     expect(useSpreadsheetStore.getState().selection.activeCell).toEqual({ row: 2, col: 0 });
     expect(useSpreadsheetStore.getState().selection.ranges[0]).toEqual({
@@ -5191,10 +5213,7 @@ describe("Spreadsheet DOM interactions", () => {
       end: { row: 2, col: 9 },
     });
 
-    fireEvent.mouseDown(getRowHeaderCell(container, 4), {
-      clientX: ROW_HEADER_WIDTH / 2,
-      clientY: COL_HEADER_HEIGHT + (DEFAULT_ROW_HEIGHT * 4) + 6,
-      button: 0,
+    mouseDownRowHeader(container, 4, {
       shiftKey: true,
     });
 
@@ -5208,11 +5227,7 @@ describe("Spreadsheet DOM interactions", () => {
   it("drags across column headers to select multiple entire columns", () => {
     const { container } = render(<Spreadsheet />);
 
-    fireEvent.mouseDown(getColumnHeaderCell(container, 1), {
-      clientX: ROW_HEADER_WIDTH + DEFAULT_COL_WIDTH + 10,
-      clientY: COL_HEADER_HEIGHT / 2,
-      button: 0,
-    });
+    mouseDownColumnHeader(container, 1);
     fireEvent.mouseMove(document, {
       clientX: ROW_HEADER_WIDTH + (DEFAULT_COL_WIDTH * 3) + 10,
       clientY: COL_HEADER_HEIGHT / 2,
@@ -5230,11 +5245,7 @@ describe("Spreadsheet DOM interactions", () => {
   it("drags across row headers to select multiple entire rows", () => {
     const { container } = render(<Spreadsheet />);
 
-    fireEvent.mouseDown(getRowHeaderCell(container, 2), {
-      clientX: ROW_HEADER_WIDTH / 2,
-      clientY: COL_HEADER_HEIGHT + (DEFAULT_ROW_HEIGHT * 2) + 6,
-      button: 0,
-    });
+    mouseDownRowHeader(container, 2);
     fireEvent.mouseMove(document, {
       clientX: ROW_HEADER_WIDTH / 2,
       clientY: COL_HEADER_HEIGHT + (DEFAULT_ROW_HEIGHT * 4) + 6,
@@ -5252,15 +5263,8 @@ describe("Spreadsheet DOM interactions", () => {
   it("adds entire columns on ctrl-click from the header", () => {
     const { container } = render(<Spreadsheet />);
 
-    fireEvent.mouseDown(getColumnHeaderCell(container, 1), {
-      clientX: ROW_HEADER_WIDTH + DEFAULT_COL_WIDTH + 10,
-      clientY: COL_HEADER_HEIGHT / 2,
-      button: 0,
-    });
-    fireEvent.mouseDown(getColumnHeaderCell(container, 3), {
-      clientX: ROW_HEADER_WIDTH + (DEFAULT_COL_WIDTH * 3) + 10,
-      clientY: COL_HEADER_HEIGHT / 2,
-      button: 0,
+    mouseDownColumnHeader(container, 1);
+    mouseDownColumnHeader(container, 3, {
       ctrlKey: true,
     });
 
@@ -5282,15 +5286,8 @@ describe("Spreadsheet DOM interactions", () => {
   it("adds entire row ranges on ctrl-drag from the header", () => {
     const { container } = render(<Spreadsheet />);
 
-    fireEvent.mouseDown(getRowHeaderCell(container, 1), {
-      clientX: ROW_HEADER_WIDTH / 2,
-      clientY: COL_HEADER_HEIGHT + DEFAULT_ROW_HEIGHT + 6,
-      button: 0,
-    });
-    fireEvent.mouseDown(getRowHeaderCell(container, 3), {
-      clientX: ROW_HEADER_WIDTH / 2,
-      clientY: COL_HEADER_HEIGHT + (DEFAULT_ROW_HEIGHT * 3) + 6,
-      button: 0,
+    mouseDownRowHeader(container, 1);
+    mouseDownRowHeader(container, 3, {
       ctrlKey: true,
     });
     fireEvent.mouseMove(document, {
@@ -5849,13 +5846,17 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
-  it("virtualizes offscreen headers and mounts them after scrolling into view", async () => {
+  it("virtualizes offscreen headers on the canvas after scrolling into view", async () => {
     resetSpreadsheetStore({ persistence: null, rows: 100, cols: 40 });
     const { container } = render(<Spreadsheet />);
     const grid = getGrid(container);
+    const columnCanvas = getColumnHeaderCanvas(container);
+    const rowCanvas = getRowHeaderCanvas(container);
 
-    expect(within(container).queryByTestId("column-resize-handle-20")).toBeNull();
-    expect(within(container).queryByTestId("row-resize-handle-50")).toBeNull();
+    expect(within(container).queryByTestId("column-header-cell-20")).toBeNull();
+    expect(within(container).queryByTestId("row-header-cell-50")).toBeNull();
+    expect(getCurrentCanvasTextOperations(columnCanvas).some((operation) => operation.text === "U")).toBe(false);
+    expect(getCurrentCanvasTextOperations(rowCanvas).some((operation) => operation.text === "51")).toBe(false);
 
     Object.assign(grid, {
       scrollLeft: 1900,
@@ -5864,10 +5865,10 @@ describe("Spreadsheet DOM interactions", () => {
     fireEvent.scroll(grid);
 
     await waitFor(() => {
-      expect(within(container).queryByTestId("column-resize-handle-0")).toBeNull();
-      expect(within(container).queryByTestId("row-resize-handle-0")).toBeNull();
-      expect(within(container).getByTestId("column-resize-handle-20")).toBeInstanceOf(HTMLDivElement);
-      expect(within(container).getByTestId("row-resize-handle-50")).toBeInstanceOf(HTMLDivElement);
+      expect(within(container).queryByTestId("column-header-cell-0")).toBeNull();
+      expect(within(container).queryByTestId("row-header-cell-0")).toBeNull();
+      expect(getCurrentCanvasTextOperations(columnCanvas).some((operation) => operation.text === "U")).toBe(true);
+      expect(getCurrentCanvasTextOperations(rowCanvas).some((operation) => operation.text === "51")).toBe(true);
     });
   });
 

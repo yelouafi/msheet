@@ -143,11 +143,7 @@ export function useGridController() {
     renderTransaction,
   });
   const {
-    onColumnHeaderSelect: handleColumnHeaderSelect,
-    onRowHeaderSelect: handleRowHeaderSelect,
-    onColumnHeaderContextMenu: handleColumnHeaderContextMenu,
-    onRowHeaderContextMenu: handleRowHeaderContextMenu,
-    onCornerHeaderMouseDown: handleCornerHeaderMouseDown,
+    rootHeaderHandlers,
   } = useGridHeaderInteractions({
     gridRef,
     layout,
@@ -155,6 +151,10 @@ export function useGridController() {
     rows,
     cols,
     onOpenContextMenu: openContextMenu,
+    onColumnResizeStart: handleColumnResizeStart,
+    onColumnResizeAutoFit: handleColumnResizeAutoFit,
+    onRowResizeStart: handleRowResizeStart,
+    onRowResizeAutoFit: handleRowResizeAutoFit,
   });
   const {
     onDoubleClick: handleDoubleClick,
@@ -173,6 +173,7 @@ export function useGridController() {
     editingCell,
     gridRef,
     keyboardClipboardHandlers: gridKeyboardClipboardHandlers,
+    mouseHandlers: rootHeaderHandlers,
     onScroll: handleGridScroll,
   });
 
@@ -191,23 +192,10 @@ export function useGridController() {
     headersProps: {
       layout,
       freeze,
-      renderTransaction,
-      viewport,
-      onColumnResizeStart: handleColumnResizeStart,
-      onColumnResizeAutoFit: handleColumnResizeAutoFit,
-      onColumnSelect: handleColumnHeaderSelect,
-      onColumnContextMenu: handleColumnHeaderContextMenu,
-      onCornerMouseDown: handleCornerHeaderMouseDown,
     },
     rowHeadersProps: {
       layout,
       freeze,
-      renderTransaction,
-      viewport,
-      onRowResizeStart: handleRowResizeStart,
-      onRowResizeAutoFit: handleRowResizeAutoFit,
-      onRowSelect: handleRowHeaderSelect,
-      onRowContextMenu: handleRowHeaderContextMenu,
     },
     surfaceProps: {
       cols,

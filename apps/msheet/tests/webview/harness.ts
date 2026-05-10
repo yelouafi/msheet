@@ -3,7 +3,7 @@ import { mkdir } from "node:fs/promises";
 import { createServer } from "node:net";
 import { resolve } from "node:path";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
-import { COL_HEADER_HEIGHT } from "../../src/ui/layout/grid-constants";
+import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "../../src/ui/layout/grid-constants";
 
 export { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT };
 
@@ -553,6 +553,77 @@ export async function rightClickCell(view: Bun.WebView, row: number, col: number
         clientY,
         button: 2,
         buttons: 2,
+      }));
+    })()`);
+}
+
+export async function clickColumnHeader(view: Bun.WebView, col: number): Promise<void> {
+  await dispatchHeaderMouseEvent(view, "column", col, "mousedown", 0);
+}
+
+export async function clickRowHeader(view: Bun.WebView, row: number): Promise<void> {
+  await dispatchHeaderMouseEvent(view, "row", row, "mousedown", 0);
+}
+
+export async function rightClickColumnHeader(view: Bun.WebView, col: number): Promise<void> {
+  await dispatchHeaderMouseEvent(view, "column", col, "contextmenu", 2);
+}
+
+export async function rightClickRowHeader(view: Bun.WebView, row: number): Promise<void> {
+  await dispatchHeaderMouseEvent(view, "row", row, "contextmenu", 2);
+}
+
+async function dispatchHeaderMouseEvent(
+  view: Bun.WebView,
+  axis: "column" | "row",
+  index: number,
+  eventName: "contextmenu" | "mousedown",
+  button: 0 | 2,
+): Promise<void> {
+  await view.evaluate(`(async () => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) {
+        throw new Error("Missing grid root");
+      }
+
+      const { useSpreadsheetStore } = await import("/src/store/spreadsheet-store.ts");
+      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const axis = ${JSON.stringify(axis)};
+      const targetIndex = ${index};
+      let offset = 0;
+      let size = 0;
+
+      if (axis === "column") {
+        for (let col = 0; col < targetIndex; col += 1) {
+          if (!sheet.hiddenColumns?.[col]) {
+            offset += sheet.columnWidths?.[col] ?? ${DEFAULT_COL_WIDTH};
+          }
+        }
+        size = sheet.hiddenColumns?.[targetIndex] ? 0 : (sheet.columnWidths?.[targetIndex] ?? ${DEFAULT_COL_WIDTH});
+      } else {
+        for (let row = 0; row < targetIndex; row += 1) {
+          if (!sheet.hiddenRows?.[row]) {
+            offset += sheet.rowHeights?.[row] ?? ${DEFAULT_ROW_HEIGHT};
+          }
+        }
+        size = sheet.hiddenRows?.[targetIndex] ? 0 : (sheet.rowHeights?.[targetIndex] ?? ${DEFAULT_ROW_HEIGHT});
+      }
+
+      const rect = grid.getBoundingClientRect();
+      const clientX = axis === "column"
+        ? Math.round(rect.left + ${ROW_HEADER_WIDTH} + offset - grid.scrollLeft + (size / 2))
+        : Math.round(rect.left + (${ROW_HEADER_WIDTH} / 2));
+      const clientY = axis === "row"
+        ? Math.round(rect.top + ${COL_HEADER_HEIGHT} + offset - grid.scrollTop + (size / 2))
+        : Math.round(rect.top + (${COL_HEADER_HEIGHT} / 2));
+
+      grid.dispatchEvent(new MouseEvent(${JSON.stringify(eventName)}, {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY,
+        button: ${button},
+        buttons: ${button === 2 ? 2 : 1},
       }));
     })()`);
 }

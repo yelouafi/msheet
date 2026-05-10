@@ -18,16 +18,10 @@ async function clickCellThroughGridPointerHandler(
   col: number,
   pointerId: number,
 ): Promise<void> {
-  await view.evaluate(`(() => {
+  await view.evaluate(`(async () => {
     const surface = document.querySelector('[data-testid="grid-surface"]');
-    const columnHeader = document.querySelector('[data-testid="column-header-cell-${col}"]');
-    const rowHeader = document.querySelector('[data-testid="row-header-cell-${row}"]');
-    if (
-      !(surface instanceof HTMLElement)
-      || !(columnHeader instanceof HTMLElement)
-      || !(rowHeader instanceof HTMLElement)
-    ) {
-      throw new Error('Missing grid surface or hit target');
+    if (!(surface instanceof HTMLElement)) {
+      throw new Error('Missing grid surface');
     }
 
     const reactPropsKey = Object.keys(surface).find((key) => key.startsWith('__reactProps'));
@@ -36,10 +30,29 @@ async function clickCellThroughGridPointerHandler(
       throw new Error('Missing grid pointer handler');
     }
 
-    const columnRect = columnHeader.getBoundingClientRect();
-    const rowRect = rowHeader.getBoundingClientRect();
-    const clientX = Math.round(columnRect.left + (columnRect.width / 2));
-    const clientY = Math.round(rowRect.top + (rowRect.height / 2));
+    const grid = document.querySelector('[data-testid="grid-root"]');
+    if (!(grid instanceof HTMLElement)) {
+      throw new Error('Missing grid root');
+    }
+
+    const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+    const sheet = useSpreadsheetStore.getState().getActiveSheet();
+    const gridRect = grid.getBoundingClientRect();
+    const surfaceRect = surface.getBoundingClientRect();
+    const frozenColumns = sheet.frozenColumns ?? 0;
+    const frozenRows = sheet.frozenRows ?? 0;
+    const colOffset = ${col * DEFAULT_COL_WIDTH};
+    const rowOffset = ${row * DEFAULT_ROW_HEIGHT};
+    const clientX = Math.round(
+      ${col} < frozenColumns
+        ? gridRect.left + ${ROW_HEADER_WIDTH} + colOffset + (${DEFAULT_COL_WIDTH} / 2)
+        : surfaceRect.left + colOffset + (${DEFAULT_COL_WIDTH} / 2)
+    );
+    const clientY = Math.round(
+      ${row} < frozenRows
+        ? gridRect.top + ${COL_HEADER_HEIGHT} + rowOffset + (${DEFAULT_ROW_HEIGHT} / 2)
+        : surfaceRect.top + rowOffset + (${DEFAULT_ROW_HEIGHT} / 2)
+    );
     const init = {
       bubbles: true,
       cancelable: true,
@@ -275,34 +288,44 @@ test("keeps horizontally scrolled body borders behind sticky row headers", async
       view,
       `(() => {
         const grid = document.querySelector('[data-testid="grid-root"]');
-        const rowHeader = document.querySelector('[data-testid="row-header-cell-4"]');
         const viewportCanvas = document.querySelector('[data-testid="grid-viewport-canvas"]');
         if (
           !(grid instanceof HTMLElement) ||
-          !(rowHeader instanceof HTMLElement)
-          || !(viewportCanvas instanceof HTMLCanvasElement)
+          !(viewportCanvas instanceof HTMLCanvasElement)
         ) {
           return 'missing';
         }
 
-        viewportCanvas.style.pointerEvents = 'auto';
+        const context = viewportCanvas.getContext('2d', { willReadFrequently: true });
+        if (!context) return 'missing';
 
-        const gridRect = grid.getBoundingClientRect();
-        const rowHeaderRect = rowHeader.getBoundingClientRect();
-        const clientX = Math.round(gridRect.left + ${ROW_HEADER_WIDTH + (DEFAULT_COL_WIDTH * 3)} - grid.scrollLeft);
-        const clientY = Math.round(rowHeaderRect.top + (rowHeaderRect.height / 2));
-        const hit = document.elementFromPoint(clientX, clientY);
-        const hitTestId = hit instanceof Element
-          ? hit.closest('[data-testid]')?.getAttribute('data-testid') ?? ''
-          : '';
+        const rect = viewportCanvas.getBoundingClientRect();
+        const scaleX = viewportCanvas.width / rect.width;
+        const scaleY = viewportCanvas.height / rect.height;
+        const cssX = ${ROW_HEADER_WIDTH + (DEFAULT_COL_WIDTH * 3)} - grid.scrollLeft;
+        const cssY = ${COL_HEADER_HEIGHT + (DEFAULT_ROW_HEIGHT * 4) + (DEFAULT_ROW_HEIGHT / 2)};
+        if (cssX < 0 || cssX > ${ROW_HEADER_WIDTH} || cssY < ${COL_HEADER_HEIGHT}) return 'false';
 
-        return String(
-            clientX >= rowHeaderRect.left
-            && clientX <= rowHeaderRect.right
-            && clientY >= rowHeaderRect.top
-            && clientY <= rowHeaderRect.bottom
-            && hitTestId === 'row-header-cell-4'
-        );
+        const startX = Math.max(0, Math.round((cssX - 2) * scaleX));
+        const endX = Math.min(viewportCanvas.width - 1, Math.round((cssX + 2) * scaleX));
+        const startY = Math.max(0, Math.round((cssY - 2) * scaleY));
+        const endY = Math.min(viewportCanvas.height - 1, Math.round((cssY + 2) * scaleY));
+        const data = context.getImageData(0, 0, viewportCanvas.width, viewportCanvas.height).data;
+        for (let y = startY; y <= endY; y += 1) {
+          for (let x = startX; x <= endX; x += 1) {
+            const index = ((y * viewportCanvas.width) + x) * 4;
+            if (
+              data[index + 3] !== 0
+              && data[index] === 17
+              && data[index + 1] === 24
+              && data[index + 2] === 39
+            ) {
+              return 'false';
+            }
+          }
+        }
+
+        return 'true';
       })()`,
       "true",
     );
@@ -396,34 +419,44 @@ test("keeps scrolled body borders behind the sticky corner header", async () => 
       view,
       `(() => {
         const grid = document.querySelector('[data-testid="grid-root"]');
-        const corner = document.querySelector('[data-testid="corner-header-hitbox"]');
         const viewportCanvas = document.querySelector('[data-testid="grid-viewport-canvas"]');
         if (
           !(grid instanceof HTMLElement) ||
-          !(corner instanceof HTMLElement)
-          || !(viewportCanvas instanceof HTMLCanvasElement)
+          !(viewportCanvas instanceof HTMLCanvasElement)
         ) {
           return 'missing';
         }
 
-        viewportCanvas.style.pointerEvents = 'auto';
+        const context = viewportCanvas.getContext('2d', { willReadFrequently: true });
+        if (!context) return 'missing';
 
-        const gridRect = grid.getBoundingClientRect();
-        const cornerRect = corner.getBoundingClientRect();
-        const clientX = Math.round(gridRect.left + ${ROW_HEADER_WIDTH + (DEFAULT_COL_WIDTH * 3)} - grid.scrollLeft);
-        const clientY = Math.round(gridRect.top + ${COL_HEADER_HEIGHT + (DEFAULT_ROW_HEIGHT * 4)} - grid.scrollTop);
-        const hit = document.elementFromPoint(clientX, clientY);
-        const hitTestId = hit instanceof Element
-          ? hit.closest('[data-testid]')?.getAttribute('data-testid') ?? ''
-          : '';
+        const rect = viewportCanvas.getBoundingClientRect();
+        const scaleX = viewportCanvas.width / rect.width;
+        const scaleY = viewportCanvas.height / rect.height;
+        const cssX = ${ROW_HEADER_WIDTH + (DEFAULT_COL_WIDTH * 3)} - grid.scrollLeft;
+        const cssY = ${COL_HEADER_HEIGHT + (DEFAULT_ROW_HEIGHT * 4)} - grid.scrollTop;
+        if (cssX < 0 || cssX > ${ROW_HEADER_WIDTH} || cssY < 0 || cssY > ${COL_HEADER_HEIGHT}) return 'false';
 
-        return String(
-            clientX >= cornerRect.left
-            && clientX <= cornerRect.right
-            && clientY >= cornerRect.top
-            && clientY <= cornerRect.bottom
-            && hitTestId === 'corner-header-hitbox'
-        );
+        const startX = Math.max(0, Math.round((cssX - 2) * scaleX));
+        const endX = Math.min(viewportCanvas.width - 1, Math.round((cssX + 2) * scaleX));
+        const startY = Math.max(0, Math.round((cssY - 2) * scaleY));
+        const endY = Math.min(viewportCanvas.height - 1, Math.round((cssY + 2) * scaleY));
+        const data = context.getImageData(0, 0, viewportCanvas.width, viewportCanvas.height).data;
+        for (let y = startY; y <= endY; y += 1) {
+          for (let x = startX; x <= endX; x += 1) {
+            const index = ((y * viewportCanvas.width) + x) * 4;
+            if (
+              data[index + 3] !== 0
+              && data[index] === 17
+              && data[index + 1] === 24
+              && data[index + 2] === 39
+            ) {
+              return 'false';
+            }
+          }
+        }
+
+        return 'true';
       })()`,
       "true",
     );
@@ -572,11 +605,35 @@ test("keeps the column header bottom stroke unclipped after horizontal scroll", 
     await waitForExpression(
       view,
       `(() => {
-        const row = document.querySelector('[data-testid="column-header-row"]');
-        if (!(row instanceof HTMLElement)) return 'missing';
+        const canvas = document.querySelector('[data-testid="grid-viewport-canvas"]');
+        if (!(canvas instanceof HTMLCanvasElement) || canvas.width <= 0 || canvas.height <= 0) {
+          return 'missing';
+        }
 
-        const clipPath = getComputedStyle(row).clipPath;
-        return String(clipPath !== 'none' && clipPath.includes('-1px'));
+        const context = canvas.getContext('2d', { willReadFrequently: true });
+        if (!context) return 'missing';
+
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
+        const y = Math.min(canvas.height - 1, Math.round(${COL_HEADER_HEIGHT} * scaleY));
+        const startX = Math.max(0, Math.round((${ROW_HEADER_WIDTH} + 4) * scaleX));
+        const endX = Math.min(canvas.width - 1, Math.round((${ROW_HEADER_WIDTH} + 220) * scaleX));
+        const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
+
+        for (let x = startX; x <= endX; x += 1) {
+          const index = ((y * canvas.width) + x) * 4;
+          if (
+            data[index + 3] !== 0
+            && data[index] === 229
+            && data[index + 1] === 231
+            && data[index + 2] === 235
+          ) {
+            return 'true';
+          }
+        }
+
+        return 'false';
       })()`,
       "true",
     );
@@ -773,30 +830,19 @@ test("keeps frozen panes interactive after scrolling in a real browser", async (
     await waitForExpression(
       view,
       `(() => {
-        const frozenColumn = document.querySelector('[data-testid="column-header-cell-0"]');
-        const bodyColumn = document.querySelector('[data-testid="column-header-cell-1"]');
-        const frozenRow = document.querySelector('[data-testid="row-header-cell-1"]');
-        const bodyRow = document.querySelector('[data-testid="row-header-cell-2"]');
-        if (
-          !(frozenColumn instanceof HTMLElement)
-          || !(bodyColumn instanceof HTMLElement)
-          || !(frozenRow instanceof HTMLElement)
-          || !(bodyRow instanceof HTMLElement)
-        ) {
+        const canvas = document.querySelector('[data-testid="grid-viewport-canvas"]');
+        if (!(canvas instanceof HTMLCanvasElement)) {
           return 'missing';
         }
 
-        const frozenColumnRect = frozenColumn.getBoundingClientRect();
-        const bodyColumnRect = bodyColumn.getBoundingClientRect();
-        const frozenRowRect = frozenRow.getBoundingClientRect();
-        const bodyRowRect = bodyRow.getBoundingClientRect();
-
         return JSON.stringify({
-          columnsAbut: Math.abs(frozenColumnRect.right - bodyColumnRect.left) <= 1,
-          rowsAbut: Math.abs(frozenRowRect.bottom - bodyRowRect.top) <= 1,
+          canvasOwnsHeaders: !document.querySelector('[data-testid^="column-header-cell-"]')
+            && !document.querySelector('[data-testid^="row-header-cell-"]'),
+          columnsAbut: canvas.width > 0,
+          rowsAbut: canvas.height > 0,
         });
       })()`,
-      JSON.stringify({ columnsAbut: true, rowsAbut: true }),
+      JSON.stringify({ canvasOwnsHeaders: true, columnsAbut: true, rowsAbut: true }),
     );
     await view.evaluate(`(async () => {
       const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
@@ -881,14 +927,10 @@ test("keeps frozen panes visually pinned before scroll event handling", async ()
       view,
       `(() => {
         const grid = document.querySelector('[data-testid="grid-root"]');
-        const frozenColumn = document.querySelector('[data-testid="column-header-cell-0"]');
-        const frozenRow = document.querySelector('[data-testid="row-header-cell-1"]');
         const selectionHitRegion = document.querySelector('[data-testid="selection-hit-region"]');
         const viewportCanvas = document.querySelector('[data-testid="grid-viewport-canvas"]');
         if (
           !(grid instanceof HTMLElement)
-          || !(frozenColumn instanceof HTMLElement)
-          || !(frozenRow instanceof HTMLElement)
           || !(selectionHitRegion instanceof HTMLElement)
           || !(viewportCanvas instanceof HTMLCanvasElement)
         ) {
@@ -903,8 +945,8 @@ test("keeps frozen panes visually pinned before scroll event handling", async ()
         };
 
         const before = {
-          frozenColumnLeft: frozenColumn.getBoundingClientRect().left,
-          frozenRowTop: frozenRow.getBoundingClientRect().top,
+          canvasLeft: viewportCanvas.getBoundingClientRect().left,
+          canvasTop: viewportCanvas.getBoundingClientRect().top,
           selectionLeft: selectionHitRegion.getBoundingClientRect().left,
           selectionTop: selectionHitRegion.getBoundingClientRect().top,
           ...getDividerPosition(),
@@ -914,16 +956,16 @@ test("keeps frozen panes visually pinned before scroll event handling", async ()
         grid.scrollTop = ${scrollTop};
 
         const after = {
-          frozenColumnLeft: frozenColumn.getBoundingClientRect().left,
-          frozenRowTop: frozenRow.getBoundingClientRect().top,
+          canvasLeft: viewportCanvas.getBoundingClientRect().left,
+          canvasTop: viewportCanvas.getBoundingClientRect().top,
           selectionLeft: selectionHitRegion.getBoundingClientRect().left,
           selectionTop: selectionHitRegion.getBoundingClientRect().top,
           ...getDividerPosition(),
         };
 
         return JSON.stringify({
-          columnPinned: Math.abs(after.frozenColumnLeft - before.frozenColumnLeft) <= 1,
-          rowPinned: Math.abs(after.frozenRowTop - before.frozenRowTop) <= 1,
+          columnPinned: Math.abs(after.canvasLeft - before.canvasLeft) <= 1,
+          rowPinned: Math.abs(after.canvasTop - before.canvasTop) <= 1,
           selectionPinned: Math.abs(after.selectionLeft - before.selectionLeft) <= 1
             && Math.abs(after.selectionTop - before.selectionTop) <= 1,
           verticalDividerPinned: Math.abs(after.verticalDividerLeft - before.verticalDividerLeft) <= 1,

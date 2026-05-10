@@ -1,12 +1,15 @@
 import { test } from "bun:test";
 import {
   captureFailure,
+  clickColumnHeader,
+  clickRowHeader,
   ensureWebviewTmpDir,
   hoverElement,
   origin,
   rightClickActiveSelection,
   rightClickCell,
-  rightClickSelector,
+  rightClickColumnHeader,
+  rightClickRowHeader,
   selectCellFromNameBox,
   waitForExpression,
 } from "./harness";
@@ -152,7 +155,7 @@ test("shows row and column scoped menus when right-clicking inside selected axes
     await selectCellFromNameBox(view, "A1");
     await view.click('button[aria-label="Copy"]');
 
-    await view.click('[data-testid="column-header-cell-1"]');
+    await clickColumnHeader(view, 1);
     await rightClickCell(view, 5, 1);
     await waitForExpression(
       view,
@@ -177,7 +180,7 @@ test("shows row and column scoped menus when right-clicking inside selected axes
       "true",
     );
 
-    await view.click('[data-testid="row-header-cell-4"]');
+    await clickRowHeader(view, 4);
     await rightClickCell(view, 4, 3);
     await waitForExpression(
       view,
@@ -222,7 +225,7 @@ test("shows row and column scoped menus when right-clicking inside selected axes
     );
 
     await view.click('[data-testid="grid-context-menu-hide-rows"]');
-    await rightClickSelector(view, '[data-testid="row-header-cell-5"]');
+    await rightClickRowHeader(view, 5);
     await waitForExpression(
       view,
       `(() => {
@@ -240,9 +243,9 @@ test("shows row and column scoped menus when right-clicking inside selected axes
     );
 
     await view.click('[data-testid="grid-context-menu-show-hidden-rows"]');
-    await rightClickSelector(view, '[data-testid="column-header-cell-1"]');
+    await rightClickColumnHeader(view, 1);
     await view.click('[data-testid="grid-context-menu-hide-columns"]');
-    await rightClickSelector(view, '[data-testid="column-header-cell-2"]');
+    await rightClickColumnHeader(view, 2);
     await waitForExpression(
       view,
       `(() => {
