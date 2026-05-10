@@ -649,10 +649,7 @@ test("clips scrolled body borders at frozen pane boundaries", async () => {
     await waitForExpression(view, "document.title", "msheet");
     await waitForExpression(
       view,
-      `String(
-        !!document.querySelector('[data-testid="freeze-pane-vertical-divider"]')
-        && !!document.querySelector('[data-testid="freeze-pane-horizontal-divider"]')
-      )`,
+      `String(!!document.querySelector('[data-testid="freeze-pane-divider-canvas"]'))`,
       "true",
     );
     await view.evaluate(`(async () => {
@@ -688,12 +685,10 @@ test("clips scrolled body borders at frozen pane boundaries", async () => {
     await waitForExpression(
       view,
       `(() => {
-        const verticalDivider = document.querySelector('[data-testid="freeze-pane-vertical-divider"]');
-        const horizontalDivider = document.querySelector('[data-testid="freeze-pane-horizontal-divider"]');
+        const freezeDividerCanvas = document.querySelector('[data-testid="freeze-pane-divider-canvas"]');
         const borderCanvases = Array.from(document.querySelectorAll('[data-testid="border-overlay-canvas"]'));
         if (
-          !(verticalDivider instanceof HTMLElement)
-          || !(horizontalDivider instanceof HTMLElement)
+          !(freezeDividerCanvas instanceof HTMLCanvasElement)
           || borderCanvases.some((canvas) => !(canvas instanceof HTMLCanvasElement))
         ) {
           return 'missing';
@@ -719,12 +714,13 @@ test("clips scrolled body borders at frozen pane boundaries", async () => {
           return 'missing';
         }
 
-        const verticalDividerRect = verticalDivider.getBoundingClientRect();
-        const horizontalDividerRect = horizontalDivider.getBoundingClientRect();
+        const dividerRect = freezeDividerCanvas.getBoundingClientRect();
+        const verticalDividerLeft = dividerRect.left + ${2 * DEFAULT_COL_WIDTH - 1};
+        const horizontalDividerTop = dividerRect.top + ${3 * DEFAULT_ROW_HEIGHT - 1};
 
         return JSON.stringify({
-          horizontalClipped: paintedRects.every((rect) => rect.left >= verticalDividerRect.left - 1),
-          verticalClipped: paintedRects.every((rect) => rect.top >= horizontalDividerRect.top - 1),
+          horizontalClipped: paintedRects.every((rect) => rect.left >= verticalDividerLeft - 1),
+          verticalClipped: paintedRects.every((rect) => rect.top >= horizontalDividerTop - 1),
         });
       })()`,
       JSON.stringify({ horizontalClipped: true, verticalClipped: true }),
@@ -781,10 +777,7 @@ test("keeps frozen panes interactive after scrolling in a real browser", async (
     );
     await waitForExpression(
       view,
-      `String(
-        !!document.querySelector('[data-testid="freeze-pane-vertical-divider"]')
-        && !!document.querySelector('[data-testid="freeze-pane-horizontal-divider"]')
-      )`,
+      `String(!!document.querySelector('[data-testid="freeze-pane-divider-canvas"]'))`,
       "true",
     );
     await waitForExpression(
@@ -887,10 +880,7 @@ test("keeps frozen panes visually pinned before scroll event handling", async ()
     })()`);
     await waitForExpression(
       view,
-      `String(
-        !!document.querySelector('[data-testid="freeze-pane-vertical-divider"]')
-        && !!document.querySelector('[data-testid="freeze-pane-horizontal-divider"]')
-      )`,
+      `String(!!document.querySelector('[data-testid="freeze-pane-divider-canvas"]'))`,
       "true",
     );
     await waitForGridLayoutReady(view);
@@ -904,26 +894,30 @@ test("keeps frozen panes visually pinned before scroll event handling", async ()
         const frozenColumn = document.querySelector('[data-testid="column-header-cell-0"]');
         const frozenRow = document.querySelector('[data-testid="row-header-cell-1"]');
         const selectionHitRegion = document.querySelector('[data-testid="selection-hit-region"]');
-        const verticalDivider = document.querySelector('[data-testid="freeze-pane-vertical-divider"]');
-        const horizontalDivider = document.querySelector('[data-testid="freeze-pane-horizontal-divider"]');
+        const freezeDividerCanvas = document.querySelector('[data-testid="freeze-pane-divider-canvas"]');
         if (
           !(grid instanceof HTMLElement)
           || !(frozenColumn instanceof HTMLElement)
           || !(frozenRow instanceof HTMLElement)
           || !(selectionHitRegion instanceof HTMLElement)
-          || !(verticalDivider instanceof HTMLElement)
-          || !(horizontalDivider instanceof HTMLElement)
+          || !(freezeDividerCanvas instanceof HTMLCanvasElement)
         ) {
           return 'missing';
         }
+        const getDividerPosition = () => {
+          const rect = freezeDividerCanvas.getBoundingClientRect();
+          return {
+            verticalDividerLeft: rect.left + ${DEFAULT_COL_WIDTH - 1},
+            horizontalDividerTop: rect.top + ${(2 * DEFAULT_ROW_HEIGHT) - 1},
+          };
+        };
 
         const before = {
           frozenColumnLeft: frozenColumn.getBoundingClientRect().left,
           frozenRowTop: frozenRow.getBoundingClientRect().top,
           selectionLeft: selectionHitRegion.getBoundingClientRect().left,
           selectionTop: selectionHitRegion.getBoundingClientRect().top,
-          verticalDividerLeft: verticalDivider.getBoundingClientRect().left,
-          horizontalDividerTop: horizontalDivider.getBoundingClientRect().top,
+          ...getDividerPosition(),
         };
 
         grid.scrollLeft = ${scrollLeft};
@@ -934,8 +928,7 @@ test("keeps frozen panes visually pinned before scroll event handling", async ()
           frozenRowTop: frozenRow.getBoundingClientRect().top,
           selectionLeft: selectionHitRegion.getBoundingClientRect().left,
           selectionTop: selectionHitRegion.getBoundingClientRect().top,
-          verticalDividerLeft: verticalDivider.getBoundingClientRect().left,
-          horizontalDividerTop: horizontalDivider.getBoundingClientRect().top,
+          ...getDividerPosition(),
         };
 
         return JSON.stringify({
@@ -1026,13 +1019,11 @@ test("keeps frozen border overlays visually pinned before scroll event handling"
       view,
       `(() => {
         const grid = document.querySelector('[data-testid="grid-root"]');
-        const verticalDivider = document.querySelector('[data-testid="freeze-pane-vertical-divider"]');
-        const horizontalDivider = document.querySelector('[data-testid="freeze-pane-horizontal-divider"]');
+        const freezeDividerCanvas = document.querySelector('[data-testid="freeze-pane-divider-canvas"]');
         const borderCanvases = Array.from(document.querySelectorAll('[data-testid="border-overlay-canvas"]'));
         if (
           !(grid instanceof HTMLElement)
-          || !(verticalDivider instanceof HTMLElement)
-          || !(horizontalDivider instanceof HTMLElement)
+          || !(freezeDividerCanvas instanceof HTMLCanvasElement)
           || borderCanvases.some((canvas) => !(canvas instanceof HTMLCanvasElement))
         ) {
           return 'missing';
@@ -1051,12 +1042,13 @@ test("keeps frozen border overlays visually pinned before scroll event handling"
           return false;
         };
         const getPinnedBorderCanvasRect = () => {
-          const verticalDividerRect = verticalDivider.getBoundingClientRect();
-          const horizontalDividerRect = horizontalDivider.getBoundingClientRect();
+          const dividerRect = freezeDividerCanvas.getBoundingClientRect();
+          const verticalDividerLeft = dividerRect.left + ${2 * DEFAULT_COL_WIDTH - 1};
+          const horizontalDividerTop = dividerRect.top + ${(2 * DEFAULT_ROW_HEIGHT) - 1};
           const canvas = borderCanvases.find((candidate) => {
             if (!(candidate instanceof HTMLCanvasElement) || !hasPaint(candidate)) return false;
             const rect = candidate.getBoundingClientRect();
-            return rect.left < verticalDividerRect.left && rect.top < horizontalDividerRect.top;
+            return rect.left < verticalDividerLeft && rect.top < horizontalDividerTop;
           });
           return canvas instanceof HTMLCanvasElement ? canvas.getBoundingClientRect() : null;
         };

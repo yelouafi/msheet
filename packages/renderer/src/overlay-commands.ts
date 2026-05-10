@@ -70,6 +70,7 @@ export interface BoundsFrameCommandInput {
 }
 
 const CLIPBOARD_BORDER_WIDTH = 2;
+const FREEZE_PANE_DIVIDER_COLOR = "rgba(148, 163, 184, 0.7)";
 const REF_HIGHLIGHT_WIDTH = 2;
 
 export function createClipboardOverlayCommands({
@@ -201,6 +202,41 @@ export function createBoundsFrameCommands({
       },
     };
   });
+}
+
+export function createFreezePaneDividerCommands(
+  renderTransaction: GridRenderTransaction,
+): OverlayCanvasCommand[] {
+  const { freeze, sheetSurfaceRect } = renderTransaction;
+  const commands: OverlayCanvasCommand[] = [];
+
+  if (freeze.width > 0) {
+    commands.push({
+      color: FREEZE_PANE_DIVIDER_COLOR,
+      kind: "fillRect",
+      rect: {
+        left: freeze.width - 1,
+        top: 0,
+        width: 1,
+        height: sheetSurfaceRect.height,
+      },
+    });
+  }
+
+  if (freeze.height > 0) {
+    commands.push({
+      color: FREEZE_PANE_DIVIDER_COLOR,
+      kind: "fillRect",
+      rect: {
+        left: 0,
+        top: freeze.height - 1,
+        width: sheetSurfaceRect.width,
+        height: 1,
+      },
+    });
+  }
+
+  return commands;
 }
 
 function getPanePlacement(geometry: SheetOverlayRenderGeometry): OverlayPanePlacement {

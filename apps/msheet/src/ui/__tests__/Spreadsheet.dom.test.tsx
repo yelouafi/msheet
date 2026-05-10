@@ -883,8 +883,7 @@ describe("Spreadsheet DOM interactions", () => {
       frozenRows: 2,
       frozenColumns: 1,
     });
-    expect(within(container).getByTestId("freeze-pane-vertical-divider")).toBeTruthy();
-    expect(within(container).getByTestId("freeze-pane-horizontal-divider")).toBeTruthy();
+    expect(getOverlayCanvasFillRects(container, "freeze-pane-divider-canvas")).toHaveLength(2);
 
     await user.click(within(container).getByRole("button", { name: "Freeze panes" }));
     await user.click(within(container).getByRole("menuitemradio", { name: "Unfreeze panes" }));
@@ -893,8 +892,7 @@ describe("Spreadsheet DOM interactions", () => {
       frozenRows: 0,
       frozenColumns: 0,
     });
-    expect(within(container).queryByTestId("freeze-pane-vertical-divider")).toBeNull();
-    expect(within(container).queryByTestId("freeze-pane-horizontal-divider")).toBeNull();
+    expect(within(container).queryByTestId("freeze-pane-divider-canvas")).toBeNull();
   });
 
   it("keeps the in-cell editor focused after clicking a formula reference", async () => {

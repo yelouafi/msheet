@@ -5,6 +5,7 @@ import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import {
   createBoundsFrameCommands,
   createClipboardOverlayCommands,
+  createFreezePaneDividerCommands,
   createReferenceHighlightOverlayCommands,
   type PlacedOverlayCanvasCommand,
 } from "../overlay-commands";
@@ -159,6 +160,37 @@ describe("overlay command builders", () => {
         width: 2,
       },
     });
+  });
+
+  it("creates freeze-pane divider commands in sheet-surface coordinates", () => {
+    const layout = createLayout();
+    const renderTransaction = createTransaction({
+      freeze: { frozenColumns: 1, frozenRows: 2 },
+      layout,
+    });
+
+    expect(createFreezePaneDividerCommands(renderTransaction)).toEqual([
+      {
+        color: "rgba(148, 163, 184, 0.7)",
+        kind: "fillRect",
+        rect: {
+          height: 176,
+          left: DEFAULT_COL_WIDTH - 1,
+          top: 0,
+          width: 1,
+        },
+      },
+      {
+        color: "rgba(148, 163, 184, 0.7)",
+        kind: "fillRect",
+        rect: {
+          height: 1,
+          left: 0,
+          top: (DEFAULT_ROW_HEIGHT * 2) - 1,
+          width: 350,
+        },
+      },
+    ]);
   });
 });
 

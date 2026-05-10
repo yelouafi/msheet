@@ -18,7 +18,6 @@ import type {
   SpreadsheetTable,
 } from "./spreadsheet-ui-session";
 import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
-import { GridStickyPane } from "./GridStickyPane";
 
 interface GridSurfaceProps {
   cols: number;
@@ -97,7 +96,6 @@ export const GridSurface = memo(function GridSurface({
         viewport={viewport}
         fontVersion={fontVersion}
       />
-      <FreezePaneDivider renderTransaction={renderTransaction} />
       <FilterHeaderOverlay
         layout={layout}
         renderTransaction={renderTransaction}
@@ -138,58 +136,3 @@ export const GridSurface = memo(function GridSurface({
     </div>
   );
 });
-
-function FreezePaneDivider({
-  renderTransaction,
-}: {
-  renderTransaction: GridRenderTransaction;
-}) {
-  const dividers = [];
-  const { freeze, sheetSurfaceRect } = renderTransaction;
-
-  if (freeze.width > 0) {
-    dividers.push(
-      <GridStickyPane
-        key="vertical"
-        className="pointer-events-none"
-        stickyX
-        stickyY
-        zIndex={4}
-      >
-        <div
-          data-testid="freeze-pane-vertical-divider"
-          className="absolute top-0 pointer-events-none bg-slate-400/70"
-          style={{
-            left: `${freeze.width - 1}px`,
-            width: "1px",
-            height: `${sheetSurfaceRect.height}px`,
-          }}
-        />
-      </GridStickyPane>,
-    );
-  }
-
-  if (freeze.height > 0) {
-    dividers.push(
-      <GridStickyPane
-        key="horizontal"
-        className="pointer-events-none"
-        stickyX
-        stickyY
-        zIndex={4}
-      >
-        <div
-          data-testid="freeze-pane-horizontal-divider"
-          className="absolute left-0 pointer-events-none bg-slate-400/70"
-          style={{
-            top: `${freeze.height - 1}px`,
-            width: `${sheetSurfaceRect.width}px`,
-            height: "1px",
-          }}
-        />
-      </GridStickyPane>,
-    );
-  }
-
-  return dividers.length > 0 ? <>{dividers}</> : null;
-}

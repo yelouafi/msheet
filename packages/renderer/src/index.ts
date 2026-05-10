@@ -36,6 +36,7 @@ export {
 export {
   createBoundsFrameCommands,
   createClipboardOverlayCommands,
+  createFreezePaneDividerCommands,
   createReferenceHighlightOverlayCommands,
   type BoundsFrameCommandInput,
   type ClipboardOverlayCommandInput,

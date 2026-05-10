@@ -2,6 +2,7 @@ import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import {
   createBoundsFrameCommands,
   createClipboardOverlayCommands,
+  createFreezePaneDividerCommands,
   createReferenceHighlightOverlayCommands,
   createSelectionOverlayCommands,
   paintOverlayCanvas,
@@ -72,6 +73,10 @@ export const GridOverlayCanvas = memo(function GridOverlayCanvas({
     () => renderTransaction.cellPanes.map((pane) => getOverlayPane(pane, viewport)),
     [renderTransaction, viewport.scrollLeft, viewport.scrollTop],
   );
+  const freezeDividerCommands = useMemo(
+    () => createFreezePaneDividerCommands(renderTransaction),
+    [renderTransaction],
+  );
   const referenceCommands = useMemo(
     () => createReferenceHighlightOverlayCommands({
       ...refHighlightModel,
@@ -114,6 +119,14 @@ export const GridOverlayCanvas = memo(function GridOverlayCanvas({
 
   return (
     <>
+      {freezeDividerCommands.length > 0 ? (
+        <OverlayCanvasPane
+          pane={getFreezeDividerPane(renderTransaction)}
+          commands={freezeDividerCommands}
+          testId="freeze-pane-divider-canvas"
+          zIndex={4}
+        />
+      ) : null}
       {panes.map((pane) => (
         <OverlayCanvasPane
           key={`refs:${pane.key}`}
@@ -237,6 +250,20 @@ function toPaneCommands(
       rect: getPaneLocalRect(command.command.rect, command, pane),
     } as OverlayCanvasCommand;
   });
+}
+
+function getFreezeDividerPane(renderTransaction: GridRenderTransaction): OverlayPaneConfig {
+  return {
+    key: "freeze-divider",
+    height: renderTransaction.sheetSurfaceRect.height,
+    screenLeft: 0,
+    screenTop: 0,
+    scrollLeft: 0,
+    scrollTop: 0,
+    stickyX: true,
+    stickyY: true,
+    width: renderTransaction.sheetSurfaceRect.width,
+  };
 }
 
 function getOverlayPane(
