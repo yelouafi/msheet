@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { buildGridLayoutMetrics } from "@msheet/grid-layout";
+import { createGridInteractionFrameModel } from "../grid-interaction-hit-testing";
 import {
   createGridInteractionController,
 } from "../grid-interaction-controller";
+import { buildGridRenderTransaction } from "../transaction";
 
 describe("grid interaction controller", () => {
   it("creates drag lifecycle controllers from one renderer facade", () => {
@@ -129,5 +131,61 @@ describe("grid interaction controller", () => {
       kind: "column",
       tableId: "table-1",
     })).toContain("svg");
+  });
+
+  it("resolves frame hit tests from the same facade", () => {
+    const controller = createGridInteractionController();
+    const layout = buildGridLayoutMetrics({
+      cols: 5,
+      defaultColumnWidth: 100,
+      defaultRowHeight: 24,
+      rows: 5,
+    });
+    const chrome = {
+      columnHeaderHeight: 24,
+      rowHeaderWidth: 50,
+    };
+    const renderTransaction = buildGridRenderTransaction({
+      chrome,
+      layout,
+      viewport: {
+        height: 160,
+        scrollLeft: 0,
+        scrollTop: 0,
+        width: 320,
+      },
+    });
+    const frameModel = createGridInteractionFrameModel({
+      fillModel: {
+        editingCell: null,
+        selection: {
+          activeCell: { row: 0, col: 0 },
+          ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+        },
+      },
+      layout,
+      renderTransaction,
+      tableModel: {
+        activeCell: { row: 0, col: 0 },
+        activeSheetId: "sheet-1",
+        editingCell: null,
+        tables: [],
+      },
+    });
+
+    expect(controller.resolveFrameCellHit({
+      frameModel,
+      point: {
+        x: chrome.rowHeaderWidth + 100 + 10,
+        y: chrome.columnHeaderHeight + 10,
+      },
+    })).toEqual({ row: 0, col: 1 });
+    expect(controller.resolveFrameColumnHeaderAtPoint({
+      frameModel,
+      point: {
+        x: chrome.rowHeaderWidth + 100 + 10,
+        y: 0,
+      },
+    })).toBe(1);
   });
 });

@@ -7,16 +7,14 @@ import {
 } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
-  createGridInteractionController,
   type TableResizeDragController,
   type TableResizeDragModel,
   type TableResizePreview,
 } from "./spreadsheet-ui-renderer";
+import { gridInteractionController } from "./grid-interaction-controller";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type { GridSheetPointResolver } from "./use-grid-interaction-resolver";
 import type { SpreadsheetTable } from "./spreadsheet-ui-session";
-
-const gridInteractionController = createGridInteractionController();
 
 interface UseTableResizeDragOptions {
   getSheetPointFromPoint: GridSheetPointResolver;

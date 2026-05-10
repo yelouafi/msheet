@@ -5,14 +5,9 @@ import {
   getGridClientY,
   getGridViewportScrollSnapshot,
 } from "./grid-client-point";
+import { gridInteractionController } from "./grid-interaction-controller";
 import {
   getSheetPointFromGridPoint,
-  resolveGridInteractionFrameBodyOverlayHit,
-  resolveGridInteractionFrameCellHit,
-  resolveGridInteractionFrameColumnHeaderAtPoint,
-  resolveGridInteractionFrameHeaderHit,
-  resolveGridInteractionFrameRowHeaderAtPoint,
-  resolveGridInteractionFrameTableSelectionHit,
   type GridInteractionBodyOverlayHit,
   type GridInteractionFrameModel,
   type GridHeaderHit,
@@ -87,7 +82,7 @@ export function useGridInteractionResolver({
     const grid = gridRef.current;
     if (!grid) return null;
 
-    return resolveGridInteractionFrameCellHit({
+    return gridInteractionController.resolveFrameCellHit({
       clampToGrid,
       frameModel: interactionFrame,
       point: getGridClientPoint(grid, clientX, clientY),
@@ -102,7 +97,7 @@ export function useGridInteractionResolver({
     const grid = gridRef.current;
     if (!grid) return null;
 
-    return resolveGridInteractionFrameBodyOverlayHit({
+    return gridInteractionController.resolveFrameBodyOverlayHit({
       frameModel: interactionFrame,
       point: getGridClientPoint(grid, clientX, clientY),
     });
@@ -116,7 +111,7 @@ export function useGridInteractionResolver({
     const grid = gridRef.current;
     if (!grid) return null;
 
-    return resolveGridInteractionFrameTableSelectionHit({
+    return gridInteractionController.resolveFrameTableSelectionHit({
       clickCount,
       frameModel: interactionFrame,
       point: getGridClientPoint(grid, clientX, clientY),
@@ -128,7 +123,7 @@ export function useGridInteractionResolver({
     const grid = gridRef.current;
     if (!grid) return null;
 
-    return resolveGridInteractionFrameHeaderHit({
+    return gridInteractionController.resolveFrameHeaderHit({
       frameModel: interactionFrame,
       point: getGridClientPoint(grid, clientX, clientY),
       viewport: getGridViewportScrollSnapshot(grid),
@@ -139,7 +134,7 @@ export function useGridInteractionResolver({
     const grid = gridRef.current;
     if (!grid) return null;
 
-    return resolveGridInteractionFrameColumnHeaderAtPoint({
+    return gridInteractionController.resolveFrameColumnHeaderAtPoint({
       clampToGrid,
       frameModel: interactionFrame,
       point: { x: getGridClientX(grid, clientX), y: 0 },
@@ -151,7 +146,7 @@ export function useGridInteractionResolver({
     const grid = gridRef.current;
     if (!grid) return null;
 
-    return resolveGridInteractionFrameRowHeaderAtPoint({
+    return gridInteractionController.resolveFrameRowHeaderAtPoint({
       clampToGrid,
       frameModel: interactionFrame,
       point: { x: 0, y: getGridClientY(grid, clientY) },

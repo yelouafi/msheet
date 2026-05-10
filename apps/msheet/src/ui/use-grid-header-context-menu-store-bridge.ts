@@ -1,14 +1,10 @@
 import { useMemo } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import {
-  createGridInteractionController,
-} from "./spreadsheet-ui-renderer";
+import { gridInteractionController } from "./grid-interaction-controller";
 import {
   selectColumnHeaderInStore,
   selectRowHeaderInStore,
 } from "./use-grid-header-selection-store-bridge";
-
-const gridInteractionController = createGridInteractionController();
 
 export function useGridHeaderContextMenuStoreBridge() {
   return useMemo(

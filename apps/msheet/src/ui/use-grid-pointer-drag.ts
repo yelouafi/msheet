@@ -5,9 +5,9 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react";
+import { gridInteractionController } from "./grid-interaction-controller";
 import type { CellCoord } from "./spreadsheet-ui-session";
 import {
-  createGridInteractionController,
   type GridCellPointerDragController,
   type GridCellPointerDragModel,
   type GridCellPointerDragStopIntent,
@@ -17,8 +17,6 @@ import {
   useGridPointerStoreBridge,
   type GridPointerEditorSelectionRange,
 } from "./use-grid-pointer-store-bridge";
-
-const gridInteractionController = createGridInteractionController();
 
 type GetCellFromPoint = (
   clientX: number,

@@ -3,13 +3,9 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import {
-  createGridInteractionController,
-} from "./spreadsheet-ui-renderer";
+import { gridInteractionController } from "./grid-interaction-controller";
 import type { GridInteractionResolver } from "./use-grid-interaction-resolver";
 import type { SpreadsheetTable } from "./spreadsheet-ui-session";
-
-const gridInteractionController = createGridInteractionController();
 
 interface UseGridBodyOverlayInteractionsOptions {
   interactionResolver: GridInteractionResolver;

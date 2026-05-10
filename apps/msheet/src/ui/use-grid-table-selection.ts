@@ -5,13 +5,9 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import { gridInteractionController } from "./grid-interaction-controller";
 import type { GridFrameSourceSnapshot } from "./grid-frame-snapshot";
-import {
-  createGridInteractionController,
-} from "./spreadsheet-ui-renderer";
 import type { GridInteractionResolver } from "./use-grid-interaction-resolver";
-
-const gridInteractionController = createGridInteractionController();
 
 interface UseGridTableSelectionOptions {
   interactionResolver: GridInteractionResolver;

@@ -29,6 +29,14 @@ import {
   shouldResolveGridFullTableSelectionHit,
 } from "./grid-interaction-intents";
 import {
+  resolveGridInteractionFrameBodyOverlayHit,
+  resolveGridInteractionFrameCellHit,
+  resolveGridInteractionFrameColumnHeaderAtPoint,
+  resolveGridInteractionFrameHeaderHit,
+  resolveGridInteractionFrameRowHeaderAtPoint,
+  resolveGridInteractionFrameTableSelectionHit,
+} from "./grid-interaction-hit-testing";
+import {
   createTableResizeDragController,
   type TableResizeDragController,
   type TableResizeDragControllerInput,
@@ -53,6 +61,12 @@ export interface GridInteractionController {
   resolveBodyContextMenuTarget: typeof resolveGridBodyContextMenuTarget;
   resolveBodyOverlayCursor: typeof resolveGridBodyOverlayCursor;
   resolveBodyOverlayPointerDownIntent: typeof resolveGridBodyOverlayPointerDownIntent;
+  resolveFrameBodyOverlayHit: typeof resolveGridInteractionFrameBodyOverlayHit;
+  resolveFrameCellHit: typeof resolveGridInteractionFrameCellHit;
+  resolveFrameColumnHeaderAtPoint: typeof resolveGridInteractionFrameColumnHeaderAtPoint;
+  resolveFrameHeaderHit: typeof resolveGridInteractionFrameHeaderHit;
+  resolveFrameRowHeaderAtPoint: typeof resolveGridInteractionFrameRowHeaderAtPoint;
+  resolveFrameTableSelectionHit: typeof resolveGridInteractionFrameTableSelectionHit;
   resolveHeaderContextMenuIntent: typeof resolveGridHeaderContextMenuIntent;
   resolveHeaderCursor: typeof resolveGridHeaderCursor;
   resolveHeaderDoubleClickIntent: typeof resolveGridHeaderDoubleClickIntent;
@@ -74,6 +88,12 @@ export function createGridInteractionController(): GridInteractionController {
     resolveBodyContextMenuTarget: resolveGridBodyContextMenuTarget,
     resolveBodyOverlayCursor: resolveGridBodyOverlayCursor,
     resolveBodyOverlayPointerDownIntent: resolveGridBodyOverlayPointerDownIntent,
+    resolveFrameBodyOverlayHit: resolveGridInteractionFrameBodyOverlayHit,
+    resolveFrameCellHit: resolveGridInteractionFrameCellHit,
+    resolveFrameColumnHeaderAtPoint: resolveGridInteractionFrameColumnHeaderAtPoint,
+    resolveFrameHeaderHit: resolveGridInteractionFrameHeaderHit,
+    resolveFrameRowHeaderAtPoint: resolveGridInteractionFrameRowHeaderAtPoint,
+    resolveFrameTableSelectionHit: resolveGridInteractionFrameTableSelectionHit,
     resolveHeaderContextMenuIntent: resolveGridHeaderContextMenuIntent,
     resolveHeaderCursor: resolveGridHeaderCursor,
     resolveHeaderDoubleClickIntent: resolveGridHeaderDoubleClickIntent,

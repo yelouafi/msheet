@@ -7,13 +7,11 @@ import {
 } from "react";
 import type { AutofillPlan, CellCoord } from "./spreadsheet-ui-session";
 import {
-  createGridInteractionController,
   type AutofillDragController,
   type AutofillDragModel,
 } from "./spreadsheet-ui-renderer";
+import { gridInteractionController } from "./grid-interaction-controller";
 import { useGridAutofillStoreBridge } from "./use-grid-autofill-store-bridge";
-
-const gridInteractionController = createGridInteractionController();
 
 type GetCellFromPoint = (
   clientX: number,
