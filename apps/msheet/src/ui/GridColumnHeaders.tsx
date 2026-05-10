@@ -105,6 +105,40 @@ const ColumnHeaderRow = memo(function ColumnHeaderRow({
         const left = layout.columnBoundaries[col] ?? 0;
         const right = layout.columnBoundaries[col + 1] ?? left;
         if (right <= left) return null;
+        const isFrozenColumn = freeze.width > 0 && left < freeze.width;
+        const headerCell = (
+          <ColumnHeaderCell
+            col={col}
+            width={right - left}
+            onResizeStart={onResizeStart}
+            onResizeAutoFit={onResizeAutoFit}
+            onSelect={onSelect}
+            onContextMenu={onContextMenu}
+            canvasOnly
+          />
+        );
+
+        if (isFrozenColumn) {
+          return (
+            <div
+              key={col}
+              className="sticky"
+              style={{
+                left: `${ROW_HEADER_WIDTH}px`,
+                width: 0,
+                height: 0,
+                zIndex: 2,
+              }}
+            >
+              <div
+                className="absolute top-0"
+                style={{ left: `${left}px` }}
+              >
+                {headerCell}
+              </div>
+            </div>
+          );
+        }
 
         return (
           <div
@@ -114,15 +148,7 @@ const ColumnHeaderRow = memo(function ColumnHeaderRow({
               left: `${getPaneAdjustedAxisPosition(left, viewport.scrollLeft, freeze.width)}px`,
             }}
           >
-            <ColumnHeaderCell
-              col={col}
-              width={right - left}
-              onResizeStart={onResizeStart}
-              onResizeAutoFit={onResizeAutoFit}
-              onSelect={onSelect}
-              onContextMenu={onContextMenu}
-              canvasOnly
-            />
+            {headerCell}
           </div>
         );
       })}

@@ -10,6 +10,7 @@ import { SheetCanvas } from "./SheetCanvas";
 import { TableResizeOverlay } from "./TableResizeOverlay";
 import { TableTotalRowOverlay } from "./TableTotalRowOverlay";
 import type { GridContextMenuState } from "./grid-context-menu-types";
+import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import type { GridViewportState } from "./layout/grid-viewport-state";
 import type { TableResizePreview } from "./table-resize-overlay-model";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
@@ -151,15 +152,25 @@ function FreezePaneDivider({
     dividers.push(
       <div
         key="vertical"
-        data-testid="freeze-pane-vertical-divider"
-        className="absolute top-0 z-[4] pointer-events-none bg-slate-400/70"
+        className="sticky pointer-events-none"
         style={{
-          left: `${viewport.scrollLeft + freeze.width - 1}px`,
-          top: `${viewport.scrollTop}px`,
-          width: "1px",
-          height: `${Math.max(0, viewport.height)}px`,
+          left: `${ROW_HEADER_WIDTH}px`,
+          top: `${COL_HEADER_HEIGHT}px`,
+          width: 0,
+          height: 0,
+          zIndex: 4,
         }}
-      />,
+      >
+        <div
+          data-testid="freeze-pane-vertical-divider"
+          className="absolute top-0 pointer-events-none bg-slate-400/70"
+          style={{
+            left: `${freeze.width - 1}px`,
+            width: "1px",
+            height: `${Math.max(0, viewport.height)}px`,
+          }}
+        />
+      </div>,
     );
   }
 
@@ -167,15 +178,25 @@ function FreezePaneDivider({
     dividers.push(
       <div
         key="horizontal"
-        data-testid="freeze-pane-horizontal-divider"
-        className="absolute left-0 z-[4] pointer-events-none bg-slate-400/70"
+        className="sticky pointer-events-none"
         style={{
-          left: `${viewport.scrollLeft}px`,
-          top: `${viewport.scrollTop + freeze.height - 1}px`,
-          width: `${Math.max(0, viewport.width)}px`,
-          height: "1px",
+          left: `${ROW_HEADER_WIDTH}px`,
+          top: `${COL_HEADER_HEIGHT}px`,
+          width: 0,
+          height: 0,
+          zIndex: 4,
         }}
-      />,
+      >
+        <div
+          data-testid="freeze-pane-horizontal-divider"
+          className="absolute left-0 pointer-events-none bg-slate-400/70"
+          style={{
+            top: `${freeze.height - 1}px`,
+            width: `${Math.max(0, viewport.width)}px`,
+            height: "1px",
+          }}
+        />
+      </div>,
     );
   }
 

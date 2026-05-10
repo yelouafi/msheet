@@ -3,6 +3,7 @@ import {
   rectToStyle,
   snapThinStrokeRect,
 } from "./layout/sheet-layout";
+import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import {
   getCoveredOutlineSideStyle,
   OUTLINE_SIDE_ENTRIES,
@@ -15,6 +16,10 @@ const SELECTION_OUTLINE_CLASS_NAME = "absolute bg-blue-600";
 
 export interface SelectionOutlineFrame extends FillHandleOutlineFrame {
   clipBounds?: LayoutRect | null;
+  stickyLeftOffset?: number;
+  stickyTopOffset?: number;
+  stickyX?: boolean;
+  stickyY?: boolean;
 }
 
 interface SelectionOutlineOverlayProps {
@@ -26,31 +31,76 @@ export function SelectionOutlineOverlay({ clipBounds, frames }: SelectionOutline
   return (
     <>
       {frames.map((frame, index) => (
-        <div
+        <SelectionOutlineFrameElement
           key={`${frame.rect.left}:${frame.rect.top}:${frame.rect.width}:${frame.rect.height}:${index}`}
-          data-testid={index === frames.length - 1 ? "selection-outline" : undefined}
-          data-selection-range-index={index}
-          className="absolute pointer-events-none z-[11] overflow-visible"
-          style={rectToStyle(frame.rect)}
-        >
-          {OUTLINE_SIDE_ENTRIES.map(([side, axis]) => {
-            const sideRect = frame.sides[side];
-            if (!sideRect) return null;
-            const style = getVisibleOutlineSideStyle(sideRect, frame.rect, axis, frame.clipBounds ?? clipBounds);
-            if (!style) return null;
-
-            return (
-              <div
-                key={side}
-                data-selection-side={side}
-                className={SELECTION_OUTLINE_CLASS_NAME}
-                style={style}
-              />
-            );
-          })}
-        </div>
+          clipBounds={clipBounds}
+          frame={frame}
+          index={index}
+          isPrimary={index === frames.length - 1}
+        />
       ))}
     </>
+  );
+}
+
+function SelectionOutlineFrameElement({
+  clipBounds,
+  frame,
+  index,
+  isPrimary,
+}: {
+  clipBounds?: LayoutRect | null;
+  frame: SelectionOutlineFrame;
+  index: number;
+  isPrimary: boolean;
+}) {
+  const stickyX = frame.stickyX === true;
+  const stickyY = frame.stickyY === true;
+  const frameRect = {
+    ...frame.rect,
+    left: stickyX ? frame.rect.left - (frame.stickyLeftOffset ?? 0) : frame.rect.left,
+    top: stickyY ? frame.rect.top - (frame.stickyTopOffset ?? 0) : frame.rect.top,
+  };
+  const outline = (
+    <div
+      data-testid={isPrimary ? "selection-outline" : undefined}
+      data-selection-range-index={index}
+      className="absolute pointer-events-none z-[11] overflow-visible"
+      style={rectToStyle(frameRect)}
+    >
+      {OUTLINE_SIDE_ENTRIES.map(([side, axis]) => {
+        const sideRect = frame.sides[side];
+        if (!sideRect) return null;
+        const style = getVisibleOutlineSideStyle(sideRect, frame.rect, axis, frame.clipBounds ?? clipBounds);
+        if (!style) return null;
+
+        return (
+          <div
+            key={side}
+            data-selection-side={side}
+            className={SELECTION_OUTLINE_CLASS_NAME}
+            style={style}
+          />
+        );
+      })}
+    </div>
+  );
+
+  if (!stickyX && !stickyY) return outline;
+
+  return (
+    <div
+      className="sticky pointer-events-none"
+      style={{
+        left: stickyX ? `${ROW_HEADER_WIDTH}px` : undefined,
+        top: stickyY ? `${COL_HEADER_HEIGHT}px` : undefined,
+        width: 0,
+        height: 0,
+        zIndex: 11,
+      }}
+    >
+      {outline}
+    </div>
   );
 }
 

@@ -4,7 +4,7 @@ import { RowHeaderCell } from "./RowHeader";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import { getPaneAdjustedAxisPosition } from "./freeze-pane-layout";
 import { HEADER_THIN_STROKE_WIDTH } from "./header-canvas-paint";
-import { ROW_HEADER_WIDTH } from "./layout/grid-constants";
+import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import type { GridViewportState } from "./layout/grid-viewport-state";
 import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
 import { getVisibleIndexes } from "./grid-visible-indexes";
@@ -103,6 +103,40 @@ const RowHeaderColumn = memo(function RowHeaderColumn({
         const top = layout.rowBoundaries[row] ?? 0;
         const bottom = layout.rowBoundaries[row + 1] ?? top;
         if (bottom <= top) return null;
+        const isFrozenRow = freeze.height > 0 && top < freeze.height;
+        const rowHeaderCell = (
+          <RowHeaderCell
+            row={row}
+            height={bottom - top}
+            onResizeStart={onResizeStart}
+            onResizeAutoFit={onResizeAutoFit}
+            onSelect={onSelect}
+            onContextMenu={onContextMenu}
+            canvasOnly
+          />
+        );
+
+        if (isFrozenRow) {
+          return (
+            <div
+              key={row}
+              className="sticky"
+              style={{
+                top: `${COL_HEADER_HEIGHT}px`,
+                width: 0,
+                height: 0,
+                zIndex: 2,
+              }}
+            >
+              <div
+                className="absolute left-0"
+                style={{ top: `${top}px` }}
+              >
+                {rowHeaderCell}
+              </div>
+            </div>
+          );
+        }
 
         return (
           <div
@@ -112,15 +146,7 @@ const RowHeaderColumn = memo(function RowHeaderColumn({
               top: `${getPaneAdjustedAxisPosition(top, viewport.scrollTop, freeze.height)}px`,
             }}
           >
-            <RowHeaderCell
-              row={row}
-              height={bottom - top}
-              onResizeStart={onResizeStart}
-              onResizeAutoFit={onResizeAutoFit}
-              onSelect={onSelect}
-              onContextMenu={onContextMenu}
-              canvasOnly
-            />
+            {rowHeaderCell}
           </div>
         );
       })}

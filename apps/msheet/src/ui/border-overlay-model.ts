@@ -32,6 +32,8 @@ export interface BorderOverlayKeys {
 export interface BorderOverlayLine {
   key: string;
   style: CSSProperties;
+  stickyX: boolean;
+  stickyY: boolean;
 }
 
 type BorderOverlayViewport = Pick<GridViewportState, "scrollLeft" | "scrollTop"> &
@@ -188,6 +190,8 @@ export function getBorderOverlayLines(
     const clipBounds = getBorderClipBounds(rect, viewport, freeze);
     const visibleRect = clipBounds ? clipRect(adjustedRect, clipBounds) : adjustedRect;
     if (!visibleRect) return [];
+    const stickyX = isRectInFrozenAxis(rect.left, rect.width, freeze.width);
+    const stickyY = isRectInFrozenAxis(rect.top, rect.height, freeze.height);
 
     return [{
       key,
@@ -195,6 +199,8 @@ export function getBorderOverlayLines(
         ...rectToStyle(visibleRect),
         ...getBorderLineCss(style, edge.axis),
       },
+      stickyX,
+      stickyY,
     }];
   });
 }

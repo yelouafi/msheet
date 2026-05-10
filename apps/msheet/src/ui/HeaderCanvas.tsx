@@ -79,6 +79,8 @@ export const ColumnHeaderCanvas = memo(function ColumnHeaderCanvas({
       surfaceWidth: freeze.width,
       scrollLeft: 0,
       screenLeft: viewport.scrollLeft,
+      stickyLeftOffset: viewport.scrollLeft,
+      stickyX: true,
       visibleWindow: {
         ...visibleWindow,
         colStart: 0,
@@ -98,6 +100,8 @@ export const ColumnHeaderCanvas = memo(function ColumnHeaderCanvas({
           scrollLeft={pane.scrollLeft}
           screenLeft={pane.screenLeft}
           selection={selection}
+          stickyLeftOffset={pane.stickyLeftOffset}
+          stickyX={pane.stickyX}
           surfaceWidth={pane.surfaceWidth}
           viewport={viewport}
           visibleWindow={pane.visibleWindow}
@@ -145,6 +149,8 @@ export const RowHeaderCanvas = memo(function RowHeaderCanvas({
       surfaceHeight: freeze.height,
       scrollTop: 0,
       screenTop: viewport.scrollTop,
+      stickyTopOffset: viewport.scrollTop,
+      stickyY: true,
       visibleWindow: {
         ...visibleWindow,
         rowStart: 0,
@@ -164,6 +170,8 @@ export const RowHeaderCanvas = memo(function RowHeaderCanvas({
           scrollTop={pane.scrollTop}
           screenTop={pane.screenTop}
           selection={selection}
+          stickyTopOffset={pane.stickyTopOffset}
+          stickyY={pane.stickyY}
           surfaceHeight={pane.surfaceHeight}
           viewport={viewport}
           visibleWindow={pane.visibleWindow}
@@ -180,6 +188,8 @@ function ColumnHeaderCanvasPane({
   scrollLeft,
   screenLeft,
   selection,
+  stickyLeftOffset,
+  stickyX,
   surfaceWidth,
   viewport,
   visibleWindow,
@@ -190,6 +200,8 @@ function ColumnHeaderCanvasPane({
   scrollLeft: number;
   screenLeft: number;
   selection: ReturnType<typeof useHeaderCanvasSelection>;
+  stickyLeftOffset?: number;
+  stickyX?: boolean;
   surfaceWidth: number;
   viewport: GridViewportState;
   visibleWindow: GridWindow;
@@ -224,18 +236,34 @@ function ColumnHeaderCanvasPane({
     visibleWindow.colStart,
   ]);
 
-  return (
+  const canvas = (
     <canvas
       ref={canvasRef}
       data-testid="column-header-canvas"
       aria-hidden="true"
       className="absolute top-0 z-[1] pointer-events-none"
       style={{
-        left: `${screenLeft}px`,
+        left: `${stickyX ? screenLeft - (stickyLeftOffset ?? 0) : screenLeft}px`,
         width: `${canvasWidth}px`,
         height: `${canvasHeight}px`,
       }}
     />
+  );
+
+  if (!stickyX) return canvas;
+
+  return (
+    <div
+      className="sticky top-0 pointer-events-none"
+      style={{
+        left: `${ROW_HEADER_WIDTH}px`,
+        width: 0,
+        height: 0,
+        zIndex: 1,
+      }}
+    >
+      {canvas}
+    </div>
   );
 }
 
@@ -246,6 +274,8 @@ function RowHeaderCanvasPane({
   scrollTop,
   screenTop,
   selection,
+  stickyTopOffset,
+  stickyY,
   surfaceHeight,
   viewport,
   visibleWindow,
@@ -256,6 +286,8 @@ function RowHeaderCanvasPane({
   scrollTop: number;
   screenTop: number;
   selection: ReturnType<typeof useHeaderCanvasSelection>;
+  stickyTopOffset?: number;
+  stickyY?: boolean;
   surfaceHeight: number;
   viewport: GridViewportState;
   visibleWindow: GridWindow;
@@ -290,17 +322,33 @@ function RowHeaderCanvasPane({
     visibleWindow.rowStart,
   ]);
 
-  return (
+  const canvas = (
     <canvas
       ref={canvasRef}
       data-testid="row-header-canvas"
       aria-hidden="true"
       className="absolute left-0 z-[1] pointer-events-none"
       style={{
-        top: `${screenTop}px`,
+        top: `${stickyY ? screenTop - (stickyTopOffset ?? 0) : screenTop}px`,
         width: `${canvasWidth}px`,
         height: `${canvasHeight}px`,
       }}
     />
+  );
+
+  if (!stickyY) return canvas;
+
+  return (
+    <div
+      className="sticky left-0 pointer-events-none"
+      style={{
+        top: `${COL_HEADER_HEIGHT}px`,
+        width: 0,
+        height: 0,
+        zIndex: 1,
+      }}
+    >
+      {canvas}
+    </div>
   );
 }

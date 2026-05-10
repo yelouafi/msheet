@@ -573,6 +573,11 @@ test("clips scrolled body borders at frozen pane boundaries", async () => {
       )`,
       "true",
     );
+    await view.evaluate(`(async () => {
+      const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+      useSpreadsheetStore.getState().setActiveCell({ row: 0, col: 0 });
+    })()`);
+    await waitForActiveCellLabel(view, "A1");
     await waitForGridLayoutReady(view);
 
     const scrollLeft = Math.round(2.5 * DEFAULT_COL_WIDTH);
@@ -749,6 +754,221 @@ test("keeps frozen panes interactive after scrolling in a real browser", async (
     const screenshotPath = await captureFailure(view, "webview-freeze-panes-hit-test-failure");
     throw new Error(
       `Bun WebView freeze panes hit-test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
+test("keeps frozen panes visually pinned before scroll event handling", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1287,
+    height: 945,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await view.evaluate(`(() => {
+      localStorage.removeItem('msheet-data');
+      localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
+    })()`);
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="grid-surface"]'))`,
+      "true",
+    );
+
+    await view.evaluate(`(async () => {
+      const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+      const store = useSpreadsheetStore.getState();
+      store.setActiveCell({ row: 2, col: 1 });
+      store.freezePanesAtActiveCell();
+    })()`);
+    await waitForExpression(
+      view,
+      `String(
+        !!document.querySelector('[data-testid="freeze-pane-vertical-divider"]')
+        && !!document.querySelector('[data-testid="freeze-pane-horizontal-divider"]')
+      )`,
+      "true",
+    );
+    await waitForGridLayoutReady(view);
+
+    const scrollLeft = 4 * DEFAULT_COL_WIDTH;
+    const scrollTop = 5 * DEFAULT_ROW_HEIGHT;
+    await waitForExpression(
+      view,
+      `(() => {
+        const grid = document.querySelector('[data-testid="grid-root"]');
+        const frozenColumn = document.querySelector('[data-testid="column-header-cell-0"]');
+        const frozenRow = document.querySelector('[data-testid="row-header-cell-1"]');
+        const selectionOutline = document.querySelector('[data-testid="selection-outline"]');
+        const verticalDivider = document.querySelector('[data-testid="freeze-pane-vertical-divider"]');
+        const horizontalDivider = document.querySelector('[data-testid="freeze-pane-horizontal-divider"]');
+        if (
+          !(grid instanceof HTMLElement)
+          || !(frozenColumn instanceof HTMLElement)
+          || !(frozenRow instanceof HTMLElement)
+          || !(selectionOutline instanceof HTMLElement)
+          || !(verticalDivider instanceof HTMLElement)
+          || !(horizontalDivider instanceof HTMLElement)
+        ) {
+          return 'missing';
+        }
+
+        const before = {
+          frozenColumnLeft: frozenColumn.getBoundingClientRect().left,
+          frozenRowTop: frozenRow.getBoundingClientRect().top,
+          selectionLeft: selectionOutline.getBoundingClientRect().left,
+          selectionTop: selectionOutline.getBoundingClientRect().top,
+          verticalDividerLeft: verticalDivider.getBoundingClientRect().left,
+          horizontalDividerTop: horizontalDivider.getBoundingClientRect().top,
+        };
+
+        grid.scrollLeft = ${scrollLeft};
+        grid.scrollTop = ${scrollTop};
+
+        const after = {
+          frozenColumnLeft: frozenColumn.getBoundingClientRect().left,
+          frozenRowTop: frozenRow.getBoundingClientRect().top,
+          selectionLeft: selectionOutline.getBoundingClientRect().left,
+          selectionTop: selectionOutline.getBoundingClientRect().top,
+          verticalDividerLeft: verticalDivider.getBoundingClientRect().left,
+          horizontalDividerTop: horizontalDivider.getBoundingClientRect().top,
+        };
+
+        return JSON.stringify({
+          columnPinned: Math.abs(after.frozenColumnLeft - before.frozenColumnLeft) <= 1,
+          rowPinned: Math.abs(after.frozenRowTop - before.frozenRowTop) <= 1,
+          selectionPinned: Math.abs(after.selectionLeft - before.selectionLeft) <= 1
+            && Math.abs(after.selectionTop - before.selectionTop) <= 1,
+          verticalDividerPinned: Math.abs(after.verticalDividerLeft - before.verticalDividerLeft) <= 1,
+          horizontalDividerPinned: Math.abs(after.horizontalDividerTop - before.horizontalDividerTop) <= 1,
+        });
+      })()`,
+      JSON.stringify({
+        columnPinned: true,
+        rowPinned: true,
+        selectionPinned: true,
+        verticalDividerPinned: true,
+        horizontalDividerPinned: true,
+      }),
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-freeze-pane-scroll-pinning-failure");
+    throw new Error(
+      `Bun WebView freeze pane scroll pinning test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
+test("keeps frozen border overlays visually pinned before scroll event handling", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1287,
+    height: 945,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+
+    await view.evaluate(`(() => {
+      localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
+      localStorage.setItem('msheet-data', JSON.stringify({
+        sheets: {
+          sheet_1: {
+            id: 'sheet_1',
+            name: 'Sheet1',
+            cells: {},
+            borderEdges: {
+              'h:1:0': {
+                start: {
+                  style: { color: '#111827', width: 4, lineStyle: 'solid' },
+                  order: 1,
+                },
+              },
+              'v:1:1': {
+                start: {
+                  style: { color: '#111827', width: 4, lineStyle: 'solid' },
+                  order: 2,
+                },
+              },
+            },
+            frozenRows: 2,
+            frozenColumns: 2,
+            merges: {},
+            columnWidths: {},
+            rowHeights: {},
+            hiddenColumns: {},
+            hiddenRows: {},
+          },
+        },
+        sheetOrder: ['sheet_1'],
+      }));
+    })()`);
+
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await waitForExpression(
+      view,
+      `String(
+        !!document.querySelector('[data-border-edge-key="h:1:0"]')
+        && !!document.querySelector('[data-border-edge-key="v:1:1"]')
+      )`,
+      "true",
+    );
+    await waitForGridLayoutReady(view);
+
+    const scrollLeft = 4 * DEFAULT_COL_WIDTH;
+    const scrollTop = 5 * DEFAULT_ROW_HEIGHT;
+    await waitForExpression(
+      view,
+      `(() => {
+        const grid = document.querySelector('[data-testid="grid-root"]');
+        const horizontalEdge = document.querySelector('[data-border-edge-key="h:1:0"]');
+        const verticalEdge = document.querySelector('[data-border-edge-key="v:1:1"]');
+        if (
+          !(grid instanceof HTMLElement)
+          || !(horizontalEdge instanceof HTMLElement)
+          || !(verticalEdge instanceof HTMLElement)
+        ) {
+          return 'missing';
+        }
+
+        const before = {
+          horizontalTop: horizontalEdge.getBoundingClientRect().top,
+          verticalLeft: verticalEdge.getBoundingClientRect().left,
+        };
+
+        grid.scrollLeft = ${scrollLeft};
+        grid.scrollTop = ${scrollTop};
+
+        const after = {
+          horizontalTop: horizontalEdge.getBoundingClientRect().top,
+          verticalLeft: verticalEdge.getBoundingClientRect().left,
+        };
+
+        return JSON.stringify({
+          horizontalPinned: Math.abs(after.horizontalTop - before.horizontalTop) <= 1,
+          verticalPinned: Math.abs(after.verticalLeft - before.verticalLeft) <= 1,
+        });
+      })()`,
+      JSON.stringify({
+        horizontalPinned: true,
+        verticalPinned: true,
+      }),
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-freeze-pane-border-scroll-pinning-failure");
+    throw new Error(
+      `Bun WebView freeze pane border scroll pinning test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
     );
   }
 }, 20_000);

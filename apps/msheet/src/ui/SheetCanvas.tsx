@@ -107,6 +107,10 @@ interface SheetCanvasPaneConfig {
   scrollTop: number;
   screenLeft: number;
   screenTop: number;
+  stickyLeftOffset?: number;
+  stickyTopOffset?: number;
+  stickyX?: boolean;
+  stickyY?: boolean;
   visibleWindow: GridWindow;
   width: number;
   zIndex: number;
@@ -193,20 +197,39 @@ const SheetCanvasPane = memo(function SheetCanvasPane({
     paintCaches,
   ]);
 
-  return (
+  const stickyX = pane.stickyX === true;
+  const stickyY = pane.stickyY === true;
+  const canvas = (
     <canvas
       ref={canvasRef}
       data-testid="sheet-grid-canvas"
       aria-hidden="true"
       className="absolute pointer-events-none"
       style={{
-        left: `${pane.screenLeft}px`,
-        top: `${pane.screenTop}px`,
+        left: `${stickyX ? pane.screenLeft - (pane.stickyLeftOffset ?? 0) : pane.screenLeft}px`,
+        top: `${stickyY ? pane.screenTop - (pane.stickyTopOffset ?? 0) : pane.screenTop}px`,
         width: `${pane.width}px`,
         height: `${pane.height}px`,
         zIndex: pane.zIndex,
       }}
     />
+  );
+
+  if (!stickyX && !stickyY) return canvas;
+
+  return (
+    <div
+      className="sticky pointer-events-none"
+      style={{
+        left: stickyX ? `${ROW_HEADER_WIDTH}px` : undefined,
+        top: stickyY ? `${COL_HEADER_HEIGHT}px` : undefined,
+        width: 0,
+        height: 0,
+        zIndex: pane.zIndex,
+      }}
+    >
+      {canvas}
+    </div>
   );
 });
 
@@ -253,6 +276,8 @@ function getSheetCanvasPanes({
       scrollTop: 0,
       screenLeft: viewport.scrollLeft + freeze.width,
       screenTop: viewport.scrollTop,
+      stickyTopOffset: viewport.scrollTop,
+      stickyY: true,
       visibleWindow: {
         rowStart: 0,
         rowEnd: freeze.frozenRows - 1,
@@ -274,6 +299,8 @@ function getSheetCanvasPanes({
       scrollTop: viewport.scrollTop + freeze.height,
       screenLeft: viewport.scrollLeft,
       screenTop: viewport.scrollTop + freeze.height,
+      stickyLeftOffset: viewport.scrollLeft,
+      stickyX: true,
       visibleWindow: {
         rowStart: visibleWindow.rowStart,
         rowEnd: visibleWindow.rowEnd,
@@ -295,6 +322,10 @@ function getSheetCanvasPanes({
       scrollTop: 0,
       screenLeft: viewport.scrollLeft,
       screenTop: viewport.scrollTop,
+      stickyLeftOffset: viewport.scrollLeft,
+      stickyTopOffset: viewport.scrollTop,
+      stickyX: true,
+      stickyY: true,
       visibleWindow: {
         rowStart: 0,
         rowEnd: freeze.frozenRows - 1,

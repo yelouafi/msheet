@@ -69,27 +69,64 @@ export function FillHandleOverlay({
       <AutofillPreviewOverlay frame={previewFrame} />
       <SelectionOutlineOverlay frames={outlineFrames} />
       <SpillOutlineOverlay frame={spillFrame} />
-      {canAutofill && visibleFillHandleRect ? (
-        <div
-          className="absolute z-[12] shadow-sm"
-          data-testid="fill-handle"
-          style={{
-            left: `${visibleFillHandleRect.left}px`,
-            top: `${visibleFillHandleRect.top}px`,
-            width: `${visibleFillHandleRect.width}px`,
-            height: `${visibleFillHandleRect.height}px`,
-            backgroundColor: "#1a73e8",
-            boxShadow: "0 0 0 1px #ffffff",
-            cursor: "crosshair",
-          }}
-          onPointerDownCapture={(event) => {
-            event.stopPropagation();
-          }}
-          onMouseDown={onHandleMouseDown}
-          title="Drag to fill"
+      {canAutofill && visibleFillHandleRect && primaryFrame ? (
+        <FillHandle
+          frame={primaryFrame}
+          rect={visibleFillHandleRect}
+          onHandleMouseDown={onHandleMouseDown}
         />
       ) : null}
     </>
+  );
+}
+
+function FillHandle({
+  frame,
+  rect,
+  onHandleMouseDown,
+}: {
+  frame: SelectionOutlineFrame;
+  rect: LayoutRect;
+  onHandleMouseDown: (event: ReactMouseEvent<HTMLDivElement>) => void;
+}) {
+  const stickyX = frame.stickyX === true;
+  const stickyY = frame.stickyY === true;
+  const handle = (
+    <div
+      className="absolute z-[12] shadow-sm"
+      data-testid="fill-handle"
+      style={{
+        left: `${stickyX ? rect.left - (frame.stickyLeftOffset ?? 0) : rect.left}px`,
+        top: `${stickyY ? rect.top - (frame.stickyTopOffset ?? 0) : rect.top}px`,
+        width: `${rect.width}px`,
+        height: `${rect.height}px`,
+        backgroundColor: "#1a73e8",
+        boxShadow: "0 0 0 1px #ffffff",
+        cursor: "crosshair",
+      }}
+      onPointerDownCapture={(event) => {
+        event.stopPropagation();
+      }}
+      onMouseDown={onHandleMouseDown}
+      title="Drag to fill"
+    />
+  );
+
+  if (!stickyX && !stickyY) return handle;
+
+  return (
+    <div
+      className="sticky"
+      style={{
+        left: stickyX ? `${ROW_HEADER_WIDTH}px` : undefined,
+        top: stickyY ? `${COL_HEADER_HEIGHT}px` : undefined,
+        width: 0,
+        height: 0,
+        zIndex: 12,
+      }}
+    >
+      {handle}
+    </div>
   );
 }
 
@@ -106,6 +143,9 @@ function adjustOutlineFrame(
   viewport: Pick<GridViewportState, "scrollLeft" | "scrollTop">,
   freeze: Pick<FreezePaneMetrics, "height" | "width">,
 ): SelectionOutlineFrame {
+  const stickyX = isRectInFrozenAxis(frame.rect.left, frame.rect.width, freeze.width);
+  const stickyY = isRectInFrozenAxis(frame.rect.top, frame.rect.height, freeze.height);
+
   return {
     rect: getPaneAdjustedRect(frame.rect, viewport, freeze),
     sides: {
@@ -114,6 +154,10 @@ function adjustOutlineFrame(
       bottom: adjustNullableRect(frame.sides.bottom, viewport, freeze),
       left: adjustNullableRect(frame.sides.left, viewport, freeze),
     },
+    stickyLeftOffset: stickyX ? viewport.scrollLeft : undefined,
+    stickyTopOffset: stickyY ? viewport.scrollTop : undefined,
+    stickyX,
+    stickyY,
   };
 }
 
