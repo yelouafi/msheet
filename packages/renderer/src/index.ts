@@ -173,6 +173,9 @@ export {
   getCanvasTableRegions,
 } from "./sheet-canvas-table-regions";
 export {
+  getCanvasTableCellStyle,
+} from "./sheet-canvas-table-style";
+export {
   type FontVerticalMetrics,
 } from "./sheet-canvas-text";
 export {

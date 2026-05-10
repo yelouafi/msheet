@@ -1,10 +1,10 @@
-import type { RectBounds } from "@msheet/core/bounds";
 import { getSpreadsheetTableVisibleBounds } from "@msheet/core/tables";
 import type {
   CellCoord,
   SpreadsheetTable,
 } from "@msheet/core/types";
 import type { CanvasTableRegion } from "./sheet-canvas-types";
+import { isCoordInBounds } from "./sheet-canvas-table-utils";
 
 export function getCanvasTableRegions(
   tables: readonly SpreadsheetTable[],
@@ -21,11 +21,4 @@ export function getCanvasTableRegions(
       showTotals: !!table.showTotals,
     };
   });
-}
-
-function isCoordInBounds(coord: CellCoord, bounds: RectBounds): boolean {
-  return coord.row >= bounds.topLeft.row
-    && coord.row <= bounds.bottomRight.row
-    && coord.col >= bounds.topLeft.col
-    && coord.col <= bounds.bottomRight.col;
 }
