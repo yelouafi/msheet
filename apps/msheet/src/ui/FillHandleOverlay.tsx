@@ -1,72 +1,48 @@
 import type { MouseEvent as ReactMouseEvent } from "react";
+import {
+  createSelectionOverlayHitModel,
+  type SelectionOverlayFrame,
+} from "@msheet/renderer";
 import type { GridLayoutMetrics, LayoutRect } from "./spreadsheet-ui-layout";
-import type { GridViewportState } from "./layout/grid-viewport-state";
-import type { FreezePaneMetrics } from "./freeze-pane-layout";
-import {
-  FILL_HANDLE_SIZE,
-  getSelectionOutlineFrames,
-  type FillHandleOutlineFrame,
-} from "./fill-handle-overlay-model";
-import {
-  getSheetOverlayRenderGeometry,
-  type GridRenderTransaction,
-} from "./spreadsheet-ui-renderer";
+import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
 import { useFillHandleOverlayStoreBridge } from "./use-fill-handle-overlay-store-bridge";
 import { GridStickyPane, getStickyPanePositionStyle } from "./GridStickyPane";
 
 interface FillHandleOverlayProps {
-  freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
   renderTransaction: GridRenderTransaction;
-  viewport: GridViewportState;
   onHandleMouseDown: (event: ReactMouseEvent<HTMLDivElement>) => void;
 }
 
-interface SelectionHitRegionFrame extends FillHandleOutlineFrame {
-  clipBounds?: LayoutRect | null;
-  stickyLeftOffset?: number;
-  stickyTopOffset?: number;
-  stickyX?: boolean;
-  stickyY?: boolean;
-}
-
 export function FillHandleOverlay({
-  freeze,
   layout,
   renderTransaction,
-  viewport,
   onHandleMouseDown,
 }: FillHandleOverlayProps) {
   const {
     editingCell,
     selection,
   } = useFillHandleOverlayStoreBridge();
-  const canAutofill = selection.ranges.length === 1;
 
   if (editingCell) return null;
 
-  const outlineFrames = getSelectionOutlineFrames(layout, selection).flatMap((frame) => {
-    const adjustedFrame = adjustOutlineFrame(frame, renderTransaction);
-    if (!adjustedFrame) return [];
-
-    return [{
-      ...adjustedFrame,
-      clipBounds: shouldClipOverlay(viewport, freeze) ? adjustedFrame.clipBounds : null,
-    }];
+  const {
+    canAutofill,
+    fillHandleRect,
+    frames,
+    primaryFrame,
+  } = createSelectionOverlayHitModel({
+    layout,
+    renderTransaction,
+    selection,
   });
-  const primaryFrame = outlineFrames[outlineFrames.length - 1] ?? null;
-  const fillHandleRect = primaryFrame ? getFillHandleRect(primaryFrame.rect) : null;
-  const visibleFillHandleRect =
-    fillHandleRect && isRectVisibleWithinClipBounds(fillHandleRect, primaryFrame?.clipBounds)
-      ? fillHandleRect
-      : null;
   return (
     <>
-      <SelectionHitRegionOverlay frames={outlineFrames} />
-      {canAutofill && visibleFillHandleRect && primaryFrame ? (
+      <SelectionHitRegionOverlay frames={frames} />
+      {canAutofill && fillHandleRect && primaryFrame ? (
         <FillHandle
           frame={primaryFrame}
-          rect={visibleFillHandleRect}
+          rect={fillHandleRect}
           onHandleMouseDown={onHandleMouseDown}
         />
       ) : null}
@@ -77,7 +53,7 @@ export function FillHandleOverlay({
 function SelectionHitRegionOverlay({
   frames,
 }: {
-  frames: SelectionHitRegionFrame[];
+  frames: SelectionOverlayFrame[];
 }) {
   return (
     <>
@@ -98,7 +74,7 @@ function SelectionHitRegion({
   index,
   isPrimary,
 }: {
-  frame: SelectionHitRegionFrame;
+  frame: SelectionOverlayFrame;
   index: number;
   isPrimary: boolean;
 }) {
@@ -145,7 +121,7 @@ function FillHandle({
   rect,
   onHandleMouseDown,
 }: {
-  frame: SelectionHitRegionFrame;
+  frame: SelectionOverlayFrame;
   rect: LayoutRect;
   onHandleMouseDown: (event: ReactMouseEvent<HTMLDivElement>) => void;
 }) {
@@ -191,62 +167,4 @@ function FillHandle({
       {handle}
     </GridStickyPane>
   );
-}
-
-function adjustOutlineFrame(
-  frame: FillHandleOutlineFrame,
-  renderTransaction: GridRenderTransaction,
-): SelectionHitRegionFrame | null {
-  const geometry = getSheetOverlayRenderGeometry(renderTransaction, frame.rect);
-  if (!geometry) return null;
-
-  return {
-    clipBounds: geometry.clipBounds,
-    rect: geometry.rect,
-    sides: {
-      top: adjustNullableRect(frame.sides.top, renderTransaction, frame.rect),
-      right: adjustNullableRect(frame.sides.right, renderTransaction, frame.rect),
-      bottom: adjustNullableRect(frame.sides.bottom, renderTransaction, frame.rect),
-      left: adjustNullableRect(frame.sides.left, renderTransaction, frame.rect),
-    },
-    stickyLeftOffset: geometry.stickyLeftOffset,
-    stickyTopOffset: geometry.stickyTopOffset,
-    stickyX: geometry.stickyX,
-    stickyY: geometry.stickyY,
-  };
-}
-
-function getFillHandleRect(frameRect: LayoutRect): LayoutRect {
-  return {
-    left: frameRect.left + frameRect.width - FILL_HANDLE_SIZE / 2,
-    top: frameRect.top + frameRect.height - FILL_HANDLE_SIZE / 2,
-    width: FILL_HANDLE_SIZE,
-    height: FILL_HANDLE_SIZE,
-  };
-}
-
-function isRectVisibleWithinClipBounds(rect: LayoutRect, clipBounds: LayoutRect | null | undefined): boolean {
-  if (!clipBounds) return true;
-  return (
-    rect.left + rect.width > clipBounds.left &&
-    rect.left < clipBounds.left + clipBounds.width &&
-    rect.top + rect.height > clipBounds.top &&
-    rect.top < clipBounds.top + clipBounds.height
-  );
-}
-
-function shouldClipOverlay(
-  viewport: GridViewportState,
-  freeze: Pick<FreezePaneMetrics, "height" | "width">,
-): boolean {
-  return viewport.scrollLeft > 0 || viewport.scrollTop > 0 || freeze.width > 0 || freeze.height > 0;
-}
-
-function adjustNullableRect(
-  rect: LayoutRect | null,
-  renderTransaction: GridRenderTransaction,
-  anchorRect: LayoutRect,
-): LayoutRect | null {
-  if (!rect) return null;
-  return getSheetOverlayRenderGeometry(renderTransaction, rect, { anchorRect })?.rect ?? null;
 }
