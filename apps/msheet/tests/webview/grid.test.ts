@@ -545,7 +545,7 @@ test("clips the first-column selection edge while scrolling back into view", asy
     );
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-testid="selection-hit-region"]'))`,
+      `String(!document.querySelector('[data-testid="selection-hit-region"]'))`,
       "true",
     );
   } catch (error) {
@@ -927,11 +927,9 @@ test("keeps frozen panes visually pinned before scroll event handling", async ()
       view,
       `(() => {
         const grid = document.querySelector('[data-testid="grid-root"]');
-        const selectionHitRegion = document.querySelector('[data-testid="selection-hit-region"]');
         const viewportCanvas = document.querySelector('[data-testid="grid-viewport-canvas"]');
         if (
           !(grid instanceof HTMLElement)
-          || !(selectionHitRegion instanceof HTMLElement)
           || !(viewportCanvas instanceof HTMLCanvasElement)
         ) {
           return 'missing';
@@ -947,8 +945,6 @@ test("keeps frozen panes visually pinned before scroll event handling", async ()
         const before = {
           canvasLeft: viewportCanvas.getBoundingClientRect().left,
           canvasTop: viewportCanvas.getBoundingClientRect().top,
-          selectionLeft: selectionHitRegion.getBoundingClientRect().left,
-          selectionTop: selectionHitRegion.getBoundingClientRect().top,
           ...getDividerPosition(),
         };
 
@@ -958,16 +954,13 @@ test("keeps frozen panes visually pinned before scroll event handling", async ()
         const after = {
           canvasLeft: viewportCanvas.getBoundingClientRect().left,
           canvasTop: viewportCanvas.getBoundingClientRect().top,
-          selectionLeft: selectionHitRegion.getBoundingClientRect().left,
-          selectionTop: selectionHitRegion.getBoundingClientRect().top,
           ...getDividerPosition(),
         };
 
         return JSON.stringify({
           columnPinned: Math.abs(after.canvasLeft - before.canvasLeft) <= 1,
           rowPinned: Math.abs(after.canvasTop - before.canvasTop) <= 1,
-          selectionPinned: Math.abs(after.selectionLeft - before.selectionLeft) <= 1
-            && Math.abs(after.selectionTop - before.selectionTop) <= 1,
+          noSelectionHitRegion: !document.querySelector('[data-testid="selection-hit-region"]'),
           verticalDividerPinned: Math.abs(after.verticalDividerLeft - before.verticalDividerLeft) <= 1,
           horizontalDividerPinned: Math.abs(after.horizontalDividerTop - before.horizontalDividerTop) <= 1,
         });
@@ -975,7 +968,7 @@ test("keeps frozen panes visually pinned before scroll event handling", async ()
       JSON.stringify({
         columnPinned: true,
         rowPinned: true,
-        selectionPinned: true,
+        noSelectionHitRegion: true,
         verticalDividerPinned: true,
         horizontalDividerPinned: true,
       }),

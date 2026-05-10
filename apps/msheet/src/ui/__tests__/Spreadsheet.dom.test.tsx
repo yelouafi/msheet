@@ -345,14 +345,6 @@ function getGridSurface(container: HTMLElement) {
   return within(container).getByTestId("grid-surface") as HTMLDivElement;
 }
 
-function getFillHandle(container: HTMLElement) {
-  return within(container).getByTestId("fill-handle") as HTMLDivElement;
-}
-
-function getTableResizeHandle(container: HTMLElement) {
-  return within(container).getByTestId("table-resize-handle") as HTMLDivElement;
-}
-
 function getGridCanvas(container: HTMLElement) {
   const canvas = within(container).getByTestId("grid-viewport-canvas") as HTMLCanvasElement;
   canvasOperationRegions.set(canvas, "grid");
@@ -857,6 +849,20 @@ function clickCell(container: HTMLElement, row: number, col: number) {
     isPrimary: true,
     pointerId: 1,
     pointerType: "mouse",
+  });
+}
+
+function pointerDownGridSurface(
+  container: HTMLElement,
+  init: PointerEventInit,
+) {
+  fireEvent.pointerDown(getGridSurface(container), {
+    button: 0,
+    buttons: 1,
+    isPrimary: true,
+    pointerId: 1,
+    pointerType: "mouse",
+    ...init,
   });
 }
 
@@ -2137,7 +2143,13 @@ describe("Spreadsheet DOM interactions", () => {
     expect(amountOperatorLabels).not.toContain("Begins With");
 
     await user.selectOptions(amountOperator, "greaterThan");
-    await user.type(within(amountDialog).getByTestId("filter-header-menu-condition-0-value"), "2,5");
+    const amountValueInput = within(amountDialog).getByTestId("filter-header-menu-condition-0-value") as HTMLInputElement;
+    expect(amountValueInput.type).toBe("text");
+    expect(amountValueInput.value).toBe("");
+    fireEvent.change(amountValueInput, { target: { value: "2,5" } });
+    expect(amountValueInput.value).toBe("2,5");
+    expect(useSpreadsheetStore.getState().decimalSeparator).toBe(",");
+    expect(useSpreadsheetStore.getState().thousandsSeparator).toBe(".");
 
     await waitFor(() => {
       const sheet = useSpreadsheetStore.getState().getActiveSheet();
@@ -3602,8 +3614,7 @@ describe("Spreadsheet DOM interactions", () => {
       expect(store.createTableFromReference("A1:B2", true).ok).toBe(true);
     });
 
-    const handle = getTableResizeHandle(container);
-    expect(handle.style.opacity).toBe("0");
+    expect(within(container).queryByTestId("table-resize-handle")).toBeNull();
     expect(hasTableResizeHandleCanvas(container)).toBe(true);
     const startX = ROW_HEADER_WIDTH + (2 * DEFAULT_COL_WIDTH);
     const startY = COL_HEADER_HEIGHT + (2 * DEFAULT_ROW_HEIGHT);
@@ -3612,20 +3623,10 @@ describe("Spreadsheet DOM interactions", () => {
     const targetX = ROW_HEADER_WIDTH + (2 * DEFAULT_COL_WIDTH) + 60;
     const targetY = COL_HEADER_HEIGHT + (3 * DEFAULT_ROW_HEIGHT) + 18;
 
-    fireEvent.pointerDown(handle, {
+    pointerDownGridSurface(container, {
       clientX: startX,
       clientY: startY,
-      button: 0,
-      buttons: 1,
-      isPrimary: true,
       pointerId: 3,
-      pointerType: "mouse",
-    });
-    fireEvent.mouseDown(handle, {
-      clientX: startX,
-      clientY: startY,
-      button: 0,
-      buttons: 1,
     });
     fireEvent.mouseMove(document, {
       clientX: nearTargetX,
@@ -3649,20 +3650,10 @@ describe("Spreadsheet DOM interactions", () => {
       end: { row: 1, col: 1 },
     });
 
-    fireEvent.pointerDown(getTableResizeHandle(container), {
+    pointerDownGridSurface(container, {
       clientX: startX,
       clientY: startY,
-      button: 0,
-      buttons: 1,
-      isPrimary: true,
       pointerId: 4,
-      pointerType: "mouse",
-    });
-    fireEvent.mouseDown(getTableResizeHandle(container), {
-      clientX: startX,
-      clientY: startY,
-      button: 0,
-      buttons: 1,
     });
     fireEvent.mouseMove(document, {
       clientX: targetX,
@@ -4883,13 +4874,13 @@ describe("Spreadsheet DOM interactions", () => {
         },
       ],
     });
-    expect(container.querySelectorAll("[data-selection-range-index]")).toHaveLength(2);
+    expect(container.querySelectorAll("[data-selection-range-index]")).toHaveLength(0);
     expect(within(container).queryByTestId("fill-handle")).toBeNull();
+    expect(getSelectionCanvasFillRects(container).some((operation) => operation.fillStyle === "#1a73e8")).toBe(false);
   });
 
   it("autofills from the fill handle without starting a neighboring selection", () => {
     const { container } = render(<Spreadsheet />);
-    const handle = getFillHandle(container);
     const startX = ROW_HEADER_WIDTH + DEFAULT_COL_WIDTH - 1;
     const startY = COL_HEADER_HEIGHT + DEFAULT_ROW_HEIGHT - 1;
     const targetX = startX;
@@ -4899,21 +4890,13 @@ describe("Spreadsheet DOM interactions", () => {
       useSpreadsheetStore.getState().setCellInput(0, 0, "1");
       useSpreadsheetStore.getState().setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
     });
+    expect(within(container).queryByTestId("fill-handle")).toBeNull();
+    expect(getSelectionCanvasFillRects(container).some((operation) => operation.fillStyle === "#1a73e8")).toBe(true);
 
-    fireEvent.pointerDown(handle, {
+    pointerDownGridSurface(container, {
       clientX: startX,
       clientY: startY,
-      button: 0,
-      buttons: 1,
-      isPrimary: true,
       pointerId: 2,
-      pointerType: "mouse",
-    });
-    fireEvent.mouseDown(handle, {
-      clientX: startX,
-      clientY: startY,
-      button: 0,
-      buttons: 1,
     });
     fireEvent.mouseMove(document, {
       clientX: targetX,
@@ -4926,7 +4909,7 @@ describe("Spreadsheet DOM interactions", () => {
       clientY: targetY,
       button: 0,
     });
-    fireEvent.pointerUp(handle, {
+    fireEvent.pointerUp(getGridSurface(container), {
       clientX: targetX,
       clientY: targetY,
       button: 0,
@@ -5608,13 +5591,8 @@ describe("Spreadsheet DOM interactions", () => {
 
     clickCell(container, 0, 0);
 
-    const hitRegion = within(container).getByTestId("selection-hit-region") as HTMLDivElement;
-
     expect(container.querySelector('[data-row="0"][data-col="0"]')).toBeNull();
-    expect(hitRegion.style.left).toBe("0px");
-    expect(hitRegion.style.top).toBe("0px");
-    expect(hitRegion.style.width).toBe("100px");
-    expect(hitRegion.style.height).toBe("24px");
+    expect(within(container).queryByTestId("selection-hit-region")).toBeNull();
     expect(getSelectionCanvasFillRects(container)).toEqual(expect.arrayContaining([
       expect.objectContaining({ fillStyle: "#2563eb", x: -0, y: -1, width: 101, height: 2 }),
       expect.objectContaining({ fillStyle: "#2563eb", x: -1, y: -0, width: 2, height: 25 }),
@@ -5652,11 +5630,7 @@ describe("Spreadsheet DOM interactions", () => {
       height: 7,
     });
 
-    const selectionHitRegion = within(container).getByTestId("selection-hit-region") as HTMLDivElement;
-    expect(selectionHitRegion.style.left).toBe("300px");
-    expect(selectionHitRegion.style.top).toBe("360px");
-    expect(selectionHitRegion.style.width).toBe("100px");
-    expect(selectionHitRegion.style.height).toBe("24px");
+    expect(within(container).queryByTestId("selection-hit-region")).toBeNull();
     expect(getSelectionCanvasFillRects(container)).toEqual(expect.arrayContaining([
       expect.objectContaining({ fillStyle: "#10b981", width: 1, height: 169 }),
       expect.objectContaining({ fillStyle: "#10b981", width: 101, height: 1 }),
@@ -5667,7 +5641,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     expect((within(container).getByTestId("active-cell-label") as HTMLInputElement).value).toBe("D17");
     expect(useSpreadsheetStore.getState().selection.activeCell).toEqual({ row: 16, col: 3 });
-    expect((within(container).getByTestId("selection-hit-region") as HTMLDivElement).style.top).toBe("384px");
+    expect(within(container).queryByTestId("selection-hit-region")).toBeNull();
     expect(findSelectionCanvasFillRect(container, {
       fillStyle: "#10b981",
       height: 1,

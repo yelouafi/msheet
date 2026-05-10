@@ -650,19 +650,34 @@ export async function rightClickSelector(view: Bun.WebView, selector: string): P
 }
 
 export async function rightClickActiveSelection(view: Bun.WebView): Promise<void> {
-  await view.evaluate(`(() => {
+  await view.evaluate(`(async () => {
       const grid = document.querySelector('[data-testid="grid-surface"]');
-      const region = document.querySelector('[data-testid="selection-hit-region"]');
       if (!(grid instanceof HTMLElement)) {
         throw new Error("Missing grid surface");
       }
-      if (!(region instanceof HTMLElement)) {
-        throw new Error("Missing selection hit region");
+
+      const { useSpreadsheetStore } = await import("/src/store/spreadsheet-store.ts");
+      const state = useSpreadsheetStore.getState();
+      const sheet = state.getActiveSheet();
+      const { activeCell } = state.selection;
+      const width = sheet.columnWidths?.[activeCell.col] ?? ${DEFAULT_COL_WIDTH};
+      const height = sheet.rowHeights?.[activeCell.row] ?? ${DEFAULT_ROW_HEIGHT};
+      let x = 0;
+      for (let col = 0; col < activeCell.col; col += 1) {
+        if (!sheet.hiddenColumns?.[col]) {
+          x += sheet.columnWidths?.[col] ?? ${DEFAULT_COL_WIDTH};
+        }
+      }
+      let y = 0;
+      for (let row = 0; row < activeCell.row; row += 1) {
+        if (!sheet.hiddenRows?.[row] && !sheet.filteredRows?.[row]) {
+          y += sheet.rowHeights?.[row] ?? ${DEFAULT_ROW_HEIGHT};
+        }
       }
 
-      const rect = region.getBoundingClientRect();
-      const clientX = Math.round(rect.left + (rect.width / 2));
-      const clientY = Math.round(rect.top + (rect.height / 2));
+      const rect = grid.getBoundingClientRect();
+      const clientX = Math.round(rect.left + x + (width / 2));
+      const clientY = Math.round(rect.top + y + (height / 2));
       grid.dispatchEvent(new MouseEvent("contextmenu", {
         bubbles: true,
         cancelable: true,

@@ -4,6 +4,7 @@ import { useGridWindow } from "./layout/use-grid-window";
 import { useGridCellPointResolver } from "./use-grid-cell-point-resolver";
 import { useDocumentFontVersion } from "./use-document-font-version";
 import { useGridAutofillDrag } from "./use-grid-autofill-drag";
+import { useGridBodyOverlayInteractions } from "./use-grid-body-overlay-interactions";
 import { useGridBodyInteractions } from "./use-grid-body-interactions";
 import { useGridContextMenuController } from "./use-grid-context-menu-controller";
 import { useGridHeaderInteractions } from "./use-grid-header-interactions";
@@ -111,18 +112,31 @@ export function useGridController() {
 
   const {
     fillPreview,
-    onFillHandleMouseDown: handleFillHandleMouseDown,
+    startFillDrag,
   } = useGridAutofillDrag({
     gridRef,
     getCellFromPoint,
   });
   const {
     tableResizePreview,
-    onTableResizeHandleMouseDown: handleTableResizeHandleMouseDown,
+    startTableResizeDrag,
   } = useTableResizeDrag({
     gridRef,
     layout,
     renderTransaction,
+  });
+  const {
+    bodyOverlayCursor,
+    onBodyOverlayPointerDown,
+    onBodyOverlayPointerLeave,
+    onBodyOverlayPointerMove,
+  } = useGridBodyOverlayInteractions({
+    gridRef,
+    layout,
+    renderTransaction,
+    tableResizePreview,
+    startFillDrag,
+    startTableResizeDrag,
   });
   const {
     onPointerDown: handlePointerDown,
@@ -198,6 +212,7 @@ export function useGridController() {
       freeze,
     },
     surfaceProps: {
+      bodyOverlayCursor,
       cols,
       contextMenu,
       hiddenColumnsKey: activeSheetHiddenColumnsKey,
@@ -207,20 +222,20 @@ export function useGridController() {
       renderTransaction,
       resolveMeasuredDisplay,
       rows,
-      tableResizePreview,
       tableSelectionCursor,
       visibleWindow,
       onCloseContextMenu: closeContextMenu,
       onContextMenu: handleContextMenu,
       onDoubleClick: handleDoubleClick,
-      onFillHandleMouseDown: handleFillHandleMouseDown,
+      onBodyOverlayPointerLeave,
+      onBodyOverlayPointerMove,
       onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => {
+        if (onBodyOverlayPointerDown(event)) return;
         if (onTableSelectionPointerDown(event)) return;
         handlePointerDown(event);
       },
       onPointerLeave: onTableSelectionPointerLeave,
       onPointerMove: onTableSelectionPointerMove,
-      onTableResizeHandleMouseDown: handleTableResizeHandleMouseDown,
     },
     resizeOverlayProps: {
       gridRef,

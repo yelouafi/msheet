@@ -3,7 +3,6 @@ import {
   useEffect,
   useRef,
   useState,
-  type MouseEvent as ReactMouseEvent,
   type RefObject,
 } from "react";
 import type { AutofillPlan, CellCoord } from "./spreadsheet-ui-session";
@@ -25,7 +24,7 @@ export function useGridAutofillDrag({
   getCellFromPoint,
 }: UseGridAutofillDragOptions): {
   fillPreview: AutofillPlan | null;
-  onFillHandleMouseDown: (event: ReactMouseEvent<HTMLDivElement>) => void;
+  startFillDrag: () => boolean;
 } {
   const fillPreviewRef = useRef<AutofillPlan | null>(null);
   const [fillPreview, setFillPreview] = useState<AutofillPlan | null>(null);
@@ -37,17 +36,13 @@ export function useGridAutofillDrag({
     setFillPreview(nextPlan);
   }, []);
 
-  const onFillHandleMouseDown = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return;
-
-    event.preventDefault();
-    event.stopPropagation();
-
-    if (!autofillStore.canStartAutofillDrag()) return;
+  const startFillDrag = useCallback(() => {
+    if (!autofillStore.canStartAutofillDrag()) return false;
 
     gridRef.current?.focus();
     updateFillPreview(null);
     setIsFillDragging(true);
+    return true;
   }, [autofillStore, gridRef, updateFillPreview]);
 
   useEffect(() => {
@@ -99,6 +94,6 @@ export function useGridAutofillDrag({
 
   return {
     fillPreview,
-    onFillHandleMouseDown,
+    startFillDrag,
   };
 }

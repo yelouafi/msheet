@@ -42,6 +42,17 @@ describe("filter menu draft helpers", () => {
     expect(criterion).toEqual({ type: "greaterThan", value: 2.5 });
     expect(isFilterMenuConditionReady({ operator: "greaterThan", value: "2,5" })).toBe(true);
     expect(areFilterCriteriaEqual(criterion, { type: "greaterThan", value: 2.5 })).toBe(true);
+
+    const activeDraft = getInitialFilterMenuDraftState(
+      numberOptions,
+      [],
+      "number",
+      "fr-FR",
+      "dmy",
+      criterion ?? undefined,
+      ",",
+    );
+    expect(activeDraft.firstCondition).toEqual({ operator: "greaterThan", value: "2,5" });
   });
 
   it("initializes active color criteria as color draft state", () => {

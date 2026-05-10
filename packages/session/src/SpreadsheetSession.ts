@@ -4092,6 +4092,7 @@ export class SpreadsheetSession {
       this.engine.getLocale(),
       settings.dateOrderPreference,
       activeCriterion,
+      settings.decimalSeparator,
     );
   }
 

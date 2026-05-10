@@ -372,13 +372,24 @@ function formatFilterMenuConditionDraftValue(
   columnValueType: FilterColumnValueType,
   locale: string | undefined,
   dateOrderPreference: DateOrderPreference,
+  decimalSeparator: string,
 ): string {
   if (!("value" in criterion)) return "";
   if (columnValueType === "date" && typeof criterion.value === "number") {
     return optionLabelForFilterMenuCriterionValue(options, criterion.value)
       ?? formatTemporalInput(criterion.value, "date", locale, dateOrderPreference);
   }
+  if (columnValueType === "number" && typeof criterion.value === "number") {
+    return optionLabelForFilterMenuCriterionValue(options, criterion.value)
+      ?? formatFilterMenuNumericDraftValue(criterion.value, decimalSeparator);
+  }
   return String(criterion.value);
+}
+
+function formatFilterMenuNumericDraftValue(value: number, decimalSeparator: string): string {
+  const raw = String(value);
+  if (!decimalSeparator || decimalSeparator === ".") return raw;
+  return raw.replace(".", decimalSeparator);
 }
 
 function filterMenuConditionDraftFromCriterion(
@@ -387,6 +398,7 @@ function filterMenuConditionDraftFromCriterion(
   columnValueType: FilterColumnValueType,
   locale: string | undefined,
   dateOrderPreference: DateOrderPreference,
+  decimalSeparator: string,
 ): FilterMenuConditionDraft {
   if (!criterion || !isSupportedFilterMenuConditionCriterion(criterion)) {
     return { ...EMPTY_FILTER_MENU_CONDITION };
@@ -404,6 +416,7 @@ function filterMenuConditionDraftFromCriterion(
       columnValueType,
       locale,
       dateOrderPreference,
+      decimalSeparator,
     ),
   };
 }
@@ -415,6 +428,7 @@ export function getInitialFilterMenuDraftState(
   locale: string | undefined,
   dateOrderPreference: DateOrderPreference,
   activeCriterion?: WorksheetFilterCriterion,
+  decimalSeparator = "",
 ): FilterMenuDraftState {
   const selectedKeys = getInitialFilterMenuSelection(options, activeCriterion);
   const selectedFilterColorKey = getInitialSelectedFilterMenuColorKey(filterColorOptions, activeCriterion);
@@ -437,6 +451,7 @@ export function getInitialFilterMenuDraftState(
       columnValueType,
       locale,
       dateOrderPreference,
+      decimalSeparator,
     );
     const secondCondition = filterMenuConditionDraftFromCriterion(
       activeCriterion.criteria[1],
@@ -444,6 +459,7 @@ export function getInitialFilterMenuDraftState(
       columnValueType,
       locale,
       dateOrderPreference,
+      decimalSeparator,
     );
     if (firstCondition.operator !== "chooseOne" && secondCondition.operator !== "chooseOne") {
       return {
@@ -471,6 +487,7 @@ export function getInitialFilterMenuDraftState(
         columnValueType,
         locale,
         dateOrderPreference,
+        decimalSeparator,
       ),
       secondCondition: { ...EMPTY_FILTER_MENU_CONDITION },
       selectedKeys,

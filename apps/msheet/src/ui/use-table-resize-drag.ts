@@ -3,7 +3,6 @@ import {
   useEffect,
   useRef,
   useState,
-  type MouseEvent as ReactMouseEvent,
   type RefObject,
 } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
@@ -43,10 +42,7 @@ export function useTableResizeDrag({
   renderTransaction,
 }: UseTableResizeDragOptions): {
   tableResizePreview: TableResizePreview | null;
-  onTableResizeHandleMouseDown: (
-    table: SpreadsheetTable,
-    event: ReactMouseEvent<HTMLDivElement>,
-  ) => void;
+  startTableResizeDrag: (table: SpreadsheetTable) => boolean;
 } {
   const resizeTable = useSpreadsheetStore((state) => state.resizeTable);
   const dragRef = useRef<TableResizeDragState | null>(null);
@@ -59,15 +55,7 @@ export function useTableResizeDrag({
     setTableResizePreview(preview);
   }, []);
 
-  const onTableResizeHandleMouseDown = useCallback((
-    table: SpreadsheetTable,
-    event: ReactMouseEvent<HTMLDivElement>,
-  ) => {
-    if (event.button !== 0) return;
-
-    event.preventDefault();
-    event.stopPropagation();
-
+  const startTableResizeDrag = useCallback((table: SpreadsheetTable) => {
     const bounds = getTableBounds(table);
     dragRef.current = {
       tableId: table.id,
@@ -76,6 +64,7 @@ export function useTableResizeDrag({
     gridRef.current?.focus();
     updatePreview({ tableId: table.id, bounds });
     setIsDragging(true);
+    return true;
   }, [gridRef, updatePreview]);
 
   useEffect(() => {
@@ -141,7 +130,7 @@ export function useTableResizeDrag({
 
   return {
     tableResizePreview,
-    onTableResizeHandleMouseDown,
+    startTableResizeDrag,
   };
 }
 

@@ -370,7 +370,7 @@ test("selects visible cells only from Go To Special in a real browser", async ()
     });
     await waitForExpression(
       view,
-      `String(document.querySelectorAll('[data-selection-range-index]').length >= 4)`,
+      `String(document.querySelectorAll('[data-selection-range-index]').length === 0)`,
       "true",
     );
     await clearSpreadsheetStorage(view);
