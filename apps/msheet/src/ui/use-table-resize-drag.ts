@@ -7,26 +7,21 @@ import {
 } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
-  getGridClientPoint,
-  getGridViewportScrollSnapshot,
-} from "./grid-client-point";
-import {
   getTableBounds,
   getTableResizeBoundsForSheetPoint,
-  getSheetPointFromGridPoint,
-  type GridRenderTransaction,
   type TableResizePreview,
 } from "./spreadsheet-ui-renderer";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
+import type { GridSheetPointResolver } from "./use-grid-interaction-resolver";
 import type {
   RectBounds,
   SpreadsheetTable,
 } from "./spreadsheet-ui-session";
 
 interface UseTableResizeDragOptions {
+  getSheetPointFromPoint: GridSheetPointResolver;
   gridRef: RefObject<HTMLDivElement | null>;
   layout: GridLayoutMetrics;
-  renderTransaction: GridRenderTransaction;
 }
 
 interface TableResizeDragState {
@@ -35,9 +30,9 @@ interface TableResizeDragState {
 }
 
 export function useTableResizeDrag({
+  getSheetPointFromPoint,
   gridRef,
   layout,
-  renderTransaction,
 }: UseTableResizeDragOptions): {
   tableResizePreview: TableResizePreview | null;
   startTableResizeDrag: (table: SpreadsheetTable) => boolean;
@@ -75,12 +70,7 @@ export function useTableResizeDrag({
       const drag = dragRef.current;
       if (!drag) return null;
 
-      const point = getGridSheetPointFromClientPoint(
-        gridRef.current,
-        event.clientX,
-        event.clientY,
-        renderTransaction,
-      );
+      const point = getSheetPointFromPoint(event.clientX, event.clientY);
       if (!point) return previewRef.current;
 
       return {
@@ -124,24 +114,16 @@ export function useTableResizeDrag({
       document.removeEventListener("keydown", handleWindowKeyDown);
       document.body.style.cursor = previousBodyCursor;
     };
-  }, [gridRef, isDragging, layout, renderTransaction, resizeTable, updatePreview]);
+  }, [
+    getSheetPointFromPoint,
+    isDragging,
+    layout,
+    resizeTable,
+    updatePreview,
+  ]);
 
   return {
     tableResizePreview,
     startTableResizeDrag,
   };
-}
-
-function getGridSheetPointFromClientPoint(
-  grid: HTMLDivElement | null,
-  clientX: number,
-  clientY: number,
-  renderTransaction: GridRenderTransaction,
-): { x: number; y: number } | null {
-  if (!grid) return null;
-  return getSheetPointFromGridPoint({
-    point: getGridClientPoint(grid, clientX, clientY),
-    renderTransaction,
-    viewport: getGridViewportScrollSnapshot(grid),
-  });
 }

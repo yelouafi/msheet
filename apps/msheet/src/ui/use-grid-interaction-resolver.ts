@@ -10,10 +10,12 @@ import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import {
   getGridHeaderColumnAtPoint,
   getGridHeaderRowAtPoint,
+  getSheetPointFromGridPoint,
   hitTestGridInteraction,
   type GridHeaderHit,
   type GridInteractionHit,
   type GridRenderTransaction,
+  type SheetPoint,
   type TableResizePreview,
   type TableSelectionHit,
 } from "./spreadsheet-ui-renderer";
@@ -30,6 +32,11 @@ export type GridBodyOverlayHit = Extract<
   { kind: "fill-handle" | "table-resize" }
 >;
 
+export type GridSheetPointResolver = (
+  clientX: number,
+  clientY: number,
+) => SheetPoint | null;
+
 export interface GridInteractionResolver {
   getBodyOverlayHit: (clientX: number, clientY: number) => GridBodyOverlayHit | null;
   getCellFromPoint: GridCellPointResolver;
@@ -41,9 +48,32 @@ export interface GridInteractionResolver {
     clientY: number,
     clickCount: number,
   ) => TableSelectionHit | null;
+  getSheetPointFromPoint: GridSheetPointResolver;
+}
+
+interface UseGridSheetPointResolverOptions {
+  gridRef: RefObject<HTMLDivElement | null>;
+  renderTransaction: GridRenderTransaction;
+}
+
+export function useGridSheetPointResolver({
+  gridRef,
+  renderTransaction,
+}: UseGridSheetPointResolverOptions): GridSheetPointResolver {
+  return useCallback<GridSheetPointResolver>((clientX, clientY) => {
+    const grid = gridRef.current;
+    if (!grid) return null;
+
+    return getSheetPointFromGridPoint({
+      point: getGridClientPoint(grid, clientX, clientY),
+      renderTransaction,
+      viewport: getGridViewportScrollSnapshot(grid),
+    });
+  }, [gridRef, renderTransaction]);
 }
 
 interface UseGridInteractionResolverOptions {
+  getSheetPointFromPoint: GridSheetPointResolver;
   gridRef: RefObject<HTMLDivElement | null>;
   layout: GridLayoutMetrics;
   renderTransaction: GridRenderTransaction;
@@ -52,6 +82,7 @@ interface UseGridInteractionResolverOptions {
 }
 
 export function useGridInteractionResolver({
+  getSheetPointFromPoint,
   gridRef,
   layout,
   renderTransaction,
@@ -172,6 +203,7 @@ export function useGridInteractionResolver({
     getColumnHeaderFromPoint,
     getHeaderHit,
     getRowHeaderFromPoint,
+    getSheetPointFromPoint,
     getTableSelectionHit,
   }), [
     getBodyOverlayHit,
@@ -179,6 +211,7 @@ export function useGridInteractionResolver({
     getColumnHeaderFromPoint,
     getHeaderHit,
     getRowHeaderFromPoint,
+    getSheetPointFromPoint,
     getTableSelectionHit,
   ]);
 }
