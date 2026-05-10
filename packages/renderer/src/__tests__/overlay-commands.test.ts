@@ -10,6 +10,9 @@ import {
   createReferenceHighlightOverlayCommands,
   createSheetOverlayButtonModel,
   createSheetOverlayDropdownModel,
+  getOverlayPaneLocalPosition,
+  getOverlayPaneLocalRect,
+  getOverlayPaneStickyAxes,
   type PlacedOverlayCanvasCommand,
 } from "../overlay-commands";
 import type { OverlayCanvasCommand } from "../overlay-canvas";
@@ -25,6 +28,54 @@ type PlacedLineCommand = PlacedOverlayCanvasCommand & {
 };
 
 describe("overlay command builders", () => {
+  it("resolves pane-local overlay positions from sticky placement metadata", () => {
+    const placement = {
+      stickyLeftOffset: 120,
+      stickyTopOffset: 80,
+      stickyX: true,
+      stickyY: true,
+    };
+
+    expect(getOverlayPaneStickyAxes(placement)).toEqual({
+      stickyX: true,
+      stickyY: true,
+    });
+    expect(getOverlayPaneLocalPosition({
+      left: 140,
+      placement,
+      top: 104,
+    })).toEqual({
+      left: 20,
+      top: 24,
+    });
+    expect(getOverlayPaneLocalRect({
+      height: 12,
+      left: 140,
+      top: 104,
+      width: 18,
+    }, placement)).toEqual({
+      height: 12,
+      left: 20,
+      top: 24,
+      width: 18,
+    });
+  });
+
+  it("leaves non-sticky overlay positions in grid-local coordinates", () => {
+    expect(getOverlayPaneStickyAxes({})).toEqual({
+      stickyX: false,
+      stickyY: false,
+    });
+    expect(getOverlayPaneLocalPosition({
+      left: 140,
+      placement: {},
+      top: 104,
+    })).toEqual({
+      left: 140,
+      top: 104,
+    });
+  });
+
   it("creates clipboard commands only for the active sheet", () => {
     const layout = createLayout();
     const renderTransaction = createTransaction({ layout });

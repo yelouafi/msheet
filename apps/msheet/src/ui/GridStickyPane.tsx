@@ -1,14 +1,13 @@
 import type { CSSProperties, ReactNode } from "react";
+import {
+  getOverlayPaneLocalPosition,
+  type OverlayPanePlacement,
+} from "@msheet/renderer";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 
-export interface GridStickyPanePlacement {
-  stickyLeftOffset?: number;
-  stickyTopOffset?: number;
-  stickyX?: boolean;
-  stickyY?: boolean;
-}
+export type GridStickyPanePlacement = OverlayPanePlacement;
 
-interface GridStickyPaneProps extends GridStickyPanePlacement {
+interface GridStickyPaneProps extends OverlayPanePlacement {
   children: ReactNode;
   className?: string;
   zIndex?: CSSProperties["zIndex"];
@@ -40,10 +39,7 @@ export function getStickyPanePosition({
   placement: GridStickyPanePlacement;
   top: number;
 }): { left: number; top: number } {
-  return {
-    left: placement.stickyX ? left - (placement.stickyLeftOffset ?? 0) : left,
-    top: placement.stickyY ? top - (placement.stickyTopOffset ?? 0) : top,
-  };
+  return getOverlayPaneLocalPosition({ left, placement, top });
 }
 
 export function GridStickyPane({

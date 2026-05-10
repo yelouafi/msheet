@@ -17,6 +17,7 @@ import {
 } from "./overlay-canvas";
 import {
   createFreezePaneDividerCommands,
+  getOverlayPaneLocalRect,
   type OverlayPanePlacement,
   type PlacedOverlayCanvasCommand,
 } from "./overlay-commands";
@@ -335,11 +336,11 @@ function getPaneLocalRect(
   item: OverlayPanePlacement,
   pane: Pick<OverlayPaneConfig, "scrollLeft" | "scrollTop">,
 ): LayoutRect {
-  return {
+  return getOverlayPaneLocalRect({
     ...rect,
-    left: rect.left - pane.scrollLeft - (item.stickyX ? item.stickyLeftOffset ?? 0 : 0),
-    top: rect.top - pane.scrollTop - (item.stickyY ? item.stickyTopOffset ?? 0 : 0),
-  };
+    left: rect.left - pane.scrollLeft,
+    top: rect.top - pane.scrollTop,
+  }, item);
 }
 
 function getTransactionChrome(

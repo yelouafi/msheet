@@ -1,4 +1,5 @@
 import { memo } from "react";
+import { getOverlayPaneStickyAxes } from "@msheet/renderer";
 import {
   ChevronDownIcon,
   ColorFilterIcon,
@@ -41,14 +42,7 @@ export const FilterHeaderOverlayButtons = memo(function FilterHeaderOverlayButto
       {columns.map((entry) => {
         const menuIsActive = activeMenuTargetKey === entry.targetKey && activeMenuCol === entry.col;
         const active = entry.filtered || entry.sorted;
-        const stickyX = entry.stickyX === true;
-        const stickyY = entry.stickyY === true;
-        const placement = {
-          stickyLeftOffset: entry.stickyLeftOffset,
-          stickyTopOffset: entry.stickyTopOffset,
-          stickyX,
-          stickyY,
-        };
+        const { stickyX, stickyY } = getOverlayPaneStickyAxes(entry);
 
         const button = (
           <button
@@ -70,7 +64,7 @@ export const FilterHeaderOverlayButtons = memo(function FilterHeaderOverlayButto
             style={{
               ...getStickyPanePositionStyle({
                 left: entry.buttonRect.left,
-                placement,
+                placement: entry,
                 top: entry.buttonRect.top,
               }),
               width: `${entry.buttonRect.width}px`,

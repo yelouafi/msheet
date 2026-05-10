@@ -28,6 +28,17 @@ export interface OverlayPanePlacement {
   stickyY?: boolean;
 }
 
+export interface OverlayPaneLocalPositionInput {
+  left: number;
+  placement: OverlayPanePlacement;
+  top: number;
+}
+
+export interface OverlayPaneStickyAxes {
+  stickyX: boolean;
+  stickyY: boolean;
+}
+
 export interface PlacedOverlayCanvasCommand extends OverlayPanePlacement {
   command: OverlayCanvasCommand;
 }
@@ -117,6 +128,42 @@ export interface SheetOverlayDropdownModelInput {
 export interface SheetOverlayDropdownModel extends OverlayPanePlacement {
   buttonRect: LayoutRect;
   menuRect: LayoutRect;
+}
+
+export function getOverlayPaneStickyAxes(
+  placement: OverlayPanePlacement,
+): OverlayPaneStickyAxes {
+  return {
+    stickyX: placement.stickyX === true,
+    stickyY: placement.stickyY === true,
+  };
+}
+
+export function getOverlayPaneLocalPosition({
+  left,
+  placement,
+  top,
+}: OverlayPaneLocalPositionInput): { left: number; top: number } {
+  const { stickyX, stickyY } = getOverlayPaneStickyAxes(placement);
+
+  return {
+    left: stickyX ? left - (placement.stickyLeftOffset ?? 0) : left,
+    top: stickyY ? top - (placement.stickyTopOffset ?? 0) : top,
+  };
+}
+
+export function getOverlayPaneLocalRect(
+  rect: LayoutRect,
+  placement: OverlayPanePlacement,
+): LayoutRect {
+  return {
+    ...rect,
+    ...getOverlayPaneLocalPosition({
+      left: rect.left,
+      placement,
+      top: rect.top,
+    }),
+  };
 }
 
 const CLIPBOARD_BORDER_WIDTH = 2;

@@ -1,5 +1,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createSheetOverlayDropdownModel } from "@msheet/renderer";
+import {
+  createSheetOverlayDropdownModel,
+  getOverlayPaneStickyAxes,
+} from "@msheet/renderer";
 import { CheckIcon, ChevronDownIcon } from "./icons";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
@@ -94,14 +97,7 @@ export const TableTotalRowOverlay = memo(function TableTotalRowOverlay({
   });
   if (!overlayModel) return null;
 
-  const stickyX = overlayModel.stickyX === true;
-  const stickyY = overlayModel.stickyY === true;
-  const placement = {
-    stickyLeftOffset: overlayModel.stickyLeftOffset,
-    stickyTopOffset: overlayModel.stickyTopOffset,
-    stickyX,
-    stickyY,
-  };
+  const { stickyX, stickyY } = getOverlayPaneStickyAxes(overlayModel);
 
   return (
     <GridStickyPane
@@ -126,7 +122,7 @@ export const TableTotalRowOverlay = memo(function TableTotalRowOverlay({
           style={{
             ...getStickyPanePositionStyle({
               left: overlayModel.buttonRect.left,
-              placement,
+              placement: overlayModel,
               top: overlayModel.buttonRect.top,
             }),
             width: `${overlayModel.buttonRect.width}px`,
@@ -153,7 +149,7 @@ export const TableTotalRowOverlay = memo(function TableTotalRowOverlay({
             style={{
               ...getStickyPanePositionStyle({
                 left: overlayModel.menuRect.left,
-                placement,
+                placement: overlayModel,
                 top: overlayModel.menuRect.top,
               }),
               width: `${overlayModel.menuRect.width}px`,
