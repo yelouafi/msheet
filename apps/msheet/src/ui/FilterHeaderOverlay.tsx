@@ -1,9 +1,8 @@
 import { memo, useCallback, useEffect, useMemo } from "react";
 import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
-import type { GridViewportState } from "./layout/grid-viewport-state";
-import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import { FilterHeaderMenu } from "./FilterHeaderMenu";
 import type { FilterCellDisplayResolver } from "./spreadsheet-ui-session";
+import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
 import { useUiStrings } from "./ui-i18n";
 import { useFilterHeaderOverlayModel } from "./use-filter-header-overlay-model";
 import { FilterHeaderOverlayButtons } from "./filter-header-overlay-buttons";
@@ -14,17 +13,15 @@ import {
 import { useFilterHeaderMenuState } from "./use-filter-header-menu-state";
 
 interface FilterHeaderOverlayProps {
-  freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
-  viewport: GridViewportState;
+  renderTransaction: GridRenderTransaction;
   visibleWindow: GridWindow;
   resolveDisplayText: FilterCellDisplayResolver;
 }
 
 export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
-  freeze,
   layout,
-  viewport,
+  renderTransaction,
   visibleWindow,
   resolveDisplayText,
 }: FilterHeaderOverlayProps) {
@@ -42,7 +39,7 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
     menuModel,
     filterMenuActions,
   } = useFilterHeaderOverlayModel({
-    colStart: freeze.frozenColumns > 0 ? 0 : visibleWindow.colStart,
+    colStart: renderTransaction.freeze.frozenColumns > 0 ? 0 : visibleWindow.colStart,
     colEnd: visibleWindow.colEnd,
     resolveDisplayText,
     blanksLabel,
@@ -55,8 +52,8 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
   }, [filterHeaderModels, syncMenuToFilterBounds]);
 
   const filterColumns = useMemo(() => {
-    return getFilterHeaderOverlayColumns(filterHeaderModels, layout, viewport, freeze);
-  }, [filterHeaderModels, freeze, layout, viewport]);
+    return getFilterHeaderOverlayColumns(filterHeaderModels, layout, renderTransaction);
+  }, [filterHeaderModels, layout, renderTransaction]);
 
   const getColumnButtonLabel = useCallback((headerLabel: string) => (
     t("filterMenu.columnButton", { label: headerLabel })

@@ -3,11 +3,10 @@ import type {
   GridLayoutMetrics,
   LayoutRect,
 } from "./spreadsheet-ui-layout";
-import type { GridViewportState } from "./layout/grid-viewport-state";
 import {
-  getPaneAdjustedRect,
-  type FreezePaneMetrics,
-} from "./freeze-pane-layout";
+  getSheetOverlayRenderGeometry,
+  type GridRenderTransaction,
+} from "./spreadsheet-ui-renderer";
 import type { SpreadsheetTable } from "./spreadsheet-ui-session";
 import {
   findActiveTable,
@@ -21,10 +20,9 @@ import { useTableResizeOverlayStoreBridge } from "./use-table-resize-overlay-sto
 const TABLE_RESIZE_HANDLE_SIZE = 9;
 
 interface TableResizeOverlayProps {
-  freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
   preview: TableResizePreview | null;
-  viewport: GridViewportState;
+  renderTransaction: GridRenderTransaction;
   onHandleMouseDown: (
     table: SpreadsheetTable,
     event: ReactMouseEvent<HTMLDivElement>,
@@ -32,10 +30,9 @@ interface TableResizeOverlayProps {
 }
 
 export const TableResizeOverlay = memo(function TableResizeOverlay({
-  freeze,
   layout,
   preview,
-  viewport,
+  renderTransaction,
   onHandleMouseDown,
 }: TableResizeOverlayProps) {
   const {
@@ -55,7 +52,8 @@ export const TableResizeOverlay = memo(function TableResizeOverlay({
   const frameBounds = getTableResizeFrameBounds(activeTable, handleBounds);
   const handleRect = getTableResizeLayoutRect(layout, frameBounds);
   if (!handleRect || handleRect.width <= 0 || handleRect.height <= 0) return null;
-  const adjustedHandleRect = getPaneAdjustedRect(handleRect, viewport, freeze);
+  const adjustedHandleRect = getSheetOverlayRenderGeometry(renderTransaction, handleRect)?.rect;
+  if (!adjustedHandleRect) return null;
 
   return (
     <>

@@ -1,11 +1,10 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import { CheckIcon, ChevronDownIcon } from "./icons";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import {
-  getPaneAdjustedRect,
-  type FreezePaneMetrics,
-} from "./freeze-pane-layout";
+  getSheetOverlayRenderGeometry,
+  type GridRenderTransaction,
+} from "./spreadsheet-ui-renderer";
 import type { SpreadsheetTableTotalFunction } from "./spreadsheet-ui-session";
 import {
   TABLE_TOTAL_FUNCTION_LABEL_KEYS,
@@ -21,20 +20,13 @@ const TABLE_TOTAL_MENU_WIDTH = 180;
 const TABLE_TOTAL_MENU_MAX_HEIGHT = 256;
 
 interface TableTotalRowOverlayProps {
-  freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
-  viewport: {
-    scrollLeft: number;
-    scrollTop: number;
-    width: number;
-    height: number;
-  };
+  renderTransaction: GridRenderTransaction;
 }
 
 export const TableTotalRowOverlay = memo(function TableTotalRowOverlay({
-  freeze,
   layout,
-  viewport,
+  renderTransaction,
 }: TableTotalRowOverlayProps) {
   const { t } = useUiStrings();
   const {
@@ -92,28 +84,29 @@ export const TableTotalRowOverlay = memo(function TableTotalRowOverlay({
 
   if (!model) return null;
 
-  const surfaceWidth = Math.max(0, viewport.width - ROW_HEADER_WIDTH);
-  const surfaceHeight = Math.max(0, viewport.height - COL_HEADER_HEIGHT);
-  const adjustedRect = getPaneAdjustedRect(model.rect, viewport, freeze);
+  const geometry = getSheetOverlayRenderGeometry(renderTransaction, model.rect);
+  if (!geometry) return null;
+  const adjustedRect = geometry.rect;
   const buttonHeight = Math.max(18, Math.min(24, model.rect.height - 2));
   const buttonExteriorLeft = adjustedRect.left + adjustedRect.width - 1;
-  const maxButtonLeft = viewport.scrollLeft + surfaceWidth - TABLE_TOTAL_PICKER_WIDTH - 2;
+  const clipRight = geometry.clipBounds.left + geometry.clipBounds.width;
+  const clipBottom = geometry.clipBounds.top + geometry.clipBounds.height;
+  const maxButtonLeft = clipRight - TABLE_TOTAL_PICKER_WIDTH - 2;
   const buttonLeft = Math.max(
-    viewport.scrollLeft + 2,
+    geometry.clipBounds.left + 2,
     Math.min(buttonExteriorLeft, maxButtonLeft),
   );
   const buttonTop = adjustedRect.top + Math.max(1, Math.round((model.rect.height - buttonHeight) / 2));
   const menuLeft = Math.max(
-    viewport.scrollLeft + 4,
+    geometry.clipBounds.left + 4,
     Math.min(
       buttonLeft + TABLE_TOTAL_PICKER_WIDTH - TABLE_TOTAL_MENU_WIDTH,
-      viewport.scrollLeft + surfaceWidth - TABLE_TOTAL_MENU_WIDTH - 4,
+      clipRight - TABLE_TOTAL_MENU_WIDTH - 4,
     ),
   );
   const preferredMenuTop = adjustedRect.top + adjustedRect.height + 2;
-  const viewportBottom = viewport.scrollTop + surfaceHeight;
-  const menuTop = preferredMenuTop + TABLE_TOTAL_MENU_MAX_HEIGHT > viewportBottom
-    ? Math.max(viewport.scrollTop + 4, adjustedRect.top - TABLE_TOTAL_MENU_MAX_HEIGHT - 2)
+  const menuTop = preferredMenuTop + TABLE_TOTAL_MENU_MAX_HEIGHT > clipBottom
+    ? Math.max(geometry.clipBounds.top + 4, adjustedRect.top - TABLE_TOTAL_MENU_MAX_HEIGHT - 2)
     : preferredMenuTop;
 
   return (

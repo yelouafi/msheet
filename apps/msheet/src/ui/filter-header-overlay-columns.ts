@@ -3,10 +3,9 @@ import {
   type GridLayoutMetrics,
 } from "./spreadsheet-ui-layout";
 import {
-  getPaneAdjustedRect,
-  type FreezePaneMetrics,
-} from "./freeze-pane-layout";
-import type { GridViewportState } from "./layout/grid-viewport-state";
+  getSheetOverlayRenderGeometry,
+  type GridRenderTransaction,
+} from "./spreadsheet-ui-renderer";
 import type {
   FilterHeaderModel,
   WorksheetFilterSort,
@@ -36,8 +35,7 @@ export interface FilterHeaderButtonLayout {
 export function getFilterHeaderOverlayColumns(
   filterHeaderModels: readonly FilterHeaderModel[],
   layout: GridLayoutMetrics,
-  viewport: Pick<GridViewportState, "scrollLeft" | "scrollTop">,
-  freeze: Pick<FreezePaneMetrics, "height" | "width">,
+  renderTransaction: GridRenderTransaction,
 ): FilterHeaderOverlayColumn[] {
   return filterHeaderModels.flatMap((filterHeaderModel) =>
     filterHeaderModel.columns.flatMap((column): FilterHeaderOverlayColumn[] => {
@@ -47,7 +45,8 @@ export function getFilterHeaderOverlayColumns(
       });
       if (!rect || rect.width <= 0 || rect.height <= 0) return [];
 
-      const adjustedRect = getPaneAdjustedRect(rect, viewport, freeze);
+      const adjustedRect = getSheetOverlayRenderGeometry(renderTransaction, rect)?.rect;
+      if (!adjustedRect) return [];
 
       return [{
         target: filterHeaderModel.target,

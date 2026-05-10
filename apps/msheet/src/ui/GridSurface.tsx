@@ -102,8 +102,7 @@ export const GridSurface = memo(function GridSurface({
       <FreezePaneDivider renderTransaction={renderTransaction} />
       <FilterHeaderOverlay
         layout={layout}
-        freeze={freeze}
-        viewport={viewport}
+        renderTransaction={renderTransaction}
         visibleWindow={visibleWindow}
         resolveDisplayText={(cell) => resolveMeasuredDisplay(cell).text}
       />
@@ -118,19 +117,17 @@ export const GridSurface = memo(function GridSurface({
       />
       <TableResizeOverlay
         layout={layout}
-        freeze={freeze}
         preview={tableResizePreview}
-        viewport={viewport}
+        renderTransaction={renderTransaction}
         onHandleMouseDown={onTableResizeHandleMouseDown}
       />
       <TableTotalRowOverlay
         layout={layout}
-        freeze={freeze}
-        viewport={viewport}
+        renderTransaction={renderTransaction}
       />
-      <ClipboardOverlay layout={layout} freeze={freeze} viewport={viewport} />
-      <RefHighlightOverlay layout={layout} freeze={freeze} viewport={viewport} />
-      <CellEditor layout={layout} freeze={freeze} viewport={viewport} />
+      <ClipboardOverlay layout={layout} renderTransaction={renderTransaction} />
+      <RefHighlightOverlay layout={layout} renderTransaction={renderTransaction} />
+      <CellEditor layout={layout} renderTransaction={renderTransaction} />
       <GridContextMenuLayer
         cols={cols}
         contextMenu={contextMenu}

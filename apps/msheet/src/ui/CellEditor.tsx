@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
-import type { GridViewportState } from "./layout/grid-viewport-state";
 import {
-  getPaneAdjustedRect,
-  type FreezePaneMetrics,
-} from "./freeze-pane-layout";
+  type GridLayoutMetrics,
+  type LayoutRect,
+} from "./spreadsheet-ui-layout";
+import {
+  getSheetOverlayRenderGeometry,
+  type GridRenderTransaction,
+} from "./spreadsheet-ui-renderer";
 import {
   CELL_EDITOR_BORDER_WIDTH,
   getCellLineHeight,
@@ -27,12 +29,11 @@ import {
 import { CellEditorSurface } from "./cell-editor-surface";
 
 interface CellEditorProps {
-  freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
-  viewport: GridViewportState;
+  renderTransaction: GridRenderTransaction;
 }
 
-export function CellEditor({ freeze, layout, viewport }: CellEditorProps) {
+export function CellEditor({ layout, renderTransaction }: CellEditorProps) {
   const {
     activeFormulaAutocompleteIndex,
     activeFormulaSignatureOptionIndex,
@@ -88,15 +89,7 @@ export function CellEditor({ freeze, layout, viewport }: CellEditorProps) {
   const editorContainerStyle = rect
     ? {
         ...layoutModel.editorContainerStyle,
-        ...getPaneAdjustedRect(
-          {
-            ...rect,
-            width: editorWidth,
-            height: editorHeight,
-          },
-          viewport,
-          freeze,
-        ),
+        ...getEditorRenderRect(renderTransaction, rect, editorWidth, editorHeight),
       }
     : layoutModel.editorContainerStyle;
   const verticalInsets = getEditorVerticalInsets(cellHeight, measuredContentHeight, verticalAlign);
@@ -247,4 +240,25 @@ export function CellEditor({ freeze, layout, viewport }: CellEditorProps) {
       />
     </>
   );
+}
+
+function getEditorRenderRect(
+  renderTransaction: GridRenderTransaction,
+  anchorRect: LayoutRect,
+  editorWidth: number,
+  editorHeight: number,
+): LayoutRect {
+  return getSheetOverlayRenderGeometry(
+    renderTransaction,
+    {
+      ...anchorRect,
+      width: editorWidth,
+      height: editorHeight,
+    },
+    { anchorRect },
+  )?.rect ?? {
+    ...anchorRect,
+    width: editorWidth,
+    height: editorHeight,
+  };
 }

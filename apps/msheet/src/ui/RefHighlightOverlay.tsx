@@ -6,18 +6,16 @@ import {
   type LayoutRect,
 } from "./spreadsheet-ui-layout";
 import { coverGridSeamStrokeRect, rectToStyle } from "./layout/sheet-layout";
-import type { GridViewportState } from "./layout/grid-viewport-state";
 import {
-  getPaneAdjustedRect,
-  type FreezePaneMetrics,
-} from "./freeze-pane-layout";
+  getSheetOverlayRenderGeometry,
+  type GridRenderTransaction,
+} from "./spreadsheet-ui-renderer";
 import type { CellCoord } from "./spreadsheet-ui-session";
 import { useRefHighlightOverlayStoreBridge } from "./use-ref-highlight-overlay-store-bridge";
 
 interface RefHighlightOverlayProps {
-  freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
-  viewport: GridViewportState;
+  renderTransaction: GridRenderTransaction;
 }
 
 const REF_HIGHLIGHT_WIDTH = 2;
@@ -69,7 +67,7 @@ function getDashedStrokeStyle(
 /**
  * Renders colored dashed borders on cells referenced by the formula being edited.
  */
-export function RefHighlightOverlay({ freeze, layout, viewport }: RefHighlightOverlayProps) {
+export function RefHighlightOverlay({ layout, renderTransaction }: RefHighlightOverlayProps) {
   const {
     activeSheetName,
     editingSheetName,
@@ -88,13 +86,15 @@ export function RefHighlightOverlay({ freeze, layout, viewport }: RefHighlightOv
         if (!bounds) return null;
         const rect = getBoundsLayoutRect(layout, bounds);
         if (!rect) return null;
+        const geometry = getSheetOverlayRenderGeometry(renderTransaction, rect);
+        if (!geometry) return null;
+        const adjustedRect = geometry.rect;
         const sides = {
-          top: adjustNullableRect(getBoundsSideLayoutRect(layout, bounds, "top", REF_HIGHLIGHT_WIDTH), viewport, freeze),
-          right: adjustNullableRect(getBoundsSideLayoutRect(layout, bounds, "right", REF_HIGHLIGHT_WIDTH), viewport, freeze),
-          bottom: adjustNullableRect(getBoundsSideLayoutRect(layout, bounds, "bottom", REF_HIGHLIGHT_WIDTH), viewport, freeze),
-          left: adjustNullableRect(getBoundsSideLayoutRect(layout, bounds, "left", REF_HIGHLIGHT_WIDTH), viewport, freeze),
+          top: adjustNullableRect(getBoundsSideLayoutRect(layout, bounds, "top", REF_HIGHLIGHT_WIDTH), renderTransaction, rect),
+          right: adjustNullableRect(getBoundsSideLayoutRect(layout, bounds, "right", REF_HIGHLIGHT_WIDTH), renderTransaction, rect),
+          bottom: adjustNullableRect(getBoundsSideLayoutRect(layout, bounds, "bottom", REF_HIGHLIGHT_WIDTH), renderTransaction, rect),
+          left: adjustNullableRect(getBoundsSideLayoutRect(layout, bounds, "left", REF_HIGHLIGHT_WIDTH), renderTransaction, rect),
         };
-        const adjustedRect = getPaneAdjustedRect(rect, viewport, freeze);
 
         return (
           <div
@@ -140,8 +140,8 @@ export function RefHighlightOverlay({ freeze, layout, viewport }: RefHighlightOv
 
 function adjustNullableRect(
   rect: LayoutRect | null,
-  viewport: Pick<GridViewportState, "scrollLeft" | "scrollTop">,
-  freeze: Pick<FreezePaneMetrics, "height" | "width">,
+  renderTransaction: GridRenderTransaction,
+  anchorRect: LayoutRect,
 ): LayoutRect | null {
-  return rect ? getPaneAdjustedRect(rect, viewport, freeze) : null;
+  return rect ? getSheetOverlayRenderGeometry(renderTransaction, rect, { anchorRect })?.rect ?? null : null;
 }

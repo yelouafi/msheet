@@ -1,19 +1,17 @@
 import { getBoundsLayoutRect, type GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import { rectToStyle } from "./layout/sheet-layout";
-import type { GridViewportState } from "./layout/grid-viewport-state";
 import {
-  getPaneAdjustedRect,
-  type FreezePaneMetrics,
-} from "./freeze-pane-layout";
+  getSheetOverlayRenderGeometry,
+  type GridRenderTransaction,
+} from "./spreadsheet-ui-renderer";
 import { useClipboardOverlayStoreBridge } from "./use-clipboard-overlay-store-bridge";
 
 interface ClipboardOverlayProps {
-  freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
-  viewport: GridViewportState;
+  renderTransaction: GridRenderTransaction;
 }
 
-export function ClipboardOverlay({ freeze, layout, viewport }: ClipboardOverlayProps) {
+export function ClipboardOverlay({ layout, renderTransaction }: ClipboardOverlayProps) {
   const {
     activeSheetId,
     clipboard,
@@ -26,7 +24,8 @@ export function ClipboardOverlay({ freeze, layout, viewport }: ClipboardOverlayP
 
   const rect = getBoundsLayoutRect(layout, clipboard.bounds);
   if (!rect) return null;
-  const adjustedRect = getPaneAdjustedRect(rect, viewport, freeze);
+  const geometry = getSheetOverlayRenderGeometry(renderTransaction, rect);
+  if (!geometry) return null;
 
   const primary = clipboardMode === "cut" ? "#d97706" : "#111827";
   const secondary = "#ffffff";
@@ -36,7 +35,7 @@ export function ClipboardOverlay({ freeze, layout, viewport }: ClipboardOverlayP
   return (
     <div
       className="absolute pointer-events-none z-[7]"
-      style={rectToStyle(adjustedRect)}
+      style={rectToStyle(geometry.rect)}
     >
       <div
         className="msheet-clipboard-ants absolute inset-0"
