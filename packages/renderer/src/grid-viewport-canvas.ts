@@ -1,0 +1,352 @@
+import type { GridLayoutMetrics, GridWindow, LayoutRect } from "@msheet/grid-layout";
+import {
+  prepareGridCanvasContext,
+  type GridCanvasContext2D,
+  type GridCanvasSurface,
+} from "./canvas";
+import {
+  HEADER_THIN_STROKE_WIDTH,
+  paintColumnHeaderCanvasContext,
+  paintCornerHeaderCanvasContext,
+  paintRowHeaderCanvasContext,
+  type HeaderSelectionState,
+} from "./header-canvas";
+import {
+  paintOverlayCanvasContext,
+  type OverlayCanvasCommand,
+} from "./overlay-canvas";
+import {
+  createFreezePaneDividerCommands,
+  type OverlayPanePlacement,
+  type PlacedOverlayCanvasCommand,
+} from "./overlay-commands";
+import {
+  paintSheetCanvasContext,
+  type SheetCanvasPaintCaches,
+} from "./sheet-canvas";
+import type {
+  CanvasCell,
+  CanvasTableRegion,
+} from "./sheet-canvas-types";
+import type {
+  AxisHeaderRenderPane,
+  CellRenderPane,
+  GridRenderTransaction,
+  RenderSurfaceChrome,
+} from "./transaction";
+
+export interface GridViewportCellPanePaintModel {
+  cells: readonly CanvasCell[];
+  pane: CellRenderPane;
+}
+
+export interface GridViewportCanvasPaintInput {
+  canvas: GridCanvasSurface;
+  cellPanes: readonly GridViewportCellPanePaintModel[];
+  headerSelection: HeaderSelectionState;
+  layout: GridLayoutMetrics;
+  overlayCommandGroups: readonly (readonly PlacedOverlayCanvasCommand[])[];
+  paintCaches: SheetCanvasPaintCaches;
+  pixelRatio?: number;
+  renderTransaction: GridRenderTransaction;
+  tableRegions: readonly CanvasTableRegion[];
+  visibleWindow: GridWindow;
+}
+
+export interface GridViewportCanvasContextPaintInput
+  extends Omit<GridViewportCanvasPaintInput, "canvas" | "pixelRatio"> {
+  ctx: GridCanvasContext2D;
+  pixelRatio?: number;
+}
+
+interface OverlayPaneConfig {
+  scrollLeft: number;
+  scrollTop: number;
+  stickyLeftOffset?: number;
+  stickyTopOffset?: number;
+  stickyX: boolean;
+  stickyY: boolean;
+  viewportRect: LayoutRect;
+}
+
+export function paintGridViewportCanvas({
+  canvas,
+  cellPanes,
+  headerSelection,
+  layout,
+  overlayCommandGroups,
+  paintCaches,
+  pixelRatio = 1,
+  renderTransaction,
+  tableRegions,
+  visibleWindow,
+}: GridViewportCanvasPaintInput) {
+  const ctx = prepareGridCanvasContext({
+    canvas,
+    height: renderTransaction.viewport.height,
+    pixelRatio,
+    width: renderTransaction.viewport.width,
+  });
+  if (!ctx) return;
+
+  paintGridViewportCanvasContext({
+    cellPanes,
+    ctx,
+    headerSelection,
+    layout,
+    overlayCommandGroups,
+    paintCaches,
+    pixelRatio,
+    renderTransaction,
+    tableRegions,
+    visibleWindow,
+  });
+}
+
+export function paintGridViewportCanvasContext({
+  cellPanes,
+  ctx,
+  headerSelection,
+  layout,
+  overlayCommandGroups,
+  paintCaches,
+  pixelRatio = 1,
+  renderTransaction,
+  tableRegions,
+  visibleWindow,
+}: GridViewportCanvasContextPaintInput) {
+  const chrome = getTransactionChrome(renderTransaction);
+  const overlayPanes = renderTransaction.cellPanes.map((pane) =>
+    getOverlayPane(pane, renderTransaction)
+  );
+  const freezeDividerCommands = createFreezePaneDividerCommands(renderTransaction);
+
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, renderTransaction.viewport.width, renderTransaction.viewport.height);
+
+  for (const { cells, pane } of cellPanes) {
+    paintInRect(ctx, pane.viewportRect, () => {
+      paintSheetCanvasContext(
+        ctx,
+        layout,
+        cells,
+        tableRegions,
+        {
+          height: pane.viewportRect.height,
+          scrollLeft: pane.sheetViewport.left,
+          scrollTop: pane.sheetViewport.top,
+          width: pane.viewportRect.width,
+        },
+        paintCaches,
+        pixelRatio,
+      );
+    });
+  }
+
+  for (const commands of overlayCommandGroups) {
+    paintPlacedOverlayCommands(ctx, overlayPanes, commands);
+  }
+
+  paintInRect(ctx, renderTransaction.sheetSurfaceRect, () => {
+    paintOverlayCanvasContext(ctx, freezeDividerCommands);
+  });
+
+  paintColumnHeaders(
+    ctx,
+    layout,
+    renderTransaction.columnHeaderPanes,
+    headerSelection,
+    chrome,
+    visibleWindow,
+    pixelRatio,
+  );
+  paintRowHeaders(
+    ctx,
+    layout,
+    renderTransaction.rowHeaderPanes,
+    headerSelection,
+    chrome,
+    visibleWindow,
+    pixelRatio,
+  );
+  paintInRect(ctx, {
+    height: chrome.columnHeaderHeight + HEADER_THIN_STROKE_WIDTH,
+    left: 0,
+    top: 0,
+    width: chrome.rowHeaderWidth + HEADER_THIN_STROKE_WIDTH,
+  }, () => {
+    paintCornerHeaderCanvasContext(
+      ctx,
+      chrome.columnHeaderHeight + HEADER_THIN_STROKE_WIDTH,
+      chrome.rowHeaderWidth + HEADER_THIN_STROKE_WIDTH,
+      chrome,
+      pixelRatio,
+    );
+  });
+}
+
+function paintColumnHeaders(
+  ctx: GridCanvasContext2D,
+  layout: GridLayoutMetrics,
+  panes: readonly AxisHeaderRenderPane[],
+  selection: HeaderSelectionState,
+  chrome: RenderSurfaceChrome,
+  visibleWindow: GridWindow,
+  pixelRatio: number,
+) {
+  for (const pane of panes) {
+    const canvasHeight = chrome.columnHeaderHeight + HEADER_THIN_STROKE_WIDTH;
+    const canvasWidth = pane.viewportRect.width + HEADER_THIN_STROKE_WIDTH;
+    paintInRect(ctx, {
+      height: canvasHeight,
+      left: pane.viewportRect.left,
+      top: pane.viewportRect.top,
+      width: canvasWidth,
+    }, () => {
+      paintColumnHeaderCanvasContext({
+        canvasHeight,
+        canvasWidth,
+        chrome,
+        ctx,
+        layout,
+        pixelRatio,
+        selection,
+        surfaceWidth: pane.viewportRect.width,
+        viewport: { scrollLeft: pane.sheetOffset },
+        visibleWindow: {
+          ...visibleWindow,
+          colStart: pane.window.start,
+          colEnd: pane.window.end,
+        },
+      });
+    });
+  }
+}
+
+function paintRowHeaders(
+  ctx: GridCanvasContext2D,
+  layout: GridLayoutMetrics,
+  panes: readonly AxisHeaderRenderPane[],
+  selection: HeaderSelectionState,
+  chrome: RenderSurfaceChrome,
+  visibleWindow: GridWindow,
+  pixelRatio: number,
+) {
+  for (const pane of panes) {
+    const canvasHeight = pane.viewportRect.height + HEADER_THIN_STROKE_WIDTH;
+    const canvasWidth = chrome.rowHeaderWidth + HEADER_THIN_STROKE_WIDTH;
+    paintInRect(ctx, {
+      height: canvasHeight,
+      left: pane.viewportRect.left,
+      top: pane.viewportRect.top,
+      width: canvasWidth,
+    }, () => {
+      paintRowHeaderCanvasContext({
+        canvasHeight,
+        canvasWidth,
+        chrome,
+        ctx,
+        layout,
+        pixelRatio,
+        selection,
+        surfaceHeight: pane.viewportRect.height,
+        viewport: { scrollTop: pane.sheetOffset },
+        visibleWindow: {
+          ...visibleWindow,
+          rowStart: pane.window.start,
+          rowEnd: pane.window.end,
+        },
+      });
+    });
+  }
+}
+
+function paintPlacedOverlayCommands(
+  ctx: GridCanvasContext2D,
+  panes: readonly OverlayPaneConfig[],
+  commands: readonly PlacedOverlayCanvasCommand[],
+) {
+  for (const pane of panes) {
+    const paneCommands = toPaneCommands(commands, pane);
+    if (paneCommands.length === 0) continue;
+
+    paintInRect(ctx, pane.viewportRect, () => {
+      paintOverlayCanvasContext(ctx, paneCommands);
+    });
+  }
+}
+
+function paintInRect(
+  ctx: GridCanvasContext2D,
+  rect: LayoutRect,
+  paint: () => void,
+) {
+  if (rect.width <= 0 || rect.height <= 0) return;
+
+  ctx.save();
+  ctx.rect(rect.left, rect.top, rect.width, rect.height);
+  ctx.clip();
+  ctx.translate(rect.left, rect.top);
+  paint();
+  ctx.restore();
+}
+
+function toPaneCommands(
+  commands: readonly PlacedOverlayCanvasCommand[],
+  pane: OverlayPaneConfig,
+): OverlayCanvasCommand[] {
+  return commands.flatMap((command) => {
+    if (!isItemInPane(command, pane)) return [];
+    return {
+      ...command.command,
+      rect: getPaneLocalRect(command.command.rect, command, pane),
+    } as OverlayCanvasCommand;
+  });
+}
+
+function getOverlayPane(
+  pane: CellRenderPane,
+  renderTransaction: Pick<GridRenderTransaction, "viewport">,
+): OverlayPaneConfig {
+  const stickyX = pane.frozenColumns;
+  const stickyY = pane.frozenRows;
+
+  return {
+    scrollLeft: pane.sheetViewport.left,
+    scrollTop: pane.sheetViewport.top,
+    stickyLeftOffset: stickyX ? renderTransaction.viewport.scrollLeft : undefined,
+    stickyTopOffset: stickyY ? renderTransaction.viewport.scrollTop : undefined,
+    stickyX,
+    stickyY,
+    viewportRect: pane.viewportRect,
+  };
+}
+
+function isItemInPane(
+  item: OverlayPanePlacement,
+  pane: Pick<OverlayPaneConfig, "stickyX" | "stickyY">,
+): boolean {
+  return (item.stickyX === true) === pane.stickyX
+    && (item.stickyY === true) === pane.stickyY;
+}
+
+function getPaneLocalRect(
+  rect: LayoutRect,
+  item: OverlayPanePlacement,
+  pane: Pick<OverlayPaneConfig, "scrollLeft" | "scrollTop">,
+): LayoutRect {
+  return {
+    ...rect,
+    left: rect.left - pane.scrollLeft - (item.stickyX ? item.stickyLeftOffset ?? 0 : 0),
+    top: rect.top - pane.scrollTop - (item.stickyY ? item.stickyTopOffset ?? 0 : 0),
+  };
+}
+
+function getTransactionChrome(
+  renderTransaction: Pick<GridRenderTransaction, "cornerHeaderRect">,
+): RenderSurfaceChrome {
+  return {
+    columnHeaderHeight: renderTransaction.cornerHeaderRect.height,
+    rowHeaderWidth: renderTransaction.cornerHeaderRect.width,
+  };
+}

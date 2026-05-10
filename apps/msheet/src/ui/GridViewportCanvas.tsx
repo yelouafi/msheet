@@ -1,6 +1,5 @@
 import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import {
-  HEADER_THIN_STROKE_WIDTH,
   TABLE_RESIZE_HANDLE_BORDER,
   TABLE_RESIZE_HANDLE_FILL,
   TABLE_RESIZE_HANDLE_SIZE,
@@ -9,37 +8,25 @@ import {
   createBoundsCornerHandleCommands,
   createBoundsFrameCommands,
   createClipboardOverlayCommands,
-  createFreezePaneDividerCommands,
   createReferenceHighlightOverlayCommands,
   createSelectionOverlayCommands,
   findActiveTable,
   getTableBounds,
   getTableResizeFrameBounds,
-  paintColumnHeaderCanvasContext,
-  paintCornerHeaderCanvasContext,
-  paintOverlayCanvasContext,
-  paintRowHeaderCanvasContext,
-  paintSheetCanvasContext,
-  prepareGridCanvasContext,
-  type GridCanvasContext2D,
-  type OverlayCanvasCommand,
-  type OverlayPanePlacement,
-  type PlacedOverlayCanvasCommand,
+  paintGridViewportCanvas,
+  type GridViewportCellPanePaintModel,
   type SheetCanvasPaintCaches,
   type TableResizePreview,
 } from "@msheet/renderer";
-import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import type { GridViewportState } from "./layout/grid-viewport-state";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import type {
-  AxisHeaderRenderPane,
   CellRenderPane,
   GridRenderTransaction,
 } from "./spreadsheet-ui-renderer";
 import type {
   GridLayoutMetrics,
   GridWindow,
-  LayoutRect,
 } from "./spreadsheet-ui-layout";
 import type { AutofillPlan, RectBounds } from "./spreadsheet-ui-session";
 import { buildCanvasCells } from "./sheet-canvas-cell-model";
@@ -52,10 +39,6 @@ import { useFillHandleOverlayStoreBridge } from "./use-fill-handle-overlay-store
 import { useRefHighlightOverlayStoreBridge } from "./use-ref-highlight-overlay-store-bridge";
 import { useTableResizeOverlayStoreBridge } from "./use-table-resize-overlay-store-bridge";
 
-const RENDER_CHROME = {
-  columnHeaderHeight: COL_HEADER_HEIGHT,
-  rowHeaderWidth: ROW_HEADER_WIDTH,
-};
 interface GridViewportCanvasProps {
   fillPreview: AutofillPlan | null;
   fontVersion: number;
@@ -65,24 +48,6 @@ interface GridViewportCanvasProps {
   tableResizePreview: TableResizePreview | null;
   viewport: GridViewportState;
   visibleWindow: GridWindow;
-}
-
-interface CellPanePaintModel {
-  cells: ReturnType<typeof buildCanvasCells>;
-  pane: CellRenderPane;
-}
-
-interface OverlayPaneConfig {
-  height: number;
-  key: string;
-  scrollLeft: number;
-  scrollTop: number;
-  stickyLeftOffset?: number;
-  stickyTopOffset?: number;
-  stickyX: boolean;
-  stickyY: boolean;
-  viewportRect: LayoutRect;
-  width: number;
 }
 
 export const GridViewportCanvas = memo(function GridViewportCanvas({
@@ -118,7 +83,7 @@ export const GridViewportCanvas = memo(function GridViewportCanvas({
     () => getCanvasTableRegions(tables, activeCell),
     [activeCell, tables],
   );
-  const cellPanes = useMemo<CellPanePaintModel[]>(
+  const cellPanes = useMemo<GridViewportCellPanePaintModel[]>(
     () => renderTransaction.cellPanes.map((pane) => ({
       pane,
       cells: buildCanvasCells(
@@ -140,14 +105,6 @@ export const GridViewportCanvas = memo(function GridViewportCanvas({
       renderTransaction,
       tables,
     ],
-  );
-  const overlayPanes = useMemo(
-    () => renderTransaction.cellPanes.map((pane) => getOverlayPane(pane, viewport)),
-    [renderTransaction, viewport.scrollLeft, viewport.scrollTop],
-  );
-  const freezeDividerCommands = useMemo(
-    () => createFreezePaneDividerCommands(renderTransaction),
-    [renderTransaction],
   );
   const referenceCommands = useMemo(
     () => createReferenceHighlightOverlayCommands({
@@ -205,79 +162,37 @@ export const GridViewportCanvas = memo(function GridViewportCanvas({
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const pixelRatio = getCanvasPixelRatio();
-    const ctx = prepareGridCanvasContext({
+    paintGridViewportCanvas({
       canvas,
-      height: viewport.height,
-      pixelRatio,
-      width: viewport.width,
-    });
-    if (!ctx) return;
-
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, viewport.width, viewport.height);
-
-    for (const { cells, pane } of cellPanes) {
-      paintInRect(ctx, pane.viewportRect, () => {
-        paintSheetCanvasContext(
-          ctx,
-          layout,
-          cells,
-          tableRegions,
-          {
-            height: pane.viewportRect.height,
-            scrollLeft: pane.sheetViewport.left,
-            scrollTop: pane.sheetViewport.top,
-            width: pane.viewportRect.width,
-          },
-          paintCaches,
-          pixelRatio,
-        );
-      });
-    }
-
-    paintPlacedOverlayCommands(ctx, overlayPanes, referenceCommands);
-    paintPlacedOverlayCommands(ctx, overlayPanes, clipboardCommands);
-    paintPlacedOverlayCommands(ctx, overlayPanes, borderCommands);
-    paintPlacedOverlayCommands(ctx, overlayPanes, visualCommands);
-    paintPlacedOverlayCommands(ctx, overlayPanes, tableResizeCommands);
-    paintPlacedOverlayCommands(ctx, overlayPanes, tableResizeHandleCommands);
-    paintInRect(ctx, renderTransaction.sheetSurfaceRect, () => {
-      paintOverlayCanvasContext(ctx, freezeDividerCommands);
-    });
-
-    paintColumnHeaders(ctx, layout, renderTransaction.columnHeaderPanes, headerSelection, viewport, visibleWindow, pixelRatio);
-    paintRowHeaders(ctx, layout, renderTransaction.rowHeaderPanes, headerSelection, viewport, visibleWindow, pixelRatio);
-    paintInRect(ctx, {
-      height: COL_HEADER_HEIGHT + HEADER_THIN_STROKE_WIDTH,
-      left: 0,
-      top: 0,
-      width: ROW_HEADER_WIDTH + HEADER_THIN_STROKE_WIDTH,
-    }, () => {
-      paintCornerHeaderCanvasContext(
-        ctx,
-        COL_HEADER_HEIGHT + HEADER_THIN_STROKE_WIDTH,
-        ROW_HEADER_WIDTH + HEADER_THIN_STROKE_WIDTH,
-        RENDER_CHROME,
-        pixelRatio,
-      );
+      cellPanes,
+      headerSelection,
+      layout,
+      overlayCommandGroups: [
+        referenceCommands,
+        clipboardCommands,
+        borderCommands,
+        visualCommands,
+        tableResizeCommands,
+        tableResizeHandleCommands,
+      ],
+      paintCaches,
+      pixelRatio: getCanvasPixelRatio(),
+      renderTransaction,
+      tableRegions,
+      visibleWindow,
     });
   }, [
     borderCommands,
     cellPanes,
     clipboardCommands,
-    freezeDividerCommands,
     headerSelection,
     layout,
-    overlayPanes,
     paintCaches,
     referenceCommands,
     renderTransaction,
     tableRegions,
     tableResizeCommands,
     tableResizeHandleCommands,
-    viewport.height,
-    viewport.width,
     visibleWindow,
     visualCommands,
   ]);
@@ -299,166 +214,6 @@ export const GridViewportCanvas = memo(function GridViewportCanvas({
     </div>
   );
 });
-
-function paintColumnHeaders(
-  ctx: GridCanvasContext2D,
-  layout: GridLayoutMetrics,
-  panes: readonly AxisHeaderRenderPane[],
-  selection: ReturnType<typeof useHeaderCanvasSelection>,
-  viewport: GridViewportState,
-  visibleWindow: GridWindow,
-  pixelRatio: number,
-) {
-  for (const pane of panes) {
-    const canvasHeight = COL_HEADER_HEIGHT + HEADER_THIN_STROKE_WIDTH;
-    const canvasWidth = pane.viewportRect.width + HEADER_THIN_STROKE_WIDTH;
-    paintInRect(ctx, {
-      height: canvasHeight,
-      left: pane.viewportRect.left,
-      top: pane.viewportRect.top,
-      width: canvasWidth,
-    }, () => {
-      paintColumnHeaderCanvasContext({
-        canvasHeight,
-        canvasWidth,
-        chrome: RENDER_CHROME,
-        ctx,
-        layout,
-        pixelRatio,
-        selection,
-        surfaceWidth: pane.viewportRect.width,
-        viewport: { ...viewport, scrollLeft: pane.sheetOffset },
-        visibleWindow: {
-          ...visibleWindow,
-          colStart: pane.window.start,
-          colEnd: pane.window.end,
-        },
-      });
-    });
-  }
-}
-
-function paintRowHeaders(
-  ctx: GridCanvasContext2D,
-  layout: GridLayoutMetrics,
-  panes: readonly AxisHeaderRenderPane[],
-  selection: ReturnType<typeof useHeaderCanvasSelection>,
-  viewport: GridViewportState,
-  visibleWindow: GridWindow,
-  pixelRatio: number,
-) {
-  for (const pane of panes) {
-    const canvasHeight = pane.viewportRect.height + HEADER_THIN_STROKE_WIDTH;
-    const canvasWidth = ROW_HEADER_WIDTH + HEADER_THIN_STROKE_WIDTH;
-    paintInRect(ctx, {
-      height: canvasHeight,
-      left: pane.viewportRect.left,
-      top: pane.viewportRect.top,
-      width: canvasWidth,
-    }, () => {
-      paintRowHeaderCanvasContext({
-        canvasHeight,
-        canvasWidth,
-        chrome: RENDER_CHROME,
-        ctx,
-        layout,
-        pixelRatio,
-        selection,
-        surfaceHeight: pane.viewportRect.height,
-        viewport: { ...viewport, scrollTop: pane.sheetOffset },
-        visibleWindow: {
-          ...visibleWindow,
-          rowStart: pane.window.start,
-          rowEnd: pane.window.end,
-        },
-      });
-    });
-  }
-}
-
-function paintPlacedOverlayCommands(
-  ctx: GridCanvasContext2D,
-  panes: readonly OverlayPaneConfig[],
-  commands: readonly PlacedOverlayCanvasCommand[],
-) {
-  for (const pane of panes) {
-    const paneCommands = toPaneCommands(commands, pane);
-    if (paneCommands.length === 0) continue;
-
-    paintInRect(ctx, pane.viewportRect, () => {
-      paintOverlayCanvasContext(ctx, paneCommands);
-    });
-  }
-}
-
-function paintInRect(
-  ctx: GridCanvasContext2D,
-  rect: LayoutRect,
-  paint: () => void,
-) {
-  if (rect.width <= 0 || rect.height <= 0) return;
-
-  ctx.save();
-  ctx.rect(rect.left, rect.top, rect.width, rect.height);
-  ctx.clip();
-  ctx.translate(rect.left, rect.top);
-  paint();
-  ctx.restore();
-}
-
-function toPaneCommands(
-  commands: readonly PlacedOverlayCanvasCommand[],
-  pane: OverlayPaneConfig,
-): OverlayCanvasCommand[] {
-  return commands.flatMap((command) => {
-    if (!isItemInPane(command, pane)) return [];
-    return {
-      ...command.command,
-      rect: getPaneLocalRect(command.command.rect, command, pane),
-    } as OverlayCanvasCommand;
-  });
-}
-
-function getOverlayPane(
-  pane: CellRenderPane,
-  viewport: Pick<GridViewportState, "scrollLeft" | "scrollTop">,
-): OverlayPaneConfig {
-  const stickyX = pane.frozenColumns;
-  const stickyY = pane.frozenRows;
-
-  return {
-    key: pane.id,
-    height: pane.viewportRect.height,
-    scrollLeft: pane.sheetViewport.left,
-    scrollTop: pane.sheetViewport.top,
-    stickyLeftOffset: stickyX ? viewport.scrollLeft : undefined,
-    stickyTopOffset: stickyY ? viewport.scrollTop : undefined,
-    stickyX,
-    stickyY,
-    viewportRect: pane.viewportRect,
-    width: pane.viewportRect.width,
-  };
-}
-
-function isItemInPane(
-  item: OverlayPanePlacement,
-  pane: Pick<OverlayPaneConfig, "stickyX" | "stickyY">,
-): boolean {
-  return (item.stickyX === true) === pane.stickyX
-    && (item.stickyY === true) === pane.stickyY;
-}
-
-function getPaneLocalRect(
-  rect: LayoutRect,
-  item: OverlayPanePlacement,
-  pane: Pick<OverlayPaneConfig, "scrollLeft" | "scrollTop">,
-): LayoutRect {
-  return {
-    ...rect,
-    left: rect.left - pane.scrollLeft - (item.stickyX ? item.stickyLeftOffset ?? 0 : 0),
-    top: rect.top - pane.scrollTop - (item.stickyY ? item.stickyTopOffset ?? 0 : 0),
-  };
-}
 
 function getTableResizePreviewBounds(
   model: ReturnType<typeof useTableResizeOverlayStoreBridge>,

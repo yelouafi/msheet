@@ -60,6 +60,13 @@ export {
   type GridInteractionTableSelectionHitConfig,
 } from "./grid-interaction-hit-testing";
 export {
+  paintGridViewportCanvas,
+  paintGridViewportCanvasContext,
+  type GridViewportCanvasContextPaintInput,
+  type GridViewportCanvasPaintInput,
+  type GridViewportCellPanePaintModel,
+} from "./grid-viewport-canvas";
+export {
   paintOverlayCanvas,
   paintOverlayCanvasContext,
   type OverlayCanvasCommand,

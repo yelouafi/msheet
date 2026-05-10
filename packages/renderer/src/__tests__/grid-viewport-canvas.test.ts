@@ -1,0 +1,266 @@
+import { describe, expect, it } from "vitest";
+import { buildGridLayoutMetrics } from "@msheet/grid-layout";
+import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
+import {
+  paintGridViewportCanvas,
+  paintGridViewportCanvasContext,
+} from "../grid-viewport-canvas";
+import { buildGridRenderTransaction } from "../transaction";
+import type {
+  GridCanvasContext2D,
+  GridCanvasSurface,
+  GridCanvasTextAlign,
+  GridCanvasTextBaseline,
+  GridCanvasTextMetrics,
+} from "../canvas";
+import type { PlacedOverlayCanvasCommand } from "../overlay-commands";
+import type { SheetCanvasPaintCaches } from "../sheet-canvas";
+
+type CanvasOperation =
+  | { type: "clearRect"; height: number; width: number; x: number; y: number }
+  | { type: "clip" }
+  | { type: "fillRect"; fillStyle: unknown; height: number; width: number; x: number; y: number }
+  | { type: "fillText"; fillStyle: unknown; text: string; x: number; y: number }
+  | { type: "rect"; height: number; width: number; x: number; y: number }
+  | { type: "restore" }
+  | { type: "save" }
+  | { type: "setTransform"; a: number; d: number }
+  | { type: "translate"; x: number; y: number };
+
+const chrome = {
+  columnHeaderHeight: 24,
+  rowHeaderWidth: 50,
+};
+
+function createLayout() {
+  return buildGridLayoutMetrics({
+    cols: 10,
+    rows: 20,
+    defaultColumnWidth: DEFAULT_COL_WIDTH,
+    defaultRowHeight: DEFAULT_ROW_HEIGHT,
+  });
+}
+
+function createPaintCaches(): SheetCanvasPaintCaches {
+  return {
+    fontMetrics: new Map(),
+    textLayout: new Map(),
+  };
+}
+
+describe("grid viewport canvas renderer", () => {
+  it("owns canvas sizing and paints body, overlays, headers, and corner in transaction order", () => {
+    const { canvas, ctx } = createCanvasHarness();
+    const layout = createLayout();
+    const transaction = buildGridRenderTransaction({
+      chrome,
+      layout,
+      viewport: {
+        height: 160,
+        scrollLeft: 0,
+        scrollTop: 0,
+        width: 260,
+      },
+    });
+    const overlayCommands: PlacedOverlayCanvasCommand[] = [{
+      command: {
+        color: "#ef4444",
+        kind: "fillRect",
+        rect: { left: 12, top: 10, width: 7, height: 5 },
+      },
+      stickyX: false,
+      stickyY: false,
+    }];
+
+    paintGridViewportCanvas({
+      canvas,
+      cellPanes: transaction.cellPanes.map((pane) => ({ pane, cells: [] })),
+      headerSelection: { ranges: [] },
+      layout,
+      overlayCommandGroups: [overlayCommands],
+      paintCaches: createPaintCaches(),
+      pixelRatio: 2,
+      renderTransaction: transaction,
+      tableRegions: [],
+      visibleWindow: {
+        colEnd: 2,
+        colStart: 0,
+        rowEnd: 4,
+        rowStart: 0,
+      },
+    });
+
+    expect(canvas.width).toBe(520);
+    expect(canvas.height).toBe(320);
+    expect(ctx.operations).toContainEqual({ type: "setTransform", a: 2, d: 2 });
+
+    const overlayPaintIndex = ctx.operations.findIndex((operation) =>
+      operation.type === "fillRect" && operation.fillStyle === "#ef4444"
+    );
+    const columnHeaderPaintIndex = ctx.operations.findIndex((operation) =>
+      operation.type === "fillRect" && operation.fillStyle === "#f9fafb"
+    );
+
+    expect(overlayPaintIndex).toBeGreaterThan(-1);
+    expect(columnHeaderPaintIndex).toBeGreaterThan(overlayPaintIndex);
+    expect(ctx.operations).toContainEqual({
+      type: "rect",
+      height: transaction.sheetSurfaceRect.height,
+      width: transaction.sheetSurfaceRect.width,
+      x: transaction.sheetSurfaceRect.left,
+      y: transaction.sheetSurfaceRect.top,
+    });
+  });
+
+  it("clips overlay commands through their owning frozen pane before painting headers", () => {
+    const ctx = new FakeCanvasContext();
+    const layout = createLayout();
+    const transaction = buildGridRenderTransaction({
+      chrome,
+      freeze: { frozenColumns: 1, frozenRows: 1 },
+      layout,
+      viewport: {
+        height: 180,
+        scrollLeft: DEFAULT_COL_WIDTH * 2,
+        scrollTop: DEFAULT_ROW_HEIGHT * 3,
+        width: 360,
+      },
+    });
+    const frozenColumnPane = transaction.cellPanes.find((pane) => pane.id === "frozen-columns");
+    if (!frozenColumnPane) throw new Error("Expected frozen column pane");
+
+    const frozenColumnOverlay: PlacedOverlayCanvasCommand = {
+      command: {
+        color: "#22c55e",
+        kind: "fillRect",
+        rect: {
+          left: transaction.viewport.scrollLeft,
+          top: transaction.viewport.scrollTop + transaction.freeze.height + 10,
+          width: 8,
+          height: 6,
+        },
+      },
+      stickyLeftOffset: transaction.viewport.scrollLeft,
+      stickyX: true,
+      stickyY: false,
+    };
+
+    paintGridViewportCanvasContext({
+      cellPanes: transaction.cellPanes.map((pane) => ({ pane, cells: [] })),
+      ctx,
+      headerSelection: { ranges: [] },
+      layout,
+      overlayCommandGroups: [[frozenColumnOverlay]],
+      paintCaches: createPaintCaches(),
+      pixelRatio: 1,
+      renderTransaction: transaction,
+      tableRegions: [],
+      visibleWindow: {
+        colEnd: 4,
+        colStart: 0,
+        rowEnd: 8,
+        rowStart: 0,
+      },
+    });
+
+    const paneClipIndex = ctx.operations.findIndex((operation) =>
+      operation.type === "rect"
+      && operation.x === frozenColumnPane.viewportRect.left
+      && operation.y === frozenColumnPane.viewportRect.top
+      && operation.width === frozenColumnPane.viewportRect.width
+      && operation.height === frozenColumnPane.viewportRect.height
+    );
+    const overlayPaintIndex = ctx.operations.findIndex((operation) =>
+      operation.type === "fillRect" && operation.fillStyle === "#22c55e"
+    );
+    const headerPaintIndex = ctx.operations.findIndex((operation, index) =>
+      index > overlayPaintIndex
+      && operation.type === "fillRect"
+      && operation.fillStyle === "#f9fafb"
+    );
+
+    expect(paneClipIndex).toBeGreaterThan(-1);
+    expect(overlayPaintIndex).toBeGreaterThan(paneClipIndex);
+    expect(ctx.operations).toContainEqual({
+      type: "fillRect",
+      fillStyle: "#22c55e",
+      height: 6,
+      width: 8,
+      x: 0,
+      y: 10,
+    });
+    expect(headerPaintIndex).toBeGreaterThan(overlayPaintIndex);
+  });
+});
+
+function createCanvasHarness(): { canvas: GridCanvasSurface; ctx: FakeCanvasContext } {
+  const ctx = new FakeCanvasContext();
+  return {
+    canvas: {
+      height: 0,
+      width: 0,
+      getContext: () => ctx,
+    },
+    ctx,
+  };
+}
+
+class FakeCanvasContext implements GridCanvasContext2D {
+  fillStyle: unknown = "#000";
+  font = "";
+  lineWidth = 1;
+  operations: CanvasOperation[] = [];
+  strokeStyle: unknown = "#000";
+  textAlign: GridCanvasTextAlign = "left";
+  textBaseline: GridCanvasTextBaseline = "alphabetic";
+
+  beginPath(): void {}
+
+  clearRect(x: number, y: number, width: number, height: number): void {
+    this.operations.push({ type: "clearRect", height, width, x, y });
+  }
+
+  clip(): void {
+    this.operations.push({ type: "clip" });
+  }
+
+  fillRect(x: number, y: number, width: number, height: number): void {
+    this.operations.push({ type: "fillRect", fillStyle: this.fillStyle, height, width, x, y });
+  }
+
+  fillText(text: string, x: number, y: number): void {
+    this.operations.push({ type: "fillText", fillStyle: this.fillStyle, text, x, y });
+  }
+
+  lineTo(): void {}
+
+  measureText(text: string): GridCanvasTextMetrics {
+    return { width: text.length * 8 };
+  }
+
+  moveTo(): void {}
+
+  rect(x: number, y: number, width: number, height: number): void {
+    this.operations.push({ type: "rect", height, width, x, y });
+  }
+
+  restore(): void {
+    this.operations.push({ type: "restore" });
+  }
+
+  save(): void {
+    this.operations.push({ type: "save" });
+  }
+
+  setLineDash(): void {}
+
+  setTransform(a: number, _b: number, _c: number, d: number): void {
+    this.operations.push({ type: "setTransform", a, d });
+  }
+
+  stroke(): void {}
+
+  translate(x: number, y: number): void {
+    this.operations.push({ type: "translate", x, y });
+  }
+}
