@@ -170,6 +170,9 @@ export {
   type SheetCanvasCellPaintCaches,
 } from "./sheet-canvas-cell-paint";
 export {
+  getCanvasTableRegions,
+} from "./sheet-canvas-table-regions";
+export {
   type FontVerticalMetrics,
 } from "./sheet-canvas-text";
 export {

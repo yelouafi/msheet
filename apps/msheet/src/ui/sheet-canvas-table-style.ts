@@ -11,7 +11,6 @@ import {
   TABLE_HEADER_TEXT,
   TABLE_TOTAL_ROW_FILL,
   type CanvasTableCellStyle,
-  type CanvasTableRegion,
 } from "@msheet/renderer";
 import type {
   CellCoord,
@@ -29,26 +28,10 @@ export {
   TABLE_HEADER_TEXT,
   TABLE_TOTAL_ROW_FILL,
   TABLE_TOTAL_ROW_SEPARATOR,
+  getCanvasTableRegions,
   type CanvasTableCellStyle,
   type CanvasTableRegion,
 } from "@msheet/renderer";
-
-export function getCanvasTableRegions(
-  tables: readonly SpreadsheetTable[],
-  activeCell: CellCoord,
-): CanvasTableRegion[] {
-  return tables.flatMap((table) => {
-    const bounds = getSpreadsheetTableVisibleBounds(table);
-    if (!bounds) return [];
-    return {
-      id: table.id,
-      name: table.name,
-      bounds,
-      active: isCoordInBounds(activeCell, bounds),
-      showTotals: !!table.showTotals,
-    };
-  });
-}
 
 export function getCanvasTableCellStyle(
   tables: readonly SpreadsheetTable[],
