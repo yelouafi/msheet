@@ -7,19 +7,17 @@ import {
 } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
+  getTableBounds,
+  getTableResizeBoundsForSheetPoint,
   getSheetPointFromGridPoint,
   type GridRenderTransaction,
+  type TableResizePreview,
 } from "./spreadsheet-ui-renderer";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type {
   RectBounds,
   SpreadsheetTable,
 } from "./spreadsheet-ui-session";
-import {
-  getTableBounds,
-  getTableResizeBoundsForSheetPoint,
-  type TableResizePreview,
-} from "./table-resize-overlay-model";
 
 interface UseTableResizeDragOptions {
   gridRef: RefObject<HTMLDivElement | null>;

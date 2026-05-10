@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import { findActiveTable } from "./table-resize-overlay-model";
+import { findActiveTable } from "./spreadsheet-ui-renderer";
 import type { SpreadsheetTable } from "./spreadsheet-ui-session";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 

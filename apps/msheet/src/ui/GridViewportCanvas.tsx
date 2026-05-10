@@ -1,12 +1,20 @@
 import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import {
   HEADER_THIN_STROKE_WIDTH,
+  TABLE_RESIZE_HANDLE_BORDER,
+  TABLE_RESIZE_HANDLE_FILL,
+  TABLE_RESIZE_HANDLE_SIZE,
+  TABLE_RESIZE_PREVIEW_COLOR,
+  TABLE_RESIZE_PREVIEW_WIDTH,
   createBoundsCornerHandleCommands,
   createBoundsFrameCommands,
   createClipboardOverlayCommands,
   createFreezePaneDividerCommands,
   createReferenceHighlightOverlayCommands,
   createSelectionOverlayCommands,
+  findActiveTable,
+  getTableBounds,
+  getTableResizeFrameBounds,
   paintColumnHeaderCanvasContext,
   paintCornerHeaderCanvasContext,
   paintOverlayCanvasContext,
@@ -18,6 +26,7 @@ import {
   type OverlayPanePlacement,
   type PlacedOverlayCanvasCommand,
   type SheetCanvasPaintCaches,
+  type TableResizePreview,
 } from "@msheet/renderer";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import type { GridViewportState } from "./layout/grid-viewport-state";
@@ -41,24 +50,12 @@ import { useBorderOverlayModel } from "./use-border-overlay-model";
 import { useClipboardOverlayStoreBridge } from "./use-clipboard-overlay-store-bridge";
 import { useFillHandleOverlayStoreBridge } from "./use-fill-handle-overlay-store-bridge";
 import { useRefHighlightOverlayStoreBridge } from "./use-ref-highlight-overlay-store-bridge";
-import {
-  findActiveTable,
-  getTableBounds,
-  getTableResizeFrameBounds,
-  TABLE_RESIZE_HANDLE_BORDER,
-  TABLE_RESIZE_HANDLE_FILL,
-  TABLE_RESIZE_HANDLE_SIZE,
-  type TableResizePreview,
-} from "./table-resize-overlay-model";
 import { useTableResizeOverlayStoreBridge } from "./use-table-resize-overlay-store-bridge";
 
 const RENDER_CHROME = {
   columnHeaderHeight: COL_HEADER_HEIGHT,
   rowHeaderWidth: ROW_HEADER_WIDTH,
 };
-const TABLE_RESIZE_PREVIEW_WIDTH = 2;
-const TABLE_RESIZE_PREVIEW_COLOR = "#107c41";
-
 interface GridViewportCanvasProps {
   fillPreview: AutofillPlan | null;
   fontVersion: number;

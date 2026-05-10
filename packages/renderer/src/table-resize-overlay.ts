@@ -1,19 +1,25 @@
 import {
+  normalizeBounds,
+  type RectBounds,
+} from "@msheet/core/bounds";
+import {
+  getSpreadsheetTableVisibleBounds,
+} from "@msheet/core/tables";
+import type {
+  CellCoord,
+  SpreadsheetTable,
+} from "@msheet/core/types";
+import {
   getBoundsLayoutRect,
   type GridLayoutMetrics,
   type LayoutRect,
-} from "./spreadsheet-ui-layout";
-import {
-  getSpreadsheetTableVisibleBounds,
-  normalizeBounds,
-  type CellCoord,
-  type RectBounds,
-  type SpreadsheetTable,
-} from "./spreadsheet-ui-session";
+} from "@msheet/grid-layout";
 
 export const TABLE_RESIZE_HANDLE_BORDER = "#ffffff";
 export const TABLE_RESIZE_HANDLE_FILL = "#107c41";
 export const TABLE_RESIZE_HANDLE_SIZE = 9;
+export const TABLE_RESIZE_PREVIEW_COLOR = "#107c41";
+export const TABLE_RESIZE_PREVIEW_WIDTH = 2;
 
 export interface TableResizePreview {
   tableId: string;

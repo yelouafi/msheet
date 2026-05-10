@@ -5,20 +5,18 @@ import {
   type RefObject,
 } from "react";
 import {
+  TABLE_RESIZE_HANDLE_SIZE,
   createBoundsCornerHandleModel,
   createSelectionOverlayHitModel,
+  findActiveTable,
+  getTableBounds,
+  getTableResizeFrameBounds,
   hitTestGridOverlay,
+  type TableResizePreview,
 } from "@msheet/renderer";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
 import type { SpreadsheetTable } from "./spreadsheet-ui-session";
-import {
-  findActiveTable,
-  getTableBounds,
-  getTableResizeFrameBounds,
-  TABLE_RESIZE_HANDLE_SIZE,
-  type TableResizePreview,
-} from "./table-resize-overlay-model";
 import { useFillHandleOverlayStoreBridge } from "./use-fill-handle-overlay-store-bridge";
 import { useTableResizeOverlayStoreBridge } from "./use-table-resize-overlay-store-bridge";
 

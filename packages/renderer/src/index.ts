@@ -117,6 +117,20 @@ export {
   type TableSelectionHitKind,
 } from "./table-selection-hit-testing";
 export {
+  TABLE_RESIZE_HANDLE_BORDER,
+  TABLE_RESIZE_HANDLE_FILL,
+  TABLE_RESIZE_HANDLE_SIZE,
+  TABLE_RESIZE_PREVIEW_COLOR,
+  TABLE_RESIZE_PREVIEW_WIDTH,
+  findActiveTable,
+  getTableBounds,
+  getTableResizeBounds,
+  getTableResizeBoundsForSheetPoint,
+  getTableResizeFrameBounds,
+  getTableResizeLayoutRect,
+  type TableResizePreview,
+} from "./table-resize-overlay";
+export {
   type SheetCanvasCellPaintCaches,
 } from "./sheet-canvas-cell-paint";
 export {
