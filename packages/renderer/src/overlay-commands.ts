@@ -86,6 +86,25 @@ export interface BoundsCornerHandleCommandInput extends BoundsCornerHandleModelI
   fillColor: string;
 }
 
+export interface SheetOverlayDropdownModelInput {
+  anchorRect: LayoutRect | null;
+  buttonHeight: number;
+  buttonInset?: number;
+  buttonMinTopInset?: number;
+  buttonOutsideOffset?: number;
+  buttonWidth: number;
+  menuGap?: number;
+  menuInset?: number;
+  menuMaxHeight: number;
+  menuWidth: number;
+  renderTransaction: GridRenderTransaction;
+}
+
+export interface SheetOverlayDropdownModel extends OverlayPanePlacement {
+  buttonRect: LayoutRect;
+  menuRect: LayoutRect;
+}
+
 const CLIPBOARD_BORDER_WIDTH = 2;
 const FREEZE_PANE_DIVIDER_COLOR = "rgba(148, 163, 184, 0.7)";
 const REF_HIGHLIGHT_WIDTH = 2;
@@ -281,6 +300,79 @@ export function createBoundsCornerHandleCommands({
   return commands;
 }
 
+export function createSheetOverlayDropdownModel({
+  anchorRect,
+  buttonHeight,
+  buttonInset = 2,
+  buttonMinTopInset = 1,
+  buttonOutsideOffset = -1,
+  buttonWidth,
+  menuGap = 2,
+  menuInset = 4,
+  menuMaxHeight,
+  menuWidth,
+  renderTransaction,
+}: SheetOverlayDropdownModelInput): SheetOverlayDropdownModel | null {
+  if (
+    !anchorRect
+    || anchorRect.width <= 0
+    || anchorRect.height <= 0
+    || buttonWidth <= 0
+    || buttonHeight <= 0
+    || menuWidth <= 0
+    || menuMaxHeight <= 0
+  ) {
+    return null;
+  }
+
+  const geometry = getSheetOverlayRenderGeometry(renderTransaction, anchorRect);
+  if (!geometry) return null;
+
+  const clipRight = geometry.clipBounds.left + geometry.clipBounds.width;
+  const clipBottom = geometry.clipBounds.top + geometry.clipBounds.height;
+  const normalizedButtonInset = Math.max(0, buttonInset);
+  const normalizedMenuInset = Math.max(0, menuInset);
+  const normalizedMenuGap = Math.max(0, menuGap);
+  const preferredButtonLeft = geometry.rect.left + geometry.rect.width + buttonOutsideOffset;
+  const buttonLeft = clampLayoutValue(
+    preferredButtonLeft,
+    geometry.clipBounds.left + normalizedButtonInset,
+    clipRight - buttonWidth - normalizedButtonInset,
+  );
+  const buttonTop = geometry.rect.top + Math.max(
+    Math.max(0, buttonMinTopInset),
+    Math.round((geometry.rect.height - buttonHeight) / 2),
+  );
+  const menuLeft = clampLayoutValue(
+    buttonLeft + buttonWidth - menuWidth,
+    geometry.clipBounds.left + normalizedMenuInset,
+    clipRight - menuWidth - normalizedMenuInset,
+  );
+  const preferredMenuTop = geometry.rect.top + geometry.rect.height + normalizedMenuGap;
+  const menuTop = preferredMenuTop + menuMaxHeight > clipBottom
+    ? Math.max(
+        geometry.clipBounds.top + normalizedMenuInset,
+        geometry.rect.top - menuMaxHeight - normalizedMenuGap,
+      )
+    : preferredMenuTop;
+
+  return {
+    ...getPanePlacement(geometry),
+    buttonRect: {
+      height: buttonHeight,
+      left: buttonLeft,
+      top: buttonTop,
+      width: buttonWidth,
+    },
+    menuRect: {
+      height: menuMaxHeight,
+      left: menuLeft,
+      top: menuTop,
+      width: menuWidth,
+    },
+  };
+}
+
 export function createFreezePaneDividerCommands(
   renderTransaction: GridRenderTransaction,
 ): OverlayCanvasCommand[] {
@@ -323,6 +415,11 @@ function insetRect(rect: LayoutRect, amount: number): LayoutRect {
     width: rect.width - (amount * 2),
     height: rect.height - (amount * 2),
   };
+}
+
+function clampLayoutValue(value: number, min: number, max: number): number {
+  if (max < min) return min;
+  return Math.max(min, Math.min(value, max));
 }
 
 function getPanePlacement(geometry: SheetOverlayRenderGeometry): OverlayPanePlacement {

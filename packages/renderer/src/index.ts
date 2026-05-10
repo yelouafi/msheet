@@ -40,6 +40,7 @@ export {
   createClipboardOverlayCommands,
   createFreezePaneDividerCommands,
   createReferenceHighlightOverlayCommands,
+  createSheetOverlayDropdownModel,
   type BoundsCornerHandleCommandInput,
   type BoundsCornerHandleModel,
   type BoundsCornerHandleModelInput,
@@ -50,6 +51,8 @@ export {
   type PlacedOverlayCanvasCommand,
   type ReferenceHighlight,
   type ReferenceHighlightCommandInput,
+  type SheetOverlayDropdownModel,
+  type SheetOverlayDropdownModelInput,
 } from "./overlay-commands";
 export {
   FILL_HANDLE_SIZE,

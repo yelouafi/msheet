@@ -8,6 +8,7 @@ import {
   createClipboardOverlayCommands,
   createFreezePaneDividerCommands,
   createReferenceHighlightOverlayCommands,
+  createSheetOverlayDropdownModel,
   type PlacedOverlayCanvasCommand,
 } from "../overlay-commands";
 import type { OverlayCanvasCommand } from "../overlay-canvas";
@@ -210,6 +211,49 @@ describe("overlay command builders", () => {
           top: (DEFAULT_ROW_HEIGHT * 3) - 3.5,
           width: 7,
         },
+      },
+    });
+  });
+
+  it("keeps sheet overlay dropdown placement attached to the owning frozen pane", () => {
+    const layout = createLayout();
+    const renderTransaction = createTransaction({
+      freeze: { frozenColumns: 1, frozenRows: 1 },
+      layout,
+      scrollLeft: DEFAULT_COL_WIDTH * 3,
+      scrollTop: DEFAULT_ROW_HEIGHT * 2,
+    });
+
+    const model = createSheetOverlayDropdownModel({
+      anchorRect: {
+        height: DEFAULT_ROW_HEIGHT,
+        left: 0,
+        top: 0,
+        width: DEFAULT_COL_WIDTH,
+      },
+      buttonHeight: 22,
+      buttonWidth: 22,
+      menuMaxHeight: 256,
+      menuWidth: 180,
+      renderTransaction,
+    });
+
+    expect(model).toMatchObject({
+      stickyLeftOffset: DEFAULT_COL_WIDTH * 3,
+      stickyTopOffset: DEFAULT_ROW_HEIGHT * 2,
+      stickyX: true,
+      stickyY: true,
+      buttonRect: {
+        height: 22,
+        left: (DEFAULT_COL_WIDTH * 4) - 24,
+        top: (DEFAULT_ROW_HEIGHT * 2) + 1,
+        width: 22,
+      },
+      menuRect: {
+        height: 256,
+        left: (DEFAULT_COL_WIDTH * 3) + 4,
+        top: (DEFAULT_ROW_HEIGHT * 2) + 4,
+        width: 180,
       },
     });
   });
