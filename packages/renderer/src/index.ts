@@ -171,8 +171,10 @@ export {
 } from "./sheet-canvas-cell-paint";
 export {
   buildCanvasCellModels,
+  buildCanvasCellModelsForWindow,
   createCanvasCellModel,
   type BuildCanvasCellModelsInput,
+  type BuildCanvasCellModelsForWindowInput,
   type CanvasCellModelSource,
 } from "./sheet-canvas-cell-model";
 export {

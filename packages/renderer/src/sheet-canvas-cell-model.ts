@@ -1,5 +1,12 @@
 import type { RectBounds } from "@msheet/core/bounds";
 import type { SpreadsheetTable } from "@msheet/core/types";
+import {
+  getBoundsLayoutRect,
+  gridWindowToBounds,
+  type GridLayoutMetrics,
+  type GridWindow,
+  type LayoutRect,
+} from "@msheet/grid-layout";
 import type {
   CanvasCell,
   CanvasCellTextClipRect,
@@ -35,6 +42,42 @@ export interface BuildCanvasCellModelsInput {
   includeBounds?: (bounds: RectBounds) => boolean;
   sources: readonly CanvasCellModelSource[];
   tables?: readonly SpreadsheetTable[];
+}
+
+export interface BuildCanvasCellModelsForWindowInput<TReadModel extends { bounds: RectBounds }> {
+  createSource: (model: TReadModel, rect: LayoutRect) => CanvasCellModelSource | null;
+  getReadModels: (bounds: RectBounds) => readonly TReadModel[];
+  includeBounds?: (bounds: RectBounds) => boolean;
+  layout: GridLayoutMetrics;
+  tables?: readonly SpreadsheetTable[];
+  window: GridWindow;
+}
+
+export function buildCanvasCellModelsForWindow<TReadModel extends { bounds: RectBounds }>({
+  createSource,
+  getReadModels,
+  includeBounds = () => true,
+  layout,
+  tables = [],
+  window,
+}: BuildCanvasCellModelsForWindowInput<TReadModel>): CanvasCell[] {
+  const visibleBounds = gridWindowToBounds(window);
+  const sources: CanvasCellModelSource[] = [];
+
+  for (const model of getReadModels(visibleBounds)) {
+    const { bounds } = model;
+    if (!includeBounds(bounds)) continue;
+    const rect = getBoundsLayoutRect(layout, bounds);
+    if (!rect || rect.width <= 0 || rect.height <= 0) continue;
+
+    const source = createSource(model, rect);
+    if (source) sources.push(source);
+  }
+
+  return buildCanvasCellModels({
+    sources,
+    tables,
+  });
 }
 
 export function buildCanvasCellModels({

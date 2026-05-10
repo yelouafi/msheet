@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { SpreadsheetTable } from "@msheet/core/types";
 import type { CanvasCellModelSource } from "../sheet-canvas-cell-model";
-import { buildCanvasCellModels, createCanvasCellModel } from "../sheet-canvas-cell-model";
+import {
+  buildCanvasCellModels,
+  buildCanvasCellModelsForWindow,
+  createCanvasCellModel,
+} from "../sheet-canvas-cell-model";
 import {
   TABLE_BANDED_ROW_FILL,
   TABLE_HEADER_FILL,
@@ -164,5 +168,78 @@ describe("sheet canvas cell model", () => {
         },
       ],
     })).toHaveLength(1);
+  });
+
+  it("reads the visible window and filters invalid layout rects", () => {
+    const requestedBounds: CanvasCellModelSource["bounds"][] = [];
+    const cells = buildCanvasCellModelsForWindow({
+      createSource: (
+        model: { bounds: CanvasCellModelSource["bounds"]; displayText: string },
+        rect,
+      ) => ({
+        ...baseSource,
+        bounds: model.bounds,
+        displayText: model.displayText,
+        rect,
+        textClipRect: {
+          left: rect.left,
+          width: rect.width,
+        },
+      }),
+      getReadModels: (bounds) => {
+        requestedBounds.push(bounds);
+        return [
+          {
+            bounds: {
+              topLeft: { row: 0, col: 0 },
+              bottomRight: { row: 0, col: 0 },
+            },
+            displayText: "visible",
+          },
+          {
+            bounds: {
+              topLeft: { row: 0, col: 1 },
+              bottomRight: { row: 0, col: 1 },
+            },
+            displayText: "zero-width",
+          },
+          {
+            bounds: {
+              topLeft: { row: 0, col: 2 },
+              bottomRight: { row: 0, col: 2 },
+            },
+            displayText: "filtered",
+          },
+        ];
+      },
+      includeBounds: (bounds) => bounds.topLeft.col !== 2,
+      layout: {
+        columnBoundaries: [0, 100, 100, 220],
+        height: 48,
+        rowBoundaries: [0, 24, 48],
+        width: 220,
+      },
+      window: {
+        rowStart: 0,
+        rowEnd: 1,
+        colStart: 0,
+        colEnd: 2,
+      },
+    });
+
+    expect(requestedBounds).toEqual([{
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 2 },
+    }]);
+    expect(cells).toHaveLength(1);
+    expect(cells[0]).toMatchObject({
+      displayValue: "visible",
+      rect: {
+        left: 0,
+        top: 0,
+        width: 100,
+        height: 24,
+      },
+    });
   });
 });
