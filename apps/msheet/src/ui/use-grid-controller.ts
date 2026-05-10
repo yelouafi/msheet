@@ -158,6 +158,7 @@ export function useGridController() {
     gridRef,
     layout,
     renderTransaction,
+    source: frameSource,
   });
   const {
     rootHeaderHandlers,
