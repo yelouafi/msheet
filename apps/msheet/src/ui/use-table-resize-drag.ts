@@ -13,8 +13,8 @@ import {
 } from "./layout/grid-constants";
 import {
   getSheetPointFromSurfacePoint,
-  type FreezePaneMetrics,
-} from "./freeze-pane-layout";
+  type GridRenderTransaction,
+} from "./spreadsheet-ui-renderer";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type {
   RectBounds,
@@ -27,9 +27,9 @@ import {
 } from "./table-resize-overlay-model";
 
 interface UseTableResizeDragOptions {
-  freeze: Pick<FreezePaneMetrics, "height" | "width">;
   gridRef: RefObject<HTMLDivElement | null>;
   layout: GridLayoutMetrics;
+  renderTransaction: GridRenderTransaction;
 }
 
 interface TableResizeDragState {
@@ -38,9 +38,9 @@ interface TableResizeDragState {
 }
 
 export function useTableResizeDrag({
-  freeze,
   gridRef,
   layout,
+  renderTransaction,
 }: UseTableResizeDragOptions): {
   tableResizePreview: TableResizePreview | null;
   onTableResizeHandleMouseDown: (
@@ -88,7 +88,12 @@ export function useTableResizeDrag({
       const drag = dragRef.current;
       if (!drag) return null;
 
-      const point = getSheetPointFromClientPoint(gridRef.current, event.clientX, event.clientY, freeze);
+      const point = getSheetPointFromClientPoint(
+        gridRef.current,
+        event.clientX,
+        event.clientY,
+        renderTransaction,
+      );
       if (!point) return previewRef.current;
 
       return {
@@ -132,7 +137,7 @@ export function useTableResizeDrag({
       document.removeEventListener("keydown", handleWindowKeyDown);
       document.body.style.cursor = previousBodyCursor;
     };
-  }, [freeze, gridRef, isDragging, layout, resizeTable, updatePreview]);
+  }, [gridRef, isDragging, layout, renderTransaction, resizeTable, updatePreview]);
 
   return {
     tableResizePreview,
@@ -144,14 +149,19 @@ function getSheetPointFromClientPoint(
   grid: HTMLDivElement | null,
   clientX: number,
   clientY: number,
-  freeze: Pick<FreezePaneMetrics, "height" | "width">,
+  renderTransaction: GridRenderTransaction,
 ): { x: number; y: number } | null {
   if (!grid) return null;
   const rect = grid.getBoundingClientRect();
   return getSheetPointFromSurfacePoint(
+    renderTransaction,
     clientX - rect.left - ROW_HEADER_WIDTH,
     clientY - rect.top - COL_HEADER_HEIGHT,
-    grid,
-    freeze,
+    {
+      viewport: {
+        scrollLeft: grid.scrollLeft,
+        scrollTop: grid.scrollTop,
+      },
+    },
   );
 }

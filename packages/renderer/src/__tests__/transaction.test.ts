@@ -4,6 +4,7 @@ import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "@msheet/core/spreadsheet-
 import {
   buildGridRenderTransaction,
   getSheetOverlayRenderGeometry,
+  getSheetPointFromSurfacePoint,
   type CellRenderPane,
 } from "../transaction";
 
@@ -270,6 +271,85 @@ describe("grid render transactions", () => {
         left: transaction.viewport.scrollLeft + joinedRect.left,
       },
       stickyX: true,
+    });
+  });
+
+  it("maps surface points through the transaction freeze panes", () => {
+    const transaction = buildGridRenderTransaction({
+      chrome,
+      freeze: { frozenColumns: 1, frozenRows: 2 },
+      layout: createLayout(),
+      viewport: {
+        scrollLeft: 4 * DEFAULT_COL_WIDTH,
+        scrollTop: 5 * DEFAULT_ROW_HEIGHT,
+        width: 400,
+        height: 200,
+      },
+    });
+
+    expect(getSheetPointFromSurfacePoint(transaction, 12, 10)).toEqual({
+      x: 12,
+      y: 10,
+    });
+    expect(getSheetPointFromSurfacePoint(
+      transaction,
+      DEFAULT_COL_WIDTH + 12,
+      (2 * DEFAULT_ROW_HEIGHT) + 10,
+    )).toEqual({
+      x: (5 * DEFAULT_COL_WIDTH) + 12,
+      y: (7 * DEFAULT_ROW_HEIGHT) + 10,
+    });
+  });
+
+  it("keeps drag points outside the viewport compatible with clamped hit tests", () => {
+    const transaction = buildGridRenderTransaction({
+      chrome,
+      freeze: { frozenColumns: 1, frozenRows: 1 },
+      layout: createLayout(),
+      viewport: {
+        scrollLeft: 3 * DEFAULT_COL_WIDTH,
+        scrollTop: 4 * DEFAULT_ROW_HEIGHT,
+        width: 400,
+        height: 200,
+      },
+    });
+
+    expect(getSheetPointFromSurfacePoint(transaction, -20, -10)).toEqual({
+      x: -20,
+      y: -10,
+    });
+    expect(getSheetPointFromSurfacePoint(transaction, 10_000, 20_000)).toEqual({
+      x: 10_000 + transaction.viewport.scrollLeft,
+      y: 20_000 + transaction.viewport.scrollTop,
+    });
+  });
+
+  it("can resolve points against a fresh event scroll snapshot", () => {
+    const transaction = buildGridRenderTransaction({
+      chrome,
+      freeze: { frozenColumns: 1, frozenRows: 2 },
+      layout: createLayout(),
+      viewport: {
+        scrollLeft: 0,
+        scrollTop: 0,
+        width: 400,
+        height: 200,
+      },
+    });
+
+    expect(getSheetPointFromSurfacePoint(
+      transaction,
+      DEFAULT_COL_WIDTH + 12,
+      (2 * DEFAULT_ROW_HEIGHT) + 10,
+      {
+        viewport: {
+          scrollLeft: 4 * DEFAULT_COL_WIDTH,
+          scrollTop: 5 * DEFAULT_ROW_HEIGHT,
+        },
+      },
+    )).toEqual({
+      x: (5 * DEFAULT_COL_WIDTH) + 12,
+      y: (7 * DEFAULT_ROW_HEIGHT) + 10,
     });
   });
 });

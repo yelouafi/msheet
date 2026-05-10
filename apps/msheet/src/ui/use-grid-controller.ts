@@ -104,9 +104,9 @@ export function useGridController() {
   });
 
   const getCellFromPoint = useGridCellPointResolver({
-    freeze,
     gridRef,
     layout,
+    renderTransaction,
   });
 
   const {
@@ -120,9 +120,9 @@ export function useGridController() {
     tableResizePreview,
     onTableResizeHandleMouseDown: handleTableResizeHandleMouseDown,
   } = useTableResizeDrag({
-    freeze,
     gridRef,
     layout,
+    renderTransaction,
   });
   const {
     onPointerDown: handlePointerDown,
@@ -138,9 +138,9 @@ export function useGridController() {
     onTableSelectionPointerLeave,
     onTableSelectionPointerMove,
   } = useGridTableSelection({
-    freeze,
     gridRef,
     layout,
+    renderTransaction,
   });
   const {
     onColumnHeaderSelect: handleColumnHeaderSelect,
@@ -149,9 +149,9 @@ export function useGridController() {
     onRowHeaderContextMenu: handleRowHeaderContextMenu,
     onCornerHeaderMouseDown: handleCornerHeaderMouseDown,
   } = useGridHeaderInteractions({
-    freeze,
     gridRef,
     layout,
+    renderTransaction,
     rows,
     cols,
     onOpenContextMenu: openContextMenu,

@@ -7,8 +7,8 @@ import {
 } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { getSheetPointFromClientPoint } from "./layout/sheet-layout";
-import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
+import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
 import {
   normalizeBounds,
   type RectBounds,
@@ -20,9 +20,9 @@ import {
 } from "./table-selection-hit-test";
 
 interface UseGridTableSelectionOptions {
-  freeze: Pick<FreezePaneMetrics, "height" | "width">;
   gridRef: RefObject<HTMLDivElement | null>;
   layout: GridLayoutMetrics;
+  renderTransaction: GridRenderTransaction;
 }
 
 const TABLE_COLUMN_SELECTION_CURSOR =
@@ -62,7 +62,7 @@ function shouldPromoteToFullTableSelection(
 function getEventTableSelectionHit(
   grid: HTMLDivElement | null,
   layout: GridLayoutMetrics,
-  freeze: Pick<FreezePaneMetrics, "height" | "width">,
+  renderTransaction: GridRenderTransaction,
   clientX: number,
   clientY: number,
   clickCount: number,
@@ -76,15 +76,15 @@ function getEventTableSelectionHit(
     activeSheetId: state.activeSheetId,
     clickCount,
     layout,
-    point: getSheetPointFromClientPoint(grid, clientX, clientY, freeze),
+    point: getSheetPointFromClientPoint(grid, clientX, clientY, renderTransaction),
     tables: Object.values(state.tables),
   });
 }
 
 export function useGridTableSelection({
-  freeze,
   gridRef,
   layout,
+  renderTransaction,
 }: UseGridTableSelectionOptions): {
   tableSelectionCursor: string | null;
   isTableSelectionEvent: (event: ReactMouseEvent<HTMLDivElement>) => boolean;
@@ -101,11 +101,11 @@ export function useGridTableSelection({
   ) => getEventTableSelectionHit(
     gridRef.current,
     layout,
-    freeze,
+    renderTransaction,
     clientX,
     clientY,
     clickCount,
-  ), [freeze, gridRef, layout]);
+  ), [gridRef, layout, renderTransaction]);
 
   const isTableSelectionEvent = useCallback((event: ReactMouseEvent<HTMLDivElement>) =>
     Boolean(getHit(event.clientX, event.clientY, 1)), [getHit]);

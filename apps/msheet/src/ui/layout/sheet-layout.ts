@@ -13,8 +13,8 @@ import {
 } from "../spreadsheet-ui-session";
 import {
   getSheetPointFromSurfacePoint,
-  type FreezePaneMetrics,
-} from "../freeze-pane-layout";
+  type GridRenderTransaction,
+} from "../spreadsheet-ui-renderer";
 
 export type SheetLayoutSource =
   Pick<
@@ -57,10 +57,10 @@ export function getCellFromClientPoint(
   viewport: ScrollViewport,
   clientX: number,
   clientY: number,
+  renderTransaction: GridRenderTransaction,
   clampToGrid: boolean = false,
-  freeze?: Pick<FreezePaneMetrics, "height" | "width">,
 ): CellCoord | null {
-  const point = getSheetPointFromClientPoint(viewport, clientX, clientY, freeze);
+  const point = getSheetPointFromClientPoint(viewport, clientX, clientY, renderTransaction);
   return getCellAtSheetPoint(layout, point.x, point.y, clampToGrid);
 }
 
@@ -147,13 +147,18 @@ export function getSheetPointFromClientPoint(
   viewport: ScrollViewport,
   clientX: number,
   clientY: number,
-  freeze: Pick<FreezePaneMetrics, "height" | "width"> = { height: 0, width: 0 },
+  renderTransaction: GridRenderTransaction,
 ): { x: number; y: number } {
   const rect = viewport.getBoundingClientRect();
   return getSheetPointFromSurfacePoint(
+    renderTransaction,
     clientX - rect.left - ROW_HEADER_WIDTH,
     clientY - rect.top - COL_HEADER_HEIGHT,
-    viewport,
-    freeze,
+    {
+      viewport: {
+        scrollLeft: viewport.scrollLeft,
+        scrollTop: viewport.scrollTop,
+      },
+    },
   );
 }

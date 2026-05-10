@@ -2,7 +2,7 @@ import { useCallback, type RefObject } from "react";
 import { getCellFromClientPoint } from "./layout/sheet-layout";
 import type { CellCoord } from "./spreadsheet-ui-session";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
-import type { FreezePaneMetrics } from "./freeze-pane-layout";
+import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
 
 export type GridCellPointResolver = (
   clientX: number,
@@ -11,15 +11,15 @@ export type GridCellPointResolver = (
 ) => CellCoord | null;
 
 interface UseGridCellPointResolverOptions {
-  freeze: Pick<FreezePaneMetrics, "height" | "width">;
   gridRef: RefObject<HTMLDivElement | null>;
   layout: GridLayoutMetrics;
+  renderTransaction: GridRenderTransaction;
 }
 
 export function useGridCellPointResolver({
-  freeze,
   gridRef,
   layout,
+  renderTransaction,
 }: UseGridCellPointResolverOptions): GridCellPointResolver {
   return useCallback(
     (
@@ -29,8 +29,8 @@ export function useGridCellPointResolver({
     ) => {
       const grid = gridRef.current;
       if (!grid) return null;
-      return getCellFromClientPoint(layout, grid, clientX, clientY, clampToGrid, freeze);
+      return getCellFromClientPoint(layout, grid, clientX, clientY, renderTransaction, clampToGrid);
     },
-    [freeze, gridRef, layout],
+    [gridRef, layout, renderTransaction],
   );
 }

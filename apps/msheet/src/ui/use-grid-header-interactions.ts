@@ -9,8 +9,8 @@ import type { GridContextMenuState } from "./grid-context-menu-types";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import {
   getSheetPointFromSurfacePoint,
-  type FreezePaneMetrics,
-} from "./freeze-pane-layout";
+  type GridRenderTransaction,
+} from "./spreadsheet-ui-renderer";
 import { getCellAtSheetPoint, type GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import { useGridHeaderContextMenuStoreBridge } from "./use-grid-header-context-menu-store-bridge";
 import { useGridHeaderDragStoreBridge } from "./use-grid-header-drag-store-bridge";
@@ -21,18 +21,18 @@ type HeaderDragAxis = "column" | "row";
 export { isWholeColumnSelected, isWholeRowSelected } from "./grid-header-selection";
 
 interface UseGridHeaderInteractionsOptions {
-  freeze: Pick<FreezePaneMetrics, "height" | "width">;
   gridRef: RefObject<HTMLDivElement | null>;
   layout: GridLayoutMetrics;
+  renderTransaction: GridRenderTransaction;
   rows: number;
   cols: number;
   onOpenContextMenu: (state: GridContextMenuState) => void;
 }
 
 export function useGridHeaderInteractions({
-  freeze,
   gridRef,
   layout,
+  renderTransaction,
   rows,
   cols,
   onOpenContextMenu,
@@ -54,13 +54,18 @@ export function useGridHeaderInteractions({
 
     const rect = grid.getBoundingClientRect();
     const { x } = getSheetPointFromSurfacePoint(
+      renderTransaction,
       clientX - rect.left - ROW_HEADER_WIDTH,
       0,
-      grid,
-      freeze,
+      {
+        viewport: {
+          scrollLeft: grid.scrollLeft,
+          scrollTop: grid.scrollTop,
+        },
+      },
     );
     return getCellAtSheetPoint(layout, x, 0, clampToGrid)?.col ?? null;
-  }, [freeze, gridRef, layout]);
+  }, [gridRef, layout, renderTransaction]);
 
   const getRowHeaderFromPoint = useCallback((clientY: number, clampToGrid: boolean = false) => {
     const grid = gridRef.current;
@@ -68,13 +73,18 @@ export function useGridHeaderInteractions({
 
     const rect = grid.getBoundingClientRect();
     const { y } = getSheetPointFromSurfacePoint(
+      renderTransaction,
       0,
       clientY - rect.top - COL_HEADER_HEIGHT,
-      grid,
-      freeze,
+      {
+        viewport: {
+          scrollLeft: grid.scrollLeft,
+          scrollTop: grid.scrollTop,
+        },
+      },
     );
     return getCellAtSheetPoint(layout, 0, y, clampToGrid)?.row ?? null;
-  }, [freeze, gridRef, layout]);
+  }, [gridRef, layout, renderTransaction]);
 
   const selectColumnHeader = useCallback((col: number, shift: boolean, additive: boolean) => {
     if (!headerSelectionStore.selectColumnHeader(col, rows, shift, additive)) return false;

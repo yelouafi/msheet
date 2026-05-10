@@ -80,6 +80,15 @@ export interface SheetOverlayRenderGeometryOptions {
   anchorRect?: LayoutRect;
 }
 
+export interface SheetPoint {
+  x: number;
+  y: number;
+}
+
+export interface SheetPointMappingOptions {
+  viewport?: Pick<RenderViewport, "scrollLeft" | "scrollTop">;
+}
+
 export interface GridRenderTransactionOptions {
   chrome: RenderSurfaceChrome;
   freeze?: Partial<FreezePaneState> | null;
@@ -258,6 +267,24 @@ export function getSheetOverlayRenderGeometry(
     stickyX: pane.frozenColumns,
     stickyY: pane.frozenRows,
     visibleRect: clipLayoutRect(adjustedRect, clipBounds),
+  };
+}
+
+export function getSheetPointFromSurfacePoint(
+  transaction: GridRenderTransaction,
+  surfaceX: number,
+  surfaceY: number,
+  options: SheetPointMappingOptions = {},
+): SheetPoint {
+  const viewport = options.viewport ?? transaction.viewport;
+
+  return {
+    x: surfaceX < transaction.freeze.width
+      ? surfaceX
+      : surfaceX + viewport.scrollLeft,
+    y: surfaceY < transaction.freeze.height
+      ? surfaceY
+      : surfaceY + viewport.scrollTop,
   };
 }
 

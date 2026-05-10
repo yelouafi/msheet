@@ -6,6 +6,7 @@ export {
   getSheetOverlayRenderGeometry,
   getSheetPaneAdjustedRect,
   getSheetPaneClipBounds,
+  getSheetPointFromSurfacePoint,
   type AxisHeaderRenderPane,
   type AxisRenderWindow,
   type CellRenderPane,
@@ -18,4 +19,6 @@ export {
   type RenderViewport,
   type SheetOverlayRenderGeometry,
   type SheetOverlayRenderGeometryOptions,
+  type SheetPoint,
+  type SheetPointMappingOptions,
 } from "./transaction";
