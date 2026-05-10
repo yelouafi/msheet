@@ -1,0 +1,265 @@
+import type { RectBounds } from "@msheet/core/bounds";
+import type { CellCoord } from "@msheet/core/types";
+import {
+  getBoundsLayoutRect,
+  getBoundsSideLayoutRect,
+  type GridLayoutMetrics,
+  type LayoutRect,
+} from "@msheet/grid-layout";
+import type {
+  OverlayCanvasCommand,
+  OverlayLineStyle,
+} from "./overlay-canvas";
+import {
+  coverGridSeamStrokeRect,
+  snapThinStrokeRect,
+  type StrokeAxis,
+} from "./stroke";
+import {
+  getSheetOverlayRenderGeometry,
+  type GridRenderTransaction,
+  type SheetOverlayRenderGeometry,
+} from "./transaction";
+
+export interface OverlayPanePlacement {
+  stickyLeftOffset?: number;
+  stickyTopOffset?: number;
+  stickyX?: boolean;
+  stickyY?: boolean;
+}
+
+export interface PlacedOverlayCanvasCommand extends OverlayPanePlacement {
+  command: OverlayCanvasCommand;
+}
+
+export interface ClipboardOverlaySource {
+  bounds: RectBounds;
+  sourceSheetId: string;
+}
+
+export interface ClipboardOverlayCommandInput {
+  activeSheetId: string;
+  clipboard: ClipboardOverlaySource | null;
+  clipboardMode: "copy" | "cut" | null;
+  layout: GridLayoutMetrics;
+  renderTransaction: GridRenderTransaction;
+  showClipboardOverlay: boolean;
+}
+
+export interface ReferenceHighlight {
+  cells: CellCoord[];
+  color: string;
+  sheet?: string;
+}
+
+export interface ReferenceHighlightCommandInput {
+  activeSheetName: string | undefined;
+  editingSheetName: string | undefined;
+  formulaRefs: readonly ReferenceHighlight[];
+  layout: GridLayoutMetrics;
+  renderTransaction: GridRenderTransaction;
+}
+
+export interface BoundsFrameCommandInput {
+  bounds: RectBounds | null;
+  color: string;
+  layout: GridLayoutMetrics;
+  lineStyle: Extract<OverlayLineStyle, "dashed" | "solid">;
+  renderTransaction: GridRenderTransaction;
+  width: number;
+}
+
+const CLIPBOARD_BORDER_WIDTH = 2;
+const REF_HIGHLIGHT_WIDTH = 2;
+
+export function createClipboardOverlayCommands({
+  activeSheetId,
+  clipboard,
+  clipboardMode,
+  layout,
+  renderTransaction,
+  showClipboardOverlay,
+}: ClipboardOverlayCommandInput): PlacedOverlayCanvasCommand[] {
+  if (!clipboard || !clipboardMode || !showClipboardOverlay) return [];
+  if (clipboard.sourceSheetId !== activeSheetId) return [];
+
+  const rect = getBoundsLayoutRect(layout, clipboard.bounds);
+  if (!rect) return [];
+
+  const geometry = getSheetOverlayRenderGeometry(renderTransaction, rect);
+  if (!geometry) return [];
+
+  const primary = clipboardMode === "cut" ? "#d97706" : "#111827";
+  const fill = clipboardMode === "cut" ? "rgba(245, 158, 11, 0.12)" : "rgba(26, 115, 232, 0.04)";
+  const label = clipboardMode === "cut" ? "CUT" : "COPY";
+  const labelRect = getClippedOverlayLabelRect(geometry.rect, geometry.clipBounds, label.length);
+  const placement = getPanePlacement(geometry);
+  const commands: PlacedOverlayCanvasCommand[] = [
+    {
+      ...placement,
+      command: {
+        color: fill,
+        kind: "fillRect",
+        rect: geometry.rect,
+      },
+    },
+  ];
+
+  commands.push(
+    ...createBoundsFrameCommands({
+      bounds: clipboard.bounds,
+      color: primary,
+      layout,
+      lineStyle: "dashed",
+      renderTransaction,
+      width: CLIPBOARD_BORDER_WIDTH,
+    }),
+  );
+
+  if (labelRect) {
+    commands.push({
+      ...placement,
+      command: {
+        color: primary,
+        kind: "fillRect",
+        rect: labelRect,
+      },
+    });
+    commands.push({
+      ...placement,
+      command: {
+        color: "#ffffff",
+        font: "700 10px sans-serif",
+        kind: "text",
+        rect: labelRect,
+        text: label,
+      },
+    });
+  }
+
+  return commands;
+}
+
+export function createReferenceHighlightOverlayCommands({
+  activeSheetName,
+  editingSheetName,
+  formulaRefs,
+  layout,
+  renderTransaction,
+}: ReferenceHighlightCommandInput): PlacedOverlayCanvasCommand[] {
+  return formulaRefs.flatMap((ref) => {
+    const refSheetName = ref.sheet ?? editingSheetName;
+    if (refSheetName !== activeSheetName) return [];
+
+    const bounds = buildReferenceBounds(ref.cells);
+    if (!bounds) return [];
+
+    return createBoundsFrameCommands({
+      bounds,
+      color: ref.color,
+      layout,
+      lineStyle: "dashed",
+      renderTransaction,
+      width: REF_HIGHLIGHT_WIDTH,
+    });
+  });
+}
+
+export function createBoundsFrameCommands({
+  bounds,
+  color,
+  layout,
+  lineStyle,
+  renderTransaction,
+  width,
+}: BoundsFrameCommandInput): PlacedOverlayCanvasCommand[] {
+  if (!bounds) return [];
+
+  const anchorRect = getBoundsLayoutRect(layout, bounds);
+  if (!anchorRect || anchorRect.width <= 0 || anchorRect.height <= 0) return [];
+
+  const placementGeometry = getSheetOverlayRenderGeometry(renderTransaction, anchorRect);
+  if (!placementGeometry) return [];
+  const placement = getPanePlacement(placementGeometry);
+
+  return boundsSideEntries.flatMap(([side, axis]) => {
+    const sideRect = getBoundsSideLayoutRect(layout, bounds, side, width);
+    if (!sideRect) return [];
+
+    const rect = getSheetOverlayRenderGeometry(renderTransaction, sideRect, { anchorRect })?.rect ?? null;
+    if (!rect) return [];
+
+    return {
+      ...placement,
+      command: {
+        axis,
+        color,
+        kind: "line",
+        lineStyle,
+        rect: coverGridSeamStrokeRect(snapThinStrokeRect(rect, axis), axis),
+        width,
+      },
+    };
+  });
+}
+
+function getPanePlacement(geometry: SheetOverlayRenderGeometry): OverlayPanePlacement {
+  return {
+    stickyLeftOffset: geometry.stickyLeftOffset,
+    stickyTopOffset: geometry.stickyTopOffset,
+    stickyX: geometry.stickyX,
+    stickyY: geometry.stickyY,
+  };
+}
+
+function buildReferenceBounds(cells: readonly CellCoord[]): RectBounds | null {
+  if (cells.length === 0) return null;
+
+  let minRow = Infinity;
+  let maxRow = -Infinity;
+  let minCol = Infinity;
+  let maxCol = -Infinity;
+
+  for (const cell of cells) {
+    minRow = Math.min(minRow, cell.row);
+    maxRow = Math.max(maxRow, cell.row);
+    minCol = Math.min(minCol, cell.col);
+    maxCol = Math.max(maxCol, cell.col);
+  }
+
+  return {
+    topLeft: { row: minRow, col: minCol },
+    bottomRight: { row: maxRow, col: maxCol },
+  };
+}
+
+function getClippedOverlayLabelRect(
+  rect: LayoutRect,
+  clipBounds: LayoutRect,
+  labelLength: number,
+): LayoutRect | null {
+  const width = labelLength === 3 ? 30 : 38;
+  const height = 16;
+  const left = Math.min(Math.max(rect.left, clipBounds.left + 2), clipBounds.left + clipBounds.width - width - 2);
+  const preferredTop = rect.top - height - 4;
+  const top = preferredTop < clipBounds.top
+    ? Math.min(rect.top + 2, clipBounds.top + clipBounds.height - height - 2)
+    : preferredTop;
+
+  if (left + width <= clipBounds.left || top + height <= clipBounds.top) return null;
+  if (left >= clipBounds.left + clipBounds.width || top >= clipBounds.top + clipBounds.height) return null;
+
+  return {
+    left,
+    top,
+    width,
+    height,
+  };
+}
+
+const boundsSideEntries = [
+  ["top", "horizontal"],
+  ["right", "vertical"],
+  ["bottom", "horizontal"],
+  ["left", "vertical"],
+] as const satisfies readonly (readonly ["top" | "right" | "bottom" | "left", StrokeAxis])[];

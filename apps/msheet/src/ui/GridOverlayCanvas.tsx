@@ -1,9 +1,14 @@
 import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import {
   coverGridSeamStrokeRect,
+  createBoundsFrameCommands,
+  createClipboardOverlayCommands,
+  createReferenceHighlightOverlayCommands,
   paintOverlayCanvas,
   snapThinStrokeRect,
   type OverlayCanvasCommand,
+  type OverlayPanePlacement,
+  type PlacedOverlayCanvasCommand,
 } from "@msheet/renderer";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import { GridStickyPane, getStickyPanePositionStyle } from "./GridStickyPane";
@@ -24,10 +29,8 @@ import type {
   GridRenderTransaction,
 } from "./spreadsheet-ui-renderer";
 import { getSheetOverlayRenderGeometry } from "./spreadsheet-ui-renderer";
-import type { AutofillPlan, CellCoord, RectBounds } from "./spreadsheet-ui-session";
+import type { AutofillPlan } from "./spreadsheet-ui-session";
 import {
-  getBoundsLayoutRect,
-  getBoundsSideLayoutRect,
   type GridLayoutMetrics,
   type GridWindow,
   type LayoutRect,
@@ -38,13 +41,10 @@ import { useFillHandleOverlayStoreBridge } from "./use-fill-handle-overlay-store
 import { useRefHighlightOverlayStoreBridge } from "./use-ref-highlight-overlay-store-bridge";
 import {
   getTableResizeFrameBounds,
-  getTableResizeLayoutRect,
   type TableResizePreview,
 } from "./table-resize-overlay-model";
 import { useTableResizeOverlayStoreBridge } from "./use-table-resize-overlay-store-bridge";
 
-const CLIPBOARD_BORDER_WIDTH = 2;
-const REF_HIGHLIGHT_WIDTH = 2;
 const TABLE_RESIZE_PREVIEW_WIDTH = 2;
 const TABLE_RESIZE_PREVIEW_COLOR = "#107c41";
 
@@ -72,13 +72,6 @@ interface OverlayPaneConfig {
   width: number;
 }
 
-interface PanePlacedOverlay {
-  stickyLeftOffset?: number;
-  stickyTopOffset?: number;
-  stickyX?: boolean;
-  stickyY?: boolean;
-}
-
 export const GridOverlayCanvas = memo(function GridOverlayCanvas({
   freeze,
   layout,
@@ -97,27 +90,29 @@ export const GridOverlayCanvas = memo(function GridOverlayCanvas({
     [renderTransaction, viewport.scrollLeft, viewport.scrollTop],
   );
   const referenceCommands = useMemo(
-    () => getReferenceHighlightVisualCommands({
+    () => createReferenceHighlightOverlayCommands({
+      ...refHighlightModel,
       layout,
-      model: refHighlightModel,
       renderTransaction,
     }),
     [layout, refHighlightModel, renderTransaction],
   );
   const clipboardCommands = useMemo(
-    () => getClipboardVisualCommands({
+    () => createClipboardOverlayCommands({
+      ...clipboardModel,
       layout,
-      model: clipboardModel,
       renderTransaction,
     }),
     [clipboardModel, layout, renderTransaction],
   );
   const tableResizeCommands = useMemo(
-    () => getTableResizePreviewVisualCommands({
+    () => createBoundsFrameCommands({
+      bounds: getTableResizePreviewBounds(tableResizeModel, tableResizePreview),
+      color: TABLE_RESIZE_PREVIEW_COLOR,
       layout,
-      model: tableResizeModel,
-      preview: tableResizePreview,
+      lineStyle: "dashed",
       renderTransaction,
+      width: TABLE_RESIZE_PREVIEW_WIDTH,
     }),
     [layout, renderTransaction, tableResizeModel, tableResizePreview],
   );
@@ -260,7 +255,7 @@ function OverlayCanvasPane({
 }
 
 function toPaneCommands(
-  commands: Array<{ command: OverlayCanvasCommand } & PanePlacedOverlay>,
+  commands: readonly PlacedOverlayCanvasCommand[],
   pane: OverlayPaneConfig,
 ): OverlayCanvasCommand[] {
   return commands.flatMap((command) => {
@@ -296,7 +291,7 @@ function getOverlayPane(
 }
 
 function isItemInPane(
-  item: PanePlacedOverlay,
+  item: OverlayPanePlacement,
   pane: Pick<OverlayPaneConfig, "stickyX" | "stickyY">,
 ): boolean {
   return (item.stickyX === true) === pane.stickyX
@@ -305,7 +300,7 @@ function isItemInPane(
 
 function getPaneLocalRect(
   rect: LayoutRect,
-  item: PanePlacedOverlay,
+  item: OverlayPanePlacement,
   pane: Pick<OverlayPaneConfig, "scrollLeft" | "scrollTop">,
 ): LayoutRect {
   return {
@@ -315,247 +310,16 @@ function getPaneLocalRect(
   };
 }
 
-function getClipboardVisualCommands({
-  layout,
-  model,
-  renderTransaction,
-}: {
-  layout: GridLayoutMetrics;
-  model: ReturnType<typeof useClipboardOverlayStoreBridge>;
-  renderTransaction: GridRenderTransaction;
-}): Array<{ command: OverlayCanvasCommand } & PanePlacedOverlay> {
-  const {
-    activeSheetId,
-    clipboard,
-    clipboardMode,
-    showClipboardOverlay,
-  } = model;
-
-  if (!clipboard || !clipboardMode || !showClipboardOverlay) return [];
-  if (clipboard.sourceSheetId !== activeSheetId) return [];
-
-  const rect = getBoundsLayoutRect(layout, clipboard.bounds);
-  if (!rect) return [];
-
-  const geometry = getSheetOverlayRenderGeometry(renderTransaction, rect);
-  if (!geometry) return [];
-
-  const primary = clipboardMode === "cut" ? "#d97706" : "#111827";
-  const fill = clipboardMode === "cut" ? "rgba(245, 158, 11, 0.12)" : "rgba(26, 115, 232, 0.04)";
-  const label = clipboardMode === "cut" ? "CUT" : "COPY";
-  const labelRect = getClippedLabelRect(geometry.rect, geometry.clipBounds, label.length);
-  const placement = getPanePlacement(geometry);
-  const commands: Array<{ command: OverlayCanvasCommand } & PanePlacedOverlay> = [
-    {
-      ...placement,
-      command: {
-        color: fill,
-        kind: "fillRect",
-        rect: geometry.rect,
-      },
-    },
-  ];
-
-  commands.push(
-    ...getBoundsSideCommands({
-      anchorRect: rect,
-      bounds: clipboard.bounds,
-      color: primary,
-      layout,
-      lineStyle: "dashed",
-      renderTransaction,
-      width: CLIPBOARD_BORDER_WIDTH,
-    }),
-  );
-
-  if (labelRect) {
-    commands.push({
-      ...placement,
-      command: {
-        color: primary,
-        kind: "fillRect",
-        rect: labelRect,
-      },
-    });
-    commands.push({
-      ...placement,
-      command: {
-        color: "#ffffff",
-        font: "700 10px sans-serif",
-        kind: "text",
-        rect: labelRect,
-        text: label,
-      },
-    });
-  }
-
-  return commands;
-}
-
-function getReferenceHighlightVisualCommands({
-  layout,
-  model,
-  renderTransaction,
-}: {
-  layout: GridLayoutMetrics;
-  model: ReturnType<typeof useRefHighlightOverlayStoreBridge>;
-  renderTransaction: GridRenderTransaction;
-}): Array<{ command: OverlayCanvasCommand } & PanePlacedOverlay> {
-  const {
-    activeSheetName,
-    editingSheetName,
-    formulaRefs,
-  } = model;
-
-  return formulaRefs.flatMap((ref) => {
-    const refSheetName = ref.sheet ?? editingSheetName;
-    if (refSheetName !== activeSheetName) return [];
-
-    const bounds = buildReferenceBounds(ref.cells);
-    if (!bounds) return [];
-
-    const rect = getBoundsLayoutRect(layout, bounds);
-    if (!rect) return [];
-
-    return getBoundsSideCommands({
-      anchorRect: rect,
-      bounds,
-      color: ref.color,
-      layout,
-      lineStyle: "dashed",
-      renderTransaction,
-      width: REF_HIGHLIGHT_WIDTH,
-    });
-  });
-}
-
-function getTableResizePreviewVisualCommands({
-  layout,
-  model,
-  preview,
-  renderTransaction,
-}: {
-  layout: GridLayoutMetrics;
-  model: ReturnType<typeof useTableResizeOverlayStoreBridge>;
-  preview: TableResizePreview | null;
-  renderTransaction: GridRenderTransaction;
-}): Array<{ command: OverlayCanvasCommand } & PanePlacedOverlay> {
-  if (!preview || model.editingCell) return [];
+function getTableResizePreviewBounds(
+  model: ReturnType<typeof useTableResizeOverlayStoreBridge>,
+  preview: TableResizePreview | null,
+) {
+  if (!preview || model.editingCell) return null;
 
   const table = model.tables.find((candidate) => candidate.id === preview.tableId);
-  if (!table) return [];
+  if (!table) return null;
 
-  const frameBounds = getTableResizeFrameBounds(table, preview.bounds);
-  const anchorRect = getTableResizeLayoutRect(layout, frameBounds);
-  if (!anchorRect || anchorRect.width <= 0 || anchorRect.height <= 0) return [];
-
-  return getBoundsSideCommands({
-    anchorRect,
-    bounds: frameBounds,
-    color: TABLE_RESIZE_PREVIEW_COLOR,
-    layout,
-    lineStyle: "dashed",
-    renderTransaction,
-    width: TABLE_RESIZE_PREVIEW_WIDTH,
-  });
-}
-
-function getBoundsSideCommands({
-  anchorRect,
-  bounds,
-  color,
-  layout,
-  lineStyle,
-  renderTransaction,
-  width,
-}: {
-  anchorRect: LayoutRect;
-  bounds: RectBounds;
-  color: string;
-  layout: GridLayoutMetrics;
-  lineStyle: "dashed" | "solid";
-  renderTransaction: GridRenderTransaction;
-  width: number;
-}): Array<{ command: OverlayCanvasCommand } & PanePlacedOverlay> {
-  const placementGeometry = getSheetOverlayRenderGeometry(renderTransaction, anchorRect);
-  if (!placementGeometry) return [];
-  const placement = getPanePlacement(placementGeometry);
-
-  return OUTLINE_SIDE_ENTRIES.flatMap(([side, axis]) => {
-    const sideRect = getBoundsSideLayoutRect(layout, bounds, side, width);
-    if (!sideRect) return [];
-
-    const rect = getSheetOverlayRenderGeometry(renderTransaction, sideRect, { anchorRect })?.rect ?? null;
-    if (!rect) return [];
-
-    return {
-      ...placement,
-      command: {
-        axis,
-        color,
-        kind: "line",
-        lineStyle,
-        rect: coverGridSeamStrokeRect(snapThinStrokeRect(rect, axis), axis),
-        width,
-      } satisfies OverlayCanvasCommand,
-    };
-  });
-}
-
-function getPanePlacement(
-  geometry: ReturnType<typeof getSheetOverlayRenderGeometry>,
-): PanePlacedOverlay {
-  return {
-    stickyLeftOffset: geometry?.stickyLeftOffset,
-    stickyTopOffset: geometry?.stickyTopOffset,
-    stickyX: geometry?.stickyX,
-    stickyY: geometry?.stickyY,
-  };
-}
-
-function buildReferenceBounds(cells: CellCoord[]) {
-  if (cells.length === 0) return null;
-
-  let minRow = Infinity;
-  let maxRow = -Infinity;
-  let minCol = Infinity;
-  let maxCol = -Infinity;
-
-  for (const cell of cells) {
-    minRow = Math.min(minRow, cell.row);
-    maxRow = Math.max(maxRow, cell.row);
-    minCol = Math.min(minCol, cell.col);
-    maxCol = Math.max(maxCol, cell.col);
-  }
-
-  return {
-    topLeft: { row: minRow, col: minCol },
-    bottomRight: { row: maxRow, col: maxCol },
-  };
-}
-
-function getClippedLabelRect(
-  rect: LayoutRect,
-  clipBounds: LayoutRect,
-  labelLength: number,
-): LayoutRect | null {
-  const width = labelLength === 3 ? 30 : 38;
-  const height = 16;
-  const left = Math.min(Math.max(rect.left, clipBounds.left + 2), clipBounds.left + clipBounds.width - width - 2);
-  const preferredTop = rect.top - height - 4;
-  const top = preferredTop < clipBounds.top
-    ? Math.min(rect.top + 2, clipBounds.top + clipBounds.height - height - 2)
-    : preferredTop;
-
-  if (left + width <= clipBounds.left || top + height <= clipBounds.top) return null;
-  if (left >= clipBounds.left + clipBounds.width || top >= clipBounds.top + clipBounds.height) return null;
-
-  return {
-    left,
-    top,
-    width,
-    height,
-  };
+  return getTableResizeFrameBounds(table, preview.bounds);
 }
 
 function getSelectionVisualCommands({
@@ -572,7 +336,7 @@ function getSelectionVisualCommands({
   preview: AutofillPlan | null;
   renderTransaction: GridRenderTransaction;
   viewport: GridViewportState;
-}): Array<{ command: OverlayCanvasCommand } & PanePlacedOverlay> {
+}): Array<{ command: OverlayCanvasCommand } & OverlayPanePlacement> {
   const canAutofill = fillModel.selection.ranges.length === 1;
   const outlineFrames = getSelectionOutlineFrames(layout, fillModel.selection).flatMap((frame) => {
     const adjustedFrame = adjustOutlineFrame(frame, renderTransaction);
@@ -596,7 +360,7 @@ function getSelectionVisualCommands({
   const previewFrame = previewBounds
     ? adjustNullableOutlineFrame(getOutlineFrame(layout, previewBounds, PREVIEW_BORDER_WIDTH), renderTransaction)
     : null;
-  const commands: Array<{ command: OverlayCanvasCommand } & PanePlacedOverlay> = [];
+  const commands: Array<{ command: OverlayCanvasCommand } & OverlayPanePlacement> = [];
 
   if (previewFrame) {
     commands.push({
@@ -640,7 +404,7 @@ function getSelectionVisualCommands({
   return commands;
 }
 
-interface CanvasOutlineFrame extends FillHandleOutlineFrame, PanePlacedOverlay {
+interface CanvasOutlineFrame extends FillHandleOutlineFrame, OverlayPanePlacement {
   clipBounds?: LayoutRect | null;
 }
 
@@ -649,7 +413,7 @@ function getOutlineSideCommands(
   color: string,
   lineStyle: "dashed" | "solid",
   clipBounds?: LayoutRect | null,
-): Array<{ command: OverlayCanvasCommand } & PanePlacedOverlay> {
+): Array<{ command: OverlayCanvasCommand } & OverlayPanePlacement> {
   return OUTLINE_SIDE_ENTRIES.flatMap(([side, axis]) => {
     const sideRect = frame.sides[side];
     if (!sideRect) return [];

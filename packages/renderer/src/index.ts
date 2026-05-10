@@ -25,6 +25,18 @@ export {
   type OverlayStrokeAxis,
 } from "./overlay-canvas";
 export {
+  createBoundsFrameCommands,
+  createClipboardOverlayCommands,
+  createReferenceHighlightOverlayCommands,
+  type BoundsFrameCommandInput,
+  type ClipboardOverlayCommandInput,
+  type ClipboardOverlaySource,
+  type OverlayPanePlacement,
+  type PlacedOverlayCanvasCommand,
+  type ReferenceHighlight,
+  type ReferenceHighlightCommandInput,
+} from "./overlay-commands";
+export {
   paintSheetCanvas,
   paintSheetCanvasContext,
   type SheetCanvasPaintCaches,
