@@ -1,6 +1,6 @@
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { AutofillPreviewOverlay } from "./AutofillPreviewOverlay";
-import { SelectionOutlineOverlay } from "./SelectionOutlineOverlay";
+import { SelectionOutlineOverlay, type SelectionOutlineFrame } from "./SelectionOutlineOverlay";
 import { SpillOutlineOverlay } from "./SpillOutlineOverlay";
 import type { AutofillPlan } from "./spreadsheet-ui-session";
 import type { GridLayoutMetrics, LayoutRect } from "./spreadsheet-ui-layout";
@@ -44,10 +44,16 @@ export function FillHandleOverlay({
 
   if (editingCell) return null;
 
-  const outlineFrames = getSelectionOutlineFrames(layout, selection).map((frame) =>
-    adjustOutlineFrame(frame, viewport, freeze)
-  );
+  const outlineFrames = getSelectionOutlineFrames(layout, selection).map((frame) => ({
+    ...adjustOutlineFrame(frame, viewport, freeze),
+    clipBounds: getScrolledViewportClipBounds(viewport, freeze, frame.rect),
+  }));
   const primaryFrame = outlineFrames[outlineFrames.length - 1] ?? null;
+  const fillHandleRect = primaryFrame ? getFillHandleRect(primaryFrame.rect) : null;
+  const visibleFillHandleRect =
+    fillHandleRect && isRectVisibleWithinClipBounds(fillHandleRect, primaryFrame?.clipBounds)
+      ? fillHandleRect
+      : null;
   const spillFrame = adjustNullableOutlineFrame(
     getSpillOutlineFrame(layout, selection, spillAnchor),
     viewport,
@@ -57,22 +63,21 @@ export function FillHandleOverlay({
   const previewFrame = previewBounds
     ? adjustNullableOutlineFrame(getOutlineFrame(layout, previewBounds, PREVIEW_BORDER_WIDTH), viewport, freeze)
     : null;
-  const clipBounds = getScrolledViewportClipBounds(viewport);
 
   return (
     <>
       <AutofillPreviewOverlay frame={previewFrame} />
-      <SelectionOutlineOverlay clipBounds={clipBounds} frames={outlineFrames} />
+      <SelectionOutlineOverlay frames={outlineFrames} />
       <SpillOutlineOverlay frame={spillFrame} />
-      {canAutofill && primaryFrame ? (
+      {canAutofill && visibleFillHandleRect ? (
         <div
           className="absolute z-[12] shadow-sm"
           data-testid="fill-handle"
           style={{
-            left: `${primaryFrame.rect.left + primaryFrame.rect.width - FILL_HANDLE_SIZE / 2}px`,
-            top: `${primaryFrame.rect.top + primaryFrame.rect.height - FILL_HANDLE_SIZE / 2}px`,
-            width: `${FILL_HANDLE_SIZE}px`,
-            height: `${FILL_HANDLE_SIZE}px`,
+            left: `${visibleFillHandleRect.left}px`,
+            top: `${visibleFillHandleRect.top}px`,
+            width: `${visibleFillHandleRect.width}px`,
+            height: `${visibleFillHandleRect.height}px`,
             backgroundColor: "#1a73e8",
             boxShadow: "0 0 0 1px #ffffff",
             cursor: "crosshair",
@@ -100,7 +105,7 @@ function adjustOutlineFrame(
   frame: FillHandleOutlineFrame,
   viewport: Pick<GridViewportState, "scrollLeft" | "scrollTop">,
   freeze: Pick<FreezePaneMetrics, "height" | "width">,
-): FillHandleOutlineFrame {
+): SelectionOutlineFrame {
   return {
     rect: getPaneAdjustedRect(frame.rect, viewport, freeze),
     sides: {
@@ -112,19 +117,51 @@ function adjustOutlineFrame(
   };
 }
 
-function getScrolledViewportClipBounds(viewport: GridViewportState): LayoutRect | null {
+function getFillHandleRect(frameRect: LayoutRect): LayoutRect {
+  return {
+    left: frameRect.left + frameRect.width - FILL_HANDLE_SIZE / 2,
+    top: frameRect.top + frameRect.height - FILL_HANDLE_SIZE / 2,
+    width: FILL_HANDLE_SIZE,
+    height: FILL_HANDLE_SIZE,
+  };
+}
+
+function isRectVisibleWithinClipBounds(rect: LayoutRect, clipBounds: LayoutRect | null | undefined): boolean {
+  if (!clipBounds) return true;
+  return (
+    rect.left + rect.width > clipBounds.left &&
+    rect.left < clipBounds.left + clipBounds.width &&
+    rect.top + rect.height > clipBounds.top &&
+    rect.top < clipBounds.top + clipBounds.height
+  );
+}
+
+function getScrolledViewportClipBounds(
+  viewport: GridViewportState,
+  freeze: Pick<FreezePaneMetrics, "height" | "width">,
+  rect: LayoutRect,
+): LayoutRect | null {
   if (viewport.scrollLeft <= 0 && viewport.scrollTop <= 0) return null;
 
-  const width = Math.max(0, viewport.width - ROW_HEADER_WIDTH);
-  const height = Math.max(0, viewport.height - COL_HEADER_HEIGHT);
+  const surfaceWidth = Math.max(0, viewport.width - ROW_HEADER_WIDTH);
+  const surfaceHeight = Math.max(0, viewport.height - COL_HEADER_HEIGHT);
+  const frozenX = isRectInFrozenAxis(rect.left, rect.width, freeze.width);
+  const frozenY = isRectInFrozenAxis(rect.top, rect.height, freeze.height);
+  const width = frozenX ? freeze.width : Math.max(0, surfaceWidth - freeze.width);
+  const height = frozenY ? freeze.height : Math.max(0, surfaceHeight - freeze.height);
   if (width <= 0 || height <= 0) return null;
 
   return {
-    left: viewport.scrollLeft,
-    top: viewport.scrollTop,
+    left: frozenX ? viewport.scrollLeft : viewport.scrollLeft + freeze.width,
+    top: frozenY ? viewport.scrollTop : viewport.scrollTop + freeze.height,
     width,
     height,
   };
+}
+
+function isRectInFrozenAxis(start: number, size: number, frozenSize: number): boolean {
+  if (frozenSize <= 0) return false;
+  return start + (size / 2) < frozenSize;
 }
 
 function adjustNullableRect(

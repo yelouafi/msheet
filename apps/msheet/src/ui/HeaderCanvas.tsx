@@ -63,7 +63,7 @@ export const ColumnHeaderCanvas = memo(function ColumnHeaderCanvas({
       key: "body",
       width: bodyWidth + HEADER_THIN_STROKE_WIDTH,
       surfaceWidth: bodyWidth,
-      scrollLeft: viewport.scrollLeft,
+      scrollLeft: viewport.scrollLeft + freeze.width,
       screenLeft: viewport.scrollLeft + freeze.width,
       visibleWindow: {
         ...visibleWindow,
@@ -129,7 +129,7 @@ export const RowHeaderCanvas = memo(function RowHeaderCanvas({
       key: "body",
       height: bodyHeight + HEADER_THIN_STROKE_WIDTH,
       surfaceHeight: bodyHeight,
-      scrollTop: viewport.scrollTop,
+      scrollTop: viewport.scrollTop + freeze.height,
       screenTop: viewport.scrollTop + freeze.height,
       visibleWindow: {
         ...visibleWindow,

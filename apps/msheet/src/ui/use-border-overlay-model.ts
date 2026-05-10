@@ -10,7 +10,7 @@ import { useBorderOverlayStoreBridge } from "./use-border-overlay-store-bridge";
 
 export function useBorderOverlayModel(
   layout: GridLayoutMetrics,
-  viewport: Pick<GridViewportState, "scrollLeft" | "scrollTop">,
+  viewport: GridViewportState,
   freeze: Pick<FreezePaneMetrics, "height" | "width">,
 ) {
   const overlayKeys = useBorderOverlayStoreBridge();

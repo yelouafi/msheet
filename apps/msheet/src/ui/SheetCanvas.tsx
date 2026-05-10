@@ -233,8 +233,8 @@ function getSheetCanvasPanes({
       height: bodyHeight,
       includeBounds: (bounds) =>
         bounds.topLeft.row >= freeze.frozenRows && bounds.topLeft.col >= freeze.frozenColumns,
-      scrollLeft: viewport.scrollLeft,
-      scrollTop: viewport.scrollTop,
+      scrollLeft: viewport.scrollLeft + freeze.width,
+      scrollTop: viewport.scrollTop + freeze.height,
       screenLeft: viewport.scrollLeft + freeze.width,
       screenTop: viewport.scrollTop + freeze.height,
       visibleWindow,
@@ -249,7 +249,7 @@ function getSheetCanvasPanes({
       height: freeze.height,
       includeBounds: (bounds) =>
         bounds.topLeft.row < freeze.frozenRows && bounds.topLeft.col >= freeze.frozenColumns,
-      scrollLeft: viewport.scrollLeft,
+      scrollLeft: viewport.scrollLeft + freeze.width,
       scrollTop: 0,
       screenLeft: viewport.scrollLeft + freeze.width,
       screenTop: viewport.scrollTop,
@@ -271,7 +271,7 @@ function getSheetCanvasPanes({
       includeBounds: (bounds) =>
         bounds.topLeft.row >= freeze.frozenRows && bounds.topLeft.col < freeze.frozenColumns,
       scrollLeft: 0,
-      scrollTop: viewport.scrollTop,
+      scrollTop: viewport.scrollTop + freeze.height,
       screenLeft: viewport.scrollLeft,
       screenTop: viewport.scrollTop + freeze.height,
       visibleWindow: {

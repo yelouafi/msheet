@@ -45,12 +45,12 @@ export function getPaneAdjustedRect(
   viewport: Pick<GridViewportState, "scrollLeft" | "scrollTop">,
   freeze: Pick<FreezePaneMetrics, "height" | "width">,
 ): LayoutRect {
-  const left = freeze.width > 0 && rect.left < freeze.width
+  const left = isRectInFrozenAxis(rect.left, rect.width, freeze.width)
     ? viewport.scrollLeft + rect.left
-    : freeze.width + rect.left;
-  const top = freeze.height > 0 && rect.top < freeze.height
+    : rect.left;
+  const top = isRectInFrozenAxis(rect.top, rect.height, freeze.height)
     ? viewport.scrollTop + rect.top
-    : freeze.height + rect.top;
+    : rect.top;
 
   return {
     ...rect,
@@ -59,14 +59,19 @@ export function getPaneAdjustedRect(
   };
 }
 
+function isRectInFrozenAxis(start: number, size: number, frozenSize: number): boolean {
+  if (frozenSize <= 0) return false;
+  return start + (size / 2) < frozenSize;
+}
+
 export function getPaneAdjustedAxisPosition(
   position: number,
   scrollOffset: number,
   frozenSize: number,
 ): number {
-  return position < frozenSize
+  return frozenSize > 0 && position < frozenSize
     ? scrollOffset + position
-    : frozenSize + position;
+    : position;
 }
 
 export function getSheetPointFromSurfacePoint(
@@ -78,10 +83,10 @@ export function getSheetPointFromSurfacePoint(
   return {
     x: surfaceX < freeze.width
       ? surfaceX
-      : surfaceX - freeze.width + viewport.scrollLeft,
+      : surfaceX + viewport.scrollLeft,
     y: surfaceY < freeze.height
       ? surfaceY
-      : surfaceY - freeze.height + viewport.scrollTop,
+      : surfaceY + viewport.scrollTop,
   };
 }
 

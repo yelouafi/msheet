@@ -13,9 +13,13 @@ import type { LayoutRect } from "./spreadsheet-ui-layout";
 
 const SELECTION_OUTLINE_CLASS_NAME = "absolute bg-blue-600";
 
+export interface SelectionOutlineFrame extends FillHandleOutlineFrame {
+  clipBounds?: LayoutRect | null;
+}
+
 interface SelectionOutlineOverlayProps {
   clipBounds?: LayoutRect | null;
-  frames: FillHandleOutlineFrame[];
+  frames: SelectionOutlineFrame[];
 }
 
 export function SelectionOutlineOverlay({ clipBounds, frames }: SelectionOutlineOverlayProps) {
@@ -32,7 +36,7 @@ export function SelectionOutlineOverlay({ clipBounds, frames }: SelectionOutline
           {OUTLINE_SIDE_ENTRIES.map(([side, axis]) => {
             const sideRect = frame.sides[side];
             if (!sideRect) return null;
-            const style = getVisibleOutlineSideStyle(sideRect, frame.rect, axis, clipBounds);
+            const style = getVisibleOutlineSideStyle(sideRect, frame.rect, axis, frame.clipBounds ?? clipBounds);
             if (!style) return null;
 
             return (

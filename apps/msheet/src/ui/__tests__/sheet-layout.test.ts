@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   getFreezePaneMetrics,
+  getPaneAdjustedAxisPosition,
   getPaneAdjustedRect,
   getSheetPointFromSurfacePoint,
 } from "../freeze-pane-layout";
@@ -62,12 +63,12 @@ describe("sheet layout", () => {
       y: 10,
     });
     expect(getSheetPointFromSurfacePoint(DEFAULT_COL_WIDTH + 12, DEFAULT_ROW_HEIGHT + 10, viewport, freeze)).toEqual({
-      x: (DEFAULT_COL_WIDTH * 4) + 12,
-      y: (DEFAULT_ROW_HEIGHT * 6) + 10,
+      x: (DEFAULT_COL_WIDTH * 5) + 12,
+      y: (DEFAULT_ROW_HEIGHT * 7) + 10,
     });
   });
 
-  it("keeps frozen rects viewport-anchored and shifts scrolled rects after the frozen band", () => {
+  it("keeps frozen rects viewport-anchored while body rects stay in sheet coordinates", () => {
     const layout = buildSheetLayoutMetrics(10, 10, null);
     const freeze = getFreezePaneMetrics(layout, {
       frozenRows: 1,
@@ -93,9 +94,16 @@ describe("sheet layout", () => {
       width: DEFAULT_COL_WIDTH,
       height: DEFAULT_ROW_HEIGHT,
     }, viewport, freeze)).toMatchObject({
-      left: (DEFAULT_COL_WIDTH * 6),
-      top: (DEFAULT_ROW_HEIGHT * 8),
+      left: DEFAULT_COL_WIDTH * 5,
+      top: DEFAULT_ROW_HEIGHT * 7,
     });
+  });
+
+  it("keeps frozen axis positions viewport-anchored while body positions stay in sheet coordinates", () => {
+    expect(getPaneAdjustedAxisPosition(0, DEFAULT_COL_WIDTH * 3, DEFAULT_COL_WIDTH)).toBe(DEFAULT_COL_WIDTH * 3);
+    expect(getPaneAdjustedAxisPosition(DEFAULT_COL_WIDTH * 2, DEFAULT_COL_WIDTH * 3, DEFAULT_COL_WIDTH)).toBe(
+      DEFAULT_COL_WIDTH * 2,
+    );
   });
 
   it("keeps negative stroke rects scrollable when no panes are frozen", () => {
@@ -116,6 +124,27 @@ describe("sheet layout", () => {
     }, viewport, freeze)).toMatchObject({
       left: -1,
       top: -1,
+    });
+  });
+
+  it("treats centered boundary strokes as part of the scrolled pane", () => {
+    const viewport = {
+      scrollLeft: DEFAULT_COL_WIDTH * 3,
+      scrollTop: DEFAULT_ROW_HEIGHT * 4,
+    };
+    const freeze = {
+      width: DEFAULT_COL_WIDTH,
+      height: DEFAULT_ROW_HEIGHT,
+    };
+
+    expect(getPaneAdjustedRect({
+      left: DEFAULT_COL_WIDTH - 1,
+      top: DEFAULT_ROW_HEIGHT - 1,
+      width: 2,
+      height: 2,
+    }, viewport, freeze)).toMatchObject({
+      left: DEFAULT_COL_WIDTH - 1,
+      top: DEFAULT_ROW_HEIGHT - 1,
     });
   });
 });

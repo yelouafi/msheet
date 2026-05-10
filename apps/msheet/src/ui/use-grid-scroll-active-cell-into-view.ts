@@ -45,18 +45,22 @@ export function useGridScrollActiveCellIntoView({
     let nextTop = grid.scrollTop;
 
     if (left >= freeze.width) {
-      if (left < nextLeft) {
-        nextLeft = left;
-      } else if (right > nextLeft + visibleWidth) {
-        nextLeft = right - visibleWidth;
+      const relativeLeft = left - freeze.width;
+      const relativeRight = right - freeze.width;
+      if (relativeLeft < nextLeft) {
+        nextLeft = relativeLeft;
+      } else if (relativeRight > nextLeft + visibleWidth) {
+        nextLeft = relativeRight - visibleWidth;
       }
     }
 
     if (top >= freeze.height) {
-      if (top < nextTop) {
-        nextTop = top;
-      } else if (bottom > nextTop + visibleHeight) {
-        nextTop = bottom - visibleHeight;
+      const relativeTop = top - freeze.height;
+      const relativeBottom = bottom - freeze.height;
+      if (relativeTop < nextTop) {
+        nextTop = relativeTop;
+      } else if (relativeBottom > nextTop + visibleHeight) {
+        nextTop = relativeBottom - visibleHeight;
       }
     }
 

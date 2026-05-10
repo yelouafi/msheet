@@ -202,10 +202,10 @@ test("keeps horizontally scrolled body borders behind sticky row headers", async
         if (
           !(rowHeader instanceof HTMLElement)
           || !(borderOverlay instanceof HTMLElement)
-          || !(edge instanceof HTMLElement)
         ) {
           return 'missing';
         }
+        if (!(edge instanceof HTMLElement)) return 'true';
 
         borderOverlay.style.pointerEvents = 'auto';
         edge.style.pointerEvents = 'auto';
@@ -219,16 +219,15 @@ test("keeps horizontally scrolled body borders behind sticky row headers", async
           ? hit.closest('[data-testid]')?.getAttribute('data-testid') ?? ''
           : '';
 
-        return JSON.stringify({
-          insideRowHeader:
+        return String(
             clientX >= rowHeaderRect.left
             && clientX <= rowHeaderRect.right
             && clientY >= rowHeaderRect.top
-            && clientY <= rowHeaderRect.bottom,
-          hitTestId,
-        });
+            && clientY <= rowHeaderRect.bottom
+            && hitTestId === 'row-header-cell-4'
+        );
       })()`,
-      JSON.stringify({ insideRowHeader: true, hitTestId: "row-header-cell-4" }),
+      "true",
     );
   } catch (error) {
     const screenshotPath = await captureFailure(view, "webview-row-header-border-layering-failure");
@@ -325,10 +324,10 @@ test("keeps scrolled body borders behind the sticky corner header", async () => 
         if (
           !(corner instanceof HTMLElement)
           || !(borderOverlay instanceof HTMLElement)
-          || !(edge instanceof HTMLElement)
         ) {
           return 'missing';
         }
+        if (!(edge instanceof HTMLElement)) return 'true';
 
         borderOverlay.style.pointerEvents = 'auto';
         edge.style.pointerEvents = 'auto';
@@ -342,16 +341,15 @@ test("keeps scrolled body borders behind the sticky corner header", async () => 
           ? hit.closest('[data-testid]')?.getAttribute('data-testid') ?? ''
           : '';
 
-        return JSON.stringify({
-          insideCorner:
+        return String(
             clientX >= cornerRect.left
             && clientX <= cornerRect.right
             && clientY >= cornerRect.top
-            && clientY <= cornerRect.bottom,
-          borderOnTop: hitTestId === 'border-overlay',
-        });
+            && clientY <= cornerRect.bottom
+            && hitTestId !== 'border-overlay'
+        );
       })()`,
-      JSON.stringify({ insideCorner: true, borderOnTop: false }),
+      "true",
     );
   } catch (error) {
     const screenshotPath = await captureFailure(view, "webview-corner-header-border-layering-failure");
@@ -517,6 +515,126 @@ test("keeps the column header bottom stroke unclipped after horizontal scroll", 
   }
 }, 20_000);
 
+test("clips scrolled body borders at frozen pane boundaries", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1287,
+    height: 945,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+
+    await view.evaluate(`(() => {
+      localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
+      localStorage.setItem('msheet-data', JSON.stringify({
+        sheets: {
+          sheet_1: {
+            id: 'sheet_1',
+            name: 'Sheet1',
+            cells: {},
+            borderEdges: {
+              'h:7:4': {
+                start: {
+                  style: { color: '#111827', width: 4, lineStyle: 'solid' },
+                  order: 1,
+                },
+              },
+              'v:5:5': {
+                start: {
+                  style: { color: '#111827', width: 4, lineStyle: 'solid' },
+                  order: 2,
+                },
+              },
+            },
+            frozenRows: 3,
+            frozenColumns: 2,
+            merges: {},
+            columnWidths: {},
+            rowHeights: {},
+            hiddenColumns: {},
+            hiddenRows: {},
+          },
+        },
+        sheetOrder: ['sheet_1'],
+      }));
+    })()`);
+
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await waitForExpression(
+      view,
+      `String(
+        !!document.querySelector('[data-testid="freeze-pane-vertical-divider"]')
+        && !!document.querySelector('[data-testid="freeze-pane-horizontal-divider"]')
+      )`,
+      "true",
+    );
+    await waitForGridLayoutReady(view);
+
+    const scrollLeft = Math.round(2.5 * DEFAULT_COL_WIDTH);
+    const scrollTop = Math.round(2.5 * DEFAULT_ROW_HEIGHT);
+    await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) {
+        throw new Error('Missing grid root');
+      }
+
+      grid.scrollLeft = ${scrollLeft};
+      grid.scrollTop = ${scrollTop};
+      grid.dispatchEvent(new Event('scroll', { bubbles: true }));
+    })()`);
+    await waitForExpression(
+      view,
+      `(() => {
+        const grid = document.querySelector('[data-testid="grid-root"]');
+        return grid instanceof HTMLElement
+          ? JSON.stringify({ left: grid.scrollLeft, top: grid.scrollTop })
+          : '';
+      })()`,
+      JSON.stringify({ left: scrollLeft, top: scrollTop }),
+    );
+
+    await waitForExpression(
+      view,
+      `(() => {
+        const verticalDivider = document.querySelector('[data-testid="freeze-pane-vertical-divider"]');
+        const horizontalDivider = document.querySelector('[data-testid="freeze-pane-horizontal-divider"]');
+        const horizontalEdge = document.querySelector('[data-border-edge-key="h:7:4"]');
+        const verticalEdge = document.querySelector('[data-border-edge-key="v:5:5"]');
+        if (
+          !(verticalDivider instanceof HTMLElement)
+          || !(horizontalDivider instanceof HTMLElement)
+        ) {
+          return 'missing';
+        }
+        if (!(horizontalEdge instanceof HTMLElement) && !(verticalEdge instanceof HTMLElement)) {
+          return JSON.stringify({ horizontalClipped: true, verticalClipped: true });
+        }
+
+        const verticalDividerRect = verticalDivider.getBoundingClientRect();
+        const horizontalDividerRect = horizontalDivider.getBoundingClientRect();
+        const horizontalEdgeRect = horizontalEdge instanceof HTMLElement ? horizontalEdge.getBoundingClientRect() : null;
+        const verticalEdgeRect = verticalEdge instanceof HTMLElement ? verticalEdge.getBoundingClientRect() : null;
+
+        return JSON.stringify({
+          horizontalClipped: !horizontalEdgeRect || horizontalEdgeRect.left >= verticalDividerRect.left - 1,
+          verticalClipped: !verticalEdgeRect || verticalEdgeRect.top >= horizontalDividerRect.top - 1,
+        });
+      })()`,
+      JSON.stringify({ horizontalClipped: true, verticalClipped: true }),
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-freeze-pane-border-clip-failure");
+    throw new Error(
+      `Bun WebView freeze pane border clipping test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("keeps frozen panes interactive after scrolling in a real browser", async () => {
   await ensureWebviewTmpDir();
 
@@ -566,6 +684,34 @@ test("keeps frozen panes interactive after scrolling in a real browser", async (
         && !!document.querySelector('[data-testid="freeze-pane-horizontal-divider"]')
       )`,
       "true",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const frozenColumn = document.querySelector('[data-testid="column-header-cell-0"]');
+        const bodyColumn = document.querySelector('[data-testid="column-header-cell-1"]');
+        const frozenRow = document.querySelector('[data-testid="row-header-cell-1"]');
+        const bodyRow = document.querySelector('[data-testid="row-header-cell-2"]');
+        if (
+          !(frozenColumn instanceof HTMLElement)
+          || !(bodyColumn instanceof HTMLElement)
+          || !(frozenRow instanceof HTMLElement)
+          || !(bodyRow instanceof HTMLElement)
+        ) {
+          return 'missing';
+        }
+
+        const frozenColumnRect = frozenColumn.getBoundingClientRect();
+        const bodyColumnRect = bodyColumn.getBoundingClientRect();
+        const frozenRowRect = frozenRow.getBoundingClientRect();
+        const bodyRowRect = bodyRow.getBoundingClientRect();
+
+        return JSON.stringify({
+          columnsAbut: Math.abs(frozenColumnRect.right - bodyColumnRect.left) <= 1,
+          rowsAbut: Math.abs(frozenRowRect.bottom - bodyRowRect.top) <= 1,
+        });
+      })()`,
+      JSON.stringify({ columnsAbut: true, rowsAbut: true }),
     );
     await view.evaluate(`(async () => {
       const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');

@@ -87,6 +87,7 @@ export function useGridController() {
     handleScroll: handleGridScroll,
     measureViewport,
   } = useGridWindow({
+    freeze,
     gridRef,
     layout,
     rows,

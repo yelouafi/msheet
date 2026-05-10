@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useState, type RefObject } from "react";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./grid-constants";
+import type { FreezePaneMetrics } from "../freeze-pane-layout";
 import {
   getVisibleGridWindow,
   type GridLayoutMetrics,
@@ -18,6 +19,7 @@ interface UseGridWindowOptions {
   layout: GridLayoutMetrics;
   rows: number;
   cols: number;
+  freeze?: Pick<FreezePaneMetrics, "height" | "width">;
   overscan?: LayoutOverscan;
 }
 
@@ -26,6 +28,7 @@ export function useGridWindow({
   layout,
   rows,
   cols,
+  freeze = { height: 0, width: 0 },
   overscan = DEFAULT_GRID_OVERSCAN,
 }: UseGridWindowOptions): {
   viewport: GridViewportState;
@@ -80,12 +83,12 @@ export function useGridWindow({
     const fallbackHeight = typeof window === "undefined" ? 0 : window.innerHeight;
 
     return {
-      left: viewport.scrollLeft,
-      top: viewport.scrollTop,
-      width: Math.max(0, (viewport.width || fallbackWidth) - ROW_HEADER_WIDTH),
-      height: Math.max(0, (viewport.height || fallbackHeight) - COL_HEADER_HEIGHT),
+      left: viewport.scrollLeft + freeze.width,
+      top: viewport.scrollTop + freeze.height,
+      width: Math.max(0, (viewport.width || fallbackWidth) - ROW_HEADER_WIDTH - freeze.width),
+      height: Math.max(0, (viewport.height || fallbackHeight) - COL_HEADER_HEIGHT - freeze.height),
     };
-  }, [viewport]);
+  }, [freeze.height, freeze.width, viewport]);
 
   const visibleWindow = useMemo(
     () =>
