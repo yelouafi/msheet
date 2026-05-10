@@ -5,6 +5,7 @@ import {
   buildCanvasCellModels,
   buildCanvasCellModelsForWindow,
   createCanvasCellModel,
+  createCanvasCellModelSource,
 } from "../sheet-canvas-cell-model";
 import {
   TABLE_BANDED_ROW_FILL,
@@ -168,6 +169,62 @@ describe("sheet canvas cell model", () => {
         },
       ],
     })).toHaveLength(1);
+  });
+
+  it("creates cell model sources from core cell formatting", () => {
+    const source = createCanvasCellModelSource({
+      bounds: baseSource.bounds,
+      cell: {
+        input: "10",
+        value: "10",
+        format: {
+          bgColor: "#fce8e6",
+          bold: true,
+          dataBar: {
+            axisColor: "#000",
+            axisRatio: 0,
+            color: "#0f9d58",
+            direction: "positive",
+            ratio: 0.4,
+            showValue: true,
+          },
+          fontFamily: "Georgia, serif",
+          fontSize: 18,
+          italic: true,
+          strikethrough: true,
+          underline: true,
+          verticalAlign: "bottom",
+          wrapStyle: "wrap",
+        },
+      },
+      displayText: "10",
+      isActive: true,
+      isEditing: false,
+      isSelected: true,
+      rect: baseSource.rect,
+      textAlign: "right",
+      textClipRect: baseSource.textClipRect,
+      textColorOverride: "#123456",
+    });
+
+    expect(source).toMatchObject({
+      dataBar: expect.objectContaining({ ratio: 0.4 }),
+      displayText: "10",
+      explicitBackgroundColor: "#fce8e6",
+      font: "italic 700 18px Georgia, serif",
+      fontSize: 18,
+      forcedBoldFont: "italic 700 18px Georgia, serif",
+      hiddenFont: "400 13px ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+      isActive: true,
+      isSelected: true,
+      lineHeight: 28,
+      strikethrough: true,
+      textAlign: "right",
+      textColorOverride: "#123456",
+      underline: true,
+      verticalAlign: "bottom",
+      wrapStyle: "wrap",
+    });
   });
 
   it("reads the visible window and filters invalid layout rects", () => {

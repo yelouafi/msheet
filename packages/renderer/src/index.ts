@@ -170,6 +170,24 @@ export {
   type SheetCanvasCellPaintCaches,
 } from "./sheet-canvas-cell-paint";
 export {
+  CANVAS_CELL_FONT_FAMILY,
+  CANVAS_CELL_LINE_HEIGHT,
+  CANVAS_CELL_TEXT_SIZE,
+  getCanvasCellFont,
+  getCanvasCellFontFamily,
+  getCanvasCellFontStyle,
+  getCanvasCellFontWeight,
+  getCanvasCellLineHeight,
+  getCanvasCellLineHeightForSize,
+  getCanvasCellTextDecorationLine,
+  getCanvasCellTextDecorations,
+  getCanvasCellTextSize,
+  getCanvasCellVerticalAlign,
+  getCanvasCellWrapStyle,
+  type CanvasCellTextDecorationLine,
+  type CanvasCellTextDecorations,
+} from "./sheet-canvas-cell-style";
+export {
   getCanvasOverflowTextClipRect,
   type CanvasOverflowClipCellModel,
   type CanvasOverflowTextClipRectInput,
@@ -178,9 +196,11 @@ export {
   buildCanvasCellModels,
   buildCanvasCellModelsForWindow,
   createCanvasCellModel,
+  createCanvasCellModelSource,
   type BuildCanvasCellModelsInput,
   type BuildCanvasCellModelsForWindowInput,
   type CanvasCellModelSource,
+  type CreateCanvasCellModelSourceInput,
 } from "./sheet-canvas-cell-model";
 export {
   getCanvasTableRegions,

@@ -1,5 +1,8 @@
 import type { RectBounds } from "@msheet/core/bounds";
-import type { SpreadsheetTable } from "@msheet/core/types";
+import type {
+  CellData,
+  SpreadsheetTable,
+} from "@msheet/core/types";
 import {
   getBoundsLayoutRect,
   gridWindowToBounds,
@@ -13,6 +16,14 @@ import type {
   CanvasCellVerticalAlign,
   CanvasCellWrapStyle,
 } from "./sheet-canvas-types";
+import {
+  getCanvasCellFont,
+  getCanvasCellLineHeight,
+  getCanvasCellTextDecorations,
+  getCanvasCellTextSize,
+  getCanvasCellVerticalAlign,
+  getCanvasCellWrapStyle,
+} from "./sheet-canvas-cell-style";
 import { getCanvasTableCellStyle } from "./sheet-canvas-table-style";
 
 export interface CanvasCellModelSource {
@@ -51,6 +62,57 @@ export interface BuildCanvasCellModelsForWindowInput<TReadModel extends { bounds
   layout: GridLayoutMetrics;
   tables?: readonly SpreadsheetTable[];
   window: GridWindow;
+}
+
+export interface CreateCanvasCellModelSourceInput {
+  bounds: RectBounds;
+  cell: CellData | undefined;
+  displayText: string;
+  isActive: boolean;
+  isEditing: boolean;
+  isSelected: boolean;
+  rect: CanvasCell["rect"];
+  textAlign: CanvasCell["textAlign"];
+  textClipRect: CanvasCellTextClipRect;
+  textColorOverride: string | null;
+}
+
+export function createCanvasCellModelSource({
+  bounds,
+  cell,
+  displayText,
+  isActive,
+  isEditing,
+  isSelected,
+  rect,
+  textAlign,
+  textClipRect,
+  textColorOverride,
+}: CreateCanvasCellModelSourceInput): CanvasCellModelSource {
+  const textDecorations = getCanvasCellTextDecorations(cell);
+
+  return {
+    bounds,
+    dataBar: cell?.format?.dataBar,
+    displayText,
+    explicitBackgroundColor: cell?.format?.bgColor ?? null,
+    font: getCanvasCellFont(cell),
+    fontSize: getCanvasCellTextSize(cell),
+    forcedBoldFont: getCanvasCellFont(cell, true),
+    hiddenFont: getCanvasCellFont(undefined),
+    isActive,
+    isEditing,
+    isSelected,
+    lineHeight: getCanvasCellLineHeight(cell),
+    rect,
+    strikethrough: textDecorations.strikethrough,
+    textAlign,
+    textClipRect,
+    textColorOverride,
+    underline: textDecorations.underline,
+    verticalAlign: getCanvasCellVerticalAlign(cell),
+    wrapStyle: getCanvasCellWrapStyle(cell),
+  };
 }
 
 export function buildCanvasCellModelsForWindow<TReadModel extends { bounds: RectBounds }>({
