@@ -1,4 +1,5 @@
-import type { CellWrapStyle } from "./spreadsheet-ui-session";
+import type { GridCanvasContext2D } from "./canvas";
+import type { CanvasCellWrapStyle } from "./sheet-canvas-types";
 
 export interface FontVerticalMetrics {
   ascent: number;
@@ -6,7 +7,7 @@ export interface FontVerticalMetrics {
 }
 
 function wrapCanvasLine(
-  ctx: CanvasRenderingContext2D,
+  ctx: GridCanvasContext2D,
   line: string,
   maxWidth: number,
 ): string[] {
@@ -50,7 +51,7 @@ function wrapCanvasLine(
 }
 
 function getWrappedLines(
-  ctx: CanvasRenderingContext2D,
+  ctx: GridCanvasContext2D,
   cache: Map<string, string[]>,
   font: string,
   text: string,
@@ -76,12 +77,12 @@ function getPlainLines(text: string): string[] {
 }
 
 export function getDisplayLines(
-  ctx: CanvasRenderingContext2D,
+  ctx: GridCanvasContext2D,
   cache: Map<string, string[]>,
   font: string,
   text: string,
   maxWidth: number,
-  wrapStyle: CellWrapStyle,
+  wrapStyle: CanvasCellWrapStyle,
 ): string[] {
   return wrapStyle === "wrap"
     ? getWrappedLines(ctx, cache, font, text, maxWidth)
@@ -89,7 +90,7 @@ export function getDisplayLines(
 }
 
 export function getFontVerticalMetrics(
-  ctx: CanvasRenderingContext2D,
+  ctx: GridCanvasContext2D,
   cache: Map<string, FontVerticalMetrics>,
   font: string,
   fontSize: number,

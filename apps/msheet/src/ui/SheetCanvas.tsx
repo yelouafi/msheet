@@ -1,4 +1,8 @@
 import { memo, useLayoutEffect, useMemo, useRef } from "react";
+import {
+  paintSheetCanvas,
+  type SheetCanvasPaintCaches,
+} from "@msheet/renderer";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import type {
   GridLayoutMetrics,
@@ -7,10 +11,6 @@ import type {
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import type { CellRenderPane, GridRenderTransaction } from "./spreadsheet-ui-renderer";
 import { buildCanvasCells } from "./sheet-canvas-cell-model";
-import {
-  paintSheetCanvas,
-  type SheetCanvasPaintCaches,
-} from "./sheet-canvas-paint";
 import { getCanvasTableRegions } from "./sheet-canvas-table-style";
 import { useSheetCanvasStoreBridge } from "./use-sheet-canvas-store-bridge";
 import type { RectBounds } from "./spreadsheet-ui-session";
@@ -148,33 +148,20 @@ const SheetCanvasPane = memo(function SheetCanvasPane({
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    const dpr = globalThis.window?.devicePixelRatio || 1;
-    const pixelWidth = Math.max(1, Math.round(pane.width * dpr));
-    const pixelHeight = Math.max(1, Math.round(pane.height * dpr));
-    if (canvas.width !== pixelWidth) {
-      canvas.width = pixelWidth;
-    }
-    if (canvas.height !== pixelHeight) {
-      canvas.height = pixelHeight;
-    }
-
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    paintSheetCanvas(
-      ctx,
-      layout,
+    paintSheetCanvas({
+      caches: paintCaches,
+      canvas,
       cells,
-      tableRegions,
-      {
+      layout,
+      pixelRatio: getCanvasPixelRatio(),
+      tables: tableRegions,
+      viewport: {
         scrollLeft: pane.scrollLeft,
         scrollTop: pane.scrollTop,
         width: pane.width,
         height: pane.height,
       },
-      paintCaches,
-    );
+    });
   }, [
     cells,
     layout,
@@ -225,6 +212,10 @@ const SheetCanvasPane = memo(function SheetCanvasPane({
     </GridStickyPane>
   );
 });
+
+function getCanvasPixelRatio(): number {
+  return globalThis.window?.devicePixelRatio || 1;
+}
 
 function getSheetCanvasPanesFromTransaction({
   freeze,

@@ -17,6 +17,39 @@ export {
   type HeaderSelectionState,
 } from "./header-canvas";
 export {
+  paintSheetCanvas,
+  paintSheetCanvasContext,
+  type SheetCanvasPaintCaches,
+  type SheetCanvasPaintInput,
+  type SheetCanvasPaintViewport,
+} from "./sheet-canvas";
+export {
+  type SheetCanvasCellPaintCaches,
+} from "./sheet-canvas-cell-paint";
+export {
+  type FontVerticalMetrics,
+} from "./sheet-canvas-text";
+export {
+  SHEET_CELL_PADDING_X,
+  SHEET_CELL_PADDING_Y,
+  TABLE_ACTIVE_BORDER,
+  TABLE_BANDED_COLUMN_FILL,
+  TABLE_BANDED_ROW_FILL,
+  TABLE_BORDER,
+  TABLE_EMPHASIZED_COLUMN_FILL,
+  TABLE_HEADER_FILL,
+  TABLE_HEADER_TEXT,
+  TABLE_TOTAL_ROW_FILL,
+  TABLE_TOTAL_ROW_SEPARATOR,
+  getCanvasCellVerticalInsets,
+  type CanvasCell,
+  type CanvasCellTextClipRect,
+  type CanvasCellVerticalAlign,
+  type CanvasCellWrapStyle,
+  type CanvasTableCellStyle,
+  type CanvasTableRegion,
+} from "./sheet-canvas-types";
+export {
   coverGridSeamStrokeRect,
   snapThinStrokeRect,
   type StrokeAxis,

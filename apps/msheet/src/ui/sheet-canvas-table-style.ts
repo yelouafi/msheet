@@ -3,36 +3,35 @@ import {
   normalizeBounds,
   normalizeSpreadsheetTableStyleOptions,
 } from "./spreadsheet-ui-session";
+import {
+  TABLE_BANDED_COLUMN_FILL,
+  TABLE_BANDED_ROW_FILL,
+  TABLE_EMPHASIZED_COLUMN_FILL,
+  TABLE_HEADER_FILL,
+  TABLE_HEADER_TEXT,
+  TABLE_TOTAL_ROW_FILL,
+  type CanvasTableCellStyle,
+  type CanvasTableRegion,
+} from "@msheet/renderer";
 import type {
   CellCoord,
   RectBounds,
   SpreadsheetTable,
 } from "./spreadsheet-ui-session";
 
-export const TABLE_HEADER_FILL = "#1f5f7a";
-export const TABLE_HEADER_TEXT = "#fff";
-export const TABLE_BANDED_ROW_FILL = "#eef7fb";
-export const TABLE_BANDED_COLUMN_FILL = "#f7fbfd";
-export const TABLE_EMPHASIZED_COLUMN_FILL = "#e5f2f7";
-export const TABLE_TOTAL_ROW_FILL = "#f3f6f8";
-export const TABLE_TOTAL_ROW_SEPARATOR = "#4472c4";
-export const TABLE_BORDER = "#6aa3bd";
-export const TABLE_ACTIVE_BORDER = "#107c41";
-
-export interface CanvasTableCellStyle {
-  backgroundColor: string | null;
-  bold?: boolean;
-  hidden?: boolean;
-  textColor?: string;
-}
-
-export interface CanvasTableRegion {
-  id: string;
-  name: string;
-  bounds: RectBounds;
-  active: boolean;
-  showTotals: boolean;
-}
+export {
+  TABLE_ACTIVE_BORDER,
+  TABLE_BANDED_COLUMN_FILL,
+  TABLE_BANDED_ROW_FILL,
+  TABLE_BORDER,
+  TABLE_EMPHASIZED_COLUMN_FILL,
+  TABLE_HEADER_FILL,
+  TABLE_HEADER_TEXT,
+  TABLE_TOTAL_ROW_FILL,
+  TABLE_TOTAL_ROW_SEPARATOR,
+  type CanvasTableCellStyle,
+  type CanvasTableRegion,
+} from "@msheet/renderer";
 
 export function getCanvasTableRegions(
   tables: readonly SpreadsheetTable[],

@@ -1,19 +1,20 @@
 import {
   getBoundsLayoutRect,
   type GridLayoutMetrics,
-} from "./spreadsheet-ui-layout";
+} from "@msheet/grid-layout";
+import type { GridCanvasContext2D } from "./canvas";
 import {
   TABLE_ACTIVE_BORDER,
   TABLE_BORDER,
   TABLE_TOTAL_ROW_SEPARATOR,
   type CanvasTableRegion,
-} from "./sheet-canvas-table-style";
+} from "./sheet-canvas-types";
 
 const TABLE_BORDER_WIDTH = 2;
 const TABLE_ACTIVE_BORDER_WIDTH = 3;
 
 export function drawCanvasTableBorders(
-  ctx: CanvasRenderingContext2D,
+  ctx: GridCanvasContext2D,
   layout: GridLayoutMetrics,
   tables: readonly CanvasTableRegion[],
   scrollLeft: number,
@@ -38,7 +39,7 @@ export function drawCanvasTableBorders(
 }
 
 function drawTotalRowSeparator(
-  ctx: CanvasRenderingContext2D,
+  ctx: GridCanvasContext2D,
   layout: GridLayoutMetrics,
   table: CanvasTableRegion,
   scrollLeft: number,
@@ -61,7 +62,7 @@ function drawTotalRowSeparator(
 }
 
 function drawRectBorder(
-  ctx: CanvasRenderingContext2D,
+  ctx: GridCanvasContext2D,
   left: number,
   top: number,
   width: number,

@@ -4,12 +4,11 @@ import {
   type GridLayoutMetrics,
   type GridWindow,
 } from "./spreadsheet-ui-layout";
+import type { CanvasCell } from "@msheet/renderer";
 import {
   createCellDisplayResolver,
   EMPTY_CELL_DISPLAY,
   getCellDisplayTextColor,
-  type CellFormatDataBar,
-  type CellWrapStyle,
   type RectBounds,
   type SpreadsheetTable,
 } from "./spreadsheet-ui-session";
@@ -21,7 +20,6 @@ import {
   getCellTextDecorations,
   getCellVerticalAlign,
   getCellWrapStyle,
-  type CellVerticalAlign,
 } from "./cell-text-layout";
 import { getCellBackgroundColor, getOverflowTextClipRect } from "./overflow-clip";
 import type {
@@ -29,33 +27,6 @@ import type {
   SheetCanvasDisplaySettings,
 } from "./use-sheet-canvas-store-bridge";
 import { getCanvasTableCellStyle } from "./sheet-canvas-table-style";
-
-export interface CanvasCell {
-  bounds: RectBounds;
-  rect: {
-    left: number;
-    top: number;
-    width: number;
-    height: number;
-  };
-  backgroundColor: string | null;
-  backgroundPaintLayer: "under-grid" | "over-grid";
-  dataBar?: CellFormatDataBar;
-  displayValue: string;
-  textColor: string;
-  textAlign: "left" | "center" | "right";
-  verticalAlign: CellVerticalAlign;
-  wrapStyle: CellWrapStyle;
-  textClipRect: {
-    left: number;
-    width: number;
-  };
-  font: string;
-  fontSize: number;
-  lineHeight: number;
-  underline: boolean;
-  strikethrough: boolean;
-}
 
 export function buildCanvasCells(
   layout: GridLayoutMetrics,

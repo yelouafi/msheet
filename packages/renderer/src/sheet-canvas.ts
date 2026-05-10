@@ -1,6 +1,9 @@
-import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
-import type { CanvasCell } from "./sheet-canvas-cell-model";
-import type { CanvasTableRegion } from "./sheet-canvas-table-style";
+import type { GridLayoutMetrics } from "@msheet/grid-layout";
+import {
+  prepareGridCanvasContext,
+  type GridCanvasContext2D,
+  type GridCanvasSurface,
+} from "./canvas";
 import {
   drawCellBackground,
   drawCellDataBar,
@@ -9,25 +12,67 @@ import {
   type SheetCanvasCellPaintCaches,
 } from "./sheet-canvas-cell-paint";
 import { drawCanvasTableBorders } from "./sheet-canvas-table-paint";
+import type {
+  CanvasCell,
+  CanvasTableRegion,
+} from "./sheet-canvas-types";
 
 export type SheetCanvasPaintCaches = SheetCanvasCellPaintCaches;
 
 export interface SheetCanvasPaintViewport {
+  height: number;
   scrollLeft: number;
   scrollTop: number;
   width: number;
-  height: number;
 }
 
-export function paintSheetCanvas(
-  ctx: CanvasRenderingContext2D,
+export interface SheetCanvasPaintInput {
+  caches: SheetCanvasPaintCaches;
+  canvas: GridCanvasSurface;
+  cells: readonly CanvasCell[];
+  layout: GridLayoutMetrics;
+  pixelRatio?: number;
+  tables: readonly CanvasTableRegion[];
+  viewport: SheetCanvasPaintViewport;
+}
+
+export function paintSheetCanvas({
+  caches,
+  canvas,
+  cells,
+  layout,
+  pixelRatio = 1,
+  tables,
+  viewport,
+}: SheetCanvasPaintInput) {
+  const ctx = prepareGridCanvasContext({
+    canvas,
+    height: viewport.height,
+    pixelRatio,
+    width: viewport.width,
+  });
+  if (!ctx) return;
+
+  paintSheetCanvasContext(
+    ctx,
+    layout,
+    cells,
+    tables,
+    viewport,
+    caches,
+    pixelRatio,
+  );
+}
+
+export function paintSheetCanvasContext(
+  ctx: GridCanvasContext2D,
   layout: GridLayoutMetrics,
   cells: readonly CanvasCell[],
   tables: readonly CanvasTableRegion[],
   viewport: SheetCanvasPaintViewport,
   caches: SheetCanvasPaintCaches,
+  pixelRatio: number = 1,
 ) {
-  ctx.clearRect(0, 0, viewport.width, viewport.height);
   ctx.fillStyle = "#fff";
   ctx.fillRect(0, 0, viewport.width, viewport.height);
 
@@ -39,7 +84,7 @@ export function paintSheetCanvas(
   }
 
   for (const cell of cells) {
-    drawCellGrid(ctx, layout, cell, scrollLeft, scrollTop);
+    drawCellGrid(ctx, layout, cell, scrollLeft, scrollTop, pixelRatio);
   }
 
   for (const cell of cells) {

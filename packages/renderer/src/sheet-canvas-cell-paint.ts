@@ -1,29 +1,30 @@
 import {
   getBoundsSideLayoutRect,
   type GridLayoutMetrics,
-} from "./spreadsheet-ui-layout";
+} from "@msheet/grid-layout";
+import type { GridCanvasContext2D } from "./canvas";
+import { coverGridSeamStrokeRect, snapThinStrokeRect } from "./stroke";
 import {
-  CELL_PADDING_X,
-  getCellVerticalInsets,
-} from "./cell-text-layout";
-import { coverGridSeamStrokeRect, snapThinStrokeRect } from "./layout/sheet-layout";
-import type { CanvasCell } from "./sheet-canvas-cell-model";
+  getCanvasCellVerticalInsets,
+  SHEET_CELL_PADDING_X,
+  type CanvasCell,
+} from "./sheet-canvas-types";
 import {
   getDisplayLines,
   getFontVerticalMetrics,
   type FontVerticalMetrics,
-} from "./sheet-canvas-text-layout";
+} from "./sheet-canvas-text";
 
 const GRID_STROKE_COLOR = "#e5e7eb";
 const GRID_STROKE_WIDTH = 1;
 
 export interface SheetCanvasCellPaintCaches {
-  textLayout: Map<string, string[]>;
   fontMetrics: Map<string, FontVerticalMetrics>;
+  textLayout: Map<string, string[]>;
 }
 
 export function drawCellBackground(
-  ctx: CanvasRenderingContext2D,
+  ctx: GridCanvasContext2D,
   cell: CanvasCell,
   scrollLeft: number,
   scrollTop: number,
@@ -40,7 +41,7 @@ export function drawCellBackground(
 }
 
 export function drawCellDataBar(
-  ctx: CanvasRenderingContext2D,
+  ctx: GridCanvasContext2D,
   cell: CanvasCell,
   scrollLeft: number,
   scrollTop: number,
@@ -82,11 +83,12 @@ export function drawCellDataBar(
 }
 
 export function drawCellGrid(
-  ctx: CanvasRenderingContext2D,
+  ctx: GridCanvasContext2D,
   layout: GridLayoutMetrics,
   cell: CanvasCell,
   scrollLeft: number,
   scrollTop: number,
+  pixelRatio: number,
 ) {
   const visibleSides = [
     "right",
@@ -100,7 +102,11 @@ export function drawCellGrid(
     if (!rect) continue;
 
     const axis = side === "bottom" ? "horizontal" : "vertical";
-    const snapped = snapThinStrokeRect(coverGridSeamStrokeRect(rect, axis), axis);
+    const snapped = snapThinStrokeRect(
+      coverGridSeamStrokeRect(rect, axis, pixelRatio),
+      axis,
+      pixelRatio,
+    );
     ctx.fillRect(
       snapped.left - scrollLeft,
       snapped.top - scrollTop,
@@ -111,7 +117,7 @@ export function drawCellGrid(
 }
 
 export function drawCellText(
-  ctx: CanvasRenderingContext2D,
+  ctx: GridCanvasContext2D,
   cache: Map<string, string[]>,
   fontMetricsCache: Map<string, FontVerticalMetrics>,
   cell: CanvasCell,
@@ -122,7 +128,7 @@ export function drawCellText(
 
   const left = cell.rect.left - scrollLeft;
   const top = cell.rect.top - scrollTop;
-  const maxTextWidth = Math.max(0, cell.rect.width - (CELL_PADDING_X * 2));
+  const maxTextWidth = Math.max(0, cell.rect.width - (SHEET_CELL_PADDING_X * 2));
   const clipLeft = cell.textClipRect.left - scrollLeft;
 
   ctx.save();
@@ -144,7 +150,7 @@ export function drawCellText(
     cell.wrapStyle,
   );
   const blockHeight = lines.length * cell.lineHeight;
-  const { top: topInset } = getCellVerticalInsets(cell.rect.height, blockHeight, cell.verticalAlign);
+  const { top: topInset } = getCanvasCellVerticalInsets(cell.rect.height, blockHeight, cell.verticalAlign);
   const startY = top + topInset;
   const { ascent, descent } = getFontVerticalMetrics(ctx, fontMetricsCache, cell.font, cell.fontSize);
   const textHeight = Math.max(1, ascent + descent);
@@ -203,8 +209,8 @@ function getTextLineAnchorX(
   width: number,
 ) {
   if (textAlign === "center") return left + (width / 2);
-  if (textAlign === "right") return left + width - CELL_PADDING_X;
-  return left + CELL_PADDING_X;
+  if (textAlign === "right") return left + width - SHEET_CELL_PADDING_X;
+  return left + SHEET_CELL_PADDING_X;
 }
 
 function getPaintTextAlign(
