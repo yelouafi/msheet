@@ -38,6 +38,7 @@ import {
 } from "./grid-interaction-hit-testing";
 import {
   createTableResizeDragController,
+  findActiveTable,
   type TableResizeDragController,
   type TableResizeDragControllerInput,
 } from "./table-resize-overlay";
@@ -55,6 +56,7 @@ export interface GridInteractionController {
   createTableResizeDrag: (
     input: TableResizeDragControllerInput,
   ) => TableResizeDragController;
+  findActiveTable: typeof findActiveTable;
   isSelectionCellSelected: typeof isGridSelectionCellSelected;
   isSelectionWholeColumn: typeof isGridSelectionWholeColumn;
   isSelectionWholeRow: typeof isGridSelectionWholeRow;
@@ -82,6 +84,7 @@ export function createGridInteractionController(): GridInteractionController {
     createCellPointerDrag: createGridCellPointerDragController,
     createHeaderSelectionDrag: createGridHeaderSelectionDragController,
     createTableResizeDrag: createTableResizeDragController,
+    findActiveTable,
     isSelectionCellSelected: isGridSelectionCellSelected,
     isSelectionWholeColumn: isGridSelectionWholeColumn,
     isSelectionWholeRow: isGridSelectionWholeRow,

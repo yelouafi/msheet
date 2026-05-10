@@ -131,6 +131,17 @@ describe("grid interaction controller", () => {
       kind: "column",
       tableId: "table-1",
     })).toContain("svg");
+    expect(controller.findActiveTable([{
+      columns: [{ id: "col-1", index: 0, name: "Name" }],
+      hasHeaders: true,
+      id: "table-1",
+      name: "Table1",
+      range: {
+        end: { row: 3, col: 2 },
+        start: { row: 1, col: 1 },
+      },
+      sheetId: "sheet-1",
+    }], "sheet-1", { row: 2, col: 1 })?.id).toBe("table-1");
   });
 
   it("resolves frame hit tests from the same facade", () => {

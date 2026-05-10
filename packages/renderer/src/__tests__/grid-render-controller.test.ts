@@ -38,6 +38,24 @@ describe("grid render controller", () => {
       stickyX: false,
       stickyY: false,
     });
+    const buttonModel = controller.createSheetOverlayButtonModel({
+      anchorRect: { height: 24, left: 100, top: 48, width: 100 },
+      buttonHeight: 16,
+      buttonWidth: 16,
+      renderTransaction,
+    });
+    expect(buttonModel).toMatchObject({
+      buttonRect: {
+        height: 16,
+        width: 16,
+      },
+      stickyX: false,
+      stickyY: false,
+    });
+    expect(controller.getOverlayPaneStickyAxes(buttonModel!)).toEqual({
+      stickyX: false,
+      stickyY: false,
+    });
 
     const frameModel = controller.createInteractionFrame({
       fillModel: {

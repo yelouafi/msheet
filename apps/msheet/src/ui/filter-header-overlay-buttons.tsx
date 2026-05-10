@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { getOverlayPaneStickyAxes } from "@msheet/renderer";
+import { gridRenderController } from "./grid-render-controller";
 import {
   ChevronDownIcon,
   ColorFilterIcon,
@@ -42,7 +42,7 @@ export const FilterHeaderOverlayButtons = memo(function FilterHeaderOverlayButto
       {columns.map((entry) => {
         const menuIsActive = activeMenuTargetKey === entry.targetKey && activeMenuCol === entry.col;
         const active = entry.filtered || entry.sorted;
-        const { stickyX, stickyY } = getOverlayPaneStickyAxes(entry);
+        const { stickyX, stickyY } = gridRenderController.getOverlayPaneStickyAxes(entry);
 
         const button = (
           <button

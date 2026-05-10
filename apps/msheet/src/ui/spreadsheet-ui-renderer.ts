@@ -1,7 +1,6 @@
 export {
   createGridInteractionController,
   createGridRenderController,
-  findActiveTable,
   type AutofillDragController,
   type AutofillDragModel,
   type AxisHeaderRenderPane,
@@ -23,6 +22,7 @@ export {
   type GridInteractionHit,
   type GridRenderController,
   type GridRenderTransaction,
+  type OverlayPanePlacement,
   type SheetPoint,
   type TableSelectionHit,
   type TableSelectionHitKind,

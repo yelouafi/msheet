@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import { findActiveTable } from "./spreadsheet-ui-renderer";
+import { gridInteractionController } from "./grid-interaction-controller";
 import type { SpreadsheetTable } from "./spreadsheet-ui-session";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 
@@ -31,7 +31,7 @@ export function useToolbarTableStoreBridge(): ToolbarTableStoreBridge {
 
   const activeTable = useMemo(() => {
     if (editingCell) return null;
-    return findActiveTable(
+    return gridInteractionController.findActiveTable(
       Object.values(allTables).filter((table) => table.sheetId === activeSheetId),
       activeSheetId,
       activeCell,

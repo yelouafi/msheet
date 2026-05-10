@@ -1,13 +1,13 @@
-import {
-  createSheetOverlayButtonModel,
-  type OverlayPanePlacement,
-} from "@msheet/renderer";
+import { gridRenderController } from "./grid-render-controller";
 import {
   getCellLayoutRect,
   type GridLayoutMetrics,
   type LayoutRect,
 } from "./spreadsheet-ui-layout";
-import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
+import type {
+  GridRenderTransaction,
+  OverlayPanePlacement,
+} from "./spreadsheet-ui-renderer";
 import type {
   FilterHeaderModel,
   WorksheetFilterSort,
@@ -39,7 +39,7 @@ export function getFilterHeaderOverlayColumns(
       if (!rect || rect.width <= 0 || rect.height <= 0) return [];
 
       const size = getFilterHeaderButtonSize(rect.height);
-      const buttonModel = createSheetOverlayButtonModel({
+      const buttonModel = gridRenderController.createSheetOverlayButtonModel({
         anchorRect: rect,
         buttonHeight: size,
         buttonWidth: size,

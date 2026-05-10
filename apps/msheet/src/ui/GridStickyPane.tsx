@@ -1,9 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
-import {
-  getOverlayPaneLocalPosition,
-  type OverlayPanePlacement,
-} from "@msheet/renderer";
+import { gridRenderController } from "./grid-render-controller";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
+import type { OverlayPanePlacement } from "./spreadsheet-ui-renderer";
 
 export type GridStickyPanePlacement = OverlayPanePlacement;
 
@@ -39,7 +37,7 @@ export function getStickyPanePosition({
   placement: GridStickyPanePlacement;
   top: number;
 }): { left: number; top: number } {
-  return getOverlayPaneLocalPosition({ left, placement, top });
+  return gridRenderController.getOverlayPaneLocalPosition({ left, placement, top });
 }
 
 export function GridStickyPane({

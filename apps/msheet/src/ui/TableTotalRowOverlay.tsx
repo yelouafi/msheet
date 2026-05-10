@@ -1,8 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  createSheetOverlayDropdownModel,
-  getOverlayPaneStickyAxes,
-} from "@msheet/renderer";
+import { gridRenderController } from "./grid-render-controller";
 import { CheckIcon, ChevronDownIcon } from "./icons";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
@@ -87,7 +84,7 @@ export const TableTotalRowOverlay = memo(function TableTotalRowOverlay({
   if (!model) return null;
 
   const buttonHeight = Math.max(18, Math.min(24, model.rect.height - 2));
-  const overlayModel = createSheetOverlayDropdownModel({
+  const overlayModel = gridRenderController.createSheetOverlayDropdownModel({
     anchorRect: model.rect,
     buttonHeight,
     buttonWidth: TABLE_TOTAL_PICKER_WIDTH,
@@ -97,7 +94,7 @@ export const TableTotalRowOverlay = memo(function TableTotalRowOverlay({
   });
   if (!overlayModel) return null;
 
-  const { stickyX, stickyY } = getOverlayPaneStickyAxes(overlayModel);
+  const { stickyX, stickyY } = gridRenderController.getOverlayPaneStickyAxes(overlayModel);
 
   return (
     <GridStickyPane
