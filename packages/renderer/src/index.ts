@@ -49,6 +49,15 @@ export {
   type GridSheetPointInput,
 } from "./grid-hit-testing";
 export {
+  createGridFrameModel,
+  type GridFrameClipboardModel,
+  type GridFrameFillModel,
+  type GridFrameModel,
+  type GridFrameModelInput,
+  type GridFrameReferenceHighlightModel,
+  type GridFrameTableResizeModel,
+} from "./grid-frame-model";
+export {
   hitTestGridInteraction,
   type GridInteractionCellHitConfig,
   type GridInteractionFillHandleHitConfig,
