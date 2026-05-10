@@ -2,14 +2,9 @@ import { useCallback, type MouseEvent as ReactMouseEvent, type RefObject } from 
 import type { GridContextMenuState } from "./grid-context-menu-types";
 import type { GridFrameSourceSnapshot } from "./grid-frame-snapshot";
 import {
-  isWholeColumnSelected,
-  isWholeRowSelected,
-} from "./grid-header-selection";
-import {
-  normalizeBounds,
-  type CellCoord,
-  type SelectionState,
-} from "./spreadsheet-ui-session";
+  resolveGridBodyContextMenuTarget,
+} from "./spreadsheet-ui-renderer";
+import type { CellCoord } from "./spreadsheet-ui-session";
 import { useGridCellContextMenuStoreBridge } from "./use-grid-cell-context-menu-store-bridge";
 import { useGridCellInteractionStoreBridge } from "./use-grid-cell-interaction-store-bridge";
 
@@ -28,36 +23,6 @@ interface UseGridBodyInteractionsOptions {
   shouldSuppressDoubleClick?: (event: ReactMouseEvent<HTMLDivElement>) => boolean;
   onCloseContextMenu: () => void;
   onOpenContextMenu: (state: GridContextMenuState) => void;
-}
-
-function getCellContextMenuKind(
-  selection: SelectionState,
-  coord: CellCoord,
-  rows: number,
-  cols: number,
-): GridContextMenuState["kind"] {
-  const wholeRowSelected = isWholeRowSelected(selection, coord.row, cols);
-  const wholeColumnSelected = isWholeColumnSelected(selection, coord.col, rows);
-
-  if (wholeRowSelected && !wholeColumnSelected) {
-    return "row";
-  }
-
-  if (wholeColumnSelected && !wholeRowSelected) {
-    return "column";
-  }
-
-  return "cell";
-}
-
-function isCellSelected(selection: SelectionState, coord: CellCoord): boolean {
-  return selection.ranges.some((range) => {
-    const bounds = normalizeBounds(range);
-    return coord.row >= bounds.topLeft.row
-      && coord.row <= bounds.bottomRight.row
-      && coord.col >= bounds.topLeft.col
-      && coord.col <= bounds.bottomRight.col;
-  });
 }
 
 export function useGridBodyInteractions({
@@ -95,15 +60,20 @@ export function useGridBodyInteractions({
     const coord = getCellFromPoint(event.clientX, event.clientY);
     if (!coord) return;
 
-    const kind = getCellContextMenuKind(selection, coord, rows, cols);
-    if (!cellContextMenuStore.prepareCellContextMenu(
+    const target = resolveGridBodyContextMenuTarget({
+      cols,
       coord,
-      isCellSelected(selection, coord),
+      rows,
+      selection,
+    });
+    if (!cellContextMenuStore.prepareCellContextMenu(
+      target.coord,
+      target.selected,
     )) return;
 
     event.preventDefault();
     gridRef.current?.focus();
-    onOpenContextMenu({ x: event.clientX, y: event.clientY, kind });
+    onOpenContextMenu({ x: event.clientX, y: event.clientY, kind: target.kind });
   }, [
     cellContextMenuStore,
     cols,

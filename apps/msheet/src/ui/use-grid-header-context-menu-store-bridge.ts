@@ -1,6 +1,9 @@
 import { useMemo } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import { isWholeColumnSelected, isWholeRowSelected } from "./grid-header-selection";
+import {
+  isGridSelectionWholeColumn,
+  isGridSelectionWholeRow,
+} from "./spreadsheet-ui-renderer";
 import {
   selectColumnHeaderInStore,
   selectRowHeaderInStore,
@@ -22,7 +25,7 @@ function prepareColumnHeaderContextMenu(col: number, rows: number): boolean {
     return false;
   }
 
-  if (!isWholeColumnSelected(state.selection, col, rows)) {
+  if (!isGridSelectionWholeColumn(state.selection, col, rows)) {
     return selectColumnHeaderInStore(col, rows, false, false);
   }
 
@@ -36,7 +39,7 @@ function prepareRowHeaderContextMenu(row: number, cols: number): boolean {
     return false;
   }
 
-  if (!isWholeRowSelected(state.selection, row, cols)) {
+  if (!isGridSelectionWholeRow(state.selection, row, cols)) {
     return selectRowHeaderInStore(row, cols, false, false);
   }
 

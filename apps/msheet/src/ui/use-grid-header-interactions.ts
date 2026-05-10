@@ -6,6 +6,12 @@ import {
   type RefObject,
 } from "react";
 import type { GridContextMenuState } from "./grid-context-menu-types";
+import {
+  resolveGridHeaderContextMenuIntent,
+  resolveGridHeaderCursor,
+  resolveGridHeaderDoubleClickIntent,
+  resolveGridHeaderMouseDownIntent,
+} from "./spreadsheet-ui-renderer";
 import type { GridInteractionResolver } from "./use-grid-interaction-resolver";
 import { useGridHeaderContextMenuStoreBridge } from "./use-grid-header-context-menu-store-bridge";
 import { useGridHeaderDragStoreBridge } from "./use-grid-header-drag-store-bridge";
@@ -14,8 +20,6 @@ import { useGridHeaderSelectionStoreBridge } from "./use-grid-header-selection-s
 type HeaderDragAxis = "column" | "row";
 type ColumnResizeStartHandler = (col: number, startClientX: number, startWidth: number) => void;
 type RowResizeStartHandler = (row: number, startClientY: number, startHeight: number) => void;
-
-export { isWholeColumnSelected, isWholeRowSelected } from "./grid-header-selection";
 
 interface UseGridHeaderInteractionsOptions {
   gridRef: RefObject<HTMLDivElement | null>;
@@ -117,16 +121,7 @@ export function useGridHeaderInteractions({
     if (!grid) return;
 
     const hit = interactionResolver.getHeaderHit(event.clientX, event.clientY);
-    if (hit?.kind === "column" && hit.resizeCol !== null) {
-      grid.style.cursor = "col-resize";
-      return;
-    }
-    if (hit?.kind === "row" && hit.resizeRow !== null) {
-      grid.style.cursor = "row-resize";
-      return;
-    }
-
-    grid.style.cursor = "";
+    grid.style.cursor = resolveGridHeaderCursor(hit) ?? "";
   }, [gridRef, interactionResolver]);
 
   const clearResizeCursor = useCallback(() => {
@@ -145,29 +140,30 @@ export function useGridHeaderInteractions({
     event.preventDefault();
     event.stopPropagation();
 
-    if (hit.kind === "corner") {
-      selectAllHeaders();
-      return;
-    }
-
-    if (hit.kind === "column") {
-      if (hit.resizeCol !== null) {
-        headerDragAxis.current = null;
-        onColumnResizeStart(hit.resizeCol, event.clientX, hit.resizeWidth);
+    const intent = resolveGridHeaderMouseDownIntent({
+      additive: event.metaKey || event.ctrlKey,
+      hit,
+      shift: event.shiftKey,
+    });
+    switch (intent.kind) {
+      case "select-all":
+        selectAllHeaders();
         return;
-      }
-
-      onColumnHeaderSelect(hit.col, event.shiftKey, event.metaKey || event.ctrlKey);
-      return;
+      case "resize-column":
+        headerDragAxis.current = null;
+        onColumnResizeStart(intent.col, event.clientX, intent.startWidth);
+        return;
+      case "resize-row":
+        headerDragAxis.current = null;
+        onRowResizeStart(intent.row, event.clientY, intent.startHeight);
+        return;
+      case "select-column":
+        onColumnHeaderSelect(intent.col, intent.shift, intent.additive);
+        return;
+      case "select-row":
+        onRowHeaderSelect(intent.row, intent.shift, intent.additive);
+        return;
     }
-
-    if (hit.resizeRow !== null) {
-      headerDragAxis.current = null;
-      onRowResizeStart(hit.resizeRow, event.clientY, hit.resizeHeight);
-      return;
-    }
-
-    onRowHeaderSelect(hit.row, event.shiftKey, event.metaKey || event.ctrlKey);
   }, [
     interactionResolver,
     onColumnHeaderSelect,
@@ -179,34 +175,33 @@ export function useGridHeaderInteractions({
 
   const onRootDoubleClick = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
     const hit = interactionResolver.getHeaderHit(event.clientX, event.clientY);
-    if (!hit) return;
+    const intent = resolveGridHeaderDoubleClickIntent(hit);
+    if (!intent) return;
 
-    if (hit.kind === "column" && hit.resizeCol !== null) {
-      event.preventDefault();
-      event.stopPropagation();
-      onColumnResizeAutoFit(hit.resizeCol);
+    event.preventDefault();
+    event.stopPropagation();
+
+    if (intent.kind === "autofit-column") {
+      onColumnResizeAutoFit(intent.col);
       return;
     }
 
-    if (hit.kind === "row" && hit.resizeRow !== null) {
-      event.preventDefault();
-      event.stopPropagation();
-      onRowResizeAutoFit(hit.resizeRow);
-    }
+    onRowResizeAutoFit(intent.row);
   }, [interactionResolver, onColumnResizeAutoFit, onRowResizeAutoFit]);
 
   const onRootContextMenu = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
     const hit = interactionResolver.getHeaderHit(event.clientX, event.clientY);
-    if (!hit || hit.kind === "corner") return;
+    const intent = resolveGridHeaderContextMenuIntent(hit);
+    if (!intent) return;
 
     event.stopPropagation();
 
-    if (hit.kind === "column") {
-      onColumnHeaderContextMenu(hit.col, event);
+    if (intent.kind === "column") {
+      onColumnHeaderContextMenu(intent.col, event);
       return;
     }
 
-    onRowHeaderContextMenu(hit.row, event);
+    onRowHeaderContextMenu(intent.row, event);
   }, [interactionResolver, onColumnHeaderContextMenu, onRowHeaderContextMenu]);
 
   useEffect(() => {
