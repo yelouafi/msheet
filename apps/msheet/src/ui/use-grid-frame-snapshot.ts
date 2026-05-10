@@ -1,5 +1,9 @@
 import { useMemo } from "react";
-import type { TableResizePreview } from "@msheet/renderer";
+import {
+  createGridInteractionFrameModel,
+  type GridInteractionFrameModel,
+  type TableResizePreview,
+} from "@msheet/renderer";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
 import type {
@@ -30,6 +34,13 @@ interface GridFrameSnapshotInput {
   visibleWindow: GridWindow;
 }
 
+interface GridInteractionFrameSnapshotInput {
+  layout: GridLayoutMetrics;
+  renderTransaction: GridRenderTransaction;
+  source: GridFrameSourceSnapshot;
+  tableResizePreview: TableResizePreview | null;
+}
+
 export function useGridFrameSnapshot({
   fillPreview,
   freeze,
@@ -57,6 +68,30 @@ export function useGridFrameSnapshot({
       source,
       tableResizePreview,
       visibleWindow,
+    ],
+  );
+}
+
+export function useGridInteractionFrameSnapshot({
+  layout,
+  renderTransaction,
+  source,
+  tableResizePreview,
+}: GridInteractionFrameSnapshotInput): GridInteractionFrameModel {
+  return useMemo(
+    () => createGridInteractionFrameModel({
+      fillModel: source.fillModel,
+      layout,
+      renderTransaction,
+      tableModel: source.tableModel,
+      tableResizePreview,
+    }),
+    [
+      layout,
+      renderTransaction,
+      source.fillModel,
+      source.tableModel,
+      tableResizePreview,
     ],
   );
 }

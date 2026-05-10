@@ -5,10 +5,7 @@ import {
   getGridClientY,
   getGridViewportScrollSnapshot,
 } from "./grid-client-point";
-import type { GridFrameSourceSnapshot } from "./grid-frame-snapshot";
-import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import {
-  createGridInteractionFrameModel,
   getSheetPointFromGridPoint,
   resolveGridInteractionFrameBodyOverlayHit,
   resolveGridInteractionFrameCellHit,
@@ -21,7 +18,6 @@ import {
   type GridHeaderHit,
   type GridRenderTransaction,
   type SheetPoint,
-  type TableResizePreview,
   type TableSelectionHit,
 } from "./spreadsheet-ui-renderer";
 import type { CellCoord } from "./spreadsheet-ui-session";
@@ -75,36 +71,14 @@ export function useGridSheetPointResolver({
 interface UseGridInteractionResolverOptions {
   getSheetPointFromPoint: GridSheetPointResolver;
   gridRef: RefObject<HTMLDivElement | null>;
-  layout: GridLayoutMetrics;
-  renderTransaction: GridRenderTransaction;
-  source: GridFrameSourceSnapshot;
-  tableResizePreview: TableResizePreview | null;
+  interactionFrame: GridInteractionFrameModel;
 }
 
 export function useGridInteractionResolver({
   getSheetPointFromPoint,
   gridRef,
-  layout,
-  renderTransaction,
-  source,
-  tableResizePreview,
+  interactionFrame,
 }: UseGridInteractionResolverOptions): GridInteractionResolver {
-  const interactionFrame = useMemo<GridInteractionFrameModel>(
-    () => createGridInteractionFrameModel({
-      fillModel: source.fillModel,
-      layout,
-      renderTransaction,
-      tableModel: source.tableModel,
-      tableResizePreview,
-    }),
-    [
-      layout,
-      renderTransaction,
-      source.fillModel,
-      source.tableModel,
-      tableResizePreview,
-    ],
-  );
   const getCellFromPoint = useCallback<GridCellPointResolver>((
     clientX,
     clientY,

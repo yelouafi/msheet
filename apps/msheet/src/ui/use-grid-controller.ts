@@ -21,7 +21,11 @@ import { useGridEditorStateStoreBridge } from "./use-grid-editor-state-store-bri
 import { useGridScrollActiveCellIntoView } from "./use-grid-scroll-active-cell-into-view";
 import { getFreezePaneMetrics } from "./freeze-pane-layout";
 import { useActiveFreezePaneStoreBridge } from "./use-active-freeze-pane-store-bridge";
-import { useGridFrameSourceSnapshot } from "./use-grid-frame-snapshot";
+import {
+  useGridFrameSnapshot,
+  useGridFrameSourceSnapshot,
+  useGridInteractionFrameSnapshot,
+} from "./use-grid-frame-snapshot";
 import {
   useGridInteractionResolver,
   useGridSheetPointResolver,
@@ -122,13 +126,16 @@ export function useGridController() {
     gridRef,
     layout,
   });
-  const interactionResolver = useGridInteractionResolver({
-    getSheetPointFromPoint,
-    gridRef,
+  const interactionFrame = useGridInteractionFrameSnapshot({
     layout,
     renderTransaction,
     source: frameSource,
     tableResizePreview,
+  });
+  const interactionResolver = useGridInteractionResolver({
+    getSheetPointFromPoint,
+    gridRef,
+    interactionFrame,
   });
   const { getCellFromPoint } = interactionResolver;
 
@@ -192,6 +199,15 @@ export function useGridController() {
     onCloseContextMenu: closeContextMenu,
     onOpenContextMenu: openContextMenu,
   });
+  const frameSnapshot = useGridFrameSnapshot({
+    fillPreview,
+    freeze,
+    layout,
+    renderTransaction,
+    source: frameSource,
+    tableResizePreview,
+    visibleWindow,
+  });
 
   const rootProps = useGridRootController({
     editingCell,
@@ -204,15 +220,9 @@ export function useGridController() {
   return {
     rootProps,
     viewportCanvasProps: {
-      fillPreview,
+      frameSnapshot,
       fontVersion,
-      freeze,
-      layout,
-      renderTransaction,
-      source: frameSource,
-      tableResizePreview,
       viewport,
-      visibleWindow,
     },
     scrollSizerProps: {
       layout,

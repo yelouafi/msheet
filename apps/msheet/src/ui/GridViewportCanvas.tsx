@@ -2,56 +2,26 @@ import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import {
   paintGridViewportFrame,
   type SheetCanvasPaintCaches,
-  type TableResizePreview,
 } from "@msheet/renderer";
 import type { GridViewportState } from "./layout/grid-viewport-state";
-import type { FreezePaneMetrics } from "./freeze-pane-layout";
-import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
-import type {
-  GridLayoutMetrics,
-  GridWindow,
-} from "./spreadsheet-ui-layout";
-import type { AutofillPlan } from "./spreadsheet-ui-session";
-import type { GridFrameSourceSnapshot } from "./grid-frame-snapshot";
-import { useGridFrameSnapshot } from "./use-grid-frame-snapshot";
+import type { GridFrameSnapshot } from "./grid-frame-snapshot";
 
 interface GridViewportCanvasProps {
-  fillPreview: AutofillPlan | null;
+  frameSnapshot: GridFrameSnapshot;
   fontVersion: number;
-  freeze: FreezePaneMetrics;
-  layout: GridLayoutMetrics;
-  renderTransaction: GridRenderTransaction;
-  source: GridFrameSourceSnapshot;
-  tableResizePreview: TableResizePreview | null;
   viewport: GridViewportState;
-  visibleWindow: GridWindow;
 }
 
 export const GridViewportCanvas = memo(function GridViewportCanvas({
-  fillPreview,
+  frameSnapshot,
   fontVersion,
-  freeze,
-  layout,
-  renderTransaction,
-  source,
-  tableResizePreview,
   viewport,
-  visibleWindow,
 }: GridViewportCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const paintCaches = useMemo<SheetCanvasPaintCaches>(() => ({
     textLayout: new Map(),
     fontMetrics: new Map(),
   }), [fontVersion]);
-  const frameSnapshot = useGridFrameSnapshot({
-    fillPreview,
-    freeze,
-    layout,
-    renderTransaction,
-    source,
-    tableResizePreview,
-    visibleWindow,
-  });
 
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
