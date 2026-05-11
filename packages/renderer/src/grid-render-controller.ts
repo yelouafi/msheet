@@ -6,7 +6,10 @@ import {
   getGridOverlayViewportRect,
   getSheetPointFromGridPoint,
 } from "./grid-hit-testing";
-import { createGridFrameSnapshot } from "./grid-frame-snapshot";
+import {
+  createGridFrameSnapshot,
+  createGridFrameSnapshotSourceFromSections,
+} from "./grid-frame-snapshot";
 import { createGridFrameModel } from "./grid-frame-model";
 import { createGridInteractionFrameModel } from "./grid-interaction-hit-testing";
 import {
@@ -41,6 +44,7 @@ export interface GridRenderController {
   createCanvasCellSourceProvider: typeof createCanvasCellSourceProvider;
   createFrameModel: typeof createGridFrameModel;
   createFrameSnapshot: typeof createGridFrameSnapshot;
+  createFrameSnapshotSource: typeof createGridFrameSnapshotSourceFromSections;
   createInteractionFrame: typeof createGridInteractionFrameModel;
   createSheetOverlayButtonModel: typeof createSheetOverlayButtonModel;
   createSheetOverlayDropdownModel: typeof createSheetOverlayDropdownModel;
@@ -66,6 +70,7 @@ export function createGridRenderController(): GridRenderController {
     createCanvasCellSourceProvider,
     createFrameModel: createGridFrameModel,
     createFrameSnapshot: createGridFrameSnapshot,
+    createFrameSnapshotSource: createGridFrameSnapshotSourceFromSections,
     createInteractionFrame: createGridInteractionFrameModel,
     createSheetOverlayButtonModel,
     createSheetOverlayDropdownModel,

@@ -14,10 +14,9 @@ import {
   getCellDisplayTextColor,
   type CellReadModel,
 } from "./spreadsheet-ui-session";
-import {
-  createGridFrameSnapshotSourceFromSections,
-  type CanvasCellSourceProvider,
-  type GridFrameSnapshotSource as RendererFrameInput,
+import type {
+  CanvasCellSourceProvider,
+  GridFrameSnapshotSource as RendererFrameInput,
 } from "./spreadsheet-ui-renderer";
 
 export interface CreateRendererFrameInput {
@@ -35,7 +34,7 @@ export function createRendererFrameInput({
   overlays,
   tables,
 }: CreateRendererFrameInput): RendererFrameInput<CellReadModel> {
-  return createGridFrameSnapshotSourceFromSections({
+  return gridRenderController.createFrameSnapshotSource({
     cells: {
       cellSourceProvider: createRendererCellSourceProvider(layout, cells),
     },

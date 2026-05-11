@@ -1,5 +1,4 @@
 export {
-  createGridFrameSnapshotSourceFromSections,
   createGridInteractionController,
   createGridRenderController,
   TABLE_ACTIVE_BORDER,
@@ -25,12 +24,7 @@ export {
   type GridFrameFillModel,
   type GridFrameModel,
   type GridFrameReferenceHighlightModel,
-  type GridFrameSnapshotCells,
-  type GridFrameSnapshotHeaders,
-  type GridFrameSnapshotOverlays,
   type GridFrameSnapshotSource,
-  type GridFrameSnapshotSourceSections,
-  type GridFrameSnapshotTables,
   type GridFrameTableModel,
   type GridCellPointerDragController,
   type GridCellPointerDragModel,
