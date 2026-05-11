@@ -1,8 +1,7 @@
 import { useCallback, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
 import type { GridContextMenuState } from "./grid-context-menu-types";
 import { gridInteractionController } from "./grid-interaction-controller";
-import type { GridFrameSource } from "./grid-frame-source";
-import type { CellCoord } from "./spreadsheet-ui-session";
+import type { CellCoord, SelectionState } from "./spreadsheet-ui-session";
 import { useGridCellContextMenuStoreBridge } from "./use-grid-cell-context-menu-store-bridge";
 import { useGridCellInteractionStoreBridge } from "./use-grid-cell-interaction-store-bridge";
 
@@ -17,7 +16,7 @@ interface UseGridBodyInteractionsOptions {
   rows: number;
   cols: number;
   getCellFromPoint: GetCellFromPoint;
-  source: GridFrameSource;
+  selection: SelectionState;
   shouldSuppressDoubleClick?: (event: ReactMouseEvent<HTMLDivElement>) => boolean;
   onCloseContextMenu: () => void;
   onOpenContextMenu: (state: GridContextMenuState) => void;
@@ -28,7 +27,7 @@ export function useGridBodyInteractions({
   rows,
   cols,
   getCellFromPoint,
-  source,
+  selection,
   shouldSuppressDoubleClick,
   onCloseContextMenu,
   onOpenContextMenu,
@@ -38,7 +37,6 @@ export function useGridBodyInteractions({
 } {
   const cellContextMenuStore = useGridCellContextMenuStoreBridge();
   const cellInteractionStore = useGridCellInteractionStoreBridge();
-  const selection = source.overlays.fill.selection;
 
   const onDoubleClick = useCallback(
     (event: ReactMouseEvent<HTMLDivElement>) => {

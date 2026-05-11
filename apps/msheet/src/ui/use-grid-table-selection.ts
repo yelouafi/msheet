@@ -6,17 +6,17 @@ import {
 } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { gridInteractionController } from "./grid-interaction-controller";
-import type { GridFrameSource } from "./grid-frame-source";
+import type { SelectionState } from "./spreadsheet-ui-session";
 import type { GridInteractionResolver } from "./use-grid-interaction-resolver";
 
 interface UseGridTableSelectionOptions {
   interactionResolver: GridInteractionResolver;
-  source: GridFrameSource;
+  selection: SelectionState;
 }
 
 export function useGridTableSelection({
   interactionResolver,
-  source,
+  selection,
 }: UseGridTableSelectionOptions): {
   tableSelectionCursor: string | null;
   isTableSelectionEvent: (event: ReactMouseEvent<HTMLDivElement>) => boolean;
@@ -24,7 +24,6 @@ export function useGridTableSelection({
   onTableSelectionPointerLeave: () => void;
   onTableSelectionPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => void;
 } {
-  const selection = source.overlays.fill.selection;
   const [tableSelectionCursor, setTableSelectionCursor] = useState<string | null>(null);
 
   const getHit = useCallback((

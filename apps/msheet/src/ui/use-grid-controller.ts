@@ -113,6 +113,7 @@ export function useGridController() {
   });
 
   const frameSource = useGridFrameSource();
+  const selection = frameSource.overlays.fill.selection;
   const getSheetPointFromPoint = useGridSheetPointResolver({
     gridRef,
     renderTransaction,
@@ -171,7 +172,7 @@ export function useGridController() {
     onTableSelectionPointerMove,
   } = useGridTableSelection({
     interactionResolver,
-    source: frameSource,
+    selection,
   });
   const {
     rootHeaderHandlers,
@@ -194,7 +195,7 @@ export function useGridController() {
     rows,
     cols,
     getCellFromPoint,
-    source: frameSource,
+    selection,
     shouldSuppressDoubleClick: isTableSelectionEvent,
     onCloseContextMenu: closeContextMenu,
     onOpenContextMenu: openContextMenu,
