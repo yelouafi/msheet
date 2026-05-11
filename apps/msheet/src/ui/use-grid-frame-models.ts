@@ -1,12 +1,12 @@
 import { useMemo } from "react";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import {
-  createGridFrameSnapshotFromSource,
-  createGridInteractionFrameFromSource,
+  createGridFrameModelFromSource,
+  createGridInteractionFrameModelFromSource,
 } from "./grid-frame-adapter";
 import type { GridFrameSource } from "./grid-frame-source";
 import type {
-  GridFrameSnapshot,
+  GridFrameModel,
   GridInteractionFrameModel,
   GridRenderTransaction,
   TableResizePreview,
@@ -17,7 +17,7 @@ import type {
 } from "./spreadsheet-ui-layout";
 import type { AutofillPlan } from "./spreadsheet-ui-session";
 
-interface GridFrameSnapshotInput {
+interface UseGridFrameModelInput {
   fillPreview: AutofillPlan | null;
   freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
@@ -27,14 +27,14 @@ interface GridFrameSnapshotInput {
   visibleWindow: GridWindow;
 }
 
-interface GridInteractionFrameSnapshotInput {
+interface UseGridInteractionFrameModelInput {
   layout: GridLayoutMetrics;
   renderTransaction: GridRenderTransaction;
   source: GridFrameSource;
   tableResizePreview: TableResizePreview | null;
 }
 
-export function useGridFrameSnapshot({
+export function useGridFrameModel({
   fillPreview,
   freeze,
   layout,
@@ -42,9 +42,9 @@ export function useGridFrameSnapshot({
   source,
   tableResizePreview,
   visibleWindow,
-}: GridFrameSnapshotInput): GridFrameSnapshot {
+}: UseGridFrameModelInput): GridFrameModel {
   return useMemo(
-    () => createGridFrameSnapshotFromSource({
+    () => createGridFrameModelFromSource({
       freeze,
       fillPreview,
       layout,
@@ -65,14 +65,14 @@ export function useGridFrameSnapshot({
   );
 }
 
-export function useGridInteractionFrameSnapshot({
+export function useGridInteractionFrameModel({
   layout,
   renderTransaction,
   source,
   tableResizePreview,
-}: GridInteractionFrameSnapshotInput): GridInteractionFrameModel {
+}: UseGridInteractionFrameModelInput): GridInteractionFrameModel {
   return useMemo(
-    () => createGridInteractionFrameFromSource({
+    () => createGridInteractionFrameModelFromSource({
       layout,
       renderTransaction,
       source,

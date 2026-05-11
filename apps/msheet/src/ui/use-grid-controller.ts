@@ -22,9 +22,9 @@ import { useGridScrollActiveCellIntoView } from "./use-grid-scroll-active-cell-i
 import { getFreezePaneMetrics } from "./freeze-pane-layout";
 import { useActiveFreezePaneStoreBridge } from "./use-active-freeze-pane-store-bridge";
 import {
-  useGridFrameSnapshot,
-  useGridInteractionFrameSnapshot,
-} from "./use-grid-frame-snapshot";
+  useGridFrameModel,
+  useGridInteractionFrameModel,
+} from "./use-grid-frame-models";
 import { useGridFrameSource } from "./use-grid-frame-source";
 import {
   useGridInteractionResolver,
@@ -126,7 +126,7 @@ export function useGridController() {
     gridRef,
     layout,
   });
-  const interactionFrame = useGridInteractionFrameSnapshot({
+  const interactionFrameModel = useGridInteractionFrameModel({
     layout,
     renderTransaction,
     source: frameSource,
@@ -135,7 +135,7 @@ export function useGridController() {
   const interactionResolver = useGridInteractionResolver({
     getSheetPointFromPoint,
     gridRef,
-    interactionFrame,
+    interactionFrameModel,
   });
   const { getCellFromPoint } = interactionResolver;
 
@@ -199,7 +199,7 @@ export function useGridController() {
     onCloseContextMenu: closeContextMenu,
     onOpenContextMenu: openContextMenu,
   });
-  const frameSnapshot = useGridFrameSnapshot({
+  const frameModel = useGridFrameModel({
     fillPreview,
     freeze,
     layout,
@@ -220,7 +220,7 @@ export function useGridController() {
   return {
     rootProps,
     viewportCanvasProps: {
-      frameSnapshot,
+      frameModel,
       fontVersion,
       viewport,
     },

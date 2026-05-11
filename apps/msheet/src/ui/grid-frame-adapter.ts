@@ -16,14 +16,14 @@ import {
 } from "./spreadsheet-ui-session";
 import type {
   CanvasCellSourceProvider,
-  GridFrameSnapshot,
-  GridFrameSnapshotSource as RendererGridFrameSnapshotSource,
+  GridFrameModel,
+  GridFrameSnapshotSource as RendererGridFrameSource,
   GridInteractionFrameModel,
   GridRenderTransaction,
   TableResizePreview,
 } from "./spreadsheet-ui-renderer";
 
-export interface GridFrameSnapshotAdapterInput {
+export interface GridFrameModelAdapterInput {
   fillPreview: AutofillPlan | null;
   freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
@@ -33,14 +33,14 @@ export interface GridFrameSnapshotAdapterInput {
   visibleWindow: GridWindow;
 }
 
-export interface GridInteractionFrameAdapterInput {
+export interface GridInteractionFrameModelAdapterInput {
   layout: GridLayoutMetrics;
   renderTransaction: GridRenderTransaction;
   source: GridFrameSource;
   tableResizePreview: TableResizePreview | null;
 }
 
-export function createGridFrameSnapshotFromSource({
+export function createGridFrameModelFromSource({
   fillPreview,
   freeze,
   layout,
@@ -48,7 +48,7 @@ export function createGridFrameSnapshotFromSource({
   source,
   tableResizePreview,
   visibleWindow,
-}: GridFrameSnapshotAdapterInput): GridFrameSnapshot {
+}: GridFrameModelAdapterInput): GridFrameModel {
   return gridRenderController.createFrameSnapshot({
     freeze,
     layout,
@@ -60,12 +60,12 @@ export function createGridFrameSnapshotFromSource({
   });
 }
 
-export function createGridInteractionFrameFromSource({
+export function createGridInteractionFrameModelFromSource({
   layout,
   renderTransaction,
   source,
   tableResizePreview,
-}: GridInteractionFrameAdapterInput): GridInteractionFrameModel {
+}: GridInteractionFrameModelAdapterInput): GridInteractionFrameModel {
   return gridRenderController.createInteractionFrame({
     fillModel: source.fillModel,
     layout,
@@ -78,7 +78,7 @@ export function createGridInteractionFrameFromSource({
 function createRendererFrameSource(
   layout: GridLayoutMetrics,
   source: GridFrameSource,
-): RendererGridFrameSnapshotSource<CellReadModel> {
+): RendererGridFrameSource<CellReadModel> {
   return {
     borderOverlayKeys: source.borderOverlayKeys,
     cellSourceProvider: createRendererCellSourceProvider(layout, source),

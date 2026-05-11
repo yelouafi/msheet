@@ -2,18 +2,18 @@ import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import { gridRenderController } from "./grid-render-controller";
 import type { GridViewportState } from "./layout/grid-viewport-state";
 import type {
-  GridFrameSnapshot,
+  GridFrameModel,
   SheetCanvasPaintCaches,
 } from "./spreadsheet-ui-renderer";
 
 interface GridViewportCanvasProps {
-  frameSnapshot: GridFrameSnapshot;
+  frameModel: GridFrameModel;
   fontVersion: number;
   viewport: GridViewportState;
 }
 
 export const GridViewportCanvas = memo(function GridViewportCanvas({
-  frameSnapshot,
+  frameModel,
   fontVersion,
   viewport,
 }: GridViewportCanvasProps) {
@@ -29,12 +29,12 @@ export const GridViewportCanvas = memo(function GridViewportCanvas({
 
     gridRenderController.paintGridViewportFrame({
       canvas,
-      frameModel: frameSnapshot,
+      frameModel,
       paintCaches,
       pixelRatio: getCanvasPixelRatio(),
     });
   }, [
-    frameSnapshot,
+    frameModel,
     paintCaches,
   ]);
 

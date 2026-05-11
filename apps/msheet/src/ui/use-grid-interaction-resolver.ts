@@ -66,13 +66,13 @@ export function useGridSheetPointResolver({
 interface UseGridInteractionResolverOptions {
   getSheetPointFromPoint: GridSheetPointResolver;
   gridRef: RefObject<HTMLDivElement | null>;
-  interactionFrame: GridInteractionFrameModel;
+  interactionFrameModel: GridInteractionFrameModel;
 }
 
 export function useGridInteractionResolver({
   getSheetPointFromPoint,
   gridRef,
-  interactionFrame,
+  interactionFrameModel,
 }: UseGridInteractionResolverOptions): GridInteractionResolver {
   const getCellFromPoint = useCallback<GridCellPointResolver>((
     clientX,
@@ -84,11 +84,11 @@ export function useGridInteractionResolver({
 
     return gridInteractionController.resolveFrameCellHit({
       clampToGrid,
-      frameModel: interactionFrame,
+      frameModel: interactionFrameModel,
       point: getGridClientPoint(grid, clientX, clientY),
       viewport: getGridViewportScrollSnapshot(grid),
     });
-  }, [gridRef, interactionFrame]);
+  }, [gridRef, interactionFrameModel]);
 
   const getBodyOverlayHit = useCallback((
     clientX: number,
@@ -98,10 +98,10 @@ export function useGridInteractionResolver({
     if (!grid) return null;
 
     return gridInteractionController.resolveFrameBodyOverlayHit({
-      frameModel: interactionFrame,
+      frameModel: interactionFrameModel,
       point: getGridClientPoint(grid, clientX, clientY),
     });
-  }, [gridRef, interactionFrame]);
+  }, [gridRef, interactionFrameModel]);
 
   const getTableSelectionHit = useCallback((
     clientX: number,
@@ -113,22 +113,22 @@ export function useGridInteractionResolver({
 
     return gridInteractionController.resolveFrameTableSelectionHit({
       clickCount,
-      frameModel: interactionFrame,
+      frameModel: interactionFrameModel,
       point: getGridClientPoint(grid, clientX, clientY),
       viewport: getGridViewportScrollSnapshot(grid),
     });
-  }, [gridRef, interactionFrame]);
+  }, [gridRef, interactionFrameModel]);
 
   const getHeaderHit = useCallback((clientX: number, clientY: number): GridHeaderHit | null => {
     const grid = gridRef.current;
     if (!grid) return null;
 
     return gridInteractionController.resolveFrameHeaderHit({
-      frameModel: interactionFrame,
+      frameModel: interactionFrameModel,
       point: getGridClientPoint(grid, clientX, clientY),
       viewport: getGridViewportScrollSnapshot(grid),
     });
-  }, [gridRef, interactionFrame]);
+  }, [gridRef, interactionFrameModel]);
 
   const getColumnHeaderFromPoint = useCallback((clientX: number, clampToGrid = false) => {
     const grid = gridRef.current;
@@ -136,11 +136,11 @@ export function useGridInteractionResolver({
 
     return gridInteractionController.resolveFrameColumnHeaderAtPoint({
       clampToGrid,
-      frameModel: interactionFrame,
+      frameModel: interactionFrameModel,
       point: { x: getGridClientX(grid, clientX), y: 0 },
       viewport: getGridViewportScrollSnapshot(grid),
     });
-  }, [gridRef, interactionFrame]);
+  }, [gridRef, interactionFrameModel]);
 
   const getRowHeaderFromPoint = useCallback((clientY: number, clampToGrid = false) => {
     const grid = gridRef.current;
@@ -148,11 +148,11 @@ export function useGridInteractionResolver({
 
     return gridInteractionController.resolveFrameRowHeaderAtPoint({
       clampToGrid,
-      frameModel: interactionFrame,
+      frameModel: interactionFrameModel,
       point: { x: 0, y: getGridClientY(grid, clientY) },
       viewport: getGridViewportScrollSnapshot(grid),
     });
-  }, [gridRef, interactionFrame]);
+  }, [gridRef, interactionFrameModel]);
 
   return useMemo(() => ({
     getBodyOverlayHit,
