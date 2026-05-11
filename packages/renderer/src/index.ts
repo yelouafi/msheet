@@ -90,6 +90,31 @@ export {
   type GridSheetPointInput,
 } from "./grid-hit-testing";
 export {
+  createGridSurfaceInteractionAdapter,
+  type GridSurfaceBodyInteractionHandlers,
+  type GridSurfaceBodyOverlayInteractionHandlers,
+  type GridSurfaceCellInteractionHandlers,
+  type GridSurfaceInteractionAdapter,
+  type GridSurfaceInteractionAdapterInput,
+  type GridSurfaceTableSelectionInteractionHandlers,
+} from "./grid-surface-interaction-adapter";
+export {
+  resolveGridSurfaceCursor,
+  type GridSurfaceCursorInput,
+} from "./grid-surface-cursor";
+export {
+  createGridSurfacePointerDownDispatcher,
+  type GridSurfacePointerDownDispatcherInput,
+  type GridSurfacePointerDownHandler,
+} from "./grid-surface-pointer-dispatcher";
+export {
+  createGridSurfacePointerHoverDispatcher,
+  type GridSurfacePointerHoverDispatcher,
+  type GridSurfacePointerHoverDispatcherInput,
+  type GridSurfacePointerHoverHandler,
+  type GridSurfacePointerLeaveHandler,
+} from "./grid-surface-pointer-hover-dispatcher";
+export {
   createGridFrameModel,
   type GridFrameCellModel,
   type GridFrameClipboardModel,

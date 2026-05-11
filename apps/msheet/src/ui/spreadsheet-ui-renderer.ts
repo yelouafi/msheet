@@ -44,6 +44,7 @@ export {
   type GridHeaderSelectionDragTarget,
   type GridInteractionBodyOverlayHit,
   type GridInteractionController,
+  type GridSurfaceInteractionAdapter,
   type GridInteractionFrameModel,
   type GridInteractionHit,
   type GridRenderController,
@@ -57,4 +58,5 @@ export {
   type TableResizeDragController,
   type TableResizeDragModel,
   type TableResizePreview,
+  createGridSurfaceInteractionAdapter,
 } from "@msheet/renderer";

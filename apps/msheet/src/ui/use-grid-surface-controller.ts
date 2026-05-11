@@ -8,7 +8,7 @@ import type { GridContextMenuState } from "./grid-context-menu-types";
 import {
   createGridSurfaceInteractionAdapter,
   type GridSurfaceInteractionAdapter,
-} from "./grid-surface-interaction-adapter";
+} from "./spreadsheet-ui-renderer";
 import type { GridSurfaceInteractionInput } from "./grid-surface-interaction-input";
 import { useGridBodyInteractions } from "./use-grid-body-interactions";
 import { useGridBodyOverlayInteractions } from "./use-grid-body-overlay-interactions";
@@ -89,7 +89,6 @@ export function useGridSurfaceController({
       cell: {
         onPointerDown: onCellPointerDown,
       },
-      interaction,
       tableSelection: {
         cursor: tableSelection.tableSelectionCursor,
         onPointerDown: tableSelection.onTableSelectionPointerDown,
@@ -102,7 +101,6 @@ export function useGridSurfaceController({
       bodyOverlay.onBodyOverlayPointerDown,
       bodyOverlay.onBodyOverlayPointerLeave,
       bodyOverlay.onBodyOverlayPointerMove,
-      interaction,
       onCellPointerDown,
       onContextMenu,
       onDoubleClick,

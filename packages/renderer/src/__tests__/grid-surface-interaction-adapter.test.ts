@@ -2,9 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   createGridSurfaceInteractionAdapter,
 } from "../grid-surface-interaction-adapter";
-import type { GridSurfaceInteractionInput } from "../grid-surface-interaction-input";
-
-const interaction = {} as GridSurfaceInteractionInput;
 
 describe("grid surface interaction adapter", () => {
   it("assembles body, hover, pointer, and cursor handlers", () => {
@@ -36,7 +33,6 @@ describe("grid surface interaction adapter", () => {
           calls.push("cell-down");
         },
       },
-      interaction,
       tableSelection: {
         cursor: "cell",
         onPointerDown: () => {
@@ -93,7 +89,6 @@ describe("grid surface interaction adapter", () => {
           calls.push("cell-down");
         },
       },
-      interaction,
       tableSelection: {
         cursor: "cell",
         onPointerDown: () => {

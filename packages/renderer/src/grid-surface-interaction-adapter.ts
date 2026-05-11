@@ -1,4 +1,3 @@
-import type { GridSurfaceInteractionInput } from "./grid-surface-interaction-input";
 import { resolveGridSurfaceCursor } from "./grid-surface-cursor";
 import {
   createGridSurfacePointerDownDispatcher,
@@ -39,7 +38,6 @@ export interface GridSurfaceInteractionAdapterInput<TPointerEvent, TMouseEvent> 
   body: GridSurfaceBodyInteractionHandlers<TMouseEvent>;
   bodyOverlay: GridSurfaceBodyOverlayInteractionHandlers<TPointerEvent>;
   cell: GridSurfaceCellInteractionHandlers<TPointerEvent>;
-  interaction: GridSurfaceInteractionInput;
   tableSelection: GridSurfaceTableSelectionInteractionHandlers<TPointerEvent>;
 }
 
