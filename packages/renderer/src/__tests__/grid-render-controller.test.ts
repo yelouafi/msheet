@@ -87,6 +87,50 @@ describe("grid render controller", () => {
       displayText: "A",
       wrapStyle: "overflow",
     });
+    const sourceProvider = controller.createCanvasCellSourceProvider({
+      layout,
+      reader: {
+        createReadContext: () => ({ snapshot: "test" }),
+        getCellReadModel: () => ({
+          bounds: {
+            bottomRight: { row: 0, col: 0 },
+            topLeft: { row: 0, col: 0 },
+          },
+          cell: undefined,
+          isActive: false,
+          isEditing: false,
+          isSelected: false,
+        }),
+        getCellReadModels: () => [{
+          bounds: {
+            bottomRight: { row: 0, col: 0 },
+            topLeft: { row: 0, col: 0 },
+          },
+          cell: undefined,
+          isActive: false,
+          isEditing: false,
+          isSelected: false,
+        }],
+      },
+      resolveDisplayText: () => "provider",
+      resolveTextAlign: () => "left",
+      resolveTextClipRect: ({ rect }) => ({ left: rect.left, width: rect.width }),
+      resolveTextColorOverride: () => null,
+    });
+    const sourceReadModels = sourceProvider.getReadModels({
+      bottomRight: { row: 0, col: 0 },
+      topLeft: { row: 0, col: 0 },
+    });
+    expect(sourceReadModels).toHaveLength(1);
+    expect(sourceProvider.createSource(sourceReadModels[0]!, {
+      height: 24,
+      left: 0,
+      top: 0,
+      width: 100,
+    })).toMatchObject({
+      displayText: "provider",
+      rect: { height: 24, left: 0, top: 0, width: 100 },
+    });
     expect(controller.getCanvasOverflowTextClipRect({
       bounds: {
         bottomRight: { row: 0, col: 0 },

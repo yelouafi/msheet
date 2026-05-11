@@ -30,7 +30,6 @@ export function createSheetCanvasCellSourceProvider(
     locale,
     thousandsSeparator,
   } = displaySettings;
-  const readContext = cellReader.createReadContext();
   const resolveDisplay = createCellDisplayResolver(
     locale,
     dateOrderPreference,
@@ -38,38 +37,25 @@ export function createSheetCanvasCellSourceProvider(
     thousandsSeparator,
     functionLanguage,
   );
-  const resolveCellReadModel = (row: number, col: number) =>
-    cellReader.getCellReadModel(row, col, { context: readContext });
+  const resolveModelDisplay = (model: CellReadModel) =>
+    model.isEditing ? EMPTY_CELL_DISPLAY : resolveDisplay(model.cell);
 
-  return {
-    createSource: (model, rect) => {
-      const { bounds, cell } = model;
-      const display = model.isEditing
-        ? EMPTY_CELL_DISPLAY
-        : resolveDisplay(cell);
-
-      return gridRenderController.createCanvasCellModelSource({
-        bounds,
-        cell,
-        displayText: display.text,
-        isActive: model.isActive,
-        isEditing: model.isEditing,
-        isSelected: model.isSelected,
+  return gridRenderController.createCanvasCellSourceProvider({
+    layout,
+    reader: cellReader,
+    resolveDisplayText: (model) => resolveModelDisplay(model).text,
+    resolveTextAlign: (model) => getCellTextAlign(model.cell),
+    resolveTextClipRect: ({ model, rect, resolveCellReadModel }) =>
+      getOverflowTextClipRect(
+        layout,
+        model.bounds,
         rect,
-        textAlign: getCellTextAlign(cell),
-        textClipRect: getOverflowTextClipRect(
-          layout,
-          bounds,
-          rect,
-          cell,
-          gridRenderController.getCanvasCellWrapStyle(cell),
-          resolveDisplay,
-          resolveCellReadModel,
-        ),
-        textColorOverride: getCellDisplayTextColor(cell, display, "") || null,
-      });
-    },
-    getReadModels: (bounds) =>
-      cellReader.getCellReadModels(bounds, { context: readContext }),
-  };
+        model.cell,
+        gridRenderController.getCanvasCellWrapStyle(model.cell),
+        resolveDisplay,
+        resolveCellReadModel,
+      ),
+    resolveTextColorOverride: (model) =>
+      getCellDisplayTextColor(model.cell, resolveModelDisplay(model), "") || null,
+  });
 }

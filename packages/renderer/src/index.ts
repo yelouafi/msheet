@@ -306,11 +306,16 @@ export {
   buildCanvasCellModelsForWindow,
   createCanvasCellModel,
   createCanvasCellModelSource,
+  createCanvasCellSourceProvider,
   type BuildCanvasCellModelsInput,
   type BuildCanvasCellModelsForWindowInput,
   type CanvasCellModelSource,
+  type CanvasCellSourceProviderTextClipInput,
+  type CanvasCellSourceReadModel,
+  type CanvasCellSourceReader,
   type CanvasCellSourceProvider,
   type CreateCanvasCellModelSourceInput,
+  type CreateCanvasCellSourceProviderInput,
 } from "./sheet-canvas-cell-model";
 export {
   getCanvasTableRegions,

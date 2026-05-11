@@ -19,6 +19,7 @@ import {
   getOverlayPaneStickyAxes,
 } from "./overlay-commands";
 import {
+  createCanvasCellSourceProvider,
   createCanvasCellModelSource,
 } from "./sheet-canvas-cell-model";
 import { getCanvasCellWrapStyle } from "./sheet-canvas-cell-style";
@@ -33,6 +34,7 @@ export interface GridRenderController {
   buildRenderTransaction: typeof buildGridRenderTransaction;
   createBorderOverlayCommands: typeof createBorderOverlayCommands;
   createCanvasCellModelSource: typeof createCanvasCellModelSource;
+  createCanvasCellSourceProvider: typeof createCanvasCellSourceProvider;
   createFrameModel: typeof createGridFrameModel;
   createInteractionFrame: typeof createGridInteractionFrameModel;
   createSheetOverlayButtonModel: typeof createSheetOverlayButtonModel;
@@ -55,6 +57,7 @@ export function createGridRenderController(): GridRenderController {
     buildRenderTransaction: buildGridRenderTransaction,
     createBorderOverlayCommands,
     createCanvasCellModelSource,
+    createCanvasCellSourceProvider,
     createFrameModel: createGridFrameModel,
     createInteractionFrame: createGridInteractionFrameModel,
     createSheetOverlayButtonModel,

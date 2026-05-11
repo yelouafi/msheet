@@ -81,6 +81,54 @@ export interface CreateCanvasCellModelSourceInput {
   textColorOverride: string | null;
 }
 
+export interface CanvasCellSourceReadModel {
+  bounds: RectBounds;
+  cell: CellData | undefined;
+  isActive: boolean;
+  isEditing: boolean;
+  isSelected: boolean;
+}
+
+export interface CanvasCellSourceReader<
+  TReadModel extends CanvasCellSourceReadModel,
+  TReadContext,
+> {
+  createReadContext: () => TReadContext;
+  getCellReadModel: (
+    row: number,
+    col: number,
+    options: { context: TReadContext },
+  ) => TReadModel;
+  getCellReadModels: (
+    bounds: RectBounds,
+    options: { context: TReadContext },
+  ) => readonly TReadModel[];
+}
+
+export interface CanvasCellSourceProviderTextClipInput<
+  TReadModel extends CanvasCellSourceReadModel,
+  TReadContext,
+> {
+  context: TReadContext;
+  model: TReadModel;
+  rect: LayoutRect;
+  resolveCellReadModel: (row: number, col: number) => TReadModel;
+}
+
+export interface CreateCanvasCellSourceProviderInput<
+  TReadModel extends CanvasCellSourceReadModel,
+  TReadContext,
+> {
+  layout: GridLayoutMetrics;
+  reader: CanvasCellSourceReader<TReadModel, TReadContext>;
+  resolveDisplayText: (model: TReadModel) => string;
+  resolveTextAlign: (model: TReadModel) => CanvasCell["textAlign"];
+  resolveTextClipRect: (
+    input: CanvasCellSourceProviderTextClipInput<TReadModel, TReadContext>,
+  ) => CanvasCellTextClipRect;
+  resolveTextColorOverride: (model: TReadModel) => string | null;
+}
+
 export function createCanvasCellModelSource({
   bounds,
   cell,
@@ -116,6 +164,43 @@ export function createCanvasCellModelSource({
     underline: textDecorations.underline,
     verticalAlign: getCanvasCellVerticalAlign(cell),
     wrapStyle: getCanvasCellWrapStyle(cell),
+  };
+}
+
+export function createCanvasCellSourceProvider<
+  TReadModel extends CanvasCellSourceReadModel,
+  TReadContext,
+>({
+  reader,
+  resolveDisplayText,
+  resolveTextAlign,
+  resolveTextClipRect,
+  resolveTextColorOverride,
+}: CreateCanvasCellSourceProviderInput<TReadModel, TReadContext>): CanvasCellSourceProvider<TReadModel> {
+  const context = reader.createReadContext();
+  const resolveCellReadModel = (row: number, col: number) =>
+    reader.getCellReadModel(row, col, { context });
+
+  return {
+    createSource: (model, rect) =>
+      createCanvasCellModelSource({
+        bounds: model.bounds,
+        cell: model.cell,
+        displayText: resolveDisplayText(model),
+        isActive: model.isActive,
+        isEditing: model.isEditing,
+        isSelected: model.isSelected,
+        rect,
+        textAlign: resolveTextAlign(model),
+        textClipRect: resolveTextClipRect({
+          context,
+          model,
+          rect,
+          resolveCellReadModel,
+        }),
+        textColorOverride: resolveTextColorOverride(model),
+      }),
+    getReadModels: (bounds) => reader.getCellReadModels(bounds, { context }),
   };
 }
 
