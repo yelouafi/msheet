@@ -3,6 +3,7 @@ import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import { gridRenderController } from "./grid-render-controller";
 import type {
   GridInteractionFrameModel,
+  GridFrameSnapshotSource as RendererGridFrameSnapshotSource,
   GridRenderTransaction,
   TableResizePreview,
 } from "./spreadsheet-ui-renderer";
@@ -10,12 +11,12 @@ import type {
   GridLayoutMetrics,
   GridWindow,
 } from "./spreadsheet-ui-layout";
-import type { AutofillPlan } from "./spreadsheet-ui-session";
+import type { AutofillPlan, CellReadModel } from "./spreadsheet-ui-session";
 import {
-  createGridFrameSnapshot,
   type GridFrameSnapshot,
   type GridFrameSourceSnapshot,
 } from "./grid-frame-snapshot";
+import { createSheetCanvasCellSourceProvider } from "./sheet-canvas-cell-model";
 import { useBorderOverlayStoreBridge } from "./use-border-overlay-store-bridge";
 import { useClipboardOverlayStoreBridge } from "./use-clipboard-overlay-store-bridge";
 import { useFillHandleOverlayStoreBridge } from "./use-fill-handle-overlay-store-bridge";
@@ -51,21 +52,45 @@ export function useGridFrameSnapshot({
   visibleWindow,
 }: GridFrameSnapshotInput): GridFrameSnapshot {
   return useMemo(
-    () => createGridFrameSnapshot({
-      fillPreview,
-      freeze,
-      layout,
-      renderTransaction,
-      source,
-      tableResizePreview,
-      visibleWindow,
-    }),
+    () => {
+      const cellSourceProvider = createSheetCanvasCellSourceProvider(
+        layout,
+        source.displaySettings,
+        source.cellReader,
+      );
+      const rendererSource: RendererGridFrameSnapshotSource<CellReadModel> = {
+        borderOverlayKeys: source.borderOverlayKeys,
+        cellSourceProvider,
+        clipboardModel: source.clipboardModel,
+        fillModel: source.fillModel,
+        headerSelection: source.headerSelection,
+        refHighlightModel: source.refHighlightModel,
+        tableModel: source.tableModel,
+      };
+
+      return gridRenderController.createFrameSnapshot({
+        freeze,
+        layout,
+        previewBounds: fillPreview?.expanded ?? null,
+        renderTransaction,
+        source: rendererSource,
+        tableResizePreview,
+        visibleWindow,
+      });
+    },
     [
       fillPreview,
       freeze,
       layout,
       renderTransaction,
-      source,
+      source.borderOverlayKeys,
+      source.cellReader,
+      source.clipboardModel,
+      source.displaySettings,
+      source.fillModel,
+      source.headerSelection,
+      source.refHighlightModel,
+      source.tableModel,
       tableResizePreview,
       visibleWindow,
     ],
