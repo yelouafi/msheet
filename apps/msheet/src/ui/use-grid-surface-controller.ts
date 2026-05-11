@@ -1,4 +1,8 @@
-import { useMemo, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  useMemo,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { resolveGridSurfaceCursor } from "./grid-surface-cursor";
 import {
   createGridSurfacePointerDownDispatcher,
@@ -12,9 +16,13 @@ import {
 
 type GridSurfacePointerEvent = ReactPointerEvent<HTMLDivElement>;
 type GridSurfacePointerEventHandler = (event: GridSurfacePointerEvent) => void;
+type GridSurfaceMouseEvent = ReactMouseEvent<HTMLDivElement>;
+type GridSurfaceMouseEventHandler = (event: GridSurfaceMouseEvent) => void;
 
 interface UseGridSurfaceControllerInput {
   bodyOverlayCursor: string | null;
+  onContextMenu: GridSurfaceMouseEventHandler;
+  onDoubleClick: GridSurfaceMouseEventHandler;
   onBodyOverlayPointerDown: GridSurfacePointerDownHandler<GridSurfacePointerEvent>;
   onBodyOverlayPointerLeave: GridSurfacePointerLeaveHandler;
   onBodyOverlayPointerMove: GridSurfacePointerHoverHandler<GridSurfacePointerEvent>;
@@ -26,6 +34,8 @@ interface UseGridSurfaceControllerInput {
 }
 
 export interface GridSurfaceController {
+  onContextMenu: GridSurfaceMouseEventHandler;
+  onDoubleClick: GridSurfaceMouseEventHandler;
   onPointerDown: GridSurfacePointerEventHandler;
   onPointerLeave: GridSurfacePointerLeaveHandler;
   onPointerMove: GridSurfacePointerEventHandler;
@@ -34,6 +44,8 @@ export interface GridSurfaceController {
 
 export function useGridSurfaceController({
   bodyOverlayCursor,
+  onContextMenu,
+  onDoubleClick,
   onBodyOverlayPointerDown,
   onBodyOverlayPointerLeave,
   onBodyOverlayPointerMove,
@@ -76,12 +88,16 @@ export function useGridSurfaceController({
 
   return useMemo(
     () => ({
+      onContextMenu,
+      onDoubleClick,
       onPointerDown,
       onPointerLeave: pointerHover.onPointerLeave,
       onPointerMove: pointerHover.onPointerMove,
       surfaceCursor,
     }),
     [
+      onContextMenu,
+      onDoubleClick,
       onPointerDown,
       pointerHover,
       surfaceCursor,

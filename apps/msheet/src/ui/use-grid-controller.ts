@@ -221,12 +221,16 @@ export function useGridController() {
     onOpenContextMenu: openContextMenu,
   });
   const {
+    onContextMenu: onSurfaceContextMenu,
+    onDoubleClick: onSurfaceDoubleClick,
     onPointerLeave: onSurfacePointerLeave,
     onPointerDown: onSurfacePointerDown,
     onPointerMove: onSurfacePointerMove,
     surfaceCursor,
   } = useGridSurfaceController({
     bodyOverlayCursor,
+    onContextMenu: handleContextMenu,
+    onDoubleClick: handleDoubleClick,
     onBodyOverlayPointerDown,
     onBodyOverlayPointerLeave,
     onBodyOverlayPointerMove,
@@ -268,8 +272,8 @@ export function useGridController() {
       surfaceCursor,
       visibleWindow,
       onCloseContextMenu: closeContextMenu,
-      onContextMenu: handleContextMenu,
-      onDoubleClick: handleDoubleClick,
+      onContextMenu: onSurfaceContextMenu,
+      onDoubleClick: onSurfaceDoubleClick,
       onPointerDown: onSurfacePointerDown,
       onPointerLeave: onSurfacePointerLeave,
       onPointerMove: onSurfacePointerMove,
