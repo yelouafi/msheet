@@ -14,6 +14,7 @@ import { useGridRootController } from "./use-grid-root-controller";
 import { useTableResizeDrag } from "./use-table-resize-drag";
 import { useGridTableSelection } from "./use-grid-table-selection";
 import { createGridSurfacePointerDownDispatcher } from "./grid-surface-pointer-dispatcher";
+import { createGridSurfacePointerHoverDispatcher } from "./grid-surface-pointer-hover-dispatcher";
 import { useGridActiveCellStoreBridge } from "./use-grid-active-cell-store-bridge";
 import { useGridActiveSheetKeysStoreBridge } from "./use-grid-active-sheet-keys-store-bridge";
 import { useGridDimensionsStoreBridge } from "./use-grid-dimensions-store-bridge";
@@ -232,6 +233,23 @@ export function useGridController() {
       onTableSelectionPointerDown,
     ],
   );
+  const {
+    onPointerLeave: onSurfacePointerLeave,
+    onPointerMove: onSurfacePointerMove,
+  } = useMemo(
+    () => createGridSurfacePointerHoverDispatcher({
+      onBodyOverlayPointerLeave,
+      onBodyOverlayPointerMove,
+      onTableSelectionPointerLeave,
+      onTableSelectionPointerMove,
+    }),
+    [
+      onBodyOverlayPointerLeave,
+      onBodyOverlayPointerMove,
+      onTableSelectionPointerLeave,
+      onTableSelectionPointerMove,
+    ],
+  );
   const rootProps = useGridRootController({
     editingCell,
     gridRef,
@@ -267,11 +285,9 @@ export function useGridController() {
       onCloseContextMenu: closeContextMenu,
       onContextMenu: handleContextMenu,
       onDoubleClick: handleDoubleClick,
-      onBodyOverlayPointerLeave,
-      onBodyOverlayPointerMove,
       onPointerDown: onSurfacePointerDown,
-      onPointerLeave: onTableSelectionPointerLeave,
-      onPointerMove: onTableSelectionPointerMove,
+      onPointerLeave: onSurfacePointerLeave,
+      onPointerMove: onSurfacePointerMove,
     },
     resizeOverlayProps: {
       gridRef,

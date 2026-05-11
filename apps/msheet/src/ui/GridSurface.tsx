@@ -26,8 +26,6 @@ interface GridSurfaceProps {
   onCloseContextMenu: () => void;
   onContextMenu: (event: ReactMouseEvent<HTMLDivElement>) => void;
   onDoubleClick: (event: ReactMouseEvent<HTMLDivElement>) => void;
-  onBodyOverlayPointerLeave: () => void;
-  onBodyOverlayPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => void;
   onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void;
   onPointerLeave: () => void;
   onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => void;
@@ -49,8 +47,6 @@ export const GridSurface = memo(function GridSurface({
   onCloseContextMenu,
   onContextMenu,
   onDoubleClick,
-  onBodyOverlayPointerLeave,
-  onBodyOverlayPointerMove,
   onPointerDown,
   onPointerLeave,
   onPointerMove,
@@ -60,14 +56,8 @@ export const GridSurface = memo(function GridSurface({
       data-testid="grid-surface"
       className="absolute z-[2] select-none"
       onPointerDown={onPointerDown}
-      onPointerLeave={() => {
-        onBodyOverlayPointerLeave();
-        onPointerLeave();
-      }}
-      onPointerMove={(event) => {
-        onBodyOverlayPointerMove(event);
-        onPointerMove(event);
-      }}
+      onPointerLeave={onPointerLeave}
+      onPointerMove={onPointerMove}
       onDoubleClick={onDoubleClick}
       onContextMenu={onContextMenu}
       style={{
