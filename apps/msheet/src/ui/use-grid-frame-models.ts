@@ -11,6 +11,7 @@ import type {
   GridFrameTableSource,
 } from "./grid-frame-source";
 import type {
+  GridFrameFillPreview,
   GridFrameModel,
   GridInteractionFrameModel,
   GridRenderTransaction,
@@ -20,11 +21,10 @@ import type {
   GridLayoutMetrics,
   GridWindow,
 } from "./spreadsheet-ui-layout";
-import type { AutofillPlan } from "./spreadsheet-ui-session";
 
 interface UseGridFrameModelInput {
   cells: GridFrameCellsSource;
-  fillPreview: AutofillPlan | null;
+  fillPreview: GridFrameFillPreview | null;
   freeze: FreezePaneMetrics;
   headers: GridFrameHeaderSource;
   layout: GridLayoutMetrics;

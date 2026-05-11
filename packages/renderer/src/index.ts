@@ -105,6 +105,7 @@ export {
   createGridFrameSnapshot,
   type CreateGridFrameSnapshotFromSectionsInput,
   type CreateGridFrameSnapshotInput,
+  type GridFrameFillPreview,
   type GridFrameSnapshot,
   type GridFrameSnapshotCells,
   type GridFrameSnapshotHeaders,

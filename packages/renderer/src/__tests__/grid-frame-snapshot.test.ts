@@ -135,6 +135,42 @@ describe("grid frame snapshot", () => {
     expect(snapshot.renderTransaction).toBe(renderTransaction);
     expect(snapshot.overlayCommandGroups).toHaveLength(6);
   });
+
+  it("resolves fill preview bounds when creating a frame snapshot from sections", () => {
+    const layout = createLayout();
+    const renderTransaction = createTransaction(layout);
+    const source = createSource();
+
+    const snapshot = createGridFrameSnapshotFromSections({
+      cells: {
+        cellSourceProvider: source.cellSourceProvider,
+      },
+      fillPreview: {
+        expanded: createBounds(0, 0, 2, 0),
+      },
+      freeze: renderTransaction.freeze,
+      headers: {
+        headerSelection: source.headerSelection,
+      },
+      layout,
+      overlays: {
+        borderOverlayKeys: source.borderOverlayKeys,
+        clipboardModel: source.clipboardModel,
+        fillModel: source.fillModel,
+        refHighlightModel: source.refHighlightModel,
+      },
+      renderTransaction,
+      tables: {
+        tableModel: source.tableModel,
+      },
+      visibleWindow: getVisibleWindow(renderTransaction),
+    });
+
+    expect(snapshot.overlayCommandGroups[3]?.some((item) =>
+      item.command.kind === "fillRect" &&
+      item.command.color === "rgba(26, 115, 232, 0.06)"
+    )).toBe(true);
+  });
 });
 
 function createLayout() {
@@ -205,6 +241,13 @@ function createSource(
       tables: [],
     },
     ...overrides,
+  };
+}
+
+function createBounds(top: number, left: number, bottom: number, right: number): RectBounds {
+  return {
+    topLeft: { row: top, col: left },
+    bottomRight: { row: bottom, col: right },
   };
 }
 

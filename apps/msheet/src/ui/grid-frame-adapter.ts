@@ -11,8 +11,8 @@ import type {
   GridLayoutMetrics,
   GridWindow,
 } from "./spreadsheet-ui-layout";
-import type { AutofillPlan } from "./spreadsheet-ui-session";
 import type {
+  GridFrameFillPreview,
   GridFrameModel,
   GridInteractionFrameModel,
   GridRenderTransaction,
@@ -21,7 +21,7 @@ import type {
 
 export interface GridFrameModelAdapterInput {
   cells: GridFrameCellsSource;
-  fillPreview: AutofillPlan | null;
+  fillPreview: GridFrameFillPreview | null;
   freeze: FreezePaneMetrics;
   headers: GridFrameHeaderSource;
   layout: GridLayoutMetrics;
@@ -62,9 +62,9 @@ export function createGridFrameModelFromSections({
 
   return gridRenderController.createFrameSnapshotFromSections({
     ...frameSnapshotSections,
+    fillPreview,
     freeze,
     layout,
-    previewBounds: fillPreview?.expanded ?? null,
     renderTransaction,
     tableResizePreview,
     visibleWindow,

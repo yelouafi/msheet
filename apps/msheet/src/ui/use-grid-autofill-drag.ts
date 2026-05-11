@@ -9,6 +9,7 @@ import type { AutofillPlan, CellCoord } from "./spreadsheet-ui-session";
 import {
   type AutofillDragController,
   type AutofillDragModel,
+  type GridFrameFillPreview,
 } from "./spreadsheet-ui-renderer";
 import { gridInteractionController } from "./grid-interaction-controller";
 import { useGridAutofillStoreBridge } from "./use-grid-autofill-store-bridge";
@@ -28,7 +29,7 @@ export function useGridAutofillDrag({
   gridRef,
   getCellFromPoint,
 }: UseGridAutofillDragOptions): {
-  fillPreview: AutofillPlan | null;
+  fillPreview: GridFrameFillPreview | null;
   startFillDrag: () => boolean;
 } {
   const controllerRef = useRef<AutofillDragController<AutofillPlan> | null>(null);
