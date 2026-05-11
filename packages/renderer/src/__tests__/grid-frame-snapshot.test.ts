@@ -1,0 +1,157 @@
+import { describe, expect, it } from "vitest";
+import type { RectBounds } from "@msheet/core/bounds";
+import type { SelectionState } from "@msheet/core/types";
+import {
+  buildGridLayoutMetrics,
+  type GridWindow,
+} from "@msheet/grid-layout";
+import {
+  createGridFrameSnapshot,
+  type GridFrameSnapshotSource,
+} from "../grid-frame-snapshot";
+import type { CanvasCellSourceProvider } from "../sheet-canvas-cell-model";
+import {
+  buildGridRenderTransaction,
+  type GridRenderTransaction,
+} from "../transaction";
+
+const chrome = {
+  columnHeaderHeight: 24,
+  rowHeaderWidth: 50,
+};
+const selection: SelectionState = {
+  activeCell: { row: 0, col: 0 },
+  ranges: [{
+    start: { row: 0, col: 0 },
+    end: { row: 0, col: 0 },
+  }],
+};
+const emptyCellSourceProvider: CanvasCellSourceProvider<{ bounds: RectBounds }> = {
+  createSource: () => null,
+  getReadModels: () => [],
+};
+
+describe("grid frame snapshot", () => {
+  it("assembles pane cells, table regions, and overlay command groups from a renderer source", () => {
+    const layout = createLayout();
+    const renderTransaction = createTransaction(layout);
+    const source = createSource();
+
+    const snapshot = createGridFrameSnapshot({
+      freeze: renderTransaction.freeze,
+      layout,
+      renderTransaction,
+      source,
+      visibleWindow: getVisibleWindow(renderTransaction),
+    });
+
+    expect(snapshot.headerSelection).toBe(source.headerSelection);
+    expect(snapshot.layout).toBe(layout);
+    expect(snapshot.renderTransaction).toBe(renderTransaction);
+    expect(snapshot.cellPanes.map((entry) => entry.pane.id)).toEqual(["body"]);
+    expect(snapshot.cellPanes[0]?.cells).toEqual([]);
+    expect(snapshot.tableRegions).toEqual([]);
+    expect(snapshot.overlayCommandGroups).toHaveLength(6);
+    expect(snapshot.overlayCommandGroups[1]?.length).toBeGreaterThan(0);
+    expect(snapshot.overlayCommandGroups[3]?.length).toBeGreaterThan(0);
+  });
+
+  it("suppresses selection visuals while a cell editor is active", () => {
+    const layout = createLayout();
+    const renderTransaction = createTransaction(layout);
+    const source = createSource({
+      fillModel: {
+        editingCell: { row: 0, col: 0 },
+        selection,
+        spillAnchor: null,
+      },
+    });
+
+    const snapshot = createGridFrameSnapshot({
+      freeze: renderTransaction.freeze,
+      layout,
+      renderTransaction,
+      source,
+      visibleWindow: getVisibleWindow(renderTransaction),
+    });
+
+    expect(snapshot.overlayCommandGroups[3]).toEqual([]);
+  });
+});
+
+function createLayout() {
+  return buildGridLayoutMetrics({
+    cols: 6,
+    rows: 6,
+    defaultColumnWidth: 100,
+    defaultRowHeight: 24,
+  });
+}
+
+function createTransaction(layout: ReturnType<typeof createLayout>): GridRenderTransaction {
+  return buildGridRenderTransaction({
+    chrome,
+    layout,
+    viewport: {
+      height: 160,
+      scrollLeft: 0,
+      scrollTop: 0,
+      width: 260,
+    },
+  });
+}
+
+function createSource(
+  overrides: Partial<GridFrameSnapshotSource<{ bounds: RectBounds }>> = {},
+): GridFrameSnapshotSource<{ bounds: RectBounds }> {
+  const activeCell = { row: 0, col: 0 };
+
+  return {
+    borderOverlayKeys: {
+      borderEdgesKey: "{}",
+      filteredRowsKey: "{}",
+      hiddenColumnsKey: "{}",
+      hiddenRowsKey: "{}",
+      mergesKey: "{}",
+    },
+    cellSourceProvider: emptyCellSourceProvider,
+    clipboardModel: {
+      activeSheetId: "sheet-1",
+      clipboard: {
+        bounds: {
+          topLeft: activeCell,
+          bottomRight: activeCell,
+        },
+        sourceSheetId: "sheet-1",
+      },
+      clipboardMode: "copy",
+      showClipboardOverlay: true,
+    },
+    fillModel: {
+      editingCell: null,
+      selection,
+      spillAnchor: null,
+    },
+    headerSelection: {
+      ranges: selection.ranges,
+    },
+    refHighlightModel: {
+      activeSheetName: "Sheet1",
+      editingSheetName: "Sheet1",
+      formulaRefs: [],
+    },
+    tableModel: {
+      activeCell,
+      activeSheetId: "sheet-1",
+      editingCell: null,
+      tables: [],
+    },
+    ...overrides,
+  };
+}
+
+function getVisibleWindow(renderTransaction: GridRenderTransaction): GridWindow {
+  const bodyPane = renderTransaction.cellPanes.find((pane) => pane.id === "body");
+  if (!bodyPane) throw new Error("Expected body pane");
+  return bodyPane.window;
+}

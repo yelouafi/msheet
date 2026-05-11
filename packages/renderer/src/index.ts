@@ -100,6 +100,12 @@ export {
   type GridFrameTableModel,
 } from "./grid-frame-model";
 export {
+  createGridFrameSnapshot,
+  type CreateGridFrameSnapshotInput,
+  type GridFrameSnapshot,
+  type GridFrameSnapshotSource,
+} from "./grid-frame-snapshot";
+export {
   GRID_TABLE_COLUMN_SELECTION_CURSOR,
   GRID_TABLE_ROW_SELECTION_CURSOR,
   isGridSelectionCellSelected,

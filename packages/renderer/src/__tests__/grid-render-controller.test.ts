@@ -183,6 +183,7 @@ describe("grid render controller", () => {
 
     expect(frameModel.renderTransaction).toBe(renderTransaction);
     expect(frameModel.layout).toBe(layout);
+    expect(typeof controller.createFrameSnapshot).toBe("function");
     expect(controller.createFrameModel({
       borderState,
       cellModel: {

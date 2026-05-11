@@ -4,6 +4,7 @@ import {
   type GridFrameFillModel,
   type GridFrameModel,
   type GridFrameReferenceHighlightModel,
+  type GridFrameSnapshotSource as RendererGridFrameSnapshotSource,
   type GridFrameTableModel,
   type HeaderSelectionState,
   type TableResizePreview,
@@ -85,33 +86,23 @@ export function createGridFrameSnapshot({
     source.displaySettings,
     source.cellReader,
   );
-  return gridRenderController.createFrameModel({
-    borderState: gridRenderController.parseBorderOverlayState(source.borderOverlayKeys),
-    cellModel: {
-      includeBounds: (bounds, pane) => isBoundsInPane(bounds, pane, freeze),
-      sourceProvider: cellSourceProvider,
-      tables: source.tableModel.tables,
-    },
-    headerSelection: source.headerSelection,
-    layout,
+  const rendererSource: RendererGridFrameSnapshotSource<CellReadModel> = {
+    borderOverlayKeys: source.borderOverlayKeys,
+    cellSourceProvider,
     clipboardModel: source.clipboardModel,
     fillModel: source.fillModel,
-    previewBounds: fillPreview?.expanded ?? null,
+    headerSelection: source.headerSelection,
     refHighlightModel: source.refHighlightModel,
-    renderTransaction,
     tableModel: source.tableModel,
+  };
+
+  return gridRenderController.createFrameSnapshot({
+    freeze,
+    layout,
+    previewBounds: fillPreview?.expanded ?? null,
+    renderTransaction,
+    source: rendererSource,
     tableResizePreview,
     visibleWindow,
   });
-}
-
-function isBoundsInPane(
-  bounds: RectBounds,
-  pane: { frozenColumns: boolean; frozenRows: boolean },
-  freeze: FreezePaneMetrics,
-): boolean {
-  const inFrozenRows = bounds.topLeft.row < freeze.frozenRows;
-  const inFrozenColumns = bounds.topLeft.col < freeze.frozenColumns;
-
-  return pane.frozenRows === inFrozenRows && pane.frozenColumns === inFrozenColumns;
 }
