@@ -6,7 +6,7 @@ import type {
   GridFrameOverlaySource,
   GridFrameTableSource,
 } from "./grid-frame-source";
-import { createGridFrameSnapshotSourceFromAppSections } from "./grid-frame-snapshot-source-adapter";
+import { createGridFrameSnapshotSectionsFromAppSections } from "./grid-frame-snapshot-sections-adapter";
 import type {
   GridLayoutMetrics,
   GridWindow,
@@ -52,7 +52,7 @@ export function createGridFrameModelFromSections({
   tableResizePreview,
   visibleWindow,
 }: GridFrameModelAdapterInput): GridFrameModel {
-  const frameSnapshotSource = createGridFrameSnapshotSourceFromAppSections({
+  const frameSnapshotSections = createGridFrameSnapshotSectionsFromAppSections({
     cells,
     headers,
     layout,
@@ -60,12 +60,12 @@ export function createGridFrameModelFromSections({
     tables,
   });
 
-  return gridRenderController.createFrameSnapshot({
+  return gridRenderController.createFrameSnapshotFromSections({
+    ...frameSnapshotSections,
     freeze,
     layout,
     previewBounds: fillPreview?.expanded ?? null,
     renderTransaction,
-    source: frameSnapshotSource,
     tableResizePreview,
     visibleWindow,
   });

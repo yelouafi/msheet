@@ -1,4 +1,3 @@
-import { gridRenderController } from "./grid-render-controller";
 import { createGridFrameCellSourceProvider } from "./grid-frame-cell-source-provider";
 import type {
   GridFrameCellsSource,
@@ -8,9 +7,9 @@ import type {
 } from "./grid-frame-source";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type { CellReadModel } from "./spreadsheet-ui-session";
-import type { GridFrameSnapshotSource } from "./spreadsheet-ui-renderer";
+import type { GridFrameSnapshotSourceSections } from "./spreadsheet-ui-renderer";
 
-export interface CreateGridFrameSnapshotSourceInput {
+export interface CreateGridFrameSnapshotSectionsInput {
   cells: GridFrameCellsSource;
   headers: GridFrameHeaderSource;
   layout: GridLayoutMetrics;
@@ -18,14 +17,14 @@ export interface CreateGridFrameSnapshotSourceInput {
   tables: GridFrameTableSource;
 }
 
-export function createGridFrameSnapshotSourceFromAppSections({
+export function createGridFrameSnapshotSectionsFromAppSections({
   cells,
   headers,
   layout,
   overlays,
   tables,
-}: CreateGridFrameSnapshotSourceInput): GridFrameSnapshotSource<CellReadModel> {
-  return gridRenderController.createFrameSnapshotSource({
+}: CreateGridFrameSnapshotSectionsInput): GridFrameSnapshotSourceSections<CellReadModel> {
+  return {
     cells: {
       cellSourceProvider: createGridFrameCellSourceProvider(layout, cells),
     },
@@ -41,5 +40,5 @@ export function createGridFrameSnapshotSourceFromAppSections({
     tables: {
       tableModel: tables.model,
     },
-  });
+  };
 }

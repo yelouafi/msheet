@@ -25,6 +25,7 @@ export {
   type GridFrameModel,
   type GridFrameReferenceHighlightModel,
   type GridFrameSnapshotSource,
+  type GridFrameSnapshotSourceSections,
   type GridFrameTableModel,
   type GridCellPointerDragController,
   type GridCellPointerDragModel,

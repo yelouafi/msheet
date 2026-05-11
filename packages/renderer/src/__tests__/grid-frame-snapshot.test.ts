@@ -7,6 +7,7 @@ import {
 } from "@msheet/grid-layout";
 import {
   createGridFrameSnapshot,
+  createGridFrameSnapshotFromSections,
   createGridFrameSnapshotSourceFromSections,
   type GridFrameSnapshotSource,
 } from "../grid-frame-snapshot";
@@ -101,6 +102,38 @@ describe("grid frame snapshot", () => {
     });
 
     expect(mappedSource).toEqual(source);
+  });
+
+  it("creates a frame snapshot directly from source sections", () => {
+    const layout = createLayout();
+    const renderTransaction = createTransaction(layout);
+    const source = createSource();
+
+    const snapshot = createGridFrameSnapshotFromSections({
+      cells: {
+        cellSourceProvider: source.cellSourceProvider,
+      },
+      freeze: renderTransaction.freeze,
+      headers: {
+        headerSelection: source.headerSelection,
+      },
+      layout,
+      overlays: {
+        borderOverlayKeys: source.borderOverlayKeys,
+        clipboardModel: source.clipboardModel,
+        fillModel: source.fillModel,
+        refHighlightModel: source.refHighlightModel,
+      },
+      renderTransaction,
+      tables: {
+        tableModel: source.tableModel,
+      },
+      visibleWindow: getVisibleWindow(renderTransaction),
+    });
+
+    expect(snapshot.headerSelection).toBe(source.headerSelection);
+    expect(snapshot.renderTransaction).toBe(renderTransaction);
+    expect(snapshot.overlayCommandGroups).toHaveLength(6);
   });
 });
 

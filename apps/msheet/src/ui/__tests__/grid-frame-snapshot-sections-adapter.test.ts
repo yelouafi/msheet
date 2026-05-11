@@ -5,7 +5,7 @@ import type {
   GridFrameOverlaySource,
   GridFrameTableSource,
 } from "../grid-frame-source";
-import { createGridFrameSnapshotSourceFromAppSections } from "../grid-frame-snapshot-source-adapter";
+import { createGridFrameSnapshotSectionsFromAppSections } from "../grid-frame-snapshot-sections-adapter";
 import { buildGridLayoutMetrics } from "../spreadsheet-ui-layout";
 import type {
   CellData,
@@ -23,8 +23,8 @@ const selection: SelectionState = {
   }],
 };
 
-describe("grid frame snapshot source adapter", () => {
-  it("maps frame sections to the renderer frame input", () => {
+describe("grid frame snapshot sections adapter", () => {
+  it("maps app frame sections to renderer snapshot sections", () => {
     const layout = buildGridLayoutMetrics({
       cols: 4,
       rows: 4,
@@ -93,7 +93,7 @@ describe("grid frame snapshot source adapter", () => {
       },
     };
 
-    const snapshotSource = createGridFrameSnapshotSourceFromAppSections({
+    const snapshotSections = createGridFrameSnapshotSectionsFromAppSections({
       cells,
       headers,
       layout,
@@ -101,13 +101,13 @@ describe("grid frame snapshot source adapter", () => {
       tables,
     });
 
-    expect(snapshotSource.borderOverlayKeys).toBe(overlays.borderKeys);
-    expect(snapshotSource.clipboardModel).toBe(overlays.clipboard);
-    expect(snapshotSource.fillModel).toBe(overlays.fill);
-    expect(snapshotSource.headerSelection).toBe(headers.selection);
-    expect(snapshotSource.refHighlightModel).toBe(overlays.referenceHighlights);
-    expect(snapshotSource.tableModel).toBe(tables.model);
-    expect(snapshotSource.cellSourceProvider.getReadModels(bounds)).toEqual([readModel]);
+    expect(snapshotSections.overlays.borderOverlayKeys).toBe(overlays.borderKeys);
+    expect(snapshotSections.overlays.clipboardModel).toBe(overlays.clipboard);
+    expect(snapshotSections.overlays.fillModel).toBe(overlays.fill);
+    expect(snapshotSections.headers.headerSelection).toBe(headers.selection);
+    expect(snapshotSections.overlays.refHighlightModel).toBe(overlays.referenceHighlights);
+    expect(snapshotSections.tables.tableModel).toBe(tables.model);
+    expect(snapshotSections.cells.cellSourceProvider.getReadModels(bounds)).toEqual([readModel]);
     expect(getReadModelsCalls).toEqual([{
       bounds,
       options: {
@@ -115,7 +115,7 @@ describe("grid frame snapshot source adapter", () => {
       },
     }]);
 
-    const source = snapshotSource.cellSourceProvider.createSource(readModel, {
+    const source = snapshotSections.cells.cellSourceProvider.createSource(readModel, {
       left: 0,
       top: 0,
       width: 100,
