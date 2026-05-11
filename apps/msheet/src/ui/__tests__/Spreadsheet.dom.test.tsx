@@ -37,7 +37,7 @@ import {
   TABLE_HEADER_TEXT,
   TABLE_TOTAL_ROW_FILL,
   TABLE_TOTAL_ROW_SEPARATOR,
-} from "../sheet-canvas-table-style";
+} from "../spreadsheet-ui-renderer";
 
 const NORMAL_RANGE_SELECTION_FILL = "#e8f0fe";
 const GRID_TEST_EDGE_FUZZ = 4;
