@@ -13,6 +13,12 @@ import {
   type GridHeaderSelectionDragTarget,
 } from "./spreadsheet-ui-renderer";
 import { gridInteractionController } from "./grid-interaction-controller";
+import {
+  resolveGridSurfaceHeaderContextMenuIntent,
+  resolveGridSurfaceHeaderCursor,
+  resolveGridSurfaceHeaderDoubleClickIntent,
+  resolveGridSurfaceHeaderMouseDownIntent,
+} from "./grid-surface-interaction-intents";
 import type { GridInteractionResolver } from "./use-grid-interaction-resolver";
 import { useGridHeaderContextMenuStoreBridge } from "./use-grid-header-context-menu-store-bridge";
 import { useGridHeaderDragStoreBridge } from "./use-grid-header-drag-store-bridge";
@@ -143,8 +149,11 @@ export function useGridHeaderInteractions({
     const grid = gridRef.current;
     if (!grid) return;
 
-    const hit = interactionResolver.getHeaderHit(event.clientX, event.clientY);
-    grid.style.cursor = gridInteractionController.resolveHeaderCursor(hit) ?? "";
+    grid.style.cursor = resolveGridSurfaceHeaderCursor({
+      clientX: event.clientX,
+      clientY: event.clientY,
+      interactionResolver,
+    }) ?? "";
   }, [gridRef, interactionResolver]);
 
   const clearResizeCursor = useCallback(() => {
@@ -157,17 +166,18 @@ export function useGridHeaderInteractions({
   const onRootMouseDown = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
 
-    const hit = interactionResolver.getHeaderHit(event.clientX, event.clientY);
-    if (!hit) return;
+    const intent = resolveGridSurfaceHeaderMouseDownIntent({
+      additive: event.metaKey || event.ctrlKey,
+      clientX: event.clientX,
+      clientY: event.clientY,
+      interactionResolver,
+      shift: event.shiftKey,
+    });
+    if (!intent) return;
 
     event.preventDefault();
     event.stopPropagation();
 
-    const intent = gridInteractionController.resolveHeaderMouseDownIntent({
-      additive: event.metaKey || event.ctrlKey,
-      hit,
-      shift: event.shiftKey,
-    });
     switch (intent.kind) {
       case "select-all":
         selectAllHeaders();
@@ -198,8 +208,11 @@ export function useGridHeaderInteractions({
   ]);
 
   const onRootDoubleClick = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
-    const hit = interactionResolver.getHeaderHit(event.clientX, event.clientY);
-    const intent = gridInteractionController.resolveHeaderDoubleClickIntent(hit);
+    const intent = resolveGridSurfaceHeaderDoubleClickIntent({
+      clientX: event.clientX,
+      clientY: event.clientY,
+      interactionResolver,
+    });
     if (!intent) return;
 
     event.preventDefault();
@@ -214,8 +227,11 @@ export function useGridHeaderInteractions({
   }, [interactionResolver, onColumnResizeAutoFit, onRowResizeAutoFit]);
 
   const onRootContextMenu = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
-    const hit = interactionResolver.getHeaderHit(event.clientX, event.clientY);
-    const intent = gridInteractionController.resolveHeaderContextMenuIntent(hit);
+    const intent = resolveGridSurfaceHeaderContextMenuIntent({
+      clientX: event.clientX,
+      clientY: event.clientY,
+      interactionResolver,
+    });
     if (!intent) return;
 
     event.stopPropagation();

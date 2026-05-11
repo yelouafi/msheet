@@ -1,6 +1,6 @@
 import { useCallback, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
 import type { GridContextMenuState } from "./grid-context-menu-types";
-import { gridInteractionController } from "./grid-interaction-controller";
+import { resolveGridSurfaceBodyContextMenuTarget } from "./grid-surface-interaction-intents";
 import type { CellCoord, SelectionState } from "./spreadsheet-ui-session";
 import { useGridCellContextMenuStoreBridge } from "./use-grid-cell-context-menu-store-bridge";
 import { useGridCellInteractionStoreBridge } from "./use-grid-cell-interaction-store-bridge";
@@ -53,15 +53,15 @@ export function useGridBodyInteractions({
   );
 
   const onContextMenu = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
-    const coord = getCellFromPoint(event.clientX, event.clientY);
-    if (!coord) return;
-
-    const target = gridInteractionController.resolveBodyContextMenuTarget({
+    const target = resolveGridSurfaceBodyContextMenuTarget({
+      clientX: event.clientX,
+      clientY: event.clientY,
       cols,
-      coord,
+      getCellFromPoint,
       rows,
       selection,
     });
+    if (!target) return;
     if (!cellContextMenuStore.prepareCellContextMenu(
       target.coord,
       target.selected,

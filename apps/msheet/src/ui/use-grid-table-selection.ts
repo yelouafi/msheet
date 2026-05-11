@@ -5,7 +5,11 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import { gridInteractionController } from "./grid-interaction-controller";
+import {
+  isGridSurfaceTableSelectionEvent,
+  resolveGridSurfaceTableSelectionCursor,
+  resolveGridSurfaceTableSelectionPointerDownIntent,
+} from "./grid-surface-interaction-intents";
 import type { SelectionState } from "./spreadsheet-ui-session";
 import type { GridInteractionResolver } from "./use-grid-interaction-resolver";
 
@@ -26,24 +30,23 @@ export function useGridTableSelection({
 } {
   const [tableSelectionCursor, setTableSelectionCursor] = useState<string | null>(null);
 
-  const getHit = useCallback((
-    clientX: number,
-    clientY: number,
-    clickCount: number,
-  ) => (
-    useSpreadsheetStore.getState().isFormulaMode()
-      ? null
-      : interactionResolver.getTableSelectionHit(clientX, clientY, clickCount)
-  ), [interactionResolver]);
-
   const isTableSelectionEvent = useCallback((event: ReactMouseEvent<HTMLDivElement>) =>
-    Boolean(getHit(event.clientX, event.clientY, 1)), [getHit]);
+    isGridSurfaceTableSelectionEvent({
+      clientX: event.clientX,
+      clientY: event.clientY,
+      formulaMode: useSpreadsheetStore.getState().isFormulaMode(),
+      interactionResolver,
+    }), [interactionResolver]);
 
   const onTableSelectionPointerMove = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.buttons !== 0) return;
-    const hit = getHit(event.clientX, event.clientY, 1);
-    setTableSelectionCursor(gridInteractionController.resolveTableSelectionCursor(hit));
-  }, [getHit]);
+    setTableSelectionCursor(resolveGridSurfaceTableSelectionCursor({
+      clientX: event.clientX,
+      clientY: event.clientY,
+      formulaMode: useSpreadsheetStore.getState().isFormulaMode(),
+      interactionResolver,
+    }));
+  }, [interactionResolver]);
 
   const onTableSelectionPointerLeave = useCallback(() => {
     setTableSelectionCursor(null);
@@ -53,16 +56,12 @@ export function useGridTableSelection({
     if (!event.isPrimary) return false;
     if (event.pointerType === "mouse" && event.button !== 0) return false;
 
-    const dataHit = getHit(event.clientX, event.clientY, 1);
-    if (!dataHit) return false;
-
-    const fullHit = gridInteractionController.shouldResolveFullTableSelectionHit(dataHit)
-      ? getHit(event.clientX, event.clientY, 2)
-      : null;
-    const intent = gridInteractionController.resolveTableSelectionPointerDownIntent({
-      dataHit,
+    const intent = resolveGridSurfaceTableSelectionPointerDownIntent({
+      clientX: event.clientX,
+      clientY: event.clientY,
       detail: event.detail,
-      fullHit,
+      formulaMode: useSpreadsheetStore.getState().isFormulaMode(),
+      interactionResolver,
       selection,
     });
     if (!intent) return false;
@@ -83,7 +82,7 @@ export function useGridTableSelection({
     nextState.focusGrid();
     setTableSelectionCursor(intent.cursor);
     return true;
-  }, [getHit, selection]);
+  }, [interactionResolver, selection]);
 
   return {
     tableSelectionCursor,
