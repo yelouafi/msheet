@@ -5,9 +5,9 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react";
-import { gridInteractionController } from "./grid-interaction-controller";
 import type { CellCoord } from "./spreadsheet-ui-session";
 import {
+  gridInteractionController,
   type GridCellPointerDragController,
   type GridCellPointerDragModel,
   type GridCellPointerDragStopIntent,

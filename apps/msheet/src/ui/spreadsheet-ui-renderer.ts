@@ -1,3 +1,9 @@
+import {
+  createGridInteractionController as createRendererGridInteractionController,
+} from "@msheet/renderer";
+
+export const gridInteractionController = createRendererGridInteractionController();
+
 export {
   createGridInteractionController,
   createGridRenderController,

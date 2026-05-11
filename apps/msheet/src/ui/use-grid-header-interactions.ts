@@ -7,6 +7,7 @@ import {
 } from "react";
 import type { GridContextMenuState } from "./grid-context-menu-types";
 import {
+  gridInteractionController,
   resolveGridSurfaceHeaderContextMenuIntent,
   resolveGridSurfaceHeaderCursor,
   resolveGridSurfaceHeaderDoubleClickIntent,
@@ -16,7 +17,6 @@ import {
   type GridHeaderSelectionDragModel,
   type GridHeaderSelectionDragTarget,
 } from "./spreadsheet-ui-renderer";
-import { gridInteractionController } from "./grid-interaction-controller";
 import type { GridInteractionResolver } from "./use-grid-interaction-resolver";
 import { useGridHeaderContextMenuStoreBridge } from "./use-grid-header-context-menu-store-bridge";
 import { useGridHeaderDragStoreBridge } from "./use-grid-header-drag-store-bridge";
