@@ -22,7 +22,7 @@ import {
 import type {
   CanvasCellSourceProvider,
   GridFrameModel,
-  GridFrameSnapshotSource as RendererGridFrameSource,
+  GridFrameSnapshotSource as RendererFrameInput,
   GridInteractionFrameModel,
   GridRenderTransaction,
   TableResizePreview,
@@ -61,18 +61,20 @@ export function createGridFrameModelFromSections({
   tableResizePreview,
   visibleWindow,
 }: GridFrameModelAdapterInput): GridFrameModel {
+  const rendererFrameInput = createRendererFrameInput({
+    cells,
+    headers,
+    layout,
+    overlays,
+    tables,
+  });
+
   return gridRenderController.createFrameSnapshot({
     freeze,
     layout,
     previewBounds: fillPreview?.expanded ?? null,
     renderTransaction,
-    source: createRendererFrameSource({
-      cells,
-      headers,
-      layout,
-      overlays,
-      tables,
-    }),
+    source: rendererFrameInput,
     tableResizePreview,
     visibleWindow,
   });
@@ -94,7 +96,7 @@ export function createGridInteractionFrameModelFromSections({
   });
 }
 
-interface CreateRendererFrameSourceInput {
+interface CreateRendererFrameInput {
   cells: GridFrameCellsSource;
   headers: GridFrameHeaderSource;
   layout: GridLayoutMetrics;
@@ -102,13 +104,13 @@ interface CreateRendererFrameSourceInput {
   tables: GridFrameTableSource;
 }
 
-function createRendererFrameSource({
+function createRendererFrameInput({
   cells,
   headers,
   layout,
   overlays,
   tables,
-}: CreateRendererFrameSourceInput): RendererGridFrameSource<CellReadModel> {
+}: CreateRendererFrameInput): RendererFrameInput<CellReadModel> {
   return {
     borderOverlayKeys: overlays.borderKeys,
     cellSourceProvider: createRendererCellSourceProvider(layout, cells),
