@@ -6,7 +6,6 @@ import { useGridAutofillDrag } from "./use-grid-autofill-drag";
 import { useGridContextMenuController } from "./use-grid-context-menu-controller";
 import { useGridHeaderInteractions } from "./use-grid-header-interactions";
 import { useGridKeyboardClipboardHandlers } from "./use-grid-keyboard-clipboard-handlers";
-import { useGridPointerDrag } from "./use-grid-pointer-drag";
 import { useGridResize } from "./use-grid-resize";
 import { useGridRootController } from "./use-grid-root-controller";
 import { useTableResizeDrag } from "./use-table-resize-drag";
@@ -165,13 +164,6 @@ export function useGridController() {
     interactionFrameModel,
   });
   const {
-    onPointerDown: handlePointerDown,
-  } = useGridPointerDrag({
-    gridRef,
-    getCellFromPoint,
-    onCloseContextMenu: closeContextMenu,
-  });
-  const {
     rootHeaderHandlers,
   } = useGridHeaderInteractions({
     gridRef,
@@ -196,7 +188,6 @@ export function useGridController() {
     getCellFromPoint,
     gridRef,
     interactionResolver,
-    onCellPointerDown: handlePointerDown,
     onCloseContextMenu: closeContextMenu,
     onOpenContextMenu: openContextMenu,
     rows,

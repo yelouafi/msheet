@@ -6,10 +6,7 @@ import {
 } from "react";
 import type { GridContextMenuState } from "./grid-context-menu-types";
 import { resolveGridSurfaceCursor } from "./grid-surface-cursor";
-import {
-  createGridSurfacePointerDownDispatcher,
-  type GridSurfacePointerDownHandler,
-} from "./grid-surface-pointer-dispatcher";
+import { createGridSurfacePointerDownDispatcher } from "./grid-surface-pointer-dispatcher";
 import {
   createGridSurfacePointerHoverDispatcher,
   type GridSurfacePointerLeaveHandler,
@@ -22,6 +19,7 @@ import type {
 import { useGridBodyInteractions } from "./use-grid-body-interactions";
 import { useGridBodyOverlayInteractions } from "./use-grid-body-overlay-interactions";
 import type { GridInteractionResolver } from "./use-grid-interaction-resolver";
+import { useGridPointerDrag } from "./use-grid-pointer-drag";
 import { useGridTableSelection } from "./use-grid-table-selection";
 
 type GridSurfacePointerEvent = ReactPointerEvent<HTMLDivElement>;
@@ -39,7 +37,6 @@ interface UseGridSurfaceControllerInput {
   getCellFromPoint: GetCellFromPoint;
   gridRef: RefObject<HTMLDivElement | null>;
   interactionResolver: GridInteractionResolver;
-  onCellPointerDown: GridSurfacePointerDownHandler<GridSurfacePointerEvent>;
   onCloseContextMenu: () => void;
   onOpenContextMenu: (state: GridContextMenuState) => void;
   rows: number;
@@ -62,7 +59,6 @@ export function useGridSurfaceController({
   getCellFromPoint,
   gridRef,
   interactionResolver,
-  onCellPointerDown,
   onCloseContextMenu,
   onOpenContextMenu,
   rows,
@@ -89,6 +85,13 @@ export function useGridSurfaceController({
   } = useGridTableSelection({
     interactionResolver,
     selection,
+  });
+  const {
+    onPointerDown: onCellPointerDown,
+  } = useGridPointerDrag({
+    gridRef,
+    getCellFromPoint,
+    onCloseContextMenu,
   });
   const {
     onDoubleClick,
