@@ -1,15 +1,17 @@
 import {
   useCallback,
   useEffect,
-  useRef,
+  useMemo,
   useState,
   type RefObject,
 } from "react";
 import type { AutofillPlan, CellCoord } from "./spreadsheet-ui-session";
 import {
+  createGridDragLifecycleSession,
   gridInteractionController,
-  type AutofillDragController,
+  type AutofillDragCommitIntent,
   type AutofillDragModel,
+  type GridDragLifecycleSession,
   type GridFrameFillPreview,
 } from "./spreadsheet-ui-renderer";
 import { useGridAutofillStoreBridge } from "./use-grid-autofill-store-bridge";
@@ -32,16 +34,18 @@ export function useGridAutofillDrag({
   fillPreview: GridFrameFillPreview | null;
   startFillDrag: () => boolean;
 } {
-  const controllerRef = useRef<AutofillDragController<AutofillPlan> | null>(null);
-  const dragRef = useRef<AutofillDragModel<AutofillPlan> | null>(null);
+  const dragSession = useMemo<GridDragLifecycleSession<
+    AutofillDragModel<AutofillPlan>,
+    CellCoord,
+    AutofillPlan,
+    AutofillDragCommitIntent
+  >>(
+    () => createGridDragLifecycleSession(),
+    [],
+  );
   const [fillPreview, setFillPreview] = useState<AutofillPlan | null>(null);
   const [isFillDragging, setIsFillDragging] = useState(false);
   const autofillStore = useGridAutofillStoreBridge();
-
-  const updateFillDrag = useCallback((nextDrag: AutofillDragModel<AutofillPlan> | null) => {
-    dragRef.current = nextDrag;
-    setFillPreview(controllerRef.current?.getPreview(nextDrag) ?? null);
-  }, []);
 
   const startFillDrag = useCallback(() => {
     if (!autofillStore.canStartAutofillDrag()) return false;
@@ -49,46 +53,37 @@ export function useGridAutofillDrag({
     const controller = gridInteractionController.createAutofillDrag({
       resolvePreview: autofillStore.getAutofillPlan,
     });
-    controllerRef.current = controller;
     gridRef.current?.focus();
-    updateFillDrag(controller.start());
+    setFillPreview(dragSession.start(controller).preview);
     setIsFillDragging(true);
     return true;
-  }, [autofillStore, gridRef, updateFillDrag]);
+  }, [autofillStore, dragSession, gridRef]);
 
   useEffect(() => {
     if (!isFillDragging) return;
 
     const handleWindowMouseMove = (event: MouseEvent) => {
-      const controller = controllerRef.current;
-      const drag = dragRef.current;
-      if (!controller || !drag) return;
-
       const coord = getCellFromPoint(event.clientX, event.clientY, true);
-      updateFillDrag(controller.update({
-        model: drag,
-        target: coord,
-      }));
+      const snapshot = dragSession.update(coord);
+      if (snapshot) {
+        setFillPreview(snapshot.preview);
+      }
     };
 
     const stopFillDrag = (commit: boolean, event?: MouseEvent) => {
-      const controller = controllerRef.current;
-      const drag = dragRef.current;
-      if (!controller || !drag) return;
-
       const coord = event ? getCellFromPoint(event.clientX, event.clientY, true) : null;
-      const result = controller.stop({
+      const result = dragSession.stop({
         commit,
-        model: drag,
         target: coord,
       });
+      if (!result) return;
+
       if (result.intent) {
         autofillStore.commitAutofill(result.intent.target);
       }
 
-      controllerRef.current = null;
-      updateFillDrag(result.model);
-      setIsFillDragging(false);
+      setFillPreview(result.preview);
+      setIsFillDragging(result.active);
     };
 
     const handleWindowMouseUp = (event: MouseEvent) => {
@@ -110,7 +105,7 @@ export function useGridAutofillDrag({
       document.removeEventListener("mouseup", handleWindowMouseUp);
       document.removeEventListener("keydown", handleWindowKeyDown);
     };
-  }, [autofillStore, getCellFromPoint, isFillDragging, updateFillDrag]);
+  }, [autofillStore, dragSession, getCellFromPoint, isFillDragging]);
 
   return {
     fillPreview,
