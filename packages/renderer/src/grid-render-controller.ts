@@ -23,7 +23,10 @@ import {
   createCanvasCellModelSource,
 } from "./sheet-canvas-cell-model";
 import { getCanvasCellWrapStyle } from "./sheet-canvas-cell-style";
-import { getCanvasOverflowTextClipRect } from "./sheet-canvas-overflow-clip";
+import {
+  getCanvasOverflowTextClipRect,
+  getCanvasOverflowTextClipRectForReader,
+} from "./sheet-canvas-overflow-clip";
 import {
   buildGridRenderTransaction,
   getSheetOverlayRenderGeometry,
@@ -45,6 +48,7 @@ export interface GridRenderController {
   getOverlayPaneStickyAxes: typeof getOverlayPaneStickyAxes;
   getCanvasCellWrapStyle: typeof getCanvasCellWrapStyle;
   getCanvasOverflowTextClipRect: typeof getCanvasOverflowTextClipRect;
+  getCanvasOverflowTextClipRectForReader: typeof getCanvasOverflowTextClipRectForReader;
   getSheetOverlayRenderGeometry: typeof getSheetOverlayRenderGeometry;
   getSheetPointFromGridPoint: typeof getSheetPointFromGridPoint;
   getSheetPointFromSurfacePoint: typeof getSheetPointFromSurfacePoint;
@@ -68,6 +72,7 @@ export function createGridRenderController(): GridRenderController {
     getOverlayPaneStickyAxes,
     getCanvasCellWrapStyle,
     getCanvasOverflowTextClipRect,
+    getCanvasOverflowTextClipRectForReader,
     getSheetOverlayRenderGeometry,
     getSheetPointFromGridPoint,
     getSheetPointFromSurfacePoint,

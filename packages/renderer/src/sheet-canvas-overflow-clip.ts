@@ -23,6 +23,16 @@ export interface CanvasOverflowTextClipRectInput {
   wrapStyle: CanvasCellWrapStyle;
 }
 
+export interface CanvasOverflowTextClipRectForReaderInput<TReadModel>
+  extends Omit<CanvasOverflowTextClipRectInput, "resolveCell"> {
+  resolveCellBackgroundColor: (model: TReadModel) => string | null;
+  resolveCellDataBar?: (model: TReadModel) => CanvasCell["dataBar"] | undefined;
+  resolveCellDisplayText: (model: TReadModel) => string;
+  resolveCellIsBlank: (model: TReadModel) => boolean;
+  resolveCellIsMerged: (model: TReadModel) => boolean;
+  resolveCellReadModel: (row: number, col: number) => TReadModel;
+}
+
 export function getCanvasOverflowTextClipRect({
   bounds,
   layout,
@@ -71,4 +81,30 @@ export function getCanvasOverflowTextClipRect({
     left: clipLeft,
     width: Math.max(rect.width, clipRight - clipLeft),
   };
+}
+
+export function getCanvasOverflowTextClipRectForReader<TReadModel>({
+  resolveCellBackgroundColor,
+  resolveCellDataBar,
+  resolveCellDisplayText,
+  resolveCellIsBlank,
+  resolveCellIsMerged,
+  resolveCellReadModel,
+  ...input
+}: CanvasOverflowTextClipRectForReaderInput<TReadModel>): CanvasCellTextClipRect {
+  return getCanvasOverflowTextClipRect({
+    ...input,
+    resolveCell: (row, col) => {
+      const model = resolveCellReadModel(row, col);
+      const isBlank = resolveCellIsBlank(model);
+
+      return {
+        backgroundColor: resolveCellBackgroundColor(model),
+        dataBar: resolveCellDataBar?.(model),
+        displayText: isBlank ? "" : resolveCellDisplayText(model),
+        isBlank,
+        isMerged: resolveCellIsMerged(model),
+      };
+    },
+  });
 }

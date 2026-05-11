@@ -298,8 +298,10 @@ export {
 } from "./sheet-canvas-cell-style";
 export {
   getCanvasOverflowTextClipRect,
+  getCanvasOverflowTextClipRectForReader,
   type CanvasOverflowClipCellModel,
   type CanvasOverflowTextClipRectInput,
+  type CanvasOverflowTextClipRectForReaderInput,
 } from "./sheet-canvas-overflow-clip";
 export {
   buildCanvasCellModels,

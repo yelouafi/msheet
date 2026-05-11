@@ -1,6 +1,5 @@
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import { gridRenderController } from "./grid-render-controller";
-import type { CanvasOverflowClipCellModel } from "./spreadsheet-ui-renderer";
 import type {
   CellData,
   CellDisplayResolver,
@@ -45,24 +44,17 @@ export function getOverflowTextClipRect(
   left: number;
   width: number;
 } {
-  const resolveCell = (row: number, col: number): CanvasOverflowClipCellModel => {
-    const model = resolveCellReadModel(row, col);
-    const neighbor = model.cell;
-    const isBlank = isCellDefinitelyBlankForDisplay(neighbor);
-    return {
-      backgroundColor: getCellBackgroundColor(neighbor, model.isActive, model.isSelected),
-      dataBar: neighbor?.format?.dataBar,
-      displayText: isBlank ? "" : resolveDisplay(neighbor).text,
-      isBlank,
-      isMerged: model.isMerged,
-    };
-  };
-
-  return gridRenderController.getCanvasOverflowTextClipRect({
+  return gridRenderController.getCanvasOverflowTextClipRectForReader({
     bounds,
     layout,
     rect,
-    resolveCell,
+    resolveCellBackgroundColor: (model) =>
+      getCellBackgroundColor(model.cell, model.isActive, model.isSelected),
+    resolveCellDataBar: (model) => model.cell?.format?.dataBar,
+    resolveCellDisplayText: (model) => resolveDisplay(model.cell).text,
+    resolveCellIsBlank: (model) => isCellDefinitelyBlankForDisplay(model.cell),
+    resolveCellIsMerged: (model) => model.isMerged,
+    resolveCellReadModel,
     textAlign: getCellTextAlign(cell),
     wrapStyle,
   });

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { GridLayoutMetrics } from "@msheet/grid-layout";
 import {
   getCanvasOverflowTextClipRect,
+  getCanvasOverflowTextClipRectForReader,
   type CanvasOverflowClipCellModel,
 } from "../sheet-canvas-overflow-clip";
 
@@ -105,5 +106,36 @@ describe("sheet canvas overflow clipping", () => {
         wrapStyle: "overflow",
       })).toEqual(rect);
     }
+  });
+
+  it("builds overflow clip neighbors from reader callbacks", () => {
+    const models: Record<number, CanvasOverflowClipCellModel> = {
+      0: emptyCell,
+      1: emptyCell,
+      2: emptyCell,
+      3: emptyCell,
+      4: {
+        ...emptyCell,
+        displayText: "blocked",
+        isBlank: false,
+      },
+    };
+
+    expect(getCanvasOverflowTextClipRectForReader<CanvasOverflowClipCellModel>({
+      bounds: {
+        topLeft: { row: 0, col: 2 },
+        bottomRight: { row: 0, col: 2 },
+      },
+      layout,
+      rect: { left: 100, width: 50 },
+      resolveCellBackgroundColor: (model) => model.backgroundColor,
+      resolveCellDataBar: (model) => model.dataBar,
+      resolveCellDisplayText: (model) => model.displayText,
+      resolveCellIsBlank: (model) => model.isBlank,
+      resolveCellIsMerged: (model) => model.isMerged,
+      resolveCellReadModel: (_row, col) => models[col] ?? emptyCell,
+      textAlign: "left",
+      wrapStyle: "overflow",
+    })).toEqual({ left: 100, width: 100 });
   });
 });

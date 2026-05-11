@@ -147,6 +147,21 @@ describe("grid render controller", () => {
       textAlign: "left",
       wrapStyle: "clip",
     })).toEqual({ left: 0, width: 100 });
+    expect(controller.getCanvasOverflowTextClipRectForReader({
+      bounds: {
+        bottomRight: { row: 0, col: 0 },
+        topLeft: { row: 0, col: 0 },
+      },
+      layout,
+      rect: { left: 0, width: 100 },
+      resolveCellBackgroundColor: () => null,
+      resolveCellDisplayText: () => "",
+      resolveCellIsBlank: () => true,
+      resolveCellIsMerged: () => false,
+      resolveCellReadModel: () => ({}),
+      textAlign: "left",
+      wrapStyle: "clip",
+    })).toEqual({ left: 0, width: 100 });
 
     const frameModel = controller.createInteractionFrame({
       fillModel: {
