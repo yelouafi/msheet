@@ -4,7 +4,6 @@ import { useGridWindow } from "./layout/use-grid-window";
 import { useDocumentFontVersion } from "./use-document-font-version";
 import { useGridAutofillDrag } from "./use-grid-autofill-drag";
 import { useGridBodyOverlayInteractions } from "./use-grid-body-overlay-interactions";
-import { useGridBodyInteractions } from "./use-grid-body-interactions";
 import { useGridContextMenuController } from "./use-grid-context-menu-controller";
 import { useGridHeaderInteractions } from "./use-grid-header-interactions";
 import { useGridKeyboardClipboardHandlers } from "./use-grid-keyboard-clipboard-handlers";
@@ -208,19 +207,6 @@ export function useGridController() {
     onRowResizeAutoFit: handleRowResizeAutoFit,
   });
   const {
-    onDoubleClick: handleDoubleClick,
-    onContextMenu: handleContextMenu,
-  } = useGridBodyInteractions({
-    gridRef,
-    rows,
-    cols,
-    getCellFromPoint,
-    selection,
-    shouldSuppressDoubleClick: isTableSelectionEvent,
-    onCloseContextMenu: closeContextMenu,
-    onOpenContextMenu: openContextMenu,
-  });
-  const {
     onContextMenu: onSurfaceContextMenu,
     onDoubleClick: onSurfaceDoubleClick,
     onPointerLeave: onSurfacePointerLeave,
@@ -229,15 +215,21 @@ export function useGridController() {
     surfaceCursor,
   } = useGridSurfaceController({
     bodyOverlayCursor,
-    onContextMenu: handleContextMenu,
-    onDoubleClick: handleDoubleClick,
+    cols,
+    getCellFromPoint,
+    gridRef,
     onBodyOverlayPointerDown,
     onBodyOverlayPointerLeave,
     onBodyOverlayPointerMove,
     onCellPointerDown: handlePointerDown,
+    onCloseContextMenu: closeContextMenu,
+    onOpenContextMenu: openContextMenu,
     onTableSelectionPointerDown,
     onTableSelectionPointerLeave,
     onTableSelectionPointerMove,
+    rows,
+    selection,
+    shouldSuppressDoubleClick: isTableSelectionEvent,
     tableSelectionCursor,
   });
   const rootProps = useGridRootController({
