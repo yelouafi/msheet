@@ -1,21 +1,22 @@
 import {
   useCallback,
   useEffect,
-  useRef,
+  useMemo,
   type MouseEvent as ReactMouseEvent,
   type RefObject,
 } from "react";
 import type { GridContextMenuState } from "./grid-context-menu-types";
 import {
+  createGridDragLifecycleSession,
   gridInteractionController,
   resolveGridSurfaceHeaderContextMenuIntent,
   resolveGridSurfaceHeaderCursor,
   resolveGridSurfaceHeaderDoubleClickIntent,
   resolveGridSurfaceHeaderMouseDownIntent,
-  type GridHeaderSelectionDragController,
   type GridHeaderSelectionDragIntent,
   type GridHeaderSelectionDragModel,
   type GridHeaderSelectionDragTarget,
+  type GridDragLifecycleSession,
 } from "./spreadsheet-ui-renderer";
 import type { GridInteractionResolver } from "./use-grid-interaction-resolver";
 import { useGridHeaderContextMenuStoreBridge } from "./use-grid-header-context-menu-store-bridge";
@@ -58,8 +59,15 @@ export function useGridHeaderInteractions({
 }: UseGridHeaderInteractionsOptions): {
   rootHeaderHandlers: GridHeaderRootHandlers;
 } {
-  const headerDragController = useRef<GridHeaderSelectionDragController | null>(null);
-  const headerDragModel = useRef<GridHeaderSelectionDragModel | null>(null);
+  const headerDragSession = useMemo<GridDragLifecycleSession<
+    GridHeaderSelectionDragModel,
+    GridHeaderSelectionDragTarget,
+    null,
+    null
+  >>(
+    () => createGridDragLifecycleSession(),
+    [],
+  );
   const headerContextMenuStore = useGridHeaderContextMenuStoreBridge();
   const headerDragStore = useGridHeaderDragStoreBridge();
   const headerSelectionStore = useGridHeaderSelectionStoreBridge();
@@ -87,15 +95,13 @@ export function useGridHeaderInteractions({
   }, [cols, gridRef, headerDragStore]);
 
   const clearHeaderDrag = useCallback(() => {
-    headerDragController.current = null;
-    headerDragModel.current = null;
-  }, []);
+    headerDragSession.clear();
+  }, [headerDragSession]);
 
   const startHeaderDrag = useCallback((axis: "column" | "row") => {
     const controller = gridInteractionController.createHeaderSelectionDrag({ axis });
-    headerDragController.current = controller;
-    headerDragModel.current = controller.start();
-  }, []);
+    headerDragSession.start(controller);
+  }, [headerDragSession]);
 
   const applyHeaderDragIntent = useCallback((intent: GridHeaderSelectionDragIntent | null) => {
     if (!intent) return;
@@ -244,9 +250,8 @@ export function useGridHeaderInteractions({
 
   useEffect(() => {
     const handleWindowMouseMove = (event: MouseEvent) => {
-      const controller = headerDragController.current;
-      const model = headerDragModel.current;
-      if (!controller || !model) return;
+      const model = headerDragSession.getSnapshot().model;
+      if (!model) return;
 
       if ((event.buttons & 1) !== 1) {
         clearHeaderDrag();
@@ -262,9 +267,8 @@ export function useGridHeaderInteractions({
         target = row === null ? null : { axis: "row", row };
       }
 
-      const nextModel = controller.update({ model, target });
-      headerDragModel.current = nextModel;
-      applyHeaderDragIntent(nextModel.intent);
+      const snapshot = headerDragSession.update(target);
+      applyHeaderDragIntent(snapshot?.model?.intent ?? null);
     };
 
     document.addEventListener("mousemove", handleWindowMouseMove);
@@ -279,6 +283,7 @@ export function useGridHeaderInteractions({
   }, [
     applyHeaderDragIntent,
     clearHeaderDrag,
+    headerDragSession,
     interactionResolver,
   ]);
 
