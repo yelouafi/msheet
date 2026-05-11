@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import { useActiveSheetLayoutMetrics } from "./layout/use-active-sheet-layout-metrics";
 import { useGridWindow } from "./layout/use-grid-window";
 import { useDocumentFontVersion } from "./use-document-font-version";
@@ -164,15 +164,26 @@ export function useGridController() {
     gridRef,
     interactionFrameModel,
   });
-  const surfaceInteraction = {
-    cols,
-    getCellFromPoint,
-    interactionResolver,
-    rows,
-    selection,
-    startFillDrag,
-    startTableResizeDrag,
-  } satisfies GridSurfaceInteractionInput;
+  const surfaceInteraction = useMemo<GridSurfaceInteractionInput>(
+    () => ({
+      cols,
+      getCellFromPoint,
+      interactionResolver,
+      rows,
+      selection,
+      startFillDrag,
+      startTableResizeDrag,
+    }),
+    [
+      cols,
+      getCellFromPoint,
+      interactionResolver,
+      rows,
+      selection,
+      startFillDrag,
+      startTableResizeDrag,
+    ],
+  );
   const {
     rootHeaderHandlers,
   } = useGridHeaderInteractions({
