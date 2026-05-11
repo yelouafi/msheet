@@ -11,14 +11,9 @@ import {
   createGridSurfacePointerHoverDispatcher,
   type GridSurfacePointerLeaveHandler,
 } from "./grid-surface-pointer-hover-dispatcher";
-import type {
-  CellCoord,
-  SelectionState,
-  SpreadsheetTable,
-} from "./spreadsheet-ui-session";
+import type { GridSurfaceInteractionInput } from "./grid-surface-interaction-input";
 import { useGridBodyInteractions } from "./use-grid-body-interactions";
 import { useGridBodyOverlayInteractions } from "./use-grid-body-overlay-interactions";
-import type { GridInteractionResolver } from "./use-grid-interaction-resolver";
 import { useGridPointerDrag } from "./use-grid-pointer-drag";
 import { useGridTableSelection } from "./use-grid-table-selection";
 
@@ -26,23 +21,12 @@ type GridSurfacePointerEvent = ReactPointerEvent<HTMLDivElement>;
 type GridSurfacePointerEventHandler = (event: GridSurfacePointerEvent) => void;
 type GridSurfaceMouseEvent = ReactMouseEvent<HTMLDivElement>;
 type GridSurfaceMouseEventHandler = (event: GridSurfaceMouseEvent) => void;
-type GetCellFromPoint = (
-  clientX: number,
-  clientY: number,
-  clampToGrid?: boolean,
-) => CellCoord | null;
 
 interface UseGridSurfaceControllerInput {
-  cols: number;
-  getCellFromPoint: GetCellFromPoint;
   gridRef: RefObject<HTMLDivElement | null>;
-  interactionResolver: GridInteractionResolver;
+  interaction: GridSurfaceInteractionInput;
   onCloseContextMenu: () => void;
   onOpenContextMenu: (state: GridContextMenuState) => void;
-  rows: number;
-  selection: SelectionState;
-  startFillDrag: () => boolean;
-  startTableResizeDrag: (table: SpreadsheetTable) => boolean;
 }
 
 export interface GridSurfaceController {
@@ -55,17 +39,20 @@ export interface GridSurfaceController {
 }
 
 export function useGridSurfaceController({
-  cols,
-  getCellFromPoint,
   gridRef,
-  interactionResolver,
+  interaction,
   onCloseContextMenu,
   onOpenContextMenu,
-  rows,
-  selection,
-  startFillDrag,
-  startTableResizeDrag,
 }: UseGridSurfaceControllerInput): GridSurfaceController {
+  const {
+    cols,
+    getCellFromPoint,
+    interactionResolver,
+    rows,
+    selection,
+    startFillDrag,
+    startTableResizeDrag,
+  } = interaction;
   const {
     bodyOverlayCursor,
     onBodyOverlayPointerDown,
