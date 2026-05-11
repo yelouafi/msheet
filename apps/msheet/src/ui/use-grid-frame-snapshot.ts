@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import { gridRenderController } from "./grid-render-controller";
 import type {
+  GridFrameSnapshot,
   GridInteractionFrameModel,
   GridFrameSnapshotSource as RendererGridFrameSnapshotSource,
   GridRenderTransaction,
@@ -12,10 +13,7 @@ import type {
   GridWindow,
 } from "./spreadsheet-ui-layout";
 import type { AutofillPlan, CellReadModel } from "./spreadsheet-ui-session";
-import {
-  type GridFrameSnapshot,
-  type GridFrameSourceSnapshot,
-} from "./grid-frame-snapshot";
+import type { GridFrameSource } from "./grid-frame-source";
 import { createSheetCanvasCellSourceProvider } from "./sheet-canvas-cell-model";
 import { useBorderOverlayStoreBridge } from "./use-border-overlay-store-bridge";
 import { useClipboardOverlayStoreBridge } from "./use-clipboard-overlay-store-bridge";
@@ -30,7 +28,7 @@ interface GridFrameSnapshotInput {
   freeze: FreezePaneMetrics;
   layout: GridLayoutMetrics;
   renderTransaction: GridRenderTransaction;
-  source: GridFrameSourceSnapshot;
+  source: GridFrameSource;
   tableResizePreview: TableResizePreview | null;
   visibleWindow: GridWindow;
 }
@@ -38,7 +36,7 @@ interface GridFrameSnapshotInput {
 interface GridInteractionFrameSnapshotInput {
   layout: GridLayoutMetrics;
   renderTransaction: GridRenderTransaction;
-  source: GridFrameSourceSnapshot;
+  source: GridFrameSource;
   tableResizePreview: TableResizePreview | null;
 }
 
@@ -121,7 +119,7 @@ export function useGridInteractionFrameSnapshot({
   );
 }
 
-export function useGridFrameSourceSnapshot(): GridFrameSourceSnapshot {
+export function useGridFrameSource(): GridFrameSource {
   const {
     cellReader,
     displaySettings,

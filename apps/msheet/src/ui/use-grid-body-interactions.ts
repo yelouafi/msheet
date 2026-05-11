@@ -1,7 +1,7 @@
 import { useCallback, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
 import type { GridContextMenuState } from "./grid-context-menu-types";
 import { gridInteractionController } from "./grid-interaction-controller";
-import type { GridFrameSourceSnapshot } from "./grid-frame-snapshot";
+import type { GridFrameSource } from "./grid-frame-source";
 import type { CellCoord } from "./spreadsheet-ui-session";
 import { useGridCellContextMenuStoreBridge } from "./use-grid-cell-context-menu-store-bridge";
 import { useGridCellInteractionStoreBridge } from "./use-grid-cell-interaction-store-bridge";
@@ -17,7 +17,7 @@ interface UseGridBodyInteractionsOptions {
   rows: number;
   cols: number;
   getCellFromPoint: GetCellFromPoint;
-  source: GridFrameSourceSnapshot;
+  source: GridFrameSource;
   shouldSuppressDoubleClick?: (event: ReactMouseEvent<HTMLDivElement>) => boolean;
   onCloseContextMenu: () => void;
   onOpenContextMenu: (state: GridContextMenuState) => void;

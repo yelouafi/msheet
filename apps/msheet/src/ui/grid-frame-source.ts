@@ -2,7 +2,6 @@ import {
   type BorderOverlayKeys,
   type GridFrameClipboardModel,
   type GridFrameFillModel,
-  type GridFrameModel,
   type GridFrameReferenceHighlightModel,
   type GridFrameTableModel,
   type HeaderSelectionState,
@@ -37,7 +36,7 @@ export type GridFrameDisplaySettings = Pick<
   | "thousandsSeparator"
 >;
 
-export interface GridFrameSourceSnapshot {
+export interface GridFrameSource {
   borderOverlayKeys: BorderOverlayKeys;
   cellReader: GridFrameCellReader;
   clipboardModel: GridFrameClipboardModel;
@@ -48,5 +47,3 @@ export interface GridFrameSourceSnapshot {
   renderKey: string;
   tableModel: GridFrameTableModel;
 }
-
-export type GridFrameSnapshot = GridFrameModel;

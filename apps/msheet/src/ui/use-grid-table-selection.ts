@@ -6,12 +6,12 @@ import {
 } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { gridInteractionController } from "./grid-interaction-controller";
-import type { GridFrameSourceSnapshot } from "./grid-frame-snapshot";
+import type { GridFrameSource } from "./grid-frame-source";
 import type { GridInteractionResolver } from "./use-grid-interaction-resolver";
 
 interface UseGridTableSelectionOptions {
   interactionResolver: GridInteractionResolver;
-  source: GridFrameSourceSnapshot;
+  source: GridFrameSource;
 }
 
 export function useGridTableSelection({

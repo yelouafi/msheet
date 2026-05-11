@@ -23,7 +23,7 @@ import { getFreezePaneMetrics } from "./freeze-pane-layout";
 import { useActiveFreezePaneStoreBridge } from "./use-active-freeze-pane-store-bridge";
 import {
   useGridFrameSnapshot,
-  useGridFrameSourceSnapshot,
+  useGridFrameSource,
   useGridInteractionFrameSnapshot,
 } from "./use-grid-frame-snapshot";
 import {
@@ -112,7 +112,7 @@ export function useGridController() {
     measureViewport,
   });
 
-  const frameSource = useGridFrameSourceSnapshot();
+  const frameSource = useGridFrameSource();
   const getSheetPointFromPoint = useGridSheetPointResolver({
     gridRef,
     renderTransaction,
