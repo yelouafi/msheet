@@ -184,9 +184,7 @@ export function useGridController() {
       startTableResizeDrag,
     ],
   );
-  const {
-    rootHeaderHandlers,
-  } = useGridHeaderInteractions({
+  const headerController = useGridHeaderInteractions({
     gridRef,
     interactionResolver,
     rows,
@@ -206,8 +204,8 @@ export function useGridController() {
   const rootProps = useGridRootController({
     editingCell,
     gridRef,
+    headerController,
     keyboardClipboardHandlers: gridKeyboardClipboardHandlers,
-    mouseHandlers: rootHeaderHandlers,
     onScroll: handleGridScroll,
   });
 

@@ -38,7 +38,7 @@ interface UseGridHeaderInteractionsOptions {
   onRowResizeAutoFit: (row: number) => void;
 }
 
-export interface GridHeaderRootHandlers {
+export interface GridHeaderController {
   onContextMenu: (event: ReactMouseEvent<HTMLDivElement>) => void;
   onDoubleClick: (event: ReactMouseEvent<HTMLDivElement>) => void;
   onMouseDown: (event: ReactMouseEvent<HTMLDivElement>) => void;
@@ -56,9 +56,7 @@ export function useGridHeaderInteractions({
   onColumnResizeAutoFit,
   onRowResizeStart,
   onRowResizeAutoFit,
-}: UseGridHeaderInteractionsOptions): {
-  rootHeaderHandlers: GridHeaderRootHandlers;
-} {
+}: UseGridHeaderInteractionsOptions): GridHeaderController {
   const headerDragSession = useMemo<GridDragLifecycleSession<
     GridHeaderSelectionDragModel,
     GridHeaderSelectionDragTarget,
@@ -288,12 +286,10 @@ export function useGridHeaderInteractions({
   ]);
 
   return {
-    rootHeaderHandlers: {
-      onContextMenu: onRootContextMenu,
-      onDoubleClick: onRootDoubleClick,
-      onMouseDown: onRootMouseDown,
-      onMouseLeave: clearResizeCursor,
-      onMouseMove: setResizeCursor,
-    },
+    onContextMenu: onRootContextMenu,
+    onDoubleClick: onRootDoubleClick,
+    onMouseDown: onRootMouseDown,
+    onMouseLeave: clearResizeCursor,
+    onMouseMove: setResizeCursor,
   };
 }

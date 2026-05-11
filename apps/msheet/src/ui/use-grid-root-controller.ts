@@ -2,10 +2,10 @@ import {
   useEffect,
   type ClipboardEvent as ReactClipboardEvent,
   type KeyboardEvent as ReactKeyboardEvent,
-  type MouseEvent as ReactMouseEvent,
   type RefObject,
 } from "react";
 import type { CellCoord } from "./spreadsheet-ui-session";
+import type { GridHeaderController } from "./use-grid-header-interactions";
 
 interface GridKeyboardClipboardHandlers {
   onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => void;
@@ -14,27 +14,19 @@ interface GridKeyboardClipboardHandlers {
   onPaste: (event: ReactClipboardEvent<HTMLDivElement>) => void;
 }
 
-interface GridMouseHandlers {
-  onContextMenu?: (event: ReactMouseEvent<HTMLDivElement>) => void;
-  onDoubleClick?: (event: ReactMouseEvent<HTMLDivElement>) => void;
-  onMouseDown?: (event: ReactMouseEvent<HTMLDivElement>) => void;
-  onMouseLeave?: () => void;
-  onMouseMove?: (event: ReactMouseEvent<HTMLDivElement>) => void;
-}
-
 interface UseGridRootControllerOptions {
   editingCell: CellCoord | null;
   gridRef: RefObject<HTMLDivElement | null>;
+  headerController?: GridHeaderController;
   keyboardClipboardHandlers: GridKeyboardClipboardHandlers;
-  mouseHandlers?: GridMouseHandlers;
   onScroll: () => void;
 }
 
 export function useGridRootController({
   editingCell,
   gridRef,
+  headerController,
   keyboardClipboardHandlers,
-  mouseHandlers,
   onScroll,
 }: UseGridRootControllerOptions) {
   useEffect(() => {
@@ -51,11 +43,11 @@ export function useGridRootController({
     onCopy: keyboardClipboardHandlers.onCopy,
     onCut: keyboardClipboardHandlers.onCut,
     onPaste: keyboardClipboardHandlers.onPaste,
-    onMouseDown: mouseHandlers?.onMouseDown,
-    onMouseMove: mouseHandlers?.onMouseMove,
-    onMouseLeave: mouseHandlers?.onMouseLeave,
-    onDoubleClick: mouseHandlers?.onDoubleClick,
-    onContextMenu: mouseHandlers?.onContextMenu,
+    onMouseDown: headerController?.onMouseDown,
+    onMouseMove: headerController?.onMouseMove,
+    onMouseLeave: headerController?.onMouseLeave,
+    onDoubleClick: headerController?.onDoubleClick,
+    onContextMenu: headerController?.onContextMenu,
     onScroll,
   };
 }
