@@ -11,7 +11,7 @@ import {
   resolveGridSurfaceTableSelectionCursor,
   resolveGridSurfaceTableSelectionPointerDownIntent,
 } from "../grid-surface-interaction-intents";
-import type { GridSurfaceInteractionResolver } from "../grid-surface-interaction-resolver";
+import type { GridSurfaceInteractionResolver } from "../spreadsheet-ui-renderer";
 import type {
   GridHeaderHit,
   GridInteractionBodyOverlayHit,

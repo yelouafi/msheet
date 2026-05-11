@@ -1,7 +1,7 @@
 import type {
   GridCellPointResolver,
   GridSurfaceInteractionResolver,
-} from "./grid-surface-interaction-resolver";
+} from "./spreadsheet-ui-renderer";
 import type {
   SelectionState,
   SpreadsheetTable,

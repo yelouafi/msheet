@@ -2,7 +2,7 @@ import { gridInteractionController } from "./grid-interaction-controller";
 import type {
   GridCellPointResolver,
   GridSurfaceInteractionResolver,
-} from "./grid-surface-interaction-resolver";
+} from "./spreadsheet-ui-renderer";
 import type { SelectionState } from "./spreadsheet-ui-session";
 
 interface GridSurfacePointInput {

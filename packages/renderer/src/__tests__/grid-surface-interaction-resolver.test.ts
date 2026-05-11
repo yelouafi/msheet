@@ -1,17 +1,16 @@
 import { describe, expect, it } from "vitest";
+import type { SelectionState } from "@msheet/core/types";
+import { buildGridLayoutMetrics } from "@msheet/grid-layout";
+import { createGridRenderController } from "../grid-render-controller";
 import {
   createGridSurfaceCellPointResolver,
   createGridSurfaceInteractionResolver,
   createGridSurfaceSheetPointResolver,
 } from "../grid-surface-interaction-resolver";
-import { gridRenderController } from "../grid-render-controller";
-import { buildGridLayoutMetrics } from "../spreadsheet-ui-layout";
-import type {
-  GridInteractionFrameModel,
-  SheetPoint,
-} from "../spreadsheet-ui-renderer";
-import type { SelectionState } from "../spreadsheet-ui-session";
+import type { GridInteractionFrameModel } from "../grid-interaction-hit-testing";
+import type { SheetPoint } from "../transaction";
 
+const gridRenderController = createGridRenderController();
 const chrome = {
   columnHeaderHeight: 24,
   rowHeaderWidth: 50,
@@ -124,15 +123,8 @@ function createGridHost({
 }) {
   return {
     getBoundingClientRect: () => ({
-      bottom: top + 160,
-      height: 160,
       left,
-      right: left + 320,
-      toJSON: () => ({}),
       top,
-      width: 320,
-      x: left,
-      y: top,
     }),
     scrollLeft: 0,
     scrollTop: 0,

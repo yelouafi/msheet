@@ -1,3 +1,5 @@
+import type { CellCoord } from "@msheet/core/types";
+import type { GridLayoutMetrics } from "@msheet/grid-layout";
 import {
   getGridClientPoint,
   getGridClientX,
@@ -5,18 +7,21 @@ import {
   getGridViewportScrollSnapshot,
   type GridClientPointHost,
 } from "./grid-client-point";
-import { gridInteractionController } from "./grid-interaction-controller";
-import { gridRenderController } from "./grid-render-controller";
+import { createGridInteractionController } from "./grid-interaction-controller";
 import type {
   GridInteractionBodyOverlayHit,
   GridInteractionFrameModel,
-  GridHeaderHit,
+} from "./grid-interaction-hit-testing";
+import { createGridRenderController } from "./grid-render-controller";
+import type { GridHeaderHit } from "./header-hit-testing";
+import type { TableSelectionHit } from "./table-selection-hit-testing";
+import type {
   GridRenderTransaction,
   SheetPoint,
-  TableSelectionHit,
-} from "./spreadsheet-ui-renderer";
-import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
-import type { CellCoord } from "./spreadsheet-ui-session";
+} from "./transaction";
+
+const gridInteractionController = createGridInteractionController();
+const gridRenderController = createGridRenderController();
 
 export type GridCellPointResolver = (
   clientX: number,

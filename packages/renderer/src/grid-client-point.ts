@@ -1,5 +1,10 @@
+export interface GridClientRect {
+  left: number;
+  top: number;
+}
+
 export interface GridClientPointHost {
-  getBoundingClientRect: () => DOMRect;
+  getBoundingClientRect: () => GridClientRect;
   scrollLeft: number;
   scrollTop: number;
 }

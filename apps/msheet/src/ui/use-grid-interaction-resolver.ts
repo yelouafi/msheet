@@ -4,12 +4,10 @@ import {
   createGridSurfaceInteractionResolver,
   createGridSurfaceSheetPointResolver,
   type GridCellPointResolver,
+  type GridInteractionFrameModel,
+  type GridRenderTransaction,
   type GridSheetPointResolver,
   type GridSurfaceInteractionResolver,
-} from "./grid-surface-interaction-resolver";
-import type {
-  GridInteractionFrameModel,
-  GridRenderTransaction,
 } from "./spreadsheet-ui-renderer";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 
@@ -17,7 +15,7 @@ export type {
   GridCellPointResolver,
   GridSheetPointResolver,
   GridSurfaceInteractionResolver as GridInteractionResolver,
-} from "./grid-surface-interaction-resolver";
+} from "./spreadsheet-ui-renderer";
 
 interface UseGridSheetPointResolverOptions {
   gridRef: RefObject<HTMLDivElement | null>;

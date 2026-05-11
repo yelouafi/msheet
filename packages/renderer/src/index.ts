@@ -90,6 +90,16 @@ export {
   type GridSheetPointInput,
 } from "./grid-hit-testing";
 export {
+  getGridClientPoint,
+  getGridClientX,
+  getGridClientY,
+  getGridViewportScrollSnapshot,
+  type GridClientPoint,
+  type GridClientPointHost,
+  type GridClientRect,
+  type GridViewportScrollSnapshot,
+} from "./grid-client-point";
+export {
   createGridSurfaceInteractionAdapter,
   type GridSurfaceBodyInteractionHandlers,
   type GridSurfaceBodyOverlayInteractionHandlers,
@@ -114,6 +124,14 @@ export {
   type GridSurfacePointerHoverHandler,
   type GridSurfacePointerLeaveHandler,
 } from "./grid-surface-pointer-hover-dispatcher";
+export {
+  createGridSurfaceCellPointResolver,
+  createGridSurfaceInteractionResolver,
+  createGridSurfaceSheetPointResolver,
+  type GridCellPointResolver,
+  type GridSheetPointResolver,
+  type GridSurfaceInteractionResolver,
+} from "./grid-surface-interaction-resolver";
 export {
   createGridFrameModel,
   type GridFrameCellModel,
