@@ -197,14 +197,7 @@ export function useGridController() {
     onRowResizeStart: handleRowResizeStart,
     onRowResizeAutoFit: handleRowResizeAutoFit,
   });
-  const {
-    onContextMenu: onSurfaceContextMenu,
-    onDoubleClick: onSurfaceDoubleClick,
-    onPointerLeave: onSurfacePointerLeave,
-    onPointerDown: onSurfacePointerDown,
-    onPointerMove: onSurfacePointerMove,
-    surfaceCursor,
-  } = useGridSurfaceController({
+  const surfaceController = useGridSurfaceController({
     gridRef,
     interaction: surfaceInteraction,
     onCloseContextMenu: closeContextMenu,
@@ -239,14 +232,9 @@ export function useGridController() {
       renderTransaction,
       resolveMeasuredDisplay,
       rows,
-      surfaceCursor,
+      surfaceController,
       visibleWindow,
       onCloseContextMenu: closeContextMenu,
-      onContextMenu: onSurfaceContextMenu,
-      onDoubleClick: onSurfaceDoubleClick,
-      onPointerDown: onSurfacePointerDown,
-      onPointerLeave: onSurfacePointerLeave,
-      onPointerMove: onSurfacePointerMove,
     },
     resizeOverlayProps: {
       gridRef,

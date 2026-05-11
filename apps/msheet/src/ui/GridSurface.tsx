@@ -1,4 +1,4 @@
-import { memo, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { memo } from "react";
 import { CellEditor } from "./CellEditor";
 import { FilterHeaderOverlay } from "./FilterHeaderOverlay";
 import { GridContextMenuLayer } from "./GridContextMenuLayer";
@@ -9,6 +9,7 @@ import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
 import type { CellDisplayResolver } from "./spreadsheet-ui-session";
 import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
+import type { GridSurfaceController } from "./use-grid-surface-controller";
 
 interface GridSurfaceProps {
   cols: number;
@@ -20,14 +21,9 @@ interface GridSurfaceProps {
   renderTransaction: GridRenderTransaction;
   resolveMeasuredDisplay: CellDisplayResolver;
   rows: number;
-  surfaceCursor: string | null;
+  surfaceController: GridSurfaceController;
   visibleWindow: GridWindow;
   onCloseContextMenu: () => void;
-  onContextMenu: (event: ReactMouseEvent<HTMLDivElement>) => void;
-  onDoubleClick: (event: ReactMouseEvent<HTMLDivElement>) => void;
-  onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void;
-  onPointerLeave: () => void;
-  onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => void;
 }
 
 export const GridSurface = memo(function GridSurface({
@@ -40,32 +36,27 @@ export const GridSurface = memo(function GridSurface({
   renderTransaction,
   resolveMeasuredDisplay,
   rows,
-  surfaceCursor,
+  surfaceController,
   visibleWindow,
   onCloseContextMenu,
-  onContextMenu,
-  onDoubleClick,
-  onPointerDown,
-  onPointerLeave,
-  onPointerMove,
 }: GridSurfaceProps) {
   return (
     <div
       data-testid="grid-surface"
       className="absolute z-[2] select-none"
-      onPointerDown={onPointerDown}
-      onPointerLeave={onPointerLeave}
-      onPointerMove={onPointerMove}
-      onDoubleClick={onDoubleClick}
-      onContextMenu={onContextMenu}
+      onPointerDown={surfaceController.onPointerDown}
+      onPointerLeave={surfaceController.onPointerLeave}
+      onPointerMove={surfaceController.onPointerMove}
+      onDoubleClick={surfaceController.onDoubleClick}
+      onContextMenu={surfaceController.onContextMenu}
       style={{
         touchAction: "none",
         left: `${ROW_HEADER_WIDTH}px`,
         top: `${COL_HEADER_HEIGHT}px`,
         width: `${layout.width + freeze.width}px`,
         height: `${layout.height + freeze.height}px`,
-        ...(surfaceCursor
-          ? { cursor: surfaceCursor }
+        ...(surfaceController.surfaceCursor
+          ? { cursor: surfaceController.surfaceCursor }
           : {}),
       }}
     >
