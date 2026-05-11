@@ -9,7 +9,7 @@ import {
   isGridSurfaceTableSelectionEvent,
   resolveGridSurfaceTableSelectionCursor,
   resolveGridSurfaceTableSelectionPointerDownIntent,
-} from "./grid-surface-interaction-intents";
+} from "./spreadsheet-ui-renderer";
 import type { SelectionState } from "./spreadsheet-ui-session";
 import type { GridInteractionResolver } from "./use-grid-interaction-resolver";
 

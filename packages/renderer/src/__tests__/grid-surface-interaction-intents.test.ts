@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import type { SelectionState } from "@msheet/core/types";
+import type { GridInteractionBodyOverlayHit } from "../grid-interaction-hit-testing";
+import type { GridHeaderHit } from "../header-hit-testing";
 import {
   isGridSurfaceTableSelectionEvent,
   resolveGridSurfaceBodyContextMenuTarget,
@@ -11,13 +14,8 @@ import {
   resolveGridSurfaceTableSelectionCursor,
   resolveGridSurfaceTableSelectionPointerDownIntent,
 } from "../grid-surface-interaction-intents";
-import type { GridSurfaceInteractionResolver } from "../spreadsheet-ui-renderer";
-import type {
-  GridHeaderHit,
-  GridInteractionBodyOverlayHit,
-  TableSelectionHit,
-} from "../spreadsheet-ui-renderer";
-import type { SelectionState } from "../spreadsheet-ui-session";
+import type { GridSurfaceInteractionResolver } from "../grid-surface-interaction-resolver";
+import type { TableSelectionHit } from "../table-selection-hit-testing";
 
 const singleCellSelection: SelectionState = {
   activeCell: { row: 0, col: 0 },

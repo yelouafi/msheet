@@ -133,6 +133,25 @@ export {
   type GridSurfaceInteractionResolver,
 } from "./grid-surface-interaction-resolver";
 export {
+  isGridSurfaceTableSelectionEvent,
+  resolveGridSurfaceBodyContextMenuTarget,
+  resolveGridSurfaceBodyOverlayCursor,
+  resolveGridSurfaceBodyOverlayPointerDownIntent,
+  resolveGridSurfaceHeaderContextMenuIntent,
+  resolveGridSurfaceHeaderCursor,
+  resolveGridSurfaceHeaderDoubleClickIntent,
+  resolveGridSurfaceHeaderMouseDownIntent,
+  resolveGridSurfaceTableSelectionCursor,
+  resolveGridSurfaceTableSelectionHit,
+  resolveGridSurfaceTableSelectionPointerDownIntent,
+  type GridSurfaceBodyContextMenuInput,
+  type GridSurfaceHeaderMouseDownInput,
+  type GridSurfacePointInput,
+  type GridSurfaceResolverPointInput,
+  type GridSurfaceTableSelectionInput,
+  type GridSurfaceTableSelectionPointerDownInput,
+} from "./grid-surface-interaction-intents";
+export {
   createGridFrameModel,
   type GridFrameCellModel,
   type GridFrameClipboardModel,

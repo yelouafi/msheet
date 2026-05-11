@@ -1,34 +1,36 @@
-import { gridInteractionController } from "./grid-interaction-controller";
+import type { SelectionState } from "@msheet/core/types";
+import { createGridInteractionController } from "./grid-interaction-controller";
 import type {
   GridCellPointResolver,
   GridSurfaceInteractionResolver,
-} from "./spreadsheet-ui-renderer";
-import type { SelectionState } from "./spreadsheet-ui-session";
+} from "./grid-surface-interaction-resolver";
 
-interface GridSurfacePointInput {
+const gridInteractionController = createGridInteractionController();
+
+export interface GridSurfacePointInput {
   clientX: number;
   clientY: number;
 }
 
-interface GridSurfaceResolverPointInput extends GridSurfacePointInput {
+export interface GridSurfaceResolverPointInput extends GridSurfacePointInput {
   interactionResolver: GridSurfaceInteractionResolver;
 }
 
-interface GridSurfaceHeaderMouseDownInput extends GridSurfaceResolverPointInput {
+export interface GridSurfaceHeaderMouseDownInput extends GridSurfaceResolverPointInput {
   additive: boolean;
   shift: boolean;
 }
 
-interface GridSurfaceTableSelectionInput extends GridSurfaceResolverPointInput {
+export interface GridSurfaceTableSelectionInput extends GridSurfaceResolverPointInput {
   formulaMode: boolean;
 }
 
-interface GridSurfaceTableSelectionPointerDownInput extends GridSurfaceTableSelectionInput {
+export interface GridSurfaceTableSelectionPointerDownInput extends GridSurfaceTableSelectionInput {
   detail: number;
   selection: SelectionState;
 }
 
-interface GridSurfaceBodyContextMenuInput extends GridSurfacePointInput {
+export interface GridSurfaceBodyContextMenuInput extends GridSurfacePointInput {
   cols: number;
   getCellFromPoint: GridCellPointResolver;
   rows: number;

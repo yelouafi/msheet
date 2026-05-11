@@ -7,18 +7,16 @@ import {
 } from "react";
 import type { GridContextMenuState } from "./grid-context-menu-types";
 import {
+  resolveGridSurfaceHeaderContextMenuIntent,
+  resolveGridSurfaceHeaderCursor,
+  resolveGridSurfaceHeaderDoubleClickIntent,
+  resolveGridSurfaceHeaderMouseDownIntent,
   type GridHeaderSelectionDragController,
   type GridHeaderSelectionDragIntent,
   type GridHeaderSelectionDragModel,
   type GridHeaderSelectionDragTarget,
 } from "./spreadsheet-ui-renderer";
 import { gridInteractionController } from "./grid-interaction-controller";
-import {
-  resolveGridSurfaceHeaderContextMenuIntent,
-  resolveGridSurfaceHeaderCursor,
-  resolveGridSurfaceHeaderDoubleClickIntent,
-  resolveGridSurfaceHeaderMouseDownIntent,
-} from "./grid-surface-interaction-intents";
 import type { GridInteractionResolver } from "./use-grid-interaction-resolver";
 import { useGridHeaderContextMenuStoreBridge } from "./use-grid-header-context-menu-store-bridge";
 import { useGridHeaderDragStoreBridge } from "./use-grid-header-drag-store-bridge";

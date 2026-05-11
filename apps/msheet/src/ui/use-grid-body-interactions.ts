@@ -1,6 +1,6 @@
 import { useCallback, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
 import type { GridContextMenuState } from "./grid-context-menu-types";
-import { resolveGridSurfaceBodyContextMenuTarget } from "./grid-surface-interaction-intents";
+import { resolveGridSurfaceBodyContextMenuTarget } from "./spreadsheet-ui-renderer";
 import type { CellCoord, SelectionState } from "./spreadsheet-ui-session";
 import { useGridCellContextMenuStoreBridge } from "./use-grid-cell-context-menu-store-bridge";
 import { useGridCellInteractionStoreBridge } from "./use-grid-cell-interaction-store-bridge";

@@ -6,7 +6,7 @@ import {
 import {
   resolveGridSurfaceBodyOverlayCursor,
   resolveGridSurfaceBodyOverlayPointerDownIntent,
-} from "./grid-surface-interaction-intents";
+} from "./spreadsheet-ui-renderer";
 import type { GridInteractionResolver } from "./use-grid-interaction-resolver";
 import type { SpreadsheetTable } from "./spreadsheet-ui-session";
 
