@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useRef } from "react";
 import { useActiveSheetLayoutMetrics } from "./layout/use-active-sheet-layout-metrics";
 import { useGridWindow } from "./layout/use-grid-window";
 import { useDocumentFontVersion } from "./use-document-font-version";
@@ -13,9 +13,7 @@ import { useGridResize } from "./use-grid-resize";
 import { useGridRootController } from "./use-grid-root-controller";
 import { useTableResizeDrag } from "./use-table-resize-drag";
 import { useGridTableSelection } from "./use-grid-table-selection";
-import { resolveGridSurfaceCursor } from "./grid-surface-cursor";
-import { createGridSurfacePointerDownDispatcher } from "./grid-surface-pointer-dispatcher";
-import { createGridSurfacePointerHoverDispatcher } from "./grid-surface-pointer-hover-dispatcher";
+import { useGridSurfaceController } from "./use-grid-surface-controller";
 import { useGridActiveCellStoreBridge } from "./use-grid-active-cell-store-bridge";
 import { useGridActiveSheetKeysStoreBridge } from "./use-grid-active-sheet-keys-store-bridge";
 import { useGridDimensionsStoreBridge } from "./use-grid-dimensions-store-bridge";
@@ -222,37 +220,20 @@ export function useGridController() {
     onCloseContextMenu: closeContextMenu,
     onOpenContextMenu: openContextMenu,
   });
-  const onSurfacePointerDown = useMemo(
-    () => createGridSurfacePointerDownDispatcher({
-      onBodyOverlayPointerDown,
-      onCellPointerDown: handlePointerDown,
-      onTableSelectionPointerDown,
-    }),
-    [
-      handlePointerDown,
-      onBodyOverlayPointerDown,
-      onTableSelectionPointerDown,
-    ],
-  );
   const {
     onPointerLeave: onSurfacePointerLeave,
+    onPointerDown: onSurfacePointerDown,
     onPointerMove: onSurfacePointerMove,
-  } = useMemo(
-    () => createGridSurfacePointerHoverDispatcher({
-      onBodyOverlayPointerLeave,
-      onBodyOverlayPointerMove,
-      onTableSelectionPointerLeave,
-      onTableSelectionPointerMove,
-    }),
-    [
-      onBodyOverlayPointerLeave,
-      onBodyOverlayPointerMove,
-      onTableSelectionPointerLeave,
-      onTableSelectionPointerMove,
-    ],
-  );
-  const surfaceCursor = resolveGridSurfaceCursor({
+    surfaceCursor,
+  } = useGridSurfaceController({
     bodyOverlayCursor,
+    onBodyOverlayPointerDown,
+    onBodyOverlayPointerLeave,
+    onBodyOverlayPointerMove,
+    onCellPointerDown: handlePointerDown,
+    onTableSelectionPointerDown,
+    onTableSelectionPointerLeave,
+    onTableSelectionPointerMove,
     tableSelectionCursor,
   });
   const rootProps = useGridRootController({
