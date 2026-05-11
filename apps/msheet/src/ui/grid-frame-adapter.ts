@@ -1,6 +1,11 @@
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import { gridRenderController } from "./grid-render-controller";
-import type { GridFrameSource } from "./grid-frame-source";
+import type {
+  GridFrameCellsSource,
+  GridFrameHeaderSource,
+  GridFrameOverlaySource,
+  GridFrameTableSource,
+} from "./grid-frame-source";
 import { getCellTextAlign } from "./cell-text-layout";
 import { getOverflowTextClipRect } from "./overflow-clip";
 import type {
@@ -24,28 +29,35 @@ import type {
 } from "./spreadsheet-ui-renderer";
 
 export interface GridFrameModelAdapterInput {
+  cells: GridFrameCellsSource;
   fillPreview: AutofillPlan | null;
   freeze: FreezePaneMetrics;
+  headers: GridFrameHeaderSource;
   layout: GridLayoutMetrics;
+  overlays: GridFrameOverlaySource;
   renderTransaction: GridRenderTransaction;
-  source: GridFrameSource;
+  tables: GridFrameTableSource;
   tableResizePreview: TableResizePreview | null;
   visibleWindow: GridWindow;
 }
 
 export interface GridInteractionFrameModelAdapterInput {
   layout: GridLayoutMetrics;
+  overlays: GridFrameOverlaySource;
   renderTransaction: GridRenderTransaction;
-  source: GridFrameSource;
+  tables: GridFrameTableSource;
   tableResizePreview: TableResizePreview | null;
 }
 
-export function createGridFrameModelFromSource({
+export function createGridFrameModelFromSections({
+  cells,
   fillPreview,
   freeze,
+  headers,
   layout,
+  overlays,
   renderTransaction,
-  source,
+  tables,
   tableResizePreview,
   visibleWindow,
 }: GridFrameModelAdapterInput): GridFrameModel {
@@ -54,45 +66,63 @@ export function createGridFrameModelFromSource({
     layout,
     previewBounds: fillPreview?.expanded ?? null,
     renderTransaction,
-    source: createRendererFrameSource(layout, source),
+    source: createRendererFrameSource({
+      cells,
+      headers,
+      layout,
+      overlays,
+      tables,
+    }),
     tableResizePreview,
     visibleWindow,
   });
 }
 
-export function createGridInteractionFrameModelFromSource({
+export function createGridInteractionFrameModelFromSections({
   layout,
+  overlays,
   renderTransaction,
-  source,
+  tables,
   tableResizePreview,
 }: GridInteractionFrameModelAdapterInput): GridInteractionFrameModel {
   return gridRenderController.createInteractionFrame({
-    fillModel: source.overlays.fill,
+    fillModel: overlays.fill,
     layout,
     renderTransaction,
-    tableModel: source.tables.model,
+    tableModel: tables.model,
     tableResizePreview,
   });
 }
 
-function createRendererFrameSource(
-  layout: GridLayoutMetrics,
-  source: GridFrameSource,
-): RendererGridFrameSource<CellReadModel> {
+interface CreateRendererFrameSourceInput {
+  cells: GridFrameCellsSource;
+  headers: GridFrameHeaderSource;
+  layout: GridLayoutMetrics;
+  overlays: GridFrameOverlaySource;
+  tables: GridFrameTableSource;
+}
+
+function createRendererFrameSource({
+  cells,
+  headers,
+  layout,
+  overlays,
+  tables,
+}: CreateRendererFrameSourceInput): RendererGridFrameSource<CellReadModel> {
   return {
-    borderOverlayKeys: source.overlays.borderKeys,
-    cellSourceProvider: createRendererCellSourceProvider(layout, source),
-    clipboardModel: source.overlays.clipboard,
-    fillModel: source.overlays.fill,
-    headerSelection: source.headers.selection,
-    refHighlightModel: source.overlays.referenceHighlights,
-    tableModel: source.tables.model,
+    borderOverlayKeys: overlays.borderKeys,
+    cellSourceProvider: createRendererCellSourceProvider(layout, cells),
+    clipboardModel: overlays.clipboard,
+    fillModel: overlays.fill,
+    headerSelection: headers.selection,
+    refHighlightModel: overlays.referenceHighlights,
+    tableModel: tables.model,
   };
 }
 
 function createRendererCellSourceProvider(
   layout: GridLayoutMetrics,
-  source: GridFrameSource,
+  cells: GridFrameCellsSource,
 ): CanvasCellSourceProvider<CellReadModel> {
   const {
     dateOrderPreference,
@@ -100,7 +130,7 @@ function createRendererCellSourceProvider(
     functionLanguage,
     locale,
     thousandsSeparator,
-  } = source.cells.displaySettings;
+  } = cells.displaySettings;
   const resolveDisplay = createCellDisplayResolver(
     locale,
     dateOrderPreference,
@@ -113,7 +143,7 @@ function createRendererCellSourceProvider(
 
   return gridRenderController.createCanvasCellSourceProvider({
     layout,
-    reader: source.cells.reader,
+    reader: cells.reader,
     resolveDisplayText: (model) => resolveModelDisplay(model).text,
     resolveTextAlign: (model) => getCellTextAlign(model.cell),
     resolveTextClipRect: ({ model, rect, resolveCellReadModel }) =>

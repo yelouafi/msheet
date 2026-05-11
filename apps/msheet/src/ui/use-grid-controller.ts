@@ -113,7 +113,13 @@ export function useGridController() {
   });
 
   const frameSource = useGridFrameSource();
-  const selection = frameSource.overlays.fill.selection;
+  const {
+    cells,
+    headers,
+    overlays,
+    tables,
+  } = frameSource;
+  const selection = overlays.fill.selection;
   const getSheetPointFromPoint = useGridSheetPointResolver({
     gridRef,
     renderTransaction,
@@ -129,8 +135,9 @@ export function useGridController() {
   });
   const interactionFrameModel = useGridInteractionFrameModel({
     layout,
+    overlays,
     renderTransaction,
-    source: frameSource,
+    tables,
     tableResizePreview,
   });
   const interactionResolver = useGridInteractionResolver({
@@ -201,11 +208,14 @@ export function useGridController() {
     onOpenContextMenu: openContextMenu,
   });
   const frameModel = useGridFrameModel({
+    cells,
     fillPreview,
     freeze,
+    headers,
     layout,
+    overlays,
     renderTransaction,
-    source: frameSource,
+    tables,
     tableResizePreview,
     visibleWindow,
   });

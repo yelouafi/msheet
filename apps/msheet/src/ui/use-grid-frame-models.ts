@@ -1,10 +1,15 @@
 import { useMemo } from "react";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import {
-  createGridFrameModelFromSource,
-  createGridInteractionFrameModelFromSource,
+  createGridFrameModelFromSections,
+  createGridInteractionFrameModelFromSections,
 } from "./grid-frame-adapter";
-import type { GridFrameSource } from "./grid-frame-source";
+import type {
+  GridFrameCellsSource,
+  GridFrameHeaderSource,
+  GridFrameOverlaySource,
+  GridFrameTableSource,
+} from "./grid-frame-source";
 import type {
   GridFrameModel,
   GridInteractionFrameModel,
@@ -18,47 +23,60 @@ import type {
 import type { AutofillPlan } from "./spreadsheet-ui-session";
 
 interface UseGridFrameModelInput {
+  cells: GridFrameCellsSource;
   fillPreview: AutofillPlan | null;
   freeze: FreezePaneMetrics;
+  headers: GridFrameHeaderSource;
   layout: GridLayoutMetrics;
+  overlays: GridFrameOverlaySource;
   renderTransaction: GridRenderTransaction;
-  source: GridFrameSource;
+  tables: GridFrameTableSource;
   tableResizePreview: TableResizePreview | null;
   visibleWindow: GridWindow;
 }
 
 interface UseGridInteractionFrameModelInput {
   layout: GridLayoutMetrics;
+  overlays: GridFrameOverlaySource;
   renderTransaction: GridRenderTransaction;
-  source: GridFrameSource;
+  tables: GridFrameTableSource;
   tableResizePreview: TableResizePreview | null;
 }
 
 export function useGridFrameModel({
+  cells,
   fillPreview,
   freeze,
+  headers,
   layout,
+  overlays,
   renderTransaction,
-  source,
+  tables,
   tableResizePreview,
   visibleWindow,
 }: UseGridFrameModelInput): GridFrameModel {
   return useMemo(
-    () => createGridFrameModelFromSource({
+    () => createGridFrameModelFromSections({
+      cells,
       freeze,
       fillPreview,
+      headers,
       layout,
+      overlays,
       renderTransaction,
-      source,
+      tables,
       tableResizePreview,
       visibleWindow,
     }),
     [
+      cells,
       fillPreview,
       freeze,
+      headers,
       layout,
+      overlays,
       renderTransaction,
-      source,
+      tables,
       tableResizePreview,
       visibleWindow,
     ],
@@ -67,22 +85,24 @@ export function useGridFrameModel({
 
 export function useGridInteractionFrameModel({
   layout,
+  overlays,
   renderTransaction,
-  source,
+  tables,
   tableResizePreview,
 }: UseGridInteractionFrameModelInput): GridInteractionFrameModel {
   return useMemo(
-    () => createGridInteractionFrameModelFromSource({
+    () => createGridInteractionFrameModelFromSections({
       layout,
+      overlays,
       renderTransaction,
-      source,
+      tables,
       tableResizePreview,
     }),
     [
       layout,
+      overlays,
       renderTransaction,
-      source.overlays.fill,
-      source.tables.model,
+      tables,
       tableResizePreview,
     ],
   );
