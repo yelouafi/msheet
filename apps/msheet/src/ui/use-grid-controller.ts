@@ -1,4 +1,4 @@
-import { useRef, type PointerEvent as ReactPointerEvent } from "react";
+import { useMemo, useRef } from "react";
 import { useActiveSheetLayoutMetrics } from "./layout/use-active-sheet-layout-metrics";
 import { useGridWindow } from "./layout/use-grid-window";
 import { useDocumentFontVersion } from "./use-document-font-version";
@@ -13,6 +13,7 @@ import { useGridResize } from "./use-grid-resize";
 import { useGridRootController } from "./use-grid-root-controller";
 import { useTableResizeDrag } from "./use-table-resize-drag";
 import { useGridTableSelection } from "./use-grid-table-selection";
+import { createGridSurfacePointerDownDispatcher } from "./grid-surface-pointer-dispatcher";
 import { useGridActiveCellStoreBridge } from "./use-grid-active-cell-store-bridge";
 import { useGridActiveSheetKeysStoreBridge } from "./use-grid-active-sheet-keys-store-bridge";
 import { useGridDimensionsStoreBridge } from "./use-grid-dimensions-store-bridge";
@@ -219,6 +220,18 @@ export function useGridController() {
     onCloseContextMenu: closeContextMenu,
     onOpenContextMenu: openContextMenu,
   });
+  const onSurfacePointerDown = useMemo(
+    () => createGridSurfacePointerDownDispatcher({
+      onBodyOverlayPointerDown,
+      onCellPointerDown: handlePointerDown,
+      onTableSelectionPointerDown,
+    }),
+    [
+      handlePointerDown,
+      onBodyOverlayPointerDown,
+      onTableSelectionPointerDown,
+    ],
+  );
   const rootProps = useGridRootController({
     editingCell,
     gridRef,
@@ -256,11 +269,7 @@ export function useGridController() {
       onDoubleClick: handleDoubleClick,
       onBodyOverlayPointerLeave,
       onBodyOverlayPointerMove,
-      onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => {
-        if (onBodyOverlayPointerDown(event)) return;
-        if (onTableSelectionPointerDown(event)) return;
-        handlePointerDown(event);
-      },
+      onPointerDown: onSurfacePointerDown,
       onPointerLeave: onTableSelectionPointerLeave,
       onPointerMove: onTableSelectionPointerMove,
     },
