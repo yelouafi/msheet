@@ -1,12 +1,7 @@
 import { getCellTextAlign } from "./cell-text-layout";
 import { getOverflowTextClipRect } from "./overflow-clip";
 import { gridRenderController } from "./grid-render-controller";
-import type {
-  GridFrameCellsSource,
-  GridFrameHeaderSource,
-  GridFrameOverlaySource,
-  GridFrameTableSource,
-} from "./grid-frame-source";
+import type { GridFrameCellsSource } from "./grid-frame-source";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import {
   createCellDisplayResolver,
@@ -14,46 +9,9 @@ import {
   getCellDisplayTextColor,
   type CellReadModel,
 } from "./spreadsheet-ui-session";
-import type {
-  CanvasCellSourceProvider,
-  GridFrameSnapshotSource as RendererFrameInput,
-} from "./spreadsheet-ui-renderer";
+import type { CanvasCellSourceProvider } from "./spreadsheet-ui-renderer";
 
-export interface CreateRendererFrameInput {
-  cells: GridFrameCellsSource;
-  headers: GridFrameHeaderSource;
-  layout: GridLayoutMetrics;
-  overlays: GridFrameOverlaySource;
-  tables: GridFrameTableSource;
-}
-
-export function createRendererFrameInput({
-  cells,
-  headers,
-  layout,
-  overlays,
-  tables,
-}: CreateRendererFrameInput): RendererFrameInput<CellReadModel> {
-  return gridRenderController.createFrameSnapshotSource({
-    cells: {
-      cellSourceProvider: createRendererCellSourceProvider(layout, cells),
-    },
-    headers: {
-      headerSelection: headers.selection,
-    },
-    overlays: {
-      borderOverlayKeys: overlays.borderKeys,
-      clipboardModel: overlays.clipboard,
-      fillModel: overlays.fill,
-      refHighlightModel: overlays.referenceHighlights,
-    },
-    tables: {
-      tableModel: tables.model,
-    },
-  });
-}
-
-function createRendererCellSourceProvider(
+export function createGridFrameCellSourceProvider(
   layout: GridLayoutMetrics,
   cells: GridFrameCellsSource,
 ): CanvasCellSourceProvider<CellReadModel> {

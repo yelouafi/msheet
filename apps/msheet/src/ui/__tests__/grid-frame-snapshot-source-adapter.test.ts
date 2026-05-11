@@ -5,7 +5,7 @@ import type {
   GridFrameOverlaySource,
   GridFrameTableSource,
 } from "../grid-frame-source";
-import { createRendererFrameInput } from "../grid-frame-renderer-input";
+import { createGridFrameSnapshotSourceFromAppSections } from "../grid-frame-snapshot-source-adapter";
 import { buildGridLayoutMetrics } from "../spreadsheet-ui-layout";
 import type {
   CellData,
@@ -23,7 +23,7 @@ const selection: SelectionState = {
   }],
 };
 
-describe("grid frame renderer input", () => {
+describe("grid frame snapshot source adapter", () => {
   it("maps frame sections to the renderer frame input", () => {
     const layout = buildGridLayoutMetrics({
       cols: 4,
@@ -93,7 +93,7 @@ describe("grid frame renderer input", () => {
       },
     };
 
-    const rendererInput = createRendererFrameInput({
+    const snapshotSource = createGridFrameSnapshotSourceFromAppSections({
       cells,
       headers,
       layout,
@@ -101,13 +101,13 @@ describe("grid frame renderer input", () => {
       tables,
     });
 
-    expect(rendererInput.borderOverlayKeys).toBe(overlays.borderKeys);
-    expect(rendererInput.clipboardModel).toBe(overlays.clipboard);
-    expect(rendererInput.fillModel).toBe(overlays.fill);
-    expect(rendererInput.headerSelection).toBe(headers.selection);
-    expect(rendererInput.refHighlightModel).toBe(overlays.referenceHighlights);
-    expect(rendererInput.tableModel).toBe(tables.model);
-    expect(rendererInput.cellSourceProvider.getReadModels(bounds)).toEqual([readModel]);
+    expect(snapshotSource.borderOverlayKeys).toBe(overlays.borderKeys);
+    expect(snapshotSource.clipboardModel).toBe(overlays.clipboard);
+    expect(snapshotSource.fillModel).toBe(overlays.fill);
+    expect(snapshotSource.headerSelection).toBe(headers.selection);
+    expect(snapshotSource.refHighlightModel).toBe(overlays.referenceHighlights);
+    expect(snapshotSource.tableModel).toBe(tables.model);
+    expect(snapshotSource.cellSourceProvider.getReadModels(bounds)).toEqual([readModel]);
     expect(getReadModelsCalls).toEqual([{
       bounds,
       options: {
@@ -115,7 +115,7 @@ describe("grid frame renderer input", () => {
       },
     }]);
 
-    const source = rendererInput.cellSourceProvider.createSource(readModel, {
+    const source = snapshotSource.cellSourceProvider.createSource(readModel, {
       left: 0,
       top: 0,
       width: 100,
