@@ -7,6 +7,7 @@ import {
 } from "@msheet/grid-layout";
 import {
   createGridFrameSnapshot,
+  createGridFrameSnapshotSourceFromSections,
   type GridFrameSnapshotSource,
 } from "../grid-frame-snapshot";
 import type { CanvasCellSourceProvider } from "../sheet-canvas-cell-model";
@@ -76,6 +77,30 @@ describe("grid frame snapshot", () => {
     });
 
     expect(snapshot.overlayCommandGroups[3]).toEqual([]);
+  });
+
+  it("maps frame source sections into the renderer source shape", () => {
+    const source = createSource();
+
+    const mappedSource = createGridFrameSnapshotSourceFromSections({
+      cells: {
+        cellSourceProvider: source.cellSourceProvider,
+      },
+      headers: {
+        headerSelection: source.headerSelection,
+      },
+      overlays: {
+        borderOverlayKeys: source.borderOverlayKeys,
+        clipboardModel: source.clipboardModel,
+        fillModel: source.fillModel,
+        refHighlightModel: source.refHighlightModel,
+      },
+      tables: {
+        tableModel: source.tableModel,
+      },
+    });
+
+    expect(mappedSource).toEqual(source);
   });
 });
 

@@ -100,10 +100,16 @@ export {
   type GridFrameTableModel,
 } from "./grid-frame-model";
 export {
+  createGridFrameSnapshotSourceFromSections,
   createGridFrameSnapshot,
   type CreateGridFrameSnapshotInput,
   type GridFrameSnapshot,
+  type GridFrameSnapshotCells,
+  type GridFrameSnapshotHeaders,
+  type GridFrameSnapshotOverlays,
   type GridFrameSnapshotSource,
+  type GridFrameSnapshotSourceSections,
+  type GridFrameSnapshotTables,
 } from "./grid-frame-snapshot";
 export {
   GRID_TABLE_COLUMN_SELECTION_CURSOR,

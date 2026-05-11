@@ -34,6 +34,32 @@ export interface GridFrameSnapshotSource<TReadModel extends { bounds: RectBounds
   tableModel: GridFrameTableModel;
 }
 
+export interface GridFrameSnapshotCells<TReadModel extends { bounds: RectBounds }> {
+  cellSourceProvider: CanvasCellSourceProvider<TReadModel>;
+}
+
+export interface GridFrameSnapshotOverlays {
+  borderOverlayKeys: BorderOverlayKeys;
+  clipboardModel: GridFrameClipboardModel;
+  fillModel: GridFrameFillModel;
+  refHighlightModel: GridFrameReferenceHighlightModel;
+}
+
+export interface GridFrameSnapshotHeaders {
+  headerSelection: HeaderSelectionState;
+}
+
+export interface GridFrameSnapshotTables {
+  tableModel: GridFrameTableModel;
+}
+
+export interface GridFrameSnapshotSourceSections<TReadModel extends { bounds: RectBounds }> {
+  cells: GridFrameSnapshotCells<TReadModel>;
+  headers: GridFrameSnapshotHeaders;
+  overlays: GridFrameSnapshotOverlays;
+  tables: GridFrameSnapshotTables;
+}
+
 export type GridFrameSnapshot = GridFrameModel;
 
 export interface CreateGridFrameSnapshotInput<TReadModel extends { bounds: RectBounds }> {
@@ -44,6 +70,23 @@ export interface CreateGridFrameSnapshotInput<TReadModel extends { bounds: RectB
   source: GridFrameSnapshotSource<TReadModel>;
   tableResizePreview?: TableResizePreview | null;
   visibleWindow: GridWindow;
+}
+
+export function createGridFrameSnapshotSourceFromSections<TReadModel extends { bounds: RectBounds }>({
+  cells,
+  headers,
+  overlays,
+  tables,
+}: GridFrameSnapshotSourceSections<TReadModel>): GridFrameSnapshotSource<TReadModel> {
+  return {
+    borderOverlayKeys: overlays.borderOverlayKeys,
+    cellSourceProvider: cells.cellSourceProvider,
+    clipboardModel: overlays.clipboardModel,
+    fillModel: overlays.fillModel,
+    headerSelection: headers.headerSelection,
+    refHighlightModel: overlays.refHighlightModel,
+    tableModel: tables.tableModel,
+  };
 }
 
 export function createGridFrameSnapshot<TReadModel extends { bounds: RectBounds }>({
