@@ -11,6 +11,7 @@ import {
   createGridFrameSnapshotSourceFromSections,
   type GridFrameSnapshotSource,
 } from "../grid-frame-snapshot";
+import { createGridFrameModelsFromSections } from "../grid-frame-models";
 import type { CanvasCellSourceProvider } from "../sheet-canvas-cell-model";
 import {
   buildGridRenderTransaction,
@@ -170,6 +171,38 @@ describe("grid frame snapshot", () => {
       item.command.kind === "fillRect" &&
       item.command.color === "rgba(26, 115, 232, 0.06)"
     )).toBe(true);
+  });
+
+  it("creates visual and interaction frame models from the same sections", () => {
+    const layout = createLayout();
+    const renderTransaction = createTransaction(layout);
+    const source = createSource();
+
+    const models = createGridFrameModelsFromSections({
+      cells: {
+        cellSourceProvider: source.cellSourceProvider,
+      },
+      freeze: renderTransaction.freeze,
+      headers: {
+        headerSelection: source.headerSelection,
+      },
+      layout,
+      overlays: {
+        borderOverlayKeys: source.borderOverlayKeys,
+        clipboardModel: source.clipboardModel,
+        fillModel: source.fillModel,
+        refHighlightModel: source.refHighlightModel,
+      },
+      renderTransaction,
+      tables: {
+        tableModel: source.tableModel,
+      },
+      visibleWindow: getVisibleWindow(renderTransaction),
+    });
+
+    expect(models.frameModel.renderTransaction).toBe(renderTransaction);
+    expect(models.interactionFrameModel.renderTransaction).toBe(renderTransaction);
+    expect(models.frameModel.layout).toBe(models.interactionFrameModel.layout);
   });
 });
 

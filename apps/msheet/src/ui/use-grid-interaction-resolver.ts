@@ -15,6 +15,7 @@ import {
   type SheetPoint,
   type TableSelectionHit,
 } from "./spreadsheet-ui-renderer";
+import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type { CellCoord } from "./spreadsheet-ui-session";
 
 export type GridCellPointResolver = (
@@ -45,6 +46,35 @@ export interface GridInteractionResolver {
 interface UseGridSheetPointResolverOptions {
   gridRef: RefObject<HTMLDivElement | null>;
   renderTransaction: GridRenderTransaction;
+}
+
+interface UseGridCellPointResolverOptions {
+  gridRef: RefObject<HTMLDivElement | null>;
+  layout: GridLayoutMetrics;
+  renderTransaction: GridRenderTransaction;
+}
+
+export function useGridCellPointResolver({
+  gridRef,
+  layout,
+  renderTransaction,
+}: UseGridCellPointResolverOptions): GridCellPointResolver {
+  return useCallback<GridCellPointResolver>((
+    clientX,
+    clientY,
+    clampToGrid = false,
+  ) => {
+    const grid = gridRef.current;
+    if (!grid) return null;
+
+    return gridInteractionController.resolveCellHit({
+      clampToGrid,
+      layout,
+      point: getGridClientPoint(grid, clientX, clientY),
+      renderTransaction,
+      viewport: getGridViewportScrollSnapshot(grid),
+    });
+  }, [gridRef, layout, renderTransaction]);
 }
 
 export function useGridSheetPointResolver({

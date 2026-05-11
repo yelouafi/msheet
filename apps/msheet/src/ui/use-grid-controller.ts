@@ -22,11 +22,11 @@ import { useGridScrollActiveCellIntoView } from "./use-grid-scroll-active-cell-i
 import { getFreezePaneMetrics } from "./freeze-pane-layout";
 import { useActiveFreezePaneStoreBridge } from "./use-active-freeze-pane-store-bridge";
 import {
-  useGridFrameModel,
-  useGridInteractionFrameModel,
+  useGridFrameModelsFromSections,
 } from "./use-grid-frame-models";
 import { useGridFrameSource } from "./use-grid-frame-source";
 import {
+  useGridCellPointResolver,
   useGridInteractionResolver,
   useGridSheetPointResolver,
 } from "./use-grid-interaction-resolver";
@@ -133,19 +133,11 @@ export function useGridController() {
     gridRef,
     layout,
   });
-  const interactionFrameModel = useGridInteractionFrameModel({
-    layout,
-    overlays,
-    renderTransaction,
-    tables,
-    tableResizePreview,
-  });
-  const interactionResolver = useGridInteractionResolver({
-    getSheetPointFromPoint,
+  const getCellFromPoint = useGridCellPointResolver({
     gridRef,
-    interactionFrameModel,
+    layout,
+    renderTransaction,
   });
-  const { getCellFromPoint } = interactionResolver;
 
   const {
     fillPreview,
@@ -153,6 +145,26 @@ export function useGridController() {
   } = useGridAutofillDrag({
     gridRef,
     getCellFromPoint,
+  });
+  const {
+    frameModel,
+    interactionFrameModel,
+  } = useGridFrameModelsFromSections({
+    cells,
+    fillPreview,
+    freeze,
+    headers,
+    layout,
+    overlays,
+    renderTransaction,
+    tables,
+    tableResizePreview,
+    visibleWindow,
+  });
+  const interactionResolver = useGridInteractionResolver({
+    getSheetPointFromPoint,
+    gridRef,
+    interactionFrameModel,
   });
   const {
     bodyOverlayCursor,
@@ -207,19 +219,6 @@ export function useGridController() {
     onCloseContextMenu: closeContextMenu,
     onOpenContextMenu: openContextMenu,
   });
-  const frameModel = useGridFrameModel({
-    cells,
-    fillPreview,
-    freeze,
-    headers,
-    layout,
-    overlays,
-    renderTransaction,
-    tables,
-    tableResizePreview,
-    visibleWindow,
-  });
-
   const rootProps = useGridRootController({
     editingCell,
     gridRef,

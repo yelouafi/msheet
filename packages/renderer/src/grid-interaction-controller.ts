@@ -29,6 +29,7 @@ import {
   shouldResolveGridFullTableSelectionHit,
 } from "./grid-interaction-intents";
 import {
+  resolveGridCellHit,
   resolveGridInteractionFrameBodyOverlayHit,
   resolveGridInteractionFrameCellHit,
   resolveGridInteractionFrameColumnHeaderAtPoint,
@@ -63,6 +64,7 @@ export interface GridInteractionController {
   resolveBodyContextMenuTarget: typeof resolveGridBodyContextMenuTarget;
   resolveBodyOverlayCursor: typeof resolveGridBodyOverlayCursor;
   resolveBodyOverlayPointerDownIntent: typeof resolveGridBodyOverlayPointerDownIntent;
+  resolveCellHit: typeof resolveGridCellHit;
   resolveFrameBodyOverlayHit: typeof resolveGridInteractionFrameBodyOverlayHit;
   resolveFrameCellHit: typeof resolveGridInteractionFrameCellHit;
   resolveFrameColumnHeaderAtPoint: typeof resolveGridInteractionFrameColumnHeaderAtPoint;
@@ -91,6 +93,7 @@ export function createGridInteractionController(): GridInteractionController {
     resolveBodyContextMenuTarget: resolveGridBodyContextMenuTarget,
     resolveBodyOverlayCursor: resolveGridBodyOverlayCursor,
     resolveBodyOverlayPointerDownIntent: resolveGridBodyOverlayPointerDownIntent,
+    resolveCellHit: resolveGridCellHit,
     resolveFrameBodyOverlayHit: resolveGridInteractionFrameBodyOverlayHit,
     resolveFrameCellHit: resolveGridInteractionFrameCellHit,
     resolveFrameColumnHeaderAtPoint: resolveGridInteractionFrameColumnHeaderAtPoint,

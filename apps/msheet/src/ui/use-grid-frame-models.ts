@@ -1,8 +1,7 @@
 import { useMemo } from "react";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import {
-  createGridFrameModelFromSections,
-  createGridInteractionFrameModelFromSections,
+  createGridFrameModelsFromSections,
 } from "./grid-frame-adapter";
 import type {
   GridFrameCellsSource,
@@ -12,8 +11,7 @@ import type {
 } from "./grid-frame-source";
 import type {
   GridFrameFillPreview,
-  GridFrameModel,
-  GridInteractionFrameModel,
+  GridFrameModels,
   GridRenderTransaction,
   TableResizePreview,
 } from "./spreadsheet-ui-renderer";
@@ -22,7 +20,7 @@ import type {
   GridWindow,
 } from "./spreadsheet-ui-layout";
 
-interface UseGridFrameModelInput {
+interface UseGridFrameModelsInput {
   cells: GridFrameCellsSource;
   fillPreview: GridFrameFillPreview | null;
   freeze: FreezePaneMetrics;
@@ -35,15 +33,7 @@ interface UseGridFrameModelInput {
   visibleWindow: GridWindow;
 }
 
-interface UseGridInteractionFrameModelInput {
-  layout: GridLayoutMetrics;
-  overlays: GridFrameOverlaySource;
-  renderTransaction: GridRenderTransaction;
-  tables: GridFrameTableSource;
-  tableResizePreview: TableResizePreview | null;
-}
-
-export function useGridFrameModel({
+export function useGridFrameModelsFromSections({
   cells,
   fillPreview,
   freeze,
@@ -54,9 +44,9 @@ export function useGridFrameModel({
   tables,
   tableResizePreview,
   visibleWindow,
-}: UseGridFrameModelInput): GridFrameModel {
+}: UseGridFrameModelsInput): GridFrameModels {
   return useMemo(
-    () => createGridFrameModelFromSections({
+    () => createGridFrameModelsFromSections({
       cells,
       freeze,
       fillPreview,
@@ -79,31 +69,6 @@ export function useGridFrameModel({
       tables,
       tableResizePreview,
       visibleWindow,
-    ],
-  );
-}
-
-export function useGridInteractionFrameModel({
-  layout,
-  overlays,
-  renderTransaction,
-  tables,
-  tableResizePreview,
-}: UseGridInteractionFrameModelInput): GridInteractionFrameModel {
-  return useMemo(
-    () => createGridInteractionFrameModelFromSections({
-      layout,
-      overlays,
-      renderTransaction,
-      tables,
-      tableResizePreview,
-    }),
-    [
-      layout,
-      overlays,
-      renderTransaction,
-      tables,
-      tableResizePreview,
     ],
   );
 }

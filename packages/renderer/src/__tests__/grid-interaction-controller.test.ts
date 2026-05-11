@@ -191,6 +191,14 @@ describe("grid interaction controller", () => {
         y: chrome.columnHeaderHeight + 10,
       },
     })).toEqual({ row: 0, col: 1 });
+    expect(controller.resolveCellHit({
+      layout,
+      point: {
+        x: chrome.rowHeaderWidth + 100 + 10,
+        y: chrome.columnHeaderHeight + 10,
+      },
+      renderTransaction,
+    })).toEqual({ row: 0, col: 1 });
     expect(controller.resolveFrameColumnHeaderAtPoint({
       frameModel,
       point: {

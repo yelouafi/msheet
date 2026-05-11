@@ -100,6 +100,11 @@ export {
   type GridFrameTableModel,
 } from "./grid-frame-model";
 export {
+  createGridFrameModelsFromSections,
+  type CreateGridFrameModelsFromSectionsInput,
+  type GridFrameModels,
+} from "./grid-frame-models";
+export {
   createGridFrameSnapshotFromSections,
   createGridFrameSnapshotSourceFromSections,
   createGridFrameSnapshot,

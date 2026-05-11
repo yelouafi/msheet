@@ -13,13 +13,12 @@ import type {
 } from "./spreadsheet-ui-layout";
 import type {
   GridFrameFillPreview,
-  GridFrameModel,
-  GridInteractionFrameModel,
+  GridFrameModels,
   GridRenderTransaction,
   TableResizePreview,
 } from "./spreadsheet-ui-renderer";
 
-export interface GridFrameModelAdapterInput {
+export interface GridFrameModelsAdapterInput {
   cells: GridFrameCellsSource;
   fillPreview: GridFrameFillPreview | null;
   freeze: FreezePaneMetrics;
@@ -32,15 +31,7 @@ export interface GridFrameModelAdapterInput {
   visibleWindow: GridWindow;
 }
 
-export interface GridInteractionFrameModelAdapterInput {
-  layout: GridLayoutMetrics;
-  overlays: GridFrameOverlaySource;
-  renderTransaction: GridRenderTransaction;
-  tables: GridFrameTableSource;
-  tableResizePreview: TableResizePreview | null;
-}
-
-export function createGridFrameModelFromSections({
+export function createGridFrameModelsFromSections({
   cells,
   fillPreview,
   freeze,
@@ -51,7 +42,7 @@ export function createGridFrameModelFromSections({
   tables,
   tableResizePreview,
   visibleWindow,
-}: GridFrameModelAdapterInput): GridFrameModel {
+}: GridFrameModelsAdapterInput): GridFrameModels {
   const frameSnapshotSections = createGridFrameSnapshotSectionsFromAppSections({
     cells,
     headers,
@@ -60,7 +51,7 @@ export function createGridFrameModelFromSections({
     tables,
   });
 
-  return gridRenderController.createFrameSnapshotFromSections({
+  return gridRenderController.createFrameModelsFromSections({
     ...frameSnapshotSections,
     fillPreview,
     freeze,
@@ -68,21 +59,5 @@ export function createGridFrameModelFromSections({
     renderTransaction,
     tableResizePreview,
     visibleWindow,
-  });
-}
-
-export function createGridInteractionFrameModelFromSections({
-  layout,
-  overlays,
-  renderTransaction,
-  tables,
-  tableResizePreview,
-}: GridInteractionFrameModelAdapterInput): GridInteractionFrameModel {
-  return gridRenderController.createInteractionFrameFromSections({
-    layout,
-    overlays,
-    renderTransaction,
-    tables,
-    tableResizePreview,
   });
 }
