@@ -5,31 +5,20 @@ import {
   getGridCellReadModels,
 } from "../store/grid-read-model";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import type {
+  GridFrameCellReader,
+  GridFrameDisplaySettings,
+} from "./grid-frame-source";
 
-export interface SheetCanvasCellReader {
-  createReadContext: typeof createGridCellReadContext;
-  getCellReadModel: typeof getGridCellReadModel;
-  getCellReadModels: typeof getGridCellReadModels;
-}
-
-export type SheetCanvasDisplaySettings = Pick<
-  ReturnType<typeof useSpreadsheetStore.getState>,
-  | "dateOrderPreference"
-  | "decimalSeparator"
-  | "functionLanguage"
-  | "locale"
-  | "thousandsSeparator"
->;
-
-const SHEET_CANVAS_CELL_READER: SheetCanvasCellReader = {
+const GRID_FRAME_CELL_READER: GridFrameCellReader = {
   createReadContext: createGridCellReadContext,
   getCellReadModel: getGridCellReadModel,
   getCellReadModels: getGridCellReadModels,
 };
 
-export function useSheetCanvasStoreBridge(): {
-  cellReader: SheetCanvasCellReader;
-  displaySettings: SheetCanvasDisplaySettings;
+export function useGridFrameCellStoreBridge(): {
+  cellReader: GridFrameCellReader;
+  displaySettings: GridFrameDisplaySettings;
   renderKey: string;
 } {
   const dateOrderPreference = useSpreadsheetStore((state) => state.dateOrderPreference);
@@ -57,7 +46,7 @@ export function useSheetCanvasStoreBridge(): {
         })),
     });
   });
-  const displaySettings = useMemo<SheetCanvasDisplaySettings>(
+  const displaySettings = useMemo<GridFrameDisplaySettings>(
     () => ({
       dateOrderPreference,
       decimalSeparator,
@@ -75,7 +64,7 @@ export function useSheetCanvasStoreBridge(): {
   );
 
   return {
-    cellReader: SHEET_CANVAS_CELL_READER,
+    cellReader: GRID_FRAME_CELL_READER,
     displaySettings,
     renderKey,
   };

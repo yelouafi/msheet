@@ -6,14 +6,14 @@ import { useFillHandleOverlayStoreBridge } from "./use-fill-handle-overlay-store
 import { useGridTableModelStoreBridge } from "./use-grid-table-model-store-bridge";
 import { useHeaderCanvasSelection } from "./use-header-canvas-store-bridge";
 import { useRefHighlightOverlayStoreBridge } from "./use-ref-highlight-overlay-store-bridge";
-import { useSheetCanvasStoreBridge } from "./use-sheet-canvas-store-bridge";
+import { useGridFrameCellStoreBridge } from "./use-grid-frame-cell-store-bridge";
 
 export function useGridFrameSource(): GridFrameSource {
   const {
     cellReader,
     displaySettings,
     renderKey,
-  } = useSheetCanvasStoreBridge();
+  } = useGridFrameCellStoreBridge();
   const headerSelection = useHeaderCanvasSelection();
   const borderOverlayKeys = useBorderOverlayStoreBridge();
   const clipboardBridge = useClipboardOverlayStoreBridge();
