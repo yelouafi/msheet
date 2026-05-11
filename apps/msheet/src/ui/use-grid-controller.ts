@@ -3,7 +3,6 @@ import { useActiveSheetLayoutMetrics } from "./layout/use-active-sheet-layout-me
 import { useGridWindow } from "./layout/use-grid-window";
 import { useDocumentFontVersion } from "./use-document-font-version";
 import { useGridAutofillDrag } from "./use-grid-autofill-drag";
-import { useGridBodyOverlayInteractions } from "./use-grid-body-overlay-interactions";
 import { useGridContextMenuController } from "./use-grid-context-menu-controller";
 import { useGridHeaderInteractions } from "./use-grid-header-interactions";
 import { useGridKeyboardClipboardHandlers } from "./use-grid-keyboard-clipboard-handlers";
@@ -11,7 +10,6 @@ import { useGridPointerDrag } from "./use-grid-pointer-drag";
 import { useGridResize } from "./use-grid-resize";
 import { useGridRootController } from "./use-grid-root-controller";
 import { useTableResizeDrag } from "./use-table-resize-drag";
-import { useGridTableSelection } from "./use-grid-table-selection";
 import { useGridSurfaceController } from "./use-grid-surface-controller";
 import { useGridActiveCellStoreBridge } from "./use-grid-active-cell-store-bridge";
 import { useGridActiveSheetKeysStoreBridge } from "./use-grid-active-sheet-keys-store-bridge";
@@ -167,31 +165,11 @@ export function useGridController() {
     interactionFrameModel,
   });
   const {
-    bodyOverlayCursor,
-    onBodyOverlayPointerDown,
-    onBodyOverlayPointerLeave,
-    onBodyOverlayPointerMove,
-  } = useGridBodyOverlayInteractions({
-    interactionResolver,
-    startFillDrag,
-    startTableResizeDrag,
-  });
-  const {
     onPointerDown: handlePointerDown,
   } = useGridPointerDrag({
     gridRef,
     getCellFromPoint,
     onCloseContextMenu: closeContextMenu,
-  });
-  const {
-    tableSelectionCursor,
-    isTableSelectionEvent,
-    onTableSelectionPointerDown,
-    onTableSelectionPointerLeave,
-    onTableSelectionPointerMove,
-  } = useGridTableSelection({
-    interactionResolver,
-    selection,
   });
   const {
     rootHeaderHandlers,
@@ -214,23 +192,17 @@ export function useGridController() {
     onPointerMove: onSurfacePointerMove,
     surfaceCursor,
   } = useGridSurfaceController({
-    bodyOverlayCursor,
     cols,
     getCellFromPoint,
     gridRef,
-    onBodyOverlayPointerDown,
-    onBodyOverlayPointerLeave,
-    onBodyOverlayPointerMove,
+    interactionResolver,
     onCellPointerDown: handlePointerDown,
     onCloseContextMenu: closeContextMenu,
     onOpenContextMenu: openContextMenu,
-    onTableSelectionPointerDown,
-    onTableSelectionPointerLeave,
-    onTableSelectionPointerMove,
     rows,
     selection,
-    shouldSuppressDoubleClick: isTableSelectionEvent,
-    tableSelectionCursor,
+    startFillDrag,
+    startTableResizeDrag,
   });
   const rootProps = useGridRootController({
     editingCell,

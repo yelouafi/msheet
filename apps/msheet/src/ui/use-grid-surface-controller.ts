@@ -12,17 +12,22 @@ import {
 } from "./grid-surface-pointer-dispatcher";
 import {
   createGridSurfacePointerHoverDispatcher,
-  type GridSurfacePointerHoverHandler,
   type GridSurfacePointerLeaveHandler,
 } from "./grid-surface-pointer-hover-dispatcher";
-import type { CellCoord, SelectionState } from "./spreadsheet-ui-session";
+import type {
+  CellCoord,
+  SelectionState,
+  SpreadsheetTable,
+} from "./spreadsheet-ui-session";
 import { useGridBodyInteractions } from "./use-grid-body-interactions";
+import { useGridBodyOverlayInteractions } from "./use-grid-body-overlay-interactions";
+import type { GridInteractionResolver } from "./use-grid-interaction-resolver";
+import { useGridTableSelection } from "./use-grid-table-selection";
 
 type GridSurfacePointerEvent = ReactPointerEvent<HTMLDivElement>;
 type GridSurfacePointerEventHandler = (event: GridSurfacePointerEvent) => void;
 type GridSurfaceMouseEvent = ReactMouseEvent<HTMLDivElement>;
 type GridSurfaceMouseEventHandler = (event: GridSurfaceMouseEvent) => void;
-type GridSurfaceMouseEventPredicate = (event: GridSurfaceMouseEvent) => boolean;
 type GetCellFromPoint = (
   clientX: number,
   clientY: number,
@@ -30,23 +35,17 @@ type GetCellFromPoint = (
 ) => CellCoord | null;
 
 interface UseGridSurfaceControllerInput {
-  bodyOverlayCursor: string | null;
   cols: number;
   getCellFromPoint: GetCellFromPoint;
   gridRef: RefObject<HTMLDivElement | null>;
-  onBodyOverlayPointerDown: GridSurfacePointerDownHandler<GridSurfacePointerEvent>;
-  onBodyOverlayPointerLeave: GridSurfacePointerLeaveHandler;
-  onBodyOverlayPointerMove: GridSurfacePointerHoverHandler<GridSurfacePointerEvent>;
+  interactionResolver: GridInteractionResolver;
   onCellPointerDown: GridSurfacePointerDownHandler<GridSurfacePointerEvent>;
   onCloseContextMenu: () => void;
   onOpenContextMenu: (state: GridContextMenuState) => void;
-  onTableSelectionPointerDown: GridSurfacePointerDownHandler<GridSurfacePointerEvent>;
-  onTableSelectionPointerLeave: GridSurfacePointerLeaveHandler;
-  onTableSelectionPointerMove: GridSurfacePointerHoverHandler<GridSurfacePointerEvent>;
   rows: number;
   selection: SelectionState;
-  shouldSuppressDoubleClick?: GridSurfaceMouseEventPredicate;
-  tableSelectionCursor: string | null;
+  startFillDrag: () => boolean;
+  startTableResizeDrag: (table: SpreadsheetTable) => boolean;
 }
 
 export interface GridSurfaceController {
@@ -59,24 +58,38 @@ export interface GridSurfaceController {
 }
 
 export function useGridSurfaceController({
-  bodyOverlayCursor,
   cols,
   getCellFromPoint,
   gridRef,
-  onBodyOverlayPointerDown,
-  onBodyOverlayPointerLeave,
-  onBodyOverlayPointerMove,
+  interactionResolver,
   onCellPointerDown,
   onCloseContextMenu,
   onOpenContextMenu,
-  onTableSelectionPointerDown,
-  onTableSelectionPointerLeave,
-  onTableSelectionPointerMove,
   rows,
   selection,
-  shouldSuppressDoubleClick,
-  tableSelectionCursor,
+  startFillDrag,
+  startTableResizeDrag,
 }: UseGridSurfaceControllerInput): GridSurfaceController {
+  const {
+    bodyOverlayCursor,
+    onBodyOverlayPointerDown,
+    onBodyOverlayPointerLeave,
+    onBodyOverlayPointerMove,
+  } = useGridBodyOverlayInteractions({
+    interactionResolver,
+    startFillDrag,
+    startTableResizeDrag,
+  });
+  const {
+    tableSelectionCursor,
+    isTableSelectionEvent,
+    onTableSelectionPointerDown,
+    onTableSelectionPointerLeave,
+    onTableSelectionPointerMove,
+  } = useGridTableSelection({
+    interactionResolver,
+    selection,
+  });
   const {
     onDoubleClick,
     onContextMenu,
@@ -86,7 +99,7 @@ export function useGridSurfaceController({
     cols,
     getCellFromPoint,
     selection,
-    shouldSuppressDoubleClick,
+    shouldSuppressDoubleClick: isTableSelectionEvent,
     onCloseContextMenu,
     onOpenContextMenu,
   });
