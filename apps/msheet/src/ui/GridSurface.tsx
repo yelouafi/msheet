@@ -11,7 +11,6 @@ import type { CellDisplayResolver } from "./spreadsheet-ui-session";
 import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
 
 interface GridSurfaceProps {
-  bodyOverlayCursor: string | null;
   cols: number;
   contextMenu: GridContextMenuState | null;
   hiddenColumnsKey: string;
@@ -21,7 +20,7 @@ interface GridSurfaceProps {
   renderTransaction: GridRenderTransaction;
   resolveMeasuredDisplay: CellDisplayResolver;
   rows: number;
-  tableSelectionCursor: string | null;
+  surfaceCursor: string | null;
   visibleWindow: GridWindow;
   onCloseContextMenu: () => void;
   onContextMenu: (event: ReactMouseEvent<HTMLDivElement>) => void;
@@ -32,7 +31,6 @@ interface GridSurfaceProps {
 }
 
 export const GridSurface = memo(function GridSurface({
-  bodyOverlayCursor,
   cols,
   contextMenu,
   hiddenColumnsKey,
@@ -42,7 +40,7 @@ export const GridSurface = memo(function GridSurface({
   renderTransaction,
   resolveMeasuredDisplay,
   rows,
-  tableSelectionCursor,
+  surfaceCursor,
   visibleWindow,
   onCloseContextMenu,
   onContextMenu,
@@ -66,8 +64,8 @@ export const GridSurface = memo(function GridSurface({
         top: `${COL_HEADER_HEIGHT}px`,
         width: `${layout.width + freeze.width}px`,
         height: `${layout.height + freeze.height}px`,
-        ...(bodyOverlayCursor ?? tableSelectionCursor
-          ? { cursor: bodyOverlayCursor ?? tableSelectionCursor ?? undefined }
+        ...(surfaceCursor
+          ? { cursor: surfaceCursor }
           : {}),
       }}
     >

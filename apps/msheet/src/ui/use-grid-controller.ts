@@ -13,6 +13,7 @@ import { useGridResize } from "./use-grid-resize";
 import { useGridRootController } from "./use-grid-root-controller";
 import { useTableResizeDrag } from "./use-table-resize-drag";
 import { useGridTableSelection } from "./use-grid-table-selection";
+import { resolveGridSurfaceCursor } from "./grid-surface-cursor";
 import { createGridSurfacePointerDownDispatcher } from "./grid-surface-pointer-dispatcher";
 import { createGridSurfacePointerHoverDispatcher } from "./grid-surface-pointer-hover-dispatcher";
 import { useGridActiveCellStoreBridge } from "./use-grid-active-cell-store-bridge";
@@ -250,6 +251,10 @@ export function useGridController() {
       onTableSelectionPointerMove,
     ],
   );
+  const surfaceCursor = resolveGridSurfaceCursor({
+    bodyOverlayCursor,
+    tableSelectionCursor,
+  });
   const rootProps = useGridRootController({
     editingCell,
     gridRef,
@@ -270,7 +275,6 @@ export function useGridController() {
       freeze,
     },
     surfaceProps: {
-      bodyOverlayCursor,
       cols,
       contextMenu,
       hiddenColumnsKey: activeSheetHiddenColumnsKey,
@@ -280,7 +284,7 @@ export function useGridController() {
       renderTransaction,
       resolveMeasuredDisplay,
       rows,
-      tableSelectionCursor,
+      surfaceCursor,
       visibleWindow,
       onCloseContextMenu: closeContextMenu,
       onContextMenu: handleContextMenu,
