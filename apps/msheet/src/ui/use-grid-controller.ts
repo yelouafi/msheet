@@ -23,9 +23,9 @@ import { getFreezePaneMetrics } from "./freeze-pane-layout";
 import { useActiveFreezePaneStoreBridge } from "./use-active-freeze-pane-store-bridge";
 import {
   useGridFrameSnapshot,
-  useGridFrameSource,
   useGridInteractionFrameSnapshot,
 } from "./use-grid-frame-snapshot";
+import { useGridFrameSource } from "./use-grid-frame-source";
 import {
   useGridInteractionResolver,
   useGridSheetPointResolver,
