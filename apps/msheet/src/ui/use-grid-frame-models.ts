@@ -81,8 +81,8 @@ export function useGridInteractionFrameModel({
     [
       layout,
       renderTransaction,
-      source.fillModel,
-      source.tableModel,
+      source.overlays.fill,
+      source.tables.model,
       tableResizePreview,
     ],
   );

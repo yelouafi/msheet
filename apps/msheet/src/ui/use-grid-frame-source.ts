@@ -10,8 +10,8 @@ import { useGridFrameCellStoreBridge } from "./use-grid-frame-cell-store-bridge"
 
 export function useGridFrameSource(): GridFrameSource {
   const {
-    cellReader,
     displaySettings,
+    reader,
     renderKey,
   } = useGridFrameCellStoreBridge();
   const headerSelection = useHeaderCanvasSelection();
@@ -63,29 +63,57 @@ export function useGridFrameSource(): GridFrameSource {
       refHighlightBridge.formulaRefs,
     ],
   );
-
-  return useMemo(
+  const cells = useMemo(
     () => ({
-      borderOverlayKeys,
-      cellReader,
-      clipboardModel,
       displaySettings,
-      fillModel,
-      headerSelection,
-      refHighlightModel,
+      reader,
       renderKey,
-      tableModel,
+    }),
+    [
+      displaySettings,
+      reader,
+      renderKey,
+    ],
+  );
+  const overlays = useMemo(
+    () => ({
+      borderKeys: borderOverlayKeys,
+      clipboard: clipboardModel,
+      fill: fillModel,
+      referenceHighlights: refHighlightModel,
     }),
     [
       borderOverlayKeys,
-      cellReader,
       clipboardModel,
-      displaySettings,
       fillModel,
-      headerSelection,
       refHighlightModel,
-      renderKey,
-      tableModel,
+    ],
+  );
+  const headers = useMemo(
+    () => ({
+      selection: headerSelection,
+    }),
+    [headerSelection],
+  );
+  const tables = useMemo(
+    () => ({
+      model: tableModel,
+    }),
+    [tableModel],
+  );
+
+  return useMemo(
+    () => ({
+      cells,
+      headers,
+      overlays,
+      tables,
+    }),
+    [
+      cells,
+      headers,
+      overlays,
+      tables,
     ],
   );
 }

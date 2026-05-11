@@ -24,7 +24,7 @@ export function useGridTableSelection({
   onTableSelectionPointerLeave: () => void;
   onTableSelectionPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => void;
 } {
-  const selection = source.fillModel.selection;
+  const selection = source.overlays.fill.selection;
   const [tableSelectionCursor, setTableSelectionCursor] = useState<string | null>(null);
 
   const getHit = useCallback((

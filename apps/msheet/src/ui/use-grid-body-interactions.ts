@@ -38,7 +38,7 @@ export function useGridBodyInteractions({
 } {
   const cellContextMenuStore = useGridCellContextMenuStoreBridge();
   const cellInteractionStore = useGridCellInteractionStoreBridge();
-  const selection = source.fillModel.selection;
+  const selection = source.overlays.fill.selection;
 
   const onDoubleClick = useCallback(
     (event: ReactMouseEvent<HTMLDivElement>) => {

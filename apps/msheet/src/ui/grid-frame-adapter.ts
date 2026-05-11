@@ -67,10 +67,10 @@ export function createGridInteractionFrameModelFromSource({
   tableResizePreview,
 }: GridInteractionFrameModelAdapterInput): GridInteractionFrameModel {
   return gridRenderController.createInteractionFrame({
-    fillModel: source.fillModel,
+    fillModel: source.overlays.fill,
     layout,
     renderTransaction,
-    tableModel: source.tableModel,
+    tableModel: source.tables.model,
     tableResizePreview,
   });
 }
@@ -80,13 +80,13 @@ function createRendererFrameSource(
   source: GridFrameSource,
 ): RendererGridFrameSource<CellReadModel> {
   return {
-    borderOverlayKeys: source.borderOverlayKeys,
+    borderOverlayKeys: source.overlays.borderKeys,
     cellSourceProvider: createRendererCellSourceProvider(layout, source),
-    clipboardModel: source.clipboardModel,
-    fillModel: source.fillModel,
-    headerSelection: source.headerSelection,
-    refHighlightModel: source.refHighlightModel,
-    tableModel: source.tableModel,
+    clipboardModel: source.overlays.clipboard,
+    fillModel: source.overlays.fill,
+    headerSelection: source.headers.selection,
+    refHighlightModel: source.overlays.referenceHighlights,
+    tableModel: source.tables.model,
   };
 }
 
@@ -100,7 +100,7 @@ function createRendererCellSourceProvider(
     functionLanguage,
     locale,
     thousandsSeparator,
-  } = source.displaySettings;
+  } = source.cells.displaySettings;
   const resolveDisplay = createCellDisplayResolver(
     locale,
     dateOrderPreference,
@@ -113,7 +113,7 @@ function createRendererCellSourceProvider(
 
   return gridRenderController.createCanvasCellSourceProvider({
     layout,
-    reader: source.cellReader,
+    reader: source.cells.reader,
     resolveDisplayText: (model) => resolveModelDisplay(model).text,
     resolveTextAlign: (model) => getCellTextAlign(model.cell),
     resolveTextClipRect: ({ model, rect, resolveCellReadModel }) =>

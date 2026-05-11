@@ -17,8 +17,8 @@ const GRID_FRAME_CELL_READER: GridFrameCellReader = {
 };
 
 export function useGridFrameCellStoreBridge(): {
-  cellReader: GridFrameCellReader;
   displaySettings: GridFrameDisplaySettings;
+  reader: GridFrameCellReader;
   renderKey: string;
 } {
   const dateOrderPreference = useSpreadsheetStore((state) => state.dateOrderPreference);
@@ -64,8 +64,8 @@ export function useGridFrameCellStoreBridge(): {
   );
 
   return {
-    cellReader: GRID_FRAME_CELL_READER,
     displaySettings,
+    reader: GRID_FRAME_CELL_READER,
     renderKey,
   };
 }

@@ -36,14 +36,30 @@ export type GridFrameDisplaySettings = Pick<
   | "thousandsSeparator"
 >;
 
-export interface GridFrameSource {
-  borderOverlayKeys: BorderOverlayKeys;
-  cellReader: GridFrameCellReader;
-  clipboardModel: GridFrameClipboardModel;
+export interface GridFrameCellsSource {
   displaySettings: GridFrameDisplaySettings;
-  fillModel: GridFrameFillModel;
-  headerSelection: HeaderSelectionState;
-  refHighlightModel: GridFrameReferenceHighlightModel;
+  reader: GridFrameCellReader;
   renderKey: string;
-  tableModel: GridFrameTableModel;
+}
+
+export interface GridFrameOverlaySource {
+  borderKeys: BorderOverlayKeys;
+  clipboard: GridFrameClipboardModel;
+  fill: GridFrameFillModel;
+  referenceHighlights: GridFrameReferenceHighlightModel;
+}
+
+export interface GridFrameHeaderSource {
+  selection: HeaderSelectionState;
+}
+
+export interface GridFrameTableSource {
+  model: GridFrameTableModel;
+}
+
+export interface GridFrameSource {
+  cells: GridFrameCellsSource;
+  headers: GridFrameHeaderSource;
+  overlays: GridFrameOverlaySource;
+  tables: GridFrameTableSource;
 }
