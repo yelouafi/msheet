@@ -78,11 +78,11 @@ export function createGridInteractionFrameModelFromSections({
   tables,
   tableResizePreview,
 }: GridInteractionFrameModelAdapterInput): GridInteractionFrameModel {
-  return gridRenderController.createInteractionFrame({
-    fillModel: overlays.fill,
+  return gridRenderController.createInteractionFrameFromSections({
     layout,
+    overlays,
     renderTransaction,
-    tableModel: tables.model,
+    tables,
     tableResizePreview,
   });
 }

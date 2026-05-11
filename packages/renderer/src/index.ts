@@ -147,6 +147,7 @@ export {
 } from "./grid-render-controller";
 export {
   createGridInteractionFrameModel,
+  createGridInteractionFrameModelFromSections,
   hitTestGridInteraction,
   resolveGridBodyOverlayHit,
   resolveGridCellHit,
@@ -164,8 +165,10 @@ export {
   type GridInteractionCellHitConfig,
   type GridInteractionFillModel,
   type GridInteractionFrameModel,
+  type GridInteractionFrameModelFromSectionsInput,
   type GridInteractionFrameModelInput,
   type GridInteractionFramePointInput,
+  type GridInteractionFrameSourceSections,
   type GridInteractionFillHandleHitConfig,
   type GridInteractionHeaderHitConfig,
   type GridInteractionHit,

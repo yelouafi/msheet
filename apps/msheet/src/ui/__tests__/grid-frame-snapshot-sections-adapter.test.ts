@@ -55,37 +55,37 @@ describe("grid frame snapshot sections adapter", () => {
       renderKey: "cells-v1",
     };
     const overlays: GridFrameOverlaySource = {
-      borderKeys: {
+      borderOverlayKeys: {
         borderEdgesKey: "{}",
         filteredRowsKey: "{}",
         hiddenColumnsKey: "{}",
         hiddenRowsKey: "{}",
         mergesKey: "{}",
       },
-      clipboard: {
+      clipboardModel: {
         activeSheetId: "sheet-1",
         clipboard: null,
         clipboardMode: null,
         showClipboardOverlay: false,
       },
-      fill: {
+      fillModel: {
         editingCell: null,
         selection,
         spillAnchor: null,
       },
-      referenceHighlights: {
+      refHighlightModel: {
         activeSheetName: "Sheet1",
         editingSheetName: "Sheet1",
         formulaRefs: [],
       },
     };
     const headers: GridFrameHeaderSource = {
-      selection: {
+      headerSelection: {
         ranges: selection.ranges,
       },
     };
     const tables: GridFrameTableSource = {
-      model: {
+      tableModel: {
         activeCell: selection.activeCell,
         activeSheetId: "sheet-1",
         editingCell: null,
@@ -101,12 +101,9 @@ describe("grid frame snapshot sections adapter", () => {
       tables,
     });
 
-    expect(snapshotSections.overlays.borderOverlayKeys).toBe(overlays.borderKeys);
-    expect(snapshotSections.overlays.clipboardModel).toBe(overlays.clipboard);
-    expect(snapshotSections.overlays.fillModel).toBe(overlays.fill);
-    expect(snapshotSections.headers.headerSelection).toBe(headers.selection);
-    expect(snapshotSections.overlays.refHighlightModel).toBe(overlays.referenceHighlights);
-    expect(snapshotSections.tables.tableModel).toBe(tables.model);
+    expect(snapshotSections.overlays).toBe(overlays);
+    expect(snapshotSections.headers).toBe(headers);
+    expect(snapshotSections.tables).toBe(tables);
     expect(snapshotSections.cells.cellSourceProvider.getReadModels(bounds)).toEqual([readModel]);
     expect(getReadModelsCalls).toEqual([{
       bounds,

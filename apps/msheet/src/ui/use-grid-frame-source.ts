@@ -77,10 +77,10 @@ export function useGridFrameSource(): GridFrameSource {
   );
   const overlays = useMemo(
     () => ({
-      borderKeys: borderOverlayKeys,
-      clipboard: clipboardModel,
-      fill: fillModel,
-      referenceHighlights: refHighlightModel,
+      borderOverlayKeys,
+      clipboardModel,
+      fillModel,
+      refHighlightModel,
     }),
     [
       borderOverlayKeys,
@@ -91,13 +91,13 @@ export function useGridFrameSource(): GridFrameSource {
   );
   const headers = useMemo(
     () => ({
-      selection: headerSelection,
+      headerSelection,
     }),
     [headerSelection],
   );
   const tables = useMemo(
     () => ({
-      model: tableModel,
+      tableModel,
     }),
     [tableModel],
   );

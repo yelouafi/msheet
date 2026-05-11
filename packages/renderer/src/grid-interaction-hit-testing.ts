@@ -47,6 +47,10 @@ import type {
   GridFrameFillModel,
   GridFrameTableModel,
 } from "./grid-frame-model";
+import type {
+  GridFrameSnapshotOverlays,
+  GridFrameSnapshotTables,
+} from "./grid-frame-snapshot";
 
 export type GridInteractionHitKind =
   | "header"
@@ -169,6 +173,18 @@ export interface GridInteractionFrameModelInput {
   tableResizePreview?: TableResizePreview | null;
 }
 
+export interface GridInteractionFrameSourceSections {
+  overlays: Pick<GridFrameSnapshotOverlays, "fillModel">;
+  tables: GridFrameSnapshotTables;
+}
+
+export interface GridInteractionFrameModelFromSectionsInput
+  extends GridInteractionFrameSourceSections {
+  layout: GridLayoutMetrics;
+  renderTransaction: GridRenderTransaction;
+  tableResizePreview?: TableResizePreview | null;
+}
+
 export interface GridInteractionFramePointInput {
   frameModel: GridInteractionFrameModel;
   point: GridHitTestPoint;
@@ -221,6 +237,22 @@ export function createGridInteractionFrameModel({
     tableModel,
     tableResizePreview,
   };
+}
+
+export function createGridInteractionFrameModelFromSections({
+  layout,
+  overlays,
+  renderTransaction,
+  tables,
+  tableResizePreview = null,
+}: GridInteractionFrameModelFromSectionsInput): GridInteractionFrameModel {
+  return createGridInteractionFrameModel({
+    fillModel: overlays.fillModel,
+    layout,
+    renderTransaction,
+    tableModel: tables.tableModel,
+    tableResizePreview,
+  });
 }
 
 export function resolveGridCellHit({

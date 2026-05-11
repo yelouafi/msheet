@@ -4,6 +4,7 @@ import type { SelectionState, SpreadsheetTable } from "@msheet/core/types";
 import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import {
   createGridInteractionFrameModel,
+  createGridInteractionFrameModelFromSections,
   hitTestGridInteraction,
   resolveGridBodyOverlayHit,
   resolveGridCellHit,
@@ -260,6 +261,20 @@ describe("grid interaction hit testing", () => {
       renderTransaction,
       tableModel,
     });
+    const frameModelFromSections = createGridInteractionFrameModelFromSections({
+      layout,
+      overlays: {
+        fillModel: {
+          editingCell: null,
+          selection,
+          spillAnchor: null,
+        },
+      },
+      renderTransaction,
+      tables: {
+        tableModel,
+      },
+    });
 
     expect(resolveGridInteractionFrameCellHit({
       frameModel,
@@ -300,5 +315,8 @@ describe("grid interaction hit testing", () => {
       frameModel,
       point: { x: chrome.rowHeaderWidth + DEFAULT_COL_WIDTH + 12, y: 0 },
     })).toBe(1);
+    expect(frameModelFromSections.fillModel.selection).toBe(selection);
+    expect(frameModelFromSections.tableModel).toBe(tableModel);
+    expect(frameModelFromSections.renderTransaction).toBe(renderTransaction);
   });
 });

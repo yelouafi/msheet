@@ -1,10 +1,7 @@
 import {
-  type BorderOverlayKeys,
-  type GridFrameClipboardModel,
-  type GridFrameFillModel,
-  type GridFrameReferenceHighlightModel,
-  type GridFrameTableModel,
-  type HeaderSelectionState,
+  type GridFrameSnapshotHeaders,
+  type GridFrameSnapshotOverlays,
+  type GridFrameSnapshotTables,
 } from "./spreadsheet-ui-renderer";
 import type {
   CellReadContext,
@@ -42,20 +39,11 @@ export interface GridFrameCellsSource {
   renderKey: string;
 }
 
-export interface GridFrameOverlaySource {
-  borderKeys: BorderOverlayKeys;
-  clipboard: GridFrameClipboardModel;
-  fill: GridFrameFillModel;
-  referenceHighlights: GridFrameReferenceHighlightModel;
-}
+export type GridFrameOverlaySource = GridFrameSnapshotOverlays;
 
-export interface GridFrameHeaderSource {
-  selection: HeaderSelectionState;
-}
+export type GridFrameHeaderSource = GridFrameSnapshotHeaders;
 
-export interface GridFrameTableSource {
-  model: GridFrameTableModel;
-}
+export type GridFrameTableSource = GridFrameSnapshotTables;
 
 export interface GridFrameSource {
   cells: GridFrameCellsSource;

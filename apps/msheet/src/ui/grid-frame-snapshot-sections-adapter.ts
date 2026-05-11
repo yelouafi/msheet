@@ -28,17 +28,8 @@ export function createGridFrameSnapshotSectionsFromAppSections({
     cells: {
       cellSourceProvider: createGridFrameCellSourceProvider(layout, cells),
     },
-    headers: {
-      headerSelection: headers.selection,
-    },
-    overlays: {
-      borderOverlayKeys: overlays.borderKeys,
-      clipboardModel: overlays.clipboard,
-      fillModel: overlays.fill,
-      refHighlightModel: overlays.referenceHighlights,
-    },
-    tables: {
-      tableModel: tables.model,
-    },
+    headers,
+    overlays,
+    tables,
   };
 }
