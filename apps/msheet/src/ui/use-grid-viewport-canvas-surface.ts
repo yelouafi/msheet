@@ -1,5 +1,6 @@
-import { useCallback, useLayoutEffect, useRef } from "react";
+import { useCallback } from "react";
 import { gridRenderController } from "./grid-render-controller";
+import { useRendererCanvasSurface } from "./use-renderer-canvas-surface";
 import type {
   GridViewportCanvasModel,
   GridViewportCanvasSurfaceController,
@@ -12,20 +13,14 @@ interface UseGridViewportCanvasSurfaceInput {
 export function useGridViewportCanvasSurface({
   model,
 }: UseGridViewportCanvasSurfaceInput) {
-  const canvasSurfaceRef = useRef<GridViewportCanvasSurfaceController | null>(
-    null,
-  );
-  const attachCanvas = useCallback((canvas: HTMLCanvasElement | null) => {
-    canvasSurfaceRef.current = canvas
-      ? gridRenderController.createViewportCanvasSurfaceController({
-          canvas,
-          getPixelRatio: getCanvasPixelRatio,
-        })
-      : null;
-  }, []);
-
-  useLayoutEffect(() => {
-    canvasSurfaceRef.current?.paint({
+  const createSurface = useCallback((canvas: HTMLCanvasElement) => (
+    gridRenderController.createViewportCanvasSurfaceController({
+      canvas,
+      getPixelRatio: getCanvasPixelRatio,
+    })
+  ), []);
+  const paintSurface = useCallback((surface: GridViewportCanvasSurfaceController) => {
+    surface.paint({
       model,
       paintCacheKey: model.paintCacheKey,
     });
@@ -33,7 +28,10 @@ export function useGridViewportCanvasSurface({
     model,
   ]);
 
-  return attachCanvas;
+  return useRendererCanvasSurface({
+    createSurface,
+    paintSurface,
+  });
 }
 
 function getCanvasPixelRatio(): number {
