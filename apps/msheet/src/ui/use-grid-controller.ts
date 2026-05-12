@@ -161,8 +161,12 @@ export function useGridController() {
   const viewportCanvasModel = useMemo(
     () => gridRenderController.createViewportCanvasModel({
       frameModel,
+      paintCacheKey: fontVersion,
     }),
-    [frameModel],
+    [
+      fontVersion,
+      frameModel,
+    ],
   );
   const interactionResolver = useGridInteractionResolver({
     getSheetPointFromPoint,
@@ -227,7 +231,6 @@ export function useGridController() {
   return {
     rootProps: gridRootController.rootProps,
     viewportCanvasProps: {
-      fontVersion,
       model: viewportCanvasModel,
     },
     scrollSizerProps: {

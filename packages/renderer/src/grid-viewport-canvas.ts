@@ -75,11 +75,13 @@ export interface GridViewportCanvasHostRootModel {
 export interface GridViewportCanvasModel {
   frameModel: GridFrameModel;
   host: GridViewportCanvasHostModel;
+  paintCacheKey?: unknown;
   viewport: GridFrameModel["renderTransaction"]["viewport"];
 }
 
 export interface GridViewportCanvasModelInput {
   frameModel: GridFrameModel;
+  paintCacheKey?: unknown;
 }
 
 export interface GridViewportCanvasPaintInput {
@@ -153,12 +155,14 @@ const GRID_VIEWPORT_CANVAS_TEST_ID = "grid-viewport-canvas";
 
 export function createGridViewportCanvasModel({
   frameModel,
+  paintCacheKey,
 }: GridViewportCanvasModelInput): GridViewportCanvasModel {
   const viewport = frameModel.renderTransaction.viewport;
 
   return {
     frameModel,
     host: createGridViewportCanvasHostModel({ viewport }),
+    ...(paintCacheKey !== undefined ? { paintCacheKey } : {}),
     viewport,
   };
 }

@@ -110,6 +110,7 @@ describe("grid viewport canvas renderer", () => {
 
     expect(createGridViewportCanvasModel({
       frameModel,
+      paintCacheKey: "font-version-1",
     })).toEqual({
       host: {
         canvas: {
@@ -126,6 +127,7 @@ describe("grid viewport canvas renderer", () => {
         },
       },
       frameModel,
+      paintCacheKey: "font-version-1",
       viewport: transaction.viewport,
     });
   });
