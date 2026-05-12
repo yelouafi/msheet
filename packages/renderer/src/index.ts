@@ -149,6 +149,7 @@ export {
   createGridRootInteractionController,
   type GridRootHeaderController,
   type GridRootInteractionController,
+  type GridRootInteractionControllers,
   type GridRootInteractionControllerInput,
   type GridRootSurfaceController,
   type GridRootSurfaceInteractionController,

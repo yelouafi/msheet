@@ -85,6 +85,7 @@ export {
   type GridResizeDragController,
   type GridResizePreview,
   type GridRootInteractionController,
+  type GridRootInteractionControllers,
   type GridRootSurfaceInteractionController,
   type GridRootWindowDragController,
   type GridResizeSession,

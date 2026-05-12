@@ -114,8 +114,10 @@ describe("grid root interaction controller", () => {
       SurfaceMouseEventModel,
       WindowPointerEventModel
     >({
-      getHeaderController: () => header,
-      getSurfaceController: () => surface,
+      getInteractionControllers: () => ({
+        header,
+        surface,
+      }),
       getWindowDragControllers: () => [dragA, dragB],
     });
     const mouseEvent: MouseEventModel = { kind: "mouse" };
@@ -165,6 +167,7 @@ describe("grid root interaction controller", () => {
   });
 
   it("delegates surface events and window pointer events to the surface controller", () => {
+    const header = createHeaderController();
     const surface = createSurfaceController();
     const controller = createGridRootInteractionController<
       MouseEventModel,
@@ -174,8 +177,10 @@ describe("grid root interaction controller", () => {
       SurfaceMouseEventModel,
       WindowPointerEventModel
     >({
-      getHeaderController: () => null,
-      getSurfaceController: () => surface,
+      getInteractionControllers: () => ({
+        header,
+        surface,
+      }),
       getWindowDragControllers: () => [],
     });
     const pointerEvent: PointerEventModel = { kind: "pointer" };
@@ -217,7 +222,7 @@ describe("grid root interaction controller", () => {
       WindowMouseEventModel,
       KeyboardEventModel
     >({
-      getHeaderController: () => null,
+      getInteractionControllers: () => null,
       getWindowDragControllers: () => [dragController],
     });
     const mouseEvent: MouseEventModel = { kind: "mouse" };

@@ -43,6 +43,21 @@ export interface GridRootSurfaceInteractionController<
   onWindowPointerUp: GridRootEventHandler<TWindowPointerEvent>;
 }
 
+export interface GridRootInteractionControllers<
+  TMouseEvent,
+  TWindowMouseEvent,
+  TPointerEvent,
+  TSurfaceMouseEvent,
+  TWindowPointerEvent,
+> {
+  header: GridRootHeaderController<TMouseEvent, TWindowMouseEvent>;
+  surface: GridRootSurfaceController<
+    TPointerEvent,
+    TSurfaceMouseEvent,
+    TWindowPointerEvent
+  >;
+}
+
 export interface GridRootWindowDragController<
   TWindowMouseEvent,
   TKeyboardEvent,
@@ -61,11 +76,10 @@ export interface GridRootInteractionControllerInput<
   TSurfaceMouseEvent = TMouseEvent,
   TWindowPointerEvent = TPointerEvent,
 > {
-  getHeaderController: () =>
-    | GridRootHeaderController<TMouseEvent, TWindowMouseEvent>
-    | null;
-  getSurfaceController?: () =>
-    | GridRootSurfaceController<
+  getInteractionControllers: () =>
+    | GridRootInteractionControllers<
+      TMouseEvent,
+      TWindowMouseEvent,
       TPointerEvent,
       TSurfaceMouseEvent,
       TWindowPointerEvent
@@ -109,8 +123,7 @@ export function createGridRootInteractionController<
   TSurfaceMouseEvent = TMouseEvent,
   TWindowPointerEvent = TPointerEvent,
 >({
-  getHeaderController,
-  getSurfaceController,
+  getInteractionControllers,
   getWindowDragControllers,
 }: GridRootInteractionControllerInput<
   TMouseEvent,
@@ -127,26 +140,27 @@ export function createGridRootInteractionController<
   TSurfaceMouseEvent,
   TWindowPointerEvent
 > {
-  const getSurface = getSurfaceController ?? (() => null);
+  const getHeader = () => getInteractionControllers()?.header ?? null;
+  const getSurface = () => getInteractionControllers()?.surface ?? null;
 
   return {
     onContextMenu: (event) => {
-      getHeaderController()?.onContextMenu(event);
+      getHeader()?.onContextMenu(event);
     },
     onDoubleClick: (event) => {
-      getHeaderController()?.onDoubleClick(event);
+      getHeader()?.onDoubleClick(event);
     },
     onMouseDown: (event) => {
-      getHeaderController()?.onMouseDown(event);
+      getHeader()?.onMouseDown(event);
     },
     onMouseLeave: () => {
-      getHeaderController()?.onMouseLeave();
+      getHeader()?.onMouseLeave();
     },
     onMouseMove: (event) => {
-      getHeaderController()?.onMouseMove(event);
+      getHeader()?.onMouseMove(event);
     },
     onWindowBlur: () => {
-      getHeaderController()?.onWindowBlur();
+      getHeader()?.onWindowBlur();
       for (const controller of getWindowDragControllers()) {
         controller.onWindowBlur?.();
       }
@@ -158,13 +172,13 @@ export function createGridRootInteractionController<
       }
     },
     onWindowMouseMove: (event) => {
-      getHeaderController()?.onWindowMouseMove(event);
+      getHeader()?.onWindowMouseMove(event);
       for (const controller of getWindowDragControllers()) {
         controller.onWindowMouseMove?.(event);
       }
     },
     onWindowMouseUp: (event) => {
-      getHeaderController()?.onWindowMouseUp();
+      getHeader()?.onWindowMouseUp();
       for (const controller of getWindowDragControllers()) {
         controller.onWindowMouseUp?.(event);
       }

@@ -211,9 +211,8 @@ export function useGridController() {
   const gridRootController = useGridRootController({
     editingCell,
     gridRef,
-    headerController: gridInteractionControllers.header,
+    interactionControllers: gridInteractionControllers,
     keyboardClipboardHandlers: gridKeyboardClipboardHandlers,
-    surfaceController: gridInteractionControllers.surface,
     windowDragControllers: [
       resizeDragController,
       tableResizeDrag,
