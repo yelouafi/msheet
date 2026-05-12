@@ -47,56 +47,6 @@ describe("grid root virtual scroll controller", () => {
     });
   });
 
-  it("resolves host scroll sync through the renderer scroll model", () => {
-    const controller = createGridRootVirtualScrollController({
-      chrome,
-      freeze,
-      getCurrentScroll: () => ({
-        scrollLeft: 20,
-        scrollTop: 30,
-      }),
-      getScrollModel: createScrollModel,
-    });
-
-    expect(controller.resolveHostScrollCommand({
-      scroll: {
-        scrollLeft: 999,
-        scrollTop: -10,
-      },
-    })).toEqual({
-      scroll: {
-        scrollLeft: 880,
-        scrollTop: 0,
-      },
-      type: "apply-scroll",
-    });
-  });
-
-  it("resyncs a drifted host even when virtual scroll is already clamped", () => {
-    const controller = createGridRootVirtualScrollController({
-      chrome,
-      freeze,
-      getCurrentScroll: () => ({
-        scrollLeft: 880,
-        scrollTop: 0,
-      }),
-      getScrollModel: createScrollModel,
-    });
-
-    expect(controller.resolveHostScrollCommand({
-      scroll: {
-        scrollLeft: 999,
-        scrollTop: -10,
-      },
-    })).toEqual({
-      scroll: {
-        scrollLeft: 880,
-        scrollTop: 0,
-      },
-      type: "apply-scroll",
-    });
-  });
-
   it("resolves active target reveal from the renderer current scroll", () => {
     const controller = createGridRootVirtualScrollController({
       chrome,

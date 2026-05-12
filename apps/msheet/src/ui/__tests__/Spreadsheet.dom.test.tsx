@@ -5850,11 +5850,11 @@ describe("Spreadsheet DOM interactions", () => {
       ),
     ).toBe(false);
 
-    Object.assign(grid, {
-      scrollLeft: 1900,
-      scrollTop: 1150,
+    fireEvent.wheel(grid, {
+      deltaMode: 0,
+      deltaX: 1900,
+      deltaY: 1150,
     });
-    fireEvent.scroll(grid);
 
     await waitFor(() => {
       expect(
@@ -5877,11 +5877,11 @@ describe("Spreadsheet DOM interactions", () => {
     expect(getCurrentCanvasTextOperations(columnCanvas).some((operation) => operation.text === "U")).toBe(false);
     expect(getCurrentCanvasTextOperations(rowCanvas).some((operation) => operation.text === "51")).toBe(false);
 
-    Object.assign(grid, {
-      scrollLeft: 1900,
-      scrollTop: 1150,
+    fireEvent.wheel(grid, {
+      deltaMode: 0,
+      deltaX: 1900,
+      deltaY: 1150,
     });
-    fireEvent.scroll(grid);
 
     await waitFor(() => {
       expect(within(container).queryByTestId("column-header-cell-0")).toBeNull();

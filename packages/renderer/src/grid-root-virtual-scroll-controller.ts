@@ -2,7 +2,6 @@ import type { LayoutRect } from "@msheet/grid-layout";
 import type { GridViewportScrollSnapshot } from "./grid-client-point";
 import {
   createGridRootScrollCommand,
-  isSameGridRootScroll,
   type GridRootScrollCommand,
 } from "./grid-root-scroll-command";
 import { resolveGridRootScrollIntoView } from "./grid-root-scroll-into-view-controller";
@@ -32,9 +31,6 @@ export interface GridRootVirtualScrollController {
   getScrollbarModel: (
     input?: GridRootVirtualScrollbarModelInput,
   ) => GridRootScrollbarModel;
-  resolveHostScrollCommand: (
-    input: GridRootVirtualScrollHostScrollInput,
-  ) => GridRootScrollCommand;
   resolveScrollbarThumbDragCommand: (
     input: GridRootVirtualScrollbarThumbDragInput,
   ) => GridRootScrollCommand;
@@ -63,11 +59,6 @@ export interface GridRootVirtualScrollControllerInput {
 }
 
 export interface GridRootVirtualScrollbarModelInput {
-  viewportSize?: GridViewportSizeSnapshot;
-}
-
-export interface GridRootVirtualScrollHostScrollInput {
-  scroll: GridViewportScrollSnapshot;
   viewportSize?: GridViewportSizeSnapshot;
 }
 
@@ -128,24 +119,6 @@ export function createGridRootVirtualScrollController({
     getCurrentScroll,
     getScrollbarModel: ({ viewportSize } = {}) =>
       getScrollbarModelForScroll(getCurrentScroll(), viewportSize),
-    resolveHostScrollCommand: ({ scroll, viewportSize }) => {
-      const currentScroll = getCurrentScroll();
-      const model = getScrollModel(viewportSize);
-      const nextScroll = resolveGridRootScrollTo(model, scroll);
-      if (
-        isSameGridRootScroll(currentScroll, nextScroll) &&
-        isSameGridRootScroll(scroll, nextScroll)
-      ) {
-        return {
-          type: "none",
-        };
-      }
-
-      return {
-        scroll: nextScroll,
-        type: "apply-scroll",
-      };
-    },
     resolveScrollbarThumbDragCommand: ({
       axis,
       dragDelta,

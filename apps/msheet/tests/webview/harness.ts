@@ -152,7 +152,7 @@ export async function waitForGridLayoutReady(
 
       const rootRect = root.getBoundingClientRect();
       const surfaceRect = surface.getBoundingClientRect();
-      const expectedSurfaceTop = rootRect.top + ${COL_HEADER_HEIGHT} - root.scrollTop;
+      const expectedSurfaceTop = rootRect.top + ${COL_HEADER_HEIGHT};
       return String(
         root.clientHeight > 0
         && root.clientHeight <= window.innerHeight + 1
@@ -162,6 +162,45 @@ export async function waitForGridLayoutReady(
     "true",
     timeoutMs,
   );
+}
+
+export interface GridViewportScrollTarget {
+  scrollLeft?: number;
+  scrollTop?: number;
+}
+
+export async function scrollGridViewport(
+  view: Bun.WebView,
+  {
+    scrollLeft = 0,
+    scrollTop = 0,
+  }: GridViewportScrollTarget,
+): Promise<void> {
+  await waitForGridLayoutReady(view);
+  await view.evaluate(`(async () => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) {
+        throw new Error("Missing grid root");
+      }
+
+      const waitForPaint = () => new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+      });
+      const dispatchWheel = (deltaX, deltaY) => {
+        grid.dispatchEvent(new WheelEvent("wheel", {
+          bubbles: true,
+          cancelable: true,
+          deltaMode: 0,
+          deltaX,
+          deltaY,
+        }));
+      };
+
+      dispatchWheel(-1_000_000, -1_000_000);
+      await waitForPaint();
+      dispatchWheel(${scrollLeft}, ${scrollTop});
+      await waitForPaint();
+    })()`);
 }
 
 export async function navigateEnglishSpreadsheet(view: Bun.WebView): Promise<void> {
@@ -260,7 +299,15 @@ export async function typeIntoCellEditor(view: Bun.WebView, text: string): Promi
     })()`);
 }
 
-export async function clickCell(view: Bun.WebView, row: number, col: number): Promise<void> {
+export async function clickCell(
+  view: Bun.WebView,
+  row: number,
+  col: number,
+  {
+    scrollLeft = 0,
+    scrollTop = 0,
+  }: GridViewportScrollTarget = {},
+): Promise<void> {
   await waitForGridLayoutReady(view);
   await view.evaluate(`(() => {
       const grid = document.querySelector('[data-testid="grid-surface"]');
@@ -269,8 +316,8 @@ export async function clickCell(view: Bun.WebView, row: number, col: number): Pr
       }
 
       const rect = grid.getBoundingClientRect();
-      const clientX = Math.round(rect.left + ${(col * DEFAULT_COL_WIDTH) + (DEFAULT_COL_WIDTH / 2)});
-      const clientY = Math.round(rect.top + ${(row * DEFAULT_ROW_HEIGHT) + (DEFAULT_ROW_HEIGHT / 2)});
+      const clientX = Math.round(rect.left + ${(col * DEFAULT_COL_WIDTH) + (DEFAULT_COL_WIDTH / 2)} - ${scrollLeft});
+      const clientY = Math.round(rect.top + ${(row * DEFAULT_ROW_HEIGHT) + (DEFAULT_ROW_HEIGHT / 2)} - ${scrollTop});
       const pointerInit = {
         bubbles: true,
         cancelable: true,
@@ -291,7 +338,15 @@ export async function clickCell(view: Bun.WebView, row: number, col: number): Pr
     })()`);
 }
 
-export async function clickCellThroughHitTarget(view: Bun.WebView, row: number, col: number): Promise<void> {
+export async function clickCellThroughHitTarget(
+  view: Bun.WebView,
+  row: number,
+  col: number,
+  {
+    scrollLeft = 0,
+    scrollTop = 0,
+  }: GridViewportScrollTarget = {},
+): Promise<void> {
   await waitForGridLayoutReady(view);
   await view.evaluate(`(() => {
       const grid = document.querySelector('[data-testid="grid-surface"]');
@@ -300,8 +355,8 @@ export async function clickCellThroughHitTarget(view: Bun.WebView, row: number, 
       }
 
       const rect = grid.getBoundingClientRect();
-      const clientX = Math.round(rect.left + ${(col * DEFAULT_COL_WIDTH) + (DEFAULT_COL_WIDTH / 2)});
-      const clientY = Math.round(rect.top + ${(row * DEFAULT_ROW_HEIGHT) + (DEFAULT_ROW_HEIGHT / 2)});
+      const clientX = Math.round(rect.left + ${(col * DEFAULT_COL_WIDTH) + (DEFAULT_COL_WIDTH / 2)} - ${scrollLeft});
+      const clientY = Math.round(rect.top + ${(row * DEFAULT_ROW_HEIGHT) + (DEFAULT_ROW_HEIGHT / 2)} - ${scrollTop});
       const target = document.elementFromPoint(clientX, clientY);
       if (!(target instanceof Element)) {
         throw new Error(\`Missing hit target at \${clientX},\${clientY}\`);
@@ -611,10 +666,10 @@ async function dispatchHeaderMouseEvent(
 
       const rect = grid.getBoundingClientRect();
       const clientX = axis === "column"
-        ? Math.round(rect.left + ${ROW_HEADER_WIDTH} + offset - grid.scrollLeft + (size / 2))
+        ? Math.round(rect.left + ${ROW_HEADER_WIDTH} + offset + (size / 2))
         : Math.round(rect.left + (${ROW_HEADER_WIDTH} / 2));
       const clientY = axis === "row"
-        ? Math.round(rect.top + ${COL_HEADER_HEIGHT} + offset - grid.scrollTop + (size / 2))
+        ? Math.round(rect.top + ${COL_HEADER_HEIGHT} + offset + (size / 2))
         : Math.round(rect.top + (${COL_HEADER_HEIGHT} / 2));
 
       grid.dispatchEvent(new MouseEvent(${JSON.stringify(eventName)}, {

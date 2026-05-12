@@ -5,11 +5,14 @@ import {
   captureFailure,
   clickCellThroughHitTarget,
   ensureWebviewTmpDir,
+  evaluateString,
   origin,
+  scrollGridViewport,
   waitForActiveCellLabel,
   waitForExpression,
   waitForGridLayoutReady,
 } from "./harness";
+import type { GridViewportScrollTarget } from "./harness";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "../../src/ui/layout/grid-constants";
 
 async function clickCellThroughGridPointerHandler(
@@ -17,6 +20,9 @@ async function clickCellThroughGridPointerHandler(
   row: number,
   col: number,
   pointerId: number,
+  {
+    scrollLeft = 0,
+  }: GridViewportScrollTarget = {},
 ): Promise<void> {
   await view.evaluate(`(async () => {
     const surface = document.querySelector('[data-testid="grid-surface"]');
@@ -46,7 +52,7 @@ async function clickCellThroughGridPointerHandler(
     const clientX = Math.round(
       ${col} < frozenColumns
         ? gridRect.left + ${ROW_HEADER_WIDTH} + colOffset + (${DEFAULT_COL_WIDTH} / 2)
-        : surfaceRect.left + colOffset + (${DEFAULT_COL_WIDTH} / 2)
+        : surfaceRect.left + colOffset + (${DEFAULT_COL_WIDTH} / 2) - ${scrollLeft}
     );
     const clientY = Math.round(
       ${row} < frozenRows
@@ -184,25 +190,10 @@ test("selects horizontally scrolled cells while the conditional format panel is 
       `String(!!document.querySelector('[role="complementary"][aria-label="Conditional formatting"]'))`,
       "true",
     );
-    await view.evaluate(`(() => {
-      const grid = document.querySelector('[data-testid="grid-root"]');
-      if (!(grid instanceof HTMLElement)) {
-        throw new Error('Missing grid root');
-      }
+    const scrollLeft = 8 * DEFAULT_COL_WIDTH;
+    await scrollGridViewport(view, { scrollLeft });
 
-      grid.scrollLeft = ${8 * DEFAULT_COL_WIDTH};
-      grid.dispatchEvent(new Event('scroll', { bubbles: true }));
-    })()`);
-    await waitForExpression(
-      view,
-      `(() => {
-        const grid = document.querySelector('[data-testid="grid-root"]');
-        return grid instanceof HTMLElement ? String(grid.scrollLeft) : '';
-      })()`,
-      String(8 * DEFAULT_COL_WIDTH),
-    );
-
-    await clickCellThroughHitTarget(view, 0, 13);
+    await clickCellThroughHitTarget(view, 0, 13, { scrollLeft });
     await waitForActiveCellLabel(view, "N1");
   } catch (error) {
     const screenshotPath = await captureFailure(view, "webview-conditional-format-panel-hit-test-failure");
@@ -266,23 +257,8 @@ test("keeps horizontally scrolled body borders behind sticky row headers", async
     );
     await waitForGridLayoutReady(view);
 
-    await view.evaluate(`(() => {
-      const grid = document.querySelector('[data-testid="grid-root"]');
-      if (!(grid instanceof HTMLElement)) {
-        throw new Error('Missing grid root');
-      }
-
-      grid.scrollLeft = ${Math.round((3 * DEFAULT_COL_WIDTH) + 25)};
-      grid.dispatchEvent(new Event('scroll', { bubbles: true }));
-    })()`);
-    await waitForExpression(
-      view,
-      `(() => {
-        const grid = document.querySelector('[data-testid="grid-root"]');
-        return grid instanceof HTMLElement ? String(grid.scrollLeft) : '';
-      })()`,
-      String(Math.round((3 * DEFAULT_COL_WIDTH) + 25)),
-    );
+    const scrollLeft = Math.round((3 * DEFAULT_COL_WIDTH) + 25);
+    await scrollGridViewport(view, { scrollLeft });
 
     await waitForExpression(
       view,
@@ -302,7 +278,7 @@ test("keeps horizontally scrolled body borders behind sticky row headers", async
         const rect = viewportCanvas.getBoundingClientRect();
         const scaleX = viewportCanvas.width / rect.width;
         const scaleY = viewportCanvas.height / rect.height;
-        const cssX = ${ROW_HEADER_WIDTH + (DEFAULT_COL_WIDTH * 3)} - grid.scrollLeft;
+        const cssX = ${ROW_HEADER_WIDTH + (DEFAULT_COL_WIDTH * 3)} - ${scrollLeft};
         const cssY = ${COL_HEADER_HEIGHT + (DEFAULT_ROW_HEIGHT * 4) + (DEFAULT_ROW_HEIGHT / 2)};
         if (cssX < 0 || cssX > ${ROW_HEADER_WIDTH} || cssY < ${COL_HEADER_HEIGHT}) return 'false';
 
@@ -391,29 +367,12 @@ test("keeps scrolled body borders behind the sticky corner header", async () => 
     );
     await waitForGridLayoutReady(view);
 
-    await view.evaluate(`(() => {
-      const grid = document.querySelector('[data-testid="grid-root"]');
-      if (!(grid instanceof HTMLElement)) {
-        throw new Error('Missing grid root');
-      }
-
-      grid.scrollLeft = ${Math.round((3 * DEFAULT_COL_WIDTH) + 25)};
-      grid.scrollTop = ${Math.round((4 * DEFAULT_ROW_HEIGHT) + 12)};
-      grid.dispatchEvent(new Event('scroll', { bubbles: true }));
-    })()`);
-    await waitForExpression(
-      view,
-      `(() => {
-        const grid = document.querySelector('[data-testid="grid-root"]');
-        return grid instanceof HTMLElement
-          ? JSON.stringify({ left: grid.scrollLeft, top: grid.scrollTop })
-          : '';
-      })()`,
-      JSON.stringify({
-        left: Math.round((3 * DEFAULT_COL_WIDTH) + 25),
-        top: Math.round((4 * DEFAULT_ROW_HEIGHT) + 12),
-      }),
-    );
+    const scrollLeft = Math.round((3 * DEFAULT_COL_WIDTH) + 25);
+    const scrollTop = Math.round((4 * DEFAULT_ROW_HEIGHT) + 12);
+    await scrollGridViewport(view, {
+      scrollLeft,
+      scrollTop,
+    });
 
     await waitForExpression(
       view,
@@ -433,8 +392,8 @@ test("keeps scrolled body borders behind the sticky corner header", async () => 
         const rect = viewportCanvas.getBoundingClientRect();
         const scaleX = viewportCanvas.width / rect.width;
         const scaleY = viewportCanvas.height / rect.height;
-        const cssX = ${ROW_HEADER_WIDTH + (DEFAULT_COL_WIDTH * 3)} - grid.scrollLeft;
-        const cssY = ${COL_HEADER_HEIGHT + (DEFAULT_ROW_HEIGHT * 4)} - grid.scrollTop;
+        const cssX = ${ROW_HEADER_WIDTH + (DEFAULT_COL_WIDTH * 3)} - ${scrollLeft};
+        const cssY = ${COL_HEADER_HEIGHT + (DEFAULT_ROW_HEIGHT * 4)} - ${scrollTop};
         if (cssX < 0 || cssX > ${ROW_HEADER_WIDTH} || cssY < 0 || cssY > ${COL_HEADER_HEIGHT}) return 'false';
 
         const startX = Math.max(0, Math.round((cssX - 2) * scaleX));
@@ -502,42 +461,14 @@ test("clips the first-column selection edge while scrolling back into view", asy
       "true",
     );
 
-    await view.evaluate(`(() => {
-      const grid = document.querySelector('[data-testid="grid-root"]');
-      if (!(grid instanceof HTMLElement)) {
-        throw new Error('Missing grid root');
-      }
-
-      grid.scrollLeft = ${2 * DEFAULT_COL_WIDTH};
-      grid.dispatchEvent(new Event('scroll', { bubbles: true }));
-    })()`);
-    await waitForExpression(
-      view,
-      `(() => {
-        const grid = document.querySelector('[data-testid="grid-root"]');
-        return grid instanceof HTMLElement ? String(grid.scrollLeft) : '';
-      })()`,
-      String(2 * DEFAULT_COL_WIDTH),
-    );
+    await scrollGridViewport(view, {
+      scrollLeft: 2 * DEFAULT_COL_WIDTH,
+    });
 
     const partialScrollLeft = Math.round(DEFAULT_COL_WIDTH / 2);
-    await view.evaluate(`(() => {
-      const grid = document.querySelector('[data-testid="grid-root"]');
-      if (!(grid instanceof HTMLElement)) {
-        throw new Error('Missing grid root');
-      }
-
-      grid.scrollLeft = ${partialScrollLeft};
-      grid.dispatchEvent(new Event('scroll', { bubbles: true }));
-    })()`);
-    await waitForExpression(
-      view,
-      `(() => {
-        const grid = document.querySelector('[data-testid="grid-root"]');
-        return grid instanceof HTMLElement ? String(grid.scrollLeft) : '';
-      })()`,
-      String(partialScrollLeft),
-    );
+    await scrollGridViewport(view, {
+      scrollLeft: partialScrollLeft,
+    });
     await waitForExpression(
       view,
       selectionCanvasHasLeftEdgePaintExpression(),
@@ -584,23 +515,7 @@ test("keeps the column header bottom stroke unclipped after horizontal scroll", 
     await waitForGridLayoutReady(view);
 
     const scrollLeft = 6 * DEFAULT_COL_WIDTH;
-    await view.evaluate(`(() => {
-      const grid = document.querySelector('[data-testid="grid-root"]');
-      if (!(grid instanceof HTMLElement)) {
-        throw new Error('Missing grid root');
-      }
-
-      grid.scrollLeft = ${scrollLeft};
-      grid.dispatchEvent(new Event('scroll', { bubbles: true }));
-    })()`);
-    await waitForExpression(
-      view,
-      `(() => {
-        const grid = document.querySelector('[data-testid="grid-root"]');
-        return grid instanceof HTMLElement ? String(grid.scrollLeft) : '';
-      })()`,
-      String(scrollLeft),
-    );
+    await scrollGridViewport(view, { scrollLeft });
 
     await waitForExpression(
       view,
@@ -709,26 +624,10 @@ test("clips scrolled body borders at frozen pane boundaries", async () => {
 
     const scrollLeft = Math.round(2.5 * DEFAULT_COL_WIDTH);
     const scrollTop = Math.round(2.5 * DEFAULT_ROW_HEIGHT);
-    await view.evaluate(`(() => {
-      const grid = document.querySelector('[data-testid="grid-root"]');
-      if (!(grid instanceof HTMLElement)) {
-        throw new Error('Missing grid root');
-      }
-
-      grid.scrollLeft = ${scrollLeft};
-      grid.scrollTop = ${scrollTop};
-      grid.dispatchEvent(new Event('scroll', { bubbles: true }));
-    })()`);
-    await waitForExpression(
-      view,
-      `(() => {
-        const grid = document.querySelector('[data-testid="grid-root"]');
-        return grid instanceof HTMLElement
-          ? JSON.stringify({ left: grid.scrollLeft, top: grid.scrollTop })
-          : '';
-      })()`,
-      JSON.stringify({ left: scrollLeft, top: scrollTop }),
-    );
+    await scrollGridViewport(view, {
+      scrollLeft,
+      scrollTop,
+    });
 
     await waitForExpression(
       view,
@@ -850,31 +749,14 @@ test("keeps frozen panes interactive after scrolling in a real browser", async (
     })()`);
     await waitForActiveCellLabel(view, "A1");
 
-    await view.evaluate(`(() => {
-      const grid = document.querySelector('[data-testid="grid-root"]');
-      if (!(grid instanceof HTMLElement)) {
-        throw new Error('Missing grid root');
-      }
+    const scrollLeft = 4 * DEFAULT_COL_WIDTH;
+    const scrollTop = 5 * DEFAULT_ROW_HEIGHT;
+    await scrollGridViewport(view, { scrollLeft, scrollTop });
 
-      grid.scrollLeft = ${4 * DEFAULT_COL_WIDTH};
-      grid.scrollTop = ${5 * DEFAULT_ROW_HEIGHT};
-      grid.dispatchEvent(new Event('scroll', { bubbles: true }));
-    })()`);
-    await waitForExpression(
-      view,
-      `(() => {
-        const grid = document.querySelector('[data-testid="grid-root"]');
-        return grid instanceof HTMLElement
-          ? JSON.stringify({ left: grid.scrollLeft, top: grid.scrollTop })
-          : '';
-      })()`,
-      JSON.stringify({ left: 4 * DEFAULT_COL_WIDTH, top: 5 * DEFAULT_ROW_HEIGHT }),
-    );
-
-    await clickCellThroughGridPointerHandler(view, 7, 5, 1);
+    await clickCellThroughGridPointerHandler(view, 7, 5, 1, { scrollLeft });
     await waitForActiveCellLabel(view, "F8");
 
-    await clickCellThroughGridPointerHandler(view, 0, 0, 2);
+    await clickCellThroughGridPointerHandler(view, 0, 0, 2, { scrollLeft });
     await waitForActiveCellLabel(view, "A1");
   } catch (error) {
     const screenshotPath = await captureFailure(view, "webview-freeze-panes-hit-test-failure");
@@ -884,7 +766,7 @@ test("keeps frozen panes interactive after scrolling in a real browser", async (
   }
 }, 20_000);
 
-test("keeps frozen panes visually pinned before scroll event handling", async () => {
+test("keeps frozen panes visually pinned during virtual scrolling", async () => {
   await ensureWebviewTmpDir();
 
   await using view = new Bun.WebView({
@@ -923,6 +805,10 @@ test("keeps frozen panes visually pinned before scroll event handling", async ()
 
     const scrollLeft = 4 * DEFAULT_COL_WIDTH;
     const scrollTop = 5 * DEFAULT_ROW_HEIGHT;
+    await scrollGridViewport(view, {
+      scrollLeft,
+      scrollTop,
+    });
     await waitForExpression(
       view,
       `(() => {
@@ -941,28 +827,20 @@ test("keeps frozen panes visually pinned before scroll event handling", async ()
             horizontalDividerTop: rect.top + ${COL_HEADER_HEIGHT + (2 * DEFAULT_ROW_HEIGHT) - 1},
           };
         };
-
-        const before = {
-          canvasLeft: viewportCanvas.getBoundingClientRect().left,
-          canvasTop: viewportCanvas.getBoundingClientRect().top,
-          ...getDividerPosition(),
-        };
-
-        grid.scrollLeft = ${scrollLeft};
-        grid.scrollTop = ${scrollTop};
-
-        const after = {
-          canvasLeft: viewportCanvas.getBoundingClientRect().left,
-          canvasTop: viewportCanvas.getBoundingClientRect().top,
-          ...getDividerPosition(),
-        };
+        const gridRect = grid.getBoundingClientRect();
+        const canvasRect = viewportCanvas.getBoundingClientRect();
+        const dividers = getDividerPosition();
 
         return JSON.stringify({
-          columnPinned: Math.abs(after.canvasLeft - before.canvasLeft) <= 1,
-          rowPinned: Math.abs(after.canvasTop - before.canvasTop) <= 1,
+          columnPinned: Math.abs(canvasRect.left - gridRect.left) <= 1,
+          rowPinned: Math.abs(canvasRect.top - gridRect.top) <= 1,
           noSelectionHitRegion: !document.querySelector('[data-testid="selection-hit-region"]'),
-          verticalDividerPinned: Math.abs(after.verticalDividerLeft - before.verticalDividerLeft) <= 1,
-          horizontalDividerPinned: Math.abs(after.horizontalDividerTop - before.horizontalDividerTop) <= 1,
+          verticalDividerPinned: Math.abs(
+            dividers.verticalDividerLeft - (canvasRect.left + ${ROW_HEADER_WIDTH + DEFAULT_COL_WIDTH - 1})
+          ) <= 1,
+          horizontalDividerPinned: Math.abs(
+            dividers.horizontalDividerTop - (canvasRect.top + ${COL_HEADER_HEIGHT + (2 * DEFAULT_ROW_HEIGHT) - 1})
+          ) <= 1,
         });
       })()`,
       JSON.stringify({
@@ -981,7 +859,7 @@ test("keeps frozen panes visually pinned before scroll event handling", async ()
   }
 }, 20_000);
 
-test("keeps frozen border overlays visually pinned before scroll event handling", async () => {
+test("keeps frozen border overlays visually pinned during virtual scrolling", async () => {
   await ensureWebviewTmpDir();
 
   await using view = new Bun.WebView({
@@ -1040,14 +918,12 @@ test("keeps frozen border overlays visually pinned before scroll event handling"
 
     const scrollLeft = 4 * DEFAULT_COL_WIDTH;
     const scrollTop = 5 * DEFAULT_ROW_HEIGHT;
-    await waitForExpression(
+    const beforeBounds = await evaluateString(
       view,
       `(() => {
-        const grid = document.querySelector('[data-testid="grid-root"]');
         const canvas = document.querySelector('[data-testid="grid-viewport-canvas"]');
         if (
-          !(grid instanceof HTMLElement)
-          || !(canvas instanceof HTMLCanvasElement)
+          !(canvas instanceof HTMLCanvasElement)
           || canvas.width <= 0
           || canvas.height <= 0
         ) {
@@ -1079,13 +955,56 @@ test("keeps frozen border overlays visually pinned before scroll event handling"
           }
           return Number.isFinite(left) && Number.isFinite(top) ? { left, top } : null;
         };
+
         const before = getBorderBounds();
-        if (!before) return 'missing';
+        return before ? JSON.stringify(before) : 'missing';
+      })()`,
+    );
+    if (beforeBounds === "missing") {
+      throw new Error("Missing frozen border bounds before virtual scroll.");
+    }
+    await scrollGridViewport(view, {
+      scrollLeft,
+      scrollTop,
+    });
+    await waitForExpression(
+      view,
+      `(() => {
+        const canvas = document.querySelector('[data-testid="grid-viewport-canvas"]');
+        if (
+          !(canvas instanceof HTMLCanvasElement)
+          || canvas.width <= 0
+          || canvas.height <= 0
+        ) {
+          return 'missing';
+        }
 
-
-        grid.scrollLeft = ${scrollLeft};
-        grid.scrollTop = ${scrollTop};
-
+        const getBorderBounds = () => {
+          const rect = canvas.getBoundingClientRect();
+          const scaleX = canvas.width / rect.width;
+          const scaleY = canvas.height / rect.height;
+          const context = canvas.getContext('2d', { willReadFrequently: true });
+          if (!context) return null;
+          const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
+          let left = Number.POSITIVE_INFINITY;
+          let top = Number.POSITIVE_INFINITY;
+          for (let y = 0; y < canvas.height; y += 1) {
+            for (let x = 0; x < canvas.width; x += 1) {
+              const index = ((y * canvas.width) + x) * 4;
+              if (
+                data[index + 3] !== 0
+                && data[index] === 17
+                && data[index + 1] === 24
+                && data[index + 2] === 39
+              ) {
+                left = Math.min(left, rect.left + (x / scaleX));
+                top = Math.min(top, rect.top + (y / scaleY));
+              }
+            }
+          }
+          return Number.isFinite(left) && Number.isFinite(top) ? { left, top } : null;
+        };
+        const before = ${beforeBounds};
         const after = getBorderBounds();
         if (!after) return 'missing';
 

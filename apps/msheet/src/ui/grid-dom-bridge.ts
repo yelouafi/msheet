@@ -5,7 +5,6 @@ import type {
   KeyboardEvent as ReactKeyboardEvent,
   PointerEvent as ReactPointerEvent,
   RefObject,
-  UIEvent as ReactUIEvent,
   WheelEvent as ReactWheelEvent,
 } from "react";
 import {
@@ -50,7 +49,6 @@ export type GridRootElementProps = GridRootElementListenerProps
     | "onKeyDown"
     | "onPaste"
     | "onPointerDownCapture"
-    | "onScroll"
     | "onWheel"
   >
   & {
@@ -146,11 +144,6 @@ export function getGridRootElementProps({
   scrollController,
   virtualScrollController,
 }: GridRootElementPropsInput): GridRootElementProps {
-  const rootScrollController = createGridRootScrollSyncElementController({
-    onScrollActivity,
-    scrollController,
-    virtualScrollController,
-  });
   const rootWheelController = createGridRootWheelElementController({
     onScrollActivity,
     scrollController,
@@ -175,7 +168,6 @@ export function getGridRootElementProps({
     onPaste: keyboardClipboardHandlers.onPaste,
     ...getGridRootElementListenerProps(rootElementListeners),
     onPointerDownCapture: rootScrollbarPointerController.onPointerDownCapture,
-    onScroll: rootScrollController.onScroll,
     onWheel: rootWheelController.onWheel,
   };
 }
@@ -310,39 +302,6 @@ function getGridRootScrollbarPointerPoint(
   return {
     x: event.clientX - rect.left,
     y: event.clientY - rect.top,
-  };
-}
-
-interface GridRootScrollSyncElementControllerInput {
-  onScrollActivity?: () => void;
-  scrollController: GridRootScrollController;
-  virtualScrollController: GridRootVirtualScrollController;
-}
-
-function createGridRootScrollSyncElementController({
-  onScrollActivity,
-  scrollController,
-  virtualScrollController,
-}: GridRootScrollSyncElementControllerInput) {
-  const rootScrollCommandController =
-    createGridRootScrollCommandElementController({
-      scrollController,
-    });
-
-  return {
-    onScroll: (event: ReactUIEvent<HTMLDivElement>) => {
-      const command = virtualScrollController.resolveHostScrollCommand({
-        scroll: {
-          scrollLeft: event.currentTarget.scrollLeft,
-          scrollTop: event.currentTarget.scrollTop,
-        },
-      });
-
-      if (isGridRootApplyScrollCommand(command)) {
-        onScrollActivity?.();
-      }
-      rootScrollCommandController.applyScrollCommand(command);
-    },
   };
 }
 
