@@ -206,9 +206,20 @@ export {
   type GridRootScrollCommandInput,
 } from "./grid-root-scroll-command";
 export {
+  GRID_ROOT_SCROLLBAR_CORNER_COLOR,
+  GRID_ROOT_SCROLLBAR_THUMB_COLOR,
+  GRID_ROOT_SCROLLBAR_TRACK_COLOR,
+  paintGridRootScrollbarCanvasContext,
+  type GridRootScrollbarCanvasPaintInput,
+} from "./grid-root-scrollbar-canvas";
+export {
   createGridRootScrollbarModel,
   createGridRootScrollbarThumbDragCommand,
+  hitTestGridRootScrollbar,
   resolveGridRootScrollbarThumbDragScroll,
+  type GridRootScrollbarHit,
+  type GridRootScrollbarHitTestInput,
+  type GridRootScrollbarHitTestPoint,
   type GridRootScrollbarAxis,
   type GridRootScrollbarAxisModel,
   type GridRootScrollbarModel,

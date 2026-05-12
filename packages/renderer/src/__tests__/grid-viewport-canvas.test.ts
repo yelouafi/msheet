@@ -10,6 +10,12 @@ import {
   paintGridViewportFrame,
   paintGridViewportFrameContext,
 } from "../grid-viewport-canvas";
+import {
+  GRID_ROOT_SCROLLBAR_THUMB_COLOR,
+  GRID_ROOT_SCROLLBAR_TRACK_COLOR,
+} from "../grid-root-scrollbar-canvas";
+import { createGridRootScrollbarModel } from "../grid-root-scrollbar-model";
+import { createGridRootScrollModel } from "../grid-root-scroll-model";
 import { buildGridRenderTransaction } from "../transaction";
 import type { GridFrameModel } from "../grid-frame-model";
 import type {
@@ -111,6 +117,7 @@ describe("grid viewport canvas renderer", () => {
     expect(createGridViewportCanvasModel({
       frameModel,
       paintCacheKey: "font-version-1",
+      scrollbarModel: undefined,
     })).toEqual({
       host: {
         canvas: {
@@ -130,6 +137,59 @@ describe("grid viewport canvas renderer", () => {
       paintCacheKey: "font-version-1",
       viewport: transaction.viewport,
     });
+  });
+
+  it("paints renderer-owned scrollbars above the grid frame", () => {
+    const { canvas, ctx } = createCanvasHarness();
+    const layout = createLayout();
+    const transaction = buildGridRenderTransaction({
+      chrome,
+      layout,
+      viewport: {
+        height: 160,
+        scrollLeft: 120,
+        scrollTop: 80,
+        width: 260,
+      },
+    });
+    const scrollbarModel = createGridRootScrollbarModel({
+      model: createGridRootScrollModel({
+        contentSize: {
+          height: chrome.columnHeaderHeight + layout.height,
+          width: chrome.rowHeaderWidth + layout.width,
+        },
+        viewportSize: transaction.viewport,
+      }),
+      scroll: transaction.viewport,
+    });
+
+    paintGridViewportCanvasModel({
+      canvas,
+      model: createGridViewportCanvasModel({
+        frameModel: createFrameModel({
+          layout,
+          overlayCommandGroups: [],
+          transaction,
+        }),
+        scrollbarModel,
+      }),
+      paintCaches: createSheetCanvasPaintCaches(),
+    });
+
+    const headerPaintIndex = ctx.operations.findIndex((operation) =>
+      operation.type === "fillRect" && operation.fillStyle === "#f9fafb"
+    );
+    const scrollbarTrackIndex = ctx.operations.findIndex((operation) =>
+      operation.type === "fillRect"
+      && operation.fillStyle === GRID_ROOT_SCROLLBAR_TRACK_COLOR
+    );
+    const scrollbarThumbIndex = ctx.operations.findIndex((operation) =>
+      operation.type === "fillRect"
+      && operation.fillStyle === GRID_ROOT_SCROLLBAR_THUMB_COLOR
+    );
+
+    expect(scrollbarTrackIndex).toBeGreaterThan(headerPaintIndex);
+    expect(scrollbarThumbIndex).toBeGreaterThan(scrollbarTrackIndex);
   });
 
   it("paints a viewport canvas model", () => {

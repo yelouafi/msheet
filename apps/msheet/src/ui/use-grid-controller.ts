@@ -162,10 +162,12 @@ export function useGridController() {
     () => gridRenderController.createViewportCanvasModel({
       frameModel,
       paintCacheKey: fontVersion,
+      scrollbarModel: gridWindow.scrollbarModel,
     }),
     [
       fontVersion,
       frameModel,
+      gridWindow.scrollbarModel,
     ],
   );
   const interactionResolver = useGridInteractionResolver({

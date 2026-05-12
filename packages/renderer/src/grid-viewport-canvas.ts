@@ -12,6 +12,8 @@ import {
   paintRowHeaderCanvasContext,
   type HeaderSelectionState,
 } from "./header-canvas";
+import { paintGridRootScrollbarCanvasContext } from "./grid-root-scrollbar-canvas";
+import type { GridRootScrollbarModel } from "./grid-root-scrollbar-model";
 import {
   paintOverlayCanvasContext,
   type OverlayCanvasCommand,
@@ -76,12 +78,14 @@ export interface GridViewportCanvasModel {
   frameModel: GridFrameModel;
   host: GridViewportCanvasHostModel;
   paintCacheKey?: unknown;
+  scrollbarModel?: GridRootScrollbarModel;
   viewport: GridFrameModel["renderTransaction"]["viewport"];
 }
 
 export interface GridViewportCanvasModelInput {
   frameModel: GridFrameModel;
   paintCacheKey?: unknown;
+  scrollbarModel?: GridRootScrollbarModel;
 }
 
 export interface GridViewportCanvasPaintInput {
@@ -93,6 +97,7 @@ export interface GridViewportCanvasPaintInput {
   paintCaches: SheetCanvasPaintCaches;
   pixelRatio?: number;
   renderTransaction: GridRenderTransaction;
+  scrollbarModel?: GridRootScrollbarModel;
   tableRegions: readonly CanvasTableRegion[];
   visibleWindow: GridWindow;
 }
@@ -131,6 +136,7 @@ export interface GridViewportFramePaintInput {
   frameModel: GridFrameModel;
   paintCaches: SheetCanvasPaintCaches;
   pixelRatio?: number;
+  scrollbarModel?: GridRootScrollbarModel;
 }
 
 export interface GridViewportFrameContextPaintInput
@@ -156,6 +162,7 @@ const GRID_VIEWPORT_CANVAS_TEST_ID = "grid-viewport-canvas";
 export function createGridViewportCanvasModel({
   frameModel,
   paintCacheKey,
+  scrollbarModel,
 }: GridViewportCanvasModelInput): GridViewportCanvasModel {
   const viewport = frameModel.renderTransaction.viewport;
 
@@ -163,6 +170,7 @@ export function createGridViewportCanvasModel({
     frameModel,
     host: createGridViewportCanvasHostModel({ viewport }),
     ...(paintCacheKey !== undefined ? { paintCacheKey } : {}),
+    ...(scrollbarModel ? { scrollbarModel } : {}),
     viewport,
   };
 }
@@ -234,6 +242,7 @@ export function paintGridViewportCanvasModel({
     frameModel: model.frameModel,
     paintCaches,
     pixelRatio,
+    scrollbarModel: model.scrollbarModel,
   });
 }
 
@@ -246,12 +255,14 @@ export function paintGridViewportFrame({
   frameModel,
   paintCaches,
   pixelRatio = 1,
+  scrollbarModel,
 }: GridViewportFramePaintInput) {
   paintGridViewportCanvas({
     canvas,
     ...frameModel,
     paintCaches,
     pixelRatio,
+    scrollbarModel,
   });
 }
 
@@ -278,6 +289,7 @@ export function paintGridViewportCanvas({
   paintCaches,
   pixelRatio = 1,
   renderTransaction,
+  scrollbarModel,
   tableRegions,
   visibleWindow,
 }: GridViewportCanvasPaintInput) {
@@ -298,6 +310,7 @@ export function paintGridViewportCanvas({
     paintCaches,
     pixelRatio,
     renderTransaction,
+    scrollbarModel,
     tableRegions,
     visibleWindow,
   });
@@ -312,6 +325,7 @@ export function paintGridViewportCanvasContext({
   paintCaches,
   pixelRatio = 1,
   renderTransaction,
+  scrollbarModel,
   tableRegions,
   visibleWindow,
 }: GridViewportCanvasContextPaintInput) {
@@ -383,6 +397,12 @@ export function paintGridViewportCanvasContext({
       pixelRatio,
     );
   });
+  if (scrollbarModel) {
+    paintGridRootScrollbarCanvasContext({
+      ctx,
+      scrollbarModel,
+    });
+  }
 }
 
 function paintColumnHeaders(

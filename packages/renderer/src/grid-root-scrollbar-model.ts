@@ -44,6 +44,32 @@ export interface GridRootScrollbarThumbDragInput {
 export interface GridRootScrollbarThumbDragCommandInput
   extends GridRootScrollbarThumbDragInput {}
 
+export interface GridRootScrollbarHitTestInput {
+  point: GridRootScrollbarHitTestPoint;
+  scrollbarModel: GridRootScrollbarModel;
+}
+
+export interface GridRootScrollbarHitTestPoint {
+  x: number;
+  y: number;
+}
+
+export type GridRootScrollbarHit =
+  | GridRootScrollbarThumbHit
+  | GridRootScrollbarTrackHit;
+
+export interface GridRootScrollbarThumbHit {
+  axis: GridRootScrollbarAxis;
+  part: "thumb";
+  scrollbar: GridRootScrollbarAxisModel;
+}
+
+export interface GridRootScrollbarTrackHit {
+  axis: GridRootScrollbarAxis;
+  part: "track";
+  scrollbar: GridRootScrollbarAxisModel;
+}
+
 const DEFAULT_GRID_ROOT_SCROLLBAR_THICKNESS = 12;
 const DEFAULT_GRID_ROOT_SCROLLBAR_MIN_THUMB_LENGTH = 24;
 
@@ -133,6 +159,32 @@ export function createGridRootScrollbarThumbDragCommand({
       scrollbar,
     }),
   });
+}
+
+export function hitTestGridRootScrollbar({
+  point,
+  scrollbarModel,
+}: GridRootScrollbarHitTestInput): GridRootScrollbarHit | null {
+  const verticalHit = hitTestGridRootScrollbarAxis(
+    point,
+    scrollbarModel.vertical,
+  );
+  if (verticalHit) return verticalHit;
+
+  return hitTestGridRootScrollbarAxis(point, scrollbarModel.horizontal);
+}
+
+function hitTestGridRootScrollbarAxis(
+  point: GridRootScrollbarHitTestPoint,
+  scrollbar: GridRootScrollbarAxisModel | null,
+): GridRootScrollbarHit | null {
+  if (!scrollbar || !isPointInRect(point, scrollbar.track)) return null;
+
+  return {
+    axis: scrollbar.axis,
+    part: isPointInRect(point, scrollbar.thumb) ? "thumb" : "track",
+    scrollbar,
+  };
 }
 
 interface GridRootScrollbarAxisModelInput {
@@ -251,4 +303,14 @@ function getScrollbarThumbLength({
 function clampScrollbarValue(value: number, max: number): number {
   if (!Number.isFinite(value)) return 0;
   return Math.max(0, Math.min(value, max));
+}
+
+function isPointInRect(
+  point: GridRootScrollbarHitTestPoint,
+  rect: LayoutRect,
+): boolean {
+  return point.x >= rect.left
+    && point.x <= rect.left + rect.width
+    && point.y >= rect.top
+    && point.y <= rect.top + rect.height;
 }

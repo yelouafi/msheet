@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createGridRootScrollbarModel,
   createGridRootScrollbarThumbDragCommand,
+  hitTestGridRootScrollbar,
   resolveGridRootScrollbarThumbDragScroll,
 } from "../grid-root-scrollbar-model";
 import { createGridRootScrollModel } from "../grid-root-scroll-model";
@@ -121,6 +122,44 @@ describe("grid root scrollbar model", () => {
 
     expect(nextScroll.scrollLeft).toBeCloseTo(261.85567);
     expect(nextScroll.scrollTop).toBe(100);
+  });
+
+  it("hit-tests scrollbar thumbs and tracks", () => {
+    const model = createGridRootScrollbarModel({
+      model: createScrollModel(),
+      scroll: {
+        scrollLeft: 200,
+        scrollTop: 100,
+      },
+    });
+
+    expect(hitTestGridRootScrollbar({
+      point: {
+        x: 70,
+        y: 244,
+      },
+      scrollbarModel: model,
+    })).toMatchObject({
+      axis: "horizontal",
+      part: "thumb",
+    });
+    expect(hitTestGridRootScrollbar({
+      point: {
+        x: 20,
+        y: 244,
+      },
+      scrollbarModel: model,
+    })).toMatchObject({
+      axis: "horizontal",
+      part: "track",
+    });
+    expect(hitTestGridRootScrollbar({
+      point: {
+        x: 10,
+        y: 10,
+      },
+      scrollbarModel: model,
+    })).toBeNull();
   });
 
   it("creates no command when thumb drag has no available travel", () => {

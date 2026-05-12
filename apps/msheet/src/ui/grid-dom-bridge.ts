@@ -3,13 +3,16 @@ import type {
   CSSProperties,
   HTMLAttributes,
   KeyboardEvent as ReactKeyboardEvent,
+  PointerEvent as ReactPointerEvent,
   RefObject,
   UIEvent as ReactUIEvent,
   WheelEvent as ReactWheelEvent,
 } from "react";
 import {
+  hitTestGridRootScrollbar,
   isGridRootApplyScrollCommand,
   type GridRootScrollCommand,
+  type GridRootScrollbarAxis,
   type GridRootVirtualScrollController,
   type GridRootWheelDeltaMode,
   type GridRootElementHostModel,
@@ -46,6 +49,7 @@ export type GridRootElementProps = GridRootElementListenerProps
     | "onCut"
     | "onKeyDown"
     | "onPaste"
+    | "onPointerDownCapture"
     | "onScroll"
     | "onWheel"
   >
@@ -146,6 +150,11 @@ export function getGridRootElementProps({
     scrollController,
     virtualScrollController,
   });
+  const rootScrollbarPointerController =
+    createGridRootScrollbarPointerElementController({
+      scrollController,
+      virtualScrollController,
+    });
 
   return {
     ref: gridRef,
@@ -157,6 +166,7 @@ export function getGridRootElementProps({
     onCut: keyboardClipboardHandlers.onCut,
     onPaste: keyboardClipboardHandlers.onPaste,
     ...getGridRootElementListenerProps(rootElementListeners),
+    onPointerDownCapture: rootScrollbarPointerController.onPointerDownCapture,
     onScroll: rootScrollController.onScroll,
     onWheel: rootWheelController.onWheel,
   };
@@ -197,6 +207,96 @@ function createGridRootWheelElementController({
         command,
       );
     },
+  };
+}
+
+interface GridRootScrollbarPointerElementControllerInput {
+  scrollController: GridRootScrollController;
+  virtualScrollController: GridRootVirtualScrollController;
+}
+
+interface GridRootScrollbarPointerDragState {
+  axis: GridRootScrollbarAxis;
+  host: GridRootScrollCommandElementHost;
+  pointerId: number;
+  startClientX: number;
+  startClientY: number;
+  startScroll: ReturnType<GridRootVirtualScrollController["getCurrentScroll"]>;
+}
+
+function createGridRootScrollbarPointerElementController({
+  scrollController,
+  virtualScrollController,
+}: GridRootScrollbarPointerElementControllerInput) {
+  const rootScrollCommandController =
+    createGridRootScrollCommandElementController({
+      scrollController,
+    });
+  let dragState: GridRootScrollbarPointerDragState | null = null;
+
+  const stopDrag = () => {
+    dragState = null;
+    document.removeEventListener("pointermove", handlePointerMove);
+    document.removeEventListener("pointerup", handlePointerUp);
+    document.removeEventListener("pointercancel", handlePointerUp);
+  };
+  const handlePointerMove = (event: PointerEvent) => {
+    if (!dragState || event.pointerId !== dragState.pointerId) return;
+
+    const dragDelta = dragState.axis === "horizontal"
+      ? event.clientX - dragState.startClientX
+      : event.clientY - dragState.startClientY;
+    const command = virtualScrollController.resolveScrollbarThumbDragCommand({
+      axis: dragState.axis,
+      dragDelta,
+      startScroll: dragState.startScroll,
+    });
+
+    event.preventDefault();
+    rootScrollCommandController.applyScrollCommand(dragState.host, command);
+  };
+  const handlePointerUp = (event: PointerEvent) => {
+    if (!dragState || event.pointerId !== dragState.pointerId) return;
+
+    event.preventDefault();
+    stopDrag();
+  };
+
+  return {
+    onPointerDownCapture: (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.button !== 0 || !event.isPrimary) return;
+
+      const hit = hitTestGridRootScrollbar({
+        point: getGridRootScrollbarPointerPoint(event),
+        scrollbarModel: virtualScrollController.getScrollbarModel(),
+      });
+      if (!hit || hit.part !== "thumb") return;
+
+      stopDrag();
+      dragState = {
+        axis: hit.axis,
+        host: event.currentTarget,
+        pointerId: event.pointerId,
+        startClientX: event.clientX,
+        startClientY: event.clientY,
+        startScroll: virtualScrollController.getCurrentScroll(),
+      };
+      document.addEventListener("pointermove", handlePointerMove);
+      document.addEventListener("pointerup", handlePointerUp);
+      document.addEventListener("pointercancel", handlePointerUp);
+      event.preventDefault();
+      event.stopPropagation();
+    },
+  };
+}
+
+function getGridRootScrollbarPointerPoint(
+  event: ReactPointerEvent<HTMLDivElement>,
+) {
+  const rect = event.currentTarget.getBoundingClientRect();
+  return {
+    x: event.clientX - rect.left,
+    y: event.clientY - rect.top,
   };
 }
 
