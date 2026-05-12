@@ -406,6 +406,7 @@ export {
 } from "./grid-interaction-hit-testing";
 export {
   createGridViewportCanvasElementModel,
+  createGridViewportCanvasHostModel,
   createGridViewportCanvasModel,
   createGridViewportCanvasSurfaceController,
   paintGridViewportCanvasModel,
@@ -417,6 +418,9 @@ export {
   type GridViewportCanvasElementModel,
   type GridViewportCanvasElementModelInput,
   type GridViewportCanvasElementStyle,
+  type GridViewportCanvasHostModel,
+  type GridViewportCanvasHostModelInput,
+  type GridViewportCanvasHostRootModel,
   type GridViewportCanvasModel,
   type GridViewportCanvasModelInput,
   type GridViewportCanvasModelPaintInput,

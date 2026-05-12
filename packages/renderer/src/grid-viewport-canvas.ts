@@ -44,7 +44,9 @@ export interface GridViewportCellPanePaintModel {
 }
 
 export interface GridViewportCanvasElementModel {
+  className: string;
   style: GridViewportCanvasElementStyle;
+  testId: string;
 }
 
 export interface GridViewportCanvasElementStyle {
@@ -56,9 +58,23 @@ export interface GridViewportCanvasElementModelInput {
   viewport: GridFrameModel["renderTransaction"]["viewport"];
 }
 
+export interface GridViewportCanvasHostModel {
+  canvas: GridViewportCanvasElementModel;
+  root: GridViewportCanvasHostRootModel;
+}
+
+export interface GridViewportCanvasHostModelInput {
+  viewport: GridFrameModel["renderTransaction"]["viewport"];
+}
+
+export interface GridViewportCanvasHostRootModel {
+  ariaHidden: boolean;
+  className: string;
+}
+
 export interface GridViewportCanvasModel {
-  canvasElement: GridViewportCanvasElementModel;
   frameModel: GridFrameModel;
+  host: GridViewportCanvasHostModel;
   viewport: GridFrameModel["renderTransaction"]["viewport"];
 }
 
@@ -131,15 +147,31 @@ interface OverlayPaneConfig {
   viewportRect: LayoutRect;
 }
 
+const GRID_VIEWPORT_CANVAS_ROOT_CLASS_NAME = "sticky left-0 top-0 z-[1] h-0 w-0 pointer-events-none";
+const GRID_VIEWPORT_CANVAS_CLASS_NAME = "absolute left-0 top-0 pointer-events-none";
+const GRID_VIEWPORT_CANVAS_TEST_ID = "grid-viewport-canvas";
+
 export function createGridViewportCanvasModel({
   frameModel,
 }: GridViewportCanvasModelInput): GridViewportCanvasModel {
   const viewport = frameModel.renderTransaction.viewport;
 
   return {
-    canvasElement: createGridViewportCanvasElementModel({ viewport }),
     frameModel,
+    host: createGridViewportCanvasHostModel({ viewport }),
     viewport,
+  };
+}
+
+export function createGridViewportCanvasHostModel({
+  viewport,
+}: GridViewportCanvasHostModelInput): GridViewportCanvasHostModel {
+  return {
+    canvas: createGridViewportCanvasElementModel({ viewport }),
+    root: {
+      ariaHidden: true,
+      className: GRID_VIEWPORT_CANVAS_ROOT_CLASS_NAME,
+    },
   };
 }
 
@@ -147,10 +179,12 @@ export function createGridViewportCanvasElementModel({
   viewport,
 }: GridViewportCanvasElementModelInput): GridViewportCanvasElementModel {
   return {
+    className: GRID_VIEWPORT_CANVAS_CLASS_NAME,
     style: {
       height: `${viewport.height}px`,
       width: `${viewport.width}px`,
     },
+    testId: GRID_VIEWPORT_CANVAS_TEST_ID,
   };
 }
 

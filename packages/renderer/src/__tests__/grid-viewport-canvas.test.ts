@@ -3,6 +3,7 @@ import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import {
   createGridViewportCanvasElementModel,
+  createGridViewportCanvasHostModel,
   createGridViewportCanvasModel,
   createGridViewportCanvasSurfaceController,
   paintGridViewportCanvasModel,
@@ -56,9 +57,35 @@ describe("grid viewport canvas renderer", () => {
         width: 260,
       },
     })).toEqual({
+      className: "absolute left-0 top-0 pointer-events-none",
       style: {
         height: "160px",
         width: "260px",
+      },
+      testId: "grid-viewport-canvas",
+    });
+  });
+
+  it("creates a viewport canvas host model", () => {
+    expect(createGridViewportCanvasHostModel({
+      viewport: {
+        height: 160,
+        scrollLeft: 0,
+        scrollTop: 0,
+        width: 260,
+      },
+    })).toEqual({
+      canvas: {
+        className: "absolute left-0 top-0 pointer-events-none",
+        style: {
+          height: "160px",
+          width: "260px",
+        },
+        testId: "grid-viewport-canvas",
+      },
+      root: {
+        ariaHidden: true,
+        className: "sticky left-0 top-0 z-[1] h-0 w-0 pointer-events-none",
       },
     });
   });
@@ -84,10 +111,18 @@ describe("grid viewport canvas renderer", () => {
     expect(createGridViewportCanvasModel({
       frameModel,
     })).toEqual({
-      canvasElement: {
-        style: {
-          height: "160px",
-          width: "260px",
+      host: {
+        canvas: {
+          className: "absolute left-0 top-0 pointer-events-none",
+          style: {
+            height: "160px",
+            width: "260px",
+          },
+          testId: "grid-viewport-canvas",
+        },
+        root: {
+          ariaHidden: true,
+          className: "sticky left-0 top-0 z-[1] h-0 w-0 pointer-events-none",
         },
       },
       frameModel,
