@@ -51,8 +51,8 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
   }, [filterHeaderModels, syncMenuToFilterBounds]);
 
   const filterColumns = useMemo(() => {
-    return getFilterHeaderOverlayColumns(filterHeaderModels, layout, renderTransaction);
-  }, [filterHeaderModels, layout, renderTransaction]);
+    return getFilterHeaderOverlayColumns(filterHeaderModels, gridWindow, layout);
+  }, [filterHeaderModels, gridWindow, layout]);
 
   const getColumnButtonLabel = useCallback((headerLabel: string) => (
     t("filterMenu.columnButton", { label: headerLabel })

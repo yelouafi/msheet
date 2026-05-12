@@ -5,7 +5,7 @@ import {
   type LayoutRect,
 } from "./spreadsheet-ui-layout";
 import type {
-  GridRenderTransaction,
+  GridWindowModel,
   OverlayPanePlacement,
 } from "./spreadsheet-ui-renderer";
 import type {
@@ -27,9 +27,11 @@ export interface FilterHeaderOverlayColumn extends OverlayPanePlacement {
 
 export function getFilterHeaderOverlayColumns(
   filterHeaderModels: readonly FilterHeaderModel[],
+  gridWindow: GridWindowModel,
   layout: GridLayoutMetrics,
-  renderTransaction: GridRenderTransaction,
 ): FilterHeaderOverlayColumn[] {
+  const { renderTransaction } = gridWindow;
+
   return filterHeaderModels.flatMap((filterHeaderModel) =>
     filterHeaderModel.columns.flatMap((column): FilterHeaderOverlayColumn[] => {
       const rect = getCellLayoutRect(layout, {
