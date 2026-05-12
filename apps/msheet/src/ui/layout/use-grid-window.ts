@@ -77,45 +77,32 @@ export function useGridWindow({
     };
   }, [measureViewportSize]);
 
-  const resolvedViewport = useMemo(() => {
-    const fallbackWidth = typeof window === "undefined" ? 0 : window.innerWidth;
-    const fallbackHeight = typeof window === "undefined" ? 0 : window.innerHeight;
-
-    return {
-      ...viewport,
-      width: viewport.width || fallbackWidth,
-      height: viewport.height || fallbackHeight,
-    };
-  }, [viewport]);
-
-  const renderTransaction = useMemo(
-    () => gridRenderController.buildRenderTransaction({
+  const viewportFallbackSize = getViewportFallbackSize();
+  const windowModel = useMemo(
+    () => gridRenderController.createWindowModel({
       chrome: {
         columnHeaderHeight: COL_HEADER_HEIGHT,
         rowHeaderWidth: ROW_HEADER_WIDTH,
       },
+      cols,
+      fallbackSize: viewportFallbackSize,
       freeze,
       layout,
       overscan,
-      viewport: resolvedViewport,
+      rows,
+      viewport,
     }),
     [
+      cols,
       freeze.frozenColumns,
       freeze.frozenRows,
       layout,
       overscan,
-      resolvedViewport,
+      rows,
+      viewport,
+      viewportFallbackSize.height,
+      viewportFallbackSize.width,
     ],
-  );
-
-  const visibleWindow = useMemo(
-    () => getPrimaryVisibleWindow(renderTransaction) ?? {
-      rowStart: 0,
-      rowEnd: Math.max(0, rows - 1),
-      colStart: 0,
-      colEnd: Math.max(0, cols - 1),
-    },
-    [cols, renderTransaction, rows],
   );
 
   const scrollController = useMemo(
@@ -127,13 +114,23 @@ export function useGridWindow({
   );
 
   return {
-    viewport: resolvedViewport,
-    renderTransaction,
-    visibleWindow,
+    viewport: windowModel.viewport,
+    renderTransaction: windowModel.renderTransaction,
+    visibleWindow: windowModel.visibleWindow,
     scrollController,
   };
 }
 
-function getPrimaryVisibleWindow(transaction: GridRenderTransaction): GridWindow | null {
-  return transaction.cellPanes.find((pane) => pane.id === "body")?.window ?? null;
+function getViewportFallbackSize() {
+  if (typeof window === "undefined") {
+    return {
+      width: 0,
+      height: 0,
+    };
+  }
+
+  return {
+    width: window.innerWidth,
+    height: window.innerHeight,
+  };
 }

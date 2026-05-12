@@ -148,6 +148,16 @@ export {
   type GridViewportState,
 } from "./grid-viewport-state";
 export {
+  createGridFallbackWindow,
+  createGridWindowModel,
+  getPrimaryGridVisibleWindow,
+  resolveGridWindowViewport,
+  type GridFallbackWindowInput,
+  type GridWindowModel,
+  type GridWindowModelInput,
+  type GridWindowViewportInput,
+} from "./grid-window-model";
+export {
   createGridHeaderController,
   type GridHeaderController,
   type GridHeaderControllerInput,
