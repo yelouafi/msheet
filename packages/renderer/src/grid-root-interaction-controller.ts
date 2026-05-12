@@ -68,6 +68,26 @@ export interface GridRootWindowDragController<
   onWindowMouseUp?: GridRootEventHandler<TWindowMouseEvent>;
 }
 
+export interface GridRootInteractionSystem<
+  TMouseEvent,
+  TWindowMouseEvent,
+  TKeyboardEvent,
+  TPointerEvent,
+  TSurfaceMouseEvent,
+  TWindowPointerEvent,
+> extends GridRootInteractionControllers<
+    TMouseEvent,
+    TWindowMouseEvent,
+    TPointerEvent,
+    TSurfaceMouseEvent,
+    TWindowPointerEvent
+  > {
+  windowDragControllers: readonly GridRootWindowDragController<
+    TWindowMouseEvent,
+    TKeyboardEvent
+  >[];
+}
+
 export interface GridRootInteractionControllerInput<
   TMouseEvent,
   TWindowMouseEvent,
@@ -76,19 +96,16 @@ export interface GridRootInteractionControllerInput<
   TSurfaceMouseEvent = TMouseEvent,
   TWindowPointerEvent = TPointerEvent,
 > {
-  getInteractionControllers: () =>
-    | GridRootInteractionControllers<
+  getInteractionSystem: () =>
+    | GridRootInteractionSystem<
       TMouseEvent,
       TWindowMouseEvent,
+      TKeyboardEvent,
       TPointerEvent,
       TSurfaceMouseEvent,
       TWindowPointerEvent
     >
     | null;
-  getWindowDragControllers: () => readonly GridRootWindowDragController<
-    TWindowMouseEvent,
-    TKeyboardEvent
-  >[];
 }
 
 export interface GridRootInteractionController<
@@ -123,8 +140,7 @@ export function createGridRootInteractionController<
   TSurfaceMouseEvent = TMouseEvent,
   TWindowPointerEvent = TPointerEvent,
 >({
-  getInteractionControllers,
-  getWindowDragControllers,
+  getInteractionSystem,
 }: GridRootInteractionControllerInput<
   TMouseEvent,
   TWindowMouseEvent,
@@ -140,8 +156,10 @@ export function createGridRootInteractionController<
   TSurfaceMouseEvent,
   TWindowPointerEvent
 > {
-  const getHeader = () => getInteractionControllers()?.header ?? null;
-  const getSurface = () => getInteractionControllers()?.surface ?? null;
+  const getHeader = () => getInteractionSystem()?.header ?? null;
+  const getSurface = () => getInteractionSystem()?.surface ?? null;
+  const getWindowDragControllers = () =>
+    getInteractionSystem()?.windowDragControllers ?? [];
 
   return {
     onContextMenu: (event) => {

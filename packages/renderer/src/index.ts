@@ -151,6 +151,7 @@ export {
   type GridRootInteractionController,
   type GridRootInteractionControllers,
   type GridRootInteractionControllerInput,
+  type GridRootInteractionSystem,
   type GridRootSurfaceController,
   type GridRootSurfaceInteractionController,
   type GridRootWindowDragController,

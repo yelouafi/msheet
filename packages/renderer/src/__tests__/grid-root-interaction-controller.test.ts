@@ -114,11 +114,11 @@ describe("grid root interaction controller", () => {
       SurfaceMouseEventModel,
       WindowPointerEventModel
     >({
-      getInteractionControllers: () => ({
+      getInteractionSystem: () => ({
         header,
         surface,
+        windowDragControllers: [dragA, dragB],
       }),
-      getWindowDragControllers: () => [dragA, dragB],
     });
     const mouseEvent: MouseEventModel = { kind: "mouse" };
     const windowMouseEvent: WindowMouseEventModel = { kind: "window-mouse" };
@@ -177,11 +177,11 @@ describe("grid root interaction controller", () => {
       SurfaceMouseEventModel,
       WindowPointerEventModel
     >({
-      getInteractionControllers: () => ({
+      getInteractionSystem: () => ({
         header,
         surface,
+        windowDragControllers: [],
       }),
-      getWindowDragControllers: () => [],
     });
     const pointerEvent: PointerEventModel = { kind: "pointer" };
     const surfaceMouseEvent: SurfaceMouseEventModel = { kind: "surface-mouse" };
@@ -210,7 +210,7 @@ describe("grid root interaction controller", () => {
     );
   });
 
-  it("allows missing header and partial drag controllers", () => {
+  it("allows a missing interaction system", () => {
     const dragController = {
       onWindowMouseMove: vi.fn(),
     } satisfies GridRootWindowDragController<
@@ -222,8 +222,7 @@ describe("grid root interaction controller", () => {
       WindowMouseEventModel,
       KeyboardEventModel
     >({
-      getInteractionControllers: () => null,
-      getWindowDragControllers: () => [dragController],
+      getInteractionSystem: () => null,
     });
     const mouseEvent: MouseEventModel = { kind: "mouse" };
     const windowMouseEvent: WindowMouseEventModel = { kind: "window-mouse" };
@@ -239,8 +238,6 @@ describe("grid root interaction controller", () => {
     controller.onWindowBlur();
     controller.surface.onPointerDown(mouseEvent);
 
-    expect(dragController.onWindowMouseMove).toHaveBeenCalledWith(
-      windowMouseEvent,
-    );
+    expect(dragController.onWindowMouseMove).not.toHaveBeenCalled();
   });
 });

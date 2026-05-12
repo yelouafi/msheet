@@ -11,14 +11,22 @@ import {
 import {
   createGridRootInteractionController,
   type GridRootInteractionController as RendererGridRootInteractionController,
+  type GridRootInteractionSystem as RendererGridRootInteractionSystem,
   type GridRootSurfaceInteractionController as RendererGridRootSurfaceInteractionController,
   type GridRootWindowDragController as RendererGridRootWindowDragController,
 } from "./spreadsheet-ui-renderer";
 import type { CellCoord } from "./spreadsheet-ui-session";
-import type { GridInteractionControllers } from "./use-grid-interaction-controllers";
 
 export type GridRootWindowDragController =
   RendererGridRootWindowDragController<MouseEvent, KeyboardEvent>;
+export type GridRootInteractionSystem = RendererGridRootInteractionSystem<
+  ReactMouseEvent<HTMLDivElement>,
+  MouseEvent,
+  KeyboardEvent,
+  ReactPointerEvent<HTMLDivElement>,
+  ReactMouseEvent<HTMLDivElement>,
+  PointerEvent
+>;
 export type GridRootSurfaceController =
   RendererGridRootSurfaceInteractionController<
     ReactPointerEvent<HTMLDivElement>,
@@ -38,23 +46,20 @@ interface GridKeyboardClipboardHandlers {
 interface UseGridRootControllerOptions {
   editingCell: CellCoord | null;
   gridRef: RefObject<HTMLDivElement | null>;
-  interactionControllers?: GridInteractionControllers;
+  interactionSystem?: GridRootInteractionSystem;
   keyboardClipboardHandlers: GridKeyboardClipboardHandlers;
-  windowDragControllers?: readonly GridRootWindowDragController[];
   onScroll: () => void;
 }
 
 interface GridRootInteractionContext {
-  interactionControllers?: GridInteractionControllers;
-  windowDragControllers: readonly GridRootWindowDragController[];
+  interactionSystem?: GridRootInteractionSystem;
 }
 
 export function useGridRootController({
   editingCell,
   gridRef,
-  interactionControllers,
+  interactionSystem,
   keyboardClipboardHandlers,
-  windowDragControllers = [],
   onScroll,
 }: UseGridRootControllerOptions) {
   useEffect(() => {
@@ -63,12 +68,10 @@ export function useGridRootController({
   }, [editingCell, gridRef]);
 
   const rootInteractionContextRef = useRef<GridRootInteractionContext>({
-    interactionControllers,
-    windowDragControllers,
+    interactionSystem,
   });
   rootInteractionContextRef.current = {
-    interactionControllers,
-    windowDragControllers,
+    interactionSystem,
   };
   const rootInteractionController = useMemo<
     RendererGridRootInteractionController<
@@ -82,15 +85,13 @@ export function useGridRootController({
   >(
     () =>
       createGridRootInteractionController({
-        getInteractionControllers: () =>
-          rootInteractionContextRef.current.interactionControllers ?? null,
-        getWindowDragControllers: () =>
-          rootInteractionContextRef.current.windowDragControllers,
+        getInteractionSystem: () =>
+          rootInteractionContextRef.current.interactionSystem ?? null,
       }),
     [],
   );
   const currentSurfaceCursor =
-    interactionControllers?.surface.surfaceCursor ?? null;
+    interactionSystem?.surface.surfaceCursor ?? null;
   const rootSurfaceController = useMemo<GridRootSurfaceController>(
     () => ({
       onContextMenu: rootInteractionController.surface.onContextMenu,
