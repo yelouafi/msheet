@@ -9,7 +9,7 @@ import {
   type GridRootGlobalListener as RendererGridRootGlobalListener,
   type GridRootInteractionController as RendererGridRootInteractionController,
   type GridRootInteractionSystem as RendererGridRootInteractionSystem,
-  type GridRootSurfaceInteractionController as RendererGridRootSurfaceInteractionController,
+  type GridRootSurfaceElementController as RendererGridRootSurfaceElementController,
   type GridRootWindowDragController as RendererGridRootWindowDragController,
 } from "./spreadsheet-ui-renderer";
 import type { GridInteractionControllers } from "./use-grid-interaction-controllers";
@@ -48,14 +48,11 @@ export type GridRootInteractionController = RendererGridRootInteractionControlle
   GridRootMouseEvent,
   GridRootWindowPointerEvent
 >;
-export type GridRootSurfaceController =
-  RendererGridRootSurfaceInteractionController<
-    GridRootPointerEvent,
-    GridRootMouseEvent,
-    GridRootWindowPointerEvent
-  > & {
-    surfaceCursor: string | null;
-  };
+export type GridRootSurfaceController = RendererGridRootSurfaceElementController<
+  GridRootPointerEvent,
+  GridRootMouseEvent,
+  GridRootWindowPointerEvent
+>;
 
 interface UseGridRootInteractionSystemOptions {
   autofillDragController: GridRootWindowDragController;

@@ -4,6 +4,7 @@ import {
   createGridRootGlobalListeners,
   createGridRootInteractionController,
   createGridRootInteractionSystem,
+  createGridRootSurfaceElementController,
   getGridRootWindowDragControllers,
   type GridRootHeaderController,
   type GridRootSurfaceController,
@@ -182,6 +183,49 @@ describe("grid root interaction controller", () => {
       controller.surface.onWindowPointerCancel,
     );
     expect(listeners[6]?.handler).toBe(controller.onWindowBlur);
+  });
+
+  it("creates the surface-facing controller from the root controller", () => {
+    const controller = createGridRootInteractionController<
+      MouseEventModel,
+      WindowMouseEventModel,
+      KeyboardEventModel,
+      PointerEventModel,
+      SurfaceMouseEventModel,
+      WindowPointerEventModel
+    >({
+      getInteractionSystem: () => null,
+    });
+    const surfaceController = createGridRootSurfaceElementController({
+      controller,
+      surfaceCursor: "crosshair",
+    });
+
+    expect(surfaceController.onContextMenu).toBe(
+      controller.surface.onContextMenu,
+    );
+    expect(surfaceController.onDoubleClick).toBe(
+      controller.surface.onDoubleClick,
+    );
+    expect(surfaceController.onPointerDown).toBe(
+      controller.surface.onPointerDown,
+    );
+    expect(surfaceController.onPointerLeave).toBe(
+      controller.surface.onPointerLeave,
+    );
+    expect(surfaceController.onPointerMove).toBe(
+      controller.surface.onPointerMove,
+    );
+    expect(surfaceController.onWindowPointerCancel).toBe(
+      controller.surface.onWindowPointerCancel,
+    );
+    expect(surfaceController.onWindowPointerMove).toBe(
+      controller.surface.onWindowPointerMove,
+    );
+    expect(surfaceController.onWindowPointerUp).toBe(
+      controller.surface.onWindowPointerUp,
+    );
+    expect(surfaceController.surfaceCursor).toBe("crosshair");
   });
 
   it("delegates root and window events to header and drag controllers", () => {

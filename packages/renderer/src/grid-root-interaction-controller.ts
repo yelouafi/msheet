@@ -291,6 +291,65 @@ export function createGridRootElementListeners<
   ];
 }
 
+export type GridRootSurfaceElementController<
+  TPointerEvent,
+  TSurfaceMouseEvent,
+  TWindowPointerEvent,
+> = GridRootSurfaceInteractionController<
+  TPointerEvent,
+  TSurfaceMouseEvent,
+  TWindowPointerEvent
+> & {
+  surfaceCursor: string | null;
+};
+
+export interface GridRootSurfaceElementControllerInput<
+  TMouseEvent,
+  TWindowMouseEvent,
+  TKeyboardEvent,
+  TPointerEvent = TMouseEvent,
+  TSurfaceMouseEvent = TMouseEvent,
+  TWindowPointerEvent = TPointerEvent,
+> {
+  controller: GridRootInteractionController<
+    TMouseEvent,
+    TWindowMouseEvent,
+    TKeyboardEvent,
+    TPointerEvent,
+    TSurfaceMouseEvent,
+    TWindowPointerEvent
+  >;
+  surfaceCursor: string | null;
+}
+
+export function createGridRootSurfaceElementController<
+  TMouseEvent,
+  TWindowMouseEvent,
+  TKeyboardEvent,
+  TPointerEvent = TMouseEvent,
+  TSurfaceMouseEvent = TMouseEvent,
+  TWindowPointerEvent = TPointerEvent,
+>({
+  controller,
+  surfaceCursor,
+}: GridRootSurfaceElementControllerInput<
+  TMouseEvent,
+  TWindowMouseEvent,
+  TKeyboardEvent,
+  TPointerEvent,
+  TSurfaceMouseEvent,
+  TWindowPointerEvent
+>): GridRootSurfaceElementController<
+  TPointerEvent,
+  TSurfaceMouseEvent,
+  TWindowPointerEvent
+> {
+  return {
+    ...controller.surface,
+    surfaceCursor,
+  };
+}
+
 export type GridRootGlobalListener<
   TWindowMouseEvent,
   TKeyboardEvent,

@@ -11,6 +11,7 @@ import {
   createGridRootElementListeners,
   createGridRootGlobalListeners,
   createGridRootInteractionController,
+  createGridRootSurfaceElementController,
 } from "./spreadsheet-ui-renderer";
 import type { CellCoord } from "./spreadsheet-ui-session";
 import type {
@@ -138,18 +139,11 @@ export function useGridRootController({
   const currentSurfaceCursor =
     interactionSystem?.surface.surfaceCursor ?? null;
   const rootSurfaceController = useMemo<GridRootSurfaceController>(
-    () => ({
-      onContextMenu: rootInteractionController.surface.onContextMenu,
-      onDoubleClick: rootInteractionController.surface.onDoubleClick,
-      onPointerDown: rootInteractionController.surface.onPointerDown,
-      onPointerLeave: rootInteractionController.surface.onPointerLeave,
-      onPointerMove: rootInteractionController.surface.onPointerMove,
-      onWindowPointerCancel:
-        rootInteractionController.surface.onWindowPointerCancel,
-      onWindowPointerMove: rootInteractionController.surface.onWindowPointerMove,
-      onWindowPointerUp: rootInteractionController.surface.onWindowPointerUp,
-      surfaceCursor: currentSurfaceCursor,
-    }),
+    () =>
+      createGridRootSurfaceElementController({
+        controller: rootInteractionController,
+        surfaceCursor: currentSurfaceCursor,
+      }),
     [
       currentSurfaceCursor,
       rootInteractionController,
