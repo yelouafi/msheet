@@ -42,8 +42,12 @@ function createActions(calls: unknown[]): GridHeaderInteractionActions {
     resizeColumn: (action) => calls.push({ action: "resize-column", ...action }),
     resizeRow: (action) => calls.push({ action: "resize-row", ...action }),
     selectAll: () => calls.push({ action: "select-all" }),
-    selectColumn: (action) => calls.push({ action: "select-column", ...action }),
-    selectRow: (action) => calls.push({ action: "select-row", ...action }),
+    selectColumn: (action) => {
+      calls.push({ action: "select-column", ...action });
+    },
+    selectRow: (action) => {
+      calls.push({ action: "select-row", ...action });
+    },
     setCursor: (cursor) => calls.push({ action: "set-cursor", cursor }),
   };
 }
@@ -59,7 +63,7 @@ describe("grid header interaction adapter", () => {
     });
     const adapter = createGridHeaderInteractionAdapter({
       actions: createActions(calls),
-      interactionResolver: createResolver({
+      getInteractionResolver: () => createResolver({
         col: 2,
         kind: "column",
         resizeCol: null,
@@ -87,7 +91,7 @@ describe("grid header interaction adapter", () => {
 
     createGridHeaderInteractionAdapter({
       actions,
-      interactionResolver: createResolver({
+      getInteractionResolver: () => createResolver({
         kind: "row",
         resizeHeight: 24,
         resizeRow: 4,
@@ -97,7 +101,7 @@ describe("grid header interaction adapter", () => {
 
     createGridHeaderInteractionAdapter({
       actions,
-      interactionResolver: createResolver({
+      getInteractionResolver: () => createResolver({
         col: 3,
         kind: "column",
         resizeCol: 3,
@@ -107,7 +111,7 @@ describe("grid header interaction adapter", () => {
 
     createGridHeaderInteractionAdapter({
       actions,
-      interactionResolver: createResolver({
+      getInteractionResolver: () => createResolver({
         kind: "row",
         resizeHeight: 24,
         resizeRow: null,
@@ -117,7 +121,7 @@ describe("grid header interaction adapter", () => {
 
     const hoverAdapter = createGridHeaderInteractionAdapter({
       actions,
-      interactionResolver: createResolver({
+      getInteractionResolver: () => createResolver({
         col: 7,
         kind: "column",
         resizeCol: 7,
@@ -162,13 +166,13 @@ describe("grid header interaction adapter", () => {
 
     createGridHeaderInteractionAdapter({
       actions: createActions(calls),
-      interactionResolver: createResolver({
+      getInteractionResolver: () => createResolver({
         kind: "corner",
       }),
     }).onMouseDown(secondaryEvent);
     createGridHeaderInteractionAdapter({
       actions: createActions(calls),
-      interactionResolver: createResolver(null),
+      getInteractionResolver: () => createResolver(null),
     }).onMouseDown(emptyHitEvent);
 
     expect(calls).toEqual([]);

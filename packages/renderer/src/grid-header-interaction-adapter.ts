@@ -61,14 +61,14 @@ export interface GridHeaderInteractionActions {
   resizeColumn: (action: GridHeaderColumnResizeAction) => void;
   resizeRow: (action: GridHeaderRowResizeAction) => void;
   selectAll: () => void;
-  selectColumn: (action: GridHeaderColumnSelectionAction) => void;
-  selectRow: (action: GridHeaderRowSelectionAction) => void;
+  selectColumn: (action: GridHeaderColumnSelectionAction) => boolean | void;
+  selectRow: (action: GridHeaderRowSelectionAction) => boolean | void;
   setCursor: (cursor: string | null) => void;
 }
 
 export interface GridHeaderInteractionAdapterInput {
   actions: GridHeaderInteractionActions;
-  interactionResolver: GridSurfaceInteractionResolver;
+  getInteractionResolver: () => GridSurfaceInteractionResolver;
 }
 
 export interface GridHeaderInteractionAdapter<TMouseEvent extends GridHeaderInteractionMouseEvent> {
@@ -81,10 +81,11 @@ export interface GridHeaderInteractionAdapter<TMouseEvent extends GridHeaderInte
 
 export function createGridHeaderInteractionAdapter<TMouseEvent extends GridHeaderInteractionMouseEvent>({
   actions,
-  interactionResolver,
+  getInteractionResolver,
 }: GridHeaderInteractionAdapterInput): GridHeaderInteractionAdapter<TMouseEvent> {
   return {
     onContextMenu: (event) => {
+      const interactionResolver = getInteractionResolver();
       const intent = resolveGridSurfaceHeaderContextMenuIntent({
         clientX: event.clientX,
         clientY: event.clientY,
@@ -111,6 +112,7 @@ export function createGridHeaderInteractionAdapter<TMouseEvent extends GridHeade
       });
     },
     onDoubleClick: (event) => {
+      const interactionResolver = getInteractionResolver();
       const intent = resolveGridSurfaceHeaderDoubleClickIntent({
         clientX: event.clientX,
         clientY: event.clientY,
@@ -131,6 +133,7 @@ export function createGridHeaderInteractionAdapter<TMouseEvent extends GridHeade
     onMouseDown: (event) => {
       if (event.button !== 0) return;
 
+      const interactionResolver = getInteractionResolver();
       const intent = resolveGridSurfaceHeaderMouseDownIntent({
         additive: event.metaKey || event.ctrlKey,
         clientX: event.clientX,
@@ -181,6 +184,7 @@ export function createGridHeaderInteractionAdapter<TMouseEvent extends GridHeade
       actions.setCursor(null);
     },
     onMouseMove: (event) => {
+      const interactionResolver = getInteractionResolver();
       actions.setCursor(resolveGridSurfaceHeaderCursor({
         clientX: event.clientX,
         clientY: event.clientY,

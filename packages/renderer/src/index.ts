@@ -112,6 +112,11 @@ export {
   type GridViewportScrollSnapshot,
 } from "./grid-client-point";
 export {
+  createGridHeaderController,
+  type GridHeaderController,
+  type GridHeaderControllerInput,
+} from "./grid-header-controller";
+export {
   createGridHeaderInteractionAdapter,
   type GridHeaderColumnContextMenuAction,
   type GridHeaderColumnResizeAction,
