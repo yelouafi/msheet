@@ -8,15 +8,14 @@ import {
 import type { GridContextMenuState } from "./grid-context-menu-types";
 import {
   createGridDragLifecycleSession,
+  createGridHeaderInteractionAdapter,
   gridInteractionController,
-  resolveGridSurfaceHeaderContextMenuIntent,
-  resolveGridSurfaceHeaderCursor,
-  resolveGridSurfaceHeaderDoubleClickIntent,
-  resolveGridSurfaceHeaderMouseDownIntent,
+  type GridDragLifecycleSession,
+  type GridHeaderInteractionActions,
+  type GridHeaderInteractionAdapter,
   type GridHeaderSelectionDragIntent,
   type GridHeaderSelectionDragModel,
   type GridHeaderSelectionDragTarget,
-  type GridDragLifecycleSession,
 } from "./spreadsheet-ui-renderer";
 import type { GridInteractionResolver } from "./use-grid-interaction-resolver";
 import { useGridHeaderContextMenuStoreBridge } from "./use-grid-header-context-menu-store-bridge";
@@ -39,13 +38,7 @@ interface UseGridHeaderInteractionsOptions {
   resizeController: GridHeaderResizeController;
 }
 
-export interface GridHeaderController {
-  onContextMenu: (event: ReactMouseEvent<HTMLDivElement>) => void;
-  onDoubleClick: (event: ReactMouseEvent<HTMLDivElement>) => void;
-  onMouseDown: (event: ReactMouseEvent<HTMLDivElement>) => void;
-  onMouseLeave: () => void;
-  onMouseMove: (event: ReactMouseEvent<HTMLDivElement>) => void;
-}
+export type GridHeaderController = GridHeaderInteractionAdapter<ReactMouseEvent<HTMLDivElement>>;
 
 export function useGridHeaderInteractions({
   gridRef,
@@ -120,22 +113,26 @@ export function useGridHeaderInteractions({
     startHeaderDrag("row");
   }, [selectRowHeader, startHeaderDrag]);
 
-  const onColumnHeaderContextMenu = useCallback((col: number, event: ReactMouseEvent<HTMLDivElement>) => {
-    event.preventDefault();
-
+  const openColumnHeaderContextMenu = useCallback<GridHeaderInteractionActions["openColumnContextMenu"]>(({
+    clientX,
+    clientY,
+    col,
+  }) => {
     if (!headerContextMenuStore.prepareColumnHeaderContextMenu(col, rows)) return;
     gridRef.current?.focus();
 
-    onOpenContextMenu({ x: event.clientX, y: event.clientY, kind: "column" });
+    onOpenContextMenu({ x: clientX, y: clientY, kind: "column" });
   }, [gridRef, headerContextMenuStore, onOpenContextMenu, rows]);
 
-  const onRowHeaderContextMenu = useCallback((row: number, event: ReactMouseEvent<HTMLDivElement>) => {
-    event.preventDefault();
-
+  const openRowHeaderContextMenu = useCallback<GridHeaderInteractionActions["openRowContextMenu"]>(({
+    clientX,
+    clientY,
+    row,
+  }) => {
     if (!headerContextMenuStore.prepareRowHeaderContextMenu(row, cols)) return;
     gridRef.current?.focus();
 
-    onOpenContextMenu({ x: event.clientX, y: event.clientY, kind: "row" });
+    onOpenContextMenu({ x: clientX, y: clientY, kind: "row" });
   }, [cols, gridRef, headerContextMenuStore, onOpenContextMenu]);
 
   const selectAllHeaders = useCallback(() => {
@@ -145,103 +142,72 @@ export function useGridHeaderInteractions({
     gridRef.current?.focus();
   }, [clearHeaderDrag, cols, gridRef, headerSelectionStore, rows]);
 
-  const setResizeCursor = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
+  const setHeaderCursor = useCallback<GridHeaderInteractionActions["setCursor"]>((cursor) => {
     const grid = gridRef.current;
     if (!grid) return;
 
-    grid.style.cursor = resolveGridSurfaceHeaderCursor({
-      clientX: event.clientX,
-      clientY: event.clientY,
-      interactionResolver,
-    }) ?? "";
-  }, [gridRef, interactionResolver]);
-
-  const clearResizeCursor = useCallback(() => {
-    const grid = gridRef.current;
-    if (grid) {
-      grid.style.cursor = "";
-    }
+    grid.style.cursor = cursor ?? "";
   }, [gridRef]);
 
-  const onRootMouseDown = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return;
+  const resizeColumnHeader = useCallback<GridHeaderInteractionActions["resizeColumn"]>(({
+    col,
+    startClientX,
+    startWidth,
+  }) => {
+    clearHeaderDrag();
+    resizeController.onColumnResizeStart(col, startClientX, startWidth);
+  }, [clearHeaderDrag, resizeController]);
 
-    const intent = resolveGridSurfaceHeaderMouseDownIntent({
-      additive: event.metaKey || event.ctrlKey,
-      clientX: event.clientX,
-      clientY: event.clientY,
-      interactionResolver,
-      shift: event.shiftKey,
-    });
-    if (!intent) return;
+  const resizeRowHeader = useCallback<GridHeaderInteractionActions["resizeRow"]>(({
+    row,
+    startClientY,
+    startHeight,
+  }) => {
+    clearHeaderDrag();
+    resizeController.onRowResizeStart(row, startClientY, startHeight);
+  }, [clearHeaderDrag, resizeController]);
 
-    event.preventDefault();
-    event.stopPropagation();
-
-    switch (intent.kind) {
-      case "select-all":
-        selectAllHeaders();
-        return;
-      case "resize-column":
-        clearHeaderDrag();
-        resizeController.onColumnResizeStart(intent.col, event.clientX, intent.startWidth);
-        return;
-      case "resize-row":
-        clearHeaderDrag();
-        resizeController.onRowResizeStart(intent.row, event.clientY, intent.startHeight);
-        return;
-      case "select-column":
-        onColumnHeaderSelect(intent.col, intent.shift, intent.additive);
-        return;
-      case "select-row":
-        onRowHeaderSelect(intent.row, intent.shift, intent.additive);
-        return;
-    }
-  }, [
-    clearHeaderDrag,
-    interactionResolver,
+  const headerInteractionActions = useMemo<GridHeaderInteractionActions>(() => ({
+    autofitColumn: ({ col }) => {
+      resizeController.onColumnResizeAutoFit(col);
+    },
+    autofitRow: ({ row }) => {
+      resizeController.onRowResizeAutoFit(row);
+    },
+    openColumnContextMenu: openColumnHeaderContextMenu,
+    openRowContextMenu: openRowHeaderContextMenu,
+    resizeColumn: resizeColumnHeader,
+    resizeRow: resizeRowHeader,
+    selectAll: selectAllHeaders,
+    selectColumn: ({ additive, col, shift }) => {
+      onColumnHeaderSelect(col, shift, additive);
+    },
+    selectRow: ({ additive, row, shift }) => {
+      onRowHeaderSelect(row, shift, additive);
+    },
+    setCursor: setHeaderCursor,
+  }), [
     onColumnHeaderSelect,
     onRowHeaderSelect,
+    openColumnHeaderContextMenu,
+    openRowHeaderContextMenu,
+    resizeColumnHeader,
     resizeController,
+    resizeRowHeader,
     selectAllHeaders,
+    setHeaderCursor,
   ]);
 
-  const onRootDoubleClick = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
-    const intent = resolveGridSurfaceHeaderDoubleClickIntent({
-      clientX: event.clientX,
-      clientY: event.clientY,
+  const headerInteractionAdapter = useMemo(
+    () => createGridHeaderInteractionAdapter({
+      actions: headerInteractionActions,
       interactionResolver,
-    });
-    if (!intent) return;
-
-    event.preventDefault();
-    event.stopPropagation();
-
-    if (intent.kind === "autofit-column") {
-      resizeController.onColumnResizeAutoFit(intent.col);
-      return;
-    }
-
-    resizeController.onRowResizeAutoFit(intent.row);
-  }, [interactionResolver, resizeController]);
-
-  const onRootContextMenu = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
-    const intent = resolveGridSurfaceHeaderContextMenuIntent({
-      clientX: event.clientX,
-      clientY: event.clientY,
+    }),
+    [
+      headerInteractionActions,
       interactionResolver,
-    });
-    if (!intent) return;
-
-    event.stopPropagation();
-
-    if (intent.kind === "column") {
-      onColumnHeaderContextMenu(intent.col, event);
-      return;
-    }
-
-    onRowHeaderContextMenu(intent.row, event);
-  }, [interactionResolver, onColumnHeaderContextMenu, onRowHeaderContextMenu]);
+    ],
+  );
 
   useEffect(() => {
     const handleWindowMouseMove = (event: MouseEvent) => {
@@ -278,15 +244,9 @@ export function useGridHeaderInteractions({
   }, [
     applyHeaderDragIntent,
     clearHeaderDrag,
-    headerDragSession,
     interactionResolver,
+    headerDragSession,
   ]);
 
-  return {
-    onContextMenu: onRootContextMenu,
-    onDoubleClick: onRootDoubleClick,
-    onMouseDown: onRootMouseDown,
-    onMouseLeave: clearResizeCursor,
-    onMouseMove: setResizeCursor,
-  };
+  return headerInteractionAdapter;
 }

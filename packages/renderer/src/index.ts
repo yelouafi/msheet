@@ -105,6 +105,19 @@ export {
   type GridViewportScrollSnapshot,
 } from "./grid-client-point";
 export {
+  createGridHeaderInteractionAdapter,
+  type GridHeaderColumnContextMenuAction,
+  type GridHeaderColumnResizeAction,
+  type GridHeaderColumnSelectionAction,
+  type GridHeaderInteractionActions,
+  type GridHeaderInteractionAdapter,
+  type GridHeaderInteractionAdapterInput,
+  type GridHeaderInteractionMouseEvent,
+  type GridHeaderRowContextMenuAction,
+  type GridHeaderRowResizeAction,
+  type GridHeaderRowSelectionAction,
+} from "./grid-header-interaction-adapter";
+export {
   createGridSurfaceInteractionAdapter,
   type GridSurfaceBodyInteractionHandlers,
   type GridSurfaceBodyOverlayInteractionHandlers,
