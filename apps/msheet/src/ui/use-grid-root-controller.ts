@@ -2,8 +2,6 @@ import {
   useEffect,
   useMemo,
   useRef,
-  type ClipboardEvent as ReactClipboardEvent,
-  type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
 } from "react";
 import {
@@ -15,7 +13,8 @@ import {
 import type { CellCoord } from "./spreadsheet-ui-session";
 import {
   attachGridRootGlobalListeners,
-  getGridRootElementListenerProps,
+  getGridRootElementProps,
+  type GridRootKeyboardClipboardHandlers,
 } from "./grid-root-controller-adapter";
 import type {
   GridRootInteractionController,
@@ -23,18 +22,11 @@ import type {
   GridRootSurfaceController,
 } from "./use-grid-root-interaction-system";
 
-interface GridKeyboardClipboardHandlers {
-  onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => void;
-  onCopy: (event: ReactClipboardEvent<HTMLDivElement>) => void;
-  onCut: (event: ReactClipboardEvent<HTMLDivElement>) => void;
-  onPaste: (event: ReactClipboardEvent<HTMLDivElement>) => void;
-}
-
 interface UseGridRootControllerOptions {
   editingCell: CellCoord | null;
   gridRef: RefObject<HTMLDivElement | null>;
   interactionSystem?: GridRootInteractionSystem;
-  keyboardClipboardHandlers: GridKeyboardClipboardHandlers;
+  keyboardClipboardHandlers: GridRootKeyboardClipboardHandlers;
   onScroll: () => void;
 }
 
@@ -76,9 +68,20 @@ export function useGridRootController({
     () => createGridRootElementListeners(rootInteractionController),
     [rootInteractionController],
   );
-  const rootElementListenerProps = useMemo(
-    () => getGridRootElementListenerProps(rootElementListeners),
-    [rootElementListeners],
+  const rootProps = useMemo(
+    () =>
+      getGridRootElementProps({
+        gridRef,
+        keyboardClipboardHandlers,
+        onScroll,
+        rootElementListeners,
+      }),
+    [
+      gridRef,
+      keyboardClipboardHandlers,
+      onScroll,
+      rootElementListeners,
+    ],
   );
   const currentSurfaceCursor =
     interactionSystem?.surface.surfaceCursor ?? null;
@@ -99,18 +102,7 @@ export function useGridRootController({
   }, [rootGlobalListeners]);
 
   return {
-    rootProps: {
-      ref: gridRef,
-      "data-testid": "grid-root",
-      className: "min-w-0 flex-1 overflow-auto outline-none relative select-none",
-      tabIndex: 0,
-      onKeyDown: keyboardClipboardHandlers.onKeyDown,
-      onCopy: keyboardClipboardHandlers.onCopy,
-      onCut: keyboardClipboardHandlers.onCut,
-      onPaste: keyboardClipboardHandlers.onPaste,
-      ...rootElementListenerProps,
-      onScroll,
-    },
+    rootProps,
     surfaceController: rootSurfaceController,
   };
 }
