@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import {
+  createGridViewportCanvasModel,
   paintGridViewportFrame,
   paintGridViewportFrameContext,
 } from "../grid-viewport-canvas";
@@ -50,6 +51,32 @@ function createPaintCaches(): SheetCanvasPaintCaches {
 }
 
 describe("grid viewport canvas renderer", () => {
+  it("creates a viewport canvas model from a frame model", () => {
+    const layout = createLayout();
+    const transaction = buildGridRenderTransaction({
+      chrome,
+      layout,
+      viewport: {
+        height: 160,
+        scrollLeft: 0,
+        scrollTop: 0,
+        width: 260,
+      },
+    });
+    const frameModel = createFrameModel({
+      layout,
+      overlayCommandGroups: [],
+      transaction,
+    });
+
+    expect(createGridViewportCanvasModel({
+      frameModel,
+    })).toEqual({
+      frameModel,
+      viewport: transaction.viewport,
+    });
+  });
+
   it("owns canvas sizing and paints body, overlays, headers, and corner in transaction order", () => {
     const { canvas, ctx } = createCanvasHarness();
     const layout = createLayout();

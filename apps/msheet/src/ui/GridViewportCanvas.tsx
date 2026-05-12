@@ -1,22 +1,20 @@
 import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import { gridRenderController } from "./grid-render-controller";
 import type {
-  GridFrameModel,
-  GridViewportState,
+  GridViewportCanvasModel,
   SheetCanvasPaintCaches,
 } from "./spreadsheet-ui-renderer";
 
 interface GridViewportCanvasProps {
-  frameModel: GridFrameModel;
   fontVersion: number;
-  viewport: GridViewportState;
+  model: GridViewportCanvasModel;
 }
 
 export const GridViewportCanvas = memo(function GridViewportCanvas({
-  frameModel,
   fontVersion,
-  viewport,
+  model,
 }: GridViewportCanvasProps) {
+  const { frameModel, viewport } = model;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const paintCaches = useMemo<SheetCanvasPaintCaches>(() => ({
     textLayout: new Map(),

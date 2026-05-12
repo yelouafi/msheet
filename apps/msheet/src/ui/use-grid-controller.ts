@@ -2,6 +2,7 @@ import { useMemo, useRef } from "react";
 import { useActiveSheetLayoutMetrics } from "./layout/use-active-sheet-layout-metrics";
 import { useGridWindowController } from "./layout/use-grid-window";
 import { useDocumentFontVersion } from "./use-document-font-version";
+import { gridRenderController } from "./grid-render-controller";
 import { useGridAutofillDrag } from "./use-grid-autofill-drag";
 import { useGridContextMenuController } from "./use-grid-context-menu-controller";
 import { useGridInteractionControllers } from "./use-grid-interaction-controllers";
@@ -157,6 +158,12 @@ export function useGridController() {
     tables,
     tableResizePreview,
   });
+  const viewportCanvasModel = useMemo(
+    () => gridRenderController.createViewportCanvasModel({
+      frameModel,
+    }),
+    [frameModel],
+  );
   const interactionResolver = useGridInteractionResolver({
     getSheetPointFromPoint,
     gridRef,
@@ -220,9 +227,8 @@ export function useGridController() {
   return {
     rootProps: gridRootController.rootProps,
     viewportCanvasProps: {
-      frameModel,
       fontVersion,
-      viewport: gridWindow.viewport,
+      model: viewportCanvasModel,
     },
     scrollSizerProps: {
       layout,

@@ -405,11 +405,14 @@ export {
   type ResolveGridTableSelectionHitInput,
 } from "./grid-interaction-hit-testing";
 export {
+  createGridViewportCanvasModel,
   paintGridViewportCanvas,
   paintGridViewportCanvasContext,
   paintGridViewportFrame,
   paintGridViewportFrameContext,
   type GridViewportCanvasContextPaintInput,
+  type GridViewportCanvasModel,
+  type GridViewportCanvasModelInput,
   type GridViewportCanvasPaintInput,
   type GridViewportCellPanePaintModel,
   type GridViewportFrameContextPaintInput,
