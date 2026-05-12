@@ -17,6 +17,7 @@ import {
   createGridInteractionFrameModel,
   createGridInteractionFrameModelFromSections,
 } from "./grid-interaction-hit-testing";
+import { createGridRootViewportController } from "./grid-root-viewport-controller";
 import { createGridWindowModel } from "./grid-window-model";
 import { createGridRootHostModel } from "./grid-root-host";
 import {
@@ -60,6 +61,7 @@ export interface GridRenderController {
   createInteractionFrame: typeof createGridInteractionFrameModel;
   createInteractionFrameFromSections: typeof createGridInteractionFrameModelFromSections;
   createRootHostModel: typeof createGridRootHostModel;
+  createRootViewportController: typeof createGridRootViewportController;
   createViewportCanvasSurfaceController: typeof createGridViewportCanvasSurfaceController;
   createViewportCanvasModel: typeof createGridViewportCanvasModel;
   createWindowModel: typeof createGridWindowModel;
@@ -94,6 +96,7 @@ export function createGridRenderController(): GridRenderController {
     createInteractionFrame: createGridInteractionFrameModel,
     createInteractionFrameFromSections: createGridInteractionFrameModelFromSections,
     createRootHostModel: createGridRootHostModel,
+    createRootViewportController: createGridRootViewportController,
     createViewportCanvasSurfaceController: createGridViewportCanvasSurfaceController,
     createViewportCanvasModel: createGridViewportCanvasModel,
     createWindowModel: createGridWindowModel,

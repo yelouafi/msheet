@@ -7,10 +7,7 @@ import type { GridLayoutMetrics, LayoutOverscan } from "../spreadsheet-ui-layout
 import {
   createGridRootScrollController,
   createGridViewportState,
-  updateGridViewportScroll,
-  updateGridViewportSize,
   type GridRootScrollController,
-  type GridRootScrollSnapshot,
   type GridWindowModel,
   type GridViewportState,
 } from "../spreadsheet-ui-renderer";
@@ -45,6 +42,13 @@ export function useGridWindowController({
   const [viewport, setViewport] = useState<GridViewportState>(
     createGridViewportState,
   );
+  const rootViewportController = useMemo(
+    () =>
+      gridRenderController.createRootViewportController({
+        updateViewportState: setViewport,
+      }),
+    [],
+  );
   const viewportMeasurementController = useMemo(
     () => createGridViewportMeasurementController({ gridRef }),
     [gridRef],
@@ -54,16 +58,8 @@ export function useGridWindowController({
     const size = viewportMeasurementController.measureSize();
     if (!size) return;
 
-    setViewport((current) =>
-      updateGridViewportSize(current, size),
-    );
-  }, [viewportMeasurementController]);
-
-  const updateViewportScroll = useCallback((scroll: GridRootScrollSnapshot) => {
-    setViewport((current) =>
-      updateGridViewportScroll(current, scroll),
-    );
-  }, []);
+    rootViewportController.applySize(size);
+  }, [rootViewportController, viewportMeasurementController]);
 
   useLayoutEffect(() => {
     measureViewportSize();
@@ -106,9 +102,9 @@ export function useGridWindowController({
   const scrollController = useMemo(
     () =>
       createGridRootScrollController({
-        onViewportScroll: updateViewportScroll,
+        onViewportScroll: rootViewportController.applyScroll,
       }),
-    [updateViewportScroll],
+    [rootViewportController],
   );
 
   return {

@@ -179,6 +179,13 @@ export {
   type GridSurfaceElementHostStyle,
 } from "./grid-root-host";
 export {
+  createGridRootViewportController,
+  type GridRootViewportController,
+  type GridRootViewportControllerInput,
+  type GridRootViewportStateUpdate,
+  type GridRootViewportStateUpdater,
+} from "./grid-root-viewport-controller";
+export {
   createGridRootElementListeners,
   createGridRootGlobalListeners,
   createGridRootInteractionController,
