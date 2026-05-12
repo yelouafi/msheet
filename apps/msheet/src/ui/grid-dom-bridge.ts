@@ -9,6 +9,7 @@ import type {
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
+import type { GridViewportSizeSnapshot } from "./spreadsheet-ui-renderer";
 import type {
   GridRootElementListener,
   GridRootGlobalListener,
@@ -58,6 +59,20 @@ export interface GridRootElementPropsInput {
 export interface GridRootFocusInput {
   gridRef: RefObject<HTMLDivElement | null>;
   isEditingCell: boolean;
+}
+
+export interface GridViewportMeasurementController {
+  attachResizeListener: (handler: () => void) => () => void;
+  getFallbackSize: () => GridViewportSizeSnapshot;
+  measureSize: () => GridViewportSizeSnapshot | null;
+}
+
+export interface GridViewportMeasurementControllerInput {
+  gridRef: RefObject<HTMLElement | null>;
+}
+
+export interface GridViewportSizeHost {
+  getBoundingClientRect: () => Pick<DOMRectReadOnly, "height" | "width">;
 }
 
 export type GridSurfaceElementProps = Pick<
@@ -133,6 +148,51 @@ function getGridRootScrollSnapshot(event: ReactUIEvent<HTMLDivElement>) {
   return {
     scrollLeft: event.currentTarget.scrollLeft,
     scrollTop: event.currentTarget.scrollTop,
+  };
+}
+
+export function createGridViewportMeasurementController({
+  gridRef,
+}: GridViewportMeasurementControllerInput): GridViewportMeasurementController {
+  return {
+    attachResizeListener: attachGridViewportResizeListener,
+    getFallbackSize: getGridViewportFallbackSize,
+    measureSize: () => getGridViewportSizeSnapshot(gridRef.current),
+  };
+}
+
+export function getGridViewportSizeSnapshot(
+  grid: GridViewportSizeHost | null,
+): GridViewportSizeSnapshot | null {
+  if (!grid) return null;
+
+  const rect = grid.getBoundingClientRect();
+  return {
+    width: rect.width,
+    height: rect.height,
+  };
+}
+
+export function getGridViewportFallbackSize(): GridViewportSizeSnapshot {
+  if (typeof window === "undefined") {
+    return {
+      width: 0,
+      height: 0,
+    };
+  }
+
+  return {
+    width: window.innerWidth,
+    height: window.innerHeight,
+  };
+}
+
+export function attachGridViewportResizeListener(handler: () => void) {
+  if (typeof window === "undefined") return () => {};
+
+  window.addEventListener("resize", handler);
+  return () => {
+    window.removeEventListener("resize", handler);
   };
 }
 

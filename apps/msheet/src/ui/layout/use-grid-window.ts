@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useState, type RefObject } from "react";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./grid-constants";
 import type { FreezePaneMetrics } from "../freeze-pane-layout";
+import { createGridViewportMeasurementController } from "../grid-dom-bridge";
 import { gridRenderController } from "../grid-render-controller";
 import type { GridLayoutMetrics, GridWindow, LayoutOverscan } from "../spreadsheet-ui-layout";
 import {
@@ -44,19 +45,19 @@ export function useGridWindow({
   const [viewport, setViewport] = useState<GridViewportState>(
     createGridViewportState,
   );
+  const viewportMeasurementController = useMemo(
+    () => createGridViewportMeasurementController({ gridRef }),
+    [gridRef],
+  );
 
   const measureViewportSize = useCallback(() => {
-    const grid = gridRef.current;
-    if (!grid) return;
+    const size = viewportMeasurementController.measureSize();
+    if (!size) return;
 
-    const rect = grid.getBoundingClientRect();
     setViewport((current) =>
-      updateGridViewportSize(current, {
-        width: rect.width,
-        height: rect.height,
-      }),
+      updateGridViewportSize(current, size),
     );
-  }, [gridRef]);
+  }, [viewportMeasurementController]);
 
   const updateViewportScroll = useCallback((scroll: GridRootScrollSnapshot) => {
     setViewport((current) =>
@@ -71,13 +72,10 @@ export function useGridWindow({
       measureViewportSize();
     };
 
-    window.addEventListener("resize", handleResize);
-    return () => {
-      window.removeEventListener("resize", handleResize);
-    };
-  }, [measureViewportSize]);
+    return viewportMeasurementController.attachResizeListener(handleResize);
+  }, [measureViewportSize, viewportMeasurementController]);
 
-  const viewportFallbackSize = getViewportFallbackSize();
+  const viewportFallbackSize = viewportMeasurementController.getFallbackSize();
   const windowModel = useMemo(
     () => gridRenderController.createWindowModel({
       chrome: {
@@ -118,19 +116,5 @@ export function useGridWindow({
     renderTransaction: windowModel.renderTransaction,
     visibleWindow: windowModel.visibleWindow,
     scrollController,
-  };
-}
-
-function getViewportFallbackSize() {
-  if (typeof window === "undefined") {
-    return {
-      width: 0,
-      height: 0,
-    };
-  }
-
-  return {
-    width: window.innerWidth,
-    height: window.innerHeight,
   };
 }
