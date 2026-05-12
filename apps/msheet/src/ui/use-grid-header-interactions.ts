@@ -2,20 +2,19 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   type MouseEvent as ReactMouseEvent,
   type RefObject,
 } from "react";
 import type { GridContextMenuState } from "./grid-context-menu-types";
 import {
-  createGridDragLifecycleSession,
   createGridHeaderInteractionAdapter,
-  gridInteractionController,
-  type GridDragLifecycleSession,
+  createGridHeaderSelectionDragAdapter,
   type GridHeaderInteractionActions,
   type GridHeaderInteractionAdapter,
+  type GridHeaderSelectionDragAdapter,
+  type GridHeaderSelectionDragAxis,
   type GridHeaderSelectionDragIntent,
-  type GridHeaderSelectionDragModel,
-  type GridHeaderSelectionDragTarget,
 } from "./spreadsheet-ui-renderer";
 import type { GridInteractionResolver } from "./use-grid-interaction-resolver";
 import { useGridHeaderContextMenuStoreBridge } from "./use-grid-header-context-menu-store-bridge";
@@ -48,15 +47,6 @@ export function useGridHeaderInteractions({
   onOpenContextMenu,
   resizeController,
 }: UseGridHeaderInteractionsOptions): GridHeaderController {
-  const headerDragSession = useMemo<GridDragLifecycleSession<
-    GridHeaderSelectionDragModel,
-    GridHeaderSelectionDragTarget,
-    null,
-    null
-  >>(
-    () => createGridDragLifecycleSession(),
-    [],
-  );
   const headerContextMenuStore = useGridHeaderContextMenuStoreBridge();
   const headerDragStore = useGridHeaderDragStoreBridge();
   const headerSelectionStore = useGridHeaderSelectionStoreBridge();
@@ -83,15 +73,6 @@ export function useGridHeaderInteractions({
     gridRef.current?.focus();
   }, [cols, gridRef, headerDragStore]);
 
-  const clearHeaderDrag = useCallback(() => {
-    headerDragSession.clear();
-  }, [headerDragSession]);
-
-  const startHeaderDrag = useCallback((axis: "column" | "row") => {
-    const controller = gridInteractionController.createHeaderSelectionDrag({ axis });
-    headerDragSession.start(controller);
-  }, [headerDragSession]);
-
   const applyHeaderDragIntent = useCallback((intent: GridHeaderSelectionDragIntent | null) => {
     if (!intent) return;
 
@@ -102,6 +83,33 @@ export function useGridHeaderInteractions({
 
     extendRowHeaderSelection(intent.row);
   }, [extendColumnHeaderSelection, extendRowHeaderSelection]);
+
+  const headerSelectionDragContextRef = useRef({
+    applyHeaderDragIntent,
+    interactionResolver,
+  });
+  headerSelectionDragContextRef.current = {
+    applyHeaderDragIntent,
+    interactionResolver,
+  };
+
+  const headerSelectionDrag = useMemo<GridHeaderSelectionDragAdapter>(
+    () => createGridHeaderSelectionDragAdapter({
+      getInteractionResolver: () => headerSelectionDragContextRef.current.interactionResolver,
+      onIntent: (intent) => {
+        headerSelectionDragContextRef.current.applyHeaderDragIntent(intent);
+      },
+    }),
+    [],
+  );
+
+  const clearHeaderDrag = useCallback(() => {
+    headerSelectionDrag.clear();
+  }, [headerSelectionDrag]);
+
+  const startHeaderDrag = useCallback((axis: GridHeaderSelectionDragAxis) => {
+    headerSelectionDrag.start(axis);
+  }, [headerSelectionDrag]);
 
   const onColumnHeaderSelect = useCallback((col: number, shift: boolean, additive: boolean) => {
     if (!selectColumnHeader(col, shift, additive)) return;
@@ -210,42 +218,17 @@ export function useGridHeaderInteractions({
   );
 
   useEffect(() => {
-    const handleWindowMouseMove = (event: MouseEvent) => {
-      const model = headerDragSession.getSnapshot().model;
-      if (!model) return;
-
-      if ((event.buttons & 1) !== 1) {
-        clearHeaderDrag();
-        return;
-      }
-
-      let target: GridHeaderSelectionDragTarget | null = null;
-      if (model.axis === "column") {
-        const col = interactionResolver.getColumnHeaderFromPoint(event.clientX, true);
-        target = col === null ? null : { axis: "column", col };
-      } else {
-        const row = interactionResolver.getRowHeaderFromPoint(event.clientY, true);
-        target = row === null ? null : { axis: "row", row };
-      }
-
-      const snapshot = headerDragSession.update(target);
-      applyHeaderDragIntent(snapshot?.model?.intent ?? null);
-    };
-
-    document.addEventListener("mousemove", handleWindowMouseMove);
-    document.addEventListener("mouseup", clearHeaderDrag);
-    window.addEventListener("blur", clearHeaderDrag);
+    document.addEventListener("mousemove", headerSelectionDrag.onWindowMouseMove);
+    document.addEventListener("mouseup", headerSelectionDrag.onWindowMouseUp);
+    window.addEventListener("blur", headerSelectionDrag.onWindowBlur);
 
     return () => {
-      document.removeEventListener("mousemove", handleWindowMouseMove);
-      document.removeEventListener("mouseup", clearHeaderDrag);
-      window.removeEventListener("blur", clearHeaderDrag);
+      document.removeEventListener("mousemove", headerSelectionDrag.onWindowMouseMove);
+      document.removeEventListener("mouseup", headerSelectionDrag.onWindowMouseUp);
+      window.removeEventListener("blur", headerSelectionDrag.onWindowBlur);
     };
   }, [
-    applyHeaderDragIntent,
-    clearHeaderDrag,
-    interactionResolver,
-    headerDragSession,
+    headerSelectionDrag,
   ]);
 
   return headerInteractionAdapter;

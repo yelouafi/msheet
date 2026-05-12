@@ -84,6 +84,13 @@ export {
   type GridHeaderSelectionDragTarget,
 } from "./header-selection-drag";
 export {
+  createGridHeaderSelectionDragAdapter,
+  getGridHeaderSelectionDragTarget,
+  type GridHeaderSelectionDragAdapter,
+  type GridHeaderSelectionDragAdapterInput,
+  type GridHeaderSelectionDragWindowMouseEvent,
+} from "./grid-header-selection-drag-adapter";
+export {
   getGridCellAtPoint,
   getGridOverlayViewportRect,
   getSheetPointFromGridPoint,
