@@ -11,6 +11,7 @@ import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type {
   GridRootElementListener,
   GridRootGlobalListener,
+  GridRootScrollController,
   GridRootSurfaceController,
 } from "./use-grid-root-interaction-system";
 
@@ -49,8 +50,8 @@ export type GridRootElementProps = GridRootElementListenerProps
 export interface GridRootElementPropsInput {
   gridRef: RefObject<HTMLDivElement | null>;
   keyboardClipboardHandlers: GridRootKeyboardClipboardHandlers;
-  onScroll: () => void;
   rootElementListeners: readonly GridRootElementListener[];
+  scrollController: GridRootScrollController;
 }
 
 export interface GridRootFocusInput {
@@ -108,8 +109,8 @@ function getGridRootElementListenerProps(
 export function getGridRootElementProps({
   gridRef,
   keyboardClipboardHandlers,
-  onScroll,
   rootElementListeners,
+  scrollController,
 }: GridRootElementPropsInput): GridRootElementProps {
   return {
     ref: gridRef,
@@ -121,7 +122,7 @@ export function getGridRootElementProps({
     onCut: keyboardClipboardHandlers.onCut,
     onPaste: keyboardClipboardHandlers.onPaste,
     ...getGridRootElementListenerProps(rootElementListeners),
-    onScroll,
+    onScroll: scrollController.onScroll,
   };
 }
 

@@ -8,6 +8,7 @@ import {
   type GridRootElementListener as RendererGridRootElementListener,
   type GridRootGlobalListener as RendererGridRootGlobalListener,
   type GridRootInteractionController as RendererGridRootInteractionController,
+  type GridRootScrollController as RendererGridRootScrollController,
   type GridRootInteractionSystem as RendererGridRootInteractionSystem,
   type GridRootSurfaceElementController as RendererGridRootSurfaceElementController,
   type GridRootWindowDragController as RendererGridRootWindowDragController,
@@ -32,6 +33,7 @@ export type GridRootGlobalListener = RendererGridRootGlobalListener<
   GridRootKeyboardEvent,
   GridRootWindowPointerEvent
 >;
+export type GridRootScrollController = RendererGridRootScrollController;
 export type GridRootInteractionSystem = RendererGridRootInteractionSystem<
   GridRootMouseEvent,
   GridRootWindowMouseEvent,

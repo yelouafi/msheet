@@ -3,7 +3,11 @@ import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./grid-constants";
 import type { FreezePaneMetrics } from "../freeze-pane-layout";
 import { gridRenderController } from "../grid-render-controller";
 import type { GridLayoutMetrics, GridWindow, LayoutOverscan } from "../spreadsheet-ui-layout";
-import type { GridRenderTransaction } from "../spreadsheet-ui-renderer";
+import {
+  createGridRootScrollController,
+  type GridRenderTransaction,
+  type GridRootScrollController,
+} from "../spreadsheet-ui-renderer";
 import type { GridViewportState } from "./grid-viewport-state";
 
 export const DEFAULT_GRID_OVERSCAN: LayoutOverscan = {
@@ -31,7 +35,7 @@ export function useGridWindow({
   viewport: GridViewportState;
   renderTransaction: GridRenderTransaction;
   visibleWindow: GridWindow;
-  handleScroll: () => void;
+  scrollController: GridRootScrollController;
   measureViewport: () => void;
 } {
   const [viewport, setViewport] = useState<GridViewportState>({
@@ -117,15 +121,19 @@ export function useGridWindow({
     [cols, renderTransaction, rows],
   );
 
-  const handleScroll = useCallback(() => {
-    measureViewport();
-  }, [measureViewport]);
+  const scrollController = useMemo(
+    () =>
+      createGridRootScrollController({
+        onViewportScroll: measureViewport,
+      }),
+    [measureViewport],
+  );
 
   return {
     viewport: resolvedViewport,
     renderTransaction,
     visibleWindow,
-    handleScroll,
+    scrollController,
     measureViewport,
   };
 }

@@ -19,6 +19,7 @@ import {
 } from "./grid-dom-bridge";
 import type {
   GridRootInteractionController,
+  GridRootScrollController,
   GridRootInteractionSystem,
   GridRootSurfaceController,
 } from "./use-grid-root-interaction-system";
@@ -28,7 +29,7 @@ interface UseGridRootControllerOptions {
   gridRef: RefObject<HTMLDivElement | null>;
   interactionSystem?: GridRootInteractionSystem;
   keyboardClipboardHandlers: GridRootKeyboardClipboardHandlers;
-  onScroll: () => void;
+  scrollController: GridRootScrollController;
 }
 
 interface GridRootInteractionContext {
@@ -40,7 +41,7 @@ export function useGridRootController({
   gridRef,
   interactionSystem,
   keyboardClipboardHandlers,
-  onScroll,
+  scrollController,
 }: UseGridRootControllerOptions) {
   useEffect(() => {
     syncGridRootFocus({
@@ -76,14 +77,14 @@ export function useGridRootController({
       getGridRootElementProps({
         gridRef,
         keyboardClipboardHandlers,
-        onScroll,
         rootElementListeners,
+        scrollController,
       }),
     [
       gridRef,
       keyboardClipboardHandlers,
-      onScroll,
       rootElementListeners,
+      scrollController,
     ],
   );
   const currentSurfaceCursor =

@@ -94,7 +94,7 @@ export function useGridController() {
     viewport,
     renderTransaction,
     visibleWindow,
-    handleScroll: handleGridScroll,
+    scrollController,
     measureViewport,
   } = useGridWindow({
     freeze,
@@ -220,7 +220,7 @@ export function useGridController() {
     gridRef,
     interactionSystem: gridRootInteractionSystem,
     keyboardClipboardHandlers: gridKeyboardClipboardHandlers,
-    onScroll: handleGridScroll,
+    scrollController,
   });
 
   return {

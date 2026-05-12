@@ -3,6 +3,7 @@ import {
   createGridRootElementListeners,
   createGridRootGlobalListeners,
   createGridRootInteractionController,
+  createGridRootScrollController,
   createGridRootInteractionSystem,
   createGridRootSurfaceElementController,
   getGridRootWindowDragControllers,
@@ -121,6 +122,17 @@ describe("grid root interaction controller", () => {
         tableResize,
       }),
     ).toEqual([resize, tableResize, autofill]);
+  });
+
+  it("creates a root scroll controller for viewport scroll updates", () => {
+    const onViewportScroll = vi.fn();
+    const controller = createGridRootScrollController({
+      onViewportScroll,
+    });
+
+    controller.onScroll();
+
+    expect(onViewportScroll).toHaveBeenCalledTimes(1);
   });
 
   it("describes root element listeners in renderer-owned prop order", () => {

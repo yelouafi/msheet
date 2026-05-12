@@ -68,6 +68,22 @@ export interface GridRootWindowDragController<
   onWindowMouseUp?: GridRootEventHandler<TWindowMouseEvent>;
 }
 
+export interface GridRootScrollController {
+  onScroll: () => void;
+}
+
+export interface GridRootScrollControllerInput {
+  onViewportScroll: () => void;
+}
+
+export function createGridRootScrollController({
+  onViewportScroll,
+}: GridRootScrollControllerInput): GridRootScrollController {
+  return {
+    onScroll: onViewportScroll,
+  };
+}
+
 export type GridRootWindowDragControllerLane =
   | "resize"
   | "tableResize"
