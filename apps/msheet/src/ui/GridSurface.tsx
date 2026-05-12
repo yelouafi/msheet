@@ -1,8 +1,4 @@
-import {
-  memo,
-  useEffect,
-  useRef,
-} from "react";
+import { memo } from "react";
 import { CellEditor } from "./CellEditor";
 import { FilterHeaderOverlay } from "./FilterHeaderOverlay";
 import { GridContextMenuLayer } from "./GridContextMenuLayer";
@@ -13,7 +9,7 @@ import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
 import type { CellDisplayResolver } from "./spreadsheet-ui-session";
 import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
-import type { GridSurfaceController } from "./use-grid-surface-controller";
+import type { GridRootSurfaceController } from "./use-grid-root-controller";
 
 interface GridSurfaceProps {
   cols: number;
@@ -25,7 +21,7 @@ interface GridSurfaceProps {
   renderTransaction: GridRenderTransaction;
   resolveMeasuredDisplay: CellDisplayResolver;
   rows: number;
-  surfaceController: GridSurfaceController;
+  surfaceController: GridRootSurfaceController;
   visibleWindow: GridWindow;
   onCloseContextMenu: () => void;
 }
@@ -44,36 +40,6 @@ export const GridSurface = memo(function GridSurface({
   visibleWindow,
   onCloseContextMenu,
 }: GridSurfaceProps) {
-  const surfaceControllerRef = useRef(surfaceController);
-  surfaceControllerRef.current = surfaceController;
-
-  useEffect(() => {
-    const handleWindowPointerMove = (event: PointerEvent) => {
-      surfaceControllerRef.current.onWindowPointerMove(event);
-    };
-    const handleWindowPointerUp = (event: PointerEvent) => {
-      surfaceControllerRef.current.onWindowPointerUp(event);
-    };
-    const handleWindowPointerCancel = (event: PointerEvent) => {
-      surfaceControllerRef.current.onWindowPointerCancel(event);
-    };
-    const handleWindowBlur = () => {
-      surfaceControllerRef.current.onWindowBlur();
-    };
-
-    document.addEventListener("pointermove", handleWindowPointerMove);
-    document.addEventListener("pointerup", handleWindowPointerUp);
-    document.addEventListener("pointercancel", handleWindowPointerCancel);
-    window.addEventListener("blur", handleWindowBlur);
-
-    return () => {
-      document.removeEventListener("pointermove", handleWindowPointerMove);
-      document.removeEventListener("pointerup", handleWindowPointerUp);
-      document.removeEventListener("pointercancel", handleWindowPointerCancel);
-      window.removeEventListener("blur", handleWindowBlur);
-    };
-  }, []);
-
   return (
     <div
       data-testid="grid-surface"

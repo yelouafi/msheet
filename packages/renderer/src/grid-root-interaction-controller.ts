@@ -11,6 +11,38 @@ export interface GridRootHeaderController<TMouseEvent, TWindowMouseEvent> {
   onWindowMouseUp: () => void;
 }
 
+export interface GridRootSurfaceController<
+  TPointerEvent,
+  TMouseEvent,
+  TWindowPointerEvent,
+> {
+  onContextMenu: GridRootEventHandler<TMouseEvent>;
+  onDoubleClick: GridRootEventHandler<TMouseEvent>;
+  onPointerDown: GridRootEventHandler<TPointerEvent>;
+  onPointerLeave: () => void;
+  onPointerMove: GridRootEventHandler<TPointerEvent>;
+  onWindowBlur: () => void;
+  onWindowPointerCancel: GridRootEventHandler<TWindowPointerEvent>;
+  onWindowPointerMove: GridRootEventHandler<TWindowPointerEvent>;
+  onWindowPointerUp: GridRootEventHandler<TWindowPointerEvent>;
+  surfaceCursor: string | null;
+}
+
+export interface GridRootSurfaceInteractionController<
+  TPointerEvent,
+  TMouseEvent,
+  TWindowPointerEvent,
+> {
+  onContextMenu: GridRootEventHandler<TMouseEvent>;
+  onDoubleClick: GridRootEventHandler<TMouseEvent>;
+  onPointerDown: GridRootEventHandler<TPointerEvent>;
+  onPointerLeave: GridRootEventHandler<TPointerEvent>;
+  onPointerMove: GridRootEventHandler<TPointerEvent>;
+  onWindowPointerCancel: GridRootEventHandler<TWindowPointerEvent>;
+  onWindowPointerMove: GridRootEventHandler<TWindowPointerEvent>;
+  onWindowPointerUp: GridRootEventHandler<TWindowPointerEvent>;
+}
+
 export interface GridRootWindowDragController<
   TWindowMouseEvent,
   TKeyboardEvent,
@@ -25,9 +57,19 @@ export interface GridRootInteractionControllerInput<
   TMouseEvent,
   TWindowMouseEvent,
   TKeyboardEvent,
+  TPointerEvent = TMouseEvent,
+  TSurfaceMouseEvent = TMouseEvent,
+  TWindowPointerEvent = TPointerEvent,
 > {
   getHeaderController: () =>
     | GridRootHeaderController<TMouseEvent, TWindowMouseEvent>
+    | null;
+  getSurfaceController?: () =>
+    | GridRootSurfaceController<
+      TPointerEvent,
+      TSurfaceMouseEvent,
+      TWindowPointerEvent
+    >
     | null;
   getWindowDragControllers: () => readonly GridRootWindowDragController<
     TWindowMouseEvent,
@@ -39,6 +81,9 @@ export interface GridRootInteractionController<
   TMouseEvent,
   TWindowMouseEvent,
   TKeyboardEvent,
+  TPointerEvent = TMouseEvent,
+  TSurfaceMouseEvent = TMouseEvent,
+  TWindowPointerEvent = TPointerEvent,
 > {
   onContextMenu: GridRootEventHandler<TMouseEvent>;
   onDoubleClick: GridRootEventHandler<TMouseEvent>;
@@ -49,20 +94,41 @@ export interface GridRootInteractionController<
   onWindowKeyDown: GridRootEventHandler<TKeyboardEvent>;
   onWindowMouseMove: GridRootEventHandler<TWindowMouseEvent>;
   onWindowMouseUp: GridRootEventHandler<TWindowMouseEvent>;
+  surface: GridRootSurfaceInteractionController<
+    TPointerEvent,
+    TSurfaceMouseEvent,
+    TWindowPointerEvent
+  >;
 }
 
 export function createGridRootInteractionController<
   TMouseEvent,
   TWindowMouseEvent,
   TKeyboardEvent,
+  TPointerEvent = TMouseEvent,
+  TSurfaceMouseEvent = TMouseEvent,
+  TWindowPointerEvent = TPointerEvent,
 >({
   getHeaderController,
+  getSurfaceController,
   getWindowDragControllers,
 }: GridRootInteractionControllerInput<
   TMouseEvent,
   TWindowMouseEvent,
-  TKeyboardEvent
->): GridRootInteractionController<TMouseEvent, TWindowMouseEvent, TKeyboardEvent> {
+  TKeyboardEvent,
+  TPointerEvent,
+  TSurfaceMouseEvent,
+  TWindowPointerEvent
+>): GridRootInteractionController<
+  TMouseEvent,
+  TWindowMouseEvent,
+  TKeyboardEvent,
+  TPointerEvent,
+  TSurfaceMouseEvent,
+  TWindowPointerEvent
+> {
+  const getSurface = getSurfaceController ?? (() => null);
+
   return {
     onContextMenu: (event) => {
       getHeaderController()?.onContextMenu(event);
@@ -84,6 +150,7 @@ export function createGridRootInteractionController<
       for (const controller of getWindowDragControllers()) {
         controller.onWindowBlur?.();
       }
+      getSurface()?.onWindowBlur();
     },
     onWindowKeyDown: (event) => {
       for (const controller of getWindowDragControllers()) {
@@ -101,6 +168,32 @@ export function createGridRootInteractionController<
       for (const controller of getWindowDragControllers()) {
         controller.onWindowMouseUp?.(event);
       }
+    },
+    surface: {
+      onContextMenu: (event) => {
+        getSurface()?.onContextMenu(event);
+      },
+      onDoubleClick: (event) => {
+        getSurface()?.onDoubleClick(event);
+      },
+      onPointerDown: (event) => {
+        getSurface()?.onPointerDown(event);
+      },
+      onPointerLeave: () => {
+        getSurface()?.onPointerLeave();
+      },
+      onPointerMove: (event) => {
+        getSurface()?.onPointerMove(event);
+      },
+      onWindowPointerCancel: (event) => {
+        getSurface()?.onWindowPointerCancel(event);
+      },
+      onWindowPointerMove: (event) => {
+        getSurface()?.onWindowPointerMove(event);
+      },
+      onWindowPointerUp: (event) => {
+        getSurface()?.onWindowPointerUp(event);
+      },
     },
   };
 }

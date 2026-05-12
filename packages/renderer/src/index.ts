@@ -150,6 +150,8 @@ export {
   type GridRootHeaderController,
   type GridRootInteractionController,
   type GridRootInteractionControllerInput,
+  type GridRootSurfaceController,
+  type GridRootSurfaceInteractionController,
   type GridRootWindowDragController,
 } from "./grid-root-interaction-controller";
 export {

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createGridRootInteractionController,
   type GridRootHeaderController,
+  type GridRootSurfaceController,
   type GridRootWindowDragController,
 } from "../grid-root-interaction-controller";
 
@@ -15,6 +16,18 @@ interface WindowMouseEventModel {
 
 interface KeyboardEventModel {
   key: string;
+}
+
+interface PointerEventModel {
+  kind: "pointer";
+}
+
+interface SurfaceMouseEventModel {
+  kind: "surface-mouse";
+}
+
+interface WindowPointerEventModel {
+  kind: "window-pointer";
 }
 
 function createHeaderController(): GridRootHeaderController<
@@ -33,6 +46,25 @@ function createHeaderController(): GridRootHeaderController<
   };
 }
 
+function createSurfaceController(): GridRootSurfaceController<
+  PointerEventModel,
+  SurfaceMouseEventModel,
+  WindowPointerEventModel
+> {
+  return {
+    onContextMenu: vi.fn(),
+    onDoubleClick: vi.fn(),
+    onPointerDown: vi.fn(),
+    onPointerLeave: vi.fn(),
+    onPointerMove: vi.fn(),
+    onWindowBlur: vi.fn(),
+    onWindowPointerCancel: vi.fn(),
+    onWindowPointerMove: vi.fn(),
+    onWindowPointerUp: vi.fn(),
+    surfaceCursor: "crosshair",
+  };
+}
+
 function createDragController(): GridRootWindowDragController<
   WindowMouseEventModel,
   KeyboardEventModel
@@ -48,6 +80,7 @@ function createDragController(): GridRootWindowDragController<
 describe("grid root interaction controller", () => {
   it("delegates root and window events to header and drag controllers", () => {
     const header = createHeaderController();
+    const surface = createSurfaceController();
     const dragA = createDragController();
     const dragB = createDragController();
     const windowDispatchOrder: string[] = [];
@@ -72,12 +105,17 @@ describe("grid root interaction controller", () => {
     header.onWindowBlur = vi.fn(() => windowDispatchOrder.push("header:blur"));
     dragA.onWindowBlur = vi.fn(() => windowDispatchOrder.push("drag-a:blur"));
     dragB.onWindowBlur = vi.fn(() => windowDispatchOrder.push("drag-b:blur"));
+    surface.onWindowBlur = vi.fn(() => windowDispatchOrder.push("surface:blur"));
     const controller = createGridRootInteractionController<
       MouseEventModel,
       WindowMouseEventModel,
-      KeyboardEventModel
+      KeyboardEventModel,
+      PointerEventModel,
+      SurfaceMouseEventModel,
+      WindowPointerEventModel
     >({
       getHeaderController: () => header,
+      getSurfaceController: () => surface,
       getWindowDragControllers: () => [dragA, dragB],
     });
     const mouseEvent: MouseEventModel = { kind: "mouse" };
@@ -111,6 +149,7 @@ describe("grid root interaction controller", () => {
     expect(dragB.onWindowKeyDown).toHaveBeenCalledWith(keyboardEvent);
     expect(dragA.onWindowBlur).toHaveBeenCalledTimes(1);
     expect(dragB.onWindowBlur).toHaveBeenCalledTimes(1);
+    expect(surface.onWindowBlur).toHaveBeenCalledTimes(1);
     expect(windowDispatchOrder).toEqual([
       "header:mousemove",
       "drag-a:mousemove",
@@ -121,7 +160,49 @@ describe("grid root interaction controller", () => {
       "header:blur",
       "drag-a:blur",
       "drag-b:blur",
+      "surface:blur",
     ]);
+  });
+
+  it("delegates surface events and window pointer events to the surface controller", () => {
+    const surface = createSurfaceController();
+    const controller = createGridRootInteractionController<
+      MouseEventModel,
+      WindowMouseEventModel,
+      KeyboardEventModel,
+      PointerEventModel,
+      SurfaceMouseEventModel,
+      WindowPointerEventModel
+    >({
+      getHeaderController: () => null,
+      getSurfaceController: () => surface,
+      getWindowDragControllers: () => [],
+    });
+    const pointerEvent: PointerEventModel = { kind: "pointer" };
+    const surfaceMouseEvent: SurfaceMouseEventModel = { kind: "surface-mouse" };
+    const windowPointerEvent: WindowPointerEventModel = {
+      kind: "window-pointer",
+    };
+
+    controller.surface.onPointerDown(pointerEvent);
+    controller.surface.onPointerMove(pointerEvent);
+    controller.surface.onPointerLeave(pointerEvent);
+    controller.surface.onDoubleClick(surfaceMouseEvent);
+    controller.surface.onContextMenu(surfaceMouseEvent);
+    controller.surface.onWindowPointerMove(windowPointerEvent);
+    controller.surface.onWindowPointerUp(windowPointerEvent);
+    controller.surface.onWindowPointerCancel(windowPointerEvent);
+
+    expect(surface.onPointerDown).toHaveBeenCalledWith(pointerEvent);
+    expect(surface.onPointerMove).toHaveBeenCalledWith(pointerEvent);
+    expect(surface.onPointerLeave).toHaveBeenCalledTimes(1);
+    expect(surface.onDoubleClick).toHaveBeenCalledWith(surfaceMouseEvent);
+    expect(surface.onContextMenu).toHaveBeenCalledWith(surfaceMouseEvent);
+    expect(surface.onWindowPointerMove).toHaveBeenCalledWith(windowPointerEvent);
+    expect(surface.onWindowPointerUp).toHaveBeenCalledWith(windowPointerEvent);
+    expect(surface.onWindowPointerCancel).toHaveBeenCalledWith(
+      windowPointerEvent,
+    );
   });
 
   it("allows missing header and partial drag controllers", () => {
@@ -151,6 +232,7 @@ describe("grid root interaction controller", () => {
     controller.onWindowMouseUp(windowMouseEvent);
     controller.onWindowKeyDown({ key: "Escape" });
     controller.onWindowBlur();
+    controller.surface.onPointerDown(mouseEvent);
 
     expect(dragController.onWindowMouseMove).toHaveBeenCalledWith(
       windowMouseEvent,

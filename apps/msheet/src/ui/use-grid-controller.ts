@@ -208,11 +208,12 @@ export function useGridController() {
     onOpenContextMenu: openContextMenu,
     resizeController: headerResizeController,
   });
-  const rootProps = useGridRootController({
+  const gridRootController = useGridRootController({
     editingCell,
     gridRef,
     headerController: gridInteractionControllers.header,
     keyboardClipboardHandlers: gridKeyboardClipboardHandlers,
+    surfaceController: gridInteractionControllers.surface,
     windowDragControllers: [
       resizeDragController,
       tableResizeDrag,
@@ -222,7 +223,7 @@ export function useGridController() {
   });
 
   return {
-    rootProps,
+    rootProps: gridRootController.rootProps,
     viewportCanvasProps: {
       frameModel,
       fontVersion,
@@ -242,7 +243,7 @@ export function useGridController() {
       renderTransaction,
       resolveMeasuredDisplay,
       rows,
-      surfaceController: gridInteractionControllers.surface,
+      surfaceController: gridRootController.surfaceController,
       visibleWindow,
       onCloseContextMenu: closeContextMenu,
     },
