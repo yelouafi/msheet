@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  createGridRootElementListeners,
   createGridRootGlobalListeners,
   createGridRootInteractionController,
   createGridRootInteractionSystem,
@@ -119,6 +120,33 @@ describe("grid root interaction controller", () => {
         tableResize,
       }),
     ).toEqual([resize, tableResize, autofill]);
+  });
+
+  it("describes root element listeners in renderer-owned prop order", () => {
+    const controller = createGridRootInteractionController<
+      MouseEventModel,
+      WindowMouseEventModel,
+      KeyboardEventModel,
+      PointerEventModel,
+      SurfaceMouseEventModel,
+      WindowPointerEventModel
+    >({
+      getInteractionSystem: () => null,
+    });
+    const listeners = createGridRootElementListeners(controller);
+
+    expect(listeners.map(({ type }) => type)).toEqual([
+      "mousedown",
+      "mousemove",
+      "mouseleave",
+      "dblclick",
+      "contextmenu",
+    ]);
+    expect(listeners[0]?.handler).toBe(controller.onMouseDown);
+    expect(listeners[1]?.handler).toBe(controller.onMouseMove);
+    expect(listeners[2]?.handler).toBe(controller.onMouseLeave);
+    expect(listeners[3]?.handler).toBe(controller.onDoubleClick);
+    expect(listeners[4]?.handler).toBe(controller.onContextMenu);
   });
 
   it("describes root global listeners in renderer-owned attachment order", () => {

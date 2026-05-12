@@ -3,15 +3,18 @@ import {
   useMemo,
   useRef,
   type ClipboardEvent as ReactClipboardEvent,
+  type HTMLAttributes,
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
 } from "react";
 import {
+  createGridRootElementListeners,
   createGridRootGlobalListeners,
   createGridRootInteractionController,
 } from "./spreadsheet-ui-renderer";
 import type { CellCoord } from "./spreadsheet-ui-session";
 import type {
+  GridRootElementListener,
   GridRootGlobalListener,
   GridRootInteractionController,
   GridRootInteractionSystem,
@@ -35,6 +38,43 @@ interface UseGridRootControllerOptions {
 
 interface GridRootInteractionContext {
   interactionSystem?: GridRootInteractionSystem;
+}
+
+type GridRootElementListenerProps = Pick<
+  HTMLAttributes<HTMLDivElement>,
+  | "onContextMenu"
+  | "onDoubleClick"
+  | "onMouseDown"
+  | "onMouseLeave"
+  | "onMouseMove"
+>;
+
+function getGridRootElementListenerProps(
+  listeners: readonly GridRootElementListener[],
+): GridRootElementListenerProps {
+  const props: Partial<GridRootElementListenerProps> = {};
+
+  for (const listener of listeners) {
+    switch (listener.type) {
+      case "contextmenu":
+        props.onContextMenu = listener.handler;
+        break;
+      case "dblclick":
+        props.onDoubleClick = listener.handler;
+        break;
+      case "mousedown":
+        props.onMouseDown = listener.handler;
+        break;
+      case "mouseleave":
+        props.onMouseLeave = listener.handler;
+        break;
+      case "mousemove":
+        props.onMouseMove = listener.handler;
+        break;
+    }
+  }
+
+  return props as GridRootElementListenerProps;
 }
 
 function getGridRootGlobalListenerTarget(
@@ -87,6 +127,14 @@ export function useGridRootController({
     () => createGridRootGlobalListeners(rootInteractionController),
     [rootInteractionController],
   );
+  const rootElementListeners = useMemo(
+    () => createGridRootElementListeners(rootInteractionController),
+    [rootInteractionController],
+  );
+  const rootElementListenerProps = useMemo(
+    () => getGridRootElementListenerProps(rootElementListeners),
+    [rootElementListeners],
+  );
   const currentSurfaceCursor =
     interactionSystem?.surface.surfaceCursor ?? null;
   const rootSurfaceController = useMemo<GridRootSurfaceController>(
@@ -130,11 +178,7 @@ export function useGridRootController({
       onCopy: keyboardClipboardHandlers.onCopy,
       onCut: keyboardClipboardHandlers.onCut,
       onPaste: keyboardClipboardHandlers.onPaste,
-      onMouseDown: rootInteractionController.onMouseDown,
-      onMouseMove: rootInteractionController.onMouseMove,
-      onMouseLeave: rootInteractionController.onMouseLeave,
-      onDoubleClick: rootInteractionController.onDoubleClick,
-      onContextMenu: rootInteractionController.onContextMenu,
+      ...rootElementListenerProps,
       onScroll,
     },
     surfaceController: rootSurfaceController,

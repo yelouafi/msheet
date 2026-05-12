@@ -245,6 +245,52 @@ export interface GridRootInteractionController<
   >;
 }
 
+export type GridRootElementListener<TMouseEvent> = {
+  handler: GridRootEventHandler<TMouseEvent>;
+  type: "contextmenu" | "dblclick" | "mousedown" | "mouseleave" | "mousemove";
+};
+
+export function createGridRootElementListeners<
+  TMouseEvent,
+  TWindowMouseEvent,
+  TKeyboardEvent,
+  TPointerEvent = TMouseEvent,
+  TSurfaceMouseEvent = TMouseEvent,
+  TWindowPointerEvent = TPointerEvent,
+>(
+  controller: GridRootInteractionController<
+    TMouseEvent,
+    TWindowMouseEvent,
+    TKeyboardEvent,
+    TPointerEvent,
+    TSurfaceMouseEvent,
+    TWindowPointerEvent
+  >,
+): readonly GridRootElementListener<TMouseEvent>[] {
+  return [
+    {
+      handler: controller.onMouseDown,
+      type: "mousedown",
+    },
+    {
+      handler: controller.onMouseMove,
+      type: "mousemove",
+    },
+    {
+      handler: controller.onMouseLeave,
+      type: "mouseleave",
+    },
+    {
+      handler: controller.onDoubleClick,
+      type: "dblclick",
+    },
+    {
+      handler: controller.onContextMenu,
+      type: "contextmenu",
+    },
+  ];
+}
+
 export type GridRootGlobalListener<
   TWindowMouseEvent,
   TKeyboardEvent,
