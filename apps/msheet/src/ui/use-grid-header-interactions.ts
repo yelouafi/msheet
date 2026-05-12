@@ -23,8 +23,12 @@ import { useGridHeaderContextMenuStoreBridge } from "./use-grid-header-context-m
 import { useGridHeaderDragStoreBridge } from "./use-grid-header-drag-store-bridge";
 import { useGridHeaderSelectionStoreBridge } from "./use-grid-header-selection-store-bridge";
 
-type ColumnResizeStartHandler = (col: number, startClientX: number, startWidth: number) => void;
-type RowResizeStartHandler = (row: number, startClientY: number, startHeight: number) => void;
+export interface GridHeaderResizeController {
+  onColumnResizeAutoFit: (col: number) => void;
+  onColumnResizeStart: (col: number, startClientX: number, startWidth: number) => void;
+  onRowResizeAutoFit: (row: number) => void;
+  onRowResizeStart: (row: number, startClientY: number, startHeight: number) => void;
+}
 
 interface UseGridHeaderInteractionsOptions {
   gridRef: RefObject<HTMLDivElement | null>;
@@ -32,10 +36,7 @@ interface UseGridHeaderInteractionsOptions {
   rows: number;
   cols: number;
   onOpenContextMenu: (state: GridContextMenuState) => void;
-  onColumnResizeStart: ColumnResizeStartHandler;
-  onColumnResizeAutoFit: (col: number) => void;
-  onRowResizeStart: RowResizeStartHandler;
-  onRowResizeAutoFit: (row: number) => void;
+  resizeController: GridHeaderResizeController;
 }
 
 export interface GridHeaderController {
@@ -52,10 +53,7 @@ export function useGridHeaderInteractions({
   rows,
   cols,
   onOpenContextMenu,
-  onColumnResizeStart,
-  onColumnResizeAutoFit,
-  onRowResizeStart,
-  onRowResizeAutoFit,
+  resizeController,
 }: UseGridHeaderInteractionsOptions): GridHeaderController {
   const headerDragSession = useMemo<GridDragLifecycleSession<
     GridHeaderSelectionDragModel,
@@ -186,11 +184,11 @@ export function useGridHeaderInteractions({
         return;
       case "resize-column":
         clearHeaderDrag();
-        onColumnResizeStart(intent.col, event.clientX, intent.startWidth);
+        resizeController.onColumnResizeStart(intent.col, event.clientX, intent.startWidth);
         return;
       case "resize-row":
         clearHeaderDrag();
-        onRowResizeStart(intent.row, event.clientY, intent.startHeight);
+        resizeController.onRowResizeStart(intent.row, event.clientY, intent.startHeight);
         return;
       case "select-column":
         onColumnHeaderSelect(intent.col, intent.shift, intent.additive);
@@ -203,9 +201,8 @@ export function useGridHeaderInteractions({
     clearHeaderDrag,
     interactionResolver,
     onColumnHeaderSelect,
-    onColumnResizeStart,
     onRowHeaderSelect,
-    onRowResizeStart,
+    resizeController,
     selectAllHeaders,
   ]);
 
@@ -221,12 +218,12 @@ export function useGridHeaderInteractions({
     event.stopPropagation();
 
     if (intent.kind === "autofit-column") {
-      onColumnResizeAutoFit(intent.col);
+      resizeController.onColumnResizeAutoFit(intent.col);
       return;
     }
 
-    onRowResizeAutoFit(intent.row);
-  }, [interactionResolver, onColumnResizeAutoFit, onRowResizeAutoFit]);
+    resizeController.onRowResizeAutoFit(intent.row);
+  }, [interactionResolver, resizeController]);
 
   const onRootContextMenu = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
     const intent = resolveGridSurfaceHeaderContextMenuIntent({

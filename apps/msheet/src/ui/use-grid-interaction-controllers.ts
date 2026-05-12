@@ -3,6 +3,7 @@ import type { GridContextMenuState } from "./grid-context-menu-types";
 import {
   useGridHeaderInteractions,
   type GridHeaderController,
+  type GridHeaderResizeController,
 } from "./use-grid-header-interactions";
 import {
   useGridSurfaceController,
@@ -10,18 +11,12 @@ import {
   type GridSurfaceInteractionInput,
 } from "./use-grid-surface-controller";
 
-type ColumnResizeStartHandler = (col: number, startClientX: number, startWidth: number) => void;
-type RowResizeStartHandler = (row: number, startClientY: number, startHeight: number) => void;
-
 interface UseGridInteractionControllersOptions {
   gridRef: RefObject<HTMLDivElement | null>;
   surfaceInteraction: GridSurfaceInteractionInput;
   onCloseContextMenu: () => void;
   onOpenContextMenu: (state: GridContextMenuState) => void;
-  onColumnResizeStart: ColumnResizeStartHandler;
-  onColumnResizeAutoFit: (col: number) => void;
-  onRowResizeStart: RowResizeStartHandler;
-  onRowResizeAutoFit: (row: number) => void;
+  resizeController: GridHeaderResizeController;
 }
 
 export interface GridInteractionControllers {
@@ -34,10 +29,7 @@ export function useGridInteractionControllers({
   surfaceInteraction,
   onCloseContextMenu,
   onOpenContextMenu,
-  onColumnResizeStart,
-  onColumnResizeAutoFit,
-  onRowResizeStart,
-  onRowResizeAutoFit,
+  resizeController,
 }: UseGridInteractionControllersOptions): GridInteractionControllers {
   const {
     cols,
@@ -50,10 +42,7 @@ export function useGridInteractionControllers({
     rows,
     cols,
     onOpenContextMenu,
-    onColumnResizeStart,
-    onColumnResizeAutoFit,
-    onRowResizeStart,
-    onRowResizeAutoFit,
+    resizeController,
   });
   const surface = useGridSurfaceController({
     gridRef,

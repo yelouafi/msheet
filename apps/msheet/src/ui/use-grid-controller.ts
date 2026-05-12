@@ -6,6 +6,7 @@ import { useGridAutofillDrag } from "./use-grid-autofill-drag";
 import { useGridContextMenuController } from "./use-grid-context-menu-controller";
 import { useGridInteractionControllers } from "./use-grid-interaction-controllers";
 import { useGridKeyboardClipboardHandlers } from "./use-grid-keyboard-clipboard-handlers";
+import type { GridHeaderResizeController } from "./use-grid-header-interactions";
 import { useGridResize } from "./use-grid-resize";
 import { useGridRootController } from "./use-grid-root-controller";
 import { useTableResizeDrag } from "./use-table-resize-drag";
@@ -183,15 +184,26 @@ export function useGridController() {
       startTableResizeDrag,
     ],
   );
+  const headerResizeController = useMemo<GridHeaderResizeController>(
+    () => ({
+      onColumnResizeStart: handleColumnResizeStart,
+      onColumnResizeAutoFit: handleColumnResizeAutoFit,
+      onRowResizeStart: handleRowResizeStart,
+      onRowResizeAutoFit: handleRowResizeAutoFit,
+    }),
+    [
+      handleColumnResizeStart,
+      handleColumnResizeAutoFit,
+      handleRowResizeStart,
+      handleRowResizeAutoFit,
+    ],
+  );
   const gridInteractionControllers = useGridInteractionControllers({
     gridRef,
     surfaceInteraction,
     onCloseContextMenu: closeContextMenu,
     onOpenContextMenu: openContextMenu,
-    onColumnResizeStart: handleColumnResizeStart,
-    onColumnResizeAutoFit: handleColumnResizeAutoFit,
-    onRowResizeStart: handleRowResizeStart,
-    onRowResizeAutoFit: handleRowResizeAutoFit,
+    resizeController: headerResizeController,
   });
   const rootProps = useGridRootController({
     editingCell,
