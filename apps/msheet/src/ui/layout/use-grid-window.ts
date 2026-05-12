@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useState, type RefObject } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./grid-constants";
 import type { FreezePaneMetrics } from "../freeze-pane-layout";
 import { createGridViewportMeasurementController } from "../grid-dom-bridge";
@@ -8,6 +8,7 @@ import {
   createGridRootScrollController,
   createGridViewportState,
   type GridRootScrollController,
+  type GridRootWheelScrollController,
   type GridWindowModel,
   type GridViewportState,
 } from "../spreadsheet-ui-renderer";
@@ -34,6 +35,7 @@ interface UseGridWindowOptions {
 export interface GridWindowController {
   model: GridWindowModel;
   scrollController: GridRootScrollController;
+  wheelScrollController: GridRootWheelScrollController;
 }
 
 export function useGridWindowController({
@@ -47,6 +49,8 @@ export function useGridWindowController({
   const [viewport, setViewport] = useState<GridViewportState>(
     createGridViewportState,
   );
+  const viewportRef = useRef(viewport);
+  viewportRef.current = viewport;
   const scrollContentSize = useMemo(
     () => gridRenderController.createRootScrollContentSize({
       chrome: GRID_WINDOW_CHROME,
@@ -70,6 +74,19 @@ export function useGridWindowController({
         updateViewportState: setViewport,
       }),
     [scrollContentSize],
+  );
+  const wheelScrollController = useMemo(
+    () =>
+      gridRenderController.createRootWheelScrollController({
+        getScrollModel: () =>
+          gridRenderController.createRootScrollModel({
+            contentSize: scrollContentSize,
+            viewportSize: viewportRef.current,
+          }),
+      }),
+    [
+      scrollContentSize,
+    ],
   );
   const viewportMeasurementController = useMemo(
     () => createGridViewportMeasurementController({ gridRef }),
@@ -129,5 +146,6 @@ export function useGridWindowController({
   return {
     model: windowModel,
     scrollController,
+    wheelScrollController,
   };
 }

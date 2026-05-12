@@ -10,6 +10,7 @@ import {
   createGridRootInteractionController,
   createGridRootSurfaceElementController,
   type GridRootElementHostModel,
+  type GridRootWheelScrollController,
 } from "./spreadsheet-ui-renderer";
 import type { CellCoord } from "./spreadsheet-ui-session";
 import {
@@ -32,6 +33,7 @@ interface UseGridRootControllerOptions {
   interactionSystem?: GridRootInteractionSystem;
   keyboardClipboardHandlers: GridRootKeyboardClipboardHandlers;
   scrollController: GridRootScrollController;
+  wheelScrollController: GridRootWheelScrollController;
 }
 
 interface GridRootInteractionContext {
@@ -45,6 +47,7 @@ export function useGridRootController({
   interactionSystem,
   keyboardClipboardHandlers,
   scrollController,
+  wheelScrollController,
 }: UseGridRootControllerOptions) {
   useEffect(() => {
     syncGridRootFocus({
@@ -83,6 +86,7 @@ export function useGridRootController({
         keyboardClipboardHandlers,
         rootElementListeners,
         scrollController,
+        wheelScrollController,
       }),
     [
       gridRef,
@@ -90,6 +94,7 @@ export function useGridRootController({
       keyboardClipboardHandlers,
       rootElementListeners,
       scrollController,
+      wheelScrollController,
     ],
   );
   const currentSurfaceCursor =

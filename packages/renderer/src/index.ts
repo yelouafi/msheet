@@ -197,6 +197,16 @@ export {
   type GridRootScrollModelInput,
 } from "./grid-root-scroll-model";
 export {
+  createGridRootWheelScrollController,
+  getGridRootWheelScrollDelta,
+  type GridRootWheelDeltaMode,
+  type GridRootWheelScrollController,
+  type GridRootWheelScrollControllerInput,
+  type GridRootWheelScrollControllerResolveInput,
+  type GridRootWheelScrollDeltaInput,
+  type GridRootWheelScrollIntent,
+} from "./grid-root-wheel-scroll-controller";
+export {
   createGridRootElementListeners,
   createGridRootGlobalListeners,
   createGridRootInteractionController,

@@ -239,6 +239,7 @@ export function useGridController() {
     interactionSystem: gridRootInteractionSystem,
     keyboardClipboardHandlers: gridKeyboardClipboardHandlers,
     scrollController: gridWindowController.scrollController,
+    wheelScrollController: gridWindowController.wheelScrollController,
   });
 
   return {

@@ -192,6 +192,7 @@ describe("grid render controller", () => {
     expect(typeof controller.createRootScrollContentSize).toBe("function");
     expect(typeof controller.createRootScrollModel).toBe("function");
     expect(typeof controller.createRootViewportController).toBe("function");
+    expect(typeof controller.createRootWheelScrollController).toBe("function");
     expect(controller.createFrameModel({
       borderState,
       cellModel: {

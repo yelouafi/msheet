@@ -5,9 +5,12 @@ import type {
   KeyboardEvent as ReactKeyboardEvent,
   RefObject,
   UIEvent as ReactUIEvent,
+  WheelEvent as ReactWheelEvent,
 } from "react";
 import {
   createGridRootScrollElementController,
+  type GridRootWheelDeltaMode,
+  type GridRootWheelScrollController,
   type GridRootElementHostModel,
   type GridSurfaceElementHostModel,
   type GridViewportSizeSnapshot,
@@ -43,6 +46,7 @@ export type GridRootElementProps = GridRootElementListenerProps
     | "onKeyDown"
     | "onPaste"
     | "onScroll"
+    | "onWheel"
   >
   & {
     "data-testid": string;
@@ -57,6 +61,7 @@ export interface GridRootElementPropsInput {
   keyboardClipboardHandlers: GridRootKeyboardClipboardHandlers;
   rootElementListeners: readonly GridRootElementListener[];
   scrollController: GridRootScrollController;
+  wheelScrollController: GridRootWheelScrollController;
 }
 
 export interface GridRootFocusInput {
@@ -130,12 +135,17 @@ export function getGridRootElementProps({
   keyboardClipboardHandlers,
   rootElementListeners,
   scrollController,
+  wheelScrollController,
 }: GridRootElementPropsInput): GridRootElementProps {
   const rootScrollController = createGridRootScrollElementController<
     ReactUIEvent<HTMLDivElement>
   >({
     getScrollHost: (event) => event.currentTarget,
     scrollController,
+  });
+  const rootWheelController = createGridRootWheelElementController({
+    scrollController,
+    wheelScrollController,
   });
 
   return {
@@ -149,7 +159,58 @@ export function getGridRootElementProps({
     onPaste: keyboardClipboardHandlers.onPaste,
     ...getGridRootElementListenerProps(rootElementListeners),
     onScroll: rootScrollController.onScroll,
+    onWheel: rootWheelController.onWheel,
   };
+}
+
+interface GridRootWheelElementControllerInput {
+  scrollController: GridRootScrollController;
+  wheelScrollController: GridRootWheelScrollController;
+}
+
+function createGridRootWheelElementController({
+  scrollController,
+  wheelScrollController,
+}: GridRootWheelElementControllerInput) {
+  return {
+    onWheel: (event: ReactWheelEvent<HTMLDivElement>) => {
+      const currentScroll = {
+        scrollLeft: event.currentTarget.scrollLeft,
+        scrollTop: event.currentTarget.scrollTop,
+      };
+      const nextScroll = wheelScrollController.resolveWheelScroll({
+        currentScroll,
+        wheel: {
+          deltaMode: getGridRootWheelDeltaMode(event.deltaMode),
+          deltaX: event.deltaX,
+          deltaY: event.deltaY,
+          shiftKey: event.shiftKey,
+        },
+      });
+      if (
+        nextScroll.scrollLeft === currentScroll.scrollLeft &&
+        nextScroll.scrollTop === currentScroll.scrollTop
+      ) {
+        return;
+      }
+
+      event.preventDefault();
+      event.currentTarget.scrollLeft = nextScroll.scrollLeft;
+      event.currentTarget.scrollTop = nextScroll.scrollTop;
+      scrollController.onScroll(nextScroll);
+    },
+  };
+}
+
+function getGridRootWheelDeltaMode(deltaMode: number): GridRootWheelDeltaMode {
+  switch (deltaMode) {
+    case 1:
+      return "line";
+    case 2:
+      return "page";
+    default:
+      return "pixel";
+  }
 }
 
 export function createGridViewportMeasurementController({
