@@ -5,9 +5,9 @@ import {
   createGridSurfaceSheetPointResolver,
   type GridCellPointResolver,
   type GridInteractionFrameModel,
-  type GridRenderTransaction,
   type GridSheetPointResolver,
   type GridSurfaceInteractionResolver,
+  type GridWindowModel,
 } from "./spreadsheet-ui-renderer";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 
@@ -18,21 +18,23 @@ export type {
 } from "./spreadsheet-ui-renderer";
 
 interface UseGridSheetPointResolverOptions {
+  gridWindow: GridWindowModel;
   gridRef: RefObject<HTMLDivElement | null>;
-  renderTransaction: GridRenderTransaction;
 }
 
 interface UseGridCellPointResolverOptions {
+  gridWindow: GridWindowModel;
   gridRef: RefObject<HTMLDivElement | null>;
   layout: GridLayoutMetrics;
-  renderTransaction: GridRenderTransaction;
 }
 
 export function useGridCellPointResolver({
+  gridWindow,
   gridRef,
   layout,
-  renderTransaction,
 }: UseGridCellPointResolverOptions): GridCellPointResolver {
+  const { renderTransaction } = gridWindow;
+
   return useMemo(
     () => createGridSurfaceCellPointResolver({
       getGrid: () => gridRef.current,
@@ -44,9 +46,11 @@ export function useGridCellPointResolver({
 }
 
 export function useGridSheetPointResolver({
+  gridWindow,
   gridRef,
-  renderTransaction,
 }: UseGridSheetPointResolverOptions): GridSheetPointResolver {
+  const { renderTransaction } = gridWindow;
+
   return useMemo(
     () => createGridSurfaceSheetPointResolver({
       getGrid: () => gridRef.current,

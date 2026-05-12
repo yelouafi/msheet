@@ -116,8 +116,8 @@ export function useGridController() {
   } = frameSource;
   const selection = overlays.fillModel.selection;
   const getSheetPointFromPoint = useGridSheetPointResolver({
+    gridWindow,
     gridRef,
-    renderTransaction: gridWindow.renderTransaction,
   });
 
   const tableResizeDrag = useTableResizeDrag({
@@ -130,9 +130,9 @@ export function useGridController() {
     startTableResizeDrag,
   } = tableResizeDrag;
   const getCellFromPoint = useGridCellPointResolver({
+    gridWindow,
     gridRef,
     layout,
-    renderTransaction: gridWindow.renderTransaction,
   });
 
   const autofillDrag = useGridAutofillDrag({
