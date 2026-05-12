@@ -22,6 +22,7 @@ import {
   createGridRootScrollModel,
 } from "./grid-root-scroll-model";
 import { createGridRootScrollIntoViewController } from "./grid-root-scroll-into-view-controller";
+import { createGridRootVirtualScrollController } from "./grid-root-virtual-scroll-controller";
 import { createGridRootViewportController } from "./grid-root-viewport-controller";
 import { createGridRootWheelScrollController } from "./grid-root-wheel-scroll-controller";
 import { createGridWindowModel } from "./grid-window-model";
@@ -70,6 +71,7 @@ export interface GridRenderController {
   createRootScrollContentSize: typeof createGridRootScrollContentSize;
   createRootScrollIntoViewController: typeof createGridRootScrollIntoViewController;
   createRootScrollModel: typeof createGridRootScrollModel;
+  createRootVirtualScrollController: typeof createGridRootVirtualScrollController;
   createRootViewportController: typeof createGridRootViewportController;
   createRootWheelScrollController: typeof createGridRootWheelScrollController;
   createViewportCanvasSurfaceController: typeof createGridViewportCanvasSurfaceController;
@@ -109,6 +111,7 @@ export function createGridRenderController(): GridRenderController {
     createRootScrollContentSize: createGridRootScrollContentSize,
     createRootScrollIntoViewController: createGridRootScrollIntoViewController,
     createRootScrollModel: createGridRootScrollModel,
+    createRootVirtualScrollController: createGridRootVirtualScrollController,
     createRootViewportController: createGridRootViewportController,
     createRootWheelScrollController: createGridRootWheelScrollController,
     createViewportCanvasSurfaceController: createGridViewportCanvasSurfaceController,

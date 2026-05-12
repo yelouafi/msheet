@@ -105,7 +105,7 @@ export function useGridController() {
     gridRef,
     layout,
     scrollController: gridWindowController.scrollController,
-    scrollIntoViewController: gridWindowController.scrollIntoViewController,
+    virtualScrollController: gridWindowController.virtualScrollController,
   });
 
   const frameSource = useGridFrameSource();
@@ -239,7 +239,7 @@ export function useGridController() {
     interactionSystem: gridRootInteractionSystem,
     keyboardClipboardHandlers: gridKeyboardClipboardHandlers,
     scrollController: gridWindowController.scrollController,
-    wheelScrollController: gridWindowController.wheelScrollController,
+    virtualScrollController: gridWindowController.virtualScrollController,
   });
 
   return {

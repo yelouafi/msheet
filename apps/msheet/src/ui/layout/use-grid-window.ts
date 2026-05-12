@@ -8,8 +8,8 @@ import {
   createGridRootScrollController,
   createGridViewportState,
   type GridRootScrollController,
-  type GridRootScrollIntoViewController,
-  type GridRootWheelScrollController,
+  type GridRootScrollSnapshot,
+  type GridRootVirtualScrollController,
   type GridViewportSizeSnapshot,
   type GridWindowModel,
   type GridViewportState,
@@ -37,8 +37,7 @@ interface UseGridWindowOptions {
 export interface GridWindowController {
   model: GridWindowModel;
   scrollController: GridRootScrollController;
-  scrollIntoViewController: GridRootScrollIntoViewController;
-  wheelScrollController: GridRootWheelScrollController;
+  virtualScrollController: GridRootVirtualScrollController;
 }
 
 export function useGridWindowController({
@@ -74,6 +73,13 @@ export function useGridWindowController({
       }),
     [scrollContentSize],
   );
+  const getCurrentVirtualScroll = useCallback(
+    () => ({
+      scrollLeft: viewportRef.current.scrollLeft,
+      scrollTop: viewportRef.current.scrollTop,
+    }),
+    [],
+  );
   const rootViewportController = useMemo(
     () =>
       gridRenderController.createRootViewportController({
@@ -82,25 +88,18 @@ export function useGridWindowController({
       }),
     [getRootScrollModel],
   );
-  const wheelScrollController = useMemo(
+  const virtualScrollController = useMemo(
     () =>
-      gridRenderController.createRootWheelScrollController({
-        getScrollModel: getRootScrollModel,
-      }),
-    [
-      getRootScrollModel,
-    ],
-  );
-  const scrollIntoViewController = useMemo(
-    () =>
-      gridRenderController.createRootScrollIntoViewController({
+      gridRenderController.createRootVirtualScrollController({
         chrome: GRID_WINDOW_CHROME,
         freeze,
+        getCurrentScroll: getCurrentVirtualScroll,
         getScrollModel: getRootScrollModel,
       }),
     [
       freeze.height,
       freeze.width,
+      getCurrentVirtualScroll,
       getRootScrollModel,
     ],
   );
@@ -151,18 +150,28 @@ export function useGridWindowController({
     ],
   );
 
+  const applyVirtualScroll = useCallback(
+    (scroll: GridRootScrollSnapshot) => {
+      viewportRef.current = {
+        ...viewportRef.current,
+        scrollLeft: scroll.scrollLeft,
+        scrollTop: scroll.scrollTop,
+      };
+      rootViewportController.applyScroll(scroll);
+    },
+    [rootViewportController],
+  );
   const scrollController = useMemo(
     () =>
       createGridRootScrollController({
-        onViewportScroll: rootViewportController.applyScroll,
+        onViewportScroll: applyVirtualScroll,
       }),
-    [rootViewportController],
+    [applyVirtualScroll],
   );
 
   return {
     model: windowModel,
     scrollController,
-    scrollIntoViewController,
-    wheelScrollController,
+    virtualScrollController,
   };
 }

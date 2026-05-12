@@ -2,7 +2,7 @@ import { useLayoutEffect, type RefObject } from "react";
 import { applyGridRootScrollElementCommand } from "./grid-dom-bridge";
 import type { CellCoord } from "./spreadsheet-ui-session";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
-import type { GridRootScrollIntoViewController } from "./spreadsheet-ui-renderer";
+import type { GridRootVirtualScrollController } from "./spreadsheet-ui-renderer";
 import type { GridRootScrollController } from "./use-grid-root-interaction-system";
 
 interface UseGridScrollActiveCellIntoViewOptions {
@@ -11,7 +11,7 @@ interface UseGridScrollActiveCellIntoViewOptions {
   gridRef: RefObject<HTMLDivElement | null>;
   layout: GridLayoutMetrics;
   scrollController: GridRootScrollController;
-  scrollIntoViewController: GridRootScrollIntoViewController;
+  virtualScrollController: GridRootVirtualScrollController;
 }
 
 export function useGridScrollActiveCellIntoView({
@@ -20,7 +20,7 @@ export function useGridScrollActiveCellIntoView({
   gridRef,
   layout,
   scrollController,
-  scrollIntoViewController,
+  virtualScrollController,
 }: UseGridScrollActiveCellIntoViewOptions): void {
   useLayoutEffect(() => {
     const grid = gridRef.current;
@@ -40,11 +40,7 @@ export function useGridScrollActiveCellIntoView({
     }
 
     const rect = grid.getBoundingClientRect();
-    const command = scrollIntoViewController.resolveScrollIntoViewCommand({
-      currentScroll: {
-        scrollLeft: grid.scrollLeft,
-        scrollTop: grid.scrollTop,
-      },
+    const command = virtualScrollController.resolveScrollIntoViewCommand({
       targetRect: {
         height: bottom - top,
         left,
@@ -69,6 +65,6 @@ export function useGridScrollActiveCellIntoView({
     gridRef,
     layout,
     scrollController,
-    scrollIntoViewController,
+    virtualScrollController,
   ]);
 }

@@ -8,11 +8,10 @@ import type {
   WheelEvent as ReactWheelEvent,
 } from "react";
 import {
-  createGridRootScrollElementController,
   isGridRootApplyScrollCommand,
   type GridRootScrollCommand,
+  type GridRootVirtualScrollController,
   type GridRootWheelDeltaMode,
-  type GridRootWheelScrollController,
   type GridRootElementHostModel,
   type GridSurfaceElementHostModel,
   type GridViewportSizeSnapshot,
@@ -63,7 +62,7 @@ export interface GridRootElementPropsInput {
   keyboardClipboardHandlers: GridRootKeyboardClipboardHandlers;
   rootElementListeners: readonly GridRootElementListener[];
   scrollController: GridRootScrollController;
-  wheelScrollController: GridRootWheelScrollController;
+  virtualScrollController: GridRootVirtualScrollController;
 }
 
 export interface GridRootFocusInput {
@@ -137,17 +136,15 @@ export function getGridRootElementProps({
   keyboardClipboardHandlers,
   rootElementListeners,
   scrollController,
-  wheelScrollController,
+  virtualScrollController,
 }: GridRootElementPropsInput): GridRootElementProps {
-  const rootScrollController = createGridRootScrollElementController<
-    ReactUIEvent<HTMLDivElement>
-  >({
-    getScrollHost: (event) => event.currentTarget,
+  const rootScrollController = createGridRootScrollSyncElementController({
     scrollController,
+    virtualScrollController,
   });
   const rootWheelController = createGridRootWheelElementController({
     scrollController,
-    wheelScrollController,
+    virtualScrollController,
   });
 
   return {
@@ -167,12 +164,12 @@ export function getGridRootElementProps({
 
 interface GridRootWheelElementControllerInput {
   scrollController: GridRootScrollController;
-  wheelScrollController: GridRootWheelScrollController;
+  virtualScrollController: GridRootVirtualScrollController;
 }
 
 function createGridRootWheelElementController({
   scrollController,
-  wheelScrollController,
+  virtualScrollController,
 }: GridRootWheelElementControllerInput) {
   const rootScrollCommandController =
     createGridRootScrollCommandElementController({
@@ -181,25 +178,51 @@ function createGridRootWheelElementController({
 
   return {
     onWheel: (event: ReactWheelEvent<HTMLDivElement>) => {
-      const currentScroll = {
-        scrollLeft: event.currentTarget.scrollLeft,
-        scrollTop: event.currentTarget.scrollTop,
-      };
       const wheel = {
         deltaMode: getGridRootWheelDeltaMode(event.deltaMode),
         deltaX: event.deltaX,
         deltaY: event.deltaY,
         shiftKey: event.shiftKey,
       };
-      const command = wheelScrollController.resolveWheelScrollCommand({
-        currentScroll,
+      const command = virtualScrollController.resolveWheelScrollCommand({
         wheel,
       });
+      event.preventDefault();
       if (!isGridRootApplyScrollCommand(command)) {
         return;
       }
 
-      event.preventDefault();
+      rootScrollCommandController.applyScrollCommand(
+        event.currentTarget,
+        command,
+      );
+    },
+  };
+}
+
+interface GridRootScrollSyncElementControllerInput {
+  scrollController: GridRootScrollController;
+  virtualScrollController: GridRootVirtualScrollController;
+}
+
+function createGridRootScrollSyncElementController({
+  scrollController,
+  virtualScrollController,
+}: GridRootScrollSyncElementControllerInput) {
+  const rootScrollCommandController =
+    createGridRootScrollCommandElementController({
+      scrollController,
+    });
+
+  return {
+    onScroll: (event: ReactUIEvent<HTMLDivElement>) => {
+      const command = virtualScrollController.resolveHostScrollCommand({
+        scroll: {
+          scrollLeft: event.currentTarget.scrollLeft,
+          scrollTop: event.currentTarget.scrollTop,
+        },
+      });
+
       rootScrollCommandController.applyScrollCommand(
         event.currentTarget,
         command,

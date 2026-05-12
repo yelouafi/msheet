@@ -214,6 +214,15 @@ export {
   type ResolveGridRootScrollIntoViewInput,
 } from "./grid-root-scroll-into-view-controller";
 export {
+  createGridRootVirtualScrollController,
+  type GridRootVirtualScrollController,
+  type GridRootVirtualScrollControllerInput,
+  type GridRootVirtualScrollHostScrollInput,
+  type GridRootVirtualScrollIntoViewInput,
+  type GridRootVirtualScrollToInput,
+  type GridRootVirtualScrollWheelInput,
+} from "./grid-root-virtual-scroll-controller";
+export {
   createGridRootWheelScrollController,
   getGridRootWheelScrollDelta,
   type GridRootWheelDeltaMode,
