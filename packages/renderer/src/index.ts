@@ -167,6 +167,16 @@ export {
   type GridSurfaceTableSelectionPointerEvent,
 } from "./grid-surface-table-selection-controller";
 export {
+  createGridSurfaceCellPointerController,
+  type GridSurfaceCellPointerActions,
+  type GridSurfaceCellPointerCaptureTarget,
+  type GridSurfaceCellPointerController,
+  type GridSurfaceCellPointerControllerInput,
+  type GridSurfaceCellPointerDragStart,
+  type GridSurfaceCellPointerEvent,
+  type GridSurfaceCellPointerWindowEvent,
+} from "./grid-surface-cell-pointer-controller";
+export {
   resolveGridSurfaceCursor,
   type GridSurfaceCursorInput,
 } from "./grid-surface-cursor";

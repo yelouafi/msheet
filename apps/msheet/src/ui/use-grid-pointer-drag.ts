@@ -1,5 +1,4 @@
 import {
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -8,12 +7,9 @@ import {
 } from "react";
 import type { CellCoord } from "./spreadsheet-ui-session";
 import {
-  createGridDragLifecycleSession,
-  gridInteractionController,
-  type GridCellPointerDragModel,
-  type GridCellPointerDragStopIntent,
-  type GridCellPointerDragUpdateIntent,
-  type GridDragLifecycleSession,
+  createGridSurfaceCellPointerController,
+  type GridSurfaceCellPointerActions,
+  type GridSurfaceCellPointerController,
 } from "./spreadsheet-ui-renderer";
 import {
   useGridPointerStoreBridge,
@@ -30,6 +26,13 @@ interface UseGridPointerDragOptions {
   gridRef: RefObject<HTMLDivElement | null>;
   getCellFromPoint: GetCellFromPoint;
   onCloseContextMenu: () => void;
+}
+
+interface GridPointerDragControllerContext {
+  getCellFromPoint: GetCellFromPoint;
+  gridRef: RefObject<HTMLDivElement | null>;
+  onCloseContextMenu: () => void;
+  pointerStore: ReturnType<typeof useGridPointerStoreBridge>;
 }
 
 function restoreEditorFocus(
@@ -50,16 +53,6 @@ function restoreEditorFocus(
   });
 }
 
-function releasePointerCapture(target: HTMLDivElement, pointerId: number): void {
-  if (
-    typeof target.hasPointerCapture === "function" &&
-    target.hasPointerCapture(pointerId) &&
-    typeof target.releasePointerCapture === "function"
-  ) {
-    target.releasePointerCapture(pointerId);
-  }
-}
-
 export function useGridPointerDrag({
   gridRef,
   getCellFromPoint,
@@ -67,142 +60,66 @@ export function useGridPointerDrag({
 }: UseGridPointerDragOptions): {
   onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void;
 } {
-  const dragCaptureTarget = useRef<HTMLDivElement | null>(null);
-  const dragSession = useMemo<GridDragLifecycleSession<
-    GridCellPointerDragModel,
-    CellCoord,
-    null,
-    GridCellPointerDragStopIntent
-  >>(
-    () => createGridDragLifecycleSession(),
-    [],
-  );
-  const activePointerId = useRef<number | null>(null);
   const pointerStore = useGridPointerStoreBridge();
-
-  const applyPointerDragUpdateIntent = useCallback((
-    intent: GridCellPointerDragUpdateIntent | null,
-  ) => {
-    if (!intent) return;
-    pointerStore.pointerMoveToCell(intent.coord);
-  }, [pointerStore]);
-
-  const applyPointerDragStopIntent = useCallback((
-    intent: GridCellPointerDragStopIntent | null,
-  ) => {
-    if (intent?.finalTarget) {
-      pointerStore.pointerMoveToCell(intent.finalTarget);
-    }
-    pointerStore.pointerUp();
-  }, [pointerStore]);
-
-  const updatePointerDrag = useCallback((clientX: number, clientY: number, clampToGrid: boolean) => {
-    const coord = getCellFromPoint(clientX, clientY, clampToGrid);
-    const snapshot = dragSession.update(coord);
-    applyPointerDragUpdateIntent(snapshot?.model?.intent ?? null);
-  }, [applyPointerDragUpdateIntent, dragSession, getCellFromPoint]);
-
-  const stopPointerDrag = useCallback((clientX?: number, clientY?: number) => {
-    const coord = clientX !== undefined && clientY !== undefined
-      ? getCellFromPoint(clientX, clientY, true)
-      : null;
-    const result = dragSession.stop({
-      commit: true,
-      target: coord,
-    });
-    if (!result) return;
-
-    applyPointerDragStopIntent(result.intent);
-  }, [applyPointerDragStopIntent, dragSession, getCellFromPoint]);
-
-  const onPointerDown = useCallback(
-    (event: ReactPointerEvent<HTMLDivElement>) => {
-      if (!event.isPrimary) return;
-      if (event.pointerType === "mouse" && event.button !== 0) return;
-      onCloseContextMenu();
-
-      const coord = getCellFromPoint(event.clientX, event.clientY);
-      if (!coord) return;
-
-      event.preventDefault();
-      activePointerId.current = event.pointerId;
-      dragCaptureTarget.current = event.currentTarget;
-      if (typeof event.currentTarget.setPointerCapture === "function") {
-        event.currentTarget.setPointerCapture(event.pointerId);
-      }
-
-      const activeEditor = document.activeElement;
-      const controller = gridInteractionController.createCellPointerDrag({
-        startCell: coord,
-      });
-      const dragStart = pointerStore.beginPointerDrag(
-        coord,
-        event.shiftKey,
-        event.metaKey || event.ctrlKey,
-      );
-      dragSession.start(controller);
-
-      if (dragStart.shouldRestoreEditorFocus) {
-        event.stopPropagation();
-        restoreEditorFocus(activeEditor, dragStart.editorSelectionRange);
-      } else {
-        gridRef.current?.focus();
-      }
-
-    },
-    [dragSession, getCellFromPoint, gridRef, onCloseContextMenu, pointerStore],
+  const controllerContextRef = useRef<GridPointerDragControllerContext>({
+    getCellFromPoint,
+    gridRef,
+    onCloseContextMenu,
+    pointerStore,
+  });
+  controllerContextRef.current = {
+    getCellFromPoint,
+    gridRef,
+    onCloseContextMenu,
+    pointerStore,
+  };
+  const pointerController = useMemo<GridSurfaceCellPointerController<
+    ReactPointerEvent<HTMLDivElement>,
+    PointerEvent
+  >>(
+    () => createGridSurfaceCellPointerController({
+      getActions: () => createGridPointerDragActions(controllerContextRef.current),
+      getCellFromPoint: () => controllerContextRef.current.getCellFromPoint,
+    }),
+    [],
   );
 
   useEffect(() => {
-    const handleWindowPointerMove = (event: PointerEvent) => {
-      if (activePointerId.current !== event.pointerId) return;
-      updatePointerDrag(event.clientX, event.clientY, true);
-    };
-
-    const clearPointerDrag = (event?: PointerEvent) => {
-      if (event && activePointerId.current !== event.pointerId) return;
-
-      if (event) {
-        stopPointerDrag(event.clientX, event.clientY);
-      } else {
-        stopPointerDrag();
-      }
-
-      const captureTarget = dragCaptureTarget.current;
-      if (captureTarget && activePointerId.current !== null) {
-        releasePointerCapture(captureTarget, activePointerId.current);
-      }
-
-      activePointerId.current = null;
-      dragCaptureTarget.current = null;
-    };
-
-    const handleWindowPointerUp = (event: PointerEvent) => {
-      clearPointerDrag(event);
-    };
-
-    const handleWindowPointerCancel = (event: PointerEvent) => {
-      clearPointerDrag(event);
-    };
-
-    const handleWindowBlur = () => {
-      clearPointerDrag();
-    };
-
-    document.addEventListener("pointermove", handleWindowPointerMove);
-    document.addEventListener("pointerup", handleWindowPointerUp);
-    document.addEventListener("pointercancel", handleWindowPointerCancel);
-    window.addEventListener("blur", handleWindowBlur);
+    document.addEventListener("pointermove", pointerController.onWindowPointerMove);
+    document.addEventListener("pointerup", pointerController.onWindowPointerUp);
+    document.addEventListener("pointercancel", pointerController.onWindowPointerCancel);
+    window.addEventListener("blur", pointerController.onWindowBlur);
 
     return () => {
-      document.removeEventListener("pointermove", handleWindowPointerMove);
-      document.removeEventListener("pointerup", handleWindowPointerUp);
-      document.removeEventListener("pointercancel", handleWindowPointerCancel);
-      window.removeEventListener("blur", handleWindowBlur);
+      document.removeEventListener("pointermove", pointerController.onWindowPointerMove);
+      document.removeEventListener("pointerup", pointerController.onWindowPointerUp);
+      document.removeEventListener("pointercancel", pointerController.onWindowPointerCancel);
+      window.removeEventListener("blur", pointerController.onWindowBlur);
     };
-  }, [stopPointerDrag, updatePointerDrag]);
+  }, [pointerController]);
 
   return {
-    onPointerDown,
+    onPointerDown: pointerController.onPointerDown,
+  };
+}
+
+function createGridPointerDragActions({
+  gridRef,
+  onCloseContextMenu,
+  pointerStore,
+}: GridPointerDragControllerContext): GridSurfaceCellPointerActions<
+  Element | null,
+  GridPointerEditorSelectionRange
+> {
+  return {
+    beginPointerDrag: pointerStore.beginPointerDrag,
+    closeContextMenu: onCloseContextMenu,
+    focusGrid: () => {
+      gridRef.current?.focus();
+    },
+    getEditorRestoreTarget: () => document.activeElement,
+    pointerMoveToCell: pointerStore.pointerMoveToCell,
+    pointerUp: pointerStore.pointerUp,
+    restoreEditorFocus,
   };
 }
