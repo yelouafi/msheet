@@ -6,9 +6,9 @@ import { TableTotalRowOverlay } from "./TableTotalRowOverlay";
 import type { GridContextMenuState } from "./grid-context-menu-types";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import { getGridSurfaceElementProps } from "./grid-dom-bridge";
-import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
+import type { GridWindowModel } from "./spreadsheet-ui-renderer";
 import type { CellDisplayResolver } from "./spreadsheet-ui-session";
-import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
+import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type { GridRootSurfaceController } from "./use-grid-root-interaction-system";
 
 interface GridSurfaceProps {
@@ -17,12 +17,11 @@ interface GridSurfaceProps {
   hiddenColumnsKey: string;
   hiddenRowsKey: string;
   freeze: FreezePaneMetrics;
+  gridWindow: GridWindowModel;
   layout: GridLayoutMetrics;
-  renderTransaction: GridRenderTransaction;
   resolveMeasuredDisplay: CellDisplayResolver;
   rows: number;
   surfaceController: GridRootSurfaceController;
-  visibleWindow: GridWindow;
   onCloseContextMenu: () => void;
 }
 
@@ -32,12 +31,11 @@ export const GridSurface = memo(function GridSurface({
   hiddenColumnsKey,
   hiddenRowsKey,
   freeze,
+  gridWindow,
   layout,
-  renderTransaction,
   resolveMeasuredDisplay,
   rows,
   surfaceController,
-  visibleWindow,
   onCloseContextMenu,
 }: GridSurfaceProps) {
   const surfaceElementProps = getGridSurfaceElementProps({
@@ -49,16 +47,18 @@ export const GridSurface = memo(function GridSurface({
   return (
     <div {...surfaceElementProps}>
       <FilterHeaderOverlay
+        gridWindow={gridWindow}
         layout={layout}
-        renderTransaction={renderTransaction}
-        visibleWindow={visibleWindow}
         resolveDisplayText={(cell) => resolveMeasuredDisplay(cell).text}
       />
       <TableTotalRowOverlay
         layout={layout}
-        renderTransaction={renderTransaction}
+        renderTransaction={gridWindow.renderTransaction}
       />
-      <CellEditor layout={layout} renderTransaction={renderTransaction} />
+      <CellEditor
+        layout={layout}
+        renderTransaction={gridWindow.renderTransaction}
+      />
       <GridContextMenuLayer
         cols={cols}
         contextMenu={contextMenu}

@@ -150,13 +150,12 @@ export function useGridController() {
     cells,
     fillPreview,
     freeze,
+    gridWindow,
     headers,
     layout,
     overlays,
-    renderTransaction: gridWindow.renderTransaction,
     tables,
     tableResizePreview,
-    visibleWindow: gridWindow.visibleWindow,
   });
   const interactionResolver = useGridInteractionResolver({
     getSheetPointFromPoint,
@@ -236,11 +235,10 @@ export function useGridController() {
       hiddenRowsKey: activeSheetHiddenRowsKey,
       layout,
       freeze,
-      renderTransaction: gridWindow.renderTransaction,
+      gridWindow,
       resolveMeasuredDisplay,
       rows,
       surfaceController: gridRootController.surfaceController,
-      visibleWindow: gridWindow.visibleWindow,
       onCloseContextMenu: closeContextMenu,
     },
     resizeOverlayProps: {

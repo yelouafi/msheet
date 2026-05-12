@@ -7,14 +7,11 @@ import type {
   GridFrameTableSource,
 } from "./grid-frame-source";
 import { createGridFrameSnapshotSectionsFromAppSections } from "./grid-frame-snapshot-sections-adapter";
-import type {
-  GridLayoutMetrics,
-  GridWindow,
-} from "./spreadsheet-ui-layout";
+import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type {
   GridFrameFillPreview,
   GridFrameModels,
-  GridRenderTransaction,
+  GridWindowModel,
   TableResizePreview,
 } from "./spreadsheet-ui-renderer";
 
@@ -22,26 +19,24 @@ export interface GridFrameModelsAdapterInput {
   cells: GridFrameCellsSource;
   fillPreview: GridFrameFillPreview | null;
   freeze: FreezePaneMetrics;
+  gridWindow: GridWindowModel;
   headers: GridFrameHeaderSource;
   layout: GridLayoutMetrics;
   overlays: GridFrameOverlaySource;
-  renderTransaction: GridRenderTransaction;
   tables: GridFrameTableSource;
   tableResizePreview: TableResizePreview | null;
-  visibleWindow: GridWindow;
 }
 
 export function createGridFrameModelsFromSections({
   cells,
   fillPreview,
   freeze,
+  gridWindow,
   headers,
   layout,
   overlays,
-  renderTransaction,
   tables,
   tableResizePreview,
-  visibleWindow,
 }: GridFrameModelsAdapterInput): GridFrameModels {
   const frameSnapshotSections = createGridFrameSnapshotSectionsFromAppSections({
     cells,
@@ -56,8 +51,8 @@ export function createGridFrameModelsFromSections({
     fillPreview,
     freeze,
     layout,
-    renderTransaction,
+    renderTransaction: gridWindow.renderTransaction,
     tableResizePreview,
-    visibleWindow,
+    visibleWindow: gridWindow.visibleWindow,
   });
 }

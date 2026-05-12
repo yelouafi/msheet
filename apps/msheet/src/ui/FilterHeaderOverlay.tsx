@@ -1,8 +1,8 @@
 import { memo, useCallback, useEffect, useMemo } from "react";
-import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
+import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import { FilterHeaderMenu } from "./FilterHeaderMenu";
 import type { FilterCellDisplayResolver } from "./spreadsheet-ui-session";
-import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
+import type { GridWindowModel } from "./spreadsheet-ui-renderer";
 import { useUiStrings } from "./ui-i18n";
 import { useFilterHeaderOverlayModel } from "./use-filter-header-overlay-model";
 import { FilterHeaderOverlayButtons } from "./filter-header-overlay-buttons";
@@ -13,18 +13,17 @@ import {
 import { useFilterHeaderMenuState } from "./use-filter-header-menu-state";
 
 interface FilterHeaderOverlayProps {
+  gridWindow: GridWindowModel;
   layout: GridLayoutMetrics;
-  renderTransaction: GridRenderTransaction;
-  visibleWindow: GridWindow;
   resolveDisplayText: FilterCellDisplayResolver;
 }
 
 export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
+  gridWindow,
   layout,
-  renderTransaction,
-  visibleWindow,
   resolveDisplayText,
 }: FilterHeaderOverlayProps) {
+  const { renderTransaction, visibleWindow } = gridWindow;
   const { t } = useUiStrings();
   const blanksLabel = t("filterMenu.blanks");
   const {
