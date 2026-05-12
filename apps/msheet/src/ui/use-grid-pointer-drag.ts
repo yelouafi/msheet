@@ -1,5 +1,4 @@
 import {
-  useEffect,
   useMemo,
   useRef,
   type PointerEvent as ReactPointerEvent,
@@ -57,9 +56,10 @@ export function useGridPointerDrag({
   gridRef,
   getCellFromPoint,
   onCloseContextMenu,
-}: UseGridPointerDragOptions): {
-  onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void;
-} {
+}: UseGridPointerDragOptions): GridSurfaceCellPointerController<
+  ReactPointerEvent<HTMLDivElement>,
+  PointerEvent
+> {
   const pointerStore = useGridPointerStoreBridge();
   const controllerContextRef = useRef<GridPointerDragControllerContext>({
     getCellFromPoint,
@@ -84,23 +84,7 @@ export function useGridPointerDrag({
     [],
   );
 
-  useEffect(() => {
-    document.addEventListener("pointermove", pointerController.onWindowPointerMove);
-    document.addEventListener("pointerup", pointerController.onWindowPointerUp);
-    document.addEventListener("pointercancel", pointerController.onWindowPointerCancel);
-    window.addEventListener("blur", pointerController.onWindowBlur);
-
-    return () => {
-      document.removeEventListener("pointermove", pointerController.onWindowPointerMove);
-      document.removeEventListener("pointerup", pointerController.onWindowPointerUp);
-      document.removeEventListener("pointercancel", pointerController.onWindowPointerCancel);
-      window.removeEventListener("blur", pointerController.onWindowBlur);
-    };
-  }, [pointerController]);
-
-  return {
-    onPointerDown: pointerController.onPointerDown,
-  };
+  return pointerController;
 }
 
 function createGridPointerDragActions({

@@ -27,6 +27,13 @@ export interface GridSurfaceCellInteractionHandlers<TPointerEvent> {
   onPointerDown: GridSurfacePointerDownHandler<TPointerEvent>;
 }
 
+export interface GridSurfaceCellWindowInteractionHandlers<TWindowPointerEvent> {
+  onWindowBlur: () => void;
+  onWindowPointerCancel: GridSurfaceEventHandler<TWindowPointerEvent>;
+  onWindowPointerMove: GridSurfaceEventHandler<TWindowPointerEvent>;
+  onWindowPointerUp: GridSurfaceEventHandler<TWindowPointerEvent>;
+}
+
 export interface GridSurfaceTableSelectionInteractionHandlers<TPointerEvent> {
   cursor: string | null;
   onPointerDown: GridSurfacePointerDownHandler<TPointerEvent>;
@@ -34,30 +41,52 @@ export interface GridSurfaceTableSelectionInteractionHandlers<TPointerEvent> {
   onPointerMove: GridSurfacePointerHoverHandler<TPointerEvent>;
 }
 
-export interface GridSurfaceInteractionAdapterInput<TPointerEvent, TMouseEvent> {
+export interface GridSurfaceInteractionAdapterInput<
+  TPointerEvent,
+  TMouseEvent,
+  TWindowPointerEvent = TPointerEvent,
+> {
   body: GridSurfaceBodyInteractionHandlers<TMouseEvent>;
   bodyOverlay: GridSurfaceBodyOverlayInteractionHandlers<TPointerEvent>;
-  cell: GridSurfaceCellInteractionHandlers<TPointerEvent>;
+  cell: GridSurfaceCellInteractionHandlers<TPointerEvent>
+    & GridSurfaceCellWindowInteractionHandlers<TWindowPointerEvent>;
   tableSelection: GridSurfaceTableSelectionInteractionHandlers<TPointerEvent>;
 }
 
-export interface GridSurfaceInteractionAdapter<TPointerEvent, TMouseEvent> {
+export interface GridSurfaceInteractionAdapter<
+  TPointerEvent,
+  TMouseEvent,
+  TWindowPointerEvent = TPointerEvent,
+> {
   onContextMenu: GridSurfaceEventHandler<TMouseEvent>;
   onDoubleClick: GridSurfaceEventHandler<TMouseEvent>;
   onPointerDown: GridSurfaceEventHandler<TPointerEvent>;
   onPointerLeave: GridSurfacePointerLeaveHandler;
   onPointerMove: GridSurfaceEventHandler<TPointerEvent>;
+  onWindowBlur: () => void;
+  onWindowPointerCancel: GridSurfaceEventHandler<TWindowPointerEvent>;
+  onWindowPointerMove: GridSurfaceEventHandler<TWindowPointerEvent>;
+  onWindowPointerUp: GridSurfaceEventHandler<TWindowPointerEvent>;
   surfaceCursor: string | null;
 }
 
-export function createGridSurfaceInteractionAdapter<TPointerEvent, TMouseEvent>({
+export function createGridSurfaceInteractionAdapter<
+  TPointerEvent,
+  TMouseEvent,
+  TWindowPointerEvent = TPointerEvent,
+>({
   body,
   bodyOverlay,
   cell,
   tableSelection,
-}: GridSurfaceInteractionAdapterInput<TPointerEvent, TMouseEvent>): GridSurfaceInteractionAdapter<
+}: GridSurfaceInteractionAdapterInput<
   TPointerEvent,
-  TMouseEvent
+  TMouseEvent,
+  TWindowPointerEvent
+>): GridSurfaceInteractionAdapter<
+  TPointerEvent,
+  TMouseEvent,
+  TWindowPointerEvent
 > {
   const pointerHover = createGridSurfacePointerHoverDispatcher({
     onBodyOverlayPointerLeave: bodyOverlay.onPointerLeave,
@@ -76,6 +105,10 @@ export function createGridSurfaceInteractionAdapter<TPointerEvent, TMouseEvent>(
     }),
     onPointerLeave: pointerHover.onPointerLeave,
     onPointerMove: pointerHover.onPointerMove,
+    onWindowBlur: cell.onWindowBlur,
+    onWindowPointerCancel: cell.onWindowPointerCancel,
+    onWindowPointerMove: cell.onWindowPointerMove,
+    onWindowPointerUp: cell.onWindowPointerUp,
     surfaceCursor: resolveGridSurfaceCursor({
       bodyOverlayCursor: bodyOverlay.cursor,
       tableSelectionCursor: tableSelection.cursor,

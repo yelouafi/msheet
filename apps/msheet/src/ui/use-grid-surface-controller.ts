@@ -24,7 +24,8 @@ type GridSurfacePointerEvent = ReactPointerEvent<HTMLDivElement>;
 type GridSurfaceMouseEvent = ReactMouseEvent<HTMLDivElement>;
 export type GridSurfaceController = RendererGridSurfaceController<
   GridSurfacePointerEvent,
-  GridSurfaceMouseEvent
+  GridSurfaceMouseEvent,
+  PointerEvent
 >;
 
 export interface GridSurfaceInteractionInput {
@@ -68,9 +69,7 @@ export function useGridSurfaceController({
     interactionResolver,
     selection,
   });
-  const {
-    onPointerDown: onCellPointerDown,
-  } = useGridPointerDrag({
+  const cellPointer = useGridPointerDrag({
     gridRef,
     getCellFromPoint,
     onCloseContextMenu,
@@ -102,7 +101,11 @@ export function useGridSurfaceController({
         onPointerMove: bodyOverlay.onBodyOverlayPointerMove,
       },
       cell: {
-        onPointerDown: onCellPointerDown,
+        onPointerDown: cellPointer.onPointerDown,
+        onWindowBlur: cellPointer.onWindowBlur,
+        onWindowPointerCancel: cellPointer.onWindowPointerCancel,
+        onWindowPointerMove: cellPointer.onWindowPointerMove,
+        onWindowPointerUp: cellPointer.onWindowPointerUp,
       },
       tableSelection: {
         cursor: tableSelection.tableSelectionCursor,
@@ -116,7 +119,11 @@ export function useGridSurfaceController({
       bodyOverlay.onBodyOverlayPointerDown,
       bodyOverlay.onBodyOverlayPointerLeave,
       bodyOverlay.onBodyOverlayPointerMove,
-      onCellPointerDown,
+      cellPointer.onPointerDown,
+      cellPointer.onWindowBlur,
+      cellPointer.onWindowPointerCancel,
+      cellPointer.onWindowPointerMove,
+      cellPointer.onWindowPointerUp,
       onContextMenu,
       onDoubleClick,
       tableSelection.onTableSelectionPointerDown,

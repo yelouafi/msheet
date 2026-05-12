@@ -32,6 +32,18 @@ describe("grid surface interaction adapter", () => {
         onPointerDown: () => {
           calls.push("cell-down");
         },
+        onWindowBlur: () => {
+          calls.push("window-blur");
+        },
+        onWindowPointerCancel: () => {
+          calls.push("window-pointer-cancel");
+        },
+        onWindowPointerMove: () => {
+          calls.push("window-pointer-move");
+        },
+        onWindowPointerUp: () => {
+          calls.push("window-pointer-up");
+        },
       },
       tableSelection: {
         cursor: "cell",
@@ -53,6 +65,10 @@ describe("grid surface interaction adapter", () => {
     adapter.onPointerLeave();
     adapter.onContextMenu({});
     adapter.onDoubleClick({});
+    adapter.onWindowPointerMove({});
+    adapter.onWindowPointerUp({});
+    adapter.onWindowPointerCancel({});
+    adapter.onWindowBlur();
 
     expect(adapter.surfaceCursor).toBe("crosshair");
     expect(calls).toEqual([
@@ -65,6 +81,10 @@ describe("grid surface interaction adapter", () => {
       "table-selection-leave",
       "context-menu",
       "double-click",
+      "window-pointer-move",
+      "window-pointer-up",
+      "window-pointer-cancel",
+      "window-blur",
     ]);
   });
 
@@ -88,6 +108,10 @@ describe("grid surface interaction adapter", () => {
         onPointerDown: () => {
           calls.push("cell-down");
         },
+        onWindowBlur: () => {},
+        onWindowPointerCancel: () => {},
+        onWindowPointerMove: () => {},
+        onWindowPointerUp: () => {},
       },
       tableSelection: {
         cursor: "cell",

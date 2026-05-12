@@ -62,6 +62,7 @@ export {
   type GridSurfaceBodyOverlayController,
   type GridSurfaceCellPointerActions,
   type GridSurfaceCellPointerController,
+  type GridSurfaceCellWindowInteractionHandlers,
   type GridSurfaceController,
   type GridSurfaceHeaderMouseDownInput,
   type GridSurfaceInteractionAdapter,

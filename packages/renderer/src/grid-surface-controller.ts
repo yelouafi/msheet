@@ -4,14 +4,24 @@ import {
   type GridSurfaceInteractionAdapterInput,
 } from "./grid-surface-interaction-adapter";
 
-export type GridSurfaceController<TPointerEvent, TMouseEvent> =
-  GridSurfaceInteractionAdapter<TPointerEvent, TMouseEvent>;
+export type GridSurfaceController<
+  TPointerEvent,
+  TMouseEvent,
+  TWindowPointerEvent = TPointerEvent,
+> = GridSurfaceInteractionAdapter<TPointerEvent, TMouseEvent, TWindowPointerEvent>;
 
-export type GridSurfaceControllerInput<TPointerEvent, TMouseEvent> =
-  GridSurfaceInteractionAdapterInput<TPointerEvent, TMouseEvent>;
+export type GridSurfaceControllerInput<
+  TPointerEvent,
+  TMouseEvent,
+  TWindowPointerEvent = TPointerEvent,
+> = GridSurfaceInteractionAdapterInput<TPointerEvent, TMouseEvent, TWindowPointerEvent>;
 
-export function createGridSurfaceController<TPointerEvent, TMouseEvent>(
-  input: GridSurfaceControllerInput<TPointerEvent, TMouseEvent>,
-): GridSurfaceController<TPointerEvent, TMouseEvent> {
+export function createGridSurfaceController<
+  TPointerEvent,
+  TMouseEvent,
+  TWindowPointerEvent = TPointerEvent,
+>(
+  input: GridSurfaceControllerInput<TPointerEvent, TMouseEvent, TWindowPointerEvent>,
+): GridSurfaceController<TPointerEvent, TMouseEvent, TWindowPointerEvent> {
   return createGridSurfaceInteractionAdapter(input);
 }

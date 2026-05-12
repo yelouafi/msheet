@@ -134,6 +134,7 @@ export {
   type GridSurfaceBodyInteractionHandlers,
   type GridSurfaceBodyOverlayInteractionHandlers,
   type GridSurfaceCellInteractionHandlers,
+  type GridSurfaceCellWindowInteractionHandlers,
   type GridSurfaceInteractionAdapter,
   type GridSurfaceInteractionAdapterInput,
   type GridSurfaceTableSelectionInteractionHandlers,
