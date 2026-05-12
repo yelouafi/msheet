@@ -5,7 +5,7 @@ import { GridContextMenuLayer } from "./GridContextMenuLayer";
 import { TableTotalRowOverlay } from "./TableTotalRowOverlay";
 import type { GridContextMenuState } from "./grid-context-menu-types";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
-import { getGridSurfaceElementProps } from "./grid-surface-controller-adapter";
+import { getGridSurfaceElementProps } from "./grid-dom-bridge";
 import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
 import type { CellDisplayResolver } from "./spreadsheet-ui-session";
 import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";

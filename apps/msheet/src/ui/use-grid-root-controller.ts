@@ -15,7 +15,7 @@ import {
   attachGridRootGlobalListeners,
   getGridRootElementProps,
   type GridRootKeyboardClipboardHandlers,
-} from "./grid-root-controller-adapter";
+} from "./grid-dom-bridge";
 import type {
   GridRootInteractionController,
   GridRootInteractionSystem,
