@@ -129,10 +129,14 @@ describe("grid root interaction controller", () => {
     const controller = createGridRootScrollController({
       onViewportScroll,
     });
+    const snapshot = {
+      scrollLeft: 120,
+      scrollTop: 48,
+    };
 
-    controller.onScroll();
+    controller.onScroll(snapshot);
 
-    expect(onViewportScroll).toHaveBeenCalledTimes(1);
+    expect(onViewportScroll).toHaveBeenCalledWith(snapshot);
   });
 
   it("describes root element listeners in renderer-owned prop order", () => {

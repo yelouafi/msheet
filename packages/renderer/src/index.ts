@@ -161,6 +161,7 @@ export {
   type GridRootInteractionControllerInput,
   type GridRootScrollController,
   type GridRootScrollControllerInput,
+  type GridRootScrollSnapshot,
   type GridRootInteractionSystem,
   type GridRootInteractionSystemInput,
   type GridRootSurfaceController,

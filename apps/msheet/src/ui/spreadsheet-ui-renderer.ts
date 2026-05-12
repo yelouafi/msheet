@@ -89,6 +89,7 @@ export {
   type GridRootInteractionController,
   type GridRootInteractionControllers,
   type GridRootScrollController,
+  type GridRootScrollSnapshot,
   type GridRootInteractionSystem,
   type GridRootSurfaceElementController,
   type GridRootSurfaceInteractionController,

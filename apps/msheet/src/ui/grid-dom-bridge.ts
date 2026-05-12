@@ -4,6 +4,7 @@ import type {
   HTMLAttributes,
   KeyboardEvent as ReactKeyboardEvent,
   RefObject,
+  UIEvent as ReactUIEvent,
 } from "react";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
@@ -122,7 +123,16 @@ export function getGridRootElementProps({
     onCut: keyboardClipboardHandlers.onCut,
     onPaste: keyboardClipboardHandlers.onPaste,
     ...getGridRootElementListenerProps(rootElementListeners),
-    onScroll: scrollController.onScroll,
+    onScroll: (event) => {
+      scrollController.onScroll(getGridRootScrollSnapshot(event));
+    },
+  };
+}
+
+function getGridRootScrollSnapshot(event: ReactUIEvent<HTMLDivElement>) {
+  return {
+    scrollLeft: event.currentTarget.scrollLeft,
+    scrollTop: event.currentTarget.scrollTop,
   };
 }
 

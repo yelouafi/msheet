@@ -7,6 +7,7 @@ import {
   createGridRootScrollController,
   type GridRenderTransaction,
   type GridRootScrollController,
+  type GridRootScrollSnapshot,
 } from "../spreadsheet-ui-renderer";
 import type { GridViewportState } from "./grid-viewport-state";
 
@@ -67,6 +68,19 @@ export function useGridWindow({
     );
   }, [gridRef]);
 
+  const updateViewportScroll = useCallback((scroll: GridRootScrollSnapshot) => {
+    setViewport((current) =>
+      current.scrollLeft === scroll.scrollLeft &&
+      current.scrollTop === scroll.scrollTop
+        ? current
+        : {
+            ...current,
+            scrollLeft: scroll.scrollLeft,
+            scrollTop: scroll.scrollTop,
+          },
+    );
+  }, []);
+
   useLayoutEffect(() => {
     measureViewport();
 
@@ -124,9 +138,9 @@ export function useGridWindow({
   const scrollController = useMemo(
     () =>
       createGridRootScrollController({
-        onViewportScroll: measureViewport,
+        onViewportScroll: updateViewportScroll,
       }),
-    [measureViewport],
+    [updateViewportScroll],
   );
 
   return {

@@ -68,12 +68,17 @@ export interface GridRootWindowDragController<
   onWindowMouseUp?: GridRootEventHandler<TWindowMouseEvent>;
 }
 
+export interface GridRootScrollSnapshot {
+  scrollLeft: number;
+  scrollTop: number;
+}
+
 export interface GridRootScrollController {
-  onScroll: () => void;
+  onScroll: GridRootEventHandler<GridRootScrollSnapshot>;
 }
 
 export interface GridRootScrollControllerInput {
-  onViewportScroll: () => void;
+  onViewportScroll: GridRootEventHandler<GridRootScrollSnapshot>;
 }
 
 export function createGridRootScrollController({
