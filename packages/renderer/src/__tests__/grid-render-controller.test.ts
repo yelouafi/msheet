@@ -189,6 +189,8 @@ describe("grid render controller", () => {
     expect(typeof controller.createFrameSnapshotSource).toBe("function");
     expect(typeof controller.createInteractionFrameFromSections).toBe("function");
     expect(typeof controller.createRootHostModel).toBe("function");
+    expect(typeof controller.createRootScrollContentSize).toBe("function");
+    expect(typeof controller.createRootScrollModel).toBe("function");
     expect(typeof controller.createRootViewportController).toBe("function");
     expect(controller.createFrameModel({
       borderState,

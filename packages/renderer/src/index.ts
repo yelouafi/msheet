@@ -186,6 +186,17 @@ export {
   type GridRootViewportStateUpdater,
 } from "./grid-root-viewport-controller";
 export {
+  createGridRootScrollContentSize,
+  createGridRootScrollModel,
+  resolveGridRootScrollBy,
+  resolveGridRootScrollTo,
+  type GridRootScrollContentSize,
+  type GridRootScrollContentSizeInput,
+  type GridRootScrollDelta,
+  type GridRootScrollModel,
+  type GridRootScrollModelInput,
+} from "./grid-root-scroll-model";
+export {
   createGridRootElementListeners,
   createGridRootGlobalListeners,
   createGridRootInteractionController,

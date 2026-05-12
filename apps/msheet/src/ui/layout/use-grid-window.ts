@@ -17,6 +17,11 @@ export const DEFAULT_GRID_OVERSCAN: LayoutOverscan = {
   y: 96,
 };
 
+const GRID_WINDOW_CHROME = {
+  columnHeaderHeight: COL_HEADER_HEIGHT,
+  rowHeaderWidth: ROW_HEADER_WIDTH,
+};
+
 interface UseGridWindowOptions {
   gridRef: RefObject<HTMLElement | null>;
   layout: GridLayoutMetrics;
@@ -42,12 +47,29 @@ export function useGridWindowController({
   const [viewport, setViewport] = useState<GridViewportState>(
     createGridViewportState,
   );
+  const scrollContentSize = useMemo(
+    () => gridRenderController.createRootScrollContentSize({
+      chrome: GRID_WINDOW_CHROME,
+      freeze,
+      layout,
+    }),
+    [
+      freeze.height,
+      freeze.width,
+      layout,
+    ],
+  );
   const rootViewportController = useMemo(
     () =>
       gridRenderController.createRootViewportController({
+        getScrollModel: (current) =>
+          gridRenderController.createRootScrollModel({
+            contentSize: scrollContentSize,
+            viewportSize: current,
+          }),
         updateViewportState: setViewport,
       }),
-    [],
+    [scrollContentSize],
   );
   const viewportMeasurementController = useMemo(
     () => createGridViewportMeasurementController({ gridRef }),
@@ -74,10 +96,7 @@ export function useGridWindowController({
   const viewportFallbackSize = viewportMeasurementController.getFallbackSize();
   const windowModel = useMemo(
     () => gridRenderController.createWindowModel({
-      chrome: {
-        columnHeaderHeight: COL_HEADER_HEIGHT,
-        rowHeaderWidth: ROW_HEADER_WIDTH,
-      },
+      chrome: GRID_WINDOW_CHROME,
       cols,
       fallbackSize: viewportFallbackSize,
       freeze,
