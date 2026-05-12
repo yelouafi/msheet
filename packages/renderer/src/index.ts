@@ -144,6 +144,13 @@ export {
   type GridSurfaceControllerInput,
 } from "./grid-surface-controller";
 export {
+  createGridSurfaceBodyOverlayController,
+  type GridSurfaceBodyOverlayActions,
+  type GridSurfaceBodyOverlayController,
+  type GridSurfaceBodyOverlayControllerInput,
+  type GridSurfaceBodyOverlayPointerEvent,
+} from "./grid-surface-body-overlay-controller";
+export {
   resolveGridSurfaceCursor,
   type GridSurfaceCursorInput,
 } from "./grid-surface-cursor";
