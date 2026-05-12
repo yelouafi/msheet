@@ -1,19 +1,22 @@
 import {
   useEffect,
+  useMemo,
   useRef,
   type ClipboardEvent as ReactClipboardEvent,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type RefObject,
 } from "react";
+import {
+  createGridRootInteractionController,
+  type GridRootInteractionController as RendererGridRootInteractionController,
+  type GridRootWindowDragController as RendererGridRootWindowDragController,
+} from "./spreadsheet-ui-renderer";
 import type { CellCoord } from "./spreadsheet-ui-session";
 import type { GridHeaderController } from "./use-grid-header-interactions";
 
-export interface GridRootWindowDragController {
-  onWindowBlur?: () => void;
-  onWindowKeyDown?: (event: KeyboardEvent) => void;
-  onWindowMouseMove?: (event: MouseEvent) => void;
-  onWindowMouseUp?: (event: MouseEvent) => void;
-}
+export type GridRootWindowDragController =
+  RendererGridRootWindowDragController<MouseEvent, KeyboardEvent>;
 
 interface GridKeyboardClipboardHandlers {
   onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => void;
@@ -31,6 +34,11 @@ interface UseGridRootControllerOptions {
   onScroll: () => void;
 }
 
+interface GridRootInteractionContext {
+  headerController?: GridHeaderController;
+  windowDragControllers: readonly GridRootWindowDragController[];
+}
+
 export function useGridRootController({
   editingCell,
   gridRef,
@@ -44,48 +52,65 @@ export function useGridRootController({
     gridRef.current?.focus();
   }, [editingCell, gridRef]);
 
-  const headerControllerRef = useRef(headerController);
-  headerControllerRef.current = headerController;
-  const windowDragControllersRef = useRef(windowDragControllers);
-  windowDragControllersRef.current = windowDragControllers;
+  const rootInteractionContextRef = useRef<GridRootInteractionContext>({
+    headerController,
+    windowDragControllers,
+  });
+  rootInteractionContextRef.current = {
+    headerController,
+    windowDragControllers,
+  };
+  const rootInteractionController = useMemo<
+    RendererGridRootInteractionController<
+      ReactMouseEvent<HTMLDivElement>,
+      MouseEvent,
+      KeyboardEvent
+    >
+  >(
+    () =>
+      createGridRootInteractionController({
+        getHeaderController: () =>
+          rootInteractionContextRef.current.headerController ?? null,
+        getWindowDragControllers: () =>
+          rootInteractionContextRef.current.windowDragControllers,
+      }),
+    [],
+  );
 
   useEffect(() => {
-    const handleWindowMouseMove = (event: MouseEvent) => {
-      headerControllerRef.current?.onWindowMouseMove(event);
-      for (const controller of windowDragControllersRef.current) {
-        controller.onWindowMouseMove?.(event);
-      }
-    };
-    const handleWindowMouseUp = (event: MouseEvent) => {
-      headerControllerRef.current?.onWindowMouseUp();
-      for (const controller of windowDragControllersRef.current) {
-        controller.onWindowMouseUp?.(event);
-      }
-    };
-    const handleWindowKeyDown = (event: KeyboardEvent) => {
-      for (const controller of windowDragControllersRef.current) {
-        controller.onWindowKeyDown?.(event);
-      }
-    };
-    const handleWindowBlur = () => {
-      headerControllerRef.current?.onWindowBlur();
-      for (const controller of windowDragControllersRef.current) {
-        controller.onWindowBlur?.();
-      }
-    };
-
-    document.addEventListener("mousemove", handleWindowMouseMove);
-    document.addEventListener("mouseup", handleWindowMouseUp);
-    document.addEventListener("keydown", handleWindowKeyDown);
-    window.addEventListener("blur", handleWindowBlur);
+    document.addEventListener(
+      "mousemove",
+      rootInteractionController.onWindowMouseMove,
+    );
+    document.addEventListener(
+      "mouseup",
+      rootInteractionController.onWindowMouseUp,
+    );
+    document.addEventListener(
+      "keydown",
+      rootInteractionController.onWindowKeyDown,
+    );
+    window.addEventListener("blur", rootInteractionController.onWindowBlur);
 
     return () => {
-      document.removeEventListener("mousemove", handleWindowMouseMove);
-      document.removeEventListener("mouseup", handleWindowMouseUp);
-      document.removeEventListener("keydown", handleWindowKeyDown);
-      window.removeEventListener("blur", handleWindowBlur);
+      document.removeEventListener(
+        "mousemove",
+        rootInteractionController.onWindowMouseMove,
+      );
+      document.removeEventListener(
+        "mouseup",
+        rootInteractionController.onWindowMouseUp,
+      );
+      document.removeEventListener(
+        "keydown",
+        rootInteractionController.onWindowKeyDown,
+      );
+      window.removeEventListener(
+        "blur",
+        rootInteractionController.onWindowBlur,
+      );
     };
-  }, []);
+  }, [rootInteractionController]);
 
   return {
     ref: gridRef,
@@ -96,11 +121,11 @@ export function useGridRootController({
     onCopy: keyboardClipboardHandlers.onCopy,
     onCut: keyboardClipboardHandlers.onCut,
     onPaste: keyboardClipboardHandlers.onPaste,
-    onMouseDown: headerController?.onMouseDown,
-    onMouseMove: headerController?.onMouseMove,
-    onMouseLeave: headerController?.onMouseLeave,
-    onDoubleClick: headerController?.onDoubleClick,
-    onContextMenu: headerController?.onContextMenu,
+    onMouseDown: rootInteractionController.onMouseDown,
+    onMouseMove: rootInteractionController.onMouseMove,
+    onMouseLeave: rootInteractionController.onMouseLeave,
+    onDoubleClick: rootInteractionController.onDoubleClick,
+    onContextMenu: rootInteractionController.onContextMenu,
     onScroll,
   };
 }

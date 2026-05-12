@@ -146,6 +146,13 @@ export {
   type GridHeaderControllerInput,
 } from "./grid-header-controller";
 export {
+  createGridRootInteractionController,
+  type GridRootHeaderController,
+  type GridRootInteractionController,
+  type GridRootInteractionControllerInput,
+  type GridRootWindowDragController,
+} from "./grid-root-interaction-controller";
+export {
   createGridHeaderInteractionAdapter,
   type GridHeaderColumnContextMenuAction,
   type GridHeaderColumnResizeAction,
