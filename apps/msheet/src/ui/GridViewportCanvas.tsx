@@ -1,9 +1,6 @@
-import { memo, useCallback, useLayoutEffect, useRef } from "react";
-import { gridRenderController } from "./grid-render-controller";
-import type {
-  GridViewportCanvasModel,
-  GridViewportCanvasSurfaceController,
-} from "./spreadsheet-ui-renderer";
+import { memo } from "react";
+import { useGridViewportCanvasSurface } from "./use-grid-viewport-canvas-surface";
+import type { GridViewportCanvasModel } from "./spreadsheet-ui-renderer";
 
 interface GridViewportCanvasProps {
   fontVersion: number;
@@ -15,27 +12,10 @@ export const GridViewportCanvas = memo(function GridViewportCanvas({
   model,
 }: GridViewportCanvasProps) {
   const { host } = model;
-  const canvasSurfaceRef = useRef<GridViewportCanvasSurfaceController | null>(
-    null,
-  );
-  const attachCanvas = useCallback((canvas: HTMLCanvasElement | null) => {
-    canvasSurfaceRef.current = canvas
-      ? gridRenderController.createViewportCanvasSurfaceController({
-          canvas,
-          getPixelRatio: getCanvasPixelRatio,
-        })
-      : null;
-  }, []);
-
-  useLayoutEffect(() => {
-    canvasSurfaceRef.current?.paint({
-      model,
-      paintCacheKey: fontVersion,
-    });
-  }, [
+  const attachCanvas = useGridViewportCanvasSurface({
     fontVersion,
     model,
-  ]);
+  });
 
   return (
     <div
@@ -51,7 +31,3 @@ export const GridViewportCanvas = memo(function GridViewportCanvas({
     </div>
   );
 });
-
-function getCanvasPixelRatio(): number {
-  return globalThis.window?.devicePixelRatio || 1;
-}
