@@ -1,6 +1,9 @@
-import { useCallback, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
+import { useMemo, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
 import type { GridContextMenuState } from "./grid-context-menu-types";
-import { resolveGridSurfaceBodyContextMenuTarget } from "./spreadsheet-ui-renderer";
+import {
+  createGridSurfaceBodyController,
+  type GridSurfaceBodyController,
+} from "./spreadsheet-ui-renderer";
 import type { CellCoord, SelectionState } from "./spreadsheet-ui-session";
 import { useGridCellContextMenuStoreBridge } from "./use-grid-cell-context-menu-store-bridge";
 import { useGridCellInteractionStoreBridge } from "./use-grid-cell-interaction-store-bridge";
@@ -38,50 +41,42 @@ export function useGridBodyInteractions({
   const cellContextMenuStore = useGridCellContextMenuStoreBridge();
   const cellInteractionStore = useGridCellInteractionStoreBridge();
 
-  const onDoubleClick = useCallback(
-    (event: ReactMouseEvent<HTMLDivElement>) => {
-      onCloseContextMenu();
-      if (shouldSuppressDoubleClick?.(event)) {
-        event.preventDefault();
-        return;
-      }
-      const coord = getCellFromPoint(event.clientX, event.clientY);
-      if (!coord) return;
-      cellInteractionStore.doubleClickCell(coord);
-    },
-    [cellInteractionStore, getCellFromPoint, onCloseContextMenu, shouldSuppressDoubleClick],
-  );
-
-  const onContextMenu = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
-    const target = resolveGridSurfaceBodyContextMenuTarget({
-      clientX: event.clientX,
-      clientY: event.clientY,
+  const bodyController = useMemo<GridSurfaceBodyController<ReactMouseEvent<HTMLDivElement>>>(
+    () => createGridSurfaceBodyController({
+      actions: {
+        closeContextMenu: onCloseContextMenu,
+        doubleClickCell: cellInteractionStore.doubleClickCell,
+        focusGrid: () => {
+          gridRef.current?.focus();
+        },
+        openContextMenu: onOpenContextMenu,
+        prepareContextMenu: (target) => cellContextMenuStore.prepareCellContextMenu(
+          target.coord,
+          target.selected,
+        ),
+        shouldSuppressDoubleClick,
+      },
       cols,
       getCellFromPoint,
       rows,
       selection,
-    });
-    if (!target) return;
-    if (!cellContextMenuStore.prepareCellContextMenu(
-      target.coord,
-      target.selected,
-    )) return;
-
-    event.preventDefault();
-    gridRef.current?.focus();
-    onOpenContextMenu({ x: event.clientX, y: event.clientY, kind: target.kind });
-  }, [
-    cellContextMenuStore,
-    cols,
-    getCellFromPoint,
-    gridRef,
-    onOpenContextMenu,
-    rows,
-    selection,
-  ]);
+    }),
+    [
+      cellContextMenuStore,
+      cellInteractionStore.doubleClickCell,
+      cols,
+      getCellFromPoint,
+      gridRef,
+      onCloseContextMenu,
+      onOpenContextMenu,
+      rows,
+      selection,
+      shouldSuppressDoubleClick,
+    ],
+  );
 
   return {
-    onDoubleClick,
-    onContextMenu,
+    onDoubleClick: bodyController.onDoubleClick,
+    onContextMenu: bodyController.onContextMenu,
   };
 }

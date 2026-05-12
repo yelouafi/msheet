@@ -151,6 +151,14 @@ export {
   type GridSurfaceBodyOverlayPointerEvent,
 } from "./grid-surface-body-overlay-controller";
 export {
+  createGridSurfaceBodyController,
+  type GridSurfaceBodyActions,
+  type GridSurfaceBodyContextMenuAction,
+  type GridSurfaceBodyController,
+  type GridSurfaceBodyControllerInput,
+  type GridSurfaceBodyMouseEvent,
+} from "./grid-surface-body-controller";
+export {
   createGridSurfaceTableSelectionController,
   type GridSurfaceTableSelectionActions,
   type GridSurfaceTableSelectionController,
