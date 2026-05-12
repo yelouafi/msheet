@@ -406,6 +406,7 @@ export {
 } from "./grid-interaction-hit-testing";
 export {
   createGridViewportCanvasModel,
+  paintGridViewportCanvasModel,
   paintGridViewportCanvas,
   paintGridViewportCanvasContext,
   paintGridViewportFrame,
@@ -413,6 +414,7 @@ export {
   type GridViewportCanvasContextPaintInput,
   type GridViewportCanvasModel,
   type GridViewportCanvasModelInput,
+  type GridViewportCanvasModelPaintInput,
   type GridViewportCanvasPaintInput,
   type GridViewportCellPanePaintModel,
   type GridViewportFrameContextPaintInput,
@@ -479,6 +481,7 @@ export {
   type SelectionOverlaySpillAnchor,
 } from "./selection-overlay";
 export {
+  createSheetCanvasPaintCaches,
   paintSheetCanvas,
   paintSheetCanvasContext,
   type SheetCanvasPaintCaches,

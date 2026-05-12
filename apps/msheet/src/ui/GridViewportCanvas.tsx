@@ -1,9 +1,6 @@
 import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import { gridRenderController } from "./grid-render-controller";
-import type {
-  GridViewportCanvasModel,
-  SheetCanvasPaintCaches,
-} from "./spreadsheet-ui-renderer";
+import type { GridViewportCanvasModel } from "./spreadsheet-ui-renderer";
 
 interface GridViewportCanvasProps {
   fontVersion: number;
@@ -14,25 +11,25 @@ export const GridViewportCanvas = memo(function GridViewportCanvas({
   fontVersion,
   model,
 }: GridViewportCanvasProps) {
-  const { frameModel, viewport } = model;
+  const { viewport } = model;
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const paintCaches = useMemo<SheetCanvasPaintCaches>(() => ({
-    textLayout: new Map(),
-    fontMetrics: new Map(),
-  }), [fontVersion]);
+  const paintCaches = useMemo(
+    () => gridRenderController.createSheetCanvasPaintCaches(),
+    [fontVersion],
+  );
 
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    gridRenderController.paintGridViewportFrame({
+    gridRenderController.paintGridViewportCanvasModel({
       canvas,
-      frameModel,
+      model,
       paintCaches,
       pixelRatio: getCanvasPixelRatio(),
     });
   }, [
-    frameModel,
+    model,
     paintCaches,
   ]);
 

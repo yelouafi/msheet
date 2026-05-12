@@ -3,6 +3,7 @@ import type { GridLayoutMetrics } from "@msheet/grid-layout";
 import {
   TABLE_ACTIVE_BORDER,
   TABLE_HEADER_FILL,
+  createSheetCanvasPaintCaches,
   paintSheetCanvas,
   type CanvasCell,
   type CanvasTableRegion,
@@ -30,6 +31,18 @@ const layout: GridLayoutMetrics = {
 };
 
 describe("sheet canvas renderer", () => {
+  it("creates isolated paint caches", () => {
+    const first = createSheetCanvasPaintCaches();
+    const second = createSheetCanvasPaintCaches();
+
+    expect(first).toEqual({
+      fontMetrics: new Map(),
+      textLayout: new Map(),
+    });
+    expect(first.fontMetrics).not.toBe(second.fontMetrics);
+    expect(first.textLayout).not.toBe(second.textLayout);
+  });
+
   it("sizes the canvas and paints cells, data bars, text, and table borders", () => {
     const { canvas, ctx } = createCanvasHarness();
     const cells: CanvasCell[] = [
@@ -94,7 +107,7 @@ describe("sheet canvas renderer", () => {
     }];
 
     paintSheetCanvas({
-      caches: { fontMetrics: new Map(), textLayout: new Map() },
+      caches: createSheetCanvasPaintCaches(),
       canvas,
       cells,
       layout,

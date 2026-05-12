@@ -70,6 +70,13 @@ export interface GridViewportCanvasContextPaintInput
   pixelRatio?: number;
 }
 
+export interface GridViewportCanvasModelPaintInput {
+  canvas: GridCanvasSurface;
+  model: GridViewportCanvasModel;
+  paintCaches: SheetCanvasPaintCaches;
+  pixelRatio?: number;
+}
+
 export interface GridViewportFramePaintInput {
   canvas: GridCanvasSurface;
   frameModel: GridFrameModel;
@@ -100,6 +107,20 @@ export function createGridViewportCanvasModel({
     frameModel,
     viewport: frameModel.renderTransaction.viewport,
   };
+}
+
+export function paintGridViewportCanvasModel({
+  canvas,
+  model,
+  paintCaches,
+  pixelRatio = 1,
+}: GridViewportCanvasModelPaintInput) {
+  paintGridViewportFrame({
+    canvas,
+    frameModel: model.frameModel,
+    paintCaches,
+    pixelRatio,
+  });
 }
 
 export function paintGridViewportFrame({

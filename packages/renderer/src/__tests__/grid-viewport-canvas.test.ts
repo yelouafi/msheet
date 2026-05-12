@@ -3,6 +3,7 @@ import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import {
   createGridViewportCanvasModel,
+  paintGridViewportCanvasModel,
   paintGridViewportFrame,
   paintGridViewportFrameContext,
 } from "../grid-viewport-canvas";
@@ -16,7 +17,7 @@ import type {
   GridCanvasTextMetrics,
 } from "../canvas";
 import type { PlacedOverlayCanvasCommand } from "../overlay-commands";
-import type { SheetCanvasPaintCaches } from "../sheet-canvas";
+import { createSheetCanvasPaintCaches } from "../sheet-canvas";
 
 type CanvasOperation =
   | { type: "clearRect"; height: number; width: number; x: number; y: number }
@@ -41,13 +42,6 @@ function createLayout() {
     defaultColumnWidth: DEFAULT_COL_WIDTH,
     defaultRowHeight: DEFAULT_ROW_HEIGHT,
   });
-}
-
-function createPaintCaches(): SheetCanvasPaintCaches {
-  return {
-    fontMetrics: new Map(),
-    textLayout: new Map(),
-  };
 }
 
 describe("grid viewport canvas renderer", () => {
@@ -75,6 +69,37 @@ describe("grid viewport canvas renderer", () => {
       frameModel,
       viewport: transaction.viewport,
     });
+  });
+
+  it("paints a viewport canvas model", () => {
+    const { canvas, ctx } = createCanvasHarness();
+    const layout = createLayout();
+    const transaction = buildGridRenderTransaction({
+      chrome,
+      layout,
+      viewport: {
+        height: 160,
+        scrollLeft: 0,
+        scrollTop: 0,
+        width: 260,
+      },
+    });
+    const frameModel = createFrameModel({
+      layout,
+      overlayCommandGroups: [],
+      transaction,
+    });
+
+    paintGridViewportCanvasModel({
+      canvas,
+      model: createGridViewportCanvasModel({ frameModel }),
+      paintCaches: createSheetCanvasPaintCaches(),
+      pixelRatio: 2,
+    });
+
+    expect(canvas.width).toBe(520);
+    expect(canvas.height).toBe(320);
+    expect(ctx.operations).toContainEqual({ type: "setTransform", a: 2, d: 2 });
   });
 
   it("owns canvas sizing and paints body, overlays, headers, and corner in transaction order", () => {
@@ -107,7 +132,7 @@ describe("grid viewport canvas renderer", () => {
         overlayCommandGroups: [overlayCommands],
         transaction,
       }),
-      paintCaches: createPaintCaches(),
+      paintCaches: createSheetCanvasPaintCaches(),
       pixelRatio: 2,
     });
 
@@ -179,7 +204,7 @@ describe("grid viewport canvas renderer", () => {
           rowStart: 0,
         },
       }),
-      paintCaches: createPaintCaches(),
+      paintCaches: createSheetCanvasPaintCaches(),
       pixelRatio: 1,
     });
 

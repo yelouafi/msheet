@@ -36,6 +36,13 @@ export interface SheetCanvasPaintInput {
   viewport: SheetCanvasPaintViewport;
 }
 
+export function createSheetCanvasPaintCaches(): SheetCanvasPaintCaches {
+  return {
+    fontMetrics: new Map(),
+    textLayout: new Map(),
+  };
+}
+
 export function paintSheetCanvas({
   caches,
   canvas,

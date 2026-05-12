@@ -101,7 +101,6 @@ export {
   type GridResizeSession,
   type HeaderSelectionState,
   type OverlayPanePlacement,
-  type SheetCanvasPaintCaches,
   type SheetPoint,
   type TableSelectionHit,
   type TableSelectionHitKind,

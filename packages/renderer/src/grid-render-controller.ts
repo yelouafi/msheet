@@ -20,6 +20,7 @@ import {
 import { createGridWindowModel } from "./grid-window-model";
 import {
   createGridViewportCanvasModel,
+  paintGridViewportCanvasModel,
   paintGridViewportFrame,
 } from "./grid-viewport-canvas";
 import {
@@ -33,6 +34,7 @@ import {
   createCanvasCellSourceProvider,
   createCanvasCellModelSource,
 } from "./sheet-canvas-cell-model";
+import { createSheetCanvasPaintCaches } from "./sheet-canvas";
 import { getCanvasCellWrapStyle } from "./sheet-canvas-cell-style";
 import {
   getCanvasOverflowTextClipRect,
@@ -56,6 +58,7 @@ export interface GridRenderController {
   createFrameSnapshotSource: typeof createGridFrameSnapshotSourceFromSections;
   createInteractionFrame: typeof createGridInteractionFrameModel;
   createInteractionFrameFromSections: typeof createGridInteractionFrameModelFromSections;
+  createSheetCanvasPaintCaches: typeof createSheetCanvasPaintCaches;
   createViewportCanvasModel: typeof createGridViewportCanvasModel;
   createWindowModel: typeof createGridWindowModel;
   createSheetOverlayButtonModel: typeof createSheetOverlayButtonModel;
@@ -70,6 +73,7 @@ export interface GridRenderController {
   getSheetOverlayRenderGeometry: typeof getSheetOverlayRenderGeometry;
   getSheetPointFromGridPoint: typeof getSheetPointFromGridPoint;
   getSheetPointFromSurfacePoint: typeof getSheetPointFromSurfacePoint;
+  paintGridViewportCanvasModel: typeof paintGridViewportCanvasModel;
   paintGridViewportFrame: typeof paintGridViewportFrame;
   parseBorderOverlayState: typeof parseBorderOverlayState;
 }
@@ -87,6 +91,7 @@ export function createGridRenderController(): GridRenderController {
     createFrameSnapshotSource: createGridFrameSnapshotSourceFromSections,
     createInteractionFrame: createGridInteractionFrameModel,
     createInteractionFrameFromSections: createGridInteractionFrameModelFromSections,
+    createSheetCanvasPaintCaches,
     createViewportCanvasModel: createGridViewportCanvasModel,
     createWindowModel: createGridWindowModel,
     createSheetOverlayButtonModel,
@@ -101,6 +106,7 @@ export function createGridRenderController(): GridRenderController {
     getSheetOverlayRenderGeometry,
     getSheetPointFromGridPoint,
     getSheetPointFromSurfacePoint,
+    paintGridViewportCanvasModel,
     paintGridViewportFrame,
     parseBorderOverlayState,
   };
