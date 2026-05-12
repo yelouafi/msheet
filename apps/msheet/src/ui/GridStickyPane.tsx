@@ -53,6 +53,8 @@ export function GridStickyPane({
     <div
       className={["sticky", className].filter(Boolean).join(" ")}
       style={{
+        pointerEvents: "none",
+        position: "sticky",
         left: stickyX ? `${ROW_HEADER_WIDTH}px` : undefined,
         top: stickyY ? `${COL_HEADER_HEIGHT}px` : undefined,
         width: 0,

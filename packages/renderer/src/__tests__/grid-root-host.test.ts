@@ -21,6 +21,14 @@ describe("grid root host models", () => {
     expect(createGridRootElementHostModel()).toEqual({
       className:
         "min-w-0 flex-1 overflow-hidden outline-none relative select-none",
+      style: {
+        flex: "1 1 0%",
+        minWidth: "0",
+        outline: "none",
+        overflow: "hidden",
+        position: "relative",
+        userSelect: "none",
+      },
       tabIndex: 0,
       testId: "grid-root",
     });
@@ -33,23 +41,33 @@ describe("grid root host models", () => {
     expect(createGridRootHostModel({
       layout,
       renderTransaction,
-      surfaceCursor: "crosshair",
     })).toEqual({
       root: {
         className:
           "min-w-0 flex-1 overflow-hidden outline-none relative select-none",
+        style: {
+          flex: "1 1 0%",
+          minWidth: "0",
+          outline: "none",
+          overflow: "hidden",
+          position: "relative",
+          userSelect: "none",
+        },
         tabIndex: 0,
         testId: "grid-root",
       },
       interactionLayer: {
-        className: "absolute z-[2] select-none",
+        className: "pointer-events-none absolute z-[2] select-none",
         style: {
-          cursor: "crosshair",
           height: "168px",
           left: "50px",
+          pointerEvents: "none",
+          position: "absolute",
           top: "24px",
           touchAction: "none",
+          userSelect: "none",
           width: "600px",
+          zIndex: 2,
         },
         testId: "grid-interaction-layer",
       },
@@ -63,16 +81,18 @@ describe("grid root host models", () => {
     expect(createGridInteractionLayerHostModel({
       layout,
       renderTransaction,
-      surfaceCursor: "crosshair",
     })).toEqual({
-      className: "absolute z-[2] select-none",
+      className: "pointer-events-none absolute z-[2] select-none",
       style: {
-        cursor: "crosshair",
         height: "168px",
         left: "50px",
+        pointerEvents: "none",
+        position: "absolute",
         top: "24px",
         touchAction: "none",
+        userSelect: "none",
         width: "600px",
+        zIndex: 2,
       },
       testId: "grid-interaction-layer",
     });

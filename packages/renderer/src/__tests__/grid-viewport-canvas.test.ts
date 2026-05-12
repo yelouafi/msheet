@@ -62,9 +62,13 @@ describe("grid viewport canvas renderer", () => {
         width: 260,
       },
     })).toEqual({
-      className: "absolute left-0 top-0 pointer-events-none",
+      className: "absolute left-0 top-0 pointer-events-auto",
       style: {
         height: "160px",
+        left: "0",
+        pointerEvents: "auto",
+        position: "absolute",
+        top: "0",
         width: "260px",
       },
       testId: "grid-viewport-canvas",
@@ -81,16 +85,28 @@ describe("grid viewport canvas renderer", () => {
       },
     })).toEqual({
       canvas: {
-        className: "absolute left-0 top-0 pointer-events-none",
+        className: "absolute left-0 top-0 pointer-events-auto",
         style: {
           height: "160px",
+          left: "0",
+          pointerEvents: "auto",
+          position: "absolute",
+          top: "0",
           width: "260px",
         },
         testId: "grid-viewport-canvas",
       },
       root: {
         ariaHidden: true,
-        className: "sticky left-0 top-0 z-[1] h-0 w-0 pointer-events-none",
+        className: "sticky left-0 top-0 z-[1] h-0 w-0",
+        style: {
+          height: "0",
+          left: "0",
+          position: "sticky",
+          top: "0",
+          width: "0",
+          zIndex: 1,
+        },
       },
     });
   });
@@ -120,16 +136,28 @@ describe("grid viewport canvas renderer", () => {
     })).toEqual({
       host: {
         canvas: {
-          className: "absolute left-0 top-0 pointer-events-none",
+          className: "absolute left-0 top-0 pointer-events-auto",
           style: {
             height: "160px",
+            left: "0",
+            pointerEvents: "auto",
+            position: "absolute",
+            top: "0",
             width: "260px",
           },
           testId: "grid-viewport-canvas",
         },
         root: {
           ariaHidden: true,
-          className: "sticky left-0 top-0 z-[1] h-0 w-0 pointer-events-none",
+          className: "sticky left-0 top-0 z-[1] h-0 w-0",
+          style: {
+            height: "0",
+            left: "0",
+            position: "sticky",
+            top: "0",
+            width: "0",
+            zIndex: 1,
+          },
         },
       },
       frameModel,

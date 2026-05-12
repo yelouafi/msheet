@@ -28,8 +28,8 @@ interface UseGridInteractionControllersOptions {
 export type GridInteractionControllers = RendererGridRootInteractionControllers<
   ReactMouseEvent<HTMLDivElement>,
   MouseEvent,
-  ReactPointerEvent<HTMLDivElement>,
-  ReactMouseEvent<HTMLDivElement>,
+  ReactPointerEvent<HTMLElement>,
+  ReactMouseEvent<HTMLElement>,
   PointerEvent
 >;
 

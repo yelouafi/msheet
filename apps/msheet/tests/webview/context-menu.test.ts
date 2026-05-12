@@ -63,7 +63,7 @@ test("shows a grid context menu with clipboard and structural actions", async ()
     await waitForExpression(view, "document.title", "msheet");
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-testid="grid-interaction-layer"]'))`,
+      `String(!!document.querySelector('[data-testid="grid-viewport-canvas"]'))`,
       "true",
     );
 
@@ -148,7 +148,7 @@ test("shows row and column scoped menus when right-clicking inside selected axes
     await waitForExpression(view, "document.title", "msheet");
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-testid="grid-interaction-layer"]'))`,
+      `String(!!document.querySelector('[data-testid="grid-viewport-canvas"]'))`,
       "true",
     );
 
@@ -245,6 +245,15 @@ test("shows row and column scoped menus when right-clicking inside selected axes
     await view.click('[data-testid="grid-context-menu-show-hidden-rows"]');
     await rightClickColumnHeader(view, 1);
     await view.click('[data-testid="grid-context-menu-hide-columns"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+        const sheet = useSpreadsheetStore.getState().getActiveSheet();
+        return String(sheet.hiddenColumns?.[1] === true);
+      })()`,
+      "true",
+    );
     await rightClickColumnHeader(view, 2);
     await waitForExpression(
       view,

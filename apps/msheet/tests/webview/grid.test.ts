@@ -22,28 +22,17 @@ async function clickCellThroughGridPointerHandler(
   pointerId: number,
   {
     scrollLeft = 0,
+    scrollTop = 0,
   }: GridViewportScrollTarget = {},
 ): Promise<void> {
   await view.evaluate(`(async () => {
-    const surface = document.querySelector('[data-testid="grid-interaction-layer"]');
-    if (!(surface instanceof HTMLElement)) {
-      throw new Error('Missing grid surface');
-    }
-
-    const reactPropsKey = Object.keys(surface).find((key) => key.startsWith('__reactProps'));
-    const onPointerDown = reactPropsKey ? surface[reactPropsKey]?.onPointerDown : null;
-    if (typeof onPointerDown !== 'function') {
-      throw new Error('Missing grid pointer handler');
-    }
-
-    const grid = document.querySelector('[data-testid="grid-root"]');
-    if (!(grid instanceof HTMLElement)) {
-      throw new Error('Missing grid root');
+    const surface = document.querySelector('[data-testid="grid-viewport-canvas"]');
+    if (!(surface instanceof HTMLCanvasElement)) {
+      throw new Error('Missing grid canvas');
     }
 
     const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
     const sheet = useSpreadsheetStore.getState().getActiveSheet();
-    const gridRect = grid.getBoundingClientRect();
     const surfaceRect = surface.getBoundingClientRect();
     const frozenColumns = sheet.frozenColumns ?? 0;
     const frozenRows = sheet.frozenRows ?? 0;
@@ -51,13 +40,13 @@ async function clickCellThroughGridPointerHandler(
     const rowOffset = ${row * DEFAULT_ROW_HEIGHT};
     const clientX = Math.round(
       ${col} < frozenColumns
-        ? gridRect.left + ${ROW_HEADER_WIDTH} + colOffset + (${DEFAULT_COL_WIDTH} / 2)
-        : surfaceRect.left + colOffset + (${DEFAULT_COL_WIDTH} / 2) - ${scrollLeft}
+        ? surfaceRect.left + ${ROW_HEADER_WIDTH} + colOffset + (${DEFAULT_COL_WIDTH} / 2)
+        : surfaceRect.left + ${ROW_HEADER_WIDTH} + colOffset + (${DEFAULT_COL_WIDTH} / 2) - ${scrollLeft}
     );
     const clientY = Math.round(
       ${row} < frozenRows
-        ? gridRect.top + ${COL_HEADER_HEIGHT} + rowOffset + (${DEFAULT_ROW_HEIGHT} / 2)
-        : surfaceRect.top + rowOffset + (${DEFAULT_ROW_HEIGHT} / 2)
+        ? surfaceRect.top + ${COL_HEADER_HEIGHT} + rowOffset + (${DEFAULT_ROW_HEIGHT} / 2)
+        : surfaceRect.top + ${COL_HEADER_HEIGHT} + rowOffset + (${DEFAULT_ROW_HEIGHT} / 2) - ${scrollTop}
     );
     const init = {
       bubbles: true,
@@ -71,20 +60,7 @@ async function clickCellThroughGridPointerHandler(
       isPrimary: true,
     };
 
-    onPointerDown({
-      ...init,
-      currentTarget: {
-        setPointerCapture() {},
-        hasPointerCapture() { return false; },
-        releasePointerCapture() {},
-      },
-      preventDefault() {},
-      stopPropagation() {},
-      shiftKey: false,
-      metaKey: false,
-      ctrlKey: false,
-      detail: 1,
-    });
+    surface.dispatchEvent(new PointerEvent('pointerdown', init));
     document.dispatchEvent(new PointerEvent('pointerup', { ...init, buttons: 0 }));
   })()`);
 }
@@ -180,7 +156,7 @@ test("selects horizontally scrolled cells while the conditional format panel is 
     await waitForExpression(view, "document.title", "msheet");
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-testid="grid-interaction-layer"]'))`,
+      `String(!!document.querySelector('[data-testid="grid-viewport-canvas"]'))`,
       "true",
     );
 
@@ -247,7 +223,7 @@ test("keeps horizontally scrolled body borders behind sticky row headers", async
     await waitForExpression(view, "document.title", "msheet");
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-testid="grid-interaction-layer"]'))`,
+      `String(!!document.querySelector('[data-testid="grid-viewport-canvas"]'))`,
       "true",
     );
     await waitForExpression(
@@ -357,7 +333,7 @@ test("keeps scrolled body borders behind the sticky corner header", async () => 
     await waitForExpression(view, "document.title", "msheet");
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-testid="grid-interaction-layer"]'))`,
+      `String(!!document.querySelector('[data-testid="grid-viewport-canvas"]'))`,
       "true",
     );
     await waitForExpression(
@@ -449,7 +425,7 @@ test("clips the first-column selection edge while scrolling back into view", asy
     await waitForExpression(view, "document.title", "msheet");
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-testid="grid-interaction-layer"]'))`,
+      `String(!!document.querySelector('[data-testid="grid-viewport-canvas"]'))`,
       "true",
     );
     await waitForGridLayoutReady(view);
@@ -509,7 +485,7 @@ test("keeps the column header bottom stroke unclipped after horizontal scroll", 
     await waitForExpression(view, "document.title", "msheet");
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-testid="grid-interaction-layer"]'))`,
+      `String(!!document.querySelector('[data-testid="grid-viewport-canvas"]'))`,
       "true",
     );
     await waitForGridLayoutReady(view);
@@ -699,7 +675,7 @@ test("keeps frozen panes interactive after scrolling in a real browser", async (
     await waitForExpression(view, "document.title", "msheet");
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-testid="grid-interaction-layer"]'))`,
+      `String(!!document.querySelector('[data-testid="grid-viewport-canvas"]'))`,
       "true",
     );
 
@@ -753,10 +729,10 @@ test("keeps frozen panes interactive after scrolling in a real browser", async (
     const scrollTop = 5 * DEFAULT_ROW_HEIGHT;
     await scrollGridViewport(view, { scrollLeft, scrollTop });
 
-    await clickCellThroughGridPointerHandler(view, 7, 5, 1, { scrollLeft });
+    await clickCellThroughGridPointerHandler(view, 7, 5, 1, { scrollLeft, scrollTop });
     await waitForActiveCellLabel(view, "F8");
 
-    await clickCellThroughGridPointerHandler(view, 0, 0, 2, { scrollLeft });
+    await clickCellThroughGridPointerHandler(view, 0, 0, 1, { scrollLeft, scrollTop });
     await waitForActiveCellLabel(view, "A1");
   } catch (error) {
     const screenshotPath = await captureFailure(view, "webview-freeze-panes-hit-test-failure");
@@ -786,7 +762,7 @@ test("keeps frozen panes visually pinned during virtual scrolling", async () => 
     await waitForExpression(view, "document.title", "msheet");
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-testid="grid-interaction-layer"]'))`,
+      `String(!!document.querySelector('[data-testid="grid-viewport-canvas"]'))`,
       "true",
     );
 
@@ -1070,7 +1046,7 @@ test("resolves collapsed hidden-column borders from the visible owner in a real 
     await waitForExpression(view, "document.title", "msheet");
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-testid="grid-interaction-layer"]'))`,
+      `String(!!document.querySelector('[data-testid="grid-viewport-canvas"]'))`,
       "true",
     );
     await waitForExpression(
@@ -1110,7 +1086,7 @@ test("resolves collapsed hidden-column borders from the visible owner in a real 
     await waitForExpression(view, "document.title", "msheet");
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-testid="grid-interaction-layer"]'))`,
+      `String(!!document.querySelector('[data-testid="grid-viewport-canvas"]'))`,
       "true",
     );
     await waitForExpression(

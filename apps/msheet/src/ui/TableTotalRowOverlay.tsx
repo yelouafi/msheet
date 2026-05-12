@@ -108,6 +108,13 @@ export const TableTotalRowOverlay = memo(function TableTotalRowOverlay({
         className="pointer-events-none absolute left-0 top-0 z-[36]"
         data-menu-owned-by={TABLE_TOTAL_MENU_OWNER_ID}
         data-testid="table-total-row-overlay"
+        style={{
+          left: "0",
+          pointerEvents: "none",
+          position: "absolute",
+          top: "0",
+          zIndex: 36,
+        }}
       >
         <button
           ref={triggerRef}
@@ -123,8 +130,13 @@ export const TableTotalRowOverlay = memo(function TableTotalRowOverlay({
               placement: overlayModel,
               top: overlayModel.buttonRect.top,
             }),
-            width: `${overlayModel.buttonRect.width}px`,
+            alignItems: "center",
+            display: "flex",
             height: `${overlayModel.buttonRect.height}px`,
+            justifyContent: "center",
+            pointerEvents: "auto",
+            position: "absolute",
+            width: `${overlayModel.buttonRect.width}px`,
           }}
           title={t("toolbar.tableTotalFunction")}
           onPointerDown={(event) => event.stopPropagation()}
@@ -150,8 +162,10 @@ export const TableTotalRowOverlay = memo(function TableTotalRowOverlay({
                 placement: overlayModel,
                 top: overlayModel.menuRect.top,
               }),
-              width: `${overlayModel.menuRect.width}px`,
               maxHeight: `${overlayModel.menuRect.height}px`,
+              pointerEvents: "auto",
+              position: "absolute",
+              width: `${overlayModel.menuRect.width}px`,
             }}
             onPointerDown={(event) => event.stopPropagation()}
             onMouseDown={(event) => event.stopPropagation()}

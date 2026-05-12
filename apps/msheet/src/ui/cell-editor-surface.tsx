@@ -53,8 +53,13 @@ export function CellEditorSurface({
 
   return (
     <div
-      className="absolute z-10"
-      style={editorContainerStyle}
+      className="pointer-events-auto absolute z-10"
+      style={{
+        ...editorContainerStyle,
+        pointerEvents: "auto",
+        position: "absolute",
+        zIndex: 10,
+      }}
     >
       {hasColoredRefs ? (
         <div
@@ -92,6 +97,8 @@ export function CellEditorSurface({
           height: `${editorHeight}px`,
           color: hasColoredRefs ? "transparent" : textColor,
           caretColor: textColor,
+          pointerEvents: "auto",
+          position: "absolute",
           backgroundColor: hasColoredRefs ? "transparent" : "white",
         }}
         value={editValue}

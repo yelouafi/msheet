@@ -4,14 +4,12 @@ import { FilterHeaderOverlay } from "./FilterHeaderOverlay";
 import { GridContextMenuLayer } from "./GridContextMenuLayer";
 import { TableTotalRowOverlay } from "./TableTotalRowOverlay";
 import type { GridContextMenuState } from "./grid-context-menu-types";
-import { getGridInteractionLayerElementProps } from "./grid-dom-bridge";
 import {
   type GridInteractionLayerHostModel,
   type GridWindowModel,
 } from "./spreadsheet-ui-renderer";
 import type { CellDisplayResolver } from "./spreadsheet-ui-session";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
-import type { GridRootSurfaceController } from "./use-grid-root-interaction-system";
 
 interface GridInteractionLayerProps {
   cols: number;
@@ -23,7 +21,6 @@ interface GridInteractionLayerProps {
   layout: GridLayoutMetrics;
   resolveMeasuredDisplay: CellDisplayResolver;
   rows: number;
-  surfaceController: GridRootSurfaceController;
   onCloseContextMenu: () => void;
 }
 
@@ -37,16 +34,14 @@ export const GridInteractionLayer = memo(function GridInteractionLayer({
   layout,
   resolveMeasuredDisplay,
   rows,
-  surfaceController,
   onCloseContextMenu,
 }: GridInteractionLayerProps) {
-  const interactionLayerElementProps = getGridInteractionLayerElementProps({
-    host,
-    surfaceController,
-  });
-
   return (
-    <div {...interactionLayerElementProps}>
+    <div
+      data-testid={host.testId}
+      className={host.className}
+      style={host.style}
+    >
       <FilterHeaderOverlay
         gridWindow={gridWindow}
         layout={layout}

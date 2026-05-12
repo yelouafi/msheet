@@ -53,6 +53,10 @@ export interface GridViewportCanvasElementModel {
 
 export interface GridViewportCanvasElementStyle {
   height: string;
+  left: string;
+  pointerEvents: "auto";
+  position: "absolute";
+  top: string;
   width: string;
 }
 
@@ -72,6 +76,16 @@ export interface GridViewportCanvasHostModelInput {
 export interface GridViewportCanvasHostRootModel {
   ariaHidden: boolean;
   className: string;
+  style: GridViewportCanvasHostRootStyle;
+}
+
+export interface GridViewportCanvasHostRootStyle {
+  height: string;
+  left: string;
+  position: "sticky";
+  top: string;
+  width: string;
+  zIndex: number;
 }
 
 export interface GridViewportCanvasModel {
@@ -155,8 +169,8 @@ interface OverlayPaneConfig {
   viewportRect: LayoutRect;
 }
 
-const GRID_VIEWPORT_CANVAS_ROOT_CLASS_NAME = "sticky left-0 top-0 z-[1] h-0 w-0 pointer-events-none";
-const GRID_VIEWPORT_CANVAS_CLASS_NAME = "absolute left-0 top-0 pointer-events-none";
+const GRID_VIEWPORT_CANVAS_ROOT_CLASS_NAME = "sticky left-0 top-0 z-[1] h-0 w-0";
+const GRID_VIEWPORT_CANVAS_CLASS_NAME = "absolute left-0 top-0 pointer-events-auto";
 const GRID_VIEWPORT_CANVAS_TEST_ID = "grid-viewport-canvas";
 
 export function createGridViewportCanvasModel({
@@ -183,6 +197,14 @@ export function createGridViewportCanvasHostModel({
     root: {
       ariaHidden: true,
       className: GRID_VIEWPORT_CANVAS_ROOT_CLASS_NAME,
+      style: {
+        height: "0",
+        left: "0",
+        position: "sticky",
+        top: "0",
+        width: "0",
+        zIndex: 1,
+      },
     },
   };
 }
@@ -194,6 +216,10 @@ export function createGridViewportCanvasElementModel({
     className: GRID_VIEWPORT_CANVAS_CLASS_NAME,
     style: {
       height: `${viewport.height}px`,
+      left: "0",
+      pointerEvents: "auto",
+      position: "absolute",
+      top: "0",
       width: `${viewport.width}px`,
     },
     testId: GRID_VIEWPORT_CANVAS_TEST_ID,

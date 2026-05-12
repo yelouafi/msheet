@@ -17,7 +17,8 @@ import {
 import type { GridInteractionControllers } from "./use-grid-interaction-controllers";
 
 type GridRootMouseEvent = ReactMouseEvent<HTMLDivElement>;
-type GridRootPointerEvent = ReactPointerEvent<HTMLDivElement>;
+type GridRootSurfaceMouseEvent = ReactMouseEvent<HTMLElement>;
+type GridRootPointerEvent = ReactPointerEvent<HTMLElement>;
 type GridRootWindowMouseEvent = MouseEvent;
 type GridRootKeyboardEvent = KeyboardEvent;
 type GridRootWindowPointerEvent = PointerEvent;
@@ -41,7 +42,7 @@ export type GridRootInteractionSystem = RendererGridRootInteractionSystem<
   GridRootWindowMouseEvent,
   GridRootKeyboardEvent,
   GridRootPointerEvent,
-  GridRootMouseEvent,
+  GridRootSurfaceMouseEvent,
   GridRootWindowPointerEvent
 >;
 export type GridRootInteractionController = RendererGridRootInteractionController<
@@ -49,12 +50,12 @@ export type GridRootInteractionController = RendererGridRootInteractionControlle
   GridRootWindowMouseEvent,
   GridRootKeyboardEvent,
   GridRootPointerEvent,
-  GridRootMouseEvent,
+  GridRootSurfaceMouseEvent,
   GridRootWindowPointerEvent
 >;
 export type GridRootSurfaceController = RendererGridRootSurfaceElementController<
   GridRootPointerEvent,
-  GridRootMouseEvent,
+  GridRootSurfaceMouseEvent,
   GridRootWindowPointerEvent
 >;
 

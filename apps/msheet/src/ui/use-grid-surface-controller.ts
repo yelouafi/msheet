@@ -20,8 +20,8 @@ import { useGridBodyOverlayInteractions } from "./use-grid-body-overlay-interact
 import { useGridPointerDrag } from "./use-grid-pointer-drag";
 import { useGridTableSelection } from "./use-grid-table-selection";
 
-type GridSurfacePointerEvent = ReactPointerEvent<HTMLDivElement>;
-type GridSurfaceMouseEvent = ReactMouseEvent<HTMLDivElement>;
+type GridSurfacePointerEvent = ReactPointerEvent<HTMLElement>;
+type GridSurfaceMouseEvent = ReactMouseEvent<HTMLElement>;
 export type GridSurfaceController = RendererGridSurfaceController<
   GridSurfacePointerEvent,
   GridSurfaceMouseEvent,

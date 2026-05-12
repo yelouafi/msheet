@@ -251,10 +251,8 @@ export function useGridController() {
     () => gridRenderController.createRootHostModel({
       layout,
       renderTransaction: gridWindow.renderTransaction,
-      surfaceCursor: gridRootInteractionSystem.surface.surfaceCursor,
     }),
     [
-      gridRootInteractionSystem.surface.surfaceCursor,
       gridWindow.renderTransaction,
       layout,
     ],
@@ -282,12 +280,12 @@ export function useGridController() {
       host: gridRootHostModel.interactionLayer,
       resolveMeasuredDisplay,
       rows,
-      surfaceController: gridRootController.surfaceController,
       onCloseContextMenu: closeContextMenu,
     },
     rootProps: gridRootController.rootProps,
     viewportCanvasProps: {
       model: viewportCanvasModel,
+      surfaceController: gridRootController.surfaceController,
     },
     resizeOverlayProps: {
       gridRef,

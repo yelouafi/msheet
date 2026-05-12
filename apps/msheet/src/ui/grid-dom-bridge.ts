@@ -14,7 +14,6 @@ import {
   type GridRootScrollbarAxis,
   type GridRootVirtualScrollController,
   type GridRootWheelDeltaMode,
-  type GridInteractionLayerHostModel,
   type GridRootElementHostModel,
   type GridViewportSizeSnapshot,
 } from "./spreadsheet-ui-renderer";
@@ -22,7 +21,6 @@ import type {
   GridRootElementListener,
   GridRootGlobalListener,
   GridRootScrollController,
-  GridRootSurfaceController,
 } from "./use-grid-root-interaction-system";
 
 export interface GridRootKeyboardClipboardHandlers {
@@ -55,6 +53,7 @@ export type GridRootElementProps = GridRootElementListenerProps
     "data-testid": string;
     className: string;
     ref: RefObject<HTMLDivElement | null>;
+    style: CSSProperties;
     tabIndex: number;
   };
 
@@ -86,24 +85,6 @@ export interface GridViewportMeasurementControllerInput {
 
 export interface GridViewportSizeHost {
   getBoundingClientRect: () => Pick<DOMRectReadOnly, "height" | "width">;
-}
-
-export type GridInteractionLayerElementProps = Pick<
-  HTMLAttributes<HTMLDivElement>,
-  | "className"
-  | "onContextMenu"
-  | "onDoubleClick"
-  | "onPointerDown"
-  | "onPointerLeave"
-  | "onPointerMove"
-> & {
-  "data-testid": string;
-  style: CSSProperties;
-};
-
-export interface GridInteractionLayerElementPropsInput {
-  host: GridInteractionLayerHostModel;
-  surfaceController: GridRootSurfaceController;
 }
 
 function getGridRootElementListenerProps(
@@ -161,6 +142,7 @@ export function getGridRootElementProps({
     ref: gridRef,
     "data-testid": host.testId,
     className: host.className,
+    style: host.style,
     tabIndex: host.tabIndex,
     onKeyDown: keyboardClipboardHandlers.onKeyDown,
     onCopy: keyboardClipboardHandlers.onCopy,
@@ -423,21 +405,5 @@ export function attachGridRootGlobalListeners(
         listener.handler as EventListener,
       );
     }
-  };
-}
-
-export function getGridInteractionLayerElementProps({
-  host,
-  surfaceController,
-}: GridInteractionLayerElementPropsInput): GridInteractionLayerElementProps {
-  return {
-    "data-testid": host.testId,
-    className: host.className,
-    onPointerDown: surfaceController.onPointerDown,
-    onPointerLeave: surfaceController.onPointerLeave,
-    onPointerMove: surfaceController.onPointerMove,
-    onDoubleClick: surfaceController.onDoubleClick,
-    onContextMenu: surfaceController.onContextMenu,
-    style: host.style,
   };
 }

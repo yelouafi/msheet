@@ -342,10 +342,6 @@ function getGrid(container: HTMLElement) {
   return grid as HTMLDivElement;
 }
 
-function getGridInteractionLayer(container: HTMLElement) {
-  return within(container).getByTestId("grid-interaction-layer") as HTMLDivElement;
-}
-
 function getGridCanvas(container: HTMLElement) {
   const canvas = within(container).getByTestId("grid-viewport-canvas") as HTMLCanvasElement;
   canvasOperationRegions.set(canvas, "grid");
@@ -828,7 +824,7 @@ function getCellClientPoint(row: number, col: number) {
 }
 
 function clickCell(container: HTMLElement, row: number, col: number) {
-  const surface = getGridInteractionLayer(container);
+  const surface = getGridCanvas(container);
   const { clientX, clientY } = getCellClientPoint(row, col);
   fireEvent.pointerDown(surface, {
     clientX,
@@ -849,11 +845,11 @@ function clickCell(container: HTMLElement, row: number, col: number) {
   });
 }
 
-function pointerDownGridInteractionLayer(
+function pointerDownGridCanvas(
   container: HTMLElement,
   init: PointerEventInit,
 ) {
-  fireEvent.pointerDown(getGridInteractionLayer(container), {
+  fireEvent.pointerDown(getGridCanvas(container), {
     button: 0,
     buttons: 1,
     isPrimary: true,
@@ -863,13 +859,13 @@ function pointerDownGridInteractionLayer(
   });
 }
 
-function clickGridInteractionLayerPoint(
+function clickGridCanvasPoint(
   container: HTMLElement,
   clientX: number,
   clientY: number,
   options: Partial<PointerEventInit & { detail: number }> = {},
 ) {
-  const surface = getGridInteractionLayer(container);
+  const surface = getGridCanvas(container);
   fireEvent.pointerDown(surface, {
     clientX,
     clientY,
@@ -898,7 +894,7 @@ function dragCells(
   endRow: number,
   endCol: number,
 ) {
-  const surface = getGridInteractionLayer(container);
+  const surface = getGridCanvas(container);
   const start = getCellClientPoint(startRow, startCol);
   const end = getCellClientPoint(endRow, endCol);
   fireEvent.pointerDown(surface, {
@@ -927,7 +923,7 @@ function dragCells(
 }
 
 function rightClickCell(container: HTMLElement, row: number, col: number) {
-  const surface = getGridInteractionLayer(container);
+  const surface = getGridCanvas(container);
   const clientX = ROW_HEADER_WIDTH + (col * DEFAULT_COL_WIDTH) + 10;
   const clientY = COL_HEADER_HEIGHT + (row * DEFAULT_ROW_HEIGHT) + 6;
   fireEvent.contextMenu(surface, {
@@ -1011,7 +1007,7 @@ describe("Spreadsheet DOM interactions", () => {
         deltaY: DEFAULT_ROW_HEIGHT * 3,
       });
     });
-    clickGridInteractionLayerPoint(
+    clickGridCanvasPoint(
       container,
       ROW_HEADER_WIDTH + 10,
       COL_HEADER_HEIGHT + 6,
@@ -3668,7 +3664,7 @@ describe("Spreadsheet DOM interactions", () => {
     const targetX = ROW_HEADER_WIDTH + (2 * DEFAULT_COL_WIDTH) + 60;
     const targetY = COL_HEADER_HEIGHT + (3 * DEFAULT_ROW_HEIGHT) + 18;
 
-    pointerDownGridInteractionLayer(container, {
+    pointerDownGridCanvas(container, {
       clientX: startX,
       clientY: startY,
       pointerId: 3,
@@ -3695,7 +3691,7 @@ describe("Spreadsheet DOM interactions", () => {
       end: { row: 1, col: 1 },
     });
 
-    pointerDownGridInteractionLayer(container, {
+    pointerDownGridCanvas(container, {
       clientX: startX,
       clientY: startY,
       pointerId: 4,
@@ -3739,7 +3735,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     const clientX = ROW_HEADER_WIDTH + DEFAULT_COL_WIDTH + 12;
     const clientY = COL_HEADER_HEIGHT + 2;
-    clickGridInteractionLayerPoint(container, clientX, clientY);
+    clickGridCanvasPoint(container, clientX, clientY);
 
     expect(useSpreadsheetStore.getState().selection).toEqual({
       activeCell: { row: 1, col: 1 },
@@ -3749,8 +3745,8 @@ describe("Spreadsheet DOM interactions", () => {
       }],
     });
 
-    clickGridInteractionLayerPoint(container, clientX, clientY);
-    fireEvent.doubleClick(getGridInteractionLayer(container), {
+    clickGridCanvasPoint(container, clientX, clientY);
+    fireEvent.doubleClick(getGridCanvas(container), {
       clientX,
       clientY,
       button: 0,
@@ -3792,7 +3788,7 @@ describe("Spreadsheet DOM interactions", () => {
       )).toBe(true);
     });
 
-    clickGridInteractionLayerPoint(
+    clickGridCanvasPoint(
       container,
       ROW_HEADER_WIDTH + DEFAULT_COL_WIDTH + 12,
       COL_HEADER_HEIGHT + 2,
@@ -3830,7 +3826,7 @@ describe("Spreadsheet DOM interactions", () => {
       expect(store.createTableFromReference("A1:C3", true).ok).toBe(true);
     });
 
-    clickGridInteractionLayerPoint(
+    clickGridCanvasPoint(
       container,
       ROW_HEADER_WIDTH + 2,
       COL_HEADER_HEIGHT + (DEFAULT_ROW_HEIGHT * 2) + 8,
@@ -3864,7 +3860,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     const clientX = ROW_HEADER_WIDTH + 2;
     const clientY = COL_HEADER_HEIGHT + 2;
-    clickGridInteractionLayerPoint(container, clientX, clientY);
+    clickGridCanvasPoint(container, clientX, clientY);
 
     expect(useSpreadsheetStore.getState().selection).toEqual({
       activeCell: { row: 1, col: 0 },
@@ -3874,7 +3870,7 @@ describe("Spreadsheet DOM interactions", () => {
       }],
     });
 
-    clickGridInteractionLayerPoint(container, clientX, clientY);
+    clickGridCanvasPoint(container, clientX, clientY);
 
     expect(useSpreadsheetStore.getState().selection).toEqual({
       activeCell: { row: 0, col: 0 },
@@ -4835,7 +4831,7 @@ describe("Spreadsheet DOM interactions", () => {
 
   it("extends the selection when the drag leaves the grid", () => {
     const { container } = render(<Spreadsheet />);
-    const surface = getGridInteractionLayer(container);
+    const surface = getGridCanvas(container);
     const clientX = ROW_HEADER_WIDTH + 10;
     const clientY = COL_HEADER_HEIGHT + 6;
 
@@ -4872,7 +4868,7 @@ describe("Spreadsheet DOM interactions", () => {
 
   it("adds a disjoint range on ctrl-click and hides the fill handle", () => {
     const { container } = render(<Spreadsheet />);
-    const surface = getGridInteractionLayer(container);
+    const surface = getGridCanvas(container);
 
     clickCell(container, 0, 0);
 
@@ -4938,7 +4934,7 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(container).queryByTestId("fill-handle")).toBeNull();
     expect(getSelectionCanvasFillRects(container).some((operation) => operation.fillStyle === "#1a73e8")).toBe(true);
 
-    pointerDownGridInteractionLayer(container, {
+    pointerDownGridCanvas(container, {
       clientX: startX,
       clientY: startY,
       pointerId: 2,
@@ -4954,7 +4950,7 @@ describe("Spreadsheet DOM interactions", () => {
       clientY: targetY,
       button: 0,
     });
-    fireEvent.pointerUp(getGridInteractionLayer(container), {
+    fireEvent.pointerUp(getGridCanvas(container), {
       clientX: targetX,
       clientY: targetY,
       button: 0,

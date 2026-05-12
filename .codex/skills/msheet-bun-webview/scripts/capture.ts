@@ -4,6 +4,7 @@ import { mkdir } from "node:fs/promises";
 import { createServer } from "node:net";
 import { dirname, resolve } from "node:path";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
+import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "../../../../apps/msheet/src/ui/layout/grid-constants";
 
 const ROOT_DIR = resolve(import.meta.dir, "../../../../");
 const APP_DIR = resolve(ROOT_DIR, "apps/msheet");
@@ -208,14 +209,14 @@ async function waitForServer(url: string, child: Bun.Subprocess | null, timeoutM
 
 async function clickCell(view: Bun.WebView, row: number, col: number): Promise<void> {
   await view.evaluate(`(() => {
-    const grid = document.querySelector('[data-testid="grid-interaction-layer"]');
-    if (!(grid instanceof HTMLElement)) {
-      throw new Error("Missing grid surface");
+    const grid = document.querySelector('[data-testid="grid-viewport-canvas"]');
+    if (!(grid instanceof HTMLCanvasElement)) {
+      throw new Error("Missing grid canvas");
     }
 
     const rect = grid.getBoundingClientRect();
-    const clientX = Math.round(rect.left + ${(col * DEFAULT_COL_WIDTH) + (DEFAULT_COL_WIDTH / 2)});
-    const clientY = Math.round(rect.top + ${(row * DEFAULT_ROW_HEIGHT) + (DEFAULT_ROW_HEIGHT / 2)});
+    const clientX = Math.round(rect.left + ${ROW_HEADER_WIDTH} + ${(col * DEFAULT_COL_WIDTH) + (DEFAULT_COL_WIDTH / 2)});
+    const clientY = Math.round(rect.top + ${COL_HEADER_HEIGHT} + ${(row * DEFAULT_ROW_HEIGHT) + (DEFAULT_ROW_HEIGHT / 2)});
     const pointerInit = {
       bubbles: true,
       cancelable: true,

@@ -22,12 +22,12 @@ export function useGridBodyOverlayInteractions({
   startTableResizeDrag,
 }: UseGridBodyOverlayInteractionsOptions): {
   bodyOverlayCursor: string | null;
-  onBodyOverlayPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => boolean;
+  onBodyOverlayPointerDown: (event: ReactPointerEvent<HTMLElement>) => boolean;
   onBodyOverlayPointerLeave: () => void;
-  onBodyOverlayPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => void;
+  onBodyOverlayPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
 } {
   const [bodyOverlayCursor, setBodyOverlayCursor] = useState<string | null>(null);
-  const bodyOverlayController = useMemo<GridSurfaceBodyOverlayController<ReactPointerEvent<HTMLDivElement>>>(
+  const bodyOverlayController = useMemo<GridSurfaceBodyOverlayController<ReactPointerEvent<HTMLElement>>>(
     () => createGridSurfaceBodyOverlayController({
       actions: {
         setCursor: setBodyOverlayCursor,

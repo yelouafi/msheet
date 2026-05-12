@@ -145,18 +145,18 @@ export async function waitForGridLayoutReady(
     view,
     `(() => {
       const root = document.querySelector('[data-testid="grid-root"]');
-      const surface = document.querySelector('[data-testid="grid-interaction-layer"]');
-      if (!(root instanceof HTMLElement) || !(surface instanceof HTMLElement)) {
+      const canvas = document.querySelector('[data-testid="grid-viewport-canvas"]');
+      if (!(root instanceof HTMLElement) || !(canvas instanceof HTMLCanvasElement)) {
         return "false";
       }
 
       const rootRect = root.getBoundingClientRect();
-      const surfaceRect = surface.getBoundingClientRect();
-      const expectedSurfaceTop = rootRect.top + ${COL_HEADER_HEIGHT};
+      const canvasRect = canvas.getBoundingClientRect();
       return String(
         root.clientHeight > 0
         && root.clientHeight <= window.innerHeight + 1
-        && Math.abs(surfaceRect.top - expectedSurfaceTop) <= 1
+        && Math.abs(canvasRect.top - rootRect.top) <= 1
+        && Math.abs(canvasRect.left - rootRect.left) <= 1
       );
     })()`,
     "true",
@@ -214,7 +214,7 @@ export async function navigateEnglishSpreadsheet(view: Bun.WebView): Promise<voi
   await waitForExpression(view, "document.title", "msheet");
   await waitForExpression(
     view,
-    `String(!!document.querySelector('[data-testid="grid-interaction-layer"]'))`,
+    `String(!!document.querySelector('[data-testid="grid-viewport-canvas"]'))`,
     "true",
   );
 }
@@ -310,14 +310,14 @@ export async function clickCell(
 ): Promise<void> {
   await waitForGridLayoutReady(view);
   await view.evaluate(`(() => {
-      const grid = document.querySelector('[data-testid="grid-interaction-layer"]');
-      if (!(grid instanceof HTMLElement)) {
-        throw new Error("Missing grid surface");
+      const grid = document.querySelector('[data-testid="grid-viewport-canvas"]');
+      if (!(grid instanceof HTMLCanvasElement)) {
+        throw new Error("Missing grid canvas");
       }
 
       const rect = grid.getBoundingClientRect();
-      const clientX = Math.round(rect.left + ${(col * DEFAULT_COL_WIDTH) + (DEFAULT_COL_WIDTH / 2)} - ${scrollLeft});
-      const clientY = Math.round(rect.top + ${(row * DEFAULT_ROW_HEIGHT) + (DEFAULT_ROW_HEIGHT / 2)} - ${scrollTop});
+      const clientX = Math.round(rect.left + ${ROW_HEADER_WIDTH} + ${(col * DEFAULT_COL_WIDTH) + (DEFAULT_COL_WIDTH / 2)} - ${scrollLeft});
+      const clientY = Math.round(rect.top + ${COL_HEADER_HEIGHT} + ${(row * DEFAULT_ROW_HEIGHT) + (DEFAULT_ROW_HEIGHT / 2)} - ${scrollTop});
       const pointerInit = {
         bubbles: true,
         cancelable: true,
@@ -349,14 +349,14 @@ export async function clickCellThroughHitTarget(
 ): Promise<void> {
   await waitForGridLayoutReady(view);
   await view.evaluate(`(() => {
-      const grid = document.querySelector('[data-testid="grid-interaction-layer"]');
-      if (!(grid instanceof HTMLElement)) {
-        throw new Error("Missing grid surface");
+      const grid = document.querySelector('[data-testid="grid-viewport-canvas"]');
+      if (!(grid instanceof HTMLCanvasElement)) {
+        throw new Error("Missing grid canvas");
       }
 
       const rect = grid.getBoundingClientRect();
-      const clientX = Math.round(rect.left + ${(col * DEFAULT_COL_WIDTH) + (DEFAULT_COL_WIDTH / 2)} - ${scrollLeft});
-      const clientY = Math.round(rect.top + ${(row * DEFAULT_ROW_HEIGHT) + (DEFAULT_ROW_HEIGHT / 2)} - ${scrollTop});
+      const clientX = Math.round(rect.left + ${ROW_HEADER_WIDTH} + ${(col * DEFAULT_COL_WIDTH) + (DEFAULT_COL_WIDTH / 2)} - ${scrollLeft});
+      const clientY = Math.round(rect.top + ${COL_HEADER_HEIGHT} + ${(row * DEFAULT_ROW_HEIGHT) + (DEFAULT_ROW_HEIGHT / 2)} - ${scrollTop});
       const target = document.elementFromPoint(clientX, clientY);
       if (!(target instanceof Element)) {
         throw new Error(\`Missing hit target at \${clientX},\${clientY}\`);
@@ -593,14 +593,14 @@ export async function waitForGoToError(view: Bun.WebView, message: string): Prom
 
 export async function rightClickCell(view: Bun.WebView, row: number, col: number): Promise<void> {
   await view.evaluate(`(() => {
-      const grid = document.querySelector('[data-testid="grid-interaction-layer"]');
-      if (!(grid instanceof HTMLElement)) {
-        throw new Error("Missing grid surface");
+      const grid = document.querySelector('[data-testid="grid-viewport-canvas"]');
+      if (!(grid instanceof HTMLCanvasElement)) {
+        throw new Error("Missing grid canvas");
       }
 
       const rect = grid.getBoundingClientRect();
-      const clientX = Math.round(rect.left + ${(col * DEFAULT_COL_WIDTH) + (DEFAULT_COL_WIDTH / 2)});
-      const clientY = Math.round(rect.top + ${(row * DEFAULT_ROW_HEIGHT) + (DEFAULT_ROW_HEIGHT / 2)});
+      const clientX = Math.round(rect.left + ${ROW_HEADER_WIDTH} + ${(col * DEFAULT_COL_WIDTH) + (DEFAULT_COL_WIDTH / 2)});
+      const clientY = Math.round(rect.top + ${COL_HEADER_HEIGHT} + ${(row * DEFAULT_ROW_HEIGHT) + (DEFAULT_ROW_HEIGHT / 2)});
       grid.dispatchEvent(new MouseEvent("contextmenu", {
         bubbles: true,
         cancelable: true,
@@ -706,9 +706,9 @@ export async function rightClickSelector(view: Bun.WebView, selector: string): P
 
 export async function rightClickActiveSelection(view: Bun.WebView): Promise<void> {
   await view.evaluate(`(async () => {
-      const grid = document.querySelector('[data-testid="grid-interaction-layer"]');
-      if (!(grid instanceof HTMLElement)) {
-        throw new Error("Missing grid surface");
+      const grid = document.querySelector('[data-testid="grid-viewport-canvas"]');
+      if (!(grid instanceof HTMLCanvasElement)) {
+        throw new Error("Missing grid canvas");
       }
 
       const { useSpreadsheetStore } = await import("/src/store/spreadsheet-store.ts");
@@ -731,8 +731,8 @@ export async function rightClickActiveSelection(view: Bun.WebView): Promise<void
       }
 
       const rect = grid.getBoundingClientRect();
-      const clientX = Math.round(rect.left + x + (width / 2));
-      const clientY = Math.round(rect.top + y + (height / 2));
+      const clientX = Math.round(rect.left + ${ROW_HEADER_WIDTH} + x + (width / 2));
+      const clientY = Math.round(rect.top + ${COL_HEADER_HEIGHT} + y + (height / 2));
       grid.dispatchEvent(new MouseEvent("contextmenu", {
         bubbles: true,
         cancelable: true,
@@ -770,14 +770,14 @@ export async function hoverElement(view: Bun.WebView, selector: string): Promise
 export async function doubleClickCell(view: Bun.WebView, row: number, col: number): Promise<void> {
   await waitForGridLayoutReady(view);
   await view.evaluate(`(() => {
-      const grid = document.querySelector('[data-testid="grid-interaction-layer"]');
-      if (!(grid instanceof HTMLElement)) {
-        throw new Error("Missing grid surface");
+      const grid = document.querySelector('[data-testid="grid-viewport-canvas"]');
+      if (!(grid instanceof HTMLCanvasElement)) {
+        throw new Error("Missing grid canvas");
       }
 
       const rect = grid.getBoundingClientRect();
-      const clientX = Math.round(rect.left + ${(col * DEFAULT_COL_WIDTH) + (DEFAULT_COL_WIDTH / 2)});
-      const clientY = Math.round(rect.top + ${(row * DEFAULT_ROW_HEIGHT) + (DEFAULT_ROW_HEIGHT / 2)});
+      const clientX = Math.round(rect.left + ${ROW_HEADER_WIDTH} + ${(col * DEFAULT_COL_WIDTH) + (DEFAULT_COL_WIDTH / 2)});
+      const clientY = Math.round(rect.top + ${COL_HEADER_HEIGHT} + ${(row * DEFAULT_ROW_HEIGHT) + (DEFAULT_ROW_HEIGHT / 2)});
       grid.dispatchEvent(new MouseEvent("dblclick", {
         bubbles: true,
         cancelable: true,

@@ -57,7 +57,7 @@ export function useGridPointerDrag({
   getCellFromPoint,
   onCloseContextMenu,
 }: UseGridPointerDragOptions): GridSurfaceCellPointerController<
-  ReactPointerEvent<HTMLDivElement>,
+  ReactPointerEvent<HTMLElement>,
   PointerEvent
 > {
   const pointerStore = useGridPointerStoreBridge();
@@ -74,7 +74,7 @@ export function useGridPointerDrag({
     pointerStore,
   };
   const pointerController = useMemo<GridSurfaceCellPointerController<
-    ReactPointerEvent<HTMLDivElement>,
+    ReactPointerEvent<HTMLElement>,
     PointerEvent
   >>(
     () => createGridSurfaceCellPointerController({

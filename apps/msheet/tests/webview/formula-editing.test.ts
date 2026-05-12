@@ -141,7 +141,7 @@ test("shows in-cell autocomplete near the edited cell instead of the formula bar
     await waitForExpression(view, "document.title", "msheet");
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-testid="grid-interaction-layer"]'))`,
+      `String(!!document.querySelector('[data-testid="grid-viewport-canvas"]'))`,
       "true",
     );
 
@@ -656,7 +656,7 @@ test("keeps arrow-based formula ref insertion moving after hitting a named cell"
     await waitForExpression(view, "document.title", "msheet");
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-testid="grid-interaction-layer"]'))`,
+      `String(!!document.querySelector('[data-testid="grid-viewport-canvas"]'))`,
       "true",
     );
     await waitForExpression(

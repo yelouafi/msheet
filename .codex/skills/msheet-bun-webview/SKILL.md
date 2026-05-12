@@ -28,7 +28,7 @@ bun ./.codex/skills/msheet-bun-webview/scripts/capture.ts --url http://127.0.0.1
 ```
 
 4. Drive the app with stable hooks that already exist in the repo:
-   - `[data-testid="grid-interaction-layer"]`
+   - `[data-testid="grid-viewport-canvas"]`
    - `[data-testid="active-cell-label"]`
    - `textarea[aria-label="Formula bar"]`
    - `[data-testid="sheet-tab"]`

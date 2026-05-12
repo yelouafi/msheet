@@ -67,6 +67,11 @@ export const FilterHeaderOverlayButtons = memo(function FilterHeaderOverlayButto
                 placement: entry,
                 top: entry.buttonRect.top,
               }),
+              alignItems: "center",
+              display: "flex",
+              justifyContent: "center",
+              pointerEvents: "auto",
+              position: "absolute",
               width: `${entry.buttonRect.width}px`,
               height: `${entry.buttonRect.height}px`,
             }}

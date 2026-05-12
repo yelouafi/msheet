@@ -20,7 +20,7 @@ interface UseGridBodyInteractionsOptions {
   cols: number;
   getCellFromPoint: GetCellFromPoint;
   selection: SelectionState;
-  shouldSuppressDoubleClick?: (event: ReactMouseEvent<HTMLDivElement>) => boolean;
+  shouldSuppressDoubleClick?: (event: ReactMouseEvent<HTMLElement>) => boolean;
   onCloseContextMenu: () => void;
   onOpenContextMenu: (state: GridContextMenuState) => void;
 }
@@ -35,13 +35,13 @@ export function useGridBodyInteractions({
   onCloseContextMenu,
   onOpenContextMenu,
 }: UseGridBodyInteractionsOptions): {
-  onDoubleClick: (event: ReactMouseEvent<HTMLDivElement>) => void;
-  onContextMenu: (event: ReactMouseEvent<HTMLDivElement>) => void;
+  onDoubleClick: (event: ReactMouseEvent<HTMLElement>) => void;
+  onContextMenu: (event: ReactMouseEvent<HTMLElement>) => void;
 } {
   const cellContextMenuStore = useGridCellContextMenuStoreBridge();
   const cellInteractionStore = useGridCellInteractionStoreBridge();
 
-  const bodyController = useMemo<GridSurfaceBodyController<ReactMouseEvent<HTMLDivElement>>>(
+  const bodyController = useMemo<GridSurfaceBodyController<ReactMouseEvent<HTMLElement>>>(
     () => createGridSurfaceBodyController({
       actions: {
         closeContextMenu: onCloseContextMenu,

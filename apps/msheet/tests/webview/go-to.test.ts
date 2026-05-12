@@ -351,7 +351,7 @@ test("selects visible cells only from Go To Special in a real browser", async ()
     await waitForExpression(view, "document.title", "msheet");
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-testid="grid-interaction-layer"]'))`,
+      `String(!!document.querySelector('[data-testid="grid-viewport-canvas"]'))`,
       "true",
     );
 

@@ -22,15 +22,15 @@ export function useGridTableSelection({
   selection,
 }: UseGridTableSelectionOptions): {
   tableSelectionCursor: string | null;
-  isTableSelectionEvent: (event: ReactMouseEvent<HTMLDivElement>) => boolean;
-  onTableSelectionPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => boolean;
+  isTableSelectionEvent: (event: ReactMouseEvent<HTMLElement>) => boolean;
+  onTableSelectionPointerDown: (event: ReactPointerEvent<HTMLElement>) => boolean;
   onTableSelectionPointerLeave: () => void;
-  onTableSelectionPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => void;
+  onTableSelectionPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
 } {
   const [tableSelectionCursor, setTableSelectionCursor] = useState<string | null>(null);
   const tableSelectionController = useMemo<GridSurfaceTableSelectionController<
-    ReactPointerEvent<HTMLDivElement>,
-    ReactMouseEvent<HTMLDivElement>
+    ReactPointerEvent<HTMLElement>,
+    ReactMouseEvent<HTMLElement>
   >>(
     () => createGridSurfaceTableSelectionController({
       actions: {
