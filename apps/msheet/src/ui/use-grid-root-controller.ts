@@ -3,7 +3,6 @@ import {
   useMemo,
   useRef,
   type ClipboardEvent as ReactClipboardEvent,
-  type HTMLAttributes,
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
 } from "react";
@@ -14,9 +13,11 @@ import {
   createGridRootSurfaceElementController,
 } from "./spreadsheet-ui-renderer";
 import type { CellCoord } from "./spreadsheet-ui-session";
+import {
+  attachGridRootGlobalListeners,
+  getGridRootElementListenerProps,
+} from "./grid-root-controller-adapter";
 import type {
-  GridRootElementListener,
-  GridRootGlobalListener,
   GridRootInteractionController,
   GridRootInteractionSystem,
   GridRootSurfaceController,
@@ -39,63 +40,6 @@ interface UseGridRootControllerOptions {
 
 interface GridRootInteractionContext {
   interactionSystem?: GridRootInteractionSystem;
-}
-
-type GridRootElementListenerProps = Pick<
-  HTMLAttributes<HTMLDivElement>,
-  | "onContextMenu"
-  | "onDoubleClick"
-  | "onMouseDown"
-  | "onMouseLeave"
-  | "onMouseMove"
->;
-
-function getGridRootElementListenerProps(
-  listeners: readonly GridRootElementListener[],
-): GridRootElementListenerProps {
-  const props: Partial<GridRootElementListenerProps> = {};
-
-  for (const listener of listeners) {
-    switch (listener.type) {
-      case "contextmenu":
-        props.onContextMenu = listener.handler;
-        break;
-      case "dblclick":
-        props.onDoubleClick = listener.handler;
-        break;
-      case "mousedown":
-        props.onMouseDown = listener.handler;
-        break;
-      case "mouseleave":
-        props.onMouseLeave = listener.handler;
-        break;
-      case "mousemove":
-        props.onMouseMove = listener.handler;
-        break;
-    }
-  }
-
-  return props as GridRootElementListenerProps;
-}
-
-function getGridRootGlobalListenerTarget(
-  target: GridRootGlobalListener["target"],
-) {
-  return target === "document" ? document : window;
-}
-
-function addGridRootGlobalListener(listener: GridRootGlobalListener) {
-  getGridRootGlobalListenerTarget(listener.target).addEventListener(
-    listener.type,
-    listener.handler as EventListener,
-  );
-}
-
-function removeGridRootGlobalListener(listener: GridRootGlobalListener) {
-  getGridRootGlobalListenerTarget(listener.target).removeEventListener(
-    listener.type,
-    listener.handler as EventListener,
-  );
 }
 
 export function useGridRootController({
@@ -151,15 +95,7 @@ export function useGridRootController({
   );
 
   useEffect(() => {
-    for (const listener of rootGlobalListeners) {
-      addGridRootGlobalListener(listener);
-    }
-
-    return () => {
-      for (const listener of rootGlobalListeners) {
-        removeGridRootGlobalListener(listener);
-      }
-    };
+    return attachGridRootGlobalListeners(rootGlobalListeners);
   }, [rootGlobalListeners]);
 
   return {
