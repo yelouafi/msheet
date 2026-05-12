@@ -168,6 +168,16 @@ export function useGridController() {
       frameModel,
     ],
   );
+  const scrollSizerHost = useMemo(
+    () => gridRenderController.createScrollSizerElementHostModel({
+      layout,
+      renderTransaction: gridWindow.renderTransaction,
+    }),
+    [
+      gridWindow.renderTransaction,
+      layout,
+    ],
+  );
   const interactionResolver = useGridInteractionResolver({
     getSheetPointFromPoint,
     gridRef,
@@ -234,8 +244,7 @@ export function useGridController() {
       model: viewportCanvasModel,
     },
     scrollSizerProps: {
-      layout,
-      freeze,
+      host: scrollSizerHost,
     },
     surfaceProps: {
       cols,

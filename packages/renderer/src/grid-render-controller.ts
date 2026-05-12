@@ -18,6 +18,7 @@ import {
   createGridInteractionFrameModelFromSections,
 } from "./grid-interaction-hit-testing";
 import { createGridWindowModel } from "./grid-window-model";
+import { createGridScrollSizerElementHostModel } from "./grid-root-host";
 import {
   createGridViewportCanvasModel,
   createGridViewportCanvasSurfaceController,
@@ -58,6 +59,7 @@ export interface GridRenderController {
   createFrameSnapshotSource: typeof createGridFrameSnapshotSourceFromSections;
   createInteractionFrame: typeof createGridInteractionFrameModel;
   createInteractionFrameFromSections: typeof createGridInteractionFrameModelFromSections;
+  createScrollSizerElementHostModel: typeof createGridScrollSizerElementHostModel;
   createViewportCanvasSurfaceController: typeof createGridViewportCanvasSurfaceController;
   createViewportCanvasModel: typeof createGridViewportCanvasModel;
   createWindowModel: typeof createGridWindowModel;
@@ -91,6 +93,7 @@ export function createGridRenderController(): GridRenderController {
     createFrameSnapshotSource: createGridFrameSnapshotSourceFromSections,
     createInteractionFrame: createGridInteractionFrameModel,
     createInteractionFrameFromSections: createGridInteractionFrameModelFromSections,
+    createScrollSizerElementHostModel: createGridScrollSizerElementHostModel,
     createViewportCanvasSurfaceController: createGridViewportCanvasSurfaceController,
     createViewportCanvasModel: createGridViewportCanvasModel,
     createWindowModel: createGridWindowModel,

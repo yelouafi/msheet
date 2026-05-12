@@ -2,6 +2,7 @@ import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import { describe, expect, it } from "vitest";
 import {
   createGridRootElementHostModel,
+  createGridScrollSizerElementHostModel,
   createGridSurfaceElementHostModel,
 } from "../grid-root-host";
 import { buildGridRenderTransaction } from "../transaction";
@@ -60,6 +61,40 @@ describe("grid root host models", () => {
         width: "600px",
       },
       testId: "grid-surface",
+    });
+  });
+
+  it("creates the scroll sizer host model from layout and transaction", () => {
+    const layout = createLayout();
+    const renderTransaction = buildGridRenderTransaction({
+      chrome: {
+        columnHeaderHeight: 24,
+        rowHeaderWidth: 50,
+      },
+      freeze: {
+        frozenColumns: 1,
+        frozenRows: 2,
+      },
+      layout,
+      viewport: {
+        height: 180,
+        scrollLeft: 0,
+        scrollTop: 0,
+        width: 320,
+      },
+    });
+
+    expect(createGridScrollSizerElementHostModel({
+      layout,
+      renderTransaction,
+    })).toEqual({
+      ariaHidden: true,
+      className: "pointer-events-none",
+      style: {
+        height: "192px",
+        width: "650px",
+      },
+      testId: "grid-scroll-sizer",
     });
   });
 });

@@ -1,9 +1,7 @@
 import { GridResizeOverlay } from "./GridResizeOverlay";
 import { GridSurface } from "./GridSurface";
 import { GridViewportCanvas } from "./GridViewportCanvas";
-import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
-import type { FreezePaneMetrics } from "./freeze-pane-layout";
-import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
+import type { GridScrollSizerElementHostModel } from "./spreadsheet-ui-renderer";
 import { useGridController } from "./use-grid-controller";
 
 export function Grid() {
@@ -26,21 +24,16 @@ export function Grid() {
 }
 
 function GridScrollSizer({
-  freeze,
-  layout,
+  host,
 }: {
-  freeze: FreezePaneMetrics;
-  layout: GridLayoutMetrics;
+  host: GridScrollSizerElementHostModel;
 }) {
   return (
     <div
-      data-testid="grid-scroll-sizer"
-      aria-hidden="true"
-      className="pointer-events-none"
-      style={{
-        width: `${ROW_HEADER_WIDTH + layout.width + freeze.width}px`,
-        height: `${COL_HEADER_HEIGHT + layout.height + freeze.height}px`,
-      }}
+      data-testid={host.testId}
+      aria-hidden={host.ariaHidden}
+      className={host.className}
+      style={host.style}
     />
   );
 }

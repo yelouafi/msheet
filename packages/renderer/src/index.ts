@@ -165,8 +165,12 @@ export {
 } from "./grid-header-controller";
 export {
   createGridRootElementHostModel,
+  createGridScrollSizerElementHostModel,
   createGridSurfaceElementHostModel,
   type GridRootElementHostModel,
+  type GridScrollSizerElementHostModel,
+  type GridScrollSizerElementHostModelInput,
+  type GridScrollSizerElementHostStyle,
   type GridSurfaceElementHostModel,
   type GridSurfaceElementHostModelInput,
   type GridSurfaceElementHostStyle,
