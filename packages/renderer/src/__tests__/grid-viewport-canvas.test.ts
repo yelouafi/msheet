@@ -3,6 +3,7 @@ import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import {
   createGridViewportCanvasModel,
+  createGridViewportCanvasSurfaceController,
   paintGridViewportCanvasModel,
   paintGridViewportFrame,
   paintGridViewportFrameContext,
@@ -100,6 +101,50 @@ describe("grid viewport canvas renderer", () => {
     expect(canvas.width).toBe(520);
     expect(canvas.height).toBe(320);
     expect(ctx.operations).toContainEqual({ type: "setTransform", a: 2, d: 2 });
+  });
+
+  it("paints through a viewport canvas surface controller", () => {
+    const { canvas, ctx } = createCanvasHarness();
+    const layout = createLayout();
+    const transaction = buildGridRenderTransaction({
+      chrome,
+      layout,
+      viewport: {
+        height: 160,
+        scrollLeft: 0,
+        scrollTop: 0,
+        width: 260,
+      },
+    });
+    const frameModel = createFrameModel({
+      layout,
+      overlayCommandGroups: [],
+      transaction,
+    });
+    let pixelRatio = 2;
+    const surface = createGridViewportCanvasSurfaceController({
+      canvas,
+      getPixelRatio: () => pixelRatio,
+    });
+
+    surface.paint({
+      model: createGridViewportCanvasModel({ frameModel }),
+      paintCacheKey: 0,
+    });
+
+    expect(canvas.width).toBe(520);
+    expect(canvas.height).toBe(320);
+    expect(ctx.operations).toContainEqual({ type: "setTransform", a: 2, d: 2 });
+
+    pixelRatio = 1;
+    surface.paint({
+      model: createGridViewportCanvasModel({ frameModel }),
+      paintCacheKey: 0,
+    });
+
+    expect(canvas.width).toBe(260);
+    expect(canvas.height).toBe(160);
+    expect(ctx.operations).toContainEqual({ type: "setTransform", a: 1, d: 1 });
   });
 
   it("owns canvas sizing and paints body, overlays, headers, and corner in transaction order", () => {

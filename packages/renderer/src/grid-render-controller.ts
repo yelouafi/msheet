@@ -20,6 +20,7 @@ import {
 import { createGridWindowModel } from "./grid-window-model";
 import {
   createGridViewportCanvasModel,
+  createGridViewportCanvasSurfaceController,
   paintGridViewportCanvasModel,
   paintGridViewportFrame,
 } from "./grid-viewport-canvas";
@@ -34,7 +35,6 @@ import {
   createCanvasCellSourceProvider,
   createCanvasCellModelSource,
 } from "./sheet-canvas-cell-model";
-import { createSheetCanvasPaintCaches } from "./sheet-canvas";
 import { getCanvasCellWrapStyle } from "./sheet-canvas-cell-style";
 import {
   getCanvasOverflowTextClipRect,
@@ -58,7 +58,7 @@ export interface GridRenderController {
   createFrameSnapshotSource: typeof createGridFrameSnapshotSourceFromSections;
   createInteractionFrame: typeof createGridInteractionFrameModel;
   createInteractionFrameFromSections: typeof createGridInteractionFrameModelFromSections;
-  createSheetCanvasPaintCaches: typeof createSheetCanvasPaintCaches;
+  createViewportCanvasSurfaceController: typeof createGridViewportCanvasSurfaceController;
   createViewportCanvasModel: typeof createGridViewportCanvasModel;
   createWindowModel: typeof createGridWindowModel;
   createSheetOverlayButtonModel: typeof createSheetOverlayButtonModel;
@@ -91,7 +91,7 @@ export function createGridRenderController(): GridRenderController {
     createFrameSnapshotSource: createGridFrameSnapshotSourceFromSections,
     createInteractionFrame: createGridInteractionFrameModel,
     createInteractionFrameFromSections: createGridInteractionFrameModelFromSections,
-    createSheetCanvasPaintCaches,
+    createViewportCanvasSurfaceController: createGridViewportCanvasSurfaceController,
     createViewportCanvasModel: createGridViewportCanvasModel,
     createWindowModel: createGridWindowModel,
     createSheetOverlayButtonModel,

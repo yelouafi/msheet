@@ -95,6 +95,7 @@ export {
   type GridRootSurfaceInteractionController,
   type GridRootWindowDragController,
   type GridViewportCanvasModel,
+  type GridViewportCanvasSurfaceController,
   type GridViewportSizeSnapshot,
   type GridViewportState,
   type GridWindowModel,

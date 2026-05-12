@@ -230,8 +230,8 @@ describe("grid render controller", () => {
       },
       visibleWindow: renderTransaction.cellPanes[0]!.window,
     }).overlayCommandGroups).toHaveLength(6);
-    expect(typeof controller.createSheetCanvasPaintCaches).toBe("function");
     expect(typeof controller.createViewportCanvasModel).toBe("function");
+    expect(typeof controller.createViewportCanvasSurfaceController).toBe("function");
     expect(typeof controller.paintGridViewportCanvasModel).toBe("function");
     expect(typeof controller.paintGridViewportFrame).toBe("function");
   });

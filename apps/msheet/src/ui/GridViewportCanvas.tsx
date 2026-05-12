@@ -1,6 +1,9 @@
-import { memo, useLayoutEffect, useMemo, useRef } from "react";
+import { memo, useCallback, useLayoutEffect, useRef } from "react";
 import { gridRenderController } from "./grid-render-controller";
-import type { GridViewportCanvasModel } from "./spreadsheet-ui-renderer";
+import type {
+  GridViewportCanvasModel,
+  GridViewportCanvasSurfaceController,
+} from "./spreadsheet-ui-renderer";
 
 interface GridViewportCanvasProps {
   fontVersion: number;
@@ -12,25 +15,26 @@ export const GridViewportCanvas = memo(function GridViewportCanvas({
   model,
 }: GridViewportCanvasProps) {
   const { viewport } = model;
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const paintCaches = useMemo(
-    () => gridRenderController.createSheetCanvasPaintCaches(),
-    [fontVersion],
+  const canvasSurfaceRef = useRef<GridViewportCanvasSurfaceController | null>(
+    null,
   );
+  const attachCanvas = useCallback((canvas: HTMLCanvasElement | null) => {
+    canvasSurfaceRef.current = canvas
+      ? gridRenderController.createViewportCanvasSurfaceController({
+          canvas,
+          getPixelRatio: getCanvasPixelRatio,
+        })
+      : null;
+  }, []);
 
   useLayoutEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    gridRenderController.paintGridViewportCanvasModel({
-      canvas,
+    canvasSurfaceRef.current?.paint({
       model,
-      paintCaches,
-      pixelRatio: getCanvasPixelRatio(),
+      paintCacheKey: fontVersion,
     });
   }, [
+    fontVersion,
     model,
-    paintCaches,
   ]);
 
   return (
@@ -39,7 +43,7 @@ export const GridViewportCanvas = memo(function GridViewportCanvas({
       aria-hidden="true"
     >
       <canvas
-        ref={canvasRef}
+        ref={attachCanvas}
         data-testid="grid-viewport-canvas"
         className="absolute left-0 top-0 pointer-events-none"
         style={{

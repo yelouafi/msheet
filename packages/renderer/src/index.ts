@@ -406,6 +406,7 @@ export {
 } from "./grid-interaction-hit-testing";
 export {
   createGridViewportCanvasModel,
+  createGridViewportCanvasSurfaceController,
   paintGridViewportCanvasModel,
   paintGridViewportCanvas,
   paintGridViewportCanvasContext,
@@ -416,7 +417,11 @@ export {
   type GridViewportCanvasModelInput,
   type GridViewportCanvasModelPaintInput,
   type GridViewportCanvasPaintInput,
+  type GridViewportCanvasPixelRatioProvider,
   type GridViewportCellPanePaintModel,
+  type GridViewportCanvasSurfaceController,
+  type GridViewportCanvasSurfaceControllerInput,
+  type GridViewportCanvasSurfacePaintInput,
   type GridViewportFrameContextPaintInput,
   type GridViewportFramePaintInput,
 } from "./grid-viewport-canvas";

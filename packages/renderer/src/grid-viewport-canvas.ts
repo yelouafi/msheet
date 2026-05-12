@@ -23,6 +23,7 @@ import {
   type PlacedOverlayCanvasCommand,
 } from "./overlay-commands";
 import {
+  createSheetCanvasPaintCaches,
   paintSheetCanvasContext,
   type SheetCanvasPaintCaches,
 } from "./sheet-canvas";
@@ -77,6 +78,22 @@ export interface GridViewportCanvasModelPaintInput {
   pixelRatio?: number;
 }
 
+export type GridViewportCanvasPixelRatioProvider = () => number;
+
+export interface GridViewportCanvasSurfaceController {
+  paint(input: GridViewportCanvasSurfacePaintInput): void;
+}
+
+export interface GridViewportCanvasSurfaceControllerInput {
+  canvas: GridCanvasSurface;
+  getPixelRatio?: GridViewportCanvasPixelRatioProvider;
+}
+
+export interface GridViewportCanvasSurfacePaintInput {
+  model: GridViewportCanvasModel;
+  paintCacheKey?: unknown;
+}
+
 export interface GridViewportFramePaintInput {
   canvas: GridCanvasSurface;
   frameModel: GridFrameModel;
@@ -109,6 +126,37 @@ export function createGridViewportCanvasModel({
   };
 }
 
+export function createGridViewportCanvasSurfaceController({
+  canvas,
+  getPixelRatio = getDefaultGridViewportCanvasPixelRatio,
+}: GridViewportCanvasSurfaceControllerInput): GridViewportCanvasSurfaceController {
+  let hasPaintCacheKey = false;
+  let paintCacheKey: unknown;
+  let paintCaches = createSheetCanvasPaintCaches();
+
+  return {
+    paint({
+      model,
+      paintCacheKey: nextPaintCacheKey,
+    }: GridViewportCanvasSurfacePaintInput) {
+      if (!hasPaintCacheKey) {
+        hasPaintCacheKey = true;
+        paintCacheKey = nextPaintCacheKey;
+      } else if (!Object.is(paintCacheKey, nextPaintCacheKey)) {
+        paintCacheKey = nextPaintCacheKey;
+        paintCaches = createSheetCanvasPaintCaches();
+      }
+
+      paintGridViewportCanvasModel({
+        canvas,
+        model,
+        paintCaches,
+        pixelRatio: getPixelRatio(),
+      });
+    },
+  };
+}
+
 export function paintGridViewportCanvasModel({
   canvas,
   model,
@@ -121,6 +169,10 @@ export function paintGridViewportCanvasModel({
     paintCaches,
     pixelRatio,
   });
+}
+
+function getDefaultGridViewportCanvasPixelRatio(): number {
+  return 1;
 }
 
 export function paintGridViewportFrame({
