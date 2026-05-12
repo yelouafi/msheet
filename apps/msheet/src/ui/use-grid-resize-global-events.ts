@@ -1,6 +1,7 @@
-import { useEffect } from "react";
+import { useCallback } from "react";
 import type { GridResizePreview } from "./grid-resize-types";
 import { getGridResizeClientPos } from "./grid-resize-model";
+import type { GridRootWindowDragController } from "./use-grid-root-controller";
 
 interface UseGridResizeGlobalEventsOptions {
   finishResizeDrag: (commit: boolean) => void;
@@ -12,40 +13,37 @@ export function useGridResizeGlobalEvents({
   finishResizeDrag,
   resizePreview,
   updateResizePreview,
-}: UseGridResizeGlobalEventsOptions): void {
-  useEffect(() => {
+}: UseGridResizeGlobalEventsOptions): GridRootWindowDragController {
+  const onWindowMouseMove = useCallback((event: MouseEvent) => {
     if (!resizePreview) return;
 
-    const handleWindowMouseMove = (event: MouseEvent) => {
-      event.preventDefault();
-      updateResizePreview(getGridResizeClientPos(resizePreview.axis, event));
-    };
+    event.preventDefault();
+    updateResizePreview(getGridResizeClientPos(resizePreview.axis, event));
+  }, [resizePreview, updateResizePreview]);
 
-    const handleWindowMouseUp = () => {
-      finishResizeDrag(true);
-    };
+  const onWindowMouseUp = useCallback(() => {
+    if (!resizePreview) return;
 
-    const handleWindowKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        finishResizeDrag(false);
-      }
-    };
+    finishResizeDrag(true);
+  }, [finishResizeDrag, resizePreview]);
 
-    const handleWindowBlur = () => {
-      finishResizeDrag(false);
-    };
+  const onWindowKeyDown = useCallback((event: KeyboardEvent) => {
+    if (!resizePreview || event.key !== "Escape") return;
 
-    document.addEventListener("mousemove", handleWindowMouseMove);
-    document.addEventListener("mouseup", handleWindowMouseUp);
-    document.addEventListener("keydown", handleWindowKeyDown);
-    window.addEventListener("blur", handleWindowBlur);
+    event.preventDefault();
+    finishResizeDrag(false);
+  }, [finishResizeDrag, resizePreview]);
 
-    return () => {
-      document.removeEventListener("mousemove", handleWindowMouseMove);
-      document.removeEventListener("mouseup", handleWindowMouseUp);
-      document.removeEventListener("keydown", handleWindowKeyDown);
-      window.removeEventListener("blur", handleWindowBlur);
-    };
-  }, [finishResizeDrag, resizePreview, updateResizePreview]);
+  const onWindowBlur = useCallback(() => {
+    if (!resizePreview) return;
+
+    finishResizeDrag(false);
+  }, [finishResizeDrag, resizePreview]);
+
+  return {
+    onWindowBlur,
+    onWindowKeyDown,
+    onWindowMouseMove,
+    onWindowMouseUp,
+  };
 }

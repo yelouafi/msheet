@@ -1,7 +1,7 @@
 import {
   useCallback,
-  useEffect,
   useMemo,
+  useRef,
   useState,
   type RefObject,
 } from "react";
@@ -15,6 +15,7 @@ import {
   type GridFrameFillPreview,
 } from "./spreadsheet-ui-renderer";
 import { useGridAutofillStoreBridge } from "./use-grid-autofill-store-bridge";
+import type { GridRootWindowDragController } from "./use-grid-root-controller";
 
 type GetCellFromPoint = (
   clientX: number,
@@ -33,7 +34,7 @@ export function useGridAutofillDrag({
 }: UseGridAutofillDragOptions): {
   fillPreview: GridFrameFillPreview | null;
   startFillDrag: () => boolean;
-} {
+} & GridRootWindowDragController {
   const dragSession = useMemo<GridDragLifecycleSession<
     AutofillDragModel<AutofillPlan>,
     CellCoord,
@@ -44,7 +45,7 @@ export function useGridAutofillDrag({
     [],
   );
   const [fillPreview, setFillPreview] = useState<AutofillPlan | null>(null);
-  const [isFillDragging, setIsFillDragging] = useState(false);
+  const isFillDraggingRef = useRef(false);
   const autofillStore = useGridAutofillStoreBridge();
 
   const startFillDrag = useCallback(() => {
@@ -55,60 +56,56 @@ export function useGridAutofillDrag({
     });
     gridRef.current?.focus();
     setFillPreview(dragSession.start(controller).preview);
-    setIsFillDragging(true);
+    isFillDraggingRef.current = true;
     return true;
   }, [autofillStore, dragSession, gridRef]);
 
-  useEffect(() => {
-    if (!isFillDragging) return;
+  const onWindowMouseMove = useCallback((event: MouseEvent) => {
+    if (!isFillDraggingRef.current) return;
 
-    const handleWindowMouseMove = (event: MouseEvent) => {
-      const coord = getCellFromPoint(event.clientX, event.clientY, true);
-      const snapshot = dragSession.update(coord);
-      if (snapshot) {
-        setFillPreview(snapshot.preview);
-      }
-    };
+    const coord = getCellFromPoint(event.clientX, event.clientY, true);
+    const snapshot = dragSession.update(coord);
+    if (snapshot) {
+      setFillPreview(snapshot.preview);
+    }
+  }, [dragSession, getCellFromPoint]);
 
-    const stopFillDrag = (commit: boolean, event?: MouseEvent) => {
-      const coord = event ? getCellFromPoint(event.clientX, event.clientY, true) : null;
-      const result = dragSession.stop({
-        commit,
-        target: coord,
-      });
-      if (!result) return;
+  const stopFillDrag = useCallback((commit: boolean, event?: MouseEvent) => {
+    if (!isFillDraggingRef.current) return;
 
-      if (result.intent) {
-        autofillStore.commitAutofill(result.intent.target);
-      }
+    const coord = event ? getCellFromPoint(event.clientX, event.clientY, true) : null;
+    const result = dragSession.stop({
+      commit,
+      target: coord,
+    });
+    if (!result) {
+      isFillDraggingRef.current = false;
+      setFillPreview(null);
+      return;
+    }
 
-      setFillPreview(result.preview);
-      setIsFillDragging(result.active);
-    };
+    if (result.intent) {
+      autofillStore.commitAutofill(result.intent.target);
+    }
 
-    const handleWindowMouseUp = (event: MouseEvent) => {
-      stopFillDrag(true, event);
-    };
+    setFillPreview(result.preview);
+    isFillDraggingRef.current = result.active;
+  }, [autofillStore, dragSession, getCellFromPoint]);
 
-    const handleWindowKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        stopFillDrag(false);
-      }
-    };
+  const onWindowMouseUp = useCallback((event: MouseEvent) => {
+    stopFillDrag(true, event);
+  }, [stopFillDrag]);
 
-    document.addEventListener("mousemove", handleWindowMouseMove);
-    document.addEventListener("mouseup", handleWindowMouseUp);
-    document.addEventListener("keydown", handleWindowKeyDown);
-
-    return () => {
-      document.removeEventListener("mousemove", handleWindowMouseMove);
-      document.removeEventListener("mouseup", handleWindowMouseUp);
-      document.removeEventListener("keydown", handleWindowKeyDown);
-    };
-  }, [autofillStore, dragSession, getCellFromPoint, isFillDragging]);
+  const onWindowKeyDown = useCallback((event: KeyboardEvent) => {
+    if (!isFillDraggingRef.current || event.key !== "Escape") return;
+    stopFillDrag(false);
+  }, [stopFillDrag]);
 
   return {
     fillPreview,
+    onWindowKeyDown,
+    onWindowMouseMove,
+    onWindowMouseUp,
     startFillDrag,
   };
 }

@@ -69,6 +69,7 @@ export function useGridController() {
     onCloseContextMenu: closeContextMenu,
   });
   const {
+    resizeDragController,
     resizePreview,
     onColumnResizeStart: handleColumnResizeStart,
     onColumnResizeAutoFit: handleColumnResizeAutoFit,
@@ -123,27 +124,29 @@ export function useGridController() {
     renderTransaction,
   });
 
-  const {
-    tableResizePreview,
-    startTableResizeDrag,
-  } = useTableResizeDrag({
+  const tableResizeDrag = useTableResizeDrag({
     getSheetPointFromPoint,
     gridRef,
     layout,
   });
+  const {
+    tableResizePreview,
+    startTableResizeDrag,
+  } = tableResizeDrag;
   const getCellFromPoint = useGridCellPointResolver({
     gridRef,
     layout,
     renderTransaction,
   });
 
-  const {
-    fillPreview,
-    startFillDrag,
-  } = useGridAutofillDrag({
+  const autofillDrag = useGridAutofillDrag({
     gridRef,
     getCellFromPoint,
   });
+  const {
+    fillPreview,
+    startFillDrag,
+  } = autofillDrag;
   const {
     frameModel,
     interactionFrameModel,
@@ -210,6 +213,11 @@ export function useGridController() {
     gridRef,
     headerController: gridInteractionControllers.header,
     keyboardClipboardHandlers: gridKeyboardClipboardHandlers,
+    windowDragControllers: [
+      resizeDragController,
+      tableResizeDrag,
+      autofillDrag,
+    ],
     onScroll: handleGridScroll,
   });
 

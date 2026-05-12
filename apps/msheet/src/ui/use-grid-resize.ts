@@ -7,6 +7,7 @@ import { useGridResizeCursorEffect } from "./use-grid-resize-cursor-effect";
 import { useGridResizeDrag } from "./use-grid-resize-drag";
 import { useGridResizeGlobalEvents } from "./use-grid-resize-global-events";
 import { useGridResizeStoreBridge } from "./use-grid-resize-store-bridge";
+import type { GridRootWindowDragController } from "./use-grid-root-controller";
 
 interface UseGridResizeOptions {
   layout: GridLayoutMetrics;
@@ -35,6 +36,7 @@ export function useGridResize({
   fontVersion,
   resolveMeasuredDisplay,
 }: UseGridResizeOptions): {
+  resizeDragController: GridRootWindowDragController;
   resizePreview: GridResizePreview | null;
   onColumnResizeStart: (col: number, startClientX: number, startWidth: number) => void;
   onColumnResizeAutoFit: (col: number) => void;
@@ -83,7 +85,7 @@ export function useGridResize({
     rows,
   });
 
-  useGridResizeGlobalEvents({
+  const resizeDragController = useGridResizeGlobalEvents({
     finishResizeDrag,
     resizePreview,
     updateResizePreview,
@@ -99,6 +101,7 @@ export function useGridResize({
   }, [startResizeDrag]);
 
   return {
+    resizeDragController,
     resizePreview,
     onColumnResizeStart,
     onColumnResizeAutoFit,
