@@ -80,22 +80,29 @@ function createDragController(): GridRootWindowDragController<
 }
 
 describe("grid root interaction controller", () => {
-  it("creates a root interaction system from controllers and window drags", () => {
+  it("creates a root interaction system from named controllers and window drags", () => {
     const header = createHeaderController();
     const surface = createSurfaceController();
+    const autofill = createDragController();
     const resize = createDragController();
-    const windowDragControllers = { resize };
+    const tableResize = createDragController();
 
     expect(
       createGridRootInteractionSystem({
+        autofillDragController: autofill,
         header,
+        resizeDragController: resize,
         surface,
-        windowDragControllers,
+        tableResizeDragController: tableResize,
       }),
     ).toEqual({
       header,
       surface,
-      windowDragControllers,
+      windowDragControllers: {
+        autofill,
+        resize,
+        tableResize,
+      },
     });
   });
 
@@ -164,13 +171,11 @@ describe("grid root interaction controller", () => {
       WindowPointerEventModel
     >({
       getInteractionSystem: () => createGridRootInteractionSystem({
+        autofillDragController: autofillDrag,
         header,
+        resizeDragController: resizeDrag,
         surface,
-        windowDragControllers: {
-          autofill: autofillDrag,
-          resize: resizeDrag,
-          tableResize: tableResizeDrag,
-        },
+        tableResizeDragController: tableResizeDrag,
       }),
     });
     const mouseEvent: MouseEventModel = { kind: "mouse" };
@@ -246,7 +251,6 @@ describe("grid root interaction controller", () => {
       getInteractionSystem: () => createGridRootInteractionSystem({
         header,
         surface,
-        windowDragControllers: {},
       }),
     });
     const pointerEvent: PointerEventModel = { kind: "pointer" };

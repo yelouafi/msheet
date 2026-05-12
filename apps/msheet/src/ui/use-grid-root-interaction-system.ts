@@ -25,11 +25,9 @@ export function useGridRootInteractionSystem({
     () =>
       createGridRootInteractionSystem({
         ...interactionControllers,
-        windowDragControllers: {
-          autofill: autofillDragController,
-          resize: resizeDragController,
-          tableResize: tableResizeDragController,
-        },
+        autofillDragController,
+        resizeDragController,
+        tableResizeDragController,
       }),
     [
       autofillDragController,

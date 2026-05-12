@@ -137,21 +137,30 @@ export interface GridRootInteractionSystem<
   >;
 }
 
-export type GridRootInteractionSystemInput<
+export interface GridRootInteractionSystemInput<
   TMouseEvent,
   TWindowMouseEvent,
   TKeyboardEvent,
   TPointerEvent,
   TSurfaceMouseEvent,
   TWindowPointerEvent,
-> = GridRootInteractionSystem<
+> extends GridRootInteractionControllers<
     TMouseEvent,
     TWindowMouseEvent,
-    TKeyboardEvent,
     TPointerEvent,
     TSurfaceMouseEvent,
     TWindowPointerEvent
-  >;
+  > {
+  autofillDragController?:
+    | GridRootWindowDragController<TWindowMouseEvent, TKeyboardEvent>
+    | null;
+  resizeDragController?:
+    | GridRootWindowDragController<TWindowMouseEvent, TKeyboardEvent>
+    | null;
+  tableResizeDragController?:
+    | GridRootWindowDragController<TWindowMouseEvent, TKeyboardEvent>
+    | null;
+}
 
 export interface GridRootInteractionControllerInput<
   TMouseEvent,
@@ -181,9 +190,11 @@ export function createGridRootInteractionSystem<
   TSurfaceMouseEvent,
   TWindowPointerEvent,
 >({
+  autofillDragController,
   header,
+  resizeDragController,
   surface,
-  windowDragControllers,
+  tableResizeDragController,
 }: GridRootInteractionSystemInput<
   TMouseEvent,
   TWindowMouseEvent,
@@ -202,7 +213,11 @@ export function createGridRootInteractionSystem<
   return {
     header,
     surface,
-    windowDragControllers,
+    windowDragControllers: {
+      autofill: autofillDragController,
+      resize: resizeDragController,
+      tableResize: tableResizeDragController,
+    },
   };
 }
 
