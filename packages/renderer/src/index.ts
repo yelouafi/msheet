@@ -139,6 +139,11 @@ export {
   type GridSurfaceTableSelectionInteractionHandlers,
 } from "./grid-surface-interaction-adapter";
 export {
+  createGridSurfaceController,
+  type GridSurfaceController,
+  type GridSurfaceControllerInput,
+} from "./grid-surface-controller";
+export {
   resolveGridSurfaceCursor,
   type GridSurfaceCursorInput,
 } from "./grid-surface-cursor";

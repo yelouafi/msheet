@@ -6,9 +6,9 @@ import {
 } from "react";
 import type { GridContextMenuState } from "./grid-context-menu-types";
 import {
-  createGridSurfaceInteractionAdapter,
+  createGridSurfaceController,
   type GridCellPointResolver,
-  type GridSurfaceInteractionAdapter,
+  type GridSurfaceController as RendererGridSurfaceController,
   type GridSurfaceInteractionResolver,
 } from "./spreadsheet-ui-renderer";
 import type {
@@ -22,7 +22,7 @@ import { useGridTableSelection } from "./use-grid-table-selection";
 
 type GridSurfacePointerEvent = ReactPointerEvent<HTMLDivElement>;
 type GridSurfaceMouseEvent = ReactMouseEvent<HTMLDivElement>;
-export type GridSurfaceController = GridSurfaceInteractionAdapter<
+export type GridSurfaceController = RendererGridSurfaceController<
   GridSurfacePointerEvent,
   GridSurfaceMouseEvent
 >;
@@ -90,7 +90,7 @@ export function useGridSurfaceController({
   });
 
   return useMemo(
-    () => createGridSurfaceInteractionAdapter({
+    () => createGridSurfaceController({
       body: {
         onContextMenu,
         onDoubleClick,
