@@ -68,6 +68,55 @@ export interface GridRootWindowDragController<
   onWindowMouseUp?: GridRootEventHandler<TWindowMouseEvent>;
 }
 
+export type GridRootWindowDragControllerLane =
+  | "resize"
+  | "tableResize"
+  | "autofill";
+
+export interface GridRootWindowDragControllerRegistry<
+  TWindowMouseEvent,
+  TKeyboardEvent,
+> {
+  autofill?:
+    | GridRootWindowDragController<TWindowMouseEvent, TKeyboardEvent>
+    | null;
+  resize?:
+    | GridRootWindowDragController<TWindowMouseEvent, TKeyboardEvent>
+    | null;
+  tableResize?:
+    | GridRootWindowDragController<TWindowMouseEvent, TKeyboardEvent>
+    | null;
+}
+
+const GRID_ROOT_WINDOW_DRAG_CONTROLLER_ORDER:
+  readonly GridRootWindowDragControllerLane[] = [
+    "resize",
+    "tableResize",
+    "autofill",
+  ];
+
+export function getGridRootWindowDragControllers<
+  TWindowMouseEvent,
+  TKeyboardEvent,
+>(
+  registry: GridRootWindowDragControllerRegistry<
+    TWindowMouseEvent,
+    TKeyboardEvent
+  >,
+): readonly GridRootWindowDragController<TWindowMouseEvent, TKeyboardEvent>[] {
+  const controllers: GridRootWindowDragController<
+    TWindowMouseEvent,
+    TKeyboardEvent
+  >[] = [];
+  for (const lane of GRID_ROOT_WINDOW_DRAG_CONTROLLER_ORDER) {
+    const controller = registry[lane];
+    if (controller) {
+      controllers.push(controller);
+    }
+  }
+  return controllers;
+}
+
 export interface GridRootInteractionSystem<
   TMouseEvent,
   TWindowMouseEvent,
@@ -82,10 +131,10 @@ export interface GridRootInteractionSystem<
     TSurfaceMouseEvent,
     TWindowPointerEvent
   > {
-  windowDragControllers: readonly GridRootWindowDragController<
+  windowDragControllers: GridRootWindowDragControllerRegistry<
     TWindowMouseEvent,
     TKeyboardEvent
-  >[];
+  >;
 }
 
 export type GridRootInteractionSystemInput<
@@ -207,8 +256,11 @@ export function createGridRootInteractionController<
 > {
   const getHeader = () => getInteractionSystem()?.header ?? null;
   const getSurface = () => getInteractionSystem()?.surface ?? null;
-  const getWindowDragControllers = () =>
-    getInteractionSystem()?.windowDragControllers ?? [];
+  const getWindowDragControllers = () => {
+    const system = getInteractionSystem();
+    if (!system) return [];
+    return getGridRootWindowDragControllers(system.windowDragControllers);
+  };
 
   return {
     onContextMenu: (event) => {

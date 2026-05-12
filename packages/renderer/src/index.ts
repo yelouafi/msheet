@@ -148,6 +148,7 @@ export {
 export {
   createGridRootInteractionController,
   createGridRootInteractionSystem,
+  getGridRootWindowDragControllers,
   type GridRootHeaderController,
   type GridRootInteractionController,
   type GridRootInteractionControllers,
@@ -157,6 +158,8 @@ export {
   type GridRootSurfaceController,
   type GridRootSurfaceInteractionController,
   type GridRootWindowDragController,
+  type GridRootWindowDragControllerLane,
+  type GridRootWindowDragControllerRegistry,
 } from "./grid-root-interaction-controller";
 export {
   createGridHeaderInteractionAdapter,

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createGridRootInteractionController,
   createGridRootInteractionSystem,
+  getGridRootWindowDragControllers,
   type GridRootHeaderController,
   type GridRootSurfaceController,
   type GridRootWindowDragController,
@@ -82,7 +83,8 @@ describe("grid root interaction controller", () => {
   it("creates a root interaction system from controllers and window drags", () => {
     const header = createHeaderController();
     const surface = createSurfaceController();
-    const windowDragControllers = [createDragController()];
+    const resize = createDragController();
+    const windowDragControllers = { resize };
 
     expect(
       createGridRootInteractionSystem({
@@ -97,33 +99,61 @@ describe("grid root interaction controller", () => {
     });
   });
 
+  it("orders named window drag controllers through the renderer registry", () => {
+    const autofill = createDragController();
+    const resize = createDragController();
+    const tableResize = createDragController();
+
+    expect(
+      getGridRootWindowDragControllers({
+        autofill,
+        resize,
+        tableResize,
+      }),
+    ).toEqual([resize, tableResize, autofill]);
+  });
+
   it("delegates root and window events to header and drag controllers", () => {
     const header = createHeaderController();
     const surface = createSurfaceController();
-    const dragA = createDragController();
-    const dragB = createDragController();
+    const autofillDrag = createDragController();
+    const resizeDrag = createDragController();
+    const tableResizeDrag = createDragController();
     const windowDispatchOrder: string[] = [];
     header.onWindowMouseMove = vi.fn(() =>
       windowDispatchOrder.push("header:mousemove"),
     );
-    dragA.onWindowMouseMove = vi.fn(() =>
-      windowDispatchOrder.push("drag-a:mousemove"),
+    autofillDrag.onWindowMouseMove = vi.fn(() =>
+      windowDispatchOrder.push("autofill:mousemove"),
     );
-    dragB.onWindowMouseMove = vi.fn(() =>
-      windowDispatchOrder.push("drag-b:mousemove"),
+    resizeDrag.onWindowMouseMove = vi.fn(() =>
+      windowDispatchOrder.push("resize:mousemove"),
+    );
+    tableResizeDrag.onWindowMouseMove = vi.fn(() =>
+      windowDispatchOrder.push("table-resize:mousemove"),
     );
     header.onWindowMouseUp = vi.fn(() =>
       windowDispatchOrder.push("header:mouseup"),
     );
-    dragA.onWindowMouseUp = vi.fn(() =>
-      windowDispatchOrder.push("drag-a:mouseup"),
+    autofillDrag.onWindowMouseUp = vi.fn(() =>
+      windowDispatchOrder.push("autofill:mouseup"),
     );
-    dragB.onWindowMouseUp = vi.fn(() =>
-      windowDispatchOrder.push("drag-b:mouseup"),
+    resizeDrag.onWindowMouseUp = vi.fn(() =>
+      windowDispatchOrder.push("resize:mouseup"),
+    );
+    tableResizeDrag.onWindowMouseUp = vi.fn(() =>
+      windowDispatchOrder.push("table-resize:mouseup"),
     );
     header.onWindowBlur = vi.fn(() => windowDispatchOrder.push("header:blur"));
-    dragA.onWindowBlur = vi.fn(() => windowDispatchOrder.push("drag-a:blur"));
-    dragB.onWindowBlur = vi.fn(() => windowDispatchOrder.push("drag-b:blur"));
+    autofillDrag.onWindowBlur = vi.fn(() =>
+      windowDispatchOrder.push("autofill:blur"),
+    );
+    resizeDrag.onWindowBlur = vi.fn(() =>
+      windowDispatchOrder.push("resize:blur"),
+    );
+    tableResizeDrag.onWindowBlur = vi.fn(() =>
+      windowDispatchOrder.push("table-resize:blur"),
+    );
     surface.onWindowBlur = vi.fn(() => windowDispatchOrder.push("surface:blur"));
     const controller = createGridRootInteractionController<
       MouseEventModel,
@@ -136,7 +166,11 @@ describe("grid root interaction controller", () => {
       getInteractionSystem: () => createGridRootInteractionSystem({
         header,
         surface,
-        windowDragControllers: [dragA, dragB],
+        windowDragControllers: {
+          autofill: autofillDrag,
+          resize: resizeDrag,
+          tableResize: tableResizeDrag,
+        },
       }),
     });
     const mouseEvent: MouseEventModel = { kind: "mouse" };
@@ -162,25 +196,38 @@ describe("grid root interaction controller", () => {
     expect(header.onWindowMouseUp).toHaveBeenCalledTimes(1);
     expect(header.onWindowBlur).toHaveBeenCalledTimes(1);
 
-    expect(dragA.onWindowMouseMove).toHaveBeenCalledWith(windowMouseEvent);
-    expect(dragB.onWindowMouseMove).toHaveBeenCalledWith(windowMouseEvent);
-    expect(dragA.onWindowMouseUp).toHaveBeenCalledWith(windowMouseEvent);
-    expect(dragB.onWindowMouseUp).toHaveBeenCalledWith(windowMouseEvent);
-    expect(dragA.onWindowKeyDown).toHaveBeenCalledWith(keyboardEvent);
-    expect(dragB.onWindowKeyDown).toHaveBeenCalledWith(keyboardEvent);
-    expect(dragA.onWindowBlur).toHaveBeenCalledTimes(1);
-    expect(dragB.onWindowBlur).toHaveBeenCalledTimes(1);
+    expect(resizeDrag.onWindowMouseMove).toHaveBeenCalledWith(windowMouseEvent);
+    expect(tableResizeDrag.onWindowMouseMove).toHaveBeenCalledWith(
+      windowMouseEvent,
+    );
+    expect(autofillDrag.onWindowMouseMove).toHaveBeenCalledWith(
+      windowMouseEvent,
+    );
+    expect(resizeDrag.onWindowMouseUp).toHaveBeenCalledWith(windowMouseEvent);
+    expect(tableResizeDrag.onWindowMouseUp).toHaveBeenCalledWith(
+      windowMouseEvent,
+    );
+    expect(autofillDrag.onWindowMouseUp).toHaveBeenCalledWith(windowMouseEvent);
+    expect(resizeDrag.onWindowKeyDown).toHaveBeenCalledWith(keyboardEvent);
+    expect(tableResizeDrag.onWindowKeyDown).toHaveBeenCalledWith(keyboardEvent);
+    expect(autofillDrag.onWindowKeyDown).toHaveBeenCalledWith(keyboardEvent);
+    expect(resizeDrag.onWindowBlur).toHaveBeenCalledTimes(1);
+    expect(tableResizeDrag.onWindowBlur).toHaveBeenCalledTimes(1);
+    expect(autofillDrag.onWindowBlur).toHaveBeenCalledTimes(1);
     expect(surface.onWindowBlur).toHaveBeenCalledTimes(1);
     expect(windowDispatchOrder).toEqual([
       "header:mousemove",
-      "drag-a:mousemove",
-      "drag-b:mousemove",
+      "resize:mousemove",
+      "table-resize:mousemove",
+      "autofill:mousemove",
       "header:mouseup",
-      "drag-a:mouseup",
-      "drag-b:mouseup",
+      "resize:mouseup",
+      "table-resize:mouseup",
+      "autofill:mouseup",
       "header:blur",
-      "drag-a:blur",
-      "drag-b:blur",
+      "resize:blur",
+      "table-resize:blur",
+      "autofill:blur",
       "surface:blur",
     ]);
   });
@@ -199,7 +246,7 @@ describe("grid root interaction controller", () => {
       getInteractionSystem: () => createGridRootInteractionSystem({
         header,
         surface,
-        windowDragControllers: [],
+        windowDragControllers: {},
       }),
     });
     const pointerEvent: PointerEventModel = { kind: "pointer" };
