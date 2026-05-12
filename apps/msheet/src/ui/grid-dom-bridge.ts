@@ -53,6 +53,11 @@ export interface GridRootElementPropsInput {
   rootElementListeners: readonly GridRootElementListener[];
 }
 
+export interface GridRootFocusInput {
+  gridRef: RefObject<HTMLDivElement | null>;
+  isEditingCell: boolean;
+}
+
 export type GridSurfaceElementProps = Pick<
   HTMLAttributes<HTMLDivElement>,
   | "className"
@@ -118,6 +123,14 @@ export function getGridRootElementProps({
     ...getGridRootElementListenerProps(rootElementListeners),
     onScroll,
   };
+}
+
+export function syncGridRootFocus({
+  gridRef,
+  isEditingCell,
+}: GridRootFocusInput) {
+  if (isEditingCell) return;
+  gridRef.current?.focus();
 }
 
 function getGridRootGlobalListenerTarget(

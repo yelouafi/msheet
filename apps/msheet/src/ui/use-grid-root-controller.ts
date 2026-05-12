@@ -14,6 +14,7 @@ import type { CellCoord } from "./spreadsheet-ui-session";
 import {
   attachGridRootGlobalListeners,
   getGridRootElementProps,
+  syncGridRootFocus,
   type GridRootKeyboardClipboardHandlers,
 } from "./grid-dom-bridge";
 import type {
@@ -42,8 +43,10 @@ export function useGridRootController({
   onScroll,
 }: UseGridRootControllerOptions) {
   useEffect(() => {
-    if (editingCell) return;
-    gridRef.current?.focus();
+    syncGridRootFocus({
+      gridRef,
+      isEditingCell: editingCell !== null,
+    });
   }, [editingCell, gridRef]);
 
   const rootInteractionContextRef = useRef<GridRootInteractionContext>({
