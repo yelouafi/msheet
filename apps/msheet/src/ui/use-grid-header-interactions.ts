@@ -1,6 +1,5 @@
 import {
   useCallback,
-  useEffect,
   useMemo,
   useRef,
   type MouseEvent as ReactMouseEvent,
@@ -183,20 +182,6 @@ export function useGridHeaderInteractions({
     }),
     [],
   );
-
-  useEffect(() => {
-    document.addEventListener("mousemove", headerController.onWindowMouseMove);
-    document.addEventListener("mouseup", headerController.onWindowMouseUp);
-    window.addEventListener("blur", headerController.onWindowBlur);
-
-    return () => {
-      document.removeEventListener("mousemove", headerController.onWindowMouseMove);
-      document.removeEventListener("mouseup", headerController.onWindowMouseUp);
-      window.removeEventListener("blur", headerController.onWindowBlur);
-    };
-  }, [
-    headerController,
-  ]);
 
   return headerController;
 }

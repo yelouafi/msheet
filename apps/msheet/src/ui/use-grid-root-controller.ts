@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useRef,
   type ClipboardEvent as ReactClipboardEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
@@ -33,6 +34,31 @@ export function useGridRootController({
     if (editingCell) return;
     gridRef.current?.focus();
   }, [editingCell, gridRef]);
+
+  const headerControllerRef = useRef(headerController);
+  headerControllerRef.current = headerController;
+
+  useEffect(() => {
+    const handleWindowMouseMove = (event: MouseEvent) => {
+      headerControllerRef.current?.onWindowMouseMove(event);
+    };
+    const handleWindowMouseUp = () => {
+      headerControllerRef.current?.onWindowMouseUp();
+    };
+    const handleWindowBlur = () => {
+      headerControllerRef.current?.onWindowBlur();
+    };
+
+    document.addEventListener("mousemove", handleWindowMouseMove);
+    document.addEventListener("mouseup", handleWindowMouseUp);
+    window.addEventListener("blur", handleWindowBlur);
+
+    return () => {
+      document.removeEventListener("mousemove", handleWindowMouseMove);
+      document.removeEventListener("mouseup", handleWindowMouseUp);
+      window.removeEventListener("blur", handleWindowBlur);
+    };
+  }, []);
 
   return {
     ref: gridRef,
